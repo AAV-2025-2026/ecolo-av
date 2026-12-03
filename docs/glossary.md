@@ -27,12 +27,16 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | behaviour planner | a trial (`behaviour:=true`, off by default): decides DRIVE, APPROACH, STOPPED, WAIT, GO or ASK, and caps navigation's speed for a stop sign, an obstacle, the fence and the goal | `ros/drivers/aav_behaviour`, [How the car stops](stopping.md) |
 | bench mode | the car's real software on one computer, with pretend boards and sensors | `pixi run bench`, [Bench mode](bench.md) |
 | bicycle model | the maths that turns a speed and turn rate into a steering angle | ego, `ackermann.py` |
+| brain | a car's ego (`aav_ego_rs`): the one part every car has, never swapped | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | bringup | the launch files that start a whole profile | `ros/bringup/aav_bringup` |
 | `bt_navigator` | Nav2's boss: ran a behaviour tree that planned, followed and recovered. Ours in its place: the navigator (`aav_navigator`) | Nav2, until 17 Nov |
+| campus model | the shared world every car drives in: Ravensim's campus world, the map chunks, the NDT map, the lanes | `maps/campus/`, the [digital twin](designs/2026-12-03_digital-twin.md) |
 | CAN | Controller Area Network: two twisted wires made for cars; short messages that arrive on time | the KEFC bus |
 | CAN Pal | a small CAN transceiver board on the Orin's 40-pin header | Orin #1 (KEFC) |
 | CANable | a USB-to-CAN adapter for a laptop, to watch or test a bus | the bench test of CAN |
 | `candump` | a Linux command that prints every frame on a CAN bus | `candump can0` |
+| car | one stack in one ROS domain: the real car (domain 42) or a virtual car (61-80). It says who it is on `/system/car` | `car_file:=`, `aav_parts` |
+| car file | `config/cars/<name>.yaml`: a car's name, colour, kind (real or virtual), slots and parts. Not `stack:=` or `setup:=`, which it feeds | `car_file:=` in `car.launch.py` and `sim.launch.py` |
 | CARLA | a photo-real driving simulator, on Unreal Engine; beside Ravensim, for photo-real cameras (Q31, [CARLA](carla.md)) | `ros/sim/aav_carla` |
 | checksum, CRC | a few bits worked out from a message, so a garbled one is caught | every CAN frame (CRC-8) |
 | CI | Continuous Integration: GitHub runs the tests on every pull request and push to `main` | `.github/workflows/test.yml` |
@@ -88,6 +92,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | iBUS | the FlySky receiver's serial format | the ESP32 |
 | IMU | Inertial Measurement Unit: measures turning and acceleration | the Yahboom, `/sensors/imu/data` |
 | inflation | a soft band of cost around each obstacle in a costmap | `aav_costmap` |
+| interlock | the hardware's "the car is on stands" signal, on `/safety/stands` | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | Jazzy | the ROS 2 version we use; support ends May 2029 | everywhere |
 | JetPack | NVIDIA's Ubuntu for the Jetson boards | the Orin (Q24) |
 | Jetson AGX Orin | NVIDIA's small computer with a big GPU | Orin #1, Orin #2 |
@@ -127,6 +132,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | Ravensim | our own simulator, in Rust, in Gazebo's place: the same worlds and topics; the default since 8 Nov, the only one since 16 Nov. With no GPU, `tools/software_gl.sh` draws its cameras (lockstep) | `ros/sim/aav_simulator`, [its page](own-simulator.md) |
 | OSM | OpenStreetMap: a free map of the world | the map window, street routes, CARLA's campus |
 | OSRM | a road router that uses OSM | the 2025-26 HUD's route (archived 25 Oct); `street_router` can ask one too |
+| part | the nodes that fill one slot: a sensor driver, a fake sensor, an algorithm. Not `PARTS` in `car.launch.py` (the nodes on one computer) | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | Pico 2 | a Raspberry Pi microcontroller board (RP2350) | the wheel encoder; a spine program |
 | Pixi | installs ROS 2 and every tool without admin rights | `pixi run ...` |
 | profile | a set of nodes to start: turtle, sim, bench, car, replay, carla | `ros/bringup/aav_bringup/launch/` |
@@ -147,11 +153,15 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | rqt_graph | a live picture of nodes and topics | `pixi run graph` |
 | Rust | the language for our firmware and hardware drivers | `firmware/spine` |
 | RViz | ROS's 3D viewer (ours until 28 Nov; the developer window since) | - |
+| safety locks | the sensor mux, the output mux, the watchdog, the e-stop and the spine: never parts, never swapped | `ros/safety/`, `ros/io_mux/` |
 | service | a ROS request with one quick answer | `/spine/arm`, `/fromLL` |
 | SmacPlannerHybrid (Hybrid-A*) | Nav2's planner that only plans turns a car can make. The default until 1 Nov; ours now runs it with `planner_search:=hybrid`: see lattice | `nav2.yaml` |
+| slot | one job with one part at a time: `gps`, `imu`, `lidar`, `follower`... | a car file |
 | SocketCAN | Linux's way to use a CAN bus like a network | `can0`, `ros2_socketcan` |
+| source kind | where a sensor's data comes from: `REAL`, `SIM`, `BENCH`, `REPLAY` (and `STANDS`, planned) | `/system/source` |
 | spine | the board that turns CAN commands into steering, brake and throttle | `firmware/spine`, `aav_spine` |
 | stamped | a message with a time stamp and frame | `TwistStamped` |
+| stands model | `stands_twin` (planned): a pose on the campus moved by the real car's wheels while it's on stands. Not `stands:=true`, which turns the geofence off | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | switch | joins many Ethernet cables into one network | TP-Link TL-SG116E |
 
 ## T to Z
@@ -171,10 +181,12 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | URDF | a file that describes the car's shape and where each sensor sits | `ros/bringup/aav_description/urdf` |
 | USB | the plug on any computer | the IMU, the GPS board |
 | `vehicle.yaml` | the only file with the car's measurements | `ros/bringup/aav_description/config` |
+| virtual car | a car on a laptop, fed by its own Ravensim, on ROS domain 61-80. ego is no longer called "the virtual car" | `pixi run virtualcar`, the [digital twin](designs/2026-12-03_digital-twin.md) |
 | voxel | a small cube of space. The lidar's cloud as 0.25 m cubes for the costmap is a trial (`voxels:=true`) beside the flat scan | `ros/perception/aav_voxels`, [the design](designs/2026-10-30_voxels.md) |
 | W5500 | an Ethernet chip for small boards | the wheel encoder today |
 | watchdog | a timer that acts if a program stops checking in | the spine, the ESP32 |
 | wheel node | a small CAN board that reads one wheel's speed | 0x200 left, 0x201 right (KEFC) |
+| world sim | `aav_world` (planned): the laptop program that shows every car on the campus model. Not Ravensim, which is one virtual car's physics | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | YOLO | a fast neural network that finds objects in a picture | `aav_detector` with `detector:=yolo` |
 
 ## Try it
