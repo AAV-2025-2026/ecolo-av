@@ -18,6 +18,10 @@ stack's pick for it: `path:=hybrid_rs` sets planner and planner_search, and puts
 fallback of every other switch the level's options set (plan_smoothing, lattice_moves).
 A switch given by hand still wins over both. The old switches keep working.
 Ours is the simulator's default (DEFAULT, Ben, 14 Nov: "Ours default now, then delete").
+
+A car file (car_file.py) sits between the hand and the stack: resolve(car=) takes its
+switches under the typed ones, over the stack's. The defaults stay here and in the
+launch's fallback; the car file only names a part.
 """
 
 from __future__ import annotations
@@ -135,26 +139,46 @@ def switches(league: Mapping, stack: str,
     return out
 
 
+def owned(league: Mapping, levels: Optional[Mapping[str, str]] = None) -> set:
+    """Return every switch a level picked by its own switch sets or puts back."""
+    out = set()
+    for level, option in (levels or {}).items():
+        if str(option).strip() == CHOSEN:
+            continue
+        for options in league['levels'][level]['options'].values():
+            out.update(options)
+    return out
+
+
 def resolve(league: Mapping, stack: str, given: Mapping[str, str],
             fallback: Mapping[str, str],
-            levels: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+            levels: Optional[Mapping[str, str]] = None,
+            car: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """
-    Return the switches to use: each one set by hand, else the stack's, else its fallback.
+    Return the switches to use: set by hand, else the car file's, else the stack's, else
+    its fallback.
 
     given: each switch's value as the launch has it, CHOSEN (empty) where nobody set it;
     fallback: what a switch takes when neither a hand nor the stack sets it (the
     champions' values, Nav2's today). With no stack (empty), only the hand, the levels'
     switches and the fallback count.
     levels: each level switch's value (LEVEL_SWITCHES), empty where not given.
+    car: the car file's switches (car_file.arguments; the digital twin, step 2), under
+    those typed by hand: a level typed by hand (steer:=) counts as typed, so it wins over
+    the car file for every switch its options set.
     """
     picks = switches(league, stack, levels)
     for switch in picks:
         if switch not in fallback:
             raise ValueError(f'stacks.yaml sets {switch}:=, which this launch file '
                              'does not have')
+    by_level = owned(league, levels)
+    filed = {k: v for k, v in (car or {}).items() if k not in by_level}
     out = dict(given)
     for switch, value in fallback.items():
         mine = str(given.get(switch, CHOSEN)).strip()
+        if mine == CHOSEN:
+            mine = str(filed.get(switch, CHOSEN)).strip()
         out[switch] = mine if mine != CHOSEN else picks.get(switch, str(value))
     return out
 

@@ -30,7 +30,7 @@ given by hand is never mistaken for "not given": world:=empty wins over setup:=c
 
 from __future__ import annotations
 
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Optional
 
 from aav_description.vehicle import DEFAULT_DETECTOR_IMPL
 
@@ -69,14 +69,19 @@ def switches(setup: str) -> Dict[str, str]:
     return {k: v for k, v in SETUPS[setup].items() if k != 'what'}
 
 
-def resolve(setup: str, given: Mapping[str, str]) -> Dict[str, str]:
+def resolve(setup: str, given: Mapping[str, str],
+            car: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """
-    Return each set-up switch's value: given by hand, else the set-up's, else FALLBACK.
+    Return each set-up switch's value: given by hand, else the car file's, else the
+    set-up's, else FALLBACK.
 
     given: the switches as the launch file read them; empty (CHOSEN) means not given.
+    car: the car file's switches (car_file.arguments), empty where it sets none.
     """
     picked = switches(setup)
-    return {name: (given.get(name) or CHOSEN).strip() or picked.get(name, fallback)
+    car = car or {}
+    return {name: ((given.get(name) or CHOSEN).strip() or (car.get(name) or CHOSEN).strip()
+                   or picked.get(name, fallback))
             for name, fallback in FALLBACK.items()}
 
 

@@ -1,0 +1,48 @@
+# The real car: one stack on the Orin and the car's other computers, on ROS domain 42.
+#
+# docs/designs/2026-12-03_digital-twin.md, section 4; read by aav_description car_file.py.
+#   ROS_DOMAIN_ID=42 pixi run car orin car_file:=<this file>
+# Each slot sets one of car.launch.py's switches (switch:) to its part (or the part's
+# value: values:). A switch typed by hand wins over this file. This file's parts are
+# today's defaults (test_car_file.py checks). The real car runs no parts keeper: its
+# parts change only at the next start. stands: true marks a slot that may carry STANDS
+# data (step 6); its stands part comes with the stands model (step 7).
+# A safety lock (sensor_mux, output_mux, watchdog, estop, spine_bridge) is never a slot.
+name: orin
+colour: '#e6194b'
+kind: real
+slots:
+  follower:
+    part: mppi_lag                 # the car has no trial followers
+    allowed: [mppi_lag]
+    switch: tracker
+    launch: aav_navigation/part_follower.launch.py
+    topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother
+  localization:
+    part: auto                     # NDT into ekf_global when given its map (3 Dec default)
+    allowed: [auto, gps_ekf]
+    switch: ndt_ekf
+    values: {auto: auto, gps_ekf: 'false'}
+    launch: aav_localization/part_localization.launch.py
+    topics: [/localization/odom/global]
+  imu:
+    part: real
+    allowed: [real]
+    switch: imu
+    values: {real: 'true'}
+    stands: true
+    topics: [/sensors/imu/data_raw]
+  gps:
+    part: real
+    allowed: [real]
+    switch: gps
+    values: {real: 'true'}
+    stands: true
+    topics: [/sensors/gps/fix]
+  lidar:
+    part: real
+    allowed: [real]
+    switch: lidar
+    values: {real: 'true'}
+    stands: true
+    topics: [/sensors/lidar/points]
