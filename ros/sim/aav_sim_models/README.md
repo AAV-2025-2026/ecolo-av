@@ -61,7 +61,11 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`
 (rust or python), `rc_pad` (with `spine`: an RC receiver on the spine and a PS4 gamepad as
 the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (cpp or rust), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
-`wheel_slip`, `clock_hz`.
+`wheel_slip`, `clock_hz`, `gps_part` (real, world, off: the GPS part, below).
+
+### Launch: `launch/part_gps.launch.py`
+
+The GPS alone, a car file's gps slot (the digital twin, step 2); `ravensim.launch.py` includes it. `gps_part:=real` is `sim_gps` as always; `world` is `sim_gps` with `gps_stddev` and `gps_speed_stddev` 0; `off` starts nothing.
 
 ### Nodes
 

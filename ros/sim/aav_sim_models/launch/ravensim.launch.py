@@ -4,7 +4,7 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
   ros2 launch aav_sim_models ravensim.launch.py [world:=empty|test_lot|road|campus]
       [obstacle:=false] [start_x:=0.0] [start_y:=0.0] [start_yaw:=0.0] [lidar:=true]
       [radar:=true] [cameras:=true] [chase_camera:=true] [camera_lockstep:=auto]
-      [graphics:=auto] [season:=auto]
+      [graphics:=auto] [season:=auto] [gps_part:=real]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp|rust] [esp32_status_port:=8766]
@@ -352,10 +352,12 @@ def launch_setup(context):
         # Each sensor in a process of its own, as on the car: none waits behind another.
         Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
              parameters=[{'imu_x': float(car['sensors']['imu_link']['xyz'][0])}, sim_time]),
-        Node(package='aav_sim_models', executable='sim_gps', name='sim_gps',
-             parameters=[{'antenna_x': float(car['sensors']['gps_link']['xyz'][0]),
-                          'antenna_y': float(car['sensors']['gps_link']['xyz'][1])},
-                         sim_time]),
+        # The GPS is a car file's slot (the digital twin, step 2): its own launch file,
+        # which the parts keeper (step 3) can start alone. gps_part:=real is sim_gps as before.
+        IncludeLaunchDescription(
+            os.path.join(share, 'launch', 'part_gps.launch.py'),
+            launch_arguments={'gps_part': LaunchConfiguration('gps_part').perform(context),
+                              'use_sim_time': 'true'}.items()),
     ]
     if radar:
         actions.append(Node(package='aav_sim_models', executable='sim_radar',
@@ -384,6 +386,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='empty',
                               description='empty, test_lot, road or campus (pixi run campus)'),
+        DeclareLaunchArgument('gps_part', default_value='real',
+                              description="the GPS part (part_gps.launch.py): real (sim_gps "
+                                          "as always), world (no noise) or off"),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="the bench's 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',

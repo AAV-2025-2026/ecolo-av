@@ -20,6 +20,7 @@ from launch.utilities import perform_substitutions
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 from launch_ros.utilities import evaluate_parameters
+from launch_tree import expand
 import pytest
 import yaml
 
@@ -227,7 +228,9 @@ def test_the_camera_guards_the_stop_zone_only_where_asked():
 def nav_nodes(**args):
     """Return each node navigation.launch.py starts with these arguments, by name."""
     context = context_for(NAV, **{'map': EMPTY_MAP, **args})
-    return {a._Node__node_name: a for a in NAV.nodes(context) if isinstance(a, Node)}
+    # The follower is in part_follower.launch.py, which navigation includes: open it.
+    return {a._Node__node_name: a for a in expand(NAV.nodes(context), context)
+            if isinstance(a, Node)}
 
 
 def remaps(node):

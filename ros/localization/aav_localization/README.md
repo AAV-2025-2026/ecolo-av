@@ -24,6 +24,10 @@ The two EKFs never read each other's topic. They meet only in TF.
 
 ### Launch `launch/localization.launch.py`
 
+`ekf_global` is in `launch/part_localization.launch.py`, which this file includes: a car
+file's localization slot (the digital twin, step 2), so it can also start alone with the
+same arguments (`gps`, `global_ekf`, `ndt_ekf`, `pose_source`, `lane_pose`, the start pose).
+
 | Argument | Default | Means |
 |---|---|---|
 | `gps` | true | false (bench, indoors): only `ekf_local`, and a static identity `map → odom` |

@@ -603,7 +603,10 @@ def test_ravensim_runs_the_sensors_only_where_the_world_renders_them():
     assert parameters(node(actions, 'sim_adapter'))['radar'] is False
     assert parameters(node(actions, 'simulator'))['lidar'] is False
     # One node per sensor, as on the car; the radar's only where the world renders it.
-    assert {'simulator', 'sim_imu', 'sim_gps'} <= names(actions)
+    assert {'simulator', 'sim_imu'} <= names(actions)
+    # The GPS is its part's launch file (the digital twin, step 2), included.
+    assert included(actions)['part_gps.launch.py'] == {'gps_part': 'real',
+                                                       'use_sim_time': 'true'}
     assert not {'sim_radar', 'sim_camera_relay', 'sim_cameras'} & names(actions)
     for world in ('road', 'test_lot'):
         actions = started(RAVENSIM, world=world)
@@ -830,11 +833,13 @@ def test_ndt_ekf_starts_ndt_and_feeds_its_pose_to_the_global_ekf(tmp_path):
 
 
 LOCALIZATION = load('aav_localization', 'localization.launch.py')
+# ekf_global, the localization slot's part (the digital twin, step 2).
+PART_LOCALIZATION = load('aav_localization', 'part_localization.launch.py')
 
 
 def global_ekf_files(**args):
     """Return the parameter files ekf_global is given, by name."""
-    (ekf,) = LOCALIZATION.global_ekf(context_for(LOCALIZATION, **args))
+    (ekf,) = PART_LOCALIZATION.global_ekf(context_for(PART_LOCALIZATION, **args))
     return [os.path.basename(str(p.evaluate(LaunchContext())))
             for p in ekf._Node__parameters if isinstance(p, ParameterFile)]
 
@@ -1026,8 +1031,8 @@ def test_lane_pose_runs_the_lane_finder_and_feeds_the_global_ekf():
 
 def global_ekf_dicts(**args):
     """Return the parameters ekf_global is given as values (not files), as one dict."""
-    context = context_for(LOCALIZATION, **args)
-    (ekf,) = LOCALIZATION.global_ekf(context)
+    context = context_for(PART_LOCALIZATION, **args)
+    (ekf,) = PART_LOCALIZATION.global_ekf(context)
     found = {}
     for p in evaluate_parameters(context, ekf._Node__parameters):
         if isinstance(p, dict):

@@ -1,0 +1,104 @@
+"""
+A car's localization part alone: ekf_global, the localization slot of a car file.
+
+  ros2 launch aav_localization part_localization.launch.py [ndt_ekf:=false]
+      [pose_source:=gps] [lane_pose:=false] [gps:=true] [global_ekf:=true]
+      [start_x:=0.0] [start_y:=0.0] [start_yaw:=0.0] [use_sim_time:=false]
+
+The digital twin, step 2 (docs/designs/2026-12-03_digital-twin.md, section 4): the node
+the localization slot's part changes (auto: NDT's pose into it where a map exists;
+gps_ekf: the GPS alone). localization.launch.py includes this file with its own
+arguments, so ekf_global starts exactly as before; the parts keeper (step 3) can start it
+alone. Its configuration files and their order are localization.launch.py's description.
+
+  /vehicle/odom, /sensors/imu/data, /localization/gps/odom, /localization/gps/heading
+  (/localization/ndt/pose with ndt_ekf; /localization/pose_check/* with pose_source:=ndt;
+  /localization/lane/pose with lane_pose), /control/cmd_vel
+      ──> ekf_global ──> /localization/odom/global, TF map -> odom
+
+Only with gps:=true and global_ekf:=true; ndt_ekf here is true or false (the launches
+decide auto).
+"""
+
+import os
+
+from aav_description import vehicle
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
+from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+import yaml
+
+POSE_SOURCES = ('gps', 'ndt')
+EKF_CONTROL_SERVICES = ('set_pose', 'enable', 'reset', 'toggle')
+
+
+def pose_source(context):
+    """Return pose_source:= checked: gps (today's) or ndt (NDT leads, TODO 210)."""
+    source = LaunchConfiguration('pose_source').perform(context).strip().lower()
+    if source not in POSE_SOURCES:
+        raise ValueError(f'pose_source:={source}: use {" or ".join(POSE_SOURCES)}')
+    return source
+
+
+def lane_pose_params(path, index):
+    """Return ekf_global_lane.yaml's parameters, its pose0 renamed pose<index>."""
+    with open(path) as f:
+        params = yaml.safe_load(f)['ekf_global']['ros__parameters']
+    return {(f'pose{index}' + k[len('pose0'):] if k.startswith('pose0') else k): v
+            for k, v in params.items()}
+
+
+def global_ekf(context):
+    x, y, yaw = (float(LaunchConfiguration(n).perform(context))
+                 for n in ('start_x', 'start_y', 'start_yaw'))
+    config = PathJoinSubstitution([FindPackageShare('aav_localization'), 'config'])
+    initial_state = [x, y, 0.0, 0.0, 0.0, yaw] + [0.0] * 9
+    files = [PathJoinSubstitution([config, 'ekf_global.yaml'])]
+    leads = pose_source(context) == 'ndt'
+    ndt = LaunchConfiguration('ndt_ekf').perform(context).lower() == 'true' or leads
+    if ndt:
+        files.append(PathJoinSubstitution([config, 'ekf_global_ndt.yaml']))
+    if leads:
+        # NDT's pose and the GPS's, both through pose_check (TODO 210).
+        files.append(PathJoinSubstitution([config, 'ekf_global_ndt_leads.yaml']))
+    if LaunchConfiguration('lane_pose').perform(context).lower() == 'true':
+        # robot_localization reads pose0, pose1... in order: after NDT's, the lane's is pose1.
+        files.append(lane_pose_params(
+            os.path.join(FindPackageShare('aav_localization').perform(context), 'config',
+                         'ekf_global_lane.yaml'), 1 if ndt else 0))
+    return [Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_global',
+        parameters=files + [vehicle.ekf_control_params(vehicle.load()),
+                            {'initial_state': initial_state,
+                             'use_sim_time': LaunchConfiguration('use_sim_time')}],
+        # Its services under its own name, so they don't collide with ekf_local's.
+        remappings=([('odometry/filtered', '/localization/odom/global'),
+                     ('cmd_vel', vehicle.EKF_CONTROL_TOPIC)]
+                    + [(s, f'ekf_global/{s}') for s in EKF_CONTROL_SERVICES]),
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration('gps'), "' == 'true' and '",
+            LaunchConfiguration('global_ekf'), "' == 'true'"])),
+    )]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('gps', default_value='true'),
+        DeclareLaunchArgument('global_ekf', default_value='true'),
+        DeclareLaunchArgument('ndt_ekf', default_value='false',
+                              description="ekf_global also takes NDT's pose"),
+        DeclareLaunchArgument('pose_source', default_value='gps',
+                              description="gps (today's) or ndt: NDT leads, the GPS checks"),
+        DeclareLaunchArgument('lane_pose', default_value='false',
+                              description='ekf_global also takes the lane pose'),
+        DeclareLaunchArgument('start_x', default_value='0.0'),
+        DeclareLaunchArgument('start_y', default_value='0.0'),
+        DeclareLaunchArgument('start_yaw', default_value='0.0'),
+        DeclareLaunchArgument('use_sim_time', default_value='false'),
+        OpaqueFunction(function=global_ekf),
+    ])
