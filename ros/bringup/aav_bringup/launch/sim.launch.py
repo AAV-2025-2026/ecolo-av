@@ -89,7 +89,12 @@ bench's argument names:
   car_file:=<file>    a virtual car (docs/designs/2026-12-03_digital-twin.md): the
                       domain is checked first (a virtual car only on ROS_DOMAIN_ID
                       61-80, and no other car there), then car_announcer says who this
-                      car is on /system/car. Empty (the default): neither, as before
+                      car is on /system/car. Empty (the default): neither, as before.
+                      Its slots (step 2) set their switches (config/cars/virtual.yaml:
+                      tracker, gps_part, ndt_ekf) under those typed by hand, over
+                      setup:= and stack:= (aav_description car_file.py)
+  gps_part:=real      the GPS part (aav_sim_models part_gps.launch.py): real (sim_gps as
+                      always), world (no noise) or off (no GPS); a car file's gps slot
   run_info            always: which algorithms the run uses, from these arguments, on
                       /system/algorithms (aav_run_info), for the cockpit's Algorithms table
   obstacle:=true      the bench's 1 m box in the lane, 15 m ahead (aav_sim_models)
@@ -394,7 +399,7 @@ camera's parts need world:=road. Every node runs on simulated time.
 
 import os
 
-from aav_description import cars, setups, stacks, vehicle
+from aav_description import car_file as car_files, cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
                                       DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE)
 from aav_sim_models import worlds
@@ -539,6 +544,12 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
                   'local_chunks': 'false', 'lane_pose': 'false'}
 
 
+# The parts' switches a car file may set that are neither a stack's nor a set-up's,
+# declared empty so one typed by hand wins; with neither, this fallback.
+PART_FALLBACK = {'gps_part': 'real'}
+# Every switch a car file may set (car_file.check_switches).
+CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
+
 ODOM_LIDARS = ('kiss_icp', 'kinematic_icp')
 
 
@@ -567,18 +578,28 @@ def launch_setup(context):
         car = cars.check_start(car_file, cars.VIRTUAL, cars.domain_from_env(os.environ),
                                car_on)
         print(f"[sim.launch.py] car '{car['name']}' ({car_file})", flush=True)
+    # The car file's slots (step 2): each sets its switch, under one typed by hand and over
+    # setup:= and stack:= (car_file.py).
+    car_args = {}
+    if car_file:
+        the_car = car_files.load(car_file)
+        car_args = car_files.arguments(the_car)
+        car_files.check_switches(car_args, CAR_FILE_SWITCHES, 'sim.launch.py')
+        print(f'[sim.launch.py] {car_files.describe(the_car)}', flush=True)
 
     # stack:= sets the switches in STACK_FALLBACK at once; one given by hand still wins.
     stack = raw('stack').strip().lower()
     league = stacks.load()
     levels = {level: raw(level) for level in stacks.LEVEL_SWITCHES}
     picked = stacks.resolve(league, stack, {n: raw(n) for n in STACK_FALLBACK},
-                            STACK_FALLBACK, levels)
+                            STACK_FALLBACK, levels, car=car_args)
     print(f'[sim.launch.py] {stacks.describe(league, stack, levels)}', flush=True)
 
     # setup:= sets world:= and esp32:= at once; one given by hand still wins.
     setup = raw('setup')
-    picked.update(setups.resolve(setup, {n: raw(n) for n in setups.FALLBACK}))
+    picked.update(setups.resolve(setup, {n: raw(n) for n in setups.FALLBACK}, car=car_args))
+    picked.update(car_files.resolve({n: raw(n) for n in PART_FALLBACK}, car_args,
+                                    PART_FALLBACK))
     print(f'[sim.launch.py] {setups.describe(setup, picked)}', flush=True)
 
     def arg(name):
@@ -744,7 +765,8 @@ def launch_setup(context):
         # Every node on simulated time, those in the included files too.
         SetParameter(name='use_sim_time', value=True),
         include(context, 'aav_sim_models', 'ravensim.launch.py', world=world,
-                obstacle=arg('obstacle'), start_x=start_x, start_y=start_y, start_yaw=start_yaw,
+                obstacle=arg('obstacle'), gps_part=arg('gps_part'),
+                start_x=start_x, start_y=start_y, start_yaw=start_yaw,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 cameras=str(cameras).lower(),
                 actuator_model=arg('actuator_model'), speed_loop=speed_loop,
@@ -1141,6 +1163,9 @@ def generate_launch_description():
         DeclareLaunchArgument('map', default_value='false',
                               description="the big screen's map window (aav_hud); "
                                           'needs a screen'),
+        DeclareLaunchArgument('gps_part', default_value=car_files.CHOSEN,
+                              description='the GPS part: real (empty: sim_gps as always, '
+                                          'or the car file\'s), world (no noise) or off'),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="a 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',

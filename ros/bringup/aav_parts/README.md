@@ -16,7 +16,8 @@ car file (config/cars/*.yaml) ──▶ car_announcer ──▶ /system/car (Car
 | Step | Adds | State |
 |---|---|---|
 | 1 | `car_announcer`, `/system/car` | built |
-| 2 | the car file's slots; `/system/parts` (read only) | not started |
+| 2 | the car file's slots (`aav_description` `config/cars/`, `car_file.py`), each part's launch file | built |
+| 2b | `/system/parts` (read only), with step 3's messages | moved to step 3 |
 | 3 | `parts_keeper`: swaps a virtual car's part | not started |
 
 ## Interface

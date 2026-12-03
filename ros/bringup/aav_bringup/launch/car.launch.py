@@ -32,7 +32,11 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            (docs/designs/2026-12-03_digital-twin.md): where ego runs, the
                            domain is checked (a real car only on ROS_DOMAIN_ID 42, and no
                            other car there) and car_announcer says who this car is on
-                           /system/car; elsewhere only the domain is checked)
+                           /system/car; elsewhere only the domain is checked. Its
+                           slots (step 2; config/cars/real.yaml) set tracker, ndt_ekf,
+                           imu, gps and lidar under those typed by hand)
+      [imu:=true]         (false: no IMU driver anywhere, whatever the machine file says)
+      [tracker:=mppi_lag] (the path follower: mppi_lag only on the car)
       [joy_teleop:=stock]  (ackermann: a challenger, 1 Dec, untested on the car: our
                            joystick driver, aav_joy_teleop_rs, the stick the wheels' angle,
                            and its car command; teleop.launch.py)
@@ -214,7 +218,7 @@ import re
 import shutil
 import subprocess
 
-from aav_description import cars, vehicle
+from aav_description import car_file as car_files, cars, vehicle
 from aav_spine import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
@@ -515,9 +519,42 @@ def check_ndt(ndt, ndt_map, pose_source, lidar):
         raise ValueError('ndt:=true reads the lidar: lidar:=false leaves it nothing')
 
 
+# The switches a car file's slots set (config/cars/real.yaml; the digital twin, step 2),
+# declared empty so one typed by hand wins over the car file; with neither, these.
+CAR_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER, 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
+                'imu': 'true', 'gps': 'true', 'lidar': 'true'}
+
+
+def apply_car_file(context, car_file):
+    """
+    Set each of CAR_FALLBACK's switches: typed, else the car file's, else its fallback.
+
+    Written back into the launch configuration, so this file and every file it includes
+    read the result. Return the car file (None without one).
+    """
+    car, car_args = None, {}
+    if car_file:
+        car = car_files.load(car_file)
+        car_args = car_files.arguments(car)
+        car_files.check_switches(car_args, CAR_FALLBACK, 'car.launch.py')
+    typed = {n: LaunchConfiguration(n).perform(context) for n in CAR_FALLBACK}
+    context.launch_configurations.update(car_files.resolve(typed, car_args, CAR_FALLBACK))
+    return car
+
+
 def launch_setup(context):
     def arg(name):
         return LaunchConfiguration(name).perform(context)
+
+    car_file = arg('car_file').strip()
+    the_car = apply_car_file(context, car_file)
+    if the_car is not None:
+        get_logger('car.launch.py').info(car_files.describe(the_car))
+    # The car has no trial followers: mppi_lag only (the champion).
+    tracker = vehicle.check_tracker(arg('tracker'))
+    if tracker != vehicle.DEFAULT_TRACKER:
+        raise ValueError(f'tracker:={tracker}: the car runs {vehicle.DEFAULT_TRACKER} only '
+                         '(the other followers are challengers, in the simulator)')
 
     def flag(name):
         # As IfCondition reads it: true or 1, false or 0; anything else is an error.
@@ -570,7 +607,6 @@ def launch_setup(context):
 
     # Who's who (the digital twin, step 1): with a car file, a real car only on domain 42.
     # Where ego runs (one announcer per car), also nobody else there, then car_announcer.
-    car_file = arg('car_file').strip()
     if car_file:
         holder = None
         if parts.get('ego', False):
@@ -597,6 +633,7 @@ def launch_setup(context):
     def on(name):
         # A launch argument can switch a part off, wherever the machine file has it.
         return (bool(parts.get(name, False)) and (name != 'gps' or flag('gps'))
+                and (name != 'imu' or flag('imu'))
                 and (name != 'lidar' or flag('lidar')) and (name != 'ndt' or ndt))
 
     # The camera streams first: what they stream decides the detector part and what the
@@ -821,13 +858,13 @@ def launch_setup(context):
                                    arg('car_command'))).lower(),
                                trajectory=str(arg('trajectory').lower() == 'true').lower(),
                                reference=vehicle.check_reference(arg('reference')),
-                               reversing=reversing))
+                               reversing=reversing, tracker=tracker))
         # What this run uses, in words, for the cockpit's Algorithms table (aav_run_info).
         # The car has no trial localizers and no trial trackers: mppi_lag, the champion.
         actions.append(Node(package='aav_run_info', executable='run_info', name='run_info',
                             parameters=[{'profile': f'car {machine}', 'planner': planner,
                                          'controller': vehicle.DEFAULT_CONTROLLER,
-                                         'tracker': vehicle.DEFAULT_TRACKER,
+                                         'tracker': tracker,
                                          'lidar': on('lidar'), 'radar': on('radar'),
                                          'voxels': bool(flag('voxels') and on('lidar')),
                                          'ndt': ndt, 'ndt_ekf': pose_ndt or ndt_ekf}]))
@@ -914,9 +951,17 @@ def generate_launch_description():
                               description="with diffusion_trial: the model worker's Python "
                                           "(empty: Pixi's learn environment; on the Orin, "
                                           "one with JetPack's ONNX Runtime for the GPU)"),
-        DeclareLaunchArgument('gps', default_value='true',
+        # gps, imu, lidar, ndt_ekf and tracker are a car file's slots: declared empty, so
+        # one typed by hand wins over it (CAR_FALLBACK gives the default).
+        DeclareLaunchArgument('gps', default_value=car_files.CHOSEN,
                               description='false: no GPS anywhere (odometry only), whatever '
-                                          'the machine file says'),
+                                          'the machine file says (empty: true)'),
+        DeclareLaunchArgument('imu', default_value=car_files.CHOSEN,
+                              description='false: no IMU driver anywhere, whatever the '
+                                          'machine file says (empty: true)'),
+        DeclareLaunchArgument('tracker', default_value=car_files.CHOSEN,
+                              description='the path follower: mppi_lag (empty too), the '
+                                          'only one on the car'),
         DeclareLaunchArgument('gps_driver', default_value='ublox',
                               description='ublox (u-blox, Pixi too), nmea (any NMEA receiver) '
                                           'or ublox_dgnss (u-blox F9P, apt only). Tentative '
@@ -925,9 +970,10 @@ def generate_launch_description():
                               description='Map YAML for navigation (default: the empty map)'),
         # The roof's Velodyne VLP-16 (the 16 Oct audit), where the machine file has the
         # lidar part: its driver, and the costmap reading it. false switches it off everywhere.
-        DeclareLaunchArgument('lidar', default_value='true',
+        DeclareLaunchArgument('lidar', default_value=car_files.CHOSEN,
                               description='false: no lidar driver, and the costmap without the '
-                                          'lidar, whatever the machine file says'),
+                                          'lidar, whatever the machine file says (empty: '
+                                          'true)'),
         # Off unless asked for: a pretend person, for stopping tests on the real car with
         # nothing real to hit (aav_ghost, docs/ghost-obstacles.md). Where navigation runs.
         # A trial (docs/designs/2026-10-30_voxels.md): the cubes instead of the flat scan.
@@ -1032,9 +1078,9 @@ def generate_launch_description():
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: a folder of the map in 64 m '
                                           'chunks (empty: the whole ndt_map)'),
-        DeclareLaunchArgument('ndt_ekf', default_value=vehicle.DEFAULT_NDT_EKF,
-                              description='auto (on with ndt_map:= given and there, and '
-                                          'the lidar: NDT runs and ekf_global takes its '
+        DeclareLaunchArgument('ndt_ekf', default_value=car_files.CHOSEN,
+                              description='auto (empty too; on with ndt_map:= given and '
+                                          'there, and the lidar: NDT runs and ekf_global takes its '
                                           'pose), true (refused without the map) or false'),
         DeclareLaunchArgument('pose_source', default_value='gps',
                               description="gps (today's) or ndt: NDT leads ekf_global, the "
