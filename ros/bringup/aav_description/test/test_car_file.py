@@ -100,9 +100,9 @@ def test_a_locks_switch_is_refused(switch):
 
 
 @pytest.mark.parametrize('broken, why', [
-    ("    stands: true\n", 'stands: true only on a real car'),
-    ("    colour: red\n", 'unknown colour'),
-    ("    ready_topic: /elsewhere\n", 'ready_topic /elsewhere is not one of its topics'),
+    ('    stands: true\n', 'stands: true only on a real car'),
+    ('    colour: red\n', 'unknown colour'),
+    ('    ready_topic: /elsewhere\n', 'ready_topic /elsewhere is not one of its topics'),
 ])
 def test_a_wrong_slot_is_refused(broken, why):
     with pytest.raises(ValueError, match=why):

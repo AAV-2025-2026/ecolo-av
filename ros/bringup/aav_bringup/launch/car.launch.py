@@ -1080,8 +1080,9 @@ def generate_launch_description():
                                           'chunks (empty: the whole ndt_map)'),
         DeclareLaunchArgument('ndt_ekf', default_value=car_files.CHOSEN,
                               description='auto (empty too; on with ndt_map:= given and '
-                                          'there, and the lidar: NDT runs and ekf_global takes its '
-                                          'pose), true (refused without the map) or false'),
+                                          'there, and the lidar: NDT runs and ekf_global '
+                                          'takes its pose), true (refused without the map) '
+                                          'or false'),
         DeclareLaunchArgument('pose_source', default_value='gps',
                               description="gps (today's) or ndt: NDT leads ekf_global, the "
                                           'GPS checks it; only with ndt:=true and ndt_map'),

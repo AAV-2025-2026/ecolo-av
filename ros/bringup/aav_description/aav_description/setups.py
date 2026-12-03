@@ -72,8 +72,7 @@ def switches(setup: str) -> Dict[str, str]:
 def resolve(setup: str, given: Mapping[str, str],
             car: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """
-    Return each set-up switch's value: given by hand, else the car file's, else the
-    set-up's, else FALLBACK.
+    Return each set-up switch's value: by hand, else car file's, else set-up's, else FALLBACK.
 
     given: the switches as the launch file read them; empty (CHOSEN) means not given.
     car: the car file's switches (car_file.arguments), empty where it sets none.

@@ -1165,7 +1165,7 @@ def generate_launch_description():
                                           'needs a screen'),
         DeclareLaunchArgument('gps_part', default_value=car_files.CHOSEN,
                               description='the GPS part: real (empty: sim_gps as always, '
-                                          'or the car file\'s), world (no noise) or off'),
+                                          "or the car file's), world (no noise) or off"),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="a 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',

@@ -387,8 +387,8 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value='empty',
                               description='empty, test_lot, road or campus (pixi run campus)'),
         DeclareLaunchArgument('gps_part', default_value='real',
-                              description="the GPS part (part_gps.launch.py): real (sim_gps "
-                                          "as always), world (no noise) or off"),
+                              description='the GPS part (part_gps.launch.py): real (sim_gps '
+                                          'as always), world (no noise) or off'),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="the bench's 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',

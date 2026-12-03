@@ -105,8 +105,8 @@ MPC_FOLLOWER = """  follower:
 """
 
 
-def test_a_car_files_part_reaches_the_launch_and_a_typed_switch_wins(monkeypatch, tmp_path,
-                                                                    nobody_there):
+def test_a_car_files_part_reaches_the_launch_and_a_typed_switch_wins(
+        monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
     path = a_car_file(tmp_path, 'virtual', MPC_FOLLOWER)
     nodes = started(SIM, car_file=path)
@@ -115,8 +115,8 @@ def test_a_car_files_part_reaches_the_launch_and_a_typed_switch_wins(monkeypatch
     typed = started(SIM, car_file=path, tracker='mppi_lag')
     assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in typed
     # A level typed by hand counts as typed: it wins over the car file too.
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in started(SIM, car_file=path,
-                                                                steer='mppi_lag')
+    by_level = started(SIM, car_file=path, steer='mppi_lag')
+    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in by_level
 
 
 def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):

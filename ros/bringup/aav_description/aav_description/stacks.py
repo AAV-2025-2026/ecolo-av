@@ -155,8 +155,7 @@ def resolve(league: Mapping, stack: str, given: Mapping[str, str],
             levels: Optional[Mapping[str, str]] = None,
             car: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """
-    Return the switches to use: set by hand, else the car file's, else the stack's, else
-    its fallback.
+    Return the switches to use: by hand, else the car file's, else the stack's, else fallback.
 
     given: each switch's value as the launch has it, CHOSEN (empty) where nobody set it;
     fallback: what a switch takes when neither a hand nor the stack sets it (the
