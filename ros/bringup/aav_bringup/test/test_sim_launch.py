@@ -1135,3 +1135,33 @@ def test_the_joysticks_driver_is_stock_unless_asked():
     assert sent['teleop.launch.py']['joy_teleop'] == 'ackermann'
     with pytest.raises(ValueError, match='joy_teleop'):
         started(SIM, teleop='true', joy_teleop='angle')
+
+
+# Who's who (docs/designs/2026-12-03_digital-twin.md, step 1): car_file:=.
+def a_car_file(tmp_path, kind='virtual', name='mppi-1'):
+    path = tmp_path / f'{name}.yaml'
+    path.write_text(f"name: {name}\ncolour: '#3cb44b'\nkind: {kind}\n")
+    return str(path)
+
+
+def test_no_car_file_no_announcer():
+    assert 'car_announcer' not in names(started(SIM))
+
+
+def test_a_car_file_announces_a_virtual_car_on_its_own_domain(tmp_path, monkeypatch):
+    from aav_io_mux import domains
+    asked = []
+    monkeypatch.setattr(domains, 'car_on', lambda domain: asked.append(domain))
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    path = a_car_file(tmp_path)
+    actions = started(SIM, car_file=path)
+    assert parameters(node(actions, 'car_announcer')) == {'car_file': path}
+    assert asked == [61]
+    monkeypatch.setattr(domains, 'car_on', lambda domain: 'mpc-1')
+    with pytest.raises(ValueError, match="domain 61 already has car 'mpc-1'"):
+        started(SIM, car_file=path)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(ValueError, match='only on ROS domain 61-80, not 42'):
+        started(SIM, car_file=path)
+    with pytest.raises(ValueError, match='this launch starts a virtual car'):
+        started(SIM, car_file=a_car_file(tmp_path, 'real', 'orin'))

@@ -86,6 +86,10 @@ bench's argument names:
   cameras:=false      no cameras at all (no picture, no chase camera): Ravensim then
                       runs on a computer with no GPU, as CI's runners; perception, lane
                       and camera_obstacles are refused
+  car_file:=<file>    a virtual car (docs/designs/2026-12-03_digital-twin.md): the
+                      domain is checked first (a virtual car only on ROS_DOMAIN_ID
+                      61-80, and no other car there), then car_announcer says who this
+                      car is on /system/car. Empty (the default): neither, as before
   run_info            always: which algorithms the run uses, from these arguments, on
                       /system/algorithms (aav_run_info), for the cockpit's Algorithms table
   obstacle:=true      the bench's 1 m box in the lane, 15 m ahead (aav_sim_models)
@@ -390,7 +394,7 @@ camera's parts need world:=road. Every node runs on simulated time.
 
 import os
 
-from aav_description import setups, stacks, vehicle
+from aav_description import cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
                                       DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE)
 from aav_sim_models import worlds
@@ -554,6 +558,15 @@ LEVEL_OPTIONS = {level: tuple(stacks.load()['levels'][level]['options'])
 def launch_setup(context):
     def raw(name):
         return LaunchConfiguration(name).perform(context)
+
+    # Who's who (the digital twin, step 1): a virtual car only on 61-80, and only where no
+    # other car is; checked before anything starts.
+    car_file = raw('car_file').strip()
+    if car_file:
+        from aav_io_mux.domains import car_on
+        car = cars.check_start(car_file, cars.VIRTUAL, cars.domain_from_env(os.environ),
+                               car_on)
+        print(f"[sim.launch.py] car '{car['name']}' ({car_file})", flush=True)
 
     # stack:= sets the switches in STACK_FALLBACK at once; one given by hand still wins.
     stack = raw('stack').strip().lower()
@@ -805,6 +818,10 @@ def launch_setup(context):
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
                                      'ndt_ekf': ndt_ekf, 'kiss_icp': kiss_icp,
                                      'kiss_ekf': kiss_ekf}]))
+    if car_file:
+        actions.append(Node(package='aav_parts', executable='car_announcer',
+                            name='car_announcer',
+                            parameters=[{'car_file': os.path.abspath(car_file)}]))
     if radar:
         # The radar stand-in, as the bench's: few points per object, so small clusters.
         actions.append(include(context, 'aav_radar_clusters', 'radar_clusters.launch.py',
@@ -1095,6 +1112,11 @@ def generate_launch_description():
                               description='a named set-up (aav_description setups.py): car '
                                           "(pixi run sim's: world:=road esp32:=true, the "
                                           'virtual car). Empty: each switch its own default'),
+        DeclareLaunchArgument('car_file', default_value='',
+                              description='a virtual car file (the digital twin): check the '
+                                          'domain (61-80, no other car there) and say who '
+                                          'this car is on /system/car; empty: neither, as '
+                                          'before'),
         DeclareLaunchArgument('world', default_value=setups.CHOSEN,
                               description='empty, test_lot, road, campus or a twin .sdf. '
                                           "Empty: the set-up's choice, else empty"),

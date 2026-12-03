@@ -28,6 +28,11 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [reference:=trajectory] (the default since 3 Dec, untested on the car: the
                            follower's speed from /world/trajectory, where the behaviour
                            planner writes one; else, and with path, the path's)
+      [car_file:=]        (empty: no announcement, as before. A car file
+                           (docs/designs/2026-12-03_digital-twin.md): where ego runs, the
+                           domain is checked (a real car only on ROS_DOMAIN_ID 42, and no
+                           other car there) and car_announcer says who this car is on
+                           /system/car; elsewhere only the domain is checked)
       [joy_teleop:=stock]  (ackermann: a challenger, 1 Dec, untested on the car: our
                            joystick driver, aav_joy_teleop_rs, the stick the wheels' angle,
                            and its car command; teleop.launch.py)
@@ -209,7 +214,7 @@ import re
 import shutil
 import subprocess
 
-from aav_description import vehicle
+from aav_description import cars, vehicle
 from aav_spine import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
@@ -563,6 +568,17 @@ def launch_setup(context):
         'languages: ' + ' '.join(f'{k}:={v}' for k, v in impls.items())
         + ' (any of them :=python falls back)')
 
+    # Who's who (the digital twin, step 1): with a car file, a real car only on domain 42.
+    # Where ego runs (one announcer per car), also nobody else there, then car_announcer.
+    car_file = arg('car_file').strip()
+    if car_file:
+        holder = None
+        if parts.get('ego', False):
+            from aav_io_mux.domains import car_on
+            holder = car_on
+        car = cars.check_start(car_file, cars.REAL, cars.domain_from_env(os.environ), holder)
+        get_logger('car.launch.py').info(f"car '{car['name']}' ({car_file})")
+
     # NDT (TODO 261), and NDT leading (pose_source:=ndt, TODO 210): checked on every
     # machine, as each part it touches (the watchdog, the geofence, localization, NDT
     # itself) may run on another.
@@ -665,6 +681,10 @@ def launch_setup(context):
         # carries ego's commands only while every source on the network is REAL.
         actions.append(include('aav_io_mux', 'io_mux.launch.py', target='car', source='real',
                                io_mux_impl=impls['io_mux_impl']))
+        if car_file:
+            actions.append(Node(package='aav_parts', executable='car_announcer',
+                                name='car_announcer',
+                                parameters=[{'car_file': os.path.abspath(car_file)}]))
     if on('teleop'):
         actions.append(include('aav_teleop', 'teleop.launch.py',
                                joy_alive_impl=impls['joy_alive_impl'],
@@ -871,6 +891,10 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('machine', default_value='all',
                               description='config/machines/<machine>.yaml'),
+        DeclareLaunchArgument('car_file', default_value='',
+                              description='a car file (the digital twin): check the domain '
+                                          '(42) and say who this car is on /system/car; '
+                                          'empty: neither, as before'),
         DeclareLaunchArgument('max_speed', default_value='',
                               description='m/s: cap ego below config/ego.yaml (a first drive on '
                                           'stands: max_speed:=0.3); empty keeps ego.yaml'),

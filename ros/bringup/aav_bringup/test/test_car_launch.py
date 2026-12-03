@@ -961,3 +961,53 @@ def test_the_navigator_keeps_the_line_by_default():
         'path'
     sent = included(started(CAR, machine='orin', replan_from='car'))
     assert sent['navigation.launch.py']['replan_from'] == 'car'
+
+
+# Who's who (docs/designs/2026-12-03_digital-twin.md, step 1): car_file:=.
+def a_car_file(tmp_path, kind='real', name='orin'):
+    path = tmp_path / f'{name}.yaml'
+    path.write_text(f"name: {name}\ncolour: '#e6194b'\nkind: {kind}\n")
+    return str(path)
+
+
+@pytest.fixture
+def nobody_there(monkeypatch):
+    """The domain check's probe, without ROS: nobody holds the domain; it says who asked."""
+    from aav_io_mux import domains
+    asked = []
+    monkeypatch.setattr(domains, 'car_on', lambda domain: asked.append(domain))
+    return asked
+
+
+def test_no_car_file_no_announcer():
+    for machine in MACHINES:
+        assert ('aav_parts', 'car_announcer') not in nodes(started(CAR, machine=machine))
+
+
+def test_a_car_file_announces_the_car_where_ego_runs(tmp_path, monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    path = a_car_file(tmp_path)
+    assert ('aav_parts', 'car_announcer') in nodes(started(CAR, machine='orin', car_file=path))
+    assert nobody_there == [42]
+    # Elsewhere only the domain is checked: the Orin's announcement is already there.
+    assert ('aav_parts', 'car_announcer') not in nodes(
+        started(CAR, machine='camera_pi', car_file=path))
+    assert nobody_there == [42]
+
+
+def test_a_car_file_refuses_a_wrong_domain_or_a_virtual_car(tmp_path, monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    with pytest.raises(ValueError, match='only on ROS domain 42, not 61'):
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path))
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(ValueError, match='this launch starts a real car'):
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'virtual', 'mppi-1'))
+    assert nobody_there == []
+
+
+def test_a_car_file_refuses_a_domain_with_a_car(tmp_path, monkeypatch):
+    from aav_io_mux import domains
+    monkeypatch.setattr(domains, 'car_on', lambda domain: 'orin')
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(ValueError, match="domain 42 already has car 'orin'"):
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path))
