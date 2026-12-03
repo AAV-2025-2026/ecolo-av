@@ -54,8 +54,8 @@ def test_a_car_file_says_who_the_car_is(tmp_path):
 
 @pytest.mark.parametrize('text, why', [
     ("colour: '#3cb44b'\nkind: virtual\n", 'no name'),
-    ("name: a\nkind: virtual\n", 'no colour'),
-    ("name: a\ncolour: green\nkind: virtual\n", 'is not #rrggbb'),
+    ('name: a\nkind: virtual\n', 'no colour'),
+    ('name: a\ncolour: green\nkind: virtual\n', 'is not #rrggbb'),
     ("name: a\ncolour: '#3cb44b'\nkind: boat\n", 'pick real or virtual'),
     ('- a list\n', 'not a car file'),
 ])
@@ -73,7 +73,7 @@ def car_file(tmp_path, kind='virtual', name='mppi-1'):
 def test_a_start_checks_the_kind_the_domain_and_who_is_there(tmp_path):
     virtual = car_file(tmp_path)
     assert cars.check_start(virtual, 'virtual', 61, lambda d: None)['name'] == 'mppi-1'
-    with pytest.raises(ValueError, match="is virtual, but this launch starts a real car"):
+    with pytest.raises(ValueError, match='is virtual, but this launch starts a real car'):
         cars.check_start(virtual, 'real', 42)
     with pytest.raises(ValueError, match='not 42'):
         cars.check_start(virtual, 'virtual', 42)

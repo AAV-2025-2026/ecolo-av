@@ -972,7 +972,7 @@ def a_car_file(tmp_path, kind='real', name='orin'):
 
 @pytest.fixture
 def nobody_there(monkeypatch):
-    """The domain check's probe, without ROS: nobody holds the domain; it says who asked."""
+    """Stand in for the domain check's probe, without ROS: nobody holds the domain."""
     from aav_io_mux import domains
     asked = []
     monkeypatch.setattr(domains, 'car_on', lambda domain: asked.append(domain))
