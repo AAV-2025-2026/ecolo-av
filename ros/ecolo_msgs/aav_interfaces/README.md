@@ -33,6 +33,7 @@ Every message starts with `std_msgs/Header header`, except `SensorSource` (an en
 | `SensorSource` | (inside the two below) | `name`, `topic`, `source` (`REAL` 0, `SIM` 1, `BENCH` 2, `REPLAY` 3) |
 | `DataSource` | `/system/source`, latched, each data node | `announcer`, `sensors` (`SensorSource[]`) |
 | `SourceCheck` | `/system/sensor_mux/state`, the sensor mux, 2 Hz | `source`, `ok`, `problems[]`, `doubts[]`, `sensors` (`SensorSource[]`) |
+| `CarInfo` | `/system/car`, latched, aav_parts' `car_announcer` (with `car_file:=`) | `name`, `colour` (`#rrggbb`), `kind` (`REAL_CAR` 0, `VIRTUAL_CAR` 1), `domain` (its `ROS_DOMAIN_ID`), `car_file` |
 
 `VehicleStatus` fault bits, the same as `faults` in CAN 0x181:
 

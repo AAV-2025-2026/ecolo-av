@@ -26,6 +26,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ThingAhead.msg"
   "msg/Thing.msg"
   "msg/Things.msg"
+  "msg/CarInfo.msg"
   "action/ScriptedDrive.action"
   "action/DriveToPoint.action"
   DEPENDENCIES std_msgs builtin_interfaces

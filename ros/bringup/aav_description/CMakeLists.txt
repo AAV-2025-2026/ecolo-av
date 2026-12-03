@@ -20,6 +20,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_adaptive_brake test/test_adaptive_brake.py)
   ament_add_pytest_test(test_lane_map test/test_lane_map.py)
   ament_add_pytest_test(test_stop_law test/test_stop_law.py)
+  ament_add_pytest_test(test_cars test/test_cars.py)
 endif()
 
 ament_package()
