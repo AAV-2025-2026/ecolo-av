@@ -11,6 +11,7 @@ only the backend and the data source change.
 |---|---|
 | [aav_bringup](./aav_bringup/README.md) | the launch profiles (below), `stack.launch.py target:=`, per-computer parts for the car |
 | [aav_description](./aav_description/README.md) | **`config/vehicle.yaml`, the only place car measurements live**; the URDF; `vehicle.py`, which works out navigation, ego and spine parameters from it |
+| [aav_parts](./aav_parts/README.md) | `car_announcer` (Rust): who this car is (name, colour, real or virtual, its ROS domain), on `/system/car`, with `car_file:=` |
 | [aav_run_info](./aav_run_info/README.md) | `run_info`: which algorithms the run uses (planner, path follower, obstacles, localizers), on `/system/algorithms`, for the cockpit |
 
 | Profile | Command | Backend | Source |

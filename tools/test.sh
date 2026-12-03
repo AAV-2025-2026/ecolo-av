@@ -118,6 +118,8 @@ if command -v cargo >/dev/null; then
   (cd ros/localization/aav_gps_heading_rs && cargo test -q --locked -p gps-heading-core)
   section "ros/command_mux/aav_mux_state: who is driving, by twist_mux's rule and files"
   (cd ros/command_mux/aav_mux_state && cargo test -q --locked -p mux-state-core)
+  section "ros/bringup/aav_parts: who a car is, from its car file"
+  (cd ros/bringup/aav_parts && cargo test -q --locked -p parts-core)
   section "ros/perception/aav_stop_sign_rs: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
   (cd ros/perception/aav_stop_sign_rs && cargo test -q --locked -p stop-sign-core)
   section "ros/drivers/aav_drive_to_point_rs: the point driver in Rust, the Python modules' answers"
@@ -221,6 +223,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/safety/aav_safety_rs -p safety-core
   rust_style ros/localization/aav_gps_heading_rs -p gps-heading-core
   rust_style ros/command_mux/aav_mux_state -p mux-state-core
+  rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/perception/aav_stop_sign_rs -p stop-sign-core
   rust_style ros/drivers/aav_drive_to_point_rs -p point-core
   rust_style ros/bringup/aav_description/car-model

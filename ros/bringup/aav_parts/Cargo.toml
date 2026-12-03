@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+# parts-core: who a car is, from its car file (no ROS):
+#   cargo test -p parts-core
+# parts-node: the ROS nodes (rclrs), binary `car_announcer` (step 1; the parts keeper is
+#   step 3). colcon builds it through CMakeLists.txt.
+members = ["crates/parts-core", "crates/parts-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
