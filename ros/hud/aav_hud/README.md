@@ -188,7 +188,9 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | reads | `--esp32 ws://HOST:PORT/ws` (launch `esp32:=`): the ESP32's status lines, straight from the board (the virtual car's: `ws://127.0.0.1:8766/ws`) | WebSocket text |
 | pub | without `--drive`: **nothing**, only rclrs's own `/rosout` and `/parameter_events` (a test checks) | |
 | pub | with `--drive` (`drive:=true`): `buttons_topic` `/drivers/buttons/cmd_vel` (twist_mux 45; only while GO is held in the browser, then 0.5 s of zeros; 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) | TwistStamped, Bool |
-| serves | HTTP on `--bind`:`--port` (`127.0.0.1:8780`; `bind:=0.0.0.0` for the car's network): `/` the page, `/api/snapshot` its JSON, 5 a second; `POST /api/drive?do=` the Drive tab (403 without `--drive`, or from another site's page) | |
+| sub | a second node, `web_parts` (its own thread): `/system/parts` and `/system/car` (latched), for the PARTS tab | Parts, CarInfo |
+| calls | with `--parts` (`parts:=true`): `/system/swap_part`, who `web`, only for a swap the tab allows | SwapPart |
+| serves | HTTP on `--bind`:`--port` (`127.0.0.1:8780`; `bind:=0.0.0.0` for the car's network): `/` the page, `/api/snapshot` its JSON, 5 a second; `POST /api/drive?do=` the Drive tab (403 without `--drive`, or from another site's page); `POST /api/parts?slot=&part=` the Parts tab (403 without `--parts`, or from another site's page) | |
 
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
@@ -197,6 +199,14 @@ and BENCH; an e-stop, a takeover or a source change zeroes it. **Off by default*
 `web.launch.py drive:=false` (the car); `sim.launch.py web_drive:=true` (the simulator's
 default). The look: the AAV pages' shared stylesheet and raven
 (`firmware/spine/boards/esp32-umod/web/`), a side bar, cards, SUN for sunlight.
+
+**The Parts tab** (3 Dec, the digital twin's step 3; `/#parts`, `web-app/src/parts.rs`):
+each slot of this car (gps, follower...), its part, where its data comes from (SIM, REAL),
+LIVE, SWAPPING or FAILED with why, and the last swap (who, when). With `--parts`
+(`web.launch.py parts:=true`; `sim.launch.py web_parts:=`, on with `keeper:=true`) and
+on a virtual car (`/system/car` says so; with no `/system/car`, every source SIM), a
+button per allowed part asks the parts keeper to swap; its answer shows under the title.
+The real car shows its parts with **no buttons**: it changes parts only by restarting.
 
 Four read-only tabs: **CAR** (each sensor and actuator: OK, STALE or NEVER, its rate, its numbers),
 **HOPS** (what ROS asked, what CORTEX wrote, what the ESP32 got: 60 s graphs, each hop's
@@ -294,8 +304,9 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
   graphs and the status strip, never the buttons, the gate or the calibration page's
   rules. A value that never changed is NOT TESTED: a parked car never shows OK.
 - `aav_web` only reads, unless `--drive`: then its node publishes only the buttons slot and
-  the e-stop (true), through panel-core's rules; its one write route refuses without
-  `--drive` and from another site's page; its page loads nothing from the internet
+  the e-stop (true), through panel-core's rules; with `--parts` it also calls
+  `/system/swap_part`, only on a virtual car, never on the real one; its write routes
+  refuse without their switch (`--drive`, `--parts`) and from another site's page; its page loads nothing from the internet
   (tests check each).
 - `debug_hud`'s clouds never go through the shared queue: a newest-only slot to the
   `cubes` thread, then a newest-only slot to the screen. Each is placed with the local
