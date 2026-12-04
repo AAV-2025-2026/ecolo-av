@@ -407,7 +407,8 @@ impl Source {
     }
 
     /// Where ego's commands come from: the output mux's topic for the target this bridge
-    /// plays (aav_io_mux provenance.TARGETS). The real car's only from target car.
+    /// plays (aav_io_mux provenance.TARGETS). The real car's only from target car (or
+    /// stands: the real car on its stands, which sends to the same topic).
     fn commands(self) -> &'static str {
         match self {
             Source::Real => "control/car/actuator_cmd",

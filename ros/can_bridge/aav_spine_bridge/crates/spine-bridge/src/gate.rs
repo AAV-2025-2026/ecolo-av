@@ -36,6 +36,14 @@ impl Target {
             Target::Sim => "sim",
         }
     }
+
+    /// Whether the output mux's state line for `target` is this bridge's: its own name,
+    /// and for the car also `stands` (the real car on its stands, the digital twin, step 6,
+    /// whose commands go to /control/car/actuator_cmd; `output_gate.py`'s `ALSO`).
+    #[must_use]
+    pub fn reads(self, target: &str) -> bool {
+        target == self.name() || (self == Target::Car && target == "stands")
+    }
 }
 
 impl fmt::Display for Target {
@@ -154,7 +162,7 @@ impl OutputGate {
             return Err(GateShut::Shut(line.clone()));
         };
         match rest.split_once(':') {
-            Some((target, _)) if target == self.target.name() => Ok(()),
+            Some((target, _)) if self.target.reads(target) => Ok(()),
             _ => Err(GateShut::OtherTarget {
                 line: line.clone(),
                 target: self.target,

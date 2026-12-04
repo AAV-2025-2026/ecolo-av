@@ -176,3 +176,20 @@ fn arm_when_open_retries_only_the_gate() {
         secs(120.0)
     ));
 }
+
+#[test]
+fn the_car_bridge_takes_the_car_on_its_stands() {
+    // target:=stands (the digital twin, step 6) sends to /control/car/actuator_cmd.
+    let t0 = Instant::now();
+    let stands = "OPEN - stands: every source REAL or STANDS";
+    let mut car = OutputGate::new(Target::Car, secs(1.5));
+    car.heard(stands, t0);
+    assert_eq!(car.check(t0), Ok(()));
+    for target in [Target::Bench, Target::Sim] {
+        let mut other = OutputGate::new(target, secs(1.5));
+        other.heard(stands, t0);
+        assert!(matches!(other.check(t0), Err(GateShut::OtherTarget { .. })));
+    }
+    car.heard("WAIT - stands: waiting for the stands interlock", t0);
+    assert!(matches!(car.check(t0), Err(GateShut::Shut(_))));
+}

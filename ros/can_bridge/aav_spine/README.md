@@ -80,7 +80,8 @@ only), and `spine_bridge`.
 - `DRIVE_CMD` goes out at 50 Hz only while ego's command is younger than `cmd_timeout`.
   When it stops, the spine's 100 ms watchdog brakes: at most 0.2 s in all.
 - `/spine/arm` is refused during an e-stop, and unless the output mux said OPEN for
-  this bridge's target within `gate_timeout`; with `require_ready` (the car), also
+  this bridge's target within `gate_timeout` (the car's bridge also takes target
+  `stands`, the real car on its stands, whose commands are on its topic); with `require_ready` (the car), also
   unless the boot self-test said READY within `ready_timeout` (TODO 255). Disarming
   always works, and the self-test never touches the e-stop.
 - Arming sends a few `armed=0` frames before `armed=1`: the spine arms on the edge.

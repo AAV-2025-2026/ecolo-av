@@ -78,7 +78,8 @@ from std_srvs.srv import SetBool
 # /system/source: what the `source` parameter may say.
 SOURCES = {'real': SensorSource.REAL, 'bench': SensorSource.BENCH, 'sim': SensorSource.SIM}
 # Where ego's commands come from, for each source: the output mux's topic for the target
-# this bridge plays (aav_io_mux provenance.TARGETS). The real car's only from target car.
+# this bridge plays (aav_io_mux provenance.TARGETS). The real car's only from target car
+# (or stands: the real car on its stands, which sends to the same topic).
 COMMANDS = {'real': 'control/car/actuator_cmd', 'bench': 'control/bench/actuator_cmd',
             'sim': 'control/sim/actuator_cmd'}
 # What this node publishes, for /system/source.
