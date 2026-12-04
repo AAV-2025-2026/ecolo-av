@@ -28,6 +28,7 @@ pub mod pretty;
 pub mod rig;
 pub mod schedule;
 pub mod season;
+pub mod sun;
 pub mod world;
 
 use std::time::Duration;
@@ -41,6 +42,7 @@ pub use pretty::{Detail, Graphics, Surface};
 pub use rig::{CameraSpec, Hz, Rig};
 pub use schedule::Timer;
 pub use season::{Season, SeasonChoice};
+pub use sun::{SunPosition, SunTime, CARLETON};
 pub use world::{Geometry, Look, Rgb, Shape, SimWorld, Sun};
 
 /// Draws pictures of a world. Bevy's is `sim_cameras::BevyRenderer`; a test can use a fake.

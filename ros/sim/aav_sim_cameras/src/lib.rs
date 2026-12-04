@@ -13,7 +13,8 @@
 //! Lighting: no tone mapping, no dithering. A colour in the world (linear, as Gazebo's) comes
 //! out times the light, `ambient + sun.strength * cos(angle to the sun)`, then into sRGB.
 //! [`Graphics::Pretty`] (the program's default on a GPU) adds grain, a sky, haze and longer
-//! shadows ([`scene`]); [`Graphics::Simple`] (the default drawn in software, and
+//! shadows ([`scene`]): Bevy's own [`Sky::Atmosphere`] where the adapter has compute
+//! shaders, else today's [`Sky::Skybox`]; [`Graphics::Simple`] (the default drawn in software, and
 //! [`BevyRenderer::new`]'s) is exactly the plain look above.
 
 pub mod christmas;
@@ -35,8 +36,8 @@ use bevy::{
     render::{
         gpu_readback::{Readback, ReadbackComplete},
         pipelined_rendering::PipelinedRenderingPlugin,
-        render_resource::{PipelineCache, TextureFormat, TextureUsages},
-        renderer::RenderAdapterInfo,
+        render_resource::{DownlevelFlags, PipelineCache, TextureFormat, TextureUsages},
+        renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice},
         settings::{RenderCreation, WgpuSettings},
         RenderApp, RenderPlugin,
     },
@@ -44,7 +45,7 @@ use bevy::{
 };
 use camera_core::{
     frame::{padded_row_bytes, rgba_rows_to_rgb, ShortCopy},
-    CameraRenderer, Frame, Pose, Rig, SimWorld,
+    CameraRenderer, Frame, Pose, Rig, SimWorld, SunTime,
 };
 
 pub use camera_core::{Graphics, Grass, Season};
@@ -131,22 +132,48 @@ impl fmt::Display for AdapterUsed {
     }
 }
 
-/// What pretty pictures add beyond the grain and the sky: grass blades and the season.
-/// Simple pictures have neither.
+/// What pretty pictures add beyond the grain and the sky: grass blades, the season and
+/// the sun's real place. Simple pictures have none of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Looks {
     /// Grass blades on the world's grass.
     pub grass: Grass,
     /// The time of year: Christmas's snow and lights, or none.
     pub season: Season,
+    /// `sun_time:=`: the sun where it is over Carleton then; `None`, the world's own sun.
+    pub sun_time: Option<SunTime>,
 }
 
 impl Looks {
-    /// Neither: the pretty pictures as before 29 Nov.
+    /// None of them: the pretty pictures as before 29 Nov.
     pub const PLAIN: Self = Self {
         grass: Grass::Off,
         season: Season::None,
+        sun_time: None,
     };
+}
+
+/// What draws the sky behind the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sky {
+    /// Simple: the world's flat background colour.
+    Flat,
+    /// Pretty with no compute shaders (lavapipe, WebGL2): a skybox picture made in
+    /// `camera_core::pretty` and distance fog in the haze's colour.
+    Skybox,
+    /// Pretty on a GPU: Bevy's `Atmosphere` (Hillaire 2020), the sky, the sun's colour
+    /// through the air and the haze over distance, from where the sun is.
+    Atmosphere,
+}
+
+impl fmt::Display for Sky {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Flat => "flat",
+            Self::Skybox => "skybox",
+            Self::Atmosphere => "atmosphere",
+        })
+    }
 }
 
 /// One rig camera inside Bevy.
@@ -208,6 +235,7 @@ pub struct BevyRenderer {
     adapter: AdapterUsed,
     graphics: Graphics,
     looks: Looks,
+    sky: Sky,
     clock: grass::Clock,
     root: Entity,
 }
@@ -278,6 +306,12 @@ impl BevyRenderer {
                 Grass::Off
             },
             season: if pretty { looks.season } else { Season::None },
+            sun_time: if pretty { looks.sun_time } else { None },
+        };
+        let sky = match (pretty, atmosphere_works(&app)) {
+            (false, _) => Sky::Flat,
+            (true, true) => Sky::Atmosphere,
+            (true, false) => Sky::Skybox,
         };
         let mut app = app;
         let root = app
@@ -296,6 +330,7 @@ impl BevyRenderer {
             adapter,
             graphics,
             looks,
+            sky,
             clock: grass::Clock::default(),
             root,
         };
@@ -364,9 +399,16 @@ impl BevyRenderer {
         self.graphics
     }
 
-    /// What it adds to pretty pictures: blades and the season (none when simple).
+    /// What it adds to pretty pictures: blades, the season, the sun's time (none when
+    /// simple).
     pub fn looks(&self) -> Looks {
         self.looks
+    }
+
+    /// What draws the sky: flat when simple; pretty, Bevy's atmosphere, or the skybox
+    /// where the adapter can't run it (say so in the log).
+    pub fn sky(&self) -> Sky {
+        self.sky
     }
 
     fn add_cameras(&mut self, rig: &Rig) {
@@ -444,6 +486,28 @@ impl BevyRenderer {
     }
 }
 
+/// Whether Bevy's `AtmospherePlugin` loaded on this adapter: the same three checks it makes
+/// (compute shaders, Rgba16Float storage textures, a storage texture per stage). Where it
+/// didn't, an `Atmosphere` would draw nothing, so pretty keeps the skybox.
+fn atmosphere_works(app: &App) -> bool {
+    let render = app.sub_app(RenderApp).world();
+    let (Some(adapter), Some(device)) = (
+        render.get_resource::<RenderAdapter>(),
+        render.get_resource::<RenderDevice>(),
+    ) else {
+        return false;
+    };
+    adapter
+        .get_downlevel_capabilities()
+        .flags
+        .contains(DownlevelFlags::COMPUTE_SHADERS)
+        && adapter
+            .get_texture_format_features(TextureFormat::Rgba16Float)
+            .allowed_usages
+            .contains(TextureUsages::STORAGE_BINDING)
+        && device.limits().max_storage_textures_per_shader_stage > 0
+}
+
 fn start_app(adapter: Adapter, blades: bool) -> App {
     // Bevy's own defaults (and its WGPU_* variables), with the software renderer if asked.
     let settings = WgpuSettings {
@@ -508,11 +572,20 @@ impl CameraRenderer for BevyRenderer {
         }
         let cameras: Vec<Entity> = self.slots.iter().map(|s| s.entity).collect();
         let season = self.looks.season;
+        let lit;
+        let world = match self.looks.sun_time {
+            Some(time) => {
+                lit = time.light(world);
+                &lit
+            }
+            None => world,
+        };
         self.world_entities = scene::spawn(
             ecs,
             world,
             CAR_LAYER,
             self.graphics,
+            self.sky,
             &cameras,
             self.root,
             season,
