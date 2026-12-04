@@ -74,3 +74,14 @@ def test_a_car_is_ready_once_frames_watchdog_and_navigator_have_held():
         car.frames.transform('odom', 'base_link', t)
         car.frames.odom(t)
     assert car.missing(19.0) == []
+
+
+def test_a_car_among_others_waits_for_their_bodies():
+    car = frames_ready.CarReady(settle=0.0, others=1)
+    car.frames.transform('map', 'odom', 10.0)
+    car.frames.transform('odom', 'base_link', 10.0)
+    car.frames.odom(10.0)
+    car.navigator, car.lock = True, False
+    assert car.missing(10.0) == ['0 of 1 other cars placed (pixi run world)']
+    car.placed = 1
+    assert car.missing(10.0) == []

@@ -46,22 +46,16 @@ def test_a_follower_the_car_file_does_not_allow_is_refused():
 def test_the_cars_start_side_by_side():
     cars = vc.plan(['mppi_lag', 'mpc_lag_rs'], [61, 62], ALLOWED, base=(10.0, 0.0, 0.0))
     assert cars[0].start is None, "the first keeps the world's own start"
-    assert cars[1].start == pytest.approx((10.0, vc.GAP, 0.0))
+    assert cars[1].start == pytest.approx((10.0, 5.0, 0.0))
     turned = vc.start_of((0.0, 0.0, math.pi / 2), 3, 5.0)
     assert turned == pytest.approx((-10.0, 0.0, math.pi / 2))
 
 
-def test_the_gap_keeps_a_turning_cars_stop_zone_off_the_next_car():
-    # 3 Dec, CUJ 2: 5 m apart, the second car's stop zone held it at the start for the
-    # first car's body. The gap is measured from vehicle.yaml, through vehicle.py.
-    sys.path.insert(0, str(vc.ROOT / 'ros/bringup/aav_description'))
-    from aav_description import vehicle
-    v = yaml.safe_load((vc.ROOT / 'ros/bringup/aav_description/config/vehicle.yaml')
-                       .read_text())
-    v = v.get('vehicle', v)
-    least = vc.clear_gap(v['wheelbase'], v['max_steering_angle'],
-                         vehicle.stop_zone_points(v), v['body']['width'])
-    assert 5.0 < least < vc.GAP, f'{least:.2f} m'
+def test_each_car_gets_its_own_spot_along_the_goal():
+    # 4 Dec: one goal for two cars, the second planned to the first's spot until it gave up.
+    assert vc.goal_of((87.7, -72.6, 0.0), 1) == (87.7, -72.6, 0.0)
+    assert vc.goal_of((87.7, -72.6, 0.0), 2) == pytest.approx((97.7, -72.6, 0.0))
+    assert vc.goal_of((0.0, 0.0, math.pi / 2), 3) == pytest.approx((0.0, 20.0, math.pi / 2))
 
 
 def test_every_car_runs_local_at_real_time_with_its_own_car_file():
@@ -92,8 +86,15 @@ def test_a_goal_goes_to_each_car_once_through_its_sender():
     assert vc.parse_goal('1,2,0.5') == (1.0, 2.0, 0.5)
     with pytest.raises(ValueError):
         vc.parse_goal('1')
-    cmd = vc.goal_command((87.7, -72.6, 0.0))
-    assert cmd[1].endswith('tools/virtual_goal.py') and cmd[2:] == ['87.7', '-72.6', '0.0']
+    cmd = vc.goal_command((87.7, -72.6, 0.0), others=1)
+    assert cmd[1].endswith('tools/virtual_goal.py')
+    assert cmd[2:] == ['87.7', '-72.6', '0.0', '--others', '1']
     # The sender sends once and never again: no retry loop in it.
     text = (vc.ROOT / 'tools/virtual_goal.py').read_text()
     assert text.count('send_goal_async') == 1
+
+
+def test_a_goal_sender_waits_for_its_cars_nodes():
+    # The domain check refuses a domain with any other node on it (4 Dec).
+    assert not vc.launched('[INFO] [launch]: All log files can be found below /tmp\n')
+    assert vc.launched('[INFO] [simulator-1]: process started with pid [123]\n')

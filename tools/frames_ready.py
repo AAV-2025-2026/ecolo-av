@@ -84,12 +84,16 @@ class CarReady:
 
     The frames alone were not enough for a virtual car (CUJ 2, 3 Dec): the watchdog still
     held the car while its sensors came up, and a goal sent then was lost. Each part must
-    have said ready for SETTLE s in a row (`tools/virtual_goal.py`).
+    have said ready for SETTLE s in a row (`tools/virtual_goal.py`). With `others`, the
+    other virtual cars' bodies must be in its Ravensim too (the world sim places them), or
+    the cars race without seeing each other (4 Dec: both arrived before the world sim ran).
     """
 
-    def __init__(self, settle=SETTLE):
+    def __init__(self, settle=SETTLE, others=0):
         self.frames = FramesHeard()
         self.settle = settle
+        self.others = others      # other cars' bodies to wait for
+        self.placed = 0           # models placed in this car's Ravensim, heard
         self.lock = None          # the sensor watchdog's lock: None until heard
         self.navigator = False    # the navigator's action server answers
         self.since = None         # when everything was first ready, this time round
@@ -103,6 +107,8 @@ class CarReady:
             out.append('the sensor watchdog holds the car')
         if not self.navigator:
             out.append('no navigator yet')
+        if self.placed < self.others:
+            out.append(f'{self.placed} of {self.others} other cars placed (pixi run world)')
         if out:
             self.since = None
             return out
