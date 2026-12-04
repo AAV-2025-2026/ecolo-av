@@ -120,14 +120,7 @@ pub struct LaneLine {
     pub look: LaneLook,
 }
 
-/// How a lane map's line is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LaneLook {
-    Solid,
-    Dashed,
-    Stop,
-    Curb,
-}
+pub use crate::lanes::LaneLook;
 
 /// What's drawn. The defaults are the quiet view Ben asked for.
 #[derive(Clone, Copy, Debug)]

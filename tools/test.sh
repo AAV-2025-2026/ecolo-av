@@ -197,6 +197,7 @@ if command -v cargo >/dev/null; then
   # with no Bevy (world-view's web feature). The app itself is built by pixi run web-views.
   section "the views in a browser (the digital twin, step 8): the frames, the model they draw"
   (cd ros/hud/aav_hud && cargo test -q --locked -p views-wire)
+  (cd ros/hud/aav_dev_window && cargo test -q --locked -p world-view --no-default-features --features web)
   # Only the logic: the pictures need Bevy and a GPU (cargo test --release there).
   section "ros/sim/aav_sim_cameras: the simulator's cameras: lenses, camera_info, mounts, rates"
   (cd ros/sim/aav_sim_cameras && cargo test -q --locked -p camera-core)
@@ -258,6 +259,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/hud/aav_dev_window -p ladder-core -p nav-core
   rust_style ros/hud/aav_world -p world-core
   rust_style ros/hud/aav_hud -p views-wire
+  rust_style ros/hud/aav_dev_window -p world-view --no-default-features --features web
   rust_style ros/sim/aav_sim_cameras -p camera-core
   for board in firmware/spine/boards/*/; do
     (cd "$board" && cargo fmt --all --check) || { echo "cargo fmt --check failed in $board"; exit 1; }

@@ -10,6 +10,12 @@ Two programs draw with it:
 |---|---|
 | the developer window (`dev_window`, `pixi run dev-window`) | everything: the scene, the panels, pretend data |
 | the world sim (`aav_world`, `pixi run world`) | the scene and the panels, fed by the car it is attached to |
+| the views in a browser (`aav_web_views`, wasm32; the digital twin, step 8) | only the `web` feature: `view` and `lanes`' text reader |
+
+| Feature | Holds | Needs |
+|---|---|---|
+| `desktop` (the default) | every module but `view` | Bevy, egui, files, `rayon` |
+| `web` | `view`: the `ViewFeed` trait, `ViewModel` (what the browser's views draw), `Recorded` (a recorded feed), the chunk grid and `.pgm` reader; `lanes::drawn` | no Bevy, no rclrs, no file reads, no `rayon`: it builds for wasm32 |
 
 ```text
 a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ──▶ ScenePlugin: the 3D scene
@@ -26,6 +32,7 @@ a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ─
 | `chunks` | the chunks loaded, their outlines and saved maps | no, tested |
 | `pretend` | pretend data, as a `Feed` | no, tested |
 | `pages`, `plots`, `events`, `diagnostics`, `car_frames`, `radar`, `scene`, `map_nav`, `lanes` | each tab's and layer's logic | no, tested |
+| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/`), `ViewModel::pump` (the news in, the files wanted asked for), `car_now` (the pose carried on at most 0.3 s) | no, tested |
 
 ## Invariants
 
@@ -37,5 +44,6 @@ a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ─
 ## Verification
 
 ```sh
-cd ros/hud/aav_dev_window && cargo test --release -p world-view   # tools/test.sh runs it
+cd ros/hud/aav_dev_window && cargo test --release -p world-view   # the desktop's (Bevy)
+cd ros/hud/aav_dev_window && cargo test -p world-view --no-default-features --features web   # tools/test.sh runs it
 ```
