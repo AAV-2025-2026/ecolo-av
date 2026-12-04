@@ -59,6 +59,8 @@ pub enum CarError {
     Kind(String),
     #[error("ROS_DOMAIN_ID={0}: not a domain (0-232)")]
     Domain(String),
+    #[error("{0}")]
+    Slot(String),
 }
 
 /// Who a car is, as `/system/car` says it.

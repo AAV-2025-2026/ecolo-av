@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
 # A Rust package, built the same way as aav_mux_state: CMake only runs cargo and installs
-# the result, so colcon, `ros2 run` and launch files treat car_announcer like any other node.
+# the result, so colcon, `ros2 run` and launch files treat car_announcer and parts_keeper
+# like any other node.
 project(aav_parts NONE)
 
 find_package(ament_cmake REQUIRED)
@@ -17,12 +18,13 @@ set(CARGO_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/target)
 add_custom_target(cargo_build ALL
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
     CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
-    ${CARGO} build --release --locked --quiet --bin car_announcer
+    ${CARGO} build --release --locked --quiet --bin car_announcer --bin parts_keeper
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  COMMENT "cargo build --release --bin car_announcer"
+  COMMENT "cargo build --release --bin car_announcer --bin parts_keeper"
   VERBATIM)
 
 install(PROGRAMS ${CARGO_TARGET_DIR}/release/car_announcer
+  ${CARGO_TARGET_DIR}/release/parts_keeper
   DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

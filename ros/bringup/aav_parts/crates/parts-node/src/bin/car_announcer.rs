@@ -7,20 +7,24 @@
 //! pass, so it also listens: another car's announcement on this domain is logged as an
 //! error, every time one arrives.
 //!
-//! Subscribes  /system/car  aav_interfaces/CarInfo, latched: another car on this domain
-//! Publishes   /system/car  aav_interfaces/CarInfo, latched (reliable, transient local,
-//!                          depth 1), once at start: name, colour, kind (REAL_CAR,
-//!                          VIRTUAL_CAR), domain (ROS_DOMAIN_ID), car_file
+//! Subscribes  /system/car    aav_interfaces/CarInfo, latched: another car on this domain
+//! Publishes   /system/car    aav_interfaces/CarInfo, latched (reliable, transient local,
+//!                            depth 1), once at start: name, colour, kind (REAL_CAR,
+//!                            VIRTUAL_CAR), domain (ROS_DOMAIN_ID), car_file
+//!             /system/parts  aav_interfaces/Parts, latched, once at start, with parts:=
+//!                            true: each slot of the car file LIVE with its part, allowed
+//!                            empty (nothing swaps; step 3). Read only
 //! Parameters  car_file (string, required: the car file's path)
-//!
-//! /system/parts (each slot's part) comes with the car file's slots, in step 2.
+//!             parts (bool, true): publish /system/parts. sim.launch.py keeper:=true sets
+//!                            false: the parts keeper publishes it then (one publisher)
 
 use std::sync::Arc;
 
 use anyhow::{bail, Context as _, Result};
-use parts_core::{domain_from_env, Car};
+use parts_core::{domain_from_env, slots_from_yaml, Car, SlotView};
+use parts_node::{parts_msg, wall_now, PARTS_TOPIC};
 use rclrs::*;
-use ros_env::aav_interfaces::msg::CarInfo;
+use ros_env::aav_interfaces::msg::{CarInfo, Parts};
 use ros_env::std_msgs::msg::Header;
 
 fn main() -> Result<()> {
@@ -34,7 +38,13 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn start(node: &Node) -> Result<(Publisher<CarInfo>, Subscription<CarInfo>)> {
+type Keep = (
+    Publisher<CarInfo>,
+    Subscription<CarInfo>,
+    Option<Publisher<Parts>>,
+);
+
+fn start(node: &Node) -> Result<Keep> {
     let path = node
         .declare_parameter::<Arc<str>>("car_file")
         .default("".into())
@@ -46,6 +56,12 @@ fn start(node: &Node) -> Result<(Publisher<CarInfo>, Subscription<CarInfo>)> {
     }
     let text = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
     let car = Car::from_yaml(&text).with_context(|| format!("in {path}"))?;
+    let slots = slots_from_yaml(&text).with_context(|| format!("in {path}"))?;
+    let say_parts = node
+        .declare_parameter::<bool>("parts")
+        .default(true)
+        .read_only()?
+        .get();
     let domain = domain_from_env(std::env::var("ROS_DOMAIN_ID").ok().as_deref())?;
 
     let latched = || "/system/car".keep_last(1).reliable().transient_local();
@@ -61,6 +77,17 @@ fn start(node: &Node) -> Result<(Publisher<CarInfo>, Subscription<CarInfo>)> {
         domain,
         car_file: path.clone(),
     })?;
+    let parts = if say_parts {
+        let out =
+            node.create_publisher::<Parts>(PARTS_TOPIC.keep_last(1).reliable().transient_local())?;
+        out.publish(parts_msg(
+            &SlotView::from_car_file(&slots, car.kind),
+            wall_now(),
+        ))?;
+        Some(out)
+    } else {
+        None
+    };
     let logger = node.logger().clone();
     log_info!(
         &logger,
@@ -74,5 +101,5 @@ fn start(node: &Node) -> Result<(Publisher<CarInfo>, Subscription<CarInfo>)> {
             log_error!(&logger, "{why}");
         }
     })?;
-    Ok((out, heard))
+    Ok((out, heard, parts))
 }

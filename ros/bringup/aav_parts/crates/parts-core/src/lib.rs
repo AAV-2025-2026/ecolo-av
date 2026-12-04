@@ -1,8 +1,13 @@
 //! parts-core: a car's parts, with no ROS (docs/designs/2026-12-03_digital-twin.md).
 //!
-//! A car is one stack in one ROS domain: a brain (ego) plus parts. Step 1 knows only who a
-//! car is ([`Car`], from its car file) and the domain it runs on; the slots, the parts and
-//! the swaps come in steps 2 and 3.
+//! A car is one stack in one ROS domain: a brain (ego) plus parts. A part is the nodes
+//! that fill one slot (`gps: real`, `follower: mppi_lag`).
+//!
+//! | Module | Knows |
+//! |---|---|
+//! | [`car`] | who a car is ([`Car`], from its car file) and its domain (step 1) |
+//! | [`slots`] | the car file's slots, and the command that starts one part alone (step 3) |
+//! | [`swap`] | the swap: its order, time limits and refusals; `/system/parts`' views (step 3) |
 //!
 //! ```
 //! use parts_core::{Car, Kind};
@@ -11,5 +16,9 @@
 //! ```
 
 pub mod car;
+pub mod slots;
+pub mod swap;
 
 pub use car::{domain_from_env, Car, CarError, Kind};
+pub use slots::{slot_arguments, slots_from_yaml, Needs, Ready, Slot, OFF};
+pub use swap::{Keeper, Order, Refusal, Seen, Signal, SlotView, State};

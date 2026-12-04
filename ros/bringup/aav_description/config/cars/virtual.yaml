@@ -16,7 +16,8 @@ slots:
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother
-    ready_topic: /cmd_vel_nav
+    # no ready_topic: a follower sends only while it follows a path, so its first
+    # publisher on /cmd_vel_nav says it runs (aav_parts parts_keeper)
   gps:
     part: real                     # sim_gps as today; world: no noise; off: no GPS
     allowed: [real, world, 'off']
