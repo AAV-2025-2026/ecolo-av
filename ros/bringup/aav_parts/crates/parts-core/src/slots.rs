@@ -84,14 +84,16 @@ impl Slot {
 
     /// The arguments to `ros2` that start `part` alone: `launch <package> <file>`, then
     /// `given` (the launch's own arguments for this slot) with the switch set for `part`.
-    /// None when the slot names no launch file.
+    /// An empty value is left out: `ros2 launch` refuses `name:=`, and the part's launch
+    /// file then takes its own default (empty for each such argument: aav_bringup's
+    /// test_car_file_launch.py checks). None when the slot names no launch file.
     pub fn command(&self, part: &str, given: &[(String, String)]) -> Option<Vec<String>> {
         let (package, file) = self.launch.as_ref()?;
         let mut out = vec!["launch".to_owned(), package.clone(), file.clone()];
         out.extend(
             given
                 .iter()
-                .filter(|(name, _)| *name != self.switch)
+                .filter(|(name, value)| *name != self.switch && !value.is_empty())
                 .map(|(name, value)| format!("{name}:={value}")),
         );
         out.push(format!("{}:={}", self.switch, self.value(part)));
@@ -305,6 +307,7 @@ mod tests {
         let given = vec![
             ("gps_part".to_owned(), "real".to_owned()),
             ("use_sim_time".to_owned(), "true".to_owned()),
+            ("lane_map".to_owned(), String::new()),
         ];
         assert_eq!(
             slots[1].command("world", &given),

@@ -235,3 +235,18 @@ def test_the_keeper_refuses_a_real_car_file(tmp_path):
     # The car file's own check refuses it first; the keeper's says so too.
     with pytest.raises(ValueError, match='is real'):
         started(SIM, keeper='true', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))
+
+
+def test_an_empty_keeper_argument_is_the_part_launchs_own_default():
+    # The keeper leaves an empty value out (ros2 launch refuses name:=), so the part's
+    # launch file must take empty as its own default for each one.
+    parts = {'gps': GPS, 'follower': FOLLOWER}
+    params = keeper_parameters(SIM, keeper='true')
+    for entry in params['arguments']:
+        slot, argument = entry.split(' ', 1)
+        name, value = argument.split(':=', 1)
+        if value == '':
+            defaults = {d.name: perform_substitutions(LaunchContext(), d.default_value)
+                        for d in parts[slot].generate_launch_description()
+                        .get_launch_arguments()}
+            assert defaults[name] == '', f'{slot} {name}: its default is {defaults[name]!r}'
