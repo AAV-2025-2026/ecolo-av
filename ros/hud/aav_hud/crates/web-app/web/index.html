@@ -169,7 +169,7 @@ document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.
 if (document.getElementById(location.hash.slice(1))?.tagName === "SECTION") show(location.hash.slice(1));
 
 function header(s) {
-  const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
+  const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], STANDS: ["CAR ON STANDS", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
   aav.st("h-car", car[0], car[1]);
   aav.st("h-estop", s.estop === true ? "E-STOP ON" : s.estop === false ? "E-STOP OFF" : "E-STOP ?", s.estop ? "stop" : s.estop === false ? "ok" : "wait");
   aav.st("h-link", "ESP32 " + s.esp32.toUpperCase(), s.esp32 === "connected" ? "ok" : s.esp32 === "off" ? "" : "wait");

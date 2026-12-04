@@ -22,8 +22,9 @@
 //!
 //! The GO / STOP panel answers "may the car move?" for the safety drivers: a colour, an
 //! icon, a word and the one main reason (hud_core::gate). The orange SIMULATED / BENCH /
-//! REPLAY banner shows whenever `/system/source` says any data isn't from the real car;
-//! each topic it names gets a REAL / SIM tag under TOPICS.
+//! REPLAY / ON STANDS banner shows whenever `/system/source` says any data isn't from the
+//! real car (STANDS: the real car on its stands, fed a pose on the campus); each topic it
+//! names gets a REAL / SIM / STANDS tag under TOPICS.
 //!
 //! AHEAD is the squiggly line (Ben, 7 Nov; hud_core::ahead): from above, forward up, the
 //! plan the planner wants (faint), the trace the car will drive in the next 2 s (bold,

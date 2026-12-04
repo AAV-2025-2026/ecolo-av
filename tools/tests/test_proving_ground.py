@@ -105,3 +105,7 @@ def test_the_lot_and_crosswalk_are_on_the_empty_map():
     assert -100 < x0 < x1 < 100 and -100 < y0 < y1 < 100
     assert -100 < pg.CROSSWALK_X < 100
     assert math.hypot(*pg.STATIONS['navigate']['goal'][:2]) < 100
+
+
+def test_rung_7_refuses_the_real_car_on_its_stands():
+    assert rung_things.attach_plan('STANDS', '')[0] == 'refuse'

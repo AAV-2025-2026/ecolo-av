@@ -310,9 +310,10 @@ def attach_choice(kind: str) -> Tuple[Attach, str]:
     """
     Decide what --sim --attach does, from what /system/source said on this computer.
 
-    kind: safety.Kind's value (SIM, REAL, BENCH, REPLAY, UNKNOWN = nobody announced).
-    Only SIM is attached to. Anything REAL refuses, even beside a simulator (safety.
-    source_kind already makes that REAL): a test meant for a simulator never reaches a car.
+    kind: safety.Kind's value (SIM, REAL, STANDS, BENCH, REPLAY, UNKNOWN = nobody
+    announced). Only SIM is attached to; STANDS (the real car on its stands) refuses.
+    Anything REAL refuses, even beside a simulator (safety.source_kind already makes that
+    REAL): a test meant for a simulator never reaches a car.
     """
     if kind == 'SIM':
         return Attach.ATTACH, ('a Ravensim is running on this computer (/system/source '

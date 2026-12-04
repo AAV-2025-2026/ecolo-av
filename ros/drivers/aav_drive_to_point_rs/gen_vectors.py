@@ -142,11 +142,16 @@ def drives(rng):
     return out
 
 
-def now_of(rng):
+# The kinds the first rule cases draw from: the ones before STANDS (the digital twin,
+# step 6), so those cases stay exactly as they were. STANDS has cases of its own, after.
+FIRST_KINDS = [Kind.REAL, Kind.SIM, Kind.BENCH, Kind.REPLAY, Kind.UNKNOWN]
+
+
+def now_of(rng, kinds=FIRST_KINDS):
     def age():
         return rng.choice((None, rng.uniform(0, 0.4), rng.uniform(0, 3), float('nan')))
     return rules.Now(pose_age=age(), fix_age=age(), estop=rng.random() < 0.15,
-                     locked=rng.random() < 0.15, kind=rng.choice(list(Kind)),
+                     locked=rng.random() < 0.15, kind=rng.choice(kinds),
                      taken_over=rng.random() < 0.15, lock_age=age())
 
 
@@ -162,37 +167,49 @@ def limits_dict(lim):
             'watchdog_timeout': lim.watchdog_timeout}
 
 
+def rule_case(rng, now, radius):
+    """One rule case: the refusals and stops for `now`, and a goal drawn from rng."""
+    lim = rules.Limits(max_distance=rng.choice((200.0, 30.0)),
+                       require_gps=rng.random() < 0.7,
+                       watchdog_timeout=rng.choice((1.0, 0.0)))
+    confirmed = rng.random() < 0.5
+    pose = Pose(rng.uniform(-5, 5), rng.uniform(-5, 5), rng.uniform(-3, 3))
+    target = rng.choice(((rng.uniform(-60, 60), rng.uniform(-60, 60)),
+                         (pose.x + 0.2, pose.y), (pose.x, pose.y + 3.0),
+                         (float('nan'), 1.0)))
+    nums = [rng.choice((0.0, 1.0, -0.5, float('nan'), float('inf'), 1e-05, 2.5))
+            for _ in range(3)]
+    depth = rng.choice((None, rng.uniform(-5, 5)))
+    return {'now': now_dict(now), 'limits': limits_dict(lim), 'confirmed': confirmed,
+            'start': text(rules.refuse_start(now, lim, confirmed)),
+            'stop': text(rules.stop_reason(now, lim)),
+            'pose': [pose.x, pose.y, pose.yaw], 'target': target,
+            'target_why': text(rules.refuse_target(pose, target, lim, radius)),
+            'numbers': nums, 'numbers_why': text(rules.check_numbers(*nums)),
+            'depth': depth, 'outside': text(rules.refuse_outside(depth))}
+
+
 def rule_cases(rng):
     """rules.py: every refusal and stop, and the small helpers."""
     radius = min_radius(WHEELBASE, STEER)
     cases = []
     for _ in range(500):
         now = now_of(rng)
-        lim = rules.Limits(max_distance=rng.choice((200.0, 30.0)),
-                           require_gps=rng.random() < 0.7,
-                           watchdog_timeout=rng.choice((1.0, 0.0)))
-        confirmed = rng.random() < 0.5
-        pose = Pose(rng.uniform(-5, 5), rng.uniform(-5, 5), rng.uniform(-3, 3))
-        target = rng.choice(((rng.uniform(-60, 60), rng.uniform(-60, 60)),
-                             (pose.x + 0.2, pose.y), (pose.x, pose.y + 3.0),
-                             (float('nan'), 1.0)))
-        nums = [rng.choice((0.0, 1.0, -0.5, float('nan'), float('inf'), 1e-05, 2.5))
-                for _ in range(3)]
-        depth = rng.choice((None, rng.uniform(-5, 5)))
-        cases.append({'now': now_dict(now), 'limits': limits_dict(lim), 'confirmed': confirmed,
-                      'start': text(rules.refuse_start(now, lim, confirmed)),
-                      'stop': text(rules.stop_reason(now, lim)),
-                      'pose': [pose.x, pose.y, pose.yaw], 'target': target,
-                      'target_why': text(rules.refuse_target(pose, target, lim, radius)),
-                      'numbers': nums, 'numbers_why': text(rules.check_numbers(*nums)),
-                      'depth': depth, 'outside': text(rules.refuse_outside(depth))})
+        cases.append(rule_case(rng, now, radius))
+    # STANDS (the digital twin, step 6): last, from their own random numbers, so the
+    # cases above and everything after stay as they were.
+    stands = random.Random(1806)
+    for _ in range(60):
+        now = now_of(stands, [Kind.STANDS])
+        cases.append(rule_case(stands, now, radius))
     small = {
         'tolerance': [[s, rules.tolerance(s)] for s in (None, -1, 0, 1, 2)],
         'confirmed': [[t, rules.confirmed(t)] for t in (None, 'drive', ' drive\n', 'Drive', '')],
         'not_moving': [[c, m, rules.not_moving(c, m)] for c, m in
                        ((0.3, 0.0), (0.1, 0.0), (0.3, 0.1), (0.2, -0.04))],
         'source_kind': [[vals, source_kind({'a': vals}).value] for vals in
-                        ([], [1], [1, 0], [1, 3], [2, 1], [7], [3, 2])],
+                        ([], [1], [1, 0], [1, 3], [2, 1], [7], [3, 2],
+                         [4], [0, 4], [1, 4], [3, 4])],
         'taken_over': [[ours, theirs, taken_over(ours, theirs)] for ours, theirs in
                        (([(1.0, 0.1)], (1.0, 0.1)), ([(1.0, 0.1)], (1.0005, 0.1)),
                         ([(1.0, 0.1)], (0.5, 0.1)), ([], (0.0, 0.0)))],

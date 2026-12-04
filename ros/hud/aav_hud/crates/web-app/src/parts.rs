@@ -23,7 +23,7 @@ pub const VIRTUAL_CAR: u8 = 1;
 pub struct SlotRow {
     pub slot: String,
     pub part: String,
-    /// REAL, SIM, BENCH, REPLAY: where its data comes from.
+    /// REAL, SIM, BENCH, REPLAY, STANDS: where its data comes from.
     pub source: String,
     /// LIVE, SWAPPING or FAILED.
     pub state: String,
@@ -42,6 +42,7 @@ pub fn source_word(source: u8) -> &'static str {
         1 => "SIM",
         2 => "BENCH",
         3 => "REPLAY",
+        4 => "STANDS",
         _ => "UNKNOWN",
     }
 }

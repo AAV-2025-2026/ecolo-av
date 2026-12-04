@@ -1,5 +1,5 @@
-//! Where the data comes from: the real car, a simulator, the bench or a recording
-//! (`/system/source`, aav_interfaces/DataSource).
+//! Where the data comes from: the real car, a simulator, the bench, a recording, or the
+//! real car on its stands (`/system/source`, aav_interfaces/DataSource).
 //!
 //! Several nodes announce, each its own list (Gazebo, the bench's stand-ins...). The
 //! newest list from each announcer is kept; together they say what the HUD shows: a big
@@ -18,6 +18,9 @@ pub enum Origin {
     Bench,
     /// A recording, played back.
     Replay,
+    /// The real car on its stands, fed a pose on the campus (the digital twin): never
+    /// taken for real data.
+    Stands,
     /// A number this HUD doesn't know: newer than the HUD. Never taken for real.
     Unknown(u8),
 }
@@ -29,6 +32,7 @@ impl From<u8> for Origin {
             1 => Self::Sim,
             2 => Self::Bench,
             3 => Self::Replay,
+            4 => Self::Stands,
             other => Self::Unknown(other),
         }
     }
@@ -43,6 +47,7 @@ impl Origin {
             Self::Sim => "SIM",
             Self::Bench => "BENCH",
             Self::Replay => "REPLAY",
+            Self::Stands => "STANDS",
             Self::Unknown(_) => "?",
         }
     }
@@ -55,6 +60,7 @@ impl Origin {
             Self::Sim => Some("SIMULATED"),
             Self::Bench => Some("BENCH"),
             Self::Replay => Some("REPLAY"),
+            Self::Stands => Some("ON STANDS"),
             Self::Unknown(_) => Some("NOT REAL?"),
         }
     }
@@ -160,6 +166,19 @@ mod tests {
         assert_eq!(Origin::from(1), Origin::Sim);
         assert_eq!(Origin::from(2), Origin::Bench);
         assert_eq!(Origin::from(3), Origin::Replay);
+        assert_eq!(Origin::from(4), Origin::Stands);
+        assert!(!Origin::Stands.is_real());
+        assert_eq!(Origin::Stands.tag(), "STANDS");
+        let mut o = Origins::default();
+        o.apply(Announcement {
+            announcer: "stands_twin".into(),
+            entries: vec![Entry {
+                name: "imu".into(),
+                topic: "/sensors/imu/data_raw".into(),
+                origin: Origin::Stands,
+            }],
+        });
+        assert_eq!(o.banner().as_deref(), Some("ON STANDS"));
         assert_eq!(Origin::from(9), Origin::Unknown(9));
     }
 

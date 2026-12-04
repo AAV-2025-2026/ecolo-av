@@ -20,7 +20,8 @@ What you can set:
   detector    rfdetr (the default), yolo or none; model, device, confidence, labels as
               aav_detector's detector.launch.py
   preview_period  s between small JPEG previews (0: none)
-  source      real (the car), or sim, bench, replay for a stand-in stream
+  source      real (the car), or sim, bench, replay for a stand-in stream, or stands
+              (the real car on its stands)
   time_code   true: read tools/stream_check.py's time code, to measure the delay
   camera_stream_impl  rust (the default: aav_camera_stream_rs) or python. The Rust node
               runs no model: with a detector (rfdetr, yolo) or decoder:=opencv the Python

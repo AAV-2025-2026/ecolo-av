@@ -644,7 +644,8 @@ impl PanelState {
 #[must_use]
 pub fn wheels_note(stands: bool, kind: Kind, wheels: Option<&SpeedWheels>) -> Option<String> {
     let measured = wheels?;
-    (stands && kind.is_real() && !measured.are_driven()).then(|| format!("{measured}, not driven"))
+    (stands && kind.is_real_car() && !measured.are_driven())
+        .then(|| format!("{measured}, not driven"))
 }
 
 #[cfg(test)]

@@ -28,7 +28,7 @@ import json
 import sys
 import time
 
-REAL, SIM, BENCH, REPLAY = 0, 1, 2, 3     # aav_interfaces/SensorSource
+REAL, SIM, BENCH, REPLAY, STANDS = 0, 1, 2, 3, 4     # aav_interfaces/SensorSource
 VERBS = ('status', 'up', 'down')
 OK, NOT_A_SIM, REFUSED = 0, 2, 3
 
@@ -51,6 +51,10 @@ def why_not(sim_flag, sources):
         who = sorted(a for a, entries in sources.items() if REAL in entries)
         return (f'/system/source says REAL ({", ".join(who)}): a real car is on this '
                 'network. Nothing was sent')
+    if STANDS in values:
+        who = sorted(a for a, entries in sources.items() if STANDS in entries)
+        return (f'/system/source says STANDS ({", ".join(who)}): the real car on its '
+                'stands is on this network. Nothing was sent')
     if BENCH in values or REPLAY in values:
         return ('/system/source says BENCH or REPLAY, not SIM: only Ravensim has jacks')
     return None

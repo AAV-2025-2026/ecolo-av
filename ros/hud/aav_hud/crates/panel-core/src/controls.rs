@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | `hw_panel` (a laptop) | any | [`Controls::Full`]: the page's own rules apply, as before |
 //! | the map (the dash screen) | SIM, BENCH, REPLAY | [`Controls::Full`] |
-//! | the map (the dash screen) | REAL, or not heard yet | [`Controls::WatchOnly`]: numbers and graphs; E-STOP only |
+//! | the map (the dash screen) | REAL, STANDS (the real car on its stands), or not heard yet | [`Controls::WatchOnly`]: numbers and graphs; E-STOP only |
 //!
 //! Watch-only, [`Action`] by action:
 //!
@@ -81,7 +81,7 @@ impl Controls {
     #[must_use]
     pub fn for_host(host: Host, kind: Kind) -> Self {
         match (host, kind) {
-            (Host::Map, Kind::Real | Kind::Unknown) => Self::WatchOnly,
+            (Host::Map, Kind::Real | Kind::Unknown | Kind::Stands) => Self::WatchOnly,
             (Host::Map, Kind::Sim | Kind::Bench | Kind::Replay) | (Host::Standalone, _) => {
                 Self::Full
             }
@@ -168,6 +168,17 @@ mod tests {
             assert!(c.allows(Action::Estop), "stopping is always allowed");
             assert!(c.allows(Action::StopOwnRun), "stopping is always allowed");
         }
+    }
+
+    #[test]
+    fn the_map_on_the_real_car_on_its_stands_only_watches() {
+        let c = Controls::for_host(Host::Map, Kind::Stands);
+        assert_eq!(c, Controls::WatchOnly);
+        assert!(c.allows(Action::Estop));
+        assert_eq!(
+            Controls::for_host(Host::Standalone, Kind::Stands),
+            Controls::Full
+        );
     }
 
     #[test]

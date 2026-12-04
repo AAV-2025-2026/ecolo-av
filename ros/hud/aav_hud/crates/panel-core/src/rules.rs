@@ -12,6 +12,10 @@
 //!
 //! One difference, towards safety: a source number this program doesn't know
 //! ([`Origin::Unknown`]) counts as REAL here; `safety.py` would call it SIM.
+//!
+//! STANDS (the real car on its stands, the digital twin) is its own kind, never REAL: but
+//! its actuators are the real car's, so [`Kind::is_real_car`] holds it to the real car's
+//! rules, on stands.
 
 use std::fmt;
 
@@ -39,6 +43,8 @@ pub enum Kind {
     Bench,
     /// A bag played back.
     Replay,
+    /// The real car on its stands, fed a pose on the campus: the real actuators.
+    Stands,
     /// Nobody announced: treated as the real car.
     Unknown,
 }
@@ -52,6 +58,7 @@ impl Kind {
             Self::Sim => "SIM",
             Self::Bench => "BENCH",
             Self::Replay => "REPLAY",
+            Self::Stands => "STANDS",
             Self::Unknown => "UNKNOWN",
         }
     }
@@ -61,6 +68,12 @@ impl Kind {
     pub fn is_real(self) -> bool {
         matches!(self, Self::Real | Self::Unknown)
     }
+
+    /// The real car's actuators move: REAL, STANDS (on its stands) or nobody said.
+    #[must_use]
+    pub fn is_real_car(self) -> bool {
+        self.is_real() || self == Self::Stands
+    }
 }
 
 impl fmt::Display for Kind {
@@ -69,11 +82,13 @@ impl fmt::Display for Kind {
     }
 }
 
-/// Merges every announcer's entries on `/system/source`. Anything REAL makes it REAL,
-/// even beside a simulator: one real actuator is enough.
+/// Merges every announcer's entries on `/system/source`. STANDS first: the real car on its
+/// stands (held to the stands too). Then anything REAL makes it REAL, even beside a
+/// simulator: one real actuator is enough.
 pub fn source_kind(origins: impl IntoIterator<Item = Origin>) -> Kind {
     let mut seen = [false; 4];
     let mut any = false;
+    let mut stands = false;
     for o in origins {
         any = true;
         let i = match o {
@@ -81,11 +96,16 @@ pub fn source_kind(origins: impl IntoIterator<Item = Origin>) -> Kind {
             Origin::Replay => 1,
             Origin::Bench => 2,
             Origin::Sim => 3,
+            Origin::Stands => {
+                stands = true;
+                0
+            }
         };
         seen[i] = true;
     }
     match seen {
         _ if !any => Kind::Unknown,
+        _ if stands => Kind::Stands,
         [true, ..] => Kind::Real,
         [_, true, ..] => Kind::Replay,
         [_, _, true, _] => Kind::Bench,
@@ -145,7 +165,7 @@ pub fn preflight_refusal(
     no_timeout_lock: Option<bool>,
     speed_loop_mode: Option<&str>,
 ) -> Result<(), Refusal> {
-    if !drive || !kind.is_real() {
+    if !drive || !kind.is_real_car() {
         return Ok(());
     }
     if !speed_wheels.is_some_and(SpeedWheels::are_driven) {
@@ -249,6 +269,17 @@ mod tests {
         assert_eq!(kind(&[&[REPLAY]]), Kind::Replay);
         // Here only: a number we don't know is the real car.
         assert_eq!(kind(&[&[SIM], &[Origin::Unknown(9)]]), Kind::Real);
+    }
+
+    #[test]
+    fn stands_is_its_own_kind_and_wins_over_real() {
+        let stands = Origin::Stands;
+        assert_eq!(kind(&[&[stands]]), Kind::Stands);
+        assert_eq!(kind(&[&[stands], &[REAL]]), Kind::Stands);
+        assert_eq!(kind(&[&[stands], &[SIM]]), Kind::Stands);
+        assert!(!Kind::Stands.is_real());
+        assert!(Kind::Stands.is_real_car());
+        assert!(preflight_refusal(Kind::Stands, true, None, None, None).is_err());
     }
 
     #[test]

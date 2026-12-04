@@ -6,7 +6,7 @@ one says no. Every rule errs towards "this is the real car".
 
 | Rule | Where |
 |---|---|
-| What we're driving: REAL, SIM, BENCH, REPLAY, or UNKNOWN (= REAL) | source_kind |
+| What we're driving: REAL, STANDS, SIM, BENCH, REPLAY, or UNKNOWN (= REAL) | source_kind |
 | Whether a test may start, its speed cap, and whether to ask first | decide |
 | The person types the test's name to start it on the real car | confirmed |
 | Speed, distance and time limits per test, checked every tick | Envelope.breach |
@@ -27,7 +27,7 @@ SIM_DEFAULT_CAP = 3.0  # m/s in Gazebo, unless --max-speed says otherwise
 SIM_MAX_CAP = 5.0      # m/s: ego's own ceiling for a simulator (sim_max_speed)
 
 # aav_interfaces/SensorSource's values.
-SOURCE_REAL, SOURCE_SIM, SOURCE_BENCH, SOURCE_REPLAY = 0, 1, 2, 3
+SOURCE_REAL, SOURCE_SIM, SOURCE_BENCH, SOURCE_REPLAY, SOURCE_STANDS = 0, 1, 2, 3, 4
 
 
 class Kind(enum.Enum):
@@ -37,6 +37,8 @@ class Kind(enum.Enum):
     SIM = 'SIM'
     BENCH = 'BENCH'
     REPLAY = 'REPLAY'
+    STANDS = 'STANDS'     # the real car on its stands (the digital twin): its real
+    #                       actuators, the wheels off the ground; never plain REAL
     UNKNOWN = 'UNKNOWN'   # nobody announced: treated as the real car
 
 
@@ -45,10 +47,14 @@ def source_kind(announcements: Mapping[str, Sequence[int]]) -> Kind:
     Merge /system/source's announcements (announcer -> its entries' source values).
 
     Anything REAL makes it REAL, even beside a simulator: one real actuator is enough.
+    STANDS first: the real car on its stands (REAL actuators beside STANDS sensors) is
+    the real car, held to the stands as well.
     """
     values = [v for entries in announcements.values() for v in entries]
     if not values:
         return Kind.UNKNOWN
+    if SOURCE_STANDS in values:
+        return Kind.STANDS
     if SOURCE_REAL in values:
         return Kind.REAL
     if SOURCE_REPLAY in values:
@@ -96,7 +102,10 @@ def decide(kind: Kind, sim: bool, stands: bool, stage: int,
         return Decision(False, 'Ravensim announces SIM on /system/source: add --sim '
                                '(simulated time, this computer only)')
 
-    if kind in (Kind.REAL, Kind.UNKNOWN):
+    if kind is Kind.STANDS and not stands:
+        return Decision(False, '/system/source says STANDS: the real car on its stands. '
+                               'Add --stands (and keep the wheels off the ground)')
+    if kind in (Kind.REAL, Kind.UNKNOWN, Kind.STANDS):
         if stage == 3 and not stands:
             return Decision(False, 'a stage-3 test on the real car runs with the wheels off '
                                    'the ground: put it on stands and add --stands')
@@ -109,8 +118,8 @@ def decide(kind: Kind, sim: bool, stands: bool, stage: int,
         cap = REAL_CAP if requested_cap is None else requested_cap
         if stands:
             cap = min(cap, STANDS_CAP)
-        note = ('nobody announced /system/source: treated as the real car'
-                if kind is Kind.UNKNOWN else 'the real car')
+        note = {Kind.UNKNOWN: 'nobody announced /system/source: treated as the real car',
+                Kind.STANDS: 'the real car on its stands (STANDS)'}.get(kind, 'the real car')
         return Decision(True, note, cap, confirm=True, real=True)
 
     if kind is Kind.BENCH:
@@ -325,7 +334,7 @@ def preflight_refusal(kind: Kind, drive: bool, speed_wheels: Optional[str],
     measures. no_timeout_lock: the legacy bridge's /safety/legacy_uart_bridge/lock (None:
     not heard). speed_loop_mode: the legacy bridge's speed_loop.mode (None: not heard).
     """
-    if not drive or kind not in (Kind.REAL, Kind.UNKNOWN):
+    if not drive or kind not in (Kind.REAL, Kind.UNKNOWN, Kind.STANDS):
         return None
     if speed_wheels != DRIVEN_WHEELS:
         return (f'/vehicle/odom measures the {speed_wheels or "unknown"} wheels '

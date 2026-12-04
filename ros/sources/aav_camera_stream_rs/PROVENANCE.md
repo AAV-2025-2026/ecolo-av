@@ -27,3 +27,5 @@ time, which the car kit's offline ARM build can't count on.
 
 - 2026-11-18: written; the Python's answers in the vectors, both nodes on the same test
   stream.
+- 2026-12-03: `source:=stands` (SensorSource STANDS, the real car on its stands; the
+  digital twin, step 6), as the Python's `SOURCES`.

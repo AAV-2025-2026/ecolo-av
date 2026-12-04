@@ -38,7 +38,8 @@ GStreamer pipeline instead of the preset), program (the decoder program's path),
 stream's, for the report), calibration (an INI or YAML file; empty: no undistortion),
 alpha, delay, detector (rfdetr, yolo or none), model, device, confidence, labels,
 image_size, preview_period, preview_width, publish_image, publish_camera_info, time_code
-(read the test's time code: tools/stream_check.py), source (real, sim, bench, replay).
+(read the test's time code: tools/stream_check.py), source (real, sim, bench, replay,
+stands: the real car on its stands, the digital twin; never REAL).
 """
 
 import os
@@ -64,7 +65,7 @@ from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithP
 FRAMES = {'front_left': 'camera_left_link', 'front_right': 'camera_right_link',
           'rear': 'camera_rear_link'}
 SOURCES = {'real': SensorSource.REAL, 'sim': SensorSource.SIM, 'bench': SensorSource.BENCH,
-           'replay': SensorSource.REPLAY}
+           'replay': SensorSource.REPLAY, 'stands': SensorSource.STANDS}
 LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                      durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
