@@ -109,8 +109,7 @@ from aav_sim_models import faults, worlds
 from aav_spine import bridges
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
-                            SetLaunchConfiguration,
-                            OpaqueFunction, TimerAction)
+                            OpaqueFunction, SetLaunchConfiguration, TimerAction)
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -383,8 +382,10 @@ def launch_setup(context):
 
 def gps_part(context, share):
     """
-    Return the GPS part's launch file, included; or, with keeper_slots naming gps, its
-    arguments kept for the parts keeper, which starts it itself (the digital twin, step 3).
+    Return the GPS part's launch file, included, or its arguments kept for the keeper.
+
+    With keeper_slots naming gps, the parts keeper starts it itself (the digital twin,
+    step 3).
     """
     arguments = {'gps_part': LaunchConfiguration('gps_part').perform(context),
                  'use_sim_time': 'true',

@@ -61,7 +61,7 @@ def generate_launch_description():
                                           'off (no GPS)'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
-                              description="s before sim_gps announces itself on "
+                              description='s before sim_gps announces itself on '
                                           '/system/source: 0, at once (a test sets more)'),
         OpaqueFunction(function=gps_nodes),
     ])

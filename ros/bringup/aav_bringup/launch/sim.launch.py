@@ -1200,7 +1200,7 @@ def generate_launch_description():
                               description='true: the parts keeper (aav_parts) starts the '
                                           'gps and follower parts itself and swaps them on '
                                           '/system/swap_part (a virtual car; the car file, '
-                                          "or the default virtual one). false: as before"),
+                                          'or the default virtual one). false: as before'),
         DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
                               description='s before the simulated GPS announces itself '
                                           '(a test: a part that announces late)'),

@@ -114,8 +114,8 @@ class Watch:
 
 @pytest.fixture
 def ros():
-    """A free ROS domain for this test, on this computer only; rclpy on it."""
-    os.environ['ROS_DOMAIN_ID'] = str(free_domain())
+    """Give this test a free ROS domain, on this computer only, and rclpy on it."""
+    os.environ['ROS_DOMAIN_ID'] = os.environ.get('AAV_TEST_DOMAIN') or str(free_domain())
     os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
     rclpy.init()
     yield
