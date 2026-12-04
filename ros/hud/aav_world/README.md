@@ -82,6 +82,20 @@ The body is `aav_sim_models/models/car`: its rays meet the measured box. A car t
 talking keeps its body where it was. Never into the real car's domain, and the real car's
 body is never put anywhere.
 
+**CUJ 2, by hand (3 Dec, M4 Max):** `pixi run virtualcars mppi_lag mpc_lag_rs --no-cameras
+spot:=p4` (domains 61, 62; 5 m apart in lot P4), `pixi run world --domains 61,62`, then the
+University tour's first goal (87.7, -72.6) to both:
+
+| Seen | |
+|---|---|
+| each Ravensim got the other's body (`sim_cameras: placed models: [mpc_lag_rs-2]`) | both cars' logs |
+| each lidar hit the other's body: about 990 points a scan at 5 m at the start, 10-30 at 35 m | a listener on each domain: lidar points inside the other body's box |
+| the MPC car reached the goal first and stood there; MPPI came after it at 2.4 m/s, its kept path "blocked", and stopped 3 m from it (closest 1.7 m between the two `base_link`s, side by side, no touch) | the truth on each domain |
+| the MPC car, standing, saw MPPI come: `WAIT: moving`; at the start its stop zone held it for MPPI's body beside it | its behaviour and command mux |
+
+With cameras on, two cars and the world sim were too much for this Mac: MPPI's first plan
+timed out (`no path (Timeout)`) and it never left. `--no-cameras` for two cars and more.
+
 ## Invariants
 
 - **Nothing written into domain 42**: every context, node, subscription and client is made

@@ -434,7 +434,7 @@ window is in front (a background window gets no animation frames).
 | Safety: domain 42 | Nothing written into it |
 | Security | Swap buttons exist only on virtual cars' pages, behind `--parts`; every swap logged with who |
 | Performance: the Orin's page | `aav_web --views` under 5 % of one core with one browser |
-| Performance | Each virtual car measured before step 5 (estimated 1.5 cores with cameras); the world sim under 1 core and 500 MB; the stands merge under 10 ms a scan on the Orin |
+| Performance | Each virtual car measured before step 5 (estimated 1.5 cores with cameras). **Measured 3 Dec**, one virtual car standing on the campus (`setup:=car`, 60 s, M4 Max, 16 cores): **6.3 cores, 4.0 GB with cameras** (the cameras 1.0 core, Ravensim 0.9, the Python nodes on the 1 kHz clock most of the rest); **4.0 cores, 2.6 GB with `--no-cameras`**. Two cars with cameras and the world sim were too much (MPPI's first plan timed out in CUJ 2), so two or more cars run `--no-cameras`; the world sim under 1 core and 500 MB; the stands merge under 10 ms a scan on the Orin |
 | Network | Only the attached car's lidar and camera cross WiFi; the rest is poses at 10 Hz |
 | Rollout | Each step merges alone, with a `save/` tag; no car file = exactly today |
 

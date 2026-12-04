@@ -25,7 +25,8 @@ it puts each car's body into the others' Ravensim. Ctrl-C stops every car (by it
 process group). Each car's log is in the folder it prints.
 
 Measured 3 Dec on an M4 Max (one car, standing): 6.3 cores and 4.0 GB with cameras, 4.0
-cores and 2.6 GB with --no-cameras. Two cars fit; four only with --no-cameras.
+cores and 2.6 GB with --no-cameras. Two cars with cameras and the world sim were too
+much (a planner timed out): use --no-cameras for two cars or more.
 """
 
 import argparse
