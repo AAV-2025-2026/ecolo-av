@@ -52,6 +52,9 @@ pub struct Rejoin {
     /// m along the old path from beside the car to its end: a new path much longer than
     /// this is a detour ([`detour`]).
     pub left: f64,
+    /// The old path reverses somewhere past the start (a cusp it planned on purpose): a
+    /// new plan may too. Without one, a new plan that reverses is refused ([`backs_up`]).
+    pub old_reverses: bool,
 }
 
 /// The old path's start for a replan: the car's nearest point on `path` (on its segments,
@@ -93,11 +96,13 @@ pub fn rejoin(path: &[Pose], car: &Pose, ahead: f64, max_gap: f64) -> Result<Rej
                 lead.push(start);
             }
             let left = q.distance(&path[seg + 1]) + crate::path::length(&path[seg + 1..]);
+            let old_reverses = reverses_anywhere(&path[k..]);
             return Ok(Rejoin {
                 start,
                 lead,
                 gap,
                 left,
+                old_reverses,
             });
         }
         left -= len;
@@ -114,6 +119,21 @@ pub fn rejoin(path: &[Pose], car: &Pose, ahead: f64, max_gap: f64) -> Result<Rej
 #[must_use]
 pub fn detour(joined: &[Pose], rejoin: &Rejoin) -> f64 {
     crate::path::length(joined) - rejoin.left
+}
+
+/// A new plan from the old path's start that backs up where the old path never did:
+/// joined, a cusp a few metres ahead of a car driving on at speed, which overshoots it,
+/// stands, and can't back up under the road ahead's forward-only speeds (two-car runs
+/// 3, 8 and 14, 4 Dec: 10 s standing, then "moved under 0.5 m", 20 s lost). Refused
+/// like a detour: the old path kept, the next plan from the car.
+#[must_use]
+pub fn backs_up(plan: &[Pose], rejoin: &Rejoin) -> bool {
+    !rejoin.old_reverses && reverses_anywhere(plan)
+}
+
+/// Some segment of `path` is driven backwards.
+fn reverses_anywhere(path: &[Pose]) -> bool {
+    path.windows(2).any(|w| reverses(&w[0], &w[1]))
 }
 
 /// The lead, then the new plan, as one path: the plan's first pose is dropped when it is
@@ -251,6 +271,31 @@ mod tests {
                 0.0
             ))) < 0.02
         );
+    }
+
+    #[test]
+    fn a_new_plan_that_backs_up_off_a_forward_path_is_refused() {
+        // Two-car runs 3, 8, 14 (4 Dec): from the start 2 m ahead the planner backed up
+        // first (facing -0.46 rad, going the other way), on a path that never reversed.
+        let r = rejoin(&road(), &Pose::new(5.2, 0.1, 0.0), 2.0, 1.5).unwrap();
+        assert!(!r.old_reverses);
+        let back_first = vec![
+            r.start,
+            Pose::new(r.start.x - 0.25, 0.1, -0.46),
+            Pose::new(r.start.x - 0.5, 0.2, -0.46),
+            Pose::new(r.start.x + 3.0, 0.5, 0.0),
+        ];
+        assert!(backs_up(&back_first, &r));
+        // Forward only: taken.
+        let rest: Vec<Pose> = road().into_iter().filter(|p| p.x >= 7.2).collect();
+        assert!(!backs_up(&rest, &r));
+        // An old path with a cusp of its own further on (a three-point turn at the goal):
+        // a new plan may back up too.
+        let mut turn = road();
+        turn.extend((30..40).rev().map(|i| Pose::new(i as f64 * 0.5, 0.0, 0.0)));
+        let r = rejoin(&turn, &Pose::new(5.2, 0.1, 0.0), 2.0, 1.5).unwrap();
+        assert!(r.old_reverses);
+        assert!(!backs_up(&back_first, &r));
     }
 
     #[test]

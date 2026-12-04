@@ -56,7 +56,9 @@ car (the fallback)               path (the default since 3 Dec)
 
 From the car anyway: the first plan of a goal (or a waypoint), no car pose, the old path
 blocked (IsPathValid), the old path ending or reversing within 2 m, a through-pose the
-start would pass, the planner refusing the start, or a detour (then at once, from the car).
+start would pass, the planner refusing the start, a detour, or a plan from the old path
+that backs up where the old path never did (4 Dec: a cusp 2 m ahead of a car at speed,
+which it overshot and stood 10 s at) (these two at once, from the car).
 Launch: `navigation.launch.py`, `sim.launch.py`, `car.launch.py`: `path` by default since 3 Dec (Ben, 2 Dec: "replan_from:=path should be the default then"); `replan_from:=car` the fallback. Why
 and the scores: [league results 29 Nov, "Straight lines"](../../../docs/history/league-results-2026-11-29.md#straight-lines).
 
