@@ -3,7 +3,8 @@
 # (the backends, the bench's stand-ins, a replay). A late subscriber still gets it.
 #
 # Several nodes may announce: a listener keeps the newest list from each announcer and
-# merges them. Anything not REAL means the HUD shows a SIMULATED / BENCH / REPLAY banner.
+# merges them. Anything not REAL means the HUD shows a SIMULATED / BENCH / REPLAY / ON STANDS
+# banner (STANDS: the real car on its stands).
 
 std_msgs/Header header
 string announcer          # the node that says so, e.g. sim_adapter

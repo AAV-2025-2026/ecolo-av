@@ -9,6 +9,8 @@
 //!             system/source             aav_interfaces/DataSource (reliable, transient
 //!                                       local, depth 50)
 //!             hud/<screen>/heartbeat    std_msgs/UInt64: only for each of `screens`
+//!             safety/stands             std_msgs/Bool: the stands interlock's heartbeat
+//!                                       (10 Hz), only with target stands
 //! Publishes   control/<target>/actuator_cmd  ackermann_msgs/AckermannDriveStamped: ego's
 //!                                       command, unchanged, while the gate is open
 //!             control/<target>/heartbeat  aav_interfaces/Heartbeat: one for each command
@@ -18,8 +20,15 @@
 //!                                       WAIT or STOP, the target, and why
 //! Serves      safety/output_mux/clear   std_srvs/Trigger: a person reopens a latched stop
 //!
-//! Parameters  target (car; sim, turtle, carla or bench), settle (2.0 s), stale_after
-//!             (3.0 s), screens (comma-separated names, empty: none; refused for car)
+//! Parameters  target (car; sim, turtle, carla, bench or stands), settle (2.0 s),
+//!             stale_after (3.0 s), screens (comma-separated names, empty: none; refused
+//!             for car and stands), stands_topics (comma-separated: where STANDS counts,
+//!             target stands only; empty: nowhere), stands_publisher (the one node trusted
+//!             on /safety/stands; empty: none, so target stands waits for ever)
+//!
+//! target stands is the real car on its stands (the digital twin, step 6): its commands
+//! go to /control/car/actuator_cmd, and it needs the interlock's heartbeat from
+//! `stands_publisher` alone, under 0.3 s old (`provenance::Gate::with_stands`).
 //!
 //! The gate (`provenance::Gate`) opens once the sensor mux says ok for the target's
 //! source, nothing on /system/source says otherwise, and both have held for `settle` s.
@@ -34,13 +43,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use io_mux_core::muxes::{screen_names, Level, OutputMux, Published};
-use io_mux_core::provenance::Kind;
-use io_mux_node::{announcers_alive, entries_of, steady_now, Declarer, SOURCE_DEPTH};
+use io_mux_core::muxes::{screen_names, topic_names, Level, OutputMux, Published};
+use io_mux_core::provenance::{kinds_name, Kind, STANDS_TOPIC};
+use io_mux_node::{
+    announcers_alive, entries_of, publishers_of, steady_now, Declarer, SOURCE_DEPTH,
+};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{DataSource, Heartbeat, SourceCheck};
 use ros_env::ackermann_msgs::msg::AckermannDriveStamped;
-use ros_env::std_msgs::msg::{String as Text, UInt64};
+use ros_env::std_msgs::msg::{Bool, String as Text, UInt64};
 use ros_env::std_srvs::srv::{Trigger, Trigger_Request, Trigger_Response};
 
 struct State {
@@ -50,6 +61,8 @@ struct State {
     heartbeat: Publisher<Heartbeat>,
     state: Publisher<Text>,
     logger: Logger,
+    /// Whether the target takes STANDS, so the interlock's publishers are read.
+    stands: bool,
 }
 
 fn main() -> Result<()> {
@@ -69,12 +82,16 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     let settle = d.number("settle", 2.0)?;
     let stale_after = d.number("stale_after", 3.0)?;
     let screens = screen_names(&d.text("screens", "")?);
-    let mux = OutputMux::new(&target, settle, stale_after, screens)?;
+    let stands_topics = topic_names(&d.text("stands_topics", "")?);
+    let stands_publisher = d.text("stands_publisher", "")?;
+    let mux = OutputMux::new(&target, settle, stale_after, screens)?
+        .with_stands(stands_topics, &stands_publisher);
     let gate = mux.gate();
+    let stands = gate.accepted.contains(&Kind::Stands);
     let (topic, beat_topic, expected) = (
         gate.target.command_topic(),
         gate.target.heartbeat_topic(),
-        gate.expected,
+        kinds_name(gate.accepted),
     );
     let screens = gate.screens.clone();
     let logger = node.logger().clone();
@@ -85,6 +102,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         heartbeat: node.create_publisher(beat_topic.as_str().keep_last(10))?,
         state: node.create_publisher("safety/output_mux/state".keep_last(10))?,
         logger: logger.clone(),
+        stands,
     });
     let mut keep: Vec<Box<dyn Any>> = vec![
         Box::new(worker.create_subscription(
@@ -115,6 +133,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
             |s: &mut State| s.on_timer(),
         )?),
     ];
+    if stands {
+        keep.push(Box::new(worker.create_subscription(
+            "safety/stands".keep_last(10),
+            |s: &mut State, msg: Bool| s.on_stands(msg.data),
+        )?));
+    }
     for screen in screens {
         let topic = format!("hud/{screen}/heartbeat");
         keep.push(Box::new(worker.create_subscription(
@@ -176,8 +200,35 @@ impl State {
         self.say(said);
     }
 
+    /// The nodes publishing /safety/stands now; `None` (and logged) if the graph can't
+    /// be read.
+    fn stands_publishers(&self) -> Option<Vec<String>> {
+        match publishers_of(&self.node, STANDS_TOPIC) {
+            Ok(names) => Some(names),
+            Err(e) => {
+                log_error!(&self.logger, "{e:#}: not judged this time");
+                None
+            }
+        }
+    }
+
+    fn on_stands(&mut self, value: bool) {
+        let Some(alive) = self.alive() else { return };
+        let Some(publishers) = self.stands_publishers() else {
+            return;
+        };
+        let said = self.mux.stands(steady_now(), &alive, &publishers, value);
+        self.say(said);
+    }
+
     fn on_timer(&mut self) {
         let Some(alive) = self.alive() else { return };
+        if self.stands {
+            let Some(publishers) = self.stands_publishers() else {
+                return;
+            };
+            self.mux.stands_graph(&publishers);
+        }
         let said = self.mux.timer(steady_now(), &alive);
         self.say(Some(said));
     }

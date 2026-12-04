@@ -438,3 +438,177 @@ def test_no_screens_named_changes_nothing():
 def test_the_real_car_refuses_the_screens_rule():
     with pytest.raises(ValueError, match='takes no screens'):
         Gate('car', screens=('dev_window',))
+
+
+# --- the real car on its stands: target:=stands (the digital twin, step 6) ---
+
+STANDS_TOPICS = (IMU, GPS, '/sensors/lidar/points')
+
+
+def twin(*topics):
+    return [Entry('stands_twin', t.split('/')[-2], t, p.STANDS) for t in topics]
+
+
+def stands_gate(publisher='interlock', topics=STANDS_TOPICS):
+    gate = Gate('stands', settle=0.0, stands_topics=topics, stands_publisher=publisher)
+    gate.report = Report(0.0, REAL, True, (), ())
+    return gate
+
+
+def beat(gate, now, value=True, graph=('interlock',)):
+    gate.stands_graph = tuple(graph)
+    gate.hear_stands(now, value)
+    gate.update(now)
+
+
+def test_stands_accepts_real_and_stands_and_sends_to_the_car():
+    assert p.accepted_of('stands') == {REAL, p.STANDS}
+    assert p.accepted_of('car') == {REAL}
+    assert p.accepted_of('sim') == {SIM}
+    assert p.target_of('stands') == REAL, 'the sensor mux checks for REAL, plus its topics'
+    assert p.command_topic('stands') == '/control/car/actuator_cmd'
+    assert p.choose('stands', '') == ('stands', 'real')
+    with pytest.raises(ValueError, match='target:=stands needs source:=real, not sim'):
+        p.choose('stands', 'sim')
+    assert p.kind_name(p.STANDS) == 'STANDS'
+
+
+def test_stands_waits_before_the_heartbeat_and_opens_with_it():
+    gate = stands_gate()
+    assert not gate.is_open(0.1)
+    assert gate.latched == ()
+    assert 'waiting for the stands interlock' in gate.state(0.1)
+    beat(gate, 0.2)
+    assert gate.is_open(0.25)
+    assert gate.state(0.25) == 'OPEN - stands: every source REAL or STANDS'
+
+
+def test_a_beat_counts_only_while_the_named_node_alone_publishes_it():
+    gate = stands_gate()
+    beat(gate, 0.1, graph=())   # discovery not caught up: not counted, still waiting
+    assert not gate.is_open(0.15) and gate.latched == ()
+
+
+@pytest.mark.parametrize('silence', [0.3, 0.31, 1.0])
+def test_a_silent_heartbeat_latches(silence):
+    gate = stands_gate()
+    beat(gate, 1.0)
+    assert gate.is_open(1.0 + 0.29)
+    assert not gate.is_open(1.0 + silence)
+    assert 'the stands interlock is silent' in gate.latched[0]
+    assert 'STANDS data while off the stands' in gate.latched[0]
+    beat(gate, 2.5)
+    assert not gate.is_open(2.6), 'latched until a person clears it'
+    assert gate.clear(2.6)[0]
+    assert gate.is_open(2.6)
+
+
+def test_a_false_heartbeat_latches_and_clear_is_refused_while_false():
+    gate = stands_gate()
+    beat(gate, 0.1)
+    assert gate.is_open(0.15)
+    beat(gate, 0.2, value=False)
+    assert not gate.is_open(0.21)
+    assert 'says false' in gate.latched[0]
+    ok, why = gate.clear(0.22)
+    assert not ok and 'says false' in why
+    beat(gate, 0.3)
+    assert gate.clear(0.31)[0]
+
+
+def test_false_at_the_first_hearing_is_a_stop_not_a_wait():
+    gate = stands_gate()
+    beat(gate, 0.1, value=False)
+    assert gate.latched
+
+
+def test_a_second_publisher_on_the_interlock_latches():
+    gate = stands_gate()
+    beat(gate, 0.1)
+    assert gate.is_open(0.12)
+    beat(gate, 0.15, graph=('interlock', '_ros2cli_42'))
+    assert not gate.is_open(0.16)
+    assert '/safety/stands has another publisher (_ros2cli_42)' in gate.latched[0]
+    ok, _ = gate.clear(0.17)
+    assert not ok, 'still two'
+
+
+def test_a_second_publisher_before_the_first_beat_latches():
+    gate = stands_gate()
+    gate.stands_graph = ('someone',)
+    gate.update(0.1)
+    assert gate.latched
+
+
+def test_no_publisher_named_waits_for_ever():
+    gate = stands_gate(publisher='')
+    for now in (0.1, 0.2, 5.0):
+        beat(gate, now)
+        assert not gate.is_open(now)
+    assert gate.latched == ()
+    assert 'no stands_publisher named' in gate.state(5.0)
+
+
+def test_a_sim_entry_on_stands_latches():
+    gate = stands_gate()
+    beat(gate, 0.1)
+    gate.entries = gazebo(IMU)
+    assert not gate.is_open(0.15)
+    assert gate.latched == ('imu is SIM (sim_adapter)',)
+
+
+def test_stands_on_a_topic_not_in_stands_topics_latches():
+    gate = stands_gate()
+    beat(gate, 0.1)
+    gate.entries = twin(IMU, '/vehicle/odom')
+    assert not gate.is_open(0.15)
+    assert gate.latched == ('vehicle is STANDS (stands_twin), not on a stands topic',)
+
+
+def test_stands_on_its_topics_and_an_unannounced_driver_pass():
+    gate = stands_gate()
+    beat(gate, 0.1)
+    gate.entries = twin(IMU, GPS) + [Entry('spine_bridge', 'odometry', '/vehicle/odom', REAL)]
+    assert gate.is_open(0.15)
+    check = p.check_sensors(REAL, gate.entries, {IMU: ['sim_imu'], CAMERA: ['usb_cam']},
+                            stands_topics=STANDS_TOPICS)
+    assert check.ok, check
+    assert {s.name: p.kind_name(s.kind) for s in check.sensors} == {
+        'imu': 'STANDS', 'camera_front_left': 'REAL'}
+
+
+def test_stands_beside_real_on_one_topic_shows_stands():
+    entries = twin(IMU) + [Entry('imu_driver', 'imu', IMU, REAL)]
+    check = p.check_sensors(REAL, entries, {IMU: ['sim_imu']}, stands_topics=STANDS_TOPICS)
+    assert [p.kind_name(s.kind) for s in check.sensors] == ['STANDS']
+
+
+def test_no_stands_topics_means_stands_nowhere():
+    gate = stands_gate(topics=())
+    beat(gate, 0.1)
+    gate.entries = twin(IMU)
+    assert not gate.is_open(0.15)
+    assert p.check_sensors(REAL, twin(IMU), {}).problems == ('imu is STANDS (stands_twin)',)
+
+
+def test_the_car_and_sim_never_take_stands_and_never_ask_for_the_interlock():
+    for target, kind in (('car', REAL), ('sim', SIM)):
+        gate = Gate(target, settle=0.0, stands_topics=STANDS_TOPICS,
+                    stands_publisher='interlock')
+        gate.report = Report(0.0, kind, True, (), ())
+        assert gate.is_open(0.1), 'no heartbeat needed'
+        gate.entries = twin(IMU)
+        assert not gate.is_open(0.2)
+        assert gate.latched == ('imu is STANDS (stands_twin)',)
+    assert p.foreign(twin(IMU), REAL) == ['imu is STANDS (stands_twin)']
+
+
+def test_stands_takes_no_screens():
+    with pytest.raises(ValueError, match='takes no screens'):
+        Gate('stands', screens=('dev_window',))
+
+
+def test_the_heartbeat_topic_of_stands_is_the_cars():
+    from aav_io_mux.heartbeat import heartbeat_topic
+    assert heartbeat_topic('stands') == '/control/car/heartbeat'
+    assert heartbeat_topic('sim') == '/control/sim/heartbeat'

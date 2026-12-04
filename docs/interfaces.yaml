@@ -378,6 +378,11 @@ topics:
     sub: [hud, spine_bridge, dev_window, car_test, map]
     live: [turtle, sim, car, bench]
     note: One line for people, 2 Hz and on each change - OPEN (passing ego's commands on), WAIT (closed, not latched - the sensor mux not heard yet or quiet for 3 s, its doubts, a node on /system/source whose announcement hasn't arrived yet, or settling for 2 s after all clear) or STOP (latched, and why, such as "STOP - target car needs REAL - camera_front_left is SIM (sim_adapter)"). The target first, such as "OPEN - car". spine_bridge (role spine) reads it as the safety gate - /spine/arm is refused unless it said OPEN for the bridge's own target within gate_timeout (1.5 s); Ben, 24 Oct. The HUD's GO / STOP panel shows it, with the first reason.
+  /safety/stands:
+    type: std_msgs/msg/Bool
+    pub: []
+    sub: [output_mux]
+    note: "The stands interlock (docs/designs/2026-12-03_digital-twin.md, step 6) - the hardware's \"the car is on its stands\", a heartbeat at 10 Hz, true while on the stands. Read only by the output mux with target:=stands (car.launch.py target:=stands; off by default), which trusts it from one named node, its stands_publisher parameter - empty by default, so nothing is trusted and the gate stays at WAIT. Its publisher is the hardware lead's choice (DQ1): none yet. A beat counts only while the graph shows that node alone publishing it, and for 0.3 s. Before it is first heard - WAIT. false, 0.3 s of silence, or a second publisher - STOP, latched, \"STANDS data while off the stands\". With target:=stands the output mux takes REAL, and STANDS (aav_interfaces/SensorSource STANDS = 4) only on the car file's stands - true slots' topics (stands_topics), and still sends to /control/car/actuator_cmd."
 
   # --- the system: what kind of run this is ---
   /system/source:
