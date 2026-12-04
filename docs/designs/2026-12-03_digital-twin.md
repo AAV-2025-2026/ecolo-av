@@ -94,7 +94,7 @@ followers), CUJ (a user journey).
 | DQ2 | The words | Answered: the Glossary |
 | DQ3 | Does the world sim replace Ravensim? | Answered: no; Ravensim is one virtual car's physics |
 | DQ4 | Where do virtual cars run? | Answered: all on the laptop |
-| DQ5 | Can one process watch domain 42 over WiFi and 61-80 on the laptop only? | **Measure in step 4.** If not: one small link process per domain (Technical Plan §5) |
+| DQ5 | Can one process watch domain 42 over WiFi and 61-80 on the laptop only? | **Answered (measured 3 Dec, step 4): yes, no link process.** rcl reads `ROS_AUTOMATIC_DISCOVERY_RANGE` as each context starts, and Cyclone DDS makes one DDS domain per id with that range. In one process: domain 61 LOCALHOST (`AllowMulticast false`, `Peer localhost`, no multicast ports), 62 SUBNET (multicast on, ports 22900-22901), from Cyclone's own log and `lsof`. Also found: a **best-effort** reader never gets a latched message kept from before it joined, so `car_announcer` repeats `/system/car` and `/system/parts` every 2 s. SUBNET traffic between two processes could not be shown on this Mac's WiFi (multicast blocked, two plain `ros2` processes too); not checked on the real car (`ros/hud/aav_world/README.md`) |
 | DQ6 | Casting the campus on the Orin (step 7) breaks "the Orin runs no simulator" | **Answered (Ben, 3 Dec): yes, the Orin may run a simulation: "it needs to know what's around it".** It still draws nothing |
 
 ## Critical User Journeys (CUJs)
@@ -286,7 +286,7 @@ SwapPart.srv:  string slot, string part, string who  ---  bool accepted, string 
 * **Pose:** the last two poses, extrapolated to now; under 0.5 m off at 200 ms.
 * **Screens:** the 3D world, the lidar view (voxels: still grey, moving orange) and the map are
   Bevy plug-ins; dark until attached; then that car's data and a follow camera.
-* **If DQ5 fails:** `aav_world_link`, one small Rust process per domain, each with its own
+* **If DQ5 had failed** (it didn't: one process holds both ranges): `aav_world_link`, one small Rust process per domain, each with its own
   discovery range, sending poses to the world sim over a local socket.
 
 ### 7. Sources and the gate

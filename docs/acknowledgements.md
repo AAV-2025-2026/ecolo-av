@@ -191,7 +191,7 @@ Used by `aav_mpc_data` only (off by default, not used by the stack).
 |---|---|---|---|
 | **Gazebo** (Open Robotics) | Apache-2.0 | ran (until 16 Nov), idea | the first simulator, deleted 16 Nov ([as it was](history/gazebo-as-it-was.md)); its source stays in `vendor/gazebo/` to read; its world files (SDF) and sensor models are what ours copies the numbers from; its visuals' `visibility_flags` against a sensor's mask is the idea behind Ravensim's eye-only shapes (rung 5's painted cars, 29 Nov) |
 | CARLA | MIT | runs | `pixi run carla-car` |
-| **Bevy** | MIT / Apache-2.0 | runs | our simulator's cameras, the developer window |
+| **Bevy** | MIT / Apache-2.0 | runs | our simulator's cameras, the developer window, the world sim (`aav_world`) |
 | **bevy_grass** (GEMI, [github.com/GEMI/bevy-grass](https://github.com/GEMI/bevy-grass), 0.20.6, from crates.io) | MIT | runs | the grass blades in Ravensim's pretty pictures (TODO 280), and Christmas's frosted grass (its `FROSTED_MEADOW` preset): a dependency of `aav_sim_cameras`, not copied. Its snow-covered field gave Ben the Christmas idea (29 Nov) |
 | Howard Hinnant's `days_from_civil` / `civil_from_days` | public domain | idea | the UTC date for `season:=auto` (`camera-core` `season.rs`) |
 | **Mesa** (llvmpipe, lavapipe), from conda-forge | MIT | runs | drawing with no GPU (`tools/software_gl.sh`): Gazebo's cameras through OpenGL (until 16 Nov), Ravensim's through Vulkan (lavapipe, 15 Nov) |
@@ -225,6 +225,7 @@ Used by `aav_mpc_data` only (off by default, not used by the stack).
 | **ROS 2 Jazzy** | Apache-2.0 | runs | everything |
 | twist_mux; teleop_twist_joy and teleop_twist_keyboard | Apache-2.0; BSD | runs; ported (its rule) | the command mux and the locks; the joystick and keyboard. twist_mux's selection rule is rewritten in Rust in `aav_mux_state` (who is driving, TODO 247); teleop_twist_joy's rules (the deadman, one zero on release, its parameters) in Rust in `aav_joy_teleop_rs`, the joystick as an Ackermann driver (1 Dec; its `PROVENANCE.md`) |
 | **rclrs** (ros2-rust) | Apache-2.0 | runs | our Rust ROS nodes |
+| **Cyclone DDS** and **rmw_cyclonedds** (Eclipse; ROS 2's RMW) | EPL-2.0 or EDL-1.0; Apache-2.0 | runs, read | the DDS every computer uses (`pixi.toml`). We read `rmw_cyclonedds`' `check_create_domain` (`vendor/ros2-src/`) and its config log to answer the digital twin's DQ5: one DDS domain per domain id, each with its own discovery range, so the world sim holds 42 (SUBNET) and 61-80 (LOCALHOST) in one process |
 | **rayon** | MIT / Apache-2.0 | runs | each map chunk loaded and built on its own core (`map-chunks` `Store::update`, TODO 195); our global costmap's 64 m tiles and chunks inflated each on its own core (`aav_costmap` `layered.rs`, TODO 175); the things' background: the 3 x 3 chunks read and the walls grown on many cores (`aav_things_rs` `background.rs`, TODO 195) |
 | **proptest** | MIT / Apache-2.0 | tests only | the stop zone's, the map chunks' and the car model's rules checked on thousands of random inputs (`tests/props.rs`, TODO 204) |
 | **rstar** (the georust project) | MIT / Apache-2.0 | runs | an R-tree of the Lanelet2 map's centre lines, for the nearest lane (`lanelet-map`, TODO 201) |
