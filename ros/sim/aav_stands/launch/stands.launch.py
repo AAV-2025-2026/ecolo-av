@@ -104,7 +104,7 @@ def stands_nodes(context):
         merge['cut_boxes'] = boxes
     gps = mount('gps_link', 'xyz')
     return [
-        Node(package='aav_stands', executable='stands_twin', name='stands_twin',
+        Node(package='aav_stands', executable='stands_twin', name='stands_twin', namespace='/',
              parameters=[{'world': world, 'models': models,
                           'vehicle_yaml': vehicle.config_path(),
                           'start_x': start[0], 'start_y': start[1], 'start_yaw': start[2],
@@ -114,7 +114,7 @@ def stands_nodes(context):
                           'imu_rpy': mount('imu_link', 'rpy'),
                           'gps_xyz': gps,
                           'wheel_timeout': float(config['wheel_timeout'])}, sim_time]),
-        Node(package='aav_stands', executable='lidar_merge', name='lidar_merge',
+        Node(package='aav_stands', executable='lidar_merge', name='lidar_merge', namespace='/',
              parameters=[merge, sim_time]),
         # The IMU and GPS stand-ins, as in Ravensim, on the twin's readings. sim_gps says
         # its fix is STANDS.

@@ -24,7 +24,11 @@ SIM_READERS = {'sim_adapter', 'sim_gps', 'spine_sim', 'chase_jpeg', 'debug_hud',
                'jacks_cli',
                # the world sim (the digital twin, step 5): each virtual car's truth places
                # its body in the other cars' Ravensim; it drives nothing.
-               'aav_world'}
+               'aav_world',
+               # the stands model (the digital twin, step 7): lidar_merge casts the campus
+               # from the twin's own truth, which stands_twin makes; it is the twin's
+               # sensor, as sim_gps is Ravensim's.
+               'lidar_merge'}
 
 
 def rules(spec):
