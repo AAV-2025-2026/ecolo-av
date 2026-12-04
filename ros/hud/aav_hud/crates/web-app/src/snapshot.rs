@@ -54,6 +54,8 @@ pub struct WithDrive {
     pub snapshot: Snapshot,
     /// The Drive tab.
     pub drive: crate::drive::DriveView,
+    /// The Parts tab.
+    pub parts: crate::parts::PartsView,
 }
 
 /// One sensor or actuator.

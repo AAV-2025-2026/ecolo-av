@@ -11,6 +11,7 @@
 //! | Nodes | every node the profile expects (from `docs/interfaces.yaml`): RUNNING, OTHER NODE or MISSING, its topics, and for trouble a "why" dropdown: the likely cause and the next check ([`nodes`], [`why`]) |
 //! | ROS | every topic against `docs/interfaces.yaml` for a profile: LIVE, MISSING, WRONG TYPE, QUIET, NOT IN CONTRACT |
 //! | Drive | SPEED + / −, ◀ ▶, CENTRE, STOP, GO held, E-STOP: panel-core's buttons and gate ([`drive`]); only with `--drive`, and speed only on SIM and BENCH |
+//! | Parts | each slot of this car and its part, from `/system/parts`; with `--parts` on a virtual car, a swap button per allowed part (`/system/swap_part`; [`parts`]) |
 //!
 //! Node `web` (topic names as `hw_panel`'s, from `--config` or its parameters):
 //!
@@ -21,8 +22,10 @@
 //! | sub | for the Nodes view, only timed: the profile's needed `nav_msgs/Odometry` topics (the EKFs, navsat_transform's) and `/map` (latched) |
 //! | reads | `--esp32 ws://HOST:PORT/ws`: the ESP32's status lines, straight from the board |
 //! | pub | without `--drive`: **nothing** (only rclrs's own `/rosout` and `/parameter_events`) |
+//! | sub | node `web_parts` (its own, `parts_ros`): `/system/parts`, `/system/car` (latched) |
+//! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
-//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only |
+//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //!
 //! The logic is in `contract`, `nodes`, `why` and `snapshot` (no ROS); the news is panel-feed's.
 
@@ -32,6 +35,9 @@
 mod contract;
 mod drive;
 mod nodes;
+mod parts;
+#[cfg(feature = "ros")]
+mod parts_ros;
 mod snapshot;
 mod why;
 
@@ -77,6 +83,8 @@ struct Options {
     esp32: Option<String>,
     /// `--drive`: the Drive tab sends (off by default; the launch's `drive:=`).
     drive: bool,
+    /// `--parts`: the Parts tab's swap buttons, on a virtual car (the launch's `parts:=`).
+    parts: bool,
     /// `--expected PROFILE`: print the topics the profile needs live, and stop.
     expected: bool,
 }
@@ -91,6 +99,7 @@ impl Options {
             config: None,
             esp32: None,
             drive: false,
+            parts: false,
             expected: false,
         };
         let mut it = args.iter().skip(1);
@@ -111,6 +120,7 @@ impl Options {
                 }
                 "--esp32" => o.esp32 = Some(value()?.clone()).filter(|u| !u.is_empty()),
                 "--drive" => o.drive = true,
+                "--parts" => o.parts = true,
                 "-h" | "--help" => {
                     println!("{}", HELP);
                     std::process::exit(0);
@@ -126,10 +136,11 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--ros-args ...]
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
+--parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
 aav_web --expected PROFILE: the topics the profile needs live, one a line (as check_graph.py).";
 
 /// The latest snapshot, as JSON, for every request.
@@ -153,6 +164,7 @@ fn main() -> Result<()> {
     let latest: Latest = Arc::new(RwLock::new(Arc::new("{}".to_owned())));
     let stop = Arc::new(AtomicBool::new(false));
     let (inputs_tx, inputs) = mpsc::channel();
+    let (swaps_tx, swaps) = mpsc::channel();
     let feed = feed::start(
         args,
         &opts,
@@ -160,12 +172,14 @@ fn main() -> Result<()> {
         Arc::clone(&latest),
         Arc::clone(&stop),
         inputs,
+        swaps,
     )?;
     let addr: SocketAddr = format!("{}:{}", opts.bind, opts.port)
         .parse()
         .context("--bind and --port")?;
     let drive = opts.drive.then_some(Mutex::new(inputs_tx));
-    let served = serve(addr, latest, Arc::clone(&stop), drive);
+    let swaps = opts.parts.then_some(Mutex::new(swaps_tx));
+    let served = serve(addr, latest, Arc::clone(&stop), drive, swaps);
     stop.store(true, Ordering::SeqCst);
     let _ = feed.join();
     served
@@ -222,12 +236,44 @@ fn drive_reply(
     }
 }
 
+/// What the page's Parts tab hands the feed thread: a swap (slot, part) to check and ask for.
+type Swaps = mpsc::Sender<(String, String)>;
+
+/// `POST /api/parts?slot=<slot>&part=<part>`: one swap handed on, or why not. The feed
+/// thread checks it (`parts::PartsTab::check`) before the keeper is asked.
+fn parts_reply(
+    swaps: Option<&Mutex<Swaps>>,
+    query: Option<&str>,
+    host: Option<&str>,
+    origin: Option<&str>,
+) -> (u16, &'static str) {
+    let Some(tx) = swaps else {
+        return (
+            403,
+            "the Parts tab is read only: aav_web --parts (parts:=true) adds the swaps",
+        );
+    };
+    if !same_origin(host, origin) {
+        return (403, "the Parts tab works only from its own page");
+    }
+    let Some(swap) = parts::parse_query(query) else {
+        return (400, "slot and part: names such as slot=gps&part=world");
+    };
+    let sent = tx.lock().map(|tx| tx.send(swap).is_ok()).unwrap_or(false);
+    if sent {
+        (202, "{\"ok\":true}")
+    } else {
+        (503, "the feed has stopped")
+    }
+}
+
 /// The web server, until `stop`.
 fn serve(
     addr: SocketAddr,
     latest: Latest,
     stop: Arc<AtomicBool>,
     drive: Option<Mutex<DriveInputs>>,
+    swaps: Option<Mutex<Swaps>>,
 ) -> Result<()> {
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
@@ -243,6 +289,7 @@ fn serve(
     runtime.block_on(async move {
         let html: Arc<str> = page().into();
         let drive = Arc::new(drive);
+        let swaps = Arc::new(swaps);
         // GET only, but for the Drive tab's one POST (refused without --drive).
         let app = Router::new()
             .route("/", get(move || async move { Html(html.to_string()) }))
@@ -254,6 +301,23 @@ fn serve(
                         let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
                         let (code, text) = drive_reply(
                             drive.as_ref().as_ref(),
+                            uri.query(),
+                            h(header::HOST),
+                            h(header::ORIGIN),
+                        );
+                        let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
+                        (code, [(header::CACHE_CONTROL, "no-store")], text)
+                    }
+                }),
+            )
+            .route(
+                "/api/parts",
+                post(move |uri: Uri, headers: HeaderMap| {
+                    let swaps = Arc::clone(&swaps);
+                    async move {
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        let (code, text) = parts_reply(
+                            swaps.as_ref().as_ref(),
                             uri.query(),
                             h(header::HOST),
                             h(header::ORIGIN),
@@ -335,6 +399,8 @@ mod feed {
         contract::{Contract, Seen},
         drive::{self, WebDrive},
         nodes,
+        parts::PartsTab,
+        parts_ros,
         snapshot::{self, Ros},
         Latest, Options,
     };
@@ -352,7 +418,18 @@ mod feed {
         latest: Latest,
         stop: Arc<AtomicBool>,
         inputs: std::sync::mpsc::Receiver<(drive::Input, Instant)>,
+        swaps: std::sync::mpsc::Receiver<(String, String)>,
     ) -> Result<JoinHandle<()>> {
+        // The Parts tab: its own node and thread; swaps go there only once checked here.
+        let parts_news: parts_ros::News = Default::default();
+        let (keeper_tx, keeper_rx) = std::sync::mpsc::channel();
+        let _parts_thread = parts_ros::start(
+            opts.parts,
+            Arc::clone(&parts_news),
+            keeper_rx,
+            Arc::clone(&stop),
+        )?;
+        let parts_tab = PartsTab::new(opts.parts);
         let mut config = match &opts.config {
             Some(path) => PanelConfig::from_yaml(
                 &std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?,
@@ -410,6 +487,15 @@ mod feed {
                 for (input, at) in inputs.try_iter() {
                     drive.input(input, at);
                 }
+                for (slot, part) in swaps.try_iter() {
+                    let mut news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                    match parts_tab.check(&news, state.kind(), &slot, &part) {
+                        Some(why) => news.answer = Some((slot, part, false, why)),
+                        None => {
+                            let _ = keeper_tx.send((slot, part));
+                        }
+                    }
+                }
                 if drive.is_enabled() {
                     let seen = drive::Seen {
                         kind: state.kind(),
@@ -450,9 +536,14 @@ mod feed {
                         .map(|(topics, nodes)| nodes::Graph { topics, nodes });
                     let facts = snapshot::facts(&state, &config, &watched, &ros.heard(), now);
                     let nodes_view = nodes::judge(&contract, &profile, graph, &facts);
+                    let parts = {
+                        let news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                        parts_tab.view(&news, state.kind())
+                    };
                     let snap = snapshot::WithDrive {
                         snapshot: snapshot::build(&state, ros_tab, nodes_view, now),
                         drive: drive.view(),
+                        parts,
                     };
                     if let Ok(json) = serde_json::to_string(&snap) {
                         if let Ok(mut l) = latest.write() {
@@ -486,6 +577,7 @@ mod feed {
         _latest: Latest,
         _stop: Arc<AtomicBool>,
         _inputs: std::sync::mpsc::Receiver<(Input, std::time::Instant)>,
+        _swaps: std::sync::mpsc::Receiver<(String, String)>,
     ) -> Result<JoinHandle<()>> {
         bail!("aav_web was built without ROS (--no-default-features): only its tests run")
     }
@@ -529,9 +621,11 @@ mod tests {
     fn the_page_reads_the_snapshot_and_writes_only_the_drive_tab() {
         let page = page();
         assert!(page.contains("/api/snapshot"));
-        // Its one write: the Drive tab's POST to /api/drive.
-        assert_eq!(page.matches("method: \"POST\"").count(), 1);
+        // Its two writes: the Drive tab's POST to /api/drive, the Parts tab's to /api/parts.
+        assert_eq!(page.matches("method: \"POST\"").count(), 2);
         assert!(page.contains("\"/api/drive?do=\""));
+        assert!(page.contains("\"/api/parts?slot=\""));
+        assert!(page.contains("data-tab=\"parts\"") && page.contains("s.parts"));
         for verb in ["DELETE", "PUT", "WebSocket", "XMLHttpRequest"] {
             assert!(!page.contains(verb), "the page has {verb}");
         }
@@ -592,5 +686,24 @@ mod tests {
                 .len()
                 > 50
         );
+    }
+
+    #[test]
+    fn parts_swaps_only_with_the_switch_and_from_its_own_page() {
+        assert!(!Options::parse(&args(&[])).expect("ok").parts);
+        assert!(Options::parse(&args(&["--parts"])).expect("ok").parts);
+        let host = Some("127.0.0.1:8780");
+        let q = Some("slot=gps&part=world");
+        assert_eq!(parts_reply(None, q, host, None).0, 403);
+        let (tx, rx) = mpsc::channel();
+        let on = Mutex::new(tx);
+        assert_eq!(parts_reply(Some(&on), q, host, None).0, 202);
+        assert_eq!(
+            parts_reply(Some(&on), q, host, Some("http://evil.example")).0,
+            403
+        );
+        assert_eq!(parts_reply(Some(&on), Some("slot=gps"), host, None).0, 400);
+        let got: Vec<(String, String)> = rx.try_iter().collect();
+        assert_eq!(got, [("gps".to_owned(), "world".to_owned())]);
     }
 }

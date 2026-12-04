@@ -6,8 +6,9 @@
 <title>AAV · the car</title>
 <!-- The Orin's page (aav_web): the AAV pages' shared look (web/aav.css, the raven,
      web/aav.js), plus the fuller layout: a side bar of tabs, cards. Plain HTML and JS,
-     nothing from the internet. It reads /api/snapshot; its one write is the Drive tab's
-     POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH). -->
+     nothing from the internet. It reads /api/snapshot; its two writes are the Drive tab's
+     POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH) and the Parts
+     tab's POST /api/parts (only with aav_web --parts, only on a virtual car). -->
 <style>/*AAV_CSS*/
 :root{--ego:var(--s1);--mux:var(--s4);--pi:var(--s3);--esp:var(--s2);--dim:var(--muted)}
 .layout{display:grid;grid-template-columns:200px 1fr;min-height:calc(100vh - 56px)}
@@ -60,7 +61,8 @@ details.why code{white-space:pre-wrap}
   <button data-tab="nodes">Nodes</button>
   <button data-tab="ros">ROS</button>
   <button data-tab="drive">Drive</button>
-  <small>Car: every sensor. Hops: ROS to the ESP32. Nodes: who should run, and why not. ROS: the contract. Drive: the buttons slot.</small>
+  <button data-tab="parts">Parts</button>
+  <small>Car: every sensor. Hops: ROS to the ESP32. Nodes: who should run, and why not. ROS: the contract. Drive: the buttons slot. Parts: each slot's part, swapped on a virtual car.</small>
 </nav>
 <main>
 <section id="car" class="on">
@@ -120,6 +122,18 @@ details.why code{white-space:pre-wrap}
   Let go, or lose the page for 0.2 s, and it stops. Speed only on SIM and BENCH. An e-stop, someone else
   driving or a source change zeroes it: let go of GO and press it again. E-STOP only sets the e-stop;
   clear it from a laptop.</p></div>
+</section>
+<section id="parts">
+  <div class="card"><h2>Parts <span class="st" id="p-car"></span></h2>
+  <p id="p-why" class="note"></p>
+  <p id="p-answer"></p>
+  <table><thead><tr><th>Slot</th><th>Part</th><th>Source</th><th>State</th><th>Last swap</th><th>Swap to</th></tr></thead>
+  <tbody id="partrows"></tbody></table>
+  <p class="note">From /system/parts: each slot (one job: gps, follower...) and the part in it. On a virtual car with
+  <code>aav_web --parts</code> (<code>pixi run virtualcar keeper:=true</code>), a button asks the parts keeper to swap:
+  the old part stops, the new one starts, SWAPPING then LIVE, or FAILED with why (the slot is then empty: pick a part).
+  While a sensor is silent the sensor watchdog holds the car, and lets go by itself. The real car shows its parts with
+  no buttons: it changes parts only when it restarts with another car file.</p></div>
 </section>
 </main>
 </div>
@@ -311,10 +325,34 @@ function driveTab(s) {
   document.querySelectorAll("#drive button").forEach(b => b.disabled = !d.enabled);
 }
 
+// The Parts tab: /system/parts, and with --parts on a virtual car a swap per allowed part.
+const swap = (slot, part) =>
+  fetch("/api/parts?slot=" + encodeURIComponent(slot) + "&part=" + encodeURIComponent(part), {method: "POST"})
+    .catch(() => null);
+function partsTab(s) {
+  const p = s.parts;
+  if (!p) return;
+  aav.st("p-car", p.car ? `${p.car} (${p.kind})` : "no /system/car", p.kind === "virtual car" ? "ok" : "");
+  $("p-why").textContent = p.why;
+  $("p-answer").textContent = p.answer;
+  $("p-answer").className = p.answer_ok ? "note" : "warn";
+  const when = t => t > 0 ? new Date(t * 1000).toLocaleTimeString() : "at the start";
+  $("partrows").innerHTML = p.slots.map(r => {
+    const state = r.state === "LIVE" ? "v-OK" : r.state === "FAILED" ? "v-MISSING" : "v-STALE";
+    const buttons = p.buttons && r.allowed.length ? r.allowed.map(part =>
+      `<button data-slot="${esc(r.slot)}" data-part="${esc(part)}"${part === r.part && r.state === "LIVE" ? " disabled" : ""}>${esc(part)}</button>`).join(" ")
+      : `<span class="note">${r.allowed.length ? "" : "not while it runs"}</span>`;
+    return `<tr><td><b>${esc(r.slot)}</b></td><td>${esc(r.part)}</td><td>${esc(r.source)}</td>
+      <td><span class="${state}">${esc(r.state)}</span>${r.why ? " " + esc(r.why) : ""}</td>
+      <td>${r.swapped_by ? esc(r.swapped_by) + ", " : ""}${when(r.swapped_at)}</td><td>${buttons}</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="note">${p.heard ? "No slots." : "Nothing on /system/parts: no car file (car_file:=) and no parts keeper (keeper:=true)."}</td></tr>`;
+  document.querySelectorAll("#partrows button").forEach(b => b.onclick = () => swap(b.dataset.slot, b.dataset.part));
+}
+
 function draw(s) {
   header(s);
   if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
-  else if (tab === "ros") ros(s); else driveTab(s);
+  else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s); else driveTab(s);
 }
 
 async function poll() {

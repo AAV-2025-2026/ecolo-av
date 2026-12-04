@@ -1992,6 +1992,8 @@ dependencies = [
  "hud-core",
  "panel-core",
  "panel-feed",
+ "rclrs",
+ "ros-env",
  "serde",
  "serde_json",
  "serde_yaml_ng",

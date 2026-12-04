@@ -12,7 +12,7 @@ path = "src/main.rs"
 [features]
 # colcon builds with ROS. `--no-default-features`: the logic and its tests only.
 default = ["ros"]
-ros = ["panel-feed/ros"]
+ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env"]
 
 [dependencies]
 anyhow = "1"
@@ -26,3 +26,6 @@ serde_yaml_ng = "0.10"
 panel-core = { path = "../panel-core" }
 panel-feed = { path = "../panel-feed", default-features = false }
 hud-core = { path = "../hud-core" }
+# The Parts tab's own node (parts_ros.rs): /system/parts, /system/car, /system/swap_part.
+rclrs = { version = "0.8", optional = true }
+ros-env = { version = "0.3", optional = true }
