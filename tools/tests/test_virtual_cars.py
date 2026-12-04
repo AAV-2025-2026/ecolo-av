@@ -46,9 +46,22 @@ def test_a_follower_the_car_file_does_not_allow_is_refused():
 def test_the_cars_start_side_by_side():
     cars = vc.plan(['mppi_lag', 'mpc_lag_rs'], [61, 62], ALLOWED, base=(10.0, 0.0, 0.0))
     assert cars[0].start is None, "the first keeps the world's own start"
-    assert cars[1].start == pytest.approx((10.0, 5.0, 0.0))
+    assert cars[1].start == pytest.approx((10.0, vc.GAP, 0.0))
     turned = vc.start_of((0.0, 0.0, math.pi / 2), 3, 5.0)
     assert turned == pytest.approx((-10.0, 0.0, math.pi / 2))
+
+
+def test_the_gap_keeps_a_turning_cars_stop_zone_off_the_next_car():
+    # 3 Dec, CUJ 2: 5 m apart, the second car's stop zone held it at the start for the
+    # first car's body. The gap is measured from vehicle.yaml, through vehicle.py.
+    sys.path.insert(0, str(vc.ROOT / 'ros/bringup/aav_description'))
+    from aav_description import vehicle
+    v = yaml.safe_load((vc.ROOT / 'ros/bringup/aav_description/config/vehicle.yaml')
+                       .read_text())
+    v = v.get('vehicle', v)
+    least = vc.clear_gap(v['wheelbase'], v['max_steering_angle'],
+                         vehicle.stop_zone_points(v), v['body']['width'])
+    assert 5.0 < least < vc.GAP, f'{least:.2f} m'
 
 
 def test_every_car_runs_local_at_real_time_with_its_own_car_file():

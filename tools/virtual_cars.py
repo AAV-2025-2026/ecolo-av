@@ -16,7 +16,7 @@ Each car is `sim.launch.py setup:=car` with:
 | car file | `<follower>-1`, its own colour, its follower | `<follower>-2` | ... |
 | web page | 127.0.0.1:8781 | 8782 | 8780 + n |
 | ESP32 stand-in's page | 8767 | 8768 | 8766 + n |
-| start | the world's start | `--gap` m (5) to the left of it | n - 1 gaps |
+| start | the world's start | `--gap` m (10) to the left of it | n - 1 gaps |
 
 Every car runs at real time with camera lockstep off (`real_time_factor:=1.0`,
 `camera_lockstep:=false`: docs/designs/2026-12-03_digital-twin.md, section 2) and a 200 Hz
@@ -85,6 +85,24 @@ def pick_domains(count, free, taken=()):
     return domains
 
 
+GAP = 10.0   # m between the cars' starts, side by side (clear_gap: at least 7.9 m)
+
+
+def clear_gap(wheelbase, max_steering_angle, stop_zone, body_width):
+    """
+    Return the least gap (m) side by side that keeps a turning car's stop zone off the next.
+
+    At this gap a car turning at full lock never sweeps its stop zone into the next car.
+    The stop zone is a box ahead of the bumper (vehicle.stop_zone_points). Turning toward
+    the other car at full lock, the box swings round a centre the turning radius away; its
+    far corner reaches `reach` from that centre. At 5 m (3 Dec, CUJ 2) the box reached the
+    other car's body, so the stop zone held the second car at the start.
+    """
+    radius = wheelbase / math.tan(max_steering_angle)
+    reach = max(math.hypot(x, radius + abs(y)) for x, y in stop_zone)
+    return radius + reach + body_width / 2.0
+
+
 def start_of(base, number, gap):
     """Return car `number`'s start: `base` for the first, then `gap` m to its left each."""
     if number == 1 or base is None:
@@ -94,7 +112,7 @@ def start_of(base, number, gap):
     return (x - side * math.sin(yaw), y + side * math.cos(yaw), yaw)
 
 
-def plan(followers, domains, allowed, base=None, gap=5.0):
+def plan(followers, domains, allowed, base=None, gap=GAP):
     """Return the cars: one per follower, each refused unless the car file allows it."""
     if not followers:
         raise ValueError('give at least one follower, such as mppi_lag mpc_lag_rs')
@@ -189,8 +207,9 @@ def main(argv=None):
     parser.add_argument('--world', default='campus', help='the world (campus)')
     parser.add_argument('--no-cameras', action='store_true',
                         help='no cameras (and no detector): about a third less CPU')
-    parser.add_argument('--gap', type=float, default=5.0,
-                        help="m between the cars' starts, to the left (5)")
+    parser.add_argument('--gap', type=float, default=GAP,
+                        help="m between the cars' starts, to the left (10: a car turning at "
+                             'full lock keeps its stop zone off the next one)')
     # Followers, options and name:=value in any order.
     args = parser.parse_intermixed_args(argv)
 
