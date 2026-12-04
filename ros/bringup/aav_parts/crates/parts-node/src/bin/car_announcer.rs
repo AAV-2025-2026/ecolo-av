@@ -1,5 +1,8 @@
-//! car_announcer: says who this car is, once, latched (docs/designs/2026-12-03_digital-twin.md,
-//! section 3: who's who).
+//! car_announcer: says who this car is, latched, and again every 2 s
+//! (docs/designs/2026-12-03_digital-twin.md, section 3: who's who). The repeat is for the
+//! world sim on the real car's domain: its subscriptions there are best-effort, and a
+//! best-effort reader never gets a latched message kept from before it joined (measured
+//! 3 Dec, Cyclone DDS: DQ5).
 //!
 //! car.launch.py and sim.launch.py start it only with car_file:= (empty, the default: not
 //! started, today's behaviour). The launch has already checked the domain for the car's
@@ -9,16 +12,16 @@
 //!
 //! Subscribes  /system/car    aav_interfaces/CarInfo, latched: another car on this domain
 //! Publishes   /system/car    aav_interfaces/CarInfo, latched (reliable, transient local,
-//!                            depth 1), once at start: name, colour, kind (REAL_CAR,
-//!                            VIRTUAL_CAR), domain (ROS_DOMAIN_ID), car_file
-//!             /system/parts  aav_interfaces/Parts, latched, once at start, with parts:=
+//!                            depth 1), at start and every 2 s: name, colour, kind
+//!                            (REAL_CAR, VIRTUAL_CAR), domain (ROS_DOMAIN_ID), car_file
+//!             /system/parts  aav_interfaces/Parts, latched, at start and every 2 s, with parts:=
 //!                            true: each slot of the car file LIVE with its part, allowed
 //!                            empty (nothing swaps; step 3). Read only
 //! Parameters  car_file (string, required: the car file's path)
 //!             parts (bool, true): publish /system/parts. sim.launch.py keeper:=true sets
 //!                            false: the parts keeper publishes it then (one publisher)
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{bail, Context as _, Result};
 use parts_core::{domain_from_env, slots_from_yaml, Car, SlotView};
@@ -38,11 +41,10 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-type Keep = (
-    Publisher<CarInfo>,
-    Subscription<CarInfo>,
-    Option<Publisher<Parts>>,
-);
+/// How often both messages are said again.
+const REPEAT: Duration = Duration::from_secs(2);
+
+type Keep = (Subscription<CarInfo>, Timer);
 
 fn start(node: &Node) -> Result<Keep> {
     let path = node
@@ -66,7 +68,7 @@ fn start(node: &Node) -> Result<Keep> {
 
     let latched = || "/system/car".keep_last(1).reliable().transient_local();
     let out = node.create_publisher::<CarInfo>(latched())?;
-    out.publish(CarInfo {
+    let info = CarInfo {
         header: Header {
             stamp: node.get_clock().now().to_ros_msg().unwrap_or_default(),
             frame_id: String::new(),
@@ -76,15 +78,14 @@ fn start(node: &Node) -> Result<Keep> {
         kind: car.kind.code(),
         domain,
         car_file: path.clone(),
-    })?;
+    };
+    out.publish(info.clone())?;
     let parts = if say_parts {
-        let out =
+        let parts_out =
             node.create_publisher::<Parts>(PARTS_TOPIC.keep_last(1).reliable().transient_local())?;
-        out.publish(parts_msg(
-            &SlotView::from_car_file(&slots, car.kind),
-            wall_now(),
-        ))?;
-        Some(out)
+        let message = parts_msg(&SlotView::from_car_file(&slots, car.kind), wall_now());
+        parts_out.publish(message.clone())?;
+        Some((parts_out, message))
     } else {
         None
     };
@@ -101,5 +102,12 @@ fn start(node: &Node) -> Result<Keep> {
             log_error!(&logger, "{why}");
         }
     })?;
-    Ok((out, heard, parts))
+    let repeat = node.create_timer_repeating(REPEAT, move || {
+        // A failed repeat is said again in 2 s.
+        let _ = out.publish(info.clone());
+        if let Some((parts_out, message)) = &parts {
+            let _ = parts_out.publish(message.clone());
+        }
+    })?;
+    Ok((heard, repeat))
 }

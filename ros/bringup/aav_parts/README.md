@@ -42,9 +42,9 @@ Empty, the default: not started, exactly as before.
 
 | In / out | Topic | Type |
 |---|---|---|
-| out | `/system/car`, once, latched (reliable, transient local, depth 1) | `aav_interfaces/CarInfo` |
+| out | `/system/car`, latched (reliable, transient local, depth 1), at start and every 2 s (the world sim's best-effort readers on the real car's domain: DQ5) | `aav_interfaces/CarInfo` |
 | in | `/system/car`: another car on this domain is logged as an error | `aav_interfaces/CarInfo` |
-| out | `/system/parts`, once, latched, with `parts` true: every slot LIVE with its car file part, `allowed` empty (read only) | `aav_interfaces/Parts` |
+| out | `/system/parts`, latched, at start and every 2 s, with `parts` true: every slot LIVE with its car file part, `allowed` empty (read only) | `aav_interfaces/Parts` |
 
 | Parameter | Default | Means |
 |---|---|---|
