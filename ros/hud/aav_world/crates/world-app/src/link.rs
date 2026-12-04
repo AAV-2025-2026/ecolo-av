@@ -5,6 +5,7 @@ use std::{sync::OnceLock, time::Instant};
 
 use world_core::{
     cars::{Announcement, Part},
+    others::Order,
     pose::Heard,
 };
 use world_view::feed::Update;
@@ -18,6 +19,10 @@ pub enum News {
     Parts(Vec<Part>),
     /// `/localization/odom/global`: the car on the map.
     Pose(Heard),
+    /// `/vehicle/sim/truth` (a virtual car only): where it really is, and its height (m).
+    Truth(Heard, f64),
+    /// This domain's Ravensim said no to the body of this name: spawn it again.
+    Lost(String),
     /// The attached car's news for the scene (its voxels).
     View(Update),
     /// The attached car's lidar, on the map, metres.
@@ -36,6 +41,10 @@ pub trait Watch: Send + Sync {
 
     /// Attaches to one car's domain (its lidar and voxels start), or to none.
     fn attach(&mut self, domain: Option<u8>) -> Result<(), String>;
+
+    /// The other cars' bodies into virtual cars' Ravensims (world-core `others`). Pretend
+    /// cars have no Ravensim: nothing.
+    fn send(&mut self, _orders: &[Order]) {}
 }
 
 /// Seconds since the program started: the one clock poses arrive by.

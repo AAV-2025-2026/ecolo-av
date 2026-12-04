@@ -6,9 +6,11 @@
 //! | [`cars`] | the registry: a car is found only by its `/system/car`; the domain rule |
 //! | [`colour`] | a car's colour, `#e6194b`, as RGB |
 //! | [`guard`] | what the world sim may make in each domain: nothing written into the real car's |
+//! | [`others`] | the other cars' bodies: spawn once, place at 10 Hz in every other virtual car; never into a real car |
 //! | [`pose`] | a car's pose, extrapolated from its last two to now |
 
 pub mod cars;
 pub mod colour;
 pub mod guard;
+pub mod others;
 pub mod pose;

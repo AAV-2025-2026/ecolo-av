@@ -454,6 +454,61 @@ pub fn body() -> Result<Body, String> {
         .map_err(|e| e.to_string())
 }
 
+/// What drawing a whole car needs, from `vehicle.yaml` (metres; the world sim's car
+/// scene: the body, the wheels, the sensor mast).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CarShape {
+    pub length: f32,
+    pub width: f32,
+    pub height: f32,
+    /// The rear bumper behind the rear axle (base_link).
+    pub rear_overhang: f32,
+    pub wheelbase: f32,
+    pub track: f32,
+    pub wheel_diameter: f32,
+    pub wheel_width: f32,
+    /// The lidar's place on the car, base_link: the top of the mast.
+    pub lidar: [f32; 3],
+}
+
+/// The whole car's measurements, from `vehicle.yaml`: the only place they live.
+pub fn car_shape() -> Result<CarShape, String> {
+    #[derive(Deserialize)]
+    struct File {
+        vehicle: Vehicle,
+    }
+    #[derive(Deserialize)]
+    struct Vehicle {
+        wheelbase: f32,
+        track: f32,
+        wheel_diameter: f32,
+        wheel_width: f32,
+        body: Sizes,
+    }
+    #[derive(Deserialize)]
+    struct Sizes {
+        length: f32,
+        width: f32,
+        height: f32,
+        rear_overhang: f32,
+    }
+    let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
+    let v = serde_yaml_ng::from_str::<File>(text)
+        .map_err(|e| e.to_string())?
+        .vehicle;
+    Ok(CarShape {
+        length: v.body.length,
+        width: v.body.width,
+        height: v.body.height,
+        rear_overhang: v.body.rear_overhang,
+        wheelbase: v.wheelbase,
+        track: v.track,
+        wheel_diameter: v.wheel_diameter,
+        wheel_width: v.wheel_width,
+        lidar: lidar_mount()?,
+    })
+}
+
 /// Where the driver's view looks from and to, in odom. `mount` is the eyes' place on the car,
 /// and `look` how far the head is turned left and tilted up, radians.
 pub fn driver_eye(car: Pose, mount: [f32; 3], look: [f32; 2]) -> ([f32; 3], [f32; 3]) {
@@ -657,6 +712,15 @@ mod tests {
     fn the_body_is_the_cars_measurements() {
         let body = body().expect("vehicle.yaml has the body");
         assert!(body.length > body.width && body.rear_overhang < body.length);
+    }
+
+    #[test]
+    fn the_whole_car_is_the_cars_measurements() {
+        let car = car_shape().expect("vehicle.yaml has the car");
+        let body = body().expect("and its body");
+        assert_eq!(f64::from(car.length), body.length);
+        assert!(car.wheelbase < car.length && car.track < car.width);
+        assert!(car.lidar[2] > car.wheel_diameter);
     }
 
     #[test]

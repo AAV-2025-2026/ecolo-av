@@ -16,7 +16,7 @@ domain. It only watches: it sends nothing to any car.
 
 | You see | From |
 |---|---|
-| each car as a box in its colour, its name and domain over it | `/system/car` (who), `/localization/odom/global` (where) |
+| each car as a car (one `bsn!` car scene: body, wheels, seat, sensor mast) in its colour, its name and domain over it | `/system/car` (who), `/localization/odom/global` (where) |
 | a red outline round a car with a part on anything but real data | `/system/parts` |
 | the CARS window: each car, Attach / Detach | |
 | once attached: its voxels (the scene's cubes), its lidar (white dots), a follow camera; the developer window's panels | `/perception/voxels/cubes`, `/sensors/lidar/points` |
@@ -49,7 +49,9 @@ A car appears only once it says who it is: start it with a car file
 | | the real car (42) | a virtual car (61-80) |
 |---|---|---|
 | discovery | SUBNET | LOCALHOST |
-| publishers, services | none | none (step 5 adds the other cars' bodies) |
+| publishers, services | none | none |
+| service clients | none | `spawn_entity` (each other car's body, `model://car`, once), `set_entity_state` (it, at that car's truth, 10 Hz) |
+| `/vehicle/sim/truth` | not read | best-effort: where this car's body goes in the others |
 | rosout, parameter services | off | off |
 | `/system/car`, `/system/parts` | best-effort | reliable, transient local |
 | `/localization/odom/global` | best-effort | best-effort |
@@ -65,11 +67,26 @@ A car appears only once it says who it is: start it with a car file
 
 `cargo run --release --features ros --example dq5 -- 12 61:LOCALHOST 62:SUBNET` repeats it.
 
+## The other cars' bodies (step 5)
+
+With two or more virtual cars (`pixi run virtualcars mppi_lag mpc_lag_rs`), the world sim
+puts each car's body into every other car's Ravensim, so each car's lidar and cameras see
+the others and its stack brakes for them (world-core `others`):
+
+```text
+  mppi_lag-1 (61): /vehicle/sim/truth ──> aav_world ──> spawn_entity once, then
+                                                        set_entity_state at 10 Hz ──> Ravensim on 62
+```
+
+The body is `aav_sim_models/models/car`: its rays meet the measured box. A car that stops
+talking keeps its body where it was. Never into the real car's domain, and the real car's
+body is never put anywhere.
+
 ## Invariants
 
-- **Nothing written into domain 42**: every context, node and subscription is made from
-  world-core's `Plan`, and `Plan::check` refuses a publisher, rosout, parameter services
-  or a reliable subscription there. `tests/real_car_guard.rs` counts them in ROS itself.
+- **Nothing written into domain 42**: every context, node, subscription and client is made
+  from world-core's `Plan`, and `Plan::check` refuses a publisher, a service client, rosout,
+  parameter services or a reliable subscription there. `tests/real_car_guard.rs` counts them in ROS itself.
 - Its own Cargo workspace, no `package.xml`: colcon and the car never build Bevy. It runs
   on laptops, never the Orin.
 - A car is found only by its `/system/car`.
@@ -92,3 +109,7 @@ cameras:=false`, domain 61, LOCALHOST), then `pixi run world --domains 61 --atta
 |---|---|
 | found by its `/system/car`, attached; its lidar, its voxels, the follow camera; the red SIM outline | the picture |
 | it moved on screen while it drove: start x -196.00 y -91.00, at the picture x -200.45 y -86.12 (6.6 m) | `--seconds` prints each car's pose |
+
+`--screenshot` is taken from an off-screen picture of the scene (a second camera that
+follows the scene's), so it is never black when the window is hidden or behind another
+(macOS draws no hidden window). The panels and labels (egui) are not in it.

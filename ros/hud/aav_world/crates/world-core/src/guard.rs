@@ -5,9 +5,9 @@
 //! | | the real car (42) | a virtual car (61-80) |
 //! |---|---|---|
 //! | discovery | SUBNET: over the car's WiFi | LOCALHOST: this computer only |
-//! | publishers | **none** | none in step 4 (step 5 adds the other cars' bodies) |
+//! | publishers, service clients | **none** | the other cars' bodies (step 5): `spawn_entity`, `set_entity_state` |
 //! | rosout, parameter services | **off** | off |
-//! | subscriptions | **best-effort only**: a slow WiFi reader never holds back the car's publishers | best-effort; the latched two reliable |
+//! | subscriptions | **best-effort only**: a slow WiFi reader never holds back the car's publishers | best-effort; the latched two reliable; Ravensim's truth |
 //!
 //! The attached car's lidar and voxels are subscribed only while it is attached (only
 //! they cross the WiFi; the rest is poses at 10 Hz).
@@ -26,6 +26,12 @@ pub const POSE: &str = "/localization/odom/global";
 pub const LIDAR: &str = "/sensors/lidar/points";
 /// The attached car's voxels (`sensor_msgs/PointCloud2`, base_link).
 pub const VOXELS: &str = "/perception/voxels/cubes";
+/// A virtual car's real place (`nav_msgs/Odometry`, map): where its body goes in the others.
+pub const TRUTH: &str = "/vehicle/sim/truth";
+/// Ravensim's service: put another car's body in (`simulation_interfaces/SpawnEntity`).
+pub const SPAWN: &str = "/vehicle/sim/spawn_entity";
+/// Ravensim's service: move it (`simulation_interfaces/SetEntityState`).
+pub const SET_STATE: &str = "/vehicle/sim/set_entity_state";
 
 /// How far discovery reaches: `ROS_AUTOMATIC_DISCOVERY_RANGE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +88,8 @@ pub struct Plan {
     pub parameter_services: bool,
     /// Topics the world sim publishes here.
     pub publishers: Vec<&'static str>,
+    /// Services the world sim calls here (a request is a write).
+    pub clients: Vec<&'static str>,
     pub subscriptions: Vec<Subscription>,
 }
 
@@ -139,6 +147,21 @@ impl Plan {
             durability: Durability::Volatile,
             attached_only,
         };
+        let mut subscriptions = vec![
+            latched(CAR),
+            latched(PARTS),
+            stream(POSE, false),
+            stream(LIDAR, true),
+            stream(VOXELS, true),
+        ];
+        // Only a virtual car is given the others' bodies (step 5): never the real car.
+        let clients = match kind {
+            Kind::Real => Vec::new(),
+            Kind::Virtual => {
+                subscriptions.push(stream(TRUTH, false));
+                vec![SPAWN, SET_STATE]
+            }
+        };
         Self {
             domain,
             kind,
@@ -146,13 +169,8 @@ impl Plan {
             rosout: false,
             parameter_services: false,
             publishers: Vec::new(),
-            subscriptions: vec![
-                latched(CAR),
-                latched(PARTS),
-                stream(POSE, false),
-                stream(LIDAR, true),
-                stream(VOXELS, true),
-            ],
+            clients,
+            subscriptions,
         }
     }
 
@@ -171,6 +189,9 @@ impl Plan {
         let broken = |why: String| Err(GuardError::WritesIntoRealCar(why));
         if let Some(topic) = self.publishers.first() {
             return broken(format!("a publisher on {topic}"));
+        }
+        if let Some(service) = self.clients.first() {
+            return broken(format!("a client of {service}"));
         }
         if self.rosout {
             return broken("/rosout on (a publisher)".to_owned());
@@ -202,6 +223,10 @@ mod tests {
         assert_eq!(plan.kind, Kind::Real);
         assert_eq!(plan.discovery, Discovery::Subnet);
         assert!(plan.publishers.is_empty());
+        assert!(
+            plan.clients.is_empty(),
+            "no other car's body goes into the real car"
+        );
         assert!(!plan.rosout, "rosout is a publisher");
         assert!(!plan.parameter_services);
         for attached in [false, true] {
@@ -224,6 +249,9 @@ mod tests {
         let mut rosout = ok.clone();
         rosout.rosout = true;
         assert!(rosout.check().is_err());
+        let mut client = ok.clone();
+        client.clients.push(SET_STATE);
+        assert!(client.check().is_err());
         let mut parameters = ok.clone();
         parameters.parameter_services = true;
         assert!(parameters.check().is_err());
@@ -248,7 +276,8 @@ mod tests {
         let plan = plan(61).unwrap();
         let topics =
             |attached| -> Vec<_> { plan.subscriptions(attached).map(|s| s.topic).collect() };
-        assert_eq!(topics(false), vec![CAR, PARTS, POSE]);
-        assert_eq!(topics(true), vec![CAR, PARTS, POSE, LIDAR, VOXELS]);
+        assert_eq!(topics(false), vec![CAR, PARTS, POSE, TRUTH]);
+        assert_eq!(topics(true), vec![CAR, PARTS, POSE, LIDAR, VOXELS, TRUTH]);
+        assert_eq!(plan.clients, vec![SPAWN, SET_STATE]);
     }
 }

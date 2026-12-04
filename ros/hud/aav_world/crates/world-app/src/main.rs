@@ -27,14 +27,19 @@ use std::{
 
 use bevy::{
     app::AppExit,
+    camera::{ImageRenderTarget, RenderTarget},
     prelude::*,
-    render::view::screenshot::{save_to_disk, Screenshot},
+    render::{
+        render_resource::{TextureFormat, TextureUsages},
+        view::screenshot::{save_to_disk, Screenshot},
+    },
 };
 use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use map_core::geom::{Point, Pose as MapPose};
 use world_core::{
     cars::{self, Registry},
     guard,
+    others::Others,
     pose::Pose,
 };
 use world_view::{
@@ -44,6 +49,7 @@ use world_view::{
 };
 
 use world_app::{
+    car_scene::{self, CarBody, CarLook, NameTag},
     link::{clock, News, Watch},
     pretend,
 };
@@ -137,6 +143,8 @@ struct World {
     want: Option<String>,
     /// Each domain whose announcement was refused, and why (said once).
     refused: Vec<(u8, String)>,
+    /// The other cars' bodies in each virtual car's Ravensim (step 5).
+    others: Others,
 }
 
 /// The domains' news.
@@ -190,7 +198,18 @@ impl Feed for AttachedFeed {
 struct Run {
     started: bool,
     shot: bool,
+    /// The off-screen camera's picture, and the frames it has drawn.
+    film: Option<(Handle<Image>, u32)>,
 }
+
+/// The screenshot's camera: it follows the scene's camera into an off-screen picture, so a
+/// window that macOS doesn't draw (hidden, behind another) still gives a real picture.
+#[derive(Component)]
+struct FilmCamera;
+
+/// Each car's body in the scene (its car scene's root), by domain.
+#[derive(Resource, Default)]
+struct Bodies(std::collections::BTreeMap<u8, Entity>);
 
 /// Each car's pose now, on stdout: `--seconds` prints it at the start, the screenshot
 /// and the end, so a run shows the cars moving without a person watching.
@@ -265,6 +284,8 @@ fn main() -> AppExit {
         .insert_resource(Domains(watch))
         .init_resource::<Lidar>()
         .init_resource::<Run>()
+        .init_resource::<Bodies>()
+        .add_systems(Startup, make_car_look)
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "AAV world sim".to_owned(),
@@ -275,8 +296,13 @@ fn main() -> AppExit {
         }))
         .add_plugins(EguiPlugin::default())
         .add_plugins(ScenePlugin { cubes })
-        .add_systems(Update, take_cars.before(SceneSet))
-        .add_systems(Update, (draw_cars, finish).after(SceneSet))
+        .add_systems(Update, (take_cars, place_others).chain().before(SceneSet))
+        .add_systems(
+            Update,
+            (spawn_bodies, move_bodies, draw_cars, follow_film, finish)
+                .chain()
+                .after(SceneSet),
+        )
         .add_systems(
             EguiPrimaryContextPass,
             (car_labels, cars_window).after(panels::draw),
@@ -381,6 +407,8 @@ fn take_cars(
             News::Pose(heard) => {
                 world.cars.hear_pose(domain, heard);
             }
+            News::Truth(heard, z) => world.others.hear_truth(domain, heard, z),
+            News::Lost(name) => world.others.lost(domain, &name),
             News::View(update) if world.attached == Some(domain) => inbox.push(update),
             News::Lidar(points) if world.attached == Some(domain) => lidar.0 = points,
             News::View(_) | News::Lidar(_) => {}
@@ -416,11 +444,72 @@ fn take_cars(
     }
 }
 
+/// Every virtual car's body into the others' Ravensim: spawned once, placed at 10 Hz
+/// (world-core `others`; never into the real car).
+fn place_others(mut domains: ResMut<Domains>, mut world: ResMut<World>) {
+    let world = &mut *world;
+    let orders = world.others.orders(&world.cars, clock());
+    if !orders.is_empty() {
+        domains.0.send(&orders);
+    }
+}
+
 fn colour([r, g, b]: [u8; 3]) -> Color {
     Color::srgb_u8(r, g, b)
 }
 
-/// Every car in its colour; the attached car's lidar.
+/// The car scene's meshes, from `vehicle.yaml`.
+fn make_car_look(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut state: ResMut<UiState>,
+) {
+    match feed::car_shape() {
+        Ok(shape) => commands.insert_resource(CarLook::new(shape, &mut meshes, &mut materials)),
+        Err(why) => state.world.note(format!("the cars' shape: {why}")),
+    }
+}
+
+/// A new car heard: its car scene, in its colour, with its name (`bsn!`, car_scene.rs).
+fn spawn_bodies(
+    mut commands: Commands,
+    world: Res<World>,
+    look: Option<Res<CarLook>>,
+    mut bodies: ResMut<Bodies>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(look) = look else {
+        return;
+    };
+    for car in world.cars.cars() {
+        if bodies.0.contains_key(&car.domain) {
+            continue;
+        }
+        let paint = car_scene::paint(colour(car.colour), &mut materials);
+        let scene = car_scene::car(&look, car.domain, &car.name, paint);
+        let id = commands.spawn_scene(scene).id();
+        bodies.0.insert(car.domain, id);
+    }
+}
+
+/// Each body to its car's pose now; hidden until it has one.
+fn move_bodies(world: Res<World>, mut bodies: Query<(&CarBody, &mut Transform, &mut Visibility)>) {
+    let now = clock();
+    for (body, mut at, mut seen) in &mut bodies {
+        match world.cars.car(body.domain).and_then(|c| c.track.at(now)) {
+            Some(p) => {
+                *at = Transform::from_xyz(p.x as f32, p.y as f32, 0.0)
+                    .with_rotation(Quat::from_rotation_z(p.yaw as f32));
+                *seen = Visibility::Inherited;
+            }
+            None => *seen = Visibility::Hidden,
+        }
+    }
+}
+
+/// Each car's arrow and pole in its colour (its body is its car scene); a red outline
+/// for a fake part, a red ring for a clash; the attached car's lidar.
 fn draw_cars(world: Res<World>, lidar: Res<Lidar>, mut gizmos: Gizmos) {
     let now = clock();
     for car in world.cars.cars() {
@@ -433,12 +522,6 @@ fn draw_cars(world: Res<World>, lidar: Res<Lidar>, mut gizmos: Gizmos) {
         }
         let (x, y, yaw) = (p.x as f32, p.y as f32, p.yaw as f32);
         let turn = Quat::from_rotation_z(yaw);
-        gizmos.cube(
-            Transform::from_xyz(x, y, 0.75)
-                .with_rotation(turn)
-                .with_scale(Vec3::new(2.8, 1.4, 1.5)),
-            shade,
-        );
         let at = Vec3::new(x, y, 0.05);
         let way = Vec3::new(yaw.cos(), yaw.sin(), 0.0);
         gizmos.arrow(at, at + way * 3.0, shade);
@@ -467,11 +550,13 @@ fn draw_cars(world: Res<World>, lidar: Res<Lidar>, mut gizmos: Gizmos) {
     }
 }
 
-/// Each car's name and domain over it, in its colour.
+/// Each car's name and domain over it, in its colour, at its car scene's name tag.
 fn car_labels(
     mut contexts: EguiContexts,
     world: Res<World>,
     camera: Single<(&Camera, &GlobalTransform), With<CubesCamera>>,
+    bodies: Res<Bodies>,
+    tags: Query<(&NameTag, &GlobalTransform, &ChildOf)>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let (eyes, at) = *camera;
@@ -484,11 +569,14 @@ fn car_labels(
     ));
     let now = clock();
     for car in world.cars.cars() {
-        let Some(p) = car.track.at(now) else {
+        if car.track.at(now).is_none() {
+            continue;
+        }
+        let body = bodies.0.get(&car.domain);
+        let Some((_, top, _)) = tags.iter().find(|(_, _, of)| Some(&of.parent()) == body) else {
             continue;
         };
-        let top = Vec3::new(p.x as f32, p.y as f32, 3.4);
-        let Ok(spot) = eyes.world_to_viewport(at, top) else {
+        let Ok(spot) = eyes.world_to_viewport(at, top.translation()) else {
             continue;
         };
         if !view.contains(spot) {
@@ -556,10 +644,34 @@ fn cars_window(
     Ok(())
 }
 
+/// The off-screen picture's size, pixels: the window's.
+const FILM: (u32, u32) = (1600, 1000);
+
+/// A picture to draw into, that a screenshot can read back.
+fn film(images: &mut Assets<Image>) -> Handle<Image> {
+    let mut image = Image::new_target_texture(FILM.0, FILM.1, TextureFormat::Rgba8UnormSrgb, None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    images.add(image)
+}
+
+/// The off-screen camera stands where the scene's camera stands.
+fn follow_film(
+    eyes: Query<&GlobalTransform, (With<CubesCamera>, Without<FilmCamera>)>,
+    mut film: Query<&mut Transform, With<FilmCamera>>,
+) {
+    let Ok(from) = eyes.single() else {
+        return;
+    };
+    for mut at in &mut film {
+        *at = from.compute_transform();
+    }
+}
+
 /// `--screenshot` halfway through `--seconds`, then exit; each car's pose at the start,
 /// the screenshot and the end.
 fn finish(
     mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
     time: Res<Time<Real>>,
     options: Res<Options>,
     world: Res<World>,
@@ -574,12 +686,32 @@ fn finish(
         run.started = true;
         say_poses(&world, "start");
     }
+    // The off-screen camera starts a second before the picture, so its frames are drawn.
+    if run.film.is_none() && options.screenshot.is_some() && elapsed > WARM_UP + seconds / 2.0 - 1.0
+    {
+        let film = film(&mut images);
+        commands.spawn((
+            FilmCamera,
+            Camera3d::default(),
+            RenderTarget::Image(ImageRenderTarget::from(film.clone())),
+            Projection::Perspective(PerspectiveProjection {
+                fov: std::f32::consts::PI / 4.0,
+                aspect_ratio: FILM.0 as f32 / FILM.1 as f32,
+                ..default()
+            }),
+        ));
+        run.film = Some((film, 0));
+    }
+    if let Some((_, frames)) = &mut run.film {
+        *frames += 1;
+    }
     if !run.shot && elapsed > WARM_UP + seconds / 2.0 {
         run.shot = true;
         say_poses(&world, "picture");
-        if let Some(path) = &options.screenshot {
+        if let (Some(path), Some((film, _))) = (&options.screenshot, &run.film) {
+            // From the off-screen picture: never black, whatever the window's state.
             commands
-                .spawn(Screenshot::primary_window())
+                .spawn(Screenshot::image(film.clone()))
                 .observe(save_to_disk(path.clone()));
         }
     }
