@@ -29,6 +29,18 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 QUIET_TOPICS = {'/rosout', '/parameter_events'}
 
 
+def _others(probe) -> list:
+    """
+    Return the nodes the probe sees, less itself and this process's own launch node.
+
+    ros2 launch starts a node of its own, launch_ros_<pid>, on the same domain before the
+    launch file's check runs (seen 3 Dec: every car_file:= start was refused, "domain 61
+    already has car 'a stack with no car file'").
+    """
+    own = {'domain_probe', f'launch_ros_{os.getpid()}'}
+    return [n for n, _ in probe.get_node_names_and_namespaces() if n not in own]
+
+
 def in_use(domain: int, look: float = 1.5) -> list:
     """Return what a probe node on `domain` sees in `look` s: other nodes and topics."""
     context = rclpy.Context()
@@ -36,7 +48,7 @@ def in_use(domain: int, look: float = 1.5) -> list:
     try:
         probe = rclpy.create_node('domain_probe', context=context)
         time.sleep(look)
-        found = [n for n, _ in probe.get_node_names_and_namespaces() if n != 'domain_probe']
+        found = _others(probe)
         found += sorted({t for t, _ in probe.get_topic_names_and_types()} - QUIET_TOPICS)
         probe.destroy_node()
         return found
@@ -70,8 +82,10 @@ def car_on(domain: int, look: float = 1.5):
         end = time.monotonic() + look
         while time.monotonic() < end and not names:
             executor.spin_once(timeout_sec=0.1)
-        found = [n for n, _ in probe.get_node_names_and_namespaces() if n != 'domain_probe']
-        found += sorted({t for t, _ in probe.get_topic_names_and_types()} - QUIET_TOPICS)
+        found = _others(probe)
+        # Less the probe's own subscription: with it, an empty domain looked held (3 Dec).
+        topics = {t for t, _ in probe.get_topic_names_and_types()} - QUIET_TOPICS
+        found += sorted(topics - {'/system/car'})
         executor.shutdown()
         probe.destroy_node()
     finally:

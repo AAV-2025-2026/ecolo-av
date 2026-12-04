@@ -26,10 +26,10 @@ pytestmark = pytest.mark.skipif(not HAVE_ROS, reason='needs ROS 2 and the built 
 class Announcer:
     """A node on `domain`, spun in a thread; with a name, it announces that car."""
 
-    def __init__(self, domain, name=None):
+    def __init__(self, domain, name=None, node_name='car_test'):
         self.context = rclpy.Context()
         rclpy.init(context=self.context, domain_id=domain)
-        self.node = rclpy.create_node('car_test', context=self.context)
+        self.node = rclpy.create_node(node_name, context=self.context)
         if name:
             latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                                  durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -68,3 +68,17 @@ def test_a_stack_with_no_car_file_holds_its_domain_unnamed(domain):
         assert car_on(domain, look=3.0) == UNNAMED
     finally:
         other.close()
+
+
+def test_the_launch_processs_own_node_doesnt_hold_the_domain(domain):
+    # ros2 launch starts launch_ros_<pid> before the launch file's check (3 Dec).
+    launch_node = f'launch_ros_{os.getpid()}'
+    own = Announcer(domain, node_name=launch_node)
+    try:
+        assert car_on(domain, look=3.0) is None
+    finally:
+        own.close()
+
+
+def test_an_empty_domain_is_free(domain):
+    assert car_on(domain, look=2.0) is None
