@@ -238,7 +238,7 @@ fn sky_cube(base: camera_core::Rgb, sun: Option<camera_core::Vec3>) -> Image {
     img
 }
 
-fn spawn_shape(
+pub(crate) fn spawn_shape(
     ecs: &mut World,
     shape: &Shape,
     layers: RenderLayers,

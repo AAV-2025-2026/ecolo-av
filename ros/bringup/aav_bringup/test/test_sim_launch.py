@@ -670,6 +670,21 @@ def test_the_cameras_lockstep_under_software_rendering(monkeypatch):
     assert sent['camera_lockstep'] == 'true'
 
 
+def test_virtual_cars_side_by_side_run_at_real_time():
+    # pixi run virtualcars (the digital twin, step 5): real_time_factor and
+    # camera_lockstep:=false reach the simulator, through sim.launch.py.
+    sent = included(started(SIM, world='road', real_time_factor='1.0',
+                            camera_lockstep='false'))['ravensim.launch.py']
+    assert (sent['real_time_factor'], sent['camera_lockstep']) == ('1.0', 'false')
+    assert included(started(SIM, world='road'))['ravensim.launch.py'][
+        'real_time_factor'] == '1.0'
+    sim = parameters(node(started(RAVENSIM, world='road', real_time_factor='1.0',
+                                  camera_lockstep='false'), 'simulator'))
+    assert (sim['real_time_factor'], sim['camera_lockstep']) == (1.0, False)
+    fast = parameters(node(started(RAVENSIM, world='road', real_time_factor='0'), 'simulator'))
+    assert fast['real_time_factor'] == 0.0
+
+
 def test_the_cameras_graphics_pass_through():
     sent = included(started(SIM, world='road', graphics='simple'))['ravensim.launch.py']
     assert sent['graphics'] == 'simple'

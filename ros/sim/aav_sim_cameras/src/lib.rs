@@ -202,6 +202,9 @@ pub struct BevyRenderer {
     slots: Vec<Slot>,
     /// Everything spawned for the world, to replace it.
     world_entities: Vec<Entity>,
+    /// The simulator's placed models, each under its own entity (in the simulator's list
+    /// order), so a move sets one transform and never rebuilds the world.
+    placed: Vec<Entity>,
     adapter: AdapterUsed,
     graphics: Graphics,
     looks: Looks,
@@ -289,6 +292,7 @@ impl BevyRenderer {
             app,
             slots: Vec::new(),
             world_entities: Vec::new(),
+            placed: Vec::new(),
             adapter,
             graphics,
             looks,
@@ -299,6 +303,55 @@ impl BevyRenderer {
         renderer.set_world(world)?;
         renderer.warm_up()?;
         Ok(renderer)
+    }
+
+    /// The simulator's placed models (`vehicle/sim/entities`): each one's shapes in its own
+    /// frame, and where it stands in the map. Replaces the last list; the world stays.
+    ///
+    /// # Errors
+    ///
+    /// [`RenderError`] if a shape's mesh or picture can't be read.
+    pub fn set_placed(
+        &mut self,
+        models: &[(Vec<camera_core::Shape>, Pose)],
+    ) -> Result<(), RenderError> {
+        let ecs = self.app.world_mut();
+        for e in self.placed.drain(..) {
+            if let Ok(entity) = ecs.get_entity_mut(e) {
+                entity.despawn();
+            }
+        }
+        for (shapes, at) in models {
+            let group = ecs
+                .spawn((transform(at), Visibility::default(), ChildOf(self.root)))
+                .id();
+            for shape in shapes {
+                scene::spawn_shape(
+                    ecs,
+                    shape,
+                    RenderLayers::layer(0),
+                    Some(group),
+                    self.graphics,
+                    false,
+                )?;
+            }
+            self.placed.push(group);
+        }
+        Ok(())
+    }
+
+    /// Where the placed models stand now (`vehicle/sim/entity_poses`, in the list's order):
+    /// one transform each. A list of another length is a list not heard yet: ignored.
+    pub fn move_placed(&mut self, poses: &[Pose]) {
+        if poses.len() != self.placed.len() {
+            return;
+        }
+        let ecs = self.app.world_mut();
+        for (e, at) in self.placed.iter().zip(poses) {
+            if let Some(mut t) = ecs.get_mut::<Transform>(*e) {
+                *t = transform(at);
+            }
+        }
     }
 
     /// The adapter it draws with: say it in the log, so a slow picture has its reason.

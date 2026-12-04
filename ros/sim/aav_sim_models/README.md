@@ -61,7 +61,7 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`
 (rust or python), `rc_pad` (with `spine`: an RC receiver on the spine and a PS4 gamepad as
 the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (cpp or rust), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
-`wheel_slip`, `clock_hz`, `gps_part` (real, world, off: the GPS part, below).
+`wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below).
 
 ### Launch: `launch/part_gps.launch.py`
 
@@ -122,7 +122,10 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 | `sim_*.py` | the seven nodes (`sim_adapter`, `sim_imu`, `sim_gps`, `sim_radar`, `sim_camera_relay`, `sim_lidar_relay`, `sim_esp32`) | yes |
 
 Models (`models/`): `obstacle` (the bench's 1 m box), `post` (person-sized, for the
-lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`.
+lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`,
+`car` (another car, from `vehicle.yaml`'s numbers: the world sim places it in every other
+virtual car's Ravensim, the digital twin's step 5. The rays meet the measured box; the
+cameras draw the chassis, wheels, seat and sensor mast inside it. `test_car_model.py`).
 
 ## Invariants
 

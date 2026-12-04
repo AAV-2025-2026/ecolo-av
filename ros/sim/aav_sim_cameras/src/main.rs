@@ -257,20 +257,24 @@ fn model_dirs(models: &[PathBuf]) -> Vec<PathBuf> {
     dirs
 }
 
-/// The world with the simulator's placed models in it, each read from its SDF file.
+/// The simulator's placed models, each read from its SDF file: its shapes in its own frame
+/// and where it stands (moved later by `vehicle/sim/entity_poses`).
 #[cfg(feature = "ros")]
-fn with_placed(base: &SimWorld, placed: &[ros::Placed], dirs: &[PathBuf]) -> SimWorld {
+fn placed_models(placed: &[ros::Placed], dirs: &[PathBuf]) -> Vec<(Vec<camera_core::Shape>, Pose)> {
     use sim_core::world::{Surfaces, World};
-    let mut world = base.clone();
-    for (name, file, at) in placed {
-        match World::model_shapes(file, dirs, Surfaces::Visual) {
-            Ok(shapes) => world
-                .shapes
-                .extend(camera_core::core_world::placed(name, &shapes, at)),
-            Err(e) => eprintln!("sim_cameras: {name}: {e}"),
-        }
-    }
-    world
+    placed
+        .iter()
+        .map(|(name, file, at)| {
+            let shapes = World::model_shapes(file, dirs, Surfaces::Visual)
+                .map(|shapes| camera_core::core_world::placed(name, &shapes, &Pose::IDENTITY))
+                .unwrap_or_else(|e| {
+                    // Still one entry, so the poses keep the simulator's order.
+                    eprintln!("sim_cameras: {name}: {e}");
+                    Vec::new()
+                });
+            (shapes, *at)
+        })
+        .collect()
 }
 
 /// An SDF world, read as the core simulator reads it: `model://` from `models`, then
@@ -344,11 +348,12 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
     }
 
     #[cfg(feature = "ros")]
-    let (out, truth, entities) = if o.ros {
-        let (out, (rx, placed)) = ros::RosOut::start(cameras.rig(), o.pose == PoseSource::Truth)?;
-        (Some(out), Some(rx), Some(placed))
+    let (out, truth, entities, entity_poses) = if o.ros {
+        let (out, (rx, placed, poses)) =
+            ros::RosOut::start(cameras.rig(), o.pose == PoseSource::Truth)?;
+        (Some(out), Some(rx), Some(placed), Some(poses))
     } else {
-        (None, None, None)
+        (None, None, None, None)
     };
     #[cfg(not(feature = "ros"))]
     if o.ros {
@@ -412,8 +417,13 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
             eprintln!("sim_cameras: placed models: [{}]", names.join(", "));
             cameras
                 .renderer_mut()
-                .set_world(&with_placed(world, &list, dirs))
+                .set_placed(&placed_models(&list, dirs))
                 .map_err(|e| e.to_string())?;
+        }
+        #[cfg(feature = "ros")]
+        if let Some(poses) = entity_poses.as_ref().and_then(|rx| rx.try_iter().last()) {
+            // Only where they stand now: one transform each, no rebuild.
+            cameras.renderer_mut().move_placed(&poses);
         }
         let due_at = Instant::now();
         let due = cameras.due(now);

@@ -810,6 +810,7 @@ def launch_setup(context):
                 esp32_impl=arg('esp32_impl'), esp32_status_port=arg('esp32_status_port'),
                 legacy_impl=vehicle.check_legacy_impl(arg('legacy_impl')),
                 camera_lockstep=arg('camera_lockstep'), graphics=arg('graphics'),
+                real_time_factor=arg('real_time_factor'),
                 season=arg('season')),
         include(context, 'aav_command_mux', 'mux.launch.py', use_sim_time='true',
                 sensor_lock=flag['watchdog'], geofence_lock=flag['geofence']),
@@ -1720,6 +1721,9 @@ def generate_launch_description():
                               description="Ravensim's clock waits for each picture: auto "
                                           '(when tools/software_gl.sh draws them), true or '
                                           'false'),
+        DeclareLaunchArgument('real_time_factor', default_value='1.0',
+                              description="Ravensim's simulated seconds per wall second "
+                                          '(1.0; 0: as fast as it can)'),
         DeclareLaunchArgument('graphics', default_value='auto',
                               description='how much the cameras draw: pretty, simple, or '
                                           'auto (pretty on a GPU, simple in software)'),

@@ -263,6 +263,8 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                 output='screen', remappings=remap,
                 parameters=[{'world': world, 'models': ':'.join(models), **start,
                              'clock_hz': float(LaunchConfiguration('clock_hz').perform(context)),
+                             'real_time_factor': float(
+                                 LaunchConfiguration('real_time_factor').perform(context)),
                              # TODO 179: noisy, slipping wheels, seeded; off by default.
                              'seed': int(LaunchConfiguration('noise_seed').perform(context)),
                              'wheel_noise': float(
@@ -540,5 +542,9 @@ def generate_launch_description():
                               description='/clock a second (1000). '
                                           'Every node on sim time wakes for each one: 250 '
                                           'is lighter, timers then step in 4 ms'),
+        DeclareLaunchArgument('real_time_factor', default_value='1.0',
+                              description='simulated seconds per wall second (1.0; 0: as '
+                                          'fast as it can). Several virtual cars on one '
+                                          'computer keep 1.0 (pixi run virtualcars)'),
         OpaqueFunction(function=launch_setup),
     ])
