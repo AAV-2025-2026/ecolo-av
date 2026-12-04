@@ -11,6 +11,7 @@ anywhere.
 from __future__ import annotations
 
 import os
+import re
 from typing import Tuple
 from xml.etree import ElementTree
 
@@ -235,6 +236,25 @@ def season(value: str) -> str:
     return value
 
 
+# sun_time:= as the cameras read it (camera-core's sun.rs checks the date itself).
+SUN_TIME = re.compile(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?$')
+
+
+def sun_time(value: str) -> str:
+    """
+    Return when the pretty pictures' sun shines (sun_time:=), or '' for the world's own sun.
+
+    An ISO local time in Ottawa, such as 2026-06-21T17:30 (EST or EDT by the date), or with
+    its UTC offset (Z, -04:00): the cameras put the sun where it really is over Carleton
+    then, and Bevy's atmosphere draws the sky from it. Empty (the default): the world
+    file's own sun, the same light every run. Simple pictures never change.
+    """
+    value = value.strip()
+    if value and not SUN_TIME.match(value):
+        raise ValueError(f'sun_time:={value}: a local time such as 2026-06-21T17:30, or empty')
+    return value
+
+
 # What every test and check gives the simulator, so its pictures stay the same whatever
 # the date or the computer (29 Nov): plain, no season.
 TEST_LOOKS = ('graphics:=simple', 'season:=none')
@@ -291,7 +311,8 @@ def sim_cameras_env(environ, system: str) -> dict:
 
 
 def sim_cameras_command(root: str, world: str, models, chase: bool = True,
-                        relay: str = '', looks: str = 'auto', time_of_year: str = 'auto') -> list:
+                        relay: str = '', looks: str = 'auto', time_of_year: str = 'auto',
+                        sun: str = '') -> list:
     """
     Return the command that runs Ravensim's cameras beside it.
 
@@ -299,7 +320,8 @@ def sim_cameras_command(root: str, world: str, models, chase: bool = True,
     car, on the car's camera topics. cargo builds them first if they changed (Bevy: minutes
     the first time). chase=False leaves out the chase camera. relay: the front left
     picture's topic instead of its own (its camera_info stays), for sim_camera_relay's faults.
-    looks: graphics:= (auto, simple or pretty); time_of_year: season:= (auto, christmas, none).
+    looks: graphics:= (auto, simple or pretty); time_of_year: season:= (auto, christmas, none);
+    sun: sun_time:= (an Ottawa local time, or '' for the world's own sun).
     """
     cmd = ['cargo', 'run', '--release', '-q', '--features', sim_cameras_features(os.environ),
            '--manifest-path', os.path.join(root, SIM_CAMERAS), '--',
@@ -308,6 +330,8 @@ def sim_cameras_command(root: str, world: str, models, chase: bool = True,
         cmd += ['--cameras', 'front_left,front_right,rear']
     if relay:
         cmd += ['--image-topic', 'front_left=' + relay]
+    if sun_time(sun):
+        cmd += ['--sun-time', sun_time(sun)]
     return cmd + ['--season', season(time_of_year), '--graphics', graphics(looks)]
 
 

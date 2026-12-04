@@ -29,7 +29,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [legacy_impl:=rust]
       [bridge:=rust|python]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
-      [season:=auto]
+      [season:=auto] [sun_time:=]
   pixi run sim                                     the virtual car: setup:=car (below)
   pixi run sim world:=road                         the road: the car's camera and radar
   pixi run sim world:=campus                       Carleton, every level ours
@@ -408,6 +408,9 @@ bench's argument names:
                       a GPU, simple in software. Every test and check pins simple
   season:=auto        the pretty pictures' season: christmas (snow, lights on the trees),
                       none; auto: Christmas from 25 Nov to 6 Jan. Tests pin none
+  sun_time:=          the pretty pictures' sun where it is over Carleton then, an Ottawa
+                      local time such as 2026-06-21T17:30 (Bevy's atmosphere draws the
+                      sky from it); empty: the world's own sun
 
 The empty and test_lot worlds render nothing, so they run headless anywhere, and the
 camera's parts need world:=road. Every node runs on simulated time.
@@ -847,7 +850,7 @@ def launch_setup(context):
                 legacy_impl=vehicle.check_legacy_impl(arg('legacy_impl')),
                 camera_lockstep=arg('camera_lockstep'), graphics=arg('graphics'),
                 real_time_factor=arg('real_time_factor'),
-                season=arg('season')),
+                season=arg('season'), sun_time=arg('sun_time')),
         include(context, 'aav_command_mux', 'mux.launch.py', use_sim_time='true',
                 sensor_lock=flag['watchdog'], geofence_lock=flag['geofence']),
         # behaviour:=true: the road ahead's writer runs, so ego holds navigation to it. Its writer
@@ -1784,5 +1787,8 @@ def generate_launch_description():
         DeclareLaunchArgument('season', default_value='auto',
                               description="the pretty pictures' season: christmas, none, "
                                           'or auto (Christmas from 25 Nov to 6 Jan)'),
+        DeclareLaunchArgument('sun_time', default_value='',
+                              description="the pretty pictures' sun: an Ottawa local time "
+                                          "(2026-06-21T17:30); empty: the world's own"),
         OpaqueFunction(function=launch_setup),
     ])

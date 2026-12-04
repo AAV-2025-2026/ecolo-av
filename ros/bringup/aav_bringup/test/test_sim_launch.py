@@ -697,6 +697,12 @@ def test_the_season_passes_through():
     assert included(started(SIM, world='road'))['ravensim.launch.py']['season'] == 'auto'
 
 
+def test_the_sun_time_passes_through():
+    sent = included(started(SIM, world='road', sun_time='2026-06-21T17:30'))
+    assert sent['ravensim.launch.py']['sun_time'] == '2026-06-21T17:30'
+    assert included(started(SIM, world='road'))['ravensim.launch.py']['sun_time'] == ''
+
+
 def test_the_old_simulator_names_are_refused():
     with pytest.raises(ValueError, match='old name'):
         started(SIM, simulator='own')
