@@ -1,0 +1,24 @@
+[package]
+name = "world-view"
+description = "The developer window's world, as a library: the 3D scene, the panels, the chunks and the feed. Shared by the developer window and the world sim (aav_world)"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# No audio: "3d" and egui's render support are all the scene draws with.
+bevy = { version = "0.20", default-features = false, features = ["3d"] }
+bevy_egui = "0.43"
+# The PLOTS tab's line plots: egui_plot 0.37 is egui 0.36's, as bevy_egui 0.43 uses.
+egui_plot = "0.37"
+# The logic the raylib screens use too, with no engine in it.
+debug-core = { path = "../../../aav_hud/crates/debug-core" }  # the cubes' bands, the camera
+hud-core = { path = "../../../aav_hud/crates/hud-core" }      # a picture message into RGBA
+map-core = { path = "../../../aav_hud/crates/map-core" }      # map to screen and back; grids
+lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }  # the lane map (--lanes)
+map-chunks = { path = "../../../../bringup/aav_description/map-chunks" }    # the chunks (--chunks)
+nav-core = { path = "../nav-core" }                                         # the top-down view, its logic
+serde = { version = "1", features = ["derive"] }
+serde_yaml_ng = "0.10"
+# The BlendState of egui's camera, as in bevy_egui's own example.
+wgpu-types = "30"

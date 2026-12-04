@@ -181,7 +181,6 @@ pub fn sensor_mux_words(ok: bool, problems: &[String], doubts: &[String]) -> (Le
 }
 
 /// A DiagnosticStatus level (0 OK, 1 WARN, 2 ERROR, 3 STALE) as a line's level.
-#[cfg_attr(not(feature = "ros"), allow(dead_code))]
 pub fn diagnostic_level(level: u8) -> Level {
     match level {
         0 => Level::Info,

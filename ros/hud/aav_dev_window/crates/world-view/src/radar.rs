@@ -35,7 +35,6 @@ impl Mount {
     }
 
     /// The mount for a cloud's frame: base_link as it is, anything else as the radar's.
-    #[cfg_attr(not(feature = "ros"), allow(dead_code))]
     pub fn for_frame(self, frame: &str) -> Mount {
         if frame.trim_start_matches('/') == "base_link" {
             Mount::BASE
@@ -46,7 +45,6 @@ impl Mount {
 }
 
 /// The radar's mount, from `vehicle.yaml`: the only place car measurements live.
-#[cfg_attr(not(feature = "ros"), allow(dead_code))]
 pub fn mount() -> Result<Mount, String> {
     #[derive(Deserialize)]
     struct File {
@@ -61,7 +59,7 @@ pub fn mount() -> Result<Mount, String> {
         xyz: [f64; 3],
         rpy: [f64; 3],
     }
-    let text = include_str!("../../../bringup/aav_description/config/vehicle.yaml");
+    let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
     serde_yaml_ng::from_str::<File>(text)
         .map(|file| {
             let link = file.sensors.radar_link;

@@ -113,7 +113,7 @@ pub fn vehicle_mounts() -> Result<Vec<Mount>, String> {
         #[serde(default)]
         rpy: [f64; 3],
     }
-    let text = include_str!("../../../bringup/aav_description/config/vehicle.yaml");
+    let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
     serde_yaml_ng::from_str::<File>(text)
         .map(|file| {
             file.sensors

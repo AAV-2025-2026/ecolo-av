@@ -25,7 +25,6 @@ pub enum DiagLevel {
 }
 
 impl DiagLevel {
-    #[cfg_attr(not(feature = "ros"), allow(dead_code))]
     pub fn from_ros(level: u8) -> Self {
         match level {
             0 => Self::Ok,

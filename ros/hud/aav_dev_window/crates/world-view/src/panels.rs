@@ -43,7 +43,8 @@ use crate::{
     map_nav::{Gesture, MapNav},
     pages::{self, Light as RowLight, Page},
     plots::{self, Plot, Plots},
-    radar, set_viewport, CubesCamera, PictureImage, Source,
+    radar,
+    scene3d::{set_viewport, CubesCamera, PictureImage, Source},
 };
 
 /// Height of the status strip, in points.
@@ -745,6 +746,8 @@ pub struct UiState {
     pub map: MapNav,
     /// Only the status strip and the map panel: the navigation view (`pixi run nav-view`).
     pub map_only: bool,
+    /// The scene has no car of its own to draw: the world sim before it's attached to one.
+    pub no_car: bool,
     /// F was pressed: the map panel follows the car, or shows the whole map, next frame.
     map_follow_key: bool,
     goal: Goal,
@@ -767,6 +770,7 @@ impl Default for UiState {
             world: WorldNews::default(),
             map: MapNav::default(),
             map_only: false,
+            no_car: false,
             map_follow_key: false,
             goal: Goal::default(),
             tab: Tab::default(),

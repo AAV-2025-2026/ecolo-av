@@ -45,7 +45,6 @@ pub enum Level {
 
 impl Level {
     /// From `rcl_interfaces/Log`'s level: 10 debug, 20 info, 30 warn, 40 error, 50 fatal.
-    #[cfg_attr(not(feature = "ros"), allow(dead_code))]
     pub fn from_ros(level: u8) -> Self {
         match level {
             0..=29 => Self::Info,
@@ -93,7 +92,6 @@ pub enum Update {
     /// The street route (`/drivers/nav/route/path`, map): the zoomed-out level's line.
     Route(Vec<Point>),
     /// The local costmap (`/drivers/nav/costmap/local`): a window rolling with the car, odom.
-    #[cfg_attr(not(feature = "ros"), allow(dead_code))]
     LocalCostmap(Grid),
     /// The ghost (`/safety/ghost/marker`) as a line on the ground; `None` once it is gone.
     Ghost(Option<Outline>),
@@ -424,7 +422,7 @@ pub fn lidar_mount() -> Result<[f32; 3], String> {
     struct Mount {
         xyz: [f32; 3],
     }
-    let text = include_str!("../../../bringup/aav_description/config/vehicle.yaml");
+    let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
     serde_yaml_ng::from_str::<File>(text)
         .map(|file| file.sensors.lidar_link.xyz)
         .map_err(|e| e.to_string())
@@ -446,7 +444,7 @@ pub fn body() -> Result<Body, String> {
         width: f64,
         rear_overhang: f64,
     }
-    let text = include_str!("../../../bringup/aav_description/config/vehicle.yaml");
+    let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
     serde_yaml_ng::from_str::<File>(text)
         .map(|file| Body {
             length: file.vehicle.body.length,
