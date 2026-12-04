@@ -93,8 +93,29 @@ University tour's first goal (87.7, -72.6) to both:
 | the MPC car reached the goal first and stood there; MPPI came after it at 2.4 m/s, its kept path "blocked", and stopped 3 m from it (closest 1.7 m between the two `base_link`s, side by side, no touch) | the truth on each domain |
 | the MPC car, standing, saw MPPI come: `WAIT: moving`; at the start its stop zone held it for MPPI's body beside it | its behaviour and command mux |
 
-With cameras on, two cars and the world sim were too much for this Mac: MPPI's first plan
-timed out (`no path (Timeout)`) and it never left. `--no-cameras` for two cars and more.
+With cameras on, two cars and the world sim were too much for this Mac then: MPPI's first
+plan timed out (`no path (Timeout)`) and it never left.
+
+**CUJ 2 again, with cameras (4 Dec):** `pixi run virtualcars mppi_lag mpc_lag_rs spot:=p4
+--goal 87.7,-72.6,-1.1764`, then, once both print "started", `pixi run world --domains
+61,62 --attach mppi_lag-1 --seconds 170 --screenshot ...`:
+
+| Seen | |
+|---|---|
+| each goal sent once, when the car was ready and the other's body placed in its Ravensim | `<car>-goal.log` |
+| the MPC car reached its spot (10 m on) in 42 s; MPPI waited twice for it (`WAIT: moving`) and reached the goal in 59 s | the same, and each behaviour's log |
+| no stop-zone stop in either car; one CPU each way: 3.4 and 3.7 cores driving, the world sim 1.2 | the logs; `ps` |
+| the picture: both cars, MPPI behind the MPC car on University Drive, with the panels and labels | `~/aav-tests/2026-12-twin-fix/cuj2-cameras.png` |
+
+What went wrong on the way, and the fix:
+
+| Run | What | Fix |
+|---|---|---|
+| goal senders started beside the launches | both cars refused their domains (`already has car 'a stack with no car file'`): the sender's node was there first | each sender starts once its car's nodes start |
+| the world sim started late | both cars reached the goal before the bodies came: no CUJ | the sender waits for the others' bodies too |
+| one goal for both | the second planned to the first's parked spot, `no path (207)` | a spot each, 10 m apart along the goal's heading |
+| the MPC car held for MPPI crossing (3 runs) | it never moved again (`moved under 0.5 m in 10 s` until aborted) | `mpc_lag_rs` waits out the hold and restarts its estimate (not yet seen on a held car) |
+| a second good run | the MPC car reached its spot; MPPI's first plan failed at once, `map -> odom -> base_link is 1.6 s old` | none: a moment of load; the goal stands as sent once |
 
 ## Invariants
 
