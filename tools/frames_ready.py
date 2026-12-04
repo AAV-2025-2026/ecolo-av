@@ -73,3 +73,41 @@ def refused_before_ready(why, seconds, moved_m, tries):
     """
     early = seconds < RETRY_WITHIN and moved_m < RETRY_MOVED and tries < RETRIES
     return early and ('error 102' in why or 'no map -> odom' in why)
+
+
+SETTLE = 5.0   # s: every part ready this long, on the car's clock, before a goal goes
+
+
+class CarReady:
+    """
+    Is a whole car ready for its first goal? Its frames, the sensor watchdog, the navigator.
+
+    The frames alone were not enough for a virtual car (CUJ 2, 3 Dec): the watchdog still
+    held the car while its sensors came up, and a goal sent then was lost. Each part must
+    have said ready for SETTLE s in a row (`tools/virtual_goal.py`).
+    """
+
+    def __init__(self, settle=SETTLE):
+        self.frames = FramesHeard()
+        self.settle = settle
+        self.lock = None          # the sensor watchdog's lock: None until heard
+        self.navigator = False    # the navigator's action server answers
+        self.since = None         # when everything was first ready, this time round
+
+    def missing(self, now):
+        """Say what is not ready at `now` (s); [] only once all of it has been for SETTLE s."""
+        out = self.frames.missing(now)
+        if self.lock is None:
+            out.append('no word from the sensor watchdog yet')
+        elif self.lock:
+            out.append('the sensor watchdog holds the car')
+        if not self.navigator:
+            out.append('no navigator yet')
+        if out:
+            self.since = None
+            return out
+        if self.since is None:
+            self.since = now
+        if now - self.since < self.settle:
+            return [f'ready {now - self.since:.1f} s of {self.settle:.0f}']
+        return []

@@ -85,3 +85,15 @@ def test_the_task_runs_local():
                             (vc.ROOT / 'pixi.toml').read_text(), re.M))
     assert tasks['virtualcars'].startswith('tools/ros.sh --local ')
     assert 'tools/virtual_cars.py' in tasks['virtualcars']
+
+
+def test_a_goal_goes_to_each_car_once_through_its_sender():
+    assert vc.parse_goal('87.7,-72.6') == (87.7, -72.6, 0.0)
+    assert vc.parse_goal('1,2,0.5') == (1.0, 2.0, 0.5)
+    with pytest.raises(ValueError):
+        vc.parse_goal('1')
+    cmd = vc.goal_command((87.7, -72.6, 0.0))
+    assert cmd[1].endswith('tools/virtual_goal.py') and cmd[2:] == ['87.7', '-72.6', '0.0']
+    # The sender sends once and never again: no retry loop in it.
+    text = (vc.ROOT / 'tools/virtual_goal.py').read_text()
+    assert text.count('send_goal_async') == 1

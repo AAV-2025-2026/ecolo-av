@@ -7,6 +7,7 @@ Each car runs in its own ROS domain on this computer, all on one campus.
     pixi run virtualcars mppi_lag mpc_lag_rs              # two cars, the campus
     pixi run virtualcars mppi_lag mpc_lag_rs --no-cameras # no cameras: lighter
     pixi run virtualcars mppi_lag mpc_lag_rs spot:=p4     # name:=value goes to every car
+    pixi run virtualcars mppi_lag mpc_lag_rs --goal 87.7,-72.6  # the same goal to each, once
 
 Each car is `sim.launch.py setup:=car` with:
 
@@ -24,6 +25,10 @@ clock (`clock_hz:=200`; the single car keeps 1000), through
 `tools/ros.sh --local`, so it never reaches a real car. Watch them with `pixi run world`:
 it puts each car's body into the others' Ravensim. Ctrl-C stops every car (by its own
 process group). Each car's log is in the folder it prints.
+
+`--goal X,Y[,YAW]` (map frame) gives every car the same goal once, each when it is ready
+(`tools/virtual_goal.py`: its frames, the sensor watchdog and the navigator, for 5 s); each
+car's answer is printed and kept in `<car>-goal.log`.
 
 Measured on an M4 Max (one car, standing): 6.3 cores with cameras and 3.8-4.0 without
 on the 1 kHz clock (3 Dec); 2.8 cores and 3.5 GB with cameras, 1.5 cores and 2.3 GB with
@@ -157,6 +162,20 @@ def command(car, car_file, world, cameras, extra):
     return cmd + list(extra)
 
 
+def parse_goal(text):
+    """Return the goal (x, y, yaw) from 'X,Y' or 'X,Y,YAW' (m, m, rad; map frame)."""
+    parts = [float(p) for p in text.split(',')]
+    if len(parts) not in (2, 3):
+        raise ValueError(f'--goal {text}: give X,Y or X,Y,YAW')
+    return (parts[0], parts[1], parts[2] if len(parts) == 3 else 0.0)
+
+
+def goal_command(goal):
+    """Return the command that gives one car (its domain in the environment) the goal once."""
+    x, y, yaw = goal
+    return [sys.executable, str(ROOT / 'tools/virtual_goal.py'), f'{x}', f'{y}', f'{yaw}']
+
+
 def world_start(world, extra):
     """Return the world's own start (x, y, yaw), as sim.launch.py picks it; None if unknown."""
     sys.path.insert(0, str(ROOT / 'ros/sim/aav_sim_models'))
@@ -210,6 +229,8 @@ def main(argv=None):
     parser.add_argument('--gap', type=float, default=GAP,
                         help="m between the cars' starts, to the left (10: a car turning at "
                              'full lock keeps its stop zone off the next one)')
+    parser.add_argument('--goal', type=parse_goal, metavar='X,Y[,YAW]',
+                        help='the same goal (map frame) to every car, once, when each is ready')
     # Followers, options and name:=value in any order.
     args = parser.parse_intermixed_args(argv)
 
@@ -245,7 +266,7 @@ def main(argv=None):
         sys.exit(f'virtualcars: {e}')
 
     folder = Path(tempfile.mkdtemp(prefix='aav-virtualcars-'))
-    processes = []
+    processes, senders = [], []
     try:
         for car in cars:
             car_file = folder / f'{car.name}.yaml'
@@ -259,15 +280,29 @@ def main(argv=None):
                 f'x {car.start[0]:.1f} y {car.start[1]:.1f}'
             print(f'virtualcars: {car.name} on domain {car.domain}, {car.colour}, '
                   f'http://127.0.0.1:{car.web_port}, at {where}; log {log}')
+        for car in cars if args.goal else ():
+            out = (folder / f'{car.name}-goal.log').open('w')
+            env = dict(os.environ, ROS_DOMAIN_ID=str(car.domain))
+            senders.append(subprocess.Popen(goal_command(args.goal), cwd=ROOT, env=env,
+                                            start_new_session=True, stdout=out,
+                                            stderr=subprocess.STDOUT))
+            print(f'virtualcars: {car.name} gets the goal {args.goal[:2]} once it is ready '
+                  f'({out.name})')
         print('virtualcars: watch them with pixi run world; Ctrl-C stops them all')
+        told = set()
         while all(p.poll() is None for p in processes):
             time.sleep(1.0)
+            for car, sender in zip(cars, senders):
+                if sender.poll() is not None and car.name not in told:
+                    told.add(car.name)
+                    last = (folder / f'{car.name}-goal.log').read_text().strip().splitlines()
+                    print(f'virtualcars: {car.name}: {last[-1] if last else "no answer"}')
         gone = [c.name for c, p in zip(cars, processes) if p.poll() is not None]
         print(f'virtualcars: {", ".join(gone)} stopped: stopping the rest (logs in {folder})')
     except KeyboardInterrupt:
         print('virtualcars: Ctrl-C: stopping every car')
     finally:
-        stop(processes)
+        stop(senders + processes)
     return 0
 
 

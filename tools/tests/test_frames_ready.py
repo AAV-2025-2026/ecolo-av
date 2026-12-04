@@ -48,3 +48,29 @@ def test_a_goal_refused_for_map_to_odom_before_moving_is_sent_again():
     assert not frames_ready.refused_before_ready(race, 0.1, 1.0, 0)
     assert not frames_ready.refused_before_ready(race, 0.1, 0.0, frames_ready.RETRIES)
     assert not frames_ready.refused_before_ready('no valid path (error 204)', 0.1, 0.0, 0)
+
+
+def test_a_car_is_ready_once_frames_watchdog_and_navigator_have_held():
+    car = frames_ready.CarReady(settle=5.0)
+    assert 'no navigator yet' in car.missing(1.0)
+    assert 'no word from the sensor watchdog yet' in car.missing(1.0)
+    car.frames.transform('map', 'odom', 10.0)
+    car.frames.transform('odom', 'base_link', 10.0)
+    car.frames.odom(10.0)
+    car.navigator, car.lock = True, True
+    assert car.missing(10.0) == ['the sensor watchdog holds the car']
+    car.lock = False
+    assert car.missing(10.0) == ['ready 0.0 s of 5']
+    for t in (11.0, 12.0, 13.0, 14.0):
+        car.frames.transform('map', 'odom', t)
+        car.frames.transform('odom', 'base_link', t)
+        car.frames.odom(t)
+    car.lock = True                        # held again: the wait starts over
+    assert car.missing(14.0) == ['the sensor watchdog holds the car']
+    car.lock = False
+    assert car.missing(14.0) == ['ready 0.0 s of 5']
+    for t in (15.0, 16.0, 17.0, 18.0, 19.0):
+        car.frames.transform('map', 'odom', t)
+        car.frames.transform('odom', 'base_link', t)
+        car.frames.odom(t)
+    assert car.missing(19.0) == []
