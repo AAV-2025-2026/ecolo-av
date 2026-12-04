@@ -91,6 +91,25 @@ pixi run car orin car_file:=ros/bringup/aav_description/config/cars/real.yaml \
 STANDS is never REAL: on `target:=car` (and everywhere else) a STANDS announcement is
 evidence, a STOP. Who publishes `/safety/stands` is the hardware lead's choice (DQ1).
 
+## The stands model: `stands_twin:=true` (step 7)
+
+What feeds the STANDS topics (`ros/sim/aav_stands`). Off by default.
+
+| Topic | On the car | With `stands_twin:=true` |
+|---|---|---|
+| `/sensors/imu/data_raw` | the IMU (REAL) | `sim_imu`, from the twin on the campus (STANDS) |
+| `/sensors/gps/fix` | the u-blox (REAL) | `sim_gps`, from the twin (STANDS) |
+| `/sensors/lidar/points` | the VLP-16 (REAL) | `lidar_merge`: the VLP-16 under 4 m, the campus beyond (STANDS) |
+| `/vehicle/odom`, the cameras | real (REAL) | real (REAL): the wheels spin in the air |
+
+```sh
+pixi run campus --to-orin            # once, from a laptop: the campus world to the Orin
+pixi run car orin stands_twin:=true stands_publisher:=<the hardware's node>
+```
+
+It sets `target:=stands`, turns NDT off, and leaves the geofence off (as `stands:=true`).
+The stands topics come from `car_file:=`, else `config/cars/real.yaml`.
+
 ## Arming waits for OPEN
 
 Until the gate is `OPEN`, `spine_bridge` gets no commands, so an armed spine's 100 ms

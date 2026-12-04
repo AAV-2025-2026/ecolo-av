@@ -44,6 +44,16 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            0.3 s of silence or a second publisher: STOP, latched. Untested
                            on the car. car: exactly as before)
       [stands_publisher:=] (target:=stands only: the node publishing /safety/stands)
+      [stands_twin:=false] (true: the stands model, the digital twin, step 7 (aav_stands):
+                           the car on its stands thinks it drives on the campus. target:=
+                           stands; the lidar driver's cloud moves to
+                           /sensors/lidar/points_raw; the real IMU and GPS drivers are not
+                           started; where the lidar runs (the Orin), stands_twin,
+                           lidar_merge, sim_imu and sim_gps give /sensors/imu/data_raw,
+                           /sensors/gps/fix and /sensors/lidar/points, all STANDS; NDT off;
+                           no geofence (as stands:=true). Its stands topics come from the
+                           car file, else config/cars/real.yaml. Needs the campus there:
+                           pixi run campus --to-orin. Untested on the car (DQ1))
       [imu:=true]         (false: no IMU driver anywhere, whatever the machine file says)
       [tracker:=mppi_lag] (the path follower: mppi_lag only on the car)
       [joy_teleop:=stock]  (ackermann: a challenger, 1 Dec, untested on the car: our
@@ -501,6 +511,8 @@ def watches_behind(settings):
 POSE_SOURCES = ('gps', 'ndt')
 # target:= on the car: the output mux's target. stands: the car on its stands (step 6).
 CAR_TARGETS = ('car', 'stands')
+# stands_twin:=true: where the real lidar's cloud goes, for lidar_merge (aav_stands).
+STANDS_RAW_POINTS = '/sensors/lidar/points_raw'
 
 
 def check_car_target(word):
@@ -509,6 +521,20 @@ def check_car_target(word):
     if word not in CAR_TARGETS:
         raise ValueError(f'target:={word}: the car takes car or stands')
     return word
+
+
+def check_stands_twin(ndt, ndt_ekf, pose_source):
+    """
+    Refuse what the stands model can't take: NDT on a garage's lidar scan.
+
+    stands_twin:=true turns NDT off (lidar odometry doesn't run on the car at all), so
+    ndt:=true, ndt_ekf:=true or pose_source:=ndt typed with it is an error, not a surprise.
+    """
+    asked = [name for name, on in (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
+                                    ('pose_source:=ndt', pose_source == 'ndt')) if on]
+    if asked:
+        raise ValueError(f'stands_twin:=true with {", ".join(asked)}: the stands model '
+                         "runs without NDT (the lidar's near points are the garage)")
 
 
 def io_mux_arguments(target, car, stands_publisher, io_mux_impl):
@@ -558,6 +584,11 @@ CAR_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER, 'ndt_ekf': vehicle.DEFAULT_N
                 'imu': 'true', 'gps': 'true', 'lidar': 'true'}
 
 
+def flag_of(context, name):
+    """Read a true or false argument as IfCondition reads it."""
+    return evaluate_condition_expression(context, [LaunchConfiguration(name)])
+
+
 def apply_car_file(context, car_file):
     """
     Set each of CAR_FALLBACK's switches: typed, else the car file's, else its fallback.
@@ -584,6 +615,17 @@ def launch_setup(context):
     if the_car is not None:
         get_logger('car.launch.py').info(car_files.describe(the_car))
     mux_target = check_car_target(arg('target'))
+    # The stands model (the digital twin, step 7): target stands, NDT off, and the stands
+    # topics from the car file, else the real car's default file.
+    stands_twin = flag_of(context, 'stands_twin')
+    if stands_twin:
+        check_stands_twin(flag_of(context, 'ndt'), arg('ndt_ekf').strip().lower(),
+                          arg('pose_source').strip().lower())
+        mux_target = 'stands'
+        context.launch_configurations['target'] = 'stands'
+        context.launch_configurations['ndt_ekf'] = 'false'
+        if the_car is None:
+            the_car = car_files.load(car_files.default_path('real'))
     # The car has no trial followers: mppi_lag only (the champion).
     tracker = vehicle.check_tracker(arg('tracker'))
     if tracker != vehicle.DEFAULT_TRACKER:
@@ -738,7 +780,7 @@ def launch_setup(context):
                                radius=arg('geofence_radius'), centre_x=arg('start_x'),
                                centre_y=arg('start_y'), site=site,
                                max_speed=arg('max_speed'), gps=str(flag('gps')).lower(),
-                               stands=str(flag('stands')).lower(),
+                               stands=str(flag('stands') or stands_twin).lower(),
                                fix_topic=('/localization/pose_check/fix' if pose_ndt
                                           else '/localization/gps/odom'),
                                geofence_impl=impls['geofence_impl']))
@@ -767,10 +809,21 @@ def launch_setup(context):
     if on('drive_to_point'):
         actions.append(include('aav_drive_to_point', 'drive_to_point.launch.py',
                                drive_to_point_impl=impls['drive_to_point_impl']))
-    if any(on(s) for s in ('imu', 'gps', 'radar', 'lidar', 'battery')):
-        actions.append(include('aav_sensors', 'sensors.launch.py',
-                               imu=on('imu'), gps=on('gps'), radar=on('radar'), lidar=on('lidar'),
-                               battery=on('battery'), gps_driver=arg('gps_driver')))
+    # stands_twin: the real IMU and GPS drivers aren't started (the stands model's stand-ins
+    # give their topics), and the lidar's cloud goes to lidar_merge first.
+    drivers = {'imu': on('imu') and not stands_twin, 'gps': on('gps') and not stands_twin,
+               'radar': on('radar'), 'lidar': on('lidar'), 'battery': on('battery')}
+    if any(drivers.values()):
+        actions.append(include('aav_sensors', 'sensors.launch.py', **drivers,
+                               gps_driver=arg('gps_driver'),
+                               **({'lidar_points': STANDS_RAW_POINTS} if stands_twin else {})))
+    if stands_twin and on('lidar'):
+        # The stands model beside the lidar (the Orin; DQ6: it may run a simulation, it
+        # draws nothing): the twin, the merge, and the IMU and GPS stand-ins.
+        # Its own arguments given in full: start_x and the rest would arrive from this
+        # file's (the geofence's start spot), not the campus's place.yaml.
+        actions.append(include('aav_stands', 'stands.launch.py', use_sim_time='false',
+                               world='', start_x='', start_y='', start_yaw=''))
     for screen, launch_args in (('hud', {'max_speed': arg('max_speed')}),
                                 ('map', {'streets': '', 'places': ''})):
         if on(screen):
@@ -972,6 +1025,11 @@ def generate_launch_description():
                               description="the output mux's target: car, or stands (the real "
                                           'car on its stands: STANDS on the stands slots of '
                                           'the car file, and the /safety/stands interlock)'),
+        DeclareLaunchArgument('stands_twin', default_value='false',
+                              description='true: the stands model (aav_stands): the car on '
+                                          'its stands drives the campus; target stands, the '
+                                          'lidar to /sensors/lidar/points_raw, no IMU or GPS '
+                                          'driver, sim_imu and sim_gps, NDT off'),
         DeclareLaunchArgument('stands_publisher', default_value='',
                               description='target:=stands only: the one node trusted on '
                                           '/safety/stands (empty: none, the gate waits)'),

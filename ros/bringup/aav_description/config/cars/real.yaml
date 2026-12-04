@@ -6,7 +6,8 @@
 # value: values:). A switch typed by hand wins over this file. This file's parts are
 # today's defaults (test_car_file.py checks). The real car runs no parts keeper: its
 # parts change only at the next start. stands: true marks a slot that may carry STANDS
-# data (step 6); its stands part comes with the stands model (step 7).
+# data (step 6); the stands model (step 7) feeds them all at once: car.launch.py
+# stands_twin:=true, one switch, not a part per slot.
 # A safety lock (sensor_mux, output_mux, watchdog, estop, spine_bridge) is never a slot.
 name: orin
 colour: '#e6194b'

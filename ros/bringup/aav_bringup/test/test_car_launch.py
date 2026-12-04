@@ -1066,3 +1066,90 @@ def test_the_muxes_get_the_stands_rules_for_target_stands_only():
         'output_mux': {'target': 'stands', 'screens': '',
                        'stands_topics': '/sensors/imu/data_raw',
                        'stands_publisher': 'interlock'}}
+
+
+def sensor_publishers(sent):
+    """Count who would publish the three stands topics, from what one machine includes."""
+    count = {'/sensors/lidar/points': 0, '/sensors/imu/data_raw': 0, '/sensors/gps/fix': 0}
+    sensors = sent.get('sensors.launch.py', {})
+    if sensors.get('imu') == 'true':
+        count['/sensors/imu/data_raw'] += 1
+    if sensors.get('gps') == 'true':
+        count['/sensors/gps/fix'] += 1
+    if (sensors.get('lidar') == 'true'
+            and sensors.get('lidar_points', '/sensors/lidar/points') == '/sensors/lidar/points'):
+        count['/sensors/lidar/points'] += 1
+    if 'stands.launch.py' in sent:
+        # stands_twin's stand-ins: sim_imu, sim_gps and lidar_merge.
+        for topic in count:
+            count[topic] += 1
+    return count
+
+
+def the_car(**args):
+    """Sum sensor_publishers over the real car's computers: the Orin and the localization Pi."""
+    total = {}
+    for machine in ('orin', 'localization'):
+        for topic, n in sensor_publishers(included(started(CAR, machine=machine,
+                                                           **args))).items():
+            total[topic] = total.get(topic, 0) + n
+    return total
+
+
+def test_the_stands_model_is_off_by_default():
+    # The digital twin, step 7: nothing of it unless asked.
+    for machine in MACHINES:
+        sent = included(started(CAR, machine=machine))
+        assert 'stands.launch.py' not in sent, machine
+        assert 'lidar_points' not in sent.get('sensors.launch.py', {}), machine
+    orin = included(started(CAR, machine='orin'))
+    assert orin['io_mux.launch.py']['target'] == 'car'
+    assert the_car() == {'/sensors/lidar/points': 1, '/sensors/imu/data_raw': 1,
+                         '/sensors/gps/fix': 1}
+
+
+def test_stands_twin_gives_exactly_one_publisher_each_all_stands():
+    assert the_car(stands_twin='true') == {'/sensors/lidar/points': 1,
+                                           '/sensors/imu/data_raw': 1,
+                                           '/sensors/gps/fix': 1}
+    orin = included(started(CAR, machine='orin', stands_twin='true'))
+    # The lidar's cloud goes to lidar_merge; the stands model runs beside it, on wall time.
+    assert orin['sensors.launch.py']['lidar_points'] == '/sensors/lidar/points_raw'
+    assert orin['stands.launch.py'] == {'use_sim_time': 'false', 'world': '', 'start_x': '',
+                                        'start_y': '', 'start_yaw': ''}
+    # target stands, with the real car file's stands slots; NDT off; no fence.
+    mux = orin['io_mux.launch.py']
+    assert mux['target'] == 'stands'
+    assert set(mux['stands_topics'].split(',')) == {
+        '/sensors/imu/data_raw', '/sensors/gps/fix', '/sensors/lidar/points'}
+    assert orin['localization.launch.py']['ndt_ekf'] == 'false'
+    assert orin['geofence.launch.py']['stands'] == 'true'
+    # The localization Pi starts neither of its drivers.
+    pi = included(started(CAR, machine='localization', stands_twin='true'))
+    assert 'sensors.launch.py' not in pi and 'stands.launch.py' not in pi
+
+
+def test_stands_twin_refuses_ndt(tmp_path):
+    for typed in ({'ndt': 'true', 'ndt_map': str(tmp_path / 'm.pcd')}, {'ndt_ekf': 'true'},
+                  {'pose_source': 'ndt'}):
+        with pytest.raises(ValueError, match='stands_twin'):
+            started(CAR, machine='orin', stands_twin='true', **typed)
+
+
+def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path):
+    stands = load('aav_stands', 'stands.launch.py')
+    world = os.path.join(get_package_share_directory('aav_sim_models'), 'worlds',
+                         'test_lot.sdf')
+    started_nodes = stands.stands_nodes(context_for(stands, world=world))
+    assert nodes(started_nodes) == {('aav_stands', 'stands_twin'),
+                                    ('aav_stands', 'lidar_merge'),
+                                    ('aav_sim_models', 'sim_imu'),
+                                    ('aav_sim_models', 'sim_gps')}
+    with pytest.raises(ValueError, match='campus'):
+        stands.campus_world(str(tmp_path / 'none.sdf'), str(tmp_path / 'gone.sdf'))
+    place = tmp_path / 'place.yaml'
+    place.write_text('start: {x: 5.0, y: -3.0, yaw: 0.5}\n')
+    assert stands.start_pose(str(tmp_path / 'w.sdf'), ('', '2', '')) == (5.0, 2.0, 0.5)
+    assert stands.flat_boxes([[0, 1, 2, 3, 4, 5]]) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+    with pytest.raises(ValueError, match='six'):
+        stands.flat_boxes([[0, 1]])
