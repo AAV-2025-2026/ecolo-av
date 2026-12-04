@@ -13,6 +13,7 @@ map ──ekf_global (GPS, GPS heading)──▶ odom ──ekf_local (wheels, I
 | Package | What it does | Main output |
 |---|---|---|
 | [aav_localization](./aav_localization/README.md) | config and launch for `ekf_local`, `ekf_global` and `navsat_transform` | TF `map→odom→base_link`, `/localization/odom/*` |
+| [aav_gps_guard](./aav_gps_guard/README.md) | navsat_transform's GPS positions on to `ekf_global`, but for the map's origin navsat puts out before it can find the car in TF (4 Dec); Rust | `/localization/gps/odom` |
 | [aav_gps_heading_rs](./aav_gps_heading_rs/README.md) | a heading from the GPS's Doppler velocity, while the car moves; Rust (the Python removed 20 Nov) | `/localization/gps/heading` |
 | [aav_ndt](./aav_ndt/README.md) | NDT on a saved lidar map, in Rust; never TF; into `ekf_global` where there is an NDT map (`ndt_ekf:=auto`, the default since 3 Dec), never with `ndt_ekf:=false` | `/localization/ndt/pose` |
 | [aav_pose_check](./aav_pose_check/README.md) | a challenger (TODO 210, `pose_source:=ndt`): NDT leads `ekf_global`'s pose, the GPS only checks it; says which is wrong when they disagree; seeds a lost NDT from AMCL or the GPS; HOLD (an ERROR the watchdog stops on) when neither is trusted | `/localization/pose_check/status` |

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+# gps-guard-core: which of navsat_transform's GPS positions to pass on, without ROS:
+#   cargo test -p gps-guard-core
+# gps-guard-node: the ROS node (rclrs), binary `gps_guard`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/gps-guard-core", "crates/gps-guard-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false

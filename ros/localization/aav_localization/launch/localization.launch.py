@@ -17,7 +17,7 @@ slot's part (the digital twin, step 2), so it can also start alone.
   /vehicle/odom, /sensors/imu/data ──> ekf_local ──> /localization/odom/local, TF odom -> base_link
   /vehicle/odom, /sensors/imu/data, /localization/gps/odom, /localization/gps/heading
       ──> ekf_global ──> /localization/odom/global, TF map -> odom
-  /sensors/gps/fix, /localization/odom/global ──> navsat_transform
+  /sensors/gps/fix, /localization/odom/global ──> navsat_transform ──> gps_guard (aav_gps_guard)
       ──> /localization/gps/odom, /localization/gps/fix
   /sensors/gps/fix_velocity, /vehicle/odom ──> gps_heading (aav_gps_heading_rs)
       ──> /localization/gps/heading: the heading from the receiver's velocity, while the
@@ -232,8 +232,17 @@ def generate_launch_description():
             remappings=[('imu', '/sensors/imu/data'),
                         ('gps/fix', '/sensors/gps/fix'),
                         ('gps/filtered', '/localization/gps/fix'),
-                        ('odometry/gps', '/localization/gps/odom'),
+                        ('odometry/gps', '/localization/navsat/odom'),
                         ('odometry/filtered', '/localization/odom/global')],
+            condition=IfCondition(LaunchConfiguration('gps')),
+        ),
+        # navsat's positions on to the EKF, but for the map's origin it puts out when it
+        # can't find the car in TF yet (aav_gps_guard, 4 Dec).
+        Node(
+            package='aav_gps_guard',
+            executable='gps_guard',
+            name='gps_guard',
+            parameters=[use_sim_time],
             condition=IfCondition(LaunchConfiguration('gps')),
         ),
         OpaqueFunction(function=gps_heading_node),
