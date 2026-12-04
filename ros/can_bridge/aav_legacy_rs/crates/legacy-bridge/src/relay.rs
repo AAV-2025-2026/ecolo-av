@@ -266,6 +266,17 @@ struct CalAsk {
     at: f64,
 }
 
+/// Which way the pi loop drives the car: the sign of the frame's speed number, which the
+/// firmware takes as the direction (as `open`'s mapping does).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Gear {
+    /// Forward (ego's speed above 0).
+    #[default]
+    Forward,
+    /// Backwards (ego's speed below 0).
+    Reverse,
+}
+
 /// The bridge's state: the last command, the Orin's counter, the e-stop (`Relay`).
 #[derive(Debug, Clone)]
 pub struct Relay {
@@ -282,6 +293,7 @@ pub struct Relay {
     uplink_at: Option<f64>,
     adaptive: Option<AdaptiveBrake>,
     brake_out: Option<BrakeOut>,
+    gear: Gear,
 }
 
 impl Relay {
@@ -302,7 +314,14 @@ impl Relay {
             uplink_at: None,
             adaptive: None,
             brake_out: None,
+            gear: Gear::Forward,
         }
+    }
+
+    /// Which way the pi loop drives the car now.
+    #[must_use]
+    pub fn gear(&self) -> Gear {
+        self.gear
     }
 
     /// The same relay with the adaptive brake (TODO 258) between the pi speed loop and the
@@ -542,8 +561,31 @@ impl Relay {
         let Some(speed_loop) = self.speed_loop.as_mut() else {
             return to_legacy(cmd.speed, cmd.steering, &self.settings.mapping);
         };
+        // The way to drive (4 Dec): the loop itself runs forward only, so backwards it runs
+        // mirrored, on ego's speed and the wheel speed's size, and the frame's speed number
+        // goes out negative, the direction (as `open` reverses). The gear changes only
+        // with a fresh wheel speed under STANDSTILL: until the car stands, ego's speed the
+        // other way holds the loop's target at 0 and it brakes. Before, `pi` never
+        // reversed, and a three-point turn stood at its cusp.
+        let stop = self.settings.mapping.stop_speed;
+        let wanted = if cmd.speed < -stop {
+            Some(Gear::Reverse)
+        } else if cmd.speed > stop {
+            Some(Gear::Forward)
+        } else {
+            None
+        };
+        let standing = measured.is_some_and(|m| m.abs() < STANDSTILL);
+        if let Some(gear) = wanted.filter(|&g| g != self.gear && standing) {
+            self.gear = gear;
+            speed_loop.reset();
+        }
+        let (target, measured) = match self.gear {
+            Gear::Forward => (cmd.speed, measured),
+            Gear::Reverse => (-cmd.speed, measured.map(f64::abs)),
+        };
         // max(dt, 1e-3) is always positive; a NaN clock is the only way to fail: stop.
-        match speed_loop.update(cmd.speed, measured, crate::py_max(dt, MIN_STEP)) {
+        match speed_loop.update(target, measured, crate::py_max(dt, MIN_STEP)) {
             Ok(p) => {
                 self.pedals = Some(p);
                 // The adaptive brake: never weaker than asked, never above the safe max. If
@@ -559,7 +601,14 @@ impl Relay {
                     },
                     None => p.brake,
                 };
-                from_pedals(cmd.steering, p.throttle, brake, &self.settings.mapping)
+                let values = from_pedals(cmd.steering, p.throttle, brake, &self.settings.mapping);
+                match self.gear {
+                    Gear::Forward => values,
+                    Gear::Reverse => Values {
+                        speed: -values.speed,
+                        ..values
+                    },
+                }
             }
             Err(_) => stop_command(&self.settings.mapping, self.last_steering),
         }
@@ -697,6 +746,67 @@ mod tests {
         }
         assert!(harder > 10, "it added brake on only {harder} ticks");
         assert!(adaptive.brake_out().is_some_and(|o| o.effectiveness < 0.9));
+    }
+
+    /// Ego's speed for a three-point turn's cusp: 0.6 m/s forward, slowing to a stop,
+    /// then 0.4 m/s backwards (ego's ramps, roughly), at `now` s.
+    fn forward_then_back(now: f64) -> f64 {
+        match now {
+            t if t < 3.0 => 0.6,
+            t if t < 4.0 => 0.6 * (4.0 - t),
+            t if t < 5.0 => 0.0,
+            t if t < 6.0 => -0.4 * (t - 5.0),
+            _ => -0.4,
+        }
+    }
+
+    /// The pi relay drives a pretend car through `forward_then_back` for 12 s: the frame's
+    /// speed number (its sign the direction, as the firmware takes it) pushes it, the
+    /// brake number slows it. `signed`: the wheel speed comes with its sign (the
+    /// simulator's); otherwise only its size (wheel sensors that can't tell the way).
+    /// Returns every tick's car speed.
+    fn drive_a_cusp(signed: bool) -> Vec<f64> {
+        let mut r = pi_relay(false);
+        let (mut v, mut speeds) = (0.0_f64, Vec::new());
+        for k in 0..600 {
+            let now = f64::from(k) * 0.02;
+            r.command(forward_then_back(now), 0.0, now);
+            r.wheel_speed(if signed { v } else { v.abs() }, now);
+            let bytes: [u8; legacy_link::FRAME_LEN] =
+                r.frame(now).try_into().expect("a version 1 frame");
+            let f = Frame::decode(&bytes).expect("a good frame");
+            let (push, brake) = (f64::from(f.speed), f64::from(-f.accel).max(0.0));
+            if f.accel < -0.05 {
+                // Braking never reverses the car: it slows it toward 0.
+                let slow = (3.0 * brake * 0.02).min(v.abs());
+                v -= slow.copysign(v);
+            } else {
+                v += (1.5 * push - 0.1 * v) * 0.02;
+            }
+            speeds.push(v);
+        }
+        speeds
+    }
+
+    #[test]
+    fn the_pi_loop_backs_up_through_a_cusp() {
+        // Before 4 Dec the pi loop was forward only: ego's -0.4 m/s braked the car at
+        // the cusp and it stood there (mppi_lag's "no progress in time" in the virtual
+        // car, a three-point turn on the campus lot).
+        for signed in [true, false] {
+            let speeds = drive_a_cusp(signed);
+            let fastest = speeds.iter().copied().fold(0.0, f64::max);
+            let slowest = speeds.iter().copied().fold(0.0, f64::min);
+            assert!(fastest > 0.5, "{signed}: forward first: {fastest}");
+            assert!(
+                slowest < -0.3 && slowest > -0.5,
+                "{signed}: then back near 0.4 m/s: {slowest}"
+            );
+            // One change of direction, through a stop: never back while still rolling on.
+            let first_back = speeds.iter().position(|&v| v < -0.01).expect("backed");
+            assert!(speeds[..first_back].iter().all(|&v| v > -0.01));
+            assert!(speeds[first_back..].iter().all(|&v| v < 0.01), "{signed}");
+        }
     }
 
     #[test]

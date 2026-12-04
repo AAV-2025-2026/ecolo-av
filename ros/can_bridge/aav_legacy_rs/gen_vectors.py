@@ -101,10 +101,26 @@ def relay_runs():
                     continue
                 runs.append(relay_run(version, mode, where, random.Random(
                     version * 100 + len(mode) * 10 + len(where))))
+    # Backwards too (4 Dec): forward, a stop, back, a stop, forward again; the wheel speed
+    # with its sign, or only its size.
+    for mode in ('open', 'pi'):
+        for signed in (True, False):
+            runs.append(relay_run(2, mode, 'none', random.Random(7 + len(mode) + signed),
+                                  backwards=True, signed=signed))
     return runs
 
 
-def relay_run(version, mode, where, rng):
+def backwards_speed(i, speed):
+    """Ego's speed at tick `i` of a backwards run: 1 m/s on, down to -0.5, then on again."""
+    phase = (i // 50) % 6
+    if phase in (0, 5):
+        return min(1.0, speed + 0.03)
+    if phase in (1, 2):
+        return max(-0.5, speed - 0.03)
+    return speed if phase == 3 else min(0.0, speed + 0.03)
+
+
+def relay_run(version, mode, where, rng, backwards=False, signed=True):
     loop = SpeedControl(SpeedControlConfig()) if mode == 'pi' else None
     relay = Relay(MAPPING, 0.3, version, loop, 0.3, where)
     relay.uplink_timeout = 0.2
@@ -114,8 +130,11 @@ def relay_run(version, mode, where, rng):
     for i in range(500):
         t = round(i * 0.02 + rng.uniform(0.0, 0.004), 6)
         phase = (i // 50) % 6
-        if phase in (0, 1, 3) and rng.random() > 0.05:
-            speed = min(1.2, speed + 0.03) if phase != 3 else max(0.0, speed - 0.05)
+        if (backwards or phase in (0, 1, 3)) and rng.random() > 0.05:
+            if backwards:
+                speed = backwards_speed(i, speed)
+            else:
+                speed = min(1.2, speed + 0.03) if phase != 3 else max(0.0, speed - 0.05)
             steering = rng.uniform(-0.5, 0.5)
             relay.command(speed, steering, t)
             events.append({'op': 'cmd', 't': t, 'speed': speed, 'steering': steering})
@@ -126,6 +145,10 @@ def relay_run(version, mode, where, rng):
         quiet = version == 4 and (i < 20 or 300 < i < 340)
         if i % 7 == 0 and not quiet:
             odom = speed * rng.uniform(0.8, 1.0) if phase != 4 else 0.0
+            if backwards and abs(speed) < 0.1:
+                odom = 0.0   # the car stands where ego's speed turns: the gear may change
+            if not signed:
+                odom = abs(odom)
             relay.wheel_speed(odom, t)
             events.append({'op': 'odom', 't': t, 'speed': odom})
         if i in (120, 260):
@@ -147,7 +170,7 @@ def relay_run(version, mode, where, rng):
                        'refusal': refusal})
         if i % 97 == 0:
             events.append({'op': 'stop_frame', 'hex': relay.stop_frame().hex()})
-    return {'version': version, 'mode': mode, 'calibration': where,
+    return {'version': version, 'mode': mode, 'calibration': where, 'backwards': backwards,
             'locked': programs_locked(version, False),
             'locked_allowed': programs_locked(version, True), 'events': events}
 

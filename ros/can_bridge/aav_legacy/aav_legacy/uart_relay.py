@@ -8,7 +8,8 @@ What legacy_uart_bridge writes on the serial port each tick. No ROS here.
 A fresh command and no e-stop: ego's values, armed. Otherwise the stale-stop values
 (throttle 0, brake full, steering held), not armed. With a speed loop (speed_control, the
 bridge's speed_loop.mode: pi), ego's speed goes through it first, closed on the wheel speed
-(/vehicle/odom), and its throttle or brake fills the frame (legacy_protocol.from_pedals);
+(/vehicle/odom), and its throttle or brake fills the frame (legacy_protocol.from_pedals;
+backwards, the loop runs mirrored and the speed number goes out negative, 4 Dec);
 without one, to_legacy's open-loop mapping, as the 2025-26 team drove. Version 2 frames
 carry the Orin's counter as it last came, and the e-stop flag. The relay never makes a
 counter up: when the Orin goes quiet the counter stays where it was, however many frames
@@ -119,6 +120,7 @@ class Relay:
         # The adaptive brake (TODO 258): after the pi loop, before the brake; never the stops.
         self.adaptive = adaptive_brake if speed_loop else None
         self.brake_out: Optional['BrakeOut'] = None
+        self.reversing = False   # the pi loop's gear: the frame's speed number negative
 
     def wheel_speed(self, speed: float, now: float) -> None:
         """Note the measured forward speed (m/s, /vehicle/odom) at `now` (s)."""
@@ -229,6 +231,21 @@ class Relay:
         fresh = self.measured is not None and now - self.measured[1] <= self.odom_timeout
         speed, steering = self.cmd
         measured = self.measured[0] if fresh else None
+        # The way to drive (4 Dec): the loop itself runs forward only, so backwards it runs
+        # mirrored, on ego's speed and the wheel speed's size, and the frame's speed number
+        # goes out negative, the direction (as open reverses). The gear changes only with
+        # a fresh wheel speed under STANDSTILL: until the car stands, ego's speed the other
+        # way holds the loop's target at 0 and it brakes. Before, pi never reversed, and a
+        # three-point turn stood at its cusp.
+        stop = self.mapping.stop_speed
+        wanted = True if speed < -stop else False if speed > stop else None
+        if (wanted is not None and wanted != self.reversing and measured is not None
+                and abs(measured) < STANDSTILL):
+            self.reversing = wanted
+            self.loop.reset()
+        if self.reversing:
+            speed = -speed
+            measured = abs(measured) if measured is not None else None
         self.pedals = self.loop.update(speed, measured, max(dt, 1e-3))
         brake = self.pedals.brake
         if self.adaptive:
@@ -237,7 +254,10 @@ class Relay:
             self.brake_out = self.adaptive.update(self.pedals.throttle, brake, measured,
                                                   max(dt, 1e-3))
             brake = self.brake_out.brake
-        return from_pedals(steering, self.pedals.throttle, brake, self.mapping)
+        values = from_pedals(steering, self.pedals.throttle, brake, self.mapping)
+        if self.reversing:
+            return (values[0], -values[1], values[2])
+        return values
 
     def stop_frame(self) -> bytes:
         """Return a stale-stop frame, for leaving the car braked (version 4: speed unknown)."""
