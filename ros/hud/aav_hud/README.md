@@ -76,7 +76,8 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | [`panel-core`](./crates/panel-core/README.md) | the hardware panel's logic: the buttons, where they may drive (`gate`), every sensor's number, `safety.py`'s rules ported, the steering calibration page (`calibration`, `steering_limits`, `sweep`), the graphs page (`graphs`, `esp32`, `ws`); no ROS, no raylib |
 | `crates/panel-feed` | the panel's news, with no window (27 Nov): the `DataSource` trait (`source`), the ROS node (`ros`: `hw_panel`'s, which sends the buttons, or a **listener** with no publisher, which also reads the graph and its nodes once a second, and times the topics it is asked to watch) and the ESP32's WebSocket (`esp32`, its own thread, read only). Shared by `hw_panel`, `map` and `aav_web` |
 | `crates/panel-app` | the library `panel_app` (`HardwarePage`: the whole panel for any window, used by `hw_panel` and by `map`'s HARDWARE page; `open_source`; `ros_args`: the node's arguments inside `map`; `ladder`: the LADDER tab's session, drawn by `ui/ladder.rs`) and the binary `hw_panel`: the window (`ui.rs`, the calibration page in `ui/calibration.rs`, the graphs in `ui/graphs.rs`), `--demo`, `--self-test`, `--cal-self-test` (`cal_script.rs`); its node and ESP32 reader are panel-feed's |
-| `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it |
+| `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it; `views` (the Views tab's frames on `/ws/views`, no ROS) and `views_ros` (its node `web_views`), with `--views` |
+| [`views-wire`](./crates/views-wire/README.md) | the frames on `/ws/views` (pose, plan, things as text; voxels as binary), shared with the views in a browser (`../aav_web_views`, wasm32); no ROS |
 
 ### Node `hud` (topic names from `config/hud.yaml`)
 
@@ -191,6 +192,8 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | sub | a second node, `web_parts` (its own thread): `/system/parts` and `/system/car` (latched), for the PARTS tab | Parts, CarInfo |
 | calls | with `--parts` (`parts:=true`): `/system/swap_part`, who `web`, only for a swap the tab allows | SwapPart |
 | serves | HTTP on `--bind`:`--port` (`127.0.0.1:8780`; `bind:=0.0.0.0` for the car's network): `/` the page, `/api/snapshot` its JSON, 5 a second; `POST /api/drive?do=` the Drive tab (403 without `--drive`, or from another site's page); `POST /api/parts?slot=&part=` the Parts tab (403 without `--parts`, or from another site's page) | |
+| sub | with `--views DIR` (`views:=`), a third node, `web_views` (its own thread): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes` (reliable, depth 1); publishes nothing | Odometry, Path, Things, PointCloud2 |
+| serves | with `--views DIR`: `GET /ws/views` (a WebSocket, read only, refused from another site's page: the frames of the [design's section 10](../../../docs/designs/2026-12-03_digital-twin.md#10-the-views-in-a-browser-step-8-ben-3-dec), a new client first gets the latest of each; voxels at most 5 Hz and 3,000), `/views/` (`DIR`, the built views; `Cache-Control: no-cache`, so a browser asks again and gets a 304), `/views/assets/` (`--views-assets DIR`, the campus model; a day's cache); both gzipped | |
 
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
@@ -199,6 +202,13 @@ and BENCH; an e-stop, a takeover or a source change zeroes it. **Off by default*
 `web.launch.py drive:=false` (the car); `sim.launch.py web_drive:=true` (the simulator's
 default). The look: the AAV pages' shared stylesheet and raven
 (`firmware/spine/boards/esp32-umod/web/`), a side bar, cards, SUN for sunlight.
+
+**The Views tab** (3 Dec, the digital twin's step 8; `/#views`): an iframe of `/views/`,
+the views in a browser ([aav_web_views](../aav_web_views/README.md)): the 3D world, the lidar's
+cubes and the map, in one Bevy app (wasm32, WebGL2) built on a laptop with `pixi run
+web-views`. Loaded only when the tab opens. Off without `--views` (`web.launch.py views:=DIR
+views_assets:=maps/campus`). On the virtual car, 3 Dec: aav_web about 12 % of one core with
+or without a browser on the views (its other tabs' feed costs that; the views add under 1 %).
 
 **The Parts tab** (3 Dec, the digital twin's step 3; `/#parts`, `web-app/src/parts.rs`):
 each slot of this car (gps, follower...), its part, where its data comes from (SIM, REAL),
@@ -336,6 +346,7 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 ```sh
 cd ros/hud/aav_hud && cargo test --locked -p hud-core -p map-core -p debug-core -p panel-core
 cd ros/hud/aav_hud && cargo test --locked -p web-app --no-default-features
+cd ros/hud/aav_hud && cargo test --locked -p views-wire
 ```
 
 The nodes themselves, with ROS (after `pixi run build`; each on its own domain and topics;

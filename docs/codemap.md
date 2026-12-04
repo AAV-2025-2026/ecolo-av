@@ -140,7 +140,8 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_dev_window](../ros/hud/aav_dev_window/README.md) | Rust | The developer window, as a test of Bevy | `crates/ladder-core`, `crates/nav-core`, `crates/world-view` | - | - | `config/` |
-| [aav_hud](../ros/hud/aav_hud/README.md) | Rust | hud | `crates/debug-app`, `crates/debug-core`, `crates/hud-app`, `crates/hud-core`, `crates/map-app`, `crates/map-core`, `crates/panel-app`, `crates/panel-core`, `crates/panel-feed`, `crates/web-app` | - | - | `config/`, `launch/` |
+| [aav_hud](../ros/hud/aav_hud/README.md) | Rust | hud | `crates/debug-app`, `crates/debug-core`, `crates/hud-app`, `crates/hud-core`, `crates/map-app`, `crates/map-core`, `crates/panel-app`, `crates/panel-core`, `crates/panel-feed`, `crates/views-wire`, `crates/web-app` | - | - | `config/`, `launch/` |
+| [aav_web_views](../ros/hud/aav_web_views/README.md) | Rust | The views in a browser | `src` | - | - | - |
 | [aav_world](../ros/hud/aav_world/README.md) | Rust |  | `crates/world-app`, `crates/world-core` | - | - | - |
 
 ## ros/bringup

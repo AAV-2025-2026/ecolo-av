@@ -1,0 +1,3 @@
+# getrandom 0.3 in the browser: its crypto API, chosen by this cfg as well as the feature.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "getrandom_backend=\"wasm_js\""]

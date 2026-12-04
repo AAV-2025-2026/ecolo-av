@@ -260,6 +260,8 @@ if command -v cargo >/dev/null; then
   rust_style ros/hud/aav_world -p world-core
   rust_style ros/hud/aav_hud -p views-wire
   rust_style ros/hud/aav_dev_window -p world-view --no-default-features --features web
+  (cd ros/hud/aav_web_views && cargo fmt --all --check) \
+    || { echo "cargo fmt --check failed in ros/hud/aav_web_views"; exit 1; }
   rust_style ros/sim/aav_sim_cameras -p camera-core
   for board in firmware/spine/boards/*/; do
     (cd "$board" && cargo fmt --all --check) || { echo "cargo fmt --check failed in $board"; exit 1; }

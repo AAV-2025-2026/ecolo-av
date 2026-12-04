@@ -165,6 +165,7 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | `hw-panel` | old name: use `map` (F2, the hardware page). The hardware panel: every sensor's number, and simple buttons (hold Space to drive) for Ravensim or the bench (this computer only) |
 | `nav-view` | old name: use `screens --only world`. The world view's map panel alone in a small window ([what replaced RViz](docs/hud.md#rviz-and-ours)) |
 | `world` | the world sim (Bevy, the digital twin): every car on one campus, each in its colour with its name and domain; attach to one for its lidar, voxels and follow camera. Watches the real car (42, no publishers) and virtual cars (61-80, this computer only); `--domains 61,62`, `--attach NAME`, `--pretend` (no ROS) |
+| `web-views` | the views in a browser (Bevy for wasm32 and WebGL2, the digital twin, step 8): builds `ros/hud/aav_web_views/dist/` (not in git) on a laptop, which `aav_web --views` serves as the web page's Views tab; `--to-orin [HOST]` copies it to the Orin's `~/aav/web-views/` (Bevy is never compiled on the car). Its own environment (`webviews`: Rust's wasm32 target, wasm-bindgen, wasm-opt) installs on first use |
 | `ladder-window` | old name: use `ladder` (the same window) or `map`'s LADDER tab (the test bench). The tests screen (Bevy, no ROS): the ten rungs, a rung's **Run**, its answer; `--pretend` ([Proving it](docs/proving-it.md#the-tests-screen-pixi-run-ladder-window)) |
 | `graph` | a live picture of the nodes and topics |
 

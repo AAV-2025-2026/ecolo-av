@@ -191,7 +191,11 @@ Used by `aav_mpc_data` only (off by default, not used by the stack).
 |---|---|---|---|
 | **Gazebo** (Open Robotics) | Apache-2.0 | ran (until 16 Nov), idea | the first simulator, deleted 16 Nov ([as it was](history/gazebo-as-it-was.md)); its source stays in `vendor/gazebo/` to read; its world files (SDF) and sensor models are what ours copies the numbers from; its visuals' `visibility_flags` against a sensor's mask is the idea behind Ravensim's eye-only shapes (rung 5's painted cars, 29 Nov) |
 | CARLA | MIT | runs | `pixi run carla-car` |
-| **Bevy** | MIT / Apache-2.0 | runs | our simulator's cameras, the developer window, the world sim (`aav_world`) |
+| **Bevy** | MIT / Apache-2.0 | runs | our simulator's cameras, the developer window, the world sim (`aav_world`), the views in a browser (`aav_web_views`, wasm32 and WebGL2) |
+| **ewebsock** (Rerun, [github.com/rerun-io/ewebsock](https://github.com/rerun-io/ewebsock), 0.8, from crates.io) | MIT / Apache-2.0 | runs | the views in a browser's WebSocket to `aav_web`'s `/ws/views` (`aav_web_views` `ws_feed.rs`; the digital twin, step 8): one API in the browser and on a laptop |
+| **ehttp** (Emil Ernerfeldt, [github.com/emilk/ehttp](https://github.com/emilk/ehttp), 0.5, from crates.io) | MIT / Apache-2.0 | runs | the views in a browser fetch the campus model's files from `/views/assets/` (`aav_web_views` `assets.rs`) |
+| **wasm-bindgen** (the Rust and WebAssembly working group), its crate and `wasm-bindgen-cli` from conda-forge | MIT / Apache-2.0 | runs | the Rust app in the browser: its JavaScript glue (`pixi run web-views`, `tools/web_views.sh`) |
+| **Binaryen**'s `wasm-opt` (WebAssembly), from conda-forge | Apache-2.0 | runs | shrinks the views' bundle (`tools/web_views.sh`) |
 | **bevy_grass** (GEMI, [github.com/GEMI/bevy-grass](https://github.com/GEMI/bevy-grass), 0.20.6, from crates.io) | MIT | runs | the grass blades in Ravensim's pretty pictures (TODO 280), and Christmas's frosted grass (its `FROSTED_MEADOW` preset): a dependency of `aav_sim_cameras`, not copied. Its snow-covered field gave Ben the Christmas idea (29 Nov) |
 | Howard Hinnant's `days_from_civil` / `civil_from_days` | public domain | idea | the UTC date for `season:=auto` (`camera-core` `season.rs`) |
 | **Mesa** (llvmpipe, lavapipe), from conda-forge | MIT | runs | drawing with no GPU (`tools/software_gl.sh`): Gazebo's cameras through OpenGL (until 16 Nov), Ravensim's through Vulkan (lavapipe, 15 Nov) |
@@ -237,6 +241,7 @@ Used by `aav_mpc_data` only (off by default, not used by the stack).
 | **criterion** (Brook Heisler, Jorge Aparicio) | MIT / Apache-2.0 | benchmarks only | MPPI's tick, the planner's legs, the costmap's updates and an NDT match timed with statistics (`benches/`, TODO 203) |
 | **tracing**, **tracing-subscriber** (tokio-rs) | MIT | runs, only when built in | the MPPI tick's stages as spans, timed on stderr (`aav_mppi_lag` feature `trace`, TODO 196) |
 | **axum**, **tokio** (tokio-rs) | MIT | runs | the Orin's web page: its HTTP server (`aav_web`, aav_hud's `web-app`) |
+| **tower-http** (tower-rs) | MIT | runs | the Orin's web page serves the views' files gzipped with Cache-Control (`aav_web --views`: `ServeDir`, `CompressionLayer`) |
 | **Tracy** (Bartosz Taudul), through **tracing-tracy** | BSD-3-Clause; MIT / Apache-2.0 | runs, only when built in | the same spans, live in the Tracy viewer (feature `tracy`) |
 | CPython's `math.hypot` (`vector_norm` in `Modules/mathmodule.c`, R. Hettinger) | PSF-2.0 | idea | `aav_ego_rs`'s `hypot`: the same algorithm, so the Rust ego gives the Python's last bit (TODO 185); `aav_safety_rs`'s `pyfmt::hypot`, so the Rust geofence's distances match `geofence.py`'s to the bit (batch 7) |
 | **RoboStack**; **Pixi** | BSD-3 | runs | ROS on Macs and any Linux, without admin rights |
