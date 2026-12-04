@@ -738,7 +738,7 @@ topics:
   /vehicle/sim/truth:
     type: nav_msgs/msg/Odometry
     pub: [simulator]
-    sub: [sim_gps, debug_hud, dev_window, sim_cameras]
+    sub: [sim_gps, debug_hud, dev_window, sim_cameras, aav_world]
     live: [sim]
     note: Where Ravensim's car really is (map frame - the world's origin is the datum - 50 Hz), like the bench's /vehicle/bench/truth. Only the stand-ins read it - sim_gps, for the receiver's velocity (/sensors/gps/fix_velocity), never for a position; tools/sim_check.py compares it with /localization/odom/global. Ravensim's other topics (/vehicle/sim/odom, imu, navsat, cmd_vel, radar/points) only link the simulator (aav_simulator's node simulator), sim_adapter and the sensor nodes (sim_imu, sim_gps, sim_radar, sim_camera_relay, sim_lidar_relay - one process per sensor, as on the car); they were /gazebo/* until Gazebo went on 16 Nov, and the same nodes read them.
   /vehicle/sim/jacks:
@@ -818,7 +818,13 @@ topics:
     pub: [simulator]
     sub: [sim_cameras]
     live: []
-    note: Ravensim's. Every model placed while it runs (obstacle:=true, /vehicle/sim/spawn_entity), latched (transient local), sent again whole after each change - a DELETEALL, then one MESH_RESOURCE marker each - ns the model's name, mesh_resource its SDF file (file://), pose in the map frame. sim_cameras reads each SDF file and draws the model, so the cameras see what the rays hit. Gazebo had no such topic - its cameras saw its own world.
+    note: Ravensim's. Every model placed while it runs (obstacle:=true, /vehicle/sim/spawn_entity), latched (transient local), sent again whole only when a model comes or goes (a move goes on /vehicle/sim/entity_poses) - a DELETEALL, then one MESH_RESOURCE marker each - ns the model's name, mesh_resource its SDF file (file://), pose in the map frame. sim_cameras reads each SDF file and draws the model, so the cameras see what the rays hit. Gazebo had no such topic - its cameras saw its own world.
+  /vehicle/sim/entity_poses:
+    type: geometry_msgs/msg/PoseArray
+    pub: [simulator]
+    sub: [sim_cameras]
+    live: []
+    note: Ravensim's (the digital twin, step 5). Where each placed model stands, map frame, in /vehicle/sim/entities' order, latched (transient local) - sent with the list and on every /vehicle/sim/set_entity_state. The world sim moves the other virtual cars' bodies at 10 Hz; sim_cameras moves each model's entity by it, without rebuilding its world.
   /vehicle/sim/esp32_outputs:
     type: aav_interfaces/msg/SpineOutputs
     pub: [sim_esp32]
@@ -1212,7 +1218,7 @@ services:
   /vehicle/sim/spawn_entity:
     type: simulation_interfaces/srv/SpawnEntity
     server: simulator
-    note: Ravensim (aav_simulator) - put a model in the world while it runs, as Gazebo's create service does - uri an SDF model file or model://name, initial_pose in the map frame (x, y and yaw). The ROS standard simulation interface (simulation_interfaces). Its lidar and radar see the model from the next step, and the car stops at it. tools/sim_check.py places its box and post with it. Sim only.
+    note: Ravensim (aav_simulator) - put a model in the world while it runs, as Gazebo's create service does - uri an SDF model file or model://name, initial_pose in the map frame (x, y and yaw). The ROS standard simulation interface (simulation_interfaces). Its lidar and radar see the model from the next step, and the car stops at it. tools/sim_check.py places its box and post with it. The world sim (aav_world) spawns each other virtual car's body (model://car, named after that car) once, in every virtual car's domain - never in the real car's (42). Sim only.
   /vehicle/sim/delete_entity:
     type: simulation_interfaces/srv/DeleteEntity
     server: simulator
@@ -1220,7 +1226,7 @@ services:
   /vehicle/sim/set_entity_state:
     type: simulation_interfaces/srv/SetEntityState
     server: simulator
-    note: Ravensim - put the car (entity aav) at state.pose in the map frame (x, y and yaw), standing still, as Gazebo's set_pose service does; a non-zero twist is refused. The truth and wheel odometry jump with it. tools/sim_frames.py --simulator own uses it, and tools/sim_place.py (the ladder puts the car at each rung's start, then sets /ekf_global/set_pose there and clears the latches its own jump set). Sim only.
+    note: Ravensim - put the car (entity aav) at state.pose in the map frame (x, y and yaw), standing still, as Gazebo's set_pose service does; a non-zero twist is refused. The truth and wheel odometry jump with it. tools/sim_frames.py --simulator own uses it, and tools/sim_place.py (the ladder puts the car at each rung's start, then sets /ekf_global/set_pose there and clears the latches its own jump set). A placed model - put at state.pose, then moving at state.twist (map frame - linear x, y, angular z); a zero twist holds it there. The world sim (aav_world) places each other virtual car's body so at 10 Hz, at that car's /vehicle/sim/truth, in every virtual car's domain (61-80) - never the real car's (42). Its shape is read once, at spawn; only /vehicle/sim/entity_poses goes out. Sim only.
   /vehicle/sim/set_jacks:
     type: std_srvs/srv/SetBool
     server: simulator
