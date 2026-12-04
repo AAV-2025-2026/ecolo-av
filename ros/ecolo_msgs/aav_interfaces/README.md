@@ -2,7 +2,7 @@
 
 ## Overview
 
-The team's own ROS message and action types. No code: the build generates the bindings.
+The team's own ROS message, service and action types. No code: the build generates the bindings.
 The Python nodes use them, and so do the Rust ones (`aav_spine_bridge`). Where a stock type fits, we use it instead (`TwistStamped`,
 `Odometry`, `NavSatFix`...). `LaneGeometry` lives in
 [aav_lane_geometry](../../perception/aav_lane_geometry/README.md), not here.
@@ -34,6 +34,8 @@ Every message starts with `std_msgs/Header header`, except `SensorSource` (an en
 | `DataSource` | `/system/source`, latched, each data node | `announcer`, `sensors` (`SensorSource[]`) |
 | `SourceCheck` | `/system/sensor_mux/state`, the sensor mux, 2 Hz | `source`, `ok`, `problems[]`, `doubts[]`, `sensors` (`SensorSource[]`) |
 | `CarInfo` | `/system/car`, latched, aav_parts' `car_announcer` (with `car_file:=`) | `name`, `colour` (`#rrggbb`), `kind` (`REAL_CAR` 0, `VIRTUAL_CAR` 1), `domain` (its `ROS_DOMAIN_ID`), `car_file` |
+| `Parts` | `/system/parts`, latched, again on each change: aav_parts' `parts_keeper` (a virtual car, `keeper:=true`), else `car_announcer` | `header`, `slots` (`PartSlot[]`, in the car file's order) |
+| `PartSlot` | (inside `Parts`) | `slot`, `part`, `source_kind` (a `SensorSource` value), `state` (`LIVE` 0, `SWAPPING` 1, `FAILED` 2), `why`, `swapped_by`, `swapped_at`, `allowed` (empty: not swapped while the car runs) |
 
 `VehicleStatus` fault bits, the same as `faults` in CAN 0x181:
 
@@ -44,6 +46,12 @@ Every message starts with `std_msgs/Header header`, except `SensorSource` (an en
 | 4 | `FAULT_BAD_COUNTER` | 128 | `FAULT_CAN_BUS` |
 | 8 | `FAULT_STEERING_DRIVER` | 256 | `FAULT_RC_SIGNAL_LOST` |
 | 16 | `FAULT_BRAKE_DRIVER` | 512 | `FAULT_OVERSPEED` |
+
+### Services (`srv/`)
+
+| Service | Server | Request | Response |
+|---|---|---|---|
+| `SwapPart` | aav_parts `parts_keeper`, `/system/swap_part` (virtual cars only) | `slot`, `part`, `who` | `accepted`, `why` |
 
 ### Actions (`action/`)
 

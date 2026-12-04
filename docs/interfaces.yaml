@@ -382,10 +382,10 @@ topics:
   # --- the system: what kind of run this is ---
   /system/source:
     type: aav_interfaces/msg/DataSource
-    pub: [sim_adapter, turtlesim_adapter, spine_bridge, legacy_uart_bridge, mock_imu, mock_gps, mock_battery, mock_camera, mock_radar, mock_lidar, replay_source, carla_adapter, camera_stream_front_left, camera_stream_front_right]
+    pub: [sim_adapter, sim_gps, turtlesim_adapter, spine_bridge, legacy_uart_bridge, mock_imu, mock_gps, mock_battery, mock_camera, mock_radar, mock_lidar, replay_source, carla_adapter, camera_stream_front_left, camera_stream_front_right]
     sub: [hud, map, actuator_test, point_driver, point_cli, sensor_mux, output_mux, debug_hud, hw_panel, dev_window, web]
     live: [turtle, sim, car, replay, bench]
-    note: Latched (reliable, transient local, depth 1). Where the data comes from - REAL, SIM, BENCH or REPLAY - per sensor, one list per announcer. Ravensim and turtlesim announce SIM; spine_bridge REAL on the car, BENCH on the bench and SIM in Ravensim's spine profile (its source parameter; sim_adapter then announces only the sensors), with each bench stand-in - with role:=sensors (today's wiring, the Orin's CAN bus with only the wheel sensors) only odometry and wheels, never an actuator; legacy_uart_bridge REAL; replay.launch.py REPLAY; each camera_stream_<camera> its camera (camera_front_left...) as its source parameter says, REAL on the car. The HUD shows a banner when anything isn't REAL. The sensor mux and the output mux count an announcement only while its announcer still publishes here, and refuse a run where any announcement differs from the source the run asked for.
+    note: Latched (reliable, transient local, depth 1). Where the data comes from - REAL, SIM, BENCH or REPLAY - per sensor, one list per announcer. Ravensim and turtlesim announce SIM (sim_gps its GPS too - the GPS part's own say, which the parts keeper waits for after a swap); spine_bridge REAL on the car, BENCH on the bench and SIM in Ravensim's spine profile (its source parameter; sim_adapter then announces only the sensors), with each bench stand-in - with role:=sensors (today's wiring, the Orin's CAN bus with only the wheel sensors) only odometry and wheels, never an actuator; legacy_uart_bridge REAL; replay.launch.py REPLAY; each camera_stream_<camera> its camera (camera_front_left...) as its source parameter says, REAL on the car. The HUD shows a banner when anything isn't REAL. The sensor mux and the output mux count an announcement only while its announcer still publishes here, and refuse a run where any announcement differs from the source the run asked for.
   /system/algorithms:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [run_info]
@@ -395,8 +395,13 @@ topics:
   /system/car:
     type: aav_interfaces/msg/CarInfo
     pub: [car_announcer]
-    sub: [car_announcer]
-    note: "Who's who (docs/designs/2026-12-03_digital-twin.md, step 1) - which car this ROS domain holds - name, colour (#rrggbb), kind (REAL_CAR 0, VIRTUAL_CAR 1), domain (its ROS_DOMAIN_ID) and car_file. Latched (reliable, transient local, depth 1), once at start. Only with car_file:= (aav_parts car_announcer; car.launch.py where ego runs, sim.launch.py), so live in no profile yet. Before it starts, the launch checks the domain (cars.py - a real car only on 42, a virtual car only on 61-80) and listens 1.5 s for another car there (aav_io_mux domains.car_on, which reads this topic) - anyone there and it refuses (\"domain 61 already has car 'mppi-1'\"). car_announcer also listens - another car's name here is logged as an error (two cars started at the same moment). /system/parts (each slot's part) comes in step 3, with its messages (Parts, PartSlot) and the parts keeper; the car file's slots came in step 2 (aav_description config/cars/, car_file.py)."
+    sub: [car_announcer, web]
+    note: "Who's who (docs/designs/2026-12-03_digital-twin.md, step 1) - which car this ROS domain holds - name, colour (#rrggbb), kind (REAL_CAR 0, VIRTUAL_CAR 1), domain (its ROS_DOMAIN_ID) and car_file. Latched (reliable, transient local, depth 1), once at start. Only with car_file:= (aav_parts car_announcer; car.launch.py where ego runs, sim.launch.py), so live in no profile yet. Before it starts, the launch checks the domain (cars.py - a real car only on 42, a virtual car only on 61-80) and listens 1.5 s for another car there (aav_io_mux domains.car_on, which reads this topic) - anyone there and it refuses (\"domain 61 already has car 'mppi-1'\"). car_announcer also listens - another car's name here is logged as an error (two cars started at the same moment). /system/parts (each slot's part) came in step 3, with the parts keeper; the car file's slots in step 2 (aav_description config/cars/, car_file.py). The web page reads it - its Parts tab's swap buttons show only on a virtual car."
+  /system/parts:
+    type: aav_interfaces/msg/Parts
+    pub: [car_announcer, parts_keeper]
+    sub: [web]
+    note: "Each slot of this car and the part in it (docs/designs/2026-12-03_digital-twin.md, step 3) - slot, part, source_kind (a SensorSource value, as /system/source announced it), state (LIVE, SWAPPING, FAILED), why, swapped_by, swapped_at, allowed (the parts a swap may pick; empty - not swapped while the car runs). Latched (reliable, transient local, depth 1), again on each change. One publisher, never two - car_announcer from the car file (car_file:=) when no keeper runs (keeper:=false, the default, and always on the real car: every slot LIVE, allowed empty), parts_keeper when it runs (sim.launch.py keeper:=true, a virtual car only). Live in no profile yet: both need car_file:= or keeper:=true. The web page's Parts tab shows it."
   /system/sensor_mux/state:
     type: aav_interfaces/msg/SourceCheck
     pub: [sensor_mux]
@@ -1165,6 +1170,10 @@ services:
     type: std_srvs/srv/SetBool
     server: spine_bridge
     note: The spine ignores drive commands until armed. Refused while /safety/estop is true, and while the safety gate is shut - /safety/output_mux/state not OPEN for the bridge's target (car, bench or sim by its source), or not heard for gate_timeout (1.5 s) - with the reason, starting "the safety gate is shut" (Ben, 24 Oct). Disarming always works. The bench and Ravensim's spine profile arm through arm_when_open (aav_spine), which asks each second until the gate opens. On the car with the CAN spine (actuators:=can), the bench and Ravensim's spine profile; not with role:=sensors.
+  /system/swap_part:
+    type: aav_interfaces/srv/SwapPart
+    server: parts_keeper
+    note: "Swap one slot's part on a virtual car (docs/designs/2026-12-03_digital-twin.md, section 5; sim.launch.py keeper:=true) - slot, part, who; answered at once - accepted, or refused with why (the real car - it restarts with another car file; a slot the keeper doesn't hold; a part not in allowed; a slot already swapping; the part already live). Then the keeper stops the old part's process group (SIGINT, 3 s, SIGTERM, 2 s, SIGKILL), waits at most 5 s for its nodes to leave the graph (never two publishers), starts the new part (ros2 launch of the slot's launch file) and waits at most 10 s for its first message (and, for a /sensors/ slot, its /system/source announcement); /system/parts says SWAPPING, then LIVE or FAILED (the slot stays empty). No safety lock changes - the sensor watchdog holds the car while a sensor is silent, and lets go by itself. The web page's Parts tab calls it (aav_web --parts, web_parts:=); ros2 service call /system/swap_part aav_interfaces/srv/SwapPart \"{slot: gps, part: world, who: ben}\" works too."
   /fromLL:
     type: robot_localization/srv/FromLL
     server: navsat_transform

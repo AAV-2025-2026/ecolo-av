@@ -2,13 +2,13 @@
 
 ## Overview
 
-The team's own ROS message and action types. Everything else uses stock types where it can.
+The team's own ROS message, service and action types. Everything else uses stock types where it can.
 
 ## Subdirectories & Boundaries
 
 | Package | What it holds |
 |---|---|
-| [aav_interfaces](./aav_interfaces/README.md) 20 messages (`VehicleStatus`, `ActuatorState`, `WheelSpeeds`, `SpineOutputs`, `Heartbeat`, `RcSticks`, `ActuatorRaw`, `SteeringCalibration`, `LinkFrame`, `UplinkHealth`, `SensorSource`, `DataSource`, `SourceCheck`, `RoadAhead`, `Trajectory`, `StopPoint`, `Things`, `Thing`, `ThingAhead`, `CarInfo`) and 2 actions (`ScriptedDrive`, `DriveToPoint`) |
+| [aav_interfaces](./aav_interfaces/README.md) 22 messages (`VehicleStatus`, `ActuatorState`, `WheelSpeeds`, `SpineOutputs`, `Heartbeat`, `RcSticks`, `ActuatorRaw`, `SteeringCalibration`, `LinkFrame`, `UplinkHealth`, `SensorSource`, `DataSource`, `SourceCheck`, `RoadAhead`, `Trajectory`, `StopPoint`, `Things`, `Thing`, `ThingAhead`, `CarInfo`, `Parts`, `PartSlot`), 1 service (`SwapPart`) and 2 actions (`ScriptedDrive`, `DriveToPoint`) |
 
 ## Invariants
 
