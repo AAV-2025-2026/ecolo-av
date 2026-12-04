@@ -685,6 +685,15 @@ def test_virtual_cars_side_by_side_run_at_real_time():
     assert fast['real_time_factor'] == 0.0
 
 
+def test_virtual_cars_run_a_slower_clock_the_single_car_keeps_1000():
+    # Every node on sim time wakes for each /clock: virtual cars send clock_hz:=200.
+    assert included(started(SIM, world='road'))['ravensim.launch.py']['clock_hz'] == '1000'
+    assert included(started(SIM, world='road', clock_hz='200'))['ravensim.launch.py'][
+        'clock_hz'] == '200'
+    assert parameters(node(started(RAVENSIM, world='road', clock_hz='200'),
+                           'simulator'))['clock_hz'] == 200.0
+
+
 def test_the_cameras_graphics_pass_through():
     sent = included(started(SIM, world='road', graphics='simple'))['ravensim.launch.py']
     assert sent['graphics'] == 'simple'

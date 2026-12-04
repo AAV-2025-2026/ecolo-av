@@ -403,6 +403,8 @@ bench's argument names:
                       (aav_sim_cameras), no window.
   camera_lockstep:=auto  Ravensim's clock waits for each camera's picture: auto when
                       tools/software_gl.sh draws them (no GPU), true or false
+  clock_hz:=1000      Ravensim's /clock a second; every node on sim time wakes for each.
+                      pixi run virtualcars sends 200: timers step in 5 ms, far less CPU
   graphics:=auto      how much the cameras draw: pretty (grain, a sky, haze, grass blades,
                       the season), simple (plain colours, as Gazebo drew); auto: pretty on
                       a GPU, simple in software. Every test and check pins simple
@@ -849,7 +851,7 @@ def launch_setup(context):
                 esp32_impl=arg('esp32_impl'), esp32_status_port=arg('esp32_status_port'),
                 legacy_impl=vehicle.check_legacy_impl(arg('legacy_impl')),
                 camera_lockstep=arg('camera_lockstep'), graphics=arg('graphics'),
-                real_time_factor=arg('real_time_factor'),
+                real_time_factor=arg('real_time_factor'), clock_hz=arg('clock_hz'),
                 season=arg('season'), sun_time=arg('sun_time')),
         include(context, 'aav_command_mux', 'mux.launch.py', use_sim_time='true',
                 sensor_lock=flag['watchdog'], geofence_lock=flag['geofence']),
@@ -1781,6 +1783,10 @@ def generate_launch_description():
         DeclareLaunchArgument('real_time_factor', default_value='1.0',
                               description="Ravensim's simulated seconds per wall second "
                                           '(1.0; 0: as fast as it can)'),
+        DeclareLaunchArgument('clock_hz', default_value='1000',
+                              description="Ravensim's /clock a second (1000). Every node on "
+                                          'sim time wakes for each one: pixi run virtualcars '
+                                          'sends 200 (timers then step in 5 ms)'),
         DeclareLaunchArgument('graphics', default_value='auto',
                               description='how much the cameras draw: pretty, simple, or '
                                           'auto (pretty on a GPU, simple in software)'),

@@ -19,14 +19,15 @@ Each car is `sim.launch.py setup:=car` with:
 | start | the world's start | `--gap` m (5) to the left of it | n - 1 gaps |
 
 Every car runs at real time with camera lockstep off (`real_time_factor:=1.0`,
-`camera_lockstep:=false`: docs/designs/2026-12-03_digital-twin.md, section 2), through
+`camera_lockstep:=false`: docs/designs/2026-12-03_digital-twin.md, section 2) and a 200 Hz
+clock (`clock_hz:=200`; the single car keeps 1000), through
 `tools/ros.sh --local`, so it never reaches a real car. Watch them with `pixi run world`:
 it puts each car's body into the others' Ravensim. Ctrl-C stops every car (by its own
 process group). Each car's log is in the folder it prints.
 
-Measured 3 Dec on an M4 Max (one car, standing): 6.3 cores and 4.0 GB with cameras, 4.0
-cores and 2.6 GB with --no-cameras. Two cars with cameras and the world sim were too
-much (a planner timed out): use --no-cameras for two cars or more.
+Measured on an M4 Max (one car, standing): 6.3 cores with cameras and 3.8-4.0 without
+on the 1 kHz clock (3 Dec); 2.8 cores and 3.5 GB with cameras, 1.5 cores and 2.3 GB with
+--no-cameras on the 200 Hz one (4 Dec). Two cars with cameras and the world sim fit.
 """
 
 import argparse
@@ -47,6 +48,9 @@ CAR_FILE = ROOT / 'ros/bringup/aav_description/config/cars/virtual.yaml'
 FIRST, LAST = 61, 80          # the virtual cars' domains (design section 2)
 WEB_PORT = 8780               # the single virtual car's page; car n gets 8780 + n
 ESP32_PORT = 8766             # the ESP32 stand-in's page; car n gets 8766 + n
+# /clock a second: every node on sim time wakes for each one, so 1000 (the single car's)
+# cost a virtual car most of its CPU; 200 steps its timers (100 Hz at most) in 5 ms.
+CLOCK_HZ = 200
 MOST = 4                      # the design's limit: the laptop's CPU (Risks)
 # Distinct colours (Sasha Trubetskoy's list), one per car, in order.
 COLOURS = ['#3cb44b', '#e6194b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6',
@@ -126,7 +130,7 @@ def command(car, car_file, world, cameras, extra):
     cmd = ['tools/ros.sh', '--local', 'ros2', 'launch', 'aav_bringup', 'sim.launch.py',
            'setup:=car', f'car_file:={car_file}', f'world:={world}',
            f'web_port:={car.web_port}', f'esp32_status_port:={car.esp32_port}',
-           'camera_lockstep:=false', 'real_time_factor:=1.0']
+           'camera_lockstep:=false', 'real_time_factor:=1.0', f'clock_hz:={CLOCK_HZ}']
     if not cameras:
         cmd += ['cameras:=false', 'perception:=false']
     if car.start is not None:

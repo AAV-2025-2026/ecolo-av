@@ -57,7 +57,7 @@ def test_every_car_runs_local_at_real_time_with_its_own_car_file():
     assert cmd[:2] == ['tools/ros.sh', '--local']
     for arg in ('setup:=car', 'car_file:=/tmp/x.yaml', 'world:=campus', 'web_port:=8782',
                 'esp32_status_port:=8768', 'camera_lockstep:=false', 'real_time_factor:=1.0',
-                'cameras:=false', 'spot:=p4'):
+                'cameras:=false', 'spot:=p4', 'clock_hz:=200'):
         assert arg in cmd, arg
     assert 'cameras:=false' not in vc.command(car, 'x', 'campus', cameras=True, extra=[])
     text = vc.car_file_text(vc.CAR_FILE.read_text(), car)
