@@ -606,7 +606,8 @@ def test_ravensim_runs_the_sensors_only_where_the_world_renders_them():
     assert {'simulator', 'sim_imu'} <= names(actions)
     # The GPS is its part's launch file (the digital twin, step 2), included.
     assert included(actions)['part_gps.launch.py'] == {'gps_part': 'real',
-                                                       'use_sim_time': 'true'}
+                                                       'use_sim_time': 'true',
+                                                       'gps_announce_delay': '0.0'}
     assert not {'sim_radar', 'sim_camera_relay', 'sim_cameras'} & names(actions)
     for world in ('road', 'test_lot'):
         actions = started(RAVENSIM, world=world)
@@ -1160,7 +1161,8 @@ def test_a_car_file_announces_a_virtual_car_on_its_own_domain(tmp_path, monkeypa
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
     path = a_car_file(tmp_path)
     actions = started(SIM, car_file=path)
-    assert parameters(node(actions, 'car_announcer')) == {'car_file': path}
+    # It says the parts too (/system/parts), no keeper running (step 3).
+    assert parameters(node(actions, 'car_announcer')) == {'car_file': path, 'parts': True}
     assert asked == [61]
     monkeypatch.setattr(domains, 'car_on', lambda domain: 'mpc-1')
     with pytest.raises(ValueError, match="domain 61 already has car 'mpc-1'"):

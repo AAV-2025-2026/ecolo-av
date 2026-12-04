@@ -49,20 +49,33 @@ def start(*extra):
 
 
 def stop(launch):
-    """Stop the launch by its process group: SIGINT, then SIGKILL after 30 s."""
-    if launch.poll() is None:
-        os.killpg(launch.pid, signal.SIGINT)
+    """
+    Stop the launch's whole process group: SIGINT, then SIGKILL after 30 s.
+
+    Always the group, even when the launch itself has ended: a launch that fails part way
+    leaves the nodes it started behind, in its group.
+    """
+    def signal_group(number):
         try:
-            launch.wait(30)
-        except subprocess.TimeoutExpired:
-            os.killpg(launch.pid, signal.SIGKILL)
-            launch.wait()
+            os.killpg(launch.pid, number)
+        except ProcessLookupError:
+            pass
+
+    signal_group(signal.SIGINT)
+    try:
+        launch.wait(30)
+    except subprocess.TimeoutExpired:
+        pass
+    time.sleep(2.0)
+    signal_group(signal.SIGKILL)
+    launch.wait()
 
 
 class Watch:
     """What the test hears: /system/parts, the watchdog, the output gate."""
 
-    def __init__(self):
+    def __init__(self, launch):
+        self.launch = launch
         self.node = rclpy.create_node('parts_keeper_test')
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -99,6 +112,8 @@ class Watch:
             rclpy.spin_once(self.node, timeout_sec=0.05)
             if test():
                 return
+            if self.launch.poll() is not None:
+                raise AssertionError(f'{what}: the launch ended ({self.launch.returncode})')
         raise AssertionError(f'{what}: gps {self.gps_states}, watchdog {self.watchdog!r}, '
                              f'gate {sorted(self.gates)}')
 
@@ -136,7 +151,7 @@ def settle(watch, seconds):
 def test_swap_gps_from_real_to_world_pauses_then_goes_on(ros):
     launch = start()
     try:
-        watch = Watch()
+        watch = Watch(launch)
         watch.wait_for(lambda: watch.gps_is(PartSlot.LIVE, 'real'), START_WITHIN,
                        'gps real LIVE at the start')
         watch.wait_for(lambda: watch.watchdog and gps_fine(watch.watchdog)
@@ -179,7 +194,7 @@ def test_swap_gps_from_real_to_world_pauses_then_goes_on(ros):
 def test_a_late_announcement_fails_the_slot_and_latches_nothing(ros):
     launch = start('gps_announce_delay:=30.0')
     try:
-        watch = Watch()
+        watch = Watch(launch)
         watch.wait_for(lambda: watch.gps is not None, START_WITHIN, '/system/parts')
         watch.wait_for(lambda: watch.gps_is(PartSlot.FAILED, 'real'), 30, 'gps FAILED')
         assert 'no announcement on /system/source' in watch.gps.why, watch.gps.why

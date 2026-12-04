@@ -14,7 +14,8 @@
   <exec_depend>aav_command_mux</exec_depend>
   <exec_depend>aav_self_test_rs</exec_depend>
   <exec_depend>aav_io_mux</exec_depend>
-  <exec_depend>aav_parts</exec_depend>   <!-- car_announcer, with car_file:= -->
+  <exec_depend>aav_parts</exec_depend>   <!-- car_announcer, with car_file:=; parts_keeper, keeper:= -->
+  <exec_depend>aav_run_info</exec_depend>   <!-- run_info, which sim.launch.py always starts -->
   <exec_depend>aav_ego</exec_depend>
   <exec_depend>aav_teleop</exec_depend>
   <exec_depend>aav_scripted</exec_depend>
@@ -39,6 +40,7 @@
   <exec_depend>aav_lane_geometry</exec_depend>
   <exec_depend>aav_lane_finder</exec_depend>
   <exec_depend>aav_safety</exec_depend>
+  <exec_depend>aav_watchdog_rs</exec_depend>   <!-- sensor_watchdog, the default (watchdog_impl:=rust) -->
   <exec_depend>imu_filter_madgwick</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>launch</exec_depend>
