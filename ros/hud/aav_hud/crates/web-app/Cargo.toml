@@ -17,8 +17,17 @@ ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env"]
 [dependencies]
 anyhow = "1"
 # The web server (Ben, 26 Nov: "stick with axum unless the graphing becomes an issue").
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "ws"] }
+# --views: the built views (/views/) and the campus model's files (/views/assets/), gzipped
+# with Cache-Control (the digital twin, step 8).
+tower-http = { version = "0.6", features = ["fs", "compression-gzip", "set-header"] }
+# The layers round each folder; the tests ask the router directly (tower's oneshot).
+tower = { version = "0.5", features = ["util"] }
+# The views' frames on /ws/views, shared with the browser's side (aav_web_views).
+views-wire = { path = "../views-wire" }
+# The voxels' cloud read by field name (views_ros.rs).
+cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"

@@ -6,6 +6,7 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py profile:=virtual esp32:=ws://127.0.0.1:8766/ws
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
+  ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
 
 drive: the Drive tab (the hardware panel's buttons through twist_mux's buttons slot, 45, and
 its E-STOP), off by default: on the car it stays off until the team says so (D1); the
@@ -15,12 +16,18 @@ parts: the Parts tab's swap buttons (/system/swap_part, the parts keeper's), off
 default; only on a virtual car (the real car's Parts tab is read only, whatever this says).
 sim.launch.py passes web_parts:= (with keeper:=true, on) and web_port:= (port).
 
+views: the Views tab (the digital twin, step 8), off by default (empty): the folder
+pixi run web-views built (dist/, copied to the Orin's ~/aav/web-views/ with --to-orin);
+views_assets: the campus model's files for it (maps/campus). Read only: /ws/views.
+
 Three tabs: CAR (each sensor and actuator), HOPS (what ROS asked, what CORTEX wrote, what
 the ESP32 got, 60 s graphs) and ROS (every topic against docs/interfaces.yaml for the
 profile, as pixi run check). Topic names: hw_panel's built-in defaults (its subscriptions).
 esp32: the ESP32's WebSocket of status lines (the board's, or the virtual car's sim_esp32).
 Design: docs/designs/2026-11-27_web-screens.md.
 """
+
+import os
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
@@ -38,6 +45,10 @@ def web_node(context):
         arguments.append('--drive')
     if arg('parts').lower() == 'true':
         arguments.append('--parts')
+    if arg('views'):
+        arguments += ['--views', os.path.expanduser(arg('views'))]
+        if arg('views_assets'):
+            arguments += ['--views-assets', os.path.expanduser(arg('views_assets'))]
     return [Node(
         package='aav_hud',
         executable='aav_web',
@@ -67,6 +78,12 @@ def generate_launch_description():
         DeclareLaunchArgument('parts', default_value='false',
                               description="true: the Parts tab's swap buttons ask the parts "
                                           'keeper (/system/swap_part), on a virtual car only'),
+        DeclareLaunchArgument('views', default_value='',
+                              description='The Views tab: the folder pixi run web-views '
+                                          'built (dist/). Empty: off'),
+        DeclareLaunchArgument('views_assets', default_value='',
+                              description="The Views tab's campus model (maps/campus): "
+                                          'chunks, lanes, meshes. Empty: none'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=web_node),
     ])

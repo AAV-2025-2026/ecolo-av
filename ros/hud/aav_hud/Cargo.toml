@@ -19,6 +19,8 @@ resolver = "2"
 #   ESP32's status lines. hw_panel, the map and the web page share it.
 # web-app: the Orin's web page, binary `aav_web`: read only, no raylib (the Orin runs no
 #   graphics). `cargo test -p web-app --no-default-features`.
+# views-wire: the frames on aav_web's /ws/views, shared with the views in a browser
+#   (aav_web_views, wasm). No ROS: `cargo test -p views-wire`.
 # panel-app: the hardware panel, binary `hw_panel`, built like hud-app:
 #   `cargo run -p panel-app --no-default-features -- --demo`
 members = [
@@ -32,6 +34,7 @@ members = [
   "crates/panel-feed",
   "crates/panel-app",
   "crates/web-app",
+  "crates/views-wire",
 ]
 
 [workspace.package]
