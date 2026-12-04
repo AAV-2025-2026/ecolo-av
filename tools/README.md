@@ -110,6 +110,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `sim_cameras.sh` | our simulator's cameras (Bevy, offscreen): the timing check, `--bench`, `--save`; `--ros` publishes the camera topics, here only | `sim-cameras` |
 | `screen.sh` | one of the four raylib screens, live or with pretend data (`--demo`) | `hud`, `map`, `debug-hud`, `hw-panel` |
 | `screens.py` | the screens for whichever car runs (wrap-up step 5): the world view, the HUD and the map window, each in its own process group; `--sim` (every window `tools/ros.sh --local`), `--car` (listen only: no HUD, the map with `hardware:=false`), or it asks `/system/source` (`jacks.py`'s check); `--only`, `--print`. Ctrl-C or one window closing stops all (`dry_run.py`'s start and stop) | `screens` |
+| `virtual_cars.py` | virtual cars side by side (the digital twin, step 5): one `sim.launch.py setup:=car` per follower, each on a free domain in 61-80 (`free_domain`), its own car file (name, colour, follower), web page 8780 + n, the ESP32 stand-in's page 8766 + n, real time, camera lockstep off, 5 m apart; each through `tools/ros.sh --local` in its own process group; Ctrl-C stops them all (`tests/test_virtual_cars.py`) | `virtualcars` |
 | `ravensim.sh` | watch the virtual car: the world view (`dev_window.sh --live`) on the one running here, no simulator of its own (26 Nov); a `name:=value` is refused (it goes to `virtualcar`) | `ravensim` |
 | `barrier_watch.py` | the MPC's barriers (always on): one drive past a ghost in Ravensim with `mppi_lag` (no barrier) or with the barrier; our navigation view from above, one line of result, a CSV in `/tmp/aav-barrier-watch/`; `--side-by-side`, `--headless` ([Barriers](../ros/drivers/aav_mpc_lag/README.md#barriers)). The maths: `barrier_run.py` (no ROS, tested) | `barrier-watch` |
 | `dry_run.py` | the dry run (TODO 273): Ravensim (`world:=proving_ground nav:=true faults:=true sim_speed:=3 esp32:=true esp32_loop:=pi start_x:=-180`), its picture (the developer window), the hardware panel and the test ladder's window, each in its own process group: the three screens; `--nav`, `--debug`, `--no-panel`, `--no-picture`; Ctrl-C stops them all. The ladder's runs attach to it; `ladder all --sim` opens its simulator and picture when none is open (`session_parts`, `open_parts`, `close`). Its notes go to `/tmp/aav-dry-run/domain-<id>/` | `dry-run` |
@@ -225,7 +226,7 @@ Each lands outside git, checksum pinned where the script says.
 
 ## Invariants
 
-- **Stand-ins stay local.** turtle, sim, bench, view, demo, ravensim, dry-run, jacks, barrier-watch and their checks run through
+- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch and their checks run through
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
 - **A family's script lists its choices** when run with no word or a wrong one, and
