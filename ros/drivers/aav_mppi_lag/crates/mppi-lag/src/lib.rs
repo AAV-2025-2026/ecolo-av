@@ -62,7 +62,7 @@ pub mod shared;
 pub mod smoothing;
 pub mod trajectory;
 
-pub use age::{Arrival, Stale};
+pub use age::{Arrival, Freshness, Stale};
 /// The shared car model crate (its `ActuatorConfig`, and spine-core's `SpeedLoopProfile`).
 #[cfg(feature = "shared")]
 pub use car_model;
