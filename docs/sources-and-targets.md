@@ -63,6 +63,34 @@ Evidence and doubt:
 | A node on `/system/source` whose announcement hasn't arrived | doubt; evidence once it lasts 5 s and the start-up grace has passed | the graph can show it before its message (up to 30 ms across processes, measured 24 Oct); the message may say SIM |
 | An announcement whose node isn't in the graph yet | counts at once (for up to 10 s) | the message can come first; only once its node has been seen and gone is it forgotten |
 
+## The real car on its stands: `target:=stands` (step 6)
+
+The digital twin's step 6 (`designs/2026-12-03_digital-twin.md`). Off by default:
+without `target:=stands` the car behaves exactly as before.
+
+| | `target:=car` | `target:=stands` |
+|---|---|---|
+| Sources it takes | REAL | REAL, and **STANDS** (4) on the car file's `stands: true` topics only |
+| Its commands go to | `/control/car/actuator_cmd` | the same: the real car |
+| Also needs | nothing | the interlock: `/safety/stands`, a 10 Hz heartbeat from `stands_publisher:=` |
+
+The interlock:
+
+| `/safety/stands` | Gate |
+|---|---|
+| no node named (`stands_publisher` empty, the default) | WAIT, for ever |
+| not heard yet | WAIT |
+| `true`, under 0.3 s old, from the named node alone | open (if everything else is) |
+| `false`; silent 0.3 s; a second publisher | **STOP**, latched: "STANDS data while off the stands" |
+
+```sh
+pixi run car orin car_file:=ros/bringup/aav_description/config/cars/real.yaml \
+    target:=stands stands_publisher:=<the hardware's node>
+```
+
+STANDS is never REAL: on `target:=car` (and everywhere else) a STANDS announcement is
+evidence, a STOP. Who publishes `/safety/stands` is the hardware lead's choice (DQ1).
+
 ## Arming waits for OPEN
 
 Until the gate is `OPEN`, `spine_bridge` gets no commands, so an armed spine's 100 ms

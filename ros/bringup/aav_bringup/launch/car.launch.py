@@ -35,6 +35,15 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            /system/car; elsewhere only the domain is checked. Its
                            slots (step 2; config/cars/real.yaml) set tracker, ndt_ekf,
                            imu, gps and lidar under those typed by hand)
+      [target:=car]       (stands: the real car on its stands, the digital twin, step 6.
+                           The output mux still sends to /control/car/actuator_cmd, and
+                           takes REAL, and STANDS on the car file's stands: true slots'
+                           topics only; it waits for the interlock, /safety/stands, from
+                           stands_publisher:= alone (empty, the default until the hardware
+                           lead names it: nothing trusted, the gate stays at WAIT). false,
+                           0.3 s of silence or a second publisher: STOP, latched. Untested
+                           on the car. car: exactly as before)
+      [stands_publisher:=] (target:=stands only: the node publishing /safety/stands)
       [imu:=true]         (false: no IMU driver anywhere, whatever the machine file says)
       [tracker:=mppi_lag] (the path follower: mppi_lag only on the car)
       [joy_teleop:=stock]  (ackermann: a challenger, 1 Dec, untested on the car: our
@@ -490,6 +499,30 @@ def watches_behind(settings):
 
 
 POSE_SOURCES = ('gps', 'ndt')
+# target:= on the car: the output mux's target. stands: the car on its stands (step 6).
+CAR_TARGETS = ('car', 'stands')
+
+
+def check_car_target(word):
+    """Return target:= checked: car (today's) or stands (the real car on its stands)."""
+    word = word.strip().lower()
+    if word not in CAR_TARGETS:
+        raise ValueError(f'target:={word}: the car takes car or stands')
+    return word
+
+
+def io_mux_arguments(target, car, stands_publisher, io_mux_impl):
+    """
+    Return the arguments for io_mux.launch.py on the car.
+
+    target car: exactly as before. target stands: STANDS only on the car file's stands:
+    true slots' topics (none without a car file), and the interlock's one publisher.
+    """
+    args = {'target': target, 'source': 'real', 'io_mux_impl': io_mux_impl}
+    if target == 'stands':
+        args['stands_topics'] = ','.join(car_files.stands_topics(car)) if car else ''
+        args['stands_publisher'] = stands_publisher.strip()
+    return args
 
 
 def check_pose_source(word):
@@ -550,6 +583,7 @@ def launch_setup(context):
     the_car = apply_car_file(context, car_file)
     if the_car is not None:
         get_logger('car.launch.py').info(car_files.describe(the_car))
+    mux_target = check_car_target(arg('target'))
     # The car has no trial followers: mppi_lag only (the champion).
     tracker = vehicle.check_tracker(arg('tracker'))
     if tracker != vehicle.DEFAULT_TRACKER:
@@ -716,8 +750,10 @@ def launch_setup(context):
         # Next to ego: the sensor mux and the output mux. The real backends (spine_bridge,
         # legacy_uart_bridge, on any machine) read only /control/car/actuator_cmd, which
         # carries ego's commands only while every source on the network is REAL.
-        actions.append(include('aav_io_mux', 'io_mux.launch.py', target='car', source='real',
-                               io_mux_impl=impls['io_mux_impl']))
+        # target:=stands (the car on its stands) still sends to /control/car/actuator_cmd.
+        actions.append(include('aav_io_mux', 'io_mux.launch.py', **io_mux_arguments(
+            mux_target, the_car, arg('stands_publisher'),
+            impls['io_mux_impl'])))
         if car_file:
             actions.append(Node(package='aav_parts', executable='car_announcer',
                                 name='car_announcer',
@@ -932,6 +968,13 @@ def generate_launch_description():
                               description='a car file (the digital twin): check the domain '
                                           '(42) and say who this car is on /system/car; '
                                           'empty: neither, as before'),
+        DeclareLaunchArgument('target', default_value='car',
+                              description="the output mux's target: car, or stands (the real "
+                                          'car on its stands: STANDS on the stands slots of '
+                                          'the car file, and the /safety/stands interlock)'),
+        DeclareLaunchArgument('stands_publisher', default_value='',
+                              description='target:=stands only: the one node trusted on '
+                                          '/safety/stands (empty: none, the gate waits)'),
         DeclareLaunchArgument('max_speed', default_value='',
                               description='m/s: cap ego below config/ego.yaml (a first drive on '
                                           'stands: max_speed:=0.3); empty keeps ego.yaml'),

@@ -27,7 +27,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
-# /system/source: what the bag plays (aav_interfaces/SensorSource REPLAY = 3).
+# /system/source: what the bag plays (aav_interfaces/SensorSource REPLAY = 3). A bag of the
+# car on its stands is announced REPLAY too, never STANDS (4): STANDS is live data only.
 REPLAYED = (('odometry', '/vehicle/odom'), ('imu', '/sensors/imu/data_raw'),
             ('gps', '/sensors/gps/fix'))
 ANNOUNCEMENT = ('{announcer: replay_source, sensors: ['

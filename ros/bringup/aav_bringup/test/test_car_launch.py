@@ -1011,3 +1011,58 @@ def test_a_car_file_refuses_a_domain_with_a_car(tmp_path, monkeypatch):
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
     with pytest.raises(ValueError, match="domain 42 already has car 'orin'"):
         started(CAR, machine='orin', car_file=a_car_file(tmp_path))
+
+
+# The real car on its stands (the digital twin, step 6): target:=stands.
+def test_the_car_target_is_car_by_default_and_unchanged():
+    sent = included(started(CAR, machine='orin'))
+    assert sent['io_mux.launch.py'] == {'target': 'car', 'source': 'real', 'io_mux_impl': 'rust'}
+
+
+def test_target_stands_takes_its_topics_from_the_car_file(monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    real = os.path.join(get_package_share_directory('aav_description'), 'config', 'cars',
+                        'real.yaml')
+    sent = included(started(CAR, machine='orin', target='stands', car_file=real,
+                            stands_publisher='interlock'))
+    assert sent['io_mux.launch.py'] == {
+        'target': 'stands', 'source': 'real', 'io_mux_impl': 'rust',
+        'stands_topics': '/sensors/imu/data_raw,/sensors/gps/fix,/sensors/lidar/points',
+        'stands_publisher': 'interlock'}
+
+
+def test_target_stands_without_a_car_file_takes_stands_nowhere_and_trusts_nobody():
+    sent = included(started(CAR, machine='orin', target='stands'))
+    assert sent['io_mux.launch.py']['stands_topics'] == ''
+    assert sent['io_mux.launch.py']['stands_publisher'] == ''
+
+
+def test_the_car_refuses_any_other_target():
+    for bad in ('sim', 'bench', 'stand'):
+        with pytest.raises(ValueError, match='the car takes car or stands'):
+            started(CAR, machine='orin', target=bad)
+
+
+def mux_parameters(**args):
+    """Each mux io_mux.launch.py would start, and its parameters."""
+    io_mux = load('aav_io_mux', 'io_mux.launch.py')
+    context = context_for(io_mux, **args)
+    found = {}
+    for a in io_mux.launch_setup(context):
+        params = evaluate_parameters(context, a._Node__parameters)
+        found[a.node_executable] = dict(kv for p in params for kv in p.items())
+    return found
+
+
+def test_the_muxes_get_the_stands_rules_for_target_stands_only():
+    car = mux_parameters(target='car', stands_topics='/sensors/imu/data_raw',
+                         stands_publisher='interlock')
+    assert car == {'sensor_mux': {'source': 'real'},
+                   'output_mux': {'target': 'car', 'screens': ''}}
+    stands = mux_parameters(target='stands', stands_topics='/sensors/imu/data_raw',
+                            stands_publisher='interlock')
+    assert stands == {
+        'sensor_mux': {'source': 'real', 'stands_topics': '/sensors/imu/data_raw'},
+        'output_mux': {'target': 'stands', 'screens': '',
+                       'stands_topics': '/sensors/imu/data_raw',
+                       'stands_publisher': 'interlock'}}
