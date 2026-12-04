@@ -269,3 +269,29 @@ Ideas, each with what it proves:
 | Position wrong | `sim-fault gps drift`; replay a bag | - | `/localization/health`; record and replay |
 | Speed overshoots | `actuator-test hold --sim` | `bench speed_loop:=...` | rung 3's `hold` |
 | A stop too late | `sim-check --ghost` | `bench-check --geofence` | rung 2's `brake`; the Kar-Tech stop |
+
+## 14. The digital twin: every car on one campus
+
+Every car, real or virtual, is the same stack in its own ROS domain
+([the design](designs/2026-12-03_digital-twin.md)). The real car is on 42; virtual cars on 61-80.
+
+| To | Run | You see |
+|---|---|---|
+| Watch every car | `pixi run world` | each car in its colour, name and domain; **Attach** lights up its lidar, voxels and follow camera. The real car: watch only |
+| Two algorithms, head to head | `pixi run virtualcars mppi_lag mpc_lag_rs --goal X,Y,YAW` | two whole cars; each one's lidar sees the other's body |
+| Swap a virtual car's part | its web page (`:8780 + n`), **Parts** tab; or `/system/swap_part` | `gps: real → world`: the car pauses about 2 s, then goes on |
+| The views in a browser | `pixi run web-views`, then `aav_web --views` | the **Views** tab: the world, the lidar (grey still, orange moving), the map |
+| A real sky | `sun_time:=2026-12-21T15:30` with `graphics:=pretty` | the sun where it really is over Carleton then |
+
+**Who is who:** each car says its name, colour, kind and domain on `/system/car`, from its car
+file (`config/cars/real.yaml`, `virtual.yaml`). A wrong domain refuses to start.
+
+**The car on stands, thinking it's on the campus** (`car.launch.py stands_twin:=true`): real
+camera, lidar (within 4 m) and motors; position, IMU and GPS from a twin on the campus;
+`target:=stands`. Checked in the simulator only: the gate waits for the stands switch on
+`/safety/stands`, which the hardware lead chooses. Until then it never opens.
+
+| Cost (one virtual car, M4 Max, standing) | CPU | Memory |
+|---|---|---|
+| with cameras | 2.8 cores | 3.5 GB |
+| `--no-cameras` | 1.5 cores | 2.3 GB |
