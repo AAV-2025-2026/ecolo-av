@@ -224,3 +224,17 @@ def test_lanes_yaml_keeps_each_stop_line_and_its_way():
     stops = [{'x': 45.5123, 'y': 0.0, 'heading': 0.123456, 'road': 'East',
               'right': (45.5, -3.5), 'left': (45.5, 3.5), 'sign': (45.5, -4.5, math.pi)}]
     assert c.lane_stops(stops) == [{'x': 45.51, 'y': 0.0, 'heading': 0.1235, 'road': 'East'}]
+
+
+def test_to_orin_copies_what_the_stands_model_reads(tmp_path):
+    with pytest.raises(FileNotFoundError, match='pixi run campus'):
+        c.orin_copy(tmp_path, 'orin')
+    (tmp_path / 'campus.sdf').write_text('<sdf/>')
+    (tmp_path / 'place.yaml').write_text('start: {}')
+    (tmp_path / 'meshes').mkdir()
+    (tmp_path / 'textures').mkdir()
+    mkdir, scp = c.orin_copy(tmp_path, 'orin')
+    assert mkdir == ['ssh', 'orin', 'mkdir -p aav/maps/campus']
+    assert scp[:3] == ['scp', '-q', '-r'] and scp[-1] == 'orin:aav/maps/campus/'
+    assert [Path(p).name for p in scp[3:-1]] == ['campus.sdf', 'place.yaml', 'meshes',
+                                                 'textures']

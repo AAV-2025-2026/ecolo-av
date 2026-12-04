@@ -5,6 +5,8 @@ Carleton's campus for Ravensim, our costmap and NDT, from OpenStreetMap.
     pixi run campus              download the map if it's missing, then build maps/campus/
     pixi run campus --osm FILE   build from another .osm (tools/get_carla_osm.sh makes one)
     pixi run sim world:=campus   drive on it
+    pixi run campus --to-orin [HOST]   copy the world to the Orin's ~/aav/maps/campus/
+                                 (the stands model, aav_stands; builds it first if missing)
 
 It makes, in maps/campus/ (not in git; this tool makes it again):
 
@@ -1093,12 +1095,44 @@ def box_round(around=CARLETON):
     return (-west, -south, east, north)
 
 
+# What the stands model (aav_stands) reads on the Orin, and where it is copied to.
+ORIN_HOST = 'aav-orin'
+ORIN_FOLDER = 'aav/maps/campus'
+ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures')
+
+
+def orin_copy(out: Path, host: str):
+    """Return the commands that copy the world in `out` to `host`'s ~/aav/maps/campus/."""
+    missing = [part for part in ORIN_PARTS if not (out / part).exists()]
+    if missing:
+        raise FileNotFoundError(f'{out}: no {", ".join(missing)}: build it first '
+                                '(pixi run campus)')
+    return [['ssh', host, f'mkdir -p {ORIN_FOLDER}'],
+            ['scp', '-q', '-r', *[str(out / part) for part in ORIN_PARTS],
+             f'{host}:{ORIN_FOLDER}/']]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build Carleton's world from OpenStreetMap.")
     parser.add_argument('--osm', type=Path, default=OSM, help=f'default {OSM}')
     parser.add_argument('--out', type=Path, default=OUT, help=f'default {OUT}')
     parser.add_argument('--ndt-out', type=Path, default=NDT_OUT, help=f'default {NDT_OUT}')
+    parser.add_argument('--to-orin', nargs='?', const=ORIN_HOST, metavar='HOST',
+                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model '
+                             f'(default host {ORIN_HOST}); builds it first if missing')
     args = parser.parse_args()
+    if args.to_orin:
+        if not (args.out / 'campus.sdf').exists():
+            build_world(args)
+        for command in orin_copy(args.out, args.to_orin):
+            subprocess.run(command, check=True)
+        print(f'campus: copied to {args.to_orin}:~/{ORIN_FOLDER}/ (aav_stands stands.yaml)')
+        return
+    build_world(args)
+
+
+def build_world(args):
+    """Build maps/campus/ (or --out) from the OpenStreetMap file."""
     if not args.osm.exists():
         subprocess.run([str(ROOT / 'tools' / 'get_carla_osm.sh')], check=True)
     datum_list = yaml.safe_load(NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']
