@@ -351,7 +351,7 @@ SwapPart.srv:  string slot, string part, string who  ---  bool accepted, string 
                                 GET /views/assets/   map chunks, lanes, the campus model
                     │
   laptop browser: the Views tab = an iframe of /views/
-     one Bevy app (wasm32, WebGL2, one thread): three windows on #world, #lidar, #map
+     one Bevy app (wasm32, WebGL2, one thread): one canvas #views, three viewports (the spike)
 ```
 
 * **ROS stays on the Orin.** The browser has no DDS; `aav_web` is the only reader. Today the page
@@ -374,9 +374,23 @@ SwapPart.srv:  string slot, string part, string who  ---  bool accepted, string 
 * **WebGL2**, not WebGPU: Safari's WebGPU is newer and less tested with Bevy.
 * **One thread:** in its `web` feature, `world-view` reads no files and uses no `rayon`; no
   `SharedArrayBuffer`, so no special page headers.
-* **One app, three canvases** (`bevy_window`'s `Window.canvas`). If several windows on one WebGL2
-  page don't work (the spike decides), the fallback is **one canvas, `#views`, with three cameras on
-  three viewports**: only `aav_web_views/src/main.rs` and `index.html` change.
+* ~~One app, three canvases~~ **One app, one canvas `#views`, three cameras on three viewports**
+  (the spike's answer, below).
+
+**The spike (3 Dec):** one Bevy 0.20.1 app, a spinning cube, built for `wasm32-unknown-unknown`
+(Rust 1.98, wasm-bindgen 0.2.130), served locally.
+
+| Try | Safari 27.2 (macOS, Metal) | Chrome 158 (headless shell, ANGLE on Metal) |
+|---|---|---|
+| one window on canvas `#a` | draws | draws |
+| a second `Window` entity on canvas `#b`, its own camera | **panics** as the second window is made: `bevy_render` `view/window/mod.rs:503`, "Fallback system failed to choose present mode ... Options: []" | the same panic |
+| the fallback: one canvas, two cameras on two viewports | draws both | draws both |
+
+Why: wgpu's WebGL2 backend ties the adapter to the first canvas's GL context, so a second
+canvas's surface offers no present modes. It is wgpu's, not a browser's. **Decided: the fallback**,
+one canvas `#views` with three viewports (world, lidar, map); built so in step 8. Pictures:
+`~/aav-tests/2026-12-twin-8/spike-*.png` (Ben's MacBook, not in git). Safari draws only while its
+window is in front (a background window gets no animation frames).
 * Read only, like the page today; the views send nothing back.
 
 ---
