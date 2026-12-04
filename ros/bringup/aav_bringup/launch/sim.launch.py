@@ -379,6 +379,13 @@ bench's argument names:
                       speed_wheels:=front: the odometry reads the front wheels, as today's
                       car, so 0 on stands; free_wheel_mass:=20: kg the motor moves there
                       (vehicle.yaml free_wheel_mass, a guess; the bridge's pi loop reads it too)
+  stands_twin:=true stands_publisher:=<node>  the virtual check of the stands model (the
+                      digital twin, step 7; aav_stands): this car stands on its stands and
+                      plays the real one, its wheels and lidar feeding the stands model,
+                      which drives a twin on this world; the output mux's target is stands
+                      (STANDS on every topic this car announces, and the interlock from
+                      stands_publisher). NDT and lidar odometry off. Needs esp32:=false
+                      spine:=false faults:=false. tools/stands_check.py drives it (CUJ 4)
   lag_scale:=2        the actuator model's throttle, brake and steering lags twice
                       vehicle.yaml's, while every driver still reads vehicle.yaml: how a
                       follower copes with a car slower than it was told (1.0: as written)
@@ -411,7 +418,7 @@ import os
 from aav_description import car_file as car_files, cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
                                       DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE)
-from aav_sim_models import worlds
+from aav_sim_models import sources, worlds
 from aav_spine import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
@@ -525,6 +532,28 @@ def package_found(package):
     except PackageNotFoundError:
         return False
     return True
+
+
+def stands_check_topics(real_car):
+    """
+    Return the topics STANDS may come on in the virtual stands check (stands_twin:=true).
+
+    The real car file's stands slots, and everything sim_adapter announces: there the
+    simulator's car on its stands plays the real car, so its wheels and cameras are
+    STANDS too (on the real car they are REAL).
+    """
+    everything = (sources.VEHICLE + sources.ALWAYS + sources.RENDERED + [sources.LIDAR])
+    topics = car_files.stands_topics(real_car) + [t for _, t in everything]
+    return ','.join(dict.fromkeys(topics))
+
+
+def check_stands_twin(ndt, ndt_ekf, pose_ndt, kiss_icp):
+    """Refuse NDT and lidar odometry with the stands model: its near lidar is a garage."""
+    asked = [n for n, on in (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
+                             ('pose_source:=ndt', pose_ndt), ('kiss_icp', kiss_icp)) if on]
+    if asked:
+        raise ValueError(f'stands_twin:=true with {", ".join(asked)}: the stands model runs '
+                         'without NDT or lidar odometry')
 
 
 def include(context, package, launch_file, **args):
@@ -693,6 +722,12 @@ def launch_setup(context):
     # kiss_ekf: ekf_local takes KISS-ICP's twist, so KISS-ICP runs too.
     kiss_ekf = arg('kiss_ekf').lower() == 'true'
     kiss_icp = arg('kiss_icp').lower() == 'true' or kiss_ekf
+    # The virtual check of the stands model (the digital twin, step 7): this car on its
+    # stands plays the real one, and the stands model drives a twin on the campus.
+    stands_twin = arg('stands_twin').lower() == 'true'
+    if stands_twin:
+        check_stands_twin(arg('ndt').lower() == 'true', ndt_ekf_given, pose_ndt, kiss_icp)
+        ndt_ekf_given = 'false'
     models_share = FindPackageShare('aav_sim_models').perform(context)
     simulator = worlds.check_simulator(arg('simulator'))
     world_path = worlds.world_file(models_share, world)
@@ -799,6 +834,7 @@ def launch_setup(context):
                 lag_scale=arg('lag_scale'), actuators=arg('actuators'),
                 wheel_noise=arg('wheel_noise'), wheel_slip=arg('wheel_slip'),
                 on_stands=arg('on_stands'), speed_wheels=arg('speed_wheels'),
+                stands_twin=str(stands_twin).lower(),
                 free_wheel_mass=arg('free_wheel_mass'),
                 noise_seed=arg('noise_seed'),
                 faults=flag['faults'],
@@ -827,7 +863,12 @@ def launch_setup(context):
                 speed_loop=model_loop),
         # ego's commands go to Ravensim (sim_adapter, or spine_bridge with spine:=true)
         # only while every source is SIM (aav_io_mux).
-        include(context, 'aav_io_mux', 'io_mux.launch.py', target='sim', source='sim',
+        include(context, 'aav_io_mux', 'io_mux.launch.py',
+                **({'target': 'stands', 'source': '',
+                    'stands_topics': stands_check_topics(
+                        car_files.load(car_files.default_path('real'))),
+                    'stands_publisher': arg('stands_publisher').strip()}
+                   if stands_twin else {'target': 'sim', 'source': 'sim'}),
                 io_mux_impl=vehicle.check_io_mux_impl(arg('io_mux_impl')),
                 **({'screens': arg('watch_screens')} if arg('watch_screens') else {})),
         include(context, 'aav_scripted', 'scripted.launch.py', use_sim_time='true'),
@@ -1110,6 +1151,12 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
+    if stands_twin:
+        # The stands model on this car's wheels, on the simulated clock, from where this
+        # car stands; its far points from this world.
+        actions.append(include(context, 'aav_stands', 'stands.launch.py', use_sim_time='true',
+                               world=world_path, start_x=start_x, start_y=start_y,
+                               start_yaw=start_yaw))
     if keeper:
         # Last: the included launches have left their keeper slots' arguments by now.
         actions.append(OpaqueFunction(function=keeper_node,
@@ -1277,6 +1324,13 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
+        DeclareLaunchArgument('stands_twin', default_value='false',
+                              description='true: the virtual check of the stands model '
+                                          '(aav_stands): this car on its stands plays the real '
+                                          'one; the output mux target stands'),
+        DeclareLaunchArgument('stands_publisher', default_value='',
+                              description='stands_twin only: the one node trusted on '
+                                          '/safety/stands (a test node, tools/stands_check.py)'),
         DeclareLaunchArgument('on_stands', default_value='false',
                               description="true: Ravensim's car starts on stands: the wheels "
                                           'spin, the car stays put (pixi run jacks)'),

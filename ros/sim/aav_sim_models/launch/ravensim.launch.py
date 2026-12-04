@@ -92,6 +92,13 @@ roof lidar's cloud through sim_lidar_relay (the simulator's /sensors/lidar/point
 to /vehicle/sim/lidar/points), so fault.camera and fault.lidar can freeze or stop them
 (faults.py); the other sensors' faults work without it.
 
+stands_twin:=true: the virtual check of the stands model (aav_stands, the digital twin,
+step 7): this car stands on its stands and plays the real one. Its body's truth, IMU and
+GPS move to /vehicle/sim/body/*, its lidar to /sensors/lidar/points_raw; sim_imu and
+sim_gps aren't started here (aav_stands' stands.launch.py starts them on the twin's);
+sim_adapter takes /control/car/actuator_cmd (the output mux's target stands) and
+announces everything STANDS. Not with spine, esp32 or faults.
+
 obstacle:=true puts the bench's 1 m box in the car's lane, 15 m ahead. start_y and
 start_yaw put the car this far left of the world's origin, turned this far left of east
 (the EKFs still start at the origin, facing east, as on the bench).
@@ -244,7 +251,16 @@ def cameras_process(share, world, chase, relay, looks, time_of_year):
                           additional_env=env or None)
 
 
-def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False):
+# stands_twin:=true: where the simulator's own body readings go, out of the stands
+# model's way (the twin publishes /vehicle/sim/truth, imu and navsat).
+STANDS_BODY = [('vehicle/sim/truth', 'vehicle/sim/body/truth'),
+               ('vehicle/sim/imu', 'vehicle/sim/body/imu'),
+               ('vehicle/sim/navsat', 'vehicle/sim/body/navsat'),
+               ('sensors/lidar/points', '/sensors/lidar/points_raw')]
+
+
+def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False,
+                   stands=False):
     """Ravensim itself (aav_simulator): the world, the car, its rays and its clock."""
     v = car['vehicle']
     mounts = car['sensors']
@@ -259,6 +275,8 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
     # faults:=true: the lidar's cloud goes to sim_lidar_relay first, which passes it on
     # through fault.lidar (TODO 246).
     remap = [(faults.LIDAR, faults.LIDAR_RELAYED)] if lidar_relay else []
+    if stands:
+        remap = STANDS_BODY
     return Node(package='aav_simulator', executable='simulator', name='simulator',
                 output='screen', remappings=remap,
                 parameters=[{'world': world, 'models': ':'.join(models), **start,
@@ -273,7 +291,7 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                                  LaunchConfiguration('wheel_slip').perform(context)),
                              # The car on stands (TODO 272): from the start, or by
                              # /vehicle/sim/set_jacks while it runs.
-                             'on_stands': flag(context, 'on_stands'),
+                             'on_stands': flag(context, 'on_stands') or stands,
                              'speed_wheels': LaunchConfiguration('speed_wheels').perform(
                                  context),
                              'wheelbase': float(v['wheelbase']), 'track': float(v['track']),
@@ -328,11 +346,16 @@ def launch_setup(context):
     if LaunchConfiguration('esp32_impl').perform(context) not in ESP32_IMPLS:
         raise ValueError('esp32_impl: cpp (the 2025-26 C++, in Python) or rust (the Rust '
                          'firmware)')
+    stands = flag(context, 'stands_twin')
+    if stands and (spine or esp32 or flag(context, 'faults')):
+        raise ValueError('stands_twin:=true: the actuator model plays the car on its stands '
+                         'alone (spine:=false esp32:=false faults:=false)')
     car = vehicle.load()
     v = car['vehicle']
     sim_time = {'use_sim_time': True}
     actions = [
-        simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay),
+        simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay,
+                       stands),
         IncludeLaunchDescription(
             os.path.join(FindPackageShare('aav_description').perform(context), 'launch',
                          'description.launch.py'),
@@ -351,14 +374,22 @@ def launch_setup(context):
                           'free_wheel_mass': float(
                               LaunchConfiguration('free_wheel_mass').perform(context)),
                           'actuators': LaunchConfiguration('actuators').perform(context),
-                          'spine': spine, 'esp32': esp32}, sim_time]),
-        # Each sensor in a process of its own, as on the car: none waits behind another.
-        Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
-             parameters=[{'imu_x': float(car['sensors']['imu_link']['xyz'][0])}, sim_time]),
-        # The GPS is a car file's slot (the digital twin, step 2): its own launch file,
-        # which the parts keeper (step 3) can start alone. gps_part:=real is sim_gps as before.
-        gps_part(context, share),
+                          'spine': spine, 'esp32': esp32,
+                          'source': 'stands' if stands else 'sim'}, sim_time],
+             remappings=[('control/sim/actuator_cmd', 'control/car/actuator_cmd')]
+             if stands else []),
     ]
+    if not stands:
+        actions += [
+            # Each sensor in a process of its own, as on the car: none waits behind another.
+            Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
+                 parameters=[{'imu_x': float(car['sensors']['imu_link']['xyz'][0])},
+                             sim_time]),
+            # The GPS is a car file's slot (the digital twin, step 2): its own launch file,
+            # which the parts keeper (step 3) can start alone. gps_part:=real is sim_gps
+            # as before.
+            gps_part(context, share),
+        ]
     if radar:
         actions.append(Node(package='aav_sim_models', executable='sim_radar',
                             name='sim_radar', parameters=[sim_time]))
@@ -471,6 +502,11 @@ def generate_launch_description():
                                           ', "throttle_lag=0.3,drag=0.2": a known car to '
                                           'measure (car-test --hallway --sim); the drivers '
                                           'keep vehicle.yaml'),
+        DeclareLaunchArgument('stands_twin', default_value='false',
+                              description='true: the virtual check of the stands model: this '
+                                          'car on its stands plays the real one (its body '
+                                          'on /vehicle/sim/body/*, its lidar on '
+                                          '/sensors/lidar/points_raw, all STANDS)'),
         DeclareLaunchArgument('on_stands', default_value='false',
                               description='true: the car starts on stands (on jacks): the '
                                           'rear wheels spin, the car stays put; pixi run '

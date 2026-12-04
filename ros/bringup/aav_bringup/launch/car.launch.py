@@ -530,8 +530,9 @@ def check_stands_twin(ndt, ndt_ekf, pose_source):
     stands_twin:=true turns NDT off (lidar odometry doesn't run on the car at all), so
     ndt:=true, ndt_ekf:=true or pose_source:=ndt typed with it is an error, not a surprise.
     """
-    asked = [name for name, on in (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
-                                    ('pose_source:=ndt', pose_source == 'ndt')) if on]
+    wanted = (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
+              ('pose_source:=ndt', pose_source == 'ndt'))
+    asked = [name for name, on in wanted if on]
     if asked:
         raise ValueError(f'stands_twin:=true with {", ".join(asked)}: the stands model '
                          "runs without NDT (the lidar's near points are the garage)")

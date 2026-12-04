@@ -52,7 +52,7 @@ def stop(process):
 
 
 def scan(stamp, points):
-    """A real lidar's cloud in lidar_link: x, y, z, intensity (float32), ring (uint16)."""
+    """Return a real lidar's cloud in lidar_link: x, y, z, intensity (float32), ring (uint16)."""
     fields = [PointField(name=n, offset=o, datatype=t, count=1)
               for n, o, t in (('x', 0, 7), ('y', 4, 7), ('z', 8, 7), ('intensity', 12, 7),
                               ('ring', 16, 4))]
@@ -123,8 +123,8 @@ def test_the_stands_model_moves_merges_and_says_stands():
 
         # A real scan: one point 2 m ahead (kept), one 10 m ahead (replaced).
         for _ in range(10):
-            raw.publish(scan(me.get_clock().now().to_msg(), [(2.0, 0.0, 0.0),
-                                                              (10.0, 0.0, 0.0)]))
+            points = [(2.0, 0.0, 0.0), (10.0, 0.0, 0.0)]
+            raw.publish(scan(me.get_clock().now().to_msg(), points))
             spin(0.3)
         assert got['points'], 'no merged cloud'
         merged = xyz(got['points'][-1])

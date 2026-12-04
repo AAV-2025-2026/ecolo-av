@@ -1187,3 +1187,43 @@ def test_a_car_file_announces_a_virtual_car_on_its_own_domain(tmp_path, monkeypa
         started(SIM, car_file=path)
     with pytest.raises(ValueError, match='this launch starts a virtual car'):
         started(SIM, car_file=a_car_file(tmp_path, 'real', 'orin'))
+
+
+def test_the_stands_check_is_off_by_default():
+    sent = included(started(SIM))
+    assert 'stands.launch.py' not in sent
+    assert sent['ravensim.launch.py']['stands_twin'] == 'false'
+    assert (sent['io_mux.launch.py']['target'], sent['io_mux.launch.py']['source']) == (
+        'sim', 'sim')
+    sim = started(RAVENSIM)
+    assert 'sim_imu' in names(sim) and 'part_gps.launch.py' in included(sim)
+    assert parameters(node(sim, 'sim_adapter'))['source'] == 'sim'
+
+
+def test_stands_twin_plays_the_real_car_on_its_stands():
+    # The virtual CUJ 4 (twin step 7): this car's wheels and lidar feed the stands model.
+    sent = included(started(SIM, stands_twin='true', stands_publisher='stands_beat'))
+    mux = sent['io_mux.launch.py']
+    assert (mux['target'], mux['source'], mux['stands_publisher']) == (
+        'stands', '', 'stands_beat')
+    topics = mux['stands_topics'].split(',')
+    assert {'/sensors/lidar/points', '/sensors/imu/data_raw', '/sensors/gps/fix',
+            '/vehicle/odom'} <= set(topics)
+    assert sent['stands.launch.py']['use_sim_time'] == 'true'
+    assert sent['localization.launch.py']['ndt_ekf'] == 'false'
+    with pytest.raises(ValueError, match='stands_twin'):
+        started(SIM, stands_twin='true', ndt_ekf='true')
+    # Ravensim: the body on its stands, out of the twin's way; no sim_imu or sim_gps here.
+    sim = started(RAVENSIM, stands_twin='true')
+    simulator = node(sim, 'simulator')
+    assert parameters(simulator)['on_stands'] is True
+    moved = dict(remaps(simulator))
+    assert moved['vehicle/sim/truth'] == 'vehicle/sim/body/truth'
+    assert moved['sensors/lidar/points'] == '/sensors/lidar/points_raw'
+    assert 'sim_imu' not in names(sim) and 'part_gps.launch.py' not in included(sim)
+    adapter = node(sim, 'sim_adapter')
+    assert parameters(adapter)['source'] == 'stands'
+    assert dict(remaps(adapter)) == {
+        'control/sim/actuator_cmd': 'control/car/actuator_cmd'}
+    with pytest.raises(ValueError, match='stands_twin'):
+        started(RAVENSIM, stands_twin='true', esp32='true')

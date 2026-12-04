@@ -8,7 +8,8 @@ Publishes   sensors/gps/fix           sensor_msgs/NavSatFix, in gps_link, a fix,
                                       covariance
             system/source             aav_interfaces/DataSource, latched, once: the GPS is
                                       SIM (/sensors/gps/fix), or STANDS with source
-                                      stands (aav_stands: the real car on its stands). The GPS part's own say, which
+                                      stands (aav_stands: the real car on its stands).
+                                      The GPS part's own say, which
                                       the parts keeper waits for after a swap (the digital
                                       twin, step 3); sim_adapter announces it SIM too
             sensors/gps/fix_velocity  geometry_msgs/TwistWithCovarianceStamped, in
