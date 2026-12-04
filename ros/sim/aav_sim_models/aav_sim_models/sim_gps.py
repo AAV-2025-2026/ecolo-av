@@ -7,7 +7,8 @@ Subscribes  vehicle/sim/navsat             sensor_msgs/NavSatFix (bridged NavSat
 Publishes   sensors/gps/fix           sensor_msgs/NavSatFix, in gps_link, a fix, with a
                                       covariance
             system/source             aav_interfaces/DataSource, latched, once: the GPS is
-                                      SIM (/sensors/gps/fix). The GPS part's own say, which
+                                      SIM (/sensors/gps/fix), or STANDS with source
+                                      stands (aav_stands: the real car on its stands). The GPS part's own say, which
                                       the parts keeper waits for after a swap (the digital
                                       twin, step 3); sim_adapter announces it SIM too
             sensors/gps/fix_velocity  geometry_msgs/TwistWithCovarianceStamped, in
@@ -42,6 +43,10 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import NavSatFix, NavSatStatus
 
 
+# What this GPS says it is: Ravensim's (SIM), or the stands model's (STANDS).
+SOURCES = {'sim': SensorSource.SIM, 'stands': SensorSource.STANDS}
+
+
 def gps_nan(msg):
     msg.latitude = msg.longitude = msg.altitude = float('nan')
 
@@ -72,6 +77,10 @@ class SimGps(SensorRelay):
         self.create_subscription(Odometry, '/vehicle/sim/truth',
                                  lambda m: setattr(self, 'truth', m), 10)
         self.create_subscription(NavSatFix, 'vehicle/sim/navsat', self.on_navsat, 10)
+        source = self.declare_parameter('source', 'sim').value
+        if source not in SOURCES:
+            raise ValueError(f'source:={source}: sim or stands')
+        self.source = SOURCES[source]
         delay = float(self.declare_parameter('announce_delay', 0.0).value)
         self.announcement = None
         if delay > 0.0:
@@ -82,7 +91,7 @@ class SimGps(SensorRelay):
             self.announce()
 
     def announce(self):
-        """Say once, latched, that this GPS is simulated (/system/source)."""
+        """Say once, latched, that this GPS is simulated, or on stands (/system/source)."""
         if getattr(self, 'announce_timer', None) is not None:
             self.announce_timer.cancel()
         if self.announcement is not None:
@@ -93,7 +102,7 @@ class SimGps(SensorRelay):
         msg = DataSource(announcer=self.get_name())
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.sensors = [SensorSource(name='gps', topic='/sensors/gps/fix',
-                                    source=SensorSource.SIM)]
+                                    source=self.source)]
         self.announcement.publish(msg)
 
     def on_navsat(self, msg):

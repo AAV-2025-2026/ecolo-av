@@ -17,13 +17,14 @@ topics as the real car, so everything upstream runs unchanged.
 | [aav_bench](./aav_bench/README.md) | bench | pretend sensors that match the real drivers' topics, types, frames and QoS |
 | [aav_carla](./aav_carla/README.md) | carla | a CARLA car behind the real car's topics (never yet run against a real server) |
 | [aav_sim_cameras](./aav_sim_cameras/README.md) | ravensim | Ravensim's cameras: Bevy draws each car camera offscreen, on the car's camera topics; in lockstep with the clock when drawn in software. Its own Cargo workspace, not a colcon package |
+| [aav_stands](./aav_stands/README.md) | stands | the stands model (the digital twin, step 7): the real car on its stands drives a twin on the campus; real lidar points near, the campus's far; all STANDS (`car.launch.py stands_twin:=true`, off by default) |
 
 ## Invariants
 
 - Exactly one backend takes ego's commands at a time.
 - A stale command means speed 0: after 0.2 s in turtlesim, Ravensim and CARLA, and after
   0.1 s on the bench (spine-core's own watchdog).
-- Every stand-in announces SIM or BENCH on `/system/source`, never REAL.
+- Every stand-in announces SIM or BENCH on `/system/source`, never REAL; the stands model, STANDS.
 - Stand-ins run through `tools/ros.sh --local`, so they never reach a real car.
 - Logic modules have no ROS imports.
 - Limits come from `vehicle.yaml`, except the bench spine's: `spine_sim` runs spine-core's
