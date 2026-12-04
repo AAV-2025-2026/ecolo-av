@@ -146,6 +146,7 @@ It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ 
 
 | To | Run | You see |
 |---|---|---|
+| **All of it, in one command** | `pixi run twin-demo` | two cars from lot P4 to their goals (one waits for the other), the world sim, and the browser views at <http://127.0.0.1:8790/views/> beside each car's page (:8781, :8782). Ctrl-C stops all |
 | Two algorithms, head to head | `pixi run virtualcars mppi_lag mpc_lag_rs --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4 |
 | Watch every car | `pixi run world` | each car in its colour, name and domain; **Attach** lights up its lidar, voxels and follow camera |
 | Swap a virtual car's part | its page (`:8780 + n`), **Parts** tab; or `/system/swap_part` | `gps: real → world`: the car pauses about 2 s, then goes on |
