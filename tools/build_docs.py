@@ -50,7 +50,7 @@ PAGES = [
     ('how-it-fits.md', 'How it fits', 'What each box does, and the safety layers'),
     ('status.md', 'Status', "What works, what's untested, what's missing"),
     ('try-the-car.md', 'Try the car',
-     'Testing and debugging: the test order, recording, every debug link, the GPS'),
+     'Test and use the car: the addresses, the ladder, hardware in the loop, debugging'),
     ('proving-it.md', 'Proving it',
      'How the tests fit together: the ladder, the algorithm tests, the same test in the sim'),
     ('league.md', 'The league',

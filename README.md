@@ -37,7 +37,7 @@ Read the docs at **<https://aav-2025-2026.github.io/ecolo-av/>**: short pages wi
 | To share | Page | PDF |
 |---|---|---|
 | What we built, on one page | [What we built](docs/what-we-built.md) | [aav-what-we-built.pdf](https://aav-2025-2026.github.io/ecolo-av/html/aav-what-we-built.pdf) |
-| Testing and debugging: the test order, recording, every debug link | [Try the car](docs/try-the-car.md) | [aav-try-the-car.pdf](https://aav-2025-2026.github.io/ecolo-av/html/aav-try-the-car.pdf) |
+| Testing and using the car: every address, the ladder from a Mac to the road, hardware in the loop, debugging | [Try the car](docs/try-the-car.md) | [aav-try-the-car.pdf](https://aav-2025-2026.github.io/ecolo-av/html/aav-try-the-car.pdf) |
 | Every page in one | [Start here](docs/index.md) | [aav-docs.pdf](https://aav-2025-2026.github.io/ecolo-av/html/aav-docs.pdf) |
 
 Offline (car day, no network): run `pixi run docs`, then open **`docs/html/index.html`**
