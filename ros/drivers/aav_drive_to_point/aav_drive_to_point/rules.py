@@ -72,9 +72,11 @@ def refuse_start(now: Now, limits: Limits, confirmed: bool) -> Optional[str]:
     """Why a drive may not start, or None."""
     if now.kind is Kind.REPLAY:
         return '/system/source says REPLAY: a recording plays; there is nothing to drive'
-    if now.kind in (Kind.REAL, Kind.UNKNOWN) and not confirmed:
-        who = ('nobody announced /system/source: treated as the real car'
-               if now.kind is Kind.UNKNOWN else '/system/source says REAL')
+    # STANDS: the real car on its stands, its real actuators: asked as the real car.
+    if now.kind in (Kind.REAL, Kind.UNKNOWN, Kind.STANDS) and not confirmed:
+        who = {Kind.UNKNOWN: 'nobody announced /system/source: treated as the real car',
+               Kind.STANDS: '/system/source says STANDS: the real car on its stands'
+               }.get(now.kind, '/system/source says REAL')
         return (f'{who}. A person must confirm: pixi run drive-to-point asks you to type '
                 f'"{CONFIRM_WORD}"')
     return stop_reason(now, limits)

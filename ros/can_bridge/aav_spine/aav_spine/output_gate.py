@@ -13,6 +13,9 @@ commands, and its watchdog would only latch it again.
 | bench | bench | /control/bench/actuator_cmd |
 | sim | sim | /control/sim/actuator_cmd |
 
+The car's bridge also takes "OPEN - stands: ...": the output mux's target stands is the real
+car on its stands (the digital twin, step 6), whose commands go to /control/car/actuator_cmd.
+
 Times come from a steady clock (time.monotonic), never the node's: in the simulator that one is
 simulated, and a paused simulation must not keep an old OPEN fresh.
 
@@ -26,6 +29,8 @@ GATE_SHUT = 'the safety gate is shut'
 # The bridge's source:= -> the output mux's target:= it reads commands from.
 TARGETS = {'real': 'car', 'bench': 'bench', 'sim': 'sim'}
 TIMEOUT = 1.5   # s: the output mux says its state twice a second
+# The output mux's other targets whose commands a bridge's own target topic carries.
+ALSO = {'car': ('stands',)}
 
 
 class OutputGate:
@@ -53,7 +58,8 @@ class OutputGate:
                    'arm once it says OPEN')
         elif not self.line.startswith('OPEN - '):
             why = f'{self.line}; arm once it says OPEN'
-        elif self.line[len('OPEN - '):].partition(':')[:2] != (self.target, ':'):
+        elif self.line[len('OPEN - '):].partition(':')[:2] not in [
+                (t, ':') for t in (self.target,) + ALSO.get(self.target, ())]:
             why = (f'the output mux is for another target ({self.line}); '
                    f'this bridge needs target {self.target}')
         else:

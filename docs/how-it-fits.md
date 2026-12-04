@@ -89,7 +89,7 @@ level of [the league](league.md), with challengers beside the champion
 | Smooth the command | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |
 
-## 4. ego: the virtual car
+## 4. ego: the car's brain
 
 ego is the only node that knows the car is a car. Fifty times a second it turns `/control/cmd_vel`
 into `/ego/actuator_cmd`: an `AckermannDriveStamped` with a speed and a steering angle

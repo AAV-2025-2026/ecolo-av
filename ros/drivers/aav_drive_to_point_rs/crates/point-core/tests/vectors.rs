@@ -65,6 +65,7 @@ fn kind(word: &str) -> Kind {
         "SIM" => Kind::Sim,
         "BENCH" => Kind::Bench,
         "REPLAY" => Kind::Replay,
+        "STANDS" => Kind::Stands,
         _ => Kind::Unknown,
     }
 }

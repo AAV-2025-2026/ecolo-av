@@ -30,17 +30,8 @@ Then PLOTS, EVENTS, DIAGNOSTICS and CAR, what Foxglove and RViz showed
 
 | File | What it is |
 |---|---|
-| `src/main.rs` | the app: options, the cubes, the 3D camera, the speed test |
-| `src/panels.rs` | the layout and every panel, in egui |
-| `src/feed.rs` | what the window is told, and the gates on commands: no Bevy, no ROS, tested |
-| `src/pages.rs` | the world view's four pages, row by row, from `debug-core`'s `DebugState`: no Bevy, no egui, tested |
-| `src/pretend.rs` | pretend data, as a `Feed`: no Bevy, no ROS, tested |
-| `src/plots.rs`, `src/events.rs`, `src/diagnostics.rs`, `src/car_frames.rs` | the PLOTS, EVENTS, DIAGNOSTICS and CAR tabs' logic: no Bevy, no egui, no ROS, tested |
-| `src/scene.rs` | the scene's title: pictures a second, the car moving or standing still, or NO NEW PICTURE (29 Nov, [why](../../../docs/history/hud-log.md#the-3d-screen-never-updated-29-nov)): no Bevy, no egui, no ROS, tested |
-| `src/radar.rs` | the map's Radar layer: radar_link to base_link, the clusters' boxes: no Bevy, no ROS, tested |
-| `src/map_nav.rs` | how the map panel moves: follow the car, the whole map, or free; drag, wheel, pinch, F: no Bevy, no egui, tested |
-| `src/chunks.rs` | the chunks loaded (`map_chunks::wanted`), their outlines, labels and saved maps: no Bevy, no egui, tested |
-| `src/lanes.rs` | the lane map's lines and their looks (`lanelet-map`) |
+| `src/main.rs` | the app: options, the speed test, `--click-goal`; the scene and panels come from `world-view` |
+| [`crates/world-view`](./crates/world-view/README.md) | the scene (`scene3d`: the cubes, the 3D camera), the panels, the feed, the chunks, pretend data and every tab's logic, as a library: shared with the world sim (`aav_world`, the digital twin's step 4). Its logic modules have no Bevy and are tested: `feed.rs` (what the window is told, the gates on commands), `pages.rs` (the four pages), `pretend.rs`, `plots.rs`, `events.rs`, `diagnostics.rs`, `car_frames.rs`, `scene.rs` (the scene's title), `radar.rs`, `map_nav.rs`, `chunks.rs`, `lanes.rs` |
 | `src/ros.rs` | the node `dev_window`, as a `Feed` (the `ros` feature). Its docstring lists its topics |
 | `config/dev_window.yaml` | every topic's name |
 | `src/map_edit/main.rs` | the map editor (`pixi run map-edit`, TODO 251): its own binary, `map_edit`; no ROS. The edits are the `map-edit` crate's ([docs/map-editor.md](../../../docs/map-editor.md)) |
@@ -101,7 +92,7 @@ map window's debug page (key D) shows the whole command path.
 
 Wrap-up step 4 (Ben, 25 Nov): the world view takes over the debug screen (`debug_hud`).
 The corner's tabs gained four pages, named for the layer each comes from. Their rows are
-`src/pages.rs`, built from `debug-core`'s own `DebugState`: the same logic, the same words.
+`world-view`'s `pages.rs`, built from `debug-core`'s own `DebugState`: the same logic, the same words.
 
 ![WHERE AM I: each localizer's car, map > odom, NDT, the health checks (pretend data)](../../../docs/img/world-view-where.png)
 
@@ -318,7 +309,7 @@ from behind the car. The live window [before](../../../docs/img/dev-window-rings
 ## Verification
 
 ```sh
-cd ros/hud/aav_dev_window && pixi run cargo test --release   # the pretend data's tests
+cd ros/hud/aav_dev_window && pixi run cargo test --release -p world-view   # the pretend data's tests
 pixi run dev-window --all-layers --seconds 12                # needs a screen
 pixi run dev-window --live --click-goal 14,0 --seconds 60    # a click and two presses, scripted
 ```

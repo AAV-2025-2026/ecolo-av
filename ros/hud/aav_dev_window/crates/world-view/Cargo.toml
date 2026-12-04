@@ -1,0 +1,39 @@
+[package]
+name = "world-view"
+description = "The developer window's world, as a library: the 3D scene, the panels, the chunks and the feed. Shared by the developer window and the world sim (aav_world)"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+# desktop: the developer window and the world sim (Bevy, egui, files, rayon).
+# web: the views in a browser (the digital twin, step 8): the ViewFeed trait and what the
+#   views draw, with no rclrs, no file reads, no rayon and no Bevy, so it builds for wasm32.
+#   cargo test -p world-view --no-default-features --features web
+default = ["desktop"]
+desktop = [
+  "dep:bevy", "dep:bevy_egui", "dep:egui_plot", "dep:debug-core", "dep:hud-core",
+  "dep:map-core", "dep:map-chunks", "dep:nav-core", "dep:wgpu-types",
+]
+web = ["dep:views-wire", "dep:camera-core"]
+
+[dependencies]
+# No audio: "3d" and egui's render support are all the scene draws with.
+bevy = { version = "0.20", default-features = false, features = ["3d"], optional = true }
+bevy_egui = { version = "0.43", optional = true }
+# The PLOTS tab's line plots: egui_plot 0.37 is egui 0.36's, as bevy_egui 0.43 uses.
+egui_plot = { version = "0.37", optional = true }
+# The logic the raylib screens use too, with no engine in it.
+debug-core = { path = "../../../aav_hud/crates/debug-core", optional = true }  # the cubes' bands, the camera
+hud-core = { path = "../../../aav_hud/crates/hud-core", optional = true }      # a picture message into RGBA
+map-core = { path = "../../../aav_hud/crates/map-core", optional = true }      # map to screen and back; grids
+lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }     # the lane map (--lanes; the views' lanes)
+map-chunks = { path = "../../../../bringup/aav_description/map-chunks", optional = true }  # the chunks (--chunks)
+nav-core = { path = "../nav-core", optional = true }                           # the top-down view, its logic
+serde = { version = "1", features = ["derive"] }
+serde_yaml_ng = "0.10"
+# The BlendState of egui's camera, as in bevy_egui's own example.
+wgpu-types = { version = "30", optional = true }
+# web: the frames on aav_web's /ws/views, and the campus model's meshes (Ravensim's OBJ reader).
+views-wire = { path = "../../../aav_hud/crates/views-wire", optional = true }
+camera-core = { path = "../../../../sim/aav_sim_cameras/crates/camera-core", optional = true }

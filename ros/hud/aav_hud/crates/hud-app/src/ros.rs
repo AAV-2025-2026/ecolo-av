@@ -543,6 +543,7 @@ mod tests {
         assert_eq!(Origin::from(SensorSource::SIM), Origin::Sim);
         assert_eq!(Origin::from(SensorSource::BENCH), Origin::Bench);
         assert_eq!(Origin::from(SensorSource::REPLAY), Origin::Replay);
+        assert_eq!(Origin::from(SensorSource::STANDS), Origin::Stands);
     }
 
     /// The real node, as another node hears it: beats 10 times a second while the window

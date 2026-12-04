@@ -1,0 +1,12 @@
+[package]
+name = "parts-core"
+description = "Who a car is (name, colour, kind) from its car file, and the clash between two cars on one domain (no ROS)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The car file (aav_description config/cars/*.yaml), as aav_mux_state reads its files.
+serde_yaml_ng = "0.10"
+thiserror = "2"

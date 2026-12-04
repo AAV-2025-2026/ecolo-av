@@ -32,6 +32,7 @@ pub const CONFIRM_WORD: &str = "drive";
 const SOURCE_REAL: u8 = 0;
 const SOURCE_BENCH: u8 = 2;
 const SOURCE_REPLAY: u8 = 3;
+const SOURCE_STANDS: u8 = 4;
 
 /// What `/system/source` says we drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,9 @@ pub enum Kind {
     Bench,
     /// A recording.
     Replay,
+    /// The real car on its stands (the digital twin): its real actuators, asked as the
+    /// real car; never plain REAL.
+    Stands,
     /// Nobody announced: treated as the real car.
     Unknown,
 }
@@ -57,21 +61,28 @@ impl Kind {
             Kind::Sim => "SIM",
             Kind::Bench => "BENCH",
             Kind::Replay => "REPLAY",
+            Kind::Stands => "STANDS",
             Kind::Unknown => "UNKNOWN",
         }
     }
 }
 
 /// Merge `/system/source`'s announcements: every entry's source value, from everyone.
-/// Anything REAL makes it REAL, even beside a simulator; then REPLAY, BENCH, else SIM.
+/// STANDS first (the real car on its stands, held to the stands too); anything REAL
+/// makes it REAL, even beside a simulator; then REPLAY, BENCH, else SIM.
 #[must_use]
 pub fn source_kind(values: impl IntoIterator<Item = u8>) -> Kind {
     let (mut any, mut real, mut replay, mut bench) = (false, false, false, false);
+    let mut stands = false;
     for v in values {
         any = true;
         real |= v == SOURCE_REAL;
         replay |= v == SOURCE_REPLAY;
         bench |= v == SOURCE_BENCH;
+        stands |= v == SOURCE_STANDS;
+    }
+    if stands {
+        return Kind::Stands;
     }
     match (any, real, replay, bench) {
         (false, ..) => Kind::Unknown,
@@ -194,8 +205,8 @@ pub enum Refusal {
     Number(&'static str, f64),
     /// A recording plays.
     Replay,
-    /// REAL (true) or nobody announcing (false), and no person confirmed.
-    NotConfirmed(bool),
+    /// The real car (REAL, STANDS, or nobody announcing), and no person confirmed.
+    NotConfirmed(Kind),
     /// The car must stop.
     Stop(Stop),
     /// B is not a number.
@@ -221,14 +232,14 @@ impl fmt::Display for Refusal {
             Refusal::Replay => f.write_str(
                 "/system/source says REPLAY: a recording plays; there is nothing to drive",
             ),
-            Refusal::NotConfirmed(real) => write!(
+            Refusal::NotConfirmed(kind) => write!(
                 f,
                 "{}. A person must confirm: pixi run drive-to-point asks you to type \
                  \"{CONFIRM_WORD}\"",
-                if real {
-                    "/system/source says REAL"
-                } else {
-                    "nobody announced /system/source: treated as the real car"
+                match kind {
+                    Kind::Unknown => "nobody announced /system/source: treated as the real car",
+                    Kind::Stands => "/system/source says STANDS: the real car on its stands",
+                    _ => "/system/source says REAL",
                 }
             ),
             Refusal::Stop(why) => write!(f, "{why}"),
@@ -271,8 +282,8 @@ pub fn check_numbers(cruise: f64, accel: f64, decel: f64) -> Option<Refusal> {
 pub fn refuse_start(now: &Now, limits: &Limits, confirmed: bool) -> Option<Refusal> {
     match now.kind {
         Kind::Replay => Some(Refusal::Replay),
-        Kind::Real | Kind::Unknown if !confirmed => {
-            Some(Refusal::NotConfirmed(now.kind == Kind::Real))
+        Kind::Real | Kind::Unknown | Kind::Stands if !confirmed => {
+            Some(Refusal::NotConfirmed(now.kind))
         }
         _ => stop_reason(now, limits).map(Refusal::Stop),
     }
@@ -378,7 +389,7 @@ mod tests {
         };
         assert_eq!(
             refuse_start(&real, &limits, false),
-            Some(Refusal::NotConfirmed(true))
+            Some(Refusal::NotConfirmed(Kind::Real))
         );
         assert_eq!(refuse_start(&real, &limits, true), None);
     }
@@ -389,6 +400,7 @@ mod tests {
         assert_eq!(source_kind([1, 0]), Kind::Real);
         assert_eq!(source_kind([1, 3, 2]), Kind::Replay);
         assert_eq!(source_kind([1, 7]), Kind::Sim);
+        assert_eq!(source_kind([0, 4]), Kind::Stands);
         assert!(confirmed(Some(" drive\n")));
         assert!(!confirmed(Some("Drive")));
     }

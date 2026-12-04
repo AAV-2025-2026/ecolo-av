@@ -158,6 +158,8 @@ pub enum Refusal {
     NoUri,
     /// `model://<name>` in none of the model folders: the uri, the folders.
     NoModel(String, Vec<PathBuf>),
+    /// Nothing of this name was placed (spawn it first).
+    NotPlaced(String),
 }
 
 impl fmt::Display for Refusal {
@@ -178,6 +180,9 @@ impl fmt::Display for Refusal {
             Refusal::NotFinite => f.write_str("the pose and the twist must be finite"),
             Refusal::NoUri => f.write_str("no uri: give an SDF model file"),
             Refusal::NoModel(uri, models) => write!(f, "no {uri} in {models:?}"),
+            Refusal::NotPlaced(name) => {
+                write!(f, "nothing called {name} was placed (the car is {CAR})")
+            }
         }
     }
 }
@@ -291,6 +296,88 @@ pub fn model_name(asked: &str, file: &Path) -> String {
 pub fn spawn_pose(at: &Placement) -> Pose {
     let [x, y, z] = at.position;
     Pose::new(Vec3::new(x, y, z), Rot3::from_yaw(yaw(at.orientation)))
+}
+
+/// What the cameras must hear after a change to the placed models (the digital twin, step
+/// 5: the world sim moves the other cars at 10 Hz, and a camera that rebuilt its whole world
+/// for each move would fall behind).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tell {
+    /// A model came or went: the whole list again (`vehicle/sim/entities`, latched), and the
+    /// poses with it.
+    List,
+    /// Only where they are now (`vehicle/sim/entity_poses`, in the list's order).
+    Poses,
+}
+
+/// One placed model: its SDF file, its pose, and what the rays meet (read once, at spawn).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Model<M> {
+    /// The SDF file it was read from.
+    pub file: PathBuf,
+    /// Where it was put last, in the map.
+    pub pose: Pose,
+    /// Its shape, kept so a move never reads the file again.
+    pub mesh: M,
+}
+
+/// Every model placed while running, by name (so the list and the poses share one order).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placed<M> {
+    models: std::collections::BTreeMap<String, Model<M>>,
+}
+
+impl<M> Default for Placed<M> {
+    fn default() -> Self {
+        Placed {
+            models: std::collections::BTreeMap::new(),
+        }
+    }
+}
+
+impl<M: Clone> Placed<M> {
+    /// Puts a model in (or replaces one of the same name): the list changes.
+    pub fn spawn(&mut self, name: &str, file: PathBuf, pose: Pose, mesh: M) -> Tell {
+        self.models
+            .insert(name.to_string(), Model { file, pose, mesh });
+        Tell::List
+    }
+
+    /// Moves a placed model: only the poses change. Its shape comes back, for the world.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::NotPlaced`] if nothing of that name was placed.
+    pub fn place(&mut self, name: &str, pose: Pose) -> Result<(M, Tell), Refusal> {
+        let model = self
+            .models
+            .get_mut(name)
+            .ok_or_else(|| Refusal::NotPlaced(name.to_string()))?;
+        model.pose = pose;
+        Ok((model.mesh.clone(), Tell::Poses))
+    }
+
+    /// Takes a model away: the list changes. `None` if there was none of that name.
+    pub fn delete(&mut self, name: &str) -> Option<Tell> {
+        self.models.remove(name).map(|_| Tell::List)
+    }
+
+    /// Whether a model of that name is placed.
+    #[must_use]
+    pub fn contains(&self, name: &str) -> bool {
+        self.models.contains_key(name)
+    }
+
+    /// Each model's name and its model, in the one order the list and the poses share.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Model<M>)> {
+        self.models.iter().map(|(n, m)| (n.as_str(), m))
+    }
+
+    /// Each model's pose, in the list's order.
+    #[must_use]
+    pub fn poses(&self) -> Vec<Pose> {
+        self.models.values().map(|m| m.pose).collect()
+    }
 }
 
 /// Keeps the simulated time with the wall's, at `real_time_factor`.
@@ -494,6 +581,42 @@ mod tests {
             Err(Refusal::NoModel(..))
         ));
         std::fs::remove_dir_all(&here).ok();
+    }
+
+    #[test]
+    fn a_placed_model_with_zero_twist_holds_still() {
+        let still = [0.0; 6];
+        let Ok(SetState::Model { velocity, pose, .. }) =
+            set_state("other-car", "map", &at(12.0, -3.0, 0.5), &still)
+        else {
+            panic!("another car is placed");
+        };
+        assert!(velocity.is_still(), "no twist: it stands where it was put");
+        assert_eq!(pose.position, Vec3::new(12.0, -3.0, 0.0));
+    }
+
+    #[test]
+    fn the_list_goes_out_only_on_spawn_and_delete_the_poses_on_each_move() {
+        let mut placed = Placed::<u8>::default();
+        let here = |x| Pose::new(Vec3::new(x, 0.0, 0.0), Rot3::from_yaw(0.0));
+        assert_eq!(placed.spawn("b", "b.sdf".into(), here(1.0), 7), Tell::List);
+        assert_eq!(placed.spawn("a", "a.sdf".into(), here(2.0), 8), Tell::List);
+        assert_eq!(placed.place("b", here(5.0)), Ok((7, Tell::Poses)));
+        assert_eq!(placed.place("b", here(6.0)), Ok((7, Tell::Poses)));
+        assert_eq!(
+            placed.place("c", here(0.0)),
+            Err(Refusal::NotPlaced("c".into()))
+        );
+        // The poses in the list's order: a, then b.
+        let names: Vec<&str> = placed.iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["a", "b"]);
+        let xs: Vec<f64> = placed.poses().iter().map(|p| p.position.x).collect();
+        assert_eq!(xs, [2.0, 6.0]);
+        // A delete takes it away and the list changes; a second delete finds none.
+        assert_eq!(placed.delete("b"), Some(Tell::List));
+        assert!(!placed.contains("b"));
+        assert_eq!(placed.delete("b"), None);
+        assert_eq!(placed.poses().len(), 1);
     }
 
     #[test]

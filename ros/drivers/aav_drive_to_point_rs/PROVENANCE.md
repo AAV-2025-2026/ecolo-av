@@ -28,3 +28,10 @@ and `g` format) and `behaviour-core` (the geofence's depth).
 | The drive's timer | runs all the time at `rate_hz` and ticks only during a drive (the Python made one per drive) |
 | A plan that can't be made from odd numbers | refused with `error: ...` and the reason (the Python raised, then aborted with the exception's text) |
 | Ctrl-C at the client's "type drive" prompt | ends the client at once (nothing moved), as before, but without the "Cancelled" line |
+
+## Changes since
+
+- 2026-12-03: `Kind::Stands` (SensorSource 4, the real car on its stands; the digital
+  twin, step 6): `source_kind` says STANDS first, and a drive on it needs a person to
+  confirm, as the real car (`Refusal::NotConfirmed` now holds the kind). Ported from
+  `aav_actuator_tests` `safety.py` and `rules.py`; new vectors after the old ones.

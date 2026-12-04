@@ -15,6 +15,9 @@ each of its two languages. The muxes are aav_io_mux_rs's (Rust, the only ones si
   a simulator's own ego         -> spine_bridge doesn't even listen to /ego/actuator_cmd
   role sensors (only the wheel  -> the mux still opens, and not one frame on /can/tx (no
   nodes on CAN: can-plan.md)       publisher there at all); it announces only the wheels
+  STANDS on the car             -> target car: no frame. target stands (the digital twin,
+                                   step 6), its interlock beating: frames flow; the
+                                   interlock false: no frame, STOP
 """
 
 import os
@@ -35,7 +38,7 @@ try:
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-    from std_msgs.msg import String
+    from std_msgs.msg import Bool, String
     from std_srvs.srv import SetBool, Trigger
     HAVE_ROS = True
 except ImportError:
@@ -53,7 +56,13 @@ START = 20.0
 # Our own nodes. Any other on the domain is another run's (cross-talk): its frames on
 # /can/tx, or its announcements, would make this test's counts meaningless. The domain is
 # probed empty first (domains.free_domain); this catches a run that arrives later.
-OURS = {'sensor_mux', 'output_mux', 'spine_bridge', 'guard_test', 'sim_adapter'}
+OURS = {'sensor_mux', 'output_mux', 'spine_bridge', 'guard_test', 'sim_adapter',
+        'stands_twin', 'interlock'}
+IMU = '/sensors/imu/data_raw'
+# target:=stands: STANDS on the IMU only, the interlock from the node 'interlock'.
+STANDS_ARGS = ['-p', 'output_mux:target:=stands', '-p', f'output_mux:stands_topics:={IMU}',
+               '-p', 'output_mux:stands_publisher:=interlock',
+               '-p', f'sensor_mux:stands_topics:={IMU}']
 
 
 def program(package, executable, args, domain):
@@ -78,12 +87,16 @@ def stop(process):
 class Run:
     """The muxes (Rust programs), a spine_bridge and a test node, spun together."""
 
-    def __init__(self, gazebo=False, bridge='python', role='spine', gazebo_after=0.0):
+    def __init__(self, gazebo=False, bridge='python', role='spine', gazebo_after=0.0,
+                 target='car'):
         domain = int(os.environ.get('AAV_TEST_DOMAIN') or free_domain())
         rclpy.init(args=ARGS + ['-p', f'spine_bridge:role:={role}'], domain_id=domain)
         self.executor = SingleThreadedExecutor()
-        self.muxes = [program('aav_io_mux_rs', 'sensor_mux', ARGS, domain),
-                      program('aav_io_mux_rs', 'output_mux', ARGS, domain)]
+        args = ARGS + (STANDS_ARGS if target == 'stands' else [])
+        self.muxes = [program('aav_io_mux_rs', 'sensor_mux', args, domain),
+                      program('aav_io_mux_rs', 'output_mux', args, domain)]
+        self.interlock = None     # (publisher, value): the stands interlock, when it beats
+        self.beat_at = 0.0
         self.nodes = []
         self.process = None
         if bridge == 'python':
@@ -131,6 +144,25 @@ class Run:
         pub.publish(DataSource(announcer='sim_adapter', sensors=[SensorSource(
             name='camera_front_left', topic='/sensors/camera/front_left/image_raw',
             source=SensorSource.SIM)]))
+
+    def announce_stands(self):
+        """Announce STANDS on the IMU, as the stands model will (step 7)."""
+        node = rclpy.create_node('stands_twin')
+        self.nodes.append(node)
+        self.executor.add_node(node)
+        pub = node.create_publisher(DataSource, '/system/source', LATCHED)
+        pub.publish(DataSource(announcer='stands_twin', sensors=[SensorSource(
+            name='imu', topic=IMU, source=SensorSource.STANDS)]))
+        self.stands_announcer = (node, pub)
+
+    def start_interlock(self, value=True):
+        """Start the stands interlock: /safety/stands from the node 'interlock', 10 Hz."""
+        if self.interlock is None:
+            node = rclpy.create_node('interlock')
+            self.nodes.append(node)
+            self.executor.add_node(node)
+            self.interlock = [node.create_publisher(Bool, '/safety/stands', 10), value]
+        self.interlock[1] = value
 
     def look_for_others(self):
         """Note any node that isn't this run's, or one of ours twice (another run's)."""
@@ -188,6 +220,9 @@ class Run:
             cmd = AckermannDriveStamped()
             cmd.drive.speed = 0.5
             self.ego.publish(cmd)
+            if self.interlock and time.monotonic() - self.beat_at >= 0.1:
+                self.beat_at = time.monotonic()
+                self.interlock[0].publish(Bool(data=self.interlock[1]))
             self.executor.spin_once(timeout_sec=0.02)
             if time.monotonic() - self.looked > 0.5:
                 self.looked = time.monotonic()
@@ -329,3 +364,47 @@ def test_the_can_sensors_path_never_drives(run):
     assert '/can/tx' not in run.bridge_publishers()
     assert '/vehicle/odom' in run.bridge_publishers()
     assert run.announced.get('spine_bridge') == {'odometry', 'wheels'}
+
+
+@pytest.mark.parametrize('run', [{'bridge': 'python'}], indirect=True, ids=['python'])
+def test_stands_data_cant_drive_the_real_car_on_target_car(run):
+    # STANDS is never REAL: target car (the default) stops on it, whatever beats.
+    run.drive(3.0)
+    assert run.state == 'OPEN - car: every source REAL', run.states
+    run.start_interlock(True)
+    run.announce_stands()
+    run.drive(2.0)
+    assert run.state.startswith('STOP - target car needs REAL - imu is STANDS'), run.states
+    held = run.drive_frames
+    run.drive(1.0)
+    assert run.drive_frames == held
+
+
+@pytest.mark.parametrize('run', [{'bridge': b, 'target': 'stands'} for b in BRIDGES],
+                         indirect=True, ids=BRIDGES)
+def test_the_car_on_its_stands_drives_only_while_its_interlock_beats(run):
+    # target:=stands (the digital twin, step 6): WAIT before the interlock is heard.
+    run.announce_stands()
+    run.drive(3.0)
+    assert run.state.startswith('WAIT - stands: waiting for the stands interlock'), run.states
+    assert run.drive_frames == 0
+    # It beats: OPEN, ego's commands reach the real car's backend on its stands.
+    run.start_interlock(True)
+    end = time.monotonic() + START
+    while not run.state.startswith('OPEN'):
+        assert time.monotonic() < end, run.states
+        run.drive(0.1)
+    assert run.state == 'OPEN - stands: every source REAL or STANDS', run.states
+    before = run.drive_frames
+    run.drive(1.0)
+    assert run.drive_frames > before + 20
+    # The bridge arms on target stands too: its commands are the car's.
+    assert run.arm() == (True, 'armed')
+    # The interlock says false: STOP, latched, and the frames stop.
+    run.start_interlock(False)
+    run.drive(1.0)
+    assert run.state.startswith('STOP - target stands'), run.states
+    assert 'the stands interlock says false' in run.state
+    held = run.drive_frames
+    run.drive(1.0)
+    assert run.drive_frames == held, 'frames after the interlock said false'

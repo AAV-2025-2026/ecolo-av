@@ -92,3 +92,10 @@ def test_a_b_outside_the_geofence_is_refused():
     assert rules.refuse_outside(None) is None          # no fence heard: the lock holds it
     assert rules.refuse_outside(3.0) is None
     assert 'outside the geofence' in rules.refuse_outside(-0.5)
+
+
+def test_the_real_car_on_its_stands_needs_a_person_to_confirm():
+    # STANDS (the digital twin, step 6): its real actuators, so asked as the real car.
+    why = rules.refuse_start(now(kind=Kind.STANDS), LIMITS, confirmed=False)
+    assert why.startswith('/system/source says STANDS') and rules.CONFIRM_WORD in why
+    assert rules.refuse_start(now(kind=Kind.STANDS), LIMITS, confirmed=True) is None

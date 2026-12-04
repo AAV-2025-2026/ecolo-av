@@ -343,7 +343,7 @@ pub enum Tone {
     Idle,
     /// Off, not running, a tag: the section's colour, quiet words.
     Off,
-    /// SIM, BENCH, REPLAY.
+    /// SIM, BENCH, REPLAY, STANDS: never real data.
     NotReal,
 }
 
@@ -476,7 +476,7 @@ pub struct Theme {
     pub warn: Rgba,
     /// Bad.
     pub bad: Rgba,
-    /// A topic's SIM / BENCH / REPLAY tag.
+    /// A topic's SIM / BENCH / REPLAY / STANDS tag.
     pub not_real_text: Rgba,
 
     // Status, as filled shapes with words on them.
@@ -494,7 +494,7 @@ pub struct Theme {
     pub stop_fill_alt: Rgba,
     /// Words on the stop fill.
     pub stop_ink: Rgba,
-    /// The SIMULATED / BENCH / REPLAY band.
+    /// The SIMULATED / BENCH / REPLAY / ON STANDS band.
     pub not_real: Rgba,
     /// Words on the band.
     pub not_real_ink: Rgba,

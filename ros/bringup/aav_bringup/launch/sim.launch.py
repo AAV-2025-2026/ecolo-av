@@ -29,7 +29,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [legacy_impl:=rust]
       [bridge:=rust|python]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
-      [season:=auto]
+      [season:=auto] [sun_time:=]
   pixi run sim                                     the virtual car: setup:=car (below)
   pixi run sim world:=road                         the road: the car's camera and radar
   pixi run sim world:=campus                       Carleton, every level ours
@@ -86,6 +86,24 @@ bench's argument names:
   cameras:=false      no cameras at all (no picture, no chase camera): Ravensim then
                       runs on a computer with no GPU, as CI's runners; perception, lane
                       and camera_obstacles are refused
+  car_file:=<file>    a virtual car (docs/designs/2026-12-03_digital-twin.md): the
+                      domain is checked first (a virtual car only on ROS_DOMAIN_ID
+                      61-80, and no other car there), then car_announcer says who this
+                      car is on /system/car. Empty (the default): neither, as before.
+                      Its slots (step 2) set their switches (config/cars/virtual.yaml:
+                      tracker, gps_part, ndt_ekf) under those typed by hand, over
+                      setup:= and stack:= (aav_description car_file.py)
+  keeper:=true        the parts keeper (aav_parts parts_keeper; the digital twin, step 3):
+                      the gps and follower slots are left out here, and the keeper
+                      starts their parts itself, from the car file (car_file:=, else
+                      config/cars/virtual.yaml), so /system/swap_part can swap one while
+                      the car drives; it publishes /system/parts (car_announcer then
+                      doesn't). false (the default): as before. gps_announce_delay:=
+                      (s, 0) holds sim_gps's announcement back, for a test
+  web_port:=8780      with web: the web page's port; web_parts:= its Parts tab's swap
+                      buttons (true; empty, the default: with keeper:=true)
+  gps_part:=real      the GPS part (aav_sim_models part_gps.launch.py): real (sim_gps as
+                      always), world (no noise) or off (no GPS); a car file's gps slot
   run_info            always: which algorithms the run uses, from these arguments, on
                       /system/algorithms (aav_run_info), for the cockpit's Algorithms table
   obstacle:=true      the bench's 1 m box in the lane, 15 m ahead (aav_sim_models)
@@ -361,6 +379,13 @@ bench's argument names:
                       speed_wheels:=front: the odometry reads the front wheels, as today's
                       car, so 0 on stands; free_wheel_mass:=20: kg the motor moves there
                       (vehicle.yaml free_wheel_mass, a guess; the bridge's pi loop reads it too)
+  stands_twin:=true stands_publisher:=<node>  the virtual check of the stands model (the
+                      digital twin, step 7; aav_stands): this car stands on its stands and
+                      plays the real one, its wheels and lidar feeding the stands model,
+                      which drives a twin on this world; the output mux's target is stands
+                      (STANDS on every topic this car announces, and the interlock from
+                      stands_publisher). NDT and lidar odometry off. Needs esp32:=false
+                      spine:=false faults:=false. tools/stands_check.py drives it (CUJ 4)
   lag_scale:=2        the actuator model's throttle, brake and steering lags twice
                       vehicle.yaml's, while every driver still reads vehicle.yaml: how a
                       follower copes with a car slower than it was told (1.0: as written)
@@ -378,11 +403,16 @@ bench's argument names:
                       (aav_sim_cameras), no window.
   camera_lockstep:=auto  Ravensim's clock waits for each camera's picture: auto when
                       tools/software_gl.sh draws them (no GPU), true or false
+  clock_hz:=1000      Ravensim's /clock a second; every node on sim time wakes for each.
+                      pixi run virtualcars sends 200: timers step in 5 ms, far less CPU
   graphics:=auto      how much the cameras draw: pretty (grain, a sky, haze, grass blades,
                       the season), simple (plain colours, as Gazebo drew); auto: pretty on
                       a GPU, simple in software. Every test and check pins simple
   season:=auto        the pretty pictures' season: christmas (snow, lights on the trees),
                       none; auto: Christmas from 25 Nov to 6 Jan. Tests pin none
+  sun_time:=          the pretty pictures' sun where it is over Carleton then, an Ottawa
+                      local time such as 2026-06-21T17:30 (Bevy's atmosphere draws the
+                      sky from it); empty: the world's own sun
 
 The empty and test_lot worlds render nothing, so they run headless anywhere, and the
 camera's parts need world:=road. Every node runs on simulated time.
@@ -390,10 +420,10 @@ camera's parts need world:=road. Every node runs on simulated time.
 
 import os
 
-from aav_description import setups, stacks, vehicle
+from aav_description import car_file as car_files, cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
                                       DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE)
-from aav_sim_models import worlds
+from aav_sim_models import sources, worlds
 from aav_spine import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
@@ -509,6 +539,28 @@ def package_found(package):
     return True
 
 
+def stands_check_topics(real_car):
+    """
+    Return the topics STANDS may come on in the virtual stands check (stands_twin:=true).
+
+    The real car file's stands slots, and everything sim_adapter announces: there the
+    simulator's car on its stands plays the real car, so its wheels and cameras are
+    STANDS too (on the real car they are REAL).
+    """
+    everything = (sources.VEHICLE + sources.ALWAYS + sources.RENDERED + [sources.LIDAR])
+    topics = car_files.stands_topics(real_car) + [t for _, t in everything]
+    return ','.join(dict.fromkeys(topics))
+
+
+def check_stands_twin(ndt, ndt_ekf, pose_ndt, kiss_icp):
+    """Refuse NDT and lidar odometry with the stands model: its near lidar is a garage."""
+    asked = [n for n, on in (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
+                             ('pose_source:=ndt', pose_ndt), ('kiss_icp', kiss_icp)) if on]
+    if asked:
+        raise ValueError(f'stands_twin:=true with {", ".join(asked)}: the stands model runs '
+                         'without NDT or lidar odometry')
+
+
 def include(context, package, launch_file, **args):
     share = FindPackageShare(package).perform(context)
     return IncludeLaunchDescription(
@@ -535,6 +587,12 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
                   'local_chunks': 'false', 'lane_pose': 'false'}
 
 
+# The parts' switches a car file may set that are neither a stack's nor a set-up's,
+# declared empty so one typed by hand wins; with neither, this fallback.
+PART_FALLBACK = {'gps_part': 'real'}
+# Every switch a car file may set (car_file.check_switches).
+CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
+
 ODOM_LIDARS = ('kiss_icp', 'kinematic_icp')
 
 
@@ -555,17 +613,50 @@ def launch_setup(context):
     def raw(name):
         return LaunchConfiguration(name).perform(context)
 
+    # Who's who (the digital twin, step 1): a virtual car only on 61-80, and only where no
+    # other car is; checked before anything starts.
+    car_file = raw('car_file').strip()
+    if car_file:
+        from aav_io_mux.domains import car_on
+        car = cars.check_start(car_file, cars.VIRTUAL, cars.domain_from_env(os.environ),
+                               car_on)
+        print(f"[sim.launch.py] car '{car['name']}' ({car_file})", flush=True)
+    # The car file's slots (step 2): each sets its switch, under one typed by hand and over
+    # setup:= and stack:= (car_file.py).
+    car_args = {}
+    if car_file:
+        the_car = car_files.load(car_file)
+        car_args = car_files.arguments(the_car)
+        car_files.check_switches(car_args, CAR_FILE_SWITCHES, 'sim.launch.py')
+        print(f'[sim.launch.py] {car_files.describe(the_car)}', flush=True)
+
+    # keeper:=true (step 3): the parts keeper starts the swappable slots' parts itself, from
+    # the car file (car_file:=, else the default virtual one), so it can swap them.
+    keeper = raw('keeper').strip().lower() == 'true'
+    keeper_file = ''
+    keeper_slots = []
+    if keeper:
+        keeper_file = os.path.abspath(car_file or car_files.default_path(cars.VIRTUAL))
+        keeper_car = car_files.load(keeper_file)
+        if keeper_car['kind'] != cars.VIRTUAL:
+            raise ValueError(f'keeper:=true: {keeper_file} is a {keeper_car["kind"]} car; '
+                             'only a virtual car swaps parts while it runs')
+        keeper_slots = [name for name in car_files.KEEPER_SLOTS
+                        if keeper_car['slots'].get(name, {}).get('launch')]
+
     # stack:= sets the switches in STACK_FALLBACK at once; one given by hand still wins.
     stack = raw('stack').strip().lower()
     league = stacks.load()
     levels = {level: raw(level) for level in stacks.LEVEL_SWITCHES}
     picked = stacks.resolve(league, stack, {n: raw(n) for n in STACK_FALLBACK},
-                            STACK_FALLBACK, levels)
+                            STACK_FALLBACK, levels, car=car_args)
     print(f'[sim.launch.py] {stacks.describe(league, stack, levels)}', flush=True)
 
     # setup:= sets world:= and esp32:= at once; one given by hand still wins.
     setup = raw('setup')
-    picked.update(setups.resolve(setup, {n: raw(n) for n in setups.FALLBACK}))
+    picked.update(setups.resolve(setup, {n: raw(n) for n in setups.FALLBACK}, car=car_args))
+    picked.update(car_files.resolve({n: raw(n) for n in PART_FALLBACK}, car_args,
+                                    PART_FALLBACK))
     print(f'[sim.launch.py] {setups.describe(setup, picked)}', flush=True)
 
     def arg(name):
@@ -636,6 +727,12 @@ def launch_setup(context):
     # kiss_ekf: ekf_local takes KISS-ICP's twist, so KISS-ICP runs too.
     kiss_ekf = arg('kiss_ekf').lower() == 'true'
     kiss_icp = arg('kiss_icp').lower() == 'true' or kiss_ekf
+    # The virtual check of the stands model (the digital twin, step 7): this car on its
+    # stands plays the real one, and the stands model drives a twin on the campus.
+    stands_twin = arg('stands_twin').lower() == 'true'
+    if stands_twin:
+        check_stands_twin(arg('ndt').lower() == 'true', ndt_ekf_given, pose_ndt, kiss_icp)
+        ndt_ekf_given = 'false'
     models_share = FindPackageShare('aav_sim_models').perform(context)
     simulator = worlds.check_simulator(arg('simulator'))
     world_path = worlds.world_file(models_share, world)
@@ -731,7 +828,10 @@ def launch_setup(context):
         # Every node on simulated time, those in the included files too.
         SetParameter(name='use_sim_time', value=True),
         include(context, 'aav_sim_models', 'ravensim.launch.py', world=world,
-                obstacle=arg('obstacle'), start_x=start_x, start_y=start_y, start_yaw=start_yaw,
+                obstacle=arg('obstacle'), gps_part=arg('gps_part'),
+                gps_announce_delay=arg('gps_announce_delay'),
+                keeper_slots=','.join(s for s in keeper_slots if s == 'gps'),
+                start_x=start_x, start_y=start_y, start_yaw=start_yaw,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 cameras=str(cameras).lower(),
                 actuator_model=arg('actuator_model'), speed_loop=speed_loop,
@@ -739,6 +839,7 @@ def launch_setup(context):
                 lag_scale=arg('lag_scale'), actuators=arg('actuators'),
                 wheel_noise=arg('wheel_noise'), wheel_slip=arg('wheel_slip'),
                 on_stands=arg('on_stands'), speed_wheels=arg('speed_wheels'),
+                stands_twin=str(stands_twin).lower(),
                 free_wheel_mass=arg('free_wheel_mass'),
                 noise_seed=arg('noise_seed'),
                 faults=flag['faults'],
@@ -750,7 +851,8 @@ def launch_setup(context):
                 esp32_impl=arg('esp32_impl'), esp32_status_port=arg('esp32_status_port'),
                 legacy_impl=vehicle.check_legacy_impl(arg('legacy_impl')),
                 camera_lockstep=arg('camera_lockstep'), graphics=arg('graphics'),
-                season=arg('season')),
+                real_time_factor=arg('real_time_factor'), clock_hz=arg('clock_hz'),
+                season=arg('season'), sun_time=arg('sun_time')),
         include(context, 'aav_command_mux', 'mux.launch.py', use_sim_time='true',
                 sensor_lock=flag['watchdog'], geofence_lock=flag['geofence']),
         # behaviour:=true: the road ahead's writer runs, so ego holds navigation to it. Its writer
@@ -766,7 +868,12 @@ def launch_setup(context):
                 speed_loop=model_loop),
         # ego's commands go to Ravensim (sim_adapter, or spine_bridge with spine:=true)
         # only while every source is SIM (aav_io_mux).
-        include(context, 'aav_io_mux', 'io_mux.launch.py', target='sim', source='sim',
+        include(context, 'aav_io_mux', 'io_mux.launch.py',
+                **({'target': 'stands', 'source': '',
+                    'stands_topics': stands_check_topics(
+                        car_files.load(car_files.default_path('real'))),
+                    'stands_publisher': arg('stands_publisher').strip()}
+                   if stands_twin else {'target': 'sim', 'source': 'sim'}),
                 io_mux_impl=vehicle.check_io_mux_impl(arg('io_mux_impl')),
                 **({'screens': arg('watch_screens')} if arg('watch_screens') else {})),
         include(context, 'aav_scripted', 'scripted.launch.py', use_sim_time='true'),
@@ -805,6 +912,13 @@ def launch_setup(context):
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
                                      'ndt_ekf': ndt_ekf, 'kiss_icp': kiss_icp,
                                      'kiss_ekf': kiss_ekf}]))
+    if car_file:
+        actions.append(Node(package='aav_parts', executable='car_announcer',
+                            name='car_announcer',
+                            parameters=[{'car_file': os.path.abspath(car_file),
+                                         # One publisher on /system/parts: the keeper's
+                                         # when it runs.
+                                         'parts': not keeper}]))
     if radar:
         # The radar stand-in, as the bench's: few points per object, so small clusters.
         actions.append(include(context, 'aav_radar_clusters', 'radar_clusters.launch.py',
@@ -814,6 +928,8 @@ def launch_setup(context):
         # and the stop zone guards navigation's commands, as on a car with them.
         actions.append(include(context, 'aav_navigation', 'navigation.launch.py',
                                use_sim_time='true',
+                               keeper_slots=','.join(s for s in keeper_slots
+                                                     if s == 'follower'),
                                map=os.path.join(nav_share, 'maps', maps[world]),
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
@@ -997,6 +1113,10 @@ def launch_setup(context):
             profile='virtual' if setup.strip().lower() == setups.CAR else 'sim',
             # The Drive tab (D1): on in the simulator, so GO from the page drives Ravensim.
             drive=arg('web_drive'),
+            port=arg('web_port'),
+            # The Parts tab's swap buttons: with the keeper, unless web_parts says.
+            parts=str(arg('web_parts').strip().lower() == 'true' if arg('web_parts').strip()
+                      else keeper).lower(),
             esp32=(f"ws://127.0.0.1:{arg('esp32_status_port')}/ws"
                    if arg('esp32').lower() == 'true' else '')))
     if flag['teleop']:
@@ -1036,7 +1156,41 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
+    if stands_twin:
+        # The stands model on this car's wheels, on the simulated clock, from where this
+        # car stands; its far points from this world.
+        actions.append(include(context, 'aav_stands', 'stands.launch.py', use_sim_time='true',
+                               world=world_path, start_x=start_x, start_y=start_y,
+                               start_yaw=start_yaw))
+    if keeper:
+        # Last: the included launches have left their keeper slots' arguments by now.
+        actions.append(OpaqueFunction(function=keeper_node,
+                                      args=[keeper_file, keeper_slots]))
     return actions
+
+
+def keeper_node(context, keeper_file, slots):
+    """
+    Return the parts keeper, given each slot the included launches left to it.
+
+    Each launch that leaves a slot (ravensim.launch.py the gps, navigation.launch.py the
+    follower) sets keeper_part_<slot> to its part launch's arguments (car_file.py).
+    """
+    entries = []
+    for slot in slots:
+        text = context.launch_configurations.get(car_files.keeper_key(slot))
+        if text is not None:
+            entries += car_files.keeper_entries(slot, text)
+    held = sorted({e.split(' ', 1)[0] for e in entries})
+    if not entries:
+        print('[sim.launch.py] keeper:=true, but no slot here for it to hold (nav:=false?)',
+              flush=True)
+        return []
+    print(f'[sim.launch.py] the parts keeper holds {", ".join(held)} ({keeper_file})',
+          flush=True)
+    return [Node(package='aav_parts', executable='parts_keeper', name='parts_keeper',
+                 output='screen',
+                 parameters=[{'car_file': keeper_file, 'arguments': entries}])]
 
 
 # m: the geofence's circle when geofence_radius is empty. On the campus 200 m held the car
@@ -1095,6 +1249,24 @@ def generate_launch_description():
                               description='a named set-up (aav_description setups.py): car '
                                           "(pixi run sim's: world:=road esp32:=true, the "
                                           'virtual car). Empty: each switch its own default'),
+        DeclareLaunchArgument('keeper', default_value='false',
+                              description='true: the parts keeper (aav_parts) starts the '
+                                          'gps and follower parts itself and swaps them on '
+                                          '/system/swap_part (a virtual car; the car file, '
+                                          'or the default virtual one). false: as before'),
+        DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
+                              description='s before the simulated GPS announces itself '
+                                          '(a test: a part that announces late)'),
+        DeclareLaunchArgument('web_port', default_value='8780',
+                              description="with web: the web page's HTTP port"),
+        DeclareLaunchArgument('web_parts', default_value='',
+                              description="with web: true, the Parts tab's swap buttons "
+                                          '(a virtual car only); empty: with keeper:=true'),
+        DeclareLaunchArgument('car_file', default_value='',
+                              description='a virtual car file (the digital twin): check the '
+                                          'domain (61-80, no other car there) and say who '
+                                          'this car is on /system/car; empty: neither, as '
+                                          'before'),
         DeclareLaunchArgument('world', default_value=setups.CHOSEN,
                               description='empty, test_lot, road, campus or a twin .sdf. '
                                           "Empty: the set-up's choice, else empty"),
@@ -1119,6 +1291,9 @@ def generate_launch_description():
         DeclareLaunchArgument('map', default_value='false',
                               description="the big screen's map window (aav_hud); "
                                           'needs a screen'),
+        DeclareLaunchArgument('gps_part', default_value=car_files.CHOSEN,
+                              description='the GPS part: real (empty: sim_gps as always, '
+                                          "or the car file's), world (no noise) or off"),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="a 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',
@@ -1154,6 +1329,13 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
+        DeclareLaunchArgument('stands_twin', default_value='false',
+                              description='true: the virtual check of the stands model '
+                                          '(aav_stands): this car on its stands plays the real '
+                                          'one; the output mux target stands'),
+        DeclareLaunchArgument('stands_publisher', default_value='',
+                              description='stands_twin only: the one node trusted on '
+                                          '/safety/stands (a test node, tools/stands_check.py)'),
         DeclareLaunchArgument('on_stands', default_value='false',
                               description="true: Ravensim's car starts on stands: the wheels "
                                           'spin, the car stays put (pixi run jacks)'),
@@ -1598,11 +1780,21 @@ def generate_launch_description():
                               description="Ravensim's clock waits for each picture: auto "
                                           '(when tools/software_gl.sh draws them), true or '
                                           'false'),
+        DeclareLaunchArgument('real_time_factor', default_value='1.0',
+                              description="Ravensim's simulated seconds per wall second "
+                                          '(1.0; 0: as fast as it can)'),
+        DeclareLaunchArgument('clock_hz', default_value='1000',
+                              description="Ravensim's /clock a second (1000). Every node on "
+                                          'sim time wakes for each one: pixi run virtualcars '
+                                          'sends 200 (timers then step in 5 ms)'),
         DeclareLaunchArgument('graphics', default_value='auto',
                               description='how much the cameras draw: pretty, simple, or '
                                           'auto (pretty on a GPU, simple in software)'),
         DeclareLaunchArgument('season', default_value='auto',
                               description="the pretty pictures' season: christmas, none, "
                                           'or auto (Christmas from 25 Nov to 6 Jan)'),
+        DeclareLaunchArgument('sun_time', default_value='',
+                              description="the pretty pictures' sun: an Ottawa local time "
+                                          "(2026-06-21T17:30); empty: the world's own"),
         OpaqueFunction(function=launch_setup),
     ])

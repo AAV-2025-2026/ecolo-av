@@ -603,7 +603,11 @@ def test_ravensim_runs_the_sensors_only_where_the_world_renders_them():
     assert parameters(node(actions, 'sim_adapter'))['radar'] is False
     assert parameters(node(actions, 'simulator'))['lidar'] is False
     # One node per sensor, as on the car; the radar's only where the world renders it.
-    assert {'simulator', 'sim_imu', 'sim_gps'} <= names(actions)
+    assert {'simulator', 'sim_imu'} <= names(actions)
+    # The GPS is its part's launch file (the digital twin, step 2), included.
+    assert included(actions)['part_gps.launch.py'] == {'gps_part': 'real',
+                                                       'use_sim_time': 'true',
+                                                       'gps_announce_delay': '0.0'}
     assert not {'sim_radar', 'sim_camera_relay', 'sim_cameras'} & names(actions)
     for world in ('road', 'test_lot'):
         actions = started(RAVENSIM, world=world)
@@ -666,6 +670,30 @@ def test_the_cameras_lockstep_under_software_rendering(monkeypatch):
     assert sent['camera_lockstep'] == 'true'
 
 
+def test_virtual_cars_side_by_side_run_at_real_time():
+    # pixi run virtualcars (the digital twin, step 5): real_time_factor and
+    # camera_lockstep:=false reach the simulator, through sim.launch.py.
+    sent = included(started(SIM, world='road', real_time_factor='1.0',
+                            camera_lockstep='false'))['ravensim.launch.py']
+    assert (sent['real_time_factor'], sent['camera_lockstep']) == ('1.0', 'false')
+    assert included(started(SIM, world='road'))['ravensim.launch.py'][
+        'real_time_factor'] == '1.0'
+    sim = parameters(node(started(RAVENSIM, world='road', real_time_factor='1.0',
+                                  camera_lockstep='false'), 'simulator'))
+    assert (sim['real_time_factor'], sim['camera_lockstep']) == (1.0, False)
+    fast = parameters(node(started(RAVENSIM, world='road', real_time_factor='0'), 'simulator'))
+    assert fast['real_time_factor'] == 0.0
+
+
+def test_virtual_cars_run_a_slower_clock_the_single_car_keeps_1000():
+    # Every node on sim time wakes for each /clock: virtual cars send clock_hz:=200.
+    assert included(started(SIM, world='road'))['ravensim.launch.py']['clock_hz'] == '1000'
+    assert included(started(SIM, world='road', clock_hz='200'))['ravensim.launch.py'][
+        'clock_hz'] == '200'
+    assert parameters(node(started(RAVENSIM, world='road', clock_hz='200'),
+                           'simulator'))['clock_hz'] == 200.0
+
+
 def test_the_cameras_graphics_pass_through():
     sent = included(started(SIM, world='road', graphics='simple'))['ravensim.launch.py']
     assert sent['graphics'] == 'simple'
@@ -676,6 +704,12 @@ def test_the_season_passes_through():
     sent = included(started(SIM, world='road', season='christmas'))['ravensim.launch.py']
     assert sent['season'] == 'christmas'
     assert included(started(SIM, world='road'))['ravensim.launch.py']['season'] == 'auto'
+
+
+def test_the_sun_time_passes_through():
+    sent = included(started(SIM, world='road', sun_time='2026-06-21T17:30'))
+    assert sent['ravensim.launch.py']['sun_time'] == '2026-06-21T17:30'
+    assert included(started(SIM, world='road'))['ravensim.launch.py']['sun_time'] == ''
 
 
 def test_the_old_simulator_names_are_refused():
@@ -830,11 +864,13 @@ def test_ndt_ekf_starts_ndt_and_feeds_its_pose_to_the_global_ekf(tmp_path):
 
 
 LOCALIZATION = load('aav_localization', 'localization.launch.py')
+# ekf_global, the localization slot's part (the digital twin, step 2).
+PART_LOCALIZATION = load('aav_localization', 'part_localization.launch.py')
 
 
 def global_ekf_files(**args):
     """Return the parameter files ekf_global is given, by name."""
-    (ekf,) = LOCALIZATION.global_ekf(context_for(LOCALIZATION, **args))
+    (ekf,) = PART_LOCALIZATION.global_ekf(context_for(PART_LOCALIZATION, **args))
     return [os.path.basename(str(p.evaluate(LaunchContext())))
             for p in ekf._Node__parameters if isinstance(p, ParameterFile)]
 
@@ -1026,8 +1062,8 @@ def test_lane_pose_runs_the_lane_finder_and_feeds_the_global_ekf():
 
 def global_ekf_dicts(**args):
     """Return the parameters ekf_global is given as values (not files), as one dict."""
-    context = context_for(LOCALIZATION, **args)
-    (ekf,) = LOCALIZATION.global_ekf(context)
+    context = context_for(PART_LOCALIZATION, **args)
+    (ekf,) = PART_LOCALIZATION.global_ekf(context)
     found = {}
     for p in evaluate_parameters(context, ekf._Node__parameters):
         if isinstance(p, dict):
@@ -1135,3 +1171,74 @@ def test_the_joysticks_driver_is_stock_unless_asked():
     assert sent['teleop.launch.py']['joy_teleop'] == 'ackermann'
     with pytest.raises(ValueError, match='joy_teleop'):
         started(SIM, teleop='true', joy_teleop='angle')
+
+
+# Who's who (docs/designs/2026-12-03_digital-twin.md, step 1): car_file:=.
+def a_car_file(tmp_path, kind='virtual', name='mppi-1'):
+    path = tmp_path / f'{name}.yaml'
+    path.write_text(f"name: {name}\ncolour: '#3cb44b'\nkind: {kind}\n")
+    return str(path)
+
+
+def test_no_car_file_no_announcer():
+    assert 'car_announcer' not in names(started(SIM))
+
+
+def test_a_car_file_announces_a_virtual_car_on_its_own_domain(tmp_path, monkeypatch):
+    from aav_io_mux import domains
+    asked = []
+    monkeypatch.setattr(domains, 'car_on', lambda domain: asked.append(domain))
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    path = a_car_file(tmp_path)
+    actions = started(SIM, car_file=path)
+    # It says the parts too (/system/parts), no keeper running (step 3).
+    assert parameters(node(actions, 'car_announcer')) == {'car_file': path, 'parts': True}
+    assert asked == [61]
+    monkeypatch.setattr(domains, 'car_on', lambda domain: 'mpc-1')
+    with pytest.raises(ValueError, match="domain 61 already has car 'mpc-1'"):
+        started(SIM, car_file=path)
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(ValueError, match='only on ROS domain 61-80, not 42'):
+        started(SIM, car_file=path)
+    with pytest.raises(ValueError, match='this launch starts a virtual car'):
+        started(SIM, car_file=a_car_file(tmp_path, 'real', 'orin'))
+
+
+def test_the_stands_check_is_off_by_default():
+    sent = included(started(SIM))
+    assert 'stands.launch.py' not in sent
+    assert sent['ravensim.launch.py']['stands_twin'] == 'false'
+    assert (sent['io_mux.launch.py']['target'], sent['io_mux.launch.py']['source']) == (
+        'sim', 'sim')
+    sim = started(RAVENSIM)
+    assert 'sim_imu' in names(sim) and 'part_gps.launch.py' in included(sim)
+    assert parameters(node(sim, 'sim_adapter'))['source'] == 'sim'
+
+
+def test_stands_twin_plays_the_real_car_on_its_stands():
+    # The virtual CUJ 4 (twin step 7): this car's wheels and lidar feed the stands model.
+    sent = included(started(SIM, stands_twin='true', stands_publisher='stands_beat'))
+    mux = sent['io_mux.launch.py']
+    assert (mux['target'], mux['source'], mux['stands_publisher']) == (
+        'stands', '', 'stands_beat')
+    topics = mux['stands_topics'].split(',')
+    assert {'/sensors/lidar/points', '/sensors/imu/data_raw', '/sensors/gps/fix',
+            '/vehicle/odom'} <= set(topics)
+    assert sent['stands.launch.py']['use_sim_time'] == 'true'
+    assert sent['localization.launch.py']['ndt_ekf'] == 'false'
+    with pytest.raises(ValueError, match='stands_twin'):
+        started(SIM, stands_twin='true', ndt_ekf='true')
+    # Ravensim: the body on its stands, out of the twin's way; no sim_imu or sim_gps here.
+    sim = started(RAVENSIM, stands_twin='true')
+    simulator = node(sim, 'simulator')
+    assert parameters(simulator)['on_stands'] is True
+    moved = dict(remaps(simulator))
+    assert moved['vehicle/sim/truth'] == 'vehicle/sim/body/truth'
+    assert moved['sensors/lidar/points'] == '/sensors/lidar/points_raw'
+    assert 'sim_imu' not in names(sim) and 'part_gps.launch.py' not in included(sim)
+    adapter = node(sim, 'sim_adapter')
+    assert parameters(adapter)['source'] == 'stands'
+    assert dict(remaps(adapter)) == {
+        'control/sim/actuator_cmd': 'control/car/actuator_cmd'}
+    with pytest.raises(ValueError, match='stands_twin'):
+        started(RAVENSIM, stands_twin='true', esp32='true')

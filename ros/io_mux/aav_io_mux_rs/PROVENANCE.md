@@ -30,4 +30,9 @@ still runs.
 
 ## Changes since
 
-None yet.
+- 2026-12-03 (the digital twin, step 6): `Kind::Stands` (4), `Target::Stands` with
+  `accepted()` and `backend()`, `accepts`, `kinds_name`; `foreign` and `check_sensors`
+  take the accepted set and `stands_topics`; the `Gate`'s `/safety/stands` interlock
+  (`with_stands`, `hear_stands`); the nodes' `stands_topics` and `stands_publisher`
+  parameters. Ported from the same change to `provenance.py` and `muxes.py`; new vectors
+  appended after the old ones, which are unchanged.

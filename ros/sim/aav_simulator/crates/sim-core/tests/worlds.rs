@@ -203,14 +203,26 @@ fn a_visual_the_rays_may_not_see_is_drawn_but_never_hit() {
         )
     };
     let sdf = format!(
-        "<?xml version=\"1.0\"?><sdf version=\"1.9\"><world name=\"w\">{}{}</world></sdf>",
+        "<?xml version=\"1.0\"?><sdf version=\"1.9\"><world name=\"w\">{}{}{}</world></sdf>",
         wall("painted", 5.0, "<visibility_flags>2</visibility_flags>"),
         wall("solid", 10.0, ""),
+        wall("outline", 15.0, "<visibility_flags>1</visibility_flags>"),
     );
     std::fs::write(&file, sdf).expect("the world");
     let world = World::load(&file, &[], Surfaces::Visual).expect("read");
     std::fs::remove_dir_all(&dir).ok();
-    assert_eq!(world.shapes.len(), 2, "both drawn for the cameras");
+    assert_eq!(
+        world.shapes.len(),
+        2,
+        "the painted and the solid drawn for the cameras; the rays-only outline not"
+    );
+    assert!(world.shapes.iter().all(|s| !s.name.starts_with("outline")));
+    let outline = distance(&world, Vec3::new(12.0, 0.0, 1.0), Vec3::new(20.0, 0.0, 1.0))
+        .expect("the rays meet the outline");
+    assert!(
+        (outline - 2.9).abs() < 1e-6,
+        "the outline's face: {outline}"
+    );
     let hit = distance(&world, Vec3::new(0.0, 0.0, 1.0), Vec3::new(20.0, 0.0, 1.0))
         .expect("the solid wall");
     assert!(

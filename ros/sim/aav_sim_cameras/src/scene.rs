@@ -3,19 +3,26 @@
 //! [`Graphics::Simple`] draws as Gazebo did: plain colours, a flat sky, the sun's shadows.
 //! [`Graphics::Pretty`] adds (`camera_core::pretty`): grain on the ground (a small picture
 //! made in code, laid in metres), each surface's own roughness, the campus's bump maps, a
-//! sky with haze and the sun's glow (a skybox), distance fog in the haze's colour, a warm
-//! sun and a blue-grey ambient, and shadows further out.
+//! sky, a warm sun and a blue-grey ambient, and shadows further out. The sky is Bevy's
+//! [`Atmosphere`] ([`Sky::Atmosphere`]: the sky's colour, the sun's colour through the air
+//! and the haze over distance, all from where the sun is), or where the adapter can't run
+//! it ([`Sky::Skybox`]), a skybox with haze and the sun's glow and distance fog in the
+//! haze's colour.
 
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::{visibility::RenderLayers, Exposure},
-    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, Skybox},
+    camera::{visibility::RenderLayers, Exposure, Hdr},
+    core_pipeline::tonemapping::Tonemapping,
+    light::{
+        atmosphere::ScatteringMedium, Atmosphere, CascadeShadowConfigBuilder,
+        DirectionalLightShadowMap, Skybox,
+    },
     math::Affine2,
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
-    pbr::{DistanceFog, FogFalloff},
+    pbr::{AtmosphereSettings, DistanceFog, FogFalloff},
     prelude::*,
     render::render_resource::{
         Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
@@ -24,7 +31,7 @@ use bevy::{
 use camera_core::{pretty, Geometry, Graphics, Look, Season, Shape, SimWorld, Surface, TriMesh};
 use std::path::Path;
 
-use crate::{transform, CarRoot, RenderError};
+use crate::{transform, CarRoot, RenderError, Sky};
 
 /// The exposure every camera uses (Bevy's default, Blender's), as a multiplier.
 pub(crate) fn exposure() -> f32 {
@@ -40,22 +47,40 @@ const SKY_PIXELS: u32 = 64;
 /// 40 m away (sRGB's dark end shows a few percent of haze).
 const FOG_START: f32 = 50.0;
 const FOG_END: f32 = 600.0;
+/// Under Bevy's atmosphere, how many times brighter the cameras see the sun and the sky
+/// ([`atmosphere`]): 3 gives a clear day's light blue over today's ground.
+const SKY_GAIN: f32 = 3.0;
+
+/// The camera's gain over [`exposure`] for this sky: [`SKY_GAIN`] under the atmosphere.
+fn sky_gain(sky: Sky) -> f32 {
+    if sky == Sky::Atmosphere {
+        SKY_GAIN
+    } else {
+        1.0
+    }
+}
 
 /// Spawns the world under `root` (ROS's axes in Bevy's); returns every entity, to remove
-/// them when the world changes. `cameras` get the sky and fog with [`Graphics::Pretty`]
-/// (and lose them with simple).
+/// them when the world changes. `cameras` get the `sky` (and lose any other).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn(
     ecs: &mut World,
     world: &SimWorld,
     car_layer: usize,
     graphics: Graphics,
+    sky: Sky,
     cameras: &[Entity],
     root: Entity,
     season: Season,
 ) -> Result<Vec<Entity>, RenderError> {
     let pretty = graphics == Graphics::Pretty;
-    let sky = Color::linear_rgb(world.sky.r, world.sky.g, world.sky.b);
-    ecs.insert_resource(ClearColor(sky));
+    let background = Color::linear_rgb(world.sky.r, world.sky.g, world.sky.b);
+    // Bevy's atmosphere is laid over what is behind it, as space is: black.
+    ecs.insert_resource(ClearColor(if sky == Sky::Atmosphere {
+        Color::BLACK
+    } else {
+        background
+    }));
     // Ambient: a white surface comes out `ambient` grey (Bevy's ambient is in nits,
     // scaled by the camera's exposure). Pretty: a little blue, as light from the sky is.
     ecs.insert_resource(GlobalAmbientLight {
@@ -64,15 +89,17 @@ pub(crate) fn spawn(
         } else {
             Color::WHITE
         },
-        brightness: world.ambient / exposure(),
+        // Under the atmosphere the cameras open up SKY_GAIN times: the ambient keeps its
+        // brightness; the sun and the sky gain it.
+        brightness: world.ambient / exposure() / sky_gain(sky),
         ..default()
     });
     // Each shadow cascade's picture, in pixels: sharper shadows when pretty.
     ecs.insert_resource(DirectionalLightShadowMap {
         size: if pretty { 4096 } else { 2048 },
     });
-    sky_and_fog(ecs, world, pretty, cameras);
     let mut out = Vec::new();
+    out.extend(sky_and_fog(ecs, world, sky, cameras));
     if let Some(sun) = world.sun {
         // Lambert's diffuse is albedo / pi times the light: so lux = strength * pi / exposure.
         let lux = sun.strength * std::f32::consts::PI / exposure();
@@ -151,17 +178,60 @@ pub(crate) fn spawn(
     Ok(out)
 }
 
-/// Pretty: each camera gets the sky as a skybox and fog in the haze's colour. Simple:
-/// neither, the flat clear colour behind everything.
-fn sky_and_fog(ecs: &mut World, world: &SimWorld, pretty: bool, cameras: &[Entity]) {
-    if !pretty {
-        for &camera in cameras {
-            if let Ok(mut e) = ecs.get_entity_mut(camera) {
-                e.remove::<(Skybox, DistanceFog)>();
-            }
+/// Each camera's sky. Flat: the clear colour behind everything. Skybox: the sky as a
+/// skybox and fog in the haze's colour. Atmosphere: Bevy's, an Earth's air under the
+/// world (returned, to remove with the world). Each camera loses the others.
+fn sky_and_fog(ecs: &mut World, world: &SimWorld, sky: Sky, cameras: &[Entity]) -> Option<Entity> {
+    for &camera in cameras {
+        if let Ok(mut e) = ecs.get_entity_mut(camera) {
+            e.remove::<(Skybox, DistanceFog, AtmosphereSettings, Hdr)>()
+                .insert((Tonemapping::None, Exposure::BLENDER));
         }
-        return;
     }
+    match sky {
+        Sky::Flat => None,
+        Sky::Skybox => {
+            skybox_and_fog(ecs, world, cameras);
+            None
+        }
+        Sky::Atmosphere => Some(atmosphere(ecs, cameras)),
+    }
+}
+
+/// Bevy's atmosphere (Hillaire 2020, after Bevy's `atmosphere` example): Earth's air, the
+/// planet's centre under Bevy's origin (its default place), and each camera looking
+/// through it. It lights itself from the world's sun; no skybox, no distance fog.
+///
+/// A real sky is about a tenth as bright as a white wall in the sun, and our worlds' strong
+/// ambient (a white wall in shade comes out half grey) made it look dusky. So, as a real
+/// camera does, the cameras open up [`SKY_GAIN`] times, the ambient comes down as much,
+/// and a gentle tone curve (Bevy's "somewhat boring display transform", no picture tables
+/// needed) keeps the sunlit ground from burning out.
+fn atmosphere(ecs: &mut World, cameras: &[Entity]) -> Entity {
+    let medium = ecs
+        .resource_mut::<Assets<ScatteringMedium>>()
+        .add(ScatteringMedium::default());
+    let air = ecs.spawn(Atmosphere::earth(medium)).id();
+    for &camera in cameras {
+        if let Ok(mut e) = ecs.get_entity_mut(camera) {
+            e.insert((
+                Tonemapping::SomewhatBoringDisplayTransform,
+                Exposure {
+                    ev100: Exposure::EV100_BLENDER - SKY_GAIN.log2(),
+                },
+            ));
+            e.insert(AtmosphereSettings {
+                // The haze over distance, out to the cameras' far edge and a little more.
+                aerial_view_lut_max_distance: 2_000.0,
+                ..default()
+            });
+        }
+    }
+    air
+}
+
+/// The sky as a skybox and fog in the haze's colour (`camera_core::pretty::sky`).
+fn skybox_and_fog(ecs: &mut World, world: &SimWorld, cameras: &[Entity]) {
     let sun = world
         .sun
         .map(|s| camera_core::Vec3::new(s.direction.x, s.direction.y, s.direction.z));
@@ -238,7 +308,7 @@ fn sky_cube(base: camera_core::Rgb, sun: Option<camera_core::Vec3>) -> Image {
     img
 }
 
-fn spawn_shape(
+pub(crate) fn spawn_shape(
     ecs: &mut World,
     shape: &Shape,
     layers: RenderLayers,

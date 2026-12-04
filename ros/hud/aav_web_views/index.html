@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AAV · the views</title>
+<!-- The views in a browser (the digital twin, step 8): one Bevy app (wasm32, WebGL2) on one
+     canvas, #views, with three viewports: the world (left), the lidar (top right), the map
+     (bottom right). It reads /ws/views and /views/assets/, and sends nothing. Nothing from
+     the internet. tools/web_views.sh copies this page into dist/. -->
+<style>
+html,body{margin:0;height:100%;background:#0a0a0d;color:#ddd;font:14px/1.3 system-ui,sans-serif;overflow:hidden}
+#box{position:absolute;inset:0 0 24px 0}
+#views{width:100%;height:100%;display:block;outline:none}
+.label{position:absolute;padding:2px 8px;background:rgba(0,0,0,.55);font-weight:700;letter-spacing:.05em;pointer-events:none}
+#l-world{left:6px;top:6px}#l-lidar{left:calc(62% + 6px);top:6px}#l-map{left:calc(62% + 6px);top:calc(50% + 6px)}
+#status{position:absolute;left:0;right:0;bottom:0;height:24px;padding:3px 8px;box-sizing:border-box;background:#16161b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="views"></canvas>
+<span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">LIDAR · grey still, orange moving</span><span class="label" id="l-map">MAP</span></div>
+<div id="status">LOADING the views (one download, then kept)...</div>
+<script type="module">
+import init from "./aav_web_views.js";
+// winit ends its start-up by throwing on purpose: that one isn't an error.
+init().catch(e => {
+  if (!String(e).includes("Using exceptions for control flow")) {
+    document.getElementById("status").textContent = "THE VIEWS STOPPED: " + e;
+  }
+});
+</script>
+</body>
+</html>

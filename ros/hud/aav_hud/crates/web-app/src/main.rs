@@ -11,6 +11,7 @@
 //! | Nodes | every node the profile expects (from `docs/interfaces.yaml`): RUNNING, OTHER NODE or MISSING, its topics, and for trouble a "why" dropdown: the likely cause and the next check ([`nodes`], [`why`]) |
 //! | ROS | every topic against `docs/interfaces.yaml` for a profile: LIVE, MISSING, WRONG TYPE, QUIET, NOT IN CONTRACT |
 //! | Drive | SPEED + / −, ◀ ▶, CENTRE, STOP, GO held, E-STOP: panel-core's buttons and gate ([`drive`]); only with `--drive`, and speed only on SIM and BENCH |
+//! | Parts | each slot of this car and its part, from `/system/parts`; with `--parts` on a virtual car, a swap button per allowed part (`/system/swap_part`; [`parts`]) |
 //!
 //! Node `web` (topic names as `hw_panel`'s, from `--config` or its parameters):
 //!
@@ -21,8 +22,12 @@
 //! | sub | for the Nodes view, only timed: the profile's needed `nav_msgs/Odometry` topics (the EKFs, navsat_transform's) and `/map` (latched) |
 //! | reads | `--esp32 ws://HOST:PORT/ws`: the ESP32's status lines, straight from the board |
 //! | pub | without `--drive`: **nothing** (only rclrs's own `/rosout` and `/parameter_events`) |
+//! | sub | node `web_parts` (its own, `parts_ros`): `/system/parts`, `/system/car` (latched) |
+//! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
-//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only |
+//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
+//! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes`; publishes nothing |
+//! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`), `/views/assets/` the campus model's files (`--views-assets DIR`); gzipped, with Cache-Control |
 //!
 //! The logic is in `contract`, `nodes`, `why` and `snapshot` (no ROS); the news is panel-feed's.
 
@@ -32,7 +37,13 @@
 mod contract;
 mod drive;
 mod nodes;
+mod parts;
+#[cfg(feature = "ros")]
+mod parts_ros;
 mod snapshot;
+mod views;
+#[cfg(feature = "ros")]
+mod views_ros;
 mod why;
 
 use std::{
@@ -77,8 +88,15 @@ struct Options {
     esp32: Option<String>,
     /// `--drive`: the Drive tab sends (off by default; the launch's `drive:=`).
     drive: bool,
+    /// `--parts`: the Parts tab's swap buttons, on a virtual car (the launch's `parts:=`).
+    parts: bool,
     /// `--expected PROFILE`: print the topics the profile needs live, and stop.
     expected: bool,
+    /// `--views DIR`: the views in a browser, built (`pixi run web-views`'s `dist/`); off
+    /// without it.
+    views: Option<PathBuf>,
+    /// `--views-assets DIR`: the campus model's files for the views (`maps/campus`).
+    views_assets: Option<PathBuf>,
 }
 
 impl Options {
@@ -91,7 +109,10 @@ impl Options {
             config: None,
             esp32: None,
             drive: false,
+            parts: false,
             expected: false,
+            views: None,
+            views_assets: None,
         };
         let mut it = args.iter().skip(1);
         while let Some(a) = it.next() {
@@ -111,6 +132,9 @@ impl Options {
                 }
                 "--esp32" => o.esp32 = Some(value()?.clone()).filter(|u| !u.is_empty()),
                 "--drive" => o.drive = true,
+                "--parts" => o.parts = true,
+                "--views" => o.views = Some(value()?.into()),
+                "--views-assets" => o.views_assets = Some(value()?.into()),
                 "-h" | "--help" => {
                     println!("{}", HELP);
                     std::process::exit(0);
@@ -126,10 +150,13 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--ros-args ...]
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--views DIR [--views-assets DIR]] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
+--parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
+--views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/views
+(read only) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
 aav_web --expected PROFILE: the topics the profile needs live, one a line (as check_graph.py).";
 
 /// The latest snapshot, as JSON, for every request.
@@ -153,6 +180,7 @@ fn main() -> Result<()> {
     let latest: Latest = Arc::new(RwLock::new(Arc::new("{}".to_owned())));
     let stop = Arc::new(AtomicBool::new(false));
     let (inputs_tx, inputs) = mpsc::channel();
+    let (swaps_tx, swaps) = mpsc::channel();
     let feed = feed::start(
         args,
         &opts,
@@ -160,15 +188,174 @@ fn main() -> Result<()> {
         Arc::clone(&latest),
         Arc::clone(&stop),
         inputs,
+        swaps,
     )?;
     let addr: SocketAddr = format!("{}:{}", opts.bind, opts.port)
         .parse()
         .context("--bind and --port")?;
     let drive = opts.drive.then_some(Mutex::new(inputs_tx));
-    let served = serve(addr, latest, Arc::clone(&stop), drive);
+    let swaps = opts.parts.then_some(Mutex::new(swaps_tx));
+    let views = match &opts.views {
+        Some(dir) => Some(start_views(dir, opts.views_assets.as_deref(), &stop)?),
+        None => None,
+    };
+    let served = serve(addr, latest, Arc::clone(&stop), drive, swaps, views);
     stop.store(true, Ordering::SeqCst);
     let _ = feed.join();
     served
+}
+
+/// `--views`: the folders to serve, and the door to the frames.
+#[derive(Clone)]
+struct ViewsServe {
+    dir: PathBuf,
+    assets: Option<PathBuf>,
+    door: views::Door,
+}
+
+/// The views' node (with ROS) and what the server needs.
+fn start_views(
+    dir: &std::path::Path,
+    assets: Option<&std::path::Path>,
+    stop: &Arc<AtomicBool>,
+) -> Result<ViewsServe> {
+    if !dir.join("index.html").is_file() {
+        bail!(
+            "--views {}: no index.html there (pixi run web-views builds it)",
+            dir.display()
+        );
+    }
+    let hub = views::Views::new();
+    let door = hub.door();
+    #[cfg(feature = "ros")]
+    {
+        let _thread = views_ros::start(Arc::new(Mutex::new(hub)), Arc::clone(stop))?;
+    }
+    #[cfg(not(feature = "ros"))]
+    let _ = (hub, stop);
+    println!(
+        "aav_web: the Views tab is on: /views/ from {}",
+        dir.display()
+    );
+    Ok(ViewsServe {
+        dir: dir.to_owned(),
+        assets: assets.map(std::path::Path::to_owned),
+        door,
+    })
+}
+
+/// Whether a WebSocket comes from this page itself: browsers always send an `Origin` with
+/// one, so it must be there, `http://`, and this request's own `Host`.
+fn ws_origin_ok(host: Option<&str>, origin: Option<&str>) -> bool {
+    origin.is_some() && same_origin(host, origin)
+}
+
+/// How long a browser keeps the built views before it asks again (it gets a 304 then).
+const VIEWS_CACHE: &str = "no-cache";
+/// How long a browser keeps the campus model's files: they change only with a new map.
+const ASSETS_CACHE: &str = "public, max-age=86400";
+
+/// `/ws/views`, `/views/` and `/views/assets/`; nothing without `--views`.
+fn views_routes(views: Option<ViewsServe>, stop: Arc<AtomicBool>) -> axum::Router {
+    use axum::{
+        extract::ws::{rejection::WebSocketUpgradeRejection, WebSocketUpgrade},
+        http::{header, HeaderMap, HeaderValue, StatusCode},
+        response::IntoResponse,
+        routing::get,
+        Router,
+    };
+    use tower_http::{
+        compression::CompressionLayer, services::ServeDir, set_header::SetResponseHeaderLayer,
+    };
+    let Some(v) = views else {
+        return Router::new();
+    };
+    let door = v.door.clone();
+    let cache = |value: &'static str| {
+        SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static(value))
+    };
+    let mut router = Router::new()
+        .route(
+            "/ws/views",
+            get(
+                move |headers: HeaderMap,
+                      ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>| {
+                    let door = door.clone();
+                    let stop = Arc::clone(&stop);
+                    async move {
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        if !ws_origin_ok(h(header::HOST), h(header::ORIGIN)) {
+                            return (
+                                StatusCode::FORBIDDEN,
+                                "the views work only from their own page",
+                            )
+                                .into_response();
+                        }
+                        match ws {
+                            Ok(ws) => ws.on_upgrade(move |socket| views_client(socket, door, stop)),
+                            Err(not_a_socket) => not_a_socket.into_response(),
+                        }
+                    }
+                },
+            ),
+        )
+        .nest_service(
+            "/views",
+            tower::ServiceBuilder::new()
+                .layer(cache(VIEWS_CACHE))
+                .layer(CompressionLayer::new().gzip(true))
+                .service(ServeDir::new(&v.dir).precompressed_gzip()),
+        );
+    if let Some(assets) = &v.assets {
+        router = router.nest_service(
+            "/views/assets",
+            tower::ServiceBuilder::new()
+                .layer(cache(ASSETS_CACHE))
+                .layer(CompressionLayer::new().gzip(true))
+                .service(ServeDir::new(assets)),
+        );
+    }
+    router
+}
+
+/// One browser on `/ws/views`: the latest of each frame, then every frame, until it goes
+/// or the server stops. Anything it sends is ignored: the views are read only.
+async fn views_client(
+    mut socket: axum::extract::ws::WebSocket,
+    door: views::Door,
+    stop: Arc<AtomicBool>,
+) {
+    use axum::extract::ws::Message;
+    use tokio::sync::broadcast::error::RecvError;
+    let message = |w: views_wire::Wire| match w {
+        views_wire::Wire::Text(t) => Message::Text(t.into()),
+        views_wire::Wire::Binary(b) => Message::Binary(b.into()),
+    };
+    let (first, mut rx) = door.open();
+    for w in first {
+        if socket.send(message(w)).await.is_err() {
+            return;
+        }
+    }
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(200));
+    loop {
+        tokio::select! {
+            next = rx.recv() => match next {
+                Ok(w) => if socket.send(message(w)).await.is_err() { return },
+                // A slow browser skips to the newest frames.
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            },
+            heard = socket.recv() => match heard {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            },
+            _ = tick.tick() => if stop.load(Ordering::SeqCst) {
+                let _ = socket.send(Message::Close(None)).await;
+                return;
+            },
+        }
+    }
 }
 
 /// What the page's Drive tab hands the feed thread: an input and when it came.
@@ -222,12 +409,45 @@ fn drive_reply(
     }
 }
 
+/// What the page's Parts tab hands the feed thread: a swap (slot, part) to check and ask for.
+type Swaps = mpsc::Sender<(String, String)>;
+
+/// `POST /api/parts?slot=<slot>&part=<part>`: one swap handed on, or why not. The feed
+/// thread checks it (`parts::PartsTab::check`) before the keeper is asked.
+fn parts_reply(
+    swaps: Option<&Mutex<Swaps>>,
+    query: Option<&str>,
+    host: Option<&str>,
+    origin: Option<&str>,
+) -> (u16, &'static str) {
+    let Some(tx) = swaps else {
+        return (
+            403,
+            "the Parts tab is read only: aav_web --parts (parts:=true) adds the swaps",
+        );
+    };
+    if !same_origin(host, origin) {
+        return (403, "the Parts tab works only from its own page");
+    }
+    let Some(swap) = parts::parse_query(query) else {
+        return (400, "slot and part: names such as slot=gps&part=world");
+    };
+    let sent = tx.lock().map(|tx| tx.send(swap).is_ok()).unwrap_or(false);
+    if sent {
+        (202, "{\"ok\":true}")
+    } else {
+        (503, "the feed has stopped")
+    }
+}
+
 /// The web server, until `stop`.
 fn serve(
     addr: SocketAddr,
     latest: Latest,
     stop: Arc<AtomicBool>,
     drive: Option<Mutex<DriveInputs>>,
+    swaps: Option<Mutex<Swaps>>,
+    views: Option<ViewsServe>,
 ) -> Result<()> {
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
@@ -240,9 +460,11 @@ fn serve(
         .enable_all()
         .build()?;
     let drive_on = drive.is_some();
+    let views = views_routes(views, Arc::clone(&stop));
     runtime.block_on(async move {
         let html: Arc<str> = page().into();
         let drive = Arc::new(drive);
+        let swaps = Arc::new(swaps);
         // GET only, but for the Drive tab's one POST (refused without --drive).
         let app = Router::new()
             .route("/", get(move || async move { Html(html.to_string()) }))
@@ -254,6 +476,23 @@ fn serve(
                         let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
                         let (code, text) = drive_reply(
                             drive.as_ref().as_ref(),
+                            uri.query(),
+                            h(header::HOST),
+                            h(header::ORIGIN),
+                        );
+                        let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
+                        (code, [(header::CACHE_CONTROL, "no-store")], text)
+                    }
+                }),
+            )
+            .route(
+                "/api/parts",
+                post(move |uri: Uri, headers: HeaderMap| {
+                    let swaps = Arc::clone(&swaps);
+                    async move {
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        let (code, text) = parts_reply(
+                            swaps.as_ref().as_ref(),
                             uri.query(),
                             h(header::HOST),
                             h(header::ORIGIN),
@@ -282,6 +521,7 @@ fn serve(
                     }
                 }),
             )
+            .merge(views)
             .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() });
         let listener = tokio::net::TcpListener::bind(addr)
             .await
@@ -335,6 +575,8 @@ mod feed {
         contract::{Contract, Seen},
         drive::{self, WebDrive},
         nodes,
+        parts::PartsTab,
+        parts_ros,
         snapshot::{self, Ros},
         Latest, Options,
     };
@@ -352,7 +594,18 @@ mod feed {
         latest: Latest,
         stop: Arc<AtomicBool>,
         inputs: std::sync::mpsc::Receiver<(drive::Input, Instant)>,
+        swaps: std::sync::mpsc::Receiver<(String, String)>,
     ) -> Result<JoinHandle<()>> {
+        // The Parts tab: its own node and thread; swaps go there only once checked here.
+        let parts_news: parts_ros::News = Default::default();
+        let (keeper_tx, keeper_rx) = std::sync::mpsc::channel();
+        let _parts_thread = parts_ros::start(
+            opts.parts,
+            Arc::clone(&parts_news),
+            keeper_rx,
+            Arc::clone(&stop),
+        )?;
+        let parts_tab = PartsTab::new(opts.parts);
         let mut config = match &opts.config {
             Some(path) => PanelConfig::from_yaml(
                 &std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?,
@@ -410,6 +663,15 @@ mod feed {
                 for (input, at) in inputs.try_iter() {
                     drive.input(input, at);
                 }
+                for (slot, part) in swaps.try_iter() {
+                    let mut news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                    match parts_tab.check(&news, state.kind(), &slot, &part) {
+                        Some(why) => news.answer = Some((slot, part, false, why)),
+                        None => {
+                            let _ = keeper_tx.send((slot, part));
+                        }
+                    }
+                }
                 if drive.is_enabled() {
                     let seen = drive::Seen {
                         kind: state.kind(),
@@ -450,9 +712,14 @@ mod feed {
                         .map(|(topics, nodes)| nodes::Graph { topics, nodes });
                     let facts = snapshot::facts(&state, &config, &watched, &ros.heard(), now);
                     let nodes_view = nodes::judge(&contract, &profile, graph, &facts);
+                    let parts = {
+                        let news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                        parts_tab.view(&news, state.kind())
+                    };
                     let snap = snapshot::WithDrive {
                         snapshot: snapshot::build(&state, ros_tab, nodes_view, now),
                         drive: drive.view(),
+                        parts,
                     };
                     if let Ok(json) = serde_json::to_string(&snap) {
                         if let Ok(mut l) = latest.write() {
@@ -486,6 +753,7 @@ mod feed {
         _latest: Latest,
         _stop: Arc<AtomicBool>,
         _inputs: std::sync::mpsc::Receiver<(Input, std::time::Instant)>,
+        _swaps: std::sync::mpsc::Receiver<(String, String)>,
     ) -> Result<JoinHandle<()>> {
         bail!("aav_web was built without ROS (--no-default-features): only its tests run")
     }
@@ -529,9 +797,11 @@ mod tests {
     fn the_page_reads_the_snapshot_and_writes_only_the_drive_tab() {
         let page = page();
         assert!(page.contains("/api/snapshot"));
-        // Its one write: the Drive tab's POST to /api/drive.
-        assert_eq!(page.matches("method: \"POST\"").count(), 1);
+        // Its two writes: the Drive tab's POST to /api/drive, the Parts tab's to /api/parts.
+        assert_eq!(page.matches("method: \"POST\"").count(), 2);
         assert!(page.contains("\"/api/drive?do=\""));
+        assert!(page.contains("\"/api/parts?slot=\""));
+        assert!(page.contains("data-tab=\"parts\"") && page.contains("s.parts"));
         for verb in ["DELETE", "PUT", "WebSocket", "XMLHttpRequest"] {
             assert!(!page.contains(verb), "the page has {verb}");
         }
@@ -592,5 +862,142 @@ mod tests {
                 .len()
                 > 50
         );
+    }
+
+    #[test]
+    fn parts_swaps_only_with_the_switch_and_from_its_own_page() {
+        assert!(!Options::parse(&args(&[])).expect("ok").parts);
+        assert!(Options::parse(&args(&["--parts"])).expect("ok").parts);
+        let host = Some("127.0.0.1:8780");
+        let q = Some("slot=gps&part=world");
+        assert_eq!(parts_reply(None, q, host, None).0, 403);
+        let (tx, rx) = mpsc::channel();
+        let on = Mutex::new(tx);
+        assert_eq!(parts_reply(Some(&on), q, host, None).0, 202);
+        assert_eq!(
+            parts_reply(Some(&on), q, host, Some("http://evil.example")).0,
+            403
+        );
+        assert_eq!(parts_reply(Some(&on), Some("slot=gps"), host, None).0, 400);
+        let got: Vec<(String, String)> = rx.try_iter().collect();
+        assert_eq!(got, [("gps".to_owned(), "world".to_owned())]);
+    }
+
+    fn views_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aav-web-views-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("assets-src")).expect("a folder");
+        std::fs::write(dir.join("index.html"), "<canvas id=\"views\"></canvas>").expect("written");
+        std::fs::write(dir.join("assets-src/chunks.yaml"), "size: 64\n".repeat(100))
+            .expect("written");
+        dir
+    }
+
+    fn ask(
+        router: axum::Router,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> (u16, axum::http::HeaderMap) {
+        use tower::ServiceExt as _;
+        let mut request = axum::http::Request::builder().uri(uri);
+        for (k, v) in headers {
+            request = request.header(*k, *v);
+        }
+        let request = request.body(axum::body::Body::empty()).expect("a request");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let response = runtime
+            .block_on(router.oneshot(request))
+            .expect("an answer");
+        (response.status().as_u16(), response.headers().clone())
+    }
+
+    #[test]
+    fn views_are_off_without_the_switch() {
+        let o = Options::parse(&args(&[])).expect("ok");
+        assert!(o.views.is_none() && o.views_assets.is_none());
+        let stop = Arc::new(AtomicBool::new(false));
+        let off = views_routes(None, Arc::clone(&stop));
+        assert_eq!(ask(off.clone(), "/views/", &[]).0, 404);
+        assert_eq!(ask(off, "/ws/views", &[]).0, 404);
+        let o = Options::parse(&args(&["--views", "dist", "--views-assets", "maps/campus"]))
+            .expect("ok");
+        assert_eq!(o.views, Some(PathBuf::from("dist")));
+        assert_eq!(o.views_assets, Some(PathBuf::from("maps/campus")));
+        assert!(start_views(std::path::Path::new("/no/such/dist"), None, &stop).is_err());
+    }
+
+    #[test]
+    fn views_are_served_gzipped_and_cached() {
+        let dir = views_dir("serve");
+        let stop = Arc::new(AtomicBool::new(false));
+        let on = ViewsServe {
+            dir: dir.clone(),
+            assets: Some(dir.join("assets-src")),
+            door: views::Views::new().door(),
+        };
+        let router = views_routes(Some(on), stop);
+        let (code, headers) = ask(router.clone(), "/views/", &[("accept-encoding", "gzip")]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["cache-control"], VIEWS_CACHE);
+        let (code, headers) = ask(
+            router.clone(),
+            "/views/assets/chunks.yaml",
+            &[("accept-encoding", "gzip")],
+        );
+        assert_eq!(code, 200);
+        assert_eq!(headers["cache-control"], ASSETS_CACHE);
+        assert_eq!(headers["content-encoding"], "gzip");
+        assert_eq!(ask(router, "/views/assets/nothing.pgm", &[]).0, 404);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_views_socket_refuses_another_sites_page() {
+        let host = Some("127.0.0.1:8780");
+        assert!(ws_origin_ok(host, Some("http://127.0.0.1:8780")));
+        assert!(!ws_origin_ok(host, Some("http://evil.example")));
+        assert!(!ws_origin_ok(host, None), "a browser always sends one");
+        assert!(!ws_origin_ok(None, Some("http://127.0.0.1:8780")));
+        let dir = views_dir("origin");
+        let on = ViewsServe {
+            dir: dir.clone(),
+            assets: None,
+            door: views::Views::new().door(),
+        };
+        let router = views_routes(Some(on), Arc::new(AtomicBool::new(false)));
+        let upgrade = [
+            ("host", "127.0.0.1:8780"),
+            ("connection", "upgrade"),
+            ("upgrade", "websocket"),
+            ("sec-websocket-version", "13"),
+            ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ=="),
+        ];
+        let mut evil = upgrade.to_vec();
+        evil.push(("origin", "http://evil.example"));
+        assert_eq!(ask(router, "/ws/views", &evil).0, 403);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_views_node_never_writes_to_ros() {
+        let node = include_str!("views_ros.rs");
+        for writes in [
+            "create_publisher",
+            "create_client",
+            "create_service",
+            "create_action",
+        ] {
+            assert!(!node.contains(writes), "views_ros.rs has {writes}");
+        }
+        assert_eq!(node.matches("create_subscription(").count(), 5);
+    }
+
+    #[test]
+    fn the_page_has_a_views_tab_as_an_iframe() {
+        let page = page();
+        assert!(page.contains("data-tab=\"views\""));
+        assert!(page.contains("<iframe") && page.contains("/views/"));
     }
 }

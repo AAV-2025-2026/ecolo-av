@@ -2,7 +2,7 @@
 
 ## Overview
 
-**ego, the virtual car.** It turns the chosen `(v, ω)` into an Ackermann command the
+**ego, the car's brain.** It turns the chosen `(v, ω)` into an Ackermann command the
 car can actually follow, within its speed, acceleration, jerk, steering and body limits.
 
 ```

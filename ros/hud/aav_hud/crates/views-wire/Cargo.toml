@@ -1,0 +1,10 @@
+[package]
+name = "views-wire"
+description = "The frames on aav_web's /ws/views (the digital twin, step 8): the car's pose, the plan, the things and the voxels, written by aav_web and read by the views in a browser. No ROS, no Bevy"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

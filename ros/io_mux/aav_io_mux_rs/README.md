@@ -51,7 +51,7 @@ default, and the clear service. Nothing added. The parameters are read only.
 
 | Module | Holds | From |
 |---|---|---|
-| `provenance` | `Kind` (REAL, SIM, BENCH, REPLAY, `Unknown(n)`), `Target`, `ChoiceError`, `SENSORS`, `Announcers`, `foreign`, `check_sensors`, `Hold`, `Report`, `Gate` (`clear` → `Result`) | `provenance.py` |
+| `provenance` | `Kind` (REAL, SIM, BENCH, REPLAY, STANDS, `Unknown(n)`), `Target` (with `accepted()`, `backend()`), `accepts`, `kinds_name`, `ChoiceError`, `SENSORS`, `Announcers`, `foreign`, `check_sensors`, `Hold`, `Report`, `Gate` (`clear` → `Result`) | `provenance.py` |
 | `muxes` | `SensorMux`, `OutputMux`: each message and tick in, what to publish and log out; `screen_names`; `Level`, `Log`, `Published` | `muxes.py` |
 | `lib` | `Counter`: 1, 2 ... 255, 0 | `heartbeat.py` |
 
@@ -86,6 +86,7 @@ default, and the clear service. Nothing added. The parameters are read only.
 | every limit exactly | `settle`, `stale_after`, `hold`, `grace`, the announcers' 10 s, the screens' 1 s, at the boundary |
 | the heartbeat | +1 per command passed on, wrapping 255 → 0 |
 | each target and the refusals | car, sim, turtle, carla, bench; `target:=gazebo`, `source:=gazebo`, empty |
+| target stands (step 6; after all the runs above, which stay as they were) | STANDS on and off `stands_topics`; the interlock before it is heard, beating, false, silent, a second publisher, none named; SIM on stands; the car target with the stands parameters; 40 random runs |
 
 | Compared | Steps | Different |
 |---|---|---|

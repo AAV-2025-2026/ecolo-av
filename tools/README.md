@@ -110,9 +110,11 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `sim_cameras.sh` | our simulator's cameras (Bevy, offscreen): the timing check, `--bench`, `--save`; `--ros` publishes the camera topics, here only | `sim-cameras` |
 | `screen.sh` | one of the four raylib screens, live or with pretend data (`--demo`) | `hud`, `map`, `debug-hud`, `hw-panel` |
 | `screens.py` | the screens for whichever car runs (wrap-up step 5): the world view, the HUD and the map window, each in its own process group; `--sim` (every window `tools/ros.sh --local`), `--car` (listen only: no HUD, the map with `hardware:=false`), or it asks `/system/source` (`jacks.py`'s check); `--only`, `--print`. Ctrl-C or one window closing stops all (`dry_run.py`'s start and stop) | `screens` |
+| `virtual_cars.py` | virtual cars side by side (the digital twin, step 5): one `sim.launch.py setup:=car` per follower, each on a free domain in 61-80 (`free_domain`), its own car file (name, colour, follower), web page 8780 + n, the ESP32 stand-in's page 8766 + n, real time, camera lockstep off, a 200 Hz clock, 5 m apart; `--goal X,Y,YAW` the first car to the goal, each next 10 m on along YAW, once, when it is ready (`virtual_goal.py`); each through `tools/ros.sh --local` in its own process group; Ctrl-C stops them all (`tests/test_virtual_cars.py`) | `virtualcars` |
 | `ravensim.sh` | watch the virtual car: the world view (`dev_window.sh --live`) on the one running here, no simulator of its own (26 Nov); a `name:=value` is refused (it goes to `virtualcar`) | `ravensim` |
 | `barrier_watch.py` | the MPC's barriers (always on): one drive past a ghost in Ravensim with `mppi_lag` (no barrier) or with the barrier; our navigation view from above, one line of result, a CSV in `/tmp/aav-barrier-watch/`; `--side-by-side`, `--headless` ([Barriers](../ros/drivers/aav_mpc_lag/README.md#barriers)). The maths: `barrier_run.py` (no ROS, tested) | `barrier-watch` |
 | `dry_run.py` | the dry run (TODO 273): Ravensim (`world:=proving_ground nav:=true faults:=true sim_speed:=3 esp32:=true esp32_loop:=pi start_x:=-180`), its picture (the developer window), the hardware panel and the test ladder's window, each in its own process group: the three screens; `--nav`, `--debug`, `--no-panel`, `--no-picture`; Ctrl-C stops them all. The ladder's runs attach to it; `ladder all --sim` opens its simulator and picture when none is open (`session_parts`, `open_parts`, `close`). Its notes go to `/tmp/aav-dry-run/domain-<id>/` | `dry-run` |
+| `stands_check.py` | the virtual CUJ 4 (twin step 7): Ravensim's car on its stands plays the real one (`sim.launch.py stands_twin:=true`), this tool beats `/safety/stands` as `stands_beat`; checks the gate opens, the twin moves on the campus, near and far points merge, a post placed 3 m ahead is seen and the car stops, a silent heartbeat latches STOP; PASS or FAIL each, the exit code the fails | - (ros.sh --local) |
 | `sim_place.py` | the open Ravensim's car at a rung's start (`rungs.yaml` `start:`, by world), before the ladder runs it: the jacks, `set_entity_state`, the global EKF's pose, then the watchdog's and geofence's latches the move itself set; `--ready S` first waits for the gate OPEN; `--sim` only, SIM only (`jacks.py`'s rule) | (`ladder run`, `ladder all --sim`; - (ros.sh --local)) |
 | `demo_all.sh` | Ravensim, the nav screen (ours, `nav-view`), the HUD and the map window in one go (`--debug`: the debug HUD too) | `demo` |
 | `pick.py` | a plain-words menu of the sim's switches (route, follower, where-am-I, speed loop): prints, saves and runs the command (`docs/switches.md`) | `pick` |
@@ -185,7 +187,8 @@ Each lands outside git, checksum pinned where the script says.
 | `topic_load.py` | the numbers behind `measure bandwidth` (no ROS) | - |
 | `stalls.py` | the numbers behind `measure timing` (no ROS) | - |
 | `drive_metrics.py` | the numbers behind `measure controllers` (no ROS) | - |
-| `frames_ready.py` | before `measure controllers` sends its first goal: `map -> odom -> base_link` and the local odometry heard and fresh, as a follower needs (no ROS) | - |
+| `frames_ready.py` | before `measure controllers` sends its first goal: `map -> odom -> base_link` and the local odometry heard and fresh, as a follower needs (no ROS); `CarReady`: those, the sensor watchdog's lock off and the navigator up, for 5 s (`virtual_goal.py`) | - |
+| `virtual_goal.py` | one virtual car one goal, once, when `CarReady` says so; prints how it ended (`virtualcars --goal`) | - (ros.sh --local) |
 | `straight_metrics.py` | the straight tour's numbers: the start swing, the steady wander, the steering's rate, the recovery from 1 m off (no ROS) | - |
 | `lane_score.py` | the numbers behind lane keeping (`measure lane` went with the lane followers, 19 Nov, TODO 264); run alone on `measure controllers`' `results.json`: did each run keep right, by the lane map (off centre, in the lane, over the left line and how often, past the kerb) | - |
 | `scorecard.py` | the numbers behind `score_drive.py` (no ROS) | - |
@@ -225,7 +228,7 @@ Each lands outside git, checksum pinned where the script says.
 
 ## Invariants
 
-- **Stand-ins stay local.** turtle, sim, bench, view, demo, ravensim, dry-run, jacks, barrier-watch and their checks run through
+- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch and their checks run through
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
 - **A family's script lists its choices** when run with no word or a wrong one, and

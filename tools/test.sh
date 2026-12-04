@@ -118,6 +118,10 @@ if command -v cargo >/dev/null; then
   (cd ros/localization/aav_gps_heading_rs && cargo test -q --locked -p gps-heading-core)
   section "ros/command_mux/aav_mux_state: who is driving, by twist_mux's rule and files"
   (cd ros/command_mux/aav_mux_state && cargo test -q --locked -p mux-state-core)
+  section "ros/bringup/aav_parts: who a car is, from its car file"
+  (cd ros/bringup/aav_parts && cargo test -q --locked -p parts-core)
+  section "ros/sim/aav_stands: the stands model: the twin's pose, the lidar merge"
+  (cd ros/sim/aav_stands && cargo test -q --locked -p stands-core)
   section "ros/perception/aav_stop_sign_rs: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
   (cd ros/perception/aav_stop_sign_rs && cargo test -q --locked -p stop-sign-core)
   section "ros/drivers/aav_drive_to_point_rs: the point driver in Rust, the Python modules' answers"
@@ -187,6 +191,15 @@ if command -v cargo >/dev/null; then
   # Only the logic crate: -p keeps Bevy (the windows themselves) out of the build.
   section "ros/hud/aav_dev_window: the test ladder's window (TODO 271) and the navigation view (TODO 276): their logic"
   (cd ros/hud/aav_dev_window && cargo test -q --locked -p ladder-core -p nav-core)
+  # The world sim's logic only: the car registry, the guard on the real car's domain, the
+  # pose carried on to now. -p keeps Bevy (world-app, world-view) out of the build.
+  section "ros/hud/aav_world: the world sim (the digital twin, step 4): its logic"
+  (cd ros/hud/aav_world && cargo test -q --locked -p world-core)
+  # The views in a browser (the digital twin, step 8): their frames, and what they draw,
+  # with no Bevy (world-view's web feature). The app itself is built by pixi run web-views.
+  section "the views in a browser (the digital twin, step 8): the frames, the model they draw"
+  (cd ros/hud/aav_hud && cargo test -q --locked -p views-wire)
+  (cd ros/hud/aav_dev_window && cargo test -q --locked -p world-view --no-default-features --features web)
   # Only the logic: the pictures need Bevy and a GPU (cargo test --release there).
   section "ros/sim/aav_sim_cameras: the simulator's cameras: lenses, camera_info, mounts, rates"
   (cd ros/sim/aav_sim_cameras && cargo test -q --locked -p camera-core)
@@ -221,6 +234,8 @@ if command -v cargo >/dev/null; then
   rust_style ros/safety/aav_safety_rs -p safety-core
   rust_style ros/localization/aav_gps_heading_rs -p gps-heading-core
   rust_style ros/command_mux/aav_mux_state -p mux-state-core
+  rust_style ros/bringup/aav_parts -p parts-core
+  rust_style ros/sim/aav_stands -p stands-core
   rust_style ros/perception/aav_stop_sign_rs -p stop-sign-core
   rust_style ros/drivers/aav_drive_to_point_rs -p point-core
   rust_style ros/bringup/aav_description/car-model
@@ -245,6 +260,11 @@ if command -v cargo >/dev/null; then
   rust_style ros/hud/aav_hud -p hud-core -p map-core -p debug-core -p panel-core
   rust_style ros/hud/aav_hud -p web-app -p panel-feed --no-default-features
   rust_style ros/hud/aav_dev_window -p ladder-core -p nav-core
+  rust_style ros/hud/aav_world -p world-core
+  rust_style ros/hud/aav_hud -p views-wire
+  rust_style ros/hud/aav_dev_window -p world-view --no-default-features --features web
+  (cd ros/hud/aav_web_views && cargo fmt --all --check) \
+    || { echo "cargo fmt --check failed in ros/hud/aav_web_views"; exit 1; }
   rust_style ros/sim/aav_sim_cameras -p camera-core
   for board in firmware/spine/boards/*/; do
     (cd "$board" && cargo fmt --all --check) || { echo "cargo fmt --check failed in $board"; exit 1; }
@@ -286,7 +306,7 @@ python3 - <<'PY'
 import re
 import sys
 tasks = dict(re.findall(r'^([\w-]+) = \{ cmd = "([^"]*)"', open('pixi.toml').read(), re.M))
-bad = [t for t in ('turtle', 'sim', 'virtualcar', 'bench', 'bench-check', 'sim-check', 'sim-fault',
+bad = [t for t in ('turtle', 'sim', 'virtualcar', 'virtualcars', 'bench', 'bench-check', 'sim-check', 'sim-fault',
                    'demo', 'ravensim', 'ndt-map', 'carla-car', 'laptop-bench',
                    'barrier-watch', 'dry-run', 'jacks')
        if not tasks.get(t, '').startswith('tools/ros.sh --local ')]

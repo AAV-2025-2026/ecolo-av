@@ -142,6 +142,25 @@ def test_our_cameras_run_from_the_repository_on_the_world_file():
     assert snowy[-4:-2] == ['--season', 'christmas']
 
 
+def test_the_sun_time_goes_to_the_cameras_only_when_said():
+    root = worlds.repo_root(__file__)
+    assert '--sun-time' not in worlds.sim_cameras_command(root, 'w', [])
+    sunny = worlds.sim_cameras_command(root, 'w', [], sun='2026-06-21T17:30')
+    assert sunny[sunny.index('--sun-time') + 1] == '2026-06-21T17:30'
+    # The look stays last, as before.
+    assert sunny[-2:] == ['--graphics', 'auto']
+
+
+def test_sun_time_words():
+    assert worlds.sun_time('') == ''
+    assert worlds.sun_time(' 2026-12-21T15:30 ') == '2026-12-21T15:30'
+    assert worlds.sun_time('2026-06-21T21:30Z') == '2026-06-21T21:30Z'
+    assert worlds.sun_time('2026-06-21T17:30:00-04:00') == '2026-06-21T17:30:00-04:00'
+    for bad in ('noon', '2026-06-21', '17:30'):
+        with pytest.raises(ValueError, match='a local time'):
+            worlds.sun_time(bad)
+
+
 def test_season_words():
     assert [worlds.season(w) for w in ('auto', 'Christmas', 'none')] == [
         'auto', 'christmas', 'none']

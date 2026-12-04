@@ -9,8 +9,8 @@ use std::collections::{HashMap, HashSet};
 use ego_core::fmt_g;
 
 use crate::provenance::{
-    check_sensors, Announcers, Check, ChoiceError, Cleared, Entry, Gate, Hold, Kind, Report,
-    Target, SENSORS,
+    check_sensors, kinds_name, Announcers, Check, ChoiceError, Cleared, Entry, Gate, Hold, Kind,
+    Report, Target, SENSORS,
 };
 use crate::Counter;
 
@@ -57,10 +57,18 @@ pub fn screen_names(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// A `stands_topics` parameter's topics (comma-separated): blanks dropped.
+#[must_use]
+pub fn topic_names(text: &str) -> Vec<String> {
+    screen_names(text)
+}
+
 /// sensor_mux's work: the announcements heard, and the verdict each tick.
 #[derive(Debug, Clone)]
 pub struct SensorMux {
     expected: Kind,
+    /// target:=stands: STANDS is accepted on these topics too; empty, nowhere.
+    stands_topics: Vec<String>,
     ready_at: f64,
     hold: Hold,
     announcers: Announcers,
@@ -82,6 +90,7 @@ impl SensorMux {
     ) -> Result<Self, ChoiceError> {
         Ok(Self {
             expected: Kind::from_source_name(source)?,
+            stands_topics: Vec::new(),
             ready_at: now + startup,
             hold: Hold::new(hold, now + grace),
             announcers: Announcers::default(),
@@ -89,10 +98,27 @@ impl SensorMux {
         })
     }
 
+    /// The topics STANDS may come on too (target:=stands); empty, none.
+    #[must_use]
+    pub fn with_stands_topics(mut self, topics: Vec<String>) -> Self {
+        self.stands_topics = topics;
+        self
+    }
+
     /// The source every sensor must come from.
     #[must_use]
     pub fn expected(&self) -> Kind {
         self.expected
+    }
+
+    /// What it accepts, for people: REAL; REAL or STANDS.
+    #[must_use]
+    pub fn wanted(&self) -> String {
+        if self.stands_topics.is_empty() {
+            kinds_name(&[self.expected])
+        } else {
+            kinds_name(&[self.expected, Kind::Stands])
+        }
     }
 
     /// Before this, ticks say nothing: discovery settles.
@@ -119,7 +145,14 @@ impl SensorMux {
         }
         let entries = self.announcers.entries(alive, now);
         let unheard = self.announcers.unheard(alive);
-        let found = check_sensors(self.expected, &entries, publishers, &SENSORS, &unheard);
+        let found = check_sensors(
+            self.expected,
+            &entries,
+            publishers,
+            &SENSORS,
+            &unheard,
+            &self.stands_topics,
+        );
         let grace = self.hold.in_grace(now, &found);
         let check = self.hold.judge(now, found);
         let verdict = (check.problems.clone(), check.doubts.clone(), grace);
@@ -127,7 +160,7 @@ impl SensorMux {
             return Some((check, None));
         }
         self.last_verdict = Some(verdict);
-        let want = self.expected;
+        let want = self.wanted();
         let log = if !check.problems.is_empty() {
             Log::new(
                 Level::Error,
@@ -202,10 +235,37 @@ impl OutputMux {
         })
     }
 
+    /// The stands rules (target:=stands): where STANDS counts, and the interlock's one
+    /// publisher (empty: none trusted).
+    #[must_use]
+    pub fn with_stands(mut self, topics: Vec<String>, publisher: &str) -> Self {
+        self.gate = self.gate.with_stands(topics, publisher);
+        self
+    }
+
     /// The gate itself: its target, source and screens.
     #[must_use]
     pub fn gate(&self) -> &Gate {
         &self.gate
+    }
+
+    /// Note the nodes the ROS graph shows publishing /safety/stands now.
+    pub fn stands_graph(&mut self, publishers: &[String]) {
+        self.gate.set_stands_graph(publishers);
+    }
+
+    /// One /safety/stands message, with its topic's publishers in the graph now.
+    pub fn stands(
+        &mut self,
+        now: f64,
+        alive: &HashSet<String>,
+        publishers: &[String],
+        value: bool,
+    ) -> Option<Published> {
+        self.stands_graph(publishers);
+        self.gate.hear_stands(now, value);
+        self.tick(now, alive);
+        self.publish_state(now, true)
     }
 
     /// Re-judge: the live announcements, any not heard yet, the sensor mux's age.

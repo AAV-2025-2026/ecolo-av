@@ -44,9 +44,10 @@ since 8 Nov, the only simulator since 16 Nov** (its old name, `simulator:=own`, 
 | pub | `/sensors/lidar/points` | PointCloud2, 10 Hz, `lidar_link`, 1800 x 16, reliable (`lidar`) |
 | pub | `/vehicle/sim/radar/points` | PointCloud2, 10 Hz, `radar_link`, 61 x 3, best effort (`radar`). Both clouds carry one field more than Gazebo's did: `speed`, how fast what each ray hit moves along it (a person walking; 0 for the still world), so `sim_radar` gives a mover its own Doppler speed (TODO 194) |
 | pub | `/vehicle/sim/jacks` | Bool, latched: true while the car is on stands |
-| pub | `/vehicle/sim/entities` | MarkerArray, latched: every placed model (its SDF file, its pose), for the cameras |
+| pub | `/vehicle/sim/entities` | MarkerArray, latched: every placed model (its SDF file, its pose), for the cameras; sent again only when a model comes or goes |
+| pub | `/vehicle/sim/entity_poses` | PoseArray, latched, `map`: where each placed model stands, in the entities list's order; on every `set_entity_state` (the world sim moves the other virtual cars at 10 Hz) |
 | service | `/vehicle/sim/spawn_entity`, `/vehicle/sim/delete_entity` | `simulation_interfaces`: place or remove a model |
-| service | `/vehicle/sim/set_entity_state` | `simulation_interfaces/SetEntityState`: put the car (`aav`) at a pose, standing still; or a placed model at a pose, then moving at the twist (map frame: x, y, turn), as a person walking (TODO 170; the cameras draw it where it was put) |
+| service | `/vehicle/sim/set_entity_state` | `simulation_interfaces/SetEntityState`: put the car (`aav`) at a pose, standing still; or a placed model at a pose, then moving at the twist (map frame: x, y, turn), as a person walking (TODO 170; the cameras draw it where it was put). A zero twist holds it there: another virtual car's body. The model's shape is read once, at spawn |
 | service | `/vehicle/sim/set_jacks` | `std_srvs/SetBool`: true puts the car on stands, false back on the ground; refused, in words, unless it stands still and no speed is commanded |
 
 ### The car on stands
@@ -79,7 +80,8 @@ them all.
 A visual whose SDF `<visibility_flags>` leaves out bit 1 (`sim-core`'s `RAY_FLAG`), such as
 `<visibility_flags>2</visibility_flags>`, is drawn by the cameras but never hit by a ray:
 the lidar, the radar and the ground under the wheels pass through it (29 Nov). The proving
-ground's rung-5 cars and kerbs use it: painted into the costmap, not sensed. A visual
+ground's rung-5 cars and kerbs use it: painted into the costmap, not sensed. One that leaves out bit 2 (`CAMERA_FLAG`), `<visibility_flags>1</visibility_flags>`, is hit
+by the rays but never drawn: `models/car`'s measured outline (3 Dec). A visual
 without the element is seen by everything, as in Gazebo.
 
 ## Invariants

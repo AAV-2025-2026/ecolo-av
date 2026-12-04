@@ -13,12 +13,14 @@ car_test: phases A and B of docs/testing-plan.md, one command, one report. The R
 --sim --attach: it listens to /system/source on this computer first (car_test.
 attach_choice). SIM: that simulator is tested, on its ROS domain; it is never started or
 stopped here, and its car is put on stands for phase A (lowered after) and on the ground
-for phase B. Nothing heard: it starts its own, as --sim alone. Anything else (REAL, BENCH,
-REPLAY): refused, nothing starts. The heartbeat step pauses the simulator's output mux only
-when the one who started it says which process group is its own (AAV_SIM_LAUNCH_LOG and
-AAV_SIM_LAUNCH_PGID, or the dry run's note in /tmp/aav-dry-run/domain-<id>); else that step is
-SKIPPED. An e-stop an earlier test left set stays set, as on the car: the session is
-refused until a person clears it (pixi run clear estop --sim). --lot --sim (LotTest): the
+for phase B. Nothing heard: it starts its own, as --sim alone. Anything else (REAL,
+STANDS, BENCH, REPLAY): refused, nothing starts. Without --sim, STANDS (the real car on
+its stands, the digital twin) runs as the real car, --stands only (safety.decide). The
+heartbeat step pauses the simulator's output mux only when the one who started it says
+which process group is its own (AAV_SIM_LAUNCH_LOG and AAV_SIM_LAUNCH_PGID, or the dry
+run's note in /tmp/aav-dry-run/domain-<id>); else that step is SKIPPED. An e-stop an
+earlier test left set stays set, as on the car: the session is refused until a person
+clears it (pixi run clear estop --sim). --lot --sim (LotTest): the
 lot's simulator twin, every stage-4 test that is not a hallway pass, up to 3 m/s.
 --lot --sim --rung speed|straight: only that rung of the ladder's tests (car_test.
 GROUND_RUNGS), into <time>-<rung>-sim, in a simulator wired as the car (car_test.LOT_CAR:

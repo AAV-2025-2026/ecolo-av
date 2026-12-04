@@ -10,7 +10,9 @@
 //! A visual whose SDF `<visibility_flags>` leaves out [`RAY_FLAG`] is drawn by the
 //! cameras but never hit by a ray (the lidar, the radar, the ground under the wheels):
 //! paint for the eye only, as Gazebo's sensors' `visibility_mask` does (29 Nov: rung 5's
-//! painted cars, seen in the 3D view, are not the lidar's to find).
+//! painted cars, seen in the 3D view, are not the lidar's to find). One that leaves out
+//! [`CAMERA_FLAG`] is hit by the rays but never drawn: the other virtual cars' measured
+//! outline (`models/car`, 3 Dec), whose drawn body is a few plainer shapes inside it.
 
 use std::path::{Path, PathBuf};
 
@@ -24,11 +26,14 @@ use crate::scene::{Mesh, Scene, Triangle};
 /// element is seen by everything (Gazebo's default, every bit set).
 pub const RAY_FLAG: u32 = 1;
 
-/// Does a shape's `<visibility_flags>` (absent: all bits) let the rays see it?
-fn rays_see(shape: Node) -> bool {
+/// The bit of a visual's `<visibility_flags>` that the cameras draw.
+pub const CAMERA_FLAG: u32 = 2;
+
+/// Does a shape's `<visibility_flags>` (absent: all bits) have this bit?
+fn seen_by(shape: Node, bit: u32) -> bool {
     text(shape, "visibility_flags")
         .and_then(|t| t.parse::<u32>().ok())
-        .is_none_or(|flags| flags & RAY_FLAG != 0)
+        .is_none_or(|flags| flags & bit != 0)
 }
 
 /// Which of a link's shapes to read.
@@ -469,8 +474,12 @@ impl Reader<'_> {
                 };
                 if let Some((mesh, kind)) = self.geometry(geometry, folder)? {
                     let placed = at.then(&pose_of(shape));
-                    if rays_see(shape) {
+                    if seen_by(shape, RAY_FLAG) {
                         self.triangles.extend(mesh.transformed(&placed).triangles);
+                    }
+                    // Drawn by the cameras unless its flags leave them out (visuals only).
+                    if self.surfaces == Surfaces::Visual && !seen_by(shape, CAMERA_FLAG) {
+                        continue;
                     }
                     let material = child(shape, "material");
                     let colour = material.and_then(|m| colour(m, "diffuse"));

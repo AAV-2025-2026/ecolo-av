@@ -1,0 +1,44 @@
+//! The developer window's world, as a library (the digital twin, step 4): the 3D scene
+//! ([`scene3d`]), the panels ([`panels`]), the chunks ([`chunks`]) and the feed ([`feed`]),
+//! with the logic they draw from. The developer window (`dev_window`) and the world sim
+//! (`aav_world`) both draw with it.
+//!
+//! Only `scene3d` and `panels` use Bevy and egui; the other modules are logic with their
+//! own tests (`cargo test -p world-view`).
+//!
+//! Two features (the digital twin, step 8):
+//!
+//! | Feature | Holds | For |
+//! |---|---|---|
+//! | `desktop` (default) | every module below but [`view`] | the developer window, the world sim |
+//! | `web` | [`view`] (the [`view::ViewFeed`] trait and what the views draw) and [`lanes`]' text reader: no rclrs, no file reads, no `rayon`, no Bevy | the views in a browser (`aav_web_views`, wasm32) |
+
+#[cfg(feature = "desktop")]
+pub mod car_frames;
+#[cfg(feature = "desktop")]
+pub mod chunks;
+#[cfg(feature = "desktop")]
+pub mod diagnostics;
+#[cfg(feature = "desktop")]
+pub mod events;
+#[cfg(feature = "desktop")]
+pub mod feed;
+pub mod lanes;
+#[cfg(feature = "desktop")]
+pub mod map_nav;
+#[cfg(feature = "desktop")]
+pub mod pages;
+#[cfg(feature = "desktop")]
+pub mod panels;
+#[cfg(feature = "desktop")]
+pub mod plots;
+#[cfg(feature = "desktop")]
+pub mod pretend;
+#[cfg(feature = "desktop")]
+pub mod radar;
+#[cfg(feature = "desktop")]
+pub mod scene;
+#[cfg(feature = "desktop")]
+pub mod scene3d;
+#[cfg(feature = "web")]
+pub mod view;

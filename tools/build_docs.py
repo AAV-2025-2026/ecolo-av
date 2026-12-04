@@ -151,6 +151,8 @@ PAGES = [
      'Ravensim, in Rust: the worlds, the car, the lidar, IMU, GPS; simulator:=ravensim'),
     ('own-simulator-cameras.md', "Our simulator's cameras",
      "Bevy draws the car's cameras offscreen; the camera lockstep with no GPU"),
+    ('bevy-addons.md', 'Bevy add-ons',
+     "Sky, trees, picking, points, egui, the browser: which add-ons for the twin's screens"),
     ('carla.md', 'CARLA', "Photo-real towns and Carleton's streets: UE5 vs UE4, the twin"),
     ('bench.md', 'Bench mode', "The car's software on one computer, with stand-ins"),
     ('actuator-tests.md', 'Actuator tests', 'Measure how the car moves: on stands, in a lot'),

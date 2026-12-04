@@ -24,7 +24,7 @@ const MAX_POINTS: usize = 600;
 /// Everything the page shows.
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
-    /// What `/system/source` says: REAL, SIM, BENCH, REPLAY, UNKNOWN.
+    /// What `/system/source` says: REAL, SIM, BENCH, REPLAY, STANDS, UNKNOWN.
     pub source: String,
     /// `/safety/estop`, if heard.
     pub estop: Option<bool>,
@@ -54,6 +54,8 @@ pub struct WithDrive {
     pub snapshot: Snapshot,
     /// The Drive tab.
     pub drive: crate::drive::DriveView,
+    /// The Parts tab.
+    pub parts: crate::parts::PartsView,
 }
 
 /// One sensor or actuator.

@@ -422,7 +422,7 @@ impl Ui {
         } else {
             kind.to_string()
         };
-        let kind_tone = if kind.is_real() {
+        let kind_tone = if kind.is_real_car() {
             Tone::Stop
         } else {
             Tone::NotReal

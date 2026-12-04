@@ -961,3 +961,195 @@ def test_the_navigator_keeps_the_line_by_default():
         'path'
     sent = included(started(CAR, machine='orin', replan_from='car'))
     assert sent['navigation.launch.py']['replan_from'] == 'car'
+
+
+# Who's who (docs/designs/2026-12-03_digital-twin.md, step 1): car_file:=.
+def a_car_file(tmp_path, kind='real', name='orin'):
+    path = tmp_path / f'{name}.yaml'
+    path.write_text(f"name: {name}\ncolour: '#e6194b'\nkind: {kind}\n")
+    return str(path)
+
+
+@pytest.fixture
+def nobody_there(monkeypatch):
+    """Stand in for the domain check's probe, without ROS: nobody holds the domain."""
+    from aav_io_mux import domains
+    asked = []
+    monkeypatch.setattr(domains, 'car_on', lambda domain: asked.append(domain))
+    return asked
+
+
+def test_no_car_file_no_announcer():
+    for machine in MACHINES:
+        assert ('aav_parts', 'car_announcer') not in nodes(started(CAR, machine=machine))
+
+
+def test_a_car_file_announces_the_car_where_ego_runs(tmp_path, monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    path = a_car_file(tmp_path)
+    assert ('aav_parts', 'car_announcer') in nodes(started(CAR, machine='orin', car_file=path))
+    assert nobody_there == [42]
+    # Elsewhere only the domain is checked: the Orin's announcement is already there.
+    assert ('aav_parts', 'car_announcer') not in nodes(
+        started(CAR, machine='camera_pi', car_file=path))
+    assert nobody_there == [42]
+
+
+def test_a_car_file_refuses_a_wrong_domain_or_a_virtual_car(tmp_path, monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    with pytest.raises(ValueError, match='only on ROS domain 42, not 61'):
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path))
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(ValueError, match='this launch starts a real car'):
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'virtual', 'mppi-1'))
+    assert nobody_there == []
+
+
+def test_a_car_file_refuses_a_domain_with_a_car(tmp_path, monkeypatch):
+    from aav_io_mux import domains
+    monkeypatch.setattr(domains, 'car_on', lambda domain: 'orin')
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(ValueError, match="domain 42 already has car 'orin'"):
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path))
+
+
+# The real car on its stands (the digital twin, step 6): target:=stands.
+def test_the_car_target_is_car_by_default_and_unchanged():
+    sent = included(started(CAR, machine='orin'))
+    assert sent['io_mux.launch.py'] == {'target': 'car', 'source': 'real', 'io_mux_impl': 'rust'}
+
+
+def test_target_stands_takes_its_topics_from_the_car_file(monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    real = os.path.join(get_package_share_directory('aav_description'), 'config', 'cars',
+                        'real.yaml')
+    sent = included(started(CAR, machine='orin', target='stands', car_file=real,
+                            stands_publisher='interlock'))
+    assert sent['io_mux.launch.py'] == {
+        'target': 'stands', 'source': 'real', 'io_mux_impl': 'rust',
+        'stands_topics': '/sensors/imu/data_raw,/sensors/gps/fix,/sensors/lidar/points',
+        'stands_publisher': 'interlock'}
+
+
+def test_target_stands_without_a_car_file_takes_stands_nowhere_and_trusts_nobody():
+    sent = included(started(CAR, machine='orin', target='stands'))
+    assert sent['io_mux.launch.py']['stands_topics'] == ''
+    assert sent['io_mux.launch.py']['stands_publisher'] == ''
+
+
+def test_the_car_refuses_any_other_target():
+    for bad in ('sim', 'bench', 'stand'):
+        with pytest.raises(ValueError, match='the car takes car or stands'):
+            started(CAR, machine='orin', target=bad)
+
+
+def mux_parameters(**args):
+    """Each mux io_mux.launch.py would start, and its parameters."""
+    io_mux = load('aav_io_mux', 'io_mux.launch.py')
+    context = context_for(io_mux, **args)
+    found = {}
+    for a in io_mux.launch_setup(context):
+        params = evaluate_parameters(context, a._Node__parameters)
+        found[a.node_executable] = dict(kv for p in params for kv in p.items())
+    return found
+
+
+def test_the_muxes_get_the_stands_rules_for_target_stands_only():
+    car = mux_parameters(target='car', stands_topics='/sensors/imu/data_raw',
+                         stands_publisher='interlock')
+    assert car == {'sensor_mux': {'source': 'real'},
+                   'output_mux': {'target': 'car', 'screens': ''}}
+    stands = mux_parameters(target='stands', stands_topics='/sensors/imu/data_raw',
+                            stands_publisher='interlock')
+    assert stands == {
+        'sensor_mux': {'source': 'real', 'stands_topics': '/sensors/imu/data_raw'},
+        'output_mux': {'target': 'stands', 'screens': '',
+                       'stands_topics': '/sensors/imu/data_raw',
+                       'stands_publisher': 'interlock'}}
+
+
+def sensor_publishers(sent):
+    """Count who would publish the three stands topics, from what one machine includes."""
+    count = {'/sensors/lidar/points': 0, '/sensors/imu/data_raw': 0, '/sensors/gps/fix': 0}
+    sensors = sent.get('sensors.launch.py', {})
+    if sensors.get('imu') == 'true':
+        count['/sensors/imu/data_raw'] += 1
+    if sensors.get('gps') == 'true':
+        count['/sensors/gps/fix'] += 1
+    if (sensors.get('lidar') == 'true'
+            and sensors.get('lidar_points', '/sensors/lidar/points') == '/sensors/lidar/points'):
+        count['/sensors/lidar/points'] += 1
+    if 'stands.launch.py' in sent:
+        # stands_twin's stand-ins: sim_imu, sim_gps and lidar_merge.
+        for topic in count:
+            count[topic] += 1
+    return count
+
+
+def the_car(**args):
+    """Sum sensor_publishers over the real car's computers: the Orin and the localization Pi."""
+    total = {}
+    for machine in ('orin', 'localization'):
+        for topic, n in sensor_publishers(included(started(CAR, machine=machine,
+                                                           **args))).items():
+            total[topic] = total.get(topic, 0) + n
+    return total
+
+
+def test_the_stands_model_is_off_by_default():
+    # The digital twin, step 7: nothing of it unless asked.
+    for machine in MACHINES:
+        sent = included(started(CAR, machine=machine))
+        assert 'stands.launch.py' not in sent, machine
+        assert 'lidar_points' not in sent.get('sensors.launch.py', {}), machine
+    orin = included(started(CAR, machine='orin'))
+    assert orin['io_mux.launch.py']['target'] == 'car'
+    assert the_car() == {'/sensors/lidar/points': 1, '/sensors/imu/data_raw': 1,
+                         '/sensors/gps/fix': 1}
+
+
+def test_stands_twin_gives_exactly_one_publisher_each_all_stands():
+    assert the_car(stands_twin='true') == {'/sensors/lidar/points': 1,
+                                           '/sensors/imu/data_raw': 1,
+                                           '/sensors/gps/fix': 1}
+    orin = included(started(CAR, machine='orin', stands_twin='true'))
+    # The lidar's cloud goes to lidar_merge; the stands model runs beside it, on wall time.
+    assert orin['sensors.launch.py']['lidar_points'] == '/sensors/lidar/points_raw'
+    assert orin['stands.launch.py'] == {'use_sim_time': 'false', 'world': '', 'start_x': '',
+                                        'start_y': '', 'start_yaw': ''}
+    # target stands, with the real car file's stands slots; NDT off; no fence.
+    mux = orin['io_mux.launch.py']
+    assert mux['target'] == 'stands'
+    assert set(mux['stands_topics'].split(',')) == {
+        '/sensors/imu/data_raw', '/sensors/gps/fix', '/sensors/lidar/points'}
+    assert orin['localization.launch.py']['ndt_ekf'] == 'false'
+    assert orin['geofence.launch.py']['stands'] == 'true'
+    # The localization Pi starts neither of its drivers.
+    pi = included(started(CAR, machine='localization', stands_twin='true'))
+    assert 'sensors.launch.py' not in pi and 'stands.launch.py' not in pi
+
+
+def test_stands_twin_refuses_ndt(tmp_path):
+    for typed in ({'ndt': 'true', 'ndt_map': str(tmp_path / 'm.pcd')}, {'ndt_ekf': 'true'},
+                  {'pose_source': 'ndt'}):
+        with pytest.raises(ValueError, match='stands_twin'):
+            started(CAR, machine='orin', stands_twin='true', **typed)
+
+
+def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path):
+    stands = load('aav_stands', 'stands.launch.py')
+    world = os.path.join(get_package_share_directory('aav_sim_models'), 'worlds',
+                         'test_lot.sdf')
+    started_nodes = stands.stands_nodes(context_for(stands, world=world))
+    assert nodes(started_nodes) == {('aav_stands', 'stands_twin'),
+                                    ('aav_stands', 'lidar_merge'),
+                                    ('aav_sim_models', 'sim_imu'),
+                                    ('aav_sim_models', 'sim_gps')}
+    with pytest.raises(ValueError, match='campus'):
+        stands.campus_world(str(tmp_path / 'none.sdf'), str(tmp_path / 'gone.sdf'))
+    place = tmp_path / 'place.yaml'
+    place.write_text('start: {x: 5.0, y: -3.0, yaw: 0.5}\n')
+    assert stands.start_pose(str(tmp_path / 'w.sdf'), ('', '2', '')) == (5.0, 2.0, 0.5)
+    assert stands.flat_boxes([[0, 1, 2, 3, 4, 5]]) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+    with pytest.raises(ValueError, match='six'):
+        stands.flat_boxes([[0, 1]])

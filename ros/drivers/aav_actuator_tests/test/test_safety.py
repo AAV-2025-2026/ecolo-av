@@ -155,3 +155,32 @@ def test_only_ravensim_on_jacks_is_off_the_ground_among_the_stand_ins():
     assert safety.on_the_ground(Kind.BENCH, True)
     assert not safety.on_the_ground(Kind.REAL, False)
     assert not safety.on_the_ground(Kind.UNKNOWN, False)
+
+
+# STANDS: the real car on its stands (the digital twin, step 6). Shown as STANDS, never
+# as plain REAL, and held to the real car's rules and the stands as well.
+def test_stands_is_its_own_kind_and_wins_over_real():
+    stands = safety.SOURCE_STANDS
+    assert stands == 4
+    assert safety.source_kind({'stands_twin': [stands]}) is Kind.STANDS
+    assert safety.source_kind({'stands_twin': [stands], 'spine_bridge': [REAL]}) \
+        is Kind.STANDS
+    assert safety.source_kind({'stands_twin': [stands], 'sim_adapter': [SIM]}) is Kind.STANDS
+
+
+def test_stands_runs_as_the_real_car_on_stands_only():
+    d = safety.decide(Kind.STANDS, sim=False, stands=True, stage=3)
+    assert d.allowed and d.real and d.confirm and d.cap == safety.STANDS_CAP
+    assert 'STANDS' in d.reason
+    refused = safety.decide(Kind.STANDS, sim=False, stands=False, stage=3)
+    assert not refused.allowed and '--stands' in refused.reason
+    assert not safety.decide(Kind.STANDS, False, False, 4).allowed
+    assert not safety.decide(Kind.STANDS, False, True, 4).allowed, 'stage 4 is the ground'
+    assert not safety.decide(Kind.STANDS, True, True, 3).allowed, 'not a simulator'
+    assert not safety.decide(Kind.STANDS, False, True, 3, 1.5).allowed
+
+
+def test_stands_is_off_the_ground_and_gets_the_real_preflight_checks():
+    assert not safety.on_the_ground(Kind.STANDS, False)
+    assert safety.preflight_refusal(Kind.STANDS, True, None, None, None)
+    assert safety.preflight_refusal(Kind.STANDS, False, None, None, None) is None

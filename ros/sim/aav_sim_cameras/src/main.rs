@@ -18,6 +18,8 @@
 //! sim_cameras --graphics pretty       # grass blades too (TODO 280); --grass off: none
 //! sim_cameras --grass light           # the car's cameras fewer, nearer blades
 //! sim_cameras --season christmas      # snow and lights on the trees (auto: by the date)
+//! sim_cameras --sun-time 2026-06-21T17:30  # pretty: the sun where it is over Carleton then
+//!                                     # (Ottawa's local time; empty: the world's own sun)
 //! ```
 //!
 //! Without `--ros` nothing is published: it renders, times and prints.
@@ -31,9 +33,9 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use camera_core::SeasonChoice;
 use camera_core::{world, Cameras, Frame, Pose, Rig, SimWorld};
-use sim_cameras::{Adapter, BevyRenderer, Graphics, Grass, Looks};
+use camera_core::{SeasonChoice, SunTime};
+use sim_cameras::{Adapter, BevyRenderer, Graphics, Grass, Looks, Sky};
 
 const CAMERAS: &str = include_str!("../config/cameras.yaml");
 const VEHICLE: &str = include_str!("../../../bringup/aav_description/config/vehicle.yaml");
@@ -79,6 +81,8 @@ struct Options {
     grass: Grass,
     /// The season when pretty: auto goes by the date (Christmas 25 Nov to 6 Jan).
     season: SeasonChoice,
+    /// When pretty: the sun over Carleton at this time; None, the world's own sun.
+    sun_time: Option<SunTime>,
 }
 
 impl Options {
@@ -102,6 +106,7 @@ impl Options {
             graphics: None,
             grass: Grass::default(),
             season: SeasonChoice::default(),
+            sun_time: None,
         };
         while let Some(arg) = args.next() {
             let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
@@ -164,6 +169,14 @@ impl Options {
                 }
                 "--grass" => o.grass = value("--grass")?.parse().map_err(|e| format!("{e}"))?,
                 "--season" => o.season = value("--season")?.parse().map_err(|e| format!("{e}"))?,
+                "--sun-time" => {
+                    let v = value("--sun-time")?;
+                    o.sun_time = if v.trim().is_empty() {
+                        None
+                    } else {
+                        Some(v.parse().map_err(|e| format!("{e}"))?)
+                    };
+                }
                 "-h" | "--help" => return Err(USAGE.to_owned()),
                 other => return Err(format!("unknown option {other}\n{USAGE}")),
             }
@@ -179,7 +192,7 @@ impl Options {
 }
 
 const USAGE: &str = "sim_cameras [--ros] [--pose script|truth] [--seconds S] \
-[--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none]";
+[--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none] [--sun-time YYYY-MM-DDTHH:MM]";
 
 fn number(s: &str) -> Result<f64, String> {
     s.parse().map_err(|e| format!("{s}: {e}"))
@@ -257,20 +270,24 @@ fn model_dirs(models: &[PathBuf]) -> Vec<PathBuf> {
     dirs
 }
 
-/// The world with the simulator's placed models in it, each read from its SDF file.
+/// The simulator's placed models, each read from its SDF file: its shapes in its own frame
+/// and where it stands (moved later by `vehicle/sim/entity_poses`).
 #[cfg(feature = "ros")]
-fn with_placed(base: &SimWorld, placed: &[ros::Placed], dirs: &[PathBuf]) -> SimWorld {
+fn placed_models(placed: &[ros::Placed], dirs: &[PathBuf]) -> Vec<(Vec<camera_core::Shape>, Pose)> {
     use sim_core::world::{Surfaces, World};
-    let mut world = base.clone();
-    for (name, file, at) in placed {
-        match World::model_shapes(file, dirs, Surfaces::Visual) {
-            Ok(shapes) => world
-                .shapes
-                .extend(camera_core::core_world::placed(name, &shapes, at)),
-            Err(e) => eprintln!("sim_cameras: {name}: {e}"),
-        }
-    }
-    world
+    placed
+        .iter()
+        .map(|(name, file, at)| {
+            let shapes = World::model_shapes(file, dirs, Surfaces::Visual)
+                .map(|shapes| camera_core::core_world::placed(name, &shapes, &Pose::IDENTITY))
+                .unwrap_or_else(|e| {
+                    // Still one entry, so the poses keep the simulator's order.
+                    eprintln!("sim_cameras: {name}: {e}");
+                    Vec::new()
+                });
+            (shapes, *at)
+        })
+        .collect()
 }
 
 /// An SDF world, read as the core simulator reads it: `model://` from `models`, then
@@ -315,17 +332,29 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
     let looks = Looks {
         grass: o.grass,
         season: o.season.today(),
+        sun_time: o.sun_time,
     };
     let renderer = BevyRenderer::with_looks(&rig, world, o.adapter, o.graphics, looks)
         .map_err(|e| e.to_string())?;
     let looks = renderer.looks();
     eprintln!(
-        "sim_cameras: drawing with {}, graphics {}, grass blades {}, season {}",
+        "sim_cameras: drawing with {}, graphics {}, grass blades {}, season {}, sky {}, sun {}",
         renderer.adapter(),
         renderer.graphics(),
         looks.grass,
-        looks.season
+        looks.season,
+        renderer.sky(),
+        looks
+            .sun_time
+            .map_or_else(|| "the world's".to_owned(), |t| t.to_string())
     );
+    if renderer.graphics() == Graphics::Pretty && renderer.sky() == Sky::Skybox {
+        eprintln!(
+            "sim_cameras: no compute shaders on {}: Bevy's Atmosphere can't run, \
+             so pretty draws the skybox and distance fog",
+            renderer.adapter()
+        );
+    }
     eprintln!(
         "sim_cameras: Bevy ready in {:.1} s; cameras: {}",
         start.elapsed().as_secs_f64(),
@@ -344,11 +373,12 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
     }
 
     #[cfg(feature = "ros")]
-    let (out, truth, entities) = if o.ros {
-        let (out, (rx, placed)) = ros::RosOut::start(cameras.rig(), o.pose == PoseSource::Truth)?;
-        (Some(out), Some(rx), Some(placed))
+    let (out, truth, entities, entity_poses) = if o.ros {
+        let (out, (rx, placed, poses)) =
+            ros::RosOut::start(cameras.rig(), o.pose == PoseSource::Truth)?;
+        (Some(out), Some(rx), Some(placed), Some(poses))
     } else {
-        (None, None, None)
+        (None, None, None, None)
     };
     #[cfg(not(feature = "ros"))]
     if o.ros {
@@ -412,8 +442,13 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
             eprintln!("sim_cameras: placed models: [{}]", names.join(", "));
             cameras
                 .renderer_mut()
-                .set_world(&with_placed(world, &list, dirs))
+                .set_placed(&placed_models(&list, dirs))
                 .map_err(|e| e.to_string())?;
+        }
+        #[cfg(feature = "ros")]
+        if let Some(poses) = entity_poses.as_ref().and_then(|rx| rx.try_iter().last()) {
+            // Only where they stand now: one transform each, no rebuild.
+            cameras.renderer_mut().move_placed(&poses);
         }
         let due_at = Instant::now();
         let due = cameras.due(now);
@@ -586,12 +621,22 @@ fn bench(cameras: &mut Cameras<BevyRenderer>, n: usize) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::read_poses;
+    use super::{read_poses, Options};
 
     #[test]
     fn poses_are_read_line_by_line() {
         let poses = read_poses("# x,y,yaw\n1,2,0.5\n\n -3 , 4.5, -1 # a note\n").unwrap();
         assert_eq!(poses, vec![[1.0, 2.0, 0.5], [-3.0, 4.5, -1.0]]);
         assert!(read_poses("1,2\n").is_err());
+    }
+
+    #[test]
+    fn sun_time_empty_keeps_the_worlds_sun() {
+        let args = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let o = Options::parse(args(&["--sun-time", ""]).into_iter()).unwrap();
+        assert_eq!(o.sun_time, None);
+        let o = Options::parse(args(&["--sun-time", "2026-06-21T17:30"]).into_iter()).unwrap();
+        assert_eq!(o.sun_time, Some("2026-06-21T17:30".parse().unwrap()));
+        assert!(Options::parse(args(&["--sun-time", "dusk"]).into_iter()).is_err());
     }
 }

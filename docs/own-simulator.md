@@ -175,6 +175,43 @@ pixi run virtualcar season:=christmas    # or season:=none; graphics:=simple for
 pixi run ravensim                        # watches it: the chase camera shows the season
 ```
 
+## A real sky: Bevy's atmosphere and `sun_time:=` (4 Dec)
+
+With `sun_time:=`, `graphics:=pretty` draws **Bevy's own `Atmosphere`** (Hillaire 2020) in place of the
+skybox and distance fog: the sky's colour, the sun's colour through the air and the haze
+far off all come from where the sun is. `sun_time:=` puts the sun where it really is over
+Carleton (45.385 N, 75.696 W).
+
+| `sun_time:=` | The sun |
+|---|---|
+| empty (the default) | the world file's own sun: the same light every run |
+| `2026-06-21T13:00` | where it is then, Ottawa's local time (EST or EDT by the date) |
+| `2026-06-21T17:00Z`, `...T13:00-04:00` | the same moment, with its UTC offset |
+
+```sh
+pixi run sim world:=campus graphics:=pretty sun_time:=2026-12-21T15:00
+pixi run sim-cameras --world maps/campus/campus.sdf --graphics pretty --sun-time 2026-06-21T20:45 --save /tmp/pics
+```
+
+| Part | How |
+|---|---|
+| Where the sun is | `camera-core` `sun.rs`: NOAA's solar calculator (Meeus). Tested: noon's height on both solstices, sunrise and sunset within 5 min of the almanac |
+| The sky | Bevy's `Atmosphere::earth`, lit by the world's sun. A real sky is about a tenth as bright as a sunlit white wall, so the cameras open up 3 times, the ambient comes down as much, and a gentle tone curve keeps the sunlit ground from burning out |
+| Dusk | the ambient fades with the sun's height: all of it from 15 degrees up, a fifth at sunset |
+| No compute shaders | pretty keeps the skybox and fog, and the log says why. Lavapipe has them: the atmosphere runs there too |
+| Light shafts (volumetric fog) | tried, left out: only 1.4 ms more, but with the atmosphere it turned the sky dark (Bevy calls the pair untested) |
+
+Only pretty changes: `simple` is pixel for pixel as before, and tests still pin it.
+
+Checked (4 Dec, Ben's Mac, M4 Max, the campus at the EDC lot, 4 cameras, one round):
+
+| Look | Median |
+|---|---|
+| simple | 19.6 ms, as before |
+| pretty, skybox (before) | 31.8 ms |
+| pretty, atmosphere | 32.7 ms |
+| pretty, atmosphere and volumetric fog (not kept) | 34.8 ms |
+
 ## What the defaults are, and what tests pin (29 Nov)
 
 Ben, 29 Nov: "pretty and christmas shoudl be on by default now i htink."

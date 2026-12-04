@@ -2300,6 +2300,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "camera-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_yaml_ng",
+ "sim-core",
+]
+
+[[package]]
 name = "cargo_toml"
 version = "0.22.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2675,10 +2684,8 @@ dependencies = [
  "bevy_egui",
  "cloud-view",
  "debug-core",
- "egui_plot",
  "hud-core",
  "ladder-core",
- "lanelet-map",
  "map-chunks",
  "map-core",
  "map-edit",
@@ -2687,7 +2694,7 @@ dependencies = [
  "ros-env",
  "serde",
  "serde_yaml_ng",
- "wgpu-types",
+ "world-view",
 ]
 
 [[package]]
@@ -5767,6 +5774,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "sim-core"
+version = "0.1.0"
+dependencies = [
+ "roxmltree",
+]
+
+[[package]]
 name = "simba"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6529,6 +6543,14 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "views-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "walkdir"
@@ -7438,6 +7460,26 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "world-view"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_egui",
+ "camera-core",
+ "debug-core",
+ "egui_plot",
+ "hud-core",
+ "lanelet-map",
+ "map-chunks",
+ "map-core",
+ "nav-core",
+ "serde",
+ "serde_yaml_ng",
+ "views-wire",
+ "wgpu-types",
 ]
 
 [[package]]

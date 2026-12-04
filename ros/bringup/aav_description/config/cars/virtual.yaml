@@ -1,0 +1,35 @@
+# A virtual car: one stack on a laptop, fed by its own Ravensim, on ROS domain 61-80.
+#
+# docs/designs/2026-12-03_digital-twin.md, section 4; read by aav_description car_file.py.
+#   ROS_DOMAIN_ID=61 pixi run virtualcar car_file:=<this file>
+# Each slot sets one of sim.launch.py's switches (switch:) to its part (or the part's
+# value: values:). A switch typed by hand wins over this file; this file wins over
+# setup:= and stack:=. This file's parts are today's defaults (test_car_file.py checks).
+# A safety lock (sensor_mux, output_mux, watchdog, estop, spine_bridge) is never a slot.
+name: mppi-1
+colour: '#3cb44b'
+kind: virtual
+slots:
+  follower:
+    part: mppi_lag                 # the default (stacks.yaml's steer level)
+    allowed: [mppi_lag, mpc_lag_rs]
+    switch: tracker
+    launch: aav_navigation/part_follower.launch.py
+    topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother
+    # no ready_topic: a follower sends only while it follows a path, so its first
+    # publisher on /cmd_vel_nav says it runs (aav_parts parts_keeper)
+  gps:
+    part: real                     # sim_gps as today; world: no noise; off: no GPS
+    allowed: [real, world, 'off']
+    switch: gps_part
+    launch: aav_sim_models/part_gps.launch.py
+    topics: [/sensors/gps/fix]
+    ready_topic: /sensors/gps/fix
+  localization:
+    part: auto                     # NDT into ekf_global where a map exists (3 Dec default)
+    allowed: [auto, gps_ekf]
+    switch: ndt_ekf
+    values: {auto: auto, gps_ekf: 'false'}
+    launch: aav_localization/part_localization.launch.py
+    topics: [/localization/odom/global]
+    ready_topic: /localization/odom/global

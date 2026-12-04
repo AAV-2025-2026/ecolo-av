@@ -179,7 +179,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// `banner`: a SIMULATED / BENCH / REPLAY band goes above the map, not over it, so
+    /// `banner`: a SIMULATED / BENCH / REPLAY / ON STANDS band goes above the map, not over it, so
     /// the whole map still fits below it.
     pub fn new(window_w: i32, window_h: i32, banner: bool) -> Self {
         let (w, h) = (window_w as f32, window_h as f32);

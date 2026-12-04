@@ -31,6 +31,12 @@ ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
 
 Launch: `ros2 launch aav_navigation navigation.launch.py [args]`
 
+The follower is in `launch/part_follower.launch.py`, which `navigation.launch.py`
+includes with every argument it reads (`tracker`, `reversing`, `max_speed`, `speed_loop`,
+`map_correction`, the `mppi_lag_*` and `mpc_lag_corridor` switches, `car_command`,
+`reference`, `trajectory`, `behaviour`, the lane maps, `ghost`): a car file's follower
+slot (the digital twin, step 2), so it can also start alone.
+
 | Argument | Default | Meaning |
 |---|---|---|
 | `map` | `maps/empty.yaml` | the map YAML (`maps/README.md`) |

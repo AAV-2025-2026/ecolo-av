@@ -1,0 +1,28 @@
+[package]
+name = "stands-node"
+description = "stands_twin (the real car on its stands, a pose on the campus) and lidar_merge (real near points, far points cast from the campus), as ROS 2 nodes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "stands_twin"
+path = "src/bin/stands_twin.rs"
+
+[[bin]]
+name = "lidar_merge"
+path = "src/bin/lidar_merge.rs"
+
+[dependencies]
+anyhow = "1"
+# A PointCloud2's bytes read by field name (aav_description's, shared by every Rust reader).
+cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
+car-model = { path = "../../../../bringup/aav_description/car-model" }
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+sim-core = { path = "../../../aav_simulator/crates/sim-core" }
+stands-core = { path = "../stands-core" }

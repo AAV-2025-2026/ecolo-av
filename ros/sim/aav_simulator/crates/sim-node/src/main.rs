@@ -35,7 +35,12 @@
 //!                                     placed while running (obstacle, spawn_entity), each a
 //!                                     MESH_RESOURCE marker: ns its name, mesh_resource its
 //!                                     SDF file (file://), its pose in the map. For the
-//!                                     cameras (sim_cameras), which draw them
+//!                                     cameras (sim_cameras), which draw them. Sent again
+//!                                     only when a model comes or goes
+//!             vehicle/sim/entity_poses  geometry_msgs/PoseArray, latched, map: where each
+//!                                     placed model is, in the entities list's order; sent
+//!                                     with the list and on every set_entity_state (the
+//!                                     world sim moves the other virtual cars at 10 Hz)
 //!             vehicle/sim/jacks       std_msgs/Bool, latched: true while the car is on
 //!                                     stands (the wheels spin free, the body stays put),
 //!                                     sent at the start and on each change. sim_adapter
@@ -53,7 +58,9 @@
 //!                                     yaw), standing still, as Gazebo's set_pose (a twist
 //!                                     is refused). A placed model: put at state.pose,
 //!                                     then moving at state.twist (map frame: linear x,
-//!                                     y, angular z), as a person walking (TODO 170)
+//!                                     y, angular z), as a person walking (TODO 170). A
+//!                                     zero twist holds it where it was put (another
+//!                                     virtual car's body, placed by the world sim)
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
 //!             start_x, start_y, start_yaw, wheelbase, track, wheel_radius, max_steering,
@@ -74,7 +81,6 @@
 //! executor only takes the commands. Cameras plug in through sim-core's SensorPlugin.
 
 use std::{
-    collections::BTreeMap,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -87,7 +93,8 @@ use anyhow::{anyhow, Context as _, Result};
 use rclrs::*;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{
-    Point, Pose as PoseMsg, PoseWithCovariance, Quaternion, Twist, TwistWithCovariance, Vector3,
+    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistWithCovariance,
+    Vector3,
 };
 use ros_env::nav_msgs::msg::Odometry as OdometryMsg;
 use ros_env::rosgraph_msgs::msg::Clock;
@@ -108,7 +115,7 @@ use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
 use sim_core::lockstep::{CameraGate, Waited};
 use sim_core::math::{Pose, Rot3};
-use sim_core::node::{self, Pace, Placement, Refusal, SetState, Wait, CAR};
+use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
 use sim_core::scene::Mesh;
 use sim_core::sim::{
     Body, Geometry, ImuReading, Joints, Mounts, Odometry, Output, Rates, SensorNoise, Settings,
@@ -136,7 +143,7 @@ fn main() -> Result<()> {
     for w in &world.warnings {
         log_warn!(node.logger(), "{}: {w}", world_file.display());
     }
-    if params.obstacle.get() {
+    let obstacle = if params.obstacle.get() {
         let model = PathBuf::from(params.obstacle_model.get().as_ref());
         let mesh = World::model_mesh(&model, &models, Surfaces::Visual)?;
         let at = Pose::from_xyz_rpy(
@@ -144,7 +151,10 @@ fn main() -> Result<()> {
             [0.0; 3],
         );
         world.scene.place("obstacle", &mesh, &at);
-    }
+        Some((model, at, mesh))
+    } else {
+        None
+    };
     log_info!(
         node.logger(),
         "world {}: {} models, {} triangles, read in {:.2} s",
@@ -244,24 +254,19 @@ fn main() -> Result<()> {
             yaw_rate: 0.0,
         },
         changes: Vec::new(),
-        placed: BTreeMap::new(),
+        placed: Placed::default(),
         entities: node.create_publisher("vehicle/sim/entities".reliable().transient_local())?,
+        entity_poses: node
+            .create_publisher("vehicle/sim/entity_poses".reliable().transient_local())?,
         stance,
         wheel_speed: 0.0,
         jacks: node.create_publisher("vehicle/sim/jacks".reliable().transient_local())?,
     }));
-    if params.obstacle.get() {
-        let at = Pose::from_xyz_rpy(
-            [params.obstacle_x.get(), params.obstacle_y.get(), 0.0],
-            [0.0; 3],
-        );
-        let file = PathBuf::from(params.obstacle_model.get().as_ref());
-        if let Ok(mut s) = shared.lock() {
-            s.placed.insert("obstacle".into(), (file, at));
-            s.announce();
+    if let Ok(mut s) = shared.lock() {
+        if let Some((file, at, mesh)) = obstacle {
+            s.placed.spawn("obstacle", file, at, mesh);
         }
-    } else if let Ok(s) = shared.lock() {
-        s.announce();
+        s.announce(Tell::List);
     }
     if let Ok(s) = shared.lock() {
         s.announce_jacks();
@@ -288,10 +293,9 @@ fn main() -> Result<()> {
         move |request: SpawnEntity_Request| spawn(&spawning, &search, &request),
     )?;
     let placing = Arc::clone(&shared);
-    let moving_models = models.clone();
     let _set_state = node.create_service::<SetEntityState, _>(
         "vehicle/sim/set_entity_state",
-        move |request: SetEntityState_Request| set_state(&placing, &moving_models, &request),
+        move |request: SetEntityState_Request| set_state(&placing, &request),
     )?;
     let deleting = Arc::clone(&shared);
     let _delete = node.create_service::<DeleteEntity, _>(
@@ -433,10 +437,12 @@ fn run(
 struct Shared {
     command: Command,
     changes: Vec<Change>,
-    /// What is placed so far, by name: its SDF file and pose. A delete says whether there
-    /// was one; the cameras hear the lot on vehicle/sim/entities.
-    placed: BTreeMap<String, (PathBuf, Pose)>,
+    /// What is placed so far, by name: its SDF file, pose and shape (read once). A delete
+    /// says whether there was one; the cameras hear the list on vehicle/sim/entities (on a
+    /// spawn or a delete) and where each is on vehicle/sim/entity_poses (on every move).
+    placed: Placed<Mesh>,
     entities: Publisher<MarkerArray>,
+    entity_poses: Publisher<PoseArray>,
     /// On the ground or on stands, as the last accepted request left it.
     stance: Stance,
     /// m/s at the tyre, after the loop's last step.
@@ -452,8 +458,23 @@ impl Shared {
         });
     }
 
-    /// Every placed model, latched, for the cameras: a DELETEALL, then one marker each.
-    fn announce(&self) {
+    /// What the cameras must hear: the list (a DELETEALL, then one marker each) only when a
+    /// model came or went; the poses, in the list's order, every time (both latched).
+    fn announce(&self, tell: Tell) {
+        if tell == Tell::List {
+            self.announce_list();
+        }
+        let poses = self.placed.poses().iter().map(pose_msg).collect();
+        let _ = self.entity_poses.publish(PoseArray {
+            header: Header {
+                frame_id: "map".into(),
+                ..Default::default()
+            },
+            poses,
+        });
+    }
+
+    fn announce_list(&self) {
         let clear = Marker {
             action: Marker::DELETEALL,
             ..Default::default()
@@ -463,32 +484,35 @@ impl Shared {
                 self.placed
                     .iter()
                     .enumerate()
-                    .map(|(i, (name, (file, pose)))| {
-                        let [x, y, z, w] = pose.rotation.quaternion();
-                        Marker {
-                            header: Header {
-                                frame_id: "map".into(),
-                                ..Default::default()
-                            },
-                            ns: name.clone(),
-                            id: i as i32,
-                            type_: Marker::MESH_RESOURCE,
-                            action: Marker::ADD,
-                            pose: PoseMsg {
-                                position: Point {
-                                    x: pose.position.x,
-                                    y: pose.position.y,
-                                    z: pose.position.z,
-                                },
-                                orientation: Quaternion { x, y, z, w },
-                            },
-                            mesh_resource: format!("file://{}", file.display()),
+                    .map(|(i, (name, model))| Marker {
+                        header: Header {
+                            frame_id: "map".into(),
                             ..Default::default()
-                        }
+                        },
+                        ns: name.to_string(),
+                        id: i as i32,
+                        type_: Marker::MESH_RESOURCE,
+                        action: Marker::ADD,
+                        pose: pose_msg(&model.pose),
+                        mesh_resource: format!("file://{}", model.file.display()),
+                        ..Default::default()
                     }),
             )
             .collect();
         let _ = self.entities.publish(MarkerArray { markers });
+    }
+}
+
+/// A pose as ROS's.
+fn pose_msg(pose: &Pose) -> PoseMsg {
+    let [x, y, z, w] = pose.rotation.quaternion();
+    PoseMsg {
+        position: Point {
+            x: pose.position.x,
+            y: pose.position.y,
+            z: pose.position.z,
+        },
+        orientation: Quaternion { x, y, z, w },
     }
 }
 
@@ -545,14 +569,14 @@ fn spawn(
         let why = "the simulator's lock is poisoned".to_string();
         return refuse(SimResult::RESULT_OPERATION_FAILED, why);
     };
-    if s.placed.contains_key(&name) && !request.allow_renaming {
+    if s.placed.contains(&name) && !request.allow_renaming {
         return refuse(
             SpawnEntity_Response::NAME_NOT_UNIQUE,
             format!("{name} is there already"),
         );
     }
-    s.placed.insert(name.clone(), (file, pose));
-    s.announce();
+    let tell = s.placed.spawn(&name, file, pose, mesh.clone());
+    s.announce(tell);
     s.changes.push(Change::Place {
         name: name.clone(),
         mesh,
@@ -569,8 +593,8 @@ fn spawn(
 fn delete(shared: &Mutex<Shared>, request: &DeleteEntity_Request) -> DeleteEntity_Response {
     let result = match shared.lock() {
         Ok(mut s) => {
-            if s.placed.remove(&request.entity).is_some() {
-                s.announce();
+            if let Some(tell) = s.placed.delete(&request.entity) {
+                s.announce(tell);
                 s.changes.push(Change::Remove(request.entity.clone()));
                 sim_result(SimResult::RESULT_OK, "")
             } else {
@@ -641,11 +665,7 @@ fn placement(p: &PoseMsg) -> Placement {
 /// placed model at a pose, then moving at the twist (map frame: linear x, y, angular z),
 /// as a person walking (TODO 170). The cameras see where it was put. What is accepted:
 /// sim-core node.rs `set_state`.
-fn set_state(
-    shared: &Mutex<Shared>,
-    models: &[PathBuf],
-    request: &SetEntityState_Request,
-) -> SetEntityState_Response {
+fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEntityState_Response {
     let answer = |code: u8, why: String| SetEntityState_Response {
         result: sim_result(code, why),
     };
@@ -685,16 +705,13 @@ fn set_state(
             pose,
             velocity,
         } => {
-            let Some((file, _)) = s.placed.get(&name).cloned() else {
-                let why = format!("nothing called {name} was placed (the car is {CAR})");
-                return answer(SimResult::RESULT_NOT_FOUND, why);
+            // The shape read at spawn: a move at 10 Hz never reads the file again, and only
+            // the poses go out (the list only on spawn and delete).
+            let (mesh, tell) = match s.placed.place(&name, pose) {
+                Ok(placed) => placed,
+                Err(why) => return answer(SimResult::RESULT_NOT_FOUND, why.to_string()),
             };
-            let mesh = match World::model_mesh(&file, models, Surfaces::Visual) {
-                Ok(mesh) => mesh,
-                Err(e) => return answer(SimResult::RESULT_OPERATION_FAILED, e.to_string()),
-            };
-            s.placed.insert(name.clone(), (file, pose));
-            s.announce();
+            s.announce(tell);
             s.changes.push(Change::Place {
                 name,
                 mesh,

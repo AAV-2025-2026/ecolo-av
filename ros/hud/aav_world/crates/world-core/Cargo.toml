@@ -1,0 +1,9 @@
+[package]
+name = "world-core"
+description = "The world sim's logic, with no ROS and no Bevy: the car registry (found only by /system/car), the colours, the guard (nothing written into the real car's domain), pose extrapolation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
