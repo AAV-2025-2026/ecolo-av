@@ -13,7 +13,7 @@
 //! Lighting: no tone mapping, no dithering. A colour in the world (linear, as Gazebo's) comes
 //! out times the light, `ambient + sun.strength * cos(angle to the sun)`, then into sRGB.
 //! [`Graphics::Pretty`] (the program's default on a GPU) adds grain, a sky, haze and longer
-//! shadows ([`scene`]): Bevy's own [`Sky::Atmosphere`] where the adapter has compute
+//! shadows ([`scene`]): with `sun_time:=`, Bevy's own [`Sky::Atmosphere`] where the adapter has compute
 //! shaders, else today's [`Sky::Skybox`]; [`Graphics::Simple`] (the default drawn in software, and
 //! [`BevyRenderer::new`]'s) is exactly the plain look above.
 
@@ -308,10 +308,11 @@ impl BevyRenderer {
             season: if pretty { looks.season } else { Season::None },
             sun_time: if pretty { looks.sun_time } else { None },
         };
-        let sky = match (pretty, atmosphere_works(&app)) {
-            (false, _) => Sky::Flat,
-            (true, true) => Sky::Atmosphere,
-            (true, false) => Sky::Skybox,
+        // The atmosphere only with `sun_time:=` (Ben, 4 Dec: keep today's look by default).
+        let sky = match (pretty, looks.sun_time.is_some(), atmosphere_works(&app)) {
+            (false, _, _) => Sky::Flat,
+            (true, true, true) => Sky::Atmosphere,
+            (true, _, _) => Sky::Skybox,
         };
         let mut app = app;
         let root = app

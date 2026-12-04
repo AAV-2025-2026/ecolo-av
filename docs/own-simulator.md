@@ -177,7 +177,7 @@ pixi run ravensim                        # watches it: the chase camera shows th
 
 ## A real sky: Bevy's atmosphere and `sun_time:=` (4 Dec)
 
-`graphics:=pretty` now draws **Bevy's own `Atmosphere`** (Hillaire 2020) in place of the
+With `sun_time:=`, `graphics:=pretty` draws **Bevy's own `Atmosphere`** (Hillaire 2020) in place of the
 skybox and distance fog: the sky's colour, the sun's colour through the air and the haze
 far off all come from where the sun is. `sun_time:=` puts the sun where it really is over
 Carleton (45.385 N, 75.696 W).
