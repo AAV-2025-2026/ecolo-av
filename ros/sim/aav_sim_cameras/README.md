@@ -28,9 +28,9 @@ no distortion. The chase camera: 70 degrees across.
 
 | File | What it is |
 |---|---|
-| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
+| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `sun.rs`: where the sun is over Carleton at a `sun_time:=`), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
 | `src/lib.rs` | `BevyRenderer`: the trait in Bevy, offscreen, stepped by hand |
-| `src/scene.rs` | a `SimWorld` as Bevy's meshes, materials, sky and sun, under one root turned from ROS's z-up to Bevy's y-up |
+| `src/scene.rs` | a `SimWorld` as Bevy's meshes, materials, sky and sun, under one root turned from ROS's z-up to Bevy's y-up; pretty's sky is Bevy's `Atmosphere`, or the skybox and fog where the adapter has no compute shaders |
 | `src/grass.rs` | the grass blades (GEMI's `bevy_grass`, MIT) on the lawn, and their wind on sim time |
 | `src/christmas.rs` | `season:=christmas`: snow, frosted blades, snow caps, the trees' lights and their twinkle |
 | `src/main.rs` | the program `sim_cameras`: the timing check, `--bench`, `--save`, `--ros` |
@@ -58,6 +58,9 @@ pixi run sim-cameras --graphics simple       # the plain look; pretty: grain, sk
 pixi run sim-cameras --graphics pretty --grass off      # no blades (light: fewer on the car's)
 pixi run sim-cameras --season christmas      # snow, lights on the trees; none: no season
                                              # (auto, the default: Christmas 25 Nov to 6 Jan)
+pixi run sim-cameras --graphics pretty --sun-time 2026-12-21T15:00
+                                             # the sun where it is over Carleton then
+                                             # (Ottawa's local time; empty: the world's)
 ```
 
 | Switch | Default | Tests pin |
@@ -65,6 +68,7 @@ pixi run sim-cameras --season christmas      # snow, lights on the trees; none: 
 | `--graphics` (`graphics:=`) | `auto`: pretty on a GPU, simple in software | `simple` |
 | `--season` (`season:=`) | `auto`: Christmas from 25 Nov to 6 Jan | `none` |
 | `--grass` | `full` (pretty only) | - |
+| `--sun-time` (`sun_time:=`) | empty: the world's own sun (pretty only) | - |
 
 How they look: [Grass blades](../../../docs/own-simulator.md#grass-blades-29-nov),
 [Christmas](../../../docs/own-simulator.md#christmas-seasonchristmas-29-nov).

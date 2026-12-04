@@ -34,8 +34,8 @@ the grass, particles and SSR in the browser. The browser views stay plain: gizmo
 
 | Add-on | Licence | Bevy 0.20? | WebGL2? | For us | Verdict |
 |---|---|---|---|---|---|
-| Bevy `Atmosphere` (built in) | MIT / Apache-2.0 | yes | **no**: needs compute shaders (`bevy_pbr` `atmosphere/mod.rs` refuses to load without them) | a sky and sun from the time of day, for `graphics:=pretty` | **use** (desktop only) |
-| Bevy `VolumetricFog` (built in) | MIT / Apache-2.0 | yes | in Bevy's web examples; untested by us | light shafts and haze in the sim cameras, to test the camera models | **use** (desktop), maybe on web |
+| Bevy `Atmosphere` (built in) | MIT / Apache-2.0 | yes | **no**: needs compute shaders (`bevy_pbr` `atmosphere/mod.rs` refuses to load without them) | a sky and sun from the time of day, for `graphics:=pretty` | **used** (4 Dec, desktop only): `graphics:=pretty` and `sun_time:=` ([own-simulator.md](own-simulator.md#a-real-sky-bevys-atmosphere-and-sun_time-4-dec)); runs on lavapipe too |
+| Bevy `VolumetricFog` (built in) | MIT / Apache-2.0 | yes | in Bevy's web examples; untested by us | light shafts and haze in the sim cameras, to test the camera models | **tried, left out** (4 Dec): cheap (1.4 ms a round), but with the atmosphere it darkened the sky |
 | Bevy `DistanceFog`, `Skybox` (built in) | MIT / Apache-2.0 | yes (we use both) | yes | stay as they are; the browser's sky | **use** (already) |
 | Bevy screen-space reflections (built in) | MIT / Apache-2.0 | yes | **no**: Bevy's docs say WebGL2's depth sampling breaks it | wet roads | **skip**: costly, and wet roads aren't a test we run |
 | [`bevy_water`](https://github.com/Neopallium/bevy_water) 0.20.0 | MIT OR Apache-2.0 | yes | yes (its demo has a WebGL build) | the Rideau River and canal on the campus model | **maybe**: pretty, but the car never drives on water |
