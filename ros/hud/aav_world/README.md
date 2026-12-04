@@ -126,4 +126,8 @@ cameras:=false`, domain 61, LOCALHOST), then `pixi run world --domains 61 --atta
 
 `--screenshot` is taken from an off-screen picture of the scene (a second camera that
 follows the scene's), so it is never black when the window is hidden or behind another
-(macOS draws no hidden window). The panels and labels (egui) are not in it.
+(macOS draws no hidden window). The panels, the CARS window and the labels (egui) are in
+it since 4 Dec: for the last second egui draws into a transparent picture of its own, the
+window's size in points, laid over the scene's on the CPU (`src/glass.rs`); the window
+shows no panels for that second. egui on the scene's own picture is refused by Bevy 0.20
+(the window's colour paired with the picture's depth, a validation error).

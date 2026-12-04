@@ -16,7 +16,8 @@
 //! buttons are refused.
 //!
 //! `--pretend`: three pretend cars, no ROS. `--seconds`: run that long, then exit;
-//! `--screenshot` saves the window halfway through; each car's pose is printed at the
+//! `--screenshot` saves the window halfway through, panels and labels too (off screen:
+//! the scene and egui each into a picture, joined by `glass`); each car's pose is printed at the
 //! start, the picture and the end.
 
 use std::{
@@ -31,10 +32,11 @@ use bevy::{
     prelude::*,
     render::{
         render_resource::{TextureFormat, TextureUsages},
-        view::screenshot::{save_to_disk, Screenshot},
+        view::screenshot::{save_to_disk, Screenshot, ScreenshotCaptured},
     },
+    window::PrimaryWindow,
 };
-use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
+use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext};
 use map_core::geom::{Point, Pose as MapPose};
 use world_core::{
     cars::{self, Registry},
@@ -200,10 +202,25 @@ struct Run {
     shot: bool,
     /// The off-screen camera's picture, and the frames it has drawn.
     film: Option<(Handle<Image>, u32)>,
+    /// egui's own off-screen picture, once the panels moved onto it.
+    glass: Option<Handle<Image>>,
+    /// The pictures' size (the window's size in points) and the window's pixels a point.
+    size: UVec2,
+    scale: f32,
+}
+
+/// The screenshot's two pictures as they come back from the GPU: the scene and the panels.
+#[derive(Resource, Default)]
+struct Shots {
+    scene: Option<Image>,
+    panels: Option<Image>,
 }
 
 /// The screenshot's camera: it follows the scene's camera into an off-screen picture, so a
-/// window that macOS doesn't draw (hidden, behind another) still gives a real picture.
+/// window that macOS doesn't draw (hidden, behind another) still gives a real picture. The
+/// egui camera (the panels, the CARS window, the cars' labels) moves onto a transparent
+/// picture of its own for the last second, laid over the scene's (`glass`); the window
+/// then has no panels until the program ends.
 #[derive(Component)]
 struct FilmCamera;
 
@@ -284,6 +301,7 @@ fn main() -> AppExit {
         .insert_resource(Domains(watch))
         .init_resource::<Lidar>()
         .init_resource::<Run>()
+        .init_resource::<Shots>()
         .init_resource::<Bodies>()
         .add_systems(Startup, make_car_look)
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -299,7 +317,15 @@ fn main() -> AppExit {
         .add_systems(Update, (take_cars, place_others).chain().before(SceneSet))
         .add_systems(
             Update,
-            (spawn_bodies, move_bodies, draw_cars, follow_film, finish)
+            (
+                spawn_bodies,
+                move_bodies,
+                draw_cars,
+                make_film,
+                follow_film,
+                finish,
+                save_shot,
+            )
                 .chain()
                 .after(SceneSet),
         )
@@ -644,26 +670,94 @@ fn cars_window(
     Ok(())
 }
 
-/// The off-screen picture's size, pixels: the window's.
+/// The film's frames before the panels move onto it.
+const PANELS_AFTER: u32 = 10;
+
+/// The off-screen pictures' size, pixels, when no window says (1600 x 1000, as it opens).
 const FILM: (u32, u32) = (1600, 1000);
 
 /// A picture to draw into, that a screenshot can read back.
-fn film(images: &mut Assets<Image>) -> Handle<Image> {
-    let mut image = Image::new_target_texture(FILM.0, FILM.1, TextureFormat::Rgba8UnormSrgb, None);
+fn film(images: &mut Assets<Image>, size: UVec2) -> Handle<Image> {
+    let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     images.add(image)
 }
 
-/// The off-screen camera stands where the scene's camera stands.
+/// What the scene's camera is: where it stands, its viewport, its lens.
+type SceneEye = (
+    &'static GlobalTransform,
+    &'static Camera,
+    &'static Projection,
+);
+
+/// The off-screen camera stands where the scene's camera stands and sees what it sees: its
+/// viewport (the scene's panel) too, in the film's pixels (the window's points).
 fn follow_film(
-    eyes: Query<&GlobalTransform, (With<CubesCamera>, Without<FilmCamera>)>,
-    mut film: Query<&mut Transform, With<FilmCamera>>,
+    eyes: Query<SceneEye, (With<CubesCamera>, Without<FilmCamera>)>,
+    mut film: Query<(&mut Transform, &mut Camera, &mut Projection), With<FilmCamera>>,
+    run: Res<Run>,
 ) {
-    let Ok(from) = eyes.single() else {
+    let Ok((from, eye, lens)) = eyes.single() else {
         return;
     };
-    for mut at in &mut film {
+    for (mut at, mut camera, mut projection) in &mut film {
         *at = from.compute_transform();
+        *projection = lens.clone();
+        camera.viewport = eye.viewport.clone().map(|mut v| {
+            v.physical_position = (v.physical_position.as_vec2() / run.scale).as_uvec2();
+            v.physical_size = (v.physical_size.as_vec2() / run.scale)
+                .as_uvec2()
+                .max(UVec2::ONE);
+            v
+        });
+    }
+}
+
+/// `--screenshot`: the off-screen pictures, from a second before the screenshot.
+fn make_film(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    panels: Query<Entity, With<PrimaryEguiContext>>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    time: Res<Time<Real>>,
+    options: Res<Options>,
+    mut run: ResMut<Run>,
+) {
+    let (Some(seconds), Some(_)) = (options.seconds, &options.screenshot) else {
+        return;
+    };
+    let elapsed = time.elapsed_secs();
+    // The off-screen camera starts a second before the picture, so its frames are drawn.
+    if run.film.is_none() && elapsed > WARM_UP + seconds / 2.0 - 1.0 {
+        // The window's size in points: egui lays the panels out the same on the pictures.
+        (run.size, run.scale) = window.single().map_or((UVec2::from(FILM), 1.0), |w| {
+            (
+                UVec2::new(w.width() as u32, w.height() as u32).max(UVec2::ONE),
+                w.scale_factor(),
+            )
+        });
+        let film = film(&mut images, run.size);
+        commands.spawn((
+            FilmCamera,
+            Camera3d::default(),
+            RenderTarget::Image(ImageRenderTarget::from(film.clone())),
+        ));
+        run.film = Some((film, 0));
+    }
+    if let Some((_, frames)) = &mut run.film {
+        *frames += 1;
+        // egui moves onto a picture of the film's size: the window's points, so the
+        // panels lay out as on screen and the labels' places still fit. On the film
+        // itself, Bevy 0.20 paired the window's colour with the film's depth (glass.rs).
+        if *frames == PANELS_AFTER {
+            let glass = self::film(&mut images, run.size);
+            for camera in &panels {
+                commands
+                    .entity(camera)
+                    .insert(RenderTarget::Image(ImageRenderTarget::from(glass.clone())));
+            }
+            run.glass = Some(glass);
+        }
     }
 }
 
@@ -671,7 +765,6 @@ fn follow_film(
 /// the screenshot and the end.
 fn finish(
     mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
     time: Res<Time<Real>>,
     options: Res<Options>,
     world: Res<World>,
@@ -686,38 +779,61 @@ fn finish(
         run.started = true;
         say_poses(&world, "start");
     }
-    // The off-screen camera starts a second before the picture, so its frames are drawn.
-    if run.film.is_none() && options.screenshot.is_some() && elapsed > WARM_UP + seconds / 2.0 - 1.0
-    {
-        let film = film(&mut images);
-        commands.spawn((
-            FilmCamera,
-            Camera3d::default(),
-            RenderTarget::Image(ImageRenderTarget::from(film.clone())),
-            Projection::Perspective(PerspectiveProjection {
-                fov: std::f32::consts::PI / 4.0,
-                aspect_ratio: FILM.0 as f32 / FILM.1 as f32,
-                ..default()
-            }),
-        ));
-        run.film = Some((film, 0));
-    }
-    if let Some((_, frames)) = &mut run.film {
-        *frames += 1;
-    }
     if !run.shot && elapsed > WARM_UP + seconds / 2.0 {
         run.shot = true;
         say_poses(&world, "picture");
-        if let (Some(path), Some((film, _))) = (&options.screenshot, &run.film) {
-            // From the off-screen picture: never black, whatever the window's state.
-            commands
-                .spawn(Screenshot::image(film.clone()))
-                .observe(save_to_disk(path.clone()));
+        if let Some((film, _)) = &run.film {
+            // From the off-screen pictures: never black, whatever the window's state.
+            commands.spawn(Screenshot::image(film.clone())).observe(
+                |shot: On<ScreenshotCaptured>, mut shots: ResMut<Shots>| {
+                    shots.scene = Some(shot.image.clone());
+                },
+            );
+            if let Some(glass) = &run.glass {
+                commands.spawn(Screenshot::image(glass.clone())).observe(
+                    |shot: On<ScreenshotCaptured>, mut shots: ResMut<Shots>| {
+                        shots.panels = Some(shot.image.clone());
+                    },
+                );
+            }
         }
     }
     if elapsed > WARM_UP + seconds {
         say_poses(&world, "end");
         exit.write(AppExit::Success);
+    }
+}
+
+/// `--screenshot`: once both pictures are back (or the scene alone, with no panels), join
+/// them and save once.
+fn save_shot(
+    mut commands: Commands,
+    options: Res<Options>,
+    run: Res<Run>,
+    mut shots: ResMut<Shots>,
+) {
+    if let Some(path) = &options.screenshot {
+        let panels_due = run.glass.is_some();
+        if shots.scene.is_some() && (shots.panels.is_some() || !panels_due) {
+            let mut picture = shots.scene.take().expect("checked above");
+            if let (Some(panels), Some(data)) = (shots.panels.take(), picture.data.as_mut()) {
+                let joined = panels
+                    .data
+                    .as_deref()
+                    .is_some_and(|glass| world_app::glass::lay_over(data, glass));
+                if !joined {
+                    warn!("--screenshot: the panels' picture did not fit; the scene alone");
+                }
+            }
+            let saver = commands
+                .spawn_empty()
+                .observe(save_to_disk(path.clone()))
+                .id();
+            commands.trigger(ScreenshotCaptured {
+                entity: saver,
+                image: picture,
+            });
+        }
     }
 }
 
