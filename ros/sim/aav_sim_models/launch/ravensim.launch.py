@@ -4,7 +4,8 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
   ros2 launch aav_sim_models ravensim.launch.py [world:=empty|test_lot|road|campus]
       [obstacle:=false] [start_x:=0.0] [start_y:=0.0] [start_yaw:=0.0] [lidar:=true]
       [radar:=true] [cameras:=true] [chase_camera:=true] [camera_lockstep:=auto]
-      [graphics:=auto] [season:=auto] [gps_part:=real]
+      [graphics:=auto] [season:=auto] [gps_part:=real] [keeper_slots:=]
+      [gps_announce_delay:=0.0]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp|rust] [esp32_status_port:=8766]
@@ -103,11 +104,12 @@ with use_sim_time:=true. aav_bringup sim.launch.py starts the lot.
 import os
 import platform
 
-from aav_description import vehicle
+from aav_description import car_file, vehicle
 from aav_sim_models import faults, worlds
 from aav_spine import bridges
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
+                            SetLaunchConfiguration,
                             OpaqueFunction, TimerAction)
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -354,10 +356,7 @@ def launch_setup(context):
              parameters=[{'imu_x': float(car['sensors']['imu_link']['xyz'][0])}, sim_time]),
         # The GPS is a car file's slot (the digital twin, step 2): its own launch file,
         # which the parts keeper (step 3) can start alone. gps_part:=real is sim_gps as before.
-        IncludeLaunchDescription(
-            os.path.join(share, 'launch', 'part_gps.launch.py'),
-            launch_arguments={'gps_part': LaunchConfiguration('gps_part').perform(context),
-                              'use_sim_time': 'true'}.items()),
+        gps_part(context, share),
     ]
     if radar:
         actions.append(Node(package='aav_sim_models', executable='sim_radar',
@@ -382,6 +381,23 @@ def launch_setup(context):
     return actions
 
 
+def gps_part(context, share):
+    """
+    Return the GPS part's launch file, included; or, with keeper_slots naming gps, its
+    arguments kept for the parts keeper, which starts it itself (the digital twin, step 3).
+    """
+    arguments = {'gps_part': LaunchConfiguration('gps_part').perform(context),
+                 'use_sim_time': 'true',
+                 'gps_announce_delay': LaunchConfiguration('gps_announce_delay')
+                 .perform(context)}
+    if car_file.left_to_keeper('gps', LaunchConfiguration(car_file.KEEPER_SWITCH)
+                               .perform(context)):
+        return SetLaunchConfiguration(car_file.keeper_key('gps'),
+                                      car_file.keeper_text(arguments))
+    return IncludeLaunchDescription(os.path.join(share, 'launch', 'part_gps.launch.py'),
+                                    launch_arguments=arguments.items())
+
+
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='empty',
@@ -389,6 +405,12 @@ def generate_launch_description():
         DeclareLaunchArgument('gps_part', default_value='real',
                               description='the GPS part (part_gps.launch.py): real (sim_gps '
                                           'as always), world (no noise) or off'),
+        DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
+                              description='s before sim_gps announces itself (a test)'),
+        DeclareLaunchArgument(car_file.KEEPER_SWITCH, default_value='',
+                              description='slots the parts keeper starts itself (gps): '
+                                          'their launch file left out (sim.launch.py '
+                                          'keeper:=true)'),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="the bench's 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',

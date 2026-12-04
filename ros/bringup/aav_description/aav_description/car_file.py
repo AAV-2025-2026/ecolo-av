@@ -199,3 +199,41 @@ def describe(car: Mapping) -> str:
     """Return one line for the log: "car 'mppi-1': follower mppi_lag, gps real..."."""
     slots = ', '.join(f"{name} {slot['part']}" for name, slot in car['slots'].items())
     return f"car '{car['name']}' ({car['kind']}): {slots or 'no slots'}"
+
+
+# The parts keeper (step 3, sim.launch.py keeper:=true). The launches that include a part's
+# launch file take keeper_slots:=<slot>,<slot>: a slot named there is left out, and its
+# arguments are kept for the keeper, which starts the part itself (its own process group,
+# so it can swap it). The slots a virtual car's keeper may hold: those whose part launch
+# reads the switch as the car file gives it. Localization is not one: sim.launch.py
+# resolves its auto against the world's map, and NDT runs beside it.
+KEEPER_SLOTS = ('gps', 'follower')
+KEEPER_SWITCH = 'keeper_slots'
+
+
+def keeper_slots(text: str) -> List[str]:
+    """Return keeper_slots:='s slot names (comma separated)."""
+    return [s.strip() for s in str(text).split(',') if s.strip()]
+
+
+def left_to_keeper(slot: str, text: str) -> bool:
+    """Return whether keeper_slots:= (`text`) leaves `slot` to the parts keeper."""
+    return slot in keeper_slots(text)
+
+
+def keeper_key(slot: str) -> str:
+    """Return the launch configuration that carries `slot`'s arguments to the keeper."""
+    return f'keeper_part_{slot}'
+
+
+def keeper_text(arguments: Mapping[str, str]) -> str:
+    """Return a part launch's arguments as one text: name:=value, one a line."""
+    for name, value in arguments.items():
+        if '\n' in str(value):
+            raise ValueError(f'{name}:= has a line break, which the keeper cannot pass on')
+    return '\n'.join(f'{name}:={value}' for name, value in arguments.items())
+
+
+def keeper_entries(slot: str, text: str) -> List[str]:
+    """Return the keeper's `arguments` entries for `slot`: "<slot> <name>:=<value>"."""
+    return [f'{slot} {line}' for line in str(text).splitlines() if line.strip()]

@@ -14,7 +14,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
       [map_correction:=slow] [speed_loop:=default]
       [amcl:=false] [amcl_impl:=rust] [amcl_x:=0.0] [amcl_y:=0.0] [amcl_yaw:=0.0]
       [amcl_map:=]
-      [use_sim_time:=false] [autostart:=true]
+      [keeper_slots:=] [use_sim_time:=false] [autostart:=true]
 
 Our own nodes only (Nav2 deleted, 17 Nov, TODO 184; its scores:
 docs/history/league-results-2026-11-16.md and docs/history/nav2-as-it-was.md). None is a
@@ -156,10 +156,11 @@ import json
 import os
 import tempfile
 
-from aav_description import lane_map, vehicle
+from aav_description import car_file, lane_map, vehicle
 from aav_lidar.scan import body_box
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            SetLaunchConfiguration)
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
@@ -604,10 +605,18 @@ def nodes(context):
     # The follower serves follow_path: the follower slot's part (the digital twin, step 2),
     # its own launch file, which the parts keeper (step 3) can start alone. Given every
     # argument it reads, so it starts the same node with the same settings as before.
-    actions.append(IncludeLaunchDescription(
-        f'{share}/launch/part_follower.launch.py',
-        launch_arguments={name: LaunchConfiguration(name).perform(context)
-                          for name in FOLLOWER_ARGUMENTS}.items()))
+    # With keeper_slots naming follower (sim.launch.py keeper:=true), the parts keeper
+    # starts it itself, with these same arguments (the digital twin, step 3).
+    follower_arguments = {name: LaunchConfiguration(name).perform(context)
+                          for name in FOLLOWER_ARGUMENTS}
+    if car_file.left_to_keeper('follower', LaunchConfiguration(car_file.KEEPER_SWITCH)
+                               .perform(context)):
+        actions.append(SetLaunchConfiguration(car_file.keeper_key('follower'),
+                                              car_file.keeper_text(follower_arguments)))
+    else:
+        actions.append(IncludeLaunchDescription(
+            f'{share}/launch/part_follower.launch.py',
+            launch_arguments=follower_arguments.items()))
     if diffusion:
         # Not a lifecycle node: it serves from the start, and falls back to our planner
         # until the model answers. The guard's numbers from the car and the tuned file.
@@ -931,6 +940,10 @@ def generate_launch_description():
                                           'trajectory:=true, behaviour:=true and tracker:= '
                                           "mppi_lag or mpc_lag_rs; else the path's) or path "
                                           "(the path's flat speed, the fallback)"),
+        DeclareLaunchArgument(car_file.KEEPER_SWITCH, default_value='',
+                              description='slots the parts keeper starts itself '
+                                          '(follower): part_follower.launch.py left out '
+                                          '(sim.launch.py keeper:=true)'),
         DeclareLaunchArgument('car_command', default_value='false',
                               description='true: the follower (mppi_lag or mpc_lag_rs) '
                                           'sends its steering angle beside each twist, '

@@ -17,6 +17,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext
 from launch.utilities import perform_substitutions
 from launch_ros.actions import Node
+from launch_ros.utilities import evaluate_parameters
 from launch_tree import expand, node_set
 import pytest
 
@@ -175,3 +176,62 @@ def test_each_part_launch_file_starts_its_slot_alone():
         part(GPS, gps_part='moon')
     assert names(part(LOCALIZATION)) == ['ekf_global']
     assert names(part(LOCALIZATION, gps='false')) == []
+
+
+KEEPER = ('aav_parts', 'parts_keeper', 'parts_keeper')
+
+
+def keeper_parameters(launch_file, **args):
+    """Return the parts keeper's parameters, or None when the launch starts none."""
+    return node_parameters(launch_file, 'parts_keeper', **args)
+
+
+def node_parameters(launch_file, executable, **args):
+    """Return the first `executable` node's parameters, evaluated; None if none starts."""
+    context = context_for(launch_file, **args)
+    for action in expand(launch_file.launch_setup(context), context):
+        if isinstance(action, Node) and action.node_executable == executable:
+            return evaluate_parameters(context, action._Node__parameters)[0]
+    return None
+
+
+def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
+    # keeper:=true (step 3): the swappable slots are left to the keeper; the rest stays.
+    without = started(SIM)
+    with_keeper = started(SIM, keeper='true')
+    assert without - with_keeper == {('aav_sim_models', 'sim_gps', 'sim_gps'),
+                                     ('aav_mppi_lag', 'mppi_lag', 'mppi_lag')}
+    assert with_keeper - without == {KEEPER}
+    params = keeper_parameters(SIM, keeper='true')
+    assert params['car_file'] == os.path.abspath(car_file.default_path('virtual'))
+    entries = list(params['arguments'])
+    # The same arguments the launch would have given the part's launch file.
+    assert 'gps gps_part:=real' in entries and 'gps use_sim_time:=true' in entries
+    assert 'follower tracker:=mppi_lag' in entries
+    assert 'follower use_sim_time:=true' in entries
+    assert not any(e.startswith('localization ') for e in entries)
+
+
+def test_with_the_keeper_a_typed_part_reaches_it():
+    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mpc_lag_rs')
+    assert 'gps gps_part:=world' in params['arguments']
+    assert 'follower tracker:=mpc_lag_rs' in params['arguments']
+
+
+def test_no_keeper_without_navigation_holds_only_the_gps():
+    params = keeper_parameters(SIM, keeper='true', nav='false')
+    assert {e.split(' ')[0] for e in params['arguments']} == {'gps'}
+
+
+def test_one_publisher_on_system_parts(monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    path = car_file.default_path('virtual')
+    for keeper, says in (('false', True), ('true', False)):
+        params = node_parameters(SIM, 'car_announcer', car_file=path, keeper=keeper)
+        assert params['parts'] is says, keeper
+
+
+def test_the_keeper_refuses_a_real_car_file(tmp_path):
+    # The car file's own check refuses it first; the keeper's says so too.
+    with pytest.raises(ValueError, match='is real'):
+        started(SIM, keeper='true', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))

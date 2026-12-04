@@ -2,17 +2,21 @@
 A virtual car's GPS part alone: the gps slot of a car file (the digital twin, step 2).
 
   ros2 launch aav_sim_models part_gps.launch.py [gps_part:=real|world|off]
-      [use_sim_time:=true]
+      [use_sim_time:=true] [gps_announce_delay:=0.0]
 
-ravensim.launch.py includes this file, so the GPS starts exactly as before; the parts
-keeper (step 3) will start it alone, as one slot's process group
-(docs/designs/2026-12-03_digital-twin.md, sections 4 and 5).
+ravensim.launch.py includes this file, so the GPS starts exactly as before; with
+keeper_slots naming gps (sim.launch.py keeper:=true), the parts keeper starts it alone
+instead, as one slot's process group (docs/designs/2026-12-03_digital-twin.md, sections
+4 and 5).
 
   gps_part:=real    sim_gps as always (the default): Ravensim's fix, a 0.5 m
                     covariance, the Doppler velocity with 0.05 m/s noise
   gps_part:=world   sim_gps with gps_stddev 0 and gps_speed_stddev 0: no velocity
                     noise, a zero covariance
   gps_part:=off     nothing: no /sensors/gps/fix (the sensor watchdog then holds the car)
+
+sim_gps announces itself SIM on /system/source. gps_announce_delay (s, 0: at once) is for
+a test: a part whose announcement comes late (test_parts_keeper.py).
 
 The antenna's place is vehicle.yaml's gps_link. sim_gps subscribes vehicle/sim/navsat and
 /vehicle/sim/truth and publishes /sensors/gps/fix and /sensors/gps/fix_velocity
@@ -42,10 +46,11 @@ def gps_nodes(context):
         return []
     mount = vehicle.load()['sensors']['gps_link']['xyz']
     noise = {'gps_stddev': 0.0, 'gps_speed_stddev': 0.0} if part == 'world' else {}
+    delay = float(LaunchConfiguration('gps_announce_delay').perform(context) or 0.0)
     sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
     return [Node(package='aav_sim_models', executable='sim_gps', name='sim_gps',
                  parameters=[{'antenna_x': float(mount[0]), 'antenna_y': float(mount[1]),
-                              **noise},
+                              'announce_delay': delay, **noise},
                              {'use_sim_time': sim_time}])]
 
 
@@ -55,5 +60,8 @@ def generate_launch_description():
                               description='real (sim_gps as always), world (no noise) or '
                                           'off (no GPS)'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
+                              description="s before sim_gps announces itself on "
+                                          '/system/source: 0, at once (a test sets more)'),
         OpaqueFunction(function=gps_nodes),
     ])

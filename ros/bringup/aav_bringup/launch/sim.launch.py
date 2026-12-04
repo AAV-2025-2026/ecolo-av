@@ -93,6 +93,15 @@ bench's argument names:
                       Its slots (step 2) set their switches (config/cars/virtual.yaml:
                       tracker, gps_part, ndt_ekf) under those typed by hand, over
                       setup:= and stack:= (aav_description car_file.py)
+  keeper:=true        the parts keeper (aav_parts parts_keeper; the digital twin, step 3):
+                      the gps and follower slots are left out here, and the keeper
+                      starts their parts itself, from the car file (car_file:=, else
+                      config/cars/virtual.yaml), so /system/swap_part can swap one while
+                      the car drives; it publishes /system/parts (car_announcer then
+                      doesn't). false (the default): as before. gps_announce_delay:=
+                      (s, 0) holds sim_gps's announcement back, for a test
+  web_port:=8780      with web: the web page's port; web_parts:= its Parts tab's swap
+                      buttons (true; empty, the default: with keeper:=true)
   gps_part:=real      the GPS part (aav_sim_models part_gps.launch.py): real (sim_gps as
                       always), world (no noise) or off (no GPS); a car file's gps slot
   run_info            always: which algorithms the run uses, from these arguments, on
@@ -587,6 +596,20 @@ def launch_setup(context):
         car_files.check_switches(car_args, CAR_FILE_SWITCHES, 'sim.launch.py')
         print(f'[sim.launch.py] {car_files.describe(the_car)}', flush=True)
 
+    # keeper:=true (step 3): the parts keeper starts the swappable slots' parts itself, from
+    # the car file (car_file:=, else the default virtual one), so it can swap them.
+    keeper = raw('keeper').strip().lower() == 'true'
+    keeper_file = ''
+    keeper_slots = []
+    if keeper:
+        keeper_file = os.path.abspath(car_file or car_files.default_path(cars.VIRTUAL))
+        keeper_car = car_files.load(keeper_file)
+        if keeper_car['kind'] != cars.VIRTUAL:
+            raise ValueError(f'keeper:=true: {keeper_file} is a {keeper_car["kind"]} car; '
+                             'only a virtual car swaps parts while it runs')
+        keeper_slots = [name for name in car_files.KEEPER_SLOTS
+                        if keeper_car['slots'].get(name, {}).get('launch')]
+
     # stack:= sets the switches in STACK_FALLBACK at once; one given by hand still wins.
     stack = raw('stack').strip().lower()
     league = stacks.load()
@@ -766,6 +789,8 @@ def launch_setup(context):
         SetParameter(name='use_sim_time', value=True),
         include(context, 'aav_sim_models', 'ravensim.launch.py', world=world,
                 obstacle=arg('obstacle'), gps_part=arg('gps_part'),
+                gps_announce_delay=arg('gps_announce_delay'),
+                keeper_slots=','.join(s for s in keeper_slots if s == 'gps'),
                 start_x=start_x, start_y=start_y, start_yaw=start_yaw,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 cameras=str(cameras).lower(),
@@ -843,7 +868,10 @@ def launch_setup(context):
     if car_file:
         actions.append(Node(package='aav_parts', executable='car_announcer',
                             name='car_announcer',
-                            parameters=[{'car_file': os.path.abspath(car_file)}]))
+                            parameters=[{'car_file': os.path.abspath(car_file),
+                                         # One publisher on /system/parts: the keeper's
+                                         # when it runs.
+                                         'parts': not keeper}]))
     if radar:
         # The radar stand-in, as the bench's: few points per object, so small clusters.
         actions.append(include(context, 'aav_radar_clusters', 'radar_clusters.launch.py',
@@ -853,6 +881,8 @@ def launch_setup(context):
         # and the stop zone guards navigation's commands, as on a car with them.
         actions.append(include(context, 'aav_navigation', 'navigation.launch.py',
                                use_sim_time='true',
+                               keeper_slots=','.join(s for s in keeper_slots
+                                                     if s == 'follower'),
                                map=os.path.join(nav_share, 'maps', maps[world]),
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
@@ -1036,6 +1066,10 @@ def launch_setup(context):
             profile='virtual' if setup.strip().lower() == setups.CAR else 'sim',
             # The Drive tab (D1): on in the simulator, so GO from the page drives Ravensim.
             drive=arg('web_drive'),
+            port=arg('web_port'),
+            # The Parts tab's swap buttons: with the keeper, unless web_parts says.
+            parts=str(arg('web_parts').strip().lower() == 'true' if arg('web_parts').strip()
+                      else keeper).lower(),
             esp32=(f"ws://127.0.0.1:{arg('esp32_status_port')}/ws"
                    if arg('esp32').lower() == 'true' else '')))
     if flag['teleop']:
@@ -1075,7 +1109,35 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
+    if keeper:
+        # Last: the included launches have left their keeper slots' arguments by now.
+        actions.append(OpaqueFunction(function=keeper_node,
+                                      args=[keeper_file, keeper_slots]))
     return actions
+
+
+def keeper_node(context, keeper_file, slots):
+    """
+    Return the parts keeper, given each slot the included launches left to it.
+
+    Each launch that leaves a slot (ravensim.launch.py the gps, navigation.launch.py the
+    follower) sets keeper_part_<slot> to its part launch's arguments (car_file.py).
+    """
+    entries = []
+    for slot in slots:
+        text = context.launch_configurations.get(car_files.keeper_key(slot))
+        if text is not None:
+            entries += car_files.keeper_entries(slot, text)
+    held = sorted({e.split(' ', 1)[0] for e in entries})
+    if not entries:
+        print('[sim.launch.py] keeper:=true, but no slot here for it to hold (nav:=false?)',
+              flush=True)
+        return []
+    print(f'[sim.launch.py] the parts keeper holds {", ".join(held)} ({keeper_file})',
+          flush=True)
+    return [Node(package='aav_parts', executable='parts_keeper', name='parts_keeper',
+                 output='screen',
+                 parameters=[{'car_file': keeper_file, 'arguments': entries}])]
 
 
 # m: the geofence's circle when geofence_radius is empty. On the campus 200 m held the car
@@ -1134,6 +1196,19 @@ def generate_launch_description():
                               description='a named set-up (aav_description setups.py): car '
                                           "(pixi run sim's: world:=road esp32:=true, the "
                                           'virtual car). Empty: each switch its own default'),
+        DeclareLaunchArgument('keeper', default_value='false',
+                              description='true: the parts keeper (aav_parts) starts the '
+                                          'gps and follower parts itself and swaps them on '
+                                          '/system/swap_part (a virtual car; the car file, '
+                                          "or the default virtual one). false: as before"),
+        DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
+                              description='s before the simulated GPS announces itself '
+                                          '(a test: a part that announces late)'),
+        DeclareLaunchArgument('web_port', default_value='8780',
+                              description="with web: the web page's HTTP port"),
+        DeclareLaunchArgument('web_parts', default_value='',
+                              description="with web: true, the Parts tab's swap buttons "
+                                          '(a virtual car only); empty: with keeper:=true'),
         DeclareLaunchArgument('car_file', default_value='',
                               description='a virtual car file (the digital twin): check the '
                                           'domain (61-80, no other car there) and say who '
