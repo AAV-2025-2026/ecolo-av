@@ -213,3 +213,80 @@ The design was revised with Ben's decisions of 4 Dec. Section numbers are the re
 * The `EDITED-UNREVIEWED` marker the car's launch would refuse: not added. `edits.yaml` already
   records that a map was edited, and loading a map into the car stays a person's choice
   (Non-goal). It can be its own TODO row if the team wants the launch to refuse.
+
+## Re-audit after the revision (4 Dec)
+
+* **How:** the one EGM re-audit. Two reviewers in fresh contexts, in parallel:
+  egm-design on lines 1-713, egm-implementation-readiness on the Detailed Implementation
+  Plan (lines 714-928), checked against the repo and `~/.cargo/registry`.
+* **Raw reports** (outside git): `~/aav-tests/egm-screens-browser/review/reaudit_design.md`,
+  `reaudit_readiness.md`.
+* **Verdict:** **no 🔴 left and no NOT.** Steps 0, 6 and 9 are ready to build. The other
+  steps each wait on short text edits (14 new 🟡, below); no redesign is needed.
+  DQ1-DQ4 and Ben's 4 Dec decisions read consistently, and none of the research came back.
+
+### The earlier findings
+
+Where both reviewers checked an item, the stricter status is kept.
+
+| # | Status | Why (design lines) |
+|---|---|---|
+| B1 | PARTLY | HTTPS is designed (271-300). But `car.launch.py:839-841` passes no TLS, `host` or `views` flags, so the Orin can't serve it (R10); the crypto provider may be wrong (R6) |
+| B2 | PARTLY | Endpoints, frames, layouts and the state table are defined (367-503). But a car is picked by domain alone, which breaks for relayed cars (R1), and the `update` frame is unbounded (R11) |
+| B3 | RESOLVED | Manifest, hashed folders, `init()`, `aavStarted`/`aavFailed`, the timer, the test update (234-266, 765) |
+| B4 | PARTLY | Own-domain default, `Plan::watch_only`, contexts before tokio, no simulator on the Orin (384-424). But the registry refuses the own domain when it is a test domain (R7), and the guard test can't be built (R8) |
+| B5 | RESOLVED | Recipe and pass rule (729-747) |
+| B6 | RESOLVED | Byte layout, edge rule, why not glTF (560-587). Listing `scene` in `chunks.yaml` is a new problem (R3) |
+| B7 | PARTLY | Server-side edits through `Editor::save` and `next_free` match `save.rs:113-169`. But the locks never expire (R5) and `campus` isn't a folder `MapFolder::load` can open (R12) |
+| M1 | RESOLVED | The remark is gone |
+| M2 | RESOLVED | DQ1 reads the same at 93, 143, 410-424, 703 and step 10 |
+| M3 | RESOLVED | `?car=`, the hash stays the tab, `postMessage` (363-365) |
+| M4 | PARTLY | Byte cap, nearest-first, `rev` + `immutable`, `precompressed_br` (in tower-http 0.6.11) are right. Cancel can't be done with `ehttp` 0.5 (R13) |
+| M5 | RESOLVED | `view.rs`/`chunks.rs` extended; the rings are the browser's own (530-539) |
+| M6 | RESOLVED | Contexts open before `serve()` builds the runtime (`main.rs:458`); `world-ros` planned |
+| M7 | PARTLY | Features named. Missing rows: `sky-look` in `aav_sim_cameras/Cargo.toml`'s workspace members; `world-view`'s `Cargo.toml`/`lib.rs` (today `chunks` and `feed` build only with `desktop`, and `web` has no `map-chunks`) |
+| M8 | RESOLVED | Host allowlist, Origin check, a security row (516-521, 693); 127.0.0.1 binding waived under DQ4, consistently |
+| M9 | PARTLY | The gate moves to world-core. But see R14 |
+| M10 | PARTLY | Budgets on top of 12 %, methods, keep-last-1, a fallback. The hidden-tab budget contradicts the state table (R2) |
+| M11 | RESOLVED | Parity table, CUJ and Proved-in columns, CUJs 6-8. (Small gap: the step-7 port has no CUJ of its own) |
+| M12 | PARTLY | Both builds, brotli warning, path globs. Missing: where Playwright and Chromium come from, and the Chrome flags for SwiftShader WebGPU |
+| M13 | PARTLY | Names and paths fixed. But "run by `colcon test`" (793) is false: `aav_hud` runs no cargo tests in colcon (R8) |
+| M14 | RESOLVED | Steps 5-10 have file tables, endpoints and the ladder protocol |
+| M15 | RESOLVED | The earlier-decisions table (40-47) |
+| M16 | RESOLVED | Problem Statement, glossary, acronyms (51-94). "Costmap" still undefined (nit) |
+| M17 | RESOLVED | README, CLAUDE.md and acknowledgements in "Every step also" (720-724) |
+
+### New findings (all 🟡, no new 🔴)
+
+| # | Finding (design lines) | Fix | Step |
+|---|---|---|---|
+| R1 | **A relayed car can't be selected.** Relayed cars are keyed by (laptop, domain), but `?car=`, `postMessage` and `/ws/car/<domain>` use the domain alone. Two laptops' 61 clash; the Orin has no context for 61; "selected" promises frames the relay doesn't carry (208, 363-373, 421, 434, 457) | One car id (`42`, `61`, `61@<laptop>`) everywhere; a "relayed" row in the state table (`car` and `pose` only, no Attach) | 2, 10 |
+| R2 | **The hidden-tab budget contradicts the state table.** `detach` leaves the socket "selected", so `car`, `parts`, `pose`, `plan`, `things`, `maps` keep flowing; "a hidden tab: nothing but `pose`" will fail (372, 376, 638) | Change the budget, or add a `{"t":"pause"}` that leaves only `pose` | 2 |
+| R3 | **`scene` in a version-2 `chunks.yaml` breaks today's readers.** `Manifest::read` deserialises into a strict `Layer` enum; a reader built before step 3 refuses the file, and the version check never fires. `write_layers` already writes version 2 (583-584) | Version 3, or skip unknown layers; say which | 3 |
+| R4 | **`rev` misses a rebuilt layer.** `rev` is `chunks.yaml`'s time and size, but `ndt-chunks` writes `ndt/` without touching `chunks.yaml`; browsers then keep old chunks under `immutable` (437, 444, 546) | `rev` from every layer folder's newest time (or a hash), or every writer rewrites `chunks.yaml`; a test | 3 |
+| R5 | **The editor's locks never expire.** A `create_new` lock file left by a crash blocks every save; one session per server has no timeout or takeover; `map=<name>` isn't validated (596, 607-608, 691) | An OS lock (`flock`/`fs2`) or a PID check; idle expiry with "take over"; a map name must be one folder inside `--edit-maps DIR`, with a test | 7 |
+| R6 | **The TLS crypto provider.** axum-server's `tls-rustls` likely pulls `aws-lc-rs`, not `ring` (not in the local registry: check before step 1). `aav_hud/Cargo.lock` has no rustls today and CMake builds `--locked` (286-287, 761) | `tls-rustls-no-provider` + rustls with `ring`; install the provider in `main`; list `aav_hud/Cargo.lock`; name the crate for the Host allowlist's own addresses | 1, 10 |
+| R7 | **The server's own car isn't listed by default.** `cars.rs:152` `hear_car` refuses domains other than 42 and 61-80, so on 117, 140 or 94 `/api/cars` shows nothing of its own. Which node feeds the registry (`parts_ros.rs`, `views_ros.rs` behind `--views`) isn't said (371, 380-392, 780-782) | A rule for the own domain; rows for `parts_ros.rs` and `views_ros.rs`; say whether `/api/cars` needs `--views` | 2 |
+| R8 | **The ROS guard test can't be built.** `web-app` has no `[lib]`; `--domains` goes through `guard::plan`, which refuses test domains; colcon runs no cargo tests for `aav_hud` (793-796) | A `[lib]` or `cars_ros::start_plans(Vec<Plan>)`; `[[test]] required-features = ["ros"]`; the run command as in `aav_world/README` (`ROS_DOMAIN_ID=140 tools/ros.sh --local cargo test --features ros --test real_car_guard`) | 2 |
+| R9 | **Step 2 sends frames step 4 defines.** `car` and `parts` are sent in step 2 (372) but join `views-wire` in step 4 (823); `maps` in step 3 | A `views-wire` row in step 2; say `maps` starts in step 3 | 2 |
+| R10 | **The car's launch passes none of the new flags.** `car.launch.py:839-841` passes bind, port, profile, esp32, use_sim_time only; no step adds `views`, maps, `tls_cert`/`tls_key` or `host`, so the Orin Checks of steps 1, 3 and 10 can't run (763, 786, 913) | `car.launch.py` and `test_car_launch.py` rows in steps 1 and 3, with the Orin's paths | 1, 3, 10 |
+| R11 | **The `update` frame is more than one file.** `feed` builds only with `desktop`; `Update` carries types from debug-core, hud-core, map-core and nav-core with no `Serialize`; `Map(Grid)` and `Picture` are large and have no budget; `lidar_mount()` reads a file (473, 826-827) | Serde derives behind a feature in those crates; `world-view` gating rows; say which variants are sent (leave out `Map`, `Costmap`, `Picture`); add `stream-core` and `world-view` to web-app | 4 |
+| R12 | **EDITOR can't open `campus`.** `MapFolder::load` (`map-edit/src/folder.rs:3-6`) needs `ndt.pcd` and `map2d.*`; `campus` has neither in that shape, so CUJ 3 fails. Step 8's `lanes.osm` rewrite needs a whole-map Lanelet2 writer that `lanelet-map` lacks (173-176, 596, 625, 878, 890) | Say which folders `--edit-maps` lists, or add a RavenTiles loader to `map-edit`; a `lanelet-map` writer row in step 8 | 7, 8 |
+| R13 | **Cancel can't be done with `ehttp` 0.5.** Its `fetch` can't be aborted (541-543, 807, 814) | `web-sys` `fetch` with `AbortController` (list the features), or "dropped on arrival, at most N in flight" | 3 |
+| R14 | **The write rules contradict each other.** G7 (124) and step 2's test (795) say new contexts have no publisher or client; step 5's `Plan::developer` adds them in 61-80 contexts (514). Line 511 gates on "every part SIM", while today's `may_command` (`aav_dev_window/src/ros.rs:362-370`) gates on `--developer` plus local ROS: the rule changes without saying so. No writer is named when the virtual car is `aav_web`'s own domain | Scope G7 and the test to "without `--developer`, never on 42"; state the new gate rule against today's; a step 5 row for the own-domain write path | 2, 5 |
+
+### Per step
+
+| Step | Verdict |
+|---|---|
+| 0 | ready to build |
+| 1 | after R6, R10, and where Playwright and Chromium come from (M12) |
+| 2 | after R1, R2, R7, R8, R9, and R14's test wording |
+| 3 | after R3, R4, R13, the `world-view` rows (M7), and R10 for the Orin Check |
+| 4 | after R11 |
+| 5 | after R14 |
+| 6 | ready to build (add Bevy's `bevy_scene` feature to the web build for `world-scene`'s `bsn!`) |
+| 7 | after R5, R12 |
+| 8 | after R12 (the folder rule and the `lanelet-map` writer) |
+| 9 | ready to build |
+| 10 | after R1, R6, R10 |
