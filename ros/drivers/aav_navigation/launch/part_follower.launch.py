@@ -103,6 +103,9 @@ def follower(context):
         own = FindPackageShare('aav_mpc_lag').perform(context) + '/config/mpc_lag_rs.yaml'
         # The tube (0.3 m) and the barriers' gamma are tuned in that yaml, not here.
         extra = {}
+        # The behaviour's holds for something moving: its progress check waits (4 Dec).
+        if behaviour:
+            extra['road_ahead_topic'] = vehicle.ROAD_AHEAD_TOPIC
         # The ghost's circles: read only when the ghost runs (ghost:=true), so the car
         # never subscribes a pretend person's topic.
         if ghost:

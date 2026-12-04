@@ -25,6 +25,11 @@
 //!                                         the path's), and its accel at the foot goes in the
 //!                                         car command. Stale or empty: the cruise, as before
 //!                                         (logged once on each change)
+//!             /world/road_ahead           aav_interfaces/RoadAhead (road_ahead_topic; empty:
+//!                                         off; the launch sets it with behaviour:=true):
+//!                                         only its state; WAIT, reason moving (the
+//!                                         behaviour holds the car for something moving
+//!                                         near): the progress check waits, as mppi_lag's
 //!             /safety/ghost/marker        visualization_msgs/Marker (barriers.topic, empty:
 //!                                         not subscribed; the launch's ghost:=true sets
 //!                                         it): the ghost, a keep-out circle
@@ -99,7 +104,7 @@ use mppi_lag::follower::{GoalCheck, ProgressCheck};
 use mppi_lag::map_correction::{into_map, into_odom, Correction};
 use mppi_lag::{MapCorrection, Pose, SlewLimits, Trajectory, TrajectoryPoint};
 use rclrs::*;
-use ros_env::aav_interfaces::msg::{Things as ThingsMsg, Trajectory as TrajectoryMsg};
+use ros_env::aav_interfaces::msg::{RoadAhead, Things as ThingsMsg, Trajectory as TrajectoryMsg};
 use ros_env::ackermann_msgs::msg::{AckermannDrive, AckermannDriveStamped};
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
@@ -207,6 +212,8 @@ fn main() -> Result<()> {
         things: Vec::new(),
         seen: Vec::new(),
         trajectory: None,
+        moving_hold: None,
+        behaviour_hold: None,
         tracking: false,
         accel: 0.0,
         job: None,
@@ -251,6 +258,15 @@ fn main() -> Result<()> {
         Some(worker.create_subscription(
             config.trajectory_topic.as_str(),
             |s: &mut Core, msg: TrajectoryMsg| s.on_trajectory(&msg),
+        )?)
+    };
+    // The behaviour's holds (navigation.launch.py names the topic with behaviour:=true).
+    let _road_ahead = if config.road_ahead_topic.is_empty() {
+        None
+    } else {
+        Some(worker.create_subscription(
+            config.road_ahead_topic.as_str(),
+            |s: &mut Core, msg: RoadAhead| s.on_road_ahead(&msg),
         )?)
     };
     let period = Duration::from_secs_f64(1.0 / config.rate_hz);
@@ -361,6 +377,12 @@ struct Core {
     seen: Vec<Thing>,
     /// The trajectory in its own frame (map), its frame, and when it arrived.
     trajectory: Option<(Trajectory, String, f64)>,
+    /// When the road ahead last said the behaviour holds the car for something moving
+    /// (state WAIT, reason moving): the progress check waits meanwhile.
+    moving_hold: Option<f64>,
+    /// When the road ahead last said the behaviour holds the car (WAIT, STOPPED, ASK):
+    /// ego holds it at the floor whatever this sends, so the estimate starts afresh.
+    behaviour_hold: Option<f64>,
     /// The last tick tracked a fresh trajectory's speed (the status's `trajectory`).
     tracking: bool,
     /// m/s²: the trajectory's acceleration at the car's foot, for the car command (0
@@ -448,6 +470,16 @@ impl Core {
 
     /// The things the lidar sees (aav_interfaces/Things): each a round thing, as wide as
     /// its box is long or wide. A list in another frame than map or odom is not kept.
+    /// The road ahead: only whether the behaviour holds the car for something moving.
+    fn on_road_ahead(&mut self, msg: &RoadAhead) {
+        if msg.state == "WAIT" && msg.reason == "moving" {
+            self.moving_hold = Some(self.now());
+        }
+        if matches!(msg.state.as_str(), "WAIT" | "STOPPED" | "ASK") {
+            self.behaviour_hold = Some(self.now());
+        }
+    }
+
     fn on_things(&mut self, msg: &ThingsMsg) {
         let frame = msg.header.frame_id.trim_start_matches('/');
         let in_map = frame == self.config.map_frame;
@@ -782,6 +814,23 @@ impl Core {
         if self.mpc.on_last() && self.goal.done(&pose, &Pose::new(gx, gy, gyaw)) {
             return self.finish(Finish::Succeeded, "at the goal");
         }
+        // Held for something moving near (CUJ 2, 4 Dec: the other car crossing ahead):
+        // standing is not a lack of progress, as mppi_lag's (17 Nov).
+        if self
+            .moving_hold
+            .is_some_and(|heard| now - heard <= self.config.road_ahead_timeout)
+        {
+            self.progress.reset();
+        }
+        // Held by the behaviour: ego floors the speed whatever this sends, so the
+        // estimate built from what was sent (the speed loop's integral, the throttle)
+        // runs away from the car. Start it from the car as measured, as after a stop.
+        if self
+            .behaviour_hold
+            .is_some_and(|heard| now - heard <= self.config.road_ahead_timeout)
+        {
+            self.mpc.forget();
+        }
         if self.progress.stuck(&pose, now) {
             let why = format!(
                 "moved under {} m in {} s",
@@ -991,6 +1040,8 @@ struct Config {
     /// s: a trajectory older than this is dropped (it comes at 10 Hz, with the road
     /// ahead; the name is mppi_lag's).
     road_ahead_timeout: f64,
+    /// The road ahead (aav_interfaces/RoadAhead), for the behaviour's holds; empty: not read.
+    road_ahead_topic: String,
     status_topic: String,
     lag_aware_topic: String,
     xy_goal_tolerance: f64,
@@ -1256,6 +1307,7 @@ impl Config {
             car_topic: d.text("car_topic", "")?,
             trajectory_topic: d.text("trajectory_topic", "/world/trajectory")?,
             road_ahead_timeout: d.number("road_ahead_timeout", 0.5)?,
+            road_ahead_topic: d.text("road_ahead_topic", "")?,
             status_topic: d.text("status_topic", "/drivers/nav/track/status")?,
             lag_aware_topic: d.text("lag_aware_topic", "/drivers/nav/lag_aware")?,
             xy_goal_tolerance: d.number("xy_goal_tolerance", 1.0)?,
