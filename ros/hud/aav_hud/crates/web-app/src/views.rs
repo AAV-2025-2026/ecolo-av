@@ -9,6 +9,7 @@
 //! | plan | `/plan` (map), a point every 0.5 m | on change |
 //! | things | `/world/things` (odom), moved into map with the two odometries | at most 10 Hz |
 //! | voxels | `/perception/voxels/cubes` (base_link), placed with the global pose | at most 5 Hz (the rest dropped), 3,000 nearest |
+//! | others | `/vehicle/sim/entities` and `/vehicle/sim/entity_poses` (map): the other virtual cars' bodies in this car's Ravensim | at most 10 Hz |
 
 use std::{
     collections::BTreeMap,
@@ -17,7 +18,7 @@ use std::{
 };
 
 use tokio::sync::broadcast;
-use views_wire::{Band, Frame, Kind, Plan, Pose, Thing, Things, Voxel, Wire};
+use views_wire::{Band, Frame, Kind, Other, Others, Plan, Pose, Thing, Things, Voxel, Wire};
 
 /// The pose's and the things' least gap: 10 Hz.
 pub const POSE_EVERY: Duration = Duration::from_millis(100);
@@ -159,6 +160,8 @@ pub enum Heard {
     Things(Vec<HeardThing>),
     /// `/perception/voxels/cubes`: base_link points.
     Voxels(Vec<[f32; 3]>),
+    /// The other virtual cars placed in this car's Ravensim (map): each its name and pose.
+    Others(Vec<(String, Planar)>),
 }
 
 /// The frames' state: what came, when each kind last went out, and the latest of each.
@@ -242,6 +245,21 @@ impl Views {
                 }
                 Frame::Voxels(voxels_on_map(&points, car, &self.moving))
             }
+            Heard::Others(cars) => {
+                if !self.due(Kind::Others, POSE_EVERY, now) {
+                    return None;
+                }
+                let list = cars
+                    .into_iter()
+                    .map(|(name, p)| Other {
+                        name,
+                        x: p.x,
+                        y: p.y,
+                        yaw: p.yaw,
+                    })
+                    .collect();
+                Frame::Others(Others { list })
+            }
         };
         let wire = frame.to_wire();
         self.latest
@@ -288,6 +306,31 @@ mod tests {
             v: 1.0,
             stamp: 5.0,
         }
+    }
+
+    #[test]
+    fn the_other_cars_go_out_at_most_10_hz_and_a_new_client_gets_them() {
+        let mut v = Views::new();
+        let t0 = Instant::now();
+        let heard = |x: f64| {
+            Heard::Others(vec![(
+                "mppi_lag-3".to_owned(),
+                Planar {
+                    x,
+                    y: 2.0,
+                    yaw: 0.5,
+                },
+            )])
+        };
+        let Some(Frame::Others(o)) = v.hear(heard(1.0), t0) else {
+            panic!("the others");
+        };
+        assert_eq!(o.list[0].name, "mppi_lag-3");
+        assert_eq!((o.list[0].x, o.list[0].y, o.list[0].yaw), (1.0, 2.0, 0.5));
+        assert!(v.hear(heard(1.1), t0 + Duration::from_millis(50)).is_none());
+        assert!(v.hear(heard(1.2), t0 + POSE_EVERY).is_some());
+        let (latest, _) = v.door().open();
+        assert_eq!(latest.len(), 1);
     }
 
     #[test]

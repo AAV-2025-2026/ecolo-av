@@ -7,6 +7,7 @@
 //! | [`Frame::Pose`] | text `{"t":"pose","x","y","yaw","v","stamp"}` |
 //! | [`Frame::Plan`] | text `{"t":"plan","xy":[[x,y],...]}` |
 //! | [`Frame::Things`] | text `{"t":"things","list":[{"id","kind","x","y","l","w","yaw"}]}` |
+//! | [`Frame::Others`] | text `{"t":"others","list":[{"name","x","y","yaw"}]}`: the other virtual cars |
 //! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian |
 //!
 //! Everything is in `map`: metres, radians, m/s.
@@ -74,6 +75,53 @@ pub struct Things {
     pub list: Vec<Thing>,
 }
 
+/// Another virtual car, where this car's Ravensim holds its body (the digital twin: the
+/// world sim places each car's body in the others' Ravensim, `/vehicle/sim/entity_poses`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Other {
+    /// Its name, as `tools/virtual_cars.py` gives it: `<follower>-<number>`.
+    pub name: String,
+    /// m.
+    pub x: f64,
+    /// m.
+    pub y: f64,
+    /// rad, + left of `map`'s x.
+    pub yaw: f64,
+}
+
+impl Other {
+    /// Its colour (sRGB bytes), as `tools/virtual_cars.py` gives car `n` (the number after
+    /// the name's last `-`): Sasha Trubetskoy's list, in order; grey for another name.
+    #[must_use]
+    pub fn colour(&self) -> [u8; 3] {
+        const COLOURS: [[u8; 3]; 10] = [
+            [0x3c, 0xb4, 0x4b],
+            [0xe6, 0x19, 0x4b],
+            [0x43, 0x63, 0xd8],
+            [0xf5, 0x82, 0x31],
+            [0x91, 0x1e, 0xb4],
+            [0x42, 0xd4, 0xf4],
+            [0xf0, 0x32, 0xe6],
+            [0xbf, 0xef, 0x45],
+            [0x46, 0x99, 0x90],
+            [0x9a, 0x63, 0x24],
+        ];
+        self.name
+            .rsplit_once('-')
+            .and_then(|(_, n)| n.parse::<usize>().ok())
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|i| COLOURS.get(i).copied())
+            .unwrap_or([0xa0, 0xa0, 0xa0])
+    }
+}
+
+/// Every other virtual car this car's Ravensim holds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Others {
+    /// One for each car.
+    pub list: Vec<Other>,
+}
+
 /// Whether a voxel is still or moving.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
@@ -124,6 +172,8 @@ pub enum Frame {
     Things(Things),
     /// The cubes, at most [`MAX_VOXELS`].
     Voxels(Vec<Voxel>),
+    /// The other virtual cars.
+    Others(Others),
 }
 
 /// A frame's kind: a new client gets the latest frame of each.
@@ -137,11 +187,19 @@ pub enum Kind {
     Things,
     /// [`Frame::Voxels`].
     Voxels,
+    /// [`Frame::Others`].
+    Others,
 }
 
 impl Kind {
     /// Every kind, in the order a new client gets them.
-    pub const ALL: [Self; 4] = [Self::Pose, Self::Plan, Self::Things, Self::Voxels];
+    pub const ALL: [Self; 5] = [
+        Self::Pose,
+        Self::Plan,
+        Self::Things,
+        Self::Voxels,
+        Self::Others,
+    ];
 }
 
 /// A frame as it goes on the WebSocket.
@@ -193,6 +251,7 @@ enum Text {
     Pose(Pose),
     Plan(Plan),
     Things(Things),
+    Others(Others),
 }
 
 impl Frame {
@@ -204,6 +263,7 @@ impl Frame {
             Self::Plan(_) => Kind::Plan,
             Self::Things(_) => Kind::Things,
             Self::Voxels(_) => Kind::Voxels,
+            Self::Others(_) => Kind::Others,
         }
     }
 
@@ -216,6 +276,7 @@ impl Frame {
             Self::Plan(p) => text(&Text::Plan(p.clone())),
             Self::Things(t) => text(&Text::Things(t.clone())),
             Self::Voxels(v) => Wire::Binary(voxels_to_bytes(v)),
+            Self::Others(o) => text(&Text::Others(o.clone())),
         }
     }
 
@@ -230,6 +291,7 @@ impl Frame {
             Text::Pose(p) => Self::Pose(p),
             Text::Plan(p) => Self::Plan(p),
             Text::Things(t) => Self::Things(t),
+            Text::Others(o) => Self::Others(o),
         })
     }
 
@@ -371,8 +433,39 @@ mod tests {
         };
         assert!(text.starts_with(r#"{"t":"things","list":[{"id":7,"kind":"person","x":1.0"#));
         assert_eq!(Frame::from_text(&text), Ok(things));
+        let others = Frame::Others(Others {
+            list: vec![Other {
+                name: "mpc_lag_rs-2".into(),
+                x: 3.0,
+                y: 4.0,
+                yaw: 1.0,
+            }],
+        });
+        let Wire::Text(text) = others.to_wire() else {
+            panic!("the others are text");
+        };
+        assert_eq!(
+            text,
+            r#"{"t":"others","list":[{"name":"mpc_lag_rs-2","x":3.0,"y":4.0,"yaw":1.0}]}"#
+        );
+        assert_eq!(Frame::from_text(&text), Ok(others));
         assert!(Frame::from_text(r#"{"t":"moon"}"#).is_err());
         assert!(Frame::from_text("not json").is_err());
+    }
+
+    #[test]
+    fn each_other_car_has_its_virtual_cars_colour() {
+        let car = |name: &str| Other {
+            name: name.into(),
+            x: 0.0,
+            y: 0.0,
+            yaw: 0.0,
+        };
+        assert_eq!(car("mppi_lag-1").colour(), [0x3c, 0xb4, 0x4b]);
+        assert_eq!(car("mpc_lag_rs-4").colour(), [0xf5, 0x82, 0x31]);
+        assert_eq!(car("box").colour(), [0xa0, 0xa0, 0xa0]);
+        assert_eq!(car("x-0").colour(), [0xa0, 0xa0, 0xa0]);
+        assert_eq!(car("x-11").colour(), [0xa0, 0xa0, 0xa0]);
     }
 
     #[test]

@@ -17,6 +17,7 @@
   <depend>aav_interfaces</depend>
   <depend>nav_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>visualization_msgs</depend>
   <!-- debug_hud: /tf and /tf_static (tf2_msgs), aav_track's status (diagnostic_msgs). -->
   <depend>tf2_msgs</depend>
   <depend>diagnostic_msgs</depend>

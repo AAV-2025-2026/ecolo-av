@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# The digital twin in one command: two virtual cars, the world sim, and the views in a
-# browser (twin steps 4, 5 and 8).
+# The digital twin in one command: virtual cars driving round the campus, the world sim,
+# and the views in a browser (twin steps 4, 5 and 8).
 #
-#   pixi run twin-demo                  # MPPI and the MPC, no cameras, each to its goal spot
+#   pixi run twin-demo                  # MPPI and the MPC, no cameras, round the campus
+#   pixi run twin-demo --cars 4         # four cars (at most 4), the followers in turn
+#   pixi run twin-demo --once           # each to its goal spot once, as before 5 Dec
 #   pixi run twin-demo --cameras        # with the cameras (about 3 cores a car)
 #   pixi run twin-demo mppi_lag mppi_lag  # other followers (docs/trials.md)
 #   AAV_NO_OPEN=1 pixi run twin-demo    # no browser tabs (a test, a computer with no screen)
 #
+# The routes are tools/campus_routes.yaml's (ring, north), in turn, each car starting at
+# its own spot on its route, so they meet at the junctions and on University Drive.
+#
 # What opens:
 #   the world sim (a window)            every car on the campus; Attach rides with one
-#   http://127.0.0.1:8781, :8782        each car's page: Car, Hops, ROS, Nodes, Parts, Drive
+#   http://127.0.0.1:8781, :8782...     each car's page: Car, Hops, ROS, Nodes, Parts, Drive
 #   http://127.0.0.1:8790/views/        the views in the browser (Bevy, WebGL2), car 1's
 #
 # The first time it builds the browser views (pixi run web-views, 1-4 min) and the world
@@ -23,17 +28,38 @@ cd "$(dirname "$0")/.."
 
 cameras=--no-cameras
 followers=()
+cars=2
+once=
+want=
 for arg in "$@"; do
   case "$arg" in
     --cameras) cameras= ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
-    *) followers+=("$arg") ;;
+    --once) once=1 ;;
+    --cars) want=cars ;;
+    --cars=*) cars=${arg#--cars=} ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    *)
+      if [ "$want" = cars ]; then cars=$arg; want=
+      else followers+=("$arg"); fi ;;
   esac
 done
+case "$cars" in
+  1|2|3|4) ;;
+  *) echo "twin-demo: --cars $cars: give 1 to 4" >&2; exit 2 ;;
+esac
 if [ ${#followers[@]} -eq 0 ]; then
-  followers=(mppi_lag mpc_lag_rs)
+  turn=(mppi_lag mpc_lag_rs)    # the followers in turn
+  n=0
+  while [ $n -lt "$cars" ]; do
+    followers+=("${turn[$((n % ${#turn[@]}))]}"); n=$((n + 1))
+  done
 fi
 goal=87.7,-72.6,-1.18          # University Drive, from lot P4 (spot:=p4; the twin tests' route)
+if [ -n "$once" ]; then
+  drive=(--goal "$goal" spot:=p4)
+else
+  drive=(--loop)
+fi
 views_port=8790
 dist=ros/hud/aav_web_views/dist
 
@@ -93,7 +119,7 @@ trap stop EXIT
 echo "twin-demo: starting ${followers[*]} ($folder)"
 # shellcheck disable=SC2086  # $cameras: empty or one flag
 tools/ros.sh --local python3 tools/virtual_cars.py "${followers[@]}" $cameras \
-  --goal "$goal" spot:=p4 > "$folder/virtualcars.log" 2>&1 &
+  "${drive[@]}" > "$folder/virtualcars.log" 2>&1 &
 pids+=($!)
 
 # Each car's domain and log, from virtual_cars.py's lines.
@@ -110,21 +136,24 @@ logs=$(grep ' on domain ' "$folder/virtualcars.log" | sed -E 's/.*; log (.*)$/\1
 domains=$(grep ' on domain ' "$folder/virtualcars.log" | sed -E 's/.* on domain ([0-9]+),.*/\1/' | paste -sd, -)
 
 # The world sim and the views join the cars' domains only after each launch's domain check
-# (a node already there makes a car refuse its domain: virtual_cars.py, launched()).
-echo "twin-demo: waiting for every car to start (about 20 s)"
-for log in $logs; do
-  until grep -q 'process started with pid' "$log" 2>/dev/null; do
-    sleep 1
-    if ! kill -0 "${pids[0]}" 2>/dev/null; then
-      echo "twin-demo: a car stopped: $log" >&2
-      grep -m3 -E 'ERROR|not found' "$log" | cut -c1-300 >&2 || true
-      if grep -q "package '.*' not found" "$log"; then
+# (a node already there makes a car refuse its domain: virtual_cars.py, launched()), and
+# once every car is ready (virtual_cars.py starts them one at a time): joining while a
+# car still starts slowed its discovery (5 Dec).
+echo "twin-demo: waiting for every car to start (one at a time, about a minute each)"
+while [ "$(grep -c -E '^virtualcars: .* (ready|not ready yet) after ' "$folder/virtualcars.log" || true)" -lt ${#followers[@]} ]; do
+  sleep 1
+  if ! kill -0 "${pids[0]}" 2>/dev/null; then
+    echo "twin-demo: a car stopped:" >&2
+    for log in $logs; do
+      grep -m3 -E 'ERROR|not found' "$log" 2>/dev/null | cut -c1-300 >&2 || true
+      if grep -q "package '.*' not found" "$log" 2>/dev/null; then
         echo "twin-demo: a package is missing: run 'pixi run build' (main has new ones), then again" >&2
       fi
-      exit 1
-    fi
-  done
+    done
+    exit 1
+  fi
 done
+grep -E '^virtualcars: .* (ready|not ready yet) after ' "$folder/virtualcars.log"
 sleep 5
 
 echo "twin-demo: the world sim (a window), domains $domains: these cars only, not the real car"
@@ -138,12 +167,18 @@ ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
 pids+=($!)
 sleep 4
 
+pages=$(grep ' on domain ' "$folder/virtualcars.log" | sed -E 's|.*(http://127.0.0.1:[0-9]+).*|\1|')
 if [ -z "${AAV_NO_OPEN:-}" ] && command -v open > /dev/null; then
-  open "http://127.0.0.1:$views_port/views/" "http://127.0.0.1:8781" "http://127.0.0.1:8782"
+  # shellcheck disable=SC2086  # one page a word
+  open "http://127.0.0.1:$views_port/views/" $pages
 else
-  echo "twin-demo: open http://127.0.0.1:$views_port/views/, :8781 and :8782 in a browser"
+  echo "twin-demo: open http://127.0.0.1:$views_port/views/ and each car's page in a browser:" $pages
 fi
-echo "twin-demo: running. The cars drive to their goal spots; Ctrl-C stops everything."
+if [ -n "$once" ]; then
+  echo "twin-demo: running. The cars drive to their goal spots; Ctrl-C stops everything."
+else
+  echo "twin-demo: running. The cars drive round the campus until stopped; Ctrl-C stops everything."
+fi
 # In the background, with a short wait in the foreground: a signal to this script alone
 # (kill -INT <pid>) runs the trap at once, and the script ends when the cars do.
 tail -f "$folder/virtualcars.log" &

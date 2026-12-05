@@ -11,6 +11,7 @@
 //! | Ben's circle | `see_through.wesl`: a block's pixels in front of the car within 40 px of it are dithered away (one in four kept), so the car and its lane always show |
 //! | the north arrow, the scale bar | egui over the view's corners; the arrow turns with the car in car up |
 //! | the car | a big arrow and a ring, on the map's layer only: findable at 300 m across |
+//! | the other virtual cars | a smaller arrow each, in its own colour (the world sim's) |
 //!
 //! `#car=X,Y,DEG`: a pretend car there while no car is heard (for pictures and checks:
 //! the chunks and the buildings load round it, as round a real one).
@@ -265,36 +266,50 @@ fn see_through(
     }
 }
 
-/// The car on the map: a big arrow and a ring (the map's layer only), over the blocks.
+/// The car on the map: a big arrow and a ring (the map's layer only), over the blocks; the
+/// other virtual cars a smaller arrow each, in their colours.
 fn car_marker(
     model: Res<Model>,
     now: Res<MapNow>,
     time: Res<Time<Real>>,
     mut gizmos: Gizmos<MapGizmos>,
 ) {
-    let Some(car) = model.0.car_now(time.elapsed_secs_f64()) else {
-        return;
-    };
     let span = match now.look.mode {
         Mode::TopDown => SPAN_FLAT,
         Mode::Tilted => SPAN_TILTED,
     };
     // About 14 px long whatever the span.
     let reach = span / 40.0;
+    let mut arrow = |x: f32, y: f32, yaw: f32, reach: f32, colour: Color| {
+        let (s, c) = yaw.sin_cos();
+        let p = |a: f32, b: f32| TURN * Vec3::new(x + a * c - b * s, y + a * s + b * c, 0.3);
+        gizmos.linestrip(
+            [
+                p(reach, 0.0),
+                p(-reach * 0.6, reach * 0.6),
+                p(-reach * 0.3, 0.0),
+                p(-reach * 0.6, -reach * 0.6),
+                p(reach, 0.0),
+            ],
+            colour,
+        );
+    };
+    // The other virtual cars (the digital twin): a smaller arrow each, in its own colour.
+    for other in &model.0.others {
+        let [r, g, b] = other.colour();
+        arrow(
+            other.x as f32,
+            other.y as f32,
+            other.yaw as f32,
+            reach * 0.8,
+            Color::srgb_u8(r, g, b),
+        );
+    }
+    let Some(car) = model.0.car_now(time.elapsed_secs_f64()) else {
+        return;
+    };
     let (x, y, yaw) = (car.x as f32, car.y as f32, car.yaw as f32);
-    let (s, c) = yaw.sin_cos();
-    let p = |a: f32, b: f32| TURN * Vec3::new(x + a * c - b * s, y + a * s + b * c, 0.3);
-    let blue = Color::srgb(0.55, 0.75, 1.0);
-    gizmos.linestrip(
-        [
-            p(reach, 0.0),
-            p(-reach * 0.6, reach * 0.6),
-            p(-reach * 0.3, 0.0),
-            p(-reach * 0.6, -reach * 0.6),
-            p(reach, 0.0),
-        ],
-        blue,
-    );
+    arrow(x, y, yaw, reach, Color::srgb(0.55, 0.75, 1.0));
     gizmos.circle(
         Isometry3d::new(TURN * Vec3::new(x, y, 0.3), TURN),
         reach * 1.4,

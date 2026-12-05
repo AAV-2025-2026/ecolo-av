@@ -833,15 +833,15 @@ topics:
   /vehicle/sim/entities:
     type: visualization_msgs/msg/MarkerArray
     pub: [simulator]
-    sub: [sim_cameras]
+    sub: [sim_cameras, web_views]
     live: []
-    note: Ravensim's. Every model placed while it runs (obstacle:=true, /vehicle/sim/spawn_entity), latched (transient local), sent again whole only when a model comes or goes (a move goes on /vehicle/sim/entity_poses) - a DELETEALL, then one MESH_RESOURCE marker each - ns the model's name, mesh_resource its SDF file (file://), pose in the map frame. sim_cameras reads each SDF file and draws the model, so the cameras see what the rays hit. Gazebo had no such topic - its cameras saw its own world.
+    note: Ravensim's. Every model placed while it runs (obstacle:=true, /vehicle/sim/spawn_entity), latched (transient local), sent again whole only when a model comes or goes (a move goes on /vehicle/sim/entity_poses) - a DELETEALL, then one MESH_RESOURCE marker each - ns the model's name, mesh_resource its SDF file (file://), pose in the map frame. sim_cameras reads each SDF file and draws the model, so the cameras see what the rays hit. Gazebo had no such topic - its cameras saw its own world. web_views (aav_web --views, on a virtual car) reads it too - the other virtual cars placed there (each a model://car), sent to the browser views as the others frame.
   /vehicle/sim/entity_poses:
     type: geometry_msgs/msg/PoseArray
     pub: [simulator]
-    sub: [sim_cameras]
+    sub: [sim_cameras, web_views]
     live: []
-    note: Ravensim's (the digital twin, step 5). Where each placed model stands, map frame, in /vehicle/sim/entities' order, latched (transient local) - sent with the list and on every /vehicle/sim/set_entity_state. The world sim moves the other virtual cars' bodies at 10 Hz; sim_cameras moves each model's entity by it, without rebuilding its world.
+    note: Ravensim's (the digital twin, step 5). Where each placed model stands, map frame, in /vehicle/sim/entities' order, latched (transient local) - sent with the list and on every /vehicle/sim/set_entity_state. The world sim moves the other virtual cars' bodies at 10 Hz; sim_cameras moves each model's entity by it, without rebuilding its world. web_views (aav_web --views, on a virtual car) reads it too - the other virtual cars placed there (each a model://car), sent to the browser views as the others frame.
   /vehicle/sim/esp32_outputs:
     type: aav_interfaces/msg/SpineOutputs
     pub: [sim_esp32]

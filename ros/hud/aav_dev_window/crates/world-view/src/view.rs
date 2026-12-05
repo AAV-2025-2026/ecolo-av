@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use camera_core::SimWorld;
 use serde::Deserialize;
-use views_wire::{Frame, Pose, Thing, Voxel};
+use views_wire::{Frame, Other, Pose, Thing, Voxel};
 
 use crate::{lanes, map_look};
 
@@ -237,6 +237,8 @@ pub struct ViewModel {
     pub plan: Vec<[f64; 2]>,
     /// The things near the car.
     pub things: Vec<Thing>,
+    /// The other virtual cars this car's Ravensim holds (the digital twin).
+    pub others: Vec<Other>,
     /// The cubes, nearest first.
     pub voxels: Vec<Voxel>,
     /// The link to `aav_web`.
@@ -300,6 +302,7 @@ impl ViewModel {
                         self.voxels = v;
                         self.changes.voxels += 1;
                     }
+                    Frame::Others(o) => self.others = o.list,
                 }
             }
             ViewNews::Link(link) => self.link = link,
@@ -555,7 +558,7 @@ impl ViewFeed for Recorded {
 
 #[cfg(test)]
 mod tests {
-    use views_wire::{Band, Plan, Things};
+    use views_wire::{Band, Others, Plan, Things};
 
     use crate::lanes::LaneLook;
 
@@ -644,6 +647,14 @@ mod tests {
                 at: [3.0, 0.0, 1.0],
                 band: Band::Moving,
             }]),
+            Frame::Others(Others {
+                list: vec![Other {
+                    name: "mpc_lag_rs-2".into(),
+                    x: 20.0,
+                    y: 0.0,
+                    yaw: 0.0,
+                }],
+            }),
         ];
         Recorded::new(frames, files)
     }
@@ -657,7 +668,8 @@ mod tests {
         }
         assert_eq!(model.link, Link::Open);
         assert_eq!(feed.label(), "RECORDED");
-        assert_eq!(model.frames, 4);
+        assert_eq!(model.frames, 5);
+        assert_eq!(model.others[0].name, "mpc_lag_rs-2");
         assert_eq!(model.plan.len(), 2);
         assert_eq!(model.things[0].kind, "person");
         assert_eq!(model.voxels[0].band, Band::Moving);

@@ -9,6 +9,11 @@
 //! | sub | `/plan` (map) | nav_msgs/Path |
 //! | sub | `/world/things` (odom) | aav_interfaces/Things |
 //! | sub | `/perception/voxels/cubes` (base_link; reliable, depth 1) | sensor_msgs/PointCloud2 |
+//! | sub | `/vehicle/sim/entities` (reliable, transient local: the models' names, in order) | visualization_msgs/MarkerArray |
+//! | sub | `/vehicle/sim/entity_poses` (map; reliable, transient local: where each stands) | geometry_msgs/PoseArray |
+//!
+//! The last two are Ravensim's, so a virtual car only: the other virtual cars' bodies the
+//! world sim placed there (each a `model://car`); on the real car nobody publishes them.
 //!
 //! It publishes nothing and calls nothing (a test reads this file to check).
 
@@ -26,8 +31,10 @@ use cloud_view::{CloudView, Field};
 use rclrs::*;
 use ros_env::{
     aav_interfaces::msg::Things,
+    geometry_msgs::msg::PoseArray,
     nav_msgs::msg::{Odometry, Path},
     sensor_msgs::msg::PointCloud2,
+    visualization_msgs::msg::{Marker, MarkerArray},
 };
 
 use crate::views::{Heard, HeardThing, Planar, Views};
@@ -37,6 +44,18 @@ const SPIN: Duration = Duration::from_millis(100);
 
 fn yaw(q: &ros_env::geometry_msgs::msg::Quaternion) -> f64 {
     (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+}
+
+/// The car model the world sim places (`model://car`): its file's folder in a marker.
+const CAR_MODEL: &str = "/models/car/";
+
+/// Each placed model's name, in the list's order; `None` for one that isn't a car.
+fn car_names(m: &MarkerArray) -> Vec<Option<String>> {
+    m.markers
+        .iter()
+        .filter(|k| k.action == Marker::ADD && k.type_ == Marker::MESH_RESOURCE)
+        .map(|k| k.mesh_resource.contains(CAR_MODEL).then(|| k.ns.clone()))
+        .collect()
 }
 
 fn planar(m: &Odometry) -> Planar {
@@ -139,8 +158,41 @@ pub fn start(views: Arc<Mutex<Views>>, stop: Arc<AtomicBool>) -> Result<JoinHand
         "/perception/voxels/cubes".keep_last(1).reliable(),
         move |m: PointCloud2| hear(&v, Heard::Voxels(xyz(&m))),
     )?;
+    let names = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+    let n = Arc::clone(&names);
+    let entities = node.create_subscription(
+        "/vehicle/sim/entities"
+            .keep_last(1)
+            .reliable()
+            .transient_local(),
+        move |m: MarkerArray| *n.lock().unwrap_or_else(PoisonError::into_inner) = car_names(&m),
+    )?;
+    let v = Arc::clone(&views);
+    let poses = node.create_subscription(
+        "/vehicle/sim/entity_poses"
+            .keep_last(1)
+            .reliable()
+            .transient_local(),
+        move |m: PoseArray| {
+            let names = names.lock().unwrap_or_else(PoisonError::into_inner);
+            let cars = names
+                .iter()
+                .zip(&m.poses)
+                .filter_map(|(name, p)| {
+                    let pose = Planar {
+                        x: p.position.x,
+                        y: p.position.y,
+                        yaw: yaw(&p.orientation),
+                    };
+                    name.clone().map(|name| (name, pose))
+                })
+                .collect();
+            drop(names);
+            hear(&v, Heard::Others(cars));
+        },
+    )?;
     Ok(thread::Builder::new().name("views".into()).spawn(move || {
-        let _keep = (global, local, plan, things, cubes);
+        let _keep = (global, local, plan, things, cubes, entities, poses);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
         }

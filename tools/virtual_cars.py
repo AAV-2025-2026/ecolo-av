@@ -8,6 +8,8 @@ Each car runs in its own ROS domain on this computer, all on one campus.
     pixi run virtualcars mppi_lag mpc_lag_rs --no-cameras # no cameras: lighter
     pixi run virtualcars mppi_lag mpc_lag_rs spot:=p4     # name:=value goes to every car
     pixi run virtualcars mppi_lag mpc_lag_rs --goal 87.7,-72.6,-1.18  # a spot each, once
+    pixi run virtualcars mppi_lag mpc_lag_rs --loop       # round the campus's routes
+    pixi run virtualcars mppi_lag mpc_lag_rs --route north,ring  # these routes, in turn
 
 Each car is `sim.launch.py setup:=car` with:
 
@@ -19,6 +21,7 @@ Each car is `sim.launch.py setup:=car` with:
 | ESP32 stand-in's page | 8767 | 8768 | 8766 + n |
 | start | the world's start | `--gap` m (5) to the left of it | n - 1 gaps |
 | goal (`--goal`) | the goal | 10 m on along its heading | n - 1 spots on |
+| route (`--loop`) | the first route, its first start | the second route | the routes in turn |
 
 Every car runs at real time with camera lockstep off (`real_time_factor:=1.0`,
 `camera_lockstep:=false`: docs/designs/2026-12-03_digital-twin.md, section 2) and a 200 Hz
@@ -34,9 +37,18 @@ bodies placed by `pixi run world`, for 5 s); each car's answer is printed and ke
 `<car>-goal.log`. Start the world sim once the cars print "started": a node on a car's
 domain before its launch's check makes it refuse the domain.
 
+`--loop` drives every car round a route of `tools/campus_routes.yaml` (`campus_routes.py`),
+again and again until stopped: the routes in turn, each car starting on its route at
+one of its goals (spread out, so they meet on the way), each next goal sent when the
+last is reached, a failed one sent once more and then skipped (`virtual_goal.py
+--route`). `--route A,B` picks the routes. Each sender's lines are printed as they come
+(REACHED, FAIL, SKIP, LAP, STUCK); at the end, each car's laps, goals and waits.
+
 Measured on an M4 Max (one car, standing): 6.3 cores with cameras and 3.8-4.0 without
 on the 1 kHz clock (3 Dec); 2.8 cores and 3.5 GB with cameras, 1.5 cores and 2.3 GB with
 --no-cameras on the 200 Hz one (4 Dec). Two cars with cameras and the world sim fit.
+Four cars driving round the campus with --no-cameras (5 Dec, 15 min): 1.6 cores and 2.6 GB
+each; with the world sim and the views 8.7 cores and 11.1 GB in all.
 """
 
 import argparse
@@ -44,12 +56,14 @@ from dataclasses import dataclass
 import math
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 
+import campus_routes
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +92,8 @@ class Car:
     web_port: int
     esp32_port: int
     start: tuple    # (x, y, yaw) or None: the world's own start
+    route: str = ''  # with --loop: the route it drives round
+    start_at: int = 0  # ... standing at this goal of it first
 
 
 def pick_domains(count, free, taken=()):
@@ -107,8 +123,13 @@ def start_of(base, number, gap):
     return (x - side * math.sin(yaw), y + side * math.cos(yaw), yaw)
 
 
-def plan(followers, domains, allowed, base=None, gap=GAP):
-    """Return the cars: one per follower, each refused unless the car file allows it."""
+def plan(followers, domains, allowed, base=None, gap=GAP, tours=None):
+    """
+    Return the cars: one per follower, each refused unless the car file allows it.
+
+    `tours`: with --loop, (route, start) per car (`campus_routes.assign`); each car
+    then starts standing at that goal of its route.
+    """
     if not followers:
         raise ValueError('give at least one follower, such as mppi_lag mpc_lag_rs')
     if len(followers) > MOST:
@@ -120,11 +141,20 @@ def plan(followers, domains, allowed, base=None, gap=GAP):
     for number, (follower, domain) in enumerate(zip(followers, domains, strict=True), 1):
         if not FIRST <= domain <= LAST:
             raise ValueError(f'domain {domain}: a virtual car only uses {FIRST}-{LAST}')
+        start, route, start_at = start_of(base, number, gap), '', 0
+        if tours:
+            (route, start_at), start = tours[number - 1]
         cars.append(Car(number=number, follower=follower, domain=domain,
                         name=f'{follower}-{number}', colour=COLOURS[number - 1],
                         web_port=WEB_PORT + number, esp32_port=ESP32_PORT + number,
-                        start=start_of(base, number, gap)))
+                        start=start, route=route, start_at=start_at))
     return cars
+
+
+def tours_for(count, routes, names=None):
+    """Return (route, start, its pose) for each of `count` cars (`campus_routes.assign`)."""
+    return [((name, k), campus_routes.start_pose(routes[name], k))
+            for name, k in campus_routes.assign(count, routes, names)]
 
 
 def car_file_text(template, car):
@@ -184,6 +214,28 @@ def goal_command(goal, others=0):
             '--others', str(others)]
 
 
+def route_command(car, others=0):
+    """Return the command that drives one car round its route until stopped."""
+    return [sys.executable, str(ROOT / 'tools/virtual_goal.py'), '--route', car.route,
+            '--start-at', str(car.start_at), '--others', str(others)]
+
+
+# s: the most a car waits for the one before it to be ready. Four cars started at once
+# (5 Dec): discovery on this computer lagged, each output mux latched STOP ("its
+# announcement not heard yet") and no car moved. One at a time, each is ready first; the
+# goals (and twin-demo's world sim) only once the last is.
+STAGGER = 150.0
+
+
+def ready(log_text):
+    """
+    Return True once a car's output mux has opened: every source SIM, settled.
+
+    Not the boot self test's READY: it said so 8 s after a launch, before the sensors.
+    """
+    return re.search(r'\[output_mux\]: OPEN - ', log_text) is not None
+
+
 def launched(log_text):
     """
     Return True once a car's launch has passed its domain check and started its nodes.
@@ -195,13 +247,34 @@ def launched(log_text):
 
 
 def start_sender(car, goal, folder, others):
-    """Start the car's goal sender (virtual_goal.py) on its domain; return the process."""
+    """
+    Start the car's goal sender (virtual_goal.py) on its domain; return the process.
+
+    `goal`: the one goal (x, y, yaw), or None: round the car's route.
+    """
     out = (folder / f'{car.name}-goal.log').open('w')
     env = dict(os.environ, ROS_DOMAIN_ID=str(car.domain))
-    print(f'virtualcars: {car.name} started; it gets the goal {goal[:2]} once it is ready '
-          f'({out.name})')
-    return subprocess.Popen(goal_command(goal, others), cwd=ROOT, env=env, start_new_session=True,
+    if goal is None:
+        what, cmd = f'round {car.route}', route_command(car, others)
+    else:
+        what, cmd = f'the goal {goal[:2]}', goal_command(goal, others)
+    print(f'virtualcars: {car.name} started; it drives {what} once it is ready ({out.name})')
+    return subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
                             stdout=out, stderr=subprocess.STDOUT)
+
+
+def report(cars, folder):
+    """Each car's numbers from its logs (`campus_routes.summary`), one line each."""
+    lines = []
+    for car in cars:
+        goal_log, car_log = folder / f'{car.name}-goal.log', folder / f'{car.name}.log'
+        n = campus_routes.summary(
+            goal_log.read_text(errors='replace') if goal_log.exists() else '',
+            car_log.read_text(errors='replace') if car_log.exists() else '')
+        lines.append(f'virtualcars: {car.name} ({car.route or "one goal"}): {n["laps"]} laps, '
+                     f'{n["reached"]} goals reached, {n["failed"]} failed, {n["skipped"]} '
+                     f'skipped, stuck {n["stuck"]} times, waited {n["waits"]} times')
+    return lines
 
 
 def world_start(world, extra):
@@ -277,6 +350,11 @@ def main(argv=None):
     parser.add_argument('--goal', type=parse_goal, metavar='X,Y[,YAW]',
                         help='the goal (map frame): the first car to it, each next 10 m on '
                              'along YAW; each once, when it is ready')
+    parser.add_argument('--loop', action='store_true',
+                        help='each car round a route of tools/campus_routes.yaml, again and '
+                             'again until stopped, the routes in turn')
+    parser.add_argument('--route', metavar='NAME[,NAME]',
+                        help='with --loop (or alone): these routes, in turn')
     # Followers, options and name:=value in any order.
     args = parser.parse_intermixed_args(argv)
 
@@ -290,9 +368,18 @@ def main(argv=None):
     template = CAR_FILE.read_text()
     allowed = yaml.safe_load(template)['slots']['follower']['allowed']
 
+    loop = args.loop or bool(args.route)
+    tours = None
     try:
         # Refused before any domain is looked at.
         plan(followers, list(range(FIRST, FIRST + len(followers))), allowed)
+        if loop:
+            if args.goal:
+                raise ValueError('--goal or --loop, not both')
+            if args.world != 'campus':
+                raise ValueError('--loop: the routes are on the campus (--world campus)')
+            names = args.route.split(',') if args.route else None
+            tours = tours_for(len(followers), campus_routes.load(), names)
     except ValueError as e:
         sys.exit(f'virtualcars: {e}')
     from aav_io_mux.domains import free_domain
@@ -307,7 +394,8 @@ def main(argv=None):
     try:
         print(f'virtualcars: looking for {len(followers)} free domains in {FIRST}-{LAST}...')
         domains = pick_domains(len(followers), free)
-        cars = plan(followers, domains, allowed, world_start(args.world, extra), args.gap)
+        cars = plan(followers, domains, allowed, world_start(args.world, extra), args.gap,
+                    tours)
     except (ValueError, RuntimeError) as e:
         sys.exit(f'virtualcars: {e}')
 
@@ -315,29 +403,56 @@ def main(argv=None):
     processes, senders = [], {}
     try:
         for car in cars:
-            car_file = folder / f'{car.name}.yaml'
-            car_file.write_text(car_file_text(template, car))
-            log = folder / f'{car.name}.log'
-            env = dict(os.environ, ROS_DOMAIN_ID=str(car.domain))
-            cmd = command(car, car_file, args.world, not args.no_cameras, extra)
-            processes.append(subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
-                                              stdout=log.open('w'), stderr=subprocess.STDOUT))
             where = 'the start' if car.start is None else \
                 f'x {car.start[0]:.1f} y {car.start[1]:.1f}'
+            if car.route:
+                where += f', route {car.route} from its goal {car.start_at + 1}'
             print(f'virtualcars: {car.name} on domain {car.domain}, {car.colour}, '
-                  f'http://127.0.0.1:{car.web_port}, at {where}; log {log}')
-        print('virtualcars: watch them with pixi run world once each has started; '
+                  f'http://127.0.0.1:{car.web_port}, at {where}; '
+                  f'log {folder / f"{car.name}.log"}')
+        print('virtualcars: each car starts once the one before is ready (at most '
+              f'{STAGGER:.0f} s); watch them with pixi run world once each has started; '
               'Ctrl-C stops them all')
-        senders, told = {}, set()
+
+        def start(car):
+            car_file = folder / f'{car.name}.yaml'
+            car_file.write_text(car_file_text(template, car))
+            env = dict(os.environ, ROS_DOMAIN_ID=str(car.domain))
+            cmd = command(car, car_file, args.world, not args.no_cameras, extra)
+            processes.append(subprocess.Popen(
+                cmd, cwd=ROOT, env=env, start_new_session=True,
+                stdout=(folder / f'{car.name}.log').open('w'), stderr=subprocess.STDOUT))
+            return time.monotonic()
+
+        waiting = list(cars)
+        began, told_ready = start(waiting.pop(0)), 0
+        senders, told, read = {}, set(), {}
         while all(p.poll() is None for p in processes):
             time.sleep(1.0)
-            for car in cars if args.goal else ():
+            if told_ready < len(cars):
+                last = cars[len(processes) - 1]
+                text = (folder / f'{last.name}.log').read_text(errors='replace')
+                took = time.monotonic() - began
+                if ready(text) or took > STAGGER:
+                    told_ready += 1
+                    then = f'; starting {waiting[0].name}' if waiting else ': all started'
+                    print(f'virtualcars: {last.name} '
+                          f'{"ready" if ready(text) else "not ready yet"} after {took:.0f} s'
+                          f'{then}')
+                    if waiting:
+                        began = start(waiting.pop(0))
+                continue    # the goals once every car is ready
+            for car in cars if (args.goal or loop) else ():
                 log = (folder / f'{car.name}.log')
                 if car.name not in senders and launched(log.read_text(errors='replace')):
-                    senders[car.name] = start_sender(car, goal_of(args.goal, car.number),
-                                                     folder, len(cars) - 1)
+                    goal = None if loop else goal_of(args.goal, car.number)
+                    senders[car.name] = start_sender(car, goal, folder, len(cars) - 1)
                 sender = senders.get(car.name)
-                if sender is not None and sender.poll() is not None and car.name not in told:
+                if sender is None:
+                    continue
+                if loop:
+                    read[car.name] = say_new(car, folder, read.get(car.name, 0))
+                elif sender.poll() is not None and car.name not in told:
                     told.add(car.name)
                     last = (folder / f'{car.name}-goal.log').read_text().strip().splitlines()
                     print(f'virtualcars: {car.name}: {last[-1] if last else "no answer"}')
@@ -347,7 +462,30 @@ def main(argv=None):
         print('virtualcars: Ctrl-C: stopping every car')
     finally:
         stop(list(senders.values()) + processes)
+        if loop:
+            for line in report(cars, folder):
+                print(line)
     return 0
+
+
+SAID = ('REACHED', 'FAIL', 'SKIP', 'LAP', 'STUCK', 'MOVING', 'ready')
+
+
+def say_new(car, folder, offset):
+    """Print the car's goal sender's new lines of note; return how far it has been read."""
+    path = folder / f'{car.name}-goal.log'
+    try:
+        with path.open('rb') as f:
+            f.seek(offset)
+            new = f.read()
+    except FileNotFoundError:
+        return offset
+    whole = new[:new.rfind(b'\n') + 1]    # a line half written waits for the next look
+    for line in whole.decode(errors='replace').splitlines():
+        said = line.split('): ', 1)[-1]
+        if said.startswith(SAID):
+            print(f'virtualcars: {car.name}: {said}')
+    return offset + len(whole)
 
 
 if __name__ == '__main__':

@@ -17,6 +17,7 @@ aav_web (the Orin, web-app's views.rs) ──Frame::to_wire──▶ /ws/views �
 | `Frame::Pose(Pose)` | text `{"t":"pose","x","y","yaw","v","stamp"}`: the car in `map` (m, rad, m/s, s) | 10 Hz |
 | `Frame::Plan(Plan)` | text `{"t":"plan","xy":[[x,y],...]}`: `/plan` in `map`, a point every 0.5 m (`resample`) | on change |
 | `Frame::Things(Things)` | text `{"t":"things","list":[{"id","kind","x","y","l","w","yaw"}]}` in `map` | 10 Hz |
+| `Frame::Others(Others)` | text `{"t":"others","list":[{"name","x","y","yaw"}]}` in `map`: the other virtual cars this car's Ravensim holds; `Other::colour` is `tools/virtual_cars.py`'s colour for car n | 10 Hz |
 | `Frame::Voxels(Vec<Voxel>)` | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian, in `map`; band 0 still, 1 moving | 5 Hz, at most 3,000 (`nearest_first`) |
 
 Also `Frame::kind` (one latest frame of each kind is kept for a new client), `MAX_VOXELS`,

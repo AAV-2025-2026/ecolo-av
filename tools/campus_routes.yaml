@@ -1,0 +1,42 @@
+# Routes round the Carleton campus for the virtual cars (pixi run twin-demo, which loops
+# by default; pixi run virtualcars ... --loop). tools/campus_routes.py reads it.
+#
+# Each route is a loop of goals: after the last, the first again, until the cars stop.
+# x, y: m in the map frame (pixi run campus's datum; x east, y north); deg: the way the
+# car faces there (0 east, 90 north). Each goal on its road's right lane, facing the way
+# the road runs (Campus Avenue and the roundabout are one way: the ring goes round
+# anticlockwise, as they do).
+#
+# starts: the goal each car on this route stands at when it starts (the first car on the
+# route at the first, the next at the second...); its first goal is the one after it.
+# Each start is under 600 m from every goal of its route: the campus's geofence is a
+# circle that size round where the car starts.
+#
+# Checked 5 Dec: every leg planned (lattice-planner on the campus's chunks and lane map),
+# then driven in Ravensim by four cars at once (~/aav-tests/2026-12-more-cars).
+# Library Road is left out: it leads off the campus with no place to turn round.
+
+routes:
+  ring:
+    about: University Drive north, the roundabout, Campus Avenue south past Library Road, round the bottom and back (about 1.6 km)
+    starts: [0, 5]
+    waypoints:
+      - {at: University Drive northbound, above the bend, x: 144.2, y: -198.2, deg: 113}
+      - {at: University Drive northbound, past lot P4, x: 62.8, y: -2.3, deg: 108}
+      - {at: University Drive northbound, x: 33.7, y: 149.0, deg: 99}
+      - {at: Campus Avenue, out of the roundabout, x: -44.5, y: 308.0, deg: -151}
+      - {at: Campus Avenue southbound, x: -38.8, y: 152.4, deg: -78}
+      - {at: Campus Avenue, past Library Road, x: -31.4, y: -100.0, deg: -89}
+      - {at: Campus Avenue southbound, x: -14.8, y: -298.5, deg: -74}
+      - {at: University Drive, round the bottom, x: 59.4, y: -413.8, deg: 26}
+      - {at: University Drive northbound, the bend, x: 179.2, y: -326.8, deg: 64}
+  north:
+    about: lot P4, up University Drive, round the roundabout, back down and into lot P4 (about 0.8 km)
+    starts: [0, 4]
+    waypoints:
+      - {at: lot P4, x: 49.25, y: -70.75, deg: 0}
+      - {at: University Drive northbound, out of lot P4, x: 62.8, y: -2.3, deg: 108}
+      - {at: University Drive northbound, x: 33.7, y: 149.0, deg: 99}
+      - {at: the roundabout, its west side, x: -13.0, y: 327.8, deg: -106}
+      - {at: University Drive southbound, x: 9.7, y: 264.9, deg: -81}
+      - {at: University Drive southbound, x: 38.1, y: 98.9, deg: -81}

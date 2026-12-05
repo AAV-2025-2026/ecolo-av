@@ -393,7 +393,7 @@ fn kind_colour(kind: &str) -> Color {
     }
 }
 
-/// The car, the plan and the things: lines, each frame.
+/// The car, the plan, the things and the other virtual cars: lines, each frame.
 fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
     let model = &model.0;
     let plan = model
@@ -410,6 +410,23 @@ fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
             ),
             kind_colour(&t.kind),
         );
+    }
+    // The other virtual cars (the digital twin), each a box its size in its own colour.
+    for other in &model.others {
+        let [r, g, b] = other.colour();
+        let colour = Color::srgb_u8(r, g, b);
+        let (x, y, yaw) = (other.x as f32, other.y as f32, other.yaw as f32);
+        gizmos.cube(
+            turned(
+                Transform::from_xyz(x, y, 0.75)
+                    .with_rotation(Quat::from_rotation_z(yaw))
+                    .with_scale(Vec3::new(2.8, 1.4, 1.5)),
+            ),
+            colour,
+        );
+        let at = Vec3::new(x, y, 0.05);
+        let tip = at + Vec3::new(yaw.cos(), yaw.sin(), 0.0) * 3.0;
+        gizmos.arrow(TURN * at, TURN * tip, colour);
     }
     if let Some(car) = model.car_now(time.elapsed_secs_f64()) {
         let (x, y, yaw) = (car.x as f32, car.y as f32, car.yaw as f32);

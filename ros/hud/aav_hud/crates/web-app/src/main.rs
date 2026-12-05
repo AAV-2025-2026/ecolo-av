@@ -1433,7 +1433,7 @@ mod tests {
         ] {
             assert!(!node.contains(writes), "views_ros.rs has {writes}");
         }
-        assert_eq!(node.matches("create_subscription(").count(), 5);
+        assert_eq!(node.matches("create_subscription(").count(), 7);
     }
 
     #[test]

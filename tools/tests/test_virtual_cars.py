@@ -89,9 +89,62 @@ def test_a_goal_goes_to_each_car_once_through_its_sender():
     cmd = vc.goal_command((87.7, -72.6, 0.0), others=1)
     assert cmd[1].endswith('tools/virtual_goal.py')
     assert cmd[2:] == ['87.7', '-72.6', '0.0', '--others', '1']
-    # The sender sends once and never again: no retry loop in it.
+    # One goal is sent once and never again: no retry in once() (a route's goals are
+    # sent again by its Tour, tests/test_campus_routes.py).
     text = (vc.ROOT / 'tools/virtual_goal.py').read_text()
-    assert text.count('send_goal_async') == 1
+    once = text[text.index('def once('):text.index('def drive_leg(')]
+    assert once.count('send_goal_async') == 1
+    assert 'while' not in once and 'for ' not in once
+
+
+def test_loop_gives_each_car_a_route_and_its_own_start():
+    import campus_routes
+    routes = campus_routes.load()
+    tours = vc.tours_for(4, routes)
+    cars = vc.plan(['mppi_lag', 'mpc_lag_rs'] * 2, [61, 62, 63, 64], ALLOWED, base=None,
+                   tours=tours)
+    names = list(routes)
+    assert [c.route for c in cars] == [names[n % len(names)] for n in range(4)]
+    starts = [c.start for c in cars]
+    assert all(s is not None for s in starts)
+    for a in range(4):
+        for b in range(a + 1, 4):
+            gap = math.hypot(starts[a][0] - starts[b][0], starts[a][1] - starts[b][1])
+            assert gap > 50.0, 'spread out over the campus'
+    cmd = vc.command(cars[2], 'x.yaml', 'campus', cameras=False, extra=[])
+    x, y, yaw = cars[2].start
+    assert f'start_x:={x:.3f}' in cmd and f'start_yaw:={yaw:.4f}' in cmd
+    sender = vc.route_command(cars[3], others=3)
+    assert sender[1].endswith('tools/virtual_goal.py')
+    assert sender[2:] == ['--route', cars[3].route, '--start-at', str(cars[3].start_at),
+                          '--others', '3']
+
+
+def test_loop_is_refused_with_a_goal_or_off_the_campus(capsys):
+    for argv in (['mppi_lag', '--loop', '--goal', '1,2'],
+                 ['mppi_lag', '--loop', '--world', 'road'],
+                 ['mppi_lag', '--route', 'nowhere']):
+        with pytest.raises(SystemExit) as e:
+            vc.main(argv)
+        assert 'virtualcars:' in str(e.value), argv
+
+
+def test_each_cars_numbers_at_the_end(tmp_path):
+    car = vc.plan(['mppi_lag'], [61], ALLOWED, tours=vc.tours_for(1, __import__(
+        'campus_routes').load()))[0]
+    (tmp_path / f'{car.name}-goal.log').write_text(
+        'virtual_goal (domain 61): REACHED goal 2/9 (x) in 60 s\n'
+        'virtual_goal (domain 61): LAP 1 of ring in 700 s: 9 reached, 0 skipped\n')
+    (tmp_path / f'{car.name}.log').write_text('[behaviour-9] [INFO] [1] [behaviour]: '
+                                              'WAIT: moving (cap 0.30 m/s, left 4.0 m)\n')
+    line, = vc.report([car], tmp_path)
+    assert f'{car.name} ({car.route}): 1 laps, 1 goals reached' in line
+    assert 'waited 1 times' in line
+    # The sender's lines of note, each once, as they come.
+    offset = vc.say_new(car, tmp_path, 0)
+    with (tmp_path / f'{car.name}-goal.log').open('a') as f:
+        f.write('virtual_goal (domain 61): STUCK: moved under 1 m in 60 s\nvirtual_goal (dom')
+    assert vc.say_new(car, tmp_path, offset) > offset
 
 
 def test_a_goal_sender_waits_for_its_cars_nodes():
@@ -127,3 +180,12 @@ def test_stop_waits_for_a_node_its_launch_left_behind():
         except ProcessLookupError:
             pass
     assert not vc.group_alive(leader)
+
+
+def test_each_car_starts_once_the_one_before_is_ready():
+    # 5 Dec: four cars started at once were too slow to hear each other's announcements;
+    # every output mux latched STOP and no car moved.
+    assert not vc.ready('[boot_self_test-43] [INFO] [1.5] [boot_self_test]: READY\n'
+                        '[output_mux-14] [INFO] [2.0] [output_mux]: WAIT - sim: unsure\n')
+    assert vc.ready('[output_mux-14] [INFO] [9.0] [output_mux]: OPEN - sim: every source SIM\n')
+    assert 60.0 <= vc.STAGGER <= 300.0
