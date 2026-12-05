@@ -75,16 +75,17 @@ impl Arrival {
         }
     }
 
-    /// [`Arrival::check`] for a car that hasn't moved on this path yet (ours, 4 Dec): a
-    /// costmap over `limit` old holds it where it stands, for up to `wait` s, instead of
-    /// failing the goal. Standing still is safe; a late costmap at a goal's start (the
-    /// planner and the costmap busy with the new goal) is not a reason to give up. Once
-    /// the car moves, [`Arrival::check`]'s `limit` alone decides.
+    /// [`Arrival::check`], holding the car instead of failing at once (ours): a costmap
+    /// over `limit` old holds it at zero for up to `wait` s, then fails the goal. 4 Dec:
+    /// at a goal's start (the planner and the costmap busy with the new goal); 5 Dec:
+    /// mid-goal too (four cars on a busy computer: MPPI goals failed, error 107, on a
+    /// costmap a moment late). A stale costmap never lets the car move: zero is sent
+    /// while it waits, as Nav2 sends before it fails.
     ///
     /// # Errors
     ///
     /// [`Stale`], with how long it waited, once that is over `wait`.
-    pub fn check_starting(
+    pub fn check_holding(
         &self,
         now: f64,
         since: f64,
@@ -102,12 +103,12 @@ impl Arrival {
     }
 }
 
-/// A costmap's age for a car standing at its path's start ([`Arrival::check_starting`]).
+/// A costmap's age on a path ([`Arrival::check_holding`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Freshness {
     /// Within the limit: drive.
     Current,
-    /// Over the limit, within the wait: stand still until a current one comes.
+    /// Over the limit, within the wait: zero until a current one comes.
     Waiting(Stale),
 }
 
@@ -138,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn a_late_costmap_at_the_start_holds_the_car_and_then_fails() {
+    fn a_late_costmap_holds_the_car_and_then_fails() {
         // Two-car runs 1 and 11 (4 Dec): a costmap 0.86 s old, a second after the goal,
         // failed it (error 107) with the car still standing.
         let mut a = Arrival::new();
@@ -148,24 +149,37 @@ mod tests {
             a.check(395.62, since, limit).map_err(|e| e.never),
             Err(false)
         );
-        match a.check_starting(395.62, since, limit, wait) {
+        match a.check_holding(395.62, since, limit, wait) {
             Ok(Freshness::Waiting(s)) => assert!((s.waited - 0.86).abs() < 1e-9, "{s}"),
             other => panic!("{other:?}"),
         }
         // The next costmap comes: drive.
         a.mark(395.70);
         assert_eq!(
-            a.check_starting(395.75, since, limit, wait),
+            a.check_holding(395.75, since, limit, wait),
             Ok(Freshness::Current)
         );
         // None comes for longer than the wait: the path fails, saying the wait.
-        let e = a.check_starting(397.80, since, limit, wait).unwrap_err();
+        let e = a.check_holding(397.80, since, limit, wait).unwrap_err();
         assert!((e.limit - 2.0).abs() < 1e-9 && !e.never, "{e}");
         // Never shorter than the limit itself.
         assert_eq!(
-            a.check_starting(396.55, since, limit, 0.1)
+            a.check_holding(396.55, since, limit, 0.1)
                 .map_err(|e| e.limit),
             Err(0.8)
         );
+        // Mid-goal (5 Dec), the same: the last costmap 0.9 s old holds the car at zero,
+        // a current one lets it go on, none for over the wait fails the path.
+        a.mark(420.0);
+        assert!(matches!(
+            a.check_holding(420.9, since, limit, wait),
+            Ok(Freshness::Waiting(_))
+        ));
+        a.mark(421.0);
+        assert_eq!(
+            a.check_holding(421.1, since, limit, wait),
+            Ok(Freshness::Current)
+        );
+        assert!(a.check_holding(423.1, since, limit, wait).is_err());
     }
 }
