@@ -1853,13 +1853,26 @@ vaults and Nesbitt's greenhouses; pretty windows show the sky. The buildings cha
 simple look too, on purpose: they are the world. Safari on screen waits on Ben
 ([the campus](../campus.md#the-buildings-5-dec)).
 
+**Q (Ben, `twin-demo --cars 4`, Safari, the Mac busy):** "I just got a black screen. I
+didn't wait very long for it to load."
+
+**A:** not only waiting. Safari's WebGPU refuses Bevy's material shader (a texture kept in
+a `let`), and Bevy's answer to a GPU error is to quit quietly after its first frame; and
+twin-demo opened the views' tab behind the cars' pages, where a browser draws nothing, so the
+loader's 10 s timer gave up on both builds. Now the loader tests the shader before it picks
+(Safari goes to WebGL2), counts only time the tab is seen, and a GPU error reaches it; a
+loading card says what is loading from the first byte (the app, then the campus, in MB, and
+what's next), the roads show first (7 s, not 15, at 20 Mbit/s), and errors say what to try
+([the loading screen](../designs/2026-12-05_screens-in-the-browser.md#the-loading-screen-5-dec-later)).
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
 
-- **The campus in the browser (5 Dec):** looks like Ravensim (`world-look`). Open: Ben's look
-  in Safari on screen (bevy_grass warns of a Safari shader problem; `#grass=off` if it stops),
-  the first load (about 24 MB) from the Orin.
+- **The campus in the browser (5 Dec):** looks like Ravensim (`world-look`); a loading screen,
+  and Safari sent to WebGL2 (its WebGPU can't compile Bevy's PBR shader). Open: Ben's look in
+  Safari on screen, the first load (about 25 MB) from the Orin, the Atmosphere in Safari (needs
+  Bevy's shader changed, or Safari's fixed).
 
 - **The GPS's rate (3 Dec):** the receiver to 5 Hz (the hardware lead). Open until the
   car's `/sensors/gps/fix` runs at 4.5 Hz or more (TODO.md, section 8).

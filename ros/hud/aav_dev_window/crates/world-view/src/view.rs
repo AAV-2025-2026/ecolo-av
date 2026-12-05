@@ -20,6 +20,10 @@
 //! | `campus.sdf` | the campus world, as Ravensim reads it ([`SCENE_FILE`]): its shapes, looks and light |
 //! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]: else made from the picture) |
 //! | `lanes.yaml` | the painted roads and stop lines: the road paint ([`PAINT_FILE`]) |
+//! | `sizes.json` | `aav_web`'s list of each file's size on the wire, for the loading screen ([`crate::loading`]) |
+//!
+//! The world's files are asked for shape by shape, the roads first and the trees last
+//! ([`crate::loading::load_order`]); [`ViewModel::progress`] says how far they have got.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -29,6 +33,7 @@ use camera_core::SimWorld;
 use serde::Deserialize;
 use views_wire::{Frame, Other, Pose, Thing, Voxel};
 
+use crate::loading::{self, Group, Progress};
 use crate::{lanes, map_look};
 
 /// The chunks' grid file.
@@ -44,6 +49,12 @@ pub const SCENE_FILE: &str = "campus.sdf";
 pub const PAINT_FILE: &str = "lanes.yaml";
 /// How far from the car the map's chunks are fetched, m.
 pub const CHUNK_REACH: f64 = 200.0;
+/// The world's files asked for at once, at most: the browser's own limit a host.
+pub const IN_FLIGHT: usize = 6;
+/// The world's files come but not yet drawn, at most (bytes, as they come): no more are
+/// asked for while the drawing is behind. It keeps the browser's memory down when the
+/// network is faster than the drawing (Safari ended the page at 1 GB, 5 Dec).
+pub const HOLD_BYTES: usize = 96_000_000;
 /// The longest the car is carried on past its last pose, s: then it waits.
 pub const CARRY_ON: f64 = 0.3;
 
@@ -257,6 +268,15 @@ pub struct ViewModel {
     pub scene_files: BTreeMap<PathBuf, Vec<u8>>,
     /// Its files that wouldn't come: the drawing leaves their shapes out.
     pub scene_missing: BTreeSet<PathBuf>,
+    /// Its shapes drawn (or left out) so far, by index: the drawing says.
+    pub drawn: BTreeSet<usize>,
+    /// Its files come so far (or that won't), with their bytes (the loading screen's count).
+    pub scene_arrived: BTreeMap<PathBuf, u64>,
+    /// Each file's size on the wire ([`loading::SIZES_FILE`]), once read; empty when
+    /// `aav_web` has no list (an older one, or a plain file server).
+    pub sizes: Option<BTreeMap<String, u64>>,
+    /// Why the campus world didn't come (`campus.sdf`), if it didn't.
+    pub no_campus: Option<String>,
     /// Fetch the shapes' bumps (normal maps) too: 33 MB more on the campus, so off unless
     /// asked for (the page's `#bumps`); without, the drawing makes them from the pictures.
     pub bumps: bool,
@@ -343,12 +363,21 @@ impl ViewModel {
             // No file: nothing is known there (chunk-map writes only chunks with something).
             (Err(_), Some(_)) => return,
             (Err(why), None) => {
+                if path == loading::SIZES_FILE {
+                    // No list: the loading screen counts files.
+                    self.sizes = Some(BTreeMap::new());
+                    return;
+                }
+                if path == SCENE_FILE {
+                    self.no_campus = Some(why.clone());
+                }
                 if path == PAINT_FILE {
                     self.markings = Some(Vec::new());
                     self.changes.scene += 1;
                 }
                 if self.scene_paths().iter().any(|p| p == Path::new(path)) {
                     self.scene_missing.insert(PathBuf::from(path));
+                    self.scene_arrived.insert(PathBuf::from(path), 0);
                     self.changes.scene += 1;
                 }
                 self.errors.push(format!("{path}: {why}"));
@@ -377,6 +406,10 @@ impl ViewModel {
             self.markings = Some(marks.clone().unwrap_or_default());
             self.changes.scene += 1;
             marks.map(|_| ())
+        } else if path == loading::SIZES_FILE {
+            let sizes = loading::read_sizes(&text());
+            self.sizes = Some(sizes.clone().unwrap_or_default());
+            sizes.map(|_| ())
         } else if path == SCENE_FILE {
             SimWorld::drawn_from_sdf(&text()).map(|mut world| {
                 if !self.bumps {
@@ -388,6 +421,8 @@ impl ViewModel {
                 self.changes.scene += 1;
             })
         } else if self.scene_paths().iter().any(|p| p == Path::new(path)) {
+            self.scene_arrived
+                .insert(PathBuf::from(path), bytes.len() as u64);
             self.scene_files.insert(PathBuf::from(path), bytes);
             self.changes.scene += 1;
             Ok(())
@@ -399,33 +434,136 @@ impl ViewModel {
         }
     }
 
-    /// Every file the campus world's shapes draw with: meshes first, then pictures, in the
-    /// world file's order (none before it is read).
+    /// The campus world's shapes in the order they load ([`loading::load_order`]): the
+    /// roads first, the trees last. Indices into its `shapes`.
+    #[must_use]
+    pub fn load_order(&self) -> Vec<usize> {
+        self.scene.as_ref().map_or_else(Vec::new, |world| {
+            loading::load_order(world.shapes.iter().map(|s| s.name.as_str()))
+        })
+    }
+
+    /// Every file the campus world's shapes draw with, shape by shape in the load order
+    /// (each mesh beside its pictures, so a shape is ready as soon as possible); none
+    /// before the world file is read.
     #[must_use]
     pub fn scene_paths(&self) -> Vec<PathBuf> {
         let Some(world) = &self.scene else {
             return Vec::new();
         };
-        let shapes = || world.shapes.iter().filter(|s| !self.painted_over(s));
-        let meshes = shapes().filter_map(|s| match &s.geometry {
-            camera_core::Geometry::Mesh { file, .. } => Some(file.clone()),
-            _ => None,
-        });
-        // The water's map (`camera_core::water`) after its picture: an older world has
-        // none, and the water is drawn without it.
-        let pictures = shapes().flat_map(|s| {
-            s.look
-                .texture
-                .iter()
-                .chain(s.look.normal_map.iter())
-                .cloned()
-                .chain(camera_core::water::map_path(s))
-        });
         let mut seen = BTreeSet::new();
-        meshes
-            .chain(pictures)
+        self.load_order()
+            .into_iter()
+            .map(|i| &world.shapes[i])
+            .filter(|s| !self.painted_over(s))
+            .flat_map(|s| {
+                let mesh = match &s.geometry {
+                    camera_core::Geometry::Mesh { file, .. } => Some(file.clone()),
+                    _ => None,
+                };
+                // The water's map (`camera_core::water`) after its picture: an older world
+                // has none, and the water is drawn without it.
+                mesh.into_iter()
+                    .chain(s.look.texture.iter().cloned())
+                    .chain(s.look.normal_map.iter().cloned())
+                    .chain(camera_core::water::map_path(s))
+            })
             .filter(|p| seen.insert(p.clone()))
             .collect()
+    }
+
+    /// The world's files the drawing is done with: those of the shapes in `drawn` that no
+    /// shape still to draw uses, except the meshes of shapes `keep` says are read again at
+    /// the end (the lawn's, the Christmas lights'). Letting them go keeps the browser's
+    /// memory down (Safari ended the page at 1 GB, 5 Dec).
+    #[must_use]
+    pub fn files_done_with(
+        &self,
+        drawn: &BTreeSet<usize>,
+        keep: impl Fn(&camera_core::Shape) -> bool,
+    ) -> Vec<PathBuf> {
+        let Some(world) = &self.scene else {
+            return Vec::new();
+        };
+        let files = |s: &camera_core::Shape, meshes: bool| {
+            let mesh = match &s.geometry {
+                camera_core::Geometry::Mesh { file, .. } if meshes => Some(file.clone()),
+                _ => None,
+            };
+            mesh.into_iter()
+                .chain(s.look.texture.iter().cloned())
+                .chain(s.look.normal_map.iter().cloned())
+                .chain(camera_core::water::map_path(s))
+                .collect::<Vec<_>>()
+        };
+        let mut still: BTreeSet<PathBuf> = BTreeSet::new();
+        for (i, shape) in world.shapes.iter().enumerate() {
+            if !drawn.contains(&i) {
+                still.extend(files(shape, true));
+            } else if keep(shape) {
+                if let camera_core::Geometry::Mesh { file, .. } = &shape.geometry {
+                    still.insert(file.clone());
+                }
+            }
+        }
+        let mut done: Vec<PathBuf> = drawn
+            .iter()
+            .filter_map(|&i| world.shapes.get(i))
+            .flat_map(|s| files(s, true))
+            .filter(|p| !still.contains(p) && self.scene_files.contains_key(p))
+            .collect();
+        done.sort();
+        done.dedup();
+        done
+    }
+
+    /// How far the campus has loaded, for the loading screen. `drawn`: the shapes drawn
+    /// or left out so far, by index; `done`: the lawn and the lights too.
+    #[must_use]
+    pub fn progress(&self, drawn: &BTreeSet<usize>, done: bool) -> Progress {
+        let paths = self.scene_paths();
+        let wire = |p: &PathBuf, raw: u64| {
+            self.sizes
+                .as_ref()
+                .and_then(|s| s.get(p.to_string_lossy().as_ref()))
+                .copied()
+                .unwrap_or(raw)
+        };
+        let arrived: Vec<(&PathBuf, u64)> = paths
+            .iter()
+            .filter_map(|p| self.scene_arrived.get(p).map(|&raw| (p, raw)))
+            .collect();
+        let bytes_done = arrived.iter().map(|(p, raw)| wire(p, *raw)).sum();
+        // The whole only when every file is on the list (and the list has come).
+        let total = self.sizes.as_ref().and_then(|sizes| {
+            paths
+                .iter()
+                .map(|p| sizes.get(p.to_string_lossy().as_ref()).copied())
+                .sum::<Option<u64>>()
+        });
+        let shapes = self.scene.as_ref().map_or(&[][..], |w| &w.shapes[..]);
+        let waiting = shapes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !drawn.contains(i))
+            .map(|(_, s)| Group::of(&s.name));
+        let ground = shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| Group::of(&s.name) == Group::Roads)
+            .all(|(i, _)| drawn.contains(&i))
+            && self.scene.is_some();
+        let mut progress = Progress {
+            files: (arrived.len(), paths.len()),
+            bytes: (bytes_done, total),
+            shapes: (drawn.len(), shapes.len()),
+            ground,
+            done,
+            no_campus: self.no_campus.clone(),
+            ..Progress::default()
+        };
+        progress.set_groups(waiting);
+        progress
     }
 
     /// Whether a shape is the world's own road paint, which the lane map's paint replaces
@@ -471,25 +609,73 @@ impl ViewModel {
     /// once, then its shapes' files; the chunks near the car once the grid and the car are
     /// known.
     pub fn wanted(&mut self) -> Vec<String> {
-        let mut want: Vec<String> = [GRID_FILE, LANES_FILE, SCENE_FILE, PAINT_FILE]
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        // The world's files once the paint has come: it says which are left out.
-        if self.markings.is_some() {
-            want.extend(
-                self.scene_paths()
-                    .into_iter()
-                    .map(|p| p.to_string_lossy().into_owned()),
-            );
-        }
+        // The campus world and its paint first (they decide what else comes), the map's
+        // lanes and grid after them.
+        let mut want: Vec<String> = [
+            loading::SIZES_FILE,
+            SCENE_FILE,
+            PAINT_FILE,
+            GRID_FILE,
+            LANES_FILE,
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
         if let (Some(grid), Some((car, _))) = (self.grid, self.car) {
             let near = grid.near([car.x, car.y], CHUNK_REACH);
             want.extend(near.iter().copied().map(ChunkGrid::coarse_file));
             want.extend(near.into_iter().map(ChunkGrid::objects_file));
         }
         want.retain(|p| self.asked.insert(p.clone()));
+        // The world's files once the paint has come (it says which are left out), in the
+        // load order, a few at a time: at most IN_FLIGHT asked and not come, and none while
+        // HOLD_BYTES have come and wait to be drawn.
+        if self.markings.is_some() {
+            let paths = self.scene_paths();
+            let asked = |p: &PathBuf| self.asked.contains(p.to_string_lossy().as_ref());
+            let mut in_flight = paths
+                .iter()
+                .filter(|p| asked(p) && !self.scene_arrived.contains_key(*p))
+                .count();
+            let held = self.waiting_bytes();
+            let next: Vec<String> = paths
+                .iter()
+                .filter(|p| !asked(p))
+                .take_while(|_| {
+                    in_flight += 1;
+                    in_flight <= IN_FLIGHT && held < HOLD_BYTES
+                })
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            for p in &next {
+                self.asked.insert(p.clone());
+            }
+            want.extend(next);
+        }
         want
+    }
+
+    /// The bytes of the world's files come and waiting for their shapes to be drawn.
+    fn waiting_bytes(&self) -> usize {
+        let Some(world) = &self.scene else {
+            return 0;
+        };
+        let mut waiting: BTreeSet<&PathBuf> = BTreeSet::new();
+        for (i, s) in world.shapes.iter().enumerate() {
+            if self.drawn.contains(&i) {
+                continue;
+            }
+            if let camera_core::Geometry::Mesh { file, .. } = &s.geometry {
+                waiting.insert(file);
+            }
+            waiting.extend(s.look.texture.iter());
+            waiting.extend(s.look.normal_map.iter());
+        }
+        waiting
+            .into_iter()
+            .filter_map(|p| self.scene_files.get(p))
+            .map(Vec::len)
+            .sum()
     }
 
     /// The car now: its last pose carried on along its heading at its speed, for at most
@@ -680,13 +866,25 @@ mod tests {
             .lanes
             .iter()
             .any(|(_, look)| *look == LaneLook::Dashed));
-        // The world's files: meshes, then pictures; no bumps unless asked for.
+        // The world's files: shape by shape, the road before the grass, each mesh beside its
+        // picture; no bumps unless asked for.
         let scene = model.scene.as_ref().expect("the campus world read");
         assert_eq!(scene.shapes.len(), 2);
         assert_eq!(
             model.scene_paths(),
-            ["meshes/road.obj", "meshes/grass.obj", "textures/road.png"].map(PathBuf::from)
+            ["meshes/road.obj", "textures/road.png", "meshes/grass.obj"].map(PathBuf::from)
         );
+        // No sizes.json in the recording: counted in files, the bytes so far.
+        let progress = model.progress(&BTreeSet::new(), false);
+        assert_eq!(progress.files, (3, 3));
+        assert_eq!(progress.bytes.1, None);
+        assert_eq!(progress.shapes, (0, 2));
+        assert_eq!(
+            (progress.now, progress.next),
+            (Some(Group::Roads), Some(Group::Lawns))
+        );
+        assert!(!progress.ground);
+        assert!(model.progress(&BTreeSet::from([0]), false).ground);
         assert!(model.shape_ready(&scene.shapes[0]) && !model.shape_missing(&scene.shapes[0]));
         // The grass's mesh isn't in the recording: it said so once, nothing else broke.
         assert!(model.shape_ready(&scene.shapes[1]) && model.shape_missing(&scene.shapes[1]));
@@ -784,6 +982,136 @@ mod tests {
             0.0,
         );
         assert!(model.shape_ready(&water) && !model.shape_missing(&water));
+    }
+
+    #[test]
+    fn the_progress_counts_the_bytes_on_the_wire() {
+        let mut model = ViewModel::default();
+        let file = |model: &mut ViewModel, path: &str, bytes: Result<Vec<u8>, String>| {
+            model.apply(
+                ViewNews::File {
+                    path: path.into(),
+                    bytes,
+                },
+                0.0,
+            );
+        };
+        file(
+            &mut model,
+            loading::SIZES_FILE,
+            Ok(
+                br#"{"version": 1, "files": {"meshes/road.obj": 10, "textures/road.png": 20,
+                "meshes/grass.obj": 30}}"#
+                    .to_vec(),
+            ),
+        );
+        file(&mut model, SCENE_FILE, Ok(SDF.as_bytes().to_vec()));
+        file(&mut model, PAINT_FILE, Ok(Vec::new()));
+        assert_eq!(model.progress(&BTreeSet::new(), false).bytes, (0, Some(60)));
+        file(&mut model, "meshes/road.obj", Ok(OBJ.as_bytes().to_vec()));
+        file(&mut model, "meshes/grass.obj", Err("404".into()));
+        let p = model.progress(&BTreeSet::new(), false);
+        assert_eq!((p.files, p.bytes), ((2, 3), (40, Some(60))));
+        assert!(p.to_json().contains("\"bytes\":[40,60]"));
+        // No campus world served: the loading screen says so.
+        let mut none = ViewModel::default();
+        file(&mut none, SCENE_FILE, Err("404 Not Found".into()));
+        assert_eq!(
+            none.progress(&BTreeSet::new(), false).no_campus.as_deref(),
+            Some("404 Not Found")
+        );
+    }
+
+    #[test]
+    fn the_worlds_files_are_asked_for_a_few_at_a_time() {
+        // Ten shapes, a mesh each: six asked at once, the next as each comes.
+        let visuals: String = (0..10)
+            .map(|i| {
+                format!(
+                    "<visual name=\"brick{i}\"><geometry><mesh><uri>meshes/b{i}.obj</uri>\
+                     </mesh></geometry></visual>"
+                )
+            })
+            .collect();
+        let sdf = SDF.replace("</link>", &format!("{visuals}</link>"));
+        let mut model = ViewModel::default();
+        for (path, bytes) in [(SCENE_FILE, sdf.into_bytes()), (PAINT_FILE, Vec::new())] {
+            model.apply(
+                ViewNews::File {
+                    path: path.into(),
+                    bytes: Ok(bytes),
+                },
+                0.0,
+            );
+        }
+        let first: Vec<String> = model
+            .wanted()
+            .into_iter()
+            .filter(|p| p.starts_with("meshes/") || p.starts_with("textures/"))
+            .collect();
+        assert_eq!(first.len(), IN_FLIGHT);
+        assert_eq!(
+            first[..3],
+            ["meshes/road.obj", "textures/road.png", "meshes/b0.obj"],
+            "the road first, its picture beside it"
+        );
+        assert!(model.wanted().iter().all(|p| !p.starts_with("meshes/")));
+        let come = |model: &mut ViewModel, path: &str, size: usize| {
+            model.apply(
+                ViewNews::File {
+                    path: path.into(),
+                    bytes: Ok(vec![b' '; size]),
+                },
+                0.0,
+            );
+        };
+        come(&mut model, "meshes/road.obj", 10);
+        assert_eq!(model.wanted(), ["meshes/b4.obj"]);
+        // A big file come and not drawn: nothing more until it is.
+        come(&mut model, "meshes/b0.obj", HOLD_BYTES);
+        come(&mut model, "meshes/b1.obj", 10);
+        assert!(model.wanted().is_empty());
+        let b0 = model.load_order()[1];
+        model.drawn.insert(b0);
+        assert_eq!(model.wanted().len(), 2);
+    }
+
+    #[test]
+    fn a_drawn_shapes_files_go_unless_needed_again() {
+        // Two shapes share the road's picture; the grass's mesh is kept for the lawn.
+        let sdf = SDF.replace(
+            "</link>",
+            "<visual name=\"kerb\"><geometry><mesh><uri>meshes/kerb.obj</uri></mesh></geometry>\
+             <material><pbr><metal><albedo_map>textures/road.png</albedo_map></metal></pbr>\
+             </material></visual></link>",
+        );
+        let mut model = ViewModel::default();
+        model.apply(
+            ViewNews::File {
+                path: SCENE_FILE.into(),
+                bytes: Ok(sdf.into_bytes()),
+            },
+            0.0,
+        );
+        for path in [
+            "meshes/road.obj",
+            "textures/road.png",
+            "meshes/grass.obj",
+            "meshes/kerb.obj",
+        ] {
+            model.scene_files.insert(PathBuf::from(path), Vec::new());
+        }
+        let lawn = |s: &camera_core::Shape| s.name.ends_with("grass");
+        // The road drawn: its mesh goes, its picture stays for the kerb.
+        assert_eq!(
+            model.files_done_with(&BTreeSet::from([0]), lawn),
+            [PathBuf::from("meshes/road.obj")]
+        );
+        // All drawn: the picture goes too; the lawn's mesh stays.
+        assert_eq!(
+            model.files_done_with(&BTreeSet::from([0, 1, 2]), lawn),
+            ["meshes/kerb.obj", "meshes/road.obj", "textures/road.png"].map(PathBuf::from)
+        );
     }
 
     #[test]

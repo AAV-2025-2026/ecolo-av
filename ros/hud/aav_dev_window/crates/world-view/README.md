@@ -35,7 +35,8 @@ a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ─
 | `map_marks` | the same marks in every map view, in egui: `compass`, `scale`, `look_buttons`, `paint_blocks` | egui only |
 | `pretend` | pretend data, as a `Feed` | no, tested |
 | `pages`, `plots`, `events`, `diagnostics`, `car_frames`, `radar`, `scene`, `map_nav`, `lanes` | each tab's and layer's logic | no, tested |
-| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/`), `ViewModel::pump` (the news in, the files wanted asked for), `car_now` (the pose carried on at most 0.3 s); the buildings near the car | no, tested |
+| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/`), `ViewModel::pump` (the news in, the files wanted asked for: the campus's a few at a time, in the load order), `car_now` (the pose carried on at most 0.3 s); the buildings near the car; `progress` and `files_done_with` | no, tested |
+| `loading` (feature `web`) | the campus's load order (`Group`: the roads, the water, the buildings, the lawns, the fences, the trees), `sizes.json`'s reader, `Progress` (the loading screen's numbers, as JSON) | no, tested |
 
 ## Invariants
 

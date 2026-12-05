@@ -25,8 +25,24 @@ and shown in its **Views** tab. Any laptop at the car opens it; nothing to insta
 
 | Build | Sky | When the loader picks it |
 |---|---|---|
-| `webgpu` (pretty) | Bevy's `Atmosphere`, the sun over Carleton now (`#sun=2026-06-21T17:30`: then) | the browser offers a WebGPU adapter: a secure page only (HTTPS, or `localhost`) |
-| `webgl2` (fallback) | the skybox and distance fog (`sky-look`) | otherwise; or the WebGPU build panicked, or drew nothing 10 s after its download (this tab only); `?gl=webgl2` forces it |
+| `webgpu` (pretty) | Bevy's `Atmosphere`, the sun over Carleton now (`#sun=2026-06-21T17:30`: then) | the browser offers a WebGPU adapter (a secure page only: HTTPS, or `localhost`) that compiles a test shader with a texture in a `let`, as Bevy's materials have (Safari's didn't, 5 Dec) |
+| `webgl2` (fallback) | the skybox and distance fog (`sky-look`) | otherwise; or the WebGPU build panicked, hit a GPU error, or drew nothing after 30 s of the tab being seen (this tab only); `?gl=webgl2` forces it |
+
+**The loading screen** (Ben, 5 Dec: "I just got a black screen"; [the design](../../../docs/designs/2026-12-05_screens-in-the-browser.md#the-loading-screen-5-dec-later)):
+a card from the first byte, plain HTML before the app, over a sky-coloured page:
+
+| Step | The card says | From |
+|---|---|---|
+| 1 | Downloading the app (3.0 of 7.2 MB) | the loader's count; MB on the wire (`Content-Length`) |
+| 2 | Starting the app (WebGPU): getting it ready for this computer's graphics card | the loader; "Still starting: this takes longer on a busy computer" after 8 s; "This tab is behind another one" while hidden |
+| 3 | Loading the campus: the buildings (7.7 of 24.6 MB), Next: the lawns | the app's `aavProgress` (`world_view::loading`), the sizes from `aav_web`'s `sizes.json` (else files counted) |
+| then | the card moves to the world view's corner once the roads are drawn, and goes once all is in | |
+| errors | the car's page isn't answering (again every 5 s); WebGPU failed: switching to the simpler build; the views stopped (Reload; the console); no campus served | |
+
+At night over Carleton a line says why the world is dark (`#sun=12:00` shows it by day).
+The campus loads the roads first, then the water, the buildings, the lawns, the fences and
+the trees, a few files at a time; each shape drawn as soon as its own files are in, and its
+files let go once no shape needs them (the browser's memory).
 
 **The campus looks like Ravensim's own window** (Ben, 5 Dec): `campus.sdf` read as
 Ravensim reads it, each shape drawn by the same code (`world-look`, shared with
@@ -62,11 +78,11 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 | `src/main.rs` | the Bevy app: three cameras on three viewports; draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
 | `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
-| `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame as its files come; the lawn and the Christmas lights at the end |
-| `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader; the frame counter (the status line, `#measure`); a Bevy text label and a small egui panel |
+| `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen |
+| `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader (a panic, or a GPU error: Bevy's own answer is to quit quietly); the frame counter (the status line, `#measure`, the wasm heap's MB); a Bevy text label and a small egui panel |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: `/ws/views` (`ewebsock`) and the files; tries again every 2 s |
-| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 24 MB gzipped, the first time; cached a day) |
-| `index.html` | the loader: `manifest.json`, the build, the download's count, the 10 s timer, the fallback; the canvas, the views' names, a status line |
+| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
+| `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
 
 | Command | Does |
@@ -124,6 +140,13 @@ patches crawling over the walls) was the step-1 build drawing `solids.obj`, the
 collision mesh, in the same place as the walls: gone, with the browser's own shadow
 cascades. Sizes: WebGPU 7.0 MB, WebGL2 7.3 MB brotli. Pictures:
 `~/aav-tests/2026-12-screens-look/`.
+
+Seen 5 Dec (the loading screen), `aav_web` on a Mac with `twin-demo --cars 4` beside it,
+headless Chrome (a fresh profile each, `--mbit 20` throttled) and WebKit off screen (Safari's
+engine, a window outside every screen): Safari's engine picks WebGL2 at once and draws the
+campus; the roads show at 7.0 s at 20 Mbit/s (14.7 s before), all of it at 16.3 s; never a
+black canvas. Safari on screen: Ben's eyes. Pictures and the timelines:
+`~/aav-tests/2026-12-views-loading/`.
 
 Seen 5 Dec (the map's north arrow and 2.5D), `web-views-check --serve --assets
 maps/campus --hash 'car=2.1,-401.2,35&map=2.5d'`, headless Chrome on an M4 Max: WebGPU 59 fps

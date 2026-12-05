@@ -5,7 +5,7 @@
 //! |---|---|
 //! | the sky, chosen once the GPU is known | WebGPU: Bevy's `Atmosphere`, the sun over Carleton now (or `#sun=2026-06-21T17:30`); WebGL2: the skybox and fog (`camera-core::sky`, `sky-look`) |
 //! | `aavStarted(gl)` after the second frame | the loader's 10 s timer stops: this build draws |
-//! | `aavFailed(why)` from a panic | the loader falls back to WebGL2 |
+//! | `aavFailed(why)` from a panic, or from a GPU error (Bevy's own answer is to quit quietly: a black canvas) | the loader falls back to WebGL2, or says what went wrong |
 //! | a frame counter | the status line's fps; `#measure` (JSON) for the browser check (`tools/web_views_check.py`) |
 //! | a label (Bevy's text) and a small egui panel | which build and sky; the screens' panels are egui |
 
@@ -14,6 +14,7 @@ use bevy::{
     diagnostic::FrameCount,
     prelude::*,
     render::{
+        error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy},
         render_resource::BlendState,
         renderer::{RenderAdapter, RenderDevice},
     },
@@ -101,7 +102,8 @@ pub struct OverlayPlugin;
 impl Plugin for OverlayPlugin {
     fn build(&self, app: &mut App) {
         hand_panics_to_the_loader();
-        app.add_plugins(EguiPlugin::default())
+        app.insert_resource(RenderErrorHandler(hand_gpu_errors_to_the_loader))
+            .add_plugins(EguiPlugin::default())
             .init_resource::<Frames>()
             .init_resource::<SkyNow>()
             .add_systems(Startup, setup)
@@ -118,6 +120,29 @@ fn hand_panics_to_the_loader() {
         before(info);
         call_page("aavFailed", &info.to_string());
     }));
+}
+
+/// A GPU error (a shader the browser won't compile, the device lost): Bevy's own handler
+/// quits the app without a word, which leaves a black canvas (Safari's WebGPU, 5 Dec: "a
+/// 'let' of a texture" in Bevy's PBR shader). This one stops drawing and tells the loader
+/// once (`aavFailed`): on WebGPU it starts the WebGL2 build, else it says what went wrong.
+fn hand_gpu_errors_to_the_loader(
+    error: &RenderError,
+    _main: &mut World,
+    _render: &mut World,
+) -> RenderErrorPolicy {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    if !TOLD.swap(true, Ordering::Relaxed) {
+        let what = match error.ty {
+            bevy::render::error_handler::ErrorType::DeviceLost => "the GPU was lost",
+            bevy::render::error_handler::ErrorType::OutOfMemory => "the GPU ran out of memory",
+            _ => "the GPU refused a shader or a pipeline",
+        };
+        let detail = error.description.lines().next().unwrap_or_default();
+        call_page("aavFailed", &format!("{GPU}: {what} ({detail})"));
+    }
+    RenderErrorPolicy::StopRendering
 }
 
 fn setup(mut commands: Commands, mut global: ResMut<EguiGlobalSettings>) {
@@ -196,15 +221,28 @@ fn count(mut frames: ResMut<Frames>, sky: Res<SkyNow>, time: Res<Time<Real>>) {
         let done = now >= WARM_UP + COUNT_FOR;
         let json = format!(
             "{{\"gl\":\"{GL}\",\"sky\":\"{}\",\"t\":{now:.1},\"fps_now\":{:.1},\"frames\":{},\
-             \"mean_fps\":{:.1},\"p95_ms\":{:.1},\"worst_ms\":{:.1},\"done\":{done}}}",
+             \"mean_fps\":{:.1},\"p95_ms\":{:.1},\"worst_ms\":{:.1},\"memory_mb\":{},\"done\":{done}}}",
             sky_word(sky.0),
             frames.now,
             frames.counted.len(),
             frames.mean_fps(),
             frames.p95_ms(),
             frames.worst_ms(),
+            memory_mb(),
         );
         crate::show_in("measure", &json);
+    }
+}
+
+/// The app's own memory, MB: the wasm heap (it only grows), for `#measure`; 0 on a laptop.
+fn memory_mb() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    {
+        core::arch::wasm32::memory_size(0) * 65_536 / 1_000_000
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        0
     }
 }
 
@@ -338,7 +376,7 @@ fn page_why() -> Option<String> {
 /// Calls the page's `window.<name>(arg)`, if the loader made it (opened without the loader,
 /// nothing happens).
 #[cfg(target_arch = "wasm32")]
-fn call_page(name: &str, arg: &str) {
+pub fn call_page(name: &str, arg: &str) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -351,7 +389,7 @@ fn call_page(name: &str, arg: &str) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn call_page(name: &str, arg: &str) {
+pub fn call_page(name: &str, arg: &str) {
     bevy::log::info!("{name}({arg})");
 }
 

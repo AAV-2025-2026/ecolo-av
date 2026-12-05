@@ -1901,6 +1901,10 @@ def build_world(args):
     lanelets = campus_lanelet.write(args.out / 'campus.osm', (lat0, lon0))
     print(f'lanelets: {lanelets} in {args.out / "campus.osm"}')
     tile_layers(args.out, (lat0, lon0))
+    # The browser views' files gzipped once beside themselves (aav_web sends them as they
+    # are, and the loading screen knows their sizes).
+    subprocess.run([sys.executable, str(ROOT / 'tools' / 'views_assets.py'), str(args.out)],
+                   check=False)
 
 
 def chunk_map(map_yaml: Path, out: Path):

@@ -11,44 +11,196 @@
      The loader (docs/designs/2026-12-05_screens-in-the-browser.md, section 1): the app is
      built twice, WebGPU (Bevy's Atmosphere) and WebGL2 (the fallback). manifest.json names
      each build's files, in folders named by their hash. The loader takes WebGPU when the
-     browser offers an adapter (a secure page only: HTTPS or localhost), else WebGL2. A
-     WebGPU build that panics (aavFailed) or hasn't drawn 10 s after its download ended
-     falls back to WebGL2 for this tab; so does an uncaught error before its first frame. ?gl=webgpu or ?gl=webgl2 forces one, with no
-     fallback. #sun=2026-06-21T17:30 puts the sun where it is over Carleton then.
-     tools/web_views.sh copies this page into dist/. -->
+     browser offers an adapter (a secure page only: HTTPS or localhost) that compiles the
+     views' shaders (Safari's didn't, 5 Dec), else WebGL2. A WebGPU build that panics or hits
+     a GPU error (aavFailed), or hasn't drawn after 30 s of this tab being seen, falls back to
+     WebGL2 for this tab; so does an uncaught error before its first frame. ?gl=webgpu or
+     ?gl=webgl2 forces one, with no fallback. #sun=2026-06-21T17:30 puts the sun where it is
+     over Carleton then. tools/web_views.sh copies this page into dist/.
+
+     The loading screen (Ben, 5 Dec: "I just got a black screen"): plain HTML from the first
+     byte, three steps with a bar: the app's download (x of 7 MB), its start, then the
+     campus (the app's aavProgress: x of 25 MB, what now, what next). Once the roads are
+     drawn it shrinks to a corner, so the 3D view shows while the rest comes; it goes when
+     all is in. Errors are said in plain words, with what to try. -->
 <style>
-html,body{margin:0;height:100%;background:#0a0a0d;color:#ddd;font:14px/1.3 system-ui,sans-serif;overflow:hidden}
-#box{position:absolute;inset:0 0 24px 0}
+html,body{margin:0;height:100%;background:#0a0a0d;color:#ddd;font:14px/1.35 system-ui,sans-serif;overflow:hidden}
+#box{position:absolute;inset:0 0 24px 0;background:linear-gradient(#5d7f9e,#a9b9c4 55%,#6b6557 56%,#4a463d)}
 #views{width:100%;height:100%;display:block;outline:none}
 .label{position:absolute;padding:2px 8px;background:rgba(0,0,0,.55);font-weight:700;letter-spacing:.05em;pointer-events:none}
 #l-world{left:6px;top:6px}#l-lidar{left:calc(62% + 6px);top:6px}#l-map{left:calc(62% + 6px);top:calc(50% + 6px)}
 #status{position:absolute;left:0;right:0;bottom:0;height:24px;padding:3px 8px;box-sizing:border-box;background:#16161b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #measure{display:none}
+/* The loading screen: a card in the middle; small in the world view's corner once the roads show. */
+#loading{position:absolute;inset:0 0 24px 0;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity .6s}
+#loading.mini{inset:auto auto 32px 10px;display:block}
+#loading.gone{opacity:0}
+.card{pointer-events:auto;width:min(520px,88vw);background:rgba(16,18,24,.92);border:1px solid #333a46;border-radius:10px;padding:18px 22px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#loading.mini .card{width:340px;padding:10px 14px}
+#loading.mini h1,#loading.mini ol{display:none}
+h1{margin:0 0 10px;font-size:19px;color:#fff}
+ol{list-style:none;margin:0 0 12px;padding:0}
+ol li{padding:3px 0;color:#8a93a3}
+ol li b{display:inline-block;width:22px;height:22px;line-height:22px;margin-right:8px;text-align:center;border-radius:50%;background:#2a303b;color:#cfd6e2;font-size:12px}
+ol li.now{color:#fff;font-weight:600}
+ol li.now b{background:#3d7bd9;color:#fff}
+ol li.done{color:#9bd49b}
+ol li.done b{background:#2f6b3a;color:#fff}
+#loading-step{font-size:16px;color:#fff;margin:4px 0 8px}
+.bar{height:12px;background:#262b35;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#3d7bd9;transition:width .25s}
+.bar.busy i{width:35%;animation:busy 1.4s ease-in-out infinite}
+@keyframes busy{0%{margin-left:-35%}100%{margin-left:100%}}
+#loading-next{margin-top:8px;color:#aab3c2}
+#loading-note{margin-top:8px;color:#f1c96b}
+#loading-note:empty,#loading-error:empty{display:none}
+#loading-error{margin-top:10px;padding:10px 12px;border-radius:6px;background:#4a1f22;color:#ffd9d9}
+#loading-error b{color:#fff}
+#loading-error button{margin:8px 8px 0 0;padding:5px 12px;font:inherit;border-radius:5px;border:0;background:#e6e6e6;color:#111;cursor:pointer}
+#night{position:absolute;left:10px;bottom:32px;max-width:340px;padding:6px 10px;border-radius:6px;background:rgba(16,18,24,.85);color:#f1c96b;display:none}
 </style>
 </head>
 <body>
 <div id="box"><canvas id="views"></canvas>
-<span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">LIDAR · grey still, orange moving</span><span class="label" id="l-map">MAP</span></div>
+<span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">LIDAR · grey still, orange moving</span><span class="label" id="l-map">MAP</span>
+<div id="night"></div>
+<div id="loading"><div class="card">
+  <h1>Loading the views</h1>
+  <ol>
+    <li id="s-app"><b>1</b>Download the app</li>
+    <li id="s-start"><b>2</b>Start it on this computer's graphics card</li>
+    <li id="s-campus"><b>3</b>Load the campus: roads, buildings, trees</li>
+  </ol>
+  <div id="loading-step">Asking the car's page what to load...</div>
+  <div class="bar busy" id="bar"><i></i></div>
+  <div id="loading-next">Next: download the app (about 7 MB, the first time only).</div>
+  <div id="loading-note"></div>
+  <div id="loading-error"></div>
+</div></div>
+</div>
 <div id="status">LOADING the views (one download, then kept)...</div>
 <div id="measure"></div>
 <script type="module">
-const status = document.getElementById("status");
+const $ = id => document.getElementById(id);
+const status = $("status");
 const say = text => { status.textContent = text; };
 const forced = new URLSearchParams(location.search).get("gl");
 const mb = n => (n / 1e6).toFixed(1);
-// The 10 s timer, and whether this build has drawn.
-let timer = null;
+const NAME = { webgpu: "WebGPU", webgl2: "WebGL2, the simpler build" };
+// How long a build may take to draw its first frame, counting only while this tab is seen
+// (a tab behind another draws nothing; a busy computer starts slowly).
+const START_LIMIT_S = 30;
 let gl = null;
+let started = false;
+let stopped = false;
 
-// The app calls these (src/overlay.rs).
-window.aavStarted = started => {
-  clearTimeout(timer);
-  window.aavRunning = started;
+// ---- The loading screen ----
+function step(which) {
+  const order = ["s-app", "s-start", "s-campus"];
+  // "done": every step ticked.
+  const at = which === "done" ? order.length : order.indexOf(which);
+  order.forEach((id, i) => { $(id).className = i < at ? "done" : i === at ? "now" : ""; });
+}
+function show(text, fraction, next) {
+  $("loading-step").textContent = text;
+  window.aavProgressText = text;
+  const bar = $("bar");
+  if (fraction == null) {
+    bar.className = "bar busy";
+    bar.firstChild.style.width = "";
+  } else {
+    bar.className = "bar";
+    bar.firstChild.style.width = Math.max(2, Math.min(100, fraction * 100)).toFixed(1) + "%";
+  }
+  if (next !== undefined) $("loading-next").textContent = next;
+}
+const note = text => { $("loading-note").textContent = text || ""; };
+function error(title, what, buttons = []) {
+  const box = $("loading-error");
+  box.replaceChildren();
+  const b = document.createElement("b");
+  b.textContent = title;
+  box.append(b, document.createElement("br"), what);
+  if (buttons.length) box.append(document.createElement("br"));
+  for (const [label, act] of buttons) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = act;
+    box.append(button);
+  }
+  $("loading").className = "";
+  $("bar").className = "bar";
+}
+const reload = () => location.reload();
+function simpler() {
+  sessionStorage.setItem("aav-gl", "webgl2");
+  sessionStorage.setItem("aav-why", "asked for on the loading screen");
+  location.reload();
+}
+function webgpuAgain() {
+  sessionStorage.removeItem("aav-gl");
+  sessionStorage.removeItem("aav-why");
+  location.reload();
+}
+
+// ---- What the app calls (src/overlay.rs, src/scene.rs) ----
+window.aavStarted = name => {
+  started = true;
+  window.aavRunning = name;
+  step("s-campus");
+  if (!campusSeen) show("Loading the campus...", null, "Next: the roads, then the buildings and the trees.");
 };
 window.aavFailed = why => fallBack(String(why).split("\n")[0]);
+let campusSeen = false;
+let goneTimer = null;
+window.aavProgress = json => {
+  let p;
+  try { p = JSON.parse(json); } catch (e) { return; }
+  campusSeen = true;
+  $("night").style.display = p.night ? "block" : "none";
+  $("night").textContent = "Night over Carleton now: the world is dark. Add #sun=12:00 to the address to see it by day.";
+  if (p.no_campus) {
+    step("s-campus");
+    show("No campus here", 1, "");
+    note("The car's page doesn't serve the campus files (" + p.no_campus + "): the views show the car, its plan and the cubes, without the campus. On the car: aav_web --views-assets maps/campus.");
+    clearTimeout(goneTimer);
+    goneTimer = setTimeout(() => { $("loading").className = "gone"; }, 8000);
+    return;
+  }
+  const [bytes, total] = p.bytes;
+  const [files, allFiles] = p.files;
+  const [shapes, allShapes] = p.shapes;
+  let text, fraction;
+  if (total) {
+    text = `Loading the campus: ${p.now || "the last touches"} (${mb(bytes)} of ${mb(total)} MB)`;
+    fraction = bytes / total;
+  } else if (allFiles) {
+    text = `Loading the campus: ${p.now || "the last touches"} (${files} of ${allFiles} files, ${mb(bytes)} MB)`;
+    fraction = files / allFiles;
+  } else {
+    text = "Loading the campus...";
+    fraction = null;
+  }
+  // The files can all be in while the last shapes are still being built.
+  if (fraction != null && fraction >= 1 && !p.done) {
+    text = `Building the campus: ${p.now || "the lawn"} (${shapes} of ${allShapes} parts)`;
+    fraction = allShapes ? shapes / allShapes : null;
+  }
+  const next = p.done ? "" : p.next ? `Next: ${p.next}.` : "Next: the lawn and the lights, then it's all here.";
+  show(text, fraction, next);
+  if (p.ground && !p.done) $("loading").className = "mini";
+  if (p.done) {
+    step("done");
+    show(`The campus is here (${shapes} parts${total ? ", " + mb(total) + " MB" : ""}).`, 1, "");
+    clearTimeout(goneTimer);
+    $("loading").className = "mini";
+    goneTimer = setTimeout(() => { $("loading").className = "mini gone"; }, 1500);
+  }
+};
+
 // An uncaught error before the first frame (wgpu's own JS, not a Rust panic): the same.
 const early = why => {
-  if (!window.aavRunning && !String(why).includes("Using exceptions for control flow")) {
+  if (!started && !String(why).includes("Using exceptions for control flow")) {
     fallBack(String(why).split("\n")[0]);
   }
 };
@@ -57,15 +209,64 @@ window.addEventListener("unhandledrejection", e => early(e.reason));
 
 // WebGPU didn't draw: WebGL2 for this tab, unless the address asked for this build.
 function fallBack(why) {
-  clearTimeout(timer);
+  if (stopped) return;
+  stopped = true;
   if (gl === "webgpu" && !forced) {
     sessionStorage.setItem("aav-gl", "webgl2");
-    sessionStorage.setItem("aav-why", "WebGPU stopped: " + why);
-    location.reload();
+    sessionStorage.setItem("aav-why", "WebGPU failed: " + why);
+    say("WebGPU failed: switching to the simpler build (WebGL2)...");
+    error("WebGPU failed: switching to the simpler build (WebGL2)...", why, []);
+    setTimeout(reload, 1500);
   } else {
     say("THE VIEWS STOPPED (" + (gl || "no build") + "): " + why);
+    const buttons = [["Reload", reload]];
+    if (gl === "webgl2" && sessionStorage.getItem("aav-gl")) buttons.push(["Try WebGPU again", webgpuAgain]);
+    if (gl === "webgpu" && forced) buttons.push(["Use the simpler build", () => { location.search = "?gl=webgl2"; }]);
+    error("The views stopped (" + (NAME[gl] || "no build") + ").",
+      why + ". What to try: reload the page. If it stops again, the browser's console has the details (Safari: Develop > Show JavaScript Console).",
+      buttons);
   }
 }
+
+// The first frame's watch: START_LIMIT_S of this tab being seen.
+function watchStart() {
+  let seen = 0;
+  const tick = setInterval(() => {
+    if (started || stopped) { clearInterval(tick); return; }
+    if (document.visibilityState !== "visible") {
+      note("This tab is behind another one: the views wait until you look at it.");
+      return;
+    }
+    seen += 0.5;
+    if (seen >= 8) note("Still starting: this takes longer on a busy computer (" + Math.round(seen) + " s).");
+    else note(sessionStorage.getItem("aav-why") ? "Using the simpler build: " + sessionStorage.getItem("aav-why") : "");
+    if (seen >= START_LIMIT_S) {
+      clearInterval(tick);
+      fallBack(`nothing drawn after ${START_LIMIT_S} s`);
+    }
+  }, 500);
+}
+
+// Does this browser's WebGPU compile what Bevy's materials need? Safari's (5 Dec) refuses a
+// texture kept in a `let` (Bevy's PBR shader does that), and the app then draws nothing.
+const PROBE_WGSL = `@group(0) @binding(0) var t: texture_2d<f32>;
+@group(0) @binding(1) var s: sampler;
+@fragment fn main() -> @location(0) vec4<f32> {
+  let tex = t;
+  let smp = s;
+  return textureSample(tex, smp, vec2<f32>(0.5, 0.5));
+}`;
+async function shadersCompile(adapter) {
+  const device = await adapter.requestDevice();
+  try {
+    const module = device.createShaderModule({ code: PROBE_WGSL });
+    const info = await module.getCompilationInfo();
+    return !info.messages.some(m => m.type === "error");
+  } finally {
+    device.destroy();
+  }
+}
+const within = (ms, promise) => Promise.race([promise, new Promise(r => setTimeout(() => r("timeout"), ms))]);
 
 // Which build: the address's, this tab's earlier fallback, or what the browser offers.
 async function pick(manifest) {
@@ -76,42 +277,101 @@ async function pick(manifest) {
   if (!window.isSecureContext) return ["webgl2", "not a secure page: open it over HTTPS"];
   if (!navigator.gpu) return ["webgl2", "this browser has no WebGPU"];
   try {
-    if (await navigator.gpu.requestAdapter()) return ["webgpu", ""];
-  } catch (e) { /* no adapter */ }
-  return ["webgl2", "the browser offers no WebGPU adapter"];
+    const adapter = await within(3000, navigator.gpu.requestAdapter());
+    if (!adapter || adapter === "timeout") return ["webgl2", "the browser offers no WebGPU adapter"];
+    const ok = await within(3000, shadersCompile(adapter));
+    if (ok === false) return ["webgl2", "this browser's WebGPU can't compile the views' shaders yet"];
+    return ["webgpu", ""];
+  } catch (e) {
+    return ["webgl2", "WebGPU wouldn't start: " + e];
+  }
 }
 
-// The wasm, read to its end with a count (its size from the manifest: the bytes on the
-// wire are compressed).
+// The wasm, read to its end with a count. The fraction is of its own size (the manifest's);
+// the megabytes shown are those on the wire (compressed: Content-Length).
 async function download(build) {
   const answer = await fetch(build.wasm);
-  if (!answer.ok) throw new Error(build.wasm + ": " + answer.status);
+  if (!answer.ok) throw new Error(build.wasm + ": " + answer.status + " " + answer.statusText);
+  const whole = build.wasm_bytes || 0;
+  const wire = Number(answer.headers.get("content-length")) || whole;
   const reader = answer.body.getReader();
   const parts = [];
   let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    say(`LOADING the views (${gl}) ${mb(got)} / ${mb(build.wasm_bytes || got)} MB`);
+  let lastByte = performance.now();
+  const stall = setInterval(() => {
+    const quiet = (performance.now() - lastByte) / 1000;
+    if (quiet > 15) note(`The download has stalled at ${mb(whole ? got / whole * wire : got)} MB for ${Math.round(quiet)} s: the network is slow or the car is busy. It carries on by itself; reload if it doesn't move.`);
+  }, 1000);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      lastByte = performance.now();
+      const fraction = whole ? Math.min(1, got / whole) : null;
+      const on = fraction == null ? got : fraction * wire;
+      show(`Downloading the app (${mb(on)} of ${mb(wire)} MB)`, fraction);
+      say(`LOADING the views (${gl}): ${mb(on)} of ${mb(wire)} MB`);
+    }
+  } finally {
+    clearInterval(stall);
+    note("");
   }
   return new Blob(parts).arrayBuffer();
 }
 
+async function manifestOrWait() {
+  for (let tries = 1; ; tries++) {
+    try {
+      const answer = await fetch("manifest.json", { cache: "no-cache" });
+      if (answer.status === 404) {
+        error("The views aren't built on this computer.",
+          "manifest.json is missing: run pixi run web-views (on a laptop), and start aav_web with --views DIR.",
+          [["Reload", reload]]);
+        return null;
+      }
+      if (!answer.ok) throw new Error(answer.status + " " + answer.statusText);
+      $("loading-error").replaceChildren();
+      return await answer.json();
+    } catch (e) {
+      error("The car's page isn't answering.",
+        `(${e.message || e}) Is this computer on the car's network, and is aav_web running? Trying again every 5 s (${tries} so far).`,
+        [["Reload", reload]]);
+      await new Promise(r => setTimeout(r, 5000));
+    }
+  }
+}
+
 async function main() {
-  const manifest = await (await fetch("manifest.json", { cache: "no-cache" })).json();
+  step("s-app");
+  const manifest = await manifestOrWait();
+  if (!manifest) return;
   let why;
+  show("Checking this computer's graphics card...", null);
   [gl, why] = await pick(manifest);
   const build = manifest.builds[gl];
   if (!build) {
-    say("THE VIEWS STOPPED: no " + gl + " build in manifest.json (pixi run web-views)");
+    error("No " + gl + " build here.", "manifest.json names none: run pixi run web-views.", [["Reload", reload]]);
     return;
   }
   window.aavWhy = why;
-  const [glue, bytes] = await Promise.all([import("./" + build.js), download(build)]);
+  if (gl === "webgl2" && why) note("Using the simpler build (WebGL2): " + why + ".");
+  show(`Downloading the app (${NAME[gl]})...`, 0,
+    `Next: start it on this computer's graphics card, then the campus (about 25 MB). Both are kept for next time.`);
+  let glue, bytes;
+  try {
+    [glue, bytes] = await Promise.all([import("./" + build.js), download(build)]);
+  } catch (e) {
+    error("The app's download failed.", `${e.message || e}. The network dropped or the car's page restarted: reload to try again.`, [["Reload", reload]]);
+    say("THE VIEWS STOPPED: " + e);
+    return;
+  }
+  step("s-start");
+  show(`Starting the app (${NAME[gl]}): getting it ready for this computer's graphics card...`, null,
+    "Next: the campus (about 25 MB the first time, then kept).");
   say(`STARTING the views (${gl})`);
-  timer = setTimeout(() => fallBack("nothing drawn 10 s after the download"), 10000);
+  watchStart();
   try {
     await glue.default({ module_or_path: bytes });
   } catch (e) {
@@ -120,7 +380,10 @@ async function main() {
   }
 }
 
-main().catch(e => say("THE VIEWS STOPPED: " + e));
+main().catch(e => {
+  say("THE VIEWS STOPPED: " + e);
+  error("The views stopped while loading.", String(e) + ". Reload to try again.", [["Reload", reload]]);
+});
 </script>
 </body>
 </html>

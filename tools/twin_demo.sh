@@ -76,6 +76,10 @@ if [ ! -f "$dist/index.html" ]; then
   pixi run web-views
 fi
 
+# The campus files gzipped once (missing or old .gz only; a few seconds the first time):
+# aav_web sends them as they are, and the views' loading screen knows their sizes.
+python3 tools/views_assets.py maps/campus || true
+
 folder=$(mktemp -d "${TMPDIR:-/tmp}/aav-twin-demo.XXXXXX")
 set -m                        # each background job in its own process group
 pids=()                       # the cars (virtual_cars.py), the world sim, the views
@@ -169,8 +173,9 @@ sleep 4
 
 pages=$(grep ' on domain ' "$folder/virtualcars.log" | sed -E 's|.*(http://127.0.0.1:[0-9]+).*|\1|')
 if [ -z "${AAV_NO_OPEN:-}" ] && command -v open > /dev/null; then
+  # The views last, so theirs is the tab in front: a tab behind draws nothing (5 Dec).
   # shellcheck disable=SC2086  # one page a word
-  open "http://127.0.0.1:$views_port/views/" $pages
+  open $pages "http://127.0.0.1:$views_port/views/"
 else
   echo "twin-demo: open http://127.0.0.1:$views_port/views/ and each car's page in a browser:" $pages
 fi

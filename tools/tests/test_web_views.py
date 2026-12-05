@@ -70,15 +70,31 @@ def test_the_loader_reads_the_manifest_and_falls_back():
     # No build's file name is fixed: the manifest names them.
     assert 'manifest.json' in page and 'aav_web_views.js' not in page
     assert 'navigator.gpu' in page and 'requestAdapter' in page
-    for name in ('window.aavStarted', 'window.aavFailed', 'sessionStorage', '10000',
+    for name in ('window.aavStarted', 'window.aavFailed', 'sessionStorage', 'START_LIMIT_S',
                  'module_or_path', 'Using exceptions for control flow'):
         assert name in page, name
+
+
+def test_the_loading_screen_says_what_happens():
+    page = (APP / 'index.html').read_text()
+    # From the first byte, before the app: the card, its three steps and a bar.
+    for part in ('id="loading"', 'id="s-app"', 'id="s-start"', 'id="s-campus"',
+                 'id="loading-step"', 'id="bar"', 'id="loading-next"', 'id="loading-error"'):
+        assert part in page, part
+    # The app's progress, the first frame's watch only while the tab is seen, Safari's
+    # WebGPU checked before it is picked, and plain words when the page isn't answering.
+    for part in ('window.aavProgress', 'visibilityState', 'getCompilationInfo',
+                 "The car's page isn't answering", 'content-length'):
+        assert part in page, part
 
 
 def test_the_app_calls_the_loader():
     overlay = (APP / 'src' / 'overlay.rs').read_text()
     assert '"aavStarted"' in overlay and '"aavFailed"' in overlay
     assert 'set_hook' in overlay, 'a panic hands the loader aavFailed'
+    assert 'RenderErrorHandler' in overlay, 'a GPU error hands the loader aavFailed'
+    scene = (APP / 'src' / 'scene.rs').read_text()
+    assert '"aavProgress"' in scene, 'the campus load goes to the loading screen'
 
 
 def test_the_build_never_runs_on_the_car():

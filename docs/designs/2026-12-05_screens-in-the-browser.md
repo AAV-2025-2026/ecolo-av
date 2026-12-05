@@ -249,16 +249,18 @@ Hashing the folder, not the files, keeps wasm-bindgen's own file names.
 **The loader** (`index.html`; decided 4 Dec):
 
 ```text
-  manifest = fetch("manifest.json", no-cache)
+  manifest = fetch("manifest.json", no-cache)        (no answer: "the car's page isn't answering", again every 5 s)
   gl = ?gl= in the URL, or sessionStorage "gl"
-  if not gl: gl = (navigator.gpu && await navigator.gpu.requestAdapter()) ? "webgpu" : "webgl2"
-  wasm = fetch(manifest.builds[gl].wasm) to its end      (status: "LOADING 12.1 / 14.0 MB")
-  start a 10 s timer                                      (counts from the download's end)
+  if not gl: gl = webgpu if an adapter AND a test shader with a texture in a `let` compiles, else webgl2
+  wasm = fetch(manifest.builds[gl].wasm) to its end      (the card: "Downloading the app (3.0 of 7.2 MB)")
   init({ module_or_path: wasm }) from import(manifest.builds[gl].js)
-  the app calls aavStarted(gl) once its first frame draws  → timer off, status "WebGPU" or "WebGL2"
-  the app panics (aavFailed), or the timer ends, on webgpu → sessionStorage gl=webgl2, reload
-  on webgl2 → the status line says why it stopped
+  watch: 30 s of this tab being SEEN (a tab behind another one waits, and says so)
+  the app calls aavStarted(gl) once its first frame draws  → watch off
+  the app panics or hits a GPU error (aavFailed), or the watch ends, on webgpu → sessionStorage gl=webgl2, reload
+  on webgl2 → the card says why it stopped, and what to try
 ```
+
+(Changed 5 Dec, after Ben's black screen in Safari: [the loading screen](#the-loading-screen-5-dec-later).)
 
 * `aavStarted` is called from a Bevy system after the second frame (the first has been shown).
 * On wasm the renderer starts after the app, so the sky choice (Atmosphere or skybox) runs in a
@@ -957,6 +959,46 @@ and 55 fps tilted in its speed test; not yet seen by eye (the screen was locked)
 
 ---
 
+### The loading screen (5 Dec, later)
+
+Ben, 5 Dec (`pixi run twin-demo --cars 4`, Safari, the Mac busy): "I just got a black screen.
+I didn't wait very long for it to load."
+
+**Why it was black** (reproduced with WebKit off screen, `~/aav-tests/2026-12-views-loading/`):
+
+| Cause | Seen | Now |
+|---|---|---|
+| Safari's WebGPU refuses Bevy's PBR shader (`let texture = ...`: "'texture_2d<f32>' cannot be used as the type of a 'let'"); Bevy's default answer to a GPU error is to quit without a word, after the first frame, so the loader's timer was already off | WebGPU build: "STARTING" forever, a black canvas | the loader compiles a tiny shader with a texture in a `let` before it picks: Safari goes straight to WebGL2. A GPU error now calls `aavFailed` (`overlay.rs`) |
+| twin-demo opened the views first, then the cars' pages: the views' tab was behind, where a browser draws nothing; the 10 s timer still ran | WebGPU, then WebGL2, then "THE VIEWS STOPPED: nothing drawn 10 s after the download" | the watch counts only while the tab is seen (30 s); twin-demo opens the views last, in front |
+| the download (7 MB) and the campus (25 MB) showed a near-black canvas and one small status line; the campus drew in the world file's order, the lawn's 4 MB first | 15 s before anything at 20 Mbit/s | a loading card from the first byte, over a sky-coloured page; the roads first |
+| WebKit ended the page at about 1 GB, 30 s in (its memory limit; the off-screen test's app, not Safari itself) | WebGL2 build, the campus in, then a reload | each shape's files let go once drawn; the files asked for six at a time, none while 96 MB wait to be drawn; aav_web sends `.gz` made once. Since then one 64 s WebKit run, four cars beside it, kept its page |
+
+**The card** (`index.html`, plain HTML before the app): three steps (download the app, start
+it, load the campus), the one now in bold, a bar and "Next: ...". The app sends the campus's
+progress (`aavProgress`, from `world_view::loading`): "Loading the campus: the buildings (7.7
+of 24.6 MB)". Once the roads are drawn the card moves to the world view's corner; once all is
+in, it goes. Errors in plain words, with a button: the car's page isn't answering (tried
+again every 5 s), WebGPU failed (switching to the simpler build), the views stopped (reload;
+the console), no campus served. At night over Carleton a line says why the world is dark.
+
+**The order** (`world_view::loading::Group`): the roads, the water, the buildings, the lawns,
+the fences, the trees; each mesh asked for beside its picture, each shape drawn as soon as its
+own files are in.
+
+**Lighter**: `tools/views_assets.py` gzips the campus's text files once (226.6 MB to 17.8 MB;
+run by `campus_world.py` and `twin_demo.sh`); aav_web sends the `.gz` as it is and lists each
+file's size on the wire in `/views/assets/sizes.json` (the card's "of 24.6 MB").
+
+| Time to (s) | Before | After |
+|---|---|---|
+| cold, no throttle: anything drawn / all drawn | 4.3 / 8.2 | 1.5 (roads 2.1) / 5.3 |
+| cold, 20 Mbit/s: the roads / all | 14.7 / 17.0 | 7.0 / 16.3 |
+| cold, 20 Mbit/s, four cars running: the roads / all | 15.0 / 17.6 | 7.4 / 16.7 |
+| a black canvas | 0 to 3.6 (the download) | never: the card over a sky from the first byte |
+
+Headless Chromium (Playwright), a fresh profile each, on Ben's M4 Max; "four cars" =
+`twin-demo --cars 4` running beside it. Safari itself, on screen: Ben's eyes.
+
 ## Alternatives Considered
 
 | Option | Why not |
@@ -980,7 +1022,7 @@ and 55 fps tilted in its speed test; not yet seen by eye (the screen was locked)
 
 | Risk | What goes wrong | Mitigation | Step |
 |---|---|---|---|
-| WebGPU missing or broken in a browser | a blank page | the loader's fallback after `aavFailed` or 10 s from the download's end; `?gl=webgl2` | 0, 1 |
+| WebGPU missing or broken in a browser | a blank page | the loader's test shader before it picks; the fallback after `aavFailed` (a panic or a GPU error) or 30 s of the tab seen; `?gl=webgl2` | 0, 1 |
 | The page opened over plain HTTP | WebGL2 only | HTTPS with the team certificate; the status line says "WebGL2: not a secure page" | 1 |
 | The certificate expires or a MacBook doesn't trust it | a browser warning | `pixi run tls` remakes it; `docs/try-the-car.md` gives the steps | 1 |
 | Bundle too big with egui, text, Atmosphere | slow first load | measured first; brotli; cached once; CI warns (DQ2) | 0 |

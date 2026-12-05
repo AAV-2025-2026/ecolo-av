@@ -27,7 +27,7 @@
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes`; publishes nothing |
-//! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`, gzipped) |
+//! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
@@ -324,6 +324,43 @@ fn views_cache(path: &str) -> &'static str {
 /// How long a browser keeps the campus model's files: they change only with a new map.
 const ASSETS_CACHE: &str = "public, max-age=86400";
 
+/// The campus files the loading screen counts (`/views/assets/sizes.json`): the folder's
+/// own files and those in these, one level down (not the chunks: they come near the car).
+const SIZED_FOLDERS: [&str; 2] = ["meshes", "textures"];
+
+/// Each campus file's size on the wire, for the views' loading screen: its `.gz`'s when
+/// `tools/views_assets.py` made one (then it is sent as it is), else its own. JSON:
+/// `{"version": 1, "packed": N, "files": {"meshes/road.obj": 690123, ...}}`, `packed`
+/// the number with a `.gz`.
+fn asset_sizes(dir: &std::path::Path) -> serde_json::Value {
+    let mut files = serde_json::Map::new();
+    let mut packed = 0;
+    let folders = std::iter::once(String::new()).chain(SIZED_FOLDERS.map(|f| format!("{f}/")));
+    for prefix in folders {
+        let Ok(entries) = std::fs::read_dir(dir.join(&prefix)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".gz") || name.starts_with('.') || !path.is_file() {
+                continue;
+            }
+            let gz = std::fs::metadata(path.with_file_name(format!("{name}.gz")));
+            let size = match (&gz, entry.metadata()) {
+                (Ok(gz), _) => {
+                    packed += 1;
+                    gz.len()
+                }
+                (Err(_), Ok(raw)) => raw.len(),
+                (Err(_), Err(_)) => continue,
+            };
+            files.insert(format!("{prefix}{name}"), size.into());
+        }
+    }
+    serde_json::json!({ "version": 1, "packed": packed, "files": files })
+}
+
 /// `/ws/views`, `/views/` and `/views/assets/`; nothing without `--views`.
 fn views_routes(views: Option<ViewsServe>, stop: Arc<AtomicBool>) -> axum::Router {
     use axum::{
@@ -389,13 +426,27 @@ fn views_routes(views: Option<ViewsServe>, stop: Arc<AtomicBool>) -> axum::Route
                 )),
         );
     if let Some(assets) = &v.assets {
-        router = router.nest_service(
-            "/views/assets",
-            tower::ServiceBuilder::new()
-                .layer(cache(ASSETS_CACHE))
-                .layer(CompressionLayer::new().gzip(true))
-                .service(ServeDir::new(assets)),
-        );
+        // Each file's .gz when tools/views_assets.py made one (sent as it is), else the
+        // file gzipped as it goes; and the sizes for the loading screen, read each time.
+        let dir = assets.clone();
+        let sizes = get(move || {
+            let dir = dir.clone();
+            async move {
+                let sizes = tokio::task::spawn_blocking(move || asset_sizes(&dir))
+                    .await
+                    .unwrap_or_default();
+                ([(header::CACHE_CONTROL, VIEWS_CACHE)], axum::Json(sizes))
+            }
+        });
+        router = router
+            .route("/views/assets/sizes.json", sizes)
+            .nest_service(
+                "/views/assets",
+                tower::ServiceBuilder::new()
+                    .layer(cache(ASSETS_CACHE))
+                    .layer(CompressionLayer::new().gzip(true))
+                    .service(ServeDir::new(assets).precompressed_gzip()),
+            );
     }
     router
 }
@@ -1134,6 +1185,18 @@ mod tests {
         std::fs::write(wasm.with_extension("wasm.gz"), b"gzip").expect("written");
         std::fs::write(dir.join("assets-src/chunks.yaml"), "size: 64\n".repeat(100))
             .expect("written");
+        // A mesh with its .gz beside it (tools/views_assets.py), and a picture without.
+        std::fs::create_dir_all(dir.join("assets-src/meshes")).expect("a folder");
+        std::fs::write(
+            dir.join("assets-src/meshes/road.obj"),
+            "v 0 0 0\n".repeat(100),
+        )
+        .expect("written");
+        std::fs::write(
+            dir.join("assets-src/meshes/road.obj.gz"),
+            b"made on the laptop",
+        )
+        .expect("written");
         dir
     }
 
@@ -1215,7 +1278,25 @@ mod tests {
         assert_eq!(code, 200);
         assert_eq!(headers["cache-control"], ASSETS_CACHE);
         assert_eq!(headers["content-encoding"], "gzip");
-        assert_eq!(ask(router, "/views/assets/nothing.pgm", &[]).0, 404);
+        assert_eq!(ask(router.clone(), "/views/assets/nothing.pgm", &[]).0, 404);
+        // A mesh's .gz is sent as it is (its length known), not gzipped again.
+        let (code, headers) = ask(
+            router.clone(),
+            "/views/assets/meshes/road.obj",
+            &[("accept-encoding", "gzip")],
+        );
+        assert_eq!(code, 200);
+        assert_eq!(headers["content-encoding"], "gzip");
+        assert_eq!(headers["content-length"], "18");
+        // The sizes for the loading screen: the .gz's when there is one.
+        let (code, headers) = ask(router, "/views/assets/sizes.json", &[]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["cache-control"], VIEWS_CACHE);
+        let sizes = asset_sizes(&dir.join("assets-src"));
+        assert_eq!(sizes["files"]["meshes/road.obj"], 18);
+        assert_eq!(sizes["files"]["chunks.yaml"], 900);
+        assert_eq!(sizes["packed"], 1);
+        assert!(sizes["files"].get("meshes/road.obj.gz").is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 

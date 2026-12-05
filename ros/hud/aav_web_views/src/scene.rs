@@ -13,8 +13,11 @@
 //! | bumps (normal maps) | made from the pictures; the campus's own with `#bumps` (33 MB more) | the same |
 //!
 //! One shape is drawn a frame (a mesh's OBJ is parsed then), so a big one costs one
-//! slow frame, not a frozen page. The lawn and the Christmas lights come once every shape
-//! is in; then the files are let go.
+//! slow frame, not a frozen page: the first whose files are in, in the load order
+//! (`world_view::loading`: the roads first, the trees last), so the ground shows while the
+//! rest still comes. The lawn and the Christmas lights come once every shape is in; then
+//! the files are let go. How far it has got goes to the page's loading screen
+//! (`aavProgress`, four times a second until done).
 
 use bevy::{camera::visibility::RenderLayers, prelude::*};
 use camera_core::{Graphics, Rgb, Season, SeasonChoice, SimWorld, Sky};
@@ -31,8 +34,6 @@ pub struct Scene {
     /// numbers (before `campus.sdf` comes, a stand-in's).
     light: Vec<Entity>,
     lit_by_campus: bool,
-    /// The shapes drawn or left out, by index.
-    done: usize,
     /// The lawn and the Christmas lights, once every shape is in.
     finished: bool,
     /// The road paint drawn (or none came).
@@ -58,7 +59,7 @@ impl Plugin for ScenePlugin {
         })
         .add_plugins(world_look::WaterPlugin)
         .add_plugins(world_look::FacadePlugin)
-        .add_systems(Update, (sync_scene, twinkle));
+        .add_systems(Update, (sync_scene, twinkle, report));
         #[cfg(feature = "webgpu")]
         if overlay::page_value("grass").as_deref() != Some("off") {
             app.add_plugins(world_look::grass::plugins(
@@ -146,12 +147,14 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         world_look::markings::spawn(world, markings, &RenderLayers::layer(MODEL), Some(root));
     }
     scene.painted = true;
-    // One shape a frame, in the world file's order, once its files are in.
-    if let Some(shape) = campus.shapes.get(scene.done) {
-        if !model.shape_ready(shape) {
-            return;
-        }
-        scene.done += 1;
+    // One shape a frame: the first in the load order whose files are in.
+    let ready = model
+        .load_order()
+        .into_iter()
+        .find(|&i| !model.drawn.contains(&i) && model.shape_ready(&campus.shapes[i]));
+    if let Some(i) = ready {
+        let shape = &campus.shapes[i];
+        model.drawn.insert(i);
         if model.shape_missing(shape) {
             scene.left_out += 1;
             return;
@@ -177,9 +180,15 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
                 model.errors.push(e.to_string());
             }
         }
+        // The files no shape still needs go at once, not at the end: the browser's memory
+        // (Safari ended the page at 1 GB, 5 Dec). The lawn's and the lights' meshes stay.
+        let season = scene.season;
+        for path in model.files_done_with(&model.drawn, |s| read_at_the_end(s, season)) {
+            model.scene_files.remove(&path);
+        }
         return;
     }
-    if scene.finished {
+    if model.drawn.len() < campus.shapes.len() || scene.finished {
         return;
     }
     scene.finished = true;
@@ -220,6 +229,18 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
     model.scene_files.clear();
 }
 
+/// Whether a shape's mesh is read again once every shape is drawn: the lawn reads every
+/// mesh it grows on or keeps clear of (WebGPU, grass on); the Christmas lights the trees'
+/// crowns and the kerbs (`world_look::christmas`).
+fn read_at_the_end(shape: &camera_core::Shape, season: Season) -> bool {
+    use camera_core::lawn::Role;
+    let lawn = cfg!(feature = "webgpu") && overlay::page_value("grass").as_deref() != Some("off");
+    let christmas = season == Season::Christmas
+        && (Role::of(&shape.name, &shape.look) == Role::Skip
+            || camera_core::winter::is_kerb(&shape.name));
+    lawn || christmas
+}
+
 /// The grass blades over the lawn (WebGPU: bevy_grass's compute shaders). Cells of 1 m,
 /// not Ravensim's 0.5 m: a quarter of the memory and the time in a browser.
 #[cfg(feature = "webgpu")]
@@ -241,6 +262,27 @@ fn lawn(
         Ok(None) => {}
         Err(e) => errors.push(e.to_string()),
     }
+}
+
+/// How far the campus has loaded, to the page's loading screen: four times a second until
+/// it is all in (or no campus is served), then once more.
+fn report(
+    model: Res<Model>,
+    scene: Res<Scene>,
+    time: Res<Time<Real>>,
+    mut last: Local<Option<f64>>,
+    mut over: Local<bool>,
+) {
+    let now = time.elapsed_secs_f64();
+    if *over || last.is_some_and(|t| now - t < 0.25) {
+        return;
+    }
+    *last = Some(now);
+    let mut progress = model.0.progress(&model.0.drawn, scene.finished);
+    // Below civil twilight the views draw no lamps: say why the world is dark.
+    progress.night = overlay::sun_now().elevation.to_degrees() < -6.0;
+    *over = progress.done || progress.no_campus.is_some();
+    overlay::call_page("aavProgress", &progress.to_json());
 }
 
 /// The Christmas lights' slow twinkle, on the page's clock.
