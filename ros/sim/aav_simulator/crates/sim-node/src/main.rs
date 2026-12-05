@@ -362,6 +362,8 @@ fn main() -> Result<()> {
     let on_signal = halt.clone();
     ctrlc::set_handler(move || on_signal("a signal"))?;
     lifeline::watch_parent(move || halt("its parent process died"))?;
+    // The stops test waits for this line: the handlers are in place from here on.
+    eprintln!("simulator: running: stops on a signal or when its parent dies");
     let spun = executor.spin(SpinOptions::default()).first_error();
     stop.store(true, Ordering::Relaxed);
     let looped = looping

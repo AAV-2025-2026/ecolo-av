@@ -55,11 +55,12 @@ fn running(pid: u32) -> bool {
     signal(pid, "0")
 }
 
-/// Wait until the simulator has read its world: its handlers are in place by then.
+/// Wait until the simulator's signal and parent handlers are in place (its "running" line;
+/// its world is read well before them, and a signal then killed it outright).
 fn wait_ready(log: &Path) {
     let start = Instant::now();
     while start.elapsed() < STARTS_WITHIN {
-        if fs::read_to_string(log).is_ok_and(|text| text.contains("[simulator]: world ")) {
+        if fs::read_to_string(log).is_ok_and(|text| text.contains("simulator: running: stops on")) {
             return;
         }
         thread::sleep(Duration::from_millis(100));
