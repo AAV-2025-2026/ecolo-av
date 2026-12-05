@@ -824,6 +824,49 @@ twinkle group, the colours in the mesh, drawn within 150 m; bare limbs and banks
 Pictures: `~/aav-tests/2026-12-campus-ground/` (`OPEN-ME.md`). The page also takes
 `#at=X,Y,DEG`: a still camera 1.6 m up there (`height=` changes it), close to a road.
 
+### The water (5 Dec, later)
+
+Ben: "There is also water on either side of the campus that would look nice. It's like a V,
+it has some going across river road and some across the highway going a different
+direction." The Rideau Canal (west, to Dow's Lake) and the Rideau River (south and east,
+under Bronson Avenue's and Riverside Drive's bridges). Shared by Ravensim's pretty pictures
+and the browser (`world-look` `water.rs`, `water.wesl`); the world in `tools/campus_world.py`
+([the campus](../campus.md)).
+
+| Season | River | Canal, Dow's Lake | Ponds |
+|---|---|---|---|
+| summer | ripples that flow, the sky by Fresnel, the sun's glint | the same, calmer | calmer |
+| Christmas | ice 4 to 16 m out from each bank, under snow; a grey rim of new ice; dark open water | frozen across: a polished skating surface (the Skateway), skate marks, snow patches, snow banked at the edges | under snow |
+
+| Part | How | Where |
+|---|---|---|
+| the shapes | the river comes whole from Overpass (the map's box had 4 of its 123 ways) | `get_carla_osm.sh --water` |
+| the surface | one sheet 1 m down, under all the land; stone banks to the grass | `campus_world.py` |
+| bank and kind | a 2 m picture over the water: red, metres from a bank; green, river, canal or pond; where it lies in a PNG text chunk (77 KB) | `textures/water_map.png`, `camera-core` `water.rs` |
+| the look | Bevy's `StandardMaterial` extended (`ExtendedMaterial`): our fragment shader sets the normal, colour and roughness, then Bevy lights it; the sky added by Fresnel | `world-look` `water.rs`, `water.wesl` |
+| ripples | four waves and drifting noise, warped so they never line up; each fades before a pixel covers a quarter of it, so far water doesn't shimmer | `water.wesl` |
+
+**Reflections: the choice.** Options: Bevy's screen-space reflections (deferred rendering
+only: not on WebGL2, and a second pipeline), a mirrored camera under the water (the campus
+drawn twice: WebGL2 was at 30 fps with the campus once), or **the sky's colour along each
+reflected ray, by Schlick's Fresnel** (no extra pass). Chosen: the last. The water shows the
+sky (whiter at the horizon) as bright as the ambient light, and the sun's glint from Bevy's
+own lighting; not the trees or buildings.
+
+**Checked 5 Dec**, headless Chrome on an M4 Max, the campus:
+
+| Check | Before | After |
+|---|---|---|
+| bundle, brotli | WebGPU 7.07 MB, WebGL2 7.31 MB | WebGPU 7.10 MB, WebGL2 7.35 MB |
+| campus files, gzip, first load | 23.01 MB | 23.61 MB (banks 0.33 MB, the water map 0.08 MB, more grass past the box) |
+| WebGPU, demo orbit, Christmas: mean fps (p95) | 60.0 (18.5 ms) | 60.0 (18.7 ms) |
+| WebGL2, demo orbit, Christmas | 60.0 (18.7 ms) | 60.0 (18.7 ms) |
+| WebGPU / WebGL2, over the river by the bridge, summer and Christmas | | 60.0 / 60.0 |
+| Ravensim, `sim_cameras --graphics simple`, 3 places (road, lot P4, Bronson's bridge) x 4 cameras, summer and Christmas | | the same as before, pixel for pixel |
+| the campus's costmap (`campus.pgm`) | | the same, cell for cell |
+
+Pictures: `~/aav-tests/2026-12-campus-water/` (`OPEN-ME.md`).
+
 ---
 
 ## Alternatives Considered

@@ -67,6 +67,8 @@ from ndt_map import write_pcd  # noqa: E402, I100
 
 NAVSAT = ROOT / 'ros' / 'localization' / 'aav_localization' / 'config' / 'navsat.yaml'
 OSM = ROOT / 'maps' / 'carla' / 'carleton.osm'
+# The water round the campus, each shape whole (tools/get_carla_osm.sh --water).
+WATER_OSM = ROOT / 'maps' / 'carla' / 'carleton-water.osm'
 OUT = ROOT / 'maps' / 'campus'
 NDT_OUT = ROOT / 'maps' / 'ndt' / 'campus'
 
@@ -94,6 +96,17 @@ LOT_Z, ROAD_Z, PAINT_Z = -0.03, -0.01, -0.005
 GRASS_Z, PATH_Z, KERB_TOP_Z = KERB_HEIGHT, KERB_HEIGHT + 0.004, KERB_HEIGHT + 0.006
 # What the raised ground is, cell by cell.
 PAVEMENT, GRASS, GREEN_AREA, WATER_AREA = 0, 1, 2, 3
+
+# The water (Ben, 5 Dec: "water on either side of the campus ... like a V"): the Rideau
+# River and the Rideau Canal, a metre under the road, between upright banks.
+WATER_Z = -1.0         # m: the water's surface
+BANK_FOOT = -1.5       # m: the banks go on under it, so no gap shows at the waterline
+WATER_REACH = 800.0    # m past the box: the water (and the land round it) to the V's point
+OUTER_CELL = 1.0       # m: one cell of the land and water past the box
+WATER_MAP_CELL = 2.0   # m: one pixel of textures/water_map.png
+WATER_MAP_FAR = 127.5  # m: the farthest from a bank the map tells (its red at 255)
+# What the water is (the map's green): the pretty pictures freeze each its own way.
+WATER_KINDS = {'river': 85, 'canal': 170, 'pond': 255}
 
 # Width of a road with no width tag, m.
 ROAD_WIDTHS = {'trunk': 9.0, 'trunk_link': 6.0, 'primary': 9.0, 'primary_link': 6.0,
@@ -684,10 +697,147 @@ def kind_of_area(tags):
     return None
 
 
+def water_kind(tags):
+    """Return what a water area is, for its look: river, canal (Dow's Lake too) or pond."""
+    water, name = tags.get('water', ''), tags.get('name', '').lower()
+    if water in ('river', 'stream', 'rapids') or tags.get('waterway') == 'riverbank' \
+            or 'river' in name:
+        return 'river'
+    if water in ('canal', 'lock', 'lake') or 'canal' in name:
+        return 'canal'
+    return 'pond'
+
+
+def bounds_of(ring):
+    """Return a ring's (west, south, east, north)."""
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def overlaps(a, b):
+    """Return True if two (west, south, east, north) boxes overlap."""
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+def grown(box, by):
+    """Return a (west, south, east, north) box grown by `by` metres each side."""
+    return (box[0] - by, box[1] - by, box[2] + by, box[3] + by)
+
+
+def water_mask(areas, grid, value=1, kinds=None):
+    """
+    Paint water areas (their islands left out) on a grid's picture, returned as uint8.
+
+    kinds: paint each area its WATER_KINDS value instead of `value`; ponds first, then
+    canals, then rivers on top.
+    """
+    mask = np.zeros_like(grid.free)
+    order = sorted(areas, key=lambda a: -WATER_KINDS[water_kind(a.tags)]) if kinds else areas
+    for area in order:
+        paint = WATER_KINDS[water_kind(area.tags)] if kinds else value
+        cv2.fillPoly(mask, [grid.pixels(open_ring(simplify(area.ring)))], paint)
+        for hole in area.holes:
+            cv2.fillPoly(mask, [grid.pixels(open_ring(simplify(hole)))], 0)
+    return mask
+
+
+def bank_lines(mask, grid, keep, tolerance):
+    """
+    Return the edges of a water mask as open lines (m), only where keep(x, y) is True.
+
+    The mask is padded with its own edge first, so water running off the picture gets no
+    bank along the edge. Lines are straightened to within `tolerance` metres.
+    """
+    pad = 4
+    padded = cv2.copyMakeBorder(mask, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+    found, _ = cv2.findContours(padded, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    lines = []
+    for contour in found:
+        cells = contour.reshape(-1, 2).astype(np.float64) - pad
+        xs = grid.west + (cells[:, 0] + 0.5) * grid.cell
+        ys = grid.south + (grid.height - 1 - cells[:, 1] + 0.5) * grid.cell
+        kept = np.array([keep(x, y) for x, y in zip(xs, ys)])
+        if not kept.any():
+            continue
+        # Start where the edge is dropped (if anywhere), so every run is whole.
+        start = int(np.argmin(kept)) if not kept.all() else 0
+        order = np.roll(np.arange(len(xs)), -start)
+        runs, run = [], []
+        for i in order:
+            if kept[i]:
+                run.append((xs[i], ys[i]))
+            elif run:
+                runs.append(run)
+                run = []
+        if run:
+            runs.append(run + ([run[0]] if kept.all() else []))
+        for run in runs:
+            if len(run) < 2:
+                continue
+            fewer = cv2.approxPolyDP(np.asarray(run, dtype=np.float32).reshape(-1, 1, 2),
+                                     tolerance, False).reshape(-1, 2)
+            lines.append([(float(x), float(y)) for x, y in fewer])
+    return lines
+
+
+def add_banks(mesh, lines, top):
+    """Add an upright bank along each line, from under the water up to `top`, both faces."""
+    for points in lines:
+        along = 0.0
+        for a, b in zip(points, points[1:]):
+            mesh.wall(a, b, BANK_FOOT, top, along, (4.0, 4.0))
+            mesh.wall(b, a, BANK_FOOT, top, along, (4.0, 4.0))
+            along += math.dist(a, b)
+
+
+def water_map(areas, outer, inner_water, inner_grid):
+    """
+    Return the water map (an RGB picture, north up) over `outer`, for the pretty pictures.
+
+    Red: how far from the nearest bank, 2 per metre (WATER_MAP_FAR at most); green: what the
+    water is (WATER_KINDS), spread a little onto the land so a bank's edge keeps its kind.
+    Inside the box the water is the grid's (its bridges are land); past it, the shapes'.
+    """
+    fine = Grid(outer, OUTER_CELL)
+    water = water_mask(areas, fine)
+    kinds = water_mask(areas, fine, kinds=True)
+    # The box's own water, its bridges land, laid over the coarse one.
+    col0 = int(round((inner_grid.west - fine.west) / fine.cell))
+    row0 = int(round((fine.south + fine.height * fine.cell
+                      - (inner_grid.south + inner_grid.height * inner_grid.cell)) / fine.cell))
+    w = int(round(inner_grid.width * inner_grid.cell / fine.cell))
+    h = int(round(inner_grid.height * inner_grid.cell / fine.cell))
+    inner = cv2.resize(inner_water.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
+    water[row0:row0 + h, col0:col0 + w] = (inner > 0.5).astype(np.uint8)
+    distance = cv2.distanceTransform(water, cv2.DIST_L2, 5) * fine.cell
+    kinds = cv2.dilate(kinds, np.ones((3, 3), np.uint8), iterations=4)
+    step = int(round(WATER_MAP_CELL / fine.cell))
+    size = (fine.width // step, fine.height // step)
+    red = cv2.resize(np.clip(distance * 255.0 / WATER_MAP_FAR, 0, 255).astype(np.float32),
+                     size, interpolation=cv2.INTER_AREA)
+    green = cv2.resize(kinds, size, interpolation=cv2.INTER_NEAREST)
+    picture = np.zeros((size[1], size[0], 3), dtype=np.uint8)
+    picture[..., 0] = np.round(red).astype(np.uint8)
+    picture[..., 1] = green
+    return picture
+
+
+def save_water_map(picture, outer, path):
+    """
+    Write the water map as a PNG, its place in a text chunk the pictures read.
+
+    aav-water: "west south metres-per-pixel" of its bottom-left corner (camera_core::water).
+    """
+    from PIL import PngImagePlugin
+    info = PngImagePlugin.PngInfo()
+    info.add_text('aav-water', f'{outer[0]:.3f} {outer[1]:.3f} {WATER_MAP_CELL:.3f}')
+    Image.fromarray(picture).save(path, pnginfo=info, optimize=True)
+
+
 def build(campus, box):
     """Turn a Campus into meshes, Nav2's grid, NDT's guessed shapes and the painted roads."""
-    names = ['grass', 'green', 'water', 'lot', 'path', 'road', 'paint', 'edge', 'rail', 'kerb',
-             'brick', 'stone', 'roof', 'fence', 'bark', 'leaves']
+    names = ['grass', 'green', 'water', 'bank', 'lot', 'path', 'road', 'paint', 'edge', 'rail',
+             'kerb', 'brick', 'stone', 'roof', 'fence', 'bark', 'leaves']
     meshes = {name: Mesh() for name in names}
     solids = Mesh()
     grid = Grid(box)
@@ -700,9 +850,14 @@ def build(campus, box):
               'fences': 0, 'greens': 0, 'water': 0, 'unknown_height': 0}
 
     by_kind = {'lot': [], 'building': [], 'wood': [], 'green': [], 'water': []}
+    outer = grown(box, WATER_REACH)
     for area in campus.areas:
         kind = kind_of_area(area.tags)
-        if kind and in_box(centroid(area.ring), box):
+        if kind == 'water':
+            # Water past the box too: the river and the canal run on round the campus.
+            if overlaps(bounds_of(area.ring), outer):
+                by_kind[kind].append(area)
+        elif kind and in_box(centroid(area.ring), box):
             by_kind[kind].append(area)
 
     # Roads and lots first: kerbs need to know what's drivable.
@@ -769,15 +924,16 @@ def build(campus, box):
     for area in by_kind['green'] + by_kind['wood']:
         cv2.fillPoly(surface, [grid.pixels(open_ring(simplify(area.ring)))], GREEN_AREA)
         report['greens'] += 1
-    for area in by_kind['water']:
-        ring = simplify(area.ring)
-        cv2.fillPoly(surface, [grid.pixels(open_ring(ring))], WATER_AREA)
-        grid.fill(ring, 0)
-        report['water'] += 1
+    # The water: a metre down between its banks. A road over it is a bridge, and stays
+    # drivable; the water never is (the grid starts blocked, and only roads open it).
+    water = water_mask(by_kind['water'], grid) & (pavement == 0)
+    report['water'] = len(by_kind['water'])
+    surface[water > 0] = WATER_AREA
     surface[pavement > 0] = PAVEMENT
     raised_ground(meshes['grass'], surface, GRASS, grid, GRASS_Z, 6.0)
     raised_ground(meshes['green'], surface, GREEN_AREA, grid, GRASS_Z, 6.0)
-    raised_ground(meshes['water'], surface, WATER_AREA, grid, GRASS_Z, 8.0)
+    inside = (lambda x, y: in_box((x, y), box))
+    add_banks(meshes['bank'], bank_lines(water, grid, inside, 0.5), GRASS_Z)
     wood_trees = []
     for area in by_kind['wood']:
         wood_trees += scatter(simplify(area.ring), rng)
@@ -836,18 +992,43 @@ def build(campus, box):
     report['trees'] = len(trees)
     report['kerbs_m'] = round(report['kerbs_m'])
 
-    # Past the box, plain raised grass to the horizon.
-    west, south, east, north = box
-    # Under it all, pavement: where a road's edge and a kerb's don't quite meet, no sky shows.
-    meshes['lot'].flat([(west, south), (east, south), (east, north), (west, north)],
-                       UNDER_Z, tile=8.0)
+    # Under it all but the water, pavement: where a road's edge and a kerb's don't quite
+    # meet, no sky shows. In 2 m squares wholly on land: the banks hide what's between.
+    step = int(round(2.0 / grid.cell))
+    rows, cols = grid.height // step, grid.width // step
+    dry = (water[:rows * step, :cols * step].reshape(rows, step, cols, step).max(axis=(1, 3))
+           == 0)
+    under = Grid(box, grid.cell * step)
+    under.height, under.width = rows, cols
+    under.south = box[3] - rows * under.cell
+    raised_ground(meshes['lot'], dry.astype(np.uint8), 1, under, UNDER_Z, 8.0)
+
+    # Past the box, raised grass, with the river and the canal let into it for WATER_REACH;
+    # then plain grass to the horizon.
+    far_land = Grid(outer, OUTER_CELL)
+    far_water = water_mask(by_kind['water'], far_land)
+    land = (far_water == 0).astype(np.uint8)
+    col0 = int(round((box[0] - outer[0]) / OUTER_CELL))
+    row0 = int(round((outer[3] - box[3]) / OUTER_CELL))
+    col1 = int(round((box[2] - outer[0]) / OUTER_CELL))
+    row1 = int(round((outer[3] - box[1]) / OUTER_CELL))
+    land[row0:row1, col0:col1] = 0
+    raised_ground(meshes['grass'], land, 1, far_land, GRASS_Z, 6.0)
+    outside = (lambda x, y: not in_box((x, y), grown(box, -0.01)))
+    add_banks(meshes['bank'], bank_lines(far_water, far_land, outside, 1.0), GRASS_Z)
+    west, south, east, north = outer
     far = 2500.0
     for ring in ([(-far, -far), (far, -far), (far, south), (-far, south)],
                  [(-far, north), (far, north), (far, far), (-far, far)],
                  [(-far, south), (west, south), (west, north), (-far, north)],
                  [(east, south), (far, south), (far, north), (east, north)]):
         meshes['grass'].flat(ring, GRASS_Z, tile=6.0)
-    return meshes, solids, grid, walls, trunks, report, by_kind['lot'], lanes
+    # The water itself: one sheet under everything, seen only where the land lets it be.
+    if by_kind['water']:
+        meshes['water'].flat([(west, south), (east, south), (east, north), (west, north)],
+                             WATER_Z, tile=8.0)
+    return (meshes, solids, grid, walls, trunks, report, by_kind['lot'], lanes,
+            (by_kind['water'], outer, water))
 
 
 def objects(walls, trunks):
@@ -984,6 +1165,19 @@ def make_textures(folder):
     ripple = blend(41, (10.0, 1.0))
     save('water', colour(ripple, (34, 66, 92), (66, 104, 132)), ripple, 3.0)
     stones = blend(51, (2.0, 1.0))
+    # The banks: grey limestone blocks, as the canal's walls (4 m a picture: courses of
+    # 0.5 m, blocks of 1 m, each a little its own shade), joints sunk.
+    rough = blend(91, (1.2, 0.6), (16.0, 0.4))
+    rows, cols = np.mgrid[0:size, 0:size]
+    course = rows // (size // 8)
+    block = (cols + (course % 2) * (size // 8)) // (size // 4)
+    shade = np.random.default_rng(93).uniform(-0.35, 0.35, (8, 5))[course, block]
+    joint = ((rows % (size // 8)) < 5) | (((cols + (course % 2) * (size // 8)) % (size // 4)) < 5)
+    stone_height = np.where(joint, -1.0, rough * 0.5 + shade * 0.3)
+    bank = colour(np.clip(rough * 0.6 + shade, -1.0, 1.0), (96, 94, 86), (168, 164, 150))
+    bank[joint] = (70, 68, 62)
+    # Half the size (128 pixels a metre is plenty on a bank): 0.4 MB less to fetch.
+    save('bank', bank[::2, ::2], stone_height[::2, ::2], 1.5)
     save('rail', colour(stones, (70, 66, 60), (140, 134, 124)), stones, 6.0)
     roof = blend(61, (1.5, 0.7), (30.0, 0.3))
     save('roof', colour(roof, (70, 70, 72), (120, 118, 114)), roof, 3.0)
@@ -1151,6 +1345,9 @@ def main():
     parser.add_argument('--osm', type=Path, default=OSM, help=f'default {OSM}')
     parser.add_argument('--out', type=Path, default=OUT, help=f'default {OUT}')
     parser.add_argument('--ndt-out', type=Path, default=NDT_OUT, help=f'default {NDT_OUT}')
+    parser.add_argument('--water-osm', type=Path, default=WATER_OSM,
+                        help=f'the water, each shape whole (default {WATER_OSM}; '
+                             'downloaded if missing)')
     parser.add_argument('--to-orin', nargs='?', const=ORIN_HOST, metavar='HOST',
                         help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model '
                              f'(default host {ORIN_HOST}); builds it first if missing')
@@ -1165,6 +1362,24 @@ def main():
     build_world(args)
 
 
+def add_whole_water(campus, path, project):
+    """
+    Put the water's whole shapes in place of the map's pieces of them.
+
+    The map's box brings only the ways inside it, so the Rideau River (one shape of 123
+    ways) never closes. tools/get_carla_osm.sh --water downloads each water shape whole;
+    without it (offline), the campus has the canal and the ponds but no river.
+    """
+    if not path.exists() and path == WATER_OSM:
+        subprocess.run([str(ROOT / 'tools' / 'get_carla_osm.sh'), '--water'], check=False)
+    if not path.exists():
+        print(f'{path}: none, so no river (tools/get_carla_osm.sh --water)')
+        return
+    whole = [a for a in read_osm(path, project).areas if kind_of_area(a.tags) == 'water']
+    shapes = {a.key.split('.')[0] for a in whole}
+    campus.areas = [a for a in campus.areas if a.key.split('.')[0] not in shapes] + whole
+
+
 def build_world(args):
     """Build maps/campus/ (or --out) from the OpenStreetMap file."""
     if not args.osm.exists():
@@ -1177,8 +1392,9 @@ def build_world(args):
         return (east, north)
 
     campus = read_osm(args.osm, project)
+    add_whole_water(campus, args.water_osm, project)
     box = box_round()
-    meshes, solids, grid, walls, trunks, report, lots, lanes = build(campus, box)
+    meshes, solids, grid, walls, trunks, report, lots, lanes, water = build(campus, box)
     # The stop lines, white, where the Lanelet2 map's are (the car stops at them), and a
     # stop sign beside each, facing the traffic (OpenStreetMap's highway=stop).
     stops = [stop for stop in campus_lanelet.stop_signs(campus_lanelet.site_roads((lat0, lon0)))
@@ -1194,6 +1410,9 @@ def build_world(args):
         triangles += len(meshes[name].vertices) // 3
     solids.write(args.out / 'meshes' / 'solids.obj')
     make_textures(args.out / 'textures')
+    if water[0]:
+        save_water_map(water_map(water[0], water[1], water[2], grid), water[1],
+                       args.out / 'textures' / 'water_map.png')
     (args.out / 'campus.sdf').write_text(world_sdf(names, (lat0, lon0),
                                                    signs=[stop['sign'] for stop in stops]))
     grid.save(args.out, 'campus', f'{lat0}, {lon0}')

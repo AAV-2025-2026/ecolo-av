@@ -501,6 +501,8 @@ fn start_app(adapter: Adapter, blades: bool) -> App {
             // between our steps.
             .disable::<PipelinedRenderingPlugin>(),
     );
+    // The river and the canal, pretty (the simple pictures draw them plainly).
+    app.add_plugins(world_look::WaterPlugin);
     if blades {
         app.add_plugins(grass::plugins());
         grass::start(&mut app);

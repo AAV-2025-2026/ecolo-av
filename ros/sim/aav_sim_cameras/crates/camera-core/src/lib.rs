@@ -31,6 +31,7 @@ pub mod schedule;
 pub mod season;
 pub mod sky;
 pub mod sun;
+pub mod water;
 pub mod winter;
 pub mod world;
 

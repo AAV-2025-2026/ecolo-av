@@ -5,6 +5,8 @@
 #
 # usage: tools/get_carla_osm.sh            (or: pixi run get carla-osm)
 #        tools/get_carla_osm.sh --roads    the roads alone: all carla_adapter's osm:= reads
+#        tools/get_carla_osm.sh --water    the water round the campus, whole (campus_world.py):
+#                                          the Rideau River and Canal, Dow's Lake, the ponds
 #        CARLA_OSM_AROUND=1500,1500,1500,1500 tools/get_carla_osm.sh   a bigger box (m
 #                                          west,south,east,north of the datum)
 #
@@ -20,10 +22,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 roads=false
+water=false
 if [[ "${1:-}" == "--roads" ]]; then
   roads=true
+elif [[ "${1:-}" == "--water" ]]; then
+  water=true
 fi
 around=${CARLA_OSM_AROUND:-900,900,700,700}
+# The water reaches 800 m past the box (campus_world.WATER_REACH): the rest of the V the
+# river and the canal make round the campus, Hog's Back to Dow's Lake.
+if [[ $water == true ]]; then
+  around=${CARLA_OSM_AROUND:-1700,1700,1500,1500}
+fi
 server=${OVERPASS_SERVER:-https://overpass-api.de/api}
 # Overpass refuses curl's own name (HTTP 406, found 15 Oct): say who we are. A busy server
 # answers 502 or 504: wait and try again.
@@ -36,7 +46,17 @@ echo "datum $lat, $lon; box west $west, south $south, east $east, north $north"
 
 dir=maps/carla
 mkdir -p "$dir"
-if [[ $roads == true ]]; then
+if [[ $water == true ]]; then
+  file=$dir/carleton-water.osm
+  # The map's own box gives a river only in pieces: OpenStreetMap's Rideau River is one
+  # shape (a relation) of 123 ways, and a box brings only the ways inside it. Overpass
+  # gives each water shape in the box whole ((._;>;): its ways and their nodes).
+  query="[out:xml][timeout:90];(way[\"natural\"=\"water\"]($south,$west,$north,$east);relation[\"natural\"=\"water\"]($south,$west,$north,$east);way[\"waterway\"=\"riverbank\"]($south,$west,$north,$east););(._;>;);out body;"
+  if ! "${fetch[@]}" -o "$file.part" --data-urlencode "data=$query" "$server/interpreter"; then
+    echo "Overpass is busy: try again later (the campus is built without the river meanwhile)" >&2
+    exit 1
+  fi
+elif [[ $roads == true ]]; then
   file=$dir/carleton-roads.osm
   # Overpass QL: every way tagged highway in the box (south,west,north,east), and its nodes.
   query="[out:xml][timeout:90];(way[\"highway\"]($south,$west,$north,$east);>;);out body;"
@@ -67,4 +87,7 @@ if ! grep -q '<way ' "$file.part"; then
 fi
 mv "$file.part" "$file"
 echo "$file: $(grep -c '<way ' "$file") ways, $(du -h "$file" | cut -f1 | tr -d ' ')"
+if [[ $water == true ]]; then
+  exit 0
+fi
 echo "next: pixi run carla-car host:=<the CARLA computer> osm:=$file   (CARLA 0.9.16)"

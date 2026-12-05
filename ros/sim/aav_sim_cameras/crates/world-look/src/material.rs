@@ -122,6 +122,14 @@ pub fn spawn_shape(
         Surface::Plain
     };
     let mut mesh = mesh(&shape.geometry, files)?;
+    if pretty
+        && camera_core::water::is_water(&shape.name)
+        && ecs.contains_resource::<Assets<crate::water::WaterMaterial>>()
+    {
+        return Ok(spawn_water(
+            ecs, shape, mesh, layers, parent, dressing, files,
+        ));
+    }
     if surface != Surface::Plain {
         uv_in_metres(&mut mesh);
     }
@@ -153,6 +161,50 @@ pub fn spawn_shape(
         e.insert(ChildOf(parent));
     }
     Ok(e.id())
+}
+
+/// The water (pretty): its own material (`crate::water`), its picture coordinates the
+/// map's metres, its map from beside its picture if the world has one. The sheet lies
+/// under all the land: it casts no shadow.
+fn spawn_water(
+    ecs: &mut World,
+    shape: &Shape,
+    mut mesh: Mesh,
+    layers: RenderLayers,
+    parent: Option<Entity>,
+    dressing: Dressing,
+    files: &dyn Files,
+) -> Entity {
+    let pose = transform(&shape.pose);
+    if let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    {
+        let metres: Vec<[f32; 2]> = positions
+            .iter()
+            .map(|p| {
+                let at = pose.transform_point(Vec3::from_array(*p));
+                [at.x, at.y]
+            })
+            .collect();
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, metres);
+    }
+    let map = camera_core::water::map_path(shape)
+        .and_then(|path| files.bytes(&path).ok())
+        .and_then(|bytes| crate::water::map_image(&bytes));
+    let material = crate::water::material(ecs, dressing.season, map);
+    let mesh = ecs.resource_mut::<Assets<Mesh>>().add(mesh);
+    let mut e = ecs.spawn((
+        Mesh3d(mesh),
+        MeshMaterial3d(material),
+        pose,
+        layers,
+        bevy::light::NotShadowCaster,
+        Name::new(shape.name.clone()),
+    ));
+    if let Some(parent) = parent {
+        e.insert(ChildOf(parent));
+    }
+    e.id()
 }
 
 /// SDF's shapes in SDF's own axes (a cylinder along z, a plane facing z).

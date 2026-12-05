@@ -166,6 +166,9 @@ impl PartialEq for Lawn {
 struct Facet {
     corners: [[f64; 3]; 3],
     lawn: bool,
+    /// Whether it sets how far the blades reach: not the water and its banks, which run on
+    /// far past the campus (the river and the canal, `tools/campus_world.py`).
+    reach: bool,
 }
 
 impl Lawn {
@@ -200,11 +203,14 @@ impl Lawn {
             if role == Role::Skip {
                 continue;
             }
+            let own = crate::winter::own_name(&shape.name);
+            let reach = own != "water" && own != "bank";
             for corners in triangles(shape, &mut mesh)? {
                 if faces_up(&corners) {
                     facets.push(Facet {
                         corners,
                         lawn: role == Role::Lawn,
+                        reach,
                     });
                 }
             }
@@ -214,7 +220,7 @@ impl Lawn {
 
     fn from_facets(facets: &[Facet], finest: f64) -> Option<Self> {
         let lawn = bounds(facets.iter().filter(|f| f.lawn))?;
-        let reach = match bounds(facets.iter().filter(|f| !f.lawn)) {
+        let reach = match bounds(facets.iter().filter(|f| !f.lawn && f.reach)) {
             Some(b) => [b[0] - MARGIN, b[1] - MARGIN, b[2] + MARGIN, b[3] + MARGIN],
             None => {
                 let (cx, cy) = ((lawn[0] + lawn[2]) / 2.0, (lawn[1] + lawn[3]) / 2.0);

@@ -6,6 +6,7 @@
 //! | the sun, its shadows, the ambient light, the clear colour, the sky | [`spawn_light`] | the sky itself is `sky-look`'s |
 //! | each shape: its mesh, its picture, bumps and grain, its material | [`material::spawn_shape`] | files through [`Files`]: the disk, or what a browser fetched |
 //! | Christmas: snow on the grass, the roofs and the crowns; lights on the trees | [`christmas`] | |
+//! | the river and the canal: moving water, the sky in it; frozen at Christmas | [`water`] | [`WaterPlugin`] in the app |
 //! | grass blades (feature `blades`: compute shaders) | `grass` | WebGPU and the desktop; never WebGL2 |
 //!
 //! The scene hangs under a root turned by [`ros_to_bevy`]: the world keeps ROS's axes (z
@@ -16,6 +17,7 @@ pub mod christmas;
 pub mod grass;
 pub mod markings;
 pub mod material;
+pub mod water;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -31,6 +33,7 @@ use camera_core::{SimWorld, Sky};
 use sky_look::{exposure, sky_gain};
 
 pub use material::{spawn_shape, Dressing};
+pub use water::{SkyGlow, WaterPlugin};
 
 /// Why a shape couldn't be drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +203,12 @@ pub fn spawn_light(
         },
         brightness: world.ambient / exposure() / sky_gain(sky),
         ..default()
+    });
+    // The sky the water shows: under the atmosphere the cameras open up, so it is
+    // brighter against the ambient.
+    ecs.insert_resource(water::SkyGlow {
+        colour: [world.sky.r, world.sky.g, world.sky.b],
+        gain: water::SkyGlow::default().gain * sky_gain(sky),
     });
     ecs.insert_resource(DirectionalLightShadowMap {
         size: shadows.map_size,

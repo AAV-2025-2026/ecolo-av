@@ -131,7 +131,7 @@ def test_a_path_stops_at_the_road_it_crosses():
 
 
 def test_a_park_round_a_road_leaves_the_road_open(tmp_path):
-    meshes, _, grid, _, _, _, _, _ = c.build(read_small(tmp_path), (-5, -5, 30, 30))
+    meshes, _, grid, _, _, _, _, _, _ = c.build(read_small(tmp_path), (-5, -5, 30, 30))
     assert grid.is_free(2.0, 7.0), 'the lot is drivable'
     assert meshes['grass'].vertices and meshes['kerb'].vertices
     assert not grid.is_free(-3.0, 5.0), 'the grass is not'
@@ -155,7 +155,8 @@ def test_the_cars_start_has_room_round_it():
 
 
 def test_build_keeps_the_tunnel_and_the_tree_right(tmp_path):
-    meshes, _, grid, _, trunks, report, lots, _ = c.build(read_small(tmp_path), (-5, -5, 30, 30))
+    built = c.build(read_small(tmp_path), (-5, -5, 30, 30))
+    meshes, _, grid, _, trunks, report, lots, _, _ = built
     assert report['lots'] == 1 and len(lots) == 1
     assert report['paths'] == 0, 'a footway in a tunnel is under the ground'
     assert report['trees'] == 1 and len(trunks) == 1
@@ -249,3 +250,72 @@ def test_to_orin_copies_what_the_stands_model_reads(tmp_path):
     assert scp[:3] == ['scp', '-q', '-r'] and scp[-1] == 'orin:aav/maps/campus/'
     assert [Path(p).name for p in scp[3:-1]] == ['campus.sdf', 'place.yaml', 'meshes',
                                                  'textures']
+
+
+RIVER_OSM = """<osm>
+ <node id="1" lat="-20" lon="-20"/><node id="2" lat="-20" lon="60"/>
+ <node id="3" lat="0" lon="60"/><node id="4" lat="0" lon="-20"/>
+ <node id="5" lat="-30" lon="10"/><node id="6" lat="10" lon="10"/><node id="7" lat="-10" lon="10"/>
+ <way id="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/>
+   <tag k="natural" v="water"/><tag k="water" v="river"/><tag k="name" v="Rideau River"/></way>
+ <way id="2"><nd ref="5"/><nd ref="7"/><nd ref="6"/>
+   <tag k="highway" v="service"/><tag k="bridge" v="yes"/></way>
+</osm>"""
+
+
+def build_river(tmp_path):
+    path = tmp_path / 'river.osm'
+    path.write_text(RIVER_OSM)
+    return c.build(c.read_osm(path, lambda lat, lon: (lon, lat)), (-5, -25, 30, 5))
+
+
+def test_the_water_lies_below_its_banks_and_runs_past_the_box(tmp_path):
+    meshes, _, grid, *_, water = build_river(tmp_path)
+    assert c.WATER_Z < c.ROAD_Z < c.GRASS_Z and c.BANK_FOOT < c.WATER_Z
+    zs = {round(v[2], 3) for v in meshes['water'].vertices}
+    assert zs == {c.WATER_Z}
+    xs = [v[0] for v in meshes['water'].vertices]
+    assert min(xs) < -5 - c.WATER_REACH + 1 and max(xs) > 30 + c.WATER_REACH - 1
+    bank = meshes['bank'].vertices
+    assert bank and min(v[2] for v in bank) == c.BANK_FOOT
+    assert max(v[2] for v in bank) == c.GRASS_Z
+    areas, outer, inner = water
+    assert len(areas) == 1 and outer == c.grown((-5, -25, 30, 5), c.WATER_REACH)
+    assert inner.any()
+
+
+def test_a_bridge_stays_drivable_and_the_water_never_is(tmp_path):
+    _, _, grid, *_ = build_river(tmp_path)
+    assert grid.is_free(10.0, -10.0), 'the road over the river'
+    assert not grid.is_free(20.0, -10.0), 'the river beside it'
+
+
+def test_no_grass_over_the_water(tmp_path):
+    meshes, *_ = build_river(tmp_path)
+    for v in meshes['grass'].vertices:
+        inside = -20 < v[0] < 60 and -20 < v[1] < 0
+        assert not inside or v[0] in (-20.0, 60.0) or abs(v[1]) < 0.5 or abs(v[1] + 20) < 0.5
+
+
+def test_the_water_map_says_how_far_the_bank_is_and_what_the_water_is(tmp_path):
+    from PIL import Image
+    meshes, _, grid, *_, (areas, outer, inner) = build_river(tmp_path)
+    picture = c.water_map(areas, outer, inner, grid)
+    path = tmp_path / 'water_map.png'
+    c.save_water_map(picture, outer, path)
+    read = Image.open(path)
+    west, south, cell = (float(v) for v in read.text['aav-water'].split())
+    assert (west, south, cell) == (outer[0], outer[1], c.WATER_MAP_CELL)
+
+    def at(x, y):
+        return picture[int((outer[3] - y) / cell), int((x - west) / cell)]
+    assert at(40.0, -10.0)[0] > at(55.0, -10.0)[0] > 0, 'deeper in, farther from a bank'
+    assert at(40.0, -10.0)[1] == c.WATER_KINDS['river']
+    assert at(40.0, 40.0)[0] == 0, 'land'
+
+
+def test_each_water_is_its_own_kind():
+    assert c.water_kind({'water': 'river'}) == 'river'
+    assert c.water_kind({'natural': 'water', 'name': 'Rideau Canal'}) == 'canal'
+    assert c.water_kind({'water': 'lake', 'name': "Dow's Lake"}) == 'canal'
+    assert c.water_kind({'water': 'pond'}) == 'pond'

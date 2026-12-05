@@ -8,7 +8,8 @@
 #   mediamtx    MediaMTX (MIT, about 30 MB) into vendor/mediamtx, for pixi run measure stream
 #   places      the place database (51 MB) into maps/places/, for the map window's search
 #   street-map  Ottawa's offline street map (40 MB) into maps/streets/, for the map window
-#   carla-osm   Carleton's OpenStreetMap data into maps/carla/ (--roads: roads only; docs/carla.md)
+#   carla-osm   Carleton's OpenStreetMap data into maps/carla/ (--roads: roads only; docs/carla.md;
+#               --water: the water round the campus, each shape whole, for pixi run campus)
 #   routes      Ottawa's OpenStreetMap and Valhalla's street graph into maps/routes/, in the
 #               routes environment (docs/routes.md)
 #   all         every one of them, in that order (about 1 GB)
@@ -27,7 +28,7 @@ usage() {
   echo "  mediamtx    MediaMTX into vendor/mediamtx (the camera Pi's RTSP server)" >&2
   echo "  places      the place database into maps/places/ (the map window's search)" >&2
   echo "  street-map  Ottawa's street map into maps/streets/ (the map window)" >&2
-  echo "  carla-osm   Carleton's OpenStreetMap data into maps/carla/ [--roads]" >&2
+  echo "  carla-osm   Carleton's OpenStreetMap data into maps/carla/ [--roads|--water]" >&2
   echo "  routes      Valhalla's street graph of Ottawa into maps/routes/" >&2
   echo "  all         all of these" >&2
   exit 2

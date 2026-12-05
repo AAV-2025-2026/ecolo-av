@@ -376,12 +376,15 @@ impl ViewModel {
             camera_core::Geometry::Mesh { file, .. } => Some(file.clone()),
             _ => None,
         });
+        // The water's map (`camera_core::water`) after its picture: an older world has
+        // none, and the water is drawn without it.
         let pictures = shapes().flat_map(|s| {
             s.look
                 .texture
                 .iter()
                 .chain(s.look.normal_map.iter())
                 .cloned()
+                .chain(camera_core::water::map_path(s))
         });
         let mut seen = BTreeSet::new();
         meshes
@@ -408,9 +411,11 @@ impl ViewModel {
             camera_core::Geometry::Mesh { file, .. } => Some(file),
             _ => None,
         };
+        let water_map = camera_core::water::map_path(shape);
         mesh.into_iter()
             .chain(shape.look.texture.iter())
             .chain(shape.look.normal_map.iter())
+            .chain(water_map.iter())
             .all(|p| self.scene_files.contains_key(p) || self.scene_missing.contains(p))
     }
 
@@ -685,6 +690,50 @@ mod tests {
         assert!(!want.iter().any(|p| p == "meshes/paint.obj"));
         let paint = &model.scene.as_ref().unwrap().shapes[2];
         assert!(model.painted_over(paint) && model.shape_ready(paint));
+    }
+
+    #[test]
+    fn the_waters_map_is_fetched_but_not_needed() {
+        let sdf = SDF.replace(
+            "</link>",
+            "<visual name=\"water\"><geometry><mesh><uri>meshes/water.obj</uri></mesh>\
+             </geometry><material><pbr><metal><albedo_map>textures/water.png</albedo_map>\
+             </metal></pbr></material></visual></link>",
+        );
+        let mut model = ViewModel::default();
+        for (path, bytes) in [(SCENE_FILE, sdf.into_bytes()), (PAINT_FILE, Vec::new())] {
+            model.apply(
+                ViewNews::File {
+                    path: path.into(),
+                    bytes: Ok(bytes),
+                },
+                0.0,
+            );
+        }
+        assert!(model.wanted().iter().any(|p| p == "textures/water_map.png"));
+        let water = model.scene.as_ref().unwrap().shapes[2].clone();
+        for (path, bytes) in [
+            ("meshes/water.obj", Ok(OBJ.as_bytes().to_vec())),
+            ("textures/water.png", Ok(b"a picture".to_vec())),
+        ] {
+            model.apply(
+                ViewNews::File {
+                    path: path.into(),
+                    bytes,
+                },
+                0.0,
+            );
+        }
+        assert!(!model.shape_ready(&water), "it waits for the map");
+        // An older world has none: the water is drawn without it.
+        model.apply(
+            ViewNews::File {
+                path: "textures/water_map.png".into(),
+                bytes: Err("404".into()),
+            },
+            0.0,
+        );
+        assert!(model.shape_ready(&water) && !model.shape_missing(&water));
     }
 
     #[test]

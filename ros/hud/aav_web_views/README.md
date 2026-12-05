@@ -40,6 +40,7 @@ and lights (by the date), the sun's shadows.
 | Christmas: winter (snow over the grass with green showing, white roofs, wet roads and kerbs, snow banks, evergreens and bare trees) and the trees' lights | yes | yes |
 | grass blades (bevy_grass) | yes, 60 m round the camera | no: compute shaders |
 | road paint from `lanes.yaml`: centre, lane, edge and stop lines, crisp (the campus's `paint.obj` and `edge.obj` not fetched) | yes | yes |
+| the river and the canal (`world-look` `water`): moving, the sky in them by Fresnel; at Christmas the canal a skating surface, the river iced along its banks (`textures/water_map.png` fetched with the water) | yes | yes |
 | bumps (normal maps) | made from each picture at load (0 bytes); the campus's own with `#bumps` (29.5 MB more) | the same |
 | the campus's stop signs (`model://stop_sign`) | left out: not under `maps/campus` | the same |
 

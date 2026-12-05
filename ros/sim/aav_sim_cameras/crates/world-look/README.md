@@ -13,7 +13,7 @@ it looked like Ravensim with snow and grass and all that stuff"):
 | `aav_web_views`, WebGL2 build | the same | no: no compute shaders |
 
 The sky itself is `sky-look`'s; where blades grow, winter's dress, trees and snow banks,
-the road paint and the bulbs are `camera-core`'s (`lawn`, `winter`, `paint`, `season`: no
+the road paint, the bulbs and the water map are `camera-core`'s (`lawn`, `winter`, `paint`, `season`, `water`: no
 Bevy, tested in `tools/test.sh`).
 
 ## Interface
@@ -28,6 +28,7 @@ Bevy, tested in `tools/test.sh`).
 | `Files`, `Disk` | where the files come from: the disk, or a `BTreeMap<PathBuf, Vec<u8>>` of fetched bytes |
 | `christmas::{spawn, twinkle, Lights}` | winter's trees (evergreens with snow on each tier, bare trees), snow banks along the kerbs; the trees' lights and their twinkle |
 | `grass::{spawn_field, plugins, ravensim_settings, browser_settings, wind, for_camera}` (feature `blades`) | bevy_grass's blades over a `camera_core::Lawn` |
+| `water::{WaterPlugin, WaterMaterial, SkyGlow}` | the river and the canal, pretty: moving water with the sky in it by Fresnel; frozen at Christmas (the canal a skating surface, the river iced along its banks). `spawn_shape` uses it for a shape named `water` when the app added `WaterPlugin` (both do); its map, `textures/water_map.png`, beside the water's picture (`camera_core::water`); `spawn_light` sets `SkyGlow` |
 | `ros_to_bevy()` | ROS's axes (z up) in Bevy's (y up): the root everything hangs under |
 
 ## Invariants
@@ -40,7 +41,10 @@ Bevy, tested in `tools/test.sh`).
   with `--grass off`, and within the blades' own run-to-run noise with them.
 - **The simple pictures never change**: winter, the lane map's paint and made bumps are
   pretty only. Checked 5 Dec (winter, paint): `sim_cameras --graphics simple` on the
-  campus, pixel for pixel the same before and after.
+  campus, pixel for pixel the same before and after. Again 5 Dec (the water): the same on the new
+  campus at the road, lot P4 and Bronson Avenue's bridge over the river.
+- The water's shader is WGSL-in-WESL, embedded (`embedded://world_look/water.wesl`): no
+  file read; it runs on WebGPU and WebGL2 (uniforms all `vec4`).
 
 ## Verification
 

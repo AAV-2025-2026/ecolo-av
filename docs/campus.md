@@ -64,6 +64,34 @@ The joins turn no tighter than the car; where a turn has no room, the lane after
 junction starts later, and the stop lines stay where they are painted
 ([joins](own-planner.md#joins-that-turn-within-the-radius-2-dec)).
 
+**The water (5 Dec):** Ben: "There is also water on either side of the campus ... It's like
+a V". The Rideau Canal runs up the west side to Dow's Lake, the Rideau River along the
+south and east; they meet at Hog's Back, south of the map. Both are in the world, a metre
+down between stone banks, and run on 800 m past the map's box, so the whole V shows.
+
+```text
+      Dow's Lake ▒▒▒
+                  ▒  canal
+        ┌─────────▒───────────────────┐   the map's box, 1.6 km
+        │         ▒                   │
+        │         ▒     campus        │
+        │         ▒              ▒▒▒▒▒▒▒▒▒  river
+        │         ▒        ▒▒▒▒▒▒     │
+        └─────────▒───▒▒▒▒────────────┘
+                  ▒  ▒
+                  Hog's Back: the V's point (800 m of water drawn past the box)
+```
+
+| What | How |
+|---|---|
+| the shapes | OpenStreetMap's water; the river is one shape of 123 ways, so it comes whole from `tools/get_carla_osm.sh --water` (`maps/carla/carleton-water.osm`, fetched by `pixi run campus` if missing; without it, no river) |
+| the surface | one sheet at -1.0 m under all the land (`water.obj`), seen where the land has holes |
+| the banks | upright limestone walls from -1.5 m to the grass (`bank.obj`) |
+| the bridges | a road over the water stays a road: drivable, its kerbs its parapets |
+| the costmap | water is never drivable, as before (the grid is blocked until a road opens it); the campus's map came out the same cell for cell |
+| the lidar | sees the water's surface and the banks, as ground and walls; nothing solid for the physics |
+| `textures/water_map.png` | for the pretty pictures: how far from a bank, and river, canal or pond ([the look](designs/2026-12-05_screens-in-the-browser.md#the-water-5-dec-later)) |
+
 **The paint (8 Nov):** big roads (trunk to tertiary) have a dashed yellow centre line and a
 solid white line 0.5 m in from each edge, so the lane finder sees both sides of its lane.
 Other roads have none.

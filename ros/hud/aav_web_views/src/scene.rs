@@ -4,7 +4,8 @@
 //!
 //! | Part | WebGPU build | WebGL2 build |
 //! |---|---|---|
-//! | the ground, roads, kerbs, paint, lots, paths, water, buildings, trees: their pictures and materials | yes | yes |
+//! | the ground, roads, kerbs, paint, lots, paths, buildings, trees: their pictures and materials | yes | yes |
+//! | the river and the canal (`world_look::water`): moving, the sky in them; frozen at Christmas | yes | yes |
 //! | the sun (Ottawa's now, or `#sun=`), its shadows, the ambient, the exposure | four cascades out to 300 m | one, out to 80 m |
 //! | Christmas (`#season=`, by the date by default): winter (snow over the grass, white roofs, wet roads, snow banks, evergreens and bare trees) and the trees' lights | yes | yes |
 //! | grass blades (bevy_grass) | yes | no: compute shaders |
@@ -55,6 +56,7 @@ impl Plugin for ScenePlugin {
             season,
             ..default()
         })
+        .add_plugins(world_look::WaterPlugin)
         .add_systems(Update, (sync_scene, twinkle));
         #[cfg(feature = "webgpu")]
         if overlay::page_value("grass").as_deref() != Some("off") {
