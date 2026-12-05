@@ -151,6 +151,9 @@ pub struct SimWorld {
     pub shapes: Vec<Shape>,
     /// The car's own body, in base_link: only cameras with `sees_car` draw it.
     pub car: Vec<Shape>,
+    /// The road paint from the lane map (`lanes.yaml` beside the world file): the pretty
+    /// pictures draw it in place of the world's own paint shapes. Empty: none.
+    pub markings: Vec<crate::paint::Marking>,
 }
 
 /// The road world's colours (`aav_sim_models/worlds/road.sdf`) and `docs/campus.md`'s looks.
@@ -325,6 +328,7 @@ impl SimWorld {
             }),
             shapes,
             car: Vec::new(),
+            markings: Vec::new(),
         }
     }
 

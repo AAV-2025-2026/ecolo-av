@@ -12,8 +12,9 @@ it looked like Ravensim with snow and grass and all that stuff"):
 | `aav_web_views`, WebGPU build | what the browser fetched from `/views/assets/` (a map of bytes) | yes (60 m round the camera, bevy_grass's `MEDIUM`) |
 | `aav_web_views`, WebGL2 build | the same | no: no compute shaders |
 
-The sky itself is `sky-look`'s; where blades grow, the snow caps and the bulbs are
-`camera-core`'s (no Bevy, tested in `tools/test.sh`).
+The sky itself is `sky-look`'s; where blades grow, winter's dress, trees and snow banks,
+the road paint and the bulbs are `camera-core`'s (`lawn`, `winter`, `paint`, `season`: no
+Bevy, tested in `tools/test.sh`).
 
 ## Interface
 
@@ -21,9 +22,11 @@ The sky itself is `sky-look`'s; where blades grow, the snow caps and the bulbs a
 |---|---|
 | `spawn_light(world, sim_world, pretty, sky, cameras, rotation, shadows, layers, root)` | the clear colour, the ambient, the shadow picture's size, each camera's sky, the sun |
 | `Shadows::ravensim(pretty)`, `Shadows::browser(webgl2)` | the sun's cascades and biases: Ravensim's as before; the browser's reach 300 m (WebGL2: one cascade, 80 m) |
-| `material::spawn_shape(world, shape, layers, parent, graphics, snow, files)` | one shape: its mesh (OBJ), its picture, bumps and grain, its material |
+| `material::spawn_shape(world, shape, layers, parent, Dressing, files)` | one shape: its mesh (OBJ), its picture, bumps and grain, its material, dressed for the season (`camera_core::winter::Dress`: snow over the grass with green showing, white roofs, wet roads and kerbs; a crown is left to `christmas`) |
+| `Dressing { graphics, season, derive_bumps, lane_paint }`, `Dressing::ravensim` | `derive_bumps`: bumps made from a picture with none of its own (the browser); `lane_paint`: the world's own `paint` and `edge` shapes left out |
+| `markings::spawn(world, marks, layers, parent)` | the lane map's road paint (`SimWorld::markings`, from `lanes.yaml`): crisp, 6 mm over the road and a depth bias, no shadow |
 | `Files`, `Disk` | where the files come from: the disk, or a `BTreeMap<PathBuf, Vec<u8>>` of fetched bytes |
-| `christmas::{snowy, spawn, twinkle, Lights}` | snow on grass, roofs and crowns; the trees' lights and their twinkle |
+| `christmas::{spawn, twinkle, Lights}` | winter's trees (evergreens with snow on each tier, bare trees), snow banks along the kerbs; the trees' lights and their twinkle |
 | `grass::{spawn_field, plugins, ravensim_settings, browser_settings, wind, for_camera}` (feature `blades`) | bevy_grass's blades over a `camera_core::Lawn` |
 | `ros_to_bevy()` | ROS's axes (z up) in Bevy's (y up): the root everything hangs under |
 
@@ -35,6 +38,9 @@ The sky itself is `sky-look`'s; where blades grow, the snow caps and the bulbs a
 - **Ravensim's look did not change** when its code moved here (5 Dec): `sim_cameras`
   on the campus, Christmas on, gave the same pictures before and after, pixel for pixel
   with `--grass off`, and within the blades' own run-to-run noise with them.
+- **The simple pictures never change**: winter, the lane map's paint and made bumps are
+  pretty only. Checked 5 Dec (winter, paint): `sim_cameras --graphics simple` on the
+  campus, pixel for pixel the same before and after.
 
 ## Verification
 

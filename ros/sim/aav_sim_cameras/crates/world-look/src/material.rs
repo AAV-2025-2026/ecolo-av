@@ -17,7 +17,8 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use camera_core::{Geometry, Graphics, Look, Shape, Surface, TriMesh};
+use camera_core::winter::Dress;
+use camera_core::{Geometry, Graphics, Look, Season, Shape, Surface, TriMesh};
 
 use crate::{Files, LookError};
 
@@ -39,8 +40,46 @@ pub fn transform(pose: &camera_core::Pose) -> Transform {
     }
 }
 
-/// Spawns one shape, its files (its OBJ, its pictures) from `files`. `snow`: Christmas's
-/// snow-white, its bumps kept.
+/// How a shape is dressed: the graphics, the season, and where its bumps come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dressing {
+    /// Simple (as Gazebo drew) or pretty.
+    pub graphics: Graphics,
+    /// The time of year (pretty only): winter's snow, wet roads and trees.
+    pub season: Season,
+    /// Pretty, a picture with no bumps of its own: make them from its light and dark
+    /// (`camera_core::pretty::bumps_from`). The views in a browser: the bumps without their
+    /// 29.5 MB. Ravensim reads the campus's own `_n.png` from the disk.
+    pub derive_bumps: bool,
+    /// The world brings its paint from the lane map (`SimWorld::markings`): its own paint
+    /// shapes are left out (pretty only).
+    pub lane_paint: bool,
+}
+
+impl Dressing {
+    /// Ravensim's: its graphics and season; bumps from the disk.
+    #[must_use]
+    pub fn ravensim(graphics: Graphics, season: Season) -> Self {
+        Self {
+            graphics,
+            season,
+            derive_bumps: false,
+            lane_paint: false,
+        }
+    }
+}
+
+/// Bumps made from a picture: as strong as `tools/campus_world.py`'s pavement and grass.
+const DERIVED_STRENGTH: f32 = 4.0;
+/// Pixels across the snow-over-grass picture.
+const SNOW_PIXELS: u32 = 512;
+/// The snow picture's coordinates: the campus's lawn repeats its picture every 6 m; snow
+/// every 4 of those.
+const SNOW_REPEAT: f32 = 0.25;
+
+/// Spawns one shape, its files (its OBJ, its pictures) from `files`, dressed by `dressing`
+/// (`camera_core::winter::Dress`). A shape winter draws another way (a crown), or paint the
+/// lane map replaces, is an empty entity.
 ///
 /// # Errors
 ///
@@ -50,11 +89,28 @@ pub fn spawn_shape(
     shape: &Shape,
     layers: RenderLayers,
     parent: Option<Entity>,
-    graphics: Graphics,
-    snow: bool,
+    dressing: Dressing,
     files: &dyn Files,
 ) -> Result<Entity, LookError> {
-    let pretty = graphics == Graphics::Pretty;
+    let pretty = dressing.graphics == Graphics::Pretty;
+    let dress = if pretty {
+        Dress::of(dressing.season, &shape.name, &shape.look)
+    } else {
+        Dress::AsIs
+    };
+    let replaced = dress == Dress::Replaced
+        || (pretty && dressing.lane_paint && camera_core::paint::replaces(&shape.name));
+    if replaced {
+        let mut e = ecs.spawn((
+            transform(&shape.pose),
+            Visibility::Hidden,
+            Name::new(shape.name.clone()),
+        ));
+        if let Some(parent) = parent {
+            e.insert(ChildOf(parent));
+        }
+        return Ok(e.id());
+    }
     let flat = matches!(
         shape.geometry,
         Geometry::Plane { .. } | Geometry::Cuboid { .. }
@@ -69,12 +125,22 @@ pub fn spawn_shape(
     if surface != Surface::Plain {
         uv_in_metres(&mut mesh);
     }
-    let bumps = pretty && shape.look.normal_map.is_some() && mesh.generate_tangents().is_ok();
+    let derived = dressing.derive_bumps && shape.look.texture.is_some();
+    let wants_bumps =
+        pretty && (shape.look.normal_map.is_some() || derived || dress == Dress::SnowCover);
+    let bumps = wants_bumps && mesh.generate_tangents().is_ok();
     let mesh = ecs.resource_mut::<Assets<Mesh>>().add(mesh);
-    let material = if snow {
-        snow_material(ecs, &shape.look, bumps, files)?
-    } else {
-        material(ecs, &shape.look, surface, bumps, files)?
+    let material = match dress {
+        Dress::Snow => snow_material(ecs, &shape.look, bumps, files)?,
+        Dress::SnowCover => snow_cover_material(ecs, bumps),
+        Dress::Wet => {
+            let m = material(ecs, &shape.look, surface, bumps, derived, files)?;
+            wet(ecs, &m);
+            m
+        }
+        Dress::AsIs | Dress::Replaced => {
+            material(ecs, &shape.look, surface, bumps, derived, files)?
+        }
     };
     let mut e = ecs.spawn((
         Mesh3d(mesh),
@@ -199,6 +265,16 @@ pub fn tiled_image(picture: image::RgbaImage, format: TextureFormat) -> Image {
     img
 }
 
+/// A PNG from `files`, as RGBA.
+fn decode(path: &Path, files: &dyn Files) -> Result<image::RgbaImage, LookError> {
+    let bytes = files
+        .bytes(path)
+        .map_err(|e| LookError::Texture(format!("{}: {e}", path.display())))?;
+    Ok(image::load_from_memory(&bytes)
+        .map_err(|e| LookError::Texture(format!("{}: {e}", path.display())))?
+        .to_rgba8())
+}
+
 /// A PNG from `files`, tiled with its mipmaps, as `format`.
 fn load_tiled(
     ecs: &mut World,
@@ -206,15 +282,70 @@ fn load_tiled(
     format: TextureFormat,
     files: &dyn Files,
 ) -> Result<Handle<Image>, LookError> {
-    let bytes = files
-        .bytes(path)
-        .map_err(|e| LookError::Texture(format!("{}: {e}", path.display())))?;
-    let picture = image::load_from_memory(&bytes)
-        .map_err(|e| LookError::Texture(format!("{}: {e}", path.display())))?
-        .to_rgba8();
+    let picture = decode(path, files)?;
     Ok(ecs
         .resource_mut::<Assets<Image>>()
         .add(tiled_image(picture, format)))
+}
+
+/// Bumps made from a picture's own light and dark, tiled with their mipmaps.
+fn derived_bumps(picture: &image::RgbaImage) -> Option<Image> {
+    let (w, h) = picture.dimensions();
+    let normals = camera_core::pretty::bumps_from(picture.as_raw(), w, h, DERIVED_STRENGTH);
+    let normals = image::RgbaImage::from_raw(w, h, normals)?;
+    Some(tiled_image(normals, TextureFormat::Rgba8Unorm))
+}
+
+/// The snow-over-grass picture and its bumps, made once and shared by every lawn.
+#[derive(Resource, Clone)]
+struct SnowCover {
+    colour: Handle<Image>,
+    bumps: Handle<Image>,
+}
+
+/// Winter's lawn: snow with some green showing (`camera_core::winter::snow_cover`).
+fn snow_cover_material(ecs: &mut World, bumps: bool) -> Handle<StandardMaterial> {
+    let pictures = match ecs.get_resource::<SnowCover>() {
+        Some(p) => p.clone(),
+        None => {
+            let (colour, normals) = camera_core::winter::snow_cover(SNOW_PIXELS);
+            let as_image = |bytes: Vec<u8>, format| {
+                image::RgbaImage::from_raw(SNOW_PIXELS, SNOW_PIXELS, bytes)
+                    .map(|p| tiled_image(p, format))
+                    .unwrap_or_default()
+            };
+            let mut images = ecs.resource_mut::<Assets<Image>>();
+            let p = SnowCover {
+                colour: images.add(as_image(colour, TextureFormat::Rgba8UnormSrgb)),
+                bumps: images.add(as_image(normals, TextureFormat::Rgba8Unorm)),
+            };
+            ecs.insert_resource(p.clone());
+            p
+        }
+    };
+    ecs.resource_mut::<Assets<StandardMaterial>>()
+        .add(StandardMaterial {
+            base_color_texture: Some(pictures.colour),
+            normal_map_texture: bumps.then_some(pictures.bumps),
+            perceptual_roughness: 0.75,
+            reflectance: 0.25,
+            uv_transform: Affine2::from_scale(Vec2::splat(SNOW_REPEAT)),
+            ..default()
+        })
+}
+
+/// Winter's cleared ground: the same picture, darker and with a wet sheen.
+fn wet(ecs: &mut World, handle: &Handle<StandardMaterial>) {
+    if let Some(mut m) = ecs
+        .resource_mut::<Assets<StandardMaterial>>()
+        .get_mut(handle)
+    {
+        let c = m.base_color.to_linear();
+        let k = camera_core::winter::WET_DARKEN;
+        m.base_color = Color::linear_rgb(c.red * k, c.green * k, c.blue * k);
+        m.perceptual_roughness = camera_core::winter::WET_ROUGHNESS;
+        m.reflectance = 0.5;
+    }
 }
 
 /// A flat octagon facing +x, its flats up, down and to the sides. The picture's square
@@ -282,20 +413,31 @@ fn snow_material(
 }
 
 /// A shape's material. `surface`: its grain and roughness (pretty), or
-/// [`Surface::Plain`]: matte, its plain colour, as Gazebo drew. `bumps`: draw its normal map.
+/// [`Surface::Plain`]: matte, its plain colour, as Gazebo drew. `bumps`: draw its normal map,
+/// or with `derived` and none of its own, bumps made from its picture.
 fn material(
     ecs: &mut World,
     look: &Look,
     surface: Surface,
     bumps: bool,
+    derived: bool,
     files: &dyn Files,
 ) -> Result<Handle<StandardMaterial>, LookError> {
-    let texture = match &look.texture {
-        Some(path) => Some(load_tiled(ecs, path, TextureFormat::Rgba8UnormSrgb, files)?),
+    let picture = match &look.texture {
+        Some(path) => Some(decode(path, files)?),
         None => None,
     };
-    let normal_map = match (&look.normal_map, bumps) {
-        (Some(path), true) => Some(load_tiled(ecs, path, TextureFormat::Rgba8Unorm, files)?),
+    let made = match (&picture, &look.normal_map) {
+        (Some(p), None) if bumps && derived => derived_bumps(p),
+        _ => None,
+    };
+    let texture = picture.map(|p| {
+        ecs.resource_mut::<Assets<Image>>()
+            .add(tiled_image(p, TextureFormat::Rgba8UnormSrgb))
+    });
+    let normal_map = match (&look.normal_map, bumps, made) {
+        (Some(path), true, _) => Some(load_tiled(ecs, path, TextureFormat::Rgba8Unorm, files)?),
+        (None, true, Some(img)) => Some(ecs.resource_mut::<Assets<Image>>().add(img)),
         _ => None,
     };
     let (detail, gain) = match surface.detail(DETAIL_PIXELS) {

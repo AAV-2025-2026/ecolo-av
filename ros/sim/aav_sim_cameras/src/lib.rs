@@ -342,8 +342,7 @@ impl BevyRenderer {
                     shape,
                     RenderLayers::layer(0),
                     Some(group),
-                    self.graphics,
-                    false,
+                    world_look::Dressing::ravensim(self.graphics, Season::None),
                 )?;
             }
             self.placed.push(group);

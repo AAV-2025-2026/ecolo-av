@@ -28,7 +28,8 @@
 //!
 //! The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00` (the sun then,
 //! not now), `orbit=30` (the demo orbit held still at 30 degrees: for frame diffs),
-//! `height=2` (the demo orbit that high, not 45 m), `season=christmas|none|auto`, `bumps`
+//! `height=2` (the demo orbit that high, not 45 m), `at=X,Y,DEG` (a still camera there,
+//! 1.6 m up, looking DEG from east), `season=christmas|none|auto`, `bumps`
 //! (fetch the normal maps too), `grass=off`.
 
 mod assets;
@@ -299,22 +300,34 @@ fn layout(window: Single<&Window, With<PrimaryWindow>>, mut cameras: Query<(&mut
     }
 }
 
+/// The page's camera settings, read once: the orbit's angle held, its height, a still
+/// camera's place (`#orbit=`, `#height=`, `#at=`).
+type Held = (Option<f32>, f32, Option<[f32; 3]>);
+
 /// Each camera on the car: chasing it, over it (the lidar, the car's way up), and the
 /// map north up.
 fn follow(
     model: Res<Model>,
     time: Res<Time<Real>>,
     mut cameras: Query<(&mut Transform, &View)>,
-    mut held: Local<Option<(Option<f32>, f32)>>,
+    mut held: Local<Option<Held>>,
 ) {
     let now = time.elapsed_secs_f64();
     // `#orbit=DEG`: the demo orbit held still there (a still camera shows a flicker).
     // `#height=M`: the demo orbit this high (45 m by default; 2 m to see the grass).
-    let (held, height) = *held.get_or_insert_with(|| {
+    // `#at=X,Y,DEG`: no orbit, a still camera there (the map's metres), looking DEG from
+    // east, `height` up (1.6 m here by default): close to a road.
+    let (held, height, still) = *held.get_or_insert_with(|| {
         let number = |key| overlay::page_value(key).and_then(|d| d.parse::<f32>().ok());
+        let still = overlay::page_value("at").and_then(|v| {
+            let n: Vec<f32> = v.split(',').filter_map(|p| p.parse().ok()).collect();
+            (n.len() == 3).then(|| [n[0], n[1], n[2].to_radians()])
+        });
+        let default_height = if still.is_some() { 1.6 } else { 45.0 };
         (
             number("orbit").map(f32::to_radians),
-            number("height").unwrap_or(45.0),
+            number("height").unwrap_or(default_height),
+            still,
         )
     });
     let (at, way, demo) = match model.0.car_now(now) {
@@ -325,6 +338,19 @@ fn follow(
         ),
         // No car heard: a demo orbit, the same each run (the frame rate's measure): round
         // the campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
+        None if still.is_some() => {
+            let [x, y, a] = still.unwrap_or_default();
+            let way = Vec3::new(a.cos(), a.sin(), 0.0);
+            for (mut transform, view) in &mut cameras {
+                if matches!(view, View::World) {
+                    *transform = turned(
+                        Transform::from_translation(Vec3::new(x, y, height))
+                            .looking_at(Vec3::new(x, y, 0.0) + way * 30.0, Vec3::Z),
+                    );
+                }
+            }
+            return;
+        }
         None => {
             let a = held.unwrap_or((now * 0.05) as f32);
             (

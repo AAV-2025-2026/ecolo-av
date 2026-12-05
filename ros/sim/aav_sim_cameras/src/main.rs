@@ -309,7 +309,16 @@ fn sdf_world(path: &Path, models: &[PathBuf]) -> Result<SimWorld, String> {
         start.elapsed().as_secs_f64(),
         core.shapes.len()
     );
-    Ok(SimWorld::from_core(&core))
+    let mut world = SimWorld::from_core(&core);
+    // The lane map beside the world (maps/campus/lanes.yaml): the pretty pictures' paint.
+    let lanes = path.with_file_name("lanes.yaml");
+    if let Ok(text) = std::fs::read_to_string(&lanes) {
+        match camera_core::paint::from_lanes_yaml(&text) {
+            Ok(marks) => world.markings = marks,
+            Err(e) => eprintln!("sim_cameras: {}: {e}", lanes.display()),
+        }
+    }
+    Ok(world)
 }
 
 /// The road world's copy in camera-core, with Gazebo's stop sign picture unless `plain`.

@@ -14,6 +14,7 @@
 pub mod christmas;
 #[cfg(feature = "blades")]
 pub mod grass;
+pub mod markings;
 pub mod material;
 
 use std::borrow::Cow;
@@ -29,7 +30,7 @@ use bevy::{
 use camera_core::{SimWorld, Sky};
 use sky_look::{exposure, sky_gain};
 
-pub use material::spawn_shape;
+pub use material::{spawn_shape, Dressing};
 
 /// Why a shape couldn't be drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]

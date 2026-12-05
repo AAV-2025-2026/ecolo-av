@@ -15,7 +15,9 @@ It makes, in maps/campus/ (not in git; this tool makes it again):
     campus.pgm, .yaml     one Nav2 map of the whole campus: only roads and lots are free
     place.yaml            where the car starts, what went in, the OpenStreetMap credit
     lanes.yaml            the painted roads' centre lines and widths, to score lane keeping;
-                          also the lane map (aav_description lane_map.py)
+                          also the lane map (aav_description lane_map.py); their lanes and
+                          centre lines, and each stop line's length, for the pretty
+                          pictures' road paint (camera_core::paint)
     objects.yaml          its buildings, fences and trees: the truth label-drive scores by
     campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py)
     chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, lanes, stop
@@ -578,6 +580,32 @@ def road_width(tags):
     return ROAD_WIDTHS[tags['highway']]
 
 
+def lane_paint(tags, width):
+    """
+    Return how a painted road's lines go, from OpenStreetMap's tags, for lanes.yaml.
+
+    {'lanes': both ways together, 'centre': dashed | solid | double | none, 'markings':
+    False for lane_markings=no}. A one-way road has no centre line; a two-way one with four
+    lanes or more a double solid line, overtaking=no a solid one, else dashed. The pretty
+    pictures paint from these (camera_core::paint); the simple ones keep paint.obj.
+    """
+    oneway = tags.get('oneway') in ('yes', '1', 'true', '-1')
+    try:
+        lanes = max(1, int(tags.get('lanes', '').split(';')[0]))
+    except ValueError:
+        lanes = max(1 if oneway else 2, round(width / LANE_WIDTH))
+    markings = tags.get('lane_markings') != 'no'
+    if oneway or not markings:
+        centre = 'none'
+    elif lanes >= 4:
+        centre = 'double'
+    elif tags.get('overtaking') == 'no':
+        centre = 'solid'
+    else:
+        centre = 'dashed'
+    return {'lanes': lanes, 'centre': centre, 'markings': markings}
+
+
 def low_poly_ball():
     """Return an icosahedron's triangles, on a unit ball."""
     t = (1.0 + math.sqrt(5.0)) / 2.0
@@ -695,7 +723,8 @@ def build(campus, box):
                 lanes.append({'name': line.tags.get('name', ''), 'kind': highway,
                               'width': round(width, 2),
                               'oneway': line.tags.get('oneway') in ('yes', '1', 'true'),
-                              'points': [[round(x, 2), round(y, 2)] for x, y in line.points]})
+                              'points': [[round(x, 2), round(y, 2)] for x, y in line.points],
+                              **lane_paint(line.tags, width)})
             report['roads'] += 1
     for area in by_kind['lot']:
         ring = simplify(area.ring)
@@ -1074,9 +1103,14 @@ def world_sdf(names, datum, note=CAMPUS_NOTE, signs=()):
 
 
 def lane_stops(stops) -> list:
-    """Return lanes.yaml's stops: x, y (m), heading (rad), road, from campus_lanelet's."""
+    """
+    Return lanes.yaml's stops: x, y (m), heading (rad), road, from campus_lanelet's.
+
+    across: the line's length across the lanes that stop (m), for the pretty pictures' paint.
+    """
     return [{'x': round(s['x'], 2), 'y': round(s['y'], 2),
-             'heading': round(s['heading'], 4), 'road': s['road']} for s in stops]
+             'heading': round(s['heading'], 4), 'road': s['road'],
+             'across': round(math.dist(s['left'], s['right']), 2)} for s in stops]
 
 
 def start_pose(lots, grid):
@@ -1182,7 +1216,8 @@ def build_world(args):
     (args.out / 'objects.yaml').write_text(yaml.safe_dump(
         {'objects': objects(walls, trunks)}, default_flow_style=None))
     (args.out / 'lanes.yaml').write_text(
-        '# The painted roads: centre line (m, map frame), width, one way or not. For scoring\n'
+        '# The painted roads: centre line (m, map frame), width, one way or not; lanes, centre\n'
+        '# (dashed, solid, double, none) and markings, for the pretty pictures. For scoring\n'
         "# lane keeping (tools/lane_score.py). stops: each stop sign's line (its middle\n"
         '# across the lanes that stop, m; the way the traffic drives, rad), for the\n'
         '# behaviour planner (map_stops). (c) OpenStreetMap contributors, ODbL.\n'

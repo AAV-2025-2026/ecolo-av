@@ -6,9 +6,10 @@
 //! |---|---|---|
 //! | the ground, roads, kerbs, paint, lots, paths, water, buildings, trees: their pictures and materials | yes | yes |
 //! | the sun (Ottawa's now, or `#sun=`), its shadows, the ambient, the exposure | four cascades out to 300 m | one, out to 80 m |
-//! | Christmas (`#season=`, by the date by default): snow on grass, roofs and crowns; the trees' lights | yes | yes |
+//! | Christmas (`#season=`, by the date by default): winter (snow over the grass, white roofs, wet roads, snow banks, evergreens and bare trees) and the trees' lights | yes | yes |
 //! | grass blades (bevy_grass) | yes | no: compute shaders |
-//! | bumps (normal maps) | `#bumps` only: 33 MB more | the same |
+//! | the road paint from the lane map (`lanes.yaml`): centre, lane, edge and stop lines | yes | yes |
+//! | bumps (normal maps) | made from the pictures; the campus's own with `#bumps` (33 MB more) | the same |
 //!
 //! One shape is drawn a frame (a mesh's OBJ is parsed then), so a big one costs one
 //! slow frame, not a frozen page. The lawn and the Christmas lights come once every shape
@@ -16,7 +17,7 @@
 
 use bevy::{camera::visibility::RenderLayers, prelude::*};
 use camera_core::{Graphics, Rgb, Season, SeasonChoice, SimWorld, Sky};
-use world_look::{christmas, Shadows};
+use world_look::{christmas, Dressing, Shadows};
 
 use crate::{overlay, Model, MODEL, SHARED, TURN};
 
@@ -33,6 +34,8 @@ pub struct Scene {
     done: usize,
     /// The lawn and the Christmas lights, once every shape is in.
     finished: bool,
+    /// The road paint drawn (or none came).
+    painted: bool,
     /// Shapes drawn, and left out (a file missing or unreadable).
     pub drawn: usize,
     pub left_out: usize,
@@ -74,6 +77,7 @@ fn stand_in() -> SimWorld {
         }),
         shapes: Vec::new(),
         car: Vec::new(),
+        markings: Vec::new(),
     }
 }
 
@@ -129,6 +133,16 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
     let Some(campus) = model.scene.as_ref() else {
         return;
     };
+    // The road paint first (lanes.yaml, asked for with campus.sdf): whether it came says
+    // whether the campus's own paint shapes are drawn.
+    let Some(markings) = model.markings.as_ref() else {
+        return;
+    };
+    let lane_paint = !markings.is_empty();
+    if lane_paint && !scene.painted {
+        world_look::markings::spawn(world, markings, &RenderLayers::layer(MODEL), Some(root));
+    }
+    scene.painted = true;
     // One shape a frame, in the world file's order, once its files are in.
     if let Some(shape) = campus.shapes.get(scene.done) {
         if !model.shape_ready(shape) {
@@ -139,14 +153,19 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
             scene.left_out += 1;
             return;
         }
-        let snow = scene.season == Season::Christmas && christmas::snowy(shape);
+        // Bumps from the pictures (their own _n.png only with #bumps: 33 MB more).
+        let dressing = Dressing {
+            graphics: Graphics::Pretty,
+            season: scene.season,
+            derive_bumps: true,
+            lane_paint,
+        };
         match world_look::spawn_shape(
             world,
             shape,
             RenderLayers::layer(MODEL),
             Some(root),
-            Graphics::Pretty,
-            snow,
+            dressing,
             &model.scene_files,
         ) {
             Ok(_) => scene.drawn += 1,
@@ -161,12 +180,13 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         return;
     }
     scene.finished = true;
-    // Only what came: a shape whose files didn't is left out of the lawn and the lights.
+    // Only what came: a shape whose files didn't (or the paint the lane map's replaced) is
+    // left out of the lawn and the lights.
     let present = SimWorld {
         shapes: campus
             .shapes
             .iter()
-            .filter(|s| !model.shape_missing(s))
+            .filter(|s| !model.shape_missing(s) && !model.painted_over(s))
             .cloned()
             .collect(),
         ..campus.clone()

@@ -223,7 +223,18 @@ def test_the_world_has_a_stop_sign_at_each_stop_facing_the_traffic():
 def test_lanes_yaml_keeps_each_stop_line_and_its_way():
     stops = [{'x': 45.5123, 'y': 0.0, 'heading': 0.123456, 'road': 'East',
               'right': (45.5, -3.5), 'left': (45.5, 3.5), 'sign': (45.5, -4.5, math.pi)}]
-    assert c.lane_stops(stops) == [{'x': 45.51, 'y': 0.0, 'heading': 0.1235, 'road': 'East'}]
+    assert c.lane_stops(stops) == [{'x': 45.51, 'y': 0.0, 'heading': 0.1235, 'road': 'East',
+                                    'across': 7.0}]
+
+
+def test_lane_paint_follows_the_maps_tags():
+    assert c.lane_paint({'oneway': 'yes', 'lanes': '3'}, 10.5) == {
+        'lanes': 3, 'centre': 'none', 'markings': True}
+    assert c.lane_paint({'lanes': '4'}, 14.0)['centre'] == 'double'
+    assert c.lane_paint({'overtaking': 'no'}, 7.0) == {
+        'lanes': 2, 'centre': 'solid', 'markings': True}
+    assert c.lane_paint({}, 7.0)['centre'] == 'dashed'
+    assert c.lane_paint({'lane_markings': 'no'}, 7.0)['markings'] is False
 
 
 def test_to_orin_copies_what_the_stands_model_reads(tmp_path):

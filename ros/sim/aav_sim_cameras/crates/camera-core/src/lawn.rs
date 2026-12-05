@@ -533,6 +533,7 @@ mod tests {
                 ),
             ],
             car: Vec::new(),
+            markings: Vec::new(),
         };
         let lawn = Lawn::of(&world).unwrap().unwrap();
         // The road's box and 60 m round it, not the whole 400 m plane.
@@ -584,6 +585,7 @@ mod tests {
                 ),
             ],
             car: Vec::new(),
+            markings: Vec::new(),
         };
         let lawn = Lawn::of(&world).unwrap().unwrap();
         assert_eq!(lawn.height_at(0.0, 0.0), None, "the path");
@@ -604,6 +606,7 @@ mod tests {
                 looks::TARMAC,
             )],
             car: Vec::new(),
+            markings: Vec::new(),
         };
         assert_eq!(Lawn::of(&world).unwrap(), None);
     }
@@ -625,6 +628,7 @@ mod tests {
                 looks::GRASS,
             )],
             car: Vec::new(),
+            markings: Vec::new(),
         };
         let lawn = Lawn::of(&world).unwrap().unwrap();
         assert_eq!(lawn.size(), [ALONE, ALONE]);

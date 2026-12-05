@@ -17,7 +17,8 @@
 //! | `chunks/coarse/<i>_<j>.pgm` | each coarse chunk's saved map (1 m cells), those within [`CHUNK_REACH`] of the car |
 //! | `campus.osm` | the lane map (Lanelet2) |
 //! | `campus.sdf` | the campus world, as Ravensim reads it ([`SCENE_FILE`]): its shapes, looks and light |
-//! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]) |
+//! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]: else made from the picture) |
+//! | `lanes.yaml` | the painted roads and stop lines: the road paint ([`PAINT_FILE`]) |
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -37,6 +38,9 @@ pub const LANES_FILE: &str = "campus.osm";
 /// (`world-look`). Its meshes are about 14 MB gzipped and its pictures 11 MB, the trees
 /// and the grass included (Ben, 5 Dec: "look like Ravensim with snow and grass").
 pub const SCENE_FILE: &str = "campus.sdf";
+/// The lane map's painted roads and stop lines (`tools/campus_world.py`): the road paint
+/// the views draw (`camera_core::paint`), 36 KB.
+pub const PAINT_FILE: &str = "lanes.yaml";
 /// How far from the car the map's chunks are fetched, m.
 pub const CHUNK_REACH: f64 = 200.0;
 /// The longest the car is carried on past its last pose, s: then it waits.
@@ -242,8 +246,10 @@ pub struct ViewModel {
     /// Its files that wouldn't come: the drawing leaves their shapes out.
     pub scene_missing: BTreeSet<PathBuf>,
     /// Fetch the shapes' bumps (normal maps) too: 33 MB more on the campus, so off unless
-    /// asked for (the page's `#bumps=on`).
+    /// asked for (the page's `#bumps`); without, the drawing makes them from the pictures.
     pub bumps: bool,
+    /// The road paint ([`PAINT_FILE`]), once it has come (empty: it didn't, or has none).
+    pub markings: Option<Vec<camera_core::paint::Marking>>,
     /// What changed, for the drawing.
     pub changes: Changes,
     /// Frames heard (the screen's counter).
@@ -302,6 +308,10 @@ impl ViewModel {
             // No file: nothing is known there (chunk-map writes only chunks with something).
             (Err(_), Some(_)) => return,
             (Err(why), None) => {
+                if path == PAINT_FILE {
+                    self.markings = Some(Vec::new());
+                    self.changes.scene += 1;
+                }
                 if self.scene_paths().iter().any(|p| p == Path::new(path)) {
                     self.scene_missing.insert(PathBuf::from(path));
                     self.changes.scene += 1;
@@ -327,6 +337,11 @@ impl ViewModel {
                 self.lanes = l;
                 self.changes.lanes += 1;
             })
+        } else if path == PAINT_FILE {
+            let marks = camera_core::paint::from_lanes_yaml(&text());
+            self.markings = Some(marks.clone().unwrap_or_default());
+            self.changes.scene += 1;
+            marks.map(|_| ())
         } else if path == SCENE_FILE {
             SimWorld::drawn_from_sdf(&text()).map(|mut world| {
                 if !self.bumps {
@@ -356,11 +371,12 @@ impl ViewModel {
         let Some(world) = &self.scene else {
             return Vec::new();
         };
-        let meshes = world.shapes.iter().filter_map(|s| match &s.geometry {
+        let shapes = || world.shapes.iter().filter(|s| !self.painted_over(s));
+        let meshes = shapes().filter_map(|s| match &s.geometry {
             camera_core::Geometry::Mesh { file, .. } => Some(file.clone()),
             _ => None,
         });
-        let pictures = world.shapes.iter().flat_map(|s| {
+        let pictures = shapes().flat_map(|s| {
             s.look
                 .texture
                 .iter()
@@ -374,9 +390,20 @@ impl ViewModel {
             .collect()
     }
 
+    /// Whether a shape is the world's own road paint, which the lane map's paint replaces
+    /// (its files never fetched: 0.6 MB on the campus).
+    #[must_use]
+    pub fn painted_over(&self, shape: &camera_core::Shape) -> bool {
+        self.markings.as_ref().is_some_and(|m| !m.is_empty())
+            && camera_core::paint::replaces(&shape.name)
+    }
+
     /// Whether every file a shape draws with has come (or won't).
     #[must_use]
     pub fn shape_ready(&self, shape: &camera_core::Shape) -> bool {
+        if self.painted_over(shape) {
+            return true;
+        }
         let mesh = match &shape.geometry {
             camera_core::Geometry::Mesh { file, .. } => Some(file),
             _ => None,
@@ -404,15 +431,18 @@ impl ViewModel {
     /// once, then its shapes' files; the chunks near the car once the grid and the car are
     /// known.
     pub fn wanted(&mut self) -> Vec<String> {
-        let mut want: Vec<String> = [GRID_FILE, LANES_FILE, SCENE_FILE]
+        let mut want: Vec<String> = [GRID_FILE, LANES_FILE, SCENE_FILE, PAINT_FILE]
             .into_iter()
             .map(str::to_owned)
-            .chain(
+            .collect();
+        // The world's files once the paint has come: it says which are left out.
+        if self.markings.is_some() {
+            want.extend(
                 self.scene_paths()
                     .into_iter()
                     .map(|p| p.to_string_lossy().into_owned()),
-            )
-            .collect();
+            );
+        }
         if let (Some(grid), Some((car, _))) = (self.grid, self.car) {
             want.extend(
                 grid.near([car.x, car.y], CHUNK_REACH)
@@ -547,6 +577,10 @@ mod tests {
         );
         files.insert(LANES_FILE.to_owned(), LANES.as_bytes().to_vec());
         files.insert(SCENE_FILE.to_owned(), SDF.as_bytes().to_vec());
+        files.insert(
+            PAINT_FILE.to_owned(),
+            b"roads:\n- {width: 7, points: [[0, 0], [9, 0]]}\n".to_vec(),
+        );
         files.insert("meshes/road.obj".to_owned(), OBJ.as_bytes().to_vec());
         files.insert("textures/road.png".to_owned(), b"a picture".to_vec());
         // The car at (0, 0) is in chunk (14, 14): (0 + 900) / 64 = 14.06.
@@ -617,7 +651,40 @@ mod tests {
             .filter(|p| p.starts_with("chunks/coarse/"))
             .count();
         assert!((9..=60).contains(&chunks), "{chunks} chunks within 200 m");
-        assert!(model.changes.chunks == 1 && model.changes.scene == 4);
+        // The paint: a dashed yellow middle (one dash in 9 m) and two edge lines.
+        assert_eq!(model.markings.as_ref().map(Vec::len), Some(3));
+        assert!(model.changes.chunks == 1 && model.changes.scene == 5);
+    }
+
+    #[test]
+    fn the_worlds_own_paint_is_not_fetched_when_the_lane_map_paints() {
+        let sdf = SDF.replace(
+            "</link>",
+            "<visual name=\"paint\"><geometry><mesh><uri>meshes/paint.obj</uri></mesh>\
+             </geometry></visual></link>",
+        );
+        let mut model = ViewModel::default();
+        model.apply(
+            ViewNews::File {
+                path: SCENE_FILE.into(),
+                bytes: Ok(sdf.into_bytes()),
+            },
+            0.0,
+        );
+        // Not before the paint has come: it decides.
+        assert!(!model.wanted().iter().any(|p| p.starts_with("meshes/")));
+        model.apply(
+            ViewNews::File {
+                path: PAINT_FILE.into(),
+                bytes: Ok(b"roads:\n- {width: 7, points: [[0, 0], [9, 0]]}\n".to_vec()),
+            },
+            0.0,
+        );
+        let want = model.wanted();
+        assert!(want.iter().any(|p| p == "meshes/road.obj"));
+        assert!(!want.iter().any(|p| p == "meshes/paint.obj"));
+        let paint = &model.scene.as_ref().unwrap().shapes[2];
+        assert!(model.painted_over(paint) && model.shape_ready(paint));
     }
 
     #[test]

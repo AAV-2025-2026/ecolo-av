@@ -131,6 +131,7 @@ impl SimWorld {
             }),
             shapes,
             car: Vec::new(),
+            markings: Vec::new(),
         }
     }
 }

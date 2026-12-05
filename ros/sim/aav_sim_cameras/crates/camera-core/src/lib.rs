@@ -24,12 +24,14 @@ pub mod geom;
 pub mod lawn;
 pub mod lens;
 pub mod obj;
+pub mod paint;
 pub mod pretty;
 pub mod rig;
 pub mod schedule;
 pub mod season;
 pub mod sky;
 pub mod sun;
+pub mod winter;
 pub mod world;
 
 use std::time::Duration;

@@ -154,12 +154,16 @@ turn christmas on and off."
 
 ![The virtual car at Christmas: the chase camera (left) and the front camera near a tree (right)](img/ravensim-christmas.png)
 
+Since 5 Dec it is winter too (Ben: "snow and grass and stuff"; `camera-core` `winter.rs`):
+
 | Part | How |
 |---|---|
-| Snow on the ground | the grass and the roofs turn snow-white, their bumps kept |
+| Snow on the ground | the grass under snow, some green and straw showing where it is thin (a picture made in code); roofs snow-white, their bumps kept |
+| Cleared roads | roads, lots, paths and kerbs keep their picture, darker and with a wet sheen |
+| Snow banks | a ploughed ridge 0.9 m wide along every kerb, its height wandering from 7 to 23 cm |
 | Frosted grass | bevy_grass's frosted meadow: shorter, fewer blades poking through |
-| Snow on the trees | each crown's upward faces, copied 4 cm out, in snow |
-| Lights | a string wound three times round every crown: bulbs 0.6 m apart in red, green, gold, blue and white |
+| The trees | three in ten evergreen: three tiers of dark needles, snow on each tier's top; the rest bare: a leader and seven forked limbs |
+| Lights | a string wound three times round every tree (up an evergreen's cone): bulbs 0.6 m apart in red, green, gold, blue and white |
 | Twinkle | three groups out of step, a 2.4 s twinkle, on sim time: the same picture every run |
 
 | `season:=` | Draws | Default |
@@ -168,7 +172,15 @@ turn christmas on and off."
 | `christmas` | Christmas, whatever the date | - |
 | `none` | the campus as it is. **What every test and check pins** | - |
 
-Only with pretty pictures. The lidar and radar never see snow or lights.
+Only with pretty pictures. The lidar and radar never see snow, banks or lights, and the
+trees keep their summer shape for them. The simple pictures are the same in every season.
+
+**Road paint (5 Dec).** With a `lanes.yaml` beside the world (the campus's), the pretty
+pictures paint the roads from it in every season (`camera-core` `paint.rs`): a two-way
+road's yellow centre (dashed, solid or double, as OpenStreetMap's tags say), white dashed
+lines between lanes going the same way, white edge lines, the stop lines. A one-way road
+has no yellow line. The paint sits 6 mm over the road with a depth bias, so it never
+flickers. The simple pictures keep the world's own `paint.obj` and `edge.obj`.
 
 ```sh
 pixi run virtualcar season:=christmas    # or season:=none; graphics:=simple for neither

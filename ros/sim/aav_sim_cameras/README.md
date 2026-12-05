@@ -28,7 +28,7 @@ no distortion. The chase camera: 70 degrees across.
 
 | File | What it is |
 |---|---|
-| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `sky.rs`: which sky for a GPU; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `sun.rs`: where the sun is over Carleton at a `sun_time:=`), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
+| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `sky.rs`: which sky for a GPU; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `winter.rs`: what each surface wears in winter, the snow-over-grass picture, evergreens, bare trees, snow banks; `paint.rs`: the road paint from `lanes.yaml`; `sun.rs`: where the sun is over Carleton at a `sun_time:=`), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
 | `crates/sky-look/` | the pretty sky in Bevy (the Atmosphere, or the skybox and fog), shared with the views in a browser (`aav_web_views`); which sky is `camera-core`'s `sky.rs`, from the GPU's abilities |
 | `crates/world-look/` | Ravensim's pretty world in Bevy (materials and pictures, the sun and shadows, ambient, Christmas, grass blades), shared with the views in a browser; it reads no file itself |
 | `src/lib.rs` | `BevyRenderer`: the trait in Bevy, offscreen, stepped by hand |
@@ -57,7 +57,8 @@ pixi run sim-cameras --graphics simple       # the plain look; pretty: grain, sk
                                              # grass blades, the season
                                              # (auto, the default: pretty on a GPU)
 pixi run sim-cameras --graphics pretty --grass off      # no blades (light: fewer on the car's)
-pixi run sim-cameras --season christmas      # snow, lights on the trees; none: no season
+pixi run sim-cameras --season christmas      # winter (snow, wet roads, bare trees and
+                                             # evergreens, banks), lights; none: no season
                                              # (auto, the default: Christmas 25 Nov to 6 Jan)
 pixi run sim-cameras --graphics pretty --sun-time 2026-12-21T15:00
                                              # the sun where it is over Carleton then
@@ -70,6 +71,10 @@ pixi run sim-cameras --graphics pretty --sun-time 2026-12-21T15:00
 | `--season` (`season:=`) | `auto`: Christmas from 25 Nov to 6 Jan | `none` |
 | `--grass` | `full` (pretty only) | - |
 | `--sun-time` (`sun_time:=`) | empty: the world's own sun (pretty only) | - |
+
+With `--world`, a `lanes.yaml` beside the world file (the campus's) gives the pretty
+pictures their road paint: centre, lane, edge and stop lines in place of the world's own
+paint shapes, a one-way road with no yellow line.
 
 How they look: [Grass blades](../../../docs/own-simulator.md#grass-blades-29-nov),
 [Christmas](../../../docs/own-simulator.md#christmas-seasonchristmas-29-nov).

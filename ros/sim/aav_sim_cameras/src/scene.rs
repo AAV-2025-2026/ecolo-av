@@ -12,7 +12,7 @@
 
 use bevy::{camera::visibility::RenderLayers, prelude::*};
 use camera_core::{Graphics, Season, SimWorld};
-use world_look::{Disk, Shadows};
+use world_look::{Disk, Dressing, Shadows};
 
 use crate::{CarRoot, RenderError, Sky};
 
@@ -41,15 +41,28 @@ pub(crate) fn spawn(
         RenderLayers::from_layers(&[0, car_layer]),
         Some(root),
     );
+    // Pretty, the lane map's paint in place of the world's own paint shapes.
+    let lane_paint = pretty && !world.markings.is_empty();
+    let dressing = Dressing {
+        lane_paint,
+        ..Dressing::ravensim(graphics, season)
+    };
     for shape in &world.shapes {
         out.push(spawn_shape(
             ecs,
             shape,
             RenderLayers::layer(0),
             Some(root),
-            graphics,
-            season == Season::Christmas && world_look::christmas::snowy(shape),
+            dressing,
         )?);
+    }
+    if lane_paint {
+        out.extend(world_look::markings::spawn(
+            ecs,
+            &world.markings,
+            &RenderLayers::layer(0),
+            Some(root),
+        ));
     }
     if !world.car.is_empty() {
         let root = ecs
@@ -67,8 +80,7 @@ pub(crate) fn spawn(
                 shape,
                 RenderLayers::layer(car_layer),
                 Some(root),
-                graphics,
-                false,
+                Dressing::ravensim(graphics, Season::None),
             )?;
         }
     }
@@ -81,10 +93,9 @@ pub(crate) fn spawn_shape(
     shape: &camera_core::Shape,
     layers: RenderLayers,
     parent: Option<Entity>,
-    graphics: Graphics,
-    snow: bool,
+    dressing: Dressing,
 ) -> Result<Entity, RenderError> {
     Ok(world_look::spawn_shape(
-        ecs, shape, layers, parent, graphics, snow, &Disk,
+        ecs, shape, layers, parent, dressing, &Disk,
     )?)
 }

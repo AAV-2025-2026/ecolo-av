@@ -783,6 +783,47 @@ I would love it if it looked like Ravensim with snow and grass and all that stuf
 * The page's address takes `#sun=`, `orbit=` (held still), `height=`, `season=`, `bumps`,
   `grass=off`; `web-views-check` takes `--assets DIR` and `--hash`, `--shots N` for frame diffs.
 
+### The campus like the real Carleton (5 Dec, later)
+
+Ben: "snow and grass and stuff. That bevy foliage (grass and trees) and atmosphere stuff";
+"some roads, road markings and bump mapping to make it look like pavement". All of it is
+`world-look` and `camera-core`, so Ravensim's pretty pictures get the same; **the simple
+pictures do not change** (checked pixel for pixel).
+
+| Part | What it does | Where |
+|---|---|---|
+| winter (Christmas, by the date) | grass under snow, some green and straw showing; roofs white; roads, lots, paths and kerbs cleared and wet (darker, a sheen); a snow bank along every kerb | `camera-core` `winter.rs`; `material::spawn_shape` |
+| winter trees | three in ten evergreen (three tiers, snow on each top), the rest bare (a leader, seven forked limbs); the lights up an evergreen's cone | `winter.rs`, `christmas.rs` |
+| summer | as before: green grass, round crowns, blades within 60 m on WebGPU | - |
+| trees | from OpenStreetMap already (`natural=tree`, tree rows, a scatter in woods: 7,918) | `tools/campus_world.py` |
+| road paint | from the lane map (`lanes.yaml`): yellow centre dashed, solid or double as OpenStreetMap's tags say, none on a one-way road; white dashed lane lines; white edge lines; stop lines. 6 mm over the road and a depth bias: no flicker | `camera-core` `paint.rs`, `world-look` `markings.rs` |
+| pavement bumps | **made from each picture in the browser** (its light and dark as height), not fetched | `camera-core` `pretty::bumps_from` |
+
+**Bumps: the choice.** The campus's `_n.png` are 29.5 MB gzipped. Options: smaller or
+JPEG normals (still MBs, a JPEG decoder in the bundle), KTX2 (an encoder in the build),
+normals in a shader (a material of our own, on two GPU APIs). Recommended and done: **make
+them from the pictures on the CPU** at load. `tools/campus_world.py` draws each picture
+from the same noise as its height, so the bumps come back for **0 bytes**: 7 ms a 1024
+picture natively, one shape a frame. `#bumps` still fetches the real ones.
+
+**Checked 5 Dec**, headless Chrome on an M4 Max, the campus, Christmas, demo orbit:
+
+| Check | Before | After |
+|---|---|---|
+| bundle, brotli | WebGPU 7.05 MB, WebGL2 7.29 MB | WebGPU 7.07 MB, WebGL2 7.31 MB |
+| campus files, gzip, first load | 24.84 MB (no bumps) | 24.26 MB, bumps included (lanes.yaml in, `paint.obj` and `edge.obj` no longer fetched) |
+| WebGPU, mean fps after warm-up (p95) | 60.0 (17.5 ms) | 60.0 (18.5 ms) |
+| WebGL2, mean fps after warm-up (p95) | 27.5 (37.8 ms) | 60.0 (18.7 ms) |
+| Ravensim, `sim_cameras --graphics simple` on the campus, 2 places x 4 cameras | | the same, pixel for pixel |
+
+WebGL2 was under 30 because of the Christmas bulbs: 9,000 entities (64 m tile x colour x
+twinkle group), costly in WebGL2 even where none was drawn. Now one mesh per 128 m tile and
+twinkle group, the colours in the mesh, drawn within 150 m; bare limbs and banks within
+220 m. Bevy's dithered fade between distances dropped WebGL2 to 3 fps: cut off instead.
+
+Pictures: `~/aav-tests/2026-12-campus-ground/` (`OPEN-ME.md`). The page also takes
+`#at=X,Y,DEG`: a still camera 1.6 m up there (`height=` changes it), close to a road.
+
 ---
 
 ## Alternatives Considered

@@ -287,9 +287,7 @@ pub fn bulbs(crowns: &[Crown]) -> Vec<Bulb> {
         .enumerate()
         .flat_map(|(tree, crown)| {
             let r = crown.radius * 1.03 + 0.05;
-            // Down the ball from 80 % up to 70 % down, round it TURNS times.
-            let length = TURNS * std::f64::consts::TAU * r * 0.8;
-            let n = ((length / BULB_SPACING).round() as usize).max(4);
+            let n = bulb_count(crown);
             let start = hash(tree as u32, 1) * std::f64::consts::TAU;
             let palette = (hash(tree as u32, 2) * 5.0) as usize;
             (0..n).map(move |k| {
@@ -309,6 +307,14 @@ pub fn bulbs(crowns: &[Crown]) -> Vec<Bulb> {
             })
         })
         .collect()
+}
+
+/// How many bulbs a crown's string has: down the ball from 80 % up to 70 % down, round it
+/// [`TURNS`] times, one every [`BULB_SPACING`].
+pub(crate) fn bulb_count(crown: &Crown) -> usize {
+    let r = crown.radius * 1.03 + 0.05;
+    let length = TURNS * std::f64::consts::TAU * r * 0.8;
+    ((length / BULB_SPACING).round() as usize).max(4)
 }
 
 /// How bright a twinkle group shines at sim time `t` (s): from 0.25 to 1, slowly, each

@@ -270,6 +270,46 @@ impl Detail {
     }
 }
 
+/// A bump map (a normal map: RGBA, linear, 0 to 255) from a tiling picture's own light and
+/// dark (RGBA, `width` x `height`): its brightness, stretched to -1 to 1, as the height, as
+/// `tools/campus_world.py`'s `normal_map` makes the campus's `_n.png` from its noise. The
+/// campus's pictures are drawn from the same noise as their heights, so the bumps come
+/// back without their 33 MB (the views in a browser). Wraps at the edges, as a tile does.
+#[must_use]
+pub fn bumps_from(rgba: &[u8], width: u32, height: u32, strength: f32) -> Vec<u8> {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || rgba.len() < 4 * w * h {
+        return Vec::new();
+    }
+    let light: Vec<f32> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .take(w * h)
+        .map(|p| (f32::from(p[0]) + f32::from(p[1]) + f32::from(p[2])) / 3.0)
+        .collect();
+    let (low, high) = light
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(l, h), &v| (l.min(v), h.max(v)));
+    let span = (high - low).max(1.0);
+    let at = |x: usize, y: usize| (light[y * w + x] - low) / span * 2.0 - 1.0;
+    (0..w * h)
+        .flat_map(|i| {
+            let (x, y) = (i % w, i / w);
+            let dx = (at((x + 1) % w, y) - at((x + w - 1) % w, y)) * strength;
+            let dy = (at(x, (y + 1) % h) - at(x, (y + h - 1) % h)) * strength;
+            let length = (dx * dx + dy * dy + 1.0).sqrt();
+            let byte = |c: f32| ((c + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8;
+            [
+                byte(-dx / length),
+                byte(dy / length),
+                byte(1.0 / length),
+                255,
+            ]
+        })
+        .collect()
+}
+
 /// The colour far things fade into: the sky's colour, paler, as air looks at the horizon.
 #[must_use]
 pub fn haze(sky: Rgb) -> Rgb {
@@ -311,12 +351,12 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
 }
 
 /// Which cell of `n` a picture coordinate (0 to 1) falls in.
-fn cell(t: f64, n: u32) -> u32 {
+pub(crate) fn cell(t: f64, n: u32) -> u32 {
     ((t * f64::from(n)) as u32).min(n - 1)
 }
 
 /// A number from 0 to 1 for a cell and a seed: the same every run (a 32-bit mix).
-fn hash(x: u32, y: u32, seed: u32) -> f64 {
+pub(crate) fn hash(x: u32, y: u32, seed: u32) -> f64 {
     let mut h = x
         .wrapping_mul(0x8da6_b343)
         .wrapping_add(y.wrapping_mul(0xd816_3841))
@@ -341,7 +381,7 @@ fn value_noise(u: f64, v: f64, period: u32, seed: u32) -> f64 {
 }
 
 /// `octaves` of value noise, each twice as fine and half as strong: from 0 to 1.
-fn fbm(u: f64, v: f64, period: u32, octaves: u32, seed: u32) -> f64 {
+pub(crate) fn fbm(u: f64, v: f64, period: u32, octaves: u32, seed: u32) -> f64 {
     let (sum, weight) = (0..octaves).fold((0.0, 0.0), |(sum, weight), k| {
         let w = 0.5f64.powi(k as i32);
         (
@@ -365,6 +405,25 @@ mod tests {
         assert_eq!(Graphics::Pretty.to_string(), "pretty");
         assert_eq!(Graphics::for_adapter(true), Graphics::Simple);
         assert_eq!(Graphics::for_adapter(false), Graphics::Pretty);
+    }
+
+    #[test]
+    fn bumps_from_a_flat_picture_face_straight_out() {
+        let flat = vec![100u8; 4 * 4 * 4];
+        let n = bumps_from(&flat, 4, 4, 4.0);
+        assert_eq!(n.len(), 64);
+        assert!(n
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p == &[128, 128, 255, 255]));
+        // A ramp in x leans the normals back along -x.
+        let ramp: Vec<u8> = (0..16u8)
+            .flat_map(|i| [i % 4 * 60; 3].into_iter().chain([255]))
+            .collect();
+        let n = bumps_from(&ramp, 4, 4, 1.0);
+        assert!(n[4] < 128, "{n:?}");
+        assert!(bumps_from(&[], 4, 4, 1.0).is_empty());
     }
 
     /// The road world's names (road.sdf) and the test world's.

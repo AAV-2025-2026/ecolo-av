@@ -37,14 +37,16 @@ and lights (by the date), the sun's shadows.
 |---|---|---|
 | pictures and materials on the ground, roads, kerbs, paint, lots, paths, water, buildings, trees | yes | yes |
 | the sun's shadows | four cascades out to 300 m, 4096 px | one cascade out to 80 m, 2048 px |
-| Christmas: snow on grass, roofs and crowns; the trees' lights | yes | yes |
+| Christmas: winter (snow over the grass with green showing, white roofs, wet roads and kerbs, snow banks, evergreens and bare trees) and the trees' lights | yes | yes |
 | grass blades (bevy_grass) | yes, 60 m round the camera | no: compute shaders |
-| bumps (normal maps) | only with `#bumps` (33 MB more) | the same |
+| road paint from `lanes.yaml`: centre, lane, edge and stop lines, crisp (the campus's `paint.obj` and `edge.obj` not fetched) | yes | yes |
+| bumps (normal maps) | made from each picture at load (0 bytes); the campus's own with `#bumps` (29.5 MB more) | the same |
 | the campus's stop signs (`model://stop_sign`) | left out: not under `maps/campus` | the same |
 
 The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00`, `orbit=30` (the
-demo orbit held still: frame diffs), `height=2` (the orbit that high), `season=none`,
-`bumps`, `grass=off`.
+demo orbit held still: frame diffs), `height=2` (the orbit that high), `at=60.9,4,106` (a
+still camera there, 1.6 m up, looking 106 degrees from east: University Drive),
+`season=none`, `bumps`, `grass=off`.
 
 **One canvas, three viewports** (the spike, 3 Dec): two Bevy windows on two canvases
 panic in wgpu's WebGL2 backend ("Fallback system failed to choose present mode"), in
@@ -58,7 +60,7 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 | `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame as its files come; the lawn and the Christmas lights at the end |
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader; the frame counter (the status line, `#measure`); a Bevy text label and a small egui panel |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: `/ws/views` (`ewebsock`) and the files; tries again every 2 s |
-| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks near the car, `campus.osm`, `campus.sdf` and the meshes and pictures it names (about 24 MB gzipped, the first time; cached a day) |
+| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 24 MB gzipped, the first time; cached a day) |
 | `index.html` | the loader: `manifest.json`, the build, the download's count, the 10 s timer, the fallback; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
 
