@@ -14,6 +14,7 @@
 //! | [`lockstep`] | the cameras' gate: the simulated time waits for a slow picture (software rendering) |
 //! | [`noise`] | seeded noise, so the same seed gives the same sensor streams |
 //! | [`node`] | the `simulator` node's decisions without ROS: parameter checks, its services' answers, stamps, its pace |
+//! | [`lifeline`] | ending with the parent: a stop that hangs, or a launch that died, still ends the process |
 //! | [`math`] | vectors, rotations, poses |
 //!
 //! Units: m, m/s, rad, s. Frames: REP-103 and REP-105, the world = the map (x east, y
@@ -27,6 +28,7 @@ pub mod geo;
 pub mod ground;
 pub mod jacks;
 pub mod lidar;
+pub mod lifeline;
 pub mod lockstep;
 pub mod math;
 pub mod node;

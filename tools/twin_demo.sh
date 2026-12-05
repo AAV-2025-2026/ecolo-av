@@ -5,6 +5,7 @@
 #   pixi run twin-demo                  # MPPI and the MPC, no cameras, each to its goal spot
 #   pixi run twin-demo --cameras        # with the cameras (about 3 cores a car)
 #   pixi run twin-demo mppi_lag mppi_lag  # other followers (docs/trials.md)
+#   AAV_NO_OPEN=1 pixi run twin-demo    # no browser tabs (a test, a computer with no screen)
 #
 # What opens:
 #   the world sim (a window)            every car on the campus; Attach rides with one
@@ -13,7 +14,8 @@
 #
 # The first time it builds the browser views (pixi run web-views, 1-4 min) and the world
 # sim (2-5 min). Needs pixi run build first. Every car stays on this computer
-# (tools/ros.sh --local). Ctrl-C stops everything it started, by process group.
+# (tools/ros.sh --local). Ctrl-C, or a SIGINT or SIGTERM to this script alone, stops
+# everything it started, by process group; so does virtual_cars.py ending.
 #
 # Portable: bash 3.2 (a Mac), no GNU-only flags.
 set -euo pipefail
@@ -24,7 +26,7 @@ followers=()
 for arg in "$@"; do
   case "$arg" in
     --cameras) cameras= ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) followers+=("$arg") ;;
   esac
 done
@@ -50,20 +52,43 @@ fi
 
 folder=$(mktemp -d "${TMPDIR:-/tmp}/aav-twin-demo.XXXXXX")
 set -m                        # each background job in its own process group
-pids=()
+pids=()                       # the cars (virtual_cars.py), the world sim, the views
+tail_pid=
+alive() {                     # is any process of these groups still running?
+  local pid
+  for pid in "$@"; do
+    if kill -0 -- "-$pid" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
 stop() {
   trap - INT TERM EXIT
   echo
   echo "twin-demo: stopping (logs in $folder)"
+  if [ -n "$tail_pid" ]; then kill -- "-$tail_pid" 2>/dev/null || true; fi
   for pid in "${pids[@]+"${pids[@]}"}"; do
     kill -INT -- "-$pid" 2>/dev/null || true
   done
-  sleep 3
-  for pid in "${pids[@]+"${pids[@]}"}"; do
-    kill -TERM -- "-$pid" 2>/dev/null || true
+  # virtual_cars.py stops each car by its own process group (SIGINT, SIGTERM, SIGKILL:
+  # up to 27 s), so wait for it rather than leave a car behind.
+  waited=0
+  while [ $waited -lt 30 ] && alive "${pids[@]+"${pids[@]}"}"; do
+    sleep 1; waited=$((waited + 1))
   done
+  for sig in TERM KILL; do
+    alive "${pids[@]+"${pids[@]}"}" || break
+    for pid in "${pids[@]+"${pids[@]}"}"; do
+      kill -"$sig" -- "-$pid" 2>/dev/null || true
+    done
+    sleep 3
+  done
+  echo "twin-demo: stopped"
 }
-trap stop INT TERM EXIT
+# The trap runs at once only while bash waits in the `wait` builtin (below), not while a
+# foreground command runs: so nothing long runs in the foreground.
+trap 'stop; exit 130' INT
+trap 'stop; exit 143' TERM
+trap stop EXIT
 
 echo "twin-demo: starting ${followers[*]} ($folder)"
 # shellcheck disable=SC2086  # $cameras: empty or one flag
@@ -113,10 +138,20 @@ ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
 pids+=($!)
 sleep 4
 
-if command -v open > /dev/null; then
+if [ -z "${AAV_NO_OPEN:-}" ] && command -v open > /dev/null; then
   open "http://127.0.0.1:$views_port/views/" "http://127.0.0.1:8781" "http://127.0.0.1:8782"
 else
   echo "twin-demo: open http://127.0.0.1:$views_port/views/, :8781 and :8782 in a browser"
 fi
 echo "twin-demo: running. The cars drive to their goal spots; Ctrl-C stops everything."
-tail -f "$folder/virtualcars.log"
+# In the background, with a short wait in the foreground: a signal to this script alone
+# (kill -INT <pid>) runs the trap at once, and the script ends when the cars do.
+tail -f "$folder/virtualcars.log" &
+tail_pid=$!
+disown "$tail_pid"            # stopped by stop(), without a "Terminated" line
+set +m                        # the short sleeps below stay in this script's group
+while kill -0 "${pids[0]}" 2>/dev/null; do
+  sleep 1 &
+  wait $! || true
+done
+echo "twin-demo: the cars stopped (virtual_cars.py ended)"

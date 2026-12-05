@@ -98,3 +98,32 @@ def test_a_goal_sender_waits_for_its_cars_nodes():
     # The domain check refuses a domain with any other node on it (4 Dec).
     assert not vc.launched('[INFO] [launch]: All log files can be found below /tmp\n')
     assert vc.launched('[INFO] [simulator-1]: process started with pid [123]\n')
+
+
+def test_stop_waits_for_a_node_its_launch_left_behind():
+    # A launch can end before its nodes (a DDS teardown that lingers): the car's whole
+    # process group must be gone, or the node keeps the car's domain (4 Dec).
+    import os
+    import signal
+    import subprocess
+    import time
+    leader = subprocess.Popen(
+        [sys.executable, '-c',
+         'import subprocess; print(subprocess.Popen(["sleep", "60"]).pid, flush=True)'],
+        start_new_session=True, stdout=subprocess.PIPE, text=True)
+    left = int(leader.stdout.readline())
+    leader.wait()
+    assert vc.group_alive(leader)
+    handlers = signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)
+    try:
+        start = time.monotonic()
+        vc.stop([leader])
+        assert time.monotonic() - start < 5.0
+    finally:
+        signal.signal(signal.SIGINT, handlers[0])
+        signal.signal(signal.SIGTERM, handlers[1])
+        try:
+            os.kill(left, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    assert not vc.group_alive(leader)

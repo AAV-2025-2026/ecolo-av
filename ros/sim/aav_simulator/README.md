@@ -27,7 +27,8 @@ since 8 Nov, the only simulator since 16 Nov** (its old name, `simulator:=own`, 
 | `crates/sim-core`, feature `shared` | `SharedCar`: the shared `car-model` crate (`aav_description`) behind `CarModel`, the same states as `ActuatorCar` to 1e-9 (`shared_car.rs`). The node doesn't use it yet: it runs `TwistFollower` behind `sim_adapter`'s model | no |
 | `crates/sim-core`, `jacks.rs` | the car on stands (TODO 272): `Stance`, which wheels spin (`FreeWheels`), what the odometry reads (`SpeedWheels`), and when the car may go up or come down (`switch`, `Refusal`) | no |
 | `crates/sim-core`, `node.rs` | what the node decides, without ROS (S5, 18 Nov): parameter checks, which service requests it accepts and why not (`Refusal`), stamps, its pace against the wall (`Pace`). Tested on any laptop | no |
-| `crates/sim-node` | the node, binary `simulator` (rclrs): ROS's messages to and from `sim-core`. Not tested by itself: that needs a ROS harness (start the binary, call its services, read its topics), like `aav_navigation`'s `test_respawn.py` | yes |
+| `crates/sim-core`, `lifeline.rs` | ending with the run: the parent's death seen by polling (macOS has no `PR_SET_PDEATHSIG`), and `_exit` 1.5 s after a stop if the way out hangs (Cyclone DDS's teardown can wait forever) | no |
+| `crates/sim-node` | the node, binary `simulator` (rclrs): ROS's messages to and from `sim-core`. `tests/stops.rs` starts the binary and checks it ends within 3 s of SIGINT, SIGTERM or its parent's death (colcon test `sim_node_stops`); the rest needs a ROS harness (call its services, read its topics), like `aav_navigation`'s `test_respawn.py` | yes |
 
 ### Node `simulator`
 
@@ -94,6 +95,8 @@ without the element is seen by everything, as in Gazebo.
 ## Side Effects
 
 - Publishes `/clock`: run it only through `tools/ros.sh --local`, never beside a car.
+- Ends within 1.5 s of SIGINT, SIGTERM or SIGHUP, and when the process that started it
+  dies: a simulator left behind holds its ROS domain (4 Dec).
 - The build runs `cargo build --release --locked` into colcon's build folder.
 
 ## Verification

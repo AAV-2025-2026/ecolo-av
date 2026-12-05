@@ -695,19 +695,38 @@ impl CameraRenderer for BevyRenderer {
     }
 }
 
-/// A flag that turns true on Ctrl-C (SIGINT), for a loop of our own to read.
+/// A flag that turns true on Ctrl-C (SIGINT), or when the process that started this one
+/// dies, for a loop of our own to read.
 ///
 /// Bevy's own handler (`TerminalCtrlCHandlerPlugin`, in `DefaultPlugins`) takes the signal
 /// and only asks the app to exit at its next update. Our loop updates the app only when a
 /// picture is due: with the simulator gone first, no pose comes, no picture is due, and
 /// Ctrl-C was never seen (TODO 287, 26 Nov: over a minute, until launch's SIGTERM).
-#[must_use]
-pub fn stop_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+///
+/// A launch killed with SIGKILL sends nothing: the parent's death stops it the same way
+/// (sim-core's lifeline). Once the flag is set, the process ends within
+/// [`lifeline::GRACE`] even if the way out hangs (ROS's DDS teardown can wait forever).
+///
+/// # Errors
+///
+/// The thread that watches the parent could not be started.
+pub fn stop_flag() -> std::io::Result<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+    use bevy::app::TerminalCtrlCHandlerPlugin;
+    use sim_core::lifeline;
     use std::sync::{atomic::AtomicBool, atomic::Ordering, Arc};
     let flag = Arc::new(AtomicBool::new(false));
     let set = Arc::clone(&flag);
-    bevy::app::TerminalCtrlCHandlerPlugin::register_exit_handler(move || {
-        set.store(true, Ordering::Relaxed);
+    TerminalCtrlCHandlerPlugin::register_exit_handler(move || {
+        if !set.swap(true, Ordering::Relaxed) {
+            if let Err(e) = lifeline::exit_after(lifeline::GRACE, 0) {
+                eprintln!("sim_cameras: no exit timer ({e}): exiting now");
+                std::process::exit(1);
+            }
+        }
     });
-    flag
+    lifeline::watch_parent(|| {
+        eprintln!("sim_cameras: the process that started it died: stopping");
+        TerminalCtrlCHandlerPlugin::gracefully_exit();
+    })?;
+    Ok(flag)
 }

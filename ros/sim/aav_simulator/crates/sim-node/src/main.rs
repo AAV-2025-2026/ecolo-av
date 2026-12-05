@@ -79,6 +79,10 @@
 //!
 //! The simulated time runs in a thread of its own, paced against the wall clock; the
 //! executor only takes the commands. Cameras plug in through sim-core's SensorPlugin.
+//!
+//! It stops on SIGINT, SIGTERM or SIGHUP, and when the process that started it dies (a
+//! launch killed with SIGKILL); a stop that hangs ends the process anyway after 1.5 s
+//! (sim-core's lifeline.rs). tests/stops.rs checks both.
 
 use std::{
     path::PathBuf,
@@ -113,6 +117,7 @@ use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
+use sim_core::lifeline;
 use sim_core::lockstep::{CameraGate, Waited};
 use sim_core::math::{Pose, Rot3};
 use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
@@ -336,17 +341,32 @@ fn main() -> Result<()> {
         .name("simulator".into())
         .spawn(move || run(sim, out, shared, running, rtf, gate, logger))?;
 
+    // A signal, or the launch that started it dying, stops it: the loop, then the spin.
+    // Whatever then hangs, the process still ends after lifeline::GRACE: a simulator left
+    // running holds its ROS domain (its clock, its car) until killed by hand.
     let commands = Arc::clone(executor.commands());
     let halting = Arc::clone(&stop);
-    ctrlc::set_handler(move || {
-        halting.store(true, Ordering::Relaxed);
+    let halt = move |why: &str| {
+        if halting.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        eprintln!("simulator: {why}: stopping");
         commands.halt_spinning();
-    })?;
-    executor.spin(SpinOptions::default()).first_error()?;
+        if let Err(e) = lifeline::exit_after(lifeline::GRACE, 0) {
+            eprintln!("simulator: no exit timer ({e}): exiting now");
+            std::process::exit(1);
+        }
+    };
+    let on_signal = halt.clone();
+    ctrlc::set_handler(move || on_signal("a signal"))?;
+    lifeline::watch_parent(move || halt("its parent process died"))?;
+    let spun = executor.spin(SpinOptions::default()).first_error();
     stop.store(true, Ordering::Relaxed);
-    looping
+    let looped = looping
         .join()
-        .map_err(|_| anyhow!("the simulator's loop panicked"))?
+        .map_err(|_| anyhow!("the simulator's loop panicked"))?;
+    spun?;
+    looped
 }
 
 /// The loop: step, publish what's due, and keep the simulated time with the wall's.

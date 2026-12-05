@@ -13,5 +13,9 @@ roxmltree = "0.20"
 # `shared` (src/shared_car.rs). cargo test -p sim-core --features shared.
 car-model = { path = "../../../../bringup/aav_description/car-model", optional = true }
 
+# _exit, for a stop that hangs (lifeline.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 shared = ["dep:car-model"]

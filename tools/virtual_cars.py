@@ -232,7 +232,7 @@ def stop(processes):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     for sig, wait in ((signal.SIGINT, 20.0), (signal.SIGTERM, 5.0), (signal.SIGKILL, 2.0)):
-        alive = [p for p in processes if p.poll() is None]
+        alive = [p for p in processes if group_alive(p)]
         if not alive:
             return
         for p in alive:
@@ -241,8 +241,24 @@ def stop(processes):
             except (ProcessLookupError, PermissionError):
                 pass
         end = time.monotonic() + wait
-        while time.monotonic() < end and any(p.poll() is None for p in alive):
+        while time.monotonic() < end and any(group_alive(p) for p in alive):
             time.sleep(0.2)
+
+
+def group_alive(process):
+    """
+    Whether anything in the process's group still runs: the launch, or a node it started.
+
+    A launch can end before its nodes do; a node left behind holds the car's domain.
+    """
+    process.poll()  # reap the leader, so a finished launch doesn't count
+    try:
+        os.killpg(process.pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
 
 
 def main(argv=None):

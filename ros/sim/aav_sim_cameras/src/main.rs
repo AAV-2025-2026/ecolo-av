@@ -395,7 +395,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
     let mut tallies: Vec<Tally> = (0..n).map(|_| Tally::default()).collect();
     let mut saved = vec![false; n];
     let started = Instant::now();
-    let stop = sim_cameras::stop_flag();
+    let stop = sim_cameras::stop_flag().map_err(|e| e.to_string())?;
     loop {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             eprintln!("sim_cameras: Ctrl-C: stopping");
