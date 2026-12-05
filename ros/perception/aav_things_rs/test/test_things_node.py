@@ -63,17 +63,22 @@ def test_a_walker_is_one_thing():
     try:
         me = rclpy.create_node('things_node_test')
         got, marks = [], []
-        me.create_subscription(Things, '/world/things', got.append, 10)
-        me.create_subscription(MarkerArray, '/world/things/markers', marks.append, 10)
+        hear = me.create_subscription(Things, '/world/things', got.append, 10)
+        show = me.create_subscription(MarkerArray, '/world/things/markers', marks.append, 10)
         newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         cubes = me.create_publisher(PointCloud2, '/perception/voxels/cubes', newest)
         tf = me.create_publisher(TFMessage, '/tf', 100)
-        start, k = time.time(), 0
+        # Wait until we hear each other both ways: the node's subscriptions matched our
+        # publishers, and ours its publishers. (It lists nothing before its first cloud.)
+        # Waiting on one way only, under load the walker could play before the node's
+        # lists reached us, and none came ("no things", 5 Dec).
         end = time.monotonic() + 60.0
-        # Wait for the node to hear us, then play 3 s of the walker.
-        while (cubes.get_subscription_count() == 0 or tf.get_subscription_count() == 0) \
-                and time.monotonic() < end:
+        while time.monotonic() < end and node.poll() is None and not (
+                cubes.get_subscription_count() and tf.get_subscription_count()
+                and hear.get_publisher_count() and show.get_publisher_count()):
             rclpy.spin_once(me, timeout_sec=0.1)
+        start, k = time.time(), 0
+        # Play 3 s of the walker.
         while k < 30 and node.poll() is None:
             stamp = start + 0.1 * k
             header = Header(frame_id='base_link')
@@ -91,8 +96,13 @@ def test_a_walker_is_one_thing():
             stop = time.monotonic() + 0.1
             while time.monotonic() < stop:
                 rclpy.spin_once(me, timeout_sec=0.02)
-        stop = time.monotonic() + 0.5
-        while time.monotonic() < stop:
+        # Then until a list stamped after the last cloud holds the walker (under load the
+        # node works through the clouds late), up to 10 s; at least 0.5 s, as before.
+        last_cloud = start + 0.1 * (k - 1)
+        stop, enough = time.monotonic() + 10.0, time.monotonic() + 0.5
+        while time.monotonic() < stop and not (time.monotonic() > enough and any(
+                m.things and m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 > last_cloud
+                for m in got)):
             rclpy.spin_once(me, timeout_sec=0.05)
         listed = [m for m in got if m.things]
         assert listed, 'no things: ' + (node.stdout.read().decode()
