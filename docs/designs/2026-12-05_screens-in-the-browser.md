@@ -968,7 +968,7 @@ I didn't wait very long for it to load."
 
 | Cause | Seen | Now |
 |---|---|---|
-| Safari's WebGPU refuses Bevy's PBR shader (`let texture = ...`: "'texture_2d<f32>' cannot be used as the type of a 'let'"); Bevy's default answer to a GPU error is to quit without a word, after the first frame, so the loader's timer was already off | WebGPU build: "STARTING" forever, a black canvas | the loader compiles a tiny shader with a texture in a `let` before it picks: Safari goes straight to WebGL2. A GPU error now calls `aavFailed` (`overlay.rs`) |
+| Safari's WebGPU refuses Bevy's PBR shader (`let texture = ...`: "'texture_2d<f32>' cannot be used as the type of a 'let'"); Bevy's default answer to a GPU error is to quit without a word, after the first frame, so the loader's timer was already off | WebGPU build: "STARTING" forever, a black canvas | the loader compiles a tiny shader with a texture in a `let` before it picks: Safari went straight to WebGL2 (later the same day: [Safari gets WebGPU](#safari-gets-webgpu-5-dec-evening)). A GPU error now calls `aavFailed` (`overlay.rs`) |
 | twin-demo opened the views first, then the cars' pages: the views' tab was behind, where a browser draws nothing; the 10 s timer still ran | WebGPU, then WebGL2, then "THE VIEWS STOPPED: nothing drawn 10 s after the download" | the watch counts only while the tab is seen (30 s); twin-demo opens the views last, in front |
 | the download (7 MB) and the campus (25 MB) showed a near-black canvas and one small status line; the campus drew in the world file's order, the lawn's 4 MB first | 15 s before anything at 20 Mbit/s | a loading card from the first byte, over a sky-coloured page; the roads first |
 | WebKit ended the page at about 1 GB, 30 s in (its memory limit; the off-screen test's app, not Safari itself) | WebGL2 build, the campus in, then a reload | each shape's files let go once drawn; the files asked for six at a time, none while 96 MB wait to be drawn; aav_web sends `.gz` made once. Since then one 64 s WebKit run, four cars beside it, kept its page |
@@ -998,6 +998,45 @@ file's size on the wire in `/views/assets/sizes.json` (the card's "of 24.6 MB").
 
 Headless Chromium (Playwright), a fresh profile each, on Ben's M4 Max; "four cars" =
 `twin-demo --cars 4` running beside it. Safari itself, on screen: Ben's eyes.
+
+### Safari gets WebGPU (5 Dec, evening)
+
+The loading screen sent Safari to WebGL2: no Atmosphere. Now Safari gets the WebGPU build,
+with the whole look.
+
+**The cause** (WebKit off screen, every shader's `getCompilationInfo`):
+
+| What | Where |
+|---|---|
+| `'texture_2d<f32>' cannot be used as the type of a 'let'` | Bevy 0.20.1's `pbr_fragment.wesl` and the prepass: `let texture = pbr_bindings::base_color_texture;` and `let sampler_ = ...`, in every material with UVs |
+| Who is right | WebKit: WGSL allows a `let` only of a constructible type or a pointer, and a texture is neither. Chrome's Tint and wgpu's naga let it through |
+| Nothing else | with only those `let`s written out, no other shader fails: the materials, normal maps, water, facades, the see-through blocks, the grass blades, shadows, tonemapping |
+
+**The fix** (`index.html`, our loader; Bevy untouched):
+
+```text
+  probe: a texture in a `let` ──compiles──▶ WebGPU, Bevy's shaders as they are (Chrome)
+            │ refused
+            ▼
+  the same probe through wgslForWebKit ──compiles──▶ WebGPU, every shader rewritten (Safari)
+            │ refused
+            ▼
+          WebGL2
+```
+
+`wgslForWebKit` wraps the page's `createShaderModule`: in each shader, a `let` that holds a
+texture or a sampler goes, and its name is replaced by what it stood for, to the end of its
+block. The probe still tests the real failure, so once Safari or Bevy changes, Safari gets
+Bevy's shaders untouched. `?gl=webgpu` and a tab's remembered WebGPU get the same check.
+
+| | Safari (WebKit) | Chrome |
+|---|---|---|
+| build, sky | WebGPU, the Atmosphere | the same, unchanged (no rewrite: `window.aavShaders` unset) |
+| the look | everything: pictures, bumps, water, facades, shadows (four cascades), grass blades, Christmas | the same |
+| frames | 60 fps over 75 s | 60 fps over 60 s |
+
+Checked off screen in WebKit (Safari's engine) and headless Chrome on Ben's M4 Max;
+pictures `~/aav-tests/2026-12-safari-webgpu/`. Safari on screen: Ben's eyes.
 
 ## Alternatives Considered
 

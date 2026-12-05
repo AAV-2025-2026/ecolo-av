@@ -12,9 +12,10 @@
      built twice, WebGPU (Bevy's Atmosphere) and WebGL2 (the fallback). manifest.json names
      each build's files, in folders named by their hash. The loader takes WebGPU when the
      browser offers an adapter (a secure page only: HTTPS or localhost) that compiles the
-     views' shaders (Safari's didn't, 5 Dec), else WebGL2. A WebGPU build that panics or hits
-     a GPU error (aavFailed), or hasn't drawn after 30 s of this tab being seen, falls back to
-     WebGL2 for this tab; so does an uncaught error before its first frame. ?gl=webgpu or
+     views' shaders, else WebGL2. Safari's WebGPU refuses Bevy's texture `let`s: there the
+     loader rewrites each shader first (wgslForWebKit), and Safari gets WebGPU too. A WebGPU
+     build that panics or hits a GPU error (aavFailed), or hasn't drawn after 30 s of this
+     tab being seen, falls back to WebGL2 for this tab; so does an uncaught error before its first frame. ?gl=webgpu or
      ?gl=webgl2 forces one, with no fallback. #sun=2026-06-21T17:30 puts the sun where it is
      over Carleton then. tools/web_views.sh copies this page into dist/.
 
@@ -247,32 +248,104 @@ function watchStart() {
   }, 500);
 }
 
-// Does this browser's WebGPU compile what Bevy's materials need? Safari's (5 Dec) refuses a
-// texture kept in a `let` (Bevy's PBR shader does that), and the app then draws nothing.
+// ---- Safari's WebGPU and Bevy's shaders ----
+// Bevy 0.20's PBR shaders keep a texture and its sampler in a `let`
+// (`let texture = pbr_bindings::base_color_texture;` in pbr_fragment.wesl and the prepass).
+// WGSL allows a `let` only of a constructible type or a pointer, so WebKit (Safari) refuses
+// it: "'texture_2d<f32>' cannot be used as the type of a 'let'" (5 Dec), every material
+// fails and the world view is black. Chrome's Tint and wgpu's naga let it through.
+// wgslForWebKit writes each such `let` out of the shader before the browser sees it: the
+// name is replaced by what it stood for, to the end of its block. Only on a browser that
+// refuses the probe below; a browser that takes it gets Bevy's shaders untouched.
+// <wgsl-for-webkit> (tools/tests/test_web_views.py runs this function)
+function wgslForWebKit(code) {
+  // Textures and samplers: module-scope bindings and function parameters.
+  const handles = new Set();
+  const handleRe = /([A-Za-z_]\w*)\s*:\s*(?:texture_|sampler|binding_array\s*<\s*(?:texture_|sampler))/g;
+  for (const m of code.matchAll(handleRe)) handles.add(m[1]);
+  if (!handles.size) return code;
+  // `let name = handle;` or `let name = handles[i];`, with or without a type.
+  const letRe = /\blet\s+([A-Za-z_]\w*)\s*(?::[^=;]*)?=\s*([A-Za-z_]\w*)\s*(\[[^;\]]*\])?\s*;/g;
+  let out = code;
+  let from = 0;
+  for (;;) {
+    letRe.lastIndex = from;
+    const m = letRe.exec(out);
+    if (!m) return out;
+    if (!handles.has(m[2])) { from = m.index + 3; continue; }
+    const name = m[1];
+    const value = m[3] ? "(" + m[2] + m[3] + ")" : m[2];
+    const after = m.index + m[0].length;
+    // The `let`'s scope: to the `}` closing its block (comments skipped), or to the name
+    // declared again (an inner block's own `let`), whichever comes first.
+    let end = out.length;
+    for (let i = after, depth = 0; i < out.length; i++) {
+      const c = out[i];
+      if (c === "/" && out[i + 1] === "/") { i = out.indexOf("\n", i); if (i < 0) break; }
+      else if (c === "/" && out[i + 1] === "*") { i = out.indexOf("*/", i + 2) + 1; if (i <= 0) break; }
+      else if (c === "{") depth++;
+      else if (c === "}") { if (depth === 0) { end = i; break; } depth--; }
+    }
+    const again = new RegExp("\\b(?:let|var|const)\\s+" + name + "\\b").exec(out.slice(after, end));
+    if (again) end = after + again.index;
+    const uses = new RegExp("(?<![\\w.])" + name + "(?!\\w)", "g");
+    out = out.slice(0, m.index) + out.slice(after, end).replace(uses, value) + out.slice(end);
+    from = m.index;
+  }
+}
+// </wgsl-for-webkit>
+
+// The probe: a texture and a sampler in a `let`, as Bevy's materials have them.
 const PROBE_WGSL = `@group(0) @binding(0) var t: texture_2d<f32>;
 @group(0) @binding(1) var s: sampler;
 @fragment fn main() -> @location(0) vec4<f32> {
-  let tex = t;
-  let smp = s;
-  return textureSample(tex, smp, vec2<f32>(0.5, 0.5));
+  let texture = t;
+  let sampler_ = s;
+  return textureSample(texture, sampler_, vec2<f32>(0.5, 0.5));
 }`;
+async function compiles(device, code) {
+  const info = await device.createShaderModule({ code }).getCompilationInfo();
+  return !info.messages.some(m => m.type === "error");
+}
+// "native": Bevy's shaders as they are; "rewrite": through wgslForWebKit; false: neither.
 async function shadersCompile(adapter) {
   const device = await adapter.requestDevice();
   try {
-    const module = device.createShaderModule({ code: PROBE_WGSL });
-    const info = await module.getCompilationInfo();
-    return !info.messages.some(m => m.type === "error");
+    if (await compiles(device, PROBE_WGSL)) return "native";
+    if (await compiles(device, wgslForWebKit(PROBE_WGSL))) return "rewrite";
+    return false;
   } finally {
     device.destroy();
   }
+}
+// Every shader the app makes from now on goes through wgslForWebKit.
+function rewriteShaders() {
+  const make = GPUDevice.prototype.createShaderModule;
+  GPUDevice.prototype.createShaderModule = function (descriptor) {
+    return make.call(this, { ...descriptor, code: wgslForWebKit(descriptor.code) });
+  };
+  window.aavShaders = "rewritten for WebKit";
 }
 const within = (ms, promise) => Promise.race([promise, new Promise(r => setTimeout(() => r("timeout"), ms))]);
 
 // Which build: the address's, this tab's earlier fallback, or what the browser offers.
 async function pick(manifest) {
-  if (forced) return [forced, "asked for by ?gl="];
+  // A WebGPU asked for (?gl=webgpu, or this tab's last) still gets Safari's shader fix.
+  const ready = async () => {
+    try {
+      const adapter = await within(3000, navigator.gpu.requestAdapter());
+      if (adapter && adapter !== "timeout" && await within(3000, shadersCompile(adapter)) === "rewrite") rewriteShaders();
+    } catch (e) { /* the app says so itself */ }
+  };
+  if (forced) {
+    if (forced === "webgpu" && navigator.gpu) await ready();
+    return [forced, "asked for by ?gl="];
+  }
   const earlier = sessionStorage.getItem("aav-gl");
-  if (earlier) return [earlier, sessionStorage.getItem("aav-why") || ""];
+  if (earlier) {
+    if (earlier === "webgpu" && navigator.gpu) await ready();
+    return [earlier, sessionStorage.getItem("aav-why") || ""];
+  }
   if (!manifest.builds.webgpu) return ["webgl2", "only the WebGL2 build is here"];
   if (!window.isSecureContext) return ["webgl2", "not a secure page: open it over HTTPS"];
   if (!navigator.gpu) return ["webgl2", "this browser has no WebGPU"];
@@ -280,7 +353,8 @@ async function pick(manifest) {
     const adapter = await within(3000, navigator.gpu.requestAdapter());
     if (!adapter || adapter === "timeout") return ["webgl2", "the browser offers no WebGPU adapter"];
     const ok = await within(3000, shadersCompile(adapter));
-    if (ok === false) return ["webgl2", "this browser's WebGPU can't compile the views' shaders yet"];
+    if (ok === "rewrite") rewriteShaders();
+    else if (ok === false) return ["webgl2", "this browser's WebGPU can't compile the views' shaders yet"];
     return ["webgpu", ""];
   } catch (e) {
     return ["webgl2", "WebGPU wouldn't start: " + e];

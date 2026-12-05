@@ -13,6 +13,8 @@ build, a warning in the test log, never a failure.
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import warnings
 
@@ -86,6 +88,63 @@ def test_the_loading_screen_says_what_happens():
     for part in ('window.aavProgress', 'visibilityState', 'getCompilationInfo',
                  "The car's page isn't answering", 'content-length'):
         assert part in page, part
+
+
+def js_engine():
+    """Node (pixi's webviews environment, or the computer's) or a Mac's JavaScriptCore."""
+    jsc = Path('/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current'
+               '/Helpers/jsc')
+    pixi_node = ROOT / '.pixi' / 'envs' / 'webviews' / 'bin' / 'node'
+    for engine in (shutil.which('node'), pixi_node, jsc):
+        if engine and Path(engine).is_file():
+            return str(engine)
+    return None
+
+
+# Bevy 0.20's PBR fragment as composed, cut down: a texture and a sampler in `let`s, a second
+# block with its own `texture`, a brace in a comment, a binding array, a parameter.
+BEVY_LIKE = """@group(2) @binding(1) var base_color_texture: texture_2d<f32>;
+@group(2) @binding(2) var base_color_sampler: sampler;
+@group(2) @binding(3) var textures: binding_array<texture_2d<f32>>;
+fn load(p: texture_2d<f32>) -> vec4<f32> { let q = p; return textureLoad(q, vec2(0), 0); }
+fn frag(uv: vec2<f32>, i: u32) -> vec4<f32> {
+    var c = vec4(1.0);
+    if (flags != 0u) {
+        let texture = base_color_texture; // a } in a comment
+        let sampler_ = base_color_sampler;
+        c *= textureSampleBias(texture, sampler_, uv, 0.0);
+    }
+    if (flags == 2u) {
+        let texture = textures[i];
+        c *= textureSample(texture, base_color_sampler, uv);
+    }
+    let texture = 2.0;
+    return c * texture;
+}"""
+
+
+def test_the_loader_writes_bevys_texture_lets_out_for_safari(tmp_path):
+    page = (APP / 'index.html').read_text()
+    # Safari's WebGPU refuses a texture in a `let`; the probe has one, and the loader
+    # rewrites the app's shaders only where the probe fails and its rewrite compiles.
+    assert 'let texture = t;' in page and '"rewrite"' in page and 'rewriteShaders()' in page
+    engine = js_engine()
+    if engine is None:
+        pytest.skip('no JavaScript engine (node or JavaScriptCore) here')
+    function = re.search(r'// <wgsl-for-webkit>.*?\n(.*)// </wgsl-for-webkit>', page, re.S)[1]
+    script = function + f'\nconst out = wgslForWebKit({json.dumps(BEVY_LIKE)});\n'
+    script += 'if (typeof console !== "undefined") console.log(out); else print(out);\n'
+    with_file = tmp_path / 'wgsl.js'
+    with_file.write_text(script)
+    out = subprocess.run([engine, str(with_file)], capture_output=True, text=True,
+                         check=True, timeout=30).stdout
+    assert 'let texture = base_color_texture' not in out and 'let sampler_' not in out
+    assert 'textureSampleBias(base_color_texture, base_color_sampler, uv, 0.0)' in out
+    assert 'textureSample((textures[i]), base_color_sampler, uv)' in out
+    assert 'textureLoad(p, vec2(0), 0)' in out and 'let q' not in out
+    # A `let` that isn't a texture is left as it is, and so are its uses.
+    assert 'let texture = 2.0;' in out and 'return c * texture;' in out
+    assert 'var c = vec4(1.0);' in out
 
 
 def test_the_app_calls_the_loader():

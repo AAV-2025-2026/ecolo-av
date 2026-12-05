@@ -25,7 +25,7 @@ and shown in its **Views** tab. Any laptop at the car opens it; nothing to insta
 
 | Build | Sky | When the loader picks it |
 |---|---|---|
-| `webgpu` (pretty) | Bevy's `Atmosphere`, the sun over Carleton now (`#sun=2026-06-21T17:30`: then) | the browser offers a WebGPU adapter (a secure page only: HTTPS, or `localhost`) that compiles a test shader with a texture in a `let`, as Bevy's materials have (Safari's didn't, 5 Dec) |
+| `webgpu` (pretty) | Bevy's `Atmosphere`, the sun over Carleton now (`#sun=2026-06-21T17:30`: then) | the browser offers a WebGPU adapter (a secure page only: HTTPS, or `localhost`) that compiles a test shader with a texture in a `let`, as Bevy's materials have, as it is or (Safari) after `wgslForWebKit` |
 | `webgl2` (fallback) | the skybox and distance fog (`sky-look`) | otherwise; or the WebGPU build panicked, hit a GPU error, or drew nothing after 30 s of the tab being seen (this tab only); `?gl=webgl2` forces it |
 
 **The loading screen** (Ben, 5 Dec: "I just got a black screen"; [the design](../../../docs/designs/2026-12-05_screens-in-the-browser.md#the-loading-screen-5-dec-later)):
@@ -71,6 +71,13 @@ is heard: the chunks and buildings load round it).
 panic in wgpu's WebGL2 backend ("Fallback system failed to choose present mode"), in
 Safari and in Chrome alike. One canvas `#views` with three cameras works in both.
 
+**Safari gets WebGPU too** ([the design](../../../docs/designs/2026-12-05_screens-in-the-browser.md#safari-gets-webgpu-5-dec-evening)):
+Bevy 0.20's material shaders keep a texture in a `let`, which WGSL doesn't allow and Safari
+refuses ("'texture_2d<f32>' cannot be used as the type of a 'let'"). Where the test shader
+fails, the loader rewrites every shader first (`wgslForWebKit`: the `let` goes, its name
+replaced by the texture), and Safari draws the Atmosphere and the whole look. Chrome gets
+Bevy's shaders untouched.
+
 ## Interface
 
 | File | What |
@@ -82,7 +89,7 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader (a panic, or a GPU error: Bevy's own answer is to quit quietly); the frame counter (the status line, `#measure`, the wasm heap's MB); a Bevy text label and a small egui panel |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: `/ws/views` (`ewebsock`) and the files; tries again every 2 s |
 | `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
-| `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |
+| `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader; `wgslForWebKit` for Safari), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
 
 | Command | Does |
@@ -153,3 +160,9 @@ maps/campus --hash 'car=2.1,-401.2,35&map=2.5d'`, headless Chrome on an M4 Max: 
 (2D and 2.5D), WebGL2 60 fps (2D, and 2.5D car up); the circle shows the car through the
 block in front of it on both; no console errors. Sizes: WebGPU 7.2 MB, WebGL2 7.4 MB
 brotli. Pictures: `~/aav-tests/2026-12-map-view/`.
+
+Seen 5 Dec (Safari gets WebGPU), WebKit off screen (Safari's engine): the loader picks
+WebGPU, rewrites the shaders, the Atmosphere and the whole look (grass blades too) at 60 fps
+for 75 s, no shader errors but the loader's own probe; `?gl=webgpu` the same. Headless
+Chrome: WebGPU at 60 fps, shaders untouched, no console errors; `--no-webgpu` still WebGL2.
+Safari on screen: Ben's eyes. Pictures: `~/aav-tests/2026-12-safari-webgpu/`.
