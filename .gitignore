@@ -122,3 +122,4 @@ secrets/
 
 # The views in a browser: pixi run web-views builds them (the digital twin, step 8)
 ros/hud/aav_web_views/dist/
+ros/hud/aav_web_views/dist-spike/

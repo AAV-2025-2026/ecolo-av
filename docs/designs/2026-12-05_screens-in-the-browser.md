@@ -265,8 +265,9 @@ Hashing the folder, not the files, keeps wasm-bindgen's own file names.
   system once the adapter is known, not at start-up.
 * winit's on-purpose start-up exception is still not an error (today's check).
 
-**Untested (step 0 measures):** Safari 27.2 and Chrome giving Bevy 0.20.1 a WebGPU adapter;
-Atmosphere drawing in the browser; each build's size.
+**Measured in step 0 (5 Dec, "Measured" below):** Chrome gives Bevy 0.20.1 a WebGPU adapter
+and the Atmosphere draws, at 60 fps; both builds' sizes. **Still untested:** Safari 27.2 on
+screen (Ben's check).
 
 ### 2. HTTPS: where a browser gives WebGPU (decided 4 Dec)
 
@@ -646,15 +647,58 @@ A lanelet's edit rewrites every `lanes/<i>_<j>.osm` it touches, and `lanes.osm`.
 
 ## Measured (step 0)
 
-Filled in by step 0.
+Measured 5 Dec on the spike branch `screens-0`, on an M4 Max MacBook (macOS 27.2).
+How to repeat: `pixi run -e webviews tools/web_views_spike.sh [--serve]` (the crate's `spike`
+feature; today's `pixi run web-views` is unchanged). Pictures: `~/aav-tests/2026-12-screens-0/`.
+
+**What the spike adds** to twin step 8's app, in both builds: `bevy_egui` (a panel, its fonts),
+Bevy's text and `default_font` (a label), `tonemapping_luts`; a demo orbit while no car is
+heard; a frame counter (mean over 30 s after 8 s warm-up). The WebGPU build adds Bevy's
+`Atmosphere` on the world view (the sun over Carleton from `camera-core::sun`; `#sun=` a time).
+
+### Size (the wasm and its JS glue)
+
+| Build | wasm-opt | raw | gzip -9 | brotli -q 11 |
+|---|---|---|---|---|
+| today's (WebGL2, no egui, no text), 4 Dec | -Os | 26.7 MB | 6.84 MB | 4.12 MB |
+| **WebGPU** + Atmosphere, egui, text, LUTs | -Os | 39.1 MB | 10.5 MB | **6.64 MB** |
+| WebGPU | -Oz | 33.3 MB | 10.3 MB | 6.62 MB |
+| **WebGL2** + egui, text, LUTs | -Os | 41.1 MB | 11.3 MB | **7.18 MB** |
+| WebGL2 | -Oz | 35.3 MB | 11.1 MB | 7.16 MB |
+
+* Both are under the 15 MB brotli warning line (DQ2). Brotli saves a third over gzip.
+* `-Oz` saves 6 MB raw but only 0.02 MB brotli: **keep `-Os`** (faster code, same download).
+* The WebGL2 build is the bigger one (its shaders go through naga's GLSL writer).
+
+### In the browser (1440 x 900, demo orbit, campus model from `maps/campus`)
 
 | What | WebGPU build | WebGL2 build |
 |---|---|---|
-| size: raw, gzip, brotli | | |
-| Safari 27.2, MacBook, HTTPS from a laptop: starts? Atmosphere? fps at 1440 × 900 | | |
-| Chrome, the same | | |
-| first load from the Orin, by cable | | |
-| `aav_web` CPU on the Orin, serving it | | |
+| Chrome 158 (headless shell, `--enable-unsafe-webgpu --use-angle=metal`), `http://localhost`: starts? | **yes**: adapter "apple metal-3", Bevy `BrowserWebGpu` | **yes**: ANGLE Metal, Apple M4 Max |
+| the same: Atmosphere? | **yes**: the plugin loads, the sky draws (`chrome-webgpu.png`) | no (as designed): "AtmospherePlugin not loaded ... compute shaders"; flat dark sky (`chrome-webgl2.png`) |
+| the same: frame rate, vsync on (30 s mean, p95 frame) | **60.0 fps**, p95 17.3 ms, worst 18.4 ms | **60.0 fps**, p95 17.0 ms, worst 18.1 ms |
+| the same, vsync and frame cap off (headroom) | 681 fps, p95 1.9 ms | 474 fps, p95 3.7 ms, worst 87.5 ms (one stall) |
+| the same: console errors | none but `ewebsock` (no `/ws/views` without `aav_web`: expected); warning: egui's `TEXTURE_BINDING_ARRAY` missing (harmless) | the same, plus Bevy's "plugin not loaded" warnings for compute-only features |
+| Chrome headless **without** a GPU (SwiftShader) | WebGPU adapter found, then `DeviceLost` ("valid external Instance reference no longer exists"): no frame | 2.6 fps |
+| WebKit off screen (`tools/page_shot.swift`) | offers a WebGPU adapter ("apple"); the app drew no frame in a hidden window: **inconclusive** | not tried |
+| **Safari 27.2 on screen** | **waits on Ben's check** (`~/aav-tests/2026-12-screens-0/OPEN-ME.md`) | waits on Ben's check |
+| over HTTPS from another MacBook | not measured: no team certificate yet (step 1's `pixi run tls`); localhost is a secure context too | not measured |
+| first load from the Orin, by cable | not measured (no Orin on this network) | not measured |
+| `aav_web` CPU on the Orin, serving it | not measured | not measured |
+
+### Against the pass rule
+
+| Rule | Now |
+|---|---|
+| WebGPU starts and draws the Atmosphere in **Chrome**, >= 30 fps at 1440 x 900 | **pass** (localhost, headless, Metal) |
+| the same in **Safari** | **waits on Ben** (on screen; WebKit can't be judged off screen) |
+| over HTTPS from a laptop | waits on step 1's certificate (localhost stood in) |
+| WebGL2 >= 30 fps | **pass** in Chrome; Safari waits on Ben |
+| first load from the Orin by cable, measured | waits on the Orin |
+
+* For CI (M12): headless Chrome on SwiftShader can't run the WebGPU build (`DeviceLost`), so
+  its WebGPU smoke test needs a GPU runner (the nightly Mac) or a newer SwiftShader; WebGL2
+  on SwiftShader starts (2.6 fps), enough for a smoke test.
 
 ---
 

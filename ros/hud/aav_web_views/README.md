@@ -34,10 +34,13 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 | `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks near the car, `campus.osm`, 12 small meshes |
 | `index.html` | the page: the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): the page, the JS glue, the wasm, each gzipped beside it |
+| `src/spike.rs`, `spike.html` | step 0 of [screens in the browser](../../../docs/designs/2026-12-05_screens-in-the-browser.md#measured-step-0), a measurement spike: egui, text, the tone-mapping tables, a demo orbit and a frame counter; with `webgpu`, Bevy's Atmosphere. Only with the `spike` feature |
+| `dist-spike/` | what `tools/web_views_spike.sh` builds (not in git): `webgpu/` and `webgl2/` |
 
 | Command | Does |
 |---|---|
 | `pixi run web-views` | builds `dist/` on a laptop (about 1-4 min; 6.7 MB gzipped on 3 Dec) |
+| `pixi run -e webviews tools/web_views_spike.sh [--serve]` | step 0's two builds and their sizes; `--serve`: `http://localhost:8799/webgpu/` and `/webgl2/`, the campus model from `--maps DIR` |
 | `pixi run web-views --to-orin [HOST]` | builds, then copies `dist/` to `HOST:~/aav/web-views/` (`aav-orin`) |
 | `ros2 launch aav_hud web.launch.py views:=DIR views_assets:=maps/campus` | serves it; open `http://HOST:8780/#views` |
 
@@ -54,7 +57,9 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 - **Read only**: it sends nothing on `/ws/views`; `aav_web` ignores anything it gets.
 - **No threads, no files**: `world-view`'s `web` feature (no rclrs, no file reads, no
   `rayon`); no `SharedArrayBuffer`, so no special page headers.
-- WebGL2 only: no compute shaders, no storage buffers (`docs/bevy-addons.md`).
+- WebGL2 only by default: no compute shaders, no storage buffers (`docs/bevy-addons.md`).
+  Bevy picks its GPU API when compiled: the `webgpu` feature replaces `webgl2` (step 0's
+  spike; step 1 makes both builds).
 - Under 10 MB gzipped (`tools/tests/test_web_views.py`).
 
 ## Verification

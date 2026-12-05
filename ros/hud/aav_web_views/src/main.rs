@@ -23,6 +23,8 @@
 //! (no Bevy, tested there); this file only draws it.
 
 mod assets;
+#[cfg(feature = "spike")]
+mod spike;
 mod ws_feed;
 
 use bevy::{
@@ -57,6 +59,26 @@ const MAP_SPAN: f32 = 300.0;
 const LIDAR_HEIGHT: f32 = 45.0;
 /// A voxel's side, metres (aav_voxels' cubes).
 const CUBE: f32 = 0.25;
+/// Whether Bevy's Atmosphere draws the world view's sky: step 0's spike on WebGPU.
+const ATMOSPHERE: bool = cfg!(all(feature = "spike", feature = "webgpu"));
+/// The scene's turn into Bevy's axes. The scene is in ROS's (z up); Bevy's Atmosphere
+/// needs y up, so under it everything turns a quarter about x (`sim_cameras`'
+/// `ros_to_bevy`). Otherwise none.
+const TURN: Quat = if ATMOSPHERE {
+    Quat::from_xyzw(
+        -std::f32::consts::FRAC_1_SQRT_2,
+        0.0,
+        0.0,
+        std::f32::consts::FRAC_1_SQRT_2,
+    )
+} else {
+    Quat::IDENTITY
+};
+
+/// A transform in ROS's axes, turned into the scene's ([`TURN`]).
+fn turned(t: Transform) -> Transform {
+    Transform::from_rotation(TURN) * t
+}
 
 #[derive(Component)]
 enum View {
@@ -128,8 +150,8 @@ fn addresses() -> (String, String, String) {
 
 fn main() {
     let (ws, origin, files) = addresses();
-    App::new()
-        .insert_resource(ClearColor(Color::srgb(0.04, 0.04, 0.05)))
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb(0.04, 0.04, 0.05)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "AAV views".to_owned(),
@@ -159,12 +181,17 @@ fn main() {
                 ),
             )
                 .chain(),
-        )
-        .run();
+        );
+    #[cfg(feature = "spike")]
+    app.add_plugins(spike::SpikePlugin);
+    app.run();
 }
 
 fn setup(
     mut commands: Commands,
+    #[cfg(all(feature = "spike", feature = "webgpu"))] mut media: ResMut<
+        Assets<bevy::light::atmosphere::ScatteringMedium>,
+    >,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut gizmos: ResMut<GizmoConfigStore>,
@@ -181,14 +208,32 @@ fn setup(
             RenderLayers::from_layers(layers),
         )
     };
+    let world = commands
+        .spawn((
+            camera(0, &[MODEL, SHARED]),
+            View::World,
+            Transform::default(),
+        ))
+        .id();
+    #[cfg(all(feature = "spike", feature = "webgpu"))]
+    spike::atmosphere(&mut commands, &mut media, world);
+    if ATMOSPHERE {
+        // The atmosphere is laid over what is behind it, as space is: black. The other
+        // two views keep today's colour.
+        commands.insert_resource(ClearColor(Color::BLACK));
+    }
+    let _ = world;
+    let keep = |mut c: (Camera3d, Camera, Tonemapping, RenderLayers)| {
+        c.1.clear_color = ClearColorConfig::Custom(Color::srgb(0.04, 0.04, 0.05));
+        c
+    };
     commands.spawn((
-        camera(0, &[MODEL, SHARED]),
-        View::World,
+        keep(camera(1, &[SHARED])),
+        View::Lidar,
         Transform::default(),
     ));
-    commands.spawn((camera(1, &[SHARED]), View::Lidar, Transform::default()));
     commands.spawn((
-        camera(2, &[MAP, SHARED]),
+        keep(camera(2, &[MAP, SHARED])),
         View::Map,
         Projection::Orthographic(OrthographicProjection {
             scaling_mode: ScalingMode::FixedVertical {
@@ -198,12 +243,19 @@ fn setup(
         }),
         Transform::default(),
     ));
+    #[cfg(feature = "spike")]
+    let (sun, lux) = (
+        spike::sun_direction(),
+        if ATMOSPHERE { 3_000.0 } else { 6_000.0 },
+    );
+    #[cfg(not(feature = "spike"))]
+    let (sun, lux) = (Vec3::new(80.0, 60.0, -200.0), 6_000.0);
     commands.spawn((
         DirectionalLight {
-            illuminance: 6_000.0,
+            illuminance: lux,
             ..default()
         },
-        Transform::from_xyz(-80.0, -60.0, 200.0).looking_at(Vec3::ZERO, Vec3::Z),
+        turned(Transform::default().looking_to(sun, Vec3::Z)),
         RenderLayers::from_layers(&[MODEL, SHARED]),
     ));
     let unlit = |c: Color| StandardMaterial {
@@ -259,20 +311,36 @@ fn layout(window: Single<&Window, With<PrimaryWindow>>, mut cameras: Query<(&mut
 /// Each camera on the car: chasing it, over it (the lidar, the car's way up), and the
 /// map north up.
 fn follow(model: Res<Model>, time: Res<Time<Real>>, mut cameras: Query<(&mut Transform, &View)>) {
-    let Some(car) = model.0.car_now(time.elapsed_secs_f64()) else {
-        return;
+    let now = time.elapsed_secs_f64();
+    let (at, way, demo) = match model.0.car_now(now) {
+        Some(car) => (
+            Vec3::new(car.x as f32, car.y as f32, 0.0),
+            Vec3::new(car.yaw.cos() as f32, car.yaw.sin() as f32, 0.0),
+            false,
+        ),
+        // Step 0's spike: no car heard, so a demo orbit, the same each run: round the
+        // campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
+        None if cfg!(feature = "spike") => {
+            let a = (now * 0.05) as f32;
+            (
+                Vec3::new(250.0 * a.cos(), 250.0 * a.sin(), 0.0),
+                Vec3::new(-a.cos(), -a.sin(), 0.0),
+                true,
+            )
+        }
+        None => return,
     };
-    let at = Vec3::new(car.x as f32, car.y as f32, 0.0);
-    let way = Vec3::new(car.yaw.cos() as f32, car.yaw.sin() as f32, 0.0);
     for (mut transform, view) in &mut cameras {
-        *transform = match view {
+        *transform = turned(match view {
+            View::World if demo => Transform::from_translation(at + Vec3::Z * 45.0)
+                .looking_at(at + way * 250.0, Vec3::Z),
             View::World => Transform::from_translation(at - way * 14.0 + Vec3::Z * 7.0)
                 .looking_at(at + way * 6.0, Vec3::Z),
             View::Lidar => {
                 Transform::from_translation(at + Vec3::Z * LIDAR_HEIGHT).looking_at(at, way)
             }
             View::Map => Transform::from_translation(at + Vec3::Z * 400.0).looking_at(at, Vec3::Y),
-        };
+        });
     }
 }
 
@@ -293,13 +361,15 @@ fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
     let plan = model
         .plan
         .iter()
-        .map(|p| Vec3::new(p[0] as f32, p[1] as f32, 0.1));
+        .map(|p| TURN * Vec3::new(p[0] as f32, p[1] as f32, 0.1));
     gizmos.linestrip(plan, Color::srgb(0.2, 0.9, 0.4));
     for t in &model.things {
         gizmos.cube(
-            Transform::from_xyz(t.x as f32, t.y as f32, 0.8)
-                .with_rotation(Quat::from_rotation_z(t.yaw as f32))
-                .with_scale(Vec3::new(t.l.max(0.2) as f32, t.w.max(0.2) as f32, 1.6)),
+            turned(
+                Transform::from_xyz(t.x as f32, t.y as f32, 0.8)
+                    .with_rotation(Quat::from_rotation_z(t.yaw as f32))
+                    .with_scale(Vec3::new(t.l.max(0.2) as f32, t.w.max(0.2) as f32, 1.6)),
+            ),
             kind_colour(&t.kind),
         );
     }
@@ -307,13 +377,16 @@ fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
         let (x, y, yaw) = (car.x as f32, car.y as f32, car.yaw as f32);
         let white = Color::WHITE;
         gizmos.cube(
-            Transform::from_xyz(x, y, 0.75)
-                .with_rotation(Quat::from_rotation_z(yaw))
-                .with_scale(Vec3::new(2.8, 1.4, 1.5)),
+            turned(
+                Transform::from_xyz(x, y, 0.75)
+                    .with_rotation(Quat::from_rotation_z(yaw))
+                    .with_scale(Vec3::new(2.8, 1.4, 1.5)),
+            ),
             white,
         );
         let at = Vec3::new(x, y, 0.05);
-        gizmos.arrow(at, at + Vec3::new(yaw.cos(), yaw.sin(), 0.0) * 3.0, white);
+        let tip = at + Vec3::new(yaw.cos(), yaw.sin(), 0.0) * 3.0;
+        gizmos.arrow(TURN * at, TURN * tip, white);
     }
 }
 
@@ -340,7 +413,8 @@ fn sync_voxels(
     for (mut transform, mut visible, mut material) in &mut pool {
         match voxels.next() {
             Some(v) => {
-                transform.translation = Vec3::from_array(v.at);
+                transform.translation = TURN * Vec3::from_array(v.at);
+                transform.rotation = TURN;
                 *visible = Visibility::Inherited;
                 let wanted = match v.band {
                     Band::Still => &cubes.still,
@@ -416,7 +490,11 @@ fn sync_chunks(
         commands.spawn((
             Mesh3d(meshes.add(Rectangle::new(size, size))),
             MeshMaterial3d(material),
-            Transform::from_xyz(x as f32 + size / 2.0, y as f32 + size / 2.0, -0.2),
+            turned(Transform::from_xyz(
+                x as f32 + size / 2.0,
+                y as f32 + size / 2.0,
+                -0.2,
+            )),
             RenderLayers::layer(MAP),
         ));
     }
@@ -459,7 +537,7 @@ fn sync_lanes(
             unlit: true,
             ..default()
         })),
-        Transform::default(),
+        turned(Transform::default()),
         RenderLayers::layer(SHARED),
     ));
 }
@@ -509,7 +587,7 @@ fn sync_meshes(
                 perceptual_roughness: 0.9,
                 ..default()
             })),
-            Transform::default(),
+            turned(Transform::default()),
             RenderLayers::layer(MODEL),
         ));
     }
@@ -546,17 +624,23 @@ fn status(model: Res<Model>, time: Res<Time<Real>>, mut last: Local<f64>) {
     show_status(&line);
 }
 
-#[cfg(target_arch = "wasm32")]
+/// The status line under the views.
 fn show_status(line: &str) {
+    show_in("status", line);
+}
+
+/// Text into the page's element `id` (on a laptop, the log).
+#[cfg(target_arch = "wasm32")]
+fn show_in(id: &str, text: &str) {
     if let Some(element) = web_sys::window()
         .and_then(|w| w.document())
-        .and_then(|d| d.get_element_by_id("status"))
+        .and_then(|d| d.get_element_by_id(id))
     {
-        element.set_text_content(Some(line));
+        element.set_text_content(Some(text));
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn show_status(line: &str) {
-    bevy::log::info!("{line}");
+fn show_in(id: &str, text: &str) {
+    bevy::log::info!("{id}: {text}");
 }

@@ -21,7 +21,7 @@ path = "src/main.rs"
 bevy = { version = "=0.20.1", default-features = false, features = [
   "std", "default_app", "bevy_winit", "bevy_window", "bevy_render", "bevy_core_pipeline",
   "bevy_pbr", "bevy_light", "bevy_camera", "bevy_mesh", "bevy_image", "bevy_color",
-  "bevy_gizmos", "bevy_gizmos_render", "bevy_shader", "bevy_material", "webgl2", "web",
+  "bevy_gizmos", "bevy_gizmos_render", "bevy_shader", "bevy_material", "web",
 ] }
 # What the views draw, from a ViewFeed: no Bevy, no files, no rayon.
 world-view = { path = "../aav_dev_window/crates/world-view", default-features = false, features = ["web"] }
@@ -32,11 +32,32 @@ ewebsock = "0.8"
 # (egui's author's, MIT OR Apache-2.0).
 ehttp = "0.5"
 
+# Step 0 of docs/designs/2026-12-05_screens-in-the-browser.md (a measurement spike):
+# egui and its fonts, measured in both builds; the sun over Carleton (camera-core::sun).
+bevy_egui = { version = "0.43", default-features = false, features = ["render", "default_fonts"], optional = true }
+camera-core = { path = "../../sim/aav_sim_cameras/crates/camera-core", optional = true }
+
+[features]
+# Today's build: WebGL2, no text, no egui (pixi run web-views).
+default = ["webgl2"]
+# Bevy chooses its GPU API when compiled (the design, section 1): one or the other.
+webgl2 = ["bevy/webgl2"]
+webgpu = ["bevy/webgpu"]
+# Step 0's spike (tools/web_views_spike.sh): egui, Bevy's text and font, the tone-mapping
+# tables, a demo orbit when no car is heard, and a frame counter; with `webgpu`, Bevy's
+# Atmosphere at Ottawa's time. Off by default: only the numbers merge.
+spike = [
+  "dep:bevy_egui", "dep:camera-core", "bevy/bevy_text", "bevy/default_font", "bevy/bevy_ui",
+  "bevy/bevy_ui_render", "bevy/tonemapping_luts", "bevy/ktx2", "bevy/zstd_rust",
+]
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Random numbers in the browser come from its crypto API (.cargo/config.toml sets the cfg).
 getrandom = { version = "0.3", features = ["wasm_js"] }
 # The page's own address, for /ws/views.
 web-sys = { version = "0.3", features = ["Window", "Location", "Document", "Element"] }
+# The time now, for the spike's sun.
+js-sys = "0.3"
 
 [profile.release]
 # Small over fast: the bundle crosses the car's WiFi.
