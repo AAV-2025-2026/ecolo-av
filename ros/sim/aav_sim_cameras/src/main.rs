@@ -219,6 +219,9 @@ fn ms(d: Duration) -> f64 {
 }
 
 fn main() -> ExitCode {
+    // Before anything slow: a parent that dies while this starts must still be seen.
+    #[cfg(unix)]
+    sim_core::lifeline::first_parent();
     let options = match Options::parse(std::env::args().skip(1)) {
         Ok(o) => o,
         Err(e) => {

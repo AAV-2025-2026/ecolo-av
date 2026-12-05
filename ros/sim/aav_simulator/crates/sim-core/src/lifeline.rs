@@ -29,14 +29,28 @@ pub fn orphaned(first: u32, now: u32) -> bool {
     first != 1 && now != first
 }
 
+/// The parent this process started under, read on the first call and kept.
+///
+/// Call it first thing in `main`: [`watch_parent`] compares against it, so a parent that
+/// dies while the process is still starting (before the watch begins) is not missed. Read
+/// only when the watch starts, an orphan would see pid 1 as its "first" parent and never
+/// stop (seen 5 Dec: a test killed the parent right after the world was read).
+#[cfg(unix)]
+pub fn first_parent() -> u32 {
+    static FIRST: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *FIRST.get_or_init(std::os::unix::process::parent_id)
+}
+
 /// Call `on_orphaned` once, from a thread of its own, if this process's parent dies.
+///
+/// Compares against [`first_parent`]: call that at the start of `main`.
 ///
 /// # Errors
 ///
 /// The thread could not be started.
 #[cfg(unix)]
 pub fn watch_parent(on_orphaned: impl FnOnce() + Send + 'static) -> io::Result<()> {
-    let first = std::os::unix::process::parent_id();
+    let first = first_parent();
     thread::Builder::new()
         .name("parent watch".into())
         .spawn(move || {

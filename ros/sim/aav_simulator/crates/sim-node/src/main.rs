@@ -129,6 +129,8 @@ use sim_core::sim::{
 use sim_core::world::{Surfaces, World};
 
 fn main() -> Result<()> {
+    // Before anything slow: a parent that dies while this starts must still be seen.
+    lifeline::first_parent();
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("simulator")?;
