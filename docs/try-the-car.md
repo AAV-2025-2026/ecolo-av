@@ -83,9 +83,22 @@ A browser is enough: no ROS on your laptop.
 |---|---|---|
 | The Orin's page | <http://localhost:8780> | <http://192.168.1.140:8780> |
 | One of several virtual cars | `http://127.0.0.1:<8780 + n>` | - |
-| The views (3D, lidar, map) in a browser | the **Views** tab (`/#views`), served with `aav_web --views` | the same, once `web-views --to-orin` copied them and `web.launch.py views:=~/aav/web-views` serves them |
+| The views (3D, lidar, map) in a browser | the **Views** tab (`/#views`), served with `aav_web --views`: localhost is a secure page, so WebGPU and its sky | <https://aav-orin:8781/#views> (WebGPU, [the team certificate](#the-views-pretty-sky-https)); plain <http://192.168.1.140:8780/#views> gets WebGL2. Once `web-views --to-orin` copied them: `car.launch.py` serves them |
 | The ESP32's page | <http://127.0.0.1:8766/bench> | `http://<the ESP32's IP>/` |
 | The front cameras (WebRTC) | - | <http://192.168.1.108:8889/front_left> |
+
+### The views' pretty sky: HTTPS
+
+Browsers give a page WebGPU (Bevy's Atmosphere, the sun over Carleton) only over HTTPS or
+on `localhost`. Over plain `http://` from another computer the views fall back to WebGL2
+(a plainer sky; everything else the same).
+
+| Step | Command | Where |
+|---|---|---|
+| 1. Make the team certificate (once, one laptop) | `pixi run tls` (add `--ip <the Orin's address>`) | `~/.config/aav/tls/` (never in git) |
+| 2. Trust it on this Mac (asks for your password) | `pixi run tls --install` | Safari and Chrome use the Mac's keychain |
+| 3. Another MacBook | copy `rootCA.pem` only into its `~/.config/aav/tls/`, then `pixi run tls --install` | the root's key never leaves step 1's laptop |
+| 4. Give it to the Orin | `pixi run tls --to-orin` | `car.launch.py` then serves <https://aav-orin:8781/> |
 
 **The Orin's page, tab by tab** ([Your Mac](mac.md#watch-without-ros-a-browser)):
 
@@ -96,7 +109,7 @@ A browser is enough: no ROS on your laptop.
 | **Nodes** (`/#nodes`) | every node the contract expects; a red line opens the likely cause and the command to run | always |
 | **ROS** | every topic against the contract | always |
 | **Parts** (`/#parts`) | each slot, its part, SIM or REAL, LIVE / SWAPPING / FAILED ([part 3](#3-how-a-car-is-built-slots-and-parts)) | read only |
-| **Views** (`/#views`) | the world, the lidar (grey still, orange moving), the map | with `views:=` |
+| **Views** (`/#views`) | the world, the lidar (grey still, orange moving), the map; the bottom line says WebGPU or WebGL2, and why | when `~/aav/web-views` is on the Orin |
 | **Drive** | the hardware panel's buttons | **off** unless `drive:=true` |
 
 **The ESP32's pages:**

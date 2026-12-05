@@ -27,7 +27,9 @@
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes`; publishes nothing |
-//! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`), `/views/assets/` the campus model's files (`--views-assets DIR`); gzipped, with Cache-Control |
+//! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`, gzipped) |
+//! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
+//! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
 //! The logic is in `contract`, `nodes`, `why` and `snapshot` (no ROS); the news is panel-feed's.
 
@@ -97,6 +99,12 @@ struct Options {
     views: Option<PathBuf>,
     /// `--views-assets DIR`: the campus model's files for the views (`maps/campus`).
     views_assets: Option<PathBuf>,
+    /// `--tls-cert FILE` and `--tls-key FILE` (PEM): HTTPS beside HTTP; off without them.
+    tls: Option<(PathBuf, PathBuf)>,
+    /// `--tls-port`: HTTPS's port (8781).
+    tls_port: u16,
+    /// `--host NAME` (again for more): names this server answers to beside its own.
+    hosts: Vec<String>,
 }
 
 impl Options {
@@ -113,7 +121,11 @@ impl Options {
             expected: false,
             views: None,
             views_assets: None,
+            tls: None,
+            tls_port: 8781,
+            hosts: Vec::new(),
         };
+        let (mut cert, mut key) = (None, None);
         let mut it = args.iter().skip(1);
         while let Some(a) = it.next() {
             if a == "--ros-args" {
@@ -135,12 +147,24 @@ impl Options {
                 "--parts" => o.parts = true,
                 "--views" => o.views = Some(value()?.into()),
                 "--views-assets" => o.views_assets = Some(value()?.into()),
+                "--tls-cert" => cert = Some(PathBuf::from(value()?)),
+                "--tls-key" => key = Some(PathBuf::from(value()?)),
+                "--tls-port" => o.tls_port = value()?.parse().context("--tls-port")?,
+                "--host" => o.hosts.push(value()?.to_ascii_lowercase()),
                 "-h" | "--help" => {
                     println!("{}", HELP);
                     std::process::exit(0);
                 }
                 other => bail!("unknown option {other}\n{HELP}"),
             }
+        }
+        o.tls = match (cert, key) {
+            (Some(cert), Some(key)) => Some((cert, key)),
+            (None, None) => None,
+            _ => bail!("--tls-cert and --tls-key go together"),
+        };
+        if o.tls.is_some() && o.tls_port == o.port {
+            bail!("--tls-port {}: the same as --port", o.tls_port);
         }
         if !contract::PROFILES.contains(&o.profile.as_str()) {
             bail!("--profile {}: one of {:?}", o.profile, contract::PROFILES);
@@ -150,13 +174,18 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--views DIR [--views-assets DIR]] [--ros-args ...]
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--views DIR [--views-assets DIR]] \
+[--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
 --parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
 --views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/views
 (read only) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
+--tls-cert FILE --tls-key FILE: HTTPS too, on --tls-port (8781), where browsers give the views WebGPU
+(pixi run tls makes the team certificate in ~/.config/aav/tls/).
+--host NAME: a name this server answers to (the Orin: aav-orin); localhost, this computer's name,
+<name>.local and IP addresses always; any other Host is refused (421).
 aav_web --expected PROFILE: the topics the profile needs live, one a line (as check_graph.py).";
 
 /// The latest snapshot, as JSON, for every request.
@@ -199,7 +228,27 @@ fn main() -> Result<()> {
         Some(dir) => Some(start_views(dir, opts.views_assets.as_deref(), &stop)?),
         None => None,
     };
-    let served = serve(addr, latest, Arc::clone(&stop), drive, swaps, views);
+    let tls = match &opts.tls {
+        Some((cert, key)) => Some(Tls {
+            addr: SocketAddr::new(addr.ip(), opts.tls_port),
+            cert: cert.clone(),
+            key: key.clone(),
+        }),
+        None => None,
+    };
+    let hosts = Hosts::here(&opts.hosts);
+    let served = serve(
+        Served {
+            addr,
+            tls,
+            hosts,
+            drive,
+            swaps,
+            views,
+        },
+        latest,
+        Arc::clone(&stop),
+    );
     stop.store(true, Ordering::SeqCst);
     let _ = feed.join();
     served
@@ -245,13 +294,33 @@ fn start_views(
 }
 
 /// Whether a WebSocket comes from this page itself: browsers always send an `Origin` with
-/// one, so it must be there, `http://`, and this request's own `Host`.
+/// one, so it must be there, `http://` or `https://`, and this request's own `Host`.
 fn ws_origin_ok(host: Option<&str>, origin: Option<&str>) -> bool {
     origin.is_some() && same_origin(host, origin)
 }
 
-/// How long a browser keeps the built views before it asks again (it gets a 304 then).
+/// The loader and `manifest.json`: asked again each time (a 304 when unchanged), so a new
+/// build is seen at once.
 const VIEWS_CACHE: &str = "no-cache";
+/// A build's own folder, named by its files' hash (`webgpu-3f2a9c41d0e7/`): it never
+/// changes, so a browser keeps it for good and asks nothing.
+const BUILD_CACHE: &str = "public, max-age=31536000, immutable";
+
+/// The Cache-Control for a path under `/views/`: [`BUILD_CACHE`] inside a hashed build
+/// folder, else [`VIEWS_CACHE`].
+fn views_cache(path: &str) -> &'static str {
+    let first = path.trim_start_matches('/').split('/').next().unwrap_or("");
+    let hashed = first.split_once('-').is_some_and(|(gl, hash)| {
+        matches!(gl, "webgpu" | "webgl2")
+            && hash.len() == 12
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+    });
+    if hashed && path.trim_start_matches('/').len() > first.len() + 1 {
+        BUILD_CACHE
+    } else {
+        VIEWS_CACHE
+    }
+}
 /// How long a browser keeps the campus model's files: they change only with a new map.
 const ASSETS_CACHE: &str = "public, max-age=86400";
 
@@ -301,10 +370,23 @@ fn views_routes(views: Option<ViewsServe>, stop: Arc<AtomicBool>) -> axum::Route
         )
         .nest_service(
             "/views",
-            tower::ServiceBuilder::new()
-                .layer(cache(VIEWS_CACHE))
-                .layer(CompressionLayer::new().gzip(true))
-                .service(ServeDir::new(&v.dir).precompressed_gzip()),
+            // The .br or .gz the laptop made (tools/web_views.sh): never compressed here.
+            Router::new()
+                .fallback_service(
+                    ServeDir::new(&v.dir)
+                        .precompressed_br()
+                        .precompressed_gzip(),
+                )
+                .layer(axum::middleware::from_fn(
+                    |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                        let cache = views_cache(request.uri().path());
+                        let mut response = next.run(request).await;
+                        response
+                            .headers_mut()
+                            .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                        response
+                    },
+                )),
         );
     if let Some(assets) = &v.assets {
         router = router.nest_service(
@@ -362,10 +444,16 @@ async fn views_client(
 type DriveInputs = mpsc::Sender<(drive::Input, Instant)>;
 
 /// Whether a write comes from this page itself: an `Origin`, when sent, must be
-/// `http://` and this request's own `Host` (another web site can't drive the car).
+/// `http://` or `https://` and this request's own `Host` (another web site can't drive the
+/// car).
 fn same_origin(host: Option<&str>, origin: Option<&str>) -> bool {
     match (host, origin) {
-        (Some(host), Some(origin)) => origin.strip_prefix("http://") == Some(host),
+        (Some(host), Some(origin)) => {
+            origin
+                .strip_prefix("http://")
+                .or_else(|| origin.strip_prefix("https://"))
+                == Some(host)
+        }
         (Some(_), None) => true,
         (None, _) => false,
     }
@@ -440,15 +528,111 @@ fn parts_reply(
     }
 }
 
-/// The web server, until `stop`.
-fn serve(
+/// HTTPS beside HTTP: where, and the team certificate's files.
+struct Tls {
     addr: SocketAddr,
-    latest: Latest,
-    stop: Arc<AtomicBool>,
+    cert: PathBuf,
+    key: PathBuf,
+}
+
+/// The names a request's `Host` may carry (the design, section 8): `localhost`, this
+/// computer's name and `<name>.local`, the `--host` names, and any IP address. DNS
+/// rebinding needs a name the attacker controls, so an IP is safe to let through.
+#[derive(Clone, Debug)]
+struct Hosts(Vec<String>);
+
+impl Hosts {
+    /// This computer's names and `extra` (`--host`).
+    fn here(extra: &[String]) -> Self {
+        let own = gethostname::gethostname()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        Self::new(&own, extra)
+    }
+
+    fn new(own: &str, extra: &[String]) -> Self {
+        let own = own.trim_end_matches(".local");
+        let mut names = vec!["localhost".to_owned()];
+        if !own.is_empty() {
+            names.push(own.to_owned());
+            names.push(format!("{own}.local"));
+        }
+        names.extend(extra.iter().map(|h| h.to_ascii_lowercase()));
+        Self(names)
+    }
+
+    /// Whether a `Host` (with or without its port) is one of ours.
+    fn allows(&self, host: &str) -> bool {
+        let name = match host.strip_prefix('[') {
+            // [::1]:8780
+            Some(rest) => rest.split(']').next().unwrap_or(""),
+            None => host.rsplit_once(':').map_or(host, |(name, port)| {
+                if port.bytes().all(|b| b.is_ascii_digit()) {
+                    name
+                } else {
+                    host
+                }
+            }),
+        };
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        name.parse::<std::net::IpAddr>().is_ok() || self.0.contains(&name)
+    }
+}
+
+/// Every request: its `Host` (HTTP/2 sends the URI's authority instead: copied into `Host`,
+/// so the Origin checks see it) must be one of [`Hosts`], else 421.
+async fn check_host(
+    hosts: Hosts,
+    mut request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::{
+        http::{header, HeaderValue, StatusCode},
+        response::IntoResponse,
+    };
+    if !request.headers().contains_key(header::HOST) {
+        if let Some(value) = request
+            .uri()
+            .authority()
+            .and_then(|a| HeaderValue::from_str(a.as_str()).ok())
+        {
+            request.headers_mut().insert(header::HOST, value);
+        }
+    }
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok());
+    match host {
+        Some(host) if hosts.allows(host) => next.run(request).await,
+        _ => (
+            StatusCode::MISDIRECTED_REQUEST,
+            "aav_web: not a name this server answers to (aav_web --host NAME adds one)",
+        )
+            .into_response(),
+    }
+}
+
+/// What [`serve`] serves, from the command line.
+struct Served {
+    addr: SocketAddr,
+    tls: Option<Tls>,
+    hosts: Hosts,
     drive: Option<Mutex<DriveInputs>>,
     swaps: Option<Mutex<Swaps>>,
     views: Option<ViewsServe>,
-) -> Result<()> {
+}
+
+/// The web server, until `stop`: plain HTTP, and with [`Tls`] HTTPS beside it.
+fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
+    let Served {
+        addr,
+        tls,
+        hosts,
+        drive,
+        swaps,
+        views,
+    } = served;
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
         response::{Html, IntoResponse},
@@ -522,7 +706,14 @@ fn serve(
                 }),
             )
             .merge(views)
-            .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() });
+            .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() })
+            .layer(axum::middleware::from_fn(move |request, next| {
+                check_host(hosts.clone(), request, next)
+            }));
+        let secure = match tls {
+            Some(tls) => Some(serve_tls(tls, app.clone(), Arc::clone(&stop)).await?),
+            None => None,
+        };
         let listener = tokio::net::TcpListener::bind(addr)
             .await
             .with_context(|| format!("listening on {addr}"))?;
@@ -534,15 +725,62 @@ fn serve(
                 "read only"
             }
         );
-        axum::serve(listener, app)
+        let plain = axum::serve(listener, app)
             .with_graceful_shutdown(async move {
                 while !stop.load(Ordering::SeqCst) {
                     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                 }
             })
             .await
-            .context("serving")
+            .context("serving");
+        if let Some(secure) = secure {
+            secure.await.context("the HTTPS server")??;
+        }
+        plain
     })
+}
+
+/// HTTPS on `tls.addr` with the team certificate (rustls, ring), until `stop`; HTTP/2 or
+/// 1.1, as the browser offers (ALPN).
+async fn serve_tls(
+    tls: Tls,
+    app: axum::Router,
+    stop: Arc<AtomicBool>,
+) -> Result<tokio::task::JoinHandle<Result<()>>> {
+    let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key)
+        .await
+        .with_context(|| {
+            format!(
+                "--tls-cert {} --tls-key {} (pixi run tls makes them)",
+                tls.cert.display(),
+                tls.key.display()
+            )
+        })?;
+    let handle = axum_server::Handle::new();
+    let watch = handle.clone();
+    tokio::spawn(async move {
+        while !stop.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        watch.graceful_shutdown(Some(std::time::Duration::from_secs(2)));
+    });
+    let addr = tls.addr;
+    let server = axum_server::bind_rustls(addr, config).handle(handle.clone());
+    let task = tokio::spawn(async move {
+        server
+            .serve(app.into_make_service())
+            .await
+            .with_context(|| format!("HTTPS on {addr}"))
+    });
+    // Bound, or why not, before the plain server says it is up.
+    if handle.listening().await.is_none() {
+        return match task.await {
+            Ok(Err(e)) => Err(e),
+            _ => bail!("HTTPS on {addr}: never listened"),
+        };
+    }
+    println!("aav_web: https://{addr}/ (the team certificate: WebGPU in the Views tab)");
+    Ok(task)
 }
 
 #[cfg(feature = "ros")]
@@ -886,7 +1124,14 @@ mod tests {
     fn views_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("aav-web-views-{name}-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("assets-src")).expect("a folder");
+        std::fs::create_dir_all(dir.join(BUILD)).expect("a folder");
         std::fs::write(dir.join("index.html"), "<canvas id=\"views\"></canvas>").expect("written");
+        std::fs::write(dir.join("manifest.json"), "{}").expect("written");
+        // A build's file with its .br and .gz beside it, as tools/web_views.sh leaves them.
+        let wasm = dir.join(BUILD).join("aav_web_views_bg.wasm");
+        std::fs::write(&wasm, b"\0asm plain").expect("written");
+        std::fs::write(wasm.with_extension("wasm.br"), b"brotli").expect("written");
+        std::fs::write(wasm.with_extension("wasm.gz"), b"gzip").expect("written");
         std::fs::write(dir.join("assets-src/chunks.yaml"), "size: 64\n".repeat(100))
             .expect("written");
         dir
@@ -912,6 +1157,9 @@ mod tests {
             .expect("an answer");
         (response.status().as_u16(), response.headers().clone())
     }
+
+    /// A hashed build folder, as tools/web_views.sh names one.
+    const BUILD: &str = "webgpu-3f2a9c41d0e7";
 
     #[test]
     fn views_are_off_without_the_switch() {
@@ -941,6 +1189,24 @@ mod tests {
         let (code, headers) = ask(router.clone(), "/views/", &[("accept-encoding", "gzip")]);
         assert_eq!(code, 200);
         assert_eq!(headers["cache-control"], VIEWS_CACHE);
+        let (code, headers) = ask(router.clone(), "/views/manifest.json", &[]);
+        assert_eq!(
+            (code, headers["cache-control"].to_str().ok()),
+            (200, Some(VIEWS_CACHE))
+        );
+        // A build's file: the .br made on the laptop when the browser takes it, else the
+        // .gz, else plain; kept for good; never compressed here.
+        let wasm = format!("/views/{BUILD}/aav_web_views_bg.wasm");
+        let (code, headers) = ask(router.clone(), &wasm, &[("accept-encoding", "gzip, br")]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["content-encoding"], "br");
+        assert_eq!(headers["content-type"], "application/wasm");
+        assert_eq!(headers["cache-control"], BUILD_CACHE);
+        let (_, headers) = ask(router.clone(), &wasm, &[("accept-encoding", "gzip")]);
+        assert_eq!(headers["content-encoding"], "gzip");
+        let (code, headers) = ask(router.clone(), &wasm, &[]);
+        assert_eq!(code, 200);
+        assert!(headers.get("content-encoding").is_none());
         let (code, headers) = ask(
             router.clone(),
             "/views/assets/chunks.yaml",
@@ -954,9 +1220,185 @@ mod tests {
     }
 
     #[test]
+    fn only_the_hashed_build_folders_are_kept_for_good() {
+        assert_eq!(views_cache("/"), VIEWS_CACHE);
+        assert_eq!(views_cache("/index.html"), VIEWS_CACHE);
+        assert_eq!(views_cache("/manifest.json"), VIEWS_CACHE);
+        assert_eq!(
+            views_cache(&format!("/{BUILD}/aav_web_views.js")),
+            BUILD_CACHE
+        );
+        assert_eq!(
+            views_cache("/webgl2-9c1d77ab2f30/aav_web_views_bg.wasm"),
+            BUILD_CACHE
+        );
+        for not_hashed in [
+            "/webgpu/aav_web_views.js",
+            "/webgpu-3f2a9c41d0e/x.js",
+            "/webgpu-3f2a9c41d0eZ/x.js",
+            "/other-3f2a9c41d0e7/x.js",
+            "/webgpu-3f2a9c41d0e7",
+            "/assets/chunks.yaml",
+        ] {
+            assert_eq!(views_cache(not_hashed), VIEWS_CACHE, "{not_hashed}");
+        }
+    }
+
+    #[test]
+    fn https_comes_with_both_files_on_its_own_port() {
+        let o = Options::parse(&args(&[])).expect("ok");
+        assert!(o.tls.is_none() && o.hosts.is_empty());
+        assert_eq!(o.tls_port, 8781);
+        let o = Options::parse(&args(&[
+            "--tls-cert",
+            "a.pem",
+            "--tls-key",
+            "a-key.pem",
+            "--host",
+            "AAV-Orin",
+        ]))
+        .expect("ok");
+        assert_eq!(
+            o.tls,
+            Some((PathBuf::from("a.pem"), PathBuf::from("a-key.pem")))
+        );
+        assert_eq!(o.hosts, ["aav-orin"]);
+        assert!(Options::parse(&args(&["--tls-cert", "a.pem"])).is_err());
+        assert!(Options::parse(&args(&["--tls-key", "a-key.pem"])).is_err());
+        assert!(Options::parse(&args(&[
+            "--tls-cert",
+            "a",
+            "--tls-key",
+            "b",
+            "--tls-port",
+            "8780"
+        ]))
+        .is_err());
+    }
+
+    #[test]
+    fn only_our_own_names_and_addresses_are_answered() {
+        let hosts = Hosts::new("bens-mac.local", &["aav-orin".to_owned()]);
+        for ok in [
+            "localhost",
+            "localhost:8780",
+            "127.0.0.1:8780",
+            "[::1]:8781",
+            "192.168.1.20:8780",
+            "aav-orin:8781",
+            "AAV-ORIN",
+            "bens-mac:8780",
+            "bens-mac.local:8780",
+        ] {
+            assert!(hosts.allows(ok), "{ok}");
+        }
+        for refused in [
+            "evil.example",
+            "evil.example:8780",
+            "aav-orin.evil.example",
+            "",
+        ] {
+            assert!(!hosts.allows(refused), "{refused}");
+        }
+        // The whole server: a request for another name is refused before any route.
+        let app = axum::Router::new()
+            .route("/", axum::routing::get(|| async { "page" }))
+            .layer(axum::middleware::from_fn(move |request, next| {
+                check_host(hosts.clone(), request, next)
+            }));
+        assert_eq!(ask(app.clone(), "/", &[("host", "127.0.0.1:8780")]).0, 200);
+        assert_eq!(ask(app.clone(), "/", &[("host", "evil.example")]).0, 421);
+        assert_eq!(ask(app.clone(), "/", &[]).0, 421, "no Host at all");
+        // HTTP/2 names the host in the address, not in a Host header.
+        assert_eq!(ask(app, "https://aav-orin:8781/", &[]).0, 200);
+    }
+
+    #[test]
+    fn a_tls_listener_answers() {
+        // A certificate made here for the test only (rcgen's is not a dependency: a fixed
+        // throwaway pair would be a key in git). Skipped without openssl.
+        let dir = std::env::temp_dir().join(format!("aav-web-tls-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
+        let made = std::process::Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+            ])
+            .args(["-nodes", "-days", "1", "-subj", "/CN=localhost", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&cert)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !made {
+            eprintln!("no openssl here: the TLS listener is checked by tools/web_views_check.py");
+            return;
+        }
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let stop = Arc::new(AtomicBool::new(false));
+        let app = axum::Router::new().route("/", axum::routing::get(|| async { "page" }));
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let addr = probe.local_addr().expect("its address");
+        drop(probe);
+        runtime.block_on(async {
+            let task = serve_tls(
+                Tls {
+                    addr,
+                    cert: cert.clone(),
+                    key: key.clone(),
+                },
+                app,
+                Arc::clone(&stop),
+            )
+            .await
+            .expect("listening");
+            // A TLS handshake starts with the server's answer to a ClientHello: here,
+            // that the port speaks TLS (a plain HTTP request gets no HTTP answer).
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            let mut s = tokio::net::TcpStream::connect(addr)
+                .await
+                .expect("connects");
+            s.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .await
+                .expect("sent");
+            let mut got = Vec::new();
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_secs(2), s.read_to_end(&mut got))
+                    .await;
+            assert!(
+                !got.starts_with(b"HTTP/"),
+                "plain HTTP answered on the TLS port"
+            );
+            stop.store(true, Ordering::SeqCst);
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
+        });
+        // A key that isn't there: a clear error, not a panic.
+        let missing = runtime.block_on(serve_tls(
+            Tls {
+                addr,
+                cert: dir.join("none.pem"),
+                key,
+            },
+            axum::Router::new(),
+            stop,
+        ));
+        assert!(missing.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn the_views_socket_refuses_another_sites_page() {
         let host = Some("127.0.0.1:8780");
         assert!(ws_origin_ok(host, Some("http://127.0.0.1:8780")));
+        assert!(ws_origin_ok(host, Some("https://127.0.0.1:8780")));
         assert!(!ws_origin_ok(host, Some("http://evil.example")));
         assert!(!ws_origin_ok(host, None), "a browser always sends one");
         assert!(!ws_origin_ok(None, Some("http://127.0.0.1:8780")));

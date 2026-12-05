@@ -4,7 +4,7 @@
 # Its own workspace, with no package.xml, as the developer window: colcon and the car's
 # builds never compile Bevy. camera-core has no engine and no ROS; tools/test.sh tests it.
 [workspace]
-members = [".", "crates/camera-core"]
+members = [".", "crates/camera-core", "crates/sky-look"]
 
 [package]
 name = "sim-cameras"
@@ -28,6 +28,8 @@ vulkan-on-mac = ["wgpu/vulkan-portability"]
 
 [dependencies]
 camera-core = { path = "crates/camera-core" }
+# The pretty sky (the Atmosphere, or the skybox and fog), shared with the views in a browser.
+sky-look = { path = "crates/sky-look" }
 # The core simulator's world reader (--world): Gazebo's SDF files, as the rays see them.
 sim-core = { path = "../aav_simulator/crates/sim-core" }
 # The same Bevy as the developer window, without its window: "3d"'s renderer, but none of

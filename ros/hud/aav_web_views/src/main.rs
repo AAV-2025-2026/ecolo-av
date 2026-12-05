@@ -1,6 +1,9 @@
 //! The views in a browser (the digital twin, step 8; section 10 of
-//! `docs/designs/2026-12-03_digital-twin.md`): one Bevy app, built for wasm32 and WebGL2,
-//! served by `aav_web --views` as `/views/` and shown in the web page's Views tab.
+//! `docs/designs/2026-12-03_digital-twin.md`): one Bevy app, built for wasm32 twice, WebGPU
+//! (Bevy's Atmosphere) and WebGL2 (the skybox), served by `aav_web --views` as `/views/` and
+//! shown in the web page's Views tab. The page's loader picks the build
+//! (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 1); [`overlay`] tells it
+//! when this one draws, or fails.
 //!
 //! One canvas, `#views`, with three cameras on three viewports (the spike, 3 Dec: a second
 //! Bevy window on a second canvas panics in wgpu's WebGL2 backend, in Safari and Chrome):
@@ -23,8 +26,7 @@
 //! (no Bevy, tested there); this file only draws it.
 
 mod assets;
-#[cfg(feature = "spike")]
-mod spike;
+mod overlay;
 mod ws_feed;
 
 use bevy::{
@@ -59,21 +61,15 @@ const MAP_SPAN: f32 = 300.0;
 const LIDAR_HEIGHT: f32 = 45.0;
 /// A voxel's side, metres (aav_voxels' cubes).
 const CUBE: f32 = 0.25;
-/// Whether Bevy's Atmosphere draws the world view's sky: step 0's spike on WebGPU.
-const ATMOSPHERE: bool = cfg!(all(feature = "spike", feature = "webgpu"));
 /// The scene's turn into Bevy's axes. The scene is in ROS's (z up); Bevy's Atmosphere
-/// needs y up, so under it everything turns a quarter about x (`sim_cameras`'
-/// `ros_to_bevy`). Otherwise none.
-const TURN: Quat = if ATMOSPHERE {
-    Quat::from_xyzw(
-        -std::f32::consts::FRAC_1_SQRT_2,
-        0.0,
-        0.0,
-        std::f32::consts::FRAC_1_SQRT_2,
-    )
-} else {
-    Quat::IDENTITY
-};
+/// needs y up, so everything turns a quarter about x (`sim_cameras`' `ros_to_bevy`). The
+/// skybox turns the same way.
+const TURN: Quat = Quat::from_xyzw(
+    -std::f32::consts::FRAC_1_SQRT_2,
+    0.0,
+    0.0,
+    std::f32::consts::FRAC_1_SQRT_2,
+);
 
 /// A transform in ROS's axes, turned into the scene's ([`TURN`]).
 fn turned(t: Transform) -> Transform {
@@ -164,6 +160,7 @@ fn main() {
         .insert_non_send(Feed(Box::new(ws_feed::WsFeed::new(ws, origin, files))))
         .init_resource::<Model>()
         .init_resource::<Drawn>()
+        .add_plugins(overlay::OverlayPlugin)
         .add_systems(Startup, setup)
         .add_systems(
             Update,
@@ -182,16 +179,11 @@ fn main() {
             )
                 .chain(),
         );
-    #[cfg(feature = "spike")]
-    app.add_plugins(spike::SpikePlugin);
     app.run();
 }
 
 fn setup(
     mut commands: Commands,
-    #[cfg(all(feature = "spike", feature = "webgpu"))] mut media: ResMut<
-        Assets<bevy::light::atmosphere::ScatteringMedium>,
-    >,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut gizmos: ResMut<GizmoConfigStore>,
@@ -208,21 +200,13 @@ fn setup(
             RenderLayers::from_layers(layers),
         )
     };
-    let world = commands
-        .spawn((
-            camera(0, &[MODEL, SHARED]),
-            View::World,
-            Transform::default(),
-        ))
-        .id();
-    #[cfg(all(feature = "spike", feature = "webgpu"))]
-    spike::atmosphere(&mut commands, &mut media, world);
-    if ATMOSPHERE {
-        // The atmosphere is laid over what is behind it, as space is: black. The other
-        // two views keep today's colour.
-        commands.insert_resource(ClearColor(Color::BLACK));
-    }
-    let _ = world;
+    // The world view's sky comes once the GPU is known (overlay::choose_sky).
+    commands.spawn((
+        camera(0, &[MODEL, SHARED]),
+        View::World,
+        overlay::WorldCamera,
+        Transform::default(),
+    ));
     let keep = |mut c: (Camera3d, Camera, Tonemapping, RenderLayers)| {
         c.1.clear_color = ClearColorConfig::Custom(Color::srgb(0.04, 0.04, 0.05));
         c
@@ -243,19 +227,14 @@ fn setup(
         }),
         Transform::default(),
     ));
-    #[cfg(feature = "spike")]
-    let (sun, lux) = (
-        spike::sun_direction(),
-        if ATMOSPHERE { 3_000.0 } else { 6_000.0 },
-    );
-    #[cfg(not(feature = "spike"))]
-    let (sun, lux) = (Vec3::new(80.0, 60.0, -200.0), 6_000.0);
+    // The sun over Carleton now (or the page's #sun=); the Atmosphere turns it down.
     commands.spawn((
+        overlay::SunLight,
         DirectionalLight {
-            illuminance: lux,
+            illuminance: 6_000.0,
             ..default()
         },
-        turned(Transform::default().looking_to(sun, Vec3::Z)),
+        turned(Transform::default().looking_to(overlay::sun_direction(), Vec3::Z)),
         RenderLayers::from_layers(&[MODEL, SHARED]),
     ));
     let unlit = |c: Color| StandardMaterial {
@@ -318,9 +297,9 @@ fn follow(model: Res<Model>, time: Res<Time<Real>>, mut cameras: Query<(&mut Tra
             Vec3::new(car.yaw.cos() as f32, car.yaw.sin() as f32, 0.0),
             false,
         ),
-        // Step 0's spike: no car heard, so a demo orbit, the same each run: round the
-        // campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
-        None if cfg!(feature = "spike") => {
+        // No car heard: a demo orbit, the same each run (the frame rate's measure): round
+        // the campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
+        None => {
             let a = (now * 0.05) as f32;
             (
                 Vec3::new(250.0 * a.cos(), 250.0 * a.sin(), 0.0),
@@ -328,7 +307,6 @@ fn follow(model: Res<Model>, time: Res<Time<Real>>, mut cameras: Query<(&mut Tra
                 true,
             )
         }
-        None => return,
     };
     for (mut transform, view) in &mut cameras {
         *transform = turned(match view {
@@ -594,7 +572,13 @@ fn sync_meshes(
 }
 
 /// One line under the views: the link, the frames, the files read.
-fn status(model: Res<Model>, time: Res<Time<Real>>, mut last: Local<f64>) {
+fn status(
+    model: Res<Model>,
+    time: Res<Time<Real>>,
+    sky: Res<overlay::SkyNow>,
+    frames: Res<overlay::Frames>,
+    mut last: Local<f64>,
+) {
     let now = time.elapsed_secs_f64();
     if now - *last < 0.5 {
         return;
@@ -606,11 +590,14 @@ fn status(model: Res<Model>, time: Res<Time<Real>>, mut last: Local<f64>) {
         Link::Open => "LIVE".to_owned(),
         Link::Closed(why) => format!("NO LINK ({why}): trying again"),
     };
-    let car = m.car_now(now).map_or("no pose yet".to_owned(), |p| {
-        format!("car x {:.1} y {:.1} at {:.1} m/s", p.x, p.y, p.v)
-    });
+    let car = m
+        .car_now(now)
+        .map_or("no pose yet: a demo orbit".to_owned(), |p| {
+            format!("car x {:.1} y {:.1} at {:.1} m/s", p.x, p.y, p.v)
+        });
     let line = format!(
-        "{link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} meshes{}",
+        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} meshes{}",
+        overlay::status_head(sky.0, frames.now),
         m.frames,
         m.voxels.len(),
         m.things.len(),

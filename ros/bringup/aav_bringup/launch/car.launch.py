@@ -187,7 +187,10 @@ Parts and what they start:
                   which pick each one's monitor: never both ways at once
   web             the Orin's web page (aav_hud's aav_web, read only), on port 8780 of every
                   address (web_bind:=), for laptops on the car's network: http://<the Orin>:8780.
-                  Built on the Orin without the screens (car_install.sh: AAV_WEB_ONLY)
+                  Built on the Orin without the screens (car_install.sh: AAV_WEB_ONLY).
+                  Its Views tab and HTTPS (https://aav-orin:8781, where browsers give the
+                  views WebGPU) only where their files are on the Orin: web_views:=,
+                  web_views_assets:=, web_tls:= (web_options; empty turns one off)
   camera_stream   the front cameras' H.264 streams from the camera Pi's MediaMTX (RTSP,
                   port 8554): one camera_stream_<camera> node each (aav_camera_stream),
                   which decodes, undistorts and runs its own detector ->
@@ -290,6 +293,38 @@ def installed(package):
     except PackageNotFoundError:
         return False
     return True
+
+
+def web_options(views, views_assets, tls, host, exists=os.path.exists):
+    """
+    Return aav_web's views, HTTPS and host arguments for web.launch.py, and why any is off.
+
+    Each folder (`~` expanded) is passed only when its files are there, so a car without
+    them serves the plain page as before (screens in the browser, section 2, R10):
+    views needs its index.html; views_assets its folder (and views on); tls both
+    aav.pem and aav-key.pem. An empty value turns that one off. host is passed as it is.
+    """
+    # Every key, empty when off: included files share launch arguments (see include).
+    out = {'host': host.strip(), 'views': '', 'views_assets': '', 'tls_cert': '', 'tls_key': ''}
+    off = []
+    views = os.path.expanduser(views.strip()) if views.strip() else ''
+    if views and exists(os.path.join(views, 'index.html')):
+        out['views'] = views
+        assets = os.path.expanduser(views_assets.strip()) if views_assets.strip() else ''
+        if assets and exists(assets):
+            out['views_assets'] = assets
+        elif assets:
+            off.append(f'the Views tab has no campus model: no {assets} '
+                       '(pixi run campus --to-orin)')
+    elif views:
+        off.append(f'no Views tab: no {views}/index.html (pixi run web-views --to-orin)')
+    tls = os.path.expanduser(tls.strip()) if tls.strip() else ''
+    cert, key = os.path.join(tls, 'aav.pem'), os.path.join(tls, 'aav-key.pem')
+    if tls and exists(cert) and exists(key):
+        out['tls_cert'], out['tls_key'] = cert, key
+    elif tls:
+        off.append(f'no HTTPS: no {cert} and {key} (pixi run tls --to-orin)')
+    return out, off
 
 
 def skipped(part, why):
@@ -836,9 +871,13 @@ def launch_setup(context):
                                            '(car_install.sh --screens builds it)')
     if on('web'):
         if installed('aav_hud'):
+            extra, off = web_options(arg('web_views'), arg('web_views_assets'),
+                                     arg('web_tls'), arg('web_host'))
+            for why in off:
+                get_logger('car.launch.py').info(f'web: {why}')
             actions.append(include('aav_hud', 'web.launch.py', bind=arg('web_bind'),
                                    port='8780', profile='car', esp32='',
-                                   use_sim_time='false'))
+                                   use_sim_time='false', **extra))
         else:
             actions += skipped('web', 'aav_hud is not built here '
                                       '(car_install.sh builds its web page)')
@@ -1166,6 +1205,22 @@ def generate_launch_description():
         DeclareLaunchArgument('web_bind', default_value='0.0.0.0',
                               description="the web part's address: 0.0.0.0, every laptop on "
                                           'the car network; 127.0.0.1, this computer only'),
+        DeclareLaunchArgument('web_views', default_value='~/aav/web-views',
+                              description="the web page's Views tab: the browser views "
+                                          '(pixi run web-views --to-orin), when its '
+                                          'index.html is there; empty: off'),
+        DeclareLaunchArgument('web_views_assets', default_value='~/aav/maps/campus',
+                              description="the Views tab's campus model (pixi run campus "
+                                          '--to-orin), when there; empty: none'),
+        DeclareLaunchArgument('web_tls', default_value='~/.config/aav/tls',
+                              description='HTTPS on 8781 beside HTTP, with the team '
+                                          'certificate in this folder (pixi run tls '
+                                          '--to-orin: aav.pem, aav-key.pem), when both are '
+                                          'there; empty: plain HTTP only'),
+        DeclareLaunchArgument('web_host', default_value='aav-orin',
+                              description='the names the web page answers to beside '
+                                          "localhost, the computer's own name and IP "
+                                          'addresses (comma-separated)'),
         DeclareLaunchArgument('watch_hud', default_value='true',
                               description='true: the sensor watchdog stops navigation and the AI '
                                           "slot while the HUD's /hud/heartbeat is missing; "

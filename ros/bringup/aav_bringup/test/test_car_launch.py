@@ -914,10 +914,42 @@ def test_the_orin_serves_its_web_page_to_the_car_network(monkeypatch):
         web = included(started(CAR, machine='orin'))['web.launch.py']
         assert (web['bind'], web['port'], web['profile']) == ('0.0.0.0', '8780', 'car')
         assert web.get('drive', 'false') == 'false'    # no Drive tab on the car
+        assert web['host'] == 'aav-orin'
+        off = included(started(CAR, machine='orin', web_views='', web_tls=''))['web.launch.py']
+        assert off['views'] == '' and off['tls_cert'] == ''
         alone = included(started(CAR, machine='orin', web_bind='127.0.0.1'))
         assert alone['web.launch.py']['bind'] == '127.0.0.1'
     monkeypatch.setattr(CAR, 'installed', lambda p: p != 'aav_hud' and real(p))
     assert 'web.launch.py' not in included(started(CAR, machine='orin'))
+
+
+def test_the_orins_page_gets_its_views_and_https_only_where_their_files_are(tmp_path):
+    """Screens in the browser, step 1 (R10): the Orin's paths, each only when its files are."""
+    views, maps, tls = tmp_path / 'web-views', tmp_path / 'campus', tmp_path / 'tls'
+    out, off = CAR.web_options(str(views), str(maps), str(tls), 'aav-orin')
+    assert out == {'host': 'aav-orin', 'views': '', 'views_assets': '', 'tls_cert': '',
+                   'tls_key': ''}
+    assert len(off) == 2 and 'web-views --to-orin' in off[0] and 'pixi run tls' in off[1]
+    for folder in (views, maps, tls):
+        folder.mkdir()
+    (views / 'index.html').write_text('<canvas id="views"></canvas>')
+    (tls / 'aav.pem').write_text('certificate')
+    out, off = CAR.web_options(str(views), str(maps), str(tls), 'aav-orin')
+    assert (out['views'], out['views_assets']) == (str(views), str(maps))
+    assert not out['tls_cert'] and 'aav-key.pem' in off[0]     # half a pair: no HTTPS
+    (tls / 'aav-key.pem').write_text('key')
+    out, off = CAR.web_options(str(views), str(maps), str(tls), 'aav-orin')
+    assert (out['tls_cert'], out['tls_key']) == (str(tls / 'aav.pem'), str(tls / 'aav-key.pem'))
+    assert not off
+    # Empty turns each off, quietly; the campus model only with the views.
+    out, off = CAR.web_options('', str(maps), '', '')
+    assert not any(out.values()) and not off
+    # The defaults are the Orin's paths (pixi run web-views/campus/tls --to-orin).
+    defaults = context_for(CAR).launch_configurations
+    assert defaults['web_views'] == '~/aav/web-views'
+    assert defaults['web_views_assets'] == '~/aav/maps/campus'
+    assert defaults['web_tls'] == '~/.config/aav/tls'
+    assert defaults['web_host'] == 'aav-orin'
 
 
 def test_a_camera_pi_starts_nothing_in_ros_and_the_battery_pi_only_the_sensors():

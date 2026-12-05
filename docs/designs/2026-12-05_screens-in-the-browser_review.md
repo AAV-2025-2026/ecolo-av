@@ -280,7 +280,7 @@ Where both reviewers checked an item, the stricter status is kept.
 | Step | Verdict |
 |---|---|
 | 0 | ready to build |
-| 1 | after R6, R10, and where Playwright and Chromium come from (M12) |
+| 1 | after R6, R10, and where Playwright and Chromium come from (M12). **Settled 5 Dec** in the design: R6 `tls-rustls-ring` (section 2); R10 four `car.launch.py` arguments (section 2); M12 Playwright from conda-forge, its own Chromium download (Measured) |
 | 2 | after R1, R2, R7, R8, R9, and R14's test wording |
 | 3 | after R3, R4, R13, the `world-view` rows (M7), and R10 for the Orin Check |
 | 4 | after R11 |

@@ -371,7 +371,9 @@ SwapPart.srv:  string slot, string part, string who  ---  bool accepted, string 
 * **Built on a laptop, never on the car** (Bevy isn't compiled on the Orin): `pixi run web-views`
   builds `ros/hud/aav_web_views/dist/`; `pixi run web-views --to-orin` copies it to the Orin's
   `~/aav/web-views/`. Not in git (generated).
-* **WebGL2**, not WebGPU: Safari's WebGPU is newer and less tested with Bevy.
+* ~~**WebGL2**, not WebGPU: Safari's WebGPU is newer and less tested with Bevy.~~ **WebGPU first,
+  WebGL2 the fallback** (Ben, 5 Dec; built 5 Dec): two builds of one app, the page's loader picks
+  ([screens in the browser](2026-12-05_screens-in-the-browser.md), section 1, step 1).
 * **One thread:** in its `web` feature, `world-view` reads no files and uses no `rayon`; no
   `SharedArrayBuffer`, so no special page headers.
 * ~~One app, three canvases~~ **One app, one canvas `#views`, three cameras on three viewports**

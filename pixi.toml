@@ -277,9 +277,12 @@ rerun-sdk = "*"
 [feature.rerun.tasks]
 view-bag = { cmd = "rerun", description = "Open a recording in Rerun (a trial viewer): pixi run -e rerun view-bag bags/<drive>/<drive>_0.mcap" }
 
-# The views in a browser (the digital twin, step 8): the Bevy app built for wasm32 on a
-# laptop, never on the car. Its own small environment, no ROS. wasm-bindgen-cli must be
-# exactly the wasm-bindgen crate's version in ros/hud/aav_web_views/Cargo.lock.
+# The views in a browser (docs/designs/2026-12-05_screens-in-the-browser.md): the Bevy app
+# built twice for wasm32 (WebGPU and WebGL2) on a laptop, never on the car. Its own small
+# environment, no ROS. wasm-bindgen-cli must be exactly the wasm-bindgen crate's version in
+# ros/hud/aav_web_views/Cargo.lock. brotli: the .br beside each file; mkcert: the team's
+# HTTPS certificate (pixi run tls); Playwright (Python): the headless browser check, whose
+# Chromium Playwright downloads itself (pixi run -e webviews playwright install chromium).
 [feature.webviews]
 platforms = ["linux-64", "mac"]
 
@@ -288,9 +291,16 @@ rust = ">=1.98.1,<1.99"
 rust-std-wasm32-unknown-unknown = ">=1.98.1,<1.99"
 wasm-bindgen-cli = "==0.2.130"
 binaryen = ">=121,<122"
+brotli = ">=1.2,<2"
+mkcert = ">=1.4.4,<2"
+python = ">=3.12,<3.13"
+playwright-python = ">=1.65,<2"
+pytest = "*"
 
 [feature.webviews.tasks]
-web-views = { cmd = "tools/web_views.sh", description = "Build the views in a browser (the digital twin, step 8): the Bevy app for wasm32 and WebGL2 into ros/hud/aav_web_views/dist/ (not in git), served by aav_web --views. --to-orin [HOST] copies dist/ to the Orin's ~/aav/web-views/ (Bevy is never compiled on the car)" }
+web-views = { cmd = "tools/web_views.sh", description = "Build the views in a browser twice (WebGPU, the pretty one, and WebGL2, the fallback) into ros/hud/aav_web_views/dist/ (not in git): hashed folders, manifest.json, .br and .gz; served by aav_web --views. --gpu webgl2 builds only the fallback; --to-orin [HOST] copies dist/ to the Orin's ~/aav/web-views/ (Bevy is never compiled on the car)" }
+tls = { cmd = "tools/tls.sh", description = "The team's HTTPS certificate (mkcert) for aav_web --tls-cert: makes ~/.config/aav/tls/aav.pem and aav-key.pem for aav-orin, localhost and this computer; --install trusts the team root on this Mac; --to-orin [HOST] copies them to the Orin. Never in git" }
+web-views-check = { cmd = "python3 tools/web_views_check.py", description = "Open the built views in headless Chromium (Playwright): which build the loader picks, the frame rate, the console's errors. --url URL (a running aav_web) or --serve (dist/ on localhost); --gl webgl2 forces the fallback" }
 
 # KISS-ICP (MIT, PRBonn): lidar odometry, a trial beside the wheels and the IMU
 # (aav_kiss_icp, docs/designs/2026-10-30_kiss-icp.md). Not in conda-forge or RoboStack;

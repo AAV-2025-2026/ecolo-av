@@ -4,10 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AAV · the views</title>
-<!-- The views in a browser (the digital twin, step 8): one Bevy app (wasm32, WebGL2) on one
-     canvas, #views, with three viewports: the world (left), the lidar (top right), the map
-     (bottom right). It reads /ws/views and /views/assets/, and sends nothing. Nothing from
-     the internet. tools/web_views.sh copies this page into dist/. -->
+<!-- The views in a browser: one Bevy app on one canvas, #views, with three viewports: the
+     world (left), the lidar (top right), the map (bottom right). It reads /ws/views and
+     /views/assets/, and sends nothing. Nothing from the internet.
+
+     The loader (docs/designs/2026-12-05_screens-in-the-browser.md, section 1): the app is
+     built twice, WebGPU (Bevy's Atmosphere) and WebGL2 (the fallback). manifest.json names
+     each build's files, in folders named by their hash. The loader takes WebGPU when the
+     browser offers an adapter (a secure page only: HTTPS or localhost), else WebGL2. A
+     WebGPU build that panics (aavFailed) or hasn't drawn 10 s after its download ended
+     falls back to WebGL2 for this tab; so does an uncaught error before its first frame. ?gl=webgpu or ?gl=webgl2 forces one, with no
+     fallback. #sun=2026-06-21T17:30 puts the sun where it is over Carleton then.
+     tools/web_views.sh copies this page into dist/. -->
 <style>
 html,body{margin:0;height:100%;background:#0a0a0d;color:#ddd;font:14px/1.3 system-ui,sans-serif;overflow:hidden}
 #box{position:absolute;inset:0 0 24px 0}
@@ -15,20 +23,104 @@ html,body{margin:0;height:100%;background:#0a0a0d;color:#ddd;font:14px/1.3 syste
 .label{position:absolute;padding:2px 8px;background:rgba(0,0,0,.55);font-weight:700;letter-spacing:.05em;pointer-events:none}
 #l-world{left:6px;top:6px}#l-lidar{left:calc(62% + 6px);top:6px}#l-map{left:calc(62% + 6px);top:calc(50% + 6px)}
 #status{position:absolute;left:0;right:0;bottom:0;height:24px;padding:3px 8px;box-sizing:border-box;background:#16161b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#measure{display:none}
 </style>
 </head>
 <body>
 <div id="box"><canvas id="views"></canvas>
 <span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">LIDAR · grey still, orange moving</span><span class="label" id="l-map">MAP</span></div>
 <div id="status">LOADING the views (one download, then kept)...</div>
+<div id="measure"></div>
 <script type="module">
-import init from "./aav_web_views.js";
-// winit ends its start-up by throwing on purpose: that one isn't an error.
-init().catch(e => {
-  if (!String(e).includes("Using exceptions for control flow")) {
-    document.getElementById("status").textContent = "THE VIEWS STOPPED: " + e;
+const status = document.getElementById("status");
+const say = text => { status.textContent = text; };
+const forced = new URLSearchParams(location.search).get("gl");
+const mb = n => (n / 1e6).toFixed(1);
+// The 10 s timer, and whether this build has drawn.
+let timer = null;
+let gl = null;
+
+// The app calls these (src/overlay.rs).
+window.aavStarted = started => {
+  clearTimeout(timer);
+  window.aavRunning = started;
+};
+window.aavFailed = why => fallBack(String(why).split("\n")[0]);
+// An uncaught error before the first frame (wgpu's own JS, not a Rust panic): the same.
+const early = why => {
+  if (!window.aavRunning && !String(why).includes("Using exceptions for control flow")) {
+    fallBack(String(why).split("\n")[0]);
   }
-});
+};
+window.addEventListener("error", e => early(e.message));
+window.addEventListener("unhandledrejection", e => early(e.reason));
+
+// WebGPU didn't draw: WebGL2 for this tab, unless the address asked for this build.
+function fallBack(why) {
+  clearTimeout(timer);
+  if (gl === "webgpu" && !forced) {
+    sessionStorage.setItem("aav-gl", "webgl2");
+    sessionStorage.setItem("aav-why", "WebGPU stopped: " + why);
+    location.reload();
+  } else {
+    say("THE VIEWS STOPPED (" + (gl || "no build") + "): " + why);
+  }
+}
+
+// Which build: the address's, this tab's earlier fallback, or what the browser offers.
+async function pick(manifest) {
+  if (forced) return [forced, "asked for by ?gl="];
+  const earlier = sessionStorage.getItem("aav-gl");
+  if (earlier) return [earlier, sessionStorage.getItem("aav-why") || ""];
+  if (!manifest.builds.webgpu) return ["webgl2", "only the WebGL2 build is here"];
+  if (!window.isSecureContext) return ["webgl2", "not a secure page: open it over HTTPS"];
+  if (!navigator.gpu) return ["webgl2", "this browser has no WebGPU"];
+  try {
+    if (await navigator.gpu.requestAdapter()) return ["webgpu", ""];
+  } catch (e) { /* no adapter */ }
+  return ["webgl2", "the browser offers no WebGPU adapter"];
+}
+
+// The wasm, read to its end with a count (its size from the manifest: the bytes on the
+// wire are compressed).
+async function download(build) {
+  const answer = await fetch(build.wasm);
+  if (!answer.ok) throw new Error(build.wasm + ": " + answer.status);
+  const reader = answer.body.getReader();
+  const parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    say(`LOADING the views (${gl}) ${mb(got)} / ${mb(build.wasm_bytes || got)} MB`);
+  }
+  return new Blob(parts).arrayBuffer();
+}
+
+async function main() {
+  const manifest = await (await fetch("manifest.json", { cache: "no-cache" })).json();
+  let why;
+  [gl, why] = await pick(manifest);
+  const build = manifest.builds[gl];
+  if (!build) {
+    say("THE VIEWS STOPPED: no " + gl + " build in manifest.json (pixi run web-views)");
+    return;
+  }
+  window.aavWhy = why;
+  const [glue, bytes] = await Promise.all([import("./" + build.js), download(build)]);
+  say(`STARTING the views (${gl})`);
+  timer = setTimeout(() => fallBack("nothing drawn 10 s after the download"), 10000);
+  try {
+    await glue.default({ module_or_path: bytes });
+  } catch (e) {
+    // winit ends its start-up by throwing on purpose: that one isn't an error.
+    if (!String(e).includes("Using exceptions for control flow")) fallBack(String(e));
+  }
+}
+
+main().catch(e => say("THE VIEWS STOPPED: " + e));
 </script>
 </body>
 </html>

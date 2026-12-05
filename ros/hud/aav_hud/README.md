@@ -193,7 +193,9 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | calls | with `--parts` (`parts:=true`): `/system/swap_part`, who `web`, only for a swap the tab allows | SwapPart |
 | serves | HTTP on `--bind`:`--port` (`127.0.0.1:8780`; `bind:=0.0.0.0` for the car's network): `/` the page, `/api/snapshot` its JSON, 5 a second; `POST /api/drive?do=` the Drive tab (403 without `--drive`, or from another site's page); `POST /api/parts?slot=&part=` the Parts tab (403 without `--parts`, or from another site's page) | |
 | sub | with `--views DIR` (`views:=`), a third node, `web_views` (its own thread): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes` (reliable, depth 1); publishes nothing | Odometry, Path, Things, PointCloud2 |
-| serves | with `--views DIR`: `GET /ws/views` (a WebSocket, read only, refused from another site's page: the frames of the [design's section 10](../../../docs/designs/2026-12-03_digital-twin.md#10-the-views-in-a-browser-step-8-ben-3-dec), a new client first gets the latest of each; voxels at most 5 Hz and 3,000), `/views/` (`DIR`, the built views; `Cache-Control: no-cache`, so a browser asks again and gets a 304), `/views/assets/` (`--views-assets DIR`, the campus model; a day's cache); both gzipped | |
+| serves | with `--views DIR`: `GET /ws/views` (a WebSocket, read only, refused from another site's page: the frames of the [design's section 10](../../../docs/designs/2026-12-03_digital-twin.md#10-the-views-in-a-browser-step-8-ben-3-dec), a new client first gets the latest of each; voxels at most 5 Hz and 3,000), `/views/` (`DIR`, the built views: the loader and `manifest.json` `no-cache`, each build's hashed folder `immutable`; the `.br` or `.gz` made on the laptop, never compressed here), `/views/assets/` (`--views-assets DIR`, the campus model; a day's cache; gzipped) | |
+| serves | with `--tls-cert FILE --tls-key FILE` (`tls_cert:=`, `tls_key:=`): all of it over HTTPS too, on `--tls-port` (8781; HTTP/2), beside the plain HTTP; browsers give the Views tab WebGPU only there or on localhost. The team certificate: `pixi run tls` (`~/.config/aav/tls/`, never in git) | |
+| checks | every request's `Host`: `localhost`, this computer's name or `<name>.local`, an IP address, or a `--host NAME` (`host:=`; the car: `aav-orin`); else 421 (no DNS rebinding). An `Origin`, when sent, is `http://` or `https://` and that host | |
 
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
@@ -205,8 +207,8 @@ default). The look: the AAV pages' shared stylesheet and raven
 
 **The Views tab** (3 Dec, the digital twin's step 8; `/#views`): an iframe of `/views/`,
 the views in a browser ([aav_web_views](../aav_web_views/README.md)): the 3D world, the lidar's
-cubes and the map, in one Bevy app (wasm32, WebGL2) built on a laptop with `pixi run
-web-views`. Loaded only when the tab opens. Off without `--views` (`web.launch.py views:=DIR
+cubes and the map, in one Bevy app built twice on a laptop with `pixi run web-views`:
+WebGPU (Bevy's Atmosphere) where the browser offers it, else WebGL2 (5 Dec). Loaded only when the tab opens. Off without `--views` (`web.launch.py views:=DIR
 views_assets:=maps/campus`). On the virtual car, 3 Dec: aav_web about 12 % of one core with
 or without a browser on the views (its other tabs' feed costs that; the views add under 1 %).
 

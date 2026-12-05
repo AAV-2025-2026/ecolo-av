@@ -1,7 +1,7 @@
 # Every debug screen in the browser
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed; revised 4 Dec after its review
+* **Status:** Proposed; revised 4 Dec after its review; R6, R10 and M12 settled 5 Dec (step 1)
   ([2026-12-05_screens-in-the-browser_review.md](2026-12-05_screens-in-the-browser_review.md))
 * **Date:** 2026-12-05
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (twin step 8, the views in a browser),
@@ -284,9 +284,16 @@ Browsers give `navigator.gpu` only to a **secure context**: HTTPS, or `localhost
 
 * `aav_web --tls-cert FILE --tls-key FILE [--tls-port 8781]` serves HTTPS beside today's plain
   HTTP. Both stay: plain HTTP gives WebGL2.
-* The server: `axum-server` (its `tls-rustls` feature) with rustls 0.23 and its `ring` provider
-  (ring 0.17 is already in `aav_web_views/Cargo.lock`; no cmake on the Orin). axum gains `http2`:
-  over TLS the browser gets HTTP/2, so chunks are not held to 6 connections.
+* The server: `axum-server` 0.9 with its **`tls-rustls-ring`** feature: rustls 0.23 with the
+  `ring` provider (R6, checked 5 Dec in axum-server 0.9.2's `Cargo.toml`). Its plain
+  `tls-rustls` feature turns on `rustls/aws-lc-rs`, which builds aws-lc's C with cmake (and
+  needs it on the Orin, in the car kit's offline build); `ring` builds with `cc` alone, and
+  ring 0.17 is already in `aav_web_views/Cargo.lock`. With only `ring` compiled in,
+  axum-server picks it itself (its `provider_from_features`): nothing to install in `main`.
+  `aav_hud/Cargo.lock` gains axum-server, rustls, tokio-rustls, ring and `gethostname`.
+  axum-server's hyper has `http2` on and it offers `h2` by ALPN: over TLS the browser gets
+  HTTP/2, so chunks are not held to 6 connections. (axum's own `http2` feature is for plain
+  HTTP, not needed.)
 * **The team certificate:** made with mkcert on one laptop, for `aav-orin`, `aav-orin.local`,
   `localhost`, `127.0.0.1` and the Orin's address. `tools/tls.sh` (`pixi run tls`) wraps it.
 * **Where the files live** (never in git, logs or docs):
@@ -298,6 +305,18 @@ Browsers give `navigator.gpu` only to a **secure context**: HTTPS, or `localhost
 | the root's own key (`rootCA-key.pem`) | mkcert's folder on the laptop that made it | that laptop only; never copied |
 
 * `same_origin` today accepts only `http://`: it also accepts `https://` (step 1).
+* **On the car (R10, decided 5 Dec):** `car.launch.py` passes `aav_web` the views, TLS and host
+  flags from four launch arguments, each with the Orin's path as its default, and only when
+  the files are there (else plain HTTP and no Views tab, as today, with a log line saying why):
+
+| `car.launch.py` argument | Default (the Orin) | Passed when | Becomes |
+|---|---|---|---|
+| `web_views` | `~/aav/web-views` (`pixi run web-views --to-orin`) | its `index.html` exists | `views:=` |
+| `web_views_assets` | `~/aav/maps/campus` (`pixi run campus --to-orin`) | the folder exists and `web_views` is on | `views_assets:=` |
+| `web_tls` | `~/.config/aav/tls` (`pixi run tls --to-orin`) | `aav.pem` and `aav-key.pem` both exist | `tls_cert:=`, `tls_key:=` (port 8781) |
+| `web_host` | `aav-orin` | always | `host:=` |
+
+  An empty value turns that one off. `test_car_launch.py` checks each row.
 * The WebSocket follows the page: `wss://` on HTTPS (the app already checks the protocol).
 
 ### 3. What WebGL2 loses
@@ -514,9 +533,10 @@ first, then `car` and `pose` frames as above, each with a `"domain"` field.
 * The command rule moves into world-core: `guard::may_command(car, developer)`. `dev_window`'s
   `may_command` (`src/ros.rs`) and `aav_web` both use it. `Plan::developer(domain)` adds the goal
   and e-stop publishers and the cancel client; `check()` refuses it on 42.
-* **Host allowlist (new, every request):** `Host` must be `localhost`, `127.0.0.1`, `[::1]`, this
-  computer's name or `<name>.local`, one of its addresses, or a `--host NAME` (the Orin's config
-  adds `aav-orin`). This stops DNS rebinding. `Origin`, when sent, must be `http://` or `https://`
+* **Host allowlist (new, every request):** `Host` must be `localhost`, this computer's name
+  (the `gethostname` crate) or `<name>.local`, an IP address, or a `--host NAME` (the Orin's
+  launch adds `aav-orin`). This stops DNS rebinding, which needs a name the attacker controls:
+  any IP literal is let through, so no crate lists the computer's own addresses (R6, decided 5 Dec). `Origin`, when sent, must be `http://` or `https://`
   and an allowed host, for every `POST` and every WebSocket.
 * No login (DQ4): anyone on the car's network may use what the flags turn on. `--developer`,
   `--edit-maps`, `--ladder-run` and `--relay-in` are off by default.
@@ -648,8 +668,9 @@ A lanelet's edit rewrites every `lanes/<i>_<j>.osm` it touches, and `lanes.osm`.
 ## Measured (step 0)
 
 Measured 5 Dec on the spike branch `screens-0`, on an M4 Max MacBook (macOS 27.2).
-How to repeat: `pixi run -e webviews tools/web_views_spike.sh [--serve]` (the crate's `spike`
-feature; today's `pixi run web-views` is unchanged). Pictures: `~/aav-tests/2026-12-screens-0/`.
+How it was measured: the spike's `tools/web_views_spike.sh`, removed in step 1; to repeat
+the numbers now, `pixi run web-views` (both builds and their sizes) and
+`pixi run web-views-check` (which build starts, its frame rate). Pictures: `~/aav-tests/2026-12-screens-0/`.
 
 **What the spike adds** to twin step 8's app, in both builds: `bevy_egui` (a panel, its fonts),
 Bevy's text and `default_font` (a label), `tonemapping_luts`; a demo orbit while no car is
@@ -699,6 +720,33 @@ heard; a frame counter (mean over 30 s after 8 s warm-up). The WebGPU build adds
 * For CI (M12): headless Chrome on SwiftShader can't run the WebGPU build (`DeviceLost`), so
   its WebGPU smoke test needs a GPU runner (the nightly Mac) or a newer SwiftShader; WebGL2
   on SwiftShader starts (2.6 fps), enough for a smoke test.
+* **Where the browser comes from (M12, decided 5 Dec):** Playwright for Python from
+  conda-forge, in pixi's `webviews` environment (`playwright-python`); its Chromium from
+  Playwright's own download, once per computer: `pixi run -e webviews playwright install
+  chromium` (on CI with `--with-deps`, for Ubuntu's libraries). Neither is in git. Flags:
+  WebGPU on a Mac `--enable-unsafe-webgpu --use-angle=metal`; WebGL2 on CI
+  `--use-angle=swiftshader --enable-unsafe-swiftshader`; `--disable-features=WebGPU` stands
+  in for a browser without it.
+
+### Built in step 1 (5 Dec)
+
+Both builds from one source (`pixi run web-views`): **WebGPU 6.64 MB, WebGL2 7.19 MB brotli**
+(39.1 and 41.2 MB raw), as step 0 measured. The served headers, checked with curl: the
+`.br` sent when the browser takes it, `immutable` only inside a hashed folder, `no-cache` for
+`index.html` and `manifest.json`, HTTP/2 over TLS, 421 for a foreign `Host`.
+
+| Check (5 Dec, M4 Max, headless Chrome for Testing 159 via Playwright, 1440 x 900, `aav_web` on domain 181 with `--views` and a throwaway mkcert certificate) | Build picked | Sky | Frame rate | Console errors |
+|---|---|---|---|---|
+| `https://localhost:8792/views/` (HTTPS, HTTP/2), `#sun=` midday | WebGPU | Atmosphere (blue sky drawn) | 60.0 fps mean over 30 s, p95 18.4 ms | none |
+| `http://127.0.0.1:8791/views/` (a secure page: loopback) | WebGPU | Atmosphere | 60 fps | none |
+| the same with no `navigator.gpu` (a browser without WebGPU) | WebGL2, "this browser has no WebGPU" | skybox | 60.0 fps mean, p95 20.9 ms | none |
+| WebGPU offered, then broken (`--broken-webgpu`) | WebGPU, then WebGL2 at once (the loader's fallback) | skybox | 60 fps | none after the fallback |
+| CI's way: WebGL2 forced on SwiftShader (no GPU) | WebGL2 | skybox | 3.4 fps | none |
+
+* Still to check by hand: Safari on screen; HTTPS from another MacBook with the team
+  certificate trusted (`pixi run tls --install`); the Orin (`car.launch.py`'s new arguments, R10).
+* Seen: Bevy's default font has no middle dot (the label uses dashes); the campus model's
+  buildings show shadow stripes under the Atmosphere's sun, as in step 0 (not tuned yet).
 
 ---
 
@@ -798,14 +846,18 @@ fallback; a browser step 0 saw fail goes straight to WebGL2).
 | `ros/hud/aav_web_views/index.html` | the loader (section 1): the manifest, `aavStarted`, `aavFailed`, the timer |
 | `ros/hud/aav_web_views/src/main.rs` | calls `aavStarted` after the first frame; panic hook calls `aavFailed`; the sky through `sky-look`, chosen once the adapter is known |
 | `ros/sim/aav_sim_cameras/crates/sky-look/` (new) | the Atmosphere or skybox setup; `sim_cameras` uses it unchanged |
+| `ros/sim/aav_sim_cameras/Cargo.toml` | `sky-look` in the workspace's members and `sim_cameras`' dependencies (M7) |
 | `ros/sim/aav_sim_cameras/crates/camera-core/` | the sky choice from an adapter's limits (no Bevy) |
 | `tools/web_views.sh` | both builds into hashed folders, `manifest.json`, `.br` (`brotli -q 11`) and `.gz` |
-| `pixi.toml` | `brotli` in the `webviews` feature; `tls` task (`tools/tls.sh`, mkcert) |
+| `pixi.toml` | `brotli`, `mkcert`, `python` and `playwright-python` (conda-forge) in the `webviews` feature; the `tls` and `web-views-check` tasks |
 | `tools/tls.sh` (new) | makes the team certificate into `~/.config/aav/tls/`; copies it to the Orin |
-| `ros/hud/aav_hud/crates/web-app/Cargo.toml` | `axum-server` (`tls-rustls`); axum `http2` (`ServeDir::precompressed_br` is already in tower-http's `fs`) |
+| `ros/hud/aav_hud/crates/web-app/Cargo.toml`, `aav_hud/Cargo.lock` | `axum-server` (`tls-rustls-ring`, R6), `gethostname`; tower-http as it is (`ServeDir::precompressed_br` is in its `fs`) |
 | `ros/hud/aav_hud/crates/web-app/src/main.rs` | `--tls-cert`, `--tls-key`, `--tls-port`; `/views/`: `no-cache` for `index.html` and `manifest.json`, `immutable` for the hashed folders, `.br` then `.gz`, no `CompressionLayer`; the Host allowlist and `--host`; `same_origin` takes `https://` |
-| `ros/hud/aav_hud/launch/web.launch.py` | `tls_cert:=`, `tls_key:=`, `host:=` |
-| `.github/workflows/web-views.yml` (new) | Linux x86_64: both builds, the size warning, headless Chromium (Playwright) starts `webgl2` and, with SwiftShader's WebGPU, `webgpu` (waits for `aavStarted`); on pull requests touching `ros/hud/**`, `ros/sim/aav_sim_cameras/**`, `tools/web_views.sh`, and nightly. Making it required is Arsh's (repo settings) |
+| `ros/hud/aav_hud/launch/web.launch.py` | `tls_cert:=`, `tls_key:=`, `tls_port:=`, `host:=` |
+| `ros/bringup/aav_bringup/launch/car.launch.py` | `web_views`, `web_views_assets`, `web_tls`, `web_host` (section 2, R10) |
+| `ros/bringup/aav_bringup/test/test_car_launch.py` | each passed only when its files are on the Orin; empty turns it off |
+| `tools/web_views_check.py` (new) | the browser check (Playwright, M12): opens `/views/`, waits for `aavStarted`, reads which build and the frame rate, fails on a console error but the no-feed ones |
+| `.github/workflows/web-views.yml` (new) | Linux x86_64: both builds, the size warning, `pixi run web-views-check --gl webgl2` on SwiftShader; the WebGPU build is **skipped with its reason** (step 0: SwiftShader's WebGPU loses its device), and checked on a Mac with a GPU by hand. On pull requests touching `ros/hud/**`, `ros/sim/aav_sim_cameras/**`, `tools/web_views*`, and nightly. Making it required is Arsh's (repo settings) |
 | `tools/tests/test_web_views.py` | warns (never fails) above 15 MB brotli per build; `index.html` reads `manifest.json` (replaces line 35's fixed `./aav_web_views.js` check); the manifest's files exist |
 | docs | `aav_web_views/README.md` invariants; twin design section 10; `docs/bevy-addons.md`; `docs/try-the-car.md` (the HTTPS address, trusting the certificate); `docs/acknowledgements.md` (axum-server, rustls, mkcert, brotli, Playwright) |
 

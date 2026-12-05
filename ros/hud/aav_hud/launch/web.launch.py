@@ -7,6 +7,8 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
+  ros2 launch aav_hud web.launch.py tls_cert:=~/.config/aav/tls/aav.pem \
+      tls_key:=~/.config/aav/tls/aav-key.pem host:=aav-orin    HTTPS on 8781 too
 
 drive: the Drive tab (the hardware panel's buttons through twist_mux's buttons slot, 45, and
 its E-STOP), off by default: on the car it stays off until the team says so (D1); the
@@ -19,6 +21,11 @@ sim.launch.py passes web_parts:= (with keeper:=true, on) and web_port:= (port).
 views: the Views tab (the digital twin, step 8), off by default (empty): the folder
 pixi run web-views built (dist/, copied to the Orin's ~/aav/web-views/ with --to-orin);
 views_assets: the campus model's files for it (maps/campus). Read only: /ws/views.
+
+tls_cert, tls_key: the team certificate (pixi run tls), off by default (empty): HTTPS on
+tls_port (8781) beside the plain HTTP, where browsers give the Views tab WebGPU (the
+pretty sky); over plain HTTP from another computer they get WebGL2. host: names the page
+answers to beside localhost, this computer's name and IP addresses (comma-separated).
 
 Three tabs: CAR (each sensor and actuator), HOPS (what ROS asked, what CORTEX wrote, what
 the ESP32 got, 60 s graphs) and ROS (every topic against docs/interfaces.yaml for the
@@ -49,6 +56,12 @@ def web_node(context):
         arguments += ['--views', os.path.expanduser(arg('views'))]
         if arg('views_assets'):
             arguments += ['--views-assets', os.path.expanduser(arg('views_assets'))]
+    if arg('tls_cert') or arg('tls_key'):
+        arguments += ['--tls-cert', os.path.expanduser(arg('tls_cert')),
+                      '--tls-key', os.path.expanduser(arg('tls_key')),
+                      '--tls-port', arg('tls_port')]
+    for name in filter(None, (h.strip() for h in arg('host').split(','))):
+        arguments += ['--host', name]
     return [Node(
         package='aav_hud',
         executable='aav_web',
@@ -84,6 +97,17 @@ def generate_launch_description():
         DeclareLaunchArgument('views_assets', default_value='',
                               description="The Views tab's campus model (maps/campus): "
                                           'chunks, lanes, meshes. Empty: none'),
+        DeclareLaunchArgument('tls_cert', default_value='',
+                              description="HTTPS: the team certificate (PEM, pixi run tls's "
+                                          '~/.config/aav/tls/aav.pem). Empty: plain HTTP only'),
+        DeclareLaunchArgument('tls_key', default_value='',
+                              description="HTTPS: the certificate's key (aav-key.pem)"),
+        DeclareLaunchArgument('tls_port', default_value='8781',
+                              description='The HTTPS port, beside the HTTP one'),
+        DeclareLaunchArgument('host', default_value='',
+                              description='Names the page answers to beside localhost, this '
+                                          "computer's name and IP addresses: aav-orin on "
+                                          'the car. Comma-separated'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=web_node),
     ])

@@ -21,7 +21,7 @@ The screens it is for:
 | **use** | `ewebsock` | the WebSocket for step 8, one API on the desktop and in the browser |
 | **use** | Bevy's own picking, gizmos, infinite grid, camera controllers | built in to 0.20, run on WebGL2, no new crate |
 | **use** | `bevy_egui`, `bevy-inspector-egui` | we already use `bevy_egui` 0.43; the inspector matches it |
-| **use** | Bevy's `Atmosphere` and volumetric fog, desktop only | a real sky and sun for `graphics:=pretty`; Atmosphere needs compute shaders, so not WebGL2 |
+| **use** | Bevy's `Atmosphere` (the desktop and the browser's WebGPU build) and volumetric fog (desktop only) | a real sky and sun for `graphics:=pretty` and the browser views; Atmosphere needs compute shaders, so the WebGL2 build keeps the skybox |
 | **maybe** | `bevy_water`, `bevy_panorbit_camera`, `bevy_gaussian_splatting`, `bevy_vector_shapes`, `bevy_mod_outline` | on 0.20 and useful, but each solves a want, not a need |
 | **maybe** | Rerun's web viewer | a strong recorder and debug view, but a second app beside ours, not step 8 |
 | **skip** | `bevy_feronia`, `bevy-clipmap`, `bevy_points`, `bevy_polyline`, `bevy_atmosphere`, `bevy_mod_picking`, `bevy_hanabi`, SSR | not on 0.20 yet, replaced by Bevy's own, or no WebGL2 |
@@ -34,7 +34,7 @@ the grass, particles and SSR in the browser. The browser views stay plain: gizmo
 
 | Add-on | Licence | Bevy 0.20? | WebGL2? | For us | Verdict |
 |---|---|---|---|---|---|
-| Bevy `Atmosphere` (built in) | MIT / Apache-2.0 | yes | **no**: needs compute shaders (`bevy_pbr` `atmosphere/mod.rs` refuses to load without them) | a sky and sun from the time of day, for `graphics:=pretty` | **used** (4 Dec, desktop only): `graphics:=pretty` and `sun_time:=` ([own-simulator.md](own-simulator.md#a-real-sky-bevys-atmosphere-and-sun_time-4-dec)); runs on lavapipe too |
+| Bevy `Atmosphere` (built in) | MIT / Apache-2.0 | yes | **no**: needs compute shaders (`bevy_pbr` `atmosphere/mod.rs` refuses to load without them) | a sky and sun from the time of day, for `graphics:=pretty` | **used** (4 Dec): `graphics:=pretty` and `sun_time:=` ([own-simulator.md](own-simulator.md#a-real-sky-bevys-atmosphere-and-sun_time-4-dec)); runs on lavapipe too. **And in the browser** (5 Dec): the views' WebGPU build, 60 fps in Chrome on an M4 Max ([screens in the browser](designs/2026-12-05_screens-in-the-browser.md)); one setup for both, `sky-look` |
 | Bevy `VolumetricFog` (built in) | MIT / Apache-2.0 | yes | in Bevy's web examples; untested by us | light shafts and haze in the sim cameras, to test the camera models | **tried, left out** (4 Dec): cheap (1.4 ms a round), but with the atmosphere it darkened the sky |
 | Bevy `DistanceFog`, `Skybox` (built in) | MIT / Apache-2.0 | yes (we use both) | yes | stay as they are; the browser's sky | **use** (already) |
 | Bevy screen-space reflections (built in) | MIT / Apache-2.0 | yes | **no**: Bevy's docs say WebGL2's depth sampling breaks it | wet roads | **skip**: costly, and wet roads aren't a test we run |

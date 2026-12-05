@@ -36,7 +36,7 @@ use bevy::{
     render::{
         gpu_readback::{Readback, ReadbackComplete},
         pipelined_rendering::PipelinedRenderingPlugin,
-        render_resource::{DownlevelFlags, PipelineCache, TextureFormat, TextureUsages},
+        render_resource::{PipelineCache, TextureFormat, TextureUsages},
         renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice},
         settings::{RenderCreation, WgpuSettings},
         RenderApp, RenderPlugin,
@@ -48,7 +48,7 @@ use camera_core::{
     CameraRenderer, Frame, Pose, Rig, SimWorld, SunTime,
 };
 
-pub use camera_core::{Graphics, Grass, Season};
+pub use camera_core::{Graphics, Grass, Season, Sky};
 
 pub use camera_core;
 
@@ -151,29 +151,6 @@ impl Looks {
         season: Season::None,
         sun_time: None,
     };
-}
-
-/// What draws the sky behind the world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sky {
-    /// Simple: the world's flat background colour.
-    Flat,
-    /// Pretty with no compute shaders (lavapipe, WebGL2): a skybox picture made in
-    /// `camera_core::pretty` and distance fog in the haze's colour.
-    Skybox,
-    /// Pretty on a GPU: Bevy's `Atmosphere` (Hillaire 2020), the sky, the sun's colour
-    /// through the air and the haze over distance, from where the sun is.
-    Atmosphere,
-}
-
-impl fmt::Display for Sky {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Flat => "flat",
-            Self::Skybox => "skybox",
-            Self::Atmosphere => "atmosphere",
-        })
-    }
 }
 
 /// One rig camera inside Bevy.
@@ -309,11 +286,7 @@ impl BevyRenderer {
             sun_time: if pretty { looks.sun_time } else { None },
         };
         // The atmosphere only with `sun_time:=` (Ben, 4 Dec: keep today's look by default).
-        let sky = match (pretty, looks.sun_time.is_some(), atmosphere_works(&app)) {
-            (false, _, _) => Sky::Flat,
-            (true, true, true) => Sky::Atmosphere,
-            (true, _, _) => Sky::Skybox,
-        };
+        let sky = Sky::choose(pretty, looks.sun_time.is_some(), gpu_caps(&app));
         let mut app = app;
         let root = app
             .world_mut()
@@ -487,26 +460,17 @@ impl BevyRenderer {
     }
 }
 
-/// Whether Bevy's `AtmospherePlugin` loaded on this adapter: the same three checks it makes
-/// (compute shaders, Rgba16Float storage textures, a storage texture per stage). Where it
-/// didn't, an `Atmosphere` would draw nothing, so pretty keeps the skybox.
-fn atmosphere_works(app: &App) -> bool {
+/// What this adapter offers Bevy's atmosphere (`camera_core::GpuCaps`): where it can't run
+/// it, an `Atmosphere` would draw nothing, so pretty keeps the skybox.
+fn gpu_caps(app: &App) -> camera_core::GpuCaps {
     let render = app.sub_app(RenderApp).world();
-    let (Some(adapter), Some(device)) = (
+    match (
         render.get_resource::<RenderAdapter>(),
         render.get_resource::<RenderDevice>(),
-    ) else {
-        return false;
-    };
-    adapter
-        .get_downlevel_capabilities()
-        .flags
-        .contains(DownlevelFlags::COMPUTE_SHADERS)
-        && adapter
-            .get_texture_format_features(TextureFormat::Rgba16Float)
-            .allowed_usages
-            .contains(TextureUsages::STORAGE_BINDING)
-        && device.limits().max_storage_textures_per_shader_stage > 0
+    ) {
+        (Some(adapter), Some(device)) => sky_look::gpu_caps(adapter, device),
+        _ => camera_core::GpuCaps::default(),
+    }
 }
 
 fn start_app(adapter: Adapter, blades: bool) -> App {
