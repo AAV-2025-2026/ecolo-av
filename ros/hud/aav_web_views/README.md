@@ -47,7 +47,9 @@ and lights (by the date), the sun's shadows.
 The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00`, `orbit=30` (the
 demo orbit held still: frame diffs), `height=2` (the orbit that high), `at=60.9,4,106` (a
 still camera there, 1.6 m up, looking 106 degrees from east: University Drive),
-`season=none`, `bumps`, `grass=off`.
+`season=none`, `bumps`, `grass=off`; for the MAP view, `map=2.5d` (tilted, the buildings as
+blocks), `map-up=car` (the car's way up) and `car=X,Y,DEG` (a pretend car there while none
+is heard: the chunks and buildings load round it).
 
 **One canvas, three viewports** (the spike, 3 Dec): two Bevy windows on two canvases
 panic in wgpu's WebGL2 backend ("Fallback system failed to choose present mode"), in
@@ -58,10 +60,12 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 | File | What |
 |---|---|
 | `src/main.rs` | the Bevy app: three cameras on three viewports; draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
+| `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |
+| `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
 | `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame as its files come; the lawn and the Christmas lights at the end |
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader; the frame counter (the status line, `#measure`); a Bevy text label and a small egui panel |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: `/ws/views` (`ewebsock`) and the files; tries again every 2 s |
-| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 24 MB gzipped, the first time; cached a day) |
+| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 24 MB gzipped, the first time; cached a day) |
 | `index.html` | the loader: `manifest.json`, the build, the download's count, the 10 s timer, the fallback; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
 
@@ -78,7 +82,7 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 |---|---|
 | WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season), the lane lines, the car (white box and arrow), the plan (green), the things (boxes in their kind's colours), the cubes; a chase camera |
 | LIDAR | the cubes from above the car, its way up: grey still, orange moving (inside a moving thing) |
-| MAP | the coarse chunks' saved map (roads light), the lanes, the car, north up, 300 m |
+| MAP | the coarse chunks' saved map, the lanes, the buildings, the car (a blue arrow in a white ring), a north arrow and a scale bar. **2D** (the default): north up, 300 m. **2.5D** (the button, or `#map=2.5d`): tilted 50 degrees, 200 m, the buildings as blocks half their height; a block in front of the car is see-through in a 40 px circle round it. **Car up** turns the map and the north arrow with the car |
 
 ## Invariants
 
@@ -120,3 +124,9 @@ patches crawling over the walls) was the step-1 build drawing `solids.obj`, the
 collision mesh, in the same place as the walls: gone, with the browser's own shadow
 cascades. Sizes: WebGPU 7.0 MB, WebGL2 7.3 MB brotli. Pictures:
 `~/aav-tests/2026-12-screens-look/`.
+
+Seen 5 Dec (the map's north arrow and 2.5D), `web-views-check --serve --assets
+maps/campus --hash 'car=2.1,-401.2,35&map=2.5d'`, headless Chrome on an M4 Max: WebGPU 59 fps
+(2D and 2.5D), WebGL2 60 fps (2D, and 2.5D car up); the circle shows the car through the
+block in front of it on both; no console errors. Sizes: WebGPU 7.2 MB, WebGL2 7.4 MB
+brotli. Pictures: `~/aav-tests/2026-12-map-view/`.

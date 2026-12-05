@@ -40,6 +40,8 @@ use crate::{
     diagnostics::{DiagLevel, Diagnostics},
     events::{self, Channel, Events},
     feed::{self, Heard, Level, Update},
+    map_look::{MapLook, Mode as LookMode, Tilt},
+    map_marks,
     map_nav::{Gesture, MapNav},
     pages::{self, Light as RowLight, Page},
     plots::{self, Plot, Plots},
@@ -292,14 +294,12 @@ impl GridLayer {
             self.fresh = false;
         }
         if let Some(texture) = &self.texture {
-            let bounds = grid.info.bounds();
-            let top_left = to(Point::new(bounds.min.x, bounds.max.y));
-            let bottom_right = to(Point::new(bounds.max.x, bounds.min.y));
-            painter.image(
+            let b = grid.info.bounds();
+            picture(
+                painter,
                 texture.id(),
-                egui::Rect::from_min_max(top_left, bottom_right),
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                egui::Color32::WHITE,
+                [b.min.x, b.min.y, b.max.x, b.max.y],
+                to,
             );
         }
     }
@@ -385,6 +385,8 @@ pub struct WorldNews {
     /// The folder `--chunks` named: the saved maps are read from it as chunks load.
     pub chunk_folder: Option<std::path::PathBuf>,
     saved_maps: chunks::SavedMaps,
+    /// The loaded chunks' buildings: the map's 2.5D blocks.
+    buildings: chunks::Buildings,
     saved_pictures:
         std::collections::BTreeMap<(map_chunks::ChunkKey, map_chunks::Detail), egui::TextureHandle>,
     /// The street route (`/drivers/nav/route/path`, map): the zoomed-out level's line.
@@ -737,6 +739,8 @@ pub struct UiState {
     pub world: WorldNews,
     /// The map panel's view: following the car, the whole map, or free (`map_nav`).
     pub map: MapNav,
+    /// The map panel's look: 2D or 2.5D, north or car up (`map_look`; `--map 2.5d`).
+    pub map_look: MapLook,
     /// Only the status strip and the map panel: the navigation view (`pixi run nav-view`).
     pub map_only: bool,
     /// The scene has no car of its own to draw: the world sim before it's attached to one.
@@ -762,6 +766,7 @@ impl Default for UiState {
             eyes: [0.0, 0.0, 1.5],
             world: WorldNews::default(),
             map: MapNav::default(),
+            map_look: MapLook::default(),
             map_only: false,
             no_car: false,
             map_follow_key: false,
@@ -1364,6 +1369,33 @@ fn screen(p: ScreenPoint) -> egui::Pos2 {
     egui::pos2(p.x as f32, p.y as f32)
 }
 
+/// A picture over a map box (west, south, east, north), its four corners through `to`:
+/// the same as an upright rectangle on the flat map, and right when the map is tilted or
+/// turned (`map_look`: an affine map, so two triangles carry the picture exactly).
+fn picture(
+    painter: &egui::Painter,
+    texture: egui::TextureId,
+    [west, south, east, north]: [f64; 4],
+    to: impl Fn(Point) -> egui::Pos2,
+) {
+    let corners = [
+        (Point::new(west, north), egui::pos2(0.0, 0.0)),
+        (Point::new(east, north), egui::pos2(1.0, 0.0)),
+        (Point::new(east, south), egui::pos2(1.0, 1.0)),
+        (Point::new(west, south), egui::pos2(0.0, 1.0)),
+    ];
+    let mut mesh = egui::Mesh::with_texture(texture);
+    for (p, uv) in corners {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: to(p),
+            uv,
+            color: egui::Color32::WHITE,
+        });
+    }
+    mesh.indices.extend([0, 1, 2, 0, 2, 3]);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) {
     let (mut follow_clicked, mut whole_clicked) = (false, false);
     // Wrapped: a narrow window (the navigation view) gets a second row, not a cut one.
@@ -1393,6 +1425,8 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
         ui.toggle_value(&mut layers.safety, "Safety");
         ui.toggle_value(&mut layers.radar, "Radar");
         ui.toggle_value(&mut layers.grid, "Grid");
+        ui.separator();
+        map_marks::look_buttons(ui, &mut state.map_look);
     });
 
     let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
@@ -1419,13 +1453,37 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
         .map(|grid| grid.info.bounds())
         .or(near);
 
+    // 2.5D or car up: map-core's flat view, then tilted and turned about its middle
+    // (`map_look::Tilt`); flat and north up is the view itself.
+    let look = state.map_look;
+    let car_yaw = state.world.car_map.yaw;
+    let tilt_now = |view: &map_core::view::View| -> Option<Tilt> {
+        (look != MapLook::default()).then(|| {
+            let c = viewport.centre();
+            look.camera(
+                [view.centre.x, view.centre.y],
+                car_yaw,
+                view.scale.0,
+                [c.x, c.y],
+            )
+        })
+    };
+    let before = tilt_now(&state.map.view);
+    // A screen point as the flat view would have it, for the gestures and the clicks.
+    let flat_point = |at: egui::Pos2| {
+        let s = ScreenPoint::new(f64::from(at.x), f64::from(at.y));
+        match &before {
+            Some(t) => {
+                let g = t.ground([s.x, s.y]);
+                state.map.view.to_screen(Point::new(g[0], g[1]), &viewport)
+            }
+            None => s,
+        }
+    };
     let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
     if response.clicked() {
         if let Some(at) = response.interact_pointer_pos() {
-            let on_map = state.map.view.to_map(
-                ScreenPoint::new(f64::from(at.x), f64::from(at.y)),
-                &viewport,
-            );
+            let on_map = state.map.view.to_map(flat_point(at), &viewport);
             match feed::refusal(on_map, state.world.map.grid.as_ref()) {
                 None => state.goal = Goal::Picked(on_map),
                 Some(why) => state
@@ -1438,15 +1496,19 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
     // Any button's drag pans: a Mac's trackpad has no easy right-drag.
     if response.dragged() {
         let drag = response.drag_delta();
-        gestures.push(Gesture::Drag {
-            dx: f64::from(drag.x),
-            dy: f64::from(drag.y),
-        });
+        let (dx, dy) = match &before {
+            // The ground's move, as the flat view's pixels.
+            Some(t) => {
+                let g = t.ground_delta([f64::from(drag.x), f64::from(drag.y)]);
+                let k = state.map.view.scale.0;
+                (g[0] * k, -g[1] * k)
+            }
+            None => (f64::from(drag.x), f64::from(drag.y)),
+        };
+        gestures.push(Gesture::Drag { dx, dy });
     }
     if response.hovered() {
-        let at = response
-            .hover_pos()
-            .map(|p| ScreenPoint::new(f64::from(p.x), f64::from(p.y)));
+        let at = response.hover_pos().map(flat_point);
         let (scroll, pinch) = ui.input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
         gestures.push(Gesture::Wheel {
             by: f64::from(scroll),
@@ -1473,7 +1535,14 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
 
     let painter = ui.painter_at(rect);
     let view = state.map.view;
-    let to = |p: Point| screen(view.to_screen(p, &viewport));
+    let tilt = tilt_now(&view);
+    let to = |p: Point| match &tilt {
+        Some(t) => {
+            let s = t.project([p.x, p.y], 0.0);
+            egui::pos2(s[0] as f32, s[1] as f32)
+        }
+        None => screen(view.to_screen(p, &viewport)),
+    };
     let k = view.scale.0 as f32;
     let layers = state.layers;
     let world = &mut state.world;
@@ -1501,7 +1570,8 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
                 to(Frame::Odom.place(p, odom, on_map))
             });
     }
-    if layers.grid {
+    // The grid's lines are the flat view's: not drawn tilted or turned.
+    if layers.grid && tilt.is_none() {
         paint_grid(&painter, rect, &view, &viewport);
     }
     if layers.ndt_map {
@@ -1513,16 +1583,9 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
                     egui::TextureOptions::NEAREST,
                 )
             });
-            let bounds = footprint_bounds(&cells.footprint.points);
-            painter.image(
-                texture.id(),
-                egui::Rect::from_min_max(
-                    to(Point::new(f64::from(bounds[0]), f64::from(bounds[3]))),
-                    to(Point::new(f64::from(bounds[2]), f64::from(bounds[1]))),
-                ),
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
+            let b = footprint_bounds(&cells.footprint.points);
+            let bounds = [b[0], b[1], b[2], b[3]].map(f64::from);
+            picture(&painter, texture.id(), bounds, to);
         }
     }
     if let (true, Some(grid)) = (layers.chunks, world.chunks) {
@@ -1541,6 +1604,18 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
         }
     }
     let car = world.car_map;
+    // The buildings as blocks, in Ben's painter's order (2.5D, with chunks).
+    if let (Some(t), Some(grid), Some(folder)) = (&tilt, world.chunks, world.chunk_folder.clone()) {
+        if look.mode == LookMode::Tilted {
+            let boxes = chunks::loaded(&grid, car.position, world.chunk_route());
+            let blocks = world.buildings.of(&folder, &boxes);
+            map_marks::paint_blocks(&painter, &blocks, t, Some([car.position.x, car.position.y]));
+            let errors = std::mem::take(&mut world.buildings.errors);
+            for why in errors {
+                world.push_line(Level::Warn, format!("a chunk's buildings: {why}"));
+            }
+        }
+    }
     if layers.scan {
         for cube in world.cubes.cubes.iter().take(MAX_MAP_CUBES) {
             let p = feed::odom_to_map([cube.centre[0], cube.centre[1]], world.car_odom, car);
@@ -1648,6 +1723,9 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
         ));
     }
     paint_scale(&painter, rect, k);
+    // The north arrow, top right: up, or turned with the car (car up).
+    let north = tilt.as_ref().map_or([0.0, -1.0], Tilt::north);
+    map_marks::compass(&painter, rect.right_top() + egui::vec2(-34.0, 40.0), north);
     // The car as an arrow, big enough to find whatever the zoom.
     let (sin, cos) = car.yaw.sin_cos();
     let reach = f64::from(10.0 / k).max(1.5);
@@ -2608,15 +2686,12 @@ fn paint_chunks(
                         egui::TextureOptions::NEAREST,
                     )
                 });
-            let bounds = saved.info.bounds();
-            painter.image(
+            let b = saved.info.bounds();
+            picture(
+                painter,
                 texture.id(),
-                egui::Rect::from_min_max(
-                    to(Point::new(bounds.min.x, bounds.max.y)),
-                    to(Point::new(bounds.max.x, bounds.min.y)),
-                ),
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                egui::Color32::WHITE,
+                [b.min.x, b.min.y, b.max.x, b.max.y],
+                &to,
             );
         }
         let errors = std::mem::take(&mut world.saved_maps.errors);

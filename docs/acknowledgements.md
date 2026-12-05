@@ -222,6 +222,7 @@ Used by `aav_mpc_data` only (off by default, not used by the stack).
 | Tesla's driving display | - | idea | the "squiggly line" on the HUD and the developer window (Ben, 7 Nov) |
 | Carleton University's brand guide ([logo guide, 2023](https://carleton.ca/brand/wp-content/uploads/sites/155/22-307-Carleton-Logo-Guide-2023.pdf)) | - (the university's) | idea | the web pages' look (29 Nov): Carleton red #E91C24, black and white (`firmware/spine/boards/esp32-umod/web/aav.css`). Only the colours: no logo, no font; the raven beside "AAV" is our own drawing (D2), and University Communications is to be asked about the official marks |
 | RFC 6455 (the WebSocket protocol) | IETF standard | idea | the ESP32 page's drive socket: the browser's masked frames read back (`virtual-esp32` `ws.rs`), written from the RFC, its section 5.7 example a test |
+| The painter's algorithm (Newell, Newell and Sancha, 1972); ear clipping (G. Meisters, "Polygons have ears", 1975); screen-door transparency (ordered dithering) | papers; textbook | idea | the map views' 2.5D blocks (5 Dec, Ben's idea): the developer window paints each building back to front by its nearest base point, its roofs cut into triangles by ear clipping (`world-view` `map_look.rs`, `map_marks.rs`); the browser's see-through circle round the car is a dither (`aav_web_views` `see_through.wesl`) |
 
 ## The safety filter
 

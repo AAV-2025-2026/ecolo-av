@@ -114,6 +114,43 @@ impl SavedMaps {
     }
 }
 
+/// The buildings of the loaded chunks (`objects/<i>_<j>.yaml` beside the saved maps,
+/// RavenTiles), read once a chunk: the map's 2.5D blocks (`map_look`).
+#[derive(Default)]
+pub struct Buildings {
+    read: BTreeMap<ChunkKey, Vec<crate::map_look::Building>>,
+    /// The files that could not be read, for the console.
+    pub errors: Vec<String>,
+}
+
+impl Buildings {
+    /// Every building touching a loaded chunk, once each (one id in two chunks is one).
+    pub fn of(&mut self, folder: &Path, boxes: &[ChunkBox]) -> Vec<&crate::map_look::Building> {
+        for b in boxes {
+            self.read.entry(b.key).or_insert_with(|| {
+                let path = folder
+                    .join("objects")
+                    .join(format!("{}_{}.yaml", b.key.i, b.key.j));
+                match std::fs::read_to_string(&path) {
+                    Ok(text) => crate::map_look::buildings_from_yaml(&text).unwrap_or_else(|e| {
+                        self.errors.push(format!("{}: {e}", path.display()));
+                        Vec::new()
+                    }),
+                    // No file: nothing stands there.
+                    Err(_) => Vec::new(),
+                }
+            });
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        boxes
+            .iter()
+            .filter_map(|b| self.read.get(&b.key))
+            .flatten()
+            .filter(|b| seen.insert(b.id))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,6 +228,25 @@ mod tests {
         assert_eq!(maps[0].2.cell(4, 4), Some(Cell::Occupancy(100)));
         assert_eq!(saved.read.len(), 9);
         assert!(saved.errors.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn buildings_are_read_once_and_counted_once() {
+        let dir = std::env::temp_dir().join(format!("dev-window-objects-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("objects")).expect("a folder");
+        let one = "version: 1\nobjects:\n- {id: 9, class: building, ring: [[1, 1], [9, 1], [9, 9]], height_m: 10}\n";
+        // The same building touches two chunks; a tree is left out.
+        std::fs::write(dir.join("objects/0_0.yaml"), one).expect("a file");
+        let two = format!("{one}- {{id: 3, class: tree, ring: [[2, 2], [3, 2], [3, 3]]}}\n");
+        std::fs::write(dir.join("objects/1_0.yaml"), two).expect("a file");
+        let boxes = loaded(&grid(), Point::new(10.0, 10.0), &[]);
+        let mut found = Buildings::default();
+        let b = found.of(&dir, &boxes);
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].id, 9);
+        assert_eq!(found.read.len(), 9);
+        assert!(found.errors.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

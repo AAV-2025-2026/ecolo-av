@@ -30,9 +30,11 @@
 //! not now), `orbit=30` (the demo orbit held still at 30 degrees: for frame diffs),
 //! `height=2` (the demo orbit that high, not 45 m), `at=X,Y,DEG` (a still camera there,
 //! 1.6 m up, looking DEG from east), `season=christmas|none|auto`, `bumps`
-//! (fetch the normal maps too), `grass=off`.
+//! (fetch the normal maps too), `grass=off`; the MAP view's `map=2.5d`, `map-up=car` and
+//! `car=X,Y,DEG` (a pretend car while none is heard; `map`).
 
 mod assets;
+mod map;
 mod overlay;
 mod scene;
 mod ws_feed;
@@ -173,6 +175,7 @@ fn main() {
         .init_resource::<Drawn>()
         .add_plugins(overlay::OverlayPlugin)
         .add_plugins(scene::ScenePlugin)
+        .add_plugins(map::MapPlugin)
         .add_systems(Startup, setup)
         .add_systems(
             Update,
@@ -309,8 +312,9 @@ type Held = (Option<f32>, f32, Option<[f32; 3]>);
 fn follow(
     model: Res<Model>,
     time: Res<Time<Real>>,
-    mut cameras: Query<(&mut Transform, &View)>,
+    mut cameras: Query<(&mut Transform, &View, &mut Projection)>,
     mut held: Local<Option<Held>>,
+    mut map_now: ResMut<map::MapNow>,
 ) {
     let now = time.elapsed_secs_f64();
     // `#orbit=DEG`: the demo orbit held still there (a still camera shows a flicker).
@@ -341,7 +345,7 @@ fn follow(
         None if still.is_some() => {
             let [x, y, a] = still.unwrap_or_default();
             let way = Vec3::new(a.cos(), a.sin(), 0.0);
-            for (mut transform, view) in &mut cameras {
+            for (mut transform, view, _) in &mut cameras {
                 if matches!(view, View::World) {
                     *transform = turned(
                         Transform::from_translation(Vec3::new(x, y, height))
@@ -360,7 +364,8 @@ fn follow(
             )
         }
     };
-    for (mut transform, view) in &mut cameras {
+    let yaw = way.y.atan2(way.x);
+    for (mut transform, view, mut projection) in &mut cameras {
         *transform = turned(match view {
             View::World if demo => Transform::from_translation(at + Vec3::Z * height)
                 .looking_at(at + way * 250.0, Vec3::Z),
@@ -369,7 +374,10 @@ fn follow(
             View::Lidar => {
                 Transform::from_translation(at + Vec3::Z * LIDAR_HEIGHT).looking_at(at, way)
             }
-            View::Map => Transform::from_translation(at + Vec3::Z * 400.0).looking_at(at, Vec3::Y),
+            View::Map => {
+                map::place(&mut map_now, at, yaw, &mut transform, &mut projection);
+                continue;
+            }
         });
     }
 }

@@ -909,6 +909,52 @@ and facade names that only styled buildings have.
 **Checked 5 Dec**, the campus on an M4 Max: see [the campus](../campus.md#the-buildings-5-dec)
 for the numbers. Pictures: `~/aav-tests/2026-12-campus-buildings/` (`OPEN-ME.md`).
 
+### The map: north, and 2.5D (5 Dec, later)
+
+Ben: "we should identify what way is north on the map"; "it might even be cool to create a
+2.5D map for the screen ... would that be more or less confusing". Agreed: a toggle,
+**2D north up by default**; 2.5D an option. One logic module, `world-view`'s `map_look`
+(tested, no egui), and one set of marks, `map_marks` (egui), for every map view: the
+browser's MAP and the developer window's map.
+
+| Part | How |
+|---|---|
+| north | the map frame is ENU at the campus's datum (`campus_world.py`'s `geodetic_to_enu`): +y is true north; the meridians turn under 0.01 degrees across the campus, so no grid convergence. The arrow points along the projected +y, so it turns with car up |
+| scale bar | 1, 2 or 5 times a power of ten, at most 30 % of the view; measured across the screen (tilted, along the screen is shorter) |
+| 2.5D camera | orthographic, tilted 50 degrees, north or the car's way up: a ground point and a roof both land by one affine map (`Tilt`), so every flat layer keeps its shape and the developer window's pictures are two triangles each |
+| blocks | the chunks' buildings (RavenTiles' `objects/<i>_<j>.yaml`, fetched with the coarse chunks near the car), half their real height, at least 3 m; roofs cut by ear clipping |
+| options | the buttons over the view; `#map=2.5d`, `#map-up=car` in the browser; `--map 2.5d`, `--map-up car` in the developer window |
+
+**Painter's order or a depth buffer?** Ben's idea: sort the buildings back to front by
+their nearest base point and paint them. **The developer window does exactly that** (egui
+has no depth buffer): buildings far to near, in each its walls that face the viewer, then
+its roof. **The browser uses the GPU's depth buffer** instead: per pixel, so it is always
+right, where a painter's order can be wrong (a long building beside a short one, an L
+round a courtyard, two blocks that each cover part of the other), and it needs no sort
+each frame when the car turns the map. For blocks standing on flat ground the two agree
+nearly everywhere; the depth buffer also costs nothing more on a GPU that already has one.
+
+**Ben's circle.** A block in front of the car that covers the circle round it (40 px):
+
+| View | How |
+|---|---|
+| browser | `see_through.wesl` (Bevy's unlit material, then ours): a block's pixel within 40 px of the car on the screen and nearer the camera than the car is dropped, one in four kept (a screen-door dither, softer at the edge). Still opaque: no sorting, the same on WebGPU and WebGL2 |
+| developer window | the whole block drawn faint (alpha), so the car and its lane show through; egui can't cut a circle |
+
+The car itself is a big arrow in a ring over everything, so it is never lost.
+
+**Checked 5 Dec**, `web-views-check --serve --assets maps/campus`, headless Chrome on an
+M4 Max, a pretend car (`#car=2.1,-401.2,35`) on the road behind a 21.6 m building:
+
+| Build | 2D | 2.5D | console |
+|---|---|---|---|
+| WebGPU | 59 fps | 59 fps, the circle shows the car | no errors |
+| WebGL2 | 60 fps | 60 fps (car up), the circle shows the car | no errors |
+
+Sizes: WebGPU 7.2 MB, WebGL2 7.4 MB brotli (0.2 MB more). The developer window: its tests,
+and 55 fps tilted in its speed test; not yet seen by eye (the screen was locked). Pictures:
+`~/aav-tests/2026-12-map-view/` (`OPEN-ME.md`).
+
 ---
 
 ## Alternatives Considered

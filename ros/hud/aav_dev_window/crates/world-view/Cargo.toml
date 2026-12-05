@@ -13,14 +13,17 @@ publish = false
 default = ["desktop"]
 desktop = [
   "dep:bevy", "dep:bevy_egui", "dep:egui_plot", "dep:debug-core", "dep:hud-core",
-  "dep:map-core", "dep:map-chunks", "dep:nav-core", "dep:wgpu-types",
+  "dep:map-core", "dep:map-chunks", "dep:nav-core", "dep:wgpu-types", "dep:egui",
 ]
-web = ["dep:views-wire", "dep:camera-core"]
+web = ["dep:views-wire", "dep:camera-core", "dep:egui"]
 
 [dependencies]
 # No audio: "3d" and egui's render support are all the scene draws with.
 bevy = { version = "0.20", default-features = false, features = ["3d"], optional = true }
 bevy_egui = { version = "0.43", optional = true }
+# The map's marks (map_marks: the north arrow, the scale bar, the buttons), drawn the same
+# in the developer window and the browser: plain egui, the one bevy_egui 0.43 uses.
+egui = { version = "0.36", default-features = false, optional = true }
 # The PLOTS tab's line plots: egui_plot 0.37 is egui 0.36's, as bevy_egui 0.43 uses.
 egui_plot = { version = "0.37", optional = true }
 # The logic the raylib screens use too, with no engine in it.

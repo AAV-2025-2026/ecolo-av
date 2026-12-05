@@ -15,6 +15,7 @@
 //! |---|---|
 //! | `chunks/chunks.yaml` | the chunks' grid: `origin`, `size` |
 //! | `chunks/coarse/<i>_<j>.pgm` | each coarse chunk's saved map (1 m cells), those within [`CHUNK_REACH`] of the car |
+//! | `chunks/objects/<i>_<j>.yaml` | each chunk's static objects, the same chunks: the buildings, the MAP view's blocks ([`map_look`]) |
 //! | `campus.osm` | the lane map (Lanelet2) |
 //! | `campus.sdf` | the campus world, as Ravensim reads it ([`SCENE_FILE`]): its shapes, looks and light |
 //! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]: else made from the picture) |
@@ -28,7 +29,7 @@ use camera_core::SimWorld;
 use serde::Deserialize;
 use views_wire::{Frame, Pose, Thing, Voxel};
 
-use crate::lanes;
+use crate::{lanes, map_look};
 
 /// The chunks' grid file.
 pub const GRID_FILE: &str = "chunks/chunks.yaml";
@@ -149,6 +150,12 @@ impl ChunkGrid {
     pub fn coarse_file((i, j): (i32, i32)) -> String {
         format!("chunks/coarse/{i}_{j}.pgm")
     }
+
+    /// A chunk's static objects (RavenTiles' `objects/`): the map's buildings.
+    #[must_use]
+    pub fn objects_file((i, j): (i32, i32)) -> String {
+        format!("chunks/objects/{i}_{j}.yaml")
+    }
 }
 
 /// One coarse chunk's saved map: grey levels, the top (north) row first, as the `.pgm`.
@@ -218,6 +225,7 @@ pub struct Changes {
     pub chunks: u64,
     pub lanes: u64,
     pub scene: u64,
+    pub buildings: u64,
 }
 
 /// What the views draw: the latest of each frame, and the files read so far.
@@ -239,6 +247,8 @@ pub struct ViewModel {
     pub chunks: BTreeMap<(i32, i32), Chunk>,
     /// The lane map's lines.
     pub lanes: Vec<lanes::Drawn>,
+    /// The buildings near the car (the chunks' `objects/`), by id: the MAP view's blocks.
+    pub buildings: BTreeMap<u64, map_look::Building>,
     /// The campus world ([`SCENE_FILE`]), once read: what to draw, and which files.
     pub scene: Option<SimWorld>,
     /// Its files come so far (meshes, pictures), by path: the drawing takes them.
@@ -298,11 +308,33 @@ impl ViewModel {
     }
 
     fn file(&mut self, path: &str, bytes: Result<Vec<u8>, String>) {
+        let key = |p: &str| {
+            p.split_once('_')
+                .and_then(|(i, j)| Some((i.parse::<i32>().ok()?, j.parse::<i32>().ok()?)))
+        };
         let chunk = path
             .strip_prefix("chunks/coarse/")
             .and_then(|p| p.strip_suffix(".pgm"))
-            .and_then(|p| p.split_once('_'))
-            .and_then(|(i, j)| Some((i.parse().ok()?, j.parse().ok()?)));
+            .and_then(key);
+        let objects = path
+            .strip_prefix("chunks/objects/")
+            .and_then(|p| p.strip_suffix(".yaml"))
+            .and_then(key);
+        if objects.is_some() {
+            // No file: nothing stands there.
+            if let Ok(bytes) = bytes {
+                match map_look::buildings_from_yaml(&String::from_utf8_lossy(&bytes)) {
+                    Ok(found) => {
+                        for b in found {
+                            self.buildings.insert(b.id, b);
+                        }
+                        self.changes.buildings += 1;
+                    }
+                    Err(why) => self.errors.push(format!("{path}: {why}")),
+                }
+            }
+            return;
+        }
         let bytes = match (bytes, chunk) {
             (Ok(b), _) => b,
             // No file: nothing is known there (chunk-map writes only chunks with something).
@@ -449,11 +481,9 @@ impl ViewModel {
             );
         }
         if let (Some(grid), Some((car, _))) = (self.grid, self.car) {
-            want.extend(
-                grid.near([car.x, car.y], CHUNK_REACH)
-                    .into_iter()
-                    .map(ChunkGrid::coarse_file),
-            );
+            let near = grid.near([car.x, car.y], CHUNK_REACH);
+            want.extend(near.iter().copied().map(ChunkGrid::coarse_file));
+            want.extend(near.into_iter().map(ChunkGrid::objects_file));
         }
         want.retain(|p| self.asked.insert(p.clone()));
         want
@@ -590,6 +620,10 @@ mod tests {
         files.insert("textures/road.png".to_owned(), b"a picture".to_vec());
         // The car at (0, 0) is in chunk (14, 14): (0 + 900) / 64 = 14.06.
         files.insert("chunks/coarse/14_14.pgm".to_owned(), pgm(64, 254));
+        files.insert(
+            "chunks/objects/14_14.yaml".to_owned(),
+            b"version: 1\nobjects:\n- {id: 5, class: building, ring: [[4, 4], [9, 4], [9, 9]], height_m: 14.4}\n- {id: 6, class: tree, ring: [[1, 1], [2, 1], [2, 2]]}\n".to_vec(),
+        );
         let frames = vec![
             pose(0.0, 0.0),
             Frame::Plan(Plan {
@@ -659,6 +693,10 @@ mod tests {
         // The paint: a dashed yellow middle (one dash in 9 m) and two edge lines.
         assert_eq!(model.markings.as_ref().map(Vec::len), Some(3));
         assert!(model.changes.chunks == 1 && model.changes.scene == 5);
+        // The buildings near the car, for the MAP view's blocks: the tree left out.
+        assert_eq!(model.buildings.len(), 1);
+        assert_eq!(model.buildings[&5].height, 14.4);
+        assert_eq!(model.changes.buildings, 1);
     }
 
     #[test]

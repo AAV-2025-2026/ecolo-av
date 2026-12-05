@@ -6442,6 +6442,7 @@ name = "world-view"
 version = "0.1.0"
 dependencies = [
  "camera-core",
+ "egui",
  "lanelet-map",
  "serde",
  "serde_yaml_ng",

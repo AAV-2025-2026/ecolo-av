@@ -15,6 +15,7 @@ Two programs draw with it:
 | Feature | Holds | Needs |
 |---|---|---|
 | `desktop` (the default) | every module but `view` | Bevy, egui, files, `rayon` |
+| both | `map_look` (2D or 2.5D, north or car up, the tilted camera, the buildings' blocks, Ben's painter's order and circle; no egui) and `map_marks` (the north arrow, the scale bar, the buttons, the painter's blocks: plain egui 0.36, the one bevy_egui uses) | egui only |
 | `web` | `view`: the `ViewFeed` trait, `ViewModel` (what the browser's views draw), `Recorded` (a recorded feed), the chunk grid and `.pgm` reader; `lanes::drawn` | no Bevy, no rclrs, no file reads, no `rayon`: it builds for wasm32 |
 
 ```text
@@ -29,10 +30,12 @@ a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ─
 | `scene3d` | `ScenePlugin { cubes }`: the pool of cubes, NDT's cells, the grid, the car, the plan, the road ahead, the things, the localizers, the squiggly line, the camera; `SceneSet`; `Source` (the feed); `CubesCamera` | yes |
 | `panels` | the layout and every panel (egui); `UiState`, `WorldNews`. `UiState::no_car`: no car of its own in the scene (the world sim, not attached) | yes |
 | `feed` | `Feed`, `Update`, the gates on commands | no, tested |
-| `chunks` | the chunks loaded, their outlines and saved maps | no, tested |
+| `chunks` | the chunks loaded, their outlines, saved maps and buildings (`objects/`) | no, tested |
+| `map_look` | how a map view looks (Ben, 5 Dec): `MapLook` (`#map=2.5d`, `--map 2.5d`), `Tilt` (an orthographic camera tilted 50 degrees: the map onto the screen and back), `Building` (from RavenTiles' `objects/`), `back_to_front` and `faces` (the painter's order), `hides_car` (the circle), `block_mesh` and `triangulate` (ear clipping), `scale_bar`. North is the map's +y: the map frame is ENU at the campus's datum | no, tested |
+| `map_marks` | the same marks in every map view, in egui: `compass`, `scale`, `look_buttons`, `paint_blocks` | egui only |
 | `pretend` | pretend data, as a `Feed` | no, tested |
 | `pages`, `plots`, `events`, `diagnostics`, `car_frames`, `radar`, `scene`, `map_nav`, `lanes` | each tab's and layer's logic | no, tested |
-| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/`), `ViewModel::pump` (the news in, the files wanted asked for), `car_now` (the pose carried on at most 0.3 s) | no, tested |
+| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/`), `ViewModel::pump` (the news in, the files wanted asked for), `car_now` (the pose carried on at most 0.3 s); the buildings near the car | no, tested |
 
 ## Invariants
 

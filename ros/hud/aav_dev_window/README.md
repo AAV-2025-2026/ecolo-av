@@ -62,6 +62,7 @@ pixi run dev-window --live --map-whole             # the map panel starts on the
 pixi run dev-window --cubes 60000 --seconds 8 --screenshot /tmp/window.png
 pixi run dev-window --live --lanes maps/campus/campus.osm   # the lane map's lines (pixi run campus)
 pixi run dev-window --live --chunks maps/campus/chunks     # the chunks loaded, their saved map
+pixi run dev-window --live --chunks maps/campus/chunks --map 2.5d   # the map tilted, the buildings as blocks (--map-up car: the car's way up)
 pixi run dev-window --page where                   # starts on a page: sensors, where, sees or plan
 pixi run dev-window --page plots                   # or a tab: plots, events, diagnostics, car
 pixi run nav-view --live                           # the map panel alone, in its own window (--map-only): what RViz was for
@@ -253,6 +254,15 @@ On the map (Ben, 17 Nov: "The map can't be scrolled"; `src/map_nav.rs`, map-core
 | wheel, or pinch | zoom at the pointer |
 | F, or **Follow car** | back to the car (F again: the whole map) |
 | **Whole map** | the whole campus; `--map-whole` starts so |
+| **2D** / **2.5D** | flat, or tilted 50 degrees with the chunks' buildings as blocks half their height, painted back to front by each one's nearest corner (Ben's painter's order); a block in front of the car that covers the circle round it is drawn faint. `--map 2.5d` starts so |
+| **North up** / **Car up** | north at the top, or the car's way; `--map-up car` |
+
+A north arrow sits top right (red half north); it turns with the map in car up. The
+map frame is ENU at the campus's datum, so north is the map's +y
+(`world_view::map_look`). Drag, wheel and click work tilted too: each is taken back onto
+the ground first. Checked 5 Dec only by its tests and the speed test (`--chunks
+maps/campus/chunks --map 2.5d --seconds 10`: 55 fps); its screenshot came out black, the
+Mac's screen locked, so the window itself is not yet seen tilted.
 
 It starts on the car, sized to the chunks loaded (the three levels), or 160 m on a big map
 with no chunks; a small map is shown whole. Untested on screen yet (the screen was locked

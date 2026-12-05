@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! dev_window [--live] [--developer] [--ndt-map FILE] [--click-goal X,Y] [--cubes N] [--all-layers]
-//!            [--map-whole] [--page sensors|where|sees|plan|plots|events|diagnostics|car] [--seconds S] [--screenshot FILE]
+//!            [--map-whole] [--map 2d|2.5d] [--map-up north|car] [--page sensors|where|sees|plan|plots|events|diagnostics|car] [--seconds S] [--screenshot FILE]
 //! ```
 //!
 //! Without `--live`: pretend data, with no ROS. `--live` (the `ros` feature) is the node
@@ -12,7 +12,9 @@
 //!
 //! `--seconds` is the speed test: no vsync, the frame rate printed, then it exits.
 //! `--all-layers` starts with every layer on (the ground too). `--map-whole` starts the
-//! map panel on the whole map (the button; F follows the car). `--screenshot` saves one picture halfway
+//! map panel on the whole map (the button; F follows the car). `--map 2.5d` starts it tilted, the
+//! buildings as blocks (with `--chunks`); `--map-up car` with the car's way up (the panel's
+//! buttons too; `world_view::map_look`). `--screenshot` saves one picture halfway
 //! through `--seconds`. `--click-goal X,Y` is what a click and the two presses do, after
 //! `CLICK_AFTER` seconds, through the same gates: macOS blocks scripted clicks.
 
@@ -39,7 +41,7 @@ use world_view::{
 
 const USAGE: &str = "usage: dev_window [--live] [--developer] [--ndt-map FILE] \
                      [--click-goal X,Y] [--cubes N] \
-                     [--all-layers] [--map-whole] [--map-only] [--map-span M] [--title WORDS] [--position X,Y] \
+                     [--all-layers] [--map-whole] [--map 2d|2.5d] [--map-up north|car] [--map-only] [--map-span M] [--title WORDS] [--position X,Y] \
                      [--page sensors|where|sees|plan|plots|events|diagnostics|car] [--seconds S] [--screenshot FILE] [--screenshot-every S]";
 /// One NDT map cube's edge on screen, metres: at 1 m a kerb looked as big as a building.
 const NDT_CELL: f64 = 0.5;
@@ -56,6 +58,8 @@ struct Options {
     all_layers: bool,
     /// The map panel starts with the whole map, not following the car.
     map_whole: bool,
+    /// The map panel's look at the start: `--map 2.5d`, `--map-up car`.
+    map_look: (Option<String>, Option<String>),
     seconds: Option<f32>,
     screenshot: Option<PathBuf>,
     /// Save the screenshot again every so many seconds: the newest picture of a long run.
@@ -85,6 +89,7 @@ impl Options {
             cubes: 20_000,
             all_layers: false,
             map_whole: false,
+            map_look: (None, None),
             seconds: None,
             screenshot: None,
             screenshot_every: None,
@@ -120,6 +125,8 @@ impl Options {
                 }
                 "--all-layers" => options.all_layers = true,
                 "--map-whole" => options.map_whole = true,
+                "--map" => options.map_look.0 = Some(value()?),
+                "--map-up" => options.map_look.1 = Some(value()?),
                 "--screenshot" => options.screenshot = Some(value()?.into()),
                 "--screenshot-every" => {
                     options.screenshot_every = Some(
@@ -224,6 +231,10 @@ fn main() -> AppExit {
         ui_state.map.show_whole();
     }
     ui_state.map_only = options.map_only;
+    ui_state.map_look = world_view::map_look::MapLook::from_page(
+        options.map_look.0.as_deref(),
+        options.map_look.1.as_deref(),
+    );
     if let Some(metres) = options.map_span {
         ui_state.map.start_span(metres);
     }
