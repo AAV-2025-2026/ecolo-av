@@ -11,6 +11,10 @@
 //!
 //! The attached car's lidar and voxels are subscribed only while it is attached (only
 //! they cross the WiFi; the rest is poses at 10 Hz).
+//!
+//! `aav_web` (the screens in the browser, step 2) joins its extra domains (`--domains`)
+//! with [`Plan::watch_only`]: the same rules, with no clients and no truth at all, each
+//! subscription held only [`When`] its car is listed, selected or attached.
 
 use std::fmt;
 
@@ -26,6 +30,16 @@ pub const POSE: &str = "/localization/odom/global";
 pub const LIDAR: &str = "/sensors/lidar/points";
 /// The attached car's voxels (`sensor_msgs/PointCloud2`, base_link).
 pub const VOXELS: &str = "/perception/voxels/cubes";
+/// The car in odom (`nav_msgs/Odometry`, EKF local): the browser views' things onto the map.
+pub const LOCAL_POSE: &str = "/localization/odom/local";
+/// Its path (`nav_msgs/Path`, map).
+pub const PATH: &str = "/plan";
+/// The things near it (`aav_interfaces/Things`, odom).
+pub const THINGS: &str = "/world/things";
+/// The models a virtual car's Ravensim placed (`visualization_msgs/MarkerArray`), latched.
+pub const ENTITIES: &str = "/vehicle/sim/entities";
+/// Where they stand (`geometry_msgs/PoseArray`, map), latched.
+pub const ENTITY_POSES: &str = "/vehicle/sim/entity_poses";
 /// A virtual car's real place (`nav_msgs/Odometry`, map): where its body goes in the others.
 pub const TRUTH: &str = "/vehicle/sim/truth";
 /// Ravensim's service: put another car's body in (`simulation_interfaces/SpawnEntity`).
@@ -66,14 +80,25 @@ pub enum Durability {
     TransientLocal,
 }
 
+/// When a subscription is held, by how far a screen has gone with its car.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum When {
+    /// Always: the car is listed (who it is, its parts, where it is).
+    Always,
+    /// While a screen has the car selected (`aav_web`'s tabs and views follow it).
+    Selected,
+    /// While a screen is attached to it: its heavy streams (the lidar).
+    Attached,
+}
+
 /// One subscription the world sim makes in a domain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Subscription {
     pub topic: &'static str,
     pub reliability: Reliability,
     pub durability: Durability,
-    /// Only while this car is attached.
-    pub attached_only: bool,
+    /// How far a screen must go with the car before it is held.
+    pub when: When,
 }
 
 /// Everything the world sim makes in one domain.
@@ -111,6 +136,35 @@ impl fmt::Display for GuardError {
     }
 }
 
+/// `42,61-80` as domains, each once, in order; each must be watched (42, 61-80): the
+/// world sim's `--domains` and `aav_web`'s.
+pub fn parse_domains(text: &str) -> Result<Vec<u8>, String> {
+    let mut domains = Vec::new();
+    for piece in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let number = |t: &str| {
+            t.trim()
+                .parse::<u8>()
+                .map_err(|_| format!("--domains: {t} isn't a domain"))
+        };
+        let (from, to) = match piece.split_once('-') {
+            Some((a, b)) => (number(a)?, number(b)?),
+            None => (number(piece)?, number(piece)?),
+        };
+        for domain in from..=to {
+            if Kind::of_domain(domain).is_none() {
+                return Err(format!("--domains: {}", GuardError::NotWatched(domain)));
+            }
+            if !domains.contains(&domain) {
+                domains.push(domain);
+            }
+        }
+    }
+    if domains.is_empty() {
+        return Err("--domains: none given".to_owned());
+    }
+    Ok(domains)
+}
+
 /// The plan for a watched domain: 42 is the real car's, 61-80 virtual cars'.
 pub fn plan(domain: u8) -> Result<Plan, GuardError> {
     let kind = Kind::of_domain(domain).ok_or(GuardError::NotWatched(domain))?;
@@ -139,26 +193,26 @@ impl Plan {
             topic,
             reliability: latched_reliability,
             durability: Durability::TransientLocal,
-            attached_only: false,
+            when: When::Always,
         };
-        let stream = |topic, attached_only| Subscription {
+        let stream = |topic, when| Subscription {
             topic,
             reliability: Reliability::BestEffort,
             durability: Durability::Volatile,
-            attached_only,
+            when,
         };
         let mut subscriptions = vec![
             latched(CAR),
             latched(PARTS),
-            stream(POSE, false),
-            stream(LIDAR, true),
-            stream(VOXELS, true),
+            stream(POSE, When::Always),
+            stream(LIDAR, When::Attached),
+            stream(VOXELS, When::Attached),
         ];
         // Only a virtual car is given the others' bodies (step 5): never the real car.
         let clients = match kind {
             Kind::Real => Vec::new(),
             Kind::Virtual => {
-                subscriptions.push(stream(TRUTH, false));
+                subscriptions.push(stream(TRUTH, When::Always));
                 vec![SPAWN, SET_STATE]
             }
         };
@@ -174,11 +228,81 @@ impl Plan {
         }
     }
 
+    /// The plan for one of `aav_web`'s extra domains (`--domains`; the screens in the
+    /// browser, step 2): watch only, whatever the kind. No publishers, no clients (not even
+    /// a virtual car's bodies), no truth, rosout and parameter services off; best-effort
+    /// streams; the latched topics as [`Plan::for_kind`] has them. 42 SUBNET, 61-80
+    /// LOCALHOST; any other domain refused.
+    pub fn watch_only(domain: u8) -> Result<Self, GuardError> {
+        let kind = Kind::of_domain(domain).ok_or(GuardError::NotWatched(domain))?;
+        let discovery = match kind {
+            Kind::Real => Discovery::Subnet,
+            Kind::Virtual => Discovery::Localhost,
+        };
+        let plan = Self::watch_only_for_kind(kind, domain, discovery);
+        plan.check()?;
+        Ok(plan)
+    }
+
+    /// A kind's watch-only rules on any domain. [`Plan::watch_only`] is the one to use; this
+    /// is for tests, which keep the real car's rules on a test domain on this computer.
+    pub fn watch_only_for_kind(kind: Kind, domain: u8, discovery: Discovery) -> Self {
+        let mut plan = Self::for_kind(kind, domain, discovery);
+        plan.clients.clear();
+        plan.subscriptions.retain(|s| s.topic != TRUTH);
+        let stream = |topic, when| Subscription {
+            topic,
+            reliability: Reliability::BestEffort,
+            durability: Durability::Volatile,
+            when,
+        };
+        // What the browser views draw while the car is selected. The voxels too: step 2
+        // sends them while selected, as /ws/views does today; step 4 moves them behind
+        // Attach (the design, section 6).
+        plan.subscriptions.extend([
+            stream(LOCAL_POSE, When::Selected),
+            stream(PATH, When::Selected),
+            stream(THINGS, When::Selected),
+        ]);
+        for s in &mut plan.subscriptions {
+            if s.topic == VOXELS {
+                s.when = When::Selected;
+            }
+        }
+        // A virtual car's Ravensim: the other cars' bodies in it (latched, as /system/car).
+        if kind == Kind::Virtual {
+            plan.subscriptions
+                .extend([ENTITIES, ENTITY_POSES].map(|topic| Subscription {
+                    topic,
+                    reliability: Reliability::Reliable,
+                    durability: Durability::TransientLocal,
+                    when: When::Selected,
+                }));
+        }
+        plan
+    }
+
     /// The subscriptions to hold: those for every car, and the attached car's own.
     pub fn subscriptions(&self, attached: bool) -> impl Iterator<Item = &Subscription> {
-        self.subscriptions
-            .iter()
-            .filter(move |s| attached || !s.attached_only)
+        self.held(if attached {
+            When::Attached
+        } else {
+            When::Always
+        })
+    }
+
+    /// The subscriptions held when a screen has gone as far as `upto` with this car.
+    pub fn held(&self, upto: When) -> impl Iterator<Item = &Subscription> {
+        self.subscriptions.iter().filter(move |s| s.when <= upto)
+    }
+
+    /// Whether the plan writes anything into its domain: a publisher, a service client,
+    /// rosout or the parameter services.
+    pub fn writes(&self) -> bool {
+        !self.publishers.is_empty()
+            || !self.clients.is_empty()
+            || self.rosout
+            || self.parameter_services
     }
 
     /// The real car's rules: nothing written into its domain, nothing that can hold it back.
@@ -269,6 +393,55 @@ mod tests {
         }
         assert_eq!(plan(140), Err(GuardError::NotWatched(140)));
         assert_eq!(plan(0), Err(GuardError::NotWatched(0)));
+    }
+
+    #[test]
+    fn a_watch_only_plan_writes_nothing_anywhere() {
+        for domain in std::iter::once(42).chain(61..=80) {
+            let plan = Plan::watch_only(domain).unwrap();
+            assert!(!plan.writes(), "domain {domain}: {plan:?}");
+            assert!(plan.subscriptions.iter().all(|s| s.topic != TRUTH));
+            assert!(plan.check().is_ok());
+        }
+        let real = Plan::watch_only(42).unwrap();
+        assert_eq!(real.discovery, Discovery::Subnet);
+        assert!(real
+            .held(When::Attached)
+            .all(|s| s.reliability == Reliability::BestEffort));
+        assert_eq!(
+            Plan::watch_only(61).unwrap().discovery,
+            Discovery::Localhost
+        );
+        assert_eq!(Plan::watch_only(140), Err(GuardError::NotWatched(140)));
+        // On a test domain, the real car's rules.
+        let test = Plan::watch_only_for_kind(Kind::Real, 140, Discovery::Localhost);
+        assert_eq!(test.subscriptions, real.subscriptions);
+    }
+
+    #[test]
+    fn a_watch_only_plan_holds_more_as_a_screen_goes_further() {
+        let plan = Plan::watch_only(61).unwrap();
+        let topics = |upto| -> Vec<_> { plan.held(upto).map(|s| s.topic).collect() };
+        assert_eq!(topics(When::Always), vec![CAR, PARTS, POSE]);
+        let selected = topics(When::Selected);
+        for t in [VOXELS, LOCAL_POSE, PATH, THINGS, ENTITIES, ENTITY_POSES] {
+            assert!(selected.contains(&t), "{t}");
+        }
+        assert!(!selected.contains(&LIDAR));
+        assert!(topics(When::Attached).contains(&LIDAR));
+        // The real car's Ravensim topics don't exist: not asked for.
+        let real = Plan::watch_only(42).unwrap();
+        assert!(real.held(When::Attached).all(|s| s.topic != ENTITIES));
+    }
+
+    #[test]
+    fn reads_domains() {
+        assert_eq!(parse_domains("61,62").unwrap(), vec![61, 62]);
+        assert_eq!(parse_domains("42, 61-63").unwrap(), vec![42, 61, 62, 63]);
+        assert_eq!(parse_domains("42,42,61").unwrap(), vec![42, 61]);
+        assert!(parse_domains("140").is_err());
+        assert!(parse_domains("60-61").is_err());
+        assert!(parse_domains("").is_err());
     }
 
     #[test]

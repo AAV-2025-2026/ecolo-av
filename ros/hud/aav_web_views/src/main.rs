@@ -19,7 +19,7 @@
 //!
 //! | Reads | From |
 //! |---|---|
-//! | the pose, the plan, the things, the voxels | `GET /ws/views` (a WebSocket, `ws_feed`) |
+//! | the pose, the plan, the things, the voxels | `GET /ws/car/<id>` for the page's `?car=<id>`, else `/ws/views` (a WebSocket, `ws_feed`); the parent page's `postMessage` switches the car |
 //! | the chunks' grid and map, the lanes, the campus world (`campus.sdf`, its meshes and pictures) | `GET /views/assets/...` (`assets`) |
 //!
 //! It sends nothing: the views only watch. What to draw is `world_view::view::ViewModel`'s
@@ -118,8 +118,9 @@ struct Cubes {
 #[derive(Component)]
 struct Cube;
 
-/// The page's address: the WebSocket's, its origin, and the files' base.
-fn addresses() -> (String, String, String) {
+/// The page's address: the WebSockets' base (`ws://HOST`), its origin, the files' base,
+/// and the car its `?car=<id>` names (the screens in the browser, step 2).
+fn addresses() -> (String, String, String, Option<String>) {
     #[cfg(target_arch = "wasm32")]
     {
         let location = web_sys::window().map(|w| w.location());
@@ -135,26 +136,41 @@ fn addresses() -> (String, String, String) {
         } else {
             ("ws", "http")
         };
+        let car = web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .and_then(|q| {
+                q.trim_start_matches('?')
+                    .split('&')
+                    .find_map(|pair| pair.strip_prefix("car=").map(str::to_owned))
+            })
+            .map(|id| id.replace("%40", "@"))
+            .and_then(|id| ws_feed::car_id(&id));
         (
-            format!("{ws}://{host}/ws/views"),
+            format!("{ws}://{host}"),
             format!("{http}://{host}"),
             "assets/".to_owned(),
+            car,
         )
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         // On a laptop, for a try beside aav_web: AAV_WEB names it (host:port).
         let host = std::env::var("AAV_WEB").unwrap_or_else(|_| "127.0.0.1:8780".to_owned());
+        // AAV_CAR: a car's id, as the page's ?car=.
+        let car = std::env::var("AAV_CAR")
+            .ok()
+            .and_then(|id| ws_feed::car_id(&id));
         (
-            format!("ws://{host}/ws/views"),
+            format!("ws://{host}"),
             format!("http://{host}"),
             format!("http://{host}/views/assets/"),
+            car,
         )
     }
 }
 
 fn main() {
-    let (ws, origin, files) = addresses();
+    let (ws, origin, files, car) = addresses();
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.04, 0.04, 0.05)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -166,7 +182,7 @@ fn main() {
             }),
             ..default()
         }))
-        .insert_non_send(Feed(Box::new(ws_feed::WsFeed::new(ws, origin, files))))
+        .insert_non_send(Feed(Box::new(ws_feed::WsFeed::new(ws, origin, files, car))))
         .insert_resource(Model({
             let mut model = ViewModel::default();
             model.bumps = overlay::page_value("bumps").is_some();
@@ -617,10 +633,15 @@ fn status(
         Link::Open => "LIVE".to_owned(),
         Link::Closed(why) => format!("NO LINK ({why}): trying again"),
     };
+    // The car followed (the page's car picker): its name and domain first.
+    let following = m
+        .selected
+        .as_ref()
+        .map_or(String::new(), |c| format!("{} ({}): ", c.name, c.domain));
     let car = m
         .car_now(now)
-        .map_or("no pose yet: a demo orbit".to_owned(), |p| {
-            format!("car x {:.1} y {:.1} at {:.1} m/s", p.x, p.y, p.v)
+        .map_or(format!("{following}no pose yet: a demo orbit"), |p| {
+            format!("{following}car x {:.1} y {:.1} at {:.1} m/s", p.x, p.y, p.v)
         });
     let line = format!(
         "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{}{}",

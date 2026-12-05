@@ -190,7 +190,9 @@ Parts and what they start:
                   Built on the Orin without the screens (car_install.sh: AAV_WEB_ONLY).
                   Its Views tab and HTTPS (https://aav-orin:8781, where browsers give the
                   views WebGPU) only where their files are on the Orin: web_views:=,
-                  web_views_assets:=, web_tls:= (web_options; empty turns one off)
+                  web_views_assets:=, web_tls:= (web_options; empty turns one off).
+                  Its car picker lists only the real car: domains '42', the Orin's own,
+                  never 61-80 (the virtual cars come by a laptop's relay, step 10)
   camera_stream   the front cameras' H.264 streams from the camera Pi's MediaMTX (RTSP,
                   port 8554): one camera_stream_<camera> node each (aav_camera_stream),
                   which decodes, undistorts and runs its own detector ->
@@ -876,7 +878,7 @@ def launch_setup(context):
             for why in off:
                 get_logger('car.launch.py').info(f'web: {why}')
             actions.append(include('aav_hud', 'web.launch.py', bind=arg('web_bind'),
-                                   port='8780', profile='car', esp32='',
+                                   port='8780', profile='car', esp32='', domains='42',
                                    use_sim_time='false', **extra))
         else:
             actions += skipped('web', 'aav_hud is not built here '

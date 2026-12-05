@@ -7,6 +7,7 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
+  ros2 launch aav_hud web.launch.py domains:=42,61-80             the car picker: these too
   ros2 launch aav_hud web.launch.py tls_cert:=~/.config/aav/tls/aav.pem \
       tls_key:=~/.config/aav/tls/aav-key.pem host:=aav-orin    HTTPS on 8781 too
 
@@ -26,6 +27,11 @@ tls_cert, tls_key: the team certificate (pixi run tls), off by default (empty): 
 tls_port (8781) beside the plain HTTP, where browsers give the Views tab WebGPU (the
 pretty sky); over plain HTTP from another computer they get WebGL2. host: names the page
 answers to beside localhost, this computer's name and IP addresses (comma-separated).
+
+domains: the car picker (the screens in the browser, step 2), empty by default: only this
+launch's own domain (ROS_DOMAIN_ID). 42 and 61-80 join those domains too, watch only (no
+publisher, no client, no rosout); every tab follows the car picked. The car's launch passes 42
+(its own domain), never 61-80.
 
 Three tabs: CAR (each sensor and actuator), HOPS (what ROS asked, what CORTEX wrote, what
 the ESP32 got, 60 s graphs) and ROS (every topic against docs/interfaces.yaml for the
@@ -62,6 +68,8 @@ def web_node(context):
                       '--tls-port', arg('tls_port')]
     for name in filter(None, (h.strip() for h in arg('host').split(','))):
         arguments += ['--host', name]
+    if arg('domains'):
+        arguments += ['--domains', arg('domains')]
     return [Node(
         package='aav_hud',
         executable='aav_web',
@@ -108,6 +116,10 @@ def generate_launch_description():
                               description='Names the page answers to beside localhost, this '
                                           "computer's name and IP addresses: aav-orin on "
                                           'the car. Comma-separated'),
+        DeclareLaunchArgument('domains', default_value='',
+                              description='The car picker: other domains joined watch only, '
+                                          'such as 42,61-80 (42 and 61-80 only). Empty: this '
+                                          "launch's own domain only"),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=web_node),
     ])

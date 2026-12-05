@@ -7393,12 +7393,21 @@ dependencies = [
  "rclrs",
  "ros-env",
  "world-core",
+ "world-ros",
  "world-view",
 ]
 
 [[package]]
 name = "world-core"
 version = "0.1.0"
+
+[[package]]
+name = "world-ros"
+version = "0.1.0"
+dependencies = [
+ "rclrs",
+ "world-core",
+]
 
 [[package]]
 name = "world-view"

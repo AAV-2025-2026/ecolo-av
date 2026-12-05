@@ -91,7 +91,7 @@ impl Options {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
             match arg.as_str() {
                 "--pretend" => options.pretend = true,
-                "--domains" => options.domains = parse_domains(&value()?)?,
+                "--domains" => options.domains = guard::parse_domains(&value()?)?,
                 "--attach" => options.attach = Some(value()?),
                 "--cubes" => {
                     options.cubes = value()?.parse().map_err(|e| format!("--cubes: {e}"))?;
@@ -106,32 +106,6 @@ impl Options {
         }
         Ok(options)
     }
-}
-
-/// `42,61-80` as domains; each must be watched (42, 61-80).
-fn parse_domains(text: &str) -> Result<Vec<u8>, String> {
-    let mut domains = Vec::new();
-    for piece in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let number = |t: &str| {
-            t.trim()
-                .parse::<u8>()
-                .map_err(|_| format!("--domains: {t} isn't a domain"))
-        };
-        let (from, to) = match piece.split_once('-') {
-            Some((a, b)) => (number(a)?, number(b)?),
-            None => (number(piece)?, number(piece)?),
-        };
-        for domain in from..=to {
-            guard::plan(domain).map_err(|e| format!("--domains: {e}"))?;
-            if !domains.contains(&domain) {
-                domains.push(domain);
-            }
-        }
-    }
-    if domains.is_empty() {
-        return Err("--domains: none given".to_owned());
-    }
-    Ok(domains)
 }
 
 /// Every car, and the one attached.
@@ -843,11 +817,10 @@ mod tests {
 
     #[test]
     fn domains_are_watched_ones_only() {
-        assert_eq!(parse_domains("61,62").unwrap(), vec![61, 62]);
-        assert_eq!(parse_domains("42, 61-63").unwrap(), vec![42, 61, 62, 63]);
-        assert!(parse_domains("140").is_err());
-        assert!(parse_domains("60-61").is_err());
-        assert!(parse_domains("").is_err());
+        let parsed =
+            |text: &str| Options::parse(["--domains".to_owned(), text.to_owned()].into_iter());
+        assert_eq!(parsed("42, 61-63").unwrap().domains, vec![42, 61, 62, 63]);
+        assert!(parsed("140").is_err());
     }
 
     #[test]

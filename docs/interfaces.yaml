@@ -138,7 +138,7 @@ topics:
   /safety/legacy_uart_bridge/lock:
     type: std_msgs/msg/Bool
     pub: [legacy_uart_bridge]
-    sub: [twist_mux, actuator_test, hw_panel, web]
+    sub: [twist_mux, actuator_test, hw_panel, web, web_watch]
     live: [car]
     note: Latched (reliable, transient local, depth 1), and sent again at 5 Hz, as twist_mux's lock subscription is volatile and would miss a latched message sent before it started. true while legacy_uart_bridge runs frame_version 1 - the 2025-26 C++ firmware, which has no command timeout, so a dead bridge or Orin leaves the last throttle on; false with frame_version 2 (the Rust firmware brakes 100 ms after the Orin's counter stops). A twist_mux lock (no_timeout) at priority 60 with timeout 0 - it holds every program below the actuator tests (scripted 50, replay 40, point 25, nav 20, ai 10), never a person (joy, rc, keyboard) or the actuator tests (60, run by a person who types a confirmation). Timeout 0, so where no legacy bridge runs (spine, sim, bench, turtle) it never locks. Once true it stays true in twist_mux until the bridge says false or twist_mux restarts. The bridge's allow_programs_without_timeout (default false, for a supervised stand only) makes it false.
   /safety/sensor_watchdog/state:
@@ -202,7 +202,7 @@ topics:
   /safety/geofence/lock:
     type: std_msgs/msg/Bool
     pub: [geofence]
-    sub: [twist_mux, language_drive, hw_panel, behaviour, web]
+    sub: [twist_mux, language_drive, hw_panel, behaviour, web, web_watch]
     live: [sim, car, bench]
     note: true while a stopping path of the car - forward and back, straight and at full lock, each its RSS stopping distance long (reaction time and braking worked out from ego.yaml, vehicle.yaml and the backend's timeout, aav_safety geofence.py motion_from) - brings a corner within 1 m plus the global pose's spread of the fence's edge (NEAR; at a standstill a person drives it back in); while the car is outside the fence (OUTSIDE) or the global pose jumped (JUMP), both latched until a person calls /safety/geofence/clear; while the global pose is stale over 1 s, over 3 m unsure or NaN, or no GPS position has reached the EKF for 2 s (LOST); before 3 s of good poses (STARTING); and on a backend that coasts (COASTING - legacy_uart_bridge, in either speed_loop mode, until test 4.3 measures that mode's stop). false otherwise, and in stands mode (STANDS - car.launch.py stands:=true, said loudly); a heartbeat at 10 Hz (aav_safety geofence). The fence - a circle of radius m round the marked start spot (start_x, start_y - car 30, Ravensim 200, bench 100), or a site's polygon in the map frame drawn for navsat.yaml's datum (geofence.yaml sites; the machine file's geofence site). A twist_mux lock (geofence) at priority 51 - it holds every program (scripted 50, replay 40, point 25, nav 20, ai 10), never a person (joy, rc, keyboard) or the actuator tests (60, which stop themselves on its state). Fail-safe - the lock's 1 s timeout holds them when the geofence dies or hangs (mux.launch.py geofence_lock, a required argument - true wherever a geofence runs, the car next to the mux, the bench, Ravensim with geofence:=true; false on the turtle and CARLA). Independent of navigation (the 26 Oct review's F6). docs/geofence.md.
   /safety/geofence/state:
@@ -261,12 +261,12 @@ topics:
   /safety/estop:
     type: std_msgs/msg/Bool
     pub: [joy_teleop, hud, language_drive, actuator_test, hw_panel, dev_window, car_test, web]
-    sub: [twist_mux, spine_bridge, legacy_uart_bridge, language_drive, actuator_test, carla_adapter, point_driver, hw_panel, behaviour, ego, car_test, web]
+    sub: [twist_mux, spine_bridge, legacy_uart_bridge, language_drive, actuator_test, carla_adapter, point_driver, hw_panel, behaviour, ego, car_test, web, web_watch]
     note: true = stop. ego turns the pedal off (full braking) while true. Lock on twist_mux (priority 255) and the backends brake at once. Cleared only by publishing false, from a laptop. The HUD's e-stop button (hud, aav_hud) only ever publishes true (five times in 0.5 s), reliable like the backends' subscriptions; language_drive (aav_language) does the same from its estop() tool, and the hardware panel (hw_panel) from its E-STOP button, as does the Orin web page's Drive tab (web, only with drive:=true); actuator_test's preflight sets it when the car is still moving 5 s after its stop, and car_test the same after any of its steps; car_test --sim also presses it as its last step (the e-stop), standing in for the person. None of them ever publishes false.
   /control/cmd_vel:
     type: geometry_msgs/msg/TwistStamped
     pub: [twist_mux]
-    sub: [ego, actuator_test, point_driver, hw_panel, ekf_local, ekf_global, map, web, dev_window]
+    sub: [ego, actuator_test, point_driver, hw_panel, ekf_local, ekf_global, map, web, dev_window, web_watch]
     live: [turtle, sim, car, bench]
     note: The one command ego obeys. v (m/s) and w (rad/s) in base_link.
   /control/command_mux/state:
@@ -302,7 +302,7 @@ topics:
   /ego/actuator_cmd:
     type: ackermann_msgs/msg/AckermannDriveStamped
     pub: [ego]
-    sub: [output_mux, hw_panel, sensor_watchdog, map, web, stands_twin]
+    sub: [output_mux, hw_panel, sensor_watchdog, map, web, stands_twin, web_watch]
     live: [turtle, sim, car, bench]
     note: 50 Hz, always. speed (m/s), steering_angle (rad, + left), acceleration, steering_angle_velocity. No backend reads it - the output mux passes it on to the one target's /control/<target>/actuator_cmd (aav_io_mux, docs/sources-and-targets.md). The hardware panel's GRAPHS page reads it only to judge the first hop (ego), and pairs it with the mux's output by stamp. aav_ego_rs publishes it (Rust, since 16 Nov; the Python nodes removed 22 Nov), from one Rust process holding the nodes ego and look_ahead, with the same names, QoS and answers.
 
@@ -310,14 +310,14 @@ topics:
   /control/car/actuator_cmd:
     type: ackermann_msgs/msg/AckermannDriveStamped
     pub: [output_mux]
-    sub: [spine_bridge, legacy_uart_bridge, hw_panel, web]
+    sub: [spine_bridge, legacy_uart_bridge, hw_panel, web, web_watch]
     live: [car]
     not_virtual: "a simulator never sends the real car's commands: Ravensim's are /control/sim/actuator_cmd (the output mux's lock)"
     note: The real car's commands - ego's /ego/actuator_cmd, passed on unchanged by output_mux target:=car, and only while the sensor mux says every source is REAL and nothing on /system/source says otherwise. Anything else and it sends nothing - latched until /safety/output_mux/clear on evidence (an announcement of another source, the sensor mux's problems), only held shut on doubt (the sensor mux not heard or quiet for 3 s, or its doubts); the backends' own timeouts brake (spine_bridge 0.1 s then the spine's 100 ms, legacy_uart_bridge 0.3 s). The real backends read only this topic (spine_bridge with source real), so a simulator's ego can't reach them. The hardware panel's GRAPHS page only reads it (the mux hop - equal to ego's, paired by stamp).
   /control/car/link_frame:
     type: aav_interfaces/msg/LinkFrame
     pub: [legacy_uart_bridge]
-    sub: [hw_panel, web]
+    sub: [hw_panel, web, web_watch]
     note: What the Pi really wrote to the ESP32 - a sample of the serial frames (link_frame_rate_hz, default 10), with the frame's own values and a count of every frame written. tools/link_check.py compares the counts with the ESP32's. Named by role, as the bridge is interim.
   /control/car/heartbeat:
     type: aav_interfaces/msg/Heartbeat
@@ -329,7 +329,7 @@ topics:
   /control/sim/actuator_cmd:
     type: ackermann_msgs/msg/AckermannDriveStamped
     pub: [output_mux]
-    sub: [sim_adapter, spine_bridge, legacy_uart_bridge, hw_panel, web]
+    sub: [sim_adapter, spine_bridge, legacy_uart_bridge, hw_panel, web, web_watch]
     live: [sim]
     note: Ravensim's commands, from output_mux target:=sim, while every source is SIM. Exactly one backend reads it - sim_adapter, or in the spine profile (spine:=true) spine_bridge with source sim, or with today's car in the loop (esp32:=true) legacy_uart_bridge, remapped from /control/car/actuator_cmd, with source sim.
   /control/sim/heartbeat:
@@ -388,7 +388,7 @@ topics:
   /system/source:
     type: aav_interfaces/msg/DataSource
     pub: [sim_adapter, sim_gps, turtlesim_adapter, spine_bridge, legacy_uart_bridge, mock_imu, mock_gps, mock_battery, mock_camera, mock_radar, mock_lidar, replay_source, carla_adapter, camera_stream_front_left, camera_stream_front_right, stands_twin, lidar_merge]
-    sub: [hud, map, actuator_test, point_driver, point_cli, sensor_mux, output_mux, debug_hud, hw_panel, dev_window, web]
+    sub: [hud, map, actuator_test, point_driver, point_cli, sensor_mux, output_mux, debug_hud, hw_panel, dev_window, web, web_watch]
     live: [turtle, sim, car, replay, bench]
     note: Latched (reliable, transient local, depth 1). Where the data comes from - REAL, SIM, BENCH or REPLAY - per sensor, one list per announcer. Ravensim and turtlesim announce SIM (sim_gps its GPS too - the GPS part's own say, which the parts keeper waits for after a swap); spine_bridge REAL on the car, BENCH on the bench and SIM in Ravensim's spine profile (its source parameter; sim_adapter then announces only the sensors), with each bench stand-in - with role:=sensors (today's wiring, the Orin's CAN bus with only the wheel sensors) only odometry and wheels, never an actuator; legacy_uart_bridge REAL; replay.launch.py REPLAY; each camera_stream_<camera> its camera (camera_front_left...) as its source parameter says, REAL on the car. The HUD shows a banner when anything isn't REAL. The sensor mux and the output mux count an announcement only while its announcer still publishes here, and refuse a run where any announcement differs from the source the run asked for.
   /system/algorithms:
@@ -400,12 +400,12 @@ topics:
   /system/car:
     type: aav_interfaces/msg/CarInfo
     pub: [car_announcer]
-    sub: [car_announcer, web_parts, aav_world]
-    note: "Who's who (docs/designs/2026-12-03_digital-twin.md, step 1) - which car this ROS domain holds - name, colour (#rrggbb), kind (REAL_CAR 0, VIRTUAL_CAR 1), domain (its ROS_DOMAIN_ID) and car_file. Latched (reliable, transient local, depth 1), at start and again every 2 s (the world sim reads it best-effort on the real car's domain, and a best-effort reader never gets a kept message - DQ5, measured 3 Dec). Only with car_file:= (aav_parts car_announcer; car.launch.py where ego runs, sim.launch.py), so live in no profile yet. Before it starts, the launch checks the domain (cars.py - a real car only on 42, a virtual car only on 61-80) and listens 1.5 s for another car there (aav_io_mux domains.car_on, which reads this topic) - anyone there and it refuses (\"domain 61 already has car 'mppi-1'\"). car_announcer also listens - another car's name here is logged as an error (two cars started at the same moment). /system/parts (each slot's part) came in step 3, with the parts keeper; the car file's slots in step 2 (aav_description config/cars/, car_file.py). The web page reads it - its Parts tab's swap buttons show only on a virtual car."
+    sub: [car_announcer, web_parts, aav_world, web_cars]
+    note: "Who's who (docs/designs/2026-12-03_digital-twin.md, step 1) - which car this ROS domain holds - name, colour (#rrggbb), kind (REAL_CAR 0, VIRTUAL_CAR 1), domain (its ROS_DOMAIN_ID) and car_file. Latched (reliable, transient local, depth 1), at start and again every 2 s (the world sim reads it best-effort on the real car's domain, and a best-effort reader never gets a kept message - DQ5, measured 3 Dec). Only with car_file:= (aav_parts car_announcer; car.launch.py where ego runs, sim.launch.py), so live in no profile yet. Before it starts, the launch checks the domain (cars.py - a real car only on 42, a virtual car only on 61-80) and listens 1.5 s for another car there (aav_io_mux domains.car_on, which reads this topic) - anyone there and it refuses (\"domain 61 already has car 'mppi-1'\"). car_announcer also listens - another car's name here is logged as an error (two cars started at the same moment). /system/parts (each slot's part) came in step 3, with the parts keeper; the car file's slots in step 2 (aav_description config/cars/, car_file.py). The web page reads it - its Parts tab's swap buttons show only on a virtual car. aav_web --domains (the screens in the browser, step 2) reads it on each other domain it joins with a watch-only node web_cars (no publisher, no client, no rosout; best-effort on 42) for its car picker; its panel listener there is web_watch, made only while a browser has that car picked."
   /system/parts:
     type: aav_interfaces/msg/Parts
     pub: [car_announcer, parts_keeper]
-    sub: [web_parts, aav_world]
+    sub: [web_parts, aav_world, web_cars]
     note: "Each slot of this car and the part in it (docs/designs/2026-12-03_digital-twin.md, step 3) - slot, part, source_kind (a SensorSource value, as /system/source announced it), state (LIVE, SWAPPING, FAILED), why, swapped_by, swapped_at, allowed (the parts a swap may pick; empty - not swapped while the car runs). Latched (reliable, transient local, depth 1), again on each change. One publisher, never two - car_announcer from the car file (car_file:=) when no keeper runs (keeper:=false, the default, and always on the real car: every slot LIVE, allowed empty), parts_keeper when it runs (sim.launch.py keeper:=true, a virtual car only). Live in no profile yet: both need car_file:= or keeper:=true. The web page's Parts tab shows it (aav_web's second node, web_parts)."
   /system/sensor_mux/state:
     type: aav_interfaces/msg/SourceCheck
@@ -426,19 +426,19 @@ topics:
     type: aav_interfaces/msg/VehicleStatus
     drop_in: {min_hz: 10}
     pub: [spine_bridge, sim_adapter, turtlesim_adapter, carla_adapter, legacy_uart_bridge]
-    sub: [hud, language_drive, debug_hud, hw_panel, dev_window, car_test, map, web]
+    sub: [hud, language_drive, debug_hud, hw_panel, dev_window, car_test, map, web, web_watch]
     live: [turtle, sim, bench]
     note: Mode, armed, e-stop, measured speed and steering, actuator levels, fault bits. For the HUD and the screens. legacy_uart_bridge publishes it, 10 Hz, only with uplink true (the ESP32's uplink frame on TX1, TODO 50 - off until its wire is confirmed) - speed NaN (that ESP32 has no wheel speed), steering_angle the steering Jrk's position or NaN; mode COMPUTER also while the transmitter's switch is on RC via ROS (/vehicle/rc has the switch).
   /vehicle/steering:
     type: aav_interfaces/msg/ActuatorState
     pub: [spine_bridge, sim_adapter, turtlesim_adapter, carla_adapter, legacy_uart_bridge]
-    sub: [actuator_test, hw_panel, sensor_watchdog, web, dev_window]
+    sub: [actuator_test, hw_panel, sensor_watchdog, web, dev_window, web_watch]
     live: [turtle, sim, bench]
     note: The steering, the virtual centre wheel (rad, + left) - command (from /ego/actuator_cmd) and measured. In Ravensim, measured is the actuator model's angle (its speed, lag, offset and deadband). For plots and the actuator tests; /vehicle/status keeps it too. legacy_uart_bridge (uplink true, 50 Hz) - command ego's steering_angle while fresh (else NaN), measured the steering Jrk's scaled feedback in rad (NaN when the Jrk has no feedback set up).
   /vehicle/steering_actuator/raw:
     type: aav_interfaces/msg/ActuatorRaw
     pub: [legacy_uart_bridge]
-    sub: [hw_panel, web]
+    sub: [hw_panel, web, web_watch]
     note: The steering actuator's position, raw - its Jrk's scaled feedback in counts (0..4095, the same units as its targets), not converted with the firmware's calibration, so it can measure that calibration (docs/actuator-tests.md, "Find the steering actuator's ends and centre"). valid false when the Jrk's feedback isn't analog or the read failed. calibration is the firmware's steering calibration state (OFF, LIMP, JOG, HOLD, RETURN, or REFUSED and why). legacy_uart_bridge, 50 Hz, only with uplink true; the counts come in the firmware's version 3 uplink (1 Nov) - an older firmware's version 2 uplink has none, so valid is false. The hardware panel's STEERING CAL page reads it - the live position, the marks, and the lock-to-lock check's following.
   /vehicle/brake_actuator/raw:
     type: aav_interfaces/msg/ActuatorRaw
@@ -448,23 +448,23 @@ topics:
   /vehicle/steering_actuator/calibration:
     type: std_msgs/msg/String
     pub: [legacy_uart_bridge]
-    sub: [hw_panel, web]
+    sub: [hw_panel, web, web_watch]
     note: One line for people, on each change and at 2 Hz while anyone asks - what the steering calibration does and why, such as "LIMP - the steering actuator's motor is off" or "REFUSED - steering_calibration is none - stands or bench only, set by the hardware lead". The bridge's own refusals come first (its steering_calibration parameter, frame_version 3, a fresh uplink, no e-stop, ego not driving, the car not moving); then the firmware's state from the uplink. Only with uplink true.
   /vehicle/esp32/uplink_health:
     type: aav_interfaces/msg/UplinkHealth
     pub: [legacy_uart_bridge]
-    sub: [hw_panel, web]
+    sub: [hw_panel, web, web_watch]
     note: How the ESP32's uplink frames arrive - fresh, frames, lost and bad, 1 Hz, only with uplink true.
   /vehicle/throttle:
     type: aav_interfaces/msg/ActuatorState
     pub: [spine_bridge, sim_adapter, carla_adapter, legacy_uart_bridge]
-    sub: [actuator_test, hw_panel, web]
+    sub: [actuator_test, hw_panel, web, web_watch]
     live: [sim, bench]
     note: The throttle, 0..1. From the spine (car, bench) only measured; command is NaN, as the spine's speed loop decides it. In Ravensim, command is the speed loop's, measured the actuator model's. From legacy_uart_bridge (uplink true) command is the value the firmware asks for before its ramp, and measured is NaN - no sensor reads the throttle.
   /vehicle/brake:
     type: aav_interfaces/msg/ActuatorState
     pub: [spine_bridge, sim_adapter, carla_adapter, legacy_uart_bridge]
-    sub: [actuator_test, hw_panel, web]
+    sub: [actuator_test, hw_panel, web, web_watch]
     live: [sim, bench]
     note: The brake, 0..1. As /vehicle/throttle. legacy_uart_bridge (uplink true, 50 Hz) - command what the ESP32 drives the brake Jrk with, measured the brake Jrk's position (NaN when unknown).
   /vehicle/rc:
@@ -475,7 +475,7 @@ topics:
   /vehicle/wheels:
     type: aav_interfaces/msg/WheelSpeeds
     pub: [sim_adapter, spine_bridge, carla_adapter]
-    sub: [actuator_test, debug_hud, dev_window, hw_panel, localization_health, web]
+    sub: [actuator_test, debug_hud, dev_window, hw_panel, localization_health, web, web_watch]
     live: [sim, bench]
     note: Each wheel's ground speed (m/s, signed), NaN where not measured or stale. Ravensim gives all four (its wheel joints). spine_bridge gives the front two, from the CAN wheel nodes (0x200, 0x201) at about 100 Hz; their mean, when fresh, is the speed in /vehicle/odom. With today's wiring the front two come from the wheel sensors' Arduino on the Orin's CAN bus (spine_bridge role:=sensors). The 2025-26 car's UDP encoder (aav_legacy encoder_udp, off since 23 Oct) is read only as /vehicle/odom.
   /vehicle/joint_states:
@@ -519,14 +519,14 @@ topics:
     type: sensor_msgs/msg/Imu
     drop_in: {min_hz: 45, max_hz: 220, frame: imu_link}
     pub: [imu_filter_madgwick]
-    sub: [ekf_local, ekf_global, sensor_watchdog, navsat_transform, debug_hud, dev_window, actuator_test, hw_panel, localization_health, web]
+    sub: [ekf_local, ekf_global, sensor_watchdog, navsat_transform, debug_hud, dev_window, actuator_test, hw_panel, localization_health, web, web_watch]
     live: [sim, car, replay, bench]
     note: Adds a relative orientation (no magnetometer). The EKFs fuse the yaw rate only.
   /sensors/gps/fix:
     type: sensor_msgs/msg/NavSatFix
     drop_in: {min_hz: 4.5, max_hz: 12, frame: gps_link}
     pub: [ublox_gps, gps_nmea, ublox_nav_sat_fix_hp, sim_gps, mock_gps, carla_adapter]
-    sub: [navsat_transform, hud, language_drive, actuator_test, sensor_watchdog, point_driver, debug_hud, dev_window, hw_panel, localization_health, pose_check, web]
+    sub: [navsat_transform, hud, language_drive, actuator_test, sensor_watchdog, point_driver, debug_hud, dev_window, hw_panel, localization_health, pose_check, web, web_watch]
     live: [sim, car, replay, bench]
     note: Lat/lon of the antenna (gps_link). On the car, from the driver gps_driver:= picks - ublox_gps (ublox, the default; Tentative, Q18), gps_nmea (nmea) or ublox_nav_sat_fix_hp (ublox_dgnss). ublox_gps publishes it reliable (depth 1), ublox_dgnss best-effort (SensorDataQoS), so subscribe best effort.
   /sensors/gps/fix_velocity:
@@ -549,13 +549,13 @@ topics:
     type: sensor_msgs/msg/PointCloud2
     drop_in: {min_hz: 9, frame: radar_link}
     pub: [radar, mock_radar, sim_radar, carla_adapter]
-    sub: [radar_clusters, costmap, stop_zone, sensor_watchdog, actuator_test, hw_panel, web, dev_window]
+    sub: [radar_clusters, costmap, stop_zone, sensor_watchdog, actuator_test, hw_panel, web, dev_window, web_watch]
     live: [bench, road]
     note: The TI radar's points, in radar_link, 10 Hz, an empty cloud when it sees nothing. Best effort - subscribe best effort, or nothing matches. Clustered by radar_clusters (aav_radar_clusters, Rust); read by the local costmap's obstacle layer and the stop zone where it runs (navigation.launch.py radar:=true). In Ravensim's road world, sim_radar makes them from a lidar shaped like the radar - the rays that hit something, with the TI driver's fields.
   /vehicle/battery:
     type: sensor_msgs/msg/BatteryState
     pub: [battery_state_publisher, mock_battery]
-    sub: [hud, actuator_test, hw_panel, web]
+    sub: [hud, actuator_test, hw_panel, web, web_watch]
     live: [bench, virtual]
     note: aav_battery_victron's node is battery_state_publisher (the Victron VE.Direct cable).
   /vehicle/battery/heartbeat:
@@ -567,7 +567,7 @@ topics:
     type: sensor_msgs/msg/Image
     drop_in: {min_hz: 9, max_hz: 18, frame: camera_left_link}
     pub: [camera_left, mock_camera, test_camera, sim_camera_relay, carla_adapter, camera_stream_front_left, sim_cameras]
-    sub: [object_detector, object_detector_orin, object_detector_laptop, object_detector_all, lane_finder, hud, sensor_watchdog, actuator_test, hw_panel, web]
+    sub: [object_detector, object_detector_orin, object_detector_laptop, object_detector_all, lane_finder, hud, sensor_watchdog, actuator_test, hw_panel, web, web_watch]
     live: [bench, road]
     note: The front camera (camera_left_link). Big messages - subscribe reliably, as best effort loses them over UDP. camera_left is usb_cam (car.launch.py's camera part, Linux only); mock_camera draws the bench world; test_camera publishes a file; sim_cameras draws Ravensim's, in the road world (the bench camera's picture and lens). sim_cameras (aav_sim_cameras, Bevy offscreen) draws the same picture, lens, rate and frame for our own simulator (docs/own-simulator-cameras.md); the front right, rear and chase cameras too. With faults:=true, Ravensim's picture goes to sim_camera_relay first (Ravensim's own /vehicle/sim/camera/front_left/image_raw), which passes it on through its fault (freeze, stop). On the car with the camera stream (aav_camera_stream), camera_stream_front_left publishes it only with publish_image:=true - every undistorted picture, for another node on the same computer; the pictures otherwise stay inside it.
   /sensors/camera/front_left/image_raw/compressed:
@@ -617,7 +617,7 @@ topics:
     type: sensor_msgs/msg/PointCloud2
     drop_in: {min_hz: 9, max_hz: 12, frame: lidar_link, reliable: true}
     pub: [lidar_cloud, carla_adapter, simulator, sim_lidar_relay, lidar_merge]
-    sub: [lidar_scan, voxels, debug_hud, ndt, kiss_icp, kinematic_icp, actuator_test, hw_panel, sensor_watchdog, web, aav_world]
+    sub: [lidar_scan, voxels, debug_hud, ndt, kiss_icp, kinematic_icp, actuator_test, hw_panel, sensor_watchdog, web, aav_world, web_watch]
     live: [road, car]
     note: On the car, the roof Velodyne VLP-16 through the stock velodyne_pointcloud (lidar_cloud, its factory calibration VLP16db.yaml), in lidar_link, 10 Hz, 0.9-100 m, unorganised - rays that hit nothing are left out; fields x, y, z, intensity, ring, time. car.launch.py runs it where the machine file has the lidar part (orin, all); lidar:=false turns it off everywhere. In Ravensim, a generic 16-beam roof lidar (like a VLP-16) in lidar_link, 10 Hz, 1800 x 16 points, 0.5-100 m, inf where a ray hit nothing. Reliable (about 0.9 MB a cloud). On by default in the road and test_lot worlds (lidar:=false turns it off). Its one reader for navigation is lidar_scan (navigation.launch.py lidar:=true), which flattens it into /sensors/lidar/scan; or, in the voxels trial (voxels:=true), voxels, which cuts it into cubes (/perception/voxels/cubes). The sensor watchdog watches it wherever a lidar runs (its lidar input - STALE after 1 s, FROZEN on the same cloud for 1 s while the car moves; it stops navigation and the AI slot, TODO 246). With faults:=true, Ravensim's cloud goes to sim_lidar_relay first (/vehicle/sim/lidar/points), which passes it on through its fault (stop, freeze). With the stands model (car.launch.py stands_twin:=true, the digital twin, step 7; off by default) lidar_merge publishes it instead, announced STANDS - the real lidar's points within 4 m (less config/stands.yaml's cut boxes) and the campus's cast from the twin beyond, unorganised, Ravensim's fields (x, y, z, intensity, speed, ring), the real scan's stamp.
   /sensors/lidar/points_raw:
@@ -644,7 +644,7 @@ topics:
     type: sensor_msgs/msg/PointCloud2
     drop_in: {min_hz: 9, max_hz: 12, frame: base_link, reliable: true}
     pub: [voxels]
-    sub: [costmap, stop_zone, debug_hud, dev_window, things, aav_world, web_views]
+    sub: [costmap, stop_zone, debug_hud, dev_window, things, aav_world, web_views, web_cars]
     note: A trial (docs/designs/2026-10-30_voxels.md), only with navigation.launch.py voxels:=true (or screen_cubes:=true, or things:=true - then only the developer window and aav_things_rs read it) (sim.launch.py and car.launch.py pass it on; needs the lidar) - the roof lidar's cloud as 0.25 m cubes (aav_voxels voxels), in base_link, the cloud's stamp, 10 Hz. Fields x, y, z (float32) - the centre of every cube holding a point between 0.3 m and the roof plus 0.5 m (vehicle.obstacle_heights) above the road, the road's plane fitted to each cloud (so a leaning car doesn't see the road as an obstacle); the car's own body left out; out to 30 m. Reliable, depth 1. Then the local costmap's lidar_layer marks with it and the stop zone's voxels source stops for it, instead of /sensors/lidar/scan. The debug HUD draws it as red wireframes over its own cubes (key V), placed with the local EKF's pose at the cloud's stamp. Also web_views (aav_web --views, the digital twin step 8) - it moves the 3,000 nearest into map and sends them, with the pose, /plan and /world/things, to browsers on aav_web's read-only WebSocket /ws/views (not a ROS topic; its frames are section 10 of docs/designs/2026-12-03_digital-twin.md, views-wire).
   /perception/voxels/ground:
     type: sensor_msgs/msg/PointCloud2
@@ -833,13 +833,13 @@ topics:
   /vehicle/sim/entities:
     type: visualization_msgs/msg/MarkerArray
     pub: [simulator]
-    sub: [sim_cameras, web_views]
+    sub: [sim_cameras, web_views, web_cars]
     live: []
     note: Ravensim's. Every model placed while it runs (obstacle:=true, /vehicle/sim/spawn_entity), latched (transient local), sent again whole only when a model comes or goes (a move goes on /vehicle/sim/entity_poses) - a DELETEALL, then one MESH_RESOURCE marker each - ns the model's name, mesh_resource its SDF file (file://), pose in the map frame. sim_cameras reads each SDF file and draws the model, so the cameras see what the rays hit. Gazebo had no such topic - its cameras saw its own world. web_views (aav_web --views, on a virtual car) reads it too - the other virtual cars placed there (each a model://car), sent to the browser views as the others frame.
   /vehicle/sim/entity_poses:
     type: geometry_msgs/msg/PoseArray
     pub: [simulator]
-    sub: [sim_cameras, web_views]
+    sub: [sim_cameras, web_views, web_cars]
     live: []
     note: Ravensim's (the digital twin, step 5). Where each placed model stands, map frame, in /vehicle/sim/entities' order, latched (transient local) - sent with the list and on every /vehicle/sim/set_entity_state. The world sim moves the other virtual cars' bodies at 10 Hz; sim_cameras moves each model's entity by it, without rebuilding its world. web_views (aav_web --views, on a virtual car) reads it too - the other virtual cars placed there (each a model://car), sent to the browser views as the others frame.
   /vehicle/sim/esp32_outputs:
@@ -872,13 +872,13 @@ topics:
   /localization/odom/local:
     type: nav_msgs/msg/Odometry
     pub: [ekf_local]
-    sub: [mppi_lag, navigator, scripted_driver, language_drive, actuator_test, sensor_watchdog, debug_hud, ndt, localization_health, dev_window, behaviour, ego, things, hud, voxels, web_views]
+    sub: [mppi_lag, navigator, scripted_driver, language_drive, actuator_test, sensor_watchdog, debug_hud, ndt, localization_health, dev_window, behaviour, ego, things, hud, voxels, web_views, web_cars]
     live: [turtle, sim, car, replay, bench]
     note: odom frame. Smooth; drifts.
   /localization/odom/global:
     type: nav_msgs/msg/Odometry
     pub: [ekf_global]
-    sub: [navsat_transform, map, sensor_watchdog, point_driver, point_cli, debug_hud, ndt, geofence, localization_health, dev_window, behaviour, pose_check, aav_world, web_views]
+    sub: [navsat_transform, map, sensor_watchdog, point_driver, point_cli, debug_hud, ndt, geofence, localization_health, dev_window, behaviour, pose_check, aav_world, web_views, web_cars]
     live: [sim, car, replay, bench]
     note: map frame. Includes GPS; can jump. The map window (map, aav_hud) draws the car from it.
   /localization/navsat/odom:
@@ -1002,7 +1002,7 @@ topics:
   /plan:
     type: nav_msgs/msg/Path
     pub: [planner, diffusion_planner]
-    sub: [map, debug_hud, dev_window, look_ahead, behaviour, costmap, web_views]
+    sub: [map, debug_hud, dev_window, look_ahead, behaviour, costmap, web_views, web_cars]
     note: The planned path, for the developer window and the map window (map, aav_hud) - the line, the goal (its last point) and the distance left along it. The dev window marks its last point as the goal while plans keep coming (within 5 s), whoever sent the goal. The navigator plans again every second while it drives. Our planner (aav_planner, planner:=own - the State Lattice, or Hybrid-A* with planner_search:=hybrid) keeps to the car's turning radius; with planner:=diffusion the diffusion planner's path, ours then on /drivers/nav/diffusion/lattice_plan.
 
   # --- our planner (aav_planner, Nav2's lattice ported: docs/own-planner.md) ---
@@ -1072,7 +1072,7 @@ topics:
   /world/things:
     type: aav_interfaces/msg/Things
     pub: [things]
-    sub: [behaviour, stop_sign_watcher, hud, dev_window, mpc_lag_rs, web_views]
+    sub: [behaviour, stop_sign_watcher, hud, dev_window, mpc_lag_rs, web_views, web_cars]
     note: Only with things:=true (navigation.launch.py, sim.launch.py; needs the lidar, and voxels runs for it), 10 Hz, frame odom - every thing near the car, one list (docs/designs/2026-11-14_the-whole-car.md, Seeing - things, not just points). aav_things_rs groups /perception/voxels/cubes (cubes within 0.6 m make a thing; walls over 8 m left to the map), follows each with a constant-velocity Kalman filter (greedy nearest association, 2 m gate - AB3DMOT's simple baseline), and lists it once seen in 3 clouds. Each Thing - id (kept while listed), kind (unknown, or with things_names:=true the camera detector's label where the thing's box overlaps one - person, car, stop sign - held 3 s, TODO 192; stop_sign_watcher then takes a named stop sign's distance from the lidar), x, y, vx, vy (m, m/s over the ground), length, width, height, position_sigma, confidence, last_seen, seen, radar (its speed along the radar's ray from /perception/radar/clusters too, radar:=true), coasting (not in the last cloud - moved on its speed; slower than 0.5 m/s taken as parked). ahead (ThingAhead[] - where it will be 0.5, 1, 2 and 3 s on, its constant-velocity Kalman filter run on with no new sightings, so sigma, the doubt, grows with time; the likely place, for the screens and rung 7; the behaviour's stop for people takes the worst case instead, docs/stopping.md). Kept 3 s unseen, 30 s within 4 m of base_link (the blind zone before the bumper). The behaviour planner reads it; mpc_lag_rs too (3 Dec) - the nearest 8 are its barriers' keep-out circles. The screens draw it (hud_core::things - each box in its kind's colour, person yellow, vehicle blue, stop sign red, other names green, unknown orange) - the HUD in AHEAD (placed with /localization/odom/local; named things past its 6 m drawing listed along its top, such as STOP SIGN 12 m), the developer window in the 3D scene and on the map (key K), with the name over each (TODO 192 step 3).
   /world/things/markers:
     type: visualization_msgs/msg/MarkerArray

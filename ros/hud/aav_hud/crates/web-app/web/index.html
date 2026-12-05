@@ -9,7 +9,10 @@
      nothing from the internet. It reads /api/snapshot; its two writes are the Drive tab's
      POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH) and the Parts
      tab's POST /api/parts (only with aav_web --parts, only on a virtual car). The Views tab is an
-     iframe of /views/ (only with aav_web --views): the views in a browser, which read /ws/views. -->
+     iframe of /views/ (only with aav_web --views): the views in a browser, which read the car's frames.
+     The car picker (the screens in the browser, step 2): /api/cars lists the cars aav_web hears
+     (aav_web --domains); every tab follows the car picked, ?car=<id> in the address; Drive and the
+     Parts swaps only on this page's own car. -->
 <style>/*AAV_CSS*/
 :root{--ego:var(--s1);--mux:var(--s4);--pi:var(--s3);--esp:var(--s2);--dim:var(--muted)}
 .layout{display:grid;grid-template-columns:200px 1fr;min-height:calc(100vh - 56px)}
@@ -50,12 +53,17 @@ details.why p{margin:4px 0 4px 18px}
 details.why code{white-space:pre-wrap}
 #views iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border-radius:6px;background:#000}
 #gone{display:none;background:var(--stop);color:#fff;padding:6px 16px;font-weight:700}
+.pick{display:inline-flex;align-items:center;gap:6px}
+.pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);max-width:340px}
+.pick i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line)}
+#watching{display:none;background:var(--g1);border-bottom:1px solid var(--line);padding:6px 16px;font-size:15px}
 @media (max-width:800px){.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div id="gone">NO NEWS FROM aav_web: the page shows the last it heard</div>
-<header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><label class="pick" title="The car every tab follows"><i id="pick-colour"></i><select id="pick" aria-label="Car"><option>this page's car</option></select></label><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<div id="watching"></div>
 <div class="layout">
 <nav class="side">
   <button data-tab="car" class="on">Car</button>
@@ -65,7 +73,7 @@ details.why code{white-space:pre-wrap}
   <button data-tab="drive">Drive</button>
   <button data-tab="parts">Parts</button>
   <button data-tab="views">Views</button>
-  <small>Car: every sensor. Hops: ROS to the ESP32. Nodes: who should run, and why not. ROS: the contract. Drive: the buttons slot. Parts: each slot's part, swapped on a virtual car.</small>
+  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: who should run, and why not. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: each slot's part, swapped on this page's own virtual car.</small>
 </nav>
 <main>
 <section id="car" class="on">
@@ -140,9 +148,9 @@ details.why code{white-space:pre-wrap}
 </section>
 <section id="views">
   <iframe id="views-frame" title="The views: the 3D world, the lidar and the map" data-src="/views/"></iframe>
-  <p class="note">The views in a browser (the digital twin, step 8): the car in the 3D world, its lidar's cubes
-  (grey still, orange moving) and the map, read only from <code>/ws/views</code>. Only with <code>aav_web --views</code>;
-  built on a laptop with <code>pixi run web-views</code>.</p>
+  <p class="note">The views in a browser (the digital twin, step 8): the car picked at the top in the 3D world, its
+  lidar's cubes (grey still, orange moving) and the map, read only from <code>/ws/car/&lt;id&gt;</code>. Only with
+  <code>aav_web --views</code>; built on a laptop with <code>pixi run web-views</code>.</p>
 </section>
 </main>
 </div>
@@ -153,6 +161,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cls = w => "v-" + String(w).replace(/ /g, "_");
 let tab = "car", last = null, lastOk = 0;
+// The car picker: the car every tab follows (?car=<id>), and the cars aav_web lists.
+let carId = new URLSearchParams(location.search).get("car"), cars = [];
+const picked = () => cars.find(c => c.id === carId);
+const ownCar = () => cars.find(c => c.own);
 
 function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
@@ -161,7 +173,7 @@ function show(next) {
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
   // The views load only when their tab opens: a big download, and the car's WiFi is slow.
   const frame = $("views-frame");
-  if (tab === "views" && !frame.src) frame.src = frame.dataset.src;
+  if (tab === "views" && !frame.src) frame.src = frame.dataset.src + (carId ? "?car=" + encodeURIComponent(carId) : "");
   if (last) draw(last);
 }
 document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.dataset.tab));
@@ -294,11 +306,60 @@ function nodes(s) {
   }).join("") || `<p class="note">${only ? "No node in trouble." : "Nothing expected."}</p>`;
 }
 
-// The Drive tab: the buttons slot, through aav_web (--drive). GO's heartbeat every 50 ms.
-const act = name => fetch("/api/drive?do=" + name, {method: "POST"}).catch(() => null);
+// The car picker. A car's line: its name, domain and kind; this page's own; not heard.
+function carLine(c) {
+  const heard = c.heard_s == null ? ", not heard" : c.heard_s > 5 ? `, quiet ${Math.round(c.heard_s)} s` : "";
+  return `${c.name} (${c.domain}, ${c.kind}${c.own ? ", this page's" : ""}${heard})`;
+}
+function drawPick() {
+  const sel = $("pick");
+  const html = cars.map(c => `<option value="${esc(c.id)}"${c.id === carId ? " selected" : ""}>${esc(carLine(c))}</option>`).join("");
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  const c = picked();
+  $("pick-colour").style.background = c ? c.colour : "transparent";
+  const own = ownCar();
+  const w = $("watching");
+  if (c && own && !c.own) {
+    w.style.display = "block";
+    w.textContent = `Watching ${c.name} (domain ${c.domain}, ${c.kind} car), read only. Drive and the Parts swaps work only on this page's own car: ${own.name} (domain ${own.domain}).`;
+  } else w.style.display = "none";
+}
+// Another car: the address says so (?car=), every tab asks for it, the views switch without a reload.
+function pick(id) {
+  if (id === carId) return;
+  carId = id;
+  const url = new URL(location.href);
+  url.searchParams.set("car", id);
+  history.replaceState(null, "", url);
+  last = null; nodesDrawn = "";
+  const frame = $("views-frame");
+  if (frame.src && frame.contentWindow) frame.contentWindow.postMessage({car: id}, location.origin);
+  drawPick();
+}
+$("pick").onchange = e => pick(e.target.value);
+async function pollCars() {
+  try {
+    const r = await fetch("/api/cars", {cache: "no-store"});
+    if (r.ok) {
+      cars = await r.json();
+      if (!carId || !picked()) {
+        const first = cars.find(c => c.default) || ownCar() || cars[0];
+        if (first) { if (carId) carId = null; pick(first.id); }
+      }
+      drawPick();
+    }
+  } catch (e) { /* the banner says aav_web is gone */ }
+  setTimeout(pollCars, document.hidden ? 5000 : 2000);
+}
+pollCars();
+
+// The Drive tab: the buttons slot, through aav_web (--drive), this page's own car only. GO's
+// heartbeat every 50 ms.
+const ownQuery = () => { const o = ownCar(); return o ? "&car=" + encodeURIComponent(o.id) : ""; };
+const act = name => fetch("/api/drive?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
 let goTimer = null;
 function startGo() {
-  if (goTimer || !(last && last.drive && last.drive.enabled)) return;
+  if (goTimer || !(last && last.drive && last.drive.enabled && last.car && last.car.own)) return;
   $("go").classList.add("held");
   act("go");
   goTimer = setInterval(() => act("go"), 50);
@@ -334,12 +395,12 @@ function driveTab(s) {
   $("d-steer").textContent = d.asked_steer.toFixed(2);
   $("d-sent").textContent = d.sending ? `${d.sending[0].toFixed(2)} m/s, ${d.sending[1].toFixed(3)} rad/s` : "nothing";
   $("d-zero").textContent = (d.zeroed ? "Zeroed by " + d.zeroed : "") + (d.needs_release ? ": let go of GO and press it again" : "");
-  document.querySelectorAll("#drive button").forEach(b => b.disabled = !d.enabled);
+  document.querySelectorAll("#drive button").forEach(b => b.disabled = !d.enabled || !(s.car && s.car.own));
 }
 
 // The Parts tab: /system/parts, and with --parts on a virtual car a swap per allowed part.
 const swap = (slot, part) =>
-  fetch("/api/parts?slot=" + encodeURIComponent(slot) + "&part=" + encodeURIComponent(part), {method: "POST"})
+  fetch("/api/parts?slot=" + encodeURIComponent(slot) + "&part=" + encodeURIComponent(part) + ownQuery(), {method: "POST"})
     .catch(() => null);
 function partsTab(s) {
   const p = s.parts;
@@ -351,7 +412,7 @@ function partsTab(s) {
   const when = t => t > 0 ? new Date(t * 1000).toLocaleTimeString() : "at the start";
   $("partrows").innerHTML = p.slots.map(r => {
     const state = r.state === "LIVE" ? "v-OK" : r.state === "FAILED" ? "v-MISSING" : "v-STALE";
-    const buttons = p.buttons && r.allowed.length ? r.allowed.map(part =>
+    const buttons = p.buttons && s.car && s.car.own && r.allowed.length ? r.allowed.map(part =>
       `<button data-slot="${esc(r.slot)}" data-part="${esc(part)}"${part === r.part && r.state === "LIVE" ? " disabled" : ""}>${esc(part)}</button>`).join(" ")
       : `<span class="note">${r.allowed.length ? "" : "not while it runs"}</span>`;
     return `<tr><td><b>${esc(r.slot)}</b></td><td>${esc(r.part)}</td><td>${esc(r.source)}</td>
@@ -368,11 +429,16 @@ function draw(s) {
   else if (tab === "drive") driveTab(s);
 }
 
+// The picked car's tabs, 4 a second; none while the browser's tab is hidden (it costs nothing).
 async function poll() {
+  if (document.hidden) { lastOk = Date.now(); setTimeout(poll, 1000); return; }
   try {
-    const r = await fetch("/api/snapshot", {cache: "no-store"});
+    const asked = carId;
+    const r = await fetch("/api/snapshot" + (asked ? "?car=" + encodeURIComponent(asked) : ""), {cache: "no-store"});
     const s = await r.json();
-    if (s.rows) { last = s; lastOk = Date.now(); draw(s); }
+    if (asked !== carId) { /* picked another meanwhile */ }
+    else if (s.rows && (!s.car || !asked || s.car.id === asked)) { last = s; lastOk = Date.now(); draw(s); }
+    else if (s.waiting || s.error) { lastOk = Date.now(); aav.st("h-ros", s.waiting ? "STARTING" : "NO SUCH CAR", "wait"); }
   } catch (e) { /* shown by the banner below */ }
   const gone = Date.now() - lastOk > 2000;
   $("gone").style.display = gone ? "block" : "none";

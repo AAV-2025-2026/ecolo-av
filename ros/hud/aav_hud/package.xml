@@ -35,6 +35,10 @@
 
   <exec_depend>launch_ros</exec_depend>
 
+  <!-- aav_web's watch-only domains in ROS (test/test_web_guard.py). -->
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>rclpy</test_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>

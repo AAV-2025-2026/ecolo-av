@@ -29,6 +29,14 @@ add_custom_target(cargo_build_web ALL
   VERBATIM)
 install(PROGRAMS ${CARGO_TARGET_DIR}/release/aav_web DESTINATION lib/${PROJECT_NAME})
 
+# aav_web's watch-only domains in ROS (the screens in the browser, step 2): the binary's own
+# guard test, through pytest for its ROS domain (tools/colcon_test.sh gives each run its own).
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(web_guard test/test_web_guard.py TIMEOUT 1800
+    ENV CARGO_TARGET_DIR=${CARGO_TARGET_DIR} AAV_CARGO=${CARGO})
+endif()
+
 # AAV_WEB_ONLY: only the web page (the Orin, which runs no screens: tools/car_install.sh
 # builds aav_hud this way unless --all or --screens).
 option(AAV_WEB_ONLY "Build only aav_web, not the raylib screens" OFF)

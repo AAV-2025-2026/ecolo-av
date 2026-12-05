@@ -74,9 +74,9 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | [`debug-core`](./crates/debug-core/README.md) | the debug HUD's logic: cubes (kept, fading), frames, poses at a stamp, NDT's status and map, the keys, the camera; no ROS, no raylib |
 | `crates/debug-app` | binary `debug_hud`: the window (`ui.rs`, instanced cubes, the seeing screen's top-downs), the node (`ros.rs`), `--demo` |
 | [`panel-core`](./crates/panel-core/README.md) | the hardware panel's logic: the buttons, where they may drive (`gate`), every sensor's number, `safety.py`'s rules ported, the steering calibration page (`calibration`, `steering_limits`, `sweep`), the graphs page (`graphs`, `esp32`, `ws`); no ROS, no raylib |
-| `crates/panel-feed` | the panel's news, with no window (27 Nov): the `DataSource` trait (`source`), the ROS node (`ros`: `hw_panel`'s, which sends the buttons, or a **listener** with no publisher, which also reads the graph and its nodes once a second, and times the topics it is asked to watch) and the ESP32's WebSocket (`esp32`, its own thread, read only). Shared by `hw_panel`, `map` and `aav_web` |
+| `crates/panel-feed` | the panel's news, with no window (27 Nov): the `DataSource` trait (`source`), the ROS node (`ros`: `hw_panel`'s, which sends the buttons, or a **listener** with no publisher, which also reads the graph and its nodes once a second, and times the topics it is asked to watch; or a **watcher**, `RosSource::watch_only`: the listener in a context it is given, rosout and parameter services off, best-effort, for `aav_web --domains`) and the ESP32's WebSocket (`esp32`, its own thread, read only). Shared by `hw_panel`, `map` and `aav_web` |
 | `crates/panel-app` | the library `panel_app` (`HardwarePage`: the whole panel for any window, used by `hw_panel` and by `map`'s HARDWARE page; `open_source`; `ros_args`: the node's arguments inside `map`; `ladder`: the LADDER tab's session, drawn by `ui/ladder.rs`) and the binary `hw_panel`: the window (`ui.rs`, the calibration page in `ui/calibration.rs`, the graphs in `ui/graphs.rs`), `--demo`, `--self-test`, `--cal-self-test` (`cal_script.rs`); its node and ESP32 reader are panel-feed's |
-| `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it; `views` (the Views tab's frames on `/ws/views`, no ROS) and `views_ros` (its node `web_views`), with `--views` |
+| `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it; `views` (the Views tab's frames on `/ws/views`, no ROS) and `views_ros` (its node `web_views`), with `--views`; `cars` (the car picker: car ids, who is listed and in which order, `/api/cars`; no ROS) and `cars_ros` (`--domains`: a watch-only context per other domain, its node `web_cars`, and while a browser has that car picked its views and the tabs' listener `web_watch`) |
 | [`views-wire`](./crates/views-wire/README.md) | the frames on `/ws/views` (pose, plan, things as text; voxels as binary), shared with the views in a browser (`../aav_web_views`, wasm32); no ROS |
 
 ### Node `hud` (topic names from `config/hud.yaml`)
@@ -196,6 +196,8 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | serves | with `--views DIR`: `GET /ws/views` (a WebSocket, read only, refused from another site's page: the frames of the [design's section 10](../../../docs/designs/2026-12-03_digital-twin.md#10-the-views-in-a-browser-step-8-ben-3-dec), a new client first gets the latest of each; voxels at most 5 Hz and 3,000), `/views/` (`DIR`, the built views: the loader and `manifest.json` `no-cache`, each build's hashed folder `immutable`; the `.br` or `.gz` made on the laptop, never compressed here), `/views/assets/` (`--views-assets DIR`, the campus model; a day's cache; a file's `.gz` sent as it is when `tools/views_assets.py` made one, else gzipped as it goes), `/views/assets/sizes.json` (each campus file's size on the wire, for the views' loading screen; read each time) | |
 | serves | with `--tls-cert FILE --tls-key FILE` (`tls_cert:=`, `tls_key:=`): all of it over HTTPS too, on `--tls-port` (8781; HTTP/2), beside the plain HTTP; browsers give the Views tab WebGPU only there or on localhost. The team certificate: `pixi run tls` (`~/.config/aav/tls/`, never in git) | |
 | checks | every request's `Host`: `localhost`, this computer's name or `<name>.local`, an IP address, or a `--host NAME` (`host:=`; the car: `aav-orin`); else 421 (no DNS rebinding). An `Origin`, when sent, is `http://` or `https://` and that host | |
+| serves | the car picker (the screens in the browser, step 2): `GET /api/cars` (every car listed: id, own, name, domain, kind, colour, car_file, fake_parts, heard_s, relayed_from, default; the real car first, then this page's own car), `GET /api/snapshot?car=<id>` (that car's tabs; without `car=` this page's own), with `--views` `GET /ws/car/<id>` (that car's frames, a `car` frame first and on change; read only, from this page's own origin only). `POST /api/drive` and `/api/parts` naming another car: 403 | |
+| sub | with `--domains 42,61-80` (`domains:=`; the car: `42`, its own), on each **other** domain, a watch-only context (world-core's `Plan::watch_only`, opened before anything else starts ROS): node `web_cars` (`/system/car`, `/system/parts`, `/localization/odom/global`; with `--views` and while the car is picked, the views' topics); while the car is picked, node `web_watch` (the listener's subscriptions above). Every one best-effort on 42 (the latched ones reliable on 61-80). **No publisher, no client, no rosout, no parameter services** there, with or without `--drive` (a ROS test, `test/test_web_guard.py`) | |
 
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
@@ -319,7 +321,9 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
   the e-stop (true), through panel-core's rules; with `--parts` it also calls
   `/system/swap_part`, only on a virtual car, never on the real one; its write routes
   refuse without their switch (`--drive`, `--parts`) and from another site's page; its page loads nothing from the internet
-  (tests check each).
+  (tests check each). On the other cars' domains (`--domains`) it only ever subscribes:
+  no publisher, client, rosout or parameter service, best-effort on 42, with or without
+  `--drive`; Drive and the Parts swaps only on the page's own car (a ROS test).
 - `debug_hud`'s clouds never go through the shared queue: a newest-only slot to the
   `cubes` thread, then a newest-only slot to the screen. Each is placed with the local
   EKF's pose at its own stamp. the costmap's cubes go the same way, through their own slots
@@ -349,6 +353,13 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 cd ros/hud/aav_hud && cargo test --locked -p hud-core -p map-core -p debug-core -p panel-core
 cd ros/hud/aav_hud && cargo test --locked -p web-app --no-default-features
 cd ros/hud/aav_hud && cargo test --locked -p views-wire
+```
+
+`aav_web`'s watch-only domains in ROS (the screens in the browser, step 2; colcon runs it
+through `test/test_web_guard.py`, on that run's own domain):
+
+```sh
+ROS_DOMAIN_ID=151 tools/ros.sh --local python3 -m pytest ros/hud/aav_hud/test/test_web_guard.py
 ```
 
 The nodes themselves, with ROS (after `pixi run build`; each on its own domain and topics;

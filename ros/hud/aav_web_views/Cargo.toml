@@ -57,8 +57,11 @@ webgl2 = ["bevy/webgl2"]
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Random numbers in the browser come from its crypto API (.cargo/config.toml sets the cfg).
 getrandom = { version = "0.3", features = ["wasm_js"] }
-# The page's own address, for /ws/views; the loader's aavStarted and aavFailed.
-web-sys = { version = "0.3", features = ["Window", "Location", "Document", "Element"] }
+# The page's own address, for the socket and its ?car=; the loader's aavStarted and
+# aavFailed; the parent page's car picker (postMessage) and the tab hidden or shown.
+web-sys = { version = "0.3", features = ["Window", "Location", "Document", "Element", "EventTarget", "MessageEvent"] }
+# The listeners' closures.
+wasm-bindgen = "0.2"
 # The time now, for the sun; calling the loader's functions.
 js-sys = "0.3"
 

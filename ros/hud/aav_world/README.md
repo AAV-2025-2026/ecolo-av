@@ -28,6 +28,7 @@ domain. It only watches: it sends nothing to any car.
 | Path | What it is |
 |---|---|
 | [`crates/world-core`](./crates/world-core/README.md) | the logic, no ROS, no Bevy: the car registry, the colours, the guard, pose extrapolation. Tested by `tools/test.sh` |
+| [`crates/world-ros`](./crates/world-ros/README.md) | a ROS context per domain from its `Plan` (no Bevy, no messages): `open_context`, `plan_node`, `qos`; shared with `aav_web --domains` |
 | [`crates/world-app`](./crates/world-app/README.md) | the Bevy window (binary `aav_world`); its `ros` feature joins the domains (`src/ros.rs`) |
 | `../aav_dev_window/crates/world-view` | the scene and the panels it draws with, shared with the developer window |
 

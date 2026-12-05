@@ -4,10 +4,11 @@
 # car's builds (the Pi, the Orin) never compile Bevy, and the Orin runs no graphics.
 #   world-core: the car registry, the colours, the guard, pose extrapolation (no ROS, no
 #               Bevy): cargo test -p world-core
+#   world-ros:  a ROS context per domain from its Plan (no Bevy): shared with aav_web
 #   world-app:  the Bevy window (binary `aav_world`); its `ros` feature joins each domain
 [workspace]
 resolver = "2"
-members = ["crates/world-core", "crates/world-app"]
+members = ["crates/world-core", "crates/world-ros", "crates/world-app"]
 
 [workspace.package]
 version = "0.1.0"

@@ -19,8 +19,8 @@
 //!
 //! On the real car's domain (42) every subscription is best-effort; on a virtual car's the
 //! two latched ones are reliable. Discovery: 42 SUBNET, 61-80 LOCALHOST, set per context
-//! (rcl reads `ROS_AUTOMATIC_DISCOVERY_RANGE` at each context's start, and Cyclone DDS
-//! makes one DDS domain per domain id, with that range: DQ5, measured 3 Dec).
+//! (world-ros: rcl reads `ROS_AUTOMATIC_DISCOVERY_RANGE` at each context's start, and
+//! Cyclone DDS makes one DDS domain per domain id, with that range: DQ5, measured 3 Dec).
 
 use std::{
     sync::{
@@ -53,7 +53,7 @@ use ros_env::simulation_interfaces::srv::{
 use ros_env::std_msgs::msg::Header;
 use world_core::{
     cars::{Announcement, Part},
-    guard::{self, Durability, Plan, Reliability},
+    guard::{self, Plan},
     others::{self, Order},
     pose::{Heard, Pose},
 };
@@ -73,60 +73,8 @@ const CUBE_SIZE: f64 = 0.25;
 const MAX_CUBES: usize = 100_000;
 /// The most a lidar scan is passed on a second: the window draws at most a few thousand.
 const LIDAR_GAP: Duration = Duration::from_millis(200);
-/// The environment variable rcl reads at each context's start.
-const RANGE: &str = "ROS_AUTOMATIC_DISCOVERY_RANGE";
-/// Static peers reach other computers whatever the range says (as `tools/ros.sh --local`).
-const PEERS: &str = "ROS_STATIC_PEERS";
-
-/// The environment is the process's: one context made at a time.
-static ENVIRONMENT: Mutex<()> = Mutex::new(());
-
-/// A context on the plan's domain, with the plan's discovery range. The range is put in the
-/// environment only while rcl starts the context, then put back as it was.
-pub fn open_context(plan: &Plan) -> Result<Context, RclrsError> {
-    let _one = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
-    let range = std::env::var_os(RANGE);
-    let peers = std::env::var_os(PEERS);
-    std::env::set_var(RANGE, plan.discovery.env_value());
-    if plan.discovery == guard::Discovery::Localhost {
-        std::env::remove_var(PEERS);
-    }
-    let context = Context::new(
-        std::iter::empty::<String>(),
-        InitOptions::new().with_domain_id(Some(usize::from(plan.domain))),
-    );
-    match range {
-        Some(value) => std::env::set_var(RANGE, value),
-        None => std::env::remove_var(RANGE),
-    }
-    if let Some(value) = peers {
-        std::env::set_var(PEERS, value);
-    }
-    context
-}
-
-/// The node, as the plan allows: rosout and parameter services as it says (off).
-pub fn plan_node(executor: &Executor, plan: &Plan) -> Result<Node, RclrsError> {
-    executor.create_node(
-        NodeOptions::new(NODE_NAME)
-            .use_global_arguments(false)
-            .enable_rosout(plan.rosout)
-            .start_parameter_services(plan.parameter_services),
-    )
-}
-
-/// A topic's QoS, from the plan. `None`: the plan has no such subscription.
-pub fn qos(plan: &Plan, topic: &str) -> Option<QoSProfile> {
-    let s = plan.subscriptions(true).find(|s| s.topic == topic)?;
-    let base = match s.durability {
-        Durability::TransientLocal => QoSProfile::topics_default().keep_last(1).transient_local(),
-        Durability::Volatile => QoSProfile::topics_default().keep_last(2).volatile(),
-    };
-    Some(match s.reliability {
-        Reliability::BestEffort => base.best_effort(),
-        Reliability::Reliable => base.reliable(),
-    })
-}
+/// A topic's QoS, from the plan (world-ros). `None`: the plan has no such subscription.
+pub use world_ros::qos;
 
 /// A subscription the plan has, or an error naming the topic.
 fn planned(plan: &Plan, topic: &str) -> Result<QoSProfile, String> {
@@ -422,9 +370,9 @@ struct Link {
 impl Link {
     fn start(plan: Plan, tx: SyncSender<(u8, News)>, mount: [f32; 3]) -> Result<Self, String> {
         let words = |e: RclrsError| format!("domain {}: {e}", plan.domain);
-        let context = open_context(&plan).map_err(words)?;
+        let context = world_ros::open_context(&plan).map_err(words)?;
         let mut executor = context.create_basic_executor();
-        let node = plan_node(&executor, &plan).map_err(words)?;
+        let node = world_ros::plan_node(&executor, &plan, NODE_NAME).map_err(words)?;
         let domain = plan.domain;
         let shared = Arc::new(Shared {
             domain,

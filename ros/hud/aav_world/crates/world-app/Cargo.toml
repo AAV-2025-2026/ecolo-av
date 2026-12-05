@@ -14,7 +14,7 @@ path = "src/main.rs"
 # Without ROS by default: --pretend builds on any computer, with nothing sourced.
 # `ros` needs a built workspace sourced (tools/world.sh does it).
 default = []
-ros = ["dep:rclrs", "dep:ros-env"]
+ros = ["dep:rclrs", "dep:ros-env", "dep:world-ros"]
 
 [dependencies]
 # No audio: "3d" and egui's render support are all it draws with, as the developer window.
@@ -23,6 +23,8 @@ bevy_egui = "0.43"
 # The developer window's scene and panels (the digital twin, step 4).
 world-view = { path = "../../../aav_dev_window/crates/world-view" }
 world-core = { path = "../world-core" }
+# A context per domain from its plan, shared with aav_web (no Bevy).
+world-ros = { path = "../world-ros", optional = true }
 debug-core = { path = "../../../aav_hud/crates/debug-core" }  # the voxels placed with a pose; clouds
 map-core = { path = "../../../aav_hud/crates/map-core" }      # Pose, Point
 rclrs = { version = "0.8", optional = true }

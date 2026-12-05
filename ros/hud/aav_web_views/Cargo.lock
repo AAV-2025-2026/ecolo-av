@@ -5813,6 +5813,7 @@ dependencies = [
  "js-sys",
  "sky-look",
  "views-wire",
+ "wasm-bindgen",
  "web-sys",
  "world-look",
  "world-view",

@@ -8,6 +8,7 @@
 //! | [`Frame::Plan`] | text `{"t":"plan","xy":[[x,y],...]}` |
 //! | [`Frame::Things`] | text `{"t":"things","list":[{"id","kind","x","y","l","w","yaw"}]}` |
 //! | [`Frame::Others`] | text `{"t":"others","list":[{"name","x","y","yaw"}]}`: the other virtual cars |
+//! | [`Frame::Car`] | text `{"t":"car","id","own","name","domain","kind","colour","car_file","fake_parts","heard_s","relayed_from"}`: which car this socket follows (`aav_web`'s `/ws/car/<id>`; one `/api/cars` row) |
 //! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian |
 //!
 //! Everything is in `map`: metres, radians, m/s.
@@ -161,6 +162,32 @@ pub struct Voxel {
     pub band: Band,
 }
 
+/// One car `aav_web` lists (`/api/cars`, and the `car` frame): the screens in the browser,
+/// section 7 (`docs/designs/2026-12-05_screens-in-the-browser.md`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Car {
+    /// Its id: the domain (`"61"`), or `"61@laptop"` for a relayed car (step 10).
+    pub id: String,
+    /// The page's own car (`aav_web`'s own domain): Drive and the Parts swaps only there.
+    pub own: bool,
+    /// Its `/system/car` name; "the real car" or "this page's car" while unheard.
+    pub name: String,
+    /// The domain it was heard on.
+    pub domain: u8,
+    /// `real` or `virtual`.
+    pub kind: String,
+    /// `#rrggbb`.
+    pub colour: String,
+    /// Its car file, as `/system/car` says; empty while unheard.
+    pub car_file: String,
+    /// A part on anything but real data.
+    pub fake_parts: bool,
+    /// Seconds since its `/system/car` or its pose was last heard; `None`: never.
+    pub heard_s: Option<f64>,
+    /// The laptop that relays it (step 10); `None`: heard on a domain `aav_web` joins.
+    pub relayed_from: Option<String>,
+}
+
 /// One frame of `/ws/views`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frame {
@@ -174,6 +201,8 @@ pub enum Frame {
     Voxels(Vec<Voxel>),
     /// The other virtual cars.
     Others(Others),
+    /// Which car the socket follows (`/ws/car/<id>`): first, then on change.
+    Car(Car),
 }
 
 /// A frame's kind: a new client gets the latest frame of each.
@@ -189,11 +218,14 @@ pub enum Kind {
     Voxels,
     /// [`Frame::Others`].
     Others,
+    /// [`Frame::Car`].
+    Car,
 }
 
 impl Kind {
     /// Every kind, in the order a new client gets them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::Car,
         Self::Pose,
         Self::Plan,
         Self::Things,
@@ -252,6 +284,7 @@ enum Text {
     Plan(Plan),
     Things(Things),
     Others(Others),
+    Car(Car),
 }
 
 impl Frame {
@@ -264,6 +297,7 @@ impl Frame {
             Self::Things(_) => Kind::Things,
             Self::Voxels(_) => Kind::Voxels,
             Self::Others(_) => Kind::Others,
+            Self::Car(_) => Kind::Car,
         }
     }
 
@@ -277,6 +311,7 @@ impl Frame {
             Self::Things(t) => text(&Text::Things(t.clone())),
             Self::Voxels(v) => Wire::Binary(voxels_to_bytes(v)),
             Self::Others(o) => text(&Text::Others(o.clone())),
+            Self::Car(c) => text(&Text::Car(c.clone())),
         }
     }
 
@@ -292,6 +327,7 @@ impl Frame {
             Text::Plan(p) => Self::Plan(p),
             Text::Things(t) => Self::Things(t),
             Text::Others(o) => Self::Others(o),
+            Text::Car(c) => Self::Car(c),
         })
     }
 
@@ -392,6 +428,33 @@ pub fn nearest_first(mut voxels: Vec<Voxel>, car: [f64; 2], max: usize) -> Vec<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_car_frame_is_an_api_cars_row() {
+        let car = Frame::Car(Car {
+            id: "61".into(),
+            own: false,
+            name: "mppi-1".into(),
+            domain: 61,
+            kind: "virtual".into(),
+            colour: "#e6194b".into(),
+            car_file: "virtual.yaml".into(),
+            fake_parts: true,
+            heard_s: Some(0.5),
+            relayed_from: None,
+        });
+        let Wire::Text(text) = car.to_wire() else {
+            panic!("the car is text");
+        };
+        assert!(text.starts_with(r#"{"t":"car","id":"61","own":false,"name":"mppi-1""#));
+        assert!(text.ends_with(r#""heard_s":0.5,"relayed_from":null}"#));
+        assert_eq!(Frame::from_text(&text), Ok(car));
+        assert_eq!(
+            Kind::ALL[0],
+            Kind::Car,
+            "a new client hears which car first"
+        );
+    }
 
     #[test]
     fn the_text_frames_are_the_designs() {

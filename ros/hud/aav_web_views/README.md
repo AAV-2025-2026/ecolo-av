@@ -87,7 +87,7 @@ Bevy's shaders untouched.
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
 | `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen |
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader (a panic, or a GPU error: Bevy's own answer is to quit quietly); the frame counter (the status line, `#measure`, the wasm heap's MB); a Bevy text label and a small egui panel |
-| `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: `/ws/views` (`ewebsock`) and the files; tries again every 2 s |
+| `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: the car's frames on `/ws/car/<id>` for the page's `?car=<id>` (else `/ws/views`, the server's own car) (`ewebsock`) and the files; tries again every 2 s. The page around it (`aav_web`'s car picker) sends `{"car":"62"}` by `postMessage` (same origin only): it switches the socket with no reload, and the views forget the last car's frames (`world-view`'s `car` frame). While the browser's tab is hidden the socket is closed (the screens in the browser, R2) |
 | `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
 | `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader; `wgslForWebKit` for Safari), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
@@ -113,7 +113,7 @@ Bevy's shaders untouched.
   colcon and the Orin never compile Bevy. The Orin only serves files, never compresses them.
 - **One GPU API a build**: Bevy compiles WebGL2's layouts out when `webgpu` is on, so the
   `webgpu` (default) and `webgl2` features never go together.
-- **Read only**: it sends nothing on `/ws/views`; `aav_web` ignores anything it gets.
+- **Read only**: it sends nothing on its socket; `aav_web` ignores anything it gets.
 - **No threads, no files**: `world-view`'s `web` feature (no rclrs, no file reads, no
   `rayon`); no `SharedArrayBuffer`, so no special page headers.
 - **Nothing from the internet**; no build's file name is fixed in the page (the manifest

@@ -15,7 +15,8 @@
 # What opens:
 #   the world sim (a window)            every car on the campus; Attach rides with one
 #   http://127.0.0.1:8781, :8782...     each car's page: Car, Hops, ROS, Nodes, Parts, Drive
-#   http://127.0.0.1:8790/views/        the views in the browser (Bevy, WebGL2), car 1's
+#   http://127.0.0.1:8790/#views        one page for every car: the car picker at the top,
+#                                       the views in the browser (Bevy) and every tab follow it
 #
 # The first time it builds the browser views (pixi run web-views, 1-4 min) and the world
 # sim (2-5 min). Needs pixi run build first. Every car stays on this computer
@@ -164,9 +165,11 @@ echo "twin-demo: the world sim (a window), domains $domains: these cars only, no
 tools/world.sh --domains "$domains" > "$folder/world.log" 2>&1 &
 pids+=($!)
 
-echo "twin-demo: the views on http://127.0.0.1:$views_port/views/ (car 1, domain $first_domain)"
+echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (its own: car 1, domain $first_domain; the picker: $domains)"
+# Its own domain is car 1's; the others joined watch only (--domains): the car picker lists
+# every car, and the views and the tabs follow the one picked.
 ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
-  --bind 127.0.0.1 --port "$views_port" --profile virtual \
+  --bind 127.0.0.1 --port "$views_port" --profile virtual --domains "$domains" \
   --views "$dist" --views-assets maps/campus > "$folder/views.log" 2>&1 &
 pids+=($!)
 sleep 4
@@ -175,9 +178,9 @@ pages=$(grep ' on domain ' "$folder/virtualcars.log" | sed -E 's|.*(http://127.0
 if [ -z "${AAV_NO_OPEN:-}" ] && command -v open > /dev/null; then
   # The views last, so theirs is the tab in front: a tab behind draws nothing (5 Dec).
   # shellcheck disable=SC2086  # one page a word
-  open $pages "http://127.0.0.1:$views_port/views/"
+  open $pages "http://127.0.0.1:$views_port/#views"
 else
-  echo "twin-demo: open http://127.0.0.1:$views_port/views/ and each car's page in a browser:" $pages
+  echo "twin-demo: open http://127.0.0.1:$views_port/#views (every car: the picker at the top) and each car's own page in a browser:" $pages
 fi
 if [ -n "$once" ]; then
   echo "twin-demo: running. The cars drive to their goal spots; Ctrl-C stops everything."

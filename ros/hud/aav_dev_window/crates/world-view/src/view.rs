@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use camera_core::SimWorld;
 use serde::Deserialize;
-use views_wire::{Frame, Other, Pose, Thing, Voxel};
+use views_wire::{Car, Frame, Other, Pose, Thing, Voxel};
 
 use crate::loading::{self, Group, Progress};
 use crate::{lanes, map_look};
@@ -244,6 +244,9 @@ pub struct Changes {
 pub struct ViewModel {
     /// The car's last pose, and when it came (the feed's seconds).
     pub car: Option<(Pose, f64)>,
+    /// Which car the feed follows (`aav_web`'s `car` frame; the screens in the browser,
+    /// step 2): its name, colour, kind and domain. `None` from an older `aav_web`.
+    pub selected: Option<Car>,
     /// `/plan`, a point every 0.5 m.
     pub plan: Vec<[f64; 2]>,
     /// The things near the car.
@@ -323,11 +326,34 @@ impl ViewModel {
                         self.changes.voxels += 1;
                     }
                     Frame::Others(o) => self.others = o.list,
+                    Frame::Car(c) => self.follow(c),
                 }
             }
             ViewNews::Link(link) => self.link = link,
             ViewNews::File { path, bytes } => self.file(&path, bytes),
         }
+    }
+
+    /// A `car` frame: another car than the one followed so far forgets that car's pose,
+    /// plan, things, cubes and others (the map's files stay: they are the campus's).
+    fn follow(&mut self, car: Car) {
+        let switched = self.selected.as_ref().is_some_and(|old| old.id != car.id);
+        if switched {
+            self.forget_car();
+        }
+        self.selected = Some(car);
+    }
+
+    /// Forgets what the followed car sent: before another car's frames come.
+    pub fn forget_car(&mut self) {
+        self.car = None;
+        self.plan.clear();
+        self.things.clear();
+        self.others.clear();
+        self.voxels.clear();
+        self.changes.plan += 1;
+        self.changes.things += 1;
+        self.changes.voxels += 1;
     }
 
     fn file(&mut self, path: &str, bytes: Result<Vec<u8>, String>) {
@@ -745,6 +771,50 @@ impl ViewFeed for Recorded {
 #[cfg(test)]
 mod tests {
     use views_wire::{Band, Others, Plan, Things};
+
+    fn car_frame(id: &str) -> Frame {
+        Frame::Car(Car {
+            id: id.into(),
+            own: false,
+            name: format!("car {id}"),
+            domain: id.parse().unwrap_or(0),
+            kind: "virtual".into(),
+            colour: "#e6194b".into(),
+            car_file: String::new(),
+            fake_parts: true,
+            heard_s: Some(0.1),
+            relayed_from: None,
+        })
+    }
+
+    #[test]
+    fn another_car_forgets_the_last_ones_frames() {
+        let mut model = ViewModel::default();
+        let pose = Pose {
+            x: 1.0,
+            y: 2.0,
+            yaw: 0.0,
+            v: 0.0,
+            stamp: 1.0,
+        };
+        model.apply(ViewNews::Frame(car_frame("61")), 0.0);
+        model.apply(ViewNews::Frame(Frame::Pose(pose)), 0.0);
+        model.apply(
+            ViewNews::Frame(Frame::Plan(Plan {
+                xy: vec![[0.0, 0.0], [1.0, 0.0]],
+            })),
+            0.0,
+        );
+        // The same car again (a reconnect): kept.
+        model.apply(ViewNews::Frame(car_frame("61")), 0.1);
+        assert!(model.car.is_some() && !model.plan.is_empty());
+        // Another car: forgotten until its own frames come.
+        let plans = model.changes.plan;
+        model.apply(ViewNews::Frame(car_frame("62")), 0.2);
+        assert!(model.car.is_none() && model.plan.is_empty());
+        assert!(model.changes.plan > plans, "the plan is drawn again");
+        assert_eq!(model.selected.as_ref().map(|c| c.id.as_str()), Some("62"));
+    }
 
     use crate::lanes::LaneLook;
 

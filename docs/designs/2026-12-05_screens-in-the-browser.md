@@ -1,7 +1,8 @@
 # Every debug screen in the browser
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed; revised 4 Dec after its review; R6, R10 and M12 settled 5 Dec (step 1)
+* **Status:** Proposed; revised 4 Dec after its review; R6, R10 and M12 settled 5 Dec (step 1);
+  R1, R2, R7, R8, R9 and R14 settled 5 Dec (step 2)
   ([2026-12-05_screens-in-the-browser_review.md](2026-12-05_screens-in-the-browser_review.md))
 * **Date:** 2026-12-05
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (twin step 8, the views in a browser),
@@ -22,7 +23,7 @@ a laptop. The browser draws. The Orin only serves files and data.
   ┌───────────────────────────────────┐                 ┌──────────────────────────────────┐
   │ /views/      the app (2 builds)   │ ─ HTTP(S) ────▶ │ top bar: [the real car (42) ▼]   │
   │ /maps/       chunk files          │ ─ HTTP(S) ────▶ │ tabs: CAR HOPS ROS Parts Views   │
-  │ /ws/car/<d>  one car's live data  │ ─ WebSocket ──▶ │  Views tab = the app:            │
+  │ /ws/car/<id> one car's live data  │ ─ WebSocket ──▶ │  Views tab = the app:            │
   │ /api/cars    the cars it hears    │                 │   WORLD DEVELOPER EDITOR TESTS   │
   │ ROS: its own domain (+ --domains) │                 │   WebGPU (pretty) or WebGL2      │
   └───────────────────────────────────┘                 └──────────────────────────────────┘
@@ -85,6 +86,7 @@ CUJ = a user journey below; DQ = a design question below; HUD = the in-car scree
 | **manifest** | `/views/manifest.json`: the build's file names, with their hashes |
 | **secure context** | a page on HTTPS or on `localhost`: the only pages browsers give WebGPU |
 | **car selector** | the top bar's list of the cars `aav_web` hears; default the real car |
+| **car id** | how a page names a car (R1): its domain (`42`, `61`) for a car on a domain this `aav_web` joins; `61@<laptop>` for one relayed from a laptop (step 10) |
 | **selected** | the car the screens follow: its pose, plan and things flow |
 | **attached** | the selected car's heavy streams flow too: lidar, cameras, info pages |
 | **focus** | the point the chunk streamer loads round: the attached car, or the ground point at the view's centre |
@@ -121,7 +123,7 @@ Twin step 8's one canvas and three viewports become the four screens on the same
 | G4 | **A car selector on every screen** | default the real car (42); virtual cars listed where heard; from a choice in the selector to the new car's first pose drawn: under 2 s | 7 | step 2 |
 | G5 | **Chunks stream as you move** | flying at 30 m/s over the campus, no chunk within 200 m of the focus is missing for more than 2 s | 2 | step 3 |
 | G6 | **Edit the twin and save** | today's edits (Align, Delete, Label); then a lane line's type, a lanelet's direction and centre line, stop lines, stop signs, objects, test areas: saved as a new folder | 3 | steps 7, 8 |
-| G7 | **Nothing gets less safe** | the new screens add no writer on 42 (no publisher, client, rosout or parameter service in any new context); `--drive` unchanged; no edit reaches a running car | 1 | steps 2, 7 |
+| G7 | **Nothing gets less safe** | without `--developer`, the new screens add no writer in any new context, and never one on 42 with it (no publisher, client, rosout or parameter service: R14); `--drive` and `--parts` unchanged; no edit reaches a running car | 1 | steps 2, 7 |
 
 ## Non-goals
 
@@ -386,26 +388,63 @@ code:** a screen fetches its chunks, street tiles or ladder state only when open
 
 ### 6. The car selector, the domains, the relay
 
-**Where the choice lives:** the page's URL holds it as `?car=42` (the hash stays the tab:
-`#views`). The page sets the Views iframe's `src` to `/views/?car=42`; on a change it sends the
-iframe `{"car":61}` by `postMessage` (same origin checked) and the app switches without reloading.
+**Where the choice lives:** the page's URL holds the car's **id** as `?car=42` (the hash stays
+the tab: `#views`). The page sets the Views iframe's `src` to `/views/?car=42`; on a change it
+sends the iframe `{"car":"61"}` by `postMessage` (same origin checked) and the app switches
+without reloading.
+
+**A car's id (R1, settled 5 Dec):** a domain alone can't name a relayed car (two laptops
+may both run 61, and the Orin joins neither). So every place that names a car (`?car=`,
+`postMessage`, `/ws/car/<id>`, `/api/snapshot?car=`, step 5's `/api/car/<id>/...`) takes an id:
+
+| Car | Id | Example |
+|---|---|---|
+| on a domain this `aav_web` joins (its own, or `--domains`) | the domain | `42`, `61`, `140` |
+| relayed from a laptop (step 10) | domain `@` the laptop's name | `61@bens-mbp` |
+
+Ids are this server's: the same laptop's `61` is `61` on its own page and `61@bens-mbp` on the
+Orin's. A relayed car is never on a domain the server joins, so the two kinds can't clash.
 
 **Selected and attached:**
 
 | State | How | Socket | Frames (section 7) | ROS on that domain |
 |---|---|---|---|---|
 | listed | heard on a domain `aav_web` joins | none | none | `/system/car`, `/system/parts`, the pose (always) |
-| selected | chosen in the top bar | `/ws/car/<d>` open | `car`, `parts`, `pose`, `plan`, `things`, `maps` | + `/plan`, `/world/things` |
+| selected | chosen in the top bar | `/ws/car/<id>` open | `car`, `parts`, `pose`, `plan`, `things`, `maps` | + `/plan`, `/world/things`, the other tabs' topics (the panel's listener) |
+| relayed (step 10) | a laptop's relay | `/ws/car/<id>` open | `car`, `pose` only | none: no ROS; **Attach** greyed |
 | attached | **Attach** pressed | the same, after `attach` | + `voxels`, `lidar`, `camera`, `update` | + the voxels, lidar, the asked cameras, the info pages' topics |
 
 * One subscription per topic, shared by every browser; dropped 5 s after the last one leaves.
-* A hidden tab (`visibilitychange`) sends `detach`; shown again, `attach`.
+* **A hidden tab (R2, settled 5 Dec):** the app closes its socket on `visibilitychange`
+  (hidden), and the page stops asking for `/api/snapshot`; shown again, the socket opens
+  again and its first frames are the latest of each, as on a new selection. So a hidden tab
+  costs nothing, not even `pose` (section 11). `detach` stays for the Attach button.
+* **The other tabs follow the car too** (Ben, 5 Dec, step 2's brief: "every tab follows the
+  selected car"): CAR, HOPS, NODES, ROS and Parts read `/api/snapshot?car=<id>`, made from
+  that car's domain by a watch-only copy of the page's own listener (panel-feed). On another
+  car than the page's own they are read only: no Drive, no Parts swaps, and the server
+  refuses a `POST /api/drive` or `/api/parts` that names another car.
+* A domain's selected-only subscriptions start at the first ask (a socket, or a snapshot)
+  and are dropped 10 s after the last; the pose and `/system/car` stay (listed).
 * G4's 2 s: from the choice to the new car's first pose drawn. The pose is already heard on
   every listed domain, so there is no DDS discovery to wait for.
 
 **The registry:** world-core's `cars::Registry`, by path, inside `aav_web`. `Car` keeps no
-last-heard time, so `aav_web` keeps one beside it (`heard_s`). Domain 42 is always listed, even
-unheard ("the real car: not heard"): new code in `aav_web`, not in `Registry`.
+last-heard time, so `aav_web` keeps one beside it (`heard_s`). Domain 42 is always listed when
+it is joined, even unheard ("the real car: not heard"): new code in `aav_web`, not in `Registry`.
+
+**The page's own car (R7, settled 5 Dec):** always listed, first after the real car, whatever
+its domain, heard or not ("this page's car (domain 140): not heard"). `Registry::hear_own_car`
+keeps the domain rule on 42 and 61-80 and takes either kind on any other domain (a test run's
+94, 117, 140...), as long as the car says the domain it was heard on. Who feeds the registry:
+
+| Domain | Node (`/system/car`, `/system/parts`) | The pose (`heard_s`) |
+|---|---|---|
+| its own | `web_parts` (`parts_ros.rs`), as today | `web_views` (`views_ros.rs`), only with `--views` |
+| each other | `web_cars` (`cars_ros.rs`), watch only | the same node |
+
+`/api/cars` doesn't need `--views`; without it the own car's `heard_s` is from `/system/car`
+alone (said again every 2 s).
 
 **Domains (decided 4 Dec):**
 
@@ -420,11 +459,13 @@ unheard ("the real car: not heard"): new code in `aav_web`, not in `Registry`.
 
 * **`Plan::watch_only(domain)`** (new, world-core): today's plan without the virtual car's
   `spawn_entity` and `set_entity_state` clients and `/vehicle/sim/truth`; each subscription
-  marked `Always`, `Selected` or `Attached` (today's `attached_only` becomes this).
+  marked `Always`, `Selected` or `Attached` (today's `attached_only` becomes this). The panel's
+  listener in that context (the other tabs) follows the same rules: no publisher or timer that
+  sends, rosout and parameter services off, every subscription best-effort on 42.
 * **Contexts are opened before tokio starts**, one at a time: `open_context` sets discovery
   variables in the process's environment (`world-ros`, moved from `world-app`).
-* The HTML tabs (CAR, HOPS, ROS, Parts) keep showing the process's own domain, labelled
-  "this page's car: domain N". Making them follow the selector is a Future Improvement.
+* The HTML tabs (CAR, HOPS, NODES, ROS, Parts) follow the selector (above); the Drive tab and
+  the Parts swaps stay on the page's own car, labelled "this page's car: domain N".
 
 **What each server lists:**
 
@@ -457,11 +498,12 @@ claiming domain 42 or kind real is refused; a car goes 5 s after its last frame.
 |---|---|---|
 | `GET /views/`, `/views/manifest.json` | the app (section 1) | 1 |
 | `GET /api/cars` | the cars it hears (below) | 2 |
-| `WS /ws/car/<domain>` | one car's frames; takes `attach`, `detach`, `cameras` | 2, 4 |
-| `WS /ws/views` | today's frames, own domain; kept until the app moves to `/ws/car/<d>`, then removed | 4 |
+| `WS /ws/car/<id>` | one car's frames ([car id](#6-the-car-selector-the-domains-the-relay)); takes `attach`, `detach`, `cameras` | 2, 4 |
+| `GET /api/snapshot?car=<id>` | the other tabs' JSON for that car (no `car`: the page's own) | 2 |
+| `WS /ws/views` | today's frames, own domain; kept until the app moves to `/ws/car/<id>`, then removed | 4 |
 | `GET /api/maps` | `[{"map":"campus","rev":"1733300000-48213","layers":["fine","coarse","ndt","lanes","stops","objects","scene"]}]` | 3 |
 | `GET /maps/<map>/chunks/<layer>/<i>_<j>.<ext>?rev=<rev>` | a chunk file; `immutable` (the `rev` changes the address) | 3 |
-| `POST /api/car/<domain>/goal`, `/estop`, `/cancel` | DEVELOPER's commands: virtual cars, `--developer` only | 5 |
+| `POST /api/car/<id>/goal`, `/estop`, `/cancel` | DEVELOPER's commands: virtual cars, `--developer` only | 5 |
 | `/api/edit/...` | the editor (section 10) | 7 |
 | `GET /tiles/<z>/<x>/<y>.json` | street lines for EDITOR's background, from `--streets FILE.pmtiles` | 7 |
 | `GET /api/ladder`, `POST /api/ladder/run`, `/stop` | TESTS (step 9) | 9 |
@@ -469,10 +511,14 @@ claiming domain 42 or kind real is refused; a car goes 5 s after its last frame.
 
 `rev` = `chunks.yaml`'s modified time and size (`<seconds>-<bytes>`), checked every 10 s.
 
-**`/api/cars`:** a JSON array, one object a car:
+**`/api/cars`:** a JSON array, one object a car, the real car first, then the page's own car,
+then the rest by domain:
 
 | Field | Type | From |
 |---|---|---|
+| `id` | string | the car's id (section 6) |
+| `own` | bool | the page's own car (its `ROS_DOMAIN_ID`): Drive and Parts swaps only there |
+| `default` | bool | the car a page without `?car=` opens on: the real car if heard, else the page's own (`/api/cars` only, not the `car` frame) |
 | `name` | string | `/system/car` (`Announcement::name`); "the real car" for an unheard 42 |
 | `domain` | number | the domain heard on |
 | `kind` | `"real"` or `"virtual"` | `Kind::word` |
@@ -487,7 +533,7 @@ start with a kind byte, little-endian. Everything in `map`: metres, radians, sec
 
 | Frame | Kind | Fields | Rate | When |
 |---|---|---|---|---|
-| `car` | text | `{"t":"car", …}`: the `/api/cars` fields | first, then on change | selected |
+| `car` | text | `{"t":"car", …}`: the `/api/cars` fields (step 2) | first, then on change | selected |
 | `parts` | text | `{"t":"parts","list":[{"slot","part","source"}]}` (world-core's `Part`) | first, then on change | selected |
 | `pose` | text (today) | `x, y, yaw, v, stamp` | ≤ 10 Hz | selected |
 | `plan` | text (today) | `xy` | on change | selected |
@@ -515,7 +561,13 @@ start with a kind byte, little-endian. Everything in `map`: metres, radians, sec
 The real car's previews come at `preview_period` (1 s). Faster is a change to the car's
 config, measured first (step 4). The camera Pi's WebRTC page stays for people; the app doesn't use it.
 
-**From the browser** on `/ws/car/<d>` (text, at most 10 a second; anything else is ignored and logged):
+**Which step sends which frame (R9, settled 5 Dec):** step 2 adds only `car` to
+`views-wire`, the selection's summary; on `/ws/car/<id>` it sends `car` and today's frames
+(`pose`, `plan`, `things`, `others`, and `voxels` while selected, as `/ws/views` does today).
+`maps` starts in step 3; `parts`, `lidar`, `camera`, `update` and Attach in step 4 (then
+`voxels` moves behind Attach).
+
+**From the browser** on `/ws/car/<id>` (text, at most 10 a second; anything else is ignored and logged):
 
 | Message | Does |
 |---|---|
@@ -539,6 +591,16 @@ first, then `car` and `pose` frames as above, each with a `"domain"` field.
 * The command rule moves into world-core: `guard::may_command(car, developer)`. `dev_window`'s
   `may_command` (`src/ros.rs`) and `aav_web` both use it. `Plan::developer(domain)` adds the goal
   and e-stop publishers and the cancel client; `check()` refuses it on 42.
+* **The rule changes (R14, settled 5 Dec), and says so:**
+
+| | Today (`dev_window`'s `may_command`) | From step 5 (`guard::may_command`) |
+|---|---|---|
+| asks | `--developer`, and the car's ROS on this computer | `--developer`, **and** a virtual car (never 42), **and** every part in `/system/parts` SIM |
+| where the writers live | the developer window's own node | a `Plan::developer` context, made only with `--developer`; on `aav_web`'s own domain a node `web_developer` in its own context, with the same plan's writers |
+
+  Stricter than today: a virtual car with one REAL part (a bench part, replayed data) gets no
+  goal. G7 and step 2's guard test say "without `--developer`": that test makes no
+  `Plan::developer`, and it checks the whole process's new contexts.
 * **Host allowlist (new, every request):** `Host` must be `localhost`, this computer's name
   (the `gethostname` crate) or `<name>.local`, an IP address, or a `--host NAME` (the Orin's
   launch adds `aav-orin`). This stops DNS rebinding, which needs a name the attacker controls:
@@ -665,7 +727,7 @@ A lanelet's edit rewrites every `lanes/<i>_<j>.osm` it touches, and `lanes.osm`.
 | Browser, WebGL2 | at least 30 fps | the same | 0, 6 |
 | Browser tab memory | under 1.5 GB | Chrome's task manager after CUJ 2's flight 3 times | 3 |
 | WiFi, one attached browser | under 1.5 MB/s | the browser's network panel: bytes over 60 s attached, ÷ 60 | 4 |
-| WiFi, a hidden tab | nothing but `pose` | the same, tab hidden | 4 |
+| WiFi, a hidden tab | nothing: its socket closed, no snapshot asked (R2) | the same, tab hidden | 2, 4 |
 | First load | no limit (DQ2); CI warns above 15 MB brotli | the network panel's load time, cable to the Orin, cache off | 0, CI |
 
 * The lidar subscription is best-effort keep-last-1; a cloud less than 200 ms after the last one
@@ -1038,6 +1100,46 @@ Bevy's shaders untouched. `?gl=webgpu` and a tab's remembered WebGPU get the sam
 Checked off screen in WebKit (Safari's engine) and headless Chrome on Ben's M4 Max;
 pictures `~/aav-tests/2026-12-safari-webgpu/`. Safari on screen: Ben's eyes.
 
+### Built in step 2: the car picker (5 Dec, later)
+
+Ben, 5 Dec: one page lists every car; the views and **every tab** follow the car picked.
+
+```text
+  aav_web (its own domain: car 1's, 61)       browser: the page
+  ├── web, web_parts, web_views (as before)   ┌ [mppi_lag-1 (61, virtual) ▼] ─────────────┐
+  └── --domains 61,62: per domain, watch only │ Car Hops Nodes ROS Drive Parts Views       │
+      ├── web_cars   (always: car, parts, pose)│  /api/snapshot?car=62  (every tab)        │
+      └── web_watch + the views' topics        │  /ws/car/62            (the Views tab)    │
+          (only while a browser picks it)      └────────────────────────────────────────────┘
+```
+
+| Part | What it does |
+|---|---|
+| the picker | the page's top bar: name, colour, domain, real or virtual, "this page's", "not heard"; `/api/cars` every 2 s; `?car=<id>` in the address; a line under the bar while watching another car |
+| the default | the real car (42) if joined and heard, else the page's own car (`/api/cars`'s `default`) |
+| the views | the iframe gets `?car=<id>`; a new pick goes by `postMessage`; the app's socket moves to `/ws/car/<id>` with no reload, and a `car` frame naming another car forgets the last car's pose, plan, things and cubes |
+| the other tabs | `/api/snapshot?car=<id>`: a watch-only copy of the page's own listener on that domain, started at the first ask, dropped 10 s after the last |
+| writes | Drive and the Parts swaps only on the page's own car: their buttons off, and a `POST` naming another car gets 403 |
+| a hidden tab | its socket closed, no snapshot asked (R2) |
+
+**Checked 5 Dec**, `AAV_NO_OPEN=1 pixi run twin-demo --cars 2` on Ben's M4 Max (cars on 61 and
+62; the page `aav_web --domains 61,62` on 61), headless Chrome (Playwright), WebGPU:
+
+| Check | Seen |
+|---|---|
+| `/api/cars` | both cars, each its name, colour, kind, domain, `heard_s`; 61 `own` and `default` |
+| the picker opens on | 61, this page's own (no real car on this network); `?car=61` written in the address |
+| pick 62, then 61 (G4: choice to the new car's pose on the views' status line) | 0.15 s, 0.36 s (the line is redrawn every 0.5 s) |
+| every tab follows | CAR, HOPS, NODES, Parts and the views show 62's own data (its parts, its position); 61's again after |
+| writes on another car | Drive's buttons all off and Parts without swaps on 62; `POST /api/drive?...&car=62` 403 |
+| domain 62, while picked: `ros2 node info /web_cars`, `/web_watch` | subscribers only: **no publisher, no service server or client**, no `/rosout` |
+| the guard test in ROS (`test_web_guard.py`, colcon) | pass: no publisher, service or client; every subscription best-effort; a pose there in its frames within 2 s |
+| console | no errors but three 404s for building chunks the campus has none of (`chunks/objects/`), as before |
+
+Not checked yet: the Orin (its page lists only 42: `test_car_launch.py` checks the flag); a
+hidden tab's socket in a real browser (headless pages are never hidden); Safari on screen;
+four cars. Pictures: `~/aav-tests/2026-12-screens-2/` (`OPEN-ME.md`).
+
 ## Alternatives Considered
 
 | Option | Why not |
@@ -1085,7 +1187,6 @@ pictures `~/aav-tests/2026-12-safari-webgpu/`. Safari on screen: Ben's eyes.
 * The campus's pictures as KTX2 (zstd) and its meshes in step 3's binary layout: today's
   first load is about 24 MB gzipped (OBJ text and PNG); bumps (33 MB more) only with `#bumps`.
 * The campus's stop signs (`model://stop_sign`, not under `maps/campus`).
-* The HTML tabs (CAR, HOPS, ROS, Parts) following the selector.
 * Warning when the attached car's map folder isn't the one served.
 * Gaussian splats of the campus (`bevy_gaussian_splatting`, WebGL2 and WebGPU).
 * Editing the costmap and NDT layers' cells by hand in the browser.
@@ -1162,12 +1263,19 @@ unchanged; `cargo test -p web-app --no-default-features views` (`.br` sent when 
 | File | Change |
 |---|---|
 | `ros/hud/aav_world/crates/world-core/src/guard.rs` | `Plan::watch_only`; `When` (`Always`, `Selected`, `Attached`) replaces `attached_only` |
-| `ros/hud/aav_world/crates/world-ros/` (new) | `open_context`, `plan_node`, `qos`, `parse_domains`, from `world-app`; `world-app` uses it |
-| `ros/hud/aav_hud/crates/web-app/src/cars.rs` (new, no ROS) | the registry wrapper: `heard_s`, 42 always listed, the `/api/cars` JSON, the per-domain hubs |
-| `ros/hud/aav_hud/crates/web-app/src/cars_ros.rs` (new) | one watch-only context per other domain, opened before tokio starts |
-| `ros/hud/aav_hud/crates/web-app/src/main.rs` | `--domains`; `/api/cars`; `/ws/car/<d>` |
-| `ros/hud/aav_hud/crates/web-app/web/index.html` | the top bar, `?car=`, the iframe's `src`, `postMessage` |
-| `ros/hud/aav_web_views/src/ws_feed.rs` | reads `?car=`; listens for the parent's message; reconnects to `/ws/car/<d>` |
+| `ros/hud/aav_world/crates/world-core/src/cars.rs` | `Registry::hear_own_car` (R7); `guard::parse_domains` (from `world-app`, no ROS) |
+| `ros/hud/aav_world/crates/world-ros/` (new) | `open_context`, `plan_node`, `qos`, from `world-app`; `world-app` uses it |
+| `ros/hud/aav_hud/crates/panel-feed/src/ros.rs` | `RosSource::watch_only(context, ...)`: the listener in a given context, rosout and parameter services off, best-effort (the latched topics reliable only on a virtual car) |
+| `ros/hud/aav_hud/crates/views-wire/src/lib.rs` | the `car` frame (R9) |
+| `ros/hud/aav_hud/crates/web-app/src/cars.rs` (new, no ROS) | car ids; the registry wrapper: `heard_s`, 42 and the own car always listed, the order, the `/api/cars` JSON |
+| `ros/hud/aav_hud/crates/web-app/src/cars_ros.rs` (new) | one watch-only context per other domain, opened before tokio starts; its node `web_cars`; on demand its views and the panel's listener; the guard test |
+| `ros/hud/aav_hud/crates/web-app/src/main.rs` | `--domains`; `/api/cars`; `/ws/car/<id>`; `/api/snapshot?car=`; writes refused for another car |
+| `ros/hud/aav_hud/crates/web-app/src/views_ros.rs`, `parts_ros.rs` | their subscriptions shared with `cars_ros`; the own car's `/system/car` and pose into the registry |
+| `ros/hud/aav_hud/crates/web-app/web/index.html` | the top bar, `?car=`, the iframe's `src`, `postMessage`; every tab from `/api/snapshot?car=` |
+| `ros/hud/aav_web_views/src/ws_feed.rs` | reads `?car=`; listens for the parent's message; reconnects to `/ws/car/<id>`; closes while hidden (R2) |
+| `ros/hud/aav_dev_window/crates/world-view/src/view.rs` | a `car` frame naming another car forgets the last car's pose, plan, things, cubes |
+| `ros/hud/aav_hud/test/test_web_guard.py` (new), `CMakeLists.txt` | colcon runs the guard test (R8) |
+| `tools/twin_demo.sh` | its page joins every car's domain (`--domains`) and opens the page's Views tab |
 | `ros/hud/aav_hud/launch/web.launch.py` | `domains:=` (empty: its own domain) |
 | `ros/bringup/aav_bringup/launch/car.launch.py` | passes `domains='42'` |
 | `ros/bringup/aav_bringup/test/test_car_launch.py` | the car's `aav_web` gets `--domains 42`, never 61-80 |
@@ -1176,10 +1284,17 @@ unchanged; `cargo test -p web-app --no-default-features views` (`.br` sent when 
 * `cargo test -p world-core` (`watch_only` has no writer; `check` refuses one on 42);
 * `cargo test -p web-app --no-default-features cars` (default own domain; 42 listed unheard;
   the `/api/cars` fields; a car on 61 with its colour);
-* `ros/hud/aav_hud/crates/web-app/tests/real_car_guard.rs` (feature `ros`, run by `colcon test`):
-  on test domains with each kind's rules (`Plan::for_kind`, as world-core's tests do), the
-  process's new contexts have no publisher, client, rosout or parameter service, with and
-  without `--drive`; a switch between two test cars draws the new pose in under 2 s.
+* the guard test (R8, settled 5 Dec): `web-app` keeps no `[lib]`; the test is a unit test of
+  the binary, `cars_ros::tests` (`#[cfg(all(test, feature = "ros"))]`, so it reaches the
+  modules), run by `colcon test` through `ros/hud/aav_hud/test/test_web_guard.py`
+  (`ament_add_pytest_test`): `cargo test --release --locked -p web-app --bin aav_web
+  watch_only_guard` on the pytest run's own domain (`aav_ros_domain`), `LOCALHOST`. It opens a
+  watch-only context with the real car's rules on that test domain
+  (`Plan::watch_only_for_kind(Kind::Real, ...)`), selects it (the views and the panel's
+  listener start), and checks: no publisher, no service, every subscription best-effort; a
+  pose published there reaches the car's frames within 2 s. `--drive` can't reach a
+  watch-only context: `cars_ros` takes no such switch (the type says so). By hand:
+  `ROS_DOMAIN_ID=151 tools/ros.sh --local python3 -m pytest ros/hud/aav_hud/test/test_web_guard.py`.
 
 **Proves:** G4, G7 (domains). **Check:** CUJ 7 on a laptop; the Orin's page lists only 42.
 

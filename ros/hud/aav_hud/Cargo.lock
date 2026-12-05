@@ -2456,6 +2456,8 @@ dependencies = [
  "tower",
  "tower-http",
  "views-wire",
+ "world-core",
+ "world-ros",
 ]
 
 [[package]]
@@ -2582,6 +2584,18 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "world-core"
+version = "0.1.0"
+
+[[package]]
+name = "world-ros"
+version = "0.1.0"
+dependencies = [
+ "rclrs",
+ "world-core",
+]
 
 [[package]]
 name = "zerocopy"

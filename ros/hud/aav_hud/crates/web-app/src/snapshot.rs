@@ -56,6 +56,19 @@ pub struct WithDrive {
     pub drive: crate::drive::DriveView,
     /// The Parts tab.
     pub parts: crate::parts::PartsView,
+    /// Which car this is (the car picker; the screens in the browser, step 2).
+    pub car: PageCar,
+}
+
+/// Which car a snapshot is of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PageCar {
+    /// Its id (`61`).
+    pub id: String,
+    /// Its domain.
+    pub domain: u8,
+    /// The page's own car: Drive and the Parts swaps only there.
+    pub own: bool,
 }
 
 /// One sensor or actuator.

@@ -915,6 +915,8 @@ def test_the_orin_serves_its_web_page_to_the_car_network(monkeypatch):
         assert (web['bind'], web['port'], web['profile']) == ('0.0.0.0', '8780', 'car')
         assert web.get('drive', 'false') == 'false'    # no Drive tab on the car
         assert web['host'] == 'aav-orin'
+        # The car picker: only the real car's own domain, never a virtual car's (61-80).
+        assert web['domains'] == '42'
         off = included(started(CAR, machine='orin', web_views='', web_tls=''))['web.launch.py']
         assert off['views'] == '' and off['tls_cert'] == ''
         alone = included(started(CAR, machine='orin', web_bind='127.0.0.1'))

@@ -163,6 +163,29 @@ impl Registry {
                 domain: heard_on,
             });
         }
+        Ok(self.take(heard_on, kind, said))
+    }
+
+    /// A `/system/car` heard on the domain of the screen's own car (`aav_web`'s own
+    /// `ROS_DOMAIN_ID`, the screens in the browser, R7): on 42 or 61-80 the domain rule as
+    /// [`Registry::hear_car`]; on any other (a test run's: 94, 117, 140...) either kind,
+    /// as long as it says the domain it was heard on.
+    pub fn hear_own_car(&mut self, heard_on: u8, said: Announcement) -> Result<&Car, Refusal> {
+        if Kind::of_domain(heard_on).is_some() {
+            return self.hear_car(heard_on, said);
+        }
+        let kind = Kind::from_code(said.kind).ok_or(Refusal::UnknownKind(said.kind))?;
+        if said.domain != heard_on {
+            return Err(Refusal::WrongDomain {
+                says: said.domain,
+                heard_on,
+            });
+        }
+        Ok(self.take(heard_on, kind, said))
+    }
+
+    /// The car on `heard_on` as announced: the first stays; another name marks a clash.
+    fn take(&mut self, heard_on: u8, kind: Kind, said: Announcement) -> &Car {
         let car = self.cars.entry(heard_on).or_insert_with(|| Car {
             name: said.name.clone(),
             colour: colour::or_grey(&said.colour),
@@ -179,7 +202,7 @@ impl Registry {
                 car.name, said.name
             ));
         }
-        Ok(car)
+        car
     }
 
     /// A pose on the map from `domain`. `false`: no car announced there, so it is dropped.
@@ -291,6 +314,24 @@ mod tests {
             Refusal::UnknownKind(7)
         );
         assert_eq!(watched_domains().count(), 21);
+    }
+
+    #[test]
+    fn the_screens_own_car_is_taken_on_a_test_domain() {
+        let mut cars = Registry::default();
+        assert!(cars.hear_car(140, announcement("t", 1, 140)).is_err());
+        let car = cars.hear_own_car(140, announcement("t", 1, 140)).unwrap();
+        assert_eq!((car.kind, car.domain), (Kind::Virtual, 140));
+        assert!(cars.hear_own_car(117, announcement("car", 0, 117)).is_ok());
+        assert_eq!(
+            cars.hear_own_car(94, announcement("x", 1, 95)).unwrap_err(),
+            Refusal::WrongDomain {
+                says: 95,
+                heard_on: 94
+            }
+        );
+        // On 42 and 61-80 the rule stays.
+        assert!(cars.hear_own_car(62, announcement("orin", 0, 62)).is_err());
     }
 
     #[test]

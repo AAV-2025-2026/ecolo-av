@@ -159,7 +159,7 @@ It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ 
 
 | To | Run | You see |
 |---|---|---|
-| **All of it, in one command** | `pixi run twin-demo` | two cars (MPPI and the MPC) driving round the campus until stopped, the world sim, and the browser views at <http://127.0.0.1:8790/views/> (the other cars in their colours) beside each car's page (:8781, :8782). Ctrl-C stops all |
+| **All of it, in one command** | `pixi run twin-demo` | two cars (MPPI and the MPC) driving round the campus until stopped, the world sim, and one page for every car at <http://127.0.0.1:8790/#views> (pick a car at the top: the browser views and every tab follow it) beside each car's own page (:8781, :8782). Ctrl-C stops all |
 | **Cars round the campus** | `pixi run twin-demo --cars 4` | four cars, started one at a time (about a minute each): two round the ring (University Drive, the roundabout, Campus Avenue), two between lot P4 and the roundabout. They meet on University Drive and wait for each other. Each car's laps and goals in the terminal |
 | One goal each, once | `pixi run twin-demo --once` | as before 5 Dec: two cars from lot P4 to their spots (one waits for the other) |
 | Two algorithms, head to head | `pixi run virtualcars mppi_lag mpc_lag_rs --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4; `--loop` round the routes (`tools/campus_routes.yaml`) |
