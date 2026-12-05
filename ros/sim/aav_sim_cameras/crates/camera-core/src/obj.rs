@@ -1,6 +1,8 @@
 //! A Wavefront OBJ file as a triangle soup a renderer can draw: each corner's position,
-//! normal and picture coordinate. Only what our worlds' meshes use: `v`, `vt`, `vn` and `f`
-//! (polygons are fanned into triangles). Materials come from the SDF, not from `mtllib`.
+//! normal, picture coordinate and colour. Only what our worlds' meshes use: `v`, `vt`, `vn`
+//! and `f` (polygons are fanned into triangles). Materials come from the SDF, not from
+//! `mtllib`. A `v` line may carry a colour after its position (`v x y z r g b`, the common
+//! extension): the campus's buildings' own tints (`tools/campus_world.py`).
 
 use std::fmt;
 
@@ -13,6 +15,9 @@ pub struct TriMesh {
     pub normals: Vec<[f32; 3]>,
     /// One per corner: the file's `vt` (0 where it has none). OBJ's v grows upwards.
     pub uvs: Vec<[f32; 2]>,
+    /// One per corner if any `v` line has a colour (linear RGB, white where one has none);
+    /// else empty.
+    pub colours: Vec<[f32; 3]>,
 }
 
 /// Why an OBJ file can't be read.
@@ -73,12 +78,17 @@ impl TriMesh {
     /// [`ObjError`] with the line if a line can't be read.
     pub fn from_obj(text: &str) -> Result<Self, ObjError> {
         let (mut v, mut vt, mut vn) = (Vec::new(), Vec::new(), Vec::new());
+        let mut tints: Vec<Option<[f32; 3]>> = Vec::new();
         let mut mesh = TriMesh::default();
         for (n, line) in text.lines().enumerate() {
             let line_no = n + 1;
             let mut words = line.split_whitespace();
             match words.next() {
-                Some("v") => v.push(floats::<3>(words, line_no)?),
+                Some("v") => {
+                    let numbers = floats::<6>(words.clone(), line_no).ok();
+                    v.push(floats::<3>(words, line_no)?);
+                    tints.push(numbers.map(|n| [n[3], n[4], n[5]]));
+                }
                 Some("vt") => vt.push(floats::<2>(words, line_no)?),
                 Some("vn") => vn.push(floats::<3>(words, line_no)?),
                 Some("f") => {
@@ -101,6 +111,7 @@ impl TriMesh {
                         let flat = face_normal(tri.map(|c| v[c.0]));
                         for (p, t, nn) in tri {
                             mesh.positions.push(v[p]);
+                            mesh.colours.push(tints[p].unwrap_or([1.0; 3]));
                             mesh.uvs.push(t.map_or([0.0, 0.0], |t| vt[t]));
                             mesh.normals.push(nn.map_or(flat, |nn| vn[nn]));
                         }
@@ -108,6 +119,9 @@ impl TriMesh {
                 }
                 _ => {}
             }
+        }
+        if tints.iter().all(Option::is_none) {
+            mesh.colours.clear();
         }
         Ok(mesh)
     }
@@ -174,6 +188,17 @@ mod tests {
             .unwrap();
         assert_eq!(m.normals, vec![[0.0, 0.0, -1.0]; 3]);
         assert_eq!(m.uvs, vec![[0.0, 0.0]; 3]);
+    }
+
+    #[test]
+    fn a_corner_keeps_its_colour_and_plain_files_have_none() {
+        let m = TriMesh::from_obj("v 0 0 0 1 0.5 0.25\nv 1 0 0\nv 0 1 0 0 0 1\nf 1 2 3\n").unwrap();
+        assert_eq!(
+            m.colours,
+            vec![[1.0, 0.5, 0.25], [1.0, 1.0, 1.0], [0.0, 0.0, 1.0]]
+        );
+        let plain = TriMesh::from_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
+        assert!(plain.colours.is_empty());
     }
 
     #[test]

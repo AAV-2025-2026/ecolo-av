@@ -867,6 +867,48 @@ own lighting; not the trees or buildings.
 
 Pictures: `~/aav-tests/2026-12-campus-water/` (`OPEN-ME.md`).
 
+### The buildings (5 Dec, later)
+
+Ben: "Can you find photos of each of the buildings and make them look correct". 49 of
+Carleton's buildings (every one on the campus map's legend that OpenStreetMap has, and
+ARISE, Health Sciences, Nicol and Rideau House) were read off Carleton's building pages
+and Wikimedia Commons: wall material and colour, storeys, roof, windows. **Only facts go
+in git** (`tools/campus_buildings.yaml`), never a photo: Carleton's are copyrighted, and the
+repository is public. The other 525 buildings keep their old look.
+
+```text
+  tools/campus_buildings.yaml ──▶ tools/campus_world.py ──▶ maps/campus/
+  (way id: material, colour,       per building: its wall mesh      brick_punched.obj ...
+   storeys, roof, windows)         (family x windows), its tint     glass.obj, fabric.obj
+                                   in the corners' colours, its     roof_flat.obj, roof_metal.obj
+                                   height, its roof                 textures: grey + alpha
+```
+
+| Part | How | Where |
+|---|---|---|
+| material | 8 families of picture, made in code with bumps: brick (red, brown and tan share it), precast panels, board-formed concrete, ribbed metal, ashlar stone, glass curtain wall, and the dome's fabric | `campus_world.py` `facade_picture` |
+| windows | each family drawn four ways: punched, ribbon, full glass (between piers), blank; the glass is the picture's alpha 0 | the same |
+| colour | each building's own: its tint is written in the mesh's corners (`v x y z r g b`) and multiplies the grey picture, so 49 colours cost no pictures | `campus_world.py` `Mesh`; `camera-core` `obj.rs`; `world-look` `material.rs` |
+| height | storeys x 3.6 m from the facts file, where OSM's levels are missing or wrong (SA, MB, ARISE, HC, Rideau, AT, AC, TT, VS, MC, IH) | `add_building` |
+| roofs | flat: a light grey membrane (`#b9c0c8`, the aerial photo); the Tennis Centre: a white air dome; the Ice House: two barrel vaults of metal; Nesbitt: its three narrow wings drawn as glass greenhouses with pitched roofs (OSM has no outline of their own) | `dome`, `vault`, `gable`, `split_wings` |
+| glass, pretty | our own material (`ExtendedMaterial`, as the water's): the wall tinted, the glass not (a curtain wall's is), smooth, the sky by Fresnel | `world-look` `facade.rs`, `facade.wesl`, `FacadePlugin` |
+| glass, simple | Bevy's plain material, the picture's alpha ignored: tinted and matte, as Gazebo drew | `material.rs` |
+
+**Colours: the choice.** Options: a picture per building (49 more downloads), a mesh per
+colour (49 materials, each picture decoded again), or **each corner's colour** times one
+grey picture. Chosen: the last. Colours read in shade, cloud or dusk are brightened toward
+their sunlit value (linear x 1.2 overcast, x 1.35 part shade, x 1.6 shade or dusk) or
+judged by eye; the file says which.
+
+**The simple pictures change, on purpose**, for these 49 buildings only: the buildings are
+the world, as the water is, and Ben asked for them to look correct. Every other pixel is
+the same: the generator with an empty facts file writes every mesh, picture, `campus.sdf`
+and `objects.yaml` byte for byte as before, and the renderer only acts on corner colours
+and facade names that only styled buildings have.
+
+**Checked 5 Dec**, the campus on an M4 Max: see [the campus](../campus.md#the-buildings-5-dec)
+for the numbers. Pictures: `~/aav-tests/2026-12-campus-buildings/` (`OPEN-ME.md`).
+
 ---
 
 ## Alternatives Considered

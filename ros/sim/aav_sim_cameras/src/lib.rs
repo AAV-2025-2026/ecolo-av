@@ -503,6 +503,7 @@ fn start_app(adapter: Adapter, blades: bool) -> App {
     );
     // The river and the canal, pretty (the simple pictures draw them plainly).
     app.add_plugins(world_look::WaterPlugin);
+    app.add_plugins(world_look::FacadePlugin);
     if blades {
         app.add_plugins(grass::plugins());
         grass::start(&mut app);

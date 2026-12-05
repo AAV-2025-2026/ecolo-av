@@ -7,12 +7,14 @@
 //! | each shape: its mesh, its picture, bumps and grain, its material | [`material::spawn_shape`] | files through [`Files`]: the disk, or what a browser fetched |
 //! | Christmas: snow on the grass, the roofs and the crowns; lights on the trees | [`christmas`] | |
 //! | the river and the canal: moving water, the sky in it; frozen at Christmas | [`water`] | [`WaterPlugin`] in the app |
+//! | Carleton's buildings: each its tint, glass with the sky in it | [`facade`] | [`FacadePlugin`] in the app |
 //! | grass blades (feature `blades`: compute shaders) | `grass` | WebGPU and the desktop; never WebGL2 |
 //!
 //! The scene hangs under a root turned by [`ros_to_bevy`]: the world keeps ROS's axes (z
 //! up), Bevy's atmosphere and bevy_grass want y up. Nothing here reads a file itself.
 
 pub mod christmas;
+pub mod facade;
 #[cfg(feature = "blades")]
 pub mod grass;
 pub mod markings;
@@ -32,6 +34,7 @@ use bevy::{
 use camera_core::{SimWorld, Sky};
 use sky_look::{exposure, sky_gain};
 
+pub use facade::FacadePlugin;
 pub use material::{spawn_shape, Dressing};
 pub use water::{SkyGlow, WaterPlugin};
 

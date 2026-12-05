@@ -1841,6 +1841,18 @@ blades on WebGPU. Ravensim's own pictures did not change. The trees-and-grass cu
 in the design is reversed. Safari on screen waits on Ben
 ([the design](../designs/2026-12-05_screens-in-the-browser.md#the-look-5-dec)).
 
+**Q (Ben):** "Can you find photos of each of the buildings and make them look correct"
+(carleton.ca/campus/buildings).
+
+**A:** 49 buildings read off Carleton's building pages and Wikimedia Commons into a facts
+file, `tools/campus_buildings.yaml` (material, colour, storeys, roof, windows, how sure,
+the page): only facts in git, since the photos are copyrighted and the repository is
+public. The generator draws each with its own colour (in the mesh's corners), material and
+window pattern, height from its storeys, and the Tennis Centre's dome, the Ice House's
+vaults and Nesbitt's greenhouses; pretty windows show the sky. The buildings change in the
+simple look too, on purpose: they are the world. Safari on screen waits on Ben
+([the campus](../campus.md#the-buildings-5-dec)).
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.

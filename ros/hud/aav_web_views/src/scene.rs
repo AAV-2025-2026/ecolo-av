@@ -57,6 +57,7 @@ impl Plugin for ScenePlugin {
             ..default()
         })
         .add_plugins(world_look::WaterPlugin)
+        .add_plugins(world_look::FacadePlugin)
         .add_systems(Update, (sync_scene, twinkle));
         #[cfg(feature = "webgpu")]
         if overlay::page_value("grass").as_deref() != Some("off") {

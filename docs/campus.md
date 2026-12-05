@@ -20,10 +20,10 @@ simulator only: the real car's limit stays 1 m/s.
 
 | From OpenStreetMap | Guessed by `tools/campus_world.py` |
 |---|---|
-| where roads, lots, buildings and trees are | how tall most buildings are (529 of 574) |
+| where roads, lots, buildings and trees are | how tall most buildings are (522 of 574) |
 | their shapes | where kerbs run (58 km: every edge of every road and lot, 0.30 m) |
 | many road widths | other road widths, tree sizes, trees inside woods |
-| | all the looks: pavement, grass, brick, stone |
+| | all the looks: pavement, grass, brick, stone; but 49 of Carleton's buildings, read off photos ([below](#the-buildings-5-dec)) |
 
 The data is (c) OpenStreetMap contributors, under the ODbL, so anything showing it must say so.
 `maps/` isn't in git: `pixi run campus` makes it again.
@@ -36,7 +36,7 @@ you read by hand are for checking it.
 
 | File | What it is |
 |---|---|
-| `maps/campus/campus.sdf`, `meshes/`, `textures/` | the world: 355,000 triangles, bump-mapped |
+| `maps/campus/campus.sdf`, `meshes/`, `textures/` | the world: about 630,000 triangles, bump-mapped |
 | `maps/campus/campus.pgm`, `.yaml` | one map (Nav2's format): 1.6 x 1.6 km at 0.25 m (6400 x 6400 cells) |
 | `maps/campus/place.yaml` | where the car starts, what went in, the credit |
 | `maps/campus/lanes.yaml` | the painted roads' centre lines and widths: `lane_score.py` scores keeping right by them; the lane map (`sim world:=campus behaviour:=true lane_map:=world`): the road ahead on the right lane's centre |
@@ -106,6 +106,46 @@ about it in the console. Paths and grass are blocked: the car stays on roads and
 **Sent once.** At this size Nav2's costmap sending the whole grid every second froze the window (up to
 1.66 s) and may have caused the flashing. `world:=campus` sends it once, then only changes. The
 window also skips a grid it already has.
+
+## The buildings (5 Dec)
+
+Ben: "Can you find photos of each of the buildings and make
+them look correct". 49 buildings, read off Carleton's building pages and Wikimedia
+Commons, are in `tools/campus_buildings.yaml`, keyed by their OpenStreetMap way: wall
+material, colour, storeys, roof, windows, how sure, and the page read. Facts only: **no
+photo goes in git** (Carleton's are copyrighted; the repository is public).
+
+| What | How it's drawn |
+|---|---|
+| material | red, brown or tan brick, precast concrete, exposed concrete, metal panel, stone, glass curtain wall; the dome's fabric |
+| colour | the building's own (its tint in the mesh's corners, times a grey picture) |
+| windows | punched, ribbon, full glass between piers, or blank |
+| height | storeys x 3.6 m from the file (OSM's levels were missing or wrong on 11) |
+| roof | flat, light grey; the Tennis Centre an air dome; the Ice House two barrel vaults; Nesbitt's narrow wings glass greenhouses |
+| the other 525 | as before |
+
+| Building | Before | Now |
+|---|---|---|
+| Dunton Tower | brick, 22 storeys (a special case in the code) | brown brick piers, dark glass between, 22 storeys (from the file) |
+| MacOdrum Library | brick or stone, 5 storeys | blue-green glass curtain wall |
+| Minto CASE | brick, 5 | dark brown brick with ribbon windows, 6 |
+| Tennis Centre | a 3 or 4 storey box | a white air dome, 12 m high |
+| Ice House | 1 storey | tan precast with ribbon windows, 3 storeys, two curved metal roofs |
+| Glengarry House | brick, 11 | red brick, punched windows, 11 |
+
+| Check (5 Dec) | Result |
+|---|---|
+| the costmap (`campus.pgm`) | the same, cell for cell: footprints still come from OSM |
+| an empty facts file | every mesh, picture, `campus.sdf` and `objects.yaml` byte for byte as before |
+| Ravensim, 9 places x 4 cameras, simple and pretty summer (the generator with an empty facts file, against before) | the same, pixel for pixel; Christmas differs only by the bulbs' twinkle |
+| Ravensim on the new campus | only the 49 buildings change, **in the simple look too, on purpose**: they are the world |
+| browser, headless Chrome, WebGPU / WebGL2: demo orbit at Christmas; still at Dunton | 60 / 59.4 fps; 60 / 60 fps (before: 60 / 60) |
+| campus files, gzip, first load | 23.61 MB before, 24.40 MB now (15 pictures 0.55 MB: grey with alpha; their meshes 0.38 MB; the old brick, stone and roof meshes 0.14 MB smaller) |
+| bundle, brotli | WebGPU 7.11 MB, WebGL2 7.35 MB (the glass's shader) |
+
+How the glass looks, and why colours sit in the corners:
+[the design](designs/2026-12-05_screens-in-the-browser.md#the-buildings-5-dec-later).
+Pictures: `~/aav-tests/2026-12-campus-buildings/` (`OPEN-ME.md`).
 
 ## What was measured (Gazebo, 5 Nov)
 

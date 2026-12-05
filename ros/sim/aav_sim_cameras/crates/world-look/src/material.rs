@@ -2,8 +2,10 @@
 //!
 //! [`Graphics::Simple`] draws as Gazebo did: plain colours, matte. [`Graphics::Pretty`]
 //! adds (`camera_core::pretty`): grain on the ground (a small picture made in code, laid
-//! in metres), each surface's own roughness, the campus's bump maps. Pictures are tiled
-//! with their mipmaps, so a far-off road is its average colour, not a flicker.
+//! in metres), each surface's own roughness, the campus's bump maps, the campus's
+//! buildings' glass (`crate::facade`). Pictures are tiled with their mipmaps, so a far-off
+//! road is its average colour, not a flicker. A mesh's corner colours (the campus's
+//! buildings' tints) multiply its picture in both.
 
 use std::f32::consts::FRAC_PI_2;
 use std::path::Path;
@@ -133,6 +135,10 @@ pub fn spawn_shape(
     if surface != Surface::Plain {
         uv_in_metres(&mut mesh);
     }
+    if matches!(dress, Dress::Snow | Dress::SnowCover) {
+        // Snow is white whatever the roof's tint.
+        mesh.remove_attribute(Mesh::ATTRIBUTE_COLOR);
+    }
     let derived = dressing.derive_bumps && shape.look.texture.is_some();
     let wants_bumps =
         pretty && (shape.look.normal_map.is_some() || derived || dress == Dress::SnowCover);
@@ -147,6 +153,24 @@ pub fn spawn_shape(
             m
         }
         Dress::AsIs | Dress::Replaced => {
+            let glass = crate::facade::is_facade(&shape.name).filter(|_| {
+                pretty && ecs.contains_resource::<Assets<crate::facade::FacadeMaterial>>()
+            });
+            if let Some(glass) = glass {
+                let base = standard(ecs, &shape.look, surface, bumps, derived, files)?;
+                let facade = crate::facade::material(ecs, base, glass);
+                let mut e = ecs.spawn((
+                    Mesh3d(mesh),
+                    MeshMaterial3d(facade),
+                    transform(&shape.pose),
+                    layers,
+                    Name::new(shape.name.clone()),
+                ));
+                if let Some(parent) = parent {
+                    e.insert(ChildOf(parent));
+                }
+                return Ok(e.id());
+            }
             material(ecs, &shape.look, surface, bumps, derived, files)?
         }
     };
@@ -270,18 +294,29 @@ fn uv_in_metres(mesh: &mut Mesh) {
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
 }
 
-/// An OBJ's triangles, scaled, with the file's normals and picture coordinates.
+/// An OBJ's triangles, scaled, with the file's normals, picture coordinates and corner
+/// colours (linear: Bevy multiplies the material's colour by them).
 fn obj_mesh(soup: TriMesh, scale: [f64; 3]) -> Mesh {
     let soup = soup.scaled(scale.map(|s| s as f32));
     // OBJ's v grows upwards; a picture's rows go down.
     let uvs: Vec<[f32; 2]> = soup.uvs.iter().map(|[u, v]| [*u, 1.0 - v]).collect();
-    Mesh::new(
+    let colours: Vec<[f32; 4]> = soup
+        .colours
+        .iter()
+        .map(|&[r, g, b]| [r, g, b, 1.0])
+        .collect();
+    let mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, soup.positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, soup.normals)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    if colours.is_empty() {
+        mesh
+    } else {
+        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+    }
 }
 
 /// A picture, tiled (the campus's road and grass repeat every few metres), with its
@@ -475,6 +510,19 @@ fn material(
     derived: bool,
     files: &dyn Files,
 ) -> Result<Handle<StandardMaterial>, LookError> {
+    let m = standard(ecs, look, surface, bumps, derived, files)?;
+    Ok(ecs.resource_mut::<Assets<StandardMaterial>>().add(m))
+}
+
+/// [`material`]'s material, not yet added: its pictures are.
+fn standard(
+    ecs: &mut World,
+    look: &Look,
+    surface: Surface,
+    bumps: bool,
+    derived: bool,
+    files: &dyn Files,
+) -> Result<StandardMaterial, LookError> {
     let picture = match &look.texture {
         Some(path) => Some(decode(path, files)?),
         None => None,
@@ -503,24 +551,22 @@ fn material(
     };
     let shiny = surface != Surface::Plain || normal_map.is_some();
     let c = look.colour;
-    Ok(ecs
-        .resource_mut::<Assets<StandardMaterial>>()
-        .add(StandardMaterial {
-            // The detail picture's average is 1 / gain: the colour comes back to its own.
-            base_color: Color::linear_rgb(c.r * gain, c.g * gain, c.b * gain),
-            base_color_texture: texture.or(detail),
-            normal_map_texture: normal_map,
-            // Matte, as Gazebo's plain materials: almost no shine. Pretty: each surface's.
-            perceptual_roughness: surface.roughness(),
-            reflectance: if shiny { 0.3 } else { 0.05 },
-            // The detail picture's coordinates are in metres: one picture each tile.
-            uv_transform: if surface == Surface::Plain {
-                Affine2::IDENTITY
-            } else {
-                Affine2::from_scale(Vec2::splat(1.0 / surface.tile() as f32))
-            },
-            ..default()
-        }))
+    Ok(StandardMaterial {
+        // The detail picture's average is 1 / gain: the colour comes back to its own.
+        base_color: Color::linear_rgb(c.r * gain, c.g * gain, c.b * gain),
+        base_color_texture: texture.or(detail),
+        normal_map_texture: normal_map,
+        // Matte, as Gazebo's plain materials: almost no shine. Pretty: each surface's.
+        perceptual_roughness: surface.roughness(),
+        reflectance: if shiny { 0.3 } else { 0.05 },
+        // The detail picture's coordinates are in metres: one picture each tile.
+        uv_transform: if surface == Surface::Plain {
+            Affine2::IDENTITY
+        } else {
+            Affine2::from_scale(Vec2::splat(1.0 / surface.tile() as f32))
+        },
+        ..default()
+    })
 }
 
 #[cfg(test)]

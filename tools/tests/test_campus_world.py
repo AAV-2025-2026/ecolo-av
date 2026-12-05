@@ -166,7 +166,6 @@ def test_build_keeps_the_tunnel_and_the_tree_right(tmp_path):
 def test_heights_come_from_the_map_then_a_guess():
     assert c.floors_of({'height': '12 m'}) == 12.0
     assert c.floors_of({'building:levels': '5'}) == 5 * c.FLOOR_HEIGHT
-    assert c.floors_of({'name': 'Dunton Tower'}) == 22 * c.FLOOR_HEIGHT
     assert c.floors_of({'amenity': 'shelter'}) == 3.0
     assert c.floors_of({}, 'a') == c.floors_of({}, 'a')
 
@@ -319,3 +318,90 @@ def test_each_water_is_its_own_kind():
     assert c.water_kind({'natural': 'water', 'name': 'Rideau Canal'}) == 'canal'
     assert c.water_kind({'water': 'lake', 'name': "Dow's Lake"}) == 'canal'
     assert c.water_kind({'water': 'pond'}) == 'pond'
+
+
+def test_every_building_in_the_facts_file_can_be_drawn():
+    looks = c.read_looks()
+    assert len(looks) >= 49
+    codes = {look.code for look in looks.values()}
+    assert {'DT', 'ML', 'MC', 'TC', 'IH', 'GH'} <= codes
+    for key, look in looks.items():
+        assert key.startswith('w') and key[1:].isdigit()
+        assert look.material in c.FAMILIES, look.name
+        assert look.windows in c.PATTERNS, look.name
+        assert look.mesh in c.FACADES or look.mesh in ('glass', 'fabric')
+        assert look.storeys >= 1
+        assert all(0.0 <= t <= 2.0 for t in look.tint)
+    dunton = next(look for look in looks.values() if look.code == 'DT')
+    assert dunton.storeys == 22 and dunton.mesh == 'brick_full'
+
+
+def test_a_tint_draws_the_wall_its_own_colour():
+    assert c.linear('#ffffff') == (1.0, 1.0, 1.0)
+    assert c.linear('#000000') == (0.0, 0.0, 0.0)
+    assert abs(c.linear('#808080')[0] - 0.2159) < 1e-3
+    picture, _ = c.facade_picture('brick', 'punched', size=128)
+    grey, alpha = picture[..., 0] / 255.0, picture[..., 1]
+    wall = np.where(grey <= 0.04045, grey / 12.92, ((grey + 0.055) / 1.055) ** 2.4)[alpha == 255]
+    assert abs(wall.mean() - c.WALL_LINEAR) < 0.02
+    assert (alpha == 0).mean() > 0.1, 'punched windows are glass'
+    blank, _ = c.facade_picture('metal', 'blank', size=64)
+    assert (blank[..., 1] == 255).all()
+    curtain, _ = c.facade_picture('glass', size=64)
+    assert (curtain[..., 1] == 0).mean() > 0.5
+
+
+def test_a_mesh_writes_its_corners_colours_only_if_it_has_them(tmp_path):
+    plain, tinted = c.Mesh(), c.Mesh()
+    plain.flat(SQUARE, 0.0)
+    tinted.flat(SQUARE, 0.0, colour=(0.5, 0.25, 1.0))
+    plain.write(tmp_path / 'p.obj')
+    tinted.write(tmp_path / 't.obj')
+    assert all(len(line.split()) == 4 for line in (tmp_path / 'p.obj').read_text().splitlines()
+               if line.startswith('v '))
+    assert '0.5000 0.2500 1.0000' in (tmp_path / 't.obj').read_text()
+
+
+def test_a_dome_meets_the_ground_at_its_edge_and_a_vault_its_eaves():
+    box = [(0.0, 0.0), (70.0, 0.0), (70.0, 30.0), (0.0, 30.0), (0.0, 0.0)]
+    top = c.dome(box, 12.0)
+    assert abs(top(35.0, 15.0) - (c.BASE_Z + 12.0)) < 1e-6
+    for x, y in ((0.0, 15.0), (35.0, 0.0), (70.0, 30.0)):
+        assert abs(top(x, y) - c.BASE_Z) < 1e-6
+    arch = c.vault(box, 10.0, 4.0)
+    assert abs(arch(35.0, 0.0) - 10.0) < 1e-6 and abs(arch(35.0, 15.0) - 14.0) < 1e-6
+    roof = c.Mesh()
+    c.curved_roof(roof, box, top)
+    zs = [v[2] for v in roof.vertices]
+    assert max(zs) > 11.0 and len(roof.vertices) < 30000
+    assert all(abs(n[2]) > 0.0 for n in roof.normals)
+
+
+def test_narrow_wings_come_off_a_footprint():
+    # A 40 x 20 block with an 8 m wide wing 20 m long below it.
+    ring = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0), (0.0, 0.0)]
+    with_wing = [(0.0, 0.0), (16.0, 0.0), (16.0, -20.0), (24.0, -20.0), (24.0, 0.0),
+                 (40.0, 0.0), (40.0, 20.0), (0.0, 20.0), (0.0, 0.0)]
+    assert c.split_wings(ring, 12.0) == ([ring], [])
+    main, wings = c.split_wings(with_wing, 12.0)
+    assert len(main) == 1 and len(wings) == 1
+    assert abs(abs(c.signed_area(wings[0])) - 160.0) < 25.0
+    assert abs(abs(c.signed_area(main[0])) - 800.0) < 40.0
+
+
+def test_a_styled_building_keeps_its_footprint_on_the_map(tmp_path):
+    osm = OSM.replace('</osm>', """ <way id="20"><nd ref="1"/><nd ref="2"/><nd ref="3"/>
+   <nd ref="4"/><nd ref="1"/><tag k="building" v="university"/></way></osm>""").replace(
+        '<tag k="amenity" v="parking"/><tag k="name" v="P4"/>', '')
+    path = tmp_path / 'b.osm'
+    path.write_text(osm)
+    campus = c.read_osm(path, lambda lat, lon: (lon, lat))
+    look = c.Look('XX', 'A hall', 'red brick', '#a27967', 5, 'punched')
+    styled = c.build(campus, (-5, -5, 30, 30), looks={'w20': look})
+    plain = c.build(campus, (-5, -5, 30, 30), looks={})
+    assert (styled[2].free == plain[2].free).all(), 'the costmap is the footprint either way'
+    meshes, _, _, walls, _, report, _, _, _ = styled
+    assert report['styled'] == 1 and not meshes['brick'].vertices
+    assert meshes['brick_punched'].vertices and meshes['roof_flat'].vertices
+    assert max(v[2] for v in meshes['brick_punched'].vertices) == 5 * c.FLOOR_HEIGHT
+    assert c.objects(walls, [])[-1]['height'] == 5 * c.FLOOR_HEIGHT

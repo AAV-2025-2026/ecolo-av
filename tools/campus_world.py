@@ -33,6 +33,13 @@ What's measured and what's guessed:
     | where everything is, its      | building heights without a tag, road       |
     | shape, most road widths       | widths without a tag, where kerbs run,     |
     |                               | tree sizes, trees inside woods, all looks  |
+    |                               | but 49 buildings' (below)                  |
+
+Carleton's own buildings look as photos show them: tools/campus_buildings.yaml (facts read
+off Carleton's pages and Wikimedia Commons, keyed by OpenStreetMap way) gives each its wall
+material, colour, storeys, roof and windows. Their colour goes in the mesh's corners
+(`v x y z r g b`), times a grey picture per material and window pattern; their glass is the
+picture's alpha 0 (world_look's facade material draws it with the sky in it).
 
 The campus's shape (Ben, 5 Nov): everything that isn't pavement is a foot up, held in by a
 concrete kerb, with grass on top. So a kerb runs along every edge of every road and lot.
@@ -86,8 +93,8 @@ MAX_WOOD_TREES = 5000
 ROW_TREE_SPACING = 8.0   # m along a tree row
 FLOOR_HEIGHT = 3.6     # m
 DEFAULT_FLOORS = 3     # a building with no height in OpenStreetMap
-# Floors we know that OpenStreetMap doesn't say: Carleton's tallest building.
-KNOWN_FLOORS = {'Dunton Tower': 22}
+# How Carleton's buildings look, read off photos: material, colour, storeys, roof, windows.
+BUILDINGS = ROOT / 'tools' / 'campus_buildings.yaml'
 
 # The heights of the layers, m. The car drives on z = 0; the rest of the campus is a kerb up.
 BASE_Z = -0.08                       # the foot of every building
@@ -295,13 +302,19 @@ def triangulate(ring):
 
 
 class Mesh:
-    """Triangles for one material. Each face has its own corners, so its edges stay sharp."""
+    """
+    Triangles for one material. Each face has its own corners, so its edges stay sharp.
+
+    A corner may carry a colour (linear RGB, times the picture: a building's own tint);
+    the file then writes it after the corner's position (`v x y z r g b`), white where a
+    corner has none.
+    """
 
     def __init__(self):
-        self.vertices, self.uvs, self.normals = [], [], []
+        self.vertices, self.uvs, self.normals, self.colours = [], [], [], []
 
-    def triangle(self, a, b, c, uv_a, uv_b, uv_c):
-        """Add one triangle, its corners anticlockwise from outside."""
+    def triangle(self, a, b, c, uv_a, uv_b, uv_c, colour=None, normals=None):
+        """Add one triangle, its corners anticlockwise from outside; normals: each corner's."""
         ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
         vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
         nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
@@ -311,40 +324,52 @@ class Mesh:
         normal = (nx / size, ny / size, nz / size)
         self.vertices += [a, b, c]
         self.uvs += [uv_a, uv_b, uv_c]
-        self.normals += [normal, normal, normal]
+        self.normals += list(normals) if normals else [normal, normal, normal]
+        self.colours += [colour] * 3
 
-    def flat(self, ring, z, tile=1.0):
+    def flat(self, ring, z, tile=1.0, colour=None):
         """Fill a polygon at height z, facing up; the texture repeats every `tile` metres."""
         points = open_ring(ring)
         for tri in triangulate(ring):
             a, b, c = (points[i] for i in tri)
             self.triangle((a[0], a[1], z), (b[0], b[1], z), (c[0], c[1], z),
                           (a[0] / tile, a[1] / tile), (b[0] / tile, b[1] / tile),
-                          (c[0] / tile, c[1] / tile))
+                          (c[0] / tile, c[1] / tile), colour)
 
-    def wall(self, a, b, z0, z1, along=0.0, tile=(1.0, 1.0)):
-        """Add one upright rectangle from a to b, facing to the right of a -> b."""
+    def wall(self, a, b, z0, z1, along=0.0, tile=(1.0, 1.0), colour=None, z1_b=None):
+        """
+        Add one upright rectangle from a to b, facing to the right of a -> b.
+
+        z1_b: its top at b, if not z1 (a wall under a sloping or curved roof).
+        """
+        z1_b = z1 if z1_b is None else z1_b
         s0, s1 = along / tile[0], (along + math.dist(a, b)) / tile[0]
-        v0, v1 = z0 / tile[1], z1 / tile[1]
+        v0, v1, v1_b = z0 / tile[1], z1 / tile[1], z1_b / tile[1]
         lo_a, lo_b = (a[0], a[1], z0), (b[0], b[1], z0)
-        hi_a, hi_b = (a[0], a[1], z1), (b[0], b[1], z1)
-        self.triangle(lo_a, lo_b, hi_b, (s0, v0), (s1, v0), (s1, v1))
-        self.triangle(lo_a, hi_b, hi_a, (s0, v0), (s1, v1), (s0, v1))
+        hi_a, hi_b = (a[0], a[1], z1), (b[0], b[1], z1_b)
+        self.triangle(lo_a, lo_b, hi_b, (s0, v0), (s1, v0), (s1, v1_b), colour)
+        self.triangle(lo_a, hi_b, hi_a, (s0, v0), (s1, v1_b), (s0, v1), colour)
 
-    def prism_walls(self, ring, z0, z1, tile=(1.0, 1.0)):
+    def prism_walls(self, ring, z0, z1, tile=(1.0, 1.0), colour=None):
         """Add the outside walls of a ring lifted from z0 to z1."""
         points = open_ring(ring)
         if signed_area(ring) < 0.0:
             points.reverse()
         along = 0.0
         for a, b in zip(points, points[1:] + points[:1]):
-            self.wall(a, b, z0, z1, along, tile)
+            self.wall(a, b, z0, z1, along, tile, colour)
             along += math.dist(a, b)
 
     def write(self, path):
         """Write a Wavefront OBJ."""
+        coloured = any(c is not None for c in self.colours)
         with open(path, 'w') as out:
-            out.writelines(f'v {x:.3f} {y:.3f} {z:.3f}\n' for x, y, z in self.vertices)
+            if coloured:
+                out.writelines(f'v {x:.3f} {y:.3f} {z:.3f} {r:.4f} {g:.4f} {b:.4f}\n'
+                               for (x, y, z), (r, g, b) in
+                               zip(self.vertices, (c or (1.0, 1.0, 1.0) for c in self.colours)))
+            else:
+                out.writelines(f'v {x:.3f} {y:.3f} {z:.3f}\n' for x, y, z in self.vertices)
             out.writelines(f'vt {u:.4f} {v:.4f}\n' for u, v in self.uvs)
             out.writelines(f'vn {x:.3f} {y:.3f} {z:.3f}\n' for x, y, z in self.normals)
             for i in range(1, len(self.vertices), 3):
@@ -558,9 +583,6 @@ def off_pavement(points, grid, step=1.0):
 
 def floors_of(tags, key=''):
     """Return a building's height, m: OpenStreetMap's, or a guess that varies by building."""
-    for name, floors in KNOWN_FLOORS.items():
-        if name in tags.get('name', ''):
-            return floors * FLOOR_HEIGHT
     if 'height' in tags:
         try:
             return float(tags['height'].split()[0])
@@ -581,6 +603,292 @@ def floors_of(tags, key=''):
 def stable(text):
     """Return a number from a text that's the same on every run and computer."""
     return int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
+
+
+# Carleton's buildings as they look (tools/campus_buildings.yaml): each wall material's
+# picture family, and each window pattern's.
+FAMILIES = {'red brick': 'brick', 'brown brick': 'brick', 'tan brick': 'brick',
+            'precast concrete': 'precast', 'exposed concrete': 'concrete',
+            'glass curtain wall': 'glass', 'metal panel': 'metal', 'stone': 'stone',
+            'fabric': 'fabric'}
+PATTERNS = {'punched': 'punched', 'ribbon': 'ribbon', 'full glass': 'full', 'blank': 'blank',
+            'none': 'blank'}
+# The pictures drawn for them (make_textures): every family with every pattern it has.
+FACADES = [f'{family}_{pattern}' for family in ('brick', 'precast', 'concrete', 'metal', 'stone')
+           for pattern in ('punched', 'ribbon', 'full', 'blank')] + ['glass', 'fabric']
+FACADE_TILE = (12.0, 3 * FLOOR_HEIGHT)   # m: one picture, four bays and three floors
+FACADE_PIXELS = 512
+# A facade picture's mean wall brightness (linear): a tint of colour / WALL_LINEAR draws
+# the wall its colour.
+WALL_LINEAR = 0.55
+ROOF_COLOUR = '#b9c0c8'        # flat roofs' membrane, light grey (the 2022 aerial photo)
+GREENHOUSE_COLOUR = '#c4d0cc'  # clear glass with plants behind: a pale grey-green (guess)
+CURVE_TOLERANCE = 0.08  # m: the most a curved roof's flat triangles stray from it
+VAULT_BAY = 35.0       # m: about one barrel vault's span (a rink's width and its stands)
+# A mesh drawn with another's picture (its name is what winter reads: roofs get snow).
+TEXTURE_OF = {'roof_metal': 'metal_blank'}
+
+
+@dataclass
+class Look:
+    """How one building looks (tools/campus_buildings.yaml): what campus_world draws."""
+
+    code: str
+    name: str
+    material: str
+    colour: str
+    storeys: int
+    windows: str
+    roof: dict = field(default_factory=dict)
+
+    @property
+    def mesh(self):
+        """Return the name of the walls' mesh, and of their picture."""
+        family = FAMILIES[self.material]
+        return family if family in ('glass', 'fabric') else f'{family}_{PATTERNS[self.windows]}'
+
+    @property
+    def tint(self):
+        """Return its corners' colour: its wall colour over the picture's own brightness."""
+        return tuple(round(c / WALL_LINEAR, 4) for c in linear(self.colour))
+
+
+def linear(hex_colour):
+    """Return an sRGB '#rrggbb' as linear RGB, 0 to 1."""
+    out = []
+    for i in (1, 3, 5):
+        c = int(hex_colour[i:i + 2], 16) / 255.0
+        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return tuple(out)
+
+
+def read_looks(path=BUILDINGS):
+    """Return each styled building's Look, by its key (w<OpenStreetMap way id>)."""
+    if not path.exists():
+        return {}
+    looks = {}
+    for way, entry in (yaml.safe_load(path.read_text()) or {}).items():
+        looks[f'w{way}'] = Look(entry.get('code', ''), entry['name'], entry['material'],
+                                entry['colour'], int(entry['storeys']), entry['windows'],
+                                dict(entry.get('roof') or {}))
+    return looks
+
+
+def oriented_box(ring):
+    """Return a ring's smallest box: centre, its long axis (unit), half length, half width."""
+    points = np.array(open_ring(ring), dtype=np.float32)
+    (cx, cy), (w, h), angle = cv2.minAreaRect(points)
+    theta = math.radians(angle)
+    if w < h:
+        w, h, theta = h, w, theta + math.pi / 2.0
+    return (float(cx), float(cy)), (math.cos(theta), math.sin(theta)), w / 2.0, h / 2.0
+
+
+def in_box_frame(box, x, y):
+    """Return a point along and across an oriented_box, from its centre."""
+    (cx, cy), (ux, uy), _, _ = box
+    dx, dy = x - cx, y - cy
+    return dx * ux + dy * uy, -dx * uy + dy * ux
+
+
+def dome(ring, height):
+    """
+    Return an air dome's height over a footprint (the Tennis Centre).
+
+    Round across its width, its ends rounded as far in as it is wide, meeting the ground
+    at the edge.
+    """
+    box = oriented_box(ring)
+    half_long, half_wide = box[2], box[3]
+    end = min(half_wide, half_long)
+
+    def top(x, y):
+        along, across = in_box_frame(box, x, y)
+        k = 1.0 - (across / half_wide) ** 2
+        tip = max(0.0, abs(along) - (half_long - end)) / end
+        k *= 1.0 - tip * tip
+        return BASE_Z + height * math.sqrt(max(0.0, k))
+    return top
+
+
+def vault(ring, eave, rise):
+    """Return barrel vaults' height over a footprint: side by side, each about VAULT_BAY wide."""
+    box = oriented_box(ring)
+    half_wide = box[3]
+    bays = max(1, round(2.0 * half_wide / VAULT_BAY))
+
+    def top(x, y):
+        _, across = in_box_frame(box, x, y)
+        t = ((across + half_wide) / (2.0 * half_wide) * bays) % 1.0
+        return eave + rise * 4.0 * t * (1.0 - t)
+    return top
+
+
+def gable(ring, eave, ridge):
+    """Return a pitched roof's height over a footprint: its ridge along the long side."""
+    box = oriented_box(ring)
+    half_wide = max(box[3], 1e-6)
+
+    def top(x, y):
+        _, across = in_box_frame(box, x, y)
+        return eave + (ridge - eave) * max(0.0, 1.0 - abs(across) / half_wide)
+    return top
+
+
+def slope_normal(top, x, y, e=0.05):
+    """Return a roof's upward normal at a point, from its heights either side."""
+    dx = (top(x + e, y) - top(x - e, y)) / (2 * e)
+    dy = (top(x, y + e) - top(x, y - e)) / (2 * e)
+    n = math.sqrt(dx * dx + dy * dy + 1.0)
+    return (-dx / n, -dy / n, 1.0 / n)
+
+
+def off_line(top, p, q):
+    """Return how far a roof strays from the straight line between two of its points."""
+    return max(abs(top(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+                   - (top(*p) * (1.0 - t) + top(*q) * t)) for t in (0.25, 0.5, 0.75))
+
+
+def refined(a, b, c, top, tolerance=CURVE_TOLERANCE, depth=0):
+    """
+    Return a triangle under a curved roof, cut until it lies within `tolerance` of it.
+
+    The edge furthest off (or, the middle off, the longest) is halved, again and again. A flat
+    stretch stays one triangle.
+    """
+    edges = sorted(((off_line(top, p, q), math.dist(p, q), p, q, r)
+                    for p, q, r in ((a, b, c), (b, c, a), (c, a, b))), reverse=True)
+    centre = ((a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0)
+    middle_off = abs(top(*centre) - (top(*a) + top(*b) + top(*c)) / 3.0)
+    if (edges[0][0] <= tolerance and middle_off <= tolerance) or depth >= 18:
+        return [(a, b, c)]
+    if edges[0][0] <= tolerance:
+        edges.sort(key=lambda e: e[1], reverse=True)
+    _, _, p, q, r = edges[0]
+    middle = ((p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0)
+    return (refined(p, middle, r, top, tolerance, depth + 1)
+            + refined(middle, q, r, top, tolerance, depth + 1))
+
+
+def curved_roof(mesh, ring, top, tile=8.0, colour=None):
+    """Fill a footprint with a roof whose height top(x, y) gives: smooth, in few triangles."""
+    points = open_ring(ring)
+    for tri in triangulate(ring):
+        for p, q, r in refined(*(points[i] for i in tri), top):
+            lifted = [(x, y, top(x, y)) for x, y in (p, q, r)]
+            mesh.triangle(*lifted, *((x / tile, y / tile) for x, y in (p, q, r)),
+                          colour, [slope_normal(top, x, y) for x, y in (p, q, r)])
+
+
+def walls_under(mesh, ring, z0, top, tile, colour=None):
+    """Add a footprint's walls from z0 up to a roof that top(x, y) gives, in short pieces."""
+    points = open_ring(ring)
+    if signed_area(ring) < 0.0:
+        points.reverse()
+    along = 0.0
+    for a, b in zip(points, points[1:] + points[:1]):
+        length = math.dist(a, b)
+        cuts = [0.0, 1.0]
+        k = 0
+        while k < len(cuts) - 1 and len(cuts) < 4096:
+            t0, t1 = cuts[k], cuts[k + 1]
+            p, q = ((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in (t0, t1))
+            if off_line(top, p, q) > CURVE_TOLERANCE:
+                cuts.insert(k + 1, (t0 + t1) / 2.0)
+            else:
+                k += 1
+        for t0, t1 in zip(cuts, cuts[1:]):
+            p = (a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0)
+            q = (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)
+            mesh.wall(p, q, z0, top(*p), along + length * t0, tile, colour, top(*q))
+        along += length
+
+
+def split_wings(ring, narrower_than, cell=0.25):
+    """
+    Cut a footprint into its main block and its narrow wings (Nesbitt's greenhouses).
+
+    A wing is what a disc `narrower_than` metres across can't reach into. Returns
+    (main rings, wing rings); no wings: ([ring], []).
+    """
+    points = np.array(open_ring(ring))
+    west, south = points.min(axis=0) - 2.0
+    cols, rows = np.ceil((points.max(axis=0) + 2.0 - (west, south)) / cell).astype(int)
+    mask = np.zeros((rows, cols), np.uint8)
+    pixels = np.round((points - (west, south)) / cell).astype(np.int32).reshape(-1, 1, 2)
+    cv2.fillPoly(mask, [pixels], 1)
+    across = int(round(narrower_than / cell)) | 1
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (across, across))
+    loose = mask & (1 - cv2.morphologyEx(mask, cv2.MORPH_OPEN, disc))
+    wings = np.zeros_like(mask)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(loose)
+    for k in range(1, count):
+        part = (labels == k).astype(np.uint8)
+        if stats[k, cv2.CC_STAT_AREA] * cell * cell < 60.0:
+            continue
+        found, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        (_, (w, h), _) = cv2.minAreaRect(max(found, key=cv2.contourArea))
+        if min(w, h) * cell >= 3.0:
+            wings |= part
+    if not wings.any():
+        return [ring], []
+
+    def rings_of(picture):
+        found, _ = cv2.findContours(picture, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        out = []
+        for contour in found:
+            if cv2.contourArea(contour) * cell * cell < 20.0:
+                continue
+            fewer = cv2.approxPolyDP(contour, 0.5 / cell, True).reshape(-1, 2)
+            corners = [(float(west + x * cell), float(south + y * cell)) for x, y in fewer]
+            out.append(corners + corners[:1])
+        return out
+    main = mask & (1 - cv2.dilate(wings, np.ones((3, 3), np.uint8)))
+    return rings_of(main), rings_of(wings)
+
+
+def add_building(meshes, solids, ring, look):
+    """
+    Draw one styled building (tools/campus_buildings.yaml) into meshes and solids.
+
+    Returns its parts for NDT's guess and the labels: (ring, wall height, top) each.
+    """
+    height = look.storeys * FLOOR_HEIGHT
+    shape = look.roof.get('shape', 'flat')
+    wall_mesh = meshes.setdefault(look.mesh, Mesh())
+    tint = look.tint
+    roof_tint = tuple(round(c / WALL_LINEAR, 4) for c in linear(ROOF_COLOUR))
+    if shape == 'dome':
+        top = dome(ring, float(look.roof.get('height_m', 12.0)))
+        curved_roof(meshes.setdefault('fabric', Mesh()), ring, top, FACADE_TILE[0], tint)
+        curved_roof(solids, ring, top)
+        return [(open_ring(ring) + open_ring(ring)[:1], 3.0, top(*centroid(ring)))]
+    if shape == 'vault':
+        top = vault(ring, height, float(look.roof.get('rise_m', 4.0)))
+        walls_under(wall_mesh, ring, BASE_Z, top, FACADE_TILE, tint)
+        walls_under(solids, ring, 0.0, top, FACADE_TILE)
+        curved_roof(meshes.setdefault('roof_metal', Mesh()), ring, top, colour=roof_tint)
+        return [(open_ring(ring) + open_ring(ring)[:1], height,
+                 height + float(look.roof.get('rise_m', 4.0)))]
+    parts, wings = [ring], []
+    houses = look.roof.get('greenhouses')
+    if houses:
+        parts, wings = split_wings(ring, float(houses.get('narrower_than_m', 12.0)))
+    out = []
+    for part in parts:
+        wall_mesh.prism_walls(part, BASE_Z, height, FACADE_TILE, tint)
+        solids.prism_walls(part, 0.0, height)
+        meshes.setdefault('roof_flat', Mesh()).flat(part, height, tile=8.0, colour=roof_tint)
+        out.append((open_ring(part) + open_ring(part)[:1], height, height))
+    for wing in wings:
+        eave, ridge = float(houses.get('eave_m', 3.5)), float(houses.get('ridge_m', 6.0))
+        top = gable(wing, eave, ridge)
+        glass = tuple(round(c / WALL_LINEAR, 4) for c in linear(GREENHOUSE_COLOUR))
+        walls_under(meshes.setdefault('glass', Mesh()), wing, BASE_Z, top, FACADE_TILE, glass)
+        curved_roof(meshes['glass'], wing, top, tile=FACADE_TILE[0], colour=glass)
+        walls_under(solids, wing, 0.0, top, FACADE_TILE)
+        out.append((open_ring(wing) + open_ring(wing)[:1], eave, ridge))
+    return out
 
 
 def road_width(tags):
@@ -834,8 +1142,12 @@ def save_water_map(picture, outer, path):
     Image.fromarray(picture).save(path, pnginfo=info, optimize=True)
 
 
-def build(campus, box):
-    """Turn a Campus into meshes, Nav2's grid, NDT's guessed shapes and the painted roads."""
+def build(campus, box, looks=None):
+    """
+    Turn a Campus into meshes, Nav2's grid, NDT's guessed shapes and the painted roads.
+
+    looks: how each styled building looks, by its key (read_looks: the default).
+    """
     names = ['grass', 'green', 'water', 'bank', 'lot', 'path', 'road', 'paint', 'edge', 'rail',
              'kerb', 'brick', 'stone', 'roof', 'fence', 'bark', 'leaves']
     meshes = {name: Mesh() for name in names}
@@ -843,11 +1155,12 @@ def build(campus, box):
     grid = Grid(box)
     rng = random.Random(1867)    # the same world every run; the year's only a number
     trees = [t for t in campus.trees if in_box(t, box)]
-    walls = []            # (ring, height) for NDT's guess
+    looks = read_looks() if looks is None else looks
+    walls = []            # (ring, height[, top]) for NDT's guess and the labels
     trunks = []           # (x, y, trunk radius, crown centre, crown radius)
     lanes = []            # the painted roads, for lanes.yaml: scoring lane keeping
     report = {'buildings': 0, 'lots': 0, 'roads': 0, 'paths': 0, 'kerbs_m': 0.0, 'islands': 0,
-              'fences': 0, 'greens': 0, 'water': 0, 'unknown_height': 0}
+              'fences': 0, 'greens': 0, 'water': 0, 'unknown_height': 0, 'styled': 0}
 
     by_kind = {'lot': [], 'building': [], 'wood': [], 'green': [], 'water': []}
     outer = grown(box, WATER_REACH)
@@ -973,6 +1286,13 @@ def build(campus, box):
 
     for area in by_kind['building']:
         ring = simplify(area.ring)
+        if area.key in looks:
+            # Carleton's own, as photos show it (tools/campus_buildings.yaml).
+            walls += add_building(meshes, solids, ring, looks[area.key])
+            grid.fill(ring, 0)
+            report['buildings'] += 1
+            report['styled'] += 1
+            continue
         height = floors_of(area.tags, area.key)
         report['unknown_height'] += ('building:levels' not in area.tags
                                      and 'height' not in area.tags)
@@ -1035,11 +1355,13 @@ def objects(walls, trunks):
     """
     Return what the world holds, as truth for labelling (TODO 252: tools/label_drive.py).
 
-    [{'class', 'ring' (m, map frame), 'height'}]. Buildings (walls at least a floor high),
-    fences and walls (class other), and each tree as its crown's eight-sided outline.
+    [{'class', 'ring' (m, map frame), 'height'}]: the height is a roof's top, if it has one.
+    Buildings (at least a floor high), fences and walls (class other), and each tree as
+    its crown's eight-sided outline.
     """
     out = []
-    for ring, height in walls:
+    for ring, height, *top in walls:
+        height = top[0] if top else height
         cls = 'building' if height >= FLOOR_HEIGHT else 'other'
         out.append({'class': cls, 'ring': [[round(x, 2), round(y, 2)] for x, y in ring],
                     'height': round(height, 2)})
@@ -1062,7 +1384,7 @@ def on_triangles(triangles, spacing):
 def guess_ndt(walls, trunks, spacing=NDT_SPACING):
     """Return NDT's map, a guess: points on the walls, trunks and crowns (N x 3)."""
     chunks = []
-    for points, height in walls:
+    for points, height, *_ in walls:
         top = min(height, NDT_CEILING)
         heights = np.arange(NDT_FLOOR, top + 1e-6, spacing)
         if len(heights) == 0:
@@ -1132,6 +1454,128 @@ def facade(size=512, seed=7, wall=((120, 72, 52), (150, 92, 68)), window=(42, 58
     return picture, height
 
 
+GLASS_GREY = 0.035     # a window's glass (linear): dark; the pretty pictures add the sky
+
+
+def facade_picture(family, pattern='blank', size=FACADE_PIXELS, seed=0):
+    """
+    Return one of Carleton's facades: a grey picture with alpha (0: glass), and heights.
+
+    The heights are for a bump map. FACADE_TILE metres: four 3 m bays, three floors.
+
+    The wall's mean brightness is WALL_LINEAR, so a building's tint (Look.tint) draws it
+    its own colour. Glass stays dark grey: the pretty pictures draw it untinted, with the
+    sky in it (world_look's facade material); a glass curtain wall's panes are tinted.
+    """
+    width, tall = FACADE_TILE
+    rows, cols = np.mgrid[0:size, 0:size]
+    x = (cols + 0.5) * width / size                   # m along
+    z = (size - rows - 0.5) * tall / size             # m up: the picture's top row is the top
+    rng = np.random.default_rng(seed)
+    grain = periodic_noise(size, 1.0, seed + 1)
+    blotch = periodic_noise(size, 40.0, seed + 2)
+    light = 1.0 + 0.03 * grain + 0.05 * blotch
+    height = 0.2 * grain
+    floor_z = z % FLOOR_HEIGHT
+    if family == 'brick':
+        # Courses of 4 pixels, bricks 8 long, every other course half a brick along.
+        course = rows // 4
+        brick = (cols + (course % 2) * 4) // 8
+        shade = rng.uniform(-1.0, 1.0, (size // 4 + 1, size // 8 + 2))[course, brick]
+        mortar = (rows % 4 == 0) | ((cols + (course % 2) * 4) % 8 == 0)
+        light = 1.0 + 0.10 * shade + 0.03 * grain + 0.04 * blotch
+        light[mortar] = 0.8
+        height = np.where(mortar, -0.6, 0.1 * shade)
+    elif family == 'precast':
+        # Panels 3 m by half a floor, each a little its own shade; dark joints.
+        panel = (x // 3.0).astype(int) * 7 + (z // (FLOOR_HEIGHT / 2)).astype(int)
+        shade = rng.uniform(-1.0, 1.0, panel.max() + 1)[panel]
+        joint = ((x % 3.0) < 0.05) | ((z % (FLOOR_HEIGHT / 2)) < 0.05)
+        light = 1.0 + 0.04 * shade + 0.02 * grain + 0.03 * blotch
+        light[joint] = 0.7
+        height = np.where(joint, -0.8, 0.05 * grain)
+    elif family == 'concrete':
+        # Board-formed: boards 15 cm tall, each its own shade; form ties every 60 cm; stains.
+        board = (z // 0.15).astype(int)
+        shade = rng.uniform(-1.0, 1.0, board.max() + 1)[board]
+        tie = (np.hypot((x % 0.6) - 0.3, (z % 0.6) - 0.3) < 0.03)
+        light = 1.0 + 0.03 * shade + 0.04 * grain + 0.09 * blotch
+        light[tie] = 0.6
+        height = 0.15 * shade + 0.2 * grain - 0.8 * tie
+    elif family == 'metal':
+        # Ribbed panels: a rib every 16 pixels (about 37 cm); a joint at each floor.
+        rib = np.cos(2.0 * np.pi * cols / 16.0)
+        joint = floor_z < 0.04
+        light = 1.0 + 0.10 * rib + 0.015 * grain + 0.02 * blotch
+        light[joint] = 0.65
+        height = 0.6 * rib - 0.8 * joint
+    elif family == 'stone':
+        # Ashlar: courses 60 cm, blocks 1.2 m, every other course half a block along.
+        course = (z // 0.6).astype(int)
+        along = x + (course % 2) * 0.6
+        block = (along // 1.2).astype(int)
+        shade = rng.uniform(-1.0, 1.0, (course.max() + 1, block.max() + 1))[course, block]
+        joint = ((z % 0.6) < 0.03) | ((along % 1.2) < 0.03)
+        light = 1.0 + 0.06 * shade + 0.05 * grain + 0.03 * blotch
+        light[joint] = 0.75
+        height = np.where(joint, -0.8, 0.3 * grain + 0.1 * shade)
+    elif family == 'fabric':
+        # An air dome's membrane: smooth, a seam every 2 m. No grain or blotches: the
+        # browser makes its bumps from the picture's light and dark, stretched to full depth,
+        # so faint shading would come out as ridges.
+        seam = (x % 2.0) < 0.04
+        light = np.ones((size, size))
+        light[seam] = 0.95
+        height = -0.3 * seam
+    glass = np.zeros((size, size), dtype=bool)
+    bay = x % 3.0
+    if family == 'glass':
+        # A curtain wall: panes 1.5 m wide, each a little its own shade; mullions; a
+        # spandrel at each floor's slab.
+        pane = (x // 1.5).astype(int) * 7 + (z // FLOOR_HEIGHT).astype(int)
+        glass = np.ones((size, size), dtype=bool)
+        light = 1.0 + 0.06 * rng.uniform(-1.0, 1.0, pane.max() + 1)[pane]
+        spandrel = floor_z < 0.7
+        mullion = ((x % 1.5) < 0.06) | (np.abs(floor_z - 0.7) < 0.04)
+        glass &= ~(spandrel | mullion)
+        light[spandrel] = 0.8
+        light[mullion] = 1.35
+        height = np.where(glass, -0.4, 0.0) + np.where(mullion, 0.5, 0.0)
+    elif pattern == 'punched':
+        glass = (bay > 0.75) & (bay < 2.25) & (floor_z > 0.9) & (floor_z < 2.5)
+    elif pattern == 'ribbon':
+        glass = (floor_z > 1.0) & (floor_z < 2.4) & ((x % 1.5) > 0.05)
+    elif pattern == 'full':
+        glass = (bay > 0.45) & (bay < 2.55) & (floor_z > 0.6) & (np.abs(bay - 1.5) > 0.03)
+    window = np.zeros((size, size))
+    if family != 'glass' and glass.any():
+        # Each window a little its own: blinds, lights, what's behind.
+        window = GLASS_GREY * (1.0 + 0.4 * rng.uniform(-1.0, 1.0, (8, 8))[
+            (z // FLOOR_HEIGHT).astype(int) % 8, (x // 1.5).astype(int) % 8])
+        height = np.where(glass, -1.0, height)
+    wall = ~glass if family != 'glass' else np.ones((size, size), dtype=bool)
+    value = WALL_LINEAR * light / light[wall].mean()
+    if family != 'glass':
+        value = np.where(glass, window, value)
+    srgb = np.where(value <= 0.0031308, value * 12.92, 1.055 * np.clip(value, 0, 1) ** (1 / 2.4)
+                    - 0.055)
+    grey = np.clip(np.round(srgb * 255.0), 0, 255).astype(np.uint8)
+    alpha = np.where(glass, 0, 255).astype(np.uint8)
+    return np.stack([grey, alpha], axis=2), height
+
+
+def roof_membrane(size=256, seed=101):
+    """Return a flat roof's membrane (8 m a picture, grey: Look.tint colours it) and heights."""
+    grain = periodic_noise(size, 3.0, seed)
+    blotch = periodic_noise(size, 30.0, seed + 1)
+    seam = (np.arange(size)[None, :] % (size // 4)) < 1     # a roll every 2 m
+    light = 1.0 + 0.02 * grain + 0.06 * blotch - 0.03 * seam
+    value = WALL_LINEAR * light / light.mean()
+    srgb = 1.055 * np.clip(value, 0, 1) ** (1 / 2.4) - 0.055
+    return (np.clip(np.round(srgb * 255.0), 0, 255).astype(np.uint8),
+            0.3 * grain - 0.3 * seam)
+
+
 def make_textures(folder):
     """Draw the materials' pictures and their bump maps."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -1197,17 +1641,26 @@ def make_textures(folder):
     save('brick', brick, bump, 3.0)
     stone, bump = facade(seed=9, wall=((158, 150, 134), (196, 188, 170)))
     save('stone', stone, bump, 3.0)
+    # Carleton's own buildings (tools/campus_buildings.yaml): grey, each building's tint
+    # colours it; alpha 0 where it is glass.
+    for k, name in enumerate(FACADES):
+        family, _, pattern = name.partition('_')
+        picture, bump = facade_picture(family, pattern or 'blank', seed=200 + 10 * k)
+        save(name, picture, bump, 3.0)
+    membrane, bump = roof_membrane()
+    save('roof_flat', membrane, bump, 2.0)
 
 
 def visual(name):
-    """Return one material's mesh, drawn with its textures."""
+    """Return one material's mesh, drawn with its textures (another's, TEXTURE_OF says)."""
+    picture = TEXTURE_OF.get(name, name)
     return (f"""        <visual name="{name}">
           <geometry><mesh><uri>meshes/{name}.obj</uri></mesh></geometry>
           <material>
             <diffuse>1 1 1 1</diffuse><ambient>1 1 1 1</ambient><specular>0 0 0 1</specular>
             <pbr><metal>
-              <albedo_map>textures/{name}.png</albedo_map>
-              <normal_map>textures/{name}_n.png</normal_map>
+              <albedo_map>textures/{picture}.png</albedo_map>
+              <normal_map>textures/{picture}_n.png</normal_map>
               <metalness>0.0</metalness><roughness>0.95</roughness>
             </metal></pbr>
           </material>
