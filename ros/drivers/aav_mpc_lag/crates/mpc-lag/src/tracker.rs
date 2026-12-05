@@ -857,7 +857,6 @@ impl MpcLag {
         // The stop rule (barrier.rs): the plan above may creep (the speed loop coasts
         // through a small overspeed, and a linear plan can't see its stop). A stop asked
         // in time can't: so ask it while there is still room to stand still.
-        let ahead = self.rules.ahead;
         let (e_y, e_th, along, v) = (x0[row::E_Y], x0[row::E_TH], x0[row::S], x0[row::V]);
         // The tracker's own dead time, this tick's answer, and the tick the car moves
         // before the next look.
@@ -869,7 +868,7 @@ impl MpcLag {
         let barrier_stop = self
             .barriers
             .iter()
-            .any(|c| c.met_within(e_y, e_th, along, ahead, bend, room));
+            .any(|c| c.blocks(e_y, e_th, along, &self.rules, bend, room));
         let speed = if barrier_stop {
             (self.sent.1 - self.settings.decel * tick).max(0.0)
         } else {

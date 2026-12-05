@@ -78,8 +78,11 @@
 //!
 //! Barriers   always on: each thing heard is a keep-out circle (its width, the car's
 //!             barriers.body_radius and barriers.margin) the plan may only creep up to,
-//!             and a stop asked while there is still room. Forward stretches only. The
-//!             status gains barrier_m, barrier_slack_m2, barrier_stop.
+//!             and a stop asked while there is still room. Forward stretches only. A
+//!             circle the car is already inside (a thing came close: a car passing,
+//!             5 Dec) checks the body's box (barriers.half_length, half_width) instead:
+//!             it may drive on past or away, never nearer than the thing and the margin.
+//!             The status gains barrier_m, barrier_slack_m2, barrier_stop.
 //!
 //! navigation.launch.py tracker:=mpc_lag_rs starts it in mppi_lag's place. Everything
 //! after cmd_vel_nav is unchanged. The maths is the `mpc-lag` crate (`Geared`); the map
@@ -1250,6 +1253,8 @@ impl Config {
         let gamma = d.number("barriers.gamma", 0.05)?;
         let ahead = d.number("barriers.ahead", 0.8)?;
         let body_radius = d.number("barriers.body_radius", 1.12)?;
+        let half_length = d.number("barriers.half_length", 1.0)?;
+        let half_width = d.number("barriers.half_width", 0.5)?;
         let margin = d.number("barriers.margin", 0.2)?;
         let jerk = d.number("barriers.stop_jerk", 2.0)?;
         let barriers = if topic.is_empty() && things_topic.is_empty() {
@@ -1267,10 +1272,15 @@ impl Config {
             let rules = Rules {
                 gamma,
                 ahead,
+                half_length,
+                half_width,
                 ..Rules::new(stop)
             };
             if !(rules.valid() && body_radius > 0.0 && margin >= 0.0) {
-                bail!("barriers: gamma in (0, 1], body_radius above 0, margin 0 or more");
+                bail!(
+                    "barriers: gamma in (0, 1], body_radius, half_length and half_width \
+                     above 0, margin 0 or more"
+                );
             }
             Some(Barriers {
                 topic,
