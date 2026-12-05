@@ -12,11 +12,17 @@ and again, until stopped.
 
 `pixi run virtualcars ... --goal X,Y[,YAW]` runs one per car, on its domain. It waits until
 the car is ready (`frames_ready.CarReady`: map -> odom -> base_link and the local odometry
-fresh, the sensor watchdog's lock off, the navigator's action server up, and with
+fresh, the sensor watchdog's lock off, the output mux OPEN, the navigator's action server
+up, and with
 `--others N` the N other cars' bodies placed in its Ravensim by the world sim, all for 5 s
 on the car's clock), sends the goal once and prints how it ended. It never sends it again:
 a goal the navigator aborts is the run's own result (3 Dec: MPPI's first goal, sent by
 hand before the car was ready, had to be sent twice).
+
+If the car's output mux latched STOP meanwhile (5 Dec: it opened, then latched when the
+graph learnt its own sources' node names late under load), it says FAIL with the mux's
+line and ends with LATCHED (3): `virtual_cars.py` restarts that car. It never clears the
+latch (only a person does: /safety/output_mux/clear).
 
 With `--route NAME` (`tools/campus_routes.yaml`; the car standing at its goal
 `--start-at K`) it sends each next goal when the last is reached; a goal that fails is
@@ -25,7 +31,8 @@ word `campus_routes.summary` counts: REACHED, FAIL, SKIP, LAP, STUCK (moved unde
 60 s with a goal), MOVING (again). A goal with no end in 10 min is cancelled: a FAIL.
 
 Subscribes  /tf (tf2_msgs/TFMessage), /localization/odom/local (nav_msgs/Odometry),
-            /safety/sensor_watchdog/lock (std_msgs/Bool), /vehicle/sim/entity_poses
+            /safety/sensor_watchdog/lock (std_msgs/Bool), /safety/output_mux/state
+            (std_msgs/String), /vehicle/sim/entity_poses
             (geometry_msgs/PoseArray, latched: the models placed in its Ravensim)
 Calls       /navigate_to_pose (nav2_msgs/NavigateToPose, our navigator)
 """
@@ -51,12 +58,13 @@ from rclpy.action import ActionClient  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from rclpy.parameter import Parameter  # noqa: E402
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
-from std_msgs.msg import Bool  # noqa: E402
+from std_msgs.msg import Bool, String  # noqa: E402
 from tf2_msgs.msg import TFMessage  # noqa: E402
 
 READY_TIME = 300.0   # s of wall time to wait for the car
 DRIVE_TIME = 900.0   # s of wall time to wait for the goal's end
 LEG_TIME = 600.0     # s of wall time for one goal of a route, then cancelled: a FAIL
+LATCHED = 3          # the exit code: the car's output mux latched STOP before the first goal
 
 
 def seconds(stamp):
@@ -69,7 +77,7 @@ class GoalSender(Node):
     def __init__(self, others):
         super().__init__('virtual_goal', parameter_overrides=[
             Parameter('use_sim_time', Parameter.Type.BOOL, True)])
-        self.car = frames_ready.CarReady(others=others)
+        self.car = frames_ready.CarReady(others=others, gate=True)
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseArray, '/vehicle/sim/entity_poses', self.on_placed,
@@ -78,6 +86,7 @@ class GoalSender(Node):
         self.create_subscription(Odometry, frames_ready.ODOMETRY, self.on_odom, 10)
         self.place = None   # (x, y) in odom: for the progress check
         self.create_subscription(Bool, '/safety/sensor_watchdog/lock', self.on_lock, 10)
+        self.create_subscription(String, '/safety/output_mux/state', self.on_gate, 10)
         self.nav = ActionClient(self, NavigateToPose,
                                 vehicle.navigator_action('navigate_to_pose'))
 
@@ -95,6 +104,9 @@ class GoalSender(Node):
 
     def on_lock(self, msg):
         self.car.lock = msg.data
+
+    def on_gate(self, msg):
+        self.car.gate_state = msg.data
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -123,10 +135,12 @@ def goal_of(x, y, yaw):
 
 
 def wait_ready(node):
-    """Spin until the car is ready; False if it isn't in READY_TIME."""
+    """Spin until the car is ready: True; False if it isn't in READY_TIME; LATCHED."""
     last = [None, 0.0]
 
     def ready():
+        if node.car.latched:
+            return True
         node.car.navigator = node.nav.server_is_ready()
         missing = node.car.missing(node.now())
         # What is missing, not how old: a line when that changes, or every 15 s.
@@ -137,6 +151,9 @@ def wait_ready(node):
         return not missing
 
     if node.spin_until(ready, READY_TIME):
+        if node.car.latched:
+            say(f'FAIL: the output mux latched: {node.car.latched}')
+            return LATCHED
         return True
     say(f'FAIL: not ready in {READY_TIME:.0f} s')
     return False
@@ -257,7 +274,10 @@ def main(argv=None):
     rclpy.init()
     node = GoalSender(args.others)
     try:
-        if not wait_ready(node):
+        ready = wait_ready(node)
+        if ready == LATCHED:
+            return LATCHED
+        if not ready:
             return 1
         if route is not None:
             return loop(node, route, args.start_at)

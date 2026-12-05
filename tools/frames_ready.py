@@ -87,9 +87,12 @@ class CarReady:
     have said ready for SETTLE s in a row (`tools/virtual_goal.py`). With `others`, the
     other virtual cars' bodies must be in its Ravensim too (the world sim places them), or
     the cars race without seeing each other (4 Dec: both arrived before the world sim ran).
+    With `gate`, the output mux (/safety/output_mux/state) must say OPEN too: one that
+    latched STOP after it had opened (5 Dec, discovery late under load) let the car take
+    goals it could never drive. `latched` then holds its STOP line; nothing here clears it.
     """
 
-    def __init__(self, settle=SETTLE, others=0):
+    def __init__(self, settle=SETTLE, others=0, gate=False):
         self.frames = FramesHeard()
         self.settle = settle
         self.others = others      # other cars' bodies to wait for
@@ -97,6 +100,8 @@ class CarReady:
         self.lock = None          # the sensor watchdog's lock: None until heard
         self.navigator = False    # the navigator's action server answers
         self.since = None         # when everything was first ready, this time round
+        self.gate = gate          # wait for the output mux's OPEN too
+        self.gate_state = None    # its last state line: None until heard
 
     def missing(self, now):
         """Say what is not ready at `now` (s); [] only once all of it has been for SETTLE s."""
@@ -109,6 +114,11 @@ class CarReady:
             out.append('no navigator yet')
         if self.placed < self.others:
             out.append(f'{self.placed} of {self.others} other cars placed (pixi run world)')
+        if self.gate:
+            if self.gate_state is None:
+                out.append('no word from the output mux yet')
+            elif not self.gate_state.startswith('OPEN'):
+                out.append(f'the output mux says {self.gate_state.split(" - ")[0]}')
         if out:
             self.since = None
             return out
@@ -117,3 +127,9 @@ class CarReady:
         if now - self.since < self.settle:
             return [f'ready {now - self.since:.1f} s of {self.settle:.0f}']
         return []
+
+    @property
+    def latched(self):
+        """Return the output mux's state line if it latched STOP (only a person clears it)."""
+        state = self.gate_state or ''
+        return state if self.gate and state.startswith('STOP') and 'latched' in state else None

@@ -220,6 +220,9 @@ def route_command(car, others=0):
             '--start-at', str(car.start_at), '--others', str(others)]
 
 
+# virtual_goal.py's exit code: the car's output mux latched STOP before its first goal.
+LATCHED = 3
+
 # s: the most a car waits for the one before it to be ready. Four cars started at once
 # (5 Dec): discovery on this computer lagged, each output mux latched STOP ("its
 # announcement not heard yet") and no car moved. One at a time, each is ready first; the
@@ -450,6 +453,11 @@ def main(argv=None):
                 sender = senders.get(car.name)
                 if sender is None:
                     continue
+                if sender.poll() == LATCHED and car.name not in told:
+                    told.add(car.name)
+                    print(f'virtualcars: {car.name}: its output mux latched STOP before its '
+                          'first goal: it will not drive (the others go on). Only a person '
+                          'clears a latch (/safety/output_mux/clear); or restart the demo')
                 if loop:
                     read[car.name] = say_new(car, folder, read.get(car.name, 0))
                 elif sender.poll() is not None and car.name not in told:
