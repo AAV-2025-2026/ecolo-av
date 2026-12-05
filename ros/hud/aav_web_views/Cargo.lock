@@ -993,6 +993,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bevy_grass"
+version = "0.20.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54ff7d7dec21b801fc3a147e4005448b6c011d7142045d9e57af8e4ed1929b07"
+dependencies = [
+ "bevy",
+ "bytemuck",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "bevy_image"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5793,6 +5805,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_egui",
+ "bevy_grass",
  "camera-core",
  "ehttp",
  "ewebsock",
@@ -5801,6 +5814,7 @@ dependencies = [
  "sky-look",
  "views-wire",
  "web-sys",
+ "world-look",
  "world-view",
 ]
 
@@ -6411,6 +6425,17 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "world-look"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_grass",
+ "camera-core",
+ "image",
+ "sky-look",
+]
 
 [[package]]
 name = "world-view"

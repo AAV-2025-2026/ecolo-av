@@ -1826,9 +1826,28 @@ stays at 4.5 Hz.
 | 3 | The GPS receiver (ZED-F9R) goes to 5 Hz, set by the hardware lead; the contract stays at 4.5 Hz |
 | 4 | The lane-map design's settings are accepted: the folder `lanemap/`, the campus loads in under 1 s, sway at most 10 % worse than `lanes.yaml` before the old maps go |
 
+## 5 December: the campus in the browser, like Ravensim
+
+**Q (Ben, in Safari on the WebGPU views, 61 fps):** "it's flickering a lot and it's not very
+nicely coloured ... I would love it if it looked like Ravensim with snow and grass and all
+that stuff." (He loved seeing the campus.)
+
+**A:** the flicker was z-fighting: the views drew the campus's collision mesh
+(`solids.obj`) in the very place of the walls, so salmon and beige patches swapped as the
+camera moved; Bevy's default shadow cascades also smeared over a 250 m view. Now the views
+read `campus.sdf` and draw every shape with Ravensim's own code (`world-look`, shared with
+`sim_cameras`): pictures, trees, Christmas's snow and lights, the sun's shadows, and grass
+blades on WebGPU. Ravensim's own pictures did not change. The trees-and-grass cut to Future
+in the design is reversed. Safari on screen waits on Ben
+([the design](../designs/2026-12-05_screens-in-the-browser.md#the-look-5-dec)).
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
+
+- **The campus in the browser (5 Dec):** looks like Ravensim (`world-look`). Open: Ben's look
+  in Safari on screen (bevy_grass warns of a Safari shader problem; `#grass=off` if it stops),
+  the first load (about 24 MB) from the Orin.
 
 - **The GPS's rate (3 Dec):** the receiver to 5 Hz (the hardware lead). Open until the
   car's `/sensors/gps/fix` runs at 4.5 Hz or more (TODO.md, section 8).

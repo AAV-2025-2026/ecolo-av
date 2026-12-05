@@ -35,6 +35,11 @@ views-wire = { path = "../aav_hud/crates/views-wire" }
 # drawing it (sky-look, shared with sim_cameras).
 camera-core = { path = "../../sim/aav_sim_cameras/crates/camera-core" }
 sky-look = { path = "../../sim/aav_sim_cameras/crates/sky-look" }
+# The campus world with Ravensim's own look (materials and pictures, the sun and shadows,
+# Christmas; grass blades on WebGPU), shared with sim_cameras.
+world-look = { path = "../../sim/aav_sim_cameras/crates/world-look" }
+# Grass blades (WebGPU only: compute shaders); GEMI's, MIT. Through world-look's `blades`.
+bevy_grass = { version = "0.20.6", optional = true }
 # The WebSocket (/ws/views): one API in the browser and on a laptop (Rerun's, MIT OR Apache-2.0).
 ewebsock = "0.8"
 # The campus model's files (/views/assets/): fetch in the browser, a thread on a laptop
@@ -46,7 +51,7 @@ ehttp = "0.5"
 default = ["webgpu"]
 # Bevy chooses its GPU API when compiled (the design, section 1): one or the other, never
 # both (with both, WebGL2 gets WebGPU's layouts and draws nothing).
-webgpu = ["bevy/webgpu"]
+webgpu = ["bevy/webgpu", "world-look/blades", "dep:bevy_grass"]
 webgl2 = ["bevy/webgl2"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

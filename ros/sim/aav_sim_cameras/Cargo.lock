@@ -3807,7 +3807,6 @@ name = "sim-cameras"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "bevy_grass",
  "camera-core",
  "image",
  "rclrs",
@@ -3815,6 +3814,7 @@ dependencies = [
  "sim-core",
  "sky-look",
  "wgpu",
+ "world-look",
 ]
 
 [[package]]
@@ -4822,6 +4822,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "world-look"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_grass",
+ "camera-core",
+ "image",
+ "sky-look",
 ]
 
 [[package]]

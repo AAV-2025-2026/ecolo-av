@@ -1,0 +1,230 @@
+//! The campus world in the WORLD view, with Ravensim's own look (`world-look`, shared with
+//! `sim_cameras`): `campus.sdf` read as Ravensim reads it, each shape drawn as Ravensim
+//! draws it once its files have come over HTTP (`/views/assets/`).
+//!
+//! | Part | WebGPU build | WebGL2 build |
+//! |---|---|---|
+//! | the ground, roads, kerbs, paint, lots, paths, water, buildings, trees: their pictures and materials | yes | yes |
+//! | the sun (Ottawa's now, or `#sun=`), its shadows, the ambient, the exposure | four cascades out to 300 m | one, out to 80 m |
+//! | Christmas (`#season=`, by the date by default): snow on grass, roofs and crowns; the trees' lights | yes | yes |
+//! | grass blades (bevy_grass) | yes | no: compute shaders |
+//! | bumps (normal maps) | `#bumps` only: 33 MB more | the same |
+//!
+//! One shape is drawn a frame (a mesh's OBJ is parsed then), so a big one costs one
+//! slow frame, not a frozen page. The lawn and the Christmas lights come once every shape
+//! is in; then the files are let go.
+
+use bevy::{camera::visibility::RenderLayers, prelude::*};
+use camera_core::{Graphics, Rgb, Season, SeasonChoice, SimWorld, Sky};
+use world_look::{christmas, Shadows};
+
+use crate::{overlay, Model, MODEL, SHARED, TURN};
+
+/// What has been drawn of the campus world.
+#[derive(Resource, Default)]
+pub struct Scene {
+    /// Everything the world hangs under: ROS's axes turned into Bevy's.
+    root: Option<Entity>,
+    /// The light spawned (the sun, the atmosphere), and whether from the campus's own
+    /// numbers (before `campus.sdf` comes, a stand-in's).
+    light: Vec<Entity>,
+    lit_by_campus: bool,
+    /// The shapes drawn or left out, by index.
+    done: usize,
+    /// The lawn and the Christmas lights, once every shape is in.
+    finished: bool,
+    /// Shapes drawn, and left out (a file missing or unreadable).
+    pub drawn: usize,
+    pub left_out: usize,
+    /// The season, from `#season=` or the date.
+    pub season: Season,
+}
+
+pub struct ScenePlugin;
+
+impl Plugin for ScenePlugin {
+    fn build(&self, app: &mut App) {
+        let season = overlay::page_value("season")
+            .and_then(|s| s.parse::<SeasonChoice>().ok())
+            .unwrap_or_default()
+            .on(overlay::month_day());
+        app.insert_resource(Scene {
+            season,
+            ..default()
+        })
+        .add_systems(Update, (sync_scene, twinkle));
+        #[cfg(feature = "webgpu")]
+        if overlay::page_value("grass").as_deref() != Some("off") {
+            app.add_plugins(world_look::grass::plugins(
+                world_look::grass::browser_settings(),
+            ))
+            .insert_resource(world_look::grass::wind());
+        }
+    }
+}
+
+/// Carleton's light before `campus.sdf` comes (its numbers, as Ravensim reads them).
+fn stand_in() -> SimWorld {
+    SimWorld {
+        sky: Rgb::new(0.62, 0.76, 0.92),
+        ambient: camera_core::core_world::LIGHT * 0.55,
+        sun: Some(camera_core::Sun {
+            direction: camera_core::Vec3::new(-0.5, 0.3, -0.8),
+            strength: camera_core::core_world::LIGHT * 0.92,
+        }),
+        shapes: Vec::new(),
+        car: Vec::new(),
+    }
+}
+
+/// The world's light once the sky is known, then each shape as its files come.
+fn sync_scene(world: &mut World) {
+    let Some(sky) = world.resource::<overlay::SkyNow>().0 else {
+        return;
+    };
+    world.resource_scope::<Scene, _>(|world, mut scene| {
+        world.resource_scope::<Model, _>(|world, mut model| {
+            step(world, &mut scene, &mut model.0, sky);
+        });
+    });
+}
+
+fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::ViewModel, sky: Sky) {
+    let root = *scene.root.get_or_insert_with(|| {
+        world
+            .spawn((
+                Transform::from_rotation(TURN),
+                Visibility::default(),
+                Name::new("the campus"),
+            ))
+            .id()
+    });
+    // The light: a stand-in's at once, the campus's own when it comes; the sun where it
+    // is over Carleton (now, or #sun=).
+    let campus = model.scene.as_ref();
+    if scene.light.is_empty() || (campus.is_some() && !scene.lit_by_campus) {
+        for e in scene.light.drain(..) {
+            if let Ok(e) = world.get_entity_mut(e) {
+                e.despawn();
+            }
+        }
+        let lit = overlay::sun_now().light(campus.unwrap_or(&stand_in()));
+        let cameras: Vec<Entity> = world
+            .query_filtered::<Entity, With<overlay::WorldCamera>>()
+            .iter(world)
+            .collect();
+        scene.light = world_look::spawn_light(
+            world,
+            &lit,
+            true,
+            sky,
+            &cameras,
+            TURN,
+            &Shadows::browser(cfg!(feature = "webgl2")),
+            RenderLayers::from_layers(&[MODEL, SHARED]),
+            Some(root),
+        );
+        scene.lit_by_campus = campus.is_some();
+    }
+    let Some(campus) = model.scene.as_ref() else {
+        return;
+    };
+    // One shape a frame, in the world file's order, once its files are in.
+    if let Some(shape) = campus.shapes.get(scene.done) {
+        if !model.shape_ready(shape) {
+            return;
+        }
+        scene.done += 1;
+        if model.shape_missing(shape) {
+            scene.left_out += 1;
+            return;
+        }
+        let snow = scene.season == Season::Christmas && christmas::snowy(shape);
+        match world_look::spawn_shape(
+            world,
+            shape,
+            RenderLayers::layer(MODEL),
+            Some(root),
+            Graphics::Pretty,
+            snow,
+            &model.scene_files,
+        ) {
+            Ok(_) => scene.drawn += 1,
+            Err(e) => {
+                scene.left_out += 1;
+                model.errors.push(e.to_string());
+            }
+        }
+        return;
+    }
+    if scene.finished {
+        return;
+    }
+    scene.finished = true;
+    // Only what came: a shape whose files didn't is left out of the lawn and the lights.
+    let present = SimWorld {
+        shapes: campus
+            .shapes
+            .iter()
+            .filter(|s| !model.shape_missing(s))
+            .cloned()
+            .collect(),
+        ..campus.clone()
+    };
+    if scene.season == Season::Christmas {
+        world.insert_resource(christmas::Lights::default());
+        if let Err(e) = christmas::spawn(
+            world,
+            &present,
+            root,
+            &RenderLayers::layer(MODEL),
+            &model.scene_files,
+        ) {
+            model.errors.push(e.to_string());
+        }
+    }
+    #[cfg(feature = "webgpu")]
+    if overlay::page_value("grass").as_deref() != Some("off") {
+        lawn(
+            world,
+            &present,
+            scene.season,
+            &model.scene_files,
+            &mut model.errors,
+        );
+    }
+    // Drawn: the bytes can go.
+    model.scene_files.clear();
+}
+
+/// The grass blades over the lawn (WebGPU: bevy_grass's compute shaders). Cells of 1 m,
+/// not Ravensim's 0.5 m: a quarter of the memory and the time in a browser.
+#[cfg(feature = "webgpu")]
+fn lawn(
+    world: &mut World,
+    present: &SimWorld,
+    season: Season,
+    files: &std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
+    errors: &mut Vec<String>,
+) {
+    use camera_core::lawn::{Lawn, LawnError};
+    let lawn = Lawn::of_with(present, 1.0, |path| {
+        world_look::material::read_obj(path, files).map_err(|e| LawnError::Mesh(e.to_string()))
+    });
+    match lawn {
+        Ok(Some(lawn)) => {
+            world_look::grass::spawn_field(world, &lawn, season);
+        }
+        Ok(None) => {}
+        Err(e) => errors.push(e.to_string()),
+    }
+}
+
+/// The Christmas lights' slow twinkle, on the page's clock.
+fn twinkle(world: &mut World) {
+    if world.resource::<Scene>().season != Season::Christmas {
+        return;
+    }
+    let now = world.resource::<Time<Real>>().elapsed_secs_f64();
+    christmas::twinkle(world, now);
+}

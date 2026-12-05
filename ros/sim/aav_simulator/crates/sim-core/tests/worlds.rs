@@ -230,3 +230,42 @@ fn a_visual_the_rays_may_not_see_is_drawn_but_never_hit() {
         "past the painted one to the solid one: {hit}"
     );
 }
+
+#[test]
+fn a_world_drawn_from_its_text_reads_no_other_file() {
+    // A mesh and pictures that don't exist: only named, never read.
+    let text = r#"<?xml version="1.0"?>
+<sdf version="1.9"><world name="w">
+  <scene><ambient>0.5 0.5 0.5 1</ambient><background>0.6 0.7 0.9 1</background></scene>
+  <light type="directional" name="sun"><diffuse>0.9 0.9 0.9 1</diffuse>
+    <direction>-0.5 0.3 -0.8</direction></light>
+  <model name="campus"><static>true</static><link name="link">
+    <visual name="grass"><geometry><mesh><uri>meshes/grass.obj</uri></mesh></geometry>
+      <material><pbr><metal><albedo_map>textures/grass.png</albedo_map>
+        <normal_map>textures/grass_n.png</normal_map></metal></pbr></material></visual>
+    <visual name="post"><geometry><box><size>1 1 2</size></box></geometry></visual>
+  </link></model>
+  <include><uri>model://stop_sign</uri><name>stop_1</name></include>
+</world></sdf>"#;
+    let world = World::drawn_from_text(text, Path::new(""), &[]).unwrap();
+    assert_eq!(world.shapes.len(), 2);
+    let grass = &world.shapes[0];
+    assert_eq!(grass.name, "campus/grass");
+    assert_eq!(
+        grass.texture.as_deref(),
+        Some(Path::new("textures/grass.png"))
+    );
+    assert_eq!(
+        grass.normal_map.as_deref(),
+        Some(Path::new("textures/grass_n.png"))
+    );
+    assert!(matches!(
+        &grass.geometry,
+        sim_core::world::Geometry::Mesh { file, .. } if file == Path::new("meshes/grass.obj")
+    ));
+    assert!(world.lighting.sun.is_some());
+    // A model from elsewhere: left out, said so.
+    assert!(world.warnings.iter().any(|w| w.contains("stop_sign")));
+    // The box is still a shape for rays; the mesh gives none (not read).
+    assert_eq!(world.scene.triangle_count(), 12);
+}

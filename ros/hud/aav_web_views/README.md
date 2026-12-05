@@ -28,6 +28,24 @@ and shown in its **Views** tab. Any laptop at the car opens it; nothing to insta
 | `webgpu` (pretty) | Bevy's `Atmosphere`, the sun over Carleton now (`#sun=2026-06-21T17:30`: then) | the browser offers a WebGPU adapter: a secure page only (HTTPS, or `localhost`) |
 | `webgl2` (fallback) | the skybox and distance fog (`sky-look`) | otherwise; or the WebGPU build panicked, or drew nothing 10 s after its download (this tab only); `?gl=webgl2` forces it |
 
+**The campus looks like Ravensim's own window** (Ben, 5 Dec): `campus.sdf` read as
+Ravensim reads it, each shape drawn by the same code (`world-look`, shared with
+`sim_cameras`): its pictures, the trees, the grass (blades on WebGPU), Christmas's snow
+and lights (by the date), the sun's shadows.
+
+| Look | WebGPU build | WebGL2 build |
+|---|---|---|
+| pictures and materials on the ground, roads, kerbs, paint, lots, paths, water, buildings, trees | yes | yes |
+| the sun's shadows | four cascades out to 300 m, 4096 px | one cascade out to 80 m, 2048 px |
+| Christmas: snow on grass, roofs and crowns; the trees' lights | yes | yes |
+| grass blades (bevy_grass) | yes, 60 m round the camera | no: compute shaders |
+| bumps (normal maps) | only with `#bumps` (33 MB more) | the same |
+| the campus's stop signs (`model://stop_sign`) | left out: not under `maps/campus` | the same |
+
+The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00`, `orbit=30` (the
+demo orbit held still: frame diffs), `height=2` (the orbit that high), `season=none`,
+`bumps`, `grass=off`.
+
 **One canvas, three viewports** (the spike, 3 Dec): two Bevy windows on two canvases
 panic in wgpu's WebGL2 backend ("Fallback system failed to choose present mode"), in
 Safari and in Chrome alike. One canvas `#views` with three cameras works in both.
@@ -37,9 +55,10 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 | File | What |
 |---|---|
 | `src/main.rs` | the Bevy app: three cameras on three viewports; draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
-| `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`, `sky-look`); `aavStarted` and `aavFailed` for the loader; the frame counter (the status line, `#measure`); a Bevy text label and a small egui panel |
+| `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame as its files come; the lawn and the Christmas lights at the end |
+| `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader; the frame counter (the status line, `#measure`); a Bevy text label and a small egui panel |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: `/ws/views` (`ewebsock`) and the files; tries again every 2 s |
-| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks near the car, `campus.osm`, 12 small meshes |
+| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `chunks/chunks.yaml`, the coarse chunks near the car, `campus.osm`, `campus.sdf` and the meshes and pictures it names (about 24 MB gzipped, the first time; cached a day) |
 | `index.html` | the loader: `manifest.json`, the build, the download's count, the 10 s timer, the fallback; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
 
@@ -54,7 +73,7 @@ Safari and in Chrome alike. One canvas `#views` with three cameras works in both
 
 | View | Shows |
 |---|---|
-| WORLD | the campus model (road, kerbs, paint, lots, buildings, water), the lane lines, the car (white box and arrow), the plan (green), the things (boxes in their kind's colours), the cubes; a chase camera |
+| WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season), the lane lines, the car (white box and arrow), the plan (green), the things (boxes in their kind's colours), the cubes; a chase camera |
 | LIDAR | the cubes from above the car, its way up: grey still, orange moving (inside a moving thing) |
 | MAP | the coarse chunks' saved map (roads light), the lanes, the car, north up, 300 m |
 
@@ -90,3 +109,11 @@ Chrome: WebGPU and its Atmosphere at 60 fps over HTTPS and on `127.0.0.1`; WebGL
 skybox at 60 fps without WebGPU; the fallback when WebGPU breaks; no console errors. Sizes:
 WebGPU 6.6 MB, WebGL2 7.2 MB brotli ([the numbers](../../../docs/designs/2026-12-05_screens-in-the-browser.md#built-in-step-1-5-dec)).
 Safari on screen and the Orin: not checked yet.
+
+Seen 5 Dec (the look), `web-views-check --serve --assets maps/campus`, headless Chrome on
+an M4 Max: the 16 drawn shapes of `campus.sdf`; WebGPU 60 fps with the Atmosphere and the
+blades, WebGL2 30 fps (the skybox); no console errors. Ben's "flicker" (salmon and beige
+patches crawling over the walls) was the step-1 build drawing `solids.obj`, the
+collision mesh, in the same place as the walls: gone, with the browser's own shadow
+cascades. Sizes: WebGPU 7.0 MB, WebGL2 7.3 MB brotli. Pictures:
+`~/aav-tests/2026-12-screens-look/`.

@@ -16,11 +16,14 @@
 //! | `chunks/chunks.yaml` | the chunks' grid: `origin`, `size` |
 //! | `chunks/coarse/<i>_<j>.pgm` | each coarse chunk's saved map (1 m cells), those within [`CHUNK_REACH`] of the car |
 //! | `campus.osm` | the lane map (Lanelet2) |
-//! | `meshes/<name>.obj` | the campus model's meshes in [`MESHES`] |
+//! | `campus.sdf` | the campus world, as Ravensim reads it ([`SCENE_FILE`]): its shapes, looks and light |
+//! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]) |
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use camera_core::obj::TriMesh;
+use std::path::{Path, PathBuf};
+
+use camera_core::SimWorld;
 use serde::Deserialize;
 use views_wire::{Frame, Pose, Thing, Voxel};
 
@@ -30,12 +33,10 @@ use crate::lanes;
 pub const GRID_FILE: &str = "chunks/chunks.yaml";
 /// The lane map.
 pub const LANES_FILE: &str = "campus.osm";
-/// The campus model's meshes the views draw: the ground's and the buildings', the small
-/// ones (3.7 MB gzipped together). Grass, trees, paths and green are left out: 12 MB more.
-pub const MESHES: [&str; 12] = [
-    "road", "kerb", "paint", "lot", "edge", "rail", "fence", "brick", "stone", "roof", "solids",
-    "water",
-];
+/// The campus world, as Ravensim draws it: the views draw its shapes with Ravensim's look
+/// (`world-look`). Its meshes are about 14 MB gzipped and its pictures 11 MB, the trees
+/// and the grass included (Ben, 5 Dec: "look like Ravensim with snow and grass").
+pub const SCENE_FILE: &str = "campus.sdf";
 /// How far from the car the map's chunks are fetched, m.
 pub const CHUNK_REACH: f64 = 200.0;
 /// The longest the car is carried on past its last pose, s: then it waits.
@@ -212,7 +213,7 @@ pub struct Changes {
     pub voxels: u64,
     pub chunks: u64,
     pub lanes: u64,
-    pub meshes: u64,
+    pub scene: u64,
 }
 
 /// What the views draw: the latest of each frame, and the files read so far.
@@ -234,8 +235,15 @@ pub struct ViewModel {
     pub chunks: BTreeMap<(i32, i32), Chunk>,
     /// The lane map's lines.
     pub lanes: Vec<lanes::Drawn>,
-    /// The campus model's meshes, by name.
-    pub meshes: BTreeMap<String, TriMesh>,
+    /// The campus world ([`SCENE_FILE`]), once read: what to draw, and which files.
+    pub scene: Option<SimWorld>,
+    /// Its files come so far (meshes, pictures), by path: the drawing takes them.
+    pub scene_files: BTreeMap<PathBuf, Vec<u8>>,
+    /// Its files that wouldn't come: the drawing leaves their shapes out.
+    pub scene_missing: BTreeSet<PathBuf>,
+    /// Fetch the shapes' bumps (normal maps) too: 33 MB more on the campus, so off unless
+    /// asked for (the page's `#bumps=on`).
+    pub bumps: bool,
     /// What changed, for the drawing.
     pub changes: Changes,
     /// Frames heard (the screen's counter).
@@ -294,6 +302,10 @@ impl ViewModel {
             // No file: nothing is known there (chunk-map writes only chunks with something).
             (Err(_), Some(_)) => return,
             (Err(why), None) => {
+                if self.scene_paths().iter().any(|p| p == Path::new(path)) {
+                    self.scene_missing.insert(PathBuf::from(path));
+                    self.changes.scene += 1;
+                }
                 self.errors.push(format!("{path}: {why}"));
                 return;
             }
@@ -315,16 +327,20 @@ impl ViewModel {
                 self.lanes = l;
                 self.changes.lanes += 1;
             })
-        } else if let Some(name) = path
-            .strip_prefix("meshes/")
-            .and_then(|p| p.strip_suffix(".obj"))
-        {
-            TriMesh::from_obj(&text())
-                .map(|m| {
-                    self.meshes.insert(name.to_owned(), m);
-                    self.changes.meshes += 1;
-                })
-                .map_err(|e| e.to_string())
+        } else if path == SCENE_FILE {
+            SimWorld::drawn_from_sdf(&text()).map(|mut world| {
+                if !self.bumps {
+                    for shape in &mut world.shapes {
+                        shape.look.normal_map = None;
+                    }
+                }
+                self.scene = Some(world);
+                self.changes.scene += 1;
+            })
+        } else if self.scene_paths().iter().any(|p| p == Path::new(path)) {
+            self.scene_files.insert(PathBuf::from(path), bytes);
+            self.changes.scene += 1;
+            Ok(())
         } else {
             Err("not a file the views read".to_owned())
         };
@@ -333,13 +349,69 @@ impl ViewModel {
         }
     }
 
-    /// The files wanted and not yet asked for: the grid, the lanes and the meshes at once;
-    /// the chunks near the car once the grid and the car are known.
+    /// Every file the campus world's shapes draw with: meshes first, then pictures, in the
+    /// world file's order (none before it is read).
+    #[must_use]
+    pub fn scene_paths(&self) -> Vec<PathBuf> {
+        let Some(world) = &self.scene else {
+            return Vec::new();
+        };
+        let meshes = world.shapes.iter().filter_map(|s| match &s.geometry {
+            camera_core::Geometry::Mesh { file, .. } => Some(file.clone()),
+            _ => None,
+        });
+        let pictures = world.shapes.iter().flat_map(|s| {
+            s.look
+                .texture
+                .iter()
+                .chain(s.look.normal_map.iter())
+                .cloned()
+        });
+        let mut seen = BTreeSet::new();
+        meshes
+            .chain(pictures)
+            .filter(|p| seen.insert(p.clone()))
+            .collect()
+    }
+
+    /// Whether every file a shape draws with has come (or won't).
+    #[must_use]
+    pub fn shape_ready(&self, shape: &camera_core::Shape) -> bool {
+        let mesh = match &shape.geometry {
+            camera_core::Geometry::Mesh { file, .. } => Some(file),
+            _ => None,
+        };
+        mesh.into_iter()
+            .chain(shape.look.texture.iter())
+            .chain(shape.look.normal_map.iter())
+            .all(|p| self.scene_files.contains_key(p) || self.scene_missing.contains(p))
+    }
+
+    /// Whether any file a shape draws with won't come: the drawing leaves it out.
+    #[must_use]
+    pub fn shape_missing(&self, shape: &camera_core::Shape) -> bool {
+        let mesh = match &shape.geometry {
+            camera_core::Geometry::Mesh { file, .. } => Some(file),
+            _ => None,
+        };
+        mesh.into_iter()
+            .chain(shape.look.texture.iter())
+            .chain(shape.look.normal_map.iter())
+            .any(|p| self.scene_missing.contains(p))
+    }
+
+    /// The files wanted and not yet asked for: the grid, the lanes and the campus world at
+    /// once, then its shapes' files; the chunks near the car once the grid and the car are
+    /// known.
     pub fn wanted(&mut self) -> Vec<String> {
-        let mut want: Vec<String> = [GRID_FILE, LANES_FILE]
+        let mut want: Vec<String> = [GRID_FILE, LANES_FILE, SCENE_FILE]
             .into_iter()
             .map(str::to_owned)
-            .chain(MESHES.iter().map(|m| format!("meshes/{m}.obj")))
+            .chain(
+                self.scene_paths()
+                    .into_iter()
+                    .map(|p| p.to_string_lossy().into_owned()),
+            )
             .collect();
         if let (Some(grid), Some((car, _))) = (self.grid, self.car) {
             want.extend(
@@ -454,6 +526,19 @@ mod tests {
 
     const OBJ: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 
+    /// Two shapes: the road (its mesh and picture in the recording, its bumps not
+    /// asked for) and the grass (its mesh missing).
+    const SDF: &str = r#"<?xml version="1.0"?>
+<sdf version="1.9"><world name="w">
+  <light type="directional" name="sun"><direction>-0.5 0.3 -0.8</direction></light>
+  <model name="campus"><link name="link">
+    <visual name="road"><geometry><mesh><uri>meshes/road.obj</uri></mesh></geometry>
+      <material><pbr><metal><albedo_map>textures/road.png</albedo_map>
+        <normal_map>textures/road_n.png</normal_map></metal></pbr></material></visual>
+    <visual name="grass"><geometry><mesh><uri>meshes/grass.obj</uri></mesh></geometry></visual>
+  </link></model>
+</world></sdf>"#;
+
     fn recording() -> Recorded {
         let mut files = BTreeMap::new();
         files.insert(
@@ -461,7 +546,9 @@ mod tests {
             b"origin: [-900, -900]\nsize: 64\n".to_vec(),
         );
         files.insert(LANES_FILE.to_owned(), LANES.as_bytes().to_vec());
+        files.insert(SCENE_FILE.to_owned(), SDF.as_bytes().to_vec());
         files.insert("meshes/road.obj".to_owned(), OBJ.as_bytes().to_vec());
+        files.insert("textures/road.png".to_owned(), b"a picture".to_vec());
         // The car at (0, 0) is in chunk (14, 14): (0 + 900) / 64 = 14.06.
         files.insert("chunks/coarse/14_14.pgm".to_owned(), pgm(64, 254));
         let frames = vec![
@@ -508,10 +595,19 @@ mod tests {
             .lanes
             .iter()
             .any(|(_, look)| *look == LaneLook::Dashed));
-        assert_eq!(model.meshes["road"].triangles(), 1);
-        // The other meshes aren't in the recording: each said so once, nothing else broke.
-        assert_eq!(model.errors.len(), MESHES.len() - 1, "{:?}", model.errors);
-        assert!(model.errors.iter().all(|e| e.starts_with("meshes/")));
+        // The world's files: meshes, then pictures; no bumps unless asked for.
+        let scene = model.scene.as_ref().expect("the campus world read");
+        assert_eq!(scene.shapes.len(), 2);
+        assert_eq!(
+            model.scene_paths(),
+            ["meshes/road.obj", "meshes/grass.obj", "textures/road.png"].map(PathBuf::from)
+        );
+        assert!(model.shape_ready(&scene.shapes[0]) && !model.shape_missing(&scene.shapes[0]));
+        // The grass's mesh isn't in the recording: it said so once, nothing else broke.
+        assert!(model.shape_ready(&scene.shapes[1]) && model.shape_missing(&scene.shapes[1]));
+        assert_eq!(model.errors.len(), 1, "{:?}", model.errors);
+        assert!(model.errors[0].starts_with("meshes/grass.obj"));
+        assert!(!feed.asked.iter().any(|p| p.ends_with("_n.png")));
         // Each file asked for once, and the chunks only near the car.
         let unique: BTreeSet<&String> = feed.asked.iter().collect();
         assert_eq!(unique.len(), feed.asked.len());
@@ -521,7 +617,7 @@ mod tests {
             .filter(|p| p.starts_with("chunks/coarse/"))
             .count();
         assert!((9..=60).contains(&chunks), "{chunks} chunks within 200 m");
-        assert!(model.changes.chunks == 1 && model.changes.meshes == 1);
+        assert!(model.changes.chunks == 1 && model.changes.scene == 4);
     }
 
     #[test]

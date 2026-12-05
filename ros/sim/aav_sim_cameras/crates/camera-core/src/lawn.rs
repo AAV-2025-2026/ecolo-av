@@ -175,13 +175,32 @@ impl Lawn {
     ///
     /// A mesh file that can't be read.
     pub fn of(world: &SimWorld) -> Result<Option<Self>, LawnError> {
+        Self::of_with(world, CELL, |file| {
+            let text = std::fs::read_to_string(file)
+                .map_err(|e| LawnError::Mesh(format!("{}: {e}", file.display())))?;
+            TriMesh::from_obj(&text)
+                .map_err(|e| LawnError::Mesh(format!("{}: {e}", file.display())))
+        })
+    }
+
+    /// As [`Lawn::of`], each mesh from `mesh` (its file's path: the disk, or what a
+    /// browser fetched), with cells no finer than `cell` m (a browser's lighter grid).
+    ///
+    /// # Errors
+    ///
+    /// What `mesh` says of a mesh it can't give.
+    pub fn of_with(
+        world: &SimWorld,
+        cell: f64,
+        mut mesh: impl FnMut(&Path) -> Result<TriMesh, LawnError>,
+    ) -> Result<Option<Self>, LawnError> {
         let mut facets = Vec::new();
         for shape in &world.shapes {
             let role = Role::of(&shape.name, &shape.look);
             if role == Role::Skip {
                 continue;
             }
-            for corners in triangles(shape)? {
+            for corners in triangles(shape, &mut mesh)? {
                 if faces_up(&corners) {
                     facets.push(Facet {
                         corners,
@@ -190,10 +209,10 @@ impl Lawn {
                 }
             }
         }
-        Ok(Self::from_facets(&facets))
+        Ok(Self::from_facets(&facets, cell))
     }
 
-    fn from_facets(facets: &[Facet]) -> Option<Self> {
+    fn from_facets(facets: &[Facet], finest: f64) -> Option<Self> {
         let lawn = bounds(facets.iter().filter(|f| f.lawn))?;
         let reach = match bounds(facets.iter().filter(|f| !f.lawn)) {
             Some(b) => [b[0] - MARGIN, b[1] - MARGIN, b[2] + MARGIN, b[3] + MARGIN],
@@ -213,7 +232,7 @@ impl Lawn {
             return None;
         }
         let side = (b[2] - b[0]).max(b[3] - b[1]);
-        let cell = CELL.max(side / MAX_CELLS as f64);
+        let cell = finest.max(side / MAX_CELLS as f64);
         let width = (((b[2] - b[0]) / cell).ceil() as usize).clamp(1, MAX_CELLS);
         let height = (((b[3] - b[1]) / cell).ceil() as usize).clamp(1, MAX_CELLS);
         let mut top = vec![f64::NEG_INFINITY; width * height];
@@ -363,7 +382,10 @@ fn raster(
 
 /// A shape's triangles in the map frame. Cylinders and octagons (posts, signs) give none:
 /// they stand, they don't cover.
-fn triangles(shape: &Shape) -> Result<Vec<[[f64; 3]; 3]>, LawnError> {
+fn triangles(
+    shape: &Shape,
+    load: &mut impl FnMut(&Path) -> Result<TriMesh, LawnError>,
+) -> Result<Vec<[[f64; 3]; 3]>, LawnError> {
     let local: Vec<[[f64; 3]; 3]> = match shape.geometry {
         Geometry::Plane { x, y } => {
             let (hx, hy) = (x / 2.0, y / 2.0);
@@ -385,7 +407,14 @@ fn triangles(shape: &Shape) -> Result<Vec<[[f64; 3]; 3]>, LawnError> {
                 })
                 .collect()
         }
-        Geometry::Mesh { ref file, scale } => mesh(file, scale)?,
+        Geometry::Mesh { ref file, scale } => load(file)?
+            .scaled(scale.map(|s| s as f32))
+            .positions
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| t.map(|p| p.map(f64::from)))
+            .collect(),
         Geometry::Cylinder { .. } | Geometry::Octagon { .. } => Vec::new(),
     };
     Ok(local
@@ -396,21 +425,6 @@ fn triangles(shape: &Shape) -> Result<Vec<[[f64; 3]; 3]>, LawnError> {
                 [w.x, w.y, w.z]
             })
         })
-        .collect())
-}
-
-fn mesh(file: &Path, scale: [f64; 3]) -> Result<Vec<[[f64; 3]; 3]>, LawnError> {
-    let text = std::fs::read_to_string(file)
-        .map_err(|e| LawnError::Mesh(format!("{}: {e}", file.display())))?;
-    let soup = TriMesh::from_obj(&text)
-        .map_err(|e| LawnError::Mesh(format!("{}: {e}", file.display())))?
-        .scaled(scale.map(|s| s as f32));
-    Ok(soup
-        .positions
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|t| t.map(|p| p.map(f64::from)))
         .collect())
 }
 

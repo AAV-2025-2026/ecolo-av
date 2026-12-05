@@ -117,13 +117,7 @@ impl SunTime {
     /// none.
     #[must_use]
     pub fn light(&self, world: &SimWorld) -> SimWorld {
-        let sun = self.position(CARLETON);
-        let mut lit = world.clone();
-        if let Some(s) = lit.sun.as_mut() {
-            s.direction = sun.light_direction();
-        }
-        lit.ambient *= sun.daylight();
-        lit
+        self.position(CARLETON).light(world)
     }
 }
 
@@ -211,6 +205,18 @@ impl SunPosition {
         let (se, ce) = self.elevation.sin_cos();
         let (sa, ca) = self.azimuth.sin_cos();
         Vec3::new(-sa * ce, -ca * ce, -se)
+    }
+
+    /// `world` with its sun here, and its ambient light faded with the sun's height
+    /// ([`Self::daylight`]). A world with no sun keeps none.
+    #[must_use]
+    pub fn light(&self, world: &SimWorld) -> SimWorld {
+        let mut lit = world.clone();
+        if let Some(s) = lit.sun.as_mut() {
+            s.direction = self.light_direction();
+        }
+        lit.ambient *= self.daylight();
+        lit
     }
 
     /// How much of the day's ambient (sky) light is left, 0.05 to 1: all of it with the

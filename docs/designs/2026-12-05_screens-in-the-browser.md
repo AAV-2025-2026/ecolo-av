@@ -324,7 +324,10 @@ Browsers give `navigator.gpu` only to a **secure context**: HTTPS, or `localhost
 | Piece | WebGPU build | WebGL2 build | How we know |
 |---|---|---|---|
 | sky | Bevy `Atmosphere`, the sun at Ottawa's time now (or `#sun=` a time) | today's skybox and `DistanceFog` | Atmosphere needs compute (checked) |
-| sun shadows | 4 cascades | 1 cascade | `light.rs` (checked) |
+| sun shadows | 4 cascades out to 300 m, 4096 px (`world-look` `Shadows::browser`) | 1 cascade out to 80 m, 2048 px | `light.rs` (checked) |
+| the campus's look: pictures, trees, Christmas's snow and lights (5 Dec) | yes (`world-look`, Ravensim's own code) | yes | measured 5 Dec |
+| grass blades (`bevy_grass`, 5 Dec) | yes, 60 m round the camera | **no**: compute shaders | bevy_grass's README; measured 5 Dec |
+| bumps (normal maps) | only with `#bumps`: 33 MB more | the same | the download |
 | directional lights | up to 10 | 1 | `light.rs` (checked) |
 | frame rate | at least 30 fps (step 0's rule); 60 fps the aim | at least 30 fps | our budget |
 | **everything else**: screens, panels, selector, chunks, editor, tests | same | same | |
@@ -361,6 +364,7 @@ code:** a screen fetches its chunks, street tiles or ladder state only when open
 | `world-scene` (new, `ros/hud/aav_world/crates/`) | in `world-app` | every car in its colour, for both |
 | `world-ros` (new, `aav_world/crates/`, rclrs, no Bevy) | `world-app/src/ros.rs` `open_context`, `plan_node`, `qos`; `main.rs` `parse_domains` | the same, for `aav_world` and `aav_web` |
 | `sky-look` (new, `ros/sim/aav_sim_cameras/crates/`, Bevy) | in `sim_cameras/src/lib.rs` | the Atmosphere or skybox setup, for `sim_cameras` and WORLD |
+| `world-look` (new 5 Dec, `ros/sim/aav_sim_cameras/crates/`, Bevy) | `sim_cameras`' `scene.rs`, `christmas.rs`, `grass.rs` | Ravensim's pretty world (materials, pictures, sun and shadows, Christmas, blades) for `sim_cameras` and WORLD; files through a `Files` trait, never read itself |
 
 * The logic stays Bevy-free and tested in `tools/test.sh`: `camera-core::sun`,
   `camera-core::pretty::{sky, haze}`, and the sky choice from an adapter's limits (new, in `camera-core`).
@@ -578,8 +582,11 @@ about 200 KB; 625 costmap chunks, 699 NDT. At 30 m/s a new row of 7 chunks about
 under 200 KB/s with NDT off. The scene layer is not counted yet (step 3 measures it; today's 12
 meshes are 3.7 MB gzipped for the whole campus).
 
-**The scene layer (decided 4 Dec):** today's 12 campus meshes (`meshes/*.obj`) cut into chunks.
-Trees and grass are a Future Improvement.
+**The scene layer (decided 4 Dec):** today's campus meshes (`meshes/*.obj`) cut into chunks.
+**Trees and grass are in** (Ben, 5 Dec: "I would love it if it looked like Ravensim with snow
+and grass and all that stuff"): since 5 Dec WORLD reads `campus.sdf` and draws every visual
+shape with Ravensim's look (`world-look`), the whole campus at once (about 24 MB gzipped the
+first time, cached a day). Step 3 cuts the same shapes, trees and grass included, into chunks.
 
 ```text
   scene/<i>_<j>.bin        little-endian; no file = no triangles there
@@ -746,7 +753,35 @@ Both builds from one source (`pixi run web-views`): **WebGPU 6.64 MB, WebGL2 7.1
 * Still to check by hand: Safari on screen; HTTPS from another MacBook with the team
   certificate trusted (`pixi run tls --install`); the Orin (`car.launch.py`'s new arguments, R10).
 * Seen: Bevy's default font has no middle dot (the label uses dashes); the campus model's
-  buildings show shadow stripes under the Atmosphere's sun, as in step 0 (not tuned yet).
+  buildings show shadow stripes under the Atmosphere's sun, as in step 0: fixed 5 Dec (below).
+
+### The look (5 Dec)
+
+Ben, in Safari (WebGPU, 61 fps): "it's flickering a lot and it's not very nicely coloured ...
+I would love it if it looked like Ravensim with snow and grass and all that stuff."
+
+| Problem | Cause | Fix |
+|---|---|---|
+| salmon and beige patches crawling over walls and roofs as the camera moves | **z-fighting**: the views drew `solids.obj` (the campus's collision mesh, one colour) in exactly the place of the brick and stone walls | WORLD draws `campus.sdf`'s visual shapes only, as Ravensim does |
+| shadows smeared and swimming | Bevy's default cascades (150 m, 2048 px; WebGL2 one cascade) over a 250 m view | `Shadows::browser`: 4 cascades to 300 m, 4096 px, stronger biases; WebGL2 one cascade to 80 m |
+| plain colours, grey ground, no trees or grass | 12 meshes in flat colours, no pictures | `campus.sdf` read as Ravensim reads it (`sim-core` `World::drawn_from_text`: no file reads); each shape by `world-look`, shared with `sim_cameras` |
+
+**Checked 5 Dec**, headless Chrome on an M4 Max, `web-views-check --serve --assets maps/campus`:
+
+| Check | Before (step 1) | After |
+|---|---|---|
+| walls changing between still frames 0.05 degrees of orbit apart (pixels no 4 px shift explains) | 2.4 to 3.9 % of WORLD | 0.03 % (the Christmas bulbs' twinkle) |
+| WebGPU, demo orbit | 60 fps | 60 fps (p95 17 to 19 ms), blades on |
+| WebGL2, demo orbit (no WebGPU) | 60 fps | 30 fps (p95 34 ms): the whole campus, trees and pictures |
+| bundle, brotli | WebGPU 6.65 MB, WebGL2 7.20 MB | WebGPU 7.04 MB, WebGL2 7.29 MB |
+| campus files, gzip, first load | 3.8 MB (12 meshes) | about 24 MB (14 MB meshes, 9.5 MB pictures; cached a day) |
+| Ravensim's own pictures (`sim_cameras` on the campus, Christmas) | | the same: pixel for pixel with `--grass off`; with blades, within their run-to-run noise |
+
+* Safari on screen: waits on Ben (`~/aav-tests/2026-12-screens-look/OPEN-ME.md`).
+  bevy_grass's README says Safari 27 rejected a shader in Bevy 0.20's standard material;
+  step 1's build drew in Ben's Safari, so it is untested here: `#grass=off` if it stops.
+* The page's address takes `#sun=`, `orbit=` (held still), `height=`, `season=`, `bumps`,
+  `grass=off`; `web-views-check` takes `--assets DIR` and `--hash`, `--shots N` for frame diffs.
 
 ---
 
@@ -794,7 +829,9 @@ Both builds from one source (`pixi run web-views`): **WebGPU 6.64 MB, WebGL2 7.1
 * A login for the web page (DQ4: "Security can come later").
 * Feeding a virtual car into the real car's perception (only adds obstacles; stale after 0.5 s;
   off by default; the car's own sensors win): its own design.
-* Trees and grass in the scene layer (12 MB more), and `bevy_grass` on WebGPU.
+* The campus's pictures as KTX2 (zstd) and its meshes in step 3's binary layout: today's
+  first load is about 24 MB gzipped (OBJ text and PNG); bumps (33 MB more) only with `#bumps`.
+* The campus's stop signs (`model://stop_sign`, not under `maps/campus`).
 * The HTML tabs (CAR, HOPS, ROS, Parts) following the selector.
 * Warning when the attached car's map folder isn't the one served.
 * Gaussian splats of the campus (`bevy_gaussian_splatting`, WebGL2 and WebGPU).

@@ -89,6 +89,19 @@ pub fn placed(name: &str, shapes: &[CoreShape], at: &Pose) -> Vec<Shape> {
 }
 
 impl SimWorld {
+    /// A world file's text as the cameras draw it, reading no other file (the views in a
+    /// browser fetch them): each mesh and picture named relative to the file's folder
+    /// (`meshes/grass.obj`), as `sim_core::world::World::drawn_from_text` reads it.
+    ///
+    /// # Errors
+    ///
+    /// The text isn't a world. An included `model://` (the campus's stop signs) is left out.
+    pub fn drawn_from_sdf(text: &str) -> Result<Self, String> {
+        World::drawn_from_text(text, std::path::Path::new(""), &[])
+            .map(|w| Self::from_core(&w))
+            .map_err(|e| e.to_string())
+    }
+
     /// The core's world, as the cameras draw it. No car body: add it with `with_car`.
     #[must_use]
     pub fn from_core(world: &World) -> Self {

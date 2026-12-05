@@ -20,13 +20,20 @@
 //! | Reads | From |
 //! |---|---|
 //! | the pose, the plan, the things, the voxels | `GET /ws/views` (a WebSocket, `ws_feed`) |
-//! | the chunks' grid and map, the lanes, the meshes | `GET /views/assets/...` (`assets`) |
+//! | the chunks' grid and map, the lanes, the campus world (`campus.sdf`, its meshes and pictures) | `GET /views/assets/...` (`assets`) |
 //!
 //! It sends nothing: the views only watch. What to draw is `world_view::view::ViewModel`'s
-//! (no Bevy, tested there); this file only draws it.
+//! (no Bevy, tested there); this file only draws it. The campus world is drawn with
+//! Ravensim's own look (`scene`, `world-look`).
+//!
+//! The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00` (the sun then,
+//! not now), `orbit=30` (the demo orbit held still at 30 degrees: for frame diffs),
+//! `height=2` (the demo orbit that high, not 45 m), `season=christmas|none|auto`, `bumps`
+//! (fetch the normal maps too), `grass=off`.
 
 mod assets;
 mod overlay;
+mod scene;
 mod ws_feed;
 
 use bevy::{
@@ -96,7 +103,6 @@ struct Drawn {
     voxels: u64,
     chunks: usize,
     lanes: u64,
-    meshes: usize,
 }
 
 /// The voxels' pool: one cube mesh, two materials, `MAX_VOXELS` entities.
@@ -158,9 +164,14 @@ fn main() {
             ..default()
         }))
         .insert_non_send(Feed(Box::new(ws_feed::WsFeed::new(ws, origin, files))))
-        .init_resource::<Model>()
+        .insert_resource(Model({
+            let mut model = ViewModel::default();
+            model.bumps = overlay::page_value("bumps").is_some();
+            model
+        }))
         .init_resource::<Drawn>()
         .add_plugins(overlay::OverlayPlugin)
+        .add_plugins(scene::ScenePlugin)
         .add_systems(Startup, setup)
         .add_systems(
             Update,
@@ -173,7 +184,6 @@ fn main() {
                     sync_voxels,
                     sync_chunks,
                     sync_lanes,
-                    sync_meshes,
                     status,
                 ),
             )
@@ -211,32 +221,34 @@ fn setup(
         c.1.clear_color = ClearColorConfig::Custom(Color::srgb(0.04, 0.04, 0.05));
         c
     };
-    commands.spawn((
-        keep(camera(1, &[SHARED])),
-        View::Lidar,
-        Transform::default(),
-    ));
-    commands.spawn((
-        keep(camera(2, &[MAP, SHARED])),
-        View::Map,
-        Projection::Orthographic(OrthographicProjection {
-            scaling_mode: ScalingMode::FixedVertical {
-                viewport_height: MAP_SPAN,
-            },
-            ..OrthographicProjection::default_3d()
-        }),
-        Transform::default(),
-    ));
-    // The sun over Carleton now (or the page's #sun=); the Atmosphere turns it down.
-    commands.spawn((
-        overlay::SunLight,
-        DirectionalLight {
-            illuminance: 6_000.0,
-            ..default()
-        },
-        turned(Transform::default().looking_to(overlay::sun_direction(), Vec3::Z)),
-        RenderLayers::from_layers(&[MODEL, SHARED]),
-    ));
+    let lidar = commands
+        .spawn((
+            keep(camera(1, &[SHARED])),
+            View::Lidar,
+            Transform::default(),
+        ))
+        .id();
+    let map = commands
+        .spawn((
+            keep(camera(2, &[MAP, SHARED])),
+            View::Map,
+            Projection::Orthographic(OrthographicProjection {
+                scaling_mode: ScalingMode::FixedVertical {
+                    viewport_height: MAP_SPAN,
+                },
+                ..OrthographicProjection::default_3d()
+            }),
+            Transform::default(),
+        ))
+        .id();
+    // Grass blades only in the world view.
+    #[cfg(feature = "webgpu")]
+    for e in [lidar, map] {
+        commands.entity(e).insert(bevy_grass::prelude::NoGrass);
+    }
+    #[cfg(not(feature = "webgpu"))]
+    let _ = (lidar, map);
+    // The sun, the ambient and the sky: the scene's, once the GPU is known (scene.rs).
     let unlit = |c: Color| StandardMaterial {
         base_color: c,
         unlit: true,
@@ -289,8 +301,22 @@ fn layout(window: Single<&Window, With<PrimaryWindow>>, mut cameras: Query<(&mut
 
 /// Each camera on the car: chasing it, over it (the lidar, the car's way up), and the
 /// map north up.
-fn follow(model: Res<Model>, time: Res<Time<Real>>, mut cameras: Query<(&mut Transform, &View)>) {
+fn follow(
+    model: Res<Model>,
+    time: Res<Time<Real>>,
+    mut cameras: Query<(&mut Transform, &View)>,
+    mut held: Local<Option<(Option<f32>, f32)>>,
+) {
     let now = time.elapsed_secs_f64();
+    // `#orbit=DEG`: the demo orbit held still there (a still camera shows a flicker).
+    // `#height=M`: the demo orbit this high (45 m by default; 2 m to see the grass).
+    let (held, height) = *held.get_or_insert_with(|| {
+        let number = |key| overlay::page_value(key).and_then(|d| d.parse::<f32>().ok());
+        (
+            number("orbit").map(f32::to_radians),
+            number("height").unwrap_or(45.0),
+        )
+    });
     let (at, way, demo) = match model.0.car_now(now) {
         Some(car) => (
             Vec3::new(car.x as f32, car.y as f32, 0.0),
@@ -300,7 +326,7 @@ fn follow(model: Res<Model>, time: Res<Time<Real>>, mut cameras: Query<(&mut Tra
         // No car heard: a demo orbit, the same each run (the frame rate's measure): round
         // the campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
         None => {
-            let a = (now * 0.05) as f32;
+            let a = held.unwrap_or((now * 0.05) as f32);
             (
                 Vec3::new(250.0 * a.cos(), 250.0 * a.sin(), 0.0),
                 Vec3::new(-a.cos(), -a.sin(), 0.0),
@@ -310,7 +336,7 @@ fn follow(model: Res<Model>, time: Res<Time<Real>>, mut cameras: Query<(&mut Tra
     };
     for (mut transform, view) in &mut cameras {
         *transform = turned(match view {
-            View::World if demo => Transform::from_translation(at + Vec3::Z * 45.0)
+            View::World if demo => Transform::from_translation(at + Vec3::Z * height)
                 .looking_at(at + way * 250.0, Vec3::Z),
             View::World => Transform::from_translation(at - way * 14.0 + Vec3::Z * 7.0)
                 .looking_at(at + way * 6.0, Vec3::Z),
@@ -520,63 +546,13 @@ fn sync_lanes(
     ));
 }
 
-/// The campus model's colour for a mesh, by its name.
-fn mesh_colour(name: &str) -> Color {
-    match name {
-        "road" | "lot" => Color::srgb(0.22, 0.22, 0.24),
-        "paint" => Color::srgb(0.85, 0.85, 0.8),
-        "kerb" | "edge" | "stone" => Color::srgb(0.55, 0.55, 0.52),
-        "brick" => Color::srgb(0.55, 0.3, 0.22),
-        "roof" => Color::srgb(0.35, 0.33, 0.33),
-        "water" => Color::srgb(0.15, 0.3, 0.5),
-        "rail" | "fence" => Color::srgb(0.4, 0.4, 0.4),
-        _ => Color::srgb(0.62, 0.6, 0.56),
-    }
-}
-
-/// Each new mesh of the campus model, in the world view only.
-fn sync_meshes(
-    mut commands: Commands,
-    model: Res<Model>,
-    mut drawn: ResMut<Drawn>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut done: Local<std::collections::BTreeSet<String>>,
-) {
-    let model = &model.0;
-    if drawn.meshes == model.meshes.len() {
-        return;
-    }
-    drawn.meshes = model.meshes.len();
-    for (name, tri) in &model.meshes {
-        if !done.insert(name.clone()) {
-            continue;
-        }
-        let mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, tri.positions.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, tri.normals.clone());
-        commands.spawn((
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: mesh_colour(name),
-                perceptual_roughness: 0.9,
-                ..default()
-            })),
-            turned(Transform::default()),
-            RenderLayers::layer(MODEL),
-        ));
-    }
-}
-
 /// One line under the views: the link, the frames, the files read.
 fn status(
     model: Res<Model>,
     time: Res<Time<Real>>,
     sky: Res<overlay::SkyNow>,
     frames: Res<overlay::Frames>,
+    scene: Res<scene::Scene>,
     mut last: Local<f64>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -596,13 +572,18 @@ fn status(
             format!("car x {:.1} y {:.1} at {:.1} m/s", p.x, p.y, p.v)
         });
     let line = format!(
-        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} meshes{}",
+        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{}{}",
         overlay::status_head(sky.0, frames.now),
         m.frames,
         m.voxels.len(),
         m.things.len(),
         m.chunks.len(),
-        m.meshes.len(),
+        scene.drawn,
+        if scene.left_out > 0 {
+            format!(" ({} left out)", scene.left_out)
+        } else {
+            String::new()
+        },
         m.errors.last().map_or(String::new(), |e| format!(
             " · {} file(s) not read: {e}",
             m.errors.len()

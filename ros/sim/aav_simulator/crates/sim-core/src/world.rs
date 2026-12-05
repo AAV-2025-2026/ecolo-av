@@ -230,6 +230,7 @@ impl World {
         let mut reader = Reader {
             models,
             surfaces,
+            read_meshes: true,
             triangles: Vec::new(),
             names: Vec::new(),
             warnings: Vec::new(),
@@ -240,6 +241,57 @@ impl World {
             match node.tag_name().name() {
                 "model" => reader.model(node, &Pose::IDENTITY, folder, None)?,
                 "include" => reader.include(node, &Pose::IDENTITY)?,
+                _ => {}
+            }
+        }
+        Ok(World {
+            scene: Scene::new(reader.triangles),
+            datum: datum(world).unwrap_or(Datum::CARLETON),
+            models: reader.names,
+            warnings: reader.warnings,
+            shapes: reader.shapes,
+            lighting: lighting(world),
+        })
+    }
+
+    /// A world file's text as a renderer draws it, reading no other file: its shapes
+    /// (each mesh named, relative to `folder`, never read: no triangles for rays) and its
+    /// light. For the views in a browser, which fetch the files themselves. Included models
+    /// are looked for in `models`; one not found is left out, with a warning.
+    ///
+    /// # Errors
+    ///
+    /// [`WorldError`] if the text isn't a world.
+    pub fn drawn_from_text(
+        text: &str,
+        folder: &Path,
+        models: &[PathBuf],
+    ) -> Result<World, WorldError> {
+        let path = folder.join("world.sdf");
+        let doc = parse(&path, text)?;
+        let world = doc
+            .descendants()
+            .find(|n| n.has_tag_name("world"))
+            .ok_or_else(|| WorldError::NoWorld(path.clone()))?;
+        let mut reader = Reader {
+            models,
+            surfaces: Surfaces::Visual,
+            read_meshes: false,
+            triangles: Vec::new(),
+            names: Vec::new(),
+            warnings: Vec::new(),
+            shapes: Vec::new(),
+        };
+        for node in world.children().filter(Node::is_element) {
+            match node.tag_name().name() {
+                "model" => reader.model(node, &Pose::IDENTITY, folder, None)?,
+                // A model from elsewhere (the campus's stop signs): left out, said so.
+                "include" => match reader.include(node, &Pose::IDENTITY) {
+                    Err(WorldError::NoModel { uri, .. }) => {
+                        reader.warnings.push(format!("{uri}: not found, left out"));
+                    }
+                    other => other?,
+                },
                 _ => {}
             }
         }
@@ -273,6 +325,7 @@ impl World {
         let mut reader = Reader {
             models,
             surfaces,
+            read_meshes: true,
             triangles: Vec::new(),
             names: vec![model.attribute("name").unwrap_or("model").to_string()],
             warnings: Vec::new(),
@@ -303,6 +356,7 @@ impl World {
         let mut reader = Reader {
             models,
             surfaces,
+            read_meshes: true,
             triangles: Vec::new(),
             names: Vec::new(),
             warnings: Vec::new(),
@@ -392,6 +446,9 @@ fn datum(world: Node) -> Option<Datum> {
 struct Reader<'m> {
     models: &'m [PathBuf],
     surfaces: Surfaces,
+    /// Read each mesh's file for its triangles (the rays need them); `false`: only name
+    /// it (a renderer with no files, `World::drawn_from_text`).
+    read_meshes: bool,
     triangles: Vec<Triangle>,
     names: Vec<String>,
     warnings: Vec<String>,
@@ -553,10 +610,16 @@ impl Reader<'_> {
                         .push(format!("{}: only OBJ meshes are read", path.display()));
                     return Ok(None);
                 }
-                let mesh = Mesh::from_obj(&read(&path)?).map_err(|why| WorldError::Mesh {
-                    path: path.clone(),
-                    why,
-                })?;
+                let mesh = if self.read_meshes {
+                    Mesh::from_obj(&read(&path)?).map_err(|why| WorldError::Mesh {
+                        path: path.clone(),
+                        why,
+                    })?
+                } else {
+                    Mesh {
+                        triangles: Vec::new(),
+                    }
+                };
                 let scale = vector("scale").unwrap_or(Vec3::new(1.0, 1.0, 1.0));
                 Some((mesh.scaled(scale), Geometry::Mesh { file: path, scale }))
             }

@@ -4,7 +4,7 @@
 # Its own workspace, with no package.xml, as the developer window: colcon and the car's
 # builds never compile Bevy. camera-core has no engine and no ROS; tools/test.sh tests it.
 [workspace]
-members = [".", "crates/camera-core", "crates/sky-look"]
+members = [".", "crates/camera-core", "crates/sky-look", "crates/world-look"]
 
 [package]
 name = "sim-cameras"
@@ -30,6 +30,9 @@ vulkan-on-mac = ["wgpu/vulkan-portability"]
 camera-core = { path = "crates/camera-core" }
 # The pretty sky (the Atmosphere, or the skybox and fog), shared with the views in a browser.
 sky-look = { path = "crates/sky-look" }
+# The pretty world (materials, the sun and shadows, Christmas, grass blades), shared with
+# the views in a browser.
+world-look = { path = "crates/world-look", features = ["blades"] }
 # The core simulator's world reader (--world): Gazebo's SDF files, as the rays see them.
 sim-core = { path = "../aav_simulator/crates/sim-core" }
 # The same Bevy as the developer window, without its window: "3d"'s renderer, but none of
@@ -43,9 +46,6 @@ bevy = { version = "0.20", default-features = false, features = [
 ] }
 # Bevy's own wgpu, for the adapter's kind (GPU or software) and Vulkan on a Mac.
 wgpu = { version = "30", default-features = false }
-# Grass blades (graphics:=pretty, TODO 280): GEMI's bevy_grass, MIT, built for Bevy 0.20.
-# Compute shaders build the blades near each camera on the GPU; nothing is stored.
-bevy_grass = "0.20.6"
 image = { version = "0.25", default-features = false, features = ["png"] }
 rclrs = { version = "0.8", optional = true }
 ros-env = { version = "0.3", optional = true }

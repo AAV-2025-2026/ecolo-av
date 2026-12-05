@@ -17,7 +17,6 @@
 //! shaders, else today's [`Sky::Skybox`]; [`Graphics::Simple`] (the default drawn in software, and
 //! [`BevyRenderer::new`]'s) is exactly the plain look above.
 
-pub mod christmas;
 pub mod grass;
 pub mod scene;
 
@@ -98,6 +97,15 @@ impl fmt::Display for RenderError {
 }
 
 impl std::error::Error for RenderError {}
+
+impl From<world_look::LookError> for RenderError {
+    fn from(e: world_look::LookError) -> Self {
+        match e {
+            world_look::LookError::Texture(e) => Self::Texture(e),
+            world_look::LookError::Mesh(e) => Self::Mesh(e),
+        }
+    }
+}
 
 /// Which adapter to ask Bevy for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -189,16 +197,10 @@ fn bevy_camera_in_link() -> camera_core::Rotation {
     )
 }
 
-/// A pose in ROS's axes as Bevy's transform (the same axes: no conversion but the types).
-pub fn transform(pose: &Pose) -> Transform {
-    let t = pose.translation;
-    let [x, y, z, w] = pose.rotation.to_quaternion();
-    Transform {
-        translation: Vec3::new(t.x as f32, t.y as f32, t.z as f32),
-        rotation: Quat::from_xyzw(x as f32, y as f32, z as f32, w as f32).normalize(),
-        scale: Vec3::ONE,
-    }
-}
+pub use world_look::material::transform;
+
+/// Christmas's snow, lights and twinkle (`world-look`, shared with the views in a browser).
+pub use world_look::christmas;
 
 /// The renderer. Not `Send` in spirit: keep it on one thread (Bevy's own tasks run inside).
 pub struct BevyRenderer {
@@ -561,7 +563,13 @@ impl CameraRenderer for BevyRenderer {
         }
         if season == Season::Christmas {
             ecs.insert_resource(christmas::Lights::default());
-            let more = christmas::spawn(ecs, world, self.root)?;
+            let more = christmas::spawn(
+                ecs,
+                world,
+                self.root,
+                &RenderLayers::layer(0),
+                &world_look::Disk,
+            )?;
             self.world_entities.extend(more);
         }
         Ok(())

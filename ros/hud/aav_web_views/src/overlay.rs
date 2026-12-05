@@ -23,7 +23,7 @@ use bevy_egui::{
     egui, EguiContexts, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext,
 };
 use camera_core::{
-    sun::{sun_position, SunTime, CARLETON},
+    sun::{sun_position, SunPosition, SunTime, CARLETON},
     Sky,
 };
 
@@ -48,9 +48,6 @@ compile_error!("one GPU API a build: --no-default-features --features webgl2 for
 /// for [`COUNT_FOR`].
 const WARM_UP: f64 = 8.0;
 const COUNT_FOR: f64 = 30.0;
-
-/// The sun's light under the Atmosphere, lux (the camera opens up `SKY_GAIN` times there).
-const ATMOSPHERE_LUX: f32 = 3_000.0;
 
 /// The sky drawn, once the GPU is known.
 #[derive(Resource, Default)]
@@ -98,10 +95,6 @@ struct Label;
 /// The world camera, which gets the sky.
 #[derive(Component)]
 pub struct WorldCamera;
-
-/// The sun's light.
-#[derive(Component)]
-pub struct SunLight;
 
 pub struct OverlayPlugin;
 
@@ -164,7 +157,8 @@ fn setup(mut commands: Commands, mut global: ResMut<EguiGlobalSettings>) {
 }
 
 /// The sky, once: on wasm the GPU is known only after the app has started. WebGPU gets
-/// Bevy's Atmosphere, WebGL2 the skybox and fog (`camera_core::Sky::choose`).
+/// Bevy's Atmosphere, WebGL2 the skybox and fog (`camera_core::Sky::choose`). The scene
+/// (`scene.rs`) then lights the world and draws it (`world-look`'s `spawn_light`).
 fn choose_sky(world: &mut World) {
     if world.resource::<SkyNow>().0.is_some() {
         return;
@@ -177,33 +171,6 @@ fn choose_sky(world: &mut World) {
         _ => return,
     };
     let sky = Sky::choose(true, true, caps);
-    let cameras: Vec<Entity> = world
-        .query_filtered::<Entity, With<WorldCamera>>()
-        .iter(world)
-        .collect();
-    let sun = sun_direction();
-    sky_look::set_sky(
-        world,
-        sky,
-        camera_core::world::looks::SKY,
-        Some(camera_core::Vec3::new(
-            f64::from(sun.x),
-            f64::from(sun.y),
-            f64::from(sun.z),
-        )),
-        crate::TURN,
-        &cameras,
-    );
-    if sky == Sky::Atmosphere {
-        // The atmosphere is laid over what is behind it, as space is: black. The other
-        // two views keep their own colour. The camera opens up SKY_GAIN times, so the sun
-        // comes down (step 0's look, measured 5 Dec).
-        world.insert_resource(ClearColor(Color::BLACK));
-        let mut lights = world.query_filtered::<&mut DirectionalLight, With<SunLight>>();
-        for mut light in lights.iter_mut(world) {
-            light.illuminance = ATMOSPHERE_LUX;
-        }
-    }
     world.resource_mut::<SkyNow>().0 = Some(sky);
 }
 
@@ -293,25 +260,52 @@ fn panel(
     Ok(())
 }
 
-/// The sun's light, which way it travels in ROS's axes (east, north, up): from `#sun=` in
-/// the page's address, else Ottawa now.
-pub fn sun_direction() -> Vec3 {
-    let position = page_sun()
+/// Where the sun is over Carleton: at `#sun=` in the page's address, else now.
+pub fn sun_now() -> SunPosition {
+    page_value("sun")
+        .and_then(|t| t.parse::<SunTime>().ok())
         .map(|t| t.position(CARLETON))
-        .unwrap_or_else(|| sun_position(CARLETON, unix_now()));
-    let d = position.light_direction();
-    Vec3::new(d.x as f32, d.y as f32, d.z as f32)
+        .unwrap_or_else(|| sun_position(CARLETON, unix_now()))
 }
 
+/// One `key=value` from the page's address after `#` (`#sun=2026-06-21T12:00&orbit=30`).
+pub fn page_value(key: &str) -> Option<String> {
+    hash_value(&page_hash(), key)
+}
+
+/// One `key=value` of a hash (`#a=1&b=2`): its value, or `""` for a bare `key`.
+fn hash_value(hash: &str, key: &str) -> Option<String> {
+    hash.trim_start_matches('#').split('&').find_map(|part| {
+        let (k, v) = part.split_once('=').unwrap_or((part, ""));
+        (k == key).then(|| v.to_owned())
+    })
+}
+
+/// The page's address after `#`; on a laptop, `AAV_VIEWS_HASH` (or `AAV_SUN`: `sun=` it).
 #[cfg(target_arch = "wasm32")]
-fn page_sun() -> Option<SunTime> {
-    let hash = web_sys::window()?.location().hash().ok()?;
-    hash.strip_prefix("#sun=")?.parse().ok()
+fn page_hash() -> String {
+    web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .unwrap_or_default()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn page_sun() -> Option<SunTime> {
-    std::env::var("AAV_SUN").ok()?.parse().ok()
+fn page_hash() -> String {
+    std::env::var("AAV_VIEWS_HASH")
+        .or_else(|_| std::env::var("AAV_SUN").map(|s| format!("sun={s}")))
+        .unwrap_or_default()
+}
+
+/// Today's month and day (UTC), for the season.
+#[cfg(target_arch = "wasm32")]
+pub fn month_day() -> (u32, u32) {
+    let d = js_sys::Date::new_0();
+    (d.get_utc_month() + 1, d.get_utc_date())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn month_day() -> (u32, u32) {
+    camera_core::season::utc_month_day(std::time::SystemTime::now())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -359,4 +353,19 @@ fn call_page(name: &str, arg: &str) {
 #[cfg(not(target_arch = "wasm32"))]
 fn call_page(name: &str, arg: &str) {
     bevy::log::info!("{name}({arg})");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hash_value;
+
+    #[test]
+    fn the_hash_gives_each_value() {
+        let hash = "#sun=2026-06-21T12:00&orbit=30&bumps";
+        assert_eq!(hash_value(hash, "sun").as_deref(), Some("2026-06-21T12:00"));
+        assert_eq!(hash_value(hash, "orbit").as_deref(), Some("30"));
+        assert_eq!(hash_value(hash, "bumps").as_deref(), Some(""));
+        assert_eq!(hash_value(hash, "season"), None);
+        assert_eq!(hash_value("", "sun"), None);
+    }
 }

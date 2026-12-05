@@ -12,6 +12,8 @@ code is 1 on a FAIL (docs/designs/2026-12-05_screens-in-the-browser.md, step 1).
   pixi run web-views-check --serve --no-webgpu --expect webgl2   a browser without WebGPU
   pixi run web-views-check --serve --broken-webgpu --expect webgl2   the loader's fallback
   pixi run web-views-check --serve --gl webgl2 --angle swiftshader   CI: no GPU
+  pixi run web-views-check --serve --assets maps/campus --hash 'orbit=30' --screenshot a.png
+  pixi run web-views-check --serve --assets maps/campus --only-serve --port 8790   for Safari
 
 --expect webgpu|webgl2: FAIL unless the loader picked that one. --gl forces a build
 (?gl=). --seconds N: how long to watch after it starts (default 15; 40 for the app's own
@@ -81,19 +83,28 @@ def verdict(result, expect, min_fps):
     return fails
 
 
-def serve(directory):
+def serve(directory, assets=None, port=0):
     """dist/ on 127.0.0.1, a free port, until the program ends: (server, its address)."""
+    # With `assets` (maps/campus): its files under /assets/, as aav_web's /views/assets/.
     class Handler(http.server.SimpleHTTPRequestHandler):
         extensions_map = {
             **http.server.SimpleHTTPRequestHandler.extensions_map,
             '.wasm': 'application/wasm', '.js': 'text/javascript',
         }
 
+        def translate_path(self, path):
+            """/assets/... from `assets`; the rest from dist/."""
+            if assets and path.startswith('/assets/'):
+                inside = path[len('/assets/'):].split('?')[0].split('#')[0]
+                parts = [p for p in inside.split('/') if p not in ('', '.', '..')]
+                return str(Path(assets).joinpath(*parts))
+            return super().translate_path(path)
+
         def log_message(self, *args):
             """Quiet."""
 
     server = http.server.ThreadingHTTPServer(
-        ('127.0.0.1', 0), functools.partial(Handler, directory=str(directory)))
+        ('127.0.0.1', port), functools.partial(Handler, directory=str(directory)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f'http://localhost:{server.server_address[1]}/'
 
@@ -113,6 +124,8 @@ def run(args):
     url = args.url
     if args.gl:
         url += ('&' if '?' in url else '?') + 'gl=' + args.gl
+    if args.hash:
+        url += '#' + args.hash.lstrip('#')
     errors, warnings = [], []
     result = {'url': url, 'started': False}
     with sync_playwright() as p:
@@ -164,7 +177,13 @@ def run(args):
                 except (TypeError, ValueError):
                     pass
             result['status'] = read_page(page, 'document.getElementById("status").textContent')
-        if args.screenshot:
+        if args.screenshot and args.shots > 1:
+            # A series, for frame diffs (a flicker shows with the camera still: orbit=).
+            stem = Path(args.screenshot)
+            for k in range(args.shots):
+                page.screenshot(path=str(stem.with_name(f'{stem.stem}-{k:02d}{stem.suffix}')))
+                time.sleep(args.shot_gap)
+        elif args.screenshot:
             page.screenshot(path=args.screenshot)
         browser.close()
     # The frame rate: the app's own 30 s mean when it has one, else the mean of the
@@ -194,6 +213,10 @@ def main():
     where.add_argument('--url', help='a running aav_web: http(s)://HOST:PORT/views/')
     where.add_argument('--serve', nargs='?', const=str(DIST), metavar='DIR',
                        help='serve DIR (dist/) on localhost for the check')
+    parser.add_argument('--assets', metavar='DIR',
+                        help='with --serve: the campus model (maps/campus) under assets/')
+    parser.add_argument('--hash', default='',
+                        help='after the address: #sun=2026-06-21T12:00&orbit=30&season=none')
     parser.add_argument('--gl', choices=('webgpu', 'webgl2'), help='force a build (?gl=)')
     parser.add_argument('--expect', choices=('webgpu', 'webgl2'))
     parser.add_argument('--no-webgpu', action='store_true', help='a browser without WebGPU')
@@ -207,12 +230,26 @@ def main():
     parser.add_argument('--start-timeout', type=float, default=90.0)
     parser.add_argument('--min-fps', type=float, default=0.0)
     parser.add_argument('--screenshot')
+    parser.add_argument('--shots', type=int, default=1,
+                        help='with --screenshot: this many, FILE-00.png on (frame diffs)')
+    parser.add_argument('--shot-gap', type=float, default=0.05, help='seconds between shots')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--only-serve', action='store_true',
+                        help='with --serve: no check, serve until Ctrl-C (open it in Safari)')
+    parser.add_argument('--port', type=int, default=0, help='with --serve: this port')
     args = parser.parse_args()
     if args.serve:
         if not (Path(args.serve) / 'manifest.json').is_file():
             sys.exit(f'web-views-check: no {args.serve}/manifest.json: pixi run web-views')
-        _server, args.url = serve(args.serve)
+        _server, args.url = serve(args.serve, args.assets, args.port)
+        if args.only_serve:
+            print(f'web-views-check: serving {args.serve} on {args.url} (Ctrl-C stops it)',
+                  flush=True)
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                return
     result = run(args)
     fails = verdict(result, args.expect, args.min_fps)
     if args.json:

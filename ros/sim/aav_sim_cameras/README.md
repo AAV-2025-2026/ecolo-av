@@ -30,10 +30,10 @@ no distortion. The chase camera: 70 degrees across.
 |---|---|
 | `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `sky.rs`: which sky for a GPU; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `sun.rs`: where the sun is over Carleton at a `sun_time:=`), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
 | `crates/sky-look/` | the pretty sky in Bevy (the Atmosphere, or the skybox and fog), shared with the views in a browser (`aav_web_views`); which sky is `camera-core`'s `sky.rs`, from the GPU's abilities |
+| `crates/world-look/` | Ravensim's pretty world in Bevy (materials and pictures, the sun and shadows, ambient, Christmas, grass blades), shared with the views in a browser; it reads no file itself |
 | `src/lib.rs` | `BevyRenderer`: the trait in Bevy, offscreen, stepped by hand |
-| `src/scene.rs` | a `SimWorld` as Bevy's meshes, materials, sky and sun, under one root turned from ROS's z-up to Bevy's y-up; pretty's sky is today's skybox and fog; with `sun_time:=`, Bevy's `Atmosphere` (the skybox where the adapter has no compute shaders) |
-| `src/grass.rs` | the grass blades (GEMI's `bevy_grass`, MIT) on the lawn, and their wind on sim time |
-| `src/christmas.rs` | `season:=christmas`: snow, frosted blades, snow caps, the trees' lights and their twinkle |
+| `src/scene.rs` | a `SimWorld` as Bevy's meshes, materials, sky and sun (`world-look`, files from the disk), under one root turned from ROS's z-up to Bevy's y-up; pretty's sky is today's skybox and fog; with `sun_time:=`, Bevy's `Atmosphere` (the skybox where the adapter has no compute shaders) |
+| `src/grass.rs` | the grass blades (GEMI's `bevy_grass`, MIT, through `world-look`) on the lawn, and their wind on sim time |
 | `src/main.rs` | the program `sim_cameras`: the timing check, `--bench`, `--save`, `--ros` |
 | `src/ros.rs` | the node `sim_cameras` (feature `ros`). Its docstring lists its topics |
 | `config/cameras.yaml` | each camera's lens, rate, topic and frame |
