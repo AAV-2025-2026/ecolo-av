@@ -897,12 +897,12 @@ car's): run `ekf_global_ndt_leads.yaml` (GPS only while NDT isn't trusted) again
 
 | Check | Result |
 |---|---|
-| `cargo fmt`, `cargo clippy -D warnings` (`aav_simulator`, `aav_stands`) | CHECKS_CLIPPY |
-| `cargo test` (`sim-core --features shared`, `stands-core`) | CHECKS_CARGO |
-| `pixi run lint` | CHECKS_LINT |
-| `pixi run bash tools/test.sh` | CHECKS_TESTSH |
-| `pixi run build` | CHECKS_BUILD |
-| `pixi run test` (Mac, `ROS_DOMAIN_ID=CHECKS_DOMAIN`, local discovery) | CHECKS_TEST |
+| `cargo fmt`, `cargo clippy -D warnings` (`aav_simulator`, `aav_stands`) | clean (sim-node and stands-node too, through `tools/ros.sh`) |
+| `cargo test` (`sim-core --features shared`, `stands-core`) | pass: `sim-core` 103 + 5 (`measured_gps`) + 5 + 2 + 9; `stands-core` 12 + 1 |
+| `pixi run lint` | no problems |
+| `pixi run bash tools/test.sh` | pass (503 s) |
+| `pixi run build` | 80 packages, pass |
+| `pixi run test` (Mac, `ROS_DOMAIN_ID=157`, local discovery) | 2,355 tests, 0 failures, 8 skipped, first run |
 | the drive above | 3 profiles, 4 goals each, no latch |
 
 ### Untested
