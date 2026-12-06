@@ -196,7 +196,7 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | serves | with `--views DIR`: `/views/` (`DIR`, the built views: the loader and `manifest.json` `no-cache`, each build's hashed folder `immutable`; the `.br` or `.gz` made on the laptop, never compressed here), `/views/assets/` (`--views-assets DIR`, the campus model; a day's cache; a file's `.gz` sent as it is when `tools/views_assets.py` made one, else gzipped as it goes), `/views/assets/sizes.json` (each campus file's size on the wire, for the views' loading screen; read each time); with `--maps DIR` (`maps:=`; the car: `~/aav/maps` when there), `GET /api/maps` (each map's name, `rev` and layers, `no-cache`) and `/maps/<map>/...` (the RavenTiles chunks, streamed by the views round their camera: the `.br` or `.gz` beside a file sent as it is; `immutable` with `?rev=`, else `no-cache`; `rev` = the newest change time and the total size of the map's files, looked at every 10 s), and a `maps` frame on `/ws/car/<id>` | |
 | serves | with `--tls-cert FILE --tls-key FILE` (`tls_cert:=`, `tls_key:=`): all of it over HTTPS too, on `--tls-port` (8781; HTTP/2), beside the plain HTTP; browsers give the Views tab WebGPU only there or on localhost. The team certificate: `pixi run tls` (`~/.config/aav/tls/`, never in git) | |
 | checks | every request's `Host`: `localhost`, this computer's name or `<name>.local`, an IP address, or a `--host NAME` (`host:=`; the car: `aav-orin`); else 421 (no DNS rebinding). An `Origin`, when sent, is `http://` or `https://` and that host | |
-| serves | the car picker (the screens in the browser, step 2): `GET /api/cars` (every car listed: id, own, name, domain, kind, colour, car_file, fake_parts, heard_s, relayed_from, default; the real car first, then this page's own car), `GET /api/snapshot?car=<id>` (that car's tabs; without `car=` this page's own), with `--views` `GET /ws/car/<id>` (that car's frames, views-wire's: a `car` frame first and on change, the map, its `parts`, the latest of each; refused from another site's page. It takes `attach`, `detach` and `cameras`, at most 10 a second: attached, the voxels, the lidar (one point per 0.2 m, 20,000 nearest, 5 Hz), the cameras asked for (5 Hz each) and the info pages' `update` rows (10 Hz a kind, logs at 2 Hz); what it takes changes only what is subscribed. `/ws/views` went in step 4). `POST /api/drive` and `/api/parts` naming another car: 403 | |
+| serves | the car picker (the screens in the browser, step 2): `GET /api/cars` (every car listed: id, own, name, domain, kind, colour, car_file, fake_parts, heard_s, relayed_from, default; the real car first, then this page's own car), `GET /api/snapshot?car=<id>` (that car's tabs; without `car=` this page's own), with `--views` `GET /ws/car/<id>` (that car's frames, views-wire's: a `car` frame first and on change, the map, its `parts`, the latest of each; refused from another site's page. It takes `attach`, `detach`, `cameras` and `console` (only the console's lines: the info pages' topics stay subscribed, never the lidar's), at most 10 a second: attached, the voxels, the lidar (one point per 0.2 m, 20,000 nearest, 5 Hz), the cameras asked for (5 Hz each) and the info pages' `update` rows (10 Hz a kind, logs at 2 Hz); what it takes changes only what is subscribed. `/ws/views` went in step 4). `POST /api/drive` and `/api/parts` naming another car: 403 | |
 | sub | with `--domains 42,61-80` (`domains:=`; the car: `42`, its own), on each **other** domain, a watch-only context (world-core's `Plan::watch_only`, opened before anything else starts ROS): node `web_cars` (`/system/car`, `/system/parts`, `/localization/odom/global`; with `--views` and while the car is picked, the views' topics; while a browser is attached, the same attached topics as `web_views`); while the car is picked, node `web_watch` (the listener's subscriptions above). Every one best-effort on 42 (the latched ones reliable on 61-80). **No publisher, no client, no rosout, no parameter services** there, with or without `--drive` (a ROS test, `test/test_web_guard.py`) | |
 
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
@@ -206,6 +206,19 @@ and BENCH; an e-stop, a takeover or a source change zeroes it. **Off by default*
 `web.launch.py drive:=false` (the car); `sim.launch.py web_drive:=true` (the simulator's
 default). The look: the AAV pages' shared stylesheet and raven
 (`firmware/spine/boards/esp32-umod/web/`), a side bar, cards, SUN for sunlight.
+
+**The Views tab's components** (6 Dec, the screens in the browser, step 5; Ben: "3 web
+assembly components then a console ... they are just components so I can swap them in"):
+three iframes of the one views app, `/views/?panel=world`, `debug` and `map`, each loading
+only what it draws; the **console** (what is going on: its own `/ws/car/<id>` socket with
+`{"t":"console"}` while it shows, so the logs, states, gate, watchdog, who drives and the
+stop zone, plus goals and stops from the plan and the pose, plus the snapshot's changes:
+the e-stop, the source, a sensor going quiet, nodes in trouble); and the **inputs graph**
+(steering, throttle, brake over 60 s: ego and the mux, the snapshot's own lines). A
+**Layout** picker (`?layout=components`, `world`, `debug`, `map`, `console`, `graph`, or `all`:
+the one canvas of before) swaps them; ⤢ puts one full screen, ↗ opens a window alone in a
+tab. A window not shown is unloaded. The car picker's car goes to every frame. The **Car**
+tab shows the same inputs graph beside its table.
 
 **The Views tab** (3 Dec, the digital twin's step 8; `/#views`): an iframe of `/views/`,
 the views in a browser ([aav_web_views](../aav_web_views/README.md)): the 3D world, the lidar's

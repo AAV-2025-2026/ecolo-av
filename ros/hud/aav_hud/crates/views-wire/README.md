@@ -27,8 +27,9 @@ aav_web (the Orin, web-app's views.rs) ──Frame::to_wire──▶ /ws/car/<id
 | `Frame::Update(Json)` | text `{"t":"update","u":<world-view's feed::Update>}`: the info pages' rows, as JSON (`Json` is serde_json's `Value`: no world-view here); attached only | each kind 10 Hz; logs in a batch at 2 Hz |
 
 **From the browser** (`Ask`, text): `{"t":"attach"}`, `{"t":"detach"}`,
-`{"t":"cameras","list":["front_left"]}` (names checked: `camera_name_ok`, at most 8). They
-change only what `aav_web` subscribes to.
+`{"t":"cameras","list":["front_left"]}` (names checked: `camera_name_ok`, at most 8), and
+`{"t":"console"}` (the page's console, step 5: only the console's `update` lines, the logs,
+states and locks; no lidar, voxels or cameras). They change only what `aav_web` subscribes to.
 
 `Kind::attached()` says which frames only an attached socket gets.
 

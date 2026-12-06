@@ -101,6 +101,24 @@ round the camera and the car (RavenTiles' `scene` layer and the rest), nearest f
 the whole campus model as before. The status line says the map, its `rev`, the chunks held
 and their MB, the requests out and cancelled (`window.aavStream` too, for the checks).
 
+**Components** (the screens in the browser, step 5; Ben, 6 Dec: "3 web assembly components
+... they are just components so I can swap them in"): `?panel=world`, `debug` or `map` makes
+an instance draw **one window on the whole canvas** and fetch only its own files; the page's
+Views tab runs one instance a window ([aav_hud](../aav_hud/README.md)), and any one opens alone:
+`/views/?panel=world&car=61#sun=12:00`.
+
+| `?panel=` | Draws | Fetches | Also |
+|---|---|---|---|
+| `world` | the campus, the cars, the plan, the sky; the view panel | `scene` chunks, `campus.sdf` and its pictures, `lanes.yaml` | says its eye on `BroadcastChannel("aav-views-eye")` each frame |
+| `debug` | the cubes, the road, what moves; ATTACH (folded) and the cameras' pictures | `cells` and `lanes` chunks, `lanes.yaml` | follows the world's eye while it is fresh, else rides with the car |
+| `map` | the map, the lanes, the buildings, the cars | `coarse`, `objects`, `lanes` chunks | 30 frames a second (`#fps=N` changes any window's) |
+| `all` (none) | the three on one canvas, as below | everything | |
+
+Measured 6 Dec, two virtual cars, headless Chromium on an M4 Max: WORLD and DEBUG 60 fps
+WebGPU (about 58 WebGL2), MAP 30; the browser +44 % memory against one canvas (2.2 GB
+against 1.5 GB); the debug view fetched 0.3 MB and the map 0.08 MB, the app itself once
+([the numbers](../../../docs/designs/2026-12-05_screens-in-the-browser.md#built-in-step-5-the-components-6-dec)).
+
 **One canvas, three viewports** (the spike, 3 Dec): two Bevy windows on two canvases
 panic in wgpu's WebGL2 backend ("Fallback system failed to choose present mode"), in
 Safari and in Chrome alike. One canvas `#views` with three cameras works in both.
@@ -116,13 +134,14 @@ Bevy's shaders untouched.
 
 | File | What |
 |---|---|
-| `src/main.rs` | the Bevy app: three cameras on three viewports; draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
+| `src/main.rs` | the Bevy app: three cameras on three viewports, or one on the whole canvas (`?panel=`, world-view's `Panel`); draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
 | `src/camera.rs` | the **view** panel (egui, top left): **Ride with** (every car of `/api/cars`, or Free fly), **Time of day** (a slider and **Now**: `#sun=` in the address); the free camera's keys, drag and wheel (`camera_core::follow::FreeFly`); the spring's on or off |
 | `src/cubes.rs` | the CUBES view: the map's cells (one mesh a chunk), the lidar's cubes the map doesn't explain (orange wireframes, one mesh), the things, the road (the paint, the lane centres and their chevrons); `aavCubes` for the checks |
 | `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
 | `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen. Streamed (`aav_web --maps`): one scene chunk a frame, the nearest whose pictures are in, each part drawn as its `campus.sdf` shape (its lights and grass blades with it); a chunk let go takes its entities |
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader (a panic, or a GPU error: Bevy's own answer is to quit quietly); the frame counter (the status line, `#measure`, the wasm heap's MB); a Bevy text label and a small egui panel |
+| `src/share.rs` | the world's eye shared with the other instances (`BroadcastChannel`, this page's origin only): one line a frame, `eye <sender> <car> <from> <to> <ground> <yaw>`; the debug view and the map follow it while fresh (0.5 s) and the same car; tested |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: the car's frames on `/ws/car/<id>` for the page's `?car=<id>` (the loader puts the server's default car there when the address has none: `/ws/views` went in step 4) (`ewebsock`) and the files; tries again every 2 s. **Sends** `cameras` then `attach` when ATTACH is on (the panel, `#attach`, or a `postMessage` `{"attach": true}`), `detach` when it goes off, and `detach` before it closes for a hidden tab; each new socket is told again (the screens in the browser, step 4). The page around it (`aav_web`'s car picker) sends `{"car":"62"}` by `postMessage` (same origin only): it switches the socket with no reload, and the views forget the last car's frames (`world-view`'s `car` frame). While the browser's tab is hidden the socket is closed (the screens in the browser, R2) |
 | `src/assets.rs` | the files over HTTP: in the browser its own `fetch`, each with an `AbortController`, so a chunk that left the rings is cancelled (R13); on a laptop `ehttp`, a cancelled answer dropped. Paths from the server's root too (`/api/maps`, `/maps/...`). Today's campus model: `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
 | `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader; `wgslForWebKit` for Safari), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |

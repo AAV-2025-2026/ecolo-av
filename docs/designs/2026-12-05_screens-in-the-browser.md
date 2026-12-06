@@ -1340,6 +1340,78 @@ Improvement for step 5, when the pages draw them.
 Not checked yet: the Orin (section 11's CPU row), the real car's previews (once a second
 there), WiFi. Pictures and the numbers: `~/aav-tests/2026-12-screens-4/` (`OPEN-ME.md`).
 
+### Built in step 5: the components (6 Dec)
+
+Ben, 6 Dec: "3 web assembly components then a console"; "they are just components so I can
+swap them in". The Views tab now holds five components; the one canvas stays behind a choice.
+
+```text
+  aav_web page, Views tab (?layout=components, the default)
+  ┌ WORLD  /views/?panel=world ───────┬ DEBUG  ?panel=debug ─┐  one wasm file, three instances
+  │ scene chunks, campus.sdf, paint    │ cells, lanes, paint  │  (the world downloads it; the
+  │ tells its eye ── BroadcastChannel ─▶ follows that eye    │   others start once it is in
+  │                                    ├ MAP  ?panel=map ─────┤   the browser's cache)
+  │                                    │ coarse, objects,     │
+  │                                    │ lanes; 30 frames     │
+  ├ CONSOLE ───────────────────────────┼ INPUTS ──────────────┤
+  │ /ws/car/<id> {"t":"console"}       │ the snapshot's lines │
+  │ + the plan, the pose, the snapshot │ steering, throttle,  │
+  └────────────────────────────────────┴ brake, 60 s ─────────┘
+  top bar's car picker ──postMessage──▶ every frame; the console's socket moves too
+```
+
+| Part | Built as |
+|---|---|
+| `?panel=` | `world-view` `panel.rs` (no Bevy, tested): each panel's streamed layers and whole files; `ViewModel::panel` asks only those; the loading screen waits for the panel's own layer (scene, cells, coarse) |
+| one window, whole canvas | `aav_web_views` `main.rs`: only that panel's camera, plugins and egui panels (the world: the view panel; the debug view: ATTACH, folded; the map: its buttons) |
+| the same camera | `share.rs`: the world says its eye each frame on `BroadcastChannel("aav-views-eye")`; the debug view and the map follow it while it is fresh (0.5 s) and names their car, else ride with the car themselves (a window opened alone) |
+| the map at 30 frames | `Panel::frame_cap`, `#fps=N` for any window: the page's windows share **one main thread** (same-origin iframes are one renderer process); three at 60 left the debug view at 41 to 45 |
+| the app downloaded once | the page starts the first window, and the others when its loader says `aavDownloaded`: three at once on a cold cache fetched 7.3 MB three times |
+| the console | its own socket with views-wire's new `{"t":"console"}`: `aav_web` sends it only the console's kinds (`CONSOLE_KINDS`: logs, states, the gate, the watchdog, who drives, the stop zone) and keeps the info pages' topics, never the lidar's (`Wants::pages`); goals and stops from the plan and the pose; the snapshot's changes (the e-stop, the source, a sensor going quiet, nodes in trouble). A line only when the words change. Open only while it shows |
+| the inputs graph | the snapshot's own lines (ego and the mux: steering, throttle, brake, 60 s), drawn by the page's `plot()`; on the Car tab beside the table too |
+| swap | the Layout picker (`?layout=`, kept in the browser): the five, one alone, or `all`; a window not shown is unloaded; ⤢ full screen (the Fullscreen API), ↗ alone in a tab with its car and hash |
+
+**Measured 6 Dec** on Ben's M4 Max: `AAV_NO_OPEN=1 pixi run twin-demo --cars 2 --maps maps`
+(cars on 61 and 63, driving), `tools/views_components.py` (headless Chromium, 1440 × 900,
+an empty profile each run, 45 s, `#views&sun=12:00`), the Views tab with `?layout=all`
+against `?layout=components`:
+
+| WebGPU | One canvas (`all`) | Components: WORLD | DEBUG | MAP |
+|---|---|---|---|---|
+| frames a second (mean, lowest half second) | 60.0 (58.0) | 59.8 (51.6) | 59.9 (54.0) | 30.0 (28.9), held |
+| started (the loader's `aavStarted`) | 1.04 s | 0.97 s | 2.44 s | 2.44 s |
+| first picture (the loading card shrinks) | 2.24 s | 2.08 s | 3.48 s | 3.48 s |
+| wasm heap | 213 MB | 173 MB | 92 MB | 71 MB |
+| bytes fetched (the app 7.3 MB) | 20.3 MB | 19.7 MB | 0.3 MB | 0.08 MB |
+
+| Whole browser | One canvas | Components | More |
+|---|---|---|---|
+| Chromium's processes (RSS), WebGPU | 1,545 MB | 2,218 MB | +673 MB (+44 %) |
+| of which the GPU process | 357 MB | 580 MB | +223 MB |
+| of which the page's renderer (one for all its frames) | 1,049 MB | 1,494 MB | +445 MB |
+| the page's JS heap | 15 MB | 31 MB | |
+| WebSocket in (three sockets and the console's, against one) | 6.2 kB/s | 55.8 kB/s | |
+| WebGL2: frames a second | 60.0 | WORLD 58.8, DEBUG 57.2, MAP 30.0 | |
+| WebGL2: Chromium's processes | 1,304 MB | 1,464 MB | +160 MB |
+
+| Check | Seen |
+|---|---|
+| pick car 63 in the top bar | every window followed (its status line names the car) in 0.15 to 0.7 s; the console said the new car's goal |
+| each window alone (`/views/?panel=...&car=61#sun=12:00`) | WORLD 60 fps, DEBUG 60 fps (its own chase camera), MAP 30 fps |
+| the debug view alone, `#attach` | 94 lidar frames in 20 s, 8,399 points, 1,838 voxels, 25 kinds of rows |
+| each layout in turn | only the windows shown have an address; `?layout=` written |
+| console errors | none (but the 404s of chunks a layer lacks, as before) |
+
+**Decided: the components are the default** (`DEFAULT_LAYOUT`): WORLD and DEBUG hold 60 fps
+on WebGPU and about 58 on WebGL2 with three instances, the map its 30, and a window that
+draws only a map fetches 0.08 MB, not 20. The cost is memory: +44 % for the browser on
+WebGPU (+12 % on WebGL2), and the debug view and map start about 1.4 s after the world.
+`?layout=all` keeps the one canvas for a laptop short of memory.
+
+Not checked yet: Safari on screen, the Orin over WiFi, the full screen button in a real
+window (headless has none), a phone. Pictures and the numbers: `~/aav-tests/2026-12-components/`
+(`OPEN-ME.md`).
+
 ## Alternatives Considered
 
 | Option | Why not |

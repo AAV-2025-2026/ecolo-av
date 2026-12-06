@@ -17,7 +17,7 @@
 //! | [`Frame::Camera`] | binary `[u8 kind=3][u8 name length][name][f64 stamp][u16 width][u16 height][JPEG]`; attached, the asked cameras only |
 //!
 //! The browser's messages on `/ws/car/<id>` are [`Ask`]s: `attach`, `detach`, `cameras`
-//! (the screens in the browser, section 7). They change only what `aav_web` subscribes to.
+//! (the screens in the browser, section 7), and `console` (step 5: the console's lines only). They change only what `aav_web` subscribes to.
 //!
 //! Everything is in `map`: metres, radians, m/s.
 
