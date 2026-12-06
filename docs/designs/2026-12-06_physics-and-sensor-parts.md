@@ -750,6 +750,8 @@ Sensor components, the IMU's noise and gravity. Switch: `sensor_noise:=plain|mea
 | `real.yaml` parses as before (snapshot saved before the change); `component:` on a real car refused (`car_file.py`, `parts-core`, `car.launch.py`) | pass |
 | `stands.launch.py`'s `sim_imu`, `sim_gps` get no `model_file` | pass (`test_car_launch.py`) |
 | plain: `simulator` gets `sensor_noise: plain` and no `imu_model.*`; `sim_imu` only `imu_x` | pass (`test_car_file_launch.py`, `test_sim_launch.py`) |
+| `cargo fmt`, `cargo clippy -D warnings` (`aav_simulator`, `aav_stands`, `aav_parts`); `pixi run lint`; `tools/test.sh` | clean; pass |
+| `pixi run test` (Mac, `ROS_DOMAIN_ID=149`, local discovery) | 2,347 tests, 0 failures, 8 skipped |
 
 ### The drive (6 Dec, one virtual car, the campus, route north from lot P4, 2 goals)
 
