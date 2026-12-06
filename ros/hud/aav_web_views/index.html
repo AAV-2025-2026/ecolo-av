@@ -66,7 +66,7 @@ ol li.done b{background:#2f6b3a;color:#fff}
 </head>
 <body>
 <div id="box"><canvas id="views"></canvas>
-<span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">LIDAR · grey still, orange moving</span><span class="label" id="l-map">MAP</span>
+<span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">CUBES · blue: the map (lighter higher) · orange: what moves</span><span class="label" id="l-map">MAP</span>
 <div id="cams"></div>
 <div id="night"></div>
 <div id="loading"><div class="card">
@@ -163,7 +163,7 @@ window.aavProgress = json => {
   try { p = JSON.parse(json); } catch (e) { return; }
   campusSeen = true;
   $("night").style.display = p.night ? "block" : "none";
-  $("night").textContent = "Night over Carleton now: the world is dark. Add #sun=12:00 to the address to see it by day.";
+  $("night").textContent = "Night over Carleton now: moonlight and the street's glow only. Time of day (the view panel, top left) or #sun=12:00 in the address shows it by day.";
   if (p.no_campus) {
     step("s-campus");
     show("No campus here", 1, "");

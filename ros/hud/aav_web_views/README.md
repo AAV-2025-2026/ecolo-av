@@ -17,11 +17,35 @@ and shown in its **Views** tab. Any laptop at the car opens it; nothing to insta
      index.html (the loader) ── manifest.json ──▶ webgpu-<hash>/  (WebGPU offered: pretty)
                                               └─▶ webgl2-<hash>/  (else, or WebGPU failed)
   ┌──────────────────────────┬──────────────┐
-  │ WORLD: the campus model,  │ LIDAR: cubes │
-  │ the car, the plan, the    ├──────────────┤
-  │ things, the cubes; a sky  │ MAP          │
+  │ WORLD: the real scene     │ CUBES: the   │
+  │ only: the campus, the     │ same camera; │
+  │ cars, the plan; a sky     │ map's cubes, │
+  │ [view] ride with / fly,   │ what moves,  │
+  │        time of day        │ the road     │
+  │                           ├──────────────┤
+  │                           │ MAP          │
   └──────────────────────────┴──────────────┘
 ```
+
+**Ben's feedback, 5 Dec** ("the whole campus looks amazing"; then his decisions):
+
+| He said | Now |
+|---|---|
+| "remove the lidar rings and maybe the debugging info in the main screen" | WORLD is the real scene only: the campus, each car as a solid body, the plan's green line. The lidar's points, the cubes, the things' boxes and the words over the canvas are debug: key **I** (or `#debug`) shows them |
+| "blue cubes ... lighter colours being higher ... and orange for dynamic things"; "They should only show up in the top right corner" | CUBES (top right) looks through **the world view's own camera**, every frame (the spring, free fly and all): the map's static cells blue, lighter the higher (RavenTiles' `cells/` layer, streamed with the chunks); a lidar cube the map doesn't explain (1 cell of slack) an **orange wireframe**; a thing whose middle the map doesn't explain, a box in its kind's colour. Key **L**: the old look, from above the car |
+| "all the road markings and stuff in the top right debug window" | CUBES also draws the road over its dark ground: the paint (centre, lane, edge and stop lines), every lane's centre, a chevron every 25 m its traffic's way, the lane lines and kerbs, the plan |
+| "We lost the ability to actually switch cars" | the **view** panel's **Ride with**: any car `aav_web` lists, or **Free fly**; the page's car picker and the panel follow each other (`postMessage`) |
+| "The camera needs to be kind of second order with a little lag" | the chase camera follows a critically damped spring, 0.5 s (`camera_core::follow`); the car itself is drawn where its pose says. `#follow=raw`: no spring, to compare |
+| "set the time of day in the web view" | the view panel's **Time of day** slider and **Now**; it writes `#sun=HH:MM` into the address. `#sun=12:00` is today at noon in Ottawa |
+| the stop signs aren't there | a post and a red octagon at each `model://stop_sign` of `campus.sdf`, where Ravensim's bodies are (`world-look` `signs`, the sizes from `camera_core::stop_sign`) |
+| night too dark; water too light; the lot's paint shimmers | a moonlight floor at night; a darker December river; far paint fades instead of flickering (`world-look`) |
+
+| Key (the canvas focused) | Does |
+|---|---|
+| I | the debug: the lidar's points in both 3D views, the label and the stats window |
+| W A S D, arrows, E Q; drag; wheel | free fly: move, up and down, look, speed (2 to 200 m/s); a touch drag looks too |
+| C | ride with the car again |
+| L | the CUBES view from above the car (its old look) |
 
 | Build | Sky | When the loader picks it |
 |---|---|---|
@@ -58,12 +82,13 @@ and lights (by the date), the sun's shadows.
 | road paint from `lanes.yaml`: centre, lane, edge and stop lines, crisp (the campus's `paint.obj` and `edge.obj` not fetched) | yes | yes |
 | the river and the canal (`world-look` `water`): moving, the sky in them by Fresnel; at Christmas the canal a skating surface, the river iced along its banks (`textures/water_map.png` fetched with the water) | yes | yes |
 | bumps (normal maps) | made from each picture at load (0 bytes); the campus's own with `#bumps` (29.5 MB more) | the same |
-| the campus's stop signs (`model://stop_sign`) | left out: not under `maps/campus` | the same |
+| the campus's stop signs (`model://stop_sign`): a post and a red octagon each, Ravensim's sizes | yes | yes |
 
 The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00`, `orbit=30` (the
 demo orbit held still: frame diffs), `height=2` (the orbit that high), `at=60.9,4,106` (a
 still camera there, 1.6 m up, looking 106 degrees from east: University Drive),
-`season=none`, `bumps`, `grass=off`; for the MAP view, `map=2.5d` (tilted, the buildings as
+`season=none`, `bumps`, `grass=off`, `debug` (key I's words and points), `follow=raw`
+(the chase camera with no spring), `sun=12:00` (a time alone: today in Ottawa); for the MAP view, `map=2.5d` (tilted, the buildings as
 blocks), `map-up=car` (the car's way up) and `car=X,Y,DEG` (a pretend car there while none
 is heard: the chunks and buildings load round it); `fly=X0,Y0,X1,Y1[,SPEED[,HEIGHT]]` and
 `fly-wait=S` (while no car is heard: a flight along the line, 30 m/s and 40 m up by default,
@@ -92,6 +117,8 @@ Bevy's shaders untouched.
 | File | What |
 |---|---|
 | `src/main.rs` | the Bevy app: three cameras on three viewports; draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
+| `src/camera.rs` | the **view** panel (egui, top left): **Ride with** (every car of `/api/cars`, or Free fly), **Time of day** (a slider and **Now**: `#sun=` in the address); the free camera's keys, drag and wheel (`camera_core::follow::FreeFly`); the spring's on or off |
+| `src/cubes.rs` | the CUBES view: the map's cells (one mesh a chunk), the lidar's cubes the map doesn't explain (orange wireframes, one mesh), the things, the road (the paint, the lane centres and their chevrons); `aavCubes` for the checks |
 | `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
 | `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen. Streamed (`aav_web --maps`): one scene chunk a frame, the nearest whose pictures are in, each part drawn as its `campus.sdf` shape (its lights and grass blades with it); a chunk let go takes its entities |
@@ -112,8 +139,8 @@ Bevy's shaders untouched.
 
 | View | Shows |
 |---|---|
-| WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season), the lane lines, the car (white box and arrow), the plan (green), the things (boxes in their kind's colours), the cubes, the other virtual cars (a box and arrow each, in its colour); a chase camera |
-| LIDAR | the cubes from above the car, its way up: grey still, orange moving (inside a moving thing); attached, the lidar's points too, blue on the ground to yellow at 3 m |
+| WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season, the stop signs), each car a solid body (the one followed light grey, the others in their colours), the plan (green); a chase camera on a spring, or free fly. Key I: the lidar's points and the words |
+| CUBES | the world view's camera, every frame: the map's cubes blue (lighter higher), what the map doesn't explain orange wireframes, the things, the road's lines and paint, the plan, every car's wire box. Key L: from above the car, its way up |
 | ATTACH (a panel, bottom left) | ATTACH / DETACH, and a box for each camera (`front_left`, `front_right`, `rear`): attached, the lidar (20,000 points at most, 5 a second), the voxels, the cameras ticked (320 px pictures in the world view's top left, 5 a second at most: a real car's once a second) and the info pages' rows (counted on the status line; drawn in step 5). `#attach&cameras=front_left` opens attached |
 | MAP | the coarse chunks' saved map, the lanes, the buildings, the car (a blue arrow in a white ring), a north arrow and a scale bar; the other virtual cars, a smaller arrow each in its colour. **2D** (the default): north up, 300 m. **2.5D** (the button, or `#map=2.5d`): tilted 50 degrees, 200 m, the buildings as blocks half their height; a block in front of the car is see-through in a 40 px circle round it. **Car up** turns the map and the north arrow with the car |
 
@@ -178,3 +205,11 @@ WebGPU, rewrites the shaders, the Atmosphere and the whole look (grass blades to
 for 75 s, no shader errors but the loader's own probe; `?gl=webgpu` the same. Headless
 Chrome: WebGPU at 60 fps, shaders untouched, no console errors; `--no-webgpu` still WebGL2.
 Safari on screen: Ben's eyes. Pictures: `~/aav-tests/2026-12-safari-webgpu/`.
+
+Seen 5 Dec (Ben's feedback), `twin-demo --cars 2` on an M4 Max, headless Chrome:
+WebGPU 60 fps and WebGL2 57.7 fps attached (p95 17.7 and 17.9 ms); the views alone
+switched from car 61 to 62 themselves (`web-views-check --switch-car`) and the page's
+picker followed the views' pick; the eye's jerk over 20 s riding with a car, 33.4 m/s²
+RMS with no spring (`#follow=raw`), 0.55 with it; attached, 2,029 lidar cubes, all
+explained by the map or ground (0 orange). Pictures: `~/aav-tests/2026-12-ben-feedback/`.
+Safari on screen and the Orin: not checked.

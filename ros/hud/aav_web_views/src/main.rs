@@ -10,12 +10,20 @@
 //!
 //! ```text
 //! ┌──────────────────────────┬──────────────┐
-//! │ the world: the campus     │ the lidar:   │
-//! │ model, the car, the plan, │ its cubes    │
-//! │ the things, the cubes;    ├──────────────┤
-//! │ a chase camera            │ the map      │
+//! │ the world: the campus     │ the cubes:   │
+//! │ as it looks, the cars,    │ the same eye │
+//! │ the plan; the camera      ├──────────────┤
+//! │ rides with a car or flies │ the map      │
 //! └──────────────────────────┴──────────────┘
 //! ```
+//!
+//! Ben, 5 Dec: "we should see the real scene in the center and then the same camera angle
+//! at the top but show blue cubes for ndt and orange wireframe cubes for dynamic objects".
+//! The world view draws no cubes, no lidar and no debugging words (key I, or `#debug`,
+//! shows the words and the lidar's points); the CUBES view (`cubes`) has the world
+//! camera's place, way and lens every frame (key L: from above the car, as the old LIDAR
+//! view). The camera rides with a car, smoothed (`camera`, `camera_core::follow`), or
+//! flies free; the time of day is the panel's too.
 //!
 //! | Reads | From |
 //! |---|---|
@@ -41,6 +49,8 @@
 //! camera, nearest first: `world_view::stream`), else from `/views/assets/` whole.
 
 mod assets;
+mod camera;
+mod cubes;
 mod map;
 mod overlay;
 mod scene;
@@ -58,7 +68,6 @@ use bevy::{
     },
     window::PrimaryWindow,
 };
-use views_wire::Band;
 use world_view::{
     lanes::LaneLook,
     view::{ChunkGrid, Link, Source, ViewFeed, ViewModel},
@@ -68,16 +77,18 @@ use world_view::{
 const MODEL: usize = 0;
 /// The map's own layer: the chunks' saved map.
 const MAP: usize = 1;
-/// What every view draws: the cubes, the lanes, the lines.
+/// What every view draws: the plan, the cars.
 const SHARED: usize = 2;
+/// The cubes view's own: the map's cells, the dynamic cubes, the things, the lanes.
+const CUBES: usize = 3;
+/// The lidar's raw points: only with key I (Ben: "No need for lidar rings").
+const LIDAR: usize = 4;
 /// The world view's share of the canvas's width.
 const WORLD_SHARE: f32 = 0.62;
 /// The map view's height, metres.
 const MAP_SPAN: f32 = 300.0;
-/// The lidar camera's height over the car, metres.
+/// The cubes view's height over the car from above (key L), metres.
 const LIDAR_HEIGHT: f32 = 45.0;
-/// A voxel's side, metres (aav_voxels' cubes).
-const CUBE: f32 = 0.25;
 /// The scene's turn into Bevy's axes. The scene is in ROS's (z up); Bevy's Atmosphere
 /// needs y up, so everything turns a quarter about x (`sim_cameras`' `ros_to_bevy`). The
 /// skybox turns the same way.
@@ -96,7 +107,7 @@ fn turned(t: Transform) -> Transform {
 #[derive(Component)]
 enum View {
     World,
-    Lidar,
+    Cubes,
     Map,
 }
 
@@ -110,7 +121,6 @@ struct Model(ViewModel);
 /// The changes drawn so far, to rebuild a part only when it changed.
 #[derive(Resource, Default)]
 struct Drawn {
-    voxels: u64,
     lidar: u64,
     cameras: u64,
     chunks: u64,
@@ -123,6 +133,18 @@ struct Drawn {
     generation: u64,
 }
 
+/// The cars' wire boxes and arrows: the CUBES view and the map only. The world view
+/// draws each car solid ([`sync_bodies`]), so its picture stays clean (Ben, 5 Dec).
+#[derive(Default, Reflect, GizmoConfigGroup)]
+struct CarGizmos;
+
+/// Each car's solid body in the world view, by name (`""`: the car followed).
+#[derive(Resource, Default)]
+struct Bodies {
+    by_name: std::collections::BTreeMap<String, Entity>,
+    mesh: Option<(Handle<Mesh>, Handle<Mesh>)>,
+}
+
 /// The cameras the ATTACH panel offers (a car's three: `docs/interfaces.yaml`).
 const CAMERAS: [&str; 3] = ["front_left", "front_right", "rear"];
 
@@ -132,16 +154,6 @@ struct AttachSwitch(ws_feed::Attach);
 /// The lidar's points: one mesh of points, rebuilt when a `lidar` frame comes.
 #[derive(Component)]
 struct LidarPoints;
-
-/// The voxels' pool: one cube mesh, two materials, `MAX_VOXELS` entities.
-#[derive(Resource)]
-struct Cubes {
-    still: Handle<StandardMaterial>,
-    moving: Handle<StandardMaterial>,
-}
-
-#[derive(Component)]
-struct Cube;
 
 /// The page's address: the WebSockets' base (`ws://HOST`), its origin, the files' base,
 /// and the car its `?car=<id>` names (the screens in the browser, step 2).
@@ -224,12 +236,21 @@ fn main() {
         .insert_resource(Model({
             let mut model = ViewModel::default();
             model.bumps = overlay::page_value("bumps").is_some();
+            // The cars aav_web lists: the camera may ride with any of them.
+            model.list_cars = true;
             // Ask aav_web for its maps first (--maps): answered, the chunks stream.
             model.source = Source::Asking;
             model
         }))
         .init_resource::<Drawn>()
-        .add_systems(bevy_egui::EguiPrimaryContextPass, attach_panel)
+        .init_resource::<Bodies>()
+        .init_gizmo_group::<CarGizmos>()
+        .init_resource::<camera::CameraChoice>()
+        .add_systems(
+            bevy_egui::EguiPrimaryContextPass,
+            (attach_panel, camera::panel),
+        )
+        .add_plugins(cubes::CubesPlugin)
         .add_plugins(overlay::OverlayPlugin)
         .add_plugins(scene::ScenePlugin)
         .add_plugins(map::MapPlugin)
@@ -240,9 +261,11 @@ fn main() {
                 pump,
                 (
                     layout,
+                    camera::fly,
                     follow,
+                    info_layers,
                     draw_lines,
-                    sync_voxels,
+                    sync_bodies,
                     sync_lidar,
                     show_cameras,
                     sync_chunks,
@@ -264,7 +287,11 @@ fn setup(
     let (config, _) = gizmos.config_mut::<DefaultGizmoConfigGroup>();
     config.render_layers = RenderLayers::layer(SHARED);
     config.line.width = 2.0;
+    let (cars, _) = gizmos.config_mut::<CarGizmos>();
+    cars.render_layers = RenderLayers::from_layers(&[CUBES, MAP]);
+    cars.line.width = 2.0;
     let camera = |order: isize, layers: &[usize]| {
+        let layers: &[usize] = layers;
         (
             Camera3d::default(),
             Camera { order, ..default() },
@@ -286,8 +313,8 @@ fn setup(
     };
     let lidar = commands
         .spawn((
-            keep(camera(1, &[SHARED])),
-            View::Lidar,
+            keep(camera(1, &[CUBES, SHARED])),
+            View::Cubes,
             Transform::default(),
         ))
         .id();
@@ -317,33 +344,13 @@ fn setup(
         unlit: true,
         ..default()
     };
-    let cubes = Cubes {
-        still: materials.add(unlit(Color::srgb(0.6, 0.6, 0.62))),
-        moving: materials.add(unlit(Color::srgb(1.0, 0.55, 0.1))),
-    };
-    let cube = meshes.add(Cuboid::from_length(CUBE));
-    for _ in 0..views_wire::MAX_VOXELS {
-        commands.spawn((
-            Cube,
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(cubes.still.clone()),
-            Transform::default(),
-            Visibility::Hidden,
-            RenderLayers::layer(SHARED),
-        ));
-    }
-    commands.insert_resource(cubes);
-    // The lidar's points, drawn in the world and the lidar views; filled by sync_lidar.
+    // The lidar's points, only with key I (both 3D views); filled by sync_lidar.
     commands.spawn((
         LidarPoints,
         Mesh3d(meshes.add(points_mesh(&[]))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            unlit: true,
-            ..default()
-        })),
+        MeshMaterial3d(materials.add(unlit(Color::WHITE))),
         Transform::from_rotation(TURN),
-        RenderLayers::layer(SHARED),
+        RenderLayers::layer(LIDAR),
     ));
 }
 
@@ -514,7 +521,7 @@ fn layout(window: Single<&Window, With<PrimaryWindow>>, mut cameras: Query<(&mut
     for (mut camera, view) in &mut cameras {
         let (at, size) = match view {
             View::World => (UVec2::ZERO, UVec2::new(left, h)),
-            View::Lidar => (UVec2::new(left, 0), UVec2::new(right, half)),
+            View::Cubes => (UVec2::new(left, 0), UVec2::new(right, half)),
             View::Map => (UVec2::new(left, half), UVec2::new(right, h - half)),
         };
         camera.viewport = Some(Viewport {
@@ -566,17 +573,48 @@ impl Flight {
     }
 }
 
-/// Each camera on the car: chasing it, over it (the lidar, the car's way up), and the
-/// map north up.
+/// Key I: the lidar's raw points in both 3D views, or in neither.
+fn info_layers(info: Res<overlay::Info>, mut cameras: Query<(&View, &mut RenderLayers)>) {
+    if !info.is_changed() {
+        return;
+    }
+    for (view, mut layers) in &mut cameras {
+        let base: &[usize] = match view {
+            View::World => &[MODEL, SHARED],
+            View::Cubes => &[CUBES, SHARED],
+            View::Map => continue,
+        };
+        let mut wanted = RenderLayers::from_layers(base);
+        if info.0 {
+            wanted = wanted.with(LIDAR);
+        }
+        *layers = wanted;
+    }
+}
+
+/// Where the world camera's eye is and what it looks at (ROS's axes, the map frame).
+#[derive(Clone, Copy, Debug)]
+struct Eye {
+    from: Vec3,
+    to: Vec3,
+}
+
+/// Each camera: the world's riding with the car (smoothed) or flying, the demo's orbit or
+/// flight while no car is heard; the cubes view with the world's very eye (or from above
+/// the car, key L); the map north up under it.
+#[allow(clippy::too_many_arguments)]
 fn follow(
     mut model: ResMut<Model>,
     time: Res<Time<Real>>,
+    mut choice: ResMut<camera::CameraChoice>,
     mut cameras: Query<(&mut Transform, &View, &mut Projection)>,
     mut held: Local<Option<Held>>,
     mut flight: Local<Option<Option<Flight>>>,
     mut map_now: ResMut<map::MapNow>,
+    mut followed: Local<Option<String>>,
 ) {
     let now = time.elapsed_secs_f64();
+    let dt = time.delta_secs_f64();
     let flight = *flight.get_or_insert_with(Flight::from_page);
     // The streamed chunks come round the car's chunks and where the world camera looks.
     let car = model.0.car_now(now);
@@ -599,137 +637,141 @@ fn follow(
             still,
         )
     });
-    let (at, way, demo) = match car {
-        Some(car) => {
-            model.0.focus.at = [car.x, car.y];
-            model.0.focus.height = 7.0;
-            (
-                Vec3::new(car.x as f32, car.y as f32, 0.0),
-                Vec3::new(car.yaw.cos() as f32, car.yaw.sin() as f32, 0.0),
-                false,
-            )
-        }
+    // Another car: the camera snaps to it (a teleport), then follows it smoothly.
+    let car_id = model.0.selected.as_ref().map(|c| c.id.clone());
+    if *followed != car_id {
+        *followed = car_id;
+        choice.follow = camera_core::follow::Follow::new();
+    }
+    // The world camera's eye, and the ground point the views are about.
+    let (eye, ground, way): (Eye, Vec3, Vec3) = if choice.eye == camera::Eye::Free {
+        let f = choice.fly;
+        let from = Vec3::new(f.at[0] as f32, f.at[1] as f32, f.at[2] as f32);
+        let [x, y, z] = f.looking_at();
+        let to = Vec3::new(x as f32, y as f32, z as f32);
+        let way = Vec3::new(f.yaw.cos() as f32, f.yaw.sin() as f32, 0.0);
+        let ground = Vec3::new(from.x, from.y, 0.0) + way * (from.z * 1.5).min(150.0);
+        (Eye { from, to }, ground, way)
+    } else if let Some(car) = car {
+        let target = camera_core::follow::Target {
+            x: car.x,
+            y: car.y,
+            yaw: car.yaw,
+            speed: car.v,
+        };
+        let smooth = if choice.smooth {
+            choice.follow.step(target, dt)
+        } else {
+            target
+        };
+        let at = Vec3::new(smooth.x as f32, smooth.y as f32, 0.0);
+        let way = Vec3::new(smooth.yaw.cos() as f32, smooth.yaw.sin() as f32, 0.0);
+        let eye = Eye {
+            from: at - way * 14.0 + Vec3::Z * 7.0,
+            to: at + way * 6.0,
+        };
+        (eye, at, way)
+    } else if let Some(f) = flight {
         // `#fly=`: along the line, looking along it, the map under it.
-        None if flight.is_some() => {
-            let f = flight.unwrap_or(Flight {
-                from: Vec2::ZERO,
-                to: Vec2::X,
-                speed: 0.0,
-                height: 40.0,
-                wait: 0.0,
-            });
-            let (p, w) = f.at(now as f32);
-            model.0.focus.at = [f64::from(p.x), f64::from(p.y)];
-            model.0.focus.height = f64::from(f.height);
-            let at = Vec3::new(p.x, p.y, 0.0);
-            let way = Vec3::new(w.x, w.y, 0.0);
-            for (mut transform, view, mut projection) in &mut cameras {
-                match view {
-                    View::World => {
-                        *transform = turned(
-                            Transform::from_translation(at + Vec3::Z * f.height)
-                                .looking_at(at + way * 120.0, Vec3::Z),
-                        );
-                    }
-                    View::Lidar => {
-                        *transform = turned(
-                            Transform::from_translation(at + Vec3::Z * LIDAR_HEIGHT)
-                                .looking_at(at, way),
-                        );
-                    }
-                    View::Map => map::place(
-                        &mut map_now,
-                        at,
-                        w.y.atan2(w.x),
-                        &mut transform,
-                        &mut projection,
-                    ),
-                }
-            }
-            return;
-        }
+        let (p, w) = f.at(now as f32);
+        let at = Vec3::new(p.x, p.y, 0.0);
+        let way = Vec3::new(w.x, w.y, 0.0);
+        let eye = Eye {
+            from: at + Vec3::Z * f.height,
+            to: at + way * 120.0,
+        };
+        (eye, at, way)
+    } else if let Some([x, y, a]) = still {
+        let way = Vec3::new(a.cos(), a.sin(), 0.0);
+        let at = Vec3::new(x, y, 0.0);
+        let eye = Eye {
+            from: Vec3::new(x, y, height),
+            to: at + way * 30.0,
+        };
+        (eye, at, way)
+    } else {
         // No car heard: a demo orbit, the same each run (the frame rate's measure): round
-        // the campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
-        None if still.is_some() => {
-            let [x, y, a] = still.unwrap_or_default();
-            model.0.focus.at = [f64::from(x), f64::from(y)];
-            model.0.focus.height = f64::from(height);
-            let way = Vec3::new(a.cos(), a.sin(), 0.0);
-            for (mut transform, view, _) in &mut cameras {
-                if matches!(view, View::World) {
-                    *transform = turned(
-                        Transform::from_translation(Vec3::new(x, y, height))
-                            .looking_at(Vec3::new(x, y, 0.0) + way * 30.0, Vec3::Z),
-                    );
-                }
-            }
-            return;
-        }
-        None => {
-            let a = held.unwrap_or((now * 0.05) as f32);
-            // The orbit's camera is over the ground 250 m out: the chunks round it.
-            model.0.focus.at = [f64::from(250.0 * a.cos()), f64::from(250.0 * a.sin())];
-            model.0.focus.height = f64::from(height);
-            (
-                Vec3::new(250.0 * a.cos(), 250.0 * a.sin(), 0.0),
-                Vec3::new(-a.cos(), -a.sin(), 0.0),
-                true,
-            )
-        }
+        // the campus's middle, 250 m out and 45 m up, looking in across it.
+        let a = held.unwrap_or((now * 0.05) as f32);
+        let at = Vec3::new(250.0 * a.cos(), 250.0 * a.sin(), 0.0);
+        let way = Vec3::new(-a.cos(), -a.sin(), 0.0);
+        let eye = Eye {
+            from: at + Vec3::Z * height,
+            to: at + way * 250.0,
+        };
+        (eye, at, way)
     };
+    model.0.focus.at = [f64::from(ground.x), f64::from(ground.y)];
+    model.0.focus.height = f64::from(eye.from.z);
+    // The free camera starts where this eye is.
+    let look = (eye.to - eye.from).normalize_or(Vec3::X);
+    choice.eye_was = (
+        [
+            f64::from(eye.from.x),
+            f64::from(eye.from.y),
+            f64::from(eye.from.z),
+        ],
+        f64::from(look.y.atan2(look.x)),
+        f64::from(look.z.asin()),
+    );
+    // The eye on the page, each frame: the checks measure its jitter.
+    set_page(
+        "aavCamera",
+        &format!(
+            "{{\"x\":{:.4},\"y\":{:.4},\"z\":{:.4},\"car\":{},\"eye\":\"{}\",\"t\":{:.4}}}",
+            eye.from.x,
+            eye.from.y,
+            eye.from.z,
+            car.map_or("null".to_owned(), |c| format!(
+                "[{:.4},{:.4},{:.4}]",
+                c.x, c.y, c.yaw
+            )),
+            if choice.eye == camera::Eye::Free {
+                "free"
+            } else {
+                "car"
+            },
+            now
+        ),
+    );
+    let world_eye = turned(Transform::from_translation(eye.from).looking_at(eye.to, Vec3::Z));
     let yaw = way.y.atan2(way.x);
+    let from_above = choice.from_above;
     for (mut transform, view, mut projection) in &mut cameras {
-        *transform = turned(match view {
-            View::World if demo => Transform::from_translation(at + Vec3::Z * height)
-                .looking_at(at + way * 250.0, Vec3::Z),
-            View::World => Transform::from_translation(at - way * 14.0 + Vec3::Z * 7.0)
-                .looking_at(at + way * 6.0, Vec3::Z),
-            View::Lidar => {
-                Transform::from_translation(at + Vec3::Z * LIDAR_HEIGHT).looking_at(at, way)
+        match view {
+            View::World => *transform = world_eye,
+            View::Cubes if from_above => {
+                *transform = turned(
+                    Transform::from_translation(ground + Vec3::Z * LIDAR_HEIGHT)
+                        .looking_at(ground, way),
+                );
             }
-            View::Map => {
-                map::place(&mut map_now, at, yaw, &mut transform, &mut projection);
-                continue;
-            }
-        });
+            View::Cubes => *transform = world_eye,
+            View::Map => map::place(&mut map_now, ground, yaw, &mut transform, &mut projection),
+        }
     }
 }
 
-/// A thing's colour by its kind, as the HUD's (`hud_core::things`).
-fn kind_colour(kind: &str) -> Color {
-    match kind {
-        "person" => Color::srgb(1.0, 0.85, 0.1),
-        "car" | "truck" | "bus" | "motorcycle" => Color::srgb(0.25, 0.5, 1.0),
-        "stop sign" => Color::srgb(0.95, 0.15, 0.15),
-        "" | "unknown" => Color::srgb(1.0, 0.55, 0.1),
-        _ => Color::srgb(0.3, 0.85, 0.35),
-    }
-}
-
-/// The car, the plan, the things and the other virtual cars: lines, each frame.
-fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
+/// The car, the plan and the other virtual cars: lines, each frame (the things are the
+/// cubes view's).
+fn draw_lines(
+    model: Res<Model>,
+    time: Res<Time<Real>>,
+    mut gizmos: Gizmos,
+    mut cars: Gizmos<CarGizmos>,
+) {
     let model = &model.0;
     let plan = model
         .plan
         .iter()
         .map(|p| TURN * Vec3::new(p[0] as f32, p[1] as f32, 0.1));
     gizmos.linestrip(plan, Color::srgb(0.2, 0.9, 0.4));
-    for t in &model.things {
-        gizmos.cube(
-            turned(
-                Transform::from_xyz(t.x as f32, t.y as f32, 0.8)
-                    .with_rotation(Quat::from_rotation_z(t.yaw as f32))
-                    .with_scale(Vec3::new(t.l.max(0.2) as f32, t.w.max(0.2) as f32, 1.6)),
-            ),
-            kind_colour(&t.kind),
-        );
-    }
     // The other virtual cars (the digital twin), each a box its size in its own colour.
     for other in &model.others {
         let [r, g, b] = other.colour();
         let colour = Color::srgb_u8(r, g, b);
         let (x, y, yaw) = (other.x as f32, other.y as f32, other.yaw as f32);
-        gizmos.cube(
+        cars.cube(
             turned(
                 Transform::from_xyz(x, y, 0.75)
                     .with_rotation(Quat::from_rotation_z(yaw))
@@ -739,12 +781,12 @@ fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
         );
         let at = Vec3::new(x, y, 0.05);
         let tip = at + Vec3::new(yaw.cos(), yaw.sin(), 0.0) * 3.0;
-        gizmos.arrow(TURN * at, TURN * tip, colour);
+        cars.arrow(TURN * at, TURN * tip, colour);
     }
     if let Some(car) = model.car_now(time.elapsed_secs_f64()) {
         let (x, y, yaw) = (car.x as f32, car.y as f32, car.yaw as f32);
         let white = Color::WHITE;
-        gizmos.cube(
+        cars.cube(
             turned(
                 Transform::from_xyz(x, y, 0.75)
                     .with_rotation(Quat::from_rotation_z(yaw))
@@ -754,46 +796,97 @@ fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut gizmos: Gizmos) {
         );
         let at = Vec3::new(x, y, 0.05);
         let tip = at + Vec3::new(yaw.cos(), yaw.sin(), 0.0) * 3.0;
-        gizmos.arrow(TURN * at, TURN * tip, white);
+        cars.arrow(TURN * at, TURN * tip, white);
     }
 }
 
-/// The pool's cubes moved to this frame's voxels.
-fn sync_voxels(
+/// Each car as a plain solid body in the world view: a lower body and a cabin, its
+/// size the wire box's (2.8 m by 1.4 m), the car followed light grey, every other car in
+/// its colour. Where the pose says, never smoothed.
+fn sync_bodies(
+    mut commands: Commands,
     model: Res<Model>,
-    cubes: Res<Cubes>,
-    mut drawn: ResMut<Drawn>,
-    mut pool: Query<
-        (
-            &mut Transform,
-            &mut Visibility,
-            &mut MeshMaterial3d<StandardMaterial>,
-        ),
-        With<Cube>,
-    >,
+    time: Res<Time<Real>>,
+    mut bodies: ResMut<Bodies>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut placed: Query<&mut Transform>,
 ) {
     let model = &model.0;
-    if drawn.voxels == model.changes.voxels {
-        return;
+    let (lower, cabin) = bodies
+        .mesh
+        .get_or_insert_with(|| {
+            (
+                meshes.add(Cuboid::new(2.8, 1.4, 0.75)),
+                meshes.add(Cuboid::new(1.5, 1.25, 0.55)),
+            )
+        })
+        .clone();
+    let mut cars: Vec<(String, [f64; 3], Color)> = model
+        .others
+        .iter()
+        .map(|o| {
+            let [r, g, b] = o.colour();
+            (o.name.clone(), [o.x, o.y, o.yaw], Color::srgb_u8(r, g, b))
+        })
+        .collect();
+    if let Some(car) = model.car_now(time.elapsed_secs_f64()) {
+        cars.push((
+            String::new(),
+            [car.x, car.y, car.yaw],
+            Color::srgb(0.82, 0.83, 0.85),
+        ));
     }
-    drawn.voxels = model.changes.voxels;
-    let mut voxels = model.voxels.iter();
-    for (mut transform, mut visible, mut material) in &mut pool {
-        match voxels.next() {
-            Some(v) => {
-                transform.translation = TURN * Vec3::from_array(v.at);
-                transform.rotation = TURN;
-                *visible = Visibility::Inherited;
-                let wanted = match v.band {
-                    Band::Still => &cubes.still,
-                    Band::Moving => &cubes.moving,
-                };
-                if material.0 != *wanted {
-                    material.0 = wanted.clone();
-                }
-            }
-            None => *visible = Visibility::Hidden,
+    let gone: Vec<String> = bodies
+        .by_name
+        .keys()
+        .filter(|n| !cars.iter().any(|c| &c.0 == *n))
+        .cloned()
+        .collect();
+    for name in gone {
+        if let Some(e) = bodies.by_name.remove(&name) {
+            commands.entity(e).despawn();
         }
+    }
+    for (name, [x, y, yaw], colour) in cars {
+        let at = turned(
+            Transform::from_xyz(x as f32, y as f32, 0.0)
+                .with_rotation(Quat::from_rotation_z(yaw as f32)),
+        );
+        if let Some(e) = bodies.by_name.get(&name) {
+            if let Ok(mut t) = placed.get_mut(*e) {
+                *t = at;
+            }
+            continue;
+        }
+        let paint = materials.add(StandardMaterial {
+            base_color: colour,
+            perceptual_roughness: 0.4,
+            ..default()
+        });
+        let glass = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.08, 0.1, 0.12),
+            perceptual_roughness: 0.15,
+            ..default()
+        });
+        let e = commands
+            .spawn((at, Visibility::default(), RenderLayers::layer(MODEL)))
+            .with_children(|car| {
+                car.spawn((
+                    Mesh3d(lower.clone()),
+                    MeshMaterial3d(paint),
+                    Transform::from_xyz(0.0, 0.0, 0.55),
+                    RenderLayers::layer(MODEL),
+                ));
+                car.spawn((
+                    Mesh3d(cabin.clone()),
+                    MeshMaterial3d(glass),
+                    Transform::from_xyz(-0.2, 0.0, 1.2),
+                    RenderLayers::layer(MODEL),
+                ));
+            })
+            .id();
+        bodies.by_name.insert(name, e);
     }
 }
 
@@ -923,7 +1016,7 @@ fn sync_lanes(
             ..default()
         })),
         turned(Transform::default()),
-        RenderLayers::layer(SHARED),
+        RenderLayers::from_layers(&[CUBES, MAP]),
     ));
     drawn.lane_lines = Some(lines.id());
 }
@@ -1033,6 +1126,9 @@ fn status(
     } else {
         String::new()
     };
+    // The cars the views offer (the camera panel's Ride with), for the checks.
+    let ids: Vec<String> = m.cars.iter().map(|c| format!("\"{}\"", c.id)).collect();
+    set_page("aavCars", &format!("[{}]", ids.join(",")));
     let line = format!(
         "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{attached}{streamed}{}{}",
         overlay::status_head(sky.0, frames.now),
@@ -1056,14 +1152,14 @@ fn status(
 
 /// A value on the page's `window` (`aavStream`), for the checks.
 #[cfg(target_arch = "wasm32")]
-fn set_page(name: &str, value: &str) {
+pub fn set_page(name: &str, value: &str) {
     if let Some(window) = web_sys::window() {
         let _ = js_sys::Reflect::set(&window, &name.into(), &value.into());
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn set_page(_name: &str, _value: &str) {}
+pub fn set_page(_name: &str, _value: &str) {}
 
 /// The status line under the views.
 fn show_status(line: &str) {

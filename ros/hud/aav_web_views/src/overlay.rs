@@ -7,7 +7,7 @@
 //! | `aavStarted(gl)` after the second frame | the loader's 10 s timer stops: this build draws |
 //! | `aavFailed(why)` from a panic, or from a GPU error (Bevy's own answer is to quit quietly: a black canvas) | the loader falls back to WebGL2, or says what went wrong |
 //! | a frame counter | the status line's fps; `#measure` (JSON) for the browser check (`tools/web_views_check.py`) |
-//! | a label (Bevy's text) and a small egui panel | which build and sky; the screens' panels are egui |
+//! | a label (Bevy's text) and a small egui panel | which build and sky; the screens' panels are egui. Hidden unless [`Info`] is on (`#debug`, or key I; Ben, 5 Dec: "maybe the debugging info in the main screen") |
 
 use bevy::{
     camera::{visibility::RenderLayers, CameraOutputMode},
@@ -93,6 +93,24 @@ impl Frames {
 #[derive(Component)]
 struct Label;
 
+/// The debugging words over the world view (the label, the panel) and the lidar's raw
+/// points in it: off unless the address has `#debug`; key I turns them on and off.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Info(pub bool);
+
+impl Default for Info {
+    fn default() -> Self {
+        Self(page_value("debug").is_some())
+    }
+}
+
+/// Key I: the debugging words on or off.
+fn toggle_info(keys: Res<ButtonInput<KeyCode>>, mut info: ResMut<Info>) {
+    if keys.just_pressed(KeyCode::KeyI) {
+        info.0 = !info.0;
+    }
+}
+
 /// The world camera, which gets the sky.
 #[derive(Component)]
 pub struct WorldCamera;
@@ -106,8 +124,10 @@ impl Plugin for OverlayPlugin {
             .add_plugins(EguiPlugin::default())
             .init_resource::<Frames>()
             .init_resource::<SkyNow>()
+            .init_resource::<Info>()
+            .init_resource::<SunChoice>()
             .add_systems(Startup, setup)
-            .add_systems(Update, (choose_sky, started, count, label))
+            .add_systems(Update, (choose_sky, started, count, toggle_info, label))
             .add_systems(EguiPrimaryContextPass, panel);
     }
 }
@@ -166,6 +186,7 @@ fn setup(mut commands: Commands, mut global: ResMut<EguiGlobalSettings>) {
     ));
     commands.spawn((
         Label,
+        Visibility::Hidden,
         Text::new(GPU),
         TextFont {
             font_size: bevy::text::FontSize::Px(16.0),
@@ -264,7 +285,21 @@ pub fn status_head(sky: Option<Sky>, fps: f64) -> String {
     format!("{GPU}: {look} · {fps:.0} fps")
 }
 
-fn label(frames: Res<Frames>, sky: Res<SkyNow>, mut text: Single<&mut Text, With<Label>>) {
+fn label(
+    frames: Res<Frames>,
+    sky: Res<SkyNow>,
+    info: Res<Info>,
+    mut label: Single<(&mut Text, &mut Visibility), With<Label>>,
+) {
+    let (text, seen) = &mut *label;
+    let wanted = if info.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    if **seen != wanted {
+        **seen = wanted;
+    }
     if frames.is_changed() {
         // Bevy's default font has no middle dot: plain dashes.
         text.0 = format!("{GPU} - {} - {:.0} fps", sky_word(sky.0), frames.now);
@@ -276,7 +311,11 @@ fn panel(
     frames: Res<Frames>,
     sky: Res<SkyNow>,
     time: Res<Time<Real>>,
+    info: Res<Info>,
 ) -> Result {
+    if !info.0 {
+        return Ok(());
+    }
     let ctx = contexts.ctx_mut()?;
     let now = time.elapsed_secs_f64();
     egui::Window::new("view")
@@ -298,12 +337,102 @@ fn panel(
     Ok(())
 }
 
-/// Where the sun is over Carleton: at `#sun=` in the page's address, else now.
-pub fn sun_now() -> SunPosition {
-    page_value("sun")
-        .and_then(|t| t.parse::<SunTime>().ok())
-        .map(|t| t.position(CARLETON))
-        .unwrap_or_else(|| sun_position(CARLETON, unix_now()))
+/// The sun's time: `#sun=` from the address (`2026-06-21T17:30`, or a time alone,
+/// `12:00`: today in Ottawa), or the time-of-day slider (`camera::panel`); none: now.
+/// `version` counts the changes: the scene lights the world again on each.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct SunChoice {
+    /// The address's text, as given or as the slider wrote it.
+    pub text: Option<String>,
+    /// The slider's hours (Ottawa, today); `None`: now (or a full date's own time).
+    pub hours: Option<f64>,
+    pub version: u64,
+}
+
+impl Default for SunChoice {
+    fn default() -> Self {
+        let text = page_value("sun").filter(|t| !t.is_empty());
+        let hours = text.as_deref().and_then(|t| {
+            let clock = t.rsplit_once('T').map_or(t, |(_, c)| c);
+            crate::camera::parse_clock(clock.get(..5).unwrap_or(clock))
+        });
+        Self {
+            text,
+            hours,
+            version: 0,
+        }
+    }
+}
+
+impl SunChoice {
+    /// The slider moved (`Some(hours)`), or Now (`None`): the sun moves, the address says.
+    pub fn set(&mut self, hours: Option<f64>) {
+        self.hours = hours;
+        self.text = hours.map(crate::camera::clock_words);
+        self.version += 1;
+        set_page_hash("sun", self.text.as_deref());
+    }
+
+    /// Where the sun is over Carleton for this choice.
+    #[must_use]
+    pub fn position(&self) -> SunPosition {
+        self.text
+            .as_deref()
+            .and_then(|t| SunTime::parse_at(t, unix_now()).ok())
+            .map_or_else(
+                || sun_position(CARLETON, unix_now()),
+                |t| t.position(CARLETON),
+            )
+    }
+}
+
+/// Ottawa's clock now, hours after midnight.
+#[must_use]
+pub fn ottawa_hours_now() -> f64 {
+    camera_core::sun::ottawa_hours(unix_now())
+}
+
+/// One `key=value` of the page's address after `#` set (`None`: taken out), the others
+/// kept, with no reload and no new history entry.
+#[cfg(target_arch = "wasm32")]
+fn set_page_hash(key: &str, value: Option<&str>) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let hash = page_hash();
+    let next = with_hash_value(&hash, key, value);
+    let url = format!(
+        "{}{}{}",
+        window.location().pathname().unwrap_or_default(),
+        window.location().search().unwrap_or_default(),
+        if next.is_empty() {
+            String::new()
+        } else {
+            format!("#{next}")
+        }
+    );
+    if let Ok(history) = window.history() {
+        let _ =
+            history.replace_state_with_url(&js_sys::wasm_bindgen::JsValue::NULL, "", Some(&url));
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn set_page_hash(_key: &str, _value: Option<&str>) {}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// A hash (`#a=1&b=2`) with `key` set to `value` (or taken out), its other parts kept.
+fn with_hash_value(hash: &str, key: &str, value: Option<&str>) -> String {
+    let mut parts: Vec<String> = hash
+        .trim_start_matches('#')
+        .split('&')
+        .filter(|p| !p.is_empty() && p.split_once('=').map_or(*p, |(k, _)| k) != key)
+        .map(str::to_owned)
+        .collect();
+    if let Some(v) = value {
+        parts.push(format!("{key}={v}"));
+    }
+    parts.join("&")
 }
 
 /// One `key=value` from the page's address after `#` (`#sun=2026-06-21T12:00&orbit=30`).
@@ -405,5 +534,16 @@ mod tests {
         assert_eq!(hash_value(hash, "bumps").as_deref(), Some(""));
         assert_eq!(hash_value(hash, "season"), None);
         assert_eq!(hash_value("", "sun"), None);
+    }
+
+    #[test]
+    fn the_hash_keeps_its_other_values() {
+        use super::with_hash_value;
+        assert_eq!(
+            with_hash_value("#orbit=30&sun=09:00", "sun", Some("12:00")),
+            "orbit=30&sun=12:00"
+        );
+        assert_eq!(with_hash_value("#sun=09:00&bumps", "sun", None), "bumps");
+        assert_eq!(with_hash_value("", "sun", Some("06:15")), "sun=06:15");
     }
 }

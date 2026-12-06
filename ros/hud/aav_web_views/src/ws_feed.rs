@@ -47,6 +47,31 @@ pub struct Wanted {
     told: Option<(bool, Vec<String>)>,
     /// The socket is open (its `Opened` came): messages may go.
     open: bool,
+    /// A car was picked: the camera rides with it (taken by `camera::fly`).
+    pub ride: bool,
+}
+
+impl Wanted {
+    /// Another car (the views' own camera panel, or the page's picker): the socket closes
+    /// and opens again on it. Whether it was another.
+    pub fn pick(&mut self, car: &str) -> bool {
+        let Some(car) = car_id(car) else {
+            return false;
+        };
+        if self.car.as_deref() == Some(car.as_str()) {
+            return false;
+        }
+        self.car = Some(car);
+        self.switched = true;
+        self.ride = true;
+        true
+    }
+
+    /// The car the socket is for.
+    #[must_use]
+    pub fn car(&self) -> Option<&str> {
+        self.car.as_deref()
+    }
 }
 
 /// The attach switches, shared with the views' panel (`main.rs`).
@@ -192,18 +217,24 @@ fn listen(wanted: &Rc<RefCell<Wanted>>, socket: &Socket) {
                 if let Some(attach) = attach {
                     wanted.borrow_mut().attach = attach;
                 }
-                let car = js_sys::Reflect::get(&event.data(), &"car".into())
-                    .ok()
-                    .and_then(|v| v.as_string())
-                    .and_then(|id| car_id(&id));
-                let Some(car) = car else {
-                    return;
+                let text = |key: &str| {
+                    js_sys::Reflect::get(&event.data(), &key.into())
+                        .ok()
+                        .and_then(|v| v.as_string())
+                        .and_then(|id| car_id(&id))
                 };
-                let mut w = wanted.borrow_mut();
-                if w.car.as_deref() != Some(car.as_str()) {
-                    w.car = Some(car);
-                    w.switched = true;
+                // {"car": "62"}: the page's picker. {"ride": "62"}: the views' own pick (the
+                // camera panel's way, for the checks): the page around is told too.
+                let (car, ours) = match (text("car"), text("ride")) {
+                    (Some(car), _) => (car, false),
+                    (None, Some(car)) => (car, true),
+                    (None, None) => return,
+                };
+                if wanted.borrow_mut().pick(&car) {
                     socket.borrow_mut().take();
+                    if ours {
+                        crate::camera::tell_page(&car);
+                    }
                 }
             },
         );
@@ -248,6 +279,8 @@ impl ViewFeed for WsFeed {
             (switched, w.hidden)
         };
         if let Some(car) = switched {
+            // The last car's socket goes (the page's listener closed it already).
+            self.socket.borrow_mut().take();
             self.wait = 0;
             news.push(ViewNews::Link(Link::Closed(format!(
                 "switching to car {}",
@@ -351,6 +384,18 @@ mod tests {
             vec![Ask::Cameras { list: Vec::new() }]
         );
         assert_eq!(to_say(Some(&told), false, &cams), vec![Ask::Detach]);
+    }
+
+    #[test]
+    fn another_car_is_picked_once() {
+        let mut w = Wanted {
+            car: Some("61".to_owned()),
+            ..Wanted::default()
+        };
+        assert!(!w.pick("61"), "the same car");
+        assert!(!w.pick("<script>"), "not a car id");
+        assert!(w.pick("62"));
+        assert_eq!((w.car(), w.switched, w.ride), (Some("62"), true, true));
     }
 
     #[test]

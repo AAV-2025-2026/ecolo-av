@@ -14,11 +14,15 @@ code is 1 on a FAIL (docs/designs/2026-12-05_screens-in-the-browser.md, step 1).
   pixi run web-views-check --serve --gl webgl2 --angle swiftshader   CI: no GPU
   pixi run web-views-check --serve --assets maps/campus --hash 'orbit=30' --screenshot a.png
   pixi run web-views-check --serve --assets maps/campus --only-serve --port 8790   for Safari
+  pixi run web-views-check --url http://127.0.0.1:8790/views/ --switch-car   (twin-demo running)
 
 --expect webgpu|webgl2: FAIL unless the loader picked that one. --gl forces a build
 (?gl=). --seconds N: how long to watch after it starts (default 15; 40 for the app's own
 30 s mean). --min-fps N: FAIL below it (default 0: only reported). --screenshot FILE: the
 page, never the desktop. --angle metal (a Mac, the default there) or swiftshader (no GPU).
+--switch-car (a page with two cars or more, `twin-demo`): the views opened alone pick
+another car themselves (the view panel's Ride with, by its message); FAIL unless they then
+follow it (Ben, 5 Dec: "We lost the ability to actually switch cars").
 
 Console errors are FAILs, except the ones a page with no car feed gives (the WebSocket,
 the campus model's files): listed as expected. Warnings are counted, not failed.
@@ -80,7 +84,45 @@ def verdict(result, expect, min_fps):
         fails.append(f'{len(result["unexpected"])} console error(s)')
     if min_fps and result.get('fps', 0.0) < min_fps:
         fails.append(f'{result.get("fps", 0.0):.1f} fps, under {min_fps}')
+    switch = result.get('switch')
+    if switch is not None:
+        if len(switch.get('cars') or []) < 2:
+            fails.append(f'the views list {len(switch.get("cars") or [])} car(s), not two or more')
+        elif not switch.get('followed'):
+            fails.append(f'picked car {switch.get("to")}: the views never followed it')
     return fails
+
+
+def other_car(cars, now):
+    """Return the first listed car (`/api/cars`) that isn't the one followed now, or None."""
+    return next((c for c in cars if str(c.get('id')) != str(now)), None)
+
+
+def switch_car(page, seconds=30.0):
+    """Pick another car from inside the views, as the view panel does: was it followed."""
+    out = {'cars': [], 'to': None, 'followed': False}
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and len(out['cars']) < 2:
+        listed = read_page(page, 'window.aavCars || null')
+        out['cars'] = json.loads(listed) if isinstance(listed, str) else (listed or [])
+        time.sleep(0.5)
+    if len(out['cars']) < 2:
+        return out
+    cars = read_page(page, "fetch('/api/cars').then(r => r.json())") or []
+    now = read_page(page, "new URLSearchParams(location.search).get('car')")
+    car = other_car(cars, now)
+    if car is None:
+        return out
+    out['to'] = car['id']
+    page.evaluate('id => window.postMessage({ride: id}, location.origin)', str(car['id']))
+    want = f"{car.get('name')} ({car.get('domain')})"
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if want in (read_page(page, 'document.getElementById("status").textContent') or ''):
+            out['followed'] = True
+            break
+        time.sleep(0.5)
+    return out
 
 
 def serve(directory, assets=None, port=0):
@@ -177,6 +219,10 @@ def run(args):
                 except (TypeError, ValueError):
                     pass
             result['status'] = read_page(page, 'document.getElementById("status").textContent')
+            if args.switch_car:
+                result['switch'] = switch_car(page)
+                result['status'] = read_page(
+                    page, 'document.getElementById("status").textContent')
         if args.screenshot and args.shots > 1:
             # A series, for frame diffs (a flicker shows with the camera still: orbit=).
             stem = Path(args.screenshot)
@@ -233,6 +279,8 @@ def main():
     parser.add_argument('--shots', type=int, default=1,
                         help='with --screenshot: this many, FILE-00.png on (frame diffs)')
     parser.add_argument('--shot-gap', type=float, default=0.05, help='seconds between shots')
+    parser.add_argument('--switch-car', action='store_true',
+                        help='pick another car from inside the views; FAIL unless followed')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--only-serve', action='store_true',
                         help='with --serve: no check, serve until Ctrl-C (open it in Safari)')

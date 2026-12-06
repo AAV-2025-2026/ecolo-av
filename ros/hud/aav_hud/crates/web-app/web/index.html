@@ -148,9 +148,10 @@ details.why code{white-space:pre-wrap}
 </section>
 <section id="views">
   <iframe id="views-frame" title="The views: the 3D world, the lidar and the map" data-src="/views/"></iframe>
-  <p class="note">The views in a browser (the digital twin, step 8): the car picked at the top in the 3D world, its
-  lidar's cubes (grey still, orange moving) and the map, watch only, from <code>/ws/car/&lt;id&gt;</code>. ATTACH (bottom
-  left) adds its lidar, the cameras ticked and the info pages' rows while you look. Only with
+  <p class="note">The views in a browser (the digital twin, step 8): the car picked at the top in the 3D world, a
+  second 3D view with the same camera (the map's cubes blue, lighter higher; what moves orange wireframes; the road's
+  lines) and the map, watch only, from <code>/ws/car/&lt;id&gt;</code>. The view panel (top left): ride with any car,
+  or fly free; the time of day. ATTACH (bottom left) adds its lidar, the cameras ticked and the info pages' rows while you look. Only with
   <code>aav_web --views</code>; built on a laptop with <code>pixi run web-views</code>.</p>
 </section>
 </main>
@@ -338,6 +339,14 @@ function pick(id) {
   drawPick();
 }
 $("pick").onchange = e => pick(e.target.value);
+// The views' own camera panel picked a car ({"pickedCar": "62"} from the Views tab's
+// frame, same origin only): this picker and every tab follow it.
+window.addEventListener("message", e => {
+  const frame = $("views-frame");
+  if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
+  const id = e.data && e.data.pickedCar;
+  if (typeof id === "string" && /^[0-9]{1,3}(@[A-Za-z0-9.-]{1,64})?$/.test(id)) pick(id);
+});
 async function pollCars() {
   try {
     const r = await fetch("/api/cars", {cache: "no-store"});

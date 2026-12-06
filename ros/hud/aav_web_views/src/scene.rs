@@ -7,6 +7,7 @@
 //! | the ground, roads, kerbs, paint, lots, paths, buildings, trees: their pictures and materials | yes | yes |
 //! | the river and the canal (`world_look::water`): moving, the sky in them; frozen at Christmas | yes | yes |
 //! | the sun (Ottawa's now, or `#sun=`), its shadows, the ambient, the exposure | four cascades out to 300 m | one, out to 80 m |
+//! | the stop signs (campus.sdf's `model://stop_sign`, `world_look::signs`) | yes | yes |
 //! | Christmas (`#season=`, by the date by default): winter (snow over the grass, white roofs, wet roads, snow banks, evergreens and bare trees) and the trees' lights | yes | yes |
 //! | grass blades (bevy_grass) | yes | no: compute shaders |
 //! | the road paint from the lane map (`lanes.yaml`): centre, lane, edge and stop lines | yes | yes |
@@ -50,6 +51,8 @@ pub struct Scene {
     finished: bool,
     /// The road paint drawn (or none came).
     painted: bool,
+    /// The stop signs drawn.
+    signs: bool,
     /// Shapes drawn, and left out (a file missing or unreadable).
     pub drawn: usize,
     pub left_out: usize,
@@ -61,6 +64,8 @@ pub struct Scene {
     pub chunks_drawn: u64,
     /// The map's start drawn (a new `rev` starts it again).
     generation: u64,
+    /// The time of day lit (`overlay::SunChoice::version`): the slider lights it again.
+    sun_version: u64,
 }
 
 pub struct ScenePlugin;
@@ -77,6 +82,7 @@ impl Plugin for ScenePlugin {
         })
         .add_plugins(world_look::WaterPlugin)
         .add_plugins(world_look::FacadePlugin)
+        .add_plugins(world_look::PaintPlugin)
         .add_systems(Update, (sync_scene, twinkle, report));
         #[cfg(feature = "webgpu")]
         if overlay::page_value("grass").as_deref() != Some("off") {
@@ -151,13 +157,18 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
     // The light: a stand-in's at once, the campus's own when it comes; the sun where it
     // is over Carleton (now, or #sun=).
     let campus = model.scene.as_ref();
-    if scene.light.is_empty() || (campus.is_some() && !scene.lit_by_campus) {
+    let sun = world.resource::<overlay::SunChoice>().clone();
+    if scene.light.is_empty()
+        || (campus.is_some() && !scene.lit_by_campus)
+        || scene.sun_version != sun.version
+    {
+        scene.sun_version = sun.version;
         for e in scene.light.drain(..) {
             if let Ok(e) = world.get_entity_mut(e) {
                 e.despawn();
             }
         }
-        let lit = overlay::sun_now().light(campus.unwrap_or(&stand_in()));
+        let lit = sun.position().light(campus.unwrap_or(&stand_in()));
         let cameras: Vec<Entity> = world
             .query_filtered::<Entity, With<overlay::WorldCamera>>()
             .iter(world)
@@ -189,6 +200,16 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         world_look::markings::spawn(world, markings, &RenderLayers::layer(MODEL), Some(root));
     }
     scene.painted = true;
+    // The stop signs, where Ravensim's bodies are (campus.sdf's model://stop_sign).
+    if !scene.signs && !model.stop_signs.is_empty() {
+        world_look::signs::spawn(
+            world,
+            &model.stop_signs,
+            &RenderLayers::layer(MODEL),
+            Some(root),
+        );
+        scene.signs = true;
+    }
     // Streamed: the shapes cut into chunks aren't drawn whole.
     let cut: Vec<usize> = (0..campus.shapes.len())
         .filter(|&i| !model.drawn.contains(&i) && model.chunked(&campus.shapes[i]))
@@ -489,18 +510,24 @@ fn lawn(
 fn report(
     model: Res<Model>,
     scene: Res<Scene>,
+    sun: Res<overlay::SunChoice>,
     time: Res<Time<Real>>,
     mut last: Local<Option<f64>>,
     mut over: Local<bool>,
+    mut sun_seen: Local<u64>,
 ) {
     let now = time.elapsed_secs_f64();
+    // The time of day moved: the night notice is said again.
+    if std::mem::replace(&mut *sun_seen, sun.version) != sun.version {
+        *over = false;
+    }
     if *over || last.is_some_and(|t| now - t < 0.25) {
         return;
     }
     *last = Some(now);
     let mut progress = model.0.progress(&model.0.drawn, scene.finished);
     // Below civil twilight the views draw no lamps: say why the world is dark.
-    progress.night = overlay::sun_now().elevation.to_degrees() < -6.0;
+    progress.night = sun.position().elevation.to_degrees() < -6.0;
     *over = progress.done || progress.no_campus.is_some();
     overlay::call_page("aavProgress", &progress.to_json());
 }

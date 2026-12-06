@@ -166,6 +166,32 @@ def test_the_build_never_runs_on_the_car():
     assert not (APP / 'package.xml').exists()
 
 
+def test_the_views_can_switch_cars_themselves():
+    # Ben, 5 Dec: "We lost the ability to actually switch cars". Since step 2 only the
+    # page around the views had a picker: /views/ opened alone (as twin-demo opened it)
+    # could not switch. The views now list the cars, pick one themselves, and tell the
+    # page, whose picker follows.
+    camera = (APP / 'src' / 'camera.rs').read_text()
+    assert 'Ride with' in camera and 'Free fly' in camera
+    assert 'Wanted::pick' in camera or 'pick(' in camera
+    feed = (APP / 'src' / 'ws_feed.rs').read_text()
+    assert '"ride"' in feed and '"car"' in feed, 'the views take both messages'
+    main = (APP / 'src' / 'main.rs').read_text()
+    assert 'list_cars = true' in main and '"aavCars"' in main
+    page = (ROOT / 'ros' / 'hud' / 'aav_hud' / 'crates' / 'web-app' / 'web' / 'index.html')
+    assert 'pickedCar' in page.read_text(), "the page's picker follows the views' pick"
+    # The live check: a pick from inside, followed, or a FAIL.
+    assert web_views_check.other_car([{'id': '61'}, {'id': '62'}], '61') == {'id': '62'}
+    assert web_views_check.other_car([{'id': '61'}], '61') is None
+    ok = {'started': True, 'gl': 'webgpu', 'unexpected': [], 'fps': 60.0}
+    one = {**ok, 'switch': {'cars': ['61'], 'to': None, 'followed': False}}
+    assert 'not two or more' in web_views_check.verdict(one, None, 0)[0]
+    lost = {**ok, 'switch': {'cars': ['61', '62'], 'to': '62', 'followed': False}}
+    assert 'never followed' in web_views_check.verdict(lost, None, 0)[0]
+    won = {**ok, 'switch': {'cars': ['61', '62'], 'to': '62', 'followed': True}}
+    assert web_views_check.verdict(won, None, 0) == []
+
+
 def test_the_tls_files_stay_out_of_git():
     script = (ROOT / 'tools' / 'tls.sh').read_text()
     assert '.config/aav/tls' in script and 'mkcert' in script

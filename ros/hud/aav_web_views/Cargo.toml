@@ -64,7 +64,7 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 # files' own fetch, each with an AbortController, so a chunk that left the rings is
 # cancelled (the screens in the browser, R13: ehttp can't abort).
 web-sys = { version = "0.3", features = [
-  "Window", "Location", "Document", "Element", "EventTarget", "MessageEvent",
+  "Window", "Location", "History", "Document", "Element", "EventTarget", "MessageEvent",
   "AbortController", "AbortSignal", "RequestInit", "Response",
   # The cameras' pictures (step 4): the JPEG as a Blob, shown by an <img> the browser decodes.
   "Blob", "BlobPropertyBag", "Url", "HtmlCollection",
