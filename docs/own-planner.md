@@ -487,6 +487,53 @@ The smooth join eases the car onto the line instead (the only join since 3 Dec; 
 (the code as it was: the `save/lattice-join` tag). 2 Dec league: `path_lane_join` 17 of 21
 legs, the lot's sway 0.020 against ours' 0.026 ([results](league-results-2026-12-02.md)).
 
+### The last metres to a goal: one ease (6 Dec)
+
+Ben, 5 Dec, watching `pixi run twin-demo`: "nav was a little janky". The green path
+S-wiggled on University Drive near (35, 138) and (33, 148), and on the bend near (44, -416).
+Both spots are 10-15 m before a route goal (`tools/campus_routes.yaml`).
+
+| Cause | What happened | Fix |
+|---|---|---|
+| A leg too short for both joins | 12 m left to the goal: no room for a 7.5 m head (3 s at 2.5 m/s) and 5 m of lane, so the lattice planned the rest (status `lattice: short`); its path swung from side to side | one quintic from the car's offset and heading to the goal's, over the whole leg (`SmoothJoin::whole`; status `join: whole whole`); the lattice only where the bend would be too sharp |
+| A kerb in the lane (the bend, (51, -415)) | University Drive is two OpenStreetMap ways there, 15° apart; each was widened alone, so a wedge of grass, and its kerb, stuck 1.5 m into the right lane. The planner passed it, 1.76 m left, over the centre line | the map generator puts a disc at every joint of two road ways, as at a bend (`campus_world.py` `road_joints`; [the campus](campus.md#found-along-the-way)) |
+
+Not the cause: the pose. `/localization/odom/global` was 3 cm RMS from the sim's truth
+there (5 cm worst), with no jumps over 15 cm.
+
+```text
+  before: the last 12 m          after: one ease
+  ════════════╮  ╭──● goal       ════════════════════● goal
+              ╰──╯                (no swing, no search)
+```
+
+Scores: one lap of the `ring` route each, one car at a time, Ravensim, 2.5 m/s, no cameras
+(6 Dec, M4 Max). Offset = the car's (truth) from its lane's centre (`tools/lane_score.py`).
+
+| Spot | Follower | Offset RMS (m) | Offset max (m) | Body over the centre line | Path's curvature sign changes / 10 m |
+|---|---|---|---|---|---|
+| University Drive, y 110-160 | `mppi_lag` | 0.168 → **0.124** | 0.43 → **0.23** | 0 → 0 | 0.45 → 0.38 |
+| | `mpc_lag_rs` | 0.213 → **0.181** | 0.39 → **0.25** | 0 → 0 | 0.46 → 0.39 |
+| The bend, (25..65, -425..-400) | `mppi_lag` | 0.756 → **0.181** | 2.01 → **0.32** | 4.9 s → **0** | 0.45 → 0.30 |
+| | `mpc_lag_rs` | 0.814 → **0.136** | 2.12 → **0.31** | 4.6 s → **0** | 0.47 → 0.36 |
+
+| Whole lap | Before | After |
+|---|---|---|
+| Lap time, `mppi_lag` / `mpc_lag_rs` | 814 / 787 s | 816 / 785 s |
+| Plans `lattice: short` | 4 / 3 | 0 / 0 |
+| Plans passing something | 7 / 8 | 0 / 1 |
+| Offset RMS, whole lap (m) | 0.324 / 0.356 | 0.282 / 0.300 |
+| Body over a centre line, whole lap | 6.7 / 6.7 s | 2.0 / 2.1 s (at junctions and the roundabout, where the score takes the road crossed) |
+| Replans a minute | 10.6 / 10.2 | 10.6 / 10.8 |
+
+The planner fix alone (old map) took University Drive to 0.110 and 0.167 m RMS; the bend
+needed the map fix. Two followers, one lap each: a small sample.
+
+| Try it | Run |
+|---|---|
+| Tests | `cargo test -p lattice-planner join` (2 more), `tests/lane.rs` (`the_last_metres_to_a_goal_are_one_ease_not_the_lattice`); `tools/tests/test_campus_world.py` (`..._leave_no_wedge_of_grass`) |
+| The map | `pixi run campus` again, to take the fix |
+
 ## Passing something parked (16 Nov)
 
 Ben, 16 Nov: "stick to the right side of the lane unless we need to for obstical

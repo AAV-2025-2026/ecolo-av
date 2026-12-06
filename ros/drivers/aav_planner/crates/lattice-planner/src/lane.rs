@@ -14,6 +14,7 @@
 //! | where on it | the start and the goal on their nearest segment: on the road, the way they face; off it but within [`LaneSettings::reach`], either way |
 //! | the route | Dijkstra, shortest along the centre lines |
 //! | the line | each segment moved right by its lane's centre (`Road::lane`, as the lanes layer and `lane_map.py`), corners rounded at the planner's turning radius: circle arcs, or with `lane_corners:=clothoid` clothoid, arc, clothoid (continuous curvature, [`LaneSettings::transition`]; a challenger, TODO 211) |
+//! | a short leg | too short for both ends and [`LaneSettings::min_lane`] of lane (the last 10-15 m to a goal): one ease from the car to the goal along the line ([`crate::join::SmoothJoin::whole`], 6 Dec; [`JoinedBy::Whole`]), the lattice only where it can't |
 //! | the ends | the smooth join ([`LaneSettings::smooth_join`]; Ben, 1 Dec; the only join since 3 Dec): a quintic sideways ease over about 3 s at the planned speed ([`crate::join`]); a car already on its lane (within [`LaneSettings::snap`]) straight onto the line `ease` m ahead, and a goal on the line's end straight too. Where the ease can't (too far off or turned, or in the way of something): the lattice, from the car to the line `join` m on, and from `join` m before its end to the goal |
 //!
 //! Something parked on the line (Ben, 16 Nov: keep right, leave the lane only to pass):
@@ -22,8 +23,8 @@
 //!
 //! It falls back to the lattice for the whole path, and says why ([`Fallback`]), when:
 //! the start or the goal is off the lane map (the lot), the route is too short for both
-//! joins, the line is blocked with no pass (the other lane taken too, or the goal in the
-//! blocked stretch), or a join has no path.
+//! joins and for one ease end to end, the line is blocked with no pass (the other lane
+//! taken too, or the goal in the blocked stretch), or a join has no path.
 //!
 //! A goal off the costmap (a global costmap made of the chunks round the car, TODO 175):
 //! the lane line still runs the whole way, but the path stops on it where it leaves the
@@ -135,7 +136,8 @@ impl Default for LaneSettings {
 pub enum Fallback {
     /// The start or the goal is off the lane map, or no route joins them.
     OffMap,
-    /// The route is too short for the two joins and a stretch of lane.
+    /// The route is too short for the two joins and a stretch of lane, and for one ease
+    /// from the car to the goal ([`crate::join::SmoothJoin::whole`]).
     Short,
     /// The lane line runs over an obstacle (lethal or inscribed), and no pass fits (or
     /// passing is off): the lattice goes round.
@@ -182,6 +184,9 @@ pub enum JoinedBy {
     Straight,
     /// The lattice's search, where the smooth join didn't fit.
     Lattice,
+    /// A leg too short for a head and a tail: one ease from the car to the goal, both
+    /// ends ([`crate::join::SmoothJoin::whole`], 6 Dec).
+    Whole,
 }
 
 impl JoinedBy {
@@ -192,6 +197,7 @@ impl JoinedBy {
             JoinedBy::Smooth => "smooth",
             JoinedBy::Straight => "straight",
             JoinedBy::Lattice => "lattice",
+            JoinedBy::Whole => "whole",
         }
     }
 }
@@ -942,7 +948,32 @@ impl LaneRouter {
             None => join,
         };
         if total - head_m - tail_m < self.settings.min_lane {
-            return lattice(Fallback::Short);
+            // A short leg (the last 10-15 m to a goal): one ease from the car to the goal
+            // along the line (6 Dec); the lattice only where that can't.
+            let Some(w) = smooth
+                .whole(&line, &along, start, &target, radius, spacing)
+                .filter(clear)
+            else {
+                return lattice(Fallback::Short);
+            };
+            return Ok(LanePlan {
+                plan: Plan {
+                    raw: w.poses.clone(),
+                    poses: w.poses,
+                    iterations: 0,
+                    search_time: 0.0,
+                    total_time: 0.0,
+                },
+                how: if passing > 0.0 {
+                    How::Pass(w.length, passing)
+                } else {
+                    How::Lane(w.length)
+                },
+                cut,
+                route: route.clone(),
+                stops: stops.clone(),
+                joins: Some((JoinedBy::Whole, JoinedBy::Whole)),
+            });
         }
         let first = smooth_head
             .as_ref()
