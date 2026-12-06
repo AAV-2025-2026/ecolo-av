@@ -20,7 +20,13 @@
 //!                                     sensor_noise measured, at imu_rate (200) with the
 //!                                     component's noise model (sim-core sensors/imu.rs)
 //!             vehicle/sim/navsat           sensor_msgs/NavSatFix, 5 Hz, gps_link: the antenna on
-//!                                     the world's datum, with its noise
+//!                                     the world's datum, with its noise; status FIX and no
+//!                                     covariance (type UNKNOWN). With sensor_noise measured,
+//!                                     at gps_rate with the component's model (sim-core
+//!                                     sensors/gps.rs: drift, the sky rays into the world's
+//!                                     buildings, multipath, dropout): status FIX or NO_FIX
+//!                                     and its diagonal covariance (DIAGONAL_KNOWN), which
+//!                                     sim_gps then passes on
 //!             joint_states            sensor_msgs/JointState, 100 Hz: the four wheels' spin
 //!                                     and the two steering joints (robot_state_publisher's TF)
 //!             sensors/lidar/points    sensor_msgs/PointCloud2, 10 Hz, lidar_link, reliable:
@@ -81,8 +87,15 @@
 //!             component's: imu_model.gyro_white, .gyro_bias_walk, .gyro_bias_start,
 //!             .gyro_bias_gm_sigma, .gyro_bias_gm_tau and the same five accel_* (densities,
 //!             0: none), imu_mount_error_xyz, imu_mount_error_rpy (m, rad: where the IMU
-//!             really sits against imu_xyz, imu_rpy), imu_rate (Hz, 200), imu_seed (11;
-//!             aav_description car_file.py sensor_params writes them all), step (s),
+//!             really sits against imu_xyz, imu_rpy), imu_rate (Hz, 200), imu_seed (11),
+//!             and the GPS component's (step 2): gps_model.white, .vertical_white,
+//!             .drift_sigma, .drift_tau, .sky_azimuths, .sky_length, .sky_elevations
+//!             (rad, a list), .multipath_enter, .multipath_leave, .multipath_rate,
+//!             .multipath_size_min, _max, .multipath_hold_min, _max, .multipath_settle,
+//!             .dropout_enter, .dropout_leave, .cov_gain (sim-core node.rs GPS_MODEL_KEYS;
+//!             unset: a perfect GPS), gps_mount_error_xyz (m), gps_rate (Hz, 5), gps_seed
+//!             (12; aav_description car_file.py sensor_params writes them all), gps_noise
+//!             (true; false: no GPS noise at all, plain or measured: gps_part:=world), step (s),
 //!             clock_hz, real_time_factor (1.0; 0: as fast as it can), threads, camera_lockstep
 //!             (false; true: wait for the cameras, above), camera_timeout (s, wall: 10)
 //!
@@ -131,6 +144,7 @@ use sim_core::lockstep::{CameraGate, Waited};
 use sim_core::math::{Pose, Rot3};
 use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
 use sim_core::scene::Mesh;
+use sim_core::sensors::gps::{FixStatus, GpsComponent, GpsFix, GpsModel};
 use sim_core::sensors::imu::ImuComponent;
 use sim_core::sensors::{Components, NoiseProfile};
 use sim_core::sim::{
@@ -203,6 +217,26 @@ fn main() -> Result<()> {
         rate: node::imu_rate(params.imu_rate.get())?,
         seed: params.imu_seed.get() as u64,
     };
+    let gps_noise = params.gps_noise.get();
+    let gps = GpsComponent {
+        model: if gps_noise {
+            node::gps_model(
+                |name| {
+                    params
+                        .gps_model
+                        .iter()
+                        .find(|(key, _)| *key == name)
+                        .map_or(node::gps_unset(name), |(_, p)| p.get())
+                },
+                &params.gps_sky_elevations.get(),
+            )?
+        } else {
+            GpsModel::default()
+        },
+        rate: node::gps_rate(params.gps_rate.get())?,
+        seed: params.gps_seed.get() as u64,
+        mount_error: node::gps_mount_error(&params.gps_mount_error_xyz.get())?,
+    };
     if profile == NoiseProfile::Measured {
         log_info!(
             node.logger(),
@@ -211,7 +245,30 @@ fn main() -> Result<()> {
             imu.seed,
             imu.model
         );
+        log_info!(
+            node.logger(),
+            "sensor_noise measured: the GPS at {} Hz, seed {}, {:?}",
+            gps.rate,
+            gps.seed,
+            gps.model
+        );
     }
+    if !gps_noise {
+        log_info!(
+            node.logger(),
+            "gps_noise false: a perfect GPS (gps_part:=world)"
+        );
+    }
+    // gps_noise false: plain's white noise off too (nothing drawn at 0).
+    let plain_gps = if gps_noise {
+        SensorNoise::default()
+    } else {
+        SensorNoise {
+            gps_horizontal_deg: 0.0,
+            gps_vertical: 0.0,
+            ..SensorNoise::default()
+        }
+    };
     let settings = Settings {
         step_ns: node::step_ns(params.step.get())?,
         geometry: Geometry {
@@ -232,10 +289,10 @@ fn main() -> Result<()> {
         noise: SensorNoise {
             wheel_speed: wheel_noise,
             wheel_slip,
-            ..SensorNoise::default()
+            ..plain_gps
         },
         profile,
-        components: Components { imu },
+        components: Components { imu, gps },
         lidar: params.lidar.get().then_some(LidarSpec::ROOF),
         radar: params.radar.get().then_some(LidarSpec::RADAR),
         seed: params.seed.get() as u64,
@@ -808,6 +865,27 @@ fn quaternion(q: [f64; 4]) -> Quaternion {
     }
 }
 
+/// A measured fix (`sensor_noise:=measured`): its status and its covariance, diagonal and
+/// known, so `sim_gps` passes both on.
+fn gps_fix(ns: u64, fix: &GpsFix) -> NavSatFix {
+    let (h, v) = (fix.horizontal_sigma.powi(2), fix.vertical_sigma.powi(2));
+    NavSatFix {
+        header: header(ns, "gps_link"),
+        status: NavSatStatus {
+            status: match fix.status {
+                FixStatus::Fix => NavSatStatus::STATUS_FIX,
+                FixStatus::NoFix => NavSatStatus::STATUS_NO_FIX,
+            },
+            service: NavSatStatus::SERVICE_GPS,
+        },
+        latitude: fix.position.latitude,
+        longitude: fix.position.longitude,
+        altitude: fix.position.altitude,
+        position_covariance: [h, 0.0, 0.0, 0.0, h, 0.0, 0.0, 0.0, v],
+        position_covariance_type: NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN,
+    }
+}
+
 /// Everything the loop publishes.
 struct Outputs {
     clock: Publisher<Clock>,
@@ -841,6 +919,7 @@ impl Outputs {
                     altitude: fix.altitude,
                     ..Default::default()
                 })?,
+                Output::GpsFix(fix) => self.navsat.publish(gps_fix(ns, &fix))?,
                 Output::Joints(j) => self.joints.publish(joints(ns, &j))?,
                 Output::Lidar(scan) => {
                     if let Some(lidar) = &self.lidar {
@@ -987,6 +1066,13 @@ struct Params {
     imu_mount_error_rpy: ReadOnlyParameter<Arc<[f64]>>,
     imu_rate: ReadOnlyParameter<f64>,
     imu_seed: ReadOnlyParameter<i64>,
+    /// `gps_model.<key>`, by key (node::GPS_MODEL_KEYS).
+    gps_model: Vec<(&'static str, ReadOnlyParameter<f64>)>,
+    gps_sky_elevations: ReadOnlyParameter<Arc<[f64]>>,
+    gps_mount_error_xyz: ReadOnlyParameter<Arc<[f64]>>,
+    gps_rate: ReadOnlyParameter<f64>,
+    gps_seed: ReadOnlyParameter<i64>,
+    gps_noise: ReadOnlyParameter<bool>,
     on_stands: ReadOnlyParameter<bool>,
     speed_wheels: ReadOnlyParameter<Arc<str>>,
     step: ReadOnlyParameter<f64>,
@@ -1057,6 +1143,23 @@ impl Params {
             imu_mount_error_rpy: xyz("imu_mount_error_rpy", [0.0; 3])?,
             imu_rate: number("imu_rate", 200.0)?,
             imu_seed: node.declare_parameter("imu_seed").default(11).read_only()?,
+            gps_model: node::GPS_MODEL_KEYS
+                .iter()
+                .map(|&(key, _)| {
+                    Ok((
+                        key,
+                        number(&format!("gps_model.{key}"), node::gps_unset(key))?,
+                    ))
+                })
+                .collect::<Result<_>>()?,
+            gps_sky_elevations: node
+                .declare_parameter("gps_model.sky_elevations")
+                .default(Arc::from(Vec::<f64>::new().as_slice()))
+                .read_only()?,
+            gps_mount_error_xyz: xyz("gps_mount_error_xyz", [0.0; 3])?,
+            gps_rate: number("gps_rate", 5.0)?,
+            gps_seed: node.declare_parameter("gps_seed").default(12).read_only()?,
+            gps_noise: flag("gps_noise", true)?,
             on_stands: flag("on_stands", false)?,
             speed_wheels: text("speed_wheels", "rear")?,
             step: number("step", 0.001)?,

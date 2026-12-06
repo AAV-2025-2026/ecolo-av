@@ -111,7 +111,9 @@ bench's argument names:
                       virtual one): the IMU's model (config/sensors/imu_yahboom.yaml,
                       GUESS until measured on the stand), 200 Hz, its seed, its mount
                       error; imu_model.<key>:=<number> typed by hand wins (physics and
-                      sensor parts, step 1)
+                      sensor parts, step 1). The GPS's (config/sensors/gps_ublox.yaml,
+                      GUESS): drift, and jumps and no fix near buildings, its covariance
+                      growing with them; gps_model.<key>:=<number> wins (step 2)
   run_info            always: which algorithms the run uses, from these arguments, on
                       /system/algorithms (aav_run_info), for the cockpit's Algorithms table
   obstacle:=true      the bench's 1 m box in the lane, 15 m ahead (aav_sim_models)
@@ -846,6 +848,9 @@ def launch_setup(context):
                 car_file=os.path.abspath(car_file) if car_file else '',
                 **{f'{car_files.IMU_PREFIX}{k}': v for k, v in
                    car_files.typed_imu_model(context.launch_configurations).items()},
+                # Step 2: the GPS model's gps_model.<key>:= typed by hand.
+                **{f'{car_files.GPS_PREFIX}{k}': v for k, v in
+                   car_files.typed_gps_model(context.launch_configurations).items()},
                 start_x=start_x, start_y=start_y, start_yaw=start_yaw,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 cameras=str(cameras).lower(),

@@ -61,11 +61,11 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`
 (rust or python), `rc_pad` (with `spine`: an RC receiver on the spine and a PS4 gamepad as
 the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (cpp or rust), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
-`wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
+`wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
 
 ### Launch: `launch/part_gps.launch.py`
 
-The GPS alone, a car file's gps slot (the digital twin, step 2); `ravensim.launch.py` includes it. `gps_part:=real` is `sim_gps` as always; `world` is `sim_gps` with `gps_stddev` and `gps_speed_stddev` 0; `off` starts nothing.
+The GPS alone, a car file's gps slot (the digital twin, step 2); `ravensim.launch.py` includes it. `gps_part:=real` is `sim_gps` as always; `world` is `sim_gps` with `gps_stddev` and `gps_speed_stddev` 0, and `ravensim.launch.py` turns the simulator's GPS noise off too (`gps_noise:=false`, set at start: a keeper's swap to `world` later changes only `sim_gps`); `off` starts nothing.
 
 ### Launch: `launch/part_imu.launch.py`
 
@@ -92,7 +92,7 @@ The IMU alone, a car file's imu slot (physics and sensor parts, step 1); `ravens
 |---|---|
 | `sim_adapter` | `source` (sim; stands: `ravensim.launch.py stands_twin:=true`, announced STANDS), `actuator_model` (true), `speed_loop` (default, smooth, lqi or firm), `payload` (0 kg aboard, live), `adaptive_brake` (false, live; not with spine or esp32: `docs/stopping.md`), `spine` (false), `esp32` (false), `rate_hz` (50), `cmd_timeout` (0.2 s), `wheelbase`, `wheel_radius` (m, from `vehicle.yaml` via the launch file), `rendered`, `radar`, `lidar`, `speed_variance`, `fault.odom`; the actuators' `fault.steer` (ok, stuck), `fault.throttle` (ok, stuck), `fault.brake` (ok, weak, dead) |
 | `sim_imu` | `gyro_stddev` (0.02 rad/s), `accel_stddev` (0.2 m/s²), `model_file` (empty: those; a sensor model file: its covariances at `model_rate` Hz, 200, with `model_noise`'s overrides, `imu.py` `covariances`), `imu_x` (m), `gyro_bias` (rad/s), `fault.imu`, `accel_from` (simulator: Ravensim's own reading, the default since 18 Nov; odometry: the way before, `imu.py`), `seed` (3) |
-| `sim_gps` | `gps_stddev` (0.5 m), `gps_speed_stddev` (0.05 m/s), `antenna_x`, `antenna_y` (m), `every` (1), `fault.gps`, `seed` (5: the velocity noise), `source` (sim; stands: the stands model's GPS, announced STANDS, `aav_stands`) |
+| `sim_gps` | `gps_stddev` (0.5 m; under `sensor_noise:=measured` the simulator's covariance and status instead), `gps_speed_stddev` (0.05 m/s), `antenna_x`, `antenna_y` (m), `every` (1), `fault.gps`, `seed` (5: the velocity noise), `source` (sim; stands: the stands model's GPS, announced STANDS, `aav_stands`) |
 | `sim_radar` | `radar_range` (8.4 m), `fault.radar` |
 | `sim_camera_relay` | `fault.camera` |
 | `sim_lidar_relay` | `fault.lidar` (ok, stop, freeze) |
@@ -116,7 +116,7 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 | `esp32_link.py` | `BridgeLink`: `sim_esp32`'s TCP end; the newest connection wins (6 Dec: a reconnect at start-up left the old, half-open one held and the new one unread, so the car never moved) | no |
 | `faults.py` | the sensors' fault modes, `Fault`; the actuators', `ActuatorFaults` | no |
 | `imu.py` | `sim_imu`'s covariances, today's or from a sensor model file (`covariances`); the car's own acceleration from the odometry (`accel_from odometry`: Gazebo's IMU left it out; Ravensim's reads it since 18 Nov) | no |
-| `gps.py` | the receiver's velocity from the truth | no |
+| `gps.py` | the receiver's velocity from the truth; `simulator_says` (a measured fix's own status and covariance, passed on) and `has_fix` (no fix, no velocity) | no |
 | `radar.py` | the simulator's radar cloud as the TI radar's; with its `speed` field, a moving thing's own Doppler speed (TODO 194) | no |
 | `wheels.py` | each wheel's speed from joint states | no |
 | `jacks.py` | the car on stands: the car model with free wheels (`free_wheels`: the motor moves `FREE_WHEEL_MASS`, 20 kg, a guess, not the car); `sim_adapter` switches on `/vehicle/sim/jacks` | no |

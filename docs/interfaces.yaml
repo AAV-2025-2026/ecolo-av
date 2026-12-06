@@ -528,7 +528,7 @@ topics:
     pub: [ublox_gps, gps_nmea, ublox_nav_sat_fix_hp, sim_gps, mock_gps, carla_adapter]
     sub: [navsat_transform, hud, language_drive, actuator_test, sensor_watchdog, point_driver, debug_hud, dev_window, hw_panel, localization_health, pose_check, web, web_watch, web_views, web_cars]
     live: [sim, car, replay, bench]
-    note: Lat/lon of the antenna (gps_link). On the car, from the driver gps_driver:= picks - ublox_gps (ublox, the default; Tentative, Q18), gps_nmea (nmea) or ublox_nav_sat_fix_hp (ublox_dgnss). ublox_gps publishes it reliable (depth 1), ublox_dgnss best-effort (SensorDataQoS), so subscribe best effort.
+    note: Lat/lon of the antenna (gps_link). On the car, from the driver gps_driver:= picks - ublox_gps (ublox, the default; Tentative, Q18), gps_nmea (nmea) or ublox_nav_sat_fix_hp (ublox_dgnss). ublox_gps publishes it reliable (depth 1), ublox_dgnss best-effort (SensorDataQoS), so subscribe best effort. In Ravensim, sim_gps's status is always FIX with a 0.5 m covariance under sensor_noise:=plain; under measured (physics and sensor parts, step 2) the status (FIX, or NO_FIX under deep cover between buildings) and the covariance (growing with the modelled drift, multipath and blocked sky) are the simulator's, passed on.
   /sensors/gps/fix_velocity:
     type: geometry_msgs/msg/TwistWithCovarianceStamped
     pub: [ublox_gps, sim_gps]
@@ -787,7 +787,7 @@ topics:
     pub: [simulator, stands_twin]
     sub: [sim_gps]
     live: [sim]
-    note: Ravensim's raw GPS fix, gps_link, 5 Hz, on the world's datum; sim_gps publishes /sensors/gps/fix and its velocity. Was /gazebo/navsat. With the stands model (stands_twin:=true) stands_twin publishes it, from the twin on the campus; sim_gps then announces /sensors/gps/fix STANDS.
+    note: Ravensim's raw GPS fix, gps_link, 5 Hz, on the world's datum; sim_gps publishes /sensors/gps/fix and its velocity. Was /gazebo/navsat. With the stands model (stands_twin:=true) stands_twin publishes it, from the twin on the campus; sim_gps then announces /sensors/gps/fix STANDS. Under sensor_noise:=plain (the default, and always the stands model) the status is FIX and the covariance type UNKNOWN; under measured (physics and sensor parts, step 2) the simulator sets the status (FIX or NO_FIX) and a DIAGONAL_KNOWN covariance that grows with the modelled error, at the GPS component's rate (5 Hz), and sim_gps passes both on.
   /vehicle/sim/radar/points:
     type: sensor_msgs/msg/PointCloud2
     pub: [simulator]

@@ -6,7 +6,7 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
       [radar:=true] [cameras:=true] [chase_camera:=true] [camera_lockstep:=auto]
       [graphics:=auto] [season:=auto] [sun_time:=] [gps_part:=real] [imu_part:=sim]
       [keeper_slots:=] [gps_announce_delay:=0.0] [sensor_noise:=plain] [car_file:=]
-      [imu_model.<key>:=]
+      [imu_model.<key>:=] [gps_model.<key>:=]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp|rust] [esp32_status_port:=8766]
@@ -94,7 +94,14 @@ docs/designs/2026-12-06_physics-and-sensor-parts.md): today the IMU's model
 (config/sensors/imu_yahboom.yaml, GUESS until step 0), rate (200 Hz), seed and mount
 error, from car_file:= (empty: the default virtual car's, config/cars/virtual.yaml).
 imu_model.<key>:=<number> (gyro_white, accel_bias_walk...) typed by hand wins over the
-car file and the model file (aav_description car_file.py sensor_params).
+car file and the model file (aav_description car_file.py sensor_params). Since step 2 the
+GPS's too (config/sensors/gps_ublox.yaml, GUESS until an RTK drive): a slow drift, and
+near the world's buildings jumps and no fix, with a covariance that grows with them;
+gps_model.<key>:=<number> (white, drift_sigma, multipath_rate...) typed by hand wins.
+
+gps_part:=world is a perfect GPS: sim_gps adds no noise, and Ravensim none either
+(simulator's gps_noise false, plain or measured). Set when this launch starts: the parts
+keeper swapping the GPS to world later turns off only sim_gps's.
 
 faults:=true routes the front left camera's picture through sim_camera_relay, and the
 roof lidar's cloud through sim_lidar_relay (the simulator's /sensors/lidar/points remapped
@@ -268,6 +275,11 @@ STANDS_BODY = [('vehicle/sim/truth', 'vehicle/sim/body/truth'),
                ('sensors/lidar/points', '/sensors/lidar/points_raw')]
 
 
+def simulator_gps(gps_part):
+    """Return simulator's GPS switch for gps_part:= ({} for real and off: today's)."""
+    return {'gps_noise': False} if gps_part == 'world' else {}
+
+
 def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False,
                    stands=False, sensors=None):
     """
@@ -327,7 +339,10 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                              'camera_lockstep': lockstep,
                              # Physics and sensor parts, step 1: plain, or the car
                              # file's sensor components.
-                             **(sensors or {'sensor_noise': 'plain'})}])
+                             **(sensors or {'sensor_noise': 'plain'}),
+                             # gps_part:=world: no GPS noise in Ravensim either (step 2).
+                             **simulator_gps(LaunchConfiguration('gps_part').perform(
+                                 context).strip().lower())}])
 
 
 def launch_setup(context):
@@ -439,8 +454,8 @@ def sensor_components(context):
     Return simulator's sensor parameters and sim_imu's model arguments (step 1).
 
     sensor_noise:=plain: ({'sensor_noise': 'plain'}, {}), and no car file read: today's.
-    measured: from car_file:= (empty: the default virtual car's) and imu_model.<key>:=
-    typed by hand (car_file.sensor_params, imu_relay_params).
+    measured: from car_file:= (empty: the default virtual car's) and imu_model.<key>:=,
+    gps_model.<key>:= typed by hand (car_file.sensor_params, imu_relay_params).
     """
     profile = car_file.check_profile(LaunchConfiguration('sensor_noise').perform(context))
     if profile == 'plain':
@@ -448,7 +463,8 @@ def sensor_components(context):
     path = LaunchConfiguration('car_file').perform(context).strip()
     the_car = car_file.load(path or car_file.default_path(cars.VIRTUAL))
     typed = car_file.typed_imu_model(context.launch_configurations)
-    sensors = car_file.sensor_params(the_car, profile, typed)
+    typed_gps = car_file.typed_gps_model(context.launch_configurations)
+    sensors = car_file.sensor_params(the_car, profile, typed, typed_gps)
     print(f'[ravensim.launch.py] sensor_noise:=measured: {sensors}', flush=True)
     return sensors, car_file.imu_relay_params(the_car, profile, typed)
 

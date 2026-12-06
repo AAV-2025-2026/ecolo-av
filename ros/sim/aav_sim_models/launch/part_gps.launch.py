@@ -12,7 +12,14 @@ instead, as one slot's process group (docs/designs/2026-12-03_digital-twin.md, s
   gps_part:=real    sim_gps as always (the default): Ravensim's fix, a 0.5 m
                     covariance, the Doppler velocity with 0.05 m/s noise
   gps_part:=world   sim_gps with gps_stddev 0 and gps_speed_stddev 0: no velocity
-                    noise, a zero covariance
+                    noise, a zero covariance. ravensim.launch.py also turns Ravensim's
+                    own GPS noise off for it (simulator's gps_noise false; physics and
+                    sensor parts, step 2), plain or measured. That is set when the
+                    simulator starts: the parts keeper swapping to world later turns off
+                    only sim_gps's
+
+Under sensor_noise:=measured sim_gps passes on the simulator's status (FIX or NO_FIX)
+and covariance, and sends no fix_velocity without a fix (sim_gps.py).
   gps_part:=off     nothing: no /sensors/gps/fix (the sensor watchdog then holds the car)
 
 sim_gps announces itself SIM on /system/source. gps_announce_delay (s, 0: at once) is for

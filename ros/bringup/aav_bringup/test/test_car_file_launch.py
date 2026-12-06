@@ -306,6 +306,33 @@ def test_measured_gives_the_virtual_cars_imu_component(monkeypatch, nobody_there
         assert sim_imu['model_rate'] == 200.0
 
 
+GPS_MODEL = [f'gps_model.{key}' for key in car_file.sensor_models.GPS_KEYS]
+
+
+def test_plain_gives_the_simulator_no_gps_model_and_keeps_its_noise():
+    # Step 2, G9: plain is today's; only gps_part:=world turns Ravensim's GPS noise off.
+    simulator = node_parameters(SIM, 'simulator')
+    assert not set(GPS_MODEL) & set(simulator)
+    assert not {'gps_rate', 'gps_seed', 'gps_noise'} & set(simulator)
+    world = node_parameters(SIM, 'simulator', gps_part='world')
+    assert world['gps_noise'] is False
+    assert world['sensor_noise'] == 'plain'
+
+
+def test_measured_gives_the_virtual_cars_gps_component(monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    simulator = node_parameters(SIM, 'simulator', sensor_noise='measured',
+                                **{'gps_model.white': '0.6'})
+    assert set(GPS_MODEL) <= set(simulator)
+    assert (simulator['gps_rate'], simulator['gps_seed']) == (5.0, 12)
+    assert simulator['gps_model.white'] == 0.6          # typed wins
+    assert simulator['gps_model.drift_tau'] == 300.0    # gps_ublox.yaml's
+    assert len(simulator['gps_model.sky_elevations']) == 2
+    # sim_gps passes the simulator's covariance on: it takes no new parameter.
+    assert set(node_parameters(SIM, 'sim_gps', sensor_noise='measured')) == set(
+        node_parameters(SIM, 'sim_gps'))
+
+
 def test_a_typed_imu_model_number_wins(monkeypatch, nobody_there):
     simulator = node_parameters(SIM, 'simulator', sensor_noise='measured',
                                 **{'imu_model.gyro_white': '0.01'})
