@@ -33,6 +33,7 @@ use crate::{
 
 /// Where each localizer thinks the car is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Localizer {
     /// The local EKF (odom frame): smooth, drifts. It places the cubes.
     Local,
@@ -77,6 +78,7 @@ impl Localizer {
 
 /// A row of the panel: one sensor, actuator or estimate, from its own topic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Source {
     /// The IMU.
     Imu,
@@ -152,6 +154,7 @@ impl Source {
 
 /// One piece of news.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Update {
     /// A pose from a localizer, in `frame`.
     Pose {

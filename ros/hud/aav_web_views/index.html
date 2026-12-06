@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AAV · the views</title>
 <!-- The views in a browser: one Bevy app on one canvas, #views, with three viewports: the
-     world (left), the lidar (top right), the map (bottom right). It reads /ws/views and
-     /views/assets/, and sends nothing. Nothing from the internet.
+     world (left), the lidar (top right), the map (bottom right). It reads /ws/car/<id> and
+     /views/assets/, and sends only attach, detach and cameras. Nothing from the internet.
 
      The loader (docs/designs/2026-12-05_screens-in-the-browser.md, section 1): the app is
      built twice, WebGPU (Bevy's Atmosphere) and WebGL2 (the fallback). manifest.json names
@@ -58,12 +58,16 @@ ol li.done b{background:#2f6b3a;color:#fff}
 #loading-error{margin-top:10px;padding:10px 12px;border-radius:6px;background:#4a1f22;color:#ffd9d9}
 #loading-error b{color:#fff}
 #loading-error button{margin:8px 8px 0 0;padding:5px 12px;font:inherit;border-radius:5px;border:0;background:#e6e6e6;color:#111;cursor:pointer}
+/* The attached cameras' pictures (step 4): the world view's top-left, under its label. */
+#cams{position:absolute;left:6px;top:64px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#cams img{width:min(240px,22vw);border:1px solid #333a46;border-radius:3px;background:#000}
 #night{position:absolute;left:10px;bottom:32px;max-width:340px;padding:6px 10px;border-radius:6px;background:rgba(16,18,24,.85);color:#f1c96b;display:none}
 </style>
 </head>
 <body>
 <div id="box"><canvas id="views"></canvas>
 <span class="label" id="l-world">WORLD</span><span class="label" id="l-lidar">LIDAR · grey still, orange moving</span><span class="label" id="l-map">MAP</span>
+<div id="cams"></div>
 <div id="night"></div>
 <div id="loading"><div class="card">
   <h1>Loading the views</h1>
@@ -417,8 +421,24 @@ async function manifestOrWait() {
   }
 }
 
+// No ?car= (the views opened on their own, not from the page's Views tab): the server's
+// default car (/api/cars), put in the address before the app starts. /ws/views went in
+// step 4 of the screens in the browser: every socket names its car.
+async function carInAddress() {
+  const query = new URLSearchParams(location.search);
+  if (query.get("car")) return;
+  try {
+    const cars = await (await fetch("/api/cars", { cache: "no-store" })).json();
+    const car = cars.find(c => c.default) || cars.find(c => c.own) || cars[0];
+    if (!car) return;
+    query.set("car", car.id);
+    history.replaceState(null, "", location.pathname + "?" + query + location.hash);
+  } catch (e) { /* the app says "no car picked" */ }
+}
+
 async function main() {
   step("s-app");
+  await carInAddress();
   const manifest = await manifestOrWait();
   if (!manifest) return;
   let why;

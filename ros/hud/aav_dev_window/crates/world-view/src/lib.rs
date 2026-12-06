@@ -13,19 +13,24 @@
 //! | `desktop` (default) | every module below but [`view`] | the developer window, the world sim |
 //! | `web` | [`view`] (the [`view::ViewFeed`] trait and what the views draw), [`stream`] (which chunks to fetch, nearest first, and which to cancel and drop), [`loading`] (the campus's load order and progress) and [`lanes`]' text reader: no rclrs, no file reads, no `rayon`, no Bevy | the views in a browser (`aav_web_views`, wasm32) |
 //!
+//! Two more (the screens in the browser, step 4): `feed` ([`feed`] and what its news
+//! carries: [`car_frames`], [`diagnostics`], [`events`], [`plots`], [`radar`]; no Bevy, for
+//! feed-ros on `aav_web`) and `wire` (`feed` with serde on [`feed::Update`]: `aav_web`'s
+//! `update` frame; builds for wasm32).
+//!
 //! Both: [`map_look`] (how a map view looks: 2D or 2.5D, north or car up, the blocks; no
 //! egui) and [`map_marks`] (the north arrow, the scale bar, the buttons, the painter's
 //! blocks: plain egui), so every map view draws them the same way.
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "feed")]
 pub mod car_frames;
 #[cfg(feature = "desktop")]
 pub mod chunks;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "feed")]
 pub mod diagnostics;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "feed")]
 pub mod events;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "feed")]
 pub mod feed;
 pub mod lanes;
 #[cfg(feature = "web")]
@@ -39,11 +44,11 @@ pub mod map_nav;
 pub mod pages;
 #[cfg(feature = "desktop")]
 pub mod panels;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "feed")]
 pub mod plots;
 #[cfg(feature = "desktop")]
 pub mod pretend;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "feed")]
 pub mod radar;
 #[cfg(feature = "desktop")]
 pub mod scene;

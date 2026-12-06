@@ -13,13 +13,18 @@ publish = false
 default = ["desktop"]
 # web also streams the map's chunks (the screens in the browser, step 3): map-chunks without
 #   its `parallel` feature (no rayon on wasm32), for the grid, the car's chunks and the scene
-#   layer's reader. `chunks` and `feed` stay desktop only (they read files; `feed` waits for
-#   step 4's `wire` feature).
+#   layer's reader. `chunks` stays desktop only (it reads files).
+# feed (the screens in the browser, step 4): the news and what it carries (`feed`,
+#   `car_frames`, `diagnostics`, `events`, `plots`, `radar`), with no Bevy, no rayon and no
+#   SQLite: feed-ros (aav_web, the developer window) makes it from ROS.
+# wire: `feed` with serde on `feed::Update` (aav_web's `update` frame); builds for wasm32:
+#   cargo build -p world-view --no-default-features --features web,wire --target wasm32-unknown-unknown
 desktop = [
-  "dep:bevy", "dep:bevy_egui", "dep:egui_plot", "dep:debug-core", "dep:hud-core",
-  "dep:map-core", "dep:map-chunks", "map-chunks/parallel", "dep:nav-core", "dep:wgpu-types",
-  "dep:egui",
+  "feed", "dep:bevy", "dep:bevy_egui", "dep:egui_plot", "dep:map-chunks", "map-chunks/parallel",
+  "dep:wgpu-types", "dep:egui",
 ]
+feed = ["dep:debug-core", "dep:hud-core", "dep:map-core", "dep:nav-core"]
+wire = ["feed", "debug-core/wire", "hud-core/wire", "map-core/wire", "nav-core/wire"]
 web = ["dep:views-wire", "dep:camera-core", "dep:egui", "dep:map-chunks"]
 
 [dependencies]
@@ -34,7 +39,7 @@ egui_plot = { version = "0.37", optional = true }
 # The logic the raylib screens use too, with no engine in it.
 debug-core = { path = "../../../aav_hud/crates/debug-core", optional = true }  # the cubes' bands, the camera
 hud-core = { path = "../../../aav_hud/crates/hud-core", optional = true }      # a picture message into RGBA
-map-core = { path = "../../../aav_hud/crates/map-core", optional = true }      # map to screen and back; grids
+map-core = { path = "../../../aav_hud/crates/map-core", optional = true, default-features = false }  # map to screen and back; grids
 lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }     # the lane map (--lanes; the views' lanes)
 map-chunks = { path = "../../../../bringup/aav_description/map-chunks", optional = true, default-features = false }  # the chunks (--chunks; the browser's stream)
 nav-core = { path = "../nav-core", optional = true }                           # the top-down view, its logic
@@ -45,3 +50,7 @@ wgpu-types = { version = "30", optional = true }
 # web: the frames on aav_web's /ws/views, and the campus model's meshes (Ravensim's OBJ reader).
 views-wire = { path = "../../../aav_hud/crates/views-wire", optional = true }
 camera-core = { path = "../../../../sim/aav_sim_cameras/crates/camera-core", optional = true }
+
+[dev-dependencies]
+# The `update` frame's round trip (feature `wire`).
+serde_json = "1"

@@ -32,7 +32,8 @@ Then PLOTS, EVENTS, DIAGNOSTICS and CAR, what Foxglove and RViz showed
 |---|---|
 | `src/main.rs` | the app: options, the speed test, `--click-goal`; the scene and panels come from `world-view` |
 | [`crates/world-view`](./crates/world-view/README.md) | the scene (`scene3d`: the cubes, the 3D camera), the panels, the feed, the chunks, pretend data and every tab's logic, as a library: shared with the world sim (`aav_world`, the digital twin's step 4). Its logic modules have no Bevy and are tested: `feed.rs` (what the window is told, the gates on commands), `pages.rs` (the four pages), `pretend.rs`, `plots.rs`, `events.rs`, `diagnostics.rs`, `car_frames.rs`, `scene.rs` (the scene's title), `radar.rs`, `map_nav.rs`, `chunks.rs`, `lanes.rs` |
-| `src/ros.rs` | the node `dev_window`, as a `Feed` (the `ros` feature). Its docstring lists its topics |
+| `src/ros.rs` | the node `dev_window`, as a `Feed` (the `ros` feature): its writers (goal, e-stop, cancel, heartbeat, only with `--developer`); its subscriptions are feed-ros's |
+| [`crates/feed-ros`](./crates/feed-ros/README.md) | ROS messages to the feed's `Update`, subscriptions only (5 Dec; was `src/ros.rs`): shared with `aav_web`'s `update` frame (the screens in the browser, step 4). Its docstring lists every topic |
 | `config/dev_window.yaml` | every topic's name |
 | `src/map_edit/main.rs` | the map editor (`pixi run map-edit`, TODO 251): its own binary, `map_edit`; no ROS. The edits are the `map-edit` crate's ([docs/map-editor.md](../../../docs/map-editor.md)) |
 | `src/map_edit/tool.rs` | its tools: a drag into a box, an align drag or key: no Bevy, no egui, tested |
@@ -131,7 +132,7 @@ pretend car gets one only from a click. `pixi run dev-window --page where` start
 | key 1: swap the sim's tracker | gone (3 Dec): nothing swaps live, `aav_track` went; ALGORITHMS lists the launch's choices |
 | the camera: chase, follow, free; drag, wheel | already: C, R, drag, wheel |
 | the key legend (H) | already: the KEYS tab |
-| the lidar's own cubes, kept and fading (K) | **not ported**: the window draws the cubes the car makes, never the raw cloud (Ben, 5 Nov; about 9 MB/s over WiFi). The lidar row says OFF and why |
+| the lidar's own cubes, kept and fading (K) | **not ported**: the window draws the cubes the car makes, never the raw cloud (Ben, 5 Nov; about 9 MB/s over WiFi). The lidar row says OFF and why. The browser's views (the screens in the browser, step 4) show the lidar thinned instead: one point per 0.2 m cell, at most 20,000, 5 a second, only while attached |
 | NDT's match as ellipses, the scan green or red over them | **not ported yet**: the share on the map is a row; the ellipses are left |
 | themes (latte), the little robot | not ported: the world view is dark only; the robot is the car screens' |
 

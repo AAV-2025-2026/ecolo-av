@@ -74,6 +74,7 @@ pub fn mount() -> Result<Mount, String> {
 
 /// One cluster, in base_link.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Cluster {
     /// Its number in the cloud (`cluster`), for its colour.
     pub id: u32,

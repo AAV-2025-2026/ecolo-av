@@ -37,6 +37,7 @@ pub const STALE_AFTER: Duration = Duration::from_secs(2);
 
 /// How bad a log line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Level {
     Info,
     Warn,
@@ -55,20 +56,31 @@ impl Level {
 }
 
 /// One piece of news.
+///
+/// With `wire`, serde reads and writes it (`aav_web`'s `update` frame, the screens in the
+/// browser, step 4), but for six variants left off the wire (R11): the cubes and the road
+/// (the `voxels` and `lidar` frames carry them), the picture (the `camera` frame), and the
+/// three grids (`/map`, the costmaps: the map's chunks stream over HTTP instead).
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Update {
     /// The car's cubes, in odom.
+    #[cfg_attr(feature = "wire", serde(skip))]
     Cubes(CubeScan),
     /// The road's cubes, in odom.
+    #[cfg_attr(feature = "wire", serde(skip))]
     Road(CubeScan),
     CarInOdom(Pose),
     CarInMap(Pose),
+    #[cfg_attr(feature = "wire", serde(skip))]
     Picture(Picture),
     Ndt(NdtStatus),
     NdtPose(Pose),
     Log(Level, String),
     Plan(Vec<Point>),
+    #[cfg_attr(feature = "wire", serde(skip))]
     Map(Grid),
+    #[cfg_attr(feature = "wire", serde(skip))]
     Costmap(Grid),
     Origin(Announcement),
     Vehicle(VehicleStatus),
@@ -92,6 +104,7 @@ pub enum Update {
     /// The street route (`/drivers/nav/route/path`, map): the zoomed-out level's line.
     Route(Vec<Point>),
     /// The local costmap (`/drivers/nav/costmap/local`): a window rolling with the car, odom.
+    #[cfg_attr(feature = "wire", serde(skip))]
     LocalCostmap(Grid),
     /// The ghost (`/safety/ghost/marker`) as a line on the ground; `None` once it is gone.
     Ghost(Option<Outline>),
@@ -122,6 +135,7 @@ pub enum Update {
 /// The road ahead (`/world/road_ahead`, the whole-car design), on the map: where the car
 /// may go, how fast, and the end it may not pass.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct RoadAhead {
     /// The line, with the speed limit at each point (m/s).
     pub line: Vec<(Point, f64)>,
@@ -584,6 +598,64 @@ mod tests {
     use map_core::grid::GridInfo;
 
     use super::*;
+
+    /// The `update` frame's `u` (R11): every variant the info pages need goes on the wire
+    /// and comes back the same; the cubes, the picture and the grids never do.
+    #[cfg(feature = "wire")]
+    #[test]
+    fn updates_cross_the_wire_but_the_heavy_six() {
+        let sent = vec![
+            Update::Gate("OPEN".into()),
+            Update::Log(Level::Warn, "[ndt] lost".into()),
+            Update::CarInMap(Pose::new(1.5, -2.0, 0.25)),
+            Update::Plan(vec![Point::new(0.0, 0.0), Point::new(1.0, 2.0)]),
+            Update::Vehicle(VehicleStatus::default()),
+            Update::Things(vec![Thing {
+                id: 7,
+                name: "person".into(),
+                x: 1.0,
+                ..Thing::default()
+            }]),
+            Update::Ghost(None),
+            Update::Debug(debug_core::state::Update::ScanProblem("too new".into())),
+            Update::Sample(Signal::EkfSpeed, 2.5),
+            Update::StaticFrames(vec![(
+                "base_link".into(),
+                "lidar_link".into(),
+                [0.49, 0.0, 1.52],
+                map_core::geom::Quaternion {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    w: 1.0,
+                },
+            )]),
+        ];
+        for u in sent {
+            let text = serde_json::to_string(&u).expect("it goes on the wire");
+            let back: Update = serde_json::from_str(&text).expect("it reads back");
+            assert_eq!(format!("{back:?}"), format!("{u:?}"), "{text}");
+        }
+        assert_eq!(
+            serde_json::to_string(&Update::Gate("OPEN".into())).expect("text"),
+            r#"{"Gate":"OPEN"}"#
+        );
+        let info = GridInfo {
+            width: 1,
+            height: 1,
+            resolution: 1.0,
+            origin: Pose::default(),
+        };
+        let grid = Grid::new(info, "map".into(), vec![0]).expect("a grid");
+        for heavy in [
+            Update::Map(grid.clone()),
+            Update::Costmap(grid.clone()),
+            Update::LocalCostmap(grid),
+        ] {
+            assert!(serde_json::to_string(&heavy).is_err(), "{heavy:?}");
+        }
+        assert!(serde_json::from_str::<Update>(r#"{"Map":{}}"#).is_err());
+    }
 
     fn map() -> Grid {
         let info = GridInfo {

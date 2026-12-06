@@ -11,6 +11,7 @@ pub const SILENT_AFTER: Duration = Duration::from_secs(2);
 
 /// What the stop zone does (`nav2_msgs/CollisionMonitorState.action_type`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum ZoneAction {
     /// Nothing in the box.
     #[default]

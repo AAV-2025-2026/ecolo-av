@@ -146,6 +146,26 @@ impl Cars {
         self.registry.hear_parts(domain, parts);
     }
 
+    /// The car's parts on `domain` (the `parts` frame); empty until `/system/parts` is heard.
+    #[must_use]
+    pub fn parts(&self, domain: u8) -> views_wire::Parts {
+        let list = self
+            .registry
+            .car(domain)
+            .map(|car| {
+                car.parts
+                    .iter()
+                    .map(|p| views_wire::Part {
+                        slot: p.slot.clone(),
+                        part: p.part.clone(),
+                        source: p.source,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        views_wire::Parts { list }
+    }
+
     /// The car's pose was heard on `domain`: only its time is kept here.
     pub fn hear_pose(&mut self, domain: u8, now: Instant) {
         if self.joins(domain) {

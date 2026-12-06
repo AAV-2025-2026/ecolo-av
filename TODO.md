@@ -203,7 +203,7 @@ Pages: [hud](docs/hud.md), [car screens](docs/car-screens.md), [web screens](doc
 | 289 | The web pages: not the default yet (needs rung 1 on it); steps 5-6 | 🟡 steps 1-4 |
 | 311 | The website: the official raven (University Communications, D2); steps 3, 5, 6 | 🟡 |
 | 276 | The navigation view: the stop zone's box and local costmap seen live; Linux | 🟡 |
-| 326 | Every debug screen in the browser (WebGPU, WebGL2 fallback), a car picker on every screen (the real car first), chunks streamed in ([design](docs/designs/2026-12-05_screens-in-the-browser.md), reviewed and re-audited). Step 0 measured; step 1 built 5 Dec (two builds, the loader, HTTPS, `pixi run tls`, `web-views-check`); left: Safari and the Orin by hand, steps 2-10 | 🔧 step 1 of 10 built |
+| 326 | Every debug screen in the browser (WebGPU, WebGL2 fallback), a car picker on every screen (the real car first), chunks streamed in ([design](docs/designs/2026-12-05_screens-in-the-browser.md), reviewed and re-audited). Step 0 measured; step 1 built 5 Dec (two builds, the loader, HTTPS, `pixi run tls`, `web-views-check`); step 2 (the car picker), step 3 (the chunk streamer) and step 4 (attach: the lidar, the cameras, the info pages' rows) built 5 Dec; left: Safari and the Orin by hand, steps 5-10 | 🔧 steps 1-4 of 10 built |
 | 323 | Tint the 3D ground by cost in the developer window | ⬜ |
 | 114 | The developer window on a slower laptop | ⬜ |
 | 197 | Rerun (`view-bag`): Ben keeps or drops | 🔧 |

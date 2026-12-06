@@ -23,6 +23,7 @@ pub const MAX_EVENTS: usize = 300;
 
 /// What changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Channel {
     WatchdogLock,
     OutputMux,

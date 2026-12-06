@@ -16,6 +16,7 @@ pub const FIRST_VALUES: [&str; 2] = ["rate_hz", "longest_gap_s"];
 
 /// A status's level, as `diagnostic_msgs/DiagnosticStatus` says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum DiagLevel {
     Ok,
     Warn,
@@ -47,6 +48,7 @@ impl DiagLevel {
 
 /// One status, as sent.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Status {
     pub name: String,
     pub hardware_id: String,

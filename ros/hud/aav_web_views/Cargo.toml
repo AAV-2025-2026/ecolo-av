@@ -42,7 +42,7 @@ sky-look = { path = "../../sim/aav_sim_cameras/crates/sky-look" }
 world-look = { path = "../../sim/aav_sim_cameras/crates/world-look" }
 # Grass blades (WebGPU only: compute shaders); GEMI's, MIT. Through world-look's `blades`.
 bevy_grass = { version = "0.20.6", optional = true }
-# The WebSocket (/ws/views): one API in the browser and on a laptop (Rerun's, MIT OR Apache-2.0).
+# The WebSocket (/ws/car/<id>): one API in the browser and on a laptop (Rerun's, MIT OR Apache-2.0).
 ewebsock = "0.8"
 # The campus model's files (/views/assets/): fetch in the browser, a thread on a laptop
 # (egui's author's, MIT OR Apache-2.0).
@@ -66,6 +66,8 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 web-sys = { version = "0.3", features = [
   "Window", "Location", "Document", "Element", "EventTarget", "MessageEvent",
   "AbortController", "AbortSignal", "RequestInit", "Response",
+  # The cameras' pictures (step 4): the JPEG as a Blob, shown by an <img> the browser decodes.
+  "Blob", "BlobPropertyBag", "Url", "HtmlCollection",
 ] }
 # The listeners' closures.
 wasm-bindgen = "0.2"

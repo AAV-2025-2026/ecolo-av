@@ -14,7 +14,21 @@ hud-core = { path = "../hud-core" }
 mvt-reader = "2.5"
 # The place search reads ottawa.db (SQLite). "bundled" compiles SQLite itself (public
 # domain), so no system library is needed. rusqlite and libsqlite3-sys: MIT.
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.40", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
 thiserror = "2"
+
+# The place search, tried by hand: SQLite (`places`).
+[[example]]
+name = "search"
+required-features = ["places"]
+
+[features]
+# places: the place search (SQLite, compiled in C). Off, map-core builds for wasm32 (the
+#   browser's info pages: world-view's `wire`).
+# wire: serde on the points and poses (aav_web's `update` frame; the screens in the browser,
+#   step 4).
+default = ["places"]
+places = ["dep:rusqlite"]
+wire = []

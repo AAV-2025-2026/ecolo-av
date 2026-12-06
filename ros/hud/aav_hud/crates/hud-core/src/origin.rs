@@ -9,6 +9,7 @@ use std::{collections::BTreeMap, fmt};
 
 /// Where one sensor's data comes from (aav_interfaces/SensorSource's constants).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Origin {
     /// A real device on the real car.
     Real,
@@ -80,6 +81,7 @@ impl fmt::Display for Origin {
 
 /// One sensor in an announcement.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Entry {
     /// What it is: imu, gps, camera_front_left...
     pub name: String,
@@ -91,6 +93,7 @@ pub struct Entry {
 
 /// One node's message on `/system/source`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Announcement {
     /// The node that says so.
     pub announcer: String,

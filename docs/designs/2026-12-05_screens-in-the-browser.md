@@ -571,6 +571,19 @@ config, measured first (step 4). The camera Pi's WebRTC page stays for people; t
 `maps` starts in step 3; `parts`, `lidar`, `camera`, `update` and Attach in step 4 (then
 `voxels` moves behind Attach).
 
+**The `update` frame (R11, settled 5 Dec, step 4):** world-view's `feed::Update` crosses
+the wire as JSON, all but six of its variants.
+
+| Part | Settled as |
+|---|---|
+| serde | a `wire` feature in `hud-core`, `map-core`, `debug-core` and `nav-core`: `#[cfg_attr(feature = "wire", derive(Serialize, Deserialize))]` on each type `Update` carries; off by default, so the car's screens build as before. A `Fraction` is read back through `Fraction::new` (kept inside 0..=1) |
+| `world-view` gating | a new `feed` feature (`feed`, `car_frames`, `diagnostics`, `events`, `plots`, `radar`: no Bevy, no rayon); `desktop` takes it; `wire` = `feed` + the serde features. `map-core`'s SQLite (the place search) goes behind a default `places` feature, so `wire` builds for wasm32 (`cargo build -p world-view --no-default-features --features web,wire --target wasm32-unknown-unknown`) |
+| on the wire | every variant but **Cubes, Road** (the `voxels` and `lidar` frames carry them), **Picture** (the `camera` frame), **Map, Costmap, LocalCostmap** (the grids: the map streams as chunks): `#[serde(skip)]`, so writing one is an error, never a frame. feed-ros's `Which::Wire` doesn't subscribe to them, nor to Ravensim's truth (the watch-only plan has none) |
+| budget | each kind at most 10 Hz, keyed by its variant and row (`Debug.Heard.Imu`, `Sample.EkfSpeed`); the logs in a batch every 0.5 s, at most 50 a batch (then one line says how many were left out) |
+| `lidar_mount()` | reads no file: `include_str!` of `vehicle.yaml` at compile time (as `body()`, `car_shape()` and `radar::mount()`), on wasm too |
+| views-wire | carries `u` as JSON (`views_wire::Json`), so it needs no world-view; `aav_web` writes it with world-view's `wire`, the browser counts it by variant in step 4 and decodes it with `wire` in step 5 (the pages) |
+| `web-app`'s new dependencies | `world-view` (`wire`, no default features), `feed-ros` (with `ros`), `stream-core` (a virtual car's pictures made JPEGs) |
+
 **From the browser** on `/ws/car/<id>` (text, at most 10 a second; anything else is ignored and logged):
 
 | Message | Does |
@@ -1223,6 +1236,74 @@ chunks. Both are Future Improvements (smaller pictures, an index of the chunks a
 Not checked yet: the Orin over WiFi (CUJ 2 there); Safari on screen; HTTP/2 (16 at once;
 the tests only). Pictures and the timings: `~/aav-tests/2026-12-screens-3/` (`OPEN-ME.md`).
 
+### Built in step 4: attach and the sensors (5 Dec, night)
+
+A page now **attaches** to the car it shows. Attached, `aav_web` subscribes to that car's
+lidar, voxels, the cameras asked for and the info pages' topics, and sends them on the
+car's socket. The last page to let go drops the subscriptions 5 s later. Nothing attached:
+nothing subscribed, nothing sent.
+
+```text
+  browser (aav_web_views)                     aav_web: a hub a car (web-app views.rs)
+  ATTACH (panel, #attach, postMessage)        attach count ─▶ Wants ─▶ views_ros / cars_ros
+  ── {"t":"cameras","list":[..]} ──────────▶  cameras per socket       subscribe by When
+  ── {"t":"attach"} / {"t":"detach"} ──────▶  (last detach + 5 s)      (feed-ros: the pages)
+  ◀── lidar 5 Hz · camera 5 Hz each · voxels 5 Hz · update 10 Hz a kind, logs 2 Hz
+  tab hidden: detach, then the socket closes
+```
+
+| Part | Built as |
+|---|---|
+| frames | `views-wire`: `parts` (text), `lidar` (binary, cm from the car, at most 20,000), `camera` (binary, the JPEG as it is), `update` (text, JSON); `Ask` for the browser's three messages |
+| the hub | `web-app` `views.rs`: one `Views` a car; each socket's `Attachment` counts itself and its cameras; `Wants` says what to subscribe to; the rates held there, with a tenth of a period for jitter |
+| the lidar | one point per 0.2 m cell, the nearest 20,000; a cloud sooner than 180 ms after the last one sent is dropped before it is read |
+| the cameras | the real car's preview passed through; a virtual car's `image_raw` made a 320 px JPEG (`stream-core`), only when one is due |
+| the pages | the new `feed-ros` crate (was `dev_window`'s `src/ros.rs`): the developer window and `aav_web` share it; `Which::Wire` leaves out the six heavy variants (R11) |
+| `/ws/views` | gone: every socket names its car; the loader puts the default car in the address |
+| other cars | the same attached topics through the watch-only plan: best-effort, no writer (the guard test attaches a camera too) |
+| the views | an ATTACH panel (and `#attach`, `#cameras=`); the lidar's points coloured by height; the pictures as `<img>`s in the world view's corner; detaching clears them |
+
+**Checked 5 Dec** on Ben's M4 Max: `AAV_NO_OPEN=1 pixi run twin-demo --cars 2 --cameras --maps maps`
+(two virtual cars driving, domains 63 and 64), headless Chromium (Playwright, WebGPU),
+one tab at a time, two cameras each, 60 s attached. `aav_web`'s CPU from its CPU time.
+
+| Check | Car 63 (`aav_web`'s own) | Car 64 (watch only) |
+|---|---|---|
+| selected only | 18.9 kB/s | 7.8 kB/s |
+| attached, two cameras | 654 kB/s | 466 kB/s |
+| of which the lidar | 301 kB/s, 4.95 a second, about 10,000 points | 236 kB/s, 4.94 a second, about 8,100 points |
+| of which the cameras | 95 kB/s, 4.9 a second each | 66 kB/s, 4.9 a second each |
+| of which the voxels | 101 kB/s, 4.9 a second | 64 kB/s, 4.9 a second |
+| of which the pages' rows | 145 kB/s, 284 frames a second (25 kinds) | 95 kB/s, 283 frames a second |
+| after detach | 12.7 kB/s, no attached frame | 9.6 kB/s, no attached frame |
+| hidden | `detach` sent, socket closed, 0 B/s | the same |
+| subscriptions after detach / hidden | gone after 5 to 6 s; back within 1 s of `attach` | the same |
+| `aav_web`'s CPU (no tab: 8.8 %) | 9.0 % selected, 18.7 % attached | 14.7 % selected, 24.5 % attached |
+| three tabs attached to car 63 | 679 kB/s each, `aav_web` 20.1 % | |
+| console errors | none (the 404s of chunks a layer lacks, as in step 3) | none |
+
+Against section 11: one attached browser is about 0.5 to 0.7 MB/s (budget 1.5 MB/s);
+a hidden tab costs nothing. `aav_web` on this Mac rose about 11 % of a core for three
+attached tabs (budget 15 % on the Orin: not measured there).
+
+Found and fixed during the run: the rates were held to a strict 200 ms, so a 10 Hz lidar
+went out at 3.8 a second (each cloud 190 to 210 ms after the last): a tenth of the period
+is now allowed for jitter, and the test feeds a jittered stream. Detaching by the page's
+message left the last pictures on screen: the panel now clears them however it was let go.
+
+Found, left: the pages' rows are 284 small frames a second (each row its own); one frame
+a tick holding every row due would cut the frame count, not the bytes. A Future
+Improvement for step 5, when the pages draw them.
+
+| Code check | Result |
+|---|---|
+| `cargo test`: views-wire, hud-core, map-core, debug-core, web-app (`ros`, with the guard test), feed-ros, world-view (`wire`), world-core | pass |
+| `cargo clippy -D warnings`: those, `map-core --no-default-features --features wire`, the dev window (`ros`), both wasm builds | clean |
+| `pixi run web-views` | WebGPU 7.25 MB, WebGL2 7.49 MB brotli |
+
+Not checked yet: the Orin (section 11's CPU row), the real car's previews (once a second
+there), WiFi. Pictures and the numbers: `~/aav-tests/2026-12-screens-4/` (`OPEN-ME.md`).
+
 ## Alternatives Considered
 
 | Option | Why not |
@@ -1274,6 +1355,8 @@ the tests only). Pictures and the timings: `~/aav-tests/2026-12-screens-3/` (`OP
 * Gaussian splats of the campus (`bevy_gaussian_splatting`, WebGL2 and WebGPU).
 * Editing the costmap and NDT layers' cells by hand in the browser.
 * Several people editing at once.
+* The info pages' rows in one `update` frame a tick (step 4 sends each row as its own: about
+  280 small frames a second while attached).
 
 ---
 
@@ -1418,6 +1501,12 @@ cancelled; never over 64 MB; NDT only with its key); `cargo test -p web-app --no
 | `ros/hud/aav_dev_window/crates/feed-ros/` (new) | the ROS-to-`Update` mapping from `dev_window`'s `src/ros.rs`; `dev_window` uses it |
 | `ros/hud/aav_dev_window/crates/world-view/src/feed.rs` | `Update` serde, behind a `wire` feature that builds for wasm (its cores are Bevy-free: untested on wasm until this step) |
 | `ros/hud/aav_web_views/src/ws_feed.rs` | sends `attach`, `detach`, `cameras`; detaches when hidden |
+| `ros/hud/aav_hud/crates/{hud-core,map-core,debug-core}`, `aav_dev_window/crates/nav-core` (R11) | the `wire` feature: serde on what `Update` carries; `map-core`'s `places` (SQLite) a default feature |
+| `ros/hud/aav_dev_window/crates/world-view/Cargo.toml`, `src/lib.rs` (R11) | the `feed` feature (the news without Bevy) and `wire` |
+| `ros/hud/aav_hud/crates/web-app/Cargo.toml` (R11) | `world-view` (`wire`), `feed-ros` (`ros`), `stream-core` |
+| `ros/hud/aav_world/crates/world-core/src/guard.rs` | the voxels back behind `Attached` in `Plan::watch_only` |
+| `ros/hud/aav_web_views/src/main.rs`, `index.html` | the ATTACH panel (and `#attach`, `#cameras=`), the lidar's points, the pictures; the loader puts the default car in the address when it has none |
+| `docs/interfaces.yaml` | `web_views` and `web_cars` read the lidar, the cameras and the pages' topics |
 | docs | `ros/hud/aav_dev_window/README.md` (the lidar row); `aav_web_views/README.md` (sends attach and detach) |
 
 **Tests:** `cargo test -p views-wire` (each frame and message round-trips; the lidar's ±327 m);

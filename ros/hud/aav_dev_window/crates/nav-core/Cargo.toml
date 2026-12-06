@@ -6,4 +6,10 @@ edition = "2021"
 publish = false
 
 [dependencies]
-map-core = { path = "../../../aav_hud/crates/map-core" }  # Point, Pose
+map-core = { path = "../../../aav_hud/crates/map-core", default-features = false }  # Point, Pose
+serde = { version = "1", features = ["derive"], optional = true }
+
+[features]
+# wire: serde on the outline and the stop zone's action (aav_web's `update` frame; the
+#   screens in the browser, step 4).
+wire = ["dep:serde", "map-core/wire"]

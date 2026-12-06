@@ -18,6 +18,7 @@ pub const MAX_SAMPLES: usize = 2_000;
 
 /// One line on a plot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Signal {
     /// The wheels' speed: `/vehicle/odom` twist.linear.x.
     WheelSpeed,

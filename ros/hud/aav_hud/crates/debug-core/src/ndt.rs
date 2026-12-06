@@ -22,6 +22,7 @@ use crate::cubes;
 
 /// What NDT is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum NdtState {
     /// No start pose yet.
     Waiting,
@@ -56,6 +57,7 @@ impl NdtState {
 
 /// How the last cloud went (the message's level).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Fit {
     /// Level OK: a good fit, a pose published.
     Good,
@@ -79,6 +81,7 @@ impl Fit {
 
 /// What the panel shows of NDT.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct NdtStatus {
     /// How the last cloud went.
     pub fit: Fit,

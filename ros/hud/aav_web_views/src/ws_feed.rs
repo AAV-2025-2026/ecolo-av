@@ -1,18 +1,24 @@
 //! The views' feed in the browser: one car's frames (`ewebsock`) and `/views/assets/`
 //! (files, [`crate::assets`]), as a [`ViewFeed`]. A closed link is tried again every
-//! [`RETRY_FRAMES`] frames; the views only listen, they send nothing.
+//! [`RETRY_FRAMES`] frames. The views only watch: what they send on the socket (views-wire's
+//! `Ask`: `attach`, `detach`, `cameras`) changes only what `aav_web` subscribes to.
 //!
 //! Which car (the screens in the browser, step 2): the page's `?car=<id>` names it, and the
-//! socket is `/ws/car/<id>`; without one, `/ws/views` (the server's own car, as before). The
-//! page that holds this one in its Views tab sends `{"car":"62"}` by `postMessage` when its
-//! car picker changes (same origin only): the socket closes and opens again on the new car,
-//! with no reload. While the browser's tab is hidden the socket stays closed (R2: a hidden
-//! tab costs nothing); shown again, it opens and gets the latest of each frame first.
+//! socket is `/ws/car/<id>` (the loader puts the server's default car in the address when
+//! it has none; `/ws/views` went in step 4). The page that holds this one in its Views tab
+//! sends `{"car":"62"}` by `postMessage` when its car picker changes (same origin only):
+//! the socket closes and opens again on the new car, with no reload. While the browser's
+//! tab is hidden the socket stays closed (R2: a hidden tab costs nothing), after a `detach`;
+//! shown again, it opens and gets the latest of each frame first, and attaches again if it was.
+//!
+//! **Attach** (step 4): the views' ATTACH button, or `#attach` in the address, asks for the
+//! car's lidar, its voxels, the cameras ticked (`#cameras=front_left,front_right`) and the
+//! info pages' rows. Each new socket says it again: `cameras`, then `attach`.
 
 use std::{cell::RefCell, rc::Rc};
 
 use ewebsock::{WsEvent, WsMessage, WsReceiver, WsSender};
-use views_wire::Frame;
+use views_wire::{Ask, Frame};
 use world_view::view::{Link, ViewFeed, ViewNews};
 
 use crate::assets::Files;
@@ -23,15 +29,45 @@ pub const RETRY_FRAMES: u32 = 120;
 /// The socket, shared with the page's listeners (they close it).
 type Socket = Rc<RefCell<Option<(WsSender, WsReceiver)>>>;
 
-/// What the page's listeners change: the car asked for, and whether the tab is hidden.
+/// What the page's listeners and the ATTACH panel change: the car asked for, whether the
+/// tab is hidden, and whether to attach and to which cameras.
 #[derive(Debug, Default)]
-struct Wanted {
-    /// The car's id (`61`); `None`: `/ws/views`.
+pub struct Wanted {
+    /// The car's id (`61`); `None`: no socket (no car picked).
     car: Option<String>,
     /// The car changed since the last frame: say so, then connect to it.
     switched: bool,
     /// The browser's tab is hidden: no socket.
     hidden: bool,
+    /// Attach: the lidar, the voxels, the cameras, the info pages' rows.
+    pub attach: bool,
+    /// The cameras to send while attached.
+    pub cameras: Vec<String>,
+    /// What this socket was last told: (attached, cameras); `None`: nothing yet.
+    told: Option<(bool, Vec<String>)>,
+    /// The socket is open (its `Opened` came): messages may go.
+    open: bool,
+}
+
+/// The attach switches, shared with the views' panel (`main.rs`).
+pub type Attach = Rc<RefCell<Wanted>>;
+
+/// What to say on the socket so it knows what is wanted now, given what it was told.
+#[must_use]
+pub fn to_say(told: Option<&(bool, Vec<String>)>, attach: bool, cameras: &[String]) -> Vec<Ask> {
+    let mut out = Vec::new();
+    let (was_attached, was_cameras) = told.map_or((false, None), |(a, c)| (*a, Some(c)));
+    if was_cameras.is_none_or(|c| c.as_slice() != cameras) && (attach || was_cameras.is_some()) {
+        out.push(Ask::Cameras {
+            list: cameras.to_vec(),
+        });
+    }
+    match (was_attached, attach) {
+        (false, true) => out.push(Ask::Attach),
+        (true, false) => out.push(Ask::Detach),
+        _ => {}
+    }
+    out
 }
 
 /// One car's frames and `/views/assets/`.
@@ -45,13 +81,10 @@ pub struct WsFeed {
     wait: u32,
 }
 
-/// The socket's address for a car: `/ws/car/<id>`, or `/ws/views` without one.
+/// The socket's address for a car: `/ws/car/<id>`.
 #[must_use]
-pub fn socket_url(base: &str, car: Option<&str>) -> String {
-    match car {
-        Some(id) => format!("{base}/ws/car/{}", id.replace('@', "%40")),
-        None => format!("{base}/ws/views"),
-    }
+pub fn socket_url(base: &str, car: &str) -> String {
+    format!("{base}/ws/car/{}", car.replace('@', "%40"))
 }
 
 /// A car id as the page may give it: digits, then `@` and a computer's name at most
@@ -77,7 +110,14 @@ impl WsFeed {
     /// The feed for `base` (`ws://HOST`) and the car `car` (`?car=`); `origin`
     /// (`http://HOST`) is sent on a laptop, where no browser adds it; files from `assets`
     /// (`assets/` in the browser).
-    pub fn new(base: String, origin: String, assets: String, car: Option<String>) -> Self {
+    pub fn new(
+        base: String,
+        origin: String,
+        assets: String,
+        car: Option<String>,
+        attach: bool,
+        cameras: Vec<String>,
+    ) -> Self {
         let files = Files::new(assets, origin.as_str());
         let feed = Self {
             base,
@@ -85,6 +125,8 @@ impl WsFeed {
             socket: Rc::default(),
             wanted: Rc::new(RefCell::new(Wanted {
                 car,
+                attach,
+                cameras,
                 ..Wanted::default()
             })),
             files,
@@ -95,15 +137,28 @@ impl WsFeed {
         feed
     }
 
+    /// The attach switches, for the views' panel.
+    #[must_use]
+    pub fn attach(&self) -> Attach {
+        Rc::clone(&self.wanted)
+    }
+
     fn connect(&mut self) -> Option<ViewNews> {
         let options = ewebsock::Options {
             additional_headers: vec![("Origin".to_owned(), self.origin.clone())],
             ..ewebsock::Options::default()
         };
-        let url = socket_url(&self.base, self.wanted.borrow().car.as_deref());
+        let Some(car) = self.wanted.borrow().car.clone() else {
+            self.wait = RETRY_FRAMES;
+            return Some(ViewNews::Link(Link::Closed("no car picked".to_owned())));
+        };
+        let url = socket_url(&self.base, &car);
         match ewebsock::connect(&url, options) {
             Ok(socket) => {
                 *self.socket.borrow_mut() = Some(socket);
+                let mut w = self.wanted.borrow_mut();
+                w.told = None;
+                w.open = false;
                 None
             }
             Err(why) => {
@@ -129,6 +184,13 @@ fn listen(wanted: &Rc<RefCell<Wanted>>, socket: &Socket) {
             move |event: web_sys::MessageEvent| {
                 if own_origin.as_deref() != Some(event.origin().as_str()) {
                     return;
+                }
+                // {"attach": true|false}: the page around (or a check) attaches or detaches.
+                let attach = js_sys::Reflect::get(&event.data(), &"attach".into())
+                    .ok()
+                    .and_then(|v| v.as_bool());
+                if let Some(attach) = attach {
+                    wanted.borrow_mut().attach = attach;
                 }
                 let car = js_sys::Reflect::get(&event.data(), &"car".into())
                     .ok()
@@ -159,6 +221,10 @@ fn listen(wanted: &Rc<RefCell<Wanted>>, socket: &Socket) {
         let hidden = page.hidden();
         wanted.borrow_mut().hidden = hidden;
         if hidden {
+            // Detach first (closing does the same on the server; this says it at once).
+            if let Some((tx, _)) = socket.borrow_mut().as_mut() {
+                tx.send(WsMessage::Text(Ask::Detach.to_text()));
+            }
             socket.borrow_mut().take();
         }
     });
@@ -202,7 +268,10 @@ impl ViewFeed for WsFeed {
         if let Some((_, rx)) = self.socket.borrow().as_ref() {
             while let Some(event) = rx.try_recv() {
                 match event {
-                    WsEvent::Opened => news.push(ViewNews::Link(Link::Open)),
+                    WsEvent::Opened => {
+                        self.wanted.borrow_mut().open = true;
+                        news.push(ViewNews::Link(Link::Open));
+                    }
                     WsEvent::Message(WsMessage::Text(text)) => match Frame::from_text(&text) {
                         Ok(frame) => news.push(ViewNews::Frame(frame)),
                         Err(why) => bevy::log::warn!("the views' socket: {why}"),
@@ -219,7 +288,23 @@ impl ViewFeed for WsFeed {
                 }
             }
         }
+        // Say what is wanted, once the socket is open and when it changes.
+        {
+            let mut w = self.wanted.borrow_mut();
+            if w.open {
+                let say = to_say(w.told.as_ref(), w.attach, &w.cameras);
+                if !say.is_empty() {
+                    if let Some((tx, _)) = self.socket.borrow_mut().as_mut() {
+                        for ask in say {
+                            tx.send(WsMessage::Text(ask.to_text()));
+                        }
+                    }
+                    w.told = Some((w.attach, w.cameras.clone()));
+                }
+            }
+        }
         if let Some(why) = closed {
+            self.wanted.borrow_mut().open = false;
             self.socket.borrow_mut().take();
             self.wait = RETRY_FRAMES;
             news.push(ViewNews::Link(Link::Closed(why)));
@@ -242,15 +327,30 @@ mod tests {
 
     #[test]
     fn a_car_has_its_own_socket() {
-        assert_eq!(socket_url("ws://h:8780", None), "ws://h:8780/ws/views");
+        assert_eq!(socket_url("ws://h:8780", "61"), "ws://h:8780/ws/car/61");
         assert_eq!(
-            socket_url("ws://h:8780", Some("61")),
-            "ws://h:8780/ws/car/61"
-        );
-        assert_eq!(
-            socket_url("wss://h", Some("61@bens-mbp")),
+            socket_url("wss://h", "61@bens-mbp"),
             "wss://h/ws/car/61%40bens-mbp"
         );
+    }
+
+    #[test]
+    fn a_socket_is_told_cameras_then_attach_and_only_changes() {
+        let cams = vec!["front_left".to_owned()];
+        // A new socket, not attached: nothing to say.
+        assert!(to_say(None, false, &cams).is_empty());
+        // Attach: the cameras first, then attach.
+        assert_eq!(
+            to_say(None, true, &cams),
+            vec![Ask::Cameras { list: cams.clone() }, Ask::Attach]
+        );
+        let told = (true, cams.clone());
+        assert!(to_say(Some(&told), true, &cams).is_empty(), "no change");
+        assert_eq!(
+            to_say(Some(&told), true, &[]),
+            vec![Ask::Cameras { list: Vec::new() }]
+        );
+        assert_eq!(to_say(Some(&told), false, &cams), vec![Ask::Detach]);
     }
 
     #[test]

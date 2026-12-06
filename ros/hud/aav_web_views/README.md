@@ -10,7 +10,7 @@ and shown in its **Views** tab. Any laptop at the car opens it; nothing to insta
 
 ```text
   Orin: aav_web --views DIR --views-assets maps/campus [--tls-cert .. --tls-key ..]
-     ROS ──▶ /ws/views (frames, read only) ─┐
+     ROS ──▶ /ws/car/<id> (frames; attach) ─┐
      files ─▶ /views/, /views/assets/ ──────┤      HTTP :8780, HTTPS :8781
                                             ▼
   browser: the Views tab = an iframe of /views/
@@ -96,7 +96,7 @@ Bevy's shaders untouched.
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
 | `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen. Streamed (`aav_web --maps`): one scene chunk a frame, the nearest whose pictures are in, each part drawn as its `campus.sdf` shape (its lights and grass blades with it); a chunk let go takes its entities |
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader (a panic, or a GPU error: Bevy's own answer is to quit quietly); the frame counter (the status line, `#measure`, the wasm heap's MB); a Bevy text label and a small egui panel |
-| `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: the car's frames on `/ws/car/<id>` for the page's `?car=<id>` (else `/ws/views`, the server's own car) (`ewebsock`) and the files; tries again every 2 s. The page around it (`aav_web`'s car picker) sends `{"car":"62"}` by `postMessage` (same origin only): it switches the socket with no reload, and the views forget the last car's frames (`world-view`'s `car` frame). While the browser's tab is hidden the socket is closed (the screens in the browser, R2) |
+| `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: the car's frames on `/ws/car/<id>` for the page's `?car=<id>` (the loader puts the server's default car there when the address has none: `/ws/views` went in step 4) (`ewebsock`) and the files; tries again every 2 s. **Sends** `cameras` then `attach` when ATTACH is on (the panel, `#attach`, or a `postMessage` `{"attach": true}`), `detach` when it goes off, and `detach` before it closes for a hidden tab; each new socket is told again (the screens in the browser, step 4). The page around it (`aav_web`'s car picker) sends `{"car":"62"}` by `postMessage` (same origin only): it switches the socket with no reload, and the views forget the last car's frames (`world-view`'s `car` frame). While the browser's tab is hidden the socket is closed (the screens in the browser, R2) |
 | `src/assets.rs` | the files over HTTP: in the browser its own `fetch`, each with an `AbortController`, so a chunk that left the rings is cancelled (R13); on a laptop `ehttp`, a cancelled answer dropped. Paths from the server's root too (`/api/maps`, `/maps/...`). Today's campus model: `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
 | `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader; `wgslForWebKit` for Safari), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
@@ -113,7 +113,8 @@ Bevy's shaders untouched.
 | View | Shows |
 |---|---|
 | WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season), the lane lines, the car (white box and arrow), the plan (green), the things (boxes in their kind's colours), the cubes, the other virtual cars (a box and arrow each, in its colour); a chase camera |
-| LIDAR | the cubes from above the car, its way up: grey still, orange moving (inside a moving thing) |
+| LIDAR | the cubes from above the car, its way up: grey still, orange moving (inside a moving thing); attached, the lidar's points too, blue on the ground to yellow at 3 m |
+| ATTACH (a panel, bottom left) | ATTACH / DETACH, and a box for each camera (`front_left`, `front_right`, `rear`): attached, the lidar (20,000 points at most, 5 a second), the voxels, the cameras ticked (320 px pictures in the world view's top left, 5 a second at most: a real car's once a second) and the info pages' rows (counted on the status line; drawn in step 5). `#attach&cameras=front_left` opens attached |
 | MAP | the coarse chunks' saved map, the lanes, the buildings, the car (a blue arrow in a white ring), a north arrow and a scale bar; the other virtual cars, a smaller arrow each in its colour. **2D** (the default): north up, 300 m. **2.5D** (the button, or `#map=2.5d`): tilted 50 degrees, 200 m, the buildings as blocks half their height; a block in front of the car is see-through in a 40 px circle round it. **Car up** turns the map and the north arrow with the car |
 
 ## Invariants
@@ -122,7 +123,9 @@ Bevy's shaders untouched.
   colcon and the Orin never compile Bevy. The Orin only serves files, never compresses them.
 - **One GPU API a build**: Bevy compiles WebGL2's layouts out when `webgpu` is on, so the
   `webgpu` (default) and `webgl2` features never go together.
-- **Read only**: it sends nothing on its socket; `aav_web` ignores anything it gets.
+- **Watch only**: on its socket it sends only `attach`, `detach` and `cameras`, which change
+  what `aav_web` subscribes to, never anything in ROS; `aav_web` ignores anything else (and
+  more than 10 a second).
 - **No threads, no files**: `world-view`'s `web` feature (no rclrs, no file reads, no
   `rayon`); no `SharedArrayBuffer`, so no special page headers.
 - **Nothing from the internet**; no build's file name is fixed in the page (the manifest

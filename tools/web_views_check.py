@@ -43,7 +43,7 @@ DIST = ROOT / 'ros' / 'hud' / 'aav_web_views' / 'dist'
 
 # What a page with no car and no campus model says: not a fault of the views.
 EXPECTED = re.compile(
-    r'WebSocket|ewebsock|/ws/views|ERR_CONNECTION_REFUSED|Failed to load resource|'
+    r'WebSocket|ewebsock|/ws/car|/api/cars|ERR_CONNECTION_REFUSED|Failed to load resource|'
     r'file\(s\) not read|assets/|Failed to fetch', re.IGNORECASE)
 
 

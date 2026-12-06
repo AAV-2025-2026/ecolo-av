@@ -12,7 +12,7 @@ path = "src/main.rs"
 [features]
 # colcon builds with ROS. `--no-default-features`: the logic and its tests only.
 default = ["ros"]
-ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros"]
+ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros", "dep:feed-ros"]
 
 [dependencies]
 anyhow = "1"
@@ -45,6 +45,13 @@ hud-core = { path = "../hud-core" }
 # guard (no ROS), and with ROS a watch-only context per other domain from its plan.
 world-core = { path = "../../../aav_world/crates/world-core" }
 world-ros = { path = "../../../aav_world/crates/world-ros", optional = true }
+# Attach (the screens in the browser, step 4): the info pages' news (world-view's
+# feed::Update, with serde: the `update` frame), made from ROS by feed-ros (the developer
+# window's, shared); a virtual car's camera pictures made 320 px JPEGs as the camera stream
+# makes its preview (stream-core). No Bevy, no rayon, no SQLite in any of them.
+world-view = { path = "../../../aav_dev_window/crates/world-view", default-features = false, features = ["wire"] }
+feed-ros = { path = "../../../aav_dev_window/crates/feed-ros", optional = true }
+stream-core = { path = "../../../../sources/aav_camera_stream_rs/crates/stream-core" }
 # The Parts tab's own node (parts_ros.rs): /system/parts, /system/car, /system/swap_part.
 rclrs = { version = "0.8", optional = true }
 ros-env = { version = "0.3", optional = true }

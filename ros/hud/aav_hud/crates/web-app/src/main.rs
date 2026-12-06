@@ -26,9 +26,9 @@
 //! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
-//! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes`; publishes nothing |
-//! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
-//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every views socket, first and when the `rev` changes (looked at every 10 s) |
+//! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
+//! | serves | with `--views DIR`: `GET /ws/car/<id>` (a WebSocket, from this page's own origin only: [`views`]' frames; it takes `attach`, `detach`, `cameras`, at most 10 a second, which change only what is subscribed), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
+//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
@@ -205,8 +205,8 @@ Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
 --parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
---views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/views
-(read only) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
+--views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/car/<id>
+(read only; attach for the lidar, the cameras and the info pages) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
 --maps DIR: the map folders under DIR (maps), for the views to stream chunk by chunk, nearest first:
 /api/maps, /maps/<map>/... (the .br and .gz pixi run campus made; ?rev= cached for good).
 --tls-cert FILE --tls-key FILE: HTTPS too, on --tls-port (8781), where browsers give the views WebGPU
@@ -386,12 +386,13 @@ fn start_views(
     #[cfg(feature = "ros")]
     {
         let cars = Arc::clone(cars);
+        let domain = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
         let heard = move || {
             let mut c = cars.lock().unwrap_or_else(|p| p.into_inner());
             let own = c.own();
             c.hear_pose(own, Instant::now());
         };
-        let _thread = views_ros::start(Arc::new(Mutex::new(hub)), Arc::clone(stop), heard)?;
+        let _thread = views_ros::start(Arc::new(Mutex::new(hub)), Arc::clone(stop), domain, heard)?;
     }
     #[cfg(not(feature = "ros"))]
     let _ = (hub, stop, cars);
@@ -541,7 +542,7 @@ fn car_door(
     Ok((id, door, Some(other.clone())))
 }
 
-/// `/ws/views`, `/ws/car/<id>`, `/views/` and `/views/assets/`; nothing without `--views`.
+/// `/ws/car/<id>`, `/views/` and `/views/assets/`; nothing without `--views`.
 fn views_routes(
     views: Option<ViewsServe>,
     stop: Arc<AtomicBool>,
@@ -562,42 +563,13 @@ fn views_routes(
     let Some(v) = views else {
         return Router::new();
     };
-    let door = v.door.clone();
     let own_door = v.door.clone();
     let car_stop = Arc::clone(&stop);
-    let views_maps = v.maps.clone();
     let car_maps = v.maps.clone();
     let cache = |value: &'static str| {
         SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static(value))
     };
     let mut router = Router::new()
-        .route(
-            "/ws/views",
-            get(
-                move |headers: HeaderMap,
-                      ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>| {
-                    let door = door.clone();
-                    let stop = Arc::clone(&stop);
-                    let maps = views_maps.clone();
-                    async move {
-                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
-                        if !ws_origin_ok(h(header::HOST), h(header::ORIGIN)) {
-                            return (
-                                StatusCode::FORBIDDEN,
-                                "the views work only from their own page",
-                            )
-                                .into_response();
-                        }
-                        match ws {
-                            Ok(ws) => ws.on_upgrade(move |socket| {
-                                views_client(socket, door, stop, None, maps)
-                            }),
-                            Err(not_a_socket) => not_a_socket.into_response(),
-                        }
-                    }
-                },
-            ),
-        )
         .route(
             "/ws/car/{id}",
             get(
@@ -627,7 +599,7 @@ fn views_routes(
                         let follow = Follow { cars, id, other };
                         match ws {
                             Ok(ws) => ws.on_upgrade(move |socket| {
-                                views_client(socket, door, stop, Some(follow), maps)
+                                views_client(socket, door, stop, follow, maps)
                             }),
                             Err(not_a_socket) => not_a_socket.into_response(),
                         }
@@ -749,14 +721,62 @@ fn same_car(a: &views_wire::Car, b: &views_wire::Car) -> bool {
 /// How often a followed car's `car` frame is looked at (sent only when it changed).
 const CAR_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// One browser on `/ws/views` or `/ws/car/<id>`: (a followed car's `car` frame first) the
-/// latest of each frame, then every frame, until it goes or the server stops. Anything it
-/// sends is ignored: the views are read only.
+/// The most messages a browser may send a second; the rest are ignored.
+const ASKS_A_SECOND: u32 = 10;
+
+/// What a socket has asked for, and the rate it asks at (no ROS: tested).
+#[derive(Debug, Default)]
+struct Asking {
+    window: Option<Instant>,
+    count: u32,
+    /// The cameras asked for, kept while detached too (sent before `attach`).
+    cameras: Vec<String>,
+    /// Said once a socket: a message ignored.
+    warned: bool,
+}
+
+impl Asking {
+    /// A message from the browser, at `now`: what it asks, or `None` (too many this second,
+    /// or not one of the three: ignored, and said once in the log).
+    fn take(&mut self, text: &str, now: Instant) -> Option<views_wire::Ask> {
+        if self
+            .window
+            .is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_secs(1))
+        {
+            self.window = Some(now);
+            self.count = 0;
+        }
+        self.count += 1;
+        let why = if self.count > ASKS_A_SECOND {
+            "more than 10 a second".to_owned()
+        } else {
+            match views_wire::Ask::from_text(text) {
+                Ok(ask) => {
+                    if let views_wire::Ask::Cameras { list } = &ask {
+                        self.cameras.clone_from(list);
+                    }
+                    return Some(ask);
+                }
+                Err(e) => e.to_string(),
+            }
+        };
+        if !std::mem::replace(&mut self.warned, true) {
+            let short: String = text.chars().take(80).collect();
+            eprintln!("aav_web: a views socket's message ignored ({why}): {short}");
+        }
+        None
+    }
+}
+
+/// One browser on `/ws/car/<id>`: the car's `car` frame first, the map and its parts, the
+/// latest of each selected frame, then every frame, until it goes or the server stops.
+/// After `attach`, the attached frames too (the cameras it asked for only), until `detach`
+/// or it closes. What it sends changes only what is subscribed: nothing reaches ROS.
 async fn views_client(
     mut socket: axum::extract::ws::WebSocket,
     door: views::Door,
     stop: Arc<AtomicBool>,
-    follow: Option<Follow>,
+    follow: Follow,
     maps: Option<maps::Maps>,
 ) {
     use axum::extract::ws::Message;
@@ -765,18 +785,19 @@ async fn views_client(
         views_wire::Wire::Text(t) => Message::Text(t.into()),
         views_wire::Wire::Binary(b) => Message::Binary(b.into()),
     };
-    let mut said = follow.as_ref().and_then(car_frame);
-    if let Some(car) = &said {
-        let frame = views_wire::Frame::Car(car.clone()).to_wire();
-        if socket.send(message(frame)).await.is_err() {
-            return;
-        }
-    }
-    // The map the chunks come from (--maps): first, then when its rev changes.
+    let mut said = car_frame(&follow);
+    let mut parts_said = parts_frame(&follow);
     let mut map_said = maps.as_ref().and_then(maps::Maps::default_map);
-    if let Some(m) = &map_said {
-        let frame = views_wire::Frame::Maps(m.clone()).to_wire();
-        if socket.send(message(frame)).await.is_err() {
+    let first = said
+        .clone()
+        .map(views_wire::Frame::Car)
+        .into_iter()
+        .chain(map_said.clone().map(views_wire::Frame::Maps))
+        .chain(std::iter::once(views_wire::Frame::Parts(
+            parts_said.clone(),
+        )));
+    for frame in first {
+        if socket.send(message(frame.to_wire())).await.is_err() {
             return;
         }
     }
@@ -787,8 +808,20 @@ async fn views_client(
             return;
         }
     }
+    let mut asking = Asking::default();
+    // While attached: its attachment (counted by the hub) and its frames.
+    let mut attached: Option<(
+        views::Attachment,
+        tokio::sync::broadcast::Receiver<views::Out>,
+    )> = None;
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(200));
     loop {
+        let from_attached = async {
+            match attached.as_mut() {
+                Some((_, rx)) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             next = rx.recv() => match next {
                 Ok(w) => if socket.send(message(w)).await.is_err() { return },
@@ -796,8 +829,38 @@ async fn views_client(
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
             },
+            next = from_attached => match next {
+                Ok(out) => {
+                    let wanted = attached.as_ref().is_some_and(|(a, _)| a.wants(&out));
+                    if wanted && socket.send(message(out.wire)).await.is_err() {
+                        return;
+                    }
+                }
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => attached = None,
+            },
             heard = socket.recv() => match heard {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(Message::Text(text))) => match asking.take(&text, Instant::now()) {
+                    Some(views_wire::Ask::Attach) if attached.is_none() => {
+                        let mut a = door.attach();
+                        a.set_cameras(asking.cameras.clone(), Instant::now());
+                        let (latest, rx) = a.open();
+                        for out in latest {
+                            if socket.send(message(out.wire)).await.is_err() {
+                                return;
+                            }
+                        }
+                        attached = Some((a, rx));
+                    }
+                    Some(views_wire::Ask::Detach) => attached = None,
+                    Some(views_wire::Ask::Cameras { list }) => {
+                        if let Some((a, _)) = attached.as_mut() {
+                            a.set_cameras(list, Instant::now());
+                        }
+                    }
+                    Some(views_wire::Ask::Attach) | None => {}
+                },
                 Some(Ok(_)) => {}
             },
             _ = tick.tick() => {
@@ -817,16 +880,15 @@ async fn views_client(
                         map_said = now;
                     }
                 }
-                let Some(f) = &follow else { continue };
                 // Another car's domain stays selected while this socket is open.
-                if let Some(o) = &f.other {
+                if let Some(o) = &follow.other {
                     o.ask();
                 }
                 if Instant::now() < car_next {
                     continue;
                 }
                 car_next = Instant::now() + CAR_EVERY;
-                let now = car_frame(f);
+                let now = car_frame(&follow);
                 let changed = match (&said, &now) {
                     (Some(a), Some(b)) => !same_car(a, b),
                     (None, Some(_)) => true,
@@ -841,9 +903,26 @@ async fn views_client(
                     }
                 }
                 said = now;
+                let parts = parts_frame(&follow);
+                if parts != parts_said {
+                    let frame = views_wire::Frame::Parts(parts.clone()).to_wire();
+                    if socket.send(message(frame)).await.is_err() {
+                        return;
+                    }
+                    parts_said = parts;
+                }
             },
         }
     }
+}
+
+/// The followed car's parts, now (the `parts` frame).
+fn parts_frame(follow: &Follow) -> views_wire::Parts {
+    follow
+        .cars
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .parts(follow.id.domain)
 }
 
 /// Whether a write (`/api/drive`, `/api/parts`) names a car other than this page's own:
@@ -1833,6 +1912,33 @@ mod tests {
     }
 
     #[test]
+    fn views_an_unknown_message_is_ignored_and_at_most_10_a_second() {
+        let mut asking = Asking::default();
+        let t0 = Instant::now();
+        assert_eq!(asking.take("hello", t0), None);
+        assert_eq!(asking.take(r#"{"t":"drive","speed":5}"#, t0), None);
+        assert_eq!(
+            asking.take(r#"{"t":"attach"}"#, t0),
+            Some(views_wire::Ask::Attach)
+        );
+        assert_eq!(
+            asking.take(r#"{"t":"cameras","list":["front_left","../x"]}"#, t0),
+            Some(views_wire::Ask::Cameras {
+                list: vec!["front_left".into()]
+            })
+        );
+        assert_eq!(asking.cameras, vec!["front_left".to_owned()]);
+        // 4 so far this second: 6 more taken, then none until the next second.
+        for _ in 0..6 {
+            assert!(asking.take(r#"{"t":"detach"}"#, t0).is_some());
+        }
+        assert_eq!(asking.take(r#"{"t":"detach"}"#, t0), None, "the 11th");
+        assert!(asking
+            .take(r#"{"t":"detach"}"#, t0 + std::time::Duration::from_secs(1))
+            .is_some());
+    }
+
+    #[test]
     fn views_are_off_without_the_switch() {
         let o = Options::parse(&args(&[])).expect("ok");
         assert!(o.views.is_none() && o.views_assets.is_none());
@@ -1840,7 +1946,8 @@ mod tests {
         let (cars, others) = no_cars();
         let off = views_routes(None, Arc::clone(&stop), cars, others);
         assert_eq!(ask(off.clone(), "/views/", &[]).0, 404);
-        assert_eq!(ask(off, "/ws/views", &[]).0, 404);
+        assert_eq!(ask(off.clone(), "/ws/views", &[]).0, 404);
+        assert_eq!(ask(off, "/ws/car/61", &[]).0, 404);
         let o = Options::parse(&args(&["--views", "dist", "--views-assets", "maps/campus"]))
             .expect("ok");
         assert_eq!(o.views, Some(PathBuf::from("dist")));
@@ -2187,7 +2294,9 @@ mod tests {
         ];
         let mut evil = upgrade.to_vec();
         evil.push(("origin", "http://evil.example"));
-        assert_eq!(ask(router, "/ws/views", &evil).0, 403);
+        assert_eq!(ask(router.clone(), "/ws/car/61", &evil).0, 403);
+        // /ws/views went in step 4: every socket names its car.
+        assert_eq!(ask(router, "/ws/views", &upgrade).0, 404);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2202,9 +2311,10 @@ mod tests {
         ] {
             assert!(!node.contains(writes), "views_ros.rs has {writes}");
         }
-        // The seven topics, the pose twice (shared with cars_ros without it; its own with
-        // the picker's heard time).
-        assert_eq!(node.matches("create_subscription(").count(), 8);
+        // The six selected topics and the pose (its own, with the picker's heard time); while
+        // attached the voxels, the lidar and a camera (raw or preview). The info pages' are
+        // feed-ros's, which only subscribes too.
+        assert_eq!(node.matches("create_subscription(").count(), 11);
     }
 
     #[test]

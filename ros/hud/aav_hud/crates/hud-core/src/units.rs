@@ -2,6 +2,7 @@
 
 /// A speed in metres per second (REP-103). Negative in reverse.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct MetresPerSecond(pub f32);
 
 impl MetresPerSecond {
@@ -14,6 +15,7 @@ impl MetresPerSecond {
 
 /// An angle in radians. For steering, positive turns left (REP-103).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Radians(pub f32);
 
 impl Radians {
@@ -26,7 +28,22 @@ impl Radians {
 
 /// A level from 0 to 1, such as throttle or brake. Kept inside 0..=1.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+// Read back through `new`: a level off the wire is kept inside 0..=1 too.
+#[cfg_attr(feature = "wire", serde(from = "f32", into = "f32"))]
 pub struct Fraction(f32);
+
+impl From<f32> for Fraction {
+    fn from(value: f32) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<Fraction> for f32 {
+    fn from(level: Fraction) -> Self {
+        level.0
+    }
+}
 
 impl Fraction {
     /// A level, clamped to 0..=1. NaN counts as 0: nothing measured, nothing shown.

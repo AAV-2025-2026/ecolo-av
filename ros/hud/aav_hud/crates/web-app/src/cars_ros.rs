@@ -8,12 +8,14 @@
 //! | When | Direction | What |
 //! |---|---|---|
 //! | always (listed) | sub | `/system/car`, `/system/parts` (latched), `/localization/odom/global`: the car picker ([`crate::cars::Cars`]) and the views' pose |
-//! | selected | sub | the views' `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes` and (a virtual car) Ravensim's `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` ([`crate::views_ros::subscribe`], `--views` only) |
+//! | selected | sub | the views' `/localization/odom/local`, `/plan`, `/world/things` and (a virtual car) Ravensim's `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` ([`crate::views_ros::subscribe`], `--views` only) |
+//! | attached | sub | `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras asked for (the real car's previews; a virtual car's pictures) and the info pages' topics (feed-ros, watch only) ([`crate::views_ros::Attached`], `--views` only; 5 s after the last browser lets go, dropped) |
 //! | selected | sub | a second node `web_watch`: the page's own listener (panel-feed's [`RosSource::watch_only`]): the CAR, HOPS, NODES, ROS and Parts tabs' topics, and the graph once a second |
 //! | never | pub, calls, serves | **nothing**: no publisher, no client, no service, no rosout, no parameter services |
 //!
 //! On the real car's domain (42) every subscription is best-effort; on a virtual car's the
-//! latched ones are reliable (as the world sim's plan). "Selected": a browser asked for this
+//! latched ones are reliable (as the world sim's plan), and its camera pictures (on this
+//! computer only: LOCALHOST). "Selected": a browser asked for this
 //! car (its socket, or its snapshot) in the last [`KEEP`]; then dropped.
 //!
 //! Nothing here can drive or swap: the type has no such switch, and the snapshots it makes
@@ -108,6 +110,10 @@ fn qos(plan: &Plan, topic: &'static str) -> QoSProfile {
 /// What a selected car runs: its views' subscriptions and its tabs' listener.
 struct Selected {
     _views: Option<views_ros::Kept>,
+    /// The attached subscriptions, made and dropped as browsers attach (`--views` only).
+    attached: Option<views_ros::Attached>,
+    /// When they were last looked at.
+    kept_at: Instant,
     ros: RosSource,
     config: PanelConfig,
     state: PanelState,
@@ -276,6 +282,24 @@ impl Link {
             }
             None => None,
         };
+        let attached = match &self.hub {
+            Some(_) => {
+                let cameras = if self.plan.kind == Kind::Real {
+                    views_ros::Cameras::Preview
+                } else {
+                    views_ros::Cameras::Raw
+                };
+                let rules = feed_ros::Rules::WatchOnly {
+                    reliable_latched: self.plan.kind == Kind::Virtual,
+                };
+                Some(views_ros::Attached::new(
+                    cameras,
+                    rules,
+                    qos(&self.plan, guard::VOXELS),
+                )?)
+            }
+            None => None,
+        };
         let watched = nodes::watch_list(&self.contract, self.profile);
         let (ros, config) = RosSource::watch_only(
             self.context.clone(),
@@ -290,6 +314,8 @@ impl Link {
             .set_frame_steering_sign(config.frame_steering_sign);
         Ok(Selected {
             _views: views,
+            attached,
+            kept_at: Instant::now(),
             ros,
             config,
             state,
@@ -298,8 +324,22 @@ impl Link {
         })
     }
 
-    /// The listener's news into the tabs' state; a snapshot every [`EVERY`].
+    /// The listener's news into the tabs' state; a snapshot every [`EVERY`]; the attached
+    /// subscriptions as browsers ask, every [`views_ros::KEEP_EVERY`].
     fn tick(&self, s: &mut Selected, now: Instant) {
+        if now.saturating_duration_since(s.kept_at) >= views_ros::KEEP_EVERY {
+            s.kept_at = now;
+            if let (Some(hub), Some(attached)) = (&self.hub, s.attached.as_mut()) {
+                let wants = hub
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .wants(now);
+                if let Err(e) = attached.follow(&self.node, hub, &wants) {
+                    eprintln!("aav_web: domain {}: attached: {e:#}", self.plan.domain);
+                }
+                hub.lock().unwrap_or_else(PoisonError::into_inner).tick(now);
+            }
+        }
         for update in s.ros.drain(now) {
             s.state.apply(update, now);
         }
@@ -345,10 +385,11 @@ impl Link {
 
 #[cfg(test)]
 mod tests {
-    //! The watch-only guard in ROS itself (the design's step 2, R8): a context made from a
-    //! watch-only plan with the real car's rules, selected (its views and its tabs' listener
-    //! on), has no publisher, no service and only best-effort subscriptions; a pose there
-    //! reaches its frames within 2 s.
+    //! The watch-only guard in ROS itself (the design's step 2, R8; step 4): a context made
+    //! from a watch-only plan with the real car's rules, selected (its views and its tabs'
+    //! listener on) and attached (the voxels, the lidar, a camera, the info pages' topics),
+    //! has no publisher, no service and only best-effort subscriptions; a pose there reaches
+    //! its frames within 2 s; 5 s after the last browser detaches, the lidar is dropped.
     //!
     //! Runs on `ROS_DOMAIN_ID`, a test domain kept on this computer, never 42. colcon runs
     //! it (`ros/hud/aav_hud/test/test_web_guard.py`); by hand:
@@ -393,8 +434,12 @@ mod tests {
         let contract = Contract::from_yaml(crate::CONTRACT).expect("the contract");
         let other = start(opened, Arc::clone(&cars), true, contract, Arc::clone(&stop))
             .expect("the domain starts");
-        // A browser selects it: the views' subscriptions and the tabs' listener start.
+        // A browser selects it: the views' subscriptions and the tabs' listener start. It
+        // attaches and asks for a camera: the attached subscriptions start too.
         *other.wanted.lock().unwrap() = Some(Instant::now());
+        let door = other.door.clone().expect("--views: a door");
+        let mut attachment = door.attach();
+        attachment.set_cameras(vec!["front_left".into()], Instant::now());
 
         // A talker of the test's own, in its own context on the same domain.
         let talker_context = Context::new(
@@ -424,16 +469,38 @@ mod tests {
             "both nodes subscribe: {:?}",
             ours.map(topics_of)
         );
-        // The views' selected topics are there too.
-        let cars_topics = topics_of(CARS_NODE);
-        for t in [
+        // The views' selected and attached topics are there too: the lidar, the voxels, the
+        // camera asked for (the real car's preview), the info pages' (/rosout, /tf...).
+        let attached_topics = [
             guard::CAR,
             guard::POSE,
             guard::PATH,
             guard::THINGS,
             guard::VOXELS,
+            guard::LIDAR,
+            "/perception/camera/front_left/preview/compressed",
+            "/rosout",
+            "/tf_static",
+            "/vehicle/status",
+        ];
+        assert!(
+            eventually(Duration::from_secs(10), || {
+                let t = topics_of(CARS_NODE);
+                attached_topics.iter().all(|n| t.contains_key(*n))
+            }),
+            "attached: {:?}",
+            topics_of(CARS_NODE)
+        );
+        let cars_topics = topics_of(CARS_NODE);
+        for t in [
+            "/vehicle/sim/truth",
+            "/map",
+            "/vehicle/sim/chase_camera/image_raw",
         ] {
-            assert!(cars_topics.contains_key(t), "{t}: {cars_topics:?}");
+            assert!(
+                !cars_topics.contains_key(t),
+                "{t} isn't the wire's: {cars_topics:?}"
+            );
         }
         for node in ours {
             let publishers = talker
@@ -481,8 +548,33 @@ mod tests {
             sent.elapsed()
         );
 
+        // The last browser detaches: 5 s later the lidar and the camera are dropped, while
+        // the car stays selected (its pose, its plan).
+        drop(attachment);
+        let gone = Instant::now();
+        assert!(
+            eventually(Duration::from_secs(9), || {
+                *other.wanted.lock().unwrap() = Some(Instant::now());
+                let t = topics_of(CARS_NODE);
+                !t.contains_key(guard::LIDAR)
+                    && !t.contains_key("/perception/camera/front_left/preview/compressed")
+            }),
+            "the lidar still held {:?} after the last detach",
+            gone.elapsed()
+        );
+        assert!(
+            gone.elapsed() >= Duration::from_secs(4),
+            "dropped after {:?}: not before 5 s",
+            gone.elapsed()
+        );
+        let left = topics_of(CARS_NODE);
+        assert!(left.contains_key(guard::PATH), "still selected: {left:?}");
+
         stop.store(true, Ordering::SeqCst);
-        // Its writes: the snapshot says watch only.
+        // Its threads let go of their nodes and the context before the test ends: rcl
+        // tearing down under a thread still spinning ends the process badly.
+        drop((other, door));
+        thread::sleep(Duration::from_millis(500));
         let _ = cars;
     }
 }

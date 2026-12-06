@@ -9,7 +9,7 @@ publish.workspace = true
 # Shared with the HUD: OK / STALE / NEVER, /system/source's banner, VehicleStatus.
 hud-core = { path = "../hud-core" }
 # Shared with the map window: Pose, Point, Quaternion, the car's outline.
-map-core = { path = "../map-core" }
+map-core = { path = "../map-core", default-features = false }
 # The PointCloud2 reader (x, y, z by name, endianness, steps): aav_radar_clusters' own,
 # with its tests. No ROS, no dependencies of its own.
 radar-clustering = { path = "../../../../perception/aav_radar_clusters/crates/radar-clustering" }
@@ -18,3 +18,8 @@ ndt-core = { path = "../../../../localization/aav_ndt/crates/ndt-core" }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
 thiserror = "2"
+
+[features]
+# wire: serde on the debug screen's news (state::Update and what it carries), for aav_web's
+#   `update` frame (the screens in the browser, step 4). Off by default.
+wire = ["hud-core/wire", "map-core/wire"]

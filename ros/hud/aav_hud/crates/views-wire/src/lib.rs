@@ -9,7 +9,15 @@
 //! | [`Frame::Things`] | text `{"t":"things","list":[{"id","kind","x","y","l","w","yaw"}]}` |
 //! | [`Frame::Others`] | text `{"t":"others","list":[{"name","x","y","yaw"}]}`: the other virtual cars |
 //! | [`Frame::Car`] | text `{"t":"car","id","own","name","domain","kind","colour","car_file","fake_parts","heard_s","relayed_from"}`: which car this socket follows (`aav_web`'s `/ws/car/<id>`; one `/api/cars` row) |
-//! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian |
+//! | [`Frame::Maps`] | text `{"t":"maps","map","rev"}`: which map the chunks stream from (step 3) |
+//! | [`Frame::Parts`] | text `{"t":"parts","list":[{"slot","part","source"}]}`: the followed car's parts (step 4) |
+//! | [`Frame::Update`] | text `{"t":"update","u":<world-view's feed::Update>}`: the info pages' rows, attached only (step 4) |
+//! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian; attached only |
+//! | [`Frame::Lidar`] | binary `[u8 kind=2][f64 stamp][f64 x0][f64 y0][u32 n][n × (i16 dx, i16 dy, i16 z)]`, cm from (x0, y0); attached only |
+//! | [`Frame::Camera`] | binary `[u8 kind=3][u8 name length][name][f64 stamp][u16 width][u16 height][JPEG]`; attached, the asked cameras only |
+//!
+//! The browser's messages on `/ws/car/<id>` are [`Ask`]s: `attach`, `detach`, `cameras`
+//! (the screens in the browser, section 7). They change only what `aav_web` subscribes to.
 //!
 //! Everything is in `map`: metres, radians, m/s.
 
@@ -19,6 +27,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+/// An `update` frame's `u`: world-view's `feed::Update` as JSON. views-wire doesn't name
+/// the type (no world-view here); `aav_web` writes it, the views read it with world-view's
+/// `wire` feature.
+pub use serde_json::Value as Json;
+
 /// The most voxels in one frame: the nearest to the car are kept.
 pub const MAX_VOXELS: usize = 3_000;
 /// The plan's spacing on the wire, metres.
@@ -27,6 +40,23 @@ pub const PLAN_STEP: f64 = 0.5;
 pub const VOXELS_KIND: u8 = 1;
 /// Bytes one voxel takes on the wire.
 const VOXEL_BYTES: usize = 13;
+/// The binary frames' first byte for the lidar.
+pub const LIDAR_KIND: u8 = 2;
+/// The binary frames' first byte for a camera's picture.
+pub const CAMERA_KIND: u8 = 3;
+/// The most lidar points in one frame: the nearest to the car are kept.
+pub const MAX_LIDAR: usize = 20_000;
+/// Bytes one lidar point takes on the wire.
+const LIDAR_POINT_BYTES: usize = 6;
+/// The lidar frame's head: kind, stamp, x0, y0, n.
+const LIDAR_HEAD: usize = 1 + 8 + 8 + 8 + 4;
+/// The furthest a lidar point may be from (x0, y0) along an axis, or above or below the
+/// ground, m: an `i16` of centimetres.
+pub const LIDAR_REACH: f64 = 327.67;
+/// The longest camera name on the wire, bytes.
+pub const MAX_CAMERA_NAME: usize = 32;
+/// The most cameras one browser may ask for.
+pub const MAX_CAMERAS: usize = 8;
 
 /// The car in `map`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -199,7 +229,90 @@ pub struct Maps {
     pub rev: String,
 }
 
-/// One frame of `/ws/views`.
+/// One slot of the followed car and the part in it (`/system/parts`; world-core's `Part`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    /// The slot (`gps`, `follower`...).
+    pub slot: String,
+    /// The part in it.
+    pub part: String,
+    /// Where its data comes from: an `aav_interfaces/SensorSource` value.
+    pub source: u8,
+}
+
+/// The followed car's parts (the screens in the browser, step 4).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Parts {
+    /// One for each slot.
+    pub list: Vec<Part>,
+}
+
+/// The lidar, thinned (one point per 0.2 m cell, the nearest [`MAX_LIDAR`] kept by
+/// `aav_web`), each point in centimetres from the car's place on the map at the stamp.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lidar {
+    /// s: the cloud's own stamp.
+    pub stamp: f64,
+    /// m: the car's x on the map at the stamp.
+    pub x0: f64,
+    /// m: the car's y on the map at the stamp.
+    pub y0: f64,
+    /// Each point: cm along the map's x from `x0`, along its y from `y0`, and above the ground.
+    pub points: Vec<[i16; 3]>,
+}
+
+impl Lidar {
+    /// A map point as it goes on the wire, from (`x0`, `y0`); `None` past [`LIDAR_REACH`]
+    /// along any axis, or not finite.
+    #[must_use]
+    pub fn encode(x0: f64, y0: f64, p: [f64; 3]) -> Option<[i16; 3]> {
+        let cm = |v: f64| {
+            let c = (v * 100.0).round();
+            (c.is_finite() && c.abs() <= f64::from(i16::MAX)).then_some(c as i16)
+        };
+        Some([cm(p[0] - x0)?, cm(p[1] - y0)?, cm(p[2])?])
+    }
+
+    /// Every point back on the map, m.
+    pub fn on_map(&self) -> impl Iterator<Item = [f64; 3]> + '_ {
+        self.points.iter().map(|p| {
+            [
+                self.x0 + f64::from(p[0]) / 100.0,
+                self.y0 + f64::from(p[1]) / 100.0,
+                f64::from(p[2]) / 100.0,
+            ]
+        })
+    }
+}
+
+/// One camera's small picture: the real car's preview passed through, a virtual car's
+/// shrunk to 320 px and made a JPEG by `aav_web`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Camera {
+    /// Its name: `front_left`, `front_right`, `rear`.
+    pub name: String,
+    /// s: the picture's own stamp.
+    pub stamp: f64,
+    /// Pixels.
+    pub width: u16,
+    /// Pixels.
+    pub height: u16,
+    /// The picture, a JPEG.
+    pub jpeg: Vec<u8>,
+}
+
+/// A camera's name as a browser may ask for it: 1 to [`MAX_CAMERA_NAME`] bytes of `a-z`,
+/// `0-9` and `_` (it goes into a topic's name).
+#[must_use]
+pub fn camera_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_CAMERA_NAME
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// One frame of `/ws/car/<id>`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frame {
     /// The car.
@@ -216,6 +329,14 @@ pub enum Frame {
     Car(Car),
     /// Which map the chunks come from (`--maps`): first, then on change.
     Maps(Maps),
+    /// The followed car's parts: first, then on change.
+    Parts(Parts),
+    /// One of the info pages' rows (world-view's `feed::Update`, as JSON): attached only.
+    Update(Json),
+    /// The lidar, thinned: attached only.
+    Lidar(Lidar),
+    /// One camera's picture: attached, and asked for.
+    Camera(Camera),
 }
 
 /// A frame's kind: a new client gets the latest frame of each.
@@ -235,19 +356,36 @@ pub enum Kind {
     Car,
     /// [`Frame::Maps`].
     Maps,
+    /// [`Frame::Parts`].
+    Parts,
+    /// [`Frame::Update`].
+    Update,
+    /// [`Frame::Lidar`].
+    Lidar,
+    /// [`Frame::Camera`].
+    Camera,
 }
 
 impl Kind {
-    /// Every kind, in the order a new client gets them.
+    /// Every kind a selected socket gets, in the order a new one gets the latest of each.
     pub const ALL: [Self; 7] = [
         Self::Car,
         Self::Maps,
+        Self::Parts,
         Self::Pose,
         Self::Plan,
         Self::Things,
-        Self::Voxels,
         Self::Others,
     ];
+
+    /// Sent only to a socket that asked to `attach` (the screens in the browser, section 6).
+    #[must_use]
+    pub const fn attached(self) -> bool {
+        matches!(
+            self,
+            Self::Voxels | Self::Update | Self::Lidar | Self::Camera
+        )
+    }
 }
 
 /// A frame as it goes on the WebSocket.
@@ -275,17 +413,20 @@ pub enum WireError {
     },
     /// A voxel's band byte names no band.
     Band(u8),
+    /// A camera's name isn't UTF-8.
+    Name,
 }
 
 impl fmt::Display for WireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json(why) => write!(f, "a text frame that doesn't read: {why}"),
-            Self::UnknownKind(k) => write!(f, "a binary frame of kind {k}, not {VOXELS_KIND}"),
+            Self::UnknownKind(k) => write!(f, "a binary frame of kind {k}: not 1, 2 or 3"),
             Self::Length { wanted, got } => {
                 write!(f, "a binary frame of {got} bytes, its count needs {wanted}")
             }
             Self::Band(b) => write!(f, "a voxel's band {b}, not 0 or 1"),
+            Self::Name => f.write_str("a camera's name that isn't UTF-8"),
         }
     }
 }
@@ -302,6 +443,8 @@ enum Text {
     Others(Others),
     Car(Car),
     Maps(Maps),
+    Parts(Parts),
+    Update { u: Json },
 }
 
 impl Frame {
@@ -316,6 +459,10 @@ impl Frame {
             Self::Others(_) => Kind::Others,
             Self::Car(_) => Kind::Car,
             Self::Maps(_) => Kind::Maps,
+            Self::Parts(_) => Kind::Parts,
+            Self::Update(_) => Kind::Update,
+            Self::Lidar(_) => Kind::Lidar,
+            Self::Camera(_) => Kind::Camera,
         }
     }
 
@@ -331,6 +478,10 @@ impl Frame {
             Self::Others(o) => text(&Text::Others(o.clone())),
             Self::Car(c) => text(&Text::Car(c.clone())),
             Self::Maps(m) => text(&Text::Maps(m.clone())),
+            Self::Parts(p) => text(&Text::Parts(p.clone())),
+            Self::Update(u) => text(&Text::Update { u: u.clone() }),
+            Self::Lidar(l) => Wire::Binary(lidar_to_bytes(l)),
+            Self::Camera(c) => Wire::Binary(camera_to_bytes(c)),
         }
     }
 
@@ -348,6 +499,8 @@ impl Frame {
             Text::Others(o) => Self::Others(o),
             Text::Car(c) => Self::Car(c),
             Text::Maps(m) => Self::Maps(m),
+            Text::Parts(p) => Self::Parts(p),
+            Text::Update { u } => Self::Update(u),
         })
     }
 
@@ -360,8 +513,11 @@ impl Frame {
         let (&kind, rest) = bytes
             .split_first()
             .ok_or(WireError::Length { wanted: 5, got: 0 })?;
-        if kind != VOXELS_KIND {
-            return Err(WireError::UnknownKind(kind));
+        match kind {
+            VOXELS_KIND => {}
+            LIDAR_KIND => return lidar_from_bytes(bytes).map(Self::Lidar),
+            CAMERA_KIND => return camera_from_bytes(bytes).map(Self::Camera),
+            _ => return Err(WireError::UnknownKind(kind)),
         }
         let (count, body) = rest.split_at_checked(4).ok_or(WireError::Length {
             wanted: 5,
@@ -402,6 +558,149 @@ fn voxels_to_bytes(voxels: &[Voxel]) -> Vec<u8> {
         out.push(v.band.byte());
     }
     out
+}
+
+fn f64_at(bytes: &[u8], at: usize) -> f64 {
+    let mut b = [0u8; 8];
+    b.copy_from_slice(&bytes[at..at + 8]);
+    f64::from_le_bytes(b)
+}
+
+fn lidar_to_bytes(lidar: &Lidar) -> Vec<u8> {
+    let n = lidar.points.len().min(MAX_LIDAR);
+    let mut out = Vec::with_capacity(LIDAR_HEAD + n * LIDAR_POINT_BYTES);
+    out.push(LIDAR_KIND);
+    for v in [lidar.stamp, lidar.x0, lidar.y0] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    for p in &lidar.points[..n] {
+        p.iter()
+            .for_each(|c| out.extend_from_slice(&c.to_le_bytes()));
+    }
+    out
+}
+
+fn lidar_from_bytes(bytes: &[u8]) -> Result<Lidar, WireError> {
+    if bytes.len() < LIDAR_HEAD {
+        return Err(WireError::Length {
+            wanted: LIDAR_HEAD,
+            got: bytes.len(),
+        });
+    }
+    let n = u32::from_le_bytes([bytes[25], bytes[26], bytes[27], bytes[28]]) as usize;
+    let wanted = LIDAR_HEAD + n.saturating_mul(LIDAR_POINT_BYTES);
+    if bytes.len() != wanted {
+        return Err(WireError::Length {
+            wanted,
+            got: bytes.len(),
+        });
+    }
+    let points = bytes[LIDAR_HEAD..]
+        .as_chunks::<LIDAR_POINT_BYTES>()
+        .0
+        .iter()
+        .map(|p| {
+            [
+                i16::from_le_bytes([p[0], p[1]]),
+                i16::from_le_bytes([p[2], p[3]]),
+                i16::from_le_bytes([p[4], p[5]]),
+            ]
+        })
+        .collect();
+    Ok(Lidar {
+        stamp: f64_at(bytes, 1),
+        x0: f64_at(bytes, 9),
+        y0: f64_at(bytes, 17),
+        points,
+    })
+}
+
+fn camera_to_bytes(camera: &Camera) -> Vec<u8> {
+    // A name too long is cut at a character's edge (camera_name_ok keeps them short).
+    let mut end = camera.name.len().min(MAX_CAMERA_NAME);
+    while !camera.name.is_char_boundary(end) {
+        end -= 1;
+    }
+    let name = &camera.name.as_bytes()[..end];
+    let mut out = Vec::with_capacity(2 + name.len() + 12 + camera.jpeg.len());
+    out.push(CAMERA_KIND);
+    out.push(name.len() as u8);
+    out.extend_from_slice(name);
+    out.extend_from_slice(&camera.stamp.to_le_bytes());
+    out.extend_from_slice(&camera.width.to_le_bytes());
+    out.extend_from_slice(&camera.height.to_le_bytes());
+    out.extend_from_slice(&camera.jpeg);
+    out
+}
+
+fn camera_from_bytes(bytes: &[u8]) -> Result<Camera, WireError> {
+    let short = |wanted: usize| WireError::Length {
+        wanted,
+        got: bytes.len(),
+    };
+    let len = usize::from(*bytes.get(1).ok_or_else(|| short(2))?);
+    let head = 2 + len + 12;
+    if bytes.len() < head {
+        return Err(short(head));
+    }
+    let name = std::str::from_utf8(&bytes[2..2 + len])
+        .map_err(|_| WireError::Name)?
+        .to_owned();
+    let at = 2 + len;
+    Ok(Camera {
+        name,
+        stamp: f64_at(bytes, at),
+        width: u16::from_le_bytes([bytes[at + 8], bytes[at + 9]]),
+        height: u16::from_le_bytes([bytes[at + 10], bytes[at + 11]]),
+        jpeg: bytes[head..].to_vec(),
+    })
+}
+
+/// What a browser sends on `/ws/car/<id>` (text, at most 10 a second): it changes only what
+/// `aav_web` subscribes to; nothing from the browser reaches ROS.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+pub enum Ask {
+    /// `{"t":"attach"}`: start the attached frames (voxels, lidar, cameras, updates).
+    Attach,
+    /// `{"t":"detach"}`: stop them (closing the socket does the same).
+    Detach,
+    /// `{"t":"cameras","list":["front_left"]}`: which cameras to send; `[]`: none.
+    Cameras {
+        /// Their names.
+        list: Vec<String>,
+    },
+}
+
+impl Ask {
+    /// As the browser sends it.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// A message from a browser. A `cameras` list keeps only names [`camera_name_ok`]
+    /// allows, each once, at most [`MAX_CAMERAS`].
+    ///
+    /// # Errors
+    ///
+    /// [`WireError::Json`] for anything that isn't one of the three.
+    pub fn from_text(text: &str) -> Result<Self, WireError> {
+        let ask: Self = serde_json::from_str(text).map_err(|e| WireError::Json(e.to_string()))?;
+        Ok(match ask {
+            Self::Cameras { list } => {
+                let mut kept: Vec<String> = Vec::new();
+                for name in list {
+                    if camera_name_ok(&name) && !kept.contains(&name) && kept.len() < MAX_CAMERAS {
+                        kept.push(name);
+                    }
+                }
+                Self::Cameras { list: kept }
+            }
+            other => other,
+        })
+    }
 }
 
 /// A line with a point every `step` metres along it (its first and last points kept).
@@ -590,8 +889,8 @@ mod tests {
         assert_eq!(bytes[30], 1);
         assert_eq!(Frame::from_binary(&bytes), Ok(Frame::Voxels(voxels)));
         assert_eq!(
-            Frame::from_binary(&[2, 0, 0, 0, 0]),
-            Err(WireError::UnknownKind(2))
+            Frame::from_binary(&[9, 0, 0, 0, 0]),
+            Err(WireError::UnknownKind(9))
         );
         assert!(matches!(
             Frame::from_binary(&bytes[..20]),
@@ -628,6 +927,136 @@ mod tests {
             panic!("binary");
         };
         assert_eq!(bytes.len(), 5 + MAX_VOXELS * 13);
+    }
+
+    #[test]
+    fn the_step_4_text_frames_round_trip() {
+        let parts = Frame::Parts(Parts {
+            list: vec![Part {
+                slot: "gps".into(),
+                part: "sim_gps".into(),
+                source: 1,
+            }],
+        });
+        let Wire::Text(text) = parts.to_wire() else {
+            panic!("the parts are text");
+        };
+        assert_eq!(
+            text,
+            r#"{"t":"parts","list":[{"slot":"gps","part":"sim_gps","source":1}]}"#
+        );
+        assert_eq!(Frame::from_text(&text), Ok(parts));
+        let update = Frame::Update(serde_json::json!({"Gate": "OPEN"}));
+        let Wire::Text(text) = update.to_wire() else {
+            panic!("an update is text");
+        };
+        assert_eq!(text, r#"{"t":"update","u":{"Gate":"OPEN"}}"#);
+        assert_eq!(Frame::from_text(&text), Ok(update));
+        assert!(Kind::Update.attached() && Kind::Lidar.attached() && Kind::Voxels.attached());
+        assert!(
+            !Kind::ALL.iter().any(|k| k.attached()),
+            "a new socket gets no attached frame"
+        );
+    }
+
+    #[test]
+    fn the_lidar_is_centimetres_round_the_car_within_327_m() {
+        let (x0, y0) = (1000.0, -500.0);
+        assert_eq!(
+            Lidar::encode(x0, y0, [1001.5, -502.25, 0.3]),
+            Some([150, -225, 30])
+        );
+        // ±327.67 m is the most an i16 of centimetres holds; past it, the point is left out.
+        assert!(Lidar::encode(x0, y0, [x0 + LIDAR_REACH, y0, 0.0]).is_some());
+        assert!(Lidar::encode(x0, y0, [x0 - LIDAR_REACH, y0, 0.0]).is_some());
+        assert_eq!(Lidar::encode(x0, y0, [x0 + 327.7, y0, 0.0]), None);
+        assert_eq!(Lidar::encode(x0, y0, [x0, y0 - 400.0, 0.0]), None);
+        assert_eq!(Lidar::encode(x0, y0, [f64::NAN, y0, 0.0]), None);
+        let lidar = Lidar {
+            stamp: 12.5,
+            x0,
+            y0,
+            points: vec![[150, -225, 30], [-32_767, 32_767, -10]],
+        };
+        let Wire::Binary(bytes) = Frame::Lidar(lidar.clone()).to_wire() else {
+            panic!("the lidar is binary");
+        };
+        assert_eq!(bytes[0], LIDAR_KIND);
+        assert_eq!(bytes.len(), 29 + 2 * 6);
+        assert_eq!(&bytes[1..9], &12.5f64.to_le_bytes());
+        assert_eq!(&bytes[29..31], &150i16.to_le_bytes());
+        assert_eq!(Frame::from_binary(&bytes), Ok(Frame::Lidar(lidar.clone())));
+        let back: Vec<[f64; 3]> = lidar.on_map().collect();
+        assert!((back[0][0] - 1001.5).abs() < 1e-9 && (back[0][1] + 502.25).abs() < 1e-9);
+        assert!(matches!(
+            Frame::from_binary(&bytes[..35]),
+            Err(WireError::Length { .. })
+        ));
+        // Never more than 20,000 on the wire.
+        let many = Lidar {
+            points: vec![[0, 0, 0]; MAX_LIDAR + 5],
+            ..lidar
+        };
+        let Wire::Binary(bytes) = Frame::Lidar(many).to_wire() else {
+            panic!("binary");
+        };
+        assert_eq!(bytes.len(), 29 + MAX_LIDAR * 6);
+    }
+
+    #[test]
+    fn a_camera_picture_carries_its_name_and_size() {
+        let camera = Camera {
+            name: "front_left".into(),
+            stamp: 3.25,
+            width: 320,
+            height: 180,
+            jpeg: vec![0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9],
+        };
+        let Wire::Binary(bytes) = Frame::Camera(camera.clone()).to_wire() else {
+            panic!("a picture is binary");
+        };
+        assert_eq!(bytes[0], CAMERA_KIND);
+        assert_eq!(bytes[1], 10);
+        assert_eq!(&bytes[2..12], b"front_left");
+        assert_eq!(&bytes[20..22], &320u16.to_le_bytes());
+        assert_eq!(Frame::from_binary(&bytes), Ok(Frame::Camera(camera)));
+        assert!(Frame::from_binary(&[3, 10, b'f']).is_err());
+        assert_eq!(
+            Frame::from_binary(&[3, 1, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            Err(WireError::Name)
+        );
+    }
+
+    #[test]
+    fn the_browsers_messages_are_the_designs() {
+        assert_eq!(Ask::Attach.to_text(), r#"{"t":"attach"}"#);
+        assert_eq!(Ask::Detach.to_text(), r#"{"t":"detach"}"#);
+        let cameras = Ask::Cameras {
+            list: vec!["front_left".into(), "front_right".into()],
+        };
+        assert_eq!(
+            cameras.to_text(),
+            r#"{"t":"cameras","list":["front_left","front_right"]}"#
+        );
+        for ask in [Ask::Attach, Ask::Detach, cameras] {
+            assert_eq!(Ask::from_text(&ask.to_text()), Ok(ask));
+        }
+        // A name that could reach outside the camera's topic is dropped; each once; at most 8.
+        assert_eq!(
+            Ask::from_text(r#"{"t":"cameras","list":["../x","front_left","front_left","A",""]}"#),
+            Ok(Ask::Cameras {
+                list: vec!["front_left".into()]
+            })
+        );
+        let ten: Vec<String> = (0..10).map(|i| format!("c{i}")).collect();
+        let Ok(Ask::Cameras { list }) =
+            Ask::from_text(&serde_json::json!({"t": "cameras", "list": ten}).to_string())
+        else {
+            panic!("cameras");
+        };
+        assert_eq!(list.len(), MAX_CAMERAS);
+        assert!(Ask::from_text(r#"{"t":"drive"}"#).is_err());
+        assert!(Ask::from_text("attach").is_err());
     }
 
     #[test]

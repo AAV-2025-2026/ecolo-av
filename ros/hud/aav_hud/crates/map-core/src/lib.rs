@@ -23,6 +23,10 @@
 //! | [`keyboard`] | the on-screen keyboard for the search: where its keys are, which one a tap hit |
 //! | [`debug`] | the debug page (key D): who drives, what it asks, what ego sends, the gate, the car, the locks |
 //! | [`state`] | everything above, as one value the screen draws |
+//!
+//! Features: `places` (default) holds [`places`], [`destination`] and [`keyboard`] (SQLite,
+//! compiled in C); `wire` puts serde on [`geom`]'s points and poses, for `aav_web`'s
+//! `update` frame. Without `places` it builds for wasm32 (the browser's info pages).
 // The Rust API Guidelines, kept (TODO 176): every public item documented, its errors
 // too, and a pure function's value never dropped.
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
@@ -30,11 +34,14 @@
 pub mod car;
 pub mod config;
 pub mod debug;
+#[cfg(feature = "places")]
 pub mod destination;
 pub mod earth;
 pub mod geom;
 pub mod grid;
+#[cfg(feature = "places")]
 pub mod keyboard;
+#[cfg(feature = "places")]
 pub mod places;
 pub mod pmtiles;
 pub mod robot;

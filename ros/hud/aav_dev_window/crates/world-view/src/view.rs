@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use camera_core::SimWorld;
 use map_chunks::scene::SceneChunk;
 use serde::Deserialize;
-use views_wire::{Car, Frame, Maps, Other, Pose, Thing, Voxel};
+use views_wire::{Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
 
 use crate::loading::{self, Group, Progress};
 use crate::stream::{self, Focus, Streamer};
@@ -129,6 +129,57 @@ pub const IN_FLIGHT: usize = 6;
 pub const HOLD_BYTES: usize = 96_000_000;
 /// The longest the car is carried on past its last pose, s: then it waits.
 pub const CARRY_ON: f64 = 0.3;
+
+/// One camera's newest picture (the `camera` frame, attached only; the screens in the
+/// browser, step 4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    /// The picture, a JPEG: the browser decodes it.
+    pub jpeg: Vec<u8>,
+    /// Pixels.
+    pub width: u16,
+    /// Pixels.
+    pub height: u16,
+    /// s: its own stamp.
+    pub stamp: f64,
+    /// How many have come since the car was picked.
+    pub count: u64,
+}
+
+/// What came while attached (the screens in the browser, step 4): the lidar, the cameras
+/// and the info pages' rows. Forgotten with the car.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Attached {
+    /// The lidar's points on the map (m), from the newest `lidar` frame.
+    pub lidar: Vec<[f32; 3]>,
+    /// `lidar` frames come.
+    pub lidar_frames: u64,
+    /// Each camera's newest picture, by name.
+    pub cameras: BTreeMap<String, Picture>,
+    /// `update` frames come, by the variant's name (`Vehicle`, `Log`...): the info pages
+    /// read them in step 5.
+    pub updates: BTreeMap<String, u64>,
+    /// The newest `update` of each variant, as it came (JSON): step 5's pages decode it
+    /// with world-view's `wire` feature.
+    pub latest: BTreeMap<String, String>,
+}
+
+impl Attached {
+    /// Every `update` frame come.
+    #[must_use]
+    pub fn update_count(&self) -> u64 {
+        self.updates.values().sum()
+    }
+}
+
+/// The variant's name of an `update` frame's `u` (`{"Vehicle":{..}}` or `"Ghost"`).
+fn update_name(u: &views_wire::Json) -> String {
+    match u {
+        views_wire::Json::String(name) => name.clone(),
+        views_wire::Json::Object(fields) => fields.keys().next().cloned().unwrap_or_default(),
+        _ => String::new(),
+    }
+}
 
 /// The link to `aav_web`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -309,6 +360,10 @@ pub struct Changes {
     pub plan: u64,
     pub things: u64,
     pub voxels: u64,
+    /// The lidar's points (the `lidar` frame).
+    pub lidar: u64,
+    /// A camera's picture (the `camera` frame).
+    pub cameras: u64,
     pub chunks: u64,
     pub lanes: u64,
     pub scene: u64,
@@ -333,6 +388,10 @@ pub struct ViewModel {
     pub others: Vec<Other>,
     /// The cubes, nearest first.
     pub voxels: Vec<Voxel>,
+    /// The followed car's parts (the `parts` frame).
+    pub parts: Vec<Part>,
+    /// What came while attached: the lidar, the cameras, the info pages' rows.
+    pub attached: Attached,
     /// The link to `aav_web`.
     pub link: Link,
     /// The chunks' grid, once read.
@@ -428,6 +487,34 @@ impl ViewModel {
                     Frame::Others(o) => self.others = o.list,
                     Frame::Car(c) => self.follow(c),
                     Frame::Maps(m) => self.told(m),
+                    Frame::Parts(p) => self.parts = p.list,
+                    Frame::Lidar(l) => {
+                        self.attached.lidar = l
+                            .on_map()
+                            .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
+                            .collect();
+                        self.attached.lidar_frames += 1;
+                        self.changes.lidar += 1;
+                    }
+                    Frame::Camera(c) => {
+                        let count = self.attached.cameras.get(&c.name).map_or(0, |p| p.count);
+                        self.attached.cameras.insert(
+                            c.name,
+                            Picture {
+                                jpeg: c.jpeg,
+                                width: c.width,
+                                height: c.height,
+                                stamp: c.stamp,
+                                count: count + 1,
+                            },
+                        );
+                        self.changes.cameras += 1;
+                    }
+                    Frame::Update(u) => {
+                        let name = update_name(&u);
+                        *self.attached.updates.entry(name.clone()).or_default() += 1;
+                        self.attached.latest.insert(name, u.to_string());
+                    }
                 }
             }
             ViewNews::Link(link) => self.link = link,
@@ -689,9 +776,22 @@ impl ViewModel {
         self.things.clear();
         self.others.clear();
         self.voxels.clear();
+        self.parts.clear();
+        self.attached = Attached::default();
         self.changes.plan += 1;
         self.changes.things += 1;
         self.changes.voxels += 1;
+        self.changes.lidar += 1;
+        self.changes.cameras += 1;
+    }
+
+    /// Forgets what came while attached (the views asked to detach): no stale lidar drawn.
+    pub fn detached(&mut self) {
+        self.voxels.clear();
+        self.attached = Attached::default();
+        self.changes.voxels += 1;
+        self.changes.lidar += 1;
+        self.changes.cameras += 1;
     }
 
     fn file(&mut self, path: &str, bytes: Result<Vec<u8>, String>) {
@@ -1252,6 +1352,71 @@ mod tests {
             heard_s: Some(0.1),
             relayed_from: None,
         })
+    }
+
+    #[test]
+    fn attached_frames_are_kept_and_forgotten_with_the_car() {
+        let mut model = ViewModel::default();
+        model.apply(ViewNews::Frame(car_frame("61")), 0.0);
+        let lidar = views_wire::Lidar {
+            stamp: 1.0,
+            x0: 100.0,
+            y0: -50.0,
+            points: vec![[150, -225, 30], [0, 0, 100]],
+        };
+        model.apply(ViewNews::Frame(Frame::Lidar(lidar)), 0.0);
+        assert_eq!(model.attached.lidar.len(), 2);
+        assert!((model.attached.lidar[0][0] - 101.5).abs() < 1e-4);
+        assert_eq!(model.changes.lidar, 1);
+        for n in 1..=3 {
+            model.apply(
+                ViewNews::Frame(Frame::Camera(views_wire::Camera {
+                    name: "front_left".into(),
+                    stamp: f64::from(n),
+                    width: 320,
+                    height: 180,
+                    jpeg: vec![0xFF, 0xD8, n as u8],
+                })),
+                0.0,
+            );
+        }
+        let picture = &model.attached.cameras["front_left"];
+        assert_eq!(
+            (picture.count, picture.jpeg[2]),
+            (3, 3),
+            "the newest, counted"
+        );
+        model.apply(
+            ViewNews::Frame(Frame::Update(views_wire::Json::Object(
+                [("Gate".to_owned(), "OPEN".into())].into_iter().collect(),
+            ))),
+            0.0,
+        );
+        model.apply(
+            ViewNews::Frame(Frame::Update(views_wire::Json::String("Ghost".into()))),
+            0.0,
+        );
+        assert_eq!(model.attached.updates["Gate"], 1);
+        assert_eq!(model.attached.update_count(), 2);
+        assert_eq!(model.attached.latest["Gate"], r#"{"Gate":"OPEN"}"#);
+        model.apply(
+            ViewNews::Frame(Frame::Parts(views_wire::Parts {
+                list: vec![Part {
+                    slot: "gps".into(),
+                    part: "sim".into(),
+                    source: 1,
+                }],
+            })),
+            0.0,
+        );
+        assert_eq!(model.parts.len(), 1);
+        // Detached: the lidar and the pictures go; the car stays.
+        model.detached();
+        assert!(model.attached.lidar.is_empty() && model.attached.cameras.is_empty());
+        assert_eq!(model.parts.len(), 1);
+        // Another car: everything of the last one goes.
+        model.apply(ViewNews::Frame(car_frame("62")), 0.0);
+        assert!(model.parts.is_empty());
     }
 
     #[test]

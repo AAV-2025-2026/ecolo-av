@@ -256,19 +256,15 @@ impl Plan {
             durability: Durability::Volatile,
             when,
         };
-        // What the browser views draw while the car is selected. The voxels too: step 2
-        // sends them while selected, as /ws/views does today; step 4 moves them behind
-        // Attach (the design, section 6).
+        // What the browser views draw while the car is selected; the lidar and the voxels
+        // stay behind Attach (the screens in the browser, step 4). The attached cameras
+        // and info pages' topics follow the same rule in aav_web (best-effort on the real
+        // car), as panel-feed's listener does.
         plan.subscriptions.extend([
             stream(LOCAL_POSE, When::Selected),
             stream(PATH, When::Selected),
             stream(THINGS, When::Selected),
         ]);
-        for s in &mut plan.subscriptions {
-            if s.topic == VOXELS {
-                s.when = When::Selected;
-            }
-        }
         // A virtual car's Ravensim: the other cars' bodies in it (latched, as /system/car).
         if kind == Kind::Virtual {
             plan.subscriptions
@@ -424,11 +420,14 @@ mod tests {
         let topics = |upto| -> Vec<_> { plan.held(upto).map(|s| s.topic).collect() };
         assert_eq!(topics(When::Always), vec![CAR, PARTS, POSE]);
         let selected = topics(When::Selected);
-        for t in [VOXELS, LOCAL_POSE, PATH, THINGS, ENTITIES, ENTITY_POSES] {
+        for t in [LOCAL_POSE, PATH, THINGS, ENTITIES, ENTITY_POSES] {
             assert!(selected.contains(&t), "{t}");
         }
-        assert!(!selected.contains(&LIDAR));
-        assert!(topics(When::Attached).contains(&LIDAR));
+        // The heavy streams only behind Attach (the screens in the browser, step 4).
+        for t in [LIDAR, VOXELS] {
+            assert!(!selected.contains(&t), "{t}");
+            assert!(topics(When::Attached).contains(&t), "{t}");
+        }
         // The real car's Ravensim topics don't exist: not asked for.
         let real = Plan::watch_only(42).unwrap();
         assert!(real.held(When::Attached).all(|s| s.topic != ENTITIES));

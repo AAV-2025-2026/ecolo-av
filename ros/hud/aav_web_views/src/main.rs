@@ -19,10 +19,12 @@
 //!
 //! | Reads | From |
 //! |---|---|
-//! | the pose, the plan, the things, the voxels | `GET /ws/car/<id>` for the page's `?car=<id>`, else `/ws/views` (a WebSocket, `ws_feed`); the parent page's `postMessage` switches the car |
+//! | the pose, the plan, the things, the car's parts | `GET /ws/car/<id>` for the page's `?car=<id>` (a WebSocket, `ws_feed`); the parent page's `postMessage` switches the car |
+//! | attached (the ATTACH panel, or `#attach`): the voxels, the lidar (points, coloured by height), the cameras ticked (`#cameras=front_left,front_right`; pictures in the world view's corner), the info pages' rows (counted; step 5 draws them) | the same socket, after `attach` (the screens in the browser, step 4) |
 //! | the chunks' grid and map, the lanes, the campus world (`campus.sdf`, its meshes and pictures) | `GET /views/assets/...` (`assets`) |
 //!
-//! It sends nothing: the views only watch. What to draw is `world_view::view::ViewModel`'s
+//! It sends only `attach`, `detach` and `cameras` (what `aav_web` subscribes to): the views
+//! only watch. What to draw is `world_view::view::ViewModel`'s
 //! (no Bevy, tested there); this file only draws it. The campus world is drawn with
 //! Ravensim's own look (`scene`, `world-look`).
 //!
@@ -109,6 +111,8 @@ struct Model(ViewModel);
 #[derive(Resource, Default)]
 struct Drawn {
     voxels: u64,
+    lidar: u64,
+    cameras: u64,
     chunks: u64,
     lanes: u64,
     /// The lane lines' entity: replaced on each change.
@@ -118,6 +122,16 @@ struct Drawn {
     /// The map's start (a new `rev` starts it again).
     generation: u64,
 }
+
+/// The cameras the ATTACH panel offers (a car's three: `docs/interfaces.yaml`).
+const CAMERAS: [&str; 3] = ["front_left", "front_right", "rear"];
+
+/// The attach switches, shared with the feed (not `Send` in the browser).
+struct AttachSwitch(ws_feed::Attach);
+
+/// The lidar's points: one mesh of points, rebuilt when a `lidar` frame comes.
+#[derive(Component)]
+struct LidarPoints;
 
 /// The voxels' pool: one cube mesh, two materials, `MAX_VOXELS` entities.
 #[derive(Resource)]
@@ -167,8 +181,9 @@ fn addresses() -> (String, String, String, Option<String>) {
     {
         // On a laptop, for a try beside aav_web: AAV_WEB names it (host:port).
         let host = std::env::var("AAV_WEB").unwrap_or_else(|_| "127.0.0.1:8780".to_owned());
-        // AAV_CAR: a car's id, as the page's ?car=.
+        // AAV_CAR: a car's id, as the page's ?car=; else this computer's ROS_DOMAIN_ID.
         let car = std::env::var("AAV_CAR")
+            .or_else(|_| std::env::var("ROS_DOMAIN_ID"))
             .ok()
             .and_then(|id| ws_feed::car_id(&id));
         (
@@ -182,6 +197,17 @@ fn addresses() -> (String, String, String, Option<String>) {
 
 fn main() {
     let (ws, origin, files, car) = addresses();
+    // Attach from the address (`#attach`, `#cameras=front_left,front_right`): the checks,
+    // or a link that opens attached.
+    let attach = overlay::page_value("attach").is_some();
+    let cameras: Vec<String> = overlay::page_value("cameras")
+        .unwrap_or_default()
+        .split(',')
+        .filter(|c| views_wire::camera_name_ok(c))
+        .map(str::to_owned)
+        .collect();
+    let feed = ws_feed::WsFeed::new(ws, origin, files, car, attach, cameras);
+    let switch = AttachSwitch(feed.attach());
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.04, 0.04, 0.05)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -193,7 +219,8 @@ fn main() {
             }),
             ..default()
         }))
-        .insert_non_send(Feed(Box::new(ws_feed::WsFeed::new(ws, origin, files, car))))
+        .insert_non_send(Feed(Box::new(feed)))
+        .insert_non_send(switch)
         .insert_resource(Model({
             let mut model = ViewModel::default();
             model.bumps = overlay::page_value("bumps").is_some();
@@ -202,6 +229,7 @@ fn main() {
             model
         }))
         .init_resource::<Drawn>()
+        .add_systems(bevy_egui::EguiPrimaryContextPass, attach_panel)
         .add_plugins(overlay::OverlayPlugin)
         .add_plugins(scene::ScenePlugin)
         .add_plugins(map::MapPlugin)
@@ -215,6 +243,8 @@ fn main() {
                     follow,
                     draw_lines,
                     sync_voxels,
+                    sync_lidar,
+                    show_cameras,
                     sync_chunks,
                     sync_lanes,
                     status,
@@ -303,6 +333,169 @@ fn setup(
         ));
     }
     commands.insert_resource(cubes);
+    // The lidar's points, drawn in the world and the lidar views; filled by sync_lidar.
+    commands.spawn((
+        LidarPoints,
+        Mesh3d(meshes.add(points_mesh(&[]))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            unlit: true,
+            ..default()
+        })),
+        Transform::from_rotation(TURN),
+        RenderLayers::layer(SHARED),
+    ));
+}
+
+/// A mesh of points (map, ROS's axes), each coloured by its height: blue on the ground to
+/// yellow at 3 m.
+fn points_mesh(points: &[[f32; 3]]) -> Mesh {
+    let colours: Vec<[f32; 4]> = points
+        .iter()
+        .map(|p| {
+            let t = (p[2] / 3.0).clamp(0.0, 1.0);
+            [0.2 + 0.8 * t, 0.6 + 0.3 * t, 1.0 - 0.8 * t, 1.0]
+        })
+        .collect();
+    Mesh::new(PrimitiveTopology::PointList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points.to_vec())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+}
+
+/// The lidar's points, rebuilt when a frame came (or the car was detached).
+fn sync_lidar(
+    model: Res<Model>,
+    mut drawn: ResMut<Drawn>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    points: Query<&Mesh3d, With<LidarPoints>>,
+) {
+    if drawn.lidar == model.0.changes.lidar {
+        return;
+    }
+    drawn.lidar = model.0.changes.lidar;
+    for mesh in &points {
+        if let Some(mut m) = meshes.get_mut(&mesh.0) {
+            *m = points_mesh(&model.0.attached.lidar);
+        }
+    }
+}
+
+/// The ATTACH panel: attach or detach this car, and which cameras. However it was let go
+/// (the button, or the page's `{"attach": false}`), the lidar and the pictures go with it,
+/// and an unticked camera's picture.
+fn attach_panel(
+    mut contexts: bevy_egui::EguiContexts,
+    switch: NonSend<AttachSwitch>,
+    mut model: ResMut<Model>,
+    mut was_attached: Local<bool>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    let mut wanted = switch.0.borrow_mut();
+    if std::mem::replace(&mut *was_attached, wanted.attach) && !wanted.attach {
+        model.0.detached();
+    }
+    bevy_egui::egui::Window::new("attach")
+        // Above the night notice (index.html's #night, 32 px up, two lines).
+        .anchor(bevy_egui::egui::Align2::LEFT_BOTTOM, [8.0, -104.0])
+        .resizable(false)
+        .show(ctx, |ui| {
+            let word = if wanted.attach { "DETACH" } else { "ATTACH" };
+            if ui
+                .button(word)
+                .on_hover_text("the lidar, the cameras ticked and the info pages: more WiFi")
+                .clicked()
+            {
+                wanted.attach = !wanted.attach;
+            }
+            for camera in CAMERAS {
+                let mut on = wanted.cameras.iter().any(|c| c == camera);
+                if ui.checkbox(&mut on, camera).changed() {
+                    wanted.cameras.retain(|c| c != camera);
+                    if on {
+                        wanted.cameras.push(camera.to_owned());
+                    } else if model.0.attached.cameras.remove(camera).is_some() {
+                        model.0.changes.cameras += 1;
+                    }
+                }
+            }
+            let a = &model.0.attached;
+            if wanted.attach {
+                ui.label(format!(
+                    "lidar {} points · {} pages' rows",
+                    a.lidar.len(),
+                    a.update_count()
+                ));
+            }
+        });
+    Ok(())
+}
+
+/// Each camera's newest picture, in the world view's corner (the browser decodes the JPEG).
+#[cfg(target_arch = "wasm32")]
+fn show_cameras(model: Res<Model>, mut drawn: ResMut<Drawn>) {
+    if drawn.cameras == model.0.changes.cameras {
+        return;
+    }
+    drawn.cameras = model.0.changes.cameras;
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    let Some(box_) = document.get_element_by_id("cams") else {
+        return;
+    };
+    let pictures = &model.0.attached.cameras;
+    // Pictures no longer sent (detached, or unticked) go.
+    let children = box_.children();
+    for i in (0..children.length()).rev() {
+        if let Some(img) = children.item(i) {
+            let name = img.get_attribute("data-camera").unwrap_or_default();
+            if !pictures.contains_key(&name) {
+                if let Some(old) = img.get_attribute("src") {
+                    let _ = web_sys::Url::revoke_object_url(&old);
+                }
+                img.remove();
+            }
+        }
+    }
+    for (name, picture) in pictures {
+        let img = match document.query_selector(&format!("#cams img[data-camera='{name}']")) {
+            Ok(Some(img)) => img,
+            _ => {
+                let Ok(img) = document.create_element("img") else {
+                    continue;
+                };
+                let _ = img.set_attribute("data-camera", name);
+                let _ = img.set_attribute("title", name);
+                let _ = box_.append_child(&img);
+                img
+            }
+        };
+        if img.get_attribute("data-count").as_deref() == Some(&picture.count.to_string()) {
+            continue;
+        }
+        let bytes = js_sys::Uint8Array::from(picture.jpeg.as_slice());
+        let parts = js_sys::Array::of1(&bytes);
+        let options = web_sys::BlobPropertyBag::new();
+        options.set_type("image/jpeg");
+        let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
+        else {
+            continue;
+        };
+        let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+            continue;
+        };
+        if let Some(old) = img.get_attribute("src") {
+            let _ = web_sys::Url::revoke_object_url(&old);
+        }
+        let _ = img.set_attribute("src", &url);
+        let _ = img.set_attribute("data-count", &picture.count.to_string());
+    }
+}
+
+/// On a laptop the pictures are only counted (the status line).
+#[cfg(not(target_arch = "wasm32"))]
+fn show_cameras(model: Res<Model>, mut drawn: ResMut<Drawn>) {
+    drawn.cameras = model.0.changes.cameras;
 }
 
 /// The feed's news into the model, and the files it now wants asked for.
@@ -800,8 +993,48 @@ fn status(
         Source::Asking => " · asking for maps".to_owned(),
         Source::Assets => String::new(),
     };
+    // Attached (step 4): the lidar, each camera's pictures, the info pages' rows (the checks
+    // read them from the page too: `aavAttach`).
+    let a = &m.attached;
+    let cams: Vec<String> = a
+        .cameras
+        .iter()
+        .map(|(name, p)| format!("\"{name}\":{}", p.count))
+        .collect();
+    set_page(
+        "aavAttach",
+        &format!(
+            "{{\"lidar_frames\":{},\"lidar_points\":{},\"voxels\":{},\"cameras\":{{{}}},\"updates\":{},\"update_kinds\":{},\"parts\":{}}}",
+            a.lidar_frames,
+            a.lidar.len(),
+            m.voxels.len(),
+            cams.join(","),
+            a.update_count(),
+            a.updates.len(),
+            m.parts.len(),
+        ),
+    );
+    let attached = if a.lidar_frames > 0 || !a.cameras.is_empty() || !a.updates.is_empty() {
+        let pictures: Vec<String> = a
+            .cameras
+            .iter()
+            .map(|(name, p)| format!("{name} {}", p.count))
+            .collect();
+        format!(
+            " · attached: lidar {} pts · cams {} · {} rows",
+            a.lidar.len(),
+            if pictures.is_empty() {
+                "none".to_owned()
+            } else {
+                pictures.join(", ")
+            },
+            a.update_count()
+        )
+    } else {
+        String::new()
+    };
     let line = format!(
-        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{streamed}{}{}",
+        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{attached}{streamed}{}{}",
         overlay::status_head(sky.0, frames.now),
         m.frames,
         m.voxels.len(),

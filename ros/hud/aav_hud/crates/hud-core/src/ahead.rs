@@ -18,6 +18,7 @@ pub type Point = (f64, f64);
 
 /// How well the trace keeps to the plan: `/ego/ahead`'s level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Grade {
     /// Within 0.3 m, or no plan to keep to: green.
     #[default]
@@ -42,6 +43,7 @@ impl Grade {
 
 /// Which plan the faint line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum PlanSource {
     /// The path follower's own future (`/drivers/nav/local_plan`): MPPI's.
     Local,
@@ -74,6 +76,7 @@ impl PlanSource {
 
 /// `/ego/ahead`'s numbers. `None`: unknown.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Summary {
     /// How good the run ahead looks.
     pub grade: Grade,
@@ -100,6 +103,7 @@ pub struct Summary {
 
 /// What the road ahead allows where the car is, as look_ahead sends it.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Road {
     /// m/s: the speed the road ahead allows here (0: none).
     pub limit: f64,
@@ -111,6 +115,7 @@ pub struct Road {
 
 /// The car's outline from base_link, as look_ahead sends it.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Body {
     /// m: base_link to the front bumper.
     pub front: f64,
@@ -168,6 +173,7 @@ impl Summary {
 
 /// Where a full brake stops the car, in base_link.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct StopMark {
     /// m, forward.
     pub x: f64,
