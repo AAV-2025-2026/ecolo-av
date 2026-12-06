@@ -65,7 +65,16 @@ demo orbit held still: frame diffs), `height=2` (the orbit that high), `at=60.9,
 still camera there, 1.6 m up, looking 106 degrees from east: University Drive),
 `season=none`, `bumps`, `grass=off`; for the MAP view, `map=2.5d` (tilted, the buildings as
 blocks), `map-up=car` (the car's way up) and `car=X,Y,DEG` (a pretend car there while none
-is heard: the chunks and buildings load round it).
+is heard: the chunks and buildings load round it); `fly=X0,Y0,X1,Y1[,SPEED[,HEIGHT]]` and
+`fly-wait=S` (while no car is heard: a flight along the line, 30 m/s and 40 m up by default,
+after S seconds; the chunks stream round it).
+
+**Streamed chunks** (the screens in the browser, step 3; `aav_web --maps DIR`, off by
+default): the app asks `/api/maps` first. When it answers, the campus comes chunk by chunk
+round the camera and the car (RavenTiles' `scene` layer and the rest), nearest first, from
+`/maps/<map>/chunks/...?rev=`; a chunk that left every ring is cancelled. When it doesn't,
+the whole campus model as before. The status line says the map, its `rev`, the chunks held
+and their MB, the requests out and cancelled (`window.aavStream` too, for the checks).
 
 **One canvas, three viewports** (the spike, 3 Dec): two Bevy windows on two canvases
 panic in wgpu's WebGL2 backend ("Fallback system failed to choose present mode"), in
@@ -85,10 +94,10 @@ Bevy's shaders untouched.
 | `src/main.rs` | the Bevy app: three cameras on three viewports; draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
 | `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
-| `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen |
+| `src/scene.rs` | the campus world with Ravensim's look (`world-look`): its light once the sky is known, then one shape a frame, the first in the load order whose files are in; the lawn and the Christmas lights at the end; the files let go once drawn; `aavProgress` for the loading screen. Streamed (`aav_web --maps`): one scene chunk a frame, the nearest whose pictures are in, each part drawn as its `campus.sdf` shape (its lights and grass blades with it); a chunk let go takes its entities |
 | `src/overlay.rs` | the sky once the GPU is known (`camera-core::Sky::choose`); `aavStarted` and `aavFailed` for the loader (a panic, or a GPU error: Bevy's own answer is to quit quietly); the frame counter (the status line, `#measure`, the wasm heap's MB); a Bevy text label and a small egui panel |
 | `src/ws_feed.rs` | `WsFeed`, the `ViewFeed`: the car's frames on `/ws/car/<id>` for the page's `?car=<id>` (else `/ws/views`, the server's own car) (`ewebsock`) and the files; tries again every 2 s. The page around it (`aav_web`'s car picker) sends `{"car":"62"}` by `postMessage` (same origin only): it switches the socket with no reload, and the views forget the last car's frames (`world-view`'s `car` frame). While the browser's tab is hidden the socket is closed (the screens in the browser, R2) |
-| `src/assets.rs` | the campus model's files over HTTP (`ehttp`): `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
+| `src/assets.rs` | the files over HTTP: in the browser its own `fetch`, each with an `AbortController`, so a chunk that left the rings is cancelled (R13); on a laptop `ehttp`, a cancelled answer dropped. Paths from the server's root too (`/api/maps`, `/maps/...`). Today's campus model: `sizes.json`, `chunks/chunks.yaml`, the coarse chunks and their buildings (`chunks/objects/`) near the car, `campus.osm`, `lanes.yaml` (the road paint), `campus.sdf` and the meshes and pictures it names (about 25 MB gzipped, the first time; cached a day; `tools/views_assets.py` makes the `.gz` files once) |
 | `index.html` | the loader and the loading screen: `manifest.json`, the build (WebGPU's test shader; `wgslForWebKit` for Safari), the download's count, the start's watch (30 s of the tab seen), the fallback, the card; the canvas, the views' names, a status line |
 | `dist/` | what `pixi run web-views` builds (not in git): `index.html`, `manifest.json`, `webgpu-<hash>/` and `webgl2-<hash>/`, a `.br` and `.gz` beside every file |
 

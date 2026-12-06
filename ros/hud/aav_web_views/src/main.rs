@@ -31,7 +31,12 @@
 //! `height=2` (the demo orbit that high, not 45 m), `at=X,Y,DEG` (a still camera there,
 //! 1.6 m up, looking DEG from east), `season=christmas|none|auto`, `bumps`
 //! (fetch the normal maps too), `grass=off`; the MAP view's `map=2.5d`, `map-up=car` and
-//! `car=X,Y,DEG` (a pretend car while none is heard; `map`).
+//! `car=X,Y,DEG` (a pretend car while none is heard; `map`); `fly=X0,Y0,X1,Y1[,SPEED[,HEIGHT]]`
+//! (no car heard: the camera flies that line, 30 m/s and 40 m up by default, looking along it,
+//! after `fly-wait=S` seconds; the chunks stream round it: the screens in the browser, step 3).
+//!
+//! The map's files come from `aav_web --maps` when `/api/maps` answers (streamed round the
+//! camera, nearest first: `world_view::stream`), else from `/views/assets/` whole.
 
 mod assets;
 mod map;
@@ -54,7 +59,7 @@ use bevy::{
 use views_wire::Band;
 use world_view::{
     lanes::LaneLook,
-    view::{ChunkGrid, Link, ViewFeed, ViewModel},
+    view::{ChunkGrid, Link, Source, ViewFeed, ViewModel},
 };
 
 /// The world camera's layers: the campus model only it draws.
@@ -104,8 +109,14 @@ struct Model(ViewModel);
 #[derive(Resource, Default)]
 struct Drawn {
     voxels: u64,
-    chunks: usize,
+    chunks: u64,
     lanes: u64,
+    /// The lane lines' entity: replaced on each change.
+    lane_lines: Option<Entity>,
+    /// Each coarse chunk's square on the map.
+    squares: std::collections::BTreeMap<(i32, i32), Entity>,
+    /// The map's start (a new `rev` starts it again).
+    generation: u64,
 }
 
 /// The voxels' pool: one cube mesh, two materials, `MAX_VOXELS` entities.
@@ -186,6 +197,8 @@ fn main() {
         .insert_resource(Model({
             let mut model = ViewModel::default();
             model.bumps = overlay::page_value("bumps").is_some();
+            // Ask aav_web for its maps first (--maps): answered, the chunks stream.
+            model.source = Source::Asking;
             model
         }))
         .init_resource::<Drawn>()
@@ -323,16 +336,59 @@ fn layout(window: Single<&Window, With<PrimaryWindow>>, mut cameras: Query<(&mut
 /// camera's place (`#orbit=`, `#height=`, `#at=`).
 type Held = (Option<f32>, f32, Option<[f32; 3]>);
 
+/// `#fly=X0,Y0,X1,Y1[,SPEED[,HEIGHT]]` and `#fly-wait=S`: a flight along a line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Flight {
+    from: Vec2,
+    to: Vec2,
+    speed: f32,
+    height: f32,
+    wait: f32,
+}
+
+impl Flight {
+    /// From the page's address, if it asks for one.
+    fn from_page() -> Option<Self> {
+        let n: Vec<f32> = overlay::page_value("fly")?
+            .split(',')
+            .filter_map(|p| p.parse().ok())
+            .collect();
+        (n.len() >= 4).then(|| Self {
+            from: Vec2::new(n[0], n[1]),
+            to: Vec2::new(n[2], n[3]),
+            speed: n.get(4).copied().unwrap_or(30.0),
+            height: n.get(5).copied().unwrap_or(40.0),
+            wait: overlay::page_value("fly-wait")
+                .and_then(|w| w.parse().ok())
+                .unwrap_or(0.0),
+        })
+    }
+
+    /// Where it is `t` seconds after the page started, and its way.
+    fn at(&self, t: f32) -> (Vec2, Vec2) {
+        let line = self.to - self.from;
+        let way = line.normalize_or(Vec2::X);
+        let gone = ((t - self.wait).max(0.0) * self.speed).min(line.length());
+        (self.from + way * gone, way)
+    }
+}
+
 /// Each camera on the car: chasing it, over it (the lidar, the car's way up), and the
 /// map north up.
 fn follow(
-    model: Res<Model>,
+    mut model: ResMut<Model>,
     time: Res<Time<Real>>,
     mut cameras: Query<(&mut Transform, &View, &mut Projection)>,
     mut held: Local<Option<Held>>,
+    mut flight: Local<Option<Option<Flight>>>,
     mut map_now: ResMut<map::MapNow>,
 ) {
     let now = time.elapsed_secs_f64();
+    let flight = *flight.get_or_insert_with(Flight::from_page);
+    // The streamed chunks come round the car's chunks and where the world camera looks.
+    let car = model.0.car_now(now);
+    model.0.focus.car = car.map(|c| [c.x, c.y]);
+    model.0.focus.route = model.0.plan.clone();
     // `#orbit=DEG`: the demo orbit held still there (a still camera shows a flicker).
     // `#height=M`: the demo orbit this high (45 m by default; 2 m to see the grass).
     // `#at=X,Y,DEG`: no orbit, a still camera there (the map's metres), looking DEG from
@@ -350,16 +406,61 @@ fn follow(
             still,
         )
     });
-    let (at, way, demo) = match model.0.car_now(now) {
-        Some(car) => (
-            Vec3::new(car.x as f32, car.y as f32, 0.0),
-            Vec3::new(car.yaw.cos() as f32, car.yaw.sin() as f32, 0.0),
-            false,
-        ),
+    let (at, way, demo) = match car {
+        Some(car) => {
+            model.0.focus.at = [car.x, car.y];
+            model.0.focus.height = 7.0;
+            (
+                Vec3::new(car.x as f32, car.y as f32, 0.0),
+                Vec3::new(car.yaw.cos() as f32, car.yaw.sin() as f32, 0.0),
+                false,
+            )
+        }
+        // `#fly=`: along the line, looking along it, the map under it.
+        None if flight.is_some() => {
+            let f = flight.unwrap_or(Flight {
+                from: Vec2::ZERO,
+                to: Vec2::X,
+                speed: 0.0,
+                height: 40.0,
+                wait: 0.0,
+            });
+            let (p, w) = f.at(now as f32);
+            model.0.focus.at = [f64::from(p.x), f64::from(p.y)];
+            model.0.focus.height = f64::from(f.height);
+            let at = Vec3::new(p.x, p.y, 0.0);
+            let way = Vec3::new(w.x, w.y, 0.0);
+            for (mut transform, view, mut projection) in &mut cameras {
+                match view {
+                    View::World => {
+                        *transform = turned(
+                            Transform::from_translation(at + Vec3::Z * f.height)
+                                .looking_at(at + way * 120.0, Vec3::Z),
+                        );
+                    }
+                    View::Lidar => {
+                        *transform = turned(
+                            Transform::from_translation(at + Vec3::Z * LIDAR_HEIGHT)
+                                .looking_at(at, way),
+                        );
+                    }
+                    View::Map => map::place(
+                        &mut map_now,
+                        at,
+                        w.y.atan2(w.x),
+                        &mut transform,
+                        &mut projection,
+                    ),
+                }
+            }
+            return;
+        }
         // No car heard: a demo orbit, the same each run (the frame rate's measure): round
         // the campus's middle, 250 m out and 45 m up, looking in across it (sky and ground).
         None if still.is_some() => {
             let [x, y, a] = still.unwrap_or_default();
+            model.0.focus.at = [f64::from(x), f64::from(y)];
+            model.0.focus.height = f64::from(height);
             let way = Vec3::new(a.cos(), a.sin(), 0.0);
             for (mut transform, view, _) in &mut cameras {
                 if matches!(view, View::World) {
@@ -373,6 +474,9 @@ fn follow(
         }
         None => {
             let a = held.unwrap_or((now * 0.05) as f32);
+            // The orbit's camera is over the ground 250 m out: the chunks round it.
+            model.0.focus.at = [f64::from(250.0 * a.cos()), f64::from(250.0 * a.sin())];
+            model.0.focus.height = f64::from(height);
             (
                 Vec3::new(250.0 * a.cos(), 250.0 * a.sin(), 0.0),
                 Vec3::new(-a.cos(), -a.sin(), 0.0),
@@ -532,24 +636,34 @@ fn chunk_image(side: u32, grey: &[u8]) -> Image {
 /// Each new chunk as a square on the map, under everything else.
 fn sync_chunks(
     mut commands: Commands,
-    model: Res<Model>,
     mut drawn: ResMut<Drawn>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut done: Local<std::collections::BTreeSet<(i32, i32)>>,
+    mut model: ResMut<Model>,
 ) {
+    // The map started again (a new rev), or chunks let go: their squares go.
+    let mut gone: Vec<(i32, i32)> = std::mem::take(&mut model.0.chunks_gone);
+    if drawn.generation != model.0.changes.generation {
+        drawn.generation = model.0.changes.generation;
+        gone.extend(drawn.squares.keys().copied());
+    }
+    for key in gone {
+        if let Some(e) = drawn.squares.remove(&key) {
+            commands.entity(e).despawn();
+        }
+    }
     let model = &model.0;
     let Some(grid) = model.grid else {
         return;
     };
-    if drawn.chunks == model.chunks.len() {
+    if drawn.chunks == model.changes.chunks {
         return;
     }
-    drawn.chunks = model.chunks.len();
+    drawn.chunks = model.changes.chunks;
     let size = grid.size as f32;
     for (key, chunk) in &model.chunks {
-        if !done.insert(*key) {
+        if drawn.squares.contains_key(key) {
             continue;
         }
         let [x, y] = ChunkGrid::corner(&grid, *key);
@@ -558,16 +672,19 @@ fn sync_chunks(
             unlit: true,
             ..default()
         });
-        commands.spawn((
-            Mesh3d(meshes.add(Rectangle::new(size, size))),
-            MeshMaterial3d(material),
-            turned(Transform::from_xyz(
-                x as f32 + size / 2.0,
-                y as f32 + size / 2.0,
-                -0.2,
-            )),
-            RenderLayers::layer(MAP),
-        ));
+        let square = commands
+            .spawn((
+                Mesh3d(meshes.add(Rectangle::new(size, size))),
+                MeshMaterial3d(material),
+                turned(Transform::from_xyz(
+                    x as f32 + size / 2.0,
+                    y as f32 + size / 2.0,
+                    -0.2,
+                )),
+                RenderLayers::layer(MAP),
+            ))
+            .id();
+        drawn.squares.insert(*key, square);
     }
 }
 
@@ -602,7 +719,11 @@ fn sync_lanes(
     let mesh = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours);
-    commands.spawn((
+    // The lines drawn before go: streamed, they change as the chunks come and go.
+    if let Some(old) = drawn.lane_lines.take() {
+        commands.entity(old).despawn();
+    }
+    let lines = commands.spawn((
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
             unlit: true,
@@ -611,6 +732,7 @@ fn sync_lanes(
         turned(Transform::default()),
         RenderLayers::layer(SHARED),
     ));
+    drawn.lane_lines = Some(lines.id());
 }
 
 /// One line under the views: the link, the frames, the files read.
@@ -643,8 +765,43 @@ fn status(
         .map_or(format!("{following}no pose yet: a demo orbit"), |p| {
             format!("{following}car x {:.1} y {:.1} at {:.1} m/s", p.x, p.y, p.v)
         });
+    // Streamed: the map and its rev, the chunks held and their MB, the requests out and
+    // cancelled (the checks read them from the page too: `aavStream`).
+    let streamed = match &m.source {
+        Source::Maps(map) => {
+            let c = m.streamer.counts;
+            let stats = format!(
+                "{{\"map\":\"{}\",\"rev\":\"{}\",\"held\":{},\"held_bytes\":{},\"in_flight\":{},\"asked\":{},\"arrived\":{},\"cancelled\":{},\"dropped\":{},\"bytes\":{},\"scene_drawn\":{},\"focus\":[{:.1},{:.1}]}}",
+                map.map,
+                map.rev,
+                m.streamer.held_count(),
+                m.streamer.held_bytes(),
+                m.streamer.in_flight(),
+                c.asked,
+                c.arrived,
+                c.cancelled,
+                c.dropped,
+                m.map_bytes,
+                m.scene_drawn.len(),
+                m.focus.at[0],
+                m.focus.at[1],
+            );
+            set_page("aavStream", &stats);
+            format!(
+                " · map {} rev {} · {} held ({:.1} MB) · {} out · {} cancelled",
+                map.map,
+                map.rev,
+                m.streamer.held_count(),
+                m.streamer.held_bytes() as f64 / 1e6,
+                m.streamer.in_flight(),
+                c.cancelled
+            )
+        }
+        Source::Asking => " · asking for maps".to_owned(),
+        Source::Assets => String::new(),
+    };
     let line = format!(
-        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{}{}",
+        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{streamed}{}{}",
         overlay::status_head(sky.0, frames.now),
         m.frames,
         m.voxels.len(),
@@ -663,6 +820,17 @@ fn status(
     );
     show_status(&line);
 }
+
+/// A value on the page's `window` (`aavStream`), for the checks.
+#[cfg(target_arch = "wasm32")]
+fn set_page(name: &str, value: &str) {
+    if let Some(window) = web_sys::window() {
+        let _ = js_sys::Reflect::set(&window, &name.into(), &value.into());
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn set_page(_name: &str, _value: &str) {}
 
 /// The status line under the views.
 fn show_status(line: &str) {

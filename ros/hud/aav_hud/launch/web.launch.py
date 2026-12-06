@@ -7,6 +7,7 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
+  ros2 launch aav_hud web.launch.py views:=~/aav/web-views maps:=~/aav/maps   chunks streamed
   ros2 launch aav_hud web.launch.py domains:=42,61-80             the car picker: these too
   ros2 launch aav_hud web.launch.py tls_cert:=~/.config/aav/tls/aav.pem \
       tls_key:=~/.config/aav/tls/aav-key.pem host:=aav-orin    HTTPS on 8781 too
@@ -22,6 +23,9 @@ sim.launch.py passes web_parts:= (with keeper:=true, on) and web_port:= (port).
 views: the Views tab (the digital twin, step 8), off by default (empty): the folder
 pixi run web-views built (dist/, copied to the Orin's ~/aav/web-views/ with --to-orin);
 views_assets: the campus model's files for it (maps/campus). Read only: /ws/views.
+maps: the folder of maps (~/aav/maps, each map a folder with chunks/), off by default
+(empty): /api/maps and /maps/, the chunks streamed round the camera (the screens in the
+browser, step 3); the views use it when it answers, else views_assets as before.
 
 tls_cert, tls_key: the team certificate (pixi run tls), off by default (empty): HTTPS on
 tls_port (8781) beside the plain HTTP, where browsers give the Views tab WebGPU (the
@@ -62,6 +66,8 @@ def web_node(context):
         arguments += ['--views', os.path.expanduser(arg('views'))]
         if arg('views_assets'):
             arguments += ['--views-assets', os.path.expanduser(arg('views_assets'))]
+        if arg('maps'):
+            arguments += ['--maps', os.path.expanduser(arg('maps'))]
     if arg('tls_cert') or arg('tls_key'):
         arguments += ['--tls-cert', os.path.expanduser(arg('tls_cert')),
                       '--tls-key', os.path.expanduser(arg('tls_key')),
@@ -105,6 +111,9 @@ def generate_launch_description():
         DeclareLaunchArgument('views_assets', default_value='',
                               description="The Views tab's campus model (maps/campus): "
                                           'chunks, lanes, meshes. Empty: none'),
+        DeclareLaunchArgument('maps', default_value='',
+                              description='The folder of maps (each with chunks/), streamed '
+                                          'chunk by chunk to the Views tab. Empty: none'),
         DeclareLaunchArgument('tls_cert', default_value='',
                               description="HTTPS: the team certificate (PEM, pixi run tls's "
                                           '~/.config/aav/tls/aav.pem). Empty: plain HTTP only'),

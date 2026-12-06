@@ -11,7 +11,7 @@
 //! | Feature | Holds | For |
 //! |---|---|---|
 //! | `desktop` (default) | every module below but [`view`] | the developer window, the world sim |
-//! | `web` | [`view`] (the [`view::ViewFeed`] trait and what the views draw), [`loading`] (the campus's load order and progress) and [`lanes`]' text reader: no rclrs, no file reads, no `rayon`, no Bevy | the views in a browser (`aav_web_views`, wasm32) |
+//! | `web` | [`view`] (the [`view::ViewFeed`] trait and what the views draw), [`stream`] (which chunks to fetch, nearest first, and which to cancel and drop), [`loading`] (the campus's load order and progress) and [`lanes`]' text reader: no rclrs, no file reads, no `rayon`, no Bevy | the views in a browser (`aav_web_views`, wasm32) |
 //!
 //! Both: [`map_look`] (how a map view looks: 2D or 2.5D, north or car up, the blocks; no
 //! egui) and [`map_marks`] (the north arrow, the scale bar, the buttons, the painter's
@@ -49,5 +49,7 @@ pub mod radar;
 pub mod scene;
 #[cfg(feature = "desktop")]
 pub mod scene3d;
+#[cfg(feature = "web")]
+pub mod stream;
 #[cfg(feature = "web")]
 pub mod view;

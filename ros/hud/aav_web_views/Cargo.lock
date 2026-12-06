@@ -3709,6 +3709,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "map-chunks"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_yaml_ng",
+]
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5811,9 +5819,11 @@ dependencies = [
  "ewebsock",
  "getrandom 0.3.4",
  "js-sys",
+ "map-chunks",
  "sky-look",
  "views-wire",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "world-look",
  "world-view",
@@ -6445,6 +6455,7 @@ dependencies = [
  "camera-core",
  "egui",
  "lanelet-map",
+ "map-chunks",
  "serde",
  "serde_yaml_ng",
  "views-wire",

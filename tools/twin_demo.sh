@@ -7,6 +7,8 @@
 #   pixi run twin-demo --once           # each to its goal spot once, as before 5 Dec
 #   pixi run twin-demo --cameras        # with the cameras (about 3 cores a car)
 #   pixi run twin-demo mppi_lag mppi_lag  # other followers (docs/trials.md)
+#   pixi run twin-demo --maps maps      # the views stream the chunks (screens in the
+#                                       # browser, step 3): DIR holds each map's folder
 #   AAV_NO_OPEN=1 pixi run twin-demo    # no browser tabs (a test, a computer with no screen)
 #
 # The routes are tools/campus_routes.yaml's (ring, north), in turn, each car starting at
@@ -32,15 +34,19 @@ followers=()
 cars=2
 once=
 want=
+maps=
 for arg in "$@"; do
   case "$arg" in
     --cameras) cameras= ;;
     --once) once=1 ;;
     --cars) want=cars ;;
     --cars=*) cars=${arg#--cars=} ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    --maps) want=maps ;;
+    --maps=*) maps=${arg#--maps=} ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *)
       if [ "$want" = cars ]; then cars=$arg; want=
+      elif [ "$want" = maps ]; then maps=$arg; want=
       else followers+=("$arg"); fi ;;
   esac
 done
@@ -170,7 +176,8 @@ echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (
 # every car, and the views and the tabs follow the one picked.
 ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
   --bind 127.0.0.1 --port "$views_port" --profile virtual --domains "$domains" \
-  --views "$dist" --views-assets maps/campus > "$folder/views.log" 2>&1 &
+  --views "$dist" --views-assets maps/campus ${maps:+--maps "$maps"} \
+  > "$folder/views.log" 2>&1 &
 pids+=($!)
 sleep 4
 

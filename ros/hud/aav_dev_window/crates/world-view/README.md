@@ -16,7 +16,7 @@ Two programs draw with it:
 |---|---|---|
 | `desktop` (the default) | every module but `view` | Bevy, egui, files, `rayon` |
 | both | `map_look` (2D or 2.5D, north or car up, the tilted camera, the buildings' blocks, Ben's painter's order and circle; no egui) and `map_marks` (the north arrow, the scale bar, the buttons, the painter's blocks: plain egui 0.36, the one bevy_egui uses) | egui only |
-| `web` | `view`: the `ViewFeed` trait, `ViewModel` (what the browser's views draw), `Recorded` (a recorded feed), the chunk grid and `.pgm` reader; `lanes::drawn` | no Bevy, no rclrs, no file reads, no `rayon`: it builds for wasm32 |
+| `web` | `view`: the `ViewFeed` trait, `ViewModel` (what the browser's views draw), `Recorded` (a recorded feed), the chunk grid and `.pgm` reader; `lanes::drawn`; `stream` (the chunk streamer); `map-chunks` without `rayon` | no Bevy, no rclrs, no file reads, no `rayon`: it builds for wasm32 |
 
 ```text
 a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ──▶ ScenePlugin: the 3D scene
@@ -35,7 +35,8 @@ a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ─
 | `map_marks` | the same marks in every map view, in egui: `compass`, `scale`, `look_buttons`, `paint_blocks` | egui only |
 | `pretend` | pretend data, as a `Feed` | no, tested |
 | `pages`, `plots`, `events`, `diagnostics`, `car_frames`, `radar`, `scene`, `map_nav`, `lanes` | each tab's and layer's logic | no, tested |
-| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/`), `ViewModel::pump` (the news in, the files wanted asked for: the campus's a few at a time, in the load order), `car_now` (the pose carried on at most 0.3 s); the buildings near the car; `progress` and `files_done_with` | no, tested |
+| `view` (feature `web`) | the views in a browser: `ViewFeed` (frames from `/ws/views`, files from `/views/assets/` or `/maps/`; `cancel`), `ViewModel::pump` (the news in, the files wanted asked for: the campus's a few at a time, in the load order; or, when `/api/maps` answers, `Source::Maps`: the chunks through `stream`, the scene chunks read into `scene_chunks`, a new `rev` starts again), `car_now` (the pose carried on at most 0.3 s); the buildings near the car; `progress` and `files_done_with` | no, tested |
+| `stream` (feature `web`) | the chunk streamer (the screens in the browser, step 3): `Focus` (the camera, the car, its route, NDT's key), `rings` (the car's chunks and 100 m of route: fine, NDT with its key; to 200 m round the camera, 400 m above 100 m up: coarse, lanes, objects, scene), `Streamer::step` (nearest first, 6 at once on HTTP/1.1 or 16 on HTTP/2, a chunk that left every ring cancelled, at most 64 MB held, the farthest let go first), `arrived`, `reset` (a new `rev`) | no, tested |
 | `loading` (feature `web`) | the campus's load order (`Group`: the roads, the water, the buildings, the lawns, the fences, the trees), `sizes.json`'s reader, `Progress` (the loading screen's numbers, as JSON) | no, tested |
 
 ## Invariants

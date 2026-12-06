@@ -31,6 +31,8 @@ bevy_egui = { version = "0.43", default-features = false, features = ["render", 
 # What the views draw, from a ViewFeed: no Bevy, no files, no rayon.
 world-view = { path = "../aav_dev_window/crates/world-view", default-features = false, features = ["web"] }
 views-wire = { path = "../aav_hud/crates/views-wire" }
+# The scene layer's chunks (map_chunks::scene), read straight into meshes: no rayon.
+map-chunks = { path = "../../bringup/aav_description/map-chunks", default-features = false }
 # The sky: which one for this GPU and the sun over Carleton (camera-core, no Bevy), and
 # drawing it (sky-look, shared with sim_cameras).
 camera-core = { path = "../../sim/aav_sim_cameras/crates/camera-core" }
@@ -58,10 +60,17 @@ webgl2 = ["bevy/webgl2"]
 # Random numbers in the browser come from its crypto API (.cargo/config.toml sets the cfg).
 getrandom = { version = "0.3", features = ["wasm_js"] }
 # The page's own address, for the socket and its ?car=; the loader's aavStarted and
-# aavFailed; the parent page's car picker (postMessage) and the tab hidden or shown.
-web-sys = { version = "0.3", features = ["Window", "Location", "Document", "Element", "EventTarget", "MessageEvent"] }
+# aavFailed; the parent page's car picker (postMessage) and the tab hidden or shown; the
+# files' own fetch, each with an AbortController, so a chunk that left the rings is
+# cancelled (the screens in the browser, R13: ehttp can't abort).
+web-sys = { version = "0.3", features = [
+  "Window", "Location", "Document", "Element", "EventTarget", "MessageEvent",
+  "AbortController", "AbortSignal", "RequestInit", "Response",
+] }
 # The listeners' closures.
 wasm-bindgen = "0.2"
+# A fetch's answer awaited (the files).
+wasm-bindgen-futures = "0.4"
 # The time now, for the sun; calling the loader's functions.
 js-sys = "0.3"
 

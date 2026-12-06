@@ -2,7 +2,7 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed; revised 4 Dec after its review; R6, R10 and M12 settled 5 Dec (step 1);
-  R1, R2, R7, R8, R9 and R14 settled 5 Dec (step 2)
+  R1, R2, R7, R8, R9 and R14 settled 5 Dec (step 2); R3, R4, R13, M7 and R10 settled 5 Dec (step 3)
   ([2026-12-05_screens-in-the-browser_review.md](2026-12-05_screens-in-the-browser_review.md))
 * **Date:** 2026-12-05
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (twin step 8, the views in a browser),
@@ -509,7 +509,11 @@ claiming domain 42 or kind real is refused; a car goes 5 s after its last frame.
 | `GET /api/ladder`, `POST /api/ladder/run`, `/stop` | TESTS (step 9) | 9 |
 | `WS /ws/relay` | the relay's way in, `--relay-in` only | 10 |
 
-`rev` = `chunks.yaml`'s modified time and size (`<seconds>-<bytes>`), checked every 10 s.
+`rev` = the map folder's newest file and its whole size (`<seconds>-<bytes>`), every file
+in it counted (`chunks.yaml`, each layer's folder, `campus.sdf`, `textures/`...), checked every
+10 s. **R4 (settled 5 Dec, step 3):** not `chunks.yaml` alone: `ndt-chunks` writes `ndt/`
+without touching it, and a browser would keep the old chunks under `immutable`. A walk of the
+campus (about 5,000 files) takes milliseconds. The test: a rewritten `ndt/` chunk changes the `rev`.
 
 **`/api/cars`:** a JSON array, one object a car, the real car first, then the page's own car,
 then the rest by domain:
@@ -630,6 +634,11 @@ The first ring is what the car itself loads; the 200 m and 400 m rings are the b
 * **Order:** nearest first; at most 6 requests at once (HTTP/1.1) or 16 (HTTP/2); a request whose
   chunk has left the ring is cancelled (`AbortController`). A focus jump starts again from the
   new focus.
+* **Cancel (R13, settled 5 Dec, step 3):** `ehttp` 0.5 can't abort a fetch, so the app's files
+  go through the browser's own `fetch` (`web-sys`), each with an `AbortController`; the
+  answer's bytes are read with `wasm-bindgen-futures`. `web-sys` features added: `AbortController`,
+  `AbortSignal`, `RequestInit`, `Response` (and the crate `wasm-bindgen-futures`). On a laptop (no browser) `ehttp` stays,
+  and a cancelled answer is dropped when it comes.
 * **Cache:** at most 64 MB of chunk data in memory, the farthest dropped first (a 400 m ring is
   about 13 × 13 = 169 chunks a layer, so a count limit would be too small). The browser's own
   HTTP cache sits below it; with `rev` in the address, nothing is revalidated.
@@ -663,17 +672,30 @@ first time, cached a day). Step 3 cuts the same shapes, trees and grass included
   16      8     origin x (f64, m): the chunk's lower-left corner in map (chunks.yaml's grid)
   24      8     origin y (f64, m)
   32      ...   M materials: u8 name length, name (UTF-8), u8 r, g, b, a (sRGB),
-                f32 roughness, f32 metallic
+                f32 roughness, f32 metallic, u8 flags (1: picture coordinates,
+                2: corner colours)
   then, per material in the same order:
                 u32 vertex count V, u32 index count I,
                 V × f32 x, y, z (m from the origin, z up), V × f32 nx, ny, nz (unit),
+                with flag 1: V × f32 u, v (OBJ's: v grows upwards),
+                with flag 2: V × u8 r, g, b, a (linear, as the OBJ's corner colours),
                 I × u32 index (triangles, counter-clockwise seen from outside)
 ```
 
+The flags byte came in while building step 3: the campus's pictures (bricks, tarmac) need
+their coordinates, and the trees their corner colours, to look as Ravensim draws them. A
+material's name is the `campus.sdf` shape it came from, so WORLD draws it with that
+shape's own look (`world-look`); a reader without the world has the colour.
+
 * **Edge rule:** a triangle belongs to the one chunk that holds its centroid; it is not cut.
   The tiler first splits any triangle longer than 32 m, so none sticks out more than that.
-* `chunks.yaml` (version 2) lists `scene` in its `layers`. Today's local file is version 1:
-  `pixi run campus` rewrites it.
+* `chunks.yaml` **version 3** lists `scene` in its `layers`. **R3 (settled 5 Dec, step 3): both.**
+  The version goes up to 3: the format changed. A reader built before step 3 refuses the file
+  (it reads every layer name into a strict enum before its version check, so it says "unknown
+  variant `scene`"): a refusal, never a wrong map. From step 3 on, a reader checks the version
+  first, then skips a layer name it doesn't know (`Manifest::skipped` lists them): the next new
+  layer needs no new version; only a change to an existing layer's meaning does.
+  `pixi run campus` rewrites the local file.
 * **Why not glTF or OBJ:** glTF needs Bevy's `gltf` loader in the web build (more size) and a
   JSON parse per chunk; OBJ is text, several times bigger, slow to parse in wasm. This layout
   is read straight into a Bevy `Mesh`.
@@ -1140,6 +1162,67 @@ Not checked yet: the Orin (its page lists only 42: `test_car_launch.py` checks t
 hidden tab's socket in a real browser (headless pages are never hidden); Safari on screen;
 four cars. Pictures: `~/aav-tests/2026-12-screens-2/` (`OPEN-ME.md`).
 
+### Built in step 3: the chunk streamer and the scene layer (5 Dec, night)
+
+The campus now comes **chunk by chunk round the camera**, from `aav_web --maps DIR` (off
+by default; the car: `~/aav/maps` when it is there). Without it, the views load the whole
+campus model as before.
+
+```text
+  aav_web --maps ~/aav/maps                  browser: the views
+  ├── GET /api/maps   [{map, rev, layers}]   1. ask /api/maps (no answer: --views-assets, as before)
+  ├── /ws/views: a maps frame (rev changed)  2. rings round the car and the camera (world-view stream)
+  └── /maps/campus/chunks/<layer>/i_j?rev=   3. nearest first, 6 at once; out of every ring: abort()
+      .br or .gz as made, immutable          4. scene chunks drawn one a frame (world-look's look)
+```
+
+| R item | Settled as |
+|---|---|
+| R3 | both: `chunks.yaml` version 3, and a reader skips layer names it doesn't know (`Manifest::skipped`); a reader from before refuses, never misreads |
+| R4 | `rev` = the newest change time and the total bytes of every file in the map's folder, looked at every 10 s |
+| R13 | the browser's own `fetch` with an `AbortController` (`web-sys`, `wasm-bindgen-futures`); `ehttp` on a laptop, a cancelled answer dropped |
+| M7 | `world-view`'s `web` takes `map-chunks` without `rayon` (`parallel`, a default feature); the streamer in its own module, `stream.rs` (`view.rs` was 1,200 lines), still one copy |
+| R10 | `car.launch.py web_maps:=~/aav/maps`, passed only when the folder is there; `web.launch.py maps:=`; tested both ways |
+
+Beside the plan: the scene layout gained a **flags byte** per material (picture
+coordinates, corner colours; section 9), the **water** stays whole (one moving surface),
+and each picture is decoded once for every chunk (`world-look`'s `Pictures`).
+
+**Checked 5 Dec** on Ben's M4 Max: `AAV_NO_OPEN=1 pixi run twin-demo --cars 1 --maps DIR`
+(one virtual car, domain 61, driving the ring), `aav_web` on 8790 with `--maps` and a second
+on 8791 without, headless Chrome (Playwright), WebGPU unless said, a fresh cache each run.
+`DIR` was a copy of `maps/campus` with the scene layer (Ben's own `maps/campus` untouched).
+
+| Check | Today (`--views-assets`) | Streamed (`--maps`) |
+|---|---|---|
+| first picture, this computer | the roads at 2.4 s | the first scene chunk at 2.0 s |
+| first picture, 20 Mbit/s | the roads at 7.9 s | the first scene chunk at 7.7 s |
+| everything near the car, 20 Mbit/s | the whole campus at 18.9 s | the car's 200 m at 9.7 s |
+| bytes on the wire (the app's 7.2 MB in both) | 33.0 MB | 19.1 to 19.5 MB |
+| the frame rate | 60 fps | 60 fps; 40 fps flying 60 m up over the trees' Christmas lights |
+| WebGL2 (`?gl=webgl2`) | | 60 fps, 51 scene chunks drawn |
+
+| Streamer check | Seen |
+|---|---|
+| a flight (`#fly=-300,-450,500,250,40,60`, 1,060 m at 40 m/s), 10 Mbit/s | 680 chunks asked, all came; never more than 6 out; 170 scene chunks drawn; 34.5 MB held (cap 64) |
+| the same at 100 m/s, 3 Mbit/s | 18 chunks cancelled by the streamer, 18 `ERR_ABORTED` in Chrome: cancel works |
+| a chunk with no file in a layer | one 404 each, then known absent (20 in the 90 s car run): console noise, no harm |
+| a file changed in the map's folder | a new `rev` on `/api/maps` within 15 s |
+| the scene layer, the campus | 6,226 chunk files, 223 MB raw, 41.0 MB brotli whole; the car's 200 m about 60 chunks, 1.8 MB |
+
+Found: the **pictures** (about 10 MB) come before the first scene chunk, so on a slow link
+they decide the first picture (45 s at 3 Mbit/s); the far grass sheet makes 4,000 tiny
+chunks. Both are Future Improvements (smaller pictures, an index of the chunks a layer has).
+
+| Code check | Result |
+|---|---|
+| `cargo test`: map-chunks, map-tiles (`--features sdf`), map-edit, world-look, views-wire, web-app, world-view (`web`) | pass |
+| `cargo clippy -D warnings`: those, the dev window's workspace, both wasm builds | clean |
+| `pixi run web-views` | WebGPU 7.23 MB, WebGL2 7.48 MB brotli |
+
+Not checked yet: the Orin over WiFi (CUJ 2 there); Safari on screen; HTTP/2 (16 at once;
+the tests only). Pictures and the timings: `~/aav-tests/2026-12-screens-3/` (`OPEN-ME.md`).
+
 ## Alternatives Considered
 
 | Option | Why not |
@@ -1303,10 +1386,18 @@ unchanged; `cargo test -p web-app --no-default-features views` (`.br` sent when 
 | File | Change |
 |---|---|
 | `ros/bringup/aav_description/map-chunks/Cargo.toml` | `rayon` behind a `parallel` default feature |
-| `ros/bringup/aav_description/map-tiles/` | the `scene` layer: write and read `scene/<i>_<j>.bin` (section 9); `chunks.yaml` version 2 lists it |
+| `ros/bringup/aav_description/map-chunks/src/scene.rs` (new) | the scene file's bytes, written and read (section 9): no files, no deps, so the browser reads it |
+| `ros/bringup/aav_description/map-tiles/` | the `scene` layer: cut the world's meshes into `scene/<i>_<j>.bin` (section 9); `chunks.yaml` version 3 lists it; unknown layers skipped (R3); `tile-layers --scene WORLD.sdf` (feature `sdf`: `camera-core` reads the world) |
 | `tools/campus_world.py` | `tile-layers --scene`; writes `.br` and `.gz` beside each chunk file |
-| `ros/hud/aav_dev_window/crates/world-view/src/view.rs`, `chunks.rs` | the focus, the rings, nearest-first order, cancel, the 64 MB cap, the scene layer |
-| `ros/hud/aav_hud/crates/web-app/src/main.rs` | `--maps DIR`; `/maps/` (precompressed, `immutable`); `/api/maps`; the `maps` frame |
+| `ros/hud/aav_dev_window/crates/world-view/Cargo.toml`, `src/lib.rs` (M7, settled 5 Dec) | `web` gains `map-chunks` with `default-features = false` (no `rayon`); `desktop` keeps it with `parallel`; `chunks` and `feed` stay `desktop` only (they read files; `feed` waits for step 4's `wire`); a new `stream` module, `web` only |
+| `ros/hud/aav_dev_window/crates/world-view/src/stream.rs` (new), `view.rs` | the focus, the rings, nearest-first order, cancel, the 64 MB cap; the scene layer in the model. `view.rs` was 1,200 lines: the rule went into its own module, still one copy |
+| `ros/sim/aav_sim_cameras/crates/world-look/` | `Files::mesh` (a mesh already read, no OBJ); each picture decoded once and shared by every chunk |
+| `ros/hud/aav_web_views/src/assets.rs` | the browser's `fetch` with an `AbortController` (R13); absolute paths (`/api/maps`, `/maps/...`) |
+| `ros/hud/aav_web_views/src/scene.rs`, `main.rs` | the scene chunks drawn as they come and dropped as they go; `#fly=` for the flight |
+| `ros/hud/aav_hud/crates/views-wire/src/lib.rs` | the `maps` frame |
+| `ros/hud/aav_hud/crates/web-app/src/main.rs`, `src/maps.rs` (new) | `--maps DIR`; `/maps/` (precompressed, `immutable` with `?rev=`); `/api/maps`; the `maps` frame; `rev` (R4) |
+| `ros/hud/aav_hud/launch/web.launch.py` | `maps:=` |
+| `ros/bringup/aav_bringup/launch/car.launch.py`, `test/test_car_launch.py` (R10, settled 5 Dec) | `web_maps:=~/aav/maps`, passed only when the folder is there (`web_options`); the test checks both |
 | `docs/map-tiles.md` | the scene layer and its layout |
 
 **Tests:** `cargo test -p map-tiles scene` (a mesh cut and read back: no triangle lost or doubled;

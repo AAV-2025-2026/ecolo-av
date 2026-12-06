@@ -11,11 +11,16 @@ publish = false
 #   views draw, with no rclrs, no file reads, no rayon and no Bevy, so it builds for wasm32.
 #   cargo test -p world-view --no-default-features --features web
 default = ["desktop"]
+# web also streams the map's chunks (the screens in the browser, step 3): map-chunks without
+#   its `parallel` feature (no rayon on wasm32), for the grid, the car's chunks and the scene
+#   layer's reader. `chunks` and `feed` stay desktop only (they read files; `feed` waits for
+#   step 4's `wire` feature).
 desktop = [
   "dep:bevy", "dep:bevy_egui", "dep:egui_plot", "dep:debug-core", "dep:hud-core",
-  "dep:map-core", "dep:map-chunks", "dep:nav-core", "dep:wgpu-types", "dep:egui",
+  "dep:map-core", "dep:map-chunks", "map-chunks/parallel", "dep:nav-core", "dep:wgpu-types",
+  "dep:egui",
 ]
-web = ["dep:views-wire", "dep:camera-core", "dep:egui"]
+web = ["dep:views-wire", "dep:camera-core", "dep:egui", "dep:map-chunks"]
 
 [dependencies]
 # No audio: "3d" and egui's render support are all the scene draws with.
@@ -31,7 +36,7 @@ debug-core = { path = "../../../aav_hud/crates/debug-core", optional = true }  #
 hud-core = { path = "../../../aav_hud/crates/hud-core", optional = true }      # a picture message into RGBA
 map-core = { path = "../../../aav_hud/crates/map-core", optional = true }      # map to screen and back; grids
 lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }     # the lane map (--lanes; the views' lanes)
-map-chunks = { path = "../../../../bringup/aav_description/map-chunks", optional = true }  # the chunks (--chunks)
+map-chunks = { path = "../../../../bringup/aav_description/map-chunks", optional = true, default-features = false }  # the chunks (--chunks; the browser's stream)
 nav-core = { path = "../nav-core", optional = true }                           # the top-down view, its logic
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"

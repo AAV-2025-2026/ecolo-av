@@ -191,7 +191,7 @@ The design was revised with Ben's decisions of 4 Dec. Section numbers are the re
 | One-canvas rule | stated (section 1) |
 | Sky choice on wasm | runs once the adapter is known |
 | 6.8 vs 6.7 MB | "about 6.8 MB" kept: the 4 Dec measurement |
-| Local `chunks.yaml` version 1 | step 3 rewrites it as version 2 |
+| Local `chunks.yaml` version 1 | step 3 rewrites it (as version 3: R3) |
 | Move the plan to its own page | **accepted, not done**: the EGM tools read one file |
 
 ### The review's cuts (Ben, 4 Dec)
@@ -282,7 +282,7 @@ Where both reviewers checked an item, the stricter status is kept.
 | 0 | ready to build |
 | 1 | after R6, R10, and where Playwright and Chromium come from (M12). **Settled 5 Dec** in the design: R6 `tls-rustls-ring` (section 2); R10 four `car.launch.py` arguments (section 2); M12 Playwright from conda-forge, its own Chromium download (Measured) |
 | 2 | after R1, R2, R7, R8, R9, and R14's test wording. **Settled 5 Dec** in the design: R1 car ids (`42`, `61@<laptop>`) everywhere a car is named, and a relayed row in the state table (section 6); R2 a hidden tab closes its socket and stops asking for snapshots, the budget is nothing (sections 6, 11); R7 the page's own car always listed, `Registry::hear_own_car`, and who feeds the registry (section 6); R8 the guard test is a unit test of the binary, run by colcon through a pytest (step 2); R9 step 2 adds only the `car` frame (section 7); R14 G7 says "without `--developer`", and the gate's new rule beside today's (section 8) |
-| 3 | after R3, R4, R13, the `world-view` rows (M7), and R10 for the Orin Check |
+| 3 | after R3, R4, R13, the `world-view` rows (M7), and R10 for the Orin Check. **Settled 5 Dec** in the design: R3 both: `chunks.yaml` version 3, and readers skip a layer they don't know (section 9); R4 `rev` from every file in the map folder, with a test (section 7); R13 the browser's `fetch` with an `AbortController`, its `web-sys` features listed (section 9); M7 the `world-view` rows (step 3); R10 `car.launch.py`'s `web_maps:=` and its test (step 3) |
 | 4 | after R11 |
 | 5 | after R14 |
 | 6 | ready to build (add Bevy's `bevy_scene` feature to the web build for `world-scene`'s `bsn!`) |

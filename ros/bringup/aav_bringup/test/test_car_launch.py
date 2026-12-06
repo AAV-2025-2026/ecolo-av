@@ -929,8 +929,8 @@ def test_the_orins_page_gets_its_views_and_https_only_where_their_files_are(tmp_
     """Screens in the browser, step 1 (R10): the Orin's paths, each only when its files are."""
     views, maps, tls = tmp_path / 'web-views', tmp_path / 'campus', tmp_path / 'tls'
     out, off = CAR.web_options(str(views), str(maps), str(tls), 'aav-orin')
-    assert out == {'host': 'aav-orin', 'views': '', 'views_assets': '', 'tls_cert': '',
-                   'tls_key': ''}
+    assert out == {'host': 'aav-orin', 'views': '', 'views_assets': '', 'maps': '',
+                   'tls_cert': '', 'tls_key': ''}
     assert len(off) == 2 and 'web-views --to-orin' in off[0] and 'pixi run tls' in off[1]
     for folder in (views, maps, tls):
         folder.mkdir()
@@ -950,8 +950,29 @@ def test_the_orins_page_gets_its_views_and_https_only_where_their_files_are(tmp_
     defaults = context_for(CAR).launch_configurations
     assert defaults['web_views'] == '~/aav/web-views'
     assert defaults['web_views_assets'] == '~/aav/maps/campus'
+    assert defaults['web_maps'] == '~/aav/maps'
     assert defaults['web_tls'] == '~/.config/aav/tls'
     assert defaults['web_host'] == 'aav-orin'
+
+
+def test_the_orins_page_streams_the_chunks_only_where_the_maps_are(tmp_path):
+    """Screens in the browser, step 3 (R10): web_maps:= only when the folder is there."""
+    views, maps = tmp_path / 'web-views', tmp_path / 'maps'
+    views.mkdir()
+    (views / 'index.html').write_text('<canvas id="views"></canvas>')
+    out, off = CAR.web_options(str(views), '', '', '', str(maps))
+    assert out['maps'] == '' and 'streams no chunks' in off[0]
+    maps.mkdir()
+    out, off = CAR.web_options(str(views), '', '', '', str(maps))
+    assert out['maps'] == str(maps) and not off
+    # No views, no maps: the folder means nothing without the Views tab.
+    out, off = CAR.web_options('', '', '', '', str(maps))
+    assert out['maps'] == '' and not off
+    # colcon's own run can't see aav_hud (aav_bringup doesn't depend on it): skipped there.
+    if CAR.installed('aav_hud'):
+        web = included(started(CAR, machine='orin', web_views=str(views),
+                               web_maps=str(maps)))['web.launch.py']
+        assert web['maps'] == str(maps)
 
 
 def test_a_camera_pi_starts_nothing_in_ros_and_the_battery_pi_only_the_sensors():

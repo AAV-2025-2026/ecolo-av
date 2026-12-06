@@ -28,6 +28,7 @@
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`, `/perception/voxels/cubes`; publishes nothing |
 //! | serves | with `--views DIR` (the digital twin, step 8): `GET /ws/views` (a WebSocket, read only, from this page's own origin only: [`views`]' frames), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
+//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every views socket, first and when the `rev` changes (looked at every 10 s) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
@@ -41,6 +42,7 @@ mod cars;
 mod cars_ros;
 mod contract;
 mod drive;
+mod maps;
 mod nodes;
 mod parts;
 #[cfg(feature = "ros")]
@@ -102,6 +104,9 @@ struct Options {
     views: Option<PathBuf>,
     /// `--views-assets DIR`: the campus model's files for the views (`maps/campus`).
     views_assets: Option<PathBuf>,
+    /// `--maps DIR`: the map folders the views stream their chunks from (`maps`); off
+    /// without it (the views then load `--views-assets` whole, as before).
+    maps: Option<PathBuf>,
     /// `--tls-cert FILE` and `--tls-key FILE` (PEM): HTTPS beside HTTP; off without them.
     tls: Option<(PathBuf, PathBuf)>,
     /// `--tls-port`: HTTPS's port (8781).
@@ -127,6 +132,7 @@ impl Options {
             expected: false,
             views: None,
             views_assets: None,
+            maps: None,
             tls: None,
             tls_port: 8781,
             hosts: Vec::new(),
@@ -154,6 +160,7 @@ impl Options {
                 "--parts" => o.parts = true,
                 "--views" => o.views = Some(value()?.into()),
                 "--views-assets" => o.views_assets = Some(value()?.into()),
+                "--maps" => o.maps = Some(value()?.into()),
                 "--tls-cert" => cert = Some(PathBuf::from(value()?)),
                 "--tls-key" => key = Some(PathBuf::from(value()?)),
                 "--tls-port" => o.tls_port = value()?.parse().context("--tls-port")?,
@@ -178,6 +185,9 @@ impl Options {
             (None, None) => None,
             _ => bail!("--tls-cert and --tls-key go together"),
         };
+        if o.maps.is_some() && o.views.is_none() {
+            bail!("--maps goes with --views: the views stream the chunks");
+        }
         if o.tls.is_some() && o.tls_port == o.port {
             bail!("--tls-port {}: the same as --port", o.tls_port);
         }
@@ -189,7 +199,7 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--views DIR [--views-assets DIR]] \
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--views DIR [--views-assets DIR] [--maps DIR]] \
 [--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--domains 42,61-80] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
@@ -197,6 +207,8 @@ and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car un
 --parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
 --views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/views
 (read only) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
+--maps DIR: the map folders under DIR (maps), for the views to stream chunk by chunk, nearest first:
+/api/maps, /maps/<map>/... (the .br and .gz pixi run campus made; ?rev= cached for good).
 --tls-cert FILE --tls-key FILE: HTTPS too, on --tls-port (8781), where browsers give the views WebGPU
 (pixi run tls makes the team certificate in ~/.config/aav/tls/).
 --host NAME: a name this server answers to (the Orin: aav-orin); localhost, this computer's name,
@@ -257,6 +269,7 @@ fn main() -> Result<()> {
         Some(dir) => Some(start_views(
             dir,
             opts.views_assets.as_deref(),
+            opts.maps.as_deref(),
             &stop,
             &cars,
         )?),
@@ -349,6 +362,8 @@ type SharedCars = Arc<Mutex<cars::Cars>>;
 struct ViewsServe {
     dir: PathBuf,
     assets: Option<PathBuf>,
+    /// `--maps DIR`: the maps the views stream.
+    maps: Option<maps::Maps>,
     door: views::Door,
 }
 
@@ -356,6 +371,7 @@ struct ViewsServe {
 fn start_views(
     dir: &std::path::Path,
     assets: Option<&std::path::Path>,
+    maps_dir: Option<&std::path::Path>,
     stop: &Arc<AtomicBool>,
     cars: &SharedCars,
 ) -> Result<ViewsServe> {
@@ -383,9 +399,45 @@ fn start_views(
         "aav_web: the Views tab is on: /views/ from {}",
         dir.display()
     );
+    let maps = match maps_dir {
+        Some(m) => {
+            let maps = maps::Maps::open(m).map_err(anyhow::Error::msg)?;
+            let names: Vec<String> = maps
+                .list()
+                .into_iter()
+                .map(|i| format!("{} (rev {})", i.map, i.rev))
+                .collect();
+            println!(
+                "aav_web: the views stream chunks from {}: {}",
+                m.display(),
+                if names.is_empty() {
+                    "no map yet".to_owned()
+                } else {
+                    names.join(", ")
+                }
+            );
+            // Each map's rev looked at again every 10 s (a rebuilt layer: a new rev).
+            let (again, stop) = (maps.clone(), Arc::clone(stop));
+            std::thread::Builder::new()
+                .name("maps".into())
+                .spawn(move || {
+                    let mut next = Instant::now() + maps::REFRESH;
+                    while !stop.load(Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                        if Instant::now() >= next {
+                            again.refresh();
+                            next = Instant::now() + maps::REFRESH;
+                        }
+                    }
+                })?;
+            Some(maps)
+        }
+        None => None,
+    };
     Ok(ViewsServe {
         dir: dir.to_owned(),
         assets: assets.map(std::path::Path::to_owned),
+        maps,
         door,
     })
 }
@@ -513,6 +565,8 @@ fn views_routes(
     let door = v.door.clone();
     let own_door = v.door.clone();
     let car_stop = Arc::clone(&stop);
+    let views_maps = v.maps.clone();
+    let car_maps = v.maps.clone();
     let cache = |value: &'static str| {
         SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static(value))
     };
@@ -524,6 +578,7 @@ fn views_routes(
                       ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>| {
                     let door = door.clone();
                     let stop = Arc::clone(&stop);
+                    let maps = views_maps.clone();
                     async move {
                         let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
                         if !ws_origin_ok(h(header::HOST), h(header::ORIGIN)) {
@@ -534,9 +589,9 @@ fn views_routes(
                                 .into_response();
                         }
                         match ws {
-                            Ok(ws) => {
-                                ws.on_upgrade(move |socket| views_client(socket, door, stop, None))
-                            }
+                            Ok(ws) => ws.on_upgrade(move |socket| {
+                                views_client(socket, door, stop, None, maps)
+                            }),
                             Err(not_a_socket) => not_a_socket.into_response(),
                         }
                     }
@@ -552,6 +607,7 @@ fn views_routes(
                     let (cars, others) = (Arc::clone(&cars), Arc::clone(&others));
                     let own = own_door.clone();
                     let stop = Arc::clone(&car_stop);
+                    let maps = car_maps.clone();
                     async move {
                         let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
                         if !ws_origin_ok(h(header::HOST), h(header::ORIGIN)) {
@@ -571,7 +627,7 @@ fn views_routes(
                         let follow = Follow { cars, id, other };
                         match ws {
                             Ok(ws) => ws.on_upgrade(move |socket| {
-                                views_client(socket, door, stop, Some(follow))
+                                views_client(socket, door, stop, Some(follow), maps)
                             }),
                             Err(not_a_socket) => not_a_socket.into_response(),
                         }
@@ -599,6 +655,9 @@ fn views_routes(
                     },
                 )),
         );
+    if let Some(maps) = &v.maps {
+        router = router.merge(maps_routes(maps.clone()));
+    }
     if let Some(assets) = &v.assets {
         // Each file's .gz when tools/views_assets.py made one (sent as it is), else the
         // file gzipped as it goes; and the sizes for the loading screen, read each time.
@@ -623,6 +682,48 @@ fn views_routes(
             );
     }
     router
+}
+
+/// `/api/maps` and `/maps/` (`--maps DIR`): the list, and each map's files as they are on
+/// the disk, their `.br` or `.gz` when the browser takes it; nothing compressed here. A
+/// file asked for with `?rev=` is cached for good ([`maps::cache_control`]).
+fn maps_routes(maps: maps::Maps) -> axum::Router {
+    use axum::{
+        http::{header, HeaderValue},
+        routing::get,
+        Router,
+    };
+    use tower_http::services::ServeDir;
+    let listed = maps.clone();
+    Router::new()
+        .route(
+            "/api/maps",
+            get(move || {
+                let list = listed.list();
+                async move { ([(header::CACHE_CONTROL, maps::NO_CACHE)], axum::Json(list)) }
+            }),
+        )
+        .nest_service(
+            "/maps",
+            Router::new()
+                .fallback_service(
+                    ServeDir::new(maps.dir())
+                        .precompressed_br()
+                        .precompressed_gzip(),
+                )
+                .layer(axum::middleware::from_fn(
+                    |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                        let cache = maps::cache_control(request.uri().query());
+                        let mut response = next.run(request).await;
+                        if response.status().is_success() {
+                            response
+                                .headers_mut()
+                                .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                        }
+                        response
+                    },
+                )),
+        )
 }
 
 /// The `car` frame for a followed car, now; `None` if it isn't listed (any more).
@@ -656,6 +757,7 @@ async fn views_client(
     door: views::Door,
     stop: Arc<AtomicBool>,
     follow: Option<Follow>,
+    maps: Option<maps::Maps>,
 ) {
     use axum::extract::ws::Message;
     use tokio::sync::broadcast::error::RecvError;
@@ -666,6 +768,14 @@ async fn views_client(
     let mut said = follow.as_ref().and_then(car_frame);
     if let Some(car) = &said {
         let frame = views_wire::Frame::Car(car.clone()).to_wire();
+        if socket.send(message(frame)).await.is_err() {
+            return;
+        }
+    }
+    // The map the chunks come from (--maps): first, then when its rev changes.
+    let mut map_said = maps.as_ref().and_then(maps::Maps::default_map);
+    if let Some(m) = &map_said {
+        let frame = views_wire::Frame::Maps(m.clone()).to_wire();
         if socket.send(message(frame)).await.is_err() {
             return;
         }
@@ -694,6 +804,18 @@ async fn views_client(
                 if stop.load(Ordering::SeqCst) {
                     let _ = socket.send(Message::Close(None)).await;
                     return;
+                }
+                if let Some(m) = &maps {
+                    let now = m.default_map();
+                    if now.is_some() && now != map_said {
+                        if let Some(map) = &now {
+                            let frame = views_wire::Frame::Maps(map.clone()).to_wire();
+                            if socket.send(message(frame)).await.is_err() {
+                                return;
+                            }
+                        }
+                        map_said = now;
+                    }
                 }
                 let Some(f) = &follow else { continue };
                 // Another car's domain stays selected while this socket is open.
@@ -1679,6 +1801,7 @@ mod tests {
         let on = ViewsServe {
             dir,
             assets: None,
+            maps: None,
             door: views::Views::new().door(),
         };
         let (cars, others) = no_cars();
@@ -1725,6 +1848,7 @@ mod tests {
         assert!(start_views(
             std::path::Path::new("/no/such/dist"),
             None,
+            None,
             &stop,
             &no_cars().0
         )
@@ -1738,6 +1862,7 @@ mod tests {
         let on = ViewsServe {
             dir: dir.clone(),
             assets: Some(dir.join("assets-src")),
+            maps: None,
             door: views::Views::new().door(),
         };
         let (cars, others) = no_cars();
@@ -1790,6 +1915,74 @@ mod tests {
         assert_eq!(sizes["files"]["chunks.yaml"], 900);
         assert_eq!(sizes["packed"], 1);
         assert!(sizes["files"].get("meshes/road.obj.gz").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn maps_are_served_precompressed_and_cached_by_rev() {
+        let dir = views_dir("maps");
+        let maps_dir = dir.join("maps");
+        let chunks = maps_dir.join("campus/chunks/scene");
+        std::fs::create_dir_all(&chunks).expect("a folder");
+        std::fs::write(
+            maps_dir.join("campus/chunks/chunks.yaml"),
+            "version: 3\norigin: [0, 0]\nsize: 64\nlayers: {scene: 2}\n",
+        )
+        .expect("written");
+        std::fs::write(chunks.join("0_0.bin"), b"AAVS plain").expect("written");
+        std::fs::write(chunks.join("0_0.bin.br"), b"brotli").expect("written");
+        std::fs::write(chunks.join("0_0.bin.gz"), b"gzip").expect("written");
+        std::fs::write(chunks.join("1_0.bin"), b"AAVS alone").expect("written");
+        std::fs::write(dir.join("secret.txt"), b"not a map").expect("written");
+        let maps = maps::Maps::open(&maps_dir).expect("maps");
+        let rev = maps.list()[0].rev.clone();
+        let on = ViewsServe {
+            dir: dir.clone(),
+            assets: None,
+            maps: Some(maps),
+            door: views::Views::new().door(),
+        };
+        let (cars, others) = no_cars();
+        let router = views_routes(Some(on), Arc::new(AtomicBool::new(false)), cars, others);
+        let (code, headers) = ask(router.clone(), "/api/maps", &[]);
+        assert_eq!(
+            (code, headers["cache-control"].to_str().ok()),
+            (200, Some(maps::NO_CACHE))
+        );
+        // The .br when the browser takes it, with its rev: kept for good.
+        let chunk = format!("/maps/campus/chunks/scene/0_0.bin?rev={rev}");
+        let (code, headers) = ask(router.clone(), &chunk, &[("accept-encoding", "gzip, br")]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["content-encoding"], "br");
+        assert_eq!(headers["cache-control"], maps::IMMUTABLE);
+        let (_, headers) = ask(router.clone(), &chunk, &[("accept-encoding", "gzip")]);
+        assert_eq!(headers["content-encoding"], "gzip");
+        // No .br or .gz beside it: sent plain, never compressed here.
+        let (code, headers) = ask(
+            router.clone(),
+            "/maps/campus/chunks/scene/1_0.bin?rev=1-2",
+            &[("accept-encoding", "gzip, br")],
+        );
+        assert_eq!(code, 200);
+        assert!(headers.get("content-encoding").is_none());
+        assert_eq!(headers["content-length"], "10");
+        // Without a rev: asked again each time.
+        let (_, headers) = ask(router.clone(), "/maps/campus/chunks/chunks.yaml", &[]);
+        assert_eq!(headers["cache-control"], maps::NO_CACHE);
+        // Nothing outside DIR, nor a chunk that isn't there.
+        for outside in [
+            "/maps/../secret.txt",
+            "/maps/%2e%2e/secret.txt",
+            "/maps/campus/../../secret.txt",
+        ] {
+            assert_ne!(ask(router.clone(), outside, &[]).0, 200, "{outside}");
+        }
+        assert_eq!(
+            ask(router.clone(), "/maps/campus/chunks/scene/9_9.bin", &[]).0,
+            404
+        );
+        // --maps without --views is refused.
+        assert!(Options::parse(&args(&["--maps", "maps"])).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1980,6 +2173,7 @@ mod tests {
         let on = ViewsServe {
             dir: dir.clone(),
             assets: None,
+            maps: None,
             door: views::Views::new().door(),
         };
         let (cars, others) = no_cars();

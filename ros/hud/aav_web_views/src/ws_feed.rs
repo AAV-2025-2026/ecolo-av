@@ -78,6 +78,7 @@ impl WsFeed {
     /// (`http://HOST`) is sent on a laptop, where no browser adds it; files from `assets`
     /// (`assets/` in the browser).
     pub fn new(base: String, origin: String, assets: String, car: Option<String>) -> Self {
+        let files = Files::new(assets, origin.as_str());
         let feed = Self {
             base,
             origin,
@@ -86,7 +87,7 @@ impl WsFeed {
                 car,
                 ..Wanted::default()
             })),
-            files: Files::new(assets),
+            files,
             wait: 0,
         };
         #[cfg(target_arch = "wasm32")]
@@ -228,6 +229,10 @@ impl ViewFeed for WsFeed {
 
     fn fetch(&mut self, path: &str) {
         self.files.fetch(path);
+    }
+
+    fn cancel(&mut self, path: &str) {
+        self.files.cancel(path);
     }
 }
 

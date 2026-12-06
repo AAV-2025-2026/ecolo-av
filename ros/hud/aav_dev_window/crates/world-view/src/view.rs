@@ -24,17 +24,89 @@
 //!
 //! The world's files are asked for shape by shape, the roads first and the trees last
 //! ([`crate::loading::load_order`]); [`ViewModel::progress`] says how far they have got.
+//!
+//! **Streaming** (the screens in the browser, step 3): the model first asks `/api/maps`
+//! ([`MAPS_API`]). When `aav_web --maps` answers, the files come from `/maps/<map>/...?rev=`
+//! instead ([`Source::Maps`]), and the map's chunks stream round where the views look
+//! ([`crate::stream`]): the coarse costmap, the buildings, the lanes and the **scene**
+//! (`chunks/scene/`, the world's meshes cut by chunk) nearest first, the far ones let go.
+//! The world file still brings the look of each shape, the light and the shapes that aren't
+//! cut (the ground plane, the water); a shape's pictures come when a chunk first needs them.
+//! When it doesn't answer, everything is as before ([`Source::Assets`]).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use std::path::{Path, PathBuf};
 
 use camera_core::SimWorld;
+use map_chunks::scene::SceneChunk;
 use serde::Deserialize;
-use views_wire::{Car, Frame, Other, Pose, Thing, Voxel};
+use views_wire::{Car, Frame, Maps, Other, Pose, Thing, Voxel};
 
 use crate::loading::{self, Group, Progress};
+use crate::stream::{self, Focus, Streamer};
 use crate::{lanes, map_look};
+
+/// `aav_web`'s list of maps (`--maps`): answered, the views stream; not, they load
+/// `/views/assets/` whole.
+pub const MAPS_API: &str = "/api/maps";
+/// The layers the views draw (the others a map has are never asked for here).
+pub const DRAWN_LAYERS: [stream::Layer; 4] = [
+    stream::Layer::Coarse,
+    stream::Layer::Objects,
+    stream::Layer::Lanes,
+    stream::Layer::Scene,
+];
+
+/// Where the map's files come from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// `/views/assets/`, whole (`aav_web --views-assets`): today's, and a test's default.
+    #[default]
+    Assets,
+    /// [`MAPS_API`] asked, no answer yet: nothing else is asked for.
+    Asking,
+    /// `/maps/<map>/...?rev=<rev>` (`aav_web --maps`), the chunks streamed.
+    Maps(MapSource),
+}
+
+/// The map streamed, its revision and its layers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MapSource {
+    /// The map's folder name (`campus`).
+    pub map: String,
+    /// Its revision: every address carries it.
+    pub rev: String,
+    /// Its layers this reader knows (one it doesn't is skipped).
+    pub layers: BTreeSet<stream::Layer>,
+}
+
+impl MapSource {
+    /// The address of a file of this map: `/maps/<map>/<path>?rev=<rev>`.
+    #[must_use]
+    pub fn url(&self, path: &str) -> String {
+        format!("/maps/{}/{path}?rev={}", self.map, self.rev)
+    }
+
+    /// The file an address names, if it is this map's at this revision.
+    #[must_use]
+    pub fn path<'a>(&self, url: &'a str) -> Option<&'a str> {
+        url.strip_prefix("/maps/")?
+            .strip_prefix(self.map.as_str())?
+            .strip_prefix('/')?
+            .strip_suffix(self.rev.as_str())?
+            .strip_suffix("?rev=")
+    }
+}
+
+/// One map in `/api/maps`.
+#[derive(Debug, Deserialize)]
+struct ListedMap {
+    map: String,
+    rev: String,
+    #[serde(default)]
+    layers: Vec<String>,
+}
 
 /// The chunks' grid file.
 pub const GRID_FILE: &str = "chunks/chunks.yaml";
@@ -92,8 +164,12 @@ pub trait ViewFeed {
     /// Everything that arrived since the last call. Never blocks.
     fn drain(&mut self) -> Vec<ViewNews>;
 
-    /// Ask for a file under `/views/assets/`; its bytes come back through [`Self::drain`].
+    /// Ask for a file under `/views/assets/` (a path starting with `/`: from the server's
+    /// root, as `/api/maps` and `/maps/...`); its bytes come back through [`Self::drain`].
     fn fetch(&mut self, path: &str);
+
+    /// Stop a request (its chunk left every ring): its answer, if it still comes, is dropped.
+    fn cancel(&mut self, _path: &str) {}
 }
 
 /// The chunks' grid (`chunks/chunks.yaml`): where chunk (0, 0) starts and each chunk's side.
@@ -237,6 +313,8 @@ pub struct Changes {
     pub lanes: u64,
     pub scene: u64,
     pub buildings: u64,
+    /// The map started again (a new `rev`): the drawing forgets all it drew of it.
+    pub generation: u64,
 }
 
 /// What the views draw: the latest of each frame, and the files read so far.
@@ -291,6 +369,25 @@ pub struct ViewModel {
     pub frames: u64,
     /// The files that wouldn't read (a missing chunk isn't one: nothing is known there).
     pub errors: Vec<String>,
+    /// Where the map's files come from (the app starts with [`Source::Asking`]).
+    pub source: Source,
+    /// Where the views look: the streamed chunks are round it (the app sets it each frame).
+    pub focus: Focus,
+    /// What is asked, held, and not there, of the streamed chunks.
+    pub streamer: Streamer,
+    /// Scene chunks come and not yet drawn: the drawing takes them.
+    pub scene_chunks: BTreeMap<(i32, i32), SceneChunk>,
+    /// Scene chunks drawn (or empty): the drawing says.
+    pub scene_drawn: BTreeSet<(i32, i32)>,
+    /// Scene chunks let go: the drawing takes their entities away.
+    pub scene_gone: Vec<(i32, i32)>,
+    /// Coarse chunks let go: the drawing takes their squares away.
+    pub chunks_gone: Vec<(i32, i32)>,
+    /// The bytes of every map file come so far (streamed: the measure of a flight).
+    pub map_bytes: u64,
+    lanes_by_chunk: BTreeMap<(i32, i32), Vec<lanes::Drawn>>,
+    cancels: Vec<String>,
+    told_maps: Option<Maps>,
     asked: BTreeSet<String>,
 }
 
@@ -303,6 +400,9 @@ impl ViewModel {
         }
         for path in self.wanted() {
             feed.fetch(&path);
+        }
+        for path in self.cancels.drain(..) {
+            feed.cancel(&path);
         }
     }
 
@@ -327,11 +427,249 @@ impl ViewModel {
                     }
                     Frame::Others(o) => self.others = o.list,
                     Frame::Car(c) => self.follow(c),
+                    Frame::Maps(m) => self.told(m),
                 }
             }
             ViewNews::Link(link) => self.link = link,
-            ViewNews::File { path, bytes } => self.file(&path, bytes),
+            ViewNews::File { path, bytes } => {
+                if path == MAPS_API {
+                    self.maps_listed(bytes.ok());
+                    return;
+                }
+                let Source::Maps(source) = &self.source else {
+                    self.file(&path, bytes);
+                    return;
+                };
+                // Another rev's (or map's) answer: stale, dropped.
+                let Some(file) = source.path(&path).map(str::to_owned) else {
+                    return;
+                };
+                if let Ok(b) = &bytes {
+                    self.map_bytes += b.len() as u64;
+                }
+                match stream::parse_path(&file) {
+                    Some(key) => self.chunk_file(key, bytes),
+                    None => self.file(&file, bytes),
+                }
+            }
         }
+    }
+
+    /// `/api/maps`'s answer: a map, and the views stream; nothing (no `--maps`, an older
+    /// `aav_web`), and they load `/views/assets/` as before.
+    fn maps_listed(&mut self, bytes: Option<Vec<u8>>) {
+        let listed: Vec<ListedMap> = bytes
+            .and_then(|b| serde_yaml_ng::from_slice(&b).ok())
+            .unwrap_or_default();
+        let told = self.told_maps.take();
+        let pick = told
+            .as_ref()
+            .and_then(|t| listed.iter().find(|m| m.map == t.map))
+            .or_else(|| listed.iter().find(|m| m.map == "campus"))
+            .or_else(|| listed.first());
+        self.source = match pick {
+            Some(m) => {
+                // The newest rev: the socket's frame may be newer than the list.
+                let rev = told
+                    .filter(|t| t.map == m.map)
+                    .map_or_else(|| m.rev.clone(), |t| t.rev);
+                // No sizes.json there: the loading screen counts files.
+                self.sizes = Some(BTreeMap::new());
+                Source::Maps(MapSource {
+                    map: m.map.clone(),
+                    rev,
+                    layers: m
+                        .layers
+                        .iter()
+                        .filter_map(|l| stream::Layer::named(l))
+                        .collect(),
+                })
+            }
+            None => Source::Assets,
+        };
+    }
+
+    /// A `maps` frame: the map's new `rev` starts the map again; before `/api/maps` has
+    /// answered, it is kept for then.
+    fn told(&mut self, maps: Maps) {
+        match &self.source {
+            Source::Maps(now) if now.map == maps.map && now.rev != maps.rev => {
+                self.start_again(maps.rev);
+            }
+            Source::Asking => self.told_maps = Some(maps),
+            _ => {}
+        }
+    }
+
+    /// A new `rev`: every request out cancelled, every chunk let go, every file of the
+    /// map asked for again at its new address; the drawing starts again.
+    fn start_again(&mut self, rev: String) {
+        let Source::Maps(source) = &mut self.source else {
+            return;
+        };
+        let reset = self.streamer.reset();
+        self.cancels.extend(
+            reset
+                .cancel
+                .into_iter()
+                .map(|k| source.url(&stream::path(k))),
+        );
+        for path in &self.asked {
+            if stream::parse_path(path).is_none() && !path.starts_with('/') {
+                self.cancels.push(source.url(path));
+            }
+        }
+        source.rev = rev;
+        self.asked.clear();
+        self.grid = None;
+        self.chunks.clear();
+        self.buildings.clear();
+        self.lanes.clear();
+        self.lanes_by_chunk.clear();
+        self.scene = None;
+        self.scene_files.clear();
+        self.scene_missing.clear();
+        self.scene_arrived.clear();
+        self.drawn.clear();
+        self.markings = None;
+        self.no_campus = None;
+        self.scene_chunks.clear();
+        self.scene_drawn.clear();
+        self.scene_gone.clear();
+        self.chunks_gone.clear();
+        self.changes.generation += 1;
+        self.changes.lanes += 1;
+        self.changes.scene += 1;
+    }
+
+    /// A streamed chunk's file (or its 404: nothing there).
+    fn chunk_file(&mut self, key: stream::Key, bytes: Result<Vec<u8>, String>) {
+        let size = bytes.as_ref().ok().map(Vec::len);
+        if !self.streamer.arrived(key, size) {
+            // Cancelled: dropped as it comes.
+            return;
+        }
+        let Ok(bytes) = bytes else {
+            return;
+        };
+        let k = (key.1.i, key.1.j);
+        let at = stream::path(key);
+        let read: Result<(), String> = match key.0 {
+            stream::Layer::Coarse => read_pgm(&bytes).and_then(|(w, h, grey)| {
+                if w != h {
+                    return Err(format!("{w} x {h}: not square"));
+                }
+                self.chunks.insert(k, Chunk { side: w, grey });
+                self.changes.chunks += 1;
+                Ok(())
+            }),
+            stream::Layer::Objects => {
+                map_look::buildings_from_yaml(&String::from_utf8_lossy(&bytes)).map(|found| {
+                    for b in found {
+                        self.buildings.insert(b.id, b);
+                    }
+                    self.changes.buildings += 1;
+                })
+            }
+            stream::Layer::Lanes => lanes::drawn(&String::from_utf8_lossy(&bytes)).map(|l| {
+                self.lanes_by_chunk.insert(k, l);
+                self.join_lanes();
+            }),
+            stream::Layer::Scene => SceneChunk::from_bytes(&bytes)
+                .map(|c| {
+                    self.scene_chunks.insert(k, c);
+                    self.changes.scene += 1;
+                })
+                .map_err(|e| e.to_string()),
+            // Held only: the views don't draw them.
+            stream::Layer::Fine | stream::Layer::Ndt | stream::Layer::Stops => Ok(()),
+        };
+        if let Err(why) = read {
+            self.errors.push(format!("{at}: {why}"));
+        }
+    }
+
+    /// The lane lines of every chunk held, as one list (a lanelet in two chunks is drawn
+    /// twice, in the same place).
+    fn join_lanes(&mut self) {
+        self.lanes = self.lanes_by_chunk.values().flatten().cloned().collect();
+        self.changes.lanes += 1;
+    }
+
+    /// A streamed chunk let go: out of the model, and told to the drawing.
+    fn let_go(&mut self, key: stream::Key) {
+        let k = (key.1.i, key.1.j);
+        match key.0 {
+            stream::Layer::Coarse if self.chunks.remove(&k).is_some() => self.chunks_gone.push(k),
+            stream::Layer::Scene => {
+                self.scene_chunks.remove(&k);
+                if self.scene_drawn.remove(&k) {
+                    self.scene_gone.push(k);
+                }
+            }
+            stream::Layer::Lanes if self.lanes_by_chunk.remove(&k).is_some() => self.join_lanes(),
+            // The buildings stay (small; one id may be in several chunks).
+            _ => {}
+        }
+    }
+
+    /// Whether a shape is drawn from the scene layer's chunks, not whole: a mesh, when
+    /// the map has the layer, but the water (`map-tiles`' `soups_from_world` keeps it whole).
+    #[must_use]
+    pub fn chunked(&self, shape: &camera_core::Shape) -> bool {
+        let streamed =
+            matches!(&self.source, Source::Maps(m) if m.layers.contains(&stream::Layer::Scene));
+        streamed
+            && matches!(shape.geometry, camera_core::Geometry::Mesh { .. })
+            && !camera_core::water::is_water(&shape.name)
+    }
+
+    /// Whether a file is one the world's shapes draw with: a whole shape's, or (streamed) a
+    /// picture of a shape cut into chunks.
+    fn is_scene_file(&self, path: &Path) -> bool {
+        if self.scene_paths().iter().any(|p| p == path) {
+            return true;
+        }
+        self.scene.as_ref().is_some_and(|w| {
+            w.shapes.iter().filter(|s| self.chunked(s)).any(|s| {
+                s.look.texture.as_deref() == Some(path)
+                    || s.look.normal_map.as_deref() == Some(path)
+            })
+        })
+    }
+
+    /// The world's shape a scene chunk's material names.
+    #[must_use]
+    pub fn shape_named(&self, name: &str) -> Option<&camera_core::Shape> {
+        self.scene.as_ref()?.shapes.iter().find(|s| s.name == name)
+    }
+
+    /// The pictures a scene chunk's parts draw with (bumps only with [`Self::bumps`]).
+    #[must_use]
+    pub fn chunk_pictures(&self, chunk: &SceneChunk) -> BTreeSet<PathBuf> {
+        chunk
+            .parts
+            .iter()
+            .filter_map(|p| self.shape_named(&p.material.name))
+            .flat_map(|s| {
+                s.look
+                    .texture
+                    .iter()
+                    .chain(s.look.normal_map.iter().filter(|_| self.bumps))
+                    .cloned()
+            })
+            .collect()
+    }
+
+    /// Whether a scene chunk can be drawn: the world file read, its pictures in (or won't).
+    #[must_use]
+    pub fn chunk_ready(&self, chunk: &SceneChunk) -> bool {
+        self.scene.is_some()
+            && self.markings.is_some()
+            && self
+                .chunk_pictures(chunk)
+                .iter()
+                .all(|p| self.scene_files.contains_key(p) || self.scene_missing.contains(p))
     }
 
     /// A `car` frame: another car than the one followed so far forgets that car's pose,
@@ -401,7 +739,7 @@ impl ViewModel {
                     self.markings = Some(Vec::new());
                     self.changes.scene += 1;
                 }
-                if self.scene_paths().iter().any(|p| p == Path::new(path)) {
+                if self.is_scene_file(Path::new(path)) {
                     self.scene_missing.insert(PathBuf::from(path));
                     self.scene_arrived.insert(PathBuf::from(path), 0);
                     self.changes.scene += 1;
@@ -446,7 +784,7 @@ impl ViewModel {
                 self.scene = Some(world);
                 self.changes.scene += 1;
             })
-        } else if self.scene_paths().iter().any(|p| p == Path::new(path)) {
+        } else if self.is_scene_file(Path::new(path)) {
             self.scene_arrived
                 .insert(PathBuf::from(path), bytes.len() as u64);
             self.scene_files.insert(PathBuf::from(path), bytes);
@@ -481,7 +819,7 @@ impl ViewModel {
         self.load_order()
             .into_iter()
             .map(|i| &world.shapes[i])
-            .filter(|s| !self.painted_over(s))
+            .filter(|s| !self.painted_over(s) && !self.chunked(s))
             .flat_map(|s| {
                 let mesh = match &s.geometry {
                     camera_core::Geometry::Mesh { file, .. } => Some(file.clone()),
@@ -547,6 +885,9 @@ impl ViewModel {
     /// or left out so far, by index; `done`: the lawn and the lights too.
     #[must_use]
     pub fn progress(&self, drawn: &BTreeSet<usize>, done: bool) -> Progress {
+        if let Source::Maps(_) = &self.source {
+            return self.stream_progress();
+        }
         let paths = self.scene_paths();
         let wire = |p: &PathBuf, raw: u64| {
             self.sizes
@@ -589,6 +930,54 @@ impl ViewModel {
             ..Progress::default()
         };
         progress.set_groups(waiting);
+        progress
+    }
+
+    /// How far the streamed map has got: the files and the scene chunks round the focus
+    /// (those within [`stream::NEAR_REACH`]); the ground once the chunks within one chunk
+    /// of the focus are drawn (or have nothing).
+    fn stream_progress(&self) -> Progress {
+        let near: Vec<(i32, i32, f64)> = self
+            .grid
+            .and_then(|g| {
+                map_chunks::Grid::new(map_chunks::Point::new(g.origin[0], g.origin[1]), g.size).ok()
+            })
+            .map(|grid| {
+                let layers = BTreeSet::from([stream::Layer::Scene]);
+                stream::rings(&grid, &self.focus, &layers)
+                    .into_iter()
+                    .filter(|w| w.distance <= stream::NEAR_REACH)
+                    .map(|w| (w.key.1.i, w.key.1.j, w.distance))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let settled = |&(i, j, _): &(i32, i32, f64)| {
+            let key = (stream::Layer::Scene, map_chunks::ChunkKey::new(i, j));
+            self.scene_drawn.contains(&(i, j)) || self.streamer.is_absent(key)
+        };
+        let size = self.grid.map_or(64.0, |g| g.size);
+        let ground = self.scene.is_some()
+            && !near.is_empty()
+            && near.iter().filter(|n| n.2 <= size).all(settled);
+        let all_in = near.iter().all(settled);
+        let asked = self.asked.len() as u64 + self.streamer.counts.asked;
+        let come = (self.scene_arrived.len() as u64)
+            + self.streamer.counts.arrived
+            + u64::from(self.scene.is_some())
+            + u64::from(self.grid.is_some());
+        let mut progress = Progress {
+            files: (
+                usize::try_from(come).unwrap_or(usize::MAX),
+                usize::try_from(asked.max(come)).unwrap_or(usize::MAX),
+            ),
+            bytes: (self.map_bytes, None),
+            shapes: (near.iter().filter(|n| settled(n)).count(), near.len()),
+            ground,
+            done: ground && all_in && self.streamer.in_flight() == 0,
+            no_campus: self.no_campus.clone(),
+            ..Progress::default()
+        };
+        progress.set_groups(std::iter::empty());
         progress
     }
 
@@ -635,6 +1024,17 @@ impl ViewModel {
     /// once, then its shapes' files; the chunks near the car once the grid and the car are
     /// known.
     pub fn wanted(&mut self) -> Vec<String> {
+        match &self.source {
+            Source::Asking => {
+                return if self.asked.insert(MAPS_API.to_owned()) {
+                    vec![MAPS_API.to_owned()]
+                } else {
+                    Vec::new()
+                };
+            }
+            Source::Maps(_) => return self.wanted_streamed(),
+            Source::Assets => {}
+        }
         // The campus world and its paint first (they decide what else comes), the map's
         // lanes and grid after them.
         let mut want: Vec<String> = [
@@ -653,9 +1053,66 @@ impl ViewModel {
             want.extend(near.into_iter().map(ChunkGrid::objects_file));
         }
         want.retain(|p| self.asked.insert(p.clone()));
-        // The world's files once the paint has come (it says which are left out), in the
-        // load order, a few at a time: at most IN_FLIGHT asked and not come, and none while
-        // HOLD_BYTES have come and wait to be drawn.
+        want.extend(self.whole_shapes_wanted());
+        want
+    }
+
+    /// Streamed (`/maps/`): the world file, its paint and the grid; then the chunks round
+    /// the focus ([`stream::rings`], [`Streamer::step`]: started, cancelled, let go); the
+    /// pictures the chunks come with need; the files of the shapes not cut into chunks.
+    /// Every one at its address with the `rev`.
+    fn wanted_streamed(&mut self) -> Vec<String> {
+        let Source::Maps(source) = self.source.clone() else {
+            return Vec::new();
+        };
+        let mut want: Vec<String> = [SCENE_FILE, PAINT_FILE, GRID_FILE]
+            .into_iter()
+            .map(str::to_owned)
+            .filter(|p| self.asked.insert(p.clone()))
+            .collect();
+        let grid = self.grid.and_then(|g| {
+            map_chunks::Grid::new(map_chunks::Point::new(g.origin[0], g.origin[1]), g.size).ok()
+        });
+        if let Some(grid) = grid {
+            let layers: BTreeSet<stream::Layer> = DRAWN_LAYERS
+                .into_iter()
+                .filter(|l| source.layers.contains(l))
+                .collect();
+            let wanted = stream::rings(&grid, &self.focus, &layers);
+            let step = self.streamer.step(&wanted);
+            for key in step.drop {
+                self.let_go(key);
+            }
+            self.cancels.extend(
+                step.cancel
+                    .into_iter()
+                    .map(|k| source.url(&stream::path(k))),
+            );
+            // Each asked for in the order wanted: nearest first.
+            want.extend(step.start.into_iter().map(stream::path));
+        }
+        // The pictures the chunks come so far need, once each.
+        let pictures: BTreeSet<PathBuf> = self
+            .scene_chunks
+            .values()
+            .flat_map(|c| self.chunk_pictures(c))
+            .collect();
+        for p in pictures {
+            let p = p.to_string_lossy().into_owned();
+            if self.asked.insert(p.clone()) {
+                want.push(p);
+            }
+        }
+        want.extend(self.whole_shapes_wanted());
+        want.into_iter().map(|p| source.url(&p)).collect()
+    }
+
+    /// The files of the shapes drawn whole (all of them from `/views/assets/`; streamed,
+    /// those not cut into chunks), once the paint has come (it says which are left out), in
+    /// the load order, a few at a time: at most IN_FLIGHT asked and not come, and none while
+    /// HOLD_BYTES have come and wait to be drawn.
+    fn whole_shapes_wanted(&mut self) -> Vec<String> {
+        let mut want = Vec::new();
         if self.markings.is_some() {
             let paths = self.scene_paths();
             let asked = |p: &PathBuf| self.asked.contains(p.to_string_lossy().as_ref());
@@ -727,6 +1184,8 @@ pub struct Recorded {
     answers: Vec<ViewNews>,
     /// Every path asked for, in order.
     pub asked: Vec<String>,
+    /// Every path cancelled, in order.
+    pub cancelled: Vec<String>,
 }
 
 impl Recorded {
@@ -738,6 +1197,7 @@ impl Recorded {
             files,
             answers: vec![ViewNews::Link(Link::Open)],
             asked: Vec::new(),
+            cancelled: Vec::new(),
         }
     }
 }
@@ -752,6 +1212,13 @@ impl ViewFeed for Recorded {
         let mut out = std::mem::take(&mut self.answers);
         out.extend(self.frames.pop_front().map(ViewNews::Frame));
         out
+    }
+
+    /// A cancelled request's answer never comes.
+    fn cancel(&mut self, path: &str) {
+        self.cancelled.push(path.to_owned());
+        self.answers
+            .retain(|a| !matches!(a, ViewNews::File { path: p, .. } if p == path));
     }
 
     fn fetch(&mut self, path: &str) {
@@ -1196,6 +1663,161 @@ mod tests {
             "at most 0.3 s"
         );
         assert!(ViewModel::default().car_now(1.0).is_none());
+    }
+
+    /// A streamed campus: `/api/maps`, and its files at `/maps/campus/...?rev=1-1`.
+    fn streamed(rev: &str) -> Recorded {
+        let at = |p: &str| format!("/maps/campus/{p}?rev={rev}");
+        let mut files = BTreeMap::new();
+        files.insert(
+            MAPS_API.to_owned(),
+            format!(
+                r#"[{{"map":"campus","rev":"{rev}","layers":["coarse","ndt","scene","weather"]}}]"#
+            )
+            .into_bytes(),
+        );
+        // The road is cut into chunks; the water stays whole.
+        let sdf = SDF.replace(
+            "</link>",
+            "<visual name=\"water\"><geometry><mesh><uri>meshes/water.obj</uri></mesh>\
+             </geometry></visual></link>",
+        );
+        files.insert(at(SCENE_FILE), sdf.into_bytes());
+        files.insert(at(PAINT_FILE), Vec::new());
+        files.insert(at(GRID_FILE), b"origin: [-900, -900]\nsize: 64\n".to_vec());
+        files.insert(at("meshes/water.obj"), OBJ.as_bytes().to_vec());
+        files.insert(at("textures/road.png"), b"a picture".to_vec());
+        files.insert(at("chunks/coarse/14_14.pgm"), pgm(64, 254));
+        let road = map_chunks::scene::SceneChunk {
+            key: map_chunks::ChunkKey::new(14, 14),
+            origin: map_chunks::Point::new(-4.0, -4.0),
+            parts: vec![map_chunks::scene::Part {
+                material: map_chunks::scene::Material {
+                    name: "road".into(),
+                    rgba: [60, 60, 60, 255],
+                    roughness: 0.9,
+                    metallic: 0.0,
+                },
+                positions: vec![[0.0; 3], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0]],
+                normals: vec![[0.0, 0.0, 1.0]; 3],
+                uvs: Some(vec![[0.0; 2]; 3]),
+                colours: None,
+                indices: vec![0, 1, 2],
+            }],
+        };
+        files.insert(
+            at("chunks/scene/14_14.bin"),
+            road.to_bytes().expect("bytes"),
+        );
+        Recorded::new(vec![pose(0.0, 0.0)], files)
+    }
+
+    #[test]
+    fn with_maps_the_chunks_stream_and_the_cut_meshes_never_come_whole() {
+        let mut feed = streamed("1-1");
+        let mut model = ViewModel {
+            source: Source::Asking,
+            ..ViewModel::default()
+        };
+        model.pump(&mut feed, 0.0);
+        assert_eq!(feed.asked, [MAPS_API], "nothing else before the answer");
+        for tick in 1..40 {
+            model.pump(&mut feed, f64::from(tick) * 0.1);
+        }
+        let Source::Maps(source) = &model.source else {
+            panic!("streams: {:?}", model.source);
+        };
+        assert_eq!(source.rev, "1-1");
+        // A layer this reader doesn't know is skipped (R3).
+        assert!(source.layers.contains(&stream::Layer::Scene) && source.layers.len() == 3);
+        assert!(feed
+            .asked
+            .iter()
+            .skip(1)
+            .all(|p| p.starts_with("/maps/campus/") && p.ends_with("?rev=1-1")));
+        // The chunk under the focus came; its picture asked for because it needs it.
+        assert!(
+            model.scene_chunks.contains_key(&(14, 14)),
+            "{:?}",
+            model.errors
+        );
+        assert!(model.chunks.contains_key(&(14, 14)));
+        let chunk = &model.scene_chunks[&(14, 14)];
+        assert!(model.chunk_ready(chunk));
+        // The road's whole mesh is never fetched; the water's is.
+        assert!(!feed.asked.iter().any(|p| p.contains("meshes/road.obj")));
+        assert!(feed.asked.iter().any(|p| p.contains("meshes/water.obj")));
+        // No NDT: its key is off; no fine costmap: no car layer wanted here.
+        assert!(!feed.asked.iter().any(|p| p.contains("chunks/ndt/")));
+        assert!(model.streamer.held_bytes() > 0 && model.map_bytes > 0);
+        // Drawn: the loading screen's ground once the near chunks are in (or have none).
+        model.scene_drawn.insert((14, 14));
+        model.scene_chunks.clear();
+        let p = model.progress(&BTreeSet::new(), false);
+        assert!(p.ground, "{p:?}");
+    }
+
+    #[test]
+    fn a_new_rev_starts_the_map_again_and_a_far_jump_cancels() {
+        let mut feed = streamed("1-1");
+        let mut model = ViewModel {
+            source: Source::Asking,
+            ..ViewModel::default()
+        };
+        // The socket's frame before the list: kept, then used (the newer rev).
+        model.apply(
+            ViewNews::Frame(Frame::Maps(Maps {
+                map: "campus".into(),
+                rev: "1-1".into(),
+            })),
+            0.0,
+        );
+        for tick in 0..20 {
+            model.pump(&mut feed, f64::from(tick) * 0.1);
+        }
+        assert!(matches!(&model.source, Source::Maps(m) if m.rev == "1-1"));
+        // Far away: what is out is cancelled, its answer never kept.
+        model.focus.at = [3000.0, 3000.0];
+        model.pump(&mut feed, 3.0);
+        model.focus.at = [0.0, 0.0];
+        let generation = model.changes.generation;
+        model.apply(
+            ViewNews::Frame(Frame::Maps(Maps {
+                map: "campus".into(),
+                rev: "2-2".into(),
+            })),
+            3.1,
+        );
+        assert_eq!(model.changes.generation, generation + 1);
+        assert!(model.scene.is_none() && model.chunks.is_empty() && model.grid.is_none());
+        assert_eq!(model.streamer.held_count(), 0);
+        // The old rev's late answers are stale: dropped.
+        model.apply(
+            ViewNews::File {
+                path: "/maps/campus/campus.sdf?rev=1-1".into(),
+                bytes: Ok(SDF.as_bytes().to_vec()),
+            },
+            3.2,
+        );
+        assert!(model.scene.is_none());
+        let want = model.wanted();
+        assert!(want.contains(&"/maps/campus/campus.sdf?rev=2-2".to_owned()));
+        assert!(!feed.cancelled.is_empty() || model.streamer.counts.cancelled > 0);
+    }
+
+    #[test]
+    fn no_maps_answer_loads_the_assets_as_before() {
+        let mut feed = recording();
+        let mut model = ViewModel {
+            source: Source::Asking,
+            ..ViewModel::default()
+        };
+        for tick in 0..10 {
+            model.pump(&mut feed, f64::from(tick) * 0.1);
+        }
+        assert_eq!(model.source, Source::Assets);
+        assert!(feed.asked.contains(&"meshes/road.obj".to_owned()));
+        assert_eq!(model.chunks[&(14, 14)].side, 64);
     }
 
     #[test]

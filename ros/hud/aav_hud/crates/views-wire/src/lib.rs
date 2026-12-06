@@ -188,6 +188,17 @@ pub struct Car {
     pub relayed_from: Option<String>,
 }
 
+/// Which map the browser streams its chunks from (`aav_web --maps`; the screens in the
+/// browser, step 3): `/maps/<map>/chunks/...?rev=<rev>`. A new `rev` (a layer rebuilt) makes
+/// the browser fetch again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Maps {
+    /// The map's folder name under `--maps` (`campus`).
+    pub map: String,
+    /// Its revision: the newest file's time and the whole folder's size (`<seconds>-<bytes>`).
+    pub rev: String,
+}
+
 /// One frame of `/ws/views`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frame {
@@ -203,6 +214,8 @@ pub enum Frame {
     Others(Others),
     /// Which car the socket follows (`/ws/car/<id>`): first, then on change.
     Car(Car),
+    /// Which map the chunks come from (`--maps`): first, then on change.
+    Maps(Maps),
 }
 
 /// A frame's kind: a new client gets the latest frame of each.
@@ -220,12 +233,15 @@ pub enum Kind {
     Others,
     /// [`Frame::Car`].
     Car,
+    /// [`Frame::Maps`].
+    Maps,
 }
 
 impl Kind {
     /// Every kind, in the order a new client gets them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Car,
+        Self::Maps,
         Self::Pose,
         Self::Plan,
         Self::Things,
@@ -285,6 +301,7 @@ enum Text {
     Things(Things),
     Others(Others),
     Car(Car),
+    Maps(Maps),
 }
 
 impl Frame {
@@ -298,6 +315,7 @@ impl Frame {
             Self::Voxels(_) => Kind::Voxels,
             Self::Others(_) => Kind::Others,
             Self::Car(_) => Kind::Car,
+            Self::Maps(_) => Kind::Maps,
         }
     }
 
@@ -312,6 +330,7 @@ impl Frame {
             Self::Voxels(v) => Wire::Binary(voxels_to_bytes(v)),
             Self::Others(o) => text(&Text::Others(o.clone())),
             Self::Car(c) => text(&Text::Car(c.clone())),
+            Self::Maps(m) => text(&Text::Maps(m.clone())),
         }
     }
 
@@ -328,6 +347,7 @@ impl Frame {
             Text::Things(t) => Self::Things(t),
             Text::Others(o) => Self::Others(o),
             Text::Car(c) => Self::Car(c),
+            Text::Maps(m) => Self::Maps(m),
         })
     }
 
@@ -454,6 +474,22 @@ mod tests {
             Kind::Car,
             "a new client hears which car first"
         );
+    }
+
+    #[test]
+    fn the_maps_frame_is_the_designs() {
+        let maps = Frame::Maps(Maps {
+            map: "campus".into(),
+            rev: "1733300000-48213".into(),
+        });
+        let Wire::Text(text) = maps.to_wire() else {
+            panic!("the maps frame is text");
+        };
+        assert_eq!(
+            text,
+            r#"{"t":"maps","map":"campus","rev":"1733300000-48213"}"#
+        );
+        assert_eq!(Frame::from_text(&text), Ok(maps));
     }
 
     #[test]

@@ -190,7 +190,8 @@ Parts and what they start:
                   Built on the Orin without the screens (car_install.sh: AAV_WEB_ONLY).
                   Its Views tab and HTTPS (https://aav-orin:8781, where browsers give the
                   views WebGPU) only where their files are on the Orin: web_views:=,
-                  web_views_assets:=, web_tls:= (web_options; empty turns one off).
+                  web_views_assets:=, web_maps:= (the chunks streamed), web_tls:=
+                  (web_options; empty turns one off).
                   Its car picker lists only the real car: domains '42', the Orin's own,
                   never 61-80 (the virtual cars come by a laptop's relay, step 10)
   camera_stream   the front cameras' H.264 streams from the camera Pi's MediaMTX (RTSP,
@@ -297,17 +298,18 @@ def installed(package):
     return True
 
 
-def web_options(views, views_assets, tls, host, exists=os.path.exists):
+def web_options(views, views_assets, tls, host, maps='', exists=os.path.exists):
     """
     Return aav_web's views, HTTPS and host arguments for web.launch.py, and why any is off.
 
     Each folder (`~` expanded) is passed only when its files are there, so a car without
     them serves the plain page as before (screens in the browser, section 2, R10):
-    views needs its index.html; views_assets its folder (and views on); tls both
-    aav.pem and aav-key.pem. An empty value turns that one off. host is passed as it is.
+    views needs its index.html; views_assets and maps their folders (and views on); tls
+    both aav.pem and aav-key.pem. An empty value turns that one off. host is passed as it is.
     """
     # Every key, empty when off: included files share launch arguments (see include).
-    out = {'host': host.strip(), 'views': '', 'views_assets': '', 'tls_cert': '', 'tls_key': ''}
+    out = {'host': host.strip(), 'views': '', 'views_assets': '', 'maps': '',
+           'tls_cert': '', 'tls_key': ''}
     off = []
     views = os.path.expanduser(views.strip()) if views.strip() else ''
     if views and exists(os.path.join(views, 'index.html')):
@@ -317,6 +319,12 @@ def web_options(views, views_assets, tls, host, exists=os.path.exists):
             out['views_assets'] = assets
         elif assets:
             off.append(f'the Views tab has no campus model: no {assets} '
+                       '(pixi run campus --to-orin)')
+        folder = os.path.expanduser(maps.strip()) if maps.strip() else ''
+        if folder and exists(folder):
+            out['maps'] = folder
+        elif folder:
+            off.append(f'the Views tab streams no chunks: no {folder} '
                        '(pixi run campus --to-orin)')
     elif views:
         off.append(f'no Views tab: no {views}/index.html (pixi run web-views --to-orin)')
@@ -874,7 +882,7 @@ def launch_setup(context):
     if on('web'):
         if installed('aav_hud'):
             extra, off = web_options(arg('web_views'), arg('web_views_assets'),
-                                     arg('web_tls'), arg('web_host'))
+                                     arg('web_tls'), arg('web_host'), arg('web_maps'))
             for why in off:
                 get_logger('car.launch.py').info(f'web: {why}')
             actions.append(include('aav_hud', 'web.launch.py', bind=arg('web_bind'),
@@ -1214,6 +1222,10 @@ def generate_launch_description():
         DeclareLaunchArgument('web_views_assets', default_value='~/aav/maps/campus',
                               description="the Views tab's campus model (pixi run campus "
                                           '--to-orin), when there; empty: none'),
+        DeclareLaunchArgument('web_maps', default_value='~/aav/maps',
+                              description="the Views tab's maps, streamed chunk by chunk "
+                                          '(each map a folder with chunks/), when there; '
+                                          'empty: the campus model whole (web_views_assets)'),
         DeclareLaunchArgument('web_tls', default_value='~/.config/aav/tls',
                               description='HTTPS on 8781 beside HTTP, with the team '
                                           'certificate in this folder (pixi run tls '

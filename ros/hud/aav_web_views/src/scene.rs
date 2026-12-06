@@ -18,9 +18,21 @@
 //! rest still comes. The lawn and the Christmas lights come once every shape is in; then
 //! the files are let go. How far it has got goes to the page's loading screen
 //! (`aavProgress`, four times a second until done).
+//!
+//! **Streamed** (`aav_web --maps`; the screens in the browser, step 3): the shapes cut into
+//! chunks (`chunks/scene/`) come chunk by chunk round the camera. One chunk a frame, the
+//! nearest whose pictures are in: each part drawn as its shape in `campus.sdf` is (the same
+//! `world-look`, the mesh straight from the chunk's bytes: `Files::mesh`, no OBJ), its
+//! Christmas lights and its grass blades with it; a chunk let go takes its entities with
+//! it. The shapes not cut (the ground plane, the water) are drawn whole as before.
+
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use bevy::{camera::visibility::RenderLayers, prelude::*};
-use camera_core::{Graphics, Rgb, Season, SeasonChoice, SimWorld, Sky};
+use camera_core::{Graphics, Rgb, Season, SeasonChoice, SimWorld, Sky, TriMesh};
+use map_chunks::scene::{Part, SceneChunk};
 use world_look::{christmas, Dressing, Shadows};
 
 use crate::{overlay, Model, MODEL, SHARED, TURN};
@@ -43,6 +55,12 @@ pub struct Scene {
     pub left_out: usize,
     /// The season, from `#season=` or the date.
     pub season: Season,
+    /// Streamed: each scene chunk's entities, to take away when it is let go.
+    chunks: BTreeMap<(i32, i32), Vec<Entity>>,
+    /// Scene chunks drawn so far (the status line).
+    pub chunks_drawn: u64,
+    /// The map's start drawn (a new `rev` starts it again).
+    generation: u64,
 }
 
 pub struct ScenePlugin;
@@ -98,6 +116,29 @@ fn sync_scene(world: &mut World) {
 }
 
 fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::ViewModel, sky: Sky) {
+    // A new rev: everything drawn of the map goes, and it is drawn again.
+    if scene.generation != model.changes.generation {
+        scene.generation = model.changes.generation;
+        if let Some(root) = scene.root.take() {
+            if let Ok(e) = world.get_entity_mut(root) {
+                e.despawn();
+            }
+        }
+        *scene = Scene {
+            season: scene.season,
+            generation: scene.generation,
+            chunks_drawn: scene.chunks_drawn,
+            ..Scene::default()
+        };
+    }
+    // Chunks let go: their entities go.
+    for key in std::mem::take(&mut model.scene_gone) {
+        for e in scene.chunks.remove(&key).unwrap_or_default() {
+            if let Ok(e) = world.get_entity_mut(e) {
+                e.despawn();
+            }
+        }
+    }
     let root = *scene.root.get_or_insert_with(|| {
         world
             .spawn((
@@ -134,7 +175,8 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         );
         scene.lit_by_campus = campus.is_some();
     }
-    let Some(campus) = model.scene.as_ref() else {
+    // A copy: the drawing below changes the model (33 shapes, cheap).
+    let Some(campus) = model.scene.clone() else {
         return;
     };
     // The road paint first (lanes.yaml, asked for with campus.sdf): whether it came says
@@ -147,6 +189,15 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         world_look::markings::spawn(world, markings, &RenderLayers::layer(MODEL), Some(root));
     }
     scene.painted = true;
+    // Streamed: the shapes cut into chunks aren't drawn whole.
+    let cut: Vec<usize> = (0..campus.shapes.len())
+        .filter(|&i| !model.drawn.contains(&i) && model.chunked(&campus.shapes[i]))
+        .collect();
+    model.drawn.extend(cut);
+    let streamed = matches!(model.source, world_view::view::Source::Maps(_));
+    if streamed && draw_a_chunk(world, scene, model, root, lane_paint) {
+        return;
+    }
     // One shape a frame: the first in the load order whose files are in.
     let ready = model
         .load_order()
@@ -182,9 +233,12 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         }
         // The files no shape still needs go at once, not at the end: the browser's memory
         // (Safari ended the page at 1 GB, 5 Dec). The lawn's and the lights' meshes stay.
+        // Streamed, the pictures stay: the next chunk may need them.
         let season = scene.season;
-        for path in model.files_done_with(&model.drawn, |s| read_at_the_end(s, season)) {
-            model.scene_files.remove(&path);
+        if !streamed {
+            for path in model.files_done_with(&model.drawn, |s| read_at_the_end(s, season)) {
+                model.scene_files.remove(&path);
+            }
         }
         return;
     }
@@ -198,7 +252,7 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
         shapes: campus
             .shapes
             .iter()
-            .filter(|s| !model.shape_missing(s) && !model.painted_over(s))
+            .filter(|s| !model.shape_missing(s) && !model.painted_over(s) && !model.chunked(s))
             .cloned()
             .collect(),
         ..campus.clone()
@@ -225,8 +279,174 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
             &mut model.errors,
         );
     }
-    // Drawn: the bytes can go.
-    model.scene_files.clear();
+    // Drawn: the bytes can go (streamed, the pictures stay for the chunks to come).
+    if !streamed {
+        model.scene_files.clear();
+    }
+}
+
+/// A scene chunk's files: the pictures fetched, and its parts' meshes, already read.
+struct ChunkFiles<'a> {
+    pictures: &'a BTreeMap<PathBuf, Vec<u8>>,
+    meshes: BTreeMap<PathBuf, TriMesh>,
+}
+
+impl world_look::Files for ChunkFiles<'_> {
+    fn bytes(&self, path: &Path) -> Result<Cow<'_, [u8]>, String> {
+        self.pictures.bytes(path)
+    }
+
+    fn mesh(&self, path: &Path) -> Option<TriMesh> {
+        self.meshes.get(path).cloned()
+    }
+}
+
+/// A part's triangles as a soup, as an OBJ reads (three corners each; OBJ's own picture
+/// coordinates and linear corner colours).
+fn soup(part: &Part) -> TriMesh {
+    let corner = |i: &u32| *i as usize;
+    let at = |v: &[[f32; 3]]| part.indices.iter().map(|i| v[corner(i)]).collect();
+    TriMesh {
+        positions: at(&part.positions),
+        normals: at(&part.normals),
+        uvs: part.uvs.as_ref().map_or_else(
+            || vec![[0.0, 0.0]; part.indices.len()],
+            |uv| part.indices.iter().map(|i| uv[corner(i)]).collect(),
+        ),
+        colours: part.colours.as_ref().map_or_else(Vec::new, |c| {
+            part.indices
+                .iter()
+                .map(|i| {
+                    let [r, g, b, _] = c[corner(i)];
+                    [r, g, b].map(|v| f32::from(v) / 255.0)
+                })
+                .collect()
+        }),
+    }
+}
+
+/// A chunk's world: each part as its shape in `campus.sdf` (a name it doesn't know: a
+/// plain shape in the part's own colour), at the chunk's corner, its mesh the part's.
+fn chunk_world(
+    model: &world_view::view::ViewModel,
+    chunk: &SceneChunk,
+) -> (SimWorld, BTreeMap<PathBuf, TriMesh>) {
+    let mut meshes = BTreeMap::new();
+    let mut shapes = Vec::new();
+    for (n, part) in chunk.parts.iter().enumerate() {
+        let file = PathBuf::from(format!("scene/{}_{}/{n}", chunk.key.i, chunk.key.j));
+        let mut shape = model
+            .shape_named(&part.material.name)
+            .cloned()
+            .unwrap_or_else(|| {
+                let [r, g, b, _] = part.material.rgba;
+                let c = |v: u8| (f32::from(v) / 255.0).powf(2.2);
+                camera_core::Shape {
+                    name: part.material.name.clone(),
+                    geometry: camera_core::Geometry::Plane { x: 1.0, y: 1.0 },
+                    pose: camera_core::Pose::planar(0.0, 0.0, 0.0),
+                    look: camera_core::Look::colour(c(r), c(g), c(b)),
+                }
+            });
+        shape.pose = camera_core::Pose::planar(chunk.origin.x, chunk.origin.y, 0.0);
+        shape.geometry = camera_core::Geometry::Mesh {
+            file: file.clone(),
+            scale: [1.0; 3],
+        };
+        meshes.insert(file, soup(part));
+        shapes.push(shape);
+    }
+    let campus = model.scene.clone().unwrap_or_else(stand_in);
+    (
+        SimWorld {
+            shapes,
+            car: Vec::new(),
+            markings: Vec::new(),
+            ..campus
+        },
+        meshes,
+    )
+}
+
+/// Streamed: the nearest scene chunk whose pictures are in, drawn (its parts, its
+/// Christmas lights, its grass blades). Whether one was.
+fn draw_a_chunk(
+    world: &mut World,
+    scene: &mut Scene,
+    model: &mut world_view::view::ViewModel,
+    root: Entity,
+    lane_paint: bool,
+) -> bool {
+    let size = model.grid.map_or(64.0, |g| g.size);
+    let [fx, fy] = model.focus.at;
+    let next = model
+        .scene_chunks
+        .iter()
+        .filter(|(_, c)| model.chunk_ready(c))
+        .min_by(|a, b| {
+            let d =
+                |c: &SceneChunk| (c.origin.x + size / 2.0 - fx).hypot(c.origin.y + size / 2.0 - fy);
+            d(a.1).total_cmp(&d(b.1))
+        })
+        .map(|(k, _)| *k);
+    let Some(key) = next else {
+        return false;
+    };
+    let Some(chunk) = model.scene_chunks.remove(&key) else {
+        return false;
+    };
+    let (present, meshes) = chunk_world(model, &chunk);
+    let files = ChunkFiles {
+        pictures: &model.scene_files,
+        meshes,
+    };
+    let dressing = Dressing {
+        graphics: Graphics::Pretty,
+        season: scene.season,
+        derive_bumps: true,
+        lane_paint,
+    };
+    let mut entities = Vec::new();
+    for shape in &present.shapes {
+        match world_look::spawn_shape(
+            world,
+            shape,
+            RenderLayers::layer(MODEL),
+            Some(root),
+            dressing,
+            &files,
+        ) {
+            Ok(e) => entities.push(e),
+            Err(e) => model.errors.push(e.to_string()),
+        }
+    }
+    if scene.season == Season::Christmas {
+        if !world.contains_resource::<christmas::Lights>() {
+            world.insert_resource(christmas::Lights::default());
+        }
+        match christmas::spawn(world, &present, root, &RenderLayers::layer(MODEL), &files) {
+            Ok(lights) => entities.extend(lights),
+            Err(e) => model.errors.push(e.to_string()),
+        }
+    }
+    #[cfg(feature = "webgpu")]
+    if overlay::page_value("grass").as_deref() != Some("off") {
+        use camera_core::lawn::{Lawn, LawnError};
+        let lawn = Lawn::of_with(&present, 1.0, |path| {
+            world_look::material::read_obj(path, &files).map_err(|e| LawnError::Mesh(e.to_string()))
+        });
+        match lawn {
+            Ok(Some(lawn)) => {
+                entities.push(world_look::grass::spawn_field(world, &lawn, scene.season))
+            }
+            Ok(None) => {}
+            Err(e) => model.errors.push(e.to_string()),
+        }
+    }
+    scene.chunks.insert(key, entities);
+    scene.chunks_drawn += 1;
+    model.scene_drawn.insert(key);
+    true
 }
 
 /// Whether a shape's mesh is read again once every shape is drawn: the lawn reads every
