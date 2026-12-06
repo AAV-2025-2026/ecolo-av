@@ -1,0 +1,87 @@
+{
+ "colour": "#e6194b",
+ "kind": "real",
+ "name": "orin",
+ "slots": {
+  "follower": {
+   "allowed": [
+    "mppi_lag"
+   ],
+   "launch": "aav_navigation/part_follower.launch.py",
+   "part": "mppi_lag",
+   "ready_topic": "",
+   "stands": false,
+   "switch": "tracker",
+   "topics": [
+    "/cmd_vel_nav"
+   ],
+   "values": {}
+  },
+  "gps": {
+   "allowed": [
+    "real"
+   ],
+   "launch": "",
+   "part": "real",
+   "ready_topic": "",
+   "stands": true,
+   "switch": "gps",
+   "topics": [
+    "/sensors/gps/fix"
+   ],
+   "values": {
+    "real": "true"
+   }
+  },
+  "imu": {
+   "allowed": [
+    "real"
+   ],
+   "launch": "",
+   "part": "real",
+   "ready_topic": "",
+   "stands": true,
+   "switch": "imu",
+   "topics": [
+    "/sensors/imu/data_raw"
+   ],
+   "values": {
+    "real": "true"
+   }
+  },
+  "lidar": {
+   "allowed": [
+    "real"
+   ],
+   "launch": "",
+   "part": "real",
+   "ready_topic": "",
+   "stands": true,
+   "switch": "lidar",
+   "topics": [
+    "/sensors/lidar/points"
+   ],
+   "values": {
+    "real": "true"
+   }
+  },
+  "localization": {
+   "allowed": [
+    "auto",
+    "gps_ekf"
+   ],
+   "launch": "aav_localization/part_localization.launch.py",
+   "part": "auto",
+   "ready_topic": "",
+   "stands": false,
+   "switch": "ndt_ekf",
+   "topics": [
+    "/localization/odom/global"
+   ],
+   "values": {
+    "auto": "auto",
+    "gps_ekf": "false"
+   }
+  }
+ }
+}
