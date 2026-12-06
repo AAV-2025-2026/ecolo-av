@@ -31,9 +31,9 @@ struct Water {
 
 const SNOW: vec3<f32> = vec3<f32>(0.82, 0.86, 0.92);
 /// The most of the sky the water mirrors, at the lowest angle (Fresnel's 1 there).
-const MOST_MIRROR: f32 = 0.42;
+const MOST_MIRROR: f32 = 0.25;
 /// The grey-blue the mirrored sky is mixed towards: a December river's.
-const GREY_SKY: vec3<f32> = vec3<f32>(0.36, 0.42, 0.45);
+const GREY_SKY: vec3<f32> = vec3<f32>(0.20, 0.25, 0.28);
 
 /// Dave Hoskins' hash: no sine, so the same on every GPU, however far from the origin.
 fn hash12(p: vec2<f32>) -> f32 {
@@ -194,7 +194,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // and its murk keep the sky's mirror to under half even at a low angle, and what it
     // shows of the sky is greyed by the water's own colour.
     let fresnel = min(0.02 + 0.98 * pow(1.0 - cos_v, 5.0), MOST_MIRROR);
-    let seen = mix(sky_along(r, up), GREY_SKY, 0.45);
+    let seen = mix(sky_along(r, up), GREY_SKY, 0.55);
     let sky = seen * lights.ambient_color.rgb * water.sky.w * view.exposure;
     colour = vec4<f32>(colour.rgb + sky * fresnel * mirror, 1.0);
     out.color = main_pass_post_lighting_processing(pbr_input, colour);
