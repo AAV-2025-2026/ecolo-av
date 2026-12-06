@@ -59,7 +59,8 @@ details.why code{white-space:pre-wrap}
 #views iframe{width:100%;height:100%;border:0;display:block;background:#000}
 .vbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 6px}
 .vbar select{font:inherit;font-size:15px;padding:3px 6px}
-.vgrid{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:1fr 1fr 220px;gap:6px;height:calc(100vh - 128px);min-height:560px}
+.vgrid{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:1fr 1fr 250px;gap:6px;height:calc(100vh - 116px);min-height:560px}
+main:has(#views.on){max-width:none}
 .slot{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
 .slot[hidden]{display:none}
 .slot .sh{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;background:var(--g1);border-bottom:1px solid var(--line)}
@@ -190,7 +191,7 @@ details.why code{white-space:pre-wrap}
     <option value="graph">INPUTS alone</option>
     <option value="all">one canvas, three views (as before)</option>
   </select></label>
-  <span class="note">Every window follows the car picked at the top. ⤢: full screen; ↗: alone in a new tab.</span></div>
+  <span class="note" title="The views in a browser (the screens in the browser, step 5): one app, run once for each window, each loading only what it draws; watch only, from /ws/car/&lt;id&gt;. Only with aav_web --views; built on a laptop with pixi run web-views.">Every window follows the car picked at the top. ⤢: full screen; ↗: alone in a new tab.</span></div>
   <div class="vgrid" id="vgrid">
     <div class="slot" id="slot-world" data-panel="world"><div class="sh"><b>WORLD</b><span>the campus, the cars, the plan; ride with a car or fly (top left), the time of day</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
       <div class="body"><iframe class="vframe" title="WORLD: the 3D world" data-panel="world"></iframe></div></div>
@@ -205,9 +206,6 @@ details.why code{white-space:pre-wrap}
     <div class="slot" id="slot-graph"><div class="sh"><b>INPUTS</b><span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent · 60 s</span><button class="full" title="Full screen">⤢</button></div>
       <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
   </div>
-  <p class="note">The views in a browser (the screens in the browser, step 5): one app, run once for each window, each
-  loading only what it draws; watch only, from <code>/ws/car/&lt;id&gt;</code>. Only with <code>aav_web --views</code>;
-  built on a laptop with <code>pixi run web-views</code>.</p>
 </section>
 </main>
 </div>
@@ -234,10 +232,27 @@ let layout = (() => {
 })();
 const frames = () => [...document.querySelectorAll("iframe.vframe")];
 const viewsAddress = panel => "/views/?panel=" + panel + (carId ? "&car=" + encodeURIComponent(carId) : "");
+// What follows the tab in the address (/#views&sun=12:00) goes to every window's own.
+const viewsHash = () => { const rest = location.hash.split("&").slice(1).join("&"); return rest ? "#" + rest : ""; };
 // Which slots show in a layout.
 function shown(slot) {
   if (layout === "components") return ["world", "debug", "map", "console", "graph"].includes(slot);
   return slot === layout;
+}
+// The first window downloads the app; the others start once its file is in the browser's
+// cache (three at once on a cold cache downloaded it three times: 6 Dec), or after 20 s.
+let leader = null;
+function startFrame(frame) {
+  const go = () => { if (!frame.getAttribute("src") && shown(frame.dataset.panel) && tab === "views") frame.src = viewsAddress(frame.dataset.panel) + viewsHash(); };
+  const lead = leader && leader.getAttribute("src") ? leader : null;
+  if (!lead) { leader = frame; go(); return; }
+  const begun = Date.now();
+  const wait = () => {
+    let done = false;
+    try { done = !!lead.contentWindow.aavDownloaded; } catch (e) { done = true; }
+    if (done || Date.now() - begun > 20000 || !lead.getAttribute("src")) go(); else setTimeout(wait, 200);
+  };
+  wait();
 }
 function placeViews() {
   $("layout").value = layout;
@@ -251,7 +266,7 @@ function placeViews() {
     // A window loads only while it shows on the open Views tab (its download and its
     // graphics card's memory); hidden, it is let go.
     if (on && tab === "views") {
-      if (!frame.getAttribute("src")) frame.src = viewsAddress(frame.dataset.panel);
+      if (!frame.getAttribute("src")) startFrame(frame);
     } else if (frame.getAttribute("src")) {
       frame.removeAttribute("src");
       frame.src = "about:blank";
@@ -294,7 +309,8 @@ function show(next) {
 }
 document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.dataset.tab));
 // A link to a tab: /#nodes opens the Nodes tab.
-if (document.getElementById(location.hash.slice(1))?.tagName === "SECTION") show(location.hash.slice(1));
+const hashTab = location.hash.slice(1).split("&")[0];
+if (document.getElementById(hashTab)?.tagName === "SECTION") show(hashTab);
 
 function header(s) {
   const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], STANDS: ["CAR ON STANDS", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
@@ -358,7 +374,7 @@ function plot(cv, lines, unit, fixed) {
   if (hi - lo < 1e-6) { lo -= 0.5; hi += 0.5; }
   const L = 46, R = 6, T = 6, B = 18, X = t => L + (t + 60) / 60 * (w - L - R), Y = v => T + (hi - v) / (hi - lo) * (h - T - B);
   x.strokeStyle = css("--line"); x.fillStyle = css("--muted"); x.font = "12px system-ui"; x.lineWidth = 1;
-  [lo, (lo + hi) / 2, hi].forEach(v => { x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.stroke(); x.fillText(v.toFixed(2), 2, Y(v) + 4); });
+  (h < 80 ? [lo, hi] : [lo, (lo + hi) / 2, hi]).forEach(v => { x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.stroke(); x.fillText(v.toFixed(2), 2, Y(v) + 4); });
   if (lo < 0 && hi > 0) { x.strokeStyle = css("--muted"); x.beginPath(); x.moveTo(L, Y(0)); x.lineTo(w - R, Y(0)); x.stroke(); }
   x.fillText("-60 s", L, h - 3); x.fillText("now", w - R - 24, h - 3); x.fillText(unit, L + 40, h - 3);
   lines.forEach(([pts, colour]) => {

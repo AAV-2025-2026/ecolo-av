@@ -125,6 +125,17 @@ impl Panel {
         self.draws_map()
     }
 
+    /// Its frames a second at most, if held down: the map (a picture from above) needs no
+    /// more than 30, and the instances of one page share the page's one main thread
+    /// (measured 6 Dec: three at 60 left the debug view at 41-45).
+    #[must_use]
+    pub fn frame_cap(self) -> Option<f64> {
+        match self {
+            Self::Map => Some(30.0),
+            Self::All | Self::World | Self::Debug => None,
+        }
+    }
+
     /// The layer whose chunks round the focus decide when its loading screen is done.
     #[must_use]
     pub fn loads(self) -> Layer {
@@ -184,6 +195,12 @@ mod tests {
             assert!(p.layers().is_subset(&all), "{p}");
         }
         assert!(!all.contains(&Layer::Ndt) && !all.contains(&Layer::Fine));
+    }
+
+    #[test]
+    fn only_the_map_is_held_to_30_frames() {
+        assert_eq!(Panel::Map.frame_cap(), Some(30.0));
+        assert!(Panel::World.frame_cap().is_none() && Panel::All.frame_cap().is_none());
     }
 
     #[test]

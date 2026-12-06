@@ -486,6 +486,8 @@ async function main() {
     return;
   }
   step("s-start");
+  // The Views tab starts its other windows now: the file is in the browser's cache.
+  window.aavDownloaded = gl;
   show(`Starting the app (${NAME[gl]}): getting it ready for this computer's graphics card...`, null,
     "Next: the campus (about 25 MB the first time, then kept).");
   say(`STARTING the views (${gl})`);

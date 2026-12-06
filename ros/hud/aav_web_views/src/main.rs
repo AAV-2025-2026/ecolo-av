@@ -315,6 +315,19 @@ fn main() {
     if panel.draws_map() {
         app.add_plugins(map::MapPlugin);
     }
+    // A window held to fewer frames (the map: 30), or `#fps=N` for any: the page's
+    // instances share its one main thread.
+    let cap = overlay::page_value("fps")
+        .and_then(|f| f.parse::<f64>().ok())
+        .filter(|f| (1.0..=240.0).contains(f))
+        .or(panel.frame_cap());
+    if let Some(fps) = cap {
+        let wait = std::time::Duration::from_secs_f64(1.0 / fps);
+        app.insert_resource(bevy::winit::WinitSettings {
+            focused_mode: bevy::winit::UpdateMode::reactive_low_power(wait),
+            unfocused_mode: bevy::winit::UpdateMode::reactive_low_power(wait),
+        });
+    }
     if !panel.draws_world() {
         // The campus's own count (scene.rs) is the world's: these say their map's.
         app.add_systems(Update, report_map);
@@ -447,6 +460,7 @@ fn attach_panel(
     switch: NonSend<AttachSwitch>,
     mut model: ResMut<Model>,
     mut was_attached: Local<bool>,
+    alone: Res<ThisPanel>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let mut wanted = switch.0.borrow_mut();
@@ -454,8 +468,13 @@ fn attach_panel(
         model.0.detached();
     }
     bevy_egui::egui::Window::new("attach")
-        // Above the night notice (index.html's #night, 32 px up, two lines).
-        .anchor(bevy_egui::egui::Align2::LEFT_BOTTOM, [8.0, -104.0])
+        // Above the night notice (index.html's #night, 32 px up, two lines); a window
+        // alone (the debug view) has no notice: lower, and folded at first.
+        .anchor(
+            bevy_egui::egui::Align2::LEFT_BOTTOM,
+            [8.0, if alone.0 == Panel::All { -104.0 } else { -32.0 }],
+        )
+        .default_open(alone.0 == Panel::All || wanted.attach)
         .resizable(false)
         .show(ctx, |ui| {
             let word = if wanted.attach { "DETACH" } else { "ATTACH" };
