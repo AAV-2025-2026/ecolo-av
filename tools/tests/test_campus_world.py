@@ -122,6 +122,72 @@ def test_kerbs_run_round_the_pavement_and_stay_on_the_map():
     assert abs(min(ys)) < 0.5 and abs(max(ys) - 10.0) < 0.5
 
 
+def test_a_kerb_round_a_curve_is_smooth_not_stepped():
+    # A round lot, 8 m across, on 0.25 m cells: its kerb is one smooth ring, not a stair.
+    grid = c.Grid((-20.0, -20.0, 20.0, 20.0))
+    circle = [(8.0 * math.cos(k * math.pi / 32), 8.0 * math.sin(k * math.pi / 32))
+              for k in range(64)]
+    grid.fill(circle + circle[:1], 1)
+    edges = c.pavement_edges(grid.free, grid)
+    assert len(edges) == 1
+    ring = c.open_ring(edges[0])
+    radii = [math.hypot(x, y) for x, y in ring]
+    assert max(abs(r - 8.0) for r in radii) < 0.2, 'on the lot edge'
+    turns = []
+    for a, b, d in zip(ring, ring[1:] + ring[:1], ring[2:] + ring[:2]):
+        h0 = math.atan2(b[1] - a[1], b[0] - a[0])
+        h1 = math.atan2(d[1] - b[1], d[0] - b[0])
+        turns.append(abs((h1 - h0 + math.pi) % (2.0 * math.pi) - math.pi))
+    assert max(turns) < math.radians(25.0), 'no step: every bend gentle'
+    # The grass is on the left: the lot is inside, so the ring runs clockwise.
+    assert c.signed_area(edges[0]) < 0.0
+
+
+def test_a_kerb_is_one_joined_profile_with_its_verge():
+    meshes = {name: c.Mesh() for name in ('kerb', 'grass', 'green')}
+    solids = c.Mesh()
+    # A square kerb, grass on its left (outside, running clockwise), verge 0.8 m.
+    ring = [(0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0), (0.0, 0.0)]
+    length = c.add_kerb(meshes, solids, ring, [0.8] * 5, lambda x, y: 'grass')
+    assert length == pytest.approx(40.0)
+    zs = [v[2] for v in meshes['kerb'].vertices]
+    assert max(zs) == pytest.approx(c.KERB_TOP_Z) and min(zs) == pytest.approx(c.UNDER_Z)
+    assert c.KERB_TOP_Z - c.ROAD_Z == pytest.approx(c.KERB_HEIGHT, abs=0.02)
+    # Its top is pairs of triangles (a, b, b'), (a, b', a') that share their ends.
+    v = meshes['kerb'].vertices
+    tops = [v[i:i + 6] for i in range(0, len(v) - 5, 3)
+            if all(p[2] == c.KERB_TOP_Z for p in v[i:i + 6])
+            and v[i] == v[i + 3] and v[i + 2] == v[i + 4]]
+    assert len(tops) == 4
+    starts = {(q[0][:2], q[5][:2]) for q in tops}
+    ends = {(q[1][:2], q[2][:2]) for q in tops}
+    assert starts == ends, 'each piece starts where the last ended: no gap, no step'
+    # The verge lies at the grass's height, 0.3 to 0.8 m out from the face.
+    gz = {p[2] for p in meshes['grass'].vertices}
+    assert gz == {c.GRASS_Z}
+    out = [max(-p[0], -p[1], p[0] - 10.0, p[1] - 10.0) for p in meshes['grass'].vertices]
+    assert min(out) == pytest.approx(c.KERB_TOP) and max(out) == pytest.approx(0.8)
+
+
+def test_specks_of_grass_in_a_road_are_paved_and_of_road_in_the_grass_grassed():
+    pavement = np.zeros((80, 80), dtype=np.uint8)
+    pavement[10:50, 10:50] = 1
+    pavement[20:24, 20:24] = 0      # 1 m² of grass in the road
+    pavement[30:42, 30:42] = 0      # 9 m²: an island, kept
+    pavement[60:64, 60:64] = 1      # 1 m² of road in the grass
+    drawn = c.without_specks(pavement, 0.25)
+    assert drawn[21, 21] == 1 and drawn[35, 35] == 0 and drawn[61, 61] == 0
+    assert drawn[15, 15] == 1 and drawn[5, 5] == 0
+    assert pavement[21, 21] == 0, 'the grid itself is left as it is'
+
+
+def test_a_verge_stops_halfway_across_a_narrow_island():
+    room = (lambda x, y: min(abs(y), abs(1.0 - y)))     # an island 1 m wide, y 0 to 1
+    widths = c.verge_widths([(0.0, 0.0), (5.0, 0.0)], [(0.0, 1.0), (0.0, 1.0)], room,
+                            lambda x, y: 0.0 < y < 1.0)
+    assert all(0.45 <= w <= 0.55 for w in widths)
+
+
 def test_a_path_stops_at_the_road_it_crosses():
     grid = c.Grid((-20.0, -20.0, 30.0, 30.0))
     grid.fill(SQUARE, 1)

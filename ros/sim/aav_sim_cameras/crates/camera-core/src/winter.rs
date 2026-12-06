@@ -305,53 +305,75 @@ fn cone_radius(crown: &Crown, z: f64) -> f64 {
 }
 
 /// Snow banks along kerbs (triangles, three corners each, in the same frame as
-/// `positions`, z up): each kerb top's rectangle (a face looking up, from a kerb mesh of
-/// rectangles in two triangles, as `tools/campus_world.py` writes them) carries a ridge
-/// [`BANK_HALF_WIDTH`] each side of its middle, from the road's level over the kerb and
-/// down into the grass. Its height wanders smoothly along the street, so banks meet where
-/// rectangles meet.
+/// `positions`, z up). A kerb's top, as `tools/campus_world.py` writes it, is a run of
+/// quads, each two triangles `(a, b, b')` then `(a, b', a')` looking up, the front `a b`
+/// and the back `a' b'` on its left; neighbours share their ends, mitred round a bend. Each
+/// carries a ridge [`BANK_HALF_WIDTH`] each side of its middle, from the road's level over
+/// the kerb and down into the grass, its ends across the kerb along the shared ends: so a
+/// street's bank is one smooth ridge with no step where quads meet (Ben, 5 Dec: the banks
+/// were blocky), capped only where the kerb ends. Its height wanders smoothly along the
+/// street. A top of lone right-angled triangles (an older world's rectangles) still gets
+/// one bank each.
 #[must_use]
 pub fn snow_banks(positions: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    let tris = positions.as_chunks::<3>().0;
+    let mut tops = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    positions
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .filter_map(|&tri| kerb_top(tri))
-        .filter(|r| seen.insert(r.key()))
-        .flat_map(|r| r.bank())
+    let mut i = 0;
+    while i < tris.len() {
+        if let Some(top) = tris.get(i + 1).and_then(|next| kerb_quad(tris[i], *next)) {
+            tops.push(top);
+            i += 2;
+            continue;
+        }
+        if let Some(top) = kerb_top(tris[i]).filter(|t| seen.insert(t.key())) {
+            tops.push(top);
+        }
+        i += 1;
+    }
+    // Where two tops share an end, the ridge runs on: no cap there.
+    let mut ends: std::collections::HashMap<[i64; 2], u32> = std::collections::HashMap::new();
+    for top in &tops {
+        *ends.entry(end_key(top.a)).or_default() += 1;
+        *ends.entry(end_key(top.b)).or_default() += 1;
+    }
+    let open = |p: [f64; 2]| ends.get(&end_key(p)).is_none_or(|n| *n < 2);
+    tops.iter()
+        .flat_map(|t| t.bank(open(t.a), open(t.b)))
         .collect()
 }
 
-/// A kerb top's rectangle: its two ends' middles, its top, its width.
+fn end_key(p: [f64; 2]) -> [i64; 2] {
+    p.map(|v| (v * 100.0).round() as i64)
+}
+
+/// A kerb top's piece: its two ends' middles, the way across the kerb at each (unit, to
+/// the back), its top.
 #[derive(Clone, Copy, Debug)]
 struct Top {
     a: [f64; 2],
     b: [f64; 2],
+    across_a: [f64; 2],
+    across_b: [f64; 2],
     z: f64,
 }
 
 impl Top {
     fn key(&self) -> [i64; 4] {
-        let q = |v: f64| (v * 100.0).round() as i64;
-        let (a, b) = if (q(self.a[0]), q(self.a[1])) <= (q(self.b[0]), q(self.b[1])) {
-            (self.a, self.b)
-        } else {
-            (self.b, self.a)
-        };
-        [q(a[0]), q(a[1]), q(b[0]), q(b[1])]
+        let (a, b) = (end_key(self.a), end_key(self.b));
+        let (a, b) = if a <= b { (a, b) } else { (b, a) };
+        [a[0], a[1], b[0], b[1]]
     }
 
-    /// The ridge's triangles: five points across, a cap at each end.
-    fn bank(&self) -> Vec<[f32; 3]> {
+    /// The ridge's triangles: five points across each end, a cap at each open end.
+    fn bank(&self, cap_a: bool, cap_b: bool) -> Vec<[f32; 3]> {
         let (a, b) = (self.a, self.b);
         let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
         if length < 1e-3 {
             return Vec::new();
         }
-        let n = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
         let w = BANK_HALF_WIDTH;
-        let section = |p: [f64; 2]| {
+        let section = |p: [f64; 2], n: [f64; 2]| {
             let peak = self.z + bank_height(p);
             [
                 (-w, 0.0),
@@ -368,14 +390,18 @@ impl Top {
                 ]
             })
         };
-        let (s0, s1) = (section(a), section(b));
+        let (s0, s1) = (section(a, self.across_a), section(b, self.across_b));
         let mut out = Vec::with_capacity(3 * (8 + 6));
         for k in 0..4 {
             out.extend([s0[k + 1], s0[k], s1[k], s0[k + 1], s1[k], s1[k + 1]]);
         }
         for k in 1..4 {
-            out.extend([s0[0], s0[k], s0[k + 1]]);
-            out.extend([s1[0], s1[k + 1], s1[k]]);
+            if cap_a {
+                out.extend([s0[0], s0[k], s0[k + 1]]);
+            }
+            if cap_b {
+                out.extend([s1[0], s1[k + 1], s1[k]]);
+            }
         }
         out
     }
@@ -384,6 +410,37 @@ impl Top {
 /// m a bank stands above its kerb's top at a place: 0.07 to 0.23, smoothly varying.
 fn bank_height(p: [f64; 2]) -> f64 {
     0.15 + 0.04 * (p[0] * 0.7 + p[1] * 0.3).sin() + 0.04 * (p[1] * 0.9 - p[0] * 0.4).sin()
+}
+
+/// Whether a triangle looks up (a kerb's top, not its face or its chamfer).
+fn looks_up(p: &[[f64; 3]; 3]) -> bool {
+    unit(cross(sub(p[1], p[0]), sub(p[2], p[0])))[2] > 0.95
+}
+
+/// A kerb top's quad from its two triangles `(a, b, b')`, `(a, b', a')`, both looking up.
+fn kerb_quad(first: [[f32; 3]; 3], second: [[f32; 3]; 3]) -> Option<Top> {
+    let p = first.map(|q| q.map(f64::from));
+    let q = second.map(|q| q.map(f64::from));
+    if first[0] != second[0] || first[2] != second[1] || !looks_up(&p) || !looks_up(&q) {
+        return None;
+    }
+    let (a, b, b_back, a_back) = (p[0], p[1], p[2], q[2]);
+    let middle = |f: [f64; 3], k: [f64; 3]| [(f[0] + k[0]) / 2.0, (f[1] + k[1]) / 2.0];
+    let across = |f: [f64; 3], k: [f64; 3]| {
+        let d = [k[0] - f[0], k[1] - f[1]];
+        let l = d[0].hypot(d[1]);
+        (l > 1e-6).then(|| [d[0] / l, d[1] / l])
+    };
+    Some(Top {
+        a: middle(a, a_back),
+        b: middle(b, b_back),
+        across_a: across(a, a_back)?,
+        across_b: across(b, b_back)?,
+        z: [a, b, b_back, a_back]
+            .iter()
+            .map(|c| c[2])
+            .fold(f64::MIN, f64::max),
+    })
 }
 
 /// A kerb top's rectangle from one of its two triangles: the corner with the right angle
@@ -404,9 +461,13 @@ fn kerb_top([a, b, c]: [[f32; 3]; 3]) -> Option<Top> {
         // Along the longer side, through the middle of the shorter.
         let (along, across) = if le >= lf { (e, f) } else { (f, e) };
         let start = [0, 1, 2].map(|j| o[j] + across[j] / 2.0);
+        let l = along[0].hypot(along[1]);
+        let n = [-along[1] / l, along[0] / l];
         Some(Top {
             a: [start[0], start[1]],
             b: [start[0] + along[0], start[1] + along[1]],
+            across_a: n,
+            across_b: n,
             z: p.iter().map(|q| q[2]).fold(f64::MIN, f64::max),
         })
     })
@@ -548,5 +609,32 @@ mod tests {
         assert!((f64::from(across) - BANK_HALF_WIDTH).abs() < 1e-3);
         // A kerb's side (a wall) carries none.
         assert!(snow_banks(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.3]]).is_empty());
+    }
+
+    #[test]
+    fn a_kerb_round_a_bend_carries_one_joined_bank() {
+        // Two top quads meeting at a mitred end, (5, 0) to (5.12, 0.29), turning left.
+        let z = 0.306f32;
+        let (a, b, b2, a2) = ([0.0, 0.0, z], [5.0, 0.0, z], [5.12, 0.29, z], [0.0, 0.3, z]);
+        let (c, c2) = ([9.0, 4.0, z], [8.79, 4.21, z]);
+        let banks = snow_banks(&[a, b, b2, a, b2, a2, b, c, c2, b, c2, b2]);
+        assert_eq!(
+            banks.len(),
+            3 * (2 * 8 + 2 * 3),
+            "two pieces, capped at the ends only"
+        );
+        // The shared end's five points are the very same in both ridges (the first
+        // piece: 8 triangles, then its cap at its open start; then the second).
+        let mid = [(b[0] + b2[0]) / 2.0, (b[1] + b2[1]) / 2.0];
+        let at_mid = banks
+            .iter()
+            .filter(|p| (p[0] - mid[0]).abs() < 0.5 && (p[1] - mid[1]).abs() < 0.5)
+            .count();
+        assert!(at_mid > 0);
+        let first: std::collections::HashSet<[u32; 3]> =
+            banks[..24].iter().map(|p| p.map(f32::to_bits)).collect();
+        let second: std::collections::HashSet<[u32; 3]> =
+            banks[33..57].iter().map(|p| p.map(f32::to_bits)).collect();
+        assert_eq!(first.intersection(&second).count(), 5);
     }
 }

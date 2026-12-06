@@ -99,6 +99,18 @@ Other roads have none.
 **The shape (Ben, 5 Nov):** everything that isn't pavement is a foot up, held in by a concrete
 kerb, with grass on top.
 
+**The kerbs (6 Dec):** Ben's screenshots showed stepped, blocky kerbs and snow banks. Now:
+
+| Part | How |
+|---|---|
+| the line | the pavement's 0.25 m cells smoothed along the edge (0.6 m), then straightened to 3 cm: one smooth curve round a bend |
+| the kerb | one joined profile: a face 0.30 m high with a 4 cm chamfer, a top 0.30 m wide; each piece shares its ends with the next |
+| the verge | the grass's own picture, 0.3 to 0.9 m behind the face (half way across a narrow island); the grass's square cells stop short of it, under it |
+| specks | a patch of grass in a road under 4 m² is paved (no kerbed mound in the street); a speck of pavement in the grass grassed. Drawn only: the costmap keeps its own |
+| the snow banks | one smooth ridge along each kerb, capped only where the kerb ends (`camera_core::winter::snow_banks`) |
+
+Its height stays a foot (Ben, 5 Nov: "the lidar should be able to see the curb").
+
 **One costmap, no segments.** It works on a Mac: only roads and lots are free. Gazebo (then) held
 real time (0.98-1.01). Nav2's planner loop ran at about 8 Hz, not the 20 Hz it wanted, and warned
 about it in the console. Paths and grass are blocked: the car stays on roads and lots.

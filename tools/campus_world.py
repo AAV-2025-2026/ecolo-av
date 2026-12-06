@@ -82,7 +82,16 @@ NDT_OUT = ROOT / 'maps' / 'ndt' / 'campus'
 
 CELL = 0.25            # m: one cell of Nav2's map, the same as the test lot's
 KERB_HEIGHT = 0.30     # m: "foot tall" (Ben, 5 Nov)
-KERB_TOP = 0.30        # m wide on top: it also hides the grass's 0.25 m steps along its edge
+KERB_TOP = 0.30        # m wide on top, from its face back into the grass
+KERB_CHAMFER = 0.04    # m: the face's top edge cut at 45 degrees, as a cast kerb's
+KERB_SMOOTH = 0.6      # m: the pavement's 0.25 m cells smoothed along the edge, so a kerb
+KERB_TOLERANCE = 0.03  # runs on in one smooth line round a bend, then straightened to this
+# The verge: a strip of the grass's own picture laid behind the kerb, out to VERGE_REACH
+# from its face (less where the grass is narrower: it stops halfway across), so the grass's
+# square cells never meet the kerb; the cells nearer the pavement than GRASS_CLEAR go.
+VERGE_REACH = 0.9      # m
+GRASS_CLEAR = 0.45     # m
+SPECK = 4.0            # m²: a patch of grass or pavement smaller is the other's (drawn only)
 NDT_SPACING = 0.33     # m between the guessed map's points: 9 to a square metre of wall
 NDT_FLOOR = 0.45       # m: above the grass (aav_sim_models worlds.CAMPUS_NDT_FLOOR)
 NDT_CEILING = 16.0     # m: the lidar's top beam (15 degrees) reaches about this at its 45 m
@@ -403,33 +412,51 @@ def straighten(points, tolerance=0.02):
     return [tuple(map(float, p)) for p in fewer]
 
 
-def offset_line(points, d):
+def mitre_vectors(pts, closed=False):
     """
-    Return a line moved d metres to its left (right if d < 0), corner by corner.
+    Return each corner's way to its left, as a mitre.
 
-    Each corner moves along the mean of its two segments' left normals, scaled so both
-    segments stay d away (a mitre), at most 3 d at a sharp bend.
+    Scaled so a point d along it is d from both its segments (at most 3 d at a sharp
+    bend). closed: the last corner joins the first.
     """
-    pts = [p for i, p in enumerate(points) if i == 0 or math.dist(p, points[i - 1]) > 1e-6]
-    if len(pts) < 2:
-        return list(pts)
-
     def normal(a, b):
         length = math.dist(a, b)
         return (-(b[1] - a[1]) / length, (b[0] - a[0]) / length)
 
-    normals = [normal(a, b) for a, b in zip(pts, pts[1:])]
+    ends = pts + pts[:1] if closed else pts
+    normals = [normal(a, b) for a, b in zip(ends, ends[1:])]
     out = []
-    for i, p in enumerate(pts):
-        before, after = normals[max(i - 1, 0)], normals[min(i, len(normals) - 1)]
+    for i in range(len(pts)):
+        if closed:
+            before, after = normals[i - 1], normals[i]
+        else:
+            before, after = normals[max(i - 1, 0)], normals[min(i, len(normals) - 1)]
         mx, my = before[0] + after[0], before[1] + after[1]
         length = math.hypot(mx, my)
         if length < 1e-6:          # a turn right back: keep the segment's own normal
             mx, my, length = before[0], before[1], 1.0
         mx, my = mx / length, my / length
         scale = min(1.0 / max(mx * after[0] + my * after[1], 1e-6), 3.0)
-        out.append((p[0] + mx * d * scale, p[1] + my * d * scale))
+        out.append((mx * scale, my * scale))
     return out
+
+
+def offset_line(points, d, closed=False):
+    """
+    Return a line moved d metres to its left (right if d < 0), corner by corner.
+
+    Each corner moves along the mean of its two segments' left normals, scaled so both
+    segments stay d away (a mitre), at most 3 d at a sharp bend. closed: a ring, given
+    without its last point again, so its first corner is mitred too.
+    """
+    pts = [p for i, p in enumerate(points) if i == 0 or math.dist(p, points[i - 1]) > 1e-6]
+    if closed:
+        while len(pts) > 1 and math.dist(pts[0], pts[-1]) <= 1e-6:
+            pts.pop()
+    if len(pts) < 2:
+        return list(pts)
+    return [(p[0] + mx * d, p[1] + my * d)
+            for p, (mx, my) in zip(pts, mitre_vectors(pts, closed))]
 
 
 def edge_lines(points, width):
@@ -547,19 +574,171 @@ def raised_ground(mesh, surface, value, grid, z, tile):
         mesh.flat([(west, bottom), (east, bottom), (east, top), (west, top)], z, tile)
 
 
-def pavement_edges(pavement, grid, tolerance=1.0):
-    """Return the edges of the pavement as closed lines, in metres: where the kerbs go."""
-    found, _ = cv2.findContours(pavement, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+def pavement_edges(pavement, grid, smooth=KERB_SMOOTH, tolerance=KERB_TOLERANCE):
+    """
+    Return the edges of the pavement as closed lines, in metres: where the kerbs' faces go.
+
+    Each runs with the grass on its left. The cells' steps are smoothed away along the edge
+    (a Gaussian of `smooth` metres, round the ring), the line moved out half a cell to the
+    cells' own edge, then straightened to within `tolerance`: a bend is one smooth curve,
+    not a stair of 0.25 m steps (Ben's screenshots, 5 Dec).
+    """
+    found, _ = cv2.findContours(pavement, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     edges = []
     for contour in found:
-        if len(contour) < 3:
+        cells = contour.reshape(-1, 2).astype(np.float64)
+        if len(cells) < 4:
             continue
-        fewer = cv2.approxPolyDP(contour, tolerance, True).reshape(-1, 2)
-        points = [(grid.west + float(col) * grid.cell,
-                   grid.south + (grid.height - 1 - float(row)) * grid.cell)
-                  for col, row in fewer]
+        ring = np.stack([grid.west + cells[:, 0] * grid.cell,
+                         grid.south + (grid.height - 1 - cells[:, 1]) * grid.cell], axis=1)
+        ring = smooth_ring(ring, smooth / grid.cell)
+        points = [(float(x), float(y)) for x, y in ring]
+        if not grass_on_left(points, pavement, grid):
+            points.reverse()
+        points = offset_line(points, grid.cell / 2.0, closed=True)
+        fewer = cv2.approxPolyDP(np.asarray(points, dtype=np.float32).reshape(-1, 1, 2),
+                                 tolerance, True).reshape(-1, 2)
+        if len(fewer) < 3:
+            continue
+        points = [(float(x), float(y)) for x, y in fewer]
         edges.append(points + points[:1])
     return edges
+
+
+def smooth_ring(ring, sigma):
+    """Return a closed ring's points (N x 2) smoothed by a Gaussian `sigma` points wide."""
+    n = len(ring)
+    reach = min(int(math.ceil(3.0 * sigma)), (n - 1) // 2)
+    if sigma <= 0.0 or reach < 1:
+        return ring
+    k = np.arange(-reach, reach + 1, dtype=np.float64)
+    weights = np.exp(-0.5 * (k / sigma) ** 2)
+    weights /= weights.sum()
+    wrapped = np.concatenate([ring[-reach:], ring, ring[:reach]])
+    return np.stack([np.convolve(wrapped[:, j], weights, mode='valid') for j in (0, 1)],
+                    axis=1)
+
+
+def without_specks(pavement, cell, smallest=SPECK):
+    """
+    Return the pavement to draw, without specks.
+
+    A patch of grass in it under `smallest` m² is paved, and a patch of pavement in the
+    grass that small grassed (a road's ragged corner left a kerbed mound of snow in the
+    street, 5 Dec). Nav2's grid keeps its own.
+    """
+    out = pavement.copy()
+    for value, other in ((0, 1), (1, 0)):
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+            (out == value).astype(np.uint8), connectivity=4)
+        small = stats[:, cv2.CC_STAT_AREA] * cell * cell < smallest
+        small[0] = False                      # the label of everything else
+        if count > 1 and small.any():
+            out[small[labels]] = other
+    return out
+
+
+def cell_at(grid, x, y):
+    """Return the (row, col) of the cell under a point (pixels()' rounding), or None."""
+    col = int(round((x - grid.west) / grid.cell))
+    row = int(round(grid.height - 1 - (y - grid.south) / grid.cell))
+    if 0 <= col < grid.width and 0 <= row < grid.height:
+        return row, col
+    return None
+
+
+def grass_on_left(points, pavement, grid, look=0.4):
+    """Return True if more of a line's left side than its right is off the pavement."""
+    votes = 0
+    for a, b in zip(points, points[1:] + points[:1]):
+        length = math.dist(a, b)
+        if length < 1e-6:
+            continue
+        mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+        nx, ny = -(b[1] - a[1]) / length * look, (b[0] - a[0]) / length * look
+        for side, sign in ((cell_at(grid, mx + nx, my + ny), 1),
+                           (cell_at(grid, mx - nx, my - ny), -1)):
+            if side is not None:
+                votes += sign if pavement[side] == 0 else -sign
+    return votes >= 0
+
+
+def verge_widths(points, mitres, room, grassy, step=0.05):
+    """
+    Return how far each kerb corner's verge reaches from the kerb's face (m).
+
+    room(x, y): metres from the pavement; grassy(x, y): grass or green there. A verge runs
+    out to VERGE_REACH along the corner's mitre, stopping where the grass ends or the room
+    starts to shrink (past the middle of a narrow island: the other side's verge has it).
+    """
+    widths = []
+    for (x, y), (mx, my) in zip(points, mitres):
+        reach, last = KERB_TOP, room(x + mx * KERB_TOP, y + my * KERB_TOP)
+        t = KERB_TOP + step
+        while t <= VERGE_REACH + 1e-9:
+            qx, qy = x + mx * t, y + my * t
+            here = room(qx, qy)
+            if not grassy(qx, qy) or here < last - 0.03:
+                break
+            reach, last = t, here
+            t += step
+        widths.append(reach)
+    return widths
+
+
+def add_kerb(meshes, solids, points, verge=None, surface_at=None):
+    """
+    Add one kerb along a line whose grass is on its left: a smooth continuous profile.
+
+    Its face from under the pavement up to a 45 degree chamfer, KERB_HEIGHT high, then its
+    top KERB_TOP wide; behind it the verge (`verge`: each corner's reach from the face,
+    `surface_at(x, y)`: the mesh it joins, 'grass' or 'green', or None). Each piece shares
+    its corners with the next, mitred, so a curve and a corner join with no step or gap.
+    The top is written as quads, two triangles each, (a, b, b') then (a, b', a') with the
+    back on the left: camera_core::winter::snow_banks reads them so.
+    """
+    closed = len(points) > 2 and points[0] == points[-1]
+    pts = open_ring(points) if closed else list(points)
+    pts = [p for i, p in enumerate(pts) if i == 0 or math.dist(p, pts[i - 1]) > 1e-4]
+    if len(pts) < 2:
+        return 0.0
+    mitres = mitre_vectors(pts, closed)
+    at = (lambda d, i: (pts[i][0] + mitres[i][0] * d, pts[i][1] + mitres[i][1] * d))
+    pairs = list(zip(range(len(pts)), list(range(1, len(pts))) + ([0] if closed else [])))
+    lip = KERB_TOP_Z - KERB_CHAMFER
+    kerb = meshes['kerb']
+    along, length = 0.0, 0.0
+    for i, j in pairs:
+        a, b = pts[i], pts[j]
+        seg = math.dist(a, b)
+        kerb.wall(a, b, UNDER_Z, lip, along, (4.0, 4.0))
+        a_in, b_in = at(KERB_CHAMFER, i), at(KERB_CHAMFER, j)
+        a_back, b_back = at(KERB_TOP, i), at(KERB_TOP, j)
+        uv = (lambda p, tile=4.0: (p[0] / tile, p[1] / tile))
+        kerb.triangle((*a, lip), (*b, lip), (*b_in, KERB_TOP_Z), uv(a), uv(b), uv(b_in))
+        kerb.triangle((*a, lip), (*b_in, KERB_TOP_Z), (*a_in, KERB_TOP_Z),
+                      uv(a), uv(b_in), uv(a_in))
+        kerb.triangle((*a_in, KERB_TOP_Z), (*b_in, KERB_TOP_Z), (*b_back, KERB_TOP_Z),
+                      uv(a_in), uv(b_in), uv(b_back))
+        kerb.triangle((*a_in, KERB_TOP_Z), (*b_back, KERB_TOP_Z), (*a_back, KERB_TOP_Z),
+                      uv(a_in), uv(b_back), uv(a_back))
+        solids.prism_walls([a, b, b_back, a_back, a], 0.0, KERB_HEIGHT)
+        if verge is not None and surface_at is not None \
+                and min(verge[i], verge[j]) > KERB_TOP + 1e-6:
+            a_far, b_far = at(verge[i], i), at(verge[j], j)
+            d = (KERB_TOP + min(verge[i], verge[j])) / 2.0
+            name = surface_at((at(d, i)[0] + at(d, j)[0]) / 2.0,
+                              (at(d, i)[1] + at(d, j)[1]) / 2.0)
+            if name:
+                ground = meshes[name]
+                g = (lambda p: (p[0] / 6.0, p[1] / 6.0))
+                ground.triangle((*a_back, GRASS_Z), (*b_back, GRASS_Z), (*b_far, GRASS_Z),
+                                g(a_back), g(b_back), g(b_far))
+                ground.triangle((*a_back, GRASS_Z), (*b_far, GRASS_Z), (*a_far, GRASS_Z),
+                                g(a_back), g(b_far), g(a_far))
+        along += seg
+        length += seg
+    return length
 
 
 def off_pavement(points, grid, step=1.0):
@@ -1216,24 +1395,9 @@ def build(campus, box, looks=None):
         grid.fill(ring, 0)
         report['islands'] += 1
 
-    # A kerb along every edge of the pavement, then the raised ground behind it.
-    pavement = grid.free.copy()
-    edges = pavement_edges(pavement, grid)
-    edges += [line.points for line in campus.lines if line.tags.get('barrier') == 'kerb'
-              and any(in_box(p, box) for p in line.points)]
-    for points in edges:
-        points = straighten(points)
-        for shape in strip_quads(points, KERB_TOP, corners=False):
-            meshes['kerb'].flat(shape, KERB_TOP_Z, tile=4.0)
-            solids.prism_walls(shape + shape[:1], 0.0, KERB_HEIGHT)
-        for a, b in zip(points, points[1:]):
-            meshes['kerb'].wall(a, b, ROAD_Z, KERB_TOP_Z, 0.0, (4.0, 4.0))
-            meshes['kerb'].wall(b, a, ROAD_Z, KERB_TOP_Z, 0.0, (4.0, 4.0))
-        report['kerbs_m'] += sum(math.dist(a, b) for a, b in zip(points, points[1:]))
-        grid.line(points, 0)
-
     # What's on the raised ground. Painted on a grid, not laid on top: a park's outline takes
     # in the roads through it, and a road must stay a hole in the grass.
+    pavement = without_specks(grid.free, grid.cell)
     surface = np.full(pavement.shape, GRASS, dtype=np.uint8)
     for area in by_kind['green'] + by_kind['wood']:
         cv2.fillPoly(surface, [grid.pixels(open_ring(simplify(area.ring)))], GREEN_AREA)
@@ -1244,8 +1408,42 @@ def build(campus, box, looks=None):
     report['water'] = len(by_kind['water'])
     surface[water > 0] = WATER_AREA
     surface[pavement > 0] = PAVEMENT
-    raised_ground(meshes['grass'], surface, GRASS, grid, GRASS_Z, 6.0)
-    raised_ground(meshes['green'], surface, GREEN_AREA, grid, GRASS_Z, 6.0)
+
+    # A kerb along every edge of the pavement, one smooth line each, its verge behind it;
+    # the grass's square cells stop short of it, under the verge.
+    room_m = cv2.distanceTransform((pavement == 0).astype(np.uint8), cv2.DIST_L2, 5)
+    room_m *= grid.cell
+    names = {GRASS: 'grass', GREEN_AREA: 'green'}
+
+    def room(x, y):
+        at = cell_at(grid, x, y)
+        return float(room_m[at]) if at else 0.0
+
+    def surface_at(x, y):
+        at = cell_at(grid, x, y)
+        return names.get(int(surface[at])) if at else None
+
+    edges = pavement_edges(pavement, grid)
+    for line in campus.lines:
+        if line.tags.get('barrier') == 'kerb' and any(in_box(p, box) for p in line.points):
+            points = straighten(line.points)
+            edges.append(points if grass_on_left(points, pavement, grid) else points[::-1])
+    for points in edges:
+        closed = len(points) > 2 and points[0] == points[-1]
+        pts = open_ring(points) if closed else list(points)
+        pts = [p for i, p in enumerate(pts) if i == 0 or math.dist(p, pts[i - 1]) > 1e-4]
+        if len(pts) < 2:
+            continue
+        verge = verge_widths(pts, mitre_vectors(pts, closed), room,
+                             lambda x, y: surface_at(x, y) is not None)
+        if closed:
+            pts, verge = pts + pts[:1], verge + verge[:1]
+        report['kerbs_m'] += add_kerb(meshes, solids, pts, verge, surface_at)
+        grid.line(points, 0)
+    drawn = surface.copy()
+    drawn[(room_m < GRASS_CLEAR) & (surface != WATER_AREA)] = PAVEMENT
+    raised_ground(meshes['grass'], drawn, GRASS, grid, GRASS_Z, 6.0)
+    raised_ground(meshes['green'], drawn, GREEN_AREA, grid, GRASS_Z, 6.0)
     inside = (lambda x, y: in_box((x, y), box))
     add_banks(meshes['bank'], bank_lines(water, grid, inside, 0.5), GRASS_Z)
     wood_trees = []
