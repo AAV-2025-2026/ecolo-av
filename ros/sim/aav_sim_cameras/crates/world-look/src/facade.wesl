@@ -15,7 +15,8 @@ import bevy_pbr::render::{
 struct Facade {
     /// The sky's colour (linear, its brightest 1); w: how bright its reflection is.
     sky: vec4<f32>,
-    /// x: 1 if the glass takes the tint (a glass curtain wall), else 0.
+    /// x: 1 if the glass takes the tint (a glass curtain wall), else 0. y: the share of
+    /// windows lit (0 by day). z: a lit window's brightness on the screen (linear).
     look: vec4<f32>,
 }
 
@@ -27,6 +28,13 @@ fn sky_along(r: vec3<f32>) -> vec3<f32> {
     let height = clamp(r.y, 0.0, 1.0);
     let horizon = mix(facade.sky.rgb, vec3<f32>(1.0), 0.3);
     return mix(horizon, facade.sky.rgb, sqrt(height));
+}
+
+/// A number from 0 to 1 for a window: the same every frame and every run.
+fn window_hash(p: vec3<f32>) -> f32 {
+    var q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yxz + 33.33);
+    return fract((q.x + q.y) * q.z);
 }
 
 @fragment
@@ -59,6 +67,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let fresnel = 0.04 + 0.96 * pow(1.0 - cos_v, 5.0);
     let sky = sky_along(r) * lights.ambient_color.rgb * facade.sky.w * view.exposure;
     colour = vec4<f32>(colour.rgb + sky * fresnel * glass, 1.0);
+    // After dark a share of the windows is lit: each window its own (a picture is four 3 m
+    // bays and three floors: its cell in the picture's repeat), each building its own
+    // (its tint), warm, or now and then an office's cooler white.
+@if(VERTEX_UVS_A) {
+    if (facade.look.y > 0.0 && glass > 0.5) {
+        let uv = pbr_input.material.uv_transform * vec3<f32>(in.uv, 1.0);
+        let cell = vec3<f32>(floor(uv.x * 4.0), floor(uv.y * 3.0), dot(tint, vec3<f32>(97.0, 57.0, 31.0)));
+        let pick = window_hash(cell + vec3<f32>(17.0, 3.0, 0.0));
+        if (pick < facade.look.y) {
+            let shade = window_hash(cell);
+            let warm = mix(vec3<f32>(1.0, 0.72, 0.42), vec3<f32>(0.85, 0.9, 1.0), step(0.75, shade));
+            colour = vec4<f32>(colour.rgb + warm * facade.look.z * (0.7 + 0.6 * shade) * glass, 1.0);
+        }
+    }
+}
     out.color = main_pass_post_lighting_processing(pbr_input, colour);
     return out;
 }

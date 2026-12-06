@@ -7,7 +7,8 @@
 //! | [`Lamp`], [`read`] | a lamp's foot, height, arm; a chunk's file | a post, an arm, a head |
 //! | [`on_share`] | on from the sun 1 degree under the horizon, whole by 3 under | the head's glow, the pool of light, the lights |
 //! | [`nearest`] | the `n` lamps nearest the eye | real spot lights (WebGPU); the rest glow and a pool |
-//! | [`head`], [`pool_radius`] | where its light comes from, how far its pool reaches | |
+//! | [`Lamp::head`], [`pool_radius`] | where its light comes from, how far its pool reaches | |
+//! | [`lit_windows`] | the share of the buildings' windows lit at an hour (after dark) | `world-look` `facade`'s `Windows` |
 //!
 //! Drawn only: no body, so neither the lidar nor NDT's map sees a lamp. Map frame, metres
 //! and radians (REP-103).
@@ -129,6 +130,31 @@ pub fn nearest<'a>(
     near.into_iter().take(n).map(|(_, l)| l).collect()
 }
 
+/// The share of the campus's windows lit at `hours` (Ottawa's clock, 0 to 24), once it is
+/// dark (times [`on_share`]): most in the evening, while classes and the library run
+/// (17:00 to 22:00), fewer after 23:00, a few all night (corridors, labs), more again from
+/// 06:00. A guess, not a count.
+#[must_use]
+pub fn lit_windows(hours: f64) -> f32 {
+    let h = hours.rem_euclid(24.0);
+    // (hour, share): straight lines between.
+    const AT: [(f64, f64); 7] = [
+        (0.0, 0.14),
+        (5.5, 0.1),
+        (7.5, 0.3),
+        (16.0, 0.45),
+        (21.5, 0.45),
+        (23.0, 0.25),
+        (24.0, 0.14),
+    ];
+    AT.windows(2)
+        .find(|w| h >= w[0].0 && h <= w[1].0)
+        .map_or(0.14, |w| {
+            let span = (w[1].0 - w[0].0).max(1e-9);
+            w[0].1 + (w[1].1 - w[0].1) * (h - w[0].0) / span
+        }) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +216,18 @@ mod tests {
         assert!(at(-2.0) > 0.3 && at(-2.0) < 0.7);
         assert_eq!(at(-3.0), 1.0);
         assert_eq!(at(-30.0), 1.0);
+    }
+
+    #[test]
+    fn more_windows_lit_in_the_evening_than_after_23() {
+        let evening = lit_windows(19.0);
+        assert!((evening - 0.45).abs() < 1e-6);
+        assert!(lit_windows(23.5) < evening && lit_windows(23.5) > lit_windows(3.0));
+        assert!(lit_windows(2.0) > 0.0);
+        assert!(lit_windows(8.0) > lit_windows(3.0));
+        // The clock wraps.
+        assert!((lit_windows(43.0) - evening).abs() < 1e-6);
+        assert!((lit_windows(-5.0) - evening).abs() < 1e-6);
     }
 
     #[test]

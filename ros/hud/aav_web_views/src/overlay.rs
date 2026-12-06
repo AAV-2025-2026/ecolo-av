@@ -373,6 +373,17 @@ impl SunChoice {
         set_page_hash("sun", self.text.as_deref());
     }
 
+    /// Ottawa's clock for this choice, hours after midnight (the windows lit).
+    #[must_use]
+    pub fn clock_hours(&self) -> f64 {
+        let unix = self
+            .text
+            .as_deref()
+            .and_then(|t| SunTime::parse_at(t, unix_now()).ok())
+            .map_or_else(unix_now, |t| t.unix_seconds());
+        camera_core::sun::ottawa_hours(unix)
+    }
+
     /// Where the sun is over Carleton for this choice.
     #[must_use]
     pub fn position(&self) -> SunPosition {

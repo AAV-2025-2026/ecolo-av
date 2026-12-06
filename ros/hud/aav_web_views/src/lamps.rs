@@ -9,6 +9,9 @@
 //! | real spot lights | the [`LIGHTS`] nearest the eye (within [`LIGHT_REACH`]), their pools hidden | none |
 //!
 //! Drawn only: no body (the lidar and NDT's map never see a lamp).
+//!
+//! With the lamps, the buildings' windows: a share lit after dark (`lamps::lit_windows`:
+//! fewer after 23:00), each window and building its own (`world_look::facade::Windows`).
 
 use std::collections::BTreeMap;
 
@@ -22,6 +25,8 @@ use crate::{overlay, scene, Model, MODEL};
 pub const LIGHTS: usize = 12;
 /// A lamp farther than this from the eye gets no real light, m.
 pub const LIGHT_REACH: f64 = 120.0;
+/// A lit window's brightness on the screen (linear, before the tone curve).
+const WINDOW_GLOW: f32 = 0.55;
 /// The eye moves this far before the lights move to the new nearest, m.
 const MOVE_ON: f64 = 4.0;
 
@@ -76,6 +81,14 @@ fn sync_lamps(world: &mut World) {
         let on = lamps::on_share(sun.position().light_direction());
         let exposure = sky_look::exposure() * sky_look::sky_gain(sky);
         street_lamps::set_on(world, on, exposure);
+        // The buildings' windows: a share lit after dark, fewer late at night.
+        world_look::facade::set_windows(
+            world,
+            world_look::facade::Windows {
+                share: lamps::lit_windows(sun.clock_hours()) * on,
+                glow: WINDOW_GLOW,
+            },
+        );
         changed = true;
     }
     // The chunks come and gone.

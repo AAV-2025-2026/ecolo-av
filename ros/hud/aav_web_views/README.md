@@ -85,6 +85,7 @@ and lights (by the date), the sun's shadows.
 | the campus's stop signs (`model://stop_sign`): a post and a red octagon with STOP each, Ravensim's sizes | yes | yes |
 | the street lamps (`lamps/` chunks, 6 Dec): posts by day; after dark warm heads and pools of light | yes, and real lights on the 12 nearest | the glow and the pools only |
 | the cars' head and tail lamps after dark (6 Dec) | yes, and headlight beams on the car followed and the nearest other | the glow only |
+| the buildings' windows after dark (6 Dec): a share lit warm (a few cool white), each window and building its own; about 45 % in the evening, fewer after 23:00 (`camera_core::lamps::lit_windows`) | yes | yes |
 
 The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00`, `orbit=30` (the
 demo orbit held still: frame diffs), `height=2` (the orbit that high), `at=60.9,4,106` (a
@@ -139,7 +140,7 @@ Bevy's shaders untouched.
 | `src/main.rs` | the Bevy app: three cameras on three viewports, or one on the whole canvas (`?panel=`, world-view's `Panel`); draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
 | `src/camera.rs` | the **view** panel (egui, top left; folded to its title in a window under 900 px wide, as in the Views tab: a click opens it): **Ride with** (every car of `/api/cars`, or Free fly), **Time of day** (a slider and **Now**: `#sun=` in the address); the free camera's keys, drag and wheel (`camera_core::follow::FreeFly`); the spring's on or off |
 | `src/car_lights.rs` | the cars' lights after dark (the street lamps' switch): two warm headlamps and two red tail lamps on every body, glowing; WebGPU: the car followed and the nearest other throw two headlight beams each (spot lights, no shadows) |
-| `src/lamps.rs` | the street lamps in WORLD (`world_look::street_lamps`, the `lamps/` chunks): each chunk's posts and heads as it comes; after dark (the sun 1 degree under the horizon) the heads glow and pools of light lie under them; WebGPU: real spot lights on the 12 nearest within 120 m |
+| `src/lamps.rs` | the street lamps in WORLD (`world_look::street_lamps`, the `lamps/` chunks): each chunk's posts and heads as it comes; after dark (the sun 1 degree under the horizon) the heads glow and pools of light lie under them; WebGPU: real spot lights on the 12 nearest within 120 m. With them, the buildings' lit windows (`world_look::facade::set_windows`) |
 | `src/things.rs` | the things in WORLD: their look by kind and size (`Look`), which are drawn (`to_draw`), placed each frame; tested |
 | `src/cubes.rs` | the CUBES view: the map's cells (one mesh a chunk), the lidar's cubes the map doesn't explain (orange wireframes, one mesh), the things, the road (the paint, the lane centres and their chevrons); `aavCubes` for the checks |
 | `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |

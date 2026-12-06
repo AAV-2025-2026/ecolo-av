@@ -7,6 +7,7 @@
 //! | the wall | the picture (grey) times the corner's colour: the building's own tint |
 //! | the windows | where the picture's alpha is 0: untinted dark glass, smooth, the sky's colour by Fresnel (as the water's) |
 //! | a glass curtain wall (`glass`) | its panes tinted too: the tint is the glass's colour |
+//! | after dark ([`Windows`], [`set_windows`]) | a share of the windows lit, warm (now and then an office's cooler white): each window its own, each building its own (its tint), the same every run; emission only |
 //!
 //! One material of our own ([`FacadeMaterial`]: Bevy's `StandardMaterial` with
 //! `facade.wesl` after it), on WebGPU and WebGL2 alike. Simple pictures never use it: there
@@ -81,6 +82,34 @@ pub struct Facade {
     /// The sky it shows.
     #[reflect(ignore)]
     pub sky: SkyGlow,
+    /// Its windows lit after dark.
+    #[reflect(ignore)]
+    pub windows: Windows,
+}
+
+/// The windows lit after dark: the share of them, and how bright on the screen (linear,
+/// before the tone curve). None by day ([`Windows::default`]); the views set it from the
+/// time of day (`camera_core::lamps::lit_windows`).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Windows {
+    /// 0 to 1.
+    pub share: f32,
+    /// A lit window's brightness.
+    pub glow: f32,
+}
+
+/// Lights `windows` in every facade drawn and every one drawn after.
+pub fn set_windows(ecs: &mut World, windows: Windows) {
+    ecs.insert_resource(windows);
+    let mut materials = ecs.resource_mut::<Assets<FacadeMaterial>>();
+    let ids: Vec<_> = materials.ids().collect();
+    for id in ids {
+        if let Some(mut m) = materials.get_mut(id) {
+            if m.extension.windows != windows {
+                m.extension.windows = windows;
+            }
+        }
+    }
 }
 
 /// [`Facade`] as `facade.wesl` reads it: all `vec4`, so WebGL2's 16-byte rule holds.
@@ -106,8 +135,8 @@ impl Facade {
             sky: Vec4::new(r / brightest, g / brightest, b / brightest, self.sky.gain),
             look: Vec4::new(
                 f32::from(u8::from(self.glass == Glass::Tinted)),
-                0.0,
-                0.0,
+                self.windows.share,
+                self.windows.glow,
                 0.0,
             ),
         }
@@ -127,10 +156,15 @@ pub(crate) fn material(
     glass: Glass,
 ) -> Handle<FacadeMaterial> {
     let sky = ecs.get_resource::<SkyGlow>().copied().unwrap_or_default();
+    let windows = ecs.get_resource::<Windows>().copied().unwrap_or_default();
     ecs.resource_mut::<Assets<FacadeMaterial>>()
         .add(FacadeMaterial {
             base,
-            extension: Facade { glass, sky },
+            extension: Facade {
+                glass,
+                sky,
+                windows,
+            },
         })
 }
 
@@ -164,9 +198,20 @@ mod tests {
         let facade = Facade {
             glass: Glass::Tinted,
             sky: SkyGlow::default(),
+            windows: Windows::default(),
         };
         let u = facade.uniform();
         assert_eq!(u.look.x, 1.0);
+        // By day no window is lit.
+        assert_eq!((u.look.y, u.look.z), (0.0, 0.0));
+        let night = Facade {
+            windows: Windows {
+                share: 0.4,
+                glow: 0.8,
+            },
+            ..facade.clone()
+        };
+        assert_eq!((night.uniform().look.y, night.uniform().look.z), (0.4, 0.8));
         assert!((u.sky.z - 1.0).abs() < 1e-6, "the sky's brightest is 1");
         let clear = Facade {
             glass: Glass::Clear,
