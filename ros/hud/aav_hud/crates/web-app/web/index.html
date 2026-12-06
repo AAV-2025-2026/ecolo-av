@@ -64,7 +64,7 @@ main:has(#views.on){max-width:none}
 .slot{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
 .slot[hidden]{display:none}
 .slot .sh{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;background:var(--g1);border-bottom:1px solid var(--line)}
-.slot .sh b{letter-spacing:.05em}.slot .sh span{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .sh b{letter-spacing:.05em;text-transform:uppercase}.slot .sh span{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slot .sh a,.slot .sh button{font-size:13px;padding:1px 8px;margin:0}
 .slot .body{flex:1;min-height:0;position:relative}
 .slot:fullscreen{border-radius:0}
@@ -188,7 +188,7 @@ main:has(#views.on){max-width:none}
     <option value="debug">DEBUG alone</option>
     <option value="map">MAP alone</option>
     <option value="console">CONSOLE alone</option>
-    <option value="graph">INPUTS alone</option>
+    <option value="graph">Inputs alone</option>
     <option value="all">one canvas, three views (as before)</option>
   </select></label>
   <span class="note" title="The views in a browser (the screens in the browser, step 5): one app, run once for each window, each loading only what it draws; watch only, from /ws/car/&lt;id&gt;. Only with aav_web --views; built on a laptop with pixi run web-views.">Every window follows the car picked at the top. ⤢: full screen; ↗: alone in a new tab.</span></div>
@@ -203,7 +203,7 @@ main:has(#views.on){max-width:none}
       <div class="body"><iframe class="vframe" id="views-frame" title="The views: the 3D world, the lidar and the map" data-panel="all"></iframe></div></div>
     <div class="slot" id="slot-console"><div class="sh"><b>CONSOLE</b><span id="console-line">what is going on: goals, stops, warnings, locks</span><button id="console-clear">clear</button><button class="full" title="Full screen">⤢</button></div>
       <div class="body"><ol id="console" reversed></ol></div></div>
-    <div class="slot" id="slot-graph"><div class="sh"><b>INPUTS</b><span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent · 60 s</span><button class="full" title="Full screen">⤢</button></div>
+    <div class="slot" id="slot-graph"><div class="sh"><b>Inputs</b><span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent · 60 s</span><button class="full" title="Full screen">⤢</button></div>
       <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
   </div>
 </section>
@@ -567,22 +567,22 @@ function partsTab(s) {
 // ---- The inputs graph: steering, throttle, brake over the last 60 s ----
 // The snapshot's own lines (what ego asked, what the command mux passed on), drawn by
 // plot() in three rows; no chart library.
-const INPUTS = ["STEERING", "THROTTLE", "BRAKE"];
+const GRAPHED = ["STEERING", "THROTTLE", "BRAKE"];
 function inputs(boxId, s) {
   const box = $(boxId);
   if (!box || !s.graphs || box.offsetParent === null) return;
-  if (box.children.length !== INPUTS.length * 2) {
-    box.innerHTML = INPUTS.map(n => `<span class="key"><b>${n}</b> <span class="unit"></span></span><canvas data-channel="${n}"></canvas>`).join("");
-    box.style.gridTemplateRows = INPUTS.map(() => "auto 1fr").join(" ");
+  if (box.children.length !== GRAPHED.length * 2) {
+    box.innerHTML = GRAPHED.map(n => `<span class="key"><b>${n}</b> <span class="unit"></span></span><canvas data-channel="${n}"></canvas>`).join("");
+    box.style.gridTemplateRows = GRAPHED.map(() => "auto 1fr").join(" ");
   }
-  for (const name of INPUTS) {
+  for (const name of GRAPHED) {
     const g = s.graphs.find(x => x.channel === name);
     const cv = box.querySelector(`canvas[data-channel="${name}"]`);
     if (!g || !cv) continue;
     cv.previousElementSibling.querySelector(".unit").textContent = g.asked_unit;
     plot(cv, [[g.ego, "--ego"], [g.mux, "--mux"]], g.asked_unit, null);
   }
-  window.aavInputs = JSON.stringify(INPUTS.map(n => {
+  window.aavInputs = JSON.stringify(GRAPHED.map(n => {
     const g = s.graphs.find(x => x.channel === n);
     return [n, g ? g.ego.length : 0, g ? g.mux.length : 0];
   }));

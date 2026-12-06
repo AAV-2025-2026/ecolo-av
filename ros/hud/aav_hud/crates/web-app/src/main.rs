@@ -1684,9 +1684,14 @@ mod tests {
         assert!(page.contains("\"/api/drive?do=\""));
         assert!(page.contains("\"/api/parts?slot=\""));
         assert!(page.contains("data-tab=\"parts\"") && page.contains("s.parts"));
-        for verb in ["DELETE", "PUT", "WebSocket", "XMLHttpRequest"] {
+        for verb in ["DELETE", "PUT", "XMLHttpRequest"] {
             assert!(!page.contains(verb), "the page has {verb}");
         }
+        // One socket, the Views tab's console (step 5): it says only `console`, which
+        // changes what is subscribed, never anything in ROS.
+        assert_eq!(page.matches("new WebSocket(").count(), 1);
+        assert_eq!(page.matches(".send(").count(), 1);
+        assert!(page.contains("ws.send(JSON.stringify({t: \"console\"}))"));
         assert!(
             !page.contains("http://") && !page.contains("https://"),
             "the page loads from the internet"
