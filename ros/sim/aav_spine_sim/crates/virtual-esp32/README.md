@@ -77,6 +77,7 @@ brakes the wheels for its slew (0.05 rad at 0.6 rad/s: about 80 ms).
 | `controls`, `live`, `measure`, `position`, `estop`, `running`, `outcome`, `last`, `trace`, `step_responses(Actuator)`, `max_steering`, `metres_per_count` | for the page |
 | `page::Page::route` | the routes (`page.rs`'s table): `/bench`, `/bench.json`, `/live.json` (each point's speed, steering and brake, asked and measured, and the throttle), `/trace.json`; the drive socket `GET /drive` (`Reply::Drive`); `POST /press`, `/go`, `/go/stop`, `/alive`, `/cal`, `/leave`, `/measure/*`, `/test/*` (the GO and heartbeat posts kept for curl and the tests) |
 | `page::bench_page`, `with_look` | the page as served: the AAV pages' shared look put in (`AAV_CSS`, `RAVEN`, `AAV_JS`) |
+| `bridge_line::BridgeLine`, `Taken` | the bridge's TCP line: one connection heard, the newest winning (as `sim_esp32`'s `esp32_link`, 6 Dec) |
 | `ws::read_frame`, `pong_frame`, `CLOSE_FRAME` | the browser's masked frames read back (125 bytes at most, never split), the answers |
 
 ## The look (29 Nov)

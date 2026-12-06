@@ -12,8 +12,8 @@
 //!                      <──the uplink (uplink:=true)──┘
 //!
 //! Listens     TCP 127.0.0.1:port (47000 + the domain, from the launch file), one
-//!             connection at a time: the bridge's bytes in; the uplink frames back, with
-//!             uplink true
+//!             connection at a time, the newest winning (virtual_esp32::bridge_line): the
+//!             bridge's bytes in; the uplink frames back, with uplink true
 //! Subscribes  /vehicle/wheels       aav_interfaces/WheelSpeeds  the rear wheels' mean: the
 //!                                   speed the spine's wheel counter counts
 //!             /vehicle/steering     aav_interfaces/ActuatorState  measured: the wheels' angle
@@ -60,6 +60,7 @@ use rclrs::*;
 use ros_env::aav_interfaces::msg::{ActuatorState, SpineOutputs, WheelSpeeds};
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::std_msgs::msg::Bool;
+use virtual_esp32::bridge_line::BridgeLine;
 use virtual_esp32::page::{Latest, Page, Reply, Request};
 use virtual_esp32::ws::{pong_frame, read_frame, text_frame, Incoming, CLOSE_FRAME};
 use virtual_esp32::Beat;
@@ -175,10 +176,9 @@ fn main() -> Result<()> {
 
     let bridge = TcpListener::bind(("127.0.0.1", port))
         .with_context(|| format!("127.0.0.1:{port} for legacy_uart_bridge"))?;
-    bridge.set_nonblocking(true)?;
     {
         let (state, running) = (Arc::clone(&state), Arc::clone(&running));
-        thread::spawn(move || serve_bridge(&bridge, &state, &running, uplink));
+        thread::spawn(move || serve_bridge(bridge, &state, &running, uplink));
     }
     log_info!(
         node.logger(),
@@ -327,56 +327,52 @@ fn measurements(node: &Node, state: &State, topics: &[String; 4]) -> Result<Keep
     ])
 }
 
-/// The bridge's TCP: one connection at a time, bytes in, the uplink out.
-fn serve_bridge(listener: &TcpListener, state: &State, running: &AtomicBool, uplink: bool) {
+/// The bridge's TCP: one connection heard at a time, the newest winning (`BridgeLine`);
+/// bytes in, the uplink out.
+fn serve_bridge(listener: TcpListener, state: &State, running: &AtomicBool, uplink: bool) {
+    let Ok(mut line) = BridgeLine::new(listener) else {
+        return;
+    };
     let mut buf = [0u8; 4096];
     while running.load(Ordering::SeqCst) {
-        let mut client = match listener.accept() {
-            Ok((c, _)) => c,
-            Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(10));
-                continue;
-            }
-            Err(_) => {
-                thread::sleep(Duration::from_millis(100));
-                continue;
-            }
-        };
-        if client.set_nonblocking(true).is_err() {
+        line.take_newest();
+        let Some(client) = line.client() else {
+            thread::sleep(Duration::from_millis(10));
             continue;
-        }
+        };
         // Like the board: the bridge gone, the spine's own 100 ms watchdog stops the car.
-        'connected: while running.load(Ordering::SeqCst) {
-            let mut idle = true;
-            match client.read(&mut buf) {
-                Ok(0) => break 'connected,
-                Ok(n) => {
-                    lock(state).esp.feed(&buf[..n]);
-                    idle = false;
-                }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
-                Err(_) => break 'connected,
+        let mut idle = true;
+        let mut gone = false;
+        match client.read(&mut buf) {
+            Ok(0) => gone = true,
+            Ok(n) => {
+                lock(state).esp.feed(&buf[..n]);
+                idle = false;
             }
-            if uplink {
-                let pending = std::mem::take(&mut lock(state).uplink);
-                if !pending.is_empty() {
-                    match client.write(&pending) {
-                        Ok(n) if n < pending.len() => {
-                            let mut s = lock(state);
-                            let rest = pending[n..].to_vec();
-                            s.uplink.splice(0..0, rest);
-                        }
-                        Ok(_) => {}
-                        Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                            lock(state).uplink.splice(0..0, pending);
-                        }
-                        Err(_) => break 'connected,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => gone = true,
+        }
+        if uplink && !gone {
+            let pending = std::mem::take(&mut lock(state).uplink);
+            if !pending.is_empty() {
+                match client.write(&pending) {
+                    Ok(n) if n < pending.len() => {
+                        let mut s = lock(state);
+                        let rest = pending[n..].to_vec();
+                        s.uplink.splice(0..0, rest);
                     }
+                    Ok(_) => {}
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                        lock(state).uplink.splice(0..0, pending);
+                    }
+                    Err(_) => gone = true,
                 }
             }
-            if idle {
-                thread::sleep(Duration::from_millis(2));
-            }
+        }
+        if gone {
+            line.drop_client();
+        } else if idle {
+            thread::sleep(Duration::from_millis(2));
         }
     }
 }
