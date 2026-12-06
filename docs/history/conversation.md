@@ -1865,9 +1865,29 @@ loading card says what is loading from the first byte (the app, then the campus,
 what's next), the roads show first (7 s, not 15, at 20 Mbit/s), and errors say what to try
 ([the loading screen](../designs/2026-12-05_screens-in-the-browser.md#the-loading-screen-5-dec-later)).
 
+## 5 December: our own Gazebo, physics and sensor parts
+
+**Q (Ben):** "gravity should be a system and our world should maybe use the physics library?
+and the noisy sensors and all of that should be components that get attached to the car."
+
+**A:** agreed shape: Ravensim and the digital twin grow into our own replacement for Gazebo,
+for us and partner teams (not for everyone). Rapier is one physics world inside Ravensim's
+step, on its one clock; gravity is that world's setting, not a system. The measured car model
+still moves the car (it is the MPC's model); Rapier adds bumps, contacts and other bodies.
+Each sensor is a component in the car file's slot (mount, rate, noise, seed), filled by a real
+or virtual part. URDF import and a written contract for partner teams. Order: IMU noise and
+gravity, GPS noise, the car editor (the browser's Parts tab), Rapier, URDF
+([the design, 6 Dec](../designs/2026-12-06_physics-and-sensor-parts.md)).
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
+
+- **Physics and sensor parts (5-6 Dec):** designed, not built
+  ([the design](../designs/2026-12-06_physics-and-sensor-parts.md)). Open for Ben: PQ1-PQ7
+  (ground only now, one Ravensim per car, mounts of imagined cars, when measured noise becomes
+  the default, Rapier or own springs, the first partner teams, people as hits). Waits on a car
+  day: 10 minutes of the real IMU on the stand.
 
 - **The campus in the browser (5 Dec):** looks like Ravensim (`world-look`); a loading screen,
   and Safari sent to WebGL2 (its WebGPU can't compile Bevy's PBR shader). Open: Ben's look in
