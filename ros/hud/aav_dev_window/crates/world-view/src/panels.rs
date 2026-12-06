@@ -160,6 +160,13 @@ pub struct Layers {
     pub particles: bool,
     /// The radar's points and clusters on the map (key X; on: drawn only while heard).
     pub radar: bool,
+    /// The 3D view's words and marks for debugging (key I, off; Ben, 5 Dec: "No need for
+    /// lidar rings"): its title, NDT's line, the colours' legend, the distance rings round
+    /// the car and the world sim's raw lidar dots.
+    pub info: bool,
+    /// The map's static cells (blue, lighter higher) and its stop signs in 3D, from
+    /// `--chunks` (key Y, on; `static3d`).
+    pub static_map: bool,
 }
 
 impl Default for Layers {
@@ -183,6 +190,8 @@ impl Default for Layers {
             localizers: true,
             particles: false,
             radar: true,
+            info: false,
+            static_map: true,
         }
     }
 }
@@ -870,7 +879,9 @@ pub fn draw(
     });
     panel(&mut root, console_rect, |ui| console_panel(ui, state));
     cubes_panel(&mut root, cubes_rect, state);
-    ndt_line(&root, cubes_rect, &state.world, state.layers.ndt_cubes);
+    if state.layers.info {
+        ndt_line(&root, cubes_rect, &state.world, state.layers.ndt_cubes);
+    }
     if state.layers.things {
         let (eyes, at) = (&*camera.0, camera.1);
         thing_names(&root, cubes_rect, &state.world, |p| {
@@ -941,6 +952,8 @@ fn read_keys(ctx: &egui::Context, state: &mut UiState) {
             (egui::Key::W, &mut layers.localizers),
             (egui::Key::A, &mut layers.particles),
             (egui::Key::X, &mut layers.radar),
+            (egui::Key::I, &mut layers.info),
+            (egui::Key::Y, &mut layers.static_map),
         ] {
             if input.key_pressed(key) {
                 *layer = !*layer;
@@ -1145,13 +1158,15 @@ fn cubes_panel(root: &mut egui::Ui, rect: egui::Rect, state: &mut UiState) {
         egui::Stroke::new(1.0, egui::Color32::from_gray(50)),
         egui::StrokeKind::Inside,
     );
-    root.painter().text(
-        rect.left_top() + egui::vec2(8.0, 6.0),
-        egui::Align2::LEFT_TOP,
-        format!("WHAT THE LIDAR SEES   {}", state.camera.label()),
-        egui::FontId::proportional(16.0),
-        egui::Color32::from_gray(210),
-    );
+    if state.layers.info {
+        root.painter().text(
+            rect.left_top() + egui::vec2(8.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            format!("WHAT THE LIDAR SEES   {}", state.camera.label()),
+            egui::FontId::proportional(16.0),
+            egui::Color32::from_gray(210),
+        );
+    }
 }
 
 /// NDT's footprint: (west, south, east, north), metres.
@@ -2643,6 +2658,16 @@ fn keys_tab(ui: &mut egui::Ui, state: &UiState) {
             "",
         ),
         ("wheel", "map: zoom at the pointer (or pinch)", ""),
+        (
+            "I",
+            "3D view's words: title, NDT's line, legend, distance rings",
+            on(layers.info),
+        ),
+        (
+            "Y",
+            "the map's static cubes (blue) and stop signs (--chunks)",
+            on(layers.static_map),
+        ),
         ("C", "camera", state.camera.label()),
         ("R", "reset the camera", ""),
     ];

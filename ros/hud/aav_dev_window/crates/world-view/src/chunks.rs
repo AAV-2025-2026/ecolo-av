@@ -29,6 +29,15 @@ pub struct ChunkBox {
 }
 
 /// The chunks `map_chunks::wanted` loads for the car here on this route, in key order.
+/// A map's chunks folder (`--chunks DIR`): its grid, for `WorldNews::chunks`.
+///
+/// # Errors
+///
+/// No `chunks.yaml` there, or it doesn't read.
+pub fn open_folder(path: &Path) -> Result<map_chunks::Grid, String> {
+    map_chunks::files::read_grid(path).map_err(|e| e.to_string())
+}
+
 pub fn loaded(grid: &ChunkGrid, car: Point, route: &[Point]) -> Vec<ChunkBox> {
     let at = |p: Point| map_chunks::Point::new(p.x, p.y);
     let route: Vec<_> = route.iter().map(|p| at(*p)).collect();

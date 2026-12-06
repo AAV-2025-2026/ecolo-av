@@ -40,7 +40,12 @@ pixi run world --domains 61,62       # only these
 pixi run world --attach mppi-1       # attached as soon as that car is heard
 pixi run world --pretend             # three pretend cars: no ROS, no build
 pixi run world --pretend --attach mppi-1 --seconds 6 --screenshot /tmp/world.png
+pixi run world --domains 61,62 --chunks maps/campus/chunks   # the map's cubes and stop signs too
 ```
+
+`--chunks DIR` (`twin-demo` gives it): the map's static cells (RavenTiles' `cells/`) blue
+round the attached car, lighter the higher, and the stop signs of `DIR/../campus.sdf` as a
+post and a red octagon (key Y). The raw lidar dots and the 3D view's words only with key I.
 
 A car appears only once it says who it is: start it with a car file
 (`pixi run virtualcar car_file:=...`, `ROS_DOMAIN_ID` in 61-80).

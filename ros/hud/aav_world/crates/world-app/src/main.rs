@@ -57,7 +57,7 @@ use world_app::{
 };
 
 const USAGE: &str = "usage: aav_world [--pretend] [--domains 42,61-80] [--attach NAME] \
-                     [--cubes N] [--seconds S] [--screenshot FILE]";
+                     [--cubes N] [--seconds S] [--screenshot FILE] [--chunks DIR]";
 /// Seconds before `--screenshot`'s clock starts: the window and the first news settle.
 const WARM_UP: f32 = 3.0;
 /// The most lidar points drawn: lines cost more than cubes.
@@ -74,6 +74,8 @@ struct Options {
     cubes: u32,
     seconds: Option<f32>,
     screenshot: Option<PathBuf>,
+    /// A map's chunks (`maps/campus/chunks`): its static cells and stop signs in 3D.
+    chunks: Option<PathBuf>,
 }
 
 impl Options {
@@ -85,6 +87,7 @@ impl Options {
             cubes: 20_000,
             seconds: None,
             screenshot: None,
+            chunks: None,
         };
         let mut args = args;
         while let Some(arg) = args.next() {
@@ -101,6 +104,7 @@ impl Options {
                         Some(value()?.parse().map_err(|e| format!("--seconds: {e}"))?);
                 }
                 "--screenshot" => options.screenshot = Some(value()?.into()),
+                "--chunks" => options.chunks = Some(value()?.into()),
                 other => return Err(format!("unknown option {other}")),
             }
         }
@@ -250,7 +254,7 @@ fn main() -> AppExit {
         }
     };
     let mut ui_state = UiState::default();
-    fresh_world(&mut ui_state);
+    fresh_world(&mut ui_state, options.chunks.as_deref());
     ui_state.no_car = true;
     ui_state.orbit.distance = OVERVIEW;
     ui_state.world.note(format!(
@@ -333,9 +337,19 @@ fn describe(domains: &[u8]) -> String {
     words.join(", ")
 }
 
-/// A new, empty view of the world, with the car's body from `vehicle.yaml`.
-fn fresh_world(state: &mut UiState) {
+/// A new, empty view of the world, with the car's body from `vehicle.yaml` and the map's
+/// chunks (`--chunks`).
+fn fresh_world(state: &mut UiState, chunks: Option<&std::path::Path>) {
     state.world = panels::WorldNews::default();
+    if let Some(path) = chunks {
+        match world_view::chunks::open_folder(path) {
+            Ok(grid) => {
+                state.world.chunks = Some(grid);
+                state.world.chunk_folder = Some(path.to_path_buf());
+            }
+            Err(why) => state.world.note(format!("{}: {why}", path.display())),
+        }
+    }
     match feed::lidar_mount() {
         Ok(eyes) => state.eyes = eyes,
         Err(why) => state.world.note(format!("the car's eyes: {why}")),
@@ -360,12 +374,13 @@ fn take_cars(
     inbox: Res<Inbox>,
     mut lidar: ResMut<Lidar>,
     mut state: ResMut<UiState>,
+    options: Res<Options>,
 ) {
     if let Some(attach) = world.request.take() {
         match domains.0.attach(attach) {
             Ok(()) => {
                 world.attached = attach;
-                fresh_world(&mut state);
+                fresh_world(&mut state, options.chunks.as_deref());
                 lidar.0.clear();
                 let words = attach
                     .and_then(|d| world.cars.car(d))
@@ -509,8 +524,8 @@ fn move_bodies(world: Res<World>, mut bodies: Query<(&CarBody, &mut Transform, &
 }
 
 /// Each car's arrow and pole in its colour (its body is its car scene); a red outline
-/// for a fake part, a red ring for a clash; the attached car's lidar.
-fn draw_cars(world: Res<World>, lidar: Res<Lidar>, mut gizmos: Gizmos) {
+/// for a fake part, a red ring for a clash; the attached car's lidar (key I).
+fn draw_cars(world: Res<World>, lidar: Res<Lidar>, state: Res<UiState>, mut gizmos: Gizmos) {
     let now = clock();
     for car in world.cars.cars() {
         let Some(p) = car.track.at(now) else {
@@ -541,6 +556,11 @@ fn draw_cars(world: Res<World>, lidar: Res<Lidar>, mut gizmos: Gizmos) {
                 Color::srgb(0.95, 0.15, 0.15),
             );
         }
+    }
+    // The raw lidar's dots make rings on the ground: only with key I (Ben, 5 Dec: "No
+    // need for lidar rings"); the cubes show what it sees.
+    if !state.layers.info {
+        return;
     }
     let step = (lidar.0.len() / MAX_POINTS).max(1);
     let dot = Color::srgb(0.85, 0.95, 1.0);

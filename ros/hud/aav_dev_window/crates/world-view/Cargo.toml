@@ -21,7 +21,7 @@ default = ["desktop"]
 #   cargo build -p world-view --no-default-features --features web,wire --target wasm32-unknown-unknown
 desktop = [
   "feed", "dep:bevy", "dep:bevy_egui", "dep:egui_plot", "dep:map-chunks", "map-chunks/parallel",
-  "dep:wgpu-types", "dep:egui",
+  "dep:wgpu-types", "dep:egui", "dep:camera-core",
 ]
 feed = ["dep:debug-core", "dep:hud-core", "dep:map-core", "dep:nav-core"]
 wire = ["feed", "debug-core/wire", "hud-core/wire", "map-core/wire", "nav-core/wire"]

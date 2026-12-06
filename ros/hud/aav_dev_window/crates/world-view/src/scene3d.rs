@@ -45,12 +45,20 @@ impl Plugin for ScenePlugin {
         app.insert_resource(PoolSize(self.cubes))
             .init_gizmo_group::<PlanAheadGizmos>()
             .init_gizmo_group::<TraceGizmos>()
+            .init_resource::<crate::static3d::StaticDrawn>()
             .add_systems(Startup, (setup, set_line_widths))
             .add_systems(
                 Update,
                 (
                     take_news,
-                    (draw_cubes, draw_wireframes, draw_ahead, aim_camera),
+                    (
+                        draw_cubes,
+                        draw_wireframes,
+                        draw_ahead,
+                        aim_camera,
+                        crate::static3d::sync_static,
+                        crate::static3d::draw_signs,
+                    ),
                 )
                     .chain()
                     .in_set(SceneSet),
@@ -442,10 +450,16 @@ fn draw_wireframes(state: Res<panels::UiState>, mut gizmos: Gizmos) {
             Color::srgb(0.55, 0.75, 1.0),
         );
     }
-    // Rings round the car, for reading distance; where it's going; and which way it faces.
+    // Rings round the car, for reading distance (key I only: Ben, 5 Dec, "No need for
+    // lidar rings"); and which way it faces.
     let at = Vec3::new(car.position.x as f32, car.position.y as f32, 0.05);
     if state.camera == panels::Eyes::Orbit && !state.no_car {
-        for radius in [10.0, 20.0, 40.0] {
+        let rings: &[f32] = if state.layers.info {
+            &[10.0, 20.0, 40.0]
+        } else {
+            &[]
+        };
+        for &radius in rings {
             gizmos.circle(
                 Isometry3d::from_translation(at),
                 radius,
@@ -627,14 +641,53 @@ fn draw_ahead(
     }
 }
 
-/// Puts the camera where the view wants it: the car's own eyes, or behind it.
+/// The orbit camera's follow of the car: a critically damped spring (Ben, 5 Dec: "The car
+/// jumps around a lot and the camera really reflects that"; `camera_core::follow`), the
+/// car's speed fed forward from its last two poses. The car is drawn where its pose says.
+#[derive(Default)]
+struct Smoothed {
+    follow: camera_core::follow::Follow,
+    last: Option<(map_core::geom::Pose, f64)>,
+    speed: f64,
+}
+
+/// Puts the camera where the view wants it: the car's own eyes, or behind it (smoothed).
 fn aim_camera(
     mut state: ResMut<panels::UiState>,
     camera: Single<(&mut Transform, &mut Projection), With<CubesCamera>>,
+    time: Res<Time<Real>>,
+    mut smoothed: Local<Option<Smoothed>>,
 ) {
     let (mut transform, mut projection) = camera.into_inner();
     let car = state.world.car_odom;
-    state.orbit.update(Some(car));
+    let now = time.elapsed_secs_f64();
+    let s = smoothed.get_or_insert_with(|| Smoothed {
+        follow: camera_core::follow::Follow::new(),
+        ..Smoothed::default()
+    });
+    // The car's speed along its heading, from the pose's own moves.
+    match s.last {
+        Some((was, at)) if was != car && now > at => {
+            let d = car.position.distance(was.position).0;
+            s.speed = 0.7 * s.speed + 0.3 * (d / (now - at)).min(40.0);
+            s.last = Some((car, now));
+        }
+        None => s.last = Some((car, now)),
+        _ => {}
+    }
+    let eased = s.follow.step(
+        camera_core::follow::Target {
+            x: car.position.x,
+            y: car.position.y,
+            yaw: car.yaw,
+            speed: s.speed,
+        },
+        time.delta_secs_f64(),
+    );
+    let mut follow_pose = car;
+    follow_pose.position = map_core::geom::Point::new(eased.x, eased.y);
+    follow_pose.yaw = eased.yaw;
+    state.orbit.update(Some(follow_pose));
     let (from, target, fov) = match state.camera {
         panels::Eyes::Driver => {
             let (from, target) = feed::driver_eye(car, state.eyes, state.look);

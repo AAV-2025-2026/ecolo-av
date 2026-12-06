@@ -56,6 +56,8 @@ pub mod radar;
 pub mod scene;
 #[cfg(feature = "desktop")]
 pub mod scene3d;
+#[cfg(feature = "desktop")]
+pub mod static3d;
 #[cfg(feature = "web")]
 pub mod stream;
 #[cfg(feature = "web")]

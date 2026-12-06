@@ -80,6 +80,7 @@ map window's debug page (key D) shows the whole command path.
 | Key | Does | Key | Does |
 |---|---|---|---|
 | G | the ground: road, and the lidar's rings on raised grass (off) | M | NDT's map |
+| I | the 3D view's words: its title, NDT's line, the legend, the distance rings (off; Ben, 5 Dec: "No need for lidar rings") | Y | with `--chunks`: the map's static cubes (blue, lighter higher) and the stop signs (on) |
 | V | outline every live cube | S | live scan |
 | N | NDT's cells, dark to light purple (off, the default: cubes by height) | P | plan |
 | O | costmap | C, R | from behind it (the default) or the car; reset |

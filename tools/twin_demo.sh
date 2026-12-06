@@ -168,7 +168,7 @@ grep -E '^virtualcars: .* (ready|not ready yet) after ' "$folder/virtualcars.log
 sleep 5
 
 echo "twin-demo: the world sim (a window), domains $domains: these cars only, not the real car"
-tools/world.sh --domains "$domains" > "$folder/world.log" 2>&1 &
+tools/world.sh --domains "$domains" --chunks maps/campus/chunks > "$folder/world.log" 2>&1 &
 pids+=($!)
 
 echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (its own: car 1, domain $first_domain; the picker: $domains)"
