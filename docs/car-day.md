@@ -806,6 +806,42 @@ Its own day, after A11, and **not run yet**: the Orin's timing, then stands (D.1
 the ground (D.7-D.10), signed. The whole runbook:
 [Trials, the diffusion planner on the car](trials.md#on-the-car-the-diffusion-planners-trial).
 
+## A13 · Sim only so far: check on the car (3-6 Dec work) {#a13-sim-only-so-far}
+
+Written 6 Dec. Everything below passed in Ravensim and the full test, **never on the car**.
+Stands first (wheels off the ground), then walking pace in the lot (A10's rules). Sign each row.
+
+> **Stop rule:** row 1 first. If the steering turns the wrong way, **nothing drives the car on
+> its own** (navigation, the AI slot) until issue #68 is fixed. People may still drive.
+
+### On stands
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | Steering direction (issue #68) | the keyboard's left key, a little | the front wheels turn **left** (positive steering = left, REP-103) | stop: write it down, no autonomous driving today |
+| 2 | The Motor Pi's speed loop reverses | the keyboard's back key, gently (as A9 3.2b) | the drive wheels turn **backward**, slowly; the HUD's speed reads negative | `reversing:=false` for navigation; tell the hardware lead |
+| 3 | Wheel speed against the tape (PR #69's 0.455 m wheel) | mark the tyre; turn the wheel by hand 5 times | the encoder distance is 5 x pi x 0.455 = 7.15 m, within 3% | write down the counts: `encoder_counts_per_rev` or the diameter is wrong; the watchdog's DISAGREE will latch on the ground |
+
+### Walking pace, in the lot
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 4 | Wheels and IMU agree | drive 10 m straight by the stick, then stop hard | no `odom DISAGREE` latch (`pixi run check car`) | `pixi run clear watchdog`; the wheel numbers (row 3) |
+| 5 | The last metres to a goal (planner, 6 Dec) | a goal 10 m ahead in a lane | the green path is one smooth curve, no S; the car ends in its lane | record it (`record.sh --lidar`) |
+| 6 | A cone in the lane (the costmap and MPPI; the MPC with its keep-out box is sim only: the car runs `mppi_lag` alone) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
+| 7 | MPPI holds on a late costmap (5 Dec) | a goal 30 m away | it arrives; the log has no `107` abort | write down the costmap's age warnings |
+| 8 | GPS guard drops (0, 0) fixes | parked, cover the GPS antenna until it loses fix | `/sensors/gps/fix` stays out of the EKF (no jump to (0, 0) on the map) | stop: the geofence is the backstop |
+
+### The Orin serves the browser views (watch only)
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin | — |
+| 10 | Open them | `car.launch.py` as usual; on a MacBook on the car's wired network, `https://192.168.1.140:8781/#views` | the campus; the car picker shows the real car first | plain `http://192.168.1.140:8780` |
+| 11 | Watch only | the Drive tab with another car picked | refused (403), with the banner | stop: report it |
+| 12 | Attach | Views, ATTACH | the lidar and the camera pictures, about 5 a second | write down the Orin's CPU (`top`, aav_web) |
+| 13 | Not on WiFi | the same, over the car's WiFi | it works, or it's slow; **the car never needs it to drive** | — |
+
 ## Any time on Day A, after A5
 
 These three need our stack (A5) and nothing else. One person each, beside the main line.
