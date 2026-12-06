@@ -1364,6 +1364,7 @@ def build(campus, box, looks=None):
     walls = []            # (ring, height[, top]) for NDT's guess and the labels
     trunks = []           # (x, y, trunk radius, crown centre, crown radius)
     lanes = []            # the painted roads, for lanes.yaml: scoring lane keeping
+    sides = []            # the unpainted ones, for lanes.yaml's sides: (the paint's gaps)
     report = {'buildings': 0, 'lots': 0, 'roads': 0, 'paths': 0, 'kerbs_m': 0.0, 'islands': 0,
               'fences': 0, 'greens': 0, 'water': 0, 'unknown_height': 0, 'styled': 0}
 
@@ -1403,6 +1404,11 @@ def build(campus, box, looks=None):
                               'oneway': line.tags.get('oneway') in ('yes', '1', 'true'),
                               'points': [[round(x, 2), round(y, 2)] for x, y in line.points],
                               **lane_paint(line.tags, width)})
+            else:
+                # No paint of its own, but the painted roads' edge lines break across
+                # its mouth (camera_core::paint, lanes.yaml's sides:).
+                sides.append({'kind': highway, 'width': round(width, 2), 'markings': False,
+                              'points': [[round(x, 2), round(y, 2)] for x, y in line.points]})
             report['roads'] += 1
     for area in by_kind['lot']:
         ring = simplify(area.ring)
@@ -1576,7 +1582,7 @@ def build(campus, box, looks=None):
     if by_kind['water']:
         meshes['water'].flat([(west, south), (east, south), (east, north), (west, north)],
                              WATER_Z, tile=8.0)
-    return (meshes, solids, grid, walls, trunks, report, by_kind['lot'], lanes,
+    return (meshes, solids, grid, walls, trunks, report, by_kind['lot'], (lanes, sides),
             (by_kind['water'], outer, water))
 
 
@@ -2076,7 +2082,8 @@ def build_world(args):
     campus = read_osm(args.osm, project)
     add_whole_water(campus, args.water_osm, project)
     box = box_round()
-    meshes, solids, grid, walls, trunks, report, lots, lanes, water = build(campus, box)
+    meshes, solids, grid, walls, trunks, report, lots, (lanes, sides), water = build(
+        campus, box)
     # The stop lines, white, where the Lanelet2 map's are (the car stops at them), and a
     # stop sign beside each, facing the traffic (OpenStreetMap's highway=stop).
     stops = [stop for stop in campus_lanelet.stop_signs(campus_lanelet.site_roads((lat0, lon0)))
@@ -2121,8 +2128,10 @@ def build_world(args):
         '# (dashed, solid, double, none) and markings, for the pretty pictures. For scoring\n'
         "# lane keeping (tools/lane_score.py). stops: each stop sign's line (its middle\n"
         '# across the lanes that stop, m; the way the traffic drives, rad), for the\n'
-        '# behaviour planner (map_stops). (c) OpenStreetMap contributors, ODbL.\n'
-        + yaml.safe_dump({'roads': lanes, 'stops': lane_stops(stops)},
+        '# behaviour planner (map_stops). sides: the drivable roads with no paint (service\n'
+        "# roads, lot aisles, driveways), only so the painted roads' edge lines break\n"
+        '# across their mouths (camera_core::paint). (c) OpenStreetMap contributors, ODbL.\n'
+        + yaml.safe_dump({'roads': lanes, 'stops': lane_stops(stops), 'sides': sides},
                          default_flow_style=None))
     print(f'{args.out}: {report}')
     print(f'start at {start}')

@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | centre | a two-way road's middle | yellow: dashed, solid or a double solid line, as the road's `centre` says (`none`: no line) |
 //! | lane lines | between lanes going the same way | white, dashed 3 m on, 6 m off |
-//! | edge lines | [`EDGE_INSET`] in from each edge | white, solid |
+//! | edge lines | [`EDGE_INSET`] in from each edge | white, solid; broken across each side road's mouth, painted or not (`sides:`: service roads, lot aisles, driveways) |
 //! | stop lines | each stop's line, across the lanes that stop | white, [`STOP_DEPTH`] deep |
 //!
 //! The campus's own paint meshes (`paint.obj`, `edge.obj`) stay what the simple pictures
@@ -116,6 +116,10 @@ struct LaneMap {
     roads: Vec<Road>,
     #[serde(default)]
     stops: Vec<Stop>,
+    /// The drivable roads with no paint (service roads, lot aisles, driveways, links):
+    /// never painted, only so the painted roads' lines break across their mouths.
+    #[serde(default)]
+    sides: Vec<Road>,
 }
 
 /// The paint of a lane map's text (`lanes.yaml`): every road's lines, then the stop lines.
@@ -125,7 +129,10 @@ struct LaneMap {
 /// The YAML's own error, in words, if the text isn't a lane map.
 pub fn from_lanes_yaml(text: &str) -> Result<Vec<Marking>, String> {
     let map: LaneMap = serde_yaml_ng::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
-    let ways = Carriageways::new(&map.roads);
+    // Every carriageway: the painted roads first (their index is theirs), then the
+    // unpainted side roads, whose mouths break the painted roads' edge lines too.
+    let all: Vec<Road> = map.roads.iter().chain(&map.sides).cloned().collect();
+    let ways = Carriageways::new(&all);
     Ok(map
         .roads
         .iter()
@@ -650,6 +657,29 @@ mod tests {
             markings: true,
         });
         assert!(painted(&alone, [0.0, 3.0]));
+    }
+
+    #[test]
+    fn edge_lines_break_across_an_unpainted_side_roads_mouth() {
+        // A lot's service road off a painted road to the north: never painted, but
+        // the painted road's north edge line stops at its kerbs (Ben, 6 Dec: the paint
+        // ran on across the lots' and service roads' mouths).
+        let text = "roads:\n\
+            - {kind: tertiary, oneway: false, width: 7.0, points: [[-50, 0], [50, 0]]}\n\
+            sides:\n\
+            - {kind: service, width: 5.0, markings: false, points: [[0, 0], [0, 40]]}\n";
+        let marks = from_lanes_yaml(text).unwrap();
+        assert!(
+            !painted(&marks, [0.0, 3.0]),
+            "no edge line across the mouth"
+        );
+        assert!(painted(&marks, [-10.0, 3.0]) && painted(&marks, [10.0, 3.0]));
+        // The far edge line runs on; the side road itself has no paint at all.
+        assert!(painted(&marks, [0.0, -3.0]));
+        assert!(!painted(&marks, [2.0, 20.0]) && !painted(&marks, [-2.0, 20.0]));
+        // Without `sides:` (an older lane map) the line runs on, as before.
+        let old = from_lanes_yaml(text.split("sides:").next().unwrap()).unwrap();
+        assert!(painted(&old, [0.0, 3.0]));
     }
 
     #[test]
