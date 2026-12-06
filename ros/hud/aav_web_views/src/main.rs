@@ -50,6 +50,7 @@
 
 mod assets;
 mod camera;
+mod car_lights;
 mod cubes;
 mod lamps;
 mod map;
@@ -172,6 +173,8 @@ struct CarGizmos;
 struct Bodies {
     by_name: std::collections::BTreeMap<String, Entity>,
     mesh: Option<(Handle<Mesh>, Handle<Mesh>)>,
+    /// Their head and tail lamps (`car_lights`), made once.
+    lamps: Option<car_lights::CarLamps>,
 }
 
 /// The cameras the ATTACH panel offers (a car's three: `docs/interfaces.yaml`).
@@ -310,6 +313,7 @@ fn main() {
     // ATTACH), the map's own look.
     if panel.draws_world() {
         app.add_plugins(scene::ScenePlugin)
+            .add_systems(Update, car_lights::sync_car_lights.after(sync_bodies))
             .add_systems(bevy_egui::EguiPrimaryContextPass, camera::panel);
     }
     if panel.draws_debug() {
@@ -960,6 +964,7 @@ fn sync_bodies(
             )
         })
         .clone();
+    let lamps = car_lights::lamps(&mut bodies.lamps, &mut meshes, &mut materials);
     let mut cars: Vec<(String, [f64; 3], Color)> = model
         .others
         .iter()
@@ -1022,6 +1027,7 @@ fn sync_bodies(
                     Transform::from_xyz(-0.2, 0.0, 1.2),
                     RenderLayers::layer(MODEL),
                 ));
+                car_lights::add_to(car, &lamps);
             })
             .id();
         bodies.by_name.insert(name, e);
