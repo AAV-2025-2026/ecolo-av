@@ -159,6 +159,17 @@ pub const CHUNK_REACH: f64 = 200.0;
 /// view's reach), and past what they are let go (the drawing's cost).
 pub const CELLS_REACH: f64 = 150.0;
 pub const CELLS_LET_GO: f64 = 260.0;
+/// How often a whole file is asked for before it counts as missing.
+pub const TRIES: u32 = 3;
+
+/// Whether a file that didn't come may come if asked again: not when the server said it
+/// isn't there or isn't allowed (a 4xx status); yes when the connection failed, or the
+/// server was busy or broke (a 5xx).
+#[must_use]
+pub fn worth_again(why: &str) -> bool {
+    !why.trim_start().starts_with('4')
+}
+
 /// The world's files asked for at once, at most: the browser's own limit a host.
 pub const IN_FLIGHT: usize = 6;
 /// The world's files come but not yet drawn, at most (bytes, as they come): no more are
@@ -508,6 +519,8 @@ pub struct ViewModel {
     cancels: Vec<String>,
     told_maps: Option<Maps>,
     asked: BTreeSet<String>,
+    /// How often each whole file failed for a reason that may pass ([`worth_again`]).
+    failed: BTreeMap<String, u32>,
 }
 
 impl ViewModel {
@@ -678,6 +691,7 @@ impl ViewModel {
         }
         source.rev = rev;
         self.asked.clear();
+        self.failed.clear();
         self.grid = None;
         self.chunks.clear();
         self.buildings.clear();
@@ -934,6 +948,15 @@ impl ViewModel {
             // No file: nothing is known there (chunk-map writes only chunks with something).
             (Err(_), Some(_)) => return,
             (Err(why), None) => {
+                // A dropped connection or a busy server: asked again, up to TRIES times,
+                // before the shape is left out for good (6 Dec: one "Failed to fetch" of
+                // textures/road.png left the roads out of the whole view).
+                let tries = self.failed.entry(path.to_owned()).or_insert(0);
+                *tries += 1;
+                if worth_again(&why) && *tries < TRIES {
+                    self.asked.remove(path);
+                    return;
+                }
                 if path == loading::SIZES_FILE {
                     // No list: the loading screen counts files.
                     self.sizes = Some(BTreeMap::new());
@@ -1867,6 +1890,48 @@ mod tests {
             0.0,
         );
         assert!(model.shape_ready(&water) && !model.shape_missing(&water));
+    }
+
+    #[test]
+    fn a_file_the_connection_dropped_is_asked_for_again() {
+        let sdf = SDF.replace(
+            "</link>",
+            "<visual name=\"water\"><geometry><mesh><uri>meshes/water.obj</uri></mesh>\
+             </geometry><material><pbr><metal><albedo_map>textures/water.png</albedo_map>\
+             </metal></pbr></material></visual></link>",
+        );
+        let mut model = ViewModel::default();
+        for (path, bytes) in [(SCENE_FILE, sdf.into_bytes()), (PAINT_FILE, Vec::new())] {
+            model.apply(
+                ViewNews::File {
+                    path: path.into(),
+                    bytes: Ok(bytes),
+                },
+                0.0,
+            );
+        }
+        let water = model.scene.as_ref().unwrap().shapes[2].clone();
+        let picture = "textures/water.png";
+        let fail = |model: &mut ViewModel, why: &str| {
+            model.apply(
+                ViewNews::File {
+                    path: picture.into(),
+                    bytes: Err(why.into()),
+                },
+                0.0,
+            );
+        };
+        assert!(model.wanted().iter().any(|p| p == picture));
+        // The connection dropped: asked again, not left out, up to TRIES times.
+        for _ in 1..TRIES {
+            fail(&mut model, "TypeError: Failed to fetch");
+            assert!(!model.shape_missing(&water));
+            assert!(model.wanted().iter().any(|p| p == picture), "asked again");
+        }
+        fail(&mut model, "503 Service Unavailable");
+        assert!(model.shape_missing(&water), "then left out");
+        // A 404 is believed at once.
+        assert!(!worth_again("404 Not Found") && worth_again("500 Internal Server Error"));
     }
 
     #[test]
