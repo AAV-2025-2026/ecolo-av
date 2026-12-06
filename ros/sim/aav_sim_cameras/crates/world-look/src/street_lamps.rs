@@ -32,7 +32,7 @@ const ARM: f32 = 0.09;
 const HEAD: [f32; 3] = [0.7, 0.32, 0.14];
 const LANTERN: [f32; 3] = [0.42, 0.42, 0.3];
 /// How bright a head glows when on, on the screen (linear, before the tone curve).
-const HEAD_GLOW: f32 = 3.5;
+const HEAD_GLOW: f32 = 2.5;
 /// The pool of light's brightness at its middle, on the screen (linear, added).
 const POOL_GLOW: f32 = 0.22;
 /// A real light's brightness: the pool's middle under a 9 m lamp at about this, on a
@@ -75,6 +75,9 @@ pub fn look(ecs: &mut World, exposure: f32) -> LampLook {
     let head = materials.add(StandardMaterial {
         base_color: Color::srgb(0.35, 0.35, 0.36),
         perceptual_roughness: 0.4,
+        // The glow through the cameras' exposure, as the lights are (Bevy's default
+        // leaves emission out of it): `set_on` divides by the exposure.
+        emissive_exposure_weight: 1.0,
         ..default()
     });
     let pool = materials.add(StandardMaterial {
