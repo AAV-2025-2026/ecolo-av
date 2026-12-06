@@ -50,6 +50,35 @@ def test_a_file_gzip_cannot_shrink_keeps_no_gz(tmp_path):
     assert not noise.with_name('noise.obj.gz').exists()
 
 
+def test_every_chunk_file_gets_a_gz_whatever_its_size(tmp_path):
+    root = campus(tmp_path)
+    (root / 'chunks' / 'scene').mkdir(parents=True)
+    (root / 'chunks' / 'chunks.yaml').write_text('size: 64\n')
+    small = root / 'chunks' / 'scene' / '0_0.bin'
+    small.write_bytes(b'AAVS' + bytes(200))
+    assert views_assets.chunk_files(root) == [small]
+    views_assets.main([str(root)])
+    gz = small.with_name('0_0.bin.gz')
+    assert gzip.decompress(gz.read_bytes()) == small.read_bytes()
+    assert not views_assets.stale(small)
+    # No brotli program given: nothing made, and said by the count.
+    assert views_assets.brotli_beside([small], program='') == 0
+
+
+def test_a_br_made_is_not_stale_the_next_time(tmp_path):
+    """Brotli copies its source's time to the second: the .br must still count as new."""
+    source = tmp_path / '0_0.bin'
+    source.write_bytes(b'AAVS' + bytes(200))
+    os.utime(source, ns=(1_733_300_000_900_000_000,) * 2)
+    fake = tmp_path / 'brotli'
+    # As brotli -k does: the .br, then the source's time on it (whole seconds).
+    fake.write_text('#!/bin/sh\nfor f in "$@"; do case "$f" in -*|9) ;; *)\n'
+                    '  cp "$f" "$f.br"; touch -t 202412040833.20 "$f.br";; esac; done\n')
+    fake.chmod(0o755)
+    assert views_assets.brotli_beside([source], program=str(fake)) == 1
+    assert not views_assets.stale(source, '.br')
+
+
 def test_no_campus_is_said(tmp_path, capsys):
     assert views_assets.main([str(tmp_path)]) == 1
     assert 'pixi run campus' in capsys.readouterr().err

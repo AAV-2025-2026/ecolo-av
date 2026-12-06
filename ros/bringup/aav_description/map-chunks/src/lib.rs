@@ -19,6 +19,11 @@
 //! - [`Store`]: the loaded chunks; [`Store::update`] loads the new ones and drops the rest.
 //! - [`OccupancyChunk`] and [`cut`]: one chunk's occupancy, and a whole map cut into them.
 //! - [`files`]: a map server's map in, one `.pgm` per chunk out, and back.
+//! - [`scene`]: one chunk of the world's meshes (RavenTiles' `scene` layer) as bytes, and
+//!   back: no files, so the browser reads it too.
+//!
+//! Feature `parallel` (on by default): [`Store::update`] loads on every core (`rayon`).
+//! Without it (the browser's build, one thread) it loads one chunk after another.
 //!
 //! Units: metres, in the map frame.
 //!
@@ -39,9 +44,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+#[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
 pub mod files;
+pub mod scene;
 
 /// A point on the map (m).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -306,8 +313,11 @@ impl<T> Store<T> {
             .filter(|(key, detail)| self.chunks.get(key).map(|(have, _)| have) != Some(detail))
             .map(|(&key, &detail)| (key, detail))
             .collect();
+        #[cfg(feature = "parallel")]
+        let needed = needed.into_par_iter();
+        #[cfg(not(feature = "parallel"))]
+        let needed = needed.into_iter();
         let fresh = needed
-            .into_par_iter()
             .map(|(key, detail)| load(key, detail).map(|layers| (key, detail, layers)))
             .collect::<Result<Vec<_>, E>>()?;
         let dropped: Vec<ChunkKey> = self

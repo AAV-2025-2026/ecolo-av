@@ -3,10 +3,13 @@
 //!
 //! ```text
 //! tile-layers <tiles> [--osm FILE] [--datum LAT,LON] [--stops LANES_YAML] [--objects OBJECTS_YAML]
+//!             [--scene WORLD_SDF]
 //! ```
 //!
 //! `--osm`: a Lanelet2 map, cut into `lanes/` and named in the manifest as the road graph.
 //! `--stops`: a `lanes.yaml` with `stops:`. `--objects`: a world's `objects.yaml`.
+//! `--scene`: a world's SDF (`campus.sdf`), its meshes cut into `scene/` (the screens in the
+//! browser, step 3).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,10 +18,11 @@ use std::time::Instant;
 
 use lanelet_map::Origin;
 use map_tiles::items::{objects_from_world_yaml, stops_from_lanes_yaml};
+use map_tiles::scene::soups_from_world;
 use map_tiles::write::{relative_road_graph, write_layers, Sources};
 
 const USAGE: &str = "usage: tile-layers <tiles> [--osm FILE] [--datum LAT,LON] \
-                     [--stops LANES_YAML] [--objects OBJECTS_YAML]";
+                     [--stops LANES_YAML] [--objects OBJECTS_YAML] [--scene WORLD_SDF]";
 
 #[derive(Debug, Default)]
 struct Args {
@@ -27,6 +31,7 @@ struct Args {
     datum: Option<[f64; 2]>,
     stops: Option<PathBuf>,
     objects: Option<PathBuf>,
+    scene: Option<PathBuf>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -38,6 +43,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--osm" => out.osm = Some(value()?.into()),
             "--stops" => out.stops = Some(value()?.into()),
             "--objects" => out.objects = Some(value()?.into()),
+            "--scene" => out.scene = Some(value()?.into()),
             "--datum" => {
                 let text = value()?;
                 let v: Vec<f64> = text
@@ -78,6 +84,12 @@ fn run(args: &Args) -> Result<(), String> {
         ),
         None => None,
     };
+    let scene = args
+        .scene
+        .as_deref()
+        .map(soups_from_world)
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let origin = args
         .datum
         .map_or_else(Origin::default, |[lat, lon]| Origin { lat, lon });
@@ -85,6 +97,7 @@ fn run(args: &Args) -> Result<(), String> {
         lanes: osm.as_deref().map(|text| (text, origin)),
         stops: stops.as_deref(),
         objects: objects.as_deref(),
+        scene: scene.as_deref(),
         road_graph: args
             .osm
             .as_deref()

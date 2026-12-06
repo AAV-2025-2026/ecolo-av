@@ -187,6 +187,7 @@ pub fn write_tile_layers(
             lanes: lanes.as_deref().map(|text| (text, origin)),
             stops: None,
             objects: Some(&objects),
+            scene: None,
             road_graph: lanes.is_some().then(|| Path::new("..").join(LANE_MAP)),
             datum,
         },

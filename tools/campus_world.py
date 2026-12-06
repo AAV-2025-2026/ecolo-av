@@ -1925,20 +1925,24 @@ def chunk_map(map_yaml: Path, out: Path):
 
 def tile_layers(out: Path, datum):
     """
-    Add the lanes, stop lines and objects to the chunks (map-tiles' tile-layers, 1 Dec).
+    Add the lanes, stop lines, objects and scene to the chunks (map-tiles' tile-layers).
 
     Each chunk then carries every layer (docs/map-tiles.md): the Lanelet2 lanelets
-    touching it, the stop lines of lanes.yaml, the objects of objects.yaml. No node reads
-    them yet.
+    touching it, the stop lines of lanes.yaml, the objects of objects.yaml, and the
+    campus.sdf's meshes cut by chunk (scene/, for the browser's views: the screens in the
+    browser, step 3).
     """
     crate = ROOT / 'ros' / 'bringup' / 'aav_description' / 'map-tiles'
     if shutil.which('cargo') is None or not (out / 'chunks' / 'chunks.yaml').exists():
         print('tile layers: skipped (no cargo, or no chunks)')
         return
-    subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--bin', 'tile-layers', '--',
+    scene = ['--scene', str(out / 'campus.sdf')] if (out / 'campus.sdf').exists() else []
+    subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--features', 'sdf',
+                    '--bin', 'tile-layers', '--',
                     str(out / 'chunks'), '--osm', str(out / 'campus.osm'),
                     '--datum', f'{datum[0]},{datum[1]}',
-                    '--stops', str(out / 'lanes.yaml'), '--objects', str(out / 'objects.yaml')],
+                    '--stops', str(out / 'lanes.yaml'), '--objects', str(out / 'objects.yaml'),
+                    *scene],
                    cwd=crate, check=True)
 
 
