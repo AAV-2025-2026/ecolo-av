@@ -2,8 +2,8 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed (6 Dec), revised the same day after its
-  [review](2026-12-06_physics-and-sensor-parts_review.md). **Step 1 built** (6 Dec,
-  [below](#built-in-step-1-6-dec)); steps 0 and 1b-6 not yet.
+  [review](2026-12-06_physics-and-sensor-parts_review.md). **Steps 1 and 2 built** (6 Dec,
+  [step 1](#built-in-step-1-6-dec), [step 2](#built-in-step-2-6-dec)); steps 0, 1b and 3-6 not yet.
   Choices marked **Decided-by-recommendation** were made while Ben was away; each is flagged for Ben.
 * **Date:** 2026-12-06
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (car files, slots, parts),
@@ -777,3 +777,139 @@ found, fixed before the numbers: `ravensim.launch.py` reused a variable name, so
 * The keeper swapping the IMU (`keeper:=true`, `/system/swap_part imu off`): launch tests only.
 * `imu_part:=off` driving (the watchdog should hold the car): launch test only.
 * The portable hash on Linux: CI's first run.
+
+---
+
+## Built in step 2 (6 Dec)
+
+The GPS's noise. Switch: `sensor_noise:=measured` (the same as step 1's), and
+`gps_model.<key>:=<number>` to tune by hand. `plain` stays the default. Branch
+`physics-step2` on Ben's fork; `save/physics-step2-before` tags the code before it.
+
+### What came in
+
+| Piece | Where |
+|---|---|
+| `GpsModel`, `GpsNoise`, `Sky`, `SkyView`, `Multipath`, `Hysteresis`, `GpsFix`, `FixStatus`; the drift, the 16 sky rays, multipath, dropout, the sigma | `sim-core` `sensors/gps.rs` (new) |
+| `Components.gps` (`GpsComponent`: model, rate, seed, mount error); `Output::GpsFix` under `measured`, `Output::NavSat` (today's) under `plain` | `sim-core` `sensors/mod.rs`, `sim.rs` |
+| range checks: `gps_model.*` (`GPS_MODEL_KEYS`), `gps_rate`, `gps_mount_error_xyz` | `sim-core` `node.rs` |
+| parameters `gps_model.<key>`, `gps_model.sky_elevations`, `gps_rate`, `gps_seed`, `gps_mount_error_xyz`, `gps_noise`; NavSatFix with status and a DIAGONAL_KNOWN covariance | `sim-node` `main.rs` |
+| `gps_ublox.yaml`, every number tagged GUESS | `aav_description` `config/sensors/` |
+| `gps_numbers` (the file's sections flattened, degrees to radians, each checked) | `aav_description` `sensor_models.py` |
+| `sensor_params` gives the GPS's too; `typed_gps_model`, `gps_component` | `aav_description` `car_file.py` |
+| `sim_gps` passes the simulator's status and covariance on when it set them; no `fix_velocity` without a fix | `aav_sim_models` `gps.py` (`simulator_says`, `has_fix`), `sim_gps.py` |
+| `gps_part:=world` turns Ravensim's GPS noise off too; `gps_model.<key>:=` reaches the simulator | `ravensim.launch.py`, `sim.launch.py` |
+| the `/vehicle/sim/navsat` and `/sensors/gps/fix` notes | `docs/interfaces.yaml` |
+
+### How the buildings are found
+
+The sky rays are cast into the world's own scene: the same triangles the lidar hits
+(`Scene::cast`). On the campus that is every building, wall and tree `pixi run campus`
+made. Nothing new is read.
+
+### Where the build differs from the plan
+
+| Plan | Built | Why |
+|---|---|---|
+| sigma = `white * (1 + 4f)` + the jump | sigma = hypot(`white * (1 + 4f)`, drift sigma) + the jump as it is now | honest: the drift is part of the error. Measured: 94 % of fixes within 2 sigma (86 % expected) |
+| only the sigma grows with `f` | the white noise grows with it too, `x (1 + cov_gain f)` | a sigma that grows while the error doesn't would not be honest either |
+| a jump starts at once | the fix moves onto a jump, and back off, with a 1 s time constant (`multipath.settle`, GUESS) | a receiver's own filter smooths; an 8 m step in one fix would also trip the watchdog's GPS jump latch (15 m/s x 0.2 s + 5 m = 8 m), which a real receiver rarely does |
+| (not said) | the drift starts settled: drawn from its spread | a receiver that has been on a while; the covariance is honest from the first fix |
+| `part_gps.launch.py`: `world` turns Ravensim's noise off | `ravensim.launch.py` sets `simulator`'s `gps_noise:=false` for `gps_part:=world` | the part's launch file can't reach the simulator. Set at start: a keeper's swap to `world` later changes only `sim_gps` |
+| `mount_error: {xyz, rpy}` | the GPS reads `xyz` only | an antenna has no direction |
+| model files as densities | the GPS's are per fix (m) | a receiver reports its own filtered fix; its datasheet gives m, 1 sigma |
+| drift first, multipath and dropout after NDT ran against drift | all three in this step, one switch | the drive below ran NDT against drift; multipath and dropout never trigger on its route anyway |
+
+### Plain is today's
+
+| Check | Result |
+|---|---|
+| `sim-core` `tests/plain_streams.rs` (seed 7's noise; Ravensim's IMU and GPS for 10 s), unchanged | equal, bit-for-bit |
+| `stands-core` `tests/plain_streams.rs` (the stands model's IMU and GPS), unchanged | equal, bit-for-bit |
+| `sim_gps` without a simulator covariance (plain, the stands model: type UNKNOWN) | FIX and 0.5 m, as before (`test_gps.py`) |
+| plain's `simulator` parameters: no `gps_model.*`, `gps_rate`, `gps_seed`, `gps_noise` | `test_car_file_launch.py` |
+
+### Tests
+
+| Test | Result |
+|---|---|
+| open sky: the drift's spread and memory (40 runs x 1 h) | 1 m +- 20 %, 300 s +- 30 %: pass |
+| a wall to the north: 6 of 16 rays, pointing north | pass |
+| half the sky blocked: jumps of 2-8 m, all away from the wall; the sigma = the jump | pass |
+| a jump moves on over `settle`, never more than 1.5 m in one fix | pass |
+| both sides blocked alike: jumps either way | pass |
+| boxed in: NO_FIX at 12/16, back at 9/16 (hysteresis); at 8/16 multipath stays in, no flicker | pass |
+| the white noise and its sigma x 3 at half the sky | pass |
+| the same seed, the same stream; a lidar changes nothing; a perfect GPS reads nothing | pass (`gps.rs`, `tests/measured_gps.rs`) |
+| in the loop: a street between 60 m blocks: the sky closes, NO_FIX, the sigma grows | pass (`tests/measured_gps.rs`) |
+| `gps_ublox.yaml` reads, tagged GUESS; overrides; every bad number refused | pass (`test_car_file.py`) |
+
+### The campus's sky
+
+The design's rays (8 directions x 25° and 50°, 200 m), cast along the routes every 2 m:
+
+| Route | Blocked fraction | Multipath (8/16) | No fix (12/16) |
+|---|---|---|---|
+| north (University Drive) | at most 3/16, but one spot | never | one spot under something overhead, near (58.7, 19.0) |
+| ring (Campus Avenue too) | at most 6/16, but that spot | never | the same spot |
+| the whole campus, outdoors, every 8 m | 8/16 or more at 9 % of points, mostly in the west (x below -400) | | |
+
+So University Drive in our world is open sky: wide, its buildings set back. Even rays at
+10° and 30° stay under 7/16 there. CUJ 2's jumps and dropouts are proved by the tests,
+not yet seen on a campus drive (Untested).
+
+### The drive (6 Dec, one virtual car, the campus, route north from lot P4, 4 goals)
+
+`AAV_NO_OPEN=1 pixi run virtualcars mppi_lag --no-cameras --loop --route north
+sensor_noise:=<profile>`, stopped after goal 5/6 (four reached: University Drive
+northbound twice, the roundabout, University Drive southbound); errors against Ravensim's
+truth. `measured, no drift` adds `gps_model.drift_sigma:=0`.
+
+| | plain | measured | measured, no drift |
+|---|---|---|---|
+| goals (s each) | 4 (40, 69, 98, 35) | 4 (40, 70, **174**, 35) | 4 (40, 69, 98, 35) |
+| GPS error: mean, p95, max | 0.54, 1.06, 2.00 m | 1.20, 2.13, 2.80 m | 0.39, 0.78, 1.31 m |
+| GPS sigma said (mean) | 0.50 m | 1.05 m | 0.31 m |
+| fixes within 2 sigma | 93 % | 94 % | 86 % |
+| NO_FIX fixes | 0 | 0 | 0 |
+| global EKF: mean, p95, max | 0.04, 0.16, 0.32 m | **0.45, 1.69, 1.92 m** | 0.04, 0.10, 0.33 m |
+| NDT: mean, p95, max | 0.03, 0.05, 0.41 m | 0.03, 0.05, 0.41 m | 0.03, 0.05, 0.41 m |
+| NDT fits published | 2,206 | 2,209 | 2,158 |
+| sensor watchdog latched while driving | no | no | no |
+| geofence | OK | OK (LOST for 2.6 s at start-up, before the first fix) | OK |
+| gps_guard held a placeholder | 0 | 0 (1, at start-up, in an earlier measured run) | 0 |
+
+**What the drive found.** The global EKF held within 6 cm for the first 150 s, then sat
+1.4-1.8 m off the truth for about 100 s between y = 225 and 290 m (towards the
+roundabout), while the GPS's drift was about 1.6 m west. NDT stayed within 5 cm and
+published as many fits as under plain, so the EKF was following the GPS, not NDT: most
+likely NDT's fits fell outside its 5-sigma gate once the EKF had moved. The car slowed
+there (174 s for the leg, not 98: two "kept path is blocked" replans), but no lock
+latched. Without the drift the EKF is as good as plain. Plain's 0.5 m white noise averages
+out; a 300 s drift doesn't, and the EKF takes each fix as independent.
+
+**For Ben:** the real car's GPS drifts too, so this is the car's risk, not the sim's. Two
+ways to look at it, both outside this step (the localization's settings are the real
+car's): run `ekf_global_ndt_leads.yaml` (GPS only while NDT isn't trusted) against
+`measured` in the league, or inflate the GPS's covariance for its correlation.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `cargo fmt`, `cargo clippy -D warnings` (`aav_simulator`, `aav_stands`) | CHECKS_CLIPPY |
+| `cargo test` (`sim-core --features shared`, `stands-core`) | CHECKS_CARGO |
+| `pixi run lint` | CHECKS_LINT |
+| `pixi run bash tools/test.sh` | CHECKS_TESTSH |
+| `pixi run build` | CHECKS_BUILD |
+| `pixi run test` (Mac, `ROS_DOMAIN_ID=CHECKS_DOMAIN`, local discovery) | CHECKS_TEST |
+| the drive above | 3 profiles, 4 goals each, no latch |
+
+### Untested
+
+* Multipath and dropout on a campus drive: the routes' sky never closes enough (above).
+  A street canyon would show them: the proving ground could get one.
+* The real GPS: every number is a GUESS until an RTK drive.
+* The keeper swapping the GPS to `world` while it runs (Ravensim's noise stays on until a
+  restart; noted in `part_gps.launch.py`).
+* `gps_mount_error_xyz` on a drive (a unit test only).
