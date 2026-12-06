@@ -28,7 +28,7 @@ no distortion. The chase camera: 70 degrees across.
 
 | File | What it is |
 |---|---|
-| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `sky.rs`: which sky for a GPU; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `winter.rs`: what each surface wears in winter, the snow-over-grass picture, evergreens, bare trees, snow banks; `paint.rs`: the road paint from `lanes.yaml`; `water.rs`: which shape is the water, and its map (metres from a bank, river, canal or pond); `sun.rs`: where the sun is over Carleton at a `sun_time:=`), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes, with their corners' colours (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
+| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `sky.rs`: which sky for a GPU; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `winter.rs`: what each surface wears in winter, the snow-over-grass picture, evergreens, bare trees, snow banks; `paint.rs`: the road paint from `lanes.yaml`; `water.rs`: which shape is the water, and its map (metres from a bank, river, canal or pond); `sun.rs`: where the sun is over Carleton at a `sun_time:=`, a time alone today in Ottawa, and how much is night; `follow.rs`: the views' chase camera's spring (critically damped, 0.5 s, a jump over 20 m snaps) and the free camera; `stop_sign.rs`: where the world's stop signs are and their sizes, one source for the views and the map's cells), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes, with their corners' colours (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
 | `crates/sky-look/` | the pretty sky in Bevy (the Atmosphere, or the skybox and fog), shared with the views in a browser (`aav_web_views`); which sky is `camera-core`'s `sky.rs`, from the GPU's abilities |
 | `crates/world-look/` | Ravensim's pretty world in Bevy (materials and pictures, the sun and shadows, ambient, Christmas, grass blades, the water), shared with the views in a browser; it reads no file itself |
 | `src/lib.rs` | `BevyRenderer`: the trait in Bevy, offscreen, stepped by hand |
@@ -70,7 +70,7 @@ pixi run sim-cameras --graphics pretty --sun-time 2026-12-21T15:00
 | `--graphics` (`graphics:=`) | `auto`: pretty on a GPU, simple in software | `simple` |
 | `--season` (`season:=`) | `auto`: Christmas from 25 Nov to 6 Jan | `none` |
 | `--grass` | `full` (pretty only) | - |
-| `--sun-time` (`sun_time:=`) | empty: the world's own sun (pretty only) | - |
+| `--sun-time` (`sun_time:=`) | empty: the world's own sun (pretty only); a time alone (`12:00`) is today in Ottawa | - |
 
 With `--world`, a `lanes.yaml` beside the world file (the campus's) gives the pretty
 pictures their road paint: centre, lane, edge and stop lines in place of the world's own

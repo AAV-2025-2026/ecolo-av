@@ -19,6 +19,7 @@
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
 pub mod core_world;
+pub mod follow;
 pub mod frame;
 pub mod geom;
 pub mod lawn;
@@ -30,6 +31,7 @@ pub mod rig;
 pub mod schedule;
 pub mod season;
 pub mod sky;
+pub mod stop_sign;
 pub mod sun;
 pub mod water;
 pub mod winter;

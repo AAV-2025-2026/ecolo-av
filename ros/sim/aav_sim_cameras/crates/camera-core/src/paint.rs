@@ -133,6 +133,72 @@ pub fn from_lanes_yaml(text: &str) -> Result<Vec<Marking>, String> {
         .collect())
 }
 
+/// Every lane's centre line of a lane map's text (`lanes.yaml`), each in the way its
+/// traffic drives (right-hand traffic): the road information of the browser's CUBES view.
+///
+/// # Errors
+///
+/// The YAML's own error, in words, if the text isn't a lane map.
+pub fn lane_centres_from_yaml(text: &str) -> Result<Vec<Vec<[f64; 2]>>, String> {
+    let map: LaneMap = serde_yaml_ng::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
+    Ok(map.roads.iter().flat_map(lane_centres).collect())
+}
+
+/// A road's lanes' centre lines, each in its traffic's way: a one-way road's all along its
+/// points; a two-way road's right half along them, its left half the other way.
+#[must_use]
+pub fn lane_centres(road: &Road) -> Vec<Vec<[f64; 2]>> {
+    if road.points.len() < 2 {
+        return Vec::new();
+    }
+    let lanes = road.lane_count();
+    let half = road.width / 2.0;
+    if road.oneway {
+        let lane = road.width / f64::from(lanes);
+        return (0..lanes)
+            .map(|k| offset_line(&road.points, -half + (f64::from(k) + 0.5) * lane))
+            .collect();
+    }
+    let each_way = (lanes / 2).max(1);
+    let lane = half / f64::from(each_way);
+    (0..each_way)
+        .flat_map(|k| {
+            let d = (f64::from(k) + 0.5) * lane;
+            let ahead = offset_line(&road.points, -d);
+            let mut back = offset_line(&road.points, d);
+            back.reverse();
+            [ahead, back]
+        })
+        .collect()
+}
+
+/// Points every `every` m along a line (from `every / 2`), each with the line's heading
+/// there (rad): where the CUBES view draws its direction arrows.
+#[must_use]
+pub fn along(line: &[[f64; 2]], every: f64) -> Vec<([f64; 2], f64)> {
+    let mut out = Vec::new();
+    let mut next = every / 2.0;
+    let mut gone = 0.0;
+    for pair in line.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let len = dist(a, b);
+        if len < 1e-9 {
+            continue;
+        }
+        let heading = (b[1] - a[1]).atan2(b[0] - a[0]);
+        while next <= gone + len {
+            let t = (next - gone) / len;
+            out.push((
+                [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+                heading,
+            ));
+            next += every;
+        }
+        gone += len;
+    }
+    out
+}
+
 impl Road {
     /// Its lanes, both ways: as it says, or one for every 3.5 m (at least one each way).
     #[must_use]
@@ -477,5 +543,51 @@ mod tests {
         assert_eq!(colours(&marks, PaintColour::Yellow), 0);
         assert!(!marks.is_empty());
         assert!(from_lanes_yaml("roads: 3").is_err());
+    }
+
+    #[test]
+    fn a_two_way_roads_lanes_run_both_ways_on_the_right() {
+        let road = Road {
+            points: vec![[0.0, 0.0], [100.0, 0.0]],
+            width: 7.0,
+            oneway: false,
+            lanes: 2,
+            centre: None,
+            markings: true,
+        };
+        let lanes = lane_centres(&road);
+        assert_eq!(lanes.len(), 2);
+        // Eastbound on the right (south), westbound on the left, reversed.
+        assert!((lanes[0][0][1] + 1.75).abs() < 1e-9 && lanes[0][1][0] > lanes[0][0][0]);
+        assert!((lanes[1][0][1] - 1.75).abs() < 1e-9 && lanes[1][1][0] < lanes[1][0][0]);
+    }
+
+    #[test]
+    fn a_one_way_roads_lanes_all_run_its_way() {
+        let road = Road {
+            points: vec![[0.0, 0.0], [0.0, 50.0]],
+            width: 6.0,
+            oneway: true,
+            lanes: 2,
+            centre: None,
+            markings: true,
+        };
+        let lanes = lane_centres(&road);
+        assert_eq!(lanes.len(), 2);
+        assert!(lanes.iter().all(|l| l[1][1] > l[0][1]));
+        let xs: Vec<f64> = lanes.iter().map(|l| l[0][0]).collect();
+        assert!(
+            (xs[0] - 1.5).abs() < 1e-9 && (xs[1] + 1.5).abs() < 1e-9,
+            "{xs:?}"
+        );
+    }
+
+    #[test]
+    fn arrows_come_every_so_often_along_the_line_with_its_heading() {
+        let marks = along(&[[0.0, 0.0], [10.0, 0.0], [10.0, 40.0]], 20.0);
+        assert_eq!(marks.len(), 3, "at 10, 30 and 50 m");
+        assert!((marks[0].0[0] - 10.0).abs() < 1e-9 && marks[0].0[1].abs() < 1e-9);
+        assert!((marks[1].0[1] - 20.0).abs() < 1e-9);
+        assert!((marks[1].1 - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
     }
 }

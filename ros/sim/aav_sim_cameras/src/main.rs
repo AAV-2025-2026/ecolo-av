@@ -174,7 +174,11 @@ impl Options {
                     o.sun_time = if v.trim().is_empty() {
                         None
                     } else {
-                        Some(v.parse().map_err(|e| format!("{e}"))?)
+                        // A time alone (12:00) is today in Ottawa.
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs() as i64);
+                        Some(SunTime::parse_at(&v, now).map_err(|e| format!("{e}"))?)
                     };
                 }
                 "-h" | "--help" => return Err(USAGE.to_owned()),
@@ -192,7 +196,7 @@ impl Options {
 }
 
 const USAGE: &str = "sim_cameras [--ros] [--pose script|truth] [--seconds S] \
-[--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none] [--sun-time YYYY-MM-DDTHH:MM]";
+[--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none] [--sun-time YYYY-MM-DDTHH:MM|HH:MM]";
 
 fn number(s: &str) -> Result<f64, String> {
     s.parse().map_err(|e| format!("{s}: {e}"))

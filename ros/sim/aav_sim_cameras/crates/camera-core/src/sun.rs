@@ -5,6 +5,7 @@
 //! | empty (the default) | the world file's own sun, as before: the same light every run |
 //! | `2026-06-21T17:30` | where it really is then, Ottawa's local time (EST or EDT by the date) |
 //! | `2026-06-21T21:30Z`, `...T17:30-04:00` | the same moment, with its UTC offset said |
+//! | `12:00`, `21:30:15` (a time alone; [`SunTime::parse_at`]) | today in Ottawa at that time (the views' `#sun=12:00`, `AAV_SUN`) |
 //!
 //! The maths is NOAA's solar calculator (Meeus's *Astronomical Algorithms*, simplified):
 //! good to a minute of sunrise and a tenth of a degree, for any year near ours. The map
@@ -121,6 +122,59 @@ impl SunTime {
     }
 }
 
+impl SunTime {
+    /// `text` as [`FromStr`] reads it, or a time alone (`HH:MM`, `HH:MM:SS`): that time
+    /// on the day it is in Ottawa at `unix_now` (seconds since 1970, UTC).
+    ///
+    /// # Errors
+    ///
+    /// [`BadSunTime`] if it is neither.
+    pub fn parse_at(text: &str, unix_now: i64) -> Result<Self, BadSunTime> {
+        let text = text.trim();
+        if text.contains(['T', ' ', '-']) {
+            return text.parse();
+        }
+        let (year, month, day) = ottawa_date(unix_now);
+        format!("{year:04}-{month:02}-{day:02}T{text}")
+            .parse()
+            .map_err(|_| BadSunTime(text.to_owned()))
+    }
+}
+
+/// The date in Ottawa at `unix` seconds (UTC): (year, month, day).
+#[must_use]
+pub fn ottawa_date(unix: i64) -> (i64, u32, u32) {
+    civil_from_days((unix + ottawa_offset_at(unix)).div_euclid(86_400))
+}
+
+/// Ottawa's clock at `unix` seconds (UTC), in hours after its midnight.
+#[must_use]
+pub fn ottawa_hours(unix: i64) -> f64 {
+    (unix + ottawa_offset_at(unix)).rem_euclid(86_400) as f64 / 3600.0
+}
+
+/// Ottawa's offset from UTC at `unix`, seconds.
+fn ottawa_offset_at(unix: i64) -> i64 {
+    // EST first, then the offset that date and time really has (EDT in summer).
+    let (y, m, d) = civil_from_days((unix - 5 * 3600).div_euclid(86_400));
+    let seconds = (unix - 5 * 3600).rem_euclid(86_400) as u32;
+    i64::from(ottawa_offset(y, m, d, seconds)) * 60
+}
+
+/// The date of a day number from 1970-01-01 (Howard Hinnant's civil-from-days).
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
 impl fmt::Display for SunTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (h, m, s) = (
@@ -219,15 +273,37 @@ impl SunPosition {
         lit
     }
 
-    /// How much of the day's ambient (sky) light is left, 0.05 to 1: all of it with the
-    /// sun 15 degrees up or more, a fifth at sunset, a twentieth from the end of civil
-    /// twilight (6 degrees below).
+    /// How much of the day's ambient (sky) light is left, [`NIGHT_FLOOR`] to 1: all of
+    /// it with the sun 15 degrees up or more, about two fifths at sunset, the night's floor
+    /// from the end of civil twilight (6 degrees below). Ben, 5 Dec, of the views at 21:00:
+    /// "too dark. Needs some ambient light": the floor is the moon and the city's glow, so
+    /// the roads, the buildings and the trees still read at night (a twentieth before).
     #[must_use]
     pub fn daylight(&self) -> f32 {
         let t = ((self.elevation.to_degrees() + 6.0) / 21.0).clamp(0.0, 1.0);
         let s = t * t * (3.0 - 2.0 * t);
-        (0.05 + 0.95 * s) as f32
+        (NIGHT_FLOOR + (1.0 - NIGHT_FLOOR) * s as f32).min(1.0)
     }
+}
+
+/// The ambient light left at night, as a share of the day's: moonlight and the city's
+/// glow off the clouds (Ottawa's sky is never black).
+pub const NIGHT_FLOOR: f32 = 0.3;
+
+/// How much it is night, 0 (the sun 2 degrees up or more) to 1 (6 degrees below, the end
+/// of civil twilight), from the way the sun's light travels (map frame, east-north-up):
+/// the ambient turns moonlight blue-grey and the sun's own light goes out as it rises.
+#[must_use]
+pub fn night_share(light_direction: Vec3) -> f32 {
+    let len = (light_direction.x.powi(2) + light_direction.y.powi(2) + light_direction.z.powi(2))
+        .sqrt()
+        .max(1e-9);
+    let elevation = (-light_direction.z / len)
+        .clamp(-1.0, 1.0)
+        .asin()
+        .to_degrees();
+    let t = ((2.0 - elevation) / 8.0).clamp(0.0, 1.0);
+    (t * t * (3.0 - 2.0 * t)) as f32
 }
 
 /// The sun from `site` at `unix` seconds (UTC): NOAA's solar position.
@@ -321,6 +397,42 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_time_alone_is_today_in_ottawa() {
+        // 2026-12-05T21:00 in Ottawa is 2026-12-06T02:00Z: still the 5th there.
+        let now = SunTime::ottawa(2026, 12, 5, 21, 0).unwrap().unix_seconds();
+        assert_eq!(ottawa_date(now), (2026, 12, 5));
+        assert!((ottawa_hours(now) - 21.0).abs() < 1e-9);
+        let noon = SunTime::parse_at("12:00", now).unwrap();
+        assert_eq!(noon, SunTime::ottawa(2026, 12, 5, 12, 0).unwrap());
+        assert_eq!(
+            SunTime::parse_at("07:30:15", now).unwrap().to_string(),
+            "2026-12-05T07:30:15-05:00"
+        );
+        // Summer: EDT, and the date in Ottawa, not in UTC.
+        let june = SunTime::ottawa(2026, 6, 21, 23, 30).unwrap().unix_seconds();
+        assert_eq!(ottawa_date(june), (2026, 6, 21));
+        assert_eq!(
+            SunTime::parse_at("17:30", june).unwrap().to_string(),
+            "2026-06-21T17:30:00-04:00"
+        );
+        // The full form is kept; anything else is refused.
+        assert_eq!(
+            SunTime::parse_at("2026-06-21T17:30", now).unwrap(),
+            "2026-06-21T17:30".parse().unwrap()
+        );
+        for bad in ["noon", "25:00", "12", "12:61", ""] {
+            assert!(SunTime::parse_at(bad, now).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn days_go_both_ways() {
+        for (y, m, d) in [(1970, 1, 1), (2000, 2, 29), (2026, 12, 31), (2027, 3, 1)] {
+            assert_eq!(civil_from_days(days_from_civil(y, m, d)), (y, m, d));
+        }
+    }
 
     /// The sun's centre this far below the horizon is sunrise or sunset as published:
     /// its radius and the air's bending, 0.833 degrees.
@@ -431,8 +543,26 @@ mod tests {
         };
         assert!((at(60.0) - 1.0).abs() < 1e-6);
         assert!((at(15.0) - 1.0).abs() < 1e-6);
-        assert!(at(0.0) > 0.1 && at(0.0) < 0.3);
-        assert!((at(-10.0) - 0.05).abs() < 1e-6);
+        assert!(at(0.0) > 0.35 && at(0.0) < 0.5);
+        assert!((at(-10.0) - NIGHT_FLOOR).abs() < 1e-6);
+    }
+
+    #[test]
+    fn night_comes_after_sunset() {
+        let share = |deg: f64| {
+            night_share(
+                SunPosition {
+                    elevation: deg.to_radians(),
+                    azimuth: 1.0,
+                }
+                .light_direction(),
+            )
+        };
+        assert_eq!(share(30.0), 0.0);
+        assert_eq!(share(2.0), 0.0);
+        assert!(share(-2.0) > 0.3 && share(-2.0) < 0.7);
+        assert_eq!(share(-6.0), 1.0);
+        assert_eq!(share(-40.0), 1.0);
     }
 
     #[test]
