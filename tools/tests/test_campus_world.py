@@ -212,6 +212,28 @@ def test_the_grid_is_blocked_until_a_road_opens_it_and_y_goes_up():
     assert not grid.is_free(50.0, 5.0)
 
 
+BEND = """<osm>
+ <node id="1" lat="0" lon="0"/><node id="2" lat="0" lon="20"/><node id="3" lat="8" lon="40"/>
+ <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="tertiary"/></way>
+ <way id="11"><nd ref="2"/><nd ref="3"/><tag k="highway" v="tertiary"/></way>
+</osm>"""
+
+
+def test_two_ways_of_one_road_at_an_angle_leave_no_wedge_of_grass(tmp_path):
+    # 6 Dec: University Drive is two ways at (51, -415), 15 degrees apart. Each widened on
+    # its own left a wedge of grass outside the bend, its kerb 1.5 m into the right lane;
+    # the planner passed it over the centre line. A disc at the joint, as at a bend.
+    path = tmp_path / 'bend.osm'
+    path.write_text(BEND)
+    campus = c.read_osm(path, lambda lat, lon: (lon, lat))
+    _, _, grid, _, _, _, _, _, _ = c.build(campus, (-5, -15, 45, 15))
+    # Outside the bend (to the right, driving east), 0.7 m in from the edge: in neither
+    # rectangle, only in the disc.
+    assert grid.is_free(20.5, -2.8)
+    # The joint only: each way's far end stays square.
+    assert c.road_joints([[(0.0, 0.0), (20.0, 0.0)], [(20.0, 0.0), (40.0, 8.0)]]) == {(20.0, 0.0)}
+
+
 def test_the_cars_start_has_room_round_it():
     grid = c.Grid((-20.0, -20.0, 20.0, 20.0))
     grid.fill(SQUARE, 1)

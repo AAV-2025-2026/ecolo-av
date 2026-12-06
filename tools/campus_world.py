@@ -386,8 +386,13 @@ class Mesh:
                 out.write(f'f {i}/{i}/{i} {i + 1}/{i + 1}/{i + 1} {i + 2}/{i + 2}/{i + 2}\n')
 
 
-def strip_quads(points, width, corners=True):
-    """Return a line widened into rectangles; corners adds a many-sided disc at each bend."""
+def strip_quads(points, width, corners=True, ends=()):
+    """
+    Return a line widened into rectangles; corners adds a many-sided disc at each bend.
+
+    ends: the line's own end points that get a disc too: where it joins another road at an
+    angle, so the two rectangles leave no wedge of grass between them.
+    """
     half = width / 2.0
     shapes = []
     for a, b in zip(points, points[1:]):
@@ -397,10 +402,30 @@ def strip_quads(points, width, corners=True):
         nx, ny = -(b[1] - a[1]) / length * half, (b[0] - a[0]) / length * half
         shapes.append([(a[0] - nx, a[1] - ny), (b[0] - nx, b[1] - ny),
                        (b[0] + nx, b[1] + ny), (a[0] + nx, a[1] + ny)])
-    for p in points[1:-1] if corners else []:
+    for p in (list(points[1:-1]) if corners else []) + list(ends):
         shapes.append([(p[0] + half * math.cos(t * math.pi / 6.0),
                         p[1] + half * math.sin(t * math.pi / 6.0)) for t in range(12)])
     return shapes
+
+
+def road_joints(lines):
+    """
+    Return the end points (rounded to the mm) where a road meets another road.
+
+    OpenStreetMap splits a road into ways (a new name, a bridge, a speed limit...); one ends
+    where the next begins, and each is widened on its own. At an angle that left a wedge of
+    grass on the outside of the bend, its point at the centre line: the kerb ran into the
+    car's lane and the planner went round it, over the centre line (6 Dec, University Drive
+    at (51, -415)). A disc there, as at a bend inside one way, closes it.
+    """
+    def key(p):
+        return (round(p[0], 3), round(p[1], 3))
+    seen = {}
+    for i, points in enumerate(lines):
+        for p in points:
+            seen.setdefault(key(p), set()).add(i)
+    return {key(p) for i, points in enumerate(lines) for p in (points[0], points[-1])
+            if len(seen[key(p)]) > 1}
 
 
 def straighten(points, tolerance=0.02):
@@ -1354,13 +1379,18 @@ def build(campus, box, looks=None):
             by_kind[kind].append(area)
 
     # Roads and lots first: kerbs need to know what's drivable.
+    joints = road_joints([line.points for line in campus.lines
+                          if line.tags.get('highway') in ROAD_WIDTHS
+                          and not below_ground(line.tags)])
     for line in campus.lines:
         highway = line.tags.get('highway')
         if below_ground(line.tags) or not any(in_box(p, box) for p in line.points):
             continue
         if highway in ROAD_WIDTHS:
             width = road_width(line.tags)
-            for shape in strip_quads(line.points, width):
+            ends = [p for p in (line.points[0], line.points[-1])
+                    if (round(p[0], 3), round(p[1], 3)) in joints]
+            for shape in strip_quads(line.points, width, ends=ends):
                 meshes['road'].flat(shape, ROAD_Z, tile=8.0)
                 grid.fill(shape, 1)
             if highway in PAINTED:
