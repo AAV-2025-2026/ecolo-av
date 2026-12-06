@@ -183,12 +183,22 @@ def test_each_part_launch_file_starts_its_slot_alone():
         part(IMU, imu_part='moon')
 
 
+def part_parameters(launch_file, **args):
+    """Return a part launch file's first node's parameters, every dict merged."""
+    context = context_for(launch_file, **args)
+    nodes = [a for a in part(launch_file, **args) if isinstance(a, Node)]
+    merged = {}
+    for params in evaluate_parameters(context, nodes[0]._Node__parameters):
+        merged.update(params)
+    return merged
+
+
 def test_the_imu_part_has_todays_covariances_without_a_model_file():
     # Physics and sensor parts, step 1 (G9): no model file, sim_imu's own covariances.
-    plain = node_parameters(IMU, 'sim_imu')
+    plain = part_parameters(IMU)
     assert set(plain) == {'imu_x', 'use_sim_time'}
     model = car_file.sensor_models.config_path('imu_yahboom')
-    measured = node_parameters(IMU, 'sim_imu', model_file=model, model_rate='200.0',
+    measured = part_parameters(IMU, model_file=model, model_rate='200.0',
                                model_noise='{gyro_white: 0.01}')
     assert (measured['model_file'], measured['model_rate']) == (model, 200.0)
     assert measured['model_noise'] == '{gyro_white: 0.01}'
@@ -279,7 +289,8 @@ def test_plain_gives_the_simulator_and_sim_imu_todays_parameters():
     assert simulator['sensor_noise'] == 'plain'
     assert not set(IMU_MODEL) & set(simulator)
     assert 'imu_rate' not in simulator
-    assert set(node_parameters(SIM, 'sim_imu')) == {'imu_x', 'use_sim_time'}
+    # The first parameter dict: the launch's own (use_sim_time comes in a second one).
+    assert set(node_parameters(SIM, 'sim_imu')) == {'imu_x'}
 
 
 def test_measured_gives_the_virtual_cars_imu_component(monkeypatch, nobody_there):
