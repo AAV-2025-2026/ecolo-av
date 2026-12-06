@@ -9,7 +9,8 @@
 //! One material of our own ([`WaterMaterial`]: Bevy's `StandardMaterial` with
 //! `water.wesl` after it), on WebGPU and WebGL2 alike. Reflections: the sky's colour
 //! along each reflected ray (a gradient, horizon to overhead), as bright as the ambient
-//! light, by Schlick's Fresnel; the sun's glint is Bevy's own lighting. No picture of
+//! light, by Schlick's Fresnel, at most 42 % of it and greyed towards a December river's
+//! blue-grey (Ben, 5 Dec: "too light blue"); the sun's glint is Bevy's own lighting. No picture of
 //! the world in the water: screen-space reflections need Bevy's deferred renderer (not on
 //! WebGL2) and a mirrored camera draws the campus twice.
 //!

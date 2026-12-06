@@ -30,6 +30,10 @@ struct Water {
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var map_sampler: sampler;
 
 const SNOW: vec3<f32> = vec3<f32>(0.82, 0.86, 0.92);
+/// The most of the sky the water mirrors, at the lowest angle (Fresnel's 1 there).
+const MOST_MIRROR: f32 = 0.42;
+/// The grey-blue the mirrored sky is mixed towards: a December river's.
+const GREY_SKY: vec3<f32> = vec3<f32>(0.36, 0.42, 0.45);
 
 /// Dave Hoskins' hash: no sine, so the same on every GPU, however far from the origin.
 fn hash12(p: vec2<f32>) -> f32 {
@@ -131,9 +135,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var slope = ripples(p, t, footprint, flow, select(calm, 0.5, winter));
     // Shallow by the banks: the bottom shows a little, brown-green.
     let shallow = 1.0 - smoothstep(0.5, 6.0, bank);
-    var body = mix(vec3<f32>(0.012, 0.030, 0.034), vec3<f32>(0.050, 0.060, 0.040), shallow);
+    var body = mix(vec3<f32>(0.010, 0.024, 0.028), vec3<f32>(0.040, 0.048, 0.036), shallow);
     if (river) {
-        body = mix(vec3<f32>(0.016, 0.028, 0.026), vec3<f32>(0.060, 0.058, 0.040), shallow);
+        // Deep teal-grey, the colour of the Ottawa under a winter sky.
+        body = mix(vec3<f32>(0.011, 0.022, 0.024), vec3<f32>(0.048, 0.050, 0.038), shallow);
     }
     var roughness = 0.06;
     var mirror = 1.0;    // how much of the sky it shows: water all, ice some, snow none
@@ -174,6 +179,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Water's own: 2 % straight on (F0 0.02; Bevy's 0.16 * reflectance^2).
     pbr_input.material.reflectance = vec3<f32>(0.35);
     pbr_input.material.metallic = 0.0;
+    // Bevy's own ambient (and the Atmosphere's environment) specular is one even sky
+    // colour, which at a low angle washed the whole river pale blue; the sky by Fresnel
+    // below is the water's mirror, so Bevy's is mostly held back.
+    pbr_input.specular_occlusion = 0.3;
 
     var out: FragmentOutput;
     var colour = apply_pbr_lighting(pbr_input);
@@ -181,8 +190,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let v = pbr_input.V;
     let r = reflect(-v, n);
     let cos_v = clamp(dot(n, v), 0.0, 1.0);
-    let fresnel = 0.02 + 0.98 * pow(1.0 - cos_v, 5.0);
-    let sky = sky_along(r, up) * lights.ambient_color.rgb * water.sky.w * view.exposure;
+    // Ben, 5 Dec: "too light blue". The Ottawa in December is dark blue-grey: its ripples
+    // and its murk keep the sky's mirror to under half even at a low angle, and what it
+    // shows of the sky is greyed by the water's own colour.
+    let fresnel = min(0.02 + 0.98 * pow(1.0 - cos_v, 5.0), MOST_MIRROR);
+    let seen = mix(sky_along(r, up), GREY_SKY, 0.45);
+    let sky = seen * lights.ambient_color.rgb * water.sky.w * view.exposure;
     colour = vec4<f32>(colour.rgb + sky * fresnel * mirror, 1.0);
     out.color = main_pass_post_lighting_processing(pbr_input, colour);
     return out;
