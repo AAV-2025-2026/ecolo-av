@@ -256,6 +256,10 @@ fn mesh(geometry: &Geometry, files: &dyn Files) -> Result<Mesh, LookError> {
 ///
 /// [`LookError::Mesh`] if it can't be read or isn't an OBJ.
 pub fn read_obj(file: &Path, files: &dyn Files) -> Result<TriMesh, LookError> {
+    // A mesh already read (the browser's scene chunks): no OBJ to parse.
+    if let Some(mesh) = files.mesh(file) {
+        return Ok(mesh);
+    }
     let bytes = files
         .bytes(file)
         .map_err(|e| LookError::Mesh(format!("{}: {e}", file.display())))?;
@@ -362,17 +366,60 @@ fn decode(path: &Path, files: &dyn Files) -> Result<image::RgbaImage, LookError>
         .to_rgba8())
 }
 
-/// A PNG from `files`, tiled with its mipmaps, as `format`.
+/// What a picture became: one file can be a colour picture and the bumps made from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Made {
+    /// As it is, sRGB (a colour picture).
+    Colour,
+    /// As it is, linear (a normal map).
+    Linear,
+    /// Bumps made from its light and dark.
+    Derived,
+}
+
+/// Each picture made once and shared by every shape that draws with it: the browser's
+/// scene comes in chunks, a shape's picture in every chunk it reaches (the screens in the
+/// browser, step 3), and a picture decoded again for each would fill the GPU.
+#[derive(Resource, Default)]
+struct Pictures(std::collections::HashMap<(std::path::PathBuf, Made), Option<Handle<Image>>>);
+
+/// A picture from `files`, made into an image by `make` once; the same handle after.
+fn picture(
+    ecs: &mut World,
+    path: &Path,
+    made: Made,
+    files: &dyn Files,
+    make: impl FnOnce(image::RgbaImage) -> Option<Image>,
+) -> Result<Option<Handle<Image>>, LookError> {
+    let key = (path.to_path_buf(), made);
+    if let Some(found) = ecs
+        .get_resource::<Pictures>()
+        .and_then(|p| p.0.get(&key).cloned())
+    {
+        return Ok(found);
+    }
+    let image = make(decode(path, files)?);
+    let handle = image.map(|img| ecs.resource_mut::<Assets<Image>>().add(img));
+    ecs.get_resource_or_insert_with(Pictures::default)
+        .0
+        .insert(key, handle.clone());
+    Ok(handle)
+}
+
+/// A PNG from `files`, tiled with its mipmaps, as `format`: made once ([`Pictures`]).
 fn load_tiled(
     ecs: &mut World,
     path: &Path,
     format: TextureFormat,
     files: &dyn Files,
 ) -> Result<Handle<Image>, LookError> {
-    let picture = decode(path, files)?;
-    Ok(ecs
-        .resource_mut::<Assets<Image>>()
-        .add(tiled_image(picture, format)))
+    let made = if format == TextureFormat::Rgba8UnormSrgb {
+        Made::Colour
+    } else {
+        Made::Linear
+    };
+    picture(ecs, path, made, files, |p| Some(tiled_image(p, format)))?
+        .ok_or_else(|| LookError::Texture(format!("{}: no picture", path.display())))
 }
 
 /// Bumps made from a picture's own light and dark, tiled with their mipmaps.
@@ -523,21 +570,15 @@ fn standard(
     derived: bool,
     files: &dyn Files,
 ) -> Result<StandardMaterial, LookError> {
-    let picture = match &look.texture {
-        Some(path) => Some(decode(path, files)?),
+    let texture = match &look.texture {
+        Some(path) => Some(load_tiled(ecs, path, TextureFormat::Rgba8UnormSrgb, files)?),
         None => None,
     };
-    let made = match (&picture, &look.normal_map) {
-        (Some(p), None) if bumps && derived => derived_bumps(p),
-        _ => None,
-    };
-    let texture = picture.map(|p| {
-        ecs.resource_mut::<Assets<Image>>()
-            .add(tiled_image(p, TextureFormat::Rgba8UnormSrgb))
-    });
-    let normal_map = match (&look.normal_map, bumps, made) {
-        (Some(path), true, _) => Some(load_tiled(ecs, path, TextureFormat::Rgba8Unorm, files)?),
-        (None, true, Some(img)) => Some(ecs.resource_mut::<Assets<Image>>().add(img)),
+    let normal_map = match (&look.normal_map, &look.texture, bumps) {
+        (Some(path), _, true) => Some(load_tiled(ecs, path, TextureFormat::Rgba8Unorm, files)?),
+        (None, Some(path), true) if derived => {
+            picture(ecs, path, Made::Derived, files, |p| derived_bumps(&p))?
+        }
         _ => None,
     };
     let (detail, gain) = match surface.detail(DETAIL_PIXELS) {
@@ -579,6 +620,50 @@ mod tests {
         // 8, 4, 2, 1.
         assert_eq!(img.texture_descriptor.mip_level_count, 4);
         assert_eq!(img.data.as_ref().map_or(0, Vec::len), 4 * (64 + 16 + 4 + 1));
+    }
+
+    #[test]
+    fn a_picture_is_made_once_for_every_shape() {
+        let mut png = Vec::new();
+        image::RgbaImage::new(4, 4)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mut files = std::collections::BTreeMap::new();
+        files.insert(std::path::PathBuf::from("road.png"), png);
+        let mut ecs = World::new();
+        ecs.init_resource::<Assets<Image>>();
+        let path = Path::new("road.png");
+        let srgb = TextureFormat::Rgba8UnormSrgb;
+        let a = load_tiled(&mut ecs, path, srgb, &files).unwrap();
+        let b = load_tiled(&mut ecs, path, srgb, &files).unwrap();
+        assert_eq!(a, b, "one image for both");
+        let bumps = load_tiled(&mut ecs, path, TextureFormat::Rgba8Unorm, &files).unwrap();
+        assert_ne!(a, bumps, "a linear copy is another image");
+        assert_eq!(ecs.resource::<Assets<Image>>().len(), 2);
+    }
+
+    #[test]
+    fn a_mesh_already_read_is_not_parsed() {
+        struct Ready;
+        impl Files for Ready {
+            fn bytes(&self, _: &Path) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+                Err("no OBJ here".into())
+            }
+            fn mesh(&self, _: &Path) -> Option<TriMesh> {
+                Some(TriMesh {
+                    positions: vec![[0.0; 3]; 3],
+                    normals: vec![[0.0, 0.0, 1.0]; 3],
+                    uvs: vec![[0.0; 2]; 3],
+                    colours: Vec::new(),
+                })
+            }
+        }
+        assert_eq!(
+            read_obj(Path::new("scene/0_0/road"), &Ready)
+                .unwrap()
+                .triangles(),
+            1
+        );
     }
 
     #[test]

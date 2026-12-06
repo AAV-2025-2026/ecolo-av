@@ -25,7 +25,8 @@ Bevy, tested in `tools/test.sh`).
 | `material::spawn_shape(world, shape, layers, parent, Dressing, files)` | one shape: its mesh (OBJ), its picture, bumps and grain, its material, dressed for the season (`camera_core::winter::Dress`: snow over the grass with green showing, white roofs, wet roads and kerbs; a crown is left to `christmas`) |
 | `Dressing { graphics, season, derive_bumps, lane_paint }`, `Dressing::ravensim` | `derive_bumps`: bumps made from a picture with none of its own (the browser); `lane_paint`: the world's own `paint` and `edge` shapes left out |
 | `markings::spawn(world, marks, layers, parent)` | the lane map's road paint (`SimWorld::markings`, from `lanes.yaml`): crisp, 6 mm over the road and a depth bias, no shadow |
-| `Files`, `Disk` | where the files come from: the disk, or a `BTreeMap<PathBuf, Vec<u8>>` of fetched bytes |
+| `Files`, `Disk` | where the files come from: the disk, or a `BTreeMap<PathBuf, Vec<u8>>` of fetched bytes; `Files::mesh` a mesh already read (the browser's scene chunks: no OBJ parsed), `None` by default |
+| `material::Pictures` | each picture decoded once and shared by every shape that uses it (the browser draws the campus chunk by chunk) |
 | `christmas::{spawn, twinkle, Lights}` | winter's trees (evergreens with snow on each tier, bare trees), snow banks along the kerbs; the trees' lights and their twinkle |
 | `grass::{spawn_field, plugins, ravensim_settings, browser_settings, wind, for_camera}` (feature `blades`) | bevy_grass's blades over a `camera_core::Lawn` |
 | `water::{WaterPlugin, WaterMaterial, SkyGlow}` | the river and the canal, pretty: moving water with the sky in it by Fresnel; frozen at Christmas (the canal a skating surface, the river iced along its banks). `spawn_shape` uses it for a shape named `water` when the app added `WaterPlugin` (both do); its map, `textures/water_map.png`, beside the water's picture (`camera_core::water`); `spawn_light` sets `SkyGlow` |

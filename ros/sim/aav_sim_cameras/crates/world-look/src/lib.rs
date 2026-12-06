@@ -67,6 +67,13 @@ pub trait Files {
     ///
     /// The file can't be read, or hasn't come.
     fn bytes(&self, path: &Path) -> Result<Cow<'_, [u8]>, String>;
+
+    /// A mesh already read, for a path that names no OBJ file (the browser's scene chunks,
+    /// read straight from their bytes: the screens in the browser, step 3). `None`, the
+    /// default: read the OBJ from [`Self::bytes`].
+    fn mesh(&self, _path: &Path) -> Option<camera_core::TriMesh> {
+        None
+    }
 }
 
 /// Files on this computer's disk.
