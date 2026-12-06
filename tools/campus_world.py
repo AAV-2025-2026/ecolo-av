@@ -17,7 +17,8 @@ It makes, in maps/campus/ (not in git; this tool makes it again):
     lanes.yaml            the painted roads' centre lines and widths, to score lane keeping;
                           also the lane map (aav_description lane_map.py); their lanes and
                           centre lines, and each stop line's length, for the pretty
-                          pictures' road paint (camera_core::paint)
+                          pictures' road paint (camera_core::paint); sides: (the unpainted
+                          roads, where an edge line breaks) and stalls: (the lots' lines)
     objects.yaml          its buildings, fences and trees: the truth label-drive scores by
     campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py)
     chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, lanes, stop
@@ -130,6 +131,8 @@ ROAD_WIDTHS = {'trunk': 9.0, 'trunk_link': 6.0, 'primary': 9.0, 'primary_link': 
                'secondary': 8.0, 'secondary_link': 6.0, 'tertiary': 7.0, 'unclassified': 6.0,
                'residential': 6.0, 'service': 5.0}
 LANE_WIDTH = 3.5       # m
+# A lot's stalls (Ontario's usual: 2.7 m wide, 5.5 m deep), their white lines 10 cm wide.
+STALL_EVERY, STALL_DEPTH, STALL_LINE = 2.7, 5.5, 0.10
 # Roads with paint: a yellow dashed centre line, and a solid white line along each edge,
 # EDGE_INSET in from it, so the lane finder sees both sides of the car's lane.
 PAINTED = {'trunk', 'primary', 'secondary', 'tertiary'}
@@ -566,6 +569,70 @@ class Grid:
             f'image: {name}.pgm\nmode: trinary\nresolution: {self.cell}\n'
             f'origin: [{self.west}, {self.south}, 0.0]\nnegate: 0\n'
             'occupied_thresh: 0.65\nfree_thresh: 0.25\n')
+
+
+def on_mask(mask, grid, x, y):
+    """Return whether a point is on a cell `mask` sets (False off the map)."""
+    col = int(round((x - grid.west) / grid.cell))
+    row = int(round(grid.height - 1 - (y - grid.south) / grid.cell))
+    return 0 <= col < grid.width and 0 <= row < grid.height and bool(mask[row, col])
+
+
+def all_inside(mask, grid, shape):
+    """Return whether every corner of a shape is on a cell `mask` sets."""
+    return all(on_mask(mask, grid, x, y) for x, y in shape)
+
+
+def stall_lines(aisles, room, grid, every=STALL_EVERY, depth=STALL_DEPTH):
+    """
+    Return a lot's stall lines: ((x0, y0), (x1, y1)) each, square off its aisles.
+
+    aisles: (points, width) each, the lots' aisles. room: the cells a stall may cover (the
+    lot's free asphalt, off every road and aisle). Along each aisle segment, both sides, a
+    line every `every` m from the aisle's edge `depth` m out, kept only where the stall it
+    bounds lies wholly in `room` and clear of a stall already kept (two aisles' rows that
+    would overlap). A row ends with its last whole stall.
+    """
+    lines = []
+    taken = np.zeros_like(room)
+    for points, width in aisles:
+        for a, b in zip(points, points[1:]):
+            length = math.dist(a, b)
+            if length < every + 1.0:
+                continue
+            ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+            for side in (1.0, -1.0):
+                nx, ny = -uy * side, ux * side
+                row = []
+                t = 0.5
+                while t <= length - 0.5:
+                    base = (a[0] + ux * t + nx * (width / 2 + 0.2),
+                            a[1] + uy * t + ny * (width / 2 + 0.2))
+                    row.append((base, (base[0] + nx * depth, base[1] + ny * depth)))
+                    t += every
+                kept = []
+                for (p0, p1), (q0, q1) in zip(row, row[1:]):
+                    stall = [p0, p1, q1, q0]
+                    # Checked a little in from the aisle's side: the road's cells there
+                    # are rounded to the grid, so the stall's own foot may touch them.
+                    foot = [(p[0] + nx * 0.5, p[1] + ny * 0.5) for p in (p0, q0)]
+                    probe = [(p0[0] + (q1[0] - p0[0]) * f, p0[1] + (q1[1] - p0[1]) * f)
+                             for f in (0.15, 0.5, 0.85)]
+                    # Clear of the stalls already kept: its middle, its foot and its far
+                    # corners (a little in), so two rows never cross at a corner.
+                    tips = [(p[0] - nx * 0.3, p[1] - ny * 0.3) for p in (p1, q1)]
+                    if (all_inside(room, grid, foot + [p1, q1] + probe)
+                            and not any(on_mask(taken, grid, x, y)
+                                        for x, y in probe + foot + tips)):
+                        kept.append(stall)
+                for stall in kept:
+                    cv2.fillPoly(taken, [grid.pixels(stall)], 1)
+                ends = {}
+                for p0, p1, q1, q0 in kept:
+                    ends[(round(p0[0], 3), round(p0[1], 3))] = (p0, p1)
+                    ends[(round(q0[0], 3), round(q0[1], 3))] = (q0, q1)
+                lines.extend(ends.values())
+    return lines
 
 
 def rectangles(mask):
@@ -1379,7 +1446,15 @@ def build(campus, box, looks=None):
         elif kind and in_box(centroid(area.ring), box):
             by_kind[kind].append(area)
 
-    # Roads and lots first: kerbs need to know what's drivable.
+    # Roads and lots first: kerbs need to know what's drivable. A lot is one asphalt
+    # surface: its aisles (any road piece whose middle is in it) are left to the lot, not
+    # drawn darker over it (Ben, 6 Dec: P4's patchwork of light and dark strips). A piece
+    # reaching past the lot's edge shows the pavement under everything there: the lot's.
+    lot_mask = np.zeros_like(grid.free)
+    for area in by_kind['lot']:
+        cv2.fillPoly(lot_mask, [grid.pixels(open_ring(area.ring))], 1)
+    road_mask = np.zeros_like(grid.free)
+    aisles = []
     joints = road_joints([line.points for line in campus.lines
                           if line.tags.get('highway') in ROAD_WIDTHS
                           and not below_ground(line.tags)])
@@ -1392,8 +1467,12 @@ def build(campus, box, looks=None):
             ends = [p for p in (line.points[0], line.points[-1])
                     if (round(p[0], 3), round(p[1], 3)) in joints]
             for shape in strip_quads(line.points, width, ends=ends):
-                meshes['road'].flat(shape, ROAD_Z, tile=8.0)
+                if not on_mask(lot_mask, grid, *centroid(shape)):
+                    meshes['road'].flat(shape, ROAD_Z, tile=8.0)
                 grid.fill(shape, 1)
+                cv2.fillPoly(road_mask, [grid.pixels(shape)], 1)
+            if line.tags.get('service') == 'parking_aisle':
+                aisles.append((line.points, width))
             if highway in PAINTED:
                 for shape in dashes(line.points, LINE_WIDTH):
                     meshes['paint'].flat(shape, PAINT_Z)
@@ -1417,9 +1496,6 @@ def build(campus, box, looks=None):
         report['lots'] += 1
 
     # Islands inside lots go back up with the grass.
-    lot_mask = np.zeros_like(grid.free)
-    for area in by_kind['lot']:
-        cv2.fillPoly(lot_mask, [grid.pixels(open_ring(area.ring))], 1)
     islands = [hole for area in by_kind['lot'] for hole in area.holes]
     for area in by_kind['green']:
         x, y = centroid(area.ring)
@@ -1430,6 +1506,14 @@ def build(campus, box, looks=None):
     for ring in islands:
         grid.fill(ring, 0)
         report['islands'] += 1
+
+    # The lots' own paint: a stall line every STALL_EVERY along each aisle, both sides,
+    # where the whole stall lies on the lot's free asphalt and off every road.
+    stalls = stall_lines(aisles, lot_mask & grid.free & (road_mask == 0), grid)
+    for a, b in stalls:
+        for shape in strip_quads([a, b], STALL_LINE, corners=False):
+            meshes['edge'].flat(shape, PAINT_Z)
+    report['stalls'] = len(stalls)
 
     # What's on the raised ground. Painted on a grid, not laid on top: a park's outline takes
     # in the roads through it, and a road must stay a hole in the grass.
@@ -1582,7 +1666,7 @@ def build(campus, box, looks=None):
     if by_kind['water']:
         meshes['water'].flat([(west, south), (east, south), (east, north), (west, north)],
                              WATER_Z, tile=8.0)
-    return (meshes, solids, grid, walls, trunks, report, by_kind['lot'], (lanes, sides),
+    return (meshes, solids, grid, walls, trunks, report, by_kind['lot'], (lanes, sides, stalls),
             (by_kind['water'], outer, water))
 
 
@@ -2082,7 +2166,7 @@ def build_world(args):
     campus = read_osm(args.osm, project)
     add_whole_water(campus, args.water_osm, project)
     box = box_round()
-    meshes, solids, grid, walls, trunks, report, lots, (lanes, sides), water = build(
+    meshes, solids, grid, walls, trunks, report, lots, (lanes, sides, stalls), water = build(
         campus, box)
     # The stop lines, white, where the Lanelet2 map's are (the car stops at them), and a
     # stop sign beside each, facing the traffic (OpenStreetMap's highway=stop).
@@ -2130,8 +2214,10 @@ def build_world(args):
         '# across the lanes that stop, m; the way the traffic drives, rad), for the\n'
         '# behaviour planner (map_stops). sides: the drivable roads with no paint (service\n'
         "# roads, lot aisles, driveways), only so the painted roads' edge lines break\n"
-        '# across their mouths (camera_core::paint). (c) OpenStreetMap contributors, ODbL.\n'
-        + yaml.safe_dump({'roads': lanes, 'stops': lane_stops(stops), 'sides': sides},
+        '# across their mouths (camera_core::paint). stalls: the lots\' stall lines, each\n'
+        '# [x0, y0, x1, y1] (m). (c) OpenStreetMap contributors, ODbL.\n'
+        + yaml.safe_dump({'roads': lanes, 'stops': lane_stops(stops), 'sides': sides,
+                          'stalls': [[round(v, 2) for v in (*a, *b)] for a, b in stalls]},
                          default_flow_style=None))
     print(f'{args.out}: {report}')
     print(f'start at {start}')

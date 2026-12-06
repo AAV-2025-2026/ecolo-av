@@ -493,3 +493,32 @@ def test_a_styled_building_keeps_its_footprint_on_the_map(tmp_path):
     assert meshes['brick_punched'].vertices and meshes['roof_flat'].vertices
     assert max(v[2] for v in meshes['brick_punched'].vertices) == 5 * c.FLOOR_HEIGHT
     assert c.objects(walls, [])[-1]['height'] == 5 * c.FLOOR_HEIGHT
+
+
+def test_stall_lines_stand_square_off_an_aisle_inside_the_room():
+    # A 40 m by 30 m lot, an aisle of 6 m along its middle (y = 15): a row each side.
+    grid = c.Grid((0.0, 0.0, 40.0, 30.0))
+    room = np.zeros_like(grid.free)
+    cv2_fill = c.cv2.fillPoly
+    cv2_fill(room, [grid.pixels([(0, 0), (40, 0), (40, 30), (0, 30)])], 1)
+    cv2_fill(room, [grid.pixels([(0, 12), (40, 12), (40, 18), (0, 18)])], 0)
+    lines = c.stall_lines([([(2.0, 15.0), (38.0, 15.0)], 6.0)], room, grid)
+    assert len(lines) > 20
+    for a, b in lines:
+        assert a[0] == pytest.approx(b[0])                   # square off the aisle
+        assert math.dist(a, b) == pytest.approx(c.STALL_DEPTH)
+        assert min(a[1], b[1]) >= 0.0 and max(a[1], b[1]) <= 30.0
+    xs = sorted({round(a[0], 2) for a, _ in lines})
+    assert xs[1] - xs[0] == pytest.approx(c.STALL_EVERY)
+    # No room past the aisle's sides: no stalls.
+    assert c.stall_lines([([(2.0, 15.0), (38.0, 15.0)], 6.0)], np.zeros_like(room), grid) == []
+
+
+def test_a_lots_aisles_are_the_lot_not_darker_road(tmp_path):
+    # The service road round the small lot (way 12) lies inside it: left to the lot's
+    # own surface, so the lot reads as one even asphalt (Ben, 6 Dec, lot P4).
+    meshes = c.build(read_small(tmp_path), (-5, -5, 30, 30))[0]
+    road = np.array(meshes['road'].vertices)[:, :2].reshape(-1, 3, 2).mean(axis=1)
+    inside_lot = (road[:, 0] > 1) & (road[:, 0] < 9) & (road[:, 1] > 1) & (road[:, 1] < 9)
+    assert not inside_lot.any()
+    assert len(road) > 0                                 # way 11, outside the lot, stays

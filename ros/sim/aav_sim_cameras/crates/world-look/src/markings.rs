@@ -116,7 +116,7 @@ pub fn spawn(
                             ..base.clone()
                         },
                         extension: Paint {
-                            width: paint::LINE_WIDTH as f32,
+                            width: paint::STALL_LINE.min(paint::LINE_WIDTH) as f32,
                         },
                     })
                 });

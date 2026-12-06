@@ -39,7 +39,7 @@ you read by hand are for checking it.
 | `maps/campus/campus.sdf`, `meshes/`, `textures/` | the world: about 630,000 triangles, bump-mapped |
 | `maps/campus/campus.pgm`, `.yaml` | one map (Nav2's format): 1.6 x 1.6 km at 0.25 m (6400 x 6400 cells) |
 | `maps/campus/place.yaml` | where the car starts, what went in, the credit |
-| `maps/campus/lanes.yaml` | the painted roads' centre lines and widths: `lane_score.py` scores keeping right by them; the lane map (`sim world:=campus behaviour:=true lane_map:=world`): the road ahead on the right lane's centre. `sides:` the drivable roads with no paint (service roads, lot aisles, driveways): only so the pretty pictures break a painted road's edge line across their mouths (6 Dec) |
+| `maps/campus/lanes.yaml` | the painted roads' centre lines and widths: `lane_score.py` scores keeping right by them; the lane map (`sim world:=campus behaviour:=true lane_map:=world`): the road ahead on the right lane's centre. `sides:` the drivable roads with no paint (service roads, lot aisles, driveways): only so the pretty pictures break a painted road's edge line across their mouths (6 Dec). `stalls:` the lots' stall lines (`[x0, y0, x1, y1]`), white paint in the pretty pictures (in `edge.obj` too, for the simple ones) |
 | `maps/ndt/campus.pcd` | NDT's map, **a guess**: points on the same shapes |
 
 **The stop signs (26 Nov):** one at each of OpenStreetMap's `highway=stop` that binds a road

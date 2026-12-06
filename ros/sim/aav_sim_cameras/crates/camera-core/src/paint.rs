@@ -7,6 +7,7 @@
 //! | lane lines | between lanes going the same way | white, dashed 3 m on, 6 m off |
 //! | edge lines | [`EDGE_INSET`] in from each edge | white, solid; broken across each side road's mouth, painted or not (`sides:`: service roads, lot aisles, driveways) |
 //! | stop lines | each stop's line, across the lanes that stop | white, [`STOP_DEPTH`] deep |
+//! | stall lines | a lot's stalls, square off its aisles (`stalls:`) | white, [`STALL_LINE`] wide |
 //!
 //! The campus's own paint meshes (`paint.obj`, `edge.obj`) stay what the simple pictures
 //! and every test draw; the pretty pictures draw these in their place (`world-look`), so a
@@ -18,6 +19,8 @@ use serde::Deserialize;
 pub const LINE_WIDTH: f64 = 0.15;
 /// m: from a road's edge to its edge line's middle (`tools/campus_world.py`'s EDGE_INSET).
 pub const EDGE_INSET: f64 = 0.5;
+/// m: a lot's stall line's width (`tools/campus_world.py`'s STALL_LINE).
+pub const STALL_LINE: f64 = 0.10;
 /// m: a stop line's depth along the road.
 pub const STOP_DEPTH: f64 = 0.45;
 /// m: a dash, and the gap after it (Ontario's lane lines: 3 m on, 6 m off).
@@ -120,6 +123,9 @@ struct LaneMap {
     /// never painted, only so the painted roads' lines break across their mouths.
     #[serde(default)]
     sides: Vec<Road>,
+    /// The lots' stall lines, each `[x0, y0, x1, y1]`.
+    #[serde(default)]
+    stalls: Vec<[f64; 4]>,
 }
 
 /// The paint of a lane map's text (`lanes.yaml`): every road's lines, then the stop lines.
@@ -139,6 +145,14 @@ pub fn from_lanes_yaml(text: &str) -> Result<Vec<Marking>, String> {
         .enumerate()
         .flat_map(|(i, road)| road_paint_among(road, &|p| ways.crosses(i, p)))
         .chain(map.stops.iter().map(stop_line))
+        .chain(map.stalls.iter().flat_map(|&[x0, y0, x1, y1]| {
+            strip(&[[x0, y0], [x1, y1]], STALL_LINE, false)
+                .into_iter()
+                .map(|outline| Marking {
+                    outline,
+                    colour: PaintColour::White,
+                })
+        }))
         .collect())
 }
 
@@ -680,6 +694,15 @@ mod tests {
         // Without `sides:` (an older lane map) the line runs on, as before.
         let old = from_lanes_yaml(text.split("sides:").next().unwrap()).unwrap();
         assert!(painted(&old, [0.0, 3.0]));
+    }
+
+    #[test]
+    fn a_lots_stall_lines_are_white_paint() {
+        let text = "stalls:\n- [0, 0, 0, 5.5]\n- [2.7, 0, 2.7, 5.5]\n";
+        let marks = from_lanes_yaml(text).unwrap();
+        assert_eq!(colours(&marks, PaintColour::White), 2);
+        assert!(painted(&marks, [0.0, 3.0]) && painted(&marks, [2.7, 1.0]));
+        assert!(!painted(&marks, [1.3, 3.0]) && !painted(&marks, [0.0, 6.0]));
     }
 
     #[test]
