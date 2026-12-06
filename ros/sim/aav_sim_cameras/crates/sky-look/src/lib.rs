@@ -19,7 +19,7 @@ use bevy::{
         renderer::{RenderAdapter, RenderDevice},
     },
 };
-use camera_core::{pretty, GpuCaps, Rgb, Sky};
+use camera_core::{pretty, sun::Dusk, GpuCaps, Rgb, Sky};
 
 /// Pixels across a sky face: small, cheap even in software.
 pub const SKY_PIXELS: u32 = 64;
@@ -69,8 +69,9 @@ pub fn gpu_caps(adapter: &RenderAdapter, device: &RenderDevice) -> GpuCaps {
 /// Each camera's sky. Flat: the clear colour behind everything. Skybox: the sky as a
 /// skybox and fog in the haze's colour, the skybox turned by `rotation` (the scene's axes
 /// in Bevy's). Atmosphere: Bevy's, an Earth's air under the world (returned, to remove
-/// with the world). Each camera loses the others. `base` is the sky's colour, `sun` which
-/// way its light travels (map frame, z up), for the skybox.
+/// with the world), its air thickened round sunset (`camera_core::sun::dusk`). Each camera
+/// loses the others. `base` is the sky's colour, `sun` which way its light travels (map
+/// frame, z up).
 pub fn set_sky(
     ecs: &mut World,
     sky: Sky,
@@ -91,7 +92,11 @@ pub fn set_sky(
             skybox_and_fog(ecs, base, sun, rotation, cameras);
             None
         }
-        Sky::Atmosphere => Some(atmosphere(ecs, cameras)),
+        Sky::Atmosphere => Some(atmosphere(
+            ecs,
+            cameras,
+            sun.map_or(Dusk::DAY, camera_core::sun::dusk),
+        )),
     }
 }
 
@@ -104,11 +109,12 @@ pub fn set_sky(
 /// ambient made it look dusky. So, as a real camera does, the cameras open up [`SKY_GAIN`]
 /// times (the caller brings the ambient down as much: [`sky_gain`]), and a gentle tone
 /// curve (Bevy's "somewhat boring display transform", no picture tables needed) keeps the
-/// sunlit ground from burning out.
-pub fn atmosphere(ecs: &mut World, cameras: &[Entity]) -> Entity {
+/// sunlit ground from burning out. `dusk`: the air round sunset ([`dusk_air`]); the sun's
+/// own gain is the caller's (`world-look`'s `spawn_light`).
+pub fn atmosphere(ecs: &mut World, cameras: &[Entity], dusk: Dusk) -> Entity {
     let medium = ecs
         .resource_mut::<Assets<ScatteringMedium>>()
-        .add(ScatteringMedium::default());
+        .add(dusk_air(dusk));
     let air = ecs.spawn(Atmosphere::earth(medium)).id();
     for &camera in cameras {
         if let Ok(mut e) = ecs.get_entity_mut(camera) {
@@ -128,7 +134,24 @@ pub fn atmosphere(ecs: &mut World, cameras: &[Entity]) -> Entity {
     air
 }
 
-/// The sky as a skybox and fog in the haze's colour (`camera_core::pretty::sky`).
+/// Bevy's Earth air ([`ScatteringMedium::default`]) with its ozone thickened for `dusk`
+/// ([`Dusk::ozone`], its red [`Dusk::ozone_red`] more again): the third term, the only
+/// one with ozone's absorption. By day ([`Dusk::DAY`]) Bevy's Earth as it is.
+#[must_use]
+pub fn dusk_air(dusk: Dusk) -> ScatteringMedium {
+    let mut air = ScatteringMedium::default();
+    if let Some(ozone) = air.terms.get_mut(OZONE) {
+        ozone.absorption *= dusk.ozone;
+        ozone.absorption.x *= dusk.ozone_red;
+    }
+    air
+}
+
+/// Which of [`ScatteringMedium::earth`]'s terms is the ozone (Rayleigh, Mie, ozone).
+const OZONE: usize = 2;
+
+/// The sky as a skybox and fog in the haze's colour, with the sun where it is
+/// (`camera_core::pretty::sky` and `haze_at`: a dusk and a night too).
 pub fn skybox_and_fog(
     ecs: &mut World,
     base: Rgb,
@@ -137,7 +160,7 @@ pub fn skybox_and_fog(
     cameras: &[Entity],
 ) {
     let cube = ecs.resource_mut::<Assets<Image>>().add(sky_cube(base, sun));
-    let haze = pretty::haze(base);
+    let haze = pretty::haze_at(base, sun);
     let haze = Color::linear_rgb(haze.r, haze.g, haze.b);
     for &camera in cameras {
         if let Ok(mut e) = ecs.get_entity_mut(camera) {
@@ -219,6 +242,28 @@ mod tests {
         assert_eq!(cube.texture_descriptor.size.depth_or_array_layers, 6);
         let bytes = cube.data.as_ref().map_or(0, Vec::len);
         assert_eq!(bytes as u32, SKY_PIXELS * SKY_PIXELS * 6 * 4);
+    }
+
+    #[test]
+    fn the_dusk_air_thickens_only_the_ozone() {
+        let day = ScatteringMedium::default();
+        let same = dusk_air(Dusk::DAY);
+        let thick = dusk_air(Dusk {
+            ozone: 8.0,
+            ozone_red: 2.5,
+            sun_gain: 1.0,
+        });
+        assert_eq!(day.terms.len(), 3);
+        for (k, term) in day.terms.iter().enumerate() {
+            assert_eq!(same.terms[k].absorption, term.absorption);
+            assert_eq!(thick.terms[k].scattering, term.scattering);
+        }
+        // Bevy's ozone: absorbs green most, then red, little blue.
+        let o = day.terms[OZONE].absorption;
+        assert!(o.y > o.x && o.x > o.z);
+        let t = thick.terms[OZONE].absorption;
+        assert!((t.x - o.x * 20.0).abs() < 1e-9 && (t.y - o.y * 8.0).abs() < 1e-9);
+        assert_eq!(thick.terms[0].absorption, day.terms[0].absorption);
     }
 
     #[test]

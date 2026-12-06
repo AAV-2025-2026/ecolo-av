@@ -189,7 +189,9 @@ const WINTER_BOUNCE: f32 = 1.7;
 ///
 /// Ambient: a white surface comes out `world.ambient` grey (Bevy's ambient is in nits,
 /// scaled by the camera's exposure); pretty, a little blue, as light from the sky is; at
-/// night (`camera_core::sun::night_share`) moonlight blue-grey, the sun's light out.
+/// night (`camera_core::sun::night_share`) moonlight blue-grey, the sun's light out
+/// (under the atmosphere the air puts it out; round sunset it shines brighter into the
+/// air, `camera_core::sun::dusk`, and at night the sky is the city's glow).
 /// Under the atmosphere the cameras open up `SKY_GAIN` times: the ambient keeps its
 /// brightness, the sun and the sky gain it. The sun: Lambert's diffuse is albedo / pi
 /// times the light, so lux = strength * pi / exposure; pretty, an afternoon sun, a
@@ -211,17 +213,21 @@ pub fn spawn_light(
     root: Option<Entity>,
 ) -> Vec<Entity> {
     let background = Color::linear_rgb(world.sky.r, world.sky.g, world.sky.b);
-    // Bevy's atmosphere is laid over what is behind it, as space is: black.
-    ecs.insert_resource(ClearColor(if sky == Sky::Atmosphere {
-        Color::BLACK
-    } else {
-        background
-    }));
     // At night (the sun below the horizon) the ambient is moonlight: cool blue-grey, and
     // the sun's own light goes out (it would light the world from below).
     let night = world
         .sun
         .map_or(0.0, |s| camera_core::sun::night_share(s.direction));
+    // Bevy's atmosphere is laid over what is behind it, as space is: black by day; at
+    // night the city's glow, a dark slate blue (`camera_core::sun::night_glow`).
+    let glow = world
+        .sun
+        .map_or([0.0; 3], |s| camera_core::sun::night_glow(s.direction));
+    ecs.insert_resource(ClearColor(if sky == Sky::Atmosphere {
+        Color::linear_rgb(glow[0], glow[1], glow[2])
+    } else {
+        background
+    }));
     let day_tint = if pretty {
         [0.9, 0.96, 1.08]
     } else {
@@ -258,8 +264,16 @@ pub fn spawn_light(
         ecs, sky, world.sky, sun, rotation, cameras,
     ));
     if let Some(sun) = world.sun {
+        // Under the atmosphere the air itself puts out the sun under the horizon, for the
+        // ground and the walls; round sunset it shines brighter into the air, so the sky
+        // brightens as an eye adapts (`camera_core::sun::dusk`). Elsewhere it fades out.
+        let dusk_or_fade = if sky == Sky::Atmosphere {
+            camera_core::sun::dusk(sun.direction).sun_gain
+        } else {
+            1.0 - night
+        };
         let lux = sun.strength * std::f32::consts::PI / exposure()
-            * (1.0 - night)
+            * dusk_or_fade
             * if winter { WINTER_SUN_GAIN } else { 1.0 };
         let d = sun.direction;
         let dir = Vec3::new(d.x as f32, d.y as f32, d.z as f32).normalize_or(Vec3::NEG_Z);

@@ -319,8 +319,83 @@ pub fn haze(sky: Rgb) -> Rgb {
 /// The sky's colour looking along `dir` (map frame, z up; any length): [`haze`] at and
 /// below the horizon, deepening to a stronger blue overhead, and a warm glow around the
 /// sun when there is one. `sun` is which way its light travels (as [`crate::Sun`]).
+///
+/// Round sunset (the sun under 2 degrees up) it turns to the dusk's ([`dusk_sky`]): deep
+/// blue overhead, warm along the horizon under the sun; then the night's dark slate blue.
+/// The skybox where the GPU can't run Bevy's atmosphere (WebGL2): it was a day's sky at
+/// 16:30 and at 19:00 (6 Dec). With the sun higher, as it was.
 #[must_use]
 pub fn sky(dir: Vec3, base: Rgb, sun: Option<Vec3>) -> Rgb {
+    let day = day_sky(dir, base, sun);
+    match sun {
+        Some(s) if dusk_share(s) > 0.0 => mix(day, dusk_sky(dir, s), dusk_share(s)),
+        _ => day,
+    }
+}
+
+/// The colour far things fade into, with the sun where it is: [`haze`] by day, the dusk's
+/// and the night's horizon round sunset ([`sky`]).
+#[must_use]
+pub fn haze_at(base: Rgb, sun: Option<Vec3>) -> Rgb {
+    let day = haze(base);
+    match sun {
+        Some(s) if dusk_share(s) > 0.0 => {
+            let (horizon, _) = dusk_colours(s);
+            mix(day, horizon, dusk_share(s))
+        }
+        _ => day,
+    }
+}
+
+/// How much of the dusk's sky there is, 0 (the sun 2 degrees up or more) to 1 (2 under).
+fn dusk_share(sun: Vec3) -> f32 {
+    let t = ((2.0 - crate::sun::elevation_degrees(sun)) / 4.0).clamp(0.0, 1.0);
+    (t * t * (3.0 - 2.0 * t)) as f32
+}
+
+/// The dusk's horizon (away from the sun) and overhead, linear: civil twilight's lavender
+/// and deep blue, to the night's (from 12 degrees under) dark slate blue.
+fn dusk_colours(sun: Vec3) -> (Rgb, Rgb) {
+    let t = ((-4.0 - crate::sun::elevation_degrees(sun)) / 8.0).clamp(0.0, 1.0) as f32;
+    let night = t * t * (3.0 - 2.0 * t);
+    let horizon = mix(
+        Rgb::new(0.16, 0.13, 0.24),
+        Rgb::new(0.018, 0.022, 0.045),
+        night,
+    );
+    let overhead = mix(
+        Rgb::new(0.025, 0.05, 0.2),
+        Rgb::new(0.008, 0.012, 0.035),
+        night,
+    );
+    (horizon, overhead)
+}
+
+/// The dusk's sky along `dir`: [`dusk_colours`] from the horizon up, and under the sun a
+/// warm band along the horizon (orange low, rose above), gone by the end of civil twilight.
+fn dusk_sky(dir: Vec3, sun: Vec3) -> Rgb {
+    let (horizon, overhead) = dusk_colours(sun);
+    let Some(d) = dir.normalized() else {
+        return horizon;
+    };
+    // Blue soon above the horizon: a third of the way up is mostly overhead's.
+    let up = d.z.max(0.0).powf(0.35) as f32;
+    let mut c = mix(horizon, overhead, up);
+    // Towards the sun, in the horizontal: the band's width and height.
+    let to_sun = Vec3::new(-sun.x, -sun.y, 0.0).normalized();
+    let flat = Vec3::new(d.x, d.y, 0.0).normalized();
+    if let (Some(to_sun), Some(flat)) = (to_sun, flat) {
+        let facing = flat.dot(to_sun).max(0.0).powi(3) as f32;
+        let low = (1.0 - (d.z.max(0.0) as f32 / 0.25)).max(0.0);
+        let fade = 1.0 - ((-2.0 - crate::sun::elevation_degrees(sun)) / 6.0).clamp(0.0, 1.0) as f32;
+        let band = facing * low * low * fade;
+        c = mix(c, Rgb::new(0.75, 0.32, 0.12), band * 0.8);
+    }
+    c
+}
+
+/// The day's sky along `dir` ([`sky`] with the sun up).
+fn day_sky(dir: Vec3, base: Rgb, sun: Option<Vec3>) -> Rgb {
     let Some(d) = dir.normalized() else {
         return haze(base);
     };
@@ -502,5 +577,34 @@ mod tests {
         let away = sky(Vec3::new(0.5, -0.1, 0.3), base, Some(sun));
         assert!(at_sun.r > away.r);
         assert!((at_sun.r - 1.0).abs() < 1e-6);
+        // A sun 2 degrees up or more: the day's sky, as it always was.
+        let high = Vec3::new(-0.5, 0.0, -(2.5f64.to_radians().sin()));
+        assert_eq!(
+            sky(Vec3::new(0.0, 0.0, 1.0), base, Some(high)),
+            day_sky(Vec3::new(0.0, 0.0, 1.0), base, Some(high))
+        );
+        assert_eq!(haze_at(base, Some(sun)), haze(base));
+    }
+
+    /// Below the horizon: deep blue overhead, warm along the horizon under the sun, dark
+    /// at night (6 Dec: it stayed a day's sky, WebGL2).
+    #[test]
+    fn the_dusk_sky_is_blue_overhead_and_warm_under_the_sun() {
+        let base = looks::SKY;
+        let under = |deg: f64| {
+            let e = deg.to_radians();
+            // The sun in the west, its light going east and up.
+            Vec3::new(e.cos(), 0.0, -e.sin())
+        };
+        let dusk = under(-2.5);
+        let up = sky(Vec3::new(0.0, 0.0, 1.0), base, Some(dusk));
+        assert!(up.b > 2.0 * up.r && up.b > up.g, "{up:?}");
+        let west = sky(Vec3::new(-1.0, 0.0, 0.03), base, Some(dusk));
+        let east = sky(Vec3::new(1.0, 0.0, 0.03), base, Some(dusk));
+        assert!(west.r > west.b && west.r > east.r, "{west:?} {east:?}");
+        let night = sky(Vec3::new(0.0, 0.0, 1.0), base, Some(under(-20.0)));
+        assert!(night.b < 0.06 && night.b > night.r, "{night:?}");
+        let fog = haze_at(base, Some(under(-20.0)));
+        assert!(fog.b < 0.06, "{fog:?}");
     }
 }

@@ -295,16 +295,98 @@ pub const NIGHT_FLOOR: f32 = 0.3;
 /// the ambient turns moonlight blue-grey and the sun's own light goes out as it rises.
 #[must_use]
 pub fn night_share(light_direction: Vec3) -> f32 {
+    smooth_step((2.0 - elevation_degrees(light_direction)) / 8.0) as f32
+}
+
+/// The sun's height above the horizon, degrees, from the way its light travels.
+#[must_use]
+pub fn elevation_degrees(light_direction: Vec3) -> f64 {
     let len = (light_direction.x.powi(2) + light_direction.y.powi(2) + light_direction.z.powi(2))
         .sqrt()
         .max(1e-9);
-    let elevation = (-light_direction.z / len)
+    (-light_direction.z / len)
         .clamp(-1.0, 1.0)
         .asin()
-        .to_degrees();
-    let t = ((2.0 - elevation) / 8.0).clamp(0.0, 1.0);
-    (t * t * (3.0 - 2.0 * t)) as f32
+        .to_degrees()
 }
+
+/// 0 below 0, 1 above 1, smooth between.
+fn smooth_step(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How the pretty sky (Bevy's atmosphere) is drawn round sunset ([`dusk`]): nothing
+/// changes with the sun 2 degrees up or more.
+///
+/// Why: with the sun just under the horizon its light reaches the sky overhead along a
+/// path hundreds of km long, low in the air, which takes its blue out. Bevy's Earth air
+/// then drew the top of the sky a dark red-brown (6 Dec, 16:30), and from 6 degrees down
+/// black, where a real December sky over Ottawa is deep blue overhead and warm at the
+/// horizon under the sun. What makes it blue is the ozone on that long path, which takes
+/// the orange and the red out (the Chappuis band, Hulburt 1953), and an eye (or a camera)
+/// opening up as the light goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dusk {
+    /// The air's ozone, times Earth's (1 by day): the light from overhead loses more of
+    /// its green and red. A sky lit from high up barely feels it.
+    pub ozone: f32,
+    /// The ozone's red absorption, times more again (1 by day): Bevy's ozone takes three
+    /// times more green than red, which alone turned the sky violet, not blue.
+    pub ozone_red: f32,
+    /// How many times brighter the sun shines into the air (1 by day): the sky brightens
+    /// as an eye adapts. The ground doesn't: the atmosphere already puts the sun out for
+    /// everything under the horizon's line (measured 6 Dec: the same ground at 1 and 10
+    /// times). Past the end of nautical twilight it goes to 0: the night's sky is the
+    /// city's glow, not the sun's.
+    pub sun_gain: f32,
+}
+
+impl Dusk {
+    /// The day's: Bevy's Earth, the sun as it is.
+    pub const DAY: Self = Self {
+        ozone: 1.0,
+        ozone_red: 1.0,
+        sun_gain: 1.0,
+    };
+}
+
+/// The most ozone the dusk sky gets, times Earth's (from the sun 4 degrees under).
+pub const DUSK_OZONE: f32 = 8.0;
+/// The ozone's red, times more again, at the most.
+pub const DUSK_OZONE_RED: f32 = 2.5;
+/// The most the sun shines into the air, times its day's (7 degrees under): the sky at
+/// 17:00 in December a deep blue, not black.
+pub const DUSK_SUN_GAIN: f32 = 100.0;
+
+/// The dusk sky for the sun's light travelling this way (map frame, east-north-up):
+/// [`Dusk::DAY`] with the sun 2 degrees up or more; the ozone grows to [`DUSK_OZONE`]
+/// by 4 degrees under, the sun's gain to [`DUSK_SUN_GAIN`] by 7 under (in even steps of
+/// brightness), and the sun goes out between 8 and 12 under.
+#[must_use]
+pub fn dusk(light_direction: Vec3) -> Dusk {
+    let below = 2.0 - elevation_degrees(light_direction);
+    let ozone = smooth_step(below / 6.0) as f32;
+    let gain = smooth_step(below / 9.0) as f32;
+    let out = 1.0 - smooth_step((below - 10.0) / 4.0) as f32;
+    Dusk {
+        ozone: 1.0 + (DUSK_OZONE - 1.0) * ozone,
+        ozone_red: 1.0 + (DUSK_OZONE_RED - 1.0) * ozone,
+        sun_gain: DUSK_SUN_GAIN.powf(gain) * out,
+    }
+}
+
+/// The night sky's own glow, linear RGB, as a share of [`NIGHT_GLOW`]: the city's light off
+/// the air and the clouds, with the moon's. Under Bevy's atmosphere it is what is behind
+/// the air (by day: black, space).
+#[must_use]
+pub fn night_glow(light_direction: Vec3) -> [f32; 3] {
+    let night = night_share(light_direction);
+    NIGHT_GLOW.map(|c| c * night)
+}
+
+/// The glow at full night, linear RGB: a dark slate blue.
+pub const NIGHT_GLOW: [f32; 3] = [0.016, 0.026, 0.07];
 
 /// The sun from `site` at `unix` seconds (UTC): NOAA's solar position.
 #[must_use]
@@ -563,6 +645,50 @@ mod tests {
         assert!(share(-2.0) > 0.3 && share(-2.0) < 0.7);
         assert_eq!(share(-6.0), 1.0);
         assert_eq!(share(-40.0), 1.0);
+    }
+
+    #[test]
+    fn the_dusk_sky_changes_nothing_by_day() {
+        let at = |deg: f64| {
+            dusk(
+                SunPosition {
+                    elevation: deg.to_radians(),
+                    azimuth: 3.0,
+                }
+                .light_direction(),
+            )
+        };
+        assert_eq!(at(21.0), Dusk::DAY);
+        assert_eq!(at(2.0), Dusk::DAY);
+        // Sunset: some of each.
+        let sunset = at(-0.8);
+        assert!(
+            sunset.ozone > 1.0 && sunset.ozone < DUSK_OZONE,
+            "{sunset:?}"
+        );
+        assert!(
+            sunset.sun_gain > 1.0 && sunset.sun_gain < DUSK_SUN_GAIN,
+            "{sunset:?}"
+        );
+        // The ozone whole from 4 under, the sun's gain from 7 under, and out by 12 under.
+        let deep = at(-7.0);
+        assert!((deep.ozone - DUSK_OZONE).abs() < 1e-6, "{deep:?}");
+        assert!((deep.ozone_red - DUSK_OZONE_RED).abs() < 1e-6, "{deep:?}");
+        assert!((deep.sun_gain - DUSK_SUN_GAIN).abs() < 1e-3, "{deep:?}");
+        assert!(at(-10.0).sun_gain < DUSK_SUN_GAIN && at(-10.0).sun_gain > 0.0);
+        assert_eq!(at(-12.0).sun_gain, 0.0);
+        assert_eq!(at(-40.0).sun_gain, 0.0);
+        // The night's glow: none by day, whole at night.
+        let up = SunPosition {
+            elevation: 0.5,
+            azimuth: 3.0,
+        };
+        let down = SunPosition {
+            elevation: -0.3,
+            azimuth: 3.0,
+        };
+        assert_eq!(night_glow(up.light_direction()), [0.0; 3]);
+        assert_eq!(night_glow(down.light_direction()), NIGHT_GLOW);
     }
 
     #[test]
