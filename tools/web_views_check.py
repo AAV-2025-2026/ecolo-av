@@ -24,7 +24,8 @@ page, never the desktop. --angle metal (a Mac, the default there) or swiftshader
 --panel world|debug|map|all: one window (the screens in the browser, step 5: ?panel=); FAIL
 unless the app draws that one. --switch-car (a page with two cars or more, `twin-demo`): the
 views opened alone pick another car themselves (the view panel's Ride with, by its
-message); FAIL unless they then follow it (Ben, 5 Dec: "We lost the ability to actually switch cars").
+message); FAIL unless they then follow it (Ben, 5 Dec: "We lost the ability to actually
+switch cars").
 
 Console errors are FAILs, except the ones a page with no car feed gives (the WebSocket,
 the campus model's files): listed as expected. Warnings are counted, not failed.
