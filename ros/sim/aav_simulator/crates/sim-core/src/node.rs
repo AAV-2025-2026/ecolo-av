@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::math::{Pose, Rot3, Vec3};
+use crate::sensors::gps::{GpsModel, Hysteresis, Multipath, Sky};
 use crate::sensors::imu::{AxisNoise, ImuModel};
 use crate::sim::Velocity;
 
@@ -33,6 +34,14 @@ pub enum ParamError {
     ImuRate(f64),
     /// `imu_mount_error_xyz` (at most 0.5 m each) or `_rpy` (at most 0.5 rad each).
     MountError(&'static str, f64),
+    /// A `gps_model.*` number (its name, its value): out of its range ([`GPS_MODEL_KEYS`]).
+    GpsModel(String, f64),
+    /// Two `gps_model.*` numbers the wrong way round (what must hold).
+    GpsOrder(&'static str),
+    /// `gps_rate`: 1 to 20 Hz.
+    GpsRate(f64),
+    /// `gps_mount_error_xyz`: three numbers, each at most 0.5 m.
+    GpsMountError(f64),
 }
 
 impl fmt::Display for ParamError {
@@ -54,6 +63,16 @@ impl fmt::Display for ParamError {
             ParamError::MountError(what, v) => write!(
                 f,
                 "imu_mount_error_{what}: {v} is more than {MOST_MOUNT_ERROR} (m or rad)"
+            ),
+            ParamError::GpsModel(name, v) => {
+                let most = gps_most(name).unwrap_or(0.0);
+                write!(f, "gps_model.{name}:={v}: between 0 and {most}")
+            }
+            ParamError::GpsOrder(what) => write!(f, "gps_model: {what}"),
+            ParamError::GpsRate(v) => write!(f, "gps_rate:={v}: between 1 and 20 Hz"),
+            ParamError::GpsMountError(v) => write!(
+                f,
+                "gps_mount_error_xyz: {v} is more than {MOST_MOUNT_ERROR} m (three numbers)"
             ),
         }
     }
@@ -204,6 +223,165 @@ pub const IMU_MODEL_KEYS: [&str; 10] = [
     "accel_bias_gm_sigma",
     "accel_bias_gm_tau",
 ];
+
+/// The `gps_model.*` parameters' names, after `gps_model.`, and the most each may be
+/// (all 0 or more). A fraction of the sky above 1 never comes: `multipath_enter` 2 turns
+/// multipath off. `gps_model.sky_elevations` (rad, a list) is apart: [`gps_model`].
+pub const GPS_MODEL_KEYS: [(&str, f64); 17] = [
+    ("white", 50.0),
+    ("vertical_white", 100.0),
+    ("drift_sigma", 50.0),
+    ("drift_tau", 100_000.0),
+    ("sky_azimuths", 64.0),
+    ("sky_length", 2000.0),
+    ("multipath_enter", 2.0),
+    ("multipath_leave", 2.0),
+    ("multipath_rate", 10.0),
+    ("multipath_size_min", 100.0),
+    ("multipath_size_max", 100.0),
+    ("multipath_hold_min", 600.0),
+    ("multipath_hold_max", 600.0),
+    ("multipath_settle", 60.0),
+    ("dropout_enter", 2.0),
+    ("dropout_leave", 2.0),
+    ("cov_gain", 100.0),
+];
+
+/// The most `gps_model.<name>` may be; None for a name it doesn't have.
+#[must_use]
+pub fn gps_most(name: &str) -> Option<f64> {
+    GPS_MODEL_KEYS
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|&(_, most)| most)
+}
+
+/// The value `gps_model.<name>` has when not given: a perfect GPS (no noise, no rays,
+/// never multipath, never a dropout).
+#[must_use]
+pub fn gps_unset(name: &str) -> f64 {
+    match name {
+        "multipath_enter" | "multipath_leave" | "dropout_enter" | "dropout_leave" => 2.0,
+        _ => 0.0,
+    }
+}
+
+/// The GPS model from its parameters, each checked: `get` reads one by its name after
+/// `gps_model.` ([`GPS_MODEL_KEYS`]); `elevations` is `gps_model.sky_elevations` (rad,
+/// each 0 to pi/2).
+///
+/// # Errors
+///
+/// [`ParamError::GpsModel`] for a number out of range, an elevation outside 0 to pi/2 or
+/// an azimuth count that isn't whole; [`ParamError::GpsOrder`] for a leave above its
+/// enter, or a min above its max.
+pub fn gps_model(get: impl Fn(&str) -> f64, elevations: &[f64]) -> Result<GpsModel, ParamError> {
+    let read = |name: &str| -> Result<f64, ParamError> {
+        let v = get(name);
+        let most = gps_most(name).unwrap_or(0.0);
+        if (0.0..=most).contains(&v) {
+            Ok(v)
+        } else {
+            Err(ParamError::GpsModel(name.to_owned(), v))
+        }
+    };
+    let azimuths = read("sky_azimuths")?;
+    if azimuths.fract() != 0.0 {
+        return Err(ParamError::GpsModel("sky_azimuths".into(), azimuths));
+    }
+    if let Some(&e) = elevations
+        .iter()
+        .find(|e| !(0.0..=std::f64::consts::FRAC_PI_2).contains(*e))
+    {
+        return Err(ParamError::GpsModel("sky_elevations".into(), e));
+    }
+    let band = |enter: &str, leave: &str, what| -> Result<Hysteresis, ParamError> {
+        let h = Hysteresis {
+            enter: read(enter)?,
+            leave: read(leave)?,
+        };
+        if h.leave > h.enter {
+            return Err(ParamError::GpsOrder(what));
+        }
+        Ok(h)
+    };
+    let span = |lo: &str, hi: &str, what| -> Result<(f64, f64), ParamError> {
+        let s = (read(lo)?, read(hi)?);
+        if s.0 > s.1 {
+            return Err(ParamError::GpsOrder(what));
+        }
+        Ok(s)
+    };
+    Ok(GpsModel {
+        white: read("white")?,
+        vertical_white: read("vertical_white")?,
+        drift_sigma: read("drift_sigma")?,
+        drift_tau: read("drift_tau")?,
+        sky: Sky {
+            azimuths: azimuths as usize,
+            elevations: elevations.to_vec(),
+            length: read("sky_length")?,
+        },
+        multipath: Multipath {
+            band: band(
+                "multipath_enter",
+                "multipath_leave",
+                "multipath_leave above multipath_enter",
+            )?,
+            rate: read("multipath_rate")?,
+            size: span(
+                "multipath_size_min",
+                "multipath_size_max",
+                "multipath_size_min above multipath_size_max",
+            )?,
+            hold: span(
+                "multipath_hold_min",
+                "multipath_hold_max",
+                "multipath_hold_min above multipath_hold_max",
+            )?,
+            settle: read("multipath_settle")?,
+        },
+        dropout: band(
+            "dropout_enter",
+            "dropout_leave",
+            "dropout_leave above dropout_enter",
+        )?,
+        cov_gain: read("cov_gain")?,
+    })
+}
+
+/// `gps_rate` (Hz), checked.
+///
+/// # Errors
+///
+/// [`ParamError::GpsRate`] outside 1 to 20 Hz (or NaN).
+pub fn gps_rate(v: f64) -> Result<f64, ParamError> {
+    if (1.0..=20.0).contains(&v) {
+        Ok(v)
+    } else {
+        Err(ParamError::GpsRate(v))
+    }
+}
+
+/// `gps_mount_error_xyz` (m, in `base_link`): where the antenna really is against
+/// `gps_link`.
+///
+/// # Errors
+///
+/// [`ParamError::Mount`] unless three numbers; [`ParamError::GpsMountError`] for one more
+/// than [`MOST_MOUNT_ERROR`] either way (or NaN).
+pub fn gps_mount_error(xyz: &[f64]) -> Result<Vec3, ParamError> {
+    if let Some(&v) = xyz
+        .iter()
+        .find(|v| v.is_nan() || v.abs() > MOST_MOUNT_ERROR)
+    {
+        return Err(ParamError::GpsMountError(v));
+    }
+    let [x, y, z]: [f64; 3] = xyz
+        .try_into()
+        .map_err(|_| ParamError::Mount("gps_mount_error_xyz", xyz.len()))?;
+    Ok(Vec3::new(x, y, z))
+}
 
 /// A sensor's mount from vehicle.yaml's xyz (m) and rpy (rad).
 ///
@@ -591,6 +769,83 @@ mod tests {
         assert!(real_time_factor(-1.0).is_err());
         let words = ParamError::WheelSlip(0.6).to_string();
         assert!(words.starts_with("wheel_slip:=0.6"), "{words}");
+    }
+
+    #[test]
+    fn the_gps_model_is_checked_and_unset_is_perfect() {
+        let perfect = gps_model(gps_unset, &[]).expect("unset");
+        assert_eq!(
+            perfect,
+            GpsModel {
+                multipath: Multipath {
+                    band: Hysteresis {
+                        enter: 2.0,
+                        leave: 2.0
+                    },
+                    ..Multipath::OFF
+                },
+                dropout: Hysteresis {
+                    enter: 2.0,
+                    leave: 2.0
+                },
+                ..GpsModel::default()
+            }
+        );
+        let ublox = |name: &str| match name {
+            "white" => 0.3,
+            "drift_sigma" => 1.0,
+            "drift_tau" => 300.0,
+            "sky_azimuths" => 8.0,
+            "sky_length" => 200.0,
+            "multipath_enter" => 0.5,
+            "multipath_leave" => 0.375,
+            "multipath_size_min" => 2.0,
+            "multipath_size_max" => 8.0,
+            other => gps_unset(other),
+        };
+        let elevations = [0.436, 0.873];
+        let m = gps_model(ublox, &elevations).expect("in range");
+        assert_eq!((m.sky.azimuths, m.sky.elevations.len()), (8, 2));
+        assert_eq!(m.multipath.size, (2.0, 8.0));
+        assert_eq!(
+            gps_model(|n| if n == "white" { -1.0 } else { ublox(n) }, &elevations),
+            Err(ParamError::GpsModel("white".into(), -1.0))
+        );
+        assert!(gps_model(|n| if n == "sky_azimuths" { 7.5 } else { ublox(n) }, &[]).is_err());
+        assert!(gps_model(ublox, &[2.0]).is_err());
+        assert_eq!(
+            gps_model(
+                |n| if n == "multipath_leave" {
+                    0.6
+                } else {
+                    ublox(n)
+                },
+                &[]
+            ),
+            Err(ParamError::GpsOrder(
+                "multipath_leave above multipath_enter"
+            ))
+        );
+        assert!(gps_model(
+            |n| if n == "multipath_size_min" {
+                9.0
+            } else {
+                ublox(n)
+            },
+            &[]
+        )
+        .is_err());
+        let words = ParamError::GpsModel("white".into(), -1.0).to_string();
+        assert!(words.starts_with("gps_model.white:=-1"), "{words}");
+        assert_eq!(gps_rate(5.0), Ok(5.0));
+        assert!(gps_rate(0.5).is_err() && gps_rate(f64::NAN).is_err());
+        assert_eq!(
+            gps_mount_error(&[0.0, 0.1, 0.0]),
+            Ok(Vec3::new(0.0, 0.1, 0.0))
+        );
+        assert!(gps_mount_error(&[0.0, 0.6, 0.0]).is_err());
+        assert!(gps_mount_error(&[0.0; 2]).is_err());
+        assert_eq!(GPS_MODEL_KEYS.len(), 17);
     }
 
     #[test]

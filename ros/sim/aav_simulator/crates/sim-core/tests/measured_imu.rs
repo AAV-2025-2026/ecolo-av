@@ -52,6 +52,7 @@ fn settings(model: ImuModel, lidar: bool, threads: usize) -> Settings {
                 rate: 200.0,
                 seed: 11,
             },
+            ..Components::default()
         },
         lidar: lidar.then_some(LidarSpec::ROOF),
         radar: None,

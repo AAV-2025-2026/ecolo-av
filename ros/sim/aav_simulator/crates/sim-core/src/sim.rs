@@ -17,6 +17,7 @@ use crate::lidar::{LidarSpec, Scan};
 use crate::math::{Pose, Rot3, Vec3};
 use crate::noise::{component_seed, Noise};
 use crate::scene::Mesh;
+use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
 use crate::sensors::imu::ImuNoise;
 use crate::sensors::{Components, NoiseProfile};
 use crate::world::World;
@@ -139,7 +140,7 @@ impl Default for Rates {
 /// The IMU's, GPS's and wheels' noise (Gazebo's URDF's until 16 Nov, standard deviations). The
 /// wheels' is ours (Gazebo's odometry has none), off by default (Ben, 14 Nov). These are
 /// `sensor_noise:=plain`'s numbers, per reading at the IMU's 50 Hz; under `measured` the
-/// IMU's come from its component ([`Settings::components`]) instead.
+/// IMU's and the GPS's come from their components ([`Settings::components`]) instead.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SensorNoise {
     /// rad/s.
@@ -190,8 +191,8 @@ pub struct Settings {
     pub mounts: Mounts,
     /// How often each stream speaks.
     pub rates: Rates,
-    /// How noisy each sensor is (`plain`; the GPS and the wheels under `measured` too,
-    /// until steps 2 and 3).
+    /// How noisy each sensor is (`plain`; the wheels under `measured` too, until step
+    /// 3).
     pub noise: SensorNoise,
     /// `sensor_noise:=`: today's white noise (`Plain`, the default, and always the stands
     /// model's), or each component's own model (`Measured`).
@@ -283,8 +284,10 @@ pub enum Output {
     Truth(Odometry),
     /// An IMU reading.
     Imu(ImuReading),
-    /// A GPS fix.
+    /// A GPS fix (`sensor_noise:=plain`: today's, always a fix, no covariance).
     NavSat(Geodetic),
+    /// A measured GPS fix (`sensor_noise:=measured`): fix or no fix, with its sigma.
+    GpsFix(GpsFix),
     /// The wheels' joint states.
     Joints(Joints),
     /// A lidar scan.
@@ -355,6 +358,8 @@ pub struct Simulator {
     /// The IMU component's noise under `sensor_noise:=measured`, with its own stream.
     imu_measured: Option<ImuNoise>,
     gps_noise: Noise,
+    /// The GPS component's noise under `sensor_noise:=measured`, with its own stream.
+    gps_measured: Option<GpsNoise>,
     lidar_noise: Noise,
     radar_noise: Noise,
     wheel_noise: Noise,
@@ -456,10 +461,18 @@ impl Simulator {
                 Noise::portable(component_seed(settings.seed, "imu", imu.seed)),
             )
         });
+        let gps_measured = (settings.profile == NoiseProfile::Measured).then(|| {
+            let gps = &settings.components.gps;
+            GpsNoise::new(
+                gps.model.clone(),
+                Noise::portable(component_seed(settings.seed, "gps", gps.seed)),
+            )
+        });
         Self {
             imu_noise: seed.fork(),
             imu_measured,
             gps_noise: seed.fork(),
+            gps_measured,
             lidar_noise: seed.fork(),
             radar_noise: seed.fork(),
             // Forked last: the other sensors' noise stays as it was.
@@ -772,8 +785,11 @@ impl Simulator {
         if self.due(self.imu_rate()) {
             out.push(Output::Imu(self.imu()));
         }
-        if self.due(r.navsat) {
-            out.push(Output::NavSat(self.navsat()));
+        if self.due(self.gps_rate()) {
+            out.push(match self.gps_measured {
+                None => Output::NavSat(self.navsat()),
+                Some(_) => Output::GpsFix(self.gps_fix()),
+            });
         }
         if self.due(r.joints) {
             out.push(Output::Joints(self.joints));
@@ -928,6 +944,15 @@ impl Simulator {
         }
     }
 
+    /// Hz: the GPS's rate, `plain`'s (5) or its component's (`measured`).
+    #[must_use]
+    pub fn gps_rate(&self) -> f64 {
+        match self.settings.profile {
+            NoiseProfile::Plain => self.settings.rates.navsat,
+            NoiseProfile::Measured => self.settings.components.gps.rate,
+        }
+    }
+
     /// The IMU: what a real one on the car feels (S3, 18 Nov). Its turn rates on all three
     /// axes come from how `base_link` turned since the last reading (slopes too); its
     /// acceleration from how the speed and the turn rate changed since then, the turn's
@@ -1023,6 +1048,39 @@ impl Simulator {
         fix.longitude += g.gauss(n.gps_horizontal_deg);
         fix.altitude += g.gauss(n.gps_vertical);
         fix
+    }
+
+    /// `sensor_noise:=measured`'s fix: the antenna where it really sits (its mount, then
+    /// its mount error), the sky its rays find in the world's scene (the buildings), and
+    /// the component's drift, multipath, dropout and white noise (`sensors/gps.rs`).
+    fn gps_fix(&mut self) -> GpsFix {
+        let gps = &self.settings.components.gps;
+        let antenna = self
+            .base_link()
+            .apply(self.settings.mounts.gps.position + gps.mount_error);
+        let dt = period_ns(gps.rate, self.settings.step_ns) as f64 * 1e-9;
+        let datum = self.world.datum;
+        match self.gps_measured.as_mut() {
+            Some(noise) => {
+                let sky = noise.model().sky.look(&self.world.scene, antenna);
+                let error = noise.read(sky, dt);
+                GpsFix {
+                    position: datum.to_geodetic(antenna + error.offset),
+                    status: error.status,
+                    horizontal_sigma: error.horizontal_sigma,
+                    vertical_sigma: error.vertical_sigma,
+                    blocked: error.blocked,
+                }
+            }
+            // Only called with a measured GPS: a perfect fix otherwise.
+            None => GpsFix {
+                position: datum.to_geodetic(antenna),
+                status: FixStatus::Fix,
+                horizontal_sigma: 0.0,
+                vertical_sigma: 0.0,
+                blocked: 0.0,
+            },
+        }
     }
 }
 
@@ -1379,7 +1437,7 @@ mod tests {
                     Output::Odom(_) => "odom",
                     Output::Truth(_) => "truth",
                     Output::Imu(_) => "imu",
-                    Output::NavSat(_) => "navsat",
+                    Output::NavSat(_) | Output::GpsFix(_) => "navsat",
                     Output::Joints(_) => "joints",
                     Output::Lidar(_) => "lidar",
                     Output::Radar(_) => "radar",

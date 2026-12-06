@@ -13,7 +13,7 @@
 //! | [`sim`] | the loop: step the car, and which stream speaks when; the camera plug-in |
 //! | [`lockstep`] | the cameras' gate: the simulated time waits for a slow picture (software rendering) |
 //! | [`noise`] | seeded noise, so the same seed gives the same sensor streams; random walks and Gauss-Markov biases |
-//! | [`sensors`] | sensor components (`sensor_noise:=plain\|measured`): the IMU's measured noise, its rate, mount error and seed |
+//! | [`sensors`] | sensor components (`sensor_noise:=plain\|measured`): the IMU's and the GPS's measured noise, rate, mount error and seed (the GPS's sky rays find the world's buildings) |
 //! | [`node`] | the `simulator` node's decisions without ROS: parameter checks, its services' answers, stamps, its pace |
 //! | [`lifeline`] | ending with the parent: a stop that hangs, or a launch that died, still ends the process |
 //! | [`math`] | vectors, rotations, poses |
