@@ -4,15 +4,16 @@
 //!
 //! `tests/data/stands_seed11.hex` was saved on 6 Dec 2026, before step 1 changed a line,
 //! by this test with `AAV_SAVE_STREAMS=1` on a Mac (aarch64), with the settings
-//! `stands_twin.rs` built then. On that machine type the stream must match bit-for-bit;
-//! elsewhere (the platform's own `ln`, `sin_cos`) to 1e-9.
+//! `stands_twin.rs` built then (by hand, here). Since step 1 the settings come from
+//! `stands-core`'s builder, which `stands_twin` uses. On that machine type the stream must
+//! match bit-for-bit; elsewhere (the platform's own `ln`, `sin_cos`) to 1e-9.
 
 use std::path::{Path, PathBuf};
 
 use car_model::ActuatorConfig;
-use sim_core::math::Pose;
-use sim_core::sim::{Geometry, Mounts, Output, Rates, SensorNoise, Settings, Simulator};
+use sim_core::sim::{Output, Settings, Simulator};
 use sim_core::world::World;
+use stands_core::sim_settings::TwinSettings;
 use stands_core::twin::{Twin, TwinCar};
 
 const SAVED_ON: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -25,35 +26,18 @@ fn data(name: &str) -> PathBuf {
 
 /// The settings `stands_twin` builds, with its defaults and vehicle.yaml's mounts.
 fn twin_settings() -> Settings {
-    let mount = |xyz: [f64; 3], rpy: [f64; 3]| Pose::from_xyz_rpy(xyz, rpy);
-    Settings {
-        step_ns: 1_000_000,
-        geometry: Geometry {
-            wheelbase: 1.561,
-            track: 0.75,
-            wheel_radius: 0.18,
-        },
-        mounts: Mounts {
-            imu: mount([0.49, 0.0, 1.44], [0.0; 3]),
-            gps: mount([0.0, 0.0, 1.4], [0.0; 3]),
-            lidar: Pose::IDENTITY,
-            radar: Pose::IDENTITY,
-        },
-        rates: Rates {
-            clock: 0.0,
-            odom: 0.0,
-            joints: 0.0,
-            ..Rates::default()
-        },
-        noise: SensorNoise::default(),
-        lidar: None,
-        radar: None,
+    TwinSettings {
+        wheelbase: 1.561,
+        track: 0.75,
+        wheel_radius: 0.18,
+        imu_xyz: [0.49, 0.0, 1.44],
+        imu_rpy: [0.0; 3],
+        gps_xyz: [0.0, 0.0, 1.4],
+        ground_step: 1.0,
         seed: 11,
-        threads: 1,
         world_file: None,
-        body: None,
-        ground_step: Some(1.0),
     }
+    .settings()
 }
 
 /// 10 s of the wheels and the steering on the stands: away, left, right, a stop.
@@ -116,7 +100,10 @@ fn the_stands_imu_and_gps_are_todays() {
             assert_eq!(got, want, "number {i} differs");
         } else {
             let (g, w) = (f64::from_bits(got), f64::from_bits(want));
-            assert!((g - w).abs() <= 1e-9 * w.abs().max(1.0), "number {i}: {g} vs {w}");
+            assert!(
+                (g - w).abs() <= 1e-9 * w.abs().max(1.0),
+                "number {i}: {g} vs {w}"
+            );
         }
     }
 }

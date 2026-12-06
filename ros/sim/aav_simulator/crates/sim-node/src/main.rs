@@ -16,7 +16,9 @@
 //!             vehicle/sim/imu              sensor_msgs/Imu, 50 Hz, imu_link: orientation, turn
 //!                                     rates and specific force (gravity +9.8 up), each
 //!                                     averaged since the last reading as a real IMU's
-//!                                     (sim-core sim.rs), with Gazebo's old noise
+//!                                     (sim-core sim.rs), with Gazebo's old noise; with
+//!                                     sensor_noise measured, at imu_rate (200) with the
+//!                                     component's noise model (sim-core sensors/imu.rs)
 //!             vehicle/sim/navsat           sensor_msgs/NavSatFix, 5 Hz, gps_link: the antenna on
 //!                                     the world's datum, with its noise
 //!             joint_states            sensor_msgs/JointState, 100 Hz: the four wheels' spin
@@ -73,7 +75,14 @@
 //!             slopes, stops at a higher kerb; 0: flat ground), seed, wheel_noise (m/s on
 //!             each wheel reading, 0: off), wheel_slip (a fraction, 0: off), on_stands
 //!             (false; true: the car starts on stands), speed_wheels (rear: the wheels the
-//!             odometry reads; front, as today's car, reads 0 on stands), step (s),
+//!             odometry reads; front, as today's car, reads 0 on stands), sensor_noise
+//!             (plain: today's white noise, the default; measured: the sensor components'
+//!             models, physics and sensor parts step 1), and under measured the IMU
+//!             component's: imu_model.gyro_white, .gyro_bias_walk, .gyro_bias_start,
+//!             .gyro_bias_gm_sigma, .gyro_bias_gm_tau and the same five accel_* (densities,
+//!             0: none), imu_mount_error_xyz, imu_mount_error_rpy (m, rad: where the IMU
+//!             really sits against imu_xyz, imu_rpy), imu_rate (Hz, 200), imu_seed (11;
+//!             aav_description car_file.py sensor_params writes them all), step (s),
 //!             clock_hz, real_time_factor (1.0; 0: as fast as it can), threads, camera_lockstep
 //!             (false; true: wait for the cameras, above), camera_timeout (s, wall: 10)
 //!
@@ -122,6 +131,8 @@ use sim_core::lockstep::{CameraGate, Waited};
 use sim_core::math::{Pose, Rot3};
 use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
 use sim_core::scene::Mesh;
+use sim_core::sensors::imu::ImuComponent;
+use sim_core::sensors::{Components, NoiseProfile};
 use sim_core::sim::{
     Body, Geometry, ImuReading, Joints, Mounts, Odometry, Output, Rates, SensorNoise, Settings,
     Simulator, Velocity,
@@ -174,6 +185,33 @@ fn main() -> Result<()> {
     let wheel_noise = node::wheel_noise(params.wheel_noise.get())?;
     let wheel_slip = node::wheel_slip(params.wheel_slip.get())?;
     let rtf = node::real_time_factor(params.real_time_factor.get())?;
+    let profile: NoiseProfile = params.sensor_noise.get().parse()?;
+    let imu = ImuComponent {
+        model: node::imu_model(
+            |name| {
+                params
+                    .imu_model
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map_or(0.0, |(_, p)| p.get())
+            },
+            node::mount_error(
+                &params.imu_mount_error_xyz.get(),
+                &params.imu_mount_error_rpy.get(),
+            )?,
+        )?,
+        rate: node::imu_rate(params.imu_rate.get())?,
+        seed: params.imu_seed.get() as u64,
+    };
+    if profile == NoiseProfile::Measured {
+        log_info!(
+            node.logger(),
+            "sensor_noise measured: the IMU at {} Hz, seed {}, {:?}",
+            imu.rate,
+            imu.seed,
+            imu.model
+        );
+    }
     let settings = Settings {
         step_ns: node::step_ns(params.step.get())?,
         geometry: Geometry {
@@ -196,6 +234,8 @@ fn main() -> Result<()> {
             wheel_slip,
             ..SensorNoise::default()
         },
+        profile,
+        components: Components { imu },
         lidar: params.lidar.get().then_some(LidarSpec::ROOF),
         radar: params.radar.get().then_some(LidarSpec::RADAR),
         seed: params.seed.get() as u64,
@@ -940,6 +980,13 @@ struct Params {
     seed: ReadOnlyParameter<i64>,
     wheel_noise: ReadOnlyParameter<f64>,
     wheel_slip: ReadOnlyParameter<f64>,
+    sensor_noise: ReadOnlyParameter<Arc<str>>,
+    /// `imu_model.<key>`, by key (node::IMU_MODEL_KEYS).
+    imu_model: Vec<(&'static str, ReadOnlyParameter<f64>)>,
+    imu_mount_error_xyz: ReadOnlyParameter<Arc<[f64]>>,
+    imu_mount_error_rpy: ReadOnlyParameter<Arc<[f64]>>,
+    imu_rate: ReadOnlyParameter<f64>,
+    imu_seed: ReadOnlyParameter<i64>,
     on_stands: ReadOnlyParameter<bool>,
     speed_wheels: ReadOnlyParameter<Arc<str>>,
     step: ReadOnlyParameter<f64>,
@@ -1001,6 +1048,15 @@ impl Params {
             seed: node.declare_parameter("seed").default(1).read_only()?,
             wheel_noise: number("wheel_noise", 0.0)?,
             wheel_slip: number("wheel_slip", 0.0)?,
+            sensor_noise: text("sensor_noise", "plain")?,
+            imu_model: node::IMU_MODEL_KEYS
+                .iter()
+                .map(|&key| Ok((key, number(&format!("imu_model.{key}"), 0.0)?)))
+                .collect::<Result<_>>()?,
+            imu_mount_error_xyz: xyz("imu_mount_error_xyz", [0.0; 3])?,
+            imu_mount_error_rpy: xyz("imu_mount_error_rpy", [0.0; 3])?,
+            imu_rate: number("imu_rate", 200.0)?,
+            imu_seed: node.declare_parameter("imu_seed").default(11).read_only()?,
             on_stands: flag("on_stands", false)?,
             speed_wheels: text("speed_wheels", "rear")?,
             step: number("step", 0.001)?,

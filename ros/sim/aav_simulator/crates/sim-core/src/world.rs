@@ -176,9 +176,15 @@ pub enum Geometry {
     },
 }
 
+/// m/s²: the world's gravity unless a world says otherwise, SDF's default, which our
+/// worlds keep. Ottawa's is about 9.806: 0.006 m/s² is far under any accelerometer's noise.
+pub const GRAVITY: f64 = 9.8;
+
 /// A world, ready for rays.
 #[derive(Debug, Clone)]
 pub struct World {
+    /// m/s², straight down: one setting, read by every IMU (and by the physics, step 5).
+    pub gravity: f64,
     /// Everything a ray can hit.
     pub scene: Scene,
     /// The world's origin on the Earth; Carleton's if the file has none.
@@ -198,6 +204,7 @@ impl World {
     #[must_use]
     pub fn flat(size: f64) -> World {
         World {
+            gravity: GRAVITY,
             scene: Scene::new(Mesh::plane(size, size).triangles),
             datum: Datum::CARLETON,
             models: vec!["ground_plane".into()],
@@ -245,6 +252,7 @@ impl World {
             }
         }
         Ok(World {
+            gravity: GRAVITY,
             scene: Scene::new(reader.triangles),
             datum: datum(world).unwrap_or(Datum::CARLETON),
             models: reader.names,
@@ -296,6 +304,7 @@ impl World {
             }
         }
         Ok(World {
+            gravity: GRAVITY,
             scene: Scene::new(reader.triangles),
             datum: datum(world).unwrap_or(Datum::CARLETON),
             models: reader.names,

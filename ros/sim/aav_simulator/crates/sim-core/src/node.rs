@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::math::{Pose, Rot3, Vec3};
+use crate::sensors::imu::{AxisNoise, ImuModel};
 use crate::sim::Velocity;
 
 /// The car's entity name, as Gazebo's spawn gave it (`-name aav`).
@@ -26,6 +27,12 @@ pub enum ParamError {
     RealTimeFactor(f64),
     /// A sensor's mount: three numbers each (which, how many).
     Mount(&'static str, usize),
+    /// An `imu_model.*` number (its name): 0 or more, at most [`MOST_IMU_NOISE`].
+    ImuModel(String, f64),
+    /// `imu_rate`: 1 to 1000 Hz.
+    ImuRate(f64),
+    /// `imu_mount_error_xyz` (at most 0.5 m each) or `_rpy` (at most 0.5 rad each).
+    MountError(&'static str, f64),
 }
 
 impl fmt::Display for ParamError {
@@ -40,6 +47,14 @@ impl fmt::Display for ParamError {
                 write!(f, "real_time_factor:={v}: 0 (as fast as it can) or more")
             }
             ParamError::Mount(what, n) => write!(f, "{what}: three numbers, not {n}"),
+            ParamError::ImuModel(name, v) => {
+                write!(f, "imu_model.{name}:={v}: between 0 and {MOST_IMU_NOISE}")
+            }
+            ParamError::ImuRate(v) => write!(f, "imu_rate:={v}: between 1 and 1000 Hz"),
+            ParamError::MountError(what, v) => write!(
+                f,
+                "imu_mount_error_{what}: {v} is more than {MOST_MOUNT_ERROR} (m or rad)"
+            ),
         }
     }
 }
@@ -97,6 +112,98 @@ pub fn real_time_factor(v: f64) -> Result<f64, ParamError> {
         Err(ParamError::RealTimeFactor(v))
     }
 }
+
+/// The most any `imu_model.*` number may be: a gyro or accelerometer that bad is a typo.
+pub const MOST_IMU_NOISE: f64 = 10.0;
+
+/// The most a mount error may be, each axis: m and rad.
+pub const MOST_MOUNT_ERROR: f64 = 0.5;
+
+/// One `imu_model.*` number (`name`), checked.
+///
+/// # Errors
+///
+/// [`ParamError::ImuModel`] below 0, above [`MOST_IMU_NOISE`], or NaN.
+pub fn imu_noise(name: &str, v: f64) -> Result<f64, ParamError> {
+    if (0.0..=MOST_IMU_NOISE).contains(&v) {
+        Ok(v)
+    } else {
+        Err(ParamError::ImuModel(name.to_owned(), v))
+    }
+}
+
+/// `imu_rate` (Hz), checked.
+///
+/// # Errors
+///
+/// [`ParamError::ImuRate`] outside 1 to 1000 Hz (or NaN).
+pub fn imu_rate(v: f64) -> Result<f64, ParamError> {
+    if (1.0..=1000.0).contains(&v) {
+        Ok(v)
+    } else {
+        Err(ParamError::ImuRate(v))
+    }
+}
+
+/// The IMU component's mount error from `imu_mount_error_xyz` (m) and `_rpy` (rad).
+///
+/// # Errors
+///
+/// [`ParamError::Mount`] if either isn't three numbers; [`ParamError::MountError`] if a
+/// number is more than [`MOST_MOUNT_ERROR`] either way (or NaN).
+pub fn mount_error(xyz: &[f64], rpy: &[f64]) -> Result<Pose, ParamError> {
+    for (what, values) in [("xyz", xyz), ("rpy", rpy)] {
+        if let Some(&v) = values
+            .iter()
+            .find(|v| v.is_nan() || v.abs() > MOST_MOUNT_ERROR)
+        {
+            return Err(ParamError::MountError(what, v));
+        }
+    }
+    mount(xyz, rpy)
+}
+
+/// The IMU model from its parameters, each checked: gyro then accel, each `white`,
+/// `bias_walk`, `bias_start`, `bias_gm_sigma`, `bias_gm_tau` (`get` reads one by its name
+/// after `imu_model.`, such as `gyro_white`), and the mount error.
+///
+/// # Errors
+///
+/// [`ParamError::ImuModel`] for a number out of range.
+pub fn imu_model(get: impl Fn(&str) -> f64, mount_error: Pose) -> Result<ImuModel, ParamError> {
+    let axis = |kind: &str| -> Result<AxisNoise, ParamError> {
+        let read = |key: &str| {
+            let name = format!("{kind}_{key}");
+            imu_noise(&name, get(&name))
+        };
+        Ok(AxisNoise {
+            white: read("white")?,
+            bias_walk: read("bias_walk")?,
+            bias_start: read("bias_start")?,
+            bias_gm_sigma: read("bias_gm_sigma")?,
+            bias_gm_tau: read("bias_gm_tau")?,
+        })
+    };
+    Ok(ImuModel {
+        gyro: axis("gyro")?,
+        accel: axis("accel")?,
+        mount_error,
+    })
+}
+
+/// The `imu_model.*` parameters' names, after `imu_model.`: gyro's then accel's.
+pub const IMU_MODEL_KEYS: [&str; 10] = [
+    "gyro_white",
+    "gyro_bias_walk",
+    "gyro_bias_start",
+    "gyro_bias_gm_sigma",
+    "gyro_bias_gm_tau",
+    "accel_white",
+    "accel_bias_walk",
+    "accel_bias_start",
+    "accel_bias_gm_sigma",
+    "accel_bias_gm_tau",
+];
 
 /// A sensor's mount from vehicle.yaml's xyz (m) and rpy (rad).
 ///
@@ -449,6 +556,31 @@ mod tests {
     #[test]
     fn parameters_out_of_range_are_refused_with_their_name() {
         assert_eq!(wheel_noise(0.05), Ok(0.05));
+        assert_eq!(imu_noise("gyro_white", 0.01), Ok(0.01));
+        assert!(imu_noise("gyro_white", -0.01).is_err());
+        assert!(imu_noise("gyro_white", f64::NAN).is_err());
+        assert_eq!(
+            imu_noise("accel_white", 11.0),
+            Err(ParamError::ImuModel("accel_white".into(), 11.0))
+        );
+        assert_eq!(imu_rate(200.0), Ok(200.0));
+        assert!(imu_rate(0.0).is_err() && imu_rate(2000.0).is_err());
+        assert!(mount_error(&[0.0, 0.0, -0.05], &[0.0, 0.02, 0.0]).is_ok());
+        assert_eq!(
+            mount_error(&[0.0, 0.0, 0.6], &[0.0; 3]),
+            Err(ParamError::MountError("xyz", 0.6))
+        );
+        assert!(mount_error(&[0.0; 3], &[f64::NAN, 0.0, 0.0]).is_err());
+        assert!(mount_error(&[0.0; 2], &[0.0; 3]).is_err());
+        let model = imu_model(
+            |name| if name == "gyro_white" { 0.01 } else { 0.0 },
+            Pose::IDENTITY,
+        )
+        .expect("in range");
+        assert_eq!(model.gyro.white, 0.01);
+        assert_eq!(model.accel, AxisNoise::default());
+        assert!(imu_model(|_| -1.0, Pose::IDENTITY).is_err());
+        assert_eq!(IMU_MODEL_KEYS.len(), 10);
         assert_eq!(wheel_noise(1.5), Err(ParamError::WheelNoise(1.5)));
         assert!(wheel_noise(f64::NAN).is_err());
         assert_eq!(wheel_slip(-0.02), Ok(-0.02));

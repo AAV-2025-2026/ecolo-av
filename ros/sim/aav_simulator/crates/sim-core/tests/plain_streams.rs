@@ -12,6 +12,7 @@ use sim_core::car::{Command, TwistFollower};
 use sim_core::lidar::LidarSpec;
 use sim_core::math::Pose;
 use sim_core::noise::Noise;
+use sim_core::sensors::{Components, NoiseProfile};
 use sim_core::sim::{Body, Geometry, Mounts, Output, Rates, SensorNoise, Settings, Simulator};
 use sim_core::world::World;
 
@@ -43,6 +44,8 @@ pub fn node_settings(seed: u64, lidar: bool) -> Settings {
         },
         rates: Rates::default(),
         noise: SensorNoise::default(),
+        profile: NoiseProfile::Plain,
+        components: Components::default(),
         lidar: lidar.then_some(LidarSpec::ROOF),
         radar: None,
         seed,
@@ -135,7 +138,10 @@ fn same(name: &str, bits: &[u64]) {
             assert_eq!(got, want, "{name}: number {i} differs");
         } else {
             let (g, w) = (f64::from_bits(got), f64::from_bits(want));
-            assert!((g - w).abs() <= 1e-9 * w.abs().max(1.0), "{name}: number {i}: {g} vs {w}");
+            assert!(
+                (g - w).abs() <= 1e-9 * w.abs().max(1.0),
+                "{name}: number {i}: {g} vs {w}"
+            );
         }
     }
 }

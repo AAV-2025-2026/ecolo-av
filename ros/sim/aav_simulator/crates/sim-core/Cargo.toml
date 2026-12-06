@@ -12,6 +12,10 @@ roxmltree = "0.20"
 # The shared car model (ours: aav_description's car-model), behind CarModel: feature
 # `shared` (src/shared_car.rs). cargo test -p sim-core --features shared.
 car-model = { path = "../../../../bringup/aav_description/car-model", optional = true }
+# The measured sensors' noise maths (ln, sin_cos, sqrt, exp) in software, so a seed gives
+# the same numbers on a Mac and on Linux (physics and sensor parts, step 1, G8). Plain
+# noise keeps the platform's own, today's streams bit-for-bit on each machine.
+libm = "0.2.16"
 
 # _exit, for a stop that hangs (lifeline.rs).
 [target.'cfg(unix)'.dependencies]

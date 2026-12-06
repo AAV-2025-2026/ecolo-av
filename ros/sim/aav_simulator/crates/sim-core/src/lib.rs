@@ -12,7 +12,8 @@
 //! | [`geo`] | the datum, and world positions as latitude and longitude |
 //! | [`sim`] | the loop: step the car, and which stream speaks when; the camera plug-in |
 //! | [`lockstep`] | the cameras' gate: the simulated time waits for a slow picture (software rendering) |
-//! | [`noise`] | seeded noise, so the same seed gives the same sensor streams |
+//! | [`noise`] | seeded noise, so the same seed gives the same sensor streams; random walks and Gauss-Markov biases |
+//! | [`sensors`] | sensor components (`sensor_noise:=plain\|measured`): the IMU's measured noise, its rate, mount error and seed |
 //! | [`node`] | the `simulator` node's decisions without ROS: parameter checks, its services' answers, stamps, its pace |
 //! | [`lifeline`] | ending with the parent: a stop that hangs, or a launch that died, still ends the process |
 //! | [`math`] | vectors, rotations, poses |
@@ -34,6 +35,7 @@ pub mod math;
 pub mod node;
 pub mod noise;
 pub mod scene;
+pub mod sensors;
 #[cfg(feature = "shared")]
 pub mod shared_car;
 pub mod sim;

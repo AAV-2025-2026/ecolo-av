@@ -45,16 +45,13 @@ use ros_env::geometry_msgs::msg::{
 };
 use ros_env::nav_msgs::msg::Odometry as OdometryMsg;
 use ros_env::sensor_msgs::msg::{Imu, NavSatFix, NavSatStatus};
-use sim_core::math::{Pose, Rot3};
-use sim_core::sim::{
-    Geometry, ImuReading, Mounts, Odometry, Output, Rates, SensorNoise, Settings, Simulator,
-};
+use sim_core::math::Rot3;
+use sim_core::sim::{ImuReading, Odometry, Output, Simulator};
 use sim_core::world::{Surfaces, World};
+use stands_core::sim_settings::{TwinSettings, STEP};
 use stands_core::twin::{Twin, TwinCar, Wheels};
 use stands_node::{announce_stands, header, now_ns, three};
 
-/// The twin's step, s: Ravensim's own.
-const STEP: f64 = 0.001;
 /// How often the loop wakes to catch up with the clock.
 const TICK: Duration = Duration::from_millis(5);
 /// The most steps one wake takes (1 s): a stalled clock never floods the topics.
@@ -88,39 +85,20 @@ fn main() -> Result<()> {
             .with_context(|| format!("vehicle_yaml:={vehicle}"))?
     };
     let twin = Twin::new(config, STEP)?;
-    let mount = |xyz: [f64; 3], rpy: [f64; 3]| Pose::from_xyz_rpy(xyz, rpy);
-    let settings = Settings {
-        step_ns: (STEP * 1e9) as u64,
-        geometry: Geometry {
-            wheelbase: p.wheelbase.get(),
-            track: p.track.get(),
-            wheel_radius: p.wheel_radius.get(),
-        },
-        mounts: Mounts {
-            imu: mount(
-                three("imu_xyz", p.imu_xyz.get())?,
-                three("imu_rpy", p.imu_rpy.get())?,
-            ),
-            gps: mount(three("gps_xyz", p.gps_xyz.get())?, [0.0; 3]),
-            lidar: Pose::IDENTITY,
-            radar: Pose::IDENTITY,
-        },
-        // Only what the twin gives: the truth, the IMU and the GPS (no clock, no joints).
-        rates: Rates {
-            clock: 0.0,
-            odom: 0.0,
-            joints: 0.0,
-            ..Rates::default()
-        },
-        noise: SensorNoise::default(),
-        lidar: None,
-        radar: None,
+    // stands-core's builder: always sensor_noise plain, so the real car's stands data
+    // stays as it was (physics and sensor parts, G9).
+    let settings = TwinSettings {
+        wheelbase: p.wheelbase.get(),
+        track: p.track.get(),
+        wheel_radius: p.wheel_radius.get(),
+        imu_xyz: three("imu_xyz", p.imu_xyz.get())?,
+        imu_rpy: three("imu_rpy", p.imu_rpy.get())?,
+        gps_xyz: three("gps_xyz", p.gps_xyz.get())?,
+        ground_step: p.ground_step.get(),
         seed: p.seed.get() as u64,
-        threads: 1,
         world_file: Some(world_file.clone()),
-        body: None,
-        ground_step: (p.ground_step.get() > 0.0).then(|| p.ground_step.get()),
-    };
+    }
+    .settings();
     let start = (p.start_x.get(), p.start_y.get(), p.start_yaw.get());
     let sim = Simulator::new(
         settings,
