@@ -45,6 +45,7 @@ use views_wire::{Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
 
 use crate::cells::{self, StaticCells};
 use crate::loading::{self, Group, Progress};
+use crate::panel::Panel;
 use crate::stream::{self, Focus, Streamer};
 use crate::{lanes, map_look};
 
@@ -478,6 +479,9 @@ pub struct ViewModel {
     pub errors: Vec<String>,
     /// Where the map's files come from (the app starts with [`Source::Asking`]).
     pub source: Source,
+    /// Which window this instance draws (`?panel=`; the screens in the browser, step 5):
+    /// only its own files are asked for.
+    pub panel: Panel,
     /// Where the views look: the streamed chunks are round it (the app sets it each frame).
     pub focus: Focus,
     /// What is asked, held, and not there, of the streamed chunks.
@@ -1094,6 +1098,9 @@ impl ViewModel {
         if let Source::Maps(_) = &self.source {
             return self.stream_progress();
         }
+        if !self.panel.wants_scene() {
+            return self.map_progress();
+        }
         let paths = self.scene_paths();
         let wire = |p: &PathBuf, raw: u64| {
             self.sizes
@@ -1143,13 +1150,14 @@ impl ViewModel {
     /// (those within [`stream::NEAR_REACH`]); the ground once the chunks within one chunk
     /// of the focus are drawn (or have nothing).
     fn stream_progress(&self) -> Progress {
+        let layer = self.panel.loads();
         let near: Vec<(i32, i32, f64)> = self
             .grid
             .and_then(|g| {
                 map_chunks::Grid::new(map_chunks::Point::new(g.origin[0], g.origin[1]), g.size).ok()
             })
             .map(|grid| {
-                let layers = BTreeSet::from([stream::Layer::Scene]);
+                let layers = BTreeSet::from([layer]);
                 stream::rings(&grid, &self.focus, &layers)
                     .into_iter()
                     .filter(|w| w.distance <= stream::NEAR_REACH)
@@ -1158,11 +1166,16 @@ impl ViewModel {
             })
             .unwrap_or_default();
         let settled = |&(i, j, _): &(i32, i32, f64)| {
-            let key = (stream::Layer::Scene, map_chunks::ChunkKey::new(i, j));
-            self.scene_drawn.contains(&(i, j)) || self.streamer.is_absent(key)
+            let key = (layer, map_chunks::ChunkKey::new(i, j));
+            let drawn = if layer == stream::Layer::Scene {
+                self.scene_drawn.contains(&(i, j))
+            } else {
+                self.streamer.is_held(key)
+            };
+            drawn || self.streamer.is_absent(key)
         };
         let size = self.grid.map_or(64.0, |g| g.size);
-        let ground = self.scene.is_some()
+        let ground = (self.scene.is_some() || !self.panel.wants_scene())
             && !near.is_empty()
             && near.iter().filter(|n| n.2 <= size).all(settled);
         let all_in = near.iter().all(settled);
@@ -1181,6 +1194,28 @@ impl ViewModel {
             ground,
             done: ground && all_in && self.streamer.in_flight() == 0,
             no_campus: self.no_campus.clone(),
+            ..Progress::default()
+        };
+        progress.set_groups(std::iter::empty());
+        progress
+    }
+
+    /// How far a window without the campus world (the debug view, the map) has got from
+    /// `/views/assets/`: the grid and the files asked for so far, come or not.
+    fn map_progress(&self) -> Progress {
+        let asked = self.asked.len();
+        let come = usize::from(self.grid.is_some())
+            + self.cells.keys().count()
+            + self.chunks.len()
+            + usize::from(!self.lanes.is_empty());
+        let ground = self.grid.is_some();
+        let mut progress = Progress {
+            files: (come.min(asked), asked),
+            bytes: (self.map_bytes, None),
+            shapes: (0, 0),
+            ground,
+            done: ground,
+            no_campus: None,
             ..Progress::default()
         };
         progress.set_groups(std::iter::empty());
@@ -1243,23 +1278,28 @@ impl ViewModel {
         }
         // The campus world and its paint first (they decide what else comes), the map's
         // lanes and grid after them.
+        // Only what this window draws (the screens in the browser, step 5).
+        let panel = self.panel;
         let mut want: Vec<String> = [
-            loading::SIZES_FILE,
-            SCENE_FILE,
-            PAINT_FILE,
-            GRID_FILE,
-            LANES_FILE,
+            (loading::SIZES_FILE, panel.wants_scene()),
+            (SCENE_FILE, panel.wants_scene()),
+            (PAINT_FILE, panel.wants_paint()),
+            (GRID_FILE, true),
+            (LANES_FILE, panel.wants_lanes()),
         ]
         .into_iter()
-        .map(str::to_owned)
+        .filter(|(_, wanted)| *wanted)
+        .map(|(p, _)| p.to_owned())
         .collect();
-        if let (Some(grid), Some((car, _))) = (self.grid, self.car) {
+        if let (Some(grid), Some((car, _)), true) = (self.grid, self.car, panel.wants_coarse()) {
             let near = grid.near([car.x, car.y], CHUNK_REACH);
             want.extend(near.iter().copied().map(ChunkGrid::coarse_file));
             want.extend(near.into_iter().map(ChunkGrid::objects_file));
         }
         want.retain(|p| self.asked.insert(p.clone()));
-        want.extend(self.cells_wanted());
+        if panel.wants_cells() {
+            want.extend(self.cells_wanted());
+        }
         want.extend(self.whole_shapes_wanted());
         want
     }
@@ -1301,18 +1341,25 @@ impl ViewModel {
         let Source::Maps(source) = self.source.clone() else {
             return Vec::new();
         };
-        let mut want: Vec<String> = [SCENE_FILE, PAINT_FILE, GRID_FILE]
-            .into_iter()
-            .map(str::to_owned)
-            .filter(|p| self.asked.insert(p.clone()))
-            .collect();
+        let panel = self.panel;
+        let mut want: Vec<String> = [
+            (SCENE_FILE, panel.wants_scene()),
+            (PAINT_FILE, panel.wants_paint()),
+            (GRID_FILE, true),
+        ]
+        .into_iter()
+        .filter(|(_, wanted)| *wanted)
+        .map(|(p, _)| p.to_owned())
+        .filter(|p| self.asked.insert(p.clone()))
+        .collect();
         let grid = self.grid.and_then(|g| {
             map_chunks::Grid::new(map_chunks::Point::new(g.origin[0], g.origin[1]), g.size).ok()
         });
         if let Some(grid) = grid {
+            let own = panel.layers();
             let layers: BTreeSet<stream::Layer> = DRAWN_LAYERS
                 .into_iter()
-                .filter(|l| source.layers.contains(l))
+                .filter(|l| source.layers.contains(l) && own.contains(l))
                 .collect();
             let wanted = stream::rings(&grid, &self.focus, &layers);
             let step = self.streamer.step(&wanted);
@@ -2056,6 +2103,72 @@ mod tests {
         model.scene_chunks.clear();
         let p = model.progress(&BTreeSet::new(), false);
         assert!(p.ground, "{p:?}");
+    }
+
+    /// A streamed run of one panel: every path it asked for.
+    fn streamed_asks(panel: Panel) -> (ViewModel, Vec<String>) {
+        let mut feed = streamed("1-1");
+        let mut model = ViewModel {
+            source: Source::Asking,
+            panel,
+            ..ViewModel::default()
+        };
+        for tick in 0..40 {
+            model.pump(&mut feed, f64::from(tick) * 0.1);
+        }
+        (model, feed.asked)
+    }
+
+    #[test]
+    fn each_panel_streams_only_its_own_layers() {
+        let (_, all) = streamed_asks(Panel::All);
+        let has = |asked: &[String], part: &str| asked.iter().any(|p| p.contains(part));
+        assert!(has(&all, SCENE_FILE) && has(&all, "chunks/scene/") && has(&all, "chunks/coarse/"));
+        // The world: the scene, its world file and its paint; no costmap.
+        let (world, asked) = streamed_asks(Panel::World);
+        assert!(has(&asked, SCENE_FILE) && has(&asked, "chunks/scene/"));
+        assert!(has(&asked, "meshes/water.obj"), "the shapes drawn whole");
+        assert!(!has(&asked, "chunks/coarse/"));
+        assert!(world.scene_chunks.contains_key(&(14, 14)));
+        // The debug view: never the campus world nor its scene chunks.
+        let (_, asked) = streamed_asks(Panel::Debug);
+        assert!(!has(&asked, SCENE_FILE) && !has(&asked, "chunks/scene/"));
+        assert!(!has(&asked, "meshes/") && !has(&asked, "textures/"));
+        assert!(has(&asked, PAINT_FILE) && has(&asked, GRID_FILE));
+        // The map: the coarse chunks; no scene, no paint.
+        let (map, asked) = streamed_asks(Panel::Map);
+        assert!(has(&asked, "chunks/coarse/") && !has(&asked, "chunks/scene/"));
+        assert!(!has(&asked, SCENE_FILE) && !has(&asked, PAINT_FILE));
+        assert!(map.chunks.contains_key(&(14, 14)));
+        // Its loading screen waits for its own layer, not the scene's.
+        let p = map.progress(&BTreeSet::new(), false);
+        assert!(p.ground, "{p:?}");
+    }
+
+    #[test]
+    fn from_the_assets_each_panel_asks_only_its_files() {
+        let asked = |panel: Panel| {
+            let mut feed = recording();
+            let mut model = ViewModel {
+                panel,
+                ..ViewModel::default()
+            };
+            for tick in 0..10 {
+                model.pump(&mut feed, f64::from(tick) * 0.1);
+            }
+            (model, feed.asked)
+        };
+        let (_, world) = asked(Panel::World);
+        assert!(world.contains(&SCENE_FILE.to_owned()));
+        assert!(!world.iter().any(|p| p.starts_with("chunks/coarse/")));
+        let (map, files) = asked(Panel::Map);
+        assert!(!files.contains(&SCENE_FILE.to_owned()) && !files.contains(&PAINT_FILE.to_owned()));
+        assert!(!files.iter().any(|p| p.starts_with("meshes/")));
+        assert_eq!(map.chunks[&(14, 14)].side, 64);
+        assert!(map.progress(&BTreeSet::new(), false).done);
+        let (_, debug) = asked(Panel::Debug);
+        assert!(!debug.contains(&SCENE_FILE.to_owned()));
+        assert!(debug.contains(&PAINT_FILE.to_owned()) && debug.contains(&LANES_FILE.to_owned()));
     }
 
     #[test]
