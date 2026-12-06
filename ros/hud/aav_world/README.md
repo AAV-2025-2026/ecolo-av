@@ -41,7 +41,13 @@ pixi run world --attach mppi-1       # attached as soon as that car is heard
 pixi run world --pretend             # three pretend cars: no ROS, no build
 pixi run world --pretend --attach mppi-1 --seconds 6 --screenshot /tmp/world.png
 pixi run world --domains 61,62 --chunks maps/campus/chunks   # the map's cubes and stop signs too
+pixi run world --domains 61,62 --hidden   # no window on the screen (twin-demo with AAV_NO_OPEN)
 ```
+
+`--hidden` (6 Dec): the window is never shown, but the world sim still runs: it still puts
+each virtual car's body into the others' Ravensim, which every car waits for before it
+drives (`virtual_goal.py --others`). Without it, a test's twin-demo either opened a window
+on Ben's screen or left its cars parked.
 
 `--chunks DIR` (`twin-demo` gives it): the map's static cells (RavenTiles' `cells/`) blue
 round the attached car, lighter the higher, and the stop signs of `DIR/../campus.sdf` as a

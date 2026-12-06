@@ -9,15 +9,17 @@
 #   pixi run twin-demo mppi_lag mppi_lag  # other followers (docs/trials.md)
 #   pixi run twin-demo --maps maps      # the views stream the chunks (screens in the
 #                                       # browser, step 3): DIR holds each map's folder
-#   AAV_NO_OPEN=1 pixi run twin-demo    # no windows at all: no browser tabs and no world
-#                                       # sim (a test, a helper, a computer with no screen)
+#   AAV_NO_OPEN=1 pixi run twin-demo    # no windows at all: no browser tabs, and the world
+#                                       # sim hidden (a test, a helper, a computer with no
+#                                       # screen); it still places each car's body in the
+#                                       # others' Ravensim, without which no car drives
 #
 # The routes are tools/campus_routes.yaml's (ring, north), in turn, each car starting at
 # its own spot on its route, so they meet at the junctions and on University Drive.
 #
 # What opens:
 #   the world sim (a window)            every car on the campus; Attach rides with one
-#                                       (not with AAV_NO_OPEN: pixi run world --domains ...)
+#                                       (hidden with AAV_NO_OPEN: --hidden)
 #   http://127.0.0.1:8781, :8782...     each car's page: Car, Hops, ROS, Nodes, Parts, Drive
 #   http://127.0.0.1:8790/#views        one page for every car: the car picker at the top,
 #                                       the views in the browser (Bevy) and every tab follow it
@@ -45,7 +47,7 @@ for arg in "$@"; do
     --cars=*) cars=${arg#--cars=} ;;
     --maps) want=maps ;;
     --maps=*) maps=${arg#--maps=} ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *)
       if [ "$want" = cars ]; then cars=$arg; want=
       elif [ "$want" = maps ]; then maps=$arg; want=
@@ -169,14 +171,15 @@ done
 grep -E '^virtualcars: .* (ready|not ready yet) after ' "$folder/virtualcars.log"
 sleep 5
 
-if [ -z "${AAV_NO_OPEN:-}" ]; then
-  echo "twin-demo: the world sim (a window), domains $domains: these cars only, not the real car"
-  tools/world.sh --domains "$domains" --chunks maps/campus/chunks > "$folder/world.log" 2>&1 &
-  pids+=($!)
-else
-  # A helper's or a test's run opens no window on the screen (Ben saw one, 5 Dec).
-  echo "twin-demo: AAV_NO_OPEN: no world sim window (pixi run world --domains $domains --chunks maps/campus/chunks)"
-fi
+# The world sim also puts each car's body into the others' Ravensim: each car waits for
+# that before it drives. With AAV_NO_OPEN its window stays hidden (Ben saw a helper's
+# test window on his screen, 5 Dec).
+hidden=
+if [ -n "${AAV_NO_OPEN:-}" ]; then hidden=--hidden; fi
+echo "twin-demo: the world sim (${hidden:+hidden: no window}${hidden:-a window}), domains $domains: these cars only, not the real car"
+# shellcheck disable=SC2086  # $hidden: empty or one flag
+tools/world.sh --domains "$domains" --chunks maps/campus/chunks $hidden > "$folder/world.log" 2>&1 &
+pids+=($!)
 
 echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (its own: car 1, domain $first_domain; the picker: $domains)"
 # Its own domain is car 1's; the others joined watch only (--domains): the car picker lists

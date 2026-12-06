@@ -57,7 +57,7 @@ use world_app::{
 };
 
 const USAGE: &str = "usage: aav_world [--pretend] [--domains 42,61-80] [--attach NAME] \
-                     [--cubes N] [--seconds S] [--screenshot FILE] [--chunks DIR]";
+                     [--cubes N] [--seconds S] [--screenshot FILE] [--chunks DIR] [--hidden]";
 /// Seconds before `--screenshot`'s clock starts: the window and the first news settle.
 const WARM_UP: f32 = 3.0;
 /// The most lidar points drawn: lines cost more than cubes.
@@ -76,6 +76,9 @@ struct Options {
     screenshot: Option<PathBuf>,
     /// A map's chunks (`maps/campus/chunks`): its static cells and stop signs in 3D.
     chunks: Option<PathBuf>,
+    /// No window on the screen: the world sim still places each virtual car's body in the
+    /// others' Ravensim (`twin-demo` with `AAV_NO_OPEN`: a test or a helper, 6 Dec).
+    hidden: bool,
 }
 
 impl Options {
@@ -88,6 +91,7 @@ impl Options {
             seconds: None,
             screenshot: None,
             chunks: None,
+            hidden: false,
         };
         let mut args = args;
         while let Some(arg) = args.next() {
@@ -105,6 +109,7 @@ impl Options {
                 }
                 "--screenshot" => options.screenshot = Some(value()?.into()),
                 "--chunks" => options.chunks = Some(value()?.into()),
+                "--hidden" => options.hidden = true,
                 other => return Err(format!("unknown option {other}")),
             }
         }
@@ -268,6 +273,7 @@ fn main() -> AppExit {
         ..World::default()
     };
     let cubes = options.cubes;
+    let visible = !options.hidden;
 
     App::new()
         .insert_resource(ClearColor(Color::BLACK))
@@ -286,6 +292,7 @@ fn main() -> AppExit {
             primary_window: Some(Window {
                 title: "AAV world sim".to_owned(),
                 resolution: (1600, 1000).into(),
+                visible,
                 ..default()
             }),
             ..default()
@@ -841,6 +848,13 @@ mod tests {
             |text: &str| Options::parse(["--domains".to_owned(), text.to_owned()].into_iter());
         assert_eq!(parsed("42, 61-63").unwrap().domains, vec![42, 61, 62, 63]);
         assert!(parsed("140").is_err());
+    }
+
+    #[test]
+    fn hidden_is_asked_for() {
+        let parse = |args: &[&str]| Options::parse(args.iter().map(|a| (*a).to_owned()));
+        assert!(!parse(&[]).unwrap().hidden);
+        assert!(parse(&["--hidden"]).unwrap().hidden);
     }
 
     #[test]
