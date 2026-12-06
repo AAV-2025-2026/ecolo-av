@@ -22,6 +22,7 @@ pub mod core_world;
 pub mod follow;
 pub mod frame;
 pub mod geom;
+pub mod lamps;
 pub mod lawn;
 pub mod lens;
 pub mod obj;

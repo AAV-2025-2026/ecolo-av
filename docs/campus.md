@@ -41,6 +41,7 @@ you read by hand are for checking it.
 | `maps/campus/place.yaml` | where the car starts, what went in, the credit |
 | `maps/campus/lanes.yaml` | the painted roads' centre lines and widths: `lane_score.py` scores keeping right by them; the lane map (`sim world:=campus behaviour:=true lane_map:=world`): the road ahead on the right lane's centre. `sides:` the drivable roads with no paint (service roads, lot aisles, driveways): only so the pretty pictures break a painted road's edge line across their mouths (6 Dec). `stalls:` the lots' stall lines (`[x0, y0, x1, y1]`), white paint in the pretty pictures (in `edge.obj` too, for the simple ones) |
 | `maps/ndt/campus.pcd` | NDT's map, **a guess**: points on the same shapes |
+| `maps/campus/lamps.yaml`, `chunks/lamps/` | the street lamps ([below](#the-street-lamps-6-dec)) |
 
 **The stop signs (26 Nov):** one at each of OpenStreetMap's `highway=stop` that binds a road
 end (85 on the campus), so the camera, the map and the behaviour planner agree.
@@ -118,6 +119,26 @@ about it in the console. Paths and grass are blocked: the car stays on roads and
 **Sent once.** At this size Nav2's costmap sending the whole grid every second froze the window (up to
 1.66 s) and may have caused the flashing. `world:=campus` sends it once, then only changes. The
 window also skips a grid it already has.
+
+## The street lamps (6 Dec)
+
+December's sun sets at 16:20, so the campus is often seen in the dark. The browser's WORLD
+view lights it with the real lamps.
+
+| | From |
+|---|---|
+| where each lamp stands (867 in the box) | OpenStreetMap's `highway=street_lamp` (Carleton's are mapped) |
+| its height | its `height` tag (220 of them); else its mount's usual: a bent mast 9 m, a straight one 6 m, on a wall 4 m (guessed: `guessed: true`) |
+| its arm, 1.5 m | a bent mast's (or no mount said), reaching to the nearest road within 25 m |
+| with no lamps in the map | one every 30 m along each road, alternate sides (all guessed) |
+
+**Drawn only, no body**: Ravensim's lidar and NDT's guessed map never see them, so NDT's
+map and the cells are unchanged. A real post would be a few lidar points; add one to the
+world file if a drive shows NDT wants them.
+
+`lamps.yaml` (the whole campus, 80 KB) and RavenTiles' `lamps/` layer (one YAML a chunk:
+304 files, 0.1 MB brotli), each lamp `x, y, z` (its foot), `height`, `yaw` (the arm's way),
+`arm`, `under` (the ground under its head: where its pool of light lies).
 
 ## The buildings (5 Dec)
 

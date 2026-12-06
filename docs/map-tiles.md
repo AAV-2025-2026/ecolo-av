@@ -36,7 +36,8 @@ and fences (violet), over the street map and the 64 m chunks.
  ├── stops/3_2.yaml     the stop lines in it                  ◀ new
  ├── objects/3_2.yaml   the static objects touching it
  ├── scene/3_2.bin      the world's meshes in it (version 3)
- └── cells/3_2.bin      the static cells: 1 m cubes of what never moves   ◀ new
+ ├── cells/3_2.bin      the static cells: 1 m cubes of what never moves   ◀ new
+ └── lamps/3_2.yaml     the street lamps standing in it                   ◀ new
 ```
 
 Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
@@ -50,6 +51,7 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 | **objects** | `.yaml` | each object whose outline touches the chunk: id, class, outline, height, source | `tile-layers`; the map editor's save |
 | **scene** | `.bin` | the world's meshes (`campus.sdf`'s visuals, the water left whole): each triangle in the chunk that holds its middle; one part per shape | `tile-layers --scene campus.sdf` |
 | **cells** | `.bin` | the 1 m cubes (NDT's finest) that hold anything that never moves: NDT's points, and the world's bodies NDT's map lacks (the stop signs) | `tools/map_cells.py` |
+| **lamps** | `.yaml` | each street lamp whose foot is in the chunk: foot, height, arm, the ground under its head ([campus.md](campus.md#the-street-lamps-6-dec)); drawn only, no body | `tools/campus_world.py` |
 
 A chunk with nothing in a layer has no file there.
 

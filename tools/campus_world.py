@@ -20,6 +20,9 @@ It makes, in maps/campus/ (not in git; this tool makes it again):
                           pictures' road paint (camera_core::paint); sides: (the unpainted
                           roads, where an edge line breaks) and stalls: (the lots' lines)
     objects.yaml          its buildings, fences and trees: the truth label-drive scores by
+    lamps.yaml            its street lamps (OpenStreetMap's highway=street_lamp): drawn by the
+                          views only, no body (the lidar and NDT never see them); also
+                          chunks/lamps/, one file a chunk
     campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py)
     chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, lanes, stop
                           lines and objects (docs/map-tiles.md); cells/, the static 1 m
@@ -143,6 +146,16 @@ PATH_WIDTH = 2.0       # m
 GREEN = {'grass', 'meadow', 'park', 'garden', 'pitch', 'playground', 'allotments', 'farmland'}
 WOOD = {'forest', 'wood'}
 BARRIERS = {'fence': 1.5, 'wall': 2.0, 'retaining_wall': 1.0, 'hedge': 1.5}
+# Street lamps (OpenStreetMap's highway=street_lamp, 868 round Carleton): where each stands
+# is OpenStreetMap's; its height its `height` tag, else its mount's usual (guessed). A bent
+# mast's arm reaches LAMP_ARM over the nearest road. Drawn only, by the views: no body, so
+# neither the lidar nor NDT's map sees them. With none in the map, one every LAMP_EVERY m
+# along each drivable road, on alternating sides (guessed: tools/campus_world.py says so).
+LAMP_HEIGHTS = {'bent_mast': 9.0, 'straight_mast': 6.0, 'wall': 4.0}
+LAMP_HEIGHT = 6.0      # m: a lamp with neither a height nor a mount
+LAMP_ARM = 1.5         # m: a bent mast's arm
+LAMP_ROAD_REACH = 25.0  # m: a road farther than this gets no arm (a lamp in a lot or on a path)
+LAMP_EVERY = 30.0      # m, the guess's spacing
 
 
 @dataclass
@@ -170,6 +183,7 @@ class Campus:
     areas: list = field(default_factory=list)
     lines: list = field(default_factory=list)
     trees: list = field(default_factory=list)
+    lamps: list = field(default_factory=list)   # (at, tags): highway=street_lamp
 
 
 def join_rings(ways):
@@ -210,8 +224,11 @@ def read_osm(path, project):
     for node in root.iter('node'):
         at = project(float(node.get('lat')), float(node.get('lon')))
         nodes[node.get('id')] = at
-        if tags_of(node).get('natural') == 'tree':
+        tags = tags_of(node)
+        if tags.get('natural') == 'tree':
             campus.trees.append(at)
+        elif tags.get('highway') == 'street_lamp':
+            campus.lamps.append((at, tags))
     for way in root.iter('way'):
         points = [nodes[nd.get('ref')] for nd in way.iter('nd') if nd.get('ref') in nodes]
         ways[way.get('id')] = points
@@ -2080,6 +2097,127 @@ def world_sdf(names, datum, note=CAMPUS_NOTE, signs=()):
 """)
 
 
+def nearest_on(lines, x, y):
+    """Return (distance, point) of the nearest point on any of the lines, or (inf, None)."""
+    best = (math.inf, None)
+    for points in lines:
+        for a, b in zip(points, points[1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            span = dx * dx + dy * dy
+            along = ((x - a[0]) * dx + (y - a[1]) * dy) / span if span else 0.0
+            t = max(0.0, min(1.0, along))
+            px, py = a[0] + t * dx, a[1] + t * dy
+            d = math.hypot(px - x, py - y)
+            if d < best[0]:
+                best = (d, (px, py))
+    return best
+
+
+def lamp_height(tags):
+    """Return a lamp's height, m, and whether it was guessed: its tag, else its mount's."""
+    try:
+        return float(tags['height'].split()[0]), False
+    except (KeyError, ValueError, IndexError):
+        return LAMP_HEIGHTS.get(tags.get('lamp_mount', ''), LAMP_HEIGHT), True
+
+
+def street_lamps(found, roads, grid, box):
+    """
+    Return each lamp in the box as lamps.yaml writes it.
+
+    found: (at, tags) from OpenStreetMap; roads: the drivable roads' centre lines. Each lamp:
+    x, y and z (its foot: the road's level on the drivable map, else the grass's), height,
+    yaw (rad, the way its arm reaches: to the nearest road), arm (m, 0 with none) and under
+    (the ground's level under its head: where its pool of light lies).
+    """
+    lamps = []
+    for (x, y), tags in found:
+        if not in_box((x, y), box):
+            continue
+        height, guessed = lamp_height(tags)
+        distance, near = nearest_on(roads, x, y)
+        yaw, arm = 0.0, 0.0
+        if near is not None and 0.1 < distance <= LAMP_ROAD_REACH:
+            yaw = math.atan2(near[1] - y, near[0] - x)
+            arm = LAMP_ARM if tags.get('lamp_mount') in (None, 'bent_mast') else 0.0
+        hx, hy = x + arm * math.cos(yaw), y + arm * math.sin(yaw)
+        lamp = {'x': round(x, 2), 'y': round(y, 2),
+                'z': 0.0 if grid.is_free(x, y) else GRASS_Z,
+                'height': round(height, 2), 'yaw': round(yaw, 3), 'arm': arm,
+                'under': 0.0 if grid.is_free(hx, hy) else GRASS_Z}
+        if guessed:
+            lamp['guessed'] = True
+        lamps.append(lamp)
+    return lamps
+
+
+def spaced_lamps(roads, widths, every=LAMP_EVERY):
+    """
+    Return guessed lamps for a map with none.
+
+    One every `every` m along each road, at its edge plus a metre, on alternating sides,
+    each arm reaching over the road.
+    """
+    lamps = []
+    for points, width in zip(roads, widths):
+        walked, side = every / 2, 1
+        for a, b in zip(points, points[1:]):
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            if length == 0:
+                continue
+            ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+            while walked <= length:
+                out = width / 2 + 1.0
+                x = a[0] + ux * walked - side * uy * out
+                y = a[1] + uy * walked + side * ux * out
+                lamps.append({'x': round(x, 2), 'y': round(y, 2), 'z': GRASS_Z,
+                              'height': LAMP_HEIGHTS['bent_mast'],
+                              'yaw': round(math.atan2(-side * ux, side * uy), 3),
+                              'arm': LAMP_ARM, 'under': GRASS_Z, 'guessed': True})
+                walked += every
+                side = -side
+            walked -= length
+    return lamps
+
+
+def lamp_chunks(lamps, origin, size):
+    """Return {(i, j): [lamp, ...]}: each lamp in the chunk its foot stands in."""
+    out = {}
+    for lamp in lamps:
+        key = (math.floor((lamp['x'] - origin[0]) / size),
+               math.floor((lamp['y'] - origin[1]) / size))
+        out.setdefault(key, []).append(lamp)
+    return out
+
+
+LAMPS_NOTE = ('# The street lamps (tools/campus_world.py): x, y, z, its foot (m, map frame);\n'
+              '# height (m); yaw (rad, the way its arm reaches: to the nearest road); arm (m);\n'
+              '# under: the level of the ground under its head (m: where its pool lies);\n'
+              '# guessed: the height (or the whole lamp) is a guess. Drawn only: no body.\n'
+              '# (c) OpenStreetMap contributors, ODbL.\n')
+
+
+def write_lamps(out: Path, lamps):
+    """Write lamps.yaml and RavenTiles' lamps/ layer (one YAML a chunk, listed in chunks.yaml)."""
+    (out / 'lamps.yaml').write_text(LAMPS_NOTE + yaml.safe_dump(
+        {'version': 1, 'lamps': lamps}, default_flow_style=None, sort_keys=False))
+    chunks = out / 'chunks'
+    if not (chunks / 'chunks.yaml').exists():
+        return 0
+    from map_cells import set_layer
+    manifest = yaml.safe_load((chunks / 'chunks.yaml').read_text())
+    by_chunk = lamp_chunks(lamps, manifest['origin'], float(manifest['size']))
+    folder = chunks / 'lamps'
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir()
+    for (i, j), here in by_chunk.items():
+        (folder / f'{i}_{j}.yaml').write_text(LAMPS_NOTE + yaml.safe_dump(
+            {'version': 1, 'lamps': here}, default_flow_style=None, sort_keys=False))
+    set_layer(chunks / 'chunks.yaml', 'lamps', len(by_chunk))
+    return len(by_chunk)
+
+
 def lane_stops(stops) -> list:
     """
     Return lanes.yaml's stops: x, y (m), heading (rad), road, from campus_lanelet's.
@@ -2242,6 +2380,16 @@ def build_world(args):
     if (args.out / 'chunks' / 'chunks.yaml').exists():
         subprocess.run([sys.executable, str(ROOT / 'tools' / 'map_cells.py'), str(args.out)],
                        check=True)
+    # The street lamps (lamps.yaml and chunks/lamps/): OpenStreetMap's, else guessed.
+    roads = [line for line in campus.lines if line.tags.get('highway') in ROAD_WIDTHS]
+    lamps = street_lamps(campus.lamps, [r.points for r in roads], grid, box)
+    if not lamps:
+        lamps = [lamp for lamp in spaced_lamps([r.points for r in roads],
+                                               [road_width(r.tags) for r in roads])
+                 if in_box((lamp['x'], lamp['y']), box)]
+    lamp_chunk_count = write_lamps(args.out, lamps)
+    print(f'lamps: {len(lamps)} ({sum(1 for lamp in lamps if lamp.get("guessed"))} guessed in '
+          f'part or whole) in {lamp_chunk_count} chunks')
     # The browser views' files gzipped once beside themselves (aav_web sends them as they
     # are, and the loading screen knows their sizes).
     subprocess.run([sys.executable, str(ROOT / 'tools' / 'views_assets.py'), str(args.out)],

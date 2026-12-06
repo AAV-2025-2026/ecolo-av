@@ -534,3 +534,67 @@ def test_a_wide_strip_crossing_a_road_at_a_slant_stops_with_no_corner_on_it():
         for shape in c.strip_quads(part, 4.0, corners=False):
             for x, y in shape:
                 assert not grid.is_free(x, y) or x in (0.0, 10.0), (x, y)
+
+
+LAMP_OSM = """<osm>
+ <node id="1" lat="0" lon="0"/><node id="2" lat="0" lon="100"/>
+ <node id="3" lat="6" lon="20"><tag k="highway" v="street_lamp"/>
+   <tag k="lamp_mount" v="bent_mast"/><tag k="height" v="11"/></node>
+ <node id="4" lat="-5" lon="60"><tag k="highway" v="street_lamp"/></node>
+ <node id="5" lat="80" lon="60"><tag k="highway" v="street_lamp"/>
+   <tag k="lamp_mount" v="straight_mast"/></node>
+ <node id="6" lat="900" lon="60"><tag k="highway" v="street_lamp"/></node>
+ <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="tertiary"/></way>
+</osm>"""
+
+
+def test_street_lamps_stand_where_openstreetmap_says_and_reach_over_the_road(tmp_path):
+    path = tmp_path / 'lamps.osm'
+    path.write_text(LAMP_OSM)
+    campus = c.read_osm(path, lambda lat, lon: (lon, lat))
+    assert len(campus.lamps) == 4
+    box = (-10, -20, 110, 110)
+    grid = c.Grid(box, cell=1.0)
+    grid.line([(0, 0), (100, 0)], 1, width=5)
+    roads = [line.points for line in campus.lines if line.tags.get('highway') in c.ROAD_WIDTHS]
+    lamps = c.street_lamps(campus.lamps, roads, grid, box)
+    # The one outside the box is left out.
+    assert len(lamps) == 3
+    tall, short, far = lamps
+    # Its own height, its arm over the road (south of it: -90 degrees).
+    assert (tall['x'], tall['y'], tall['height'], tall['arm']) == (20.0, 6.0, 11.0, c.LAMP_ARM)
+    assert tall['yaw'] == pytest.approx(-math.pi / 2, abs=1e-3)
+    assert 'guessed' not in tall and tall['z'] == c.GRASS_Z
+    # Its head over the grass still (the road's 5 cells wide): the pool on the grass.
+    assert tall['under'] == c.GRASS_Z
+    # No height: guessed; north over the road; no mount said: a bent mast's arm.
+    assert short['guessed'] and short['height'] == c.LAMP_HEIGHT
+    assert short['yaw'] == pytest.approx(math.pi / 2, abs=1e-3)
+    # 80 m from any road: no arm; a straight mast's usual height.
+    assert far['arm'] == 0.0 and far['height'] == c.LAMP_HEIGHTS['straight_mast']
+
+
+def test_with_no_lamps_in_the_map_one_every_30_m_on_alternating_sides():
+    lamps = c.spaced_lamps([[(0.0, 0.0), (100.0, 0.0)]], [8.0])
+    assert [lamp['x'] for lamp in lamps] == [15.0, 45.0, 75.0]
+    assert [lamp['y'] for lamp in lamps] == [5.0, -5.0, 5.0]
+    # Each arm reaches back over the road.
+    assert lamps[0]['yaw'] == pytest.approx(-math.pi / 2, abs=1e-3)
+    assert lamps[1]['yaw'] == pytest.approx(math.pi / 2, abs=1e-3)
+    assert all(lamp['guessed'] for lamp in lamps)
+
+
+def test_lamps_go_in_the_chunk_their_foot_stands_in(tmp_path):
+    lamps = [{'x': 1.0, 'y': 1.0}, {'x': 70.0, 'y': -1.0}, {'x': 63.9, 'y': 0.0}]
+    chunks = c.lamp_chunks(lamps, (0.0, 0.0), 64.0)
+    assert sorted(chunks) == [(0, 0), (1, -1)]
+    assert len(chunks[(0, 0)]) == 2
+    out = tmp_path / 'campus'
+    (out / 'chunks').mkdir(parents=True)
+    (out / 'chunks' / 'chunks.yaml').write_text(
+        '# a comment\nversion: 3\norigin: [0.0, 0.0]\nsize: 64.0\nlayers: {scene: 1}\n')
+    assert c.write_lamps(out, lamps) == 2
+    manifest = (out / 'chunks' / 'chunks.yaml').read_text()
+    assert manifest.startswith('# a comment') and 'lamps: 2' in manifest
+    assert (out / 'chunks' / 'lamps' / '1_-1.yaml').exists()
+    assert 'lamps:' in (out / 'lamps.yaml').read_text()

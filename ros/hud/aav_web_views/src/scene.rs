@@ -83,6 +83,7 @@ impl Plugin for ScenePlugin {
         .add_plugins(world_look::WaterPlugin)
         .add_plugins(world_look::FacadePlugin)
         .add_plugins(world_look::PaintPlugin)
+        .add_plugins(crate::lamps::LampsPlugin)
         .add_systems(Update, (sync_scene, twinkle, report));
         #[cfg(feature = "webgpu")]
         if overlay::page_value("grass").as_deref() != Some("off") {
@@ -109,8 +110,16 @@ fn stand_in() -> SimWorld {
     }
 }
 
+impl Scene {
+    /// What the campus hangs under (ROS's axes turned into Bevy's), once made.
+    #[must_use]
+    pub fn root(&self) -> Option<Entity> {
+        self.root
+    }
+}
+
 /// The world's light once the sky is known, then each shape as its files come.
-fn sync_scene(world: &mut World) {
+pub fn sync_scene(world: &mut World) {
     let Some(sky) = world.resource::<overlay::SkyNow>().0 else {
         return;
     };
@@ -527,7 +536,7 @@ fn report(
     }
     *last = Some(now);
     let mut progress = model.0.progress(&model.0.drawn, scene.finished);
-    // Below civil twilight the views draw no lamps: say why the world is dark.
+    // Below civil twilight: say why the world is dark (the lamps and the moon only).
     progress.night = sun.position().elevation.to_degrees() < -6.0;
     *over = progress.done || progress.no_campus.is_some();
     overlay::call_page("aavProgress", &progress.to_json());

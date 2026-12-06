@@ -196,7 +196,7 @@ window.aavProgress = json => {
   try { p = JSON.parse(json); } catch (e) { return; }
   campusSeen = true;
   $("night").style.display = p.night ? "block" : "none";
-  $("night").textContent = "Night over Carleton now: moonlight and the street's glow only. Time of day (the view panel, top left) or #sun=12:00 in the address shows it by day.";
+  $("night").textContent = "Night over Carleton now: the street lamps and the moon. Time of day (the view panel, top left) or #sun=12:00 in the address shows it by day.";
   if (p.no_campus) {
     step("s-campus");
     show("No campus here", 1, "");

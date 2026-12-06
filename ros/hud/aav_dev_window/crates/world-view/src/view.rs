@@ -20,6 +20,7 @@
 //! | `campus.sdf` | the campus world, as Ravensim reads it ([`SCENE_FILE`]): its shapes, looks and light |
 //! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]: else made from the picture) |
 //! | `lanes.yaml` | the painted roads and stop lines: the road paint ([`PAINT_FILE`]) |
+//! | `chunks/lamps/<i>_<j>.yaml` | each chunk's street lamps (`camera_core::lamps`), those within [`LAMPS_REACH`] of where the views look: the world view's, after dark |
 //! | `sizes.json` | `aav_web`'s list of each file's size on the wire, for the loading screen ([`crate::loading`]) |
 //!
 //! The world's files are asked for shape by shape, the roads first and the trees last
@@ -84,12 +85,13 @@ pub fn read_cars(bytes: &[u8]) -> Vec<ListedCar> {
 }
 
 /// The layers the views draw (the others a map has are never asked for here).
-pub const DRAWN_LAYERS: [stream::Layer; 5] = [
+pub const DRAWN_LAYERS: [stream::Layer; 6] = [
     stream::Layer::Coarse,
     stream::Layer::Objects,
     stream::Layer::Lanes,
     stream::Layer::Scene,
     stream::Layer::Cells,
+    stream::Layer::Lamps,
 ];
 
 /// Where the map's files come from.
@@ -159,6 +161,11 @@ pub const CHUNK_REACH: f64 = 200.0;
 /// view's reach), and past what they are let go (the drawing's cost).
 pub const CELLS_REACH: f64 = 150.0;
 pub const CELLS_LET_GO: f64 = 260.0;
+/// How far from where the views look the street lamps are fetched, m (from
+/// `/views/assets/`; streamed, the rings' own reach).
+pub const LAMPS_REACH: f64 = 400.0;
+/// Past what they are let go, m.
+pub const LAMPS_LET_GO: f64 = 520.0;
 /// How often a whole file is asked for before it counts as missing.
 pub const TRIES: u32 = 3;
 
@@ -419,6 +426,8 @@ pub struct Changes {
     pub buildings: u64,
     /// The map's static cells (chunks in or out: `cells_new`, `cells_gone`).
     pub cells: u64,
+    /// The street lamps (chunks in or out: `lamps_new`, `lamps_gone`).
+    pub lamps: u64,
     /// The map started again (a new `rev`): the drawing forgets all it drew of it.
     pub generation: u64,
 }
@@ -512,6 +521,11 @@ pub struct ViewModel {
     /// Cell chunks come and not yet drawn, and let go: the drawing takes them.
     pub cells_new: Vec<(i32, i32)>,
     pub cells_gone: Vec<(i32, i32)>,
+    /// The street lamps near where the views look, by chunk (`camera_core::lamps`).
+    pub lamps: BTreeMap<(i32, i32), Vec<camera_core::lamps::Lamp>>,
+    /// Lamp chunks come and not yet drawn, and let go: the drawing takes them.
+    pub lamps_new: Vec<(i32, i32)>,
+    pub lamps_gone: Vec<(i32, i32)>,
     /// The campus's stop signs (`campus.sdf`'s `model://stop_sign`): where the lidar
     /// meets their bodies, so the views draw them there.
     pub stop_signs: Vec<camera_core::stop_sign::Placed>,
@@ -712,6 +726,9 @@ impl ViewModel {
         self.cells = StaticCells::default();
         self.cells_new.clear();
         self.cells_gone.clear();
+        self.lamps.clear();
+        self.lamps_new.clear();
+        self.lamps_gone.clear();
         self.stop_signs.clear();
         self.changes.generation += 1;
         self.changes.cells += 1;
@@ -759,6 +776,7 @@ impl ViewModel {
                 })
                 .map_err(|e| e.to_string()),
             stream::Layer::Cells => self.cells_came(k, &bytes),
+            stream::Layer::Lamps => self.lamps_came(k, &bytes),
             // Held only: the views don't draw them.
             stream::Layer::Fine | stream::Layer::Ndt | stream::Layer::Stops => Ok(()),
         };
@@ -778,6 +796,23 @@ impl ViewModel {
         self.cells_new.push(k);
         self.changes.cells += 1;
         Ok(())
+    }
+
+    /// A chunk's street lamps come.
+    fn lamps_came(&mut self, k: (i32, i32), bytes: &[u8]) -> Result<(), String> {
+        let lamps = camera_core::lamps::read(&String::from_utf8_lossy(bytes))?;
+        self.lamps.insert(k, lamps);
+        self.lamps_new.push(k);
+        self.changes.lamps += 1;
+        Ok(())
+    }
+
+    /// A chunk's street lamps let go.
+    fn lamps_let_go(&mut self, k: (i32, i32)) {
+        if self.lamps.remove(&k).is_some() {
+            self.lamps_gone.push(k);
+            self.changes.lamps += 1;
+        }
     }
 
     /// The lane lines of every chunk held, as one list (a lanelet in two chunks is drawn
@@ -803,6 +838,7 @@ impl ViewModel {
                 self.cells_gone.push(k);
                 self.changes.cells += 1;
             }
+            stream::Layer::Lamps => self.lamps_let_go(k),
             // The buildings stay (small; one id may be in several chunks).
             _ => {}
         }
@@ -919,6 +955,19 @@ impl ViewModel {
             .strip_prefix("chunks/cells/")
             .and_then(|p| p.strip_suffix(".bin"))
             .and_then(key);
+        let lamp_chunk = path
+            .strip_prefix("chunks/lamps/")
+            .and_then(|p| p.strip_suffix(".yaml"))
+            .and_then(key);
+        if let Some(k) = lamp_chunk {
+            // No file: no lamp there.
+            if let Ok(bytes) = bytes {
+                if let Err(why) = self.lamps_came(k, &bytes) {
+                    self.errors.push(format!("{path}: {why}"));
+                }
+            }
+            return;
+        }
         if let Some(k) = cell_chunk {
             // No file: nothing static there.
             if let Ok(bytes) = bytes {
@@ -1323,6 +1372,9 @@ impl ViewModel {
         if panel.wants_cells() {
             want.extend(self.cells_wanted());
         }
+        if panel.wants_lamps() {
+            want.extend(self.lamps_wanted());
+        }
         want.extend(self.whole_shapes_wanted());
         want
     }
@@ -1352,6 +1404,34 @@ impl ViewModel {
         grid.near(at, CELLS_REACH)
             .into_iter()
             .map(cells::file)
+            .filter(|p| self.asked.insert(p.clone()))
+            .collect()
+    }
+
+    /// The street lamps round where the views look (`/views/assets/`), nearest first; those
+    /// far behind let go, to be asked for again if wanted.
+    fn lamps_wanted(&mut self) -> Vec<String> {
+        let Some(grid) = self.grid else {
+            return Vec::new();
+        };
+        let at = self.focus.at;
+        let far: Vec<(i32, i32)> = self
+            .lamps
+            .keys()
+            .copied()
+            .filter(|&k| {
+                let [x, y] = grid.corner(k);
+                let c = [x + grid.size / 2.0, y + grid.size / 2.0];
+                (c[0] - at[0]).hypot(c[1] - at[1]) > LAMPS_LET_GO
+            })
+            .collect();
+        for k in far {
+            self.lamps_let_go(k);
+            self.asked.remove(&camera_core::lamps::file(k));
+        }
+        grid.near(at, LAMPS_REACH)
+            .into_iter()
+            .map(camera_core::lamps::file)
             .filter(|p| self.asked.insert(p.clone()))
             .collect()
     }
@@ -2349,6 +2429,41 @@ mod tests {
         model.pump(&mut feed, 5.0);
         assert!(model.cells.is_empty());
         assert_eq!(model.cells_gone, vec![(14, 14)]);
+    }
+
+    #[test]
+    fn the_street_lamps_come_round_where_the_world_looks_and_go_far_behind() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            GRID_FILE.to_owned(),
+            b"origin: [-900.0, -900.0]\nsize: 64.0\n".to_vec(),
+        );
+        files.insert(
+            camera_core::lamps::file((14, 14)),
+            b"version: 1\nlamps:\n- {x: 5.0, y: 6.0, z: 0.3, height: 9.0}\n".to_vec(),
+        );
+        let mut feed = Recorded::new(Vec::new(), files);
+        let mut model = ViewModel {
+            panel: Panel::World,
+            ..ViewModel::default()
+        };
+        model.focus.at = [0.0, 0.0];
+        for t in 0..4 {
+            model.pump(&mut feed, f64::from(t));
+        }
+        assert!(feed.asked.contains(&camera_core::lamps::file((14, 14))));
+        assert_eq!(model.lamps[&(14, 14)].len(), 1);
+        assert_eq!(model.lamps_new, vec![(14, 14)]);
+        // The map view never asks for them.
+        assert!(Panel::Map
+            .layers()
+            .iter()
+            .all(|l| *l != stream::Layer::Lamps));
+        // Far away: let go, and the drawing told.
+        model.focus.at = [900.0, 0.0];
+        model.pump(&mut feed, 5.0);
+        assert!(model.lamps.is_empty());
+        assert_eq!(model.lamps_gone, vec![(14, 14)]);
     }
 
     #[test]

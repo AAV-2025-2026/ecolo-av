@@ -13,7 +13,8 @@
 //!
 //! What it changes, with `graphics:=pretty` only: which way the sun shines (so the sky,
 //! the shadows and the haze follow) and the ambient light, which fades as the sun sets.
-//! Night is not drawn: below the horizon the sky goes dark, but nothing lights the lamps.
+//! Round sunset the pretty sky turns to a dusk ([`dusk`]); after dark the views light the
+//! street lamps (`crate::lamps`): Ravensim's cameras draw none.
 
 use std::fmt;
 use std::str::FromStr;

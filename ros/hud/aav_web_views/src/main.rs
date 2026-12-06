@@ -51,6 +51,7 @@
 mod assets;
 mod camera;
 mod cubes;
+mod lamps;
 mod map;
 mod overlay;
 mod scene;

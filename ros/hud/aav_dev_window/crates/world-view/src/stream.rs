@@ -62,11 +62,13 @@ pub enum Layer {
     Scene,
     /// The static 1 m cells (`.bin`, `tools/map_cells.py`): NDT's cubes, the signs.
     Cells,
+    /// The street lamps (`.yaml`, `tools/campus_world.py`): drawn by the world view.
+    Lamps,
 }
 
 impl Layer {
     /// Every layer.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Fine,
         Self::Coarse,
         Self::Ndt,
@@ -75,6 +77,7 @@ impl Layer {
         Self::Objects,
         Self::Scene,
         Self::Cells,
+        Self::Lamps,
     ];
 
     /// Its folder.
@@ -89,6 +92,7 @@ impl Layer {
             Self::Objects => "objects",
             Self::Scene => "scene",
             Self::Cells => "cells",
+            Self::Lamps => "lamps",
         }
     }
 
@@ -99,7 +103,7 @@ impl Layer {
             Self::Fine | Self::Coarse => "pgm",
             Self::Ndt => "pcd",
             Self::Lanes => "osm",
-            Self::Stops | Self::Objects => "yaml",
+            Self::Stops | Self::Objects | Self::Lamps => "yaml",
             Self::Scene | Self::Cells => "bin",
         }
     }
@@ -123,6 +127,7 @@ impl Layer {
             Self::Objects => 8_000,
             Self::Scene => 200_000,
             Self::Cells => 7_000,
+            Self::Lamps => 1_500,
         }
     }
 
@@ -137,6 +142,7 @@ impl Layer {
             Self::Fine => 5,
             Self::Ndt => 6,
             Self::Cells => 7,
+            Self::Lamps => 8,
         }
     }
 }
@@ -192,13 +198,14 @@ pub struct Want {
 }
 
 /// The far layers: every ring has them.
-const OUTER: [Layer; 6] = [
+const OUTER: [Layer; 7] = [
     Layer::Coarse,
     Layer::Lanes,
     Layer::Stops,
     Layer::Objects,
     Layer::Scene,
     Layer::Cells,
+    Layer::Lamps,
 ];
 
 /// m from a point to a chunk's square (0 inside it).

@@ -85,7 +85,7 @@ impl Panel {
         if self.draws_world() {
             // The cells too, never drawn here: a thing the map explains (a wall's
             // cluster) isn't drawn as a thing, as in DEBUG.
-            layers.extend([Layer::Scene, Layer::Cells]);
+            layers.extend([Layer::Scene, Layer::Cells, Layer::Lamps]);
         }
         if self.draws_debug() {
             layers.extend([Layer::Cells, Layer::Lanes]);
@@ -120,6 +120,12 @@ impl Panel {
     #[must_use]
     pub fn wants_cells(self) -> bool {
         self.draws_debug() || self.draws_world()
+    }
+
+    /// Whether it wants the street lamps (the world draws them after dark).
+    #[must_use]
+    pub fn wants_lamps(self) -> bool {
+        self.draws_world()
     }
 
     /// Whether it wants the coarse chunks and their buildings near the car (the map).
@@ -182,8 +188,8 @@ mod tests {
     fn each_panel_streams_only_what_it_draws() {
         assert_eq!(
             Panel::World.layers(),
-            BTreeSet::from([Layer::Scene, Layer::Cells]),
-            "the world: the scene, and the cells for the things"
+            BTreeSet::from([Layer::Scene, Layer::Cells, Layer::Lamps]),
+            "the world: the scene, the lamps, and the cells for the things"
         );
         assert_eq!(
             Panel::Debug.layers(),
