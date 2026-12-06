@@ -68,6 +68,9 @@ web-sys = { version = "0.3", features = [
   "AbortController", "AbortSignal", "RequestInit", "Response",
   # The cameras' pictures (step 4): the JPEG as a Blob, shown by an <img> the browser decodes.
   "Blob", "BlobPropertyBag", "Url", "HtmlCollection",
+  # The world's eye to the other instances (the screens in the browser, step 5: each
+  # window its own instance; same origin only).
+  "BroadcastChannel",
 ] }
 # The listeners' closures.
 wasm-bindgen = "0.2"

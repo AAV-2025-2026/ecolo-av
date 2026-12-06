@@ -54,6 +54,7 @@ mod cubes;
 mod map;
 mod overlay;
 mod scene;
+mod share;
 mod ws_feed;
 
 use bevy::{
@@ -70,6 +71,7 @@ use bevy::{
 };
 use world_view::{
     lanes::LaneLook,
+    panel::Panel,
     view::{ChunkGrid, Link, Source, ViewFeed, ViewModel},
 };
 
@@ -113,6 +115,31 @@ enum View {
 
 /// The feed: not `Send` in the browser, so a non-send resource.
 struct Feed(Box<dyn ViewFeed>);
+
+/// Which window this instance draws (`?panel=`; the screens in the browser, step 5):
+/// `all` is the three on one canvas, as before.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThisPanel(pub Panel);
+
+/// The page's `?panel=` (on a laptop, `AAV_PANEL`).
+fn page_panel() -> Panel {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .map_or(Panel::All, |q| Panel::from_query(&q))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::env::var("AAV_PANEL")
+            .ok()
+            .and_then(|p| Panel::named(&p))
+            .unwrap_or_default()
+    }
+}
+
+/// The world's eye shared with the other instances (`share`): not `Send` in the browser.
+struct Shared(share::Share);
 
 /// What to draw.
 #[derive(Resource, Default)]
@@ -220,6 +247,9 @@ fn main() {
         .collect();
     let feed = ws_feed::WsFeed::new(ws, origin, files, car, attach, cameras);
     let switch = AttachSwitch(feed.attach());
+    let panel = page_panel();
+    // The debug view and the map follow the world's eye; the world says where it is.
+    let shared = Shared(share::Share::open(!panel.draws_world()));
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.04, 0.04, 0.05)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -233,11 +263,15 @@ fn main() {
         }))
         .insert_non_send(Feed(Box::new(feed)))
         .insert_non_send(switch)
+        .insert_non_send(shared)
+        .insert_resource(ThisPanel(panel))
         .insert_resource(Model({
             let mut model = ViewModel::default();
             model.bumps = overlay::page_value("bumps").is_some();
-            // The cars aav_web lists: the camera may ride with any of them.
-            model.list_cars = true;
+            // The cars aav_web lists: the world's camera may ride with any of them.
+            model.list_cars = panel.draws_world();
+            // Only this window's files (the screens in the browser, step 5).
+            model.panel = panel;
             // Ask aav_web for its maps first (--maps): answered, the chunks stream.
             model.source = Source::Asking;
             model
@@ -246,14 +280,7 @@ fn main() {
         .init_resource::<Bodies>()
         .init_gizmo_group::<CarGizmos>()
         .init_resource::<camera::CameraChoice>()
-        .add_systems(
-            bevy_egui::EguiPrimaryContextPass,
-            (attach_panel, camera::panel),
-        )
-        .add_plugins(cubes::CubesPlugin)
         .add_plugins(overlay::OverlayPlugin)
-        .add_plugins(scene::ScenePlugin)
-        .add_plugins(map::MapPlugin)
         .add_systems(Startup, setup)
         .add_systems(
             Update,
@@ -275,6 +302,23 @@ fn main() {
             )
                 .chain(),
         );
+    // Each window only what it draws: the world's campus, the debug view's cubes (and
+    // ATTACH), the map's own look.
+    if panel.draws_world() {
+        app.add_plugins(scene::ScenePlugin)
+            .add_systems(bevy_egui::EguiPrimaryContextPass, camera::panel);
+    }
+    if panel.draws_debug() {
+        app.add_plugins(cubes::CubesPlugin)
+            .add_systems(bevy_egui::EguiPrimaryContextPass, attach_panel);
+    }
+    if panel.draws_map() {
+        app.add_plugins(map::MapPlugin);
+    }
+    if !panel.draws_world() {
+        // The campus's own count (scene.rs) is the world's: these say their map's.
+        app.add_systems(Update, report_map);
+    }
     app.run();
 }
 
@@ -283,7 +327,9 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut gizmos: ResMut<GizmoConfigStore>,
+    panel: Res<ThisPanel>,
 ) {
+    let panel = panel.0;
     let (config, _) = gizmos.config_mut::<DefaultGizmoConfigGroup>();
     config.render_layers = RenderLayers::layer(SHARED);
     config.line.width = 2.0;
@@ -301,39 +347,45 @@ fn setup(
         )
     };
     // The world view's sky comes once the GPU is known (overlay::choose_sky).
-    commands.spawn((
-        camera(0, &[MODEL, SHARED]),
-        View::World,
-        overlay::WorldCamera,
-        Transform::default(),
-    ));
+    if panel.draws_world() {
+        commands.spawn((
+            camera(0, &[MODEL, SHARED]),
+            View::World,
+            overlay::WorldCamera,
+            Transform::default(),
+        ));
+    }
     let keep = |mut c: (Camera3d, Camera, Tonemapping, RenderLayers)| {
         c.1.clear_color = ClearColorConfig::Custom(Color::srgb(0.04, 0.04, 0.05));
         c
     };
-    let lidar = commands
-        .spawn((
-            keep(camera(1, &[CUBES, SHARED])),
-            View::Cubes,
-            Transform::default(),
-        ))
-        .id();
-    let map = commands
-        .spawn((
-            keep(camera(2, &[MAP, SHARED])),
-            View::Map,
-            Projection::Orthographic(OrthographicProjection {
-                scaling_mode: ScalingMode::FixedVertical {
-                    viewport_height: MAP_SPAN,
-                },
-                ..OrthographicProjection::default_3d()
-            }),
-            Transform::default(),
-        ))
-        .id();
+    let lidar = panel.draws_debug().then(|| {
+        commands
+            .spawn((
+                keep(camera(1, &[CUBES, SHARED])),
+                View::Cubes,
+                Transform::default(),
+            ))
+            .id()
+    });
+    let map = panel.draws_map().then(|| {
+        commands
+            .spawn((
+                keep(camera(2, &[MAP, SHARED])),
+                View::Map,
+                Projection::Orthographic(OrthographicProjection {
+                    scaling_mode: ScalingMode::FixedVertical {
+                        viewport_height: MAP_SPAN,
+                    },
+                    ..OrthographicProjection::default_3d()
+                }),
+                Transform::default(),
+            ))
+            .id()
+    });
     // Grass blades only in the world view.
     #[cfg(feature = "webgpu")]
-    for e in [lidar, map] {
+    for e in lidar.into_iter().chain(map) {
         commands.entity(e).insert(bevy_grass::prelude::NoGrass);
     }
     #[cfg(not(feature = "webgpu"))]
@@ -510,10 +562,31 @@ fn pump(mut feed: NonSendMut<Feed>, mut model: ResMut<Model>, time: Res<Time<Rea
     model.0.pump(feed.0.as_mut(), time.elapsed_secs_f64());
 }
 
-/// The three viewports, from the canvas's size.
-fn layout(window: Single<&Window, With<PrimaryWindow>>, mut cameras: Query<(&mut Camera, &View)>) {
+/// The three viewports, from the canvas's size; one window alone (`?panel=`) has all of it.
+fn layout(
+    window: Single<&Window, With<PrimaryWindow>>,
+    panel: Res<ThisPanel>,
+    mut cameras: Query<(&mut Camera, &View)>,
+) {
     let (w, h) = (window.physical_width(), window.physical_height());
     if w < 4 || h < 4 {
+        return;
+    }
+    if panel.0 != Panel::All {
+        for (mut camera, _) in &mut cameras {
+            let whole = Viewport {
+                physical_position: UVec2::ZERO,
+                physical_size: UVec2::new(w, h),
+                ..default()
+            };
+            let same = camera.viewport.as_ref().is_some_and(|v| {
+                v.physical_position == whole.physical_position
+                    && v.physical_size == whole.physical_size
+            });
+            if !same {
+                camera.viewport = Some(whole);
+            }
+        }
         return;
     }
     let left = (w as f32 * WORLD_SHARE) as u32;
@@ -610,8 +683,10 @@ fn follow(
     mut cameras: Query<(&mut Transform, &View, &mut Projection)>,
     mut held: Local<Option<Held>>,
     mut flight: Local<Option<Option<Flight>>>,
-    mut map_now: ResMut<map::MapNow>,
+    mut map_now: Option<ResMut<map::MapNow>>,
     mut followed: Local<Option<String>>,
+    shared: NonSend<Shared>,
+    panel: Res<ThisPanel>,
 ) {
     let now = time.elapsed_secs_f64();
     let dt = time.delta_secs_f64();
@@ -640,7 +715,7 @@ fn follow(
     // Another car: the camera snaps to it (a teleport), then follows it smoothly.
     let car_id = model.0.selected.as_ref().map(|c| c.id.clone());
     if *followed != car_id {
-        *followed = car_id;
+        followed.clone_from(&car_id);
         choice.follow = camera_core::follow::Follow::new();
     }
     // The world camera's eye, and the ground point the views are about.
@@ -701,6 +776,42 @@ fn follow(
         };
         (eye, at, way)
     };
+    // The world says where its eye is; the debug view and the map, riding with the car,
+    // look through it while it is fresh (another instance, the same car).
+    let car_word = car_id.as_deref();
+    let (eye, ground, way) = if panel.0.draws_world() {
+        shared.0.tell(share::SharedEye {
+            sender: 0,
+            car: car_word.unwrap_or("-").to_owned(),
+            from: eye.from,
+            to: eye.to,
+            ground: ground.truncate(),
+            yaw: way.y.atan2(way.x),
+        });
+        (eye, ground, way)
+    } else {
+        match shared.0.fresh(car_word) {
+            Some(s) if choice.eye != camera::Eye::Free => (
+                Eye {
+                    from: s.from,
+                    to: s.to,
+                },
+                s.ground.extend(0.0),
+                Vec3::new(s.yaw.cos(), s.yaw.sin(), 0.0),
+            ),
+            _ => (eye, ground, way),
+        }
+    };
+    set_page(
+        "aavShared",
+        if panel.0.draws_world() {
+            "told"
+        } else if shared.0.fresh(car_word).is_some() {
+            "following"
+        } else {
+            "own"
+        },
+    );
     model.0.focus.at = [f64::from(ground.x), f64::from(ground.y)];
     model.0.focus.height = f64::from(eye.from.z);
     // The free camera starts where this eye is.
@@ -747,7 +858,11 @@ fn follow(
                 );
             }
             View::Cubes => *transform = world_eye,
-            View::Map => map::place(&mut map_now, ground, yaw, &mut transform, &mut projection),
+            View::Map => {
+                if let Some(now) = map_now.as_deref_mut() {
+                    map::place(now, ground, yaw, &mut transform, &mut projection);
+                }
+            }
         }
     }
 }
@@ -1021,13 +1136,32 @@ fn sync_lanes(
     drawn.lane_lines = Some(lines.id());
 }
 
+/// How far a window without the campus (the debug view, the map) has loaded, to the
+/// page's loading screen: four times a second until it is in.
+fn report_map(
+    model: Res<Model>,
+    time: Res<Time<Real>>,
+    mut last: Local<Option<f64>>,
+    mut over: Local<bool>,
+) {
+    let now = time.elapsed_secs_f64();
+    if *over || last.is_some_and(|t| now - t < 0.25) {
+        return;
+    }
+    *last = Some(now);
+    let progress = model.0.progress(&model.0.drawn, false);
+    *over = progress.done;
+    overlay::call_page("aavProgress", &progress.to_json());
+}
+
 /// One line under the views: the link, the frames, the files read.
 fn status(
     model: Res<Model>,
     time: Res<Time<Real>>,
     sky: Res<overlay::SkyNow>,
     frames: Res<overlay::Frames>,
-    scene: Res<scene::Scene>,
+    scene: Option<Res<scene::Scene>>,
+    panel: Res<ThisPanel>,
     mut last: Local<f64>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -1130,15 +1264,24 @@ fn status(
     let ids: Vec<String> = m.cars.iter().map(|c| format!("\"{}\"", c.id)).collect();
     set_page("aavCars", &format!("[{}]", ids.join(",")));
     let line = format!(
-        "{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{attached}{streamed}{}{}",
-        overlay::status_head(sky.0, frames.now),
+        "{}{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{attached}{streamed}{}{}",
+        match panel.0 {
+            Panel::All => String::new(),
+            p => format!("{} · ", p.word().to_uppercase()),
+        },
+        if panel.0.draws_world() {
+            overlay::status_head(sky.0, frames.now)
+        } else {
+            // No sky in the debug view or the map: only the GPU API and the frame rate.
+            format!("{} · {:.0} fps", overlay::GPU, frames.now)
+        },
         m.frames,
         m.voxels.len(),
         m.things.len(),
         m.chunks.len(),
-        scene.drawn,
-        if scene.left_out > 0 {
-            format!(" ({} left out)", scene.left_out)
+        scene.as_ref().map_or(0, |s| s.drawn),
+        if let Some(left) = scene.as_ref().map(|s| s.left_out).filter(|&n| n > 0) {
+            format!(" ({left} left out)")
         } else {
             String::new()
         },
