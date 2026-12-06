@@ -37,7 +37,7 @@ and shown in its **Views** tab. Any laptop at the car opens it; nothing to insta
 | "We lost the ability to actually switch cars" | the **view** panel's **Ride with**: any car `aav_web` lists, or **Free fly**; the page's car picker and the panel follow each other (`postMessage`) |
 | "The camera needs to be kind of second order with a little lag" | the chase camera follows a critically damped spring, 0.5 s (`camera_core::follow`); the car itself is drawn where its pose says. `#follow=raw`: no spring, to compare |
 | "set the time of day in the web view" | the view panel's **Time of day** slider and **Now**; it writes `#sun=HH:MM` into the address. `#sun=12:00` is today at noon in Ottawa |
-| the stop signs aren't there | a post and a red octagon at each `model://stop_sign` of `campus.sdf`, where Ravensim's bodies are (`world-look` `signs`, the sizes from `camera_core::stop_sign`) |
+| the stop signs aren't there | a post and a red octagon with the white word STOP (6 Dec) at each `model://stop_sign` of `campus.sdf`, where Ravensim's bodies are (`world-look` `signs`, the sizes from `camera_core::stop_sign`) |
 | night too dark; water too light; the lot's paint shimmers | a moonlight floor at night; a darker December river; far paint fades instead of flickering (`world-look`) |
 
 | Key (the canvas focused) | Does |
@@ -79,10 +79,10 @@ and lights (by the date), the sun's shadows.
 | the sun's shadows | four cascades out to 300 m, 4096 px | one cascade out to 80 m, 2048 px |
 | Christmas: winter (snow over the grass with green showing, white roofs, wet roads and kerbs, snow banks, evergreens and bare trees) and the trees' lights | yes | yes |
 | grass blades (bevy_grass) | yes, 60 m round the camera | no: compute shaders |
-| road paint from `lanes.yaml`: centre, lane, edge and stop lines, crisp (the campus's `paint.obj` and `edge.obj` not fetched) | yes | yes |
+| road paint from `lanes.yaml`: centre, lane, edge and stop lines, crisp (the campus's `paint.obj` and `edge.obj` not fetched); each road's lines stop where they cross another road (6 Dec) | yes | yes |
 | the river and the canal (`world-look` `water`): moving, the sky in them by Fresnel; at Christmas the canal a skating surface, the river iced along its banks (`textures/water_map.png` fetched with the water) | yes | yes |
 | bumps (normal maps) | made from each picture at load (0 bytes); the campus's own with `#bumps` (29.5 MB more) | the same |
-| the campus's stop signs (`model://stop_sign`): a post and a red octagon each, Ravensim's sizes | yes | yes |
+| the campus's stop signs (`model://stop_sign`): a post and a red octagon with STOP each, Ravensim's sizes | yes | yes |
 
 The page's address may end in `#key=value&...`: `sun=2026-06-21T12:00`, `orbit=30` (the
 demo orbit held still: frame diffs), `height=2` (the orbit that high), `at=60.9,4,106` (a

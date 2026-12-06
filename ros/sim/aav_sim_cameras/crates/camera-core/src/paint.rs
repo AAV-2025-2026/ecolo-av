@@ -125,12 +125,157 @@ struct LaneMap {
 /// The YAML's own error, in words, if the text isn't a lane map.
 pub fn from_lanes_yaml(text: &str) -> Result<Vec<Marking>, String> {
     let map: LaneMap = serde_yaml_ng::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
+    let ways = Carriageways::new(&map.roads);
     Ok(map
         .roads
         .iter()
-        .flat_map(road_paint)
+        .enumerate()
+        .flat_map(|(i, road)| road_paint_among(road, &|p| ways.crosses(i, p)))
         .chain(map.stops.iter().map(stop_line))
         .collect())
+}
+
+/// m: the cell of [`Carriageways`]' index.
+const WAY_CELL: f64 = 16.0;
+/// m: a line is tested for crossing another road this often along it.
+const GAP_STEP: f64 = 0.5;
+/// Where two roads that meet end to end turn by less than this (rad), one runs on into the
+/// other (OpenStreetMap cuts a road into ways at its junctions and bends): no gap there.
+const RUNS_ON: f64 = 0.6;
+
+/// Every road's carriageway, indexed by 16 m cell, so a road's paint can stop where it
+/// crosses another road (Ben, 6 Dec: road paint ran on across the junctions): a side
+/// road's lines end at the road it meets, and the edge line along a road breaks across a
+/// side road's mouth. A carriageway here is each segment's rectangle out to the road's
+/// edges, but not its first and last [`GAP_STEP`]: a side road begins on the middle of
+/// the road it meets, and that road's centre line and its far edge line run on.
+struct Carriageways<'a> {
+    roads: &'a [Road],
+    cells: std::collections::HashMap<(i32, i32), Vec<(usize, usize)>>,
+}
+
+impl<'a> Carriageways<'a> {
+    fn new(roads: &'a [Road]) -> Self {
+        let mut cells: std::collections::HashMap<(i32, i32), Vec<(usize, usize)>> =
+            std::collections::HashMap::new();
+        for (i, road) in roads.iter().enumerate() {
+            let half = road.width / 2.0;
+            for (j, w) in road.points.windows(2).enumerate() {
+                let lo = [w[0][0].min(w[1][0]) - half, w[0][1].min(w[1][1]) - half];
+                let hi = [w[0][0].max(w[1][0]) + half, w[0][1].max(w[1][1]) + half];
+                let (c0, c1) = (way_cell(lo), way_cell(hi));
+                for cx in c0.0..=c1.0 {
+                    for cy in c0.1..=c1.1 {
+                        cells.entry((cx, cy)).or_default().push((i, j));
+                    }
+                }
+            }
+        }
+        Self { roads, cells }
+    }
+
+    /// Whether a point of road `own`'s paint lies on another road's carriageway, one it
+    /// doesn't simply run on into.
+    fn crosses(&self, own: usize, p: [f64; 2]) -> bool {
+        self.cells.get(&way_cell(p)).is_some_and(|near| {
+            near.iter().any(|&(i, j)| {
+                i != own
+                    && on_segment(&self.roads[i], j, p)
+                    && !runs_on(&self.roads[own], &self.roads[i])
+            })
+        })
+    }
+}
+
+fn way_cell(p: [f64; 2]) -> (i32, i32) {
+    (
+        (p[0] / WAY_CELL).floor() as i32,
+        (p[1] / WAY_CELL).floor() as i32,
+    )
+}
+
+/// Whether `p` is on road's segment `j`: inside its edges, past its very ends.
+fn on_segment(road: &Road, j: usize, p: [f64; 2]) -> bool {
+    let (a, b) = (road.points[j], road.points[j + 1]);
+    let length = dist(a, b);
+    if length < 1e-6 {
+        return false;
+    }
+    let u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    let d = [p[0] - a[0], p[1] - a[1]];
+    let t = d[0] * u[0] + d[1] * u[1];
+    let first = if j == 0 { GAP_STEP } else { 0.0 };
+    let last = if j + 2 == road.points.len() {
+        length - GAP_STEP
+    } else {
+        length
+    };
+    (first..=last).contains(&t) && (d[0] * u[1] - d[1] * u[0]).abs() < road.width / 2.0
+}
+
+/// Whether two roads meet end to end and one runs on into the other.
+fn runs_on(a: &Road, b: &Road) -> bool {
+    // Each road's ends: the end point, and the way into the road from it.
+    let ends = |r: &Road| -> Vec<([f64; 2], [f64; 2])> {
+        let n = r.points.len();
+        if n < 2 {
+            return Vec::new();
+        }
+        let into = |from: [f64; 2], to: [f64; 2]| {
+            let l = dist(from, to).max(1e-9);
+            [(to[0] - from[0]) / l, (to[1] - from[1]) / l]
+        };
+        vec![
+            (r.points[0], into(r.points[0], r.points[1])),
+            (r.points[n - 1], into(r.points[n - 1], r.points[n - 2])),
+        ]
+    };
+    ends(a).iter().any(|(pa, ua)| {
+        ends(b).iter().any(|(pb, ub)| {
+            // Running on: from the shared end the two go nearly opposite ways.
+            dist(*pa, *pb) < 1.0 && ua[0] * ub[0] + ua[1] * ub[1] < -RUNS_ON.cos()
+        })
+    })
+}
+
+/// A line's runs that stay off other roads (`crosses`), each a line again: its own
+/// corners kept, a new end where it meets another road and a new start where it leaves.
+fn clear_runs(line: &[[f64; 2]], crosses: &dyn Fn([f64; 2]) -> bool) -> Vec<Vec<[f64; 2]>> {
+    let mut runs = Vec::new();
+    let mut run: Vec<[f64; 2]> = Vec::new();
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let steps = ((dist(a, b) / GAP_STEP).ceil() as usize).max(1);
+        let at = |k: usize| {
+            let t = k as f64 / steps as f64;
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+        };
+        for k in 0..steps {
+            let (p0, p1) = (at(k), at(k + 1));
+            if crosses([(p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0]) {
+                if run.len() >= 2 {
+                    runs.push(std::mem::take(&mut run));
+                }
+                run.clear();
+                continue;
+            }
+            if run.is_empty() {
+                run.push(p0);
+            }
+            // Only the segment's end and a run's end are corners: the rest lie on the way.
+            let next_crosses = k + 1 < steps && {
+                let p2 = at(k + 2);
+                crosses([(p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0])
+            };
+            if k + 1 == steps || next_crosses {
+                run.push(p1);
+            }
+        }
+    }
+    if run.len() >= 2 {
+        runs.push(run);
+    }
+    runs
 }
 
 /// Every lane's centre line of a lane map's text (`lanes.yaml`), each in the way its
@@ -227,6 +372,11 @@ impl Road {
 /// One road's lines: its centre, its lane lines, its edge lines.
 #[must_use]
 pub fn road_paint(road: &Road) -> Vec<Marking> {
+    road_paint_among(road, &|_| false)
+}
+
+/// One road's lines, left off wherever `crosses` says a point is on another road.
+fn road_paint_among(road: &Road, crosses: &dyn Fn([f64; 2]) -> bool) -> Vec<Marking> {
     if !road.markings || road.points.len() < 2 {
         return Vec::new();
     }
@@ -242,7 +392,8 @@ pub fn road_paint(road: &Road) -> Vec<Marking> {
         out.extend(
             pieces
                 .iter()
-                .flat_map(|p| strip(p, LINE_WIDTH, !dashed))
+                .flat_map(|p| clear_runs(p, crosses))
+                .flat_map(|p| strip(&p, LINE_WIDTH, !dashed))
                 .map(|outline| Marking { outline, colour }),
         );
     };
@@ -454,6 +605,53 @@ mod tests {
         marks.iter().filter(|m| m.colour == c).count()
     }
 
+    /// Whether any white paint covers a point.
+    fn painted(marks: &[Marking], p: [f64; 2]) -> bool {
+        marks.iter().any(|m| {
+            m.colour == PaintColour::White
+                && m.outline.len() == 4
+                && (0..4).all(|k| {
+                    let (a, b) = (m.outline[k], m.outline[(k + 1) % 4]);
+                    let s = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+                    s.signum() == area(&m.outline).signum() || s.abs() < 1e-9
+                })
+        })
+    }
+
+    #[test]
+    fn paint_stops_at_a_junction() {
+        // A through road west to east, a side road off it to the north, a T. And the
+        // through road's next piece, running on east: no gap where they meet.
+        let text = "roads:\n\
+            - {kind: tertiary, oneway: false, width: 7.0, points: [[-50, 0], [0, 0], [50, 0]]}\n\
+            - {kind: tertiary, oneway: false, width: 7.0, points: [[0, 0], [0, 50]]}\n\
+            - {kind: tertiary, oneway: false, width: 7.0, points: [[50, 0], [90, 5]]}\n";
+        let marks = from_lanes_yaml(text).unwrap();
+        // The through road's north edge line breaks across the side road's mouth...
+        assert!(painted(&marks, [-10.0, 3.0]) && painted(&marks, [10.0, 3.0]));
+        assert!(
+            !painted(&marks, [0.0, 3.0]),
+            "no edge line across the mouth"
+        );
+        // ...its south edge line runs on, and so does its centre line's yellow.
+        assert!(painted(&marks, [0.0, -3.0]));
+        // The side road's edge lines stop at the through road's edge.
+        assert!(painted(&marks, [3.0, 10.0]) && painted(&marks, [-3.0, 10.0]));
+        assert!(!painted(&marks, [3.0, 1.0]) && !painted(&marks, [-3.0, -1.0]));
+        // Where the through road runs on into its next piece, its edge lines go on.
+        assert!(painted(&marks, [50.0, 3.0]) && painted(&marks, [50.0, -3.0]));
+        // Alone, a road keeps all its paint.
+        let alone = road_paint(&Road {
+            points: vec![[-50.0, 0.0], [50.0, 0.0]],
+            width: 7.0,
+            oneway: false,
+            lanes: 0,
+            centre: None,
+            markings: true,
+        });
+        assert!(painted(&alone, [0.0, 3.0]));
+    }
+
     #[test]
     fn a_two_way_road_has_a_dashed_yellow_middle_and_white_edges() {
         let marks = from_lanes_yaml(TWO_WAY).unwrap();
@@ -481,7 +679,7 @@ mod tests {
     #[test]
     fn a_double_centre_is_two_solid_lines_and_no_markings_is_nothing() {
         let text = "roads:\n- {width: 14, lanes: 4, centre: double, points: [[0, 0], [20, 0]]}\n\
-                    - {width: 7, markings: false, points: [[0, 0], [20, 0]]}\n";
+                    - {width: 7, markings: false, points: [[0, 50], [20, 50]]}\n";
         let marks = from_lanes_yaml(text).unwrap();
         assert_eq!(colours(&marks, PaintColour::Yellow), 2);
         // Four lanes: one lane line each way (3 dashes over 20 m), and the edges.

@@ -25,7 +25,7 @@ pub fn spawn(
     if signs.is_empty() {
         return Vec::new();
     }
-    let parts: [(&str, Color, Vec<[f32; 3]>); 4] = [
+    let parts: [(&str, Color, Vec<[f32; 3]>); 5] = [
         (
             "stop signs' posts",
             Color::srgb(0.55, 0.56, 0.58),
@@ -38,8 +38,13 @@ pub fn spawn(
         ),
         (
             "stop signs' faces",
-            Color::srgb(0.75, 0.04, 0.05),
+            Color::srgb(0.80, 0.06, 0.08),
             plates(signs, RED_SHARE, 0.0030),
+        ),
+        (
+            "stop signs' words",
+            Color::srgb(0.97, 0.97, 0.97),
+            words(signs, 0.0045),
         ),
         (
             "stop signs' backs",
@@ -63,8 +68,12 @@ pub fn spawn(
                 .add(StandardMaterial {
                     base_color: colour,
                     perceptual_roughness: 0.5,
-                    // The faces sit 1.5 and 3 mm in front of each other.
-                    depth_bias: if name.ends_with("faces") { 2.0 } else { 0.0 },
+                    // The rim, the face and the word sit 1.5 mm in front of each other.
+                    depth_bias: match name {
+                        "stop signs' faces" => 2.0,
+                        "stop signs' words" => 4.0,
+                        _ => 0.0,
+                    },
                     ..default()
                 });
             let mut e = ecs.spawn((
@@ -109,6 +118,67 @@ fn plates(signs: &[Placed], share: f32, x: f32) -> Vec<[f32; 3]> {
                 place(sign, b),
                 place(sign, a),
             ]);
+        }
+    }
+    out
+}
+
+/// The word STOP: each letter's strokes on a grid 3 wide and 5 high, (left, bottom, right,
+/// top), as a sign's block capitals.
+const LETTERS: [&[[f32; 4]]; 4] = [
+    // S
+    &[
+        [0.0, 4.0, 3.0, 5.0],
+        [0.0, 2.0, 1.0, 5.0],
+        [0.0, 2.0, 3.0, 3.0],
+        [2.0, 0.0, 3.0, 3.0],
+        [0.0, 0.0, 3.0, 1.0],
+    ],
+    // T
+    &[[0.0, 4.0, 3.0, 5.0], [1.0, 0.0, 2.0, 5.0]],
+    // O
+    &[
+        [0.0, 0.0, 1.0, 5.0],
+        [2.0, 0.0, 3.0, 5.0],
+        [0.0, 4.0, 3.0, 5.0],
+        [0.0, 0.0, 3.0, 1.0],
+    ],
+    // P
+    &[
+        [0.0, 0.0, 1.0, 5.0],
+        [0.0, 4.0, 3.0, 5.0],
+        [0.0, 2.0, 3.0, 3.0],
+        [2.0, 2.0, 3.0, 5.0],
+    ],
+];
+/// The word's width, a share of the plate across.
+const WORD_SHARE: f32 = 0.74;
+
+/// The white STOP across each face's middle, `x` in front of the plate, facing +x (Ben,
+/// 6 Dec: a plain red octagon looked unfinished). Seen from the front, the face's right is
+/// the model's +y.
+fn words(signs: &[Placed], x: f32) -> Vec<[f32; 3]> {
+    // Four letters 3 units wide with a unit between: 15 units across, 5 high.
+    let unit = WORD_SHARE * stop_sign::PLATE_ACROSS / 15.0;
+    let mut out = Vec::new();
+    for sign in signs {
+        for (k, strokes) in LETTERS.iter().enumerate() {
+            let left = 4.0 * k as f32 - 7.5;
+            for &[u0, v0, u1, v1] in *strokes {
+                let at = |u: f32, v: f32| {
+                    place(
+                        sign,
+                        [
+                            x,
+                            (left + u) * unit,
+                            stop_sign::PLATE_HEIGHT + (v - 2.5) * unit,
+                        ],
+                    )
+                };
+                // Counter-clockwise seen from +x (y to the right, z up).
+                out.extend([at(u0, v0), at(u1, v0), at(u1, v1)]);
+                out.extend([at(u0, v0), at(u1, v1), at(u0, v1)]);
+            }
         }
     }
     out
@@ -187,6 +257,22 @@ mod tests {
         for n in flat_normals(&face) {
             assert!(n[1] > 0.99, "{n:?}");
         }
+        // The word too, inside the red, reading left to right from the front: S at the
+        // viewer's left (east, -x, for a sign facing north).
+        let word = words(&[sign(std::f64::consts::FRAC_PI_2)], 0.0045);
+        for n in flat_normals(&word) {
+            assert!(n[1] > 0.99, "{n:?}");
+        }
+        let half = RED_SHARE * stop_sign::PLATE_ACROSS / 2.0;
+        for p in &word {
+            assert!((p[0] - 10.0).abs() < half * 0.85, "{p:?}");
+            assert!((p[2] - stop_sign::PLATE_HEIGHT).abs() < half * 0.5, "{p:?}");
+        }
+        let s_middle = word[..30].iter().map(|p| p[0]).sum::<f32>() / 30.0;
+        assert!(
+            s_middle > 10.0,
+            "facing north, the viewer's left is east: {s_middle}"
+        );
         for n in flat_normals(&backs(&[sign(std::f64::consts::FRAC_PI_2)])) {
             assert!(n[1] < -0.99, "{n:?}");
         }

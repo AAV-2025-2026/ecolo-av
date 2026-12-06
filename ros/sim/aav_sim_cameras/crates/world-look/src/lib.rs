@@ -32,7 +32,7 @@ use bevy::{
     light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
 };
-use camera_core::{SimWorld, Sky};
+use camera_core::{season::Season, SimWorld, Sky};
 use sky_look::{exposure, sky_gain};
 
 pub use facade::FacadePlugin;
@@ -178,6 +178,11 @@ impl Shadows {
     }
 }
 
+/// Winter's sun over the summer's, as a camera opens up for snow.
+const WINTER_SUN_GAIN: f32 = 1.3;
+/// Winter's daylight ambient over the summer's: the light the snow throws back.
+const WINTER_BOUNCE: f32 = 1.7;
+
 /// The world's light: the clear colour, the ambient, the shadows' picture size, each
 /// camera's sky (`sky-look`, turned by `rotation`: the scene's axes in Bevy's) and the sun
 /// (on `layers`, under `root`). Returns what it spawned, to remove with the world.
@@ -188,12 +193,16 @@ impl Shadows {
 /// Under the atmosphere the cameras open up `SKY_GAIN` times: the ambient keeps its
 /// brightness, the sun and the sky gain it. The sun: Lambert's diffuse is albedo / pi
 /// times the light, so lux = strength * pi / exposure; pretty, an afternoon sun, a
-/// little warm.
+/// little warm. In winter (`season` Christmas, pretty) the sun is a neutral white and a
+/// little stronger, as a camera balances for snow, and by day the ambient is brighter, the
+/// light the snow throws back: under December's low sun the snow came out the colour of
+/// sand (6 Dec: 172, 158, 143 at noon).
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_light(
     ecs: &mut World,
     world: &SimWorld,
     pretty: bool,
+    season: Season,
     sky: Sky,
     cameras: &[Entity],
     rotation: Quat,
@@ -220,9 +229,16 @@ pub fn spawn_light(
     };
     let moon = [0.62, 0.74, 1.05];
     let tint: [f32; 3] = std::array::from_fn(|k| day_tint[k] + (moon[k] - day_tint[k]) * night);
+    // In winter, by day, the snow throws the light back: brighter, bluer shade.
+    let winter = pretty && season == Season::Christmas;
+    let bounce = if winter {
+        1.0 + (WINTER_BOUNCE - 1.0) * (1.0 - night)
+    } else {
+        1.0
+    };
     ecs.insert_resource(GlobalAmbientLight {
         color: Color::linear_rgb(tint[0], tint[1], tint[2]),
-        brightness: world.ambient / exposure() / sky_gain(sky),
+        brightness: world.ambient / exposure() / sky_gain(sky) * bounce,
         ..default()
     });
     // The sky the water shows: under the atmosphere the cameras open up, so it is
@@ -242,15 +258,17 @@ pub fn spawn_light(
         ecs, sky, world.sky, sun, rotation, cameras,
     ));
     if let Some(sun) = world.sun {
-        let lux = sun.strength * std::f32::consts::PI / exposure() * (1.0 - night);
+        let lux = sun.strength * std::f32::consts::PI / exposure()
+            * (1.0 - night)
+            * if winter { WINTER_SUN_GAIN } else { 1.0 };
         let d = sun.direction;
         let dir = Vec3::new(d.x as f32, d.y as f32, d.z as f32).normalize_or(Vec3::NEG_Z);
         let mut e = ecs.spawn((
             DirectionalLight {
-                color: if pretty {
-                    Color::linear_rgb(1.0, 0.95, 0.86)
-                } else {
-                    Color::WHITE
+                color: match (pretty, winter) {
+                    (true, false) => Color::linear_rgb(1.0, 0.95, 0.86),
+                    (true, true) => Color::linear_rgb(0.92, 0.97, 1.0),
+                    (false, _) => Color::WHITE,
                 },
                 illuminance: lux,
                 shadow_maps_enabled: true,

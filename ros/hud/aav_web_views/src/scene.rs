@@ -177,6 +177,7 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
             world,
             &lit,
             true,
+            scene.season,
             sky,
             &cameras,
             TURN,

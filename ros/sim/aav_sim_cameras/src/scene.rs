@@ -34,6 +34,7 @@ pub(crate) fn spawn(
         ecs,
         world,
         pretty,
+        season,
         sky,
         cameras,
         world_look::ros_to_bevy(),

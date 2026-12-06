@@ -208,23 +208,72 @@ pub fn conifer(crown: &Crown) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
 #[must_use]
 pub fn bare_limbs(crown: &Crown) -> Vec<[f32; 3]> {
     let r = ball(crown);
-    let base = trunk_top(crown);
     let thick = 0.05 + 0.02 * r;
-    let seed = crown.centre[0].to_bits() as u32 ^ crown.centre[1].to_bits() as u32;
-    let mut out = limb(base, [0.0, 0.0, 1.0], 1.7 * r, thick, thick * 0.3);
-    for k in 0..7u32 {
-        let a = f64::from(k) * std::f64::consts::TAU / 7.0 + hash(seed, k, 65) * 0.6;
-        let rise = 0.6 + 0.5 * hash(seed, k, 67);
-        let way = unit([a.cos(), a.sin(), rise]);
-        let length = r * (1.1 + 0.3 * hash(seed, k, 69));
-        out.extend(limb(base, way, length, thick * 0.7, thick * 0.25));
-        // A fork from halfway out: turned aside and steeper.
-        let half = [0, 1, 2].map(|j| base[j] + way[j] * length * 0.5);
-        let b = a + if k % 2 == 0 { 0.7 } else { -0.7 };
-        let fork = unit([b.cos(), b.sin(), rise + 0.6]);
-        out.extend(limb(half, fork, length * 0.6, thick * 0.4, thick * 0.15));
+    let mut out = limb(
+        trunk_top(crown),
+        [0.0, 0.0, 1.0],
+        1.7 * r,
+        thick,
+        thick * 0.3,
+    );
+    for (main, fork) in limbs(crown) {
+        out.extend(limb(
+            main.from,
+            main.way,
+            main.length,
+            thick * 0.7,
+            thick * 0.25,
+        ));
+        out.extend(limb(
+            fork.from,
+            fork.way,
+            fork.length,
+            thick * 0.4,
+            thick * 0.15,
+        ));
     }
     out
+}
+
+/// One limb's line: where it starts, its way (unit) and its length (m).
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    from: [f64; 3],
+    way: [f64; 3],
+    length: f64,
+}
+
+impl Line {
+    /// The point a share `t` of the way along it.
+    fn at(&self, t: f64) -> [f64; 3] {
+        [0, 1, 2].map(|j| self.from[j] + self.way[j] * self.length * t)
+    }
+}
+
+/// A bare tree's seven limbs out from the trunk's top, each with its fork from halfway
+/// out, turned aside and steeper: the same every run for the same tree.
+fn limbs(crown: &Crown) -> Vec<(Line, Line)> {
+    let r = ball(crown);
+    let base = trunk_top(crown);
+    let seed = crown.centre[0].to_bits() as u32 ^ crown.centre[1].to_bits() as u32;
+    (0..7u32)
+        .map(|k| {
+            let a = f64::from(k) * std::f64::consts::TAU / 7.0 + hash(seed, k, 65) * 0.6;
+            let rise = 0.6 + 0.5 * hash(seed, k, 67);
+            let main = Line {
+                from: base,
+                way: unit([a.cos(), a.sin(), rise]),
+                length: r * (1.1 + 0.3 * hash(seed, k, 69)),
+            };
+            let b = a + if k % 2 == 0 { 0.7 } else { -0.7 };
+            let fork = Line {
+                from: main.at(0.5),
+                way: unit([b.cos(), b.sin(), rise + 0.6]),
+                length: main.length * 0.6,
+            };
+            (main, fork)
+        })
+        .collect()
 }
 
 /// One limb: a three-sided prism from `from` along `way`, tapering.
@@ -265,8 +314,8 @@ fn unit(a: [f64; 3]) -> [f64; 3] {
     a.map(|x| x / l)
 }
 
-/// The lights in winter: a bare tree's string round its crown's ball (`season::bulbs`), an
-/// evergreen's wound up its cone, just outside the needles.
+/// The lights in winter (`season::bulbs`' colours and twinkle): a bare tree's along its
+/// limbs and forks, an evergreen's wound up its cone, just outside the needles.
 #[must_use]
 pub fn bulbs(crowns: &[Crown]) -> Vec<Bulb> {
     let mut out = season::bulbs(crowns);
@@ -274,7 +323,17 @@ pub fn bulbs(crowns: &[Crown]) -> Vec<Bulb> {
     let mut at = 0;
     for crown in crowns {
         let count = season::bulb_count(crown);
-        if is_evergreen(crown) {
+        if !is_evergreen(crown) {
+            // On the wood itself, not round the summer crown's ball, which isn't there in
+            // winter (the bulbs hung in the air, 6 Dec): along each limb and fork in turn,
+            // from a third of the way out to near the tips.
+            let lines: Vec<Line> = limbs(crown).into_iter().flat_map(|(m, f)| [m, f]).collect();
+            let per = count.div_ceil(lines.len()).max(1);
+            for (k, bulb) in out[at..at + count].iter_mut().enumerate() {
+                let t = 0.35 + 0.6 * ((k / lines.len()) as f64 + 0.5) / per as f64;
+                bulb.at = lines[k % lines.len()].at(t);
+            }
+        } else {
             let [bottom, ..] = tiers(crown);
             let top = tiers(crown)[2].1;
             let r = ball(crown);
@@ -587,8 +646,21 @@ mod tests {
             if is_evergreen(c) {
                 let out = (b.at[0] - c.centre[0]).hypot(b.at[1] - c.centre[1]);
                 assert!((out - cone_radius(c, b.at[2]) - 0.06).abs() < 1e-6);
+            } else {
+                // A bare tree's bulb sits on one of its limbs or forks, never in the air.
+                let on_wood = limbs(c).iter().flat_map(|(m, f)| [*m, *f]).any(|l| {
+                    let d = [0, 1, 2].map(|j| b.at[j] - l.from[j]);
+                    let along = dot(d, l.way);
+                    let off = sub(d, l.way.map(|w| w * along));
+                    (0.0..=l.length).contains(&along) && norm(off) < 1e-6
+                });
+                assert!(on_wood, "{:?}", b.at);
             }
         }
+        assert!(
+            crowns.iter().any(|c| !is_evergreen(c)),
+            "a bare tree tested"
+        );
     }
 
     #[test]
