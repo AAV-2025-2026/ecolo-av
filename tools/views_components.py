@@ -1,6 +1,7 @@
 """
-The Views tab's components measured in headless Chromium (Playwright): three instances of the
-views app against the one canvas (the screens in the browser, step 5).
+The Views tab's components against the one canvas, measured in headless Chromium.
+
+Three instances of the views app against one (the screens in the browser, step 5; Playwright).
 
 Opens aav_web's page twice, each time in a fresh browser (an empty cache): the Views tab
 with ?layout=all (one instance, three viewports) and ?layout=components (three instances,
@@ -11,8 +12,8 @@ process's) and the WebSocket bytes. Then, with --shots DIR: pictures of the View
 window alone (/views/?panel=...), the Car tab's graph, and the tab after picking another
 car (did every window follow?).
 
-  pixi run -e webviews python3 tools/views_components.py --url http://127.0.0.1:8790 \\
-      --seconds 40 --shots ~/aav-tests/2026-12-components --json out.json
+  pixi run -e webviews python3 tools/views_components.py --url http://127.0.0.1:8790
+      (add --seconds 40 --shots ~/aav-tests/2026-12-components --json out.json --gl webgl2)
 
 Needs a running aav_web with --views (twin-demo). It only reads: the views send no command.
 """
@@ -238,7 +239,7 @@ def main():
     """Parse, measure both layouts, print the table, write the JSON."""
     from playwright.sync_api import sync_playwright
 
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[1])
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0].strip())
     parser.add_argument('--url', default='http://127.0.0.1:8790', help="aav_web's page")
     parser.add_argument('--car', default='61', help='the car to open on')
     parser.add_argument('--seconds', type=float, default=40.0)

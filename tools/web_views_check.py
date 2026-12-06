@@ -15,16 +15,16 @@ code is 1 on a FAIL (docs/designs/2026-12-05_screens-in-the-browser.md, step 1).
   pixi run web-views-check --serve --assets maps/campus --hash 'orbit=30' --screenshot a.png
   pixi run web-views-check --serve --assets maps/campus --only-serve --port 8790   for Safari
   pixi run web-views-check --url http://127.0.0.1:8790/views/ --switch-car   (twin-demo running)
-  pixi run web-views-check --serve --assets maps/campus --panel debug   one window alone
+  pixi run web-views-check --serve --assets maps/campus --panel debug   (one window)
 
 --expect webgpu|webgl2: FAIL unless the loader picked that one. --gl forces a build
 (?gl=). --seconds N: how long to watch after it starts (default 15; 40 for the app's own
 30 s mean). --min-fps N: FAIL below it (default 0: only reported). --screenshot FILE: the
 page, never the desktop. --angle metal (a Mac, the default there) or swiftshader (no GPU).
 --panel world|debug|map|all: one window (the screens in the browser, step 5: ?panel=); FAIL
-unless the app draws that one. --switch-car (a page with two cars or more, `twin-demo`): the views opened alone pick
-another car themselves (the view panel's Ride with, by its message); FAIL unless they then
-follow it (Ben, 5 Dec: "We lost the ability to actually switch cars").
+unless the app draws that one. --switch-car (a page with two cars or more, `twin-demo`): the
+views opened alone pick another car themselves (the view panel's Ride with, by its
+message); FAIL unless they then follow it (Ben, 5 Dec: "We lost the ability to actually switch cars").
 
 Console errors are FAILs, except the ones a page with no car feed gives (the WebSocket,
 the campus model's files): listed as expected. Warnings are counted, not failed.
