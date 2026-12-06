@@ -35,6 +35,7 @@ use camera_core::{SimWorld, Sky};
 use sky_look::{exposure, sky_gain};
 
 pub use facade::FacadePlugin;
+pub use markings::PaintPlugin;
 pub use material::{spawn_shape, Dressing};
 pub use water::{SkyGlow, WaterPlugin};
 
