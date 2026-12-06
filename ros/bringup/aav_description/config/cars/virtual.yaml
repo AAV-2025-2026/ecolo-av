@@ -25,6 +25,31 @@ slots:
     launch: aav_sim_models/part_gps.launch.py
     topics: [/sensors/gps/fix]
     ready_topic: /sensors/gps/fix
+    component:                     # its noise model arrives in step 2 (gps_ublox.yaml);
+      model: gps_ublox             # until then measured keeps today's GPS noise
+      mount: gps_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
+      rate: 5                      # Hz, as today
+      seed: 12
+      noise: {}
+  imu:
+    part: sim                      # sim_imu; off: no IMU
+    allowed: [sim, 'off']
+    switch: imu_part
+    launch: aav_sim_models/part_imu.launch.py
+    topics: [/sensors/imu/data_raw]
+    ready_topic: /sensors/imu/data_raw
+    # The virtual IMU, under sensor_noise:=measured (physics and sensor parts, step 1;
+    # plain, the default, ignores it). Its noise: config/sensors/imu_yahboom.yaml (GUESS
+    # until step 0's stand recording). The mount is vehicle.yaml's imu_link, always;
+    # mount_error is where it really sits, unknown to the stack.
+    component:
+      model: imu_yahboom
+      mount: imu_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}   # m, rad
+      rate: 200                    # Hz, the car's; plain keeps 50
+      seed: 11
+      noise: {}                    # overrides of the model's keys, e.g. {gyro_white: 0.01}
   localization:
     part: auto                     # NDT into ekf_global where a map exists (3 Dec default)
     allowed: [auto, gps_ekf]

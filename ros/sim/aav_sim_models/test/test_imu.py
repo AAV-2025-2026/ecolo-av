@@ -1,6 +1,7 @@
 import math
 
-from aav_sim_models.imu import accel_from_odometry, body_acceleration, Speedometer
+from aav_sim_models.imu import (accel_from_odometry, body_acceleration, covariances,
+                                Speedometer)
 import pytest
 
 
@@ -9,6 +10,24 @@ def test_the_acceleration_comes_from_the_simulator_unless_asked():
     assert accel_from_odometry('odometry')
     with pytest.raises(ValueError, match='accel_from'):
         accel_from_odometry('wheels')
+
+
+def test_without_a_model_file_the_covariances_are_todays():
+    # Physics and sensor parts, step 1 (G9): the stands model passes no model file.
+    assert covariances(0.02, 0.2) == (0.02 ** 2, 0.2 ** 2)
+    assert covariances(0.02, 0.2, '', 200.0, '{gyro_white: 1}') == (0.02 ** 2, 0.2 ** 2)
+
+
+def test_a_model_file_gives_its_reading_s_spread():
+    from aav_description import sensor_models
+    path = sensor_models.config_path('imu_yahboom')
+    gyro, accel = covariances(0.02, 0.2, path, 200.0)
+    assert gyro == pytest.approx(0.0003 ** 2 * 200 + 0.002 ** 2)
+    assert accel == pytest.approx(0.003 ** 2 * 200 + 0.05 ** 2)
+    louder, _ = covariances(0.02, 0.2, path, 200.0, '{gyro_white: 0.01}')
+    assert louder == pytest.approx(0.01 ** 2 * 200 + 0.002 ** 2)
+    with pytest.raises(ValueError, match='model_noise'):
+        covariances(0.02, 0.2, path, 200.0, '[1]')
 
 
 def test_straight_line_is_the_speed_change():

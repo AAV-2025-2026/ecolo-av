@@ -91,10 +91,10 @@ bench's argument names:
                       61-80, and no other car there), then car_announcer says who this
                       car is on /system/car. Empty (the default): neither, as before.
                       Its slots (step 2) set their switches (config/cars/virtual.yaml:
-                      tracker, gps_part, ndt_ekf) under those typed by hand, over
+                      tracker, gps_part, imu_part, ndt_ekf) under those typed by hand, over
                       setup:= and stack:= (aav_description car_file.py)
   keeper:=true        the parts keeper (aav_parts parts_keeper; the digital twin, step 3):
-                      the gps and follower slots are left out here, and the keeper
+                      the gps, imu and follower slots are left out here, and the keeper
                       starts their parts itself, from the car file (car_file:=, else
                       config/cars/virtual.yaml), so /system/swap_part can swap one while
                       the car drives; it publishes /system/parts (car_announcer then
@@ -104,6 +104,14 @@ bench's argument names:
                       buttons (true; empty, the default: with keeper:=true)
   gps_part:=real      the GPS part (aav_sim_models part_gps.launch.py): real (sim_gps as
                       always), world (no noise) or off (no GPS); a car file's gps slot
+  imu_part:=sim       the IMU part (aav_sim_models part_imu.launch.py): sim (sim_imu as
+                      always) or off (no IMU); a car file's imu slot
+  sensor_noise:=plain plain: today's sensor noise, exactly (the default). measured: each
+                      sensor's component in the car file (car_file:=, else the default
+                      virtual one): the IMU's model (config/sensors/imu_yahboom.yaml,
+                      GUESS until measured on the stand), 200 Hz, its seed, its mount
+                      error; imu_model.<key>:=<number> typed by hand wins (physics and
+                      sensor parts, step 1)
   run_info            always: which algorithms the run uses, from these arguments, on
                       /system/algorithms (aav_run_info), for the cockpit's Algorithms table
   obstacle:=true      the bench's 1 m box in the lane, 15 m ahead (aav_sim_models)
@@ -589,7 +597,7 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
 
 # The parts' switches a car file may set that are neither a stack's nor a set-up's,
 # declared empty so one typed by hand wins; with neither, this fallback.
-PART_FALLBACK = {'gps_part': 'real'}
+PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim'}
 # Every switch a car file may set (car_file.check_switches).
 CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
 
@@ -830,7 +838,14 @@ def launch_setup(context):
         include(context, 'aav_sim_models', 'ravensim.launch.py', world=world,
                 obstacle=arg('obstacle'), gps_part=arg('gps_part'),
                 gps_announce_delay=arg('gps_announce_delay'),
-                keeper_slots=','.join(s for s in keeper_slots if s == 'gps'),
+                keeper_slots=','.join(s for s in keeper_slots if s in ('gps', 'imu')),
+                # Physics and sensor parts, step 1: the IMU's slot, and plain or the car
+                # file's sensor components (its imu_model.<key>:= typed by hand too).
+                imu_part=arg('imu_part'),
+                sensor_noise=car_files.check_profile(arg('sensor_noise')),
+                car_file=os.path.abspath(car_file) if car_file else '',
+                **{f'{car_files.IMU_PREFIX}{k}': v for k, v in
+                   car_files.typed_imu_model(context.launch_configurations).items()},
                 start_x=start_x, start_y=start_y, start_yaw=start_yaw,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 cameras=str(cameras).lower(),
@@ -1294,6 +1309,13 @@ def generate_launch_description():
         DeclareLaunchArgument('gps_part', default_value=car_files.CHOSEN,
                               description='the GPS part: real (empty: sim_gps as always, '
                                           "or the car file's), world (no noise) or off"),
+        DeclareLaunchArgument('imu_part', default_value=car_files.CHOSEN,
+                              description='the IMU part: sim (empty: sim_imu as always, '
+                                          "or the car file's) or off"),
+        DeclareLaunchArgument('sensor_noise', default_value='plain',
+                              description="plain (today's sensor noise, exactly) or "
+                                          "measured (the car file's sensor components: "
+                                          'the IMU model, rate, seed, mount error)'),
         DeclareLaunchArgument('obstacle', default_value='false',
                               description="a 1 m box in the car's lane, 15 m ahead"),
         DeclareLaunchArgument('start_x', default_value='0.0',

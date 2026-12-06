@@ -36,6 +36,7 @@ CAR = load('aav_bringup', 'car.launch.py')
 SIM = load('aav_bringup', 'sim.launch.py')
 FOLLOWER = load('aav_navigation', 'part_follower.launch.py')
 GPS = load('aav_sim_models', 'part_gps.launch.py')
+IMU = load('aav_sim_models', 'part_imu.launch.py')
 LOCALIZATION = load('aav_localization', 'part_localization.launch.py')
 
 
@@ -176,6 +177,21 @@ def test_each_part_launch_file_starts_its_slot_alone():
         part(GPS, gps_part='moon')
     assert names(part(LOCALIZATION)) == ['ekf_global']
     assert names(part(LOCALIZATION, gps='false')) == []
+    assert names(part(IMU)) == ['sim_imu']
+    assert names(part(IMU, imu_part='off')) == []
+    with pytest.raises(ValueError, match='imu_part:=moon'):
+        part(IMU, imu_part='moon')
+
+
+def test_the_imu_part_has_todays_covariances_without_a_model_file():
+    # Physics and sensor parts, step 1 (G9): no model file, sim_imu's own covariances.
+    plain = node_parameters(IMU, 'sim_imu')
+    assert set(plain) == {'imu_x', 'use_sim_time'}
+    model = car_file.sensor_models.config_path('imu_yahboom')
+    measured = node_parameters(IMU, 'sim_imu', model_file=model, model_rate='200.0',
+                               model_noise='{gyro_white: 0.01}')
+    assert (measured['model_file'], measured['model_rate']) == (model, 200.0)
+    assert measured['model_noise'] == '{gyro_white: 0.01}'
 
 
 KEEPER = ('aav_parts', 'parts_keeper', 'parts_keeper')
@@ -200,6 +216,7 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     without = started(SIM)
     with_keeper = started(SIM, keeper='true')
     assert without - with_keeper == {('aav_sim_models', 'sim_gps', 'sim_gps'),
+                                     ('aav_sim_models', 'sim_imu', 'sim_imu'),
                                      ('aav_mppi_lag', 'mppi_lag', 'mppi_lag')}
     assert with_keeper - without == {KEEPER}
     params = keeper_parameters(SIM, keeper='true')
@@ -207,6 +224,7 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     entries = list(params['arguments'])
     # The same arguments the launch would have given the part's launch file.
     assert 'gps gps_part:=real' in entries and 'gps use_sim_time:=true' in entries
+    assert 'imu imu_part:=sim' in entries and 'imu use_sim_time:=true' in entries
     assert 'follower tracker:=mppi_lag' in entries
     assert 'follower use_sim_time:=true' in entries
     assert not any(e.startswith('localization ') for e in entries)
@@ -220,7 +238,7 @@ def test_with_the_keeper_a_typed_part_reaches_it():
 
 def test_no_keeper_without_navigation_holds_only_the_gps():
     params = keeper_parameters(SIM, keeper='true', nav='false')
-    assert {e.split(' ')[0] for e in params['arguments']} == {'gps'}
+    assert {e.split(' ')[0] for e in params['arguments']} == {'gps', 'imu'}
 
 
 def test_one_publisher_on_system_parts(monkeypatch, nobody_there):
@@ -240,7 +258,7 @@ def test_the_keeper_refuses_a_real_car_file(tmp_path):
 def test_an_empty_keeper_argument_is_the_part_launchs_own_default():
     # The keeper leaves an empty value out (ros2 launch refuses name:=), so the part's
     # launch file must take empty as its own default for each one.
-    parts = {'gps': GPS, 'follower': FOLLOWER}
+    parts = {'gps': GPS, 'follower': FOLLOWER, 'imu': IMU}
     params = keeper_parameters(SIM, keeper='true')
     for entry in params['arguments']:
         slot, argument = entry.split(' ', 1)
@@ -250,3 +268,67 @@ def test_an_empty_keeper_argument_is_the_part_launchs_own_default():
                         for d in parts[slot].generate_launch_description()
                         .get_launch_arguments()}
             assert defaults[name] == '', f'{slot} {name}: its default is {defaults[name]!r}'
+
+
+# Physics and sensor parts, step 1: sensor_noise:=plain|measured.
+IMU_MODEL = [f'imu_model.{key}' for key in car_file.sensor_models.IMU_KEYS]
+
+
+def test_plain_gives_the_simulator_and_sim_imu_todays_parameters():
+    simulator = node_parameters(SIM, 'simulator')
+    assert simulator['sensor_noise'] == 'plain'
+    assert not set(IMU_MODEL) & set(simulator)
+    assert 'imu_rate' not in simulator
+    assert set(node_parameters(SIM, 'sim_imu')) == {'imu_x', 'use_sim_time'}
+
+
+def test_measured_gives_the_virtual_cars_imu_component(monkeypatch, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    for args in ({}, {'car_file': car_file.default_path('virtual')}):
+        simulator = node_parameters(SIM, 'simulator', sensor_noise='measured', **args)
+        assert simulator['sensor_noise'] == 'measured'
+        assert set(IMU_MODEL) <= set(simulator)
+        assert (simulator['imu_rate'], simulator['imu_seed']) == (200.0, 11)
+        assert simulator['imu_model.gyro_white'] == 0.0003
+        sim_imu = node_parameters(SIM, 'sim_imu', sensor_noise='measured', **args)
+        assert sim_imu['model_file'].endswith('imu_yahboom.yaml')
+        assert sim_imu['model_rate'] == 200.0
+
+
+def test_a_typed_imu_model_number_wins(monkeypatch, nobody_there):
+    simulator = node_parameters(SIM, 'simulator', sensor_noise='measured',
+                                **{'imu_model.gyro_white': '0.01'})
+    assert simulator['imu_model.gyro_white'] == 0.01
+    sim_imu = node_parameters(SIM, 'sim_imu', sensor_noise='measured',
+                              **{'imu_model.gyro_white': '0.01'})
+    assert sim_imu['model_noise'] == '{gyro_white: 0.01}'
+    with pytest.raises(ValueError, match='sensor_noise:=loud'):
+        started(SIM, sensor_noise='loud')
+
+
+def test_the_imu_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    path = a_car_file(tmp_path, 'virtual', """  imu:
+    part: 'off'
+    allowed: [sim, 'off']
+    switch: imu_part
+    launch: aav_sim_models/part_imu.launch.py
+    topics: [/sensors/imu/data_raw]
+""")
+    assert ('aav_sim_models', 'sim_imu', 'sim_imu') not in started(SIM, car_file=path)
+    assert ('aav_sim_models', 'sim_imu', 'sim_imu') in started(SIM, car_file=path,
+                                                               imu_part='sim')
+
+
+def test_the_real_car_file_refuses_a_component(monkeypatch, tmp_path, nobody_there):
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    path = a_car_file(tmp_path, 'real', """  imu:
+    part: real
+    allowed: [real]
+    switch: imu
+    values: {real: 'true'}
+    topics: [/sensors/imu/data_raw]
+    component: {model: imu_yahboom, mount: imu_link, rate: 200, seed: 1}
+""")
+    with pytest.raises(ValueError, match="component: is a virtual sensor's"):
+        started(CAR, machine='orin', car_file=path)

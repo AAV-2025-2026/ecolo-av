@@ -14,6 +14,7 @@
 //! | `launch` | `<package>/<file>.launch.py`: the part's nodes alone |
 //! | `topics` | what the part publishes (full names) |
 //! | `ready_topic` | its first message here says the part runs; none: its first publisher does |
+//! | `component` | a virtual sensor's component (physics and sensor parts, step 1): carried as one line for `/system/parts`; refused on a real car |
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -42,6 +43,9 @@ pub struct Slot {
     pub launch: Option<(String, String)>,
     pub topics: Vec<String>,
     pub ready_topic: Option<String>,
+    /// The virtual sensor's component in one line (`PartSlot.component`):
+    /// "imu_yahboom, imu_link, 200 Hz, seed 11"; None without one.
+    pub component: Option<String>,
 }
 
 impl Slot {
@@ -145,15 +149,66 @@ pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
     let slots = slots
         .as_mapping()
         .ok_or_else(|| CarError::Slot("slots is not a map of slot names".into()))?;
+    let real = map.get("kind").and_then(Value::as_str) == Some("real");
     slots
         .iter()
         .map(|(name, spec)| {
             let name = name
                 .as_str()
                 .ok_or_else(|| CarError::Slot("a slot's name is not text".into()))?;
-            slot(name, spec)
+            let slot = slot(name, spec)?;
+            if real && slot.component.is_some() {
+                return Err(CarError::Slot(format!(
+                    "slot {name}: component: is a virtual sensor's; a real car's part has \
+                     its own noise"
+                )));
+            }
+            Ok(slot)
         })
         .collect()
+}
+
+/// A component's one line: its model, mount, rate and seed; "mount error" when it has one;
+/// its noise overrides. As `car_file.py`'s `component_summary`.
+fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
+    let bad = |why: &str| CarError::Slot(format!("slot {name}: component: {why}"));
+    let map = spec.as_mapping().ok_or_else(|| bad("not a map"))?;
+    let field = |key: &str| {
+        map.get(key)
+            .and_then(text)
+            .ok_or_else(|| bad(&format!("no {key}")))
+    };
+    let number = |key: &str| map.get(key).and_then(Value::as_f64);
+    let rate = number("rate").ok_or_else(|| bad("no rate"))?;
+    let seed = map.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let mut line = format!(
+        "{}, {}, {rate} Hz, seed {seed}",
+        field("model")?,
+        field("mount")?
+    );
+    let has_error = map
+        .get("mount_error")
+        .and_then(Value::as_mapping)
+        .is_some_and(|e| {
+            e.values()
+                .filter_map(Value::as_sequence)
+                .flatten()
+                .filter_map(Value::as_f64)
+                .any(|v| v != 0.0)
+        });
+    if has_error {
+        line.push_str(", mount error");
+    }
+    if let Some(noise) = map.get("noise").and_then(Value::as_mapping) {
+        let pairs: Vec<String> = noise
+            .iter()
+            .filter_map(|(k, v)| Some(format!("{} {}", text(k)?, text(v)?)))
+            .collect();
+        if !pairs.is_empty() {
+            line.push_str(&format!(", noise {}", pairs.join(", ")));
+        }
+    }
+    Ok(line)
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -210,6 +265,10 @@ fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
     };
     let topics = list("topics")?;
     let ready_topic = field("ready_topic");
+    let component = spec
+        .get("component")
+        .map(|c| component_line(name, c))
+        .transpose()?;
     Ok(Slot {
         name: name.to_owned(),
         part,
@@ -219,6 +278,7 @@ fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
         launch,
         topics,
         ready_topic,
+        component,
     })
 }
 
@@ -260,7 +320,7 @@ mod tests {
     fn the_default_virtual_car_file_reads() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let names: Vec<&str> = slots.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["follower", "gps", "localization"]);
+        assert_eq!(names, ["follower", "gps", "imu", "localization"]);
         let gps = &slots[1];
         assert_eq!(gps.part, "real");
         assert_eq!(gps.allowed, ["real", "world", "off"]);
@@ -269,9 +329,42 @@ mod tests {
             Some(("aav_sim_models".into(), "part_gps.launch.py".into()))
         );
         assert!(gps.is_sensor() && !slots[0].is_sensor());
-        assert_eq!(slots[2].value("gps_ekf"), "false");
-        assert_eq!(slots[2].part_for_value("false"), Some("gps_ekf"));
-        assert_eq!(slots[2].part_for_value("true"), None);
+        assert_eq!(slots[3].value("gps_ekf"), "false");
+        assert_eq!(slots[3].part_for_value("false"), Some("gps_ekf"));
+        assert_eq!(slots[3].part_for_value("true"), None);
+        // Physics and sensor parts, step 1: the IMU slot and its component.
+        let imu = &slots[2];
+        assert_eq!(
+            (imu.part.as_str(), imu.switch.as_str()),
+            ("sim", "imu_part")
+        );
+        assert!(imu.is_sensor() && imu.allows("off"));
+        assert_eq!(
+            imu.component.as_deref(),
+            Some("imu_yahboom, imu_link, 200 Hz, seed 11")
+        );
+        assert_eq!(
+            gps.component.as_deref(),
+            Some("gps_ublox, gps_link, 5 Hz, seed 12")
+        );
+        assert_eq!(slots[0].component, None);
+    }
+
+    #[test]
+    fn a_component_says_its_mount_error_and_noise_and_a_real_car_refuses_one() {
+        let slot = "slots:\n  imu:\n    part: sim\n    allowed: [sim]\n    switch: imu_part\n    \
+                    topics: [/sensors/imu/data_raw]\n    component: {model: imu_yahboom, \
+                    mount: imu_link, rate: 100, seed: 3, mount_error: {xyz: [0, 0, -0.05]}, \
+                    noise: {gyro_white: 0.01}}\n";
+        let slots = slots_from_yaml(slot).expect("reads");
+        assert_eq!(
+            slots[0].component.as_deref(),
+            Some("imu_yahboom, imu_link, 100 Hz, seed 3, mount error, noise gyro_white 0.01")
+        );
+        let real = format!("kind: real\n{slot}");
+        assert!(matches!(slots_from_yaml(&real), Err(CarError::Slot(_))));
+        let no_rate = slot.replace("rate: 100, ", "");
+        assert!(matches!(slots_from_yaml(&no_rate), Err(CarError::Slot(_))));
     }
 
     #[test]

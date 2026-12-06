@@ -120,6 +120,8 @@ pub struct SlotView {
     pub swapped_at: Option<f64>,
     /// The parts a swap may pick: empty when the slot isn't swapped while the car runs.
     pub allowed: Vec<String>,
+    /// The virtual sensor's component in one line (`PartSlot.component`); empty: none.
+    pub component: String,
 }
 
 impl SlotView {
@@ -137,6 +139,7 @@ impl SlotView {
                 swapped_by: String::new(),
                 swapped_at: None,
                 allowed: Vec::new(),
+                component: s.component.clone().unwrap_or_default(),
             })
             .collect()
     }
@@ -212,6 +215,7 @@ impl Keeper {
                     swapped_by: String::new(),
                     swapped_at: None,
                     allowed: Vec::new(),
+                    component: slot.component.clone().unwrap_or_default(),
                 });
                 if held {
                     view.allowed = slot.allowed.clone();
@@ -721,7 +725,8 @@ mod tests {
     fn the_announcer_shows_the_car_file_read_only() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let views = SlotView::from_car_file(&slots, Kind::Virtual);
-        assert_eq!(views.len(), 3);
+        assert_eq!(views.len(), 4);
+        assert_eq!(views[2].component, "imu_yahboom, imu_link, 200 Hz, seed 11");
         assert!(views
             .iter()
             .all(|v| v.state == State::Live && v.allowed.is_empty() && v.source == SIM));

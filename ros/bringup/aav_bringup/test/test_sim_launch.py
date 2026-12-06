@@ -603,15 +603,20 @@ def test_ravensim_runs_the_sensors_only_where_the_world_renders_them():
     assert parameters(node(actions, 'sim_adapter'))['radar'] is False
     assert parameters(node(actions, 'simulator'))['lidar'] is False
     # One node per sensor, as on the car; the radar's only where the world renders it.
-    assert {'simulator', 'sim_imu'} <= names(actions)
-    # The GPS is its part's launch file (the digital twin, step 2), included.
+    assert 'simulator' in names(actions)
+    # The GPS is its part's launch file (the digital twin, step 2), included; so is the
+    # IMU (physics and sensor parts, step 1), with no model under plain.
     assert included(actions)['part_gps.launch.py'] == {'gps_part': 'real',
                                                        'use_sim_time': 'true',
                                                        'gps_announce_delay': '0.0'}
+    assert included(actions)['part_imu.launch.py'] == {'imu_part': 'sim',
+                                                       'use_sim_time': 'true'}
+    assert parameters(node(actions, 'simulator'))['sensor_noise'] == 'plain'
     assert not {'sim_radar', 'sim_camera_relay', 'sim_cameras'} & names(actions)
     for world in ('road', 'test_lot'):
         actions = started(RAVENSIM, world=world)
         assert parameters(node(actions, 'sim_adapter'))['radar'] is True, world
+        assert parameters(node(actions, 'sim_adapter'))['rendered'] is True, world
         assert 'sim_radar' in names(actions), world
         assert parameters(node(actions, 'simulator'))['world'].endswith(f'{world}.sdf')
         assert cameras_command(actions) is not None, world
@@ -1211,7 +1216,7 @@ def test_the_stands_check_is_off_by_default():
     assert (sent['io_mux.launch.py']['target'], sent['io_mux.launch.py']['source']) == (
         'sim', 'sim')
     sim = started(RAVENSIM)
-    assert 'sim_imu' in names(sim) and 'part_gps.launch.py' in included(sim)
+    assert 'part_imu.launch.py' in included(sim) and 'part_gps.launch.py' in included(sim)
     assert parameters(node(sim, 'sim_adapter'))['source'] == 'sim'
 
 
@@ -1235,7 +1240,8 @@ def test_stands_twin_plays_the_real_car_on_its_stands():
     moved = dict(remaps(simulator))
     assert moved['vehicle/sim/truth'] == 'vehicle/sim/body/truth'
     assert moved['sensors/lidar/points'] == '/sensors/lidar/points_raw'
-    assert 'sim_imu' not in names(sim) and 'part_gps.launch.py' not in included(sim)
+    assert 'part_imu.launch.py' not in included(sim)
+    assert 'part_gps.launch.py' not in included(sim)
     adapter = node(sim, 'sim_adapter')
     assert parameters(adapter)['source'] == 'stands'
     assert dict(remaps(adapter)) == {

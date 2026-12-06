@@ -4,8 +4,9 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
   ros2 launch aav_sim_models ravensim.launch.py [world:=empty|test_lot|road|campus]
       [obstacle:=false] [start_x:=0.0] [start_y:=0.0] [start_yaw:=0.0] [lidar:=true]
       [radar:=true] [cameras:=true] [chase_camera:=true] [camera_lockstep:=auto]
-      [graphics:=auto] [season:=auto] [sun_time:=] [gps_part:=real] [keeper_slots:=]
-      [gps_announce_delay:=0.0]
+      [graphics:=auto] [season:=auto] [sun_time:=] [gps_part:=real] [imu_part:=sim]
+      [keeper_slots:=] [gps_announce_delay:=0.0] [sensor_noise:=plain] [car_file:=]
+      [imu_model.<key>:=]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp|rust] [esp32_status_port:=8766]
@@ -87,6 +88,14 @@ the car, for the developer window's scene (pixi run ravensim), and its JPEG:
 
 lidar:=false drops the roof lidar; radar:=false leaves out /sensors/radar/points.
 
+sensor_noise:=plain (the default) is today's sensor noise, exactly. sensor_noise:=measured
+gives each sensor its car file's component (physics and sensor parts, step 1;
+docs/designs/2026-12-06_physics-and-sensor-parts.md): today the IMU's model
+(config/sensors/imu_yahboom.yaml, GUESS until step 0), rate (200 Hz), seed and mount
+error, from car_file:= (empty: the default virtual car's, config/cars/virtual.yaml).
+imu_model.<key>:=<number> (gyro_white, accel_bias_walk...) typed by hand wins over the
+car file and the model file (aav_description car_file.py sensor_params).
+
 faults:=true routes the front left camera's picture through sim_camera_relay, and the
 roof lidar's cloud through sim_lidar_relay (the simulator's /sensors/lidar/points remapped
 to /vehicle/sim/lidar/points), so fault.camera and fault.lidar can freeze or stop them
@@ -111,7 +120,7 @@ with use_sim_time:=true. aav_bringup sim.launch.py starts the lot.
 import os
 import platform
 
-from aav_description import car_file, vehicle
+from aav_description import car_file, cars, vehicle
 from aav_sim_models import faults, worlds
 from aav_spine import bridges
 from launch import LaunchDescription
@@ -260,8 +269,13 @@ STANDS_BODY = [('vehicle/sim/truth', 'vehicle/sim/body/truth'),
 
 
 def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False,
-                   stands=False):
-    """Ravensim itself (aav_simulator): the world, the car, its rays and its clock."""
+                   stands=False, sensors=None):
+    """
+    Ravensim itself (aav_simulator): the world, the car, its rays and its clock.
+
+    sensors: the sensor components' parameters (car_file.sensor_params): plain's alone,
+    {'sensor_noise': 'plain'}, unless given.
+    """
     v = car['vehicle']
     mounts = car['sensors']
 
@@ -310,7 +324,10 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                              'obstacle_model': os.path.join(share, 'models', 'obstacle',
                                                             'model.sdf'),
                              # Software rendering: the clock waits for each picture.
-                             'camera_lockstep': lockstep}])
+                             'camera_lockstep': lockstep,
+                             # Physics and sensor parts, step 1: plain, or the car
+                             # file's sensor components.
+                             **(sensors or {'sensor_noise': 'plain'})}])
 
 
 def launch_setup(context):
@@ -354,9 +371,10 @@ def launch_setup(context):
     car = vehicle.load()
     v = car['vehicle']
     sim_time = {'use_sim_time': True}
+    noise, imu_model = sensor_components(context)
     actions = [
         simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay,
-                       stands),
+                       stands, noise),
         IncludeLaunchDescription(
             os.path.join(FindPackageShare('aav_description').perform(context), 'launch',
                          'description.launch.py'),
@@ -383,9 +401,10 @@ def launch_setup(context):
     if not stands:
         actions += [
             # Each sensor in a process of its own, as on the car: none waits behind another.
-            Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
-                 parameters=[{'imu_x': float(car['sensors']['imu_link']['xyz'][0])},
-                             sim_time]),
+            # The IMU is a car file's slot (physics and sensor parts, step 1): its own launch
+            # file, which the parts keeper can start alone. imu_part:=sim is sim_imu as
+            # before; under sensor_noise:=measured its covariances come from the model.
+            imu_part(context, share, imu_model),
             # The GPS is a car file's slot (the digital twin, step 2): its own launch file,
             # which the parts keeper (step 3) can start alone. gps_part:=real is sim_gps
             # as before.
@@ -413,6 +432,41 @@ def launch_setup(context):
         # The cameras publish the chase picture: only its JPEG for the developer window here.
         actions += chase_jpeg(sim_time)
     return actions
+
+
+def sensor_components(context):
+    """
+    Return simulator's sensor parameters and sim_imu's model arguments (step 1).
+
+    sensor_noise:=plain: ({'sensor_noise': 'plain'}, {}), and no car file read: today's.
+    measured: from car_file:= (empty: the default virtual car's) and imu_model.<key>:=
+    typed by hand (car_file.sensor_params, imu_relay_params).
+    """
+    profile = car_file.check_profile(LaunchConfiguration('sensor_noise').perform(context))
+    if profile == 'plain':
+        return car_file.sensor_params({}, profile), {}
+    path = LaunchConfiguration('car_file').perform(context).strip()
+    the_car = car_file.load(path or car_file.default_path(cars.VIRTUAL))
+    typed = car_file.typed_imu_model(context.launch_configurations)
+    sensors = car_file.sensor_params(the_car, profile, typed)
+    print(f'[ravensim.launch.py] sensor_noise:=measured: {sensors}', flush=True)
+    return sensors, car_file.imu_relay_params(the_car, profile, typed)
+
+
+def imu_part(context, share, model):
+    """
+    Return the IMU part's launch file, included, or its arguments kept for the keeper.
+
+    model: sim_imu's model arguments (empty under plain: today's covariances).
+    """
+    arguments = {'imu_part': LaunchConfiguration('imu_part').perform(context),
+                 'use_sim_time': 'true', **model}
+    if car_file.left_to_keeper('imu', LaunchConfiguration(car_file.KEEPER_SWITCH)
+                               .perform(context)):
+        return SetLaunchConfiguration(car_file.keeper_key('imu'),
+                                      car_file.keeper_text(arguments))
+    return IncludeLaunchDescription(os.path.join(share, 'launch', 'part_imu.launch.py'),
+                                    launch_arguments=arguments.items())
 
 
 def gps_part(context, share):
@@ -443,8 +497,18 @@ def generate_launch_description():
                                           'as always), world (no noise) or off'),
         DeclareLaunchArgument('gps_announce_delay', default_value='0.0',
                               description='s before sim_gps announces itself (a test)'),
+        DeclareLaunchArgument('imu_part', default_value='sim',
+                              description='the IMU part (part_imu.launch.py): sim (sim_imu '
+                                          'as always) or off (no IMU)'),
+        DeclareLaunchArgument('sensor_noise', default_value='plain',
+                              description="plain (today's sensor noise, exactly) or "
+                                          "measured (the car file's sensor components)"),
+        DeclareLaunchArgument('car_file', default_value='',
+                              description='the car file whose sensor components '
+                                          'sensor_noise:=measured reads (empty: the '
+                                          'default virtual car)'),
         DeclareLaunchArgument(car_file.KEEPER_SWITCH, default_value='',
-                              description='slots the parts keeper starts itself (gps): '
+                              description='slots the parts keeper starts itself (gps, imu): '
                                           'their launch file left out (sim.launch.py '
                                           'keeper:=true)'),
         DeclareLaunchArgument('obstacle', default_value='false',

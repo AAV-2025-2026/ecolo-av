@@ -35,7 +35,7 @@ the stands interlock (`/safety/stands`, from `stands_publisher`) beats.
 
 | Crate | Holds | ROS? |
 |---|---|---|
-| `crates/stands-core` | `twin.rs`: `Twin` (the steering through `car-model`), `TwinCar` (Ravensim's `CarModel`: the wheels' speed, the bicycle), `Wheels` (silent: stand still), `PoseHistory`; `merge.rs`: `Rules`, `CutBox`, `merge`, `cast_far` (sim-core's `lidar.rs` and `scene.rs`) | no |
+| `crates/stands-core` | `twin.rs`: `Twin` (the steering through `car-model`), `TwinCar` (Ravensim's `CarModel`: the wheels' speed, the bicycle), `Wheels` (silent: stand still), `PoseHistory`; `merge.rs`: `Rules`, `CutBox`, `merge`, `cast_far` (sim-core's `lidar.rs` and `scene.rs`); `sim_settings.rs`: `TwinSettings`, the Ravensim settings `stands_twin` runs, always `sensor_noise:=plain` (`tests/plain_streams.rs`: its IMU and GPS streams equal those saved before physics and sensor parts step 1) | no |
 | `crates/stands-node` | binaries `stands_twin`, `lidar_merge` (rclrs) | yes |
 
 Path dependencies: `sim-core` (`aav_simulator`), `car-model` and `cloud-view`

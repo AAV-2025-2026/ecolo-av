@@ -2,7 +2,8 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed (6 Dec), revised the same day after its
-  [review](2026-12-06_physics-and-sensor-parts_review.md). Design only: no code yet.
+  [review](2026-12-06_physics-and-sensor-parts_review.md). **Step 1 built** (6 Dec,
+  [below](#built-in-step-1-6-dec)); steps 0 and 1b-6 not yet.
   Choices marked **Decided-by-recommendation** were made while Ben was away; each is flagged for Ben.
 * **Date:** 2026-12-06
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (car files, slots, parts),
@@ -701,3 +702,76 @@ stops it; its Gazebo `<noise>` becomes our numbers; a URDF with a huge mesh fall
 | G8 | same-seed tests per sensor; the noise-hash test on Linux CI and the Mac nightly |
 | G9 | the G9 table's tests (section 10) |
 | G10 | the league: `plain` against `measured`, then `physics` off against on; each kept, each labelled |
+
+---
+
+## Built in step 1 (6 Dec)
+
+Sensor components, the IMU's noise and gravity. Switch: `sensor_noise:=plain|measured`
+(sim and Ravensim launches), default `plain`. Branch `physics-step1` on Ben's fork;
+`save/physics-step1-before` tags the code before it.
+
+### What came in
+
+| Piece | Where |
+|---|---|
+| `NoiseProfile`, `Components`, `ImuModel`, `ImuNoise` (white, bias drawn once, random walk, Gauss-Markov, mount error) | `sim-core` `sensors/mod.rs`, `sensors/imu.rs` |
+| `RandomWalk`, `GaussMarkov`, `component_seed`, `Noise::portable` | `sim-core` `noise.rs` |
+| `Simulator::imu`: plain = today's code; measured = the component, its rate, its seed, its real mount | `sim-core` `sim.rs` |
+| `World::gravity` (9.8), read by the IMU | `sim-core` `world.rs` |
+| range checks: `imu_model.*`, `imu_rate`, `imu_mount_error_*` | `sim-core` `node.rs` |
+| parameters `sensor_noise`, `imu_model.<key>`, `imu_rate`, `imu_seed`, `imu_mount_error_xyz`, `_rpy` | `sim-node` `main.rs` |
+| the stands' Ravensim settings, naming `NoiseProfile::Plain` | `stands-core` `sim_settings.rs` (not `twin.rs`: that name was taken by the twin's pose) |
+| `component:` read, checked, refused on a real car; `sensor_params`, `imu_relay_params`, `typed_imu_model` | `aav_description` `car_file.py` |
+| sensor model files: `load`, `imu_numbers`, `imu_variances` | `aav_description` `sensor_models.py` (new) |
+| `imu_yahboom.yaml`, every number tagged GUESS | `aav_description` `config/sensors/` |
+| the `imu` slot (`sim`, `off`) with its component; `gps` gains a component (model file in step 2) | `config/cars/virtual.yaml` |
+| `sim_imu` moved into its part launch; `imu_part:=`, `sensor_noise:=`, `car_file:=`, `imu_model.<key>:=` | `part_imu.launch.py` (new), `ravensim.launch.py`, `sim.launch.py` (`PART_FALLBACK` gains `imu_part`) |
+| `KEEPER_SLOTS` gains `imu`: the keeper swaps sim and off | `car_file.py` |
+| `sim_imu` `model_file`, `model_rate`, `model_noise`: covariances from the model; none = today's | `aav_sim_models` `imu.py` `covariances`, `sim_imu.py` |
+| `PartSlot.component`; parts-core carries it, refuses it on a real car | `aav_interfaces`, `parts-core` `slots.rs`, `swap.rs`, `parts-node` |
+
+### Where the build differs from the plan
+
+| Plan | Built | Why |
+|---|---|---|
+| `noise.rs`'s `ln`, `sin_cos`, `sqrt` through `libm` for every stream | `libm` for `measured` only (`Noise::portable`); `plain` keeps the platform's maths | `libm`'s `ln` and the Mac's differ in the last bit for 7 % of numbers (measured, 10 million draws), so switching would break "plain = today's, bit-for-bit". Measured noise is still the same on Mac and Linux |
+| the plain streams bit-for-bit everywhere | bit-for-bit on the machine type they were saved on (Mac, aarch64); within 1e-9 on Linux | the platform's own `ln` and `sin_cos` differ between macOS and glibc; plain never claimed more than one machine type (G8) |
+| the IMU model's GPS twin in `virtual.yaml` | `gps` carries `model: gps_ublox`; its file and its noise come in step 2 | the step's file table asks for the component; its model is step 2's |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| plain = today's: `sim-core` `tests/plain_streams.rs` (seed 7's noise, 2,000 numbers; Ravensim's IMU and GPS for 10 s of driving, 5,163 numbers; saved before the change, commit `2135063d`) | equal, bit-for-bit |
+| the stands model = today's: `stands-core` `tests/plain_streams.rs` (its IMU and GPS for 10 s, through the new builder) | equal, bit-for-bit |
+| at rest, +g up within 3 standard errors; the walk's Allan slope 0.4-0.6; white noise at 1 s; 1 and 8 threads the same; a lidar leaves the IMU's stream alone; a mount error tilts gravity | pass (`sim-core` `tests/measured_imu.rs`, `sensors/imu.rs`) |
+| the portable stream's hash, seed 7 | saved on the Mac; Linux CI checks it |
+| `real.yaml` parses as before (snapshot saved before the change); `component:` on a real car refused (`car_file.py`, `parts-core`, `car.launch.py`) | pass |
+| `stands.launch.py`'s `sim_imu`, `sim_gps` get no `model_file` | pass (`test_car_launch.py`) |
+| plain: `simulator` gets `sensor_noise: plain` and no `imu_model.*`; `sim_imu` only `imu_x` | pass (`test_car_file_launch.py`, `test_sim_launch.py`) |
+
+### The drive (6 Dec, one virtual car, the campus, route north from lot P4, 2 goals)
+
+`pixi run virtualcars mppi_lag --no-cameras --loop --route north sensor_noise:=<profile>`,
+stopped after goal 3/6 (two goals reached); pose errors against Ravensim's truth.
+
+| | plain | measured |
+|---|---|---|
+| goals | 2 reached (40 s, 70 s) | 2 reached (40 s, 70 s) |
+| IMU rate (`/sensors/imu/data_raw`) | 50.0 Hz | 199.5 Hz |
+| global EKF: mean, p95, max | 0.032, 0.055, 0.23 m | 0.043, 0.071, 0.46 m |
+| NDT: mean, p95, max | 0.049, 0.087, 0.45 m | 0.049, 0.085, 0.49 m |
+| heading, mean | 0.04° | 0.04° |
+| sensor watchdog latched while driving | no | no |
+
+The GUESS IMU costs the EKF about 1 cm on average; NDT holds the car. One bug the drive
+found, fixed before the numbers: `ravensim.launch.py` reused a variable name, so
+`sim_adapter` lost `rendered` and the output mux latched (a launch test now checks).
+
+### Untested
+
+* G1 against the real IMU: waits for step 0's stand recording.
+* The keeper swapping the IMU (`keeper:=true`, `/system/swap_part imu off`): launch tests only.
+* `imu_part:=off` driving (the watchdog should hold the car): launch test only.
+* The portable hash on Linux: CI's first run.

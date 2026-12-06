@@ -26,6 +26,14 @@ stacks.yaml: the default car files only name them (test_car_file.py checks they 
 
 A slot may never be a safety lock (the sensor mux, the output mux, the watchdog, the
 e-stop, the spine), nor set a lock's switch: such a file is refused.
+
+A virtual car's sensor slot may carry a `component:` (physics and sensor parts, step 1;
+docs/designs/2026-12-06_physics-and-sensor-parts.md, section 5): the virtual sensor's
+model (config/sensors/<model>.yaml), its mount (vehicle.yaml's link, always: PQ3), a
+mount error the stack doesn't know, its rate, its seed and noise overrides. A real car's
+file may not carry one: the real sensor has its own noise. sensor_params() turns the
+car file and its model files into simulator's parameters for sensor_noise:=measured;
+under plain (the default) they give today's.
 """
 
 from __future__ import annotations
@@ -34,7 +42,7 @@ import os
 import re
 from typing import Dict, List, Mapping, Optional
 
-from aav_description import cars
+from aav_description import cars, sensor_models
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +56,16 @@ LOCKS = ('sensor_mux', 'output_mux', 'watchdog', 'estop', 'spine_bridge')
 LOCK_SWITCHES = LOCKS + ('geofence', 'stands', 'sensor_lock', 'geofence_lock', 'watch_hud',
                          'io_mux_impl', 'watchdog_impl', 'geofence_impl')
 SLOT_KEYS = ('part', 'allowed', 'switch', 'values', 'launch', 'topics', 'ready_topic',
-             'stands')
+             'stands', 'component')
+# A sensor component's keys (a virtual car's sensor slot only).
+COMPONENT_KEYS = ('model', 'mount', 'mount_error', 'rate', 'seed', 'noise')
+# Each sensor slot's mount: vehicle.yaml's link, always (PQ3).
+SENSOR_LINKS = {'imu': 'imu_link', 'gps': 'gps_link', 'lidar': 'lidar_link',
+                'radar': 'radar_link'}
+# The most a mount error may be, each axis: m and rad (sim-core node.rs MOST_MOUNT_ERROR).
+MOST_MOUNT_ERROR = 0.5
+# sensor_noise:= (sim-core sensors/mod.rs NoiseProfile).
+NOISE_PROFILES = ('plain', 'measured')
 LAUNCH = re.compile(r'[a-z][a-z0-9_]*/[a-z][a-z0-9_]*\.launch\.py')
 
 
@@ -113,10 +130,77 @@ def check_slot(name: str, spec, kind: str, where: str = 'the car file') -> Dict:
         raise ValueError(f'{what}: stands is true or false')
     if stands and kind != cars.REAL:
         raise ValueError(f'{what}: stands: true only on a real car')
-    return {'part': part.strip(), 'allowed': allowed, 'switch': switch,
-            'values': {str(p): str(v) for p, v in values.items()},
-            'launch': launch or '', 'topics': topics, 'ready_topic': ready or '',
-            'stands': stands}
+    checked = {'part': part.strip(), 'allowed': allowed, 'switch': switch,
+               'values': {str(p): str(v) for p, v in values.items()},
+               'launch': launch or '', 'topics': topics, 'ready_topic': ready or '',
+               'stands': stands}
+    # Only when given: a file without components parses exactly as before.
+    if 'component' in spec:
+        if kind == cars.REAL:
+            raise ValueError(f"{what}: component: is a virtual sensor's; a real car's "
+                             'part has its own noise')
+        checked['component'] = check_component(name, spec['component'], what)
+    return checked
+
+
+def _three(value, what: str, most: float) -> List[float]:
+    if (not isinstance(value, list) or len(value) != 3
+            or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                       for v in value)):
+        raise ValueError(f'{what}: three numbers')
+    if any(not abs(float(v)) <= most for v in value):
+        raise ValueError(f'{what}: each at most {most}')
+    return [float(v) for v in value]
+
+
+def check_component(slot: str, spec, what: str = 'a slot') -> Dict:
+    """Return a sensor slot's component checked and filled in; ValueError says what's wrong."""
+    what = f'{what}: component'
+    if not isinstance(spec, dict):
+        raise ValueError(f'{what}: a map ({", ".join(COMPONENT_KEYS)})')
+    unknown = sorted(set(spec) - set(COMPONENT_KEYS))
+    if unknown:
+        raise ValueError(f'{what}: unknown {", ".join(unknown)} '
+                         f'(use {", ".join(COMPONENT_KEYS)})')
+    model = sensor_models.check_name(spec.get('model'))
+    mount = spec.get('mount')
+    link = SENSOR_LINKS.get(slot)
+    if link is None:
+        raise ValueError(f'{what}: slot {slot} is not a sensor '
+                         f'({", ".join(SENSOR_LINKS)})')
+    if mount != link:
+        raise ValueError(f"{what}: mount {mount!r}: vehicle.yaml's {link}, always (a "
+                         'virtual car may add a mount_error)')
+    error = spec.get('mount_error') or {}
+    if not isinstance(error, dict) or set(error) - {'xyz', 'rpy'}:
+        raise ValueError(f'{what}: mount_error is {{xyz: [m, m, m], rpy: [rad, rad, rad]}}')
+    xyz = _three(error.get('xyz', [0.0] * 3), f'{what}: mount_error xyz', MOST_MOUNT_ERROR)
+    rpy = _three(error.get('rpy', [0.0] * 3), f'{what}: mount_error rpy', MOST_MOUNT_ERROR)
+    rate = spec.get('rate')
+    if (isinstance(rate, bool) or not isinstance(rate, (int, float))
+            or not 1.0 <= float(rate) <= 1000.0):
+        raise ValueError(f'{what}: rate {rate!r}: between 1 and 1000 Hz')
+    seed = spec.get('seed', 0)
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError(f'{what}: seed {seed!r}: a whole number, 0 or more')
+    noise = spec.get('noise') or {}
+    if not isinstance(noise, dict):
+        raise ValueError(f"{what}: noise is a map of the model's keys ({{gyro_white: 0.01}})")
+    return {'model': model, 'mount': mount, 'mount_error': {'xyz': xyz, 'rpy': rpy},
+            'rate': float(rate), 'seed': seed, 'noise': dict(noise)}
+
+
+def component_summary(component: Optional[Mapping]) -> str:
+    """Return a component in one line ('imu_yahboom, imu_link, 200 Hz, seed 11'); '' for none."""
+    if not component:
+        return ''
+    line = (f"{component['model']}, {component['mount']}, {component['rate']:g} Hz, "
+            f"seed {component['seed']}")
+    if any(component['mount_error']['xyz'] + component['mount_error']['rpy']):
+        line += ', mount error'
+    if component['noise']:
+        line += ', noise ' + ', '.join(f'{k} {v}' for k, v in component['noise'].items())
+    return line
 
 
 def parse(text: str, where: str = 'the car file') -> Dict:
@@ -207,7 +291,7 @@ def describe(car: Mapping) -> str:
 # so it can swap it). The slots a virtual car's keeper may hold: those whose part launch
 # reads the switch as the car file gives it. Localization is not one: sim.launch.py
 # resolves its auto against the world's map, and NDT runs beside it.
-KEEPER_SLOTS = ('gps', 'follower')
+KEEPER_SLOTS = ('gps', 'follower', 'imu')
 KEEPER_SWITCH = 'keeper_slots'
 
 
@@ -237,3 +321,98 @@ def keeper_text(arguments: Mapping[str, str]) -> str:
 def keeper_entries(slot: str, text: str) -> List[str]:
     """Return the keeper's `arguments` entries for `slot`: "<slot> <name>:=<value>"."""
     return [f'{slot} {line}' for line in str(text).splitlines() if line.strip()]
+
+
+# Sensor components into simulator's parameters (physics and sensor parts, step 1). Which
+# number wins, highest first: a switch typed by hand (imu_model.gyro_white:=0.01), the
+# component's noise:, the sensor model file; sensor_noise:=plain ignores all three and
+# gives today's numbers and today's code path.
+IMU_PREFIX = 'imu_model.'
+
+
+def check_profile(name: str) -> str:
+    """Return sensor_noise:= checked: plain (empty too) or measured."""
+    name = str(name).strip().lower() or NOISE_PROFILES[0]
+    if name not in NOISE_PROFILES:
+        raise ValueError(f'sensor_noise:={name}: plain or measured')
+    return name
+
+
+def typed_imu_model(configurations: Mapping[str, str]) -> Dict[str, float]:
+    """Return the imu_model.<key>:= switches typed by hand, from a launch's configurations."""
+    typed = {}
+    for name, value in configurations.items():
+        if name.startswith(IMU_PREFIX) and str(value).strip():
+            key = name[len(IMU_PREFIX):]
+            if key not in sensor_models.IMU_KEYS:
+                raise ValueError(f"{name}:= is not one of the IMU model's "
+                                 f'({", ".join(sensor_models.IMU_KEYS)})')
+            try:
+                typed[key] = float(value)
+            except ValueError:
+                raise ValueError(f'{name}:={value}: a number') from None
+    return typed
+
+
+def imu_component(car: Mapping) -> Optional[Mapping]:
+    """Return the car's IMU component when its IMU is a simulated one; None otherwise."""
+    slot = car.get('slots', {}).get('imu')
+    if not slot or slot['part'] == 'off':
+        return None
+    if 'component' not in slot:
+        raise ValueError("sensor_noise:=measured: the car file's imu slot has no "
+                         'component: (config/cars/virtual.yaml has one to copy)')
+    return slot['component']
+
+
+def imu_numbers(car: Mapping, typed: Optional[Mapping[str, float]] = None) -> Dict[str, float]:
+    """Return the IMU component's model numbers: the file, its noise:, then typed."""
+    component = imu_component(car)
+    if component is None:
+        return {}
+    where = f"config/sensors/{component['model']}.yaml"
+    numbers = sensor_models.imu_numbers(sensor_models.load(component['model']),
+                                        component['noise'], where)
+    return sensor_models.imu_numbers({'kind': 'imu', **numbers}, typed, 'imu_model.*:=')
+
+
+def sensor_params(car: Mapping, profile: str,
+                  typed: Optional[Mapping[str, float]] = None) -> Dict:
+    """
+    Return simulator's sensor parameters for this car file and sensor_noise:=`profile`.
+
+    plain: {'sensor_noise': 'plain'} alone, so simulator runs today's noise. measured:
+    the IMU component's model (imu_model.<key>), mount error, rate and seed. `typed`: the
+    imu_model.<key>:= switches typed by hand (typed_imu_model).
+    """
+    profile = check_profile(profile)
+    if profile == 'plain':
+        return {'sensor_noise': 'plain'}
+    params = {'sensor_noise': 'measured'}
+    component = imu_component(car)
+    if component is not None:
+        params.update({f'{IMU_PREFIX}{k}': v for k, v in imu_numbers(car, typed).items()})
+        params.update({'imu_mount_error_xyz': component['mount_error']['xyz'],
+                       'imu_mount_error_rpy': component['mount_error']['rpy'],
+                       'imu_rate': component['rate'], 'imu_seed': component['seed']})
+    return params
+
+
+def imu_relay_params(car: Mapping, profile: str,
+                     typed: Optional[Mapping[str, float]] = None) -> Dict[str, str]:
+    """
+    Return sim_imu's model arguments (part_imu.launch.py): its covariances from the model.
+
+    plain, or no simulated IMU: {} (sim_imu's own covariances, today's). measured:
+    model_file (the sensor model file), model_rate (Hz) and model_noise (the overrides,
+    as YAML flow text), all as text for a launch argument.
+    """
+    if check_profile(profile) == 'plain':
+        return {}
+    component = imu_component(car)
+    if component is None:
+        return {}
+    overrides = {**component['noise'], **(typed or {})}
+    noise = yaml.safe_dump(overrides, default_flow_style=True).strip() if overrides else ''
+    return {'model_file': sensor_models.config_path(component['model']),
+            'model_rate': str(component['rate']), 'model_noise': noise}

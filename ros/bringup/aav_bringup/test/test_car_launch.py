@@ -1200,6 +1200,13 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path)
                                     ('aav_stands', 'lidar_merge'),
                                     ('aav_sim_models', 'sim_imu'),
                                     ('aav_sim_models', 'sim_gps')}
+    # Physics and sensor parts (G9): the real car's sim_imu and sim_gps get no model file,
+    # so their covariances stay today's.
+    context = context_for(stands, world=world)
+    for a in stands.stands_nodes(context):
+        if isinstance(a, Node) and a.node_executable in ('sim_imu', 'sim_gps'):
+            params = evaluate_parameters(context, a._Node__parameters)
+            assert not any('model_file' in p for p in params), a.node_executable
     with pytest.raises(ValueError, match='campus'):
         stands.campus_world(str(tmp_path / 'none.sdf'), str(tmp_path / 'gone.sdf'))
     place = tmp_path / 'place.yaml'

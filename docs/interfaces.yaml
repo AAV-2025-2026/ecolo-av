@@ -406,7 +406,7 @@ topics:
     type: aav_interfaces/msg/Parts
     pub: [car_announcer, parts_keeper]
     sub: [web_parts, aav_world, web_cars]
-    note: "Each slot of this car and the part in it (docs/designs/2026-12-03_digital-twin.md, step 3) - slot, part, source_kind (a SensorSource value, as /system/source announced it), state (LIVE, SWAPPING, FAILED), why, swapped_by, swapped_at, allowed (the parts a swap may pick; empty - not swapped while the car runs). Latched (reliable, transient local, depth 1), again on each change. One publisher, never two - car_announcer from the car file (car_file:=) when no keeper runs (keeper:=false, the default, and always on the real car: every slot LIVE, allowed empty), parts_keeper when it runs (sim.launch.py keeper:=true, a virtual car only). Live in no profile yet: both need car_file:= or keeper:=true. The web page's Parts tab shows it (aav_web's second node, web_parts)."
+    note: "Each slot of this car and the part in it (docs/designs/2026-12-03_digital-twin.md, step 3) - slot, part, source_kind (a SensorSource value, as /system/source announced it), state (LIVE, SWAPPING, FAILED), why, swapped_by, swapped_at, allowed (the parts a swap may pick; empty - not swapped while the car runs), component (since physics and sensor parts step 1 - a virtual sensor slot's component in one line, model, mount, rate, seed - imu_yahboom, imu_link, 200 Hz, seed 11; empty for a slot without one, and always on the real car, whose car file may not carry one). Latched (reliable, transient local, depth 1), again on each change. One publisher, never two - car_announcer from the car file (car_file:=) when no keeper runs (keeper:=false, the default, and always on the real car: every slot LIVE, allowed empty), parts_keeper when it runs (sim.launch.py keeper:=true, a virtual car only). Live in no profile yet: both need car_file:= or keeper:=true. The web page's Parts tab shows it (aav_web's second node, web_parts)."
   /system/sensor_mux/state:
     type: aav_interfaces/msg/SourceCheck
     pub: [sensor_mux]
@@ -508,7 +508,7 @@ topics:
     pub: [imu_node, sim_imu, mock_imu, carla_adapter]
     sub: [imu_filter_madgwick, actuator_test]
     live: [sim, car, replay, bench]
-    note: Gyro and accelerometer in imu_link, with covariances; no orientation. In Ravensim, sim_imu passes on Ravensim's own reading (since 18 Nov, S3; accel_from odometry works it out from the odometry, as before).
+    note: Gyro and accelerometer in imu_link, with covariances; no orientation. In Ravensim, sim_imu passes on Ravensim's own reading (since 18 Nov, S3; accel_from odometry works it out from the odometry, as before). In Ravensim the IMU is a car file's slot (imu_part:=sim or off, part_imu.launch.py); under sensor_noise:=measured it comes at 200 Hz and sim_imu's covariances come from the IMU's model file (model_file), else they are today's (gyro 0.02 rad/s, accel 0.2 m/s^2, as on the stands model).
   /sensors/imu/mag:
     type: sensor_msgs/msg/MagneticField
     pub: [imu_node, mock_imu]
@@ -781,7 +781,7 @@ topics:
     pub: [simulator, stands_twin]
     sub: [sim_imu]
     live: [sim]
-    note: Ravensim's raw IMU, imu_link, 50 Hz - orientation, turn rates on all three axes (how base_link turned since the last reading, slopes too), and the specific force - the car's mean acceleration since the last reading, the turn's pull at the sensor, gravity (+9.8 up) as the tilted car feels it - with noise (S3, 18 Nov); sim_imu publishes it as /sensors/imu/data_raw, without the orientation, as the car's IMU. Was /gazebo/imu. With the stands model (stands_twin:=true) stands_twin publishes it, from the twin on the campus.
+    note: Ravensim's raw IMU, imu_link, 50 Hz - orientation, turn rates on all three axes (how base_link turned since the last reading, slopes too), and the specific force - the car's mean acceleration since the last reading, the turn's pull at the sensor, gravity (+9.8 up) as the tilted car feels it - with noise (S3, 18 Nov); sim_imu publishes it as /sensors/imu/data_raw, without the orientation, as the car's IMU. Was /gazebo/imu. sensor_noise:=measured (physics and sensor parts, step 1; plain, the default, is today's exactly) - at the IMU component's rate (200 Hz, the car's), with its model's noise (white, a bias drawn once, a random walk; config/sensors/imu_yahboom.yaml, GUESS until measured), its own seed, read where it really sits (imu_link then the component's mount error). The stands model is always plain. With the stands model (stands_twin:=true) stands_twin publishes it, from the twin on the campus.
   /vehicle/sim/navsat:
     type: sensor_msgs/msg/NavSatFix
     pub: [simulator, stands_twin]

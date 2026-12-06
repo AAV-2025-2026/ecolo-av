@@ -1,6 +1,9 @@
 """The car file: today's defaults, the parts allowed, no lock as a slot, which wins."""
 
-from aav_description import car_file, cars, setups, stacks, vehicle
+import json
+import os
+
+from aav_description import car_file, cars, sensor_models, setups, stacks, vehicle
 import pytest
 
 REAL = car_file.load(car_file.default_path(cars.REAL))
@@ -30,7 +33,7 @@ def test_the_default_files_give_todays_defaults():
     league = stacks.load()
     ours = stacks.resolve(league, stacks.DEFAULT, {}, SIM_FALLBACK)
     virtual = car_file.arguments(VIRTUAL)
-    assert virtual == {'tracker': ours['tracker'], 'gps_part': 'real',
+    assert virtual == {'tracker': ours['tracker'], 'gps_part': 'real', 'imu_part': 'sim',
                        'ndt_ekf': ours['ndt_ekf']}
     # The car: car.launch.py's fallbacks (CAR_FALLBACK).
     assert car_file.arguments(REAL) == {'tracker': vehicle.DEFAULT_TRACKER,
@@ -161,4 +164,134 @@ def test_a_switch_a_launch_doesnt_leave_to_the_file_is_refused():
 
 def test_the_log_line_names_each_part():
     assert car_file.describe(VIRTUAL) == ("car 'mppi-1' (virtual): follower mppi_lag, "
-                                          'gps real, localization auto')
+                                          'gps real, imu sim, localization auto')
+
+
+# Physics and sensor parts, step 1: sensor components.
+IMU_SLOT = """  imu:
+    part: sim
+    allowed: [sim, 'off']
+    switch: imu_part
+    launch: aav_sim_models/part_imu.launch.py
+    topics: [/sensors/imu/data_raw]
+    component: {component}
+"""
+GOOD = '{model: imu_yahboom, mount: imu_link, rate: 200, seed: 11}'
+
+
+def imu_car(component=GOOD, kind='virtual'):
+    return car_file.parse(file_with(IMU_SLOT.format(component=component), kind))
+
+
+def test_the_real_car_file_parses_as_before():
+    # G9: saved from today's car_file.py before step 1 (test/data/real_parsed.json).
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, 'data', 'real_parsed.json')) as f:
+        assert REAL == json.load(f)
+    assert not any('component' in slot for slot in REAL['slots'].values())
+
+
+def test_a_real_car_refuses_a_component():
+    real = IMU_SLOT.format(component=GOOD).replace('part: sim', 'part: real').replace(
+        "allowed: [sim, 'off']", 'allowed: [real]')
+    with pytest.raises(ValueError, match="component: is a virtual sensor's"):
+        car_file.parse(file_with(real, 'real'))
+
+
+def test_the_virtual_imu_component_reads():
+    component = VIRTUAL['slots']['imu']['component']
+    assert component == {'model': 'imu_yahboom', 'mount': 'imu_link',
+                         'mount_error': {'xyz': [0.0] * 3, 'rpy': [0.0] * 3},
+                         'rate': 200.0, 'seed': 11, 'noise': {}}
+    assert car_file.component_summary(component) == 'imu_yahboom, imu_link, 200 Hz, seed 11'
+    assert car_file.component_summary(None) == ''
+    assert VIRTUAL['slots']['gps']['component']['model'] == 'gps_ublox'
+    assert 'imu' in car_file.KEEPER_SLOTS
+
+
+@pytest.mark.parametrize('component, why', [
+    ('[imu_yahboom]', 'component: a map'),
+    ('{model: imu_yahboom, mount: imu_link, rate: 200, colour: red}', 'unknown colour'),
+    ('{model: Imu-Yahboom, mount: imu_link, rate: 200}', "model 'Imu-Yahboom'"),
+    ('{model: imu_yahboom, mount: lidar_link, rate: 200}', "vehicle.yaml's imu_link"),
+    ('{model: imu_yahboom, mount: imu_link, rate: 0}', 'rate 0'),
+    ('{model: imu_yahboom, mount: imu_link, rate: 200, seed: -1}', 'seed -1'),
+    ('{model: imu_yahboom, mount: imu_link, rate: 200, mount_error: {xyz: [0, 0, 1]}}',
+     'each at most 0.5'),
+    ('{model: imu_yahboom, mount: imu_link, rate: 200, mount_error: {rpy: [0, 0]}}',
+     'three numbers'),
+    ('{model: imu_yahboom, mount: imu_link, rate: 200, noise: [1]}', 'noise is a map'),
+])
+def test_a_bad_component_is_refused(component, why):
+    with pytest.raises(ValueError, match=why):
+        imu_car(component)
+
+
+def test_plain_ignores_the_components():
+    assert car_file.sensor_params(VIRTUAL, 'plain') == {'sensor_noise': 'plain'}
+    assert car_file.sensor_params(VIRTUAL, '') == {'sensor_noise': 'plain'}
+    assert car_file.imu_relay_params(VIRTUAL, 'plain') == {}
+    with pytest.raises(ValueError, match='sensor_noise:=loud'):
+        car_file.sensor_params(VIRTUAL, 'loud')
+
+
+def test_measured_takes_the_model_file_then_the_component_then_typed():
+    model = sensor_models.imu_numbers(sensor_models.load('imu_yahboom'))
+    params = car_file.sensor_params(VIRTUAL, 'measured')
+    assert params['sensor_noise'] == 'measured'
+    assert {k: params[f'imu_model.{k}'] for k in sensor_models.IMU_KEYS} == model
+    assert (params['imu_rate'], params['imu_seed']) == (200.0, 11)
+    assert params['imu_mount_error_xyz'] == [0.0] * 3
+    overridden = imu_car('{model: imu_yahboom, mount: imu_link, rate: 100, seed: 3, '
+                         'noise: {gyro_white: 0.01, accel_white: 0.02}, '
+                         'mount_error: {xyz: [0, 0, -0.05], rpy: [0, 0.02, 0]}}')
+    params = car_file.sensor_params(overridden, 'measured', {'gyro_white': 0.5})
+    assert params['imu_model.gyro_white'] == 0.5          # typed wins
+    assert params['imu_model.accel_white'] == 0.02        # then the component's
+    assert params['imu_model.gyro_bias_walk'] == model['gyro_bias_walk']  # then the file's
+    assert params['imu_mount_error_xyz'] == [0.0, 0.0, -0.05]
+    assert (params['imu_rate'], params['imu_seed']) == (100.0, 3)
+    relay = car_file.imu_relay_params(overridden, 'measured', {'gyro_white': 0.5})
+    assert relay['model_file'].endswith('imu_yahboom.yaml')
+    assert relay['model_rate'] == '100.0'
+    assert relay['model_noise'] == '{accel_white: 0.02, gyro_white: 0.5}'
+
+
+def test_measured_without_an_imu_or_its_component():
+    off = car_file.parse(file_with(IMU_SLOT.format(component=GOOD).replace(
+        'part: sim', "part: 'off'")))
+    assert car_file.sensor_params(off, 'measured') == {'sensor_noise': 'measured'}
+    assert car_file.imu_relay_params(off, 'measured') == {}
+    bare = car_file.parse(file_with(IMU_SLOT.replace('    component: {component}\n', '')))
+    with pytest.raises(ValueError, match='imu slot has no component'):
+        car_file.sensor_params(bare, 'measured')
+    unknown = imu_car('{model: imu_moon, mount: imu_link, rate: 200}')
+    with pytest.raises(ValueError, match='imu_moon'):
+        car_file.sensor_params(unknown, 'measured')
+    bad_key = imu_car('{model: imu_yahboom, mount: imu_link, rate: 200, noise: {gyro: 1}}')
+    with pytest.raises(ValueError, match='unknown gyro'):
+        car_file.sensor_params(bad_key, 'measured')
+
+
+def test_typed_imu_model_switches():
+    assert car_file.typed_imu_model({'imu_model.gyro_white': '0.01', 'world': 'road',
+                                     'imu_model.accel_white': ''}) == {'gyro_white': 0.01}
+    with pytest.raises(ValueError, match='imu_model.gyro:= is not one'):
+        car_file.typed_imu_model({'imu_model.gyro': '1'})
+    with pytest.raises(ValueError, match='a number'):
+        car_file.typed_imu_model({'imu_model.gyro_white': 'loud'})
+
+
+def test_the_imu_model_file_is_marked_guess_and_reads():
+    model = sensor_models.load('imu_yahboom')
+    assert model['kind'] == 'imu' and model['source'] == 'GUESS'
+    numbers = sensor_models.imu_numbers(model)
+    assert set(numbers) == set(sensor_models.IMU_KEYS)
+    assert all(0.0 <= v <= sensor_models.MOST_IMU_NOISE for v in numbers.values())
+    v = sensor_models.imu_variances(numbers, 200.0)
+    assert v['gyro'] == pytest.approx(0.0003 ** 2 * 200 + 0.002 ** 2)
+    with pytest.raises(ValueError, match='between 0 and'):
+        sensor_models.imu_numbers(model, {'gyro_white': -1})
+    with pytest.raises(ValueError, match='not imu'):
+        sensor_models.imu_numbers({'kind': 'gps'})
+    assert sensor_models.per_reading(0.01, 100.0) == pytest.approx(0.1)

@@ -32,7 +32,7 @@ parts_keeper ──stops / starts──▶ the slot's part (ros2 launch, its own
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/parts-core` | `car`: `Car` (name, colour, `Kind`), `domain_from_env`, `Car::clash`; `slots`: the car file's slots, the command that starts one part; `swap`: `Keeper`, the swap's order, time limits and refusals | no: `cargo test` on any laptop |
+| `crates/parts-core` | `car`: `Car` (name, colour, `Kind`), `domain_from_env`, `Car::clash`; `slots`: the car file's slots (a virtual sensor's `component:` carried as one line for `PartSlot.component`, refused on a real car), the command that starts one part; `swap`: `Keeper`, the swap's order, time limits and refusals | no: `cargo test` on any laptop |
 | `crates/parts-node` | binaries `car_announcer` and `parts_keeper`; its library makes `/system/parts`' message | yes (rclrs 0.8, `ros-env` 0.3) |
 
 ### Node `car_announcer`

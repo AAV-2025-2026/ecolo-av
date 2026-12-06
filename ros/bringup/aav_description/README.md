@@ -175,13 +175,28 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 | `resolve(typed, car, fallback)`, `layered(name, *layers)` | which wins, highest first: typed > car file > `setup:=` > `stack:=` (`stacks.resolve(car=)`, `setups.resolve(car=)` take the car file's layer) |
 | `check_switches(args, settable, launch_file)` | a car file sets only a switch the launch declares empty |
 | `stands_topics(car)` | the `stands: true` slots' topics (for the output mux, step 6) |
+| `check_component(slot, spec)`, `component_summary(component)` | a virtual sensor slot's `component:` (physics and sensor parts, step 1): `model` (`config/sensors/<model>.yaml`), `mount` (vehicle.yaml's link, always), `mount_error` (`xyz`, `rpy`, at most 0.5 m or rad each), `rate` (1-1000 Hz), `seed`, `noise` (the model's keys); refused on a real car |
+| `sensor_params(car, profile, typed)`, `imu_relay_params(...)`, `check_profile(name)`, `typed_imu_model(configurations)` | `sensor_noise:=plain` (today's: `{'sensor_noise': 'plain'}` alone) or `measured`: `simulator`'s `imu_model.*`, `imu_rate`, `imu_seed`, `imu_mount_error_*`, and `sim_imu`'s `model_file`; which wins, highest first: `imu_model.<key>:=` typed, the component's `noise:`, the model file |
 
 | Slot | Switch | Part launch file |
 |---|---|---|
 | follower | `tracker` | `aav_navigation` `part_follower.launch.py` |
 | gps (virtual) | `gps_part` (real, world, off) | `aav_sim_models` `part_gps.launch.py` |
 | localization | `ndt_ekf` (auto, gps_ekf = false) | `aav_localization` `part_localization.launch.py` |
+| imu (virtual) | `imu_part` (sim, off), with a `component:` | `aav_sim_models` `part_imu.launch.py` |
 | imu, gps, lidar (real) | `imu`, `gps`, `lidar` (real = true), `stands: true` | the car's drivers |
+
+### `aav_description.sensor_models` (no ROS): sensor model files
+
+`config/sensors/<name>.yaml`: one sensor type's noise, as densities (physics and sensor
+parts, step 1). `imu_yahboom.yaml` is the only one so far; **every number in it is a GUESS**
+until the stand recording (step 0), tagged so in the file.
+
+| Item | What |
+|---|---|
+| `load(name_or_path)`, `config_path(name)`, `check_name(name)` | a model file, by its name or path |
+| `imu_numbers(model, overrides)` | an IMU model's numbers, flat (`IMU_KEYS`: `gyro_white`, `gyro_bias_walk`, `gyro_bias_start`, `gyro_bias_gm_sigma`, `gyro_bias_gm_tau`, the same for `accel_`), each 0 to `MOST_IMU_NOISE` |
+| `imu_variances(numbers, rate)`, `per_reading(density, rate)` | a reading's variance at `rate` Hz (white² × rate + the start bias² + the Gauss-Markov sigma²): `sim_imu`'s covariances |
 
 ### `aav_description.setups` (no ROS): the simulator's named set-ups
 

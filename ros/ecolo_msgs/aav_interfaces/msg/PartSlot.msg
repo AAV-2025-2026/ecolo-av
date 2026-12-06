@@ -22,3 +22,7 @@ builtin_interfaces/Time swapped_at   # when it was asked (0: the car started wit
 string[] allowed                     # the parts a swap may pick here: empty when this
                                      # slot isn't swapped while the car runs (the real
                                      # car, or a slot the keeper doesn't hold)
+string component                     # a virtual sensor slot's component in one line
+                                     # (docs/designs/2026-12-06_physics-and-sensor-parts.md,
+                                     # step 1): 'imu_yahboom, imu_link, 200 Hz, seed 11';
+                                     # '' for a slot without one (always on the real car)

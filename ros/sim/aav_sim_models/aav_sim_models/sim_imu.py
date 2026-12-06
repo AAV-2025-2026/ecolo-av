@@ -9,7 +9,11 @@ Publishes   sensors/imu/data_raw  sensor_msgs/Imu, in imu_link, with covariances
                                   orientation, like the car's IMU (imu_node)
 
 Parameters  gyro_stddev (0.02 rad/s), accel_stddev (0.2 m/s^2): the covariances (Ravensim
-            adds the noise itself), imu_x (m ahead of base_link: vehicle.yaml's imu_link),
+            adds the noise itself), model_file (empty, the default: those covariances, as
+            always and on the stands model; a sensor model file, aav_description's
+            config/sensors/imu_yahboom.yaml, under sensor_noise:=measured: its numbers at
+            model_rate Hz, 200, with model_noise's overrides, YAML text, on top),
+            imu_x (m ahead of base_link: vehicle.yaml's imu_link),
             fault.imu (ok; stop, freeze, nan), gyro_bias (rad/s added to the turn rate,
             0: a real gyro's offset, for tools/heading_check.py --gyro-bias; may change
             while running), accel_from (simulator: Ravensim's own reading, the default;
@@ -37,9 +41,12 @@ class SimImu(SensorRelay):
 
     def __init__(self):
         super().__init__('sim_imu', 'imu')
-        self.gyro_var = self.declare_parameter('gyro_stddev', 0.02).value ** 2
+        gyro_std = self.declare_parameter('gyro_stddev', 0.02).value
         self.accel_std = self.declare_parameter('accel_stddev', 0.2).value
-        self.accel_var = self.accel_std ** 2
+        self.gyro_var, self.accel_var = imu.covariances(
+            gyro_std, self.accel_std, self.declare_parameter('model_file', '').value,
+            self.declare_parameter('model_rate', 200.0).value,
+            self.declare_parameter('model_noise', '').value)
         self.rng = random.Random(self.declare_parameter('seed', 3).value)
         self.imu_x = self.declare_parameter('imu_x', 0.0).value
         self.declare_parameter('gyro_bias', 0.0)

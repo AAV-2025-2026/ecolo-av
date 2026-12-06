@@ -36,6 +36,7 @@ pub fn parts_msg(views: &[SlotView], stamp: f64) -> Parts {
                 swapped_by: v.swapped_by.clone(),
                 swapped_at: ros_time(v.swapped_at),
                 allowed: v.allowed.clone(),
+                component: v.component.clone(),
             })
             .collect(),
     }

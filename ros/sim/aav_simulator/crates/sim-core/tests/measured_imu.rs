@@ -15,13 +15,13 @@ use sim_core::world::{World, GRAVITY};
 fn guess() -> ImuModel {
     ImuModel {
         gyro: AxisNoise {
-            white: 0.0035,
-            bias_walk: 0.0001,
+            white: 0.0003,
+            bias_walk: 0.00002,
             ..AxisNoise::default()
         },
         accel: AxisNoise {
-            white: 0.02,
-            bias_walk: 0.001,
+            white: 0.003,
+            bias_walk: 0.0003,
             ..AxisNoise::default()
         },
         mount_error: Pose::IDENTITY,
