@@ -91,12 +91,18 @@ def brotli_beside(paths, program=None) -> int:
     return len(paths)
 
 
-def pack(path: Path, min_saving: float = MIN_SAVING) -> tuple[int, int]:
-    """Gzip `path` beside itself, unless that saves too little. Return (raw, on the wire)."""
+def pack(path: Path, min_saving: float | None = MIN_SAVING) -> tuple[int, int]:
+    """
+    Gzip `path` beside itself, unless that saves too little. Return (raw, on the wire).
+
+    `min_saving=None` keeps the .gz whatever its size: a chunk of a few bytes that gzip
+    makes bigger still gets one, or it would count as missing, and be made again, on
+    every run.
+    """
     raw = path.read_bytes()
     packed = gzip.compress(raw, compresslevel=6, mtime=0)
     gz = path.with_name(path.name + '.gz')
-    if len(packed) > len(raw) * (1 - min_saving):
+    if min_saving is not None and len(packed) > len(raw) * (1 - min_saving):
         gz.unlink(missing_ok=True)
         return len(raw), len(raw)
     tmp = gz.with_name(gz.name + '.tmp')
@@ -128,11 +134,13 @@ def main(argv=None):
         raw, wire = pack(path)
         raw_total += raw
         wire_total += wire
-    print(f'views-assets: {len(todo)} file(s) gzipped in {args.folder}: '
-          f'{raw_total / 1e6:.1f} MB to {wire_total / 1e6:.1f} MB')
+    if todo:
+        print(f'views-assets: {len(todo)} file(s) gzipped in {args.folder}: '
+              f'{raw_total / 1e6:.1f} MB to {wire_total / 1e6:.1f} MB')
     if chunks_gz:
-        # Any size: a chunk crosses the car's WiFi as it comes into view.
-        sizes = [pack(path, min_saving=0.0) for path in chunks_gz]
+        # Any size: a chunk crosses the car's WiFi as it comes into view. Kept even when
+        # gzip adds bytes (a cells/ chunk of 32 bytes): else it is "missing" every run.
+        sizes = [pack(path, min_saving=None) for path in chunks_gz]
         raw, wire = sum(r for r, _ in sizes), sum(w for _, w in sizes)
         print(f'views-assets: {len(chunks_gz)} chunk file(s) gzipped: '
               f'{raw / 1e6:.1f} MB to {wire / 1e6:.1f} MB')

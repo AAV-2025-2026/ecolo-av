@@ -65,6 +65,22 @@ def test_every_chunk_file_gets_a_gz_whatever_its_size(tmp_path):
     assert views_assets.brotli_beside([small], program='') == 0
 
 
+def test_a_tiny_chunk_gzip_makes_bigger_is_made_once(tmp_path):
+    """A 32-byte cells/ chunk: its .gz is kept, so a second run makes nothing."""
+    root = campus(tmp_path)
+    (root / 'chunks' / 'cells').mkdir(parents=True)
+    tiny = root / 'chunks' / 'cells' / '-1_23.bin'
+    tiny.write_bytes(os.urandom(32))
+    views_assets.main([str(root)])
+    gz = tiny.with_name('-1_23.bin.gz')
+    assert gz.stat().st_size > tiny.stat().st_size
+    assert gzip.decompress(gz.read_bytes()) == tiny.read_bytes()
+    assert not views_assets.stale(tiny)
+    made = gz.stat().st_mtime_ns
+    views_assets.main([str(root)])
+    assert gz.stat().st_mtime_ns == made
+
+
 def test_a_br_made_is_not_stale_the_next_time(tmp_path):
     """Brotli copies its source's time to the second: the .br must still count as new."""
     source = tmp_path / '0_0.bin'
