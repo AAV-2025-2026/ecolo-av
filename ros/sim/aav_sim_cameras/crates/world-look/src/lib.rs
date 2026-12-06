@@ -19,6 +19,7 @@ pub mod facade;
 pub mod grass;
 pub mod markings;
 pub mod material;
+pub mod signs;
 pub mod water;
 
 use std::borrow::Cow;

@@ -20,16 +20,17 @@ Bevy, tested in `tools/test.sh`).
 
 | Item | Does |
 |---|---|
-| `spawn_light(world, sim_world, pretty, sky, cameras, rotation, shadows, layers, root)` | the clear colour, the ambient, the shadow picture's size, each camera's sky, the sun |
+| `spawn_light(world, sim_world, pretty, sky, cameras, rotation, shadows, layers, root)` | the clear colour, the ambient, the shadow picture's size, each camera's sky, the sun. At night (the sun 6 degrees under the horizon) the ambient keeps a moonlight floor, a cool blue-grey (Ben, 5 Dec: "too dark") |
 | `Shadows::ravensim(pretty)`, `Shadows::browser(webgl2)` | the sun's cascades and biases: Ravensim's as before; the browser's reach 300 m (WebGL2: one cascade, 80 m) |
 | `material::spawn_shape(world, shape, layers, parent, Dressing, files)` | one shape: its mesh (OBJ), its picture, bumps and grain, its material, dressed for the season (`camera_core::winter::Dress`: snow over the grass with green showing, white roofs, wet roads and kerbs; a crown is left to `christmas`) |
 | `Dressing { graphics, season, derive_bumps, lane_paint }`, `Dressing::ravensim` | `derive_bumps`: bumps made from a picture with none of its own (the browser); `lane_paint`: the world's own `paint` and `edge` shapes left out |
-| `markings::spawn(world, marks, layers, parent)` | the lane map's road paint (`SimWorld::markings`, from `lanes.yaml`): crisp, 6 mm over the road and a depth bias, no shadow |
+| `markings::spawn(world, marks, layers, parent)` | the lane map's road paint (`SimWorld::markings`, from `lanes.yaml`): crisp, 6 mm over the road and a depth bias, no shadow. With `PaintPlugin` added (both apps), each line fades where it is under 2 pixels wide (`paint.wesl`), so a far lot's lines no longer shimmer (Ben, 5 Dec) |
+| `signs::spawn(world, signs, layers, parent)` | the stop signs (`camera_core::stop_sign::placed`, from `campus.sdf`): a grey post, a white rim, a red octagon face, a grey back, Ravensim's model's sizes |
 | `Files`, `Disk` | where the files come from: the disk, or a `BTreeMap<PathBuf, Vec<u8>>` of fetched bytes; `Files::mesh` a mesh already read (the browser's scene chunks: no OBJ parsed), `None` by default |
 | `material::Pictures` | each picture decoded once and shared by every shape that uses it (the browser draws the campus chunk by chunk) |
 | `christmas::{spawn, twinkle, Lights}` | winter's trees (evergreens with snow on each tier, bare trees), snow banks along the kerbs; the trees' lights and their twinkle |
 | `grass::{spawn_field, plugins, ravensim_settings, browser_settings, wind, for_camera}` (feature `blades`) | bevy_grass's blades over a `camera_core::Lawn` |
-| `water::{WaterPlugin, WaterMaterial, SkyGlow}` | the river and the canal, pretty: moving water with the sky in it by Fresnel; frozen at Christmas (the canal a skating surface, the river iced along its banks). `spawn_shape` uses it for a shape named `water` when the app added `WaterPlugin` (both do); its map, `textures/water_map.png`, beside the water's picture (`camera_core::water`); `spawn_light` sets `SkyGlow` |
+| `water::{WaterPlugin, WaterMaterial, SkyGlow}` | the river and the canal, pretty: moving water with the sky in it by Fresnel (at most 42 %, the sky greyed, Bevy's own even sky sheen held back: a December river's dark blue-grey, Ben, 5 Dec); frozen at Christmas (the canal a skating surface, the river iced along its banks). `spawn_shape` uses it for a shape named `water` when the app added `WaterPlugin` (both do); its map, `textures/water_map.png`, beside the water's picture (`camera_core::water`); `spawn_light` sets `SkyGlow` |
 | `facade::{FacadePlugin, FacadeMaterial, is_facade}` | Carleton's buildings, pretty: the wall the grey picture times the mesh's corner colours (each building's tint), the windows (the picture's alpha 0) dark glass, smooth, with the sky by Fresnel; a glass curtain wall's glass takes the tint. `spawn_shape` uses it for the campus's facade meshes (`brick_punched`, `glass`...) when the app added `FacadePlugin` (both do). Simple: a plain material, alpha ignored |
 | `ros_to_bevy()` | ROS's axes (z up) in Bevy's (y up): the root everything hangs under |
 
