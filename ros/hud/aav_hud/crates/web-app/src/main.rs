@@ -737,7 +737,7 @@ struct Asking {
 
 impl Asking {
     /// A message from the browser, at `now`: what it asks, or `None` (too many this second,
-    /// or not one of the three: ignored, and said once in the log).
+    /// or not one of the four: ignored, and said once in the log).
     fn take(&mut self, text: &str, now: Instant) -> Option<views_wire::Ask> {
         if self
             .window
@@ -853,13 +853,24 @@ async fn views_client(
                         }
                         attached = Some((a, rx));
                     }
+                    // The page's console: its lines only (logs, states, locks), no lidar.
+                    Some(views_wire::Ask::Console) if attached.is_none() => {
+                        let a = door.console();
+                        let (latest, rx) = a.open();
+                        for out in latest {
+                            if socket.send(message(out.wire)).await.is_err() {
+                                return;
+                            }
+                        }
+                        attached = Some((a, rx));
+                    }
                     Some(views_wire::Ask::Detach) => attached = None,
                     Some(views_wire::Ask::Cameras { list }) => {
                         if let Some((a, _)) = attached.as_mut() {
                             a.set_cameras(list, Instant::now());
                         }
                     }
-                    Some(views_wire::Ask::Attach) | None => {}
+                    Some(views_wire::Ask::Attach | views_wire::Ask::Console) | None => {}
                 },
                 Some(Ok(_)) => {}
             },

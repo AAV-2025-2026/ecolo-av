@@ -285,9 +285,13 @@ impl Attached {
     pub fn follow(&mut self, node: &Node, hub: &Arc<Mutex<Views>>, wants: &Wants) -> Result<()> {
         if !wants.attached {
             self.held = None;
-            self.pages = None;
         } else if self.held.is_none() {
             self.held = Some(self.streams(node, hub)?);
+        }
+        // The info pages' topics: attached, or a console alone (no lidar, no voxels).
+        if !wants.pages {
+            self.pages = None;
+        } else if self.pages.is_none() {
             let sink: feed_ros::Sink = {
                 let hub = Arc::clone(hub);
                 Arc::new(move |u| {

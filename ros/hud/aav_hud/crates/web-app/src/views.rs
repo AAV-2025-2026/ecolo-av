@@ -19,6 +19,11 @@
 //! the hub counts them. [`Views::wants`] says what to subscribe to: the attached topics while
 //! one is held, and for [`LINGER`] after the last goes (a reload doesn't drop and remake
 //! them); each camera while an attached socket asks for it, and [`LINGER`] after.
+//!
+//! **Console** ([`Door::console`]; the screens in the browser, step 5): a socket that said
+//! `console` holds an [`Attachment`] that takes only the console's lines
+//! ([`CONSOLE_KINDS`]); while only consoles are held, [`Wants::pages`] keeps the info
+//! pages' topics and not the lidar's or the voxels'.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
@@ -337,12 +342,33 @@ pub enum Heard {
 pub struct Out {
     pub wire: Wire,
     pub camera: Option<String>,
+    /// One of the console's lines ([`CONSOLE_KINDS`]): a console socket takes only these.
+    pub console: bool,
+}
+
+/// The update kinds the page's console shows (the screens in the browser, step 5): what
+/// is going on (the logs, the states and their changes, the gate, the watchdog, who
+/// drives, the stop zone), not the rows' numbers.
+pub const CONSOLE_KINDS: [&str; 6] = ["Log", "State", "Gate", "Watchdog", "Driving", "StopAction"];
+
+/// Whether an update (as JSON) is one of the console's lines.
+#[must_use]
+pub fn is_console(u: &Value) -> bool {
+    let name = match u {
+        Value::Object(outer) => outer.keys().next().map(String::as_str),
+        other => other.as_str(),
+    };
+    name.is_some_and(|n| CONSOLE_KINDS.contains(&n))
 }
 
 /// What the attached sockets ask for, counted.
 #[derive(Debug, Default)]
 struct Asks {
     attached: usize,
+    /// Console sockets (`{"t":"console"}`): the pages' topics, not the lidar's.
+    console: usize,
+    /// The last console socket went at this time.
+    console_idle: Option<Instant>,
     /// The last attached socket went at this time.
     idle_since: Option<Instant>,
     /// Each camera: how many attached sockets ask for it, and when the last stopped.
@@ -354,6 +380,9 @@ struct Asks {
 pub struct Wants {
     /// The voxels, the lidar and the info pages' topics.
     pub attached: bool,
+    /// The info pages' topics (an attached or a console socket): `attached` false and this
+    /// true is a console alone: no lidar, no voxels.
+    pub pages: bool,
     /// These cameras.
     pub cameras: BTreeSet<String>,
 }
@@ -363,8 +392,10 @@ impl Asks {
         let fresh = |since: Option<Instant>| {
             since.is_some_and(|t| now.saturating_duration_since(t) < LINGER)
         };
+        let attached = self.attached > 0 || fresh(self.idle_since);
         Wants {
-            attached: self.attached > 0 || fresh(self.idle_since),
+            attached,
+            pages: attached || self.console > 0 || fresh(self.console_idle),
             cameras: self
                 .cameras
                 .iter()
@@ -492,9 +523,11 @@ impl Views {
 
     /// An attached frame out: kept by `key` (none: not kept, a log), and to every attached socket.
     fn to_attached(&self, frame: &Frame, key: Option<String>, camera: Option<String>) {
+        let console = matches!(frame, Frame::Update(u) if is_console(u));
         let out = Out {
             wire: frame.to_wire(),
             camera,
+            console,
         };
         if let Some(key) = key {
             self.attached_latest
@@ -680,6 +713,22 @@ impl Door {
             cameras: Vec::new(),
             latest: Arc::clone(&self.attached_latest),
             attached: self.attached.clone(),
+            console_only: false,
+        }
+    }
+
+    /// A console socket (`{"t":"console"}`): the console's lines only; it keeps the info
+    /// pages' topics, never the lidar's or the voxels'.
+    #[must_use]
+    pub fn console(&self) -> Attachment {
+        let mut asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
+        asks.console += 1;
+        Attachment {
+            asks: Arc::clone(&self.asks),
+            cameras: Vec::new(),
+            latest: Arc::clone(&self.attached_latest),
+            attached: self.attached.clone(),
+            console_only: true,
         }
     }
 
@@ -701,6 +750,8 @@ pub struct Attachment {
     cameras: Vec<String>,
     latest: Arc<Mutex<BTreeMap<String, Out>>>,
     attached: broadcast::Sender<Out>,
+    /// A console socket: only [`Out::console`] lines, no cameras.
+    console_only: bool,
 }
 
 impl Attachment {
@@ -719,6 +770,9 @@ impl Attachment {
     /// Whether this socket takes `out` (a camera it didn't ask for: no).
     #[must_use]
     pub fn wants(&self, out: &Out) -> bool {
+        if self.console_only {
+            return out.console;
+        }
         out.camera.as_ref().is_none_or(|c| self.cameras.contains(c))
     }
 
@@ -741,6 +795,13 @@ impl Drop for Attachment {
         let mut asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
         for c in &self.cameras {
             asks.camera(c, false, now);
+        }
+        if self.console_only {
+            asks.console = asks.console.saturating_sub(1);
+            if asks.console == 0 {
+                asks.console_idle = Some(now);
+            }
+            return;
         }
         asks.attached = asks.attached.saturating_sub(1);
         if asks.attached == 0 {
@@ -1111,6 +1172,66 @@ mod tests {
         assert!(v
             .hear(Heard::Page(cubes), t0 + Duration::from_secs(1))
             .is_none());
+    }
+
+    /// The page's console (step 5): its lines only, and it keeps the pages' topics, not
+    /// the lidar's.
+    #[test]
+    fn views_a_console_gets_its_lines_and_never_the_lidar() {
+        use world_view::{feed::Level, plots::Signal};
+        let mut v = Views::new();
+        let door = v.door();
+        let t0 = Instant::now();
+        let console = door.console();
+        assert_eq!(
+            v.wants(t0),
+            Wants {
+                attached: false,
+                pages: true,
+                cameras: BTreeSet::new()
+            },
+            "the pages' topics, no lidar"
+        );
+        let (_, mut rx) = console.open();
+        v.hear(global(0.0, 0.0, 0.0), t0);
+        v.hear(
+            Heard::Lidar {
+                points: vec![[1.0, 0.0, 0.5]],
+                stamp: 1.0,
+            },
+            t0,
+        );
+        v.hear(Heard::Page(Update::Sample(Signal::EkfSpeed, 1.0)), t0);
+        v.hear(Heard::Page(Update::Gate("OPEN".into())), t0);
+        v.hear(Heard::Page(Update::Log(Level::Warn, "kerb".into())), t0);
+        v.tick(t0);
+        let got: Vec<Out> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|o| console.wants(o))
+            .collect();
+        let words: Vec<String> = got
+            .iter()
+            .map(|o| match &o.wire {
+                Wire::Text(t) => t.clone(),
+                Wire::Binary(_) => "binary".into(),
+            })
+            .collect();
+        assert_eq!(words.len(), 2, "the gate and the log: {words:?}");
+        assert!(words[0].contains("Gate") && words[1].contains("kerb"));
+        // Gone: the pages linger, then go.
+        drop(console);
+        assert!(v.wants(t0 + Duration::from_secs(1)).pages);
+        assert_eq!(v.wants(t0 + LINGER * 2), Wants::default());
+    }
+
+    #[test]
+    fn console_lines_are_the_states_and_locks() {
+        use world_view::{feed::Level, plots::Signal};
+        let json = |u: Update| serde_json::to_value(u).expect("json");
+        assert!(is_console(&json(Update::Log(Level::Info, "x".into()))));
+        assert!(is_console(&json(Update::Watchdog("HOLD".into()))));
+        assert!(is_console(&json(Update::Driving("keyboard (90)".into()))));
+        assert!(!is_console(&json(Update::Sample(Signal::EkfSpeed, 1.0))));
+        assert!(!is_console(&json(Update::Ghost(None))));
     }
 
     #[test]

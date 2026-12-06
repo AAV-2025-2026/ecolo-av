@@ -666,6 +666,10 @@ pub enum Ask {
     Attach,
     /// `{"t":"detach"}`: stop them (closing the socket does the same).
     Detach,
+    /// `{"t":"console"}`: only the console's lines (the logs, the states, the gate, the
+    /// watchdog, who drives, the stop zone), for the page's console (the screens in the
+    /// browser, step 5): no lidar, no voxels, no cameras. `detach` stops them too.
+    Console,
     /// `{"t":"cameras","list":["front_left"]}`: which cameras to send; `[]`: none.
     Cameras {
         /// Their names.
@@ -685,7 +689,7 @@ impl Ask {
     ///
     /// # Errors
     ///
-    /// [`WireError::Json`] for anything that isn't one of the three.
+    /// [`WireError::Json`] for anything that isn't one of the four.
     pub fn from_text(text: &str) -> Result<Self, WireError> {
         let ask: Self = serde_json::from_str(text).map_err(|e| WireError::Json(e.to_string()))?;
         Ok(match ask {
@@ -1031,6 +1035,7 @@ mod tests {
     fn the_browsers_messages_are_the_designs() {
         assert_eq!(Ask::Attach.to_text(), r#"{"t":"attach"}"#);
         assert_eq!(Ask::Detach.to_text(), r#"{"t":"detach"}"#);
+        assert_eq!(Ask::Console.to_text(), r#"{"t":"console"}"#);
         let cameras = Ask::Cameras {
             list: vec!["front_left".into(), "front_right".into()],
         };
@@ -1038,7 +1043,7 @@ mod tests {
             cameras.to_text(),
             r#"{"t":"cameras","list":["front_left","front_right"]}"#
         );
-        for ask in [Ask::Attach, Ask::Detach, cameras] {
+        for ask in [Ask::Attach, Ask::Detach, Ask::Console, cameras] {
             assert_eq!(Ask::from_text(&ask.to_text()), Ok(ask));
         }
         // A name that could reach outside the camera's topic is dropped; each once; at most 8.
