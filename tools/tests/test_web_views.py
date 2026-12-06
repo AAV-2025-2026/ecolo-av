@@ -177,7 +177,8 @@ def test_the_views_can_switch_cars_themselves():
     feed = (APP / 'src' / 'ws_feed.rs').read_text()
     assert '"ride"' in feed and '"car"' in feed, 'the views take both messages'
     main = (APP / 'src' / 'main.rs').read_text()
-    assert 'list_cars = true' in main and '"aavCars"' in main
+    # The world lists them (its Ride with); since step 5 the debug view and the map don't.
+    assert 'list_cars = panel.draws_world()' in main and '"aavCars"' in main
     page = (ROOT / 'ros' / 'hud' / 'aav_hud' / 'crates' / 'web-app' / 'web' / 'index.html')
     assert 'pickedCar' in page.read_text(), "the page's picker follows the views' pick"
     # The live check: a pick from inside, followed, or a FAIL.
@@ -206,6 +207,9 @@ def test_the_browser_checks_verdict():
     assert web_views_check.verdict({**ok, 'fps': 12.0}, None, 30)
     assert web_views_check.verdict({**ok, 'unexpected': ['boom']}, None, 0)
     assert 'never started' in web_views_check.verdict({'status': 'x'}, None, 0)[0]
+    # One window (the screens in the browser, step 5): the app must say it draws that one.
+    assert web_views_check.verdict({**ok, 'panel': 'debug'}, None, 0, 'debug') == []
+    assert 'not map' in web_views_check.verdict({**ok, 'panel': 'debug'}, None, 0, 'map')[0]
     # A page with no car feed says so in its console: expected, not a fault.
     assert web_views_check.EXPECTED.search('ewebsock: WebSocket connection to ws://x failed')
     assert not web_views_check.EXPECTED.search('panicked at src/main.rs')

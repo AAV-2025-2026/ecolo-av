@@ -15,12 +15,14 @@ code is 1 on a FAIL (docs/designs/2026-12-05_screens-in-the-browser.md, step 1).
   pixi run web-views-check --serve --assets maps/campus --hash 'orbit=30' --screenshot a.png
   pixi run web-views-check --serve --assets maps/campus --only-serve --port 8790   for Safari
   pixi run web-views-check --url http://127.0.0.1:8790/views/ --switch-car   (twin-demo running)
+  pixi run web-views-check --serve --assets maps/campus --panel debug   one window alone
 
 --expect webgpu|webgl2: FAIL unless the loader picked that one. --gl forces a build
 (?gl=). --seconds N: how long to watch after it starts (default 15; 40 for the app's own
 30 s mean). --min-fps N: FAIL below it (default 0: only reported). --screenshot FILE: the
 page, never the desktop. --angle metal (a Mac, the default there) or swiftshader (no GPU).
---switch-car (a page with two cars or more, `twin-demo`): the views opened alone pick
+--panel world|debug|map|all: one window (the screens in the browser, step 5: ?panel=); FAIL
+unless the app draws that one. --switch-car (a page with two cars or more, `twin-demo`): the views opened alone pick
 another car themselves (the view panel's Ride with, by its message); FAIL unless they then
 follow it (Ben, 5 Dec: "We lost the ability to actually switch cars").
 
@@ -72,12 +74,14 @@ BROKEN_WEBGPU = ('if (navigator.gpu) navigator.gpu.requestAdapter = async () => 
                  'features: new Set(), limits: {}, info: {}});')
 
 
-def verdict(result, expect, min_fps):
+def verdict(result, expect, min_fps, panel=None):
     """Return the fails in one run's result, in plain words (no browser: tested)."""
     fails = []
     if not result.get('started'):
         fails.append(f'never started: {result.get("status", "")}')
         return fails
+    if panel and result.get('panel') != panel:
+        fails.append(f'the app draws panel {result.get("panel")}, not {panel}')
     if expect and result.get('gl') != expect:
         fails.append(f'the loader picked {result.get("gl")}, not {expect}')
     if result.get('unexpected'):
@@ -164,6 +168,8 @@ def run(args):
     from playwright.sync_api import sync_playwright
 
     url = args.url
+    if args.panel:
+        url += ('&' if '?' in url else '?') + 'panel=' + args.panel
     if args.gl:
         url += ('&' if '?' in url else '?') + 'gl=' + args.gl
     if args.hash:
@@ -208,6 +214,7 @@ def run(args):
             time.sleep(0.25)
         result['status'] = read_page(page, 'document.getElementById("status").textContent')
         result['why'] = read_page(page, 'window.aavWhy || ""')
+        result['panel'] = read_page(page, 'window.aavPanel || null')
         samples = []
         if result['started']:
             end = time.monotonic() + args.seconds
@@ -264,6 +271,8 @@ def main():
     parser.add_argument('--hash', default='',
                         help='after the address: #sun=2026-06-21T12:00&orbit=30&season=none')
     parser.add_argument('--gl', choices=('webgpu', 'webgl2'), help='force a build (?gl=)')
+    parser.add_argument('--panel', choices=('world', 'debug', 'map', 'all'),
+                        help='one window (?panel=); FAIL unless the app draws it')
     parser.add_argument('--expect', choices=('webgpu', 'webgl2'))
     parser.add_argument('--no-webgpu', action='store_true', help='a browser without WebGPU')
     parser.add_argument('--broken-webgpu', action='store_true',
@@ -299,12 +308,14 @@ def main():
             except KeyboardInterrupt:
                 return
     result = run(args)
-    fails = verdict(result, args.expect, args.min_fps)
+    fails = verdict(result, args.expect, args.min_fps, args.panel)
     if args.json:
         print(json.dumps({**result, 'fails': fails}, indent=1))
     else:
         print(f'web-views-check: {result["url"]}')
         print(f'  secure page {result.get("secure")}, navigator.gpu {result.get("navigator_gpu")}')
+        if args.panel:
+            print(f'  panel {result.get("panel")}')
         print(f'  build {result.get("gl") or "-"}, sky {result.get("sky") or "-"}, '
               f'{result.get("fps", 0.0):.1f} fps'
               + (f', p95 {result["p95_ms"]:.1f} ms' if result.get('p95_ms') else ''))
