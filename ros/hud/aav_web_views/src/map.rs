@@ -365,9 +365,17 @@ fn marks(
     map_marks::scale(&painter, rect, px_per_m, f64::from(size.x) * 0.3);
     let mut look = now.look;
     egui::Area::new(egui::Id::new("map look"))
-        .fixed_pos(min + egui::vec2(6.0, 32.0))
+        .fixed_pos(min + egui::vec2(6.0, 38.0))
         .show(ctx, |ui| {
-            ui.horizontal(|ui| map_marks::look_buttons(ui, &mut look));
+            // On a dark backing: the buttons not picked were grey on the map's grey
+            // buildings, hard to read (6 Dec).
+            egui::Frame::new()
+                .fill(egui::Color32::from_black_alpha(190))
+                .corner_radius(4.0)
+                .inner_margin(4.0)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| map_marks::look_buttons(ui, &mut look));
+                });
         });
     if look != now.look {
         now.look = look;

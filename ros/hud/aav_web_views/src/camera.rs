@@ -132,19 +132,26 @@ pub fn fly(
     }
 }
 
-/// The panel: ride with a car or fly; the time of day.
+/// A window narrower than this (logical px) opens with the view panel folded: in the
+/// Views tab's small WORLD it covered a quarter of the scene (6 Dec).
+const FOLDED_BELOW: f32 = 900.0;
+
+/// The panel: ride with a car or fly; the time of day. Open in a wide window, folded to
+/// its title in a narrow one (a click opens it).
 pub fn panel(
     mut contexts: EguiContexts,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     model: Res<Model>,
     switch: NonSend<AttachSwitch>,
     mut choice: ResMut<CameraChoice>,
     mut sun: ResMut<overlay::SunChoice>,
 ) -> Result {
+    let wide = windows.single().map_or(true, |w| w.width() >= FOLDED_BELOW);
     let ctx = contexts.ctx_mut()?;
     egui::Window::new("view")
         .anchor(egui::Align2::LEFT_TOP, [8.0, 36.0])
         .resizable(false)
-        .default_open(true)
+        .default_open(wide)
         .show(ctx, |ui| {
             // Ride with: the cars aav_web lists, and Free fly.
             let picked = switch.0.borrow().car().map(str::to_owned);
