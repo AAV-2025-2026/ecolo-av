@@ -846,7 +846,9 @@ def off_pavement(points, grid, step=0.25, half=0.0):
     for a, b in zip(points, points[1:]):
         length = math.dist(a, b)
         n = max(1, int(length / step))
-        nx, ny = ((a[1] - b[1]) / length * half, (b[0] - a[0]) / length * half) if length else (0, 0)
+        nx, ny = (0.0, 0.0)
+        if length:
+            nx, ny = (a[1] - b[1]) / length * half, (b[0] - a[0]) / length * half
         for i in range(n):
             p0 = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
             p1 = (a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n)
@@ -2224,7 +2226,7 @@ def build_world(args):
         '# across the lanes that stop, m; the way the traffic drives, rad), for the\n'
         '# behaviour planner (map_stops). sides: the drivable roads with no paint (service\n'
         "# roads, lot aisles, driveways), only so the painted roads' edge lines break\n"
-        '# across their mouths (camera_core::paint). stalls: the lots\' stall lines, each\n'
+        "# across their mouths (camera_core::paint). stalls: the lots' stall lines, each\n"
         '# [x0, y0, x1, y1] (m). (c) OpenStreetMap contributors, ODbL.\n'
         + yaml.safe_dump({'roads': lanes, 'stops': lane_stops(stops), 'sides': sides,
                           'stalls': [[round(v, 2) for v in (*a, *b)] for a, b in stalls]},
