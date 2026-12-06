@@ -4,7 +4,7 @@
 //!
 //! | Panel | Draws | Streamed layers | Whole files |
 //! |---|---|---|---|
-//! | [`Panel::World`] | the campus, the cars, the plan, the sky | `scene` | `campus.sdf` and what it names, `lanes.yaml` (the paint) |
+//! | [`Panel::World`] | the campus, the cars, the plan, the sky, the things | `scene`; `cells` (never drawn: the things' test, as DEBUG's, 6 Dec) | `campus.sdf` and what it names, `lanes.yaml` (the paint) |
 //! | [`Panel::Debug`] | the map's cells (blue cubes), the road, the lanes, what moves | `cells`, `lanes` | `lanes.yaml` (the paint, the lane centres) |
 //! | [`Panel::Map`] | the coarse map, the lanes, the buildings, the cars | `coarse`, `objects`, `lanes` | none |
 //! | [`Panel::All`] | the three on one canvas (today's) | every one the views draw | every one |
@@ -83,7 +83,9 @@ impl Panel {
     pub fn layers(self) -> BTreeSet<Layer> {
         let mut layers = BTreeSet::new();
         if self.draws_world() {
-            layers.insert(Layer::Scene);
+            // The cells too, never drawn here: a thing the map explains (a wall's
+            // cluster) isn't drawn as a thing, as in DEBUG.
+            layers.extend([Layer::Scene, Layer::Cells]);
         }
         if self.draws_debug() {
             layers.extend([Layer::Cells, Layer::Lanes]);
@@ -113,10 +115,11 @@ impl Panel {
         self.draws_debug() || self.draws_map()
     }
 
-    /// Whether it wants the static cells (the debug view's blue cubes).
+    /// Whether it wants the static cells: the debug view's blue cubes; the world's test
+    /// of which things are the map's.
     #[must_use]
     pub fn wants_cells(self) -> bool {
-        self.draws_debug()
+        self.draws_debug() || self.draws_world()
     }
 
     /// Whether it wants the coarse chunks and their buildings near the car (the map).
@@ -179,8 +182,8 @@ mod tests {
     fn each_panel_streams_only_what_it_draws() {
         assert_eq!(
             Panel::World.layers(),
-            BTreeSet::from([Layer::Scene]),
-            "the world: the scene alone"
+            BTreeSet::from([Layer::Scene, Layer::Cells]),
+            "the world: the scene, and the cells for the things"
         );
         assert_eq!(
             Panel::Debug.layers(),
@@ -208,7 +211,8 @@ mod tests {
         assert!(Panel::World.wants_scene() && Panel::All.wants_scene());
         assert!(!Panel::Debug.wants_scene() && !Panel::Map.wants_scene());
         assert!(!Panel::Map.wants_paint());
-        assert!(Panel::Debug.wants_cells() && !Panel::World.wants_cells());
+        assert!(Panel::Debug.wants_cells() && Panel::World.wants_cells());
+        assert!(!Panel::Map.wants_cells());
         assert!(Panel::Map.wants_coarse() && !Panel::Debug.wants_coarse());
         assert!(!Panel::World.wants_lanes());
     }

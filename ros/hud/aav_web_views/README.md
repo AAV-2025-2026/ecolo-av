@@ -109,7 +109,7 @@ Views tab runs one instance a window ([aav_hud](../aav_hud/README.md)), and any 
 
 | `?panel=` | Draws | Fetches | Also |
 |---|---|---|---|
-| `world` | the campus, the cars, the plan, the sky; the view panel | `scene` chunks, `campus.sdf` and its pictures, `lanes.yaml` | says its eye on `BroadcastChannel("aav-views-eye")` each frame |
+| `world` | the campus, the cars, the plan, the sky, the things (6 Dec); the view panel | `scene` chunks, `campus.sdf` and its pictures, `lanes.yaml`; `cells` (never drawn: which things are the map's) | says its eye on `BroadcastChannel("aav-views-eye")` each frame |
 | `debug` | the cubes, the road, what moves; ATTACH (folded) and the cameras' pictures | `cells` and `lanes` chunks, `lanes.yaml` | follows the world's eye while it is fresh, else rides with the car |
 | `map` | the map, the lanes, the buildings, the cars | `coarse`, `objects`, `lanes` chunks | 30 frames a second (`#fps=N` changes any window's) |
 | `all` (none) | the three on one canvas, as below | everything | |
@@ -136,6 +136,7 @@ Bevy's shaders untouched.
 |---|---|
 | `src/main.rs` | the Bevy app: three cameras on three viewports, or one on the whole canvas (`?panel=`, world-view's `Panel`); draws `world_view::view::ViewModel` (the logic, tested there); a demo orbit while no car is heard |
 | `src/camera.rs` | the **view** panel (egui, top left): **Ride with** (every car of `/api/cars`, or Free fly), **Time of day** (a slider and **Now**: `#sun=` in the address); the free camera's keys, drag and wheel (`camera_core::follow::FreeFly`); the spring's on or off |
+| `src/things.rs` | the things in WORLD: their look by kind and size (`Look`), which are drawn (`to_draw`), placed each frame; tested |
 | `src/cubes.rs` | the CUBES view: the map's cells (one mesh a chunk), the lidar's cubes the map doesn't explain (orange wireframes, one mesh), the things, the road (the paint, the lane centres and their chevrons); `aavCubes` for the checks |
 | `src/map.rs` | the MAP view's look (`world_view::map_look`, tested there): its camera, flat or tilted 50 degrees, north or car up; the buildings as one mesh of blocks; the car's arrow and ring; the north arrow, the scale bar and the 2D / 2.5D, north up / car up buttons (`world_view::map_marks`, egui) |
 | `src/see_through.wesl` | the blocks' material: Ben's circle, a block's pixels in front of the car within 40 px of it dithered away (one in four kept) |
@@ -158,7 +159,7 @@ Bevy's shaders untouched.
 
 | View | Shows |
 |---|---|
-| WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season, the stop signs), each car a solid body (the one followed light grey, the others in their colours), the plan (green); a chase camera on a spring, or free fly. Key I: the lidar's points and the words |
+| WORLD | the campus as Ravensim draws it (pictures, trees, grass, the season, the stop signs), each car a solid body (the one followed light grey, the others in their colours), the plan (green); the things the car's `/world/things` lists, from the same frame as DEBUG's boxes, each a simple solid where it is (a person a capsule, a cone a cone, a vehicle a plain body, anything else a post or a block; none on a car already drawn, none the map's cells explain: `src/things.rs`); a chase camera on a spring, or free fly. Key I: the lidar's points and the words |
 | CUBES | the world view's camera, every frame: the map's cubes blue (lighter higher), what the map doesn't explain orange wireframes, the things, the road's lines and paint, the plan, every car's wire box. Key L: from above the car, its way up |
 | ATTACH (a panel, bottom left) | ATTACH / DETACH, and a box for each camera (`front_left`, `front_right`, `rear`): attached, the lidar (20,000 points at most, 5 a second), the voxels, the cameras ticked (320 px pictures in the world view's top left, 5 a second at most: a real car's once a second) and the info pages' rows (counted on the status line; drawn in step 5). `#attach&cameras=front_left` opens attached |
 | MAP | the coarse chunks' saved map, the lanes, the buildings, the car (a blue arrow in a white ring), a north arrow and a scale bar; the other virtual cars, a smaller arrow each in its colour. **2D** (the default): north up, 300 m. **2.5D** (the button, or `#map=2.5d`): tilted 50 degrees, 200 m, the buildings as blocks half their height; a block in front of the car is see-through in a 40 px circle round it. **Car up** turns the map and the north arrow with the car |

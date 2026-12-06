@@ -55,6 +55,7 @@ mod map;
 mod overlay;
 mod scene;
 mod share;
+mod things;
 mod ws_feed;
 
 use bevy::{
@@ -278,6 +279,7 @@ fn main() {
         }))
         .init_resource::<Drawn>()
         .init_resource::<Bodies>()
+        .init_resource::<things::Drawn>()
         .init_gizmo_group::<CarGizmos>()
         .init_resource::<camera::CameraChoice>()
         .add_plugins(overlay::OverlayPlugin)
@@ -293,6 +295,7 @@ fn main() {
                     info_layers,
                     draw_lines,
                     sync_bodies,
+                    sync_things,
                     sync_lidar,
                     show_cameras,
                     sync_chunks,
@@ -1022,6 +1025,45 @@ fn sync_bodies(
             .id();
         bodies.by_name.insert(name, e);
     }
+}
+
+/// The things in the world view (Ben, 6 Dec: the sim's people and cones were boxes in
+/// DEBUG only): the same `things` list as DEBUG's boxes, each a simple solid
+/// ([`things`]), none on a car already drawn, none the map's cells explain.
+fn sync_things(
+    mut commands: Commands,
+    model: Res<Model>,
+    time: Res<Time<Real>>,
+    mut drawn: ResMut<things::Drawn>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut placed: Query<&mut Transform>,
+) {
+    let m = &model.0;
+    let cars: Vec<[f64; 2]> = m
+        .others
+        .iter()
+        .map(|o| [o.x, o.y])
+        .chain(m.car_now(time.elapsed_secs_f64()).map(|c| [c.x, c.y]))
+        .collect();
+    let list = things::to_draw(&m.things, &cars, |t| {
+        let (x, y) = (t.x as f32, t.y as f32);
+        [0.5, 1.5, 2.5]
+            .into_iter()
+            .any(|z| m.cells.explains([x, y, z]))
+    });
+    things::sync(
+        &mut commands,
+        &mut drawn,
+        &list,
+        things::Place {
+            turn: TURN,
+            layer: MODEL,
+        },
+        &mut meshes,
+        &mut materials,
+        &mut placed,
+    );
 }
 
 /// A chunk's grey levels as the map's colours: free (the roads) light, taken dark,
