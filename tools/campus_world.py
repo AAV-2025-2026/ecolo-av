@@ -833,15 +833,25 @@ def add_kerb(meshes, solids, points, verge=None, surface_at=None):
     return length
 
 
-def off_pavement(points, grid, step=1.0):
-    """Return the parts of a line that aren't over pavement: a path doesn't float over a road."""
+def off_pavement(points, grid, step=0.25, half=0.0):
+    """
+    Return the parts of a line that aren't over pavement: a path doesn't float over a road.
+
+    half: the half width of the strip the line becomes. A piece is kept only where its
+    middle and both its sides are off the pavement, so a strip crossing a road at a
+    slant stops at the kerb, with no corner lying on the road (6 Dec: the rail's and the
+    paths' ends poked onto the roads they cross).
+    """
     parts, current = [], []
     for a, b in zip(points, points[1:]):
-        for i in range(max(1, int(math.dist(a, b) / step))):
-            n = max(1, int(math.dist(a, b) / step))
+        length = math.dist(a, b)
+        n = max(1, int(length / step))
+        nx, ny = ((a[1] - b[1]) / length * half, (b[0] - a[0]) / length * half) if length else (0, 0)
+        for i in range(n):
             p0 = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
             p1 = (a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n)
-            if grid.is_free((p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0):
+            mid = ((p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0)
+            if any(grid.is_free(mid[0] + nx * k, mid[1] + ny * k) for k in (-1, 0, 1)):
                 if len(current) >= 2:
                     parts.append(current)
                 current = []
@@ -1581,12 +1591,12 @@ def build(campus, box, looks=None):
         if below_ground(tags) or not any(in_box(p, box) for p in line.points):
             continue
         if tags.get('highway') in PATHS:
-            for part in off_pavement(line.points, grid_of_pavement):
+            for part in off_pavement(line.points, grid_of_pavement, half=PATH_WIDTH / 2):
                 for shape in strip_quads(straighten(part), PATH_WIDTH):
                     meshes['path'].flat(shape, PATH_Z, tile=4.0)
             report['paths'] += 1
         elif tags.get('railway') == 'light_rail':
-            for part in off_pavement(line.points, grid_of_pavement):
+            for part in off_pavement(line.points, grid_of_pavement, half=2.0):
                 for shape in strip_quads(straighten(part), 4.0):
                     meshes['rail'].flat(shape, PATH_Z, tile=4.0)
         elif tags.get('natural') == 'tree_row':

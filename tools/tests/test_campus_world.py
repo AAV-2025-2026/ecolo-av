@@ -522,3 +522,15 @@ def test_a_lots_aisles_are_the_lot_not_darker_road(tmp_path):
     inside_lot = (road[:, 0] > 1) & (road[:, 0] < 9) & (road[:, 1] > 1) & (road[:, 1] < 9)
     assert not inside_lot.any()
     assert len(road) > 0                                 # way 11, outside the lot, stays
+
+
+def test_a_wide_strip_crossing_a_road_at_a_slant_stops_with_no_corner_on_it():
+    # A road from x = 0 to 10; a 4 m strip crossing it at 45 degrees.
+    grid = c.Grid((-30.0, -30.0, 40.0, 40.0))
+    grid.fill([(0.0, -30.0), (10.0, -30.0), (10.0, 40.0), (0.0, 40.0), (0.0, -30.0)], 1)
+    parts = c.off_pavement([(-15.0, -15.0), (25.0, 25.0)], grid, half=2.0)
+    assert len(parts) == 2
+    for part in parts:
+        for shape in c.strip_quads(part, 4.0, corners=False):
+            for x, y in shape:
+                assert not grid.is_free(x, y) or x in (0.0, 10.0), (x, y)
