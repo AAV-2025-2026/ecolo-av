@@ -2,7 +2,8 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed; revised 4 Dec after its review; R6, R10 and M12 settled 5 Dec (step 1);
-  R1, R2, R7, R8, R9 and R14 settled 5 Dec (step 2); R3, R4, R13, M7 and R10 settled 5 Dec (step 3)
+  R1, R2, R7, R8, R9 and R14 settled 5 Dec (step 2); R3, R4, R13, M7 and R10 settled 5 Dec (step 3);
+  section 4 revised 6 Dec (Ben: three windows as separate components; step 5 revised, DEVELOPER now step 5b)
   ([2026-12-05_screens-in-the-browser_review.md](2026-12-05_screens-in-the-browser_review.md))
 * **Date:** 2026-12-05
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (twin step 8, the views in a browser),
@@ -338,17 +339,52 @@ Browsers give `navigator.gpu` only to a **secure context**: HTTPS, or `localhost
 
 The desktop's look does not change: `sim_cameras` draws the Atmosphere only when given `sun_time:=`.
 
-### 4. One app, not several
+### 4. One app, run as separate components (revised 6 Dec)
 
-| | One app, four screens | One bundle per screen |
-|---|---|---|
-| Bevy, wgpu, egui (most of the size) | downloaded once | downloaded again per screen |
-| Over the car's WiFi | one download, then cached | 4 × the engine |
-| Switching screens | no page load (a Bevy `State` change) | a new page load |
-| Shared car selector, chunk cache | one copy | four |
+Ben, 5-6 Dec: "a full web version with the 3 windows provided by 3 web assembly components
+then a console to show what's going on"; "we need the graphics in one screen and the cubes
+in another and the map in another, so can we not stream the correct information"; "they
+are just components so I can swap them in, like maybe we just want the rendering screen
+full screen later or the debug screen".
 
-**Decided: one app.** wasm can't share Bevy between bundles. **Lazy loading is of data, not
-code:** a screen fetches its chunks, street tiles or ladder state only when opened.
+**Decided: one wasm file, several instances.** The page runs the same app once per
+window, each in its own `<iframe>` and canvas, each told its job by `?panel=`:
+
+```text
+  Views tab (the page's red bar picks the car for all five)
+  ┌──────────────────────────────┬──────────────────┐
+  │ WORLD   /views/?panel=world  │ DEBUG  ?panel=debug│
+  │ the campus, the cars, the     │ blue cubes, lanes │
+  │ plan, the sky                 ├──────────────────┤
+  │                               │ MAP    ?panel=map │
+  ├───────────────┬───────────────┴──────────────────┤
+  │ CONSOLE (HTML) │ INPUTS GRAPH (HTML canvas)       │
+  └───────────────┴──────────────────────────────────┘
+  each: ⤢ full screen · ↗ alone (/views/?panel=world&car=61#sun=12:00)
+```
+
+| `panel=` | Draws | Streams (section 9) | Socket |
+|---|---|---|---|
+| `world` | the campus (scene), the cars, the plan, the sky, the view panel | `scene`; `campus.sdf`, `lanes.yaml` (paint), its pictures | selected frames |
+| `debug` | the map's cells (blue cubes), the road's lines and paint, the lanes, the plan, what moves (orange), the things; ATTACH and the cameras | `cells`, `lanes`; `lanes.yaml` | selected; attached when ATTACH is on |
+| `map` | the coarse map, the lanes, the buildings, the cars | `coarse`, `objects`, `lanes` | selected frames |
+| `all` | today's one canvas with three viewports | every layer | as today |
+
+| Why separate | |
+|---|---|
+| swap and resize | each window is its own element: full screen, alone in a tab, or left out |
+| stream only what it draws | a map alone never fetches the 41 MB scene layer |
+| one fails alone | a GPU error in one window doesn't take the others |
+
+| What it costs | Kept small by |
+|---|---|
+| the wasm compiled 3 times, 3 copies of Bevy's memory, 3 GPU devices | the file is downloaded once: hashed, `immutable` (the browser's cache serves the other two) |
+| 3 sockets to `aav_web` | the selected frames are about 8-19 kB/s each; only one attaches |
+| the same camera in WORLD and DEBUG | WORLD sends its eye on a `BroadcastChannel` (same origin only); DEBUG and MAP follow it while it is fresh, else follow the car themselves |
+
+Measured in step 5 (memory, fps, bytes, first picture: 3 instances against one).
+**Lazy loading is of data, not code:** each instance fetches only its own layers.
+`panel=all` stays, unchanged, for comparison and as a fallback.
 
 **Size control:**
 
@@ -395,7 +431,7 @@ without reloading.
 
 **A car's id (R1, settled 5 Dec):** a domain alone can't name a relayed car (two laptops
 may both run 61, and the Orin joins neither). So every place that names a car (`?car=`,
-`postMessage`, `/ws/car/<id>`, `/api/snapshot?car=`, step 5's `/api/car/<id>/...`) takes an id:
+`postMessage`, `/ws/car/<id>`, `/api/snapshot?car=`, step 5b's `/api/car/<id>/...`) takes an id:
 
 | Car | Id | Example |
 |---|---|---|
@@ -503,7 +539,7 @@ claiming domain 42 or kind real is refused; a car goes 5 s after its last frame.
 | `WS /ws/views` | today's frames, own domain; kept until the app moves to `/ws/car/<id>`, then removed | 4 |
 | `GET /api/maps` | `[{"map":"campus","rev":"1733300000-48213","layers":["fine","coarse","ndt","lanes","stops","objects","scene"]}]` | 3 |
 | `GET /maps/<map>/chunks/<layer>/<i>_<j>.<ext>?rev=<rev>` | a chunk file; `immutable` (the `rev` changes the address) | 3 |
-| `POST /api/car/<id>/goal`, `/estop`, `/cancel` | DEVELOPER's commands: virtual cars, `--developer` only | 5 |
+| `POST /api/car/<id>/goal`, `/estop`, `/cancel` | DEVELOPER's commands: virtual cars, `--developer` only | 5b |
 | `/api/edit/...` | the editor (section 10) | 7 |
 | `GET /tiles/<z>/<x>/<y>.json` | street lines for EDITOR's background, from `--streets FILE.pmtiles` | 7 |
 | `GET /api/ladder`, `POST /api/ladder/run`, `/stop` | TESTS (step 9) | 9 |
@@ -610,7 +646,7 @@ first, then `car` and `pose` frames as above, each with a `"domain"` field.
   and e-stop publishers and the cancel client; `check()` refuses it on 42.
 * **The rule changes (R14, settled 5 Dec), and says so:**
 
-| | Today (`dev_window`'s `may_command`) | From step 5 (`guard::may_command`) |
+| | Today (`dev_window`'s `may_command`) | From step 5b (`guard::may_command`) |
 |---|---|---|
 | asks | `--developer`, and the car's ROS on this computer | `--developer`, **and** a virtual car (never 42), **and** every part in `/system/parts` SIM |
 | where the writers live | the developer window's own node | a `Plan::developer` context, made only with `--developer`; on `aav_web`'s own domain a node `web_developer` in its own context, with the same plan's writers |
@@ -1515,7 +1551,34 @@ points; 5 Hz; the last detach drops the subscription after 5 s; an unknown messa
 Measure section 11's Orin and WiFi rows.
 **Proves:** CUJ 1's sensors. **Check:** CUJ 1 (lidar, cameras) on the Orin; a hidden tab's WiFi.
 
-### Step 5: DEVELOPER in the browser (switch `aav_web --developer`, off)
+### Step 5 (revised 6 Dec): components (switch: the Views tab's layout, `?layout=`; `panel=all` keeps today's)
+
+Section 4's shape: one wasm file, an instance a window, each streaming only its own layers;
+a console and an inputs graph beside them; the page's car picker drives all five.
+
+| File | Change |
+|---|---|
+| `ros/hud/aav_dev_window/crates/world-view/src/panel.rs` (new, no Bevy) | `Panel` (`All`, `World`, `Debug`, `Map`): read from `?panel=`; which stream layers and which whole files each wants; the layer its loading screen waits for |
+| `ros/hud/aav_dev_window/crates/world-view/src/view.rs` | `ViewModel::panel`; `wanted()` and `wanted_streamed()` ask only the panel's files; the loading progress counts the panel's own layer |
+| `ros/hud/aav_web_views/src/main.rs` | one camera on the whole canvas for `world`, `debug`, `map`; the plugins and panels each one needs |
+| `ros/hud/aav_web_views/src/share.rs` (new) | the world's eye on a `BroadcastChannel` (`aav-views-eye`); DEBUG and MAP follow it while fresh (0.5 s), else the car |
+| `ros/hud/aav_web_views/index.html` | the panel's own label and loading words |
+| `ros/hud/aav_hud/crates/views-wire/src/lib.rs` | `Ask::Console`: the console's lines only |
+| `ros/hud/aav_hud/crates/web-app/src/views.rs`, `main.rs`, `views_ros.rs` | a console socket counts for the info pages' topics, not the lidar's; it gets only the console's kinds (logs, states, the gate, the watchdog, who drives, the stop zone) |
+| `ros/hud/aav_hud/crates/web-app/web/index.html` | the Views tab: three iframes, the console, the inputs graph; a layout picker; ⤢ full screen and ↗ alone on each; the picker's car sent to every frame; the Car tab's graph beside its table |
+| `tools/web_views_check.py` | `--panel world|debug|map|all`; `--page` (the Views tab, every frame) |
+| `tools/views_components.py` (new) | the measurement: 3 instances against `panel=all` |
+
+**Tests:** `cargo test -p world-view --no-default-features --features web,wire panel`
+(each panel's layers and files; a debug panel asks no `campus.sdf`, a map no scene chunk);
+`cargo test -p views-wire` (`console` round-trips); `cargo test -p web-app --no-default-features views`
+(a console socket gets a log line, not the lidar; it wants the pages, not the lidar);
+`tools/tests/test_web_views_check.py` (the panel's verdicts).
+
+**Checks:** `web-views-check --panel` each; the Views tab with `twin-demo --cars 2`, each
+component alone, switching cars; the measurement (memory, fps, bytes, first picture).
+
+### Step 5b: DEVELOPER's commands in the browser (switch `aav_web --developer`, off; was step 5)
 
 | File | Change |
 |---|---|
