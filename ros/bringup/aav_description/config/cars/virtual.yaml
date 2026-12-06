@@ -25,13 +25,17 @@ slots:
     launch: aav_sim_models/part_gps.launch.py
     topics: [/sensors/gps/fix]
     ready_topic: /sensors/gps/fix
-    component:                     # its noise model arrives in step 2 (gps_ublox.yaml);
-      model: gps_ublox             # until then measured keeps today's GPS noise
+    # The virtual GPS, under sensor_noise:=measured (physics and sensor parts, step 2;
+    # plain, the default, ignores it): drift, multipath and dropouts near the world's
+    # buildings. Its noise: config/sensors/gps_ublox.yaml (GUESS until an RTK drive).
+    # world and off read no component. mount_error: xyz only (an antenna has no turn).
+    component:
+      model: gps_ublox
       mount: gps_link
       mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
       rate: 5                      # Hz, as today
       seed: 12
-      noise: {}
+      noise: {}                    # overrides of the model's keys, e.g. {white: 0.5}
   imu:
     part: sim                      # sim_imu; off: no IMU
     allowed: [sim, 'off']

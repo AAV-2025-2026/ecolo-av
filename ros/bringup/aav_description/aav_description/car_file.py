@@ -32,8 +32,9 @@ docs/designs/2026-12-06_physics-and-sensor-parts.md, section 5): the virtual sen
 model (config/sensors/<model>.yaml), its mount (vehicle.yaml's link, always: PQ3), a
 mount error the stack doesn't know, its rate, its seed and noise overrides. A real car's
 file may not carry one: the real sensor has its own noise. sensor_params() turns the
-car file and its model files into simulator's parameters for sensor_noise:=measured;
-under plain (the default) they give today's.
+car file and its model files into simulator's parameters for sensor_noise:=measured
+(the IMU's since step 1, the GPS's since step 2); under plain (the default) they give
+today's.
 """
 
 from __future__ import annotations
@@ -328,6 +329,7 @@ def keeper_entries(slot: str, text: str) -> List[str]:
 # component's noise:, the sensor model file; sensor_noise:=plain ignores all three and
 # gives today's numbers and today's code path.
 IMU_PREFIX = 'imu_model.'
+GPS_PREFIX = 'gps_model.'
 
 
 def check_profile(name: str) -> str:
@@ -354,6 +356,49 @@ def typed_imu_model(configurations: Mapping[str, str]) -> Dict[str, float]:
     return typed
 
 
+def typed_gps_model(configurations: Mapping[str, str]) -> Dict[str, float]:
+    """Return the gps_model.<key>:= switches typed by hand (flat names, sensor_models.GPS_KEYS)."""
+    typed = {}
+    for name, value in configurations.items():
+        if name.startswith(GPS_PREFIX) and str(value).strip():
+            key = name[len(GPS_PREFIX):]
+            if key not in sensor_models.GPS_KEYS:
+                raise ValueError(f"{name}:= is not one of the GPS model's "
+                                 f'({", ".join(sensor_models.GPS_KEYS)})')
+            try:
+                typed[key] = float(value)
+            except ValueError:
+                raise ValueError(f'{name}:={value}: a number') from None
+    return typed
+
+
+def gps_component(car: Mapping) -> Optional[Mapping]:
+    """
+    Return the car's GPS component when its GPS is a noisy simulated one; None otherwise.
+
+    gps_part real (sim_gps on Ravensim's fix) has one; world (a perfect fix) and off
+    have none to read.
+    """
+    slot = car.get('slots', {}).get('gps')
+    if not slot or slot['part'] in ('off', 'world'):
+        return None
+    if 'component' not in slot:
+        raise ValueError("sensor_noise:=measured: the car file's gps slot has no "
+                         'component: (config/cars/virtual.yaml has one to copy)')
+    return slot['component']
+
+
+def gps_numbers(car: Mapping, typed: Optional[Mapping[str, float]] = None) -> Dict:
+    """Return the GPS component's model numbers: the file, its noise:, then typed."""
+    component = gps_component(car)
+    if component is None:
+        return {}
+    where = f"config/sensors/{component['model']}.yaml"
+    model = sensor_models.load(component['model'])
+    overrides = {**component['noise'], **(typed or {})}
+    return sensor_models.gps_numbers(model, overrides, where)
+
+
 def imu_component(car: Mapping) -> Optional[Mapping]:
     """Return the car's IMU component when its IMU is a simulated one; None otherwise."""
     slot = car.get('slots', {}).get('imu')
@@ -377,13 +422,16 @@ def imu_numbers(car: Mapping, typed: Optional[Mapping[str, float]] = None) -> Di
 
 
 def sensor_params(car: Mapping, profile: str,
-                  typed: Optional[Mapping[str, float]] = None) -> Dict:
+                  typed: Optional[Mapping[str, float]] = None,
+                  typed_gps: Optional[Mapping[str, float]] = None) -> Dict:
     """
     Return simulator's sensor parameters for this car file and sensor_noise:=`profile`.
 
     plain: {'sensor_noise': 'plain'} alone, so simulator runs today's noise. measured:
-    the IMU component's model (imu_model.<key>), mount error, rate and seed. `typed`: the
-    imu_model.<key>:= switches typed by hand (typed_imu_model).
+    the IMU component's model (imu_model.<key>), mount error, rate and seed; the GPS
+    component's (gps_model.<key>, gps_model.sky_elevations in rad, gps_mount_error_xyz,
+    gps_rate, gps_seed). `typed`, `typed_gps`: the imu_model.<key>:= and gps_model.<key>:=
+    switches typed by hand (typed_imu_model, typed_gps_model).
     """
     profile = check_profile(profile)
     if profile == 'plain':
@@ -395,6 +443,11 @@ def sensor_params(car: Mapping, profile: str,
         params.update({'imu_mount_error_xyz': component['mount_error']['xyz'],
                        'imu_mount_error_rpy': component['mount_error']['rpy'],
                        'imu_rate': component['rate'], 'imu_seed': component['seed']})
+    gps = gps_component(car)
+    if gps is not None:
+        params.update({f'{GPS_PREFIX}{k}': v for k, v in gps_numbers(car, typed_gps).items()})
+        params.update({'gps_mount_error_xyz': gps['mount_error']['xyz'],
+                       'gps_rate': gps['rate'], 'gps_seed': gps['seed']})
     return params
 
 

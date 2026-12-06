@@ -1,6 +1,7 @@
 """The car file: today's defaults, the parts allowed, no lock as a slot, which wins."""
 
 import json
+import math
 import os
 
 from aav_description import car_file, cars, sensor_models, setups, stacks, vehicle
@@ -280,6 +281,93 @@ def test_typed_imu_model_switches():
         car_file.typed_imu_model({'imu_model.gyro': '1'})
     with pytest.raises(ValueError, match='a number'):
         car_file.typed_imu_model({'imu_model.gyro_white': 'loud'})
+
+
+GPS_SLOT = """  gps:
+    part: {part}
+    allowed: [real, world, 'off']
+    switch: gps_part
+    launch: aav_sim_models/part_gps.launch.py
+    topics: [/sensors/gps/fix]
+    component: {component}
+"""
+GPS_GOOD = '{model: gps_ublox, mount: gps_link, rate: 5, seed: 12}'
+
+
+def gps_car(component=GPS_GOOD, part='real'):
+    return car_file.parse(file_with(GPS_SLOT.format(component=component, part=part)))
+
+
+def test_measured_gives_the_gps_its_model_then_the_component_then_typed():
+    model = sensor_models.gps_numbers(sensor_models.load('gps_ublox'))
+    params = car_file.sensor_params(VIRTUAL, 'measured')
+    assert {k: params[f'gps_model.{k}'] for k in model} == model
+    assert params['gps_model.sky_elevations'] == pytest.approx(
+        [math.radians(25), math.radians(50)])
+    assert (params['gps_rate'], params['gps_seed']) == (5.0, 12)
+    assert params['gps_mount_error_xyz'] == [0.0] * 3
+    overridden = gps_car('{model: gps_ublox, mount: gps_link, rate: 10, seed: 4, '
+                         'noise: {white: 0.5, multipath: {rate: 0.2, size: [1, 3]}}, '
+                         'mount_error: {xyz: [0.1, 0, 0]}}')
+    params = car_file.sensor_params(overridden, 'measured', None, {'white': 0.7})
+    assert params['gps_model.white'] == 0.7                # typed wins
+    assert params['gps_model.multipath_rate'] == 0.2       # then the component's
+    assert (params['gps_model.multipath_size_min'],
+            params['gps_model.multipath_size_max']) == (1.0, 3.0)
+    assert params['gps_model.drift_tau'] == model['drift_tau']   # then the file's
+    assert (params['gps_rate'], params['gps_seed']) == (10.0, 4)
+    assert params['gps_mount_error_xyz'] == [0.1, 0.0, 0.0]
+
+
+def test_a_perfect_or_missing_gps_reads_no_component():
+    for part in ('world', "'off'"):
+        assert car_file.sensor_params(gps_car(part=part), 'measured') == {
+            'sensor_noise': 'measured'}
+    bare = car_file.parse(file_with(GPS_SLOT.replace('    component: {component}\n', '')
+                                    .format(part='real')))
+    with pytest.raises(ValueError, match='gps slot has no component'):
+        car_file.sensor_params(bare, 'measured')
+    with pytest.raises(ValueError, match='unknown colour'):
+        car_file.sensor_params(gps_car('{model: gps_ublox, mount: gps_link, rate: 5, '
+                                       'noise: {colour: 1}}'), 'measured')
+    with pytest.raises(ValueError, match='gps_link'):
+        gps_car('{model: gps_ublox, mount: imu_link, rate: 5}')
+
+
+def test_typed_gps_model_switches():
+    assert car_file.typed_gps_model({'gps_model.white': '0.4', 'gps_model.cov_gain': '',
+                                     'imu_model.gyro_white': '1'}) == {'white': 0.4}
+    with pytest.raises(ValueError, match='gps_model.drift:= is not one'):
+        car_file.typed_gps_model({'gps_model.drift': '1'})
+    with pytest.raises(ValueError, match='a number'):
+        car_file.typed_gps_model({'gps_model.white': 'loud'})
+
+
+def test_the_gps_model_file_is_marked_guess_and_reads():
+    model = sensor_models.load('gps_ublox')
+    assert model['kind'] == 'gps' and model['source'] == 'GUESS'
+    n = sensor_models.gps_numbers(model)
+    assert set(n) == set(sensor_models.GPS_KEYS) | {'sky_elevations'}
+    assert (n['drift_sigma'], n['drift_tau']) == (1.0, 300.0)
+    assert (n['multipath_enter'], n['multipath_leave']) == (0.5, 0.375)
+    assert (n['dropout_enter'], n['dropout_leave']) == (0.75, 0.625)
+    assert n['sky_azimuths'] == 8.0 and n['cov_gain'] == 4.0
+    # Not given: a perfect GPS (no noise; a fraction of 2: never).
+    bare = sensor_models.gps_numbers({'kind': 'gps'})
+    assert bare['white'] == 0.0 and bare['dropout_enter'] == 2.0
+    assert bare['sky_elevations'] == []
+    for bad, why in (({'white': -1}, 'between 0 and'),
+                     ({'multipath': {'leave': 0.9}}, 'multipath_leave above'),
+                     ({'multipath': {'size': [9, 3]}}, 'size_min above'),
+                     ({'multipath': {'size': 3}}, r'\[min, max\]'),
+                     ({'sky': {'rays_az': 7.5}}, 'whole number'),
+                     ({'sky': {'elevations_deg': [95]}}, 'degrees, 0 to 90'),
+                     ({'sky': {'colour': 1}}, 'sky is'),
+                     ({'wobble': 1}, 'unknown wobble')):
+        with pytest.raises(ValueError, match=why):
+            sensor_models.gps_numbers(model, bad)
+    with pytest.raises(ValueError, match='not gps'):
+        sensor_models.gps_numbers({'kind': 'imu'})
 
 
 def test_the_imu_model_file_is_marked_guess_and_reads():

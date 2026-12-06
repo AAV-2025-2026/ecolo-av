@@ -122,3 +122,92 @@ def imu_variances(numbers: Mapping[str, float], rate: float) -> Dict[str, float]
 def per_reading(density: float, rate: float) -> float:
     """Return a white noise density's spread a reading at `rate` Hz (density × sqrt(rate))."""
     return density * math.sqrt(rate)
+
+
+# A GPS model file's numbers, flat: what simulator's gps_model.<key> parameters take, and
+# the most each may be (sim-core node.rs GPS_MODEL_KEYS). sky_elevations (rad) is a list.
+GPS_KEYS = {
+    'white': 50.0, 'vertical_white': 100.0, 'drift_sigma': 50.0, 'drift_tau': 100000.0,
+    'sky_azimuths': 64.0, 'sky_length': 2000.0,
+    'multipath_enter': 2.0, 'multipath_leave': 2.0, 'multipath_rate': 10.0,
+    'multipath_size_min': 100.0, 'multipath_size_max': 100.0,
+    'multipath_hold_min': 600.0, 'multipath_hold_max': 600.0, 'multipath_settle': 60.0,
+    'dropout_enter': 2.0, 'dropout_leave': 2.0, 'cov_gain': 100.0,
+}
+# The file's nested form -> the flat keys: {section: {its key: flat key (or a pair)}}.
+GPS_SECTIONS = {
+    'drift': {'sigma': 'drift_sigma', 'tau': 'drift_tau'},
+    'sky': {'rays_az': 'sky_azimuths', 'length': 'sky_length',
+            'elevations_deg': 'sky_elevations'},
+    'multipath': {'enter': 'multipath_enter', 'leave': 'multipath_leave',
+                  'rate': 'multipath_rate', 'settle': 'multipath_settle',
+                  'size': ('multipath_size_min', 'multipath_size_max'),
+                  'hold': ('multipath_hold_min', 'multipath_hold_max')},
+    'dropout': {'enter': 'dropout_enter', 'leave': 'dropout_leave'},
+}
+
+
+def _gps_flat(source: Mapping, where: str) -> Dict:
+    """Return a GPS model's numbers (nested as in the file, or already flat), flat."""
+    flat = {}
+    for key, value in source.items():
+        if key in ('kind', 'source'):
+            continue
+        if key in GPS_SECTIONS:
+            parts = GPS_SECTIONS[key]
+            if not isinstance(value, dict) or set(value) - set(parts):
+                raise ValueError(f'{where}: {key} is {{{", ".join(parts)}}}')
+            for part, v in value.items():
+                target = parts[part]
+                if isinstance(target, tuple):
+                    if not isinstance(v, list) or len(v) != 2:
+                        raise ValueError(f'{where}: {key}.{part} is [min, max]')
+                    flat.update(zip(target, v))
+                else:
+                    flat[target] = v
+            continue
+        if key not in GPS_KEYS:
+            raise ValueError(f'{where}: unknown {key} (use {", ".join(GPS_KEYS)}, or the '
+                             f'sections {", ".join(GPS_SECTIONS)})')
+        flat[key] = value
+    return flat
+
+
+def gps_numbers(model: Mapping, overrides: Optional[Mapping] = None,
+                where: str = 'the GPS model') -> Dict:
+    """
+    Return a GPS model's numbers, flat (GPS_KEYS and sky_elevations), checked; `overrides` win.
+
+    The file nests them (drift: {sigma, tau}, sky: {rays_az, elevations_deg, length},
+    multipath: {enter, leave, rate, size: [min, max], hold: [min, max], settle},
+    dropout: {enter, leave}); an override may nest, or use the flat names. The sky's
+    elevations come in degrees and go out in radians. A key not given is a perfect GPS's:
+    0, or 2.0 for a fraction of the sky (never).
+    """
+    if model.get('kind') != 'gps':
+        raise ValueError(f"{where}: kind {model.get('kind')!r}, not gps")
+    flat = {**_gps_flat(model, where), **_gps_flat(overrides or {}, where)}
+    numbers = {}
+    for key, most in GPS_KEYS.items():
+        default = 2.0 if key.endswith(('_enter', '_leave')) else 0.0
+        value = flat.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f'{where}: {key}: a number, not {value!r}')
+        if not 0.0 <= float(value) <= most:
+            raise ValueError(f'{where}: {key}: {value} is not between 0 and {most}')
+        numbers[key] = float(value)
+    if numbers['sky_azimuths'] != int(numbers['sky_azimuths']):
+        raise ValueError(f'{where}: sky rays_az: a whole number')
+    for low, high in (('multipath_leave', 'multipath_enter'),
+                      ('dropout_leave', 'dropout_enter'),
+                      ('multipath_size_min', 'multipath_size_max'),
+                      ('multipath_hold_min', 'multipath_hold_max')):
+        if numbers[low] > numbers[high]:
+            raise ValueError(f'{where}: {low} above {high}')
+    elevations = flat.get('sky_elevations', [])
+    if (not isinstance(elevations, list)
+            or not all(isinstance(e, (int, float)) and not isinstance(e, bool)
+                       and 0.0 <= e <= 90.0 for e in elevations)):
+        raise ValueError(f'{where}: sky elevations_deg: a list of degrees, 0 to 90')
+    numbers['sky_elevations'] = [math.radians(float(e)) for e in elevations]
+    return numbers
