@@ -35,7 +35,8 @@ and fences (violet), over the street map and the 64 m chunks.
  ├── lanes/3_2.osm      the lanes touching the chunk          ◀ new
  ├── stops/3_2.yaml     the stop lines in it                  ◀ new
  ├── objects/3_2.yaml   the static objects touching it
- └── scene/3_2.bin      the world's meshes in it (version 3)   ◀ new
+ ├── scene/3_2.bin      the world's meshes in it (version 3)
+ └── cells/3_2.bin      the static cells: 1 m cubes of what never moves   ◀ new
 ```
 
 Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
@@ -48,6 +49,7 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 | **stops** | `.yaml` | each stop line whose middle is in the chunk: x, y, heading, road | `tile-layers` |
 | **objects** | `.yaml` | each object whose outline touches the chunk: id, class, outline, height, source | `tile-layers`; the map editor's save |
 | **scene** | `.bin` | the world's meshes (`campus.sdf`'s visuals, the water left whole): each triangle in the chunk that holds its middle; one part per shape | `tile-layers --scene campus.sdf` |
+| **cells** | `.bin` | the 1 m cubes (NDT's finest) that hold anything that never moves: NDT's points, and the world's bodies NDT's map lacks (the stop signs) | `tools/map_cells.py` |
 
 A chunk with nothing in a layer has no file there.
 
@@ -103,6 +105,33 @@ The code: `map_chunks::scene` (the bytes, no files: the browser's build reads it
 | raw | 223 MB |
 | on the wire, the whole layer | 47.7 MB gzip, 41.0 MB brotli -q 9 (`tools/views_assets.py`) |
 | the 200 m round the car | about 60 chunks, 1.8 MB brotli |
+
+## The cells layer
+
+Ben, 5 Dec: "The map should know about the ndt cubes ... bake them into the map". The
+browser's CUBES view draws them blue, lighter the higher, and calls a lidar cube in one
+(or beside one, 1 cell) the map's, never a moving thing's.
+
+```text
+  cells/<i>_<j>.bin        little-endian
+  0   "AAVC", u8 version 1, 3 zero bytes, f32 the cell's side (1 m), u32 cells N
+  12  N x: u8 x, u8 y (cells from the chunk's south-west corner), i16 z (cells from 0)
+```
+
+| Rule | Why |
+|---|---|
+| a new layer name, no new version | readers from 5 Dec skip a layer they don't know |
+| from `ndt/` (or `--points DIR`: a drive's NDT map) | the guessed map today; a driven one later, the same file |
+| the stop signs from the world file and the model's own mesh | Ravensim's lidar sees them; NDT's guessed map doesn't hold them |
+| made by `pixi run campus` (after `tile-layers`) | one command makes the whole map |
+
+| The campus (5 Dec) | |
+|---|---|
+| points | 12,290,010 NDT points and 85 stop signs |
+| cells | 1,142,729 in 699 chunk files, 6.1 MB raw, 3.3 MB brotli; about 9 s |
+
+The code: `tools/map_cells.py` (writes; tested), `world_view::cells` (reads, draws, and
+says which lidar cubes the map explains; builds for the browser).
 
 ## Lanes across a chunk's edge
 

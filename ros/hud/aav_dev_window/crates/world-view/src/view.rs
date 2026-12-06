@@ -43,6 +43,7 @@ use map_chunks::scene::SceneChunk;
 use serde::Deserialize;
 use views_wire::{Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
 
+use crate::cells::{self, StaticCells};
 use crate::loading::{self, Group, Progress};
 use crate::stream::{self, Focus, Streamer};
 use crate::{lanes, map_look};
@@ -50,12 +51,44 @@ use crate::{lanes, map_look};
 /// `aav_web`'s list of maps (`--maps`): answered, the views stream; not, they load
 /// `/views/assets/` whole.
 pub const MAPS_API: &str = "/api/maps";
+/// `aav_web`'s cars (the car picker's list): the views' camera may ride with any of them.
+pub const CARS_API: &str = "/api/cars";
+/// How often the list is asked for again, s.
+pub const CARS_EVERY: f64 = 5.0;
+
+/// One car `aav_web` lists (`/api/cars`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct ListedCar {
+    /// Its id, for `/ws/car/<id>` (`61`, `42@aav-orin`).
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub domain: u32,
+    /// `virtual` or `real` (a real car is only watched).
+    #[serde(default)]
+    pub kind: String,
+    /// Its colour, `#rrggbb`.
+    #[serde(default)]
+    pub colour: String,
+    /// The car this `aav_web` runs beside.
+    #[serde(default)]
+    pub own: bool,
+}
+
+/// `/api/cars`'s answer, read; nothing for anything else.
+#[must_use]
+pub fn read_cars(bytes: &[u8]) -> Vec<ListedCar> {
+    serde_yaml_ng::from_slice(bytes).unwrap_or_default()
+}
+
 /// The layers the views draw (the others a map has are never asked for here).
-pub const DRAWN_LAYERS: [stream::Layer; 4] = [
+pub const DRAWN_LAYERS: [stream::Layer; 5] = [
     stream::Layer::Coarse,
     stream::Layer::Objects,
     stream::Layer::Lanes,
     stream::Layer::Scene,
+    stream::Layer::Cells,
 ];
 
 /// Where the map's files come from.
@@ -121,6 +154,10 @@ pub const SCENE_FILE: &str = "campus.sdf";
 pub const PAINT_FILE: &str = "lanes.yaml";
 /// How far from the car the map's chunks are fetched, m.
 pub const CHUNK_REACH: f64 = 200.0;
+/// How far from where the views look the map's static cells are fetched, m (the cubes
+/// view's reach), and past what they are let go (the drawing's cost).
+pub const CELLS_REACH: f64 = 150.0;
+pub const CELLS_LET_GO: f64 = 260.0;
 /// The world's files asked for at once, at most: the browser's own limit a host.
 pub const IN_FLIGHT: usize = 6;
 /// The world's files come but not yet drawn, at most (bytes, as they come): no more are
@@ -368,6 +405,8 @@ pub struct Changes {
     pub lanes: u64,
     pub scene: u64,
     pub buildings: u64,
+    /// The map's static cells (chunks in or out: `cells_new`, `cells_gone`).
+    pub cells: u64,
     /// The map started again (a new `rev`): the drawing forgets all it drew of it.
     pub generation: u64,
 }
@@ -377,6 +416,12 @@ pub struct Changes {
 pub struct ViewModel {
     /// The car's last pose, and when it came (the feed's seconds).
     pub car: Option<(Pose, f64)>,
+    /// The cars `aav_web` lists ([`CARS_API`], asked again every [`CARS_EVERY`] s).
+    pub cars: Vec<ListedCar>,
+    /// Ask for the list (the views' camera panel; off in the tests' recordings).
+    pub list_cars: bool,
+    /// When the list was last asked for (the feed's seconds); `None`: never.
+    cars_asked: Option<f64>,
     /// Which car the feed follows (`aav_web`'s `car` frame; the screens in the browser,
     /// step 2): its name, colour, kind and domain. `None` from an older `aav_web`.
     pub selected: Option<Car>,
@@ -422,6 +467,9 @@ pub struct ViewModel {
     pub bumps: bool,
     /// The road paint ([`PAINT_FILE`]), once it has come (empty: it didn't, or has none).
     pub markings: Option<Vec<camera_core::paint::Marking>>,
+    /// Every lane's centre line, in its traffic's way, from the same file: the CUBES
+    /// view's lane centres and direction arrows.
+    pub lane_centres: Vec<Vec<[f64; 2]>>,
     /// What changed, for the drawing.
     pub changes: Changes,
     /// Frames heard (the screen's counter).
@@ -444,6 +492,14 @@ pub struct ViewModel {
     pub chunks_gone: Vec<(i32, i32)>,
     /// The bytes of every map file come so far (streamed: the measure of a flight).
     pub map_bytes: u64,
+    /// The map's static cells near where the views look ([`cells`]): NDT's cubes.
+    pub cells: StaticCells,
+    /// Cell chunks come and not yet drawn, and let go: the drawing takes them.
+    pub cells_new: Vec<(i32, i32)>,
+    pub cells_gone: Vec<(i32, i32)>,
+    /// The campus's stop signs (`campus.sdf`'s `model://stop_sign`): where the lidar
+    /// meets their bodies, so the views draw them there.
+    pub stop_signs: Vec<camera_core::stop_sign::Placed>,
     lanes_by_chunk: BTreeMap<(i32, i32), Vec<lanes::Drawn>>,
     cancels: Vec<String>,
     told_maps: Option<Maps>,
@@ -456,6 +512,10 @@ impl ViewModel {
     pub fn pump(&mut self, feed: &mut dyn ViewFeed, now: f64) {
         for news in feed.drain() {
             self.apply(news, now);
+        }
+        if self.list_cars && self.cars_asked.is_none_or(|t| now - t >= CARS_EVERY) {
+            self.cars_asked = Some(now);
+            feed.fetch(CARS_API);
         }
         for path in self.wanted() {
             feed.fetch(&path);
@@ -521,6 +581,12 @@ impl ViewModel {
             ViewNews::File { path, bytes } => {
                 if path == MAPS_API {
                     self.maps_listed(bytes.ok());
+                    return;
+                }
+                if path == CARS_API {
+                    if let Ok(b) = bytes {
+                        self.cars = read_cars(&b);
+                    }
                     return;
                 }
                 let Source::Maps(source) = &self.source else {
@@ -619,12 +685,18 @@ impl ViewModel {
         self.scene_arrived.clear();
         self.drawn.clear();
         self.markings = None;
+        self.lane_centres.clear();
         self.no_campus = None;
         self.scene_chunks.clear();
         self.scene_drawn.clear();
         self.scene_gone.clear();
         self.chunks_gone.clear();
+        self.cells = StaticCells::default();
+        self.cells_new.clear();
+        self.cells_gone.clear();
+        self.stop_signs.clear();
         self.changes.generation += 1;
+        self.changes.cells += 1;
         self.changes.lanes += 1;
         self.changes.scene += 1;
     }
@@ -668,12 +740,26 @@ impl ViewModel {
                     self.changes.scene += 1;
                 })
                 .map_err(|e| e.to_string()),
+            stream::Layer::Cells => self.cells_came(k, &bytes),
             // Held only: the views don't draw them.
             stream::Layer::Fine | stream::Layer::Ndt | stream::Layer::Stops => Ok(()),
         };
         if let Err(why) = read {
             self.errors.push(format!("{at}: {why}"));
         }
+    }
+
+    /// A chunk's static cells come (once the grid is known: they are numbered on it).
+    fn cells_came(&mut self, k: (i32, i32), bytes: &[u8]) -> Result<(), String> {
+        let Some(grid) = self.grid else {
+            return Err("before chunks.yaml".to_owned());
+        };
+        self.cells.origin = grid.origin;
+        let chunk = cells::read(bytes, k, grid.size)?;
+        self.cells.insert(k, chunk);
+        self.cells_new.push(k);
+        self.changes.cells += 1;
+        Ok(())
     }
 
     /// The lane lines of every chunk held, as one list (a lanelet in two chunks is drawn
@@ -695,6 +781,10 @@ impl ViewModel {
                 }
             }
             stream::Layer::Lanes if self.lanes_by_chunk.remove(&k).is_some() => self.join_lanes(),
+            stream::Layer::Cells if self.cells.let_go(k) => {
+                self.cells_gone.push(k);
+                self.changes.cells += 1;
+            }
             // The buildings stay (small; one id may be in several chunks).
             _ => {}
         }
@@ -807,6 +897,19 @@ impl ViewModel {
             .strip_prefix("chunks/objects/")
             .and_then(|p| p.strip_suffix(".yaml"))
             .and_then(key);
+        let cell_chunk = path
+            .strip_prefix("chunks/cells/")
+            .and_then(|p| p.strip_suffix(".bin"))
+            .and_then(key);
+        if let Some(k) = cell_chunk {
+            // No file: nothing static there.
+            if let Ok(bytes) = bytes {
+                if let Err(why) = self.cells_came(k, &bytes) {
+                    self.errors.push(format!("{path}: {why}"));
+                }
+            }
+            return;
+        }
         if objects.is_some() {
             // No file: nothing stands there.
             if let Ok(bytes) = bytes {
@@ -867,6 +970,8 @@ impl ViewModel {
             })
         } else if path == PAINT_FILE {
             let marks = camera_core::paint::from_lanes_yaml(&text());
+            self.lane_centres =
+                camera_core::paint::lane_centres_from_yaml(&text()).unwrap_or_default();
             self.markings = Some(marks.clone().unwrap_or_default());
             self.changes.scene += 1;
             marks.map(|_| ())
@@ -875,6 +980,7 @@ impl ViewModel {
             self.sizes = Some(sizes.clone().unwrap_or_default());
             sizes.map(|_| ())
         } else if path == SCENE_FILE {
+            self.stop_signs = camera_core::stop_sign::placed(&text());
             SimWorld::drawn_from_sdf(&text()).map(|mut world| {
                 if !self.bumps {
                     for shape in &mut world.shapes {
@@ -1153,8 +1259,38 @@ impl ViewModel {
             want.extend(near.into_iter().map(ChunkGrid::objects_file));
         }
         want.retain(|p| self.asked.insert(p.clone()));
+        want.extend(self.cells_wanted());
         want.extend(self.whole_shapes_wanted());
         want
+    }
+
+    /// The static cells round where the views look (`/views/assets/`: the car, the free
+    /// camera), nearest first; those far behind let go, to be asked for again if wanted.
+    fn cells_wanted(&mut self) -> Vec<String> {
+        let Some(grid) = self.grid else {
+            return Vec::new();
+        };
+        let at = self.focus.at;
+        let far: Vec<(i32, i32)> = self
+            .cells
+            .keys()
+            .filter(|&k| {
+                let [x, y] = grid.corner(k);
+                let c = [x + grid.size / 2.0, y + grid.size / 2.0];
+                (c[0] - at[0]).hypot(c[1] - at[1]) > CELLS_LET_GO
+            })
+            .collect();
+        for k in far {
+            self.cells.let_go(k);
+            self.cells_gone.push(k);
+            self.asked.remove(&cells::file(k));
+            self.changes.cells += 1;
+        }
+        grid.near(at, CELLS_REACH)
+            .into_iter()
+            .map(cells::file)
+            .filter(|p| self.asked.insert(p.clone()))
+            .collect()
     }
 
     /// Streamed (`/maps/`): the world file, its paint and the grid; then the chunks round
@@ -1983,6 +2119,91 @@ mod tests {
         assert_eq!(model.source, Source::Assets);
         assert!(feed.asked.contains(&"meshes/road.obj".to_owned()));
         assert_eq!(model.chunks[&(14, 14)].side, 64);
+    }
+
+    #[test]
+    fn the_cars_are_listed_every_few_seconds() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            CARS_API.to_owned(),
+            br##"[{"id":"61","name":"mppi_lag-1","domain":61,"kind":"virtual","colour":"#3cb44b","own":true,"heard_s":0.2,"default":true},{"id":"62","name":"mpc_lag_rs-2","domain":62,"kind":"virtual","colour":"#e6194b","own":false,"heard_s":null,"default":false}]"##.to_vec(),
+        );
+        let mut feed = Recorded::new(Vec::new(), files);
+        let mut model = ViewModel {
+            list_cars: true,
+            ..ViewModel::default()
+        };
+        model.pump(&mut feed, 0.0);
+        model.pump(&mut feed, 1.0);
+        let ids: Vec<&str> = model.cars.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["61", "62"]);
+        assert!(model.cars[0].own && model.cars[1].kind == "virtual");
+        let asked = |f: &Recorded| f.asked.iter().filter(|p| *p == CARS_API).count();
+        assert_eq!(asked(&feed), 1);
+        model.pump(&mut feed, CARS_EVERY + 0.1);
+        assert_eq!(asked(&feed), 2);
+        assert!(read_cars(b"not json").is_empty());
+    }
+
+    #[test]
+    fn the_static_cells_come_round_where_the_views_look_and_go_far_behind() {
+        let mut files = BTreeMap::new();
+        files.insert(
+            GRID_FILE.to_owned(),
+            b"origin: [-900.0, -900.0]\nsize: 64.0\n".to_vec(),
+        );
+        let mut cell = b"AAVC\x01\0\0\0".to_vec();
+        cell.extend(1.0_f32.to_le_bytes());
+        cell.extend(1_u32.to_le_bytes());
+        cell.extend([10, 11, 2, 0]);
+        files.insert(cells::file((14, 14)), cell);
+        let mut feed = Recorded::new(Vec::new(), files);
+        let mut model = ViewModel::default();
+        model.focus.at = [0.0, 0.0];
+        for t in 0..4 {
+            model.pump(&mut feed, f64::from(t));
+        }
+        assert!(feed.asked.contains(&cells::file((14, 14))));
+        assert!(model.cells.explains([6.5, 7.5, 2.5]));
+        assert_eq!(model.cells_new, vec![(14, 14)]);
+        // Far away: let go, and the drawing told.
+        model.focus.at = [600.0, 0.0];
+        model.pump(&mut feed, 5.0);
+        assert!(model.cells.is_empty());
+        assert_eq!(model.cells_gone, vec![(14, 14)]);
+    }
+
+    #[test]
+    fn the_stop_signs_come_with_the_world_file() {
+        let mut model = ViewModel::default();
+        model.apply(
+            ViewNews::File {
+                path: SCENE_FILE.to_owned(),
+                bytes: Ok(br#"<?xml version="1.0"?><sdf version="1.9"><world name="w">
+                <include><uri>model://stop_sign</uri><name>s</name><pose>1 2 0 0 0 0.5</pose></include>
+                </world></sdf>"#
+                    .to_vec()),
+            },
+            0.0,
+        );
+        assert_eq!(model.stop_signs.len(), 1);
+        assert_eq!((model.stop_signs[0].x, model.stop_signs[0].yaw), (1.0, 0.5));
+    }
+
+    #[test]
+    fn the_lane_centres_come_with_the_road_paint() {
+        let mut model = ViewModel::default();
+        model.apply(
+            ViewNews::File {
+                path: PAINT_FILE.to_owned(),
+                bytes: Ok(
+                    b"roads:\n- points: [[0, 0], [50, 0]]\n  width: 7\n  lanes: 2\n".to_vec(),
+                ),
+            },
+            0.0,
+        );
+        assert!(model.markings.as_ref().is_some_and(|m| !m.is_empty()));
+        assert_eq!(model.lane_centres.len(), 2, "one each way");
     }
 
     #[test]

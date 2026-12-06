@@ -1,0 +1,442 @@
+//! The map's static cells (RavenTiles' `cells/` layer, `tools/map_cells.py`): the 1 m
+//! cubes that hold anything that never moves, NDT's map and the stop signs' bodies. Ben, 5
+//! Dec: "The map should know about the ndt cubes ... show blue cubes for ndt and orange
+//! wireframe cubes for dynamic objects". No Bevy, no files: the views fetch the chunks, the
+//! developer window reads them, and both draw what this says.
+//!
+//! | Item | What |
+//! |---|---|
+//! | [`read`] | one chunk's file into its cells (map-wide cell numbers) |
+//! | [`StaticCells`] | every cell held, by chunk: insert, let go, [`StaticCells::explains`] |
+//! | [`faces`] | one chunk's cubes as triangles: only the faces no neighbour hides, each coloured by its height (dark blue low, light high) and its side |
+//! | [`dynamic`] | the lidar's cubes the map doesn't explain: the orange ones |
+//! | [`wire_cubes`] | cubes as line pieces (a wireframe) |
+//!
+//! A lidar cube is the map's when a static cell is within one cell of it, any way: the
+//! guessed map is a third of a metre coarse and the lidar's cubes are a quarter of one.
+
+use std::collections::{BTreeMap, HashSet};
+
+/// A chunk's cells file, as `tools/map_cells.py` writes it.
+#[must_use]
+pub fn file((i, j): (i32, i32)) -> String {
+    format!("chunks/cells/{i}_{j}.bin")
+}
+
+/// The file's first bytes.
+const MAGIC: &[u8; 4] = b"AAVC";
+/// The heights the colours span, m: the ground's darkest blue to the lightest.
+const LOW: f32 = 0.0;
+const HIGH: f32 = 14.0;
+/// A cell's cube is drawn this share of its side, so neighbours show as separate cubes.
+pub const FILL: f32 = 0.9;
+
+/// One chunk's cells: the side (m) and each cell's map-wide number (x, y from the grid's
+/// origin; z from 0).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CellChunk {
+    pub side: f32,
+    pub cells: Vec<[i32; 3]>,
+}
+
+/// One chunk's file: `key` is its (i, j), `chunk_size` the grid's chunk side (m).
+///
+/// # Errors
+///
+/// Not a cells file, a newer version, or cut short.
+pub fn read(bytes: &[u8], key: (i32, i32), chunk_size: f64) -> Result<CellChunk, String> {
+    if bytes.len() < 16 || &bytes[..4] != MAGIC {
+        return Err("not a cells file".to_owned());
+    }
+    if bytes[4] != 1 {
+        return Err(format!("cells version {}: this reads 1", bytes[4]));
+    }
+    let word = |at: usize| [bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]];
+    let side = f32::from_le_bytes(word(8));
+    let count = u32::from_le_bytes(word(12)) as usize;
+    if side.is_nan() || side <= 0.0 {
+        return Err(format!("a cell of {side} m"));
+    }
+    let rows = &bytes[16..];
+    if rows.len() < count * 4 {
+        return Err(format!("{count} cells said, {} there", rows.len() / 4));
+    }
+    let per = (chunk_size / f64::from(side)).round() as i32;
+    let cells = rows
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .take(count)
+        .map(|r| {
+            [
+                key.0 * per + i32::from(r[0]),
+                key.1 * per + i32::from(r[1]),
+                i32::from(i16::from_le_bytes([r[2], r[3]])),
+            ]
+        })
+        .collect();
+    Ok(CellChunk { side, cells })
+}
+
+/// Every static cell held, by chunk.
+#[derive(Clone, Debug, Default)]
+pub struct StaticCells {
+    /// The grid's origin (m, map frame): cell (0, 0)'s south-west corner.
+    pub origin: [f64; 2],
+    /// A cell's side, m (1 until a chunk says).
+    pub side: f32,
+    chunks: BTreeMap<(i32, i32), CellChunk>,
+    all: HashSet<[i32; 3]>,
+}
+
+impl StaticCells {
+    /// Empty, for a grid whose origin is `origin`.
+    #[must_use]
+    pub fn new(origin: [f64; 2]) -> Self {
+        Self {
+            origin,
+            side: 1.0,
+            ..Self::default()
+        }
+    }
+
+    /// A chunk's cells in.
+    pub fn insert(&mut self, key: (i32, i32), chunk: CellChunk) {
+        self.let_go(key);
+        self.side = chunk.side;
+        self.all.extend(chunk.cells.iter().copied());
+        self.chunks.insert(key, chunk);
+    }
+
+    /// A chunk's cells out (gone from every ring). Whether it was held.
+    pub fn let_go(&mut self, key: (i32, i32)) -> bool {
+        let Some(old) = self.chunks.remove(&key) else {
+            return false;
+        };
+        for c in &old.cells {
+            self.all.remove(c);
+        }
+        true
+    }
+
+    /// The chunks held.
+    pub fn keys(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.chunks.keys().copied()
+    }
+
+    /// A chunk held.
+    #[must_use]
+    pub fn chunk(&self, key: (i32, i32)) -> Option<&CellChunk> {
+        self.chunks.get(&key)
+    }
+
+    /// How many cells are held.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.all.len()
+    }
+
+    /// Nothing held.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.all.is_empty()
+    }
+
+    /// A cell's number for a point (m, map frame).
+    #[must_use]
+    pub fn cell_of(&self, p: [f32; 3]) -> [i32; 3] {
+        let side = f64::from(self.side);
+        [
+            ((f64::from(p[0]) - self.origin[0]) / side).floor() as i32,
+            ((f64::from(p[1]) - self.origin[1]) / side).floor() as i32,
+            (f64::from(p[2]) / side).floor() as i32,
+        ]
+    }
+
+    /// A cell's centre (m, map frame).
+    #[must_use]
+    pub fn centre(&self, c: [i32; 3]) -> [f32; 3] {
+        let side = f64::from(self.side);
+        [
+            (self.origin[0] + (f64::from(c[0]) + 0.5) * side) as f32,
+            (self.origin[1] + (f64::from(c[1]) + 0.5) * side) as f32,
+            ((f64::from(c[2]) + 0.5) * side) as f32,
+        ]
+    }
+
+    /// Whether the map holds something at `p` or within one cell of it: the lidar's cube
+    /// there is the map's, not a moving thing's.
+    #[must_use]
+    pub fn explains(&self, p: [f32; 3]) -> bool {
+        let [x, y, z] = self.cell_of(p);
+        (-1..=1).any(|dx| {
+            (-1..=1).any(|dy| (-1..=1).any(|dz| self.all.contains(&[x + dx, y + dy, z + dz])))
+        })
+    }
+
+    /// Whether a cell is held.
+    #[must_use]
+    pub fn has(&self, c: [i32; 3]) -> bool {
+        self.all.contains(&c)
+    }
+}
+
+/// A height's colour (linear RGB): dark blue on the ground to a pale blue high up (Ben:
+/// "blue cubes ... with lighter colours being higher").
+#[must_use]
+pub fn height_colour(z: f32) -> [f32; 3] {
+    let t = ((z - LOW) / (HIGH - LOW)).clamp(0.0, 1.0);
+    let low = [0.02, 0.10, 0.36];
+    let high = [0.55, 0.80, 1.0];
+    [0, 1, 2].map(|k| low[k] + (high[k] - low[k]) * t)
+}
+
+/// A mesh's corners: positions, normals and colours (linear RGBA), three a triangle.
+pub type Faces = (Vec<[f32; 3]>, Vec<[f32; 3]>, Vec<[f32; 4]>);
+
+/// The triangles of one chunk's cubes: positions (m, map frame), normals, colours (linear
+/// RGBA). A face another cell of the map hides is left out; each face is shaded by its
+/// side (the top brightest), each cube coloured by its height.
+#[must_use]
+pub fn faces(cells: &StaticCells, chunk: &CellChunk) -> Faces {
+    const SIDES: [([i32; 3], f32); 6] = [
+        ([0, 0, 1], 1.0),
+        ([0, 0, -1], 0.45),
+        ([1, 0, 0], 0.8),
+        ([-1, 0, 0], 0.7),
+        ([0, 1, 0], 0.75),
+        ([0, -1, 0], 0.65),
+    ];
+    let (mut p, mut n, mut c) = (Vec::new(), Vec::new(), Vec::new());
+    let half = cells.side * FILL / 2.0;
+    for &cell in &chunk.cells {
+        let at = cells.centre(cell);
+        let colour = height_colour(at[2]);
+        for (normal, shade) in SIDES {
+            let next = [
+                cell[0] + normal[0],
+                cell[1] + normal[1],
+                cell[2] + normal[2],
+            ];
+            if cells.has(next) {
+                continue;
+            }
+            let nf = normal.map(|v| v as f32);
+            for corner in face_corners(nf) {
+                p.push([0, 1, 2].map(|k| at[k] + corner[k] * half));
+                n.push(nf);
+                c.push([colour[0] * shade, colour[1] * shade, colour[2] * shade, 1.0]);
+            }
+        }
+    }
+    (p, n, c)
+}
+
+/// A unit cube's face facing `normal`: two triangles, counter-clockwise seen from outside.
+fn face_corners(normal: [f32; 3]) -> [[f32; 3]; 6] {
+    // Two axes across the face, so that u x v = normal.
+    let (u, v) = match normal {
+        [0.0, 0.0, z] => ([z, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        [0.0, y, 0.0] => ([0.0, 0.0, y], [1.0, 0.0, 0.0]),
+        [x, _, _] => ([0.0, x, 0.0], [0.0, 0.0, 1.0]),
+    };
+    let corner = |a: f32, b: f32| [0, 1, 2].map(|k| normal[k] + a * u[k] + b * v[k]);
+    let (q0, q1, q2, q3) = (
+        corner(-1.0, -1.0),
+        corner(1.0, -1.0),
+        corner(1.0, 1.0),
+        corner(-1.0, 1.0),
+    );
+    [q0, q1, q2, q0, q2, q3]
+}
+
+/// Cubes lower than this (m over the ground) may be flat raised ground, and how near (m,
+/// seen from above) a taller cube makes one stand: `debug_core::flat`'s rule, which the
+/// developer window uses (0.45 m: over the campus's 0.30 m grass and kerb).
+pub const FLAT_TOP: f32 = 0.45;
+pub const FLAT_REACH: f32 = 0.5;
+
+/// The lidar's cubes (centres, m, map frame) the map doesn't explain: what moved, or is
+/// new since the map was made. Not the lidar's rings on the raised grass (Ben, 17 Nov and
+/// 5 Dec: "No need for lidar rings"): a cube under [`FLAT_TOP`] with no taller cube within
+/// [`FLAT_REACH`] is ground, as `debug_core::flat` says; a person's feet stand by their
+/// legs.
+pub fn dynamic(
+    cells: &StaticCells,
+    cubes: impl IntoIterator<Item = [f32; 3]>,
+) -> impl Iterator<Item = [f32; 3]> {
+    let cubes: Vec<[f32; 3]> = cubes.into_iter().collect();
+    let square = |x: f32, y: f32| {
+        (
+            (x / FLAT_REACH).floor() as i32,
+            (y / FLAT_REACH).floor() as i32,
+        )
+    };
+    let mut tall: BTreeMap<(i32, i32), Vec<[f32; 2]>> = BTreeMap::new();
+    for c in cubes.iter().filter(|c| c[2] >= FLAT_TOP) {
+        tall.entry(square(c[0], c[1]))
+            .or_default()
+            .push([c[0], c[1]]);
+    }
+    let stands = move |c: &[f32; 3]| {
+        if c[2] >= FLAT_TOP {
+            return true;
+        }
+        let (i, j) = square(c[0], c[1]);
+        (-1..=1)
+            .flat_map(|di| (-1..=1).map(move |dj| (i + di, j + dj)))
+            .filter_map(|k| tall.get(&k))
+            .flatten()
+            .any(|q| (q[0] - c[0]).hypot(q[1] - c[1]) <= FLAT_REACH)
+    };
+    let moving: Vec<[f32; 3]> = cubes
+        .into_iter()
+        .filter(|c| stands(c) && !cells.explains(*c))
+        .collect();
+    moving.into_iter()
+}
+
+/// Cubes of side `side` round each centre, as line pieces: 12 edges, 24 points a cube.
+#[must_use]
+pub fn wire_cubes(centres: impl IntoIterator<Item = [f32; 3]>, side: f32) -> Vec<[f32; 3]> {
+    let h = side / 2.0;
+    let mut out = Vec::new();
+    for c in centres {
+        let at = |x: f32, y: f32, z: f32| [c[0] + x * h, c[1] + y * h, c[2] + z * h];
+        for s in [-1.0, 1.0] {
+            for t in [-1.0, 1.0] {
+                out.extend([at(-1.0, s, t), at(1.0, s, t)]);
+                out.extend([at(s, -1.0, t), at(s, 1.0, t)]);
+                out.extend([at(s, t, -1.0), at(s, t, 1.0)]);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file_of(cells: &[[u8; 2]], zs: &[i16]) -> Vec<u8> {
+        let mut out = b"AAVC\x01\0\0\0".to_vec();
+        out.extend(1.0_f32.to_le_bytes());
+        out.extend((cells.len() as u32).to_le_bytes());
+        for (xy, z) in cells.iter().zip(zs) {
+            out.extend([xy[0], xy[1]]);
+            out.extend(z.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn a_file_reads_into_map_wide_cells() {
+        let bytes = file_of(&[[0, 0], [63, 5]], &[0, -2]);
+        let chunk = read(&bytes, (2, -1), 64.0).unwrap();
+        assert_eq!(chunk.side, 1.0);
+        assert_eq!(chunk.cells, vec![[128, -64, 0], [191, -59, -2]]);
+        assert!(read(b"nope", (0, 0), 64.0).is_err());
+        let mut newer = bytes.clone();
+        newer[4] = 2;
+        assert!(read(&newer, (0, 0), 64.0)
+            .unwrap_err()
+            .contains("version 2"));
+        assert!(read(&bytes[..20], (0, 0), 64.0).is_err(), "cut short");
+    }
+
+    fn held() -> StaticCells {
+        let mut cells = StaticCells::new([-900.0, -900.0]);
+        let bytes = file_of(&[[10, 10], [10, 11], [10, 12]], &[2, 2, 2]);
+        cells.insert((14, 14), read(&bytes, (14, 14), 64.0).unwrap());
+        cells
+    }
+
+    #[test]
+    fn a_cube_by_a_wall_is_the_maps_and_one_further_out_is_not() {
+        let cells = held();
+        // Chunk (14, 14) starts at -900 + 14 * 64 = -4 m: cell 10 is -4 + 906..: x 6 to 7.
+        let wall = cells.centre([14 * 64 + 10, 14 * 64 + 11, 2]);
+        assert_eq!(wall, [6.5, 7.5, 2.5]);
+        assert!(cells.explains(wall));
+        assert!(cells.explains([7.9, 7.5, 2.4]), "one cell beside it");
+        assert!(!cells.explains([9.2, 7.5, 2.4]), "two cells off");
+        assert!(!cells.explains([6.5, 7.5, 0.2]), "under it, by the ground");
+        let moved: Vec<[f32; 3]> = dynamic(&cells, [wall, [20.0, 0.0, 0.5]]).collect();
+        assert_eq!(moved, vec![[20.0, 0.0, 0.5]]);
+    }
+
+    #[test]
+    fn a_chunk_let_go_explains_nothing() {
+        let mut cells = held();
+        assert_eq!(cells.len(), 3);
+        assert!(cells.let_go((14, 14)));
+        assert!(!cells.let_go((14, 14)));
+        assert!(cells.is_empty() && !cells.explains([6.5, 7.5, 2.5]));
+    }
+
+    #[test]
+    fn hidden_faces_are_left_out_and_higher_is_lighter() {
+        let cells = held();
+        let chunk = cells.chunk((14, 14)).unwrap().clone();
+        let (p, n, c) = faces(&cells, &chunk);
+        // Three cubes in a row: 18 faces, 4 hidden between them: 14 faces of 6 corners.
+        assert_eq!(p.len(), 14 * 6);
+        assert_eq!((n.len(), c.len()), (p.len(), p.len()));
+        let low = height_colour(0.5);
+        let high = height_colour(10.0);
+        assert!(high.iter().sum::<f32>() > low.iter().sum::<f32>());
+        assert!(low[2] > low[0] && high[2] >= high[0], "blue");
+    }
+
+    #[test]
+    fn each_face_turns_outwards() {
+        for normal in [
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+            [1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, -1.0, 0.0],
+        ] {
+            let t = face_corners(normal);
+            let (a, b, c) = (t[0], t[1], t[2]);
+            let e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            let cross = [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ];
+            let dot: f32 = (0..3).map(|k| cross[k] * normal[k]).sum();
+            assert!(dot > 0.0, "{normal:?}");
+        }
+    }
+
+    #[test]
+    fn a_wire_cube_has_twelve_edges() {
+        let lines = wire_cubes([[0.0, 0.0, 0.0]], 0.5);
+        assert_eq!(lines.len(), 24);
+        assert!(lines.iter().all(|p| p.iter().all(|v| v.abs() == 0.25)));
+    }
+
+    #[test]
+    fn the_lidars_rings_on_raised_grass_are_not_moving_things() {
+        let cells = StaticCells::new([0.0, 0.0]);
+        // A ring on the 0.3 m grass, far from anything taller: ground.
+        let ring: Vec<[f32; 3]> = (0..36)
+            .map(|k| {
+                let a = k as f32 * 10f32.to_radians();
+                [8.0 * a.cos(), 8.0 * a.sin(), 0.375]
+            })
+            .collect();
+        assert_eq!(dynamic(&cells, ring.clone()).count(), 0);
+        // A person beside it: the legs stand, and so do the feet beside them.
+        let person = [[8.0, 0.0, 0.375], [8.0, 0.0, 0.875], [8.0, 0.0, 1.375]];
+        let seen: Vec<[f32; 3]> = dynamic(&cells, ring.into_iter().chain(person)).collect();
+        assert_eq!(
+            seen.len(),
+            4,
+            "the person's three, the ring's cube at their feet: {seen:?}"
+        );
+    }
+}

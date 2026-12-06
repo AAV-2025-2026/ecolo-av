@@ -60,11 +60,13 @@ pub enum Layer {
     Objects,
     /// The world's meshes (`.bin`, `map_chunks::scene`).
     Scene,
+    /// The static 1 m cells (`.bin`, `tools/map_cells.py`): NDT's cubes, the signs.
+    Cells,
 }
 
 impl Layer {
     /// Every layer.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Fine,
         Self::Coarse,
         Self::Ndt,
@@ -72,6 +74,7 @@ impl Layer {
         Self::Stops,
         Self::Objects,
         Self::Scene,
+        Self::Cells,
     ];
 
     /// Its folder.
@@ -85,6 +88,7 @@ impl Layer {
             Self::Stops => "stops",
             Self::Objects => "objects",
             Self::Scene => "scene",
+            Self::Cells => "cells",
         }
     }
 
@@ -96,7 +100,7 @@ impl Layer {
             Self::Ndt => "pcd",
             Self::Lanes => "osm",
             Self::Stops | Self::Objects => "yaml",
-            Self::Scene => "bin",
+            Self::Scene | Self::Cells => "bin",
         }
     }
 
@@ -118,6 +122,7 @@ impl Layer {
             Self::Stops => 1_000,
             Self::Objects => 8_000,
             Self::Scene => 200_000,
+            Self::Cells => 7_000,
         }
     }
 
@@ -131,6 +136,7 @@ impl Layer {
             Self::Stops => 4,
             Self::Fine => 5,
             Self::Ndt => 6,
+            Self::Cells => 7,
         }
     }
 }
@@ -186,12 +192,13 @@ pub struct Want {
 }
 
 /// The far layers: every ring has them.
-const OUTER: [Layer; 5] = [
+const OUTER: [Layer; 6] = [
     Layer::Coarse,
     Layer::Lanes,
     Layer::Stops,
     Layer::Objects,
     Layer::Scene,
+    Layer::Cells,
 ];
 
 /// m from a point to a chunk's square (0 inside it).

@@ -18,12 +18,14 @@
 //! feed-ros on `aav_web`) and `wire` (`feed` with serde on [`feed::Update`]: `aav_web`'s
 //! `update` frame; builds for wasm32).
 //!
-//! Both: [`map_look`] (how a map view looks: 2D or 2.5D, north or car up, the blocks; no
+//! Both: [`cells`] (the map's static cells: NDT's cubes, the dynamic ones, their meshes),
+//! [`map_look`] (how a map view looks: 2D or 2.5D, north or car up, the blocks; no
 //! egui) and [`map_marks`] (the north arrow, the scale bar, the buttons, the painter's
 //! blocks: plain egui), so every map view draws them the same way.
 
 #[cfg(feature = "feed")]
 pub mod car_frames;
+pub mod cells;
 #[cfg(feature = "desktop")]
 pub mod chunks;
 #[cfg(feature = "feed")]

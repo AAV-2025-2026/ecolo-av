@@ -21,7 +21,8 @@ It makes, in maps/campus/ (not in git; this tool makes it again):
     objects.yaml          its buildings, fences and trees: the truth label-drive scores by
     campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py)
     chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, lanes, stop
-                          lines and objects (docs/map-tiles.md)
+                          lines and objects (docs/map-tiles.md); cells/, the static 1 m
+                          cubes the views draw (tools/map_cells.py)
 
 and maps/ndt/campus.pcd: NDT's map, **a guess** sampled from the same shapes. A real drive
 replaces it (pixi run ndt-map build); a drive suggests changes and a person accepts them.
@@ -1901,6 +1902,11 @@ def build_world(args):
     lanelets = campus_lanelet.write(args.out / 'campus.osm', (lat0, lon0))
     print(f'lanelets: {lanelets} in {args.out / "campus.osm"}')
     tile_layers(args.out, (lat0, lon0))
+    # The map's static cells (chunks/cells/): NDT's 1 m cubes and the stop signs' bodies,
+    # for the views' blue cubes; a drive's NDT map swaps in later (map_cells.py --points).
+    if (args.out / 'chunks' / 'chunks.yaml').exists():
+        subprocess.run([sys.executable, str(ROOT / 'tools' / 'map_cells.py'), str(args.out)],
+                       check=True)
     # The browser views' files gzipped once beside themselves (aav_web sends them as they
     # are, and the loading screen knows their sizes).
     subprocess.run([sys.executable, str(ROOT / 'tools' / 'views_assets.py'), str(args.out)],
