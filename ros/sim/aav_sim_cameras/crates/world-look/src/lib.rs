@@ -181,7 +181,8 @@ impl Shadows {
 /// (on `layers`, under `root`). Returns what it spawned, to remove with the world.
 ///
 /// Ambient: a white surface comes out `world.ambient` grey (Bevy's ambient is in nits,
-/// scaled by the camera's exposure); pretty, a little blue, as light from the sky is.
+/// scaled by the camera's exposure); pretty, a little blue, as light from the sky is; at
+/// night (`camera_core::sun::night_share`) moonlight blue-grey, the sun's light out.
 /// Under the atmosphere the cameras open up `SKY_GAIN` times: the ambient keeps its
 /// brightness, the sun and the sky gain it. The sun: Lambert's diffuse is albedo / pi
 /// times the light, so lux = strength * pi / exposure; pretty, an afternoon sun, a
@@ -205,12 +206,20 @@ pub fn spawn_light(
     } else {
         background
     }));
+    // At night (the sun below the horizon) the ambient is moonlight: cool blue-grey, and
+    // the sun's own light goes out (it would light the world from below).
+    let night = world
+        .sun
+        .map_or(0.0, |s| camera_core::sun::night_share(s.direction));
+    let day_tint = if pretty {
+        [0.9, 0.96, 1.08]
+    } else {
+        [1.0, 1.0, 1.0]
+    };
+    let moon = [0.62, 0.74, 1.05];
+    let tint: [f32; 3] = std::array::from_fn(|k| day_tint[k] + (moon[k] - day_tint[k]) * night);
     ecs.insert_resource(GlobalAmbientLight {
-        color: if pretty {
-            Color::linear_rgb(0.9, 0.96, 1.08)
-        } else {
-            Color::WHITE
-        },
+        color: Color::linear_rgb(tint[0], tint[1], tint[2]),
         brightness: world.ambient / exposure() / sky_gain(sky),
         ..default()
     });
@@ -231,7 +240,7 @@ pub fn spawn_light(
         ecs, sky, world.sky, sun, rotation, cameras,
     ));
     if let Some(sun) = world.sun {
-        let lux = sun.strength * std::f32::consts::PI / exposure();
+        let lux = sun.strength * std::f32::consts::PI / exposure() * (1.0 - night);
         let d = sun.direction;
         let dir = Vec3::new(d.x as f32, d.y as f32, d.z as f32).normalize_or(Vec3::NEG_Z);
         let mut e = ecs.spawn((
