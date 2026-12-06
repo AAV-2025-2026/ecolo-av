@@ -8,8 +8,13 @@
      web/aav.js), plus the fuller layout: a side bar of tabs, cards. Plain HTML and JS,
      nothing from the internet. It reads /api/snapshot; its two writes are the Drive tab's
      POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH) and the Parts
-     tab's POST /api/parts (only with aav_web --parts, only on a virtual car). The Views tab is an
-     iframe of /views/ (only with aav_web --views): the views in a browser, which read the car's frames.
+     tab's POST /api/parts (only with aav_web --parts, only on a virtual car). The Views tab (only with
+     aav_web --views; the screens in the browser, step 5) holds components: three iframes of the
+     one views app, /views/?panel=world, debug and map (each streams only its own layers), the
+     console (what is going on: /ws/car/<id> with {"t":"console"}, and the snapshot's changes)
+     and the inputs graph (steering, throttle, brake: the snapshot's own lines). A layout picker
+     swaps them (?layout=); each opens full screen, or alone in a tab. ?layout=all: the one
+     canvas of before.
      The car picker (the screens in the browser, step 2): /api/cars lists the cars aav_web hears
      (aav_web --domains); every tab follows the car picked, ?car=<id> in the address; Drive and the
      Parts swaps only on this page's own car. -->
@@ -51,13 +56,36 @@ details.why summary{cursor:pointer;font-weight:700;color:var(--stop)}
 details.why.warn summary{color:var(--wait)}
 details.why p{margin:4px 0 4px 18px}
 details.why code{white-space:pre-wrap}
-#views iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border-radius:6px;background:#000}
+#views iframe{width:100%;height:100%;border:0;display:block;background:#000}
+.vbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 6px}
+.vbar select{font:inherit;font-size:15px;padding:3px 6px}
+.vgrid{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:1fr 1fr 220px;gap:6px;height:calc(100vh - 128px);min-height:560px}
+.slot{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
+.slot[hidden]{display:none}
+.slot .sh{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;background:var(--g1);border-bottom:1px solid var(--line)}
+.slot .sh b{letter-spacing:.05em}.slot .sh span{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .sh a,.slot .sh button{font-size:13px;padding:1px 8px;margin:0}
+.slot .body{flex:1;min-height:0;position:relative}
+.slot:fullscreen{border-radius:0}
+#slot-world{grid-area:1/1/3/2}#slot-debug{grid-area:1/2/2/3}#slot-map{grid-area:2/2/3/3}
+#slot-console{grid-area:3/1/4/2}#slot-graph{grid-area:3/2/4/3}
+.vgrid.one{grid-template-columns:1fr;grid-template-rows:1fr}
+.vgrid.one .slot{grid-area:1/1/2/2}
+#console{height:100%;overflow:auto;margin:0;padding:4px 8px;font:13px/1.35 ui-monospace,Menlo,monospace;list-style:none}
+#console li{white-space:pre-wrap;border-bottom:1px dotted var(--line)}
+#console li time{color:var(--muted);margin-right:6px}
+#console .warn{color:var(--wait)}#console .error{color:var(--stop);font-weight:700}#console .ok{color:var(--ok)}
+.inputs{display:grid;grid-template-rows:repeat(3,1fr);height:100%;padding:2px 6px;box-sizing:border-box}
+.inputs canvas{width:100%;height:100%;min-height:40px}
+.inputs .key{display:block;font-size:12px}
+.cargrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:start}
+.cargrid .inputs{height:420px}
 #gone{display:none;background:var(--stop);color:#fff;padding:6px 16px;font-weight:700}
 .pick{display:inline-flex;align-items:center;gap:6px}
 .pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);max-width:340px}
 .pick i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line)}
 #watching{display:none;background:var(--g1);border-bottom:1px solid var(--line);padding:6px 16px;font-size:15px}
-@media (max-width:800px){.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
+@media (max-width:800px){.cargrid{grid-template-columns:1fr}.vgrid{grid-template-columns:1fr;grid-template-rows:60vh 40vh 40vh 240px 240px;height:auto}#slot-world,#slot-debug,#slot-map,#slot-console,#slot-graph{grid-area:auto}.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -77,10 +105,16 @@ details.why code{white-space:pre-wrap}
 </nav>
 <main>
 <section id="car" class="on">
+  <div class="cargrid">
   <div class="card"><h2>Sensors and actuators</h2>
   <table><thead><tr><th>Sensor or actuator</th><th>Health</th><th>Rate</th><th>Last heard</th><th>Numbers</th></tr></thead>
   <tbody id="carrows"></tbody></table>
   <p class="note">The same rules as hw_panel: a topic quieter than its limit is STALE.</p></div>
+  <div class="card"><h2>Inputs <span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent</span></h2>
+  <div class="inputs" id="car-inputs"></div>
+  <p class="note">Steering, throttle and brake over the last 60 s: what ego asked and what the command mux passed on
+  (the Hops tab has the wire's side too).</p></div>
+  </div>
 </section>
 <section id="hops">
   <div class="hops" id="hoprow"></div>
@@ -147,12 +181,33 @@ details.why code{white-space:pre-wrap}
   no buttons: it changes parts only when it restarts with another car file.</p></div>
 </section>
 <section id="views">
-  <iframe id="views-frame" title="The views: the 3D world, the lidar and the map" data-src="/views/"></iframe>
-  <p class="note">The views in a browser (the digital twin, step 8): the car picked at the top in the 3D world, a
-  second 3D view with the same camera (the map's cubes blue, lighter higher; what moves orange wireframes; the road's
-  lines) and the map, watch only, from <code>/ws/car/&lt;id&gt;</code>. The view panel (top left): ride with any car,
-  or fly free; the time of day. ATTACH (bottom left) adds its lidar, the cameras ticked and the info pages' rows while you look. Only with
-  <code>aav_web --views</code>; built on a laptop with <code>pixi run web-views</code>.</p>
+  <div class="vbar"><label>Layout <select id="layout" aria-label="Layout">
+    <option value="components">the three windows, the console and the graph</option>
+    <option value="world">WORLD alone</option>
+    <option value="debug">DEBUG alone</option>
+    <option value="map">MAP alone</option>
+    <option value="console">CONSOLE alone</option>
+    <option value="graph">INPUTS alone</option>
+    <option value="all">one canvas, three views (as before)</option>
+  </select></label>
+  <span class="note">Every window follows the car picked at the top. ⤢: full screen; ↗: alone in a new tab.</span></div>
+  <div class="vgrid" id="vgrid">
+    <div class="slot" id="slot-world" data-panel="world"><div class="sh"><b>WORLD</b><span>the campus, the cars, the plan; ride with a car or fly (top left), the time of day</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" title="WORLD: the 3D world" data-panel="world"></iframe></div></div>
+    <div class="slot" id="slot-debug" data-panel="debug"><div class="sh"><b>DEBUG</b><span>the same camera: the map's cubes blue, what moves orange, the road's lines; ATTACH for the lidar</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" title="DEBUG: the map's cubes, the road, what moves" data-panel="debug"></iframe></div></div>
+    <div class="slot" id="slot-map" data-panel="map"><div class="sh"><b>MAP</b><span>from above: the map, the lanes, the buildings, the cars</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" title="MAP: from above" data-panel="map"></iframe></div></div>
+    <div class="slot" id="slot-all" data-panel="all" hidden><div class="sh"><b>THE VIEWS</b><span>one canvas: the world, the cubes and the map</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" id="views-frame" title="The views: the 3D world, the lidar and the map" data-panel="all"></iframe></div></div>
+    <div class="slot" id="slot-console"><div class="sh"><b>CONSOLE</b><span id="console-line">what is going on: goals, stops, warnings, locks</span><button id="console-clear">clear</button><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><ol id="console" reversed></ol></div></div>
+    <div class="slot" id="slot-graph"><div class="sh"><b>INPUTS</b><span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent · 60 s</span><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
+  </div>
+  <p class="note">The views in a browser (the screens in the browser, step 5): one app, run once for each window, each
+  loading only what it draws; watch only, from <code>/ws/car/&lt;id&gt;</code>. Only with <code>aav_web --views</code>;
+  built on a laptop with <code>pixi run web-views</code>.</p>
 </section>
 </main>
 </div>
@@ -168,14 +223,73 @@ let carId = new URLSearchParams(location.search).get("car"), cars = [];
 const picked = () => cars.find(c => c.id === carId);
 const ownCar = () => cars.find(c => c.own);
 
+// ---- The Views tab's components (the screens in the browser, step 5) ----
+// One views app, an instance a window (?panel=): each loads only its own layers. The
+// layout: the components (the default), one window alone, or the one canvas of before.
+const LAYOUTS = ["components", "world", "debug", "map", "console", "graph", "all"];
+const DEFAULT_LAYOUT = "components";
+let layout = (() => {
+  const asked = new URLSearchParams(location.search).get("layout") || localStorage.getItem("aav-views-layout");
+  return LAYOUTS.includes(asked) ? asked : DEFAULT_LAYOUT;
+})();
+const frames = () => [...document.querySelectorAll("iframe.vframe")];
+const viewsAddress = panel => "/views/?panel=" + panel + (carId ? "&car=" + encodeURIComponent(carId) : "");
+// Which slots show in a layout.
+function shown(slot) {
+  if (layout === "components") return ["world", "debug", "map", "console", "graph"].includes(slot);
+  return slot === layout;
+}
+function placeViews() {
+  $("layout").value = layout;
+  $("vgrid").classList.toggle("one", layout !== "components");
+  for (const slot of document.querySelectorAll("#vgrid .slot")) {
+    const name = slot.id.slice(5);
+    const on = shown(name);
+    slot.hidden = !on;
+    const frame = slot.querySelector("iframe");
+    if (!frame) continue;
+    // A window loads only while it shows on the open Views tab (its download and its
+    // graphics card's memory); hidden, it is let go.
+    if (on && tab === "views") {
+      if (!frame.getAttribute("src")) frame.src = viewsAddress(frame.dataset.panel);
+    } else if (frame.getAttribute("src")) {
+      frame.removeAttribute("src");
+      frame.src = "about:blank";
+      frame.removeAttribute("src");
+    }
+  }
+  // After the script has run (a #views link calls this before the console is set up).
+  setTimeout(consoleCar, 0);
+}
+$("layout").onchange = e => {
+  layout = e.target.value;
+  localStorage.setItem("aav-views-layout", layout);
+  const url = new URL(location.href);
+  url.searchParams.set("layout", layout);
+  history.replaceState(null, "", url);
+  placeViews();
+};
+// ⤢: the slot full screen. ↗: the window alone, in a new tab, with this car and its hash.
+for (const slot of document.querySelectorAll("#vgrid .slot")) {
+  slot.querySelector(".full").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen(); else slot.requestFullscreen?.();
+  };
+  const alone = slot.querySelector(".alone");
+  if (alone) alone.onclick = () => {
+    const frame = slot.querySelector("iframe");
+    let hash = "";
+    try { hash = frame.contentWindow.location.hash; } catch (e) { /* not loaded */ }
+    alone.href = viewsAddress(slot.dataset.panel) + (hash || "");
+  };
+}
+
 function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
   tab = next;
   document.querySelectorAll(".side button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
   // The views load only when their tab opens: a big download, and the car's WiFi is slow.
-  const frame = $("views-frame");
-  if (tab === "views" && !frame.src) frame.src = frame.dataset.src + (carId ? "?car=" + encodeURIComponent(carId) : "");
+  placeViews();
   if (last) draw(last);
 }
 document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.dataset.tab));
@@ -334,16 +448,18 @@ function pick(id) {
   url.searchParams.set("car", id);
   history.replaceState(null, "", url);
   last = null; nodesDrawn = "";
-  const frame = $("views-frame");
-  if (frame.src && frame.contentWindow) frame.contentWindow.postMessage({car: id}, location.origin);
+  // Every window follows, with no reload; the console's socket moves to the new car.
+  for (const frame of frames()) {
+    if (frame.getAttribute("src") && frame.contentWindow) frame.contentWindow.postMessage({car: id}, location.origin);
+  }
+  consoleCar();
   drawPick();
 }
 $("pick").onchange = e => pick(e.target.value);
-// The views' own camera panel picked a car ({"pickedCar": "62"} from the Views tab's
-// frame, same origin only): this picker and every tab follow it.
+// The views' own camera panel picked a car ({"pickedCar": "62"} from one of the Views
+// tab's frames, same origin only): this picker, every tab and every window follow it.
 window.addEventListener("message", e => {
-  const frame = $("views-frame");
-  if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
+  if (e.origin !== location.origin || !frames().some(f => e.source === f.contentWindow)) return;
   const id = e.data && e.data.pickedCar;
   if (typeof id === "string" && /^[0-9]{1,3}(@[A-Za-z0-9.-]{1,64})?$/.test(id)) pick(id);
 });
@@ -432,8 +548,123 @@ function partsTab(s) {
   document.querySelectorAll("#partrows button").forEach(b => b.onclick = () => swap(b.dataset.slot, b.dataset.part));
 }
 
+// ---- The inputs graph: steering, throttle, brake over the last 60 s ----
+// The snapshot's own lines (what ego asked, what the command mux passed on), drawn by
+// plot() in three rows; no chart library.
+const INPUTS = ["STEERING", "THROTTLE", "BRAKE"];
+function inputs(boxId, s) {
+  const box = $(boxId);
+  if (!box || !s.graphs || box.offsetParent === null) return;
+  if (box.children.length !== INPUTS.length * 2) {
+    box.innerHTML = INPUTS.map(n => `<span class="key"><b>${n}</b> <span class="unit"></span></span><canvas data-channel="${n}"></canvas>`).join("");
+    box.style.gridTemplateRows = INPUTS.map(() => "auto 1fr").join(" ");
+  }
+  for (const name of INPUTS) {
+    const g = s.graphs.find(x => x.channel === name);
+    const cv = box.querySelector(`canvas[data-channel="${name}"]`);
+    if (!g || !cv) continue;
+    cv.previousElementSibling.querySelector(".unit").textContent = g.asked_unit;
+    plot(cv, [[g.ego, "--ego"], [g.mux, "--mux"]], g.asked_unit, null);
+  }
+  window.aavInputs = JSON.stringify(INPUTS.map(n => {
+    const g = s.graphs.find(x => x.channel === n);
+    return [n, g ? g.ego.length : 0, g ? g.mux.length : 0];
+  }));
+}
+
+// ---- The console: what is going on ----
+// Its lines come from two places: the car's own socket (/ws/car/<id>, {"t":"console"}: the
+// logs, the states, the gate, the watchdog, who drives, the stop zone; and the plan and the
+// pose, for goals and stops), and the snapshot's changes (the e-stop, the source, a sensor
+// going quiet, nodes in trouble). Newest first, at most 300.
+const MAX_LINES = 300;
+let consoleSocket = null, consoleFor = null, consoleWas = {}, consoleSeen = 0;
+function say(level, text) {
+  const box = $("console");
+  const li = document.createElement("li");
+  li.className = level;
+  const t = document.createElement("time");
+  t.textContent = new Date().toLocaleTimeString();
+  li.append(t, text);
+  box.prepend(li);
+  while (box.children.length > MAX_LINES) box.lastChild.remove();
+  consoleSeen++;
+  window.aavConsole = consoleSeen;
+}
+// A line only when a kind's words change (the car sends each up to 10 times a second).
+// quiet: its first words are said only when they aren't the usual (a sensor OK).
+function sayChange(key, level, text, quiet = false) {
+  if (consoleWas[key] === text) return;
+  const first = !(key in consoleWas);
+  consoleWas[key] = text;
+  if (!(first && quiet)) say(level, text);
+}
+const LEVEL = {Info: "info", Warn: "warn", Error: "error"};
+const near = (a, b) => a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 2;
+let goal = null, moving = null, stillSince = null;
+function consoleFrame(f) {
+  if (f.t === "car") sayChange("car", "info", `Watching ${f.name} (domain ${f.domain}, ${f.kind})`);
+  else if (f.t === "plan") {
+    const end = f.xy && f.xy.length ? f.xy[f.xy.length - 1] : null;
+    if (end && !near(end, goal)) say("ok", `New goal: x ${end[0].toFixed(1)}, y ${end[1].toFixed(1)} (a plan of ${(f.xy.length * 0.5).toFixed(0)} m)`);
+    else if (!end && goal) say("info", "The plan is gone: the goal reached or cancelled");
+    goal = end;
+  } else if (f.t === "pose") {
+    const now = Date.now();
+    if (Math.abs(f.v) > 0.3 && moving !== true) { moving = true; stillSince = null; say("info", `Moving: ${f.v.toFixed(1)} m/s`); }
+    else if (Math.abs(f.v) < 0.05 && moving !== false) {
+      stillSince = stillSince || now;
+      if (now - stillSince > 1000) { moving = false; say("info", `Stopped at x ${f.x.toFixed(1)}, y ${f.y.toFixed(1)}`); }
+    }
+  } else if (f.t === "parts") {
+    for (const p of f.list || []) sayChange("part " + p.slot, "info", `Part: ${p.slot} is ${p.part}`);
+  } else if (f.t === "update" && f.u) {
+    const [kind, v] = typeof f.u === "string" ? [f.u, null] : Object.entries(f.u)[0] || [];
+    if (kind === "Log" && Array.isArray(v)) say(LEVEL[v[0]] || "info", String(v[1]));
+    else if (kind === "State" && Array.isArray(v)) sayChange("state " + v[0], LEVEL[v[1]] || "info", `${v[0]}: ${v[2]}`);
+    else if (kind === "Gate") sayChange("gate", /OPEN/.test(v) ? "ok" : "warn", `Output gate: ${v}`);
+    else if (kind === "Watchdog") sayChange("watchdog", /OK|CLEAR|FREE/i.test(v) ? "info" : "warn", `Sensor watchdog: ${v}`);
+    else if (kind === "Driving") sayChange("driving", "info", `Driving: ${v}`);
+    else if (kind === "StopAction") sayChange("stop zone", "warn", `Stop zone: ${JSON.stringify(v)}`);
+  }
+}
+// The socket for the car picked: opened while the page is seen.
+function consoleCar() {
+  // Only while the console shows: its socket keeps the car's info pages subscribed.
+  const want = !document.hidden && tab === "views" && shown("console") ? carId : null;
+  if (want === consoleFor && consoleSocket) return;
+  if (consoleSocket) { consoleSocket.onclose = null; consoleSocket.close(); consoleSocket = null; }
+  consoleFor = want;
+  goal = null; moving = null; consoleWas = {};
+  if (!want) return;
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/car/" + encodeURIComponent(want));
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { ws.send(JSON.stringify({t: "console"})); $("console-line").textContent = "what is going on: goals, stops, warnings, locks · live"; };
+  ws.onmessage = e => { if (typeof e.data === "string") { try { consoleFrame(JSON.parse(e.data)); } catch (x) { /* not a frame */ } } };
+  ws.onclose = () => {
+    $("console-line").textContent = "what is going on · no link to the car's frames (only with aav_web --views): trying again";
+    consoleSocket = null; consoleFor = null;
+    setTimeout(consoleCar, 3000);
+  };
+  consoleSocket = ws;
+}
+document.addEventListener("visibilitychange", consoleCar);
+$("console-clear").onclick = () => { $("console").replaceChildren(); };
+// The snapshot's changes: the e-stop, the source, the sensors, the nodes, the gate.
+function consoleSnapshot(s) {
+  if (s.estop != null) sayChange("estop", s.estop ? "error" : "ok", s.estop ? "E-STOP ON" : "E-stop off", !s.estop);
+  if (s.source) sayChange("source", "info", `Data source: ${s.source}`);
+  for (const r of s.rows || []) if (r.health !== "NEVER") sayChange("row " + r.name, r.health === "OK" ? "info" : "warn", `${r.name}: ${r.health}`, r.health === "OK");
+  if (s.nodes && s.nodes.read) sayChange("nodes", s.nodes.problems ? "warn" : "info",
+    `Nodes: ${s.nodes.running} of ${s.nodes.expected} running, ${s.nodes.problems} in trouble`);
+  if (s.drive && s.drive.zeroed) sayChange("zeroed", "warn", `Drive zeroed by ${s.drive.zeroed}`);
+}
+
 function draw(s) {
   header(s);
+  consoleSnapshot(s);
+  if (tab === "car") inputs("car-inputs", s);
+  if (tab === "views") inputs("views-inputs", s);
   if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
   else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
   else if (tab === "drive") driveTab(s);
