@@ -8,8 +8,8 @@
   so the world sim places it at the other car's /vehicle/sim/truth pose as it is.
   test_car_model.py checks every number below against vehicle.yaml.
 
-    body: length 2.00, width 1.00, height 1.50, rear_overhang 0.20
-    wheelbase 1.561, track 0.75, wheel_diameter 0.36, wheel_width 0.10
+    body: length 2.121, width 1.015, height 1.72, rear_overhang 0.40
+    wheelbase 1.561, track 0.75, wheel_diameter 0.455, wheel_width 0.091
     lidar_link (0.49, 0, 1.52), gps_link (0, 0, 1.40)
 
   What the lidar meets is the measured box (the "outline" visual, visibility_flags 1: the
@@ -24,18 +24,18 @@
       <!-- The measured box: x from -rear_overhang to length - rear_overhang. -->
       <visual name="outline">
         <visibility_flags>1</visibility_flags>
-        <pose>0.8 0 0.75 0 0 0</pose>
-        <geometry><box><size>2.0 1.0 1.5</size></box></geometry>
+        <pose>0.6605 0 0.86 0 0 0</pose>
+        <geometry><box><size>2.121 1.015 1.72</size></box></geometry>
       </visual>
       <collision name="outline">
-        <pose>0.8 0 0.75 0 0 0</pose>
-        <geometry><box><size>2.0 1.0 1.5</size></box></geometry>
+        <pose>0.6605 0 0.86 0 0 0</pose>
+        <geometry><box><size>2.121 1.015 1.72</size></box></geometry>
       </collision>
       <!-- The chassis: the full length and width, from the 0.22 m ground clearance up. -->
       <visual name="chassis">
         <visibility_flags>2</visibility_flags>
-        <pose>0.8 0 0.42 0 0 0</pose>
-        <geometry><box><size>2.0 1.0 0.4</size></box></geometry>
+        <pose>0.6605 0 0.42 0 0 0</pose>
+        <geometry><box><size>2.121 1.015 0.4</size></box></geometry>
         <material><diffuse>0.15 0.35 0.75 1</diffuse><ambient>0.15 0.35 0.75 1</ambient></material>
       </visual>
       <!-- The seat box, over the rear axle and ahead of it. -->
@@ -48,26 +48,26 @@
       <!-- The wheels: rear on the axle (x 0), front at the wheelbase; y = track / 2. -->
       <visual name="wheel_rear_left">
         <visibility_flags>2</visibility_flags>
-        <pose>0 0.375 0.18 1.5708 0 0</pose>
-        <geometry><cylinder><radius>0.18</radius><length>0.10</length></cylinder></geometry>
+        <pose>0 0.375 0.2275 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.2275</radius><length>0.091</length></cylinder></geometry>
         <material><diffuse>0.05 0.05 0.05 1</diffuse><ambient>0.05 0.05 0.05 1</ambient></material>
       </visual>
       <visual name="wheel_rear_right">
         <visibility_flags>2</visibility_flags>
-        <pose>0 -0.375 0.18 1.5708 0 0</pose>
-        <geometry><cylinder><radius>0.18</radius><length>0.10</length></cylinder></geometry>
+        <pose>0 -0.375 0.2275 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.2275</radius><length>0.091</length></cylinder></geometry>
         <material><diffuse>0.05 0.05 0.05 1</diffuse><ambient>0.05 0.05 0.05 1</ambient></material>
       </visual>
       <visual name="wheel_front_left">
         <visibility_flags>2</visibility_flags>
-        <pose>1.561 0.375 0.18 1.5708 0 0</pose>
-        <geometry><cylinder><radius>0.18</radius><length>0.10</length></cylinder></geometry>
+        <pose>1.561 0.375 0.2275 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.2275</radius><length>0.091</length></cylinder></geometry>
         <material><diffuse>0.05 0.05 0.05 1</diffuse><ambient>0.05 0.05 0.05 1</ambient></material>
       </visual>
       <visual name="wheel_front_right">
         <visibility_flags>2</visibility_flags>
-        <pose>1.561 -0.375 0.18 1.5708 0 0</pose>
-        <geometry><cylinder><radius>0.18</radius><length>0.10</length></cylinder></geometry>
+        <pose>1.561 -0.375 0.2275 1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.2275</radius><length>0.091</length></cylinder></geometry>
         <material><diffuse>0.05 0.05 0.05 1</diffuse><ambient>0.05 0.05 0.05 1</ambient></material>
       </visual>
       <!-- The sensor mast: a pole at the lidar's x from the seat box up, the lidar on top

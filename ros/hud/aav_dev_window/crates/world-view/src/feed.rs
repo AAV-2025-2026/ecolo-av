@@ -790,7 +790,8 @@ mod tests {
     fn the_whole_car_is_the_cars_measurements() {
         let car = car_shape().expect("vehicle.yaml has the car");
         let body = body().expect("and its body");
-        assert_eq!(f64::from(car.length), body.length);
+        // The shape is f32: within a millimetre of the measured length.
+        assert!((f64::from(car.length) - body.length).abs() < 1e-3);
         assert!(car.wheelbase < car.length && car.track < car.width);
         assert!(car.lidar[2] > car.wheel_diameter);
     }
