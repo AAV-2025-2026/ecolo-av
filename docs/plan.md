@@ -42,7 +42,7 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 | Gate | Date | Passes when | Today |
 |---|---|---|---|
 | 1. Know the car | 30 Oct | audit written up; every dimension measured, with its method | 🔧 audits done 16 and 21 Oct ([car audit](history/audit-2026-10-21-car.md)); the wheelbase, track, and the lidar's and GPS's heights measured (Betsi, 1 Nov); the rest not yet ([the sheet](measure-the-car.md), [Know the car](history/know-the-car.md)) |
-| 2. Safe to move | 27 Nov | the timeout brakes within 100 ms and latches; both e-stops stop the car | 🔧 the Rust spine has the 100 ms timeout (spine-core: 84 tests); in QEMU (24 Oct) it brakes 111-120 ms after the last frame and latches ([emulator](esp32-bench.md#before-the-board-the-emulator)): 100 ms of silence, then the next 10 ms tick. Since 24 Oct the heartbeat comes from the Orin (TODO 50): it brakes 111-120 ms after the Orin's counter stops, though the Motor Pi still sends ([the heartbeat](rust-firmware.md#the-heartbeat-version-2-of-the-serial-frame-24-oct)). QEMU again on 3 Nov: 112-119 ms, 6 of 6. Never flashed; today's ESP32 firmware has no timeout, so a twist_mux lock keeps programs off it (26 Oct) |
+| 2. Safe to move | 27 Nov | the timeout brakes within 100 ms and latches; both e-stops stop the car | 🔧 the Rust spine has the 100 ms timeout (spine-core: 84 tests); in QEMU (24 Oct) it brakes 111-120 ms after the last frame and latches ([emulator](esp32-bench.md#before-the-board-the-emulator)): 100 ms of silence, then the next 10 ms tick. Since 24 Oct the heartbeat comes from the Orin (TODO 50): it brakes 111-120 ms after the Orin's counter stops, though the Motor Pi still sends ([the heartbeat](rust-firmware.md#the-heartbeat-version-2-of-the-serial-frame-24-oct)). QEMU again on 3 Nov: 112-119 ms, 6 of 6. Never flashed; today's ESP32 firmware has no timeout, so a twist_mux lock keeps programs off it (26 Oct). Each part of the gate, with what's on the car (9 Dec): [Gate 2 today](test-card.md#gate-2-today) |
 | 3. Closed loop | 18 Dec | steering angle, wheel speed, brake position read back and tracked | ⬜ the sensors aren't fitted; the CAN messages and the logic exist |
 | 4. Drives itself | 26 Feb | GPS A to B, within 1 m, five runs, no takeover | 🧪 in Gazebo (15 Oct): every stop within 0.4 m of B. On the car: it drove on 13 Nov, not yet A to B with our stack |
 | 5. Handover | 2 Apr | scorecard; every layer documented; simulation in 30 minutes | 🔧 docs and onboarding exist; the scorecard doesn't |
@@ -195,7 +195,7 @@ the next concrete step.
 
 | # | Task | Status | Next |
 |---|---|---|---|
-| S-1 | A written test card for every car session | ⬜ | a template in the repo |
+| S-1 | A written test card for every car session | 🔧 | the template and Gate 2's state: [The test card](test-card.md) (Nitish, 9 Dec). Next: the first card, for the joystick on stands |
 | S-2 | Written permission for the lot (November) | ⬜ | |
 | S-3 | Geofence: everything outside the test area blocked on the map | 🔧 | the lot's map (T7.4) |
 | S-4 | Simulated messages can never reach the car | 🧪 | two layers: stand-ins run `--local`; and (23 Oct) the real backends read only `/control/car/actuator_cmd`, which the output mux fills only while every source is REAL, else a latched stop. Tested: with Gazebo announcing SIM, `spine_bridge` sent no drive frame. Next: the same on the car |
