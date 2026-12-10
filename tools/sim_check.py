@@ -13,7 +13,8 @@ docs/history/league-results-2026-11-16.md).
                                             the stop zone must stop the car)
     pixi run sim-check --plan-around       (a box in the lane the planner sees: the car must
                                             drive round it without stopping, in a second
-                                            run: 3 more minutes)
+                                            run: 3 more minutes; the stop line's own full
+                                            stop on the way is the law, not a hesitation)
     pixi run sim-check --lidar-obstacle    (the lidar alone, radar off, stops for a post: a
                                             second run, 3 more minutes)
     pixi run sim-check --rear-obstacle     (backing up, the lidar stops the car for a post
@@ -323,6 +324,7 @@ from rclpy.qos import qos_profile_sensor_data  # noqa: E402
 from robot_localization.srv import ToLL  # noqa: E402
 from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2  # noqa: E402
 from sensor_msgs_py import point_cloud2  # noqa: E402
+import stand_stills  # noqa: E402
 from std_msgs.msg import Bool, String, UInt64  # noqa: E402
 from std_srvs.srv import SetBool, Trigger  # noqa: E402
 import stop_points  # noqa: E402
@@ -342,6 +344,10 @@ ROAD_Y = BENCH['road_y']                # m: the lane's centre line
 SIGN_X = BENCH['stop_signs'][0]         # m east: the stop sign
 SIGN_Y = BENCH['stop_signs'][1]         # m north: right of the road
 MODELS = os.path.join(ROOT, 'ros', 'sim', 'aav_sim_models', 'models')
+# The road world's stop lines (road.lanes.yaml, 26 Nov): the behaviour planner stops the
+# car at each for its dwell, so a drive past one has a stand-still that is the law.
+with open(os.path.join(ROOT, 'ros', 'sim', 'aav_sim_models', 'worlds', 'road.lanes.yaml')) as f:
+    ROAD_STOP_LINES = stand_stills.stop_lines(yaml.safe_load(f))
 OBSTACLE = os.path.join(MODELS, 'obstacle', 'model.sdf')   # the bench's 1 m box
 POST = os.path.join(MODELS, 'post', 'model.sdf')           # 0.5 x 0.5 x 1.8 m: a person
 LOW_BOX = os.path.join(MODELS, 'low_box', 'model.sdf')     # 0.5 m: the lidar loses it close
@@ -1242,7 +1248,10 @@ def check_plan_around(probe, ahead=15.0, goal=30.0, depth=1.0, model=OBSTACLE,
     Put the box `ahead` m in the lane: the car must drive round it, not stop for it.
 
     The planner sees the sensors (plan_around, the default), so it plans round the box; the
-    car must reach the goal past it without the stop zone firing.
+    car must reach the goal past it without the stop zone firing, and never hesitate 3 s.
+    The goal lies past the road world's stop line (25 m): the full stop the behaviour
+    planner makes there counts only for what it lasts past the line's dwell
+    (stand_stills.longest).
     """
     body = vehicle.load()['vehicle']['body']
     front = body['length'] - body['rear_overhang']
@@ -1276,7 +1285,7 @@ def check_plan_around(probe, ahead=15.0, goal=30.0, depth=1.0, model=OBSTACLE,
         k = max(0.0, min(front, (bx - x) * ux + (by - y) * uy))
         gaps.append(math.hypot(bx - x - k * ux, by - y - k * uy) - body['width'] / 2.0
                     - depth / 2.0)
-    stood = stood_still(drive)
+    stood, at_line = stand_stills.longest(drive, ROAD_STOP_LINES, front)
     stop_zone = any(a == CollisionMonitorState.STOP for a, _ in probe.monitor[seen:])
     reached = done.done() and done.result().status == 4
     x, y = probe.xy(probe.truth)
@@ -1286,7 +1295,8 @@ def check_plan_around(probe, ahead=15.0, goal=30.0, depth=1.0, model=OBSTACLE,
     result(name, ok,
            f'{"reached" if reached else "did not reach"} the goal {goal:.0f} m on, '
            f'{clear:.2f} m clear of the box at the closest, stood still {stood:.1f} s at the '
-           f'longest, stop zone fired: {stop_zone}')
+           f'longest (the stop line: {at_line:.1f} s, of which '
+           f'{stand_stills.DWELL:.0f} s its dwell), stop zone fired: {stop_zone}')
 
 
 def place_street(x0, y0, h, half, alongs, name):
@@ -1456,19 +1466,6 @@ def check_low_box(probe):
     --plan-around: reach the goal past it, at least 0.3 m clear, the stop zone quiet.
     """
     check_plan_around(probe, ahead=10.0, goal=25.0, depth=0.5, model=LOW_BOX, name='low box')
-
-
-def stood_still(track, still=0.02):
-    """Return the longest stand-still (s) in a track of (t, x, y, yaw, v), once moving."""
-    longest, since, moving = 0.0, None, False
-    for t, _, _, _, v in track:
-        moving = moving or v > 0.5
-        if moving and abs(v) < still:
-            since = t if since is None else since
-            longest = max(longest, t - since)
-        else:
-            since = None
-    return longest
 
 
 def check_lidar_obstacle(probe):
