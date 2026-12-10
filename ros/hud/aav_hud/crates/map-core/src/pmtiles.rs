@@ -6,7 +6,9 @@
 //! that needs a varint and gzip here. This file is the part we need: the header, the
 //! directories, and gzip (flate2).
 //!
-//! The whole file is read into memory: the Ottawa extract is about 40 MB.
+//! A window reads the whole file into memory (the Ottawa extract is about 40 MB). A browser
+//! reads it in parts, over HTTP: [`Archive::new`] gets its first [`START`] bytes, and each
+//! [`PmtilesError::Truncated`] says which bytes to fetch next, for [`Archive::add`].
 
 use std::io::Read as _;
 
@@ -17,6 +19,8 @@ use crate::tiles::TileId;
 
 const MAGIC: &[u8; 7] = b"PMTiles";
 const HEADER_LEN: usize = 127;
+/// The first bytes of a file: the spec keeps its header and its root directory in them.
+pub const START: u64 = 16_384;
 /// Deeper than this, a directory chain is broken (the spec needs at most 4 levels).
 const MAX_DEPTH: usize = 4;
 
@@ -26,7 +30,8 @@ pub enum PmtilesError {
     /// Not a PMTiles version 3 file.
     #[error("not a PMTiles version 3 file")]
     NotPmtiles,
-    /// The file is cut short: the bytes wanted, from and to.
+    /// The file is cut short, or this part of it isn't read yet: the bytes wanted, from
+    /// and to (`to` not one of them).
     #[error("the file is cut short (wanted bytes {0} to {1})")]
     Truncated(u64, u64),
     /// A compression other than gzip or none.
@@ -132,18 +137,19 @@ struct Entry {
     run_length: u64,
 }
 
-/// A PMTiles file of vector tiles, in memory.
+/// A PMTiles file of vector tiles, in memory: all of it, or the parts read so far.
 #[derive(Debug, Clone)]
 pub struct Archive {
-    bytes: Vec<u8>,
+    /// Each part: where it starts in the file, and its bytes.
+    parts: Vec<(u64, Vec<u8>)>,
     /// The file's header.
     pub header: Header,
     root: Vec<Entry>,
 }
 
 impl Archive {
-    /// Reads the header and the root directory. Only vector tiles (MVT), compressed with
-    /// gzip or not at all.
+    /// Reads the header and the root directory, from the whole file or from its first
+    /// bytes ([`START`]). Only vector tiles (MVT), compressed with gzip or not at all.
     ///
     /// # Errors
     ///
@@ -159,7 +165,7 @@ impl Archive {
             }
         }
         let mut archive = Self {
-            bytes,
+            parts: vec![(0, bytes)],
             header,
             root: Vec::new(),
         };
@@ -168,12 +174,18 @@ impl Archive {
         Ok(archive)
     }
 
+    /// Another part of the file, read since: `bytes`, from `offset` on.
+    pub fn add(&mut self, offset: u64, bytes: Vec<u8>) {
+        self.parts.push((offset, bytes));
+    }
+
     /// One tile's bytes, unzipped (a Mapbox Vector Tile); None when the file has no such
     /// tile.
     ///
     /// # Errors
     ///
-    /// [`PmtilesError`] if a directory is broken or the tile can't be unzipped.
+    /// [`PmtilesError`] if a directory is broken or the tile can't be unzipped;
+    /// [`PmtilesError::Truncated`] when the tile is in a part not read yet.
     pub fn tile(&self, id: TileId) -> Result<Option<Vec<u8>>, PmtilesError> {
         let wanted = tile_number(id);
         let mut dir = std::borrow::Cow::Borrowed(&self.root);
@@ -192,10 +204,13 @@ impl Archive {
 
     fn slice(&self, offset: u64, length: u64) -> Result<&[u8], PmtilesError> {
         let end = offset.saturating_add(length);
-        usize::try_from(offset)
-            .ok()
-            .zip(usize::try_from(end).ok())
-            .and_then(|(a, b)| self.bytes.get(a..b))
+        self.parts
+            .iter()
+            .find_map(|(start, bytes)| {
+                let from = usize::try_from(offset.checked_sub(*start)?).ok()?;
+                let to = usize::try_from(end.checked_sub(*start)?).ok()?;
+                bytes.get(from..to)
+            })
             .ok_or(PmtilesError::Truncated(offset, end))
     }
 
@@ -439,6 +454,32 @@ mod tests {
         assert_eq!(get(1, 1, 1), None);
         assert_eq!(get(2, 0, 0).as_deref(), Some(&b"zoom two"[..]));
         assert_eq!(get(2, 3, 3), None);
+    }
+
+    #[test]
+    fn a_file_read_in_parts_says_what_to_read_next() {
+        let whole = archive();
+        let part = |from: u64, to: u64| whole[from as usize..to as usize].to_vec();
+        // Only the header: the root directory is wanted.
+        let Err(PmtilesError::Truncated(_, root_end)) = Archive::new(part(0, HEADER_LEN as u64))
+        else {
+            panic!("the root isn't there yet");
+        };
+        let mut a = Archive::new(part(0, root_end)).expect("the header and the root");
+        // Zoom 2: its leaf directory, then the tile itself; each asked for once.
+        let mut reads = 0;
+        let tile = loop {
+            match a.tile(TileId::new(2, 0, 0)) {
+                Err(PmtilesError::Truncated(from, to)) => {
+                    a.add(from, part(from, to));
+                    reads += 1;
+                }
+                other => break other.expect("readable"),
+            }
+        };
+        assert_eq!((tile.as_deref(), reads), (Some(&b"zoom two"[..]), 2));
+        // A tile the file doesn't have: known without reading more.
+        assert_eq!(a.tile(TileId::new(1, 1, 1)).expect("readable"), None);
     }
 
     #[test]

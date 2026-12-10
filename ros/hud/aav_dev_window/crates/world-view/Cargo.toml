@@ -25,7 +25,12 @@ desktop = [
 ]
 feed = ["dep:debug-core", "dep:hud-core", "dep:map-core", "dep:nav-core"]
 wire = ["feed", "debug-core/wire", "hud-core/wire", "map-core/wire", "nav-core/wire"]
-web = ["dep:views-wire", "dep:camera-core", "dep:egui", "dep:map-chunks"]
+# web also draws the MAP view as the dash does (campus_map, TODO 330): map-core's shapes and
+#   hud-core's theme, both without SQLite, so wasm32.
+web = [
+  "dep:views-wire", "dep:camera-core", "dep:egui", "dep:map-chunks",
+  "dep:map-core", "dep:hud-core",
+]
 
 [dependencies]
 # No audio: "3d" and egui's render support are all the scene draws with.

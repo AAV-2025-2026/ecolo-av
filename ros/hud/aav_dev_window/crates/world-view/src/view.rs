@@ -44,6 +44,7 @@ use map_chunks::scene::SceneChunk;
 use serde::Deserialize;
 use views_wire::{Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
 
+use crate::campus_map::CampusMap;
 use crate::cells::{self, StaticCells};
 use crate::loading::{self, Group, Progress};
 use crate::panel::Panel;
@@ -530,6 +531,9 @@ pub struct ViewModel {
     /// meets their bodies, so the views draw them there.
     pub stop_signs: Vec<camera_core::stop_sign::Placed>,
     lanes_by_chunk: BTreeMap<(i32, i32), Vec<lanes::Drawn>>,
+    /// The MAP view as the dash's bright campus map; off (the plain map) unless the page
+    /// sets it ([`CampusMap::asking`]).
+    pub campus_map: CampusMap,
     cancels: Vec<String>,
     told_maps: Option<Maps>,
     asked: BTreeSet<String>,
@@ -618,6 +622,10 @@ impl ViewModel {
                     if let Ok(b) = bytes {
                         self.cars = read_cars(&b);
                     }
+                    return;
+                }
+                if self.campus_map.owns(&path) {
+                    self.campus_map.came(&path, bytes);
                     return;
                 }
                 let Source::Maps(source) = &self.source else {
@@ -730,6 +738,7 @@ impl ViewModel {
         self.lamps_new.clear();
         self.lamps_gone.clear();
         self.stop_signs.clear();
+        self.campus_map.start_again();
         self.changes.generation += 1;
         self.changes.cells += 1;
         self.changes.lanes += 1;
@@ -1167,6 +1176,9 @@ impl ViewModel {
     /// or left out so far, by index; `done`: the lawn and the lights too.
     #[must_use]
     pub fn progress(&self, drawn: &BTreeSet<usize>, done: bool) -> Progress {
+        if self.panel == Panel::Map && !self.campus_map.is_plain() {
+            return self.campus_map_progress();
+        }
         if let Source::Maps(_) = &self.source {
             return self.stream_progress();
         }
@@ -1272,6 +1284,27 @@ impl ViewModel {
         progress
     }
 
+    /// How far the campus map has got: its files, and the tiles in view.
+    fn campus_map_progress(&self) -> Progress {
+        let tiles = self.campus_map.tiles_in();
+        let ground = tiles.0 > 0;
+        let mut progress = Progress {
+            files: self.campus_map.files_in(),
+            bytes: (self.campus_map.bytes, None),
+            shapes: tiles,
+            ground,
+            done: ground && tiles.0 == tiles.1,
+            ..Progress::default()
+        };
+        progress.set_groups(std::iter::empty());
+        progress
+    }
+
+    /// Whether the MAP view is the plain one: the chunks' grey squares, blocks and lines.
+    fn plain_map(&self) -> bool {
+        self.panel.draws_map() && self.campus_map.is_plain()
+    }
+
     /// How far a window without the campus world (the debug view, the map) has got from
     /// `/views/assets/`: the grid and the files asked for so far, come or not.
     fn map_progress(&self) -> Progress {
@@ -1337,6 +1370,16 @@ impl ViewModel {
     /// once, then its shapes' files; the chunks near the car once the grid and the car are
     /// known.
     pub fn wanted(&mut self) -> Vec<String> {
+        let mut want = if self.panel.draws_map() {
+            self.campus_map.wanted(&self.source)
+        } else {
+            Vec::new()
+        };
+        want.extend(self.files_wanted());
+        want
+    }
+
+    fn files_wanted(&mut self) -> Vec<String> {
         match &self.source {
             Source::Asking => {
                 return if self.asked.insert(MAPS_API.to_owned()) {
@@ -1357,13 +1400,13 @@ impl ViewModel {
             (SCENE_FILE, panel.wants_scene()),
             (PAINT_FILE, panel.wants_paint()),
             (GRID_FILE, true),
-            (LANES_FILE, panel.wants_lanes()),
+            (LANES_FILE, panel.draws_debug() || self.plain_map()),
         ]
         .into_iter()
         .filter(|(_, wanted)| *wanted)
         .map(|(p, _)| p.to_owned())
         .collect();
-        if let (Some(grid), Some((car, _)), true) = (self.grid, self.car, panel.wants_coarse()) {
+        if let (Some(grid), Some((car, _)), true) = (self.grid, self.car, self.plain_map()) {
             let near = grid.near([car.x, car.y], CHUNK_REACH);
             want.extend(near.iter().copied().map(ChunkGrid::coarse_file));
             want.extend(near.into_iter().map(ChunkGrid::objects_file));
@@ -1445,10 +1488,11 @@ impl ViewModel {
             return Vec::new();
         };
         let panel = self.panel;
+        let grid_needed = panel != Panel::Map || self.plain_map();
         let mut want: Vec<String> = [
             (SCENE_FILE, panel.wants_scene()),
             (PAINT_FILE, panel.wants_paint()),
-            (GRID_FILE, true),
+            (GRID_FILE, grid_needed),
         ]
         .into_iter()
         .filter(|(_, wanted)| *wanted)
@@ -1459,7 +1503,16 @@ impl ViewModel {
             map_chunks::Grid::new(map_chunks::Point::new(g.origin[0], g.origin[1]), g.size).ok()
         });
         if let Some(grid) = grid {
-            let own = panel.layers();
+            // The campus map has its own ground, roads and buildings: no chunks for it.
+            let plain = self.plain_map();
+            let mut own = panel.layers();
+            if !plain {
+                own.remove(&stream::Layer::Coarse);
+                own.remove(&stream::Layer::Objects);
+                if !panel.draws_debug() {
+                    own.remove(&stream::Layer::Lanes);
+                }
+            }
             let layers: BTreeSet<stream::Layer> = DRAWN_LAYERS
                 .into_iter()
                 .filter(|l| source.layers.contains(l) && own.contains(l))
@@ -2248,6 +2301,43 @@ mod tests {
         model.scene_chunks.clear();
         let p = model.progress(&BTreeSet::new(), false);
         assert!(p.ground, "{p:?}");
+    }
+
+    /// The campus map asks for its street map and no chunks; without one, the plain map's.
+    #[test]
+    fn the_campus_map_needs_no_chunks_and_falls_back_to_them() {
+        use crate::campus_map::{CampusMap, STREETS_API};
+        let listed = br#"{"file": "/maps/streets/ottawa.pmtiles?rev=3", "lots": null}"#;
+        let run = |answer: &[u8], ticks: i32| {
+            let mut feed = streamed("1-1");
+            feed.files.insert(STREETS_API.to_owned(), answer.to_vec());
+            let mut model = ViewModel {
+                source: Source::Asking,
+                panel: Panel::Map,
+                campus_map: CampusMap::asking(hud_core::theme::Illustrated::FRESH),
+                ..ViewModel::default()
+            };
+            for tick in 0..ticks {
+                model.pump(&mut feed, f64::from(tick) * 0.1);
+            }
+            (model, feed.asked)
+        };
+        // Listed, its file not come yet: the street map's own files, no chunk, no grid.
+        let (model, asked) = run(listed, 3);
+        assert!(!model.campus_map.is_plain());
+        assert!(asked.iter().any(|p| p.contains("ottawa.pmtiles")));
+        assert!(!asked.iter().any(|p| p.contains("chunks/")), "{asked:?}");
+        assert!(!model.progress(&BTreeSet::new(), false).done);
+        // None there, or its file never comes: the plain map, as it was.
+        for (answer, ticks) in [(&b"null"[..], 40), (&listed[..], 40)] {
+            let (model, asked) = run(answer, ticks);
+            assert!(model
+                .campus_map
+                .words()
+                .is_some_and(|w| w.starts_with("PLAIN MAP")));
+            assert!(asked.iter().any(|p| p.contains("chunks/coarse/")));
+            assert!(model.chunks.contains_key(&(14, 14)));
+        }
     }
 
     /// A streamed run of one panel: every path it asked for.
