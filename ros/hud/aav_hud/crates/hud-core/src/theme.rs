@@ -370,6 +370,87 @@ pub struct Illustrated {
     pub light: (Rgba, u8),
     /// The light on the roofs.
     pub roof_light: (Rgba, u8),
+    /// The HUD's campus face, over this map.
+    pub face: FaceColours,
+}
+
+/// The HUD's campus face (Ben, 10 Dec; TODO 329): its cards over the illustrated map, and
+/// what each state of the car looks like. Solid, so the state reads in sunlight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FaceColours {
+    /// The bar along the top.
+    pub bar: Rgba,
+    /// The word on it.
+    pub bar_ink: Rgba,
+    /// A card, and a chip on the bar.
+    pub card: Rgba,
+    /// Its thin edge.
+    pub edge: Rgba,
+    /// Its words.
+    pub ink: Rgba,
+    /// Its small words.
+    pub caption: Rgba,
+    /// An empty gauge.
+    pub track: Rgba,
+    /// How far the wheels are turned.
+    pub steer: Rgba,
+    /// How much throttle.
+    pub throttle: Rgba,
+    /// Driving, the road clear.
+    pub clear: Pill,
+    /// Reacting to something; the line and the person it reacts to as well.
+    pub reacting: Pill,
+    /// Held, the e-stop; also the brake, and the bar where the car stops.
+    pub held: Pill,
+    /// Not driving itself, or nobody knows.
+    pub quiet: Pill,
+    /// The line while just driving.
+    pub line: Rgba,
+    /// Round the line, the bar and the person: they stand out on any ground.
+    pub halo: Rgba,
+}
+
+impl FaceColours {
+    /// Daylight: white cards.
+    pub const DAY: Self = Self {
+        bar: CARLETON_RED,
+        bar_ink: Rgba::WHITE,
+        card: Rgba::WHITE,
+        edge: Rgba::hex(0xcfd6dc),
+        ink: Rgba::hex(0x20262b),
+        caption: Rgba::hex(0x5b6670),
+        track: Rgba::hex(0xe6eaed),
+        steer: Rgba::hex(0x2a8cff),
+        throttle: Rgba::hex(0x1fae5a),
+        clear: Pill {
+            fill: Rgba::hex(0x147a3c),
+            ink: Rgba::WHITE,
+        },
+        reacting: Pill {
+            fill: Rgba::hex(0xf0a020),
+            ink: Rgba::hex(0x20262b),
+        },
+        held: Pill {
+            fill: Rgba::hex(0xd3202a),
+            ink: Rgba::WHITE,
+        },
+        quiet: Pill {
+            fill: Rgba::hex(0x5b6670),
+            ink: Rgba::WHITE,
+        },
+        line: Rgba::hex(0x2a8cff),
+        halo: Rgba::WHITE,
+    };
+
+    /// Night: dark cards, the states' colours the same.
+    pub const NIGHT: Self = Self {
+        card: Rgba::hex(0x182130),
+        edge: Rgba::hex(0x33415a),
+        ink: Rgba::hex(0xf4f6f8),
+        caption: Rgba::hex(0xa9b4c0),
+        track: Rgba::hex(0x2a3446),
+        ..Self::DAY
+    };
 }
 
 impl Illustrated {
@@ -410,6 +491,7 @@ impl Illustrated {
         name_halo: Rgba::WHITE,
         light: (Rgba::hex(0xffedcc), 18),
         roof_light: (Rgba::WHITE, 35),
+        face: FaceColours::DAY,
     };
 
     /// The same map at night: dark ground, the windows lit. The route, the pins and the
@@ -449,6 +531,7 @@ impl Illustrated {
         name_halo: Rgba::hex(0x161c1f),
         light: (Rgba::hex(0x141a24), 55),
         roof_light: (Rgba::hex(0x9fb0c4), 18),
+        face: FaceColours::NIGHT,
     };
 
     /// A building's photographed wall as drawn: a little towards warm sunlight, or in the
@@ -1926,6 +2009,31 @@ mod tests {
             // Every road has its edge on the ground it crosses.
             for back in [m.grass, m.grass_far, m.road] {
                 assert!(m.edge.contrast(back) >= 1.5, "{back:?}");
+            }
+        }
+    }
+
+    /// The HUD's campus face: every word reads, and no two states look alike.
+    #[test]
+    fn the_campus_face_reads() {
+        for theme in ThemeName::ALL.map(ThemeName::theme) {
+            let Some(f) = theme.illustrated.map(|m| m.face) else {
+                continue;
+            };
+            assert!(f.ink.contrast(f.card) >= TEXT_RATIO);
+            assert!(f.caption.contrast(f.card) >= TEXT_RATIO);
+            // The bar's one word is big and bold; the rest is on chips.
+            assert!(f.bar_ink.contrast(f.bar) >= LARGE_RATIO);
+            let states = [f.clear, f.reacting, f.held, f.quiet];
+            for (i, a) in states.iter().enumerate() {
+                assert!(a.ink.contrast(a.fill) >= TEXT_RATIO, "{a:?}");
+                for b in &states[i + 1..] {
+                    assert!(a.fill.difference(b.fill) >= 0.1, "{a:?} {b:?}");
+                }
+            }
+            assert!(f.line.difference(f.reacting.fill) >= 0.2);
+            for bar in [f.steer, f.throttle, f.held.fill] {
+                assert!(bar.difference(f.track) >= 0.1, "{bar:?}");
             }
         }
     }
