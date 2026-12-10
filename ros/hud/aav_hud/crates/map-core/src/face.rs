@@ -462,6 +462,28 @@ pub fn next(hud: &HudState, now: Instant) -> Tile {
     }
 }
 
+/// A building's name as the tile has room for: today's name, or the letters it goes by.
+///
+/// "Residence Commons (now Teraanga Commons)" is Teraanga Commons, "... in Engineering
+/// (Minto CASE)" is Minto CASE; any other note in brackets is left out.
+fn short_name(name: &str) -> &str {
+    let Some((full, note)) = name
+        .strip_suffix(')')
+        .and_then(|n| n.split_once(" ("))
+        .filter(|(full, _)| !full.is_empty())
+    else {
+        return name;
+    };
+    let letters = |w: &str| w.len() > 2 && w.chars().all(|c| c.is_ascii_uppercase());
+    if let Some(now) = note.strip_prefix("now ") {
+        now
+    } else if note.split(' ').any(letters) {
+        note
+    } else {
+        full
+    }
+}
+
 /// What a place is called after: the campus building it is by, else the road it is on.
 #[must_use]
 pub fn place_name(campus: &Campus, at: Point) -> Option<String> {
@@ -479,7 +501,7 @@ pub fn place_name(campus: &Campus, at: Point) -> Option<String> {
         })
         .filter(|(far, _)| *far <= NEAR_M)
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, name)| format!("By {name}"));
+        .map(|(_, name)| format!("By {}", short_name(name)));
     let road = || {
         let lanes = campus.lanes.as_ref()?;
         let named = lanes
@@ -747,6 +769,30 @@ mod tests {
 
     fn says(p: &Panel) -> (Look, &str, &str) {
         (p.look, &p.headline, &p.why)
+    }
+
+    #[test]
+    fn long_building_names_are_cut_to_what_people_say() {
+        for (full, short) in [
+            (
+                "Residence Commons (now Teraanga Commons)",
+                "Teraanga Commons",
+            ),
+            (
+                "Minto Centre for Advanced Studies in Engineering (Minto CASE)",
+                "Minto CASE",
+            ),
+            (
+                "Advanced Research and Innovation in Smart Environments (ARISE)",
+                "ARISE",
+            ),
+            ("Parking Garage (P18)", "Parking Garage"),
+            ("Gymnasium (Norm Fenn Gym)", "Gymnasium"),
+            ("Prescott House", "Prescott House"),
+            ("(x)", "(x)"),
+        ] {
+            assert_eq!(short_name(full), short);
+        }
     }
 
     #[test]
