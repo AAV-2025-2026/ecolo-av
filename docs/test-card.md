@@ -145,7 +145,7 @@ Here is each part, and what is in the repo today (9 Dec 2026).
 | 2 | The Kar-Tech wireless stop stops the car | Rust ESP32 on stands, RC driving: "everything stops" (Arsh, 28 Nov, PR #52) | 🟡 seen on stands, not timed; what it cuts is still S1 |
 | 3 | The red mushroom button stops the car | the same drive, the same words (PR #52) | 🟡 seen on stands, not timed |
 | 4 | Both stops in **RC** mode | rows 2 and 3 were under RC | 🟡 stands only |
-| 5 | Both stops in **joystick** mode | bench only ([A9b](car-day.md#a9b-the-joystick-on-stands)) | ❌ the joystick hasn't driven the car (T5.6) |
+| 5 | Both stops in **joystick** mode | The joystick steers, brakes and drives the car on stands (30 Nov-1 Dec, PR #59); its stops on the bench only ([A9b](car-day.md#a9b-the-joystick-on-stands)) | ❌ neither stop recorded with the joystick driving (T5.6) |
 | 6 | Both stops in **computer** mode (keyboard, then autonomous) | QEMU and bench | ❌ car-day 6c rows 9c and 13 not recorded |
 | 7 | The joystick turned off or unplugged stops the car | bench: `bench-check` 11 of 11 (2 Nov) | ❌ A9b steps 6 and 6b |
 | 8 | The RC transmitter turned off brakes | QEMU: within 0.1 s | ❌ car-day 6c row 11 not recorded |
