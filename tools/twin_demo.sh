@@ -184,8 +184,9 @@ pids+=($!)
 echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (its own: car 1, domain $first_domain; the picker: $domains)"
 # Its own domain is car 1's; the others joined watch only (--domains): the car picker lists
 # every car, and the views and the tabs follow the one picked.
+# shellcheck disable=SC2086  # $cameras: empty or --no-cameras, aav_web's switch too
 ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
-  --bind 127.0.0.1 --port "$views_port" --profile virtual --domains "$domains" \
+  --bind 127.0.0.1 --port "$views_port" --profile virtual --domains "$domains" $cameras \
   --views "$dist" --views-assets maps/campus ${maps:+--maps "$maps"} \
   > "$folder/views.log" 2>&1 &
 pids+=($!)

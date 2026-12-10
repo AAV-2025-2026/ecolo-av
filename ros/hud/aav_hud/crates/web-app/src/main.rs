@@ -97,6 +97,9 @@ struct Options {
     drive: bool,
     /// `--parts`: the Parts tab's swap buttons, on a virtual car (the launch's `parts:=`).
     parts: bool,
+    /// `--no-cameras`: this run's cars were started without cameras, so nothing from one
+    /// is missed.
+    no_cameras: bool,
     /// `--expected PROFILE`: print the topics the profile needs live, and stop.
     expected: bool,
     /// `--views DIR`: the views in a browser, built (`pixi run web-views`'s `dist/`); off
@@ -129,6 +132,7 @@ impl Options {
             esp32: None,
             drive: false,
             parts: false,
+            no_cameras: false,
             expected: false,
             views: None,
             views_assets: None,
@@ -158,6 +162,7 @@ impl Options {
                 "--esp32" => o.esp32 = Some(value()?.clone()).filter(|u| !u.is_empty()),
                 "--drive" => o.drive = true,
                 "--parts" => o.parts = true,
+                "--no-cameras" => o.no_cameras = true,
                 "--views" => o.views = Some(value()?.into()),
                 "--views-assets" => o.views_assets = Some(value()?.into()),
                 "--maps" => o.maps = Some(value()?.into()),
@@ -199,12 +204,13 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--views DIR [--views-assets DIR] [--maps DIR]] \
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--no-cameras] [--views DIR [--views-assets DIR] [--maps DIR]] \
 [--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--domains 42,61-80] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
 --parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
+--no-cameras: the cars were started with cameras:=false: no camera topic or node is missed.
 --views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/car/<id>
 (read only; attach for the lidar, the cameras and the info pages) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
 --maps DIR: the map folders under DIR (maps), for the views to stream chunk by chunk, nearest first:
@@ -229,6 +235,11 @@ fn main() -> Result<()> {
             &std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?,
         )?,
         None => contract::Contract::from_yaml(CONTRACT)?,
+    };
+    let contract = if opts.no_cameras {
+        contract.without_cameras()
+    } else {
+        contract
     };
     if opts.expected {
         contract

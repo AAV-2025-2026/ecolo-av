@@ -1,5 +1,6 @@
 //! The Parts tab's ROS: a node of its own, `web_parts`, on a thread of its own (the
-//! digital twin, step 3). It listens to `/system/parts` and `/system/car` (both latched)
+//! digital twin, step 3). It listens to `/system/parts`, `/system/car` and
+//! `/system/algorithms` (all latched)
 //! and, only with `--parts`, calls `/system/swap_part` for a swap the feed thread has
 //! already checked ([`crate::parts::PartsTab::check`]). panel-feed's node stays as it is.
 //! The two latched topics also go to the car picker ([`crate::cars::Cars`]): the page's own
@@ -17,9 +18,12 @@ use std::{
 
 use anyhow::Result;
 use rclrs::*;
-use ros_env::aav_interfaces::{
-    msg::{CarInfo, Parts},
-    srv::{SwapPart, SwapPart_Request, SwapPart_Response},
+use ros_env::{
+    aav_interfaces::{
+        msg::{CarInfo, Parts},
+        srv::{SwapPart, SwapPart_Request, SwapPart_Response},
+    },
+    diagnostic_msgs::msg::DiagnosticStatus,
 };
 
 use crate::{
@@ -63,6 +67,14 @@ pub fn slot_rows(m: &Parts) -> Vec<SlotRow> {
             swapped_at: f64::from(s.swapped_at.sec) + f64::from(s.swapped_at.nanosec) * 1e-9,
             allowed: s.allowed.clone(),
         })
+        .collect()
+}
+
+/// `/system/algorithms` as the Parts tab shows it: (job, what does it).
+pub fn algorithm_rows(m: &DiagnosticStatus) -> Vec<(String, String)> {
+    m.values
+        .iter()
+        .map(|v| (v.key.clone(), v.value.clone()))
         .collect()
 }
 
@@ -117,13 +129,18 @@ pub fn start(
             .hear_parts(own, world_parts(&m));
         news(&n).slots = Some(slot_rows(&m));
     })?;
+    let n = Arc::clone(&shared);
+    let algorithms =
+        node.create_subscription(latched("/system/algorithms"), move |m: DiagnosticStatus| {
+            news(&n).algorithms = algorithm_rows(&m);
+        })?;
     let client = if parts {
         Some(node.create_client::<SwapPart>("/system/swap_part")?)
     } else {
         None
     };
     Ok(thread::Builder::new().name("parts".into()).spawn(move || {
-        let _keep = (car, slots);
+        let _keep = (car, slots, algorithms);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
             for (slot, part) in swaps.try_iter() {

@@ -26,7 +26,8 @@ const MAX_POINTS: usize = 600;
 pub struct Snapshot {
     /// What `/system/source` says: REAL, SIM, BENCH, REPLAY, STANDS, UNKNOWN.
     pub source: String,
-    /// `/safety/estop`, if heard.
+    /// The e-stop: `/safety/estop`, or the stop `/vehicle/status` reports (a button on the
+    /// car, the watchdog). `None` until either is heard.
     pub estop: Option<bool>,
     /// The Car tab: each sensor and actuator.
     pub rows: Vec<CarRow>,
@@ -381,7 +382,7 @@ pub fn build(state: &PanelState, ros: Ros, nodes: nodes::Nodes, now: Instant) ->
     };
     Snapshot {
         source: format!("{:?}", state.kind()).to_uppercase(),
-        estop: state.estop,
+        estop: estop(state, now),
         rows,
         hops,
         graphs,
@@ -390,6 +391,17 @@ pub fn build(state: &PanelState, ros: Ros, nodes: nodes::Nodes, now: Instant) ->
         esp32,
         ros,
         nodes,
+    }
+}
+
+/// On if either place says so. Off needs a live `/vehicle/status`, or `/safety/estop` false.
+fn estop(state: &PanelState, now: Instant) -> Option<bool> {
+    if state.estop_on() {
+        Some(true)
+    } else if matches!(state.health(PanelRow::Vehicle, now), Health::Ok(_)) {
+        Some(false)
+    } else {
+        state.estop
     }
 }
 
@@ -416,7 +428,7 @@ fn thin(points: &[Point], now: Instant) -> Vec<(f64, f64, bool)> {
 mod tests {
     use std::time::Duration;
 
-    use panel_core::graphs::Drive;
+    use panel_core::{graphs::Drive, state::Update};
 
     use super::*;
 
@@ -438,6 +450,37 @@ mod tests {
         let json = serde_json::to_string(&s).expect("serialises");
         assert!(json.contains("\"graphs\""));
         assert!(json.contains("\"delays\":{\"ego_to_mux\":null,\"pi_to_esp32\":null}"));
+    }
+
+    #[test]
+    fn the_cars_own_stop_shows_in_the_header() {
+        use hud_core::{
+            units::{Fraction, MetresPerSecond, Radians},
+            vehicle::{Faults, Mode, VehicleStatus},
+        };
+        let now = Instant::now();
+        let status = |estop_active| {
+            Update::Vehicle(VehicleStatus {
+                mode: Mode::from(2),
+                armed: true,
+                estop_active,
+                speed: MetresPerSecond(0.0),
+                steering_angle: Radians(0.0),
+                throttle: Fraction::new(0.0),
+                brake: Fraction::new(1.0),
+                faults: Faults(0),
+            })
+        };
+        let mut state = PanelState::new(Duration::from_secs(1));
+        assert_eq!(estop(&state, now), None);
+        state.apply(status(false), now);
+        assert_eq!(estop(&state, now), Some(false));
+        // A status gone quiet proves nothing.
+        assert_eq!(estop(&state, now + Duration::from_secs(60)), None);
+        // `/safety/estop` false never hides the button on the car.
+        state.apply(Update::Estop(false), now);
+        state.apply(status(true), now);
+        assert_eq!(estop(&state, now), Some(true));
     }
 
     #[test]

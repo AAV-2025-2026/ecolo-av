@@ -62,6 +62,8 @@ def web_node(context):
         arguments.append('--drive')
     if arg('parts').lower() == 'true':
         arguments.append('--parts')
+    if arg('cameras').lower() == 'false':
+        arguments.append('--no-cameras')
     if arg('views'):
         arguments += ['--views', os.path.expanduser(arg('views'))]
         if arg('views_assets'):
@@ -105,6 +107,9 @@ def generate_launch_description():
         DeclareLaunchArgument('parts', default_value='false',
                               description="true: the Parts tab's swap buttons ask the parts "
                                           'keeper (/system/swap_part), on a virtual car only'),
+        DeclareLaunchArgument('cameras', default_value='true',
+                              description='false: this run has no cameras, so the Nodes and '
+                                          'ROS tabs miss none'),
         DeclareLaunchArgument('views', default_value='',
                               description='The Views tab: the folder pixi run web-views '
                                           'built (dist/). Empty: off'),

@@ -7,7 +7,7 @@
 //!
 //! | When | Direction | What |
 //! |---|---|---|
-//! | always (listed) | sub | `/system/car`, `/system/parts` (latched), `/localization/odom/global`: the car picker ([`crate::cars::Cars`]) and the views' pose |
+//! | always (listed) | sub | `/system/car`, `/system/parts`, `/system/algorithms` (latched), `/localization/odom/global`: the car picker ([`crate::cars::Cars`]) and the views' pose |
 //! | selected | sub | the views' `/localization/odom/local`, `/plan`, `/world/things` and (a virtual car) Ravensim's `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` ([`crate::views_ros::subscribe`], `--views` only) |
 //! | attached | sub | `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras asked for (the real car's previews; a virtual car's pictures) and the info pages' topics (feed-ros, watch only) ([`crate::views_ros::Attached`], `--views` only; 5 s after the last browser lets go, dropped) |
 //! | selected | sub | a second node `web_watch`: the page's own listener (panel-feed's [`RosSource::watch_only`]): the CAR, HOPS, NODES, ROS and Parts tabs' topics, and the graph once a second |
@@ -39,6 +39,7 @@ use rclrs::{
 };
 use ros_env::{
     aav_interfaces::msg::{CarInfo, Parts},
+    diagnostic_msgs::msg::DiagnosticStatus,
     nav_msgs::msg::Odometry,
 };
 use world_core::{
@@ -136,6 +137,7 @@ struct Link {
         Subscription<CarInfo>,
         Subscription<Parts>,
         Subscription<Odometry>,
+        Subscription<DiagnosticStatus>,
     ),
 }
 
@@ -192,6 +194,18 @@ pub fn start(
             },
         )?
     };
+    let algorithms = {
+        let parts = Arc::clone(&parts);
+        node.create_subscription(
+            guard::ALGORITHMS.qos(qos(&plan, guard::ALGORITHMS)),
+            move |m: DiagnosticStatus| {
+                parts
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .algorithms = parts_ros::algorithm_rows(&m);
+            },
+        )?
+    };
     let profile = if Kind::of_domain(domain) == Some(Kind::Real) {
         "car"
     } else {
@@ -207,7 +221,7 @@ pub fn start(
         profile,
         latest: Arc::new(std::sync::RwLock::new(Arc::new("{}".to_owned()))),
         wanted: Arc::default(),
-        _listed: (car, slots, pose),
+        _listed: (car, slots, pose, algorithms),
     };
     let other = OtherCar {
         latest: Arc::clone(&link.latest),

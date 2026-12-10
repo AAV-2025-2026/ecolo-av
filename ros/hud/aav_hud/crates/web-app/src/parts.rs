@@ -64,6 +64,8 @@ pub struct PartsNews {
     pub car: Option<(String, u8)>,
     /// `/system/parts`, once heard.
     pub slots: Option<Vec<SlotRow>>,
+    /// `/system/algorithms`, once heard: (job, what does it), as the launch chose them.
+    pub algorithms: Vec<(String, String)>,
     /// The keeper's last answer: (slot, part, accepted, why).
     pub answer: Option<(String, String, bool, String)>,
 }
@@ -84,6 +86,8 @@ pub struct PartsView {
     pub kind: String,
     /// Each slot, in the car file's order; empty until `/system/parts` is heard.
     pub slots: Vec<SlotRow>,
+    /// What this car runs, job by job (`/system/algorithms`); empty until heard.
+    pub algorithms: Vec<(String, String)>,
     /// Whether `/system/parts` was heard.
     pub heard: bool,
     /// The swap buttons show.
@@ -182,6 +186,7 @@ impl PartsTab {
                 Some((_, VIRTUAL_CAR)) => "virtual car".into(),
                 _ => String::new(),
             },
+            algorithms: news.algorithms.clone(),
             heard: news.slots.is_some(),
             slots: news.slots.clone().unwrap_or_default(),
             buttons,
@@ -235,6 +240,7 @@ mod tests {
                 row("gps", &["real", "world", "off"]),
                 row("localization", &[]),
             ]),
+            algorithms: vec![("planner".into(), "ours".into())],
             answer: None,
         }
     }
@@ -251,6 +257,7 @@ mod tests {
         // Read only still shows every slot.
         let view = tab.view(&news(Some(VIRTUAL_CAR)), Kind::Sim);
         assert_eq!(view.slots.len(), 2);
+        assert_eq!(view.algorithms, [("planner".into(), "ours".into())]);
         assert!(view.heard && !view.buttons);
     }
 

@@ -1134,6 +1134,8 @@ def launch_setup(context):
             # The Drive tab (D1): on in the simulator, so GO from the page drives Ravensim.
             drive=arg('web_drive'),
             port=arg('web_port'),
+            # No cameras (cameras:=false): the Nodes tab doesn't call them missing.
+            cameras=str(cameras).lower(),
             # The Parts tab's swap buttons: with the keeper, unless web_parts says.
             parts=str(arg('web_parts').strip().lower() == 'true' if arg('web_parts').strip()
                       else keeper).lower(),

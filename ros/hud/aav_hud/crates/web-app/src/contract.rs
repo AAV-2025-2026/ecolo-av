@@ -75,7 +75,17 @@ impl Rule {
 #[derive(Debug, Clone, Default)]
 pub struct Contract {
     rules: BTreeMap<String, Rule>,
+    /// Needed topics this run switched off on purpose ([`Contract::without_cameras`]).
+    off: Vec<String>,
 }
+
+/// The topics a run without cameras hasn't got (`cameras:=false`), by how they start: the
+/// cameras' own, Ravensim's chase camera, and the stop sign seen in their pictures.
+const CAMERA_TOPICS: [&str; 3] = [
+    "/sensors/camera/",
+    "/vehicle/sim/chase_camera/",
+    "/perception/stop_sign",
+];
 
 impl Contract {
     /// Reads `docs/interfaces.yaml`'s `topics:`.
@@ -125,7 +135,30 @@ impl Contract {
                 },
             );
         }
-        Ok(Self { rules })
+        Ok(Self {
+            rules,
+            off: Vec::new(),
+        })
+    }
+
+    /// The same contract for a run started without cameras (`cameras:=false`): nothing
+    /// that comes from a camera is needed, so its absence is no problem (Ben, 9 Dec: the
+    /// Nodes tab "seems to have missing a lot").
+    #[must_use]
+    pub fn without_cameras(mut self) -> Self {
+        for rule in self.rules.values_mut() {
+            if CAMERA_TOPICS.iter().any(|t| rule.name.starts_with(t)) && !rule.live.is_empty() {
+                rule.live.clear();
+                self.off.push(rule.name.clone());
+            }
+        }
+        self
+    }
+
+    /// The needed topics this run switched off on purpose.
+    #[must_use]
+    pub fn off(&self) -> &[String] {
+        &self.off
     }
 
     /// How many topics it lists.

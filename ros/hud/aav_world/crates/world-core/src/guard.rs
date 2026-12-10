@@ -24,6 +24,9 @@ use crate::cars::Kind;
 pub const CAR: &str = "/system/car";
 /// Each slot's part (`aav_interfaces/Parts`), latched.
 pub const PARTS: &str = "/system/parts";
+/// The algorithms its launch chose (`diagnostic_msgs/DiagnosticStatus`), latched and said
+/// again every 2 s: `aav_web`'s Parts tab.
+pub const ALGORITHMS: &str = "/system/algorithms";
 /// The car on the map (`nav_msgs/Odometry`, EKF global).
 pub const POSE: &str = "/localization/odom/global";
 /// The attached car's lidar (`sensor_msgs/PointCloud2`).
@@ -260,6 +263,18 @@ impl Plan {
         // stay behind Attach (the screens in the browser, step 4). The attached cameras
         // and info pages' topics follow the same rule in aav_web (best-effort on the real
         // car), as panel-feed's listener does.
+        // Which algorithms it runs: latched, as /system/parts is.
+        if let Some(parts) = plan
+            .subscriptions
+            .iter()
+            .find(|s| s.topic == PARTS)
+            .copied()
+        {
+            plan.subscriptions.push(Subscription {
+                topic: ALGORITHMS,
+                ..parts
+            });
+        }
         plan.subscriptions.extend([
             stream(LOCAL_POSE, When::Selected),
             stream(PATH, When::Selected),
@@ -418,7 +433,7 @@ mod tests {
     fn a_watch_only_plan_holds_more_as_a_screen_goes_further() {
         let plan = Plan::watch_only(61).unwrap();
         let topics = |upto| -> Vec<_> { plan.held(upto).map(|s| s.topic).collect() };
-        assert_eq!(topics(When::Always), vec![CAR, PARTS, POSE]);
+        assert_eq!(topics(When::Always), vec![CAR, PARTS, POSE, ALGORITHMS]);
         let selected = topics(When::Selected);
         for t in [LOCAL_POSE, PATH, THINGS, ENTITIES, ENTITY_POSES] {
             assert!(selected.contains(&t), "{t}");

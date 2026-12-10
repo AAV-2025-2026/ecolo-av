@@ -106,9 +106,9 @@ on `localhost`. Over plain `http://` from another computer the views fall back t
 |---|---|---|
 | **CAR** | each sensor OK, STALE or NEVER | always |
 | **HOPS** | what ROS asked, what the Motor Pi wrote, what the ESP32 got | always |
-| **Nodes** (`/#nodes`) | every node the contract expects; a red line opens the likely cause and the command to run | always |
+| **Nodes** (`/#nodes`) | every node running: first those the contract expects (a red line opens the likely cause and the command to run), then all the others and what they publish. A car started without cameras isn't asked for any | always |
 | **ROS** | every topic against the contract | always |
-| **Parts** (`/#parts`) | each slot, its part, SIM or REAL, LIVE / SWAPPING / FAILED ([part 3](#3-how-a-car-is-built-slots-and-parts)) | read only |
+| **Parts** (`/#parts`) | which algorithm does each job (planner, path follower, filters...), then the parts that can be swapped, each in plain words: its data SIM or REAL, LIVE / SWAPPING / FAILED ([part 3](#3-how-a-car-is-built-slots-and-parts)) | read only |
 | **Views** (`/#views`) | the world, the lidar (grey still, orange moving), the map; the bottom line says WebGPU or WebGL2, and why | when `~/aav/web-views` is on the Orin |
 | **Drive** | the hardware panel's buttons | **off** unless `drive:=true` |
 
