@@ -10,26 +10,23 @@ touching the others.
 
 ## The parts by name
 
-We call the parts by these names (Ben, 9 Dec). Package names don't follow yet.
+Seven parts on the car, two around it (Ben, 9 Dec). A Raven name marks a part you could
+swap out whole; anything smaller has a plain name inside its part. Package names don't
+follow yet.
 
-| Name | What it does |
-|---|---|
-| RavenPerception | lidar, cameras, radar, the lane finder |
-| RavenPose | where am I: IMU, wheels, GPS, NDT, later RTK |
-| RavenWorld | the map: tiles, lanes, mapping (online and offline SLAM) |
-| RavenState | what one car believes now, on its Orin: itself, things near it, its behaviour, its health |
-| RavenRoute | which roads to take (the line on the map) |
-| RavenBrain | behaviour: stop signs, yielding, the road ahead |
-| RavenPlan | the path and speed near the car, around obstacles; builds the costmap |
-| RavenControl | MPC, MPPI and ego: how to move |
-| RavenVehicle | the one car model: Ackermann, lags |
-| RavenSafety | the command mux, the safety filter and the locks |
-| RavenSpine | the hardware layer: the ESP32 and the boards |
-| RavenSim | the simulator: physics and virtual sensors |
-| RavenView | the screens in the browser |
-| RavenTiles | the map file format |
+| Part | What it does | Inside it |
+|---|---|---|
+| RavenPerception | what's around the car | lidar, cameras, radar, the lane finder, the things tracker |
+| RavenPose | where the car is | IMU, wheels, GPS, NDT, the two EKFs; RTK next |
+| RavenWorld | the map | tiles (the file format), lanes, mapping, online and offline SLAM |
+| RavenPlan | what to do, in three layers | **route** (which roads), **rules** (stop, yield, pass: behaviour), **path and speed** near the car, with its costmap |
+| RavenControl | how to move | MPC, MPPI; then `ego` turns it into steering, throttle and brake; the car model (Ackermann, lags) |
+| RavenSafety | keeps it safe; never swapped | the command mux, the safety filter, the locks, the watchdogs |
+| RavenSpine | the hardware | the ESP32 firmware, the boards, CAN |
+| RavenSim *(around the car)* | the truth for virtual cars | physics, virtual sensors |
+| RavenView *(around the car)* | every screen | browser views, the HUD |
 
-The digital twin is RavenWorld, every car's RavenState, RavenSim and RavenView together.
+The digital twin is RavenWorld, RavenSim and RavenView together, with each car's live data.
 
 ## 1. Sensors: raw data
 
