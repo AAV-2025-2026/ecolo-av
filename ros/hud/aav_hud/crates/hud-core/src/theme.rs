@@ -328,9 +328,11 @@ pub struct Illustrated {
     pub edge: Rgba,
     /// Roads.
     pub road: Rgba,
-    /// One-way roads.
+    /// One-way roads: as every other road (Ben, 10 Dec), their arrows say it.
     pub one_way: Rgba,
-    /// The arrows on them, and on the route.
+    /// The arrows on them.
+    pub way_arrow: Rgba,
+    /// The arrows on the route.
     pub arrow: Rgba,
     /// A building whose real colour we don't know.
     pub house: Rgba,
@@ -389,7 +391,8 @@ impl Illustrated {
         lot: Rgba::hex(0xe2e4e6),
         edge: Rgba::hex(0x9aa5ad),
         road: Rgba::hex(0xf7f7f5),
-        one_way: Rgba::hex(0xecac4c),
+        one_way: Rgba::hex(0xf7f7f5),
+        way_arrow: Rgba::hex(0x8793a0),
         arrow: Rgba::WHITE,
         house: Rgba::hex(0xe6dccb),
         glass: Rgba::hex(0x5d7796),
@@ -428,7 +431,8 @@ impl Illustrated {
         lot: Rgba::hex(0x3a4148),
         edge: Rgba::hex(0x8c979f),
         road: Rgba::hex(0x525c64),
-        one_way: Rgba::hex(0x8a5f1e),
+        one_way: Rgba::hex(0x525c64),
+        way_arrow: Rgba::hex(0xb4bdc6),
         arrow: Rgba::WHITE,
         house: Rgba::hex(0x5f5a53),
         glass: Rgba::hex(0xd9b56c),
@@ -2177,16 +2181,22 @@ impl Theme {
     /// The little robot's colours in this theme.
     #[must_use]
     pub fn robot(&self) -> RobotColours {
+        // On the bright campus map it is a toy: yellow, and inked as the buildings are.
+        let (body, edge) = if self.illustrated.is_some() {
+            (Rgba::hex(0xf4b321), catppuccin::mocha::CRUST)
+        } else {
+            (self.wait_fill, catppuccin::mocha::CRUST.alpha(170))
+        };
         RobotColours {
             tread: self.idle_fill.mix(Rgba::BLACK, 45),
             cleat: self.idle_fill,
-            body: self.wait_fill,
-            body_side: self.wait_fill.mix(Rgba::BLACK, 28),
+            body,
+            body_side: body.mix(Rgba::BLACK, 28),
             neck: self.idle_fill.mix(Rgba::BLACK, 15),
             eye: self.idle_fill.mix(Rgba::WHITE, 40),
             lens: catppuccin::mocha::CRUST,
             glint: Rgba::WHITE,
-            edge: catppuccin::mocha::CRUST.alpha(170),
+            edge,
         }
     }
 }
@@ -2200,10 +2210,13 @@ mod robot_tests {
         for name in ThemeName::ALL {
             let t = name.theme();
             let r = t.robot();
-            // Its body stands out on the window and the map's land; its glass on its
-            // shells; the glint on the glass.
+            // Its body stands out on the window and the map's land, by its ink on the
+            // bright campus map; its glass on its shells; the glint on the glass.
             for back in [t.background, t.background_low, t.streets.land] {
-                let c = r.body.contrast(back);
+                let c = match t.illustrated {
+                    Some(_) => r.body.contrast(back).max(r.edge.contrast(back)),
+                    None => r.body.contrast(back),
+                };
                 assert!(c >= 3.0, "{name}: the robot's body is {c:.2} : 1");
             }
             assert!(r.lens.contrast(r.eye) >= 3.0, "{name}: lens on eye");

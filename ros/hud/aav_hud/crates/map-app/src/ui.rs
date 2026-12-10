@@ -77,6 +77,7 @@ use map_core::{
     trip::{time_left, Tone},
     view::{self, ScreenPoint, View, Viewport},
 };
+use panel_app::ui::Room;
 use raylib::prelude::*;
 
 use crate::{
@@ -122,7 +123,7 @@ const PANEL_W: f32 = 400.0;
 /// arrow, so it never vanishes.
 const CAR_TO_SCALE_PX: f32 = 34.0;
 /// The little robot is never drawn shorter than this many pixels (at the reference size).
-const ROBOT_MIN_PX: f32 = 40.0;
+const ROBOT_MIN_PX: f32 = 58.0;
 /// The KEYS card's height, and the HARDWARE PAGE button's, at the reference size.
 const KEYS_H: f32 = 96.0;
 const HARDWARE_H: f32 = 56.0;
@@ -268,6 +269,21 @@ impl Layout {
         self.u.into()
     }
 
+    /// The little robot's room on the map (the easter egg): the bottom edge between the
+    /// scale and the street map's credit.
+    pub fn robot_room(&self) -> Room {
+        let u = self.u;
+        let bottom = (self.map.y + self.map.height) as f32;
+        let (left, right) = (270.0 * u, self.map.width as f32 - 370.0 * u);
+        let strip = |h: f32| {
+            (right - left > 2.0 * h).then(|| Rectangle::new(left, bottom - h, right - left, h))
+        };
+        Room {
+            lane: strip(84.0 * u),
+            corner: strip(110.0 * u),
+        }
+    }
+
     /// The 2D and 2.5D buttons, top left of the map.
     pub fn tilt_buttons(&self) -> [Rectangle; 2] {
         let u = self.u;
@@ -334,6 +350,14 @@ impl Ui {
             odometer: Odometer::default(),
             hardware,
         }
+    }
+
+    /// The car's arrow becomes the little robot, or the arrow again.
+    pub fn toggle_marker(&mut self) {
+        self.marker = match self.marker {
+            CarMarker::Outline => CarMarker::Robot,
+            CarMarker::Robot => CarMarker::Outline,
+        };
     }
 
     /// The car is at `pose` this frame: turns the little robot's treads.

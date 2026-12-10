@@ -19,6 +19,7 @@ use thiserror::Error;
 use crate::{
     earth::{Datum, LatLon},
     geom::Point,
+    raven::{Field, FIELDS},
     streets::{Extent, RoadClass, TileShapes},
 };
 
@@ -316,6 +317,8 @@ pub struct Campus {
     pub lots: Vec<Lot>,
     /// The lane map, when there is one.
     pub lanes: Option<LaneMap>,
+    /// Where the Ravens play.
+    pub fields: Vec<Field>,
 }
 
 /// Why the buildings' file can't be read.
@@ -434,6 +437,10 @@ impl Campus {
             if let (Ok(id), Some(n)) = (way.id.parse(), storeys) {
                 self.storeys.insert(Way(id), n.max(1.0));
             }
+            return;
+        }
+        if FIELDS.contains(&way.id) {
+            self.fields.extend(Field::new(&way.points));
             return;
         }
         let on_the_ground = !matches!(tag("parking"), Some("underground" | "multi-storey"));

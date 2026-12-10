@@ -85,7 +85,7 @@ pub(super) fn draw(
     }
 }
 
-/// White arrows on the one-way roads, pointing the way they are driven.
+/// Arrows on the one-way roads, pointing the way they are driven.
 pub(super) fn one_way_arrows(
     p: &mut Painter<impl RaylibDraw>,
     look: &Illustrated,
@@ -119,7 +119,7 @@ pub(super) fn one_way_arrows(
             let middle = screen(view, at, vp);
             let back = middle - way * (long * 0.5);
             let corners = [middle + way * (long * 0.5), back - side, back + side];
-            fill_triangle(p, corners, look.arrow);
+            fill_triangle(p, corners, look.way_arrow);
         }
     }
 }

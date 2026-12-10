@@ -485,7 +485,7 @@ Where each thing comes from:
 |---|---|---|
 | Carleton's buildings: colour, storeys, windows | `tools/campus_buildings.yaml`, built in | |
 | Other buildings' heights | the street map's, else OpenStreetMap's storeys, else **two storeys** | |
-| Campus roads at their **real width**, and which are one way (orange) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
+| Campus roads at their **real width**, and which are one way (arrows) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
 | Parking lots | `maps/carla/carleton.osm` (`pixi run get carla-osm`; `campus_osm`) | no lots |
 | Everything else: grass, water, trees, the city's roads | the street map below | |
 
@@ -592,7 +592,8 @@ The signs of Carleton's campus map, drawn by our code where our own data puts th
 |---|---|---|
 | Red pin, ME | a campus building, by Carleton's code. Tap it: its full name, and GO | `tools/campus_buildings.yaml`, placed on the street map's own outline of that building |
 | Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/carla/carleton.osm` |
-| White arrow on orange | a one-way road, pointing the way it is driven | the lane map |
+| Grey arrow on the road | a one-way road, pointing the way it is driven (the road is white as the others: Ben, 10 Dec) | the lane map |
+| White raven | a field the Ravens play on: MNP Park, and the soccer pitch by the Ice House. Our own raven, not the university's logo | `maps/carla/carleton.osm` |
 
 - Far out the pins thin out: the biggest buildings keep theirs, no two signs touch, and
   below 0.4 pixels a metre they are gone. Street names keep clear of them.
@@ -1364,7 +1365,7 @@ MacBook, 25 Nov, pretend data only. Not yet run against the real tool from this 
 
 ## The little robot (easter egg)
 
-A small robot hides in three of the screens: a boxy body on two tank treads, a neck,
+A small robot hides in three of the screens (and on the map, as the car): a boxy body on two tank treads, a neck,
 and two big round eyes. **A tribute to WALL-E** (Ben, 1 Nov: "a huge fan of wall-e and
 his round eyes"). It is our own drawing, made only of shapes, so it takes the theme's
 colours and grows with the window. No picture files.
@@ -1373,7 +1374,8 @@ colours and grows with the window. No picture files.
 
 | Screen | What it does | When |
 |---|---|---|
-| Map window | the car **is** the robot, from above, a little tilted; its treads roll as it drives | `car_marker: robot` (off by default) |
+| Map window | the car **is** the robot, from above, a little tilted; its treads roll as it drives | the **R** key, or `car_marker: robot` (off by default) |
+| Map window | it peeks over the bottom edge, or rolls along it at start-up | as on the hardware panel: 60 s quiet, the car still; never with a card, the search or the debug page open |
 | Hardware panel | its eyes peek over the bottom edge, look left and right, and blink | 60 s with no input, nothing changing, the car still |
 | Hardware panel | it drives across the bottom, under the page | at start-up, and when a lock-to-lock check PASSES |
 | Debug screen | its eyes peek over the bottom of the 3D view | 60 s with no input, nothing changing, the car still |

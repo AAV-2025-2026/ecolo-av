@@ -56,6 +56,7 @@ pub mod mesh;
 #[cfg(feature = "places")]
 pub mod places;
 pub mod pmtiles;
+pub mod raven;
 pub mod robot;
 pub mod route;
 pub mod signs;

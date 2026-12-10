@@ -20,6 +20,7 @@ use hud_core::theme::{Illustrated, Rgba};
 use crate::{
     campus::{Campus, Lot, Road, Ways, Windows, STOREY_M},
     geom::Point,
+    raven::Field,
     streets::{Area, LineKind, RoadClass, Solid, TileShapes},
     view::Tilt,
 };
@@ -205,6 +206,10 @@ pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus) -> TileMes
 pub fn campus(campus: &Campus, look: &Illustrated) -> TileMesh {
     let mut mesh = TileMesh::default();
     lots(&mut mesh, &campus.lots, look);
+    for raven in campus.fields.iter().map(Field::raven) {
+        mesh.areas.fill(&raven.paint, 0.0, look.pitch_line);
+        mesh.areas.fill(&raven.turf, 0.0, look.pitch);
+    }
     for Road {
         class,
         width_m,
