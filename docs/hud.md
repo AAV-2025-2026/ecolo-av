@@ -497,7 +497,7 @@ Frame rate (window, blur on, Ben's Mac, 10 Dec; before: the flat map of 8 Dec):
 | Zoom (pixels a metre) | 0.2 | 0.45 | 0.8 | 1.46 | 4.3 | 20 |
 |---|---|---|---|---|---|---|
 | Before | 89 | 182 | 199 | 341 | 424 | 442 fps |
-| 2.5D | 299 | 263 | 164 | 214 | 234 | 176 fps |
+| 2.5D, with the pins | 223 | 218 | 221 | 184 | 240 | 236 fps |
 
 Each tile goes to the graphics card once (`map-app/src/card.rs`, a small shader). If the card
 refuses the shader, the window says so and draws the flat map. **Not yet run on the Pi.**
@@ -584,6 +584,35 @@ campus streets that aren't really there: the streets only match the world on the
 
 ![The live window in Gazebo, zoomed out: about 10 km of Ottawa around the car (--zoom 0.12)](img/map-streets-ottawa.png)
 
+### Pins, parking tags and one-way arrows
+
+The signs of Carleton's campus map, drawn by our code where our own data puts them:
+
+| Sign | Is | From |
+|---|---|---|
+| Red pin, ME | a campus building, by Carleton's code. Tap it: its full name, and GO | `tools/campus_buildings.yaml`, placed on the street map's own outline of that building |
+| Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/carla/carleton.osm` |
+| White arrow on orange | a one-way road, pointing the way it is driven | the lane map |
+
+- Far out the pins thin out: the biggest buildings keep theirs, no two signs touch, and
+  below 0.4 pixels a metre they are gone. Street names keep clear of them.
+- **No pin** (no code in our file): ARISE, Nicol, Rideau House. A tap on the building still
+  gives its name.
+- **No stop** (no named campus road within 90 m of its walls): Alumni Hall, the Gymnasium,
+  the Ice House, Russell House, St. Patrick's. The card shows the name, with GO off.
+- The search finds buildings by code or name ("me", "mackenzie"), and opens the same card.
+
+Against Carleton's 2019 map, the lane map's one-way roads differ in two places (10 Dec; the
+lane map was not changed):
+
+| Road | Carleton's map | Ours |
+|---|---|---|
+| Campus Avenue | one way, towards Richcraft Hall | the same |
+| The short road by the child care centre, from University Drive past lot P11 | one way, away from University Drive | **two-way**: OpenStreetMap has it one way (way 89181636), but the lane map keeps no direction for its unpainted roads |
+| The link from the University Drive circle up to Campus Avenue | one way, towards Campus Avenue | **two-way**, as OpenStreetMap says (ways 130298110, 130298111, 130331839) |
+
+Someone should look at both on the ground before the car drives there.
+
 ### Tap to go
 
 Ben, 9 Dec: "at some point we need to click on the map and say go to x location?". **Tap the
@@ -605,7 +634,7 @@ Where the car stops, always on a free cell of the navigation map:
 |---|---|
 | a road | there, in the right lane, facing the way it is driven |
 | a parking lot, or other free ground | exactly there |
-| a campus building | on the nearest campus road with a name, never inside. Bronson and Colonel By are never picked for you |
+| a campus building, or its pin | on the nearest campus road with a name, never inside. Bronson and Colonel By are never picked for you |
 | the grass, another building | on the nearest road, within 40 m |
 | nowhere near a road | nowhere: GO is off |
 

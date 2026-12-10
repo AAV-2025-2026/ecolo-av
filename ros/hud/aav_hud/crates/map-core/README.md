@@ -25,7 +25,8 @@ map of Ottawa, and the place search.
 | `mesh` | a tile (`tile`) and the campus (`campus`) as triangles for the graphics card: solids, outlines, roads, trees, shadows |
 | `stroke` | a line as triangles, with round bends and ends |
 | `labels`, `hide` | which street names to write and where; what a building covers on the raised map |
-| `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db` |
+| `signs` | the buildings' pins (ME) and the lots' tags (P5): where, none touching; which pin a tap hit |
+| `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db`; `campus_buildings`: Carleton's, by code or name |
 | `destination` | the search box, picking a place, whether it can be the navigator's goal |
 | `tap` | tap to go: `Gesture` (a tap or a drag), `Pin` (its card), `hold` and `goal`: the goal, or why GO is off |
 | `stops` | `target`: what was tapped, and where the car stops for it: a road's right lane, a lot, the road beside a building |

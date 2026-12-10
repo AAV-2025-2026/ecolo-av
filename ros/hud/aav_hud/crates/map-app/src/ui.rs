@@ -44,6 +44,7 @@
 //! soft background; in the arcade style (`initial_d`) the HUD's faint car stands at the
 //! foot of that background, behind the panel's cards (hud_app::paint::faint_car).
 
+mod signs;
 mod tap;
 
 use std::{sync::Arc, time::Instant};
@@ -58,6 +59,7 @@ use hud_core::{
     watchdog::Alarm,
 };
 use map_core::{
+    campus::Campus,
     car::CarShape,
     config::Topic,
     debug::{self, Card},
@@ -68,6 +70,7 @@ use map_core::{
     labels::Clear,
     places::{self, MIN_QUERY_CHARS},
     robot::{self as robot_marker, CarMarker},
+    signs::{self as campus_signs, Sign},
     state::{MapState, Remaining},
     stroke::{stroke, Pen},
     tap::Pin,
@@ -408,6 +411,32 @@ impl Ui {
         Ok(())
     }
 
+    /// The campus's signs for this frame, for drawing and for taps; none on a flat map.
+    pub fn signs<'a>(
+        &self,
+        layout: &Layout,
+        view: &View,
+        campus: &'a Campus,
+        visible: bool,
+        state: &MapState,
+    ) -> Vec<Sign<'a>> {
+        if self.ground.is_none() || !visible || campus_signs::shown(view, layout.u) <= 0.0 {
+            return Vec::new();
+        }
+        let (u, vp) = (layout.u, &layout.map);
+        let busy: Vec<Clear> = [state.car_position(), state.goal()]
+            .into_iter()
+            .flatten()
+            .map(|q| screen(view, q, vp))
+            .map(|s| Clear {
+                at: [s.x, s.y],
+                half: 18.0 * u,
+            })
+            .collect();
+        let wide = |text: &str| self.font.measure(text, signs::TAG_WORDS * u);
+        campus_signs::place(campus, view, vp, &signs::sizes(u), wide, &busy)
+    }
+
     /// Draws one frame. `tiles`: the street map's, from [`StreetMap::frame`].
     /// `keyboard`: the on-screen keyboard when it's open, and the key held down.
     /// `debug_page`: the debug page over the map (key D), in place of the search.
@@ -427,6 +456,7 @@ impl Ui {
         keyboard: Option<(&Keyboard, Option<KeyCap>)>,
         debug_page: bool,
         pin: Option<&Pin>,
+        signs: &[Sign],
     ) {
         let banner = state.origins.banner();
         let layout = Layout::new(
@@ -463,7 +493,10 @@ impl Ui {
                         u: layout.u,
                         window,
                     };
-                    self.campus_layers(&mut p, g, frame, state, car, now, tiles, search, pin);
+                    let campus = streets.campus();
+                    self.campus_layers(
+                        &mut p, g, frame, state, car, now, tiles, search, pin, campus, signs,
+                    );
                 }
                 _ => {
                     self.map_layers(&mut p, state, view, &vp, car, now, streets, tiles, search);
@@ -546,11 +579,14 @@ impl Ui {
         tiles: &[Arc<Tile>],
         search: &Search,
         pin: Option<&Pin>,
+        campus: &Campus,
+        signs: &[Sign],
     ) {
         let Frame { look, view, vp, .. } = frame;
         grass(p, look, vp);
         card.ground(p.d, frame, tiles);
         self.walls(p, state, view, vp, true);
+        signs::one_way_arrows(p, look, campus, view, vp);
         let way = Way::new(state, look, view, vp, p.u);
         way.lay(p);
         card.solids(p.d, frame, tiles);
@@ -571,6 +607,10 @@ impl Ui {
             at,
             half: way.px / 2.0,
         }));
+        clear.extend(signs.iter().map(|s| Clear {
+            at: s.at,
+            half: s.half[0].max(s.half[1]) + 6.0 * p.u,
+        }));
         let font = &self.name_font;
         streets::names(
             p.d,
@@ -584,6 +624,7 @@ impl Ui {
             way.px,
             p.u,
         );
+        signs::draw(p, look, signs, campus_signs::shown(view, p.u));
         if let Some(goal) = state.goal() {
             destination_pin(p, look, at(goal), true);
         }

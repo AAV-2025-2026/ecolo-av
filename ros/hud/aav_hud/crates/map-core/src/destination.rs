@@ -323,6 +323,7 @@ mod tests {
             at: LatLon::new(45.0, -75.0),
             matched: Match::Prefix,
             distance: None,
+            building: None,
         }
     }
 

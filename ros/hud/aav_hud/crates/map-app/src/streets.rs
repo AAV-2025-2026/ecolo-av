@@ -154,8 +154,13 @@ impl StreetMap {
     }
 
     /// Carleton: its buildings, lots and lane map, as far as the files have them.
-    pub fn campus(&self) -> &Campus {
+    pub fn campus(&self) -> &Arc<Campus> {
         &self.campus
+    }
+
+    /// Whether the files are still being read.
+    pub fn is_loading(&self) -> bool {
+        self.status == Status::Loading
     }
 
     /// Whether the map has drawn what it has: a tile is there, or none will come.

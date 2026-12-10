@@ -22,6 +22,7 @@
 //! | [`mesh`] | one tile as an illustrated map: the ground, the roads, the buildings as solids, trees |
 //! | [`stroke`] | a street as triangles, with round bends and ends |
 //! | [`labels`] | which street names to write, and where: never touching, never upside down |
+//! | [`signs`] | the buildings' pins (ME) and the parking lots' tags (P5): where, none touching |
 //! | [`tilecache`] | the decoded tiles: what to draw, what to load, what to forget |
 //! | [`places`] | the place search: names and addresses from `ottawa.db` (SQLite) |
 //! | [`destination`] | the search box, picking a place, and whether it can be Nav2's goal |
@@ -57,6 +58,7 @@ pub mod places;
 pub mod pmtiles;
 pub mod robot;
 pub mod route;
+pub mod signs;
 pub mod state;
 pub mod stops;
 pub mod streets;

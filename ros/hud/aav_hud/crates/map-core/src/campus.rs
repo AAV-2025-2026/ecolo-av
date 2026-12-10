@@ -111,6 +111,12 @@ impl Site {
         roof.iter().any(|t| crate::hide::inside(t, p))
     }
 
+    /// How big its roof is, square metres.
+    #[must_use]
+    pub fn area(&self) -> f64 {
+        self.weighed[2] / 2.0
+    }
+
     /// Its middle, on its roof: for a building round a yard, the middle of a big part.
     #[must_use]
     pub fn centre(&self) -> Point {
@@ -512,6 +518,13 @@ fn web_colour(text: &str) -> Option<Rgba> {
 impl Campus {
     /// One building, for the tests.
     pub(crate) fn named(way: Way, code: &str, name: &str) -> Self {
+        let mut campus = Self::default();
+        campus.add_named(way, code, name);
+        campus
+    }
+
+    /// One more.
+    pub(crate) fn add_named(&mut self, way: Way, code: &str, name: &str) {
         let building = Building {
             code: Some(code.to_owned()),
             name: name.to_owned(),
@@ -519,10 +532,7 @@ impl Campus {
             storeys: 3.0,
             windows: Windows::default(),
         };
-        Self {
-            buildings: HashMap::from([(way, building)]),
-            ..Self::default()
-        }
+        self.buildings.insert(way, building);
     }
 }
 

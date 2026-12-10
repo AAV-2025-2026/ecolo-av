@@ -2,13 +2,17 @@
 //! the goal. The steps themselves (typing, picked, confirming) are map-core's
 //! `destination::Finder`; the search is map-core's `places`.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use map_core::{
+    campus::{Campus, Way},
     destination::{goal_for, Action, Finder, Key, Refusal},
     earth::{Datum, LatLon},
     geom::{Metres, Point, Pose},
-    places::{Place, Places},
+    places::{self, Place, Places},
     state::MapState,
     view::View,
 };
@@ -33,6 +37,10 @@ pub struct Search {
     pub finder: Finder,
     datum: Datum,
     notice: Option<Notice>,
+    /// Carleton: its buildings are found too, by code or by name.
+    campus: Arc<Campus>,
+    /// A campus building picked: the map's card takes it from here (tap to go).
+    building: Option<Way>,
 }
 
 impl Search {
@@ -42,7 +50,21 @@ impl Search {
             finder: Finder::new(),
             datum,
             notice: None,
+            campus: Arc::default(),
+            building: None,
         }
+    }
+
+    /// What the street map knows of the campus, once it is read.
+    pub fn learn(&mut self, campus: &Arc<Campus>) {
+        if !Arc::ptr_eq(&self.campus, campus) {
+            self.campus = Arc::clone(campus);
+        }
+    }
+
+    /// The campus building just picked from the list, once.
+    pub fn take_building(&mut self) -> Option<Way> {
+        self.building.take()
     }
 
     /// A place on the map (map frame, metres), as navsat_transform would put it.
@@ -142,10 +164,17 @@ impl Search {
         match action {
             Action::Nothing => {}
             Action::Search => {
-                let results = self.find(self.finder.query(), state);
+                let results = self.find_all(self.finder.query(), state);
                 self.finder.set_results(results);
             }
-            Action::Show(place) => view.look_at(self.on_map(&place)),
+            Action::Show(place) => {
+                view.look_at(self.on_map(&place));
+                if let Some(way) = place.building {
+                    // Its goal is on the road beside it, which the card works out.
+                    self.finder.close();
+                    self.building = Some(way);
+                }
+            }
             Action::Send(place) => {
                 let (text, good) = match self.send(&place, state, source) {
                     Ok(()) => (format!("Goal sent to the navigator: {}", place.title), true),
@@ -156,6 +185,21 @@ impl Search {
         }
     }
 
+    /// Carleton's buildings and the database's places.
+    fn find_all(&self, query: &str, state: &MapState) -> Result<Vec<Place>, String> {
+        let near = Some(self.near(state));
+        let buildings = places::campus_buildings(&self.campus, &self.datum, query, near);
+        match self.find(query, state) {
+            Err(why) if buildings.is_empty() => Err(why),
+            others => Ok(places::merged(
+                &self.campus,
+                buildings,
+                others.unwrap_or_default(),
+            )),
+        }
+    }
+
+    /// The database's places alone.
     fn find(&self, query: &str, state: &MapState) -> Result<Vec<Place>, String> {
         let places = self.places.as_ref().map_err(Clone::clone)?;
         places

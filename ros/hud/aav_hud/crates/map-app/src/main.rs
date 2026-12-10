@@ -82,6 +82,7 @@ mod ui;
 
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -96,8 +97,9 @@ use map_core::{
     geom::Point,
     keyboard::Press,
     places::Places,
+    signs,
     state::MapState,
-    stops,
+    stops::{self, Under},
     tap::{self, Gesture, Pin},
     view::{PixelsPerMetre, ScreenPoint, Tilt, View},
 };
@@ -181,6 +183,8 @@ touch: tap the map for a pin and its card, then GO or CANCEL (Esc); tap the sear
 const SCREENSHOT_AFTER: Duration = Duration::from_secs(4);
 /// How long --send-goal waits for the map and the car before it gives up.
 const SEND_GOAL_WAIT: Duration = Duration::from_secs(120);
+/// A tap this near a building's pin is on it, at the reference size.
+const FINGER_PX: f64 = 6.0;
 /// One click of the mouse wheel, or one press of + or -.
 const WHEEL_ZOOM: f64 = 1.15;
 const KEY_ZOOM: f64 = 1.25;
@@ -607,8 +611,9 @@ fn run(
             let mouse = ScreenPoint::new(f64::from(mouse.x), f64::from(mouse.y));
             let over_map = vp.contains(mouse);
 
+            search.learn(streets.campus());
             // The place search first: while typing, every key is a letter for it.
-            if let Some(query) = prefill.take() {
+            if let Some(query) = prefill.take_if(|_| !streets.is_loading()) {
                 search.prefill(&query, &state, &mut view, source.as_mut(), now);
                 if let Some(n) = opts.pick {
                     search.choose(n - 1, &state, &mut view, source.as_mut(), now);
@@ -770,22 +775,28 @@ fn run(
 
             let label = source.label();
             let tiles = streets.frame(&view, &vp);
+            let campus = Arc::clone(streets.campus());
             // --tap: once there is something to tap.
             let known = state.grid.is_some() && state.car.is_some() && streets.is_settled(&tiles);
             let tapped = tapped.or_else(|| {
                 let at = tap_at.take_if(|_| known)?;
                 Some(view.to_screen(at, &vp))
             });
-            if let Some(at) = tapped {
-                let (under, street) = streets.under(&tiles, &view, &vp, at);
-                let target = stops::target(
-                    streets.campus(),
-                    view.to_map(at, &vp),
-                    under,
-                    street,
-                    state.car_position(),
-                    state.grid.as_ref(),
-                );
+            let signs = ui.signs(&layout, &view, &campus, streets.visible(), &state);
+            let tapped = tapped.map(|at| {
+                let finger = (FINGER_PX * layout.scale()) as f32;
+                let (under, street) = match signs::tapped(&signs, at, finger) {
+                    Some(way) => (Under::Building(Some(way)), None),
+                    None => streets.under(&tiles, &view, &vp, at),
+                };
+                (view.to_map(at, &vp), under, street)
+            });
+            // A campus building picked in the search: as a tap on its pin.
+            let picked = search.take_building();
+            let picked = picked.map(|way| (Point::default(), Under::Building(Some(way)), None));
+            if let Some((at, under, street)) = tapped.or(picked) {
+                let (car, grid) = (state.car_position(), state.grid.as_ref());
+                let target = stops::target(streets.campus(), at, under, street, car, grid);
                 search.finder.close();
                 pin = Some(Pin::new(target, now));
             }
@@ -821,6 +832,7 @@ fn run(
                 keyboard.as_ref().map(|kb| (kb, held)),
                 debug_page,
                 pin.as_ref(),
+                &signs,
             );
             drop(d);
             // The hidden HARDWARE page: no keys, no clicks, no GO; news and the
