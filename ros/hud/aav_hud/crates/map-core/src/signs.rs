@@ -4,11 +4,14 @@
 //! Far out there is no room for them all: the biggest buildings keep theirs, and no two
 //! ever touch; farther still they fade away ([`shown`]). A building with no code, or that
 //! no tile showed, gets no pin: nothing is guessed.
+//!
+//! And the arrows on the one-way roads ([`way_arrows`]).
 
 use crate::{
-    campus::{Campus, Way, STOREY_M},
+    campus::{Campus, Way, Ways, STOREY_M},
     geom::Point,
     labels::Clear,
+    mesh::along,
     view::{ScreenPoint, View, Viewport},
 };
 
@@ -16,6 +19,11 @@ use crate::{
 const FADE_FROM: f64 = 0.4;
 /// From this one they are solid.
 const FADE_TO: f64 = 0.6;
+/// From this scale the arrows on one-way roads show (pixels a metre, at 1600 x 900).
+const ARROWS_FROM: f64 = 0.55;
+/// Their length, least and most, and how far apart they are, at 1600 x 900.
+const ARROW_PX: (f64, f64) = (13.0, 30.0);
+const ARROWS_APART: f64 = 95.0;
 
 /// How big the signs are, pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -147,6 +155,43 @@ pub fn tapped(signs: &[Sign], at: ScreenPoint, slack: f32) -> Option<Way> {
         .map(|(.., way)| way)
 }
 
+/// Arrows on the one-way roads, pointing the way they are driven: each a triangle on the
+/// ground, its tip first. `window`: the window's scale, 1 at 1600 x 900.
+#[must_use]
+pub fn way_arrows(campus: &Campus, view: &View, window: f32) -> Vec<[Point; 3]> {
+    let (u, k) = (f64::from(window), view.scale.0);
+    let Some(lanes) = campus.lanes.as_ref().filter(|_| k >= ARROWS_FROM * u) else {
+        return Vec::new();
+    };
+    let apart = ARROWS_APART * u / k;
+    let mut middles: Vec<Point> = Vec::new();
+    let mut out = Vec::new();
+    for road in lanes.roads.iter().filter(|r| r.ways == Ways::One) {
+        // Inside the road, as long as still reads.
+        let on_screen = f64::from(road.width_m) * k * 0.7;
+        let long = on_screen.clamp(ARROW_PX.0 * u, ARROW_PX.1 * u);
+        for (at, way) in along(&road.points, 4.0) {
+            let at = Point::new(at[0].into(), at[1].into());
+            // A road comes in pieces: none too near the last piece's.
+            if middles.iter().any(|m| m.distance(at).0 < apart) {
+                continue;
+            }
+            middles.push(at);
+            // Its own shape whatever the tilt: squashed, it would seem to point aside.
+            let way = view.tilt.project(Point::new(way[0].into(), way[1].into()));
+            let size = way.x.hypot(way.y).max(1e-9);
+            let (x, y) = (way.x / size * long, way.y / size * long);
+            let corner = |ahead: f64, aside: f64| {
+                let px = ScreenPoint::new(x * ahead - y * aside, y * ahead + x * aside);
+                let d = view.tilt.unproject(px);
+                Point::new(at.x + d.x / k, at.y + d.y / k)
+            };
+            out.push([corner(0.5, 0.0), corner(-0.5, -0.3), corner(-0.5, 0.3)]);
+        }
+    }
+    out
+}
+
 /// The middle of a ring, by its area.
 fn middle(ring: &[[f32; 2]]) -> Option<Point> {
     let first = ring.first()?.map(f64::from);
@@ -168,7 +213,7 @@ fn middle(ring: &[[f32; 2]]) -> Option<Point> {
 mod tests {
     use super::*;
     use crate::{
-        campus::Lot,
+        campus::{LaneMap, Lot},
         streets::{Solid, TileShapes},
         view::{PixelsPerMetre, Tilt},
     };
@@ -293,5 +338,31 @@ mod tests {
         assert_eq!(shown(&view(1.0, Tilt::FLAT), 1.0), 1.0);
         let between = shown(&view(0.5, Tilt::FLAT), 1.0);
         assert!((0.01..0.99).contains(&between));
+    }
+
+    #[test]
+    fn one_way_arrows_point_along_the_road_whatever_the_tilt() {
+        let roads = "roads:\n- {kind: tertiary, name: Campus Avenue, oneway: true, \
+                     width: 7.0, points: [[0, 0], [0, 200]]}\n";
+        let lanes = LaneMap::from_yaml(roads, "box: [-9, -9, 9, 209]").expect("a lane map");
+        let mut campus = Campus::default();
+        campus.lanes = Some(lanes);
+        for tilt in [Tilt::FLAT, Tilt::RAISED] {
+            let view = view(2.0, tilt);
+            let arrows = way_arrows(&campus, &view, 1.0);
+            assert!((3..=5).contains(&arrows.len()), "{}", arrows.len());
+            for [tip, left, right] in arrows {
+                let back = Point::new((left.x + right.x) / 2.0, (left.y + right.y) / 2.0);
+                assert!(tip.y > back.y && (tip.x - back.x).abs() < 1e-6, "north");
+                let px = |a: Point, b: Point| {
+                    let (a, b) = (view.to_screen(a, &VP), view.to_screen(b, &VP));
+                    (a.x - b.x).hypot(a.y - b.y)
+                };
+                assert!((px(tip, back) - 13.0).abs() < 1e-3, "{}", px(tip, back));
+                assert!((px(left, right) - 7.8).abs() < 1e-3);
+            }
+        }
+        assert!(way_arrows(&campus, &view(0.5, Tilt::FLAT), 1.0).is_empty());
+        assert!(way_arrows(&Campus::default(), &view(2.0, Tilt::FLAT), 1.0).is_empty());
     }
 }
