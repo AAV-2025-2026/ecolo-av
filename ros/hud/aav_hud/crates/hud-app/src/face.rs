@@ -230,7 +230,12 @@ impl CampusFace {
         p.solid(layout.state, pill.fill);
         p.headline(layout.state, &panel.headline, (&panel.why, 38.0), pill.ink);
         bars(&mut p, layout.gauges, gauges.as_ref());
-        estop(&mut p, layout.estop, face::estop_words(hud, now), hover);
+        estop(
+            &mut p,
+            layout.estop,
+            face::estop_words(hud, map, now),
+            hover,
+        );
         tile(&mut p, layout.next, "NEXT", &face::next(hud, now));
         let place = self.place.as_ref().and_then(|(_, name)| name.as_deref());
         let going = face::going_to(map, place, now);
