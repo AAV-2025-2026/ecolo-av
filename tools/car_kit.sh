@@ -110,11 +110,14 @@ step "Models"
 n=0
 for m in models/*; do
   case "$m" in
-    models/README.md|models/CLAUDE.md|*.mlpackage) continue ;;   # Core ML is a Mac's; the Orin makes TensorRT
+    # Core ML's models and compiled caches are a Mac's; the Orin makes TensorRT's.
+    models/README.md|models/CLAUDE.md|*.mlpackage|*.cache|models/lane-data) continue ;;
   esac
   [[ -e "$m" ]] || continue
   mkdir -p "$OUT/models"
-  cp -R "$m" "$OUT/models/"
+  # A trial's folder (diffusion): its models, not what trained them (4 GB on 10 Dec).
+  tar -cf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
+    | tar -xf - -C "$OUT"
   echo "  $m"
   n=$((n + 1))
 done
