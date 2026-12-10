@@ -2283,8 +2283,8 @@ def main():
                         help=f'the water, each shape whole (default {WATER_OSM}; '
                              'downloaded if missing)')
     parser.add_argument('--to-orin', nargs='?', const=ORIN_HOST, metavar='HOST',
-                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model and the '
-                             'web page, with the street map and the lots if they are here '
+                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model and '
+                             'the web page, with the street map and the lots if they are here '
                              f'(default host {ORIN_HOST}); builds it first if missing')
     args = parser.parse_args()
     if args.to_orin:

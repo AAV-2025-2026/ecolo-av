@@ -13,9 +13,9 @@ Topic names: config/hud.yaml, the one place they're written. It needs a screen: 
 computer without one, it fails.
 
 hud_face: campus (the campus round the car, what it does and why) or classic (the gauge,
-the camera, the topics); empty: hud.yaml's, campus since 10 Dec. hud_theme: its colours; empty: hud.yaml's
-(the campus face is light unless hud_theme:=campus_dark). streets: the campus face's
-street map (PMTiles); empty: config/map.yaml's. docs/hud.md.
+the camera, the topics); empty: hud.yaml's, campus since 10 Dec. hud_theme: its colours;
+empty: hud.yaml's (the campus face is light unless hud_theme:=campus_dark). streets: the
+campus face's street map (PMTiles); empty: config/map.yaml's. docs/hud.md.
 
 max_speed (m/s): where the speed gauge's redline starts. By default ego's own forward
 cap, read from aav_ego's config/ego.yaml (hud.yaml's 1.0 if aav_ego isn't installed);
