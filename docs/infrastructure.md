@@ -340,7 +340,10 @@ starts a new cache, from the newest older one, once `main` has run with it.
 No other caches (22 Nov). Pixi's packages: restoring them took as long as downloading them
 (`car-kit`, about 100 s either way), and their 1.75 GB a computer pushed the Rust caches
 out. The Mac: it runs once a night, and its Rust caches were gone by the next night every
-time while saving them pushed out `linux`'s and `arm`'s.
+time while saving them pushed out `linux`'s and `arm`'s. Instead it runs **sccache** on
+the runner's own disk (9 Dec): the Rust packages share compiled crates within the night's
+run, and nothing goes to GitHub. Without it, each package compiled rclrs and the message
+crates again, and the build reached its 45 min limit (5 to 9 Dec).
 
 The cache only saves compiling: every test still runs, every time. cargo rebuilds what
 changed by itself. **To clear one**, when CI fails with a link error a laptop doesn't

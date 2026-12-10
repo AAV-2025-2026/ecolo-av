@@ -94,9 +94,9 @@ fn the_test_world_as_the_lens_says() {
     // The stop sign's plate, 25 m on: red.
     let plate = at(&rig, front, &car, Vec3::new(24.98, -3.0, 2.0));
     assert!(is_red(plate), "plate {plate:?}");
-    // Its post, below the plate: grey.
-    let post = at(&rig, front, &car, Vec3::new(24.95, -3.0, 0.8));
-    assert!(is_grey(post), "post {post:?}");
+    // Its post, below the plate, is 6 cm across: from here, under a pixel (0.85 px from
+    // the measured camera mount, 6 Dec), so its pixels are post and grass mixed. It's
+    // checked from 7 m, below, where it's 3 px across.
 
     // The road ahead: grey tarmac; the grass beside it: green.
     let road = at(&rig, front, &car, Vec3::new(8.0, 0.5, 0.004));
@@ -180,6 +180,14 @@ fn the_test_world_as_the_lens_says() {
             .u
             > was_at.u + 10.0
     );
+
+    // Parked 7 m from the stop sign: its post, 3 px across, grey.
+    let parked = Pose::planar(18.0, 0.0, 0.0);
+    let f = renderer
+        .render(&parked, Duration::from_millis(2500), &[0])
+        .unwrap();
+    let post = at(&rig, &f[0], &parked, Vec3::new(25.03, -3.0, 0.8));
+    assert!(is_grey(post), "post from 7 m {post:?}");
 
     // Turned left 90 degrees, the front camera no longer sees the plate where it was.
     let turned = Pose::planar(10.0, 0.0, std::f64::consts::FRAC_PI_2);
