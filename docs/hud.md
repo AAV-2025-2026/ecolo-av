@@ -614,14 +614,15 @@ Where the car stops, always on a free cell of the navigation map:
 | Reason | Heard on |
 |---|---|
 | the e-stop is on | `/vehicle/status`, `/control/command_mux/state` |
-| the car went quiet | `/vehicle/status` |
+| nothing heard from the car (never, or it went quiet) | `/vehicle/status` |
 | the sensor watchdog says STOP, or went silent | `/safety/sensor_watchdog/state` |
-| a lock holds the car (not a stop sign or something ahead: those pass) | `/control/command_mux/state` |
+| a lock holds the car (not a stop sign or something ahead: those pass), or the lock list went silent: its last locks still count | `/control/command_mux/state` |
 | the gate to the car is shut, or went silent | `/safety/output_mux/state` |
 | the car's position is old, or not on this map | `/localization/odom/global` |
 | off the navigation map, no map, no car | `/map`, as for the search |
 
-- A topic **never heard** holds nothing: some runs have no watchdog or gate.
+- The car's status must be heard: every backend sends it. Any other topic **never heard**
+  holds nothing: some runs have no watchdog or gate.
 - GO works 0.6 s after the card comes, so a double tap never sends.
 - It is the search's own goal (`/goal_pose`). The card only helps a person: the real locks are
   in the car, and hold it whatever this window thinks.

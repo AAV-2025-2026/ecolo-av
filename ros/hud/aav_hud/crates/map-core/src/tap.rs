@@ -85,8 +85,10 @@ impl Gesture {
 pub enum Hold {
     /// The e-stop is on.
     EStop,
-    /// The car's own status stopped coming.
+    /// The car's own status never came, or stopped: no car is there to take a goal.
     CarQuiet,
+    /// The list of locks stopped coming: one may be on that nobody told us of.
+    LocksQuiet,
     /// The sensor watchdog holds the navigator.
     Sensors(String),
     /// One of the other locks holds it.
@@ -108,6 +110,7 @@ impl fmt::Display for Hold {
         match self {
             Self::EStop => write!(f, "The E-STOP is on: clear it first"),
             Self::CarQuiet => write!(f, "Nothing heard from the car"),
+            Self::LocksQuiet => write!(f, "The lock list went silent"),
             Self::Sensors(what) => write!(f, "The sensor watchdog says stop: {what}"),
             Self::Lock(which) => write!(f, "A lock holds the car: {which}"),
             Self::Gate(why) => write!(f, "The gate to the car is shut: {why}"),
@@ -127,22 +130,21 @@ impl fmt::Display for Hold {
 const PASSING_LOCKS: [&str; 2] = ["stop_sign", "stop_zone"];
 
 /// What keeps the car from taking any goal now, as far as this window hears; the first
-/// thing a person must see to. A topic never heard holds nothing: not every run has it.
+/// thing a person must see to.
+///
+/// Every backend sends the car's status, so never hearing it holds. Any other topic never
+/// heard holds nothing: not every run has it. Once heard, going silent holds, and the
+/// last locks and e-stop told still count.
 #[must_use]
 pub fn hold(s: &MapState, now: Instant) -> Option<Hold> {
     let heard = |t| s.health(t, now);
-    let locks = s
-        .debug
-        .mux
-        .as_ref()
-        .filter(|_| heard(Topic::MuxState).is_ok())
-        .map_or(&[][..], |m| &m.locks);
+    let locks = s.debug.mux.as_ref().map_or(&[][..], |m| &m.locks);
     let named = |lock: &str| lock.split(' ').next().unwrap_or_default().to_owned();
     let estop = s.debug.vehicle.is_some_and(|v| v.estop_active);
     if estop || locks.iter().any(|l| named(l) == "estop") {
         return Some(Hold::EStop);
     }
-    if matches!(heard(Topic::Vehicle), Health::Stale(_)) {
+    if !heard(Topic::Vehicle).is_ok() {
         return Some(Hold::CarQuiet);
     }
     match heard(Topic::Watchdog) {
@@ -160,6 +162,9 @@ pub fn hold(s: &MapState, now: Instant) -> Option<Hold> {
         .find(|l| !PASSING_LOCKS.contains(&named(l).as_str()))
     {
         return Some(Hold::Lock(crate::debug::lock_words(lock)));
+    }
+    if matches!(heard(Topic::MuxState), Health::Stale(_)) {
+        return Some(Hold::LocksQuiet);
     }
     match (heard(Topic::Gate), s.debug.gate.as_deref().map(Gate::parse)) {
         (Health::Stale(_), _) => return Some(Hold::Gate("it went silent".to_owned())),
@@ -403,17 +408,43 @@ mod tests {
 
         let grid = ready(now).grid.expect("a grid");
         let mut s = MapState::new(MapConfig::default());
+        // No car's status yet: no car to take the goal.
+        assert_eq!(held(&s, now), Some(Hold::CarQuiet));
+        let status = || Update::Vehicle(VehicleStatus::default());
+        s.apply(status(), now);
         assert_eq!(held(&s, now), Some(Hold::Refused(Refusal::NoMap)));
         s.apply(Update::Map(grid), now);
         assert_eq!(held(&s, now), Some(Hold::Refused(Refusal::NoCar)));
         s.apply(car("map"), now);
         assert_eq!(held(&s, now), None);
+        s.apply(status(), later);
         assert!(matches!(held(&s, later), Some(Hold::OldPosition(_))));
         s.apply(car("odom"), later);
         assert_eq!(held(&s, later), Some(Hold::OtherFrame("odom".into())));
         s.apply(car("map"), later);
         s.apply(Update::Watchdog("OK".into()), now);
         assert!(matches!(held(&s, later), Some(Hold::Sensors(_))));
+    }
+
+    #[test]
+    fn a_silent_lock_list_holds_and_its_last_locks_still_count() {
+        let now = Instant::now();
+        let later = now + Duration::from_secs(10);
+        for (locks, want) in [
+            ("none", Hold::LocksQuiet),
+            ("stop_sign 20", Hold::LocksQuiet),
+            ("estop 255", Hold::EStop),
+            ("geofence 60", Hold::Lock("GEOFENCE".into())),
+        ] {
+            let mut s = ready(now);
+            let mux = MuxReport::from_values("", [("locks", locks)]);
+            s.apply(Update::MuxState(mux), now);
+            // Everything else goes on talking.
+            s.apply(Update::Vehicle(VehicleStatus::default()), later);
+            s.apply(Update::Watchdog("OK".into()), later);
+            s.apply(Update::Gate("OPEN - sim: every source SIM".into()), later);
+            assert_eq!(held(&s, later), Some(want), "{locks}");
+        }
     }
 
     #[test]
