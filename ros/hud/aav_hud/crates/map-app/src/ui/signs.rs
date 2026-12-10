@@ -60,7 +60,7 @@ pub(super) fn draw(
                 // A short point down to the roof, under the round part.
                 let point = [(-5.0, PIN), (0.0, PIN + 9.0), (5.0, PIN)];
                 let point = point.map(|(x, y)| at + Vector2::new(x, y) * u);
-                fill_triangle(p, point, edge);
+                fill_triangle(p.d, point, edge);
                 p.d.draw_circle_v(at, (PIN + EDGE) * u, edge.rl());
                 p.d.draw_circle_v(at, PIN * u, pin.rl());
                 let y = at.y - 0.52 * PIN_WORDS * u;
@@ -119,7 +119,7 @@ pub(super) fn one_way_arrows(
             let middle = screen(view, at, vp);
             let back = middle - way * (long * 0.5);
             let corners = [middle + way * (long * 0.5), back - side, back + side];
-            fill_triangle(p, corners, look.arrow);
+            fill_triangle(p.d, corners, look.arrow);
         }
     }
 }

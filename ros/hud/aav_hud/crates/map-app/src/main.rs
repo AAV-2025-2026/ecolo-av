@@ -70,14 +70,12 @@
 //!            [--tap X,Y [--go]] [--flat] [--demo-campus ring|tower] [--bench SECONDS] [--robot-now] [--debug-page]
 //!            [--hardware-page] [--hardware-tab TAB] [--no-hardware] [--ros-args ...]
 
-mod card;
 mod demo;
 mod frost;
 #[cfg(feature = "ros")]
 mod ros;
 mod search;
 mod source;
-mod streets;
 mod ui;
 
 use std::{
@@ -87,7 +85,13 @@ use std::{
 };
 
 use anyhow::{bail, Context as _, Result};
-use hud_app::window;
+use hud_app::{
+    ground::{
+        data_file,
+        streets::{Files, StreetMap},
+    },
+    window,
+};
 use hud_core::screen::Monitor;
 use map_core::{
     car::CarShape,
@@ -96,6 +100,7 @@ use map_core::{
     earth::{Datum, BUILT_IN_NAVSAT_YAML},
     geom::Point,
     keyboard::Press,
+    mesh::Detail,
     places::Places,
     signs,
     state::MapState,
@@ -115,7 +120,6 @@ use crate::{
     demo::{Demo, Trip},
     search::Search,
     source::DataSource,
-    streets::{Files, StreetMap},
     ui::{Layout, SearchLayout, TapCard, Ui},
 };
 
@@ -394,7 +398,8 @@ fn main() -> Result<()> {
         lanes: data_file(None, &config.campus_lanes),
         osm: data_file(None, &config.campus_osm),
     };
-    let streets = StreetMap::open(files, datum, config.theme.theme().illustrated);
+    let look = config.theme.theme().illustrated;
+    let streets = StreetMap::open(files, datum, look.map(|l| (l, Detail::Map)));
     let places_file = data_file(opts.places.as_deref(), &config.places);
     let places = Places::open(&places_file).map_err(|e| e.to_string());
     if let Err(why) = &places {
@@ -436,20 +441,6 @@ fn open_hardware(opts: &Options, args: Vec<String>) -> Result<Option<Hardware>> 
             Ok(None)
         }
     }
-}
-
-/// A data file (the street map, the places): the option, or config/map.yaml's. A
-/// relative path is looked for in the folder the window started in, then in the pixi
-/// project's.
-fn data_file(option: Option<&Path>, configured: &str) -> PathBuf {
-    let file = option.map_or_else(|| PathBuf::from(configured), Path::to_path_buf);
-    if file.is_absolute() || file.exists() {
-        return file;
-    }
-    std::env::var_os("PIXI_PROJECT_ROOT")
-        .map(|root| PathBuf::from(root).join(&file))
-        .filter(|p| p.exists())
-        .unwrap_or(file)
 }
 
 /// The demo, or the ROS node (which may rename topics from its parameters).
