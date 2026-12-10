@@ -187,7 +187,7 @@ echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (
 # shellcheck disable=SC2086  # $cameras: empty or --no-cameras, aav_web's switch too
 ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
   --bind 127.0.0.1 --port "$views_port" --profile virtual --domains "$domains" $cameras \
-  --views "$dist" --views-assets maps/campus ${maps:+--maps "$maps"} \
+  --views "$dist" --views-assets maps/campus ${maps:+--maps "$maps"} --ladder . \
   > "$folder/views.log" 2>&1 &
 pids+=($!)
 sleep 4

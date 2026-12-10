@@ -1707,6 +1707,11 @@ touches; a test area saved as an object; never writes over).
 
 ### Step 9: TESTS in the browser (switches `aav_web --ladder REPO` and `--ladder-run`, off; never `--ladder-run` in `car.launch.py`)
 
+**Built 10 Dec, differently:** a **Tests** tab in the page's own HTML (`web/index.html`, `web-app/src/ladder.rs`),
+not a Bevy panel, so there is no `ladder-view` crate: it opens on a phone, loads at once, and its
+text can be read and copied. `GET /api/ladder/session?rung=` gives one rung's answer. The tool is asked
+only while the tab is open. `--ladder-run` is refused with `--profile car`.
+
 | File | Change |
 |---|---|
 | `ros/hud/aav_dev_window/crates/ladder-view/` (new) | the tests screen's egui, from `src/ladder_window/draw.rs`; `ladder_window` uses it |

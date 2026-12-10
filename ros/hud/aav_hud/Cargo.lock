@@ -2541,6 +2541,7 @@ dependencies = [
  "feed-ros",
  "gethostname",
  "hud-core",
+ "ladder-core",
  "panel-core",
  "panel-feed",
  "rclrs",

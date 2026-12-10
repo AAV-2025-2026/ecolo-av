@@ -705,6 +705,30 @@ It is there in `hw_panel` and in the map window's HARDWARE page
 ([the LADDER page](hud.md#the-ladder-page-the-test-bench)). Not there yet: the checks'
 Runs, one test at a time, Record by hand, Open the report: those are still this window's.
 
+### The same in a browser: the Tests tab
+
+```bash
+pixi run tests-page        # then http://127.0.0.1:8783/#tests
+```
+
+![The Tests tab: the ten tests on the left; test 2's question, PASS, and its first graph](img/tests-tab.png)
+
+| On the page | What it is |
+|---|---|
+| left | the ten tests, 1 at the top: the simulator's result, and the real car's under it |
+| right | the question, when it passes, the answer, its graphs and numbers, the steps folded |
+| **RUN AGAIN** | it failed while the computer was busy: that says nothing about the car |
+| **RUN IT IN THE SIMULATOR**, **STOP** | one at a time; off, with why, when a test under it has not passed or the computer is busy |
+
+| Where | Run |
+|---|---|
+| `pixi run tests-page`, on a laptop | yes, in the simulator |
+| `twin-demo`'s page, or `web.launch.py ladder:=<the repository>` | no: read only |
+| the car | never: `aav_web` refuses `--ladder-run` with `--profile car`, and no launch file passes it |
+
+**Tested 10 Dec, Ben's MacBook:** the results, the graphs, a foreign page refused, a busy
+computer refused. Not tried on the Orin.
+
 ## What can be dry-run from the screen
 
 **This section is the record of 22 Nov, under the old rungs' names** (bench, stands,
