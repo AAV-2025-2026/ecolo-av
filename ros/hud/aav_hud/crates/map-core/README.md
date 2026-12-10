@@ -29,6 +29,7 @@ map of Ottawa, and the place search.
 | `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db`; `campus_buildings`: Carleton's, by code or name |
 | `destination` | the search box, picking a place, whether it can be the navigator's goal |
 | `tap` | tap to go: `Gesture` (a tap or a drag), `Pin` (its card), `hold` and `goal`: the goal, or why GO is off |
+| `face` | the HUD's campus face (TODO 329): `panel` (what the car does and why, its `Look`; green only when everything was heard and well), `line` (the trajectory line and the red bar), `things`, `next`, `going_to`, `chips`, `gauges`, `view` (car up) |
 | `stops` | `target`: what was tapped, and where the car stops for it: a road's right lane, a lot, the road beside a building |
 | `keyboard` | the on-screen keyboard: its keys, which one a tap hit |
 | `debug` | the debug page (key D): `MuxReport` (who is driving, from `aav_mux_state`), `Ask`, `Sent`, `cards()`: WHO DRIVES, IT ASKS, EGO SENDS, GATE, THE CAR DID, LOCKS, SENSORS, DATA, each a big word and a `Tone` |

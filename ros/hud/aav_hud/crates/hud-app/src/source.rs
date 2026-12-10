@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use hud_core::state::Update;
+use map_core::state::Update as MapUpdate;
 
 /// A source of [`Update`]s, and the way out for the e-stop button.
 pub trait DataSource {
@@ -12,6 +13,12 @@ pub trait DataSource {
 
     /// Everything that arrived since the last call. Never blocks.
     fn drain(&mut self, now: Instant) -> Vec<Update>;
+
+    /// What only the campus face's map needs (who drives, the car on the map, the plan, the
+    /// goal), since the last call. Never blocks. Call it after `drain`.
+    fn drain_map(&mut self) -> Vec<MapUpdate> {
+        Vec::new()
+    }
 
     /// The e-stop button was pressed. The source sends the burst of `true`s itself
     /// (hud_core::estop), on its own clock, so a slow frame can't delay it.

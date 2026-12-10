@@ -18,7 +18,6 @@ use std::{
     thread,
 };
 
-use hud_app::paint::ToColor;
 use hud_core::theme::{Illustrated, Rgba, StreetColours};
 use map_core::{
     campus::{Campus, LaneMap},
@@ -27,7 +26,7 @@ use map_core::{
     grid::Bounds,
     hide::Eye,
     labels::{self, Clear, Rules},
-    mesh::{self, TileMesh},
+    mesh::{self, Detail, TileMesh},
     pmtiles::Archive,
     stops::Under,
     streets::{self, Area, Extent, LineKind, RoadClass, TileShapes},
@@ -37,6 +36,8 @@ use map_core::{
     view::{PixelsPerMetre, ScreenPoint, View, Viewport},
 };
 use raylib::prelude::*;
+
+use crate::paint::ToColor;
 
 /// What the street map is doing.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,9 +119,9 @@ pub struct StreetMap {
 
 impl StreetMap {
     /// Starts reading `files` on its own thread, for an illustrated map in `look`'s
-    /// colours, or a flat one. A missing file is no error: the window shows a hint and
+    /// colours and detail, or a flat one. A missing file is no error: the window shows a hint and
     /// runs without streets.
-    pub fn open(files: Files, datum: Datum, look: Option<Illustrated>) -> Self {
+    pub fn open(files: Files, datum: Datum, look: Option<(Illustrated, Detail)>) -> Self {
         let file = files.streets.clone();
         let mut map = Self {
             datum,
@@ -296,7 +297,7 @@ fn decoded(archive: &Archive, id: TileId, datum: &Datum) -> Option<TileShapes> {
 /// Reads what is known of the campus. What isn't there is left out.
 fn read_campus(files: &Files, datum: &Datum) -> Campus {
     let mut campus = Campus::built_in()
-        .inspect_err(|e| eprintln!("map: {e}"))
+        .inspect_err(|e| eprintln!("street map: {e}"))
         .unwrap_or_default();
     let place = files.lanes.with_file_name("place.yaml");
     if let (Ok(lanes), Ok(place)) = (
@@ -304,7 +305,7 @@ fn read_campus(files: &Files, datum: &Datum) -> Campus {
         std::fs::read_to_string(place),
     ) {
         campus.lanes = LaneMap::from_yaml(&lanes, &place)
-            .inspect_err(|e| eprintln!("map: {}: {e}", files.lanes.display()))
+            .inspect_err(|e| eprintln!("street map: {}: {e}", files.lanes.display()))
             .ok();
     }
     if let Ok(osm) = std::fs::read_to_string(&files.osm) {
@@ -315,7 +316,13 @@ fn read_campus(files: &Files, datum: &Datum) -> Campus {
 
 /// The loader thread: opens the file, then decodes tiles from the queue until the
 /// window closes.
-fn load(files: &Files, datum: Datum, look: Option<&Illustrated>, queue: &Queue, tx: &Sender<News>) {
+fn load(
+    files: &Files,
+    datum: Datum,
+    look: Option<&(Illustrated, Detail)>,
+    queue: &Queue,
+    tx: &Sender<News>,
+) {
     let file: &Path = &files.streets;
     let archive = match std::fs::read(file)
         .map_err(|e| e.to_string())
@@ -330,7 +337,7 @@ fn load(files: &Files, datum: Datum, look: Option<&Illustrated>, queue: &Queue, 
     let mut campus = read_campus(files, &datum);
     find_buildings(&mut campus, &archive, &datum);
     let campus = Arc::new(campus);
-    let drawn = look.map(|look| mesh::campus(&campus, look));
+    let drawn = look.map(|(look, detail)| mesh::campus(&campus, look, *detail));
     if tx.send(News::Campus(Arc::clone(&campus), drawn)).is_err() || tx.send(News::Opened).is_err()
     {
         return;
@@ -354,7 +361,7 @@ fn load(files: &Files, datum: Datum, look: Option<&Illustrated>, queue: &Queue, 
             }
         };
         let tile = decoded(&archive, id, &datum).map(|shapes| {
-            let mesh = look.map(|look| mesh::tile(&shapes, look, &campus));
+            let mesh = look.map(|(look, detail)| mesh::tile(&shapes, look, &campus, *detail));
             Tile::new(shapes, mesh)
         });
         if tx.send(News::Tile(id, tile)).is_err() {
@@ -445,7 +452,7 @@ pub fn draw(
     d.rl_disable_backface_culling();
     {
         let mut m = d.rl_push_matrix();
-        crate::ui::on_the_ground(&mut *m, view, vp);
+        super::on_the_ground(&mut *m, view, vp);
         for area in Area::ALL {
             let shown = area_fade(area, k);
             if shown > 0.0 {

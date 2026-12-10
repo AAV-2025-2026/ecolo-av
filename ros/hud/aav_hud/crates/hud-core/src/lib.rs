@@ -3,6 +3,7 @@
 //! | Module | What it holds |
 //! |---|---|
 //! | [`ahead`] | the trajectory line: ego's trace, the plan ahead, the stop point and their numbers, in base_link; where they go on a panel; pretend data |
+//! | [`behaviour`] | `/drivers/nav/behaviour/state`: what the car slows or waits for, in plain words |
 //! | [`config`] | the topic names, from `config/hud.yaml` |
 //! | [`units`] | speed in m/s and km/h, angles |
 //! | [`vehicle`] | `/vehicle/status`: mode, gear letter, fault names |
@@ -29,6 +30,7 @@
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
 pub mod ahead;
+pub mod behaviour;
 pub mod config;
 pub mod estop;
 pub mod format;

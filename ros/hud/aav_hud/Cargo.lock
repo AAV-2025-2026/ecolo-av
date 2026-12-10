@@ -1052,6 +1052,7 @@ dependencies = [
  "anyhow",
  "ctrlc",
  "hud-core",
+ "map-core",
  "raylib",
  "rclrs",
  "ros-env",

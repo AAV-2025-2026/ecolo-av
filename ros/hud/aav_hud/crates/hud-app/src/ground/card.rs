@@ -6,7 +6,7 @@
 //! side by side are right whatever order they come in, and nothing is sorted per frame.
 //!
 //! If the card refuses the program (an old OpenGL), [`Card::new`] says so and the window
-//! draws the flat street map instead (`streets::draw`). Needs GLSL 330, as frost.rs: the
+//! draws the flat street map instead (`streets::draw`). Needs GLSL 330, as the map window's blur: the
 //! Pi 4 has it (tools/car_screen.sh).
 
 use std::{
@@ -22,7 +22,7 @@ use map_core::{
 };
 use raylib::{ffi, prelude::*};
 
-use crate::streets::Tile;
+use super::streets::Tile;
 
 const VS: &str = r#"#version 330
 in vec3 vertexPosition;
@@ -174,7 +174,7 @@ fn send(thread: &RaylibThread, b: &Batch) -> OnCard {
         .normals(&push)
         .colors(&colour)
         .build(thread)
-        .inspect_err(|e| eprintln!("map: a tile didn't reach the graphics card: {e}"))
+        .inspect_err(|e| eprintln!("street map: a tile didn't reach the graphics card: {e}"))
         .ok()
 }
 

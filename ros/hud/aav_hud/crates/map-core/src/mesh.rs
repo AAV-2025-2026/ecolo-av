@@ -113,6 +113,26 @@ pub struct TileMesh {
     pub guessed: usize,
 }
 
+/// How close the map is looked at: how small a bend in a road still gets its own corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Detail {
+    /// The map window: a bend too small to see there stays open.
+    #[default]
+    Map,
+    /// The HUD, a few metres off: there it would be a crack across the road.
+    CloseUp,
+}
+
+impl Detail {
+    /// The smallest bend that gets a corner, rad.
+    fn least_bend(self) -> f32 {
+        match self {
+            Self::Map => 0.05,
+            Self::CloseUp => 0.002,
+        }
+    }
+}
+
 /// How a line is drawn at every zoom.
 #[derive(Debug, Clone, Copy)]
 struct Ribbon {
@@ -121,12 +141,13 @@ struct Ribbon {
     /// The scale it starts to show at, pixels per metre; 0: always.
     from: f32,
     colour: Rgba,
+    detail: Detail,
 }
 
 /// One tile's shapes in an illustrated map's colours. The buildings' colours and heights
 /// come from `campus`, for those it knows.
 #[must_use]
-pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus) -> TileMesh {
+pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus, detail: Detail) -> TileMesh {
     let mut mesh = TileMesh::default();
     for (area, colour) in [
         (Area::Green, look.green),
@@ -152,6 +173,7 @@ pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus) -> TileMes
             least_half_px: least_px / 2.0,
             from: if *area == Area::Pitch { 0.6 } else { 0.0 },
             colour,
+            detail: Detail::Map,
         };
         stretch(&mut mesh.thin, line, ribbon);
     }
@@ -165,6 +187,7 @@ pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus) -> TileMes
                     least_half_px: 0.8,
                     from: 0.0,
                     colour: look.water,
+                    detail: Detail::Map,
                 },
             ),
             LineKind::Road(class @ (RoadClass::Path | RoadClass::Rail)) => {
@@ -181,10 +204,10 @@ pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus) -> TileMes
                 match &campus.lanes {
                     Some(lanes) => {
                         for part in lanes.outside(&line.points) {
-                            road(&mut mesh, class, width, &part, look.road);
+                            road(&mut mesh, (class, width), &part, look.road, detail);
                         }
                     }
-                    None => road(&mut mesh, class, width, &line.points, look.road),
+                    None => road(&mut mesh, (class, width), &line.points, look.road, detail),
                 }
             }
         }
@@ -203,7 +226,7 @@ pub fn tile(shapes: &TileShapes, look: &Illustrated, campus: &Campus) -> TileMes
 /// What is known of the campus alone, as one more tile: its parking lots, and the lane
 /// map's roads at their real width.
 #[must_use]
-pub fn campus(campus: &Campus, look: &Illustrated) -> TileMesh {
+pub fn campus(campus: &Campus, look: &Illustrated, detail: Detail) -> TileMesh {
     let mut mesh = TileMesh::default();
     lots(&mut mesh, &campus.lots, look);
     for raven in campus.fields.iter().map(Field::raven) {
@@ -222,7 +245,7 @@ pub fn campus(campus: &Campus, look: &Illustrated) -> TileMesh {
             Ways::One => look.one_way,
             Ways::Both | Ways::Half => look.road,
         };
-        road(&mut mesh, *class, *width_m, points, colour);
+        road(&mut mesh, (*class, *width_m), points, colour, detail);
     }
     mesh
 }
@@ -240,17 +263,25 @@ fn lots(mesh: &mut TileMesh, lots: &[Lot], look: &Illustrated) {
             least_half_px: 0.9,
             from: 0.0,
             colour: look.edge,
+            detail: Detail::Map,
         };
         stretch(&mut mesh.thin, &closed, edge);
     }
 }
 
-fn road(mesh: &mut TileMesh, class: RoadClass, width_m: f32, points: &[[f32; 2]], colour: Rgba) {
+fn road(
+    mesh: &mut TileMesh,
+    (class, width_m): (RoadClass, f32),
+    points: &[[f32; 2]],
+    colour: Rgba,
+    detail: Detail,
+) {
     let ribbon = Ribbon {
         half_m: width_m / 2.0,
         least_half_px: class.least_px() / 2.0,
         from: class.shows_from(),
         colour,
+        detail,
     };
     stretch(&mut mesh.roads, points, ribbon);
 }
@@ -266,6 +297,7 @@ fn track(mesh: &mut TileMesh, class: RoadClass, points: &[[f32; 2]], look: &Illu
                 least_half_px: 0.6,
                 from,
                 colour: look.rail,
+                detail: Detail::Map,
             };
             stretch(&mut mesh.thin, points, rails);
             sleepers(&mut mesh.thin, points, look.rail);
@@ -278,6 +310,7 @@ fn track(mesh: &mut TileMesh, class: RoadClass, points: &[[f32; 2]], look: &Illu
                 least_half_px: 0.6,
                 from,
                 colour: look.path,
+                detail: Detail::Map,
             },
         ),
     }
@@ -328,7 +361,7 @@ fn stretch(out: &mut Batch, points: &[[f32; 2]], r: Ribbon) {
             None => fan(&mut corner, a, heading + FRAC_PI_2, PI),
             Some((_, old)) => {
                 let turn = (heading - old + PI).rem_euclid(TAU) - PI;
-                if turn.abs() > 0.05 {
+                if turn.abs() > r.detail.least_bend() {
                     let side = if turn > 0.0 { -FRAC_PI_2 } else { FRAC_PI_2 };
                     fan(&mut corner, a, old + side, turn);
                 }
@@ -569,7 +602,12 @@ mod tests {
             solids: vec![solid],
             ..TileShapes::default()
         };
-        tile(&shapes, &look(), &Campus::built_in().expect("reads"))
+        tile(
+            &shapes,
+            &look(),
+            &Campus::built_in().expect("reads"),
+            Detail::Map,
+        )
     }
 
     fn top(mesh: &TileMesh) -> f32 {
@@ -611,6 +649,23 @@ mod tests {
     }
 
     #[test]
+    fn close_up_a_slight_bend_leaves_no_crack() {
+        let slight = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.3]];
+        let corners = |detail| {
+            let mut mesh = TileMesh::default();
+            road(
+                &mut mesh,
+                (RoadClass::Minor, 8.0),
+                &slight,
+                Rgba::WHITE,
+                detail,
+            );
+            mesh.roads.at.len()
+        };
+        assert_eq!(corners(Detail::CloseUp), corners(Detail::Map) + 3);
+    }
+
+    #[test]
     fn a_ribbons_corners_push_sideways() {
         let mut out = Batch::default();
         let ribbon = Ribbon {
@@ -618,6 +673,7 @@ mod tests {
             least_half_px: 1.0,
             from: 0.0,
             colour: Rgba::WHITE,
+            detail: Detail::Map,
         };
         stretch(&mut out, &[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], ribbon);
         assert_eq!(out.at.len() % 3, 0);
@@ -656,10 +712,10 @@ mod tests {
             trees: (0..20).map(|i| [i as f32 * 10.0, 0.0]).collect(),
             ..TileShapes::default()
         };
-        let mesh = tile(&shapes, &look(), &Campus::default());
+        let mesh = tile(&shapes, &look(), &Campus::default(), Detail::Map);
         assert_eq!(mesh.trees.at.len(), 20 * TREE_CORNERS);
         assert_eq!(mesh.tree_shadows.at.len(), 20 * TREE_SHADOW_CORNERS);
-        let again = tile(&shapes, &look(), &Campus::default());
+        let again = tile(&shapes, &look(), &Campus::default(), Detail::Map);
         assert_eq!(mesh, again);
         let firsts: Vec<f32> = mesh
             .trees
@@ -678,7 +734,7 @@ mod tests {
         };
         let mut campus = Campus::default();
         campus.lots.push(lot);
-        let mesh = super::campus(&campus, &look());
+        let mesh = super::campus(&campus, &look(), Detail::Map);
         assert_eq!(mesh.areas.triangles(), 2);
         assert!(!mesh.thin.is_empty() && mesh.roads.is_empty());
     }

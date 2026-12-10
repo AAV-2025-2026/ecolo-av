@@ -23,6 +23,8 @@ ros = ["dep:rclrs", "dep:ros-env", "dep:ctrlc"]
 [dependencies]
 anyhow = "1"
 hud-core = { path = "../hud-core" }
+# The campus map's ground (src/ground, shared with map-app) and the campus face's logic.
+map-core = { path = "../map-core" }
 # Built from source with cmake. The features turn on what the HUD calls in the Rust API:
 # blank images (the camera's texture), TrueType fonts, and --screenshot.
 raylib = { version = "6", features = [

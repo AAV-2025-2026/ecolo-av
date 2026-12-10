@@ -14,19 +14,29 @@
 //!                                                                 GO / STOP panel (hud_core::gate)
 //!             self_test_topic       diagnostic_msgs/DiagnosticStatus  the boot self-test: a small
 //!                                                                 READY, or a NOT READY banner
+//!             and only with the campus face (face: campus, --face campus; face.rs):
+//!             mux_state_topic       diagnostic_msgs/DiagnosticStatus  who drives, the locks
+//!             map_pose_topic        nav_msgs/Odometry             the car on the campus
+//!             plan_topic            nav_msgs/Path                 the line, the way left
+//!             goal_topic            geometry_msgs/PoseStamped     where to
+//!             behaviour_topic       diagnostic_msgs/DiagnosticStatus  slowing, and why
 //! Publishes   estop_topic           std_msgs/Bool                 only true: the e-stop button
 //!             heartbeat_topic       std_msgs/UInt64               10 Hz while the screen draws:
 //!                                                                 frames drawn (hud_core::heartbeat)
 //! Parameters  the topics above, stale_after (s), max_speed (m/s: the gauge's redline),
-//!             and theme (initial_d, mocha, latte, calm)
+//!             theme (initial_d, mocha, latte, calm; campus, campus_dark) and face
+//!             (classic, campus)
 //!
 //! raylib owns the main thread (macOS needs that); rclrs spins on its own thread and
 //! sends news over a channel (ros.rs). `--demo` swaps the ROS node for pretend data.
 //!
 //! usage: hud [--demo] [--fullscreen] [--monitor NAME|N] [--list-monitors] [--config FILE]
+//!            [--face classic|campus] [--theme NAME] [--scene NAME] [--bench SECONDS]
 //!            [--screenshot FILE] [--ros-args ...]
 
 mod demo;
+mod face;
+mod face_demo;
 #[cfg(feature = "ros")]
 mod ros;
 mod source;
@@ -39,14 +49,27 @@ use std::{
 
 use anyhow::{bail, Context as _, Result};
 use hud_app::window;
-use hud_core::{config::HudConfig, screen::Monitor, state::HudState};
+use hud_core::{
+    config::{Face, HudConfig},
+    screen::Monitor,
+    state::HudState,
+    theme::ThemeName,
+};
+use map_core::{config::MapConfig, face::echo, state::MapState};
 use raylib::prelude::*;
 
-use crate::{demo::Demo, source::DataSource, ui::Ui};
+use crate::{
+    demo::Demo,
+    face::CampusFace,
+    face_demo::{FaceDemo, Scene},
+    source::DataSource,
+    ui::Ui,
+};
 
 const USAGE: &str = "\
 usage: hud [--demo] [--fullscreen] [--monitor NAME|N] [--list-monitors] [--config FILE]
-           [--screenshot FILE [--screenshot-after SECONDS]] [--ros-args ...]
+           [--face classic|campus] [--theme NAME] [--scene NAME] [--streets FILE]
+           [--bench SECONDS] [--screenshot FILE [--screenshot-after SECONDS]] [--ros-args ...]
 
   --demo             pretend data: no ROS, no car
   --fullscreen       fill the screen (F11 switches too)
@@ -54,6 +77,13 @@ usage: hud [--demo] [--fullscreen] [--monitor NAME|N] [--list-monitors] [--confi
                      its number (0 = the first). Not there: an error that lists them
   --list-monitors    print the monitors' numbers, names and sizes, then quit
   --config FILE      topic names from FILE instead of the built-in config/hud.yaml
+  --face NAME        classic (the gauge, the camera, the topics) or campus (the campus
+                     round the car, what it does and why); over the face parameter
+  --theme NAME       the colours; the campus face: campus (light) or campus_dark
+  --scene NAME       with --demo --face campus: only this one, again and again: drive,
+                     person, estop or silent
+  --streets FILE     the campus face's street map, for config/map.yaml's
+  --bench SECONDS    draw as fast as it can, print the frame time, then quit
   --screenshot FILE  save the window as a PNG after 4 s, then quit (for the docs)
   --screenshot-after SECONDS
                      when to save it instead: the demo's STOP is at 50 s, AUTO STOP at 37 s
@@ -63,6 +93,23 @@ usage: hud [--demo] [--fullscreen] [--monitor NAME|N] [--list-monitors] [--confi
 /// data has had time to arrive.
 const SCREENSHOT_AFTER: Duration = Duration::from_secs(4);
 
+/// --bench counts from here on: the street map takes a moment to load.
+const BENCH_FROM: Duration = Duration::from_secs(3);
+
+/// What the command line asks for over the settings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Asked {
+    face: Option<Face>,
+    theme: Option<ThemeName>,
+}
+
+impl Asked {
+    fn apply(self, config: &mut HudConfig) {
+        config.face = self.face.unwrap_or(config.face);
+        config.theme = self.theme.unwrap_or(config.theme);
+    }
+}
+
 /// The command line, before `--ros-args`.
 #[derive(Debug, Default)]
 struct Options {
@@ -71,6 +118,10 @@ struct Options {
     monitor: Option<Monitor>,
     list_monitors: bool,
     config: Option<PathBuf>,
+    asked: Asked,
+    scene: Option<Scene>,
+    streets: Option<String>,
+    bench: Option<Duration>,
     screenshot: Option<PathBuf>,
     screenshot_after: Option<Duration>,
 }
@@ -98,11 +149,26 @@ impl Options {
                 }
                 "--screenshot-after" => {
                     let s = it.next().context("--screenshot-after needs seconds")?;
-                    let secs: f64 = s.parse().with_context(|| format!("not seconds: {s:?}"))?;
-                    opts.screenshot_after = Some(
-                        Duration::try_from_secs_f64(secs)
-                            .with_context(|| format!("not a time: {s:?}"))?,
-                    );
+                    opts.screenshot_after = Some(seconds(s)?);
+                }
+                "--streets" => {
+                    opts.streets = Some(it.next().context("--streets needs a file")?.clone())
+                }
+                "--bench" => {
+                    let s = it.next().context("--bench needs seconds")?;
+                    opts.bench = Some(seconds(s)?);
+                }
+                "--face" => {
+                    let s = it.next().context("--face needs classic or campus")?;
+                    opts.asked.face = Some(s.parse()?);
+                }
+                "--theme" => {
+                    let s = it.next().context("--theme needs a name")?;
+                    opts.asked.theme = Some(s.parse()?);
+                }
+                "--scene" => {
+                    let s = it.next().context("--scene needs a name")?;
+                    opts.scene = Some(s.parse()?);
                 }
                 "-h" | "--help" => {
                     println!("{USAGE}");
@@ -111,8 +177,16 @@ impl Options {
                 other => bail!("unknown option {other:?}\n{USAGE}"),
             }
         }
+        if opts.scene.is_some() && !(opts.demo && opts.asked.face == Some(Face::Campus)) {
+            bail!("--scene needs --demo --face campus: it is pretend data");
+        }
         Ok(opts)
     }
+}
+
+fn seconds(s: &str) -> Result<Duration> {
+    let secs: f64 = s.parse().with_context(|| format!("not seconds: {s:?}"))?;
+    Duration::try_from_secs_f64(secs).with_context(|| format!("not a time: {s:?}"))
 }
 
 fn main() -> Result<()> {
@@ -138,20 +212,42 @@ fn main() -> Result<()> {
 fn open_source(
     opts: &Options,
     args: Vec<String>,
-    config: HudConfig,
+    mut config: HudConfig,
 ) -> Result<(Box<dyn DataSource>, HudConfig)> {
     if opts.demo {
-        return Ok((Box::new(Demo::new(Instant::now())), config));
+        opts.asked.apply(&mut config);
+        let now = Instant::now();
+        let demo: Box<dyn DataSource> = match config.face {
+            Face::Classic => Box::new(Demo::new(now)),
+            Face::Campus => Box::new(FaceDemo::new(now, opts.scene)),
+        };
+        return Ok((demo, config));
     }
     #[cfg(feature = "ros")]
     {
-        let (source, config) = ros::RosSource::start(args, config)?;
+        let (source, config) = ros::RosSource::start(args, config, opts.asked)?;
         Ok((Box::new(source), config))
     }
     #[cfg(not(feature = "ros"))]
     {
-        let _ = (args, config);
+        let _ = (args, &mut config);
         bail!("this hud was built without ROS (--no-default-features): run it with --demo")
+    }
+}
+
+/// The window's face, as asked.
+enum Screen {
+    Classic(Box<Ui>),
+    Campus(Box<CampusFace>),
+}
+
+impl Screen {
+    /// The e-stop button's place in the window, in window pixels.
+    fn estop_button(&self, window_w: i32, window_h: i32) -> Rectangle {
+        match self {
+            Self::Classic(ui) => ui.estop_button(window_w, window_h),
+            Self::Campus(face) => face.estop_button(window_w, window_h),
+        }
     }
 }
 
@@ -167,21 +263,42 @@ fn run(opts: &Options, mut source: Box<dyn DataSource>, config: HudConfig) -> Re
         .build();
     // Escape would close the HUD by accident; the window's close button still does.
     rl.set_exit_key(None);
-    rl.set_target_fps(30);
+    // --bench: as fast as it can, to measure; otherwise 30 frames a second is plenty.
+    rl.set_target_fps(if opts.bench.is_some() { 0 } else { 30 });
     rl.set_window_min_size(640, 360);
     window::place(&mut rl, opts.monitor.as_ref(), opts.fullscreen)?;
     // The speed gauge's scale, from max_speed (validate() has checked it).
     let dial = config.gauge()?;
-    let mut ui = Ui::new(&mut rl, &thread, config.theme.theme(), dial);
+    let theme = config.face.theme(config.theme).theme();
+    let mut map_config = MapConfig::default();
+    if let Some(file) = &opts.streets {
+        map_config.street_map.clone_from(file);
+    }
+    let mut screen = match config.face {
+        Face::Classic => Screen::Classic(Box::new(Ui::new(&mut rl, &thread, theme, dial))),
+        Face::Campus => {
+            let face = CampusFace::new(&mut rl, &thread, theme, &map_config)?;
+            Screen::Campus(Box::new(face))
+        }
+    };
     let mut state = HudState::new(config);
+    // The campus face's map: the same news, and the map's own rules.
+    let mut map = MapState::new(map_config);
+    let mut frames: u32 = 0;
     let started = Instant::now();
 
     while !rl.window_should_close() && !source.has_stopped() {
         let now = Instant::now();
         for update in source.drain(now) {
+            if let Some(update) = echo(&update) {
+                map.apply(update, now);
+            }
             state.apply(update, now);
         }
-        if let Some(picture) = state.take_new_picture() {
+        for update in source.drain_map() {
+            map.apply(update, now);
+        }
+        if let (Some(picture), Screen::Classic(ui)) = (state.take_new_picture(), &mut screen) {
             if let Err(e) = ui.upload(&mut rl, &thread, &picture) {
                 state.picture_problem = Some(format!("can't show the picture: {e}"));
             }
@@ -189,7 +306,7 @@ fn run(opts: &Options, mut source: Box<dyn DataSource>, config: HudConfig) -> Re
         if rl.is_key_pressed(KeyboardKey::KEY_F11) {
             window::toggle_fullscreen(&mut rl);
         }
-        let button = ui.estop_button(rl.get_screen_width(), rl.get_screen_height());
+        let button = screen.estop_button(rl.get_screen_width(), rl.get_screen_height());
         let hover = button.check_collision_point_rec(rl.get_mouse_position());
         // A touchscreen's tap arrives as a left click.
         if hover && rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT) {
@@ -197,12 +314,28 @@ fn run(opts: &Options, mut source: Box<dyn DataSource>, config: HudConfig) -> Re
             state.estop_pressed();
         }
         let label = source.label();
+        if let Screen::Campus(face) = &mut screen {
+            face.prepare(&rl, &thread, &map);
+        }
         let mut d = rl.begin_drawing(&thread);
-        ui.draw(&mut d, &state, now, label, hover);
+        match &mut screen {
+            Screen::Classic(ui) => ui.draw(&mut d, &state, now, label, hover),
+            Screen::Campus(face) => face.draw(&mut d, &state, &map, now, hover),
+        }
         drop(d);
         // On the screen now: the heartbeat may say so.
         source.frame_drawn();
 
+        if let Some(length) = opts.bench {
+            let measured = now.saturating_duration_since(started + BENCH_FROM);
+            if measured > length {
+                let ms = measured.as_secs_f64() * 1000.0 / f64::from(frames.max(1));
+                let (w, h) = (rl.get_render_width(), rl.get_render_height());
+                println!("hud: {ms:.2} ms a frame ({frames} frames, {w} x {h} pixels)");
+                break;
+            }
+            frames += u32::from(!measured.is_zero());
+        }
         if let Some(path) = &opts.screenshot {
             if now.duration_since(started) > opts.screenshot_after.unwrap_or(SCREENSHOT_AFTER) {
                 save_screenshot(&mut rl, &thread, path)?;
@@ -269,6 +402,27 @@ mod tests {
         assert!(Options::parse(&args(&["--screenshot-after", "soon"])).is_err());
         assert!(Options::parse(&args(&["--screenshot-after", "-1"])).is_err());
         assert!(Options::parse(&args(&["--screenshot-after"])).is_err());
+    }
+
+    #[test]
+    fn options_take_a_face() {
+        let campus = ["--demo", "--face", "campus"];
+        let o = Options::parse(&args(&campus)).expect("valid");
+        let mut config = HudConfig::default();
+        o.asked.apply(&mut config);
+        assert_eq!(config.face, Face::Campus);
+        assert_eq!(Face::default(), Face::Classic);
+        let dark = [
+            &campus[..],
+            &["--theme", "campus_dark", "--scene", "person"],
+        ]
+        .concat();
+        let o = Options::parse(&args(&dark)).expect("valid");
+        assert_eq!(o.asked.theme, Some(ThemeName::CampusDark));
+        assert_eq!(o.scene, Some(Scene::Person));
+        assert!(Options::parse(&args(&["--face", "new"])).is_err());
+        // Pretend news never mixes with a real car's.
+        assert!(Options::parse(&args(&["--face", "campus", "--scene", "person"])).is_err());
     }
 
     #[test]
