@@ -176,16 +176,20 @@ pub enum ThemeName {
     /// The map as a bright illustrated campus map, in white panels with Carleton's red:
     /// the map window's default (Ben, 9 Dec).
     Campus,
+    /// The same map in the dark. Only when someone asks for it: nothing switches by itself.
+    #[serde(rename = "campus_dark")]
+    CampusDark,
 }
 
 impl ThemeName {
     /// Every theme, in the order the docs list them.
-    pub const ALL: [ThemeName; 5] = [
+    pub const ALL: [ThemeName; 6] = [
         ThemeName::Mocha,
         ThemeName::Latte,
         ThemeName::Calm,
         ThemeName::InitialD,
         ThemeName::Campus,
+        ThemeName::CampusDark,
     ];
 
     /// The name as written in the settings.
@@ -197,6 +201,7 @@ impl ThemeName {
             Self::Calm => "calm",
             Self::InitialD => "initial_d",
             Self::Campus => "campus",
+            Self::CampusDark => "campus_dark",
         }
     }
 
@@ -209,6 +214,7 @@ impl ThemeName {
             Self::Calm => &CALM,
             Self::InitialD => &INITIAL_D,
             Self::Campus => &CAMPUS,
+            Self::CampusDark => &CAMPUS_DARK,
         }
     }
 }
@@ -221,7 +227,7 @@ impl fmt::Display for ThemeName {
 
 /// A theme name that isn't one.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("no theme called {0:?}: mocha, latte, calm, initial_d or campus")]
+#[error("no theme called {0:?}: mocha, latte, calm, initial_d, campus or campus_dark")]
 pub struct UnknownTheme(pub String);
 
 impl FromStr for ThemeName {
@@ -360,6 +366,10 @@ pub struct Illustrated {
     pub name: Rgba,
     /// Round each name.
     pub name_halo: Rgba,
+    /// The light that falls on the photographed walls, and how much of it, percent.
+    pub light: (Rgba, u8),
+    /// The light on the roofs.
+    pub roof_light: (Rgba, u8),
 }
 
 impl Illustrated {
@@ -398,18 +408,60 @@ impl Illustrated {
         car_edge: Rgba::hex(0x262626),
         name: Rgba::hex(0x4a545c),
         name_halo: Rgba::WHITE,
+        light: (Rgba::hex(0xffedcc), 18),
+        roof_light: (Rgba::WHITE, 35),
     };
 
-    /// A building's photographed wall as drawn: a little towards warm sunlight.
+    /// The same map at night: dark ground, the windows lit. The route, the pins and the
+    /// car keep their colours; their edges turn light, to stand out on the dark.
+    pub const NIGHT: Self = Self {
+        grass: Rgba::hex(0x2c3a31),
+        grass_far: Rgba::hex(0x1e2a24),
+        green: Rgba::hex(0x3d5544).alpha(14),
+        wood: Rgba::hex(0x1b4d2b),
+        pitch: Rgba::hex(0x2d6a45),
+        pitch_line: Rgba::hex(0x6f9a7d),
+        water: Rgba::hex(0x1c4866),
+        water_edge: Rgba::hex(0x3d7ea8),
+        path: Rgba::hex(0x475247),
+        rail: Rgba::hex(0x857660),
+        lot: Rgba::hex(0x3a4148),
+        edge: Rgba::hex(0x8c979f),
+        road: Rgba::hex(0x525c64),
+        one_way: Rgba::hex(0x8a5f1e),
+        arrow: Rgba::WHITE,
+        house: Rgba::hex(0x5f5a53),
+        glass: Rgba::hex(0xd9b56c),
+        ink: Rgba::hex(0x0e1113),
+        shadow: Rgba::BLACK.alpha(80),
+        tree: Rgba::hex(0x41754a),
+        tree_edge: Rgba::hex(0x27472d),
+        route: Self::FRESH.route,
+        route_edge: Rgba::hex(0xd6e8ff),
+        driven: Rgba::hex(0x8b949b),
+        destination: Self::FRESH.destination,
+        pin: Self::FRESH.pin,
+        sign: Self::FRESH.sign,
+        sign_ink: Rgba::WHITE,
+        car: CARLETON_RED,
+        car_edge: Rgba::hex(0xf2f2f2),
+        name: Rgba::hex(0xe6eaed),
+        name_halo: Rgba::hex(0x161c1f),
+        light: (Rgba::hex(0x141a24), 55),
+        roof_light: (Rgba::hex(0x9fb0c4), 18),
+    };
+
+    /// A building's photographed wall as drawn: a little towards warm sunlight, or in the
+    /// dark.
     #[must_use]
-    pub const fn sunlit(&self, wall: Rgba) -> Rgba {
-        wall.mix(Rgba::hex(0xffedcc), 18)
+    pub const fn lit(&self, wall: Rgba) -> Rgba {
+        wall.mix(self.light.0, self.light.1)
     }
 
     /// The roof over walls of this colour.
     #[must_use]
     pub const fn roof(&self, wall: Rgba) -> Rgba {
-        wall.mix(Rgba::WHITE, 35)
+        wall.mix(self.roof_light.0, self.roof_light.1)
     }
 }
 
@@ -1143,6 +1195,37 @@ pub const CAMPUS: Theme = {
         },
         illustrated: Some(map),
         ..LATTE
+    }
+};
+
+/// `campus_dark`: the campus map at night ([`Illustrated::NIGHT`]) in dark panels.
+pub const CAMPUS_DARK: Theme = {
+    let map = Illustrated::NIGHT;
+    Theme {
+        background: Rgba::hex(0x14191c),
+        background_low: Rgba::hex(0x0f1315),
+        streets: StreetColours {
+            land: map.grass,
+            green: Rgba::hex(0x25402f),
+            campus: Rgba::hex(0x303d34),
+            water: map.water,
+            building: map.house,
+            waterway: map.water,
+            casing: map.edge,
+            kerb: map.edge,
+            asphalt: map.road,
+            label: map.name,
+            label_halo: map.name_halo,
+            path: map.path,
+            rail: map.rail,
+            service: map.road,
+            minor: map.road,
+            medium: map.road,
+            major: map.road,
+            highway: map.road,
+        },
+        illustrated: Some(map),
+        ..MOCHA
     }
 };
 

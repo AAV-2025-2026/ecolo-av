@@ -391,7 +391,7 @@ fn raise(mesh: &mut TileMesh, solid: &Solid, look: &Illustrated, campus: &Campus
     mesh.guessed += usize::from(height.is_none());
     let height = height.unwrap_or(DEFAULT_HEIGHT_M);
     mesh.heights.push(height);
-    let wall = known.map_or(look.house, |b| look.sunlit(b.wall));
+    let wall = known.map_or(look.house, |b| look.lit(b.wall));
     let windows = known.map_or(Windows::Blank, |b| b.windows);
 
     let way = shadow_way();

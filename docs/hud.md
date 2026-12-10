@@ -766,6 +766,7 @@ debug screen and the hardware panel.
 | Theme | When | Picture |
 |---|---|---|
 | `campus` (**the map window's default**, 9 Dec) | the bright campus map, white panels, Carleton's red | ![The campus map](img/map-campus.png) |
+| `campus_dark` | the same map at night, when you ask for it: `theme: campus_dark` in `config/map.yaml`. Never the default, and nothing switches to it by itself | ![The campus map at night](img/map-campus-dark.png) |
 | `initial_d` (**default**, the other screens) | the car, day or night: black, white and Carleton's red | the "Initial D" pictures above |
 | `mocha` | night, and glare in the cabin: dark and soft | the "Mocha" pictures above |
 | `latte` | daytime: light | ![Latte HUD](img/hud-latte.png) ![Latte map](img/map-latte.png) ![Latte debug screen](img/debug-hud-latte.png) ![Latte hardware panel](img/hw-panel-latte.png) |
