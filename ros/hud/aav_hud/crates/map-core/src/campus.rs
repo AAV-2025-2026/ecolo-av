@@ -10,7 +10,7 @@
 //! Buildings are matched by their OpenStreetMap way, which the tiles carry too
 //! ([`way_of`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use hud_core::theme::Rgba;
 use serde::Deserialize;
@@ -389,75 +389,40 @@ impl Campus {
     /// Adds what an OpenStreetMap export of the campus says: the surface parking lots and
     /// the other buildings' storeys.
     pub fn add_osm(&mut self, xml: &str, datum: &Datum) {
-        let mut nodes: HashMap<&str, [f32; 2]> = HashMap::new();
-        let mut way: Option<OsmWay> = None;
-        for tag in xml.split('<').skip(1) {
-            let kind = tag.split([' ', '>', '/']).next().unwrap_or_default();
-            match kind {
-                "node" => {
-                    let number = |key| attribute(tag, key).and_then(|v| v.parse::<f64>().ok());
-                    if let (Some(id), Some(lat), Some(lon)) =
-                        (attribute(tag, "id"), number("lat"), number("lon"))
-                    {
-                        let p = datum.to_map(LatLon::new(lat, lon));
-                        nodes.insert(id, [p.x as f32, p.y as f32]);
-                    }
-                }
-                "way" => way = attribute(tag, "id").map(OsmWay::new),
-                "nd" => {
-                    if let (Some(w), Some(p)) = (
-                        way.as_mut(),
-                        attribute(tag, "ref").and_then(|id| nodes.get(id)),
-                    ) {
-                        w.points.push(*p);
-                    }
-                }
-                "tag" => {
-                    if let (Some(w), Some(k), Some(v)) =
-                        (way.as_mut(), attribute(tag, "k"), attribute(tag, "v"))
-                    {
-                        w.tags.insert(k, v);
-                    }
-                }
-                // "</way>": its name is empty, split at the slash.
-                "" if tag.starts_with("/way") => {
-                    if let Some(w) = way.take() {
-                        self.add_way(w);
-                    }
-                }
-                _ => {}
-            }
-        }
+        for_each_way(xml, |nodes, way| self.add_way(nodes, &way, datum));
     }
 
-    fn add_way(&mut self, mut way: OsmWay) {
-        let tag = |key| way.tags.get(key).copied();
-        if tag("building").is_some() {
-            let storeys = tag("building:levels").and_then(|v| v.parse::<f32>().ok());
-            if let (Ok(id), Some(n)) = (way.id.parse(), storeys) {
-                self.storeys.insert(Way(id), n.max(1.0));
+    fn add_way(&mut self, nodes: &OsmNodes, way: &OsmWay, datum: &Datum) {
+        let points = || -> Vec<[f32; 2]> {
+            way.nodes
+                .iter()
+                .filter_map(|id| {
+                    let (lat, lon) = nodes.get(id)?;
+                    let at = LatLon::new(lat.parse().ok()?, lon.parse().ok()?);
+                    let p = datum.to_map(at);
+                    Some([p.x as f32, p.y as f32])
+                })
+                .collect()
+        };
+        match way.says() {
+            Says::Storeys(id, n) => {
+                self.storeys.insert(id, n);
             }
-            return;
-        }
-        if FIELDS.contains(&way.id) {
-            self.fields.extend(Field::new(&way.points));
-            return;
-        }
-        let on_the_ground = !matches!(tag("parking"), Some("underground" | "multi-storey"));
-        if tag("amenity") != Some("parking") || !on_the_ground {
-            return;
-        }
-        let name = tag("name")
-            .or(tag("ref"))
-            .filter(|n| is_lot_name(n))
-            .map(str::to_owned);
-        // An outline cut off at the export's edge isn't closed: left out.
-        if way.points.len() >= 4 && way.points.first() == way.points.last() {
-            way.points.pop();
-            self.lots.push(Lot {
-                name,
-                ring: way.points,
-            });
+            Says::Field => self.fields.extend(Field::new(&points())),
+            Says::Lot => {
+                let name = way
+                    .tag("name")
+                    .or(way.tag("ref"))
+                    .filter(|n| is_lot_name(n))
+                    .map(str::to_owned);
+                let mut ring = points();
+                // An outline cut off at the export's edge isn't closed: left out.
+                if ring.len() >= 4 && ring.first() == ring.last() {
+                    ring.pop();
+                    self.lots.push(Lot { name, ring });
+                }
+            }
+            Says::Nothing => {}
         }
     }
 
@@ -483,21 +448,148 @@ impl Campus {
     }
 }
 
+/// Each node's latitude and longitude, as written, by its number.
+type OsmNodes<'a> = HashMap<&'a str, (&'a str, &'a str)>;
+
 /// A way being read.
 struct OsmWay<'a> {
     id: &'a str,
-    points: Vec<[f32; 2]>,
+    nodes: Vec<&'a str>,
     tags: HashMap<&'a str, &'a str>,
+}
+
+/// What a way tells the map.
+enum Says {
+    /// How many storeys a building has.
+    Storeys(Way, f32),
+    /// Where the Ravens play.
+    Field,
+    /// A surface parking lot.
+    Lot,
+    /// Nothing drawn from here.
+    Nothing,
 }
 
 impl<'a> OsmWay<'a> {
     fn new(id: &'a str) -> Self {
         Self {
             id,
-            points: Vec::new(),
+            nodes: Vec::new(),
             tags: HashMap::new(),
         }
     }
+
+    fn tag(&self, key: &str) -> Option<&'a str> {
+        self.tags.get(key).copied()
+    }
+
+    fn says(&self) -> Says {
+        if self.tag("building").is_some() {
+            let storeys = self
+                .tag("building:levels")
+                .and_then(|v| v.parse::<f32>().ok());
+            return match (self.id.parse(), storeys) {
+                (Ok(id), Some(n)) => Says::Storeys(Way(id), n.max(1.0)),
+                _ => Says::Nothing,
+            };
+        }
+        if FIELDS.contains(&self.id) {
+            return Says::Field;
+        }
+        let on_the_ground = !matches!(self.tag("parking"), Some("underground" | "multi-storey"));
+        if self.tag("amenity") == Some("parking") && on_the_ground {
+            Says::Lot
+        } else {
+            Says::Nothing
+        }
+    }
+}
+
+/// Reads an OpenStreetMap export: each way as it closes, with the nodes read so far (an
+/// export writes its nodes first).
+fn for_each_way<'a>(xml: &'a str, mut each: impl FnMut(&OsmNodes<'a>, OsmWay<'a>)) {
+    let mut nodes: OsmNodes = HashMap::new();
+    let mut way: Option<OsmWay> = None;
+    for tag in xml.split('<').skip(1) {
+        let kind = tag.split([' ', '>', '/']).next().unwrap_or_default();
+        match kind {
+            "node" => {
+                if let (Some(id), Some(lat), Some(lon)) = (
+                    attribute(tag, "id"),
+                    attribute(tag, "lat"),
+                    attribute(tag, "lon"),
+                ) {
+                    nodes.insert(id, (lat, lon));
+                }
+            }
+            "way" => way = attribute(tag, "id").map(OsmWay::new),
+            "nd" => {
+                if let (Some(w), Some(id)) = (way.as_mut(), attribute(tag, "ref")) {
+                    w.nodes.push(id);
+                }
+            }
+            "tag" => {
+                if let (Some(w), Some(k), Some(v)) =
+                    (way.as_mut(), attribute(tag, "k"), attribute(tag, "v"))
+                {
+                    w.tags.insert(k, v);
+                }
+            }
+            // "</way>": its name is empty, split at the slash.
+            "" if tag.starts_with("/way") => {
+                if let Some(w) = way.take() {
+                    each(&nodes, w);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// An OpenStreetMap export with only what [`Campus::add_osm`] reads from it: the same
+/// lots, fields and storeys from 1 % of the bytes, for a browser over the car's WiFi.
+#[must_use]
+pub fn brief_osm(xml: &str) -> String {
+    use std::fmt::Write as _;
+    const TAGS: [&str; 6] = [
+        "building",
+        "building:levels",
+        "amenity",
+        "parking",
+        "name",
+        "ref",
+    ];
+    let mut written: HashSet<&str> = HashSet::new();
+    let (mut points, mut ways) = (String::new(), String::new());
+    for_each_way(xml, |nodes, way| {
+        let says = way.says();
+        if matches!(says, Says::Nothing) {
+            return;
+        }
+        // Writing to a String never fails.
+        let _ = write!(ways, "<way id=\"{}\">", way.id);
+        if !matches!(says, Says::Storeys(..)) {
+            for &id in &way.nodes {
+                let Some((lat, lon)) = nodes.get(id) else {
+                    continue;
+                };
+                if written.insert(id) {
+                    let _ = writeln!(points, "<node id=\"{id}\" lat=\"{lat}\" lon=\"{lon}\"/>");
+                }
+                let _ = write!(ways, "<nd ref=\"{id}\"/>");
+            }
+        }
+        for key in TAGS {
+            if let Some(value) = way.tag(key) {
+                let _ = write!(ways, "<tag k=\"{key}\" v=\"{value}\"/>");
+            }
+        }
+        ways.push_str("</way>\n");
+    });
+    format!(
+        "<osm version=\"0.6\">\n<note>(c) OpenStreetMap contributors, ODbL</note>\n\
+         {points}{ways}</osm>\n"
+    )
 }
 
 /// A tag's attribute: `attribute(r#"nd ref="12"/>"#, "ref")` is `12`.
@@ -611,6 +703,38 @@ mod tests {
         assert_eq!(ring.len(), 3);
         assert!(ring[0][0].abs() < 0.01 && (ring[1][1] - 111.0).abs() < 1.0);
         assert_eq!(campus.height_m(Some(Way(11)), None), Some(3.0 * STOREY_M));
+    }
+
+    #[test]
+    fn the_brief_export_says_the_same() {
+        let datum = Datum::new(LatLon::new(45.3860, -75.6960)).expect("valid");
+        let read = |xml: &str| {
+            let mut campus = Campus::default();
+            campus.add_osm(xml, &datum);
+            (campus.lots, campus.storeys, campus.fields.len())
+        };
+        let brief = brief_osm(OSM);
+        assert_eq!(read(&brief), read(OSM));
+        assert!(brief.contains("OpenStreetMap contributors"), "the credit");
+        assert!(!brief.contains("natural") && !brief.contains("underground"));
+        assert_eq!(brief_osm(&brief), brief, "nothing more to leave out");
+        // The real export, when `pixi run get carla-osm` has downloaded it.
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../maps/carla/carleton.osm"
+        );
+        let Ok(whole) = std::fs::read_to_string(path) else {
+            eprintln!("skipped: no {path} (pixi run get carla-osm)");
+            return;
+        };
+        let brief = brief_osm(&whole);
+        assert_eq!(read(&brief), read(&whole));
+        assert!(
+            brief.len() * 50 < whole.len(),
+            "{} of {}",
+            brief.len(),
+            whole.len()
+        );
     }
 
     const LANES: &str = "
