@@ -50,7 +50,7 @@ The five not cloned here:
 
 | Repo | What GitHub says | Status |
 |---|---|---|
-| Lane_Detection_ROS2 | none | the controller is in `aav`: `ros/perception/aav_lane_geometry`, a driver on `/drivers/ai/cmd_vel`. The lane finder isn't in the repo |
+| Lane_Detection_ROS2 | none | its `LaneGeometry` message is `ros/perception/aav_lane_geometry`. Its lane-keeping controller came over too, then went on 19 Nov (tag `save/lane-followers`). Our own lane finder (the camera finds the painted lines) is `aav_lane_finder_rs`, the default, with `aav_lane_finder_learned` as a challenger |
 | Nav_Radar | none | in `aav`: `aav_radar_ti`; the clustering, rewritten in Rust, as `aav_radar_clusters` |
 | AAV_dashboard | the **camera system's README** (main @ 5a26e15): CSI cameras → MediaMTX RTSP on the camera Pis (port 8554) → the Jetson's `camera_decode` (NVDEC) → `/camera/cam1/image_raw`, `cam2` → YOLOv8 on TensorRT → `/aav/stop_sign_*`; domain 10. The code itself is only on the Jetson, `~/Desktop/aav/Camera`. Plus a small web dashboard (ports 8080, 9090) | the README: `docs/reference/2025-26-camera-system` (15 Oct). The code: copy on Friday |
 | Speed | an older copy of the wheel-encoder Pico program, `Wheel_Encoders.cpp` (master @ a520646) | no: Wheel_Encoders is the newer one, now in Rust |

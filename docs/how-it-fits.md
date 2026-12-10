@@ -8,6 +8,29 @@ touching the others.
 
 ![How the stack fits together](img/architecture.svg)
 
+## The parts by name
+
+We call the parts by these names (Ben, 9 Dec). Package names don't follow yet.
+
+| Name | What it does |
+|---|---|
+| RavenPerception | lidar, cameras, radar, the lane finder |
+| RavenPose | where am I: IMU, wheels, GPS, NDT, later RTK |
+| RavenWorld | the map: tiles, lanes, mapping (online and offline SLAM) |
+| RavenState | what one car believes now, on its Orin: itself, things near it, its behaviour, its health |
+| RavenRoute | which roads to take (the line on the map) |
+| RavenBrain | behaviour: stop signs, yielding, the road ahead |
+| RavenPlan | the path and speed near the car, around obstacles; builds the costmap |
+| RavenControl | MPC, MPPI and ego: how to move |
+| RavenVehicle | the one car model: Ackermann, lags |
+| RavenSafety | the command mux, the safety filter and the locks |
+| RavenSpine | the hardware layer: the ESP32 and the boards |
+| RavenSim | the simulator: physics and virtual sensors |
+| RavenView | the screens in the browser |
+| RavenTiles | the map file format |
+
+The digital twin is RavenWorld, every car's RavenState, RavenSim and RavenView together.
+
 ## 1. Sensors: raw data
 
 | Sensor | Driver | Publishes |
