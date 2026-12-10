@@ -84,7 +84,7 @@ map window's debug page (key D) shows the whole command path.
 | V | outline every live cube | S | live scan |
 | N | NDT's cells, dark to light purple (off, the default: cubes by height) | P | plan |
 | O | costmap | C, R | from behind it (the default) or the car; reset |
-| T | the squiggly line (on) | K | the things, with their names (on) |
+| T | the trajectory line (on) | K | the things, with their names (on) |
 | H | the chunks loaded, their saved map, and the route (on) | L | the lane map's lines (on) |
 | F | the map: follow the car, or the whole map (also its buttons) | B | the car's trail on the map (on) |
 | J | the local costmap on the map, amber (on) | Z | the ghost, the keep-out circle, the stop zone's box (on) |
@@ -185,7 +185,7 @@ The logic has no Bevy and no ROS, with its tests: `plots.rs` (each line's sample
 STALE, the values cut short), `radar.rs` (radar_link to base_link, the clusters' boxes),
 `car_frames.rs` (the static tree to base_link, roll, pitch, yaw, against `vehicle.yaml`).
 
-### The squiggly line (Ben, 7 Nov)
+### The trajectory line (Ben, 7 Nov)
 
 Like a Tesla's line in front of the car, in the 3D scene and on the map (`docs/hud.md`):
 
@@ -206,7 +206,7 @@ at each stop ([the whole car](../../../docs/designs/2026-11-14_the-whole-car.md#
 Silent for 2 s: not drawn. The maths is `hud_core::ahead` and `aav_ego look_ahead`.
 Pretend data plays `hud_core::ahead::pretend`'s 12 s loop.
 
-![The squiggly line, pretend data](../../../docs/img/dev-window-squiggly.png)
+![The trajectory line, pretend data](../../../docs/img/dev-window-squiggly.png)
 
 Live (8 Nov, `--live` beside our own simulator, after its Nav2 goal had finished): parked,
 so the stop bar sits at the car and the words say NO PLAN, STOPS IN 0.00 m.

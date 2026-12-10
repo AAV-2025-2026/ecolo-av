@@ -1,4 +1,4 @@
-//! The squiggly line (Ben, 7 Nov): where the car WILL go, what the planner WANTS, and where
+//! The trajectory line (Ben, 7 Nov): where the car WILL go, what the planner WANTS, and where
 //! it stops if it brakes now. Shared by the in-car HUD and the developer window.
 //!
 //! ```text
@@ -183,7 +183,7 @@ pub struct StopMark {
     pub yaw: f64,
 }
 
-/// Everything a screen draws for the squiggly line.
+/// Everything a screen draws for the trajectory line.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Ahead {
     /// The bold line: ego's trace.

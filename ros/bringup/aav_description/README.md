@@ -207,8 +207,8 @@ the algorithms. `pixi run sim` passes `setup:=car`.
 
 | Item | What |
 |---|---|
-| `SETUPS`, `names()`, `switches(setup)` | `car`: `world:=campus esp32:=true perception:=true detector_impl:=rust`, the virtual car (`world:=road` until 26 Nov); an unknown name is a ValueError |
-| `resolve(setup, given)` | each switch given by hand, else the set-up's, else `FALLBACK` (`world:=empty esp32:=false perception:=false detector_impl:=rust`, the launch file's old defaults). Not given is `CHOSEN` (empty): `sim.launch.py` declares `world` and `esp32` so |
+| `SETUPS`, `names()`, `switches(setup)` | `car`: `world:=campus esp32:=true perception:=true detector_impl:=auto`, the virtual car (`world:=road` until 26 Nov); an unknown name is a ValueError |
+| `resolve(setup, given)` | each switch given by hand, else the set-up's, else `FALLBACK` (`world:=empty esp32:=false perception:=false detector_impl:=auto`, the launch file's old defaults). Not given is `CHOSEN` (empty): `sim.launch.py` declares `world` and `esp32` so |
 | `describe(setup, values)` | one line for the launch's log |
 
 ### `aav_description.adaptive_brake` (no ROS): a heavier car

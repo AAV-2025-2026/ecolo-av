@@ -64,9 +64,9 @@ a second program. Each opens full screen on its own monitor at boot:
 | E-STOP | the button: `/safety/estop` true 5 times, 0.1 s apart. Never false. Says whether anything heard it |
 | (nothing on screen) | the heartbeat, `/hud/heartbeat`: below |
 | Topics | every topic it listens to: OK, STALE (quiet for 1 s) or NEVER, and how long ago; a REAL / SIM / BENCH / REPLAY tag where `/system/source` names it |
-| AHEAD (7 Nov) | the squiggly line: where the car will go, what the planner wants, where a full brake stops it: [below](#the-squiggly-line-ahead). Until 7 Nov this panel was the GPS's |
+| AHEAD (7 Nov) | the trajectory line: where the car will go, what the planner wants, where a full brake stops it: [below](#the-trajectory-line-ahead). Until 7 Nov this panel was the GPS's |
 
-### The squiggly line (AHEAD)
+### The trajectory line (AHEAD)
 
 Ben, 7 Nov, of his Tesla: "the squiggly line gets shorter when braking and longer when
 accelerating and it curves to show the predictive path and what it's avoiding ... We also
@@ -863,7 +863,7 @@ tested).
 | Global costmap | `/drivers/nav/costmap/global` | yes, as before | O, Costmap |
 | Local costmap | `/drivers/nav/costmap/local` | **new**: amber, turned from odom onto the map | J, Local |
 | Planned path | `/plan` | yes, as before; its end is the goal | P, Plan |
-| Local plan | `/ego/plan_ahead`, `/ego/trace` | yes, as before: the squiggly line (what the follower wants, what the car will do) | T, Ahead |
+| Local plan | `/ego/plan_ahead`, `/ego/trace` | yes, as before: the trajectory line (what the follower wants, what the car will do) | T, Ahead |
 | Odometry arrows (the car's trail) | `/localization/odom/global` | **new**: an orange line, a point each 0.2 m, the newest 800 m | B, Trail |
 | RobotModel, Footprint | TF; a dead Nav2 topic | **new**: the body's outline from `vehicle.yaml`, under the arrow | - |
 | Stop zone (Polygon) | `/safety/stop_zone/box`, `/state` | **new**: the box, white when clear, red with STOP ZONE: STOP | Z, Safety |

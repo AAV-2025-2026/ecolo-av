@@ -538,7 +538,7 @@ These have no card here yet. Each package's README answers the same questions.
 | `aav_lane_finder_rs` | `lane_finder` in Rust, the default (the Python removed 22 Nov) | `ros/perception/aav_lane_finder_rs/README.md` |
 | `aav_camera_stream_rs` | `camera_stream` in Rust, the default with no detector (`camera_stream_impl:=python` falls back) | `ros/sources/aav_camera_stream_rs/README.md`, then [Camera pipeline](camera-pipeline.md) |
 | `aav_drive_to_point_rs` | `point_driver` and `drive_to_point` in Rust, the default (the Python removed 22 Nov) | `ros/drivers/aav_drive_to_point_rs/README.md`, then [A to B](a-to-b.md) |
-| `aav_detector_rs` | the detector in Rust through ONNX Runtime, a challenger (`detector_impl:=rust`) | `ros/perception/aav_detector_rs/README.md`, then [ONNX](onnx.md) |
+| `aav_detector_rs` | the detector in Rust through ONNX Runtime; `detector_impl:=auto` takes it where it can run | `ros/perception/aav_detector_rs/README.md`, then [ONNX](onnx.md) |
 | `aav_amcl_rs` | AMCL in Rust, the default AMCL (stock `nav2_amcl` removed 20 Nov); a trial, `amcl:=true` | `ros/localization/aav_amcl_rs/README.md`, then [Trials](history/trials-log.md#18-nov-amcl-in-rust-against-stock) |
 | `aav_lane_pose` | `lane_pose`: the lane finder's offset as a sideways pose for the global EKF (`stack:=ours`) | `ros/localization/aav_lane_pose/README.md` |
 | `aav_mpc_lag` | `mpc_lag_rs`: the one MPC in Rust, a challenger (`tracker:=mpc_lag_rs`) | `ros/drivers/aav_mpc_lag/README.md`, then [Trials](trials.md) |

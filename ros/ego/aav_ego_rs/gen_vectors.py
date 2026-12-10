@@ -5,7 +5,7 @@ Write ego-core's agreement vectors from the Python modules (aav_ego, aav_descrip
 The Rust (crates/ego-core, tests/vectors.rs) must give the same answers:
 
   - ego's step, the lead, the pedal, the body, the stopping law, the road ahead, the stop
-    point and the squiggly line: within 1e-9 (the same f64 sums; libm's hypot and Python's
+    point and the trajectory line: within 1e-9 (the same f64 sums; libm's hypot and Python's
     own differ in the last bit, and Python 3.12's sum() is compensated);
   - the trace and the twin: within 1e-3, as the Rust runs spine-core's own speed loop (f32),
     the one the Python SpeedLoop is a port of (as car-model's vectors.json).

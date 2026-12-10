@@ -468,7 +468,7 @@ pub fn radar_at(t: f64) -> (Vec<(f64, f64)>, Vec<radar::Cluster>) {
     )
 }
 
-/// The squiggly line's four updates at `t` seconds (`hud_core::ahead::pretend`), base_link.
+/// The trajectory line's four updates at `t` seconds (`hud_core::ahead::pretend`), base_link.
 pub fn ahead_at(t: f64) -> Vec<Update> {
     let ahead = hud_core::ahead::pretend(std::time::Duration::from_secs_f64(t.max(0.0)));
     let mut updates = vec![Update::Trace(ahead.trace), Update::PlanAhead(ahead.plan)];
@@ -825,7 +825,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_drain_has_the_squiggly_line() {
+    fn the_first_drain_has_the_trajectory_line() {
         let mut feed = PretendFeed::new(10);
         let updates = feed.drain(Instant::now());
         assert!(updates

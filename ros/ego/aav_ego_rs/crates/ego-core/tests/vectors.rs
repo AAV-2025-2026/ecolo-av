@@ -2,7 +2,7 @@
 //!
 //! | Part | Within |
 //! |---|---|
-//! | ego's step, the lead, the pedal, the body, the stopping law, the road ahead, the stop point, the squiggly line, ego's commands for the trace | 1e-9 |
+//! | ego's step, the lead, the pedal, the body, the stopping law, the road ahead, the stop point, the trajectory line, ego's commands for the trace | 1e-9 |
 //! | the twin and the trace (spine-core's speed loop is f32) | 1e-3 |
 //!
 //! `cargo test -p ego-core --test vectors -- --nocapture` prints the largest difference of each.
@@ -521,7 +521,7 @@ fn the_trace_as_the_python() {
 }
 
 #[test]
-fn the_squiggly_line_as_the_python() {
+fn the_trajectory_line_as_the_python() {
     let v = vectors();
     let l = &v["look_ahead"];
     let mut w = Worst::new("look_ahead lines", EXACT);

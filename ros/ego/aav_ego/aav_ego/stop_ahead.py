@@ -3,7 +3,7 @@ The stop point: where the car stops if it brakes fully now.
 
 No ROS imports, so the tests run anywhere. ego publishes it on /ego/stop_point
 (geometry_msgs/PoseStamped, frame base_link), from its twin of the car (trace_ahead.Twin),
-so every screen and the stop-point check read one answer (docs/hud.md, "The squiggly line").
+so every screen and the stop-point check read one answer (docs/hud.md, "The trajectory line").
 
     the twin's state now ──▶ car model, full brake, the wheels held where they point
                          ──▶ step until the speed is 0 ──▶ where, how far, how long

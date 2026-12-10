@@ -1,4 +1,4 @@
-//! The squiggly line's maths (`look_ahead.py`): the plan beside the trace, and the room
+//! The trajectory line's maths (`look_ahead.py`): the plan beside the trace, and the room
 //! left at the stop point. Every point is (x, y) in `base_link`: the car at (0, 0), facing +x.
 //!
 //! ```text

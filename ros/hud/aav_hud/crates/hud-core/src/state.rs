@@ -85,7 +85,7 @@ pub enum Update {
     OutputMux(String),
     /// The boot self-test's answer: READY, or NOT READY and why.
     SelfTest(Report),
-    /// The squiggly line's bold line: ego's trace, base_link.
+    /// The trajectory line's bold line: ego's trace, base_link.
     Trace(Vec<ahead::Point>),
     /// Its faint line: the plan ahead, base_link (empty: no plan).
     PlanAhead(Vec<ahead::Point>),
@@ -152,7 +152,7 @@ pub struct HudState {
     pub output_mux: Option<String>,
     /// The boot self-test's last answer.
     pub self_test: Option<Report>,
-    /// The squiggly line, as last heard (hud_core::ahead).
+    /// The trajectory line, as last heard (hud_core::ahead).
     pub ahead: ahead::Ahead,
     /// The things near the car, as last heard (odom).
     pub things: Vec<Thing>,

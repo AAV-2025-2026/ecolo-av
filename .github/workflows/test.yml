@@ -545,6 +545,16 @@ jobs:
         run: |
           mkdir -p sim-logs
           pixi run --locked sim-check --no-cameras --obstacle 2>&1 | tee sim-logs/sim-no-cameras.log
+      # The planner sees the box (plan_around, the default): the car must drive round it
+      # without stopping. The --obstacle runs above only test the stop zone stopping.
+      - name: pixi run sim-check --no-cameras --plan-around
+        if: always()
+        env:
+          AAV_SIM_LOG: ${{ github.workspace }}/sim-logs/aav-sim-check-plan-around.log
+          ROS_LOG_DIR: ${{ github.workspace }}/sim-logs/ros-plan-around
+        run: |
+          mkdir -p sim-logs
+          pixi run --locked sim-check --no-cameras --plan-around 2>&1 | tee sim-logs/sim-plan-around.log
       # The cameras' picture tests (tests/render.rs: colours and edges where the lens says),
       # on lavapipe too. They pass on a Mac's lavapipe (15 Nov); new here.
       - name: The cameras' picture tests, in software

@@ -27,7 +27,7 @@ a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ─
 
 | Module | Holds | Bevy? |
 |---|---|---|
-| `scene3d` | `ScenePlugin { cubes }`: the pool of cubes, NDT's cells, the grid, the car, the plan, the road ahead, the things, the localizers, the squiggly line, the camera; `SceneSet`; `Source` (the feed); `CubesCamera` | yes |
+| `scene3d` | `ScenePlugin { cubes }`: the pool of cubes, NDT's cells, the grid, the car, the plan, the road ahead, the things, the localizers, the trajectory line, the camera; `SceneSet`; `Source` (the feed); `CubesCamera` | yes |
 | `panels` | the layout and every panel (egui); `UiState`, `WorldNews`. `UiState::no_car`: no car of its own in the scene (the world sim, not attached) | yes |
 | `feed` | `Feed`, `Update`, the gates on commands | no, tested |
 | `chunks` | the chunks loaded, their outlines, saved maps and buildings (`objects/`) | no, tested |

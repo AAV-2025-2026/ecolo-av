@@ -28,6 +28,28 @@ follow yet.
 
 The digital twin is RavenWorld, RavenSim and RavenView together, with each car's live data.
 
+## Many cars, one world: seen from outside, never inside
+
+Several cars can share the world, real and virtual. **No car sees inside another** (Ben,
+10 Dec). From outside, a car has only:
+
+| You see | You never see |
+|---|---|
+| its place and its trajectory line | its sensors, its costmap, its goal |
+| its name and its colour | why it stops, waits or passes |
+
+Each car looks after itself:
+
+1. Its own sensors see the others, like any other thing on the road.
+2. RavenPerception says where each thing is, and how fast it goes.
+3. Its own RavenPlan decides what to do about it: wait, yield, slow down or go round.
+
+So one faulty car can't confuse the others, and a real car works the same beside cars that
+aren't ours. Each car has its own ROS network (its domain), which keeps them apart: one
+virtual car's simulator gets the other cars' bodies, to draw for its lidar and cameras, and
+nothing else. The names, colours and lines are for the people watching, in RavenView; there
+you can also open **one** car and look at everything inside it, to debug it.
+
 ## 1. Sensors: raw data
 
 | Sensor | Driver | Publishes |
@@ -208,12 +230,13 @@ The **geofence** (`aav_safety`, 29 Oct) holds every program, not only navigation
 car's stopping distance reaches the fence, or when the position can't be trusted. People
 still drive ([Geofence](geofence.md)).
 
-!!! warning "Today's car has no layer 5"
-  The 2025-26 ESP32 firmware has no timeout. If the bridge dies, the last throttle stays
-  on. Keep the wheels off the ground and the e-stop in hand: see [Firmware](firmware.md).
-  So, with `frame_version: 1`, the bridge locks the programs out: twist_mux's no-timeout
-  lock (60) holds scripted, replay, point, navigation and AI. Only people and the actuator
-  tests drive.
+!!! warning "Layer 5 on the car: there, but not yet timed"
+  The Rust ESP32 firmware has the timeout (QEMU: it brakes 111-120 ms after the frames
+  stop). It's on the car's ESP32, but nobody has timed a stop there yet. Tell the bridge
+  with `frame_version:=2`. Without it the bridge expects the 2025-26 firmware, which has no
+  timeout (if the bridge dies, the last throttle stays on), so it locks every program out:
+  scripted, replay, point, navigation and AI. Until the stop is timed on stands, keep the
+  wheels off the ground and the e-stop in hand: see [Firmware](firmware.md).
 
 ## 8. The real graph, three ways
 

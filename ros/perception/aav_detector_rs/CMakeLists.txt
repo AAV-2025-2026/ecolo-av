@@ -21,7 +21,7 @@ endif()
 # Built on macOS by default (ONNX Runtime + Core ML). On Linux (CI, the car kit, the Orin)
 # only with -DDETECTOR_RS=ON: ort's downloaded ONNX Runtime didn't link with conda's gcc
 # there (17 Nov CI), and the car kit installs offline. Until then the Python detector runs
-# on Linux; detector_impl:=rust is a challenger (docs/onnx.md).
+# on Linux; detector_impl:=auto, the default, picks that (docs/onnx.md).
 if(APPLE)
   set(DETECTOR_RS_DEFAULT ON)
 else()

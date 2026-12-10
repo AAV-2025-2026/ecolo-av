@@ -1,4 +1,4 @@
-"""The squiggly line's maths: the plan cropped ahead, the gap, the goal, the obstacle."""
+"""The trajectory line's maths: the plan cropped ahead, the gap, the goal, the obstacle."""
 
 from collections import namedtuple
 import math
