@@ -15,23 +15,23 @@ use std::{
     sync::Arc,
 };
 
-use crate::{streets::TileShapes, tiles::TileId};
+use crate::tiles::TileId;
 
 /// How many zooms up to look for a stand-in tile.
 const ANCESTORS: usize = 4;
 
 #[derive(Debug, Clone)]
-enum Slot {
+enum Slot<T> {
     /// Decoded: the shapes, and the frame it was last drawn.
-    Ready(Arc<TileShapes>, u64),
+    Ready(Arc<T>, u64),
     /// Not in the file (outside the extract), or it couldn't be decoded.
     Missing(u64),
 }
 
-/// The decoded tiles, and the ones asked for.
+/// The decoded tiles (`T`: whatever the window keeps of one), and the ones asked for.
 #[derive(Debug, Clone)]
-pub struct TileCache {
-    slots: HashMap<TileId, Slot>,
+pub struct TileCache<T> {
+    slots: HashMap<TileId, Slot<T>>,
     /// Queued or being decoded.
     asked: HashSet<TileId>,
     frame: u64,
@@ -39,7 +39,7 @@ pub struct TileCache {
     pub capacity: usize,
 }
 
-impl Default for TileCache {
+impl<T> Default for TileCache<T> {
     fn default() -> Self {
         Self {
             slots: HashMap::new(),
@@ -50,10 +50,19 @@ impl Default for TileCache {
     }
 }
 
-impl TileCache {
+impl<T> TileCache<T> {
+    /// A cache that keeps at most this many tiles.
+    #[must_use]
+    pub fn keeping(capacity: usize) -> Self {
+        Self {
+            capacity,
+            ..Self::default()
+        }
+    }
+
     /// A tile from the loader: its shapes, or None when it isn't in the file or can't be
     /// decoded.
-    pub fn insert(&mut self, id: TileId, shapes: Option<TileShapes>) {
+    pub fn insert(&mut self, id: TileId, shapes: Option<T>) {
         self.asked.remove(&id);
         let slot = match shapes {
             Some(s) => Slot::Ready(Arc::new(s), self.frame),
@@ -64,11 +73,7 @@ impl TileCache {
 
     /// One frame: `wanted` (middle first) in, the tiles to draw out. `queue` is the
     /// loader's: missing tiles go in, unwanted ones come out.
-    pub fn frame(
-        &mut self,
-        wanted: &[TileId],
-        queue: &mut VecDeque<TileId>,
-    ) -> Vec<Arc<TileShapes>> {
+    pub fn frame(&mut self, wanted: &[TileId], queue: &mut VecDeque<TileId>) -> Vec<Arc<T>> {
         self.frame += 1;
         let now = self.frame;
         let wanted_set: HashSet<TileId> = wanted.iter().copied().collect();
@@ -152,6 +157,7 @@ impl TileCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::streets::TileShapes;
 
     fn t(z: u8, x: u32, y: u32) -> TileId {
         TileId::new(z, x, y)
@@ -159,7 +165,7 @@ mod tests {
 
     #[test]
     fn missing_tiles_are_asked_for_once_and_drawn_when_they_come() {
-        let mut c = TileCache::default();
+        let mut c = TileCache::<TileShapes>::default();
         let mut q = VecDeque::new();
         let want = [t(15, 10, 10), t(15, 11, 10)];
         assert!(c.frame(&want, &mut q).is_empty());
@@ -177,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_parent_stands_in_until_the_tile_comes() {
-        let mut c = TileCache::default();
+        let mut c = TileCache::<TileShapes>::default();
         let mut q = VecDeque::new();
         c.insert(t(14, 5, 5), Some(TileShapes::default()));
         // Four children of 14/5/5: the parent is drawn once for all four.
@@ -188,7 +194,7 @@ mod tests {
 
     #[test]
     fn the_queue_drops_what_the_view_left() {
-        let mut c = TileCache::default();
+        let mut c = TileCache::<TileShapes>::default();
         let mut q = VecDeque::new();
         c.frame(&[t(15, 1, 1), t(15, 2, 2)], &mut q);
         c.frame(&[t(13, 0, 0)], &mut q);

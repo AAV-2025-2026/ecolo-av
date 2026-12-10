@@ -18,9 +18,13 @@ map of Ottawa, and the place search.
 | `route` | `Route::progress(car)`: the nearest point, the distance left |
 | `car` | `CarShape::from_vehicle_yaml`: the outline and arrow |
 | `robot` | `CarMarker` (`car_marker`: `outline`, `robot`); `pieces(shape, pose, min_length, travelled)`: the little robot on the car's true outline and heading, from above (2.5D) |
-| `view` | map to screen and back: follow the car, the whole map, zoom, the scale bar |
+| `view` | map to screen and back, flat (2D) or raised (2.5D: `Tilt`): follow the car, the whole map, zoom, the scale bar |
 | `trip` | `Trip`: NO GOAL, DRIVING, ARRIVED...; `time_left` |
-| `tiles`, `pmtiles`, `streets`, `tilecache` | the street map: which tiles, reading the PMTiles file, water, parks, buildings and roads as triangles, the cache |
+| `tiles`, `pmtiles`, `streets`, `tilecache` | the street map: which tiles, reading the PMTiles file, water, parks, buildings, trees and roads, the cache |
+| `campus` | `Campus`: Carleton's buildings by their OpenStreetMap way (`tools/campus_buildings.yaml`, built in), the parking lots (`add_osm`), the lane map's roads (`LaneMap`) |
+| `mesh` | a tile (`tile`) and the campus (`campus`) as triangles for the graphics card: solids, outlines, roads, trees, shadows |
+| `stroke` | a line as triangles, with round bends and ends |
+| `labels`, `hide` | which street names to write and where; what a building covers on the raised map |
 | `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db` |
 | `destination` | the search box, picking a place, whether it can be the navigator's goal |
 | `keyboard` | the on-screen keyboard: its keys, which one a tap hit |
@@ -39,7 +43,8 @@ use its `health`, `origin`, `units` and `watchdog`.
 - The datum is navsat_transform's (`aav_localization`'s `navsat.yaml`), so the streets
   sit where the car's map puts them.
 - The car's size is `aav_description`'s `vehicle.yaml`, never a copy.
-- Built-in defaults (`map.yaml`, `vehicle.yaml`, `navsat.yaml`) are compiled in with
+- A tap gives the same map point at any tilt (`view`'s tests).
+- Built-in defaults (`map.yaml`, `vehicle.yaml`, `navsat.yaml`, `campus_buildings.yaml`) are compiled in with
   `include_str!`; unit tests check each one parses.
 - A place off the navigation map, or no car position, can't become a goal.
 - The place database is opened read-only.

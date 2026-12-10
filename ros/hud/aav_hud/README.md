@@ -9,8 +9,8 @@ node (rclrs):
   throttle and brake, the GPS fix, topic health, the stop-sign alert, the camera and
   AHEAD, the squiggly line (ego's trace, the plan, the stop bar; docs/hud.md), and the
   things near the car with their names (person, car, stop sign; TODO 192);
-- `map`, the big screen's map window: the navigation map over an offline street map, the car,
-  the plan, the goal, the distance left, and a place search. Key D swaps the map for the
+- `map`, the big screen's map window: the campus as a bright illustrated map in 2.5D or 2D
+  (key V; `theme: campus`, docs/hud.md), from an offline street map, the car, the plan, the goal, the distance left, and a place search. Key D swaps the map for the
   **debug page** (TODO 247): who is driving, what it asks, what ego sends, the gate, what
   the car did, the locks, the sensors, real or simulated. F2 (or the HARDWARE PAGE
   button) flips to the **HARDWARE page**: `hw_panel` itself, with its own node `hw_panel`
@@ -52,7 +52,8 @@ docs/car-screens.md.
 
 **Colours (1 Nov; Initial D 2 Nov):** all four screens share one theme
 (`hud_core::theme`), each chosen by `theme:` in its own yaml: `initial_d` (black, white
-and Carleton's red, sharp: **the default on every screen**, Ben, 2 Nov), `mocha` (dark),
+and Carleton's red, sharp: **the default on every screen but the map**, Ben, 2 Nov), `campus` (bright, white
+panels, the 2.5D campus map: **the map window's default**, 9 Dec), `mocha` (dark),
 `latte` (light, daytime). `calm` still loads, as a copy of Mocha: no Calm theme is
 coming (Ben, 3 Nov). Mocha and Latte are [Catppuccin](https://catppuccin.com)'s palettes, MIT
 licence. In the glass themes panels are frosted glass (`hud_app::paint`); the map blurs
@@ -70,7 +71,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | [`hud-core`](./crates/hud-core/README.md) | the HUD's logic: no ROS, no raylib |
 | [`map-core`](./crates/map-core/README.md) | the map window's logic: no ROS, no raylib |
 | `crates/hud-app` | binary `hud`: the window (`ui.rs`) and the node (`ros.rs`, feature `ros`); its library: the window's monitor (`window`) and drawing with a theme (`paint`: glass, the background), shared with `map` |
-| `crates/map-app` | binary `map`: the same shape, plus the street map, place search and the blur behind the glass (`frost.rs`) |
+| `crates/map-app` | binary `map`: the same shape, plus the street map, place search, the blur behind the glass (`frost.rs`) and the illustrated map's shader (`card.rs`) |
 | [`debug-core`](./crates/debug-core/README.md) | the debug HUD's logic: cubes (kept, fading), frames, poses at a stamp, NDT's status and map, the keys, the camera; no ROS, no raylib |
 | `crates/debug-app` | binary `debug_hud`: the window (`ui.rs`, instanced cubes, the seeing screen's top-downs), the node (`ros.rs`), `--demo` |
 | [`panel-core`](./crates/panel-core/README.md) | the hardware panel's logic: the buttons, where they may drive (`gate`), every sensor's number, `safety.py`'s rules ported, the steering calibration page (`calibration`, `steering_limits`, `sweep`), the graphs page (`graphs`, `esp32`, `ws`); no ROS, no raylib |
@@ -122,7 +123,8 @@ Parameters `stale_after` (1.0 s): a quieter topic shows STALE; `theme` (`initial
 Other parameters: `stale_after` (1.0 s), `plan_stale_after` (3.0 s; `plan_kept_for`, 25 s, within
 `final_approach`, 8 m, of the plan's end: the navigator keeps its path there), `arrive_within`
 (1.0 m), `street_map` (`maps/streets/ottawa.pmtiles`), `places` (`maps/places/ottawa.db`),
-`theme` (`initial_d`), `blur` (true: the map blurred behind the glass), `car_marker`
+`campus_lanes` (`maps/campus/lanes.yaml`, with `place.yaml` beside it), `campus_osm`
+(`maps/carla/carleton.osm`), `theme` (`campus`), `blur` (true: the map blurred behind the glass), `car_marker`
 (`outline`; `robot`: the car as the little robot, the easter egg).
 
 ### Node `debug_hud` (topic names from `config/debug_hud.yaml`)
@@ -270,7 +272,7 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 | `map --demo --hardware-page` | the map window on its HARDWARE page (F2 flips), the panel's pretend car |
 | `map --demo --demo-real --hardware-page` | the same, the pretend car saying REAL: the page watch-only, as on the car's dash screen |
 | `cargo run -p hud-app --no-default-features -- --demo` | the HUD with pretend data, no ROS |
-| `cargo run -p map-app --no-default-features -- --demo [--bench 6]` | the map with pretend data; `--bench` prints the frame rate (the blur's test) |
+| `cargo run -p map-app --no-default-features -- --demo [--bench 6]` | the map with pretend data; `--bench` prints the frame rate (the blur's test); `--demo-campus ring` or `tower`: the car on campus roads; `--flat`: 2D |
 | `map --demo --debug-page` | the map window's debug page (key D) with pretend drivers: the navigator, a person on the keyboard, the sensors lock, on a 30 s loop |
 | `pixi run debug-hud`; `pixi run demo --debug` | `debug_hud.launch.py` (passes `--vehicle` and `--own-box`, the car's own box from `vehicle.self_box`); `demo` plus the debug HUD |
 | `cargo run --release -p debug-app --no-default-features -- --demo [--bench-cubes 20000]` | the debug HUD with pretend data; the drawing test |

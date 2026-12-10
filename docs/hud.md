@@ -302,30 +302,33 @@ Seen only in code and tests so far: untested on a real screen.
 Step 1 (15 October): what navigation already knows, drawn north up. Step 2 (15 October): an
 offline street map of Ottawa under it ([below](#the-street-map-under-it)). Step 3
 (15 October): [search for a place](#search-for-a-place-and-drive-there) and send it to
-navigation.
+navigation. 9 December: a bright [campus map in 2.5D](#the-campus-look-25d-and-2d).
 
-![The map window, with pretend data (--demo)](img/map-raylib.png)
+![The map window in 2.5D, the car on University Drive (--demo --demo-campus ring)](img/map-campus.png)
 
 | On screen | From |
 |---|---|
-| The map: free light, occupied dark, unknown grey; grid lines every round number of metres | `/map` (latched) |
-| The car: its outline to scale (`vehicle.yaml`), with an arrow; grey when its position is old | `/localization/odom/global` (map frame) |
-| The plan: a blue line | `/plan` |
-| The goal: a green dot | the plan's last point; a new `/goal_pose` until the planner plans for it |
+| The campus: grass, roads, buildings as solids, trees | the [street map](#the-street-map-under-it) and the campus files |
+| The navigation map's walls: thin grey edges, close up | `/map` (latched) |
+| The car: a red arrow with a dark edge, on top of everything; grey when its position is old | `/localization/odom/global` (map frame) |
+| The route: bold blue, a navy edge, white arrows. The part already driven is thin and grey | `/plan`; before and after it, the street route (`/drivers/nav/route/path`) |
+| The goal: a blue pin | the plan's last point; a new `/goal_pose` until the planner plans for it |
 | TRIP | NO GOAL, DRIVING, ARRIVED (within 1 m), WAITING FOR A PLAN, NO NEW PLAN (the navigator stopped replanning: cancelled or failed), NO POSITION |
 | DISTANCE LEFT | along the plan, from the point nearest the car |
 | TIME LEFT, SPEED | distance / speed; km/h from the odometry |
-| TOPICS | each topic: OK, STALE or NEVER |
+| HEARD | the map, the position, the plan and the sensors: OK, STALE or NEVER |
 | Orange band | SIMULATED / BENCH / REPLAY, as on the HUD (`/system/source`) |
 | Watchdog banner (15 Oct) | across the bottom of the map: the sensor watchdog's verdict, as on the HUD: red **STOP: ...** while it holds navigation, or **SENSOR WATCHDOG SILENT**; amber for a warning (`/safety/sensor_watchdog/state`) |
-| Scale bar, N | bottom left; north is always up |
+| 2D, 2.5D | top left: from straight above, or from a slant |
+| Scale bar, N | bottom left; top right, N points north (up in 2D) |
 
 ### Keys
 
 | Key | Does |
 |---|---|
 | / | search for a place ([below](#search-for-a-place-and-drive-there)) |
-| F | follow the car (the start: 60 m across) / the whole map (`--whole-map` starts there) |
+| F | follow the car (the start: 280 m across) / the whole map (`--whole-map` starts there) |
+| V, or the 2D and 2.5D buttons | from straight above, or from a slant (`--flat` starts in 2D) |
 | S | the street map on / off |
 | mouse wheel, + and - | zoom |
 | drag | move the map (a free view; F goes back to the car) |
@@ -456,6 +459,50 @@ pixi run map fullscreen:=true monitor:=HDMI-1   # full screen on that monitor
   and it works for a goal sent from anywhere.
 - The car's size: `vehicle.yaml`, built in, and the installed one at launch (`--vehicle`).
 
+### The campus look, 2.5D and 2D
+
+Ben, 9 Dec, of Carleton's own campus map: "What about using this actual look". The style is
+theirs ([credited](acknowledgements.md)); every line is drawn by our code from our map data.
+Nothing of their drawing is copied.
+
+| Whole campus | In 2D | Behind Dunton Tower |
+|---|---|---|
+| ![Zoomed out](img/map-campus-far.png) | ![From above](img/map-campus-2d.png) | ![The arrow stays on top, the route shows faintly through](img/map-campus-tower.png) |
+
+| What | How |
+|---|---|
+| 2.5D | the ground turned 57 degrees and squashed to 0.62 up the screen; heights go straight up. The canal is at the top, as on Carleton's map |
+| 2D | from straight above, north up, in the same colours |
+| A tap, the car, the route | the same map point in both: one formula and its opposite (`map-core` `view`, tested there and back) |
+| A building in front of the car | stays solid. The red arrow is drawn over it; the route shows faintly through |
+| Which building is in front | the graphics card works it out for every dot (its depth buffer), so long neighbours are never the wrong way round |
+| Street names | beside the route when it is on their street; never on a building, the car or the route |
+
+Where each thing comes from:
+
+| Drawn | From | Without the file |
+|---|---|---|
+| Carleton's buildings: colour, storeys, windows | `tools/campus_buildings.yaml`, built in | |
+| Other buildings' heights | the street map's, else OpenStreetMap's storeys, else **two storeys** | |
+| Campus roads at their **real width**, and which are one way (orange) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
+| Parking lots | `maps/carla/carleton.osm` (`pixi run get carla-osm`; `campus_osm`) | no lots |
+| Everything else: grass, water, trees, the city's roads | the street map below | |
+
+The colours are one block of plain data, `Illustrated::FRESH` in `hud_core::theme`: ground,
+roads, buildings, route, arrows, pins. A new set is one more block.
+
+Frame rate (window, blur on, Ben's Mac, 10 Dec; before: the flat map of 8 Dec):
+
+| Zoom (pixels a metre) | 0.2 | 0.45 | 0.8 | 1.46 | 4.3 | 20 |
+|---|---|---|---|---|---|---|
+| Before | 89 | 182 | 199 | 341 | 424 | 442 fps |
+| 2.5D | 299 | 263 | 164 | 214 | 234 | 176 fps |
+
+Each tile goes to the graphics card once (`map-app/src/card.rs`, a small shader). If the card
+refuses the shader, the window says so and draws the flat map. **Not yet run on the Pi.**
+
+`map --demo --demo-campus ring` drives round the campus; `tower` starts behind Dunton Tower.
+
 ### The street map under it
 
 OpenStreetMap's streets, water, parks and buildings, drawn under the navigation map, so the car
@@ -519,14 +566,17 @@ campus streets that aren't really there: the streets only match the world on the
 | Which tiles, which zoom | `map-core/src/tiles.rs` |
 | Reading the file | `map-core/src/pmtiles.rs` |
 | One tile to triangles and lines | `map-core/src/streets.rs` (mvt-reader, earcut) |
-| What to keep, load, forget | `map-core/src/tilecache.rs` (160 tiles; a parent tile stands in while one loads) |
-| The loader thread, the colours, the names | `map-app/src/streets.rs` (rlgl: one batch per colour) |
+| What to keep, load, forget | `map-core/src/tilecache.rs` (64 tiles; a parent tile stands in while one loads) |
+| Carleton's buildings, lots and lane map | `map-core/src/campus.rs` |
+| A tile as solids, roads and trees for the graphics card | `map-core/src/mesh.rs` |
+| Drawing them | `map-app/src/card.rs` |
+| Where the names go | `map-core/src/labels.rs`, `hide.rs` |
+| The loader thread; the flat map of the other themes | `map-app/src/streets.rs` (rlgl: one batch per colour) |
 
-- Order: streets, then the navigation map see-through (unknown clear, free a faint blue,
-  occupied near-white), then the plan, the goal and the car.
-- Roads by class: paths and service roads dim, residential grey, major roads (Bronson,
-  Colonel By) brighter and wider, highways (the 417) amber. Zoomed in, roads are their
-  real width.
+- Order: the ground, the roads, the navigation map's walls, the route, the buildings and
+  trees, the route again but faint, the names, the pin, the car.
+- Small roads fade in as you zoom in. Never thinner than a pixel or so, so a big road still
+  shows from far out.
 - Street names from about 1.5 km across the window, along the street.
 - `--zoom 0.12` starts zoomed out (about 10 km across); the wheel goes out to 50 m a
   pixel.
@@ -618,7 +668,7 @@ Try a search from a terminal: `cargo run --release -p map-core --example search 
 
 ## Themes: the screens' colours
 
-All four screens share one set of colours, a **theme**: the HUD, the map window, the
+Each screen has its colours from one **theme**: the HUD, the map window, the
 debug screen and the hardware panel.
 
 | Date | What changed |
@@ -638,7 +688,8 @@ debug screen and the hardware panel.
 
 | Theme | When | Picture |
 |---|---|---|
-| `initial_d` (**default**, every screen) | the car, day or night: black, white and Carleton's red | the "Initial D" pictures above |
+| `campus` (**the map window's default**, 9 Dec) | the bright campus map, white panels, Carleton's red | ![The campus map](img/map-campus.png) |
+| `initial_d` (**default**, the other screens) | the car, day or night: black, white and Carleton's red | the "Initial D" pictures above |
 | `mocha` | night, and glare in the cabin: dark and soft | the "Mocha" pictures above |
 | `latte` | daytime: light | ![Latte HUD](img/hud-latte.png) ![Latte map](img/map-latte.png) ![Latte debug screen](img/debug-hud-latte.png) ![Latte hardware panel](img/hw-panel-latte.png) |
 
@@ -655,7 +706,7 @@ no glow.
 | Screen | In `initial_d` |
 |---|---|
 | HUD | the speed as an arcade gauge (white ticks, a red needle, red redline blocks), 7-segment digits, our logo, a faint car in lines behind |
-| Map | a night street map: light grey roads (lighter the bigger the road) on near-black land, buildings a clear step lighter than the land, grass a muted green, water a dark blue (3 Dec: no more murky dark grey and dark green); highways red; Carleton's campus a faint red; the navigation map **teal** over the streets; the plan **white**, the street route **red**; black boxes with white edges; the faint car at the foot of the right panel |
+| Map | no longer its default (9 Dec: "just too dark"), kept for the night: a flat street map in greys, lighter the bigger the road, on near-black land; the navigation map's walls a dim red; the plan, the goal and the car **Carleton's red**; black boxes with white edges; the faint car at the foot of the right panel |
 | Debug screen | black 3D view, grey ground grid, the lidar's cubes teal, the costmap's cubes red wireframes; black side panel with a white edge; the faint car at its foot |
 | Hardware panel | white words on black, dark grey buttons with white edges, square pills; the faint car bottom right |
 
@@ -716,8 +767,9 @@ their tracks, the 3D view's lines; that its surfaces are plain greys with no Cat
 left; and that the e-stop's red stays far from amber, orange and the red roads.
 Since 3 Dec also the night map's layers (`the_night_maps_layers_stay_apart`): land, grass,
 water, buildings and roads each plainly apart (0.1 in OKLab), every road lighter than the
-buildings, and the teal navigation map seen on land, buildings and roads, its walls never
-mistaken for a major road.
+buildings, and the navigation map seen on land, buildings and roads, its walls never
+mistaken for a major road. Since 9 Dec the campus map too (`the_campus_map_reads`): the
+route, the car and every name on every ground they cross.
 
 Latte's own green, yellow and peach are too light for words on white, so the theme
 darkens them (the test caught it).
@@ -747,8 +799,8 @@ shaders, the window says so and keeps see-through glass.
 | Full screen, zoomed in, keyboard open | 140 fps | 191 fps |
 | Full screen, zoomed out (`--zoom 0.3`), keyboard open | 27 fps | 28 fps |
 
-The blur costs little. Zoomed far out the street map itself is slow, blur or not (many
-tiles); the window asks for 30 fps.
+The blur costs little. Zoomed far out the old flat street map was slow (many tiles); the
+[campus look](#the-campus-look-25d-and-2d) isn't. The window asks for 30 fps.
 
 ### The debug screen's colours
 

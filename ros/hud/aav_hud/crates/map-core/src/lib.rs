@@ -17,6 +17,11 @@
 //! | [`tiles`] | the street map's tiles: which ones the view needs, at which zoom |
 //! | [`pmtiles`] | reads the street map's file (PMTiles) |
 //! | [`streets`] | one tile's water, parks, buildings and roads, as triangles and lines in map metres |
+//! | [`campus`] | Carleton's buildings (code, name, colour, storeys) and its parking lots |
+//! | [`hide`] | which ground a building covers on the raised map, so a name keeps off it |
+//! | [`mesh`] | one tile as an illustrated map: the ground, the roads, the buildings as solids, trees |
+//! | [`stroke`] | a street as triangles, with round bends and ends |
+//! | [`labels`] | which street names to write, and where: never touching, never upside down |
 //! | [`tilecache`] | the decoded tiles: what to draw, what to load, what to forget |
 //! | [`places`] | the place search: names and addresses from `ottawa.db` (SQLite) |
 //! | [`destination`] | the search box, picking a place, and whether it can be Nav2's goal |
@@ -31,6 +36,7 @@
 // too, and a pure function's value never dropped.
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
+pub mod campus;
 pub mod car;
 pub mod config;
 pub mod debug;
@@ -39,8 +45,11 @@ pub mod destination;
 pub mod earth;
 pub mod geom;
 pub mod grid;
+pub mod hide;
 #[cfg(feature = "places")]
 pub mod keyboard;
+pub mod labels;
+pub mod mesh;
 #[cfg(feature = "places")]
 pub mod places;
 pub mod pmtiles;
@@ -48,6 +57,7 @@ pub mod robot;
 pub mod route;
 pub mod state;
 pub mod streets;
+pub mod stroke;
 pub mod tilecache;
 pub mod tiles;
 pub mod trip;

@@ -5,6 +5,8 @@
 //! second, as Nav2 sends. At the goal it waits 5 s, then drives the route back. The lot
 //! sits on Carleton's campus, so the street map shows around it.
 //!
+//! `--demo-campus` drives round Carleton's own roads instead (`Trip`), on an empty map.
+//!
 //! A goal sent from the place search: the demo has no Nav2, so it only shows the goal
 //! (WAITING FOR A PLAN, the distance in a straight line) and the car stops.
 //!
@@ -48,6 +50,122 @@ const ROUTE: [(f64, f64); 6] = [
     (5.0, 26.0),
     (33.0, 26.0),
 ];
+
+/// Where the campus demo drives (`--demo-campus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trip {
+    /// Out on University Drive, round the circle, back along Campus Avenue.
+    Ring,
+    /// Along Library Road, starting behind Dunton Tower.
+    Tower,
+}
+
+impl std::str::FromStr for Trip {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "ring" => Ok(Self::Ring),
+            "tower" => Ok(Self::Tower),
+            _ => anyhow::bail!("--demo-campus: ring or tower, not {s:?}"),
+        }
+    }
+}
+
+impl Trip {
+    /// The drive in its own lane (map frame), and how far along it the car starts.
+    fn way(self) -> (&'static [(f64, f64)], f64) {
+        match self {
+            Self::Ring => (&RING, 150.0),
+            Self::Tower => (&LIBRARY_ROAD, 45.0),
+        }
+    }
+}
+
+/// The right lanes of University Drive and Campus Avenue, from our lane map.
+const RING: [(f64, f64); 52] = [
+    (141.5, -192.4),
+    (106.5, -110.1),
+    (68.1, -18.2),
+    (60.6, 4.1),
+    (53.0, 33.5),
+    (46.8, 65.5),
+    (33.8, 148.7),
+    (17.1, 250.3),
+    (17.8, 264.4),
+    (17.1, 275.3),
+    (14.3, 302.2),
+    (15.4, 315.8),
+    (17.8, 325.4),
+    (17.6, 329.1),
+    (16.8, 331.6),
+    (15.7, 333.8),
+    (13.4, 336.5),
+    (10.7, 338.7),
+    (8.5, 339.8),
+    (6.1, 340.6),
+    (2.4, 340.9),
+    (-1.3, 340.5),
+    (-3.7, 339.6),
+    (-6.8, 337.8),
+    (-10.0, 334.4),
+    (-11.7, 331.3),
+    (-13.6, 325.9),
+    (-15.6, 323.5),
+    (-43.1, 308.7),
+    (-76.1, 290.1),
+    (-79.0, 287.7),
+    (-79.9, 285.7),
+    (-79.8, 283.6),
+    (-75.1, 274.1),
+    (-61.4, 239.7),
+    (-56.3, 225.7),
+    (-52.4, 213.1),
+    (-46.1, 188.6),
+    (-38.1, 149.9),
+    (-36.6, 140.2),
+    (-33.9, 115.0),
+    (-32.5, 92.6),
+    (-32.0, 74.9),
+    (-30.7, -41.4),
+    (-31.8, -54.9),
+    (-30.8, -64.8),
+    (-30.8, -85.9),
+    (-31.9, -108.7),
+    (-31.3, -156.5),
+    (-29.3, -173.6),
+    (-27.3, -229.2),
+    (-24.9, -248.5),
+];
+/// The right lane of Library Road, east to the canal side and back down to Campus Avenue.
+const LIBRARY_ROAD: [(f64, f64); 21] = [
+    (-305.3, -404.5),
+    (-242.7, -289.1),
+    (-236.8, -274.2),
+    (-232.7, -259.8),
+    (-231.1, -252.3),
+    (-228.1, -232.7),
+    (-226.7, -206.6),
+    (-224.3, -181.0),
+    (-218.9, -110.6),
+    (-217.9, -104.2),
+    (-214.5, -94.6),
+    (-207.8, -81.7),
+    (-198.4, -70.7),
+    (-188.5, -63.2),
+    (-182.9, -60.1),
+    (-176.7, -57.7),
+    (-170.5, -56.0),
+    (-159.9, -54.5),
+    (-133.7, -53.6),
+    (-119.9, -54.3),
+    (-29.4, -54.9),
+];
+/// The campus demo's map: all free, so any road can be a goal.
+const CAMPUS_CELL_M: f64 = 2.0;
+const CAMPUS_CELLS: u32 = 800;
+const CAMPUS_ORIGIN: f64 = -900.0;
+
 const TOP_SPEED: f64 = 3.0;
 const WAIT_AT_GOAL: Duration = Duration::from_secs(5);
 const CAR_PERIOD: Duration = Duration::from_millis(50);
@@ -87,6 +205,8 @@ pub struct Demo {
     debug_due: Instant,
     /// The car's last heading, for its turn rate.
     last_yaw: Option<f64>,
+    /// The campus trip, or None for the pretend lot.
+    trip: Option<Trip>,
 }
 
 impl Demo {
@@ -107,11 +227,22 @@ impl Demo {
             started: now,
             debug_due: now,
             last_yaw: None,
+            trip: None,
         };
         demo.set_path(corners(true));
         // Start part of the way along, so a screenshot shows a car on the move.
         demo.s = 14.0;
         demo.speed = TOP_SPEED;
+        demo
+    }
+
+    /// A drive round the campus.
+    pub fn campus(now: Instant, trip: Trip) -> Self {
+        let mut demo = Self::new(now);
+        let (way, start) = trip.way();
+        demo.trip = Some(trip);
+        demo.set_path(way.iter().map(|&(x, y)| Point::new(x, y)).collect());
+        demo.s = start;
         demo
     }
 
@@ -170,9 +301,15 @@ impl Demo {
         }
         if let Some(at) = self.arrived_at {
             if now.saturating_duration_since(at) > WAIT_AT_GOAL {
-                // Back the way it came.
-                self.forward = !self.forward;
-                self.set_path(corners(self.forward));
+                if let Some(trip) = self.trip {
+                    // One way: round again from its start.
+                    let (way, _) = trip.way();
+                    self.set_path(way.iter().map(|&(x, y)| Point::new(x, y)).collect());
+                } else {
+                    // Back the way it came.
+                    self.forward = !self.forward;
+                    self.set_path(corners(self.forward));
+                }
                 self.arrived_at = None;
             }
             return;
@@ -285,7 +422,16 @@ impl DataSource for Demo {
         let mut out = Vec::new();
         if !self.sent_map {
             self.sent_map = true;
-            out.push(lot());
+            match self.trip {
+                None => out.push(lot()),
+                Some(_) => {
+                    out.push(campus_map());
+                    out.push(Update::StreetRoute {
+                        route: Route::new(self.path.iter().copied()),
+                        frame: "map".into(),
+                    });
+                }
+            }
         }
         if now >= self.car_due {
             self.car_due = now + CAR_PERIOD;
@@ -365,6 +511,18 @@ fn rounded(points: &[Point], passes: usize) -> Vec<Point> {
     })
 }
 
+/// The campus as one free field, as a map server would send it.
+fn campus_map() -> Update {
+    let side = CAMPUS_CELLS as usize;
+    let info = GridInfo {
+        resolution: CAMPUS_CELL_M,
+        width: CAMPUS_CELLS,
+        height: CAMPUS_CELLS,
+        origin: Pose::new(CAMPUS_ORIGIN, CAMPUS_ORIGIN, 0.0),
+    };
+    grid_update(info, vec![0; side * side])
+}
+
 /// The pretend parking lot, as Nav2's map_server would send it.
 fn lot() -> Update {
     let cell_value = |x: f64, y: f64| -> i8 {
@@ -406,12 +564,34 @@ fn lot() -> Update {
         resolution: RESOLUTION,
         origin: Pose::new(ORIGIN.0 + PLACE.x, ORIGIN.1 + PLACE.y, 0.0),
     };
+    grid_update(info, cells)
+}
+
+fn grid_update(info: GridInfo, cells: Vec<i8>) -> Update {
     Grid::new(info, "map".into(), cells).map_or_else(|e| Update::BadMap(e.to_string()), Update::Map)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_campus_demo_drives_its_trip() {
+        for (name, trip) in [("ring", Trip::Ring), ("tower", Trip::Tower)] {
+            assert_eq!(name.parse::<Trip>().expect("a trip"), trip);
+            let t0 = Instant::now();
+            let mut demo = Demo::campus(t0, trip);
+            let first = demo.drain(t0);
+            let is_street = |u: &Update| matches!(u, Update::StreetRoute { .. });
+            assert!(first.iter().any(is_street));
+            let start = demo.pose().position;
+            for i in 1..40 {
+                demo.drain(t0 + Duration::from_millis(100 * i));
+            }
+            assert!(demo.pose().position.distance(start).0 > 5.0);
+        }
+        assert!("moon".parse::<Trip>().is_err());
+    }
 
     #[test]
     fn the_demo_sends_a_map_a_car_and_a_plan() {

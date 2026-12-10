@@ -8,11 +8,11 @@
 //! |                    [ results, or the place:  ]   |                 |
 //! |                    [ DRIVE HERE / CONFIRM    ]   |                 |
 //! |                                                  | DISTANCE LEFT   |
-//! |         the streets (OpenStreetMap), and over    |   42 m          |
-//! |         them Nav2's map, north up                |                 |
-//! |         the plan (blue), the goal (green)        | TIME LEFT 15 s  |
-//! |         a street route (violet, aav_routes)      |                 |
-//! |         the car (its outline and an arrow)       | SPEED   11 km/h |
+//! | [2D][2.5D]                                       |   42 m          |
+//! |         the map (2.5D or 2D), the route (blue    |                 |
+//! |         with white arrows), the car (a red       | TIME LEFT 15 s  |
+//! |         arrow), the goal's pin                   |                 |
+//! |                                                  | SPEED   11 km/h |
 //! | [ the sensor watchdog's verdict, unless OK ]     | TOPICS          |
 //! | |----| 10 m          © OpenStreetMap contributors | keys            |
 //! +--------------------------------------------------+-----------------+
@@ -52,7 +52,7 @@ use hud_core::{
     health::Health,
     robot::{Form, Odometer, Xy, TILT},
     silhouette::Placement,
-    theme::{GridColours, Rgba, Theme},
+    theme::{GridColours, Illustrated, Rgba, Style, Theme},
     watchdog::Alarm,
 };
 use map_core::{
@@ -63,19 +63,21 @@ use map_core::{
     geom::{Metres, Point},
     grid::{Grid, Palette},
     keyboard::{KeyCap, Keyboard},
+    labels::Clear,
     places::{self, MIN_QUERY_CHARS},
     robot::{self as robot_marker, CarMarker},
     state::{MapState, Remaining},
-    streets::TileShapes,
+    stroke::{stroke, Pen},
     trip::{time_left, Tone},
     view::{self, ScreenPoint, View, Viewport},
 };
 use raylib::prelude::*;
 
 use crate::{
+    card::{Card as GroundCard, Frame},
     frost::Frost,
     search::Search,
-    streets::{self, Status as StreetStatus, StreetMap},
+    streets::{self, Status as StreetStatus, StreetMap, Tile},
 };
 
 /// What the street map's data needs said wherever it's shown (ODbL), and where the tiles
@@ -90,6 +92,9 @@ const FONT_FILES: [&str; 4] = [
     "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf", // Fedora, AlmaLinux
 ];
 const FONT_LOAD_SIZE: i32 = 128;
+/// The street names' font is loaded near the size it is drawn at, so small words stay
+/// clean.
+const NAME_FONT_LOAD_SIZE: i32 = 36;
 /// The letters loaded from the font: ASCII, the street map's credit (© ·), and the
 /// accents of Ottawa's French street names (rue Élisabeth-Bruyère, chemin de la Côte...).
 const FONT_GLYPHS: &str = concat!(
@@ -98,15 +103,33 @@ const FONT_GLYPHS: &str = concat!(
     "©·–—’éèêëàâäçôöîïùûüÉÈÊÀÂÇÔÎœŒ°"
 );
 
+/// The arcade style's logo, the HUD's own (tools/make_logo.py).
+const LOGO_PNG: &[u8] = include_bytes!("../../../assets/hud-logo.png");
+/// Its width, top right of the TRIP card, at the reference size.
+const LOGO_W: f32 = 104.0;
+
 /// The panel's width at the reference size (1600 x 900); it grows with the window.
 const PANEL_W: f32 = 400.0;
-/// Below this many pixels long, the car is drawn as a plain arrow, so it never vanishes.
-const CAR_MIN_PX: f32 = 22.0;
+/// Below this many pixels long (at the reference size), the car is drawn as a plain
+/// arrow, so it never vanishes.
+const CAR_TO_SCALE_PX: f32 = 34.0;
 /// The little robot is never drawn shorter than this many pixels (at the reference size).
 const ROBOT_MIN_PX: f32 = 40.0;
 /// The KEYS card's height, and the HARDWARE PAGE button's, at the reference size.
-const KEYS_H: f32 = 156.0;
+const KEYS_H: f32 = 96.0;
 const HARDWARE_H: f32 = 56.0;
+/// The KEYS card: a key, and what it does.
+const KEYS: [[(&str, &str); 2]; 2] = [
+    [("F", "follow"), ("/", "search")],
+    [("S", "streets"), ("D", "debug")],
+];
+/// The HEARD card: what the map can't do without, in plain words.
+const HEARD: [(Topic, &str); 4] = [
+    (Topic::Map, "Map"),
+    (Topic::Odom, "Position"),
+    (Topic::Plan, "Plan"),
+    (Topic::Watchdog, "Sensors"),
+];
 /// The HARDWARE PAGE button's words.
 const HARDWARE_LABEL: &str = "HARDWARE PAGE (F2)";
 
@@ -117,6 +140,22 @@ enum MapFont {
 }
 
 impl MapFont {
+    /// The first of `files` that is there, or raylib's own.
+    fn load(rl: &mut RaylibHandle, thread: &RaylibThread, files: &[&str], size: i32) -> Self {
+        let loaded = files
+            .iter()
+            .filter(|path| std::path::Path::new(path).exists())
+            .find_map(|path| rl.load_font_ex(thread, path, size, Some(FONT_GLYPHS)).ok());
+        match loaded {
+            Some(f) => {
+                f.texture()
+                    .set_texture_filter(thread, TextureFilter::TEXTURE_FILTER_BILINEAR);
+                Self::File(f)
+            }
+            None => Self::BuiltIn(rl.get_font_default()),
+        }
+    }
+
     fn measure(&self, text: &str, size: f32) -> f32 {
         let spacing = size / 20.0;
         match self {
@@ -135,6 +174,16 @@ impl AsRef<raylib::ffi::Font> for MapFont {
     }
 }
 
+/// The logo on the graphics card, mipmapped so it shrinks cleanly. `None` (and the map
+/// goes on without it) if it won't load.
+fn load_logo(rl: &mut RaylibHandle, thread: &RaylibThread) -> Option<Texture2D> {
+    let image = Image::load_image_from_mem(".png", LOGO_PNG).ok()?;
+    let mut texture = rl.load_texture_from_image(thread, &image).ok()?;
+    texture.gen_texture_mipmaps();
+    texture.set_texture_filter(thread, TextureFilter::TEXTURE_FILTER_TRILINEAR);
+    Some(texture)
+}
+
 /// The map's picture on the graphics card.
 struct MapTexture {
     texture: Texture2D,
@@ -145,7 +194,13 @@ struct MapTexture {
 /// The window's font, its colours, the map's texture, and the frosted glass.
 pub struct Ui {
     font: MapFont,
+    name_font: MapFont,
+    /// The arcade style's logo.
+    logo: Option<Texture2D>,
     theme: &'static Theme,
+    /// The illustrated map's tiles on the graphics card: `None` for a flat theme, or
+    /// when the card refused the program.
+    ground: Option<GroundCard>,
     map: Option<MapTexture>,
     /// The blur behind the glass: `None` when `blur` is off, or the card refused it.
     frost: Option<Frost>,
@@ -200,6 +255,14 @@ impl Layout {
         }
     }
 
+    /// The 2D and 2.5D buttons, top left of the map.
+    pub fn tilt_buttons(&self) -> [Rectangle; 2] {
+        let u = self.u;
+        let (w, h) = (74.0 * u, 48.0 * u);
+        let (x, y) = (self.map.x as f32 + 14.0 * u, self.map.y as f32 + 60.0 * u);
+        [0.0, w].map(|dx| Rectangle::new(x + dx, y, w, h))
+    }
+
     /// The HARDWARE PAGE button: across the panel, just above the KEYS card.
     pub fn hardware_button(&self) -> Rectangle {
         let r = self.panel;
@@ -230,26 +293,27 @@ impl Ui {
         marker: CarMarker,
         hardware: bool,
     ) -> Self {
-        let loaded = FONT_FILES
-            .iter()
-            .filter(|path| std::path::Path::new(path).exists())
-            .find_map(|path| {
-                rl.load_font_ex(thread, path, FONT_LOAD_SIZE, Some(FONT_GLYPHS))
-                    .ok()
-            });
-        let font = match loaded {
-            Some(f) => {
-                f.texture()
-                    .set_texture_filter(thread, TextureFilter::TEXTURE_FILTER_BILINEAR);
-                MapFont::File(f)
-            }
-            None => MapFont::BuiltIn(rl.get_font_default()),
+        let font = MapFont::load(rl, thread, &FONT_FILES, FONT_LOAD_SIZE);
+        let name_font = MapFont::load(rl, thread, &FONT_FILES, NAME_FONT_LOAD_SIZE);
+        let logo = match theme.style {
+            Style::Arcade(_) => load_logo(rl, thread),
+            Style::Glass => None,
         };
         let frost = blur
             .then(|| Frost::new(rl, thread))
             .and_then(|f| f.inspect_err(|e| eprintln!("map: no blur: {e}")).ok());
+        let ground = theme
+            .illustrated
+            .map(|_| GroundCard::new(rl, thread))
+            .and_then(|g| {
+                g.inspect_err(|e| eprintln!("map: the flat street map: {e}"))
+                    .ok()
+            });
         Self {
+            ground,
             font,
+            name_font,
+            logo,
             theme,
             map: None,
             frost,
@@ -270,8 +334,25 @@ impl Ui {
         self.frost.is_some()
     }
 
-    /// Before each frame: the blur's textures, the window's size.
-    pub fn prepare(&mut self, rl: &mut RaylibHandle, thread: &RaylibThread) {
+    /// Whether the map can be drawn raised (2.5D).
+    pub fn raises(&self) -> bool {
+        self.ground.is_some()
+    }
+
+    /// Before each frame: the blur's textures, the window's size, the new tiles.
+    pub fn prepare(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        streets: &mut StreetMap,
+        tiles: &[Arc<Tile>],
+    ) {
+        if let Some(g) = self.ground.as_mut() {
+            if let Some(mesh) = streets.take_campus_mesh() {
+                g.set_campus(thread, &mesh);
+            }
+            g.prepare(thread, tiles);
+        }
         if let Some(f) = self.frost.as_mut() {
             if let Err(e) = f.fit(rl, thread) {
                 eprintln!("map: no blur: {e}");
@@ -307,12 +388,12 @@ impl Ui {
             });
         }
         if let Some(m) = self.map.as_mut() {
-            let colours = if over_streets {
-                &self.theme.grid_over_streets
+            let pixels = if over_streets {
+                grid.edges_rgba(&palette(&self.theme.grid_over_streets))
             } else {
-                &self.theme.grid
+                grid.to_rgba(&palette(&self.theme.grid))
             };
-            m.texture.update_texture(&grid.to_rgba(&palette(colours)))?;
+            m.texture.update_texture(&pixels)?;
         }
         Ok(())
     }
@@ -331,7 +412,7 @@ impl Ui {
         now: Instant,
         source: &str,
         streets: &StreetMap,
-        tiles: &[Arc<TileShapes>],
+        tiles: &[Arc<Tile>],
         search: &Search,
         keyboard: Option<(&Keyboard, Option<KeyCap>)>,
         debug_page: bool,
@@ -345,6 +426,8 @@ impl Ui {
         let t = self.theme;
         let vp = layout.map;
         let (w, h) = (d.get_screen_width(), d.get_screen_height());
+        // The depth buffer too: the buildings of the last frame aren't in front of these.
+        d.clear_background(t.background.rl());
         paint::backdrop(d, w, h, t);
         faint_car(d, &layout, t);
         // Everything on the map stays on the map.
@@ -358,7 +441,22 @@ impl Ui {
                 t,
                 frost: None,
             };
-            self.map_layers(&mut p, state, view, &vp, car, now, streets, tiles, search);
+            let window = (w as f32, h as f32);
+            let mut ground = self.ground.take();
+            match (ground.as_mut(), t.illustrated.as_ref()) {
+                (Some(g), Some(look)) if streets.visible() => {
+                    let frame = Frame {
+                        look,
+                        view,
+                        vp: &vp,
+                        u: layout.u,
+                        window,
+                    };
+                    self.campus_layers(&mut p, g, frame, state, car, now, tiles, search);
+                }
+                _ => self.map_layers(&mut p, state, view, &vp, car, now, streets, tiles, search),
+            }
+            self.ground = ground;
         }
         // The frosted glass's map: what's on the screen now, copied and blurred.
         let mut frost = self.frost.take();
@@ -376,6 +474,9 @@ impl Ui {
                 frost: frost.as_mut(),
             };
             map_overlays(&mut p, state, view, &vp);
+            if self.ground.is_some() && !debug_page {
+                tilt_buttons(&mut p, layout.tilt_buttons(), view.tilt.is_raised());
+            }
             street_notes(&mut p, &vp, streets);
             watchdog_banner(&mut p, &vp, state, now);
         }
@@ -392,6 +493,14 @@ impl Ui {
             p.centred(cx, band.y + 8.0 * p.u, 40.0, words, t.not_real_ink);
         }
         panel(&mut p, &layout, state, now, source, self.hardware);
+        if let Some(logo) = &self.logo {
+            let (w, h) = (logo.width() as f32, logo.height() as f32);
+            let wide = LOGO_W * p.u;
+            let right = layout.panel.x + layout.panel.width - 24.0 * p.u;
+            let dest = Rectangle::new(right - wide, 20.0 * p.u, wide, wide * h / w);
+            let src = Rectangle::new(0.0, 0.0, w, h);
+            p.d.draw_texture_pro(logo, src, dest, Vector2::zero(), 0.0, Color::WHITE);
+        }
         if debug_page {
             draw_debug_page(&mut p, &vp, state, now);
         } else {
@@ -402,6 +511,111 @@ impl Ui {
             }
         }
         self.frost = frost;
+    }
+
+    /// The illustrated map: the ground, the route on it, the buildings and trees, the
+    /// route faint through them, then the names, the pins and the car on top.
+    #[allow(clippy::too_many_arguments)]
+    fn campus_layers(
+        &self,
+        p: &mut Painter<impl RaylibDraw>,
+        card: &mut GroundCard,
+        frame: Frame,
+        state: &MapState,
+        car: &CarShape,
+        now: Instant,
+        tiles: &[Arc<Tile>],
+        search: &Search,
+    ) {
+        let Frame { look, view, vp, .. } = frame;
+        grass(p, look, vp);
+        card.ground(p.d, frame, tiles);
+        self.walls(p, state, view, vp, true);
+        let way = Way::new(state, look, view, vp, p.u);
+        way.lay(p);
+        card.solids(p.d, frame, tiles);
+        way.show_through(p, streets::covered(tiles, view, vp));
+
+        let at = |q: Point| screen(view, q, vp);
+        let keep_off = [state.car_position(), state.goal()];
+        let mut clear: Vec<Clear> = keep_off
+            .into_iter()
+            .flatten()
+            .map(at)
+            .map(|s| Clear {
+                at: [s.x, s.y],
+                half: 30.0 * p.u,
+            })
+            .collect();
+        clear.extend(way.spots().map(|at| Clear {
+            at,
+            half: way.px / 2.0,
+        }));
+        let font = &self.name_font;
+        streets::names(
+            p.d,
+            (look.name, look.name_halo),
+            font,
+            |text, size| font.measure(text, size),
+            tiles,
+            view,
+            vp,
+            &clear,
+            way.px,
+            p.u,
+        );
+        if let Some(goal) = state.goal() {
+            destination_pin(p, look, at(goal));
+        }
+        if let Some(place) = search.finder.picked() {
+            destination_pin(p, look, at(search.on_map(place)));
+        }
+        if let Some(c) = &state.car {
+            let fresh = state.health(Topic::Odom, now).is_ok();
+            match self.marker {
+                CarMarker::Outline => car_arrow(p, look, view, vp, car, c.pose, fresh),
+                CarMarker::Robot => robot(p, view, vp, car, c.pose, fresh, self.odometer.travelled),
+            }
+        }
+    }
+
+    /// The navigation map's picture, turned and tilted as the ground is.
+    fn walls(
+        &self,
+        p: &mut Painter<impl RaylibDraw>,
+        state: &MapState,
+        view: &View,
+        vp: &Viewport,
+        on_streets: bool,
+    ) {
+        let (Some(grid), Some(tex)) = (&state.grid, &self.map) else {
+            return;
+        };
+        let info = grid.info;
+        let (w_m, h_m) = info.size();
+        let top_left = info.origin.transform(Point::new(0.0, h_m));
+        // Over the streets it fades out with the zoom: far out its thin edges would only
+        // be noise.
+        let shown = if on_streets {
+            ((view.scale.0 as f32 - 0.8) / 3.0).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if shown <= 0.0 {
+            return;
+        }
+        let dest = Rectangle::new(
+            top_left.x as f32,
+            -top_left.y as f32,
+            w_m as f32,
+            h_m as f32,
+        );
+        let src = Rectangle::new(0.0, 0.0, tex.width as f32, tex.height as f32);
+        let turn = -(info.origin.yaw.to_degrees() as f32);
+        let tint = Color::new(255, 255, 255, (255.0 * shown) as u8);
+        let mut m = p.d.rl_push_matrix();
+        on_the_page(&mut *m, view, vp);
+        m.draw_texture_pro(&tex.texture, src, dest, Vector2::zero(), turn, tint);
     }
 
     /// The map itself: the streets, Nav2's map, the routes, the goal, the car, the
@@ -416,24 +630,40 @@ impl Ui {
         car: &CarShape,
         now: Instant,
         streets: &StreetMap,
-        tiles: &[Arc<TileShapes>],
+        tiles: &[Arc<Tile>],
         search: &Search,
     ) {
         let on_streets = streets.visible();
         if on_streets {
-            let font = &self.font;
-            streets::draw(
+            streets::draw(p.d, &p.t.streets, tiles, view, vp, p.u);
+        }
+        self.draw_map(p, state, view, vp, car, now, on_streets);
+        if on_streets {
+            // Last, so no line crosses a name; off the car and the goal.
+            let font = &self.name_font;
+            let keep_off = [state.car_position(), state.goal()];
+            let clear: Vec<Clear> = keep_off
+                .into_iter()
+                .flatten()
+                .map(|at| screen(view, at, vp))
+                .map(|at| Clear {
+                    at: [at.x, at.y],
+                    half: 34.0 * p.u,
+                })
+                .collect();
+            streets::names(
                 p.d,
-                &p.t.streets,
+                (p.t.streets.label, p.t.streets.label_halo),
                 font,
                 |text, size| font.measure(text, size),
                 tiles,
                 view,
                 vp,
+                &clear,
+                0.0,
                 p.u,
             );
         }
-        self.draw_map(p, state, view, vp, car, now, on_streets);
         if let Some(place) = search.finder.picked() {
             picked_marker(p, screen(view, search.on_map(place), vp));
         }
@@ -452,36 +682,24 @@ impl Ui {
     ) {
         let t = p.t;
         let at = |pt: Point| screen(view, pt, vp);
-        // The map's picture, turned as the grid is.
-        if let (Some(grid), Some(tex)) = (&state.grid, &self.map) {
-            let info = grid.info;
-            let (w_m, h_m) = info.size();
-            let top_left = at(info.origin.transform(Point::new(0.0, h_m)));
-            let k = view.scale.0 as f32;
-            let dest = Rectangle::new(top_left.x, top_left.y, w_m as f32 * k, h_m as f32 * k);
-            let src = Rectangle::new(0.0, 0.0, tex.width as f32, tex.height as f32);
-            let turn = -(info.origin.yaw.to_degrees() as f32);
-            p.d.draw_texture_pro(&tex.texture, src, dest, Vector2::zero(), turn, Color::WHITE);
-            let line = if on_streets {
-                t.grid_line_over_streets
-            } else {
-                t.grid_line
-            };
-            grid_lines(p, view, vp, grid, line);
+        self.walls(p, state, view, vp, on_streets);
+        // Over the streets the scale bar is enough: no more lines.
+        if let (Some(grid), false) = (&state.grid, on_streets) {
+            grid_lines(p, view, vp, grid, t.grid_line);
         }
 
         // A street route (aav_routes), under the plan: what Nav2 may be asked to follow.
         let street: Vec<Vector2> = state.street_route.points().iter().map(|&q| at(q)).collect();
         if street.len() >= 2 {
-            p.d.draw_spline_linear(&street, 7.0 * p.u, t.plan_casing.rl());
-            p.d.draw_spline_linear(&street, 4.0 * p.u, t.street_route.rl());
+            path_line(p.d, &street, 6.0 * p.u, t.plan_casing);
+            path_line(p.d, &street, 3.0 * p.u, t.street_route);
         }
 
-        // The plan: a casing under the accent's line, so it shows on any colour.
+        // The plan: thick, on a thin casing, so it shows on any colour.
         let route: Vec<Vector2> = state.route.points().iter().map(|&q| at(q)).collect();
         if route.len() >= 2 {
-            p.d.draw_spline_linear(&route, 9.0 * p.u, t.plan_casing.rl());
-            p.d.draw_spline_linear(&route, 5.0 * p.u, t.accent.rl());
+            path_line(p.d, &route, 12.0 * p.u, t.plan_casing);
+            path_line(p.d, &route, 8.0 * p.u, t.plan);
         }
         if let Some(goal) = state.goal() {
             goal_marker(p, at(goal));
@@ -496,6 +714,273 @@ impl Ui {
     }
 }
 
+/// From here on, drawing is in map metres, x east and y north: for shapes whose triangles
+/// may wind either way.
+pub fn on_the_ground(d: &mut impl RaylibDraw, view: &View, vp: &Viewport) {
+    let _ = &d;
+    multiply(view.axes(vp), 1.0);
+}
+
+/// The same with y south, as a page: for raylib's own shapes and pictures, which must
+/// not be mirrored.
+fn on_the_page(d: &mut impl RaylibDraw, view: &View, vp: &Viewport) {
+    let _ = &d;
+    multiply(view.axes(vp), -1.0);
+}
+
+/// Puts a view's axes on raylib's matrix stack. Between a push and its pop.
+fn multiply([east, north, _, zero]: [ScreenPoint; 4], up: f64) {
+    let (e, n, z) = (
+        [east.x as f32, east.y as f32],
+        [(north.x * up) as f32, (north.y * up) as f32],
+        [zero.x as f32, zero.y as f32],
+    );
+    let by_columns: [f32; 16] = [
+        e[0], e[1], 0.0, 0.0, // x
+        n[0], n[1], 0.0, 0.0, // y
+        0.0, 0.0, 1.0, 0.0, // z
+        z[0], z[1], 0.0, 1.0, // the move
+    ];
+    // SAFETY: rlgl reads 16 floats from the pointer, which an array of 16 has; on the
+    // main thread, inside a frame (the callers hold the drawing handle).
+    unsafe { raylib::ffi::rlMultMatrixf(by_columns.as_ptr()) };
+}
+
+/// The illustrated map's ground: grass, a little deeper towards the corners.
+fn grass(p: &mut Painter<impl RaylibDraw>, look: &Illustrated, vp: &Viewport) {
+    let all = Rectangle::new(vp.x as f32, vp.y as f32, vp.width as f32, vp.height as f32);
+    p.d.draw_rectangle_rec(all, look.grass_far.rl());
+    let c = vp.centre();
+    let reach = vp.width.max(vp.height) as f32 * 0.9;
+    let far = look.grass_far.alpha(0).rl();
+    p.d.draw_circle_gradient(c.x as i32, c.y as i32, reach, look.grass.rl(), far);
+}
+
+/// The route on the screen: what is driven, what is ahead.
+struct Way<'a> {
+    look: &'a Illustrated,
+    driven: Vec<Vector2>,
+    ahead: Vec<Vector2>,
+    /// How wide the line is, with its edge, pixels.
+    px: f32,
+    line: f32,
+    /// Where the map is drawn.
+    vp: Viewport,
+}
+
+/// The car this close to the street route is driving it, metres.
+const ON_ROUTE_M: f64 = 15.0;
+/// Between two of the route's arrows, pixels at the reference size: far out, close in.
+const ARROWS_APART: (f32, f32) = (80.0, 110.0);
+
+impl<'a> Way<'a> {
+    /// The plan, with the street route before and after it: one line, not two.
+    fn new(state: &MapState, look: &'a Illustrated, view: &View, vp: &Viewport, u: f32) -> Self {
+        let at = |q: &Point| screen(view, *q, vp);
+        let plan = state.route.points();
+        let car = state.car_position();
+        let street = &state.street_route;
+        let (mut driven, mut ahead) = match car {
+            Some(car) if !street.is_empty() => street.split(car),
+            _ => (Vec::new(), street.points().to_vec()),
+        };
+        let near = |c: Point| {
+            street
+                .progress(c)
+                .is_some_and(|p| p.off_path.0 < ON_ROUTE_M)
+        };
+        if !car.is_some_and(near) {
+            driven.clear();
+        }
+        if let Some(&end) = plan.last() {
+            // The plan is the car's own path: the street route goes on where it ends.
+            let rest = if near(end) {
+                street.split(end).1
+            } else {
+                Vec::new()
+            };
+            ahead = plan.iter().copied().chain(rest).collect();
+        }
+        let line = (view.scale.0 as f32 * 4.8).clamp(11.0 * u, 20.0 * u);
+        let driven = apart(driven.iter().map(at), None, 2.0 * u);
+        // It starts under the arrow, not behind it.
+        let ahead = apart(
+            ahead.iter().map(at),
+            car.map(|c| (at(&c), 12.0 * u)),
+            2.0 * u,
+        );
+        Self {
+            look,
+            driven,
+            ahead,
+            px: line * 1.38,
+            line,
+            vp: *vp,
+        }
+    }
+
+    /// On the ground, under the buildings.
+    fn lay(&self, p: &mut Painter<impl RaylibDraw>) {
+        if self.driven.len() >= 2 {
+            path_line(p.d, &self.driven, self.line * 0.5, self.look.driven);
+        }
+        if self.ahead.len() >= 2 {
+            path_line(p.d, &self.ahead, self.px, self.look.route_edge);
+            path_line(p.d, &self.ahead, self.line, self.look.route);
+        }
+    }
+
+    /// Faint, over the buildings that cover it; its arrows where nothing does.
+    fn show_through(&self, p: &mut Painter<impl RaylibDraw>, covered: impl Fn([f32; 2]) -> bool) {
+        if self.ahead.len() >= 2 {
+            let faint = self.look.route.alpha(115);
+            path_line(p.d, &self.ahead, self.line * 0.42, faint);
+            self.arrows(p, covered);
+        }
+    }
+
+    /// White arrows, evenly apart, pointing the way to go.
+    fn arrows(&self, p: &mut Painter<impl RaylibDraw>, covered: impl Fn([f32; 2]) -> bool) {
+        let (z, thick) = (self.line / 12.0 * 1.3, self.line * 0.24);
+        let t = ((self.line / p.u - 11.0) / 9.0).clamp(0.0, 1.0);
+        let apart = (ARROWS_APART.0 + (ARROWS_APART.1 - ARROWS_APART.0) * t) * p.u;
+        let points: Vec<[f32; 2]> = self.ahead.iter().map(|v| [v.x, v.y]).collect();
+        let shown = map_core::mesh::along(&points, apart)
+            .filter(|(at, _)| self.shows(*at) && !covered(*at));
+        for (at, way) in shown {
+            let (at, way) = (Vector2::new(at[0], at[1]), Vector2::new(way[0], way[1]));
+            let side = Vector2::new(-way.y, way.x);
+            let tip = at + way * (2.0 * z);
+            let back = at - way * (3.0 * z);
+            let chevron = [back + side * (3.4 * z), tip, back - side * (3.4 * z)];
+            path_line(p.d, &chevron, thick, self.look.arrow);
+        }
+    }
+
+    /// Points along it, close enough together that no name fits between.
+    fn spots(&self) -> impl Iterator<Item = [f32; 2]> {
+        let points: Vec<[f32; 2]> = self.ahead.iter().map(|v| [v.x, v.y]).collect();
+        let spots: Vec<[f32; 2]> = map_core::mesh::along(&points, self.px.max(4.0))
+            .map(|(at, _)| at)
+            .filter(|at| self.shows(*at))
+            .collect();
+        spots.into_iter()
+    }
+
+    fn shows(&self, [x, y]: [f32; 2]) -> bool {
+        self.vp.contains(ScreenPoint::new(x.into(), y.into()))
+    }
+}
+
+/// A path with its points at least `by` pixels apart (a plan has one every few
+/// centimetres), and none at its start within some pixels of a point.
+fn apart(
+    path: impl Iterator<Item = Vector2>,
+    clear: Option<(Vector2, f32)>,
+    by: f32,
+) -> Vec<Vector2> {
+    let close = |p: &Vector2| clear.is_some_and(|(c, r)| p.distance(c) < r);
+    let mut out: Vec<Vector2> = Vec::new();
+    let mut last = None;
+    for p in path.skip_while(close) {
+        last = Some(p);
+        if out.last().is_none_or(|q| q.distance(p) >= by) {
+            out.push(p);
+        }
+    }
+    if let (Some(end), Some(q)) = (last, out.last()) {
+        if *q != end {
+            out.push(end);
+        }
+    }
+    out
+}
+
+/// A pin, its point at the place, as a map marks where you are going.
+fn destination_pin(p: &mut Painter<impl RaylibDraw>, look: &Illustrated, at: Vector2) {
+    let u = p.u * 1.1;
+    let (fill, white) = (look.destination.rl(), look.sign_ink.rl());
+    p.d.draw_circle_v(at, 8.0 * u, fill);
+    p.d.draw_circle_v(at, 4.5 * u, white);
+    let head = at - Vector2::new(0.0, 40.0 * u);
+    for (grow, colour) in [(2.5 * u, white), (0.0, fill)] {
+        let r = 17.0 * u + grow;
+        // From the round head down to the point, tangent to it.
+        let side = Vector2::new(r * 0.93, r * 0.37);
+        let (a, b) = (head + side, head + Vector2::new(-side.x, side.y));
+        let tip = at - Vector2::new(0.0, 3.0 * u - grow);
+        p.d.draw_circle_v(head, r, colour);
+        p.d.draw_triangle(a, b, tip, colour);
+        p.d.draw_triangle(a, tip, b, colour);
+    }
+    p.d.draw_circle_v(head, 6.5 * u, white);
+}
+
+/// The car: the red arrow with a dark outline, over everything, pointing the way it is
+/// heading on the ground. Grey when its position is old.
+fn car_arrow(
+    p: &mut Painter<impl RaylibDraw>,
+    look: &Illustrated,
+    view: &View,
+    vp: &Viewport,
+    shape: &CarShape,
+    pose: map_core::geom::Pose,
+    fresh: bool,
+) {
+    let body = if fresh { look.car } else { look.driven };
+    let centre = screen(view, shape.centre(pose), vp);
+    let way = view
+        .tilt
+        .project(Point::new(pose.yaw.cos(), pose.yaw.sin()));
+    let way = Vector2::new(way.x as f32, way.y as f32).normalize();
+    let side = Vector2::new(-way.y, way.x);
+    // Bigger close in, and never smaller than the car itself.
+    let k = view.scale.0 as f32;
+    let z = (0.85 + 0.2 * k).clamp(1.15, 1.75) * p.u;
+    let z = z.max(shape.length as f32 * k / 30.0);
+    let at = |x: f32, y: f32| centre + way * (x * z) + side * (y * z);
+    let (tip, right, notch, left) = (
+        at(18.0, 0.0),
+        at(-12.0, 12.0),
+        at(-6.0, 0.0),
+        at(-12.0, -12.0),
+    );
+    fill_triangle(p, [tip, left, notch], body);
+    fill_triangle(p, [tip, notch, right], body);
+    // Round and round once more, so the join at the tip is as clean as the others.
+    path_line(
+        p.d,
+        &[tip, right, notch, left, tip, right],
+        2.2 * z,
+        look.car_edge,
+    );
+}
+
+/// A path on the screen, `px` wide, with round bends and ends (map-core's `stroke`).
+fn path_line(d: &mut impl RaylibDraw, points: &[Vector2], px: f32, colour: Rgba) {
+    // `stroke` thinks y goes up; the screen's goes down.
+    let points: Vec<[f32; 2]> = points.iter().map(|p| [p.x, -p.y]).collect();
+    d.rl_draw(DrawMode::Triangles, |v| {
+        v.color4ub(colour.rl());
+        stroke(&points, Pen::new(px, 1.0), |p| v.vertex2f(p[0], -p[1]));
+    });
+}
+
+/// 2D and 2.5D, the one in use filled.
+fn tilt_buttons(p: &mut Painter<impl RaylibDraw>, [flat, raised]: [Rectangle; 2], is_raised: bool) {
+    let (u, t) = (p.u, p.t);
+    let corner = t.style.corner(10.0 * u);
+    let both = Rectangle::new(flat.x, flat.y, flat.width + raised.width, flat.height);
+    p.frosted(both, corner, t.overlay_strong);
+    for (r, words, on) in [(flat, "2D", !is_raised), (raised, "2.5D", is_raised)] {
+        if on {
+            paint::rounded(p.d, r, corner, t.accent);
+        }
+        let ink = if on { t.accent_ink } else { t.text };
+        p.centred(r.x + r.width / 2.0, r.y + 12.0 * u, 21.0, words, ink);
+    }
+}
+
 /// Over the map: the view's mode, north, the scale bar, and any problem. Glass.
 fn map_overlays(p: &mut Painter<impl RaylibDraw>, state: &MapState, view: &View, vp: &Viewport) {
     let t = p.t;
@@ -504,6 +989,7 @@ fn map_overlays(p: &mut Painter<impl RaylibDraw>, state: &MapState, view: &View,
         p.chip(vp.x as f32 + 14.0 * p.u, top, view.mode.label(), t.text);
         north(
             p,
+            view,
             vp.x as f32 + vp.width as f32 - 34.0 * p.u,
             top + 4.0 * p.u,
         );
@@ -966,17 +1452,17 @@ fn draw_picked(
     );
 }
 
-/// The goal: a green ring with a light edge and a light middle.
+/// The goal: a ring with a light edge and a light middle.
 fn goal_marker(p: &mut Painter<impl RaylibDraw>, at: Vector2) {
     let (edge, goal) = (p.t.marker_edge.rl(), p.t.goal.rl());
-    let r = 13.0 * p.u;
+    let r = 10.0 * p.u;
     p.d.draw_circle_v(at, r + 3.0 * p.u, edge);
     p.d.draw_circle_v(at, r, goal);
     p.d.draw_circle_v(at, r * 0.38, edge);
 }
 
-/// The car: its outline to scale, with an arrow; or, when that would be tiny, an arrow
-/// of a fixed size. Grey when its position is old.
+/// The car, in a soft halo: its outline to scale, with an arrow; or, when that would be
+/// tiny, an arrow of a fixed size. Grey when its position is old.
 fn car_marker(
     p: &mut Painter<impl RaylibDraw>,
     view: &View,
@@ -989,34 +1475,46 @@ fn car_marker(
     let body = if fresh { p.t.car_body } else { p.t.dim };
     let at = |q: Point| screen(view, q, vp);
     let length_px = (shape.length * view.scale.0) as f32;
-    if length_px >= CAR_MIN_PX {
+    let centre = at(shape.centre(pose));
+    let to_scale = length_px >= CAR_TO_SCALE_PX * p.u;
+    let reach = if to_scale {
+        length_px * 0.85
+    } else {
+        26.0 * p.u
+    };
+    let halo = p.t.text;
+    p.d.draw_circle_v(centre, reach, halo.alpha(34).rl());
+    p.d.draw_ring(
+        centre,
+        reach - 1.5 * p.u,
+        reach,
+        0.0,
+        360.0,
+        64,
+        halo.alpha(120).rl(),
+    );
+    if to_scale {
         let o = shape.outline(pose).map(at);
         fill_quad(p, o, body);
         for i in 0..4 {
-            p.d.draw_line_ex(o[i], o[(i + 1) % 4], 2.0 * p.u, edge.rl());
+            p.d.draw_line_ex(o[i], o[(i + 1) % 4], 2.5 * p.u, edge.rl());
+            p.d.draw_circle_v(o[i], 1.25 * p.u, edge.rl());
         }
         let a = shape.arrow(pose).map(at);
         fill_triangle(p, a, edge);
     } else {
-        // A fixed arrow, CAR_MIN_PX long, at the car's middle.
-        let centre = at(shape.centre(pose));
+        // A fixed arrow, a compass needle's shape, at the car's middle.
         let (s, c) = (pose.yaw as f32).sin_cos();
         let (fwd, left) = (Vector2::new(c, -s), Vector2::new(-s, -c));
-        let len = CAR_MIN_PX * p.u;
-        let tip = centre + fwd * (len * 0.6);
-        let back_l = centre - fwd * (len * 0.4) + left * (len * 0.4);
-        let back_r = centre - fwd * (len * 0.4) - left * (len * 0.4);
-        let edge_px = 3.0 * p.u;
-        fill_triangle(
-            p,
-            [
-                tip + fwd * edge_px,
-                back_l + (left - fwd) * edge_px,
-                back_r - (left + fwd) * edge_px,
-            ],
-            edge,
-        );
-        fill_triangle(p, [tip, back_l, back_r], body);
+        for (grow, colour) in [(1.0, edge), (0.66, body)] {
+            let r = 18.0 * p.u * grow;
+            let tip = centre + fwd * r;
+            let notch = centre - fwd * (r * 0.4);
+            let back_l = centre - fwd * (r * 0.85) + left * (r * 0.8);
+            let back_r = centre - fwd * (r * 0.85) - left * (r * 0.8);
+            fill_triangle(p, [tip, back_l, notch], colour);
+            fill_triangle(p, [tip, notch, back_r], colour);
+        }
     }
 }
 
@@ -1079,22 +1577,24 @@ fn fill_quad(p: &mut Painter<impl RaylibDraw>, [a, b, c, d]: [Vector2; 4], colou
     fill_triangle(p, [a, c, d], colour);
 }
 
-/// North is always up: a small arrow and an N, top right.
-fn north(p: &mut Painter<impl RaylibDraw>, x: f32, y: f32) {
+/// Which way north is on the screen: a small arrow and an N, top right.
+fn north(p: &mut Painter<impl RaylibDraw>, view: &View, x: f32, y: f32) {
     let r = 20.0 * p.u;
     let t = p.t;
     p.frosted(Rectangle::new(x - r, y, 2.0 * r, 2.0 * r), r, t.overlay);
-    let tip = Vector2::new(x, y + 5.0 * p.u);
-    fill_triangle(
-        p,
-        [
-            tip,
-            Vector2::new(x - 6.0 * p.u, y + 16.0 * p.u),
-            Vector2::new(x + 6.0 * p.u, y + 16.0 * p.u),
-        ],
-        t.text,
-    );
-    p.centred(x, y + 17.0 * p.u, 18.0, "N", t.text);
+    let up = view.tilt.project(Point::new(0.0, 1.0));
+    let up = Vector2::new(up.x as f32, up.y as f32).normalize();
+    let side = Vector2::new(-up.y, up.x);
+    let middle = Vector2::new(x, y + r);
+    let base = middle + up * (6.0 * p.u);
+    let arrow = [
+        middle + up * (16.0 * p.u),
+        base - side * (6.0 * p.u),
+        base + side * (6.0 * p.u),
+    ];
+    fill_triangle(p, arrow, t.text);
+    let letter = middle - up * (5.0 * p.u);
+    p.centred(letter.x, letter.y - 9.0 * p.u, 18.0, "N", t.text);
 }
 
 /// A bar of a round number of metres, bottom left.
@@ -1324,53 +1824,28 @@ fn panel(
     );
     y += h + m;
 
-    // TOPICS: what's been heard.
+    // HEARD: what the map needs, in plain words; the topics' names are on the debug page.
     let keys_h = KEYS_H * u;
     let button_h = if hardware { HARDWARE_H * u + m } else { 0.0 };
-    let row_h = 32.0 * u;
-    let wanted = 44.0 * u + Topic::ALL.len() as f32 * row_h + 8.0 * u;
+    let row_h = 34.0 * u;
+    let wanted = 48.0 * u + HEARD.len() as f32 * row_h;
     let h = (r.y + r.height - m - keys_h - m - button_h - y).clamp(60.0 * u, wanted);
-    p.card(x, y, w, h, "TOPICS");
+    p.card(x, y, w, h, "HEARD");
     let rows = ((h - 44.0 * u) / row_h).floor().max(0.0) as usize;
-    for (i, topic) in Topic::ALL.into_iter().take(rows).enumerate() {
+    for (i, (topic, name)) in HEARD.into_iter().take(rows).enumerate() {
         let ty = y + 42.0 * u + i as f32 * row_h;
         let health = state.health(topic, now);
-        let status = match (topic, health) {
-            // Latched or sent once: when it came means little; that it came, a lot.
-            (Topic::Map | Topic::Goal | Topic::Source | Topic::StreetRoute, Health::Ok(_)) => {
-                "HEARD".to_owned()
+        let (status, colour) = match health {
+            Health::Ok(_) => ("OK".to_owned(), t.good),
+            Health::Stale(_) => (format::health(health), t.warn),
+            // No plan is normal; so is no sensor watchdog (the turtle runs none).
+            Health::Never if matches!(topic, Topic::Plan | Topic::Watchdog) => {
+                ("--".to_owned(), t.dim)
             }
-            _ => format::health(health),
+            Health::Never => ("NEVER".to_owned(), t.bad),
         };
-        let colour = match health {
-            Health::Ok(_) => t.good,
-            Health::Stale(_) => t.warn,
-            // No goal and no plan is normal; nothing announcing the source is too, and no
-            // sensor watchdog (the turtle runs none).
-            Health::Never
-                if matches!(
-                    topic,
-                    Topic::Plan
-                        | Topic::Goal
-                        | Topic::Source
-                        | Topic::Watchdog
-                        | Topic::StreetRoute
-                ) =>
-            {
-                t.dim
-            }
-            Health::Never => t.bad,
-        };
-        let sw = p.width(&status, 18.0);
-        p.text(inner + inner_w - sw, ty, 18.0, &status, colour);
-        p.fitted(
-            inner,
-            ty,
-            18.0,
-            inner_w - sw - 12.0 * u,
-            state.config.topic(topic),
-            t.text,
-        );
+        p.text(inner, ty, 20.0, name, t.text);
+        p.right(inner + inner_w, ty, 20.0, &status, colour);
     }
 
     // The HARDWARE PAGE button (F2 too): the hardware panel, on this screen.
@@ -1389,41 +1864,17 @@ fn panel(
     }
 
     // The keys, and where the data comes from: at the bottom.
-    let y = (r.y + r.height - m - keys_h).max(y + h + m);
+    let y = r.y + r.height - m - keys_h;
     p.card(x, y, w, keys_h, "KEYS");
-    p.fitted(
-        inner,
-        y + 38.0 * u,
-        17.0,
-        inner_w,
-        "F  follow the car / whole map",
-        t.caption,
-    );
-    p.fitted(
-        inner,
-        y + 64.0 * u,
-        17.0,
-        inner_w,
-        "wheel, + -  zoom    drag  move",
-        t.caption,
-    );
-    p.fitted(
-        inner,
-        y + 90.0 * u,
-        17.0,
-        inner_w,
-        "S  streets on / off",
-        t.caption,
-    );
-    p.fitted(
-        inner,
-        y + 116.0 * u,
-        17.0,
-        inner_w,
-        "/ or tap the box  search",
-        t.caption,
-    );
-    p.right(x + w - 16.0 * u, y + 10.0 * u, 18.0, source, t.caption);
+    for (i, row) in KEYS.into_iter().enumerate() {
+        let ty = y + (38.0 + 25.0 * i as f32) * u;
+        for (j, (key, does)) in row.into_iter().enumerate() {
+            let kx = inner + j as f32 * (inner_w * 0.5);
+            p.text(kx, ty, 17.0, key, t.text);
+            p.text(kx + 26.0 * u, ty, 17.0, does, t.caption);
+        }
+    }
+    p.right(x + w - 16.0 * u, y + 10.0 * u, 16.0, source, t.caption);
 }
 
 /// "42 m", "1.2 km".

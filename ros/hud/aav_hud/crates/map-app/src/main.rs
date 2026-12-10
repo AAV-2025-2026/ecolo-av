@@ -26,7 +26,7 @@
 //! Parameters  the topics above, stale_after, plan_stale_after (s), final_approach (m),
 //!             plan_kept_for (s), arrive_within (m),
 //!             street_map (the offline street map's file), places (the place database),
-//!             theme (initial_d, mocha, latte, calm), blur (frosted glass over the map),
+//!             theme (campus, initial_d, mocha, latte, calm), blur (frosted glass over the map),
 //!             car_marker (outline, robot: the little robot)
 //!
 //! Under Nav2's map: OpenStreetMap's streets, from an offline file (streets.rs), placed
@@ -61,9 +61,10 @@
 //!            [--whole-map] [--config FILE] [--vehicle FILE]
 //!            [--navsat FILE] [--streets FILE] [--places FILE] [--zoom PX_PER_M]
 //!            [--search TEXT [--pick N]] [--keyboard] [--send-goal TEXT] [--screenshot FILE [--screenshot-after S]]
-//!            [--bench SECONDS] [--robot-now] [--debug-page]
+//!            [--flat] [--demo-campus ring|tower] [--bench SECONDS] [--robot-now] [--debug-page]
 //!            [--hardware-page] [--hardware-tab TAB] [--no-hardware] [--ros-args ...]
 
+mod card;
 mod demo;
 mod frost;
 #[cfg(feature = "ros")]
@@ -89,7 +90,7 @@ use map_core::{
     keyboard::Press,
     places::Places,
     state::MapState,
-    view::{PixelsPerMetre, ScreenPoint, View},
+    view::{PixelsPerMetre, ScreenPoint, Tilt, View},
 };
 use raylib::prelude::*;
 
@@ -100,10 +101,10 @@ use panel_app::{
 use panel_core::{config::PanelConfig, vehicle::Vehicle};
 
 use crate::{
-    demo::Demo,
+    demo::{Demo, Trip},
     search::Search,
     source::DataSource,
-    streets::StreetMap,
+    streets::{Files, StreetMap},
     ui::{Layout, SearchLayout, Ui},
 };
 
@@ -112,12 +113,16 @@ usage: map [--demo [--demo-real]] [--fullscreen] [--monitor NAME|N] [--list-moni
            [--whole-map] [--config FILE] [--vehicle FILE]
            [--navsat FILE] [--streets FILE] [--places FILE] [--zoom PX_PER_M]
            [--search TEXT [--pick N]] [--keyboard] [--send-goal TEXT] [--screenshot FILE [--screenshot-after S]]
-           [--bench SECONDS] [--robot-now] [--debug-page]
+           [--flat] [--demo-campus ring|tower] [--bench SECONDS] [--robot-now] [--debug-page]
            [--hardware-page] [--hardware-tab TAB] [--no-hardware] [--ros-args ...]
 
   --demo             pretend data: no ROS, no car
   --demo-real        with --demo: the pretend car says REAL, so the HARDWARE page
                      only watches, as on the car's dash screen
+  --demo-campus TRIP with --demo: the pretend car drives round the campus: ring (out on
+                     University Drive, back on Campus Avenue) or tower (Library Road,
+                     starting behind Dunton Tower)
+  --flat             start with the map in 2D, from straight above (V switches)
   --fullscreen       fill the screen (F11 switches too)
   --monitor NAME|N   open on this monitor: its name exactly (HDMI-2, as xrandr says) or
                      its number (0 = the first). Not there: an error that lists them
@@ -151,8 +156,8 @@ usage: map [--demo [--demo-real]] [--fullscreen] [--monitor NAME|N] [--list-moni
   --ros-args ...     passed to ROS, e.g. --ros-args -p plan_topic:=/plan
 
 keys: / search for a place (Esc closes; Up Down and Enter pick; Enter: DRIVE HERE, then
-      CONFIRM), F follow the car / whole map, S streets on / off, + - or the wheel zoom,
-      drag to move, D the debug page, F2 the HARDWARE page (its own keys: hw_panel --help),
+      CONFIRM), F follow the car / whole map, V the map in 2D / 2.5D, S streets on / off,
+      + - or the wheel zoom, drag to move, D the debug page, F2 the HARDWARE page (its own keys: hw_panel --help),
       F11 full screen
 touch: tap the search box for the on-screen keyboard; tap a result, DRIVE HERE, CONFIRM;
        HARDWARE PAGE, and MAP to come back";
@@ -172,6 +177,10 @@ struct Options {
     demo: bool,
     /// The demo's car announces REAL: the dash screen's watch-only page.
     demo_real: bool,
+    /// The demo drives round the campus, not the pretend lot.
+    demo_campus: Option<Trip>,
+    /// Start in 2D.
+    flat: bool,
     fullscreen: bool,
     monitor: Option<Monitor>,
     list_monitors: bool,
@@ -214,6 +223,8 @@ impl Options {
                 "--ros-args" => break,
                 "--demo" => opts.demo = true,
                 "--demo-real" => opts.demo_real = true,
+                "--flat" => opts.flat = true,
+                "--demo-campus" => opts.demo_campus = Some(value("--demo-campus")?.parse()?),
                 "--fullscreen" => opts.fullscreen = true,
                 "--list-monitors" => opts.list_monitors = true,
                 "--monitor" => opts.monitor = Some(value("--monitor")?.parse()?),
@@ -288,6 +299,9 @@ impl Options {
         if opts.demo_real && !opts.demo {
             bail!("--demo-real needs --demo: it is for the pretend car only");
         }
+        if opts.demo_campus.is_some() && !opts.demo {
+            bail!("--demo-campus needs --demo: it is for the pretend car only");
+        }
         if opts.pick.is_some() && opts.search.is_none() {
             bail!("--pick needs --search");
         }
@@ -342,8 +356,12 @@ fn main() -> Result<()> {
     if opts.robot_now {
         config.car_marker = map_core::robot::CarMarker::Robot;
     }
-    let street_file = data_file(opts.streets.as_deref(), &config.street_map);
-    let streets = StreetMap::open(&street_file, datum);
+    let files = Files {
+        streets: data_file(opts.streets.as_deref(), &config.street_map),
+        lanes: data_file(None, &config.campus_lanes),
+        osm: data_file(None, &config.campus_osm),
+    };
+    let streets = StreetMap::open(files, datum, config.theme.theme().illustrated);
     let places_file = data_file(opts.places.as_deref(), &config.places);
     let places = Places::open(&places_file).map_err(|e| e.to_string());
     if let Err(why) = &places {
@@ -408,7 +426,12 @@ fn open_source(
     config: MapConfig,
 ) -> Result<(Box<dyn DataSource>, MapConfig)> {
     if opts.demo {
-        return Ok((Box::new(Demo::new(Instant::now())), config));
+        let now = Instant::now();
+        let demo = match opts.demo_campus {
+            Some(trip) => Demo::campus(now, trip),
+            None => Demo::new(now),
+        };
+        return Ok((Box::new(demo), config));
     }
     #[cfg(feature = "ros")]
     {
@@ -481,6 +504,9 @@ fn run(
     let mut hardware_stopped = false;
     let mut state = MapState::new(config);
     let mut view = View::default();
+    if ui.raises() && !opts.flat {
+        view.tilt = Tilt::RAISED;
+    }
     if opts.whole_map {
         view.toggle_follow();
     }
@@ -588,7 +614,12 @@ fn run(
             let keyboard = keyboard_on.then(|| layout.keyboard());
             let on_keyboard = keyboard.as_ref().filter(|kb| kb.contains(mouse));
             let boxes = SearchLayout::new(&layout, &search.finder, keyboard.as_ref());
-            let over_search = boxes.contains(mouse) || on_keyboard.is_some();
+            let tilt_buttons = layout.tilt_buttons();
+            let on_tilt = ui.raises()
+                && tilt_buttons
+                    .iter()
+                    .any(|r| r.check_collision_point_rec(rl.get_mouse_position()));
+            let over_search = boxes.contains(mouse) || on_keyboard.is_some() || on_tilt;
             if rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT) && !debug_page {
                 if let Some(kb) = on_keyboard {
                     // A tap on a key (between keys: nothing, and not the map either).
@@ -635,6 +666,15 @@ fn run(
             if map_keys && rl.is_key_pressed(KeyboardKey::KEY_F) {
                 view.toggle_follow();
             }
+            let tapped_tilt = rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT)
+                && !debug_page
+                && tilt_buttons
+                    .iter()
+                    .position(|r| r.check_collision_point_rec(rl.get_mouse_position()))
+                    .is_some_and(|i| (i == 1) != view.tilt.is_raised());
+            if ui.raises() && (tapped_tilt || map_keys && rl.is_key_pressed(KeyboardKey::KEY_V)) {
+                view.toggle_tilt();
+            }
             if map_keys && rl.is_key_pressed(KeyboardKey::KEY_S) {
                 streets.shown = !streets.shown;
             }
@@ -680,7 +720,7 @@ fn run(
                 .as_ref()
                 .filter(|_| rl.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT))
                 .and_then(|kb| kb.key_at(mouse));
-            ui.prepare(&mut rl, &thread);
+            ui.prepare(&mut rl, &thread, &mut streets, &tiles);
             let mut d = rl.begin_drawing(&thread);
             ui.draw(
                 &mut d,

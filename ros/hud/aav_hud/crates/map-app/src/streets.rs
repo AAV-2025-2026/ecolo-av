@@ -3,8 +3,9 @@
 //!
 //! A thread reads the file and decodes tiles (map-core's `streets`), the ones the view
 //! wants, the middle first; the window draws what's ready, a frame at a time, so the
-//! map never waits for a tile. Drawing is raylib's rlgl: one transform from map metres
-//! to the screen, and every triangle of one colour in one batch.
+//! map never waits for a tile. With an illustrated theme the thread also builds each
+//! tile's shapes for the graphics card (map-core's `mesh`; card.rs draws them). [`draw`]
+//! is the flat map: for the other themes, and for a card that refuses card.rs's program.
 
 use std::{
     collections::VecDeque,
@@ -18,14 +19,19 @@ use std::{
 };
 
 use hud_app::paint::ToColor;
-use hud_core::theme::StreetColours;
+use hud_core::theme::{Illustrated, Rgba, StreetColours};
 use map_core::{
+    campus::{Campus, LaneMap},
     earth::Datum,
+    hide::Eye,
+    labels::{self, Clear, Rules},
+    mesh::{self, TileMesh},
     pmtiles::Archive,
-    streets::{self, Area, LineKind, RoadClass, TileShapes},
+    streets::{self, Area, Extent, LineKind, RoadClass, TileShapes},
+    stroke::{stroke, Pen},
     tilecache::TileCache,
     tiles::{self, TileId},
-    view::{View, Viewport},
+    view::{PixelsPerMetre, ScreenPoint, View, Viewport},
 };
 use raylib::prelude::*;
 
@@ -44,7 +50,43 @@ pub enum Status {
 enum News {
     Opened,
     Failed(String),
-    Tile(TileId, Option<TileShapes>),
+    /// Carleton: what is known of it, and its own shapes to draw.
+    Campus(Arc<Campus>, Option<TileMesh>),
+    Tile(TileId, Option<Tile>),
+}
+
+/// One tile: its shapes, and what the graphics card gets, until it has it.
+pub struct Tile {
+    pub shapes: TileShapes,
+    /// How tall each of its buildings is drawn, metres.
+    pub heights: Vec<f32>,
+    mesh: Mutex<Option<TileMesh>>,
+}
+
+impl Tile {
+    fn new(shapes: TileShapes, mesh: Option<TileMesh>) -> Self {
+        let heights = mesh.as_ref().map_or(Vec::new(), |m| m.heights.clone());
+        Self {
+            shapes,
+            heights,
+            mesh: Mutex::new(mesh),
+        }
+    }
+
+    /// The triangles for the graphics card: once, then they are gone from here.
+    pub fn take_mesh(&self) -> Option<TileMesh> {
+        self.mesh.lock().ok()?.take()
+    }
+}
+
+/// The files the street map is read from.
+pub struct Files {
+    /// The street map (PMTiles).
+    pub streets: PathBuf,
+    /// The lane map's `lanes.yaml`; its `place.yaml` is beside it.
+    pub lanes: PathBuf,
+    /// OpenStreetMap's export of the campus.
+    pub osm: PathBuf,
 }
 
 /// The loader's queue: the tiles wanted, a bell to wake it, and whether the window
@@ -62,38 +104,50 @@ pub struct StreetMap {
     pub status: Status,
     /// S turns it off and on.
     pub shown: bool,
-    cache: TileCache,
+    /// Carleton, once read.
+    campus: Arc<Campus>,
+    /// Its shapes, until the graphics card has them.
+    campus_mesh: Option<TileMesh>,
+    cache: TileCache<Tile>,
     queue: Arc<Queue>,
     news: Option<Receiver<News>>,
 }
 
 impl StreetMap {
-    /// Starts reading `file` on its own thread. A missing file is no error: the window
-    /// shows a hint and runs without streets.
-    pub fn open(file: &Path, datum: Datum) -> Self {
+    /// Starts reading `files` on its own thread, for an illustrated map in `look`'s
+    /// colours, or a flat one. A missing file is no error: the window shows a hint and
+    /// runs without streets.
+    pub fn open(files: Files, datum: Datum, look: Option<Illustrated>) -> Self {
+        let file = files.streets.clone();
         let mut map = Self {
             datum,
             status: Status::Loading,
             shown: true,
-            cache: TileCache::default(),
+            campus: Arc::default(),
+            campus_mesh: None,
+            cache: TileCache::keeping(KEPT_TILES),
             queue: Arc::new(Queue::default()),
             news: None,
         };
         if !file.is_file() {
-            map.status = Status::Missing(file.to_path_buf());
+            map.status = Status::Missing(file);
             return map;
         }
         let (tx, rx) = mpsc::channel();
         let queue = Arc::clone(&map.queue);
-        let file = file.to_path_buf();
         let spawned = thread::Builder::new()
             .name("street-tiles".into())
-            .spawn(move || load(&file, datum, &queue, &tx));
+            .spawn(move || load(&files, datum, look.as_ref(), &queue, &tx));
         match spawned {
             Ok(_) => map.news = Some(rx),
             Err(e) => map.status = Status::Failed(format!("no loader thread: {e}")),
         }
         map
+    }
+
+    /// Carleton's shapes for the graphics card, the first time they are there.
+    pub fn take_campus_mesh(&mut self) -> Option<TileMesh> {
+        self.campus_mesh.take()
     }
 
     /// Whether streets are drawn this frame.
@@ -103,20 +157,27 @@ impl StreetMap {
 
     /// Each frame: takes in decoded tiles, asks for the ones this view needs, and gives
     /// back the tiles to draw.
-    pub fn frame(&mut self, view: &View, vp: &Viewport) -> Vec<Arc<TileShapes>> {
+    pub fn frame(&mut self, view: &View, vp: &Viewport) -> Vec<Arc<Tile>> {
         if let Some(rx) = &self.news {
             for news in rx.try_iter() {
                 match news {
                     News::Opened => self.status = Status::Ready,
                     News::Failed(why) => self.status = Status::Failed(why),
-                    News::Tile(id, shapes) => self.cache.insert(id, shapes),
+                    News::Campus(campus, mesh) => {
+                        self.campus = campus;
+                        self.campus_mesh = mesh;
+                    }
+                    News::Tile(id, tile) => self.cache.insert(id, tile),
                 }
             }
         }
         if !self.visible() {
             return Vec::new();
         }
-        let z = tiles::zoom_for(view.scale, self.datum.origin.lat);
+        // Close tiles only when their houses are worth drawing: from a slant the view
+        // holds more of them.
+        let scale = PixelsPerMetre(view.scale.0 * view.tilt.squash);
+        let z = tiles::zoom_for(scale, self.datum.origin.lat);
         let wanted = tiles::covering(&self.datum, view.visible(vp), z);
         let Ok(mut queue) = self.queue.ids.lock() else {
             return Vec::new();
@@ -139,9 +200,33 @@ impl Drop for StreetMap {
     }
 }
 
+/// Decoded tiles kept at most: one full of houses is a few megabytes on the card.
+const KEPT_TILES: usize = 64;
+
+/// Reads what is known of the campus. What isn't there is left out.
+fn read_campus(files: &Files, datum: &Datum) -> Campus {
+    let mut campus = Campus::built_in()
+        .inspect_err(|e| eprintln!("map: {e}"))
+        .unwrap_or_default();
+    let place = files.lanes.with_file_name("place.yaml");
+    if let (Ok(lanes), Ok(place)) = (
+        std::fs::read_to_string(&files.lanes),
+        std::fs::read_to_string(place),
+    ) {
+        campus.lanes = LaneMap::from_yaml(&lanes, &place)
+            .inspect_err(|e| eprintln!("map: {}: {e}", files.lanes.display()))
+            .ok();
+    }
+    if let Ok(osm) = std::fs::read_to_string(&files.osm) {
+        campus.add_osm(&osm, datum);
+    }
+    campus
+}
+
 /// The loader thread: opens the file, then decodes tiles from the queue until the
 /// window closes.
-fn load(file: &Path, datum: Datum, queue: &Queue, tx: &Sender<News>) {
+fn load(files: &Files, datum: Datum, look: Option<&Illustrated>, queue: &Queue, tx: &Sender<News>) {
+    let file: &Path = &files.streets;
     let archive = match std::fs::read(file)
         .map_err(|e| e.to_string())
         .and_then(|bytes| Archive::new(bytes).map_err(|e| e.to_string()))
@@ -152,7 +237,10 @@ fn load(file: &Path, datum: Datum, queue: &Queue, tx: &Sender<News>) {
             return;
         }
     };
-    if tx.send(News::Opened).is_err() {
+    let campus = Arc::new(read_campus(files, &datum));
+    let drawn = look.map(|look| mesh::campus(&campus, look));
+    if tx.send(News::Campus(Arc::clone(&campus), drawn)).is_err() || tx.send(News::Opened).is_err()
+    {
         return;
     }
     loop {
@@ -174,31 +262,34 @@ fn load(file: &Path, datum: Datum, queue: &Queue, tx: &Sender<News>) {
             }
         };
         // Not in the file (outside the extract) or broken: drawn as nothing.
-        let shapes = archive
+        let tile = archive
             .tile(id)
             .ok()
             .flatten()
-            .and_then(|mvt| streets::decode(id, mvt, &datum).ok());
-        if tx.send(News::Tile(id, shapes)).is_err() {
+            .and_then(|mvt| streets::decode(id, mvt, &datum).ok())
+            .map(|shapes| {
+                let mesh = look.map(|look| mesh::tile(&shapes, look, &campus));
+                Tile::new(shapes, mesh)
+            });
+        if tx.send(News::Tile(id, tile)).is_err() {
             return;
         }
     }
 }
 
-// The street map's colours come from the theme (hud_core::theme): quiet, so Nav2's map,
-// the plan and the car stay the brightest things on the screen.
+// The street map's colours come from the theme (hud_core::theme): greys, so the plan and
+// the car are the strongest things on the screen.
 
-fn area_colour(s: &StreetColours, a: Area) -> Color {
+fn area_colour(s: &StreetColours, a: Area) -> Rgba {
     match a {
-        Area::Green => s.green,
+        Area::Green | Area::Wood | Area::Pitch => s.green,
         Area::Campus => s.campus,
         Area::Water => s.water,
         Area::Building => s.building,
     }
-    .rl()
 }
 
-fn road_colour(s: &StreetColours, c: RoadClass) -> Color {
+fn road_colour(s: &StreetColours, c: RoadClass) -> Rgba {
     match c {
         RoadClass::Path => s.path,
         RoadClass::Rail => s.rail,
@@ -208,32 +299,41 @@ fn road_colour(s: &StreetColours, c: RoadClass) -> Color {
         RoadClass::Major => s.major,
         RoadClass::Highway => s.highway,
     }
-    .rl()
 }
 
-/// A road's width on the screen: its real width, but never thinner than this.
-fn min_px(c: RoadClass) -> f32 {
-    match c {
-        RoadClass::Path | RoadClass::Rail | RoadClass::Service => 1.0,
-        RoadClass::Minor => 1.4,
-        RoadClass::Medium => 1.8,
-        RoadClass::Major => 2.4,
-        RoadClass::Highway => 3.0,
+/// How much of a thing shows: none at the scale `from` or farther out, all of it at
+/// `full` (px per metre), so it fades in instead of popping up.
+fn fade(k: f32, from: f32, full: f32) -> f32 {
+    ((k - from) / (full - from)).clamp(0.0, 1.0)
+}
+
+/// How much of a road class shows at this scale: the small ones only when close.
+fn road_fade(c: RoadClass, k: f32) -> f32 {
+    match c.shows_from() {
+        0.0 => 1.0,
+        from => fade(k, from, 2.2 * from),
     }
 }
 
-/// Names are written only this close in (px per metre): about 1.5 km across the window.
-const LABELS_FROM: f64 = 0.8;
+/// How much each kind of area shows. Far out, houses are only noise.
+fn area_fade(a: Area, k: f32) -> f32 {
+    match a {
+        Area::Building => fade(k, 0.15, 0.6),
+        _ => 1.0,
+    }
+}
 
-/// Draws the tiles: the areas, then the roads (casings under the major ones), then the
-/// names, in the theme's `colours`. `u` is the window's scale (1 at 1600 x 900).
-#[allow(clippy::too_many_arguments)]
-pub fn draw<D: RaylibDraw>(
-    d: &mut D,
+/// A colour see-through by `shown` (0 to 1).
+fn faded(c: Rgba, shown: f32) -> Color {
+    c.alpha((f32::from(c.a) * shown) as u8).rl()
+}
+
+/// Draws the tiles: the areas, then every road's edge, then every road (so crossings
+/// are clean), in the theme's `colours`. `u` is the window's scale (1 at 1600 x 900).
+pub fn draw(
+    d: &mut impl RaylibDraw,
     colours: &StreetColours,
-    font: &impl AsRef<raylib::ffi::Font>,
-    measure: impl Fn(&str, f32) -> f32,
-    tiles: &[Arc<TileShapes>],
+    tiles: &[Arc<Tile>],
     view: &View,
     vp: &Viewport,
     u: f32,
@@ -249,173 +349,201 @@ pub fn draw<D: RaylibDraw>(
         return;
     }
     let k = view.scale.0 as f32;
-    let c = vp.centre();
+    let seen = view.visible(vp);
+    let seen = Extent {
+        min: [seen.min.x as f32, seen.min.y as f32],
+        max: [seen.max.x as f32, seen.max.y as f32],
+    };
     // Map metres to pixels: x right, y down (north up). Triangles from the two flips
     // wind both ways, so culling is off while the streets draw.
     d.rl_disable_backface_culling();
     {
         let mut m = d.rl_push_matrix();
-        m.rl_translatef(c.x as f32, c.y as f32, 0.0);
-        m.rl_scalef(k, -k, 1.0);
-        m.rl_translatef(-view.centre.x as f32, -view.centre.y as f32, 0.0);
+        crate::ui::on_the_ground(&mut *m, view, vp);
         for area in Area::ALL {
-            m.rl_draw(DrawMode::Triangles, |v| {
-                v.color4ub(area_colour(colours, area));
-                for t in tiles {
-                    for p in t.triangles(area) {
-                        v.vertex2f(p[0], p[1]);
-                    }
-                }
-            });
+            let shown = area_fade(area, k);
+            if shown > 0.0 {
+                let colour = faded(area_colour(colours, area), shown);
+                areas(&mut *m, tiles, area, &seen, colour);
+            }
         }
-        // Waterways, then each road class from the least: one batch per colour.
-        let width = |px: f32| px / k;
-        lines(
-            &mut *m,
-            tiles,
-            LineKind::Waterway,
-            width(1.5),
-            colours.waterway.rl(),
-        );
-        for class in [RoadClass::Major, RoadClass::Highway] {
-            let w = (class.width_m() as f32 * k).max(min_px(class)) + 2.0;
-            lines(
-                &mut *m,
-                tiles,
-                LineKind::Road(class),
-                width(w),
-                colours.casing.rl(),
-            );
+        let mut line = |kind, px: f32, half_px: f32, colour| {
+            let pen = Pen::new(px, k);
+            let half = Pen::new(half_px, k);
+            lines(&mut *m, tiles, kind, pen, half, &seen, colour);
+        };
+        line(LineKind::Waterway, 1.6 * u, 1.6 * u, colours.waterway.rl());
+        // Close up a road is wide: it turns from a bright line into dark asphalt
+        // between two light kerbs.
+        let near = fade(k, 1.0, 6.0);
+        let widths = |class: RoadClass| {
+            let px = class.width_m() as f32 * k;
+            let least = class.least_px() * u;
+            (px.max(least), (px * RoadClass::ONE_WAY).max(least))
+        };
+        let edge = (1.0 + 0.5 * near) * u;
+        let edge_colour = colours.casing.mix(colours.kerb, percent(near));
+        for class in RoadClass::ALL {
+            let shown = road_fade(class, k);
+            if shown < 1.0 || matches!(class, RoadClass::Path | RoadClass::Rail) {
+                continue;
+            }
+            let (both, one) = widths(class);
+            let (both, one) = (both + 2.0 * edge, one + 2.0 * edge);
+            line(LineKind::Road(class), both, one, edge_colour.rl());
         }
         for class in RoadClass::ALL {
-            let w = (class.width_m() as f32 * k).max(min_px(class))
-                * if class == RoadClass::Path { 0.5 } else { 1.0 };
-            lines(
-                &mut *m,
-                tiles,
+            let shown = road_fade(class, k);
+            if shown <= 0.0 {
+                continue;
+            }
+            let colour = road_colour(colours, class);
+            let (width, colour) = match class {
+                // Thin whatever the zoom: a path is a hint, not a road.
+                RoadClass::Path | RoadClass::Rail => {
+                    let w = (class.width_m() as f32 * k * 0.4).clamp(u, 2.0 * u);
+                    ((w, w), colour)
+                }
+                _ => {
+                    let dark = colour.mix(colours.asphalt, percent(0.85 * near));
+                    (widths(class), dark)
+                }
+            };
+            line(
                 LineKind::Road(class),
-                width(w.min(80.0)),
-                road_colour(colours, class),
+                width.0,
+                width.1,
+                faded(colour, shown),
             );
         }
     }
     d.rl_enable_backface_culling();
-    if view.scale.0 >= LABELS_FROM {
-        labels(d, colours, font, measure, tiles, view, vp, u);
+}
+
+/// 0 to 1 as 0 to 100.
+fn percent(k: f32) -> u8 {
+    (k * 100.0) as u8
+}
+
+/// Every triangle of one kind of area that may show.
+fn areas(d: &mut impl RaylibDraw, tiles: &[Arc<Tile>], area: Area, seen: &Extent, colour: Color) {
+    d.rl_draw(DrawMode::Triangles, |v| {
+        v.color4ub(colour);
+        for t in tiles
+            .iter()
+            .flat_map(|t| t.shapes.triangles(area).as_chunks::<3>().0)
+        {
+            if Extent::around(t).touches(seen) {
+                for p in t {
+                    v.vertex2f(p[0], p[1]);
+                }
+            }
+        }
+    });
+}
+
+/// Every line of one kind that may show, with `pen`, the one-way ones with `one_way`.
+fn lines(
+    d: &mut impl RaylibDraw,
+    tiles: &[Arc<Tile>],
+    kind: LineKind,
+    pen: Pen,
+    one_way: Pen,
+    seen: &Extent,
+    colour: Color,
+) {
+    let seen = seen.grown(pen.half_m);
+    d.rl_draw(DrawMode::Triangles, |v| {
+        v.color4ub(colour);
+        let wanted = tiles
+            .iter()
+            .flat_map(|t| &t.shapes.lines)
+            .filter(|l| l.kind == kind && l.bounds.touches(&seen));
+        for l in wanted {
+            let pen = if l.one_way { one_way } else { pen };
+            stroke(&l.points, pen, |p| v.vertex2f(p[0], p[1]));
+        }
+    });
+}
+
+/// Whether a building covers a point of the screen.
+pub fn covered<'a>(
+    tiles: &'a [Arc<Tile>],
+    view: &'a View,
+    vp: &'a Viewport,
+) -> impl Fn([f32; 2]) -> bool + 'a {
+    let eye = Eye::new(view.tilt);
+    move |at| {
+        let p = view.to_map(ScreenPoint::new(at[0].into(), at[1].into()), vp);
+        let p = [p.x as f32, p.y as f32];
+        tiles.iter().any(|t| {
+            let mut solids = t.shapes.solids.iter().zip(&t.heights);
+            solids.any(|(solid, height)| eye.hides(solid, *height, p))
+        })
     }
 }
 
-/// Every line of one kind as quads, `w` wide (map metres), each segment stretched by
-/// half its width at both ends, so bends have no gaps.
-fn lines(
-    d: &mut impl RaylibDraw,
-    tiles: &[Arc<TileShapes>],
-    kind: LineKind,
-    w: f32,
-    colour: Color,
-) {
-    let h = w / 2.0;
-    d.rl_draw(DrawMode::Triangles, |v| {
-        v.color4ub(colour);
-        let segments = tiles
-            .iter()
-            .flat_map(|t| &t.lines)
-            .filter(|l| l.kind == kind)
-            .flat_map(|l| l.points.windows(2));
-        for s in segments {
-            let (a, b) = (s[0], s[1]);
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let len = dx.hypot(dy);
-            if len <= f32::EPSILON {
-                continue;
-            }
-            let (ux, uy) = (dx / len * h, dy / len * h);
-            // Along (ux, uy) and across (-uy, ux), each half the width.
-            let p = [
-                [a[0] - ux - uy, a[1] - uy + ux],
-                [a[0] - ux + uy, a[1] - uy - ux],
-                [b[0] + ux + uy, b[1] + uy - ux],
-                [b[0] + ux - uy, b[1] + uy + ux],
-            ];
-            for i in [0, 1, 2, 0, 2, 3] {
-                v.vertex2f(p[i][0], p[i][1]);
-            }
-        }
-    });
-}
-
-/// Street names, along their streets, where they fit and don't crowd each other.
+/// The street names (map-core's `labels`): capitals in a thin halo. `clear`: what they
+/// must keep off (the car, the goal, the route); `route_px`: how wide the route is, to
+/// write beside it.
 #[allow(clippy::too_many_arguments)]
-fn labels(
+pub fn names(
     d: &mut impl RaylibDraw,
-    colours: &StreetColours,
+    (ink, halo): (Rgba, Rgba),
     font: &impl AsRef<raylib::ffi::Font>,
     measure: impl Fn(&str, f32) -> f32,
-    tiles: &[Arc<TileShapes>],
+    tiles: &[Arc<Tile>],
     view: &View,
     vp: &Viewport,
+    clear: &[Clear],
+    route_px: f32,
     u: f32,
 ) {
-    let size = 15.0 * u;
-    let spacing = size / 20.0;
-    let mut placed: Vec<(Vector2, f32, &str)> = Vec::new();
-    let mut all: Vec<&streets::Label> = tiles.iter().flat_map(|t| &t.labels).collect();
-    // The most important streets get their names first.
-    all.sort_by(|a, b| {
-        b.class
-            .cmp(&a.class)
-            .then(b.length_m.total_cmp(&a.length_m))
-    });
-    for l in all {
-        let at = view.to_screen(
-            map_core::geom::Point::new(f64::from(l.at[0]), f64::from(l.at[1])),
-            vp,
-        );
-        let at = Vector2::new(at.x as f32, at.y as f32);
-        let inset = 20.0 * u;
-        if !(vp.x as f32 + inset..(vp.x + vp.width) as f32 - inset).contains(&at.x)
-            || !(vp.y as f32 + inset..(vp.y + vp.height) as f32 - inset).contains(&at.y)
-        {
-            continue;
-        }
-        let text_w = measure(&l.text, size);
-        if text_w > l.length_m * view.scale.0 as f32 * 0.9 {
-            continue;
-        }
-        // Not on top of another name, and the same name not again close by.
-        let r = text_w / 2.0;
-        let crowded = placed.iter().any(|&(p, pr, name)| {
-            let gap = (p - at).length();
-            gap < (pr + r) * 0.8 || (name == l.text && gap < 300.0 * u)
-        });
-        if crowded {
-            continue;
-        }
-        let origin = Vector2::new(text_w / 2.0, size / 2.0);
-        let rotation = -l.angle.to_degrees();
-        for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-            let halo = at + Vector2::new(dx, dy) * (1.5 * u);
+    let rules = Rules {
+        size: 15.0 * u,
+        gap: 8.0 * u,
+        repeat: 420.0 * u,
+        most: 14,
+        beside: route_px / 2.0,
+    };
+    // Not under the search box and the chips along the top, nor the bottom row.
+    let (top, bottom, side) = (
+        66.0 * f64::from(u),
+        62.0 * f64::from(u),
+        16.0 * f64::from(u),
+    );
+    let room = Viewport {
+        x: vp.x + side,
+        y: vp.y + top,
+        width: (vp.width - 2.0 * side).max(1.0),
+        height: (vp.height - top - bottom).max(1.0),
+    };
+    // The whole map's own viewport places the points; `room` only bounds the names.
+    let labels = tiles.iter().flat_map(|t| &t.shapes.labels);
+    let covered = covered(tiles, view, vp);
+    let wide = |text: &str| measure(&text.to_uppercase(), rules.size);
+    let placed = labels::place(labels, view, vp, &room, &rules, clear, wide, covered);
+    let spacing = rules.size / 20.0;
+    for name in placed {
+        let words = name.text.to_uppercase();
+        let at = Vector2::new(name.at[0], name.at[1]);
+        let origin = Vector2::new(name.width / 2.0, rules.size / 2.0);
+        let mut text = |at, colour: Rgba| {
             d.draw_text_pro(
                 font,
-                &l.text,
-                halo,
+                &words,
+                at,
                 origin,
-                rotation,
-                size,
+                name.turn,
+                rules.size,
                 spacing,
-                colours.label_halo.rl(),
+                colour.rl(),
             );
+        };
+        for i in 0..8 {
+            let (s, c) = (std::f32::consts::FRAC_PI_4 * i as f32).sin_cos();
+            text(at + Vector2::new(c, s) * (2.0 * u), halo);
         }
-        d.draw_text_pro(
-            font,
-            &l.text,
-            at,
-            origin,
-            rotation,
-            size,
-            spacing,
-            colours.label.rl(),
-        );
-        placed.push((at, r, &l.text));
+        text(at, ink);
     }
 }
