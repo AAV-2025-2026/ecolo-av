@@ -114,8 +114,15 @@ Already installed? Just the screens: `bash ~/aav-jazzy/aav/tools/car_screens_ins
 - **Boot to the desktop with no password** (auto-login) is a system setting, and needs an
   admin: on Ubuntu, Settings → Users → Automatic Login (or `/etc/gdm3/custom.conf`). Ask
   the team first: the 2025-26 setup may already do it.
-- The kit copies the map's two files (`maps/`) when they were downloaded on the Mac
-  before `pixi run car-kit`.
+- **The maps come with the kit**, if they are on the Mac when you run `pixi run car-kit`.
+  `pixi run car-day-check` says which are missing. A newer kit updates them.
+
+| File in `maps/` | Made by | Without it |
+|---|---|---|
+| `streets/ottawa.pmtiles` | `pixi run get street-map` | grass only |
+| `campus/lanes.yaml`, `campus/place.yaml` | `pixi run campus` | the street map's own roads, not at their real width |
+| `carla/carleton.osm` | `pixi run get carla-osm` | no parking lots, fewer real building heights |
+| `places/ottawa.db` | `pixi run get places` | no place search |
 
 ## Day to day
 

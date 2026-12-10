@@ -201,9 +201,10 @@ gets the flat map.
 
 > **Not tried on the car's Pi or its touchscreen yet** (10 Dec).
 >
-> **On the real car it can't go green yet.** `car.launch.py` doesn't start the behaviour
-> planner, so with the navigator driving the panel stays grey: "the road ahead: never
-> heard". RC and joystick driving show white, as they should.
+> **On the real car, green needs `behaviour:=true`** (`car.launch.py`, off by default, not
+> tried on the car: [car day A13](car-day.md#a13-sim-only-so-far), row 3b). Without it the
+> panel stays grey while the navigator drives: "the road ahead: never heard". RC and
+> joystick driving show white, as they should.
 
 **What the car is doing:** one look for the panel and the line on the road.
 
