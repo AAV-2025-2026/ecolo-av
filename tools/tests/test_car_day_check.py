@@ -91,6 +91,16 @@ def test_an_old_kit_says_what_is_old():
     assert line.fix == 'pixi run car-kit'
 
 
+def test_a_kit_without_the_campus_says_which_command_makes_it():
+    maps = [name for name in cdc.KIT_MAPS if name != 'carla/carleton.osm']
+    line = cdc.kit_line(KIT, HEAD, 'ef172a1478b0', ['rf-detr-nano.pth'], maps)
+    assert line.status == 'MISSING'
+    assert 'carla/carleton.osm' in line.detail and 'get carla-osm' in line.detail
+    # The kit's script copies the same files this check looks for.
+    kit = (Path(cdc.__file__).parent / 'car_kit.sh').read_text()
+    assert all(f'maps/{name}' in kit for name in cdc.KIT_MAPS)
+
+
 def test_no_kit():
     assert cdc.kit_line(None, HEAD, 'x', []).status == 'MISSING'
 

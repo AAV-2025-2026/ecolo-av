@@ -184,13 +184,16 @@ if [[ -d "$KIT/models" ]]; then
     fi
   done
 fi
-# The map window's offline street map and place database (maps/streets, maps/places).
+# What the HUD and the map window draw (maps/streets, places, campus, carla). A newer kit's
+# file replaces the old one: nobody edits these on the car.
 for m in "$KIT"/maps/*/*; do
   [[ -f "$m" ]] || continue
   rel=${m#"$KIT/"}
-  if [[ ! -e "$PREFIX/aav/$rel" ]]; then
+  if ! cmp -s "$m" "$PREFIX/aav/$rel"; then
     mkdir -p "$(dirname "$PREFIX/aav/$rel")"
-    cp "$m" "$PREFIX/aav/$rel"
+    # Beside it first: a stick pulled out half way leaves the old file whole.
+    cp "$m" "$PREFIX/aav/$rel.new"
+    mv "$PREFIX/aav/$rel.new" "$PREFIX/aav/$rel"
     echo "copied $rel"
   fi
 done

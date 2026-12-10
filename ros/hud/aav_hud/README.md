@@ -103,7 +103,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | pub | `estop_topic`: `/safety/estop` (only `true`) | std_msgs/Bool |
 | pub | `heartbeat_topic`: `/hud/heartbeat` (10 Hz while it draws) | std_msgs/UInt64 |
 
-Parameters `stale_after` (1.0 s): a quieter topic shows STALE; `theme` (`initial_d`, `mocha`, `latte`, `calm`; the campus face: `campus`, `campus_dark`); `face` (`classic`; `campus`: docs/hud.md, "The campus face").
+Parameters `stale_after` (1.0 s): a quieter topic shows STALE; `theme` (`initial_d`, `mocha`, `latte`, `calm`; the campus face: `campus`, `campus_dark`); `face` (`campus`, the default; `classic`, the gauge: docs/hud.md, "The campus face").
 
 ### Node `map` (topic names from `config/map.yaml`)
 
@@ -273,8 +273,8 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 | `pixi run map [fullscreen:=true] [monitor:=HDMI-1] [streets:=] [places:=] [hardware:=false]` | `map.launch.py`, with `vehicle.yaml`, `navsat.yaml` and `hw_panel.yaml` (the HARDWARE page's node) |
 | `map --demo --hardware-page` | the map window on its HARDWARE page (F2 flips), the panel's pretend car |
 | `map --demo --demo-real --hardware-page` | the same, the pretend car saying REAL: the page watch-only, as on the car's dash screen |
-| `cargo run -p hud-app --no-default-features -- --demo` | the HUD with pretend data, no ROS |
-| `cargo run --release -p hud-app --no-default-features -- --demo --face campus [--scene person] [--theme campus_dark] [--bench 6]` | the HUD's campus face with pretend data: the scenes `drive`, `person`, `estop`, `silent` |
+| `cargo run -p hud-app --no-default-features -- --demo` | the HUD with pretend data, no ROS; `--face classic`: the gauge |
+| `cargo run --release -p hud-app --no-default-features -- --demo [--scene person] [--theme campus_dark] [--bench 6]` | the HUD's campus face with pretend data: the scenes `drive`, `person`, `estop`, `silent` |
 | `cargo run -p map-app --no-default-features -- --demo [--bench 6]` | the map with pretend data; `--bench` prints the frame rate (the blur's test); `--demo-campus ring` or `tower`: the car on campus roads; `--flat`: 2D |
 | `map --demo --debug-page` | the map window's debug page (key D) with pretend drivers: the navigator, a person on the keyboard, the sensors lock, on a 30 s loop |
 | `pixi run debug-hud`; `pixi run demo --debug` | `debug_hud.launch.py` (passes `--vehicle` and `--own-box`, the car's own box from `vehicle.self_box`); `demo` plus the debug HUD |

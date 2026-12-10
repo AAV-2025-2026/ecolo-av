@@ -25,7 +25,7 @@ USAGE="usage: tools/car_screen.sh hud|map [--config FILE] [--print]   or   --lis
 
 which="" print=0
 # What the config says. Read, never sourced: it runs nothing.
-hud_monitor="" map_monitor="" domain="" street_map="" places=""
+hud_monitor="" map_monitor="" domain="" street_map="" places="" hud_face=""
 
 say() { echo "car_screen${which:+ $which}: $*" >&2; }
 
@@ -55,6 +55,7 @@ read_config() {
       AAV_ROS_DOMAIN_ID) domain=$value ;;
       AAV_STREET_MAP) street_map=$value ;;
       AAV_PLACES) places=$value ;;
+      AAV_HUD_FACE) hud_face=$value ;;
       *) config_problem "line $n: unknown key $key" ;;
     esac
   done < "$CONFIG"
@@ -107,9 +108,18 @@ else
     if [[ -n "$f" && "$f" != /* ]]; then config_problem "map files need a full path: $f"; fi
   done
 
+  case "$hud_face" in
+    ''|campus|classic) ;;
+    *) config_problem "AAV_HUD_FACE must be campus, classic or empty, not '$hud_face'" ;;
+  esac
+
   args=(fullscreen:=true "monitor:=$monitor")
-  if [[ $which == map ]]; then
-    # A missing file isn't fatal: the window says so on screen, and still shows the car.
+  # A missing map file isn't fatal: the window says so on screen, and still shows the car.
+  if [[ $which == hud ]]; then
+    if [[ -n "$street_map" && ! -f "$street_map" ]]; then say "NOTE: $street_map isn't there (docs/car-screens.md: the map's files)"; fi
+    if [[ -n "$street_map" ]]; then args+=("streets:=$street_map"); fi
+    if [[ -n "$hud_face" ]]; then args+=("hud_face:=$hud_face"); fi
+  else
     for f in "$street_map" "$places"; do
       if [[ -n "$f" && ! -f "$f" ]]; then say "NOTE: $f isn't there (docs/car-screens.md: the map's files)"; fi
     done

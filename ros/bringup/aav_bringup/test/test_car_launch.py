@@ -994,6 +994,19 @@ def test_goal_snap_reaches_navigation_off_by_default():
     assert sent['navigation.launch.py']['goal_snap'] == 'line'
 
 
+def test_the_behaviour_planner_is_off_unless_asked_and_ego_waits_only_for_one_that_runs():
+    def sent(**arguments):
+        files = included(started(CAR, **arguments))
+        nav = files.get('navigation.launch.py', {})
+        return nav.get('behaviour'), nav.get('things'), files['ego.launch.py']['road_ahead']
+
+    assert sent(machine='orin') == ('false', 'false', 'false')
+    assert sent(machine='orin', behaviour='true') == ('true', 'true', 'true')
+    # Nothing to look through, or no navigation here: no planner, and ego waits for none.
+    assert sent(machine='orin', behaviour='true', lidar='false') == ('false',) * 3
+    assert sent(machine='motor_pi_alone', behaviour='true') == (None, None, 'false')
+
+
 def test_the_trajectory_reaches_navigation_on_by_default():
     # 3 Dec (Ben, 2 Dec), untested on the car; trajectory:=false, the fallback.
     assert included(started(CAR, machine='orin'))['navigation.launch.py']['trajectory'] == \

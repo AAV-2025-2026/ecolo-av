@@ -85,7 +85,7 @@ def test_the_config_template_has_every_key():
     keys = [line.split('=', 1)[0] for line in (SCREENS / 'screens.env').read_text().splitlines()
             if line and not line.startswith('#')]
     assert keys == ['AAV_HUD_MONITOR', 'AAV_MAP_MONITOR', 'AAV_ROS_DOMAIN_ID',
-                    'AAV_STREET_MAP', 'AAV_PLACES']
+                    'AAV_STREET_MAP', 'AAV_PLACES', 'AAV_HUD_FACE']
 
 
 def write_config(tmp_path, **values):
@@ -113,7 +113,16 @@ def test_hud_runs_full_screen_on_its_monitor(tmp_path):
     env, cmd = done.stdout.splitlines()
     assert env == 'ROS_DOMAIN_ID=42'
     assert shlex.split(cmd) == ['ros2', 'launch', 'aav_hud', 'hud.launch.py',
-                                'fullscreen:=true', 'monitor:=HDMI-1']
+                                'fullscreen:=true', 'monitor:=HDMI-1',
+                                f'streets:={tmp_path}/aav/maps/streets/ottawa.pmtiles']
+    assert "isn't there" in done.stderr, 'a missing street map is noted, not fatal'
+
+
+def test_the_hud_can_go_back_to_the_gauge(tmp_path):
+    cfg = write_config(tmp_path, AAV_HUD_MONITOR='0', AAV_HUD_FACE='classic')
+    done = screen('hud', cfg)
+    assert done.returncode == 0, done.stderr
+    assert 'hud_face:=classic' in shlex.split(done.stdout.splitlines()[1])
 
 
 def test_map_gets_its_monitor_and_files(tmp_path):
@@ -136,6 +145,7 @@ def test_map_gets_its_monitor_and_files(tmp_path):
     ({'AAV_HUD_MONITOR': 'HDMI-1', 'AAV_ROS_DOMAIN_ID': 'forty'}, 'from 0 to 232'),
     ({'AAV_HUD_MONITOR': 'HDMI-1', 'AAV_ROS_DOMAIN_ID': '300'}, 'from 0 to 232'),
     ({'AAV_HUD_MONITOR': 'HDMI-1', 'AAV_SCREEN': 'x'}, 'unknown key AAV_SCREEN'),
+    ({'AAV_HUD_MONITOR': 'HDMI-1', 'AAV_HUD_FACE': 'new'}, 'campus, classic or empty'),
     ({'AAV_HUD_MONITOR': 'HDMI-1', 'AAV_PLACES': '~/ottawa.db'}, 'full path'),
 ])
 def test_a_bad_config_stops_with_78(tmp_path, values, says):
