@@ -1740,7 +1740,12 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
     paint_scale(&painter, rect, k);
     // The north arrow, top right: up, or turned with the car (car up).
     let north = tilt.as_ref().map_or([0.0, -1.0], Tilt::north);
-    map_marks::compass(&painter, rect.right_top() + egui::vec2(-34.0, 40.0), north);
+    map_marks::compass(
+        &painter,
+        rect.right_top() + egui::vec2(-34.0, 40.0),
+        north,
+        &map_marks::MarkColours::DARK,
+    );
     // The car as an arrow, big enough to find whatever the zoom.
     let (sin, cos) = car.yaw.sin_cos();
     let reach = f64::from(10.0 / k).max(1.5);

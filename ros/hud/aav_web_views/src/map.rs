@@ -1,4 +1,5 @@
-//! The MAP view's look (Ben, 5 Dec: "we should identify what way is north on the map";
+//! The MAP view's camera and buttons, and the **plain map**: what is drawn when `aav_web`
+//! has no street map (the campus map is `campus.rs`'s, TODO 330). The look (Ben, 5 Dec: "we should identify what way is north on the map";
 //! "a 2.5D map ... sort the buildings back to front ... a circle around [the car] that
 //! makes the building transparent around the car"). What it looks like is
 //! `world_view::map_look`'s (tested there); this draws it.
@@ -30,7 +31,7 @@ use bevy::{
 use bevy_egui::{egui, EguiContexts, EguiPrimaryContextPass};
 use world_view::{
     map_look::{self, MapLook, Mode},
-    map_marks,
+    map_marks::{self, MarkColours},
 };
 
 use crate::{overlay, turned, Model, View, MAP, TURN};
@@ -40,6 +41,17 @@ const SPAN_FLAT: f32 = 300.0;
 const SPAN_TILTED: f32 = 200.0;
 /// The camera's distance from what it looks at, m.
 const CAMERA_OFF: f32 = 400.0;
+/// Behind the plain map.
+pub const PLAIN_BACK: Color = Color::srgb(0.04, 0.04, 0.05);
+
+/// The map's height on the screen for a look, metres.
+#[must_use]
+pub fn span(look: MapLook) -> f32 {
+    match look.mode {
+        Mode::TopDown => SPAN_FLAT,
+        Mode::Tilted => SPAN_TILTED,
+    }
+}
 
 /// The blocks' material: Bevy's standard one (unlit, the mesh's colours), then
 /// `see_through.wesl`.
@@ -108,7 +120,10 @@ impl Plugin for MapPlugin {
             .add_systems(Startup, setup)
             .add_systems(PreUpdate, pretend_car)
             .add_systems(Update, (sync_blocks, see_through, car_marker))
-            .add_systems(EguiPrimaryContextPass, marks);
+            .add_systems(
+                EguiPrimaryContextPass,
+                marks.run_if(|m: Res<Model>| m.0.campus_map.is_plain()),
+            );
     }
 }
 
@@ -159,13 +174,9 @@ pub fn camera(look: MapLook, at: Vec3, car_yaw: f32) -> (Transform, f32) {
     let fwd = Vec3::new(up.cos(), up.sin(), 0.0);
     let way = fwd * tilt.sin() - Vec3::Z * tilt.cos();
     let screen_up = fwd * tilt.cos() + Vec3::Z * tilt.sin();
-    let span = match look.mode {
-        Mode::TopDown => SPAN_FLAT,
-        Mode::Tilted => SPAN_TILTED,
-    };
     (
         turned(Transform::from_translation(at - way * CAMERA_OFF).looking_to(way, screen_up)),
-        span,
+        span(look),
     )
 }
 
@@ -274,10 +285,7 @@ fn car_marker(
     time: Res<Time<Real>>,
     mut gizmos: Gizmos<MapGizmos>,
 ) {
-    let span = match now.look.mode {
-        Mode::TopDown => SPAN_FLAT,
-        Mode::Tilted => SPAN_TILTED,
-    };
+    let span = span(now.look);
     // About 14 px long whatever the span.
     let reach = span / 40.0;
     let mut arrow = |x: f32, y: f32, yaw: f32, reach: f32, colour: Color| {
@@ -341,11 +349,7 @@ fn marks(
         vp.physical_size.y as f32 / ppp,
     );
     let rect = egui::Rect::from_min_size(min, size);
-    let span = match now.look.mode {
-        Mode::TopDown => SPAN_FLAT,
-        Mode::Tilted => SPAN_TILTED,
-    };
-    let px_per_m = f64::from(size.y / span);
+    let px_per_m = f64::from(size.y / span(now.look));
     let tilt = now.look.camera(
         now.centre,
         now.car_yaw,
@@ -361,16 +365,41 @@ fn marks(
         &painter,
         rect.right_top() + egui::vec2(-34.0, 40.0),
         tilt.north(),
+        &MarkColours::DARK,
     );
-    map_marks::scale(&painter, rect, px_per_m, f64::from(size.x) * 0.3);
+    let dark = &MarkColours::DARK;
+    map_marks::scale(&painter, rect, px_per_m, f64::from(size.x) * 0.3, dark);
+    buttons(ctx, min, &mut now, None);
+    Ok(())
+}
+
+/// The 2D / 2.5D, north up / car up buttons, under the view's name; in the campus map's
+/// `colours`, or the plain map's dark ones.
+pub fn buttons(
+    ctx: &egui::Context,
+    corner: egui::Pos2,
+    now: &mut MapNow,
+    colours: Option<&MarkColours>,
+) {
     let mut look = now.look;
     egui::Area::new(egui::Id::new("map look"))
-        .fixed_pos(min + egui::vec2(6.0, 38.0))
+        .fixed_pos(corner + egui::vec2(6.0, 38.0))
         .show(ctx, |ui| {
-            // On a dark backing: the buttons not picked were grey on the map's grey
-            // buildings, hard to read (6 Dec).
+            // On a backing: the buttons not picked were grey on the map's grey buildings,
+            // hard to read (6 Dec).
+            let back = colours.map_or(egui::Color32::from_black_alpha(190), |c| c.back);
+            if let Some(c) = colours {
+                let v = ui.visuals_mut();
+                v.selection.bg_fill = c.north;
+                v.selection.stroke.color = egui::Color32::WHITE;
+                for w in [&mut v.widgets.inactive, &mut v.widgets.noninteractive] {
+                    w.fg_stroke.color = c.ink;
+                }
+                v.widgets.hovered.fg_stroke.color = c.ink;
+                v.widgets.hovered.weak_bg_fill = c.edge;
+            }
             egui::Frame::new()
-                .fill(egui::Color32::from_black_alpha(190))
+                .fill(back)
                 .corner_radius(4.0)
                 .inner_margin(4.0)
                 .show(ui, |ui| {
@@ -380,5 +409,4 @@ fn marks(
     if look != now.look {
         now.look = look;
     }
-    Ok(())
 }

@@ -655,6 +655,22 @@ lane map was not changed):
 
 Someone should look at both on the ground before the car drives there.
 
+### The web page's MAP
+
+The Views tab's MAP window (`aav_web`, any laptop's browser) draws this same map (10 Dec,
+TODO 330). It only shows: no tap to go, no search.
+
+| What | How |
+|---|---|
+| The shapes and colours | the car's own code (`map-core`, `hud-core`'s theme), as triangles in the browser |
+| 2D / 2.5D, north up / car up | the buttons, top left; `#map=2.5d`, `#map-up=car` |
+| A building in front of the car | see-through in a circle round it |
+| The other virtual cars | smaller arrows, each in its colour |
+| The route | blue with a **white** edge, as on the HUD's campus face (the map window's edge is navy) |
+| Dark | only when asked: `#map-theme=campus_dark` in the address |
+| The street map | `aav_web --maps DIR` serves `DIR/streets/ottawa.pmtiles` in parts, read only: the browser asks for the few tiles in view |
+| No street map on that computer | the plain map (grey squares, blocks), and the status line says what to download |
+
 ### Tap to go
 
 Ben, 9 Dec: "at some point we need to click on the map and say go to x location?". **Tap the

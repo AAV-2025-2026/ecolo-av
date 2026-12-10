@@ -10,28 +10,53 @@ use crate::map_look::{self, Building, MapLook, Mode, Tilt, Up};
 /// The north arrow's radius, points.
 const COMPASS_R: f32 = 18.0;
 
+/// What the marks are drawn in: dark over a dark map, a light map's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkColours {
+    /// Behind a mark.
+    pub back: Color32,
+    /// Round the compass.
+    pub edge: Color32,
+    /// The words and the bar.
+    pub ink: Color32,
+    /// The needle's north half, and its south half.
+    pub north: Color32,
+    pub south: Color32,
+}
+
+impl MarkColours {
+    /// Over a dark map.
+    pub const DARK: Self = Self {
+        back: Color32::from_black_alpha(140),
+        edge: Color32::from_rgba_premultiplied(200, 200, 200, 200),
+        ink: Color32::WHITE,
+        north: Color32::from_rgb(230, 50, 45),
+        south: Color32::from_gray(225),
+    };
+}
+
 /// The north arrow: a disc, a needle pointing to the map's north (red half north) and an
 /// "N" past its tip. `north`: the unit direction of north on the screen (y down).
-pub fn compass(painter: &Painter, centre: Pos2, north: [f64; 2]) {
+pub fn compass(painter: &Painter, centre: Pos2, north: [f64; 2], colours: &MarkColours) {
     let n = egui::vec2(north[0] as f32, north[1] as f32);
     let side = egui::vec2(-n.y, n.x);
     painter.circle(
         centre,
         COMPASS_R,
-        Color32::from_black_alpha(150),
-        Stroke::new(1.5, Color32::from_white_alpha(200)),
+        colours.back,
+        Stroke::new(1.5, colours.edge),
     );
     let tip = centre + n * (COMPASS_R - 3.0);
     let tail = centre - n * (COMPASS_R - 3.0);
     let w = 5.0;
     painter.add(Shape::convex_polygon(
         vec![tip, centre + side * w, centre - side * w],
-        Color32::from_rgb(230, 50, 45),
+        colours.north,
         Stroke::NONE,
     ));
     painter.add(Shape::convex_polygon(
         vec![tail, centre - side * w, centre + side * w],
-        Color32::from_gray(225),
+        colours.south,
         Stroke::NONE,
     ));
     painter.text(
@@ -39,21 +64,21 @@ pub fn compass(painter: &Painter, centre: Pos2, north: [f64; 2]) {
         Align2::CENTER_CENTER,
         "N",
         FontId::proportional(15.0),
-        Color32::WHITE,
+        colours.ink,
     );
 }
 
 /// A scale bar along the bottom right of `rect`, at most `most` points long, for
 /// `px_per_m` points a metre across the screen.
-pub fn scale(painter: &Painter, rect: egui::Rect, px_per_m: f64, most: f64) {
+pub fn scale(painter: &Painter, rect: egui::Rect, px_per_m: f64, most: f64, colours: &MarkColours) {
     let Some((metres, px)) = map_look::scale_bar(px_per_m, most) else {
         return;
     };
     let right = rect.right_bottom() + egui::vec2(-12.0, -12.0);
     let left = right - egui::vec2(px as f32, 0.0);
     let back = egui::Rect::from_min_max(left - egui::vec2(6.0, 24.0), right + egui::vec2(6.0, 6.0));
-    painter.rect_filled(back, 3.0, Color32::from_black_alpha(130));
-    let stroke = Stroke::new(2.0, Color32::WHITE);
+    painter.rect_filled(back, 3.0, colours.back);
+    let stroke = Stroke::new(2.0, colours.ink);
     painter.line_segment([left, right], stroke);
     for end in [left, right] {
         painter.line_segment([end - egui::vec2(0.0, 5.0), end], stroke);
@@ -63,7 +88,7 @@ pub fn scale(painter: &Painter, rect: egui::Rect, px_per_m: f64, most: f64) {
         Align2::CENTER_BOTTOM,
         map_look::length_words(metres),
         FontId::proportional(13.0),
-        Color32::WHITE,
+        colours.ink,
     );
 }
 
