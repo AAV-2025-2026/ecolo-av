@@ -627,7 +627,8 @@ fn run(
                 keyboard_on = true;
             }
             if let Some(query) = send_goal.clone() {
-                if state.grid.is_some() && state.car.is_some() {
+                let held = tap::hold(&state, now);
+                if state.grid.is_some() && state.car.is_some() && held.is_none() {
                     send_goal = None;
                     match search.send_first(&query, &state, source.as_mut(), now) {
                         Ok(said) => println!("map: --send-goal: {said}"),
@@ -635,7 +636,9 @@ fn run(
                     }
                 } else if now.duration_since(started) > SEND_GOAL_WAIT {
                     send_goal = None;
-                    eprintln!("map: --send-goal {query:?}: no map or no car position after {SEND_GOAL_WAIT:?}");
+                    let why =
+                        held.map_or("no map or no car position".to_owned(), |h| h.to_string());
+                    eprintln!("map: --send-goal {query:?}: {why}, after {SEND_GOAL_WAIT:?}");
                 }
             }
             let typed: Vec<char> = std::iter::from_fn(|| rl.get_char_pressed()).collect();

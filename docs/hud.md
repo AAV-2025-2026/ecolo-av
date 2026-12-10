@@ -663,7 +663,8 @@ screenshot; `--tap X,Y --go` presses GO too, for tests.
 ### Search for a place, and drive there
 
 Type a name or an address, pick a result, and send it to the navigator as the goal. Two presses
-(DRIVE HERE, then CONFIRM), so a stray tap never moves the car.
+(DRIVE HERE, then CONFIRM), so a stray tap never moves the car. What holds
+a tap's GO (the e-stop, a lock, a silent car...) holds these too, and the card says which.
 
 ![Typing "carleton": names, types, streets and the distance from the car (--demo --search carleton)](img/map-search.png)
 

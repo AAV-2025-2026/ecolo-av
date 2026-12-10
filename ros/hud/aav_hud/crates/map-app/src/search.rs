@@ -9,11 +9,12 @@ use std::{
 
 use map_core::{
     campus::{Campus, Way},
-    destination::{goal_for, Action, Finder, Key, Refusal},
+    destination::{Action, Finder, Key},
     earth::{Datum, LatLon},
     geom::{Metres, Point, Pose},
     places::{self, Place, Places},
     state::MapState,
+    tap::{place_goal, Hold},
     view::View,
 };
 
@@ -77,18 +78,14 @@ impl Search {
         Some(state.car_position()?.distance(self.on_map(place)))
     }
 
-    /// The goal for a place now, or why not.
-    pub fn goal(&self, place: &Place, state: &MapState) -> Result<Pose, Refusal> {
-        goal_for(
-            self.on_map(place),
-            state.car_position(),
-            state.grid.as_ref().map(|g| &g.info),
-        )
+    /// The goal for a place now, or why not: what holds a tap's GO holds this too.
+    pub fn goal(&self, place: &Place, state: &MapState, now: Instant) -> Result<Pose, Hold> {
+        place_goal(self.on_map(place), state, now)
     }
 
     /// The picked place's goal, or why not; None when nothing is picked.
-    pub fn picked_goal(&self, state: &MapState) -> Option<Result<Pose, Refusal>> {
-        self.finder.picked().map(|p| self.goal(p, state))
+    pub fn picked_goal(&self, state: &MapState, now: Instant) -> Option<Result<Pose, Hold>> {
+        self.finder.picked().map(|p| self.goal(p, state, now))
     }
 
     /// Says something under the search box for a few seconds.
@@ -122,7 +119,7 @@ impl Search {
         source: &mut dyn DataSource,
         now: Instant,
     ) {
-        let can_drive = matches!(self.picked_goal(state), Some(Ok(_)));
+        let can_drive = matches!(self.picked_goal(state, now), Some(Ok(_)));
         let action = self.finder.key(key, can_drive);
         self.act(action, state, view, source, now);
     }
@@ -176,7 +173,7 @@ impl Search {
                 }
             }
             Action::Send(place) => {
-                let (text, good) = match self.send(&place, state, source) {
+                let (text, good) = match self.send(&place, state, source, now) {
                     Ok(()) => (format!("Goal sent to the navigator: {}", place.title), true),
                     Err(why) => (why, false),
                 };
@@ -213,8 +210,9 @@ impl Search {
         place: &Place,
         state: &MapState,
         source: &mut dyn DataSource,
+        now: Instant,
     ) -> Result<(), String> {
-        let goal = self.goal(place, state).map_err(|r| r.to_string())?;
+        let goal = self.goal(place, state, now).map_err(|r| r.to_string())?;
         source
             .send_goal(goal, state.frame())
             .map_err(|e| format!("Couldn't send the goal: {e:#}"))
@@ -232,9 +230,9 @@ impl Search {
         let results = self.find(query, state)?;
         let mut refused = Vec::new();
         for place in &results {
-            match self.goal(place, state) {
+            match self.goal(place, state, now) {
                 Ok(goal) => {
-                    self.send(place, state, source)?;
+                    self.send(place, state, source, now)?;
                     let text = format!(
                         "sent {:?} ({}) as the goal: x {:.2} m, y {:.2} m, yaw {:.2} rad, frame {}",
                         place.title,

@@ -28,7 +28,7 @@ use hud_core::{
 use crate::{
     config::Topic,
     destination::{goal_for, Refusal},
-    geom::Pose,
+    geom::{Point, Pose},
     state::MapState,
     stops::{NoStop, Target},
     view::ScreenPoint,
@@ -182,6 +182,20 @@ pub fn hold(s: &MapState, now: Instant) -> Option<Hold> {
         .map(|c| Hold::OtherFrame(c.frame.clone()))
 }
 
+/// The goal at a place in the map frame now, or why not: the one check before any goal this
+/// window sends, from a tap or from the search box.
+///
+/// # Errors
+///
+/// [`Hold`]: the car can't take a goal, or the place is off the navigation map.
+pub fn place_goal(place: Point, s: &MapState, now: Instant) -> Result<Pose, Hold> {
+    if let Some(hold) = hold(s, now) {
+        return Err(hold);
+    }
+    let map = s.grid.as_ref().map(|g| &g.info);
+    goal_for(place, s.car_position(), map).map_err(Hold::Refused)
+}
+
 /// The goal for a target now, or why GO is off.
 ///
 /// # Errors
@@ -189,12 +203,8 @@ pub fn hold(s: &MapState, now: Instant) -> Option<Hold> {
 /// [`Hold`]: the car can't take a goal, there is nowhere to stop, or the stop is off the
 /// navigation map.
 pub fn goal(target: &Target, s: &MapState, now: Instant) -> Result<Pose, Hold> {
-    if let Some(hold) = hold(s, now) {
-        return Err(hold);
-    }
-    let map = s.grid.as_ref().map(|g| &g.info);
     // First the place itself: off the map is a better reason than no road there.
-    let goal = goal_for(target.pin(), s.car_position(), map).map_err(Hold::Refused)?;
+    let goal = place_goal(target.pin(), s, now)?;
     let stop = target.stop.as_ref().map_err(|e| Hold::NoStop(*e))?;
     Ok(Pose {
         yaw: stop.yaw.unwrap_or(goal.yaw),
@@ -241,7 +251,6 @@ mod tests {
     use crate::{
         config::MapConfig,
         debug::MuxReport,
-        geom::Point,
         grid::{Grid, GridInfo},
         state::{Car, Update},
         stops::Stop,
@@ -445,6 +454,26 @@ mod tests {
             s.apply(Update::Gate("OPEN - sim: every source SIM".into()), later);
             assert_eq!(held(&s, later), Some(want), "{locks}");
         }
+    }
+
+    #[test]
+    fn a_searched_place_is_held_by_what_holds_a_tap() {
+        let now = Instant::now();
+        let place = Point::new(50.0, 10.0);
+        let mut s = ready(now);
+        assert!(place_goal(place, &s, now).is_ok());
+        s.apply(
+            Update::MuxState(MuxReport::from_values("", [("locks", "geofence 60")])),
+            now,
+        );
+        let locked = place_goal(place, &s, now);
+        assert_eq!(locked, Err(Hold::Lock("GEOFENCE".into())));
+        let estop = VehicleStatus {
+            estop_active: true,
+            ..VehicleStatus::default()
+        };
+        s.apply(Update::Vehicle(estop), now);
+        assert_eq!(place_goal(place, &s, now), Err(Hold::EStop));
     }
 
     #[test]

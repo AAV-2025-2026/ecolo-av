@@ -1353,7 +1353,7 @@ fn draw_search(
     p.frosted(under, 14.0 * u, t.overlay_strong);
     match finder.step() {
         Step::Typing => draw_results(p, boxes, search, state, under),
-        Step::Picked | Step::Confirming => draw_picked(p, boxes, search, state, under),
+        Step::Picked | Step::Confirming => draw_picked(p, boxes, search, state, now, under),
         Step::Closed => {}
     }
 }
@@ -1449,6 +1449,7 @@ fn draw_picked(
     boxes: &SearchLayout,
     search: &Search,
     state: &MapState,
+    now: Instant,
     card: Rectangle,
 ) {
     let u = boxes.u;
@@ -1473,7 +1474,7 @@ fn draw_picked(
     );
     p.text(x, card.y + 80.0 * u, 14.0, places::CREDIT, t.dim);
     let confirming = search.finder.step() == Step::Confirming;
-    let goal = search.picked_goal(state);
+    let goal = search.picked_goal(state, now);
     match (goal, boxes.button) {
         (Some(Ok(_)), Some(b)) => {
             let (colour, ink, words) = if confirming {
