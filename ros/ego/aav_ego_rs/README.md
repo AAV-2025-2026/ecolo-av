@@ -28,7 +28,7 @@ How fast: see "Measured" below.
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/ego-core` | the maths: ego's step, the body, the pedal, the lead, the stopping law, the road ahead, the trace, the stop point, the squiggly line, a small TF tree | no: `cargo test` on any laptop |
+| `crates/ego-core` | the maths: ego's step, the body, the pedal, the lead, the stopping law, the road ahead, the trace, the stop point, the trajectory line, a small TF tree | no: `cargo test` on any laptop |
 | `crates/ego-node` | the process, binary `ego`: the nodes `ego` and `look_ahead` | yes (rclrs 0.8, `ros-env` 0.3) |
 
 colcon builds it through `CMakeLists.txt` (`cargo build --release --locked`), installed as

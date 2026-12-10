@@ -276,12 +276,12 @@ def test_setup_car_is_the_virtual_car_and_a_switch_by_hand_still_wins():
     assert car['ravensim.launch.py']['world'] == 'road'
     assert car['ravensim.launch.py']['esp32'] == 'true'
     assert car['geofence.launch.py']['backend'] == 'sim_esp32'
-    # perception:=true: the watcher always; the Rust detector only where its model is.
+    # perception:=true: the watcher always; a detector where its model or PyTorch is.
     assert 'stop_sign_watcher' in names(actions)
     model = os.path.join(os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()), 'models',
                          'rf-detr-nano.onnx')
-    if os.path.isfile(model):
-        assert car['detector.launch.py']['detector_impl'] == 'rust'
+    if os.path.isfile(model) or importlib.util.find_spec('torch'):
+        assert car['detector.launch.py']['detector_impl'] == 'auto'
     else:
         assert 'detector.launch.py' not in car
     # The behaviour planner reads the world's lane map's stops (map_stops:=world).
@@ -491,11 +491,11 @@ def test_the_mux_lock_is_fail_safe_unless_told_no_watchdog_runs():
 
 
 def test_the_road_worlds_full_graph(hud_package):
-    actions = started(SIM, world='road', perception='true', lane='true',
+    actions = started(SIM, world='road', perception='true', lane='true', detector_impl='python',
                       camera_obstacles='true', hud='true', obstacle='true', start_y='0.3')
     sent = included(actions)
     assert sent['detector.launch.py'] == {'labels': 'stop sign', 'use_sim_time': 'true',
-                                          'detector_impl': 'rust'}
+                                          'detector_impl': 'python'}
     assert sent['lane_finder.launch.py'] == {'lane_finder_impl': 'rust'}
     assert 'lane_follower.launch.py' not in sent   # removed 19 Nov (TODO 264)
     assert sent['hud.launch.py'] == {}   # aav_hud's window (15 Oct)
@@ -516,7 +516,11 @@ def test_detector_impl_picks_the_rust_detector_or_says_what_to_pick(monkeypatch,
     monkeypatch.setenv('PIXI_PROJECT_ROOT', str(tmp_path / 'nowhere'))
     sent = included(started(SIM, world='road', perception='true', detector_impl='rust'))
     assert 'detector.launch.py' not in sent    # no model: a warning, and no detector
-    with pytest.raises(ValueError, match='detector_impl:=cpp: pick one of python, rust'):
+    # auto leaves the choice to detector.launch.py, unless neither can run here.
+    assert SIM.detector_or_warning('auto', str(tmp_path / 'nowhere'), torch=True) == ''
+    assert 'no detector' in SIM.detector_or_warning('auto', str(tmp_path / 'nowhere'), torch=False)
+    assert SIM.detector_or_warning('auto', str(tmp_path), torch=False) == ''
+    with pytest.raises(ValueError, match='detector_impl:=cpp: pick one of auto, python, rust'):
         started(SIM, world='road', perception='true', detector_impl='cpp')
 
 

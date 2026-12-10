@@ -25,43 +25,73 @@ What you can set:
               detector per computer, each under its own name, all on /perception/detections
   use_sim_time  true in Ravensim (sim.launch.py): the detector is a process, not a launch_ros
               Node, so launch_ros's SetParameter doesn't reach it
-  detector_impl  rust (the default since 9 Dec: aav_detector_rs, RF-DETR's ONNX through ONNX
-              Runtime, models/rf-detr-nano.onnx; device: auto, cpu, coreml, tensorrt; raw
-              pictures only. docs/onnx.md) or python (aav_detector, PyTorch: the fallback)
+  detector_impl  auto (the default): rust where it is built and can read the model, else
+              python. rust: aav_detector_rs, RF-DETR's ONNX through ONNX Runtime,
+              models/rf-detr-nano.onnx; device: auto, cpu, coreml, tensorrt; raw pictures
+              only (docs/onnx.md; not built on Linux yet). python: aav_detector, PyTorch
 
 The detector runs as `python3 -m aav_detector.detector`: the python3 of the environment that
 started the launch, so the ml environment's PyTorch is the one it finds. The Rust one is
 aav_detector_rs's `detector`, with the same arguments, name and topics.
 """
 
+import os
+
+from aav_description import vehicle
+from ament_index_python.packages import get_package_prefix, PackageNotFoundError
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess
-from launch.conditions import IfCondition, UnlessCondition
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.substitutions import ExecutableInPackage
 
 
+def rust_is_built():
+    """Return whether aav_detector_rs's detector is installed (docs/onnx.md: not on Linux)."""
+    try:
+        prefix = get_package_prefix('aav_detector_rs')
+    except PackageNotFoundError:
+        return False
+    return os.path.isfile(os.path.join(prefix, 'lib', 'aav_detector_rs', 'detector'))
+
+
+def detector(context):
+    """Return the detector's process: the Rust one or the Python one (pick_detector_impl)."""
+    arg = LaunchConfiguration
+
+    def now(name):
+        return arg(name).perform(context)
+
+    root = os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
+    impl = vehicle.pick_detector_impl(
+        now('detector_impl'), rust_is_built(),
+        os.path.isfile(os.path.join(root, 'models', 'rf-detr-nano.onnx')),
+        detector=now('detector'), model=now('model'), compressed=now('compressed'))
+    program = ([ExecutableInPackage('detector', 'aav_detector_rs')] if impl == 'rust'
+               else ['python3', '-m', 'aav_detector.detector'])
+    # The same for both: the node's name, its parameters and its topics.
+    args = ['--ros-args',
+            '-r', ['__node:=', arg('node_name')],
+            '-p', ['detector:=', arg('detector')],
+            '-p', ['model:="', arg('model'), '"'],
+            '-p', ['device:=', arg('device')],
+            '-p', ['confidence:=', arg('confidence')],
+            '-p', ['labels:="', arg('labels'), '"'],
+            '-p', ['compressed:=', arg('compressed')],
+            '-p', ['extra_images:="', arg('extra_images'), '"'],
+            '-p', ['use_sim_time:=', arg('use_sim_time')],
+            '-r', ['image:=', arg('image')],
+            '-r', 'detections:=/perception/detections',
+            '-r', 'detections/image:=/perception/detections/image']
+    print(f'[detector.launch.py] the detector: {impl}', flush=True)
+    return [ExecuteProcess(name=arg('node_name'), output='screen', emulate_tty=True,
+                           cmd=program + args)]
+
+
 def generate_launch_description():
     arg = LaunchConfiguration
     picture = PythonExpression(["'", arg('picture'), "' != ''"])
-    rust = PythonExpression(["'", arg('detector_impl'), "'.strip().lower() == 'rust'"])
-
-    def ros_args(node_name):
-        # The same for both: the node's name, its parameters and its topics.
-        return ['--ros-args',
-                '-r', ['__node:=', node_name],
-                '-p', ['detector:=', arg('detector')],
-                '-p', ['model:="', arg('model'), '"'],
-                '-p', ['device:=', arg('device')],
-                '-p', ['confidence:=', arg('confidence')],
-                '-p', ['labels:="', arg('labels'), '"'],
-                '-p', ['compressed:=', arg('compressed')],
-                '-p', ['extra_images:="', arg('extra_images'), '"'],
-                '-p', ['use_sim_time:=', arg('use_sim_time')],
-                '-r', ['image:=', arg('image')],
-                '-r', 'detections:=/perception/detections',
-                '-r', 'detections/image:=/perception/detections/image']
 
     return LaunchDescription([
         DeclareLaunchArgument('detector', default_value='rfdetr',
@@ -79,9 +109,9 @@ def generate_launch_description():
         DeclareLaunchArgument('picture', default_value=''),
         DeclareLaunchArgument('node_name', default_value='object_detector'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
-        DeclareLaunchArgument('detector_impl', default_value='rust',
-                              description='python (aav_detector) or rust (aav_detector_rs, '
-                              'ONNX Runtime: a challenger)'),
+        DeclareLaunchArgument('detector_impl', default_value=vehicle.DEFAULT_DETECTOR_IMPL,
+                              description='auto, python (aav_detector) or rust '
+                              '(aav_detector_rs, ONNX Runtime)'),
         Node(
             package='image_publisher', executable='image_publisher_node', name='test_camera',
             parameters=[{'filename': arg('picture'), 'publish_rate': 10.0,
@@ -90,14 +120,5 @@ def generate_launch_description():
                         ('camera_info', '/sensors/camera/front_left/camera_info')],
             condition=IfCondition(picture),
         ),
-        ExecuteProcess(
-            name=arg('node_name'), output='screen', emulate_tty=True,
-            cmd=['python3', '-m', 'aav_detector.detector'] + ros_args(arg('node_name')),
-            condition=UnlessCondition(rust),
-        ),
-        ExecuteProcess(
-            name=arg('node_name'), output='screen', emulate_tty=True,
-            cmd=[ExecutableInPackage('detector', 'aav_detector_rs')] + ros_args(arg('node_name')),
-            condition=IfCondition(rust),
-        ),
+        OpaqueFunction(function=detector),
     ])

@@ -355,7 +355,7 @@ fn status(m: &DiagnosticStatus) -> Status {
     }
 }
 
-/// A Path's points, as they are (base_link for the squiggly line's two).
+/// A Path's points, as they are (base_link for the trajectory line's two).
 fn path_points(m: &Path) -> Vec<(f64, f64)> {
     m.poses
         .iter()
@@ -765,7 +765,7 @@ pub fn subscribe(
         topics.driving.as_str().qos(q(Class::Sensor)),
         move |m: DiagnosticStatus| s(Update::Driving(m.message)),
     )?));
-    // The squiggly line: all four in base_link, 10 Hz (aav_ego's ego and look_ahead).
+    // The trajectory line: all four in base_link, 10 Hz (aav_ego's ego and look_ahead).
     for (topic, wrap) in [
         (
             &topics.trace,

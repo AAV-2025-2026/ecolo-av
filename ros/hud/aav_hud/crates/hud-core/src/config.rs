@@ -50,7 +50,7 @@ pub enum Topic {
     SelfTest,
     /// `/hud/heartbeat`, sent: the screen is alive (hud_core::heartbeat).
     Heartbeat,
-    /// The squiggly line (hud_core::ahead): ego's trace, the bold line.
+    /// The trajectory line (hud_core::ahead): ego's trace, the bold line.
     Trace,
     /// Its faint line: the plan ahead, in base_link.
     PlanAhead,
@@ -78,7 +78,7 @@ impl Topic {
 
     /// The topics that aren't listed: the e-stop and the heartbeat (sent), the source
     /// (latched), the watchdog and the self-test (banners of their own) and the output mux
-    /// (its own panel). The squiggly line's four, the things and the car's pose have their
+    /// (its own panel). The trajectory line's four, the things and the car's pose have their
     /// own panel, AHEAD.
     pub const UNLISTED: [Topic; 12] = [
         Topic::Estop,

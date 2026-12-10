@@ -7,7 +7,7 @@ node (rclrs):
 
 - `hud`, the in-car screen: speed, mode, the e-stop button, GO / STOP, steering,
   throttle and brake, the GPS fix, topic health, the stop-sign alert, the camera and
-  AHEAD, the squiggly line (ego's trace, the plan, the stop bar; docs/hud.md), and the
+  AHEAD, the trajectory line (ego's trace, the plan, the stop bar; docs/hud.md), and the
   things near the car with their names (person, car, stop sign; TODO 192);
 - `map`, the big screen's map window: the navigation map over an offline street map, the car,
   the plan, the goal, the distance left, and a place search. Key D swaps the map for the

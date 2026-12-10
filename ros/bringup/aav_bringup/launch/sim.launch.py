@@ -239,9 +239,9 @@ bench's argument names:
                       lane_pose:=true: the same topics
   voxels_impl:=rust   the Rust voxels node (aav_voxels_rs) in the Python one's place, for
                       voxels:=true or screen_cubes:=true: the same topics and answers
-  detector_impl:=rust with perception:=true, the Rust detector (aav_detector_rs: RF-DETR's
-                      ONNX through ONNX Runtime, Core ML on a Mac) in the Python one's
-                      place, a challenger: the same name and topics (docs/onnx.md)
+  detector_impl:=auto with perception:=true, the Rust detector (aav_detector_rs: RF-DETR's
+                      ONNX through ONNX Runtime, Core ML on a Mac) where it can run, else
+                      the Python one: the same name and topics (docs/onnx.md)
   ego_impl:=rust      ego and look_ahead in Rust, one process (aav_ego_rs), in the Python
                       nodes' place: the same node names, topics and answers (TODO 185);
                       the default on the car and here since 16 Nov; the only one since
@@ -428,6 +428,7 @@ The empty and test_lot worlds render nothing, so they run headless anywhere, and
 camera's parts need world:=road. Every node runs on simulated time.
 """
 
+import importlib.util
 import os
 
 from aav_description import car_file as car_files, cars, setups, stacks, vehicle
@@ -490,15 +491,17 @@ def map_stops_file(share, world, given):
         return ''
 
 
-def detector_or_warning(impl, root):
+def detector_or_warning(impl, root, torch=True):
     """
     Return why the detector can't run here ('' if it can), as a warning to print.
 
     The Rust detector reads models/rf-detr-nano.onnx (not in git: pixi run get models,
     then tools/export_model.py --format onnx). Without it the virtual car still starts:
     the stop-sign watcher runs, sees nothing, and the map's stop lines still stop the car.
+    auto: detector.launch.py takes the Python one where the Rust one can't run, so it only
+    can't start with neither the model nor PyTorch (torch) here.
     """
-    if impl != 'rust':
+    if impl == 'python' or (impl == 'auto' and torch):
         return ''
     model = os.path.join(root, 'models', 'rf-detr-nano.onnx')
     if os.path.isfile(model):
@@ -1147,7 +1150,8 @@ def launch_setup(context):
     if flag['perception']:
         detector_impl = vehicle.check_detector_impl(arg('detector_impl'))
         why = detector_or_warning(detector_impl,
-                                  os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()))
+                                  os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()),
+                                  torch=importlib.util.find_spec('torch') is not None)
         if why:
             print(f'[sim.launch.py] WARNING {why}', flush=True)
         else:

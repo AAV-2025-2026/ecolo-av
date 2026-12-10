@@ -1191,7 +1191,7 @@ def test_stands_twin_refuses_ndt(tmp_path):
             started(CAR, machine='orin', stands_twin='true', **typed)
 
 
-def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path):
+def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path, monkeypatch):
     stands = load('aav_stands', 'stands.launch.py')
     world = os.path.join(get_package_share_directory('aav_sim_models'), 'worlds',
                          'test_lot.sdf')
@@ -1207,6 +1207,7 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path)
         if isinstance(a, Node) and a.node_executable in ('sim_imu', 'sim_gps'):
             params = evaluate_parameters(context, a._Node__parameters)
             assert not any('model_file' in p for p in params), a.node_executable
+    monkeypatch.setattr(stands, 'LOCAL_CAMPUS', str(tmp_path / 'not_here.sdf'))
     with pytest.raises(ValueError, match='campus'):
         stands.campus_world(str(tmp_path / 'none.sdf'), str(tmp_path / 'gone.sdf'))
     place = tmp_path / 'place.yaml'

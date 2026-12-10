@@ -1,6 +1,6 @@
 [package]
 name = "ego-node"
-description = "ego and look_ahead in one ROS 2 process: Twist in, Ackermann out, the trace, the stop point, the squiggly line"
+description = "ego and look_ahead in one ROS 2 process: Twist in, Ackermann out, the trace, the stop point, the trajectory line"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

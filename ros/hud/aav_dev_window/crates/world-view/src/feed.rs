@@ -88,7 +88,7 @@ pub enum Update {
     Watchdog(String),
     /// Who is driving: the command mux's state's line (aav_mux_state), "keyboard (90)".
     Driving(String),
-    /// The squiggly line (`hud_core::ahead`), all in base_link: ego's trace, the bold line.
+    /// The trajectory line (`hud_core::ahead`), all in base_link: ego's trace, the bold line.
     Trace(Vec<(f64, f64)>),
     /// What the planner wants: the faint line.
     PlanAhead(Vec<(f64, f64)>),
@@ -96,7 +96,7 @@ pub enum Update {
     StopPoint(StopMark),
     /// The road ahead (`/world/road_ahead`), on the map.
     RoadAhead(RoadAhead),
-    /// The squiggly line's numbers: the gap, the stop, the room.
+    /// The trajectory line's numbers: the gap, the stop, the room.
     Ahead(Summary),
     /// The things near the car (`/world/things`, odom), named by the camera
     /// (`hud_core::things`: kind, words, colour).

@@ -1,6 +1,6 @@
 //! The developer window's 3D scene, as a Bevy plug-in ([`ScenePlugin`]): the pool of cubes,
 //! NDT's cells, the ground's grid, the car, the plan, the road ahead, the things, the
-//! localizers, AMCL's particles, the squiggly line, and the camera that follows the car.
+//! localizers, AMCL's particles, the trajectory line, and the camera that follows the car.
 //! The panels ([`crate::panels::draw`]) are added with it. Moved here from the developer
 //! window's `main.rs` (the digital twin, step 4), so the world sim (`aav_world`) draws the
 //! same scene.
@@ -110,18 +110,18 @@ enum Look {
 #[derive(Component)]
 pub struct CubesCamera;
 
-/// The squiggly line's faint plan: its own gizmo group, for its own line width.
+/// The trajectory line's faint plan: its own gizmo group, for its own line width.
 #[derive(Default, Reflect, GizmoConfigGroup)]
 struct PlanAheadGizmos;
 
-/// The squiggly line's bold trace and stop bar.
+/// The trajectory line's bold trace and stop bar.
 #[derive(Default, Reflect, GizmoConfigGroup)]
 struct TraceGizmos;
 
 /// The lines' widths, pixels.
 const PLAN_AHEAD_WIDTH: f32 = 3.0;
 const TRACE_WIDTH: f32 = 8.0;
-/// How high over the road the squiggly line floats, metres, so the road cubes don't hide it.
+/// How high over the road the trajectory line floats, metres, so the road cubes don't hide it.
 const AHEAD_LIFT: f32 = 0.12;
 
 /// One material per height band.
@@ -581,7 +581,7 @@ fn draw_localizers(world: &panels::WorldNews, gizmos: &mut Gizmos) {
     }
 }
 
-/// The squiggly line's widths, and drawn over the cubes rather than behind them.
+/// The trajectory line's widths, and drawn over the cubes rather than behind them.
 fn set_line_widths(mut store: ResMut<GizmoConfigStore>) {
     let plan = store.config_mut::<PlanAheadGizmos>().0;
     plan.line.width = PLAN_AHEAD_WIDTH;
@@ -591,7 +591,7 @@ fn set_line_widths(mut store: ResMut<GizmoConfigStore>) {
     trace.depth_bias = -0.5;
 }
 
-/// The squiggly line in the scene: ego's trace (bold, coloured by how well it keeps to the
+/// The trajectory line in the scene: ego's trace (bold, coloured by how well it keeps to the
 /// plan), the plan ahead (faint), the stop bar. Sent in base_link: placed with the car in odom.
 fn draw_ahead(
     state: Res<panels::UiState>,

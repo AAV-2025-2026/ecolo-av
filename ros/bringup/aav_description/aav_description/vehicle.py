@@ -600,12 +600,12 @@ def check_things_impl(impl):
 
 
 # Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): rust
-# (aav_detector_rs: RF-DETR's ONNX through ONNX Runtime, the default since 9 Dec: 8 ms a
-# picture against 14.7; on the Orin it needs the TensorRT build, docs/onnx.md) or python
-# (aav_detector: PyTorch, Core ML or TensorRT, the fallback). The same node name and
-# topics. Each one's package.
+# (aav_detector_rs: RF-DETR's ONNX through ONNX Runtime, 8 ms a picture against 14.7,
+# docs/onnx.md) or python (aav_detector: PyTorch, Core ML or TensorRT). The same node name
+# and topics. Each one's package. auto, the default: rust where it can run, else python
+# (pick_detector_impl): it isn't built on Linux yet, and it only reads RF-DETR's .onnx.
 DETECTOR_IMPLS = {'python': 'aav_detector', 'rust': 'aav_detector_rs'}
-DEFAULT_DETECTOR_IMPL = 'rust'
+DEFAULT_DETECTOR_IMPL = 'auto'
 
 
 # Which model worker the diffusion planner runs (navigation.launch.py, sim.launch.py
@@ -625,11 +625,29 @@ def check_diffusion_impl(impl):
 
 
 def check_detector_impl(impl):
-    """Return the detector's language (lower case), or raise ValueError saying what to pick."""
+    """Return the detector's language (lower case) or auto; else a ValueError: what to pick."""
     name = str(impl).strip().lower()
-    if name not in DETECTOR_IMPLS:
-        raise ValueError(f'detector_impl:={impl}: pick one of {", ".join(DETECTOR_IMPLS)}')
+    if name not in (*DETECTOR_IMPLS, 'auto'):
+        raise ValueError(
+            f'detector_impl:={impl}: pick one of {", ".join(sorted((*DETECTOR_IMPLS, "auto")))}')
     return name
+
+
+def pick_detector_impl(impl, built, has_model, detector='rfdetr', model='', compressed='false'):
+    """
+    Return rust or python: what was asked, or for auto whichever can run here.
+
+    built: aav_detector_rs's detector is installed. has_model: its own rf-detr-nano.onnx is
+    here. The Rust one reads only RF-DETR, from an .onnx file, off raw pictures.
+    """
+    impl = check_detector_impl(impl)
+    if impl != 'auto':
+        return impl
+    model = str(model).strip()
+    readable = model.endswith('.onnx') if model else has_model
+    plain = (str(detector).strip().lower() == 'rfdetr'
+             and str(compressed).strip().lower() != 'true')
+    return 'rust' if built and readable and plain else 'python'
 
 
 # Which ego runs (ego.launch.py, car.launch.py, sim.launch.py ego_impl:=): rust

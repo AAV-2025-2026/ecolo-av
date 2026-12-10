@@ -138,7 +138,7 @@ pub struct Layers {
     pub ndt_map: bool,
     pub scan: bool,
     pub plan: bool,
-    /// The squiggly line: the trace, the plan ahead, the stop bar and their words (key T).
+    /// The trajectory line: the trace, the plan ahead, the stop bar and their words (key T).
     pub ahead: bool,
     /// The things near the car, each box in its kind's colour, with its name (key K).
     pub things: bool,
@@ -400,7 +400,7 @@ pub struct WorldNews {
         std::collections::BTreeMap<(map_chunks::ChunkKey, map_chunks::Detail), egui::TextureHandle>,
     /// The street route (`/drivers/nav/route/path`, map): the zoomed-out level's line.
     pub route: Vec<Point>,
-    /// The squiggly line, in base_link, and when its trace and numbers were last heard.
+    /// The trajectory line, in base_link, and when its trace and numbers were last heard.
     pub ahead: Ahead,
     trace_heard: Option<Instant>,
     /// The things near the car (odom), named by the camera, and when they were last heard.
@@ -667,7 +667,7 @@ impl WorldNews {
         )
     }
 
-    /// The squiggly line while ego's trace is fresh, with its numbers while they are.
+    /// The trajectory line while ego's trace is fresh, with its numbers while they are.
     pub fn ahead_now(&self, now: Instant) -> Option<Ahead> {
         let fresh = |at: Option<Instant>| {
             at.is_some_and(|at| now.saturating_duration_since(at) <= feed::STALE_AFTER)
@@ -686,7 +686,7 @@ impl WorldNews {
 /// How long a plan says a goal is still being driven: more than the slowest replan (3 s).
 pub const GOAL_PLAN_FRESH: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The squiggly line's colours: the plan faint, the trace by how well it keeps to the plan.
+/// The trajectory line's colours: the plan faint, the trace by how well it keeps to the plan.
 pub const AHEAD_PLAN_RGB: [u8; 3] = [150, 156, 164];
 pub const AHEAD_NO_PLAN_RGB: [u8; 3] = [245, 245, 245];
 pub const AHEAD_STOP_RGB: [u8; 3] = [255, 255, 255];
@@ -1260,7 +1260,7 @@ fn colour([r, g, b]: [u8; 3]) -> egui::Color32 {
     egui::Color32::from_rgb(r, g, b)
 }
 
-/// The squiggly line on a flat view: the plan faint and thin, the trace bold in its grade's
+/// The trajectory line on a flat view: the plan faint and thin, the trace bold in its grade's
 /// colour, the stop bar across the way. `place` puts a base_link point on the screen.
 fn paint_ahead(
     painter: &egui::Painter,
@@ -1289,7 +1289,7 @@ fn paint_ahead(
     }
 }
 
-/// The squiggly line's three lines of words, at the scene's bottom left, on a dark band.
+/// The trajectory line's three lines of words, at the scene's bottom left, on a dark band.
 fn ahead_words(root: &egui::Ui, rect: egui::Rect, world: &WorldNews, now: Instant) {
     let squiggle = world.ahead_now(now);
     let summary = squiggle.as_ref().and_then(|s| s.summary.as_ref());
@@ -1332,7 +1332,7 @@ const INSET_BEHIND: f64 = 1.5;
 /// picture: the scene's car box is the same size.
 const INSET_CAR: (f64, f64, f64) = (-0.5, 2.1, 0.6);
 
-/// The squiggly line from above, close up, at the scene's right: at the scene's own scale
+/// The trajectory line from above, close up, at the scene's right: at the scene's own scale
 /// two seconds of driving is a few pixels. Forward is up; a faint line every 2 m.
 fn ahead_inset(root: &egui::Ui, rect: egui::Rect, world: &WorldNews, now: Instant) {
     let Some(squiggle) = world.ahead_now(now) else {
@@ -2625,7 +2625,7 @@ fn keys_tab(ui: &mut egui::Ui, state: &UiState) {
         ),
         (
             "T",
-            "squiggly line: trace, plan ahead, stop",
+            "trajectory line: trace, plan ahead, stop",
             on(layers.ahead),
         ),
         ("B", "the car's trail on the map", on(layers.trail)),

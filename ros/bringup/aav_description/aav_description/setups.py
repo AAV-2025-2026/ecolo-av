@@ -13,10 +13,10 @@ names the world around them.
 | Set-up | Switches | What it is |
 |---|---|---|
 | (none) | world:=empty esp32:=false | the launch file's defaults, as |
-|        | perception:=false detector_impl:=rust | every test starts it |
+|        | perception:=false detector_impl:=auto | every test starts it |
 |        | web:=false |  |
 | car | world:=campus esp32:=true | everything the car provides, on Carleton's |
-|     | perception:=true detector_impl:=rust | campus (the street map's place): every |
+|     | perception:=true detector_impl:=auto | campus (the street map's place): every |
 |     | web:=true               | topic the car has (pixi run check virtual), |
 |     |                         | and the Orin's web page on 127.0.0.1:8780 |
 
@@ -49,7 +49,7 @@ SETUPS = {
                   "check virtual); and the Orin's web page (aav_web, 127.0.0.1:8780); the car "
                   'starts in the lot outside the Engineering Design Center (spot:=edc); '
                   "the camera and lidar through their relays, so car-test's faults work",
-          'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'rust',
+          'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'auto',
           'web': 'true', 'spot': 'edc', 'faults': 'true'},
 }
 
