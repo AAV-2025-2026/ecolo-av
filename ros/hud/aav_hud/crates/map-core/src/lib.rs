@@ -25,11 +25,13 @@
 //! | [`tilecache`] | the decoded tiles: what to draw, what to load, what to forget |
 //! | [`places`] | the place search: names and addresses from `ottawa.db` (SQLite) |
 //! | [`destination`] | the search box, picking a place, and whether it can be Nav2's goal |
+//! | [`tap`] | tap to go: a tap or a drag, the pin and its card, why GO is off |
+//! | [`stops`] | what was tapped (a building, a road, a lot) and where the car stops for it |
 //! | [`keyboard`] | the on-screen keyboard for the search: where its keys are, which one a tap hit |
 //! | [`debug`] | the debug page (key D): who drives, what it asks, what ego sends, the gate, the car, the locks |
 //! | [`state`] | everything above, as one value the screen draws |
 //!
-//! Features: `places` (default) holds [`places`], [`destination`] and [`keyboard`] (SQLite,
+//! Features: `places` (default) holds [`places`], [`destination`], [`tap`] and [`keyboard`] (SQLite,
 //! compiled in C); `wire` puts serde on [`geom`]'s points and poses, for `aav_web`'s
 //! `update` frame. Without `places` it builds for wasm32 (the browser's info pages).
 // The Rust API Guidelines, kept (TODO 176): every public item documented, its errors
@@ -56,8 +58,11 @@ pub mod pmtiles;
 pub mod robot;
 pub mod route;
 pub mod state;
+pub mod stops;
 pub mod streets;
 pub mod stroke;
+#[cfg(feature = "places")]
+pub mod tap;
 pub mod tilecache;
 pub mod tiles;
 pub mod trip;

@@ -332,6 +332,7 @@ navigation. 9 December: a bright [campus map in 2.5D](#the-campus-look-25d-and-2
 | S | the street map on / off |
 | mouse wheel, + and - | zoom |
 | drag | move the map (a free view; F goes back to the car) |
+| tap (click) | drop a pin there: [tap to go](#tap-to-go) |
 | D | the [debug page](#the-debug-page-who-is-driving) over the map, and back |
 | F2, or HARDWARE PAGE | the [hardware page](#the-hardware-page-f2): the hardware panel on this screen; F2 or MAP comes back |
 | F11 | full screen |
@@ -582,6 +583,52 @@ campus streets that aren't really there: the streets only match the world on the
   pixel.
 
 ![The live window in Gazebo, zoomed out: about 10 km of Ottawa around the car (--zoom 0.12)](img/map-streets-ottawa.png)
+
+### Tap to go
+
+Ben, 9 Dec: "at some point we need to click on the map and say go to x location?". **Tap the
+map** (or click): a white pin drops where the car would stop, and a card opens bottom right.
+
+![A building tapped: its name, the road it stops on, how far, GO and CANCEL](img/map-tap.png)
+
+| Press | Does |
+|---|---|
+| a tap on the map | drops the pin, shows the card. **Nothing is sent** |
+| **GO** | sends the goal; the pin turns blue |
+| CANCEL, or Esc | the pin and the card go |
+| another tap | moves the pin |
+| a drag | moves the map. It never drops a pin |
+
+Where the car stops, always on a free cell of the navigation map:
+
+| You tap | The car stops |
+|---|---|
+| a road | there, in the right lane, facing the way it is driven |
+| a parking lot, or other free ground | exactly there |
+| a campus building | on the nearest campus road with a name, never inside. Bronson and Colonel By are never picked for you |
+| the grass, another building | on the nearest road, within 40 m |
+| nowhere near a road | nowhere: GO is off |
+
+**GO is off, with the reason on the card**, while the window hears any of these:
+
+| Reason | Heard on |
+|---|---|
+| the e-stop is on | `/vehicle/status`, `/control/command_mux/state` |
+| the car went quiet | `/vehicle/status` |
+| the sensor watchdog says STOP, or went silent | `/safety/sensor_watchdog/state` |
+| a lock holds the car (not a stop sign or something ahead: those pass) | `/control/command_mux/state` |
+| the gate to the car is shut, or went silent | `/safety/output_mux/state` |
+| the car's position is old, or not on this map | `/localization/odom/global` |
+| off the navigation map, no map, no car | `/map`, as for the search |
+
+- A topic **never heard** holds nothing: some runs have no watchdog or gate.
+- GO works 0.6 s after the card comes, so a double tap never sends.
+- It is the search's own goal (`/goal_pose`). The card only helps a person: the real locks are
+  in the car, and hold it whatever this window thinks.
+- Not heard here: `/localization/health`. A fresh but wrong position doesn't turn GO off.
+
+The rules are `map-core/src/tap.rs` and `stops.rs` (unit-tested). `--tap X,Y` taps for a
+screenshot; `--tap X,Y --go` presses GO too, for tests.
 
 ### Search for a place, and drive there
 

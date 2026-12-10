@@ -222,6 +222,15 @@ impl Grid {
         self.cells.get(i).map(|&v| Cell::from(v))
     }
 
+    /// The cell a map point is in; None off the grid.
+    #[must_use]
+    pub fn at(&self, p: Point) -> Option<Cell> {
+        let q = self.info.local(p) * (1.0 / self.info.resolution);
+        (q.x >= 0.0 && q.y >= 0.0)
+            .then(|| self.cell(q.x as u32, q.y as u32))
+            .flatten()
+    }
+
     /// The picture to lay over the streets: as [`Grid::to_rgba`], but a wall is only its
     /// edge, and clear inside. On a real map everything off the road is "occupied": filled
     /// in, it would be one big sheet over the whole city.
@@ -361,6 +370,19 @@ mod tests {
         assert_eq!(b.max, Point::new(1.0, -1.0));
         assert_eq!(b.centre(), Point::new(0.0, -1.5));
         assert_eq!(Bounds::around([]), None);
+    }
+
+    #[test]
+    fn the_cell_at_a_point() {
+        let mut i = info(2, 1);
+        i.origin.position = Point::new(10.0, 20.0);
+        let g = Grid::new(i, "map".into(), vec![0, 100]).expect("a grid");
+        let r = i.resolution;
+        let at = |x: f64, y: f64| g.at(Point::new(10.0 + x * r, 20.0 + y * r));
+        assert_eq!(at(0.5, 0.5), Some(Cell::Occupancy(0)));
+        assert_eq!(at(1.5, 0.5), Some(Cell::Occupancy(100)));
+        assert_eq!(at(2.5, 0.5), None);
+        assert_eq!(at(-0.5, 0.5), None);
     }
 
     #[test]

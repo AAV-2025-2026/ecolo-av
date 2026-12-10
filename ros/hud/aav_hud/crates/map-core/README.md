@@ -27,6 +27,8 @@ map of Ottawa, and the place search.
 | `labels`, `hide` | which street names to write and where; what a building covers on the raised map |
 | `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db` |
 | `destination` | the search box, picking a place, whether it can be the navigator's goal |
+| `tap` | tap to go: `Gesture` (a tap or a drag), `Pin` (its card), `hold` and `goal`: the goal, or why GO is off |
+| `stops` | `target`: what was tapped, and where the car stops for it: a road's right lane, a lot, the road beside a building |
 | `keyboard` | the on-screen keyboard: its keys, which one a tap hit |
 | `debug` | the debug page (key D): `MuxReport` (who is driving, from `aav_mux_state`), `Ask`, `Sent`, `cards()`: WHO DRIVES, IT ASKS, EGO SENDS, GATE, THE CAR DID, LOCKS, SENSORS, DATA, each a big word and a `Tone` |
 | `state` | everything above, as one value the screen draws |
@@ -47,6 +49,7 @@ use its `health`, `origin`, `units` and `watchdog`.
 - Built-in defaults (`map.yaml`, `vehicle.yaml`, `navsat.yaml`, `campus_buildings.yaml`) are compiled in with
   `include_str!`; unit tests check each one parses.
 - A place off the navigation map, or no car position, can't become a goal.
+- A tap's stop is never on a building, and only on a free cell of the navigation map.
 - The place database is opened read-only.
 - The little robot's treads cover exactly the car's outline: its middle is the car's
   middle, its eyes face the car's heading (unit tests).

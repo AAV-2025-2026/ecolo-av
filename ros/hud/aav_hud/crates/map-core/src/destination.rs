@@ -205,6 +205,11 @@ impl Finder {
         Action::Search
     }
 
+    /// Shuts the box, whatever its step; the words stay for next time.
+    pub fn close(&mut self) {
+        self.step = Step::Closed;
+    }
+
     /// The results of the last [`Action::Search`].
     pub fn set_results(&mut self, results: Result<Vec<Place>, String>) {
         match results {

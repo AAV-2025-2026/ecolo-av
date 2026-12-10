@@ -18,7 +18,8 @@ use thiserror::Error;
 
 use crate::{
     earth::{Datum, LatLon},
-    streets::{Extent, RoadClass},
+    geom::Point,
+    streets::{Extent, RoadClass, TileShapes},
 };
 
 /// The buildings' facts, as built in.
@@ -71,6 +72,55 @@ pub struct Building {
     pub storeys: f32,
     /// Its windows.
     pub windows: Windows,
+}
+
+/// Where a campus building stands: its walls and its roof, from every tile it is in.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Site {
+    /// Its outside walls along the ground, map metres.
+    pub walls: Vec<Vec<[f32; 2]>>,
+    /// The middle of its roof: the sum of each triangle's, by its area, and the area.
+    weighed: [f64; 3],
+    /// The middle of its biggest roof triangle, and twice its area.
+    biggest: ([f32; 2], f32),
+    /// Its roof, as triangles.
+    roof: Vec<[f32; 2]>,
+}
+
+impl Site {
+    fn add(&mut self, walls: &[Vec<[f32; 2]>], roof: &[[f32; 2]]) {
+        self.walls.extend(walls.iter().cloned());
+        self.roof.extend(roof);
+        for [a, b, c] in roof.as_chunks::<3>().0 {
+            let area = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs();
+            let middle = [0, 1].map(|i| (a[i] + b[i] + c[i]) / 3.0);
+            self.weighed[0] += f64::from(middle[0] * area);
+            self.weighed[1] += f64::from(middle[1] * area);
+            self.weighed[2] += f64::from(area);
+            if area > self.biggest.1 {
+                self.biggest = (middle, area);
+            }
+        }
+    }
+
+    /// Whether a point on the ground is under its roof.
+    #[must_use]
+    pub fn covers(&self, p: Point) -> bool {
+        let p = [p.x as f32, p.y as f32];
+        let roof = self.roof.as_chunks::<3>().0;
+        roof.iter().any(|t| crate::hide::inside(t, p))
+    }
+
+    /// Its middle, on its roof: for a building round a yard, the middle of a big part.
+    #[must_use]
+    pub fn centre(&self) -> Point {
+        let [x, y, area] = self.weighed;
+        let middle = [(x / area.max(1e-9)) as f32, (y / area.max(1e-9)) as f32];
+        let on_it = self.roof.as_chunks::<3>().0;
+        let on_it = on_it.iter().any(|t| crate::hide::inside(t, middle));
+        let [x, y] = if on_it { middle } else { self.biggest.0 };
+        Point::new(x.into(), y.into())
+    }
 }
 
 /// A surface parking lot.
@@ -254,6 +304,8 @@ pub struct Campus {
     buildings: HashMap<Way, Building>,
     /// The storeys OpenStreetMap gives other buildings.
     storeys: HashMap<Way, f32>,
+    /// Where its buildings stand.
+    sites: HashMap<Way, Site>,
     /// The surface lots.
     pub lots: Vec<Lot>,
     /// The lane map, when there is one.
@@ -300,6 +352,29 @@ impl Campus {
             buildings,
             ..Self::default()
         })
+    }
+
+    /// Adds where the campus's buildings stand, from a tile that shows them. Once per tile.
+    pub fn add_sites(&mut self, tile: &TileShapes) {
+        for solid in &tile.solids {
+            if let Some(way) = solid.way.filter(|w| self.buildings.contains_key(w)) {
+                let site = self.sites.entry(way).or_default();
+                site.add(&solid.walls, &solid.roof);
+            }
+        }
+    }
+
+    /// Where a campus building stands; None when no tile showed it.
+    #[must_use]
+    pub fn site(&self, way: Way) -> Option<&Site> {
+        self.sites.get(&way)
+    }
+
+    /// Every campus building whose place is known: its way, where it stands, what it is.
+    pub fn sites(&self) -> impl Iterator<Item = (Way, &Site, &Building)> {
+        self.sites
+            .iter()
+            .filter_map(|(way, site)| Some((*way, site, self.building(*way)?)))
     }
 
     /// Adds what an OpenStreetMap export of the campus says: the surface parking lots and
@@ -431,6 +506,24 @@ fn is_lot_name(name: &str) -> bool {
 fn web_colour(text: &str) -> Option<Rgba> {
     let hex = text.strip_prefix('#').filter(|h| h.len() == 6)?;
     u32::from_str_radix(hex, 16).ok().map(Rgba::hex)
+}
+
+#[cfg(test)]
+impl Campus {
+    /// One building, for the tests.
+    pub(crate) fn named(way: Way, code: &str, name: &str) -> Self {
+        let building = Building {
+            code: Some(code.to_owned()),
+            name: name.to_owned(),
+            wall: Rgba::WHITE,
+            storeys: 3.0,
+            windows: Windows::default(),
+        };
+        Self {
+            buildings: HashMap::from([(way, building)]),
+            ..Self::default()
+        }
+    }
 }
 
 #[cfg(test)]

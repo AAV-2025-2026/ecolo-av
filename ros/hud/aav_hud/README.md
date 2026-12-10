@@ -110,7 +110,7 @@ Parameters `stale_after` (1.0 s): a quieter topic shows STALE; `theme` (`initial
 | sub | `map_topic`: `/map` (latched) | nav_msgs/OccupancyGrid |
 | sub | `odom_topic`: `/localization/odom/global` | nav_msgs/Odometry |
 | sub | `plan_topic`: `/plan`; `street_route_topic`: `/drivers/nav/route/path` | nav_msgs/Path |
-| sub, pub | `goal_topic`: `/goal_pose` (published after DRIVE HERE, then CONFIRM) | geometry_msgs/PoseStamped |
+| sub, pub | `goal_topic`: `/goal_pose` (published after DRIVE HERE, then CONFIRM; or GO on a tap's card) | geometry_msgs/PoseStamped |
 | sub | `source_topic`: `/system/source` | aav_interfaces/DataSource |
 | sub | `watchdog_topic`: `/safety/sensor_watchdog/state` | std_msgs/String |
 | sub | `mux_state_topic`: `/control/command_mux/state` (the debug page: who is driving) | diagnostic_msgs/DiagnosticStatus |
@@ -301,7 +301,9 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 - A heartbeat goes out only while the drawn-frame count rises: it proves the screen
   and the e-stop timer both run. The sensor watchdog stops navigation without it.
 - `/system/source` and `/map` are read transient local, so a late window still gets them.
-- `map` publishes a goal only after DRIVE HERE then CONFIRM, and refuses one off the navigation
+- `map` publishes a goal only after DRIVE HERE then CONFIRM, or a tap then GO (off while the
+  window hears the e-stop, a lock, the watchdog's STOP, a shut gate or an old position; a drag
+  never taps), and refuses one off the navigation
   map or with no car position.
 - The logic lives in `hud-core`, `map-core`, `debug-core` and `panel-core`, tested without ROS or a screen.
 - `debug_hud` publishes nothing, calls nothing and never touches an actuator (key 1's

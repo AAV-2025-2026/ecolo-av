@@ -77,7 +77,7 @@ and for routes**, never inside navigation. Everything works offline: the data ar
 A place reaches the car in one of two ways:
 
 ```text
- map window: pick a place ─► DRIVE HERE, CONFIRM ─► /goal_pose (inside the navigation map only)
+ map window: tap the map ─► GO, or pick a place ─► DRIVE HERE, CONFIRM ─► /goal_pose (inside the navigation map only)
 
  street_router: a destination ─► Valhalla: a street route (lat/lon points)
      ─► a person calls /drivers/nav/route/follow ─► the navigator: FollowGPSWaypoints

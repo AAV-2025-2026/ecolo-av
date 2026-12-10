@@ -19,6 +19,7 @@ itself, with its own node hw_panel in this process (config/hw_panel.yaml, the sa
 topics, QoS and rules as pixi run hw-panel; no stands: the real car's speed buttons stay
 off). hardware:=false: no page and no hw_panel node. Run either this page or
 pixi run hw-panel on one ROS network, not both: two nodes would be called hw_panel.
+A tap on the map, then GO on its card, publishes a goal on /goal_pose.
 Keys: / search for a place (ottawa.db: pixi run get places), then DRIVE HERE and
 CONFIRM publish Nav2's goal on /goal_pose; F follow the car / whole map, S streets
 on / off, + - or the mouse wheel zoom, drag to move.

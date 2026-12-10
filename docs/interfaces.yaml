@@ -993,7 +993,7 @@ topics:
     type: geometry_msgs/msg/PoseStamped
     pub: [map, dev_window]
     sub: [navigator, map]
-    note: A click on the developer window's map (--developer), or the map window's place search (map, aav_hud - only after DRIVE HERE then CONFIRM, map frame, facing from the car, refused off the navigation map (/map) or with no car), starts a navigate_to_pose. The map window shows it until the planner plans for it.
+    note: A click on the developer window's map (--developer), or the map window (map, aav_hud, map frame - its place search, only after DRIVE HERE then CONFIRM, facing from the car; or a tap on its map, only after GO on the tap's card, on a road in the right lane and facing the way it is driven; both refused off the navigation map (/map) or with no car, and GO also while the window hears the e-stop, a lock, the sensor watchdog's STOP, a shut gate or an old position), starts a navigate_to_pose. The map window shows it until the planner plans for it.
   /drivers/nav/local_plan:
     type: nav_msgs/msg/Path
     pub: [mppi_lag]

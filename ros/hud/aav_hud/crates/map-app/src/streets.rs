@@ -23,10 +23,13 @@ use hud_core::theme::{Illustrated, Rgba, StreetColours};
 use map_core::{
     campus::{Campus, LaneMap},
     earth::Datum,
+    geom::Point,
+    grid::Bounds,
     hide::Eye,
     labels::{self, Clear, Rules},
     mesh::{self, TileMesh},
     pmtiles::Archive,
+    stops::Under,
     streets::{self, Area, Extent, LineKind, RoadClass, TileShapes},
     stroke::{stroke, Pen},
     tilecache::TileCache,
@@ -150,6 +153,57 @@ impl StreetMap {
         self.campus_mesh.take()
     }
 
+    /// Carleton: its buildings, lots and lane map, as far as the files have them.
+    pub fn campus(&self) -> &Campus {
+        &self.campus
+    }
+
+    /// Whether the map has drawn what it has: a tile is there, or none will come.
+    pub fn is_settled(&self, tiles: &[Arc<Tile>]) -> bool {
+        !tiles.is_empty() || !matches!(self.status, Status::Ready | Status::Loading)
+    }
+
+    /// What a tap at `at` (the window's pixels) is on: the building nearest the eye, or
+    /// the ground; and the name of a street written close by.
+    pub fn under<'a>(
+        &self,
+        tiles: &'a [Arc<Tile>],
+        view: &View,
+        vp: &Viewport,
+        at: ScreenPoint,
+    ) -> (Under, Option<&'a str>) {
+        let point = view.to_map(at, vp);
+        let p = [point.x as f32, point.y as f32];
+        let eye = Eye::new(view.tilt);
+        let [east, north, _] = view.tilt.farness();
+        let far = |b: &Extent| {
+            let middle = [0, 1].map(|i| f64::from(b.min[i] + b.max[i]) / 2.0);
+            middle[0] * east + middle[1] * north
+        };
+        let solid = tiles
+            .iter()
+            .flat_map(|t| t.shapes.solids.iter().zip(&t.heights))
+            .filter(|(solid, height)| eye.hides(solid, **height, p))
+            .min_by(|a, b| far(&a.0.bounds).total_cmp(&far(&b.0.bounds)))
+            .map(|(solid, _)| Under::Building(solid.way));
+        // Far out the tiles hold no single buildings: the campus's own still count.
+        let site = || {
+            let mut sites = self.campus.sites();
+            sites.find(|(_, site, _)| site.covers(point))
+        };
+        let under = solid
+            .or_else(|| site().map(|(way, ..)| Under::Building(Some(way))))
+            .unwrap_or(Under::Ground);
+        let street = tiles
+            .iter()
+            .flat_map(|t| &t.shapes.labels)
+            .map(|l| (streets::distance_to(p, l.run[0], l.run[1]), l))
+            .filter(|(d, l)| *d <= l.class.width_m() as f32 / 2.0 + STREET_EDGE_M)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, l)| l.text.as_str());
+        (under, street)
+    }
+
     /// Whether streets are drawn this frame.
     pub fn visible(&self) -> bool {
         self.shown && matches!(self.status, Status::Ready | Status::Loading)
@@ -200,8 +254,39 @@ impl Drop for StreetMap {
     }
 }
 
+/// A tap this far off a street's edge is still on it, metres.
+const STREET_EDGE_M: f32 = 6.0;
+
 /// Decoded tiles kept at most: one full of houses is a few megabytes on the card.
 const KEPT_TILES: usize = 64;
+
+/// With no lane map to say how big the campus is: this far from the datum, metres.
+const CAMPUS_HALF_M: f64 = 900.0;
+
+/// Finds where the campus's buildings stand, from the street map's closest tiles.
+fn find_buildings(campus: &mut Campus, archive: &Archive, datum: &Datum) {
+    let (min, max) = campus.lanes.as_ref().map_or(
+        (
+            Point::new(-CAMPUS_HALF_M, -CAMPUS_HALF_M),
+            Point::new(CAMPUS_HALF_M, CAMPUS_HALF_M),
+        ),
+        |l| {
+            let point = |p: [f32; 2]| Point::new(p[0].into(), p[1].into());
+            (point(l.covers.min), point(l.covers.max))
+        },
+    );
+    for id in tiles::covering(datum, Bounds { min, max }, tiles::MAX_ZOOM) {
+        if let Some(shapes) = decoded(archive, id, datum) {
+            campus.add_sites(&shapes);
+        }
+    }
+}
+
+/// A tile's shapes; None if it isn't in the file (outside the extract) or is broken.
+fn decoded(archive: &Archive, id: TileId, datum: &Datum) -> Option<TileShapes> {
+    let mvt = archive.tile(id).ok().flatten()?;
+    streets::decode(id, mvt, datum).ok()
+}
 
 /// Reads what is known of the campus. What isn't there is left out.
 fn read_campus(files: &Files, datum: &Datum) -> Campus {
@@ -237,7 +322,9 @@ fn load(files: &Files, datum: Datum, look: Option<&Illustrated>, queue: &Queue, 
             return;
         }
     };
-    let campus = Arc::new(read_campus(files, &datum));
+    let mut campus = read_campus(files, &datum);
+    find_buildings(&mut campus, &archive, &datum);
+    let campus = Arc::new(campus);
     let drawn = look.map(|look| mesh::campus(&campus, look));
     if tx.send(News::Campus(Arc::clone(&campus), drawn)).is_err() || tx.send(News::Opened).is_err()
     {
@@ -261,16 +348,10 @@ fn load(files: &Files, datum: Datum, look: Option<&Illustrated>, queue: &Queue, 
                 }
             }
         };
-        // Not in the file (outside the extract) or broken: drawn as nothing.
-        let tile = archive
-            .tile(id)
-            .ok()
-            .flatten()
-            .and_then(|mvt| streets::decode(id, mvt, &datum).ok())
-            .map(|shapes| {
-                let mesh = look.map(|look| mesh::tile(&shapes, look, &campus));
-                Tile::new(shapes, mesh)
-            });
+        let tile = decoded(&archive, id, &datum).map(|shapes| {
+            let mesh = look.map(|look| mesh::tile(&shapes, look, &campus));
+            Tile::new(shapes, mesh)
+        });
         if tx.send(News::Tile(id, tile)).is_err() {
             return;
         }

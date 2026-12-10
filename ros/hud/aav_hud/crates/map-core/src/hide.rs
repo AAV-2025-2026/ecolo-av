@@ -57,7 +57,8 @@ fn area(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-fn inside(t: &[[f32; 2]], p: [f32; 2]) -> bool {
+/// Whether a point is in a triangle (its edges too).
+pub(crate) fn inside(t: &[[f32; 2]], p: [f32; 2]) -> bool {
     let s = [
         area(t[0], t[1], p),
         area(t[1], t[2], p),

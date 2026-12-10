@@ -44,6 +44,8 @@
 //! soft background; in the arcade style (`initial_d`) the HUD's faint car stands at the
 //! foot of that background, behind the panel's cards (hud_app::paint::faint_car).
 
+mod tap;
+
 use std::{sync::Arc, time::Instant};
 
 use hud_app::paint::{self, ToColor};
@@ -68,6 +70,7 @@ use map_core::{
     robot::{self as robot_marker, CarMarker},
     state::{MapState, Remaining},
     stroke::{stroke, Pen},
+    tap::Pin,
     trip::{time_left, Tone},
     view::{self, ScreenPoint, View, Viewport},
 };
@@ -79,6 +82,8 @@ use crate::{
     search::Search,
     streets::{self, Status as StreetStatus, StreetMap, Tile},
 };
+
+pub use tap::{Press, TapCard};
 
 /// What the street map's data needs said wherever it's shown (ODbL), and where the tiles
 /// were made.
@@ -255,6 +260,11 @@ impl Layout {
         }
     }
 
+    /// The window's scale: 1 at 1600 x 900.
+    pub fn scale(&self) -> f64 {
+        self.u.into()
+    }
+
     /// The 2D and 2.5D buttons, top left of the map.
     pub fn tilt_buttons(&self) -> [Rectangle; 2] {
         let u = self.u;
@@ -416,6 +426,7 @@ impl Ui {
         search: &Search,
         keyboard: Option<(&Keyboard, Option<KeyCap>)>,
         debug_page: bool,
+        pin: Option<&Pin>,
     ) {
         let banner = state.origins.banner();
         let layout = Layout::new(
@@ -452,9 +463,14 @@ impl Ui {
                         u: layout.u,
                         window,
                     };
-                    self.campus_layers(&mut p, g, frame, state, car, now, tiles, search);
+                    self.campus_layers(&mut p, g, frame, state, car, now, tiles, search, pin);
                 }
-                _ => self.map_layers(&mut p, state, view, &vp, car, now, streets, tiles, search),
+                _ => {
+                    self.map_layers(&mut p, state, view, &vp, car, now, streets, tiles, search);
+                    if let Some(pin) = pin {
+                        picked_marker(&mut p, screen(view, pin.target.pin(), &vp));
+                    }
+                }
             }
             self.ground = ground;
         }
@@ -506,6 +522,9 @@ impl Ui {
         } else {
             let boxes = SearchLayout::new(&layout, &search.finder, keyboard.map(|(kb, _)| kb));
             draw_search(&mut p, &boxes, search, state, now);
+            if let Some(pin) = pin {
+                tap::draw(&mut p, &TapCard::new(&layout), pin, state, now);
+            }
             if let Some((kb, held)) = keyboard {
                 draw_keyboard(&mut p, kb, held);
             }
@@ -526,6 +545,7 @@ impl Ui {
         now: Instant,
         tiles: &[Arc<Tile>],
         search: &Search,
+        pin: Option<&Pin>,
     ) {
         let Frame { look, view, vp, .. } = frame;
         grass(p, look, vp);
@@ -565,10 +585,13 @@ impl Ui {
             p.u,
         );
         if let Some(goal) = state.goal() {
-            destination_pin(p, look, at(goal));
+            destination_pin(p, look, at(goal), true);
         }
         if let Some(place) = search.finder.picked() {
-            destination_pin(p, look, at(search.on_map(place)));
+            destination_pin(p, look, at(search.on_map(place)), false);
+        }
+        if let Some(pin) = pin {
+            destination_pin(p, look, at(pin.target.pin()), false);
         }
         if let Some(c) = &state.car {
             let fresh = state.health(Topic::Odom, now).is_ok();
@@ -897,9 +920,14 @@ fn apart(
 }
 
 /// A pin, its point at the place, as a map marks where you are going.
-fn destination_pin(p: &mut Painter<impl RaylibDraw>, look: &Illustrated, at: Vector2) {
+/// `sent`: where the car is going, filled; not yet, only its edge.
+fn destination_pin(p: &mut Painter<impl RaylibDraw>, look: &Illustrated, at: Vector2, sent: bool) {
     let u = p.u * 1.1;
-    let (fill, white) = (look.destination.rl(), look.sign_ink.rl());
+    let (fill, white) = if sent {
+        (look.destination.rl(), look.sign_ink.rl())
+    } else {
+        (look.sign_ink.rl(), look.destination.rl())
+    };
     p.d.draw_circle_v(at, 8.0 * u, fill);
     p.d.draw_circle_v(at, 4.5 * u, white);
     let head = at - Vector2::new(0.0, 40.0 * u);

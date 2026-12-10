@@ -528,7 +528,8 @@ fn on_a_road(tree: [f32; 2], lines: &[Line]) -> bool {
 }
 
 /// From a point to a stretch of line.
-pub(crate) fn distance_to(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+#[must_use]
+pub fn distance_to(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length2 = dx * dx + dy * dy;
     let t = if length2 > 0.0 {

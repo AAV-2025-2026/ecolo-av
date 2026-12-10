@@ -69,6 +69,15 @@ impl Search {
         self.finder.picked().map(|p| self.goal(p, state))
     }
 
+    /// Says something under the search box for a few seconds.
+    pub fn say(&mut self, text: String, good: bool, now: Instant) {
+        self.notice = Some(Notice {
+            text,
+            good,
+            at: now,
+        });
+    }
+
     pub fn notice(&self, now: Instant) -> Option<&Notice> {
         self.notice
             .as_ref()
@@ -142,11 +151,7 @@ impl Search {
                     Ok(()) => (format!("Goal sent to the navigator: {}", place.title), true),
                     Err(why) => (why, false),
                 };
-                self.notice = Some(Notice {
-                    text,
-                    good,
-                    at: now,
-                });
+                self.say(text, good, now);
             }
         }
     }
@@ -195,11 +200,8 @@ impl Search {
                         goal.yaw,
                         state.frame()
                     );
-                    self.notice = Some(Notice {
-                        text: format!("Goal sent to the navigator: {}", place.title),
-                        good: true,
-                        at: now,
-                    });
+                    let said = format!("Goal sent to the navigator: {}", place.title);
+                    self.say(said, true, now);
                     return Ok(text);
                 }
                 Err(why) => refused.push(format!("{}: {why}", place.title)),
