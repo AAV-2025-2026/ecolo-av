@@ -160,6 +160,32 @@ fn off_the_map_short_or_blocked_is_the_lattices() {
 }
 
 #[test]
+fn a_spot_in_a_lot_keeps_the_lane_up_to_the_lot() {
+    // 9 Dec, the campus: a goal in lot P4, 28 m off the road, made the whole leg the
+    // lattice's, down University Drive's middle. Both ways: out to the spot, and back.
+    let planner = scenes::planner(false);
+    let grid = free();
+    let lanes = ell();
+    let spot = Pose::new(80.0, 40.0, std::f64::consts::FRAC_PI_2);
+    let road = Pose::new(5.0, -1.5, 0.0);
+    let got = lanes
+        .plan(&planner, &grid, &road, &spot, &never)
+        .expect("a path");
+    assert!(matches!(got.how, How::Lane(_)), "{:?}", got.how);
+    let end = got.plan.poses[got.plan.poses.len() - 1];
+    assert!((end.x - spot.x).hypot(end.y - spot.y) < 0.3, "{end:?}");
+    let out: Vec<&Pose> = got.plan.poses.iter().filter(|p| p.x < 25.0).collect();
+    assert!(out.iter().all(|p| (p.y + 1.5).abs() < 0.05), "{out:?}");
+    let gap = got
+        .plan
+        .poses
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .fold(0.0, f64::max);
+    assert!(gap < 1.0, "{gap}");
+}
+
+#[test]
 fn a_box_parked_in_the_lane_is_passed_on_the_left_and_the_lane_kept_elsewhere() {
     // Ben, 16 Nov: keep right, leave the lane only to pass. A 2 m x 1 m box on the right
     // lane's centre (y -2 to -1) at x 49-51; the lane's centre y = -1.5, the centre line 0.

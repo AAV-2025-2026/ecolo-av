@@ -21,8 +21,14 @@
 //! only the blocked stretch moves left, by the least that clears it, and back
 //! ([`crate::pass`]); the rest stays the lane's centre ([`How::Pass`]).
 //!
+//! A start or goal off the lane map (a spot in a lot; Ben, 9 Dec: "the car being on the
+//! wrong side of the road"): the lattice's path finds the lot's entrance, and the part of
+//! it along the roads is replaced by the lane's centre; only the rest is the lattice's.
+//! Before, one spot 28 m off the road made the whole 189 m the lattice's, down the
+//! road's middle.
+//!
 //! It falls back to the lattice for the whole path, and says why ([`Fallback`]), when:
-//! the start or the goal is off the lane map (the lot), the route is too short for both
+//! the start or the goal is off the lane map with too little road between, the route is too short for both
 //! joins and for one ease end to end, the line is blocked with no pass (the other lane
 //! taken too, or the goal in the blocked stretch), or a join has no path.
 //!
@@ -44,6 +50,11 @@ use crate::steps::{self, EDGE_MARGIN};
 use crate::tiled::TiledLanes;
 use crate::{curves::wrap, Plan, PlanError, Planner, Pose};
 
+/// A path runs along a road while it's this near the road's way (30 degrees).
+const ALONG_ROAD: f64 = std::f64::consts::FRAC_PI_6;
+/// The lane's way to or from a lot may be this much longer than the lattice's (times,
+/// plus m); past it, it's a loop, and the lattice's path stays.
+const LOT_DETOUR: (f64, f64) = (1.2, 10.0);
 /// m past a road's kerb a pose still counts as on that road (`lane_map.py` MARGIN).
 const ON_ROAD_MARGIN: f64 = 0.5;
 /// m: on a Lanelet2 map, a pose on a lane may start (or end) on any lane this near that
@@ -467,6 +478,23 @@ impl LaneRouter {
         }
     }
 
+    /// Whether `p` is on a road of the lane map and drives its way.
+    fn runs_along(&self, p: &Pose) -> bool {
+        let on_lanelets = |m: &LaneletMap| {
+            lanelet_places(m, p, ONE_LANE).iter().any(|place| {
+                let (left, right) = m
+                    .half_widths(place.lanelet, place.along)
+                    .unwrap_or((ONE_LANE / 2.0, ONE_LANE / 2.0));
+                place.off <= left.max(right) && wrap(p.yaw - place.heading).abs() <= ALONG_ROAD
+            })
+        };
+        match &self.graph {
+            Graph::Roads(g) => g.runs_along(p),
+            Graph::Lanelets(m) => on_lanelets(m),
+            Graph::Tiled(t) => on_lanelets(t.whole()),
+        }
+    }
+
     /// The right lane's centre from `start` to `goal`, a pose every
     /// [`LaneSettings::spacing`] m, its corners rounded at `radius` m; None off the lane map.
     #[must_use]
@@ -794,6 +822,21 @@ impl RoadGraph {
         Some((cost[found] + last, chain))
     }
 
+    /// Whether `p` is on a road and drives its way (either way on a two-way road).
+    fn runs_along(&self, p: &Pose) -> bool {
+        self.anchors(p, 0.0).first().is_some_and(|a| {
+            let points = &self.roads[a.road].points;
+            let (from, to) = (points[a.segment], points[a.segment + 1]);
+            let drawn = (to.1 - from.1).atan2(to.0 - from.0);
+            let heading = if a.along {
+                drawn
+            } else {
+                drawn + std::f64::consts::PI
+            };
+            wrap(p.yaw - heading).abs() <= ALONG_ROAD
+        })
+    }
+
     /// m left of the right lane's centre the car may go near `p`: to the left kerb of the
     /// nearest road, less `half_width` and [`KERB_MARGIN`]. 0 off every road.
     fn room_left(&self, p: &Pose, half_width: f64) -> f64 {
@@ -841,6 +884,120 @@ impl LaneRouter {
     ///
     /// The lattice's [`PlanError`] when it plans the whole path and finds none.
     pub fn plan(
+        &self,
+        planner: &Planner,
+        grid: &Grid,
+        start: &Pose,
+        goal: &Pose,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<LanePlan, PlanError> {
+        let plan = self.plan_on_the_map(planner, grid, start, goal, cancelled)?;
+        if plan.how != How::Lattice(Fallback::OffMap) {
+            return Ok(plan);
+        }
+        Ok(self
+            .keep_the_lane(planner, grid, &plan, cancelled)
+            .unwrap_or(plan))
+    }
+
+    /// `whole`, the lattice's path from or to a spot off the lane map, with its stretch
+    /// along the roads driven on the lane's centre instead; `None` where there is too
+    /// little road, or no such way.
+    fn keep_the_lane(
+        &self,
+        planner: &Planner,
+        grid: &Grid,
+        whole: &LanePlan,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<LanePlan> {
+        let poses = &whole.plan.poses;
+        let (start, goal) = (poses.first()?, poses.last()?);
+        let first = poses.iter().position(|p| self.runs_along(p))?;
+        let last = poses.iter().rposition(|p| self.runs_along(p))?;
+        let along = arc_lengths(poses);
+        let radius = planner.turning_radius();
+        // Room to turn between the lane's centre and the lot's entrance.
+        let join = self.settings.join.max(s_bend(radius, ONE_LANE) + 2.0);
+        let (starts_on, ends_on) = (first == 0, last + 1 == poses.len());
+        let from_m = if starts_on { 0.0 } else { along[first] + join };
+        let to_m = if ends_on {
+            along[last]
+        } else {
+            along[last] - join
+        };
+        if to_m - from_m < join + self.settings.min_lane {
+            return None;
+        }
+        let on_road = |m: f64, forward: bool| {
+            let k = along.partition_point(|&s| s < m).min(poses.len() - 1);
+            if forward {
+                poses[k..].iter().find(|p| self.runs_along(p))
+            } else {
+                poses[..=k].iter().rfind(|p| self.runs_along(p))
+            }
+        };
+        let (enter, exit) = (on_road(from_m, true)?, on_road(to_m, false)?);
+        let line = self.lane_line(enter, exit, radius)?;
+        let enter = if starts_on { *start } else { *line.first()? };
+        let exit = if ends_on { *goal } else { *line.last()? };
+        let lane = self
+            .plan_on_the_map(planner, grid, &enter, &exit, cancelled)
+            .ok()?;
+        if matches!(lane.how, How::Lattice(_)) || lane.cut {
+            return None;
+        }
+        let head = (!starts_on)
+            .then(|| planner.plan_exact(grid, start, &enter, cancelled))
+            .transpose()
+            .ok()?;
+        let tail = (!ends_on)
+            .then(|| planner.plan(grid, &exit, goal, cancelled))
+            .transpose()
+            .ok()?;
+        let parts: Vec<&Plan> = head.iter().chain([&lane.plan]).chain(tail.iter()).collect();
+        let joined = |line: fn(&Plan) -> &Vec<Pose>| {
+            let mut out: Vec<Pose> = Vec::new();
+            for part in &parts {
+                out.extend(line(part).iter().skip(usize::from(!out.is_empty())));
+            }
+            out
+        };
+        let plan = Plan {
+            poses: joined(|p| &p.poses),
+            raw: joined(|p| &p.raw),
+            iterations: whole.plan.iterations + parts.iter().map(|p| p.iterations).sum::<usize>(),
+            search_time: whole.plan.search_time + parts.iter().map(|p| p.search_time).sum::<f64>(),
+            total_time: whole.plan.total_time + parts.iter().map(|p| p.total_time).sum::<f64>(),
+        };
+        let length = arc_lengths(&plan.poses).last().copied()?;
+        if length > LOT_DETOUR.0 * along.last()? + LOT_DETOUR.1 {
+            return None;
+        }
+        let mut route = vec![*start];
+        route.extend(&lane.route);
+        route.push(*goal);
+        let lattice_end = (JoinedBy::Lattice, JoinedBy::Lattice);
+        let (at_start, at_goal) = lane.joins.unwrap_or(lattice_end);
+        Some(LanePlan {
+            plan,
+            how: lane.how,
+            cut: whole.cut,
+            route,
+            stops: lane.stops,
+            joins: Some((
+                if starts_on {
+                    at_start
+                } else {
+                    JoinedBy::Lattice
+                },
+                if ends_on { at_goal } else { JoinedBy::Lattice },
+            )),
+        })
+    }
+
+    /// [`LaneRouter::plan`] for a start and goal on the lane map (or near it); off it, the
+    /// lattice's whole path.
+    fn plan_on_the_map(
         &self,
         planner: &Planner,
         grid: &Grid,

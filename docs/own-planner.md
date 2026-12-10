@@ -378,7 +378,8 @@ go round": Autoware's idea). A challenger beside the lanes layer (`lane_costs:=t
 | The line | each segment moved onto the right lane's centre (`Road::lane`, the same as the lanes layer), corners rounded at the turning radius (3.6 m) |
 | The ends | the smooth join: the car and the goal eased onto the line ([below](#the-smooth-join-1-dec-the-only-join-since-3-dec)). Where it can't: the lattice from the car to the line 8.1 m on, and from 8.1 m before the end to the goal; a car within 0.6 m and 20° of the line straight onto it 2 m on |
 | Something parked on it | only that stretch moves left, the least that clears it, then back ([below](#passing-something-parked-16-nov)) |
-| Off the map | the start or goal over 20 m from every road (the lot), a route too short, the line blocked with no room to pass, no join, or a loop round the block (over 2 x the straight distance + 40 m): **the lattice, all of it** |
+| A spot in a lot | the start or goal over 20 m from every road (9 Dec): the lattice's path finds the lot's entrance, and its stretch along the roads is the lane's centre; only the rest is the lattice's. Before, a goal in lot P4 made the whole 189 m the lattice's, down University Drive's middle |
+| Off the map | a spot in a lot with under about 13 m of road on the way, a route too short, the line blocked with no room to pass, no join, or a loop round the block (over 2 x the straight distance + 40 m): **the lattice, all of it** |
 | Says how | `/drivers/nav/planner/status` `how`: `lane` (and `lane_m`), `pass` (and `pass_m`), or `lattice: off_map`, `short`, `blocked`, `join_failed`, `detour` |
 
 | Try it | Run |
