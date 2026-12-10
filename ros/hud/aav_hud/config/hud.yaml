@@ -29,5 +29,5 @@ hud:
     behaviour_topic: /drivers/nav/behaviour/state         # diagnostic_msgs/msg/DiagnosticStatus: slowing, waiting, and why (behaviour:=true)
     stale_after: 1.0                                      # s: a topic this quiet shows STALE
     max_speed: 1.0                                        # m/s: ego's forward cap (aav_ego config/ego.yaml); the gauge's redline starts here. hud.launch.py copies ego.yaml's
-    theme: initial_d                                      # the colours: initial_d (black, white, Carleton red; the arcade gauge), mocha (dark, night), latte (light, day); the campus face: campus (light, its default) or campus_dark
-    face: classic                                         # classic (the gauge, the camera, the topics) or campus (the campus round the car, what it does and why: docs/hud.md)
+    theme: initial_d                                      # the colours: initial_d (black, white, Carleton red; the arcade gauge), mocha (dark, night), latte (light, day) are the classic face's; the campus face: campus (light; also for any of those three) or campus_dark
+    face: campus                                          # campus (the campus round the car, what it does and why; the default since 10 Dec, Ben: docs/hud.md) or classic (the gauge, the camera, the topics)

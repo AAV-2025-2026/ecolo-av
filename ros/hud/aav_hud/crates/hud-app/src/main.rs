@@ -77,10 +77,11 @@ usage: hud [--demo] [--fullscreen] [--monitor NAME|N] [--list-monitors] [--confi
                      its number (0 = the first). Not there: an error that lists them
   --list-monitors    print the monitors' numbers, names and sizes, then quit
   --config FILE      topic names from FILE instead of the built-in config/hud.yaml
-  --face NAME        classic (the gauge, the camera, the topics) or campus (the campus
-                     round the car, what it does and why); over the face parameter
+  --face NAME        campus (the default: the campus round the car, what it does and
+                     why) or classic (the gauge, the camera, the topics); over the
+                     face parameter
   --theme NAME       the colours; the campus face: campus (light) or campus_dark
-  --scene NAME       with --demo --face campus: only this one, again and again: drive,
+  --scene NAME       with --demo, the campus face: only this one, again and again: drive,
                      person, estop or silent
   --streets FILE     the campus face's street map, for config/map.yaml's
   --bench SECONDS    draw as fast as it can, print the frame time, then quit
@@ -177,8 +178,8 @@ impl Options {
                 other => bail!("unknown option {other:?}\n{USAGE}"),
             }
         }
-        if opts.scene.is_some() && !(opts.demo && opts.asked.face == Some(Face::Campus)) {
-            bail!("--scene needs --demo --face campus: it is pretend data");
+        if opts.scene.is_some() && !(opts.demo && opts.asked.face != Some(Face::Classic)) {
+            bail!("--scene needs --demo and the campus face: it is pretend data");
         }
         Ok(opts)
     }
@@ -411,7 +412,9 @@ mod tests {
         let mut config = HudConfig::default();
         o.asked.apply(&mut config);
         assert_eq!(config.face, Face::Campus);
-        assert_eq!(Face::default(), Face::Classic);
+        let classic = Options::parse(&args(&["--face", "classic"])).expect("valid");
+        classic.asked.apply(&mut config);
+        assert_eq!(config.face, Face::Classic);
         let dark = [
             &campus[..],
             &["--theme", "campus_dark", "--scene", "person"],
@@ -421,6 +424,9 @@ mod tests {
         assert_eq!(o.asked.theme, Some(ThemeName::CampusDark));
         assert_eq!(o.scene, Some(Scene::Person));
         assert!(Options::parse(&args(&["--face", "new"])).is_err());
+        assert!(Options::parse(&args(&["--demo", "--scene", "person"])).is_ok());
+        let gauge = ["--demo", "--face", "classic", "--scene", "person"];
+        assert!(Options::parse(&args(&gauge)).is_err());
         // Pretend news never mixes with a real car's.
         assert!(Options::parse(&args(&["--face", "campus", "--scene", "person"])).is_err());
     }

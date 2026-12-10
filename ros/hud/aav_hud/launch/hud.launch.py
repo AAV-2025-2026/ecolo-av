@@ -12,8 +12,8 @@ lists them. On the car, tools/car_screen.sh starts it at boot (docs/car-screens.
 Topic names: config/hud.yaml, the one place they're written. It needs a screen: on a
 computer without one, it fails.
 
-hud_face: classic (the gauge, the camera, the topics) or campus (the campus round the
-car, what it does and why); empty: hud.yaml's. hud_theme: its colours; empty: hud.yaml's
+hud_face: campus (the campus round the car, what it does and why) or classic (the gauge,
+the camera, the topics); empty: hud.yaml's, campus since 10 Dec. hud_theme: its colours; empty: hud.yaml's
 (the campus face is light unless hud_theme:=campus_dark). streets: the campus face's
 street map (PMTiles); empty: config/map.yaml's. docs/hud.md.
 
@@ -89,7 +89,7 @@ def generate_launch_description():
                               description="m/s: the gauge's redline; empty: ego.yaml's "
                                           'max_speed'),
         DeclareLaunchArgument('hud_face', default_value='',
-                              description="classic or campus; empty: hud.yaml's"),
+                              description="campus or classic (the gauge); empty: hud.yaml's"),
         DeclareLaunchArgument('hud_theme', default_value='',
                               description='The colours (the campus face: campus or '
                                           "campus_dark); empty: hud.yaml's"),

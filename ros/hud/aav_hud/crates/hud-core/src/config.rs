@@ -27,9 +27,10 @@ pub const NODE_NAME: &str = "hud";
 #[serde(rename_all = "snake_case")]
 pub enum Face {
     /// The instrument cluster: the gauge, the camera, the topics.
-    #[default]
     Classic,
-    /// The campus round the car, close up, with what it does and why.
+    /// The campus round the car, close up, with what it does and why. The default (Ben,
+    /// 10 Dec).
+    #[default]
     Campus,
 }
 
@@ -408,7 +409,8 @@ mod tests {
         let c = HudConfig::from_yaml(BUILT_IN_YAML).expect("config/hud.yaml must parse");
         assert!(c.stale_after() > Duration::ZERO);
         assert_eq!(c.theme, ThemeName::InitialD);
-        assert_eq!(c.face, Face::Classic);
+        assert_eq!(c.face, Face::Campus);
+        assert_eq!(c.face, Face::default());
         assert_eq!(c.max_speed(), MetresPerSecond(1.0));
         assert_eq!(c.gauge().map(|g| g.full_scale()), Ok(5.0));
         // Every name is absolute (docs/conventions.md), and none is empty.

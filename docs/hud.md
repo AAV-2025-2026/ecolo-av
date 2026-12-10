@@ -52,7 +52,10 @@ a second program. Each opens full screen on its own monitor at boot:
 
 `ros/hud/aav_hud`: one window, which is also the ROS node `hud`.
 
-![The driving screen in Initial D, with pretend data (--demo)](img/hud-initial-d.png)
+It has two faces. **[The campus face](#the-campus-face) is what opens** (since 10 Dec). This
+section is the **classic** one, the gauge: `hud_face:=classic`.
+
+![The classic face in Initial D, with pretend data](img/hud-initial-d.png)
 
 | Panel | Shows |
 |---|---|
@@ -91,7 +94,7 @@ HUD and on the developer window.
 | coloured boxes, PERSON 3 | with `things:=true`: each thing near the car, its box in its kind's colour (person yellow, car blue, stop sign red, other names green, unknown orange, grey unseen now); a named one has its name over it (TODO 192) | `/world/things`, placed with `/localization/odom/local` |
 | STOP SIGN 12 m (top right) | the nearest two named things ahead past the 6 m drawing, within 30 m | the same |
 
-The road line, on Ben's Mac (14 Nov, `pixi run hud --demo`): "ROAD 1.0 m/s, GOAL IN 3.2 m" under STOPS IN and ON PLAN:
+The road line, on Ben's Mac (14 Nov, `pixi run hud --demo --face classic`): "ROAD 1.0 m/s, GOAL IN 3.2 m" under STOPS IN and ON PLAN:
 
 ![The HUD with the road ahead's line, bottom right, pretend data](img/hud-road.png)
 
@@ -138,7 +141,7 @@ one colour:
 |---|---|
 | ![STOP](img/hud-gate-stop.png) | ![AUTO STOP](img/hud-gate-autostop.png) |
 
-Taken with `pixi run hud --demo --screenshot FILE --screenshot-after 50` (STOP) and `37.5`
+Taken with `pixi run hud --demo --face classic --screenshot FILE --screenshot-after 50` (STOP) and `37.5`
 (AUTO STOP): the demo goes round GO, WAIT, AUTO STOP and STOP every minute.
 
 
@@ -177,21 +180,30 @@ The one main reason, the first that applies:
   `/safety/output_mux/state` and `/safety/sensor_watchdog/state`. A line it doesn't
   know shows as it is, never as GO.
 - The camera's red watchdog banner stays: it has every input's detail.
-- `--demo` walks through GO, WAIT, AUTO STOP (the GPS silent) and STOP (a SIM camera).
+- `--demo --face classic` walks through GO, WAIT, AUTO STOP (the GPS silent) and STOP (a SIM camera).
 
 ### The campus face
 
-A second face for the same window (Ben, 10 Dec), **an option**: the gauge above stays the
-default until Ben picks.
+**The HUD's default face since 10 Dec** (Ben). The gauge above is still there:
+`hud_face:=classic`, or `AAV_HUD_FACE=classic` [on the car](car-screens.md#day-to-day).
 
 ![The campus face slowing for a person, pretend data](img/hud-campus.png)
 
 | Run | |
 |---|---|
-| `pixi run hud hud_face:=campus` | live; `hud_theme:=campus_dark` for the dark one (it never goes dark by itself) |
-| `pixi run hud --demo --face campus` | pretend data; `--scene drive`, `person`, `estop` or `silent` for one scene; `--theme campus_dark` |
+| `pixi run hud` | live; `hud_theme:=campus_dark` for the dark one (it never goes dark by itself) |
+| `pixi run hud hud_face:=classic` | the gauge |
+| `pixi run hud --demo` | pretend data; `--scene drive`, `person`, `estop` or `silent` for one scene; `--theme campus_dark` |
 
-It needs the map window's street map (`pixi run get street-map`; `streets:=FILE`).
+It needs the map window's street map (`pixi run get street-map`; `streets:=FILE`). Without it:
+grass, and everything else as usual. A graphics card that can't draw the solid buildings
+gets the flat map.
+
+> **Not tried on the car's Pi or its touchscreen yet** (10 Dec).
+>
+> **On the real car it can't go green yet.** `car.launch.py` doesn't start the behaviour
+> planner, so with the navigator driving the panel stays grey: "the road ahead: never
+> heard". RC and joystick driving show white, as they should.
 
 **What the car is doing:** one look for the panel and the line on the road.
 
@@ -808,7 +820,7 @@ debug screen and the hardware panel.
 
 | Theme | When | Picture |
 |---|---|---|
-| `campus` (**the map window's default**, 9 Dec) | the bright campus map, white panels, Carleton's red | ![The campus map](img/map-campus.png) |
+| `campus` (**the default of the map window**, 9 Dec, **and the HUD**, 10 Dec) | the bright campus map, white panels, Carleton's red | ![The campus map](img/map-campus.png) |
 | `campus_dark` | the same map at night, when you ask for it: `theme: campus_dark` in `config/map.yaml`. Never the default, and nothing switches to it by itself | ![The campus map at night](img/map-campus-dark.png) |
 | `initial_d` (**default**, the other screens) | the car, day or night: black, white and Carleton's red | the "Initial D" pictures above |
 | `mocha` | night, and glare in the cabin: dark and soft | the "Mocha" pictures above |
@@ -852,7 +864,7 @@ Only the localizers keep Catppuccin's colours (blue, green, orange, purple, yell
 a picture means the same in every theme. Corners come from `Style::corner`: soft in the
 glass themes, under a third as round in Initial D.
 
-The pictures (2 Nov; the Initial D ones again 15 Nov, with the faint car on all four, and the hardware panel's added; Ben's Mac, pretend data): `pixi run hud --demo --screenshot FILE`;
+The pictures (2 Nov; the Initial D ones again 15 Nov, with the faint car on all four, and the hardware panel's added; Ben's Mac, pretend data): `pixi run hud --demo --face classic --screenshot FILE`;
 `pixi run map --demo --zoom 2.5 --screenshot FILE`; `pixi run debug-hud --demo
 --screenshot FILE --after 8`; `pixi run hw-panel --demo --screenshot FILE --after 12`.
 

@@ -1,7 +1,7 @@
 # Test courses on campus parking lots
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (TODO 332). Nothing here is built; section 7 is what Ben decides
+* **Status:** Decided (Ben, 10 Dec), in the simulator first (TODO 332). Nothing here is built yet
 * **Date:** 2026-12-10
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md), the test ladder
   ([proving it](../proving-it.md)), `tools/campus_routes.yaml`
@@ -101,12 +101,14 @@ Step 5 waits for the steering and for autonomy on the car (#68), and for leave t
 **Safety:** a course sends ordinary goals. It never goes round the car's locks, never raises a
 limit, and the Tests tab never starts one on the real car.
 
-## 7. Open questions
+## 7. Questions
 
-| # | Question | Suggested |
+C1, C2 and C5 decided by Ben, 10 Dec. C3 and C4 wait for the real lot (step 5).
+
+| # | Question | Answer |
 |---|---|---|
-| C1 | Draw courses by hand in the file, or by clicking on the map? | the file first; clicking once two or three courses exist |
-| C2 | Does the car get the gates one at a time, or the whole course? | one at a time, as it gets any goal: it tests what we will really drive |
-| C3 | Can the lidar see a real cone? The lowest beams may pass over a small one | measure with the real lidar before step 5; tall cones or posts if not |
-| C4 | Who asks Carleton for the lot, and for when? | the team decides |
-| C5 | Is a course a rung of the ladder? | beside it, not in it: the rungs stay the same for everyone |
+| C1 | Draw courses by hand in the file, or by clicking on the map? | **Decided:** the file first; clicking once two or three courses exist |
+| C2 | Does the car get the gates one at a time, or the whole course? | **Decided:** one at a time, as it gets any goal: it tests what we will really drive |
+| C3 | Can the lidar see a real cone? The lowest beams may pass over a small one | Open: measure with the real lidar before step 5; tall cones or posts if not |
+| C4 | Who asks Carleton for the lot, and for when? | Open: the team decides |
+| C5 | Is a course a rung of the ladder? | **Decided:** beside it, not in it: the rungs stay the same for everyone |
