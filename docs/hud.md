@@ -179,6 +179,47 @@ The one main reason, the first that applies:
 - The camera's red watchdog banner stays: it has every input's detail.
 - `--demo` walks through GO, WAIT, AUTO STOP (the GPS silent) and STOP (a SIM camera).
 
+### The campus face
+
+A second face for the same window (Ben, 10 Dec), **an option**: the gauge above stays the
+default until Ben picks.
+
+![The campus face slowing for a person, pretend data](img/hud-campus.png)
+
+| Run | |
+|---|---|
+| `pixi run hud hud_face:=campus` | live; `hud_theme:=campus_dark` for the dark one (it never goes dark by itself) |
+| `pixi run hud --demo --face campus` | pretend data; `--scene drive`, `person`, `estop` or `silent` for one scene; `--theme campus_dark` |
+
+It needs the map window's street map (`pixi run get street-map`; `streets:=FILE`).
+
+**What the car is doing:** one look for the panel and the line on the road.
+
+| Panel | Line | When |
+|---|---|---|
+| green **DRIVING**, road is clear | blue | the navigator drives, nothing ahead |
+| orange **SLOWING**, **STOPPED**, **WAITING**: person ahead, stop sign ahead... | orange, to a **red bar** where the bumper stops | the behaviour planner reacts, or a passing lock (stop sign, stop zone) holds |
+| red **E-STOP**, **STOP**, **AUTO STOP**, **LOCKED**, **FAULT** | grey | the car is held: the GO / STOP panel's rules, and every lock |
+| white **MANUAL**, **DRIVING** (a person: joystick), **REVERSING** | blue, the car's own 2 s | someone else drives |
+| grey **NO DATA**, **NOT ARMED**, **NOT READY**, **STANDING** | grey, or none | it can't or doesn't drive, or we don't know |
+
+**Green is earned.** It shows only when all of these are fresh and well: the car's status,
+the output mux, the watchdog, who drives and the locks, the position, ego's line, the
+behaviour planner. Anything silent or never heard says so in words.
+
+| Part | From | Without it |
+|---|---|---|
+| the line | `/ego/trace`, then `/plan` from its end, 25 m | no trace: no line |
+| the red bar, NEXT | `/ego/ahead` `road_m`, `road_why` (`behaviour:=true`) | no bar; NEXT says `--` |
+| why | `/drivers/nav/behaviour/state` (`behaviour:=true`) | grey: "the road ahead: never heard" |
+| the person, other named things | `/world/things` (`things:=true`) | nothing drawn |
+| GOING TO | `/plan`, `/goal_pose`; the name is the campus building or road by the goal | `--` |
+| the ground, the red arrow | `/localization/odom/global` | grass only; an old position: a grey arrow |
+| E-STOP | the same button as above: `/safety/estop` true, 5 times | |
+
+Not on this face: the camera, the topics list, the gap to the plan (AHEAD). The logic and
+its tests: `map-core` `face`. The ground is the map window's own (`hud_app::ground`).
+
 ### Run it
 
 ```bash
@@ -499,7 +540,7 @@ Frame rate (window, blur on, Ben's Mac, 10 Dec; before: the flat map of 8 Dec):
 | Before | 89 | 182 | 199 | 341 | 424 | 442 fps |
 | 2.5D, with the pins | 223 | 218 | 221 | 184 | 240 | 236 fps |
 
-Each tile goes to the graphics card once (`map-app/src/card.rs`, a small shader). If the card
+Each tile goes to the graphics card once (`hud-app/src/ground/card.rs`, a small shader). If the card
 refuses the shader, the window says so and draws the flat map. **Not yet run on the Pi.**
 
 `map --demo --demo-campus ring` drives round the campus; `tower` starts behind Dunton Tower.
@@ -570,9 +611,9 @@ campus streets that aren't really there: the streets only match the world on the
 | What to keep, load, forget | `map-core/src/tilecache.rs` (64 tiles; a parent tile stands in while one loads) |
 | Carleton's buildings, lots and lane map | `map-core/src/campus.rs` |
 | A tile as solids, roads and trees for the graphics card | `map-core/src/mesh.rs` |
-| Drawing them | `map-app/src/card.rs` |
+| Drawing them | `hud-app/src/ground/card.rs` |
 | Where the names go | `map-core/src/labels.rs`, `hide.rs` |
-| The loader thread; the flat map of the other themes | `map-app/src/streets.rs` (rlgl: one batch per colour) |
+| The loader thread; the flat map of the other themes | `hud-app/src/ground/streets.rs` (rlgl: one batch per colour) |
 
 - Order: the ground, the roads, the navigation map's walls, the route, the buildings and
   trees, the route again but faint, the names, the pin, the car.

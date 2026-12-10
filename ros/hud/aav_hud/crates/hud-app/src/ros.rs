@@ -23,7 +23,11 @@
 //! - the trajectory line (`/ego/trace`, `/ego/plan_ahead`, `/ego/stop_point`, `/ego/ahead`):
 //!   best effort, as the small messages; all base_link, so the HUD needs no TF;
 //! - the things (`/world/things`, odom) and the car's pose (`/localization/odom/local`,
-//!   odom): best effort; the pose places the things in AHEAD, so still no TF.
+//!   odom): best effort; the pose places the things in AHEAD, so still no TF;
+//! - only with the campus face: who drives (`/control/command_mux/state`) and the plan
+//!   reliable, depth 1; the goal reliable; the car on the map (`/localization/odom/global`)
+//!   and the behaviour planner's state best effort. Their news goes to map-core's state,
+//!   over a channel of its own.
 
 use std::{
     sync::{
@@ -38,7 +42,8 @@ use std::{
 use anyhow::{anyhow, Context as _, Result};
 use hud_core::{
     ahead::{Point, StopMark, Summary},
-    config::{HudConfig, Topic, NODE_NAME},
+    behaviour,
+    config::{Face, HudConfig, Topic, NODE_NAME},
     estop::EstopButton,
     gps::{Fix, RawFix},
     heartbeat::{Frames, Heartbeat},
@@ -50,6 +55,12 @@ use hud_core::{
     units::{Fraction, MetresPerSecond, Radians},
     vehicle::{Faults, Mode, VehicleStatus},
 };
+use map_core::{
+    debug::MuxReport,
+    geom::{Point as MapPoint, Pose},
+    route::Route,
+    state::{Car, Update as MapUpdate},
+};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{DataSource, Things, VehicleStatus as VehicleStatusMsg};
 use ros_env::diagnostic_msgs::msg::DiagnosticStatus;
@@ -57,6 +68,8 @@ use ros_env::geometry_msgs::msg::{PoseStamped, Quaternion};
 use ros_env::nav_msgs::msg::{Odometry, Path};
 use ros_env::sensor_msgs::msg::{BatteryState, Image, NavSatFix};
 use ros_env::std_msgs::msg::{Bool, String as StringMsg, UInt64};
+
+use crate::Asked;
 
 /// How many updates may wait for the screen. More are dropped: the screen is stuck,
 /// and news that old is no use.
@@ -72,6 +85,7 @@ enum Command {
 /// The node, seen from the screen.
 pub struct RosSource {
     updates: Receiver<Update>,
+    map_updates: Receiver<MapUpdate>,
     commands: SyncSender<Command>,
     /// The frames the window has drawn: the heartbeat's count.
     frames: Arc<AtomicU64>,
@@ -86,10 +100,11 @@ type Ready = Result<(HudConfig, Arc<ExecutorCommands>)>;
 impl RosSource {
     /// Starts the node on its own thread and waits until it's up. `args` is the whole
     /// command line: ROS reads what follows `--ros-args`. Returns the settings with any
-    /// ROS parameters applied.
-    pub fn start(args: Vec<String>, config: HudConfig) -> Result<(Self, HudConfig)> {
+    /// ROS parameters applied, and over them what the command line `asked` for.
+    pub fn start(args: Vec<String>, config: HudConfig, asked: Asked) -> Result<(Self, HudConfig)> {
         let (ready_tx, ready_rx) = mpsc::channel::<Ready>();
         let (update_tx, updates) = mpsc::sync_channel(QUEUE);
+        let (map_tx, map_updates) = mpsc::sync_channel(QUEUE);
         let (commands, command_rx) = mpsc::sync_channel(16);
         let stopped = Arc::new(AtomicBool::new(false));
         let frames = Arc::new(AtomicU64::new(0));
@@ -100,10 +115,11 @@ impl RosSource {
                 let mut ready = Some(ready_tx);
                 let links = Links {
                     updates: update_tx,
+                    map_updates: map_tx,
                     commands: command_rx,
                     frames,
                 };
-                if let Err(e) = spin(args, config, links, &mut ready) {
+                if let Err(e) = spin(args, config, asked, links, &mut ready) {
                     match ready.take() {
                         Some(tx) => {
                             let _ = tx.send(Err(e));
@@ -130,6 +146,7 @@ impl RosSource {
         }
         let source = Self {
             updates,
+            map_updates,
             commands,
             frames,
             stopped,
@@ -147,6 +164,10 @@ impl crate::source::DataSource for RosSource {
 
     fn drain(&mut self, _now: Instant) -> Vec<Update> {
         self.updates.try_iter().collect()
+    }
+
+    fn drain_map(&mut self) -> Vec<MapUpdate> {
+        self.map_updates.try_iter().collect()
     }
 
     fn press_estop(&mut self) {
@@ -177,6 +198,8 @@ impl Drop for RosSource {
 struct Links {
     /// News for the screen.
     updates: SyncSender<Update>,
+    /// News for the campus face's map.
+    map_updates: SyncSender<MapUpdate>,
     /// The screen's requests (the e-stop button).
     commands: Receiver<Command>,
     /// The frames the window has drawn, for the heartbeat.
@@ -187,11 +210,13 @@ struct Links {
 fn spin(
     args: Vec<String>,
     config: HudConfig,
+    asked: Asked,
     links: Links,
     ready: &mut Option<mpsc::Sender<Ready>>,
 ) -> Result<()> {
     let Links {
         updates: tx,
+        map_updates: map_tx,
         commands,
         frames,
     } = links;
@@ -199,7 +224,12 @@ fn spin(
     let mut executor = context.create_basic_executor();
     let node = executor.create_node(NODE_NAME)?;
     // Keep the parameters alive with the node: rclrs undeclares one when it's dropped.
-    let (_params, config) = Params::declare(&node, config)?;
+    let (_params, mut config) = Params::declare(&node, config)?;
+    asked.apply(&mut config);
+    let _campus = match config.face {
+        Face::Campus => Some(CampusTopics::listen(&node, &config, &tx, &map_tx)?),
+        Face::Classic => None,
+    };
 
     let _vehicle =
         node.create_subscription(config.topic(Topic::VehicleStatus).sensor_data_qos(), {
@@ -383,8 +413,84 @@ fn spin(
     Ok(())
 }
 
+/// What only the campus face listens to; each is heard while this lives.
+struct CampusTopics {
+    _mux: Subscription<DiagnosticStatus>,
+    _car: Subscription<Odometry>,
+    _plan: Subscription<Path>,
+    _goal: Subscription<PoseStamped>,
+    _behaviour: Subscription<DiagnosticStatus>,
+}
+
+impl CampusTopics {
+    fn listen(
+        node: &Node,
+        config: &HudConfig,
+        tx: &SyncSender<Update>,
+        map: &SyncSender<MapUpdate>,
+    ) -> Result<Self> {
+        let newest = QoSProfile::topics_default().reliable().keep_last(1);
+        Ok(Self {
+            _mux: node.create_subscription(config.topic(Topic::MuxState).qos(newest), {
+                let map = map.clone();
+                move |m: DiagnosticStatus| {
+                    let mux = MuxReport::from_values(&m.message, values(&m));
+                    send(&map, MapUpdate::MuxState(mux));
+                }
+            })?,
+            _car: node.create_subscription(config.topic(Topic::MapPose).sensor_data_qos(), {
+                let map = map.clone();
+                move |m: Odometry| {
+                    let car = Car {
+                        pose: map_pose(&m.pose.pose),
+                        speed: MetresPerSecond(m.twist.twist.linear.x as f32),
+                        frame: m.header.frame_id,
+                    };
+                    send(&map, MapUpdate::Car(car));
+                }
+            })?,
+            _plan: node.create_subscription(config.topic(Topic::Plan).qos(newest), {
+                let map = map.clone();
+                move |m: Path| {
+                    let route = Route::new(points(&m).iter().map(|&(x, y)| MapPoint::new(x, y)));
+                    let frame = m.header.frame_id;
+                    send(&map, MapUpdate::Plan { route, frame });
+                }
+            })?,
+            _goal: node.create_subscription(config.topic(Topic::Goal).reliable(), {
+                let map = map.clone();
+                move |m: PoseStamped| {
+                    let pose = map_pose(&m.pose);
+                    let frame = m.header.frame_id;
+                    send(&map, MapUpdate::Goal { pose, frame });
+                }
+            })?,
+            _behaviour: node.create_subscription(
+                config.topic(Topic::Behaviour).sensor_data_qos(),
+                {
+                    let tx = tx.clone();
+                    move |m: DiagnosticStatus| {
+                        let report = behaviour::Report::from_values(values(&m));
+                        send(&tx, Update::Behaviour(report));
+                    }
+                },
+            )?,
+        })
+    }
+}
+
+fn values(m: &DiagnosticStatus) -> impl Iterator<Item = (&str, &str)> {
+    m.values
+        .iter()
+        .map(|kv| (kv.key.as_str(), kv.value.as_str()))
+}
+
+fn map_pose(p: &ros_env::geometry_msgs::msg::Pose) -> Pose {
+    Pose::new(p.position.x, p.position.y, yaw_of(&p.orientation))
+}
+
 /// Sends one update to the screen; drops it if the screen is far behind.
-fn send(tx: &SyncSender<Update>, update: Update) {
+fn send<T>(tx: &SyncSender<T>, update: T) {
     match tx.try_send(update) {
         Ok(()) | Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {}
     }
@@ -429,13 +535,14 @@ fn fix(m: &NavSatFix) -> Fix {
     })
 }
 
-/// The node's parameters: each topic's name, stale_after, max_speed and the theme. Read once, at
+/// The node's parameters: each topic's name, stale_after, max_speed, the theme and the face. Read once, at
 /// start-up.
 struct Params {
     _topics: Vec<ReadOnlyParameter<Arc<str>>>,
     _stale_after: ReadOnlyParameter<f64>,
     _max_speed: ReadOnlyParameter<f64>,
     _theme: ReadOnlyParameter<Arc<str>>,
+    _face: ReadOnlyParameter<Arc<str>>,
 }
 
 impl Params {
@@ -466,12 +573,18 @@ impl Params {
             .default(config.theme.as_str().into())
             .read_only()?;
         config.theme = theme.get().parse()?;
+        let face = node
+            .declare_parameter::<Arc<str>>("face")
+            .default(config.face.as_str().into())
+            .read_only()?;
+        config.face = face.get().parse()?;
         config.validate()?;
         let params = Self {
             _topics: topics,
             _stale_after: stale_after,
             _max_speed: max_speed,
             _theme: theme,
+            _face: face,
         };
         Ok((params, config))
     }
@@ -572,7 +685,22 @@ mod tests {
         let (things, odom) = (format!("{prefix}/things"), format!("{prefix}/odom"));
         config.set_topic(Topic::Things, things.clone());
         config.set_topic(Topic::Odom, odom.clone());
-        let (mut hud, _) = RosSource::start(vec!["hud".into()], config)?;
+        // The campus face: what drives and what the planner says too.
+        let (mux, behaviour) = (format!("{prefix}/mux"), format!("{prefix}/behaviour"));
+        config.set_topic(Topic::MuxState, mux.clone());
+        config.set_topic(Topic::Behaviour, behaviour.clone());
+        for (topic, name) in [
+            (Topic::MapPose, "map_pose"),
+            (Topic::Plan, "plan"),
+            (Topic::Goal, "goal"),
+        ] {
+            config.set_topic(topic, format!("{prefix}/{name}"));
+        }
+        let asked = Asked {
+            face: Some(Face::Campus),
+            theme: None,
+        };
+        let (mut hud, _) = RosSource::start(vec!["hud".into()], config, asked)?;
 
         let context = Context::default_from_env()?;
         let mut executor = context.create_basic_executor();
@@ -695,6 +823,45 @@ mod tests {
         }
         assert_eq!(named.as_deref(), Some("stop sign 7"));
         assert_eq!(posed, Some((1.0, 0.0, 0.0)));
+
+        // Who drives, the car on the map and the planner's state reach the campus face.
+        let status = |key: &str, value: &str| DiagnosticStatus {
+            values: vec![ros_env::diagnostic_msgs::msg::KeyValue {
+                key: key.into(),
+                value: value.into(),
+            }],
+            ..Default::default()
+        };
+        let best = QoSProfile::topics_default().reliable().keep_last(10);
+        let mux_pub = listener.create_publisher(mux.as_str().qos(best))?;
+        let behaviour_pub = listener.create_publisher(behaviour.as_str().qos(best))?;
+        let map_pose = format!("{prefix}/map_pose");
+        let map_pub: Publisher<Odometry> =
+            listener.create_publisher(map_pose.as_str().qos(best))?;
+        let (mut driver, mut state, mut placed) = (None, None, None);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while (driver.is_none() || state.is_none() || placed.is_none()) && Instant::now() < deadline
+        {
+            mux_pub.publish(status("driver", "nav"))?;
+            behaviour_pub.publish(status("state", "APPROACH"))?;
+            map_pub.publish(car.clone())?;
+            spin(&mut executor, 200);
+            for u in hud.drain(Instant::now()) {
+                if let Update::Behaviour(b) = u {
+                    state = b.state;
+                }
+            }
+            for u in hud.drain_map() {
+                match u {
+                    MapUpdate::MuxState(m) => driver = m.driver,
+                    MapUpdate::Car(c) => placed = Some(c.pose),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(driver.as_deref(), Some("nav"));
+        assert_eq!(state, Some(behaviour::State::Approach));
+        assert_eq!(placed, Some(Pose::new(1.0, 0.0, 0.0)));
         Ok(())
     }
 }

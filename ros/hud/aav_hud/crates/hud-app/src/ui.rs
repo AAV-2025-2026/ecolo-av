@@ -77,7 +77,7 @@ const CANVAS_H: f32 = 720.0;
 const STEERING_RANGE_DEG: f32 = 30.0;
 
 /// Fonts tried in order; raylib's own small pixel font if none is there.
-const FONT_FILES: [&str; 4] = [
+pub const FONT_FILES: [&str; 4] = [
     "/System/Library/Fonts/Supplemental/Verdana Bold.ttf", // macOS
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",   // macOS
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", // Ubuntu, Raspberry Pi OS
@@ -116,13 +116,13 @@ mod area {
 }
 
 /// raylib's font handle: one loaded from a file, or its built-in one.
-enum HudFont {
+pub enum HudFont {
     File(Font),
     BuiltIn(WeakFont),
 }
 
 impl HudFont {
-    fn measure(&self, text: &str, size: f32) -> f32 {
+    pub fn measure(&self, text: &str, size: f32) -> f32 {
         let spacing = size / 20.0;
         match self {
             Self::File(f) => f.measure_text(text, size, spacing).x,
@@ -163,16 +163,18 @@ pub struct Ui {
     logo: Option<Texture2D>,
 }
 
-/// The first font of `paths` that loads, smoothed; raylib's own if none does.
-fn load_font<'a>(
+/// The first font of `paths` that loads, smoothed; raylib's own if none does. `glyphs`:
+/// its letters, ASCII when None.
+pub fn load_font<'a>(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
     paths: impl IntoIterator<Item = &'a &'a str>,
+    glyphs: Option<&str>,
 ) -> HudFont {
     let loaded = paths
         .into_iter()
         .filter(|path| std::path::Path::new(path).exists())
-        .find_map(|path| rl.load_font_ex(thread, path, FONT_LOAD_SIZE, None).ok());
+        .find_map(|path| rl.load_font_ex(thread, path, FONT_LOAD_SIZE, glyphs).ok());
     match loaded {
         Some(f) => {
             f.texture()
@@ -201,8 +203,13 @@ impl Ui {
         theme: &'static Theme,
         dial: Dial,
     ) -> Self {
-        let font = load_font(rl, thread, &FONT_FILES);
-        let italic = load_font(rl, thread, ITALIC_FONT_FILES.iter().chain(&FONT_FILES));
+        let font = load_font(rl, thread, &FONT_FILES, None);
+        let italic = load_font(
+            rl,
+            thread,
+            ITALIC_FONT_FILES.iter().chain(&FONT_FILES),
+            None,
+        );
         let logo = match theme.style {
             Style::Arcade(_) => load_logo(rl, thread),
             Style::Glass => None,
