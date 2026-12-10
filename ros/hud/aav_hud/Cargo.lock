@@ -2543,6 +2543,7 @@ dependencies = [
  "gethostname",
  "hud-core",
  "ladder-core",
+ "map-core",
  "panel-core",
  "panel-feed",
  "rclrs",

@@ -29,7 +29,7 @@
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
 //! | serves | with `--views DIR`: `GET /ws/car/<id>` (a WebSocket, from this page's own origin only: [`views`]' frames; it takes `attach`, `detach`, `cameras`, at most 10 a second, which change only what is subscribed), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
 //! | serves | with `--ladder REPO`: `GET /api/ladder`, `GET /api/ladder/session?rung=<id>`, the Tests tab; with `--ladder-run` too (a laptop beside Ravensim, refused with `--profile car`), `POST /api/ladder/run` and `/stop`, from this page's own origin only ([`ladder`]) |
-//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s) |
+//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s); `GET /api/streets` and `/api/streets/lots.osm`: the street map for the MAP view ([`streets`]) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
@@ -50,6 +50,7 @@ mod parts;
 #[cfg(feature = "ros")]
 mod parts_ros;
 mod snapshot;
+mod streets;
 mod views;
 #[cfg(feature = "ros")]
 mod views_ros;
@@ -703,7 +704,9 @@ fn maps_routes(maps: maps::Maps) -> axum::Router {
     };
     use tower_http::services::ServeDir;
     let listed = maps.clone();
+    let streets = streets::Streets::new(maps.dir());
     Router::new()
+        .merge(streets_routes(streets))
         .route(
             "/api/maps",
             get(move || {
@@ -732,6 +735,50 @@ fn maps_routes(maps: maps::Maps) -> axum::Router {
                     },
                 )),
         )
+}
+
+/// `/api/streets` and the trimmed lots: the MAP view's street map ([`streets`]). The street
+/// map itself is under `/maps/`, sent in the parts the browser asks for.
+fn streets_routes(streets: streets::Streets) -> axum::Router {
+    use axum::{
+        http::{header, StatusCode, Uri},
+        response::IntoResponse,
+        routing::get,
+        Router,
+    };
+    use tower_http::compression::CompressionLayer;
+    let lots = streets.clone();
+    Router::new()
+        .route(
+            "/api/streets",
+            get(move || {
+                let listed = streets.listed();
+                async move {
+                    (
+                        [(header::CACHE_CONTROL, maps::NO_CACHE)],
+                        axum::Json(listed),
+                    )
+                }
+            }),
+        )
+        .route(
+            streets::LOTS,
+            get(move |uri: Uri| {
+                let lots = lots.clone();
+                async move {
+                    // 6 MB read and trimmed the first time: off the server's own threads.
+                    let text = tokio::task::spawn_blocking(move || lots.lots()).await;
+                    let Ok(Some(text)) = text else {
+                        return StatusCode::NOT_FOUND.into_response();
+                    };
+                    let cache = maps::cache_control(uri.query());
+                    let kind = (header::CONTENT_TYPE, "application/xml");
+                    let headers = [kind, (header::CACHE_CONTROL, cache)];
+                    (headers, text.as_str().to_owned()).into_response()
+                }
+            }),
+        )
+        .layer(CompressionLayer::new().gzip(true))
 }
 
 /// The `car` frame for a followed car, now; `None` if it isn't listed (any more).
@@ -2163,6 +2210,22 @@ mod tests {
             ask(router.clone(), "/maps/campus/chunks/scene/9_9.bin", &[]).0,
             404
         );
+        // No street map in this folder: said, not a 404 (the browser draws the plain map).
+        assert_eq!(ask(router.clone(), "/api/streets", &[]).0, 200);
+        assert_eq!(ask(router.clone(), streets::LOTS, &[]).0, 404);
+        // One: listed, and sent in parts, never compressed.
+        std::fs::create_dir_all(maps_dir.join("streets")).expect("a folder");
+        std::fs::write(maps_dir.join("streets/ottawa.pmtiles"), [7u8; 5000]).expect("written");
+        let part = [("range", "bytes=100-299"), ("accept-encoding", "gzip, br")];
+        let at = "/maps/streets/ottawa.pmtiles?rev=1-2";
+        let (code, headers) = ask(router.clone(), at, &part);
+        assert_eq!(
+            (code, &headers["content-length"]),
+            (206, &"200".parse().expect("ok"))
+        );
+        assert_eq!(headers["content-range"], "bytes 100-299/5000");
+        assert_eq!(headers["cache-control"], maps::IMMUTABLE);
+        assert!(headers.get("content-encoding").is_none());
         // --maps without --views is refused.
         assert!(Options::parse(&args(&["--maps", "maps"])).is_err());
         let _ = std::fs::remove_dir_all(dir);
