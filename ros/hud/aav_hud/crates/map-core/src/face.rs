@@ -625,11 +625,13 @@ pub fn gauges(hud: &HudState, now: Instant) -> Option<Gauges> {
     })
 }
 
-/// What the e-stop button says under its name: what a press does, or what came of it.
+/// What the e-stop button says under its name: what a press does, or what came of it. On
+/// when the car says so, or the command mux's lock does (as the panel reads it).
 #[must_use]
-pub fn estop_words(hud: &HudState, now: Instant) -> &'static str {
-    let on = hud.health(HudTopic::VehicleStatus, now).is_ok()
+pub fn estop_words(hud: &HudState, map: &MapState, now: Instant) -> &'static str {
+    let car_says = hud.health(HudTopic::VehicleStatus, now).is_ok()
         && hud.vehicle.is_some_and(|v| v.estop_active);
+    let on = car_says || tap::hold(map, now) == Some(Hold::EStop);
     match (hud.estop, on) {
         (Some(EstopReport::Failed | EstopReport::Sent { subscribers: 0 }), _) => {
             "FAILED: press the car's red button!"
@@ -1067,16 +1069,25 @@ mod tests {
     #[test]
     fn the_button_says_what_came_of_a_press() {
         let mut h = Heard::driving();
-        assert_eq!(estop_words(&h.hud, h.now), "tap to stop the car");
+        assert_eq!(estop_words(&h.hud, &h.map, h.now), "tap to stop the car");
         h.hear(HudUpdate::Estop(EstopReport::Sent { subscribers: 0 }));
-        assert!(estop_words(&h.hud, h.now).starts_with("FAILED"));
+        assert!(estop_words(&h.hud, &h.map, h.now).starts_with("FAILED"));
         h.hear(HudUpdate::Estop(EstopReport::Sent { subscribers: 2 }));
-        assert!(estop_words(&h.hud, h.now).starts_with("sent"));
+        assert!(estop_words(&h.hud, &h.map, h.now).starts_with("sent"));
         h.hear(HudUpdate::Vehicle(VehicleStatus {
             estop_active: true,
             ..status()
         }));
-        assert!(estop_words(&h.hud, h.now).starts_with("ON"));
+        assert!(estop_words(&h.hud, &h.map, h.now).starts_with("ON"));
+    }
+
+    /// Pressed on another screen: the button agrees with the panel (the simulator, 10 Dec).
+    #[test]
+    fn the_button_says_on_whoever_pressed_it() {
+        let mut h = Heard::driving();
+        h.locks("none", "estop 255");
+        assert_eq!(h.panel().headline, "E-STOP ON");
+        assert!(estop_words(&h.hud, &h.map, h.now).starts_with("ON"));
     }
 
     #[test]
