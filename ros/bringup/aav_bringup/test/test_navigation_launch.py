@@ -810,12 +810,12 @@ def test_the_sim_and_the_car_pass_voxels_on():
     assert car['voxels'] == 'false'
 
 
-def test_the_python_voxels_unless_rust_is_asked_for():
+def test_the_rust_voxels_unless_python_is_asked_for():
     for args in ({'voxels': 'true'}, {'screen_cubes': 'true'}):
-        python = nav_nodes(lidar='true', **args)['voxels']
+        python = nav_nodes(lidar='true', voxels_impl='python', **args)['voxels']
         assert python._Node__package == 'aav_voxels'
         assert 'lidar_xyz' not in given(python)       # it reads vehicle.yaml itself
-        rust = nav_nodes(lidar='true', voxels_impl='rust', **args)['voxels']
+        rust = nav_nodes(lidar='true', **args)['voxels']
         assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels_rs', 'voxels')
         # The same nav2.yaml block, and the car's numbers the Python works out for itself.
         assert any(isinstance(x, ParameterFile) for x in rust._Node__parameters)
