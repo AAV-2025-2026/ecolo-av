@@ -61,6 +61,25 @@ impl Route {
         self.points.windows(2).map(|w| (w[0], w[1]))
     }
 
+    /// The part already driven and the part still to drive, cut at the point nearest
+    /// `car`.
+    #[must_use]
+    pub fn split(&self, car: Point) -> (Vec<Point>, Vec<Point>) {
+        let nearest = self
+            .segments()
+            .enumerate()
+            .map(|(i, (a, b))| (i, nearest_on_segment(car, a, b)))
+            .min_by(|(_, p), (_, q)| car.distance(*p).0.total_cmp(&car.distance(*q).0));
+        let Some((i, cut)) = nearest else {
+            return (Vec::new(), self.points.clone());
+        };
+        let driven = self.points[..=i].iter().copied().chain([cut]).collect();
+        let ahead = std::iter::once(cut)
+            .chain(self.points[i + 1..].iter().copied())
+            .collect();
+        (driven, ahead)
+    }
+
     /// Where `car` is along the route; None for an empty route.
     #[must_use]
     pub fn progress(&self, car: Point) -> Option<Progress> {
@@ -108,6 +127,16 @@ fn nearest_on_segment(p: Point, a: Point, b: Point) -> Point {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_route_splits_where_the_car_is() {
+        let p = |x, y| Point::new(x, y);
+        let r = Route::new([p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0)]);
+        let (driven, ahead) = r.split(p(10.5, 4.0));
+        assert_eq!(driven, [p(0.0, 0.0), p(10.0, 0.0), p(10.0, 4.0)]);
+        assert_eq!(ahead, [p(10.0, 4.0), p(10.0, 10.0)]);
+        assert_eq!(Route::default().split(p(1.0, 1.0)), (vec![], vec![]));
+    }
 
     fn close(a: Metres, b: f64) -> bool {
         (a.0 - b).abs() < 1e-9

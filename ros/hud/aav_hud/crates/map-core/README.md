@@ -18,11 +18,18 @@ map of Ottawa, and the place search.
 | `route` | `Route::progress(car)`: the nearest point, the distance left |
 | `car` | `CarShape::from_vehicle_yaml`: the outline and arrow |
 | `robot` | `CarMarker` (`car_marker`: `outline`, `robot`); `pieces(shape, pose, min_length, travelled)`: the little robot on the car's true outline and heading, from above (2.5D) |
-| `view` | map to screen and back: follow the car, the whole map, zoom, the scale bar |
+| `view` | map to screen and back, flat (2D) or raised (2.5D: `Tilt`): follow the car, the whole map, zoom, the scale bar |
 | `trip` | `Trip`: NO GOAL, DRIVING, ARRIVED...; `time_left` |
-| `tiles`, `pmtiles`, `streets`, `tilecache` | the street map: which tiles, reading the PMTiles file, water, parks, buildings and roads as triangles, the cache |
-| `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db` |
+| `tiles`, `pmtiles`, `streets`, `tilecache` | the street map: which tiles, reading the PMTiles file, water, parks, buildings, trees and roads, the cache |
+| `campus` | `Campus`: Carleton's buildings by their OpenStreetMap way (`tools/campus_buildings.yaml`, built in), the parking lots (`add_osm`), the lane map's roads (`LaneMap`) |
+| `mesh` | a tile (`tile`) and the campus (`campus`) as triangles for the graphics card: solids, outlines, roads, trees, shadows |
+| `stroke` | a line as triangles, with round bends and ends |
+| `labels`, `hide` | which street names to write and where; what a building covers on the raised map |
+| `signs` | the buildings' pins (ME) and the lots' tags (P5): where, none touching; which pin a tap hit |
+| `places` | `Places::open(path)`, `search(query, near)`: names and addresses from `ottawa.db`; `campus_buildings`: Carleton's, by code or name |
 | `destination` | the search box, picking a place, whether it can be the navigator's goal |
+| `tap` | tap to go: `Gesture` (a tap or a drag), `Pin` (its card), `hold` and `goal`: the goal, or why GO is off |
+| `stops` | `target`: what was tapped, and where the car stops for it: a road's right lane, a lot, the road beside a building |
 | `keyboard` | the on-screen keyboard: its keys, which one a tap hit |
 | `debug` | the debug page (key D): `MuxReport` (who is driving, from `aav_mux_state`), `Ask`, `Sent`, `cards()`: WHO DRIVES, IT ASKS, EGO SENDS, GATE, THE CAR DID, LOCKS, SENSORS, DATA, each a big word and a `Tone` |
 | `state` | everything above, as one value the screen draws |
@@ -39,9 +46,11 @@ use its `health`, `origin`, `units` and `watchdog`.
 - The datum is navsat_transform's (`aav_localization`'s `navsat.yaml`), so the streets
   sit where the car's map puts them.
 - The car's size is `aav_description`'s `vehicle.yaml`, never a copy.
-- Built-in defaults (`map.yaml`, `vehicle.yaml`, `navsat.yaml`) are compiled in with
+- A tap gives the same map point at any tilt (`view`'s tests).
+- Built-in defaults (`map.yaml`, `vehicle.yaml`, `navsat.yaml`, `campus_buildings.yaml`) are compiled in with
   `include_str!`; unit tests check each one parses.
 - A place off the navigation map, or no car position, can't become a goal.
+- A tap's stop is never on a building, and only on a free cell of the navigation map.
 - The place database is opened read-only.
 - The little robot's treads cover exactly the car's outline: its middle is the car's
   middle, its eyes face the car's heading (unit tests).

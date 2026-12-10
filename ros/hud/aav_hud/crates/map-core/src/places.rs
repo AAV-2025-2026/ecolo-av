@@ -29,7 +29,11 @@ use std::{
 use rusqlite::{Connection, OpenFlags, Row};
 use thiserror::Error;
 
-use crate::{earth::LatLon, geom::Metres};
+use crate::{
+    campus::{Campus, Way},
+    earth::{Datum, LatLon},
+    geom::Metres,
+};
 
 /// The most results a search gives: what fits under the search box.
 pub const MAX_RESULTS: usize = 8;
@@ -148,6 +152,8 @@ pub struct Place {
     pub matched: Match,
     /// From the place the search was asked near, when one was given.
     pub distance: Option<Metres>,
+    /// One of Carleton's buildings: the car stops on the road beside it, never at `at`.
+    pub building: Option<Way>,
 }
 
 impl Place {
@@ -270,8 +276,73 @@ impl Candidate {
             at: self.at,
             matched,
             distance: near.map(|n| great_circle(n, self.at)),
+            building: None,
         })
     }
+}
+
+/// Carleton's buildings that match, by code (ME) or by name, the best first. Only those
+/// the street map shows: the others have no place.
+#[must_use]
+pub fn campus_buildings(
+    campus: &Campus,
+    datum: &Datum,
+    query: &str,
+    near: Option<LatLon>,
+) -> Vec<Place> {
+    let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
+    if query.chars().count() < MIN_QUERY_CHARS {
+        return Vec::new();
+    }
+    let query = query.to_lowercase();
+    let mut found: Vec<Place> = campus
+        .sites()
+        .filter_map(|(way, site, building)| {
+            let code = building.code.as_deref();
+            let by_code = code
+                .filter(|c| c.to_lowercase() == query)
+                .map(|_| Match::Exact);
+            let matched = by_code.or_else(|| Match::of(&building.name.to_lowercase(), &query))?;
+            let at = datum.to_lat_lon(site.centre());
+            Some(Place {
+                id: i64::try_from(way.0).map_or(i64::MIN, |w| -w),
+                title: match code {
+                    Some(code) => format!("{code}  {}", building.name),
+                    None => building.name.clone(),
+                },
+                kind: "campus building".to_owned(),
+                address: None,
+                at,
+                matched,
+                distance: near.map(|n| great_circle(n, at)),
+                building: Some(way),
+            })
+        })
+        .collect();
+    found.sort_by(Place::rank);
+    found
+}
+
+/// Both searches' results as one list: the better match first, a campus building before
+/// the same name in the place database (whose goal would be inside it).
+#[must_use]
+pub fn merged(campus: &Campus, buildings: Vec<Place>, others: Vec<Place>) -> Vec<Place> {
+    let names: Vec<String> = buildings
+        .iter()
+        .filter_map(|p| campus.building(p.building?))
+        .map(|b| b.name.to_lowercase())
+        .collect();
+    let others = others
+        .into_iter()
+        .filter(|p| !names.contains(&p.title.to_lowercase()));
+    let mut all: Vec<Place> = buildings.into_iter().chain(others).collect();
+    all.sort_by(|a, b| {
+        a.matched
+            .cmp(&b.matched)
+            .then(a.id.signum().cmp(&b.id.signum()))
+    });
+    all.truncate(MAX_RESULTS);
+    all
 }
 
 impl Places {
@@ -580,6 +651,54 @@ mod tests {
 
     fn titles(found: &[Place]) -> Vec<&str> {
         found.iter().map(|p| p.title.as_str()).collect()
+    }
+
+    #[test]
+    fn carletons_buildings_by_code_and_by_name() {
+        use crate::streets::{Solid, TileShapes};
+        let mut campus = Campus::named(Way(1), "ME", "Mackenzie Building");
+        campus.add_named(Way(2), "CB", "Canal Building");
+        let roof = vec![[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]];
+        campus.add_sites(&TileShapes {
+            solids: vec![
+                Solid::new(Some(Way(1)), None, Vec::new(), roof.clone()),
+                Solid::new(Some(Way(2)), None, Vec::new(), roof),
+            ],
+            ..TileShapes::default()
+        });
+        let datum = Datum::from_navsat_yaml(crate::earth::BUILT_IN_NAVSAT_YAML).expect("a datum");
+        let find = |q: &str| campus_buildings(&campus, &datum, q, None);
+        let me = find("me");
+        assert_eq!(titles(&me), ["ME  Mackenzie Building"]);
+        assert_eq!(
+            (me[0].building, me[0].matched),
+            (Some(Way(1)), Match::Exact)
+        );
+        assert_eq!(titles(&find("canal")), ["CB  Canal Building"]);
+        assert_eq!(find("building").len(), 2);
+        assert!(find("m").is_empty() && find("zz").is_empty());
+
+        // The database's own row of it would be a goal inside the building: gone.
+        let other = |id: i64, title: &str, matched| Place {
+            id,
+            title: title.into(),
+            kind: "building".into(),
+            address: None,
+            at: LatLon::new(45.0, -75.0),
+            matched,
+            distance: None,
+            building: None,
+        };
+        let db = vec![
+            other(7, "Mackenzie", Match::Exact),
+            other(8, "Mackenzie Building", Match::Prefix),
+            other(9, "Mackenzie Avenue", Match::Prefix),
+        ];
+        let all = merged(&campus, find("mackenzie"), db);
+        assert_eq!(
+            titles(&all),
+            ["Mackenzie", "ME  Mackenzie Building", "Mackenzie Avenue"]
+        );
     }
 
     #[test]

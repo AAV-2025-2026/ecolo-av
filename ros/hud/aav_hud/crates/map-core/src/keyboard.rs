@@ -433,6 +433,7 @@ mod tests {
             at: LatLon::new(45.38, -75.70),
             matched: Match::Prefix,
             distance: None,
+            building: None,
         };
         f.set_results(Ok(vec![place.clone()]));
         assert_eq!(tap(&mut f, &kb, KeyCap::Enter), Some(Action::Show(place)));

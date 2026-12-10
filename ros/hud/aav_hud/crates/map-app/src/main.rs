@@ -26,7 +26,7 @@
 //! Parameters  the topics above, stale_after, plan_stale_after (s), final_approach (m),
 //!             plan_kept_for (s), arrive_within (m),
 //!             street_map (the offline street map's file), places (the place database),
-//!             theme (initial_d, mocha, latte, calm), blur (frosted glass over the map),
+//!             theme (campus, campus_dark, initial_d, mocha, latte, calm), blur (frosted glass over the map),
 //!             car_marker (outline, robot: the little robot)
 //!
 //! Under Nav2's map: OpenStreetMap's streets, from an offline file (streets.rs), placed
@@ -36,6 +36,12 @@
 //! ottawa.db, then DRIVE HERE and CONFIRM send Nav2 a goal. Refused off Nav2's map or
 //! with no car position. A tap (or a click) on the box opens an on-screen keyboard, for
 //! the car's touchscreen; a real keyboard works as well.
+//!
+//! Tap to go (map-core's `tap` and `stops`, ui/tap.rs): a tap on the map drops a pin and
+//! shows a card with what it is and how far; GO there sends the goal, the same way. A
+//! building's goal is on the road beside it. GO is off, and says why, while the e-stop, a
+//! lock, the sensor watchdog, the gate or an old position holds the car. A drag moves the
+//! map, and never taps.
 //!
 //! The debug page (key D, `--debug-page`): who is driving and what it asks, what ego
 //! sends, the gate, what the car did, the locks, the sensors and real or simulated, over
@@ -61,9 +67,10 @@
 //!            [--whole-map] [--config FILE] [--vehicle FILE]
 //!            [--navsat FILE] [--streets FILE] [--places FILE] [--zoom PX_PER_M]
 //!            [--search TEXT [--pick N]] [--keyboard] [--send-goal TEXT] [--screenshot FILE [--screenshot-after S]]
-//!            [--bench SECONDS] [--robot-now] [--debug-page]
+//!            [--tap X,Y [--go]] [--flat] [--demo-campus ring|tower] [--bench SECONDS] [--robot-now] [--debug-page]
 //!            [--hardware-page] [--hardware-tab TAB] [--no-hardware] [--ros-args ...]
 
+mod card;
 mod demo;
 mod frost;
 #[cfg(feature = "ros")]
@@ -75,6 +82,7 @@ mod ui;
 
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -86,10 +94,14 @@ use map_core::{
     config::MapConfig,
     destination::Key,
     earth::{Datum, BUILT_IN_NAVSAT_YAML},
+    geom::Point,
     keyboard::Press,
     places::Places,
+    signs,
     state::MapState,
-    view::{PixelsPerMetre, ScreenPoint, View},
+    stops::{self, Under},
+    tap::{self, Gesture, Pin},
+    view::{PixelsPerMetre, ScreenPoint, Tilt, View},
 };
 use raylib::prelude::*;
 
@@ -100,11 +112,11 @@ use panel_app::{
 use panel_core::{config::PanelConfig, vehicle::Vehicle};
 
 use crate::{
-    demo::Demo,
+    demo::{Demo, Trip},
     search::Search,
     source::DataSource,
-    streets::StreetMap,
-    ui::{Layout, SearchLayout, Ui},
+    streets::{Files, StreetMap},
+    ui::{Layout, SearchLayout, TapCard, Ui},
 };
 
 const USAGE: &str = "\
@@ -112,12 +124,16 @@ usage: map [--demo [--demo-real]] [--fullscreen] [--monitor NAME|N] [--list-moni
            [--whole-map] [--config FILE] [--vehicle FILE]
            [--navsat FILE] [--streets FILE] [--places FILE] [--zoom PX_PER_M]
            [--search TEXT [--pick N]] [--keyboard] [--send-goal TEXT] [--screenshot FILE [--screenshot-after S]]
-           [--bench SECONDS] [--robot-now] [--debug-page]
+           [--tap X,Y [--go]] [--flat] [--demo-campus ring|tower] [--bench SECONDS] [--robot-now] [--debug-page]
            [--hardware-page] [--hardware-tab TAB] [--no-hardware] [--ros-args ...]
 
   --demo             pretend data: no ROS, no car
   --demo-real        with --demo: the pretend car says REAL, so the HARDWARE page
                      only watches, as on the car's dash screen
+  --demo-campus TRIP with --demo: the pretend car drives round the campus: ring (out on
+                     University Drive, back on Campus Avenue) or tower (Library Road,
+                     starting behind Dunton Tower)
+  --flat             start with the map in 2D, from straight above (V switches)
   --fullscreen       fill the screen (F11 switches too)
   --monitor NAME|N   open on this monitor: its name exactly (HDMI-2, as xrandr says) or
                      its number (0 = the first). Not there: an error that lists them
@@ -136,6 +152,10 @@ usage: map [--demo [--demo-real]] [--fullscreen] [--monitor NAME|N] [--list-moni
                      (as after a tap on the box; for screenshots)
   --send-goal TEXT   once the map and the car are known: search TEXT, send the first
                      result inside the map as the goal, say so on the terminal (tests)
+  --tap X,Y          once the map and the car are known: tap the map there (metres, the
+                     map's frame), for screenshots and tests
+  --go               with --tap: press the card's GO too, if it is on, and say so on the
+                     terminal (tests)
   --screenshot FILE  save the window as a PNG after 4 s, then quit (for the docs)
   --screenshot-after SECONDS
                      with --screenshot: wait this long first (a big map, such as the
@@ -151,10 +171,11 @@ usage: map [--demo [--demo-real]] [--fullscreen] [--monitor NAME|N] [--list-moni
   --ros-args ...     passed to ROS, e.g. --ros-args -p plan_topic:=/plan
 
 keys: / search for a place (Esc closes; Up Down and Enter pick; Enter: DRIVE HERE, then
-      CONFIRM), F follow the car / whole map, S streets on / off, + - or the wheel zoom,
-      drag to move, D the debug page, F2 the HARDWARE page (its own keys: hw_panel --help),
+      CONFIRM), F follow the car / whole map, V the map in 2D / 2.5D, S streets on / off,
+      + - or the wheel zoom, drag to move, D the debug page, F2 the HARDWARE page (its own keys: hw_panel --help),
       F11 full screen
-touch: tap the search box for the on-screen keyboard; tap a result, DRIVE HERE, CONFIRM;
+touch: tap the map for a pin and its card, then GO or CANCEL (Esc); tap the search box
+       for the on-screen keyboard, a result, DRIVE HERE, CONFIRM;
        HARDWARE PAGE, and MAP to come back";
 
 /// When --screenshot saves its picture, unless --screenshot-after says otherwise: once the
@@ -162,6 +183,8 @@ touch: tap the search box for the on-screen keyboard; tap a result, DRIVE HERE, 
 const SCREENSHOT_AFTER: Duration = Duration::from_secs(4);
 /// How long --send-goal waits for the map and the car before it gives up.
 const SEND_GOAL_WAIT: Duration = Duration::from_secs(120);
+/// A tap this near a building's pin is on it, at the reference size.
+const FINGER_PX: f64 = 6.0;
 /// One click of the mouse wheel, or one press of + or -.
 const WHEEL_ZOOM: f64 = 1.15;
 const KEY_ZOOM: f64 = 1.25;
@@ -172,6 +195,10 @@ struct Options {
     demo: bool,
     /// The demo's car announces REAL: the dash screen's watch-only page.
     demo_real: bool,
+    /// The demo drives round the campus, not the pretend lot.
+    demo_campus: Option<Trip>,
+    /// Start in 2D.
+    flat: bool,
     fullscreen: bool,
     monitor: Option<Monitor>,
     list_monitors: bool,
@@ -186,6 +213,8 @@ struct Options {
     pick: Option<usize>,
     keyboard: bool,
     send_goal: Option<String>,
+    tap: Option<Point>,
+    go: bool,
     screenshot: Option<PathBuf>,
     screenshot_after: Option<Duration>,
     bench: Option<Duration>,
@@ -214,6 +243,8 @@ impl Options {
                 "--ros-args" => break,
                 "--demo" => opts.demo = true,
                 "--demo-real" => opts.demo_real = true,
+                "--flat" => opts.flat = true,
+                "--demo-campus" => opts.demo_campus = Some(value("--demo-campus")?.parse()?),
                 "--fullscreen" => opts.fullscreen = true,
                 "--list-monitors" => opts.list_monitors = true,
                 "--monitor" => opts.monitor = Some(value("--monitor")?.parse()?),
@@ -225,6 +256,16 @@ impl Options {
                 "--places" => opts.places = Some(value("--places")?.into()),
                 "--search" => opts.search = Some(value("--search")?),
                 "--send-goal" => opts.send_goal = Some(value("--send-goal")?),
+                "--tap" => {
+                    let text = value("--tap")?;
+                    let numbers: Option<Vec<f64>> =
+                        text.split(',').map(|n| n.trim().parse().ok()).collect();
+                    opts.tap = match numbers.as_deref() {
+                        Some(&[x, y]) if x.is_finite() && y.is_finite() => Some(Point::new(x, y)),
+                        _ => bail!("--tap: two numbers in metres, X,Y, not {text:?}"),
+                    };
+                }
+                "--go" => opts.go = true,
                 "--keyboard" => opts.keyboard = true,
                 "--robot-now" => opts.robot_now = true,
                 "--debug-page" => opts.debug_page = true,
@@ -288,6 +329,12 @@ impl Options {
         if opts.demo_real && !opts.demo {
             bail!("--demo-real needs --demo: it is for the pretend car only");
         }
+        if opts.demo_campus.is_some() && !opts.demo {
+            bail!("--demo-campus needs --demo: it is for the pretend car only");
+        }
+        if opts.go && opts.tap.is_none() {
+            bail!("--go needs --tap");
+        }
         if opts.pick.is_some() && opts.search.is_none() {
             bail!("--pick needs --search");
         }
@@ -342,8 +389,12 @@ fn main() -> Result<()> {
     if opts.robot_now {
         config.car_marker = map_core::robot::CarMarker::Robot;
     }
-    let street_file = data_file(opts.streets.as_deref(), &config.street_map);
-    let streets = StreetMap::open(&street_file, datum);
+    let files = Files {
+        streets: data_file(opts.streets.as_deref(), &config.street_map),
+        lanes: data_file(None, &config.campus_lanes),
+        osm: data_file(None, &config.campus_osm),
+    };
+    let streets = StreetMap::open(files, datum, config.theme.theme().illustrated);
     let places_file = data_file(opts.places.as_deref(), &config.places);
     let places = Places::open(&places_file).map_err(|e| e.to_string());
     if let Err(why) = &places {
@@ -408,7 +459,12 @@ fn open_source(
     config: MapConfig,
 ) -> Result<(Box<dyn DataSource>, MapConfig)> {
     if opts.demo {
-        return Ok((Box::new(Demo::new(Instant::now())), config));
+        let now = Instant::now();
+        let demo = match opts.demo_campus {
+            Some(trip) => Demo::campus(now, trip),
+            None => Demo::new(now),
+        };
+        return Ok((Box::new(demo), config));
     }
     #[cfg(feature = "ros")]
     {
@@ -481,6 +537,9 @@ fn run(
     let mut hardware_stopped = false;
     let mut state = MapState::new(config);
     let mut view = View::default();
+    if ui.raises() && !opts.flat {
+        view.tilt = Tilt::RAISED;
+    }
     if opts.whole_map {
         view.toggle_follow();
     }
@@ -489,7 +548,11 @@ fn run(
     }
     // Nav2's map is drawn see-through over the streets: redrawn when they come or go.
     let mut over_streets = streets.visible();
-    let mut dragging = false;
+    let mut gesture = Gesture::default();
+    // Tap to go: the pin, while its card shows.
+    let mut pin: Option<Pin> = None;
+    let mut tap_at = opts.tap;
+    let mut press_go = opts.go;
     let mut frames: u64 = 0;
     // --search waits for the first news (the car), so the distances show.
     let mut prefill = opts.search.clone();
@@ -548,8 +611,9 @@ fn run(
             let mouse = ScreenPoint::new(f64::from(mouse.x), f64::from(mouse.y));
             let over_map = vp.contains(mouse);
 
+            search.learn(streets.campus());
             // The place search first: while typing, every key is a letter for it.
-            if let Some(query) = prefill.take() {
+            if let Some(query) = prefill.take_if(|_| !streets.is_loading()) {
                 search.prefill(&query, &state, &mut view, source.as_mut(), now);
                 if let Some(n) = opts.pick {
                     search.choose(n - 1, &state, &mut view, source.as_mut(), now);
@@ -563,7 +627,8 @@ fn run(
                 keyboard_on = true;
             }
             if let Some(query) = send_goal.clone() {
-                if state.grid.is_some() && state.car.is_some() {
+                let held = tap::hold(&state, now);
+                if state.grid.is_some() && state.car.is_some() && held.is_none() {
                     send_goal = None;
                     match search.send_first(&query, &state, source.as_mut(), now) {
                         Ok(said) => println!("map: --send-goal: {said}"),
@@ -571,7 +636,9 @@ fn run(
                     }
                 } else if now.duration_since(started) > SEND_GOAL_WAIT {
                     send_goal = None;
-                    eprintln!("map: --send-goal {query:?}: no map or no car position after {SEND_GOAL_WAIT:?}");
+                    let why =
+                        held.map_or("no map or no car position".to_owned(), |h| h.to_string());
+                    eprintln!("map: --send-goal {query:?}: {why}, after {SEND_GOAL_WAIT:?}");
                 }
             }
             let typed: Vec<char> = std::iter::from_fn(|| rl.get_char_pressed()).collect();
@@ -588,7 +655,18 @@ fn run(
             let keyboard = keyboard_on.then(|| layout.keyboard());
             let on_keyboard = keyboard.as_ref().filter(|kb| kb.contains(mouse));
             let boxes = SearchLayout::new(&layout, &search.finder, keyboard.as_ref());
-            let over_search = boxes.contains(mouse) || on_keyboard.is_some();
+            let tilt_buttons = layout.tilt_buttons();
+            let on_tilt = ui.raises()
+                && tilt_buttons
+                    .iter()
+                    .any(|r| r.check_collision_point_rec(rl.get_mouse_position()));
+            if search.finder.is_open() {
+                pin = None;
+            }
+            let card = pin.is_some().then(|| TapCard::new(&layout));
+            let on_card = card.as_ref().filter(|c| c.contains(mouse));
+            let over_boxes =
+                boxes.contains(mouse) || on_keyboard.is_some() || on_tilt || on_card.is_some();
             if rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT) && !debug_page {
                 if let Some(kb) = on_keyboard {
                     // A tap on a key (between keys: nothing, and not the map either).
@@ -615,7 +693,21 @@ fn run(
                             search.key(Key::Escape, &state, &mut view, source.as_mut(), now)
                         }
                     }
+                } else if let Some(press) = on_card.and_then(|c| c.press(mouse)) {
+                    match press {
+                        ui::Press::Go => {
+                            if let Some(said) =
+                                go(&mut pin, &state, source.as_mut(), &mut search, now)
+                            {
+                                println!("map: GO pressed: {said}");
+                            }
+                        }
+                        ui::Press::Cancel => pin = None,
+                    }
                 }
+            }
+            if !search.finder.is_open() && rl.is_key_pressed(KeyboardKey::KEY_ESCAPE) {
+                pin = None;
             }
 
             // The HARDWARE PAGE button, or F2 (not a letter: it works while typing too).
@@ -635,6 +727,15 @@ fn run(
             if map_keys && rl.is_key_pressed(KeyboardKey::KEY_F) {
                 view.toggle_follow();
             }
+            let tapped_tilt = rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT)
+                && !debug_page
+                && tilt_buttons
+                    .iter()
+                    .position(|r| r.check_collision_point_rec(rl.get_mouse_position()))
+                    .is_some_and(|i| (i == 1) != view.tilt.is_raised());
+            if ui.raises() && (tapped_tilt || map_keys && rl.is_key_pressed(KeyboardKey::KEY_V)) {
+                view.toggle_tilt();
+            }
             if map_keys && rl.is_key_pressed(KeyboardKey::KEY_S) {
                 streets.shown = !streets.shown;
             }
@@ -642,7 +743,7 @@ fn run(
                 debug_page = !debug_page;
             }
             let wheel = rl.get_mouse_wheel_move();
-            if wheel != 0.0 && over_map && !over_search {
+            if wheel != 0.0 && over_map && !over_boxes {
                 view.zoom(WHEEL_ZOOM.powf(f64::from(wheel)), Some(mouse), &vp);
             }
             let zoom_in = [KeyboardKey::KEY_EQUAL, KeyboardKey::KEY_KP_ADD];
@@ -653,17 +754,21 @@ fn run(
             if map_keys && zoom_out.into_iter().any(|k| rl.is_key_pressed(k)) {
                 view.zoom(1.0 / KEY_ZOOM, None, &vp);
             }
-            // Drag to move: only a drag that starts on the map, not on the search box.
-            if rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT) {
-                dragging = over_map && !over_search;
+            // A drag moves the map, a tap drops a pin: only one that starts on the map, not
+            // on a box over it.
+            if rl.is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT)
+                && over_map
+                && !over_boxes
+                && !debug_page
+            {
+                gesture.press(mouse);
             }
-            if !rl.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT) {
-                dragging = false;
+            if let Some((dx, dy)) = gesture.moved(mouse, layout.scale()) {
+                view.pan(dx, dy);
             }
-            if dragging {
-                let d = rl.get_mouse_delta();
-                view.pan(f64::from(d.x), f64::from(d.y));
-            }
+            let tapped = (!rl.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT))
+                .then(|| gesture.release())
+                .flatten();
             if let Some(c) = &state.car {
                 ui.roll(c.pose);
             }
@@ -673,6 +778,40 @@ fn run(
 
             let label = source.label();
             let tiles = streets.frame(&view, &vp);
+            let campus = Arc::clone(streets.campus());
+            // --tap: once there is something to tap.
+            let known = state.grid.is_some() && state.car.is_some() && streets.is_settled(&tiles);
+            let tapped = tapped.or_else(|| {
+                let at = tap_at.take_if(|_| known)?;
+                Some(view.to_screen(at, &vp))
+            });
+            let signs = ui.signs(&layout, &view, &campus, streets.visible(), &state);
+            let tapped = tapped.map(|at| {
+                let finger = (FINGER_PX * layout.scale()) as f32;
+                let (under, street) = match signs::tapped(&signs, at, finger) {
+                    Some(way) => (Under::Building(Some(way)), None),
+                    None => streets.under(&tiles, &view, &vp, at),
+                };
+                (view.to_map(at, &vp), under, street)
+            });
+            // A campus building picked in the search: as a tap on its pin.
+            let picked = search.take_building();
+            let picked = picked.map(|way| (Point::default(), Under::Building(Some(way)), None));
+            if let Some((at, under, street)) = tapped.or(picked) {
+                let (car, grid) = (state.car_position(), state.grid.as_ref());
+                let target = stops::target(streets.campus(), at, under, street, car, grid);
+                search.finder.close();
+                pin = Some(Pin::new(target, now));
+            }
+            if press_go && pin.as_ref().is_some_and(|p| p.is_armed(now)) {
+                press_go = false;
+                if let Some(Err(why)) = pin.as_ref().map(|p| tap::goal(&p.target, &state, now)) {
+                    eprintln!("map: --go: GO is off: {why}");
+                }
+                if let Some(said) = go(&mut pin, &state, source.as_mut(), &mut search, now) {
+                    println!("map: --go: {said}");
+                }
+            }
             // After this frame's taps: the keyboard as it is now, and the key held down.
             keyboard_on &= search.finder.is_typing();
             let keyboard = keyboard_on.then(|| layout.keyboard());
@@ -680,7 +819,7 @@ fn run(
                 .as_ref()
                 .filter(|_| rl.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT))
                 .and_then(|kb| kb.key_at(mouse));
-            ui.prepare(&mut rl, &thread);
+            ui.prepare(&mut rl, &thread, &mut streets, &tiles);
             let mut d = rl.begin_drawing(&thread);
             ui.draw(
                 &mut d,
@@ -695,6 +834,8 @@ fn run(
                 &search,
                 keyboard.as_ref().map(|kb| (kb, held)),
                 debug_page,
+                pin.as_ref(),
+                &signs,
             );
             drop(d);
             // The hidden HARDWARE page: no keys, no clicks, no GO; news and the
@@ -723,6 +864,29 @@ fn run(
         }
     }
     Ok(())
+}
+
+/// GO on the tap's card: sends the goal, if the card lets it; the pin is then the goal's.
+/// What happened, if anything was tried.
+fn go(
+    pin: &mut Option<Pin>,
+    state: &MapState,
+    source: &mut dyn DataSource,
+    search: &mut Search,
+    now: Instant,
+) -> Option<String> {
+    let goal = pin.as_ref()?.go(state, now)?;
+    let title = pin.take()?.target.title;
+    let (text, good) = match source.send_goal(goal, state.frame()) {
+        Ok(()) => (format!("Goal sent to the navigator: {title}"), true),
+        Err(e) => (format!("Couldn't send the goal: {e:#}"), false),
+    };
+    search.say(text.clone(), good, now);
+    let Point { x, y } = goal.position;
+    Some(format!(
+        "{text} (x {x:.2} m, y {y:.2} m, yaw {:.2} rad)",
+        goal.yaw
+    ))
 }
 
 /// This frame's keys for the search box. Typing: the letters, and the editing keys
