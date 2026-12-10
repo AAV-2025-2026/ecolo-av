@@ -673,6 +673,8 @@ Someone should look at both on the ground before the car drives there.
 The Views tab's MAP window (`aav_web`, any laptop's browser) draws this same map (10 Dec,
 TODO 330). It only shows: no tap to go, no search.
 
+![The web page's MAP, 2.5D: a virtual car on Campus Avenue, its route in blue](img/web-map-campus.png)
+
 | What | How |
 |---|---|
 | The shapes and colours | the car's own code (`map-core`, `hud-core`'s theme), as triangles in the browser |
