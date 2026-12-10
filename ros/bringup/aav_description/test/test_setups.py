@@ -12,7 +12,7 @@ PIXI = os.path.join(HERE, '..', '..', '..', '..', 'pixi.toml')
 NOT_GIVEN = {name: setups.CHOSEN for name in setups.FALLBACK}
 
 
-OLD = {'world': 'empty', 'esp32': 'false', 'perception': 'false', 'detector_impl': 'python',
+OLD = {'world': 'empty', 'esp32': 'false', 'perception': 'false', 'detector_impl': 'rust',
        'web': 'false', 'spot': 'p4', 'faults': 'false'}
 CAR = {'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'rust',
        'web': 'true', 'spot': 'edc', 'faults': 'true'}

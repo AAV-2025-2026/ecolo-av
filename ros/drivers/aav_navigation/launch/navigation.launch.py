@@ -3,7 +3,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
 
   ros2 launch aav_navigation navigation.launch.py [map:=<path to map yaml>]
       [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
-      [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=python]
+      [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
       [diffusion_model:=] [diffusion_provider:=CPUExecutionProvider] [diffusion_record:=]

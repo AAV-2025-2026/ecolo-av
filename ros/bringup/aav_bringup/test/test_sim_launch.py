@@ -495,7 +495,7 @@ def test_the_road_worlds_full_graph(hud_package):
                       camera_obstacles='true', hud='true', obstacle='true', start_y='0.3')
     sent = included(actions)
     assert sent['detector.launch.py'] == {'labels': 'stop sign', 'use_sim_time': 'true',
-                                          'detector_impl': 'python'}
+                                          'detector_impl': 'rust'}
     assert sent['lane_finder.launch.py'] == {'lane_finder_impl': 'rust'}
     assert 'lane_follower.launch.py' not in sent   # removed 19 Nov (TODO 264)
     assert sent['hud.launch.py'] == {}   # aav_hud's window (15 Oct)

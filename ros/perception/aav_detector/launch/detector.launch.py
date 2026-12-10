@@ -25,9 +25,9 @@ What you can set:
               detector per computer, each under its own name, all on /perception/detections
   use_sim_time  true in Ravensim (sim.launch.py): the detector is a process, not a launch_ros
               Node, so launch_ros's SetParameter doesn't reach it
-  detector_impl  python (the default: aav_detector, PyTorch) or rust (aav_detector_rs, a
-              challenger: RF-DETR's ONNX through ONNX Runtime, models/rf-detr-nano.onnx;
-              device: auto, cpu, coreml, tensorrt; raw pictures only. docs/onnx.md)
+  detector_impl  rust (the default since 9 Dec: aav_detector_rs, RF-DETR's ONNX through ONNX
+              Runtime, models/rf-detr-nano.onnx; device: auto, cpu, coreml, tensorrt; raw
+              pictures only. docs/onnx.md) or python (aav_detector, PyTorch: the fallback)
 
 The detector runs as `python3 -m aav_detector.detector`: the python3 of the environment that
 started the launch, so the ml environment's PyTorch is the one it finds. The Rust one is
@@ -79,7 +79,7 @@ def generate_launch_description():
         DeclareLaunchArgument('picture', default_value=''),
         DeclareLaunchArgument('node_name', default_value='object_detector'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
-        DeclareLaunchArgument('detector_impl', default_value='python',
+        DeclareLaunchArgument('detector_impl', default_value='rust',
                               description='python (aav_detector) or rust (aav_detector_rs, '
                               'ONNX Runtime: a challenger)'),
         Node(

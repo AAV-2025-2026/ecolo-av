@@ -835,10 +835,10 @@ def test_the_python_voxels_unless_rust_is_asked_for():
 
 
 def test_the_sim_and_the_car_pass_voxels_impl_on():
-    assert sent_to_navigation(SIM)['voxels_impl'] == 'python'
+    assert sent_to_navigation(SIM)['voxels_impl'] == 'rust'
     assert sent_to_navigation(SIM, world='road', voxels='true',
                               voxels_impl='Rust')['voxels_impl'] == 'rust'
-    assert sent_to_navigation(CAR, machine='all')['voxels_impl'] == 'python'
+    assert sent_to_navigation(CAR, machine='all')['voxels_impl'] == 'rust'
     assert sent_to_navigation(CAR, machine='all', voxels='true',
                               voxels_impl='rust')['voxels_impl'] == 'rust'
     with pytest.raises(ValueError, match='voxels_impl'):

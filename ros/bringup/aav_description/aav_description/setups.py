@@ -13,7 +13,7 @@ names the world around them.
 | Set-up | Switches | What it is |
 |---|---|---|
 | (none) | world:=empty esp32:=false | the launch file's defaults, as |
-|        | perception:=false detector_impl:=python | every test starts it |
+|        | perception:=false detector_impl:=rust | every test starts it |
 |        | web:=false |  |
 | car | world:=campus esp32:=true | everything the car provides, on Carleton's |
 |     | perception:=true detector_impl:=rust | campus (the street map's place): every |

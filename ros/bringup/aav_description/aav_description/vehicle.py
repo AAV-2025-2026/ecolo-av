@@ -538,10 +538,10 @@ def check_smoother(smoother):
 
 
 # Which voxels node cuts the lidar into cubes (voxels:= or screen_cubes:=, voxels_impl:=):
-# python (aav_voxels, the default) or rust (aav_voxels_rs, its port: the same node name,
-# topics and answers, about 8 times faster). Each one's package.
+# rust (aav_voxels_rs, the default since 9 Dec: the same node name, topics and answers as
+# the Python, about 8 times faster) or python (aav_voxels, the fallback). Each one's package.
 VOXELS_IMPLS = {'python': 'aav_voxels', 'rust': 'aav_voxels_rs'}
-DEFAULT_VOXELS_IMPL = 'python'
+DEFAULT_VOXELS_IMPL = 'rust'
 
 
 def check_voxels_impl(impl):
@@ -599,12 +599,13 @@ def check_things_impl(impl):
     return name
 
 
-# Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): python
-# (aav_detector: PyTorch, Core ML or TensorRT; the default) or rust (aav_detector_rs:
-# RF-DETR's ONNX through ONNX Runtime, a challenger, docs/onnx.md). The same node name and
+# Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): rust
+# (aav_detector_rs: RF-DETR's ONNX through ONNX Runtime, the default since 9 Dec: 8 ms a
+# picture against 14.7; on the Orin it needs the TensorRT build, docs/onnx.md) or python
+# (aav_detector: PyTorch, Core ML or TensorRT, the fallback). The same node name and
 # topics. Each one's package.
 DETECTOR_IMPLS = {'python': 'aav_detector', 'rust': 'aav_detector_rs'}
-DEFAULT_DETECTOR_IMPL = 'python'
+DEFAULT_DETECTOR_IMPL = 'rust'
 
 
 # Which model worker the diffusion planner runs (navigation.launch.py, sim.launch.py

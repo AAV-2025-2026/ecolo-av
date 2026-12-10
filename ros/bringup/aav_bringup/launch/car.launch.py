@@ -71,7 +71,7 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [lidar:=true]       (false: no lidar anywhere, whatever the machine file says)
       [voxels:=false]     (true: the costmap reads the lidar as 0.25 m cubes, aav_voxels, a trial
                            not yet tried on the car: docs/designs/2026-10-30_voxels.md)
-      [voxels_impl:=python] (rust: the same cubes from aav_voxels_rs, the Rust port)
+      [voxels_impl:=rust] (python: the same cubes from aav_voxels, the fallback)
       [ego_impl:=rust] [behaviour_impl:=rust] [watchdog_impl:=rust]
       [localization_health_impl:=rust] [lidar_impl:=rust] [things_impl:=rust]
       [io_mux_impl:=rust] [legacy_impl:=rust] [rc_impl:=rust] [lane_finder_impl:=rust]
