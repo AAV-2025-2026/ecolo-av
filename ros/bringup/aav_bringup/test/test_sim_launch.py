@@ -466,9 +466,10 @@ def test_the_geofence_runs_with_its_lock_and_a_sim_sized_circle():
         == ('0.3', '3')
     assert sent['mux.launch.py']['geofence_lock'] == 'true'
     # The scripted driver may be asked for ego's simulator cap too; never less than its 2.0.
-    assert sent['scripted.launch.py']['max_speed'] == '3.0'
-    assert included(started(SIM, sim_speed='1'))['scripted.launch.py']['max_speed'] == '2.0'
-    assert 'max_speed' not in included(started(SIM))['scripted.launch.py']
+    assert sent['scripted.launch.py']['scripted_max_speed'] == '3.0'
+    slow = included(started(SIM, sim_speed='1'))['scripted.launch.py']
+    assert slow['scripted_max_speed'] == '2.0'
+    assert 'scripted_max_speed' not in included(started(SIM))['scripted.launch.py']
     sent = included(started(SIM, geofence_radius='12'))
     assert sent['geofence.launch.py']['radius'] == '12'
     # Without the geofence, nothing would ever open its fail-safe lock: no program could drive.

@@ -2,7 +2,7 @@
 scripted_driver:
   ros__parameters:
     # max_speed (m/s, 2.0): goals asking for more are rejected (ego caps lower anyway).
-    # Set by scripted.launch.py's max_speed:=, not here: a node's own entry in this file would
-    # win over the launch file's value (ROS applies a node's own entries after the '/**' ones).
+    # Set by scripted.launch.py's scripted_max_speed:=, not here: a node's own entry in this file
+    # would win over the launch file's value (ROS applies a node's own entries after the '/**' ones).
     rate_hz: 50.0
     odom_timeout: 0.5     # s: hold_distance goals need fresh /localization/odom/local
