@@ -7,7 +7,8 @@
 #   device before the first frame, so it needs a GPU; check it on a Mac by hand
 #   (pixi run web-views-check --serve --expect webgpu).
 #   The size only warns, above 15 MB brotli a build (DQ2).
-# Making this check required is Arsh's (the repo's settings).
+# Don't make this check required: it runs only when these files change, and never in the
+# merge queue, so every other pull request would wait for it.
 name: web-views
 
 on:
@@ -73,7 +74,8 @@ jobs:
       - name: WebGL2 starts (SwiftShader)
         run: pixi run --locked -e webviews web-views-check --serve --gl webgl2 --angle swiftshader --expect webgl2 --seconds 20 --screenshot webgl2.png
       - name: WebGPU (skipped)
-        run: echo "WebGPU build not started here: SwiftShader's WebGPU loses its device (step 0, 5 Dec); a Mac with a GPU checks it (pixi run web-views-check --serve --expect webgpu)"
+        run: |
+          echo "WebGPU build not started here: SwiftShader's WebGPU loses its device (step 0, 5 Dec); a Mac with a GPU checks it (pixi run web-views-check --serve --expect webgpu)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

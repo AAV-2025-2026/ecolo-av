@@ -1,0 +1,107 @@
+# The two EKF views of proposal 9.4 ("Seeing what goes into the filter, and what comes out"),
+# as a saved layout (T6.1). Read by tools/ekf_views.py; drawn in Rerun by
+# tools/ekf_views_rerun.py. Rerun stands in for RViz (removed 28 Nov) until the
+# team says otherwise.
+#
+# 9.4's words, and the panel that answers each ([L] local view, [G] global view):
+#   "both wheel speeds"                                  -> Speed: wheel FL, wheel FR      [L][G]
+#   "the IMU's yaw rate and acceleration"                -> Yaw rate: IMU; IMU acceleration [L][G]
+#   "the filter's estimated speed, yaw rate and path"    -> Speed, Yaw rate: EKF; the map  [L][G]
+#   "on one time axis"                                   -> every panel shares one x axis  [L][G]
+#   "whether each input arrives"                         -> Inputs arriving (s between)    [L][G]
+#   "whether its units and signs are right"              -> inputs over the output, same units;
+#                                                           checks: yaw rate, speed        [L][G]
+#   "how much the filter trusts it"                      -> Stated uncertainty (1 sigma):
+#                                                           each input's covariance beside the
+#                                                           filter's own                   [L][G]
+#   "The global EKF has the same view, with GPS fixes
+#    drawn on the map beside the estimate"               -> global: the same panels, + heading,
+#                                                           fix distance, the map          [G]
+# Every series names a topic in docs/interfaces.yaml and a field of its message. A series
+# whose topic is absent from a recording is shown as "absent" and reported, never skipped.
+# Units: SI, REP-103 (x forward, y left, z up; yaw rate + = turning left).
+
+views:
+  local:
+    title: "Local EKF (odom): its inputs and its output"
+    panels:
+      - name: "Speed (m/s)"
+        series:
+          - {topic: /vehicle/wheels, field: front_left, label: "wheel FL (input)"}
+          - {topic: /vehicle/wheels, field: front_right, label: "wheel FR (input)"}
+          - {topic: /vehicle/odom, field: twist.twist.linear.x, label: "wheel odom (input)"}
+          - {topic: /localization/odom/local, field: twist.twist.linear.x, label: "EKF local (output)", width: 2}
+      - name: "Yaw rate (rad/s, + left)"
+        series:
+          - {topic: /sensors/imu/data, field: angular_velocity.z, label: "IMU (input)"}
+          - {topic: /vehicle/odom, field: twist.twist.angular.z, label: "wheel odom (input)"}
+          - {topic: /localization/odom/local, field: twist.twist.angular.z, label: "EKF local (output)", width: 2}
+      - name: "IMU acceleration (m/s^2)"
+        series:
+          - {topic: /sensors/imu/data, field: linear_acceleration.x, label: "IMU x, forward (input)"}
+          - {topic: /sensors/imu/data, field: linear_acceleration.y, label: "IMU y, left (input)"}
+      - name: "Stated uncertainty, 1 sigma"
+        log: true
+        series:
+          - {topic: /vehicle/odom, field: "sqrt(twist.covariance[0])", label: "wheel odom speed (m/s)"}
+          - {topic: /sensors/imu/data, field: "sqrt(angular_velocity_covariance[8])", label: "IMU yaw rate (rad/s)"}
+          - {topic: /localization/odom/local, field: "sqrt(twist.covariance[0])", label: "EKF local speed (m/s)", width: 2}
+          - {topic: /localization/odom/local, field: "sqrt(twist.covariance[35])", label: "EKF local yaw rate (rad/s)", width: 2}
+      - name: "Inputs arriving (s since the last)"
+        log: true
+        series:
+          - {topic: /vehicle/wheels, field: interval, label: "wheels", dots: true}
+          - {topic: /vehicle/odom, field: interval, label: "wheel odom", dots: true}
+          - {topic: /sensors/imu/data, field: interval, label: "IMU", dots: true}
+    map:
+      name: "Path in odom (m)"
+      series:
+        - {topic: /localization/odom/local, x: pose.pose.position.x, y: pose.pose.position.y, label: "EKF local"}
+    checks: [rates, frames, yaw_rate_agrees, speed_agrees, wheels_agree]
+
+  global:
+    title: "Global EKF (map): its inputs, its output, GPS fixes beside the estimate"
+    panels:
+      - name: "Speed (m/s)"
+        series:
+          - {topic: /vehicle/wheels, field: front_left, label: "wheel FL (input)"}
+          - {topic: /vehicle/wheels, field: front_right, label: "wheel FR (input)"}
+          - {topic: /vehicle/odom, field: twist.twist.linear.x, label: "wheel odom (input)"}
+          - {topic: /sensors/gps/fix_velocity, field: "|twist.twist.linear|", label: "GPS speed, unsigned (to gps_heading)"}
+          - {topic: /localization/odom/global, field: twist.twist.linear.x, label: "EKF global (output)", width: 2}
+      - name: "Yaw rate (rad/s, + left)"
+        series:
+          - {topic: /sensors/imu/data, field: angular_velocity.z, label: "IMU (input)"}
+          - {topic: /localization/odom/global, field: twist.twist.angular.z, label: "EKF global (output)", width: 2}
+      - name: "IMU acceleration (m/s^2)"
+        series:
+          - {topic: /sensors/imu/data, field: linear_acceleration.x, label: "IMU x, forward (input)"}
+          - {topic: /sensors/imu/data, field: linear_acceleration.y, label: "IMU y, left (input)"}
+      - name: "Heading (rad, ENU)"
+        series:
+          - {topic: /localization/gps/heading, field: "yaw(orientation)", label: "GPS heading (input)", dots: true}
+          - {topic: /localization/odom/global, field: "yaw(pose.pose.orientation)", label: "EKF global (output)", width: 2}
+      - name: "GPS fix to estimate (m)"
+        series:
+          - {topic: /localization/gps/odom, field: "dist_to(/localization/odom/global)", label: "|fix - EKF global|", dots: true}
+      - name: "Stated uncertainty, 1 sigma"
+        log: true
+        series:
+          - {topic: /localization/gps/odom, field: "sqrt(pose.covariance[0])", label: "GPS fix x (m)"}
+          - {topic: /localization/gps/heading, field: "sqrt(orientation_covariance[8])", label: "GPS heading (rad)"}
+          - {topic: /localization/odom/global, field: "sqrt(pose.covariance[0])", label: "EKF global x (m)", width: 2}
+          - {topic: /localization/odom/global, field: "sqrt(pose.covariance[35])", label: "EKF global heading (rad)", width: 2}
+      - name: "Inputs arriving (s since the last)"
+        log: true
+        series:
+          - {topic: /vehicle/odom, field: interval, label: "wheel odom", dots: true}
+          - {topic: /sensors/imu/data, field: interval, label: "IMU", dots: true}
+          - {topic: /localization/gps/odom, field: interval, label: "GPS fix (navsat)", dots: true}
+          - {topic: /localization/gps/heading, field: interval, label: "GPS heading", dots: true}
+    map:
+      name: "Map frame (m): GPS fixes beside the estimate"
+      series:
+        - {topic: /localization/gps/odom, x: pose.pose.position.x, y: pose.pose.position.y, label: "GPS fixes (navsat)", dots: true}
+        - {topic: /localization/odom/global, x: pose.pose.position.x, y: pose.pose.position.y, label: "EKF global"}
+        - {topic: /vehicle/sim/truth, x: pose.pose.position.x, y: pose.pose.position.y, label: "truth (sim only)"}
+    checks: [rates, frames, yaw_rate_agrees, fixes_near_estimate]

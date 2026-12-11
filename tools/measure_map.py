@@ -9,6 +9,9 @@ Run it with pixi run python3 tools/measure_map.py [option] (no pixi task):
     --sheet                       print the route table (markdown)
     --blank > readings.yaml       a readings file to fill in at the car
     --readings readings.yaml      turn the readings into vehicle.yaml's numbers
+    --check a.yaml b.yaml         T6.1's done-test: two people's readings against
+                                  vehicle.yaml, 2 cm and 2 deg, and each other, 1 cm
+                                  and 1 deg (exit 0 met, 1 fail, 2 incomplete)
 
 The route starts at base_link (the X on the floor under the middle of the rear axle) and
 walks round the car. Each step is measured from an earlier mark, so nobody has to
@@ -22,6 +25,7 @@ matplotlib for the pictures (in Pixi's default environment).
 
 import argparse
 from dataclasses import dataclass
+import math
 from pathlib import Path
 import re
 import sys
@@ -281,6 +285,98 @@ def to_yaml_values(readings):
     return out
 
 
+# --- T6.1: the tape against vehicle.yaml ---------------------------------------------
+
+T6_1_FRAMES = ('imu_link', 'gps_link', 'lidar_link')   # the localization sensors
+NO_ANGLES = ('gps_link',)   # one antenna is a point: its rotation isn't used
+POS_TOL = 0.02              # m   (proposal 9.7: within 2 cm
+ANG_TOL = 2.0               # deg  and 2 deg)
+AGREE_POS = 0.01            # m: two people's readings of one value, at most this apart
+AGREE_ANG = 1.0             # deg
+# measure-the-car.md section 5's words, and rpy's index: + right, + down, + left.
+ANGLES = {'lean': 0, 'tilt': 1, 'pointing': 2}
+
+
+def check(cfg, data, frames=T6_1_FRAMES):
+    """
+    Compare one readings file with vehicle.yaml: [(frame, what, tape, file, verdict)].
+
+    xyz from the route (metres); angles from the file's `angles:` block (degrees).
+    Verdict PASS, FAIL (over POS_TOL or ANG_TOL), or MISSING (not measured).
+    """
+    values = to_yaml_values(parse_readings(data))
+    angles = data.get('angles') or {}
+    rows = []
+    for frame in frames:
+        sensor = cfg['sensors'][frame]
+        tape = values.get(f'sensors.{frame}.xyz')
+        if tape is None:
+            rows.append((frame, 'xyz', None, sensor['xyz'], 'MISSING'))
+        else:
+            off = math.dist(tape, sensor['xyz'])
+            rows.append((frame, 'xyz', tape, sensor['xyz'], 'PASS' if off <= POS_TOL else 'FAIL'))
+        if frame in NO_ANGLES:
+            continue
+        for name, i in ANGLES.items():
+            got = (angles.get(frame) or {}).get(name)
+            want = round(math.degrees(sensor['rpy'][i]), 2)
+            if got is None:
+                rows.append((frame, name, None, want, 'MISSING'))
+                continue
+            off = abs((float(got) - want + 180) % 360 - 180)
+            rows.append((frame, name, float(got), want, 'PASS' if off <= ANG_TOL else 'FAIL'))
+    return rows
+
+
+def check_files(cfg, files):
+    """
+    Return (printout, exit code) for T6.1's done-test over two people's readings.
+
+    Each file against vehicle.yaml (POS_TOL, ANG_TOL); the files must be two, independent
+    (not one file, or one copied) and agree with each other (AGREE_POS, AGREE_ANG).
+    """
+    lines, verdicts, tapes, problems = [], [], [], []
+    for path, data in files:
+        lines.append(f'{path}:')
+        tape_of = {}
+        for frame, what, tape, want, verdict in check(cfg, data):
+            tape_of[frame, what] = tape
+            shown = '-' if tape is None else tape
+            lines.append(f'  {frame:11s} {what:8s} tape {shown!s:24s} vehicle.yaml '
+                         f'{want!s:24s} {verdict}')
+            verdicts.append(verdict)
+        tapes.append(tape_of)
+    paths = [Path(path).resolve() for path, _ in files]
+    if len(set(paths)) < len(paths):
+        problems.append('the same file given twice')
+    elif any(a[1] == b[1] for i, a in enumerate(files) for b in files[i + 1:]):
+        problems.append('two files hold the same readings: one copied, not measured twice')
+    for i, first in enumerate(tapes):
+        for second in tapes[i + 1:]:
+            for (frame, what), one in first.items():
+                other = second.get((frame, what))
+                if one is None or other is None:
+                    continue
+                if what == 'xyz':
+                    apart, most, unit = math.dist(one, other), AGREE_POS, 'm'
+                else:
+                    apart, most, unit = abs((one - other + 180) % 360 - 180), AGREE_ANG, 'deg'
+                if apart > most:
+                    problems.append(f'{frame} {what}: the readings are {apart:.3f} {unit} '
+                                    f'apart, over {most} {unit}: measure again')
+    lines += [f'  problem: {why}' for why in problems]
+    if 'FAIL' in verdicts:
+        code, why = 1, 'a value is over 2 cm or 2 deg'
+    elif 'MISSING' in verdicts or len(files) < 2 or problems:
+        code, why = 2, ('incomplete: every value measured by two people, in two files that '
+                        'agree within 1 cm and 1 deg')
+    else:
+        code, why = 0, 'every value within 2 cm and 2 deg; the two files agree'
+    lines.append(f'T6.1 done-test ({", ".join(T6_1_FRAMES)}): '
+                 f'{"MET" if code == 0 else "NOT MET"}: {why}')
+    return '\n'.join(lines), code
+
+
 # --- feet and inches -----------------------------------------------------------------
 
 UNITS = {'m': 1.0, 'cm': 0.01, 'mm': 0.001, 'ft': 0.3048, "'": 0.3048, 'feet': 0.3048,
@@ -317,7 +413,7 @@ def parse_readings(data):
     steps = {s.number: s for s in ROUTE}
     out = {}
     for key, value in data.items():
-        if key == 'units' or value is None:
+        if key in ('units', 'angles') or value is None:
             continue
         step = steps[int(key)]
         if not isinstance(value, dict):
@@ -394,6 +490,11 @@ def blank():
             lines += [f'  {a}:' for a in step.axes]
         else:
             lines.append(f'{step.number}:')
+    lines += ['', '# Angles in degrees (measure-the-car.md section 5): pointing + left,',
+              '# tilt + down, lean + right. For --check (T6.1).', 'angles:']
+    for frame in T6_1_FRAMES:
+        if frame not in NO_ANGLES:
+            lines += [f'  {frame}:'] + [f'    {name}:' for name in ('pointing', 'tilt', 'lean')]
     return '\n'.join(lines) + '\n'
 
 
@@ -594,11 +695,18 @@ def main(argv=None):
     parser.add_argument('--blank', action='store_true', help='print a readings file')
     parser.add_argument('--readings', type=Path,
                         help="a readings file: print vehicle.yaml's numbers from it")
+    parser.add_argument('--check', type=Path, nargs='+', metavar='READINGS',
+                        help="T6.1: each person's readings against vehicle.yaml")
     parser.add_argument('--no-figures', action='store_true', help="don't draw the pictures")
     args = parser.parse_args(argv)
     if args.blank:
         print(blank(), end='')
         return 0
+    if args.check:
+        files = [(p, yaml.safe_load(p.read_text(encoding='utf-8')) or {}) for p in args.check]
+        text, code = check_files(load(), files)
+        print(text)
+        return code
     if args.readings:
         data = yaml.safe_load(args.readings.read_text(encoding='utf-8')) or {}
         readings = parse_readings(data)
