@@ -105,7 +105,7 @@ const FEELERS: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0];
 /// The names to write. `vp` is where the map is drawn, `room` the part of it names may
 /// use, `clear` what to keep free of them, `measure` a name's width in pixels, `covered`
 /// whether a building covers a point of the screen.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn place<'a>(
     labels: impl IntoIterator<Item = &'a Label>,
     view: &View,

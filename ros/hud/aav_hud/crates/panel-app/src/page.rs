@@ -391,7 +391,7 @@ pub struct HardwarePage {
 impl HardwarePage {
     /// Needs the window open (it loads the font). `egg`: the little robot's settings
     /// (`config.easter_egg_settings()`, or changed by `--robot-now`).
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn new(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,

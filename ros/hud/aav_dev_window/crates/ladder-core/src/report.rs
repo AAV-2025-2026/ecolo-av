@@ -109,7 +109,7 @@ impl Span {
         if width.is_nan() || width <= 0.0 || wanted == 0 {
             return vec![self.low];
         }
-        #[allow(clippy::cast_precision_loss)]
+        #[expect(clippy::cast_precision_loss)]
         let rough = width / wanted as f64;
         let power = 10f64.powf(rough.log10().floor());
         let step = [1.0, 2.0, 5.0, 10.0]
@@ -119,7 +119,7 @@ impl Span {
             .unwrap_or(10.0 * power);
         let first = (self.low / step).ceil();
         let last = (self.high / step).floor();
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(clippy::cast_possible_truncation)]
         let count = (last - first).max(0.0) as u32;
         (0..=count)
             .map(|i| (first + f64::from(i)) * step)

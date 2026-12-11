@@ -702,7 +702,7 @@ impl MpcLag {
     }
 
     /// (X_bar, A, B, kappa) along the nominal plan.
-    #[allow(clippy::type_complexity)]
+    #[expect(clippy::type_complexity)]
     fn linearise(
         &self,
         path: &Path,

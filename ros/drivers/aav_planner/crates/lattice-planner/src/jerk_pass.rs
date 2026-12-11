@@ -291,7 +291,7 @@ pub fn shifted(line: &[Pose], along: &[f64], profile: &Profile) -> Vec<Pose> {
 /// # Errors
 ///
 /// [`NoRoom`] when the goal is blocked, or no shift up to the kerb fits.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn plan(
     line: &[Pose],
     along: &[f64],

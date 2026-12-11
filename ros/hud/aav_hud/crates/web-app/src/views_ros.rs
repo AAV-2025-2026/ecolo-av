@@ -105,7 +105,7 @@ fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
 }
 
 /// The subscriptions a hub is fed by; dropped, they go.
-pub struct Kept(#[allow(dead_code)] Vec<Box<dyn std::any::Any + Send + Sync>>);
+pub struct Kept(#[expect(dead_code)] Vec<Box<dyn std::any::Any + Send + Sync>>);
 
 /// Which QoS each topic gets: today's (the page's own car), or a watch-only plan's.
 pub type Qos<'a> = &'a dyn Fn(&'static str) -> QoSProfile;

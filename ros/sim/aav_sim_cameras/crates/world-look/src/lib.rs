@@ -200,7 +200,7 @@ const WINTER_BOUNCE: f32 = 1.7;
 /// little stronger, as a camera balances for snow, and by day the ambient is brighter, the
 /// light the snow throws back: under December's low sun the snow came out the colour of
 /// sand (6 Dec: 172, 158, 143 at noon).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn spawn_light(
     ecs: &mut World,
     world: &SimWorld,

@@ -215,7 +215,7 @@ pub fn steps<'a>(rung: &'a Rung, report: Option<&Report>, now: Option<&str>) -> 
 /// Seconds as the status line says them: `40 s`, `4 min`, `1 h 05 min`.
 #[must_use]
 pub fn duration(seconds: f64) -> String {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let whole = seconds.max(0.0).round() as u64;
     match whole {
         0..=59 => format!("{whole} s"),

@@ -579,7 +579,7 @@ pub fn covered<'a>(
 /// The street names (map-core's `labels`): capitals in a thin halo. `clear`: what they
 /// must keep off (the car, the goal, the route); `route_px`: how wide the route is, to
 /// write beside it.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn names(
     d: &mut impl RaylibDraw,
     (ink, halo): (Rgba, Rgba),

@@ -551,7 +551,6 @@ fn pieces(
 
 /// Each kind's material for this view: the scale, the circle round the car, the colours;
 /// and how tall a metre stands.
-#[allow(clippy::too_many_arguments)]
 fn paints(
     model: Res<Model>,
     now: Res<MapNow>,

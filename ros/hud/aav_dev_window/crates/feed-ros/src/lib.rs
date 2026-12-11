@@ -106,7 +106,7 @@ const PLOT_GAP: Duration = Duration::from_millis(50);
 /// Every topic's name (`config/dev_window.yaml`): the developer window's writes too
 /// (`goal`, `estop`, `cancel_goal`, `screen_alive`), which only it makes.
 #[derive(Debug, Deserialize)]
-#[allow(missing_docs)]
+#[expect(missing_docs)]
 pub struct Topics {
     pub cubes: String,
     pub road: String,
@@ -245,7 +245,7 @@ impl Rules {
 pub type Sink = Arc<dyn Fn(Update) + Send + Sync>;
 
 /// The subscriptions made; dropped, they go.
-pub struct Kept(#[allow(dead_code)] Vec<Box<dyn Any + Send + Sync>>);
+pub struct Kept(Vec<Box<dyn Any + Send + Sync>>);
 
 impl Kept {
     /// How many subscriptions are held.
@@ -492,7 +492,7 @@ fn try_place(
 /// # Errors
 ///
 /// rclrs refused a subscription.
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub fn subscribe(
     node: &Node,
     topics: &Topics,

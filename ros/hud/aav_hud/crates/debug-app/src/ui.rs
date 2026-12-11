@@ -436,7 +436,7 @@ impl Ui {
 
     /// Betsi's localization health checks: OK green, WARN amber with each check; or
     /// STALE, or that it isn't running. `lines`: from [`Ui::health_lines`].
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn health_section(
         &self,
         d: &mut RaylibDrawHandle,
@@ -655,7 +655,7 @@ impl Ui {
 
     /// Under NDT's match: its state, score per point and time, and how much of the scan
     /// landed on the map.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn match_score(
         &self,
         d: &mut RaylibDrawHandle,

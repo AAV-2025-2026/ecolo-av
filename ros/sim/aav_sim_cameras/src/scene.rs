@@ -18,7 +18,7 @@ use crate::{CarRoot, RenderError, Sky};
 
 /// Spawns the world under `root` (ROS's axes in Bevy's); returns every entity, to remove
 /// them when the world changes. `cameras` get the `sky` (and lose any other).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(crate) fn spawn(
     ecs: &mut World,
     world: &SimWorld,

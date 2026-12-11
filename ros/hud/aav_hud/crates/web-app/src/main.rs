@@ -1570,7 +1570,7 @@ mod feed {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn start(
         args: Vec<String>,
         opts: &Options,
@@ -1713,7 +1713,7 @@ mod feed {
 
     use crate::{cars::Cars, contract::Contract, drive::Input, Latest, Options};
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn start(
         _args: Vec<String>,
         _opts: &Options,

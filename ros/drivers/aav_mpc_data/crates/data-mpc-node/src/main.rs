@@ -282,7 +282,7 @@ impl Core {
 
     /// The goal's poses in odom, and whether they came in map. A map path comes by the held
     /// map -> odom while one runs (none: the newest, which is then held).
-    #[allow(clippy::type_complexity)]
+    #[expect(clippy::type_complexity)]
     fn path_in_odom(
         &mut self,
         msg: &PathMsg,

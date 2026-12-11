@@ -463,7 +463,7 @@ impl Ui {
     /// Draws one frame. `tiles`: the street map's, from [`StreetMap::frame`].
     /// `keyboard`: the on-screen keyboard when it's open, and the key held down.
     /// `debug_page`: the debug page over the map (key D), in place of the search.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         d: &mut RaylibDrawHandle,
@@ -590,7 +590,7 @@ impl Ui {
 
     /// The illustrated map: the ground, the route on it, the buildings and trees, the
     /// route faint through them, then the names, the pins and the car on top.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn campus_layers(
         &self,
         p: &mut Painter<impl RaylibDraw>,
@@ -707,7 +707,7 @@ impl Ui {
 
     /// The map itself: the streets, Nav2's map, the routes, the goal, the car, the
     /// picked place. What the glass over it blurs.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn map_layers(
         &self,
         p: &mut Painter<impl RaylibDraw>,
@@ -756,7 +756,7 @@ impl Ui {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn draw_map(
         &self,
         p: &mut Painter<impl RaylibDraw>,

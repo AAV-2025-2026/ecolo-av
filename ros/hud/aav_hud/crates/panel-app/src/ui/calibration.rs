@@ -297,7 +297,7 @@ impl Ui {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn limits_column(
         &self,
         d: &mut RaylibDrawHandle,

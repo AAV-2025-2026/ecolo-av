@@ -314,7 +314,7 @@ fn marked(ui: &mut egui::Ui, which: Mark, words: &str) {
 
 /// One row of the rungs' or the steps' column: its mark, its number, its words; ringed
 /// and saying NOW when it runs, filled when it is picked. Returns whether it was clicked.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn row(
     ui: &mut egui::Ui,
     which: Mark,
@@ -1303,7 +1303,7 @@ fn graph(
     );
     let painter = ui.painter_at(rect);
     let font = egui::FontId::proportional(14.0);
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(clippy::cast_possible_truncation)]
     let place = |t: f64, v: f64| {
         egui::pos2(
             plot.left() + plot.width() * time.share(t) as f32,

@@ -196,7 +196,7 @@ fn is_close(a: f64, b: f64) -> bool {
 /// # Errors
 ///
 /// [`QpError`]: the sizes don't fit, a bound is crossed, or P isn't convex.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn solve(
     p: &[f64],
     q: &[f64],

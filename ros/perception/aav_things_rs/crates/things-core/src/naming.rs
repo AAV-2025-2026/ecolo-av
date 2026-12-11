@@ -298,7 +298,7 @@ impl Namer {
     }
 
     /// The name of thing `id`, standing at (x, y) in base_link, `now` (s).
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn name(
         &mut self,
         id: u32,

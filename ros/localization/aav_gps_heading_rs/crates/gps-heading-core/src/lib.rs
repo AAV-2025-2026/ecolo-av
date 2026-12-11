@@ -83,7 +83,7 @@ pub fn antenna_direction(speed: f64, turn: f64, antenna: (f64, f64)) -> f64 {
 /// when a number isn't finite, either speed is under `min_speed`, or they disagree by
 /// more than `max_speed_gap`.
 #[must_use]
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn heading(
     east: f64,
     north: f64,

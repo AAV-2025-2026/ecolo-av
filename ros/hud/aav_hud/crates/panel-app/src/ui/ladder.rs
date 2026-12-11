@@ -302,7 +302,7 @@ impl Ui {
     }
 
     /// The chosen rung: its question, RUN and STOP, the car's side, the answer.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn ladder_right(
         &self,
         d: &mut RaylibDrawHandle,
@@ -645,7 +645,7 @@ impl Ui {
     }
 
     /// A table of the tool's own words; returns the y under it.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn words_table<'a>(
         &self,
         d: &mut RaylibDrawHandle,
@@ -680,7 +680,7 @@ impl Ui {
     }
 
     /// Words wrapped to `width`, at most `most` lines; the last cut with "..." if more.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn lines(
         &self,
         d: &mut RaylibDrawHandle,

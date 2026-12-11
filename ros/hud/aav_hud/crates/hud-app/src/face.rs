@@ -243,7 +243,7 @@ impl CampusFace {
     }
 
     /// The campus, the line on the road, what is near, the car.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     fn ground(
         &mut self,
         d: &mut impl RaylibDraw,

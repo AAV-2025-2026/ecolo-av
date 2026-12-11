@@ -325,7 +325,7 @@ impl Grid {
 }
 
 /// Nav2's `bresenham2D`: `end` steps along the long axis a, then the cell it stops on.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn bresenham(
     abs_da: i64,
     abs_db: i64,

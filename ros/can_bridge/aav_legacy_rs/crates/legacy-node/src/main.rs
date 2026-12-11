@@ -134,7 +134,7 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Bridge>>, Keep)> {
         for (name, default) in SpeedConfig::fields() {
             cfg.set(name, d.number(&format!("speed_loop.{name}"), default)?)?;
         }
-        if !(cfg.stands_gain > 0.0) {
+        if cfg.stands_gain.is_nan() || cfg.stands_gain <= 0.0 {
             bail!(
                 "speed_loop.stands_gain:={}: above 0 (vehicle.yaml mass / free_wheel_mass)",
                 cfg.stands_gain

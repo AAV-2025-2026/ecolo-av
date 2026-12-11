@@ -69,7 +69,7 @@ impl CameraChoice {
 
 /// The free camera's keys, drag and wheel; C rides with the car again, L the cubes view's
 /// look.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub fn fly(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,

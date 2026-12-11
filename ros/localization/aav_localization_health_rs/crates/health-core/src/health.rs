@@ -530,7 +530,7 @@ impl Health {
     }
 
     /// An EKF's output: its position, speed and turn rate.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments)]
     pub fn ekf(
         &mut self,
         which: Ekf,

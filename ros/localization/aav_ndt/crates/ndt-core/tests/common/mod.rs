@@ -1,7 +1,7 @@
 //! Made-up worlds for the tests: boxes on flat ground, and a lidar like Gazebo's (16
 //! beams from -15° to 15°, 1800 steps a turn, 3 cm of range noise) that sees them.
 
-#![allow(dead_code)]
+#![allow(dead_code)] // each test file uses its own part of this
 
 use ndt_core::{Mount, Point, Pose2};
 
