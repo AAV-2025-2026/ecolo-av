@@ -64,6 +64,11 @@ docs/history/league-results-2026-11-16.md).
                                             then 1.0 and 2.0 m/s, in the empty world: one
                                             more run, 3 more minutes; --speed-steps-only
                                             skips the road world's run)
+    pixi run sim-check --tight-turn        (T5.4's done-test: a scripted drive asks 3 m/s
+                                            on a 3.3 m radius; ego must slow the car to the
+                                            turn's computed speed, within 5 %. The empty
+                                            world, one more run; --tight-turn-only skips
+                                            the road world's run. tools/tight_turn.py)
     pixi run sim-check --speed-loop smooth (every run with that speed loop profile:
                                             speed_loop:=smooth, docs/vehicle-model.md;
                                             lqi: TODO 3's LQI, docs/controllers.md)
@@ -262,6 +267,14 @@ this tests it against Ravensim's cameras and radar stand-in, which see the road 
    such a brake below its target is driven again, up to 3 times, and only reported (no
    pass or fail) if every try was spoiled. The samples go to /tmp/aav-sim-speed-steps.csv.
 
+15. With --tight-turn: the empty world, ego's cap at 3 m/s (sim_speed:=3), nothing else
+   driving. A scripted drive asks for 3 m/s on a curvature of 0.3 1/m and holds it for
+   15 s. ego must cap the speed at the turn's speed (aav_ego dynamics.curve_speed, from
+   vehicle.yaml and ego.yaml: 2.58 m/s today): ego's command to the simulator, the mean
+   over the hold's last half within 5 % of it, none more than 5 % over it. The car's own
+   speed (the truth, with the simulated speed loop's error, TODO 163), the curvature it
+   drove and its sideways acceleration are reported (tools/tight_turn.py).
+
 Every run is on Ravensim (aav_simulator, docs/own-simulator.md), with its cameras
 (aav_sim_cameras; --no-cameras: none). The obstacles go in through its
 /vehicle/sim/spawn_entity and delete_entity services. Under tools/software_gl.sh (no GPU)
@@ -329,6 +342,7 @@ from std_msgs.msg import Bool, String, UInt64  # noqa: E402
 from std_srvs.srv import SetBool, Trigger  # noqa: E402
 import stop_points  # noqa: E402
 import street_check  # noqa: E402
+import tight_turn  # noqa: E402
 from street_check import WALL_THICK  # noqa: E402
 import tf2_ros  # noqa: E402
 from vision_msgs.msg import Detection2DArray  # noqa: E402
@@ -2601,6 +2615,37 @@ def check_speed_steps(probe, profile):
         result(name, ends_right and smooth_ok, detail + tries)
 
 
+def check_tight_turn(probe):
+    """Ask for more speed than a tight turn allows; check ego slows to the turn's speed."""
+    name = f'tight turn {tight_turn.TURN_CURVATURE:g} 1/m'
+    if not probe.drive.wait_for_server(timeout_sec=20.0):
+        result(name, False, 'no scripted driver')
+        return
+    expected = tight_turn.turn_speed(tight_turn.files_body(ROOT))
+    probe.spin_for(30.0, lambda: abs(probe.speed()) < 0.02)      # from a standstill
+    start = probe.track[-1][0]
+    slowing = []
+
+    def on_feedback(msg):
+        if msg.feedback.phase == ScriptedDrive.Feedback.PHASE_DECELERATE and not slowing:
+            slowing.append(probe.track[-1][0])
+
+    sent = probe.drive.send_goal_async(ScriptedDrive.Goal(
+        target_speed=tight_turn.TURN_SPEED, acceleration=1.0, deceleration=1.0,
+        hold_time=tight_turn.TURN_HOLD, curvature=tight_turn.TURN_CURVATURE),
+        feedback_callback=on_feedback)
+    probe.spin_for(10.0, lambda: sent.done())
+    if not sent.done() or not sent.result().accepted:
+        result(name, False, 'the scripted drive was refused')
+        return
+    done = sent.result().get_result_async()
+    probe.spin_for(5.0 * tight_turn.TURN_HOLD, lambda: done.done())
+    end = slowing[0] if slowing else probe.track[-1][0]
+    verdict = tight_turn.judge([s for s in probe.track if start <= s[0] <= end], expected,
+                               commands=probe.actuator_cmds)
+    result(name, verdict.ok, verdict.detail)
+
+
 LIDAR_TOPICS = ('/sensors/lidar/points', '/sensors/lidar/scan')
 WATCHDOG_TOPICS = ('/safety/sensor_watchdog/lock', '/safety/sensor_watchdog/state')
 # --no-cameras (cameras:=false): what only a drawn picture makes.
@@ -3583,7 +3628,7 @@ def main():
             '--things-only', '--behaviour-things-only', '--legs-only', '--movers-only',
             '--three-point-only', '--blocked-street-only', '--moving-only', '--low-box-only',
             '--thing-names-only', '--people-only',
-            '--actuator-faults-only', '--kerb-only'} & set(args):
+            '--actuator-faults-only', '--kerb-only', '--tight-turn-only'} & set(args):
         # With --obstacle the planner is blind to the box, so the stop zone must stop the car.
         session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}']
                 + (['plan_around:=false'] if '--obstacle' in args else []),
@@ -3671,6 +3716,13 @@ def main():
         session(['nav:=false', 'lidar:=false', 'radar:=false', 'sim_speed:=2'],
                 [lambda probe: check_speed_steps(probe, profile)], logs[-1],
                 f'speed steps, {profile}', ignore=NAV_TOPICS, world='empty')
+    if '--tight-turn' in args or '--tight-turn-only' in args:
+        # Its own run: the empty world, nothing else driving, ego's cap over the turn's speed.
+        stem, ext = os.path.splitext(log)
+        logs.append(f'{stem}-tight-turn{ext}')
+        session(['nav:=false', 'lidar:=false', 'radar:=false',
+                 f'sim_speed:={tight_turn.SIM_SPEED:g}'],
+                [check_tight_turn], logs[-1], 'tight turn', ignore=NAV_TOPICS, world='empty')
     if '--spine-steps' in args:
         # The same steps with the spine in the loop (spine:=true): spine_sim runs
         # spine-core's own speed loop (Rust), not the actuator model's Python port.
