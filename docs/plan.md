@@ -133,7 +133,7 @@ the next concrete step.
 | T5.1 | Command mux | 6 Nov | ✅ | 100 | |
 | T5.2 | Ego v1 | 6 Nov | ✅ | 100 | |
 | T5.3 | Speed profile: acceleration, jerk, stop at a distance | 27 Nov | 🔧 | 75 | jerk limit done 22 Oct (`max_jerk` 2.0 m/s³, speeding up only; `sim-check --obstacle` passes). Left: move the stop-at-distance curve from the A-to-B driver into ego, or agree it stays (D4). Since 7 Nov one stopping law (`aav_description` `stop_law.py`) is shared: the point driver can use it (`stop_law:=hybrid`) |
-| T5.4 | Turning limits: steering rate, sideways acceleration | 11 Dec | 🧪 | 90 | done 22 Oct with the weight model ([car numbers](car_measurements.md#weight-and-balance)); the Gazebo check "a tight turn slows to the computed speed" |
+| T5.4 | Turning limits: steering rate, sideways acceleration | 11 Dec | 🧪 | 100 | done 22 Oct with the weight model ([car numbers](car_measurements.md#weight-and-balance)); the Gazebo check "a tight turn slows to the computed speed". In Ravensim since 9 Dec: `pixi run sim-check --tight-turn-only` (Nitish): 3 m/s asked on a 3.3 m radius, ego must hold 2.58 m/s. **Passed** on Nitish's Mac, 10 Dec: ego asked 2.58 m/s (0.0 %); the simulated car held 2.39 (peak 2.78, its speed loop, TODO 163) on the asked 0.300 1/m, 1.71 m/s² sideways. Next: on the car, once it may go past 1 m/s |
 | T5.5 | Measured parameters | 18 Dec | ⬜ | 0 | after T3.8 |
 | T5.6 | Joystick drives | Dec-Jan | 🔧 | 20 | the code exists (`aav_teleop`), untested ([status](status.md)): the turtle and Gazebo first; on stands after Gate 2 |
 | T5.7 | Model validation | 12 Feb | ⬜ | 0 | needs recordings |
