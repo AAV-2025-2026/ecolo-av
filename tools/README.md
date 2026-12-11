@@ -42,7 +42,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `release_charts/` | the 0.4 guide's charts (`charts.py <out dir>`) and its screenshot crops (`crop.py`); run by hand with matplotlib and Pillow | by hand |
 | `check_graph.py` | the running graph against `docs/interfaces.yaml`; then `/localization/health`'s line (warn only) | `check <profile>` |
 | `bench_check.py` | starts bench mode, tests the whole graph: contract, drive, e-stops | `bench-check` |
-| `sim_check.py` | Ravensim's road world headless, the whole graph, a drive (`--voxels`: the costmap on the lidar's cubes) | `sim-check` |
+| `sim_check.py` | Ravensim's road world headless, the whole graph, a drive (`--voxels`: the costmap on the lidar's cubes; `--tight-turn`: ego slows for a tight turn, T5.4) | `sim-check` |
 | `drop_in_check.py`, `drop_in.py` | is what's running a true drop-in: each stream's rate and frame against the contract's `drop_in` rules (`drop_in.py`: the logic, no ROS) | `drop-in` |
 | `ci_annotate.py` | a failed test log into GitHub annotations | (CI) |
 | `ci_docs_only.py` | does a pull request change the docs only (Markdown, `docs/img/`; `docs/html/` is built, never a doc)? Then CI skips the build and the tests | (CI) |
@@ -201,6 +201,7 @@ Each lands outside git, checksum pinned where the script says.
 | `lane_score.py` | the numbers behind lane keeping (`measure lane` went with the lane followers, 19 Nov, TODO 264); run alone on `measure controllers`' `results.json`: did each run keep right, by the lane map (off centre, in the lane, over the left line and how often, past the kerb) | - |
 | `scorecard.py` | the numbers behind `score_drive.py` (no ROS) | - |
 | `stand_stills.py` | the stand-stills in a sim-check drive, and which a stop line asked for: `--plan-around` counts a stop at the line only past its 2 s dwell (no ROS, tested) | - |
+| `tight_turn.py` | the numbers behind `sim-check --tight-turn`: the turn's speed from ego's own `curve_speed` and the same files, the curvature the car drove, the verdict (no ROS) | - |
 | `slam_map.py` | the numbers behind `map-drive`: poses flattened, UTM and the GPS fit, the 2D map, map errors, merging (no ROS) | - |
 | `passes.py` | the numbers behind `map-area`: occupancy across passes, what is dynamic, what only one drive saw, the merged 2D map (numpy, no ROS) | - |
 | `recording.py` | the numbers behind `record-drive`: what it records, GB an hour, the checks, the summary and its verdicts (no ROS) | - |

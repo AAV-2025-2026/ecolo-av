@@ -899,7 +899,9 @@ def launch_setup(context):
                    if stands_twin else {'target': 'sim', 'source': 'sim'}),
                 io_mux_impl=vehicle.check_io_mux_impl(arg('io_mux_impl')),
                 **({'screens': arg('watch_screens')} if arg('watch_screens') else {})),
-        include(context, 'aav_scripted', 'scripted.launch.py', use_sim_time='true'),
+        # sim_speed:= past the scripted driver's own 2 m/s: it may be asked for that too.
+        include(context, 'aav_scripted', 'scripted.launch.py', use_sim_time='true',
+                **({'scripted_max_speed': str(max(2.0, float(sim_speed)))} if sim_speed else {})),
         include(context, 'aav_drive_to_point', 'drive_to_point.launch.py', use_sim_time='true',
                 watchdog=arg('watchdog'),
                 drive_to_point_impl=vehicle.check_drive_to_point_impl(
