@@ -342,9 +342,9 @@ from std_msgs.msg import Bool, String, UInt64  # noqa: E402
 from std_srvs.srv import SetBool, Trigger  # noqa: E402
 import stop_points  # noqa: E402
 import street_check  # noqa: E402
-import tight_turn  # noqa: E402
 from street_check import WALL_THICK  # noqa: E402
 import tf2_ros  # noqa: E402
+import tight_turn  # noqa: E402
 from vision_msgs.msg import Detection2DArray  # noqa: E402
 from visualization_msgs.msg import Marker  # noqa: E402
 import yaml  # noqa: E402
