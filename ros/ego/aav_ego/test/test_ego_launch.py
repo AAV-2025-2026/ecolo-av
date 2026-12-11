@@ -13,7 +13,7 @@ try:
     ego_launch = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ego_launch)   # reads ego.yaml from the installed share
     HAVE_ROS = True
-except Exception:   # noqa: BLE001 - no ROS, or the package isn't installed
+except Exception:   # no ROS, or the package isn't installed
     HAVE_ROS = False
 
 pytestmark = pytest.mark.skipif(not HAVE_ROS, reason='needs ROS and the built workspace')

@@ -19,7 +19,7 @@ import subprocess
 import pytest
 
 try:
-    import rclpy  # noqa: F401  (only to know ROS is sourced)
+    import rclpy  # only to know ROS is sourced
 except ImportError:
     rclpy = None
 
@@ -30,9 +30,11 @@ PACKAGE = os.path.dirname(HERE)
 
 
 def env():
-    """This run's own domain, on this computer only; the message libraries to link."""
+    """Return this run's own domain, on this computer only; the message libraries to link."""
     asked = os.environ.get('ROS_DOMAIN_ID')
-    domain = (os.environ.get('AAV_TEST_DOMAIN') or (asked if asked not in (None, '', '42') else None)
+    if asked in (None, '', '42'):
+        asked = None
+    domain = (os.environ.get('AAV_TEST_DOMAIN') or asked
               or str(170 + os.getpid() % 30))
     libs = [os.path.join(p, 'lib') for p in os.environ.get('AMENT_PREFIX_PATH', '').split(':')
             if p and os.path.isdir(os.path.join(p, 'lib'))]

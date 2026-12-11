@@ -57,7 +57,7 @@ def lane_map():
         path = os.path.join(share, 'worlds', 'road.lanes.yaml')
         if os.path.exists(path):
             return path
-    except Exception:  # noqa: BLE001 - not built: fall back to the source tree
+    except Exception:  # not built: fall back to the source tree
         pass
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(here, '..', '..', '..', 'sim', 'aav_sim_models', 'worlds',

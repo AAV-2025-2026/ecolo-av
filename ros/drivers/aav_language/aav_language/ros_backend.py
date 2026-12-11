@@ -351,5 +351,5 @@ class RosBackend:
             self.executor.shutdown(timeout_sec=1.0)
             self.node.destroy_node()
             rclpy.try_shutdown()
-        except Exception:  # noqa: B902 - the process is ending anyway
+        except Exception:  # the process is ending anyway
             pass

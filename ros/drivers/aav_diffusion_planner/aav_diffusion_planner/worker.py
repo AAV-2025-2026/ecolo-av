@@ -67,7 +67,7 @@ def main():
             k = next(i.shape[0] for i in sess.get_inputs() if i.name == 'noise')
             paths = engines.batches(functools.partial(run, sess, crop, cond), noise,
                                     k if isinstance(k, int) else None)
-        except Exception as e:  # noqa: B902 - any model failure means: no paths this time
+        except Exception as e:  # any model failure means: no paths this time
             print(f'diffusion worker: the model failed: {e}', file=sys.stderr, flush=True)
             paths = None
             if sess.get_providers()[0] != engines.CPU:

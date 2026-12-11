@@ -111,7 +111,7 @@ def measure(model, provider, plans, samples, warmup=3, seed=0):
                 'noise': noise}
         try:
             out = sess.run(['paths'], feed)[0]
-        except Exception as e:  # noqa: B902 - as the worker: the CPU from now on
+        except Exception as e:  # as the worker: the CPU from now on
             if sess.get_providers()[0] == engines.CPU:
                 raise
             print(f'{sess.get_providers()[0]} failed to run the model ({e}); the CPU '

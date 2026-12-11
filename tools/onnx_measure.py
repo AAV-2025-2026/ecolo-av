@@ -398,7 +398,7 @@ def measure_model(kind, runs, torch_device):
                     model.runner(prof)[1]()
                     with open(prof.end_profiling()) as f:
                         row['cpu_ops'] = {} if provider == 'cpu' else cpu_ops(json.load(f))
-            except Exception as e:  # noqa: B902 - a provider that can't is a result
+            except Exception as e:  # a provider that can't is a result
                 row['error'] = str(e).splitlines()[0][:200]
                 continue
             if reference is None:       # the first: float32 on the CPU
