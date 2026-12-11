@@ -37,19 +37,13 @@ One process of its own (relay.py).
 import math
 import random
 
-from aav_interfaces.msg import DataSource, SensorSource
 from aav_sim_models import faults
 from aav_sim_models.gps import antenna_velocity, has_fix, noisy, simulator_says
 from aav_sim_models.relay import run, SensorRelay
 from geometry_msgs.msg import TwistWithCovarianceStamped
 from nav_msgs.msg import Odometry
 from rclpy.clock import Clock, ClockType
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import NavSatFix, NavSatStatus
-
-
-# What this GPS says it is: Ravensim's (SIM), or the stands model's (STANDS).
-SOURCES = {'sim': SensorSource.SIM, 'stands': SensorSource.STANDS}
 
 
 def gps_nan(msg):
@@ -82,10 +76,7 @@ class SimGps(SensorRelay):
         self.create_subscription(Odometry, '/vehicle/sim/truth',
                                  lambda m: setattr(self, 'truth', m), 10)
         self.create_subscription(NavSatFix, 'vehicle/sim/navsat', self.on_navsat, 10)
-        source = self.declare_parameter('source', 'sim').value
-        if source not in SOURCES:
-            raise ValueError(f'source:={source}: sim or stands')
-        self.source = SOURCES[source]
+        self.source = self.declare_source()
         delay = float(self.declare_parameter('announce_delay', 0.0).value)
         self.announcement = None
         if delay > 0.0:
@@ -101,14 +92,7 @@ class SimGps(SensorRelay):
             self.announce_timer.cancel()
         if self.announcement is not None:
             return
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.announcement = self.create_publisher(DataSource, 'system/source', latched)
-        msg = DataSource(announcer=self.get_name())
-        msg.header.stamp = self.get_clock().now().to_msg()
-        msg.sensors = [SensorSource(name='gps', topic='/sensors/gps/fix',
-                                    source=self.source)]
-        self.announcement.publish(msg)
+        self.announcement = self.announce_source('/sensors/gps/fix', self.source)
 
     def on_navsat(self, msg):
         self.count += 1

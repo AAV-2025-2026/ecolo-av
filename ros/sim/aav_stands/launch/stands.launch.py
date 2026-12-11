@@ -12,7 +12,7 @@ plays the real one). docs/designs/2026-12-03_digital-twin.md, section 8.
   stands_twin   /vehicle/odom + /ego/actuator_cmd -> /vehicle/sim/truth, imu, navsat
   lidar_merge   /sensors/lidar/points_raw + /vehicle/sim/truth -> /sensors/lidar/points,
                 /system/lidar_merge
-  sim_imu       /vehicle/sim/imu -> /sensors/imu/data_raw
+  sim_imu       /vehicle/sim/imu -> /sensors/imu/data_raw (announced STANDS)
   sim_gps       /vehicle/sim/navsat -> /sensors/gps/fix (announced STANDS)
 
 world: the campus's SDF file; empty, config/stands.yaml's (~/aav/maps/campus/campus.sdf,
@@ -116,10 +116,11 @@ def stands_nodes(context):
                           'wheel_timeout': float(config['wheel_timeout'])}, sim_time]),
         Node(package='aav_stands', executable='lidar_merge', name='lidar_merge', namespace='/',
              parameters=[merge, sim_time]),
-        # The IMU and GPS stand-ins, as in Ravensim, on the twin's readings. sim_gps says
-        # its fix is STANDS.
+        # The IMU and GPS stand-ins, as in Ravensim, on the twin's readings. Both say
+        # they are STANDS.
         Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
-             parameters=[{'imu_x': mount('imu_link', 'xyz')[0]}, sim_time]),
+             parameters=[{'imu_x': mount('imu_link', 'xyz')[0], 'source': 'stands'},
+                         sim_time]),
         Node(package='aav_sim_models', executable='sim_gps', name='sim_gps',
              parameters=[{'antenna_x': gps[0], 'antenna_y': gps[1], 'source': 'stands'},
                          sim_time]),
