@@ -134,6 +134,19 @@ pub struct Settings {
     pub sqp: usize,
 }
 
+/// The plan `linearise` gives back: at each step k, the nominal state, the model's
+/// x(k+1) = A x(k) + B u(k) around it, and the path's curvature there.
+struct Linearised {
+    /// X_bar: the nominal states.
+    xs: Vec<State>,
+    /// A at each step.
+    a: Vec<[[f64; NX]; NX]>,
+    /// B at each step.
+    b: Vec<[[f64; NU]; NX]>,
+    /// The path's curvature at each step (1/m).
+    kappa: Vec<f64>,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -701,20 +714,14 @@ impl MpcLag {
             .any(|c| c.clearance(x0[row::E_Y], x0[row::E_TH], x0[row::S], self.rules.ahead) < far)
     }
 
-    /// (X_bar, A, B, kappa) along the nominal plan.
-    #[expect(clippy::type_complexity)]
+    /// The nominal plan's states and its model, linearised along it.
     fn linearise(
         &self,
         path: &Path,
         x0: &State,
         u_bar: &[Input],
         bufs: (&[f64], &[f64]),
-    ) -> (
-        Vec<State>,
-        Vec<[[f64; NX]; NX]>,
-        Vec<[[f64; NU]; NX]>,
-        Vec<f64>,
-    ) {
+    ) -> Linearised {
         let n = self.settings.horizon;
         let eps = 1e-4;
         let (period, substeps) = (self.settings.period, self.settings.substeps);
@@ -766,7 +773,12 @@ impl MpcLag {
             xs.push(nominal);
             x = nominal;
         }
-        (xs, a, b, kappas)
+        Linearised {
+            xs,
+            a,
+            b,
+            kappa: kappas,
+        }
     }
 
     /// M (4N x 2N, row k * 4 + c): how each planned input moves the costed states.
@@ -929,7 +941,7 @@ impl MpcLag {
         let s = self.settings;
         let n = s.horizon;
         let period = s.period;
-        let (xs, a, b, kappa) = self.linearise(path, x0, u_bar, bufs);
+        let Linearised { xs, a, b, kappa } = self.linearise(path, x0, u_bar, bufs);
         let m = self.condense(&a, &b);
         let cols = 2 * n;
 

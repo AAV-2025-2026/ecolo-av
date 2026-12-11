@@ -415,7 +415,11 @@ pub fn moving_near(
     let (cx, cy, yaw) = car;
     let (c, s) = (yaw.cos(), yaw.sin());
     // Python's int(): towards zero; never below 0 here.
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a count of steps: positive (step > 0), and `as` saturates; NaN gives 0"
+    )]
     let steps = if nearby.step > 0.0 {
         (nearby.within / nearby.step + 1e-9) as usize
     } else {
@@ -429,7 +433,7 @@ pub fn moving_near(
         let size = py_min(t.length, t.width) / 2.0;
         let gap = hypot(px - py_min(py_max(px, 0.0), front), py) - size;
         let lane = half_width + size;
-        #[expect(clippy::cast_precision_loss)]
+        #[expect(clippy::cast_precision_loss, reason = "a step count, far below 2^52")]
         let on_road = |k: usize| {
             let k = k as f64;
             path_left(road, px + vx * k * nearby.step, py + vy * k * nearby.step).1 <= lane

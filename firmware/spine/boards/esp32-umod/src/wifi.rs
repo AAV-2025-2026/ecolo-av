@@ -56,7 +56,10 @@ pub(crate) mod secrets {
 /// Without the file, main.rs's `compile_error!` says how to make it; this only keeps
 /// that the one error.
 #[cfg(not(wifi_secrets))]
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "empty stand-ins, read only by the build that stops at that error"
+)]
 pub(crate) mod secrets {
     pub const SSID: &str = "";
     pub const PASSWORD: &str = "";

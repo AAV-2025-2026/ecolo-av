@@ -1009,7 +1009,7 @@ mod tests {
     /// `pixi run demo --debug` without a screen: start the sim headless on a domain, then
     /// `cargo test --release -p debug-app -- --ignored --nocapture live_sim` on it.
     #[test]
-    #[ignore]
+    #[ignore = "needs a running simulator on this ROS domain"]
     fn live_sim() -> Result<()> {
         use crate::source::DataSource;
         use debug_core::state::DebugState;

@@ -106,7 +106,10 @@ const PLOT_GAP: Duration = Duration::from_millis(50);
 /// Every topic's name (`config/dev_window.yaml`): the developer window's writes too
 /// (`goal`, `estop`, `cancel_goal`, `screen_alive`), which only it makes.
 #[derive(Debug, Deserialize)]
-#[expect(missing_docs)]
+#[expect(
+    missing_docs,
+    reason = "each field is the topic of the same name in dev_window.yaml"
+)]
 pub struct Topics {
     pub cubes: String,
     pub road: String,

@@ -1303,7 +1303,10 @@ fn graph(
     );
     let painter = ui.painter_at(rect);
     let font = egui::FontId::proportional(14.0);
-    #[expect(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a share of the plot, 0 to 1, into f32"
+    )]
     let place = |t: f64, v: f64| {
         egui::pos2(
             plot.left() + plot.width() * time.share(t) as f32,
