@@ -164,6 +164,17 @@ fn a_silent_sensor_stops_the_car() {
     );
     let ok = z.step(11.5, GO, &[Some(&empty(10.6)), Some(&empty(11.5))]);
     assert_eq!(ok.out, Some(GO));
+    // A sensor whose clock is 10 s ahead: its last reading must not look fresh for 11 s.
+    let mut z = zone();
+    let ahead = z.step(11.5, GO, &[Some(&empty(21.5)), Some(&empty(11.5))]);
+    assert_eq!(
+        ahead.stop,
+        Some(Why::Silent {
+            source: "radar".into()
+        })
+    );
+    let nearly = z.step(11.5, GO, &[Some(&empty(11.9)), Some(&empty(11.5))]);
+    assert_eq!(nearly.out, Some(GO));
 }
 
 #[test]

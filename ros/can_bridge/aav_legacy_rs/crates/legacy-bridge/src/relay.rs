@@ -377,12 +377,20 @@ impl Relay {
     }
 
     /// Notes the measured forward speed (m/s, /vehicle/odom) at `now` (s).
+    /// One that isn't a number is no news: the last one ages out.
     pub fn wheel_speed(&mut self, speed: f64, now: f64) {
-        self.measured = Some((speed, now));
+        if speed.is_finite() {
+            self.measured = Some((speed, now));
+        }
     }
 
     /// Notes ego's command, passed on by the output mux, at `now` (s).
+    /// One that isn't a number is dropped, so the last one goes stale and the car stops:
+    /// `clamp1` would make it full throttle.
     pub fn command(&mut self, speed: f64, steering: f64, now: f64) {
+        if !(speed.is_finite() && steering.is_finite()) {
+            return;
+        }
         self.cmd = Some(Command {
             speed,
             steering,
@@ -826,6 +834,26 @@ mod tests {
             r.set_estop(false);
         }
         assert_eq!(plain.frame(1.0), adaptive.frame(1.0));
+    }
+
+    #[test]
+    fn a_command_that_isnt_a_number_never_reaches_the_frame() {
+        for (speed, steering) in [(f64::NAN, 0.0), (0.5, f64::NAN), (f64::INFINITY, 0.0)] {
+            let mut r = relay(FrameVersion::V1);
+            r.command(speed, steering, 0.0);
+            let mut never_asked = relay(FrameVersion::V1);
+            assert_eq!(r.frame(0.02), never_asked.frame(0.02), "{speed} {steering}");
+        }
+    }
+
+    #[test]
+    fn a_wheel_speed_that_isnt_a_number_is_no_wheel_speed() {
+        let (mut nan, mut none) = (pi_relay(false), pi_relay(false));
+        nan.wheel_speed(f64::NAN, 0.0);
+        for r in [&mut nan, &mut none] {
+            r.command(1.0, 0.0, 0.0);
+        }
+        assert_eq!(nan.frame(0.02), none.frame(0.02));
     }
 
     #[test]

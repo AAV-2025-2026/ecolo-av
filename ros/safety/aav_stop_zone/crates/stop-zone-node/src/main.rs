@@ -222,7 +222,7 @@ fn main() -> Result<()> {
         } else {
             keep.push(Box::new(worker.create_subscription(
                 topic,
-                move |s: &mut Core, msg: PointCloud2| s.readings[i] = Some(cloud_reading(&msg)),
+                move |s: &mut Core, msg: PointCloud2| s.readings[i] = cloud_reading(&msg),
             )?));
         }
     }
@@ -440,8 +440,9 @@ fn scan_reading(msg: &LaserScan) -> Reading {
     }
 }
 
-/// A cloud's float32 x, y, z (its own frame); a cloud without them reads as empty.
-fn cloud_reading(msg: &PointCloud2) -> Reading {
+/// A cloud's float32 x, y, z (its own frame). `None` for points it can't read: a source we
+/// can't read is silent, and stops the car; it isn't clear.
+fn cloud_reading(msg: &PointCloud2) -> Option<Reading> {
     let field = |name: &str| {
         msg.fields
             .iter()
@@ -464,10 +465,11 @@ fn cloud_reading(msg: &PointCloud2) -> Reading {
                 .filter_map(|p| Some([read(p, x)?, read(p, y)?, read(p, z)?]))
                 .collect()
         }
-        _ => Vec::new(),
+        _ if msg.data.is_empty() => Vec::new(),
+        _ => return None,
     };
-    Reading {
+    Some(Reading {
         stamp: seconds(&msg.header.stamp),
         points,
-    }
+    })
 }

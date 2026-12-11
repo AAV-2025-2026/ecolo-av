@@ -24,6 +24,13 @@ def test_a_fresh_command_is_armed_and_carries_the_orins_counter():
     assert (f.steering, f.speed, f.accel) == pytest.approx((0.5, 0.5, 0.0))
 
 
+@pytest.mark.parametrize('command', [(math.nan, 0.0), (0.5, math.nan), (math.inf, 0.0)])
+def test_a_command_that_isnt_a_number_never_reaches_the_frame(command):
+    r = relay()
+    r.command(*command, now=0.0)
+    assert r.frame(now=0.02) == relay().frame(now=0.02)
+
+
 def test_the_counter_moves_only_when_the_orin_sends_one():
     r = relay()
     r.command(1.0, 0.0, now=0.0)

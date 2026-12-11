@@ -46,6 +46,7 @@ actuator tests, and only people (and the tests they run) drive.
 
 from __future__ import annotations
 
+import math
 from typing import Optional, Tuple, TYPE_CHECKING
 
 from aav_legacy.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF,
@@ -123,11 +124,19 @@ class Relay:
         self.reversing = False   # the pi loop's gear: the frame's speed number negative
 
     def wheel_speed(self, speed: float, now: float) -> None:
-        """Note the measured forward speed (m/s, /vehicle/odom) at `now` (s)."""
-        self.measured = (speed, now)
+        """Note the measured forward speed (m/s, /vehicle/odom) at `now` (s), if a number."""
+        if math.isfinite(speed):
+            self.measured = (speed, now)
 
     def command(self, speed: float, steering: float, now: float) -> None:
-        """Note ego's command, passed on by the output mux, at `now` (s)."""
+        """
+        Note ego's command, passed on by the output mux, at `now` (s).
+
+        One that isn't a number is dropped, so the last one goes stale and the car stops:
+        clamping would make it full throttle.
+        """
+        if not (math.isfinite(speed) and math.isfinite(steering)):
+            return
         self.cmd = (speed, steering)
         self.cmd_time = now
 

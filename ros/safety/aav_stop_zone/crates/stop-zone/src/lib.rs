@@ -322,13 +322,14 @@ impl StopZone {
         }
     }
 
-    /// The first source with no reading, or one older than source_timeout.
+    /// The first source with no reading, or one more than source_timeout from now: older, or
+    /// ahead (its clock is wrong, and its last reading would look fresh long after it died).
     fn silent(&self, now: f64, readings: &[Option<&Reading>]) -> Option<Why> {
         let timeout = self.settings.source_timeout;
         self.sources.iter().enumerate().find_map(|(i, source)| {
             let fresh = match readings.get(i).copied().flatten() {
                 None => false,
-                Some(r) => timeout == 0.0 || now - r.stamp <= timeout,
+                Some(r) => timeout == 0.0 || (now - r.stamp).abs() <= timeout,
             };
             (!fresh).then(|| Why::Silent {
                 source: source.name.clone(),
