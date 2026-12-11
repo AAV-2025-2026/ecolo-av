@@ -5,7 +5,8 @@ Scripted driver: an action server that drives a speed profile into /drivers/scri
   ros2 action send_goal /scripted_drive aav_interfaces/action/ScriptedDrive \
     "{target_speed: 1.0, acceleration: 0.5, deceleration: 1.0, hold_time: 5.0}" --feedback
 
-max_speed:= (m/s, default 2.0, scripted.yaml's): goals asking for more are refused.
+max_speed:= (m/s, default 2.0): goals asking for more are refused. It lives here, not in
+scripted.yaml, where the node's own entry would win over this value.
 sim.launch.py raises it to its sim_speed:=, in the simulator only, so a check can ask
 for more than 2 m/s (sim-check --tight-turn). The car keeps 2.0.
 """
