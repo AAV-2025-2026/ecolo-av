@@ -210,7 +210,7 @@ brake does with no power ([ESP32 safety](esp32-safety.md), row 7; tests 3.5, 3.8
 | Boot self-test | nothing arms until both Jrks and the DAC answer | `spine-core` (Arsh) |
 | Driver fault | a Jrk error: full brake, latched | `esp32-umod`, `spine-core` |
 | Calibration | the steering actuator's ends and centre, `steering_limits` | [actuator tests](actuator-tests.md#find-the-steering-actuators-ends-and-centre) |
-| Watchdog (STUCK) | the steering asked against measured: over 0.15 rad apart for 1 s latches STUCK and holds the programs (TODO 207) | `aav_safety` `watchdog.py`, input `steering` |
+| Watchdog (STUCK) | the steering asked against measured: over 0.15 rad apart for 1 s latches STUCK and holds the programs (TODO 207) | `aav_safety` `watchdog.py`, input `steering`; the sim only |
 
 | Number | Where, when | Who |
 |---|---|---|
