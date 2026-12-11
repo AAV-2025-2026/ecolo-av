@@ -219,19 +219,17 @@ def projections(lenses, mounts):
     return out
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--recorded', type=Path, help='a folder of Ravensim pictures')
-    args = parser.parse_args()
+def build(recording=None):
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
     for old in PICTURES.glob('*.png'):
-        if not args.recorded and old.name.startswith('ravensim_'):
+        if not recording and old.name.startswith('ravensim_'):
             continue   # keep the recorded ones when only the made-up ones are rewritten
         old.unlink()
     cases, lenses = made_up()
     mounts = [Mount(BENCH_CAMERA), Mount((1.5, 0.0, 1.6), (0.0, 0.12, 0.0)),
               Mount(BENCH_CAMERA, (0.01, 0.02, 0.03))]
-    if args.recorded:
-        more, lens, mount = recorded(args.recorded)
+    if recording:
+        more, lens, mount = recorded(recording)
         cases += more
         lenses.append(lens)
         mounts.append(mount)
@@ -241,8 +239,16 @@ def main():
         for c in json.loads(OUT.read_text())['cases']:
             if c['name'].startswith('Ravensim'):
                 cases.append(rerun(c))
-    OUT.write_text(json.dumps({'cases': cases, 'project': projections(lenses, mounts)},
-                              indent=None, separators=(',', ':')) + '\n')
+    return {'cases': cases, 'project': projections(lenses, mounts)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('--recorded', type=Path, help='a folder of Ravensim pictures')
+    args = parser.parse_args()
+    vectors = build(args.recorded)
+    cases = vectors['cases']
+    OUT.write_text(json.dumps(vectors, separators=(',', ':')) + '\n')
     frames = sum(len(c['frames']) for c in cases)
     print(f'{OUT}: {len(cases)} cases, {frames} frames')
 

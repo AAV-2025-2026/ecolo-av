@@ -59,13 +59,18 @@ def run(limits, seed):
     return {'limits': vars(limits), 'events': events}
 
 
-def main():
+def build():
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
     data = {'note': 'Written by gen_vectors.py from aav_rc; do not edit.',
             'runs': [run(Limits(), 1),
                      run(Limits(max_speed=2.0, max_reverse_speed=0.7, max_steering_angle=0.45,
                                 wheelbase=1.6, stale=0.3), 2)]}
+    return enc(data)
+
+
+def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(enc(data), separators=(',', ':')) + '\n')
+    OUT.write_text(json.dumps(build(), separators=(',', ':')) + '\n')
     print(f'wrote {OUT}')
 
 

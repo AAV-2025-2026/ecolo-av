@@ -314,10 +314,15 @@ def lens_vectors():
     return out
 
 
+def build():
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
+    return {'decoders': decoder_vectors(), 'latest': latest_vectors(),
+            'timecode': timecode_vectors(), 'lens': lens_vectors(),
+            'opencv': cv2.__version__}
+
+
 def main():
-    vectors = {'decoders': decoder_vectors(), 'latest': latest_vectors(),
-               'timecode': timecode_vectors(), 'lens': lens_vectors(),
-               'opencv': cv2.__version__}
+    vectors = build()
     OUT.write_text(json.dumps(vectors, indent=0, sort_keys=True) + '\n')
     counts = {k: sum(len(v) for v in vectors[k].values()) for k in vectors if k != 'opencv'}
     print(f'{OUT}: {counts} (OpenCV {cv2.__version__})')
