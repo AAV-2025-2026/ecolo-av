@@ -266,3 +266,87 @@ fn the_state_names_the_box_or_the_silent_sensor_as_collision_monitor() {
     assert_eq!(points.polygon_name("StopZone"), "StopZone");
     assert_eq!(silent.polygon_name("StopZone"), INVALID_SOURCE);
 }
+
+/// Where a source on `mount` puts one point `[x, y, z]` it sees, if it counts.
+fn placed(mount: Mount, min_range: f64, point: [f64; 3]) -> Option<(f64, f64)> {
+    let source = Source {
+        name: "lidar".into(),
+        kind: SourceKind::Cloud {
+            min_height: 0.2,
+            max_height: 2.0,
+        },
+        mount,
+        min_range,
+    };
+    let reading = Reading {
+        stamp: 0.0,
+        points: vec![point],
+    };
+    let placed = in_base(&source, &reading).next();
+    placed.map(|p| (p.x, p.y))
+}
+
+#[test]
+fn a_turned_sensors_points_land_where_they_are() {
+    // 1 m ahead of base_link, 0.5 m left, 0.6 m up, turned 30° to the left.
+    let mount = Mount {
+        x: 1.0,
+        y: 0.5,
+        z: 0.6,
+        yaw: 30.0_f64.to_radians(),
+    };
+    let (half, side) = (0.5, 3.0_f64.sqrt() / 2.0);
+    for (seen, want) in [
+        ([2.0, 0.0, 0.0], (1.0 + 2.0 * side, 0.5 + 2.0 * half)),
+        ([0.0, 3.0, 0.0], (1.0 - 3.0 * half, 0.5 + 3.0 * side)),
+    ] {
+        let (x, y) = placed(mount, 0.0, seen).expect("it counts");
+        assert!((x - want.0).abs() < 1e-9, "{seen:?}: x {x}, not {}", want.0);
+        assert!((y - want.1).abs() < 1e-9, "{seen:?}: y {y}, not {}", want.1);
+    }
+}
+
+#[test]
+fn height_is_from_the_ground_and_range_from_the_sensor() {
+    let mount = Mount {
+        z: 0.6,
+        ..Mount::default()
+    };
+    assert!(placed(mount, 0.0, [2.0, 0.0, -0.5]).is_none(), "0.1 m up");
+    assert!(placed(mount, 0.0, [2.0, 0.0, -0.3]).is_some(), "0.3 m up");
+    assert!(placed(mount, 0.0, [2.0, 0.0, 1.5]).is_none(), "2.1 m up");
+    // 3, 4 and 12 make 13: the range is along all three.
+    let high = Mount {
+        z: -0.9,
+        ..Mount::default()
+    };
+    assert!(placed(high, 1.29, [0.3, 0.4, 1.2]).is_some());
+    assert!(placed(high, 1.31, [0.3, 0.4, 1.2]).is_none());
+    for at in 0..3 {
+        let mut point = [1.0, 1.0, 0.0];
+        point[at] = f64::NAN;
+        assert!(placed(mount, 0.0, point).is_none(), "{point:?}");
+    }
+}
+
+#[test]
+fn a_slanted_box_holds_only_what_is_inside_it() {
+    // Corners (1, 0), (4, 1), (2, 3): no edge along an axis.
+    let box_ = Polygon(vec![
+        Point::new(1.0, 0.0),
+        Point::new(4.0, 1.0),
+        Point::new(2.0, 3.0),
+    ]);
+    for (x, y, inside) in [
+        (2.3, 1.3, true),
+        (3.4, 1.1, true),
+        (2.0, 2.8, true),
+        (1.2, 1.0, false),
+        (2.6, 2.6, false),
+        (3.4, 0.7, false),
+        (3.4, 1.8, false),
+        (1.4, 2.0, false),
+    ] {
+        assert_eq!(box_.contains(Point::new(x, y)), inside, "({x}, {y})");
+    }
+}
