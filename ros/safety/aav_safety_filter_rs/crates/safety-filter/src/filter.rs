@@ -332,10 +332,13 @@ pub fn filter(s: &Settings, last: Command, cmd: Command, inputs: &Inputs) -> Rep
         v = s.max_speed;
         r.rules.push(Rule::MaxSpeed);
     }
-    // The edges may be unknown (NaN); the rest must be numbers, or every check below passes.
+    // The edges may be unknown (NaN) and the road endless; the rest must be numbers, or every
+    // check below passes.
     let frame = inputs.frame.filter(|f| {
         f.offset.abs() <= s.max_offset
-            && [f.twist, f.curvature, f.room].iter().all(|x| x.is_finite())
+            && f.twist.is_finite()
+            && f.curvature.is_finite()
+            && !f.room.is_nan()
     });
     let Some(frame) = frame else {
         if v > 0.0 {
