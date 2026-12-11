@@ -269,8 +269,9 @@ this tests it against Ravensim's cameras and radar stand-in, which see the road 
 15. With --tight-turn: the empty world, ego's cap at 3 m/s (sim_speed:=3), nothing else
    driving. A scripted drive asks for 3 m/s on a curvature of 0.3 1/m and holds it for
    15 s. ego must cap the speed at the turn's speed (aav_ego dynamics.curve_speed, from
-   vehicle.yaml and ego.yaml: 2.58 m/s today): the mean over the hold's last half within
-   5 % of it, no sample more than 5 % over it (the truth). The curvature the car really
+   vehicle.yaml and ego.yaml: 2.58 m/s today): ego's command to the simulator, the mean
+   over the hold's last half within 5 % of it, none more than 5 % over it. The car's own
+   speed (the truth, with the simulated speed loop's error, TODO 163), the curvature it
    drove and its sideways acceleration are reported (tools/tight_turn.py).
 
 Every run is on Ravensim (aav_simulator, docs/own-simulator.md), with its cameras
@@ -2643,7 +2644,8 @@ def check_tight_turn(probe):
     done = sent.result().get_result_async()
     probe.spin_for(5.0 * tight_turn.TURN_HOLD, lambda: done.done())
     end = slowing[0] if slowing else probe.track[-1][0]
-    verdict = tight_turn.judge([s for s in probe.track if start <= s[0] <= end], expected)
+    verdict = tight_turn.judge([s for s in probe.track if start <= s[0] <= end], expected,
+                               commands=probe.actuator_cmds)
     result(name, verdict.ok, verdict.detail)
 
 

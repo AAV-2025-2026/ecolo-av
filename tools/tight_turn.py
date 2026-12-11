@@ -88,12 +88,16 @@ class Verdict:
 
 
 def judge(samples: Sequence[Sample], expected: float, asked: float = TURN_SPEED,
-          curvature: float = TURN_CURVATURE) -> Verdict:
+          curvature: float = TURN_CURVATURE,
+          commands: Optional[Sequence[Tuple[float, float]]] = None) -> Verdict:
     """
-    Judge one held turn: samples from the drive's start to its slowing.
+    Judge one held turn: samples (the truth) from the drive's start to its slowing.
 
-    Passes when the steady speed (the mean over the last half) is within BAND of the
-    expected turn speed and no sample went past it by more than BAND.
+    commands: ego's (stamp, speed) to the simulator over the same time. T5.4 is ego's
+    job, so with them the verdict is on ego's steady command (the mean over the last
+    half within BAND of the turn's speed, none more than BAND over it); the truth's
+    speed, which also carries the simulated speed loop's error (TODO 163), is reported.
+    Without them the truth is judged the same way.
     """
     if expected >= asked:
         return Verdict(None, f'the turn allows {expected:.2f} m/s, over the {asked:g} asked: '
@@ -108,12 +112,23 @@ def judge(samples: Sequence[Sample], expected: float, asked: float = TURN_SPEED,
     peak = max(s[4] for s in samples)
     k = path_curvature(steady)
     sideways = mean * mean * abs(k) if k is not None else math.nan
-    ok = abs(mean - expected) <= BAND * expected and peak <= (1.0 + BAND) * expected
     drove = f'{k:.3f}' if k is not None else '?'
-    return Verdict(ok, f'asked {asked:g} m/s at {curvature:g} 1/m: steady {mean:.2f} m/s, '
-                       f'peak {peak:.2f}, computed {expected:.2f} '
-                       f'({100.0 * (mean - expected) / expected:+.1f} %); drove {drove} 1/m, '
-                       f'{sideways:.2f} m/s^2 sideways')
+    truth = (f'the car: steady {mean:.2f} m/s, peak {peak:.2f}, drove {drove} 1/m, '
+             f'{sideways:.2f} m/s^2 sideways')
+    judged, judged_peak, who = mean, peak, 'the car'
+    if commands is not None:
+        start, end = samples[0][0], samples[-1][0]
+        held = [v for t, v in commands if half <= t <= end]
+        if len(held) < MIN_SAMPLES:
+            return Verdict(None, f'only {len(held)} of ego\'s commands; {truth}')
+        judged = sum(held) / len(held)
+        judged_peak = max(v for t, v in commands if start <= t <= end)
+        who = 'ego'
+    ok = (abs(judged - expected) <= BAND * expected
+          and judged_peak <= (1.0 + BAND) * expected)
+    lead = (f'ego asked {judged:.2f} m/s (peak {judged_peak:.2f}); ' if who == 'ego' else '')
+    return Verdict(ok, f'asked {asked:g} m/s at {curvature:g} 1/m, computed {expected:.2f}: '
+                       f'{lead}{truth} ({who} {100.0 * (judged - expected) / expected:+.1f} %)')
 
 
 def _angle(a: float) -> float:

@@ -74,3 +74,13 @@ def test_an_overshoot_past_the_band_fails_even_if_it_settles():
 def test_no_verdict_when_the_turn_allows_what_was_asked_or_too_few_samples():
     assert judge(circle(3.0, 0.3), 3.2).ok is None
     assert judge(circle(2.5, 0.3, seconds=0.2), 2.5).ok is None
+
+
+def test_with_ego_s_commands_the_verdict_is_on_ego():
+    track = circle(2.4, 0.3, start_speed=0.0)      # the simulated car runs under its command
+    held = [(t, min(2.58, t)) for t, *_ in track]  # ego asks the turn's speed
+    verdict = judge(track, 2.58, commands=held)
+    assert verdict.ok is True
+    assert 'ego asked 2.58 m/s' in verdict.detail and 'the car: steady 2.40' in verdict.detail
+    assert judge(track, 2.58, commands=[(t, 3.0) for t, *_ in track]).ok is False
+    assert judge(track, 2.58, commands=[]).ok is None
