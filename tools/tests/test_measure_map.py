@@ -1,5 +1,6 @@
 """measure_map: the route covers vehicle.yaml, and chained readings add up to its numbers."""
 
+import math
 from pathlib import Path
 import sys
 
@@ -161,3 +162,81 @@ def test_the_pictures(tmp_path):
     assert sorted(p.name for p in paths) == [
         'measure-map-rear.png', 'measure-map-side.png', 'measure-map-top.png']
     assert all(p.stat().st_size > 10_000 for p in paths)
+
+
+def today_sheet():
+    """Return a readings file holding today's vehicle.yaml exactly: every step, every angle."""
+    data = {n: dict(r) for n, r in mm.readings_today(CFG).items()}
+    data['angles'] = {f: {name: math.degrees(CFG['sensors'][f]['rpy'][i])
+                          for name, i in mm.ANGLES.items()}
+                      for f in mm.T6_1_FRAMES if f not in mm.NO_ANGLES}
+    return data
+
+
+def verdicts(data):
+    return {(f, what): v for f, what, _, _, v in mm.check(CFG, data)}
+
+
+def test_t6_1_two_matching_sheets_meet_the_done_test():
+    second = today_sheet()
+    second[11]['forward'] += 0.005          # the other person: 5 mm further
+    text, code = mm.check_files(CFG, [('a', today_sheet()), ('b', second)])
+    assert code == 0, text
+    assert 'MET' in text and 'NOT MET' not in text
+
+
+def test_t6_1_one_file_twice_or_a_copy_is_incomplete():
+    text, code = mm.check_files(CFG, [('a.yaml', today_sheet()), ('./a.yaml', today_sheet())])
+    assert code == 2 and 'the same file given twice' in text
+    text, code = mm.check_files(CFG, [('a.yaml', today_sheet()), ('b.yaml', today_sheet())])
+    assert code == 2 and 'one copied' in text
+
+
+def test_t6_1_two_people_over_1_cm_or_1_deg_apart_measure_again():
+    first, second = today_sheet(), today_sheet()
+    first[11]['forward'] += 0.0075          # each within 2 cm of vehicle.yaml,
+    second[11]['forward'] -= 0.0075         # but 1.5 cm apart
+    text, code = mm.check_files(CFG, [('a', first), ('b', second)])
+    assert code == 2 and 'imu_link xyz' in text and 'measure again' in text
+    first, second = today_sheet(), today_sheet()
+    first['angles']['imu_link']['tilt'] += 0.75
+    second['angles']['imu_link']['tilt'] -= 0.75
+    text, code = mm.check_files(CFG, [('a', first), ('b', second)])
+    assert code == 2 and 'imu_link tilt' in text
+
+
+def test_t6_1_one_person_is_incomplete():
+    assert mm.check_files(CFG, [('a', today_sheet())])[1] == 2
+
+
+def test_t6_1_1_75_cm_passes_and_2_5_cm_fails():
+    for off, verdict in ((0.0175, 'PASS'), (0.025, 'FAIL')):
+        data = today_sheet()
+        data[11]['forward'] += off          # step 11: X to the IMU
+        assert verdicts(data)[('imu_link', 'xyz')] == verdict
+
+
+def test_t6_1_an_angle_2_5_deg_out_fails():
+    data = today_sheet()
+    data['angles']['lidar_link']['pointing'] += 2.5
+    assert verdicts(data)[('lidar_link', 'pointing')] == 'FAIL'
+    assert mm.check_files(CFG, [('a', data), ('b', today_sheet())])[1] == 1   # FAIL first
+
+
+def test_t6_1_unmeasured_is_missing_and_the_gps_has_no_angles():
+    data = today_sheet()
+    data['angles']['imu_link']['lean'] = None
+    del data[13]                            # step 13: the roof to the GPS
+    got = verdicts(data)
+    assert got[('imu_link', 'lean')] == 'MISSING'
+    assert got[('gps_link', 'xyz')] == 'MISSING'
+    assert not any(f == 'gps_link' and w != 'xyz' for f, w in got)
+    assert mm.check_files(CFG, [('a', data), ('b', data)])[1] == 2
+
+
+def test_t6_1_a_blank_sheet_reads_as_incomplete(tmp_path, capsys):
+    sheets = [tmp_path / 'a.yaml', tmp_path / 'b.yaml']
+    for sheet in sheets:
+        sheet.write_text(mm.blank(), encoding='utf-8')
+    assert mm.main(['--check'] + [str(s) for s in sheets]) == 2
+    assert 'NOT MET' in capsys.readouterr().out

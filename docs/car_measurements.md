@@ -36,7 +36,7 @@ the stack still runs) or `OLD (T5.5 v2)` (measured, but the car has changed sinc
 | `body` | 2.121 x 1.015 x 1.72 m, overhang 0.40 m | tape, 5 Dec. The height is to the top of the lidar, the highest point (the roof is about 1.33 m). The overhang is 17 cm behind the rear tyre + its radius |
 | `imu_link` xyz, rpy | 0.49, 0.00, 1.44 m; 0.012, 0.033, 0 rad | xyz 1 Nov; rpy as the lidar's: they share the top disc |
 | `lidar_link` xyz, rpy | 0.49, 0.00, 1.52 m; 0.012, 0.033, 0 rad | xyz 1 Nov; pitch 1.9 deg nose down (spirit level, 5 Dec), roll 0.7 deg (the IMU, parked) |
-| `gps_link` xyz, rpy | 0.00, 0.00, 1.40 m; 0 | z 1 Nov; one antenna is a point, so its rotation isn't used |
+| `gps_link` xyz, rpy | 0.00, 0.00, 1.40 m; 0 | z 1 Nov; one antenna is a point, so its rotation isn't used. x is disputed: the 1 Nov record says 25 cm ([T6.1](#t61-the-frames-against-the-tape)) |
 | `radar_link` xyz | 1.74, 0.00, 0.755 m | tape, 5 Dec: 4-5 cm behind the front of the front tyres |
 | `camera_left_link`, `camera_right_link` xyz | 0.91, +/-0.235, 1.50 m | tape, 5 Dec: 81 cm behind the bumper, 18.5 in apart |
 | `camera_rear_link` xyz | -0.40, 0.017, 1.03 m | tape, 5 Dec: at the rear bumper |
@@ -78,6 +78,77 @@ Why it matters:
   reversing keeps its heading ([Learn: GPS](learn-gps.md#mount-the-antenna-over-the-rear-axle)).
 - The EKFs use `imu_link` to rotate IMU readings into the car's frame. If the IMU is
   mounted turned or upside down, its `rpy` must say so, or yaw comes out backwards.
+
+## T6.1: the frames against the tape
+
+**The done-test** ("Project Proposal Current", 9.7): the frames match the tape within
+**2 cm and 2°**. **Not met yet**: it needs a final tape session on the car. Nothing in
+`vehicle.yaml` changed for T6.1.
+
+The chain: tape → `vehicle.yaml` → URDF → TF.
+
+| Link | How | Result (9 Dec, Betsi) | Kind |
+|---|---|---|---|
+| tape = `vehicle.yaml` | `tools/measure_map.py --check` (below) | **NOT MET**: the 1 Nov tape is provisional | 📏 provisional tape |
+| `vehicle.yaml` = URDF | `test_vehicle.py`: every sensor frame; the wheels on one track | pass | 🧮 code |
+| URDF = TF | `tf2_echo` (below) | `imu_link`, `lidar_link`, `gps_link` as `vehicle.yaml`, to 1 mm | 🧮 this laptop, not the car |
+
+What stands in the way:
+
+| Frame | Gap | Needs |
+|---|---|---|
+| `gps_link` | x: the file says 0 (over the rear axle, Ben 23 Oct), the 1 Nov record 25 cm | a tape to the puck's centre |
+| `lidar_link` | z 1.52 m, but the body's top (the lidar's) is 1.72 m; lean and pointing never taped | a tape to the window's middle; a level |
+| `imu_link` | its angles are the lidar's (they share the top disc), not taped | a level on the board |
+| every sensor | one reading, nobody named | two people, each their own file, agreeing within 1 cm and 1° |
+
+**The wheels (kept on purpose).** The URDF has one `track`, the 0.75 m average of the front
+0.650 m and rear 0.850 m, so each wheel frame is 5 cm off sideways (and 1.75 cm high: the
+free radius, not the loaded 0.210 m). Nothing steers by the wheel frames, and ego's maths
+uses the average. `test_vehicle.py` pins it; the check judges the sensors only. **The team
+must accept this**, or ask for a track per axle.
+
+Not part of T6.1 yet: the lidar (no recording with raw clouds) and the wheel encoders
+(not fitted).
+
+### Run it
+
+1. Two people each measure on their own and fill their own readings file:
+   `pixi run python3 tools/measure_map.py --blank > a.yaml` (the route's steps, then
+   `angles:` in degrees, [section 5](measure-the-car.md#5-where-each-sensor-is)).
+2. Check both. Each must be within 2 cm and 2° of `vehicle.yaml`, and the two must agree
+   within 1 cm and 1°. One file given twice, or a copy, doesn't count. Exit 0 met, 1 over
+   2 cm or 2°, 2 incomplete (measure again):
+
+    ```sh
+    pixi run python3 tools/measure_map.py --check a.yaml b.yaml
+    ```
+
+3. On the car, with the stack up, TF against the same numbers (stock tf2 tools):
+
+    ```sh
+    pixi run tools/ros.sh ros2 run tf2_ros tf2_echo base_link imu_link   # then lidar_link, gps_link
+    pixi run tools/ros.sh ros2 run tf2_tools view_frames                 # the whole tree, as a PDF
+    ```
+
+### The saved views of both EKFs
+
+RViz went on 28 Nov, so Rerun stands in. `tools/ekf_views.yaml` is the saved layout: one
+view per filter (local in `odom`, global in `map`) with 9.4's asks: inputs, output, stated
+uncertainty, rates, and the GPS fixes beside the estimate.
+
+```sh
+pixi run tools/ros.sh python3 tools/ekf_views.py <bag> --out views/run --label "..."
+pixi run -e rerun python tools/ekf_views_rerun.py views/run.npz
+pixi run -e rerun rerun views/run.rrd views/run-layout.rbl
+```
+
+| Recording | Kind | Checks |
+|---|---|---|
+| 4 Dec drive | 🚗 real | inputs only (no EKF recorded): IMU 200 Hz, frame right; the rest N/A |
+| 4 Dec inputs replayed through both EKFs (7 Dec) | 🚗 real inputs, offline filters | yaw rate PASS (slope 0.994); fix to estimate median 0.09 m |
+| Ravensim with wheels (7 Dec) | 🖥️ simulated | every check PASS: yaw rate, speed, both front wheels |
+| Ravensim, T6.3 run s1 | 🖥️ simulated | every check PASS |
 
 ## How to measure
 

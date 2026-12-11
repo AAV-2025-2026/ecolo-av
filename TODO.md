@@ -236,6 +236,8 @@ The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car 
 | 49b, 101 | A speed sensor on the driven wheels; then the brake follows a wish (C7, T3.5, T3.9) | ⬜ |
 | 46, 49 | Steering and brake position sensors; 22o both front wheels' angles (B6, Q2, 207) | ⬜ |
 | 14, 60, 61 | Weigh the car; the wheel diameter; the tracks; sensor positions (D1, T3.2, T6.1) | ⬜ |
+| — | T6.1's final tape: the GPS antenna's x (0 or 25 cm?), the lidar's optical centre z, the IMU's and lidar's angles; two people, a readings file each; then `tools/measure_map.py --check` and `tf2_echo` (docs/car_measurements.md) | ⬜ |
+| — | T6.1: the team accepts the wheel frames' 5.3 cm (one average track, 0.75 m) or asks for a track per axle | ⬜ team |
 | 67, 79 | The steering actuator's ends and centre; then brake and throttle (B5, T3.3) | ⬜ |
 | 52b, 27 | Refit the car model; the `smooth` loop on the car; 104 phase B; 257 with a person aboard | ⬜ |
 | 285 | The free wheels' spin-up on the real stands (`free_wheel_mass`); the preflight and `speed_loop.mode pi` | ⬜ |
