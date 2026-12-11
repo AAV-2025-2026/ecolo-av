@@ -6,10 +6,11 @@ legacy_uart_bridge:
     baud: 115200
     rate_hz: 50.0
     cmd_timeout: 0.3
-    # The serial frame (TODO 50; docs/rust-firmware.md, "The heartbeat"). 1 while the car's
-    # ESP32 runs the 2025-26 C++, which reads only the 13-byte frame: a version 2 stream
-    # can be misread by its resync. 2 the day the Rust firmware is flashed
-    # (docs/esp32-bench.md): it carries the Orin's counter, and the ESP32 brakes 100 ms
+    # The serial frame (TODO 50; docs/rust-firmware.md, "The heartbeat"). It must match the
+    # ESP32's build. 1: the 2025-26 13-byte frame, for the C++ and the Rust `link-v1` build.
+    # The Rust firmware has been on the car since 28 Nov (#52); its default build reads 2
+    # and more, so set the car's own frame_version:= (car.env) to match what is flashed. 2
+    # carries the Orin's counter, and the ESP32 brakes 100 ms
     # after it stops changing. The bridge's own default is 2. 3 (1 Nov): version 2 and the
     # steering calibration (limp, jog) for the hardware panel; the Rust firmware of 1 Nov
     # reads 2 and 3 alike. 4 (1 Dec): version 3 and the car's wheel speed from /vehicle/odom
@@ -26,7 +27,7 @@ legacy_uart_bridge:
     # The ESP32's uplink frames, back on the same port (TODO 50, 48): /vehicle/status,
     # steering, brake and /vehicle/rc (the RC's mode switch and sticks, for rc_driver).
     # false until the hardware lead confirms the wire from the ESP32's TX1 (GPIO17) to the
-    # Pi's RX, and the Rust firmware is flashed with --features uplink (docs/esp32-bench.md).
+    # Pi's RX. The Rust firmware's default build sends it (feature uplink; docs/esp32-bench.md).
     uplink: false
     uplink_timeout: 0.2         # s without a frame: the uplink is stale (they come at 50 Hz)
     # /control/car/link_frame: a sample of the frames really written, and counts of them all

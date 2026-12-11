@@ -73,7 +73,7 @@ The [Glossary](glossary.md) explains each word.
 | Box | Does | Wire | Today | After KEFC |
 |---|---|---|---|---|
 | AAV control board | carries the ESP32, two Jrk G2s and the throttle DAC | UART today, CAN after | runs the 2025-26 firmware | becomes the CAN node that steers, brakes and drives |
-| ESP32 MicroMod | the microcontroller on that board | | 2025-26 C++ firmware, **no command timeout** | Rust firmware (`esp32-umod`): brakes after 100 ms of silence, on the UART link or CAN. Built and proven in QEMU, not yet flashed |
+| ESP32 MicroMod | the microcontroller on that board | | Rust firmware (`esp32-umod`) since 28 Nov, replacing the 2025-26 C++ (which had **no command timeout**) | brakes 100 ms after the Orin's heartbeat stops, on the UART link (frame version 2 or more) or CAN. Proven in QEMU |
 | Wheel encoder (Pico 2 + W5500) | counts wheel spokes, sends them over UDP to the Motor-Pi | Ethernet | the 2025-26 one: off in our machine files since 23 Oct | replaced |
 | Wheel sensors' Arduino (the hardware lead's) | reads the wheel sensors; wheel speed on CAN, straight to the Orin | CAN (0x200 L, 0x201 R) | today (23 Oct) | the same, or the KEFC wheel nodes (Hall sensors, ESP32-CAN-X2, 100 Hz: Proposed) |
 | ZED-F9R GPS board (SparkFun) | GPS position, to a Pi over USB-C | USB | fitted; its antenna lead is held by tape (*photos*) | a new board, same chip, screw-on antenna, RTK |
@@ -124,7 +124,7 @@ transceiver chip (U7) fitted? Still to check ([Audit questions](history/audit-qu
 | | Today | After KEFC |
 |---|---|---|
 | Command path | Orin → Ethernet → Motor-Pi → UART → ESP32 (`actuators:=uart`, the default) | the same for now; the CAN spine (Orin #1 → CAN → ESP32) with `actuators:=can` |
-| If the computer freezes | **the last throttle stays on**: the C++ firmware has no timeout | the Rust firmware brakes after 100 ms (proven in QEMU, not yet flashed) |
+| If the computer freezes | the Rust firmware brakes after 100 ms once the bridge sends frame version 2 or more (`legacy.yaml` still says 1: check the car's own setting) | the same (proven in QEMU) |
 | Wheel speed | the hardware lead's Arduino → CAN → the Orin (since 23 Oct) | the same, or two wheel nodes → CAN, 100 Hz |
 | Steering position | not measured | KTC-100 pot through the Jrk |
 | GPS | ZED-F9R, taped antenna lead | new board, screw-on antenna, RTK |
