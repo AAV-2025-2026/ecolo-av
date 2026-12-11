@@ -1152,6 +1152,8 @@ fn area_colour(area: Area) -> egui::Color32 {
     match area {
         Area::Green => egui::Color32::from_rgb(28, 48, 32),
         Area::Campus => egui::Color32::from_rgb(38, 34, 48),
+        Area::Wood => egui::Color32::from_rgb(22, 40, 28),
+        Area::Pitch => egui::Color32::from_rgb(34, 58, 38),
         Area::Water => egui::Color32::from_rgb(26, 44, 72),
         Area::Building => egui::Color32::from_rgb(78, 70, 64),
     }
