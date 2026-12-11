@@ -101,3 +101,9 @@ Kept, because something uses them: `pcl_pub` (`pc_publisher.py`), `TI.py`, `cfg/
   the node down with its own message, instead of reusing the finished generator 20 times.
   Old TODO 111 (4 Nov weak links), found again by the 28 Nov docs review.
   `test/test_ti_read.py` covers it.
+
+## Changes (2026-12-10)
+
+- `TI.py` `__parse_data`: the message for a heat map that can't be parsed joined text to an
+  exception, which raised again, so `read()` dropped the whole frame, its points too. It
+  prints the error now, and the points go on. `test/test_ti_read.py` covers it.
