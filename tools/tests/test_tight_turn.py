@@ -11,13 +11,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from tight_turn import (files_body, judge, path_curvature, ROOT, TURN_CURVATURE,  # noqa: E402
                         TURN_SPEED, turn_speed)
 
-from aav_description import vehicle  # noqa: E402
+from aav_description import vehicle  # noqa: E402, I100  (tight_turn puts it on the path)
 
 VEHICLE = os.path.join(ROOT, 'ros', 'bringup', 'aav_description', 'config', 'vehicle.yaml')
 
 
 def circle(speed, curvature, seconds=10.0, rate=50.0, start_speed=None):
-    """A truth track on a circle: (t, x, y, yaw, v); the speed ramps from start_speed."""
+    """Return a truth track on a circle: (t, x, y, yaw, v); the speed ramps from start_speed."""
     out, x, y, yaw = [], 0.0, 0.0, 0.0
     for i in range(int(seconds * rate)):
         t = i / rate
@@ -36,7 +36,7 @@ def test_the_files_turn_speed_is_under_what_the_check_asks():
     assert 1.0 < speed < TURN_SPEED
     # v^2 k is the sideways limit, by construction.
     assert speed ** 2 * TURN_CURVATURE == pytest.approx(
-        min(2.0, files_body().tyre_grip * 9.81 / 2.0,
+        min(files_body().max_lateral_accel, files_body().tyre_grip * 9.81 / 2.0,
             9.81 * files_body().track / 2.0 / files_body().cg_height / 2.0))
 
 

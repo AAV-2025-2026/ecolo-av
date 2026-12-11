@@ -120,7 +120,7 @@ def judge(samples: Sequence[Sample], expected: float, asked: float = TURN_SPEED,
         start, end = samples[0][0], samples[-1][0]
         held = [v for t, v in commands if half <= t <= end]
         if len(held) < MIN_SAMPLES:
-            return Verdict(None, f'only {len(held)} of ego\'s commands; {truth}')
+            return Verdict(None, f"only {len(held)} of ego's commands; {truth}")
         judged = sum(held) / len(held)
         judged_peak = max(v for t, v in commands if start <= t <= end)
         who = 'ego'
