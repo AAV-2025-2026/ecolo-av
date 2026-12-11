@@ -833,6 +833,15 @@ mod tests {
     }
 
     #[test]
+    fn the_outline_sits_behind_and_ahead_of_the_rear_axle() {
+        // 2 m long, 0.5 m of it behind the rear axle; 1 m wide; front-left first.
+        assert_eq!(
+            footprint_points(2.0, 1.0, 0.5),
+            [(1.5, 0.5), (1.5, -0.5), (-0.5, -0.5), (-0.5, 0.5)]
+        );
+    }
+
+    #[test]
     fn circle_and_square_depth() {
         let c = Circle::new(0.0, 0.0, 10.0).expect("circle");
         assert!((c.depth(3.0, 4.0) - 5.0).abs() < 1e-12);
