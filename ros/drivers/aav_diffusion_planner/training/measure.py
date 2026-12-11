@@ -22,6 +22,7 @@ guard's does a little).
 
 import argparse
 import glob
+import importlib.util
 import json
 import math
 import os
@@ -165,9 +166,7 @@ def main():
     args = parser.parse_args()
     if not os.path.isfile(args.model):
         sys.exit(f'no model at {args.model}: pixi run diffusion train (or copy one here)')
-    try:
-        import onnxruntime  # noqa: F401
-    except ImportError:
+    if importlib.util.find_spec('onnxruntime') is None:
         sys.exit(f'{sys.executable} has no ONNX Runtime: on a laptop, pixi install --locked '
                  "-e learn; on the Orin, the Python with JetPack's (docs/car-day.md)")
     plans = (recorded_plans(args.recorded, args.plans) if args.recorded

@@ -2,10 +2,9 @@ import importlib.util
 import math
 from pathlib import Path
 
-from aav_sim_models.actuator_model import (ActuatorConfig, Actuators, Demand, Ideal, IGNORED, lag,
-                                           LQI_MODEL,
-                                           speed_loop_profile, SPEED_LOOP_PROFILES, SpeedLoop,
-                                           SpeedLoopConfig)
+from aav_description.car_model import (ActuatorConfig, Actuators, Demand, Ideal, IGNORED, lag,
+                                       LQI_MODEL, speed_loop_profile, SPEED_LOOP_PROFILES,
+                                       SpeedLoop, SpeedLoopConfig)
 import pytest
 import yaml
 

@@ -41,7 +41,7 @@ fault.throttle (ok, stuck), fault.brake (ok, weak, dead), between the speed loop
 firmware's outputs) and the car; /vehicle/steering, throttle and brake still say what was
 asked as their command, and what the car did as measured.
 
-The actuator model (actuator_model.py, docs/history/full-simulation.md step 3) sits between
+The actuator model (car_model.py in aav_description; full-simulation.md step 3) sits between
 ego and Ravensim: a stand-in for the spine's speed loop turns ego's speed into throttle and
 brake, and the model turns those, and ego's steering angle, into what the car does, with
 the numbers in vehicle.yaml's `actuators:` section. actuator_model:=false gives the old
@@ -98,12 +98,12 @@ import signal
 
 from aav_description import vehicle
 from aav_description.adaptive_brake import AdaptiveBrake, BrakeLimits
+from aav_description.car_model import (ActuatorConfig, Actuators, Demand, Ideal,
+                                       speed_loop_profile)
 from aav_interfaces.msg import ActuatorState, DataSource, SensorSource, SpineOutputs
 from aav_interfaces.msg import VehicleStatus
 from aav_interfaces.msg import WheelSpeeds
 from aav_sim_models import faults, jacks, sources, wheels
-from aav_sim_models.actuator_model import (ActuatorConfig, Actuators, Demand, Ideal,
-                                           speed_loop_profile)
 from aav_sim_models.actuator_overrides import overridden
 from ackermann_msgs.msg import AckermannDriveStamped
 from geometry_msgs.msg import Twist

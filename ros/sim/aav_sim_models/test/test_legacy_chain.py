@@ -10,7 +10,7 @@ is another package (CLAUDE.md, Testing).
 
 import importlib.util
 
-from aav_sim_models.actuator_model import ActuatorConfig, Actuators, Demand
+from aav_description.car_model import ActuatorConfig, Actuators, Demand
 from aav_sim_models.esp32_firmware import Esp32Firmware
 import pytest
 

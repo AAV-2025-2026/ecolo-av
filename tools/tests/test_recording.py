@@ -3,9 +3,10 @@
 from pathlib import Path
 import sys
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import recording as r  # noqa: E402
-import pytest  # noqa: E402, I100
 
 TRACKING = """Reference ID    : C0A8018C (192.168.1.140)
 Stratum         : 3
