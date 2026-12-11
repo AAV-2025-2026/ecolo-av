@@ -377,4 +377,13 @@ mod tests {
         let first = m.step(Some((1.0, 0.0)), 0.02, None);
         assert!(first.accel < 0.1, "{first:?}");
     }
+
+    #[test]
+    fn the_path_bends_by_the_front_wheels_over_the_wheelbase() {
+        // tan(45 degrees) is 1: a 2 m wheelbase turns on a 2 m radius, left positive.
+        let left = std::f64::consts::FRAC_PI_4;
+        assert!((curvature(left, 2.0) - 0.5).abs() < 1e-12);
+        assert!((curvature(-left, 2.0) + 0.5).abs() < 1e-12);
+        assert_eq!(curvature(0.0, 2.0), 0.0);
+    }
 }
