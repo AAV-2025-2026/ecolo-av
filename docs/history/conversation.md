@@ -36,6 +36,7 @@ Reading notes:
 - [26 November: the dash screen's hardware page](#26-november-the-dash-screens-hardware-page)
 - [29 November: the website's look and control](#29-november-the-websites-look-and-control)
 - [2-7 December: the real gyro's bias (T6.3)](#2-7-december-the-real-gyros-bias-t63)
+- [8-9 December: the sensor frames (T6.1)](#8-9-december-the-sensor-frames-t61)
 - [Open threads](#open-threads)
 
 ## The inherited repos and what we found
@@ -1901,9 +1902,42 @@ comes before the datum sets zone 18. Gaps in the contract, left for review
 | 6 | T6.3's reference is "Project Proposal Current"; its metric is 2-D position RMSE, the worst of three runs; mean, median, p95 and max reported beside it |
 | 7 | T6.3 goes to 🧪 100: simulation validation complete, pending the team's review. The evidence package stays outside git |
 
+## 8-9 December: the sensor frames (T6.1)
+
+Betsi's questions, in a Claude Code session; the results are in
+[Car measurements](../car_measurements.md#t61-the-frames-against-the-tape).
+
+**Q:** What does T6.1 still need, now that the IMU, GPS and lidar mounts are final (Betsi,
+8 Dec)?
+
+**A:** The proposal (9.7): the frames match the tape within 2 cm and 2°, a saved view of
+both filters, and 9.4's checks. The software reuses what was there: `measure_map.py`'s
+readings gain `--check`, `test_vehicle.py` holds the URDF to `vehicle.yaml`, stock
+`tf2_echo` reads TF, and `ekf_views.py` draws both filters in Rerun. The tape is the gap:
+the 1 Nov record is provisional (GPS x 0 or 25 cm, the lidar's z, no angles).
+
+**Q:** The wheel frames: patch a front and a rear track?
+
+**A (Betsi):** No. Keep the 0.75 m average, document the 5 cm it leaves, and ask the team
+to accept it.
+
+**Decisions (Betsi, 8-10 Dec):**
+
+| # | Decision |
+|---|---|
+| 1 | No `vehicle.yaml` value changes for T6.1 without a new tape |
+| 2 | The 0.75 m average track stays: a documented deviation, for the team to accept |
+| 3 | Rerun stands in for RViz for the saved views, until the team says otherwise |
+| 4 | LiDAR validation waits for a recording with raw clouds; the wheel encoders for their fitting |
+| 5 | T6.1 stays 🔧 until the final tape session passes the check |
+| 6 | Reuse before adding (10 Dec): the tape check goes in `measure_map.py`, TF through `tf2_echo` |
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
+
+- **T6.1 (8-10 Dec):** the checks are built; NOT MET against the 1 Nov tape. Open: the
+  final tape session; the team's acceptance of the wheels' 5 cm; the lidar (no raw clouds).
 
 - **T6.3 (2-7 Dec):** 🧪 100, the done-test met in Ravensim (RMSE 0.113 m worst of 3;
   replay twice: the same 0.109 m; the contract check 0 failed), pending the team's review.

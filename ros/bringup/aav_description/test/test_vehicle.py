@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import warnings
+import xml.etree.ElementTree as ET
 
 from aav_description import vehicle
 import pytest
@@ -533,6 +534,51 @@ def test_the_urdf_has_no_gazebo_left():
     urdf = Path(find_share()) / 'urdf' / 'aav.urdf.xacro'
     car = subprocess.run(['xacro', str(urdf)], capture_output=True, text=True, check=True)
     assert 'gazebo' not in car.stdout and 'steering_limit' not in car.stdout
+
+
+def urdf_joints():
+    """Return {child: (parent, xyz, rpy)} from the built URDF (TF is drawn from it)."""
+    urdf = Path(find_share()) / 'urdf' / 'aav.urdf.xacro'
+    car = subprocess.run(['xacro', str(urdf)], capture_output=True, text=True, check=True)
+    found = {}
+    for joint in ET.fromstring(car.stdout).iter('joint'):
+        origin = joint.find('origin')
+        get = origin.get if origin is not None else (lambda key, default: default)
+        found[joint.find('child').get('link')] = (
+            joint.find('parent').get('link'),
+            [float(v) for v in get('xyz', '0 0 0').split()],
+            [float(v) for v in get('rpy', '0 0 0').split()])
+    return found
+
+
+@pytest.mark.skipif(shutil.which('xacro') is None or find_share() is None,
+                    reason='needs xacro and the built package')
+def test_each_sensor_frame_is_vehicle_yamls():
+    # T6.1: the URDF (so robot_state_publisher's TF) puts each sensor where vehicle.yaml says.
+    joints = urdf_joints()
+    for name, s in vehicle.load(CONFIG)['sensors'].items():
+        parent, xyz, rpy = joints[name]
+        assert parent == 'base_link', name
+        assert xyz == pytest.approx(s['xyz'], abs=1e-6), name
+        assert rpy == pytest.approx(s['rpy'], abs=1e-6), name
+
+
+@pytest.mark.skipif(shutil.which('xacro') is None or find_share() is None,
+                    reason='needs xacro and the built package')
+def test_the_wheels_sit_on_one_track_and_the_free_radius():
+    # One average track (0.75 m) for the measured 0.65 m front and 0.85 m rear: each wheel
+    # frame 5 cm off sideways. Kept on purpose (T6.1, docs/car_measurements.md).
+    v = vehicle.load(CONFIG)['vehicle']
+    joints = urdf_joints()
+    for name, x, side in (('front_left', v['wheelbase'], 1), ('front_right', v['wheelbase'], -1),
+                          ('rear_left', 0.0, 1), ('rear_right', 0.0, -1)):
+        frame, xyz = f'{name}_wheel', [0.0, 0.0, 0.0]
+        while frame != 'base_link':     # the joints between carry no rotation
+            frame, step, rpy = joints[frame]
+            assert rpy == [0.0, 0.0, 0.0], frame
+            xyz = [a + b for a, b in zip(xyz, step)]
+        assert xyz == pytest.approx([x, side * v['track'] / 2, v['wheel_diameter'] / 2],
+                                    abs=1e-6), name
 
 
 EGO_YAML = ROOT / 'ros/ego/aav_ego/config/ego.yaml'

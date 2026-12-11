@@ -208,7 +208,8 @@ Each lands outside git, checksum pinned where the script says.
 | `sim_moves.py` | two baseline moves against a running sim, logged as the actuator tests log: `pedal` (the stick through ego's pedal, to reverse) and `three` (3 m and stop, the scripted drive) | - (ros.sh --local) |
 | `vehicle_model.py` | the car's linear model: poles, steps, margins | - |
 | `state_space_demo.py` | the state-space teaching example | - |
-| `measure_map.py` | the measuring map: tape route, pictures, readings into `vehicle.yaml` (no ROS) | - |
+| `measure_map.py` | the measuring map: tape route, pictures, readings into `vehicle.yaml`; `--check`: T6.1's done-test, two people's readings against `vehicle.yaml`, 2 cm and 2° (no ROS) | - |
+| `ekf_views.py`, `ekf_views.yaml` | the saved views of both EKFs (T6.1): from a bag, the checks (yaw rate, speed, wheels, frames: PASS, FAIL, N/A) and an `.npz`; `ekf_views_rerun.py` (rerun env) draws it in Rerun with the saved layout. The maths: `ekf_views_core.py` (no ROS, tested) | - (ros.sh) |
 
 ### MCP server
 
