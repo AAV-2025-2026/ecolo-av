@@ -163,6 +163,8 @@ PAGES = [
     ('car-model.md', 'One car model', "The lags, ego's lead and its trace, in Python and Rust"),
     ('safety-case.md', 'The safety case',
      'Each hazard: what stops it, the number, who measured it; sim or car'),
+    ('test-card.md', 'The test card',
+     'One card per car session: the plan, the people, the stops, the sign-off; Gate 2 today'),
     ('ghost-obstacles.md', 'Ghost obstacles',
      'A pretend person only navigation sees: test stopping'),
     ('geofence.md', 'The geofence', "An area the computer's drivers may not leave"),

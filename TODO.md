@@ -242,6 +242,8 @@ The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car 
 | 49b, 101 | A speed sensor on the driven wheels; then the brake follows a wish (C7, T3.5, T3.9) | ⬜ |
 | 46, 49 | Steering and brake position sensors; 22o both front wheels' angles (B6, Q2, 207) | ⬜ |
 | 14, 60, 61 | Weigh the car; the wheel diameter; the tracks; sensor positions (D1, T3.2, T6.1) | ⬜ |
+| — | T6.1's final tape: the GPS antenna's x (0 or 25 cm?), the lidar's optical centre z, the IMU's and lidar's angles; two people, a readings file each; then `tools/measure_map.py --check` and `tf2_echo` (docs/car_measurements.md) | ⬜ |
+| — | T6.1: the team accepts the wheel frames' 5.3 cm (one average track, 0.75 m) or asks for a track per axle | ⬜ team |
 | 67, 79 | The steering actuator's ends and centre; then brake and throttle (B5, T3.3) | ⬜ |
 | 52b, 27 | Refit the car model; the `smooth` loop on the car; 104 phase B; 257 with a person aboard | ⬜ |
 | 285 | The free wheels' spin-up on the real stands (`free_wheel_mass`); the preflight and `speed_loop.mode pi` | ⬜ |
@@ -255,7 +257,7 @@ The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car 
 | — | Power: 5 V for the Pis, the 12 V rail, the Orin's supply, a wiring diagram, a 1 h soak (E1-E3, T4.1-T4.7) | ⬜ hardware lead |
 | — | The network map, chrony, our stack at boot, stable device names (A6-A8, C8, T6.2) | ⬜ |
 | 64, 100 | The first lot visit: datum, clocks, the fence, the site file; written permission (S-2, S-3) | ⬜ |
-| 68, 74 | The car-ready checklist, a test card per session (S-1); the first moves | ⬜ |
+| 68, 74 | The car-ready checklist, a test card per session (S-1: the template is in [The test card](docs/test-card.md)); the first moves | 🔧 |
 | 92, 126 | The people named (e-stop person, safety driver); the hardware debug plan | ⬜ |
 | 75, 76 | The localization Pi's machine file; Python's speed on the Orin | ⬜ |
 | 71 | The hardware panel's actuator pages (the two-way ESP32 link) | ⬜ |

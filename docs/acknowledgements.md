@@ -247,7 +247,7 @@ Used by `aav_mpc_data` only (off by default, not used by the stack).
 | **rayon** | MIT / Apache-2.0 | runs | each map chunk loaded and built on its own core (`map-chunks` `Store::update`, TODO 195); our global costmap's 64 m tiles and chunks inflated each on its own core (`aav_costmap` `layered.rs`, TODO 175); the things' background: the 3 x 3 chunks read and the walls grown on many cores (`aav_things_rs` `background.rs`, TODO 195) |
 | **proptest** | MIT / Apache-2.0 | tests only | the stop zone's, the map chunks' and the car model's rules checked on thousands of random inputs (`tests/props.rs`, TODO 204) |
 | **rstar** (the georust project) | MIT / Apache-2.0 | runs | an R-tree of the Lanelet2 map's centre lines, for the nearest lane (`lanelet-map`, TODO 201) |
-| **Rerun** (rerun.io) | MIT / Apache-2.0 | a trial viewer, laptops only | our MCAP recordings opened as they are (`pixi run -e rerun view-bag`, TODO 197) |
+| **Rerun** (rerun.io) | MIT / Apache-2.0 | a trial viewer, laptops only | our MCAP recordings opened as they are (`pixi run -e rerun view-bag`, TODO 197); T6.1's saved EKF views (`tools/ekf_views_rerun.py`) |
 | **mcap** (Foxglove) | MIT | examples and tests only | MPPI's `follow_plan` reads a recording's plans (`examples/bag`, TODO 202) |
 | **mcap**, **mcap-ros2-support** (Foxglove, Python) | MIT | runs, laptops only | `map-drive` reads a recording without ROS (TODO 250) |
 | **rosbag2** (its MCAP storage, `zstd_fast` preset); image_transport's `republish` | Apache-2.0; BSD | runs | the mapping drive's recorder and its JPEG copies of the cameras (`pixi run record-drive`, TODO 249) |
