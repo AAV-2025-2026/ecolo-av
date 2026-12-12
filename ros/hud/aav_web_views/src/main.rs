@@ -710,7 +710,10 @@ struct Eye {
 /// Each camera: the world's riding with the car (smoothed) or flying, the demo's orbit or
 /// flight while no car is heard; the cubes view with the world's very eye (or from above
 /// the car, key L); the map north up under it.
-#[expect(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system: Bevy hands it each resource and query it asks for"
+)]
 fn follow(
     mut model: ResMut<Model>,
     time: Res<Time<Real>>,
