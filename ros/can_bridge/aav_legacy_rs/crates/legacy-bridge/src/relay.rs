@@ -796,6 +796,43 @@ mod tests {
         speeds
     }
 
+    /// Backwards, then forwards again: each change of gear waits for the car to stand.
+    #[test]
+    fn the_gear_comes_back_to_forward_after_backing_up() {
+        let mut r = pi_relay(false);
+        let mut step = |speed: f64, wheels: f64, now: f64| {
+            r.command(speed, 0.0, now);
+            r.wheel_speed(wheels, now);
+            r.frame(now);
+            r.gear()
+        };
+        assert!(matches!(step(-0.4, 0.0, 0.0), Gear::Reverse));
+        assert!(
+            matches!(step(0.6, 0.3, 0.02), Gear::Reverse),
+            "still rolling back"
+        );
+        assert!(matches!(step(0.6, 0.0, 0.04), Gear::Forward));
+    }
+
+    /// The speed loop's state, as the node logs and changes it; `open` has none.
+    #[test]
+    fn the_loop_s_state_is_there_and_open_has_none() {
+        let mut r = pi_relay(false);
+        assert!(r.command_seen().is_none());
+        r.command(0.5, 0.1, 0.0);
+        r.wheel_speed(0.0, 0.0);
+        r.frame(0.0);
+        assert!(r.command_seen().is_some_and(|c| c.speed == 0.5));
+        assert!(r.pedals().is_some());
+        assert_eq!(r.stance(), Some(Stance::OnGround));
+        assert!(r.set_stance(Stance::OnStands));
+        assert_eq!(r.stance(), Some(Stance::OnStands));
+        let mut open = relay(FrameVersion::V1);
+        assert!(!open.set_stance(Stance::OnStands));
+        assert_eq!(open.stance(), None);
+        assert!(open.pedals().is_none());
+    }
+
     #[test]
     fn the_pi_loop_backs_up_through_a_cusp() {
         // Before 4 Dec the pi loop was forward only: ego's -0.4 m/s braked the car at
