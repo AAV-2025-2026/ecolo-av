@@ -209,8 +209,13 @@ impl Ui {
             17.0,
             t.caption,
         );
-        let left_end =
-            self.limits_column(d, cal, MARGIN, SECTION_Y + 38.0, col_w, h - 34.0, f.saved);
+        let column = Column {
+            x: MARGIN,
+            y: SECTION_Y + 38.0,
+            width: col_w,
+            bottom: h - 34.0,
+        };
+        let left_end = self.limits_column(d, cal, column, f.saved);
         let right_end = self.check_column(d, cal, position, right_x, SECTION_Y + 38.0, col_w);
 
         let keys = "keys: L limp   H hold   Left Right step   1 2 3 mark left centre right   \
@@ -297,17 +302,20 @@ impl Ui {
         }
     }
 
-    #[expect(clippy::too_many_arguments)]
+    /// The marks, the limits and what to copy, in `column`; returns where it ended.
     fn limits_column(
         &self,
         d: &mut RaylibDrawHandle,
         cal: &CalPage,
-        x: f32,
-        mut y: f32,
-        width: f32,
-        bottom: f32,
+        column: Column,
         saved: Option<&str>,
     ) -> f32 {
+        let Column {
+            x,
+            mut y,
+            width,
+            bottom,
+        } = column;
         let t = self.theme;
         let mark = |m: Mark| {
             cal.mark(m)
@@ -448,4 +456,17 @@ fn any_mark(cal: &CalPage) -> bool {
     [Mark::Left, Mark::Centre, Mark::Right]
         .into_iter()
         .any(|m| cal.mark(m).is_some())
+}
+
+/// A column of words on the page, in pixels: nothing is written below `bottom`.
+#[derive(Debug, Clone, Copy)]
+struct Column {
+    /// Its left edge.
+    x: f32,
+    /// Where its first line starts.
+    y: f32,
+    /// Its width: longer lines wrap.
+    width: f32,
+    /// Its lowest edge.
+    bottom: f32,
 }

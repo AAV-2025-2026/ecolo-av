@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{bail, Context as _, Result};
-use gps_heading_core::{degrees, heading, quaternion_z, radians, CourseSettings};
+use gps_heading_core::{degrees, heading, quaternion_z, radians, CourseSettings, GpsVelocity};
 use rclrs::*;
 use ros_env::geometry_msgs::msg::{Quaternion, TwistWithCovarianceStamped};
 use ros_env::nav_msgs::msg::Odometry;
@@ -57,16 +57,13 @@ impl Heading {
         };
         let v = &msg.twist.twist.linear;
         let cov = &msg.twist.covariance;
-        let Some((yaw, variance)) = heading(
-            v.x,
-            v.y,
-            cov[0],
-            cov[7],
-            speed,
-            turn,
-            self.antenna,
-            &self.settings,
-        ) else {
+        let gps = GpsVelocity {
+            east: v.x,
+            north: v.y,
+            var_east: cov[0],
+            var_north: cov[7],
+        };
+        let Some((yaw, variance)) = heading(gps, speed, turn, self.antenna, &self.settings) else {
             return;
         };
         let (x, y, z, w) = quaternion_z(yaw);

@@ -197,6 +197,16 @@ pub struct Frame<'a> {
     pub map: &'a MapFile,
 }
 
+/// The seeing screen's right side, in pixels: from `x0` to the window's width `w`. Its
+/// words start 18 px in from each edge.
+#[derive(Clone, Copy, Debug)]
+struct Side {
+    /// Its left edge.
+    x0: f32,
+    /// Its right edge: the window's width.
+    w: f32,
+}
+
 /// The screen: its font, the cube mesh and shader.
 pub struct Ui {
     font: UiFont,
@@ -339,10 +349,11 @@ impl Ui {
         let bottom = TopRect::new(x0 + 10.0, y, w - x0 - 20.0, boxes - top_h);
         let on_map = self.ndt_match(d, state, f, bottom);
         y += boxes - top_h + 8.0;
-        self.match_score(d, state, f, on_map, x, right, y);
+        let side = Side { x0, w };
+        self.match_score(d, state, f, on_map, side, y);
         y += score_h;
-        y = self.nav2_section(d, state, f, x0, y, w);
-        self.health_section(d, state, f, &health, x0, y, w);
+        y = self.nav2_section(d, state, f, side, y);
+        self.health_section(d, state, f, &health, side, y);
     }
 
     /// The costmap's cubes (the voxels trial's): the road's fit, how many cubes, how long; or
@@ -352,10 +363,10 @@ impl Ui {
         d: &mut RaylibDrawHandle,
         state: &DebugState,
         f: &Frame<'_>,
-        x0: f32,
+        side: Side,
         y: f32,
-        w: f32,
     ) -> f32 {
+        let Side { x0, w } = side;
         let mut y = self.section(
             d,
             "THE COSTMAP'S CUBES (VOXELS TRIAL): WHAT THE CAR STOPS FOR",
@@ -436,17 +447,16 @@ impl Ui {
 
     /// Betsi's localization health checks: OK green, WARN amber with each check; or
     /// STALE, or that it isn't running. `lines`: from [`Ui::health_lines`].
-    #[expect(clippy::too_many_arguments)]
     fn health_section(
         &self,
         d: &mut RaylibDrawHandle,
         state: &DebugState,
         f: &Frame<'_>,
         lines: &[String],
-        x0: f32,
+        side: Side,
         y: f32,
-        w: f32,
     ) -> f32 {
+        let Side { x0, w } = side;
         let mut y = self.section(d, "LOCALIZATION HEALTH (WARNS ONLY)", x0, y, w);
         let (x, right) = (x0 + 18.0, w - 18.0);
         let health = state.health(Source::LocalizationHealth, f.now);
@@ -655,17 +665,17 @@ impl Ui {
 
     /// Under NDT's match: its state, score per point and time, and how much of the scan
     /// landed on the map.
-    #[expect(clippy::too_many_arguments)]
     fn match_score(
         &self,
         d: &mut RaylibDrawHandle,
         state: &DebugState,
         f: &Frame<'_>,
         on_map: Option<(usize, usize)>,
-        x: f32,
-        right: f32,
+        side: Side,
         y: f32,
     ) {
+        let Side { x0, w } = side;
+        let (x, right) = (x0 + 18.0, w - 18.0);
         let t = self.theme;
         let fresh = state.health(Source::NdtStatus, f.now).is_ok();
         let (word, tone, numbers) = match &state.ndt {

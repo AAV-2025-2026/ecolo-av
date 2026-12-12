@@ -12,35 +12,58 @@
 
 use bevy::{camera::visibility::RenderLayers, prelude::*};
 use camera_core::{Graphics, Season, SimWorld};
-use world_look::{Disk, Dressing, Shadows};
+use world_look::{Disk, Dressing, LightLook, LightPlace, Shadows};
 
 use crate::{CarRoot, RenderError, Sky};
 
-/// Spawns the world under `root` (ROS's axes in Bevy's); returns every entity, to remove
-/// them when the world changes. `cameras` get the `sky` (and lose any other).
-#[expect(clippy::too_many_arguments)]
+/// What [`spawn`] draws the world with, and where.
+pub(crate) struct Stage<'a> {
+    /// Simple or pretty.
+    pub graphics: Graphics,
+    /// What draws the sky.
+    pub sky: Sky,
+    /// The season's dressing.
+    pub season: Season,
+    /// The cameras that get the sky (and lose any other).
+    pub cameras: &'a [Entity],
+    /// Everything goes under it: ROS's axes in Bevy's.
+    pub root: Entity,
+    /// The render layer the car's own shapes are on (the world's are on layer 0).
+    pub car_layer: usize,
+}
+
+/// Spawns the world under `stage.root`; returns every entity, to remove them when the
+/// world changes.
 pub(crate) fn spawn(
     ecs: &mut World,
     world: &SimWorld,
-    car_layer: usize,
-    graphics: Graphics,
-    sky: Sky,
-    cameras: &[Entity],
-    root: Entity,
-    season: Season,
+    stage: &Stage<'_>,
 ) -> Result<Vec<Entity>, RenderError> {
+    let &Stage {
+        graphics,
+        sky,
+        season,
+        cameras,
+        root,
+        car_layer,
+    } = stage;
     let pretty = graphics == Graphics::Pretty;
+    let shadows = Shadows::ravensim(pretty);
     let mut out = world_look::spawn_light(
         ecs,
         world,
-        pretty,
-        season,
-        sky,
-        cameras,
-        world_look::ros_to_bevy(),
-        &Shadows::ravensim(pretty),
-        RenderLayers::from_layers(&[0, car_layer]),
-        Some(root),
+        LightLook {
+            pretty,
+            season,
+            sky,
+            shadows: &shadows,
+        },
+        LightPlace {
+            cameras,
+            rotation: world_look::ros_to_bevy(),
+            layers: RenderLayers::from_layers(&[0, car_layer]),
+            root: Some(root),
+        },
     );
     // Pretty, the lane map's paint in place of the world's own paint shapes.
     let lane_paint = pretty && !world.markings.is_empty();

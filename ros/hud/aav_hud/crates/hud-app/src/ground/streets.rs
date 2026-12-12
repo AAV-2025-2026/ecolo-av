@@ -25,7 +25,7 @@ use map_core::{
     geom::Point,
     grid::Bounds,
     hide::Eye,
-    labels::{self, Clear, Rules},
+    labels::{self, Clear, OnScreen, Rules},
     mesh::{self, Detail, TileMesh},
     pmtiles::Archive,
     stops::Under,
@@ -576,22 +576,39 @@ pub fn covered<'a>(
     }
 }
 
-/// The street names (map-core's `labels`): capitals in a thin halo. `clear`: what they
-/// must keep off (the car, the goal, the route); `route_px`: how wide the route is, to
-/// write beside it.
-#[expect(clippy::too_many_arguments)]
+/// What [`names`] writes the street names over, and keeps them off.
+#[derive(Clone, Copy)]
+pub struct Naming<'a> {
+    /// The street map's tiles in view: their names, and the buildings that hide them.
+    pub tiles: &'a [Arc<Tile>],
+    /// How the map is turned, tilted and zoomed.
+    pub view: &'a View,
+    /// Where the map is drawn.
+    pub vp: &'a Viewport,
+    /// What the names must keep off (the car, the goal, the route).
+    pub clear: &'a [Clear],
+    /// px: how wide the route is, to write beside it.
+    pub route_px: f32,
+    /// Pixels per design unit.
+    pub u: f32,
+}
+
+/// The street names (map-core's `labels`): capitals in a thin halo, placed by `naming`.
 pub fn names(
     d: &mut impl RaylibDraw,
     (ink, halo): (Rgba, Rgba),
     font: &impl AsRef<raylib::ffi::Font>,
     measure: impl Fn(&str, f32) -> f32,
-    tiles: &[Arc<Tile>],
-    view: &View,
-    vp: &Viewport,
-    clear: &[Clear],
-    route_px: f32,
-    u: f32,
+    naming: &Naming<'_>,
 ) {
+    let &Naming {
+        tiles,
+        view,
+        vp,
+        clear,
+        route_px,
+        u,
+    } = naming;
     let rules = Rules {
         size: 15.0 * u,
         gap: 8.0 * u,
@@ -615,7 +632,12 @@ pub fn names(
     let labels = tiles.iter().flat_map(|t| &t.shapes.labels);
     let covered = covered(tiles, view, vp);
     let wide = |text: &str| measure(&text.to_uppercase(), rules.size);
-    let placed = labels::place(labels, view, vp, &room, &rules, clear, wide, covered);
+    let on = OnScreen {
+        view,
+        vp,
+        room: &room,
+    };
+    let placed = labels::place(labels, &on, &rules, clear, wide, covered);
     let spacing = rules.size / 20.0;
     for name in placed {
         let words = name.text.to_uppercase();

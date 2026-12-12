@@ -332,7 +332,7 @@ From `config/mpc_lag_rs.yaml`: `lateral_accel`, `odom_timeout`, the map correcti
 |---|---|---|
 | `path.rs` | `Path`: the foot (searched forward from the last), the curvature, `wrap` | `path.py` |
 | `model.rs` | `step`: the car with its lags in the path's frame; `PiLoop` (the spine's PI in f64) | `lag_model.py` |
-| `qp.rs` | `solve`: OSQP's ADMM; `RowMatrix` (sparse rows) | `qp.py` |
+| `qp.rs` | `Problem::solve`: OSQP's ADMM; `RowMatrix` (sparse rows) | `qp.py` |
 | `tracker.rs` | `MpcLag`: the estimate, the nominal plan, linearise, condense, one QP, the command; `set_speed_reference` (a trajectory's speed, step 3) | `trackers/mpc_lag.py` |
 | `gears.rs` | `Gears`: the path cut at its cusps, which stretch the car is on; `mirror` | `gears.py` |
 | `barrier.rs` | `Circle`, `Rules`: keep-out circles and their rule | none |

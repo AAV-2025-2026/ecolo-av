@@ -29,7 +29,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context as _, Result};
 use health_core::format_g;
-use health_core::health::{summary, Check, Ekf, Health, Level, Settings, Status};
+use health_core::health::{summary, Check, Ekf, EkfMotion, Health, Level, Settings, Status};
 use health_core::tree::Tree;
 use rclrs::*;
 use ros_env::aav_interfaces::msg::WheelSpeeds;
@@ -207,9 +207,11 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                     seconds(&m.header.stamp),
                     &m.header.frame_id,
                     &m.child_frame_id,
-                    (p.x, p.y),
-                    t.linear.x,
-                    t.angular.z,
+                    EkfMotion {
+                        position: (p.x, p.y),
+                        speed: t.linear.x,
+                        yaw_rate: t.angular.z,
+                    },
                 );
             },
         )?));

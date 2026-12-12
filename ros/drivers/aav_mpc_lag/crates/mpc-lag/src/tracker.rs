@@ -1188,7 +1188,14 @@ impl MpcLag {
             ..qp::Settings::default()
         };
         let zeros = vec![0.0; nz];
-        let res = qp::solve(&p, &qv, &am, &lo, &hi, Some(&zeros), warm, &settings)?;
+        let res = qp::Problem {
+            p: &p,
+            q: &qv,
+            a: &am,
+            lo: &lo,
+            hi: &hi,
+        }
+        .solve(Some(&zeros), warm, &settings)?;
         let plan: Vec<Input> = u_bar
             .iter()
             .enumerate()

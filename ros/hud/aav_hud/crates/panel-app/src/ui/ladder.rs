@@ -57,6 +57,39 @@ fn columns(w: f32) -> (f32, f32, f32) {
     (left, right_x, w - MARGIN - right_x)
 }
 
+/// The page's right column, in pixels.
+#[derive(Debug, Clone, Copy)]
+struct Right {
+    /// Its left edge.
+    x: f32,
+    /// Its width.
+    width: f32,
+}
+
+/// How [`Ui::lines`] writes its words.
+#[derive(Debug, Clone, Copy)]
+struct Wrap {
+    /// The words' height, px.
+    size: f32,
+    /// At most this many lines.
+    most: usize,
+    /// Their colour.
+    ink: Rgba,
+}
+
+/// Where [`Ui::words_table`] goes, in pixels.
+#[derive(Debug, Clone, Copy)]
+struct TableAt {
+    /// Its left edge.
+    x: f32,
+    /// Its width, shared by its columns.
+    wide: f32,
+    /// Its top.
+    y: f32,
+    /// The window's height: no row goes under `h - 50`.
+    h: f32,
+}
+
 /// The page's buttons: the jacks, a row per rung, RUN and STOP, the answer's views.
 pub fn layout(w: f32) -> Vec<(Button, Rectangle)> {
     let (left, rx, rw) = columns(w);
@@ -151,7 +184,8 @@ impl Ui {
         };
         let (left, rx, rw) = columns(w);
         self.ladder_left(d, f, session, buttons, left, h);
-        self.ladder_right(d, f, session, buttons, rx, rw, h);
+        let right = Right { x: rx, width: rw };
+        self.ladder_right(d, f, session, buttons, right, h);
         let keys = "keys: Up/Down a rung   RUN runs it in the simulator   Tab next page   \
                     E e-stop   F11 full screen";
         if !f.hide_keys {
@@ -301,18 +335,18 @@ impl Ui {
         }
     }
 
-    /// The chosen rung: its question, RUN and STOP, the car's side, the answer.
-    #[expect(clippy::too_many_arguments)]
+    /// The chosen rung, in the `right` column: its question, RUN and STOP, the car's
+    /// side, the answer. `h`: the window's height.
     fn ladder_right(
         &self,
         d: &mut RaylibDrawHandle,
         f: &Frame<'_>,
         session: &Session,
         buttons: &[(Button, Rectangle)],
-        rx: f32,
-        rw: f32,
+        right: Right,
         h: f32,
     ) {
+        let Right { x: rx, width: rw } = right;
         let t = self.theme;
         let Some(rung) = session.selected() else {
             self.text(d, "Reading the ladder...", rx, TOP + 8.0, 20.0, t.dim);
@@ -321,9 +355,31 @@ impl Ui {
         let heading = fit(&self.font, &rung.heading(), rw, 24.0);
         self.text(d, &heading, rx, TOP + 4.0, 24.0, t.text);
         self.text(d, "THE QUESTION", rx, TOP + 36.0, 14.0, t.caption);
-        self.lines(d, &rung.question, rx, TOP + 54.0, rw, 20.0, 2, t.text);
+        self.lines(
+            d,
+            &rung.question,
+            rx,
+            TOP + 54.0,
+            rw,
+            Wrap {
+                size: 20.0,
+                most: 2,
+                ink: t.text,
+            },
+        );
         let passes = format!("It passes when: {}", rung.passes);
-        self.lines(d, &passes, rx, TOP + 106.0, rw, 15.0, 2, t.caption);
+        self.lines(
+            d,
+            &passes,
+            rx,
+            TOP + 106.0,
+            rw,
+            Wrap {
+                size: 15.0,
+                most: 2,
+                ink: t.caption,
+            },
+        );
 
         // RUN and STOP: ladder-core decides whether RUN is on, and why not.
         let button = session.run_button();
@@ -350,7 +406,18 @@ impl Ui {
             (_, Some(runs_in)) => (runs_in.to_string(), t.dim),
             _ => (String::new(), t.dim),
         };
-        self.lines(d, &why, rx, RUN_Y + 54.0, rw, 15.0, 2, ink);
+        self.lines(
+            d,
+            &why,
+            rx,
+            RUN_Y + 54.0,
+            rw,
+            Wrap {
+                size: 15.0,
+                most: 2,
+                ink,
+            },
+        );
 
         // The car's side: words to read and copy, never a button.
         let car = match CarSide::of(rung) {
@@ -368,7 +435,18 @@ impl Ui {
                 "Not built yet: nothing to answer with. Today: {}",
                 rung.today
             );
-            self.lines(d, &words, rx, VERDICT_Y, rw, 17.0, 4, t.dim);
+            self.lines(
+                d,
+                &words,
+                rx,
+                VERDICT_Y,
+                rw,
+                Wrap {
+                    size: 17.0,
+                    most: 4,
+                    ink: t.dim,
+                },
+            );
             return;
         }
         if let Some(run) = running.filter(|r| r.rung == rung.id) {
@@ -377,7 +455,18 @@ impl Ui {
                  it ends.",
                 run.step.unwrap_or("starting...")
             );
-            self.lines(d, &words, rx, VERDICT_Y - 22.0, rw, 14.0, 1, t.warn);
+            self.lines(
+                d,
+                &words,
+                rx,
+                VERDICT_Y - 22.0,
+                rw,
+                Wrap {
+                    size: 14.0,
+                    most: 1,
+                    ink: t.warn,
+                },
+            );
         }
         let Some(report) = session.report() else {
             self.text(d, "Reading the last run...", rx, VERDICT_Y, 17.0, t.dim);
@@ -393,7 +482,18 @@ impl Ui {
             } else {
                 why
             };
-            self.lines(d, why, rx, VERDICT_Y, rw, 17.0, 4, t.dim);
+            self.lines(
+                d,
+                why,
+                rx,
+                VERDICT_Y,
+                rw,
+                Wrap {
+                    size: 17.0,
+                    most: 4,
+                    ink: t.dim,
+                },
+            );
             return;
         };
         let p = t.pill(verdict_tone(answer.verdict.state));
@@ -407,9 +507,11 @@ impl Ui {
             rx + 12.0,
             VERDICT_Y + 6.0,
             rw - 24.0,
-            17.0,
-            4,
-            t.text,
+            Wrap {
+                size: 17.0,
+                most: 4,
+                ink: t.text,
+            },
         );
         let when = format!(
             "Run {} in {}; the code's commit {}",
@@ -468,19 +570,23 @@ impl Ui {
                 plot.y + plot.height + 34.0
             }
             None => {
-                self.lines(d, &g.missing, rx, top, wide, 16.0, 2, t.warn);
+                self.lines(
+                    d,
+                    &g.missing,
+                    rx,
+                    top,
+                    wide,
+                    Wrap {
+                        size: 16.0,
+                        most: 2,
+                        ink: t.warn,
+                    },
+                );
                 top + 44.0
             }
         };
-        y = self.words_table(
-            d,
-            &g.columns,
-            g.rows.iter().map(Vec::as_slice),
-            rx,
-            wide,
-            y,
-            h,
-        );
+        let at = TableAt { x: rx, wide, y, h };
+        y = self.words_table(d, &g.columns, g.rows.iter().map(Vec::as_slice), at);
         for fact in &g.facts {
             if let [what, value] = fact.as_slice() {
                 let line = fit(&self.font, &format!("{what}: {value}"), wide, 14.0);
@@ -585,9 +691,11 @@ impl Ui {
                 rx,
                 GRAPH_Y + 24.0,
                 wide,
-                15.0,
-                2,
-                t.warn,
+                Wrap {
+                    size: 15.0,
+                    most: 2,
+                    ink: t.warn,
+                },
             );
             return;
         }
@@ -641,21 +749,29 @@ impl Ui {
             first.make_ascii_uppercase();
         }
         let words = format!("{words}. Its graph and numbers go here once it has run there.");
-        self.lines(d, &words, x + 10.0, y + 30.0, SLOT_W - 20.0, 13.0, 6, t.dim);
+        self.lines(
+            d,
+            &words,
+            x + 10.0,
+            y + 30.0,
+            SLOT_W - 20.0,
+            Wrap {
+                size: 13.0,
+                most: 6,
+                ink: t.dim,
+            },
+        );
     }
 
-    /// A table of the tool's own words; returns the y under it.
-    #[expect(clippy::too_many_arguments)]
+    /// A table of the tool's own words, `at` its place; returns the y under it.
     fn words_table<'a>(
         &self,
         d: &mut RaylibDrawHandle,
         columns: &[String],
         rows: impl Iterator<Item = &'a [String]>,
-        x: f32,
-        wide: f32,
-        mut y: f32,
-        h: f32,
+        at: TableAt,
     ) -> f32 {
+        let TableAt { x, wide, mut y, h } = at;
         let t = self.theme;
         if columns.is_empty() {
             return y;
@@ -679,19 +795,9 @@ impl Ui {
         y + 4.0
     }
 
-    /// Words wrapped to `width`, at most `most` lines; the last cut with "..." if more.
-    #[expect(clippy::too_many_arguments)]
-    fn lines(
-        &self,
-        d: &mut RaylibDrawHandle,
-        s: &str,
-        x: f32,
-        y: f32,
-        width: f32,
-        size: f32,
-        most: usize,
-        ink: Rgba,
-    ) {
+    /// Words wrapped to `width`, as `style` says; the last line cut with "..." if more.
+    fn lines(&self, d: &mut RaylibDrawHandle, s: &str, x: f32, y: f32, width: f32, style: Wrap) {
+        let Wrap { size, most, ink } = style;
         let mut lines = wrap(&self.font, s, width, size);
         if lines.len() > most {
             lines.truncate(most);
