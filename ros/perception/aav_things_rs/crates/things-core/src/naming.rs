@@ -136,20 +136,33 @@ pub fn project(lens: &Lens, mount: &CameraMount, p: [f64; 3]) -> Option<[f64; 2]
     })
 }
 
-/// The picture's box round a thing standing at (x, y) in base_link: an upright box from
-/// the road to `height`, `length` along x and `width` along y. Its corners in front of the
+/// A thing standing on the road: an upright box in base_link, from the road up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Standing {
+    /// m: its middle, forward.
+    pub x: f64,
+    /// m: its middle, left.
+    pub y: f64,
+    /// m along x.
+    pub length: f64,
+    /// m along y.
+    pub width: f64,
+    /// m from the road to its top.
+    pub height: f64,
+}
+
+/// The picture's box round a `thing` standing in base_link. Its corners in front of the
 /// camera are drawn and the box round them clipped to the picture; `None` if no corner is
 /// in front, or it falls off the picture.
 #[must_use]
-pub fn thing_box(
-    lens: &Lens,
-    mount: &CameraMount,
-    x: f64,
-    y: f64,
-    length: f64,
-    width: f64,
-    height: f64,
-) -> Option<PixelBox> {
+pub fn thing_box(lens: &Lens, mount: &CameraMount, thing: &Standing) -> Option<PixelBox> {
+    let Standing {
+        x,
+        y,
+        length,
+        width,
+        height,
+    } = *thing;
     let mut pixels = Vec::with_capacity(8);
     for sx in [-1.0, 1.0] {
         for sy in [-1.0, 1.0] {
@@ -297,32 +310,21 @@ impl Namer {
         }
     }
 
-    /// The name of thing `id`, standing at (x, y) in base_link, `now` (s).
-    #[expect(clippy::too_many_arguments)]
-    pub fn name(
-        &mut self,
-        id: u32,
-        x: f64,
-        y: f64,
-        length: f64,
-        width: f64,
-        height: f64,
-        now: f64,
-    ) -> String {
-        let open_top = height >= self.ceiling;
+    /// The name of thing `id`, standing in base_link, `now` (s).
+    pub fn name(&mut self, id: u32, thing: &Standing, now: f64) -> String {
+        let open_top = thing.height >= self.ceiling;
         for (_, camera) in &self.cameras {
             if now - camera.stamp > self.max_age {
                 continue;
             }
-            let label = thing_box(&camera.lens, &camera.mount, x, y, length, width, height)
-                .and_then(|area| {
-                    best_label(
-                        &area,
-                        &camera.seen,
-                        self.min_iou,
-                        open_top.then_some(self.min_side),
-                    )
-                });
+            let label = thing_box(&camera.lens, &camera.mount, thing).and_then(|area| {
+                best_label(
+                    &area,
+                    &camera.seen,
+                    self.min_iou,
+                    open_top.then_some(self.min_side),
+                )
+            });
             if let Some(label) = label {
                 self.named.insert(id, (label.to_string(), now));
                 return label.to_string();
