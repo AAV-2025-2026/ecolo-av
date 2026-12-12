@@ -207,6 +207,55 @@ mod tests {
         assert_eq!(sum([1e100, 1.0, -1e100]), 1.0);
     }
 
+    /// Python 3.12.16's answers, to the bit (`math.hypot`, `sum`, `f'{x:g}'`, `repr`).
+    #[test]
+    #[expect(clippy::float_cmp, reason = "the point is the exact bit")]
+    fn the_same_bits_as_python() {
+        for (x, y, want) in [
+            (3.0, 4.0, 5.0),
+            (1.0, 1.0, std::f64::consts::SQRT_2),
+            (0.1, 0.2, 0.223_606_797_749_979),
+            (1e300, 1e300, 1.414_213_562_373_095_2e300),
+            (1e-310, 3e-310, 3.162_277_660_168_4e-310),
+            (-7.5, 2.25, 7.830_229_881_682_913),
+            (123_456.789, 0.001, 123_456.789),
+            (0.0, 0.0, 0.0),
+            (0.0, -2.0, 2.0),
+        ] {
+            assert_eq!(hypot(x, y), want, "hypot({x}, {y})");
+        }
+        assert_eq!(sum([1.0, 1e100, 1.0, -1e100]), 2.0);
+        assert_eq!(sum([0.1, 0.2, 0.3]), 0.6);
+        assert_eq!(sum([1e16, 1.0, 1.0]), 1.000_000_000_000_000_2e16);
+        assert_eq!(sum([-0.5, 0.25, 1e-17]), -0.25);
+        assert_eq!(sum([]), 0.0);
+        assert_eq!(sum([1e308, 1e308]), f64::INFINITY);
+        for (v, want) in [
+            (0.5, "0.5"),
+            (2.0, "2"),
+            (123_456.0, "123456"),
+            (0.000_123_456, "0.000123456"),
+            (-7.654_321, "-7.65432"),
+            (f64::NAN, "nan"),
+            (100.0, "100"),
+        ] {
+            assert_eq!(g(v), want, "g({v})");
+        }
+        for (v, want) in [
+            (45.38, "45.38"),
+            (-75.69, "-75.69"),
+            (0.1, "0.1"),
+            (100.0, "100.0"),
+            (1e15, "1000000000000000.0"),
+            (f64::NAN, "nan"),
+            (-0.0, "-0.0"),
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
+        ] {
+            assert_eq!(repr(v), want, "repr({v})");
+        }
+    }
+
     #[test]
     fn min_max_keep_the_first() {
         assert!(min(f64::NAN, 1.0).is_nan());

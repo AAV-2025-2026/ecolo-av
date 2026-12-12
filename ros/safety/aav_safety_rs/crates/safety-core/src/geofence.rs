@@ -811,6 +811,15 @@ pub fn footprint_points(length: f64, width: f64, rear_overhang: f64) -> Vec<Poin
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_bad_fence_says_what_is_wrong() {
+        let bad = Polygon::from_flat(&[0.0, 0.0, 1.0]).expect_err("an odd count is refused");
+        assert_eq!(
+            bad.to_string(),
+            "a polygon parameter needs pairs: x0, y0, x1, y1, ..."
+        );
+    }
+
     fn motion() -> Motion {
         Motion {
             reaction_time: 0.5,

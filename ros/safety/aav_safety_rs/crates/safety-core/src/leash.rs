@@ -76,4 +76,14 @@ mod tests {
         l.beat(GOODBYE, 3.1);
         assert!(!l.check(9.0));
     }
+
+    /// A timeout that isn't a number can't hold the goal: it fails safe, at once.
+    #[test]
+    fn a_timeout_that_is_not_a_number_trips() {
+        let mut l = Leash::new(f64::NAN);
+        assert!(l.timeout().is_nan());
+        l.beat(1, 0.0);
+        assert!(l.check(0.0));
+        assert_eq!(Leash::new(2.5).timeout(), 2.5);
+    }
 }
