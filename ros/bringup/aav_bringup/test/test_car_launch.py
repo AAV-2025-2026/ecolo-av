@@ -215,7 +215,11 @@ def test_the_rear_camera_sees_behind_only_when_its_detector_reads_it_for_people(
 
 def test_the_watchdog_guards_navigation():
     sent = included(started(CAR, machine='all'))
-    assert sent['watchdog.launch.py']['inputs'] == 'odom,imu,local,global,gps,hud,lidar'
+    assert sent['watchdog.launch.py']['inputs'] == 'odom,imu,local,global,gps,speed,hud,lidar'
+    # The speed always (a runaway throttle); the steering only where it is measured: the
+    # CAN spine, not today's UART with legacy.yaml's uplink off (audit #1).
+    can = included(started(CAR, machine='all', actuators='can'))
+    assert {'speed', 'steering'} <= set(can['watchdog.launch.py']['inputs'].split(','))
     # The lidar where this machine runs it (TODO 246's step 5e); lidar:=false, none.
     no_lidar = included(started(CAR, machine='all', lidar='false'))
     assert 'lidar' not in no_lidar['watchdog.launch.py']['inputs'].split(',')

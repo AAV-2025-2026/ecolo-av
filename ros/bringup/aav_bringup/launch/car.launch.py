@@ -658,6 +658,26 @@ def apply_car_file(context, car_file):
     return car
 
 
+def steering_measured(role):
+    """
+    Return True where a backend publishes the measured steering (/vehicle/steering).
+
+    The CAN spine always does (role spine, actuators:=can); legacy_uart_bridge only with
+    legacy.yaml's uplink on (off until the hardware lead confirms the ESP32's TX wire).
+    The same rule as the self-test's: watching a topic nobody sends would hold navigation
+    for good.
+    """
+    if role == 'spine':
+        return True
+    try:
+        share = get_package_share_directory('aav_legacy')
+    except PackageNotFoundError:
+        return False
+    with open(os.path.join(share, 'config', 'legacy.yaml')) as f:
+        params = yaml.safe_load(f)['legacy_uart_bridge']['ros__parameters']
+    return bool(params.get('uplink', False))
+
+
 def launch_setup(context):
     def arg(name):
         return LaunchConfiguration(name).perform(context)
@@ -812,6 +832,13 @@ def launch_setup(context):
                                # HOLD stops (TODO 210), as sim.launch.py.
                                + ((',gps_check' if flag('gps') else '') + ',pose_check'
                                   if pose_ndt else (',gps' if flag('gps') else ''))
+                               # The speed and the steering the car really has (audit #1):
+                               # ego's speed against the wheels' (a runaway throttle; the
+                               # wheels' silence is odom's), and the steering asked against
+                               # measured (stuck), where a backend measures it. Silent past
+                               # max_age: STOP, as any sensor.
+                               + ',speed'
+                               + (',steering' if steering_measured(role) else '')
                                + (',hud' if flag('watch_hud') else '')
                                + (',lidar' if on('lidar') else '')
                                + ''.join(f',{c}_stream' for c in streaming),
