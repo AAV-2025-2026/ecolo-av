@@ -705,6 +705,11 @@ topics:
     pub: [stop_sign_watcher]
     sub: [behaviour]
     note: Where the tallest stop sign a forward camera sees is (sign_point, aav_detector stop_sign.py) - in that camera's frame (camera_left_link, or an _optical frame) at the picture's stamp, so a reader moves it with /tf at that stamp. The range along the camera's axis from the box's height and the lens (the same rule as the lock, sign_distance_m), the bearing from the box's centre column and the CameraInfo's fx and cx (straight ahead with no CameraInfo). Published with each detections message, only while the watcher is CLEAR and only for a frame naming front, left or right and not rear (forward_words, backward_words). For aav_behaviour_rs's slowing before the lock; the lock itself is unchanged.
+  /perception/camera/status:
+    type: diagnostic_msgs/msg/DiagnosticStatus
+    pub: [camera_status_orin, camera_status_all, camera_status_laptop, camera_status_orin_sensors, camera_status_camera_pi]
+    sub: [hud, hw_panel, web, web_watch]
+    note: Whether this machine's cameras look for stop signs (car.launch.py, a ros2 topic pub per machine that runs camera_stream or the detector part, camera_status_<machine>) - latched (reliable, transient local, depth 1), again every 10 s. name camera, hardware_id the machine; level OK and "OK - front_left, front_right - looking for stop signs", or ERROR and "NO CAMERA - " and why - a missing model, PyTorch or decoder (the part was skipped), or detector none on purpose. The camera stays optional (not yet proven on the car), so the car still drives, but the HUD shows NO CAMERA in red and the web page's NODES tab a NO CAMERA row, so nobody thinks stop signs are being seen. Any machine saying ERROR is NO CAMERA. Not heard - nothing shown (a run with no camera part).
   /perception/camera_obstacles:
     type: sensor_msgs/msg/PointCloud2
     pub: [camera_obstacles]
