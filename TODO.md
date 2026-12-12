@@ -235,7 +235,7 @@ The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car 
 
 | # | What | Status |
 |---|---|---|
-| 336 | **Car day: is NDT feeding the car's EKF?** (Ben, 12 Dec, after the GPS league: NDT in the EKF keeps the car 0.03 m off, the GPS alone 0.51 m, trusting the GPS less 0.50 m; on 6 Dec the EKF followed the GPS 1.4-1.8 m off while NDT was 5 cm off). On the car: `ndt_ekf` on with the campus map (`car.launch.py`'s log line `NDT on: <map>`), then the car check, before any EKF change ([league results, 12 Dec](docs/league-results-2026-12-12.md)) | ⬜ car day |
+| 336 | **Car day: is NDT feeding the car's EKF?** (Ben, 12 Dec, after the GPS league: NDT in the EKF keeps the car 0.03 m off, the GPS alone 0.51 m, trusting the GPS less 0.50 m; on 6 Dec the EKF followed the GPS 1.4-1.8 m off while NDT was 5 cm off). On the car: `ndt_ekf` on with the campus map (`car.launch.py`'s log line `NDT on: <map>`), then the car check, before any EKF change (`docs/league-results-2026-12-12.md` on branch `world-systems`) | ⬜ car day |
 | 337 | **Record the real IMU on the stand** (Ben, 12 Dec): the simulator's measured IMU has a guessed accelerometer bias that trips the watchdog's wheels-against-IMU check (every missed leg in the GPS league). The stand recording (physics and sensor parts, step 0) gives its real numbers; until then the leagues use the plain IMU | ⬜ the stand |
 | 173 | Ours on the car: the seven blockers (158), then driven, recorded and scored (157) | ⬜ |
 | — | The upgrade: the Orin to JetPack 7.2 (A2, A3, T1.3), the Pis to Ubuntu 24.04 (A4, T1.4), after a proven restore | 🔧 |
