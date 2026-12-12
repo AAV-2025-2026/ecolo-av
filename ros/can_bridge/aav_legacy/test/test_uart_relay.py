@@ -5,7 +5,7 @@ import math
 from aav_legacy.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF, LegacyMapping,
                                         unpack_frame, unpack_frame_v2, unpack_frame_v3,
                                         unpack_frame_v4)
-from aav_legacy.uart_relay import programs_locked, Relay
+from aav_legacy.uart_relay import programs_locked, Relay, within
 import pytest
 
 M = LegacyMapping(max_steering_angle=0.5, full_throttle_speed=3.0)
@@ -22,6 +22,24 @@ def test_a_fresh_command_is_armed_and_carries_the_orins_counter():
     f = unpack_frame_v2(r.frame(now=10.02))
     assert (f.counter, f.armed, f.estop) == (41, True, False)
     assert (f.steering, f.speed, f.accel) == pytest.approx((0.5, 0.5, 0.0))
+
+
+def test_a_command_from_the_future_is_stale_so_a_clock_going_back_stops_the_car():
+    r = relay()
+    r.command(1.0, 0.1, now=100.0)
+    assert r.fresh(100.2)
+    assert not r.fresh(100.4)
+    assert not r.fresh(99.0), 'the clock went back 1 s: stale, never kept alive'
+    assert not unpack_frame_v2(r.frame(now=99.0)).armed
+    assert not r.fresh(-3600.0)
+
+
+def test_odom_from_the_future_is_unknown():
+    r = relay(version=4)
+    r.wheel_speed(1.0, now=50.0)
+    assert r.sent_speed(50.1) == pytest.approx(1.0)
+    assert r.sent_speed(49.0) is None
+    assert within(10.1, 10.0, 0.2) and not within(9.9, 10.0, 0.2)
 
 
 @pytest.mark.parametrize('command', [(math.nan, 0.0), (0.5, math.nan), (math.inf, 0.0)])
