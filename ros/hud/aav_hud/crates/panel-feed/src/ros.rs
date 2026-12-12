@@ -475,7 +475,9 @@ fn spin(
             send(&tx, Update::Battery(b))
         }
     })?;
-    let _source = node.create_subscription(topic(Topic::Source).as_str().qos(latched), {
+    // Every announcer's latched message; a watcher keeps its reliability choice.
+    let source_qos = latched.keep_last(hud_core::origin::ANNOUNCEMENT_DEPTH);
+    let _source = node.create_subscription(topic(Topic::Source).as_str().qos(source_qos), {
         let tx = tx.clone();
         move |m: DataSource| send(&tx, Update::Source(announcement(&m)))
     })?;
