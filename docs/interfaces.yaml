@@ -198,7 +198,7 @@ topics:
     pub: [language_drive]
     sub: [goal_leash]
     live: []
-    note: Reliable. 1, 2, 3... at 5 Hz while language_drive (aav_language, on a laptop) runs; 0 = goodbye when it closes cleanly (having cancelled its own goals). goal_leash (aav_safety, next to the mux on the car, in the sim and on the bench) cancels every goal on /scripted_drive and /follow_gps_waypoints once when the beats stop for 1 s, so a laptop dropping off mid-drive doesn't leave the car driving; a cancel, so the car slows to a stop the driver's own way, not an e-stop. Idle until a first beat (TODO 116).
+    note: Reliable. 1, 2, 3... at 5 Hz while language_drive (aav_language, on a laptop) runs; 0 = goodbye when it closes cleanly (having cancelled its own goals). goal_leash (aav_safety, next to the mux on the car, in the sim and on the bench) cancels every goal on /scripted_drive and /follow_gps_waypoints when the beats stop for 1 s, and again at every tick until a beat comes back (so a second goal cannot slip through), so a laptop dropping off mid-drive doesn't leave the car driving; a cancel, so the car slows to a stop the driver's own way, not an e-stop. Idle until a first beat (TODO 116).
   /safety/geofence/lock:
     type: std_msgs/msg/Bool
     pub: [geofence]
