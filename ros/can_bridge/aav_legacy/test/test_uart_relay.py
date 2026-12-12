@@ -1,12 +1,14 @@
 """legacy_uart_bridge's logic (uart_relay): it relays the Orin's counter, never makes one."""
 
 import math
+import os
 
 from aav_legacy.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF, LegacyMapping,
                                         unpack_frame, unpack_frame_v2, unpack_frame_v3,
                                         unpack_frame_v4)
 from aav_legacy.uart_relay import programs_locked, Relay, within
 import pytest
+import yaml
 
 M = LegacyMapping(max_steering_angle=0.5, full_throttle_speed=3.0)
 
@@ -353,3 +355,14 @@ def test_the_stops_never_pass_through_the_adaptive_brake():
 def test_the_adaptive_brake_never_runs_without_the_pi_loop():
     from aav_description.adaptive_brake import AdaptiveBrake
     assert Relay(M, cmd_timeout=0.3, adaptive_brake=AdaptiveBrake()).adaptive is None
+
+
+def test_the_car_file_sends_version_2_so_programs_are_not_locked():
+    # Ben, 12 Dec: version 2 is the Motor Pi's default (the Rust ESP32 firmware's frame).
+    path = os.path.join(os.path.dirname(__file__), '..', 'config', 'legacy.yaml')
+    with open(path) as f:
+        params = yaml.safe_load(f)['legacy_uart_bridge']['ros__parameters']
+    assert params['frame_version'] == 2
+    assert not programs_locked(params['frame_version'],
+                               params['allow_programs_without_timeout'])
+    assert params['uplink'] is False     # no new wire: the uplink stays off
