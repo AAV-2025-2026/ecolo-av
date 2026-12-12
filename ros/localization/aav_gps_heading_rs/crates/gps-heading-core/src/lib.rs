@@ -76,24 +76,38 @@ pub fn antenna_direction(speed: f64, turn: f64, antenna: (f64, f64)) -> f64 {
     (turn * x_a).atan2(speed - turn * y_a)
 }
 
+/// The antenna's velocity as the GPS measures it: m/s in ENU, and the variances.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GpsVelocity {
+    /// m/s east.
+    pub east: f64,
+    /// m/s north.
+    pub north: f64,
+    /// (m/s)^2: the variance of `east`.
+    pub var_east: f64,
+    /// (m/s)^2: the variance of `north`.
+    pub var_north: f64,
+}
+
 /// The heading (rad) and its variance (rad^2) from the GPS's velocity, or `None`.
 ///
-/// `east`, `north`: the antenna's velocity (m/s, ENU) and `var_east`, `var_north` their
-/// variances. `speed`: the wheels' signed speed; `turn`: the turn rate (rad/s). `None`
-/// when a number isn't finite, either speed is under `min_speed`, or they disagree by
-/// more than `max_speed_gap`.
+/// `gps`: the antenna's velocity. `speed`: the wheels' signed speed (m/s); `turn`: the
+/// turn rate (rad/s). `None` when a number isn't finite, either speed is under
+/// `min_speed`, or they disagree by more than `max_speed_gap`.
 #[must_use]
-#[expect(clippy::too_many_arguments)]
 pub fn heading(
-    east: f64,
-    north: f64,
-    var_east: f64,
-    var_north: f64,
+    gps: GpsVelocity,
     speed: f64,
     turn: f64,
     antenna: (f64, f64),
     settings: &CourseSettings,
 ) -> Option<(f64, f64)> {
+    let GpsVelocity {
+        east,
+        north,
+        var_east,
+        var_north,
+    } = gps;
     let ground = hypot(east, north);
     if ![east, north, var_east, var_north, speed, turn]
         .iter()
@@ -221,22 +235,31 @@ fn fast_sum(a: f64, b: f64) -> (f64, f64) {
 mod tests {
     use super::*;
 
+    /// A GPS velocity with the same variance east and north.
+    fn gps(east: f64, north: f64, var: f64) -> GpsVelocity {
+        GpsVelocity {
+            east,
+            north,
+            var_east: var,
+            var_north: var,
+        }
+    }
+
     #[test]
     fn straight_ahead_east_and_reversing() {
         let s = CourseSettings::default();
-        let (yaw, _) = heading(1.0, 0.0, 0.01, 0.01, 1.0, 0.0, (0.5, 0.0), &s).expect("a heading");
+        let (yaw, _) = heading(gps(1.0, 0.0, 0.01), 1.0, 0.0, (0.5, 0.0), &s).expect("a heading");
         assert!(yaw.abs() < 1e-12);
-        let (yaw, _) =
-            heading(-1.0, 0.0, 0.01, 0.01, -1.0, 0.0, (0.5, 0.0), &s).expect("a heading");
+        let (yaw, _) = heading(gps(-1.0, 0.0, 0.01), -1.0, 0.0, (0.5, 0.0), &s).expect("a heading");
         assert!(yaw.abs() < 1e-12 || (yaw + PI).abs() < 1e-12);
     }
 
     #[test]
     fn slow_or_disagreeing_is_none() {
         let s = CourseSettings::default();
-        assert!(heading(0.1, 0.0, 0.0, 0.0, 1.0, 0.0, (0.0, 0.0), &s).is_none());
-        assert!(heading(1.0, 0.0, 0.0, 0.0, 2.0, 0.0, (0.0, 0.0), &s).is_none());
-        assert!(heading(f64::NAN, 1.0, 0.0, 0.0, 1.0, 0.0, (0.0, 0.0), &s).is_none());
+        assert!(heading(gps(0.1, 0.0, 0.0), 1.0, 0.0, (0.0, 0.0), &s).is_none());
+        assert!(heading(gps(1.0, 0.0, 0.0), 2.0, 0.0, (0.0, 0.0), &s).is_none());
+        assert!(heading(gps(f64::NAN, 1.0, 0.0), 1.0, 0.0, (0.0, 0.0), &s).is_none());
     }
 
     #[test]
