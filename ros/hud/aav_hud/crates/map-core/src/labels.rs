@@ -102,20 +102,29 @@ const SPOTS: [f32; 5] = [0.5, 0.35, 0.65, 0.2, 0.8];
 /// Where along a name a building is looked for: its ends, its quarters, its middle.
 const FEELERS: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0];
 
-/// The names to write. `vp` is where the map is drawn, `room` the part of it names may
-/// use, `clear` what to keep free of them, `measure` a name's width in pixels, `covered`
-/// whether a building covers a point of the screen.
-#[expect(clippy::too_many_arguments)]
+/// Where on the screen the names go: the map's view, where it is drawn, and the part of
+/// that the names may use.
+#[derive(Debug, Clone, Copy)]
+pub struct OnScreen<'a> {
+    /// How the map is turned, tilted and zoomed.
+    pub view: &'a View,
+    /// Where the map is drawn: it places the names' points.
+    pub vp: &'a Viewport,
+    /// The part of `vp` the names may use: it only bounds them.
+    pub room: &'a Viewport,
+}
+
+/// The names to write, `on` the screen. `clear`: what to keep free of them, `measure` a
+/// name's width in pixels, `covered` whether a building covers a point of the screen.
 pub fn place<'a>(
     labels: impl IntoIterator<Item = &'a Label>,
-    view: &View,
-    vp: &Viewport,
-    room: &Viewport,
+    on: &OnScreen<'_>,
     rules: &Rules,
     clear: &[Clear],
     measure: impl Fn(&str) -> f32,
     covered: impl Fn([f32; 2]) -> bool,
 ) -> Vec<Placed<'a>> {
+    let &OnScreen { view, vp, room } = on;
     let k = view.scale.0;
     let mut all: Vec<&Label> = labels
         .into_iter()
@@ -250,6 +259,15 @@ mod tests {
     };
 
     /// Map (0, 0) in the middle, 2 pixels a metre.
+    /// The whole of `VP`, for the names to use.
+    fn whole(view: &View) -> OnScreen<'_> {
+        OnScreen {
+            view,
+            vp: &VP,
+            room: &VP,
+        }
+    }
+
     fn view() -> View {
         let mut v = View::default();
         v.set_scale(PixelsPerMetre(2.0));
@@ -268,7 +286,7 @@ mod tests {
 
     fn names(labels: &[Label], clear: &[Clear]) -> Vec<(String, [f32; 2], f32)> {
         let wide = |t: &str| t.chars().count() as f32 * 10.0;
-        place(labels, &view(), &VP, &VP, &RULES, clear, wide, |_| false)
+        place(labels, &whole(&view()), &RULES, clear, wide, |_| false)
             .into_iter()
             .map(|p| (p.text.to_owned(), p.at, p.turn))
             .collect()
@@ -344,8 +362,9 @@ mod tests {
             [-100.0, 0.0],
             [100.0, 0.0],
         )];
+        let v = view();
         let at = |covered: &dyn Fn([f32; 2]) -> bool| {
-            place(&l, &view(), &VP, &VP, &RULES, &[], |_| 70.0, covered)
+            place(&l, &whole(&v), &RULES, &[], |_| 70.0, covered)
                 .first()
                 .map(|p| p.at)
         };
@@ -365,7 +384,7 @@ mod tests {
         )];
         let mut v = view();
         v.set_scale(PixelsPerMetre(0.5));
-        assert!(place(&l, &v, &VP, &VP, &RULES, &[], |_| 40.0, |_| false).is_empty());
+        assert!(place(&l, &whole(&v), &RULES, &[], |_| 40.0, |_| false).is_empty());
         assert!(shows_from(RoadClass::Highway) < shows_from(RoadClass::Major));
         assert!(shows_from(RoadClass::Major) < shows_from(RoadClass::Minor));
     }
@@ -380,7 +399,7 @@ mod tests {
             .collect();
         let few = Rules { most: 5, ..RULES };
         assert_eq!(
-            place(&l, &view(), &VP, &VP, &few, &[], |_| 30.0, |_| false).len(),
+            place(&l, &whole(&view()), &few, &[], |_| 30.0, |_| false).len(),
             5
         );
     }
