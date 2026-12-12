@@ -768,7 +768,7 @@ impl Ui {
         let (fb_w, fb_h) = (d.get_render_width(), d.get_render_height());
         let k = fb_w as f32 / d.get_screen_width().max(1) as f32;
         let mut d3 = d.begin_mode3D(camera);
-        viewport(view_w * k, h * k, 50.0);
+        viewport(&mut d3, view_w * k, h * k, 50.0);
 
         ground_grid(&mut d3, orbit.target, orbit.distance, t);
         if state.layers.ndt_map {
@@ -825,8 +825,7 @@ impl Ui {
         }
         drop(d3);
         // Back to the whole window for the 2D parts.
-        // SAFETY: an rlgl state call on the drawing thread, after the 3D part.
-        unsafe { raylib::ffi::rlViewport(0, 0, fb_w, fb_h) };
+        rl_state::viewport(d, 0, 0, fb_w, fb_h);
     }
 
     /// Over the 3D view: what each colour means, the camera, the keys.
@@ -1213,19 +1212,12 @@ impl Ui {
 
 /// The 3D view's viewport and projection: the left `w` x `h` pixels, 50 degrees high.
 /// raylib's own begin_mode3D sizes them for the whole window.
-fn viewport(w: f32, h: f32, fovy_deg: f32) {
+fn viewport(d: &mut impl RaylibDraw, w: f32, h: f32, fovy_deg: f32) {
     let (near, far) = (0.1_f64, 2000.0_f64);
     let top = near * (f64::from(fovy_deg).to_radians() / 2.0).tan();
     let right = top * f64::from(w) / f64::from(h.max(1.0));
-    // SAFETY: rlgl state calls on the drawing thread, inside begin_mode3D (which has
-    // pushed the projection; end_mode3D pops it).
-    unsafe {
-        raylib::ffi::rlViewport(0, 0, w as i32, h as i32);
-        raylib::ffi::rlMatrixMode(raylib::ffi::RL_PROJECTION as i32);
-        raylib::ffi::rlLoadIdentity();
-        raylib::ffi::rlFrustum(-right, right, -top, top, near, far);
-        raylib::ffi::rlMatrixMode(raylib::ffi::RL_MODELVIEW as i32);
-    }
+    rl_state::viewport(d, 0, 0, w as i32, h as i32);
+    rl_state::frustum(d, [-right, right, -top, top, near, far]);
 }
 
 /// The costmap cubes section's height on the seeing screen.
@@ -1361,7 +1353,12 @@ fn marker(d: &mut impl RaylibDraw3D, car: &CarShape, pose: Pose, colour: Color, 
 /// NDT's map: each occupied cell as a faint wireframe cube, from the map frame into
 /// odom through map -> odom (none without it); at most [`MAX_MAP_CUBES`], the nearest
 /// the car.
-fn ndt_map(d: &mut impl RaylibDraw3D, state: &DebugState, cells: &MapCells, colour: Color) {
+fn ndt_map(
+    d: &mut (impl RaylibDraw + RaylibDraw3D),
+    state: &DebugState,
+    cells: &MapCells,
+    colour: Color,
+) {
     let Some(odom_in_map) = state.map_to_odom.odom_in_map else {
         return;
     };
@@ -1374,23 +1371,15 @@ fn ndt_map(d: &mut impl RaylibDraw3D, state: &DebugState, cells: &MapCells, colo
         cells.centres.clone()
     };
     let edge = cells.size * 0.96;
-    // SAFETY: rlgl's matrix stack, on the drawing thread inside begin_mode3D; pushed
-    // here and popped below. A vertex v on the map goes to R(-yaw) (v - odom's
-    // position): odom.
-    unsafe {
-        raylib::ffi::rlPushMatrix();
-        raylib::ffi::rlRotatef((-odom_in_map.yaw).to_degrees() as f32, 0.0, 0.0, 1.0);
-        raylib::ffi::rlTranslatef(
-            -odom_in_map.position.x as f32,
-            -odom_in_map.position.y as f32,
-            0.0,
-        );
-    }
-    for [x, y, z] in near {
-        d.draw_cube_wires(Vector3::new(x, y, z), edge, edge, edge, colour);
-    }
-    // SAFETY: pops the matrix pushed above, on the same thread.
-    unsafe { raylib::ffi::rlPopMatrix() };
+    // A vertex v on the map goes to R(-yaw) (v - odom's position): odom.
+    rl_state::with_matrix(d, |d| {
+        rl_state::rotate_z(d, (-odom_in_map.yaw).to_degrees() as f32);
+        let p = odom_in_map.position;
+        rl_state::translate(d, -p.x as f32, -p.y as f32, 0.0);
+        for [x, y, z] in near {
+            d.draw_cube_wires(Vector3::new(x, y, z), edge, edge, edge, colour);
+        }
+    });
 }
 
 /// The costmap's cubes as red wireframes over the screen's own (key V); dimmer once STALE.
