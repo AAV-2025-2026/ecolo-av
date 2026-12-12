@@ -115,7 +115,7 @@ use raylib::prelude::*;
 
 use panel_app::{
     page::FLIP_KEY, source::DataSource as PanelSource, ui::Page as HardwareTab, HardwarePage, Host,
-    Input, SourceOptions,
+    Input, PageSetup, SourceOptions,
 };
 use panel_core::{config::PanelConfig, vehicle::Vehicle};
 
@@ -529,18 +529,15 @@ fn run(
         if opts.robot_now {
             egg.on = true;
         }
-        HardwarePage::new(
-            &mut rl,
-            &thread,
-            h.source,
-            h.config,
-            &h.vehicle,
+        let setup = PageSetup {
+            config: h.config,
+            vehicle: &h.vehicle,
             // No --stands here: the stricter rule (the real car's speed buttons stay off).
-            false,
-            Host::Map,
+            stands: false,
+            host: Host::Map,
             egg,
-            started,
-        )
+        };
+        HardwarePage::new(&mut rl, &thread, h.source, setup, started)
     });
     if let (Some(page), Some(tab)) = (hardware.as_mut(), opts.hardware_tab) {
         page.show(tab, started);
