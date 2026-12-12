@@ -14,8 +14,8 @@ use behaviour_core::machine::{
     diagnostic, nav2_cap, Behaviour, Lock, Settings, Stop, StopReason, World,
 };
 use behaviour_core::paths::{
-    along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, path_left, Crossing, MovingFor,
-    Nearby, Point, Seen, MOVING, REACH,
+    along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, path_left, Crossing, Lane,
+    MovingFor, Nearby, Point, Seen, MOVING, REACH,
 };
 use behaviour_core::road::{build, capped, BuildOptions, Strip};
 use behaviour_core::stop_lines::{StopLineSettings, StopLines};
@@ -253,9 +253,11 @@ fn the_lane_ahead_and_moving_things_are_the_pythons() {
         let got = moving_ahead(
             &things,
             (car[0], car[1], car[2]),
-            1.8,
-            0.6,
-            REACH,
+            Lane {
+                front: 1.8,
+                half_width: 0.6,
+                reach: REACH,
+            },
             MOVING,
             f(&m["speed"]),
             crossing,
