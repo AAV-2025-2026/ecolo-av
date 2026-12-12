@@ -296,54 +296,51 @@ impl Grid {
         } else {
             (max_length as f64 / dist).min(1.0)
         };
+        let x = Axis {
+            cells: abs_dx,
+            step: step_x,
+        };
+        let y = Axis {
+            cells: abs_dy,
+            step: step_y,
+        };
         if abs_dx >= abs_dy {
             let limit = (scale * abs_dx as f64) as i64;
-            bresenham(
-                abs_dx,
-                abs_dy,
-                abs_dx / 2,
-                step_x,
-                step_y,
-                offset,
-                limit,
-                &mut visit,
-            );
+            bresenham(x, y, offset, limit, &mut visit);
         } else {
             let limit = (scale * abs_dy as f64) as i64;
-            bresenham(
-                abs_dy,
-                abs_dx,
-                abs_dy / 2,
-                step_y,
-                step_x,
-                offset,
-                limit,
-                &mut visit,
-            );
+            bresenham(y, x, offset, limit, &mut visit);
         }
     }
 }
 
-/// Nav2's `bresenham2D`: `end` steps along the long axis a, then the cell it stops on.
-#[expect(clippy::too_many_arguments)]
+/// One axis of a line on the grid, for [`bresenham`].
+#[derive(Debug, Clone, Copy)]
+struct Axis {
+    /// Cells the line covers along this axis (never negative).
+    cells: i64,
+    /// What one cell along this axis adds to a cell's index (±1 for x, ±width for y; 0 when the line has no length along it).
+    step: i64,
+}
+
+/// Nav2's `bresenham2D`: `end` steps along the `long` axis, then the cell it stops on.
+/// It starts at cell index `offset` and stops after at most `max_length` steps.
 fn bresenham(
-    abs_da: i64,
-    abs_db: i64,
-    mut error_b: i64,
-    step_a: i64,
-    step_b: i64,
+    long: Axis,
+    short: Axis,
     mut offset: i64,
     max_length: i64,
     visit: &mut impl FnMut(usize),
 ) {
-    let end = max_length.min(abs_da);
+    let mut error = long.cells / 2;
+    let end = max_length.min(long.cells);
     for _ in 0..end {
         visit(offset as usize);
-        offset += step_a;
-        error_b += abs_db;
-        if error_b >= abs_da {
-            offset += step_b;
-            error_b -= abs_da;
+        offset += long.step;
+        error += short.cells;
+        if error >= long.cells {
+            offset += short.step;
+            error -= long.cells;
         }
     }
     visit(offset as usize);
