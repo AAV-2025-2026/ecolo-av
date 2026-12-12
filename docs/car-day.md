@@ -822,6 +822,9 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 | 2 | The Motor Pi's speed loop reverses | the keyboard's back key, gently (as A9 3.2b) | the drive wheels turn **backward**, slowly; the HUD's speed reads negative | `reversing:=false` for navigation; tell the hardware lead |
 | 3 | Wheel speed against the tape (PR #69's 0.455 m wheel) | mark the tyre; turn the wheel by hand 5 times | the encoder distance is 5 x pi x 0.455 = 7.15 m, within 3% | write down the counts: `encoder_counts_per_rev` or the diameter is wrong; the watchdog's DISAGREE will latch on the ground |
 
+| 3a | The two screens, new since 9-10 Dec | the dash: `car_screen.sh hud --print`, then both screens ([The two screens](car-screens.md)) | the bright map on both, smooth, buildings and parking lots drawn; a finger on E-STOP stops the wheels | the HUD: `AAV_HUD_FACE=classic`; the map: write down what it shows |
+| 3b | The behaviour planner (off unless asked) | the Orin: `car orin -- max_speed:=0.3 behaviour:=true stands:=true`, the GPS with a fix, a goal from the map; a person walks in front of the lidar | the HUD goes orange: SLOWING or WAITING, and why; it lets go after | leave it off: the stop zone stops the car without it |
+
 ### Walking pace, in the lot
 
 | # | Check | Do | Pass | If not |
@@ -836,7 +839,7 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 
 | # | Check | Do | Pass | If not |
 |---|---|---|---|---|
-| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin | — |
+| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin, with `maps/streets/` and `maps/carla/` for the MAP view (the campus is about 1 GB: use the cable) | — |
 | 10 | Open them | `car.launch.py` as usual; on a MacBook on the car's wired network, `https://192.168.1.140:8781/#views` | the campus; the car picker shows the real car first | plain `http://192.168.1.140:8780` |
 | 11 | Watch only | the Drive tab with another car picked | refused (403), with the banner | stop: report it |
 | 12 | Attach | Views, ATTACH | the lidar and the camera pictures, about 5 a second | write down the Orin's CPU (`top`, aav_web) |

@@ -9,7 +9,7 @@ use std::{collections::HashMap, time::Instant};
 pub use crate::watchdog::Alarm;
 
 use crate::{
-    ahead,
+    ahead, behaviour,
     config::{HudConfig, Topic},
     gate::{self, Verdict},
     gps::Fix,
@@ -97,6 +97,8 @@ pub enum Update {
     Things(Vec<Thing>),
     /// The car's pose in odom: x, y (m), yaw (rad).
     CarPose(CarPose),
+    /// What the car is reacting to.
+    Behaviour(behaviour::Report),
 }
 
 impl Update {
@@ -119,6 +121,7 @@ impl Update {
             Self::Ahead(_) => Some(Topic::Ahead),
             Self::Things(_) => Some(Topic::Things),
             Self::CarPose(_) => Some(Topic::Odom),
+            Self::Behaviour(_) => Some(Topic::Behaviour),
             // Latched, sent once: its age says nothing about the data.
             Self::Estop(_) | Self::Source(_) => None,
         }
@@ -158,6 +161,8 @@ pub struct HudState {
     pub things: Vec<Thing>,
     /// The car's pose in odom, as last heard: x, y, yaw.
     pub car_pose: Option<CarPose>,
+    /// What the car is reacting to, as last heard.
+    pub behaviour: Option<behaviour::Report>,
     new_picture: Option<Picture>,
     last_seen: HashMap<Topic, LastSeen>,
 }
@@ -178,7 +183,13 @@ impl HudState {
             self.last_seen.entry(topic).or_default().heard(now);
         }
         match update {
-            Update::Vehicle(v) => self.vehicle = Some(v),
+            Update::Vehicle(v) => {
+                // Cleared since the press: its report is over.
+                if self.vehicle.is_some_and(|old| old.estop_active) && !v.estop_active {
+                    self.estop = None;
+                }
+                self.vehicle = Some(v);
+            }
             Update::Gps(f) => self.gps = Some(f),
             Update::GpsFiltered(f) => self.gps_filtered = Some(f),
             Update::StopSign(s) => self.stop_sign = s,
@@ -199,6 +210,7 @@ impl HudState {
             Update::Ahead(s) => self.ahead.summary = Some(s),
             Update::Things(t) => self.things = t,
             Update::CarPose(p) => self.car_pose = Some(p),
+            Update::Behaviour(b) => self.behaviour = Some(b),
         }
     }
 
@@ -486,6 +498,22 @@ mod tests {
         );
         assert!(s.estop.is_some());
         s.estop_pressed();
+        assert!(s.estop.is_none());
+        // Pressed, on, then cleared from a laptop: nothing left to wait for.
+        let now = Instant::now();
+        let car = |estop_active| {
+            Update::Vehicle(VehicleStatus {
+                estop_active,
+                ..VehicleStatus::default()
+            })
+        };
+        s.apply(car(false), now);
+        s.apply(Update::Estop(EstopReport::Sent { subscribers: 1 }), now);
+        s.apply(car(false), now);
+        assert!(s.estop.is_some(), "the car hasn't said it stopped yet");
+        s.apply(car(true), now);
+        assert!(s.estop.is_some());
+        s.apply(car(false), now);
         assert!(s.estop.is_none());
     }
 }

@@ -2245,10 +2245,13 @@ def box_round(around=CARLETON):
     return (-west, -south, east, north)
 
 
-# What the stands model (aav_stands) reads on the Orin, and where it is copied to.
+# What the stands model (aav_stands) reads on the Orin, and where it is copied to. Then what
+# the web page's views read beside it, each only if it is there (aav_web --maps ~/aav/maps).
 ORIN_HOST = 'aav-orin'
 ORIN_FOLDER = 'aav/maps/campus'
 ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures')
+ORIN_VIEWS = ('chunks', 'lanes.yaml', 'lanes.yaml.gz', 'lamps.yaml', 'lamps.yaml.gz')
+ORIN_STREETS = ('streets/ottawa.pmtiles', 'carla/carleton.osm')
 
 
 def orin_copy(out: Path, host: str):
@@ -2257,9 +2260,18 @@ def orin_copy(out: Path, host: str):
     if missing:
         raise FileNotFoundError(f'{out}: no {", ".join(missing)}: build it first '
                                 '(pixi run campus)')
-    return [['ssh', host, f'mkdir -p {ORIN_FOLDER}'],
-            ['scp', '-q', '-r', *[str(out / part) for part in ORIN_PARTS],
-             f'{host}:{ORIN_FOLDER}/']]
+    parts = [*ORIN_PARTS, *[part for part in ORIN_VIEWS if (out / part).exists()]]
+    commands = [['ssh', host, f'mkdir -p {ORIN_FOLDER}'],
+                ['scp', '-q', '-r', *[str(out / part) for part in parts],
+                 f'{host}:{ORIN_FOLDER}/']]
+    # The street map and the lots: beside the campus, as in this repo's maps/.
+    maps = str(Path(ORIN_FOLDER).parent)
+    for name in ORIN_STREETS:
+        if (out.parent / name).exists():
+            folder = f'{maps}/{Path(name).parent}'
+            commands += [['ssh', host, f'mkdir -p {folder}'],
+                         ['scp', '-q', str(out.parent / name), f'{host}:{folder}/']]
+    return commands
 
 
 def main():
@@ -2271,7 +2283,8 @@ def main():
                         help=f'the water, each shape whole (default {WATER_OSM}; '
                              'downloaded if missing)')
     parser.add_argument('--to-orin', nargs='?', const=ORIN_HOST, metavar='HOST',
-                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model '
+                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model and '
+                             'the web page, with the street map and the lots if they are here '
                              f'(default host {ORIN_HOST}); builds it first if missing')
     args = parser.parse_args()
     if args.to_orin:

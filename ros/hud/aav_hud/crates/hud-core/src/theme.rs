@@ -328,9 +328,11 @@ pub struct Illustrated {
     pub edge: Rgba,
     /// Roads.
     pub road: Rgba,
-    /// One-way roads.
+    /// One-way roads: as every other road (Ben, 10 Dec), their arrows say it.
     pub one_way: Rgba,
-    /// The arrows on them, and on the route.
+    /// The arrows on them.
+    pub way_arrow: Rgba,
+    /// The arrows on the route.
     pub arrow: Rgba,
     /// A building whose real colour we don't know.
     pub house: Rgba,
@@ -370,6 +372,87 @@ pub struct Illustrated {
     pub light: (Rgba, u8),
     /// The light on the roofs.
     pub roof_light: (Rgba, u8),
+    /// The HUD's campus face, over this map.
+    pub face: FaceColours,
+}
+
+/// The HUD's campus face (Ben, 10 Dec; TODO 329): its cards over the illustrated map, and
+/// what each state of the car looks like. Solid, so the state reads in sunlight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FaceColours {
+    /// The bar along the top.
+    pub bar: Rgba,
+    /// The word on it.
+    pub bar_ink: Rgba,
+    /// A card, and a chip on the bar.
+    pub card: Rgba,
+    /// Its thin edge.
+    pub edge: Rgba,
+    /// Its words.
+    pub ink: Rgba,
+    /// Its small words.
+    pub caption: Rgba,
+    /// An empty gauge.
+    pub track: Rgba,
+    /// How far the wheels are turned.
+    pub steer: Rgba,
+    /// How much throttle.
+    pub throttle: Rgba,
+    /// Driving, the road clear.
+    pub clear: Pill,
+    /// Reacting to something; the line and the person it reacts to as well.
+    pub reacting: Pill,
+    /// Held, the e-stop; also the brake, and the bar where the car stops.
+    pub held: Pill,
+    /// Not driving itself, or nobody knows.
+    pub quiet: Pill,
+    /// The line while just driving.
+    pub line: Rgba,
+    /// Round the line, the bar and the person: they stand out on any ground.
+    pub halo: Rgba,
+}
+
+impl FaceColours {
+    /// Daylight: white cards.
+    pub const DAY: Self = Self {
+        bar: CARLETON_RED,
+        bar_ink: Rgba::WHITE,
+        card: Rgba::WHITE,
+        edge: Rgba::hex(0xcfd6dc),
+        ink: Rgba::hex(0x20262b),
+        caption: Rgba::hex(0x5b6670),
+        track: Rgba::hex(0xe6eaed),
+        steer: Rgba::hex(0x2a8cff),
+        throttle: Rgba::hex(0x1fae5a),
+        clear: Pill {
+            fill: Rgba::hex(0x147a3c),
+            ink: Rgba::WHITE,
+        },
+        reacting: Pill {
+            fill: Rgba::hex(0xf0a020),
+            ink: Rgba::hex(0x20262b),
+        },
+        held: Pill {
+            fill: Rgba::hex(0xd3202a),
+            ink: Rgba::WHITE,
+        },
+        quiet: Pill {
+            fill: Rgba::hex(0x5b6670),
+            ink: Rgba::WHITE,
+        },
+        line: Rgba::hex(0x2a8cff),
+        halo: Rgba::WHITE,
+    };
+
+    /// Night: dark cards, the states' colours the same.
+    pub const NIGHT: Self = Self {
+        card: Rgba::hex(0x182130),
+        edge: Rgba::hex(0x33415a),
+        ink: Rgba::hex(0xf4f6f8),
+        caption: Rgba::hex(0xa9b4c0),
+        track: Rgba::hex(0x2a3446),
+        ..Self::DAY
+    };
 }
 
 impl Illustrated {
@@ -389,7 +472,8 @@ impl Illustrated {
         lot: Rgba::hex(0xe2e4e6),
         edge: Rgba::hex(0x9aa5ad),
         road: Rgba::hex(0xf7f7f5),
-        one_way: Rgba::hex(0xecac4c),
+        one_way: Rgba::hex(0xf7f7f5),
+        way_arrow: Rgba::hex(0x8793a0),
         arrow: Rgba::WHITE,
         house: Rgba::hex(0xe6dccb),
         glass: Rgba::hex(0x5d7796),
@@ -410,6 +494,7 @@ impl Illustrated {
         name_halo: Rgba::WHITE,
         light: (Rgba::hex(0xffedcc), 18),
         roof_light: (Rgba::WHITE, 35),
+        face: FaceColours::DAY,
     };
 
     /// The same map at night: dark ground, the windows lit. The route, the pins and the
@@ -428,7 +513,8 @@ impl Illustrated {
         lot: Rgba::hex(0x3a4148),
         edge: Rgba::hex(0x8c979f),
         road: Rgba::hex(0x525c64),
-        one_way: Rgba::hex(0x8a5f1e),
+        one_way: Rgba::hex(0x525c64),
+        way_arrow: Rgba::hex(0xb4bdc6),
         arrow: Rgba::WHITE,
         house: Rgba::hex(0x5f5a53),
         glass: Rgba::hex(0xd9b56c),
@@ -449,6 +535,7 @@ impl Illustrated {
         name_halo: Rgba::hex(0x161c1f),
         light: (Rgba::hex(0x141a24), 55),
         roof_light: (Rgba::hex(0x9fb0c4), 18),
+        face: FaceColours::NIGHT,
     };
 
     /// A building's photographed wall as drawn: a little towards warm sunlight, or in the
@@ -1930,6 +2017,31 @@ mod tests {
         }
     }
 
+    /// The HUD's campus face: every word reads, and no two states look alike.
+    #[test]
+    fn the_campus_face_reads() {
+        for theme in ThemeName::ALL.map(ThemeName::theme) {
+            let Some(f) = theme.illustrated.map(|m| m.face) else {
+                continue;
+            };
+            assert!(f.ink.contrast(f.card) >= TEXT_RATIO);
+            assert!(f.caption.contrast(f.card) >= TEXT_RATIO);
+            // The bar's one word is big and bold; the rest is on chips.
+            assert!(f.bar_ink.contrast(f.bar) >= LARGE_RATIO);
+            let states = [f.clear, f.reacting, f.held, f.quiet];
+            for (i, a) in states.iter().enumerate() {
+                assert!(a.ink.contrast(a.fill) >= TEXT_RATIO, "{a:?}");
+                for b in &states[i + 1..] {
+                    assert!(a.fill.difference(b.fill) >= 0.1, "{a:?} {b:?}");
+                }
+            }
+            assert!(f.line.difference(f.reacting.fill) >= 0.2);
+            for bar in [f.steer, f.throttle, f.held.fill] {
+                assert!(bar.difference(f.track) >= 0.1, "{bar:?}");
+            }
+        }
+    }
+
     #[test]
     fn differences_look_right() {
         assert!(Rgba::WHITE.difference(Rgba::WHITE) < 1e-9);
@@ -2177,16 +2289,22 @@ impl Theme {
     /// The little robot's colours in this theme.
     #[must_use]
     pub fn robot(&self) -> RobotColours {
+        // On the bright campus map it is a toy: yellow, and inked as the buildings are.
+        let (body, edge) = if self.illustrated.is_some() {
+            (Rgba::hex(0xf4b321), catppuccin::mocha::CRUST)
+        } else {
+            (self.wait_fill, catppuccin::mocha::CRUST.alpha(170))
+        };
         RobotColours {
             tread: self.idle_fill.mix(Rgba::BLACK, 45),
             cleat: self.idle_fill,
-            body: self.wait_fill,
-            body_side: self.wait_fill.mix(Rgba::BLACK, 28),
+            body,
+            body_side: body.mix(Rgba::BLACK, 28),
             neck: self.idle_fill.mix(Rgba::BLACK, 15),
             eye: self.idle_fill.mix(Rgba::WHITE, 40),
             lens: catppuccin::mocha::CRUST,
             glint: Rgba::WHITE,
-            edge: catppuccin::mocha::CRUST.alpha(170),
+            edge,
         }
     }
 }
@@ -2200,10 +2318,13 @@ mod robot_tests {
         for name in ThemeName::ALL {
             let t = name.theme();
             let r = t.robot();
-            // Its body stands out on the window and the map's land; its glass on its
-            // shells; the glint on the glass.
+            // Its body stands out on the window and the map's land, by its ink on the
+            // bright campus map; its glass on its shells; the glint on the glass.
             for back in [t.background, t.background_low, t.streets.land] {
-                let c = r.body.contrast(back);
+                let c = match t.illustrated {
+                    Some(_) => r.body.contrast(back).max(r.edge.contrast(back)),
+                    None => r.body.contrast(back),
+                };
                 assert!(c >= 3.0, "{name}: the robot's body is {c:.2} : 1");
             }
             assert!(r.lens.contrast(r.eye) >= 3.0, "{name}: lens on eye");

@@ -49,7 +49,16 @@ mod tap;
 
 use std::{sync::Arc, time::Instant};
 
-use hud_app::paint::{self, ToColor};
+use hud_app::{
+    ground::{
+        car_arrow,
+        card::{Card as GroundCard, Frame},
+        fill_triangle, grass, on_the_page, path_line, screen,
+        streets::{self, Status as StreetStatus, StreetMap, Tile},
+        STREET_CREDIT,
+    },
+    paint::{self, ToColor},
+};
 use hud_core::{
     format,
     health::Health,
@@ -72,25 +81,16 @@ use map_core::{
     robot::{self as robot_marker, CarMarker},
     signs::{self as campus_signs, Sign},
     state::{MapState, Remaining},
-    stroke::{stroke, Pen},
     tap::Pin,
     trip::{time_left, Tone},
     view::{self, ScreenPoint, View, Viewport},
 };
+use panel_app::ui::Room;
 use raylib::prelude::*;
 
-use crate::{
-    card::{Card as GroundCard, Frame},
-    frost::Frost,
-    search::Search,
-    streets::{self, Status as StreetStatus, StreetMap, Tile},
-};
+use crate::{frost::Frost, search::Search};
 
 pub use tap::{Press, TapCard};
-
-/// What the street map's data needs said wherever it's shown (ODbL), and where the tiles
-/// were made.
-const STREET_CREDIT: &str = "© OpenStreetMap contributors · Protomaps";
 
 /// Fonts tried in order, as the HUD; raylib's own small pixel font if none is there.
 const FONT_FILES: [&str; 4] = [
@@ -122,7 +122,7 @@ const PANEL_W: f32 = 400.0;
 /// arrow, so it never vanishes.
 const CAR_TO_SCALE_PX: f32 = 34.0;
 /// The little robot is never drawn shorter than this many pixels (at the reference size).
-const ROBOT_MIN_PX: f32 = 40.0;
+const ROBOT_MIN_PX: f32 = 58.0;
 /// The KEYS card's height, and the HARDWARE PAGE button's, at the reference size.
 const KEYS_H: f32 = 96.0;
 const HARDWARE_H: f32 = 56.0;
@@ -268,6 +268,21 @@ impl Layout {
         self.u.into()
     }
 
+    /// The little robot's room on the map (the easter egg): the bottom edge between the
+    /// scale and the street map's credit.
+    pub fn robot_room(&self) -> Room {
+        let u = self.u;
+        let bottom = (self.map.y + self.map.height) as f32;
+        let (left, right) = (270.0 * u, self.map.width as f32 - 370.0 * u);
+        let strip = |h: f32| {
+            (right - left > 2.0 * h).then(|| Rectangle::new(left, bottom - h, right - left, h))
+        };
+        Room {
+            lane: strip(84.0 * u),
+            corner: strip(110.0 * u),
+        }
+    }
+
     /// The 2D and 2.5D buttons, top left of the map.
     pub fn tilt_buttons(&self) -> [Rectangle; 2] {
         let u = self.u;
@@ -334,6 +349,14 @@ impl Ui {
             odometer: Odometer::default(),
             hardware,
         }
+    }
+
+    /// The car's arrow becomes the little robot, or the arrow again.
+    pub fn toggle_marker(&mut self) {
+        self.marker = match self.marker {
+            CarMarker::Outline => CarMarker::Robot,
+            CarMarker::Robot => CarMarker::Outline,
+        };
     }
 
     /// The car is at `pose` this frame: turns the little robot's treads.
@@ -583,7 +606,7 @@ impl Ui {
         signs: &[Sign],
     ) {
         let Frame { look, view, vp, .. } = frame;
-        grass(p, look, vp);
+        grass(p.d, look, vp);
         card.ground(p.d, frame, tiles);
         self.walls(p, state, view, vp, true);
         signs::one_way_arrows(p, look, campus, view, vp);
@@ -637,7 +660,7 @@ impl Ui {
         if let Some(c) = &state.car {
             let fresh = state.health(Topic::Odom, now).is_ok();
             match self.marker {
-                CarMarker::Outline => car_arrow(p, look, view, vp, car, c.pose, fresh),
+                CarMarker::Outline => car_arrow(p.d, look, (view, vp), car, c.pose, fresh, p.u),
                 CarMarker::Robot => robot(p, view, vp, car, c.pose, fresh, self.odometer.travelled),
             }
         }
@@ -776,48 +799,6 @@ impl Ui {
             }
         }
     }
-}
-
-/// From here on, drawing is in map metres, x east and y north: for shapes whose triangles
-/// may wind either way.
-pub fn on_the_ground(d: &mut impl RaylibDraw, view: &View, vp: &Viewport) {
-    let _ = &d;
-    multiply(view.axes(vp), 1.0);
-}
-
-/// The same with y south, as a page: for raylib's own shapes and pictures, which must
-/// not be mirrored.
-fn on_the_page(d: &mut impl RaylibDraw, view: &View, vp: &Viewport) {
-    let _ = &d;
-    multiply(view.axes(vp), -1.0);
-}
-
-/// Puts a view's axes on raylib's matrix stack. Between a push and its pop.
-fn multiply([east, north, _, zero]: [ScreenPoint; 4], up: f64) {
-    let (e, n, z) = (
-        [east.x as f32, east.y as f32],
-        [(north.x * up) as f32, (north.y * up) as f32],
-        [zero.x as f32, zero.y as f32],
-    );
-    let by_columns: [f32; 16] = [
-        e[0], e[1], 0.0, 0.0, // x
-        n[0], n[1], 0.0, 0.0, // y
-        0.0, 0.0, 1.0, 0.0, // z
-        z[0], z[1], 0.0, 1.0, // the move
-    ];
-    // SAFETY: rlgl reads 16 floats from the pointer, which an array of 16 has; on the
-    // main thread, inside a frame (the callers hold the drawing handle).
-    unsafe { raylib::ffi::rlMultMatrixf(by_columns.as_ptr()) };
-}
-
-/// The illustrated map's ground: grass, a little deeper towards the corners.
-fn grass(p: &mut Painter<impl RaylibDraw>, look: &Illustrated, vp: &Viewport) {
-    let all = Rectangle::new(vp.x as f32, vp.y as f32, vp.width as f32, vp.height as f32);
-    p.d.draw_rectangle_rec(all, look.grass_far.rl());
-    let c = vp.centre();
-    let reach = vp.width.max(vp.height) as f32 * 0.9;
-    let far = look.grass_far.alpha(0).rl();
-    p.d.draw_circle_gradient(c.x as i32, c.y as i32, reach, look.grass.rl(), far);
 }
 
 /// The route on the screen: what is driven, what is ahead.
@@ -985,56 +966,6 @@ fn destination_pin(p: &mut Painter<impl RaylibDraw>, look: &Illustrated, at: Vec
     p.d.draw_circle_v(head, 6.5 * u, white);
 }
 
-/// The car: the red arrow with a dark outline, over everything, pointing the way it is
-/// heading on the ground. Grey when its position is old.
-fn car_arrow(
-    p: &mut Painter<impl RaylibDraw>,
-    look: &Illustrated,
-    view: &View,
-    vp: &Viewport,
-    shape: &CarShape,
-    pose: map_core::geom::Pose,
-    fresh: bool,
-) {
-    let body = if fresh { look.car } else { look.driven };
-    let centre = screen(view, shape.centre(pose), vp);
-    let way = view
-        .tilt
-        .project(Point::new(pose.yaw.cos(), pose.yaw.sin()));
-    let way = Vector2::new(way.x as f32, way.y as f32).normalize();
-    let side = Vector2::new(-way.y, way.x);
-    // Bigger close in, and never smaller than the car itself.
-    let k = view.scale.0 as f32;
-    let z = (0.85 + 0.2 * k).clamp(1.15, 1.75) * p.u;
-    let z = z.max(shape.length as f32 * k / 30.0);
-    let at = |x: f32, y: f32| centre + way * (x * z) + side * (y * z);
-    let (tip, right, notch, left) = (
-        at(18.0, 0.0),
-        at(-12.0, 12.0),
-        at(-6.0, 0.0),
-        at(-12.0, -12.0),
-    );
-    fill_triangle(p, [tip, left, notch], body);
-    fill_triangle(p, [tip, notch, right], body);
-    // Round and round once more, so the join at the tip is as clean as the others.
-    path_line(
-        p.d,
-        &[tip, right, notch, left, tip, right],
-        2.2 * z,
-        look.car_edge,
-    );
-}
-
-/// A path on the screen, `px` wide, with round bends and ends (map-core's `stroke`).
-fn path_line(d: &mut impl RaylibDraw, points: &[Vector2], px: f32, colour: Rgba) {
-    // `stroke` thinks y goes up; the screen's goes down.
-    let points: Vec<[f32; 2]> = points.iter().map(|p| [p.x, -p.y]).collect();
-    d.rl_draw(DrawMode::Triangles, |v| {
-        v.color4ub(colour.rl());
-        stroke(&points, Pen::new(px, 1.0), |p| v.vertex2f(p[0], -p[1]));
-    });
-}
-
 /// 2D and 2.5D, the one in use filled.
 fn tilt_buttons(p: &mut Painter<impl RaylibDraw>, [flat, raised]: [Rectangle; 2], is_raised: bool) {
     let (u, t) = (p.u, p.t);
@@ -1076,11 +1007,6 @@ fn map_overlays(p: &mut Painter<impl RaylibDraw>, state: &MapState, view: &View,
             p.chip(vp.x as f32 + 14.0 * p.u, y, why, t.warn);
         }
     }
-}
-
-fn screen(view: &View, p: Point, vp: &Viewport) -> Vector2 {
-    let s = view.to_screen(p, vp);
-    Vector2::new(s.x as f32, s.y as f32)
 }
 
 /// Thin lines every round number of metres, over the map only.
@@ -1571,7 +1497,7 @@ fn car_marker(
             p.d.draw_circle_v(o[i], 1.25 * p.u, edge.rl());
         }
         let a = shape.arrow(pose).map(at);
-        fill_triangle(p, a, edge);
+        fill_triangle(p.d, a, edge);
     } else {
         // A fixed arrow, a compass needle's shape, at the car's middle.
         let (s, c) = (pose.yaw as f32).sin_cos();
@@ -1582,8 +1508,8 @@ fn car_marker(
             let notch = centre - fwd * (r * 0.4);
             let back_l = centre - fwd * (r * 0.85) + left * (r * 0.8);
             let back_r = centre - fwd * (r * 0.85) - left * (r * 0.8);
-            fill_triangle(p, [tip, back_l, notch], colour);
-            fill_triangle(p, [tip, notch, back_r], colour);
+            fill_triangle(p.d, [tip, back_l, notch], colour);
+            fill_triangle(p.d, [tip, notch, back_r], colour);
         }
     }
 }
@@ -1619,7 +1545,7 @@ fn robot(
             Form::Polygon(points) => {
                 let pts: Vec<Vector2> = points.iter().map(|&q| at(q)).collect();
                 for i in 1..pts.len().saturating_sub(1) {
-                    fill_triangle(p, [pts[0], pts[i], pts[i + 1]], colour);
+                    fill_triangle(p.d, [pts[0], pts[i], pts[i + 1]], colour);
                 }
                 for (i, &a) in pts.iter().enumerate() {
                     let b = pts[(i + 1) % pts.len()];
@@ -1635,16 +1561,9 @@ fn robot(
     }
 }
 
-/// raylib fills a triangle only when its corners go one way round; draw both ways.
-fn fill_triangle(p: &mut Painter<impl RaylibDraw>, [a, b, c]: [Vector2; 3], colour: Rgba) {
-    let colour = colour.rl();
-    p.d.draw_triangle(a, b, c, colour);
-    p.d.draw_triangle(a, c, b, colour);
-}
-
 fn fill_quad(p: &mut Painter<impl RaylibDraw>, [a, b, c, d]: [Vector2; 4], colour: Rgba) {
-    fill_triangle(p, [a, b, c], colour);
-    fill_triangle(p, [a, c, d], colour);
+    fill_triangle(p.d, [a, b, c], colour);
+    fill_triangle(p.d, [a, c, d], colour);
 }
 
 /// Which way north is on the screen: a small arrow and an N, top right.
@@ -1662,7 +1581,7 @@ fn north(p: &mut Painter<impl RaylibDraw>, view: &View, x: f32, y: f32) {
         base - side * (6.0 * p.u),
         base + side * (6.0 * p.u),
     ];
-    fill_triangle(p, arrow, t.text);
+    fill_triangle(p.d, arrow, t.text);
     let letter = middle - up * (5.0 * p.u);
     p.centred(letter.x, letter.y - 9.0 * p.u, 18.0, "N", t.text);
 }

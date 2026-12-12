@@ -27,6 +27,9 @@ maps: the folder of maps (~/aav/maps, each map a folder with chunks/), off by de
 (empty): /api/maps and /maps/, the chunks streamed round the camera (the screens in the
 browser, step 3); the views use it when it answers, else views_assets as before.
 
+ladder: the Tests tab, off by default (empty): the repository's folder, for the test
+ladder's results (tools/ladder.py). Read only here: no launch file can turn its Run on.
+
 tls_cert, tls_key: the team certificate (pixi run tls), off by default (empty): HTTPS on
 tls_port (8781) beside the plain HTTP, where browsers give the Views tab WebGPU (the
 pretty sky); over plain HTTP from another computer they get WebGL2. host: names the page
@@ -70,6 +73,9 @@ def web_node(context):
             arguments += ['--views-assets', os.path.expanduser(arg('views_assets'))]
         if arg('maps'):
             arguments += ['--maps', os.path.expanduser(arg('maps'))]
+    if arg('ladder'):
+        # Read only, always: --ladder-run is for a laptop (pixi run tests-page).
+        arguments += ['--ladder', os.path.expanduser(arg('ladder'))]
     if arg('tls_cert') or arg('tls_key'):
         arguments += ['--tls-cert', os.path.expanduser(arg('tls_cert')),
                       '--tls-key', os.path.expanduser(arg('tls_key')),
@@ -119,6 +125,9 @@ def generate_launch_description():
         DeclareLaunchArgument('maps', default_value='',
                               description='The folder of maps (each with chunks/), streamed '
                                           'chunk by chunk to the Views tab. Empty: none'),
+        DeclareLaunchArgument('ladder', default_value='',
+                              description="The Tests tab, read only: the repository's folder, "
+                                          'whose tools/ladder.py gives the results. Empty: off'),
         DeclareLaunchArgument('tls_cert', default_value='',
                               description="HTTPS: the team certificate (PEM, pixi run tls's "
                                           '~/.config/aav/tls/aav.pem). Empty: plain HTTP only'),

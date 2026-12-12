@@ -12,6 +12,11 @@ lists them. On the car, tools/car_screen.sh starts it at boot (docs/car-screens.
 Topic names: config/hud.yaml, the one place they're written. It needs a screen: on a
 computer without one, it fails.
 
+hud_face: campus (the campus round the car, what it does and why) or classic (the gauge,
+the camera, the topics); empty: hud.yaml's, campus since 10 Dec. hud_theme: its colours;
+empty: hud.yaml's (the campus face is light unless hud_theme:=campus_dark). streets: the
+campus face's street map (PMTiles); empty: config/map.yaml's. docs/hud.md.
+
 max_speed (m/s): where the speed gauge's redline starts. By default ego's own forward
 cap, read from aav_ego's config/ego.yaml (hud.yaml's 1.0 if aav_ego isn't installed);
 `max_speed:=0.3` for a drive with ego capped lower.
@@ -48,11 +53,18 @@ def hud_node(context):
     monitor = LaunchConfiguration('monitor').perform(context).strip()
     if monitor:
         arguments += ['--monitor', monitor]
+    streets = LaunchConfiguration('streets').perform(context).strip()
+    if streets:
+        arguments += ['--streets', streets]
     overrides = {}
     asked = LaunchConfiguration('max_speed').perform(context).strip()
     max_speed = float(asked) if asked else ego_max_speed()
     if max_speed is not None:
         overrides['max_speed'] = max_speed
+    for setting in ('face', 'theme'):
+        value = LaunchConfiguration(f'hud_{setting}').perform(context).strip()
+        if value:
+            overrides[setting] = value
     return [Node(
         package='aav_hud',
         executable='hud',
@@ -76,5 +88,13 @@ def generate_launch_description():
         DeclareLaunchArgument('max_speed', default_value='',
                               description="m/s: the gauge's redline; empty: ego.yaml's "
                                           'max_speed'),
+        DeclareLaunchArgument('hud_face', default_value='',
+                              description="campus or classic (the gauge); empty: hud.yaml's"),
+        DeclareLaunchArgument('hud_theme', default_value='',
+                              description='The colours (the campus face: campus or '
+                                          "campus_dark); empty: hud.yaml's"),
+        DeclareLaunchArgument('streets', default_value='',
+                              description="The campus face's street map (PMTiles); empty: "
+                                          "map.yaml's"),
         OpaqueFunction(function=hud_node),
     ])

@@ -13,8 +13,10 @@
 #   bin/pixi-unpack, bin/pixi       their linux-aarch64 programs, pinned and checksummed
 #   rust-crates.tar.gz              every crate our Rust packages use (cargo vendor)
 #   models/                         the YOLO model files in models/, if any
-#   maps/                           the map window's street map and place database, if
-#                                   downloaded (pixi run get street-map, get places)
+#   maps/                           what the HUD and the map window draw, if made here: the
+#                                   street map, the places, the campus's roads and its lots
+#                                   (pixi run get street-map, get places, get carla-osm;
+#                                   pixi run campus)
 #   car_install.sh, car_setup.sh, README.md, KIT.txt, SHA256SUMS
 #
 # Downloads are cached in vendor/car-kit-cache, so a second run is quick.
@@ -108,24 +110,34 @@ step "Models"
 n=0
 for m in models/*; do
   case "$m" in
-    models/README.md|models/CLAUDE.md|*.mlpackage) continue ;;   # Core ML is a Mac's; the Orin makes TensorRT
+    # Core ML's models and compiled caches are a Mac's; the Orin makes TensorRT's.
+    models/README.md|models/CLAUDE.md|*.mlpackage|*.cache|models/lane-data) continue ;;
   esac
   [[ -e "$m" ]] || continue
   mkdir -p "$OUT/models"
-  cp -R "$m" "$OUT/models/"
+  # A trial's folder (diffusion): its models, not what trained them (4 GB on 10 Dec).
+  tar -cf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
+    | tar -xf - -C "$OUT"
   echo "  $m"
   n=$((n + 1))
 done
 [[ $n -gt 0 ]] || echo "  none in models/ (pixi run get models downloads the stock one)"
 
-step "The map window's offline files (docs/car-screens.md)"
-for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db; do
+step "The HUD's and the map window's offline files (docs/car-screens.md)"
+for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db \
+         maps/campus/lanes.yaml maps/campus/place.yaml maps/carla/carleton.osm; do
   if [[ -f "$m" ]]; then
     mkdir -p "$OUT/$(dirname "$m")"
     cp "$m" "$OUT/$m"
     echo "  $m"
   else
-    echo "  no $m (pixi run get street-map, pixi run get places): the map works without it"
+    case "$m" in
+      maps/streets/*) how="pixi run get street-map" ;;
+      maps/places/*) how="pixi run get places" ;;
+      maps/campus/*) how="pixi run campus" ;;
+      *) how="pixi run get carla-osm" ;;
+    esac
+    echo "  NOTE: no $m ($how): the screens start without it, and show less"
   fi
 done
 

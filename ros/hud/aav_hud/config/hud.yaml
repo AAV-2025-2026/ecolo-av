@@ -21,6 +21,13 @@ hud:
     things_topic: /world/things                           # aav_interfaces/msg/Things, odom: the things near the car, named by the camera (aav_things_rs), drawn in AHEAD
     odom_topic: /localization/odom/local                  # nav_msgs/msg/Odometry, odom: the car's pose, to place the things in AHEAD
     heartbeat_topic: /hud/heartbeat                       # std_msgs/msg/UInt64: published, 10 Hz while the screen draws (frames drawn)
+    # What only the campus face listens to (face: campus):
+    mux_state_topic: /control/command_mux/state           # diagnostic_msgs/msg/DiagnosticStatus: who drives, and the locks (aav_mux_state)
+    map_pose_topic: /localization/odom/global             # nav_msgs/msg/Odometry, map: where the car is on the campus
+    plan_topic: /plan                                     # nav_msgs/msg/Path, map: the line past the trace's end, and the way left to the goal
+    goal_topic: /goal_pose                                # geometry_msgs/msg/PoseStamped, map: the goal someone sent
+    behaviour_topic: /drivers/nav/behaviour/state         # diagnostic_msgs/msg/DiagnosticStatus: slowing, waiting, and why (behaviour:=true)
     stale_after: 1.0                                      # s: a topic this quiet shows STALE
     max_speed: 1.0                                        # m/s: ego's forward cap (aav_ego config/ego.yaml); the gauge's redline starts here. hud.launch.py copies ego.yaml's
-    theme: initial_d                                      # the colours: initial_d (black, white, Carleton red; the arcade gauge), mocha (dark, night), latte (light, day)
+    theme: initial_d                                      # the colours: initial_d (black, white, Carleton red; the arcade gauge), mocha (dark, night), latte (light, day) are the classic face's; the campus face: campus (light; also for any of those three) or campus_dark
+    face: campus                                          # campus (the campus round the car, what it does and why; the default since 10 Dec, Ben: docs/hud.md) or classic (the gauge, the camera, the topics)

@@ -58,8 +58,9 @@ The developer window live, 14 Nov: our stack (`stack:=ours`) driving the road wo
 | `AAV_HUD_MONITOR` | `HDMI-2` | the HUD's monitor: its name exactly, or its number (`0` = the first). Empty: the HUD doesn't start |
 | `AAV_MAP_MONITOR` | `HDMI-1` | the map's monitor, the same way |
 | `AAV_ROS_DOMAIN_ID` | `42` | our ROS network: the car's stack is on 42, never 0 or 10 (the 2025-26 team's) |
-| `AAV_STREET_MAP` | `/home/aavui/aav-jazzy/aav/maps/streets/ottawa.pmtiles` | the street map, a full path. Empty: `config/map.yaml`'s |
+| `AAV_STREET_MAP` | `/home/aavui/aav-jazzy/aav/maps/streets/ottawa.pmtiles` | the street map, for both screens, a full path. Empty: `config/map.yaml`'s |
 | `AAV_PLACES` | `/home/aavui/aav-jazzy/aav/maps/places/ottawa.db` | the place search's database, a full path |
+| `AAV_HUD_FACE` | `classic` | the HUD's face: `campus` (the bright map, the default since 10 Dec) or `classic` (the gauge). Empty or missing: the default |
 
 - One `KEY=value` a line. Nothing is expanded: no `~`, no `$HOME`.
 - A wrong or empty setting stops that screen with exit code 78, and the journal says what's
@@ -113,8 +114,15 @@ Already installed? Just the screens: `bash ~/aav-jazzy/aav/tools/car_screens_ins
 - **Boot to the desktop with no password** (auto-login) is a system setting, and needs an
   admin: on Ubuntu, Settings → Users → Automatic Login (or `/etc/gdm3/custom.conf`). Ask
   the team first: the 2025-26 setup may already do it.
-- The kit copies the map's two files (`maps/`) when they were downloaded on the Mac
-  before `pixi run car-kit`.
+- **The maps come with the kit**, if they are on the Mac when you run `pixi run car-kit`.
+  `pixi run car-day-check` says which are missing. A newer kit updates them.
+
+| File in `maps/` | Made by | Without it |
+|---|---|---|
+| `streets/ottawa.pmtiles` | `pixi run get street-map` | grass only |
+| `campus/lanes.yaml`, `campus/place.yaml` | `pixi run campus` | the street map's own roads, not at their real width |
+| `carla/carleton.osm` | `pixi run get carla-osm` | no parking lots, fewer real building heights |
+| `places/ottawa.db` | `pixi run get places` | no place search |
 
 ## Day to day
 
@@ -125,7 +133,8 @@ Already installed? Just the screens: `bash ~/aav-jazzy/aav/tools/car_screens_ins
 | Stop them until the next boot | `systemctl --user stop aav-hud aav-map` |
 | Never start them | `bash ~/aav-jazzy/aav/tools/car_screens_install.sh uninstall` (keeps `screens.env`) |
 | Try one by hand | `~/aav-jazzy/aav.sh ros2 launch aav_hud map.launch.py fullscreen:=true monitor:=HDMI-1` |
-| Light colours for a sunny day | `theme: latte` in `ros/hud/aav_hud/config/hud.yaml`, `map.yaml`, `debug_hud.yaml` and `hw_panel.yaml`, then restart them ([Themes](hud.md#themes-the-screens-colours)); `initial_d` (black, white, Carleton red) is every screen's default, `mocha` the soft dark one |
+| **The old HUD back** (the new one gives trouble) | `AAV_HUD_FACE=classic` in `~/.config/aav/screens.env`, then `systemctl --user restart aav-hud`. Navigation holds while the HUD is away: `pixi run clear watchdog` after |
+| Light colours for a sunny day | the HUD and the map are light already. The others, and the classic HUD: `theme: latte` in `ros/hud/aav_hud/config/hud.yaml`, `map.yaml`, `debug_hud.yaml` and `hw_panel.yaml`, then restart them ([Themes](hud.md#themes-the-screens-colours)); `initial_d` (black, white, Carleton red) is the other screens' default, `mocha` the soft dark one |
 
 > **No HUD, no navigation.** The HUD sends a [heartbeat](hud.md#the-heartbeat). On the car,
 > the sensor watchdog stops navigation and the AI slot while it's missing: stopping `aav-hud`

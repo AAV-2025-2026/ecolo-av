@@ -162,11 +162,20 @@ def check_build(root):
                       newest_tracked(root, 'ros'))
 
 
-def kit_line(kit_txt, head, lock_hash, kit_models):
+# What the dash's two screens draw, and the command that makes each (tools/car_kit.sh).
+KIT_MAPS = {'streets/ottawa.pmtiles': 'pixi run get street-map',
+            'places/ottawa.db': 'pixi run get places',
+            'campus/lanes.yaml': 'pixi run campus',
+            'campus/place.yaml': 'pixi run campus',
+            'carla/carleton.osm': 'pixi run get carla-osm'}
+
+
+def kit_line(kit_txt, head, lock_hash, kit_models, kit_maps=tuple(KIT_MAPS)):
     """
     Say whether car-kit/ (pixi run car-kit) was made from this commit and pixi.lock.
 
     kit_txt: car-kit/KIT.txt as text, or None. kit_models: file names in car-kit/models.
+    kit_maps: which of KIT_MAPS are in car-kit/maps.
     """
     if kit_txt is None:
         return Line('MISSING', 'car kit', 'no car-kit/', 'pixi run car-kit')
@@ -182,6 +191,9 @@ def kit_line(kit_txt, head, lock_hash, kit_models):
         problems.append('pixi.lock changed since: its environment is old too')
     if 'rf-detr-nano.pth' not in kit_models:
         problems.append('no RF-DETR model in it (pixi run get models first)')
+    for name, how in KIT_MAPS.items():
+        if name not in kit_maps:
+            problems.append(f'no {name} for the HUD and the map ({how} first)')
     if problems:
         return Line('MISSING', 'car kit', f'made {when}; ' + '; '.join(problems),
                     'pixi run car-kit')
@@ -194,7 +206,8 @@ def check_kit(root):
     head = git(root, 'rev-parse', 'HEAD') or '?'
     lock = hashlib.sha256((root / 'pixi.lock').read_bytes()).hexdigest()[:12]
     models = [p.name for p in (kit / 'models').glob('*')] if (kit / 'models').is_dir() else []
-    return kit_line(txt.read_text() if txt.is_file() else None, head, lock, models)
+    maps = [name for name in KIT_MAPS if (kit / 'maps' / name).is_file()]
+    return kit_line(txt.read_text() if txt.is_file() else None, head, lock, models, maps)
 
 
 def stick_line(local_kit, sticks):

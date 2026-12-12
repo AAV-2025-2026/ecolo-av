@@ -41,7 +41,7 @@
 //! `height=2` (the demo orbit that high, not 45 m), `at=X,Y,DEG` (a still camera there,
 //! 1.6 m up, looking DEG from east), `season=christmas|none|auto`, `bumps`
 //! (fetch the normal maps too), `grass=off`; the MAP view's `map=2.5d`, `map-up=car` and
-//! `car=X,Y,DEG` (a pretend car while none is heard; `map`); `fly=X0,Y0,X1,Y1[,SPEED[,HEIGHT]]`
+//! `car=X,Y,DEG` (a pretend car while none is heard; `map`), `map-theme=campus_dark`; `fly=X0,Y0,X1,Y1[,SPEED[,HEIGHT]]`
 //! (no car heard: the camera flies that line, 30 m/s and 40 m up by default, looking along it,
 //! after `fly-wait=S` seconds; the chunks stream round it: the screens in the browser, step 3).
 //!
@@ -50,6 +50,7 @@
 
 mod assets;
 mod camera;
+mod campus;
 mod car_lights;
 mod cubes;
 mod lamps;
@@ -73,6 +74,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use world_view::{
+    campus_map::{self, CampusMap},
     lanes::LaneLook,
     panel::Panel,
     view::{ChunkGrid, Link, Source, ViewFeed, ViewModel},
@@ -88,6 +90,8 @@ const SHARED: usize = 2;
 const CUBES: usize = 3;
 /// The lidar's raw points: only with key I (Ben: "No need for lidar rings").
 const LIDAR: usize = 4;
+/// The campus map's own (`campus`): the map camera sees it, or [`MAP`] and [`SHARED`].
+const CAMPUS: usize = 5;
 /// The world view's share of the canvas's width.
 const WORLD_SHARE: f32 = 0.62;
 /// The map view's height, metres.
@@ -279,6 +283,10 @@ fn main() {
             model.panel = panel;
             // Ask aav_web for its maps first (--maps): answered, the chunks stream.
             model.source = Source::Asking;
+            // The MAP view as the dash's bright campus map (TODO 330), when aav_web has its
+            // street map; `#map-theme=campus_dark` at night, never by itself.
+            let theme = overlay::page_value("map-theme");
+            model.campus_map = CampusMap::asking(campus_map::colours(theme.as_deref()));
             model
         }))
         .init_resource::<Drawn>()
@@ -321,7 +329,7 @@ fn main() {
             .add_systems(bevy_egui::EguiPrimaryContextPass, attach_panel);
     }
     if panel.draws_map() {
-        app.add_plugins(map::MapPlugin);
+        app.add_plugins((map::MapPlugin, campus::CampusPlugin));
     }
     // A window held to fewer frames (the map: 30), or `#fps=N` for any: the page's
     // instances share its one main thread.
@@ -1331,8 +1339,22 @@ fn status(
     // The cars the views offer (the camera panel's Ride with), for the checks.
     let ids: Vec<String> = m.cars.iter().map(|c| format!("\"{}\"", c.id)).collect();
     set_page("aavCars", &format!("[{}]", ids.join(",")));
+    // The map's own word, before the link so a small window shows it: how much of the
+    // campus map is in, or why it is the plain one.
+    let map = panel
+        .0
+        .draws_map()
+        .then(|| m.campus_map.words())
+        .flatten()
+        .unwrap_or_default();
+    set_page("aavMap", &map);
+    let said = if map.is_empty() {
+        map
+    } else {
+        format!(" · {map}")
+    };
     let line = format!(
-        "{}{} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{attached}{streamed}{}{}",
+        "{}{}{said} · {link} · {} frames · {car} · {} cubes · {} things · {} chunks · {} shapes{attached}{streamed}{}{}",
         match panel.0 {
             Panel::All => String::new(),
             p => format!("{} · ", p.word().to_uppercase()),
@@ -1353,10 +1375,14 @@ fn status(
         } else {
             String::new()
         },
-        m.errors.last().map_or(String::new(), |e| format!(
-            " · {} file(s) not read: {e}",
-            m.errors.len()
-        )),
+        m.errors
+            .iter()
+            .chain(&m.campus_map.errors)
+            .next_back()
+            .map_or(String::new(), |e| format!(
+                " · {} file(s) not read: {e}",
+                m.errors.len() + m.campus_map.errors.len()
+            )),
     );
     show_status(&line);
 }

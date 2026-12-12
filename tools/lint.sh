@@ -14,5 +14,12 @@ OURS=(ros/bringup/aav_bringup ros/bringup/aav_description ros/bringup/aav_run_in
       ros/perception/aav_voxels_rs/test ros/perception/aav_lidar_rs ros/perception/aav_things_rs
       ros/perception/aav_lane_finder_rs ros/perception/aav_lane_finder_learned
       ros/sources/aav_camera_stream_rs)
-ament_flake8 "${OURS[@]}"
-ament_pep257 "${OURS[@]}"
+# Only the files git knows (and new ones it would): walking the folders meant 150,000 of
+# Cargo's build files too, 10 minutes on a Mac (10 Dec).
+files=()
+while IFS= read -r file; do
+  [ -f "$file" ] && files+=("$file")
+done < <(git ls-files --cached --others --exclude-standard -- "${OURS[@]}" | grep '\.py$' | sort -u)
+[ ${#files[@]} -gt 100 ] || { echo "lint: only ${#files[@]} Python files found" >&2; exit 1; }
+ament_flake8 "${files[@]}"
+ament_pep257 "${files[@]}"

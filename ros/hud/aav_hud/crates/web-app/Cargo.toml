@@ -37,10 +37,15 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
+# The Tests tab (--ladder): the test ladder's types, its Run rules and its tool as a child.
+# No Bevy, no egui, no ROS.
+ladder-core = { path = "../../../aav_dev_window/crates/ladder-core" }
 # No raylib: the Orin runs no graphics.
 panel-core = { path = "../panel-core" }
 panel-feed = { path = "../panel-feed", default-features = false }
 hud-core = { path = "../hud-core" }
+# --maps: the campus's parking lots cut out of OpenStreetMap's export (streets.rs). No SQLite.
+map-core = { path = "../map-core", default-features = false }
 # The car picker (--domains; the screens in the browser, step 2): the world sim's registry and
 # guard (no ROS), and with ROS a watch-only context per other domain from its plan.
 world-core = { path = "../../../aav_world/crates/world-core" }

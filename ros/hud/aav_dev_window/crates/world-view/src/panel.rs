@@ -6,7 +6,7 @@
 //! |---|---|---|---|
 //! | [`Panel::World`] | the campus, the cars, the plan, the sky, the things | `scene`; `cells` (never drawn: the things' test, as DEBUG's, 6 Dec) | `campus.sdf` and what it names, `lanes.yaml` (the paint) |
 //! | [`Panel::Debug`] | the map's cells (blue cubes), the road, the lanes, what moves | `cells`, `lanes` | `lanes.yaml` (the paint, the lane centres) |
-//! | [`Panel::Map`] | the coarse map, the lanes, the buildings, the cars | `coarse`, `objects`, `lanes` | none |
+//! | [`Panel::Map`] | the campus map (`campus_map`), the cars | none; without a street map `coarse`, `objects`, `lanes` | `/api/streets`'s, `lanes.yaml`, `place.yaml` |
 //! | [`Panel::All`] | the three on one canvas (today's) | every one the views draw | every one |
 
 use std::{collections::BTreeSet, fmt};

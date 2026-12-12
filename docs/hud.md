@@ -52,7 +52,10 @@ a second program. Each opens full screen on its own monitor at boot:
 
 `ros/hud/aav_hud`: one window, which is also the ROS node `hud`.
 
-![The driving screen in Initial D, with pretend data (--demo)](img/hud-initial-d.png)
+It has two faces. **[The campus face](#the-campus-face) is what opens** (since 10 Dec). This
+section is the **classic** one, the gauge: `hud_face:=classic`.
+
+![The classic face in Initial D, with pretend data](img/hud-initial-d.png)
 
 | Panel | Shows |
 |---|---|
@@ -91,7 +94,7 @@ HUD and on the developer window.
 | coloured boxes, PERSON 3 | with `things:=true`: each thing near the car, its box in its kind's colour (person yellow, car blue, stop sign red, other names green, unknown orange, grey unseen now); a named one has its name over it (TODO 192) | `/world/things`, placed with `/localization/odom/local` |
 | STOP SIGN 12 m (top right) | the nearest two named things ahead past the 6 m drawing, within 30 m | the same |
 
-The road line, on Ben's Mac (14 Nov, `pixi run hud --demo`): "ROAD 1.0 m/s, GOAL IN 3.2 m" under STOPS IN and ON PLAN:
+The road line, on Ben's Mac (14 Nov, `pixi run hud --demo --face classic`): "ROAD 1.0 m/s, GOAL IN 3.2 m" under STOPS IN and ON PLAN:
 
 ![The HUD with the road ahead's line, bottom right, pretend data](img/hud-road.png)
 
@@ -138,7 +141,7 @@ one colour:
 |---|---|
 | ![STOP](img/hud-gate-stop.png) | ![AUTO STOP](img/hud-gate-autostop.png) |
 
-Taken with `pixi run hud --demo --screenshot FILE --screenshot-after 50` (STOP) and `37.5`
+Taken with `pixi run hud --demo --face classic --screenshot FILE --screenshot-after 50` (STOP) and `37.5`
 (AUTO STOP): the demo goes round GO, WAIT, AUTO STOP and STOP every minute.
 
 
@@ -177,7 +180,58 @@ The one main reason, the first that applies:
   `/safety/output_mux/state` and `/safety/sensor_watchdog/state`. A line it doesn't
   know shows as it is, never as GO.
 - The camera's red watchdog banner stays: it has every input's detail.
-- `--demo` walks through GO, WAIT, AUTO STOP (the GPS silent) and STOP (a SIM camera).
+- `--demo --face classic` walks through GO, WAIT, AUTO STOP (the GPS silent) and STOP (a SIM camera).
+
+### The campus face
+
+**The HUD's default face since 10 Dec** (Ben). The gauge above is still there:
+`hud_face:=classic`, or `AAV_HUD_FACE=classic` [on the car](car-screens.md#day-to-day).
+
+![The campus face slowing for a person, pretend data](img/hud-campus.png)
+
+| Run | |
+|---|---|
+| `pixi run hud` | live; `hud_theme:=campus_dark` for the dark one (it never goes dark by itself) |
+| `pixi run hud hud_face:=classic` | the gauge |
+| `pixi run hud --demo` | pretend data; `--scene drive`, `person`, `estop` or `silent` for one scene; `--theme campus_dark` |
+
+It needs the map window's street map (`pixi run get street-map`; `streets:=FILE`). Without it:
+grass, and everything else as usual. A graphics card that can't draw the solid buildings
+gets the flat map.
+
+> **Not tried on the car's Pi or its touchscreen yet** (10 Dec).
+>
+> **On the real car, green needs `behaviour:=true`** (`car.launch.py`, off by default, not
+> tried on the car: [car day A13](car-day.md#a13-sim-only-so-far), row 3b). Without it the
+> panel stays grey while the navigator drives: "the road ahead: never heard". RC and
+> joystick driving show white, as they should.
+
+**What the car is doing:** one look for the panel and the line on the road.
+
+| Panel | Line | When |
+|---|---|---|
+| green **DRIVING**, road is clear | blue | the navigator drives, nothing ahead |
+| orange **SLOWING**, **STOPPED**, **WAITING**: person ahead, stop sign ahead... | orange, to a **red bar** where the bumper stops | the behaviour planner reacts, or a passing lock (stop sign, stop zone) holds |
+| red **E-STOP**, **STOP**, **AUTO STOP**, **LOCKED**, **FAULT** | grey | the car is held: the GO / STOP panel's rules, and every lock |
+| white **MANUAL**, **DRIVING** (a person: joystick), **REVERSING** | blue, the car's own 2 s | someone else drives |
+| grey **NO DATA**, **NOT ARMED**, **NOT READY**, **STANDING** | grey, or none | it can't or doesn't drive, or we don't know |
+
+**Green is earned.** It shows only when all of these are fresh and well: the car's status,
+the output mux, the watchdog, who drives and the locks, the position, ego's line, the
+behaviour planner. Anything silent or never heard says so in words.
+
+| Part | From | Without it |
+|---|---|---|
+| the line | `/ego/trace`, then `/plan` from its end, 25 m | no trace: no line |
+| the red bar, NEXT | `/ego/ahead` `road_m`, `road_why` (`behaviour:=true`) | no bar; NEXT says `--` |
+| why | `/drivers/nav/behaviour/state` (`behaviour:=true`) | grey: "the road ahead: never heard" |
+| the person, other named things | `/world/things` (`things:=true`) | nothing drawn |
+| GOING TO | `/plan`, `/goal_pose`; the name is the campus building or road by the goal | `--` |
+| the ground, the red arrow | `/localization/odom/global` | grass only; an old position: a grey arrow |
+| E-STOP | the same button as above: `/safety/estop` true, 5 times | |
+
+Not on this face: the camera, the topics list, the gap to the plan (AHEAD). The logic and
+its tests: `map-core` `face`. The ground is the map window's own (`hud_app::ground`).
 
 ### Run it
 
@@ -485,7 +539,7 @@ Where each thing comes from:
 |---|---|---|
 | Carleton's buildings: colour, storeys, windows | `tools/campus_buildings.yaml`, built in | |
 | Other buildings' heights | the street map's, else OpenStreetMap's storeys, else **two storeys** | |
-| Campus roads at their **real width**, and which are one way (orange) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
+| Campus roads at their **real width**, and which are one way (arrows) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
 | Parking lots | `maps/carla/carleton.osm` (`pixi run get carla-osm`; `campus_osm`) | no lots |
 | Everything else: grass, water, trees, the city's roads | the street map below | |
 
@@ -499,7 +553,7 @@ Frame rate (window, blur on, Ben's Mac, 10 Dec; before: the flat map of 8 Dec):
 | Before | 89 | 182 | 199 | 341 | 424 | 442 fps |
 | 2.5D, with the pins | 223 | 218 | 221 | 184 | 240 | 236 fps |
 
-Each tile goes to the graphics card once (`map-app/src/card.rs`, a small shader). If the card
+Each tile goes to the graphics card once (`hud-app/src/ground/card.rs`, a small shader). If the card
 refuses the shader, the window says so and draws the flat map. **Not yet run on the Pi.**
 
 `map --demo --demo-campus ring` drives round the campus; `tower` starts behind Dunton Tower.
@@ -570,9 +624,9 @@ campus streets that aren't really there: the streets only match the world on the
 | What to keep, load, forget | `map-core/src/tilecache.rs` (64 tiles; a parent tile stands in while one loads) |
 | Carleton's buildings, lots and lane map | `map-core/src/campus.rs` |
 | A tile as solids, roads and trees for the graphics card | `map-core/src/mesh.rs` |
-| Drawing them | `map-app/src/card.rs` |
+| Drawing them | `hud-app/src/ground/card.rs` |
 | Where the names go | `map-core/src/labels.rs`, `hide.rs` |
-| The loader thread; the flat map of the other themes | `map-app/src/streets.rs` (rlgl: one batch per colour) |
+| The loader thread; the flat map of the other themes | `hud-app/src/ground/streets.rs` (rlgl: one batch per colour) |
 
 - Order: the ground, the roads, the navigation map's walls, the route, the buildings and
   trees, the route again but faint, the names, the pin, the car.
@@ -592,7 +646,8 @@ The signs of Carleton's campus map, drawn by our code where our own data puts th
 |---|---|---|
 | Red pin, ME | a campus building, by Carleton's code. Tap it: its full name, and GO | `tools/campus_buildings.yaml`, placed on the street map's own outline of that building |
 | Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/carla/carleton.osm` |
-| White arrow on orange | a one-way road, pointing the way it is driven | the lane map |
+| Grey arrow on the road | a one-way road, pointing the way it is driven (the road is white as the others: Ben, 10 Dec) | the lane map |
+| White raven | a field the Ravens play on: MNP Park, and the soccer pitch by the Ice House. Our own raven, not the university's logo | `maps/carla/carleton.osm` |
 
 - Far out the pins thin out: the biggest buildings keep theirs, no two signs touch, and
   below 0.4 pixels a metre they are gone. Street names keep clear of them.
@@ -612,6 +667,24 @@ lane map was not changed):
 | The link from the University Drive circle up to Campus Avenue | one way, towards Campus Avenue | **two-way**, as OpenStreetMap says (ways 130298110, 130298111, 130331839) |
 
 Someone should look at both on the ground before the car drives there.
+
+### The web page's MAP
+
+The Views tab's MAP window (`aav_web`, any laptop's browser) draws this same map (10 Dec,
+TODO 330). It only shows: no tap to go, no search.
+
+![The web page's MAP, 2.5D: a virtual car on Campus Avenue, its route in blue](img/web-map-campus.png)
+
+| What | How |
+|---|---|
+| The shapes and colours | the car's own code (`map-core`, `hud-core`'s theme), as triangles in the browser |
+| 2D / 2.5D, north up / car up | the buttons, top left; `#map=2.5d`, `#map-up=car` |
+| A building in front of the car | see-through in a circle round it |
+| The other virtual cars | smaller arrows, each in its colour |
+| The route | blue with a **white** edge, as on the HUD's campus face (the map window's edge is navy) |
+| Dark | only when asked: `#map-theme=campus_dark` in the address |
+| The street map | `aav_web --maps DIR` serves `DIR/streets/ottawa.pmtiles` in parts, read only: the browser asks for the few tiles in view |
+| No street map on that computer | the plain map (grey squares, blocks), and the status line says what to download |
 
 ### Tap to go
 
@@ -766,7 +839,7 @@ debug screen and the hardware panel.
 
 | Theme | When | Picture |
 |---|---|---|
-| `campus` (**the map window's default**, 9 Dec) | the bright campus map, white panels, Carleton's red | ![The campus map](img/map-campus.png) |
+| `campus` (**the default of the map window**, 9 Dec, **and the HUD**, 10 Dec) | the bright campus map, white panels, Carleton's red | ![The campus map](img/map-campus.png) |
 | `campus_dark` | the same map at night, when you ask for it: `theme: campus_dark` in `config/map.yaml`. Never the default, and nothing switches to it by itself | ![The campus map at night](img/map-campus-dark.png) |
 | `initial_d` (**default**, the other screens) | the car, day or night: black, white and Carleton's red | the "Initial D" pictures above |
 | `mocha` | night, and glare in the cabin: dark and soft | the "Mocha" pictures above |
@@ -810,7 +883,7 @@ Only the localizers keep Catppuccin's colours (blue, green, orange, purple, yell
 a picture means the same in every theme. Corners come from `Style::corner`: soft in the
 glass themes, under a third as round in Initial D.
 
-The pictures (2 Nov; the Initial D ones again 15 Nov, with the faint car on all four, and the hardware panel's added; Ben's Mac, pretend data): `pixi run hud --demo --screenshot FILE`;
+The pictures (2 Nov; the Initial D ones again 15 Nov, with the faint car on all four, and the hardware panel's added; Ben's Mac, pretend data): `pixi run hud --demo --face classic --screenshot FILE`;
 `pixi run map --demo --zoom 2.5 --screenshot FILE`; `pixi run debug-hud --demo
 --screenshot FILE --after 8`; `pixi run hw-panel --demo --screenshot FILE --after 12`.
 
@@ -1364,7 +1437,7 @@ MacBook, 25 Nov, pretend data only. Not yet run against the real tool from this 
 
 ## The little robot (easter egg)
 
-A small robot hides in three of the screens: a boxy body on two tank treads, a neck,
+A small robot hides in three of the screens (and on the map, as the car): a boxy body on two tank treads, a neck,
 and two big round eyes. **A tribute to WALL-E** (Ben, 1 Nov: "a huge fan of wall-e and
 his round eyes"). It is our own drawing, made only of shapes, so it takes the theme's
 colours and grows with the window. No picture files.
@@ -1373,7 +1446,8 @@ colours and grows with the window. No picture files.
 
 | Screen | What it does | When |
 |---|---|---|
-| Map window | the car **is** the robot, from above, a little tilted; its treads roll as it drives | `car_marker: robot` (off by default) |
+| Map window | the car **is** the robot, from above, a little tilted; its treads roll as it drives | the **R** key, or `car_marker: robot` (off by default) |
+| Map window | it peeks over the bottom edge, or rolls along it at start-up | as on the hardware panel: 60 s quiet, the car still; never with a card, the search or the debug page open |
 | Hardware panel | its eyes peek over the bottom edge, look left and right, and blink | 60 s with no input, nothing changing, the car still |
 | Hardware panel | it drives across the bottom, under the page | at start-up, and when a lock-to-lock check PASSES |
 | Debug screen | its eyes peek over the bottom of the 3D view | 60 s with no input, nothing changing, the car still |

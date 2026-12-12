@@ -70,14 +70,12 @@
 //!            [--tap X,Y [--go]] [--flat] [--demo-campus ring|tower] [--bench SECONDS] [--robot-now] [--debug-page]
 //!            [--hardware-page] [--hardware-tab TAB] [--no-hardware] [--ros-args ...]
 
-mod card;
 mod demo;
 mod frost;
 #[cfg(feature = "ros")]
 mod ros;
 mod search;
 mod source;
-mod streets;
 mod ui;
 
 use std::{
@@ -87,8 +85,17 @@ use std::{
 };
 
 use anyhow::{bail, Context as _, Result};
-use hud_app::window;
-use hud_core::screen::Monitor;
+use hud_app::{
+    ground::{
+        data_file,
+        streets::{Files, StreetMap},
+    },
+    window,
+};
+use hud_core::{
+    robot::{EasterEgg, EggSettings, Watch},
+    screen::Monitor,
+};
 use map_core::{
     car::CarShape,
     config::MapConfig,
@@ -96,6 +103,7 @@ use map_core::{
     earth::{Datum, BUILT_IN_NAVSAT_YAML},
     geom::Point,
     keyboard::Press,
+    mesh::Detail,
     places::Places,
     signs,
     state::MapState,
@@ -115,7 +123,6 @@ use crate::{
     demo::{Demo, Trip},
     search::Search,
     source::DataSource,
-    streets::{Files, StreetMap},
     ui::{Layout, SearchLayout, TapCard, Ui},
 };
 
@@ -170,7 +177,7 @@ usage: map [--demo [--demo-real]] [--fullscreen] [--monitor NAME|N] [--list-moni
   --no-hardware      no HARDWARE page, and no hw_panel node in this program
   --ros-args ...     passed to ROS, e.g. --ros-args -p plan_topic:=/plan
 
-keys: / search for a place (Esc closes; Up Down and Enter pick; Enter: DRIVE HERE, then
+keys: R the car as the little robot / the arrow, / search for a place (Esc closes; Up Down and Enter pick; Enter: DRIVE HERE, then
       CONFIRM), F follow the car / whole map, V the map in 2D / 2.5D, S streets on / off,
       + - or the wheel zoom, drag to move, D the debug page, F2 the HARDWARE page (its own keys: hw_panel --help),
       F11 full screen
@@ -185,6 +192,8 @@ const SCREENSHOT_AFTER: Duration = Duration::from_secs(4);
 const SEND_GOAL_WAIT: Duration = Duration::from_secs(120);
 /// A tap this near a building's pin is on it, at the reference size.
 const FINGER_PX: f64 = 6.0;
+/// The little robot peeks after this much quiet, when no hardware page says how long.
+const EGG_AFTER: Duration = Duration::from_secs(60);
 /// One click of the mouse wheel, or one press of + or -.
 const WHEEL_ZOOM: f64 = 1.15;
 const KEY_ZOOM: f64 = 1.25;
@@ -394,7 +403,8 @@ fn main() -> Result<()> {
         lanes: data_file(None, &config.campus_lanes),
         osm: data_file(None, &config.campus_osm),
     };
-    let streets = StreetMap::open(files, datum, config.theme.theme().illustrated);
+    let look = config.theme.theme().illustrated;
+    let streets = StreetMap::open(files, datum, look.map(|l| (l, Detail::Map)));
     let places_file = data_file(opts.places.as_deref(), &config.places);
     let places = Places::open(&places_file).map_err(|e| e.to_string());
     if let Err(why) = &places {
@@ -436,20 +446,6 @@ fn open_hardware(opts: &Options, args: Vec<String>) -> Result<Option<Hardware>> 
             Ok(None)
         }
     }
-}
-
-/// A data file (the street map, the places): the option, or config/map.yaml's. A
-/// relative path is looked for in the folder the window started in, then in the pixi
-/// project's.
-fn data_file(option: Option<&Path>, configured: &str) -> PathBuf {
-    let file = option.map_or_else(|| PathBuf::from(configured), Path::to_path_buf);
-    if file.is_absolute() || file.exists() {
-        return file;
-    }
-    std::env::var_os("PIXI_PROJECT_ROOT")
-        .map(|root| PathBuf::from(root).join(&file))
-        .filter(|p| p.exists())
-        .unwrap_or(file)
 }
 
 /// The demo, or the ROS node (which may rename topics from its parameters).
@@ -512,7 +508,23 @@ fn run(
     );
     let started = Instant::now();
     // The HARDWARE page (F2): the hardware panel, the same as hw_panel's window.
-    let mut hardware = hardware.map(|h| {
+    // The little robot on the map (the easter egg): hw_panel.yaml's settings.
+    let mut egg = EasterEgg::new(
+        hardware.as_ref().map_or(
+            EggSettings {
+                on: opts.robot_now,
+                idle_after: EGG_AFTER,
+            },
+            |h| h.config.easter_egg_settings(),
+        ),
+        started,
+    );
+    if opts.robot_now {
+        egg.drive_across(started);
+    }
+    let mut hardware = hardware.map(|mut h| {
+        // One window, one look: the page in the map's colours, not hw_panel.yaml's.
+        h.config.theme = config.theme;
         let mut egg = h.config.easter_egg_settings();
         if opts.robot_now {
             egg.on = true;
@@ -535,6 +547,7 @@ fn run(
     }
     let mut on_hardware = opts.hardware_page && hardware.is_some();
     let mut hardware_stopped = false;
+    let theme = config.theme.theme();
     let mut state = MapState::new(config);
     let mut view = View::default();
     if ui.raises() && !opts.flat {
@@ -642,6 +655,10 @@ fn run(
                 }
             }
             let typed: Vec<char> = std::iter::from_fn(|| rl.get_char_pressed()).collect();
+            let touched = !typed.is_empty()
+                || rl.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT)
+                || rl.get_mouse_delta().length() > 0.0
+                || rl.get_mouse_wheel_move() != 0.0;
             for key in search_keys(
                 &rl,
                 &typed,
@@ -735,6 +752,9 @@ fn run(
                     .is_some_and(|i| (i == 1) != view.tilt.is_raised());
             if ui.raises() && (tapped_tilt || map_keys && rl.is_key_pressed(KeyboardKey::KEY_V)) {
                 view.toggle_tilt();
+            }
+            if map_keys && rl.is_key_pressed(KeyboardKey::KEY_R) {
+                ui.toggle_marker();
             }
             if map_keys && rl.is_key_pressed(KeyboardKey::KEY_S) {
                 streets.shown = !streets.shown;
@@ -837,6 +857,21 @@ fn run(
                 pin.as_ref(),
                 &signs,
             );
+            // The little robot: only on a quiet map, the car standing still, nothing wrong.
+            let busy = debug_page || pin.is_some() || search.finder.is_open();
+            let quiet = Watch {
+                input: touched,
+                still: state
+                    .car
+                    .as_ref()
+                    .is_none_or(|c| f64::from(c.speed.0).abs() < panel_core::easter_egg::STILL),
+                alarm: tap::hold(&state, now).is_some(),
+                scene: u64::from(busy),
+            };
+            let show = egg.update(now, quiet);
+            if !busy {
+                panel_app::robot::draw(&mut d, theme, show, &layout.robot_room());
+            }
             drop(d);
             // The hidden HARDWARE page: no keys, no clicks, no GO; news and the
             // buttons' zeros still go through its rules.

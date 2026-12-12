@@ -6,9 +6,10 @@
 <title>AAV · the car</title>
 <!-- The Orin's page (aav_web): the AAV pages' shared look (web/aav.css, the raven,
      web/aav.js), plus the fuller layout: a side bar of tabs, cards. Plain HTML and JS,
-     nothing from the internet. It reads /api/snapshot; its two writes are the Drive tab's
+     nothing from the internet. It reads /api/snapshot; its writes are the Drive tab's
      POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH) and the Parts
-     tab's POST /api/parts (only with aav_web --parts, only on a virtual car). The Views tab (only with
+     tab's POST /api/parts (only with aav_web --parts, only on a virtual car), and the Tests tab's
+     POST /api/ladder/run and stop (only with aav_web --ladder-run, only in the simulator). The Views tab (only with
      aav_web --views; the screens in the browser, step 5) holds components: three iframes of the
      one views app, /views/?panel=world, debug and map (each streams only its own layers), the
      console (what is going on: /ws/car/<id> with {"t":"console"}, and the snapshot's changes)
@@ -87,7 +88,21 @@ details.why code{white-space:pre-wrap}
 .pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);max-width:340px}
 .pick i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line)}
 #watching{display:none;background:var(--g1);border-bottom:1px solid var(--line);padding:6px 16px;font-size:15px}
-@media (max-width:800px){.cargrid{grid-template-columns:1fr}.vgrid{grid-template-columns:1fr;grid-template-rows:60vh 40vh 40vh 240px 240px;height:auto}#slot-world,#slot-debug,#slot-map,#slot-console,#slot-graph{grid-area:auto}.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
+.ladder{display:grid;grid-template-columns:minmax(300px,2fr) 5fr;gap:12px;align-items:start}
+.rungs button{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;margin:0 0 6px;padding:9px 10px;border:1px solid var(--line);border-left:6px solid var(--line);border-radius:6px;background:var(--paper);font-size:16px;font-weight:400}
+.rungs button,.verdict{color:var(--ink) !important}.rungs button.on{border-color:var(--ink);background:var(--g1)}
+.rungs button b{font-size:20px;text-align:center}.rungs button small{display:block;color:var(--muted);font-size:13px}
+.rungs button.pass,.verdict.pass{border-left-color:var(--ok)}.rungs button.fail,.verdict.fail{border-left-color:var(--stop)}.rungs button.wait{border-left-color:var(--wait)}.verdict{font-weight:400}.verdict.pass b{color:var(--ok)}.verdict.fail b{color:var(--stop)}
+.mark{font-weight:700;white-space:nowrap;color:var(--muted)}.mark.pass{color:var(--ok)}.mark.fail{color:var(--stop)}.mark.wait{color:var(--wait)}
+.verdict{border:1px solid var(--line);border-left:8px solid var(--line);border-radius:6px;padding:10px 14px;margin:10px 0;font-size:17px}
+.verdict b{font-size:22px;margin-right:8px}
+.tgraph{margin:18px 0}.tgraph h3{margin:0 0 4px;font-size:17px}
+.tgraph svg{display:block;width:100%;height:auto;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+.tgraph svg text{font-size:13px;fill:var(--muted)}.tgraph .grid{stroke:var(--line);stroke-width:1}
+.tgraph .asked{fill:none;stroke:var(--s3);stroke-width:2.5;stroke-dasharray:8 5}.tgraph .measured{fill:none;stroke:var(--ink);stroke-width:2.2}
+.tgraph table{font-size:15px}
+#t-lines{max-height:260px;overflow:auto;background:var(--g1);padding:8px 10px;font:13px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+@media (max-width:800px){.ladder{grid-template-columns:1fr}.cargrid{grid-template-columns:1fr}.vgrid{grid-template-columns:1fr;grid-template-rows:60vh 40vh 40vh 240px 240px;height:auto}#slot-world,#slot-debug,#slot-map,#slot-console,#slot-graph{grid-area:auto}.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -103,7 +118,8 @@ details.why code{white-space:pre-wrap}
   <button data-tab="drive">Drive</button>
   <button data-tab="parts">Parts</button>
   <button data-tab="views">Views</button>
-  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: everything running, and what should be but isn't. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: which algorithm does each job, and swapping one on this page's own virtual car.</small>
+  <button data-tab="tests">Tests</button>
+  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: everything running, and what should be but isn't. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: which algorithm does each job, and swapping one on this page's own virtual car. Tests: what the car can do so far, one test at a time.</small>
 </nav>
 <main>
 <section id="car" class="on">
@@ -212,6 +228,18 @@ details.why code{white-space:pre-wrap}
       <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
   </div>
 </section>
+<section id="tests">
+  <div class="card"><h2>Tests <span class="st" id="t-gate">READ ONLY</span></h2>
+  <p class="note">Each test asks one question about the car. Work up from 1: a test opens once the one before it has passed.
+  <b>Simulator</b> and <b>real car</b> are kept apart: a pass in one says nothing about the other.</p>
+  <p id="t-problem" class="warn"></p>
+  <div id="t-run" hidden><p><b id="t-what"></b> <button id="t-stop" class="stop">STOP THE TEST</button></p><div id="t-lines"></div></div>
+  </div>
+  <div class="ladder">
+    <div class="rungs" id="t-rungs"></div>
+    <div class="card" id="t-answer"><p class="note">Pick a test.</p></div>
+  </div>
+</section>
 </main>
 </div>
 <script>/*AAV_JS*/</script>
@@ -310,6 +338,8 @@ function show(next) {
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
   // The views load only when their tab opens: a big download, and the car's WiFi is slow.
   placeViews();
+  // After the script has run (a #tests link calls this before it is set up).
+  setTimeout(ladderNow, 0);
   if (last) draw(last);
 }
 document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.dataset.tab));
@@ -722,6 +752,128 @@ function draw(s) {
   else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
   else if (tab === "drive") driveTab(s);
 }
+
+// ---- The Tests tab (aav_web --ladder): the test ladder's results, asked only while it shows ----
+let ladder = null, rungPicked = null, answerFor = "", ladderTimer = null, openSteps = false;
+const MARKS = {pass: ["PASS", "pass"], fail: ["NOT PASSED", "fail"], "not run": ["not run", ""], "not built": ["not built yet", ""]};
+// A pass on a busy computer still counts; a fail there says nothing about the car: run it again.
+const markOf = side => side.state === "fail" && side.under_load ? ["RUN AGAIN", "wait"] : MARKS[side.state] || [side.state, ""];
+const markHtml = ([word, kind]) => `<span class="mark ${kind}">${esc(word)}</span>`;
+async function ladderNow() {
+  clearTimeout(ladderTimer);
+  if (tab !== "tests") return;
+  if (!document.hidden) {
+    try {
+      const r = await fetch("/api/ladder", {cache: "no-store"});
+      if (r.status === 404) $("t-problem").textContent = "Not on here: start aav_web with --ladder and the repository's folder (pixi run twin-demo does).";
+      else ladderDraw(await r.json());
+    } catch (e) { $("t-problem").textContent = "No news from aav_web: these are the last results it gave."; }
+  }
+  ladderTimer = setTimeout(ladderNow, ladder && ladder.running ? 1000 : 4000);
+}
+function ladderDraw(s) {
+  const was = ladder && ladder.running;
+  ladder = s;
+  $("t-problem").textContent = s.problem ? "The ladder can't be read: " + s.problem : "";
+  aav.st("t-gate", s.may_run ? "RUNS IN THE SIMULATOR" : "READ ONLY", s.may_run ? "ok" : "");
+  if (!s.ladder) return;
+  const rungs = s.ladder.rungs;
+  // Open on the first one that still needs work, or the one that runs.
+  if (!rungPicked) rungPicked = (s.running && s.running.rung) || (rungs.find(r => r.built && r.sim.state !== "pass") || rungs[0]).id;
+  $("t-rungs").innerHTML = rungs.map(r => {
+    const now = s.running && s.running.rung === r.id, m = now ? ["RUNNING", "wait"] : r.built ? markOf(r.sim) : MARKS["not built"];
+    return `<button data-rung="${esc(r.id)}" class="${m[1]} ${r.id === rungPicked ? "on" : ""}"><b>${esc(r.number)}</b>
+      <span>${esc(r.title)}${r.built ? `<small>real car: ${esc(markOf(r.car)[0])}</small>` : ""}</span>${markHtml(m)}</button>`;
+  }).join("");
+  $("t-rungs").querySelectorAll("button").forEach(b => b.onclick = () => { rungPicked = b.dataset.rung; openSteps = false; ladderDraw(ladder); });
+  const run = s.running || s.last;
+  $("t-run").hidden = !run;
+  if (run) {
+    const name = (rungs.find(r => r.id === run.rung) || {title: run.rung}).title + (run.test ? ", only " + run.test : "");
+    $("t-what").textContent = s.running ? `${run.stopping ? "Stopping" : "Running in the simulator"}: ${name} · ${run.seconds} s` : `${name}: ${run.words}`;
+    $("t-stop").hidden = !s.running;
+    const box = $("t-lines"), end = box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
+    box.textContent = run.lines.join("\n");
+    if (end) box.scrollTop = box.scrollHeight;
+  }
+  // A new result, another rung, or a run just ended: its answer again.
+  const r = rungs.find(x => x.id === rungPicked);
+  const want = rungPicked + "|" + r.sim.when + "|" + (was && !s.running) + "|" + (s.off[rungPicked] || "");
+  if (want !== answerFor) { answerFor = want; answerLoad(r); }
+}
+async function answerLoad(r) {
+  const box = $("t-answer"), head = `<h2>${esc(r.number)}. ${esc(r.title)}</h2><p style="font-size:18px">${esc(r.question)}</p>`;
+  const passes = `<p class="note"><b>It passes when:</b> ${esc(r.passes)}</p>`;
+  const why = ladder.off[r.id];
+  const buttons = ladder.may_run && r.built ? `<p><button id="t-go" class="go" ${why ? "disabled" : ""}>RUN IT IN THE SIMULATOR</button>
+    ${why ? `<span class="note">Not now: ${esc(why)}</span>` : ""}</p>` : "";
+  const draw = rest => {
+    box.innerHTML = head + passes + buttons + rest;
+    if ($("t-go")) $("t-go").onclick = () => ladderPost("run?rung=" + encodeURIComponent(r.id));
+    const d = box.querySelector("details");
+    if (d) { d.open = openSteps; d.ontoggle = () => { openSteps = d.open; }; }
+  };
+  if (!r.built) return draw(`<div class="verdict"><b>Not built yet</b>${esc(r.today)}</div>`);
+  draw(`<p class="note">Reading the run...</p>`);
+  let s;
+  try { s = await (await fetch("/api/ladder/session?rung=" + encodeURIComponent(r.id), {cache: "no-store"})).json(); }
+  catch (e) { answerFor = ""; return; }
+  if (rungPicked !== r.id) return;
+  const a = s.answer;
+  if (s.error || !s.found) return draw(`<div class="verdict"><b>No run yet</b>${esc(s.error || s.why)}</div>`);
+  const v = a && a.verdict, kind = !v ? "" : v.state === "PASS" ? "pass" : v.state === "FAIL" ? "fail" : "";
+  const load = r.sim.load_note ? `<p class="note">${esc(r.sim.load_note)}</p>` : "";
+  const steps = (s.steps || []).map(x => `<tr><td>${esc(x.number)}</td><td>${esc(x.name)}</td>
+    <td>${markHtml(x.status === "PASS" ? ["PASS", "pass"] : x.status === "FAIL" ? ["NOT PASSED", "fail"] : [x.status.toLowerCase(), ""])}</td><td>${esc(x.detail)}</td></tr>`).join("");
+  draw((v ? `<div class="verdict ${kind}"><b>${kind === "fail" ? "NOT PASSED" : esc(v.state)}</b>${esc(v.words.replace(/^(PASS|FAIL|NOT FINISHED|ONE TEST ONLY): /, ""))}</div>` : "")
+    + `<p class="note">The newest run: ${esc(s.started)}, in ${esc(a ? a.place : "the simulator")}${a && a.commit ? ", version " + esc(a.commit) : ""}.</p>` + load
+    + (a ? a.graphs.map(graphHtml).join("") + faultsHtml(a.faults) : "")
+    + `<details><summary><b>The steps</b> (${(s.steps || []).length})</summary><table><thead><tr><th></th><th>Step</th><th>Result</th><th>What happened</th></tr></thead><tbody>${steps}</tbody></table></details>`);
+}
+// Round numbers across a range, about n of them.
+function ticks(low, high, n) {
+  const rough = (high - low) / n, power = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 5, 10].map(m => m * power).find(s => s >= rough) || 10 * power;
+  const out = [];
+  for (let i = Math.ceil(low / step); i <= Math.floor(high / step + 1e-9); i++) out.push(+(i * step).toFixed(6));
+  return out;
+}
+function graphHtml(g) {
+  const table = g.rows.length ? `<table>${g.columns.some(c => c) ? `<thead><tr>${g.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>` : ""}
+    <tbody>${g.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
+  const words = `<h3>${esc(g.title)}</h3>`, judged = g.judged ? `<p class="note">${esc(g.judged)}</p>` : "";
+  const at = g.asked_t && g.asked_t.length ? g.asked_t : g.t;
+  const points = (t, y) => t.map((x, i) => [x, y[i]]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  const asked = points(at, g.asked || []), measured = points(g.t, g.measured || []), all = asked.concat(measured);
+  if (g.missing || all.length < 2) return `<div class="tgraph">${words}<p class="note">${esc(g.missing || "No line to draw.")}</p>${table}${judged}</div>`;
+  const W = 900, H = 300, L = 56, R = 14, T = 12, B = 40;
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) === x0 ? x0 + 1 : Math.max(...xs);
+  let y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+  if (y0 === y1) y1 = y0 + 1;
+  const room = (y1 - y0) * .06; y1 += room; if (y0 < 0) y0 -= room;
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  const line = (p, c) => p.length ? `<polyline class="${c}" points="${p.map(q => X(q[0]).toFixed(1) + "," + Y(q[1]).toFixed(1)).join(" ")}"/>` : "";
+  const grid = ticks(y0, y1, 5).map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")
+    + ticks(x0, x1, 8).map(v => `<text x="${X(v)}" y="${H - B + 18}" text-anchor="middle">${v}</text>`).join("");
+  return `<div class="tgraph">${words}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g.title)}">${grid}${line(asked, "asked")}${line(measured, "measured")}
+    <text x="${W - R}" y="${H - 6}" text-anchor="end">${esc(g.x_label)}</text><text x="${L}" y="${H - 6}">${esc(g.y_label)}</text></svg>
+    <p class="key"><svg width="34" height="8" style="display:inline;border:0;width:34px"><line class="asked" x1="0" x2="34" y1="4" y2="4"/></svg> ${esc(g.asked_words)}
+    &nbsp; <svg width="34" height="8" style="display:inline;border:0;width:34px"><line class="measured" x1="0" x2="34" y1="4" y2="4"/></svg> ${esc(g.measured_words)}</p>${table}${judged}</div>`;
+}
+function faultsHtml(f) {
+  if (!f) return "";
+  const rows = f.rows.map(r => `<tr>${[r.number + " " + r.fault, r.stopped, r.seconds, r.limit, r.from].map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+  return `<div class="tgraph"><h3>Things broken on purpose: did the car stop?</h3>${f.missing ? `<p class="note">${esc(f.missing)}</p>` : ""}
+    ${rows ? `<table><thead><tr>${f.columns.slice(0, 5).map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>` : ""}</div>`;
+}
+async function ladderPost(what) {
+  try {
+    const r = await fetch("/api/ladder/" + what, {method: "POST"});
+    if (!r.ok) $("t-problem").textContent = (await r.json()).error;
+  } catch (e) { $("t-problem").textContent = "aav_web did not answer."; }
+  ladderNow();
+}
+$("t-stop").onclick = () => ladderPost("stop");
 
 // The picked car's tabs, 4 a second; none while the browser's tab is hidden (it costs nothing).
 async function poll() {

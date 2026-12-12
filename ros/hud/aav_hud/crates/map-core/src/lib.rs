@@ -7,6 +7,7 @@
 //! |---|---|
 //! | [`config`] | the topic names, from `config/map.yaml` |
 //! | [`earth`] | latitude and longitude to the map frame and back, as navsat_transform does |
+//! | [`face`] | the HUD's campus face: the state panel, the line, the tiles (feature `places`, as [`tap`]) |
 //! | [`geom`] | points and poses in the map frame (metres, radians) |
 //! | [`grid`] | Nav2's occupancy grid, and its pixels for the screen |
 //! | [`route`] | the planned path: the nearest point to the car, the distance left |
@@ -46,6 +47,8 @@ pub mod debug;
 #[cfg(feature = "places")]
 pub mod destination;
 pub mod earth;
+#[cfg(feature = "places")]
+pub mod face;
 pub mod geom;
 pub mod grid;
 pub mod hide;
@@ -56,6 +59,7 @@ pub mod mesh;
 #[cfg(feature = "places")]
 pub mod places;
 pub mod pmtiles;
+pub mod raven;
 pub mod robot;
 pub mod route;
 pub mod signs;

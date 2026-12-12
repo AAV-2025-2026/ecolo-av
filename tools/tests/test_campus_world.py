@@ -339,6 +339,22 @@ def test_to_orin_copies_what_the_stands_model_reads(tmp_path):
                                                  'textures']
 
 
+def test_to_orin_takes_what_the_web_page_draws_too(tmp_path):
+    campus = tmp_path / 'campus'
+    for folder in ('meshes', 'textures', 'chunks'):
+        (campus / folder).mkdir(parents=True)
+    for name in ('campus.sdf', 'place.yaml', 'lanes.yaml'):
+        (campus / name).write_text('')
+    (tmp_path / 'streets').mkdir()
+    (tmp_path / 'streets' / 'ottawa.pmtiles').write_text('')
+    _, world, mkdir, streets = c.orin_copy(campus, 'orin')
+    assert [Path(p).name for p in world[-3:-1]] == ['chunks', 'lanes.yaml']
+    # Where aav_web --maps ~/aav/maps looks for it.
+    assert mkdir == ['ssh', 'orin', 'mkdir -p aav/maps/streets']
+    assert streets == ['scp', '-q', str(tmp_path / 'streets' / 'ottawa.pmtiles'),
+                       'orin:aav/maps/streets/']
+
+
 RIVER_OSM = """<osm>
  <node id="1" lat="-20" lon="-20"/><node id="2" lat="-20" lon="60"/>
  <node id="3" lat="0" lon="60"/><node id="4" lat="0" lon="-20"/>

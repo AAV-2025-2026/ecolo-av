@@ -11,7 +11,8 @@ keeps. `map-core` shares its health, origin, watchdog and formatting code.
 | Module | Holds |
 |---|---|
 | `ahead` | the trajectory line: `Ahead` (trace, plan, stop, `Summary` from `/ego/ahead`), `Body`, `Road` (the road ahead where the car is), `lines`, `road_line` (the words and their `Tone`), `View` (base_link onto a panel), `point_along`, `pretend` (a 12 s loop) |
-| `config` | `HudConfig` from `config/hud.yaml` (`BUILT_IN_YAML`, built in); `Topic`, `NODE_NAME` = `hud` |
+| `behaviour` | `/drivers/nav/behaviour/state`: `Report` (`State`, the reason, the warnings); `why`, `thing_ahead`: a reason in plain words |
+| `config` | `Face` (classic, campus); `HudConfig` from `config/hud.yaml` (`BUILT_IN_YAML`, built in); `Topic`, `NODE_NAME` = `hud` |
 | `units` | speed in m/s and km/h, angles |
 | `vehicle` | `/vehicle/status`: mode (`Mode`: MANUAL 0, RC 1, COMPUTER 2, TEST 3; any other number shows as `MODE n?`), gear letter, fault names |
 | `gps` | a fix: what kind, how accurate (`Fix`, `RawFix`) |
@@ -27,7 +28,7 @@ keeps. `map-core` shares its health, origin, watchdog and formatting code.
 | `state` | `HudState::new`, `apply(Update, now)`, `estop_pressed`, `take_new_picture`, `things_now` (the things and the car's pose, while both are fresh) |
 | `format` | numbers as short text for the screen |
 | `screen` | which monitor a window opens on (`--monitor HDMI-1`) |
-| `theme` | every colour of the four screens (HUD, map, debug screen, hardware panel): `Theme`, `ThemeName` (`initial_d`, the default; `campus`, the map window's; `mocha`, `latte`, `calm`), `Illustrated` (the campus map's colours), `Style` (glass or arcade; `corner`), `Rgba` with `contrast` (WCAG); Catppuccin's palettes (MIT) |
+| `theme` | every colour of the four screens (HUD, map, debug screen, hardware panel): `Theme`, `ThemeName` (`initial_d`, the default; `campus`, the map window's; `mocha`, `latte`, `calm`), `Illustrated` (the campus map's colours; its `face`: the HUD's campus face, `FaceColours`), `Style` (glass or arcade; `corner`), `Rgba` with `contrast` (WCAG); Catppuccin's palettes (MIT) |
 | `robot` | the little robot, the screens' easter egg (a tribute to WALL-E, our own drawing): `top_view` (the map's car from above, 2.5D, `TILT`), `Odometer` (turns the treads), `peek` (two eyes over a bottom edge), `side_view` (driving across); `EasterEgg::update(now, Watch)` → `Show`: when it peeks, drives, hides. Its colours: `Theme::robot()` |
 
 ## Invariants

@@ -28,7 +28,8 @@
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
 //! | serves | with `--views DIR`: `GET /ws/car/<id>` (a WebSocket, from this page's own origin only: [`views`]' frames; it takes `attach`, `detach`, `cameras`, at most 10 a second, which change only what is subscribed), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
-//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s) |
+//! | serves | with `--ladder REPO`: `GET /api/ladder`, `GET /api/ladder/session?rung=<id>`, the Tests tab; with `--ladder-run` too (a laptop beside Ravensim, refused with `--profile car`), `POST /api/ladder/run` and `/stop`, from this page's own origin only ([`ladder`]) |
+//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s); `GET /api/streets` and `/api/streets/lots.osm`: the street map for the MAP view ([`streets`]) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
@@ -42,12 +43,14 @@ mod cars;
 mod cars_ros;
 mod contract;
 mod drive;
+mod ladder;
 mod maps;
 mod nodes;
 mod parts;
 #[cfg(feature = "ros")]
 mod parts_ros;
 mod snapshot;
+mod streets;
 mod views;
 #[cfg(feature = "ros")]
 mod views_ros;
@@ -110,6 +113,11 @@ struct Options {
     /// `--maps DIR`: the map folders the views stream their chunks from (`maps`); off
     /// without it (the views then load `--views-assets` whole, as before).
     maps: Option<PathBuf>,
+    /// `--ladder REPO`: the Tests tab, the test ladder's results from that repository; off
+    /// without it.
+    ladder: Option<PathBuf>,
+    /// `--ladder-run`: the Tests tab may start a rung in the simulator. A laptop's only.
+    ladder_run: bool,
     /// `--tls-cert FILE` and `--tls-key FILE` (PEM): HTTPS beside HTTP; off without them.
     tls: Option<(PathBuf, PathBuf)>,
     /// `--tls-port`: HTTPS's port (8781).
@@ -137,6 +145,8 @@ impl Options {
             views: None,
             views_assets: None,
             maps: None,
+            ladder: None,
+            ladder_run: false,
             tls: None,
             tls_port: 8781,
             hosts: Vec::new(),
@@ -166,6 +176,8 @@ impl Options {
                 "--views" => o.views = Some(value()?.into()),
                 "--views-assets" => o.views_assets = Some(value()?.into()),
                 "--maps" => o.maps = Some(value()?.into()),
+                "--ladder" => o.ladder = Some(value()?.into()),
+                "--ladder-run" => o.ladder_run = true,
                 "--tls-cert" => cert = Some(PathBuf::from(value()?)),
                 "--tls-key" => key = Some(PathBuf::from(value()?)),
                 "--tls-port" => o.tls_port = value()?.parse().context("--tls-port")?,
@@ -193,6 +205,11 @@ impl Options {
         if o.maps.is_some() && o.views.is_none() {
             bail!("--maps goes with --views: the views stream the chunks");
         }
+        if o.ladder_run && (o.ladder.is_none() || o.profile == "car") {
+            bail!(
+                "--ladder-run goes with --ladder, on a laptop beside Ravensim: never --profile car"
+            );
+        }
         if o.tls.is_some() && o.tls_port == o.port {
             bail!("--tls-port {}: the same as --port", o.tls_port);
         }
@@ -204,7 +221,7 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--no-cameras] [--views DIR [--views-assets DIR] [--maps DIR]] \
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--no-cameras] [--views DIR [--views-assets DIR] [--maps DIR]] [--ladder REPO [--ladder-run]] \
 [--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--domains 42,61-80] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
@@ -215,6 +232,8 @@ and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car un
 (read only; attach for the lidar, the cameras and the info pages) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
 --maps DIR: the map folders under DIR (maps), for the views to stream chunk by chunk, nearest first:
 /api/maps, /maps/<map>/... (the .br and .gz pixi run campus made; ?rev= cached for good).
+--ladder REPO: the Tests tab, the test ladder's results (tools/ladder.py in REPO), read only.
+--ladder-run: its Run buttons too, in the simulator on this computer; refused with --profile car.
 --tls-cert FILE --tls-key FILE: HTTPS too, on --tls-port (8781), where browsers give the views WebGPU
 (pixi run tls makes the team certificate in ~/.config/aav/tls/).
 --host NAME: a name this server answers to (the Orin: aav-orin); localhost, this computer's name,
@@ -317,6 +336,12 @@ fn main() -> Result<()> {
         None => None,
     };
     let hosts = Hosts::here(&opts.hosts);
+    let tests = match &opts.ladder {
+        Some(root) => Some(Arc::new(
+            ladder::Tests::open(root, opts.ladder_run).map_err(anyhow::Error::msg)?,
+        )),
+        None => None,
+    };
     let served = serve(
         Served {
             addr,
@@ -325,6 +350,7 @@ fn main() -> Result<()> {
             drive,
             swaps,
             views,
+            tests,
             cars,
             others: Arc::new(other_cars),
         },
@@ -678,7 +704,9 @@ fn maps_routes(maps: maps::Maps) -> axum::Router {
     };
     use tower_http::services::ServeDir;
     let listed = maps.clone();
+    let streets = streets::Streets::new(maps.dir());
     Router::new()
+        .merge(streets_routes(streets))
         .route(
             "/api/maps",
             get(move || {
@@ -707,6 +735,50 @@ fn maps_routes(maps: maps::Maps) -> axum::Router {
                     },
                 )),
         )
+}
+
+/// `/api/streets` and the trimmed lots: the MAP view's street map ([`streets`]). The street
+/// map itself is under `/maps/`, sent in the parts the browser asks for.
+fn streets_routes(streets: streets::Streets) -> axum::Router {
+    use axum::{
+        http::{header, StatusCode, Uri},
+        response::IntoResponse,
+        routing::get,
+        Router,
+    };
+    use tower_http::compression::CompressionLayer;
+    let lots = streets.clone();
+    Router::new()
+        .route(
+            "/api/streets",
+            get(move || {
+                let listed = streets.listed();
+                async move {
+                    (
+                        [(header::CACHE_CONTROL, maps::NO_CACHE)],
+                        axum::Json(listed),
+                    )
+                }
+            }),
+        )
+        .route(
+            streets::LOTS,
+            get(move |uri: Uri| {
+                let lots = lots.clone();
+                async move {
+                    // 6 MB read and trimmed the first time: off the server's own threads.
+                    let text = tokio::task::spawn_blocking(move || lots.lots()).await;
+                    let Ok(Some(text)) = text else {
+                        return StatusCode::NOT_FOUND.into_response();
+                    };
+                    let cache = maps::cache_control(uri.query());
+                    let kind = (header::CONTENT_TYPE, "application/xml");
+                    let headers = [kind, (header::CACHE_CONTROL, cache)];
+                    (headers, text.as_str().to_owned()).into_response()
+                }
+            }),
+        )
+        .layer(CompressionLayer::new().gzip(true))
 }
 
 /// The `car` frame for a followed car, now; `None` if it isn't listed (any more).
@@ -1184,6 +1256,8 @@ struct Served {
     drive: Option<Mutex<DriveInputs>>,
     swaps: Option<Mutex<Swaps>>,
     views: Option<ViewsServe>,
+    /// The Tests tab (`--ladder`).
+    tests: Option<Arc<ladder::Tests>>,
     /// The car picker, and the other cars' domains (`--domains`).
     cars: SharedCars,
     others: Arc<Others>,
@@ -1198,6 +1272,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         drive,
         swaps,
         views,
+        tests,
         cars,
         others,
     } = served;
@@ -1309,6 +1384,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                 }),
             )
             .merge(views)
+            .merge(ladder::routes(tests, same_origin))
             .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() })
             .layer(axum::middleware::from_fn(move |request, next| {
                 check_host(hosts.clone(), request, next)
@@ -1690,8 +1766,10 @@ mod tests {
     fn the_page_reads_the_snapshot_and_writes_only_the_drive_tab() {
         let page = page();
         assert!(page.contains("/api/snapshot"));
-        // Its two writes: the Drive tab's POST to /api/drive, the Parts tab's to /api/parts.
-        assert_eq!(page.matches("method: \"POST\"").count(), 2);
+        // Its writes: the Drive tab to /api/drive, the Parts tab to /api/parts, the Tests tab to
+        // /api/ladder/run and stop.
+        assert_eq!(page.matches("method: \"POST\"").count(), 3);
+        assert!(page.contains("\"/api/ladder/\" + what"));
         assert!(page.contains("\"/api/drive?do=\""));
         assert!(page.contains("\"/api/parts?slot=\""));
         assert!(page.contains("data-tab=\"parts\"") && page.contains("s.parts"));
@@ -1966,6 +2044,23 @@ mod tests {
     }
 
     #[test]
+    fn the_tests_tab_is_off_by_default_and_run_is_never_the_cars() {
+        let o = Options::parse(&args(&[])).expect("the defaults");
+        assert!(o.ladder.is_none() && !o.ladder_run);
+        let read = Options::parse(&args(&["--ladder", "."])).expect("read only, as the car");
+        assert!(!read.ladder_run);
+        for refused in [
+            &["--ladder", ".", "--ladder-run"][..],
+            &["--ladder", ".", "--ladder-run", "--profile", "car"],
+            &["--ladder-run", "--profile", "sim"],
+        ] {
+            assert!(Options::parse(&args(refused)).is_err(), "{refused:?}");
+        }
+        let laptop = ["--ladder", ".", "--ladder-run", "--profile", "sim"];
+        assert!(Options::parse(&args(&laptop)).expect("a laptop").ladder_run);
+    }
+
+    #[test]
     fn views_are_off_without_the_switch() {
         let o = Options::parse(&args(&[])).expect("ok");
         assert!(o.views.is_none() && o.views_assets.is_none());
@@ -2115,6 +2210,22 @@ mod tests {
             ask(router.clone(), "/maps/campus/chunks/scene/9_9.bin", &[]).0,
             404
         );
+        // No street map in this folder: said, not a 404 (the browser draws the plain map).
+        assert_eq!(ask(router.clone(), "/api/streets", &[]).0, 200);
+        assert_eq!(ask(router.clone(), streets::LOTS, &[]).0, 404);
+        // One: listed, and sent in parts, never compressed.
+        std::fs::create_dir_all(maps_dir.join("streets")).expect("a folder");
+        std::fs::write(maps_dir.join("streets/ottawa.pmtiles"), [7u8; 5000]).expect("written");
+        let part = [("range", "bytes=100-299"), ("accept-encoding", "gzip, br")];
+        let at = "/maps/streets/ottawa.pmtiles?rev=1-2";
+        let (code, headers) = ask(router.clone(), at, &part);
+        assert_eq!(
+            (code, &headers["content-length"]),
+            (206, &"200".parse().expect("ok"))
+        );
+        assert_eq!(headers["content-range"], "bytes 100-299/5000");
+        assert_eq!(headers["cache-control"], maps::IMMUTABLE);
+        assert!(headers.get("content-encoding").is_none());
         // --maps without --views is refused.
         assert!(Options::parse(&args(&["--maps", "maps"])).is_err());
         let _ = std::fs::remove_dir_all(dir);

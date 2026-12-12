@@ -7,8 +7,8 @@
 #   pixi run twin-demo --once           # each to its goal spot once, as before 5 Dec
 #   pixi run twin-demo --cameras        # with the cameras (about 3 cores a car)
 #   pixi run twin-demo mppi_lag mppi_lag  # other followers (docs/trials.md)
-#   pixi run twin-demo --maps maps      # the views stream the chunks (screens in the
-#                                       # browser, step 3): DIR holds each map's folder
+#   pixi run twin-demo --maps DIR       # the maps the views stream and the bright MAP reads
+#                                       # (maps; as on the car); --maps= for none
 #   AAV_NO_OPEN=1 pixi run twin-demo    # no windows at all: no browser tabs, and the world
 #                                       # sim hidden (a test, a helper, a computer with no
 #                                       # screen); it still places each car's body in the
@@ -38,7 +38,7 @@ followers=()
 cars=2
 once=
 want=
-maps=
+maps=maps
 for arg in "$@"; do
   case "$arg" in
     --cameras) cameras= ;;
@@ -187,7 +187,7 @@ echo "twin-demo: one page for every car on http://127.0.0.1:$views_port/#views (
 # shellcheck disable=SC2086  # $cameras: empty or --no-cameras, aav_web's switch too
 ROS_DOMAIN_ID=$first_domain tools/ros.sh --local ros2 run aav_hud aav_web \
   --bind 127.0.0.1 --port "$views_port" --profile virtual --domains "$domains" $cameras \
-  --views "$dist" --views-assets maps/campus ${maps:+--maps "$maps"} \
+  --views "$dist" --views-assets maps/campus ${maps:+--maps "$maps"} --ladder . \
   > "$folder/views.log" 2>&1 &
 pids+=($!)
 sleep 4

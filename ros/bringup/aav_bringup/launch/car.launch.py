@@ -23,6 +23,12 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [car_command:=false] (true: a challenger, 1 Dec, untested on the car: navigation's
                            steering angle beside each twist, ego steers by it; the RC's
                            too, rc_driver's car_command, Rust only)
+      [behaviour:=false]  (true: the behaviour planner, as in the simulator, where
+                           navigation runs with the lidar: it slows the car for what is
+                           ahead and says why (the HUD's SLOWING), the tracked things
+                           with it, and ego holds navigation to its road ahead. It only
+                           ever slows; the locks still stop the car. Untested on the
+                           car: first on stands, docs/car-day.md)
       [trajectory:=true]  (the default since 3 Dec, untested on the car: with the
                            behaviour planner, /world/trajectory too; false: none)
       [reference:=trajectory] (the default since 3 Dec, untested on the car: the
@@ -830,8 +836,14 @@ def launch_setup(context):
                                fix_topic=('/localization/pose_check/fix' if pose_ndt
                                           else '/localization/gps/odom'),
                                geofence_impl=impls['geofence_impl']))
+    # The behaviour planner, only where navigation runs with the lidar it looks through. Its
+    # road ahead holds navigation in ego: with no writer ego would hold it at 0 for ever.
+    behaviour = flag('behaviour') and on('navigation') and on('lidar')
+    if flag('behaviour') and on('navigation') and not behaviour:
+        skipped('behaviour', 'it needs the lidar here')
     if on('ego'):
         actions.append(include('aav_ego', 'ego.launch.py',
+                               road_ahead=behaviour,
                                car_command=str(vehicle.check_car_command(
                                    arg('car_command'))).lower(),
                                ego_impl=impls['ego_impl']))
@@ -982,6 +994,7 @@ def launch_setup(context):
                                lidar_impl=impls['lidar_impl'],
                                stop_hold_impl=impls['stop_hold_impl'],
                                things_impl=impls['things_impl'],
+                               behaviour=behaviour, things=behaviour,
                                behaviour_impl=impls['behaviour_impl'],
                                stop_zone=stop_zone,
                                camera_obstacles=on('camera_obstacles'),
@@ -1279,6 +1292,10 @@ def generate_launch_description():
                                           'each twist, and ego steers by it (no atan, the '
                                           'wheels turn at a standstill); a challenger, 1 Dec, '
                                           'mppi_lag or mpc_lag_rs only, untested on the car'),
+        DeclareLaunchArgument('behaviour', default_value='false',
+                              description='true: the behaviour planner and the tracked things '
+                                          'with navigation: slows for what is ahead and says '
+                                          'why; it only ever slows (untested on the car)'),
         DeclareLaunchArgument('trajectory', default_value=vehicle.DEFAULT_TRAJECTORY,
                               description='true (the default since 3 Dec, untested on the '
                                           'car), with the behaviour planner: '

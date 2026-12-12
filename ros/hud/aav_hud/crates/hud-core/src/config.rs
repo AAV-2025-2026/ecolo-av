@@ -5,7 +5,7 @@
 //! it as its defaults ([`HudConfig::default`]), so no topic name is written in the code.
 //! ROS parameters (`--ros-args -p gps_topic:=/sensors/gps/fix`) and `--config <file>` override it.
 
-use std::time::Duration;
+use std::{str::FromStr, time::Duration};
 
 use serde::Deserialize;
 use thiserror::Error;
@@ -21,6 +21,55 @@ pub const BUILT_IN_YAML: &str = include_str!("../../../config/hud.yaml");
 
 /// The node's name, and the top key of its parameters file.
 pub const NODE_NAME: &str = "hud";
+
+/// Which face the window wears (Ben, 10 Dec; TODO 329).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Face {
+    /// The instrument cluster: the gauge, the camera, the topics.
+    Classic,
+    /// The campus round the car, close up, with what it does and why. The default (Ben,
+    /// 10 Dec).
+    #[default]
+    Campus,
+}
+
+impl Face {
+    /// The name as written in the settings.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Campus => "campus",
+        }
+    }
+
+    /// The theme this face is drawn in. The campus face needs an illustrated one: any
+    /// other gives its own default, the light one. It never goes dark by itself.
+    #[must_use]
+    pub fn theme(self, asked: ThemeName) -> ThemeName {
+        match self {
+            Self::Campus if asked.theme().illustrated.is_none() => ThemeName::Campus,
+            Self::Classic | Self::Campus => asked,
+        }
+    }
+}
+
+/// A face that isn't one.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("no face called {0:?}: classic or campus")]
+pub struct UnknownFace(pub String);
+
+impl FromStr for Face {
+    type Err = UnknownFace;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        [Self::Classic, Self::Campus]
+            .into_iter()
+            .find(|f| f.as_str() == s.trim())
+            .ok_or_else(|| UnknownFace(s.to_owned()))
+    }
+}
 
 /// Each topic the HUD listens to or sends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -63,6 +112,16 @@ pub enum Topic {
     Things,
     /// The car's pose in odom (the local EKF), to place the things in AHEAD.
     Odom,
+    /// Who drives, and the locks (`/control/command_mux/state`): the campus face.
+    MuxState,
+    /// The car's pose on the map (the global EKF): the campus face.
+    MapPose,
+    /// The planned path, on the map: the campus face.
+    Plan,
+    /// The goal someone sent, on the map: the campus face.
+    Goal,
+    /// What the car is reacting to ([`crate::behaviour`]): the campus face.
+    Behaviour,
 }
 
 impl Topic {
@@ -79,8 +138,8 @@ impl Topic {
     /// The topics that aren't listed: the e-stop and the heartbeat (sent), the source
     /// (latched), the watchdog and the self-test (banners of their own) and the output mux
     /// (its own panel). The trajectory line's four, the things and the car's pose have their
-    /// own panel, AHEAD.
-    pub const UNLISTED: [Topic; 12] = [
+    /// own panel, AHEAD. The last five are only the campus face's ([`Topic::CAMPUS`]).
+    pub const UNLISTED: [Topic; 17] = [
         Topic::Estop,
         Topic::Source,
         Topic::Watchdog,
@@ -93,6 +152,20 @@ impl Topic {
         Topic::Ahead,
         Topic::Things,
         Topic::Odom,
+        Topic::MuxState,
+        Topic::MapPose,
+        Topic::Plan,
+        Topic::Goal,
+        Topic::Behaviour,
+    ];
+
+    /// What only the campus face listens to.
+    pub const CAMPUS: [Topic; 5] = [
+        Topic::MuxState,
+        Topic::MapPose,
+        Topic::Plan,
+        Topic::Goal,
+        Topic::Behaviour,
     ];
 
     /// The ROS parameter that holds this topic's name.
@@ -117,6 +190,11 @@ impl Topic {
             Self::Ahead => "ahead_topic",
             Self::Things => "things_topic",
             Self::Odom => "odom_topic",
+            Self::MuxState => "mux_state_topic",
+            Self::MapPose => "map_pose_topic",
+            Self::Plan => "plan_topic",
+            Self::Goal => "goal_topic",
+            Self::Behaviour => "behaviour_topic",
         }
     }
 }
@@ -160,6 +238,16 @@ pub struct HudConfig {
     pub things_topic: String,
     /// [`Topic::Odom`]'s topic.
     pub odom_topic: String,
+    /// [`Topic::MuxState`]'s topic.
+    pub mux_state_topic: String,
+    /// [`Topic::MapPose`]'s topic.
+    pub map_pose_topic: String,
+    /// [`Topic::Plan`]'s topic.
+    pub plan_topic: String,
+    /// [`Topic::Goal`]'s topic.
+    pub goal_topic: String,
+    /// [`Topic::Behaviour`]'s topic.
+    pub behaviour_topic: String,
     /// Seconds without a message before a topic shows STALE.
     pub stale_after: f64,
     /// m/s: the car's forward cap, ego's `max_speed`. The arcade gauge's redline starts
@@ -168,6 +256,8 @@ pub struct HudConfig {
     pub max_speed: f64,
     /// The colours (`hud_core::theme`).
     pub theme: ThemeName,
+    /// Which face the window wears.
+    pub face: Face,
 }
 
 /// Why a settings file can't be used.
@@ -258,6 +348,11 @@ impl HudConfig {
             Topic::Ahead => &self.ahead_topic,
             Topic::Things => &self.things_topic,
             Topic::Odom => &self.odom_topic,
+            Topic::MuxState => &self.mux_state_topic,
+            Topic::MapPose => &self.map_pose_topic,
+            Topic::Plan => &self.plan_topic,
+            Topic::Goal => &self.goal_topic,
+            Topic::Behaviour => &self.behaviour_topic,
         }
     }
 
@@ -282,6 +377,11 @@ impl HudConfig {
             Topic::Ahead => &mut self.ahead_topic,
             Topic::Things => &mut self.things_topic,
             Topic::Odom => &mut self.odom_topic,
+            Topic::MuxState => &mut self.mux_state_topic,
+            Topic::MapPose => &mut self.map_pose_topic,
+            Topic::Plan => &mut self.plan_topic,
+            Topic::Goal => &mut self.goal_topic,
+            Topic::Behaviour => &mut self.behaviour_topic,
         };
         *slot = name;
     }
@@ -309,6 +409,8 @@ mod tests {
         let c = HudConfig::from_yaml(BUILT_IN_YAML).expect("config/hud.yaml must parse");
         assert!(c.stale_after() > Duration::ZERO);
         assert_eq!(c.theme, ThemeName::InitialD);
+        assert_eq!(c.face, Face::Campus);
+        assert_eq!(c.face, Face::default());
         assert_eq!(c.max_speed(), MetresPerSecond(1.0));
         assert_eq!(c.gauge().map(|g| g.full_scale()), Ok(5.0));
         // Every name is absolute (docs/conventions.md), and none is empty.
@@ -349,5 +451,20 @@ mod tests {
         let light = BUILT_IN_YAML.replace("theme: initial_d", "theme: latte");
         let c = HudConfig::from_yaml(&light).expect("latte is a theme");
         assert_eq!(c.theme, ThemeName::Latte);
+    }
+
+    #[test]
+    fn the_campus_face_is_light_unless_asked() {
+        assert_eq!("campus".parse(), Ok(Face::Campus));
+        assert!("new".parse::<Face>().is_err());
+        for (asked, shown) in [
+            (ThemeName::InitialD, ThemeName::Campus),
+            (ThemeName::Mocha, ThemeName::Campus),
+            (ThemeName::Campus, ThemeName::Campus),
+            (ThemeName::CampusDark, ThemeName::CampusDark),
+        ] {
+            assert_eq!(Face::Campus.theme(asked), shown);
+            assert_eq!(Face::Classic.theme(asked), asked);
+        }
     }
 }

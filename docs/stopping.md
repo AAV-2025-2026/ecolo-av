@@ -64,7 +64,8 @@ Gentler at speed, 5 cm further past B. Not yet run in the simulator.
 
 ## 2. The behaviour planner
 
-`aav_behaviour_rs` (a trial, **off by default**): `pixi run sim world:=road behaviour:=true`.
+`aav_behaviour_rs`: on in the simulator's `stack:=ours`, **off on the car** until it has been
+tried there (`car.launch.py behaviour:=true`, since 10 Dec; [car day A13](car-day.md#a13-sim-only-so-far), row 3b).
 It knows why the car should slow, and sends navigation a speed cap. **It can't stop the car**:
 a lock or the navigator's goal check makes every final stop.
 

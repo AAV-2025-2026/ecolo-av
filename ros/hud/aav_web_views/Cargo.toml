@@ -31,6 +31,10 @@ bevy_egui = { version = "0.43", default-features = false, features = ["render", 
 # What the views draw, from a ViewFeed: no Bevy, no files, no rayon.
 world-view = { path = "../aav_dev_window/crates/world-view", default-features = false, features = ["web"] }
 views-wire = { path = "../aav_hud/crates/views-wire" }
+# The MAP view as the dash's campus map (TODO 330): the dash's own shapes, pins and street
+# names, and its colours. No SQLite, so wasm32.
+map-core = { path = "../aav_hud/crates/map-core", default-features = false }
+hud-core = { path = "../aav_hud/crates/hud-core" }
 # The scene layer's chunks (map_chunks::scene), read straight into meshes: no rayon.
 map-chunks = { path = "../../bringup/aav_description/map-chunks", default-features = false }
 # The sky: which one for this GPU and the sun over Carleton (camera-core, no Bevy), and
