@@ -364,6 +364,17 @@ type Parked = (f64, f64, f64, f64, f64);
 /// An EKF's last output: (stamp, x, y, v).
 type Pose = (f64, f64, f64, f64);
 
+/// What an EKF says the car does, for [`Health::ekf`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EkfMotion {
+    /// (x, y), m, in the EKF's frame.
+    pub position: (f64, f64),
+    /// m/s forward (base_link x).
+    pub speed: f64,
+    /// rad/s about z.
+    pub yaw_rate: f64,
+}
+
 /// Every check's state, fed message by message.
 #[derive(Debug, Clone)]
 pub struct Health {
@@ -530,7 +541,6 @@ impl Health {
     }
 
     /// An EKF's output: its position, speed and turn rate.
-    #[allow(clippy::too_many_arguments)]
     pub fn ekf(
         &mut self,
         which: Ekf,
@@ -538,12 +548,14 @@ impl Health {
         stamp: f64,
         frame: &str,
         child: &str,
-        position: (f64, f64),
-        v: f64,
-        yaw_rate: f64,
+        motion: EkfMotion,
     ) {
+        let EkfMotion {
+            position: (x, y),
+            speed: v,
+            yaw_rate,
+        } = motion;
         let name = which.input();
-        let (x, y) = position;
         self.arrived(name, now, stamp, frame, Some(child));
         let s = &self.s;
         let mut why = None;

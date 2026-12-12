@@ -421,7 +421,7 @@ pub(crate) mod tests {
         MapFolder {
             dir: PathBuf::from("/nowhere/map"),
             points,
-            ndt_yaml: serde_yaml_ng::Mapping::new(),
+            ndt_yaml: serde_json::Map::new(),
             grid: Grid2d {
                 origin: Point::new(0.0, 0.0),
                 resolution: 0.5,
@@ -429,7 +429,7 @@ pub(crate) mod tests {
                 height,
                 cells,
             },
-            grid_yaml: serde_yaml_ng::Mapping::new(),
+            grid_yaml: serde_json::Map::new(),
             path: Vec::new(),
             labels: Vec::new(),
         }
@@ -625,9 +625,9 @@ pub(crate) mod tests {
             },
             Edit::Unlabel { id: 1 },
         ];
-        let text = serde_yaml_ng::to_string(&edits).expect("writes");
+        let text = serde_saphyr::to_string(&edits).expect("writes");
         assert!(text.contains("action: delete"));
-        let back: Vec<Edit> = serde_yaml_ng::from_str(&text).expect("reads");
+        let back: Vec<Edit> = serde_saphyr::from_str(&text).expect("reads");
         assert_eq!(back, edits);
     }
 }

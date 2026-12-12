@@ -220,7 +220,7 @@ fn on_the_campus_lanelet2_routes_as_lanes_yaml_does() {
     let stop_lines = map.lanelets().filter(|l| !l.rules.is_empty()).count();
     let lanelets = LaneRouter::from_lanelets(map, LaneSettings::default());
     let yaml: serde_json::Value =
-        serde_yaml_ng::from_str(&std::fs::read_to_string(&lanes).expect("lanes.yaml"))
+        serde_saphyr::from_str(&std::fs::read_to_string(&lanes).expect("lanes.yaml"))
             .expect("lanes.yaml");
     let roads = LaneRouter::new(
         roads_from_json(&yaml).expect("roads"),

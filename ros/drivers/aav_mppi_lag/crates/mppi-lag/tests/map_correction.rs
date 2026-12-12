@@ -365,7 +365,7 @@ fn row(name: &str, s: &Score) {
 
 /// Every case, a table.
 #[test]
-#[ignore]
+#[ignore = "prints a table of every case, checks nothing"]
 fn explore() {
     let seeds = std::env::var("SEEDS")
         .ok()

@@ -1,5 +1,6 @@
 """passes: occupancy across drives; a parked car that went is removed, walls stay."""
 
+import importlib.util
 import math
 from pathlib import Path
 import sys
@@ -10,11 +11,7 @@ import passes as ps  # noqa: E402
 import pytest  # noqa: E402
 import slam_map as sm  # noqa: E402
 
-try:
-    import scipy  # noqa: F401
-    HAVE_SCIPY = True
-except ImportError:
-    HAVE_SCIPY = False
+HAVE_SCIPY = importlib.util.find_spec('scipy') is not None
 needs_scipy = pytest.mark.skipif(not HAVE_SCIPY, reason='scipy is not here')
 
 RANGE = 15.0

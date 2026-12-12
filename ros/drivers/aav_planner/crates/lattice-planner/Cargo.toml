@@ -25,7 +25,7 @@ map-chunks = { path = "../../../../bringup/aav_description/map-chunks" }
 [dev-dependencies]
 criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
 # The campus's lanes.yaml, read in a test (tests/lanelet2.rs).
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 
 [[bench]]
 name = "plan"

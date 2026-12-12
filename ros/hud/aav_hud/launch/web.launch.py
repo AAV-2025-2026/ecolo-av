@@ -57,7 +57,9 @@ from launch_ros.actions import Node
 
 def web_node(context):
     """Make the node; the address, the profile and the ESP32 are its arguments."""
-    arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
+    def arg(name):
+        return LaunchConfiguration(name).perform(context).strip()
+
     arguments = ['--bind', arg('bind'), '--port', arg('port'), '--profile', arg('profile')]
     if arg('esp32'):
         arguments += ['--esp32', arg('esp32')]

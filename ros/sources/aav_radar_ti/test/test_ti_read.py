@@ -1,5 +1,6 @@
 """The TI reader survives a frame it can't parse (TODO 111, 4 Nov weak links)."""
 
+import struct
 import time
 
 import pytest
@@ -53,3 +54,17 @@ def test_a_short_frame_is_skipped_and_reading_goes_on():
     frames = ti.read()
     assert next(frames) is None
     assert next(frames) is None, 'the reader must survive the first bad frame'
+
+
+def test_a_broken_heat_map_keeps_the_frames_points():
+    # One good point, its signal strength, then a heat map (TLV 5) cut short.
+    point = struct.pack('<2I4f', 1, 16, 1.0, 5.0, 0.5, -2.0)
+    strength = struct.pack('<2I2H', 7, 4, 120, 0)
+    frame = (MAGIC + bytes(20) + struct.pack('<3I', 1, 3, 0) + point + strength
+             + struct.pack('<2I', 5, 0) + bytes(2))
+    ti = reader([frame + MAGIC])
+    ti._get_data__roi = None
+    ti._rangeFFTSize = ti._rangeDopplerSize = 2
+    ti._numVirtualAnt = 1
+    points = next(ti.read())[0]
+    assert points[0].tolist() == [5.0, -1.0, 0.5, 12.0, -2.0]

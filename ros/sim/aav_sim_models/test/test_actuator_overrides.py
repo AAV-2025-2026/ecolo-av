@@ -1,6 +1,6 @@
 """The simulated car's own actuator numbers (sim.launch.py actuators:=, TODO 248)."""
 
-from aav_sim_models.actuator_model import ActuatorConfig
+from aav_description.car_model import ActuatorConfig
 from aav_sim_models.actuator_overrides import KEYS, overridden, parse
 import pytest
 

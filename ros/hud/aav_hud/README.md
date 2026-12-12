@@ -79,6 +79,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | `crates/panel-app` | the library `panel_app` (`HardwarePage`: the whole panel for any window, used by `hw_panel` and by `map`'s HARDWARE page; `open_source`; `ros_args`: the node's arguments inside `map`; `ladder`: the LADDER tab's session, drawn by `ui/ladder.rs`) and the binary `hw_panel`: the window (`ui.rs`, the calibration page in `ui/calibration.rs`, the graphs in `ui/graphs.rs`), `--demo`, `--self-test`, `--cal-self-test` (`cal_script.rs`); its node and ESP32 reader are panel-feed's |
 | `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it; `views` (the Views tab's frames on `/ws/car/<id>`, a hub a car: attach counting, the rates, the lidar's grid, the cameras' previews; no ROS) and `views_ros` (its node `web_views`; the attached subscriptions by `When`), with `--views`; `cars` (the car picker: car ids, who is listed and in which order, `/api/cars`; no ROS) and `cars_ros` (`--domains`: a watch-only context per other domain, its node `web_cars`, and while a browser has that car picked its views and the tabs' listener `web_watch`); `maps` (`--maps DIR`: each map's `rev`, `/api/maps`, the caching rule; no ROS); `streets` (`--maps DIR`: the street map and the lots for the MAP view, `/api/streets`; no ROS) |
 | [`views-wire`](./crates/views-wire/README.md) | the frames on `/ws/car/<id>` (pose, plan, things, parts, updates as text; voxels, lidar, camera as binary) and the browser's `attach`, `detach`, `cameras`, shared with the views in a browser (`../aav_web_views`, wasm32); no ROS |
+| [`rl-state`](./crates/rl-state/README.md) | safe calls for the rlgl settings raylib-rs leaves `unsafe` (viewport, projection, matrices, depth, culling, framebuffer copy, the default shader's id): the screens' one place for them; each takes the drawing handle |
 
 ### Node `hud` (topic names from `config/hud.yaml`)
 
@@ -93,6 +94,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | sub | `watchdog_topic`: `/safety/sensor_watchdog/state` | std_msgs/String |
 | sub | `output_mux_topic`: `/safety/output_mux/state` | std_msgs/String |
 | sub | `self_test_topic`: `/safety/self_test/status` (the boot self-test: a small green READY, or a NOT READY banner; reliable, depth 1) | diagnostic_msgs/DiagnosticStatus |
+| sub | `camera_status_topic`: `/perception/camera/status` (latched, depth 10, one per machine: NO CAMERA in red, with why, when a camera part couldn't start; none heard: nothing) | diagnostic_msgs/DiagnosticStatus |
 | sub | `trace_topic`: `/ego/trace`; `plan_ahead_topic`: `/ego/plan_ahead` (base_link) | nav_msgs/Path |
 | sub | `stop_point_topic`: `/ego/stop_point` (base_link) | geometry_msgs/PoseStamped |
 | sub | `ahead_topic`: `/ego/ahead` (the gap, the room, the body) | diagnostic_msgs/DiagnosticStatus |
@@ -164,6 +166,7 @@ relative to where it starts; key M), `ndt_map_cell` (1.0 m), `voxels_cube_size` 
 | sub | `control_topic`: `/control/cmd_vel` (someone else's command for 0.3 s: a takeover) | geometry_msgs/TwistStamped |
 | sub | `geofence_lock_topic`: `/safety/geofence/lock`; `no_timeout_lock_topic`: `/safety/legacy_uart_bridge/lock` (latched) | std_msgs/Bool |
 | sub | `source_topic`: `/system/source` (latched) | aav_interfaces/DataSource |
+| sub | `camera_status_topic`: `/perception/camera/status` (latched; the web page's Nodes tab: a red NO CAMERA row) | diagnostic_msgs/DiagnosticStatus |
 | sub | `vehicle_status_topic`: `/vehicle/status`; `steering_topic`, `throttle_topic`, `brake_topic`: `/vehicle/steering`, `/vehicle/throttle`, `/vehicle/brake`; `wheels_topic`: `/vehicle/wheels` | aav_interfaces/VehicleStatus, ActuatorState, WheelSpeeds |
 | sub | `imu_topic`: `/sensors/imu/data`; `gps_topic`: `/sensors/gps/fix`; `battery_topic`: `/vehicle/battery` | sensor_msgs/Imu, NavSatFix, BatteryState |
 | sub | `lidar_topic`, `radar_topic`: `/sensors/lidar/points`, `/sensors/radar/points`; `camera_topic`: `/sensors/camera/front_left/image_raw` (counted only: Hz; best effort, keep last 1) | sensor_msgs/PointCloud2, Image |
@@ -254,7 +257,8 @@ for each trouble a **"why" dropdown** (`<details>`): what was seen, the likely c
 next command and the testing guide's section. Troubles: not running, no publisher, wrong
 type, nothing heard, stopped, too slow (amber: a warning, under 90 % of the contract's
 `min_hz`), no fix (GPS status -1), poor fix (spread over 10 m), link errors (the ESP32
-uplink's lost and bad frames over 1 %). The causes are one table, `web-app/src/why.rs`:
+uplink's lost and bad frames over 1 %), NO CAMERA (`/perception/camera/status`: a camera
+part didn't start; a red row of its own, as the camera is optional). The causes are one table, `web-app/src/why.rs`:
 specific rules for the GPS, navsat_transform, the lidar, the IMU, the wheels, the bridge,
 the EKFs and `/map`, a fall-back for every trouble; tests check each rule names a topic or
 node of the contract and a guide section that exists. Seen on the virtual car, 3 Dec: 32

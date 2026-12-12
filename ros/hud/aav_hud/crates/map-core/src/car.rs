@@ -38,8 +38,8 @@ impl CarShape {
     /// # Errors
     ///
     /// serde's error if the text has no readable `vehicle: body:`.
-    pub fn from_vehicle_yaml(text: &str) -> Result<Self, serde_yaml_ng::Error> {
-        let file: VehicleFile = serde_yaml_ng::from_str(text)?;
+    pub fn from_vehicle_yaml(text: &str) -> Result<Self, serde_saphyr::Error> {
+        let file: VehicleFile = serde_saphyr::from_str(text)?;
         Ok(file.vehicle.body)
     }
 

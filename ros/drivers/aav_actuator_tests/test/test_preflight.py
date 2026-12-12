@@ -176,7 +176,9 @@ def test_a_bad_imu_fails(make, why):
 
 
 def test_slow_silent_and_missing_sensors_fail():
-    gps = lambda t: {'status': 0, 'lat': LAT0, 'lon': LON0}   # noqa: E731
+    def gps(_t):
+        return {'status': 0, 'lat': LAT0, 'lon': LON0}
+
     assert pf.sensor_line(SENSOR['gps'], samples(5, 10, gps), 0, 10, [], 0.5, True).status \
         is pf.Status.PASS
     slow = pf.sensor_line(SENSOR['lidar'], samples(2, 10, lambda t: {'points': 100}),
@@ -202,7 +204,9 @@ def test_skipped_sensors_are_skipped_not_passed():
 
 
 def test_an_empty_radar_is_fine_an_empty_lidar_is_not():
-    empty = lambda t: {'points': 0}   # noqa: E731
+    def empty(_t):
+        return {'points': 0}
+
     assert pf.sensor_line(SENSOR['radar'], samples(10, 10, empty), 0, 10, [], 0.5, True).status \
         is pf.Status.PASS
     assert pf.sensor_line(SENSOR['lidar'], samples(10, 10, empty), 0, 10, [], 0.5, True).status \

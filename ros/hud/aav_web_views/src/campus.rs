@@ -38,7 +38,7 @@ use bevy_egui::{
 use hud_core::theme::{Illustrated, Rgba};
 use map_core::{
     geom::Point,
-    labels::{self, Clear, Rules},
+    labels::{self, Clear, OnScreen, Rules},
     mesh::{Batch, TREE_CORNERS, TREE_SHADOW_CORNERS},
     signs::{self, Marks, Sign, Sizes},
     view::{ScreenPoint, View as Ground, Viewport as Room},
@@ -551,7 +551,6 @@ fn pieces(
 
 /// Each kind's material for this view: the scale, the circle round the car, the colours;
 /// and how tall a metre stands.
-#[allow(clippy::too_many_arguments)]
 fn paints(
     model: Res<Model>,
     now: Res<MapNow>,
@@ -936,16 +935,12 @@ fn street_names(
         covers([p.x as f32, p.y as f32])
     };
     let measure = |text: &str| wide(painter, &text.to_uppercase(), rules.size);
-    let placed = labels::place(
-        map.labels(),
-        &f.ground,
-        &f.room,
-        &room,
-        &rules,
-        clear,
-        measure,
-        covered,
-    );
+    let on = OnScreen {
+        view: &f.ground,
+        vp: &f.room,
+        room: &room,
+    };
+    let placed = labels::place(map.labels(), &on, &rules, clear, measure, covered);
     let font = egui::FontId::proportional(rules.size);
     for name in placed {
         let at = egui::pos2(name.at[0], name.at[1]);

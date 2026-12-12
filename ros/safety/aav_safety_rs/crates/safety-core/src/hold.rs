@@ -83,6 +83,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keeps_its_clear_time_and_says_why_it_refuses_one() {
+        assert_eq!(StopHold::new(1.5).expect("ok").clear_time(), 1.5);
+        let bad = StopHold::new(-1.0).expect_err("a negative time is refused");
+        assert_eq!(
+            bad.to_string(),
+            "clear_time must be a number of seconds >= 0"
+        );
+    }
+
+    #[test]
     fn holds_until_clear_long_enough() {
         let mut h = StopHold::new(1.0).expect("ok");
         assert!(!h.locked(0.0));

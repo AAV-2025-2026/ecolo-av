@@ -43,6 +43,7 @@ What it can't measure: the camera's own capture and the Pi 5's encoder (its CPU 
 this computer's), the wired network between the Pi and the Orin, and the Orin's decoder.
 """
 
+import importlib.util
 import json
 import os
 import platform
@@ -388,9 +389,7 @@ def main():
         print('No ffmpeg: run this through pixi (pixi run measure stream)', file=sys.stderr)
         return 2
     if detector != 'none':
-        try:
-            import torch  # noqa: F401
-        except ImportError:
+        if importlib.util.find_spec('torch') is None:
             print(f'--detector {detector} needs PyTorch: pixi run -e ml measure stream, or '
                   '--detector none', file=sys.stderr)
             return 2

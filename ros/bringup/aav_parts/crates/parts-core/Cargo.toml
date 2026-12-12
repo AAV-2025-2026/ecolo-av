@@ -8,5 +8,7 @@ publish.workspace = true
 
 [dependencies]
 # The car file (aav_description config/cars/*.yaml), as aav_mux_state reads its files.
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
+# Untyped YAML (a document read before its shape is known) lands in serde_json's Value.
+serde_json = "1"
 thiserror = "2"

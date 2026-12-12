@@ -104,14 +104,13 @@ def test_the_planned_names_pass_as_well_as_the_old_ones(home):
         assert re.search(r'OK\s+hostname', run(home, role, 'check', host=name).stdout), role
 
 
-def test_upgrade_refuses_the_localization_pi_until_its_machine_file_exists(home):
+def test_upgrade_takes_the_localization_pi_now_its_machine_file_exists(home):
+    # It refused until machines/localization.yaml ran the IMU and GPS (TODO 75).
     machines = TOOLS.parent / 'ros' / 'bringup' / 'aav_bringup' / 'config' / 'machines'
-    if (machines / 'localization.yaml').is_file():
-        pytest.skip('the localization machine file exists now: the refusal is lifted')
+    assert (machines / 'localization.yaml').is_file()
     done = run(home, 'localization', 'upgrade', os_release=UBUNTU_22)
-    assert done.returncode == 1
-    assert 'machines/localization.yaml' in done.stdout and 'IMU and GPS' in done.stdout
-    assert 'apt-get full-upgrade' not in done.stdout
+    assert done.returncode == 0, done.stdout
+    assert 'apt-get full-upgrade' in done.stdout and 'IMU and GPS' not in done.stdout
 
 
 def test_upgrade_refuses_the_motor_pi_until_after_the_esp32(home):

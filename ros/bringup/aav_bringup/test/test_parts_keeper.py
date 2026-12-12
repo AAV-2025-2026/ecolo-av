@@ -13,6 +13,7 @@ by its process group.
    lock on), then lets go by itself. Never a JUMP; the output gate never says STOP.
 2. A GPS part whose announcement comes late (sim_gps announce_delay 30 s): FAILED after
    10 s ("no announcement"), and the output gate never says STOP (nothing latches).
+3. The IMU slot goes LIVE and stays so past the keeper's 10 s: sim_imu announces itself.
 
 Needs the workspace built and sourced: `colcon test` runs it.
 """
@@ -81,6 +82,7 @@ class Watch:
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.gps = None             # the newest gps PartSlot
         self.gps_states = []        # each (state, part) /system/parts said, in order
+        self.imu = None             # the newest imu PartSlot
         self.watchdog = ''
         self.watchdog_lines = []
         self.lock = None
@@ -96,6 +98,8 @@ class Watch:
 
     def on_parts(self, msg):
         for slot in msg.slots:
+            if slot.slot == 'imu':
+                self.imu = slot
             if slot.slot == 'gps':
                 self.gps = slot
                 step = (slot.state, slot.part)
@@ -202,6 +206,22 @@ def test_a_late_announcement_fails_the_slot_and_latches_nothing(ros):
         settle(watch, 8.0)
         assert 'STOP' not in watch.gates, watch.gates
         assert watch.gps_is(PartSlot.FAILED, 'real'), 'a FAILED slot stays empty'
+        watch.node.destroy_node()
+    finally:
+        stop(launch)
+
+
+def test_the_imu_slot_stays_live_past_the_announcement_deadline(ros):
+    launch = start()
+    try:
+        watch = Watch(launch)
+        watch.wait_for(lambda: watch.imu is not None
+                       and watch.imu.state in (PartSlot.LIVE, PartSlot.FAILED),
+                       START_WITHIN, 'the imu slot LIVE or FAILED')
+        assert watch.imu.state == PartSlot.LIVE, watch.imu.why
+        assert watch.imu.source_kind == SensorSource.SIM
+        settle(watch, 12.0)
+        assert watch.imu.state == PartSlot.LIVE, watch.imu.why
         watch.node.destroy_node()
     finally:
         stop(launch)

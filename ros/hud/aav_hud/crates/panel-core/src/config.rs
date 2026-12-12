@@ -75,11 +75,13 @@ pub enum Topic {
     LinkFrame,
     /// Read (the GRAPHS page): how the ESP32's uplink frames arrive.
     UplinkHealth,
+    /// Read, latched: whether the cameras look for stop signs (the web page's NODES tab).
+    CameraStatus,
 }
 
 impl Topic {
     /// Every topic.
-    pub const ALL: [Topic; 26] = [
+    pub const ALL: [Topic; 27] = [
         Topic::ScreenAlive,
         Topic::Buttons,
         Topic::Estop,
@@ -106,6 +108,7 @@ impl Topic {
         Topic::SimCommand,
         Topic::LinkFrame,
         Topic::UplinkHealth,
+        Topic::CameraStatus,
     ];
 
     /// The ROS parameter that holds this topic's name.
@@ -138,6 +141,7 @@ impl Topic {
             Self::SimCommand => "sim_command_topic",
             Self::LinkFrame => "link_frame_topic",
             Self::UplinkHealth => "uplink_health_topic",
+            Self::CameraStatus => "camera_status_topic",
         }
     }
 }
@@ -247,6 +251,8 @@ pub struct PanelConfig {
     pub no_timeout_lock_topic: String,
     /// [`Topic::Source`]'s topic.
     pub source_topic: String,
+    /// [`Topic::CameraStatus`]'s topic.
+    pub camera_status_topic: String,
     /// [`Topic::VehicleStatus`]'s topic.
     pub vehicle_status_topic: String,
     /// [`Topic::Steering`]'s topic.
@@ -330,7 +336,7 @@ pub struct PanelConfig {
 pub enum ConfigError {
     /// The text isn't a hw_panel parameters file.
     #[error("not a hardware panel settings file (it needs hw_panel: ros__parameters: ...): {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] serde_saphyr::Error),
     /// A number isn't above 0: its name and value.
     #[error("{0} must be a number above 0, not {1}")]
     Number(&'static str, f64),
@@ -376,7 +382,7 @@ impl PanelConfig {
     ///
     /// [`ConfigError`] if the text isn't a hw_panel parameters file, or a setting can't work.
     pub fn from_yaml(text: &str) -> Result<Self, ConfigError> {
-        let file: ParamsFile = serde_yaml_ng::from_str(text)?;
+        let file: ParamsFile = serde_saphyr::from_str(text)?;
         let config = file.hw_panel.params;
         config.validate()?;
         Ok(config)
@@ -452,6 +458,7 @@ impl PanelConfig {
             Topic::SimCommand => &self.sim_command_topic,
             Topic::LinkFrame => &self.link_frame_topic,
             Topic::UplinkHealth => &self.uplink_health_topic,
+            Topic::CameraStatus => &self.camera_status_topic,
         }
     }
 
@@ -484,6 +491,7 @@ impl PanelConfig {
             Topic::SimCommand => &mut self.sim_command_topic,
             Topic::LinkFrame => &mut self.link_frame_topic,
             Topic::UplinkHealth => &mut self.uplink_health_topic,
+            Topic::CameraStatus => &mut self.camera_status_topic,
         };
         *slot = name;
     }

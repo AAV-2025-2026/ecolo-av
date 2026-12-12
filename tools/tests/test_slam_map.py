@@ -1,5 +1,6 @@
 """slam_map: poses flattened, GPS into the map, the fits, the 2D map, map errors, merging."""
 
+import importlib.util
 import math
 from pathlib import Path
 import sys
@@ -10,11 +11,7 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 import slam_map as sm  # noqa: E402
 
-try:
-    import scipy  # noqa: F401
-    HAVE_SCIPY = True
-except ImportError:
-    HAVE_SCIPY = False
+HAVE_SCIPY = importlib.util.find_spec('scipy') is not None
 needs_scipy = pytest.mark.skipif(not HAVE_SCIPY, reason='scipy is not here')
 
 DATUM = (45.3860, -75.6960)

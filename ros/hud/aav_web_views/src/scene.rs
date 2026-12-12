@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 use bevy::{camera::visibility::RenderLayers, prelude::*};
 use camera_core::{Graphics, Rgb, Season, SeasonChoice, SimWorld, Sky, TriMesh};
 use map_chunks::scene::{Part, SceneChunk};
-use world_look::{christmas, Dressing, Shadows};
+use world_look::{christmas, Dressing, LightLook, LightPlace, Shadows};
 
 use crate::{overlay, Model, MODEL, SHARED, TURN};
 
@@ -182,18 +182,20 @@ fn step(world: &mut World, scene: &mut Scene, model: &mut world_view::view::View
             .query_filtered::<Entity, With<overlay::WorldCamera>>()
             .iter(world)
             .collect();
-        scene.light = world_look::spawn_light(
-            world,
-            &lit,
-            true,
-            scene.season,
+        let shadows = Shadows::browser(cfg!(feature = "webgl2"));
+        let look = LightLook {
+            pretty: true,
+            season: scene.season,
             sky,
-            &cameras,
-            TURN,
-            &Shadows::browser(cfg!(feature = "webgl2")),
-            RenderLayers::from_layers(&[MODEL, SHARED]),
-            Some(root),
-        );
+            shadows: &shadows,
+        };
+        let place = LightPlace {
+            cameras: &cameras,
+            rotation: TURN,
+            layers: RenderLayers::from_layers(&[MODEL, SHARED]),
+            root: Some(root),
+        };
+        scene.light = world_look::spawn_light(world, &lit, look, place);
         scene.lit_by_campus = campus.is_some();
     }
     // A copy: the drawing below changes the model (33 shapes, cheap).

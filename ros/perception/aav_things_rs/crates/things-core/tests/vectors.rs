@@ -11,7 +11,9 @@ use serde_json::Value;
 use things_core::{
     background::{new_only, Background},
     group,
-    naming::{best_label, project, thing_box, Axes, Camera, CameraMount, Lens, Namer, Seen},
+    naming::{
+        best_label, project, thing_box, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing,
+    },
     radar::{clusters, RadarPoint},
     to_frame, GroupShape, Pose2, Track, Tracker, TrackerShape,
 };
@@ -267,7 +269,14 @@ fn the_same_names_as_the_python() {
             }
             _ => panic!("name {i}: point {point:?}, the Python's {}", case["point"]),
         }
-        let area = thing_box(&lens, &mount, t[0], t[1], t[2], t[3], t[4]);
+        let thing = Standing {
+            x: t[0],
+            y: t[1],
+            length: t[2],
+            width: t[3],
+            height: t[4],
+        };
+        let area = thing_box(&lens, &mount, &thing);
         match (&area, case["box"].is_null()) {
             (None, true) => {}
             (Some(got), false) => {
@@ -306,7 +315,7 @@ fn the_same_names_as_the_python() {
                 stamp: 10.0,
             },
         );
-        let label = namer.name(i as u32, t[0], t[1], t[2], t[3], t[4], 10.1);
+        let label = namer.name(i as u32, &thing, 10.1);
         assert_eq!(Some(label.as_str()), case["label"].as_str(), "name {i}");
     }
 }

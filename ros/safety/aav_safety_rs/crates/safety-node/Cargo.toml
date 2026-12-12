@@ -27,4 +27,6 @@ rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"
 # vehicle.yaml's body, for the geofence's footprint (as aav_behaviour_rs reads it).
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
+# Untyped YAML (a document read before its shape is known) lands in serde_json's Value.
+serde_json = "1"

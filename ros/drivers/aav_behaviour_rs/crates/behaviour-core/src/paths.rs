@@ -220,25 +220,39 @@ impl Default for Crossing {
 /// The car, in odom: (x, y, yaw).
 pub type Car = (f64, f64, f64);
 
+/// The lane straight ahead of the car, in base_link: |y| <= `half_width`, from the front
+/// bumper out to `reach`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lane {
+    /// m ahead of base_link: the front bumper, where the lane starts.
+    pub front: f64,
+    /// m each side of the car's centre line.
+    pub half_width: f64,
+    /// m ahead of base_link: where the lane ends.
+    pub reach: f64,
+}
+
 /// The nearest x (m, base_link) of a moving thing in the lane straight ahead, or
 /// infinity, as `moving_ahead()`.
 ///
-/// The lane is |y| <= `half_width`, widened by each thing's half width, from the front
-/// bumper out to `reach`. A thing slower than `moving` is parked: the planner's. A thing
-/// beside the lane, walking into it before the car gets there, counts too (`crossing`;
-/// `None`: only what is in the lane now). `speed`: the car's, m/s.
+/// The `lane` is widened by each thing's half width. A thing slower than `moving` (m/s)
+/// is parked: the planner's. A thing beside the lane, walking into it before the car gets
+/// there, counts too (`crossing`; `None`: only what is in the lane now). `speed`: the
+/// car's, m/s.
 #[must_use]
-#[allow(clippy::too_many_arguments)]
 pub fn moving_ahead(
     things: &[Seen],
     car: Car,
-    front: f64,
-    half_width: f64,
-    reach: f64,
+    lane: Lane,
     moving: f64,
     speed: f64,
     crossing: Option<Crossing>,
 ) -> f64 {
+    let Lane {
+        front,
+        half_width,
+        reach,
+    } = lane;
     let (cx, cy, yaw) = car;
     let (c, s) = (yaw.cos(), yaw.sin());
     let mut nearest = f64::INFINITY;
@@ -415,7 +429,11 @@ pub fn moving_near(
     let (cx, cy, yaw) = car;
     let (c, s) = (yaw.cos(), yaw.sin());
     // Python's int(): towards zero; never below 0 here.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a count of steps: positive (step > 0), and `as` saturates; NaN gives 0"
+    )]
     let steps = if nearby.step > 0.0 {
         (nearby.within / nearby.step + 1e-9) as usize
     } else {
@@ -429,7 +447,7 @@ pub fn moving_near(
         let size = py_min(t.length, t.width) / 2.0;
         let gap = hypot(px - py_min(py_max(px, 0.0), front), py) - size;
         let lane = half_width + size;
-        #[allow(clippy::cast_precision_loss)]
+        #[expect(clippy::cast_precision_loss, reason = "a step count, far below 2^52")]
         let on_road = |k: usize| {
             let k = k as f64;
             path_left(road, px + vx * k * nearby.step, py + vy * k * nearby.step).1 <= lane
@@ -495,7 +513,12 @@ mod tests {
     }
 
     fn ahead(things: &[Seen], car: Car, speed: f64, crossing: Option<Crossing>) -> f64 {
-        moving_ahead(things, car, 1.8, 0.6, REACH, MOVING, speed, crossing)
+        let lane = Lane {
+            front: 1.8,
+            half_width: 0.6,
+            reach: REACH,
+        };
+        moving_ahead(things, car, lane, MOVING, speed, crossing)
     }
 
     #[test]

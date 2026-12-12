@@ -227,7 +227,7 @@ class CameraStream(Node):
             self.in_rate.tick()
             try:
                 self.process(frame, arrived_ns)
-            except Exception as e:  # noqa: B902 - a bad frame must not stop the node
+            except Exception as e:  # a bad frame must not stop the node
                 self.get_logger().error(f'{self.camera}: {e}', throttle_duration_sec=5.0)
 
     def process(self, frame, arrived_ns):

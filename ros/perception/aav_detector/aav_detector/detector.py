@@ -116,7 +116,7 @@ class Detector(Node):
             else:
                 frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
             boxes = self.model.detect(frame, self.confidence, self.labels)
-        except Exception as e:  # noqa: B902 - a bad frame must not stop the node
+        except Exception as e:  # a bad frame must not stop the node
             self.get_logger().error(f'detection failed: {e}', throttle_duration_sec=5.0)
             return
         out = Detection2DArray(header=msg.header)

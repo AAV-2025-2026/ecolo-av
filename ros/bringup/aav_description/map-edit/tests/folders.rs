@@ -141,7 +141,7 @@ fn delete_a_car_save_and_load_again() {
 
     // The log lists both edits and what they did.
     let log: EditLog =
-        serde_yaml_ng::from_str(&fs::read_to_string(out.join("edits.yaml")).expect("log"))
+        serde_saphyr::from_str(&fs::read_to_string(out.join("edits.yaml")).expect("log"))
             .expect("reads");
     assert_eq!(log.edits.len(), 2);
     assert_eq!(log.edits[0].effect.points_removed, 800);
@@ -195,13 +195,13 @@ fn an_aligned_save_moves_everything_together() {
     assert!((again.path[1].xyz[0] - start.x).abs() < 1e-3);
     assert!((again.path[1].yaw() - align.yaw_rad).abs() < 1e-6);
     let labels: LabelsFile =
-        serde_yaml_ng::from_str(&fs::read_to_string(out.join("labels.yaml")).expect("labels"))
+        serde_saphyr::from_str(&fs::read_to_string(out.join("labels.yaml")).expect("labels"))
             .expect("reads");
     let c = align.apply(the_car().centre());
     assert!((labels.labels[0].region.centre_m[0] - c.x).abs() < 1e-9);
     // The YAML says how it moved; slam_to_map follows (0.5 m east, then the move).
-    let ndt: serde_yaml_ng::Value =
-        serde_yaml_ng::from_str(&fs::read_to_string(out.join("ndt.yaml")).expect("yaml"))
+    let ndt: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(out.join("ndt.yaml")).expect("yaml"))
             .expect("reads");
     let by_hand = &ndt["placed"]["aligned_by_hand"];
     assert_eq!(by_hand["x_m"].as_f64(), Some(3.3));

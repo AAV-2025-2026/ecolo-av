@@ -566,7 +566,7 @@ in `firmware/spine` (part of `tools/test.sh`). [Firmware](firmware.md) and
 | `mcp2515` | the MCP2515 CAN controller over SPI | a Pico 2 has no CAN of its own | ours | [[works]] against mocks | `src/lib.rs` |
 | `legacy-link` | the Motor-Pi's 13-byte UART frames, and the Jrk and DAC targets the C++ set for them | the Rust ESP32 is a drop-in for the C++ | ours, from the 2025-26 `ros2_handler.cpp` | [[works]] tests, and against the C++ itself | `src/lib.rs`, `vectors.json` |
 | `spine-board` | the glue: devices ↔ `spine-core`, the `Board` trait any chip implements, the `CommandLink` trait (CAN or the UART) | one loop for any chip (Q10-Q13) | ours | [[works]] against mocks | `src/lib.rs` |
-| `boards/esp32-umod` | the spine on today's ESP32 control board (Embassy): the C++'s pins; the Motor-Pi's UART or CAN; a 100 ms watchdog | the C++'s replacement, in Rust (Ben, 15 Oct) | ours | [[untested]] builds, never flashed | `src/main.rs`, `src/pins.rs` |
+| `boards/esp32-umod` | the spine on today's ESP32 control board (Embassy): the C++'s pins; the Motor-Pi's UART or CAN; a 100 ms watchdog | the C++'s replacement, in Rust (Ben, 15 Oct) | ours | [[untested]] on the car since 28 Nov (#52) | `src/main.rs`, `src/pins.rs` |
 | `boards/pico2` | the spine's program for a Pico 2 (Embassy), with a 100 ms hardware watchdog | the first real board | ours | [[untested]] builds, never flashed | `src/main.rs` |
 
 Run alone: `cd firmware/spine && cargo test -p <crate>`. The boards: `pixi run esp build` (after `pixi run esp tools`), `pixi run pico spine build`.

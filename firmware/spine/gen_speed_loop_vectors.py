@@ -7,7 +7,8 @@ Writes firmware/spine/speed_loop_vectors.txt, which both copies of the speed loo
   firmware/spine/crates/spine-core/tests/speed_loop_vectors.rs   (the spine's Rust)
   ros/sim/aav_sim_models/test/test_actuator_model.py            (Gazebo's Python port)
 
-Each case runs one profile (every one in car_model.SPEED_LOOP_PROFILES) from a fresh loop through a list of ticks.
+Each case runs one profile (every one in car_model.SPEED_LOOP_PROFILES) from a fresh loop
+through a list of ticks.
 Run it after any change to either copy's update, then `tools/test.sh`:
 
   python3 firmware/spine/gen_speed_loop_vectors.py
@@ -67,7 +68,7 @@ def overspeed_and_coast():
 
 
 def stop_then_reverse():
-    """A stop from 0.5 m/s, then reverse at 0.5 (the gear changes only when stopped)."""
+    """Return a stop from 0.5 m/s, then reverse at 0.5 (the gear changes only when stopped)."""
     ticks = [(0.0, 0.5 - 0.02 * k) for k in range(30)]
     ticks += [(-0.5, 0.2)] * 5 + [(-0.5, 0.0)] * 5
     ticks += [(-0.5, -0.02 * k) for k in range(30)]
@@ -75,7 +76,7 @@ def stop_then_reverse():
 
 
 def creep_stop_then_let_go():
-    """A creep (0.01) while rolling: a stop, held; then 0; then a creep lets the brake go."""
+    """Return a creep (0.01) while rolling: a stop, held; 0; then a creep lets the brake go."""
     ticks = [(0.01, 0.5 - 0.02 * k) for k in range(30)]
     ticks += [(0.01, 0.0)] * 5 + [(0.0, 0.0)] * 5 + [(0.02, 0.0)] * 5
     ticks += [(0.5, 0.01 * k) for k in range(10)]
@@ -92,7 +93,7 @@ CASES = {
 
 
 def lines():
-    """Return the file's example lines (no header)."""
+    """Return the file's example lines, without its header."""
     out = []
     for profile in port.SPEED_LOOP_PROFILES:
         for name, build in CASES.items():

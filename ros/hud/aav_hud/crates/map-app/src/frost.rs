@@ -85,17 +85,9 @@ struct Textures {
     spare: RenderTexture2D,
 }
 
-/// OpenGL's names, as rlgl.h has them.
-const RL_READ_FRAMEBUFFER: u32 = 0x8CA8;
-const RL_DRAW_FRAMEBUFFER: u32 = 0x8CA9;
-const RL_FRAMEBUFFER: u32 = 0x8D40;
-const GL_COLOR_BUFFER_BIT: i32 = 0x4000;
-
 /// Whether raylib fell back to its default shader: the card refused ours.
-fn refused(shader: &Shader) -> bool {
-    // SAFETY: reads the id of the default shader raylib loaded with the window.
-    let default = unsafe { raylib::ffi::rlGetShaderIdDefault() };
-    shader.as_ref().id == default
+fn refused(rl: &RaylibHandle, shader: &Shader) -> bool {
+    shader.as_ref().id == rl_state::default_shader_id(rl)
 }
 
 impl Frost {
@@ -103,7 +95,7 @@ impl Frost {
     pub fn new(rl: &mut RaylibHandle, thread: &RaylibThread) -> Result<Self> {
         let blur = rl.load_shader_from_memory(thread, None, Some(BLUR_FS));
         let cut = rl.load_shader_from_memory(thread, None, Some(CUT_FS));
-        if refused(&blur) || refused(&cut) {
+        if refused(rl, &blur) || refused(rl, &cut) {
             bail!("the graphics card refused the blur's shaders (GLSL 330)");
         }
         Ok(Self {
@@ -147,22 +139,13 @@ impl Frost {
 
     /// Copies what the screen shows now (the map) for the blur. Outside any scissor:
     /// the copy obeys it.
-    pub fn capture(&mut self, _frame: &mut RaylibDrawHandle) {
+    pub fn capture(&mut self, frame: &mut RaylibDrawHandle) {
         let Some(t) = self.textures.as_ref() else {
             return;
         };
         let (w, h) = self.pixels;
-        // SAFETY: rlgl calls on the main thread, inside a frame (the handle proves it):
-        // draw what is batched, copy the window's framebuffer (0) into ours, then bind
-        // the window's again, as raylib expects. The two are the same size, as a copy
-        // from a multisampled framebuffer needs.
-        unsafe {
-            raylib::ffi::rlDrawRenderBatchActive();
-            raylib::ffi::rlBindFramebuffer(RL_READ_FRAMEBUFFER, 0);
-            raylib::ffi::rlBindFramebuffer(RL_DRAW_FRAMEBUFFER, t.sharp.id());
-            raylib::ffi::rlBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT);
-            raylib::ffi::rlBindFramebuffer(RL_FRAMEBUFFER, 0);
-        }
+        // Ours is the window's size, as a copy from a multisampled framebuffer needs.
+        rl_state::copy_window(frame, t.sharp.id(), w, h);
     }
 
     /// Blurs what [`Frost::capture`] copied.

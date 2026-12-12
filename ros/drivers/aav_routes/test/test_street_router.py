@@ -53,7 +53,7 @@ class FakeRouter(BaseHTTPRequestHandler):
 
     asked = []
 
-    def do_POST(self):     # noqa: N802 (http.server's name)
+    def do_POST(self):     # http.server's name
         FakeRouter.asked.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')

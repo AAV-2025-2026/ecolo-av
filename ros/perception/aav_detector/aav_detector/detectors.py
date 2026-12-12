@@ -92,7 +92,7 @@ class RfdetrTorch:
         optimise = getattr(self.rfdetr, 'inference', None) or self.rfdetr.optimize_for_inference
         try:
             optimise()
-        except Exception as e:  # noqa: B902 - any tracing failure: run untraced instead
+        except Exception as e:  # any tracing failure: run untraced instead
             log(f'RF-DETR runs untraced here ({e.__class__.__name__})')
             optimise(compile=False)
 

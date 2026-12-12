@@ -114,8 +114,8 @@ pub fn parse_ini(text: &str) -> Result<Lens> {
 
 /// camera_info_manager's YAML: image_width, image_height, camera_matrix.data...
 pub fn parse_yaml(text: &str) -> Result<Lens> {
-    use serde_yaml_ng::Value;
-    let data: Value = serde_yaml_ng::from_str(text)
+    use serde_json::Value;
+    let data: Value = serde_saphyr::from_str(text)
         .map_err(|e| Error::Calibration(format!("not a camera_info YAML file: {e}")))?;
     let missing =
         |key: &str| Error::Calibration(format!("not a camera_info YAML file: missing '{key}'"));
@@ -128,7 +128,7 @@ pub fn parse_yaml(text: &str) -> Result<Lens> {
     };
     let list = |v: &Value, key: &str| -> Result<Vec<f64>> {
         v.get("data")
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .ok_or_else(|| missing("data"))?
             .iter()
             .map(|x| x.as_f64().ok_or_else(|| missing(key)))

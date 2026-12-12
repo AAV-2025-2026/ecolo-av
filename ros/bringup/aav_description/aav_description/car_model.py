@@ -5,7 +5,7 @@ Shared by ego (its lead and its trace), the simulators (Gazebo's adapter) and th
 tests. No ROS here.
 
 Moved here from aav_sim_models's actuator_model.py on 7 Nov (release 0.3), so ego and the
-simulators use one model; `aav_sim_models.actuator_model` still re-exports every name. Its Rust
+simulators use one model. Its Rust
 twin is the car-model crate beside this package (car-model/, the same maths, checked by
 the shared vectors car-model/vectors.json: gen_vectors.py writes them from this file).
 

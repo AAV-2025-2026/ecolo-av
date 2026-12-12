@@ -1,0 +1,10 @@
+[package]
+name = "rl-state"
+description = "Safe calls for the few rlgl settings raylib-rs doesn't wrap, shared by the raylib screens"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The screens' raylib: their features unify with this plain one in the workspace's build.
+raylib = "6"

@@ -9,7 +9,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
-    import vehicle_model as tool  # noqa: E402
+    import vehicle_model as tool
     HAVE_SCIPY = True
 except ImportError:          # no numpy or scipy here: pixi run test has them
     HAVE_SCIPY = False

@@ -114,7 +114,7 @@ pub fn vehicle_mounts() -> Result<Vec<Mount>, String> {
         rpy: [f64; 3],
     }
     let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
-    serde_yaml_ng::from_str::<File>(text)
+    serde_saphyr::from_str::<File>(text)
         .map(|file| {
             file.sensors
                 .into_iter()

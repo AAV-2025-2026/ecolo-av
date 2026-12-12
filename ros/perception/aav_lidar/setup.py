@@ -14,7 +14,7 @@ setup(
     zip_safe=True,
     maintainer='AAV 2026-27 team',
     maintainer_email='aav-team@todo.invalid',
-    description='The flat lidar scan\'s maths (scan.py, ground.py); the node is aav_lidar_rs.',
+    description="The flat lidar scan's maths (scan.py, ground.py); the node is aav_lidar_rs.",
     license='TODO',
     extras_require={'test': ['pytest']},
     entry_points={
