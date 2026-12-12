@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use health_core::format_g;
-use health_core::health::{summary, Ekf, Health, Settings};
+use health_core::health::{summary, Ekf, EkfMotion, Health, Settings};
 use health_core::tree::Tree;
 
 const WHEELBASE: f64 = 1.561;
@@ -92,9 +92,11 @@ fn every_report_is_the_pythons() {
                         f(&e[3]),
                         text(&e[4]),
                         text(&e[5]),
-                        (f(&e[6]), f(&e[7])),
-                        f(&e[8]),
-                        f(&e[9]),
+                        EkfMotion {
+                            position: (f(&e[6]), f(&e[7])),
+                            speed: f(&e[8]),
+                            yaw_rate: f(&e[9]),
+                        },
                     );
                 }
                 "tf" => {
