@@ -313,18 +313,35 @@ fn marked(ui: &mut egui::Ui, which: Mark, words: &str) {
 }
 
 /// One row of the rungs' or the steps' column: its mark, its number, its words; ringed
-/// and saying NOW when it runs, filled when it is picked. Returns whether it was clicked.
-#[expect(clippy::too_many_arguments)]
-fn row(
-    ui: &mut egui::Ui,
+/// and saying NOW when it runs, filled when it is picked.
+struct Row<'a> {
+    /// Its mark, on the left.
     which: Mark,
-    number: &str,
-    words: &str,
+    /// Its number ("" for none).
+    number: &'a str,
+    /// Its words.
+    words: &'a str,
+    /// Filled: it is the one picked.
     picked: bool,
+    /// Ringed and saying NOW: it runs.
     now: bool,
+    /// A small mark on the right (the car's), if any.
     beside: Option<Mark>,
-    hover: &str,
-) -> bool {
+    /// The words in its hover.
+    hover: &'a str,
+}
+
+/// Draws a [`Row`]; returns whether it was clicked.
+fn row(ui: &mut egui::Ui, row: &Row<'_>) -> bool {
+    let &Row {
+        which,
+        number,
+        words,
+        picked,
+        now,
+        beside,
+        hover,
+    } = row;
     let width = ui.available_width().max(160.0);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click());
@@ -542,13 +559,15 @@ fn rungs(
         );
         if row(
             ui,
-            which,
-            &rung.number,
-            screen::short(&rung.title),
-            picked,
-            running,
-            car,
-            &hover,
+            &Row {
+                which,
+                number: &rung.number,
+                words: screen::short(&rung.title),
+                picked,
+                now: running,
+                beside: car,
+                hover: &hover,
+            },
         ) {
             actions.push(Action::Pick(rung.id.clone()));
         }
@@ -573,13 +592,15 @@ fn rungs(
             let hover = format!("Not built yet: {}", rung.today);
             if row(
                 ui,
-                Mark::NotBuilt,
-                &rung.number,
-                screen::short(&rung.title),
-                picked,
-                false,
-                None,
-                &hover,
+                &Row {
+                    which: Mark::NotBuilt,
+                    number: &rung.number,
+                    words: screen::short(&rung.title),
+                    picked,
+                    now: false,
+                    beside: None,
+                    hover: &hover,
+                },
             ) {
                 actions.push(Action::Pick(rung.id.clone()));
             }
@@ -598,13 +619,15 @@ fn steps(ui: &mut egui::Ui, session: &Session, rung: &Rung, actions: &mut Vec<Ac
     let hover = "The whole rung: its answer, its graphs";
     if row(
         ui,
-        whole,
-        "",
-        "The whole rung",
-        on_rung,
-        now.is_some() && rung.tests.is_empty(),
-        None,
-        hover,
+        &Row {
+            which: whole,
+            number: "",
+            words: "The whole rung",
+            picked: on_rung,
+            now: now.is_some() && rung.tests.is_empty(),
+            beside: None,
+            hover,
+        },
     ) {
         actions.push(Action::Pick(rung.id.clone()));
     }
@@ -629,13 +652,15 @@ fn steps(ui: &mut egui::Ui, session: &Session, rung: &Rung, actions: &mut Vec<Ac
         );
         if row(
             ui,
-            item.mark,
-            &item.index.to_string(),
-            screen::short(&item.test.title),
-            picked,
-            item.now,
-            None,
-            &hover,
+            &Row {
+                which: item.mark,
+                number: &item.index.to_string(),
+                words: screen::short(&item.test.title),
+                picked,
+                now: item.now,
+                beside: None,
+                hover: &hover,
+            },
         ) {
             actions.push(Action::PickStep(item.test.name.clone()));
         }
