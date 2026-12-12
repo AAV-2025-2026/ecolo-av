@@ -111,8 +111,8 @@ fn antenna(path: &str) -> Result<(f64, f64)> {
         PathBuf::from(path)
     };
     let text = std::fs::read_to_string(&path).with_context(|| path.display().to_string())?;
-    let yaml: serde_yaml_ng::Value =
-        serde_yaml_ng::from_str(&text).with_context(|| path.display().to_string())?;
+    let yaml: serde_json::Value =
+        serde_saphyr::from_str(&text).with_context(|| path.display().to_string())?;
     let xyz = &yaml["sensors"]["gps_link"]["xyz"];
     let at = |i: usize| {
         xyz[i]

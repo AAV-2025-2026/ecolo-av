@@ -33,7 +33,7 @@ keeps. `map-core` shares its health, origin, watchdog and formatting code.
 
 ## Invariants
 
-- No ROS and no raylib: only `serde`, `serde_yaml_ng` and `thiserror`.
+- No ROS and no raylib: only `serde`, `serde-saphyr` and `thiserror`.
 - The e-stop sends only `true`, five times, 100 ms apart. Nothing here makes a `false`.
 - A heartbeat only while the drawn-frame count rises: a frozen screen stops it.
 - Topic names come from `config/hud.yaml`; a unit test checks it parses.

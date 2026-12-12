@@ -254,7 +254,7 @@ impl Tiles {
             .then(|| -> Result<Vec<Stop>, TileError> {
                 let mut stops = Vec::new();
                 for (path, text) in self.files(Layer::Stops, want)? {
-                    let file: items::StopsFile = serde_yaml_ng::from_str(&text)
+                    let file: items::StopsFile = serde_saphyr::from_str(&text)
                         .map_err(|e| TileError::Bad(path, e.to_string()))?;
                     stops.extend(file.stops);
                 }
@@ -265,7 +265,7 @@ impl Tiles {
             .then(|| -> Result<Vec<Object>, TileError> {
                 let mut by_id = BTreeMap::new();
                 for (path, text) in self.files(Layer::Objects, want)? {
-                    let file: items::ObjectsFile = serde_yaml_ng::from_str(&text)
+                    let file: items::ObjectsFile = serde_saphyr::from_str(&text)
                         .map_err(|e| TileError::Bad(path, e.to_string()))?;
                     for object in file.objects {
                         by_id.entry(object.id).or_insert(object);

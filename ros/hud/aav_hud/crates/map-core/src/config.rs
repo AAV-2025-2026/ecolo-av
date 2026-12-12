@@ -149,7 +149,7 @@ pub struct MapConfig {
 pub enum ConfigError {
     /// The text isn't a map parameters file.
     #[error("not a map settings file (it needs map: ros__parameters: ...): {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] serde_saphyr::Error),
     /// A setting that must be positive isn't.
     #[error("{name} must be a positive number, not {value}")]
     NotPositive {
@@ -178,7 +178,7 @@ impl MapConfig {
     ///
     /// [`ConfigError`] if the text isn't a map parameters file, or a number isn't positive.
     pub fn from_yaml(text: &str) -> Result<Self, ConfigError> {
-        let file: ParamsFile = serde_yaml_ng::from_str(text)?;
+        let file: ParamsFile = serde_saphyr::from_str(text)?;
         let config = file.map.params;
         config.validate()?;
         Ok(config)

@@ -16,7 +16,7 @@ mvt-reader = "2.5"
 # domain), so no system library is needed. rusqlite and libsqlite3-sys: MIT.
 rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 thiserror = "2"
 
 # The place search, tried by hand: SQLite (`places`).

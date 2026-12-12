@@ -177,7 +177,7 @@ pub struct LaneMap {
 /// Why the lane map can't be read.
 #[derive(Debug, Error)]
 #[error("the lane map: {0}")]
-pub struct LaneMapError(#[from] serde_yaml_ng::Error);
+pub struct LaneMapError(#[from] serde_saphyr::Error);
 
 #[derive(Deserialize)]
 struct LanesFile {
@@ -214,10 +214,10 @@ impl LaneMap {
     ///
     /// [`LaneMapError`] if either isn't what the campus world writes.
     pub fn from_yaml(lanes: &str, place: &str) -> Result<Self, LaneMapError> {
-        let file: LanesFile = serde_yaml_ng::from_str(lanes)?;
+        let file: LanesFile = serde_saphyr::from_str(lanes)?;
         let PlaceFile {
             edges: [w, s, e, n],
-        } = serde_yaml_ng::from_str(place)?;
+        } = serde_saphyr::from_str(place)?;
         let entries: Vec<RoadEntry> = file.sides.into_iter().chain(file.roads).collect();
         let mut roads: Vec<Road> = entries
             .iter()
@@ -324,7 +324,7 @@ pub struct Campus {
 /// Why the buildings' file can't be read.
 #[derive(Debug, Error)]
 #[error("the campus buildings (tools/campus_buildings.yaml): {0}")]
-pub struct CampusError(#[from] serde_yaml_ng::Error);
+pub struct CampusError(#[from] serde_saphyr::Error);
 
 #[derive(Deserialize)]
 struct Entry {
@@ -343,7 +343,7 @@ impl Campus {
     ///
     /// [`CampusError`] if the file isn't a list of buildings by way (a test checks it is).
     pub fn built_in() -> Result<Self, CampusError> {
-        let entries: HashMap<u64, Entry> = serde_yaml_ng::from_str(BUILT_IN_BUILDINGS)?;
+        let entries: HashMap<u64, Entry> = serde_saphyr::from_str(BUILT_IN_BUILDINGS)?;
         let buildings = entries
             .into_iter()
             .map(|(way, e)| {

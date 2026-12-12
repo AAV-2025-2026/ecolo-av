@@ -95,7 +95,8 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | **jpeg-encoder** crate (V. Ströbel), 0.7 | (MIT OR Apache-2.0) AND IJG: "this software is based in part on the work of the Independent JPEG Group" | runs | the Rust camera stream's preview JPEG (`stream-core`) |
 | GStreamer (`gst-launch-1.0`), FFmpeg (`ffmpeg`), MediaMTX | LGPL-2.1; LGPL-2.1+ / GPL; MIT | runs, as separate programs | decoding the camera Pi's stream (both camera_stream nodes run them as child programs, linked to nothing); MediaMTX on the Pi and in `pixi run measure stream` |
 | Python's `shlex.split` and `str.format` | PSF-2.0 | ported (the rules) | the Rust camera stream fills and splits a GStreamer pipeline as the Python does (`stream-core`'s `decoders`) |
-| **libc** crate; **serde_yaml_ng** | MIT OR Apache-2.0 | runs | the Rust camera stream: stopping the decoder's process group (`killpg`); reading camera_info YAML calibrations |
+| **libc** crate | MIT OR Apache-2.0 | runs | the Rust camera stream: stopping the decoder's process group (`killpg`) |
+| **serde-saphyr** (bourumir-wyngs on GitHub), 3 | MIT OR Apache-2.0 | runs | every Rust program's YAML: the car files, configs, maps and the camera calibrations. Pure Rust, no `unsafe`; it replaced `serde_yaml_ng` on 11 Dec, whose C-ported parser (`unsafe-libyaml`) is unmaintained |
 | NVIDIA TensorRT; Apple Core ML Tools | NVIDIA licence; BSD-3 | runs | the detector on the Orin and on Macs |
 | **ONNX Runtime** (Microsoft) | MIT | runs | the Rust detector (`aav_detector_rs`), the Rust diffusion worker (`aav_diffusion_rs`), `tools/onnx_check.py` and `onnx_measure.py`; its float16 converter makes the FP16 detector (`export_model.py --fp16`) ([ONNX](onnx.md)) |
 | **`ort`** crate (pyke), 2.0.0-rc.15, and its prebuilt ONNX Runtime | MIT or Apache-2.0 | runs | ONNX Runtime from Rust: `onnx-session`, `detector-core`, `diffusion-core`, `ufld-core` |

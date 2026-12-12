@@ -109,7 +109,7 @@ pub enum ConfigError {
     /// The file couldn't be opened or read.
     Read(std::io::Error),
     /// It isn't the YAML expected: a `vehicle:` with `wheelbase` and `max_steering_angle`.
-    Yaml(serde_yaml_ng::Error),
+    Yaml(serde_saphyr::Error),
 }
 
 impl fmt::Display for ConfigError {
@@ -164,7 +164,7 @@ impl ActuatorConfig {
     ///
     /// [`ConfigError::Yaml`] if it isn't the YAML expected.
     pub fn from_vehicle_yaml_str(text: &str) -> Result<Self, ConfigError> {
-        let file: VehicleFile = serde_yaml_ng::from_str(text).map_err(ConfigError::Yaml)?;
+        let file: VehicleFile = serde_saphyr::from_str(text).map_err(ConfigError::Yaml)?;
         let base = file.actuators.unwrap_or_default();
         Ok(ActuatorConfig {
             max_steering: file.vehicle.max_steering_angle,

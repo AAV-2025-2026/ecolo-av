@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use serde_yaml_ng::Value;
+use serde_json::Value;
 use thiserror::Error;
 
 /// A real car or a virtual one: `CarInfo.msg`'s `kind`.
@@ -75,9 +75,8 @@ impl Car {
     /// Reads who the car is from a car file's text. Other keys (its slots) are left for
     /// later steps.
     pub fn from_yaml(text: &str) -> Result<Self, CarError> {
-        let doc: Value =
-            serde_yaml_ng::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
-        let map = doc.as_mapping().ok_or(CarError::NotAMap)?;
+        let doc: Value = serde_saphyr::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
+        let map = doc.as_object().ok_or(CarError::NotAMap)?;
         let field = |key: &'static str| {
             map.get(key)
                 .and_then(Value::as_str)

@@ -155,7 +155,7 @@ pub fn stops_from_lanes_yaml(text: &str) -> Result<Vec<Stop>, String> {
         #[serde(default)]
         stops: Vec<Stop>,
     }
-    serde_yaml_ng::from_str::<LanesYaml>(text)
+    serde_saphyr::from_str::<LanesYaml>(text)
         .map(|f| f.stops)
         .map_err(|e| e.to_string())
 }
@@ -179,7 +179,7 @@ pub fn objects_from_world_yaml(text: &str) -> Result<Vec<Object>, String> {
         #[serde(default)]
         objects: Vec<WorldObject>,
     }
-    let file: WorldYaml = serde_yaml_ng::from_str(text).map_err(|e| e.to_string())?;
+    let file: WorldYaml = serde_saphyr::from_str(text).map_err(|e| e.to_string())?;
     Ok((1..)
         .zip(file.objects)
         .map(|(id, o)| Object {

@@ -127,7 +127,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         installed_vehicle_yaml().context("aav_description's vehicle.yaml isn't installed")?;
     let text = std::fs::read_to_string(&path).with_context(|| path.display().to_string())?;
     let car: VehicleFile =
-        serde_yaml_ng::from_str(&text).with_context(|| path.display().to_string())?;
+        serde_saphyr::from_str(&text).with_context(|| path.display().to_string())?;
     let state = HealthNode {
         health: Health::new(car.vehicle.wheelbase, car.vehicle.track, settings),
         tree: Tree::new(),

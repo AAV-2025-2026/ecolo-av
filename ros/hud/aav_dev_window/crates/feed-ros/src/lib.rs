@@ -172,7 +172,7 @@ impl Topics {
     ///
     /// The file doesn't read (a test checks it does).
     pub fn builtin() -> Result<Self, String> {
-        serde_yaml_ng::from_str(include_str!("../../../config/dev_window.yaml"))
+        serde_saphyr::from_str(include_str!("../../../config/dev_window.yaml"))
             .map_err(|e| format!("config/dev_window.yaml: {e}"))
     }
 }

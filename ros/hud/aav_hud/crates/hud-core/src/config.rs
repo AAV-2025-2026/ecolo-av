@@ -265,7 +265,7 @@ pub struct HudConfig {
 pub enum ConfigError {
     /// The text isn't a HUD parameters file.
     #[error("not a HUD settings file (it needs hud: ros__parameters: ...): {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] serde_saphyr::Error),
     /// `stale_after` isn't a positive number of seconds.
     #[error("stale_after must be a positive number of seconds, not {0}")]
     StaleAfter(f64),
@@ -292,7 +292,7 @@ impl HudConfig {
     ///
     /// [`ConfigError`] if the text isn't a HUD parameters file, or a number can't work.
     pub fn from_yaml(text: &str) -> Result<Self, ConfigError> {
-        let file: ParamsFile = serde_yaml_ng::from_str(text)?;
+        let file: ParamsFile = serde_saphyr::from_str(text)?;
         let config = file.hud.params;
         config.validate()?;
         Ok(config)
