@@ -5,7 +5,8 @@ geofence: the fence arrives (transient local); a steady pose and fixes on a rema
 topic (as fix_topic does): OK; the fixes stop: LOST; back: OK; the pose 45 m out:
 OUTSIDE, a clear refused; back in: still OUTSIDE (latched) until a clear succeeds.
 stop_hold: STOP locks; clear for clear_time lets go. goal_leash: beats, then silence,
-cancels the goals, again while quiet, and stops once the beats come back. Then a clean exit on Ctrl-C.
+cancels the goals, again while quiet, and stops once the beats come back. Then a clean
+exit on Ctrl-C.
 Needs the workspace built and sourced: `colcon test` runs it.
 """
 

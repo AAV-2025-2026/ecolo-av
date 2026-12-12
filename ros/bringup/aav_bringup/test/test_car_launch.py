@@ -444,7 +444,7 @@ def test_the_detector_is_skipped_without_pytorch_or_its_model(monkeypatch, tmp_p
 
 
 def camera_said(actions):
-    """The camera status each machine says (its ros2 topic pub's message), by node."""
+    """Return the camera status each machine says (its ros2 topic pub's message), by node."""
     said = {}
     for a in actions:
         if isinstance(a, ExecuteProcess) and not isinstance(a, Node):
