@@ -2,14 +2,14 @@
 
 ## Overview
 
-**ego, the virtual car.** It turns the chosen `(v, ω)` into an Ackermann command the
+**ego, the car's brain.** It turns the chosen `(v, ω)` into an Ackermann command the
 car can actually follow, within its speed, acceleration, jerk, steering and body limits.
 
 ```
 /control/cmd_vel (TwistStamped) ──▶ ego ──▶ /ego/actuator_cmd (AckermannDriveStamped, 50 Hz)
                                        ├──▶ /ego/trace (Path, base_link, 10 Hz): where it goes
                                        └──▶ /ego/stop_point (base_link): where a full brake stops it
-look_ahead (beside ego) ──▶ /ego/plan_ahead, /ego/ahead: the screens' squiggly line
+look_ahead (beside ego) ──▶ /ego/plan_ahead, /ego/ahead: the screens' trajectory line
 ```
 
 ego holds the car model (`docs/car-model.md`): it can lead for the actuators' lag

@@ -7,6 +7,11 @@
 //! Or the web page's driver ([`RosSource::listen_and_drive`], `aav_web --drive`, D1): the
 //! listener, plus the buttons' command and the E-STOP under the same rules below (no
 //! alive count, no calibration request).
+//! Or a **watcher** ([`RosSource::watch_only`], `aav_web --domains`: the screens in the
+//! browser, step 2): the listener in a context it is given (another car's domain, opened
+//! by world-ros from a watch-only plan), with rosout and parameter services off, no global
+//! arguments, and every subscription best-effort (the latched ones reliable only when
+//! asked: a virtual car's, as world-core's plan has them). Never a publisher or a client.
 //!
 //! Callbacks turn each message into a panel_core `Update`, sent over a channel. The
 //! other way, the window hands over two things: the frame count and the buttons' latest
@@ -19,7 +24,7 @@
 //! - the calibration page's request (limp, jog, off), at the same beat and under the same
 //!   rule: the bridge drops it after 0.5 s without one, so a frozen window ends it.
 //!
-//! QoS:
+//! QoS (a watcher's: every one best-effort, the latched ones as it is told):
 //! - the lidar, the radar and the camera: best effort, keep last 1 (only counted);
 //! - `/system/source` and the no-timeout lock: reliable, transient local, depth 1
 //!   (latched);
@@ -135,6 +140,9 @@ enum Role {
     Panel,
     Listener(String, Vec<Watch>),
     WebDriver(String, Vec<Watch>),
+    /// A listener in another car's domain: the name, the watched topics, and whether the
+    /// latched topics may be reliable (a virtual car's; never the real car's).
+    Watcher(String, Vec<Watch>, bool),
 }
 
 /// How often a listener reads the graph.
@@ -185,6 +193,28 @@ impl RosSource {
         Self::start_as(args, config, Role::WebDriver(name.to_owned(), watch))
     }
 
+    /// A watcher named `name` in `context` (another car's domain): the listener's
+    /// subscriptions and graph, with rosout and parameter services off, no global arguments,
+    /// and every subscription best-effort; `latched_reliable`: the latched topics reliable
+    /// (a virtual car's domain, where a best-effort reader would never get the message kept
+    /// from before it joined), else best-effort too (the real car's: nothing that can hold
+    /// it back). No publisher, no client, no timer that sends. It installs no Ctrl-C handler:
+    /// its owner stops it by dropping it.
+    pub fn watch_only(
+        context: Context,
+        config: PanelConfig,
+        name: &str,
+        watch: Vec<Watch>,
+        latched_reliable: bool,
+    ) -> Result<(Self, PanelConfig)> {
+        Self::start_in(
+            Some(context),
+            Vec::new(),
+            config,
+            Role::Watcher(name.to_owned(), watch, latched_reliable),
+        )
+    }
+
     /// The graph's nodes, by name, as last read (a listener only; None before the first).
     pub fn nodes(&self) -> Option<Vec<String>> {
         self.shared
@@ -217,6 +247,16 @@ impl RosSource {
     }
 
     fn start_as(args: Vec<String>, config: PanelConfig, role: Role) -> Result<(Self, PanelConfig)> {
+        Self::start_in(None, args, config, role)
+    }
+
+    fn start_in(
+        context: Option<Context>,
+        args: Vec<String>,
+        config: PanelConfig,
+        role: Role,
+    ) -> Result<(Self, PanelConfig)> {
+        let watcher = matches!(role, Role::Watcher(..));
         let (ready_tx, ready_rx) = mpsc::channel::<Ready>();
         let (update_tx, updates) = mpsc::sync_channel(QUEUE);
         let shared = Arc::new(Shared {
@@ -233,7 +273,14 @@ impl RosSource {
             let shared = Arc::clone(&shared);
             thread::Builder::new().name("ros".into()).spawn(move || {
                 let mut ready = Some(ready_tx);
-                if let Err(e) = spin(args, config, &role, update_tx, &shared, &mut ready) {
+                let context = match context {
+                    Some(c) => Ok(c),
+                    None => Context::new(args, InitOptions::default()),
+                };
+                let spun = context
+                    .map_err(anyhow::Error::from)
+                    .and_then(|c| spin(&c, config, &role, update_tx, &shared, &mut ready));
+                if let Err(e) = spun {
                     match ready.take() {
                         Some(r) => {
                             let _ = r.send(Err(e));
@@ -248,7 +295,7 @@ impl RosSource {
             .recv()
             .map_err(|_| anyhow!("the ROS thread ended before the node was up"))?
             .context("starting the ROS node (is ROS sourced? try tools/ros.sh, or --demo)")?;
-        {
+        if !watcher {
             let shared = Arc::clone(&shared);
             let executor = Arc::clone(&executor);
             // One handler a process: a second node (only the tests make one) shares it.
@@ -313,26 +360,46 @@ impl Drop for RosSource {
 
 /// The ROS thread: makes the node, says it's ready, then spins until halted.
 fn spin(
-    args: Vec<String>,
+    context: &Context,
     config: PanelConfig,
     role: &Role,
     tx: SyncSender<Update>,
     shared: &Arc<Shared>,
     ready: &mut Option<mpsc::Sender<Ready>>,
 ) -> Result<()> {
-    let context = Context::new(args, InitOptions::default())?;
     let mut executor = context.create_basic_executor();
-    let node = executor.create_node(match role {
-        Role::Panel => NODE_NAME,
-        Role::Listener(name, _) | Role::WebDriver(name, _) => name.as_str(),
-    })?;
+    let node = match role {
+        Role::Panel => executor.create_node(NODE_NAME)?,
+        Role::Listener(name, _) | Role::WebDriver(name, _) => {
+            executor.create_node(name.as_str())?
+        }
+        // Watch only: nothing written into the domain, not even a log line or a parameter.
+        Role::Watcher(name, ..) => executor.create_node(
+            NodeOptions::new(name.as_str())
+                .use_global_arguments(false)
+                .enable_rosout(false)
+                .start_parameter_services(false),
+        )?,
+    };
+    // A watcher's QoS: best-effort everywhere; its latched topics reliable only if told.
+    let (watcher, latched_reliable) = match role {
+        Role::Watcher(_, _, reliable) => (true, *reliable),
+        _ => (false, true),
+    };
     let (_params, config) = Params::declare(&node, config)?;
     let topic = |t: Topic| config.topic(t).to_owned();
-    let latched = QoSProfile::topics_default()
-        .reliable()
-        .transient_local()
-        .keep_last(1);
-    let reliable10 = QoSProfile::topics_default().reliable().keep_last(10);
+    let latched = QoSProfile::topics_default().transient_local().keep_last(1);
+    let latched = if latched_reliable {
+        latched.reliable()
+    } else {
+        latched.best_effort()
+    };
+    let reliable10 = QoSProfile::topics_default().keep_last(10);
+    let reliable10 = if watcher {
+        reliable10.best_effort()
+    } else {
+        reliable10.reliable()
+    };
     let newest = QoSProfile::sensor_data_default().keep_last(1);
 
     let _vehicle =
@@ -511,7 +578,7 @@ fn spin(
     // A listener's watched topics: only timed.
     let watch = match role {
         Role::Panel => &[][..],
-        Role::Listener(_, w) | Role::WebDriver(_, w) => w.as_slice(),
+        Role::Listener(_, w) | Role::WebDriver(_, w) | Role::Watcher(_, w, _) => w.as_slice(),
     };
     let _watched = watch
         .iter()
@@ -520,7 +587,7 @@ fn spin(
 
     let _timers: Vec<Timer> = match role {
         Role::Panel => vec![sending_timer(&node, shared, &tx, &config, true)?],
-        Role::Listener(..) => vec![graph_timer(&node, shared)?],
+        Role::Listener(..) | Role::Watcher(..) => vec![graph_timer(&node, shared)?],
         Role::WebDriver(..) => vec![
             sending_timer(&node, shared, &tx, &config, false)?,
             graph_timer(&node, shared)?,

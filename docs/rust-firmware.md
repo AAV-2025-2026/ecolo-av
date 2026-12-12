@@ -718,7 +718,7 @@ sends WHEEL_SPEED_L and WHEEL_SPEED_R as `aav.dbc` says; both bridges decode the
 
 | Board (2025-26, C++) | Does | Rust version |
 |---|---|---|
-| `aav_umod_esp32` (ESP32) | drives the actuators: steering and brake (Jrk G2), throttle (DAC), the RC receiver | **`boards/esp32-umod`** (15 Oct): the same board in Rust, with the Motor-Pi's UART or CAN. Builds, runs in QEMU; [[untested]] on the board (no record of a flash, 13 Nov). The C++ stays until the Rust is proven on the car |
+| `aav_umod_esp32` (ESP32) | drives the actuators: steering and brake (Jrk G2), throttle (DAC), the RC receiver | **`boards/esp32-umod`** (15 Oct): the same board in Rust, with the Motor-Pi's UART or CAN. Builds, runs in QEMU; first bench boot 25 Nov; **running on the car's ESP32 since December** (Ben, 9 Dec), in place of the C++ |
 | The wheel encoder (Pico 2) | counts wheel spokes, sends them over Ethernet | `boards/wheel-encoder-pico2` (15 Oct). The C++ is gone from this repo; it stays on GitHub (`Wheel_Encoders` @ f824e9d805). The spine's Pico 2 can also read the sensors itself |
 | The sentinel (Pico 2) | a status display | `boards/sentinel-pico2` (15 Oct). The C++ is gone from this repo; it stays on GitHub (`AAV_cortex` @ 90de619e52) |
 

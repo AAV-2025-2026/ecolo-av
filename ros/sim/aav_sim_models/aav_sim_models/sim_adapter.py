@@ -31,7 +31,7 @@ Publishes   vehicle/sim/cmd_vel        geometry_msgs/Twist (bridged to /model/aa
                                   with spine, on vehicle/sim/wheels, for spine_sim
             system/source         aav_interfaces/DataSource, latched: everything above, and
                                   every sensor Ravensim gives (the sensor nodes' too), is SIM
-                                  (sources.py)
+                                  (sources.py); STANDS with source stands
 
 Sensor faults on purpose (faults.py, docs/history/full-simulation.md step 6): fault.odom (ok,
 stop, freeze, nan), set while it runs (pixi run sim-fault odom stop), changes what
@@ -81,7 +81,9 @@ Parameters  free_wheel_mass (20 kg, a GUESS: jacks.py), actuator_model (true),
             wheel_radius, rendered (the world renders sensors), cameras (it draws the
             cameras: rendered by aav_sim_cameras), radar, lidar (what
             /system/source announces), fault.odom, fault.steer, fault.throttle,
-            fault.brake (ok), speed_variance
+            fault.brake (ok), speed_variance, source (sim; stands: the virtual check of
+            the stands model, sim.launch.py stands_twin:=true, where this car on its
+            stands plays the real one: everything announced STANDS, never REAL)
 
 So ekf_local, ekf_global, navsat_transform and imu_filter_madgwick run in simulation
 with the same configs as on the car, and radar_clusters, the costmap and
@@ -221,6 +223,10 @@ class SimAdapter(Node):
         self.create_subscription(Odometry, 'vehicle/sim/odom', self.on_odom, 10)
         self.create_subscription(JointState, 'joint_states', self.on_joints, 10)
         self.create_timer(1.0 / rate, self.tick)
+        source = self.declare_parameter('source', 'sim').value
+        if source not in ('sim', 'stands'):
+            raise ValueError(f'source:={source}: sim or stands')
+        self.source = SensorSource.STANDS if source == 'stands' else SensorSource.SIM
         rendered = self.declare_parameter('rendered', False).value
         # Our own simulator renders the lidar and radar; aav_sim_cameras draws the cameras.
         cameras = self.declare_parameter('cameras', rendered).value
@@ -347,13 +353,13 @@ class SimAdapter(Node):
         return out
 
     def announce(self, entries):
-        """Say once, latched, that all of this is simulated (/system/source)."""
+        """Say once, latched, that all of this is simulated, or on stands (/system/source)."""
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.source_pub = self.create_publisher(DataSource, 'system/source', latched)
         msg = DataSource(announcer=self.get_name())
         msg.header.stamp = self.get_clock().now().to_msg()
-        msg.sensors = [SensorSource(name=n, topic=t, source=SensorSource.SIM)
+        msg.sensors = [SensorSource(name=n, topic=t, source=self.source)
                        for n, t in entries]
         self.source_pub.publish(msg)
 

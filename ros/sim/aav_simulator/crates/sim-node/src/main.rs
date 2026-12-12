@@ -16,9 +16,17 @@
 //!             vehicle/sim/imu              sensor_msgs/Imu, 50 Hz, imu_link: orientation, turn
 //!                                     rates and specific force (gravity +9.8 up), each
 //!                                     averaged since the last reading as a real IMU's
-//!                                     (sim-core sim.rs), with Gazebo's old noise
+//!                                     (sim-core sim.rs), with Gazebo's old noise; with
+//!                                     sensor_noise measured, at imu_rate (200) with the
+//!                                     component's noise model (sim-core sensors/imu.rs)
 //!             vehicle/sim/navsat           sensor_msgs/NavSatFix, 5 Hz, gps_link: the antenna on
-//!                                     the world's datum, with its noise
+//!                                     the world's datum, with its noise; status FIX and no
+//!                                     covariance (type UNKNOWN). With sensor_noise measured,
+//!                                     at gps_rate with the component's model (sim-core
+//!                                     sensors/gps.rs: drift, the sky rays into the world's
+//!                                     buildings, multipath, dropout): status FIX or NO_FIX
+//!                                     and its diagonal covariance (DIAGONAL_KNOWN), which
+//!                                     sim_gps then passes on
 //!             joint_states            sensor_msgs/JointState, 100 Hz: the four wheels' spin
 //!                                     and the two steering joints (robot_state_publisher's TF)
 //!             sensors/lidar/points    sensor_msgs/PointCloud2, 10 Hz, lidar_link, reliable:
@@ -35,7 +43,12 @@
 //!                                     placed while running (obstacle, spawn_entity), each a
 //!                                     MESH_RESOURCE marker: ns its name, mesh_resource its
 //!                                     SDF file (file://), its pose in the map. For the
-//!                                     cameras (sim_cameras), which draw them
+//!                                     cameras (sim_cameras), which draw them. Sent again
+//!                                     only when a model comes or goes
+//!             vehicle/sim/entity_poses  geometry_msgs/PoseArray, latched, map: where each
+//!                                     placed model is, in the entities list's order; sent
+//!                                     with the list and on every set_entity_state (the
+//!                                     world sim moves the other virtual cars at 10 Hz)
 //!             vehicle/sim/jacks       std_msgs/Bool, latched: true while the car is on
 //!                                     stands (the wheels spin free, the body stays put),
 //!                                     sent at the start and on each change. sim_adapter
@@ -53,7 +66,9 @@
 //!                                     yaw), standing still, as Gazebo's set_pose (a twist
 //!                                     is refused). A placed model: put at state.pose,
 //!                                     then moving at state.twist (map frame: linear x,
-//!                                     y, angular z), as a person walking (TODO 170)
+//!                                     y, angular z), as a person walking (TODO 170). A
+//!                                     zero twist holds it where it was put (another
+//!                                     virtual car's body, placed by the world sim)
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
 //!             start_x, start_y, start_yaw, wheelbase, track, wheel_radius, max_steering,
@@ -66,15 +81,32 @@
 //!             slopes, stops at a higher kerb; 0: flat ground), seed, wheel_noise (m/s on
 //!             each wheel reading, 0: off), wheel_slip (a fraction, 0: off), on_stands
 //!             (false; true: the car starts on stands), speed_wheels (rear: the wheels the
-//!             odometry reads; front, as today's car, reads 0 on stands), step (s),
+//!             odometry reads; front, as today's car, reads 0 on stands), sensor_noise
+//!             (plain: today's white noise, the default; measured: the sensor components'
+//!             models, physics and sensor parts step 1), and under measured the IMU
+//!             component's: imu_model.gyro_white, .gyro_bias_walk, .gyro_bias_start,
+//!             .gyro_bias_gm_sigma, .gyro_bias_gm_tau and the same five accel_* (densities,
+//!             0: none), imu_mount_error_xyz, imu_mount_error_rpy (m, rad: where the IMU
+//!             really sits against imu_xyz, imu_rpy), imu_rate (Hz, 200), imu_seed (11),
+//!             and the GPS component's (step 2): gps_model.white, .vertical_white,
+//!             .drift_sigma, .drift_tau, .sky_azimuths, .sky_length, .sky_elevations
+//!             (rad, a list), .multipath_enter, .multipath_leave, .multipath_rate,
+//!             .multipath_size_min, _max, .multipath_hold_min, _max, .multipath_settle,
+//!             .dropout_enter, .dropout_leave, .cov_gain (sim-core node.rs GPS_MODEL_KEYS;
+//!             unset: a perfect GPS), gps_mount_error_xyz (m), gps_rate (Hz, 5), gps_seed
+//!             (12; aav_description car_file.py sensor_params writes them all), gps_noise
+//!             (true; false: no GPS noise at all, plain or measured: gps_part:=world), step (s),
 //!             clock_hz, real_time_factor (1.0; 0: as fast as it can), threads, camera_lockstep
 //!             (false; true: wait for the cameras, above), camera_timeout (s, wall: 10)
 //!
 //! The simulated time runs in a thread of its own, paced against the wall clock; the
 //! executor only takes the commands. Cameras plug in through sim-core's SensorPlugin.
+//!
+//! It stops on SIGINT, SIGTERM or SIGHUP, and when the process that started it dies (a
+//! launch killed with SIGKILL); a stop that hangs ends the process anyway after 1.5 s
+//! (sim-core's lifeline.rs). tests/stops.rs checks both.
 
 use std::{
-    collections::BTreeMap,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -87,7 +119,8 @@ use anyhow::{anyhow, Context as _, Result};
 use rclrs::*;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{
-    Point, Pose as PoseMsg, PoseWithCovariance, Quaternion, Twist, TwistWithCovariance, Vector3,
+    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistWithCovariance,
+    Vector3,
 };
 use ros_env::nav_msgs::msg::Odometry as OdometryMsg;
 use ros_env::rosgraph_msgs::msg::Clock;
@@ -106,10 +139,14 @@ use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
+use sim_core::lifeline;
 use sim_core::lockstep::{CameraGate, Waited};
 use sim_core::math::{Pose, Rot3};
-use sim_core::node::{self, Pace, Placement, Refusal, SetState, Wait, CAR};
+use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
 use sim_core::scene::Mesh;
+use sim_core::sensors::gps::{FixStatus, GpsComponent, GpsFix, GpsModel};
+use sim_core::sensors::imu::ImuComponent;
+use sim_core::sensors::{Components, NoiseProfile};
 use sim_core::sim::{
     Body, Geometry, ImuReading, Joints, Mounts, Odometry, Output, Rates, SensorNoise, Settings,
     Simulator, Velocity,
@@ -117,6 +154,8 @@ use sim_core::sim::{
 use sim_core::world::{Surfaces, World};
 
 fn main() -> Result<()> {
+    // Before anything slow: a parent that dies while this starts must still be seen.
+    lifeline::first_parent();
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("simulator")?;
@@ -136,7 +175,7 @@ fn main() -> Result<()> {
     for w in &world.warnings {
         log_warn!(node.logger(), "{}: {w}", world_file.display());
     }
-    if params.obstacle.get() {
+    let obstacle = if params.obstacle.get() {
         let model = PathBuf::from(params.obstacle_model.get().as_ref());
         let mesh = World::model_mesh(&model, &models, Surfaces::Visual)?;
         let at = Pose::from_xyz_rpy(
@@ -144,7 +183,10 @@ fn main() -> Result<()> {
             [0.0; 3],
         );
         world.scene.place("obstacle", &mesh, &at);
-    }
+        Some((model, at, mesh))
+    } else {
+        None
+    };
     log_info!(
         node.logger(),
         "world {}: {} models, {} triangles, read in {:.2} s",
@@ -157,6 +199,76 @@ fn main() -> Result<()> {
     let wheel_noise = node::wheel_noise(params.wheel_noise.get())?;
     let wheel_slip = node::wheel_slip(params.wheel_slip.get())?;
     let rtf = node::real_time_factor(params.real_time_factor.get())?;
+    let profile: NoiseProfile = params.sensor_noise.get().parse()?;
+    let imu = ImuComponent {
+        model: node::imu_model(
+            |name| {
+                params
+                    .imu_model
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map_or(0.0, |(_, p)| p.get())
+            },
+            node::mount_error(
+                &params.imu_mount_error_xyz.get(),
+                &params.imu_mount_error_rpy.get(),
+            )?,
+        )?,
+        rate: node::imu_rate(params.imu_rate.get())?,
+        seed: params.imu_seed.get() as u64,
+    };
+    let gps_noise = params.gps_noise.get();
+    let gps = GpsComponent {
+        model: if gps_noise {
+            node::gps_model(
+                |name| {
+                    params
+                        .gps_model
+                        .iter()
+                        .find(|(key, _)| *key == name)
+                        .map_or(node::gps_unset(name), |(_, p)| p.get())
+                },
+                &params.gps_sky_elevations.get(),
+            )?
+        } else {
+            GpsModel::default()
+        },
+        rate: node::gps_rate(params.gps_rate.get())?,
+        seed: params.gps_seed.get() as u64,
+        mount_error: node::gps_mount_error(&params.gps_mount_error_xyz.get())?,
+    };
+    if profile == NoiseProfile::Measured {
+        log_info!(
+            node.logger(),
+            "sensor_noise measured: the IMU at {} Hz, seed {}, {:?}",
+            imu.rate,
+            imu.seed,
+            imu.model
+        );
+        log_info!(
+            node.logger(),
+            "sensor_noise measured: the GPS at {} Hz, seed {}, {:?}",
+            gps.rate,
+            gps.seed,
+            gps.model
+        );
+    }
+    if !gps_noise {
+        log_info!(
+            node.logger(),
+            "gps_noise false: a perfect GPS (gps_part:=world)"
+        );
+    }
+    // gps_noise false: plain's white noise off too (nothing drawn at 0).
+    let plain_gps = if gps_noise {
+        SensorNoise::default()
+    } else {
+        SensorNoise {
+            gps_horizontal_deg: 0.0,
+            gps_vertical: 0.0,
+            ..SensorNoise::default()
+        }
+    };
     let settings = Settings {
         step_ns: node::step_ns(params.step.get())?,
         geometry: Geometry {
@@ -177,8 +289,10 @@ fn main() -> Result<()> {
         noise: SensorNoise {
             wheel_speed: wheel_noise,
             wheel_slip,
-            ..SensorNoise::default()
+            ..plain_gps
         },
+        profile,
+        components: Components { imu, gps },
         lidar: params.lidar.get().then_some(LidarSpec::ROOF),
         radar: params.radar.get().then_some(LidarSpec::RADAR),
         seed: params.seed.get() as u64,
@@ -244,24 +358,19 @@ fn main() -> Result<()> {
             yaw_rate: 0.0,
         },
         changes: Vec::new(),
-        placed: BTreeMap::new(),
+        placed: Placed::default(),
         entities: node.create_publisher("vehicle/sim/entities".reliable().transient_local())?,
+        entity_poses: node
+            .create_publisher("vehicle/sim/entity_poses".reliable().transient_local())?,
         stance,
         wheel_speed: 0.0,
         jacks: node.create_publisher("vehicle/sim/jacks".reliable().transient_local())?,
     }));
-    if params.obstacle.get() {
-        let at = Pose::from_xyz_rpy(
-            [params.obstacle_x.get(), params.obstacle_y.get(), 0.0],
-            [0.0; 3],
-        );
-        let file = PathBuf::from(params.obstacle_model.get().as_ref());
-        if let Ok(mut s) = shared.lock() {
-            s.placed.insert("obstacle".into(), (file, at));
-            s.announce();
+    if let Ok(mut s) = shared.lock() {
+        if let Some((file, at, mesh)) = obstacle {
+            s.placed.spawn("obstacle", file, at, mesh);
         }
-    } else if let Ok(s) = shared.lock() {
-        s.announce();
+        s.announce(Tell::List);
     }
     if let Ok(s) = shared.lock() {
         s.announce_jacks();
@@ -288,10 +397,9 @@ fn main() -> Result<()> {
         move |request: SpawnEntity_Request| spawn(&spawning, &search, &request),
     )?;
     let placing = Arc::clone(&shared);
-    let moving_models = models.clone();
     let _set_state = node.create_service::<SetEntityState, _>(
         "vehicle/sim/set_entity_state",
-        move |request: SetEntityState_Request| set_state(&placing, &moving_models, &request),
+        move |request: SetEntityState_Request| set_state(&placing, &request),
     )?;
     let deleting = Arc::clone(&shared);
     let _delete = node.create_service::<DeleteEntity, _>(
@@ -332,17 +440,34 @@ fn main() -> Result<()> {
         .name("simulator".into())
         .spawn(move || run(sim, out, shared, running, rtf, gate, logger))?;
 
+    // A signal, or the launch that started it dying, stops it: the loop, then the spin.
+    // Whatever then hangs, the process still ends after lifeline::GRACE: a simulator left
+    // running holds its ROS domain (its clock, its car) until killed by hand.
     let commands = Arc::clone(executor.commands());
     let halting = Arc::clone(&stop);
-    ctrlc::set_handler(move || {
-        halting.store(true, Ordering::Relaxed);
+    let halt = move |why: &str| {
+        if halting.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        eprintln!("simulator: {why}: stopping");
         commands.halt_spinning();
-    })?;
-    executor.spin(SpinOptions::default()).first_error()?;
+        if let Err(e) = lifeline::exit_after(lifeline::GRACE, 0) {
+            eprintln!("simulator: no exit timer ({e}): exiting now");
+            std::process::exit(1);
+        }
+    };
+    let on_signal = halt.clone();
+    ctrlc::set_handler(move || on_signal("a signal"))?;
+    lifeline::watch_parent(move || halt("its parent process died"))?;
+    // The stops test waits for this line: the handlers are in place from here on.
+    eprintln!("simulator: running: stops on a signal or when its parent dies");
+    let spun = executor.spin(SpinOptions::default()).first_error();
     stop.store(true, Ordering::Relaxed);
-    looping
+    let looped = looping
         .join()
-        .map_err(|_| anyhow!("the simulator's loop panicked"))?
+        .map_err(|_| anyhow!("the simulator's loop panicked"))?;
+    spun?;
+    looped
 }
 
 /// The loop: step, publish what's due, and keep the simulated time with the wall's.
@@ -433,10 +558,12 @@ fn run(
 struct Shared {
     command: Command,
     changes: Vec<Change>,
-    /// What is placed so far, by name: its SDF file and pose. A delete says whether there
-    /// was one; the cameras hear the lot on vehicle/sim/entities.
-    placed: BTreeMap<String, (PathBuf, Pose)>,
+    /// What is placed so far, by name: its SDF file, pose and shape (read once). A delete
+    /// says whether there was one; the cameras hear the list on vehicle/sim/entities (on a
+    /// spawn or a delete) and where each is on vehicle/sim/entity_poses (on every move).
+    placed: Placed<Mesh>,
     entities: Publisher<MarkerArray>,
+    entity_poses: Publisher<PoseArray>,
     /// On the ground or on stands, as the last accepted request left it.
     stance: Stance,
     /// m/s at the tyre, after the loop's last step.
@@ -452,8 +579,23 @@ impl Shared {
         });
     }
 
-    /// Every placed model, latched, for the cameras: a DELETEALL, then one marker each.
-    fn announce(&self) {
+    /// What the cameras must hear: the list (a DELETEALL, then one marker each) only when a
+    /// model came or went; the poses, in the list's order, every time (both latched).
+    fn announce(&self, tell: Tell) {
+        if tell == Tell::List {
+            self.announce_list();
+        }
+        let poses = self.placed.poses().iter().map(pose_msg).collect();
+        let _ = self.entity_poses.publish(PoseArray {
+            header: Header {
+                frame_id: "map".into(),
+                ..Default::default()
+            },
+            poses,
+        });
+    }
+
+    fn announce_list(&self) {
         let clear = Marker {
             action: Marker::DELETEALL,
             ..Default::default()
@@ -463,32 +605,35 @@ impl Shared {
                 self.placed
                     .iter()
                     .enumerate()
-                    .map(|(i, (name, (file, pose)))| {
-                        let [x, y, z, w] = pose.rotation.quaternion();
-                        Marker {
-                            header: Header {
-                                frame_id: "map".into(),
-                                ..Default::default()
-                            },
-                            ns: name.clone(),
-                            id: i as i32,
-                            type_: Marker::MESH_RESOURCE,
-                            action: Marker::ADD,
-                            pose: PoseMsg {
-                                position: Point {
-                                    x: pose.position.x,
-                                    y: pose.position.y,
-                                    z: pose.position.z,
-                                },
-                                orientation: Quaternion { x, y, z, w },
-                            },
-                            mesh_resource: format!("file://{}", file.display()),
+                    .map(|(i, (name, model))| Marker {
+                        header: Header {
+                            frame_id: "map".into(),
                             ..Default::default()
-                        }
+                        },
+                        ns: name.to_string(),
+                        id: i as i32,
+                        type_: Marker::MESH_RESOURCE,
+                        action: Marker::ADD,
+                        pose: pose_msg(&model.pose),
+                        mesh_resource: format!("file://{}", model.file.display()),
+                        ..Default::default()
                     }),
             )
             .collect();
         let _ = self.entities.publish(MarkerArray { markers });
+    }
+}
+
+/// A pose as ROS's.
+fn pose_msg(pose: &Pose) -> PoseMsg {
+    let [x, y, z, w] = pose.rotation.quaternion();
+    PoseMsg {
+        position: Point {
+            x: pose.position.x,
+            y: pose.position.y,
+            z: pose.position.z,
+        },
+        orientation: Quaternion { x, y, z, w },
     }
 }
 
@@ -545,14 +690,14 @@ fn spawn(
         let why = "the simulator's lock is poisoned".to_string();
         return refuse(SimResult::RESULT_OPERATION_FAILED, why);
     };
-    if s.placed.contains_key(&name) && !request.allow_renaming {
+    if s.placed.contains(&name) && !request.allow_renaming {
         return refuse(
             SpawnEntity_Response::NAME_NOT_UNIQUE,
             format!("{name} is there already"),
         );
     }
-    s.placed.insert(name.clone(), (file, pose));
-    s.announce();
+    let tell = s.placed.spawn(&name, file, pose, mesh.clone());
+    s.announce(tell);
     s.changes.push(Change::Place {
         name: name.clone(),
         mesh,
@@ -569,8 +714,8 @@ fn spawn(
 fn delete(shared: &Mutex<Shared>, request: &DeleteEntity_Request) -> DeleteEntity_Response {
     let result = match shared.lock() {
         Ok(mut s) => {
-            if s.placed.remove(&request.entity).is_some() {
-                s.announce();
+            if let Some(tell) = s.placed.delete(&request.entity) {
+                s.announce(tell);
                 s.changes.push(Change::Remove(request.entity.clone()));
                 sim_result(SimResult::RESULT_OK, "")
             } else {
@@ -641,11 +786,7 @@ fn placement(p: &PoseMsg) -> Placement {
 /// placed model at a pose, then moving at the twist (map frame: linear x, y, angular z),
 /// as a person walking (TODO 170). The cameras see where it was put. What is accepted:
 /// sim-core node.rs `set_state`.
-fn set_state(
-    shared: &Mutex<Shared>,
-    models: &[PathBuf],
-    request: &SetEntityState_Request,
-) -> SetEntityState_Response {
+fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEntityState_Response {
     let answer = |code: u8, why: String| SetEntityState_Response {
         result: sim_result(code, why),
     };
@@ -685,16 +826,13 @@ fn set_state(
             pose,
             velocity,
         } => {
-            let Some((file, _)) = s.placed.get(&name).cloned() else {
-                let why = format!("nothing called {name} was placed (the car is {CAR})");
-                return answer(SimResult::RESULT_NOT_FOUND, why);
+            // The shape read at spawn: a move at 10 Hz never reads the file again, and only
+            // the poses go out (the list only on spawn and delete).
+            let (mesh, tell) = match s.placed.place(&name, pose) {
+                Ok(placed) => placed,
+                Err(why) => return answer(SimResult::RESULT_NOT_FOUND, why.to_string()),
             };
-            let mesh = match World::model_mesh(&file, models, Surfaces::Visual) {
-                Ok(mesh) => mesh,
-                Err(e) => return answer(SimResult::RESULT_OPERATION_FAILED, e.to_string()),
-            };
-            s.placed.insert(name.clone(), (file, pose));
-            s.announce();
+            s.announce(tell);
             s.changes.push(Change::Place {
                 name,
                 mesh,
@@ -724,6 +862,27 @@ fn quaternion(q: [f64; 4]) -> Quaternion {
         y: q[1],
         z: q[2],
         w: q[3],
+    }
+}
+
+/// A measured fix (`sensor_noise:=measured`): its status and its covariance, diagonal and
+/// known, so `sim_gps` passes both on.
+fn gps_fix(ns: u64, fix: &GpsFix) -> NavSatFix {
+    let (h, v) = (fix.horizontal_sigma.powi(2), fix.vertical_sigma.powi(2));
+    NavSatFix {
+        header: header(ns, "gps_link"),
+        status: NavSatStatus {
+            status: match fix.status {
+                FixStatus::Fix => NavSatStatus::STATUS_FIX,
+                FixStatus::NoFix => NavSatStatus::STATUS_NO_FIX,
+            },
+            service: NavSatStatus::SERVICE_GPS,
+        },
+        latitude: fix.position.latitude,
+        longitude: fix.position.longitude,
+        altitude: fix.position.altitude,
+        position_covariance: [h, 0.0, 0.0, 0.0, h, 0.0, 0.0, 0.0, v],
+        position_covariance_type: NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN,
     }
 }
 
@@ -760,6 +919,7 @@ impl Outputs {
                     altitude: fix.altitude,
                     ..Default::default()
                 })?,
+                Output::GpsFix(fix) => self.navsat.publish(gps_fix(ns, &fix))?,
                 Output::Joints(j) => self.joints.publish(joints(ns, &j))?,
                 Output::Lidar(scan) => {
                     if let Some(lidar) = &self.lidar {
@@ -899,6 +1059,20 @@ struct Params {
     seed: ReadOnlyParameter<i64>,
     wheel_noise: ReadOnlyParameter<f64>,
     wheel_slip: ReadOnlyParameter<f64>,
+    sensor_noise: ReadOnlyParameter<Arc<str>>,
+    /// `imu_model.<key>`, by key (node::IMU_MODEL_KEYS).
+    imu_model: Vec<(&'static str, ReadOnlyParameter<f64>)>,
+    imu_mount_error_xyz: ReadOnlyParameter<Arc<[f64]>>,
+    imu_mount_error_rpy: ReadOnlyParameter<Arc<[f64]>>,
+    imu_rate: ReadOnlyParameter<f64>,
+    imu_seed: ReadOnlyParameter<i64>,
+    /// `gps_model.<key>`, by key (node::GPS_MODEL_KEYS).
+    gps_model: Vec<(&'static str, ReadOnlyParameter<f64>)>,
+    gps_sky_elevations: ReadOnlyParameter<Arc<[f64]>>,
+    gps_mount_error_xyz: ReadOnlyParameter<Arc<[f64]>>,
+    gps_rate: ReadOnlyParameter<f64>,
+    gps_seed: ReadOnlyParameter<i64>,
+    gps_noise: ReadOnlyParameter<bool>,
     on_stands: ReadOnlyParameter<bool>,
     speed_wheels: ReadOnlyParameter<Arc<str>>,
     step: ReadOnlyParameter<f64>,
@@ -960,6 +1134,32 @@ impl Params {
             seed: node.declare_parameter("seed").default(1).read_only()?,
             wheel_noise: number("wheel_noise", 0.0)?,
             wheel_slip: number("wheel_slip", 0.0)?,
+            sensor_noise: text("sensor_noise", "plain")?,
+            imu_model: node::IMU_MODEL_KEYS
+                .iter()
+                .map(|&key| Ok((key, number(&format!("imu_model.{key}"), 0.0)?)))
+                .collect::<Result<_>>()?,
+            imu_mount_error_xyz: xyz("imu_mount_error_xyz", [0.0; 3])?,
+            imu_mount_error_rpy: xyz("imu_mount_error_rpy", [0.0; 3])?,
+            imu_rate: number("imu_rate", 200.0)?,
+            imu_seed: node.declare_parameter("imu_seed").default(11).read_only()?,
+            gps_model: node::GPS_MODEL_KEYS
+                .iter()
+                .map(|&(key, _)| {
+                    Ok((
+                        key,
+                        number(&format!("gps_model.{key}"), node::gps_unset(key))?,
+                    ))
+                })
+                .collect::<Result<_>>()?,
+            gps_sky_elevations: node
+                .declare_parameter("gps_model.sky_elevations")
+                .default(Arc::from(Vec::<f64>::new().as_slice()))
+                .read_only()?,
+            gps_mount_error_xyz: xyz("gps_mount_error_xyz", [0.0; 3])?,
+            gps_rate: number("gps_rate", 5.0)?,
+            gps_seed: node.declare_parameter("gps_seed").default(12).read_only()?,
+            gps_noise: flag("gps_noise", true)?,
             on_stands: flag("on_stands", false)?,
             speed_wheels: text("speed_wheels", "rear")?,
             step: number("step", 0.001)?,

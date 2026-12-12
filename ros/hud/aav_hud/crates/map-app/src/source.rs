@@ -13,7 +13,7 @@ pub trait DataSource {
     /// Everything that arrived since the last call. Never blocks.
     fn drain(&mut self, now: Instant) -> Vec<Update>;
 
-    /// Sends a goal to Nav2 (the place search's CONFIRM): a PoseStamped on goal_topic,
+    /// Sends a goal to the navigator (the place search's CONFIRM, tap to go's GO): a PoseStamped on goal_topic,
     /// in `frame`. The demo only shows it.
     fn send_goal(&mut self, goal: Pose, frame: &str) -> anyhow::Result<()>;
 

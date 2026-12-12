@@ -203,11 +203,27 @@ jobs:
       # No caches (22 Nov): this job runs once a night, and its 4.7 GB of Rust caches were
       # gone by the next night every time (20 to 22 Nov), while saving them pushed out the
       # linux and arm jobs' (GitHub keeps 10 GB in all). Nobody waits on it.
+      # Instead, sccache shares compiled crates between packages within the run, on this
+      # runner's disk only (nothing saved to GitHub). Each Rust package builds in its own
+      # target folder, so without it the 20-odd Rust packages each compiled rclrs, the
+      # message crates and the rest again, about 3 min each: the build reached its 45 min
+      # limit (5 to 9 Dec, every night but one). Tried on a Mac, 3 jobs: a second package
+      # found 77 of its 89 cacheable crates already built, and built in 15 s, not 22 s;
+      # the whole pixi run build found 3144 of 4736 (66 %), in a 2 GB cache.
+      - name: sccache, shared between the Rust packages
+        run: |
+          pixi global install "sccache==0.21.0"
+          echo "RUSTC_WRAPPER=$HOME/.pixi/bin/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=6G" >> "$GITHUB_ENV"
       # The build on its own, with its own limit, so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
         timeout-minutes: 45
         run: pixi run --locked build 2>&1 | tee build.log
+      - name: sccache's hits after the build
+        if: always()
+        run: sccache --show-stats || true
       - name: pixi run test
         # A hung test fails the step (and so gets annotated) instead of the job being
         # cancelled at its limit with nothing to read; pytest prints every thread's stack
@@ -529,6 +545,16 @@ jobs:
         run: |
           mkdir -p sim-logs
           pixi run --locked sim-check --no-cameras --obstacle 2>&1 | tee sim-logs/sim-no-cameras.log
+      # The planner sees the box (plan_around, the default): the car must drive round it
+      # without stopping. The --obstacle runs above only test the stop zone stopping.
+      - name: pixi run sim-check --no-cameras --plan-around
+        if: always()
+        env:
+          AAV_SIM_LOG: ${{ github.workspace }}/sim-logs/aav-sim-check-plan-around.log
+          ROS_LOG_DIR: ${{ github.workspace }}/sim-logs/ros-plan-around
+        run: |
+          mkdir -p sim-logs
+          pixi run --locked sim-check --no-cameras --plan-around 2>&1 | tee sim-logs/sim-plan-around.log
       # The cameras' picture tests (tests/render.rs: colours and edges where the lens says),
       # on lavapipe too. They pass on a Mac's lavapipe (15 Nov); new here.
       - name: The cameras' picture tests, in software

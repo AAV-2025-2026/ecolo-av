@@ -2,7 +2,10 @@
 //!
 //! Subscribes: `/vehicle/sim/truth` (nav_msgs/Odometry, map frame: where the simulated car
 //! is; only with `--pose truth`); `/vehicle/sim/entities` (visualization_msgs/MarkerArray,
-//! latched: the models the simulator placed while running, each drawn from its SDF file).
+//! latched: the models the simulator placed while running, each drawn from its SDF file;
+//! sent again only when one comes or goes); `/vehicle/sim/entity_poses`
+//! (geometry_msgs/PoseArray, latched: where each stands now, in that list's order, on every
+//! move: the other virtual cars' bodies, which the world sim moves at 10 Hz).
 //! Publishes, for each camera in `config/cameras.yaml`: `<topic>/image_raw`
 //! (sensor_msgs/Image, rgb8, the camera's link as frame_id) and, except the chase camera,
 //! `<topic>/camera_info` (sensor_msgs/CameraInfo). Reliable, keep last 10: as
@@ -16,6 +19,7 @@ use std::{sync::mpsc, thread, time::Duration};
 use camera_core::{CameraSpec, Frame, Pose, Rig, Rotation, Vec3};
 use rclrs::*;
 use ros_env::builtin_interfaces::msg::Time;
+use ros_env::geometry_msgs::msg::PoseArray;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::rosgraph_msgs::msg::Clock;
 use ros_env::sensor_msgs::msg::{CameraInfo, Image};
@@ -50,8 +54,16 @@ pub const ENTITIES: &str = "/vehicle/sim/entities";
 /// A model the simulator placed: its name, its SDF file, its pose in the map.
 pub type Placed = (String, std::path::PathBuf, Pose);
 
-/// What the node hands the drawing loop: the car's poses, and the placed models' lists.
-pub type Inputs = (mpsc::Receiver<Stamped>, mpsc::Receiver<Vec<Placed>>);
+/// Where the placed models stand now, in the list's order.
+pub const ENTITY_POSES: &str = "/vehicle/sim/entity_poses";
+
+/// What the node hands the drawing loop: the car's poses, the placed models' lists, and
+/// where they stand.
+pub type Inputs = (
+    mpsc::Receiver<Stamped>,
+    mpsc::Receiver<Vec<Placed>>,
+    mpsc::Receiver<Vec<Pose>>,
+);
 
 impl RosOut {
     /// Starts the node on its own thread. With `truth`, the car's poses arrive on the
@@ -59,6 +71,7 @@ impl RosOut {
     pub fn start(rig: &Rig, truth: bool) -> Result<(Self, Inputs), String> {
         let (tx, rx) = mpsc::sync_channel::<Stamped>(256);
         let (placed_tx, placed_rx) = mpsc::channel::<Vec<Placed>>();
+        let (poses_tx, poses_rx) = mpsc::channel::<Vec<Pose>>();
         let (ready_tx, ready_rx) = mpsc::channel();
         let specs = rig.cameras.clone();
         thread::Builder::new()
@@ -100,6 +113,12 @@ impl RosOut {
                             let _ = placed_tx.send(placed_of(&m));
                         },
                     )?;
+                    let _entity_poses = node.create_subscription(
+                        ENTITY_POSES.reliable().transient_local(),
+                        move |m: PoseArray| {
+                            let _ = poses_tx.send(m.poses.iter().map(pose_from).collect());
+                        },
+                    )?;
                     let free_until = if truth {
                         Some(node.create_publisher::<Clock>(FREE_UNTIL)?)
                     } else {
@@ -127,7 +146,7 @@ impl RosOut {
                 frame_ids,
                 free_until,
             },
-            (rx, placed_rx),
+            (rx, placed_rx, poses_rx),
         ))
     }
 
@@ -205,14 +224,20 @@ fn pose_of(m: &Odometry) -> Pose {
     )
 }
 
+fn pose_from(p: &ros_env::geometry_msgs::msg::Pose) -> Pose {
+    let q = &p.orientation;
+    Pose::new(
+        Vec3::new(p.position.x, p.position.y, p.position.z),
+        Rotation::from_quaternion(q.x, q.y, q.z, q.w),
+    )
+}
+
 /// The simulator's list of placed models: its MESH_RESOURCE markers (a DELETEALL first).
 fn placed_of(m: &MarkerArray) -> Vec<Placed> {
     m.markers
         .iter()
         .filter(|k| k.action == Marker::ADD && k.type_ == Marker::MESH_RESOURCE)
         .map(|k| {
-            let p = &k.pose;
-            let q = &p.orientation;
             let file = k
                 .mesh_resource
                 .strip_prefix("file://")
@@ -220,10 +245,7 @@ fn placed_of(m: &MarkerArray) -> Vec<Placed> {
             (
                 k.ns.clone(),
                 std::path::PathBuf::from(file),
-                Pose::new(
-                    Vec3::new(p.position.x, p.position.y, p.position.z),
-                    Rotation::from_quaternion(q.x, q.y, q.z, q.w),
-                ),
+                pose_from(&k.pose),
             )
         })
         .collect()

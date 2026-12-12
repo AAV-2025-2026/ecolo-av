@@ -54,7 +54,8 @@ def attach_plan(kind, world):
     """
     Decide where rung 7 runs with --attach: ('open', why), ('own', why) or ('refuse', why).
 
-    kind: what /system/source said here (SIM, REAL, BENCH, REPLAY, UNKNOWN = nobody);
+    kind: what /system/source said here (SIM, REAL, STANDS, BENCH, REPLAY, UNKNOWN =
+    nobody); anything but SIM and UNKNOWN refuses (STANDS: the real car on its stands);
     world: the open simulator's world ('' when it would not say).
     """
     if kind == 'UNKNOWN':

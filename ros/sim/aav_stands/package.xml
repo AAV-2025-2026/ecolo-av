@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>aav_stands</name>
+  <version>0.1.0</version>
+  <description>The stands model (the digital twin, step 7, G5; Rust, rclrs): the real car on its stands, thinking it drives on the campus. stands_twin moves a twin of the car on the campus world by the real wheels' speed and the steering command (car-model) and gives the IMU and GPS stand-ins (sim_imu, sim_gps) what the car would feel there; lidar_merge keeps the real lidar's points within 4 m (less the garage's cut boxes) and casts the campus's from there out. Everything is announced STANDS. car.launch.py stands_twin:=true, off by default. The logic lives in the stands-core crate, with no ROS.</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>ackermann_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>aav_interfaces</depend>
+
+  <!-- stands.launch.py: vehicle.yaml's mounts; sim_imu and sim_gps; the campus's models. -->
+  <exec_depend>aav_description</exec_depend>
+  <exec_depend>aav_sim_models</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>ament_cmake_test</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

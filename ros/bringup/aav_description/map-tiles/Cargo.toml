@@ -21,3 +21,14 @@ map-chunks = { path = "../map-chunks" }
 lanelet-map = { path = "../lanelet-map" }
 # Ours: NDT's PCD files.
 ndt-core = { path = "../../../localization/aav_ndt/crates/ndt-core" }
+# Ours, feature `sdf` (tile-layers' --scene): Ravensim's world reader, SDF and OBJ, so the
+# scene layer cuts the same shapes Ravensim and the browser draw. No Bevy, no ROS.
+camera-core = { path = "../../../sim/aav_sim_cameras/crates/camera-core", optional = true }
+
+[features]
+# tile-layers needs it (--scene); the planner and the editor, which only read, don't.
+sdf = ["dep:camera-core"]
+
+[[bin]]
+name = "tile-layers"
+required-features = ["sdf"]

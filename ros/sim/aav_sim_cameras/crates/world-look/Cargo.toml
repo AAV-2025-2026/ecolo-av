@@ -1,0 +1,27 @@
+[package]
+name = "world-look"
+description = "Ravensim's pretty world in Bevy: materials and pictures, the sun, shadows, ambient, Christmas, grass blades; shared by sim_cameras and the views in a browser"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+# Grass blades (bevy_grass's compute shaders): sim_cameras and the browser's WebGPU build.
+# WebGL2 has no compute shaders, so its build leaves this off.
+blades = ["dep:bevy_grass"]
+
+[dependencies]
+# Where blades grow, the snow and the bulbs, the surfaces' grain: no engine.
+camera-core = { path = "../camera-core" }
+# The sky, its exposure and gain.
+sky-look = { path = "../sky-look" }
+# Only the pieces a lit world needs, never "3d" (it pulls WebGL2, threads and x11 into the
+# web build): each user turns on the rest of Bevy itself.
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std", "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_camera",
+  "bevy_image", "bevy_mesh",
+] }
+# The pictures: PNG only, decoded from bytes (the disk's or a browser's fetch).
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Grass blades: GEMI's bevy_grass, MIT, built for Bevy 0.20; WebGPU in a browser too.
+bevy_grass = { version = "0.20.6", optional = true }

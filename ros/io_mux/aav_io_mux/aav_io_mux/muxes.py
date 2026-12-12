@@ -19,11 +19,20 @@ def screen_names(text):
     return tuple(n.strip() for n in text.split(',') if n.strip())
 
 
+def topic_names(text):
+    """Return a `stands_topics` parameter's topics (comma-separated): blanks dropped."""
+    return screen_names(text)
+
+
 class SensorMuxLogic:
     """sensor_mux.py's work: the announcements heard, and the verdict each tick."""
 
-    def __init__(self, source, now, startup=2.0, hold=5.0, grace=30.0):
+    def __init__(self, source, now, startup=2.0, hold=5.0, grace=30.0, stands_topics=()):
         self.expected = provenance.source_of(source)
+        # target:=stands: STANDS is accepted on these topics too; empty, nowhere.
+        self.stands_topics = tuple(stands_topics)
+        self.accepted = frozenset({self.expected}
+                                  | ({provenance.STANDS} if self.stands_topics else set()))
         self.ready_at = now + startup
         self.hold = provenance.Hold(hold, grace_until=now + grace)
         self.announcers = provenance.Announcers()
@@ -43,14 +52,14 @@ class SensorMuxLogic:
             return None, None
         found = provenance.check_sensors(
             self.expected, self.announcers.entries(alive, now), publishers,
-            unheard=self.announcers.unheard(alive))
+            unheard=self.announcers.unheard(alive), stands_topics=self.stands_topics)
         grace = self.hold.in_grace(now, found)
         check = self.hold.judge(now, found)
         verdict = (check.problems, check.doubts, grace)
         if verdict == self.last_verdict:
             return check, None
         self.last_verdict = verdict
-        want = provenance.kind_name(self.expected)
+        want = provenance.kinds_name(self.accepted)
         if check.problems:
             return check, ('error', f'NOT {want}: ' + '; '.join(check.problems))
         if check.doubts and grace:
@@ -75,10 +84,13 @@ class OutputMuxLogic:
     /safety/output_mux/state, as (line, log), or None when nothing is published.
     """
 
-    def __init__(self, target, settle=2.0, stale_after=3.0, screens=()):
+    def __init__(self, target, settle=2.0, stale_after=3.0, screens=(), stands_topics=(),
+                 stands_publisher=''):
         self.target = target
         self.gate = provenance.Gate(target, settle=settle, stale_after=stale_after,
-                                    screens=tuple(screens))
+                                    screens=tuple(screens),
+                                    stands_topics=tuple(stands_topics),
+                                    stands_publisher=stands_publisher.strip())
         self.announcers = provenance.Announcers()
         self.counter = heartbeat.Counter()
         self.last_state = None
@@ -104,6 +116,17 @@ class OutputMuxLogic:
     def beat(self, screen, now):
         """Note one beat from a screen in `screens`."""
         self.gate.beat(screen, now)
+
+    def stands_graph(self, publishers):
+        """Note the nodes the ROS graph shows publishing /safety/stands now."""
+        self.gate.stands_graph = tuple(sorted(set(publishers)))
+
+    def stands(self, now, alive, publishers, value):
+        """Take one /safety/stands message, with its topic's publishers in the graph now."""
+        self.stands_graph(publishers)
+        self.gate.hear_stands(now, value)
+        self.tick(now, alive)
+        return self.publish_state(now, changes_only=True)
 
     def timer(self, now, alive):
         """Re-judge, and say the state: the 2 Hz timer."""

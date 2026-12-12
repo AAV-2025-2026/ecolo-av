@@ -222,6 +222,46 @@ impl Grid {
         self.cells.get(i).map(|&v| Cell::from(v))
     }
 
+    /// The cell a map point is in; None off the grid.
+    #[must_use]
+    pub fn at(&self, p: Point) -> Option<Cell> {
+        let q = self.info.local(p) * (1.0 / self.info.resolution);
+        (q.x >= 0.0 && q.y >= 0.0)
+            .then(|| self.cell(q.x as u32, q.y as u32))
+            .flatten()
+    }
+
+    /// The picture to lay over the streets: as [`Grid::to_rgba`], but a wall is only its
+    /// edge, and clear inside. On a real map everything off the road is "occupied": filled
+    /// in, it would be one big sheet over the whole city.
+    #[must_use]
+    pub fn edges_rgba(&self, palette: &Palette) -> Vec<u8> {
+        const WALL: i8 = 65;
+        let width = self.info.width as usize;
+        let wall = |row: usize, column: usize| {
+            // Past the map's edge counts as more wall, so the map gets no frame.
+            self.cells
+                .get(row * width + column)
+                .is_none_or(|&v| v >= WALL)
+        };
+        let mut out = Vec::with_capacity(self.cells.len() * 4);
+        for (row, cells) in self.cells.chunks_exact(width).enumerate().rev() {
+            for (column, &v) in cells.iter().enumerate() {
+                let inside = v >= WALL
+                    && (column == 0 || cells[column - 1] >= WALL)
+                    && cells.get(column + 1).is_none_or(|&v| v >= WALL)
+                    && (row == 0 || wall(row - 1, column))
+                    && wall(row + 1, column);
+                out.extend(if inside {
+                    [0; 4]
+                } else {
+                    palette.colour(Cell::from(v))
+                });
+            }
+        }
+        out
+    }
+
     /// The picture: width x height RGBA pixels, top row first, the grid's highest row
     /// (north, when the grid isn't turned) at the top.
     #[must_use]
@@ -283,6 +323,27 @@ mod tests {
     }
 
     #[test]
+    fn over_the_streets_a_wall_is_only_its_edge() {
+        // A 5 x 5 block of wall in the right top corner of a 6 x 6 map.
+        let cells = (0..36)
+            .map(|i| if i % 6 > 0 && i / 6 > 0 { 100 } else { 0 })
+            .collect();
+        let g = Grid::new(info(6, 6), "map".into(), cells).expect("valid");
+        let px = g.edges_rgba(&PALETTE);
+        assert_eq!(px.len(), 6 * 6 * 4);
+        // The grid's row 0 is the picture's last.
+        let at = |column: usize, row: usize| {
+            let i = ((5 - row) * 6 + column) * 4;
+            &px[i..i + 4]
+        };
+        assert_eq!(at(0, 0), PALETTE.free);
+        assert_eq!(at(1, 3), PALETTE.occupied, "beside free cells");
+        assert_eq!(at(3, 1), PALETTE.occupied, "above free cells");
+        assert_eq!(at(3, 3), [0; 4], "inside");
+        assert_eq!(at(5, 5), [0; 4], "the map's own edge is no wall's edge");
+    }
+
+    #[test]
     fn bad_grids_are_refused() {
         assert!(matches!(
             Grid::new(info(2, 2), "map".into(), vec![0; 3]),
@@ -309,6 +370,19 @@ mod tests {
         assert_eq!(b.max, Point::new(1.0, -1.0));
         assert_eq!(b.centre(), Point::new(0.0, -1.5));
         assert_eq!(Bounds::around([]), None);
+    }
+
+    #[test]
+    fn the_cell_at_a_point() {
+        let mut i = info(2, 1);
+        i.origin.position = Point::new(10.0, 20.0);
+        let g = Grid::new(i, "map".into(), vec![0, 100]).expect("a grid");
+        let r = i.resolution;
+        let at = |x: f64, y: f64| g.at(Point::new(10.0 + x * r, 20.0 + y * r));
+        assert_eq!(at(0.5, 0.5), Some(Cell::Occupancy(0)));
+        assert_eq!(at(1.5, 0.5), Some(Cell::Occupancy(100)));
+        assert_eq!(at(2.5, 0.5), None);
+        assert_eq!(at(-0.5, 0.5), None);
     }
 
     #[test]

@@ -24,6 +24,7 @@
 //! | no RC receiver (`rc_fitted` false) | the simulator has no transmitter; a fitted, silent one is a lost RC, a hard stop |
 //! | the devices always answer, and a Jrk is where it was told | `StandInBus`; the measured steering and brake come from the simulator |
 
+pub mod bridge_line;
 pub mod page;
 pub mod parts;
 pub mod report;

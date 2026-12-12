@@ -9,3 +9,8 @@ publish.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
 thiserror = "2"
+
+[features]
+# wire: serde on the types the info pages carry (world-view's feed::Update on aav_web's
+#   `update` frame; the screens in the browser, step 4). Off by default.
+wire = []

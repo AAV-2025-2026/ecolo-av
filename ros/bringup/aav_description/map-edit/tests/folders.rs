@@ -245,7 +245,7 @@ fn a_save_writes_the_labels_and_lanes_into_the_tiles() {
     assert!(out.join("lanes.osm").exists());
 
     let tiles = map_tiles::Tiles::open(&out.join("chunks")).expect("opens");
-    assert_eq!(tiles.manifest().version, 2);
+    assert_eq!(tiles.manifest().version, 3);
     assert_eq!(
         tiles.manifest().road_graph.as_deref(),
         Some(Path::new("../lanes.osm"))

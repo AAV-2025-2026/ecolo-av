@@ -6,6 +6,7 @@
 
 /// What `/localization/health` said.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Verdict {
     /// Every check is OK.
     Ok,

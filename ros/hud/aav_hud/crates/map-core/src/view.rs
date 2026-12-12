@@ -1,4 +1,9 @@
-//! From the map to the screen and back: north up, one scale for x and y.
+//! From the map to the screen and back: flat with north up (2D), or tilted (2.5D).
+//!
+//! Tilted ([`Tilt::RAISED`]), the ground is turned, then squashed up the screen, and
+//! heights go straight up it. That is one affine map: the ground stays to scale along
+//! each direction, straight lines stay straight, and a tap still gives one exact point
+//! on the ground ([`View::to_map`]).
 //!
 //! Three ways to look:
 //!
@@ -12,6 +17,63 @@
 //! whole map, lets go of both (Free).
 
 use crate::{geom::Point, grid::Bounds};
+
+/// How the ground is seen: from straight above, or from a slant.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tilt {
+    /// The ground is turned this much first, counter-clockwise (rad): 0 is north up.
+    pub turn: f64,
+    /// Then everything up the screen is this much shorter: 1 is straight from above.
+    pub squash: f64,
+    /// How long a metre of height is up the screen, against a metre across it.
+    pub rise: f64,
+}
+
+impl Tilt {
+    /// 2D: from straight above, north up.
+    pub const FLAT: Self = Self {
+        turn: 0.0,
+        squash: 1.0,
+        rise: 0.0,
+    };
+    /// 2.5D: turned and seen as Carleton's own campus map is drawn, the canal along the
+    /// top and Bronson Avenue at the bottom right. The heights are a little taller than
+    /// true (0.95, not 0.78), so a low building still has walls.
+    pub const RAISED: Self = Self {
+        turn: -0.994_837_7, // 57 degrees
+        squash: 0.62,
+        rise: 0.95,
+    };
+
+    /// How far from the eye a point is, against others: a step on the ground (m) and its
+    /// height (m). What lies in front, for the graphics card: less is nearer.
+    #[must_use]
+    pub fn farness(self) -> [f64; 3] {
+        let (s, c) = self.turn.sin_cos();
+        [self.rise * s, self.rise * c, -self.squash]
+    }
+
+    /// Whether heights show.
+    #[must_use]
+    pub fn is_raised(self) -> bool {
+        self.rise > 0.0
+    }
+
+    /// A step on the ground (m east, north) as a step on the screen at 1 pixel a metre
+    /// (right, down).
+    #[must_use]
+    pub fn project(self, d: Point) -> ScreenPoint {
+        let r = d.rotated(self.turn);
+        ScreenPoint::new(r.x, -r.y * self.squash)
+    }
+
+    /// The opposite: a step on the screen (right, down, at 1 pixel a metre) as a step on
+    /// the ground.
+    #[must_use]
+    pub fn unproject(self, d: ScreenPoint) -> Point {
+        Point::new(d.x, -d.y / self.squash).rotated(-self.turn)
+    }
+}
 
 /// The scale: screen pixels per metre.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
@@ -98,7 +160,7 @@ impl Mode {
 }
 
 /// How many metres across the window shows when it starts following the car.
-pub const FOLLOW_SPAN_M: f64 = 60.0;
+pub const FOLLOW_SPAN_M: f64 = 280.0;
 /// Space kept around the whole map, as a share of the window.
 const FIT_MARGIN: f64 = 0.04;
 
@@ -111,6 +173,8 @@ pub struct View {
     pub scale: PixelsPerMetre,
     /// What it keeps in sight.
     pub mode: Mode,
+    /// From above (2D), or from a slant (2.5D).
+    pub tilt: Tilt,
     /// The scale to go back to when following the car again; None until first set.
     follow_scale: Option<PixelsPerMetre>,
 }
@@ -121,40 +185,65 @@ impl Default for View {
             centre: Point::default(),
             scale: PixelsPerMetre(10.0),
             mode: Mode::FollowCar,
+            tilt: Tilt::FLAT,
             follow_scale: None,
         }
     }
 }
 
 impl View {
-    /// A map point on the screen. North (+y) is up.
+    /// A point on the ground, on the screen. Flat, north (+y) is up.
     #[must_use]
     pub fn to_screen(&self, p: Point, vp: &Viewport) -> ScreenPoint {
         let c = vp.centre();
         let k = self.scale.0;
-        ScreenPoint::new(
-            c.x + (p.x - self.centre.x) * k,
-            c.y - (p.y - self.centre.y) * k,
-        )
+        let d = self.tilt.project(p - self.centre);
+        ScreenPoint::new(c.x + d.x * k, c.y + d.y * k)
     }
 
-    /// A screen point on the map: the opposite of [`View::to_screen`].
+    /// A screen point on the ground: the opposite of [`View::to_screen`], at any tilt.
     #[must_use]
     pub fn to_map(&self, s: ScreenPoint, vp: &Viewport) -> Point {
         let c = vp.centre();
         let k = self.scale.0;
-        Point::new(
-            self.centre.x + (s.x - c.x) / k,
-            self.centre.y - (s.y - c.y) / k,
-        )
+        let d = ScreenPoint::new((s.x - c.x) / k, (s.y - c.y) / k);
+        self.centre + self.tilt.unproject(d)
     }
 
-    /// The map area the viewport shows.
+    /// The box on the map's axes that holds all the ground the viewport shows.
     #[must_use]
     pub fn visible(&self, vp: &Viewport) -> Bounds {
-        let a = self.to_map(ScreenPoint::new(vp.x, vp.y + vp.height), vp);
-        let b = self.to_map(ScreenPoint::new(vp.x + vp.width, vp.y), vp);
-        Bounds { min: a, max: b }
+        let (right, bottom) = (vp.x + vp.width, vp.y + vp.height);
+        let corners = [(vp.x, vp.y), (right, vp.y), (right, bottom), (vp.x, bottom)]
+            .map(|(x, y)| self.to_map(ScreenPoint::new(x, y), vp));
+        Bounds::around(corners).unwrap_or_default()
+    }
+
+    /// The screen's axes for a map drawn by the graphics card: what one metre east, one
+    /// metre north and one metre up each move a point, in pixels (right, down); and
+    /// where the map's (0, 0) falls.
+    #[must_use]
+    pub fn axes(&self, vp: &Viewport) -> [ScreenPoint; 4] {
+        let k = self.scale.0;
+        let axis = |d: Point| {
+            let s = self.tilt.project(d);
+            ScreenPoint::new(s.x * k, s.y * k)
+        };
+        [
+            axis(Point::new(1.0, 0.0)),
+            axis(Point::new(0.0, 1.0)),
+            ScreenPoint::new(0.0, -self.tilt.rise * k),
+            self.to_screen(Point::default(), vp),
+        ]
+    }
+
+    /// 2D to 2.5D and back, about the same middle.
+    pub fn toggle_tilt(&mut self) {
+        self.tilt = if self.tilt.is_raised() {
+            Tilt::FLAT
+        } else {
+            Tilt::RAISED
+        };
     }
 
     /// Each frame: follow the car, or fit the map, as the mode says. Following with no
@@ -175,6 +264,10 @@ impl View {
     /// Fits a box in the viewport, centred.
     pub fn fit(&mut self, b: Bounds, vp: &Viewport) {
         let (w, h) = b.size();
+        // The box as it lies on the screen.
+        let (s, c) = self.tilt.turn.sin_cos();
+        let (s, c) = (s.abs(), c.abs());
+        let (w, h) = (w * c + h * s, (w * s + h * c) * self.tilt.squash);
         let k = (vp.width / w.max(1e-3)).min(vp.height / h.max(1e-3)) * (1.0 - 2.0 * FIT_MARGIN);
         self.scale = PixelsPerMetre(k).clamped();
         self.centre = b.centre();
@@ -231,7 +324,8 @@ impl View {
             return;
         }
         let k = self.scale.0;
-        self.centre = self.centre + Point::new(-dx / k, dy / k);
+        let step = ScreenPoint::new(-dx / k, -dy / k);
+        self.centre = self.centre + self.tilt.unproject(step);
         self.mode = Mode::Free;
     }
 }
@@ -290,6 +384,122 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    /// Flat, raised, and a few odd ones.
+    fn tilts() -> [Tilt; 4] {
+        [
+            Tilt::FLAT,
+            Tilt::RAISED,
+            Tilt {
+                turn: 2.5,
+                squash: 0.3,
+                rise: 0.9,
+            },
+            Tilt {
+                turn: -0.4,
+                squash: 0.9,
+                rise: 0.4,
+            },
+        ]
+    }
+
+    #[test]
+    fn there_and_back_at_any_tilt() {
+        for tilt in tilts() {
+            let v = View {
+                centre: Point::new(120.0, -45.0),
+                scale: PixelsPerMetre(3.7),
+                tilt,
+                ..View::default()
+            };
+            for (x, y) in [(0.0, 0.0), (800.0, 600.0), (13.5, 571.0), (400.0, 300.0)] {
+                let tap = ScreenPoint::new(x, y);
+                let there = v.to_map(tap, &VP);
+                let back = v.to_screen(there, &VP);
+                assert!(close(back.x, x) && close(back.y, y), "{tilt:?}: {back:?}");
+            }
+            // The axes say the same as to_screen: (10 m east, 20 m north).
+            let [east, north, up, zero] = v.axes(&VP);
+            let p = v.to_screen(Point::new(10.0, 20.0), &VP);
+            assert!((zero.x + 10.0 * east.x + 20.0 * north.x - p.x).abs() < 1e-9);
+            assert!((zero.y + 10.0 * east.y + 20.0 * north.y - p.y).abs() < 1e-9);
+            assert!(up.x == 0.0 && up.y <= 0.0, "up is up the screen");
+        }
+    }
+
+    /// A tap on a thing gives the same map point flat and raised.
+    #[test]
+    fn a_tap_finds_the_same_place_at_any_tilt() {
+        let door = Point::new(-31.25, 88.5);
+        for tilt in tilts() {
+            let v = View {
+                centre: Point::new(-20.0, 70.0),
+                scale: PixelsPerMetre(6.0),
+                tilt,
+                ..View::default()
+            };
+            let found = v.to_map(v.to_screen(door, &VP), &VP);
+            assert!(found.distance(door).0 < 1e-9, "{tilt:?}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn raised_the_ground_stays_to_scale_along_the_screen() {
+        // 10 m across the screen is 10 m of pixels; up it, squashed.
+        let t = Tilt::RAISED;
+        let across = t.unproject(ScreenPoint::new(10.0, 0.0));
+        assert!(close(across.length(), 10.0));
+        let up = t.unproject(ScreenPoint::new(0.0, -10.0));
+        assert!(close(up.length(), 10.0 / t.squash));
+    }
+
+    #[test]
+    fn what_hides_what() {
+        // Two points at the same place on the screen: one on a roof, one on the ground
+        // behind it. The roof is nearer.
+        for tilt in tilts().into_iter().filter(|t| t.is_raised()) {
+            let up = 12.0;
+            let behind = tilt.unproject(ScreenPoint::new(0.0, -up * tilt.rise));
+            let [e, n, h] = tilt.farness();
+            assert!(up * h < behind.x * e + behind.y * n, "{tilt:?}");
+        }
+        // From above, the higher one.
+        let [e, n, h] = Tilt::FLAT.farness();
+        assert!(e == 0.0 && n == 0.0 && h < 0.0);
+    }
+
+    #[test]
+    fn fitting_dragging_and_zooming_work_raised() {
+        let mut v = View::default();
+        v.toggle_tilt();
+        assert!(v.tilt.is_raised());
+        let b = Bounds {
+            min: Point::new(-50.0, -20.0),
+            max: Point::new(90.0, 160.0),
+        };
+        v.fit(b, &VP);
+        for p in [
+            b.min,
+            b.max,
+            Point::new(b.min.x, b.max.y),
+            Point::new(b.max.x, b.min.y),
+        ] {
+            assert!(VP.contains(v.to_screen(p, &VP)), "{p:?} is off the screen");
+        }
+        // The ground under the finger stays under it.
+        let finger = ScreenPoint::new(200.0, 400.0);
+        let held = v.to_map(finger, &VP);
+        v.pan(30.0, -55.0);
+        let now = v.to_screen(held, &VP);
+        assert!(close(now.x, 230.0) && close(now.y, 345.0), "{now:?}");
+        let held = v.to_map(finger, &VP);
+        v.zoom(1.7, Some(finger), &VP);
+        assert!(v.to_map(finger, &VP).distance(held).0 < 1e-9);
+        // What the window shows holds its corners.
+        let seen = v.visible(&VP);
+        let corner = v.to_map(ScreenPoint::new(800.0, 0.0), &VP);
+        assert!(corner.x <= seen.max.x + 1e-9 && corner.y <= seen.max.y + 1e-9);
     }
 
     #[test]

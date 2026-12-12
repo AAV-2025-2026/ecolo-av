@@ -13,11 +13,18 @@ The sensor mux (sensor_mux.py) and the output mux (output_mux.py) ask these func
 | What the ROS graph suggests counts once it lasts (discovery takes a moment) | Hold |
 | A missing announcement counts only after the start-up grace (a busy computer) | Hold |
 | Pass the target's commands on, wait, or latch a stop | Gate |
+| The real car on its stands: STANDS on its stands_topics, and the interlock's heartbeat | Gate |
 
 Every rule errs towards "this is the real car, and something is wrong": an unknown source
 number is never REAL, and a silent sensor mux closes the gate. Evidence (an announcement
 of another source) latches a stop; doubt (a silent sensor mux, a graph finding still
 young) only holds the gate shut.
+
+STANDS (the digital twin, step 6): the real car on its stands, fed a pose on the campus.
+Only target:=stands takes it, and only on the topics in `stands_topics` (the car file's
+`stands: true` slots); never as REAL. That target also needs the interlock, a heartbeat
+on /safety/stands from one named node (`stands_publisher`): WAIT until it is first
+heard; `false`, silence for `stands_timeout` s, or a second publisher latch a STOP.
 """
 
 from __future__ import annotations
@@ -27,12 +34,24 @@ from typing import (Collection, Dict, Iterable, List, Mapping, Optional, Sequenc
                     Tuple)
 
 # aav_interfaces/SensorSource's values.
-REAL, SIM, BENCH, REPLAY = 0, 1, 2, 3
-NAMES = {REAL: 'REAL', SIM: 'SIM', BENCH: 'BENCH', REPLAY: 'REPLAY'}
+REAL, SIM, BENCH, REPLAY, STANDS = 0, 1, 2, 3, 4
+NAMES = {REAL: 'REAL', SIM: 'SIM', BENCH: 'BENCH', REPLAY: 'REPLAY', STANDS: 'STANDS'}
 # source:= on the sensor mux: where this run's sensor data must come from.
 SOURCES = {'real': REAL, 'sim': SIM, 'bench': BENCH, 'replay': REPLAY}
-# target:= on the output mux: who plays the car, and the source its data must come from.
-TARGETS = {'car': REAL, 'sim': SIM, 'turtle': SIM, 'carla': SIM, 'bench': BENCH}
+# target:= on the output mux: who plays the car, and the set of sources it accepts.
+# STANDS counts only on the stands_topics (the per-topic rule, `accepts`).
+TARGETS = {'car': frozenset({REAL}), 'sim': frozenset({SIM}), 'turtle': frozenset({SIM}),
+           'carla': frozenset({SIM}), 'bench': frozenset({BENCH}),
+           'stands': frozenset({REAL, STANDS})}
+# The targets an unknown target:= is told about: the everyday ones. target:=stands is
+# left out of that line so the launch-time refusals stay word for word (vectors.json).
+LISTED_TARGETS = ('car', 'sim', 'turtle', 'carla', 'bench')
+# Where a target's commands go when it isn't its own backend: the car on its stands is
+# still the real car, read by spine_bridge on /control/car/actuator_cmd.
+BACKENDS = {'stands': 'car'}
+# The interlock: "the car is on its stands", a std_msgs/Bool heartbeat at 10 Hz.
+STANDS_TOPIC = '/safety/stands'
+STANDS_TIMEOUT = 0.3   # s: a heartbeat older than this is silence
 
 # The sensor topics the sensor mux watches: the raw data, as each driver or stand-in
 # publishes it. The derived topics (/sensors/imu/data, the EKFs) follow from these.
@@ -52,8 +71,31 @@ SENSORS = (
 
 
 def kind_name(kind: int) -> str:
-    """REAL, SIM, BENCH, REPLAY; a number newer than this code shows as UNKNOWN(n)."""
+    """REAL, SIM, BENCH, REPLAY, STANDS; a number newer than this shows as UNKNOWN(n)."""
     return NAMES.get(kind, f'UNKNOWN({kind})')
+
+
+def kinds_name(kinds: Collection[int]) -> str:
+    """Return a set of kinds for people, in number order: REAL; REAL or STANDS."""
+    return ' or '.join(kind_name(k) for k in sorted(kinds))
+
+
+def as_kinds(expected) -> frozenset:
+    """One kind (an int) or a set of kinds, as a set."""
+    return frozenset({expected}) if isinstance(expected, int) else frozenset(expected)
+
+
+def accepts(accepted: Collection[int], kind: int, topic: str,
+            stands_topics: Collection[str] = ()) -> bool:
+    """
+    Whether an entry of this kind on this topic is one the run accepts.
+
+    STANDS counts only where the set holds it and only on a stands topic: the car file's
+    `stands: true` slots. Every other kind counts where the set holds it.
+    """
+    if kind == STANDS:
+        return STANDS in accepted and topic in stands_topics
+    return kind in accepted
 
 
 def source_of(source: str) -> int:
@@ -63,17 +105,33 @@ def source_of(source: str) -> int:
     return SOURCES[source]
 
 
-def target_of(target: str) -> int:
-    """Return the source a target needs (car: REAL...), or raise ValueError."""
+def accepted_of(target: str) -> frozenset:
+    """Return the set of sources a target accepts (stands: REAL, STANDS), or raise."""
     if target not in TARGETS:
-        raise ValueError(f'target:={target}: use one of {", ".join(TARGETS)}')
+        raise ValueError(f'target:={target}: use one of {", ".join(LISTED_TARGETS)}')
     return TARGETS[target]
+
+
+def target_of(target: str) -> int:
+    """
+    Return the source the sensor mux checks for, for a target (car: REAL...), or raise.
+
+    The car on its stands is the real car: REAL; its STANDS topics are the sensor mux's
+    stands_topics on top.
+    """
+    kinds = accepted_of(target)
+    return REAL if REAL in kinds else min(kinds)
+
+
+def backend_of(target: str) -> str:
+    """Return the backend a target's commands go to: itself, except stands: the car."""
+    accepted_of(target)
+    return BACKENDS.get(target, target)
 
 
 def command_topic(target: str) -> str:
     """Return the topic the output mux sends this target's commands on."""
-    target_of(target)
-    return f'/control/{target}/actuator_cmd'
+    return f'/control/{backend_of(target)}/actuator_cmd'
 
 
 def choose(target: str, source: str) -> Tuple[str, str]:
@@ -103,7 +161,7 @@ class Entry:
     announcer: str   # the node that says so
     name: str        # imu, gps, camera_front_left, actuators...
     topic: str       # its main topic; '' if it has none
-    kind: int        # REAL, SIM, BENCH or REPLAY
+    kind: int        # REAL, SIM, BENCH, REPLAY or STANDS
 
 
 @dataclass
@@ -146,10 +204,18 @@ class Announcers:
                 for a in sorted(set(alive) - self.heard.keys())]
 
 
-def foreign(entries: Iterable[Entry], expected: int) -> List[str]:
-    """One line per announced entry whose source isn't the one this run asked for."""
+def foreign(entries: Iterable[Entry], expected, stands_topics: Collection[str] = ()
+            ) -> List[str]:
+    """
+    One line per announced entry whose source isn't one this run accepts.
+
+    expected: one kind, or a set (a target's). A STANDS entry the set takes, on a topic
+    that isn't a stands topic, is foreign too, and says so.
+    """
+    accepted = as_kinds(expected)
     return [f'{e.name} is {kind_name(e.kind)} ({e.announcer})'
-            for e in entries if e.kind != expected]
+            + (', not on a stands topic' if e.kind == STANDS and STANDS in accepted else '')
+            for e in entries if not accepts(accepted, e.kind, e.topic, stands_topics)]
 
 
 @dataclass(frozen=True)
@@ -187,7 +253,7 @@ class Check:
 def check_sensors(expected: int, entries: Sequence[Entry],
                   publishers: Mapping[str, Sequence[str]],
                   watched: Sequence[Tuple[str, str]] = SENSORS,
-                  unheard: Sequence[str] = ()) -> Check:
+                  unheard: Sequence[str] = (), stands_topics: Collection[str] = ()) -> Check:
     """
     Check that each watched sensor topic comes from exactly one source: `expected`.
 
@@ -195,9 +261,11 @@ def check_sensors(expected: int, entries: Sequence[Entry],
     it now. A topic nobody publishes is absent, not a fault (the sensor watchdog minds
     silence). A publisher nobody announced counts as REAL: the car's stock drivers
     (ublox_gps, velodyne, usb_cam) can't announce, and a stand-in always does.
-    unheard: Announcers.unheard, doubts like the rest.
+    unheard: Announcers.unheard, doubts like the rest. stands_topics: STANDS is accepted
+    on these topics too (target:=stands); empty, nowhere.
     """
-    problems = foreign(entries, expected)
+    accepted = frozenset({expected} | ({STANDS} if stands_topics else set()))
+    problems = foreign(entries, accepted, stands_topics)
     doubts = list(unheard)
     pending = list(unheard)
     sensors = []
@@ -218,7 +286,9 @@ def check_sensors(expected: int, entries: Sequence[Entry],
                 pending.append(doubt)
         else:
             # One that isn't the source asked for is already a problem (foreign, above).
-            kind = expected if kinds == {expected} else min(kinds - {expected})
+            # STANDS beside REAL shows as STANDS: never treated as REAL.
+            fine = {k for k in kinds if accepts(accepted, k, topic, stands_topics)}
+            kind = max(kinds) if fine == kinds else min(kinds - fine)
         sensors.append(Sensor(name, topic, kind, pubs))
     return Check(expected, not problems and not doubts, tuple(problems), tuple(doubts),
                  tuple(sensors), tuple(pending))
@@ -284,6 +354,12 @@ class Gate:
     car (Ben, 5 Nov). A silent one only waits; with no commands the spine's own watchdog
     latches, as with any lost computer. Never on the real car: a laptop dropping off isn't
     a reason to brake on the road, so a car target refuses them.
+
+    The car on its stands (target stands): REAL, and STANDS on `stands_topics` only. Its
+    commands go to the real car, so it also needs the interlock: /safety/stands, a
+    heartbeat from `stands_publisher` alone. Not named (empty): nothing is trusted and
+    it waits for ever. Not heard yet: WAIT. `false`, `stands_timeout` s of silence, or
+    another node publishing it (`stands_graph`): evidence, a latched STOP.
     """
 
     target: str
@@ -297,11 +373,49 @@ class Gate:
     screens: Tuple[str, ...] = ()   # names of the screens that must be alive
     screen_timeout: float = 1.0     # s: 10 beats a second, so a quiet second is no glitch
     beats: Dict[str, float] = field(default_factory=dict)   # each screen's newest beat
+    stands_topics: Tuple[str, ...] = ()   # where STANDS counts (target stands)
+    stands_publisher: str = ''      # the one node trusted on /safety/stands; '': none
+    stands_timeout: float = STANDS_TIMEOUT
+    stands_graph: Tuple[str, ...] = ()    # the nodes publishing /safety/stands now
+    stands_beat: Optional[Tuple[float, bool]] = None   # the newest heartbeat: (time, value)
 
     def __post_init__(self):
-        self.expected = target_of(self.target)
-        if self.screens and self.expected == REAL:
+        self.expected = target_of(self.target)      # what the sensor mux checks for
+        self.accepted = accepted_of(self.target)    # what the gate takes
+        if self.screens and REAL in self.accepted:
             raise ValueError(f'target:={self.target} takes no screens: a test-only rule')
+
+    def hear_stands(self, now: float, value: bool) -> None:
+        """
+        Keep one /safety/stands message, if it can only be the named node's.
+
+        A message carries no sender, so it counts only while the graph shows the named
+        node, and only it, publishing the topic. Any other publisher is a problem anyway.
+        """
+        if self.stands_publisher and set(self.stands_graph) == {self.stands_publisher}:
+            self.stands_beat = (now, bool(value))
+
+    def judge_stands(self, now: float) -> Tuple[List[str], List[str]]:
+        """Return (problems, waits) from the interlock, for a target that takes STANDS."""
+        if not self.stands_publisher:
+            return [], [f'no stands_publisher named: nothing on {STANDS_TOPIC} is trusted']
+        problems, waits = [], []
+        why = 'STANDS data while off the stands'
+        others = sorted(set(self.stands_graph) - {self.stands_publisher})
+        if others:
+            problems.append(f'{STANDS_TOPIC} has another publisher ({", ".join(others)}): '
+                            + why)
+        if self.stands_beat is None:
+            waits.append(f'waiting for the stands interlock ({STANDS_TOPIC} from '
+                         f'{self.stands_publisher})')
+        else:
+            heard, on = self.stands_beat
+            if not on:
+                problems.append(f'the stands interlock says false: {why}')
+            elif now - heard >= self.stands_timeout:
+                problems.append(f'the stands interlock is silent ({now - heard:.1f} s): '
+                                + why)
+        return problems, waits
 
     def beat(self, screen: str, now: float) -> None:
         """Note that a screen is alive."""
@@ -323,7 +437,7 @@ class Gate:
             waits += [f'unsure: {d}' for d in self.report.doubts]
             if not self.report.problems and not self.report.doubts:
                 problems.append('the sensor mux says no')
-        problems += foreign(self.entries, self.expected)
+        problems += foreign(self.entries, self.accepted, self.stands_topics)
         waits += self.unheard
         for screen in self.screens:
             heard = self.beats.get(screen)
@@ -331,6 +445,10 @@ class Gate:
                 waits.append(f'waiting for the {screen} screen')
             elif now - heard > self.screen_timeout:
                 waits.append(f'the {screen} screen is quiet ({now - heard:.1f} s)')
+        if STANDS in self.accepted:
+            more, wait = self.judge_stands(now)
+            problems += more
+            waits += wait
         return problems, waits
 
     def update(self, now: float) -> None:
@@ -366,7 +484,7 @@ class Gate:
 
     def state(self, now: float) -> str:
         """One line for people: OPEN, WAIT or STOP, the target, and why."""
-        want = kind_name(self.expected)
+        want = kinds_name(self.accepted)
         if self.is_open(now):
             return f'OPEN - {self.target}: every source {want}'
         if self.latched:

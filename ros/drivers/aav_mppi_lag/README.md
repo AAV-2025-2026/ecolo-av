@@ -45,7 +45,7 @@ pixi run measure controllers --trackers mppi_lag --controllers mppi --tours lot
 | Publishes | `/cmd_vel_nav` (TwistStamped); `/drivers/nav/track/status` (DiagnosticStatus, aav_track's keys and more; `map_gap_m`: how far the held map -> odom is from the newest, at the car); `/drivers/nav/local_plan` (Path, odom: MPPI's chosen future, the screens' faint line); `/drivers/nav/lag_aware` (Bool, latched). With `car_topic` (`car_command:=true`, 1 Dec, a challenger): `/drivers/nav/follower/car_cmd` (AckermannDriveStamped: the speed and its own steering angle, the twist's stamp; held through a stop; `acceleration`: the trajectory's at the foot while it tracks one, else 0) |
 
 Results: succeeded; aborted with `FAILED_TO_MAKE_PROGRESS`, `NO_VALID_CONTROL`,
-`CONTROLLER_TIMED_OUT` (a costmap older than `costmap_timeout`, 0.8 s: zero first),
+`CONTROLLER_TIMED_OUT` (a costmap older than `costmap_timeout`, 0.8 s: zero, and the car held up to `costmap_wait`, 2 s, for a current one; at a goal's start since 4 Dec, mid-goal too since 5 Dec),
 `INVALID_PATH`, `TF_ERROR`, `UNKNOWN` (no odometry); canceled.
 
 ### The trajectory's speed (`reference:=trajectory`)

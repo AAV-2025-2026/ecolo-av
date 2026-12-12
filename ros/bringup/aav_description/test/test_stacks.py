@@ -228,7 +228,7 @@ def test_every_level_switch_is_a_level_and_an_argument_of_sim_launch():
     # Declared in one loop over stacks.LEVEL_SWITCHES, and passed to resolve.
     assert 'for level in stacks.LEVEL_SWITCHES' in launch
     assert '*[DeclareLaunchArgument(level,' in launch
-    assert 'STACK_FALLBACK, levels)' in launch
+    assert 'STACK_FALLBACK, levels, car=car_args)' in launch
 
 
 def test_describe_says_what_was_picked_by_hand():

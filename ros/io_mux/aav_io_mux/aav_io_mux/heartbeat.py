@@ -8,9 +8,14 @@ hasn't changed for 100 ms (docs/rust-firmware.md, "The heartbeat").
 """
 
 
+# Where a target's heartbeat goes when it isn't its own backend (provenance.BACKENDS):
+# the car on its stands is the real car.
+BACKENDS = {'stands': 'car'}
+
+
 def heartbeat_topic(target: str) -> str:
     """Return the heartbeat's topic for a target, beside its command topic."""
-    return f'/control/{target}/heartbeat'
+    return f'/control/{BACKENDS.get(target, target)}/heartbeat'
 
 
 class Counter:

@@ -28,11 +28,12 @@ no distortion. The chase camera: 70 degrees across.
 
 | File | What it is |
 |---|---|
-| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
+| `crates/camera-core/` | no Bevy, no ROS: lenses and camera_info (`lens.rs`), what `graphics:=pretty` adds (`pretty.rs`: surfaces, their grain, the sky; `sky.rs`: which sky for a GPU; `lawn.rs`: where grass blades grow; `season.rs`: Christmas's date, the crowns, their snow caps, the bulbs and their twinkle; `winter.rs`: what each surface wears in winter, the snow-over-grass picture, evergreens, bare trees, snow banks; `paint.rs`: the road paint from `lanes.yaml`; `water.rs`: which shape is the water, and its map (metres from a bank, river, canal or pond); `sun.rs`: where the sun is over Carleton at a `sun_time:=`, a time alone today in Ottawa, how much is night, and the dusk sky's numbers (`dusk`: more ozone and a brighter sun into the air round sunset; `night_glow`); `follow.rs`: the views' chase camera's spring (critically damped, 0.5 s, a jump over 20 m snaps) and the free camera; `stop_sign.rs`: where the world's stop signs are and their sizes, one source for the views and the map's cells; `lamps.rs`: the street lamps (`lamps.yaml`, RavenTiles' `lamps/`), on from the sun 1 degree under, the nearest few for real lights), mounts and topics (`rig.rs`), the shared world type (`world.rs`), the core's world as that type (`core_world.rs`), OBJ meshes, with their corners' colours (`obj.rs`), when each camera is due (`schedule.rs`), pictures (`frame.rs`), the `CameraRenderer` trait and `Cameras` (`lib.rs`) |
+| `crates/sky-look/` | the pretty sky in Bevy (the Atmosphere, or the skybox and fog), shared with the views in a browser (`aav_web_views`); which sky is `camera-core`'s `sky.rs`, from the GPU's abilities |
+| `crates/world-look/` | Ravensim's pretty world in Bevy (materials and pictures, the sun and shadows, ambient, Christmas, grass blades, the water), shared with the views in a browser; it reads no file itself |
 | `src/lib.rs` | `BevyRenderer`: the trait in Bevy, offscreen, stepped by hand |
-| `src/scene.rs` | a `SimWorld` as Bevy's meshes, materials, sky and sun, under one root turned from ROS's z-up to Bevy's y-up |
-| `src/grass.rs` | the grass blades (GEMI's `bevy_grass`, MIT) on the lawn, and their wind on sim time |
-| `src/christmas.rs` | `season:=christmas`: snow, frosted blades, snow caps, the trees' lights and their twinkle |
+| `src/scene.rs` | a `SimWorld` as Bevy's meshes, materials, sky and sun (`world-look`, files from the disk), under one root turned from ROS's z-up to Bevy's y-up; pretty's sky is today's skybox and fog; with `sun_time:=`, Bevy's `Atmosphere` (the skybox where the adapter has no compute shaders) |
+| `src/grass.rs` | the grass blades (GEMI's `bevy_grass`, MIT, through `world-look`) on the lawn, and their wind on sim time |
 | `src/main.rs` | the program `sim_cameras`: the timing check, `--bench`, `--save`, `--ros` |
 | `src/ros.rs` | the node `sim_cameras` (feature `ros`). Its docstring lists its topics |
 | `config/cameras.yaml` | each camera's lens, rate, topic and frame |
@@ -56,8 +57,12 @@ pixi run sim-cameras --graphics simple       # the plain look; pretty: grain, sk
                                              # grass blades, the season
                                              # (auto, the default: pretty on a GPU)
 pixi run sim-cameras --graphics pretty --grass off      # no blades (light: fewer on the car's)
-pixi run sim-cameras --season christmas      # snow, lights on the trees; none: no season
+pixi run sim-cameras --season christmas      # winter (snow, wet roads, bare trees and
+                                             # evergreens, banks), lights; none: no season
                                              # (auto, the default: Christmas 25 Nov to 6 Jan)
+pixi run sim-cameras --graphics pretty --sun-time 2026-12-21T15:00
+                                             # the sun where it is over Carleton then
+                                             # (Ottawa's local time; empty: the world's)
 ```
 
 | Switch | Default | Tests pin |
@@ -65,13 +70,20 @@ pixi run sim-cameras --season christmas      # snow, lights on the trees; none: 
 | `--graphics` (`graphics:=`) | `auto`: pretty on a GPU, simple in software | `simple` |
 | `--season` (`season:=`) | `auto`: Christmas from 25 Nov to 6 Jan | `none` |
 | `--grass` | `full` (pretty only) | - |
+| `--sun-time` (`sun_time:=`) | empty: the world's own sun (pretty only); a time alone (`12:00`) is today in Ottawa | - |
+
+With `--world`, a `lanes.yaml` beside the world file (the campus's) gives the pretty
+pictures their road paint: centre, lane, edge and stop lines in place of the world's own
+paint shapes, a one-way road with no yellow line.
 
 How they look: [Grass blades](../../../docs/own-simulator.md#grass-blades-29-nov),
 [Christmas](../../../docs/own-simulator.md#christmas-seasonchristmas-29-nov).
 
 `pixi run sim` (ours is the default) starts it with `--ros --pose truth --world <the world>`
 (`aav_sim_models` `worlds.sim_cameras_command`). With `--ros` it also reads
-`/vehicle/sim/entities` and draws each model placed while running. With `faults:=true` the
+`/vehicle/sim/entities` and draws each model placed while running, each under its own
+entity, and `/vehicle/sim/entity_poses`, which moves them (one transform each, no rebuild:
+the other virtual cars' bodies move at 10 Hz). With `faults:=true` the
 front left picture goes elsewhere: `--image-topic front_left=/vehicle/sim/camera/front_left/image_raw`
 (its camera_info stays). A computer with no GPU draws in software: put
 `tools/software_gl.sh` in front (Mesa's lavapipe); `--software` asks for it beside a GPU.

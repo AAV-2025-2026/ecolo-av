@@ -12,8 +12,10 @@
 //! | [`geo`] | the datum, and world positions as latitude and longitude |
 //! | [`sim`] | the loop: step the car, and which stream speaks when; the camera plug-in |
 //! | [`lockstep`] | the cameras' gate: the simulated time waits for a slow picture (software rendering) |
-//! | [`noise`] | seeded noise, so the same seed gives the same sensor streams |
+//! | [`noise`] | seeded noise, so the same seed gives the same sensor streams; random walks and Gauss-Markov biases |
+//! | [`sensors`] | sensor components (`sensor_noise:=plain\|measured`): the IMU's and the GPS's measured noise, rate, mount error and seed (the GPS's sky rays find the world's buildings) |
 //! | [`node`] | the `simulator` node's decisions without ROS: parameter checks, its services' answers, stamps, its pace |
+//! | [`lifeline`] | ending with the parent: a stop that hangs, or a launch that died, still ends the process |
 //! | [`math`] | vectors, rotations, poses |
 //!
 //! Units: m, m/s, rad, s. Frames: REP-103 and REP-105, the world = the map (x east, y
@@ -27,11 +29,13 @@ pub mod geo;
 pub mod ground;
 pub mod jacks;
 pub mod lidar;
+pub mod lifeline;
 pub mod lockstep;
 pub mod math;
 pub mod node;
 pub mod noise;
 pub mod scene;
+pub mod sensors;
 #[cfg(feature = "shared")]
 pub mod shared_car;
 pub mod sim;

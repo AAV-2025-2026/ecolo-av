@@ -131,6 +131,11 @@ pub struct MapConfig {
     pub street_map: String,
     /// The place search's file (SQLite, `ottawa.db`), found the same way.
     pub places: String,
+    /// The lane map's `lanes.yaml` (its `place.yaml` beside it), found the same way: the
+    /// campus's roads at their real width.
+    pub campus_lanes: String,
+    /// OpenStreetMap's export of the campus, found the same way: the parking lots.
+    pub campus_osm: String,
     /// The colours (`hud_core::theme`), as the HUD's.
     pub theme: ThemeName,
     /// Frosted glass: the map blurred behind the boxes drawn over it.
@@ -278,7 +283,7 @@ mod tests {
         assert!(c.plan_stale_after() > c.stale_after());
         assert!(c.plan_kept_for() > c.plan_stale_after());
         assert!(c.final_approach > c.arrive_within);
-        assert_eq!(c.theme, ThemeName::InitialD);
+        assert_eq!(c.theme, ThemeName::Campus);
         assert!(c.blur);
         assert_eq!(c.car_marker, CarMarker::Outline);
         // Every name is absolute (docs/conventions.md), and none is empty.
@@ -309,7 +314,7 @@ mod tests {
                 ..
             })
         ));
-        let bad = BUILT_IN_YAML.replace("theme: initial_d", "theme: purple");
+        let bad = BUILT_IN_YAML.replace("theme: campus", "theme: purple");
         assert!(matches!(
             MapConfig::from_yaml(&bad),
             Err(ConfigError::Yaml(_))
@@ -319,7 +324,7 @@ mod tests {
     #[test]
     fn the_look_can_change() {
         let day = BUILT_IN_YAML
-            .replace("theme: initial_d", "theme: latte")
+            .replace("theme: campus", "theme: latte")
             .replace("blur: true", "blur: false");
         let c = MapConfig::from_yaml(&day).expect("latte, no blur");
         assert_eq!(c.theme, ThemeName::Latte);

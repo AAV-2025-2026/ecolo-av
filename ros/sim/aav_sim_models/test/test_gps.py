@@ -1,7 +1,7 @@
 import math
 import random
 
-from aav_sim_models.gps import antenna_velocity, noisy
+from aav_sim_models.gps import antenna_velocity, has_fix, noisy, simulator_says
 import pytest
 
 
@@ -29,3 +29,16 @@ def test_a_seeded_noise_repeats():
     first = [noisy(1.0, 0.05, a) for _ in range(5)]
     assert first == [noisy(1.0, 0.05, b) for _ in range(5)]
     assert len(set(first)) == 5
+
+
+def test_only_a_measured_fix_keeps_its_own_status_and_covariance():
+    # G9: plain's fix and the stands model's leave the type UNKNOWN (0): sim_gps then says
+    # FIX with its own covariance, as always. Measured sets DIAGONAL_KNOWN (2).
+    assert not simulator_says(0)
+    assert simulator_says(2) and simulator_says(1) and simulator_says(3)
+
+
+def test_no_fix_sends_no_velocity():
+    assert has_fix(0) and has_fix(1) and has_fix(2)
+    assert not has_fix(-1)
+    assert not has_fix(-2)      # STATUS_UNKNOWN

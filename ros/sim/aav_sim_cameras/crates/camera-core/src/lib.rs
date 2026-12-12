@@ -19,15 +19,23 @@
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
 pub mod core_world;
+pub mod follow;
 pub mod frame;
 pub mod geom;
+pub mod lamps;
 pub mod lawn;
 pub mod lens;
 pub mod obj;
+pub mod paint;
 pub mod pretty;
 pub mod rig;
 pub mod schedule;
 pub mod season;
+pub mod sky;
+pub mod stop_sign;
+pub mod sun;
+pub mod water;
+pub mod winter;
 pub mod world;
 
 use std::time::Duration;
@@ -41,6 +49,8 @@ pub use pretty::{Detail, Graphics, Surface};
 pub use rig::{CameraSpec, Hz, Rig};
 pub use schedule::Timer;
 pub use season::{Season, SeasonChoice};
+pub use sky::{GpuCaps, Sky};
+pub use sun::{SunPosition, SunTime, CARLETON};
 pub use world::{Geometry, Look, Rgb, Shape, SimWorld, Sun};
 
 /// Draws pictures of a world. Bevy's is `sim_cameras::BevyRenderer`; a test can use a fake.

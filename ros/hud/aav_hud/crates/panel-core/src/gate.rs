@@ -5,7 +5,8 @@
 //! |---|---|
 //! | SIM, BENCH | on, capped at `sim_cap` (1.0 m/s); `stands_cap` with `--stands` |
 //! | REAL with `--stands` | the preflight's refusal ([`preflight_refusal`]): off until a driven-wheel speed exists (TODO 49b), the Rust ESP32 and `speed_loop.mode open`; then `stands_cap` (0.3 m/s), and [`crate::rules::unseen`]'s 4 s rule |
-//! | REAL on the ground, nothing announced, REPLAY | off |
+//! | STANDS (the real car on its stands) with `--stands` | as REAL with `--stands` |
+//! | REAL on the ground, nothing announced, REPLAY, STANDS without `--stands` | off |
 //! | the map's HARDWARE page on REAL or nothing announced | off: watch-only (`controls`, set by the page, not here) |
 
 use std::fmt;
@@ -38,6 +39,8 @@ pub enum Off {
     Unannounced,
     /// The real car with its wheels on the ground: not in step 1 (T5).
     OnTheGround,
+    /// `/system/source` says STANDS, but the panel wasn't started with `--stands`.
+    StandsWithoutFlag,
     /// The real car on stands, refused by the preflight's rules.
     Refused(Refusal),
     /// The real car on stands with no wheel speed seen (none, stale or NaN): the
@@ -59,6 +62,9 @@ impl fmt::Display for Off {
             Self::OnTheGround => f.write_str(
                 "the real car on the ground: the buttons drive only Ravensim, the bench, \
                  and the car on stands (--stands) once TODO 49b is answered",
+            ),
+            Self::StandsWithoutFlag => f.write_str(
+                "/system/source says STANDS (the real car on its stands): start with --stands",
             ),
             Self::Refused(r) => write!(f, "on stands: {r}"),
             Self::NoWheelSpeed => f.write_str(
@@ -108,7 +114,8 @@ pub fn gate(s: &Situation<'_>, caps: Caps) -> Gate {
         Kind::Replay => Gate::Off(Off::Replay),
         Kind::Unknown => Gate::Off(Off::Unannounced),
         Kind::Real if !s.stands => Gate::Off(Off::OnTheGround),
-        Kind::Real => match preflight_refusal(
+        Kind::Stands if !s.stands => Gate::Off(Off::StandsWithoutFlag),
+        Kind::Real | Kind::Stands => match preflight_refusal(
             s.kind,
             true,
             s.speed_wheels,
@@ -170,6 +177,27 @@ mod tests {
             gate(&situation(Kind::Replay, false, None), CAPS),
             Gate::Off(Off::Replay)
         );
+    }
+
+    #[test]
+    fn stands_source_drives_as_the_real_car_on_stands_only() {
+        let rear = SpeedWheels::Rear;
+        assert_eq!(
+            gate(&situation(Kind::Stands, false, Some(&rear)), CAPS),
+            Gate::Off(Off::StandsWithoutFlag)
+        );
+        assert_eq!(
+            gate(&situation(Kind::Stands, true, Some(&rear)), CAPS),
+            Gate::On {
+                cap: 0.3,
+                watch_unseen: true
+            }
+        );
+        let front = SpeedWheels::Front;
+        assert!(matches!(
+            gate(&situation(Kind::Stands, true, Some(&front)), CAPS),
+            Gate::Off(Off::Refused(_))
+        ));
     }
 
     #[test]

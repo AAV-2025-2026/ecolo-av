@@ -17,6 +17,7 @@
   <depend>aav_interfaces</depend>
   <depend>nav_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>visualization_msgs</depend>
   <!-- debug_hud: /tf and /tf_static (tf2_msgs), aav_track's status (diagnostic_msgs). -->
   <depend>tf2_msgs</depend>
   <depend>diagnostic_msgs</depend>
@@ -33,6 +34,10 @@
   <exec_depend>aav_localization</exec_depend>
 
   <exec_depend>launch_ros</exec_depend>
+
+  <!-- aav_web's watch-only domains in ROS (test/test_web_guard.py). -->
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>rclpy</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

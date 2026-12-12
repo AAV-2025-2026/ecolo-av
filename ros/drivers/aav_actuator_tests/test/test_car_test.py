@@ -413,3 +413,9 @@ def test_a_lot_step_passes_when_its_test_ran_to_the_end():
     assert ct.table([], 'car-test --lot').startswith('car-test --lot\n==============\n')
     assert ct.report_folder('/t', True, datetime.datetime(2026, 11, 22, 9, 0, 0),
                             'lot') == '/t/2026-11-22-090000-lot-sim'
+
+
+def test_attach_refuses_the_real_car_on_its_stands():
+    # STANDS (the digital twin, step 6) is the real car: never attached to as a simulator.
+    choice, why = ct.attach_choice('STANDS')
+    assert choice is ct.Attach.REFUSE and 'STANDS' in why

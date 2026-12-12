@@ -13,8 +13,13 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
-# MIT/Apache-2.0 (TODO 195): each chunk loaded and built on its own core.
-rayon = "1"
+# MIT/Apache-2.0 (TODO 195): each chunk loaded and built on its own core. Behind the
+# `parallel` feature (on by default): the browser's build (wasm32, one thread) turns it off.
+rayon = { version = "1", optional = true }
+
+[features]
+default = ["parallel"]
+parallel = ["dep:rayon"]
 
 [dev-dependencies]
 # MIT/Apache-2.0 (TODO 204): the chunks' rules checked on random cars and routes.

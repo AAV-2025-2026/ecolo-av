@@ -119,3 +119,9 @@ Thumbs.db
 *.env
 *-adminsdk-*.json
 secrets/
+
+# The views in a browser: pixi run web-views builds them (the digital twin, step 8)
+ros/hud/aav_web_views/dist/
+# TLS keys and certificates (pixi run tls keeps the team's in ~/.config/aav/tls/): never here.
+*.pem
+*.key

@@ -58,7 +58,7 @@ Main parameters: `camera`, `url`, `frame_id`, `decoder` (auto, ffmpeg, gst-nvidi
 gst-soft, gst-mac, opencv), `transport` (tcp or udp), `calibration`, `alpha`, `delay`
 (s), `detector` (rfdetr, yolo, none), `model`, `device`, `confidence`, `labels`,
 `image_size`, `preview_period`, `preview_width`, `publish_image`,
-`publish_camera_info`, `time_code`, `source` (real, sim, bench, replay).
+`publish_camera_info`, `time_code`, `source` (real, sim, bench, replay, stands).
 
 ### Modules (no ROS imports, except `camera_stream.py`)
 

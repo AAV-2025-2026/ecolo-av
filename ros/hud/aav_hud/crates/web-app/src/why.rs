@@ -73,9 +73,9 @@ impl Trouble {
 }
 
 /// The testing guide's sections the rules point at.
-const NEVER: &str = "docs/try-the-car.md#7-when-a-screen-says-never";
-const GPS_LIDAR: &str = "docs/try-the-car.md#11-when-the-gps-or-the-lidar-isnt-working";
-const WEB: &str = "docs/try-the-car.md#2-the-web-pages";
+const NEVER: &str = "docs/try-the-car.md#when-a-screen-says-never";
+const GPS_LIDAR: &str = "docs/try-the-car.md#when-the-gps-or-the-lidar-isnt-working";
+const WEB: &str = "docs/try-the-car.md#the-web-pages";
 const HARDWARE: &str = "docs/hardware-debug.md#layer-2-by-hand-through-the-pi";
 
 /// One row of the table.

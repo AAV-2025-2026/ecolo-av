@@ -186,7 +186,7 @@ fn run(a: &Args) -> Result<u8> {
         _ => String::new(),
     };
     say(&format!("B: {where_}{far} ({})", kind.word()));
-    if matches!(kind, Kind::Real | Kind::Unknown) {
+    if matches!(kind, Kind::Real | Kind::Unknown | Kind::Stands) {
         say("");
         say("THE REAL CAR. Check, out loud:");
         for item in LOT_CHECKLIST {

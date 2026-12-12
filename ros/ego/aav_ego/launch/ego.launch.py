@@ -27,7 +27,7 @@ speed_loop (default): the spine's speed loop profile the car runs (default, smoo
 firm), which the trace's twin assumes (trace_speed_loop, over ego.yaml's); sim.launch.py
 and bench.launch.py pass theirs on (TODO 163). An unknown name is refused.
 
-look_ahead (true) also starts look_ahead: the squiggly line's numbers for the screens
+look_ahead (true) also starts look_ahead: the trajectory line's numbers for the screens
 (/ego/plan_ahead, /ego/ahead; aav_ego_rs). It only listens and publishes those two.
 
 max_speed (m/s) caps the forward speed below config/ego.yaml's, for a first drive on
@@ -137,7 +137,7 @@ def generate_launch_description():
                                           '(/drivers/<nav, joy, rc>/car_cmd) while its twin '
                                           'twist drives'),
         DeclareLaunchArgument('look_ahead', default_value='true',
-                              description='also start look_ahead (the squiggly line)'),
+                              description='also start look_ahead (the trajectory line)'),
         DeclareLaunchArgument('ego_impl', default_value=vehicle.DEFAULT_EGO_IMPL,
                               description='rust: which ego runs (aav_ego_rs: ego and look_ahead '
                                           'in one process; the Python removed 22 Nov)'),

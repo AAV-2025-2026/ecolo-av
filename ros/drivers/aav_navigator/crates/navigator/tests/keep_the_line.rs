@@ -143,3 +143,19 @@ fn a_through_goal_already_passed_by_the_start_plans_from_the_car() {
     let (_, start) = plan_start(&nav.tick(3.5, Some(&Pose::new(8.0, 0.3, 0.0))));
     assert_eq!(start, None);
 }
+
+#[test]
+fn a_plan_that_backs_up_first_is_dropped_for_one_from_the_car() {
+    // Two-car runs 3, 8 and 14 (4 Dec): from the start 2 m ahead the planner backed up
+    // half a metre first, under the 2 m a detour may cost; the car overshot that cusp at
+    // speed and stood 10 s.
+    let mut nav = Navigator::new(keeping_the_line());
+    let (t, start) = plan_start(&drifted(&mut nav, 0.4));
+    assert!(start.is_some());
+    let mut back_first = vec![Pose::new(10.0, 0.0, 0.0), Pose::new(9.5, 0.0, 0.0)];
+    back_first.extend(along(10.0, 0.0));
+    let out = nav.planned(t, Ok(back_first), 10.6);
+    assert!(out.is_empty(), "the old path is kept: {out:?}");
+    let (_, start) = plan_start(&nav.tick(10.7, Some(&Pose::new(8.1, 0.4, 0.0))));
+    assert_eq!(start, None);
+}

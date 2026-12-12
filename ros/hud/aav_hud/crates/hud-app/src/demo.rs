@@ -6,7 +6,7 @@
 //! pretend watchdog holds Nav2 while the GPS is silent, and every 60 s the pretend output
 //! mux waits, then latches a stop for a simulated camera. The e-stop button stops the
 //! pretend car; a pretend laptop clears it 10 s later, so the demo keeps going. The
-//! squiggly line plays hud_core::ahead::pretend's 12 s loop: it grows, bends, goes amber
+//! trajectory line plays hud_core::ahead::pretend's 12 s loop: it grows, bends, goes amber
 //! and shrinks to a stop. In AHEAD, the camera's named things: a person crossing, a stop
 //! sign by the road, a car further on and a box no camera has named. The pretend boot
 //! self-test says NOT READY for the first 6 s (no status yet, then settling), then READY.

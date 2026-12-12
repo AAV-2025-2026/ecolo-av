@@ -1828,6 +1828,59 @@ stays at 4.5 Hz.
 | 3 | The GPS receiver (ZED-F9R) goes to 5 Hz, set by the hardware lead; the contract stays at 4.5 Hz |
 | 4 | The lane-map design's settings are accepted: the folder `lanemap/`, the campus loads in under 1 s, sway at most 10 % worse than `lanes.yaml` before the old maps go |
 
+## 5 December: the campus in the browser, like Ravensim
+
+**Q (Ben, in Safari on the WebGPU views, 61 fps):** "it's flickering a lot and it's not very
+nicely coloured ... I would love it if it looked like Ravensim with snow and grass and all
+that stuff." (He loved seeing the campus.)
+
+**A:** the flicker was z-fighting: the views drew the campus's collision mesh
+(`solids.obj`) in the very place of the walls, so salmon and beige patches swapped as the
+camera moved; Bevy's default shadow cascades also smeared over a 250 m view. Now the views
+read `campus.sdf` and draw every shape with Ravensim's own code (`world-look`, shared with
+`sim_cameras`): pictures, trees, Christmas's snow and lights, the sun's shadows, and grass
+blades on WebGPU. Ravensim's own pictures did not change. The trees-and-grass cut to Future
+in the design is reversed. Safari on screen waits on Ben
+([the design](../designs/2026-12-05_screens-in-the-browser.md#the-look-5-dec)).
+
+**Q (Ben):** "Can you find photos of each of the buildings and make them look correct"
+(carleton.ca/campus/buildings).
+
+**A:** 49 buildings read off Carleton's building pages and Wikimedia Commons into a facts
+file, `tools/campus_buildings.yaml` (material, colour, storeys, roof, windows, how sure,
+the page): only facts in git, since the photos are copyrighted and the repository is
+public. The generator draws each with its own colour (in the mesh's corners), material and
+window pattern, height from its storeys, and the Tennis Centre's dome, the Ice House's
+vaults and Nesbitt's greenhouses; pretty windows show the sky. The buildings change in the
+simple look too, on purpose: they are the world. Safari on screen waits on Ben
+([the campus](../campus.md#the-buildings-5-dec)).
+
+**Q (Ben, `twin-demo --cars 4`, Safari, the Mac busy):** "I just got a black screen. I
+didn't wait very long for it to load."
+
+**A:** not only waiting. Safari's WebGPU refuses Bevy's material shader (a texture kept in
+a `let`), and Bevy's answer to a GPU error is to quit quietly after its first frame; and
+twin-demo opened the views' tab behind the cars' pages, where a browser draws nothing, so the
+loader's 10 s timer gave up on both builds. Now the loader tests the shader before it picks
+(Safari goes to WebGL2), counts only time the tab is seen, and a GPU error reaches it; a
+loading card says what is loading from the first byte (the app, then the campus, in MB, and
+what's next), the roads show first (7 s, not 15, at 20 Mbit/s), and errors say what to try
+([the loading screen](../designs/2026-12-05_screens-in-the-browser.md#the-loading-screen-5-dec-later)).
+
+## 5 December: our own Gazebo, physics and sensor parts
+
+**Q (Ben):** "gravity should be a system and our world should maybe use the physics library?
+and the noisy sensors and all of that should be components that get attached to the car."
+
+**A:** agreed shape: Ravensim and the digital twin grow into our own replacement for Gazebo,
+for us and partner teams (not for everyone). Rapier is one physics world inside Ravensim's
+step, on its one clock; gravity is that world's setting, not a system. The measured car model
+still moves the car (it is the MPC's model); Rapier adds bumps, contacts and other bodies.
+Each sensor is a component in the car file's slot (mount, rate, noise, seed), filled by a real
+or virtual part. URDF import and a written contract for partner teams. Order: IMU noise and
+gravity, GPS noise, the car editor (the browser's Parts tab), Rapier, URDF
+([the design, 6 Dec](../designs/2026-12-06_physics-and-sensor-parts.md)).
+
 ## 2-7 December: the real gyro's bias (T6.3)
 
 Betsi's questions, in a Claude Code session; the numbers and their limits are in
@@ -1935,6 +1988,17 @@ to accept it.
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
+
+- **Physics and sensor parts (5-6 Dec):** designed, not built
+  ([the design](../designs/2026-12-06_physics-and-sensor-parts.md)). Open for Ben: PQ1-PQ7
+  (ground only now, one Ravensim per car, mounts of imagined cars, when measured noise becomes
+  the default, Rapier or own springs, the first partner teams, people as hits). Waits on a car
+  day: 10 minutes of the real IMU on the stand.
+
+- **The campus in the browser (5 Dec):** looks like Ravensim (`world-look`); a loading screen,
+  and Safari sent to WebGL2 (its WebGPU can't compile Bevy's PBR shader). Open: Ben's look in
+  Safari on screen, the first load (about 25 MB) from the Orin, the Atmosphere in Safari (needs
+  Bevy's shader changed, or Safari's fixed).
 
 - **T6.1 (8-10 Dec):** the checks are built; NOT MET against the 1 Nov tape. Open: the
   final tape session; the team's acceptance of the wheels' 5 cm; the lidar (no raw clouds).

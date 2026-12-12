@@ -16,7 +16,7 @@ command timeout: if the bridge dies, the last throttle stays on. So with
 | Mode | Throttle | Brake |
 |---|---|---|
 | `open` (default) | ego's speed ÷ `full_throttle_speed`, open loop | only below `stop_speed`: `hold_brake` |
-| `pi` | feed-forward (the slope of ego's speed) + PI on `/vehicle/odom`, inverted through the car model | the same loop, whenever it asks to slow faster than coasting does |
+| `pi` | feed-forward (the slope of ego's speed) + PI on `/vehicle/odom`, inverted through the car model; backwards the same loop mirrored, the speed number negative | the same loop, whenever it asks to slow faster than coasting does |
 
 `pi` never sends throttle and brake together, and with no fresh wheel speed it runs on
 feed-forward alone. Its PI compares the car with ego's speed delayed by `response_lag`
@@ -24,6 +24,16 @@ feed-forward alone. Its PI compares the car with ego's speed delayed by `respons
 The **smooth stop** (Autoware's design, Apache-2.0, our own code): when ego reaches 0 the car
 keeps slowing as it was, then the slowing fades with the speed, so it stops without a
 jolt; stopped, the brake rises gently to `stopped_brake` and holds.
+
+**Backwards** (4 Dec): the loop itself is forward only, so the relay (`uart_relay.py`) runs
+it mirrored, on minus ego's speed and the wheel speed's size, and sends the frame's speed
+number negative: the direction, as `open` reverses.
+
+| | |
+|---|---|
+| The gear changes | only with a fresh wheel speed under 0.05 m/s; until then ego's speed the other way holds the loop at 0 and it brakes |
+| Why | before, `pi` braked any speed below 0: in the virtual car (`esp32:=true`, `pi`) a three-point turn stood at its cusp and the follower gave up ("no progress in time") |
+| Wheel speed without a sign | fine: backwards the loop reads its size |
 
 **On stands** (`speed_loop.on_stands`, TODO 285): the motor moves only the free wheels,
 about 20 kg, not the 181 kg car, so the same throttle spins them up 9 times faster. The

@@ -7,6 +7,7 @@
 //! | `initial_d` (every screen's default, Ben, 2 Nov) | the car, day or night: black, white and red | Carleton's red; a tribute to Initial D's arcade gauges |
 //! | `mocha` | night, and a dark cabin | Catppuccin Mocha |
 //! | `latte` | daytime | Catppuccin Latte |
+//! | `campus` (the map window's default, 9 Dec) | the map as a bright illustrated campus map, white panels | Carleton's own campus map's style ([`Illustrated`]); the rest is `latte`'s |
 //! | `calm` | not yet: a copy of `mocha` | Ben's Carleton theme, to come |
 //!
 //! Catppuccin (<https://catppuccin.com>, MIT licence) gives the base colours. The
@@ -168,19 +169,27 @@ pub enum ThemeName {
     /// Ben's Carleton theme. For now a copy of Mocha (see [`CALM`]).
     Calm,
     /// Black, white and Carleton's red, sharp: the arcade gauge. Every screen's default
-    /// (Ben, 2 Nov).
+    /// (Ben, 2 Nov), but the map window's.
     #[default]
     #[serde(rename = "initial_d")]
     InitialD,
+    /// The map as a bright illustrated campus map, in white panels with Carleton's red:
+    /// the map window's default (Ben, 9 Dec).
+    Campus,
+    /// The same map in the dark. Only when someone asks for it: nothing switches by itself.
+    #[serde(rename = "campus_dark")]
+    CampusDark,
 }
 
 impl ThemeName {
     /// Every theme, in the order the docs list them.
-    pub const ALL: [ThemeName; 4] = [
+    pub const ALL: [ThemeName; 6] = [
         ThemeName::Mocha,
         ThemeName::Latte,
         ThemeName::Calm,
         ThemeName::InitialD,
+        ThemeName::Campus,
+        ThemeName::CampusDark,
     ];
 
     /// The name as written in the settings.
@@ -191,6 +200,8 @@ impl ThemeName {
             Self::Latte => "latte",
             Self::Calm => "calm",
             Self::InitialD => "initial_d",
+            Self::Campus => "campus",
+            Self::CampusDark => "campus_dark",
         }
     }
 
@@ -202,6 +213,8 @@ impl ThemeName {
             Self::Latte => &LATTE,
             Self::Calm => &CALM,
             Self::InitialD => &INITIAL_D,
+            Self::Campus => &CAMPUS,
+            Self::CampusDark => &CAMPUS_DARK,
         }
     }
 }
@@ -214,7 +227,7 @@ impl fmt::Display for ThemeName {
 
 /// A theme name that isn't one.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("no theme called {0:?}: mocha, latte, calm or initial_d")]
+#[error("no theme called {0:?}: mocha, latte, calm, initial_d, campus or campus_dark")]
 pub struct UnknownTheme(pub String);
 
 impl FromStr for ThemeName {
@@ -254,8 +267,13 @@ pub struct StreetColours {
     pub building: Rgba,
     /// Streams and canals, as lines.
     pub waterway: Rgba,
-    /// The edge under the major roads and highways.
+    /// The thin edge round every road, far out.
     pub casing: Rgba,
+    /// The same edge close up, where a road is wide: its kerb.
+    pub kerb: Rgba,
+    /// What a road's own colour fades towards close up, so a wide one isn't a glaring
+    /// slab.
+    pub asphalt: Rgba,
     /// Street and place names.
     pub label: Rgba,
     /// The halo round a name.
@@ -275,6 +293,176 @@ pub struct StreetColours {
     pub major: Rgba,
     /// Highways.
     pub highway: Rgba,
+}
+
+/// The map as an illustrated campus map: pale grass, light roads with a thin edge,
+/// buildings as solids with an ink outline, round trees, a bold blue route. The style of
+/// Carleton University's own campus map (docs/acknowledgements.md), drawn by our code
+/// from our map data. Only colours here, so another set is one more constant like
+/// [`Illustrated::FRESH`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Illustrated {
+    /// The ground in the middle of the map, and towards its corners.
+    pub grass: Rgba,
+    /// The ground towards the corners.
+    pub grass_far: Rgba,
+    /// Parks: a faint wash.
+    pub green: Rgba,
+    /// Woods.
+    pub wood: Rgba,
+    /// Sports fields.
+    pub pitch: Rgba,
+    /// The line round a field.
+    pub pitch_line: Rgba,
+    /// Lakes, rivers, the canal.
+    pub water: Rgba,
+    /// The shore.
+    pub water_edge: Rgba,
+    /// Footpaths.
+    pub path: Rgba,
+    /// Railways.
+    pub rail: Rgba,
+    /// Parking lots.
+    pub lot: Rgba,
+    /// The thin edge of every road and lot.
+    pub edge: Rgba,
+    /// Roads.
+    pub road: Rgba,
+    /// One-way roads.
+    pub one_way: Rgba,
+    /// The arrows on them, and on the route.
+    pub arrow: Rgba,
+    /// A building whose real colour we don't know.
+    pub house: Rgba,
+    /// Windows.
+    pub glass: Rgba,
+    /// The outline of a building.
+    pub ink: Rgba,
+    /// What buildings and trees throw on the ground.
+    pub shadow: Rgba,
+    /// A tree's crown.
+    pub tree: Rgba,
+    /// The crown's outline.
+    pub tree_edge: Rgba,
+    /// The route still to drive.
+    pub route: Rgba,
+    /// Its edge.
+    pub route_edge: Rgba,
+    /// The part already driven.
+    pub driven: Rgba,
+    /// The pin where it ends.
+    pub destination: Rgba,
+    /// A building's pin, with [`Illustrated::sign_ink`] letters.
+    pub pin: Rgba,
+    /// A parking lot's sign.
+    pub sign: Rgba,
+    /// The letters and edges of pins and signs.
+    pub sign_ink: Rgba,
+    /// The car.
+    pub car: Rgba,
+    /// The car's outline.
+    pub car_edge: Rgba,
+    /// Street names.
+    pub name: Rgba,
+    /// Round each name.
+    pub name_halo: Rgba,
+    /// The light that falls on the photographed walls, and how much of it, percent.
+    pub light: (Rgba, u8),
+    /// The light on the roofs.
+    pub roof_light: (Rgba, u8),
+}
+
+impl Illustrated {
+    /// Ben's choice (9 Dec): fresh greens, near-white roads, bluer water, a bold blue
+    /// route with a navy edge.
+    pub const FRESH: Self = Self {
+        grass: Rgba::hex(0xe3f0c4),
+        grass_far: Rgba::hex(0xc3dc98),
+        green: Rgba::hex(0xc3dc98).alpha(14),
+        wood: Rgba::hex(0xb3d48a),
+        pitch: Rgba::hex(0x7cc07a),
+        pitch_line: Rgba::WHITE,
+        water: Rgba::hex(0x6fbfe8),
+        water_edge: Rgba::hex(0x3b8fc0),
+        path: Rgba::hex(0xf1ecd6),
+        rail: Rgba::hex(0x8a7a5c),
+        lot: Rgba::hex(0xe2e4e6),
+        edge: Rgba::hex(0x9aa5ad),
+        road: Rgba::hex(0xf7f7f5),
+        one_way: Rgba::hex(0xecac4c),
+        arrow: Rgba::WHITE,
+        house: Rgba::hex(0xe6dccb),
+        glass: Rgba::hex(0x5d7796),
+        ink: Rgba::hex(0x4a4540),
+        shadow: Rgba::hex(0x1f291f).alpha(51),
+        tree: Rgba::hex(0x8fc06a),
+        tree_edge: Rgba::hex(0x5b8a44),
+        route: Rgba::hex(0x2a8cff),
+        route_edge: Rgba::hex(0x0f3575),
+        driven: Rgba::hex(0xaab2b8),
+        destination: Rgba::hex(0x2a8cff),
+        pin: Rgba::hex(0xe44c3c),
+        sign: Rgba::hex(0x397d5a),
+        sign_ink: Rgba::WHITE,
+        car: CARLETON_RED,
+        car_edge: Rgba::hex(0x262626),
+        name: Rgba::hex(0x4a545c),
+        name_halo: Rgba::WHITE,
+        light: (Rgba::hex(0xffedcc), 18),
+        roof_light: (Rgba::WHITE, 35),
+    };
+
+    /// The same map at night: dark ground, the windows lit. The route, the pins and the
+    /// car keep their colours; their edges turn light, to stand out on the dark.
+    pub const NIGHT: Self = Self {
+        grass: Rgba::hex(0x2c3a31),
+        grass_far: Rgba::hex(0x1e2a24),
+        green: Rgba::hex(0x3d5544).alpha(14),
+        wood: Rgba::hex(0x1b4d2b),
+        pitch: Rgba::hex(0x2d6a45),
+        pitch_line: Rgba::hex(0x6f9a7d),
+        water: Rgba::hex(0x1c4866),
+        water_edge: Rgba::hex(0x3d7ea8),
+        path: Rgba::hex(0x475247),
+        rail: Rgba::hex(0x857660),
+        lot: Rgba::hex(0x3a4148),
+        edge: Rgba::hex(0x8c979f),
+        road: Rgba::hex(0x525c64),
+        one_way: Rgba::hex(0x8a5f1e),
+        arrow: Rgba::WHITE,
+        house: Rgba::hex(0x5f5a53),
+        glass: Rgba::hex(0xd9b56c),
+        ink: Rgba::hex(0x0e1113),
+        shadow: Rgba::BLACK.alpha(80),
+        tree: Rgba::hex(0x41754a),
+        tree_edge: Rgba::hex(0x27472d),
+        route: Self::FRESH.route,
+        route_edge: Rgba::hex(0xd6e8ff),
+        driven: Rgba::hex(0x8b949b),
+        destination: Self::FRESH.destination,
+        pin: Self::FRESH.pin,
+        sign: Self::FRESH.sign,
+        sign_ink: Rgba::WHITE,
+        car: CARLETON_RED,
+        car_edge: Rgba::hex(0xf2f2f2),
+        name: Rgba::hex(0xe6eaed),
+        name_halo: Rgba::hex(0x161c1f),
+        light: (Rgba::hex(0x141a24), 55),
+        roof_light: (Rgba::hex(0x9fb0c4), 18),
+    };
+
+    /// A building's photographed wall as drawn: a little towards warm sunlight, or in the
+    /// dark.
+    #[must_use]
+    pub const fn lit(&self, wall: Rgba) -> Rgba {
+        wall.mix(self.light.0, self.light.1)
+    }
+
+    /// The roof over walls of this colour.
+    #[must_use]
+    pub const fn roof(&self, wall: Rgba) -> Rgba {
+        wall.mix(self.roof_light.0, self.roof_light.1)
+    }
 }
 
 /// Where each localizer puts the car, on the debug screen: its car, its marker, its
@@ -343,7 +531,7 @@ pub enum Tone {
     Idle,
     /// Off, not running, a tag: the section's colour, quiet words.
     Off,
-    /// SIM, BENCH, REPLAY.
+    /// SIM, BENCH, REPLAY, STANDS: never real data.
     NotReal,
 }
 
@@ -476,7 +664,7 @@ pub struct Theme {
     pub warn: Rgba,
     /// Bad.
     pub bad: Rgba,
-    /// A topic's SIM / BENCH / REPLAY tag.
+    /// A topic's SIM / BENCH / REPLAY / STANDS tag.
     pub not_real_text: Rgba,
 
     // Status, as filled shapes with words on them.
@@ -494,16 +682,18 @@ pub struct Theme {
     pub stop_fill_alt: Rgba,
     /// Words on the stop fill.
     pub stop_ink: Rgba,
-    /// The SIMULATED / BENCH / REPLAY band.
+    /// The SIMULATED / BENCH / REPLAY / ON STANDS band.
     pub not_real: Rgba,
     /// Words on the band.
     pub not_real_ink: Rgba,
 
     // The map window.
-    /// Nav2's plan, the search box while typing, the Enter key.
+    /// The search box while typing, the Enter key.
     pub accent: Rgba,
     /// Words on the accent.
     pub accent_ink: Rgba,
+    /// Nav2's plan, the line the car drives: the map's strongest mark.
+    pub plan: Rgba,
     /// Under the plan, so it shows on any colour.
     pub plan_casing: Rgba,
     /// street_router's street route.
@@ -538,6 +728,9 @@ pub struct Theme {
     pub grid_line_over_streets: Rgba,
     /// The street map.
     pub streets: StreetColours,
+    /// The map as an illustrated campus map, for a theme that has one; the others draw
+    /// `streets`, flat.
+    pub illustrated: Option<Illustrated>,
 
     // The debug screen and the hardware panel.
     /// A section's band across a panel, under its caption; an Off pill.
@@ -732,6 +925,7 @@ pub const MOCHA: Theme = {
 
         accent: BLUE,
         accent_ink: CRUST,
+        plan: BLUE,
         plan_casing: CRUST.alpha(210),
         street_route: MAUVE,
         goal: GREEN,
@@ -762,8 +956,10 @@ pub const MOCHA: Theme = {
             campus: MAUVE.mix(BASE, 90),
             water: SKY.mix(BASE, 78),
             building: SURFACE0,
-            waterway: SKY.mix(BASE, 60),
+            waterway: SKY.mix(BASE, 78),
             casing: CRUST,
+            kerb: OVERLAY0,
+            asphalt: SURFACE0,
             label: SUBTEXT0,
             label_halo: CRUST.alpha(230),
             path: SURFACE1,
@@ -775,6 +971,7 @@ pub const MOCHA: Theme = {
             highway: PEACH.mix(BASE, 45),
         },
 
+        illustrated: None,
         section: MANTLE,
         idle_fill: OVERLAY1,
         idle_ink: CRUST,
@@ -859,13 +1056,14 @@ pub const LATTE: Theme = {
 
         accent: BLUE,
         accent_ink: Rgba::WHITE,
-        plan_casing: Rgba::WHITE.alpha(220),
-        street_route: MAUVE,
-        goal: green,
-        picked: PINK.mix(Rgba::BLACK, 20),
+        plan: CARLETON_RED,
+        plan_casing: Rgba::WHITE.alpha(235),
+        street_route: CARLETON_RED,
+        goal: CARLETON_RED,
+        picked: CARLETON_RED,
         confirm: orange,
         confirm_ink: Rgba::WHITE,
-        car_body: TEXT,
+        car_body: CARLETON_RED,
         marker_edge: Rgba::WHITE,
         selected_row: SURFACE0,
         key: Rgba::WHITE,
@@ -877,31 +1075,36 @@ pub const LATTE: Theme = {
             unknown: SURFACE1,
         },
         grid_over_streets: GridColours {
-            free: BLUE.alpha(34),
-            occupied: TEXT.alpha(200),
+            free: Rgba::WHITE.alpha(70),
+            occupied: RED.mix(TEXT, 45).alpha(150),
             unknown: BASE.alpha(0),
         },
         grid_line: TEXT.alpha(30),
         grid_line_over_streets: TEXT.alpha(22),
         streets: StreetColours {
-            land: MANTLE,
-            green: GREEN.mix(MANTLE, 80),
-            campus: MAUVE.mix(MANTLE, 90),
-            water: SKY.mix(MANTLE, 70),
-            building: SURFACE0,
-            waterway: SKY.mix(MANTLE, 40),
-            casing: SURFACE1,
+            // The night map's rules by day: white roads on pale ground, parks and water
+            // barely tinted.
+            land: Rgba::hex(0xe9e9eb),
+            green: Rgba::hex(0xdbe3da),
+            campus: Rgba::hex(0xe2e2e5),
+            water: Rgba::hex(0xc9d3dc),
+            building: Rgba::hex(0xd2d2d6),
+            waterway: Rgba::hex(0xc9d3dc),
+            casing: Rgba::hex(0xb9bac2),
+            kerb: Rgba::hex(0xa4a5af),
+            asphalt: Rgba::WHITE,
             label: TEXT,
-            label_halo: BASE.alpha(230),
-            path: SURFACE2,
-            rail: OVERLAY0,
-            service: Rgba::WHITE,
+            label_halo: Rgba::WHITE.alpha(235),
+            path: Rgba::hex(0xc6c7cd),
+            rail: Rgba::hex(0xb4b5bd),
+            service: Rgba::hex(0xf6f6f7),
             minor: Rgba::WHITE,
             medium: Rgba::WHITE,
             major: Rgba::WHITE,
-            highway: YELLOW.mix(Rgba::WHITE, 50),
+            highway: Rgba::WHITE,
         },
 
+        illustrated: None,
         section: CRUST,
         idle_fill: SUBTEXT0,
         idle_ink: Rgba::WHITE,
@@ -949,6 +1152,83 @@ pub const LATTE: Theme = {
 /// only this constant: the tests check its contrast the same way.
 pub const CALM: Theme = MOCHA;
 
+/// The map window by day (Ben, 9 Dec: "What about using this actual look", of Carleton's
+/// campus map): the map is [`Illustrated::FRESH`], the panels round it Latte's white with
+/// Carleton's red. `streets` is the same look, flat, for a graphics card that can't draw
+/// the solids.
+pub const CAMPUS: Theme = {
+    let map = Illustrated::FRESH;
+    Theme {
+        background: Rgba::WHITE,
+        background_low: Rgba::hex(0xeef0f2),
+        panel: Rgba::WHITE.alpha(215),
+        accent: CARLETON_RED.mix(Rgba::BLACK, 12),
+        // Where there is no illustrated map, deeper than its route: no navy edge there.
+        plan: Rgba::hex(0x1765d8),
+        street_route: Rgba::hex(0x1765d8),
+        plan_casing: Rgba::WHITE,
+        goal: Rgba::hex(0x1765d8),
+        grid_over_streets: GridColours {
+            free: Rgba::WHITE.alpha(0),
+            occupied: Rgba::hex(0x5b6670).alpha(110),
+            unknown: Rgba::WHITE.alpha(0),
+        },
+        streets: StreetColours {
+            land: map.grass,
+            green: Rgba::hex(0xd3e6ae),
+            campus: Rgba::hex(0xe8f2cf),
+            water: map.water,
+            building: Rgba::hex(0xd8cfbf),
+            waterway: map.water,
+            casing: map.edge,
+            kerb: map.edge,
+            asphalt: map.road,
+            label: map.name,
+            label_halo: map.name_halo,
+            path: map.path,
+            rail: map.rail,
+            service: map.road,
+            minor: map.road,
+            medium: map.road,
+            major: map.road,
+            highway: map.road,
+        },
+        illustrated: Some(map),
+        ..LATTE
+    }
+};
+
+/// `campus_dark`: the campus map at night ([`Illustrated::NIGHT`]) in dark panels.
+pub const CAMPUS_DARK: Theme = {
+    let map = Illustrated::NIGHT;
+    Theme {
+        background: Rgba::hex(0x14191c),
+        background_low: Rgba::hex(0x0f1315),
+        streets: StreetColours {
+            land: map.grass,
+            green: Rgba::hex(0x25402f),
+            campus: Rgba::hex(0x303d34),
+            water: map.water,
+            building: map.house,
+            waterway: map.water,
+            casing: map.edge,
+            kerb: map.edge,
+            asphalt: map.road,
+            label: map.name,
+            label_halo: map.name_halo,
+            path: map.path,
+            rail: map.rail,
+            service: map.road,
+            minor: map.road,
+            medium: map.road,
+            major: map.road,
+            highway: map.road,
+        },
+        illustrated: Some(map),
+        ..MOCHA
+    }
+};
+
 /// The things' colours (`hud_core::things`, TODO 192): the same in every theme, and the
 /// same as the RViz markers' (aav_things_rs `looks.py`): person yellow, vehicle blue, stop
 /// sign red, any other name green, unknown orange. Their words are drawn in the theme's
@@ -982,9 +1262,9 @@ pub const CARLETON_RED: Rgba = Rgba::hex(0xe91c24);
 /// little lighter, to keep 4.5 : 1 over the car's lines; the e-stop's fill a touch
 /// deeper, for its white words.
 ///
-/// The map: a night street map, light grey roads on dark slate land, buildings a step
-/// lighter, grass a muted green, water blue, highways red, Carleton's campus a faint red;
-/// the navigation map teal over it; the plan white, the street route red. The debug screen: a grey ground grid,
+/// The map: a night street map in greys, the roads brighter the bigger they are, parks and
+/// water only hinted; the navigation map's walls a dim red over it; the plan, the goal and
+/// the car Carleton's red. The debug screen: a grey ground grid,
 /// the cubes teal on black, the costmap's cubes Carleton's red. Only the localizers keep
 /// Mocha's colours (blue, green, orange, purple, yellow), so a picture means the same
 /// in every theme. Nothing else comes from Catppuccin.
@@ -1033,13 +1313,14 @@ pub const INITIAL_D: Theme = {
 
         accent: white,
         accent_ink: black,
-        plan_casing: black.alpha(210),
+        plan: CARLETON_RED,
+        plan_casing: black.alpha(235),
         street_route: CARLETON_RED,
-        goal: green,
+        goal: CARLETON_RED,
         picked: CARLETON_RED.mix(white, 30),
         confirm: orange,
         confirm_ink: black,
-        car_body: black,
+        car_body: CARLETON_RED,
         marker_edge: white,
         selected_row: Rgba::hex(0x333333),
         key: Rgba::hex(0x2a2a2a),
@@ -1050,39 +1331,43 @@ pub const INITIAL_D: Theme = {
             occupied: Rgba::hex(0x9a9a9a),
             unknown: Rgba::hex(0x080808),
         },
-        // Over the street map (3 Dec) the navigation map is teal, a hue no street has, so
-        // it reads over the grey roads: free cells a faint wash (white's wash made a
-        // murky grey sheet), occupied ones solid.
+        // Over the street map (9 Dec) the navigation map's free cells are the faintest
+        // light, where the car may be sent, and its walls a dim red: no street is red,
+        // and the plan's bright red on its black casing stays well apart.
         grid_over_streets: GridColours {
-            free: Rgba::hex(0x3fc1b0).alpha(40),
-            occupied: Rgba::hex(0x3fc1b0).alpha(230),
+            free: white.alpha(16),
+            occupied: Rgba::hex(0x742529).alpha(190),
             unknown: black.alpha(0),
         },
         grid_line: white.alpha(14),
         grid_line_over_streets: white.alpha(12),
-        // The street map at night (3 Dec, Ben: "weird dark grey and dark green"): still
-        // greys, but spread apart: a near-black land, buildings a clear step lighter, the
-        // roads light greys that brighten with their class (so a road never melts into
-        // the buildings beside it); grass a clear muted green, water a clear dark blue.
+        // The street map at night (9 Dec, Ben: "make it more like everything else with the
+        // red and white or black background"): only greys, so the plan and the car are the
+        // one red thing on it. Near-black land, buildings a step lighter, parks a hint of
+        // green, water darker than the land with a hint of blue, and the roads light greys
+        // that brighten with their class, the highway nearly white.
         streets: StreetColours {
-            land: Rgba::hex(0x121212),
-            green: Rgba::hex(0x2b5c3b),
-            campus: CARLETON_RED.mix(Rgba::hex(0x121212), 92),
-            water: Rgba::hex(0x1a4775),
-            building: Rgba::hex(0x343434),
-            waterway: Rgba::hex(0x2b5d84),
-            casing: black,
-            label: Rgba::hex(0xd6d6d6),
-            label_halo: black.alpha(230),
-            path: Rgba::hex(0x505050),
-            rail: Rgba::hex(0x6a6a6a),
-            service: Rgba::hex(0x5f5f5f),
-            minor: Rgba::hex(0x7b7b7b),
-            medium: Rgba::hex(0x9b9b9b),
-            major: Rgba::hex(0xc0c0c0),
-            highway: CARLETON_RED.mix(black, 30),
+            land: Rgba::hex(0x131313),
+            green: Rgba::hex(0x1e2f25),
+            campus: Rgba::hex(0x191919),
+            water: Rgba::hex(0x010205),
+            building: Rgba::hex(0x464646),
+            waterway: Rgba::hex(0x010205),
+            casing: Rgba::hex(0x0a0a0a),
+            kerb: Rgba::hex(0x8a8a8a),
+            asphalt: Rgba::hex(0x2e2e2e),
+            label: Rgba::hex(0xe6e6e6),
+            label_halo: black.alpha(235),
+            path: Rgba::hex(0x4a4a4a),
+            rail: Rgba::hex(0x4a4a4a),
+            service: Rgba::hex(0x5c5c5c),
+            minor: Rgba::hex(0x828282),
+            medium: Rgba::hex(0xa4a4a4),
+            major: Rgba::hex(0xc8c8c8),
+            highway: Rgba::hex(0xf0f0f0),
         },
 
+        illustrated: None,
         section: Rgba::hex(0x161616),
         idle_fill: Rgba::hex(0x8c8c8c),
         idle_ink: black,
@@ -1244,7 +1529,8 @@ mod tests {
         // The map's marks on the street map.
         let land = t.streets.land;
         for (what, fg) in [
-            ("the plan", t.accent),
+            ("the plan", t.plan),
+            ("the search box's edge", t.accent),
             ("the goal", t.goal),
             ("the picked place", t.picked),
         ] {
@@ -1391,7 +1677,7 @@ mod tests {
         for (what, back) in [("free", g.free), ("unknown", g.unknown)] {
             want(
                 &format!("the plan on {what} cells"),
-                t.accent,
+                t.plan,
                 back,
                 LARGE_RATIO,
             );
@@ -1598,6 +1884,52 @@ mod tests {
         }
     }
 
+    /// The illustrated map: what drives the car reads at a glance, and nothing can be
+    /// taken for something else.
+    #[test]
+    fn the_campus_map_reads() {
+        for theme in ThemeName::ALL.map(ThemeName::theme) {
+            let Some(m) = theme.illustrated else {
+                continue;
+            };
+            for back in [
+                m.grass,
+                m.grass_far,
+                m.road,
+                m.lot,
+                m.water,
+                m.wood,
+                m.one_way,
+            ] {
+                // The route by its edge, the car by its outline, the names by their halo.
+                assert!(m.route_edge.contrast(back) >= LARGE_RATIO, "{back:?}");
+                assert!(m.car_edge.contrast(back) >= LARGE_RATIO, "{back:?}");
+            }
+            assert!(m.name.contrast(m.name_halo) >= TEXT_RATIO);
+            assert!(m.sign_ink.contrast(m.sign) >= TEXT_RATIO);
+            // Big bold letters.
+            assert!(m.sign_ink.contrast(m.pin) >= LARGE_RATIO);
+            assert!(m.arrow.contrast(m.route) >= LARGE_RATIO);
+            // The car is the only Carleton red; the route is no water and no one-way road.
+            for (a, b) in [
+                (m.route, m.water),
+                (m.route, m.one_way),
+                (m.route, m.driven),
+                (m.car, m.route),
+                (m.grass, m.water),
+                (m.grass, m.wood),
+                (m.edge, m.grass),
+                (m.house, m.wood),
+            ] {
+                assert!(a.difference(b) >= 0.07, "{a:?} {b:?} {}", a.difference(b));
+            }
+            // Every road has its edge on the ground it crosses.
+            for back in [m.grass, m.grass_far, m.road] {
+                assert!(m.edge.contrast(back) >= 1.5, "{back:?}");
+            }
+        }
+    }
+
     #[test]
     fn differences_look_right() {
         assert!(Rgba::WHITE.difference(Rgba::WHITE) < 1e-9);
@@ -1757,6 +2089,7 @@ mod tests {
         }
         // The map's red marks and the cubes are Carleton's red.
         for (what, c) in [
+            ("the plan", t.plan),
             ("the street route", t.street_route),
             ("the costmap's cubes", scene.nav2_cube.alpha(255)),
             ("the scan off the map", scene.scan_off),

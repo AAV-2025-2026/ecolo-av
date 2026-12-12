@@ -1,0 +1,14 @@
+# Swap one slot's part on a virtual car (docs/designs/2026-12-03_digital-twin.md,
+# section 5). Served by aav_parts' parts_keeper on /system/swap_part; the web page's
+# Parts tab calls it (aav_web --parts). The answer comes at once: accepted means the swap
+# has begun; /system/parts then says SWAPPING, and LIVE or FAILED.
+#
+# Refused, with why: the real car (it restarts with another car file), a slot it doesn't
+# hold, a part not in the slot's allowed, a slot already swapping, the part already live.
+
+string slot     # 'gps'
+string part     # 'world'
+string who      # who asks: 'web', a name. Logged, and shown as swapped_by
+---
+bool accepted
+string why      # refused: the reason; accepted: what happens next

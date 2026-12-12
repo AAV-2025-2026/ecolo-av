@@ -21,6 +21,7 @@
 //! | the curve | the quintic with `d, d'` the car's and `d'' = 0` at one end, `d = d' = d'' = 0` at the line: the least-jerk sideways move (Werling et al., 2010), its heading and its curvature continuous ([`Quintic`]) |
 //! | on the lane | a car within [`ON_LANE`] m and [`ON_LANE_YAW`] rad of the line gets no join: the path is the car, then the line |
 //! | can't | a car more than [`SmoothJoin::max_offset`] m off, or facing more than [`SmoothJoin::max_heading`] away from the line, or a line too short: `None`, and the caller joins with the lattice |
+//! | a short leg | no room for a head, some lane and a tail (the last 10-15 m to a goal): one quintic from the car's `d, d'` to the goal's, over the whole leg ([`SmoothJoin::whole`]; 6 Dec), not the lattice |
 //!
 //! Why not the jerk pass's QP ([`crate::jerk_pass`])? It solves for a path round obstacle
 //! stretches, with bounds; a join has one shift and no bounds, and this quintic is that
@@ -41,6 +42,8 @@ const LENGTH_STEP: f64 = 0.25;
 const SAMPLES: usize = 64;
 /// m along the line's ends where the car (head) or goal (tail) is looked for.
 const WINDOW: f64 = 20.0;
+/// m: a leg shorter than this along the line is no ease ([`SmoothJoin::whole`]).
+const MIN_WHOLE: f64 = 1.0;
 
 /// How the smooth join is sized.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -215,8 +218,7 @@ impl SmoothJoin {
     #[must_use]
     pub fn length(&self, offset: f64, slope: f64, radius: f64) -> Option<f64> {
         let first = self.min_length.max(self.time * self.speed);
-        let bend_limit =
-            (self.lateral_accel / (self.speed * self.speed).max(1e-9)).min(1.0 / radius.max(1e-9));
+        let bend_limit = self.bend_limit(radius);
         let steps = ((MAX_LENGTH - first) / LENGTH_STEP).ceil().max(0.0) as usize;
         (0..=steps)
             .map(|k| first + k as f64 * LENGTH_STEP)
@@ -228,6 +230,12 @@ impl SmoothJoin {
                 };
                 q.peak_bend() <= bend_limit
             })
+    }
+
+    /// 1/m: the sharpest bend a join may have: the comfort push at the speed, and never
+    /// sharper than the car turns (`radius` m).
+    fn bend_limit(&self, radius: f64) -> f64 {
+        (self.lateral_accel / (self.speed * self.speed).max(1e-9)).min(1.0 / radius.max(1e-9))
     }
 
     /// Whether a pose this far off and turned may be joined smoothly at all.
@@ -323,6 +331,57 @@ impl SmoothJoin {
         if let Some(last) = poses.last_mut() {
             *last = *goal;
         }
+        Some(Join {
+            poses,
+            index,
+            length,
+            peak_lateral_accel: self.push(&q),
+        })
+    }
+
+    /// The whole short leg as one ease (6 Dec): from `start` to `goal` along `line`, the
+    /// sideways offset a quintic from the car's (`d`, `d'`) to the goal's. For a leg too
+    /// short for a head, some lane and a tail: the lattice's search there swung the path
+    /// from side to side in the last 10-15 m to each goal (Ben, 5 Dec: "nav was a little
+    /// janky"). The first pose is `start`, the last `goal`; `index` the line's pose
+    /// nearest the goal's place. None: the lattice's (either end too far off or turned,
+    /// the goal not ahead of the car along the line, or the bend over the limit).
+    #[must_use]
+    pub fn whole(
+        &self,
+        line: &[Pose],
+        along: &[f64],
+        start: &Pose,
+        goal: &Pose,
+        radius: f64,
+        spacing: f64,
+    ) -> Option<Join> {
+        let total = along.last().copied()?;
+        let a = frenet(line, along, start, 0.0, WINDOW)?;
+        let b = frenet(line, along, goal, total - WINDOW, total)?;
+        if !self.fits(&a) || !self.fits(&b) {
+            return None;
+        }
+        let length = b.s - a.s;
+        if length < MIN_WHOLE {
+            return None;
+        }
+        let q = Quintic {
+            from: (a.d, a.yaw.tan()),
+            to: (b.d, b.yaw.tan()),
+            length,
+        };
+        if q.peak_bend() > self.bend_limit(radius) {
+            return None;
+        }
+        let mut poses = sample(line, along, &q, a.s, spacing);
+        if let Some(first) = poses.first_mut() {
+            *first = *start;
+        }
+        if let Some(last) = poses.last_mut() {
+            *last = *goal;
+        }
+        let index = along.partition_point(|&s| s < b.s).min(line.len() - 1);
         Some(Join {
             poses,
             index,
@@ -581,6 +640,95 @@ mod tests {
             .expect("a join");
         assert_eq!(on.length, 0.0);
         assert_eq!(on.poses.len(), 2);
+    }
+
+    #[test]
+    fn a_short_leg_is_one_ease_from_the_car_to_the_goal() {
+        // 6 Dec: 12 m to a goal on the line, the car 0.3 m left of it and turned 3 degrees
+        // in: no room for a 7.5 m head (2.5 m/s) and 5 m of lane, so before this the
+        // lattice planned it and swung across. One quintic: from the car, to the goal,
+        // never past the line to the other side, and the push under the limit.
+        let (line, along) = straight(12.0);
+        let j = SmoothJoin {
+            speed: 2.5,
+            ..SmoothJoin::default()
+        };
+        let start = Pose::new(0.0, 0.3, -3f64.to_radians());
+        let goal = Pose::new(12.0, 0.0, 0.0);
+        let got = j
+            .whole(&line, &along, &start, &goal, RADIUS, 0.25)
+            .expect("an ease");
+        assert_eq!(got.poses[0], start);
+        assert_eq!(got.poses[got.poses.len() - 1], goal);
+        assert!((got.length - 12.0).abs() < 1e-9, "{}", got.length);
+        assert!(
+            got.peak_lateral_accel <= j.lateral_accel,
+            "{}",
+            got.peak_lateral_accel
+        );
+        // Between 0 and the car's offset all the way: no swing to the right.
+        assert!(
+            got.poses.iter().all(|p| p.y > -0.02 && p.y <= 0.3 + 1e-9),
+            "{:?}",
+            got.poses
+        );
+        // At most one change of the bend's sign (the S of a lane change, none extra).
+        let signs: Vec<bool> = curvatures(&got.poses)
+            .iter()
+            .filter(|k| k.abs() > 1e-3)
+            .map(|k| *k > 0.0)
+            .collect();
+        let flips = signs.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!(flips <= 1, "{flips}");
+        // A goal off the line too (0.2 m right): the ease ends there, facing its way.
+        let off = Pose::new(12.0, -0.2, 0.0);
+        let got = j
+            .whole(&line, &along, &start, &off, RADIUS, 0.25)
+            .expect("an ease");
+        assert_eq!(got.poses[got.poses.len() - 1], off);
+    }
+
+    #[test]
+    fn a_short_leg_too_sharp_or_behind_is_the_lattices() {
+        let (line, along) = straight(12.0);
+        let j = SmoothJoin {
+            speed: 2.5,
+            ..SmoothJoin::default()
+        };
+        let goal = Pose::new(12.0, 0.0, 0.0);
+        // 3 m over 4 m at 2.5 m/s: far over the push.
+        assert!(j
+            .whole(
+                &line,
+                &along,
+                &Pose::new(8.0, 3.0, 0.0),
+                &goal,
+                RADIUS,
+                0.25
+            )
+            .is_none());
+        // The goal behind the car.
+        assert!(j
+            .whole(
+                &line,
+                &along,
+                &Pose::new(11.9, 0.1, 0.0),
+                &Pose::new(11.5, 0.0, 0.0),
+                RADIUS,
+                0.25
+            )
+            .is_none());
+        // Turned too far from the line.
+        assert!(j
+            .whole(
+                &line,
+                &along,
+                &Pose::new(0.0, 0.3, 1.2),
+                &goal,
+                RADIUS,
+                0.25
+            )
+            .is_none());
     }
 
     #[test]

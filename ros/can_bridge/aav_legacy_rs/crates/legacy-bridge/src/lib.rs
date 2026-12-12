@@ -24,7 +24,7 @@ pub use adaptive_brake::{AdaptiveBrake, BrakeLimits, BrakeOut, CarModel, Tuning}
 pub use link::{frame_fields, LinkError, LinkFields, LinkReport};
 pub use mapping::{Mapping, Values};
 pub use relay::{
-    programs_locked, CalMode, CalRefusal, CalWhere, FrameVersion, Relay, RelaySettings,
+    programs_locked, CalMode, CalRefusal, CalWhere, FrameVersion, Gear, Relay, RelaySettings,
     SettingError,
 };
 pub use speed::{Pedals, SpeedConfig, SpeedControl, Stance};

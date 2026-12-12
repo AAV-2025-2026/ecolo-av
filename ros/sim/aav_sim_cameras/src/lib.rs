@@ -13,10 +13,10 @@
 //! Lighting: no tone mapping, no dithering. A colour in the world (linear, as Gazebo's) comes
 //! out times the light, `ambient + sun.strength * cos(angle to the sun)`, then into sRGB.
 //! [`Graphics::Pretty`] (the program's default on a GPU) adds grain, a sky, haze and longer
-//! shadows ([`scene`]); [`Graphics::Simple`] (the default drawn in software, and
+//! shadows ([`scene`]): with `sun_time:=`, Bevy's own [`Sky::Atmosphere`] where the adapter has compute
+//! shaders, else today's [`Sky::Skybox`]; [`Graphics::Simple`] (the default drawn in software, and
 //! [`BevyRenderer::new`]'s) is exactly the plain look above.
 
-pub mod christmas;
 pub mod grass;
 pub mod scene;
 
@@ -36,7 +36,7 @@ use bevy::{
         gpu_readback::{Readback, ReadbackComplete},
         pipelined_rendering::PipelinedRenderingPlugin,
         render_resource::{PipelineCache, TextureFormat, TextureUsages},
-        renderer::RenderAdapterInfo,
+        renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice},
         settings::{RenderCreation, WgpuSettings},
         RenderApp, RenderPlugin,
     },
@@ -44,10 +44,10 @@ use bevy::{
 };
 use camera_core::{
     frame::{padded_row_bytes, rgba_rows_to_rgb, ShortCopy},
-    CameraRenderer, Frame, Pose, Rig, SimWorld,
+    CameraRenderer, Frame, Pose, Rig, SimWorld, SunTime,
 };
 
-pub use camera_core::{Graphics, Grass, Season};
+pub use camera_core::{Graphics, Grass, Season, Sky};
 
 pub use camera_core;
 
@@ -98,6 +98,15 @@ impl fmt::Display for RenderError {
 
 impl std::error::Error for RenderError {}
 
+impl From<world_look::LookError> for RenderError {
+    fn from(e: world_look::LookError) -> Self {
+        match e {
+            world_look::LookError::Texture(e) => Self::Texture(e),
+            world_look::LookError::Mesh(e) => Self::Mesh(e),
+        }
+    }
+}
+
 /// Which adapter to ask Bevy for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Adapter {
@@ -131,21 +140,24 @@ impl fmt::Display for AdapterUsed {
     }
 }
 
-/// What pretty pictures add beyond the grain and the sky: grass blades and the season.
-/// Simple pictures have neither.
+/// What pretty pictures add beyond the grain and the sky: grass blades, the season and
+/// the sun's real place. Simple pictures have none of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Looks {
     /// Grass blades on the world's grass.
     pub grass: Grass,
     /// The time of year: Christmas's snow and lights, or none.
     pub season: Season,
+    /// `sun_time:=`: the sun where it is over Carleton then; `None`, the world's own sun.
+    pub sun_time: Option<SunTime>,
 }
 
 impl Looks {
-    /// Neither: the pretty pictures as before 29 Nov.
+    /// None of them: the pretty pictures as before 29 Nov.
     pub const PLAIN: Self = Self {
         grass: Grass::Off,
         season: Season::None,
+        sun_time: None,
     };
 }
 
@@ -185,16 +197,10 @@ fn bevy_camera_in_link() -> camera_core::Rotation {
     )
 }
 
-/// A pose in ROS's axes as Bevy's transform (the same axes: no conversion but the types).
-pub fn transform(pose: &Pose) -> Transform {
-    let t = pose.translation;
-    let [x, y, z, w] = pose.rotation.to_quaternion();
-    Transform {
-        translation: Vec3::new(t.x as f32, t.y as f32, t.z as f32),
-        rotation: Quat::from_xyzw(x as f32, y as f32, z as f32, w as f32).normalize(),
-        scale: Vec3::ONE,
-    }
-}
+pub use world_look::material::transform;
+
+/// Christmas's snow, lights and twinkle (`world-look`, shared with the views in a browser).
+pub use world_look::christmas;
 
 /// The renderer. Not `Send` in spirit: keep it on one thread (Bevy's own tasks run inside).
 pub struct BevyRenderer {
@@ -202,9 +208,13 @@ pub struct BevyRenderer {
     slots: Vec<Slot>,
     /// Everything spawned for the world, to replace it.
     world_entities: Vec<Entity>,
+    /// The simulator's placed models, each under its own entity (in the simulator's list
+    /// order), so a move sets one transform and never rebuilds the world.
+    placed: Vec<Entity>,
     adapter: AdapterUsed,
     graphics: Graphics,
     looks: Looks,
+    sky: Sky,
     clock: grass::Clock,
     root: Entity,
 }
@@ -275,7 +285,10 @@ impl BevyRenderer {
                 Grass::Off
             },
             season: if pretty { looks.season } else { Season::None },
+            sun_time: if pretty { looks.sun_time } else { None },
         };
+        // The atmosphere only with `sun_time:=` (Ben, 4 Dec: keep today's look by default).
+        let sky = Sky::choose(pretty, looks.sun_time.is_some(), gpu_caps(&app));
         let mut app = app;
         let root = app
             .world_mut()
@@ -289,9 +302,11 @@ impl BevyRenderer {
             app,
             slots: Vec::new(),
             world_entities: Vec::new(),
+            placed: Vec::new(),
             adapter,
             graphics,
             looks,
+            sky,
             clock: grass::Clock::default(),
             root,
         };
@@ -299,6 +314,54 @@ impl BevyRenderer {
         renderer.set_world(world)?;
         renderer.warm_up()?;
         Ok(renderer)
+    }
+
+    /// The simulator's placed models (`vehicle/sim/entities`): each one's shapes in its own
+    /// frame, and where it stands in the map. Replaces the last list; the world stays.
+    ///
+    /// # Errors
+    ///
+    /// [`RenderError`] if a shape's mesh or picture can't be read.
+    pub fn set_placed(
+        &mut self,
+        models: &[(Vec<camera_core::Shape>, Pose)],
+    ) -> Result<(), RenderError> {
+        let ecs = self.app.world_mut();
+        for e in self.placed.drain(..) {
+            if let Ok(entity) = ecs.get_entity_mut(e) {
+                entity.despawn();
+            }
+        }
+        for (shapes, at) in models {
+            let group = ecs
+                .spawn((transform(at), Visibility::default(), ChildOf(self.root)))
+                .id();
+            for shape in shapes {
+                scene::spawn_shape(
+                    ecs,
+                    shape,
+                    RenderLayers::layer(0),
+                    Some(group),
+                    world_look::Dressing::ravensim(self.graphics, Season::None),
+                )?;
+            }
+            self.placed.push(group);
+        }
+        Ok(())
+    }
+
+    /// Where the placed models stand now (`vehicle/sim/entity_poses`, in the list's order):
+    /// one transform each. A list of another length is a list not heard yet: ignored.
+    pub fn move_placed(&mut self, poses: &[Pose]) {
+        if poses.len() != self.placed.len() {
+            return;
+        }
+        let ecs = self.app.world_mut();
+        for (e, at) in self.placed.iter().zip(poses) {
+            if let Some(mut t) = ecs.get_mut::<Transform>(*e) {
+                *t = transform(at);
+            }
+        }
     }
 
     /// The adapter it draws with: say it in the log, so a slow picture has its reason.
@@ -311,9 +374,16 @@ impl BevyRenderer {
         self.graphics
     }
 
-    /// What it adds to pretty pictures: blades and the season (none when simple).
+    /// What it adds to pretty pictures: blades, the season, the sun's time (none when
+    /// simple).
     pub fn looks(&self) -> Looks {
         self.looks
+    }
+
+    /// What draws the sky: flat when simple; pretty, Bevy's atmosphere, or the skybox
+    /// where the adapter can't run it (say so in the log).
+    pub fn sky(&self) -> Sky {
+        self.sky
     }
 
     fn add_cameras(&mut self, rig: &Rig) {
@@ -391,6 +461,19 @@ impl BevyRenderer {
     }
 }
 
+/// What this adapter offers Bevy's atmosphere (`camera_core::GpuCaps`): where it can't run
+/// it, an `Atmosphere` would draw nothing, so pretty keeps the skybox.
+fn gpu_caps(app: &App) -> camera_core::GpuCaps {
+    let render = app.sub_app(RenderApp).world();
+    match (
+        render.get_resource::<RenderAdapter>(),
+        render.get_resource::<RenderDevice>(),
+    ) {
+        (Some(adapter), Some(device)) => sky_look::gpu_caps(adapter, device),
+        _ => camera_core::GpuCaps::default(),
+    }
+}
+
 fn start_app(adapter: Adapter, blades: bool) -> App {
     // Bevy's own defaults (and its WGPU_* variables), with the software renderer if asked.
     let settings = WgpuSettings {
@@ -418,6 +501,10 @@ fn start_app(adapter: Adapter, blades: bool) -> App {
             // between our steps.
             .disable::<PipelinedRenderingPlugin>(),
     );
+    // The river and the canal, pretty (the simple pictures draw them plainly).
+    app.add_plugins(world_look::WaterPlugin);
+    app.add_plugins(world_look::FacadePlugin);
+    app.add_plugins(world_look::PaintPlugin);
     if blades {
         app.add_plugins(grass::plugins());
         grass::start(&mut app);
@@ -455,11 +542,20 @@ impl CameraRenderer for BevyRenderer {
         }
         let cameras: Vec<Entity> = self.slots.iter().map(|s| s.entity).collect();
         let season = self.looks.season;
+        let lit;
+        let world = match self.looks.sun_time {
+            Some(time) => {
+                lit = time.light(world);
+                &lit
+            }
+            None => world,
+        };
         self.world_entities = scene::spawn(
             ecs,
             world,
             CAR_LAYER,
             self.graphics,
+            self.sky,
             &cameras,
             self.root,
             season,
@@ -470,7 +566,13 @@ impl CameraRenderer for BevyRenderer {
         }
         if season == Season::Christmas {
             ecs.insert_resource(christmas::Lights::default());
-            let more = christmas::spawn(ecs, world, self.root)?;
+            let more = christmas::spawn(
+                ecs,
+                world,
+                self.root,
+                &RenderLayers::layer(0),
+                &world_look::Disk,
+            )?;
             self.world_entities.extend(more);
         }
         Ok(())
@@ -568,19 +670,38 @@ impl CameraRenderer for BevyRenderer {
     }
 }
 
-/// A flag that turns true on Ctrl-C (SIGINT), for a loop of our own to read.
+/// A flag that turns true on Ctrl-C (SIGINT), or when the process that started this one
+/// dies, for a loop of our own to read.
 ///
 /// Bevy's own handler (`TerminalCtrlCHandlerPlugin`, in `DefaultPlugins`) takes the signal
 /// and only asks the app to exit at its next update. Our loop updates the app only when a
 /// picture is due: with the simulator gone first, no pose comes, no picture is due, and
 /// Ctrl-C was never seen (TODO 287, 26 Nov: over a minute, until launch's SIGTERM).
-#[must_use]
-pub fn stop_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+///
+/// A launch killed with SIGKILL sends nothing: the parent's death stops it the same way
+/// (sim-core's lifeline). Once the flag is set, the process ends within
+/// [`lifeline::GRACE`] even if the way out hangs (ROS's DDS teardown can wait forever).
+///
+/// # Errors
+///
+/// The thread that watches the parent could not be started.
+pub fn stop_flag() -> std::io::Result<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+    use bevy::app::TerminalCtrlCHandlerPlugin;
+    use sim_core::lifeline;
     use std::sync::{atomic::AtomicBool, atomic::Ordering, Arc};
     let flag = Arc::new(AtomicBool::new(false));
     let set = Arc::clone(&flag);
-    bevy::app::TerminalCtrlCHandlerPlugin::register_exit_handler(move || {
-        set.store(true, Ordering::Relaxed);
+    TerminalCtrlCHandlerPlugin::register_exit_handler(move || {
+        if !set.swap(true, Ordering::Relaxed) {
+            if let Err(e) = lifeline::exit_after(lifeline::GRACE, 0) {
+                eprintln!("sim_cameras: no exit timer ({e}): exiting now");
+                std::process::exit(1);
+            }
+        }
     });
-    flag
+    lifeline::watch_parent(|| {
+        eprintln!("sim_cameras: the process that started it died: stopping");
+        TerminalCtrlCHandlerPlugin::gracefully_exit();
+    })?;
+    Ok(flag)
 }

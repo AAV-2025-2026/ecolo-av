@@ -11,6 +11,7 @@
 //! | Nodes | every node the profile expects (from `docs/interfaces.yaml`): RUNNING, OTHER NODE or MISSING, its topics, and for trouble a "why" dropdown: the likely cause and the next check ([`nodes`], [`why`]) |
 //! | ROS | every topic against `docs/interfaces.yaml` for a profile: LIVE, MISSING, WRONG TYPE, QUIET, NOT IN CONTRACT |
 //! | Drive | SPEED + / −, ◀ ▶, CENTRE, STOP, GO held, E-STOP: panel-core's buttons and gate ([`drive`]); only with `--drive`, and speed only on SIM and BENCH |
+//! | Parts | each slot of this car and its part, from `/system/parts`; with `--parts` on a virtual car, a swap button per allowed part (`/system/swap_part`; [`parts`]) |
 //!
 //! Node `web` (topic names as `hw_panel`'s, from `--config` or its parameters):
 //!
@@ -21,18 +22,35 @@
 //! | sub | for the Nodes view, only timed: the profile's needed `nav_msgs/Odometry` topics (the EKFs, navsat_transform's) and `/map` (latched) |
 //! | reads | `--esp32 ws://HOST:PORT/ws`: the ESP32's status lines, straight from the board |
 //! | pub | without `--drive`: **nothing** (only rclrs's own `/rosout` and `/parameter_events`) |
+//! | sub | node `web_parts` (its own, `parts_ros`): `/system/parts`, `/system/car` (latched) |
+//! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
-//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only |
+//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
+//! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
+//! | serves | with `--views DIR`: `GET /ws/car/<id>` (a WebSocket, from this page's own origin only: [`views`]' frames; it takes `attach`, `detach`, `cameras`, at most 10 a second, which change only what is subscribed), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
+//! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s) |
+//! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
+//! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
 //! The logic is in `contract`, `nodes`, `why` and `snapshot` (no ROS); the news is panel-feed's.
 
 // Without ROS only the tests use the snapshot: the program itself needs the node.
 #![cfg_attr(not(feature = "ros"), allow(dead_code))]
 
+mod cars;
+#[cfg(feature = "ros")]
+mod cars_ros;
 mod contract;
 mod drive;
+mod maps;
 mod nodes;
+mod parts;
+#[cfg(feature = "ros")]
+mod parts_ros;
 mod snapshot;
+mod views;
+#[cfg(feature = "ros")]
+mod views_ros;
 mod why;
 
 use std::{
@@ -77,8 +95,30 @@ struct Options {
     esp32: Option<String>,
     /// `--drive`: the Drive tab sends (off by default; the launch's `drive:=`).
     drive: bool,
+    /// `--parts`: the Parts tab's swap buttons, on a virtual car (the launch's `parts:=`).
+    parts: bool,
+    /// `--no-cameras`: this run's cars were started without cameras, so nothing from one
+    /// is missed.
+    no_cameras: bool,
     /// `--expected PROFILE`: print the topics the profile needs live, and stop.
     expected: bool,
+    /// `--views DIR`: the views in a browser, built (`pixi run web-views`'s `dist/`); off
+    /// without it.
+    views: Option<PathBuf>,
+    /// `--views-assets DIR`: the campus model's files for the views (`maps/campus`).
+    views_assets: Option<PathBuf>,
+    /// `--maps DIR`: the map folders the views stream their chunks from (`maps`); off
+    /// without it (the views then load `--views-assets` whole, as before).
+    maps: Option<PathBuf>,
+    /// `--tls-cert FILE` and `--tls-key FILE` (PEM): HTTPS beside HTTP; off without them.
+    tls: Option<(PathBuf, PathBuf)>,
+    /// `--tls-port`: HTTPS's port (8781).
+    tls_port: u16,
+    /// `--host NAME` (again for more): names this server answers to beside its own.
+    hosts: Vec<String>,
+    /// `--domains 42,61-80`: the other cars' domains, joined watch only (the screens in
+    /// the browser, step 2); empty (the default): only this page's own domain.
+    domains: Vec<u8>,
 }
 
 impl Options {
@@ -91,8 +131,18 @@ impl Options {
             config: None,
             esp32: None,
             drive: false,
+            parts: false,
+            no_cameras: false,
             expected: false,
+            views: None,
+            views_assets: None,
+            maps: None,
+            tls: None,
+            tls_port: 8781,
+            hosts: Vec::new(),
+            domains: Vec::new(),
         };
+        let (mut cert, mut key) = (None, None);
         let mut it = args.iter().skip(1);
         while let Some(a) = it.next() {
             if a == "--ros-args" {
@@ -111,12 +161,40 @@ impl Options {
                 }
                 "--esp32" => o.esp32 = Some(value()?.clone()).filter(|u| !u.is_empty()),
                 "--drive" => o.drive = true,
+                "--parts" => o.parts = true,
+                "--no-cameras" => o.no_cameras = true,
+                "--views" => o.views = Some(value()?.into()),
+                "--views-assets" => o.views_assets = Some(value()?.into()),
+                "--maps" => o.maps = Some(value()?.into()),
+                "--tls-cert" => cert = Some(PathBuf::from(value()?)),
+                "--tls-key" => key = Some(PathBuf::from(value()?)),
+                "--tls-port" => o.tls_port = value()?.parse().context("--tls-port")?,
+                "--host" => o.hosts.push(value()?.to_ascii_lowercase()),
+                "--domains" => {
+                    let text = value()?;
+                    o.domains = if text.trim().is_empty() {
+                        Vec::new()
+                    } else {
+                        world_core::guard::parse_domains(text).map_err(anyhow::Error::msg)?
+                    };
+                }
                 "-h" | "--help" => {
                     println!("{}", HELP);
                     std::process::exit(0);
                 }
                 other => bail!("unknown option {other}\n{HELP}"),
             }
+        }
+        o.tls = match (cert, key) {
+            (Some(cert), Some(key)) => Some((cert, key)),
+            (None, None) => None,
+            _ => bail!("--tls-cert and --tls-key go together"),
+        };
+        if o.maps.is_some() && o.views.is_none() {
+            bail!("--maps goes with --views: the views stream the chunks");
+        }
+        if o.tls.is_some() && o.tls_port == o.port {
+            bail!("--tls-port {}: the same as --port", o.tls_port);
         }
         if !contract::PROFILES.contains(&o.profile.as_str()) {
             bail!("--profile {}: one of {:?}", o.profile, contract::PROFILES);
@@ -126,10 +204,24 @@ impl Options {
 }
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
-[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--ros-args ...]
+[--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--no-cameras] [--views DIR [--views-assets DIR] [--maps DIR]] \
+[--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--domains 42,61-80] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
+--parts: the Parts tab's swap buttons (/system/swap_part), only on a virtual car; the real car's are read only.
+--no-cameras: the cars were started with cameras:=false: no camera topic or node is missed.
+--views DIR: the Views tab, the views in a browser (pixi run web-views builds DIR): /views/, /ws/car/<id>
+(read only; attach for the lidar, the cameras and the info pages) and, with --views-assets DIR (maps/campus), the campus model's files at /views/assets/.
+--maps DIR: the map folders under DIR (maps), for the views to stream chunk by chunk, nearest first:
+/api/maps, /maps/<map>/... (the .br and .gz pixi run campus made; ?rev= cached for good).
+--tls-cert FILE --tls-key FILE: HTTPS too, on --tls-port (8781), where browsers give the views WebGPU
+(pixi run tls makes the team certificate in ~/.config/aav/tls/).
+--host NAME: a name this server answers to (the Orin: aav-orin); localhost, this computer's name,
+<name>.local and IP addresses always; any other Host is refused (421).
+--domains 42,61-80: the car picker lists the cars on these domains too, joined watch only (no
+publisher, no client, no rosout); every tab follows the car picked (/api/cars, /ws/car/<id>,
+/api/snapshot?car=<id>). Only 42 and 61-80. Default: this page's own domain (ROS_DOMAIN_ID) only.
 aav_web --expected PROFILE: the topics the profile needs live, one a line (as check_graph.py).";
 
 /// The latest snapshot, as JSON, for every request.
@@ -144,6 +236,11 @@ fn main() -> Result<()> {
         )?,
         None => contract::Contract::from_yaml(CONTRACT)?,
     };
+    let contract = if opts.no_cameras {
+        contract.without_cameras()
+    } else {
+        contract
+    };
     if opts.expected {
         contract
             .must_be_live(&opts.profile)
@@ -152,7 +249,18 @@ fn main() -> Result<()> {
     }
     let latest: Latest = Arc::new(RwLock::new(Arc::new("{}".to_owned())));
     let stop = Arc::new(AtomicBool::new(false));
+    // The car picker: this page's own domain, and the others (--domains), joined watch only.
+    let own = own_domain();
+    let others: Vec<u8> = opts.domains.iter().copied().filter(|d| *d != own).collect();
+    let cars = Arc::new(Mutex::new(cars::Cars::new(own, &others)));
+    // Their contexts first: world-ros sets the discovery range in the environment while
+    // each one starts, and the page's own nodes read the environment too.
+    #[cfg(feature = "ros")]
+    let opened = cars_ros::open(&others)?;
+    #[cfg(feature = "ros")]
+    let other_contract = contract.clone();
     let (inputs_tx, inputs) = mpsc::channel();
+    let (swaps_tx, swaps) = mpsc::channel();
     let feed = feed::start(
         args,
         &opts,
@@ -160,25 +268,755 @@ fn main() -> Result<()> {
         Arc::clone(&latest),
         Arc::clone(&stop),
         inputs,
+        swaps,
+        Arc::clone(&cars),
     )?;
     let addr: SocketAddr = format!("{}:{}", opts.bind, opts.port)
         .parse()
         .context("--bind and --port")?;
     let drive = opts.drive.then_some(Mutex::new(inputs_tx));
-    let served = serve(addr, latest, Arc::clone(&stop), drive);
+    let swaps = opts.parts.then_some(Mutex::new(swaps_tx));
+    let views = match &opts.views {
+        Some(dir) => Some(start_views(
+            dir,
+            opts.views_assets.as_deref(),
+            opts.maps.as_deref(),
+            &stop,
+            &cars,
+        )?),
+        None => None,
+    };
+    #[cfg(feature = "ros")]
+    let other_cars: Others = opened
+        .into_iter()
+        .map(|o| {
+            let domain = o.plan.domain;
+            cars_ros::start(
+                o,
+                Arc::clone(&cars),
+                opts.views.is_some(),
+                other_contract.clone(),
+                Arc::clone(&stop),
+            )
+            .map(|car| (domain, car))
+        })
+        .collect::<Result<_>>()?;
+    #[cfg(not(feature = "ros"))]
+    let other_cars = Others::new();
+    if !others.is_empty() {
+        println!(
+            "aav_web: the car picker joins domains {others:?} too, watch only (this page's own: {own})"
+        );
+    }
+    let tls = match &opts.tls {
+        Some((cert, key)) => Some(Tls {
+            addr: SocketAddr::new(addr.ip(), opts.tls_port),
+            cert: cert.clone(),
+            key: key.clone(),
+        }),
+        None => None,
+    };
+    let hosts = Hosts::here(&opts.hosts);
+    let served = serve(
+        Served {
+            addr,
+            tls,
+            hosts,
+            drive,
+            swaps,
+            views,
+            cars,
+            others: Arc::new(other_cars),
+        },
+        latest,
+        Arc::clone(&stop),
+    );
     stop.store(true, Ordering::SeqCst);
     let _ = feed.join();
     served
+}
+
+/// This page's own domain: its `ROS_DOMAIN_ID` (0 without one, as ROS).
+fn own_domain() -> u8 {
+    std::env::var("ROS_DOMAIN_ID")
+        .ok()
+        .and_then(|d| d.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// When a browser last asked for a car (its socket, or its snapshot).
+type Wanted = Arc<Mutex<Option<Instant>>>;
+
+/// Another car's domain, as the server sees it: its tabs' snapshot, its frames (with
+/// `--views`), and when it was last asked for ([`cars_ros`] starts and drops it).
+#[derive(Clone)]
+struct OtherCar {
+    latest: Latest,
+    door: Option<views::Door>,
+    wanted: Wanted,
+}
+
+impl OtherCar {
+    fn ask(&self) {
+        *self.wanted.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+    }
+}
+
+/// Every other car's domain, by domain.
+type Others = std::collections::BTreeMap<u8, OtherCar>;
+
+/// The car picker, shared.
+type SharedCars = Arc<Mutex<cars::Cars>>;
+
+/// `--views`: the folders to serve, and the door to the frames.
+#[derive(Clone)]
+struct ViewsServe {
+    dir: PathBuf,
+    assets: Option<PathBuf>,
+    /// `--maps DIR`: the maps the views stream.
+    maps: Option<maps::Maps>,
+    door: views::Door,
+}
+
+/// The views' node (with ROS) and what the server needs.
+fn start_views(
+    dir: &std::path::Path,
+    assets: Option<&std::path::Path>,
+    maps_dir: Option<&std::path::Path>,
+    stop: &Arc<AtomicBool>,
+    cars: &SharedCars,
+) -> Result<ViewsServe> {
+    if !dir.join("index.html").is_file() {
+        bail!(
+            "--views {}: no index.html there (pixi run web-views builds it)",
+            dir.display()
+        );
+    }
+    let hub = views::Views::new();
+    let door = hub.door();
+    #[cfg(feature = "ros")]
+    {
+        let cars = Arc::clone(cars);
+        let domain = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
+        let heard = move || {
+            let mut c = cars.lock().unwrap_or_else(|p| p.into_inner());
+            let own = c.own();
+            c.hear_pose(own, Instant::now());
+        };
+        let _thread = views_ros::start(Arc::new(Mutex::new(hub)), Arc::clone(stop), domain, heard)?;
+    }
+    #[cfg(not(feature = "ros"))]
+    let _ = (hub, stop, cars);
+    println!(
+        "aav_web: the Views tab is on: /views/ from {}",
+        dir.display()
+    );
+    let maps = match maps_dir {
+        Some(m) => {
+            let maps = maps::Maps::open(m).map_err(anyhow::Error::msg)?;
+            let names: Vec<String> = maps
+                .list()
+                .into_iter()
+                .map(|i| format!("{} (rev {})", i.map, i.rev))
+                .collect();
+            println!(
+                "aav_web: the views stream chunks from {}: {}",
+                m.display(),
+                if names.is_empty() {
+                    "no map yet".to_owned()
+                } else {
+                    names.join(", ")
+                }
+            );
+            // Each map's rev looked at again every 10 s (a rebuilt layer: a new rev).
+            let (again, stop) = (maps.clone(), Arc::clone(stop));
+            std::thread::Builder::new()
+                .name("maps".into())
+                .spawn(move || {
+                    let mut next = Instant::now() + maps::REFRESH;
+                    while !stop.load(Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                        if Instant::now() >= next {
+                            again.refresh();
+                            next = Instant::now() + maps::REFRESH;
+                        }
+                    }
+                })?;
+            Some(maps)
+        }
+        None => None,
+    };
+    Ok(ViewsServe {
+        dir: dir.to_owned(),
+        assets: assets.map(std::path::Path::to_owned),
+        maps,
+        door,
+    })
+}
+
+/// Whether a WebSocket comes from this page itself: browsers always send an `Origin` with
+/// one, so it must be there, `http://` or `https://`, and this request's own `Host`.
+fn ws_origin_ok(host: Option<&str>, origin: Option<&str>) -> bool {
+    origin.is_some() && same_origin(host, origin)
+}
+
+/// The loader and `manifest.json`: asked again each time (a 304 when unchanged), so a new
+/// build is seen at once.
+const VIEWS_CACHE: &str = "no-cache";
+/// A build's own folder, named by its files' hash (`webgpu-3f2a9c41d0e7/`): it never
+/// changes, so a browser keeps it for good and asks nothing.
+const BUILD_CACHE: &str = "public, max-age=31536000, immutable";
+
+/// The Cache-Control for a path under `/views/`: [`BUILD_CACHE`] inside a hashed build
+/// folder, else [`VIEWS_CACHE`].
+fn views_cache(path: &str) -> &'static str {
+    let first = path.trim_start_matches('/').split('/').next().unwrap_or("");
+    let hashed = first.split_once('-').is_some_and(|(gl, hash)| {
+        matches!(gl, "webgpu" | "webgl2")
+            && hash.len() == 12
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+    });
+    if hashed && path.trim_start_matches('/').len() > first.len() + 1 {
+        BUILD_CACHE
+    } else {
+        VIEWS_CACHE
+    }
+}
+/// How long a browser keeps the campus model's files: they change only with a new map.
+const ASSETS_CACHE: &str = "public, max-age=86400";
+
+/// The campus files the loading screen counts (`/views/assets/sizes.json`): the folder's
+/// own files and those in these, one level down (not the chunks: they come near the car).
+const SIZED_FOLDERS: [&str; 2] = ["meshes", "textures"];
+
+/// Each campus file's size on the wire, for the views' loading screen: its `.gz`'s when
+/// `tools/views_assets.py` made one (then it is sent as it is), else its own. JSON:
+/// `{"version": 1, "packed": N, "files": {"meshes/road.obj": 690123, ...}}`, `packed`
+/// the number with a `.gz`.
+fn asset_sizes(dir: &std::path::Path) -> serde_json::Value {
+    let mut files = serde_json::Map::new();
+    let mut packed = 0;
+    let folders = std::iter::once(String::new()).chain(SIZED_FOLDERS.map(|f| format!("{f}/")));
+    for prefix in folders {
+        let Ok(entries) = std::fs::read_dir(dir.join(&prefix)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".gz") || name.starts_with('.') || !path.is_file() {
+                continue;
+            }
+            let gz = std::fs::metadata(path.with_file_name(format!("{name}.gz")));
+            let size = match (&gz, entry.metadata()) {
+                (Ok(gz), _) => {
+                    packed += 1;
+                    gz.len()
+                }
+                (Err(_), Ok(raw)) => raw.len(),
+                (Err(_), Err(_)) => continue,
+            };
+            files.insert(format!("{prefix}{name}"), size.into());
+        }
+    }
+    serde_json::json!({ "version": 1, "packed": packed, "files": files })
+}
+
+/// What a socket on `/ws/car/<id>` follows: the car picker's row for it (the `car` frame,
+/// first and on change) and, for another car's domain, its ask (keeps it selected).
+struct Follow {
+    cars: SharedCars,
+    id: cars::CarId,
+    other: Option<OtherCar>,
+}
+
+/// The door to a car's frames: the page's own (`--views`), or another domain's; or why not.
+fn car_door(
+    id: &str,
+    own: Option<&views::Door>,
+    cars: &SharedCars,
+    others: &Others,
+) -> Result<(cars::CarId, views::Door, Option<OtherCar>), String> {
+    let id: cars::CarId = id.parse()?;
+    let (domain, own_domain) = {
+        let c = cars.lock().unwrap_or_else(|p| p.into_inner());
+        (c.follow(&id)?, c.own())
+    };
+    if domain == own_domain {
+        let door = own.ok_or("no views here: aav_web --views")?;
+        return Ok((id, door.clone(), None));
+    }
+    let other = others
+        .get(&domain)
+        .ok_or_else(|| format!("domain {domain} isn't joined"))?;
+    let door = other.door.clone().ok_or("no views here: aav_web --views")?;
+    Ok((id, door, Some(other.clone())))
+}
+
+/// `/ws/car/<id>`, `/views/` and `/views/assets/`; nothing without `--views`.
+fn views_routes(
+    views: Option<ViewsServe>,
+    stop: Arc<AtomicBool>,
+    cars: SharedCars,
+    others: Arc<Others>,
+) -> axum::Router {
+    use axum::{
+        extract::ws::{rejection::WebSocketUpgradeRejection, WebSocketUpgrade},
+        extract::Path,
+        http::{header, HeaderMap, HeaderValue, StatusCode},
+        response::IntoResponse,
+        routing::get,
+        Router,
+    };
+    use tower_http::{
+        compression::CompressionLayer, services::ServeDir, set_header::SetResponseHeaderLayer,
+    };
+    let Some(v) = views else {
+        return Router::new();
+    };
+    let own_door = v.door.clone();
+    let car_stop = Arc::clone(&stop);
+    let car_maps = v.maps.clone();
+    let cache = |value: &'static str| {
+        SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static(value))
+    };
+    let mut router = Router::new()
+        .route(
+            "/ws/car/{id}",
+            get(
+                move |Path(id): Path<String>,
+                      headers: HeaderMap,
+                      ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>| {
+                    let (cars, others) = (Arc::clone(&cars), Arc::clone(&others));
+                    let own = own_door.clone();
+                    let stop = Arc::clone(&car_stop);
+                    let maps = car_maps.clone();
+                    async move {
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        if !ws_origin_ok(h(header::HOST), h(header::ORIGIN)) {
+                            return (
+                                StatusCode::FORBIDDEN,
+                                "the views work only from their own page",
+                            )
+                                .into_response();
+                        }
+                        let (id, door, other) = match car_door(&id, Some(&own), &cars, &others) {
+                            Ok(found) => found,
+                            Err(why) => return (StatusCode::NOT_FOUND, why).into_response(),
+                        };
+                        if let Some(o) = &other {
+                            o.ask();
+                        }
+                        let follow = Follow { cars, id, other };
+                        match ws {
+                            Ok(ws) => ws.on_upgrade(move |socket| {
+                                views_client(socket, door, stop, follow, maps)
+                            }),
+                            Err(not_a_socket) => not_a_socket.into_response(),
+                        }
+                    }
+                },
+            ),
+        )
+        .nest_service(
+            "/views",
+            // The .br or .gz the laptop made (tools/web_views.sh): never compressed here.
+            Router::new()
+                .fallback_service(
+                    ServeDir::new(&v.dir)
+                        .precompressed_br()
+                        .precompressed_gzip(),
+                )
+                .layer(axum::middleware::from_fn(
+                    |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                        let cache = views_cache(request.uri().path());
+                        let mut response = next.run(request).await;
+                        response
+                            .headers_mut()
+                            .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                        response
+                    },
+                )),
+        );
+    if let Some(maps) = &v.maps {
+        router = router.merge(maps_routes(maps.clone()));
+    }
+    if let Some(assets) = &v.assets {
+        // Each file's .gz when tools/views_assets.py made one (sent as it is), else the
+        // file gzipped as it goes; and the sizes for the loading screen, read each time.
+        let dir = assets.clone();
+        let sizes = get(move || {
+            let dir = dir.clone();
+            async move {
+                let sizes = tokio::task::spawn_blocking(move || asset_sizes(&dir))
+                    .await
+                    .unwrap_or_default();
+                ([(header::CACHE_CONTROL, VIEWS_CACHE)], axum::Json(sizes))
+            }
+        });
+        router = router
+            .route("/views/assets/sizes.json", sizes)
+            .nest_service(
+                "/views/assets",
+                tower::ServiceBuilder::new()
+                    .layer(cache(ASSETS_CACHE))
+                    .layer(CompressionLayer::new().gzip(true))
+                    .service(ServeDir::new(assets).precompressed_gzip()),
+            );
+    }
+    router
+}
+
+/// `/api/maps` and `/maps/` (`--maps DIR`): the list, and each map's files as they are on
+/// the disk, their `.br` or `.gz` when the browser takes it; nothing compressed here. A
+/// file asked for with `?rev=` is cached for good ([`maps::cache_control`]).
+fn maps_routes(maps: maps::Maps) -> axum::Router {
+    use axum::{
+        http::{header, HeaderValue},
+        routing::get,
+        Router,
+    };
+    use tower_http::services::ServeDir;
+    let listed = maps.clone();
+    Router::new()
+        .route(
+            "/api/maps",
+            get(move || {
+                let list = listed.list();
+                async move { ([(header::CACHE_CONTROL, maps::NO_CACHE)], axum::Json(list)) }
+            }),
+        )
+        .nest_service(
+            "/maps",
+            Router::new()
+                .fallback_service(
+                    ServeDir::new(maps.dir())
+                        .precompressed_br()
+                        .precompressed_gzip(),
+                )
+                .layer(axum::middleware::from_fn(
+                    |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                        let cache = maps::cache_control(request.uri().query());
+                        let mut response = next.run(request).await;
+                        if response.status().is_success() {
+                            response
+                                .headers_mut()
+                                .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                        }
+                        response
+                    },
+                )),
+        )
+}
+
+/// The `car` frame for a followed car, now; `None` if it isn't listed (any more).
+fn car_frame(follow: &Follow) -> Option<views_wire::Car> {
+    follow
+        .cars
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .row(&follow.id, Instant::now())
+}
+
+/// Two `car` frames that say the same but for `heard_s`.
+fn same_car(a: &views_wire::Car, b: &views_wire::Car) -> bool {
+    views_wire::Car {
+        heard_s: None,
+        ..a.clone()
+    } == views_wire::Car {
+        heard_s: None,
+        ..b.clone()
+    }
+}
+
+/// How often a followed car's `car` frame is looked at (sent only when it changed).
+const CAR_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The most messages a browser may send a second; the rest are ignored.
+const ASKS_A_SECOND: u32 = 10;
+
+/// What a socket has asked for, and the rate it asks at (no ROS: tested).
+#[derive(Debug, Default)]
+struct Asking {
+    window: Option<Instant>,
+    count: u32,
+    /// The cameras asked for, kept while detached too (sent before `attach`).
+    cameras: Vec<String>,
+    /// Said once a socket: a message ignored.
+    warned: bool,
+}
+
+impl Asking {
+    /// A message from the browser, at `now`: what it asks, or `None` (too many this second,
+    /// or not one of the four: ignored, and said once in the log).
+    fn take(&mut self, text: &str, now: Instant) -> Option<views_wire::Ask> {
+        if self
+            .window
+            .is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_secs(1))
+        {
+            self.window = Some(now);
+            self.count = 0;
+        }
+        self.count += 1;
+        let why = if self.count > ASKS_A_SECOND {
+            "more than 10 a second".to_owned()
+        } else {
+            match views_wire::Ask::from_text(text) {
+                Ok(ask) => {
+                    if let views_wire::Ask::Cameras { list } = &ask {
+                        self.cameras.clone_from(list);
+                    }
+                    return Some(ask);
+                }
+                Err(e) => e.to_string(),
+            }
+        };
+        if !std::mem::replace(&mut self.warned, true) {
+            let short: String = text.chars().take(80).collect();
+            eprintln!("aav_web: a views socket's message ignored ({why}): {short}");
+        }
+        None
+    }
+}
+
+/// One browser on `/ws/car/<id>`: the car's `car` frame first, the map and its parts, the
+/// latest of each selected frame, then every frame, until it goes or the server stops.
+/// After `attach`, the attached frames too (the cameras it asked for only), until `detach`
+/// or it closes. What it sends changes only what is subscribed: nothing reaches ROS.
+async fn views_client(
+    mut socket: axum::extract::ws::WebSocket,
+    door: views::Door,
+    stop: Arc<AtomicBool>,
+    follow: Follow,
+    maps: Option<maps::Maps>,
+) {
+    use axum::extract::ws::Message;
+    use tokio::sync::broadcast::error::RecvError;
+    let message = |w: views_wire::Wire| match w {
+        views_wire::Wire::Text(t) => Message::Text(t.into()),
+        views_wire::Wire::Binary(b) => Message::Binary(b.into()),
+    };
+    let mut said = car_frame(&follow);
+    let mut parts_said = parts_frame(&follow);
+    let mut map_said = maps.as_ref().and_then(maps::Maps::default_map);
+    let first = said
+        .clone()
+        .map(views_wire::Frame::Car)
+        .into_iter()
+        .chain(map_said.clone().map(views_wire::Frame::Maps))
+        .chain(std::iter::once(views_wire::Frame::Parts(
+            parts_said.clone(),
+        )));
+    for frame in first {
+        if socket.send(message(frame.to_wire())).await.is_err() {
+            return;
+        }
+    }
+    let mut car_next = Instant::now() + CAR_EVERY;
+    let (first, mut rx) = door.open();
+    for w in first {
+        if socket.send(message(w)).await.is_err() {
+            return;
+        }
+    }
+    let mut asking = Asking::default();
+    // While attached: its attachment (counted by the hub) and its frames.
+    let mut attached: Option<(
+        views::Attachment,
+        tokio::sync::broadcast::Receiver<views::Out>,
+    )> = None;
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(200));
+    loop {
+        let from_attached = async {
+            match attached.as_mut() {
+                Some((_, rx)) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            next = rx.recv() => match next {
+                Ok(w) => if socket.send(message(w)).await.is_err() { return },
+                // A slow browser skips to the newest frames.
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            },
+            next = from_attached => match next {
+                Ok(out) => {
+                    let wanted = attached.as_ref().is_some_and(|(a, _)| a.wants(&out));
+                    if wanted && socket.send(message(out.wire)).await.is_err() {
+                        return;
+                    }
+                }
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => attached = None,
+            },
+            heard = socket.recv() => match heard {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(Message::Text(text))) => match asking.take(&text, Instant::now()) {
+                    Some(views_wire::Ask::Attach) if attached.is_none() => {
+                        let mut a = door.attach();
+                        a.set_cameras(asking.cameras.clone(), Instant::now());
+                        let (latest, rx) = a.open();
+                        for out in latest {
+                            if socket.send(message(out.wire)).await.is_err() {
+                                return;
+                            }
+                        }
+                        attached = Some((a, rx));
+                    }
+                    // The page's console: its lines only (logs, states, locks), no lidar.
+                    Some(views_wire::Ask::Console) if attached.is_none() => {
+                        let a = door.console();
+                        let (latest, rx) = a.open();
+                        for out in latest {
+                            if socket.send(message(out.wire)).await.is_err() {
+                                return;
+                            }
+                        }
+                        attached = Some((a, rx));
+                    }
+                    Some(views_wire::Ask::Detach) => attached = None,
+                    Some(views_wire::Ask::Cameras { list }) => {
+                        if let Some((a, _)) = attached.as_mut() {
+                            a.set_cameras(list, Instant::now());
+                        }
+                    }
+                    Some(views_wire::Ask::Attach | views_wire::Ask::Console) | None => {}
+                },
+                Some(Ok(_)) => {}
+            },
+            _ = tick.tick() => {
+                if stop.load(Ordering::SeqCst) {
+                    let _ = socket.send(Message::Close(None)).await;
+                    return;
+                }
+                if let Some(m) = &maps {
+                    let now = m.default_map();
+                    if now.is_some() && now != map_said {
+                        if let Some(map) = &now {
+                            let frame = views_wire::Frame::Maps(map.clone()).to_wire();
+                            if socket.send(message(frame)).await.is_err() {
+                                return;
+                            }
+                        }
+                        map_said = now;
+                    }
+                }
+                // Another car's domain stays selected while this socket is open.
+                if let Some(o) = &follow.other {
+                    o.ask();
+                }
+                if Instant::now() < car_next {
+                    continue;
+                }
+                car_next = Instant::now() + CAR_EVERY;
+                let now = car_frame(&follow);
+                let changed = match (&said, &now) {
+                    (Some(a), Some(b)) => !same_car(a, b),
+                    (None, Some(_)) => true,
+                    _ => false,
+                };
+                if changed {
+                    if let Some(car) = &now {
+                        let frame = views_wire::Frame::Car(car.clone()).to_wire();
+                        if socket.send(message(frame)).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+                said = now;
+                let parts = parts_frame(&follow);
+                if parts != parts_said {
+                    let frame = views_wire::Frame::Parts(parts.clone()).to_wire();
+                    if socket.send(message(frame)).await.is_err() {
+                        return;
+                    }
+                    parts_said = parts;
+                }
+            },
+        }
+    }
+}
+
+/// The followed car's parts, now (the `parts` frame).
+fn parts_frame(follow: &Follow) -> views_wire::Parts {
+    follow
+        .cars
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .parts(follow.id.domain)
+}
+
+/// Whether a write (`/api/drive`, `/api/parts`) names a car other than this page's own:
+/// then the reason it is refused. No `car=`: the page's own.
+fn other_car_write(query: Option<&str>, own: u8) -> Option<String> {
+    let named = cars::query_car(query)?;
+    match named.parse::<cars::CarId>() {
+        Ok(id) if id == cars::CarId::on(own) => None,
+        _ => Some(format!(
+            "watch only: car {named} is another car's; Drive and the Parts swaps work only on \
+             this page's own car (domain {own})"
+        )),
+    }
+}
+
+/// `/api/snapshot?car=<id>`: that car's tabs (the page's own without `car=`), or why not.
+fn snapshot_for(
+    query: Option<&str>,
+    own_latest: &Latest,
+    cars: &SharedCars,
+    others: &Others,
+) -> (u16, String) {
+    let read = |l: &Latest| {
+        l.read()
+            .map(|j| Arc::clone(&j))
+            .unwrap_or_else(|p| Arc::clone(&p.into_inner()))
+            .as_str()
+            .to_owned()
+    };
+    let Some(named) = cars::query_car(query) else {
+        return (200, read(own_latest));
+    };
+    let found = named.parse::<cars::CarId>().and_then(|id| {
+        let c = cars.lock().unwrap_or_else(|p| p.into_inner());
+        Ok((c.follow(&id)?, c.own()))
+    });
+    let (domain, own) = match found {
+        Ok(found) => found,
+        Err(why) => return (404, serde_json::json!({ "error": why }).to_string()),
+    };
+    if domain == own {
+        return (200, read(own_latest));
+    }
+    let Some(other) = others.get(&domain) else {
+        return (
+            404,
+            serde_json::json!({ "error": format!("domain {domain} isn't joined") }).to_string(),
+        );
+    };
+    other.ask();
+    let json = read(&other.latest);
+    if json == "{}" {
+        let waiting = format!("starting the watch on domain {domain} (a moment)");
+        return (200, serde_json::json!({ "waiting": waiting }).to_string());
+    }
+    (200, json)
 }
 
 /// What the page's Drive tab hands the feed thread: an input and when it came.
 type DriveInputs = mpsc::Sender<(drive::Input, Instant)>;
 
 /// Whether a write comes from this page itself: an `Origin`, when sent, must be
-/// `http://` and this request's own `Host` (another web site can't drive the car).
+/// `http://` or `https://` and this request's own `Host` (another web site can't drive the
+/// car).
 fn same_origin(host: Option<&str>, origin: Option<&str>) -> bool {
     match (host, origin) {
-        (Some(host), Some(origin)) => origin.strip_prefix("http://") == Some(host),
+        (Some(host), Some(origin)) => {
+            origin
+                .strip_prefix("http://")
+                .or_else(|| origin.strip_prefix("https://"))
+                == Some(host)
+        }
         (Some(_), None) => true,
         (None, _) => false,
     }
@@ -222,13 +1060,147 @@ fn drive_reply(
     }
 }
 
-/// The web server, until `stop`.
-fn serve(
+/// What the page's Parts tab hands the feed thread: a swap (slot, part) to check and ask for.
+type Swaps = mpsc::Sender<(String, String)>;
+
+/// `POST /api/parts?slot=<slot>&part=<part>`: one swap handed on, or why not. The feed
+/// thread checks it (`parts::PartsTab::check`) before the keeper is asked.
+fn parts_reply(
+    swaps: Option<&Mutex<Swaps>>,
+    query: Option<&str>,
+    host: Option<&str>,
+    origin: Option<&str>,
+) -> (u16, &'static str) {
+    let Some(tx) = swaps else {
+        return (
+            403,
+            "the Parts tab is read only: aav_web --parts (parts:=true) adds the swaps",
+        );
+    };
+    if !same_origin(host, origin) {
+        return (403, "the Parts tab works only from its own page");
+    }
+    let Some(swap) = parts::parse_query(query) else {
+        return (400, "slot and part: names such as slot=gps&part=world");
+    };
+    let sent = tx.lock().map(|tx| tx.send(swap).is_ok()).unwrap_or(false);
+    if sent {
+        (202, "{\"ok\":true}")
+    } else {
+        (503, "the feed has stopped")
+    }
+}
+
+/// HTTPS beside HTTP: where, and the team certificate's files.
+struct Tls {
     addr: SocketAddr,
-    latest: Latest,
-    stop: Arc<AtomicBool>,
+    cert: PathBuf,
+    key: PathBuf,
+}
+
+/// The names a request's `Host` may carry (the design, section 8): `localhost`, this
+/// computer's name and `<name>.local`, the `--host` names, and any IP address. DNS
+/// rebinding needs a name the attacker controls, so an IP is safe to let through.
+#[derive(Clone, Debug)]
+struct Hosts(Vec<String>);
+
+impl Hosts {
+    /// This computer's names and `extra` (`--host`).
+    fn here(extra: &[String]) -> Self {
+        let own = gethostname::gethostname()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        Self::new(&own, extra)
+    }
+
+    fn new(own: &str, extra: &[String]) -> Self {
+        let own = own.trim_end_matches(".local");
+        let mut names = vec!["localhost".to_owned()];
+        if !own.is_empty() {
+            names.push(own.to_owned());
+            names.push(format!("{own}.local"));
+        }
+        names.extend(extra.iter().map(|h| h.to_ascii_lowercase()));
+        Self(names)
+    }
+
+    /// Whether a `Host` (with or without its port) is one of ours.
+    fn allows(&self, host: &str) -> bool {
+        let name = match host.strip_prefix('[') {
+            // [::1]:8780
+            Some(rest) => rest.split(']').next().unwrap_or(""),
+            None => host.rsplit_once(':').map_or(host, |(name, port)| {
+                if port.bytes().all(|b| b.is_ascii_digit()) {
+                    name
+                } else {
+                    host
+                }
+            }),
+        };
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        name.parse::<std::net::IpAddr>().is_ok() || self.0.contains(&name)
+    }
+}
+
+/// Every request: its `Host` (HTTP/2 sends the URI's authority instead: copied into `Host`,
+/// so the Origin checks see it) must be one of [`Hosts`], else 421.
+async fn check_host(
+    hosts: Hosts,
+    mut request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::{
+        http::{header, HeaderValue, StatusCode},
+        response::IntoResponse,
+    };
+    if !request.headers().contains_key(header::HOST) {
+        if let Some(value) = request
+            .uri()
+            .authority()
+            .and_then(|a| HeaderValue::from_str(a.as_str()).ok())
+        {
+            request.headers_mut().insert(header::HOST, value);
+        }
+    }
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok());
+    match host {
+        Some(host) if hosts.allows(host) => next.run(request).await,
+        _ => (
+            StatusCode::MISDIRECTED_REQUEST,
+            "aav_web: not a name this server answers to (aav_web --host NAME adds one)",
+        )
+            .into_response(),
+    }
+}
+
+/// What [`serve`] serves, from the command line.
+struct Served {
+    addr: SocketAddr,
+    tls: Option<Tls>,
+    hosts: Hosts,
     drive: Option<Mutex<DriveInputs>>,
-) -> Result<()> {
+    swaps: Option<Mutex<Swaps>>,
+    views: Option<ViewsServe>,
+    /// The car picker, and the other cars' domains (`--domains`).
+    cars: SharedCars,
+    others: Arc<Others>,
+}
+
+/// The web server, until `stop`: plain HTTP, and with [`Tls`] HTTPS beside it.
+fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
+    let Served {
+        addr,
+        tls,
+        hosts,
+        drive,
+        swaps,
+        views,
+        cars,
+        others,
+    } = served;
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
         response::{Html, IntoResponse},
@@ -240,9 +1212,17 @@ fn serve(
         .enable_all()
         .build()?;
     let drive_on = drive.is_some();
+    let views = views_routes(
+        views,
+        Arc::clone(&stop),
+        Arc::clone(&cars),
+        Arc::clone(&others),
+    );
+    let own = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
     runtime.block_on(async move {
         let html: Arc<str> = page().into();
         let drive = Arc::new(drive);
+        let swaps = Arc::new(swaps);
         // GET only, but for the Drive tab's one POST (refused without --drive).
         let app = Router::new()
             .route("/", get(move || async move { Html(html.to_string()) }))
@@ -251,6 +1231,13 @@ fn serve(
                 post(move |uri: Uri, headers: HeaderMap| {
                     let drive = Arc::clone(&drive);
                     async move {
+                        if let Some(why) = other_car_write(uri.query(), own) {
+                            return (
+                                StatusCode::FORBIDDEN,
+                                [(header::CACHE_CONTROL, "no-store")],
+                                why,
+                            );
+                        }
                         let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
                         let (code, text) = drive_reply(
                             drive.as_ref().as_ref(),
@@ -259,30 +1246,77 @@ fn serve(
                             h(header::ORIGIN),
                         );
                         let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
-                        (code, [(header::CACHE_CONTROL, "no-store")], text)
+                        (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
+                    }
+                }),
+            )
+            .route(
+                "/api/parts",
+                post(move |uri: Uri, headers: HeaderMap| {
+                    let swaps = Arc::clone(&swaps);
+                    async move {
+                        if let Some(why) = other_car_write(uri.query(), own) {
+                            return (
+                                StatusCode::FORBIDDEN,
+                                [(header::CACHE_CONTROL, "no-store")],
+                                why,
+                            );
+                        }
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        let (code, text) = parts_reply(
+                            swaps.as_ref().as_ref(),
+                            uri.query(),
+                            h(header::HOST),
+                            h(header::ORIGIN),
+                        );
+                        let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
+                        (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
                     }
                 }),
             )
             .route(
                 "/api/snapshot",
-                get(move || {
-                    let latest = Arc::clone(&latest);
-                    async move {
-                        let json = latest
-                            .read()
-                            .map(|j| Arc::clone(&j))
-                            .unwrap_or_else(|p| Arc::clone(&p.into_inner()));
-                        (
-                            [
-                                (header::CONTENT_TYPE, "application/json"),
-                                (header::CACHE_CONTROL, "no-store"),
-                            ],
-                            json.as_str().to_owned(),
-                        )
+                get({
+                    let (cars, others) = (Arc::clone(&cars), Arc::clone(&others));
+                    move |uri: Uri| {
+                        let (latest, cars, others) =
+                            (Arc::clone(&latest), Arc::clone(&cars), Arc::clone(&others));
+                        async move {
+                            let (code, json) = snapshot_for(uri.query(), &latest, &cars, &others);
+                            (
+                                StatusCode::from_u16(code).unwrap_or(StatusCode::NOT_FOUND),
+                                [
+                                    (header::CONTENT_TYPE, "application/json"),
+                                    (header::CACHE_CONTROL, "no-store"),
+                                ],
+                                json,
+                            )
+                        }
                     }
                 }),
             )
-            .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() });
+            .route(
+                "/api/cars",
+                get(move || {
+                    let cars = Arc::clone(&cars);
+                    async move {
+                        let rows = cars
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .listed(Instant::now());
+                        ([(header::CACHE_CONTROL, "no-store")], axum::Json(rows))
+                    }
+                }),
+            )
+            .merge(views)
+            .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() })
+            .layer(axum::middleware::from_fn(move |request, next| {
+                check_host(hosts.clone(), request, next)
+            }));
+        let secure = match tls {
+            Some(tls) => Some(serve_tls(tls, app.clone(), Arc::clone(&stop)).await?),
+            None => None,
+        };
         let listener = tokio::net::TcpListener::bind(addr)
             .await
             .with_context(|| format!("listening on {addr}"))?;
@@ -294,15 +1328,62 @@ fn serve(
                 "read only"
             }
         );
-        axum::serve(listener, app)
+        let plain = axum::serve(listener, app)
             .with_graceful_shutdown(async move {
                 while !stop.load(Ordering::SeqCst) {
                     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                 }
             })
             .await
-            .context("serving")
+            .context("serving");
+        if let Some(secure) = secure {
+            secure.await.context("the HTTPS server")??;
+        }
+        plain
     })
+}
+
+/// HTTPS on `tls.addr` with the team certificate (rustls, ring), until `stop`; HTTP/2 or
+/// 1.1, as the browser offers (ALPN).
+async fn serve_tls(
+    tls: Tls,
+    app: axum::Router,
+    stop: Arc<AtomicBool>,
+) -> Result<tokio::task::JoinHandle<Result<()>>> {
+    let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key)
+        .await
+        .with_context(|| {
+            format!(
+                "--tls-cert {} --tls-key {} (pixi run tls makes them)",
+                tls.cert.display(),
+                tls.key.display()
+            )
+        })?;
+    let handle = axum_server::Handle::new();
+    let watch = handle.clone();
+    tokio::spawn(async move {
+        while !stop.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        watch.graceful_shutdown(Some(std::time::Duration::from_secs(2)));
+    });
+    let addr = tls.addr;
+    let server = axum_server::bind_rustls(addr, config).handle(handle.clone());
+    let task = tokio::spawn(async move {
+        server
+            .serve(app.into_make_service())
+            .await
+            .with_context(|| format!("HTTPS on {addr}"))
+    });
+    // Bound, or why not, before the plain server says it is up.
+    if handle.listening().await.is_none() {
+        return match task.await {
+            Ok(Err(e)) => Err(e),
+            _ => bail!("HTTPS on {addr}: never listened"),
+        };
+    }
+    println!("aav_web: https://{addr}/ (the team certificate: WebGPU in the Views tab)");
+    Ok(task)
 }
 
 #[cfg(feature = "ros")]
@@ -333,9 +1414,11 @@ mod feed {
 
     use crate::{
         contract::{Contract, Seen},
-        drive::{self, WebDrive},
+        drive::{self, DriveView, WebDrive},
         nodes,
-        snapshot::{self, Ros},
+        parts::{PartsTab, PartsView},
+        parts_ros,
+        snapshot::{self, PageCar, Ros},
         Latest, Options,
     };
 
@@ -345,6 +1428,73 @@ mod feed {
     /// How often the page's snapshot is made.
     const EVERY: Duration = Duration::from_millis(200);
 
+    /// The topics the NODES view only times, as a listener watches them.
+    pub fn watch_of(watched: &[(String, bool)]) -> Vec<Watch> {
+        watched
+            .iter()
+            .map(|(topic, latched)| Watch {
+                topic: topic.clone(),
+                kind: if *latched {
+                    WatchKind::LatchedGrid
+                } else {
+                    WatchKind::Odometry
+                },
+            })
+            .collect()
+    }
+
+    /// What one car's tabs read (`/api/snapshot`), from its listener: the page's own car's,
+    /// or another domain's (`cars_ros`). The same rules for both.
+    pub struct TabsInput<'a> {
+        pub state: &'a PanelState,
+        pub config: &'a PanelConfig,
+        pub contract: &'a Contract,
+        pub profile: &'a str,
+        pub watched: &'a [(String, bool)],
+        pub ros: &'a RosSource,
+        pub drive: DriveView,
+        pub parts: PartsView,
+        pub car: PageCar,
+    }
+
+    /// The tabs' JSON; `None` if it won't serialise.
+    pub fn tabs_json(t: TabsInput<'_>, now: Instant) -> Option<String> {
+        let seen: Option<Vec<Seen>> = t.ros.topics().map(|topics| {
+            topics
+                .into_iter()
+                .map(|t| Seen {
+                    name: t.name,
+                    types: t.types,
+                    publishers: t.publishers,
+                    publisher_nodes: t.publisher_nodes,
+                })
+                .collect()
+        });
+        let ros_tab = Ros::judge(t.contract, t.profile, seen.as_deref());
+        let on_graph = t.ros.nodes();
+        let graph = seen
+            .as_deref()
+            .zip(on_graph.as_deref())
+            .map(|(topics, nodes)| nodes::Graph { topics, nodes });
+        let facts = snapshot::facts(t.state, t.config, t.watched, &t.ros.heard(), now);
+        let nodes_view = nodes::judge(t.contract, t.profile, graph, &facts);
+        let snap = snapshot::WithDrive {
+            snapshot: snapshot::build(t.state, ros_tab, nodes_view, now),
+            drive: t.drive,
+            parts: t.parts,
+            car: t.car,
+        };
+        serde_json::to_string(&snap).ok()
+    }
+
+    /// Puts a snapshot where the server reads it.
+    pub fn publish(latest: &Latest, json: String) {
+        if let Ok(mut l) = latest.write() {
+            *l = Arc::new(json);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         args: Vec<String>,
         opts: &Options,
@@ -352,7 +1502,21 @@ mod feed {
         latest: Latest,
         stop: Arc<AtomicBool>,
         inputs: std::sync::mpsc::Receiver<(drive::Input, Instant)>,
+        swaps: std::sync::mpsc::Receiver<(String, String)>,
+        cars: parts_ros::SharedCars,
     ) -> Result<JoinHandle<()>> {
+        let own = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
+        // The Parts tab: its own node and thread; swaps go there only once checked here.
+        let parts_news: parts_ros::News = Default::default();
+        let (keeper_tx, keeper_rx) = std::sync::mpsc::channel();
+        let _parts_thread = parts_ros::start(
+            opts.parts,
+            Arc::clone(&parts_news),
+            keeper_rx,
+            cars,
+            Arc::clone(&stop),
+        )?;
+        let parts_tab = PartsTab::new(opts.parts);
         let mut config = match &opts.config {
             Some(path) => PanelConfig::from_yaml(
                 &std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?,
@@ -364,17 +1528,7 @@ mod feed {
         }
         // The Nodes view's timed topics: the EKFs, navsat_transform's odometry, the map.
         let watched = nodes::watch_list(&contract, &opts.profile);
-        let watch: Vec<Watch> = watched
-            .iter()
-            .map(|(topic, latched)| Watch {
-                topic: topic.clone(),
-                kind: if *latched {
-                    WatchKind::LatchedGrid
-                } else {
-                    WatchKind::Odometry
-                },
-            })
-            .collect();
+        let watch = watch_of(&watched);
         // Read only, or (--drive) a listener that also sends the buttons and the E-STOP.
         let (mut ros, config) = if opts.drive {
             println!(
@@ -410,6 +1564,15 @@ mod feed {
                 for (input, at) in inputs.try_iter() {
                     drive.input(input, at);
                 }
+                for (slot, part) in swaps.try_iter() {
+                    let mut news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                    match parts_tab.check(&news, state.kind(), &slot, &part) {
+                        Some(why) => news.answer = Some((slot, part, false, why)),
+                        None => {
+                            let _ = keeper_tx.send((slot, part));
+                        }
+                    }
+                }
                 if drive.is_enabled() {
                     let seen = drive::Seen {
                         kind: state.kind(),
@@ -432,32 +1595,27 @@ mod feed {
                 }
                 if now >= next_snapshot {
                     next_snapshot = now + EVERY;
-                    let seen: Option<Vec<Seen>> = ros.topics().map(|t| {
-                        t.into_iter()
-                            .map(|t| Seen {
-                                name: t.name,
-                                types: t.types,
-                                publishers: t.publishers,
-                                publisher_nodes: t.publisher_nodes,
-                            })
-                            .collect()
-                    });
-                    let ros_tab = Ros::judge(&contract, &profile, seen.as_deref());
-                    let on_graph = ros.nodes();
-                    let graph = seen
-                        .as_deref()
-                        .zip(on_graph.as_deref())
-                        .map(|(topics, nodes)| nodes::Graph { topics, nodes });
-                    let facts = snapshot::facts(&state, &config, &watched, &ros.heard(), now);
-                    let nodes_view = nodes::judge(&contract, &profile, graph, &facts);
-                    let snap = snapshot::WithDrive {
-                        snapshot: snapshot::build(&state, ros_tab, nodes_view, now),
-                        drive: drive.view(),
+                    let parts = {
+                        let news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                        parts_tab.view(&news, state.kind())
                     };
-                    if let Ok(json) = serde_json::to_string(&snap) {
-                        if let Ok(mut l) = latest.write() {
-                            *l = Arc::new(json);
-                        }
+                    let tabs = TabsInput {
+                        state: &state,
+                        config: &config,
+                        contract: &contract,
+                        profile: &profile,
+                        watched: &watched,
+                        ros: &ros,
+                        drive: drive.view(),
+                        parts,
+                        car: PageCar {
+                            id: own.to_string(),
+                            domain: own,
+                            own: true,
+                        },
+                    };
+                    if let Some(json) = tabs_json(tabs, now) {
+                        publish(&latest, json);
                     }
                 }
                 thread::sleep(DRAIN);
@@ -477,8 +1635,9 @@ mod feed {
 
     use anyhow::{bail, Result};
 
-    use crate::{contract::Contract, drive::Input, Latest, Options};
+    use crate::{cars::Cars, contract::Contract, drive::Input, Latest, Options};
 
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         _args: Vec<String>,
         _opts: &Options,
@@ -486,6 +1645,8 @@ mod feed {
         _latest: Latest,
         _stop: Arc<AtomicBool>,
         _inputs: std::sync::mpsc::Receiver<(Input, std::time::Instant)>,
+        _swaps: std::sync::mpsc::Receiver<(String, String)>,
+        _cars: Arc<std::sync::Mutex<Cars>>,
     ) -> Result<JoinHandle<()>> {
         bail!("aav_web was built without ROS (--no-default-features): only its tests run")
     }
@@ -529,12 +1690,19 @@ mod tests {
     fn the_page_reads_the_snapshot_and_writes_only_the_drive_tab() {
         let page = page();
         assert!(page.contains("/api/snapshot"));
-        // Its one write: the Drive tab's POST to /api/drive.
-        assert_eq!(page.matches("method: \"POST\"").count(), 1);
+        // Its two writes: the Drive tab's POST to /api/drive, the Parts tab's to /api/parts.
+        assert_eq!(page.matches("method: \"POST\"").count(), 2);
         assert!(page.contains("\"/api/drive?do=\""));
-        for verb in ["DELETE", "PUT", "WebSocket", "XMLHttpRequest"] {
+        assert!(page.contains("\"/api/parts?slot=\""));
+        assert!(page.contains("data-tab=\"parts\"") && page.contains("s.parts"));
+        for verb in ["DELETE", "PUT", "XMLHttpRequest"] {
             assert!(!page.contains(verb), "the page has {verb}");
         }
+        // One socket, the Views tab's console (step 5): it says only `console`, which
+        // changes what is subscribed, never anything in ROS.
+        assert_eq!(page.matches("new WebSocket(").count(), 1);
+        assert_eq!(page.matches(".send(").count(), 1);
+        assert!(page.contains("ws.send(JSON.stringify({t: \"console\"}))"));
         assert!(
             !page.contains("http://") && !page.contains("https://"),
             "the page loads from the internet"
@@ -592,5 +1760,617 @@ mod tests {
                 .len()
                 > 50
         );
+    }
+
+    #[test]
+    fn parts_swaps_only_with_the_switch_and_from_its_own_page() {
+        assert!(!Options::parse(&args(&[])).expect("ok").parts);
+        assert!(Options::parse(&args(&["--parts"])).expect("ok").parts);
+        let host = Some("127.0.0.1:8780");
+        let q = Some("slot=gps&part=world");
+        assert_eq!(parts_reply(None, q, host, None).0, 403);
+        let (tx, rx) = mpsc::channel();
+        let on = Mutex::new(tx);
+        assert_eq!(parts_reply(Some(&on), q, host, None).0, 202);
+        assert_eq!(
+            parts_reply(Some(&on), q, host, Some("http://evil.example")).0,
+            403
+        );
+        assert_eq!(parts_reply(Some(&on), Some("slot=gps"), host, None).0, 400);
+        let got: Vec<(String, String)> = rx.try_iter().collect();
+        assert_eq!(got, [("gps".to_owned(), "world".to_owned())]);
+    }
+
+    fn views_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aav-web-views-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("assets-src")).expect("a folder");
+        std::fs::create_dir_all(dir.join(BUILD)).expect("a folder");
+        std::fs::write(dir.join("index.html"), "<canvas id=\"views\"></canvas>").expect("written");
+        std::fs::write(dir.join("manifest.json"), "{}").expect("written");
+        // A build's file with its .br and .gz beside it, as tools/web_views.sh leaves them.
+        let wasm = dir.join(BUILD).join("aav_web_views_bg.wasm");
+        std::fs::write(&wasm, b"\0asm plain").expect("written");
+        std::fs::write(wasm.with_extension("wasm.br"), b"brotli").expect("written");
+        std::fs::write(wasm.with_extension("wasm.gz"), b"gzip").expect("written");
+        std::fs::write(dir.join("assets-src/chunks.yaml"), "size: 64\n".repeat(100))
+            .expect("written");
+        // A mesh with its .gz beside it (tools/views_assets.py), and a picture without.
+        std::fs::create_dir_all(dir.join("assets-src/meshes")).expect("a folder");
+        std::fs::write(
+            dir.join("assets-src/meshes/road.obj"),
+            "v 0 0 0\n".repeat(100),
+        )
+        .expect("written");
+        std::fs::write(
+            dir.join("assets-src/meshes/road.obj.gz"),
+            b"made on the laptop",
+        )
+        .expect("written");
+        dir
+    }
+
+    fn ask(
+        router: axum::Router,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> (u16, axum::http::HeaderMap) {
+        use tower::ServiceExt as _;
+        let mut request = axum::http::Request::builder().uri(uri);
+        for (k, v) in headers {
+            request = request.header(*k, *v);
+        }
+        let request = request.body(axum::body::Body::empty()).expect("a request");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let response = runtime
+            .block_on(router.oneshot(request))
+            .expect("an answer");
+        (response.status().as_u16(), response.headers().clone())
+    }
+
+    /// A hashed build folder, as tools/web_views.sh names one.
+    const BUILD: &str = "webgpu-3f2a9c41d0e7";
+
+    /// A car picker with only this page's own car (61), and no other domain.
+    fn no_cars() -> (SharedCars, Arc<Others>) {
+        (
+            Arc::new(Mutex::new(cars::Cars::new(61, &[]))),
+            Arc::new(Others::new()),
+        )
+    }
+
+    #[test]
+    fn domains_are_the_watched_ones_and_default_to_none() {
+        assert!(Options::parse(&args(&[])).unwrap().domains.is_empty());
+        let o = Options::parse(&args(&["--domains", "42,61-62"])).unwrap();
+        assert_eq!(o.domains, vec![42, 61, 62]);
+        assert!(Options::parse(&args(&["--domains", ""]))
+            .unwrap()
+            .domains
+            .is_empty());
+        // A test domain is never joined as another car's (only as the page's own).
+        assert!(Options::parse(&args(&["--domains", "140"])).is_err());
+    }
+
+    #[test]
+    fn writes_are_only_for_the_pages_own_car() {
+        assert_eq!(other_car_write(Some("do=go"), 61), None);
+        assert_eq!(other_car_write(Some("do=go&car=61"), 61), None);
+        let why = other_car_write(Some("do=go&car=42"), 61).expect("refused");
+        assert!(
+            why.contains("watch only") && why.contains("domain 61"),
+            "{why}"
+        );
+        assert!(other_car_write(Some("slot=gps&part=world&car=62"), 61).is_some());
+        assert!(other_car_write(Some("car=61@x"), 61).is_some());
+        assert!(other_car_write(Some("car=nonsense"), 61).is_some());
+    }
+
+    #[test]
+    fn a_snapshot_is_the_cars_asked_for() {
+        let own: Latest = Arc::new(RwLock::new(Arc::new("{\"rows\":[]}".to_owned())));
+        let cars: SharedCars = Arc::new(Mutex::new(cars::Cars::new(61, &[62])));
+        let other = OtherCar {
+            latest: Arc::new(RwLock::new(Arc::new("{}".to_owned()))),
+            door: None,
+            wanted: Wanted::default(),
+        };
+        let others: Others = [(62, other.clone())].into_iter().collect();
+        assert_eq!(
+            snapshot_for(None, &own, &cars, &others),
+            (200, "{\"rows\":[]}".into())
+        );
+        assert_eq!(
+            snapshot_for(Some("car=61"), &own, &cars, &others).1,
+            "{\"rows\":[]}"
+        );
+        // Another car's: asked for (so its watch starts), and "waiting" until its first.
+        let (code, json) = snapshot_for(Some("car=62"), &own, &cars, &others);
+        assert_eq!(code, 200);
+        assert!(json.contains("waiting"), "{json}");
+        assert!(other.wanted.lock().unwrap().is_some(), "asked for");
+        *other.latest.write().unwrap() = Arc::new("{\"rows\":[1]}".to_owned());
+        assert_eq!(
+            snapshot_for(Some("car=62"), &own, &cars, &others).1,
+            "{\"rows\":[1]}"
+        );
+        // A domain not joined, or not a car.
+        assert_eq!(snapshot_for(Some("car=63"), &own, &cars, &others).0, 404);
+        assert_eq!(snapshot_for(Some("car=x"), &own, &cars, &others).0, 404);
+    }
+
+    #[test]
+    fn a_cars_socket_needs_a_joined_domain_and_its_own_page() {
+        let dir = views_dir("car-socket");
+        let on = ViewsServe {
+            dir,
+            assets: None,
+            maps: None,
+            door: views::Views::new().door(),
+        };
+        let (cars, others) = no_cars();
+        let router = views_routes(Some(on), Arc::new(AtomicBool::new(false)), cars, others);
+        let upgrade = |origin: &'static str| {
+            [
+                ("host", "127.0.0.1:8780"),
+                ("origin", origin),
+                ("connection", "upgrade"),
+                ("upgrade", "websocket"),
+                ("sec-websocket-version", "13"),
+                ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ=="),
+            ]
+        };
+        let page = "http://127.0.0.1:8780";
+        assert_eq!(ask(router.clone(), "/ws/car/62", &upgrade(page)).0, 404);
+        assert_eq!(ask(router.clone(), "/ws/car/61@x", &upgrade(page)).0, 404);
+        assert_eq!(
+            ask(
+                router.clone(),
+                "/ws/car/61",
+                &upgrade("http://evil.example")
+            )
+            .0,
+            403
+        );
+        // Its own car: the door is there (only a real connection can upgrade).
+        assert_ne!(ask(router, "/ws/car/61", &upgrade(page)).0, 404);
+    }
+
+    #[test]
+    fn views_an_unknown_message_is_ignored_and_at_most_10_a_second() {
+        let mut asking = Asking::default();
+        let t0 = Instant::now();
+        assert_eq!(asking.take("hello", t0), None);
+        assert_eq!(asking.take(r#"{"t":"drive","speed":5}"#, t0), None);
+        assert_eq!(
+            asking.take(r#"{"t":"attach"}"#, t0),
+            Some(views_wire::Ask::Attach)
+        );
+        assert_eq!(
+            asking.take(r#"{"t":"cameras","list":["front_left","../x"]}"#, t0),
+            Some(views_wire::Ask::Cameras {
+                list: vec!["front_left".into()]
+            })
+        );
+        assert_eq!(asking.cameras, vec!["front_left".to_owned()]);
+        // 4 so far this second: 6 more taken, then none until the next second.
+        for _ in 0..6 {
+            assert!(asking.take(r#"{"t":"detach"}"#, t0).is_some());
+        }
+        assert_eq!(asking.take(r#"{"t":"detach"}"#, t0), None, "the 11th");
+        assert!(asking
+            .take(r#"{"t":"detach"}"#, t0 + std::time::Duration::from_secs(1))
+            .is_some());
+    }
+
+    #[test]
+    fn views_are_off_without_the_switch() {
+        let o = Options::parse(&args(&[])).expect("ok");
+        assert!(o.views.is_none() && o.views_assets.is_none());
+        let stop = Arc::new(AtomicBool::new(false));
+        let (cars, others) = no_cars();
+        let off = views_routes(None, Arc::clone(&stop), cars, others);
+        assert_eq!(ask(off.clone(), "/views/", &[]).0, 404);
+        assert_eq!(ask(off.clone(), "/ws/views", &[]).0, 404);
+        assert_eq!(ask(off, "/ws/car/61", &[]).0, 404);
+        let o = Options::parse(&args(&["--views", "dist", "--views-assets", "maps/campus"]))
+            .expect("ok");
+        assert_eq!(o.views, Some(PathBuf::from("dist")));
+        assert_eq!(o.views_assets, Some(PathBuf::from("maps/campus")));
+        assert!(start_views(
+            std::path::Path::new("/no/such/dist"),
+            None,
+            None,
+            &stop,
+            &no_cars().0
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn views_are_served_gzipped_and_cached() {
+        let dir = views_dir("serve");
+        let stop = Arc::new(AtomicBool::new(false));
+        let on = ViewsServe {
+            dir: dir.clone(),
+            assets: Some(dir.join("assets-src")),
+            maps: None,
+            door: views::Views::new().door(),
+        };
+        let (cars, others) = no_cars();
+        let router = views_routes(Some(on), stop, cars, others);
+        let (code, headers) = ask(router.clone(), "/views/", &[("accept-encoding", "gzip")]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["cache-control"], VIEWS_CACHE);
+        let (code, headers) = ask(router.clone(), "/views/manifest.json", &[]);
+        assert_eq!(
+            (code, headers["cache-control"].to_str().ok()),
+            (200, Some(VIEWS_CACHE))
+        );
+        // A build's file: the .br made on the laptop when the browser takes it, else the
+        // .gz, else plain; kept for good; never compressed here.
+        let wasm = format!("/views/{BUILD}/aav_web_views_bg.wasm");
+        let (code, headers) = ask(router.clone(), &wasm, &[("accept-encoding", "gzip, br")]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["content-encoding"], "br");
+        assert_eq!(headers["content-type"], "application/wasm");
+        assert_eq!(headers["cache-control"], BUILD_CACHE);
+        let (_, headers) = ask(router.clone(), &wasm, &[("accept-encoding", "gzip")]);
+        assert_eq!(headers["content-encoding"], "gzip");
+        let (code, headers) = ask(router.clone(), &wasm, &[]);
+        assert_eq!(code, 200);
+        assert!(headers.get("content-encoding").is_none());
+        let (code, headers) = ask(
+            router.clone(),
+            "/views/assets/chunks.yaml",
+            &[("accept-encoding", "gzip")],
+        );
+        assert_eq!(code, 200);
+        assert_eq!(headers["cache-control"], ASSETS_CACHE);
+        assert_eq!(headers["content-encoding"], "gzip");
+        assert_eq!(ask(router.clone(), "/views/assets/nothing.pgm", &[]).0, 404);
+        // A mesh's .gz is sent as it is (its length known), not gzipped again.
+        let (code, headers) = ask(
+            router.clone(),
+            "/views/assets/meshes/road.obj",
+            &[("accept-encoding", "gzip")],
+        );
+        assert_eq!(code, 200);
+        assert_eq!(headers["content-encoding"], "gzip");
+        assert_eq!(headers["content-length"], "18");
+        // The sizes for the loading screen: the .gz's when there is one.
+        let (code, headers) = ask(router, "/views/assets/sizes.json", &[]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["cache-control"], VIEWS_CACHE);
+        let sizes = asset_sizes(&dir.join("assets-src"));
+        assert_eq!(sizes["files"]["meshes/road.obj"], 18);
+        assert_eq!(sizes["files"]["chunks.yaml"], 900);
+        assert_eq!(sizes["packed"], 1);
+        assert!(sizes["files"].get("meshes/road.obj.gz").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn maps_are_served_precompressed_and_cached_by_rev() {
+        let dir = views_dir("maps");
+        let maps_dir = dir.join("maps");
+        let chunks = maps_dir.join("campus/chunks/scene");
+        std::fs::create_dir_all(&chunks).expect("a folder");
+        std::fs::write(
+            maps_dir.join("campus/chunks/chunks.yaml"),
+            "version: 3\norigin: [0, 0]\nsize: 64\nlayers: {scene: 2}\n",
+        )
+        .expect("written");
+        std::fs::write(chunks.join("0_0.bin"), b"AAVS plain").expect("written");
+        std::fs::write(chunks.join("0_0.bin.br"), b"brotli").expect("written");
+        std::fs::write(chunks.join("0_0.bin.gz"), b"gzip").expect("written");
+        std::fs::write(chunks.join("1_0.bin"), b"AAVS alone").expect("written");
+        std::fs::write(dir.join("secret.txt"), b"not a map").expect("written");
+        let maps = maps::Maps::open(&maps_dir).expect("maps");
+        let rev = maps.list()[0].rev.clone();
+        let on = ViewsServe {
+            dir: dir.clone(),
+            assets: None,
+            maps: Some(maps),
+            door: views::Views::new().door(),
+        };
+        let (cars, others) = no_cars();
+        let router = views_routes(Some(on), Arc::new(AtomicBool::new(false)), cars, others);
+        let (code, headers) = ask(router.clone(), "/api/maps", &[]);
+        assert_eq!(
+            (code, headers["cache-control"].to_str().ok()),
+            (200, Some(maps::NO_CACHE))
+        );
+        // The .br when the browser takes it, with its rev: kept for good.
+        let chunk = format!("/maps/campus/chunks/scene/0_0.bin?rev={rev}");
+        let (code, headers) = ask(router.clone(), &chunk, &[("accept-encoding", "gzip, br")]);
+        assert_eq!(code, 200);
+        assert_eq!(headers["content-encoding"], "br");
+        assert_eq!(headers["cache-control"], maps::IMMUTABLE);
+        let (_, headers) = ask(router.clone(), &chunk, &[("accept-encoding", "gzip")]);
+        assert_eq!(headers["content-encoding"], "gzip");
+        // No .br or .gz beside it: sent plain, never compressed here.
+        let (code, headers) = ask(
+            router.clone(),
+            "/maps/campus/chunks/scene/1_0.bin?rev=1-2",
+            &[("accept-encoding", "gzip, br")],
+        );
+        assert_eq!(code, 200);
+        assert!(headers.get("content-encoding").is_none());
+        assert_eq!(headers["content-length"], "10");
+        // Without a rev: asked again each time.
+        let (_, headers) = ask(router.clone(), "/maps/campus/chunks/chunks.yaml", &[]);
+        assert_eq!(headers["cache-control"], maps::NO_CACHE);
+        // Nothing outside DIR, nor a chunk that isn't there.
+        for outside in [
+            "/maps/../secret.txt",
+            "/maps/%2e%2e/secret.txt",
+            "/maps/campus/../../secret.txt",
+        ] {
+            assert_ne!(ask(router.clone(), outside, &[]).0, 200, "{outside}");
+        }
+        assert_eq!(
+            ask(router.clone(), "/maps/campus/chunks/scene/9_9.bin", &[]).0,
+            404
+        );
+        // --maps without --views is refused.
+        assert!(Options::parse(&args(&["--maps", "maps"])).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_the_hashed_build_folders_are_kept_for_good() {
+        assert_eq!(views_cache("/"), VIEWS_CACHE);
+        assert_eq!(views_cache("/index.html"), VIEWS_CACHE);
+        assert_eq!(views_cache("/manifest.json"), VIEWS_CACHE);
+        assert_eq!(
+            views_cache(&format!("/{BUILD}/aav_web_views.js")),
+            BUILD_CACHE
+        );
+        assert_eq!(
+            views_cache("/webgl2-9c1d77ab2f30/aav_web_views_bg.wasm"),
+            BUILD_CACHE
+        );
+        for not_hashed in [
+            "/webgpu/aav_web_views.js",
+            "/webgpu-3f2a9c41d0e/x.js",
+            "/webgpu-3f2a9c41d0eZ/x.js",
+            "/other-3f2a9c41d0e7/x.js",
+            "/webgpu-3f2a9c41d0e7",
+            "/assets/chunks.yaml",
+        ] {
+            assert_eq!(views_cache(not_hashed), VIEWS_CACHE, "{not_hashed}");
+        }
+    }
+
+    #[test]
+    fn https_comes_with_both_files_on_its_own_port() {
+        let o = Options::parse(&args(&[])).expect("ok");
+        assert!(o.tls.is_none() && o.hosts.is_empty());
+        assert_eq!(o.tls_port, 8781);
+        let o = Options::parse(&args(&[
+            "--tls-cert",
+            "a.pem",
+            "--tls-key",
+            "a-key.pem",
+            "--host",
+            "AAV-Orin",
+        ]))
+        .expect("ok");
+        assert_eq!(
+            o.tls,
+            Some((PathBuf::from("a.pem"), PathBuf::from("a-key.pem")))
+        );
+        assert_eq!(o.hosts, ["aav-orin"]);
+        assert!(Options::parse(&args(&["--tls-cert", "a.pem"])).is_err());
+        assert!(Options::parse(&args(&["--tls-key", "a-key.pem"])).is_err());
+        assert!(Options::parse(&args(&[
+            "--tls-cert",
+            "a",
+            "--tls-key",
+            "b",
+            "--tls-port",
+            "8780"
+        ]))
+        .is_err());
+    }
+
+    #[test]
+    fn only_our_own_names_and_addresses_are_answered() {
+        let hosts = Hosts::new("bens-mac.local", &["aav-orin".to_owned()]);
+        for ok in [
+            "localhost",
+            "localhost:8780",
+            "127.0.0.1:8780",
+            "[::1]:8781",
+            "192.168.1.20:8780",
+            "aav-orin:8781",
+            "AAV-ORIN",
+            "bens-mac:8780",
+            "bens-mac.local:8780",
+        ] {
+            assert!(hosts.allows(ok), "{ok}");
+        }
+        for refused in [
+            "evil.example",
+            "evil.example:8780",
+            "aav-orin.evil.example",
+            "",
+        ] {
+            assert!(!hosts.allows(refused), "{refused}");
+        }
+        // The whole server: a request for another name is refused before any route.
+        let app = axum::Router::new()
+            .route("/", axum::routing::get(|| async { "page" }))
+            .layer(axum::middleware::from_fn(move |request, next| {
+                check_host(hosts.clone(), request, next)
+            }));
+        assert_eq!(ask(app.clone(), "/", &[("host", "127.0.0.1:8780")]).0, 200);
+        assert_eq!(ask(app.clone(), "/", &[("host", "evil.example")]).0, 421);
+        assert_eq!(ask(app.clone(), "/", &[]).0, 421, "no Host at all");
+        // HTTP/2 names the host in the address, not in a Host header.
+        assert_eq!(ask(app, "https://aav-orin:8781/", &[]).0, 200);
+    }
+
+    #[test]
+    fn a_tls_listener_answers() {
+        // A certificate made here for the test only (rcgen's is not a dependency: a fixed
+        // throwaway pair would be a key in git). Skipped without openssl.
+        let dir = std::env::temp_dir().join(format!("aav-web-tls-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
+        let made = std::process::Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+            ])
+            .args(["-nodes", "-days", "1", "-subj", "/CN=localhost", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&cert)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !made {
+            eprintln!("no openssl here: the TLS listener is checked by tools/web_views_check.py");
+            return;
+        }
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let stop = Arc::new(AtomicBool::new(false));
+        let app = axum::Router::new().route("/", axum::routing::get(|| async { "page" }));
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let addr = probe.local_addr().expect("its address");
+        drop(probe);
+        runtime.block_on(async {
+            let task = serve_tls(
+                Tls {
+                    addr,
+                    cert: cert.clone(),
+                    key: key.clone(),
+                },
+                app,
+                Arc::clone(&stop),
+            )
+            .await
+            .expect("listening");
+            // A TLS handshake starts with the server's answer to a ClientHello: here,
+            // that the port speaks TLS (a plain HTTP request gets no HTTP answer).
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            let mut s = tokio::net::TcpStream::connect(addr)
+                .await
+                .expect("connects");
+            s.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                .await
+                .expect("sent");
+            let mut got = Vec::new();
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_secs(2), s.read_to_end(&mut got))
+                    .await;
+            assert!(
+                !got.starts_with(b"HTTP/"),
+                "plain HTTP answered on the TLS port"
+            );
+            stop.store(true, Ordering::SeqCst);
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(5), task).await;
+        });
+        // A key that isn't there: a clear error, not a panic.
+        let missing = runtime.block_on(serve_tls(
+            Tls {
+                addr,
+                cert: dir.join("none.pem"),
+                key,
+            },
+            axum::Router::new(),
+            stop,
+        ));
+        assert!(missing.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_views_socket_refuses_another_sites_page() {
+        let host = Some("127.0.0.1:8780");
+        assert!(ws_origin_ok(host, Some("http://127.0.0.1:8780")));
+        assert!(ws_origin_ok(host, Some("https://127.0.0.1:8780")));
+        assert!(!ws_origin_ok(host, Some("http://evil.example")));
+        assert!(!ws_origin_ok(host, None), "a browser always sends one");
+        assert!(!ws_origin_ok(None, Some("http://127.0.0.1:8780")));
+        let dir = views_dir("origin");
+        let on = ViewsServe {
+            dir: dir.clone(),
+            assets: None,
+            maps: None,
+            door: views::Views::new().door(),
+        };
+        let (cars, others) = no_cars();
+        let router = views_routes(Some(on), Arc::new(AtomicBool::new(false)), cars, others);
+        let upgrade = [
+            ("host", "127.0.0.1:8780"),
+            ("connection", "upgrade"),
+            ("upgrade", "websocket"),
+            ("sec-websocket-version", "13"),
+            ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ=="),
+        ];
+        let mut evil = upgrade.to_vec();
+        evil.push(("origin", "http://evil.example"));
+        assert_eq!(ask(router.clone(), "/ws/car/61", &evil).0, 403);
+        // /ws/views went in step 4: every socket names its car.
+        assert_eq!(ask(router, "/ws/views", &upgrade).0, 404);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_views_node_never_writes_to_ros() {
+        let node = include_str!("views_ros.rs");
+        for writes in [
+            "create_publisher",
+            "create_client",
+            "create_service",
+            "create_action",
+        ] {
+            assert!(!node.contains(writes), "views_ros.rs has {writes}");
+        }
+        // The six selected topics and the pose (its own, with the picker's heard time); while
+        // attached the voxels, the lidar and a camera (raw or preview). The info pages' are
+        // feed-ros's, which only subscribes too.
+        assert_eq!(node.matches("create_subscription(").count(), 11);
+    }
+
+    #[test]
+    fn the_other_cars_domains_never_write_to_ros() {
+        // cars_ros.rs's own code, before its ROS test (whose talker publishes a pose).
+        let file = include_str!("cars_ros.rs");
+        let code = file.split("#[cfg(test)]").next().unwrap_or(file);
+        for writes in [
+            "create_publisher",
+            "create_client",
+            "create_service",
+            "create_action",
+            "listen_and_drive",
+            "RosSource::listen(",
+            "Context::new",
+            "executor.create_node(",
+        ] {
+            assert!(!code.contains(writes), "cars_ros.rs has {writes}");
+        }
+        // Every context and node from the plan (world-ros), the listener watch only.
+        assert!(code.contains("world_ros::open_context(&plan)"));
+        assert!(code.contains("world_ros::plan_node(&executor, &plan, CARS_NODE)"));
+        assert!(code.contains("RosSource::watch_only("));
+    }
+
+    #[test]
+    fn the_page_has_a_views_tab_as_an_iframe() {
+        let page = page();
+        assert!(page.contains("data-tab=\"views\""));
+        assert!(page.contains("<iframe") && page.contains("/views/"));
     }
 }

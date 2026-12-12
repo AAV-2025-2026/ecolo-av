@@ -10,6 +10,7 @@ const CIRCLE_STEPS: u32 = 48;
 
 /// The frame a message's points are in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Frame {
     Map,
     Odom,
@@ -112,6 +113,7 @@ pub struct MarkerParts<'a> {
 
 /// A marker as a line on the ground.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Outline {
     pub frame: Frame,
     /// The line, in `frame`. A closed shape ends where it starts.

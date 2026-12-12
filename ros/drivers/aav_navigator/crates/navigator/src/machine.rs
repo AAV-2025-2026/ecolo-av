@@ -385,9 +385,11 @@ impl Navigator {
                 let poses = match &asked.rejoin {
                     Some(r) => {
                         let joined = line::join(&r.lead, &poses);
-                        if line::detour(&joined, r) > self.settings.rejoin_max_detour {
-                            // Keeping the line costs a loop: keep the old path, and
-                            // plan from the car at once.
+                        if line::detour(&joined, r) > self.settings.rejoin_max_detour
+                            || line::backs_up(&poses, r)
+                        {
+                            // Keeping the line costs a loop, or a cusp just ahead of
+                            // the car: keep the old path, and plan from the car at once.
                             a.rejoin_refused = true;
                             a.last_plan = None;
                             return Vec::new();

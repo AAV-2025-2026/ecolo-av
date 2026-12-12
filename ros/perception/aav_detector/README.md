@@ -12,7 +12,7 @@ fall back after being tested enough times"; git tag `save/python-fallbacks-1`):
 | `camera_obstacles` | puts each box on the road as points, for the local costmap | no |
 
 It began as the 2024-25 team's `yolo_ros2` (see `PROVENANCE.md`). The model comparison
-is in `docs/model-comparison.md`. Its Rust twin, a challenger, is `aav_detector_rs`
+is in `docs/model-comparison.md`. Its Rust twin, which runs where it is built and has its model, is `aav_detector_rs`
 (`detector_impl:=rust`: the ONNX through ONNX Runtime, [docs/onnx.md](../../../docs/onnx.md)).
 
 ## Interface

@@ -30,6 +30,12 @@ by NDT (`ndt-core`), our global costmap (`aav_costmap` `chunked.rs`) and the dev
 | `cut(grid, WholeMap, detail)` | a whole map cut into chunks, each cell the worst under it |
 | `files::read_map`, `write_chunks`, `read_chunk`, `read_grid` | a map server's `.yaml` + `.pgm` in; `<out>/chunks.yaml`, `fine/i_j.pgm`, `coarse/i_j.pgm` out (trinary colours, any viewer shows them), and back |
 | `chunk-map <map.yaml> <out> [size]` (a binary) | the same from the command line: the campus, 625 chunks a detail, 1.5 s |
+| `scene::SceneChunk` (`to_bytes`, `from_bytes`, `triangles`), `Part`, `Material` | RavenTiles' `scene` layer: one chunk of the world's meshes as bytes and back (`docs/map-tiles.md`); no files, so the browser reads it |
+
+| Feature | Holds |
+|---|---|
+| `parallel` (the default) | `Store::update` loads chunks with `rayon` |
+| none (`default-features = false`) | the same, one at a time: the browser's build (wasm32, no threads) |
 
 ## Testing
 

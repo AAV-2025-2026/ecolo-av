@@ -8,7 +8,8 @@ hands the outputs to sim_adapter's actuator model (esp32:=true), as the wires do
 
   legacy_uart_bridge ──TCP, 13-byte frames──> sim_esp32 ──> sim_adapter ──> Ravensim
 
-Listens     TCP 127.0.0.1:port, one connection at a time: the bridge's bytes
+Listens     TCP 127.0.0.1:port, one connection at a time, the newest winning
+                              (esp32_link): the bridge's bytes
 Publishes   vehicle/sim/esp32_outputs  aav_interfaces/SpineOutputs, 50 Hz: the
                               throttle (DAC / 700), brake (the Jrk's travel), direction
                               and steering target the firmware drives now
@@ -22,11 +23,10 @@ Parameters  port (47000), max_steering_angle (rad), steering_sign: the bridge's,
             back the angle it meant; status_port (8766).
 """
 
-import socket
-
 from aav_interfaces.msg import SpineOutputs
 from aav_sim_models import esp32_page
 from aav_sim_models.esp32_firmware import Esp32Firmware
+from aav_sim_models.esp32_link import BridgeLink
 from aav_sim_models.relay import run
 from rclpy.node import Node
 
@@ -39,12 +39,8 @@ class SimEsp32(Node):
         self.firmware = Esp32Firmware(
             self.declare_parameter('max_steering_angle', 0.5).value,
             self.declare_parameter('steering_sign', -1.0).value)
-        self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.server.bind(('127.0.0.1', port))
-        self.server.listen(1)
-        self.server.setblocking(False)
-        self.client = None
+        log = self.get_logger()
+        self.link = BridgeLink(port, say=log.info, warn=log.warning)
         self.pub = self.create_publisher(SpineOutputs, 'vehicle/sim/esp32_outputs', 10)
         self.create_timer(0.01, self.read)
         self.create_timer(0.02, self.publish)
@@ -64,27 +60,10 @@ class SimEsp32(Node):
                 'rx': f.last_rx}
 
     def read(self):
-        if self.client is None:
-            try:
-                self.client, _ = self.server.accept()
-                self.client.setblocking(False)
-                self.get_logger().info('legacy_uart_bridge connected')
-            except BlockingIOError:
-                return
-        try:
-            data = self.client.recv(4096)
-        except BlockingIOError:
-            return
-        except OSError:
-            data = b''
-        if not data:
-            # The bridge went away. Like the C++, keep the last outputs: no timeout.
-            self.get_logger().warning('legacy_uart_bridge disconnected; the outputs stay '
-                                      'as they were (the C++ has no command timeout)')
-            self.client.close()
-            self.client = None
-            return
-        self.firmware.feed(data)
+        # The bridge gone: like the C++, the last outputs stay (no timeout).
+        data = self.link.poll()
+        if data:
+            self.firmware.feed(data)
 
     def publish(self):
         out = self.firmware.outputs()
@@ -95,9 +74,7 @@ class SimEsp32(Node):
         self.pub.publish(msg)
 
     def destroy_node(self):
-        for s in (self.client, self.server):
-            if s is not None:
-                s.close()
+        self.link.close()
         super().destroy_node()
 
 

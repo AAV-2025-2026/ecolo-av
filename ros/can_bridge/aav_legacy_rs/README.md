@@ -51,7 +51,7 @@ The same as the Python's (`aav_legacy`'s README): every topic, QoS, parameter an
 
 - **The same answers as the Python, exactly**: `tests/vectors.rs` reads `vectors.json`,
   which `gen_vectors.py` writes by running the Python modules: every frame byte for byte
-  (versions 1, 2, 3, 4; open and pi; the calibration on stands; version 4's wheel speed fresh, stale and never heard), every pedal (the pi loop on
+  (versions 1, 2, 3, 4; open and pi; forward and backwards; the calibration on stands; version 4's wheel speed fresh, stale and never heard), every pedal (the pi loop on
   the ground and on stands), every uplink
   field, every word of the calibration line. Change one, change both, then
   `pixi run python ros/can_bridge/aav_legacy_rs/gen_vectors.py`.

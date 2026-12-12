@@ -146,7 +146,7 @@ The plan: [wrap-up](docs/wrap-up.md#6-the-order) and [Proving it](docs/proving-i
 | 313 | Rung 7: the prediction's doubt is loose; a 1 s WAIT beside a walker; the dev window draws the circle | 🟡 |
 | 315 | The proving ground: traffic moving when no test runs; a cyclist | 🟡 |
 | 23 | The nightly sim job: drop `continue-on-error` after green nights | 👀 |
-| — | `pixi run replay <bag>`: a recorded drive into `replay.launch.py` in one command (today two: [try the car](docs/try-the-car.md#9-recording-and-the-work-at-home)) | ⬜ |
+| — | `pixi run replay <bag>`: a recorded drive into `replay.launch.py` in one command (today two: [try the car](docs/try-the-car.md#recording-and-the-work-at-home)) | ⬜ |
 
 ## 3. Position and maps
 
@@ -203,6 +203,11 @@ Pages: [hud](docs/hud.md), [car screens](docs/car-screens.md), [web screens](doc
 | 289 | The web pages: not the default yet (needs rung 1 on it); steps 5-6 | 🟡 steps 1-4 |
 | 311 | The website: the official raven (University Communications, D2); steps 3, 5, 6 | 🟡 |
 | 276 | The navigation view: the stop zone's box and local costmap seen live; Linux | 🟡 |
+| 326 | Every debug screen in the browser (WebGPU, WebGL2 fallback), a car picker on every screen (the real car first), chunks streamed in ([design](docs/designs/2026-12-05_screens-in-the-browser.md), reviewed and re-audited). Step 0 measured; step 1 built 5 Dec (two builds, the loader, HTTPS, `pixi run tls`, `web-views-check`); step 2 (the car picker), step 3 (the chunk streamer) and step 4 (attach: the lidar, the cameras, the info pages' rows) built 5 Dec; left: Safari and the Orin by hand, steps 5-10 | 🔧 steps 1-4 of 10 built |
+| 328 | A **Tests** tab on the Orin's page: the test ladder's results, read only; then Run, on a laptop's simulator only (the 5 Dec design's TESTS, DQ8) | ⬜ next |
+| 329 | The **HUD's new face**, to match the map (Ben, 10 Dec): speed; DRIVING or SLOWING and why; the trajectory line blue, orange when the car reacts to something; E-STOP. Light by default, dark as an option | ⬜ the look is decided |
+| 330 | The web page's **MAP** in the bright campus style too; a dark option for the map | ⬜ |
+| 331 | **The 3D world: switch between "Real" and "Map style"** (Ben, 10 Dec), for the January or April presentation: flat bright colours, black outlines, the blue line, the orange capsules. The cars' own cameras always stay realistic. First a test picture of a few buildings | ⬜ later |
 | 323 | Tint the 3D ground by cost in the developer window | ⬜ |
 | 114 | The developer window on a slower laptop | ⬜ |
 | 197 | Rerun (`view-bag`): Ben keeps or drops | 🔧 |
@@ -213,6 +218,7 @@ Pages: [hud](docs/hud.md), [car screens](docs/car-screens.md), [web screens](doc
 | # | What | Status |
 |---|---|---|
 | 300 | The spine's test mode can't start while the Pi's frames stream: the team's choice | ⬜ |
+| 327 | ESP32 timing diagrams: each control loop's period and missed deadlines, with and without a page watching its WiFi debug stream (Ben, 5 Dec) | ⬜ |
 | 176 | The last spine-core API items (a reviewed safety change) | 🔧 |
 | 0b | The spine's state machine follow-up (Arsh) | ⬜ |
 | 265 | Python left: `lane_pose`, `street_router`, the battery and radar drivers, `legacy_uart_bridge`, `rc_driver`, `camera_stream`, voxels | 🔧 |
@@ -244,7 +250,7 @@ The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car 
 | 37c, 25, 156 | Cameras on the Orin and the Pi, their calibration and the lidar's (C3, C4 freezes, T6.6, T6.7) | ⬜ |
 | — | GPS: its driver on the car's ROS (C1, T6.4); `ekf_global` tuned for it (N7, Q18); IMU Allan variance (T6.5) | ⬜ |
 | — | The GPS receiver (ZED-F9R) to 5 Hz: the contract expects 4.5 Hz, the car gives ~1 Hz; the Orin page's Nodes tab shows it amber until then (Ben, 3 Dec) | ⬜ hardware lead |
-| — | A parked GPS report: fix rate, status, spread over 2 min, one verdict (today `ros2 topic echo`: [try the car](docs/try-the-car.md#11-when-the-gps-or-the-lidar-isnt-working)) | ⬜ |
+| — | A parked GPS report: fix rate, status, spread over 2 min, one verdict (today `ros2 topic echo`: [try the car](docs/try-the-car.md#when-the-gps-or-the-lidar-isnt-working)) | ⬜ |
 | 218 | Kerbs on the car: record by a real 0.15 m kerb, then `kerbs:=true`; 120 the campus map against a drive | ⬜ |
 | 299 | What each stop cuts; the brake on power loss; the e-stop input (B3, B4, Q3, Q6) | ⬜ hardware lead |
 | — | CAN: U7 fitted, the actuators' wire counts, the rotors ([CAN plan](docs/can-plan.md#still-to-confirm-from-the-pdf), B7) | ⬜ hardware lead |

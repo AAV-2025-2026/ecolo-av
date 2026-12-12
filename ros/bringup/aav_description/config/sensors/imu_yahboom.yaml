@@ -1,0 +1,30 @@
+# The Yahboom 10-axis IMU's noise (aav_imu_yahboom): a sensor model file.
+#
+# docs/designs/2026-12-06_physics-and-sensor-parts.md, sections 5 and 6. Read by
+# aav_description car_file.py sensor_params() when a virtual car's imu component names
+# `model: imu_yahboom` and the run says sensor_noise:=measured. Ravensim (sim-core
+# sensors/imu.rs) adds it; sim_imu's covariances come from it too (model_file).
+#
+# EVERY NUMBER HERE IS A GUESS until step 0's stand recording (10 minutes still on the
+# stand, `pixi run allan <bag>`, docs/car-day.md). Each is tagged GUESS with where it came
+# from, the way vehicle.yaml tags its unmeasured values. Step 0 replaces this file and
+# names its bag in `source:`.
+#
+# Units: densities, as a datasheet or an Allan deviation gives them. A reading's spread is
+# white / sqrt(dt): at 200 Hz, gyro_white 0.0003 is 0.0042 rad/s a reading.
+
+kind: imu
+source: GUESS                # step 0: "10 min on the stand, <date>, bag <name>"
+
+gyro_white: 0.0003           # rad/s/sqrt(Hz). GUESS: a hobby MEMS gyro's datasheet
+                             # (about 0.01 deg/s/sqrt(Hz) = 0.000175), not quite doubled
+gyro_bias_walk: 0.00002      # rad/s^2/sqrt(Hz). GUESS: Kalibr's usual figure for a
+                             # MEMS IMU of this class
+gyro_bias_start: 0.002       # rad/s, 1 sigma, drawn once a run. GUESS: what is left after
+                             # the driver's start-up still calibration (0.1 deg/s)
+gyro_bias_gm: {sigma: 0.0, tau: 0.0}    # rad/s, s: off (for URDF imports, step 6)
+
+accel_white: 0.003           # m/s^2/sqrt(Hz). GUESS: about 300 ug/sqrt(Hz), a datasheet's
+accel_bias_walk: 0.0003      # m/s^3/sqrt(Hz). GUESS: Kalibr's usual figure, doubled
+accel_bias_start: 0.05       # m/s^2, 1 sigma, drawn once a run. GUESS: 5 mg of offset
+accel_bias_gm: {sigma: 0.0, tau: 0.0}   # m/s^2, s: off

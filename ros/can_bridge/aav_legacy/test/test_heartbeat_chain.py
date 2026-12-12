@@ -160,14 +160,22 @@ def test_the_counter_comes_from_the_mux_and_the_bridge_only_relays_it(run):
         run.spin(0.25, drive=True)
     assert run.state.startswith('OPEN'), run.state
     run.heartbeats.clear()
-    driving = run.spin(2.0, drive=True)
-    assert len(driving) > 60                # ~50 frames a second
-    assert changes(driving) > 40            # it moves while the mux passes commands on
+    # What it proves: while the mux passes commands on, the counter in the frames moves
+    # (most frames carry a new one), and every counter is one the mux sent. Counted over
+    # 100 frames, not over a fixed 2 s: under load a frame or a heartbeat comes late, and
+    # 2 s once held 39 changes where it wanted more than 40 (5 Dec). A frozen counter
+    # still gives 0 changes, and one the bridge made up still fails the subset check.
+    driving, began = [], time.monotonic()
+    while len(driving) < 100 and time.monotonic() - began < 10.0:
+        driving += run.spin(0.25, drive=True)
+    took = time.monotonic() - began
+    assert len(driving) >= 100, f'{len(driving)} frames in {took:.1f} s'
+    assert len(driving) / took > 15         # ~50 frames a second; it keeps sending
+    assert changes(driving) > 0.4 * len(driving), f'{changes(driving)} of {len(driving)}'
     assert all(f.armed and not f.estop for f in driving[5:])
     # Every counter in a frame is one the mux sent: the bridge makes none up.
     sent = set(run.heartbeats)
     assert {f.counter for f in driving[5:]} <= sent
-    assert len(sent) > 60
 
     # Ego stops: the bridge keeps sending, stops now, and the counter stays put.
     run.spin(0.5)

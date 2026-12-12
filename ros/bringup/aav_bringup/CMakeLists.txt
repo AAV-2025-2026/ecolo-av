@@ -22,11 +22,20 @@ if(BUILD_TESTING)
   # Nav2's settings with and without reversing, as navigation.launch.py writes them.
   ament_add_pytest_test(test_navigation_launch test/test_navigation_launch.py
     APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
+  # The car file (the digital twin, step 2): the default car files start today's nodes.
+  ament_add_pytest_test(test_car_file_launch test/test_car_file_launch.py
+    APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
   # A launch value reaches the Rust node (namespace '/'): ego's max_speed, the legacy
   # bridge's port and frame, the output mux's target, read back from the running processes.
   ament_add_pytest_test(test_rust_overrides test/test_rust_overrides.py
     APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX}
     TIMEOUT 180)
+  # The parts keeper in a running virtual car (the digital twin, step 3): a GPS swap
+  # pauses the car and lets it go on; a late announcement fails the slot, latching nothing.
+  # Here, not in aav_parts: aav_bringup depends on aav_parts, so the reverse would loop.
+  ament_add_pytest_test(test_parts_keeper test/test_parts_keeper.py
+    APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX}
+    TIMEOUT 600)
 endif()
 
 ament_package()

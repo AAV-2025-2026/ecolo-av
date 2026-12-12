@@ -143,6 +143,7 @@ fn full_folder(name: &str) -> PathBuf {
             lanes: Some((&text, Origin::default())),
             stops: Some(&stops),
             objects: Some(&objects),
+            scene: None,
             road_graph: Some(relative_road_graph(&tiles, &osm)),
             datum: Some([45.386, -75.696]),
         },
@@ -160,7 +161,7 @@ fn every_layer_round_trips() {
     let tiles_dir = full_folder("round");
     let tiles = Tiles::open(&tiles_dir).expect("opens");
     let m = tiles.manifest();
-    assert_eq!(m.version, 2);
+    assert_eq!(m.version, 3);
     assert_eq!(m.road_graph.as_deref(), Some(Path::new("../lanes.osm")));
     assert_eq!(m.datum, Some([45.386, -75.696]));
     assert_eq!(m.layers[&Layer::Fine], 2);
@@ -292,4 +293,29 @@ fn the_campus_files_read() {
     assert_eq!(objects[0].height_m, Some(9.42));
     assert_eq!(objects[1].class, ObjectClass::Building);
     assert!(objects_from_world_yaml("objects:\n- class: dragon\n  ring: []\n").is_err());
+}
+
+#[test]
+fn a_layer_this_reader_doesnt_know_is_skipped_and_a_newer_version_refused() {
+    let dir = std::env::temp_dir().join(format!("map-tiles-skip-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let file = dir.join("chunks.yaml");
+    std::fs::write(
+        &file,
+        "version: 3\norigin: [0, 0]\nsize: 64\nlayers: {coarse: 4, scene: 2, weather: 7}\n",
+    )
+    .expect("written");
+    let m = Manifest::read(&dir).expect("reads");
+    assert_eq!(m.layers[&Layer::Scene], 2);
+    assert_eq!(m.skipped, ["weather"]);
+    assert!(!m.layers.keys().any(|l| l.dir() == "weather"));
+    // A newer version is refused before its layers are read, and says so.
+    std::fs::write(
+        &file,
+        "version: 4\norigin: [0, 0]\nsize: 64\nlayers: [not, a, map]\n",
+    )
+    .expect("written");
+    let err = Manifest::read(&dir).expect_err("refused");
+    assert!(err.to_string().contains("version 4"), "{err}");
+    let _ = std::fs::remove_dir_all(dir);
 }

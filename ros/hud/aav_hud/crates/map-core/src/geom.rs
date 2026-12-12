@@ -9,6 +9,7 @@ pub struct Metres(pub f64);
 
 /// A point on the map, in metres.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Point {
     /// m, east.
     pub x: f64,
@@ -78,6 +79,7 @@ impl Mul<f64> for Point {
 
 /// A position and a heading on the map.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Pose {
     /// Where it is.
     pub position: Point,
@@ -114,6 +116,7 @@ impl Pose {
 
 /// A ROS orientation quaternion (x, y, z, w).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Quaternion {
     /// The x part.
     pub x: f64,

@@ -80,3 +80,17 @@ def test_the_ready_gate_refuses_until_the_self_test_says_ready():
     assert 'quiet for 1.5 s' in gate.refusal(1.5)
     # Not the gate's words: arm_when_open never retries a self-test's refusal.
     assert not try_again(False, gate.refusal(1.5), 0.0, 10.0)
+
+
+def test_the_car_bridge_takes_the_car_on_its_stands():
+    # target:=stands (the digital twin, step 6) sends to /control/car/actuator_cmd.
+    stands = ('OPEN - stands: every source REAL or STANDS')
+    car = OutputGate('car')
+    car.heard(stands, 0.0)
+    assert car.refusal(0.0) is None
+    for target in ('bench', 'sim'):
+        other = OutputGate(target)
+        other.heard(stands, 0.0)
+        assert 'another target' in other.refusal(0.0)
+    car.heard('WAIT - stands: waiting for the stands interlock (/safety/stands from x)', 0.1)
+    assert car.refusal(0.1).startswith(GATE_SHUT)

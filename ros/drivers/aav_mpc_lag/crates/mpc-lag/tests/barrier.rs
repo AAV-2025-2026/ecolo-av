@@ -364,6 +364,44 @@ fn slowly_and_head_on_it_stops_short_instead_safe_and_stuck() {
 }
 
 #[test]
+fn a_car_that_stopped_beside_it_doesnt_hold_it_for_good() {
+    // Run5 (5 Dec): two MPC cars met on University Drive, each stood still for the
+    // other, and neither moved again: the other car (2 m long, so 1 m round) inside
+    // its keep-out circle was "met" at once, every tick. Standing beside it, or with it
+    // ahead in the next lane, the car now drives on past, its body never nearer the
+    // other than the margin.
+    for (x, y) in [(0.0, 2.0), (0.8, 2.0), (1.5, 2.0), (0.8, 2.3), (0.0, -2.0)] {
+        let other = Object { x, y, radius: 1.0 };
+        let circle = other.circle(&Path::new(&straight(40.0)).expect("a path"), 0.2);
+        assert!(
+            circle.h(0.0, 0.0, 0.0, rules().ahead) < 0.0,
+            "inside at {x}, {y}"
+        );
+        let run = drive(&straight(40.0), other, Some(rules()), 2.5, 0.1, 40.0);
+        assert!(run.reached, "stuck beside ({x}, {y})");
+        assert!(
+            run.least_gap() > 0.2,
+            "{} m from ({x}, {y})",
+            run.least_gap()
+        );
+    }
+    // Too close to pass (0.1 m from its side, past the 0.2 m margin): it waits.
+    let run = drive(
+        &straight(40.0),
+        Object {
+            x: 0.0,
+            y: 1.6,
+            radius: 1.0,
+        },
+        Some(rules()),
+        2.5,
+        0.1,
+        20.0,
+    );
+    assert!(!run.reached && run.last()[1] < 0.1, "x {}", run.last()[1]);
+}
+
+#[test]
 fn a_smaller_gamma_turns_away_sooner_and_wider() {
     let turn = |gamma| {
         let run = drive(

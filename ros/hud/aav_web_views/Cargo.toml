@@ -1,0 +1,94 @@
+# The views in a browser (the digital twin, step 8; docs/designs/2026-12-05_screens-in-the-browser.md):
+# one Bevy app for wasm32, built twice (WebGPU and WebGL2), served by aav_web --views on the
+# Orin. Built on a laptop (pixi run web-views), never on the car: its own workspace on
+# purpose, with no package.xml, like aav_dev_window, so colcon and the car's builds never
+# compile Bevy.
+[workspace]
+
+[package]
+name = "web-views"
+description = "The views in a browser: the 3D world under a sky, the lidar's cubes and the map on one canvas, from aav_web's /ws/views and /views/assets/; WebGPU or WebGL2"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "aav_web_views"
+path = "src/main.rs"
+
+[dependencies]
+# What the views draw with: meshes, lines, lights, text, egui's panels, the tone-mapping
+# tables. No glTF, no audio. The GPU API is a feature below: Bevy picks it when compiled.
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std", "default_app", "bevy_winit", "bevy_window", "bevy_render", "bevy_core_pipeline",
+  "bevy_pbr", "bevy_light", "bevy_camera", "bevy_mesh", "bevy_image", "bevy_color",
+  "bevy_gizmos", "bevy_gizmos_render", "bevy_shader", "bevy_material", "web",
+  "bevy_text", "default_font", "bevy_ui", "bevy_ui_render", "tonemapping_luts", "ktx2",
+  "zstd_rust",
+] }
+# egui and its fonts: every debug screen's panels (the design, section 5).
+bevy_egui = { version = "0.43", default-features = false, features = ["render", "default_fonts"] }
+# What the views draw, from a ViewFeed: no Bevy, no files, no rayon.
+world-view = { path = "../aav_dev_window/crates/world-view", default-features = false, features = ["web"] }
+views-wire = { path = "../aav_hud/crates/views-wire" }
+# The scene layer's chunks (map_chunks::scene), read straight into meshes: no rayon.
+map-chunks = { path = "../../bringup/aav_description/map-chunks", default-features = false }
+# The sky: which one for this GPU and the sun over Carleton (camera-core, no Bevy), and
+# drawing it (sky-look, shared with sim_cameras).
+camera-core = { path = "../../sim/aav_sim_cameras/crates/camera-core" }
+sky-look = { path = "../../sim/aav_sim_cameras/crates/sky-look" }
+# The campus world with Ravensim's own look (materials and pictures, the sun and shadows,
+# Christmas; grass blades on WebGPU), shared with sim_cameras.
+world-look = { path = "../../sim/aav_sim_cameras/crates/world-look" }
+# Grass blades (WebGPU only: compute shaders); GEMI's, MIT. Through world-look's `blades`.
+bevy_grass = { version = "0.20.6", optional = true }
+# The WebSocket (/ws/car/<id>): one API in the browser and on a laptop (Rerun's, MIT OR Apache-2.0).
+ewebsock = "0.8"
+# The campus model's files (/views/assets/): fetch in the browser, a thread on a laptop
+# (egui's author's, MIT OR Apache-2.0).
+ehttp = "0.5"
+
+[features]
+# The pretty build: WebGPU, Bevy's Atmosphere. tools/web_views.sh builds both.
+default = ["webgpu"]
+# Bevy chooses its GPU API when compiled (the design, section 1): one or the other, never
+# both (with both, WebGL2 gets WebGPU's layouts and draws nothing).
+webgpu = ["bevy/webgpu", "world-look/blades", "dep:bevy_grass"]
+webgl2 = ["bevy/webgl2"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Random numbers in the browser come from its crypto API (.cargo/config.toml sets the cfg).
+getrandom = { version = "0.3", features = ["wasm_js"] }
+# The page's own address, for the socket and its ?car=; the loader's aavStarted and
+# aavFailed; the parent page's car picker (postMessage) and the tab hidden or shown; the
+# files' own fetch, each with an AbortController, so a chunk that left the rings is
+# cancelled (the screens in the browser, R13: ehttp can't abort).
+web-sys = { version = "0.3", features = [
+  "Window", "Location", "History", "Document", "Element", "EventTarget", "MessageEvent",
+  "AbortController", "AbortSignal", "RequestInit", "Response",
+  # The cameras' pictures (step 4): the JPEG as a Blob, shown by an <img> the browser decodes.
+  "Blob", "BlobPropertyBag", "Url", "HtmlCollection",
+  # The world's eye to the other instances (the screens in the browser, step 5: each
+  # window its own instance; same origin only).
+  "BroadcastChannel",
+] }
+# The listeners' closures.
+wasm-bindgen = "0.2"
+# A fetch's answer awaited (the files).
+wasm-bindgen-futures = "0.4"
+# The time now, for the sun; calling the loader's functions.
+js-sys = "0.3"
+
+[profile.release]
+# Small over fast: the bundle crosses the car's WiFi.
+opt-level = "s"
+strip = "debuginfo"
+lto = "thin"
+codegen-units = 16
+
+# Bevy is far too slow without optimisation, so optimise the libraries even in a dev build.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

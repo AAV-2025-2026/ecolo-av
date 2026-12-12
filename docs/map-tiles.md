@@ -3,8 +3,9 @@
 Ben, 1 Dec: "a route format that includes, costmaps, ndt, rodes, lane marking, static
 ojects, etc all together that is chuncked and loaded as we go".
 
-**RavenTiles version 2.** The map is still cut into fixed 64 m squares (chunks). Now each
-chunk carries **every layer**, and one reader loads them all.
+**RavenTiles version 3** (5 Dec: the `scene` layer, the world's meshes). The map is still
+cut into fixed 64 m squares (chunks). Each chunk carries **every layer**, and one reader
+loads them all.
 
 ## Quick start
 
@@ -33,7 +34,10 @@ and fences (violet), over the street map and the 64 m chunks.
  ├── ndt/3_2.pcd        NDT's points
  ├── lanes/3_2.osm      the lanes touching the chunk          ◀ new
  ├── stops/3_2.yaml     the stop lines in it                  ◀ new
- └── objects/3_2.yaml   the static objects touching it        ◀ new
+ ├── objects/3_2.yaml   the static objects touching it
+ ├── scene/3_2.bin      the world's meshes in it (version 3)
+ ├── cells/3_2.bin      the static cells: 1 m cubes of what never moves   ◀ new
+ └── lamps/3_2.yaml     the street lamps standing in it                   ◀ new
 ```
 
 Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
@@ -45,25 +49,91 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 | **lanes** | `.osm` | every **lanelet** whose left or right line touches the chunk, **whole**: its lines (solid, dashed, kerb), points, stop signs and stop lines | `tile-layers` (map-tiles) |
 | **stops** | `.yaml` | each stop line whose middle is in the chunk: x, y, heading, road | `tile-layers` |
 | **objects** | `.yaml` | each object whose outline touches the chunk: id, class, outline, height, source | `tile-layers`; the map editor's save |
+| **scene** | `.bin` | the world's meshes (`campus.sdf`'s visuals, the water left whole): each triangle in the chunk that holds its middle; one part per shape | `tile-layers --scene campus.sdf` |
+| **cells** | `.bin` | the 1 m cubes (NDT's finest) that hold anything that never moves: NDT's points, and the world's bodies NDT's map lacks (the stop signs) | `tools/map_cells.py` |
+| **lamps** | `.yaml` | each street lamp whose foot is in the chunk: foot, height, arm, the ground under its head ([campus.md](campus.md#the-street-lamps-6-dec)); drawn only, no body | `tools/campus_world.py` |
 
 A chunk with nothing in a layer has no file there.
 
 ## The manifest
 
 ```yaml
-version: 2                 # 1 (or none): costmap and NDT only
+version: 3                 # 3: scene; 2: lanes, stops, objects; 1 (or none): costmap and NDT
 origin: [-900.0, -900.0]   # chunk 0_0's lower-left corner (m, map frame)
 size: 64.0                 # a chunk's side (m)
-layers: {fine: 625, coarse: 625, ndt: 699, lanes: 415, stops: 48, objects: 1422}
+layers: {fine: 625, coarse: 625, ndt: 699, lanes: 415, stops: 48, objects: 1422, scene: 6226}
 datum: [45.386, -75.696]   # where the map frame is on the Earth
 road_graph: ../campus.osm  # the whole Lanelet2 map, for routing
 ```
 
 | Field | Why |
 |---|---|
-| `version` | a reader knows what it may find; an old folder still loads |
+| `version` | a reader knows what it may find; an old folder still loads. A newer version than the reader's is refused, and said |
 | `layers` | which layers are there: "not there" is different from "nothing here" |
 | `road_graph` | routing needs the whole road graph. It is small, so it stays one file |
+
+**Versions** (R3 of the screens in the browser, settled 5 Dec):
+
+| Reader | A version 3 folder |
+|---|---|
+| built before 5 Dec | refused: "unknown variant `scene`". A refusal, never a wrong map: run `pixi run campus` with the reader's own code, or update the reader |
+| from 5 Dec | reads the version first, then skips a layer name it doesn't know (`Manifest::skipped`): the next new layer needs no new version |
+
+## The scene layer
+
+The world's meshes, cut so the browser streams only the ones round its camera
+([the design](designs/2026-12-05_screens-in-the-browser.md#9-the-chunk-streamer), step 3).
+
+```text
+  scene/<i>_<j>.bin        little-endian
+  0   "AAVS", u16 version 1, u16 materials M, i32 i, i32 j, f64 x, f64 y (corner)
+  32  M x: name, sRGB colour, roughness, metallic, flags (1: picture coordinates, 2: corner colours)
+      M x: positions, normals, [picture coordinates], [corner colours], triangles
+```
+
+| Rule | Why |
+|---|---|
+| a triangle goes to the chunk holding its middle; it is never cut | no seams to stitch |
+| triangles longer than 32 m are split first | none sticks out of its chunk by more |
+| the water stays whole (`water.obj`) | its moving surface is one shape |
+| a part's name is the `campus.sdf` shape it came from | the views draw it with that shape's look (`world-look`) |
+
+The code: `map_chunks::scene` (the bytes, no files: the browser's build reads it),
+`map_tiles::scene` (the cut; `soups_from_world` behind the `sdf` feature).
+
+| The campus (5 Dec) | |
+|---|---|
+| chunks with a scene file | 6,226 (most are the far grass sheet's small pieces) |
+| raw | 223 MB |
+| on the wire, the whole layer | 47.7 MB gzip, 41.0 MB brotli -q 9 (`tools/views_assets.py`) |
+| the 200 m round the car | about 60 chunks, 1.8 MB brotli |
+
+## The cells layer
+
+Ben, 5 Dec: "The map should know about the ndt cubes ... bake them into the map". The
+browser's CUBES view draws them blue, lighter the higher, and calls a lidar cube in one
+(or beside one, 1 cell) the map's, never a moving thing's.
+
+```text
+  cells/<i>_<j>.bin        little-endian
+  0   "AAVC", u8 version 1, 3 zero bytes, f32 the cell's side (1 m), u32 cells N
+  12  N x: u8 x, u8 y (cells from the chunk's south-west corner), i16 z (cells from 0)
+```
+
+| Rule | Why |
+|---|---|
+| a new layer name, no new version | readers from 5 Dec skip a layer they don't know |
+| from `ndt/` (or `--points DIR`: a drive's NDT map) | the guessed map today; a driven one later, the same file |
+| the stop signs from the world file and the model's own mesh | Ravensim's lidar sees them; NDT's guessed map doesn't hold them |
+| made by `pixi run campus` (after `tile-layers`) | one command makes the whole map |
+
+| The campus (5 Dec) | |
+|---|---|
+| points | 12,290,010 NDT points and 85 stop signs |
+| cells | 1,142,729 in 699 chunk files, 6.1 MB raw, 3.3 MB brotli; about 9 s |
+
+The code: `tools/map_cells.py` (writes; tested), `world_view::cells` (reads, draws, and
+says which lidar cubes the map explains; builds for the browser).
 
 ## Lanes across a chunk's edge
 
@@ -99,9 +169,11 @@ An object in two chunks has one id, so it loads once.
 |---|---|---|
 | the campus (OpenStreetMap) | `pixi run campus` | every layer: lanes from `campus.osm`, stops from `lanes.yaml`, objects from `objects.yaml` |
 | a drive, edited | `pixi run map-edit bags/<drive>/map`, then **Approve and save** | the new folder's `chunks/`: costmap, NDT, the labels as objects; lanes if the drive's folder has a `lanes.osm` |
-| any folder with a `chunks.yaml` | `cargo run --release --bin tile-layers -- <tiles> --osm F --datum LAT,LON --stops F --objects F` (in `ros/bringup/aav_description/map-tiles`) | the layers given |
+| any folder with a `chunks.yaml` | `cargo run --release --features sdf --bin tile-layers -- <tiles> --osm F --datum LAT,LON --stops F --objects F --scene WORLD.sdf` (in `ros/bringup/aav_description/map-tiles`) | the layers given |
 
-On the campus `tile-layers` takes 0.8 s. All 2,901 lanelets read back the same, with the
+On the campus `tile-layers` takes 2.5 s with the scene (0.8 s without).
+`tools/views_assets.py` then writes a `.gz` and a `.br` beside every chunk file, for the
+browser (`aav_web --maps` sends them as they are). All 2,901 lanelets read back the same, with the
 same followers.
 
 ## What reads it today
@@ -111,6 +183,7 @@ same followers.
 | `map-tiles` (Rust, no ROS) | `Tiles::load(wanted)`: every layer of the chunks `map_chunks::wanted` picks round the car; `Tiles::text`: one chunk's file |
 | the map editor | the Lanes, Stop lines and Objects layers; opens a tiles folder as a map |
 | our costmap, NDT | the costmap and NDT layers, as before |
+| the views in a browser, `aav_web --maps` (5 Dec, off) | coarse, lanes, objects and scene round the camera; fine (and NDT with its key) round the car ([the design](designs/2026-12-05_screens-in-the-browser.md#9-the-chunk-streamer)) |
 | **our planner**, `lanes_from:=tiles` (2 Dec, a challenger, off) | the **lanes**: routed on the whole road graph, the lane line and its stop lines from the chunks along the route ([own planner](own-planner.md#lanes-from-the-map-tiles-lanes_fromtiles-2-dec-a-challenger)) |
 
 The first node to read a new layer is the planner, behind its switch. By default it still
@@ -155,4 +228,5 @@ reads `campus.osm` whole; behaviour reads its stops from `lanes.yaml`.
 | `ros/bringup/aav_description/map-tiles/` | the format, the reader, the writer, `tile-layers` |
 | `ros/bringup/aav_description/map-edit/src/tiles.rs` | labels to objects; a tiles folder opened as a map; what the window draws |
 | `ros/hud/aav_dev_window/src/map_edit/main.rs` | the window's new layers |
-| `tools/campus_world.py` (`tile_layers`) | `pixi run campus` runs `tile-layers` |
+| `tools/campus_world.py` (`tile_layers`) | `pixi run campus` runs `tile-layers` (`--scene campus.sdf`) |
+| `ros/bringup/aav_description/map-chunks/src/scene.rs`, `map-tiles/src/scene.rs` | the scene layer's bytes; the cut |

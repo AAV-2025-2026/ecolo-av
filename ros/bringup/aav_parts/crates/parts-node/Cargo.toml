@@ -1,0 +1,30 @@
+[package]
+name = "parts-node"
+description = "car_announcer (who this car is, on /system/car; its parts on /system/parts when no keeper runs) and parts_keeper (swaps a virtual car's parts)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "parts_node"
+path = "src/lib.rs"
+
+[[bin]]
+name = "car_announcer"
+path = "src/bin/car_announcer.rs"
+
+[[bin]]
+name = "parts_keeper"
+path = "src/bin/parts_keeper.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+# kill(2) to a part's process group (SIGINT, SIGTERM, SIGKILL).
+libc = "0.2"
+parts-core = { path = "../parts-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"

@@ -20,6 +20,7 @@ from launch.utilities import perform_substitutions
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 from launch_ros.utilities import evaluate_parameters
+from launch_tree import expand
 import pytest
 import yaml
 
@@ -227,7 +228,9 @@ def test_the_camera_guards_the_stop_zone_only_where_asked():
 def nav_nodes(**args):
     """Return each node navigation.launch.py starts with these arguments, by name."""
     context = context_for(NAV, **{'map': EMPTY_MAP, **args})
-    return {a._Node__node_name: a for a in NAV.nodes(context) if isinstance(a, Node)}
+    # The follower is in part_follower.launch.py, which navigation includes: open it.
+    return {a._Node__node_name: a for a in expand(NAV.nodes(context), context)
+            if isinstance(a, Node)}
 
 
 def remaps(node):
@@ -807,12 +810,12 @@ def test_the_sim_and_the_car_pass_voxels_on():
     assert car['voxels'] == 'false'
 
 
-def test_the_python_voxels_unless_rust_is_asked_for():
+def test_the_rust_voxels_unless_python_is_asked_for():
     for args in ({'voxels': 'true'}, {'screen_cubes': 'true'}):
-        python = nav_nodes(lidar='true', **args)['voxels']
+        python = nav_nodes(lidar='true', voxels_impl='python', **args)['voxels']
         assert python._Node__package == 'aav_voxels'
         assert 'lidar_xyz' not in given(python)       # it reads vehicle.yaml itself
-        rust = nav_nodes(lidar='true', voxels_impl='rust', **args)['voxels']
+        rust = nav_nodes(lidar='true', **args)['voxels']
         assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels_rs', 'voxels')
         # The same nav2.yaml block, and the car's numbers the Python works out for itself.
         assert any(isinstance(x, ParameterFile) for x in rust._Node__parameters)
@@ -832,10 +835,10 @@ def test_the_python_voxels_unless_rust_is_asked_for():
 
 
 def test_the_sim_and_the_car_pass_voxels_impl_on():
-    assert sent_to_navigation(SIM)['voxels_impl'] == 'python'
+    assert sent_to_navigation(SIM)['voxels_impl'] == 'rust'
     assert sent_to_navigation(SIM, world='road', voxels='true',
                               voxels_impl='Rust')['voxels_impl'] == 'rust'
-    assert sent_to_navigation(CAR, machine='all')['voxels_impl'] == 'python'
+    assert sent_to_navigation(CAR, machine='all')['voxels_impl'] == 'rust'
     assert sent_to_navigation(CAR, machine='all', voxels='true',
                               voxels_impl='rust')['voxels_impl'] == 'rust'
     with pytest.raises(ValueError, match='voxels_impl'):

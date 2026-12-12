@@ -12,13 +12,28 @@ path = "src/main.rs"
 [features]
 # colcon builds with ROS. `--no-default-features`: the logic and its tests only.
 default = ["ros"]
-ros = ["panel-feed/ros"]
+ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros", "dep:feed-ros"]
 
 [dependencies]
 anyhow = "1"
 # The web server (Ben, 26 Nov: "stick with axum unless the graphing becomes an issue").
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "ws"] }
+# --views: the built views (/views/: their .br or .gz, made on the laptop) and the campus
+# model's files (/views/assets/, gzipped here), with Cache-Control.
+tower-http = { version = "0.6", features = ["fs", "compression-gzip", "set-header"] }
+# --tls-cert: HTTPS beside HTTP, where browsers give a page WebGPU (MIT). rustls with ring,
+# not aws-lc-rs: ring builds with cc alone, no cmake on the Orin (the design's R6).
+# HTTP/2 over TLS (ALPN), so the views' files aren't held to 6 connections.
+axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-ring"] }
+# The Host allowlist: this computer's own name (Apache-2.0).
+gethostname = "1"
+# The layers round each folder; the tests ask the router directly (tower's oneshot).
+tower = { version = "0.5", features = ["util"] }
+# The views' frames on /ws/views, shared with the browser's side (aav_web_views).
+views-wire = { path = "../views-wire" }
+# The voxels' cloud read by field name (views_ros.rs).
+cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
@@ -26,3 +41,17 @@ serde_yaml_ng = "0.10"
 panel-core = { path = "../panel-core" }
 panel-feed = { path = "../panel-feed", default-features = false }
 hud-core = { path = "../hud-core" }
+# The car picker (--domains; the screens in the browser, step 2): the world sim's registry and
+# guard (no ROS), and with ROS a watch-only context per other domain from its plan.
+world-core = { path = "../../../aav_world/crates/world-core" }
+world-ros = { path = "../../../aav_world/crates/world-ros", optional = true }
+# Attach (the screens in the browser, step 4): the info pages' news (world-view's
+# feed::Update, with serde: the `update` frame), made from ROS by feed-ros (the developer
+# window's, shared); a virtual car's camera pictures made 320 px JPEGs as the camera stream
+# makes its preview (stream-core). No Bevy, no rayon, no SQLite in any of them.
+world-view = { path = "../../../aav_dev_window/crates/world-view", default-features = false, features = ["wire"] }
+feed-ros = { path = "../../../aav_dev_window/crates/feed-ros", optional = true }
+stream-core = { path = "../../../../sources/aav_camera_stream_rs/crates/stream-core" }
+# The Parts tab's own node (parts_ros.rs): /system/parts, /system/car, /system/swap_part.
+rclrs = { version = "0.8", optional = true }
+ros-env = { version = "0.3", optional = true }

@@ -22,10 +22,11 @@
 //!
 //! The GO / STOP panel answers "may the car move?" for the safety drivers: a colour, an
 //! icon, a word and the one main reason (hud_core::gate). The orange SIMULATED / BENCH /
-//! REPLAY banner shows whenever `/system/source` says any data isn't from the real car;
-//! each topic it names gets a REAL / SIM tag under TOPICS.
+//! REPLAY / ON STANDS banner shows whenever `/system/source` says any data isn't from the
+//! real car (STANDS: the real car on its stands, fed a pose on the campus); each topic it
+//! names gets a REAL / SIM / STANDS tag under TOPICS.
 //!
-//! AHEAD is the squiggly line (Ben, 7 Nov; hud_core::ahead): from above, forward up, the
+//! AHEAD is the trajectory line (Ben, 7 Nov; hud_core::ahead): from above, forward up, the
 //! plan the planner wants (faint), the trace the car will drive in the next 2 s (bold,
 //! green on the plan, amber off it, red far off), and a bar where a full brake now
 //! stops the car. Below it: how far that stop is, how far off the plan, and the room
@@ -1106,7 +1107,7 @@ fn gps_cell(t: &Theme, state: &HudState, now: Instant) -> (String, Rgba) {
 const AHEAD_METRES: f64 = 6.0;
 const BEHIND_METRES: f64 = 0.6;
 
-/// The squiggly line: the plan (faint), the trace (bold, by the gap's colour), the car,
+/// The trajectory line: the plan (faint), the trace (bold, by the gap's colour), the car,
 /// a white bar where its front bumper stops if it brakes fully now, a red one at the
 /// first obstacle, and three lines of words (hud_core::ahead). The car's outline comes
 /// from /ego/ahead (vehicle.yaml), never a copy here.

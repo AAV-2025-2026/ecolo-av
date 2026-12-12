@@ -7,7 +7,7 @@
 //! | Rule | Here |
 //! |---|---|
 //! | Off unless the launch switch turns it on (`--drive`; `drive:=true`, on in the simulator, off by default on the car) | [`WebDrive::new`] |
-//! | Speed buttons only on SIM and BENCH (at most `sim_cap`); the real car on the ground, REPLAY or nothing announced: off | panel-core's [`gate::gate`], `stands` false |
+//! | Speed buttons only on SIM and BENCH (at most `sim_cap`); the real car on the ground or on its stands (STANDS), REPLAY or nothing announced: off | panel-core's [`gate::gate`], `stands` false |
 //! | GO held: the browser's heartbeat every 50 ms; none for [`GO_HOLD`] and GO counts as let go (then 0.5 s of zeros) | [`WebDrive::input`], [`WebDrive::step`] |
 //! | An e-stop, a takeover (twist_mux passing someone else's for 0.3 s), a source change: everything zeroed, GO pressed again | panel-core's [`Buttons`]; [`WebDrive::step`] for the source |
 //! | E-STOP: `/safety/estop` true five times, never false | [`WebDrive::take_estop`] (the node's `EstopButton`) |
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn the_real_car_and_an_unannounced_source_are_off() {
         let t = Instant::now();
-        for kind in [Kind::Real, Kind::Unknown, Kind::Replay] {
+        for kind in [Kind::Real, Kind::Unknown, Kind::Replay, Kind::Stands] {
             let mut d = tab();
             let seen = Seen { kind, ..sim() };
             d.step(&seen, t);

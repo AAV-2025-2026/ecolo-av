@@ -997,12 +997,12 @@ aboard our 181 kg car brakes at 55 % of its empty strength; in the simulator thi
 speed loop, the dead times and lags (8.3), the steering motor and the bicycle model (8.2).
 A pose every 0.1 s for 2 s. The general name: a **predicted trajectory** (a rollout).
 
-![The squiggly line in the developer window: the bold line is the look-ahead](img/dev-window-squiggly.png)
+![The trajectory line in the developer window: the bold line is the look-ahead](img/dev-window-squiggly.png)
 
 Good at: shows the lag before it matters; shorter when braking, longer when speeding up,
-like a Tesla's squiggly line. Bad at: only as right as the car model's guesses. **In our
+like a Tesla's trajectory line. Bad at: only as right as the car model's guesses. **In our
 car:** ego's look-ahead, `/ego/trace` (`aav_ego_rs`, **default**), drawn by the HUD and the
-developer window ([the squiggly line](hud.md#the-squiggly-line-ahead)).
+developer window ([the trajectory line](hud.md#the-trajectory-line-ahead)).
 
 ## 9. Safety: the locks under everything
 

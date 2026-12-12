@@ -6,9 +6,9 @@ The spine on today's control board: the SparkFun ESP32 MicroMod (the original ES
 Xtensa) on the AAV carrier, beside the Motor-Pi. The Rust replacement for
 `firmware/legacy/aav_umod_esp32`. **First bench boot 2026-11-25:** flashed to a bare ESP32
 MicroMod (USB only, no devices on the I2C bus) and booted into the safe latched state —
-throttle 0, brake full on, disarmed, `DEVICES 0/4`. **Not yet flashed on the car, and not
-yet proven:** the C++ stays until it drives the real Jrks, DAC and direction pin on the
-bench (`docs/esp32-bench.md`).
+throttle 0, brake full on, disarmed, `DEVICES 0/4`. **On the car since 28 November 2026**
+(#52): it replaced the 2025-26 C++ on the car's control board. What it has driven there,
+test by test, is to be written in `docs/esp32-bench.md`.
 
 It only moves pins: the deciding is in `spine-core`, the devices in `spine-board`.
 

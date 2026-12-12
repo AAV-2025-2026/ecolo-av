@@ -97,7 +97,7 @@ What the car's cameras see on the campus, before and after `graphics:=pretty`
 
 | What it does | What we built | Language | Status |
 |---|---|---|---|
-| In-car HUD, on the Pi | ✅ the HUD, with a SIMULATED banner, GO / STOP, the squiggly line ahead, themes | Rust (raylib) | sim |
+| In-car HUD, on the Pi | ✅ the HUD, with a SIMULATED banner, GO / STOP, the trajectory line ahead, themes | Rust (raylib) | sim |
 | Every sensor's number, OK / STALE / NEVER | ✅ the hardware panel, with steering calibration and graphs pages | Rust (raylib) | sim |
 | The street map, offline, with place search | ✅ the map window | Rust (raylib) | sim |
 | Everything at once on a laptop: scene, console, lanes, chunks | ✅ the developer window | Rust (Bevy) | built |

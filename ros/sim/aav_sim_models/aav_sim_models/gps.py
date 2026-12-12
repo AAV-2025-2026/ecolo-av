@@ -30,3 +30,25 @@ def antenna_velocity(yaw: float, speed: float, turn: float,
 def noisy(value: float, stddev: float, rng=random) -> float:
     """Return value with Gaussian noise of stddev."""
     return value + rng.gauss(0.0, stddev)
+
+
+# sensor_msgs/NavSatFix's covariance types and NavSatStatus's codes, as numbers.
+COVARIANCE_TYPE_UNKNOWN = 0
+STATUS_NO_FIX, STATUS_FIX = -1, 0
+
+
+def simulator_says(covariance_type: int) -> bool:
+    """
+    Return whether Ravensim's fix carries its own status and covariance (pass them on).
+
+    sensor_noise:=measured (physics and sensor parts, step 2): the simulator sets a known
+    covariance, which grows with the modelled error, and a status (FIX, or NO_FIX under
+    deep cover). Plain, and the stands model, leave the type UNKNOWN: sim_gps then says
+    FIX with its own gps_stddev, as always.
+    """
+    return covariance_type != COVARIANCE_TYPE_UNKNOWN
+
+
+def has_fix(status: int) -> bool:
+    """Return whether a NavSatStatus code is a fix (no fix: no Doppler velocity either)."""
+    return status >= STATUS_FIX

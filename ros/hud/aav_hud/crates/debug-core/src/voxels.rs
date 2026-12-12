@@ -96,6 +96,7 @@ pub fn place(
 
 /// How the voxels node took the road under the car.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Road {
     /// Level OK: the road's tilt was fitted to this cloud.
     Fitted,
@@ -126,6 +127,7 @@ impl Road {
 
 /// What the panel shows of `/perception/voxels/status`.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct VoxelStatus {
     /// Whether the road's tilt was fitted.
     pub road: Road,

@@ -419,6 +419,8 @@ impl Params {
         let mut files = Vec::new();
         for (name, slot) in [
             ("street_map", &mut config.street_map),
+            ("campus_lanes", &mut config.campus_lanes),
+            ("campus_osm", &mut config.campus_osm),
             ("places", &mut config.places),
         ] {
             let p = node

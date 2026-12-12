@@ -1,0 +1,18 @@
+[package]
+name = "stands-core"
+description = "The stands model without ROS: the real car on its stands driven on the campus (the twin's pose from car-model), and the lidar merge (real near points, cast far points)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Ravensim's core: the campus world, the ray casting (lidar.rs, scene.rs), the IMU and GPS.
+sim-core = { path = "../../../aav_simulator/crates/sim-core" }
+# The one car model: the steering motor, its lag and dead time (aav_description).
+car-model = { path = "../../../../bringup/aav_description/car-model" }
+
+# A plain timing loop, no benchmark crate: cargo bench -p stands-core merge.
+[[bench]]
+name = "merge"
+harness = false

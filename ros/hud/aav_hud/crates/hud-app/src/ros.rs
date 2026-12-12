@@ -20,7 +20,7 @@
 //!   status: reliable, depth 1;
 //! - `/system/source`: reliable, transient local, depth 1, so the HUD gets each
 //!   announcer's one message even when it starts later;
-//! - the squiggly line (`/ego/trace`, `/ego/plan_ahead`, `/ego/stop_point`, `/ego/ahead`):
+//! - the trajectory line (`/ego/trace`, `/ego/plan_ahead`, `/ego/stop_point`, `/ego/ahead`):
 //!   best effort, as the small messages; all base_link, so the HUD needs no TF;
 //! - the things (`/world/things`, odom) and the car's pose (`/localization/odom/local`,
 //!   odom): best effort; the pose places the things in AHEAD, so still no TF.
@@ -477,7 +477,7 @@ impl Params {
     }
 }
 
-/// A path's points (x, y), in its own frame: base_link for the squiggly line.
+/// A path's points (x, y), in its own frame: base_link for the trajectory line.
 fn points(m: &Path) -> Vec<Point> {
     m.poses
         .iter()
@@ -543,6 +543,7 @@ mod tests {
         assert_eq!(Origin::from(SensorSource::SIM), Origin::Sim);
         assert_eq!(Origin::from(SensorSource::BENCH), Origin::Bench);
         assert_eq!(Origin::from(SensorSource::REPLAY), Origin::Replay);
+        assert_eq!(Origin::from(SensorSource::STANDS), Origin::Stands);
     }
 
     /// The real node, as another node hears it: beats 10 times a second while the window

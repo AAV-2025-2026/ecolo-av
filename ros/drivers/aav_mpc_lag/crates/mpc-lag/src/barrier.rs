@@ -35,6 +35,10 @@ use crate::path::Path;
 /// m between the points checked along the car's bend ([`Circle::met_within`]).
 pub const ARC_STEP: f64 = 0.05;
 
+/// m the stop rule looks on at least from inside a circle ([`Circle::blocks`]): a car
+/// standing still has no room to stop in, yet its first creep must be checked.
+pub const INSIDE_LOOK: f64 = 0.3;
+
 /// A keep-out circle in the path's frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Circle {
@@ -54,6 +58,12 @@ pub struct Rules {
     pub gamma: f64,
     /// m from base_link to the body's point the circle is measured from.
     pub ahead: f64,
+    /// m: half the body's length and half its width, about the body's point (the box a
+    /// circle the car is already inside is checked against, [`Circle::blocks`]). Its
+    /// corner, `hypot(half_length, half_width)`, is the car's own radius in each circle.
+    pub half_length: f64,
+    /// m: see `half_length`.
+    pub half_width: f64,
     /// The cost on a tick's slack (the rule broken in the plan, m²): high, so a slack is
     /// used only when no steering or braking can hold the rule.
     pub weight: f64,
@@ -64,21 +74,38 @@ pub struct Rules {
 }
 
 impl Rules {
-    /// The rules with this car's stopping law: gamma 0.05, the body's point 0.8 m ahead.
+    /// The rules with this car's stopping law: gamma 0.05, the body's point 0.8 m ahead,
+    /// the body 2 m by 1 m about it (vehicle.yaml's).
     #[must_use]
     pub fn new(stop: StopCurve) -> Self {
         Rules {
             gamma: 0.05,
             ahead: 0.8,
+            half_length: 1.0,
+            half_width: 0.5,
             weight: 1.0e4,
             stop,
         }
     }
 
-    /// Whether the numbers can be used: gamma in (0, 1], ahead finite, a weight above 0.
+    /// Whether the numbers can be used: gamma in (0, 1], ahead finite, a weight above 0,
+    /// the body's box above 0 each way.
     #[must_use]
     pub fn valid(&self) -> bool {
-        self.gamma > 0.0 && self.gamma <= 1.0 && self.ahead.is_finite() && self.weight > 0.0
+        self.gamma > 0.0
+            && self.gamma <= 1.0
+            && self.ahead.is_finite()
+            && self.weight > 0.0
+            && self.half_length > 0.0
+            && self.half_length.is_finite()
+            && self.half_width > 0.0
+            && self.half_width.is_finite()
+    }
+
+    /// m from the body's point to its corner: the car's own part of each circle's radius.
+    #[must_use]
+    pub fn body_radius(&self) -> f64 {
+        self.half_length.hypot(self.half_width)
     }
 }
 
@@ -162,6 +189,48 @@ impl Circle {
             left += ARC_STEP * mid.sin();
             heading += bend * ARC_STEP;
             inside
+        })
+    }
+
+    /// m from the car's body (the box of `rules` about the body's point) to the circle's
+    /// centre: 0 with the centre inside the box.
+    #[must_use]
+    pub fn box_distance(&self, e_y: f64, e_th: f64, s: f64, rules: &Rules) -> f64 {
+        let (along, left) = self.offset(e_y, e_th, s, rules.ahead);
+        // The centre from the body's point, turned into the car's own frame.
+        let (sin, cos) = e_th.sin_cos();
+        let (cx, cy) = (-along, -left);
+        let (fx, fy) = (cx * cos + cy * sin, -cx * sin + cy * cos);
+        let nx = fx.clamp(-rules.half_length, rules.half_length);
+        let ny = fy.clamp(-rules.half_width, rules.half_width);
+        (fx - nx).hypot(fy - ny)
+    }
+
+    /// The stop rule's question for this circle: holding its bend for `room` m, does the
+    /// car go where it may not?
+    ///
+    /// - Outside the circle: whether it meets it ([`Circle::met_within`]), as always.
+    /// - Already inside (the thing came to the car: a car passing close, 5 Dec): the
+    ///   circle, sized for the body's corner all round, can't be held, and standing still
+    ///   would hold the car there for good. So the body's own box is checked instead,
+    ///   over at least [`INSIDE_LOOK`] m: it may not come nearer the centre than the
+    ///   object and the margin (the circle less the body's radius), nor nearer than it
+    ///   is now when already closer. Driving on past, or away, is allowed.
+    #[must_use]
+    pub fn blocks(&self, e_y: f64, e_th: f64, s: f64, rules: &Rules, bend: f64, room: f64) -> bool {
+        if self.h(e_y, e_th, s, rules.ahead) > 0.0 {
+            return self.met_within(e_y, e_th, s, rules.ahead, bend, room);
+        }
+        let need = self.radius - rules.body_radius();
+        let floor = need.min(self.box_distance(e_y, e_th, s, rules)) - 1e-9;
+        let steps = (room.max(INSIDE_LOOK) / ARC_STEP).ceil() as usize;
+        let (mut along, mut left, mut heading) = (s, e_y, e_th);
+        (0..=steps).any(|_| {
+            let mid = heading + 0.5 * bend * ARC_STEP;
+            along += ARC_STEP * mid.cos();
+            left += ARC_STEP * mid.sin();
+            heading += bend * ARC_STEP;
+            self.box_distance(left, heading, along, rules) < floor
         })
     }
 
@@ -278,6 +347,118 @@ mod tests {
         // tau = 0.5 + 1 / 4; S(2) = 2 x 0.75 + 4 / 2 = 3.5; and 2 x 0.15 of waiting.
         assert!((room_to_stop(&stop, 2.0, 0.15) - 3.8).abs() < 1e-12);
         assert!(room_to_stop(&stop, 2.0, 0.15) > 2.0 * room_to_stop(&stop, 1.0, 0.15));
+    }
+
+    fn box_rules() -> Rules {
+        Rules::new(StopCurve::new(1.0, 2.0, 0.5).expect("a curve"))
+    }
+
+    #[test]
+    fn the_box_distance_is_to_the_bodys_side_or_end() {
+        let r = box_rules();
+        // A centre 2 m left of the body's point: 1.5 m from the body's side.
+        let beside = Circle {
+            s: 0.8,
+            e_y: 2.0,
+            radius: 1.0,
+        };
+        assert!((beside.box_distance(0.0, 0.0, 0.0, &r) - 1.5).abs() < 1e-12);
+        // 3 m dead ahead of it: 2 m from the front.
+        let ahead = Circle {
+            s: 3.8,
+            e_y: 0.0,
+            radius: 1.0,
+        };
+        assert!((ahead.box_distance(0.0, 0.0, 0.0, &r) - 2.0).abs() < 1e-12);
+        // Turned 90 degrees left (the body's point now 0.8 m left of base_link), a centre
+        // 2.5 m left of base_link is 1.7 m ahead of the body's point: 0.7 m off its front.
+        let left = Circle {
+            s: 0.0,
+            e_y: 2.5,
+            radius: 1.0,
+        };
+        let turned = left.box_distance(0.0, std::f64::consts::FRAC_PI_2, 0.0, &r);
+        assert!((turned - 0.7).abs() < 1e-9, "{turned}");
+        // Inside the box: 0.
+        assert_eq!(ahead.box_distance(0.0, 0.0, 3.5, &r), 0.0);
+    }
+
+    #[test]
+    fn inside_a_circle_it_may_drive_on_past_but_never_nearer() {
+        // Another car (1 m round) 2 m left, beside the car, came inside its circle (the
+        // body's radius and a 0.2 m margin round it): 1 m of real gap to its side.
+        let r = box_rules();
+        let radius = 1.0 + r.body_radius() + 0.2;
+        let other = |s| Circle {
+            s,
+            e_y: 2.0,
+            radius,
+        };
+        for s in [0.0, 0.8, 1.6] {
+            let c = other(s);
+            assert!(c.h(0.0, 0.0, 0.0, r.ahead) < 0.0, "inside at {s}");
+            // Before the fix: inside was "met" at once, so the stop held for good.
+            assert!(c.met_within(0.0, 0.0, 0.0, r.ahead, 0.0, 0.0));
+            assert!(
+                !c.blocks(0.0, 0.0, 0.0, &r, 0.0, 0.0),
+                "standing beside at {s}"
+            );
+            assert!(!c.blocks(0.0, 0.0, 0.0, &r, 0.0, 3.0), "driving on at {s}");
+        }
+        // Turning in toward it: blocked once the turn would close the gap within the room
+        // (a creep from standing, 0.3 m, barely moves it sideways).
+        let c = other(1.5);
+        assert!(!c.blocks(0.0, 0.0, 0.0, &r, 1.0 / 2.0, 0.0));
+        assert!(c.blocks(0.0, 0.0, 0.0, &r, 1.0 / 2.0, 2.0));
+        // Closer than the object and the margin (1.1 m from the side, 1.2 asked): abreast,
+        // it may go on past, keeping the gap it has, but not in; still ahead of it, it
+        // may not close the gap; nor drive at a thing dead ahead.
+        let near = |s| Circle {
+            s,
+            e_y: 1.6,
+            radius,
+        };
+        assert!(!near(0.8).blocks(0.0, 0.0, 0.0, &r, 0.0, 2.0));
+        assert!(near(0.8).blocks(0.0, 0.0, 0.0, &r, 0.3, 2.0));
+        assert!(near(2.0).blocks(0.0, 0.0, 0.0, &r, 0.0, 2.0));
+        let dead_ahead = Circle {
+            s: 3.0,
+            e_y: 0.0,
+            radius,
+        };
+        assert!(dead_ahead.blocks(0.0, 0.0, 0.0, &r, 0.0, 0.0));
+    }
+
+    #[test]
+    fn outside_a_circle_the_rule_is_the_one_it_was() {
+        let r = box_rules();
+        for (e_y, s, bend, room) in [
+            (0.5, 4.2, 0.0, 2.9),
+            (0.5, 4.2, 0.0, 3.1),
+            (0.5, 4.2, -1.0 / 3.0, 6.0),
+        ] {
+            assert_eq!(
+                C.blocks(e_y, 0.0, s, &r, bend, room),
+                C.met_within(e_y, 0.0, s, r.ahead, bend, room)
+            );
+        }
+    }
+
+    #[test]
+    fn a_body_with_no_size_is_refused() {
+        let r = box_rules();
+        assert!(r.valid());
+        assert!(!Rules {
+            half_width: 0.0,
+            ..r
+        }
+        .valid());
+        assert!(!Rules {
+            half_length: f64::NAN,
+            ..r
+        }
+        .valid());
+        assert!((r.body_radius() - 1.25_f64.sqrt()).abs() < 1e-12);
     }
 
     #[test]

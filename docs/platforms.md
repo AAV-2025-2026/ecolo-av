@@ -71,6 +71,21 @@ ROS 2 has no master. Nodes find each other by multicast on the local network.
 
 `ros2 doctor --report` and `ros2 multicast send` / `receive` diagnose most problems.
 
+### Which domain is whose
+
+Every car is one stack in its own ROS domain
+([the digital twin](designs/2026-12-03_digital-twin.md)).
+
+| Domain | Who | Why |
+|---|---|---|
+| **42** | the real car | unchanged: the runbooks, `doctor` and car-screens use it |
+| **61-80** | virtual cars, one domain each | inside "0-101 is safe on Linux", away from 42 |
+| **150-230** | tests (`free_domain`) | Fast DDS breaks above 232 |
+
+Given `car_file:=`, `car.launch.py` and `sim.launch.py` check this before anything starts
+(`aav_description`'s `cars.py`): a real car only on 42, a virtual car only on 61-80, and
+no other car already there. Without `car_file:=` nothing is checked, as before.
+
 ## On the car: what runs where
 
 As the car is wired today (Ben, 23 Oct; the hardware lead confirms), the Motor Pi drives

@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
-use io_mux_core::muxes::{screen_names, Log, OutputMux, Published, SensorMux};
+use io_mux_core::muxes::{screen_names, topic_names, Log, OutputMux, Published, SensorMux};
 use io_mux_core::provenance::{Check, Entry, Kind, SENSORS};
 use serde_json::{json, Value};
 
@@ -97,7 +97,8 @@ fn sensor_run(run: &Value, r: usize) -> usize {
         f(&p["startup"]),
         f(&p["hold"]),
         f(&p["grace"]),
-    );
+    )
+    .map(|m| m.with_stands_topics(topic_names(p["stands_topics"].as_str().unwrap_or(""))));
     let mut mux = match mux {
         Ok(m) => {
             assert!(run["error"].is_null(), "run {r}: the Python refused");
@@ -145,7 +146,13 @@ fn output_run(run: &Value, r: usize, counters: &mut Vec<u8>) -> usize {
         f(&p["settle"]),
         f(&p["stale_after"]),
         screen_names(text(&p["screens"])),
-    );
+    )
+    .map(|m| {
+        m.with_stands(
+            topic_names(p["stands_topics"].as_str().unwrap_or("")),
+            p["stands_publisher"].as_str().unwrap_or(""),
+        )
+    });
     let mut mux = match mux {
         Ok(m) => {
             assert!(run["error"].is_null(), "run {r}: the Python refused");
@@ -194,6 +201,16 @@ fn output_run(run: &Value, r: usize, counters: &mut Vec<u8>) -> usize {
                 mux.beat(text(&step["screen"]), now);
                 None
             }
+            "stands_graph" => {
+                mux.stands_graph(&texts(&step["publishers"]));
+                None
+            }
+            "stands" => Some(mux.stands(
+                now,
+                &alive(step),
+                &texts(&step["publishers"]),
+                step["value"].as_bool().expect("value"),
+            )),
             other => panic!("{at}: an output mux step {other}"),
         };
         if let Some(published) = published {
@@ -241,4 +258,32 @@ fn every_step_is_the_pythons() {
         counters.windows(2).any(|w| w == [255, 0]),
         "the heartbeat never wraps"
     );
+}
+
+#[test]
+fn the_stands_runs_reach_each_stop_and_an_open() {
+    let v = vectors();
+    let lines: Vec<&str> = v["runs"]
+        .as_array()
+        .expect("runs")
+        .iter()
+        .filter(|r| r["params"]["target"] == "stands")
+        .flat_map(|r| r["steps"].as_array().expect("steps"))
+        .filter_map(|s| s["published"]["line"].as_str())
+        .collect();
+    for want in [
+        "OPEN - stands: every source REAL or STANDS",
+        "waiting for the stands interlock",
+        "no stands_publisher named",
+        "the stands interlock is silent",
+        "the stands interlock says false",
+        "/safety/stands has another publisher",
+        "not on a stands topic",
+        "is SIM (sim_adapter)",
+    ] {
+        assert!(
+            lines.iter().any(|l| l.contains(want)),
+            "no stands line with {want}"
+        );
+    }
 }

@@ -27,6 +27,7 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_amcl_rs](../ros/localization/aav_amcl_rs/README.md) | Rust | AMCL in Rust (rclrs), in stock nav2_amcl's place (amcl_impl:=rust, the default) | `crates/amcl-core` | `crates/amcl-node` | `test/` | - |
+| [aav_gps_guard](../ros/localization/aav_gps_guard/README.md) | Rust | gps_guard, in Rust (rclrs) | `crates/gps-guard-core` | `crates/gps-guard-node` | `test/` | - |
 | [aav_gps_heading_rs](../ros/localization/aav_gps_heading_rs/README.md) | Rust | gps_heading in Rust (rclrs) | `crates/gps-heading-core` | `crates/gps-heading-node` | `test/` | - |
 | [aav_kinematic_icp](../ros/localization/aav_kinematic_icp/README.md) | Rust | Lidar odometry that knows it is on a car (Kinematic-ICP's idea, in Rust | `crates/kinematic-icp` | `crates/kinematic-icp-node` | `test/` | `config/`, `launch/` |
 | [aav_kiss_icp](../ros/localization/aav_kiss_icp/README.md) | Python | kiss_icp | `aav_kiss_icp/(2 modules)` | `aav_kiss_icp/kiss_icp_node.py`, `aav_kiss_icp/worker.py` | `test/` | `config/`, `launch/` |
@@ -129,25 +130,29 @@ current): after adding, moving or removing a package, run
 |---|---|---|---|---|---|---|
 | [aav_bench](../ros/sim/aav_bench/README.md) | Python | Bench mode's pretend sensors | `aav_bench/(4 modules)` | - | `test/` | `config/` |
 | [aav_carla](../ros/sim/aav_carla/README.md) | Python | CARLA (0.10 on Unreal Engine 5, or 0.9.16) as the car, behind the same topics as the real one, through CARL... | `aav_carla/(5 modules)` | `aav_carla/carla_adapter.py`, `aav_carla/georef.py` | `test/` | `launch/` |
-| [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core` | - | `tests/` | `config/` |
-| [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(13 modules)` | `aav_sim_models/esp32_page.py`, `aav_sim_models/sim_adapter.py`, `aav_sim_models/sim_camera_relay.py`, `aav_sim_models/sim_esp32.py`, `aav_sim_models/sim_gps.py`, `aav_sim_models/sim_imu.py`, `aav_sim_models/sim_lidar_relay.py`, `aav_sim_models/sim_radar.py`, `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
+| [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |
+| [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(14 modules)` | `aav_sim_models/esp32_page.py`, `aav_sim_models/sim_adapter.py`, `aav_sim_models/sim_camera_relay.py`, `aav_sim_models/sim_esp32.py`, `aav_sim_models/sim_gps.py`, `aav_sim_models/sim_imu.py`, `aav_sim_models/sim_lidar_relay.py`, `aav_sim_models/sim_radar.py`, `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
 | [aav_simulator](../ros/sim/aav_simulator/README.md) | Rust | Ravensim, our own simulator, in Rust (rclrs) | `crates/sim-core` | `crates/sim-node` | - | - |
 | [aav_spine_sim](../ros/sim/aav_spine_sim/README.md) | Rust | spine_sim, for bench mode | `crates/bench-car`, `crates/spine-sim`, `crates/virtual-esp32` | - | - | `launch/` |
+| [aav_stands](../ros/sim/aav_stands/README.md) | Rust | The stands model (the digital twin, step 7, G5 | `crates/stands-core` | `crates/stands-node` | `test/` | `config/`, `launch/` |
 | [aav_turtlesim](../ros/sim/aav_turtlesim/README.md) | Python | Backend that drives turtlesim like a car (bicycle model) and reports its speed as /vehicle/odom | - | `aav_turtlesim/turtlesim_adapter.py` | - | `launch/` |
 
 ## ros/hud
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
-| [aav_dev_window](../ros/hud/aav_dev_window/README.md) | Rust | The developer window, as a test of Bevy | `crates/ladder-core`, `crates/nav-core` | - | - | `config/` |
-| [aav_hud](../ros/hud/aav_hud/README.md) | Rust | hud | `crates/debug-app`, `crates/debug-core`, `crates/hud-app`, `crates/hud-core`, `crates/map-app`, `crates/map-core`, `crates/panel-app`, `crates/panel-core`, `crates/panel-feed`, `crates/web-app` | - | - | `config/`, `launch/` |
+| [aav_dev_window](../ros/hud/aav_dev_window/README.md) | Rust | The developer window, as a test of Bevy | `crates/feed-ros`, `crates/ladder-core`, `crates/nav-core`, `crates/world-view` | - | - | `config/` |
+| [aav_hud](../ros/hud/aav_hud/README.md) | Rust | hud | `crates/debug-app`, `crates/debug-core`, `crates/hud-app`, `crates/hud-core`, `crates/map-app`, `crates/map-core`, `crates/panel-app`, `crates/panel-core`, `crates/panel-feed`, `crates/views-wire`, `crates/web-app` | - | `test/` | `config/`, `launch/` |
+| [aav_web_views](../ros/hud/aav_web_views/README.md) | Rust | The views in a browser | `src` | - | - | - |
+| [aav_world](../ros/hud/aav_world/README.md) | Rust |  | `crates/world-app`, `crates/world-core`, `crates/world-ros` | - | - | - |
 
 ## ros/bringup
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_bringup](../ros/bringup/aav_bringup/README.md) | launch, config | Start the whole stack | - | - | `test/` | `config/`, `launch/` |
-| [aav_description](../ros/bringup/aav_description/README.md) | launch, config | The car's measurements (config/vehicle.yaml), its URDF, launch files to publish and view its frames, and a... | `aav_description/(9 modules)` | - | `test/` | `config/`, `launch/` |
+| [aav_description](../ros/bringup/aav_description/README.md) | launch, config | The car's measurements (config/vehicle.yaml), its URDF, launch files to publish and view its frames, and a... | `aav_description/(12 modules)` | - | `test/` | `config/`, `launch/` |
+| [aav_parts](../ros/bringup/aav_parts/README.md) | Rust | car_announcer, who this car is (Rust, rclrs) | `crates/parts-core` | `crates/parts-node` | - | - |
 | [aav_run_info](../ros/bringup/aav_run_info/README.md) | Python | run_info | `aav_run_info/algorithms.py` | `aav_run_info/run_info.py` | `test/` | - |
 
 ## ros/ecolo_msgs

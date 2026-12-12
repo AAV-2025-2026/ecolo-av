@@ -6,8 +6,18 @@
 <title>AAV · the car</title>
 <!-- The Orin's page (aav_web): the AAV pages' shared look (web/aav.css, the raven,
      web/aav.js), plus the fuller layout: a side bar of tabs, cards. Plain HTML and JS,
-     nothing from the internet. It reads /api/snapshot; its one write is the Drive tab's
-     POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH). -->
+     nothing from the internet. It reads /api/snapshot; its two writes are the Drive tab's
+     POST /api/drive (only with aav_web --drive, speed only on SIM and BENCH) and the Parts
+     tab's POST /api/parts (only with aav_web --parts, only on a virtual car). The Views tab (only with
+     aav_web --views; the screens in the browser, step 5) holds components: three iframes of the
+     one views app, /views/?panel=world, debug and map (each streams only its own layers), the
+     console (what is going on: /ws/car/<id> with {"t":"console"}, and the snapshot's changes)
+     and the inputs graph (steering, throttle, brake: the snapshot's own lines). A layout picker
+     swaps them (?layout=); each opens full screen, or alone in a tab. ?layout=all: the one
+     canvas of before.
+     The car picker (the screens in the browser, step 2): /api/cars lists the cars aav_web hears
+     (aav_web --domains); every tab follows the car picked, ?car=<id> in the address; Drive and the
+     Parts swaps only on this page's own car. -->
 <style>/*AAV_CSS*/
 :root{--ego:var(--s1);--mux:var(--s4);--pi:var(--s3);--esp:var(--s2);--dim:var(--muted)}
 .layout{display:grid;grid-template-columns:200px 1fr;min-height:calc(100vh - 56px)}
@@ -16,7 +26,9 @@
 .side button.on{border-left-color:var(--red);color:var(--red);background:var(--g1)}
 .hc .side button.on{color:var(--ink)}
 .side small{display:block;padding:12px 18px;font-size:13px}
-main{max-width:1300px}
+main{max-width:none;min-width:0}
+.jobs td:first-child{white-space:nowrap}.jobs small{color:var(--muted)}
+.card{box-sizing:border-box}.card>p.note{max-width:1100px}
 section{display:none}section.on{display:block}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .v-OK,.v-LIVE,.v-RUNNING{color:var(--ok);font-weight:700}
@@ -46,13 +58,42 @@ details.why summary{cursor:pointer;font-weight:700;color:var(--stop)}
 details.why.warn summary{color:var(--wait)}
 details.why p{margin:4px 0 4px 18px}
 details.why code{white-space:pre-wrap}
+#views iframe{width:100%;height:100%;border:0;display:block;background:#000}
+.vbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 6px}
+.vbar select{font:inherit;font-size:15px;padding:3px 6px}
+.vgrid{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:1fr 1fr 250px;gap:6px;height:calc(100vh - 116px);min-height:560px}
+.slot{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
+.slot[hidden]{display:none}
+.slot .sh{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;background:var(--g1);border-bottom:1px solid var(--line)}
+.slot .sh b{letter-spacing:.05em;text-transform:uppercase}.slot .sh span{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .sh a,.slot .sh button{font-size:13px;padding:1px 8px;margin:0}
+.slot .body{flex:1;min-height:0;position:relative}
+.slot:fullscreen{border-radius:0}
+#slot-world{grid-area:1/1/3/2}#slot-debug{grid-area:1/2/2/3}#slot-map{grid-area:2/2/3/3}
+#slot-console{grid-area:3/1/4/2}#slot-graph{grid-area:3/2/4/3}
+.vgrid.one{grid-template-columns:1fr;grid-template-rows:1fr}
+#vgrid.one .slot{grid-area:1/1/2/2}
+#console{height:100%;overflow:auto;margin:0;padding:4px 8px;font:13px/1.35 ui-monospace,Menlo,monospace;list-style:none}
+#console li{white-space:pre-wrap;border-bottom:1px dotted var(--line)}
+#console li time{color:var(--muted);margin-right:6px}
+#console .warn{color:var(--wait)}#console .error{color:var(--stop);font-weight:700}#console .ok{color:var(--ok)}
+.inputs{display:grid;grid-template-rows:repeat(3,1fr);height:100%;padding:2px 6px;box-sizing:border-box}
+.inputs canvas{width:100%;height:100%;min-height:40px}
+.inputs .key{display:block;font-size:12px}
+.cargrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:start}
+.cargrid .inputs{height:420px}
 #gone{display:none;background:var(--stop);color:#fff;padding:6px 16px;font-weight:700}
-@media (max-width:800px){.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
+.pick{display:inline-flex;align-items:center;gap:6px}
+.pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);max-width:340px}
+.pick i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line)}
+#watching{display:none;background:var(--g1);border-bottom:1px solid var(--line);padding:6px 16px;font-size:15px}
+@media (max-width:800px){.cargrid{grid-template-columns:1fr}.vgrid{grid-template-columns:1fr;grid-template-rows:60vh 40vh 40vh 240px 240px;height:auto}#slot-world,#slot-debug,#slot-map,#slot-console,#slot-graph{grid-area:auto}.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;padding:0}.side button{width:auto;border-left:0;border-bottom:4px solid transparent}.side button.on{border-bottom-color:var(--red)}.pair{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div id="gone">NO NEWS FROM aav_web: the page shows the last it heard</div>
-<header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><label class="pick" title="The car every tab follows"><i id="pick-colour"></i><select id="pick" aria-label="Car"><option>this page's car</option></select></label><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<div id="watching"></div>
 <div class="layout">
 <nav class="side">
   <button data-tab="car" class="on">Car</button>
@@ -60,14 +101,22 @@ details.why code{white-space:pre-wrap}
   <button data-tab="nodes">Nodes</button>
   <button data-tab="ros">ROS</button>
   <button data-tab="drive">Drive</button>
-  <small>Car: every sensor. Hops: ROS to the ESP32. Nodes: who should run, and why not. ROS: the contract. Drive: the buttons slot.</small>
+  <button data-tab="parts">Parts</button>
+  <button data-tab="views">Views</button>
+  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: everything running, and what should be but isn't. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: which algorithm does each job, and swapping one on this page's own virtual car.</small>
 </nav>
 <main>
 <section id="car" class="on">
+  <div class="cargrid">
   <div class="card"><h2>Sensors and actuators</h2>
   <table><thead><tr><th>Sensor or actuator</th><th>Health</th><th>Rate</th><th>Last heard</th><th>Numbers</th></tr></thead>
   <tbody id="carrows"></tbody></table>
   <p class="note">The same rules as hw_panel: a topic quieter than its limit is STALE.</p></div>
+  <div class="card"><h2>Inputs <span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent</span></h2>
+  <div class="inputs" id="car-inputs"></div>
+  <p class="note">Steering, throttle and brake over the last 60 s: what ego asked and what the command mux passed on
+  (the Hops tab has the wire's side too).</p></div>
+  </div>
 </section>
 <section id="hops">
   <div class="hops" id="hoprow"></div>
@@ -78,10 +127,12 @@ details.why code{white-space:pre-wrap}
   A value that never changed proves nothing: NOT TESTED.</p>
 </section>
 <section id="nodes">
-  <div class="card"><h2>Nodes the contract expects</h2>
+  <div class="card"><h2>Every node on this car</h2>
   <p id="nodeline" class="note"></p>
-  <p><label><input type="checkbox" id="onlybad"> only the nodes in trouble</label></p>
+  <p><label><input type="checkbox" id="onlybad" style="width:auto;margin:0 8px 0 0">only the nodes in trouble</label></p>
+  <p id="nodeoff" class="note"></p>
   <div id="nodelist"></div>
+  <div id="others"></div>
   <p class="note">From docs/interfaces.yaml: every topic this profile needs live, and the node its <code>pub:</code> names.
   "One of": drop-ins for each other, any one will do. OTHER NODE: not on the graph by that name, but its topics have a
   publisher. Open a red (problem) or amber (warning) line for the likely cause and the next check. The commands run on a laptop on the car's
@@ -121,6 +172,46 @@ details.why code{white-space:pre-wrap}
   driving or a source change zeroes it: let go of GO and press it again. E-STOP only sets the e-stop;
   clear it from a laptop.</p></div>
 </section>
+<section id="parts">
+  <div class="card"><h2>What this car runs <span class="st" id="p-car"></span></h2>
+  <p class="note">Which algorithm does each job, as the launch chose them.</p>
+  <table class="jobs"><thead><tr><th>Job</th><th>Done by</th></tr></thead>
+  <tbody id="algorows"></tbody></table></div>
+  <div class="card"><h2>Parts you can swap</h2>
+  <p id="p-why" class="note"></p>
+  <p id="p-answer"></p>
+  <table class="jobs"><thead><tr><th>Job</th><th>Part in it now</th><th>Its data</th><th>State</th><th>Last swap</th><th>Swap to</th></tr></thead>
+  <tbody id="partrows"></tbody></table>
+  <p class="note">A few jobs can change hands while a virtual car runs (<code>pixi run virtualcar keeper:=true</code>):
+  the old part stops, the new one starts, SWAPPING then LIVE, or FAILED with why. The sensor watchdog holds the car
+  while a sensor is silent. The real car never swaps while it runs.</p></div>
+</section>
+<section id="views">
+  <div class="vbar"><label>Layout <select id="layout" aria-label="Layout">
+    <option value="components">the three windows, the console and the graph</option>
+    <option value="world">WORLD alone</option>
+    <option value="debug">DEBUG alone</option>
+    <option value="map">MAP alone</option>
+    <option value="console">CONSOLE alone</option>
+    <option value="graph">Inputs alone</option>
+    <option value="all">one canvas, three views (as before)</option>
+  </select></label>
+  <span class="note" title="The views in a browser (the screens in the browser, step 5): one app, run once for each window, each loading only what it draws; watch only, from /ws/car/&lt;id&gt;. Only with aav_web --views; built on a laptop with pixi run web-views.">Every window follows the car picked at the top. ⤢: full screen; ↗: alone in a new tab.</span></div>
+  <div class="vgrid" id="vgrid">
+    <div class="slot" id="slot-world" data-panel="world"><div class="sh"><b>WORLD</b><span>the campus, the cars, the plan; ride with a car or fly (top left), the time of day</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" title="WORLD: the 3D world" data-panel="world"></iframe></div></div>
+    <div class="slot" id="slot-debug" data-panel="debug"><div class="sh"><b>DEBUG</b><span>the same camera: the map's cubes blue, what moves orange, the road's lines; ATTACH for the lidar</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" title="DEBUG: the map's cubes, the road, what moves" data-panel="debug"></iframe></div></div>
+    <div class="slot" id="slot-map" data-panel="map"><div class="sh"><b>MAP</b><span>from above: the map, the lanes, the buildings, the cars</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" title="MAP: from above" data-panel="map"></iframe></div></div>
+    <div class="slot" id="slot-all" data-panel="all" hidden><div class="sh"><b>THE VIEWS</b><span>one canvas: the world, the cubes and the map</span><a class="alone" href="#" target="_blank">↗</a><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><iframe class="vframe" id="views-frame" title="The views: the 3D world, the lidar and the map" data-panel="all"></iframe></div></div>
+    <div class="slot" id="slot-console"><div class="sh"><b>CONSOLE</b><span id="console-line">what is going on: goals, stops, warnings, locks</span><button id="console-clear">clear</button><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><ol id="console" reversed></ol></div></div>
+    <div class="slot" id="slot-graph"><div class="sh"><b>Inputs</b><span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent · 60 s</span><button class="full" title="Full screen">⤢</button></div>
+      <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
+  </div>
+</section>
 </main>
 </div>
 <script>/*AAV_JS*/</script>
@@ -130,34 +221,121 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cls = w => "v-" + String(w).replace(/ /g, "_");
 let tab = "car", last = null, lastOk = 0;
+// The car picker: the car every tab follows (?car=<id>), and the cars aav_web lists.
+let carId = new URLSearchParams(location.search).get("car"), cars = [];
+const picked = () => cars.find(c => c.id === carId);
+const ownCar = () => cars.find(c => c.own);
+
+// ---- The Views tab's components (the screens in the browser, step 5) ----
+// One views app, an instance a window (?panel=): each loads only its own layers. The
+// layout: the components (the default), one window alone, or the one canvas of before.
+const LAYOUTS = ["components", "world", "debug", "map", "console", "graph", "all"];
+const DEFAULT_LAYOUT = "components";
+let layout = (() => {
+  const asked = new URLSearchParams(location.search).get("layout") || localStorage.getItem("aav-views-layout");
+  return LAYOUTS.includes(asked) ? asked : DEFAULT_LAYOUT;
+})();
+const frames = () => [...document.querySelectorAll("iframe.vframe")];
+const viewsAddress = panel => "/views/?panel=" + panel + (carId ? "&car=" + encodeURIComponent(carId) : "");
+// What follows the tab in the address (/#views&sun=12:00) goes to every window's own.
+const viewsHash = () => { const rest = location.hash.split("&").slice(1).join("&"); return rest ? "#" + rest : ""; };
+// Which slots show in a layout.
+function shown(slot) {
+  if (layout === "components") return ["world", "debug", "map", "console", "graph"].includes(slot);
+  return slot === layout;
+}
+// The first window downloads the app; the others start once its file is in the browser's
+// cache (three at once on a cold cache downloaded it three times: 6 Dec), or after 20 s.
+let leader = null;
+function startFrame(frame) {
+  const go = () => { if (!frame.getAttribute("src") && shown(frame.dataset.panel) && tab === "views") frame.src = viewsAddress(frame.dataset.panel) + viewsHash(); };
+  const lead = leader && leader.getAttribute("src") ? leader : null;
+  if (!lead) { leader = frame; go(); return; }
+  const begun = Date.now();
+  const wait = () => {
+    let done = false;
+    try { done = !!lead.contentWindow.aavDownloaded; } catch (e) { done = true; }
+    if (done || Date.now() - begun > 20000 || !lead.getAttribute("src")) go(); else setTimeout(wait, 200);
+  };
+  wait();
+}
+function placeViews() {
+  $("layout").value = layout;
+  $("vgrid").classList.toggle("one", layout !== "components");
+  for (const slot of document.querySelectorAll("#vgrid .slot")) {
+    const name = slot.id.slice(5);
+    const on = shown(name);
+    slot.hidden = !on;
+    const frame = slot.querySelector("iframe");
+    if (!frame) continue;
+    // A window loads only while it shows on the open Views tab (its download and its
+    // graphics card's memory); hidden, it is let go.
+    if (on && tab === "views") {
+      if (!frame.getAttribute("src")) startFrame(frame);
+    } else if (frame.getAttribute("src")) {
+      frame.removeAttribute("src");
+      frame.src = "about:blank";
+      frame.removeAttribute("src");
+    }
+  }
+  // After the script has run (a #views link calls this before the console is set up).
+  setTimeout(consoleCar, 0);
+}
+$("layout").onchange = e => {
+  layout = e.target.value;
+  localStorage.setItem("aav-views-layout", layout);
+  const url = new URL(location.href);
+  url.searchParams.set("layout", layout);
+  history.replaceState(null, "", url);
+  placeViews();
+};
+// ⤢: the slot full screen. ↗: the window alone, in a new tab, with this car and its hash.
+for (const slot of document.querySelectorAll("#vgrid .slot")) {
+  slot.querySelector(".full").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen(); else slot.requestFullscreen?.();
+  };
+  const alone = slot.querySelector(".alone");
+  if (alone) alone.onclick = () => {
+    const frame = slot.querySelector("iframe");
+    let hash = "";
+    try { hash = frame.contentWindow.location.hash; } catch (e) { /* not loaded */ }
+    alone.href = viewsAddress(slot.dataset.panel) + (hash || "");
+  };
+}
 
 function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
   tab = next;
   document.querySelectorAll(".side button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
+  // The views load only when their tab opens: a big download, and the car's WiFi is slow.
+  placeViews();
   if (last) draw(last);
 }
 document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.dataset.tab));
 // A link to a tab: /#nodes opens the Nodes tab.
-if (document.getElementById(location.hash.slice(1))?.tagName === "SECTION") show(location.hash.slice(1));
+const hashTab = location.hash.slice(1).split("&")[0];
+if (document.getElementById(hashTab)?.tagName === "SECTION") show(hashTab);
 
 function header(s) {
-  const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
+  const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], STANDS: ["CAR ON STANDS", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
   aav.st("h-car", car[0], car[1]);
   aav.st("h-estop", s.estop === true ? "E-STOP ON" : s.estop === false ? "E-STOP OFF" : "E-STOP ?", s.estop ? "stop" : s.estop === false ? "ok" : "wait");
-  aav.st("h-link", "ESP32 " + s.esp32.toUpperCase(), s.esp32 === "connected" ? "ok" : s.esp32 === "off" ? "" : "wait");
+  // "off": this page reads no status lines from this car's ESP32; that says nothing of the board.
+  aav.st("h-link", s.esp32 === "off" ? "ESP32 NOT READ HERE" : "ESP32 " + s.esp32.toUpperCase(), s.esp32 === "connected" ? "ok" : s.esp32 === "off" ? "" : "wait");
   const r = s.ros;
   aav.st("h-ros", !r.read ? "ROS: READING" : `ROS ${r.needed_live}/${r.needed}` + (r.problems ? ` · ${r.problems} PROBLEMS` : " OK"),
          !r.read ? "wait" : r.problems ? "stop" : "ok");
 }
 
 function car(s) {
+  // Started without cameras: their silence is meant, not a fault.
+  const off = r => r.name === "camera" && r.health === "NEVER" && s.nodes && s.nodes.off.length;
   $("carrows").innerHTML = s.rows.map(r => `<tr><td>${esc(r.name)}</td>
-    <td class="${cls(r.health)}">${r.health}</td>
+    <td class="${off(r) ? "" : cls(r.health)}">${off(r) ? "OFF" : r.health}</td>
     <td class="num">${r.rate_hz == null ? "" : r.rate_hz.toFixed(1) + " Hz"}</td>
-    <td class="num">${r.age_s == null ? "never" : r.age_s.toFixed(1) + " s ago"}</td>
-    <td>${esc(r.detail)}</td></tr>`).join("");
+    <td class="num">${off(r) ? "" : r.age_s == null ? "never" : r.age_s.toFixed(1) + " s ago"}</td>
+    <td>${off(r) ? "started without cameras" : esc(r.detail)}</td></tr>`).join("");
 }
 
 function hops(s) {
@@ -204,7 +382,7 @@ function plot(cv, lines, unit, fixed) {
   if (hi - lo < 1e-6) { lo -= 0.5; hi += 0.5; }
   const L = 46, R = 6, T = 6, B = 18, X = t => L + (t + 60) / 60 * (w - L - R), Y = v => T + (hi - v) / (hi - lo) * (h - T - B);
   x.strokeStyle = css("--line"); x.fillStyle = css("--muted"); x.font = "12px system-ui"; x.lineWidth = 1;
-  [lo, (lo + hi) / 2, hi].forEach(v => { x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.stroke(); x.fillText(v.toFixed(2), 2, Y(v) + 4); });
+  (h < 80 ? [lo, hi] : [lo, (lo + hi) / 2, hi]).forEach(v => { x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.stroke(); x.fillText(v.toFixed(2), 2, Y(v) + 4); });
   if (lo < 0 && hi > 0) { x.strokeStyle = css("--muted"); x.beginPath(); x.moveTo(L, Y(0)); x.lineTo(w - R, Y(0)); x.stroke(); }
   x.fillText("-60 s", L, h - 3); x.fillText("now", w - R - 24, h - 3); x.fillText(unit, L + 40, h - 3);
   lines.forEach(([pts, colour]) => {
@@ -248,7 +426,7 @@ function nodes(s) {
   if (!v) return;
   const only = $("onlybad").checked, text = JSON.stringify(v) + only;
   $("nodeline").textContent = !v.read ? `Profile ${s.ros.profile}: reading the graph... (${v.expected} nodes expected)` :
-    `Profile ${s.ros.profile}: ${v.running} of ${v.expected} expected nodes running, ${v.problems} in trouble, ${v.warnings} with a warning.`;
+    `Profile ${s.ros.profile}: ${v.running} of ${v.expected} expected nodes running, ${v.others.length} more besides; ${v.problems} in trouble, ${v.warnings} with a warning.`;
   if (text === nodesDrawn) return;
   nodesDrawn = text;
   $("nodelist").innerHTML = v.rows.filter(r => !only || r.problem || r.warning).map(r => {
@@ -266,13 +444,78 @@ function nodes(s) {
       <span class="${cls(r.state)}">${r.state.replace(/_/g, " ")}</span>${as}</div>
       <table>${topics}</table>${whys}</div>`;
   }).join("") || `<p class="note">${only ? "No node in trouble." : "Nothing expected."}</p>`;
+  $("nodeoff").textContent = v.off.length ? `Started without cameras, so ${v.off.length} camera topics aren't expected: no trouble.` : "";
+  // The rest of the graph: the planner, the costmap, the screens... Running, nothing needed of them.
+  $("others").innerHTML = only || !v.others.length ? "" : `<h2>Also running: ${v.others.length} more</h2>
+    <p class="note">Nodes with no topic the contract says must be live, such as the planner and the screens.</p>
+    <table><thead><tr><th>Node</th><th>Publishes</th></tr></thead><tbody>` + v.others.map(n =>
+    `<tr><td><b>${esc(n.name)}</b></td><td><small>${n.topics.length ? esc(n.topics.join(", ")) : "nothing: it only listens or answers calls"}</small></td></tr>`).join("") + "</tbody></table>";
 }
 
-// The Drive tab: the buttons slot, through aav_web (--drive). GO's heartbeat every 50 ms.
-const act = name => fetch("/api/drive?do=" + name, {method: "POST"}).catch(() => null);
+// The car picker. A car's line: its name, domain and kind; this page's own; not heard.
+function carLine(c) {
+  const heard = c.heard_s == null ? ", not heard" : c.heard_s > 5 ? `, quiet ${Math.round(c.heard_s)} s` : "";
+  return `${c.name} (${c.domain}, ${c.kind}${c.own ? ", this page's" : ""}${heard})`;
+}
+function drawPick() {
+  const sel = $("pick");
+  const html = cars.map(c => `<option value="${esc(c.id)}"${c.id === carId ? " selected" : ""}>${esc(carLine(c))}</option>`).join("");
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  const c = picked();
+  $("pick-colour").style.background = c ? c.colour : "transparent";
+  const own = ownCar();
+  const w = $("watching");
+  if (c && own && !c.own) {
+    w.style.display = "block";
+    w.textContent = `Watching ${c.name} (domain ${c.domain}, ${c.kind} car), read only. Drive and the Parts swaps work only on this page's own car: ${own.name} (domain ${own.domain}).`;
+  } else w.style.display = "none";
+}
+// Another car: the address says so (?car=), every tab asks for it, the views switch without a reload.
+function pick(id) {
+  if (id === carId) return;
+  carId = id;
+  const url = new URL(location.href);
+  url.searchParams.set("car", id);
+  history.replaceState(null, "", url);
+  last = null; nodesDrawn = "";
+  // Every window follows, with no reload; the console's socket moves to the new car.
+  for (const frame of frames()) {
+    if (frame.getAttribute("src") && frame.contentWindow) frame.contentWindow.postMessage({car: id}, location.origin);
+  }
+  consoleCar();
+  drawPick();
+}
+$("pick").onchange = e => pick(e.target.value);
+// The views' own camera panel picked a car ({"pickedCar": "62"} from one of the Views
+// tab's frames, same origin only): this picker, every tab and every window follow it.
+window.addEventListener("message", e => {
+  if (e.origin !== location.origin || !frames().some(f => e.source === f.contentWindow)) return;
+  const id = e.data && e.data.pickedCar;
+  if (typeof id === "string" && /^[0-9]{1,3}(@[A-Za-z0-9.-]{1,64})?$/.test(id)) pick(id);
+});
+async function pollCars() {
+  try {
+    const r = await fetch("/api/cars", {cache: "no-store"});
+    if (r.ok) {
+      cars = await r.json();
+      if (!carId || !picked()) {
+        const first = cars.find(c => c.default) || ownCar() || cars[0];
+        if (first) { if (carId) carId = null; pick(first.id); }
+      }
+      drawPick();
+    }
+  } catch (e) { /* the banner says aav_web is gone */ }
+  setTimeout(pollCars, document.hidden ? 5000 : 2000);
+}
+pollCars();
+
+// The Drive tab: the buttons slot, through aav_web (--drive), this page's own car only. GO's
+// heartbeat every 50 ms.
+const ownQuery = () => { const o = ownCar(); return o ? "&car=" + encodeURIComponent(o.id) : ""; };
+const act = name => fetch("/api/drive?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
 let goTimer = null;
 function startGo() {
-  if (goTimer || !(last && last.drive && last.drive.enabled)) return;
+  if (goTimer || !(last && last.drive && last.drive.enabled && last.car && last.car.own)) return;
   $("go").classList.add("held");
   act("go");
   goTimer = setInterval(() => act("go"), 50);
@@ -308,20 +551,188 @@ function driveTab(s) {
   $("d-steer").textContent = d.asked_steer.toFixed(2);
   $("d-sent").textContent = d.sending ? `${d.sending[0].toFixed(2)} m/s, ${d.sending[1].toFixed(3)} rad/s` : "nothing";
   $("d-zero").textContent = (d.zeroed ? "Zeroed by " + d.zeroed : "") + (d.needs_release ? ": let go of GO and press it again" : "");
-  document.querySelectorAll("#drive button").forEach(b => b.disabled = !d.enabled);
+  document.querySelectorAll("#drive button").forEach(b => b.disabled = !d.enabled || !(s.car && s.car.own));
+}
+
+// The Parts tab: /system/parts, and with --parts on a virtual car a swap per allowed part.
+const swap = (slot, part) =>
+  fetch("/api/parts?slot=" + encodeURIComponent(slot) + "&part=" + encodeURIComponent(part) + ownQuery(), {method: "POST"})
+    .catch(() => null);
+// In plain words: each job, each part by its job, and each row of /system/algorithms.
+const JOBS = {follower: "steers the car along its path", gps: "where on Earth", imu: "turning and acceleration",
+  localization: "where on the map"};
+const PART_WORDS = {
+  "follower mppi_lag": "MPPI: tries 2000 futures, takes the best", "follower mpc_lag_rs": "MPC: solves for the best one",
+  "gps real": "behaves like the real receiver: its noise and rate", "gps world": "the simulator's exact position", "gps off": "no GPS",
+  "imu sim": "the simulated IMU", "imu off": "no IMU",
+  "localization auto": "everything there is: wheels, IMU, GPS, and the lidar's map match if there's a map",
+  "localization gps_ekf": "wheels, IMU and GPS only"};
+const ALGO_WORDS = {run: "which world", planner: "finds the path", "path follower": "steers along it", obstacles: "sees what's in the way",
+  "local EKF": "smooth motion, from", "global EKF": "where on the map, from", NDT: "matches the lidar to the map",
+  "KISS-ICP": "motion from the lidar alone", AMCL: "another map matcher"};
+const word = w => w ? `<br><small>${esc(w)}</small>` : "";
+function partsTab(s) {
+  const p = s.parts;
+  if (!p) return;
+  $("algorows").innerHTML = (p.algorithms || []).map(([job, by]) => `<tr><td><b>${esc(job)}</b>${word(ALGO_WORDS[job])}</td><td>${esc(by)}</td></tr>`).join("")
+    || `<tr><td colspan="2" class="note">Nothing on /system/algorithms yet: navigation isn't running on this car.</td></tr>`;
+  aav.st("p-car", p.car ? `${p.car} (${p.kind})` : "no /system/car", p.kind === "virtual car" ? "ok" : "");
+  $("p-why").textContent = p.why;
+  $("p-answer").textContent = p.answer;
+  $("p-answer").className = p.answer_ok ? "note" : "warn";
+  const when = t => t > 0 ? new Date(t * 1000).toLocaleTimeString() : "at the start";
+  $("partrows").innerHTML = p.slots.map(r => {
+    const state = r.state === "LIVE" ? "v-OK" : r.state === "FAILED" ? "v-MISSING" : "v-STALE";
+    const buttons = p.buttons && s.car && s.car.own && r.allowed.length ? r.allowed.map(part =>
+      `<button data-slot="${esc(r.slot)}" data-part="${esc(part)}"${part === r.part && r.state === "LIVE" ? " disabled" : ""}>${esc(part)}</button>`).join(" ")
+      : `<span class="note">${r.allowed.length ? "" : "not while it runs"}</span>`;
+    return `<tr><td><b>${esc(r.slot)}</b>${word(JOBS[r.slot])}</td><td>${esc(r.part)}${word(PART_WORDS[r.slot + " " + r.part])}</td><td>${esc(r.source)}</td>
+      <td><span class="${state}">${esc(r.state)}</span>${r.why ? " " + esc(r.why) : ""}</td>
+      <td>${r.swapped_by ? esc(r.swapped_by) + ", " : ""}${when(r.swapped_at)}</td><td>${buttons}</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="note">${p.heard ? "No slots." : "Nothing on /system/parts: no car file (car_file:=) and no parts keeper (keeper:=true)."}</td></tr>`;
+  document.querySelectorAll("#partrows button").forEach(b => b.onclick = () => swap(b.dataset.slot, b.dataset.part));
+}
+
+// ---- The inputs graph: steering, throttle, brake over the last 60 s ----
+// The snapshot's own lines (what ego asked, what the command mux passed on), drawn by
+// plot() in three rows; no chart library.
+const GRAPHED = ["STEERING", "THROTTLE", "BRAKE"];
+function inputs(boxId, s) {
+  const box = $(boxId);
+  if (!box || !s.graphs || box.offsetParent === null) return;
+  if (box.children.length !== GRAPHED.length * 2) {
+    box.innerHTML = GRAPHED.map(n => `<span class="key"><b>${n}</b> <span class="unit"></span></span><canvas data-channel="${n}"></canvas>`).join("");
+    box.style.gridTemplateRows = GRAPHED.map(() => "auto 1fr").join(" ");
+  }
+  for (const name of GRAPHED) {
+    const g = s.graphs.find(x => x.channel === name);
+    const cv = box.querySelector(`canvas[data-channel="${name}"]`);
+    if (!g || !cv) continue;
+    const never = name === "BRAKE" && !g.ego.length && !g.mux.length;
+    if (name === "BRAKE") box.style.gridTemplateRows = GRAPHED.map(n => n === "BRAKE" && never ? "auto 0" : "auto 1fr").join(" ");
+    if (never) {
+      cv.style.display = "none";
+      cv.previousElementSibling.querySelector(".unit").textContent = "ROS asks for a lower speed, not a brake: the Hops tab has the wire's brake";
+      continue;
+    }
+    cv.style.display = "";
+    cv.previousElementSibling.querySelector(".unit").textContent = g.asked_unit;
+    plot(cv, [[g.ego, "--ego"], [g.mux, "--mux"]], g.asked_unit, null);
+  }
+  window.aavInputs = JSON.stringify(GRAPHED.map(n => {
+    const g = s.graphs.find(x => x.channel === n);
+    return [n, g ? g.ego.length : 0, g ? g.mux.length : 0];
+  }));
+}
+
+// ---- The console: what is going on ----
+// Its lines come from two places: the car's own socket (/ws/car/<id>, {"t":"console"}: the
+// logs, the states, the gate, the watchdog, who drives, the stop zone; and the plan and the
+// pose, for goals and stops), and the snapshot's changes (the e-stop, the source, a sensor
+// going quiet, nodes in trouble). Newest first, at most 300.
+const MAX_LINES = 300;
+let consoleSocket = null, consoleFor = null, consoleWas = {}, consoleSeen = 0;
+function say(level, text) {
+  const box = $("console");
+  const li = document.createElement("li");
+  li.className = level;
+  const t = document.createElement("time");
+  t.textContent = new Date().toLocaleTimeString();
+  li.append(t, text);
+  box.prepend(li);
+  while (box.children.length > MAX_LINES) box.lastChild.remove();
+  consoleSeen++;
+  window.aavConsole = consoleSeen;
+}
+// A line only when a kind's words change (the car sends each up to 10 times a second).
+// quiet: its first words are said only when they aren't the usual (a sensor OK).
+function sayChange(key, level, text, quiet = false) {
+  if (consoleWas[key] === text) return;
+  const first = !(key in consoleWas);
+  consoleWas[key] = text;
+  if (!(first && quiet)) say(level, text);
+}
+const LEVEL = {Info: "info", Warn: "warn", Error: "error"};
+const near = (a, b) => a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 2;
+let goal = null, moving = null, stillSince = null;
+function consoleFrame(f) {
+  if (f.t === "car") sayChange("car", "info", `Watching ${f.name} (domain ${f.domain}, ${f.kind})`);
+  else if (f.t === "plan") {
+    const end = f.xy && f.xy.length ? f.xy[f.xy.length - 1] : null;
+    if (end && !near(end, goal)) say("ok", `New goal: x ${end[0].toFixed(1)}, y ${end[1].toFixed(1)} (a plan of ${(f.xy.length * 0.5).toFixed(0)} m)`);
+    else if (!end && goal) say("info", "The plan is gone: the goal reached or cancelled");
+    goal = end;
+  } else if (f.t === "pose") {
+    const now = Date.now();
+    if (Math.abs(f.v) > 0.3 && moving !== true) { moving = true; stillSince = null; say("info", `Moving: ${f.v.toFixed(1)} m/s`); }
+    else if (Math.abs(f.v) < 0.05 && moving !== false) {
+      stillSince = stillSince || now;
+      if (now - stillSince > 1000) { moving = false; say("info", `Stopped at x ${f.x.toFixed(1)}, y ${f.y.toFixed(1)}`); }
+    }
+  } else if (f.t === "parts") {
+    for (const p of f.list || []) sayChange("part " + p.slot, "info", `Part: ${p.slot} is ${p.part}`);
+  } else if (f.t === "update" && f.u) {
+    const [kind, v] = typeof f.u === "string" ? [f.u, null] : Object.entries(f.u)[0] || [];
+    if (kind === "Log" && Array.isArray(v)) say(LEVEL[v[0]] || "info", String(v[1]));
+    else if (kind === "State" && Array.isArray(v)) sayChange("state " + v[0], LEVEL[v[1]] || "info", `${v[0]}: ${v[2]}`);
+    else if (kind === "Gate") sayChange("gate", /OPEN/.test(v) ? "ok" : "warn", `Output gate: ${v}`);
+    else if (kind === "Watchdog") sayChange("watchdog", /OK|CLEAR|FREE/i.test(v) ? "info" : "warn", `Sensor watchdog: ${v}`);
+    else if (kind === "Driving") sayChange("driving", "info", `Driving: ${v}`);
+    else if (kind === "StopAction") sayChange("stop zone", "warn", `Stop zone: ${JSON.stringify(v)}`);
+  }
+}
+// The socket for the car picked: opened while the page is seen.
+function consoleCar() {
+  // Only while the console shows: its socket keeps the car's info pages subscribed.
+  const want = !document.hidden && tab === "views" && shown("console") ? carId : null;
+  if (want === consoleFor && consoleSocket) return;
+  if (consoleSocket) { consoleSocket.onclose = null; consoleSocket.close(); consoleSocket = null; }
+  consoleFor = want;
+  goal = null; moving = null; consoleWas = {};
+  if (!want) return;
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/car/" + encodeURIComponent(want));
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { ws.send(JSON.stringify({t: "console"})); $("console-line").textContent = "what is going on: goals, stops, warnings, locks · live"; };
+  ws.onmessage = e => { if (typeof e.data === "string") { try { consoleFrame(JSON.parse(e.data)); } catch (x) { /* not a frame */ } } };
+  ws.onclose = () => {
+    $("console-line").textContent = "what is going on · no link to the car's frames (only with aav_web --views): trying again";
+    consoleSocket = null; consoleFor = null;
+    setTimeout(consoleCar, 3000);
+  };
+  consoleSocket = ws;
+}
+document.addEventListener("visibilitychange", consoleCar);
+$("console-clear").onclick = () => { $("console").replaceChildren(); };
+// The snapshot's changes: the e-stop, the source, the sensors, the nodes, the gate.
+function consoleSnapshot(s) {
+  if (s.estop != null) sayChange("estop", s.estop ? "error" : "ok", s.estop ? "E-STOP ON" : "E-stop off", !s.estop);
+  if (s.source) sayChange("source", "info", `Data source: ${s.source}`);
+  for (const r of s.rows || []) if (r.health !== "NEVER") sayChange("row " + r.name, r.health === "OK" ? "info" : "warn", `${r.name}: ${r.health}`, r.health === "OK");
+  if (s.nodes && s.nodes.read) sayChange("nodes", s.nodes.problems ? "warn" : "info",
+    `Nodes: ${s.nodes.running} of ${s.nodes.expected} running, ${s.nodes.problems} in trouble`);
+  if (s.drive && s.drive.zeroed) sayChange("zeroed", "warn", `Drive zeroed by ${s.drive.zeroed}`);
 }
 
 function draw(s) {
   header(s);
+  consoleSnapshot(s);
+  if (tab === "car") inputs("car-inputs", s);
+  if (tab === "views") inputs("views-inputs", s);
   if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
-  else if (tab === "ros") ros(s); else driveTab(s);
+  else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
+  else if (tab === "drive") driveTab(s);
 }
 
+// The picked car's tabs, 4 a second; none while the browser's tab is hidden (it costs nothing).
 async function poll() {
+  if (document.hidden) { lastOk = Date.now(); setTimeout(poll, 1000); return; }
   try {
-    const r = await fetch("/api/snapshot", {cache: "no-store"});
+    const asked = carId;
+    const r = await fetch("/api/snapshot" + (asked ? "?car=" + encodeURIComponent(asked) : ""), {cache: "no-store"});
     const s = await r.json();
-    if (s.rows) { last = s; lastOk = Date.now(); draw(s); }
+    if (asked !== carId) { /* picked another meanwhile */ }
+    else if (s.rows && (!s.car || !asked || s.car.id === asked)) { last = s; lastOk = Date.now(); draw(s); }
+    else if (s.waiting || s.error) { lastOk = Date.now(); aav.st("h-ros", s.waiting ? "STARTING" : "NO SUCH CAR", "wait"); }
   } catch (e) { /* shown by the banner below */ }
   const gone = Date.now() - lastOk > 2000;
   $("gone").style.display = gone ? "block" : "none";

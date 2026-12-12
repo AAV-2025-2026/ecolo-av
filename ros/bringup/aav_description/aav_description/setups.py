@@ -13,10 +13,10 @@ names the world around them.
 | Set-up | Switches | What it is |
 |---|---|---|
 | (none) | world:=empty esp32:=false | the launch file's defaults, as |
-|        | perception:=false detector_impl:=python | every test starts it |
+|        | perception:=false detector_impl:=auto | every test starts it |
 |        | web:=false |  |
 | car | world:=campus esp32:=true | everything the car provides, on Carleton's |
-|     | perception:=true detector_impl:=rust | campus (the street map's place): every |
+|     | perception:=true detector_impl:=auto | campus (the street map's place): every |
 |     | web:=true               | topic the car has (pixi run check virtual), |
 |     |                         | and the Orin's web page on 127.0.0.1:8780 |
 
@@ -30,7 +30,7 @@ given by hand is never mistaken for "not given": world:=empty wins over setup:=c
 
 from __future__ import annotations
 
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Optional
 
 from aav_description.vehicle import DEFAULT_DETECTOR_IMPL
 
@@ -49,7 +49,7 @@ SETUPS = {
                   "check virtual); and the Orin's web page (aav_web, 127.0.0.1:8780); the car "
                   'starts in the lot outside the Engineering Design Center (spot:=edc); '
                   "the camera and lidar through their relays, so car-test's faults work",
-          'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'rust',
+          'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'auto',
           'web': 'true', 'spot': 'edc', 'faults': 'true'},
 }
 
@@ -69,14 +69,18 @@ def switches(setup: str) -> Dict[str, str]:
     return {k: v for k, v in SETUPS[setup].items() if k != 'what'}
 
 
-def resolve(setup: str, given: Mapping[str, str]) -> Dict[str, str]:
+def resolve(setup: str, given: Mapping[str, str],
+            car: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
     """
-    Return each set-up switch's value: given by hand, else the set-up's, else FALLBACK.
+    Return each set-up switch's value: by hand, else car file's, else set-up's, else FALLBACK.
 
     given: the switches as the launch file read them; empty (CHOSEN) means not given.
+    car: the car file's switches (car_file.arguments), empty where it sets none.
     """
     picked = switches(setup)
-    return {name: (given.get(name) or CHOSEN).strip() or picked.get(name, fallback)
+    car = car or {}
+    return {name: ((given.get(name) or CHOSEN).strip() or (car.get(name) or CHOSEN).strip()
+                   or picked.get(name, fallback))
             for name, fallback in FALLBACK.items()}
 
 

@@ -16,7 +16,10 @@ Runs (each a fresh node):
     a quiet sensor mux, a sensor mux checking for the wrong source, NOT SIM / WAIT on the
     sim target, screens, the heartbeat wrapping past 255, every target;
   - random runs: announcements, graph changes, reports, commands, clears and ticks
-    in any order, so every branch meets every other.
+    in any order, so every branch meets every other;
+  - target:=stands (the digital twin, step 6), after all the runs above, which stay as
+    they were: STANDS on and off the stands topics, the /safety/stands heartbeat (before
+    it is heard, true, false, silent, a second publisher, none named), and random runs.
 
 Writes ros/io_mux/aav_io_mux_rs/crates/io-mux-core/tests/vectors.json. Run it after any
 change to those modules (aav_io_mux's test_vectors.py fails until you do):
@@ -33,11 +36,17 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / 'aav_io_mux')]
 
 from aav_io_mux import muxes, provenance  # noqa: E402
-from aav_io_mux.provenance import BENCH, Entry, REAL, REPLAY, SIM  # noqa: E402
+from aav_io_mux.provenance import BENCH, Entry, REAL, REPLAY, SIM, STANDS  # noqa: E402
 
 OUT = HERE / 'crates' / 'io-mux-core' / 'tests' / 'vectors.json'
 SENSOR_TOPICS = [topic for _, topic in provenance.SENSORS]
 IMU, GPS, ODOM = '/sensors/imu/data_raw', '/sensors/gps/fix', '/vehicle/odom'
+LIDAR = '/sensors/lidar/points'
+# The targets the first random runs draw from: the ones there were before stands, so
+# those runs (and their answers) stay exactly as they were.
+FIRST_TARGETS = ['car', 'sim', 'turtle', 'carla', 'bench']
+# The real car file's stands: true slots (config/cars/real.yaml).
+STANDS_TOPICS = [IMU, GPS, LIDAR]
 
 
 def entries_json(entries):
@@ -60,13 +69,18 @@ def published_json(published):
 class SensorRun:
     """One sensor mux, its steps and answers."""
 
-    def __init__(self, source, start=100.0, startup=2.0, hold=5.0, grace=30.0):
+    def __init__(self, source, start=100.0, startup=2.0, hold=5.0, grace=30.0,
+                 stands_topics=None):
         self.params = {'source': source, 'start': start, 'startup': startup, 'hold': hold,
                        'grace': grace}
+        if stands_topics is not None:   # only in the stands runs: the others stay as were
+            self.params['stands_topics'] = stands_topics
         self.steps = []
         try:
             self.mux = muxes.SensorMuxLogic(source, start, startup=startup, hold=hold,
-                                            grace=grace)
+                                            grace=grace,
+                                            stands_topics=muxes.topic_names(
+                                                stands_topics or ''))
             self.error = None
         except ValueError as e:
             self.mux, self.error = None, str(e)
@@ -91,13 +105,22 @@ class SensorRun:
 class OutputRun:
     """One output mux, its steps and answers."""
 
-    def __init__(self, target, settle=2.0, stale_after=3.0, screens=''):
+    def __init__(self, target, settle=2.0, stale_after=3.0, screens='', stands_topics=None,
+                 stands_publisher=None):
         self.params = {'target': target, 'settle': settle, 'stale_after': stale_after,
                        'screens': screens}
+        # Only in the stands runs, so the others stay as they were.
+        if stands_topics is not None:
+            self.params['stands_topics'] = stands_topics
+        if stands_publisher is not None:
+            self.params['stands_publisher'] = stands_publisher
         self.steps = []
         try:
             self.mux = muxes.OutputMuxLogic(target, settle=settle, stale_after=stale_after,
-                                            screens=muxes.screen_names(screens))
+                                            screens=muxes.screen_names(screens),
+                                            stands_topics=muxes.topic_names(
+                                                stands_topics or ''),
+                                            stands_publisher=stands_publisher or '')
             self.error = None
         except ValueError as e:
             self.mux, self.error = None, str(e)
@@ -131,6 +154,16 @@ class OutputRun:
     def beat(self, now, screen):
         self.mux.beat(screen, now)
         self.steps.append({'t': now, 'do': 'beat', 'screen': screen})
+
+    def stands_graph(self, now, publishers):
+        self.mux.stands_graph(publishers)
+        self.steps.append({'t': now, 'do': 'stands_graph', 'publishers': list(publishers)})
+
+    def stands(self, now, alive, publishers, value):
+        out = self.mux.stands(now, set(alive), publishers, value)
+        self.steps.append({'t': now, 'do': 'stands', 'alive': sorted(alive),
+                           'publishers': list(publishers), 'value': value,
+                           'published': published_json(out)})
 
     def json(self):
         return {'node': 'output_mux', 'params': self.params, 'error': self.error,
@@ -382,8 +415,8 @@ def random_sensor_run(seed):
 
 def random_output_run(seed):
     rng = random.Random(seed)
-    target = rng.choice(list(provenance.TARGETS))
-    expected = provenance.TARGETS[target]
+    target = rng.choice(FIRST_TARGETS)
+    expected = provenance.target_of(target)
     screens = '' if expected == REAL or rng.random() < 0.6 else 'hud,panel'
     r = OutputRun(target, settle=rng.choice([0.0, 0.5, 2.0]),
                   stale_after=rng.choice([1.0, 3.0]), screens=screens)
@@ -431,11 +464,229 @@ def shorten(run):
     return run
 
 
+def stands_stories():
+    """target:=stands: the real car on its stands (the digital twin, step 6)."""
+    runs = []
+    topics = ','.join(STANDS_TOPICS)
+    twin = 'stands_twin'
+    stands = [Entry(twin, 'imu', IMU, STANDS), Entry(twin, 'gps', GPS, STANDS)]
+
+    # The sensor mux: STANDS on a stands topic is fine, off one a problem; unannounced
+    # drivers are REAL and pass; STANDS beside REAL on one topic shows STANDS.
+    r = SensorRun('real', startup=0.0, stands_topics=topics)
+    r.hear(100.0, twin, stands)
+    r.tick(100.5, [twin], {IMU: ['sim_imu'], GPS: ['sim_gps'], LIDAR: ['velodyne']})
+    r.hear(101.0, 'spine_bridge', [Entry('spine_bridge', 'odometry', ODOM, REAL),
+                                   Entry('spine_bridge', 'imu', IMU, REAL)])
+    r.tick(101.5, [twin, 'spine_bridge'], {IMU: ['sim_imu'], ODOM: ['spine_bridge']})
+    r.hear(102.0, 'odd', [Entry('odd', 'odometry', ODOM, STANDS)])
+    r.tick(102.5, [twin, 'spine_bridge', 'odd'], {ODOM: ['spine_bridge']})
+    r.hear(103.0, 'sim_adapter', sim_entries(GPS))
+    r.tick(103.5, [twin, 'spine_bridge', 'sim_adapter'], {GPS: ['sim_gps']})
+    runs.append(r)
+
+    # Without stands_topics (target car): STANDS is never accepted, as any other kind.
+    r = SensorRun('real', startup=0.0, stands_topics='')
+    r.hear(100.0, twin, stands)
+    r.tick(100.5, [twin], {IMU: ['sim_imu']})
+    runs.append(r)
+
+    def opened(r, now, alive=()):
+        r.check(now, list(alive), REAL, True)
+
+    # The whole story: WAIT before the heartbeat, OPEN with it, each way it latches.
+    r = OutputRun('stands', settle=0.5, stands_topics=topics, stands_publisher='interlock')
+    r.timer(0.0, [])
+    opened(r, 0.1)
+    r.command(0.7)                                   # WAIT: the interlock not heard yet
+    r.stands(0.8, [], [], True)                      # not in the graph yet: not counted
+    r.command(1.0)
+    r.stands(1.1, [], ['interlock'], True)
+    r.stands(1.2, [], ['interlock'], True)
+    r.command(1.3)                                   # settling
+    r.stands(1.5, [], ['interlock'], True)
+    opened(r, 1.55)
+    r.command(1.6)                                   # OPEN
+    r.source(1.65, [twin], twin, stands)
+    r.stands(1.7, [twin], ['interlock'], True)
+    r.command(1.75)                                  # OPEN on STANDS data
+    r.command(1.99)
+    r.command(2.0)                                   # silent 0.3 s, exactly: STOP
+    r.clear(2.1, [twin])                             # refused: still silent
+    r.stands(2.2, [twin], ['interlock'], True)
+    r.command(2.25)                                  # latched
+    r.clear(2.3, [twin])                             # cleared: back to settle
+    r.stands(2.4, [twin], ['interlock'], True)
+    r.stands(2.6, [twin], ['interlock'], True)
+    opened(r, 2.7, [twin])
+    r.stands(2.8, [twin], ['interlock'], True)
+    r.command(2.85)                                  # OPEN again
+    r.stands(2.9, [twin], ['interlock'], False)      # false: STOP
+    r.command(2.95)
+    r.stands(3.0, [twin], ['interlock'], True)
+    r.clear(3.05, [twin])
+    r.stands(3.1, [twin], ['interlock', 'ros2cli'], True)   # a second publisher: STOP
+    r.clear(3.15, [twin])
+    r.stands_graph(3.2, ['interlock'])
+    r.stands(3.2, [twin], ['interlock'], True)
+    r.clear(3.25, [twin])
+    r.stands(3.3, [twin], ['interlock'], True)
+    r.stands(3.4, [twin], ['interlock'], True)
+    opened(r, 3.5, [twin])
+    r.stands(3.6, [twin], ['interlock'], True)
+    r.stands(3.8, [twin], ['interlock'], True)
+    r.command(3.85)
+    r.source(3.9, [twin], twin, stands + [Entry(twin, 'odometry', ODOM, STANDS)])
+    r.command(3.95)                                  # STANDS off a stands topic: STOP
+    r.source(4.0, [twin], twin, stands)
+    r.stands(4.0, [twin], ['interlock'], True)
+    r.clear(4.05, [twin])
+    r.source(4.1, [twin, 'sim_adapter'], 'sim_adapter', sim_entries(IMU))   # SIM: STOP
+    r.stands(4.15, [twin, 'sim_adapter'], ['interlock'], True)
+    r.clear(4.2, [twin, 'sim_adapter'])
+    r.timer(4.22, [twin])
+    r.stands(4.25, [twin], ['interlock'], True)
+    r.clear(4.3, [twin])
+    r.check(4.35, [twin], SIM, True)                 # the sensor mux checks for SIM: STOP
+    r.stands(4.4, [twin], ['interlock'], True)
+    opened(r, 4.42, [twin])
+    r.clear(4.45, [twin])
+    for i in range(12):
+        r.stands(round(4.5 + 0.1 * i, 6), [twin], ['interlock'], True)
+        r.command(round(4.52 + 0.1 * i, 6))
+        if i % 4 == 0:
+            opened(r, round(4.55 + 0.1 * i, 6), [twin])
+    r.stands_graph(5.7, [])                          # its node gone: silence latches
+    r.timer(5.95, [twin])
+    r.command(5.96)
+    runs.append(r)
+
+    # The heartbeat false at first hearing: a STOP, not a WAIT.
+    r = OutputRun('stands', settle=0.0, stands_topics=topics, stands_publisher='interlock')
+    opened(r, 0.0)
+    r.stands(0.1, [], ['interlock'], False)
+    r.command(0.2)
+    runs.append(r)
+
+    # A second publisher before the first beat: a STOP.
+    r = OutputRun('stands', settle=0.0, stands_topics=topics, stands_publisher='interlock')
+    opened(r, 0.0)
+    r.stands(0.1, [], ['interlock', 'someone'], True)
+    r.command(0.2)
+    runs.append(r)
+
+    # No stands_publisher named (the default until the hardware lead names it): WAIT for
+    # ever, whatever beats.
+    r = OutputRun('stands', settle=0.0, stands_topics=topics, stands_publisher='')
+    opened(r, 0.0)
+    r.stands(0.1, [], ['interlock'], True)
+    r.command(0.2)
+    r.timer(0.5, [])
+    runs.append(r)
+
+    # No stands topics: STANDS anywhere latches; unannounced and REAL drivers pass.
+    r = OutputRun('stands', settle=0.0, stands_topics='', stands_publisher='interlock')
+    opened(r, 0.0)
+    r.stands(0.1, [], ['interlock'], True)
+    r.command(0.15)
+    r.source(0.2, ['spine_bridge'], 'spine_bridge',
+             [Entry('spine_bridge', 'odometry', ODOM, REAL)])
+    r.stands(0.25, ['spine_bridge'], ['interlock'], True)
+    r.command(0.3)
+    r.source(0.35, ['spine_bridge', twin], twin, stands)
+    r.command(0.4)
+    runs.append(r)
+
+    # The car target with the stands parameters: unchanged, STANDS latches, the
+    # interlock not asked for; screens refused for stands as for the car.
+    r = OutputRun('car', settle=0.0, stands_topics=topics, stands_publisher='interlock')
+    opened(r, 0.0)
+    r.command(0.1)
+    r.source(0.2, [twin], twin, stands)
+    r.command(0.3)
+    runs.append(r)
+    runs.append(OutputRun('stands', screens='hud', stands_topics=topics,
+                          stands_publisher='interlock'))
+    return runs
+
+
+def random_stands_sensor_run(seed):
+    rng = random.Random(1000 + seed)
+    topics = ','.join(rng.sample(STANDS_TOPICS, rng.randint(0, 3)))
+    r = SensorRun('real', start=50.0, startup=rng.choice([0.0, 2.0]),
+                  hold=rng.choice([1.0, 5.0]), grace=rng.choice([0.0, 10.0]),
+                  stands_topics=topics)
+    now, alive, publishers = 50.0, set(), {}
+    for _ in range(60):
+        now = round(now + rng.choice([0.1, 0.5, 1.0, 3.0]) + rng.random() * 0.01, 6)
+        roll = rng.random()
+        if roll < 0.15:
+            alive ^= {rng.choice(ANNOUNCERS)}
+        elif roll < 0.35:
+            a = rng.choice(ANNOUNCERS)
+            r.hear(now, a, random_stands_entries(rng, a))
+        elif roll < 0.5:
+            topic = rng.choice([IMU, GPS, LIDAR, ODOM])
+            publishers[topic] = rng.sample(ANNOUNCERS + ['driver_a'], rng.choice([0, 1, 1, 2]))
+        else:
+            r.tick(now, alive, {t: p for t, p in publishers.items() if p})
+    return r
+
+
+def random_stands_entries(rng, announcer):
+    out = []
+    for topic in rng.sample([IMU, GPS, LIDAR, ODOM, ''], rng.randint(0, 3)):
+        kind = rng.choice([REAL, STANDS, STANDS, REAL, SIM, 5])
+        out.append(Entry(announcer, NAMES.get(topic, 'odometry'), topic, kind))
+    return out
+
+
+def random_stands_output_run(seed):
+    rng = random.Random(2000 + seed)
+    publisher = rng.choice(['interlock', 'interlock', 'interlock', ''])
+    topics = ','.join(rng.sample(STANDS_TOPICS, rng.randint(0, 3)))
+    r = OutputRun('stands', settle=rng.choice([0.0, 0.5, 2.0]),
+                  stale_after=rng.choice([1.0, 3.0]), stands_topics=topics,
+                  stands_publisher=publisher)
+    now, alive, graph = 0.0, set(), ['interlock']
+    for _ in range(150):
+        now = round(now + rng.choice([0.02, 0.1, 0.1, 0.2, 0.5, 1.0]) + rng.random() * 0.01, 6)
+        roll = rng.random()
+        if roll < 0.06:
+            alive ^= {rng.choice(ANNOUNCERS)}
+        elif roll < 0.12:
+            a = rng.choice(ANNOUNCERS)
+            r.source(now, alive, a, random_stands_entries(rng, a))
+        elif roll < 0.25:
+            source = REAL if rng.random() < 0.9 else rng.choice([SIM, STANDS, 6])
+            ok = rng.random() < 0.8
+            problems = [] if ok or rng.random() < 0.5 else [f'p{rng.randint(0, 3)}']
+            r.check(now, alive, source, ok, problems)
+        elif roll < 0.5:
+            if rng.random() < 0.05:
+                graph = rng.choice([['interlock'], ['interlock', 'other'], [], ['other']])
+            r.stands(now, alive, graph, rng.random() < 0.95)
+        elif roll < 0.53:
+            graph = rng.choice([['interlock'], ['interlock', 'other'], []])
+            r.stands_graph(now, graph)
+        elif roll < 0.75:
+            r.command(now)
+        elif roll < 0.82:
+            r.clear(now, alive)
+        else:
+            r.timer(now, alive)
+    return r
+
+
 def build():
     """Return every run, as written to vectors.json."""
     runs = stories()
     runs += [random_sensor_run(seed) for seed in range(30)]
     runs += [random_output_run(seed) for seed in range(40)]
+    # Step 6, after every run before it, so those stay exactly as they were.
+    runs += stands_stories()
+    runs += [random_stands_sensor_run(seed) for seed in range(10)]
+    runs += [random_stands_output_run(seed) for seed in range(30)]
     return {'sensors': [list(s) for s in provenance.SENSORS],
             'runs': [shorten(r.json()) for r in runs]}
 

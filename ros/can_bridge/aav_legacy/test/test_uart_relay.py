@@ -1,5 +1,7 @@
 """legacy_uart_bridge's logic (uart_relay): it relays the Orin's counter, never makes one."""
 
+import math
+
 from aav_legacy.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF, LegacyMapping,
                                         unpack_frame, unpack_frame_v2, unpack_frame_v3,
                                         unpack_frame_v4)
@@ -133,6 +135,44 @@ def test_disarming_resets_the_speed_loop():
     r.frame(now=0.02)
     unpack_frame_v2(r.frame(now=1.0))          # the command went stale: brake, reset
     assert (r.loop.integral, r.loop.last_target, r.pedals) == (0.0, None, None)
+
+
+def forward_then_back(now):
+    """Ego's speed for a three-point turn's cusp: 0.6 forward, a stop, then 0.4 back."""
+    if now < 3.0:
+        return 0.6
+    if now < 4.0:
+        return 0.6 * (4.0 - now)
+    if now < 5.0:
+        return 0.0
+    if now < 6.0:
+        return -0.4 * (now - 5.0)
+    return -0.4
+
+
+@pytest.mark.parametrize('signed', [True, False])
+def test_with_a_speed_loop_the_car_backs_up_through_a_cusp(signed):
+    # Before 4 Dec the pi loop was forward only: ego's -0.4 m/s braked the car at the cusp
+    # and it stood there (mppi_lag's "no progress in time" in the virtual car). The same
+    # pretend car as the Rust twin's test (relay.rs). signed: the wheel speed with its
+    # sign (the simulator's), or only its size (sensors that can't tell the way).
+    r = looped()
+    v, speeds = 0.0, []
+    for k in range(600):
+        now = 0.02 * k
+        r.command(forward_then_back(now), 0.0, now=now)
+        r.wheel_speed(v if signed else abs(v), now=now)
+        f = unpack_frame_v2(r.frame(now=now))
+        if f.accel < -0.05:
+            v -= math.copysign(min(3.0 * -f.accel * 0.02, abs(v)), v)
+        else:
+            v += (1.5 * f.speed - 0.1 * v) * 0.02
+        speeds.append(v)
+    assert max(speeds) > 0.5, 'forward first'
+    assert -0.5 < min(speeds) < -0.3, 'then back near 0.4 m/s'
+    first_back = next(i for i, s in enumerate(speeds) if s < -0.01)
+    assert all(s > -0.01 for s in speeds[:first_back])
+    assert all(s < 0.01 for s in speeds[first_back:]), 'one change of direction'
 
 
 # --- Version 3: the steering actuator's calibration (1 Nov) ---

@@ -3,11 +3,11 @@
 Train in PyTorch; run the model as **ONNX**, from Rust, with ONNX Runtime (Ben, 16 Nov,
 TODO 243). First on a Mac through Core ML; on the Orin later through TensorRT.
 
-Three models, end to end, each a challenger beside the default:
+Three models, end to end, each beside the Python one:
 
 | Model | From Rust | Switch |
 |---|---|---|
-| the **RF-DETR Nano detector** (the stop signs) | the node `aav_detector_rs` | `detector_impl:=rust` |
+| the **RF-DETR Nano detector** (the stop signs) | the node `aav_detector_rs` | `detector_impl:=auto`, the default: Rust where it can run |
 | the **diffusion planner** (its model; the guard stays) | the worker `aav_diffusion_rs` | `diffusion_impl:=rust` |
 | the **learned lane finder** (TODO 262b, ours, trained here) | the node `aav_lane_finder_learned` | `lane_finder_impl:=learned` |
 
@@ -251,4 +251,5 @@ All in [acknowledgements](acknowledgements.md).
 
 Why: on 17 Nov ort's downloaded ONNX Runtime didn't link with conda's gcc on GitHub's Linux
 runners (x86 and ARM), and the car kit installs offline. Until it is proven there, Linux runs
-the Python detector; `detector_impl:=rust` stays a challenger.
+the Python detector: `detector_impl:=auto`, the default since 10 Dec, takes the Rust one only
+where it is built and has its `.onnx` (a Mac today).

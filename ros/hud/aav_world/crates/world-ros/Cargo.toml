@@ -1,0 +1,11 @@
+[package]
+name = "world-ros"
+description = "A ROS context per watched domain, made from world-core's Plan and nothing else (its discovery range, a node with rosout and parameter services as the plan says, each topic's QoS). No Bevy, no messages: the world sim and aav_web share it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+world-core = { path = "../world-core" }
+rclrs = "0.8"

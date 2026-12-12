@@ -3,7 +3,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
 
   ros2 launch aav_navigation navigation.launch.py [map:=<path to map yaml>]
       [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
-      [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=python]
+      [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
       [diffusion_model:=] [diffusion_provider:=CPUExecutionProvider] [diffusion_record:=]
@@ -14,7 +14,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
       [map_correction:=slow] [speed_loop:=default]
       [amcl:=false] [amcl_impl:=rust] [amcl_x:=0.0] [amcl_y:=0.0] [amcl_yaw:=0.0]
       [amcl_map:=]
-      [use_sim_time:=false] [autostart:=true]
+      [keeper_slots:=] [use_sim_time:=false] [autostart:=true]
 
 Our own nodes only (Nav2 deleted, 17 Nov, TODO 184; its scores:
 docs/history/league-results-2026-11-16.md and docs/history/nav2-as-it-was.md). None is a
@@ -29,7 +29,8 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
                     navigate_through_poses, follow_waypoints, follow_gps_waypoints
                     (Nav2's action names, so no goal sender changed)
   mppi_lag          the follower (aav_mppi_lag; tracker:= for another): follow_path ->
-                    cmd_vel_nav
+                    cmd_vel_nav. In part_follower.launch.py, which this file includes:
+                    a car file's follower slot (the digital twin, step 2)
   velocity_smoother our smoother (aav_smoother's car_smoother, under that name):
                     cmd_vel_nav -> /control/cmd_vel_smoothed (or /drivers/nav/cmd_vel)
   stop_zone         the stop zone (aav_stop_zone, a safety lock): /control/cmd_vel_smoothed
@@ -156,10 +157,11 @@ import json
 import os
 import tempfile
 
-from aav_description import lane_map, vehicle
+from aav_description import car_file, lane_map, vehicle
 from aav_lidar.scan import body_box
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            SetLaunchConfiguration)
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
@@ -170,8 +172,6 @@ import yaml
 # The local costmap's parameters, as a whole path for vehicle.rewrite: a leaf key such as
 # `enabled` would change every key of that name in nav2.yaml.
 LOCAL = 'local_costmap.local_costmap.ros__parameters.'
-# The ghost's marker (aav_ghost), which mpc_lag_rs's barriers read with ghost:=true.
-GHOST_MARKER = '/safety/ghost/marker'
 
 
 def flag(context, name):
@@ -268,6 +268,12 @@ def lattice_for(share, v, map_yaml, headings=vehicle.LATTICE_HEADINGS[0],
 # Nav2's servers did with use_respawn. While it is down the car stops: the costmap's and
 # odometry's age checks, twist_mux's timeout on /drivers/nav/cmd_vel.
 RESPAWN_DELAY = 1.0
+# What part_follower.launch.py reads: passed on as this file has them.
+FOLLOWER_ARGUMENTS = ('tracker', 'reversing', 'max_speed', 'speed_loop', 'map_correction',
+                      'mppi_lag_steer_gamma', 'mppi_lag_batch', 'mppi_lag_sampling',
+                      'mpc_lag_corridor', 'car_command', 'reference', 'trajectory',
+                      'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'ghost',
+                      'use_sim_time')
 # With planner:=diffusion, our planner's own /plan (the fallback's path) goes here.
 DIFFUSION_LATTICE_PLAN = '/drivers/nav/diffusion/lattice_plan'
 
@@ -379,14 +385,6 @@ def nodes(context):
         LaunchConfiguration('car_command').perform(context), tracker)
     smoothed_car = '/control/car_cmd_smoothed' if stop_zone else '/drivers/nav/car_cmd'
     car_topic = {'car_topic': '/drivers/nav/follower/car_cmd' if car_command else ''}
-    # reference:=trajectory (1 Dec; the trajectories design, step 3; the default since 3
-    # Dec): the follower's speed from /world/trajectory, which only the behaviour planner
-    # with trajectory:=true writes; without it, or another tracker, the path's speed.
-    reference = vehicle.check_reference(
-        LaunchConfiguration('reference').perform(context), tracker,
-        flag(context, 'trajectory') and flag(context, 'behaviour'))
-    trajectory_topic = {'trajectory_topic': vehicle.TRAJECTORY_TOPIC
-                        if reference == 'trajectory' else ''}
     # planner:=diffusion: its node answers compute_path_to_pose and publishes /plan; our
     # planner plans beside it, its fallback.
     diffusion = planner == 'diffusion'
@@ -605,82 +603,21 @@ def nodes(context):
         remappings=[('cmd_vel', 'cmd_vel_nav'), ('cmd_vel_smoothed', smoothed)]
         + ([('cmd_car', car_topic['car_topic']), ('car_cmd_smoothed', smoothed_car)]
            if car_command else [])))
-    # The follower serves follow_path. Nav2's own numbers (the speed, the checks), so every
-    # follower is held to the same.
-    # behaviour:=true with a lane map: the road ahead has edges. mppi_lag's LaneCritic
-    # keeps the car between them (TODO 169). Without one, the path as planned.
-    lane = behaviour and bool(LaunchConfiguration('lane_map').perform(context).strip())
-    # TODO 186: slow, the nodes' own rates; newest, the old way (no slew). A switch of
-    # its own, not a rate: the node's file would win over a rate set here.
-    correction = LaunchConfiguration('map_correction').perform(context)
-    if correction not in ('slow', 'newest'):
-        raise ValueError(f'map_correction:={correction}: slow or newest')
-    slew = {'map_correction': correction == 'slow'}
-    # TODO 168: mppi_lag's control cost on its steering (empty: nav2.yaml's gamma).
-    gamma = LaunchConfiguration('mppi_lag_steer_gamma').perform(context).strip()
-    if gamma:
-        slew['steer_gamma'] = vehicle.check_steer_gamma(gamma)
-    # TODO 152: mppi_lag's samples a tick (empty: nav2.yaml's batch_size, 2000).
-    batch = LaunchConfiguration('mppi_lag_batch').perform(context).strip()
-    if batch:
-        slew['batch_size'] = vehicle.check_mppi_batch(batch)
-    # TODO 212: mppi_lag samples the steering's change (smooth), a challenger.
-    sampling = LaunchConfiguration('mppi_lag_sampling').perform(context).strip()
-    if sampling:
-        slew['sampling'] = vehicle.check_mppi_lag_sampling(sampling)
-    # The behaviour planner's speed cap is in /world/road_ahead's limits (TODO 233).
-    if tracker == 'mpc_lag_rs':
-        # aav_mpc_lag (Rust): the one MPC, a challenger to mppi_lag. Its calm line, the
-        # sideways jerk's cost and the barriers are always on: config/mpc_lag_rs.yaml.
-        own = FindPackageShare('aav_mpc_lag').perform(context) + '/config/mpc_lag_rs.yaml'
-        # The tube (0.3 m) and the barriers' gamma are tuned in that yaml, not here.
-        extra = {}
-        # The ghost's circles: read only when the ghost runs (ghost:=true), so the car
-        # never subscribes a pretend person's topic.
-        if ghost:
-            extra['barriers.topic'] = GHOST_MARKER
-        # The corridor (Ben, 26 Nov; a challenger, off by default): the room each side to
-        # the lane's two lines, from the lane map the planner or the costmap reads.
-        if vehicle.check_mpc_lag_corridor(
-                LaunchConfiguration('mpc_lag_corridor').perform(context)):
-            lanes_file = (lane_route or lane_costs
-                          or LaunchConfiguration('lane_map').perform(context).strip())
-            if lanes_file:
-                extra.update(vehicle.mpc_lag_corridor_params(cfg, lanes_file))
-            else:
-                print('[navigation.launch.py] mpc_lag_corridor:=true, but no lane map '
-                      '(lane_route:=, lane_costs:= or lane_map:=): the tube only', flush=True)
-        actions.append(Node(
-            package='aav_mpc_lag', executable='mpc_lag_rs', name='mpc_lag_rs', namespace='/',
-            output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-            parameters=[own, vehicle.mpc_lag_rs_params(nav2, cfg, ego, max_speed,
-                                                       speed_loop, reversing=reversing),
-                        {'use_sim_time': use_sim_time,
-                         'map_correction': slew['map_correction'], **extra, **car_topic,
-                         **trajectory_topic}]))
-    elif tracker == 'mpc_data':
-        # aav_mpc_data (Rust): a data-driven MPC (DeePC), not used by the stack; only this
-        # switch starts it. The same speed and checks as the rest.
-        own = FindPackageShare('aav_mpc_data').perform(context) + '/config/mpc_data.yaml'
-        actions.append(Node(
-            package='aav_mpc_data', executable='mpc_data', name='mpc_data', namespace='/',
-            output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-            parameters=[own, vehicle.mpc_data_params(nav2, cfg, ego, max_speed),
-                        {'use_sim_time': use_sim_time,
-                         'map_correction': slew['map_correction']}]))
-    elif tracker == 'mppi_lag':
-        # aav_mppi_lag (Rust): Nav2's MPPI with the actuators' lag in its model. nav2.yaml's
-        # MPPI block and checks, vehicle.yaml's actuators, ego.yaml's ramps; our local
-        # costmap.
-        own = FindPackageShare('aav_mppi_lag').perform(context) + '/config/mppi_lag.yaml'
-        actions.append(Node(
-            package='aav_mppi_lag', executable='mppi_lag', name='mppi_lag', namespace='/',
-            output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-            parameters=[own, vehicle.mppi_lag_params(nav2, cfg, ego, max_speed,
-                                                     reversing, lane, speed_loop),
-                        {'use_sim_time': use_sim_time,
-                         'costmap_topic': vehicle.COSTMAP_RAW_TOPICS['own'], **slew,
-                         **car_topic, **trajectory_topic}]))
+    # The follower serves follow_path: the follower slot's part (the digital twin, step 2),
+    # its own launch file, which the parts keeper (step 3) can start alone. Given every
+    # argument it reads, so it starts the same node with the same settings as before.
+    # With keeper_slots naming follower (sim.launch.py keeper:=true), the parts keeper
+    # starts it itself, with these same arguments (the digital twin, step 3).
+    follower_arguments = {name: LaunchConfiguration(name).perform(context)
+                          for name in FOLLOWER_ARGUMENTS}
+    if car_file.left_to_keeper('follower', LaunchConfiguration(car_file.KEEPER_SWITCH)
+                               .perform(context)):
+        actions.append(SetLaunchConfiguration(car_file.keeper_key('follower'),
+                                              car_file.keeper_text(follower_arguments)))
+    else:
+        actions.append(IncludeLaunchDescription(
+            f'{share}/launch/part_follower.launch.py',
+            launch_arguments=follower_arguments.items()))
     if diffusion:
         # Not a lifecycle node: it serves from the start, and falls back to our planner
         # until the model answers. The guard's numbers from the car and the tuned file.
@@ -1004,6 +941,10 @@ def generate_launch_description():
                                           'trajectory:=true, behaviour:=true and tracker:= '
                                           "mppi_lag or mpc_lag_rs; else the path's) or path "
                                           "(the path's flat speed, the fallback)"),
+        DeclareLaunchArgument(car_file.KEEPER_SWITCH, default_value='',
+                              description='slots the parts keeper starts itself '
+                                          '(follower): part_follower.launch.py left out '
+                                          '(sim.launch.py keeper:=true)'),
         DeclareLaunchArgument('car_command', default_value='false',
                               description='true: the follower (mppi_lag or mpc_lag_rs) '
                                           'sends its steering angle beside each twist, '

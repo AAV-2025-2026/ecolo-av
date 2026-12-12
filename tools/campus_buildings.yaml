@@ -1,0 +1,1070 @@
+# Carleton's buildings as they look: the facts tools/campus_world.py draws them from (Ben,
+# 5 Dec: "Can you find photos of each of the buildings and make them look correct").
+#
+# One entry per building, keyed by its OpenStreetMap way in maps/carla/carleton.osm (the
+# footprint comes from there; nothing here moves a wall). Read off photos on 5 Dec 2026; no
+# photo is kept anywhere in the repository, only what was read off it.
+#
+# | Field | What |
+# |---|---|
+# | code, name | Carleton's map code and name; osm_name, osm_ref, osm_levels: what OSM says |
+# | material | the main wall: red brick, brown brick, tan brick, precast concrete, exposed concrete, glass curtain wall, metal panel, stone, fabric |
+# | colour | the wall's colour as drawn (sRGB): `measured`, brightened toward its sunlit value (below) |
+# | measured, light | the mean of a patch of wall in the photo, mortar included, and how it was lit |
+# | storeys, storeys_from | storeys drawn (x 3.6 m), and why: where OSM's levels are missing or wrong, the photo's |
+# | roof | flat; dome (height_m), vault (rise_m), greenhouses (pitched glass wings) |
+# | windows | punched, ribbon, full glass, blank (few or none), none |
+# | secondary, features, roof_seen, windows_seen | what else the photo shows (not drawn yet) |
+# | confidence | high: a clear photo; medium: part hidden or dark; low: no photo, styled like a neighbour |
+# | source | the page read (a reference link only: Carleton's photos are copyrighted) |
+#
+# The colour rule: a wall in the sun is drawn as measured. One under cloud or in shade
+# reads darker than it is, so its linear RGB is brightened: overcast x 1.2, part shade
+# x 1.35, shade or dusk x 1.6. Where the photo was too dark or the patch spoilt, the
+# colour was judged by eye (`light` says "eye") and is used as it is.
+#
+# Sources: carleton.ca/campus/buildings/ (Carleton University, all rights reserved: read,
+# not copied); Wikimedia Commons' "Campus of Carleton University" photos (CC BY-SA 4.0:
+# read, not copied); OpenStreetMap (ODbL). docs/acknowledgements.md credits them.
+#
+# Not here, though on the map's legend: LS (Life Sciences Research Building: its ref sits
+# on the ARISE way, below) and the Engineering Design Center (OSM only, no photo read).
+220485353:
+  code: AA
+  name: Architecture Building
+  osm_name: Architecture Building
+  osm_levels: 6
+  material: exposed concrete
+  colour: '#9f9494'
+  measured: '#8b8181'
+  light: overcast, part shade
+  storeys: 6
+  storeys_from: OSM; photo shows 3-4 from this side, stepping up behind
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: ribbon
+  windows_seen: ribbon windows over brick spandrels
+  secondary:
+  - {material: brown brick, colour: '#6e5d66', where: infill panels between the concrete frame}
+  - {material: glass, colour: dark, where: ribbon windows on the upper floors}
+  features: Brutalist concrete frame, open ground-floor colonnade on square columns, deep cantilevered
+    concrete overhangs
+  confidence: high
+  source: https://carleton.ca/campus/buildings/architecture-building/
+130299326:
+  code: AC
+  name: Athletics (Physical Recreation Centre)
+  osm_name: Athletics Building
+  osm_ref: AC
+  osm_levels: 1
+  material: precast concrete
+  colour: '#aeaaaf'
+  measured: '#aeaaaf'
+  light: sun
+  storeys: 2
+  storeys_from: photo (tall storeys); OSM says 1
+  roof: {shape: flat}
+  roof_seen: flat, with a metal-clad clerestory box
+  windows: punched
+  windows_seen: full-glass entrance, tall narrow strip windows
+  secondary:
+  - {material: glass curtain wall, colour: dark, where: entrance under a long white metal canopy}
+  - {material: brown brick, colour: '#655d6c', where: 'wing behind, with a glass ribbon at the base'}
+  - {material: metal panel, colour: light grey, where: clerestory box on the roof}
+  features: large-format buff ashlar blocks, Physical Recreation Centre sign "Building 9"
+  confidence: high
+  source: https://carleton.ca/campus/buildings/athletics-physical-recreation-centre/
+130299329:
+  code: AH
+  name: Alumni Hall
+  osm_name: Alumni Hall
+  osm_ref: AH
+  osm_levels: 1
+  material: precast concrete
+  colour: '#aeaaaf'
+  measured: '#aeaaaf'
+  light: assumed, copied from AC
+  storeys: 1
+  storeys_from: OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: unknown
+  features: part of the athletics complex; no photo found, so styled like AC
+  confidence: low
+89181642:
+  code: AP
+  name: Azrieli Pavilion
+  osm_name: Azrieli Pavilion
+  osm_ref: AP
+  osm_levels: 4
+  material: red brick
+  colour: '#977979'
+  measured: '#977979'
+  light: sun
+  storeys: 4
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat, with deep cantilevered grey metal eaves
+  windows: ribbon
+  windows_seen: ribbon glass band at the top, full glass at the corner, glass base
+  secondary:
+  - {material: glass curtain wall, colour: blue-green, where: top-floor ribbon and a full-glass corner
+      block}
+  - {material: stone, colour: '#e1d5c7', where: rough-cut limestone base by the entrance}
+  features: sits at the foot of Dunton Tower; projecting metal canopy over the entrance
+  confidence: high
+  source: https://carleton.ca/campus/buildings/azrieli-pavilion/
+244434905:
+  code: AT
+  name: Azrieli Theatre
+  osm_name: Azrieli Theatre
+  osm_ref: AT
+  osm_levels: 2
+  material: brown brick
+  colour: '#ae9a9a'
+  measured: '#a08e8e'
+  light: overcast
+  storeys: 3
+  storeys_from: photo (tall storeys); OSM says 2
+  roof: {shape: flat}
+  roof_seen: flat, deep overhanging dark metal soffit
+  windows: blank
+  windows_seen: one large window group in the brick; continuous clerestory glazing at the top
+  secondary:
+  - {material: stone, colour: '#c1c0b3', where: rough limestone base and entrance hall}
+  - {material: glass, colour: dark, where: clerestory band under the roof overhang}
+  features: big blank brick wall (theatre volume), dark metal fascia
+  confidence: high
+  source: https://carleton.ca/campus/buildings/azrieli-theatre/
+242712137:
+  name: Advanced Research and Innovation in Smart Environments (ARISE) Building
+  osm_name: Advanced Research and Innovation in Smart Environments (ARISE) Building
+  osm_ref: LS
+  osm_levels: 3
+  material: metal panel
+  colour: '#97896c'
+  measured: '#8b7e63'
+  light: overcast
+  storeys: 6
+  storeys_from: photo; OSM says 3
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: tall vertical strip windows between bronze panels
+  secondary:
+  - {material: glass, colour: '#859db3', where: vertical glass strips between the panels}
+  - {material: stone, colour: '#878a89', where: dark grey stone base}
+  features: bronze metal fins and panels in a vertical rhythm on a grey stone plinth
+  confidence: high
+  source: https://carleton.ca/campus/buildings/arise-building/
+  note: OpenStreetMap puts ref=LS (the Life Sciences Research Building) on this way; no way is named Life
+    Sciences
+220485351:
+  code: CB
+  name: Canal Building
+  osm_name: Canal Building
+  osm_ref: CB
+  osm_levels: 7
+  material: brown brick
+  colour: '#98929f'
+  measured: '#98929f'
+  light: sun
+  storeys: 7
+  storeys_from: OSM; photo shows 6 plus the penthouse
+  roof: {shape: flat}
+  roof_seen: flat, mechanical penthouse clad in ribbed metal
+  windows: punched
+  windows_seen: punched horizontal windows in the brick; full glass in the podium
+  secondary:
+  - {material: glass curtain wall, colour: '#7a9199', where: curving two-storey glass podium}
+  - {material: metal panel, colour: '#a3b1c0', where: ribbed metal penthouse}
+  - {material: precast concrete, colour: '#c7beb6', where: beige panels at ground level}
+  features: grey-purple brick slab on a curved glass base
+  confidence: high
+  source: https://carleton.ca/campus/buildings/canal-building/
+130329216:
+  code: CC
+  name: Colonel By Child Care Centre (Andrew Fleck Childcare Centre on Carleton's site)
+  osm_name: Colonel By Child Care Centre
+  material: red brick
+  colour: '#9d6a5a'
+  measured: '#9d6a5a'
+  light: assumed
+  storeys: 1
+  storeys_from: assumed
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows
+  features: no photo (Carleton's page shows a general campus banner), so everything here is a guess
+  confidence: low
+  source: https://carleton.ca/campus/buildings/andrew-fleck-childcare-centre/
+671623111:
+  code: CO
+  name: Residence Commons (now Teraanga Commons)
+  osm_name: Teraanga Commons
+  osm_ref: CO
+  osm_levels: 3
+  material: metal panel
+  colour: '#738294'
+  measured: '#738294'
+  light: sun
+  storeys: 3
+  storeys_from: OSM; photo shows 2 tall storeys and the box
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: ribbon
+  windows_seen: full glass on the box; ribbon glazing in the ribbed wing
+  secondary:
+  - {material: glass curtain wall, colour: reflective, where: big tilted glass box over the entrance}
+  - {material: metal panel, colour: '#b7c5be', where: long ribbed silver wing}
+  - {material: red brick, colour: '#9d6a5a', where: low wall at the far end}
+  features: grey metal "picture frame" leaning out over the entrance
+  confidence: high
+  source: https://carleton.ca/campus/buildings/teraanga-commons/
+204254785:
+  code: DH
+  name: Dundas House
+  osm_name: Dundas House
+  osm_ref: SD
+  osm_levels: 4
+  material: red brick
+  colour: '#a27967'
+  measured: '#a27967'
+  light: sun
+  storeys: 4
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows; ribbon windows on the curved corner bay
+  features: one building with Stormont House (shared page and photo); rounded corner with stacked ribbon
+    windows
+  confidence: high
+  source: https://carleton.ca/campus/buildings/stormont-dundas-house/
+89181645:
+  code: DT
+  name: Dunton Tower
+  osm_name: Dunton Tower
+  osm_levels: 22
+  material: brown brick
+  colour: '#9d8a73'
+  measured: '#9d8a73'
+  light: sun
+  storeys: 22
+  storeys_from: Carleton page, OSM and Wikipedia (77 m)
+  roof: {shape: flat}
+  roof_seen: flat, with an antenna mast
+  windows: full glass
+  windows_seen: full glass (dark) between solid brick piers
+  secondary:
+  - {material: glass curtain wall, colour: '#404b58', where: dark tinted glass filling each face between
+      corner piers}
+  features: tallest building on campus; brick corner piers frame full-height dark glass; dark band at
+    the top
+  confidence: high
+  source: https://carleton.ca/campus/buildings/dunton-tower/
+130299327:
+  code: FH
+  name: Fieldhouse
+  osm_name: Fieldhouse
+  osm_ref: FH
+  osm_levels: 1
+  material: metal panel
+  colour: '#c6c6c4'
+  measured: '#c6c6c4'
+  light: sun
+  storeys: 1
+  storeys_from: OSM; one tall hall, about 2-3 storeys high
+  roof: {shape: flat}
+  roof_seen: low-slope, nearly flat metal deck on steel trusses (not domed; outside and inside photos)
+  windows: blank
+  windows_seen: a few tall dark glass slots
+  secondary:
+  - {material: metal panel, colour: '#c64b45', where: red horizontal band at mid-height}
+  - {material: glass, colour: dark, where: tall narrow window slots}
+  features: corrugated silver metal box, red stripe, Carleton raven logo
+  confidence: high
+  source: https://carleton.ca/campus/buildings/fieldhouse/
+244436923:
+  code: FR
+  name: Frontenac House
+  osm_name: Frontenac House
+  osm_ref: FR
+  osm_levels: 6
+  material: red brick
+  colour: '#c8826f'
+  measured: '#c8826f'
+  light: sun
+  storeys: 6
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows, paired
+  secondary:
+  - {material: metal panel, colour: '#3c3b45', where: black panels and glass stair tower at one end}
+  features: orange-red brick slab with a black metal and glass stair tower
+  confidence: high
+  source: https://carleton.ca/campus/buildings/frontenac-house/
+68999413:
+  code: GH
+  name: Glengarry House
+  osm_name: Glengarry House
+  osm_ref: GH
+  osm_levels: 11
+  material: red brick
+  colour: '#9d6a5a'
+  measured: '#9d6a5a'
+  light: sun
+  storeys: 11
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: vertical strips of windows with grey spandrels between brick piers
+  secondary:
+  - {material: metal panel, colour: '#b5b9bc', where: grey spandrels between windows}
+  - {material: precast concrete, colour: white, where: horizontal bands every few floors}
+  features: red-brown brick tower with white horizontal bands
+  confidence: high
+  source: https://carleton.ca/campus/buildings/glengarry-house/
+68999457:
+  code: GR
+  name: Grenville House
+  osm_name: Grenville House
+  osm_ref: GR
+  material: red brick
+  colour: '#a76f57'
+  measured: '#a76f57'
+  light: sun
+  storeys: 4
+  storeys_from: photo
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows, each with a white projecting hood
+  features: long red-brick block; white sunshade hoods over every window
+  confidence: high
+  source: https://carleton.ca/campus/buildings/grenville-russell-house/
+68999459:
+  code: GY
+  name: Gymnasium (Norm Fenn Gym)
+  osm_name: Norm Fenn Gym
+  osm_ref: GY
+  osm_levels: 1
+  material: brown brick
+  colour: '#655d6c'
+  measured: '#655d6c'
+  light: assumed, copied from AC's brick wing
+  storeys: 1
+  storeys_from: OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: blank
+  windows_seen: few
+  features: no outside photo found (athletics pages show the inside only)
+  confidence: low
+  source: https://athletics.carleton.ca/community/facilities/norm-fenn-gym/
+242712134:
+  code: HC
+  name: Human Computer Interaction Building
+  osm_name: Human Computer Interaction Building
+  osm_ref: HC
+  osm_levels: 6
+  material: glass curtain wall
+  colour: '#6a86a2'
+  measured: '#617b95'
+  light: overcast
+  storeys: 4
+  storeys_from: photo (3 glass floors over a base); OSM says 6
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: full glass
+  windows_seen: full glass with light spandrel bands
+  secondary:
+  - {material: brown brick, colour: '#6c6c76', where: dark grey-purple brick stair tower}
+  - {material: precast concrete, colour: '#a6aaac', where: light block base}
+  features: glass box beside a brick stair tower, next to the Loeb Building
+  confidence: high
+  source: https://carleton.ca/campus/buildings/human-computer-interaction-hci/
+244435744:
+  code: HP
+  name: Herzberg Laboratories
+  osm_name: Herzberg Laboratories
+  osm_ref: HP
+  osm_levels: 5
+  material: exposed concrete
+  colour: '#bbb2a2'
+  measured: '#bbb2a2'
+  light: sun
+  storeys: 5
+  storeys_from: OSM; photo shows 4-5
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched tall narrow windows between concrete fins
+  secondary:
+  - {material: brown brick, colour: '#554f52', where: dark brick infill between the concrete frame}
+  features: Brutalist concrete frame (piers and floor bands) with dark brick panels
+  confidence: high
+  source: https://carleton.ca/campus/buildings/herzberg-laboratories/
+587766145:
+  code: HS
+  name: Health Sciences Building
+  osm_name: Health Sciences Building
+  osm_ref: HS
+  osm_levels: 7
+  material: metal panel
+  colour: '#dcdcdc'
+  measured: '#dcdcdc'
+  light: sun
+  storeys: 7
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: tall vertical strips between white fins; full glass at the corner and ground floor
+  secondary:
+  - {material: glass curtain wall, colour: '#5e839c', where: corner and the strips between fins}
+  features: white folded vertical fins over a glass ground floor
+  confidence: high
+  source: https://carleton.ca/campus/buildings/health-sciences-building/
+130330555:
+  code: IH
+  name: Ice House
+  osm_name: Carleton Ice House
+  osm_ref: IH
+  osm_levels: 1
+  material: precast concrete
+  colour: '#afa8a4'
+  measured: '#afa8a4'
+  light: sun
+  storeys: 3
+  storeys_from: the rink hall, about 3 storeys (photo, right edge; guess); the lobby 2
+  roof: {shape: vault, rise_m: 4.0, from: 'guess: the rink halls'' curved metal roof (photo, right edge)'}
+  roof_seen: lobby flat; rink hall a curved (barrel) metal roof, seen at the right edge
+  windows: ribbon
+  windows_seen: ribbon window strip, full-glass lobby box
+  secondary:
+  - {material: metal panel, colour: '#d6e0e5', where: white panel wall on the left}
+  - {material: metal panel, colour: '#7c918e', where: corrugated metal on the rink hall (shaded)}
+  - {material: glass, colour: dark, where: lobby box and window strip}
+  features: '"Carleton Ice House" lettering, "Home of the Ravens" glass box'
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/ice-house/
+242712135:
+  code: LA
+  name: Loeb Building
+  osm_name: Loeb Building
+  osm_ref: LA
+  osm_levels: 9
+  material: precast concrete
+  colour: '#8b7272'
+  measured: '#8b7272'
+  light: sun
+  storeys: 9
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: ribbon
+  windows_seen: ribbon windows
+  secondary:
+  - {material: glass, colour: dark, where: continuous ribbon windows}
+  features: brown-red precast panel blocks of stepped height, solid towers between them
+  confidence: high
+  source: https://carleton.ca/campus/buildings/loeb-building/
+24762885:
+  code: LE
+  name: Leeds House
+  osm_name: Leeds House
+  osm_ref: LE
+  osm_levels: 5
+  material: red brick
+  colour: '#916a5b'
+  measured: '#7e5c4f'
+  light: part shade
+  storeys: 5
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows
+  secondary:
+  - {material: metal panel, colour: '#8e9294', where: grey top floor}
+  - {material: brown brick, colour: '#3f3d3f', where: dark brick ground floor}
+  - {material: glass curtain wall, colour: blue, where: curved glass stair drum at the entrance}
+  features: orange-brown brick, round glass stair drum, grey top floor
+  confidence: high
+  source: https://carleton.ca/campus/buildings/leeds-house/
+68999478:
+  code: LH
+  name: Lanark House
+  osm_name: Lanark House
+  osm_ref: LH
+  material: tan brick
+  colour: '#c39b6e'
+  measured: '#b48f65'
+  light: overcast
+  storeys: 3
+  storeys_from: photo
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows with small hoods; recessed balcony bays
+  features: long buff-brick block
+  confidence: high
+  source: https://carleton.ca/campus/buildings/lanark-house/
+242714238:
+  code: LX
+  name: Lennox and Addington House
+  osm_name: Lennox and Addington House
+  osm_ref: LX
+  osm_levels: 10
+  material: brown brick
+  colour: '#4b3c38'
+  measured: '#4b3c38'
+  light: dusk, eye (sampled "#4f5252")
+  storeys: 10
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows
+  secondary:
+  - {material: glass curtain wall, colour: light, where: glass stair tower at the corner and a recessed
+      glass slot}
+  - {material: metal panel, colour: red and blue, where: a few coloured panels beside windows}
+  features: dark chocolate-brown brick slab with a glass corner stair tower
+  confidence: medium
+  source: https://commons.wikimedia.org/wiki/File:LennoxAddington_Carleton_2019.jpg
+130338054:
+  code: MB
+  name: Maintenance Building
+  osm_name: Maintenance Building
+  osm_ref: MB
+  osm_levels: 4
+  material: brown brick
+  colour: '#75676b'
+  measured: '#75676b'
+  light: sun
+  storeys: 2
+  storeys_from: photo (office block; workshop 1 tall storey); OSM says 4
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows in the office block, large dark glass at the ground floor; workshop wall
+    blank
+  secondary:
+  - {material: precast concrete, colour: '#c2c2bf', where: white frame of the office block}
+  - {material: glass, colour: dark, where: tinted glass stair and windows}
+  features: long blank purple-brown brick workshop wall
+  confidence: high
+  source: https://carleton.ca/campus/buildings/maintenance-building/
+68999439:
+  code: MC
+  name: Minto Centre for Advanced Studies in Engineering (Minto CASE)
+  osm_name: The Minto Centre for Advanced Studies in Engineering
+  osm_ref: MC
+  osm_levels: 5
+  material: brown brick
+  colour: '#473e3b'
+  measured: '#473e3b'
+  light: sun
+  storeys: 6
+  storeys_from: photo (5-6 plus glass boxes); OSM says 5
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: ribbon
+  windows_seen: ribbon windows in the brick; full glass boxes
+  secondary:
+  - {material: glass curtain wall, colour: '#5b5d5d', where: dark reflective glass boxes on top and on
+      the corners}
+  features: big round brick drum (auditorium) at the base, stacked dark glass cubes above
+  confidence: high
+  source: https://commons.wikimedia.org/wiki/File:MintoCASE_Carleton_2019.jpg
+220485352:
+  code: ME
+  name: Mackenzie Building
+  osm_name: Mackenzie Building
+  osm_ref: ME
+  osm_levels: 5
+  material: red brick
+  colour: '#917574'
+  measured: '#917574'
+  light: sun
+  storeys: 5
+  storeys_from: OSM; photo shows 4-5
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched narrow vertical windows in angled brick recesses
+  secondary:
+  - {material: precast concrete, colour: white, where: horizontal floor bands}
+  features: red-brown brick with white bands at every floor
+  confidence: high
+  source: https://carleton.ca/campus/buildings/mackenzie-engineering-building/
+671842709:
+  code: ML
+  name: MacOdrum Library
+  osm_name: MacOdrum Library
+  osm_ref: ML
+  osm_levels: 5
+  material: glass curtain wall
+  colour: '#4e778b'
+  measured: '#4e778b'
+  light: sun
+  storeys: 5
+  storeys_from: OSM; photo shows 4-5
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: full glass
+  windows_seen: full glass, plus a white block with punched windows in the middle
+  secondary:
+  - {material: metal panel, colour: white, where: central white block with punched windows}
+  features: blue-green glass wings either side of a white block
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/macodrum-library/
+130330773:
+  code: NB
+  name: Nesbitt Biology Building
+  osm_name: Nesbitt Building
+  osm_ref: NB
+  osm_levels: 4
+  material: brown brick
+  colour: '#726f76'
+  measured: '#69666c'
+  light: overcast
+  storeys: 4
+  storeys_from: OSM; photo shows 3-4
+  roof:
+    shape: flat
+    greenhouses: {eave_m: 3.5, ridge_m: 6.0, narrower_than_m: 12.0, from: 'the photo shows glass greenhouses
+        on brick bases; OpenStreetMap has no outline of their own, so the footprint''s narrow wings are
+        taken to be them'}
+  roof_seen: flat; greenhouses have pitched glass roofs
+  windows: punched
+  windows_seen: punched windows, one large glazed opening
+  secondary:
+  - {material: red brick, colour: '#63524f', where: low walls and base}
+  - {material: glass, colour: clear, where: greenhouses along the front}
+  features: charcoal-grey brick block with glass greenhouses in front
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/h-h-j-nesbitt-biology-building/
+130330991:
+  code: NW
+  name: National Wildlife Research Centre
+  osm_name: National Wildlife Research Centre
+  osm_ref: NW
+  osm_levels: 4
+  material: red brick
+  colour: '#a27967'
+  measured: '#a27967'
+  light: assumed
+  storeys: 4
+  storeys_from: OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: unknown
+  features: federal building (Environment and Climate Change Canada); no photo found
+  confidence: low
+  note: 'wall material unknown (no page or photo): drawn as red brick'
+1000386026:
+  name: Nicol Building
+  osm_name: Nicol Building
+  material: stone
+  colour: '#d1cfca'
+  measured: '#d1cfca'
+  light: sun
+  storeys: 8
+  storeys_from: photo (round tower; main block about 4 tall storeys)
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: full glass
+  windows_seen: full glass between fins
+  secondary:
+  - {material: metal panel, colour: '#ddd6cc', where: 'champagne vertical fins, especially on the round
+      tower'}
+  - {material: glass curtain wall, colour: blue, where: main front}
+  - {material: metal panel, colour: '#aba07c', where: gold soffit band over the ground floor}
+  features: light stone box plus a tall round tower wrapped in vertical fins; "SPROTT" carved in the stone
+  confidence: high
+  source: https://carleton.ca/campus/buildings/nicol-building/
+  commons: https://commons.wikimedia.org/wiki/File:Nicol_Building,_Carleton_University.jpg
+89181640:
+  code: PA
+  name: Paterson Hall
+  osm_name: Paterson Hall
+  osm_ref: PA
+  osm_levels: 4
+  material: metal panel
+  colour: '#cad2dc'
+  measured: '#bac2cb'
+  light: overcast
+  storeys: 4
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat, with a dark overhanging eave
+  windows: punched
+  windows_seen: punched windows in vertical strips with tan panels
+  secondary:
+  - {material: metal panel, colour: '#8c7666', where: tan panels beside the windows}
+  - {material: brown brick, colour: '#29313c', where: dark charcoal brick ground floor}
+  features: re-clad in tall white vertical panels on a dark ground floor
+  confidence: high
+  source: https://carleton.ca/campus/buildings/paterson-hall/
+416631401:
+  code: PG
+  name: Parking Garages
+  osm_name: Parking Garage (P18)
+  osm_levels: 3
+  material: metal panel
+  colour: '#dadfdf'
+  measured: '#dadfdf'
+  light: sun
+  storeys: 3
+  storeys_from: OSM; photo shows 3-4
+  roof: {shape: flat}
+  roof_seen: flat (open top deck)
+  windows: ribbon
+  windows_seen: open decks; glass stair tower
+  secondary:
+  - {material: glass curtain wall, colour: light, where: glass stair tower}
+  - {material: precast concrete, colour: '#c9c9c2', where: open parking decks}
+  features: big white panel wall with the Carleton University crest
+  confidence: medium
+  source: https://commons.wikimedia.org/wiki/File:ParkingGarage_Carleton_2019.jpg
+24762927:
+  code: PH
+  name: Prescott House
+  osm_name: Prescott House
+  osm_ref: PH
+  material: tan brick
+  colour: '#b08c69'
+  measured: '#b08c69'
+  light: sun
+  storeys: 6
+  storeys_from: photo
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows, paired
+  secondary:
+  - {material: glass, colour: light, where: glass bay at one corner}
+  features: orange-buff brick slab with a glazed corner bay
+  confidence: high
+  source: https://carleton.ca/campus/buildings/prescott-house/
+242713818:
+  code: RB
+  name: River Building (now Richcraft Hall)
+  osm_name: Richcraft Hall
+  osm_ref: RB
+  osm_levels: 6
+  material: glass curtain wall
+  colour: '#7392a6'
+  measured: '#6a8699'
+  light: overcast
+  storeys: 6
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat, with a big overhanging roof canopy
+  windows: full glass
+  windows_seen: full glass
+  secondary:
+  - {material: brown brick, colour: '#5e656c', where: dark grey masonry towers at the ends}
+  - {material: precast concrete, colour: '#949590', where: light band over the ground floor}
+  - {material: stone, colour: '#8a8578', where: split-face stone base}
+  features: glass block under a deep flat canopy, between dark masonry towers
+  confidence: high
+  source: https://carleton.ca/campus/buildings/richcraft-hall/
+68999437:
+  code: RH
+  name: Renfrew House
+  osm_name: Renfrew House
+  osm_ref: RH
+  osm_levels: 4
+  material: tan brick
+  colour: '#cba27e'
+  measured: '#cba27e'
+  light: sun
+  storeys: 4
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows with deep recessed bays and hoods
+  features: buff-brick block, deep window recesses
+  confidence: high
+  source: https://carleton.ca/campus/buildings/renfrew-house/
+68999470:
+  code: RO
+  name: Robertson Hall (now Pigiarvik)
+  osm_name: Pigiarvik
+  osm_ref: RO
+  osm_levels: 5
+  material: brown brick
+  colour: '#a39390'
+  measured: '#a39390'
+  light: sun
+  storeys: 5
+  storeys_from: OSM; photo shows 4 plus the crown
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: tall recessed glazed bays between brick piers
+  secondary:
+  - {material: exposed concrete, colour: '#c8c1b7', where: heavy crown band with vertical fins at the
+      top}
+  - {material: glass, colour: dark, where: tall recessed bays between brick piers}
+  features: heavy concrete crown with closely spaced fins over brick piers
+  confidence: high
+  source: https://carleton.ca/campus/buildings/pigiarvik-%e1%90%b1%e1%92%8b%e1%90%8a%e1%95%90%e1%95%95%e1%92%83/
+204254786:
+  code: RU
+  name: Russell House
+  osm_name: Russell House
+  osm_ref: RU
+  material: red brick
+  colour: '#a76f57'
+  measured: '#a76f57'
+  light: sun
+  storeys: 4
+  storeys_from: assumed same as Grenville
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows with white hoods
+  features: shares a page with Grenville House; the photo shows Grenville
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/grenville-russell-house/
+1223914681:
+  name: Rideau House
+  osm_name: Rideau House
+  osm_levels: 9
+  material: metal panel
+  colour: '#dbe5e8'
+  measured: '#dbe5e8'
+  light: sun
+  storeys: 7
+  storeys_from: photo; OSM says 9
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: tall narrow punched windows with red reveals
+  secondary:
+  - {material: metal panel, colour: '#e91c24', where: red reveals around every window (eye; Carleton red)}
+  - {material: metal panel, colour: '#762028', where: dark red block on one end}
+  - {material: glass curtain wall, colour: '#232a28', where: dark glass ground floor}
+  features: white panel residence with red window surrounds, dark glass base
+  confidence: high
+  source: https://carleton.ca/campus/buildings/rideau-house/
+68999465:
+  code: SA
+  name: Southam Hall
+  osm_name: Southam Hall
+  osm_ref: SA
+  osm_levels: 4
+  material: brown brick
+  colour: '#afa5a5'
+  measured: '#afa5a5'
+  light: sun
+  storeys: 6
+  storeys_from: Carleton page (TV studios on the sixth floor); OSM says 4
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: narrow vertical slot windows beside the piers
+  secondary:
+  - {material: precast concrete, colour: '#a9adb3', where: white frame of piers and bands (shaded)}
+  - {material: glass curtain wall, colour: light blue, where: stair tower at one corner}
+  features: grey-purple brick panels in a white concrete grid; glass stair tower
+  confidence: high
+  source: https://carleton.ca/campus/buildings/southam-hall/
+242713817:
+  code: SC
+  name: Steacie Building
+  osm_name: Steacie Building
+  osm_ref: SC
+  osm_levels: 5
+  material: brown brick
+  colour: '#716f76'
+  measured: '#68666c'
+  light: overcast
+  storeys: 5
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched narrow vertical windows
+  secondary:
+  - {material: exposed concrete, colour: '#79746e', where: 'frame, floor bands and fins'}
+  features: dark purple-brown brick panels in a concrete frame; solid brick stair tower
+  confidence: high
+  source: https://carleton.ca/campus/buildings/steacie-building/
+68999435:
+  code: SH
+  name: Stormont House
+  osm_name: Stormont House
+  osm_ref: SD
+  osm_levels: 4
+  material: red brick
+  colour: '#a27967'
+  measured: '#a27967'
+  light: sun
+  storeys: 4
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: punched windows; ribbon windows on the curved corner bay
+  features: one building with Dundas House (shared page and photo)
+  confidence: high
+  source: https://carleton.ca/campus/buildings/stormont-dundas-house/
+68999467:
+  code: SP
+  name: St. Patrick's Building
+  osm_name: St. Patrick's Building
+  osm_ref: SP
+  osm_levels: 3
+  material: red brick
+  colour: '#8a4f45'
+  measured: '#8a4f45'
+  light: shade, eye (sampled "#705351")
+  storeys: 3
+  storeys_from: photo and OSM
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: few punched windows, some tall slots
+  secondary:
+  - {material: glass, colour: dark, where: ground-floor gallery window band}
+  features: plain red brick block; Art Gallery lettering on the ground floor
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/st-patricks-building/
+68999436:
+  code: SR
+  name: Social Sciences Research Building
+  osm_name: Social Sciences Research Building
+  osm_ref: SR
+  osm_levels: 3
+  material: red brick
+  colour: '#b99590'
+  measured: '#aa8984'
+  light: overcast
+  storeys: 3
+  storeys_from: OSM; photo shows 3-4
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: tall narrow vertical slots between brick piers
+  secondary:
+  - {material: precast concrete, colour: '#aaa4a8', where: parapet band}
+  - {material: exposed concrete, colour: '#c4b9b5', where: base}
+  features: ribbed brick piers with full-height slot windows
+  confidence: high
+  source: https://carleton.ca/campus/buildings/social-sciences-research-building/
+244435010:
+  code: TB
+  name: Tory Building
+  osm_name: Tory Building
+  osm_ref: TB
+  osm_levels: 5
+  material: glass curtain wall
+  colour: '#5a859c'
+  measured: '#527a90'
+  light: overcast
+  storeys: 5
+  storeys_from: OSM; photo shows 3-4 on this face
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: full glass
+  windows_seen: ribbon windows of blue glass
+  secondary:
+  - {material: metal panel, colour: '#a7acb1', where: 'white frame, canopy and columns'}
+  features: renovated face of blue glass bands over a colonnade with a curved canopy; only one face seen
+    (built 1957)
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/tory-building/
+24763099:
+  code: TC
+  name: Tennis Centre
+  osm_name: Tennis Centre
+  material: fabric
+  colour: '#ece8dc'
+  measured: '#ece8dc'
+  light: eye, inside photo
+  storeys: 1
+  storeys_from: photo (inside)
+  roof: {shape: dome, height_m: 12.0, from: 'guess: a typical air dome over four courts'}
+  roof_seen: dome (air-supported fabric dome over the courts)
+  windows: none
+  windows_seen: none
+  features: white air-supported tennis dome; a clubhouse beside it
+  confidence: medium
+  source: https://athletics.carleton.ca/community/facilities/tennis-courts/
+24763071:
+  code: TT
+  name: Carleton Technology and Training Centre
+  osm_name: Carleton Technology & Training Centre
+  osm_ref: TT
+  osm_levels: 3
+  material: metal panel
+  colour: '#c2cdc9'
+  measured: '#c2cdc9'
+  light: sun
+  storeys: 4
+  storeys_from: photo; OSM says 3
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: ribbon
+  windows_seen: ribbon windows
+  secondary:
+  - {material: glass, colour: '#a2b9b9', where: green-tinted window bands}
+  features: long curved plan; light metal panel bands with green glass
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/carleton-technology-and-training-centre/
+89181638:
+  code: UC
+  name: University Centre (now Nideyinàn)
+  osm_name: Nideyinàn Centre
+  osm_ref: UC
+  osm_levels: 4
+  material: precast concrete
+  colour: '#a5adb5'
+  measured: '#a5adb5'
+  light: sun, eye (sampled "#9aadbc", sky-tinted)
+  storeys: 4
+  storeys_from: OSM; photo shows 3-4
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: punched
+  windows_seen: full glass at the ground floor and stair; few punched windows above
+  secondary:
+  - {material: brown brick, colour: '#8b959d', where: grey-brown brick chimney and walls}
+  - {material: glass curtain wall, colour: blue, where: tall stair window and ground-floor glazing}
+  features: light grey large-block tower beside a brick chimney and glass stair
+  confidence: medium
+  source: https://carleton.ca/campus/buildings/nideyinan/
+242712133:
+  code: VS
+  name: Visualization and Simulation Building
+  osm_name: Visualization & Simulation Building
+  osm_ref: VS
+  osm_levels: 3
+  material: brown brick
+  colour: '#6b6d7b'
+  measured: '#626471'
+  light: overcast
+  storeys: 4
+  storeys_from: photo (tall); OSM says 3
+  roof: {shape: flat}
+  roof_seen: flat
+  windows: blank
+  windows_seen: full glass on the box; blank brick elsewhere
+  secondary:
+  - {material: glass curtain wall, colour: '#6f8697', where: glass box over the entrance}
+  features: dark grey-purple brick volumes with a glass box at the corner
+  confidence: high
+  source: https://carleton.ca/campus/buildings/visualization-and-simulation-building/

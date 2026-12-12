@@ -167,7 +167,7 @@ pub fn who(driver: &str) -> (String, bool) {
 }
 
 /// A lock's name in words.
-fn lock_words(lock: &str) -> String {
+pub(crate) fn lock_words(lock: &str) -> String {
     // "sensors 30 silent" -> "SENSORS (silent)"
     let mut parts = lock.split(' ');
     let name = parts.next().unwrap_or_default();

@@ -5,14 +5,15 @@
 //!
 //! Subscribes  system/source            aav_interfaces/DataSource (reliable, transient
 //!                                      local, depth 50): who says what is REAL, SIM,
-//!                                      BENCH or REPLAY
+//!                                      BENCH, REPLAY or STANDS
 //! Publishes   system/sensor_mux/state  aav_interfaces/SourceCheck, every `period`: the
 //!                                      verdict, read by the output mux
 //!
 //! Parameters  source (real; sim, bench or replay), period (0.5 s), startup (2.0 s:
 //!             silent while discovery settles), hold (5.0 s: how long a graph doubt
 //!             lasts before it counts), grace (30.0 s from start: a missing announcement
-//!             counts only after it)
+//!             counts only after it), stands_topics (comma-separated; target:=stands
+//!             only: STANDS is accepted on these too; empty, the default: nowhere)
 //!
 //! It moves no data: each tick it reads the ROS graph (the publishers of each topic in
 //! `provenance::SENSORS`, and of /system/source) and judges it against the
@@ -26,7 +27,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use io_mux_core::muxes::{Level, SensorMux};
+use io_mux_core::muxes::{topic_names, Level, SensorMux};
 use io_mux_core::provenance::SENSORS;
 use io_mux_node::{
     announcers_alive, entries_of, publishers_of, steady_now, Declarer, SOURCE_DEPTH,
@@ -64,12 +65,14 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     let startup = d.number("startup", 2.0)?;
     let grace = d.number("grace", 30.0)?;
     let hold = d.number("hold", 5.0)?;
-    let mux = SensorMux::new(&source, steady_now(), startup, hold, grace)?;
+    let stands_topics = topic_names(&d.text("stands_topics", "")?);
+    let mux = SensorMux::new(&source, steady_now(), startup, hold, grace)?
+        .with_stands_topics(stands_topics);
     let logger = node.logger().clone();
     log_info!(
         &logger,
         "source:={source}: every sensor must be {}",
-        mux.expected()
+        mux.wanted()
     );
     let worker = node.create_worker(State {
         mux,

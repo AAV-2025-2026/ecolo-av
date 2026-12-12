@@ -1,0 +1,16 @@
+[package]
+name = "sky-look"
+description = "The pretty sky in Bevy: the Atmosphere or the skybox and fog, shared by sim_cameras and the views in a browser"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Which sky and its colours: no engine (camera-core::sky, camera-core::pretty).
+camera-core = { path = "../camera-core" }
+# Only the pieces a sky needs, never "3d" (it pulls WebGL2, threads and x11 into the web
+# build): each user turns on the rest of Bevy itself.
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std", "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_camera",
+  "bevy_image",
+] }

@@ -1,0 +1,21 @@
+[package]
+name = "feed-ros"
+description = "ROS messages to world-view's feed::Update, subscriptions only: the developer window's news, shared with aav_web's update frame (the screens in the browser, step 4). rclrs, no Bevy"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# The news and what it carries (world-view's `feed`, no Bevy, no rayon, no SQLite).
+world-view = { path = "../world-view", default-features = false, features = ["feed"] }
+debug-core = { path = "../../../aav_hud/crates/debug-core" }
+hud-core = { path = "../../../aav_hud/crates/hud-core" }
+map-core = { path = "../../../aav_hud/crates/map-core", default-features = false }
+nav-core = { path = "../nav-core" }
+# The radar's clouds read by field name (the cluster number too).
+cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
+serde = { version = "1", features = ["derive"] }
+serde_yaml_ng = "0.10"
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"

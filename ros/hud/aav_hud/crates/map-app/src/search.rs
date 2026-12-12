@@ -2,14 +2,19 @@
 //! the goal. The steps themselves (typing, picked, confirming) are map-core's
 //! `destination::Finder`; the search is map-core's `places`.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use map_core::{
-    destination::{goal_for, Action, Finder, Key, Refusal},
+    campus::{Campus, Way},
+    destination::{Action, Finder, Key},
     earth::{Datum, LatLon},
     geom::{Metres, Point, Pose},
-    places::{Place, Places},
+    places::{self, Place, Places},
     state::MapState,
+    tap::{place_goal, Hold},
     view::View,
 };
 
@@ -33,6 +38,10 @@ pub struct Search {
     pub finder: Finder,
     datum: Datum,
     notice: Option<Notice>,
+    /// Carleton: its buildings are found too, by code or by name.
+    campus: Arc<Campus>,
+    /// A campus building picked: the map's card takes it from here (tap to go).
+    building: Option<Way>,
 }
 
 impl Search {
@@ -42,7 +51,21 @@ impl Search {
             finder: Finder::new(),
             datum,
             notice: None,
+            campus: Arc::default(),
+            building: None,
         }
+    }
+
+    /// What the street map knows of the campus, once it is read.
+    pub fn learn(&mut self, campus: &Arc<Campus>) {
+        if !Arc::ptr_eq(&self.campus, campus) {
+            self.campus = Arc::clone(campus);
+        }
+    }
+
+    /// The campus building just picked from the list, once.
+    pub fn take_building(&mut self) -> Option<Way> {
+        self.building.take()
     }
 
     /// A place on the map (map frame, metres), as navsat_transform would put it.
@@ -55,18 +78,23 @@ impl Search {
         Some(state.car_position()?.distance(self.on_map(place)))
     }
 
-    /// The goal for a place now, or why not.
-    pub fn goal(&self, place: &Place, state: &MapState) -> Result<Pose, Refusal> {
-        goal_for(
-            self.on_map(place),
-            state.car_position(),
-            state.grid.as_ref().map(|g| &g.info),
-        )
+    /// The goal for a place now, or why not: what holds a tap's GO holds this too.
+    pub fn goal(&self, place: &Place, state: &MapState, now: Instant) -> Result<Pose, Hold> {
+        place_goal(self.on_map(place), state, now)
     }
 
     /// The picked place's goal, or why not; None when nothing is picked.
-    pub fn picked_goal(&self, state: &MapState) -> Option<Result<Pose, Refusal>> {
-        self.finder.picked().map(|p| self.goal(p, state))
+    pub fn picked_goal(&self, state: &MapState, now: Instant) -> Option<Result<Pose, Hold>> {
+        self.finder.picked().map(|p| self.goal(p, state, now))
+    }
+
+    /// Says something under the search box for a few seconds.
+    pub fn say(&mut self, text: String, good: bool, now: Instant) {
+        self.notice = Some(Notice {
+            text,
+            good,
+            at: now,
+        });
     }
 
     pub fn notice(&self, now: Instant) -> Option<&Notice> {
@@ -91,7 +119,7 @@ impl Search {
         source: &mut dyn DataSource,
         now: Instant,
     ) {
-        let can_drive = matches!(self.picked_goal(state), Some(Ok(_)));
+        let can_drive = matches!(self.picked_goal(state, now), Some(Ok(_)));
         let action = self.finder.key(key, can_drive);
         self.act(action, state, view, source, now);
     }
@@ -133,24 +161,42 @@ impl Search {
         match action {
             Action::Nothing => {}
             Action::Search => {
-                let results = self.find(self.finder.query(), state);
+                let results = self.find_all(self.finder.query(), state);
                 self.finder.set_results(results);
             }
-            Action::Show(place) => view.look_at(self.on_map(&place)),
+            Action::Show(place) => {
+                view.look_at(self.on_map(&place));
+                if let Some(way) = place.building {
+                    // Its goal is on the road beside it, which the card works out.
+                    self.finder.close();
+                    self.building = Some(way);
+                }
+            }
             Action::Send(place) => {
-                let (text, good) = match self.send(&place, state, source) {
+                let (text, good) = match self.send(&place, state, source, now) {
                     Ok(()) => (format!("Goal sent to the navigator: {}", place.title), true),
                     Err(why) => (why, false),
                 };
-                self.notice = Some(Notice {
-                    text,
-                    good,
-                    at: now,
-                });
+                self.say(text, good, now);
             }
         }
     }
 
+    /// Carleton's buildings and the database's places.
+    fn find_all(&self, query: &str, state: &MapState) -> Result<Vec<Place>, String> {
+        let near = Some(self.near(state));
+        let buildings = places::campus_buildings(&self.campus, &self.datum, query, near);
+        match self.find(query, state) {
+            Err(why) if buildings.is_empty() => Err(why),
+            others => Ok(places::merged(
+                &self.campus,
+                buildings,
+                others.unwrap_or_default(),
+            )),
+        }
+    }
+
+    /// The database's places alone.
     fn find(&self, query: &str, state: &MapState) -> Result<Vec<Place>, String> {
         let places = self.places.as_ref().map_err(Clone::clone)?;
         places
@@ -164,8 +210,9 @@ impl Search {
         place: &Place,
         state: &MapState,
         source: &mut dyn DataSource,
+        now: Instant,
     ) -> Result<(), String> {
-        let goal = self.goal(place, state).map_err(|r| r.to_string())?;
+        let goal = self.goal(place, state, now).map_err(|r| r.to_string())?;
         source
             .send_goal(goal, state.frame())
             .map_err(|e| format!("Couldn't send the goal: {e:#}"))
@@ -183,9 +230,9 @@ impl Search {
         let results = self.find(query, state)?;
         let mut refused = Vec::new();
         for place in &results {
-            match self.goal(place, state) {
+            match self.goal(place, state, now) {
                 Ok(goal) => {
-                    self.send(place, state, source)?;
+                    self.send(place, state, source, now)?;
                     let text = format!(
                         "sent {:?} ({}) as the goal: x {:.2} m, y {:.2} m, yaw {:.2} rad, frame {}",
                         place.title,
@@ -195,11 +242,8 @@ impl Search {
                         goal.yaw,
                         state.frame()
                     );
-                    self.notice = Some(Notice {
-                        text: format!("Goal sent to the navigator: {}", place.title),
-                        good: true,
-                        at: now,
-                    });
+                    let said = format!("Goal sent to the navigator: {}", place.title);
+                    self.say(said, true, now);
                     return Ok(text);
                 }
                 Err(why) => refused.push(format!("{}: {why}", place.title)),

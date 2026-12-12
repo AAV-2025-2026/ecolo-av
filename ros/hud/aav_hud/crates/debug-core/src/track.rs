@@ -3,6 +3,7 @@
 
 /// What the panel shows of the tracker.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct TrackStatus {
     /// mpc, mpc_full or mpc_lag.
     pub tracker: String,

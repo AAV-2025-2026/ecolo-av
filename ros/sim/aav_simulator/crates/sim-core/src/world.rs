@@ -10,7 +10,9 @@
 //! A visual whose SDF `<visibility_flags>` leaves out [`RAY_FLAG`] is drawn by the
 //! cameras but never hit by a ray (the lidar, the radar, the ground under the wheels):
 //! paint for the eye only, as Gazebo's sensors' `visibility_mask` does (29 Nov: rung 5's
-//! painted cars, seen in the 3D view, are not the lidar's to find).
+//! painted cars, seen in the 3D view, are not the lidar's to find). One that leaves out
+//! [`CAMERA_FLAG`] is hit by the rays but never drawn: the other virtual cars' measured
+//! outline (`models/car`, 3 Dec), whose drawn body is a few plainer shapes inside it.
 
 use std::path::{Path, PathBuf};
 
@@ -24,11 +26,14 @@ use crate::scene::{Mesh, Scene, Triangle};
 /// element is seen by everything (Gazebo's default, every bit set).
 pub const RAY_FLAG: u32 = 1;
 
-/// Does a shape's `<visibility_flags>` (absent: all bits) let the rays see it?
-fn rays_see(shape: Node) -> bool {
+/// The bit of a visual's `<visibility_flags>` that the cameras draw.
+pub const CAMERA_FLAG: u32 = 2;
+
+/// Does a shape's `<visibility_flags>` (absent: all bits) have this bit?
+fn seen_by(shape: Node, bit: u32) -> bool {
     text(shape, "visibility_flags")
         .and_then(|t| t.parse::<u32>().ok())
-        .is_none_or(|flags| flags & RAY_FLAG != 0)
+        .is_none_or(|flags| flags & bit != 0)
 }
 
 /// Which of a link's shapes to read.
@@ -171,9 +176,15 @@ pub enum Geometry {
     },
 }
 
+/// m/s²: the world's gravity unless a world says otherwise, SDF's default, which our
+/// worlds keep. Ottawa's is about 9.806: 0.006 m/s² is far under any accelerometer's noise.
+pub const GRAVITY: f64 = 9.8;
+
 /// A world, ready for rays.
 #[derive(Debug, Clone)]
 pub struct World {
+    /// m/s², straight down: one setting, read by every IMU (and by the physics, step 5).
+    pub gravity: f64,
     /// Everything a ray can hit.
     pub scene: Scene,
     /// The world's origin on the Earth; Carleton's if the file has none.
@@ -193,6 +204,7 @@ impl World {
     #[must_use]
     pub fn flat(size: f64) -> World {
         World {
+            gravity: GRAVITY,
             scene: Scene::new(Mesh::plane(size, size).triangles),
             datum: Datum::CARLETON,
             models: vec!["ground_plane".into()],
@@ -225,6 +237,7 @@ impl World {
         let mut reader = Reader {
             models,
             surfaces,
+            read_meshes: true,
             triangles: Vec::new(),
             names: Vec::new(),
             warnings: Vec::new(),
@@ -239,6 +252,59 @@ impl World {
             }
         }
         Ok(World {
+            gravity: GRAVITY,
+            scene: Scene::new(reader.triangles),
+            datum: datum(world).unwrap_or(Datum::CARLETON),
+            models: reader.names,
+            warnings: reader.warnings,
+            shapes: reader.shapes,
+            lighting: lighting(world),
+        })
+    }
+
+    /// A world file's text as a renderer draws it, reading no other file: its shapes
+    /// (each mesh named, relative to `folder`, never read: no triangles for rays) and its
+    /// light. For the views in a browser, which fetch the files themselves. Included models
+    /// are looked for in `models`; one not found is left out, with a warning.
+    ///
+    /// # Errors
+    ///
+    /// [`WorldError`] if the text isn't a world.
+    pub fn drawn_from_text(
+        text: &str,
+        folder: &Path,
+        models: &[PathBuf],
+    ) -> Result<World, WorldError> {
+        let path = folder.join("world.sdf");
+        let doc = parse(&path, text)?;
+        let world = doc
+            .descendants()
+            .find(|n| n.has_tag_name("world"))
+            .ok_or_else(|| WorldError::NoWorld(path.clone()))?;
+        let mut reader = Reader {
+            models,
+            surfaces: Surfaces::Visual,
+            read_meshes: false,
+            triangles: Vec::new(),
+            names: Vec::new(),
+            warnings: Vec::new(),
+            shapes: Vec::new(),
+        };
+        for node in world.children().filter(Node::is_element) {
+            match node.tag_name().name() {
+                "model" => reader.model(node, &Pose::IDENTITY, folder, None)?,
+                // A model from elsewhere (the campus's stop signs): left out, said so.
+                "include" => match reader.include(node, &Pose::IDENTITY) {
+                    Err(WorldError::NoModel { uri, .. }) => {
+                        reader.warnings.push(format!("{uri}: not found, left out"));
+                    }
+                    other => other?,
+                },
+                _ => {}
+            }
+        }
+        Ok(World {
+            gravity: GRAVITY,
             scene: Scene::new(reader.triangles),
             datum: datum(world).unwrap_or(Datum::CARLETON),
             models: reader.names,
@@ -268,6 +334,7 @@ impl World {
         let mut reader = Reader {
             models,
             surfaces,
+            read_meshes: true,
             triangles: Vec::new(),
             names: vec![model.attribute("name").unwrap_or("model").to_string()],
             warnings: Vec::new(),
@@ -298,6 +365,7 @@ impl World {
         let mut reader = Reader {
             models,
             surfaces,
+            read_meshes: true,
             triangles: Vec::new(),
             names: Vec::new(),
             warnings: Vec::new(),
@@ -387,6 +455,9 @@ fn datum(world: Node) -> Option<Datum> {
 struct Reader<'m> {
     models: &'m [PathBuf],
     surfaces: Surfaces,
+    /// Read each mesh's file for its triangles (the rays need them); `false`: only name
+    /// it (a renderer with no files, `World::drawn_from_text`).
+    read_meshes: bool,
     triangles: Vec<Triangle>,
     names: Vec<String>,
     warnings: Vec<String>,
@@ -469,8 +540,12 @@ impl Reader<'_> {
                 };
                 if let Some((mesh, kind)) = self.geometry(geometry, folder)? {
                     let placed = at.then(&pose_of(shape));
-                    if rays_see(shape) {
+                    if seen_by(shape, RAY_FLAG) {
                         self.triangles.extend(mesh.transformed(&placed).triangles);
+                    }
+                    // Drawn by the cameras unless its flags leave them out (visuals only).
+                    if self.surfaces == Surfaces::Visual && !seen_by(shape, CAMERA_FLAG) {
+                        continue;
                     }
                     let material = child(shape, "material");
                     let colour = material.and_then(|m| colour(m, "diffuse"));
@@ -544,10 +619,16 @@ impl Reader<'_> {
                         .push(format!("{}: only OBJ meshes are read", path.display()));
                     return Ok(None);
                 }
-                let mesh = Mesh::from_obj(&read(&path)?).map_err(|why| WorldError::Mesh {
-                    path: path.clone(),
-                    why,
-                })?;
+                let mesh = if self.read_meshes {
+                    Mesh::from_obj(&read(&path)?).map_err(|why| WorldError::Mesh {
+                        path: path.clone(),
+                        why,
+                    })?
+                } else {
+                    Mesh {
+                        triangles: Vec::new(),
+                    }
+                };
                 let scale = vector("scale").unwrap_or(Vec3::new(1.0, 1.0, 1.0));
                 Some((mesh.scaled(scale), Geometry::Mesh { file: path, scale }))
             }

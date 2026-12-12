@@ -4,20 +4,22 @@
 //!
 //! ```text
 //!  <tiles>/
-//!  ├── chunks.yaml        the manifest: version 2, the grid, the layers, datum, road graph
+//!  ├── chunks.yaml        the manifest: version 3, the grid, the layers, datum, road graph
 //!  ├── fine/i_j.pgm       costmap, 0.25 m cells        (map-chunks)
 //!  ├── coarse/i_j.pgm     costmap, 1 m cells           (map-chunks)
 //!  ├── ndt/i_j.pcd        NDT's points                 (ndt-core)
 //!  ├── lanes/i_j.osm      the lanelets touching the chunk, whole: Lanelet2's own format
 //!  ├── stops/i_j.yaml     the stop lines whose middle is in it
-//!  └── objects/i_j.yaml   the static objects touching it: class, outline, height
+//!  ├── objects/i_j.yaml   the static objects touching it: class, outline, height
+//!  └── scene/i_j.bin      the world's meshes, cut: each triangle in its centroid's chunk
 //! ```
 //!
 //! - [`Manifest`]: `chunks.yaml`. A version 1 file (map-chunks' own) still reads: its
 //!   layers are the folders there.
 //! - [`Tiles::load`]: every layer of the chunks wanted ([`map_chunks::wanted`]), the lanes
 //!   joined by id into one [`lanelet_map::LaneletMap`].
-//! - [`write`]: the lanes, stops and objects layers written beside the costmap and NDT.
+//! - [`write`]: the lanes, stops, objects and scene layers written beside the costmap and NDT.
+//! - [`scene`]: the world's meshes cut into chunks (`map_chunks::scene`'s files).
 //!
 //! Units: metres and radians, in the map frame (REP-103).
 // The Rust API Guidelines, kept (TODO 176): every public item documented, its errors
@@ -39,6 +41,7 @@ pub mod geom;
 pub mod items;
 pub mod lanes;
 pub mod manifest;
+pub mod scene;
 pub mod write;
 
 pub use items::{Object, ObjectClass, ObjectSource, Stop};
@@ -60,18 +63,27 @@ pub enum Layer {
     Stops,
     /// The static objects (`.yaml`).
     Objects,
+    /// The world's meshes (`.bin`, `map_chunks::scene`): what a screen draws.
+    Scene,
 }
 
 impl Layer {
     /// Every layer, in the manifest's order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Fine,
         Self::Coarse,
         Self::Ndt,
         Self::Lanes,
         Self::Stops,
         Self::Objects,
+        Self::Scene,
     ];
+
+    /// The layer a manifest names (its folder's name); `None` for one this doesn't know.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|layer| layer.dir() == name)
+    }
 
     /// Its folder.
     #[must_use]
@@ -83,6 +95,7 @@ impl Layer {
             Self::Lanes => "lanes",
             Self::Stops => "stops",
             Self::Objects => "objects",
+            Self::Scene => "scene",
         }
     }
 
@@ -94,6 +107,7 @@ impl Layer {
             Self::Ndt => "pcd",
             Self::Lanes => "osm",
             Self::Stops | Self::Objects => "yaml",
+            Self::Scene => "bin",
         }
     }
 

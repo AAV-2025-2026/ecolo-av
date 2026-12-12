@@ -5,20 +5,31 @@ Subscribes  vehicle/sim/navsat             sensor_msgs/NavSatFix (bridged NavSat
             /vehicle/sim/truth     nav_msgs/Odometry: the car's true heading, speed and
                                       turn, for the receiver's velocity (gps.py)
 Publishes   sensors/gps/fix           sensor_msgs/NavSatFix, in gps_link, a fix, with a
-                                      covariance
+                                      covariance: its own (gps_stddev), or with
+                                      sensor_noise:=measured Ravensim's status (FIX or
+                                      NO_FIX) and covariance, passed on as they came
+                                      (gps.py simulator_says; physics and sensor
+                                      parts, step 2)
+            system/source             aav_interfaces/DataSource, latched, once: the GPS is
+                                      SIM (/sensors/gps/fix), or STANDS with source
+                                      stands (aav_stands: the real car on its stands).
+                                      The GPS part's own say, which
+                                      the parts keeper waits for after a swap (the digital
+                                      twin, step 3); sim_adapter announces it SIM too
             sensors/gps/fix_velocity  geometry_msgs/TwistWithCovarianceStamped, in
                                       gps_link: the antenna's velocity east, north, up
                                       (m/s), as ublox_gps publishes it; with each fix,
                                       only while the GPS has no fault (or drifts: a
                                       bias in the position leaves the Doppler speed
-                                      true)
+                                      true) and has a fix (no fix: no velocity)
 
 Parameters  gps_stddev (0.5 m: GPS without RTK), gps_speed_stddev (0.05 m/s: a u-blox's
             speed accuracy), antenna_x, antenna_y (m from base_link: vehicle.yaml's
             gps_link), every (1: pass on every one of Ravensim's 5 Hz fixes; 5: one a
             second, as the car's receiver sends from the factory; may change while
             running), fault.gps (ok; stop, freeze, nan, jump, drift), seed (5: the velocity's
-            noise, so a run repeats)
+            noise, so a run repeats), announce_delay (0 s: at once; a test's part that
+            announces late, test_parts_keeper.py; its announcer appears only then)
 
 One process of its own (relay.py).
 """
@@ -26,12 +37,19 @@ One process of its own (relay.py).
 import math
 import random
 
+from aav_interfaces.msg import DataSource, SensorSource
 from aav_sim_models import faults
-from aav_sim_models.gps import antenna_velocity, noisy
+from aav_sim_models.gps import antenna_velocity, has_fix, noisy, simulator_says
 from aav_sim_models.relay import run, SensorRelay
 from geometry_msgs.msg import TwistWithCovarianceStamped
 from nav_msgs.msg import Odometry
+from rclpy.clock import Clock, ClockType
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import NavSatFix, NavSatStatus
+
+
+# What this GPS says it is: Ravensim's (SIM), or the stands model's (STANDS).
+SOURCES = {'sim': SensorSource.SIM, 'stands': SensorSource.STANDS}
 
 
 def gps_nan(msg):
@@ -64,22 +82,50 @@ class SimGps(SensorRelay):
         self.create_subscription(Odometry, '/vehicle/sim/truth',
                                  lambda m: setattr(self, 'truth', m), 10)
         self.create_subscription(NavSatFix, 'vehicle/sim/navsat', self.on_navsat, 10)
+        source = self.declare_parameter('source', 'sim').value
+        if source not in SOURCES:
+            raise ValueError(f'source:={source}: sim or stands')
+        self.source = SOURCES[source]
+        delay = float(self.declare_parameter('announce_delay', 0.0).value)
+        self.announcement = None
+        if delay > 0.0:
+            # Wall time: a late announcement is late whatever the simulator's clock does.
+            self.announce_timer = self.create_timer(
+                delay, self.announce, clock=Clock(clock_type=ClockType.STEADY_TIME))
+        else:
+            self.announce()
+
+    def announce(self):
+        """Say once, latched, that this GPS is simulated, or on stands (/system/source)."""
+        if getattr(self, 'announce_timer', None) is not None:
+            self.announce_timer.cancel()
+        if self.announcement is not None:
+            return
+        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.announcement = self.create_publisher(DataSource, 'system/source', latched)
+        msg = DataSource(announcer=self.get_name())
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.sensors = [SensorSource(name='gps', topic='/sensors/gps/fix',
+                                    source=self.source)]
+        self.announcement.publish(msg)
 
     def on_navsat(self, msg):
         self.count += 1
         if self.count % max(1, self.get_parameter('every').value):
             return
         msg.header.frame_id = 'gps_link'
-        msg.status.status = NavSatStatus.STATUS_FIX
-        msg.position_covariance = [self.gps_var, 0.0, 0.0,
-                                   0.0, self.gps_var, 0.0,
-                                   0.0, 0.0, 4 * self.gps_var]
-        msg.position_covariance_type = NavSatFix.COVARIANCE_TYPE_DIAGONAL_KNOWN
+        if not simulator_says(msg.position_covariance_type):
+            msg.status.status = NavSatStatus.STATUS_FIX
+            msg.position_covariance = [self.gps_var, 0.0, 0.0,
+                                       0.0, self.gps_var, 0.0,
+                                       0.0, 0.0, 4 * self.gps_var]
+            msg.position_covariance_type = NavSatFix.COVARIANCE_TYPE_DIAGONAL_KNOWN
         now = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         msg = self.faulty(msg, nan=gps_nan, jump=gps_jump, drift=gps_drift, now=now)
         if msg is not None:
             self.pub.publish(msg)
-            if self.fault.mode in ('ok', 'drift'):
+            if self.fault.mode in ('ok', 'drift') and has_fix(msg.status.status):
                 self.publish_velocity(msg.header.stamp)
 
     def publish_velocity(self, stamp):

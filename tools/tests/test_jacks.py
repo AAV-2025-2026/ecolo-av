@@ -52,3 +52,10 @@ def test_the_task_runs_local_only():
     with open(os.path.join(ROOT, 'pixi.toml')) as f:
         line = next(x for x in f if x.startswith('jacks = '))
     assert 'tools/ros.sh --local python3 tools/jacks.py' in line
+
+
+def test_the_real_car_on_its_stands_refuses():
+    # STANDS (the digital twin, step 6): the real car, never a simulator to jack up.
+    sources = {'stands_twin': [jacks.STANDS], 'sim_adapter': [jacks.SIM]}
+    why = jacks.why_not(True, sources)
+    assert 'STANDS' in why and 'stands_twin' in why and 'Nothing was sent' in why

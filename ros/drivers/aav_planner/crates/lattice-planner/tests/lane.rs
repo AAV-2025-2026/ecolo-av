@@ -1,6 +1,7 @@
 //! The lane-centre planner (`path:=lane`) with the real lattice for its joins: on a free
 //! map with an L of road, the path follows the right lane's centre between the joins and
-//! starts and ends where asked; off the lane map, blocked, or too short, the lattice's.
+//! starts and ends where asked; off the lane map, blocked, or too short even for one ease,
+//! the lattice's.
 
 use costmap::cost::LETHAL;
 use costmap::lanes::EDGE_INSET;
@@ -118,12 +119,13 @@ fn off_the_map_short_or_blocked_is_the_lattices() {
         ),
         How::Lattice(Fallback::OffMap)
     );
-    // 15 m of road, the car 2 m off its lane: no room for two 8 m joins.
+    // 15 m of road, the car 2 m off its lane and the goal too: no room for two 8 m
+    // joins, but one ease end to end (6 Dec; before, the lattice's).
     assert_eq!(
         how(&grid, Pose::new(10.0, 0.5, 0.0), Pose::new(25.0, 0.5, 0.0)),
-        How::Lattice(Fallback::Short)
+        How::Lane(15.0)
     );
-    // On its lane already, the goal too: joined straight, so 15 m is enough; 5 m isn't.
+    // On its lane already, the goal too: 15 m is enough, and 5 m (one ease).
     assert!(matches!(
         how(
             &grid,
@@ -132,12 +134,17 @@ fn off_the_map_short_or_blocked_is_the_lattices() {
         ),
         How::Lane(_)
     ));
-    assert_eq!(
+    assert!(matches!(
         how(
             &grid,
             Pose::new(10.0, -1.5, 0.0),
             Pose::new(15.0, -1.5, 0.0)
         ),
+        How::Lane(_)
+    ));
+    // 3 m across in 4 m: no ease is that sharp; the lattice's.
+    assert_eq!(
+        how(&grid, Pose::new(10.0, 1.5, 0.0), Pose::new(14.0, -1.5, 0.0)),
         How::Lattice(Fallback::Short)
     );
     // The whole road walled off at x = 50 (kerb to kerb and more): no pass, the lattice's.
@@ -150,6 +157,32 @@ fn off_the_map_short_or_blocked_is_the_lattices() {
         how(&grid, Pose::new(5.0, -1.5, 0.0), Pose::new(90.0, -1.5, 0.0)),
         How::Lattice(Fallback::Blocked)
     );
+}
+
+#[test]
+fn a_spot_in_a_lot_keeps_the_lane_up_to_the_lot() {
+    // 9 Dec, the campus: a goal in lot P4, 28 m off the road, made the whole leg the
+    // lattice's, down University Drive's middle. Both ways: out to the spot, and back.
+    let planner = scenes::planner(false);
+    let grid = free();
+    let lanes = ell();
+    let spot = Pose::new(80.0, 40.0, std::f64::consts::FRAC_PI_2);
+    let road = Pose::new(5.0, -1.5, 0.0);
+    let got = lanes
+        .plan(&planner, &grid, &road, &spot, &never)
+        .expect("a path");
+    assert!(matches!(got.how, How::Lane(_)), "{:?}", got.how);
+    let end = got.plan.poses[got.plan.poses.len() - 1];
+    assert!((end.x - spot.x).hypot(end.y - spot.y) < 0.3, "{end:?}");
+    let out: Vec<&Pose> = got.plan.poses.iter().filter(|p| p.x < 25.0).collect();
+    assert!(out.iter().all(|p| (p.y + 1.5).abs() < 0.05), "{out:?}");
+    let gap = got
+        .plan
+        .poses
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .fold(0.0, f64::max);
+    assert!(gap < 1.0, "{gap}");
 }
 
 #[test]
@@ -421,4 +454,36 @@ fn the_smooth_join_is_the_only_join() {
     assert_eq!(got.plan.iterations, 0);
     assert_eq!(got.joins.map(|j| j.0), Some(JoinedBy::Smooth));
     assert!(ell().describe().ends_with("joined smoothly at 1.0 m/s"));
+}
+
+#[test]
+fn the_last_metres_to_a_goal_are_one_ease_not_the_lattice() {
+    // Ben, 5 Dec ("nav was a little janky"): 10-15 m before each route goal on University
+    // Drive the lane planner had no room for its 7.5 m head (2.5 m/s) and 5 m of lane, so
+    // the lattice planned the rest ("lattice: short") and the path swung from side to
+    // side. Now one ease: the car's offset to the goal's, never across the lane's
+    // centre, and no search.
+    let planner = scenes::planner(true);
+    let grid = free();
+    let start = Pose::new(80.0, -1.2, -2f64.to_radians());
+    let goal = Pose::new(92.0, -1.5, 0.0);
+    let got = smooth(2.5)
+        .plan(&planner, &grid, &start, &goal, &never)
+        .expect("a path");
+    assert!(matches!(got.how, How::Lane(_)), "{:?}", got.how);
+    assert_eq!(got.joins, Some((JoinedBy::Whole, JoinedBy::Whole)));
+    assert_eq!(got.plan.iterations, 0);
+    let poses = &got.plan.poses;
+    assert_eq!(poses[0], start);
+    assert_eq!(poses[poses.len() - 1], goal);
+    // Between the car's offset and the lane's centre all the way (y -1.2 to -1.5).
+    assert!(
+        poses.iter().all(|p| p.y <= -1.2 + 1e-9 && p.y >= -1.52),
+        "{poses:?}"
+    );
+    let gap = poses
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .fold(0.0, f64::max);
+    assert!(gap <= 0.3, "{gap}");
 }

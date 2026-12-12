@@ -65,6 +65,7 @@ impl Kind {
 
 /// One thing (aav_interfaces/Thing): odom, metres and m/s.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Thing {
     /// Its tracking number.
     pub id: u32,

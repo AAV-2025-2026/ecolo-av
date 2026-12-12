@@ -7,10 +7,10 @@ node (rclrs):
 
 - `hud`, the in-car screen: speed, mode, the e-stop button, GO / STOP, steering,
   throttle and brake, the GPS fix, topic health, the stop-sign alert, the camera and
-  AHEAD, the squiggly line (ego's trace, the plan, the stop bar; docs/hud.md), and the
+  AHEAD, the trajectory line (ego's trace, the plan, the stop bar; docs/hud.md), and the
   things near the car with their names (person, car, stop sign; TODO 192);
-- `map`, the big screen's map window: the navigation map over an offline street map, the car,
-  the plan, the goal, the distance left, and a place search. Key D swaps the map for the
+- `map`, the big screen's map window: the campus as a bright illustrated map in 2.5D or 2D
+  (key V; `theme: campus`, docs/hud.md), from an offline street map, the car, the plan, the goal, the distance left, and a place search. Key D swaps the map for the
   **debug page** (TODO 247): who is driving, what it asks, what ego sends, the gate, what
   the car did, the locks, the sensors, real or simulated. F2 (or the HARDWARE PAGE
   button) flips to the **HARDWARE page**: `hw_panel` itself, with its own node `hw_panel`
@@ -52,7 +52,8 @@ docs/car-screens.md.
 
 **Colours (1 Nov; Initial D 2 Nov):** all four screens share one theme
 (`hud_core::theme`), each chosen by `theme:` in its own yaml: `initial_d` (black, white
-and Carleton's red, sharp: **the default on every screen**, Ben, 2 Nov), `mocha` (dark),
+and Carleton's red, sharp: **the default on every screen but the map**, Ben, 2 Nov), `campus` (bright, white
+panels, the 2.5D campus map: **the map window's default**, 9 Dec), `campus_dark` (the same at night, only when asked for), `mocha` (dark),
 `latte` (light, daytime). `calm` still loads, as a copy of Mocha: no Calm theme is
 coming (Ben, 3 Nov). Mocha and Latte are [Catppuccin](https://catppuccin.com)'s palettes, MIT
 licence. In the glass themes panels are frosted glass (`hud_app::paint`); the map blurs
@@ -70,13 +71,14 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | [`hud-core`](./crates/hud-core/README.md) | the HUD's logic: no ROS, no raylib |
 | [`map-core`](./crates/map-core/README.md) | the map window's logic: no ROS, no raylib |
 | `crates/hud-app` | binary `hud`: the window (`ui.rs`) and the node (`ros.rs`, feature `ros`); its library: the window's monitor (`window`) and drawing with a theme (`paint`: glass, the background), shared with `map` |
-| `crates/map-app` | binary `map`: the same shape, plus the street map, place search and the blur behind the glass (`frost.rs`) |
+| `crates/map-app` | binary `map`: the same shape, plus the street map, place search, the blur behind the glass (`frost.rs`) and the illustrated map's shader (`card.rs`) |
 | [`debug-core`](./crates/debug-core/README.md) | the debug HUD's logic: cubes (kept, fading), frames, poses at a stamp, NDT's status and map, the keys, the camera; no ROS, no raylib |
 | `crates/debug-app` | binary `debug_hud`: the window (`ui.rs`, instanced cubes, the seeing screen's top-downs), the node (`ros.rs`), `--demo` |
 | [`panel-core`](./crates/panel-core/README.md) | the hardware panel's logic: the buttons, where they may drive (`gate`), every sensor's number, `safety.py`'s rules ported, the steering calibration page (`calibration`, `steering_limits`, `sweep`), the graphs page (`graphs`, `esp32`, `ws`); no ROS, no raylib |
-| `crates/panel-feed` | the panel's news, with no window (27 Nov): the `DataSource` trait (`source`), the ROS node (`ros`: `hw_panel`'s, which sends the buttons, or a **listener** with no publisher, which also reads the graph and its nodes once a second, and times the topics it is asked to watch) and the ESP32's WebSocket (`esp32`, its own thread, read only). Shared by `hw_panel`, `map` and `aav_web` |
+| `crates/panel-feed` | the panel's news, with no window (27 Nov): the `DataSource` trait (`source`), the ROS node (`ros`: `hw_panel`'s, which sends the buttons, or a **listener** with no publisher, which also reads the graph and its nodes once a second, and times the topics it is asked to watch; or a **watcher**, `RosSource::watch_only`: the listener in a context it is given, rosout and parameter services off, best-effort, for `aav_web --domains`) and the ESP32's WebSocket (`esp32`, its own thread, read only). Shared by `hw_panel`, `map` and `aav_web` |
 | `crates/panel-app` | the library `panel_app` (`HardwarePage`: the whole panel for any window, used by `hw_panel` and by `map`'s HARDWARE page; `open_source`; `ros_args`: the node's arguments inside `map`; `ladder`: the LADDER tab's session, drawn by `ui/ladder.rs`) and the binary `hw_panel`: the window (`ui.rs`, the calibration page in `ui/calibration.rs`, the graphs in `ui/graphs.rs`), `--demo`, `--self-test`, `--cal-self-test` (`cal_script.rs`); its node and ESP32 reader are panel-feed's |
-| `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it |
+| `crates/web-app` | binary `aav_web`, the Orin's web page (27 Nov, [design](../../../docs/designs/2026-11-27_web-screens.md)): `contract` (the ROS tab: the graph against `docs/interfaces.yaml`, check_graph.py's rule), `nodes` (the NODES tab: the expected nodes from the contract, judged), `why` (its rule table: each trouble's likely cause, next check and guide section), `snapshot` (the page's JSON from panel-core's state), the axum server, `web/index.html` (plain HTML and JS). No raylib: built before CMake's X11 check, so a headless Orin has it; `views` (the Views tab's frames on `/ws/car/<id>`, a hub a car: attach counting, the rates, the lidar's grid, the cameras' previews; no ROS) and `views_ros` (its node `web_views`; the attached subscriptions by `When`), with `--views`; `cars` (the car picker: car ids, who is listed and in which order, `/api/cars`; no ROS) and `cars_ros` (`--domains`: a watch-only context per other domain, its node `web_cars`, and while a browser has that car picked its views and the tabs' listener `web_watch`); `maps` (`--maps DIR`: each map's `rev`, `/api/maps`, the caching rule; no ROS) |
+| [`views-wire`](./crates/views-wire/README.md) | the frames on `/ws/car/<id>` (pose, plan, things, parts, updates as text; voxels, lidar, camera as binary) and the browser's `attach`, `detach`, `cameras`, shared with the views in a browser (`../aav_web_views`, wasm32); no ROS |
 
 ### Node `hud` (topic names from `config/hud.yaml`)
 
@@ -108,7 +110,7 @@ Parameters `stale_after` (1.0 s): a quieter topic shows STALE; `theme` (`initial
 | sub | `map_topic`: `/map` (latched) | nav_msgs/OccupancyGrid |
 | sub | `odom_topic`: `/localization/odom/global` | nav_msgs/Odometry |
 | sub | `plan_topic`: `/plan`; `street_route_topic`: `/drivers/nav/route/path` | nav_msgs/Path |
-| sub, pub | `goal_topic`: `/goal_pose` (published after DRIVE HERE, then CONFIRM) | geometry_msgs/PoseStamped |
+| sub, pub | `goal_topic`: `/goal_pose` (published after DRIVE HERE, then CONFIRM; or GO on a tap's card) | geometry_msgs/PoseStamped |
 | sub | `source_topic`: `/system/source` | aav_interfaces/DataSource |
 | sub | `watchdog_topic`: `/safety/sensor_watchdog/state` | std_msgs/String |
 | sub | `mux_state_topic`: `/control/command_mux/state` (the debug page: who is driving) | diagnostic_msgs/DiagnosticStatus |
@@ -121,7 +123,8 @@ Parameters `stale_after` (1.0 s): a quieter topic shows STALE; `theme` (`initial
 Other parameters: `stale_after` (1.0 s), `plan_stale_after` (3.0 s; `plan_kept_for`, 25 s, within
 `final_approach`, 8 m, of the plan's end: the navigator keeps its path there), `arrive_within`
 (1.0 m), `street_map` (`maps/streets/ottawa.pmtiles`), `places` (`maps/places/ottawa.db`),
-`theme` (`initial_d`), `blur` (true: the map blurred behind the glass), `car_marker`
+`campus_lanes` (`maps/campus/lanes.yaml`, with `place.yaml` beside it), `campus_osm`
+(`maps/carla/carleton.osm`), `theme` (`campus`), `blur` (true: the map blurred behind the glass), `car_marker`
 (`outline`; `robot`: the car as the little robot, the easter egg).
 
 ### Node `debug_hud` (topic names from `config/debug_hud.yaml`)
@@ -188,7 +191,15 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | reads | `--esp32 ws://HOST:PORT/ws` (launch `esp32:=`): the ESP32's status lines, straight from the board (the virtual car's: `ws://127.0.0.1:8766/ws`) | WebSocket text |
 | pub | without `--drive`: **nothing**, only rclrs's own `/rosout` and `/parameter_events` (a test checks) | |
 | pub | with `--drive` (`drive:=true`): `buttons_topic` `/drivers/buttons/cmd_vel` (twist_mux 45; only while GO is held in the browser, then 0.5 s of zeros; 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) | TwistStamped, Bool |
-| serves | HTTP on `--bind`:`--port` (`127.0.0.1:8780`; `bind:=0.0.0.0` for the car's network): `/` the page, `/api/snapshot` its JSON, 5 a second; `POST /api/drive?do=` the Drive tab (403 without `--drive`, or from another site's page) | |
+| sub | a second node, `web_parts` (its own thread): `/system/parts` and `/system/car` (latched), for the PARTS tab | Parts, CarInfo |
+| calls | with `--parts` (`parts:=true`): `/system/swap_part`, who `web`, only for a swap the tab allows | SwapPart |
+| serves | HTTP on `--bind`:`--port` (`127.0.0.1:8780`; `bind:=0.0.0.0` for the car's network): `/` the page, `/api/snapshot` its JSON, 5 a second; `POST /api/drive?do=` the Drive tab (403 without `--drive`, or from another site's page); `POST /api/parts?slot=&part=` the Parts tab (403 without `--parts`, or from another site's page) | |
+| sub | with `--views DIR` (`views:=`), a third node, `web_views` (its own thread): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; **while a browser is attached** (the screens in the browser, step 4; and 5 s after the last lets go) `/perception/voxels/cubes` (reliable, depth 1), `/sensors/lidar/points` (best-effort, keep last 1), the cameras asked for (a virtual car's `/sensors/camera/<c>/image_raw`, made 320 px JPEGs here; the real car's `/perception/camera/<c>/preview/compressed`, passed through) and the info pages' topics (feed-ros, the developer window's names, best-effort but a virtual car's latched ones); on a virtual car `/vehicle/sim/entities` and `/vehicle/sim/entity_poses` (reliable, transient local: the other virtual cars, the `others` frame); publishes nothing | Odometry, Path, Things, PointCloud2 |
+| serves | with `--views DIR`: `/views/` (`DIR`, the built views: the loader and `manifest.json` `no-cache`, each build's hashed folder `immutable`; the `.br` or `.gz` made on the laptop, never compressed here), `/views/assets/` (`--views-assets DIR`, the campus model; a day's cache; a file's `.gz` sent as it is when `tools/views_assets.py` made one, else gzipped as it goes), `/views/assets/sizes.json` (each campus file's size on the wire, for the views' loading screen; read each time); with `--maps DIR` (`maps:=`; the car: `~/aav/maps` when there), `GET /api/maps` (each map's name, `rev` and layers, `no-cache`) and `/maps/<map>/...` (the RavenTiles chunks, streamed by the views round their camera: the `.br` or `.gz` beside a file sent as it is; `immutable` with `?rev=`, else `no-cache`; `rev` = the newest change time and the total size of the map's files, looked at every 10 s), and a `maps` frame on `/ws/car/<id>` | |
+| serves | with `--tls-cert FILE --tls-key FILE` (`tls_cert:=`, `tls_key:=`): all of it over HTTPS too, on `--tls-port` (8781; HTTP/2), beside the plain HTTP; browsers give the Views tab WebGPU only there or on localhost. The team certificate: `pixi run tls` (`~/.config/aav/tls/`, never in git) | |
+| checks | every request's `Host`: `localhost`, this computer's name or `<name>.local`, an IP address, or a `--host NAME` (`host:=`; the car: `aav-orin`); else 421 (no DNS rebinding). An `Origin`, when sent, is `http://` or `https://` and that host | |
+| serves | the car picker (the screens in the browser, step 2): `GET /api/cars` (every car listed: id, own, name, domain, kind, colour, car_file, fake_parts, heard_s, relayed_from, default; the real car first, then this page's own car), `GET /api/snapshot?car=<id>` (that car's tabs; without `car=` this page's own), with `--views` `GET /ws/car/<id>` (that car's frames, views-wire's: a `car` frame first and on change, the map, its `parts`, the latest of each; refused from another site's page. It takes `attach`, `detach`, `cameras` and `console` (only the console's lines: the info pages' topics stay subscribed, never the lidar's), at most 10 a second: attached, the voxels, the lidar (one point per 0.2 m, 20,000 nearest, 5 Hz), the cameras asked for (5 Hz each) and the info pages' `update` rows (10 Hz a kind, logs at 2 Hz); what it takes changes only what is subscribed. `/ws/views` went in step 4). `POST /api/drive` and `/api/parts` naming another car: 403 | |
+| sub | with `--domains 42,61-80` (`domains:=`; the car: `42`, its own), on each **other** domain, a watch-only context (world-core's `Plan::watch_only`, opened before anything else starts ROS): node `web_cars` (`/system/car`, `/system/parts`, `/localization/odom/global`; with `--views` and while the car is picked, the views' topics; while a browser is attached, the same attached topics as `web_views`); while the car is picked, node `web_watch` (the listener's subscriptions above). Every one best-effort on 42 (the latched ones reliable on 61-80). **No publisher, no client, no rosout, no parameter services** there, with or without `--drive` (a ROS test, `test/test_web_guard.py`) | |
 
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
@@ -197,6 +208,34 @@ and BENCH; an e-stop, a takeover or a source change zeroes it. **Off by default*
 `web.launch.py drive:=false` (the car); `sim.launch.py web_drive:=true` (the simulator's
 default). The look: the AAV pages' shared stylesheet and raven
 (`firmware/spine/boards/esp32-umod/web/`), a side bar, cards, SUN for sunlight.
+
+**The Views tab's components** (6 Dec, the screens in the browser, step 5; Ben: "3 web
+assembly components then a console ... they are just components so I can swap them in"):
+three iframes of the one views app, `/views/?panel=world`, `debug` and `map`, each loading
+only what it draws; the **console** (what is going on: its own `/ws/car/<id>` socket with
+`{"t":"console"}` while it shows, so the logs, states, gate, watchdog, who drives and the
+stop zone, plus goals and stops from the plan and the pose, plus the snapshot's changes:
+the e-stop, the source, a sensor going quiet, nodes in trouble); and the **inputs graph**
+(steering, throttle, brake over 60 s: ego and the mux, the snapshot's own lines). A
+**Layout** picker (`?layout=components`, `world`, `debug`, `map`, `console`, `graph`, or `all`:
+the one canvas of before) swaps them; ⤢ puts one full screen, ↗ opens a window alone in a
+tab. A window not shown is unloaded. The car picker's car goes to every frame. The **Car**
+tab shows the same inputs graph beside its table.
+
+**The Views tab** (3 Dec, the digital twin's step 8; `/#views`): an iframe of `/views/`,
+the views in a browser ([aav_web_views](../aav_web_views/README.md)): the 3D world, the lidar's
+cubes and the map, in one Bevy app built twice on a laptop with `pixi run web-views`:
+WebGPU (Bevy's Atmosphere) where the browser offers it, else WebGL2 (5 Dec). Loaded only when the tab opens. Off without `--views` (`web.launch.py views:=DIR
+views_assets:=maps/campus`). On the virtual car, 3 Dec: aav_web about 12 % of one core with
+or without a browser on the views (its other tabs' feed costs that; the views add under 1 %).
+
+**The Parts tab** (3 Dec, the digital twin's step 3; `/#parts`, `web-app/src/parts.rs`):
+each slot of this car (gps, follower...), its part, where its data comes from (SIM, REAL),
+LIVE, SWAPPING or FAILED with why, and the last swap (who, when). With `--parts`
+(`web.launch.py parts:=true`; `sim.launch.py web_parts:=`, on with `keeper:=true`) and
+on a virtual car (`/system/car` says so; with no `/system/car`, every source SIM), a
+button per allowed part asks the parts keeper to swap; its answer shows under the title.
+The real car shows its parts with **no buttons**: it changes parts only by restarting.
 
 Four read-only tabs: **CAR** (each sensor and actuator: OK, STALE or NEVER, its rate, its numbers),
 **HOPS** (what ROS asked, what CORTEX wrote, what the ESP32 got: 60 s graphs, each hop's
@@ -233,7 +272,7 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 | `map --demo --hardware-page` | the map window on its HARDWARE page (F2 flips), the panel's pretend car |
 | `map --demo --demo-real --hardware-page` | the same, the pretend car saying REAL: the page watch-only, as on the car's dash screen |
 | `cargo run -p hud-app --no-default-features -- --demo` | the HUD with pretend data, no ROS |
-| `cargo run -p map-app --no-default-features -- --demo [--bench 6]` | the map with pretend data; `--bench` prints the frame rate (the blur's test) |
+| `cargo run -p map-app --no-default-features -- --demo [--bench 6]` | the map with pretend data; `--bench` prints the frame rate (the blur's test); `--demo-campus ring` or `tower`: the car on campus roads; `--flat`: 2D |
 | `map --demo --debug-page` | the map window's debug page (key D) with pretend drivers: the navigator, a person on the keyboard, the sensors lock, on a 30 s loop |
 | `pixi run debug-hud`; `pixi run demo --debug` | `debug_hud.launch.py` (passes `--vehicle` and `--own-box`, the car's own box from `vehicle.self_box`); `demo` plus the debug HUD |
 | `cargo run --release -p debug-app --no-default-features -- --demo [--bench-cubes 20000]` | the debug HUD with pretend data; the drawing test |
@@ -262,7 +301,9 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 - A heartbeat goes out only while the drawn-frame count rises: it proves the screen
   and the e-stop timer both run. The sensor watchdog stops navigation without it.
 - `/system/source` and `/map` are read transient local, so a late window still gets them.
-- `map` publishes a goal only after DRIVE HERE then CONFIRM, and refuses one off the navigation
+- `map` publishes a goal only after DRIVE HERE then CONFIRM, or a tap then GO (off while the
+  window hears the e-stop, a lock, the watchdog's STOP, a shut gate or an old position; a drag
+  never taps), and refuses one off the navigation
   map or with no car position.
 - The logic lives in `hud-core`, `map-core`, `debug-core` and `panel-core`, tested without ROS or a screen.
 - `debug_hud` publishes nothing, calls nothing and never touches an actuator (key 1's
@@ -294,9 +335,12 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
   graphs and the status strip, never the buttons, the gate or the calibration page's
   rules. A value that never changed is NOT TESTED: a parked car never shows OK.
 - `aav_web` only reads, unless `--drive`: then its node publishes only the buttons slot and
-  the e-stop (true), through panel-core's rules; its one write route refuses without
-  `--drive` and from another site's page; its page loads nothing from the internet
-  (tests check each).
+  the e-stop (true), through panel-core's rules; with `--parts` it also calls
+  `/system/swap_part`, only on a virtual car, never on the real one; its write routes
+  refuse without their switch (`--drive`, `--parts`) and from another site's page; its page loads nothing from the internet
+  (tests check each). On the other cars' domains (`--domains`) it only ever subscribes:
+  no publisher, client, rosout or parameter service, best-effort on 42, with or without
+  `--drive`; Drive and the Parts swaps only on the page's own car (a ROS test).
 - `debug_hud`'s clouds never go through the shared queue: a newest-only slot to the
   `cubes` thread, then a newest-only slot to the screen. Each is placed with the local
   EKF's pose at its own stamp. the costmap's cubes go the same way, through their own slots
@@ -325,6 +369,14 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
 ```sh
 cd ros/hud/aav_hud && cargo test --locked -p hud-core -p map-core -p debug-core -p panel-core
 cd ros/hud/aav_hud && cargo test --locked -p web-app --no-default-features
+cd ros/hud/aav_hud && cargo test --locked -p views-wire
+```
+
+`aav_web`'s watch-only domains in ROS (the screens in the browser, step 2; colcon runs it
+through `test/test_web_guard.py`, on that run's own domain):
+
+```sh
+ROS_DOMAIN_ID=151 tools/ros.sh --local python3 -m pytest ros/hud/aav_hud/test/test_web_guard.py
 ```
 
 The nodes themselves, with ROS (after `pixi run build`; each on its own domain and topics;

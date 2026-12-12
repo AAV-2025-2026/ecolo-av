@@ -12,6 +12,7 @@ pub const MOVING: MetresPerSecond = MetresPerSecond(0.05);
 
 /// Who drives the actuators.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum Mode {
     /// A person drives; the actuators are idle.
     #[default]
@@ -152,6 +153,7 @@ impl Fault {
 
 /// The fault bits, as a set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct Faults(pub u16);
 
 impl Faults {
@@ -192,6 +194,7 @@ impl fmt::Display for Faults {
 
 /// One `/vehicle/status` message, in our types.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub struct VehicleStatus {
     /// Who drives.
     pub mode: Mode,

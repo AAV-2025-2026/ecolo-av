@@ -159,9 +159,46 @@ the simulator's stack since 14 Nov.
 |---|---|
 | `load(path=None)`, `check(league)` | the file, checked: every champion and every stack's pick is a level's option |
 | `choices(league, stack)`, `switches(league, stack)` | each level's option; the launch switches they set |
-| `resolve(league, stack, given, fallback)` | the switches to use: each one given by hand, else the stack's, else its fallback. A switch not given is `CHOSEN` (empty): `sim.launch.py` declares them so |
+| `resolve(league, stack, given, fallback, levels, car)` | the switches to use: each one given by hand, else the car file's (`car=`; a level typed by hand counts as typed), else the stack's, else its fallback. A switch not given is `CHOSEN` (empty): `sim.launch.py` declares them so |
 | `describe(league, stack, levels)` | one line for the log (and the levels picked by hand) |
 | `LEVEL_SWITCHES`, `picked(league, stack, levels)` | `pose`, `path`, `steer`, `lanes`: a level's own switch (`path:=hybrid_rs`), over the stack's pick; `resolve` and `switches` take the same `levels` |
+
+### `aav_description.car_file` (no ROS): the car file
+
+`config/cars/real.yaml` and `virtual.yaml` (the digital twin, step 2;
+`docs/designs/2026-12-03_digital-twin.md`, section 4): a car's name, colour, kind and
+slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
+
+| Item | What |
+|---|---|
+| `load(path)`, `parse(text)`, `default_path(kind)` | the file, checked: each slot's `part` in its `allowed`, a `switch`, `topics`; `launch:` (`<package>/<file>.launch.py`) on a virtual car; `stands: true` on a real car only; no safety lock (`LOCKS`) as a slot, no lock's switch (`LOCK_SWITCHES`) |
+| `arguments(car)`, `value(slot, part)` | the switches the slots set (`values:` maps a part to its switch value: localization's `gps_ekf` is `ndt_ekf:=false`) |
+| `resolve(typed, car, fallback)`, `layered(name, *layers)` | which wins, highest first: typed > car file > `setup:=` > `stack:=` (`stacks.resolve(car=)`, `setups.resolve(car=)` take the car file's layer) |
+| `check_switches(args, settable, launch_file)` | a car file sets only a switch the launch declares empty |
+| `stands_topics(car)` | the `stands: true` slots' topics (for the output mux, step 6) |
+| `check_component(slot, spec)`, `component_summary(component)` | a virtual sensor slot's `component:` (physics and sensor parts, step 1): `model` (`config/sensors/<model>.yaml`), `mount` (vehicle.yaml's link, always), `mount_error` (`xyz`, `rpy`, at most 0.5 m or rad each), `rate` (1-1000 Hz), `seed`, `noise` (the model's keys); refused on a real car |
+| `sensor_params(car, profile, typed, typed_gps)`, `imu_relay_params(...)`, `check_profile(name)`, `typed_imu_model(configurations)`, `typed_gps_model(configurations)`, `gps_component(car)`, `gps_numbers(car, typed)` | `sensor_noise:=plain` (today's: `{'sensor_noise': 'plain'}` alone) or `measured`: `simulator`'s `imu_model.*`, `imu_rate`, `imu_seed`, `imu_mount_error_*`, and `sim_imu`'s `model_file`; the GPS's `gps_model.*`, `gps_rate`, `gps_seed`, `gps_mount_error_xyz` (step 2; none for `gps_part` world or off); which wins, highest first: `imu_model.<key>:=` / `gps_model.<key>:=` typed, the component's `noise:`, the model file |
+
+| Slot | Switch | Part launch file |
+|---|---|---|
+| follower | `tracker` | `aav_navigation` `part_follower.launch.py` |
+| gps (virtual) | `gps_part` (real, world, off) | `aav_sim_models` `part_gps.launch.py` |
+| localization | `ndt_ekf` (auto, gps_ekf = false) | `aav_localization` `part_localization.launch.py` |
+| imu (virtual) | `imu_part` (sim, off), with a `component:` | `aav_sim_models` `part_imu.launch.py` |
+| imu, gps, lidar (real) | `imu`, `gps`, `lidar` (real = true), `stands: true` | the car's drivers |
+
+### `aav_description.sensor_models` (no ROS): sensor model files
+
+`config/sensors/<name>.yaml`: one sensor type's noise, as densities (physics and sensor
+parts, step 1). `imu_yahboom.yaml` (densities) and `gps_ublox.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout); **every number in them is a GUESS**
+until the stand recording (step 0) and an RTK drive, tagged so in the files.
+
+| Item | What |
+|---|---|
+| `load(name_or_path)`, `config_path(name)`, `check_name(name)` | a model file, by its name or path |
+| `imu_numbers(model, overrides)` | an IMU model's numbers, flat (`IMU_KEYS`: `gyro_white`, `gyro_bias_walk`, `gyro_bias_start`, `gyro_bias_gm_sigma`, `gyro_bias_gm_tau`, the same for `accel_`), each 0 to `MOST_IMU_NOISE` |
+| `gps_numbers(model, overrides)` | a GPS model's numbers, flat (`GPS_KEYS`, and `sky_elevations` in rad from the file's degrees); not given: a perfect GPS |
+| `imu_variances(numbers, rate)`, `per_reading(density, rate)` | a reading's variance at `rate` Hz (white² × rate + the start bias² + the Gauss-Markov sigma²): `sim_imu`'s covariances |
 
 ### `aav_description.setups` (no ROS): the simulator's named set-ups
 
@@ -170,8 +207,8 @@ the algorithms. `pixi run sim` passes `setup:=car`.
 
 | Item | What |
 |---|---|
-| `SETUPS`, `names()`, `switches(setup)` | `car`: `world:=campus esp32:=true perception:=true detector_impl:=rust`, the virtual car (`world:=road` until 26 Nov); an unknown name is a ValueError |
-| `resolve(setup, given)` | each switch given by hand, else the set-up's, else `FALLBACK` (`world:=empty esp32:=false perception:=false detector_impl:=python`, the launch file's old defaults). Not given is `CHOSEN` (empty): `sim.launch.py` declares `world` and `esp32` so |
+| `SETUPS`, `names()`, `switches(setup)` | `car`: `world:=campus esp32:=true perception:=true detector_impl:=auto`, the virtual car (`world:=road` until 26 Nov); an unknown name is a ValueError |
+| `resolve(setup, given)` | each switch given by hand, else the set-up's, else `FALLBACK` (`world:=empty esp32:=false perception:=false detector_impl:=auto`, the launch file's old defaults). Not given is `CHOSEN` (empty): `sim.launch.py` declares `world` and `esp32` so |
 | `describe(setup, values)` | one line for the launch's log |
 
 ### `aav_description.adaptive_brake` (no ROS): a heavier car

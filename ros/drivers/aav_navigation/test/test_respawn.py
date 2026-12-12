@@ -1,5 +1,5 @@
 """
-Every node of our own in navigation.launch.py comes back after it dies.
+Every node of our own in navigation.launch.py (and its follower's) comes back after it dies.
 
 Nav2's servers were lifecycle nodes with a bond; ours are plain nodes, so the launch file
 respawns them (audit 2026-11-14, "No lifecycle, bond or respawn"). No ROS needed: the
@@ -10,6 +10,9 @@ from pathlib import Path
 import re
 
 LAUNCH = Path(__file__).resolve().parents[1] / 'launch' / 'navigation.launch.py'
+# The follower is its slot's part (the digital twin, step 2): a file of its own, which
+# navigation.launch.py includes.
+FOLLOWER = LAUNCH.with_name('part_follower.launch.py')
 # Ours, in Nav2's place: the map, the costmaps, the planner, the navigator, the smoother,
 # the followers, the stop zone, and the behaviour planner (its package by behaviour_impl:=).
 OURS = ('aav_costmap', 'aav_planner', 'aav_navigator', 'aav_smoother', 'aav_mppi_lag',
@@ -31,7 +34,7 @@ def node_calls(text):
 
 
 def test_each_of_our_nodes_respawns():
-    calls = node_calls(LAUNCH.read_text())
+    calls = node_calls(LAUNCH.read_text() + FOLLOWER.read_text())
     for package in OURS:
         assert package in calls, f'{package} is not started by navigation.launch.py'
         for call in calls[package]:

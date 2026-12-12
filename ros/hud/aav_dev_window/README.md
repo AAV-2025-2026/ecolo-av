@@ -30,18 +30,10 @@ Then PLOTS, EVENTS, DIAGNOSTICS and CAR, what Foxglove and RViz showed
 
 | File | What it is |
 |---|---|
-| `src/main.rs` | the app: options, the cubes, the 3D camera, the speed test |
-| `src/panels.rs` | the layout and every panel, in egui |
-| `src/feed.rs` | what the window is told, and the gates on commands: no Bevy, no ROS, tested |
-| `src/pages.rs` | the world view's four pages, row by row, from `debug-core`'s `DebugState`: no Bevy, no egui, tested |
-| `src/pretend.rs` | pretend data, as a `Feed`: no Bevy, no ROS, tested |
-| `src/plots.rs`, `src/events.rs`, `src/diagnostics.rs`, `src/car_frames.rs` | the PLOTS, EVENTS, DIAGNOSTICS and CAR tabs' logic: no Bevy, no egui, no ROS, tested |
-| `src/scene.rs` | the scene's title: pictures a second, the car moving or standing still, or NO NEW PICTURE (29 Nov, [why](../../../docs/history/hud-log.md#the-3d-screen-never-updated-29-nov)): no Bevy, no egui, no ROS, tested |
-| `src/radar.rs` | the map's Radar layer: radar_link to base_link, the clusters' boxes: no Bevy, no ROS, tested |
-| `src/map_nav.rs` | how the map panel moves: follow the car, the whole map, or free; drag, wheel, pinch, F: no Bevy, no egui, tested |
-| `src/chunks.rs` | the chunks loaded (`map_chunks::wanted`), their outlines, labels and saved maps: no Bevy, no egui, tested |
-| `src/lanes.rs` | the lane map's lines and their looks (`lanelet-map`) |
-| `src/ros.rs` | the node `dev_window`, as a `Feed` (the `ros` feature). Its docstring lists its topics |
+| `src/main.rs` | the app: options, the speed test, `--click-goal`; the scene and panels come from `world-view` |
+| [`crates/world-view`](./crates/world-view/README.md) | the scene (`scene3d`: the cubes, the 3D camera), the panels, the feed, the chunks, pretend data and every tab's logic, as a library: shared with the world sim (`aav_world`, the digital twin's step 4). Its logic modules have no Bevy and are tested: `feed.rs` (what the window is told, the gates on commands), `pages.rs` (the four pages), `pretend.rs`, `plots.rs`, `events.rs`, `diagnostics.rs`, `car_frames.rs`, `scene.rs` (the scene's title), `radar.rs`, `map_nav.rs`, `chunks.rs`, `lanes.rs` |
+| `src/ros.rs` | the node `dev_window`, as a `Feed` (the `ros` feature): its writers (goal, e-stop, cancel, heartbeat, only with `--developer`); its subscriptions are feed-ros's |
+| [`crates/feed-ros`](./crates/feed-ros/README.md) | ROS messages to the feed's `Update`, subscriptions only (5 Dec; was `src/ros.rs`): shared with `aav_web`'s `update` frame (the screens in the browser, step 4). Its docstring lists every topic |
 | `config/dev_window.yaml` | every topic's name |
 | `src/map_edit/main.rs` | the map editor (`pixi run map-edit`, TODO 251): its own binary, `map_edit`; no ROS. The edits are the `map-edit` crate's ([docs/map-editor.md](../../../docs/map-editor.md)) |
 | `src/map_edit/tool.rs` | its tools: a drag into a box, an align drag or key: no Bevy, no egui, tested |
@@ -71,6 +63,7 @@ pixi run dev-window --live --map-whole             # the map panel starts on the
 pixi run dev-window --cubes 60000 --seconds 8 --screenshot /tmp/window.png
 pixi run dev-window --live --lanes maps/campus/campus.osm   # the lane map's lines (pixi run campus)
 pixi run dev-window --live --chunks maps/campus/chunks     # the chunks loaded, their saved map
+pixi run dev-window --live --chunks maps/campus/chunks --map 2.5d   # the map tilted, the buildings as blocks (--map-up car: the car's way up)
 pixi run dev-window --page where                   # starts on a page: sensors, where, sees or plan
 pixi run dev-window --page plots                   # or a tab: plots, events, diagnostics, car
 pixi run nav-view --live                           # the map panel alone, in its own window (--map-only): what RViz was for
@@ -87,10 +80,11 @@ map window's debug page (key D) shows the whole command path.
 | Key | Does | Key | Does |
 |---|---|---|---|
 | G | the ground: road, and the lidar's rings on raised grass (off) | M | NDT's map |
+| I | the 3D view's words: its title, NDT's line, the legend, the distance rings (off; Ben, 5 Dec: "No need for lidar rings") | Y | with `--chunks`: the map's static cubes (blue, lighter higher) and the stop signs (on) |
 | V | outline every live cube | S | live scan |
 | N | NDT's cells, dark to light purple (off, the default: cubes by height) | P | plan |
 | O | costmap | C, R | from behind it (the default) or the car; reset |
-| T | the squiggly line (on) | K | the things, with their names (on) |
+| T | the trajectory line (on) | K | the things, with their names (on) |
 | H | the chunks loaded, their saved map, and the route (on) | L | the lane map's lines (on) |
 | F | the map: follow the car, or the whole map (also its buttons) | B | the car's trail on the map (on) |
 | J | the local costmap on the map, amber (on) | Z | the ghost, the keep-out circle, the stop zone's box (on) |
@@ -101,7 +95,7 @@ map window's debug page (key D) shows the whole command path.
 
 Wrap-up step 4 (Ben, 25 Nov): the world view takes over the debug screen (`debug_hud`).
 The corner's tabs gained four pages, named for the layer each comes from. Their rows are
-`src/pages.rs`, built from `debug-core`'s own `DebugState`: the same logic, the same words.
+`world-view`'s `pages.rs`, built from `debug-core`'s own `DebugState`: the same logic, the same words.
 
 ![WHERE AM I: each localizer's car, map > odom, NDT, the health checks (pretend data)](../../../docs/img/world-view-where.png)
 
@@ -139,7 +133,7 @@ pretend car gets one only from a click. `pixi run dev-window --page where` start
 | key 1: swap the sim's tracker | gone (3 Dec): nothing swaps live, `aav_track` went; ALGORITHMS lists the launch's choices |
 | the camera: chase, follow, free; drag, wheel | already: C, R, drag, wheel |
 | the key legend (H) | already: the KEYS tab |
-| the lidar's own cubes, kept and fading (K) | **not ported**: the window draws the cubes the car makes, never the raw cloud (Ben, 5 Nov; about 9 MB/s over WiFi). The lidar row says OFF and why |
+| the lidar's own cubes, kept and fading (K) | **not ported**: the window draws the cubes the car makes, never the raw cloud (Ben, 5 Nov; about 9 MB/s over WiFi). The lidar row says OFF and why. The browser's views (the screens in the browser, step 4) show the lidar thinned instead: one point per 0.2 m cell, at most 20,000, 5 a second, only while attached |
 | NDT's match as ellipses, the scan green or red over them | **not ported yet**: the share on the map is a row; the ellipses are left |
 | themes (latte), the little robot | not ported: the world view is dark only; the robot is the car screens' |
 
@@ -191,7 +185,7 @@ The logic has no Bevy and no ROS, with its tests: `plots.rs` (each line's sample
 STALE, the values cut short), `radar.rs` (radar_link to base_link, the clusters' boxes),
 `car_frames.rs` (the static tree to base_link, roll, pitch, yaw, against `vehicle.yaml`).
 
-### The squiggly line (Ben, 7 Nov)
+### The trajectory line (Ben, 7 Nov)
 
 Like a Tesla's line in front of the car, in the 3D scene and on the map (`docs/hud.md`):
 
@@ -212,7 +206,7 @@ at each stop ([the whole car](../../../docs/designs/2026-11-14_the-whole-car.md#
 Silent for 2 s: not drawn. The maths is `hud_core::ahead` and `aav_ego look_ahead`.
 Pretend data plays `hud_core::ahead::pretend`'s 12 s loop.
 
-![The squiggly line, pretend data](../../../docs/img/dev-window-squiggly.png)
+![The trajectory line, pretend data](../../../docs/img/dev-window-squiggly.png)
 
 Live (8 Nov, `--live` beside our own simulator, after its Nav2 goal had finished): parked,
 so the stop bar sits at the car and the words say NO PLAN, STOPS IN 0.00 m.
@@ -262,6 +256,15 @@ On the map (Ben, 17 Nov: "The map can't be scrolled"; `src/map_nav.rs`, map-core
 | wheel, or pinch | zoom at the pointer |
 | F, or **Follow car** | back to the car (F again: the whole map) |
 | **Whole map** | the whole campus; `--map-whole` starts so |
+| **2D** / **2.5D** | flat, or tilted 50 degrees with the chunks' buildings as blocks half their height, painted back to front by each one's nearest corner (Ben's painter's order); a block in front of the car that covers the circle round it is drawn faint. `--map 2.5d` starts so |
+| **North up** / **Car up** | north at the top, or the car's way; `--map-up car` |
+
+A north arrow sits top right (red half north); it turns with the map in car up. The
+map frame is ENU at the campus's datum, so north is the map's +y
+(`world_view::map_look`). Drag, wheel and click work tilted too: each is taken back onto
+the ground first. Checked 5 Dec only by its tests and the speed test (`--chunks
+maps/campus/chunks --map 2.5d --seconds 10`: 55 fps); its screenshot came out black, the
+Mac's screen locked, so the window itself is not yet seen tilted.
 
 It starts on the car, sized to the chunks loaded (the three levels), or 160 m on a big map
 with no chunks; a small map is shown whole. Untested on screen yet (the screen was locked
@@ -318,7 +321,7 @@ from behind the car. The live window [before](../../../docs/img/dev-window-rings
 ## Verification
 
 ```sh
-cd ros/hud/aav_dev_window && pixi run cargo test --release   # the pretend data's tests
+cd ros/hud/aav_dev_window && pixi run cargo test --release -p world-view   # the pretend data's tests
 pixi run dev-window --all-layers --seconds 12                # needs a screen
 pixi run dev-window --live --click-goal 14,0 --seconds 60    # a click and two presses, scripted
 ```

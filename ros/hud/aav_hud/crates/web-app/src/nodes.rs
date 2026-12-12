@@ -228,9 +228,28 @@ pub struct NodeRow {
     pub warning: bool,
 }
 
+/// A node on the graph that no needed topic asks for (the planner, the costmap, a screen).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OtherNode {
+    /// Its name.
+    pub name: String,
+    /// The topics it publishes, ROS's own left out.
+    pub topics: Vec<String>,
+}
+
+/// The topics every node has.
+const EVERY_NODES: [&str; 2] = ["/rosout", "/parameter_events"];
+
+/// The hidden helper node each C++ or Python transform listener starts: no part of the car.
+const TF_HELPER: &str = "transform_listener_impl_";
+
 /// The NODES view.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Nodes {
+    /// Every other node running, by name.
+    pub others: Vec<OtherNode>,
+    /// The needed topics this run switched off on purpose (`cameras:=false`).
+    pub off: Vec<String>,
     /// Whether the graph has been read yet.
     pub read: bool,
     /// The rows, problems first.
@@ -264,6 +283,7 @@ pub fn judge(contract: &Contract, profile: &str, graph: Option<Graph<'_>>, facts
             read: false,
             expected: rows.len(),
             rows,
+            off: contract.off().to_vec(),
             ..Nodes::default()
         };
     };
@@ -357,7 +377,28 @@ pub fn judge(contract: &Contract, profile: &str, graph: Option<Graph<'_>>, facts
             .cmp(&(a.problem, a.warning))
             .then(a.names.cmp(&b.names))
     });
+    let listed: BTreeSet<&str> = rows
+        .iter()
+        .flat_map(|r| r.names.iter().chain(&r.seen_as))
+        .map(String::as_str)
+        .collect();
+    let others = on_graph
+        .difference(&listed)
+        .filter(|name| !name.starts_with(TF_HELPER))
+        .map(|&name| OtherNode {
+            name: name.to_owned(),
+            topics: graph
+                .topics
+                .iter()
+                .filter(|t| !EVERY_NODES.contains(&t.name.as_str()))
+                .filter(|t| t.publisher_nodes.iter().any(|n| n == name))
+                .map(|t| t.name.clone())
+                .collect(),
+        })
+        .collect();
     Nodes {
+        others,
+        off: contract.off().to_vec(),
         read: true,
         expected: rows.len(),
         running: rows
@@ -559,6 +600,52 @@ topics:
         assert!(gps.topics[0].why[0].cause.contains("Humble"));
         assert_eq!(gps.why[0].trouble, Trouble::NodeMissing);
         assert!(v.rows[1..].iter().all(|r| r.state == NodeState::Running));
+    }
+
+    #[test]
+    fn every_other_node_is_listed_with_what_it_publishes() {
+        let topics = [
+            seen("/plan", "nav_msgs/msg/Path", &["planner"]),
+            seen("/rosout", "rcl_interfaces/msg/Log", &["planner", "quiet"]),
+        ];
+        let v = judge(
+            &contract(),
+            "sim",
+            Some(Graph {
+                topics: &topics,
+                nodes: &names(&["planner", "quiet", "transform_listener_impl_7a39"]),
+            }),
+            &Facts::new(),
+        );
+        let planner = v.others.iter().find(|n| n.name == "planner");
+        assert_eq!(planner.map(|n| n.topics.clone()), Some(names(&["/plan"])));
+        assert!(v
+            .others
+            .iter()
+            .any(|n| n.name == "quiet" && n.topics.is_empty()));
+        assert_eq!(v.others.len(), 2, "tf2's helper isn't one of ours");
+    }
+
+    #[test]
+    fn without_cameras_no_camera_node_is_expected() {
+        let whole = Contract::from_yaml(crate::CONTRACT).expect("the contract");
+        let has = |c: &Contract| {
+            expected(c, "virtual")
+                .iter()
+                .any(|e| e.names.iter().any(|n| n == "sim_cameras"))
+        };
+        assert!(has(&whole));
+        assert!(whole.off().is_empty());
+        let without = whole.without_cameras();
+        assert!(!has(&without));
+        assert!(without
+            .off()
+            .iter()
+            .any(|t| t == "/sensors/camera/front_left/image_raw"));
+        // The lidar is still needed.
+        assert!(without
+            .must_be_live("virtual")
+            .any(|t| t.starts_with("/sensors/lidar/")));
     }
 
     #[test]

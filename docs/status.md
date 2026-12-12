@@ -175,7 +175,7 @@ Ravensim on a Mac unless the row says so; none of it on the car yet.
 | The speed loop and its model apart (18 Nov) | `speed_loop_model:=` | [[works]]: `firm` car, `smooth` model stops best, sways a little more; not the default (TODO 163) |
 | The navigator's follow call (18 Nov) | `aav_navigator` `call.rs` | [[works]] here, with software GL and load; CI's nightly to be counted (TODO 240) |
 | The watchdog reads our nodes' status (18 Nov) | `kind: status`, warn only | [[works]] in tests, Python and Rust tick by tick (TODO 171) |
-| The detector in Rust, through ONNX (17 Nov) | `aav_detector_rs`, `detector_impl:=rust`, a challenger | [[works]] `sim-check --perception` on Core ML; TensorRT on the Orin [[untested]] ([ONNX](onnx.md)) |
+| The detector in Rust, through ONNX (17 Nov) | `aav_detector_rs`, `detector_impl:=auto`, the default since 10 Dec: Rust where it is built and has its model (a Mac today), else Python | [[works]] `sim-check --perception` on Core ML; TensorRT on the Orin [[untested]] ([ONNX](onnx.md)) |
 | A prettier Ravensim (17 Nov) | `graphics:=pretty` | [[works]]: the scored checks pass as before |
 | Grass blades and Christmas (29 Nov) | with pretty; `season:=` auto, christmas or none | [[works]] on Ben's Mac, cameras at 10 Hz; tests pin `graphics:=simple season:=none` |
 

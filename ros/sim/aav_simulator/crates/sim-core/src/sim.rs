@@ -15,12 +15,12 @@ use crate::ground::Ground;
 use crate::jacks::{FreeWheels, SpeedWheels, Stance};
 use crate::lidar::{LidarSpec, Scan};
 use crate::math::{Pose, Rot3, Vec3};
-use crate::noise::Noise;
+use crate::noise::{component_seed, Noise};
 use crate::scene::Mesh;
+use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
+use crate::sensors::imu::ImuNoise;
+use crate::sensors::{Components, NoiseProfile};
 use crate::world::World;
-
-/// m/s²: SDF's default gravity, which our worlds keep.
-pub const GRAVITY: f64 = 9.8;
 
 /// The car's size, for the wheels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,7 +138,9 @@ impl Default for Rates {
 }
 
 /// The IMU's, GPS's and wheels' noise (Gazebo's URDF's until 16 Nov, standard deviations). The
-/// wheels' is ours (Gazebo's odometry has none), off by default (Ben, 14 Nov).
+/// wheels' is ours (Gazebo's odometry has none), off by default (Ben, 14 Nov). These are
+/// `sensor_noise:=plain`'s numbers, per reading at the IMU's 50 Hz; under `measured` the
+/// IMU's and the GPS's come from their components ([`Settings::components`]) instead.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SensorNoise {
     /// rad/s.
@@ -189,8 +191,14 @@ pub struct Settings {
     pub mounts: Mounts,
     /// How often each stream speaks.
     pub rates: Rates,
-    /// How noisy each sensor is.
+    /// How noisy each sensor is (`plain`; the wheels under `measured` too, until step
+    /// 3).
     pub noise: SensorNoise,
+    /// `sensor_noise:=`: today's white noise (`Plain`, the default, and always the stands
+    /// model's), or each component's own model (`Measured`).
+    pub profile: NoiseProfile,
+    /// The sensor components, read under [`NoiseProfile::Measured`] only.
+    pub components: Components,
     /// The roof lidar, if the car has one in this run.
     pub lidar: Option<LidarSpec>,
     /// The radar stand-in, if it runs.
@@ -276,8 +284,10 @@ pub enum Output {
     Truth(Odometry),
     /// An IMU reading.
     Imu(ImuReading),
-    /// A GPS fix.
+    /// A GPS fix (`sensor_noise:=plain`: today's, always a fix, no covariance).
     NavSat(Geodetic),
+    /// A measured GPS fix (`sensor_noise:=measured`): fix or no fix, with its sigma.
+    GpsFix(GpsFix),
     /// The wheels' joint states.
     Joints(Joints),
     /// A lidar scan.
@@ -345,7 +355,11 @@ pub struct Simulator {
     odom: Odometry,
     joints: Joints,
     imu_noise: Noise,
+    /// The IMU component's noise under `sensor_noise:=measured`, with its own stream.
+    imu_measured: Option<ImuNoise>,
     gps_noise: Noise,
+    /// The GPS component's noise under `sensor_noise:=measured`, with its own stream.
+    gps_measured: Option<GpsNoise>,
     lidar_noise: Noise,
     radar_noise: Noise,
     wheel_noise: Noise,
@@ -438,9 +452,27 @@ impl Simulator {
         car.reset(start.0, start.1, start.2);
         let mut seed = Noise::new(settings.seed);
         let state = car.state();
+        // Measured: the IMU's own stream, from its slot and seed; the forks below stay in
+        // today's order, so the other sensors' noise is as it was.
+        let imu_measured = (settings.profile == NoiseProfile::Measured).then(|| {
+            let imu = settings.components.imu;
+            ImuNoise::new(
+                imu.model,
+                Noise::portable(component_seed(settings.seed, "imu", imu.seed)),
+            )
+        });
+        let gps_measured = (settings.profile == NoiseProfile::Measured).then(|| {
+            let gps = &settings.components.gps;
+            GpsNoise::new(
+                gps.model.clone(),
+                Noise::portable(component_seed(settings.seed, "gps", gps.seed)),
+            )
+        });
         Self {
             imu_noise: seed.fork(),
+            imu_measured,
             gps_noise: seed.fork(),
+            gps_measured,
             lidar_noise: seed.fork(),
             radar_noise: seed.fork(),
             // Forked last: the other sensors' noise stays as it was.
@@ -750,11 +782,14 @@ impl Simulator {
                 pitch,
             }));
         }
-        if self.due(r.imu) {
+        if self.due(self.imu_rate()) {
             out.push(Output::Imu(self.imu()));
         }
-        if self.due(r.navsat) {
-            out.push(Output::NavSat(self.navsat()));
+        if self.due(self.gps_rate()) {
+            out.push(match self.gps_measured {
+                None => Output::NavSat(self.navsat()),
+                Some(_) => Output::GpsFix(self.gps_fix()),
+            });
         }
         if self.due(r.joints) {
             out.push(Output::Joints(self.joints));
@@ -900,6 +935,24 @@ impl Simulator {
         self.odom.yaw_rate = yaw_rate;
     }
 
+    /// Hz: the IMU's rate, `plain`'s (50, Gazebo's) or its component's (`measured`).
+    #[must_use]
+    pub fn imu_rate(&self) -> f64 {
+        match self.settings.profile {
+            NoiseProfile::Plain => self.settings.rates.imu,
+            NoiseProfile::Measured => self.settings.components.imu.rate,
+        }
+    }
+
+    /// Hz: the GPS's rate, `plain`'s (5) or its component's (`measured`).
+    #[must_use]
+    pub fn gps_rate(&self) -> f64 {
+        match self.settings.profile {
+            NoiseProfile::Plain => self.settings.rates.navsat,
+            NoiseProfile::Measured => self.settings.components.gps.rate,
+        }
+    }
+
     /// The IMU: what a real one on the car feels (S3, 18 Nov). Its turn rates on all three
     /// axes come from how `base_link` turned since the last reading (slopes too); its
     /// acceleration from how the speed and the turn rate changed since then, the turn's
@@ -907,9 +960,16 @@ impl Simulator {
     /// the time between readings is what a real IMU's low-pass filter does; an
     /// instant's acceleration would alias the car model's 1 ms steps (it catches each new
     /// command in a step or two at up to 10 m/s²).
+    ///
+    /// `plain`: today's code, its white noise per reading. `measured`: the component's
+    /// model, at the component's rate, from where it really sits (`vehicle.yaml`'s mount,
+    /// then its mount error).
     fn imu(&mut self) -> ImuReading {
         let s = self.body();
-        let mount = self.settings.mounts.imu;
+        let mount = match self.imu_measured {
+            Some(ref m) => self.settings.mounts.imu.then(&m.model().mount_error),
+            None => self.settings.mounts.imu,
+        };
         let base = self.base_link();
         let world = base.then(&mount);
         let into_imu = mount.rotation.transpose();
@@ -919,7 +979,8 @@ impl Simulator {
             yaw_rate: s.yaw_rate,
             rotation: base.rotation,
         };
-        let motion = match self.imu_last.replace(now) {
+        let last = self.imu_last.replace(now);
+        let motion = match last {
             Some(before) if now.time_ns > before.time_ns => {
                 Motion::between(&before, &now, (now.time_ns - before.time_ns) as f64 * 1e-9)
             }
@@ -933,7 +994,7 @@ impl Simulator {
         let up = base
             .rotation
             .transpose()
-            .apply(Vec3::new(0.0, 0.0, GRAVITY));
+            .apply(Vec3::new(0.0, 0.0, self.world.gravity));
         let accel = sensor_acceleration(
             motion.accel,
             s.speed,
@@ -943,6 +1004,24 @@ impl Simulator {
         ) + up;
         let rate = into_imu.apply(motion.rate);
         let accel = into_imu.apply(accel);
+        if let Some(measured) = self.imu_measured.as_mut() {
+            // The time since the last reading (the first: one period).
+            let dt = match last {
+                Some(before) if now.time_ns > before.time_ns => {
+                    (now.time_ns - before.time_ns) as f64 * 1e-9
+                }
+                _ => {
+                    period_ns(self.settings.components.imu.rate, self.settings.step_ns) as f64
+                        * 1e-9
+                }
+            };
+            let (angular_velocity, linear_acceleration) = measured.read(rate, accel, dt);
+            return ImuReading {
+                orientation: world.rotation.quaternion(),
+                angular_velocity,
+                linear_acceleration,
+            };
+        }
         let n = self.settings.noise;
         let g = &mut self.imu_noise;
         ImuReading {
@@ -969,6 +1048,39 @@ impl Simulator {
         fix.longitude += g.gauss(n.gps_horizontal_deg);
         fix.altitude += g.gauss(n.gps_vertical);
         fix
+    }
+
+    /// `sensor_noise:=measured`'s fix: the antenna where it really sits (its mount, then
+    /// its mount error), the sky its rays find in the world's scene (the buildings), and
+    /// the component's drift, multipath, dropout and white noise (`sensors/gps.rs`).
+    fn gps_fix(&mut self) -> GpsFix {
+        let gps = &self.settings.components.gps;
+        let antenna = self
+            .base_link()
+            .apply(self.settings.mounts.gps.position + gps.mount_error);
+        let dt = period_ns(gps.rate, self.settings.step_ns) as f64 * 1e-9;
+        let datum = self.world.datum;
+        match self.gps_measured.as_mut() {
+            Some(noise) => {
+                let sky = noise.model().sky.look(&self.world.scene, antenna);
+                let error = noise.read(sky, dt);
+                GpsFix {
+                    position: datum.to_geodetic(antenna + error.offset),
+                    status: error.status,
+                    horizontal_sigma: error.horizontal_sigma,
+                    vertical_sigma: error.vertical_sigma,
+                    blocked: error.blocked,
+                }
+            }
+            // Only called with a measured GPS: a perfect fix otherwise.
+            None => GpsFix {
+                position: datum.to_geodetic(antenna),
+                status: FixStatus::Fix,
+                horizontal_sigma: 0.0,
+                vertical_sigma: 0.0,
+                blocked: 0.0,
+            },
+        }
     }
 }
 
@@ -1045,6 +1157,7 @@ pub fn wheel_angles(steering: f64, wheelbase: f64, track: f64) -> [f64; 2] {
 mod tests {
     use super::*;
     use crate::car::TwistFollower;
+    use crate::world::GRAVITY;
 
     fn settings() -> Settings {
         let at = |x, z| Pose::from_xyz_rpy([x, 0.0, z], [0.0; 3]);
@@ -1063,6 +1176,8 @@ mod tests {
             },
             rates: Rates::default(),
             noise: SensorNoise::default(),
+            profile: NoiseProfile::Plain,
+            components: Components::default(),
             lidar: Some(LidarSpec::ROOF),
             radar: None,
             seed: 1,
@@ -1322,7 +1437,7 @@ mod tests {
                     Output::Odom(_) => "odom",
                     Output::Truth(_) => "truth",
                     Output::Imu(_) => "imu",
-                    Output::NavSat(_) => "navsat",
+                    Output::NavSat(_) | Output::GpsFix(_) => "navsat",
                     Output::Joints(_) => "joints",
                     Output::Lidar(_) => "lidar",
                     Output::Radar(_) => "radar",

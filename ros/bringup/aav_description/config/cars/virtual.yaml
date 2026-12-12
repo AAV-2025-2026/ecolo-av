@@ -1,0 +1,64 @@
+# A virtual car: one stack on a laptop, fed by its own Ravensim, on ROS domain 61-80.
+#
+# docs/designs/2026-12-03_digital-twin.md, section 4; read by aav_description car_file.py.
+#   ROS_DOMAIN_ID=61 pixi run virtualcar car_file:=<this file>
+# Each slot sets one of sim.launch.py's switches (switch:) to its part (or the part's
+# value: values:). A switch typed by hand wins over this file; this file wins over
+# setup:= and stack:=. This file's parts are today's defaults (test_car_file.py checks).
+# A safety lock (sensor_mux, output_mux, watchdog, estop, spine_bridge) is never a slot.
+name: mppi-1
+colour: '#3cb44b'
+kind: virtual
+slots:
+  follower:
+    part: mppi_lag                 # the default (stacks.yaml's steer level)
+    allowed: [mppi_lag, mpc_lag_rs]
+    switch: tracker
+    launch: aav_navigation/part_follower.launch.py
+    topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother
+    # no ready_topic: a follower sends only while it follows a path, so its first
+    # publisher on /cmd_vel_nav says it runs (aav_parts parts_keeper)
+  gps:
+    part: real                     # sim_gps as today; world: no noise; off: no GPS
+    allowed: [real, world, 'off']
+    switch: gps_part
+    launch: aav_sim_models/part_gps.launch.py
+    topics: [/sensors/gps/fix]
+    ready_topic: /sensors/gps/fix
+    # The virtual GPS, under sensor_noise:=measured (physics and sensor parts, step 2;
+    # plain, the default, ignores it): drift, multipath and dropouts near the world's
+    # buildings. Its noise: config/sensors/gps_ublox.yaml (GUESS until an RTK drive).
+    # world and off read no component. mount_error: xyz only (an antenna has no turn).
+    component:
+      model: gps_ublox
+      mount: gps_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
+      rate: 5                      # Hz, as today
+      seed: 12
+      noise: {}                    # overrides of the model's keys, e.g. {white: 0.5}
+  imu:
+    part: sim                      # sim_imu; off: no IMU
+    allowed: [sim, 'off']
+    switch: imu_part
+    launch: aav_sim_models/part_imu.launch.py
+    topics: [/sensors/imu/data_raw]
+    ready_topic: /sensors/imu/data_raw
+    # The virtual IMU, under sensor_noise:=measured (physics and sensor parts, step 1;
+    # plain, the default, ignores it). Its noise: config/sensors/imu_yahboom.yaml (GUESS
+    # until step 0's stand recording). The mount is vehicle.yaml's imu_link, always;
+    # mount_error is where it really sits, unknown to the stack.
+    component:
+      model: imu_yahboom
+      mount: imu_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}   # m, rad
+      rate: 200                    # Hz, the car's; plain keeps 50
+      seed: 11
+      noise: {}                    # overrides of the model's keys, e.g. {gyro_white: 0.01}
+  localization:
+    part: auto                     # NDT into ekf_global where a map exists (3 Dec default)
+    allowed: [auto, gps_ekf]
+    switch: ndt_ekf
+    values: {auto: auto, gps_ekf: 'false'}
+    launch: aav_localization/part_localization.launch.py
+    topics: [/localization/odom/global]
+    ready_topic: /localization/odom/global

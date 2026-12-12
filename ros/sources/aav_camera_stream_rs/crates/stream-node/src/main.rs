@@ -90,7 +90,9 @@ fn source_of(source: &str) -> Result<u8> {
         "sim" => SensorSource::SIM,
         "bench" => SensorSource::BENCH,
         "replay" => SensorSource::REPLAY,
-        _ => bail!("source:={source}: use one of real, sim, bench, replay"),
+        // The real car on its stands (the digital twin): never REAL.
+        "stands" => SensorSource::STANDS,
+        _ => bail!("source:={source}: use one of real, sim, bench, replay, stands"),
     })
 }
 

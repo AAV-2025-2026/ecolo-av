@@ -35,6 +35,15 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  # The node ends with its run: on SIGINT and SIGTERM, and when its parent dies (a launch
+  # killed hard). Starts the real binary on the empty world: ROS sourced, as colcon test has.
+  ament_add_test(sim_node_stops
+    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
+      ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+      ${CARGO} test --release --locked --quiet -p sim-node --test stops
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 300
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
 endif()
 
 ament_package()

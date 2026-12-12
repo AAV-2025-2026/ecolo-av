@@ -1,10 +1,11 @@
-//! Writing the lanes, stops and objects layers beside a folder's costmap and NDT.
+//! Writing the lanes, stops, objects and scene layers beside a folder's costmap and NDT.
 //!
 //! ```text
 //!  <tiles>/chunks.yaml (from map-chunks) ─┐
 //!  a Lanelet2 .osm ─▶ lanes::cut ─────────┼─▶ lanes/   ─┐
-//!  stop lines      ─▶ cut_stops  ─────────┼─▶ stops/   ─┼─▶ chunks.yaml, version 2
-//!  objects         ─▶ cut_objects ────────┘─▶ objects/ ─┘
+//!  stop lines      ─▶ cut_stops  ─────────┼─▶ stops/   ─┼─▶ chunks.yaml, version 3
+//!  objects         ─▶ cut_objects ────────┼─▶ objects/ ─┤
+//!  a world's meshes ─▶ scene::cut ────────┘─▶ scene/   ─┘  (version 3)
 //! ```
 //!
 //! Each layer given replaces its folder whole (no stale chunk is left from an older
@@ -17,6 +18,7 @@ use lanelet_map::Origin;
 use serde::Serialize;
 
 use crate::items::{cut_objects, cut_stops, ObjectsFile, StopsFile, ITEMS_VERSION};
+use crate::scene::{self, Soup};
 use crate::{lanes, Layer, Manifest, Object, Stop, TileError};
 
 /// What to write. Leave a field `None` to keep that layer as it is.
@@ -28,6 +30,8 @@ pub struct Sources<'a> {
     pub stops: Option<&'a [Stop]>,
     /// The static objects.
     pub objects: Option<&'a [Object]>,
+    /// The world's meshes, as soups in map ([`scene::soups_from_world`]).
+    pub scene: Option<&'a [Soup]>,
     /// The whole road graph, for the manifest (relative to the folder, or absolute).
     pub road_graph: Option<PathBuf>,
     /// The datum, for the manifest.
@@ -35,7 +39,7 @@ pub struct Sources<'a> {
 }
 
 /// Write the layers given into a folder that has a `chunks.yaml`, then the manifest as
-/// version 2. Returns the manifest written.
+/// version 3. Returns the manifest written.
 ///
 /// # Errors
 ///
@@ -79,6 +83,13 @@ pub fn write_layers(dir: &Path, sources: &Sources<'_>) -> Result<Manifest, TileE
         let n = replace_layer(dir, Layer::Objects, files)?;
         manifest.layers.insert(Layer::Objects, n);
     }
+    if let Some(soups) = sources.scene {
+        let files = scene::cut(&grid, soups)
+            .into_iter()
+            .map(|(key, chunk)| (key, chunk.to_bytes().map_err(|e| e.to_string())));
+        let n = replace_layer(dir, Layer::Scene, files)?;
+        manifest.layers.insert(Layer::Scene, n);
+    }
     if sources.road_graph.is_some() {
         manifest.road_graph.clone_from(&sources.road_graph);
     }
@@ -98,10 +109,10 @@ fn yaml(about: &str, value: &impl Serialize) -> Result<String, String> {
 }
 
 /// Write a layer's folder afresh: one file per chunk. Returns how many.
-fn replace_layer(
+fn replace_layer<B: AsRef<[u8]>>(
     dir: &Path,
     layer: Layer,
-    files: impl Iterator<Item = (map_chunks::ChunkKey, Result<String, String>)>,
+    files: impl Iterator<Item = (map_chunks::ChunkKey, Result<B, String>)>,
 ) -> Result<usize, TileError> {
     let folder = dir.join(layer.dir());
     if folder.exists() {

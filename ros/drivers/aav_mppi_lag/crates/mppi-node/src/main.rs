@@ -18,7 +18,9 @@
 //!                                         while fresh (measured_timeout); else the model's own
 //!             local_costmap/costmap_raw   nav2_msgs/Costmap (costmap_topic): for CostCritic
 //!                                         and the path's clear points (use_costmap); older
-//!                                         than costmap_timeout: zero, and the path fails
+//!                                         than costmap_timeout: zero, held up to
+//!                                         costmap_wait for a current one, then the path
+//!                                         fails
 //!             /world/road_ahead            aav_interfaces/RoadAhead (road_ahead_topic; empty: off), map:
 //!                                         the lane's line and edges, moved into odom by the
 //!                                         held map -> odom, for LaneCritic while fresh
@@ -78,9 +80,9 @@ use mppi_lag::map_correction::{into_map, into_odom, Correction};
 use mppi_lag::{
     critics::{inflation_cost, Critic},
     lag::Actuators,
-    Arrival, Costmap, Edges, Ego, Follower, FollowerSettings, GlobalPath, IdealModel, Inversion,
-    LagModel, Lane, LanePoint, MapCorrection, Observation, Outcome, PathAngleMode, Pose, Report,
-    Settings, SharedModel, SlewLimits, SpeedLoop, SpeedReference, Tick, Trajectory,
+    Arrival, Costmap, Edges, Ego, Follower, FollowerSettings, Freshness, GlobalPath, IdealModel,
+    Inversion, LagModel, Lane, LanePoint, MapCorrection, Observation, Outcome, PathAngleMode, Pose,
+    Report, Settings, SharedModel, SlewLimits, SpeedLoop, SpeedReference, Tick, Trajectory,
     TrajectoryPoint,
 };
 use rclrs::*;
@@ -151,6 +153,7 @@ fn main() -> Result<()> {
         corrected: None,
         costmap: None,
         costmap_heard: Arrival::new(),
+        costmap_wait: None,
         road_ahead: None,
         lane_known: false,
         trajectory: None,
@@ -368,6 +371,8 @@ struct Core {
     costmap: Option<Costmap>,
     /// When the costmap last arrived (this node's clock).
     costmap_heard: Arrival,
+    /// When the car began to be held for a current costmap, if it is.
+    costmap_wait: Option<f64>,
     /// The road ahead's lane in its own frame (map), its frame, and when it arrived.
     road_ahead: Option<(Lane, String, f64)>,
     /// The last tick had a fresh lane (the status's `lane`).
@@ -635,6 +640,7 @@ impl Core {
             self.missed = 0;
             self.loop_max = 0.0;
             self.last_tick = None;
+            self.costmap_wait = None;
         }
         self.corrected = Some(self.now());
         self.follower.follow(path, replacing);
@@ -755,12 +761,43 @@ impl Core {
             let why = format!("no odometry on {}", self.config.odom_topic);
             return self.finish(Finish::Aborted(FollowPath_Result::UNKNOWN), &why);
         }
+        let (started_at, waiting_since) = (job.started, self.costmap_wait);
         // Nav2's controller: no current costmap within costmap_update_timeout, a zero
-        // command and CONTROLLER_TIMED_OUT. A path gets the limit for its first one.
+        // command and CONTROLLER_TIMED_OUT. A path gets the limit for its first one. Ours:
+        // a late one holds the car at zero up to costmap_wait first (at a goal's start,
+        // 4 Dec; mid-goal too, 5 Dec), then the path fails.
         if self.config.use_costmap {
+            let (limit, wait) = (self.config.costmap_timeout, self.config.costmap_wait);
             let checked = self
                 .costmap_heard
-                .check(now, job.started, self.config.costmap_timeout);
+                .check_holding(now, started_at, limit, wait);
+            match checked {
+                Ok(Freshness::Current) => {
+                    if let Some(since) = waiting_since {
+                        log_info!(
+                            &self.logger,
+                            "a current costmap after {:.2} s held: driving",
+                            now - since
+                        );
+                        self.costmap_wait = None;
+                    }
+                }
+                Ok(Freshness::Waiting(stale)) => {
+                    if waiting_since.is_none() {
+                        log_info!(
+                            &self.logger,
+                            "the costmap on {}: {stale}; zero until a current one \
+                             (up to {wait:.1} s)",
+                            self.config.costmap_topic
+                        );
+                        self.costmap_wait = Some(now);
+                    }
+                    self.publish(0.0, 0.0, None, 0.0);
+                    self.follower.held();
+                    return;
+                }
+                Err(_) => {}
+            }
             if let Err(stale) = checked {
                 let why = format!("the costmap on {}: {stale}", self.config.costmap_topic);
                 return self.finish(
@@ -1023,6 +1060,9 @@ struct Config {
     /// s: a costmap older than this stops the car and fails the path (Nav2's
     /// costmap_update_timeout, plus the local costmap's publish period).
     costmap_timeout: f64,
+    /// s: a costmap older than costmap_timeout holds the car at zero up to this long;
+    /// then the path fails (ours: at a goal's start 4 Dec, mid-goal too 5 Dec).
+    costmap_wait: f64,
     wheelbase: f64,
     max_steering_angle: f64,
     actuators: Actuators,
@@ -1430,6 +1470,7 @@ impl Config {
             trajectory_topic: d.text("trajectory_topic", "")?,
             trajectory_lead: d.number("trajectory_lead", 0.3)?.max(0.0),
             costmap_timeout: d.number("costmap_timeout", 0.8)?,
+            costmap_wait: d.number("costmap_wait", 2.0)?,
             wheelbase,
             max_steering_angle,
             actuators,

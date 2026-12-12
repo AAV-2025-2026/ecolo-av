@@ -21,9 +21,33 @@ accel_from odometry. Don't pair it with noisy wheels (wheel_noise:=): dv/dt of a
 speed at 50 Hz is far noisier (0.05 m/s on each reading gives about 3.5 m/s^2).
 """
 
-from typing import Optional
+from typing import Optional, Tuple
 
 ACCEL_FROM = ('simulator', 'odometry')
+
+
+def covariances(gyro_stddev: float, accel_stddev: float, model_file: str = '',
+                model_rate: float = 200.0, model_noise: str = '') -> Tuple[float, float]:
+    """
+    Return sim_imu's gyro and accelerometer variances (each axis).
+
+    Without a model file (the default, and always on the stands model): today's,
+    gyro_stddev² and accel_stddev². With one (sensor_noise:=measured, physics and sensor
+    parts step 1): the sensor model file's numbers, its overrides (`model_noise`, YAML
+    flow text) on top, a reading's worth at `model_rate` Hz (aav_description
+    sensor_models.imu_variances).
+    """
+    if not model_file:
+        return gyro_stddev ** 2, accel_stddev ** 2
+    import yaml
+    from aav_description import sensor_models
+    overrides = yaml.safe_load(model_noise) if model_noise.strip() else {}
+    if not isinstance(overrides, dict):
+        raise ValueError(f'model_noise:={model_noise}: a map ({{gyro_white: 0.01}})')
+    numbers = sensor_models.imu_numbers(sensor_models.load(model_file), overrides,
+                                        model_file)
+    v = sensor_models.imu_variances(numbers, float(model_rate))
+    return v['gyro'], v['accel']
 
 
 def accel_from_odometry(accel_from: str) -> bool:

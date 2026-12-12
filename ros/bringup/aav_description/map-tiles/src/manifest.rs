@@ -1,17 +1,24 @@
 //! `chunks.yaml`: the grid, and which layers the folder holds.
 //!
 //! ```yaml
-//! version: 2                    # 1 (or left out): costmap and NDT only, as map-chunks writes
+//! version: 3                    # 1 (or left out): costmap and NDT only, as map-chunks writes;
+//!                               # 2: no scene layer; 3: the scene layer (screens in the browser)
 //! origin: [-900.0, -900.0]      # chunk (0, 0)'s lower-left corner, m, map frame
 //! size: 64                      # one chunk's edge, m
 //! fine: 625                     # kept for version 1's readers
 //! coarse: 625
-//! layers: {fine: 625, coarse: 625, ndt: 412, lanes: 98, stops: 21, objects: 377}
+//! layers: {fine: 625, coarse: 625, ndt: 412, lanes: 98, stops: 21, objects: 377, scene: 240}
 //! datum: [45.386, -75.696]      # optional: where the map frame sits on the Earth
 //! road_graph: ../campus.osm     # optional: the whole Lanelet2 map, for routing
 //! ```
 //!
 //! A version 1 file (no `version`, no `layers`) reads as the layers whose folders exist.
+//!
+//! The version is checked first: a newer one is refused, and says so. A layer name this
+//! doesn't know is skipped ([`Manifest::skipped`]), so the next new layer needs no new
+//! version (R3 of the screens in the browser's review). A reader built before version 3
+//! reads layer names into a strict list and refuses a version 3 file: a refusal, never a
+//! wrong map.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,7 +35,7 @@ pub const FILE: &str = "chunks.yaml";
 /// `chunks.yaml`, read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
-    /// The format's version: 1 (costmap and NDT) or 2 (every layer).
+    /// The format's version: 1 (costmap and NDT), 2 (every layer but the scene) or 3.
     pub version: u32,
     /// The chunks' grid.
     pub grid: Grid,
@@ -38,6 +45,15 @@ pub struct Manifest {
     pub datum: Option<[f64; 2]>,
     /// The whole Lanelet2 map, for routing: relative to the folder, or absolute.
     pub road_graph: Option<PathBuf>,
+    /// The layer names the file lists that this reader doesn't know: skipped, not refused.
+    pub skipped: Vec<String>,
+}
+
+/// The version alone, read before the rest.
+#[derive(Debug, Deserialize)]
+struct Version {
+    #[serde(default)]
+    version: Option<u32>,
 }
 
 /// The file as written.
@@ -52,7 +68,7 @@ struct Raw {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     coarse: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    layers: Option<BTreeMap<Layer, usize>>,
+    layers: Option<BTreeMap<String, usize>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     datum: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,7 +77,7 @@ struct Raw {
 
 impl Manifest {
     /// The version this crate writes, and the newest it reads.
-    pub const VERSION: u32 = 2;
+    pub const VERSION: u32 = 3;
 
     /// A manifest with no layers yet.
     #[must_use]
@@ -72,6 +88,7 @@ impl Manifest {
             layers: BTreeMap::new(),
             datum: None,
             road_graph: None,
+            skipped: Vec::new(),
         }
     }
 
@@ -83,19 +100,32 @@ impl Manifest {
     pub fn read(dir: &Path) -> Result<Self, TileError> {
         let path = dir.join(FILE);
         let text = fs::read_to_string(&path).map_err(|e| TileError::Io(path.clone(), e))?;
-        let raw: Raw = serde_yaml_ng::from_str(&text)
-            .map_err(|e| TileError::Bad(path.clone(), e.to_string()))?;
-        let version = raw.version.unwrap_or(1);
+        let bad = |e: serde_yaml_ng::Error| TileError::Bad(path.clone(), e.to_string());
+        let version = serde_yaml_ng::from_str::<Version>(&text)
+            .map_err(bad)?
+            .version
+            .unwrap_or(1);
         if version > Self::VERSION {
             return Err(TileError::Bad(
                 path,
                 format!("version {version}: this reads {} and older", Self::VERSION),
             ));
         }
+        let raw: Raw = serde_yaml_ng::from_str(&text).map_err(bad)?;
         let grid = Grid::new(Point::new(raw.origin[0], raw.origin[1]), raw.size)
             .map_err(|e| TileError::Bad(path, e.to_string()))?;
+        let mut skipped = Vec::new();
         let layers = match raw.layers {
-            Some(layers) => layers,
+            Some(listed) => listed
+                .into_iter()
+                .filter_map(|(name, n)| match Layer::named(&name) {
+                    Some(layer) => Some((layer, n)),
+                    None => {
+                        skipped.push(name);
+                        None
+                    }
+                })
+                .collect(),
             None => Layer::ALL
                 .into_iter()
                 .filter(|layer| dir.join(layer.dir()).is_dir())
@@ -108,11 +138,12 @@ impl Manifest {
             layers,
             datum: raw.datum,
             road_graph: raw.road_graph,
+            skipped,
         })
     }
 
-    /// Write `<dir>/chunks.yaml`, as version 2 (`fine` and `coarse` kept for version 1's
-    /// readers).
+    /// Write `<dir>/chunks.yaml`, as version 3 (`fine` and `coarse` kept for version 1's
+    /// readers). A layer skipped when read is left out: this writer can't vouch for it.
     ///
     /// # Errors
     ///
@@ -125,7 +156,12 @@ impl Manifest {
             size: self.grid.size(),
             fine: self.layers.get(&Layer::Fine).copied(),
             coarse: self.layers.get(&Layer::Coarse).copied(),
-            layers: Some(self.layers.clone()),
+            layers: Some(
+                self.layers
+                    .iter()
+                    .map(|(layer, n)| (layer.dir().to_owned(), *n))
+                    .collect(),
+            ),
             datum: self.datum,
             road_graph: self.road_graph.clone(),
         };
@@ -134,7 +170,7 @@ impl Manifest {
         let text = format!(
             "# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j\n\
              # (map-tiles; docs/map-tiles.md). fine/ coarse/ .pgm, ndt/ .pcd, lanes/ .osm,\n\
-             # stops/ and objects/ .yaml. layers: each layer and its number of chunk files.\n{body}"
+             # stops/ and objects/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.\n{body}"
         );
         let path = dir.join(FILE);
         fs::write(&path, text).map_err(|e| TileError::Io(path, e))
