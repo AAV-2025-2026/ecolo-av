@@ -51,8 +51,7 @@ Many values are still `TODO measure` (docs/car_measurements.md).
 | `plan_turning_radius(v)`, `s_bend_length(radius, offset)`, `final_approach(v)` | the planner's radius; the room ahead an S-bend needs; how near the goal the navigator keeps its path (TODO 17) |
 | `navigator_params(v, reversing, waypoints, replan_hz, replan_from, lidar_xyz, stops_short)`, `check_replan_from(name)`, `backup_distance(v, lidar_xyz, stops_short)`, `follower_stops_short(nav2)` | the navigator's settings; its back up far enough for the lidar to see what held the car (TODO 319: 4.94 m on today's car); `replan_from:=` checked (`REPLAN_FROM`: `car`, the default, or `path`: keep the line, `REJOIN_AHEAD` 2 m, `REJOIN_MAX_GAP` 1.5 m, `REJOIN_MAX_DETOUR` 2 m) |
 | `ego_params(cfg)`, `spine_params(v)` | ego's and `spine_bridge`'s parameters |
-| `check_planner(name, real, trial)`, `lattice_problems(meta, v, resolution)` | a planner's name, checked (only `CAR_PLANNERS` with `real`; with `trial`, car.launch.py's `diffusion_trial:=true`, `TRIAL_CAR_PLANNERS` only); what's wrong with a lattice primitives file for this car and map |
-| `diffusion_trial_speed(max_speed)` | the diffusion car trial's top speed: empty gives `DIFFUSION_TRIAL_SPEED` (0.5 m/s); above it is refused |
+| `check_planner(name, real)`, `lattice_problems(meta, v, resolution)` | a planner's name, checked (only `CAR_PLANNERS` with `real`); what's wrong with a lattice primitives file for this car and map |
 | `lattice_file_name(headings)` | the primitives file for 16 headings (the default) or 32 (`LATTICE_HEADINGS`, `lattice_headings:=`) |
 | `costmap_chunks_block(folder, ahead, margin)` | our global costmap's `chunks` block (`costmap_chunks:=`, TODO 175): the folder (checked for `chunks.yaml`), `CHUNKS_AHEAD` (100 m of route) and `CHUNKS_MARGIN` (1 chunk more round them) |
 | `check_plan_smoothing(s)`, `with_plan_smoothing(cfg, s)`, `check_steer_gamma(g)` | `plan_smoothing:=` (`PLAN_SMOOTHINGS`: `nav2`, or `strong`'s smoother weights into GridBased's `smoother`); `mppi_lag_steer_gamma:=` as a number (TODO 168); `check_mppi_batch(b)`: `mppi_lag_batch:=` as a whole number (TODO 152) |
@@ -74,11 +73,9 @@ Constants: `SELF_MARGIN`, `SENSOR_HALF_SIZE` (m), `STOP_ZONE_AHEAD`, `STOP_ZONE_
 `CONTROLLERS = ('rpp', 'mppi')` with `DEFAULT_CONTROLLER = 'mppi'` (the car's, and the fallback of
 `sim.launch.py`'s `controller`); `TRACKERS = ('mppi_lag', 'mpc_lag_rs')` with
 `DEFAULT_TRACKER = 'mppi_lag'` (pure pursuit, Stanley and LQR went on 26 Nov; the Python MPCs on 3 Dec) (`tracker:=`, `docs/trials.md`), kept apart from
-`CONTROLLERS`; `PLANNERS = ('hybrid', 'lattice', 'smac2d', 'navfn', 'theta_star', 'diffusion', 'own')` with
-`DEFAULT_PLANNER = 'lattice'` and `FORWARD_ONLY_PLANNER = 'hybrid'` (`default_planner(reversing)` picks), `CAR_PLANNERS = ('hybrid', 'lattice')` (the ones that keep to
-the turning radius), `TRIAL_CAR_PLANNERS = ('diffusion',)` with `DIFFUSION_TRIAL_SPEED = 0.5`
-(m/s: the car trial's cap, behind `diffusion_trial:=true`) and `PLANNER_BLOCKS` (each
-one's block in `nav2.yaml`).
+`CONTROLLERS`; `PLANNERS = ('own',)` with `DEFAULT_PLANNER = 'own'` and
+`FORWARD_ONLY_PLANNER = 'own'` (`default_planner(reversing)` picks), `CAR_PLANNERS = ('own',)`
+(ours keeps to the turning radius) and `PLANNER_BLOCKS` (each search's block in `nav2.yaml`).
 
 ### `aav_description.car_model` (no ROS): one car model
 

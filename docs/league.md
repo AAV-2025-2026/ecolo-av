@@ -36,9 +36,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │ pose       │ ekf       │ ndt_ekf, ekf_lane, gps_ekf   │
   │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
-  │ path       │ lattice_rs│ hybrid_rs, lane,             │
-  │            │           │ diffusion,                   │
-  │            │           │ lane_jerk                    │
+  │ path       │ lattice_rs│ hybrid_rs, lane, lane_jerk   │
   │ steer      │ mppi_lag  │ mppi_lag_1k, mpc_lag_rs      │
   │ smoother   │ ours      │                              │
   │ lanes      │ off       │ ramp, camera, both           │
@@ -60,7 +58,7 @@ minuses of each):
 | Pose | `ekf_lane` with its lane map, else `ekf`: GPS, IMU, wheels | `ekf_lane` (+ the lane finder) | `ndt_ekf` (the closest: heading 17° → 1-2°) | needs only the GPS; NDT needs a lidar map of each place |
 | Maps | empty; the campus's lane map (`pixi run campus --to-orin`) | the world's map and lane map | KISS-SLAM maps from drives (`map-drive`) | no map of anywhere real yet |
 | Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 by hand (`lane_graph:=lanelet2`; its league option went 13 Dec) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
-| Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
+| Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lane_jerk`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
 | Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
 | Smoother | ours | ours | none | the only one |
@@ -156,7 +154,7 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 | Switch | Options | Sets |
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `ekf_lane`, `gps_ekf` (`ekf` and `ekf_lane` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `lane_pose` |
-| `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `diffusion`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
+| `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
 | `steer:=` | `mppi_lag`, `mppi_lag_1k`, `mpc_lag_rs` (the one MPC) | `controller`, `tracker`, `map_correction`, `mppi_lag_steer_gamma`, `mppi_lag_batch` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
@@ -202,6 +200,7 @@ Ben, 13 Dec: "strip that never won". Each went on the
 | path `lane_lanelet2` | 6/7 legs, sway 0.023 lot / 0.100 Univ. (base 0.021 / 0.057); 3 runs: 17/21 legs, 0.020 / 0.070 | fewer legs and more sway on University, twice; our lane map replaced it. The Lanelet2 reader and `lane_graph:=lanelet2` stay: the map tiles' lanes and `lanes_from:=tiles` use them | `save/lane-lanelet2-2026-12-13` |
 | pose `kiss_ekf` (`aav_kiss_icp`, the `kiss` environment) | never ran on 2 Dec (it needed its own environment); 1 Nov: no clear win in `ekf_local` (0.30-1.27 against 0.44-1.91 m per 100 m) | never won; KISS-SLAM keeps KISS-ICP offline for `map-drive` | `save/kiss-ekf-2026-12-13` |
 | pose `kinematic_ekf` (`aav_kinematic_icp`, `odom_lidar:=`) | sway 0.020 lot / 0.062 Univ., every leg (base 0.021 / 0.057) | no gain over the EKF it fed | `save/kinematic-ekf-2026-12-13` |
+| path `diffusion` (`aav_diffusion_planner`, `aav_diffusion_rs`, the `diffusion` Pixi task) | 7/7 legs, sway 0.020 lot / 0.081 Univ. (base 0.021 / 0.057) | never beat the base | `save/diffusion-2026-12-13` |
 
 ## Where things are
 

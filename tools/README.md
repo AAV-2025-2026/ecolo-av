@@ -132,8 +132,6 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `fake_vlp16.py` | pretends to be the VLP-16 lidar: its UDP packets | - |
 | `straight_hold.py` | the follower alone on a held straight line (29 Nov): Ravensim's proving ground headless, one straight path sent to `/follow_path` (no planner, no replans), the truth against the follower's own cross-track, ego's steering against the wheels', its held map -> odom's gap; a CSV a run (`--speed`, `--runs`, `--launch name:=value`) | - (ros.sh --local) |
 | `controller_compare.py` | the path follower (`mppi_lag`) against the trial trackers, planners, AMCL, NDT and KISS-ICP (`--trackers`, `--planners`, `--runs`, `--amcl`, `--ndt` (`--ndt-map`: another map), `--ndt-ekf`, `--ndt-leads`, `--gps-off`, `--gps-fault` (stop, jump, drift), `--voxels`, `--kiss-icp`; `--tours straight`: the proving ground's straight road, scored by `straight_metrics.py`; `<tracker>+keep` (`replan_from:=path`, the default since 3 Dec), `<tracker>+car` (`replan_from:=car`), `<tracker>+flat` (`trajectory:=false reference:=path`), `<tracker>+line` (`map_correction:=slow`), `<tracker>+line+keep`, `<tracker>+snap` (`goal_snap:=line`); `--domain`: every run on one ROS domain), same routes | `measure controllers` |
-| `diffusion.sh` | the diffusion planner trial's family: `data`, `train`, `score` (`models/diffusion/`) | `diffusion <data, train, score>` |
-| `diffusion_data.py` | the teachers' paths (the lattice, Hybrid-A*) on random maps: our global costmap and planner, as the stack runs them, through `aav_planner`'s `teach` example (no ROS, no simulator; Nav2's servers until 17 Nov, TODO 242) | `diffusion data` |
 | `lattice_primitives.py` | the State Lattice planner's primitives for our car, by Nav2's generator (`--check`: still right for `vehicle.yaml`?) | - (needs `pixi run get vendor`) |
 | `heading_check.py` | the global EKF's heading against Ravensim's truth | - (ros.sh --local) |
 | `proving_ground.py` | the test ladder's world (29 Nov): one road, a station per rung, posts every 5 m, trees, parked cars, buildings, rung 5's painted cars and kerbs (for the cameras only, `painted.yaml`'s), into `aav_sim_models/worlds/proving_ground.sdf` and `worlds/proving_ground/` (kept in git; `--check`: current?); `STATIONS` holds each rung's start (no ROS, tested) | - |
@@ -205,13 +203,13 @@ Each lands outside git, checksum pinned where the script says.
 | `slam_map.py` | the numbers behind `map-drive`: poses flattened, UTM and the GPS fit, the 2D map, map errors, merging (no ROS) | - |
 | `passes.py` | the numbers behind `map-area`: occupancy across passes, what is dynamic, what only one drive saw, the merged 2D map (numpy, no ROS) | - |
 | `recording.py` | the numbers behind `record-drive`: what it records, GB an hour, the checks, the summary and its verdicts (no ROS) | - |
-| `measure.sh` | picks one of the measurements below and runs it (the simulator ones `--local`) | `measure <controllers, timing, stream, atob, lane, bandwidth, diffusion, onnx>` |
+| `measure.sh` | picks one of the measurements below and runs it (the simulator ones `--local`) | `measure <controllers, timing, stream, atob, lane, bandwidth, onnx>` |
 | `link_check.py` | did the Motor Pi's frames reach the ESP32? A bag (or the live topics) against the ESP32's status lines: PASS, FAIL, NOT TESTED (its maths without ROS) | `link-check` |
 | `atob_score.py` | scores A-to-B runs (bag or CSV): speed up, hold, stop on B; EKF vs truth or tape | `measure atob` |
 | `can_load.py` | the CAN bus load from `firmware/can/aav.dbc` | - |
 | `compare_detectors.py` | YOLO11, YOLO26 and RF-DETR on the same pictures | - |
 | `export_model.py` | a detector to Core ML (Mac) or ONNX (Orin, and the Rust detector) | - (`pixi run -e ml python3 tools/export_model.py --format coreml`) |
-| `onnx_measure.py` | every ONNX model in `models/` (the detector, the diffusion planner, the learned lane finder; their FP16 twins): Core ML against the CPU and PyTorch, its share of the graph, what fell back, ms; PASS/WARN/FAIL, `--json` ([ONNX](../docs/onnx.md)) | `measure onnx` |
+| `onnx_measure.py` | every ONNX model in `models/` (the detector, the learned lane finder; their FP16 twins): Core ML against the CPU and PyTorch, its share of the graph, what fell back, ms; PASS/WARN/FAIL, `--json` ([ONNX](../docs/onnx.md)) | `measure onnx` |
 | `lane_data.py` | the learned lane finder's pictures (Ravensim, `sim_cameras --poses`) and labels from the lane map, into `models/lane-data/` (its maths without ROS, tested) | - (`pixi run -e ml python3 tools/lane_data.py`) |
 | `lane_train.py` | trains the learned lane finder on those (PyTorch, `mps`), scores it on held-out pictures, exports `models/lane-ufld.onnx` and its FP16 twin | - (`pixi run -e ml python3 tools/lane_train.py`) |
 | `label_drive.py` | labels after a drive (TODO 252): OWLv2's boxes onto the lidar points, into `labels.yaml`; `--sim-drive` makes a drive from Ravensim; scored against its truth. The maths: `label_core.py` (no ROS, tested) | `label-drive` (ml env) |
@@ -243,7 +241,7 @@ Each lands outside git, checksum pinned where the script says.
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
 - **A family's script lists its choices** when run with no word or a wrong one, and
-  exits 2 (`clear.sh`, `diffusion.sh`, `get.sh`, `measure.sh`, `pico.sh`, `screen.sh`, `esp32.sh`).
+  exits 2 (`clear.sh`, `get.sh`, `measure.sh`, `pico.sh`, `screen.sh`, `esp32.sh`).
 - `actuator_test.sh`, `drive_to_point.sh`: only `--sim` stays local. On the car they ask you to
   type a word first. `actuator_test` caps its own speed (1 m/s; 0.3 m/s on `--stands`);
   `drive_to_point.sh` has no cap of its own and relies on ego's `max_speed` (1 m/s by default).

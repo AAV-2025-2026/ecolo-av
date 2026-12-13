@@ -49,12 +49,10 @@ stack:=car`, the default, the same list as `stack:=ours` in `stacks.yaml`.
 | `planner:=own` (default) | ours: Nav2's lattice ported to Rust (more in the table below) | 8 Nov: the test lot 12 of 12 as Nav2's |
 | `planner:=own planner_search:=hybrid` | ours running Hybrid-A* (`path:=hybrid_rs`, a challenger) | 14 Nov ([page](own-planner.md)) |
 | `lattice_headings:=32` | the lattice with 32 headings, not 16 | 30 Oct (Nav2's lattice), reversing: every leg, 197 s; slower plans. No better |
-| `planner:=diffusion` (a trial) | **a model draws the route**, a guard checks it, the lattice's route if it fails. Needs `pixi install --locked -e learn` and `pixi run diffusion train` | 3 Nov, reversing, 3 runs: every leg, 177-270 s (the lattice 183-184); **73 %** of routes from the model ([trials](history/trials-log.md#3-nov-everything-for-02)) |
 
 Ours is the default everywhere since Nav2 went (17 Nov); the simulator ran it from 14 Nov.
 Nav2's planners (`lattice`, `hybrid`, `smac2d`, `navfn`, `theta_star`) went with it; their
-scores stay in [Controllers, Planners](controllers.md). The real car takes only `own` (it
-refuses `diffusion` without `diffusion_trial`). More: [Controllers, Planners](controllers.md), [the runs](history/trials-log.md#planners-30-oct-reversing-on-hybrid-lattice-and-lattice32).
+scores stay in [Controllers, Planners](controllers.md). The real car takes only `own`. More: [Controllers, Planners](controllers.md), [the runs](history/trials-log.md#planners-30-oct-reversing-on-hybrid-lattice-and-lattice32).
 
 `path:=lane_jerk` (or `lane_pass_shape:=jerk` with `lane_route`; TODO 214, a challenger,
 scored in stage 2): a parked obstacle on the lane is passed by a QP that holds the
@@ -181,7 +179,6 @@ swap an algorithm. The rest:
 | `start_x`, `start_y`, `start_yaw` | where the car starts (m, rad) | `0.0` |
 | `geofence_radius` | the fence's circle (m) | `200.0` |
 | `watch_hud`, `watch_screens`, `screen_cubes` | screen heartbeats; the cubes for the developer window | `false`, empty, `false` |
-| `diffusion_model`, `diffusion_smoothing`, `diffusion_record` | with `planner:=diffusion`: the model file, `gear` or `average`, a folder to record plans | empty, `gear`, empty |
 | `ndt_map` | NDT's map file | `maps/ndt/test_lot.pcd` |
 
 **Tried, 29 Oct 23:05:** the menu's pick (demo --debug, `mpc`, NDT, LQI) in Gazebo on Ben's
@@ -207,7 +204,7 @@ Sim column below. On 17 Nov Nav2 went: the bench and the car run ours too.
 
 | System | Sim | Bench | Car | Why this default | On trial beside it |
 |---|---|---|---|---|---|
-| Who draws the route | `own` (ours) | `own` | `own` | Nav2's lattice ported; Nav2's went on 17 Nov | Hybrid-A* in ours (`planner_search:=hybrid`), `lattice32`, `diffusion` (8 Nov: 88 % from the model, still a trial) |
+| Who draws the route | `own` (ours) | `own` | `own` | Nav2's lattice ported; Nav2's went on 17 Nov | Hybrid-A* in ours (`planner_search:=hybrid`), `lattice32` |
 | Who steers | `mppi_lag` (ours) | `mppi_lag` | `mppi_lag` | it reads the costmap, so it steers round what the lidar sees; it reverses | `mpc_lag_rs`, the one MPC (reverses since 20 Nov); sim only: the bench and the car have no `tracker:=` |
 | The costmaps | ours | ours | ours | Nav2's went on 17 Nov | |
 | Who runs the goal | ours (`aav_navigator`) | ours | ours | Nav2's went on 17 Nov | |

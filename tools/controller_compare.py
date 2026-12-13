@@ -79,15 +79,6 @@ The trials (docs/trials.md):
                     TODO 148, path:=lane: University Drive, about 290 m of mapped road
                     in 3 legs (the campus tour has ~30 s a leg); again with nothing more,
                     and with lane_costs:=true; tools/lane_score.py on each results.json
-    pixi run measure controllers --planners own diffusion --reversing --tours lot
-                    the diffusion trial beside our lattice: each leg's note says how many
-                    plans came from the model, how many from the lattice (the guard's
-                    fallback) and why, and the guard's refusals by check.
-                    diffusion_nomodel: the same with no model file (every plan the lattice's).
-                    diffusion_rs: its model from Rust (ONNX Runtime, Core ML on a Mac);
-                    diffusion_coreml: the Python worker on Core ML.
-                    --diffusion-model <.onnx> another model; --diffusion-record <folder>
-                    each plan's inputs, for pixi run diffusion replay
 
 For each tour and controller it:
 1. starts sim.launch.py world:=test_lot stack:=best (the
@@ -434,7 +425,6 @@ class Recorder(Node):
         self.belief, self.amcl, self.loops = [], [], []
         self.ndt, self.ndt_status, self.ndt_fits = [], [], []
         self.voxels = []     # (ms a cloud, cubes) from the voxels trial's status
-        self.diffusion = []  # each plan's status, with planner:=diffusion
         self.own_plans = []  # (total ms, cut) from our planner's status (planner:=own)
         self.own_joins = []  # its "join" (lane plans: how each end met the lane line, 2 Dec)
         self.last_truth = self.glob = None
@@ -466,8 +456,6 @@ class Recorder(Node):
         self.create_subscription(TFMessage, '/tf', self.on_tf, 50)
         self.create_subscription(DiagnosticStatus, '/drivers/nav/track/status',
                                  self.on_loop, 10)
-        self.create_subscription(DiagnosticStatus, '/drivers/nav/diffusion/status',
-                                 self.on_diffusion, 10)
         self.create_subscription(DiagnosticStatus, '/drivers/nav/planner/status',
                                  self.on_own_plan, 10)
         self.create_subscription(AckermannDriveStamped, '/ego/actuator_cmd', self.on_steering,
@@ -486,9 +474,8 @@ class Recorder(Node):
         self.gps = ActionClient(self, FollowGPSWaypoints,
                                 vehicle.navigator_action('follow_gps_waypoints'))
         self.from_ll = self.create_client(FromLL, '/fromLL')
-        self.planner = ActionClient(self, ComputePathToPose, '/compute_path_to_pose')
-        # planner:=own: ours (aav_planner).
-        self.own_planner = ActionClient(self, ComputePathToPose, vehicle.OWN_PLANNER_ACTION)
+        # Our planner (aav_planner), asked alone with --planners.
+        self.planner = ActionClient(self, ComputePathToPose, vehicle.OWN_PLANNER_ACTION)
         self.clear = self.create_client(Trigger, '/safety/sensor_watchdog/clear')
 
     def start(self):
@@ -497,7 +484,6 @@ class Recorder(Node):
         self.belief, self.amcl, self.loops = [], [], []
         self.ndt, self.ndt_status, self.ndt_fits = [], [], []
         self.voxels = []
-        self.diffusion = []
         self.own_plans, self.own_joins = [], []
         self.locked, self.states, self.monitor_stops = False, set(), 0
         self.fence = set()
@@ -580,10 +566,6 @@ class Recorder(Node):
     def on_tf(self, msg):
         for t in msg.transforms:
             self.frames.transform(t.header.frame_id, t.child_frame_id, seconds(t.header.stamp))
-
-    def on_diffusion(self, msg):
-        if self.recording:
-            self.diffusion.append({kv.key: kv.value for kv in msg.values})
 
     def on_loop(self, msg):
         if self.recording:
@@ -709,15 +691,14 @@ class Recorder(Node):
             self.spin_for(2.0)
 
 
-def plan_alone(rec, goal, lock_radius, client=None, name='/compute_path_to_pose'):
+def plan_alone(rec, goal, lock_radius):
     """
-    Ask the planner alone for a path from where the car stands; return (planned, notes).
+    Ask our planner alone for a path from where the car stands; return (planned, notes).
 
     planned is drive_metrics' leg['planned']: the path, the planner's own time, the call's
-    wall time, and the car's full-lock radius. Nothing moves. client, name: whose action
-    (None: /compute_path_to_pose, the diffusion planner's).
+    wall time, and the car's full-lock radius. Nothing moves.
     """
-    client = client or rec.planner
+    client, name = rec.planner, vehicle.OWN_PLANNER_ACTION
     x, y, yaw = goal
     request = ComputePathToPose.Goal()
     request.goal.header.frame_id = 'map'
@@ -776,23 +757,17 @@ def ready(rec):
 
 
 def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mppi_lag/mppi_lag',
-              amcl=False, ndt=False, lock_radius=None, own_planner=False,
-              route=None):
+              amcl=False, ndt=False, lock_radius=None, route=None):
     """
     Send one goal and record it; return (drive_metrics leg, notes).
 
     lock_radius (m, --planners): first ask the planner alone for the leg's path, and score
-    its turns against the car's full lock. own_planner (planner:=own): ask ours (else the
-    diffusion planner's /compute_path_to_pose). route: GPS
-    waypoints (a tour's 'route'), sent to follow_gps_waypoints instead of one goal.
+    its turns against the car's full lock. route: GPS waypoints (a tour's 'route'), sent
+    to follow_gps_waypoints instead of one goal.
     """
     notes = ready(rec)
     planned = None
-    if lock_radius is not None and own_planner:
-        planned, more = plan_alone(rec, goal, lock_radius, rec.own_planner,
-                                   vehicle.OWN_PLANNER_ACTION)
-        notes += more
-    elif lock_radius is not None:
+    if lock_radius is not None:
         planned, more = plan_alone(rec, goal, lock_radius)
         notes += more
     x, y, yaw = goal
@@ -901,8 +876,6 @@ def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mppi_lag/
         notes.append(f'pose_check: {"/".join(sorted(pc.get("sources", [])))}, '
                      f'{handovers} hand-overs, {seeds} seeds; last "{pc.get("last", "")}"' +
                      (f'; HOLD "{pc["hold"]}"' if 'hold' in pc else ''))
-    if rec.diffusion:
-        notes.append(diffusion_note(rec.diffusion))
     if rec.voxels:
         ms = sorted(m for m, _ in rec.voxels)
         cubes = [c for _, c in rec.voxels]
@@ -924,27 +897,9 @@ def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mppi_lag/
         leg['ndt_fits'], leg['ndt_cov'] = rec.ndt_fits, ndt_cov()
     if rec.loops:
         leg['loops'] = rec.loops
-    if rec.diffusion:
-        leg['diffusion'] = rec.diffusion
     if planned is not None:
         leg['planned'] = planned
     return leg, notes
-
-
-def diffusion_note(plans):
-    """Return a leg's note from diffusion_planner's statuses: whose plans, why, how fast."""
-    model = sum(p.get('source') == 'model' for p in plans)
-    late = sum(p.get('source') != 'model' and 'late' in p.get('why', '') for p in plans)
-    refused = {c: sum(int(p.get(f'refused_{c}', 0)) for p in plans)
-               for c in ('G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8')}
-    samples = sum(int(p.get('samples', 0)) for p in plans)
-    passed = sum(int(p.get('samples_passed', 0)) for p in plans)
-    ms = [float(p['model_and_guard_ms']) for p in plans if 'model_and_guard_ms' in p]
-    return (f'diffusion: {model} of {len(plans)} plans from the model ({model / len(plans):.0%})'
-            f", {len(plans) - model} the lattice's ({late} late); samples passed {passed} of "
-            f'{samples}; refused ' + ', '.join(f'{c} {n}' for c, n in refused.items() if n) +
-            (f'; model and guard {sum(ms) / len(ms):.0f} ms mean, {max(ms):.0f} worst'
-             if ms else ''))
 
 
 def ndt_cov():
@@ -1190,22 +1145,7 @@ PLANNER_VARIANTS = {f'own{h}': ('own', [f'lattice_headings:={h}'])
 # own_hybrid: our planner running Hybrid-A* (planner_search:=hybrid; the league's
 # hybrid_rs), against own, the lattice (lattice_rs).
 PLANNER_VARIANTS['own_hybrid'] = ('own', ['planner_search:=hybrid'])
-# diffusion_nomodel: the diffusion trial with no model file, so every plan must be the
-# lattice's (its guard's fallback test: docs/tests.md).
-PLANNER_VARIANTS['diffusion_nomodel'] = ('diffusion', ['diffusion_model:=/nonexistent.onnx'])
-# diffusion_rs: the same trial, its model run from Rust (aav_diffusion_rs's worker, ONNX
-# Runtime; Core ML on a Mac: auto). diffusion_coreml: the Python worker on Core ML.
-# The node, its guard and the lattice's fallback are the same (TODO 243, docs/onnx.md).
-PLANNER_VARIANTS['diffusion_rs'] = ('diffusion', ['diffusion_impl:=rust',
-                                                  'diffusion_provider:=auto'])
-PLANNER_VARIANTS['diffusion_coreml'] = ('diffusion',
-                                        ['diffusion_provider:=CoreMLExecutionProvider'])
 PLANNER_WORDS = vehicle.PLANNERS + tuple(PLANNER_VARIANTS)
-
-
-def base_planner(word):
-    """Return the planner:= behind a --planners word (own for own_hybrid, own_smooth)."""
-    return PLANNER_VARIANTS.get(word, (word, []))[0]
 
 
 def planner_launch(word):
@@ -1262,15 +1202,6 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                f'reversing:={str(args.reversing).lower()}']
     if planner:
         command += planner_launch(planner)
-        if planner.startswith('diffusion'):
-            if args.diffusion_model and planner != 'diffusion_nomodel':
-                command.append(f'diffusion_model:={os.path.abspath(args.diffusion_model)}')
-            if args.diffusion_smoothing:
-                command.append(f'diffusion_smoothing:={args.diffusion_smoothing}')
-            if args.diffusion_record:
-                # Each plan's inputs, a folder a run, to replay offline (training/replay.py).
-                command.append('diffusion_record:=' + os.path.join(
-                    os.path.abspath(args.diffusion_record), f'{tour}-{tag}'))
     command += extra + plan.get('launch', []) + (args.launch or [])
     if smoother:
         command.append(f'smoother:={smoother}')
@@ -1361,8 +1292,7 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                                        args.speed or 1.0, body, obstacle,
                                        follower_process(kind, controller), args.amcl,
                                        args.ndt,
-                                       lock if planner else None,
-                                       base_planner(planner) == 'own', route)
+                                       lock if planner else None, route)
                 if placed and not placed.startswith('placed'):
                     notes.insert(0, placed)
                 row = drive_metrics.summary(leg)
@@ -1398,8 +1328,6 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                     # point, so its turns and cusps can be scored again from the file.
                     drawn['planned'] = [[round(x, 3), round(y, 3)]
                                         for x, y in leg['planned']['path']]
-                if leg.get('diffusion'):
-                    drawn['diffusion'] = leg['diffusion']   # each plan's status
                 if leg.get('ndt_fits'):
                     # Each fit's error at its own stamp, for ndt_calibration().
                     drawn['ndt_errors'] = drive_metrics.fit_errors(leg['truth'],
@@ -1674,16 +1602,6 @@ def main():
                         help="save each leg's truth, EKF, steering and turn rates (before "
                              'and after the smoother) every 0.05 s in results.json: the '
                              "wiggle's raw data")
-    parser.add_argument('--diffusion-model', default=None,
-                        help='with --planners diffusion: this model (.onnx) instead of '
-                             'models/diffusion/planner.onnx')
-    parser.add_argument('--diffusion-smoothing', choices=('gear', 'average'), default=None,
-                        help="with --planners diffusion: how the model's paths are smoothed "
-                             '(gear, the default; average: 2 Nov)')
-    parser.add_argument('--diffusion-record', default=None,
-                        help="with --planners diffusion: save each plan's inputs in this "
-                             'folder (a subfolder a run), to replay offline: '
-                             'pixi run diffusion replay')
     parser.add_argument('--out', help='where the results go (default: log/controller-compare/)')
     parser.add_argument('--domain', type=int, default=None, metavar='ID',
                         help='every run on this ROS domain (0 to 232), one after the other; '

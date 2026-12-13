@@ -236,7 +236,7 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | `drop-in` | is what's running a true drop-in? Each stream's rate and frame against the contract; only listens |
 | `sim-check` | starts the road world headless and tests the whole graph in it, on our own stack (2 min); `--stack best` for the champions; with no GPU, `tools/software_gl.sh` in front |
 | `bench-check` | starts bench mode and tests the whole graph: contract, drive, e-stops (2 min) |
-| `measure` | `measure controllers`: the path followers on the same routes; `measure timing`: are messages on time?; `measure stream`: the camera stream end to end; `measure atob <bag>`: scores an A-to-B run; `measure bandwidth`: every topic's MB/s; `measure diffusion`: the diffusion planner's time a plan (for the Orin); `measure onnx`: every ONNX model on the CPU and Core ML, PASS/WARN/FAIL (`--json`) |
+| `measure` | `measure controllers`: the path followers on the same routes; `measure timing`: are messages on time?; `measure stream`: the camera stream end to end; `measure atob <bag>`: scores an A-to-B run; `measure bandwidth`: every topic's MB/s; `measure onnx`: every ONNX model on the CPU and Core ML, PASS/WARN/FAIL (`--json`) |
 | `link-check` | did the Motor Pi's frames reach the ESP32? `link-check <bag> --esp32 <file>`: PASS, FAIL or NOT TESTED; a parked car is never a PASS ([docs](docs/hardware-debug.md)) |
 
 ### At the car
@@ -252,7 +252,6 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 
 | Command | What it does |
 |---|---|
-| `diffusion` | the diffusion planner trial (`planner:=diffusion`): `diffusion data` (the lattice's and Hybrid-A*'s paths on random maps, no simulator), `diffusion train` (into `models/diffusion/planner.onnx`; `pixi install --locked -e learn` first), `diffusion score`, `diffusion replay <folder>`, `diffusion export --fp16` |
 | `campus` | Carleton for the simulators, navigation and NDT, from OpenStreetMap, into `maps/campus/`, with a stop sign at each of OpenStreetMap's: the virtual car's world ([docs](docs/campus.md)) |
 | `campus-route` | directions on the campus, without ROS: `campus-route "Mackenzie Building"` (from P4), `--from`, `--waypoints`, `--list` ([docs](docs/routes.md#on-the-campus)) |
 | `ndt-map` | NDT's map of the simulator's test lot: `drive` the mapping route headless, or `build` from a bag; into `maps/ndt/` |
@@ -322,7 +321,7 @@ script and how to run it. Some you may want:
 | [`firmware/`](firmware/README.md) | the CAN contract (`can/aav.dbc`), the wheel encoder's UDP packet vectors (`udp/`), the spine's Rust logic and device drivers (`spine/`), and the inherited C++ firmware (`legacy/`) |
 | [`tools/`](tools/README.md) | tests, keyboard, graph check, the network doctor, recording, the docs builder, the progress mailer, the MCP server for AI apps |
 | `docs/` | the docs (markdown sources; `pixi run docs` builds the HTML into `docs/html/`, not in git), the topic contract, and the history |
-| [`models/`](models/README.md) | the detector models: RF-DETR Nano (the default) and YOLO11n, downloaded by `pixi run get models`, and their exports (`.onnx`, `.mlpackage`); the diffusion planner's model (`pixi run diffusion train`). Not in git |
+| [`models/`](models/README.md) | the detector models: RF-DETR Nano (the default) and YOLO11n, downloaded by `pixi run get models`, and their exports (`.onnx`, `.mlpackage`). Not in git |
 | [`vendor/`](vendor/README.md) | the ROS 2 and ros2-rust source, for looking things up (`pixi run get vendor`); also the downloaded tools: MediaMTX, PlatformIO, QEMU, `cargo-tools`, `esp`, `car-kit-cache`. Not ours, and not in git |
 | `archive/` | the 2025-26 and 2024-25 teams' repos, as they were (in git), and our port of their Flutter HUD (`2026-27-flutter-hud/`, put away 25 Oct). Reference only: never build or fix them (`docs/older-code.md`) |
 | `.github/` | the CI workflow (`workflows/test.yml`) and the pull request template |

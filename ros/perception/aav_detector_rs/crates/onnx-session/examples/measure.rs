@@ -2,7 +2,7 @@
 //! of the graph? how fast? The Rust half of `pixi run measure onnx`.
 //!
 //!     cargo run --release -p onnx-session --features coreml --example measure -- \
-//!         models/diffusion/planner.onnx [RUNS]
+//!         models/rf-detr-nano.onnx [RUNS]
 //!
 //! The inputs: made-up float32 numbers (0 to 1, the same each run) in each input's shape
 //! (a dimension left open is 1). For each provider: the time to load, its share of the

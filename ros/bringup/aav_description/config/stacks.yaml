@@ -74,7 +74,6 @@ levels:
       # (TODO 214). A challenger (19 Nov), scored in stage 2.
       lane_jerk: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml,
                   lane_pass_shape: jerk}
-      diffusion: {planner: diffusion}
     score: ''
   steer:
     what: follow the path and avoid (the path follower)

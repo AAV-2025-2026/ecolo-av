@@ -38,7 +38,7 @@ On top, the same rungs run with one part swapped, to compare algorithms:
 | Compare | On rungs | Scored by |
 |---|---|---|
 | Path followers: MPPI, MPC, pure pursuit | 4 to 6 | metres off the plan, sway, time |
-| Planners: lattice, diffusion | 4 to 6 | the path's length and turns, how often the guard refuses |
+| Planners: the lattice, Hybrid-A*, the lane's centre | 4 to 6 | the path's length and turns |
 | With and without the MPC's barriers and the safety filter | 5, 6 | least gap, who stopped the car |
 
 ## 2. One software, two worlds, and both at once
@@ -158,7 +158,7 @@ One chapter a layer, the same five parts each, filled from the rungs' results:
 | Sensors | S |
 | Localization and mapping | S, 4 |
 | Perception | 7, 8 |
-| Planning | 4 to 6, lattice against diffusion |
+| Planning | 4 to 6, the planners compared |
 | Following | 4 to 6, the followers compared |
 | Behaviour | 9 |
 | Safety | 1 (the faults), 5, 6 |

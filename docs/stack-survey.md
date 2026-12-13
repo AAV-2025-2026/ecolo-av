@@ -95,7 +95,7 @@ each section.
 | **A small car at low speed** | ego's top speed is 1.0 m/s to start; the campus tours run at 2.5 m/s. Simple models are enough at that speed |
 | **Our own code, mostly Rust** | Ben, 14 Nov: "We want to run everythign ourselves in rust and/or python"; 16 Nov: "I trust rust more then python" |
 | **Ideas from the big projects, not their code** | we learn their designs and credit them ([Acknowledgements](acknowledgements.md)) |
-| **Learned parts only behind a guard** | the diffusion planner's paths pass eight checks, or the lattice's path is used |
+| **Learned parts only behind a guard** | a model's answer must pass plain checks, or a classic part's answer is used |
 
 ## 2. Our stack in one picture
 
@@ -120,7 +120,7 @@ The **default** in each box (`stack:=ours`). Challengers in brackets.
     ▼
  PLANNING       route: Valhalla / campus road graph ─▶ path: the lane's centre
                 (the lattice off the lane map) ─▶ motion: mppi_lag, calm
-                [Hybrid-A* · smooth moves · Lanelet2 routing · diffusion · mpc_lag]
+                [Hybrid-A* · smooth moves · Lanelet2 routing · mpc_lag]
     │
     ▼
  BEHAVIOUR      the behaviour planner: slow, stop, wait, go (the stopping law)
@@ -524,11 +524,11 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What it is** | a small flow-matching model (3.9 M weights) draws 16 paths; a guard checks each against eight rules; the cheapest that passes is the plan, else the lattice's |
 | **Main goal** | try a learned planner safely |
 | **What it adds** | our first learned part, behind a guard |
-| **From** | flow matching and diffusion planners (papers in `aav_diffusion_planner/PROVENANCE.md`); trained on our lattice's and Hybrid-A*'s paths |
+| **From** | flow matching and diffusion planners (papers in [Acknowledgements](acknowledgements.md)); trained on our lattice's and Hybrid-A*'s paths |
 | **What we found** | Ravensim's lot, 8 Nov, 3 runs: **88 %** of plans from the model; 171-175 s a tour against the lattice's 180-185; never tighter than full lock. A plan on a Mac CPU: 95 ms mean, 141 ms at the 95th percentile; the Orin's budget is 100 ms, so it needs the GPU |
 | **Strengths** | quicker tours; the guard makes it safe to try |
 | **Weaknesses** | copies the lattice, so at best equals it; needs a GPU; not scored in the 16 Nov league |
-| **Status** | **Challenger**. On the car only behind `diffusion_trial:=true`, at 0.5 m/s |
+| **Status** | **Removed 13 Dec**: it never beat the base (2 Dec league: every leg, sway 0.020 lot / 0.081 University against 0.021 / 0.057); tag `save/diffusion-2026-12-13` |
 
 ### Retired planners: Smac 2D, NavFn, Theta* (Nav2)
 

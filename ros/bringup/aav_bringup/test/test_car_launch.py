@@ -880,13 +880,6 @@ def test_ndt_leads_only_with_ndt_and_its_map(lot_map):
     assert 'gps' in inputs and 'pose_check' not in inputs
 
 
-def test_the_diffusion_trial_speed_is_below_egos_own_cap():
-    ego = os.path.join(get_package_share_directory('aav_ego'), 'config', 'ego.yaml')
-    with open(ego) as f:
-        cap = float(yaml.safe_load(f)['ego']['ros__parameters']['max_speed'])
-    assert 0.0 < vehicle.DIFFUSION_TRIAL_SPEED <= cap
-
-
 LEGACY = load('aav_legacy', 'legacy.launch.py')
 
 

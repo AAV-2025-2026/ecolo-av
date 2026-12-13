@@ -267,30 +267,6 @@ def test_a_tracker_takes_follow_path_with_nav2s_own_checks():
     assert p['stamped'] is True
 
 
-def test_diffusion_takes_compute_path_to_pose_with_our_planner_behind_it():
-    assert 'diffusion_planner' not in nav_nodes()
-    nodes = nav_nodes(planner='diffusion', reversing='true')
-    # Our planner keeps planning beside it, the fallback; the navigator asks the model.
-    assert 'planner' in nodes
-    assert ('compute_path_to_pose_lattice', vehicle.OWN_PLANNER_ACTION) in remaps(
-        nodes['diffusion_planner'])
-    assert len(remaps(nodes['diffusion_planner'])) == 1
-    assert given(nodes['navigator'])['planner_action'] == '/compute_path_to_pose'
-    assert given(nav_nodes()['navigator'])['planner_action'] == vehicle.OWN_PLANNER_ACTION
-    # Ours plans on its own topic then: /plan is the model's.
-    assert remaps(nodes['planner']) == [('/plan', '/drivers/nav/diffusion/lattice_plan')]
-    assert remaps(nav_nodes()['planner']) == []
-    p = given(nodes['diffusion_planner'])
-    v = vehicle.load()['vehicle']
-    assert p['reversing'] is True
-    assert p['min_radius'] == pytest.approx(0.95 * vehicle.min_turning_radius(v))
-    assert p['goal_xy'] == 1.0 and p['goal_yaw'] == 0.75
-    assert p['model'] == '' and p['provider'] == 'CPUExecutionProvider'
-    # The outline, padded as the global costmap pads it (0.05 m).
-    front = yaml.safe_load(p['footprint'])[0]
-    assert front[0] == pytest.approx(vehicle.footprint_points(v)[0][0] + 0.05, abs=1e-3)
-
-
 def test_bad_trackers_and_reversing_trackers_are_refused():
     with pytest.raises(ValueError, match='pick one of'):
         nav_nodes(tracker='none')                       # Nav2's controller_server went
@@ -684,7 +660,7 @@ def test_the_sim_passes_its_planner_and_the_car_only_ours():
     for planner in vehicle.PLANNERS:
         assert sent_to_navigation(SIM, planner=planner)['planner'] == planner
     for planner in set(vehicle.PLANNERS) - set(vehicle.CAR_PLANNERS):
-        with pytest.raises(ValueError, match='turning radius|diffusion_trial'):
+        with pytest.raises(ValueError, match='turning radius'):
             sent_to_navigation(CAR, machine='all', planner=planner)
 
 
@@ -693,37 +669,6 @@ def test_lattice_is_refused_on_a_map_with_other_cells(tmp_path):
     fine.write_text('image: fine.pgm\nresolution: 0.05\norigin: [0.0, 0.0, 0.0]\n')
     with pytest.raises(ValueError, match='python3 tools/lattice_primitives.py'):
         nav_nodes(map=str(fine))
-
-
-def test_the_car_refuses_diffusion_without_the_trial_switch():
-    with pytest.raises(ValueError, match='diffusion_trial:=true'):
-        sent_to_navigation(CAR, machine='all', planner='diffusion')
-    with pytest.raises(ValueError, match='diffusion_trial:=true'):
-        sent_to_navigation(CAR, machine='all', planner='diffusion', diffusion_trial='false')
-    # The switch is for the diffusion planner only: no other planner rides on it.
-    for planner in set(vehicle.PLANNERS) - {'diffusion'}:
-        with pytest.raises(ValueError, match='planner:=diffusion only'):
-            sent_to_navigation(CAR, machine='all', planner=planner, diffusion_trial='true')
-
-
-def test_the_diffusion_trial_holds_the_car_to_its_speed():
-    for asked, held in (('', '0.5'), ('0.3', '0.3'), ('0.5', '0.5')):
-        context = context_for(CAR, machine='all', planner='diffusion',
-                              diffusion_trial='true', max_speed=asked)
-        CAR.launch_setup(context)
-        # Every included file (ego, the geofence, navigation) reads this one cap.
-        assert context.launch_configurations['max_speed'] == held
-        sent = sent_to_navigation(CAR, machine='all', planner='diffusion',
-                                  diffusion_trial='true', max_speed=asked)
-        assert sent['planner'] == 'diffusion' and sent['max_speed'] == held
-    # The switch alone picks the diffusion planner.
-    assert sent_to_navigation(CAR, machine='all', diffusion_trial='true')['planner'] == (
-        'diffusion')
-    # Faster than the trial's cap, or nonsense: refused before anything starts.
-    for asked in ('0.6', '1.0', '0', '-0.3', 'fast'):
-        with pytest.raises(ValueError, match='max_speed'):
-            sent_to_navigation(CAR, machine='all', planner='diffusion',
-                               diffusion_trial='true', max_speed=asked)
 
 
 def test_the_scan_unless_voxels_is_asked_for():

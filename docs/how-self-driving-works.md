@@ -694,8 +694,9 @@ tighter than full lock...); the cheapest that passes is used, else the lattice's
 |---|---|
 | quick tours (171-175 s against 180-185 s, 8 Nov); learns what is hard to write as rules | copies its teachers: at best it equals them; needs a GPU on the car |
 
-**In our car:** `planner:=diffusion`, **challenger**, a **path** planner, not a rival to
-MPPI ([what we decided](history/decisions-2026-11-19.md#mppi-and-diffusion-are-not-rivals)).
+**In our car:** tried as a **path** planner from 2 Nov, not a rival to MPPI
+([what we decided](history/decisions-2026-11-19.md#mppi-and-diffusion-are-not-rivals)). It
+never beat the lattice and was **removed on 13 Dec** (tag `save/diffusion-2026-12-13`).
 
 #### Which follower, at a glance
 
@@ -873,7 +874,7 @@ mistakes it never saw), or try in a simulator and learn from a **reward**
 
 Good at: rules that are hard to write down (a polite merge). Bad at: hard to explain; needs
 much data; rewards are easy to get wrong. **In our car:** **studied only**. Our learned part
-is a **path** planner (diffusion, 6.3), behind a guard; behaviour stays rules we can read.
+is the detector; behaviour stays rules we can read.
 
 ### 7.10 Our behaviour planner (`aav_behaviour_rs`)
 
@@ -1014,7 +1015,7 @@ developer window ([the trajectory line](hud.md#the-trajectory-line-ahead)).
 | **E-stop** | a person, a button or a program stops everything, at once | the joystick deadman, `/safety/estop`, the hardware stop |
 | **Geofence** | a fence on the map: stop before the stopping path reaches it | `geofence`: stops every program, never a person |
 | **Stop zone** | anything in the box just ahead: stop | `aav_stop_zone` (from Nav2's collision monitor) |
-| **Simplex fallback** | a clever controller runs, but a simple, proven one takes over if it misbehaves | the diffusion planner's guard falls back to the lattice; the locks override every driver |
+| **Simplex fallback** | a clever controller runs, but a simple, proven one takes over if it misbehaves | the locks override every driver |
 
 All **in use**; never swapped (`CLAUDE.md`). Layer by layer: [The safety case](safety-case.md),
 [survey](stack-survey.md#7-safety-the-locks-that-are-never-swapped).
@@ -1039,7 +1040,7 @@ streets).
 | Safety rules | written down, never swapped | learned |
 
 Ben, 4 Nov: "we can't use end to end like tesla because we are a school project". We use
-learning in parts, behind a guard (the detector, the diffusion planner).
+learning in parts, behind a guard (the detector).
 More: [survey](stack-survey.md#two-schools).
 
 ## Where to go next

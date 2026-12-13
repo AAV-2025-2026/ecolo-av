@@ -154,7 +154,6 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | Follow the right lane's centre on mapped road | ✅ **`path:=lane`** | Rust | sim | **0 %** over the centre line; others 45-74 % |
 | Plan on open ground (the lot) | ✅ the lattice (Nav2's idea, our code); ⚔️ Hybrid-A* | Rust | sim | Hybrid-A* sways least, but in the wrong lane |
 | Fewer changes of gear | ✅ a price on each cusp (`cusp_penalty`) | Rust | sim | three-point turn, 6.5 m street: 9 → **4** changes of direction |
-| A model draws the path | ⚔️ the diffusion planner (ONNX) | Python | sim | a trial for the lot, not the road |
 
 ### Control: steering and pedals
 

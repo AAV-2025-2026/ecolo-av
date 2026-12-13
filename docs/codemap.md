@@ -61,8 +61,6 @@ current): after adding, moving or removing a package, run
 | [aav_actuator_tests](../ros/drivers/aav_actuator_tests/README.md) | Python | The actuator tests (docs/tests.md stages 3 and 4) | `aav_actuator_tests/(10 modules)` | `aav_actuator_tests/actuator_test.py`, `aav_actuator_tests/car_test_node.py`, `aav_actuator_tests/hallway.py` | `test/` | - |
 | [aav_behaviour_rs](../ros/drivers/aav_behaviour_rs/README.md) | Rust | The behaviour planner in Rust (rclrs) | `crates/behaviour-core` | `crates/behaviour-node` | `test/` | - |
 | [aav_costmap](../ros/drivers/aav_costmap/README.md) | Rust | Our own costmap in Rust (rclrs) | `crates/costmap` | `crates/costmap-node` | - | - |
-| [aav_diffusion_planner](../ros/drivers/aav_diffusion_planner/README.md) | Python | diffusion_planner | `aav_diffusion_planner/(4 modules)` | `aav_diffusion_planner/planner_node.py`, `aav_diffusion_planner/worker.py` | `test/` | - |
-| [aav_diffusion_rs](../ros/drivers/aav_diffusion_rs/README.md) | Rust | The diffusion planner's model worker in Rust | `crates/diffusion-core` | - | - | - |
 | [aav_drive_to_point](../ros/drivers/aav_drive_to_point/README.md) | Python | Drive to one GPS or map point and stop there | `aav_drive_to_point/(5 modules)` | - | `test/` | `config/`, `launch/` |
 | [aav_drive_to_point_rs](../ros/drivers/aav_drive_to_point_rs/README.md) | Rust | point_driver and drive_to_point in Rust (rclrs) | `crates/point-core` | `crates/point-node` | - | - |
 | [aav_joy_teleop_rs](../ros/drivers/aav_joy_teleop_rs/README.md) | Rust | The joystick as an Ackermann driver in Rust (rclrs), a challenger to stock teleop_twist_joy | `crates/joy-teleop-core` | `crates/joy-teleop-node` | - | - |

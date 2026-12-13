@@ -85,7 +85,7 @@ Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 | A10 ✍ | **The ground, at walking pace** | [A10](#a10-the-ground-at-walking-pace) | all five | A6-A9 passed |
 | A11 | The car tests and the lot's map | [Know the car](history/know-the-car.md) | all five | A10 |
 | A13, A14, A15 ✍ | Sim only so far: the 3-6 Dec work; the 12 Dec checks; **car = ours** (13 Dec) | [A13](#a13-sim-only-so-far), [A14](#a14-sim-only-12-dec), [A15](#a15-car-equals-ours) | safety driver, e-stop person, laptop person | A10 |
-| A12 ✍ | **The diffusion planner's trial** (0.3), its own day; not run yet | [A12](#a12-the-diffusion-planners-trial) | safety driver, e-stop person, laptop person, approver | A11; 4.23-4.26 with the lattice |
+| A12 | Removed 13 Dec: the diffusion planner trial ([A12](#a12-the-diffusion-planners-trial)) | - | - | - |
 | any | The camera Pi; CAN, read-only; Foxglove | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
 | all day | What to record | [session 10](#session-10-what-to-record) | laptop person | |
 | B1-B4 | Day B | [Day B](#day-b-upgrades-and-the-reflash) | laptop person, hardware lead, approver | Day A done; a restore proven |
@@ -803,9 +803,7 @@ Then the car tests and the map: [Know the car](history/know-the-car.md) (A11), b
 
 ## A12 · The diffusion planner's trial (0.3) {#a12-the-diffusion-planners-trial}
 
-Its own day, after A11, and **not run yet**: the Orin's timing, then stands (D.1-D.6), then
-the ground (D.7-D.10), signed. The whole runbook:
-[Trials, the diffusion planner on the car](trials.md#on-the-car-the-diffusion-planners-trial).
+The diffusion planner trial was removed on 13 Dec (it never beat the base); its code is in the tag `save/diffusion-2026-12-13`.
 
 ## A13 · Sim only so far: check on the car (3-6 Dec work) {#a13-sim-only-so-far}
 

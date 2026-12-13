@@ -15,8 +15,8 @@ bad at, what it needs, and where it would run on our car.
       `save/trackers-stanley-lqr-pp-2026-11-26`). Their scores: [the trials' log](history/trials-log.md).
     - **The steering motor:** the Jrk G2's own position PID, underneath everything.
     - **Obstacle tours:** the State Lattice plans (since 1 Nov; ours in Rust,
-      `aav_planner`, since 14 Nov), MPPI follows. Hybrid-A* and the diffusion planner
-      are challengers ([Planners](#planners)).
+      `aav_planner`, since 14 Nov), MPPI follows. Hybrid-A* is a
+      challenger ([Planners](#planners)).
     - **Challengers** run **beside** the default, picked at launch (`tracker:=`), and
       are scored on the same routes: [The league](league.md).
     - **Our own costmap, planner, navigator and smoother** (Rust) are the only ones
@@ -452,7 +452,6 @@ Hybrid-A*, ported. The lattice is the default since 1 Nov (`docs/trials.md`,
  goal ─► navigator ─► planner ("compute_path_to_pose") ─► the path ─► follower
                           │
        planner:=own (default): planner_search:=lattice (default) | hybrid
-       planner:=diffusion  (a trial: our lattice stays behind it)
 ```
 
 ### Each planner, in plain words
@@ -461,7 +460,6 @@ Hybrid-A*, ported. The lattice is the default since 1 Nov (`docs/trials.md`,
 |---|---|---|
 | `planner_search:=lattice` (default) | joins short car moves from a ready-made list, our **primitives** (below) | **yes** |
 | `planner_search:=hybrid` | searches with real car moves: straight, full left, full right; Reeds-Shepp curves to finish | **yes** |
-| `planner:=diffusion` | a model draws the path, a guard checks it, the lattice's path if it fails ([Trials](history/trials-log.md#diffusion-7-8-nov-the-u-turn-the-orin-the-car)); on the car only behind `diffusion_trial:=true`, 0.5 m/s | **yes** (the guard checks) |
 
 Nav2 also had three planners that ignore the turning circle (Smac 2D, NavFn, Theta*).
 We tried them in Gazebo (29-30 Oct) and the car refused them; they went with Nav2 on
@@ -473,7 +471,6 @@ We tried them in Gazebo (29-30 Oct) and the car refused them; they went with Nav
 |---|---|---|
 | hybrid | paths the car can drive; reverses when allowed | slower; replans may pick a new route |
 | lattice | paths the car can drive; moves made for our car; fastest round the lot with reversing on (30 Oct) | only as good as its primitives |
-| diffusion | fast once trained; learns from the lattice's paths | needs a GPU or a good CPU; the guard refuses some turns |
 
 ### The lattice's primitives
 

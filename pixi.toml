@@ -76,7 +76,7 @@ bench-check = { cmd = "tools/ros.sh --local python3 tools/bench_check.py", descr
 sim-check = { cmd = "tools/ros.sh --local python3 tools/sim_check.py", description = "Start Ravensim's road world headless (no GPU: tools/software_gl.sh in front, the cameras in lockstep) and test the car's whole graph in it: contract, sensors, a drive (2 min); --perception (with -e ml), --obstacle, --lidar-obstacle, --plan-around, --ghost, --faults, --lane, --stop-point, --behaviour add more; --voxels: the costmap on the lidar's cubes" }
 link-check = { cmd = "tools/ros.sh python3 tools/link_check.py", description = "Did the Motor Pi's frames reach the ESP32? PASS, FAIL or NOT TESTED from a bag (tools/record.sh) and the ESP32's status lines: pixi run link-check <bag> --esp32 <file> (or --live SECONDS). Only reads (docs/hardware-debug.md)" }
 doctor = { cmd = "tools/ros.sh python3 tools/doctor.py", description = "Can this computer join the car's ROS network? Says what to fix" }
-measure = { cmd = "tools/measure.sh", description = "Measure how well it works: pixi run measure controllers (the path followers in Ravensim), timing (are messages on time?), stream (the camera stream end to end), atob <bags> (score A-to-B runs), lane (a long lane drive, scored), bandwidth (every topic's MB/s), diffusion (the diffusion planner's time a plan, for the Orin), onnx (every ONNX model on the CPU and Core ML: answers, coverage, ms). Add --help for each one's options" }
+measure = { cmd = "tools/measure.sh", description = "Measure how well it works: pixi run measure controllers (the path followers in Ravensim), timing (are messages on time?), stream (the camera stream end to end), atob <bags> (score A-to-B runs), lane (a long lane drive, scored), bandwidth (every topic's MB/s), onnx (every ONNX model on the CPU and Core ML: answers, coverage, ms). Add --help for each one's options" }
 campus = { cmd = "python3 tools/campus_world.py", description = "Carleton for Ravensim, our costmap and NDT, from OpenStreetMap (and its RavenTiles), into maps/campus/; then pixi run virtualcar world:=campus. --to-orin [HOST]: copy the world to the Orin's ~/aav/maps/campus/ for the stands model (aav_stands)" }
 twin-world = { cmd = "python3 tools/twin_world.py", description = "A Ravensim world from a labelled map (TODO 253): buildings, trees and poles from labels.yaml, as tall as NDT's points; parked cars and what moved left out: pixi run twin-world <map> [--out maps/twins/<name>], then pixi run virtualcar world:=maps/twins/<name>/twin.sdf (docs/labelling.md)" }
 campus-route = { cmd = "python3 tools/campus_route.py", description = "Directions on the campus, without ROS: campus-route \"Mackenzie Building\" (from P4), --from PLACE or lat,lon, --waypoints, --list (every named place). The road graph street_router uses with router:=campus (docs/routes.md)" }
@@ -95,7 +95,6 @@ car-day-build = { cmd = "tools/car_day_build.sh", description = "Before car day:
 
 # Downloads, and the firmware (docs/rust-firmware.md). flash writes a board: bench only,
 # wheels off the ground.
-diffusion = { cmd = "tools/diffusion.sh", description = "The diffusion planner trial's data and model: pixi run diffusion data (the lattice's paths on random maps, no simulator), train (the model, its guard score, models/diffusion/planner.onnx; needs pixi install --locked -e learn), score, replay (a sim run's recorded plans, offline), export (--fp16)" }
 get = { cmd = "tools/get.sh", description = "Download what git doesn't keep: pixi run get vendor (ROS source, 560 MB), models, mediamtx, places, street-map, carla-osm, routes, or all" }
 pico = { cmd = "tools/pico.sh", description = "Our Rust Pico 2 boards: pixi run pico <spine|wheel|sentinel> <tools|build|flash>. tools: probe-rs (once); build: the .uf2 to drag on; flash: through a debug probe, then its logs" }
 esp = { cmd = "tools/esp32.sh", description = "The Rust firmware for today's ESP32 control board: pixi run esp tools (Espressif's Rust, once), build, flash (on the USB cable, bench only), qemu-tools (QEMU, once), qemu-check (it brakes when the heartbeat stops; docs/esp32-bench.md), first-check [port] (right after a flash: SAFE TO GO ON or STOP; --qemu on the QEMU build), walk [port] (walks the whole first flash, one step at a time, shown and spoken)" }
@@ -335,23 +334,6 @@ map-drive = { cmd = "python3 tools/map_drive.py", description = "A map from a re
 map-area = { cmd = "python3 tools/map_area.py", description = "One area's map from several drives, offline (TODO 259, 260): map-drive each, fitted together by ICP, each drive's rays again on one grid: what one drive hit and another saw through (a parked car) is removed; what only one saw is kept and labelled seen_in; NDT's map, the 2D map, chunks, labels.yaml and one report.md in maps/<area>/: pixi run map-area <area> <drive> <drive> <drive> (docs/maps-from-drives.md)" }
 map-edit = { cmd = "cargo run --release -q --manifest-path ros/hud/aav_dev_window/Cargo.toml --bin map_edit --", description = "The map editor (Bevy, no ROS; TODO 251): a map-drive folder over the street map, to line up, box-delete (parked cars), label and approve; saves a new folder, never over the old: pixi run map-edit bags/<drive>/map; or a tiles folder with its lanes, stop lines and objects: pixi run map-edit maps/campus/chunks (docs/map-editor.md, docs/map-tiles.md)" }
 
-# The diffusion planner's training and its model (aav_diffusion_planner, a trial:
-# docs/designs/2026-11-02_diffusion-planner.md): PyTorch (BSD-3) to train, ONNX (Apache-2.0)
-# to export, ONNX Runtime (MIT) to run the model. Its own small environment, no ROS, like
-# slam: the default one isn't re-solved. The planner node runs .pixi/envs/learn/bin/python
-# as a child program (the model worker) through a pipe: pixi install --locked -e learn.
-[feature.learn]
-platforms = ["linux-64", "linux-aarch64", "mac"]
-
-[feature.learn.dependencies]
-python = ">=3.12,<3.13"
-numpy = ">=2,<3"
-pytorch = ">=2.13,<3"
-onnx = ">=1.23,<2"
-onnxscript = ">=0.7,<1"
-onnxruntime = ">=1.31,<2"
-pyyaml = ">=6.0.3,<7"
-
 # GStreamer, for the camera stream's decoder on a Mac or a Linux PC (aav_camera_stream,
 # decoders.py): rtspsrc (-good), h264parse and, on a Mac, vtdec, VideoToolbox's hardware
 # decoder (-bad), avdec_h264 (gst-libav). Its own small environment, no ROS, so adding it
@@ -408,7 +390,6 @@ llm = { features = ["llm", "mcp"] }
 firmware = { features = ["firmware"], no-default-feature = true }
 routes = { features = ["routes"], no-default-feature = true }
 slam = { features = ["slam"], no-default-feature = true }
-learn = { features = ["learn"], no-default-feature = true }
 gst = { features = ["gst"], no-default-feature = true }
 calib = { features = ["calib"], no-default-feature = true }
 rerun = { features = ["rerun"], no-default-feature = true }

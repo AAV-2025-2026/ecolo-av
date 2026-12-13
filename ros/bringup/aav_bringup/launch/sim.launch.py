@@ -129,14 +129,7 @@ bench's argument names:
   sim_speed:=3        a higher top speed (m/s, up to 5), for ego and the follower, simulators only:
                       the car's 1.0 m/s cap (ego.yaml, nav2.yaml) is for its first drives.
                       ego refuses it outside a simulator
-  planner:=diffusion  a model draws the path, a guard checks it, our planner's path when it
-                      fails (aav_diffusion_planner, a trial: pixi install --locked -e
-                      learn, pixi run diffusion train first); diffusion_model:=<.onnx>
-                      another model; diffusion_record:=<folder> each plan's inputs, to
-                      replay offline; diffusion_smoothing:=average the 2 Nov smoothing;
-                      diffusion_impl:=rust the model from Rust (aav_diffusion_rs), with
-                      diffusion_provider:=auto (Core ML on a Mac; docs/onnx.md).
-                      own (the default): our planner (aav_planner: Nav2's lattice in
+  planner:=own        (the default) our planner (aav_planner: Nav2's lattice in
                       Rust; docs/own-planner.md). Nav2's planners went on 17 Nov.
                       lattice_headings:=32: the lattice's trial file, 32 headings
                       plan_smoothing:=strong: the planner's smoother pulls harder, so a
@@ -989,12 +982,6 @@ def launch_setup(context):
                                if arg('things_background_chunks') else '',
                                things_names=arg('things_names'),
                                planner_search=arg('planner_search'),
-                               diffusion_model=arg('diffusion_model'),
-                               diffusion_record=arg('diffusion_record'),
-                               diffusion_smoothing=arg('diffusion_smoothing'),
-                               diffusion_impl=vehicle.check_diffusion_impl(
-                                   arg('diffusion_impl')),
-                               diffusion_provider=arg('diffusion_provider'),
                                amcl=amcl, amcl_x=start_x, amcl_y=start_y,
                                amcl_impl=vehicle.check_amcl_impl(arg('amcl_impl')),
                                amcl_yaw=start_yaw,
@@ -1540,28 +1527,9 @@ def generate_launch_description():
                                           "Empty: the stack's choice"),
         DeclareLaunchArgument('planner', default_value=stacks.CHOSEN,
                               description=', '.join(vehicle.PLANNERS) + ': the planner. '
-                                          "own (ours) keeps to the car's turning radius; "
-                                          'diffusion is a trial (docs/own-planner.md). '
+                                          "own (ours) keeps to the car's turning radius "
+                                          '(docs/own-planner.md). '
                                           "Empty: the stack's choice"),
-        DeclareLaunchArgument('diffusion_model', default_value='',
-                              description='with planner:=diffusion: the model (.onnx); '
-                                          'empty: models/diffusion/planner.onnx. A file '
-                                          "that is not there: every plan the lattice's "
-                                          '(the fallback test)'),
-        DeclareLaunchArgument('diffusion_smoothing', default_value='gear',
-                              description="with planner:=diffusion: gear (each gear's run "
-                                          'smoothed on its own) or average (2 Nov)'),
-        DeclareLaunchArgument('diffusion_record', default_value='',
-                              description="with planner:=diffusion: a folder for each plan's "
-                                          'inputs, to replay offline (training/replay.py)'),
-        DeclareLaunchArgument('diffusion_impl', default_value=vehicle.DEFAULT_DIFFUSION_IMPL,
-                              description="with planner:=diffusion: the model's worker: "
-                                          'python (worker.py) or rust (aav_diffusion_rs, '
-                                          'ONNX Runtime from Rust; docs/onnx.md)'),
-        DeclareLaunchArgument('diffusion_provider', default_value='CPUExecutionProvider',
-                              description="with planner:=diffusion: ONNX Runtime's engine "
-                                          '(CPUExecutionProvider, CoreMLExecutionProvider...; '
-                                          'the Rust worker also auto, coreml, tensorrt)'),
         DeclareLaunchArgument('mppi_lag_batch', default_value=stacks.CHOSEN,
                               description='with tracker:=mppi_lag: its samples a tick '
                                           '(TODO 152): 1000 (steer:=mppi_lag_1k); '

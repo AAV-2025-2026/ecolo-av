@@ -984,7 +984,7 @@ def test_the_watchdog_watches_only_our_nodes_that_run():
                          things=False)
     assert 'node_planner' in ours and 'node_mppi_lag' in ours
     assert 'node_things' not in ours
-    trial = SIM.our_nodes(nav=True, costmap='own', planner='diffusion', tracker='mpc_lag_rs',
+    trial = SIM.our_nodes(nav=True, costmap='own', planner='', tracker='mpc_lag_rs',
                           navigator='own', smoother='own', behaviour=False, cubes=False,
                           things=False)
     assert 'node_planner' not in trial and 'node_mppi_lag' not in trial
@@ -1076,16 +1076,6 @@ def test_ours_runs_the_things_so_the_behaviour_can_hold_for_what_moves():
         'things'] == 'false'
     # The empty world has no lidar: the stack's things are off there, not an error.
     assert included(started(SIM))['navigation.launch.py']['things'] == 'false'
-
-
-def test_diffusion_impl_picks_the_rust_worker_or_says_what_to_pick():
-    # diffusion_impl:=rust: aav_diffusion_rs's worker under the same node (TODO 243).
-    sent = included(started(SIM, world='test_lot', planner='diffusion', diffusion_impl='Rust',
-                            diffusion_provider='auto'))
-    nav = sent['navigation.launch.py']
-    assert (nav['diffusion_impl'], nav['diffusion_provider']) == ('rust', 'auto')
-    with pytest.raises(ValueError, match='diffusion_impl:=cpp: pick one of python, rust'):
-        started(SIM, world='test_lot', planner='diffusion', diffusion_impl='cpp')
 
 
 # rc_pad:=true (23 Nov): a PS4 gamepad as the FS-i6X, through the spine's own RC rules.

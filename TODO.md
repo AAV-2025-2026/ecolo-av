@@ -29,7 +29,7 @@ data-driven MPC stays in the repo, off and undocumented; EGM for the two designs
 | 0.3 | About 20 snapshots to `docs/history/`; about 8 pages merged; stub pages where many links point in | ✅ 3 Dec: 27 pages moved, getting-started and run merged into first-day; trials and algorithms-2026-12-01 into [the league](docs/league.md) (trials.md a short pointer page, algorithms-2026-12-01 to history) |
 | 0.4 | `docs/try-the-car.md` for Arsh: the virtual car, the bench, then the real car, with the debugging screens | ✅ 2 Dec |
 | 0.5 | Stale pages fixed: Nav2 and Gazebo wording, status's "Next", decisions | ✅ 3 Dec: status, decisions, two designs, howto-driver; learn-nav2 renamed learn-navigation; own-costmap, own-planner, own-navigator, own-smoother, mppi-lag, simulation, own-simulator, vehicle-model, safety-case, bandwidth and controllers say what runs today; their Nav2 and Gazebo comparisons to `docs/history/*-log.md` |
-| 0.6 | The longest pages cut down, their headings kept | 🔧 hud, actuator-tests, proving-it, own-planner; 3 Dec: testing-plan 662 → 441 lines, how-self-driving-works 1356 → 1055, car-day 1143 → 989 (the diffusion trial to trials.md, dated records to the car-day log). Left: car-day and how-self-driving-works are short of a third; what remains is commands, safety steps and the lessons themselves |
+| 0.6 | The longest pages cut down, their headings kept | 🔧 hud, actuator-tests, proving-it, own-planner; 3 Dec: testing-plan 662 → 441 lines, how-self-driving-works 1356 → 1055, car-day 1143 → 989 (dated records to the car-day log). Left: car-day and how-self-driving-works are short of a third; what remains is commands, safety steps and the lessons themselves |
 | 0.7 | The reading order: 15 core pages first (`tools/build_docs.py`) | ✅ 2 Dec |
 | 0.8 | A link check in `tools/tests` | ✅ 2 Dec: `tools/tests/test_doc_links.py` |
 | 0.9 | The flaky `aav_legacy` uplink test (exactly 50 frames) made less strict | ✅ 2 Dec: `>= 45` |
@@ -118,7 +118,7 @@ From [weak points, 30 Nov](docs/history/weak-points-2026-11-30.md#what-to-fix-ne
 | 163 | The sim car against its command: the backing legs end 1 m off | 🔧 |
 | 318 | The heading at set-off: hold `ekf_global`'s yaw until the car has moved 2-3 m, then score the campus starts | ⬜ |
 | 320 | The global costmap is 82 MB/s on the campus: send it once, then updates (or `ours_all_chunks`) | ⬜ |
-| 321 | Frozen-wheel lock takes 9.4 s; Hybrid-A* 2.2 m off on the campus; diffusion inside full lock; idle `run_info` and `scripted_driver` | ⬜ |
+| 321 | Frozen-wheel lock takes 9.4 s; Hybrid-A* 2.2 m off on the campus; idle `run_info` and `scripted_driver` | ⬜ |
 | 306 | Ravensim: the car stays stuck after a hit, even in reverse (`sim-core` `step`) | ⬜ |
 | 307 | Both EKFs' diagnostics say ERROR "No events recorded" while they publish | ⬜ |
 | 274 | Ravensim's cameras have no noise, so the watchdog says FROZEN on jacks | ⬜ |
@@ -190,7 +190,7 @@ The one MPC and the trajectory are Phases 2-3 above. Folded into them: 213, 284,
 | 217 | A tracker with a motion model per kind: removed 13 Dec (no gain over `on`; tag `save/things-per-kind-2026-12-13`) | ✅ |
 | 215 | Patchwork++ ground for kerbs: removed 13 Dec (swayed more than `kerbs:=on`; tag `save/patchwork-2026-12-13`) | ✅ |
 | 262b | The learned lane finder: driven and scored; the car's pictures; neighbour lines wrong | 🟡 |
-| 243 | Our models from Rust on the Orin (TensorRT); diffusion on the campus (also D3, T8.3) | 🟡 |
+| 243 | Our models from Rust on the Orin (TensorRT) (also D3, T8.3) | 🟡 |
 | 264 | The camera's lanes where they miss lines | 🟡 |
 | — | Lidar clustering beyond a height band (T8.4); 200 labelled frames from the car (T8.1) | ⬜ |
 

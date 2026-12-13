@@ -54,7 +54,7 @@ slot (the digital twin, step 2), so it can also start alone.
 | `reversing` | false | true: Reeds-Shepp paths, reverse to `-max_reverse_speed`, the navigator backs up far enough for the lidar to see what held the car (`vehicle.backup_distance`: 4.86 m on today's car, TODO 319) |
 | `max_speed` | empty (1.0 m/s) | the follower's top speed (`sim.launch.py sim_speed:=`) |
 | `controller` | `mppi` | the only one: nav2.yaml's MPPI block, which `mppi_lag` reads |
-| `planner` | `own` | `own`: our planner (`aav_planner`: Nav2's State Lattice in Rust, `config/lattice_ackermann.json`; refused if it no longer fits `vehicle.yaml` or the map's cells); `diffusion`: the model draws, the guard checks, ours behind it (a trial; the car only with `diffusion_trial`). `docs/own-planner.md` |
+| `planner` | `own` | `own`: our planner (`aav_planner`: Nav2's State Lattice in Rust, `config/lattice_ackermann.json`; refused if it no longer fits `vehicle.yaml` or the map's cells). `docs/own-planner.md` |
 | `lattice_headings` | 16 | 16 headings (`config/lattice_ackermann.json`) or 32, a trial (`config/lattice_ackermann_32.json`) |
 | `planner_search` | `lattice` | `hybrid`, a challenger: our planner runs Nav2's Hybrid-A* ported instead of the State Lattice, on `nav2.yaml`'s `GridBased` block (Reeds-Shepp with `reversing:=true`, else Dubins; `docs/own-planner.md`) |
 | `plan_around` | true | false: the planner sees only the map, so the car stops (stop tests) |
@@ -99,7 +99,6 @@ Nodes started (all ours):
 | `stop_zone` (`aav_stop_zone`) | `/control/cmd_vel_smoothed` -> `/drivers/nav/cmd_vel`; `/safety/stop_zone/state`, `status`, `box` |
 | `stop_hold` (`aav_safety_rs`) | with the stop zone: holds its stops 1 s (`/safety/stop_hold/lock`) |
 | `behaviour` (`aav_behaviour_rs`) | with `behaviour:=true`: the road ahead, the speed cap |
-| `diffusion_planner` | with `planner:=diffusion` |
 | `lidar_scan` (`aav_lidar_rs`), `ghost_obstacle` | with `lidar:=true`, `ghost:=true` |
 | `things` (`aav_things_rs`) | with `lidar:=true things:=true` |
 | `voxels` (`aav_voxels`, or `aav_voxels_rs` with `voxels_impl:=rust`) | with `voxels:=true` or `screen_cubes:=true`; `aav_voxels_rs` with `kerbs:=true` |

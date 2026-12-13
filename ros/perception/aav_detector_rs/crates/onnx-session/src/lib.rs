@@ -1,5 +1,5 @@
 //! Our ONNX models on ONNX Runtime, in plain Rust (no ROS): one session builder for every
-//! model (the detector, the diffusion planner), so each picks its hardware the same way.
+//! model (the detector, and any after it), so each picks its hardware the same way.
 //!
 //! | Part | What |
 //! |---|---|

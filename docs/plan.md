@@ -60,7 +60,7 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 | Position | two EKFs and navsat_transform: within 0.15 m of Gazebo's truth; replay within 0.03 m | `ros/localization` |
 | Drivers | joystick, keyboard, scripted, replay, GPS A to B, navigation, plain English (local model), street routes | `ros/drivers` |
 | Navigation | ours in Rust (Nav2 until 17 Nov): the State Lattice planner (Hybrid-A* too), **MPPI with lag**, our costmap, navigator, smoother and stop zone; ghost obstacles | `ros/drivers/aav_navigation` |
-| Challengers | trial followers; a diffusion planner; a behaviour planner | `ros/drivers`, [Switches](switches.md) |
+| Challengers | trial followers; trial planners; a behaviour planner | `ros/drivers`, [Switches](switches.md) |
 | Safety | a sensor watchdog (14 faults, the HUD's heartbeat among them, stop the car in the simulator; frozen wheels 25 of 25 since 24 Oct); the stop zone; the spine's timeout (not flashed) | `ros/safety`, `firmware/spine` |
 | Screens | the raylib HUD and the map window, full screen at boot (ready to install) | `ros/hud` |
 | Perception | RF-DETR Nano by default, YOLO with `detector:=yolo` (Core ML on a Mac; a TensorRT engine for the Orin); the camera streams (`aav_camera_stream`); radar clustering; a lidar layer | `ros/perception`, [newer models](model-comparison.md) |

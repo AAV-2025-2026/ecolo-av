@@ -87,7 +87,7 @@ def test_no_level_has_a_nav2_option_left():
             assert option.get('navigator', 'own') == 'own', name
             assert option.get('smoother', 'own') == 'own', name
             assert option.get('tracker', 'mppi_lag') != 'none', name
-            assert option.get('planner', 'own') in ('own', 'diffusion'), name
+            assert option.get('planner', 'own') == 'own', name
     best = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS)
     assert (best['costmap'], best['navigator'], best['planner'], best['tracker'],
             best['smoother']) == ('own', 'own', 'own', 'mppi_lag', 'own')

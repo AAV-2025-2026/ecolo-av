@@ -6,8 +6,6 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
       [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
-      [diffusion_model:=] [diffusion_provider:=CPUExecutionProvider] [diffusion_record:=]
-      [diffusion_python:=] [diffusion_smoothing:=gear] [diffusion_impl:=python]
       [plan_around:=true] [behaviour:=false] [behaviour_impl:=rust] [things:=false]
       [trajectory:=true] [reference:=trajectory]
       [replan_hz:=1.0] [replan_from:=path] [goal_snap:=off] [tracker:=mppi_lag]
@@ -66,10 +64,6 @@ tuned with (vehicle.nav2_tuned writes the car into a temporary copy; vehicle.rew
 values Nav2's RewrittenYaml once wrote).
 
 Switches:
-  planner:=diffusion      (aav_diffusion_planner, a trial) a model draws 16 paths, a guard
-                          checks them, our planner's path when none passes or it is late.
-                          It serves compute_path_to_pose; the navigator calls it.
-                          car.launch.py refuses it unless diffusion_trial:=true
   planner_search:=hybrid  our planner runs Nav2's Hybrid-A* ported instead of the lattice,
                           on nav2.yaml's GridBased block (Reeds-Shepp with reversing:=true)
   lattice_headings:=32, plan_smoothing:=strong
@@ -268,23 +262,6 @@ FOLLOWER_ARGUMENTS = ('tracker', 'reversing', 'max_speed', 'speed_loop', 'map_co
                       'mpc_lag_corridor', 'car_command', 'reference', 'trajectory',
                       'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'ghost',
                       'use_sim_time')
-# With planner:=diffusion, our planner's own /plan (the fallback's path) goes here.
-DIFFUSION_LATTICE_PLAN = '/drivers/nav/diffusion/lattice_plan'
-
-
-def diffusion_params(nav2, v, reversing):
-    """Return the guard's numbers for diffusion_planner: the outline, turns, the goal."""
-    costmap = nav2['global_costmap']['global_costmap']['ros__parameters']
-    pad = float(costmap.get('footprint_padding', 0.0))
-    outline = [[x + (pad if x > 0 else -pad), y + (pad if y > 0 else -pad)]
-               for x, y in vehicle.footprint_points(v)]
-    server = nav2['controller_server']['ros__parameters']
-    goal = server[server['goal_checker_plugins'][0]]
-    return {'footprint': vehicle.polygon(outline), 'reversing': reversing,
-            # The teachers' own smoothed paths dip just under full lock (the design).
-            'min_radius': 0.95 * vehicle.min_turning_radius(v),
-            'goal_xy': float(goal['xy_goal_tolerance']),
-            'goal_yaw': float(goal['yaw_goal_tolerance'])}
 
 
 def nodes(context):
@@ -372,9 +349,6 @@ def nodes(context):
         LaunchConfiguration('car_command').perform(context), tracker)
     smoothed_car = '/control/car_cmd_smoothed' if stop_zone else '/drivers/nav/car_cmd'
     car_topic = {'car_topic': '/drivers/nav/follower/car_cmd' if car_command else ''}
-    # planner:=diffusion: its node answers compute_path_to_pose and publishes /plan; our
-    # planner plans beside it, its fallback.
-    diffusion = planner == 'diffusion'
     # lane_costs:=<lanes.yaml>: the lanes layer in our global costmap (TODO 148).
     lane_costs = LaunchConfiguration('lane_costs').perform(context).strip()
     # lane_source:=camera|both: its lanes from the lane finder's lines too (TODO 264).
@@ -548,11 +522,9 @@ def nodes(context):
                      'costmap_latched': str(latched).lower(),
                      # IsPathValid, as planner_server served it.
                      'is_path_valid_service': '/is_path_valid',
-                     'use_sim_time': use_sim_time}],
-        # With the diffusion planner, /plan is the model's: ours, its fallback, on its own.
-        remappings=([('/plan', DIFFUSION_LATTICE_PLAN)] if planner == 'diffusion' else [])))
+                     'use_sim_time': use_sim_time}]))
     # aav_navigator (Rust): the behaviour trees' logic and waypoint_follower's, under their
-    # action names, calling our planner (or the diffusion planner), follower and costmaps.
+    # action names, calling our planner, follower and costmaps.
     navsat = (FindPackageShare('aav_localization').perform(context) +
               '/config/navsat.yaml')
     replan_hz = float(LaunchConfiguration('replan_hz').perform(context) or vehicle.REPLAN_HZ)
@@ -565,8 +537,7 @@ def nodes(context):
                 v, reversing, replan_hz=replan_hz, replan_from=replan_from,
                 lidar_xyz=cfg['sensors']['lidar_link']['xyz'],
                 stops_short=vehicle.follower_stops_short(tuned))),
-            'planner_action': ('/compute_path_to_pose' if diffusion
-                               else vehicle.OWN_PLANNER_ACTION),
+            'planner_action': vehicle.OWN_PLANNER_ACTION,
             'planner_through_action': vehicle.OWN_PLANNER_THROUGH_ACTION,
             'follow_action': '/follow_path',
             'clear_local': '/drivers/nav/costmap/clear_entirely_local',
@@ -599,23 +570,6 @@ def nodes(context):
         actions.append(IncludeLaunchDescription(
             f'{share}/launch/part_follower.launch.py',
             launch_arguments=follower_arguments.items()))
-    if diffusion:
-        # Not a lifecycle node: it serves from the start, and falls back to our planner
-        # until the model answers. The guard's numbers from the car and the tuned file.
-        actions.append(Node(
-            package='aav_diffusion_planner', executable='diffusion_planner',
-            name='diffusion_planner', output='screen',
-            parameters=[diffusion_params(nav2, v, reversing), {
-                'model': LaunchConfiguration('diffusion_model').perform(context),
-                'provider': LaunchConfiguration('diffusion_provider').perform(context),
-                'record': LaunchConfiguration('diffusion_record').perform(context),
-                'learn_python': LaunchConfiguration('diffusion_python').perform(context),
-                'worker': vehicle.check_diffusion_impl(
-                    LaunchConfiguration('diffusion_impl').perform(context)),
-                'smoothing': LaunchConfiguration('diffusion_smoothing').perform(context),
-                'use_sim_time': use_sim_time}],
-            # It reads our global costmap's grid (/drivers/nav/costmap/global) itself.
-            remappings=[('compute_path_to_pose_lattice', vehicle.OWN_PLANNER_ACTION)]))
     if amcl:
         # AMCL, scored only (a pose trial; tf_broadcast false). Ours (aav_amcl_rs):
         # stock's parameters, topics and frames, a plain node. Stock nav2_amcl, the last of
@@ -740,30 +694,8 @@ def generate_launch_description():
                                           "followers read (Nav2's controllers went, 17 Nov)"),
         DeclareLaunchArgument('planner', default_value=vehicle.DEFAULT_PLANNER,
                               description=', '.join(vehicle.PLANNERS) + ': own '
-                                          '(aav_planner, the lattice or Hybrid-A* in Rust), '
-                                          'or diffusion (a trial, ours behind it). '
+                                          '(aav_planner, the lattice or Hybrid-A* in Rust). '
                                           'docs/own-planner.md'),
-        DeclareLaunchArgument('diffusion_model', default_value='',
-                              description='with planner:=diffusion: the model (.onnx); '
-                                          'empty: models/diffusion/planner.onnx'),
-        DeclareLaunchArgument('diffusion_provider', default_value='CPUExecutionProvider',
-                              description="with planner:=diffusion: ONNX Runtime's engine "
-                                          '(CPUExecutionProvider, CoreMLExecutionProvider, '
-                                          'CUDAExecutionProvider, TensorrtExecutionProvider)'),
-        DeclareLaunchArgument('diffusion_smoothing', default_value='gear',
-                              description="with planner:=diffusion: gear (each gear's run "
-                                          'smoothed on its own) or average (2 Nov)'),
-        DeclareLaunchArgument('diffusion_impl', default_value=vehicle.DEFAULT_DIFFUSION_IMPL,
-                              description="with planner:=diffusion: the model's worker: "
-                                          'python (worker.py) or rust (aav_diffusion_rs, '
-                                          'ONNX Runtime from Rust; docs/onnx.md)'),
-        DeclareLaunchArgument('diffusion_python', default_value='',
-                              description="with planner:=diffusion: the model worker's "
-                                          "Python (empty: Pixi's learn environment)"),
-        DeclareLaunchArgument('diffusion_record', default_value='',
-                              description="with planner:=diffusion: a folder for each plan's "
-                                          'inputs, to replay offline (training/replay.py); '
-                                          'empty: none'),
         DeclareLaunchArgument('lattice_headings',
                               default_value=str(vehicle.LATTICE_HEADINGS[0]),
                               description='with planner:=own: 16 headings (the default '

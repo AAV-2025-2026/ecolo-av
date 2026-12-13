@@ -828,15 +828,13 @@ def test_planners_ours_by_default_and_on_the_car():
     assert vehicle.default_planner(reversing=True) == 'own'
     assert vehicle.default_planner(reversing=False) == 'own'
     assert vehicle.CAR_PLANNERS == ('own',)
-    assert set(vehicle.CAR_PLANNERS) < set(vehicle.PLANNERS)
+    assert set(vehicle.CAR_PLANNERS) == set(vehicle.PLANNERS)
     assert set(vehicle.PLANNERS) <= set(vehicle.PLANNER_BLOCKS)
     assert vehicle.check_planner(' Own ') == 'own'
     assert vehicle.check_planner('own', real=True) == 'own'
-    for gone in ('lattice', 'hybrid', 'smac2d', 'navfn', 'theta_star'):
+    for gone in ('lattice', 'hybrid', 'smac2d', 'navfn', 'theta_star', 'diffusion'):
         with pytest.raises(ValueError, match='pick one of'):
             vehicle.check_planner(gone)
-    with pytest.raises(ValueError, match='a trial'):
-        vehicle.check_planner('diffusion', real=True)
 
 
 def test_every_planner_has_its_block_in_nav2_yaml():
@@ -859,18 +857,6 @@ def test_nav2_tuned_puts_the_planner_under_gridbased(planner):
     assert (SEARCH_MODEL in vehicle.nav2_rewrites(v, planner=planner)) == (planner == 'hybrid')
     # nav2.yaml itself is left as it was.
     assert 'Lattice' in nav2['planner_server']['ros__parameters']
-
-
-def test_the_diffusion_trial_stands_on_the_lattice():
-    # planner:=diffusion: our planner runs the lattice beside it, the fallback.
-    assert vehicle.server_planner('diffusion') == 'lattice'
-    assert 'diffusion' not in vehicle.CAR_PLANNERS
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    v = vehicle.load(CONFIG)['vehicle']
-    grid = vehicle.nav2_tuned(nav2, v, reversing=True, planner='diffusion',
-                              lattice_file='/x/l.json')['planner_server'][
-                                  'ros__parameters']['GridBased']
-    assert grid['plugin'].endswith('SmacPlannerLattice') and grid['allow_reverse_expansion']
 
 
 def test_our_planner_reads_the_lattice_block_the_car_and_the_inflation():
@@ -976,24 +962,6 @@ def test_mppi_keeps_enough_path_for_its_futures_at_a_higher_speed():
     ahead = follow['time_steps'] * follow['model_dt'] * follow['vx_max']
     assert follow['vx_max'] == 2.5
     assert follow['prune_distance'] > ahead
-
-
-def test_the_diffusion_car_trial_needs_its_switch_and_a_low_speed():
-    # Refused on the car without the switch; with it, the diffusion planner and only it.
-    with pytest.raises(ValueError, match='diffusion_trial'):
-        vehicle.check_planner('diffusion', real=True)
-    assert vehicle.check_planner('diffusion', real=True, trial=True) == 'diffusion'
-    with pytest.raises(ValueError, match='planner:=diffusion only'):
-        vehicle.check_planner('own', real=True, trial=True)
-    assert vehicle.check_planner('diffusion') == 'diffusion'        # sim and bench, as before
-    # The speed: walking pace, the reverse limit, below ego's own cap.
-    v = vehicle.load(CONFIG)['vehicle']
-    assert vehicle.DIFFUSION_TRIAL_SPEED <= float(v['max_reverse_speed'])
-    assert vehicle.diffusion_trial_speed('') == vehicle.DIFFUSION_TRIAL_SPEED
-    assert vehicle.diffusion_trial_speed(' 0.3 ') == 0.3
-    for bad in ('0.51', '1.0', '0', '-1', 'fast'):
-        with pytest.raises(ValueError, match='max_speed'):
-            vehicle.diffusion_trial_speed(bad)
 
 
 def test_lidar_memory_sets_the_local_lidar_sources_only():

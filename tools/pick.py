@@ -42,14 +42,11 @@ FOLLOWERS = [
      ['tracker:=mpc_lag_rs']),
 ]
 
-# Who draws the route (planner:=): ours (Nav2's planners went on 17 Nov), or the diffusion
-# trial.
+# Who draws the route (planner:=): ours (Nav2's planners went on 17 Nov).
 PLANNERS = [
     ('own', "our own planner: Nav2's lattice in Rust (default)", ['planner:=own']),
     ('own_hybrid', 'our planner running Hybrid-A* (a challenger)',
      ['planner:=own', 'planner_search:=hybrid']),
-    ('diffusion', 'a model draws it, a guard checks it, the lattice if it fails (a trial)',
-     ['planner:=diffusion']),
 ]
 
 # Where-am-I finders that run beside the EKF and are scored (they never steer yet); with

@@ -56,7 +56,6 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | DBC | a text file that lists every CAN frame and signal | `firmware/can/aav.dbc` |
 | DDS | the network layer under ROS 2 that finds nodes and carries messages | `ROS_DOMAIN_ID` |
 | deadman | a button you must hold to drive; let go and the car stops | the joystick's trigger |
-| diffusion planner | a trial planner (`planner:=diffusion`): a small model draws paths, a guard checks them, and the lattice's path is used when none passes | `ros/drivers/aav_diffusion_planner`, [Trials](trials.md) |
 | DIN rail | a metal rail that boxes clip onto | the Pis at the windscreen |
 | driver (ROS) | anything that proposes a command: joystick, keyboard, navigation... | `/drivers/<name>/cmd_vel` |
 | driver (device) | the code that talks to one piece of hardware | `ros/sources/` |

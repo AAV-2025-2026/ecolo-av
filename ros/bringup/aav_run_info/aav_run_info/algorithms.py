@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 # Nav2's planners and controllers went on 17 Nov (TODO 184): ours only.
 PLANNERS = {
-    'diffusion': 'diffusion model, our lattice as fallback (trial)',
     'own': 'ours in Rust (aav_planner: the lattice, or Hybrid-A* with planner_search:=hybrid)',
 }
 CONTROLLERS = {

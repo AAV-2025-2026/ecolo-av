@@ -115,7 +115,7 @@ for m in models/*; do
   esac
   [[ -e "$m" ]] || continue
   mkdir -p "$OUT/models"
-  # A trial's folder (diffusion): its models, not what trained them (4 GB on 10 Dec).
+  # A model's folder: its models, not the data that trained them (4 GB on 10 Dec).
   tar -cf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
     | tar -xf - -C "$OUT"
   echo "  $m"

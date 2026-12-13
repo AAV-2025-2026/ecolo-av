@@ -792,14 +792,7 @@ impl Default for UiState {
 const ALGORITHMS: [(&str, &[&str]); 5] = [
     (
         "Planner",
-        &[
-            "lattice",
-            "hybrid",
-            "smac2d",
-            "navfn",
-            "theta*",
-            "diffusion",
-        ],
+        &["lattice", "hybrid", "smac2d", "navfn", "theta*"],
     ),
     ("Follower", &["mppi_lag", "mpc_lag_rs"]),
     ("Where am I", &["ekf", "ndt", "amcl", "both", "ndt_ekf"]),

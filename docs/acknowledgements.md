@@ -43,7 +43,7 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | LQR and MPC (textbook control) | - | idea | `aav_track`'s LQR, MPC and MPC with lag; `aav_mpc_lag`, the MPC with lag in Rust |
 | **OSQP**'s ADMM: B. Stellato, G. Banjac, P. Goulart, A. Bemporad, S. Boyd, "OSQP: an operator splitting solver for quadratic programs", Math. Programming Computation, 2020 | Apache-2.0 (the solver; we took the algorithm, not its code) | idea | `aav_track`'s `qp.py` and its Rust port in `aav_mpc_lag` (`qp.rs`, 15 Nov) |
 | **Clarabel** (P. Goulart, Y. Chen; Oxford) | Apache-2.0 | idea, runs | read and weighed for `aav_mpc_lag`'s QP (15 Nov); we kept our ADMM for its warm start and the same answers as the Python (`aav_mpc_lag` README). Runs as a crate for the jerk-limited pass's QP (`aav_planner` `jerk_pass.rs`, TODO 214) |
-| **Flow matching** and the diffusion planner's other ideas | see `aav_diffusion_planner/PROVENANCE.md` | idea | `planner:=diffusion` |
+| **Flow matching** (Lipman et al., ICLR 2023); **Diffusion Policy** (Chi et al., RSS 2023); **Diffuser** (Janner et al., ICML 2022); **Motion Planning Diffusion** (Carvalho et al., IROS 2023) | paper; MIT | idea | the diffusion planner trial (`planner:=diffusion`), no code copied; removed 13 Dec, tag `save/diffusion-2026-12-13` (its `PROVENANCE.md` is there) |
 
 ## Where the car is
 
@@ -98,8 +98,8 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | **libc** crate | MIT OR Apache-2.0 | runs | the Rust camera stream: stopping the decoder's process group (`killpg`) |
 | **serde-saphyr** (bourumir-wyngs on GitHub), 3 | MIT OR Apache-2.0 | runs | every Rust program's YAML: the car files, configs, maps and the camera calibrations. Pure Rust, no `unsafe`; it replaced `serde_yaml_ng` on 11 Dec, whose C-ported parser (`unsafe-libyaml`) is unmaintained |
 | NVIDIA TensorRT; Apple Core ML Tools | NVIDIA licence; BSD-3 | runs | the detector on the Orin and on Macs |
-| **ONNX Runtime** (Microsoft) | MIT | runs | the Rust detector (`aav_detector_rs`), the Rust diffusion worker (`aav_diffusion_rs`), `tools/onnx_check.py` and `onnx_measure.py`; its float16 converter makes the FP16 detector (`export_model.py --fp16`) ([ONNX](onnx.md)) |
-| **`ort`** crate (pyke), 2.0.0-rc.15, and its prebuilt ONNX Runtime | MIT or Apache-2.0 | runs | ONNX Runtime from Rust: `onnx-session`, `detector-core`, `diffusion-core`, `ufld-core` |
+| **ONNX Runtime** (Microsoft) | MIT | runs | the Rust detector (`aav_detector_rs`), the Rust diffusion worker (`aav_diffusion_rs`, removed 13 Dec, tag `save/diffusion-2026-12-13`), `tools/onnx_check.py` and `onnx_measure.py`; its float16 converter makes the FP16 detector (`export_model.py --fp16`) ([ONNX](onnx.md)) |
+| **`ort`** crate (pyke), 2.0.0-rc.15, and its prebuilt ONNX Runtime | MIT or Apache-2.0 | runs | ONNX Runtime from Rust: `onnx-session`, `detector-core`, `ufld-core` (and `diffusion-core` until 13 Dec) |
 | ONNX; onnxscript | Apache-2.0; MIT | runs | exporting RF-DETR to ONNX (`tools/export_model.py --format onnx`) |
 | rfdetr's PostProcess and COCO class list | Apache-2.0 | ported | `detector-core`'s decode and labels, through our `detr.py` |
 | **Ultra-Fast-Lane-Detection v2**: Z. Qin, P. Zhang, X. Li, "Ultra Fast Deep Lane Detection With Hybrid Anchor Driven Ordinal Classification", IEEE TPAMI 2022 (`cfzd/Ultra-Fast-Lane-Detection-v2`) | MIT | idea (our own code from the paper; no code or weights copied) | the learned lane finder (TODO 262b): row anchors, the column as a class with its expected value, the existence branch, the local expectation when decoding (`tools/lane_train.py`, `aav_lane_finder_learned`) |

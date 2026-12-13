@@ -99,7 +99,6 @@ because `pixi.lock` pins them all.
 | `routes` | Valhalla, no ROS | the street router: `pixi run -e routes router` ([Routes](routes.md)) |
 | `gst` | GStreamer, no ROS | the camera stream's fast decoder ([camera pipeline](camera-pipeline.md)) |
 | `calib` | ROS's camera_calibration | `pixi run calibrate-camera` ([camera calibration](camera-calibration.md)) |
-| `kiss`, `learn` | the KISS-ICP and diffusion-planner trials' own packages, no ROS | see `pixi.toml` |
 
 !!! note "Macs only: GNU coreutils"
   On a Mac, macOS's System Integrity Protection deletes `DYLD_LIBRARY_PATH` whenever

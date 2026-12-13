@@ -1,8 +1,8 @@
 //! The planner from its settings: the JSON block `aav_description`'s
 //! `vehicle.planner_params` writes (nav2.yaml's tuned Lattice block, or with
 //! `"search": "hybrid"` its Hybrid-A* block; the car's outline and padding; the global
-//! costmap's inflation). The node's `settings` parameter and `tools/diffusion_data.py`'s
-//! teachers both read it here, so both plan the same way.
+//! costmap's inflation). The node's `settings` parameter is read here, outside ROS, so
+//! the examples and tests plan the same way.
 
 use serde_json::Value;
 
