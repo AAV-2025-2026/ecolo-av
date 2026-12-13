@@ -72,9 +72,9 @@ In the sim the bridge's no-timeout lock is lifted (allow_programs_without_timeou
 programs drive as on a supervised stand: there is no car to run away.
 
 Still one backend: spine_bridge alone reads ego's commands (/control/sim/actuator_cmd,
-from the output mux); bridge:= picks its language, rust (aav_spine_bridge, the default)
-or python (aav_spine). arm:=true (the default) arms the spine 12 s after start-up, as
-the bench does, once the output mux says OPEN (aav_spine_bridge's arm_when_open:
+from the output mux); bridge:= picks its language, rust (aav_spine, the default)
+or python (aav_spine_py). arm:=true (the default) arms the spine 12 s after start-up, as
+the bench does, once the output mux says OPEN (aav_spine's arm_when_open:
 spine_bridge refuses while the safety gate is shut); /spine/arm arms it again after a stop. The
 hardware e-stop and driver faults are the bench's: /vehicle/bench/hw_estop and
 /vehicle/bench/driver_faults.
@@ -129,7 +129,7 @@ import platform
 
 from aav_description import car_file, cars, vehicle
 from aav_sim_models import faults, worlds
-from aav_spine import bridges
+from aav_spine_py import bridges
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
                             OpaqueFunction, SetLaunchConfiguration, TimerAction)
@@ -149,7 +149,7 @@ def flag(context, name):
 
 def spine_in_the_loop(context, v, sim_time):
     """spine_bridge and spine_sim: the car's CAN path, and the spine's own logic."""
-    spine_share = FindPackageShare('aav_spine').perform(context)
+    spine_share = FindPackageShare('aav_spine_py').perform(context)
     actions = [
         Node(package=bridges.package(LaunchConfiguration('bridge').perform(context)),
              executable=bridges.EXECUTABLE, name='spine_bridge', namespace='/',
@@ -193,7 +193,7 @@ def spine_in_the_loop(context, v, sim_time):
 
 def esp32_in_the_loop(context, car, sim_time):
     """legacy_uart_bridge and sim_esp32: today's UART path, and the C++ firmware's logic."""
-    legacy_share = FindPackageShare('aav_legacy').perform(context)
+    legacy_share = FindPackageShare('aav_legacy_py').perform(context)
     config = os.path.join(legacy_share, 'config', 'legacy.yaml')
     with open(config) as f:
         legacy = yaml.safe_load(f)['legacy_uart_bridge']['ros__parameters']
@@ -224,7 +224,7 @@ def esp32_in_the_loop(context, car, sim_time):
         esp32,
         # One dict, legacy.yaml's values first: a parameter file's node-specific values
         # would beat any dict given beside it (launch_ros sends dicts as /**).
-        # legacy_impl:= picks its language: rust (aav_legacy_rs, the default) or python.
+        # legacy_impl:= picks its language: rust (aav_legacy, the default) or python.
         Node(package=vehicle.LEGACY_IMPLS[vehicle.check_legacy_impl(
                  LaunchConfiguration('legacy_impl').perform(context))],
              executable='legacy_uart_bridge', name='legacy_uart_bridge',
@@ -636,7 +636,7 @@ def generate_launch_description():
         DeclareLaunchArgument('arm_when_open_impl',
                               default_value=vehicle.DEFAULT_ARM_WHEN_OPEN_IMPL,
                               description='rust: arm_when_open, which arms the spine '
-                                          "(aav_spine_bridge's; the Python removed 22 Nov)"),
+                                          "(aav_spine's; the Python removed 22 Nov)"),
         DeclareLaunchArgument('arm', default_value='true',
                               description='with spine:=true: arm the spine after 12 s'),
         DeclareLaunchArgument('rc_pad', default_value='false',
@@ -647,10 +647,10 @@ def generate_launch_description():
                                           'high (manual) or low (normal)'),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='with esp32:=true: legacy_uart_bridge in rust '
-                                          '(aav_legacy_rs) or python (aav_legacy)'),
+                                          '(aav_legacy) or python (aav_legacy_py)'),
         DeclareLaunchArgument('bridge', default_value=bridges.DEFAULT,
                               description='with spine:=true: spine_bridge in rust '
-                                          '(aav_spine_bridge) or python (aav_spine)'),
+                                          '(aav_spine) or python (aav_spine_py)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description='the sensors noise seed; the same '
                                           'seed, the same streams'),

@@ -2,7 +2,7 @@
 
 Human drivers: the joystick, its e-stop button, and the keyboard. Stock ROS packages,
 set up by our config files, plus `joy_alive` between the joystick and teleop_twist_joy
-(`aav_joy_alive_rs`, Rust, since 17 Nov; the Python went on 20 Nov):
+(`aav_joy_alive`, Rust, since 17 Nov; the Python went on 20 Nov):
 no code of its own. A person is a driver like any
 other: they publish a velocity command into twist_mux and never talk to the wheels.
 
@@ -31,8 +31,8 @@ Nodes (all in the namespace `/drivers/joy`, so relative topics land there):
 | Node (package) | Reads | Writes |
 |---|---|---|
 | `joy_node` (joy) | the USB joystick | `/drivers/joy/joy` (`sensor_msgs/Joy`), 20 Hz while held |
-| `joy_alive` (`aav_joy_alive_rs`, Rust) | `/drivers/joy/joy` | `/drivers/joy/joy_checked` (each message, or a released copy while stopped); `/drivers/joy/alive` (`std_msgs/String`, 10 Hz: `OK`, `WAITING`, `SILENT`, `FROZEN`, and why) |
-| `teleop_twist_joy_node` (teleop_twist_joy; with `joy_teleop:=ackermann`, ours: `aav_joy_teleop_rs`) | `/drivers/joy/joy_checked` | `/drivers/joy/cmd_vel` (`geometry_msgs/TwistStamped`, `base_link`); ours also `/drivers/joy/car_cmd` (`ackermann_msgs/AckermannDriveStamped`, the same stamp) |
+| `joy_alive` (`aav_joy_alive`, Rust) | `/drivers/joy/joy` | `/drivers/joy/joy_checked` (each message, or a released copy while stopped); `/drivers/joy/alive` (`std_msgs/String`, 10 Hz: `OK`, `WAITING`, `SILENT`, `FROZEN`, and why) |
+| `teleop_twist_joy_node` (teleop_twist_joy; with `joy_teleop:=ackermann`, ours: `aav_joy_teleop`) | `/drivers/joy/joy_checked` | `/drivers/joy/cmd_vel` (`geometry_msgs/TwistStamped`, `base_link`); ours also `/drivers/joy/car_cmd` (`ackermann_msgs/AckermannDriveStamped`, the same stamp) |
 | `joy_teleop` (joy_teleop), if `estop_button` | `/drivers/joy/joy` | `/safety/estop` (`std_msgs/Bool`) true, once per press |
 
 Config files (each names its node `/**/<node>`, so it matches in any namespace):
@@ -67,7 +67,7 @@ twist_mux priorities: joystick 100, keyboard 90 (`aav_command_mux`).
 - The stick sets a turn **rate**, not a steering angle; ego converts it with the bicycle
   model. Full stick at 1.0 m/s is about full lock (`0.35 = 1.0 x tan(0.5) / 1.57`). The
   car can't steer standing still.
-- **`joy_teleop:=ackermann`** (1 Dec, a challenger, off): [`aav_joy_teleop_rs`](../aav_joy_teleop_rs/README.md)
+- **`joy_teleop:=ackermann`** (1 Dec, a challenger, off): [`aav_joy_teleop`](../aav_joy_teleop/README.md)
   in teleop_twist_joy's place, same node name and yaml. The stick is the wheels' angle
   (x `vehicle.yaml`'s `max_steering_angle`), and a car command on `/drivers/joy/car_cmd`
   beside each twist; with ego's `car_command:=true` the wheels turn standing still. The
@@ -94,7 +94,7 @@ the Rust `joy_alive`, once with each `joy_teleop` (with ours, ego's `car_command
 turns the wheels standing still, and each car command has its twist's stamp and speed): a pretend pad on `/drivers/joy/joy`, this launch file
 (`joy_device:=false`), twist_mux and ego. A live hand drives ego; frozen stops it, and it
 stays stopped with the trigger held; released and pressed it drives; silent stops it.
-`joy_alive`'s logic is tested in `aav_safety` and `aav_joy_alive_rs` (the same vectors);
+`joy_alive`'s logic is tested in `aav_safety` and `aav_joy_alive` (the same vectors);
 `pixi run bench-check` plays a live, a frozen and a silent pad through this
 launch file (bench `teleop:=stand_in`) and checks that the car stops.
 `test/test_teleop_launch.py`: `joy_teleop:=` picks the node; ours gets the yaml's values

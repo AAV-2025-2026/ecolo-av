@@ -1,5 +1,5 @@
 # Where a thing will be some seconds on: its constant-velocity Kalman filter run on with no
-# new sightings, so the doubt grows with time. Part of Thing (aav_things_rs's ahead.rs;
+# new sightings, so the doubt grows with time. Part of Thing (aav_things's ahead.rs;
 # rung 7 of the test ladder). The likely place, not the worst case: the behaviour
 # planner's stop for people takes a person's top speed instead (docs/stopping.md).
 

@@ -1,5 +1,5 @@
 # AMCL as a trial (docs/trials.md): a particle filter on the 2D map and the flattened roof
-# lidar. Read by ours (aav_amcl_rs, amcl_impl:=rust, the default since 18 Nov) and by stock
+# lidar. Read by ours (aav_amcl, amcl_impl:=rust, the default since 18 Nov) and by stock
 # nav2_amcl (amcl_impl:=stock) alike: ours takes the same names, and refuses tf_broadcast
 # true and any other motion or laser model. navigation.launch.py amcl:=true starts it
 # (stock with its own lifecycle manager), only beside the lidar (lidar:=true);
@@ -18,7 +18,7 @@ amcl:
     global_frame_id: map
     odom_frame_id: odom
     base_frame_id: base_link          # not Nav2's base_footprint
-    scan_topic: /sensors/lidar/scan   # lidar_scan (aav_lidar_rs), 720 ranges in base_link
+    scan_topic: /sensors/lidar/scan   # lidar_scan (aav_lidar), 720 ranges in base_link
     # map_topic: NOT here. The launch file sets it (amcl_map:= gives AMCL its own map), and
     # under sim.launch.py's global use_sim_time a value here beat the launch file's: the
     # 29 Oct own-map runs read Nav2's 0.25 m /map. Its default, map, is /map.

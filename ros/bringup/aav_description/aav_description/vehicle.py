@@ -612,9 +612,9 @@ def check_smoother(smoother):
 
 
 # Which voxels node cuts the lidar into cubes (voxels:= or screen_cubes:=, voxels_impl:=):
-# rust (aav_voxels_rs, the default since 9 Dec: the same node name, topics and answers as
-# the Python, about 8 times faster) or python (aav_voxels, the fallback). Each one's package.
-VOXELS_IMPLS = {'python': 'aav_voxels', 'rust': 'aav_voxels_rs'}
+# rust (aav_voxels, the default since 9 Dec: the same node name, topics and answers as
+# the Python, about 8 times faster) or python (aav_voxels_py, the fallback). Each one's package.
+VOXELS_IMPLS = {'python': 'aav_voxels_py', 'rust': 'aav_voxels'}
 DEFAULT_VOXELS_IMPL = 'rust'
 
 
@@ -626,11 +626,11 @@ def check_voxels_impl(impl):
     return name
 
 
-# Which lidar_scan flattens the lidar (lidar:=true, lidar_impl:=): rust (aav_lidar_rs, the
+# Which lidar_scan flattens the lidar (lidar:=true, lidar_impl:=): rust (aav_lidar, the
 # default since 17 Nov: the same node name, topics and ranges, 2 % of a core against 5 %).
 # The Python node (aav_lidar's) went on 22 Nov (tag save/python-fallbacks-1); aav_lidar
 # keeps scan.py and ground.py, which other code imports. The switch stays, a hook.
-LIDAR_IMPLS = {'rust': 'aav_lidar_rs'}
+LIDAR_IMPLS = {'rust': 'aav_lidar'}
 DEFAULT_LIDAR_IMPL = 'rust'
 
 
@@ -642,10 +642,10 @@ def check_lidar_impl(impl):
     return name
 
 
-# Which AMCL runs (amcl:=true, amcl_impl:=): rust (aav_amcl_rs, the default since 18 Nov,
+# Which AMCL runs (amcl:=true, amcl_impl:=): rust (aav_amcl, the default since 18 Nov,
 # TODO 231: stock's topics, parameters and frames, a plain node). Stock nav2_amcl, the last
 # of Nav2, went on 20 Nov (TODO 232, tag save/nav2-amcl); the switch stays, a hook.
-AMCL_IMPLS = {'rust': 'aav_amcl_rs'}
+AMCL_IMPLS = {'rust': 'aav_amcl'}
 DEFAULT_AMCL_IMPL = 'rust'
 
 
@@ -657,11 +657,11 @@ def check_amcl_impl(impl):
     return name
 
 
-# Which things node tracks the cubes (things:=true, things_impl:=): rust (aav_things_rs,
+# Which things node tracks the cubes (things:=true, things_impl:=): rust (aav_things,
 # the default since 17 Nov: the same node name, topics, parameters and things, 1.5 % of a
 # core against 7.5 %). The Python went on 20 Nov (tag save/python-things); the switch
 # stays, a challenger's hook.
-THINGS_IMPLS = {'rust': 'aav_things_rs'}
+THINGS_IMPLS = {'rust': 'aav_things'}
 DEFAULT_THINGS_IMPL = 'rust'
 
 
@@ -674,11 +674,11 @@ def check_things_impl(impl):
 
 
 # Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): rust
-# (aav_detector_rs: RF-DETR's ONNX through ONNX Runtime, 8 ms a picture against 14.7,
-# docs/onnx.md) or python (aav_detector: PyTorch, Core ML or TensorRT). The same node name
+# (aav_detector: RF-DETR's ONNX through ONNX Runtime, 8 ms a picture against 14.7,
+# docs/onnx.md) or python (aav_detector_py: PyTorch, Core ML or TensorRT). The same node name
 # and topics. Each one's package. auto, the default: rust where it can run, else python
 # (pick_detector_impl): it isn't built on Linux yet, and it only reads RF-DETR's .onnx.
-DETECTOR_IMPLS = {'python': 'aav_detector', 'rust': 'aav_detector_rs'}
+DETECTOR_IMPLS = {'python': 'aav_detector_py', 'rust': 'aav_detector'}
 DEFAULT_DETECTOR_IMPL = 'auto'
 
 
@@ -695,7 +695,7 @@ def pick_detector_impl(impl, built, has_model, detector='rfdetr', model='', comp
     """
     Return rust or python: what was asked, or for auto whichever can run here.
 
-    built: aav_detector_rs's detector is installed. has_model: its own rf-detr-nano.onnx is
+    built: aav_detector's detector is installed. has_model: its own rf-detr-nano.onnx is
     here. The Rust one reads only RF-DETR, from an .onnx file, off raw pictures.
     """
     impl = check_detector_impl(impl)
@@ -709,11 +709,11 @@ def pick_detector_impl(impl, built, has_model, detector='rfdetr', model='', comp
 
 
 # Which ego runs (ego.launch.py, car.launch.py, sim.launch.py ego_impl:=): rust
-# (aav_ego_rs: ego and look_ahead in one process; the default on the car and in the
+# (aav_ego: ego and look_ahead in one process; the default on the car and in the
 # simulator, Ben, 16 Nov). The Python nodes (aav_ego's two) went on 22 Nov (tag
 # save/python-fallbacks-1); aav_ego keeps the launch file, the config and the maths.
 # The switch stays, a hook.
-EGO_IMPLS = {'rust': 'aav_ego_rs'}
+EGO_IMPLS = {'rust': 'aav_ego'}
 DEFAULT_EGO_IMPL = 'rust'
 # The simulator's default: the car's since 16 Nov (the name stays for sim.launch.py).
 SIM_DEFAULT_EGO_IMPL = DEFAULT_EGO_IMPL
@@ -728,20 +728,20 @@ def check_ego_impl(impl):
 
 
 # Which behaviour node runs, with behaviour:=true (navigation.launch.py, car.launch.py,
-# sim.launch.py behaviour_impl:=): rust (aav_behaviour_rs, the default on the car and in
+# sim.launch.py behaviour_impl:=): rust (aav_behaviour, the default on the car and in
 # the simulator, Ben, 16 Nov). The Python went on 20 Nov (tag save/python-behaviour); the
 # switch stays, a challenger's hook.
-BEHAVIOUR_IMPLS = {'rust': 'aav_behaviour_rs'}
+BEHAVIOUR_IMPLS = {'rust': 'aav_behaviour'}
 DEFAULT_BEHAVIOUR_IMPL = 'rust'
 # The simulator's default: the car's since 16 Nov (the name stays for sim.launch.py).
 SIM_DEFAULT_BEHAVIOUR_IMPL = DEFAULT_BEHAVIOUR_IMPL
 
 
 # Which sensor watchdog runs (watchdog.launch.py, car.launch.py, sim.launch.py
-# watchdog_impl:=): rust (aav_watchdog_rs, the default since Ben decided, 16 Nov:
+# watchdog_impl:=): rust (aav_watchdog, the default since Ben decided, 16 Nov:
 # "watchdog in rust sure"). The Python went on 20 Nov (tag save/python-safety-nodes); the
 # switch stays, a challenger's hook.
-WATCHDOG_IMPLS = {'rust': 'aav_watchdog_rs'}
+WATCHDOG_IMPLS = {'rust': 'aav_watchdog'}
 DEFAULT_WATCHDOG_IMPL = 'rust'
 
 
@@ -754,12 +754,12 @@ def check_watchdog_impl(impl):
 
 
 # Which sensor mux and output mux run (io_mux.launch.py, car.launch.py, sim.launch.py
-# io_mux_impl:=): rust (aav_io_mux_rs, the default on the car and in the simulator since
+# io_mux_impl:=): rust (aav_io_mux, the default on the car and in the simulator since
 # Ben decided, 17 Nov: "Rust tomorrow ... I don't think we want to do this again later").
 # The Python nodes (aav_io_mux's) went on 22 Nov (tag save/python-fallbacks-1); that
 # package keeps the launch file and the rules. Both muxes switch together; the switch
 # stays, a hook.
-IO_MUX_IMPLS = {'rust': 'aav_io_mux_rs'}
+IO_MUX_IMPLS = {'rust': 'aav_io_mux'}
 DEFAULT_IO_MUX_IMPL = 'rust'
 
 
@@ -772,10 +772,10 @@ def check_io_mux_impl(impl):
 
 
 # Which legacy_uart_bridge runs (legacy.launch.py, car.launch.py, sim.launch.py esp32:=true;
-# legacy_impl:=): rust (aav_legacy_rs, the default since Ben decided, 17 Nov: "Rust
-# tomorrow ... I don't think we want to do this again later") or python (aav_legacy: the
+# legacy_impl:=): rust (aav_legacy, the default since Ben decided, 17 Nov: "Rust
+# tomorrow ... I don't think we want to do this again later") or python (aav_legacy_py: the
 # same node name, topics, parameters and frames; kept until a car day proves the Rust).
-LEGACY_IMPLS = {'python': 'aav_legacy', 'rust': 'aav_legacy_rs'}
+LEGACY_IMPLS = {'python': 'aav_legacy_py', 'rust': 'aav_legacy'}
 DEFAULT_LEGACY_IMPL = 'rust'
 
 
@@ -788,8 +788,8 @@ def check_legacy_impl(impl):
 
 
 # Which rc_driver runs (rc.launch.py, legacy.launch.py, car.launch.py; rc_impl:=): rust
-# (aav_rc_rs, the default since 17 Nov, with the bridge) or python (aav_rc).
-RC_IMPLS = {'python': 'aav_rc', 'rust': 'aav_rc_rs'}
+# (aav_rc, the default since 17 Nov, with the bridge) or python (aav_rc_py).
+RC_IMPLS = {'python': 'aav_rc_py', 'rust': 'aav_rc'}
 DEFAULT_RC_IMPL = 'rust'
 
 
@@ -802,11 +802,11 @@ def check_rc_impl(impl):
 
 
 # Which point_driver drives to one point (drive_to_point.launch.py, and the sim, bench and car
-# profiles that start it; drive_to_point_impl:=): rust (aav_drive_to_point_rs, the default
+# profiles that start it; drive_to_point_impl:=): rust (aav_drive_to_point, the default
 # since 18 Nov). The Python node and client (aav_drive_to_point's) went on 22 Nov (tag
 # save/python-fallbacks-1); that package keeps the launch file, the config and the maths.
 # The switch stays, a hook.
-DRIVE_TO_POINT_IMPLS = {'rust': 'aav_drive_to_point_rs'}
+DRIVE_TO_POINT_IMPLS = {'rust': 'aav_drive_to_point'}
 DEFAULT_DRIVE_TO_POINT_IMPL = 'rust'
 
 
@@ -820,10 +820,10 @@ def check_drive_to_point_impl(impl):
 
 
 # Which arm_when_open arms the stand-ins' spine (bench.launch.py arm:=true, ravensim.launch.py
-# spine:=true; arm_when_open_impl:=): rust (aav_spine_bridge's, beside the Rust bridge, the
-# default since 18 Nov). The Python (aav_spine's) went on 22 Nov (tag
+# spine:=true; arm_when_open_impl:=): rust (aav_spine's, beside the Rust bridge, the
+# default since 18 Nov). The Python (aav_spine_py's) went on 22 Nov (tag
 # save/python-fallbacks-1); the switch stays, a hook.
-ARM_WHEN_OPEN_IMPLS = {'rust': 'aav_spine_bridge'}
+ARM_WHEN_OPEN_IMPLS = {'rust': 'aav_spine'}
 DEFAULT_ARM_WHEN_OPEN_IMPL = 'rust'
 
 
@@ -838,12 +838,12 @@ def check_arm_when_open_impl(impl):
 
 # Which lane_finder finds the lane lines (lane_finder.launch.py, and every profile that starts
 # it: lane:=true, lane_pose:=true, the car's lane part; lane_finder_impl:=): rust
-# (aav_lane_finder_rs, the default since Ben, 18 Nov: "it helps the car stay on the correct
+# (aav_lane_finder, the default since Ben, 18 Nov: "it helps the car stay on the correct
 # side"; no OpenCV) or learned (aav_lane_finder_learned, a challenger, TODO 262b: our
 # UFLD-v2-style model through ONNX Runtime, the same message; needs models/lane-ufld.onnx).
 # Each one's package. The Python node (aav_lane_finder's) went on 22 Nov (tag
 # save/python-fallbacks-1); that package keeps the launch file, the config and the maths.
-LANE_FINDER_IMPLS = {'rust': 'aav_lane_finder_rs', 'learned': 'aav_lane_finder_learned'}
+LANE_FINDER_IMPLS = {'rust': 'aav_lane_finder', 'learned': 'aav_lane_finder_learned'}
 DEFAULT_LANE_FINDER_IMPL = 'rust'
 
 
@@ -857,11 +857,11 @@ def check_lane_finder_impl(impl):
 
 
 # Which camera_stream pulls each camera Pi stream (camera_stream.launch.py, the car's
-# camera_stream part; camera_stream_impl:=): rust (aav_camera_stream_rs, the default since
+# camera_stream part; camera_stream_impl:=): rust (aav_camera_stream, the default since
 # Ben, 18 Nov: "lets port them to rust"; the same node name, topics, parameters and
-# diagnostics) or python (aav_camera_stream, the fallback). The Rust one runs no model: with
+# diagnostics) or python (aav_camera_stream_py, the fallback). The Rust one runs no model: with
 # a detector (rfdetr, yolo) or decoder:=opencv, the Python one runs (camera_stream_runs).
-CAMERA_STREAM_IMPLS = {'python': 'aav_camera_stream', 'rust': 'aav_camera_stream_rs'}
+CAMERA_STREAM_IMPLS = {'python': 'aav_camera_stream_py', 'rust': 'aav_camera_stream'}
 DEFAULT_CAMERA_STREAM_IMPL = 'rust'
 
 
@@ -893,20 +893,20 @@ def camera_stream_runs(impl, detector, decoder):
 
 
 # Which joy_alive runs (teleop.launch.py, car.launch.py; joy_alive_impl:=): rust
-# (aav_joy_alive_rs, the default since Ben, 17 Nov: "I don't think we want to do this again
+# (aav_joy_alive, the default since Ben, 17 Nov: "I don't think we want to do this again
 # later"). The Python went on 20 Nov (tag save/python-safety-nodes).
-JOY_ALIVE_IMPLS = {'rust': 'aav_joy_alive_rs'}
+JOY_ALIVE_IMPLS = {'rust': 'aav_joy_alive'}
 DEFAULT_JOY_ALIVE_IMPL = 'rust'
 
 # Which joystick driver runs (teleop.launch.py, sim.launch.py, car.launch.py; joy_teleop:=):
 # stock (teleop_twist_joy, the default: the steering stick is a turn rate) or ackermann
-# (aav_joy_teleop_rs, a challenger since 1 Dec: the stick is the wheels' angle, and a car
+# (aav_joy_teleop, a challenger since 1 Dec: the stick is the wheels' angle, and a car
 # command on /drivers/joy/car_cmd beside each twist). Both read teleop_twist_joy.yaml and
 # run as teleop_twist_joy_node.
-JOY_TELEOPS = {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop_rs'}
+JOY_TELEOPS = {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop'}
 JOY_TELEOP_EXECUTABLES = {'stock': 'teleop_node', 'ackermann': 'teleop_ackermann'}
 DEFAULT_JOY_TELEOP = 'stock'
-# teleop_twist_joy.yaml's settings aav_joy_teleop_rs reads (the others are stock's only).
+# teleop_twist_joy.yaml's settings aav_joy_teleop reads (the others are stock's only).
 JOY_TELEOP_KEYS = ('publish_stamped_twist', 'frame', 'require_enable_button', 'enable_button',
                    'enable_turbo_button', 'axis_linear.x', 'scale_linear.x',
                    'scale_linear_turbo.x', 'axis_angular.yaw', 'scale_angular.yaw',
@@ -935,7 +935,7 @@ def _flat(params, prefix=''):
 
 def joy_teleop_params(teleop_yaml, cfg):
     """
-    Return aav_joy_teleop_rs's parameters: teleop_twist_joy.yaml's, and the car's.
+    Return aav_joy_teleop's parameters: teleop_twist_joy.yaml's, and the car's.
 
     teleop_yaml: the whole of teleop_twist_joy.yaml. Its section is named /**/... for any
     namespace, which an rclrs node never matches (joy_alive, 18 Nov), so the launch file
@@ -963,11 +963,11 @@ def check_joy_alive_impl(impl):
 
 
 # Which geofence, stop_hold and goal_leash run (geofence_impl:=, stop_hold_impl:=,
-# goal_leash_impl:=): rust (aav_safety_rs, the defaults since 19 Nov: Ben, 16 Nov, "lets
+# goal_leash_impl:=): rust (aav_safety, the defaults since 19 Nov: Ben, 16 Nov, "lets
 # remove python were possible"; the Python's answers event by event and bit by bit). The
 # Python nodes went on 20 Nov (tag save/python-safety-nodes); the switches stay, hooks.
 # geofence.launch.py, navigation.launch.py, car, sim and bench pass them on.
-SAFETY_IMPLS = {'rust': 'aav_safety_rs'}
+SAFETY_IMPLS = {'rust': 'aav_safety'}
 GEOFENCE_IMPLS = STOP_HOLD_IMPLS = GOAL_LEASH_IMPLS = SAFETY_IMPLS
 DEFAULT_GEOFENCE_IMPL = 'rust'
 DEFAULT_STOP_HOLD_IMPL = 'rust'
@@ -997,9 +997,9 @@ def check_goal_leash_impl(impl):
 
 
 # Which gps_heading runs (localization.launch.py, gps_heading_impl:=): rust
-# (aav_gps_heading_rs, the default since 19 Nov: course.py's answers to the bit). The
+# (aav_gps_heading, the default since 19 Nov: course.py's answers to the bit). The
 # Python went on 20 Nov (tag save/python-gps-heading); the switch stays, a challenger's hook.
-GPS_HEADING_IMPLS = {'rust': 'aav_gps_heading_rs'}
+GPS_HEADING_IMPLS = {'rust': 'aav_gps_heading'}
 DEFAULT_GPS_HEADING_IMPL = 'rust'
 
 
@@ -1012,10 +1012,10 @@ def check_gps_heading_impl(impl):
 
 
 # Which lane_pose runs (localization.launch.py with lane_pose:=true, car and sim pass it on;
-# lane_pose_impl:=): rust (aav_lane_pose_rs, the default since Ben, 13 Dec: "Lets try to
+# lane_pose_impl:=): rust (aav_lane_pose, the default since Ben, 13 Dec: "Lets try to
 # update everything to the modern versions all in rust"; lane_fix.py's answers on shared
-# vectors) or python (aav_lane_pose, the fall-back).
-LANE_POSE_IMPLS = {'rust': 'aav_lane_pose_rs', 'python': 'aav_lane_pose'}
+# vectors) or python (aav_lane_pose_py, the fall-back).
+LANE_POSE_IMPLS = {'rust': 'aav_lane_pose', 'python': 'aav_lane_pose_py'}
 DEFAULT_LANE_POSE_IMPL = 'rust'
 
 
@@ -1028,11 +1028,11 @@ def check_lane_pose_impl(impl):
 
 
 # Which stop_sign_watcher runs (car.launch.py's stop_signs, sim.launch.py and
-# bench.launch.py with perception; stop_sign_impl:=): rust (aav_stop_sign_rs, the default
-# since Ben, 17 Nov). The Python node (aav_detector's) went on 22 Nov (tag
+# bench.launch.py with perception; stop_sign_impl:=): rust (aav_stop_sign, the default
+# since Ben, 17 Nov). The Python node (aav_detector_py's) went on 22 Nov (tag
 # save/python-fallbacks-1); its rules, stop_sign.py, stay there as the Rust's yardstick.
 # The switch stays, a hook.
-STOP_SIGN_IMPLS = {'rust': 'aav_stop_sign_rs'}
+STOP_SIGN_IMPLS = {'rust': 'aav_stop_sign'}
 DEFAULT_STOP_SIGN_IMPL = 'rust'
 
 
@@ -1045,11 +1045,11 @@ def check_stop_sign_impl(impl):
 
 
 # Which localization_health runs (localization.launch.py, car.launch.py, sim.launch.py
-# localization_health_impl:=): rust (aav_localization_health_rs, the default on the car and
+# localization_health_impl:=): rust (aav_localization_health, the default on the car and
 # in the simulator, Ben, 16 Nov: the same answers at 1.5 % of a core against 9.4 %). The
 # Python went on 20 Nov (tag save/python-localization-health); the switch stays, a hook.
 # Warn only, so no safety lock.
-LOCALIZATION_HEALTH_IMPLS = {'rust': 'aav_localization_health_rs'}
+LOCALIZATION_HEALTH_IMPLS = {'rust': 'aav_localization_health'}
 DEFAULT_LOCALIZATION_HEALTH_IMPL = 'rust'
 # The simulator's default: the car's since 16 Nov (the name stays for sim.launch.py).
 SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL = DEFAULT_LOCALIZATION_HEALTH_IMPL
@@ -1141,7 +1141,7 @@ def navigator_action(action):
 
 # The navigator's BackUp recovery (TODO 319, Ben 30 Nov: "back up and look"). The roof
 # lidar's lowest beam (15 degrees down) meets the road lidar height / tan 15 deg out
-# (5.67 m): nearer, nothing is seen, and aav_voxels_rs keeps a kerb there for as long as
+# (5.67 m): nearer, nothing is seen, and aav_voxels keeps a kerb there for as long as
 # it stays (TODO 219). A car held before something there must back up until the spot
 # is in view again: then the lidar sees a real kerb once more, or sees through the spot
 # and forgets it. Without a lidar place, Nav2's own 1 m.
@@ -1669,7 +1669,7 @@ def costmap_params(tuned, v, radar=False, camera=False):
 def behaviour_params(nav2, cfg, ego=None, max_speed=None, controller=DEFAULT_CONTROLLER,
                      speed_loop=DEFAULT_SPEED_LOOP):
     """
-    Return aav_behaviour_rs's parameters: the cap's top, the lane ahead, ego's limits.
+    Return aav_behaviour's parameters: the cap's top, the lane ahead, ego's limits.
 
     base_speed is the controller's own top speed (MPPI's vx_max, RPP's desired_linear_vel,
     or `max_speed`, sim_speed:=): a higher cap would raise MPPI's envelope. front and
@@ -1857,7 +1857,7 @@ def rc_car_command_params(rc_impl, value):
     """
     Return rc_driver's car_command parameter for car_command:= ({} when off).
 
-    Only the Rust rc_driver (aav_rc_rs) sends a car command: with rc_impl python, true is
+    Only the Rust rc_driver (aav_rc) sends a car command: with rc_impl python, true is
     refused, as ego would then listen for one that never comes.
     """
     if not check_car_command(value):
@@ -2115,7 +2115,7 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       block (PLANNER_BLOCKS) becomes GridBased, the name the behaviour trees ask for, and
       the spare blocks go. lattice also takes
       `lattice_file` (the primitives) and, with `reversing`, may expand backwards;
-    - with `voxels` and `lidar` (aav_voxels, a trial): the lidar_layer reads the cubes and
+    - with `voxels` and `lidar` (aav_voxels_py, a trial): the lidar_layer reads the cubes and
       the road they saw (sources voxels, voxels_ground) instead of the scan, and
       collision_monitor's voxels source takes the lidar's place;
     - with `kerbs` and `lidar` (TODO 119): the local costmap's kerb_layer (marks only) and

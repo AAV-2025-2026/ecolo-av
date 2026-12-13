@@ -107,3 +107,5 @@ Kept, because something uses them: `pcl_pub` (`pc_publisher.py`), `TI.py`, `cfg/
 - `TI.py` `__parse_data`: the message for a heat map that can't be parsed joined text to an
   exception, which raised again, so `read()` dropped the whole frame, its points too. It
   prints the error now, and the points go on. `test/test_ti_read.py` covers it.
+
+**13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/sources/aav_radar_ti` to `ros/sensors/aav_radar_ti` (the folders by the car's parts). No code changed.

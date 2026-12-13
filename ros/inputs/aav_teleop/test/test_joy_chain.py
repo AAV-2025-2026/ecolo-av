@@ -3,7 +3,7 @@ The joystick's whole chain, with each joy_alive: a pretend pad drives ego, and s
 
     pretend pad -> /drivers/joy/joy -> joy_alive -> teleop_twist_joy -> twist_mux -> ego
 
-With each joy_teleop: stock (teleop_twist_joy) and ackermann (aav_joy_teleop_rs, 1 Dec),
+With each joy_teleop: stock (teleop_twist_joy) and ackermann (aav_joy_teleop, 1 Dec),
 which also sends /drivers/joy/car_cmd, each with its twist's stamp and speed; there ego runs
 with car_command:=true, and the steering stick turns the wheels with the car standing still.
 

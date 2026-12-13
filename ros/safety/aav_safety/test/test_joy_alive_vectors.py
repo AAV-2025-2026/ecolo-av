@@ -1,7 +1,7 @@
 """
 The vectors the Rust joy_alive is checked against hold this package's answers.
 
-aav_joy_alive_rs/gen_vectors.py drives joy_alive.py through runs of Joy messages and
+aav_joy_alive/gen_vectors.py drives joy_alive.py through runs of Joy messages and
 ticks; joy-alive-core's `cargo test` must give the same answers, event by event. Here:
 running it again now gives exactly the committed file. After a change to joy_alive.py,
 rerun gen_vectors.py (and port the change).
@@ -12,8 +12,8 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-GENERATOR = ROOT / 'ros/safety/aav_joy_alive_rs/gen_vectors.py'
-VECTORS = ROOT / 'ros/safety/aav_joy_alive_rs/crates/joy-alive-core/tests/vectors.json'
+GENERATOR = ROOT / 'ros/safety/aav_joy_alive/gen_vectors.py'
+VECTORS = ROOT / 'ros/safety/aav_joy_alive/crates/joy-alive-core/tests/vectors.json'
 
 
 def generator():

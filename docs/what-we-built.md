@@ -110,7 +110,7 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | What it does | Algorithms we built | Language | Status | Key number |
 |---|---|---|---|---|
 | Smooth pose from wheels and IMU, plus GPS | ✅ two EKFs (stock `robot_localization`), a GPS outlier gate, heading from the gyro and from GPS | Python | sim | parked, the global EKF stays within 0.2 m |
-| Sideways correction from the painted lines | ✅ **lane pose** (`aav_lane_pose`), the default since 17 Nov where there is a camera and a lane map | Python | sim | University Drive sideways error 9.2-9.9 → **6.9-7.8 cm** |
+| Sideways correction from the painted lines | ✅ **lane pose** (`aav_lane_pose_py`), the default since 17 Nov where there is a camera and a lane map | Python | sim | University Drive sideways error 9.2-9.9 → **6.9-7.8 cm** |
 | Pose from a saved lidar map | ⚔️ NDT (`aav_ndt`), loading only the 3 x 3 chunks round the car; ⚔️ NDT into the global EKF (`ndt_ekf`) | Rust | sim | `ndt_ekf` is calmer on every tour, but stopped once in 2 of 3 runs: "recommended next" |
 | Lidar odometry, no map | ⚔️ KISS-ICP (stock, MIT) into the local EKF | Python | sim | a trial |
 | Health checks | ✅ localization health | Rust (Python twin) | sim | 1.5 % of a core against 9.4 % |
@@ -119,12 +119,12 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 
 | What it does | Algorithms we built | Language | Status | Key number |
 |---|---|---|---|---|
-| Lidar as cubes (voxels) | ✅ `aav_voxels_rs` (the Python twin kept) | Rust | built | 25 % → 6 % of a core |
+| Lidar as cubes (voxels) | ✅ `aav_voxels` (the Python twin kept) | Rust | built | 25 % → 6 % of a core |
 | Kerbs | ✅ the **step finder** with a 10 s memory | Rust | sim | 0.3 m kerb seen 8.4 m out; 0.15 m kerb from 4.7 m |
 | Objects in the cameras | ✅ RF-DETR Nano; YOLO as an option; Core ML on a Mac | Python (ONNX) | sim | saw a stop sign from 20 m (YOLO11n: 10 m) |
 | Lane lines | ✅ the lane finder | Python | sim | lane keeping on a 171 m campus road, mean error 4 cm |
 | Radar | ✅ radar clusters | Rust | sim | ported from the 2025-26 team's C++ |
-| Things that move | ✅ **the things tracker** (`aav_things_rs`), cubes on the map's walls dropped | Rust | sim | 9.9 things to 1.7; every walker found within 0.2 s |
+| Things that move | ✅ **the things tracker** (`aav_things`), cubes on the map's walls dropped | Rust | sim | 9.9 things to 1.7; every walker found within 0.2 s |
 
 ### Maps: three levels on fixed chunks
 

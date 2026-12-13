@@ -3,7 +3,7 @@
 ## Overview
 
 The team's own ROS message, service and action types. No code: the build generates the bindings.
-The Python nodes use them, and so do the Rust ones (`aav_spine_bridge`). Where a stock type fits, we use it instead (`TwistStamped`,
+The Python nodes use them, and so do the Rust ones (`aav_spine`). Where a stock type fits, we use it instead (`TwistStamped`,
 `Odometry`, `NavSatFix`...). `LaneGeometry` lives in
 [aav_lane_geometry](../../perception/aav_lane_geometry/README.md), not here.
 
@@ -27,7 +27,7 @@ Every message starts with `std_msgs/Header header`, except `SensorSource` (an en
 | `RoadAhead` | `/world/road_ahead`, the behaviour planner, 10 Hz (`behaviour:=true`) | the line (`x`, `y`, `heading`, one point every `spacing` m), `speed_limit` (m/s per point, 0 at `end`), `left_hard`, `right_hard`, `left_soft`, `right_soft` (m, NaN = not known), `stops` (`StopPoint[]`), `end` (m along: the car may not pass it), `state`, `reason` |
 | `Trajectory` | `/world/trajectory`, the behaviour planner, with each road ahead (`trajectory:=true`, 1 Dec; the default since 3 Dec) | the road ahead's line (`x`, `y`, `heading`, `spacing`) with a planned `speed` (m/s, forward), `accel` (m/s²), `time` (s from the stamp), `curvature` (1/m, + left) at each point; the arrays end at the first stop; `source` |
 | `StopPoint` | (inside `RoadAhead`) | `along` (m), `reason` (sign, obstacle, fence, goal, moving, stop_line, person), `kind` (`WAIT` 0, `FINAL` 1) |
-| `Things` | `/world/things`, aav_things_rs, 10 Hz (`things:=true`) | `header` (odom), `things` (`Thing[]`) |
+| `Things` | `/world/things`, aav_things, 10 Hz (`things:=true`) | `header` (odom), `things` (`Thing[]`) |
 | `Thing` | (inside `Things`) | `id`, `kind` (`UNKNOWN` until camera-to-lidar calibration, Q22), `x`, `y` (m), `vx`, `vy` (m/s over the ground), `length`, `width`, `height` (m), `position_sigma` (m), `confidence` (0..1), `last_seen`, `seen` (clouds), `radar` (its speed from the radar too), `coasting` (not in the last cloud), `ahead` (`ThingAhead[]`: where it will be 0.5, 1, 2, 3 s on) |
 | `ThingAhead` | (inside `Thing`) | `t` (s on), `x`, `y` (m, odom), `sigma` (m: the doubt, growing with `t`) |
 | `SensorSource` | (inside the two below) | `name`, `topic`, `source` (`REAL` 0, `SIM` 1, `BENCH` 2, `REPLAY` 3, `STANDS` 4: the real car on its stands) |

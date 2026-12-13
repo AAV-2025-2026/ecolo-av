@@ -27,7 +27,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | behaviour planner | a trial (`behaviour:=true`, off by default): decides DRIVE, APPROACH, STOPPED, WAIT, GO or ASK, and caps navigation's speed for a stop sign, an obstacle, the fence and the goal | `ros/drivers/aav_behaviour`, [How the car stops](stopping.md) |
 | bench mode | the car's real software on one computer, with pretend boards and sensors | `pixi run bench`, [Bench mode](bench.md) |
 | bicycle model | the maths that turns a speed and turn rate into a steering angle | ego, `ackermann.py` |
-| brain | a car's ego (`aav_ego_rs`): the one part every car has, never swapped | the [digital twin](designs/2026-12-03_digital-twin.md) |
+| brain | a car's ego (`aav_ego`): the one part every car has, never swapped | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | bringup | the launch files that start a whole profile | `ros/bringup/aav_bringup` |
 | `bt_navigator` | Nav2's boss: ran a behaviour tree that planned, followed and recovered. Ours in its place: the navigator (`aav_navigator`) | Nav2, until 17 Nov |
 | campus model | the shared world every car drives in: Ravensim's campus world, the map chunks, the NDT map, the lanes | `maps/campus/`, the [digital twin](designs/2026-12-03_digital-twin.md) |
@@ -142,7 +142,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | radar | radio waves that find objects ahead | the TI radar, `/sensors/radar/points` |
 | raylib | a small graphics library; our Rust HUD uses it | `ros/hud/aav_hud` |
 | RC | Radio Control: a hand-held transmitter | the FlySky override |
-| RF-DETR | a neural network that finds objects in a picture; RF-DETR Nano is our default detector | `aav_detector`, `aav_camera_stream` |
+| RF-DETR | a neural network that finds objects in a picture; RF-DETR Nano is our default detector | `aav_detector_py`, `aav_camera_stream_py` |
 | Regulated Pure Pursuit | a Nav2 controller: steers toward a point ahead on the path. Ours until 22 Oct; gone with Nav2 (17 Nov). Our pure pursuit, `tracker:=pure_pursuit`, removed 26 Nov (Ben), tag `save/trackers-stanley-lqr-pp-2026-11-26` (`aav_drive_to_point` still steers by it) | [path followers](history/path-followers.md) |
 | REP-103, REP-105 | ROS's rules for units and frames | `CLAUDE.md` |
 | RoboStack | ROS 2 packaged for Pixi and conda | `pixi.toml` |
@@ -158,7 +158,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | slot | one job with one part at a time: `gps`, `imu`, `lidar`, `follower`... | a car file |
 | SocketCAN | Linux's way to use a CAN bus like a network | `can0`, `ros2_socketcan` |
 | source kind | where a sensor's data comes from: `REAL`, `SIM`, `BENCH`, `REPLAY` (and `STANDS`, planned) | `/system/source` |
-| spine | the board that turns CAN commands into steering, brake and throttle | `firmware/spine`, `aav_spine` |
+| spine | the board that turns CAN commands into steering, brake and throttle | `firmware/spine`, `aav_spine_py` |
 | stamped | a message with a time stamp and frame | `TwistStamped` |
 | stands model | `stands_twin` (planned): a pose on the campus moved by the real car's wheels while it's on stands. Not `stands:=true`, which turns the geofence off | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | switch | joins many Ethernet cables into one network | TP-Link TL-SG116E |
@@ -182,12 +182,12 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | USB | the plug on any computer | the IMU, the GPS board |
 | `vehicle.yaml` | the only file with the car's measurements | `ros/bringup/aav_description/config` |
 | virtual car | a car on a laptop, fed by its own Ravensim, on ROS domain 61-80. ego is no longer called "the virtual car" | `pixi run virtualcar`, the [digital twin](designs/2026-12-03_digital-twin.md) |
-| voxel | a small cube of space. The lidar's cloud as 0.25 m cubes for the costmap is a trial (`voxels:=true`) beside the flat scan | `ros/perception/aav_voxels`, [the design](designs/2026-10-30_voxels.md) |
+| voxel | a small cube of space. The lidar's cloud as 0.25 m cubes for the costmap is a trial (`voxels:=true`) beside the flat scan | `ros/perception/aav_voxels_py`, [the design](designs/2026-10-30_voxels.md) |
 | W5500 | an Ethernet chip for small boards | the wheel encoder today |
 | watchdog | a timer that acts if a program stops checking in | the spine, the ESP32 |
 | wheel node | a small CAN board that reads one wheel's speed | 0x200 left, 0x201 right (KEFC) |
 | world sim | `aav_world` (planned): the laptop program that shows every car on the campus model. Not Ravensim, which is one virtual car's physics | the [digital twin](designs/2026-12-03_digital-twin.md) |
-| YOLO | a fast neural network that finds objects in a picture | `aav_detector` with `detector:=yolo` |
+| YOLO | a fast neural network that finds objects in a picture | `aav_detector_py` with `detector:=yolo` |
 
 ## Try it
 

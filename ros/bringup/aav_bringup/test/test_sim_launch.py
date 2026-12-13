@@ -510,7 +510,7 @@ def test_the_road_worlds_full_graph(hud_package):
 
 
 def test_detector_impl_picks_the_rust_detector_or_says_what_to_pick(monkeypatch, tmp_path):
-    # detector_impl:=rust: aav_detector_rs's detector in the Python one's place (TODO 243).
+    # detector_impl:=rust: aav_detector's detector in the Python one's place (TODO 243).
     # Its model isn't in git (CI has none): pretend it is here, then that it isn't.
     (tmp_path / 'models').mkdir()
     (tmp_path / 'models' / 'rf-detr-nano.onnx').write_bytes(b'')
@@ -768,8 +768,8 @@ def test_the_spine_in_the_loop_runs_the_rust_bridge_unless_asked():
         a = node(actions, 'spine_bridge')
         return a.node_package, a.node_executable
 
-    assert bridge() == ('aav_spine_bridge', 'spine_bridge')
-    assert bridge(bridge='python') == ('aav_spine', 'spine_bridge')
+    assert bridge() == ('aav_spine', 'spine_bridge')
+    assert bridge(bridge='python') == ('aav_spine_py', 'spine_bridge')
     sent = included(started(SIM, spine='true', bridge='python'))['ravensim.launch.py']
     assert sent['bridge'] == 'python'
     with pytest.raises(ValueError, match='bridge:=cpp'):
@@ -1059,10 +1059,10 @@ def test_the_global_ekf_reads_the_lane_pose_only_with_lane_pose():
     (lane,) = LOCALIZATION.lane_pose_node(context_for(LOCALIZATION, lane_pose='true',
                                                       lane_map='/x/lanes.yaml'))
     assert lane._Node__node_executable == 'lane_pose'
-    assert lane._Node__package == 'aav_lane_pose_rs'      # Rust, the default (13 Dec)
+    assert lane._Node__package == 'aav_lane_pose'      # Rust, the default (13 Dec)
     (python,) = LOCALIZATION.lane_pose_node(context_for(
         LOCALIZATION, lane_pose='true', lane_map='/x/lanes.yaml', lane_pose_impl='python'))
-    assert python._Node__package == 'aav_lane_pose'
+    assert python._Node__package == 'aav_lane_pose_py'
     assert LOCALIZATION.lane_pose_node(context_for(LOCALIZATION)) == []
     with pytest.raises(ValueError, match='lane_map'):
         LOCALIZATION.lane_pose_node(context_for(LOCALIZATION, lane_pose='true'))

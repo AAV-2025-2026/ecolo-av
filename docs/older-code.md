@@ -31,7 +31,7 @@ be private (an org's private repos don't show to non-members), or not on GitHub.
 
 | Repo | What it is | Language, hardware | State | In `aav`? | Pull in next? |
 |---|---|---|---|---|---|
-| AAV_cortex | the ESP32 actuator firmware (RC override, the Pi's UART), a Pico 2 status display, a Pi serial bridge | C++ (PlatformIO, Pico SDK), Python ROS 2; ESP32, Pico 2 | working, on branch `6-pico2-aav-firmware` | partly: `firmware/legacy/`, and its UART protocol in `aav_legacy` | the Pi-side display script, if the status display stays |
+| AAV_cortex | the ESP32 actuator firmware (RC override, the Pi's UART), a Pico 2 status display, a Pi serial bridge | C++ (PlatformIO, Pico SDK), Python ROS 2; ESP32, Pico 2 | working, on branch `6-pico2-aav-firmware` | partly: `firmware/legacy/`, and its UART protocol in `aav_legacy_py` | the Pi-side display script, if the status display stays |
 | Motor-Control | the 2024-25 micro-ROS motor firmware: a fork | C++, micro-ROS; ESP32 | inactive since 2025 | no | no. What it taught us: branch `FinalRev` (4166ec0) reads the steering's position from the **steering Jrk G2's own feedback**, `jrk_steer.getScaledFeedback()`, 0-4095 mapped to -1..+1 (`src/esp32_ros_pcb/uRos_fns/uRos_fns.cpp:187`). So the Jrk may already have a position sensor wired (team-todo.md B6, audit D6, D7) |
 | Motor_Steering | a Pi speed controller and UART bridge, an ESP32 add-on, sims, MATLAB steering geometry | Python ROS 2, C++, MATLAB; Pi 5, ESP32 | prototype | partly: its geometry in `docs/reference/` and `vehicle.yaml` | its 250 ms link timeout idea, for today's ESP32 (but braking, not releasing) |
 | Navigation-BehaviorPlanning | a README title | none | empty | no | no |
@@ -42,7 +42,7 @@ be private (an org's private repos don't show to non-members), or not on GitHub.
 | Odometry | merges a SLAM pose and the IMU into `/odom` | Python ROS 2 | prototype; nothing publishes its input | no | no: robot_localization does this |
 | Real-Time-OS | a QNX layer: command picking, a SQLite logger, body control, a QNX image for a Pi 4 | C, C++; Pi 4 on QNX 8 | prototype: its own README lists the watchdog, e-stop and CAN as not done | no | no: twist_mux, the spine's watchdog and `ros2 bag` cover it ("No QNX" is Tentative, Q23) |
 | User-Interface | the in-car HUD: a Flutter app, a Flask ROS node, offline routing and place search | Dart/Flutter, Python ROS 2; the UI Pi | a working demo, on mock data | partly: ported, then archived 25 Oct to `archive/2026-27-flutter-hud/` (the app; `maincar` as `aav_hud`); its route maths lives on in `aav_routes/route.py` | **its place database `ottawa.db` (51 MB)**: the map window's place search reads it |
-| Wheel_Encoders | a Pico 2 that counts wheel spokes and sends them over Ethernet | Arduino C++; Pico 2, W5500 | working demo | yes: rewritten in Rust (`firmware/spine/boards/wheel-encoder-pico2`, 15 Oct), and `aav_legacy` | its 3D-printed case files |
+| Wheel_Encoders | a Pico 2 that counts wheel spokes and sends them over Ethernet | Arduino C++; Pico 2, W5500 | working demo | yes: rewritten in Rust (`firmware/spine/boards/wheel-encoder-pico2`, 15 Oct), and `aav_legacy_py` | its 3D-printed case files |
 | joy_teleop_ackerman | joystick to Ackermann commands, with deadman buttons | Python ROS 2 | working | no: stock teleop replaced it; its button map lives on in `aav_teleop` | no |
 | yahboom-IMU | the Yahboom IMU driver | C++ ROS 2; Pi 4 | working | yes, rewritten in Rust: `ros/sensors/aav_imu_yahboom` (the C++ copy went on 11 Oct) | no |
 
@@ -50,7 +50,7 @@ The five not cloned here:
 
 | Repo | What GitHub says | Status |
 |---|---|---|
-| Lane_Detection_ROS2 | none | its `LaneGeometry` message is `ros/perception/aav_lane_geometry`. Its lane-keeping controller came over too, then went on 19 Nov (tag `save/lane-followers`). Our own lane finder (the camera finds the painted lines) is `aav_lane_finder_rs`, the default, with `aav_lane_finder_learned` as a challenger |
+| Lane_Detection_ROS2 | none | its `LaneGeometry` message is `ros/perception/aav_lane_geometry`. Its lane-keeping controller came over too, then went on 19 Nov (tag `save/lane-followers`). Our own lane finder (the camera finds the painted lines) is `aav_lane_finder`, the default, with `aav_lane_finder_learned` as a challenger |
 | Nav_Radar | none | in `aav`: `aav_radar_ti`; the clustering, rewritten in Rust, as `aav_radar_clusters` |
 | AAV_dashboard | the **camera system's README** (main @ 5a26e15): CSI cameras → MediaMTX RTSP on the camera Pis (port 8554) → the Jetson's `camera_decode` (NVDEC) → `/camera/cam1/image_raw`, `cam2` → YOLOv8 on TensorRT → `/aav/stop_sign_*`; domain 10. The code itself is only on the Jetson, `~/Desktop/aav/Camera`. Plus a small web dashboard (ports 8080, 9090) | the README: `docs/reference/2025-26-camera-system` (15 Oct). The code: copy on Friday |
 | Speed | an older copy of the wheel-encoder Pico program, `Wheel_Encoders.cpp` (master @ a520646) | no: Wheel_Encoders is the newer one, now in Rust |
@@ -62,8 +62,8 @@ The five not cloned here:
 |---|---|---|
 | GNSS | GNSS code for the car (u-blox, with RTK corrections) | surveyed in depth; replaced by the stock u-blox driver |
 | Battery-Monitor-ROS | battery monitor ROS code | yes: `ros/sensors/aav_battery_victron` |
-| camera_ros2_ws | Python | yes: rewritten as `ros/perception/aav_detector` |
-| camera_Yolo_detection | Python, 72 MB | no: its training script and `data.yaml` were in `aav_detector/training` until 26 Oct, unused. The trained `best.pt` isn't in it |
+| camera_ros2_ws | Python | yes: rewritten as `ros/perception/aav_detector_py` |
+| camera_Yolo_detection | Python, 72 MB | no: its training script and `data.yaml` were in `aav_detector_py/training` until 26 Oct, unused. The trained `best.pt` isn't in it |
 | cameras | publishes camera feeds to ROS 2 | its 4 calibration files: `aav_sensors/config/cameras`, used by `cameras.launch.py` |
 | AutoCtrl_uRos | C++ | Motor-Control is a fork of it |
 | emergency-stop | a browser e-stop | not surveyed: it may answer Q6 |
@@ -78,7 +78,7 @@ The five not cloned here:
 
 | Area | Missing | Where `aav` stands |
 |---|---|---|
-| Sensors | a GPS driver that anything runs; a lidar driver; camera streaming and the stop-sign detector (both only on the car's Orin); steering feedback (only 2024-25's `FinalRev`); a fine enough wheel speed; magnetometer calibration | GPS: the stock driver, model unknown (Q18). Lidar: the stock `velodyne` driver (20 Oct). Cameras: `aav_camera_stream` (24 Oct). Both untested on the car |
+| Sensors | a GPS driver that anything runs; a lidar driver; camera streaming and the stop-sign detector (both only on the car's Orin); steering feedback (only 2024-25's `FinalRev`); a fine enough wheel speed; magnetometer calibration | GPS: the stock driver, model unknown (Q18). Lidar: the stock `velodyne` driver (20 Oct). Cameras: `aav_camera_stream_py` (24 Oct). Both untested on the car |
 | Localization | a URDF, TF, a working estimator | [[works]] the EKFs and `navsat_transform`, in sim |
 | Navigation | any planner whose output reached the motors; the HUD's route into GPS waypoints; lidar or radar costmap inputs | [[works]] our navigation in Ravensim (Nav2 in Gazebo before) |
 | Drivers | anything beyond RC and the joystick | [[works]] scripted, keyboard; the joystick is [[untested]] |

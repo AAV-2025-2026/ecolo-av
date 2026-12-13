@@ -7,7 +7,7 @@ Two models, end to end, each beside the Python one:
 
 | Model | From Rust | Switch |
 |---|---|---|
-| the **RF-DETR Nano detector** (the stop signs) | the node `aav_detector_rs` | `detector_impl:=auto`, the default: Rust where it can run |
+| the **RF-DETR Nano detector** (the stop signs) | the node `aav_detector` | `detector_impl:=auto`, the default: Rust where it can run |
 | the **learned lane finder** (TODO 262b, ours, trained here) | the node `aav_lane_finder_learned` | `lane_finder_impl:=learned` |
 
 Ben, 19 Nov: "if it works on a mac it should work there correct?" Mostly: **one `.onnx`
@@ -45,7 +45,7 @@ tolerance and whole on the provider; WARN: in tolerance, some nodes on the CPU; 
 of tolerance, or it can't run. `--json FILE` keeps it all.
 
 The same from Rust, any model: `cargo run --release -p onnx-session --features coreml
---example measure -- <model.onnx>` (in `ros/perception/aav_detector_rs`).
+--example measure -- <model.onnx>` (in `ros/perception/aav_detector`).
 
 ## The diffusion planner (removed 13 Dec)
 
@@ -87,7 +87,7 @@ PyTorch (.pth) ──export──► ONNX (.onnx) ──► ONNX Runtime ──�
 |---|---|
 | one export per runtime: `.mlpackage` (Mac), `.engine` (Orin) | one `.onnx`; the runtime picks the hardware |
 | PyTorch and rfdetr in the `ml` environment, 2 GB | one Rust binary; ONNX Runtime linked in |
-| a Python node | a Rust node, as the rest of our hot paths (`aav_voxels_rs`, `aav_ego_rs`) |
+| a Python node | a Rust node, as the rest of our hot paths (`aav_voxels`, `aav_ego`) |
 
 ## How
 
@@ -187,8 +187,8 @@ Steps for a car day (the Orin):
 | # | Do | Expect |
 |---|---|---|
 | 1 | copy `models/rf-detr-nano.onnx` to the Orin's `models/` | 108 MB |
-| 2 | JetPack 7: `colcon build --packages-select aav_detector_rs --cmake-args -DDETECTOR_FEATURES=tensorrt` (downloads pyke's CUDA 13 build). JetPack 6: first get an ONNX Runtime with TensorRT for it (Jetson Zoo, or build it), then the same with `ORT_LIB_LOCATION=<its folder>` | builds |
-| 3 | `ros2 launch aav_detector detector.launch.py detector_impl:=rust device:=tensorrt picture:=ros/perception/aav_detector/test/stop_sign.jpg` | a stop sign on `/perception/detections`; the first start builds the engine (minutes), kept in `models/rf-detr-nano.cache/tensorrt` |
+| 2 | JetPack 7: `colcon build --packages-select aav_detector --cmake-args -DDETECTOR_FEATURES=tensorrt` (downloads pyke's CUDA 13 build). JetPack 6: first get an ONNX Runtime with TensorRT for it (Jetson Zoo, or build it), then the same with `ORT_LIB_LOCATION=<its folder>` | builds |
+| 3 | `ros2 launch aav_detector_py detector.launch.py detector_impl:=rust device:=tensorrt picture:=ros/perception/aav_detector_py/test/stop_sign.jpg` | a stop sign on `/perception/detections`; the first start builds the engine (minutes), kept in `models/rf-detr-nano.cache/tensorrt` |
 | 4 | write down the log's "frames in 10 s, ms each" | against the Python's TensorRT ([car day](car-day.md)) |
 
 ## Licences

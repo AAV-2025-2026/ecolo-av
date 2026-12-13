@@ -3,31 +3,30 @@
 <package format="3">
   <name>aav_camera_stream</name>
   <version>0.1.0</version>
-  <description>One node per camera: pulls the camera Pi's RTSP H.264 stream (MediaMTX), decodes it (ffmpeg, or GStreamer with NVIDIA's decoder on the Orin), undistorts it with OpenCV and runs aav_detector's object detector on it in the same process. Publishes detections, the lens, a small preview and diagnostics. Also the camera Pi's MediaMTX settings (pi/). docs/camera-pipeline.md.</description>
+  <description>camera_stream in Rust (rclrs): a drop-in for aav_camera_stream_py's Python node with detector:=none, the default (camera_stream_impl:=python falls back; a detector or decoder:=opencv takes the Python). The same name, topics, QoS, parameters and diagnostics: the camera Pi's RTSP stream decoded by a child program (ffmpeg or gst-launch-1.0), undistorted, and published. The logic is the stream-core crate, with no ROS and no OpenCV.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>aav_interfaces</exec_depend>
-  <exec_depend>aav_detector</exec_depend>
-  <exec_depend>aav_description</exec_depend>
-  <!-- The Rust node, the default with detector:=none (camera_stream_impl). -->
-  <exec_depend>aav_camera_stream_rs</exec_depend>
-  <exec_depend>builtin_interfaces</exec_depend>
-  <exec_depend>cv_bridge</exec_depend>
-  <exec_depend>diagnostic_msgs</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>vision_msgs</exec_depend>
-  <exec_depend>python3-numpy</exec_depend>
-  <exec_depend>python3-opencv</exec_depend>
-  <exec_depend>python3-yaml</exec_depend>
-  <exec_depend>launch</exec_depend>
-  <exec_depend>launch_ros</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <test_depend>python3-pytest</test_depend>
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>vision_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>aav_interfaces</depend>
+
+  <!-- aav_camera_stream_py (its launch file, cameras.yaml and, for the tests, its Python
+       modules) depends on this package, not the other way: no cycle. -->
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+  <test_depend>python3-numpy</test_depend>
+  <test_depend>python3-opencv</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

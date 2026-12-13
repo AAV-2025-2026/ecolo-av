@@ -12,13 +12,12 @@ ego. A person always outranks the computer. Navigation, the automatic driver, is
 | Package | Driver | Topic | Priority |
 |---|---|---|---|
 | [aav_teleop](./aav_teleop/README.md) | joystick (stock joy + teleop_twist_joy), keyboard, e-stop button | `/drivers/joy/cmd_vel`, `/drivers/keyboard/cmd_vel` | 100, 90 |
-| [aav_rc](./aav_rc/README.md) | the RC transmitter, through ROS (Python: the fall-back, `rc_impl:=python`) | `/drivers/rc/cmd_vel` | 95 |
-| [aav_rc_rs](./aav_rc_rs/README.md) | the same `rc_driver` in Rust, the default since 17 Nov; with `car_command` its car command too (1 Dec, off) | `/drivers/rc/cmd_vel`, `/drivers/rc/car_cmd` | 95 |
-| [aav_joy_teleop_rs](./aav_joy_teleop_rs/README.md) | a challenger to stock teleop_twist_joy (1 Dec, off: `joy_teleop:=ackermann`): the stick the wheels' angle, and a car command beside each twist | `/drivers/joy/cmd_vel`, `/drivers/joy/car_cmd` | 100 |
+| [aav_rc_py](./aav_rc_py/README.md) | the RC transmitter, through ROS (Python: the fall-back, `rc_impl:=python`) | `/drivers/rc/cmd_vel` | 95 |
+| [aav_rc](./aav_rc/README.md) | the same `rc_driver` in Rust, the default since 17 Nov; with `car_command` its car command too (1 Dec, off) | `/drivers/rc/cmd_vel`, `/drivers/rc/car_cmd` | 95 |
+| [aav_joy_teleop](./aav_joy_teleop/README.md) | a challenger to stock teleop_twist_joy (1 Dec, off: `joy_teleop:=ackermann`): the stick the wheels' angle, and a car command beside each twist | `/drivers/joy/cmd_vel`, `/drivers/joy/car_cmd` | 100 |
 | [aav_actuator_tests](./aav_actuator_tests/README.md) | stage-3 and stage-4 actuator tests | `/drivers/tests/cmd_vel` | 60 |
 | [aav_scripted](./aav_scripted/README.md) | `/scripted_drive`: one speed profile | `/drivers/scripted/cmd_vel` | 50 |
-| [aav_drive_to_point](./aav_drive_to_point/README.md) | the point driver's launch file, config and Python maths (its Python node and client removed 22 Nov) | none | — |
-| [aav_drive_to_point_rs](./aav_drive_to_point_rs/README.md) | `/drive_to_point`: drive to one GPS or map point and stop; `point_driver` and its `drive_to_point` client in Rust | `/drivers/point/cmd_vel` | 25 |
+| [aav_drive_to_point](./aav_drive_to_point/README.md) | `/drive_to_point`: drive to one GPS or map point and stop; `point_driver` and its `drive_to_point` client in Rust; the launch file, config and Python maths (the Rust's yardstick) | `/drivers/point/cmd_vel` | 25 |
 | [aav_language](./aav_language/README.md) | plain-English driving: MCP drive tools and a local-model agent | uses the actions above | — |
 
 The hardware panel's buttons (`/drivers/buttons/cmd_vel`, priority 45) live in

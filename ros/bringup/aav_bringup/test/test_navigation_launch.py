@@ -449,7 +449,7 @@ def test_amcl_needs_the_lidar_and_never_publishes_map_to_odom():
     assert file['tf_broadcast'] is False
     assert file['scan_topic'] == '/sensors/lidar/scan' and file['base_frame_id'] == 'base_link'
     # Ours by default (TODO 231): a plain node, so no lifecycle manager at all.
-    assert amcl._Node__package == 'aav_amcl_rs'
+    assert amcl._Node__package == 'aav_amcl'
     assert 'lifecycle_manager_localization' not in nodes
     assert 'lifecycle_manager_navigation' not in nodes
     assert 'amcl_map_server' not in nodes and 'map_topic' not in start   # our /map
@@ -726,10 +726,10 @@ def test_the_sim_and_the_car_pass_voxels_on():
 def test_the_rust_voxels_unless_python_is_asked_for():
     for args in ({'voxels': 'true'}, {'screen_cubes': 'true'}):
         python = nav_nodes(lidar='true', voxels_impl='python', **args)['voxels']
-        assert python._Node__package == 'aav_voxels'
+        assert python._Node__package == 'aav_voxels_py'
         assert 'lidar_xyz' not in given(python)       # it reads vehicle.yaml itself
         rust = nav_nodes(lidar='true', **args)['voxels']
-        assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels_rs', 'voxels')
+        assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels', 'voxels')
         # The same nav2.yaml block, and the car's numbers the Python works out for itself.
         assert any(isinstance(x, ParameterFile) for x in rust._Node__parameters)
         cfg = vehicle.load()
@@ -764,8 +764,8 @@ def test_lidar_scan_and_things_are_rust():
     assert nodes['things']._Node__package == vehicle.THINGS_IMPLS[vehicle.DEFAULT_THINGS_IMPL]
     rust = nav_nodes(lidar='true', things='true', lidar_impl='rust', things_impl='rust')
     scan, things = rust['lidar_scan'], rust['things']
-    assert (scan._Node__package, scan._Node__node_executable) == ('aav_lidar_rs', 'lidar_scan')
-    assert (things._Node__package, things._Node__node_executable) == ('aav_things_rs', 'things')
+    assert (scan._Node__package, scan._Node__node_executable) == ('aav_lidar', 'lidar_scan')
+    assert (things._Node__package, things._Node__node_executable) == ('aav_things', 'things')
     # The Rust scan reads no vehicle.yaml: the lidar's mount and the outline come with it.
     cfg = vehicle.load()
     assert list(given(scan)['lidar_xyz']) == pytest.approx(cfg['sensors']['lidar_link']['xyz'])
@@ -801,7 +801,7 @@ def test_kerbs_run_the_rust_voxels_node_with_its_step_finder():
     nodes = nav_nodes(lidar='true', kerbs='true')
     # The scan stays; the Rust node runs beside it, even if voxels_impl says python.
     assert {'voxels', 'lidar_scan'} <= set(nodes)
-    assert nodes['voxels']._Node__package == 'aav_voxels_rs'
+    assert nodes['voxels']._Node__package == 'aav_voxels'
     assert given(nodes['voxels'])['steps'] is True
     local = local_costmap(lidar='true', kerbs='true')
     assert 'kerb_layer' in local['plugins']

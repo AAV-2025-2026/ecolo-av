@@ -1,105 +1,87 @@
 # aav_camera_stream
 
-One node per camera. Each pulls the camera Pi's RTSP H.264 stream (MediaMTX), decodes
-it, undistorts it with OpenCV, and runs `aav_detector`'s object detector on it, all in
-one process. Raw pictures never cross the network or DDS.
-
-The whole picture: `docs/camera-pipeline.md`. Calibration: `docs/camera-calibration.md`.
-
 ## Overview
 
+`camera_stream` in Rust (rclrs): a **drop-in** for `aav_camera_stream_py`'s Python node,
+**the default** since Ben, 18 Nov ("lets port them to rust"). The same node name,
+topics, QoS, parameters and diagnostics. `camera_stream_impl:=python` falls back.
+
 ```
-camera Pi: MediaMTX ─RTSP H.264─> decoder ─> undistort ─> detector ─> /perception/detections
-                                 (child)     (OpenCV)    (aav_detector)
+camera Pi: MediaMTX ─RTSP H.264─> decoder ─> undistort ─> /perception/detections (empty)
+                                 (child)    (stream-core)  /sensors/camera/<c>/image_raw ...
 ```
 
-- **Its Rust twin runs by default** with `detector:=none` (since 18 Nov):
-  [aav_camera_stream_rs](../aav_camera_stream_rs/README.md), the same node with no model.
-  With a detector (the car's RF-DETR) or `decoder:=opencv`, this Python node runs;
-  `camera_stream_impl:=python` picks it always.
-- Only the newest picture is worked on. A slow detector drops frames instead of
-  falling behind.
-- `pi/` holds the camera Pi's MediaMTX settings and how to install them:
-  [pi/README.md](./pi/README.md).
-- `config/cameras.yaml` lists each camera's frame and calibration file. The ribbon
-  cameras have no calibration yet (Q22).
+| Runs in Rust | Stays in the Python node |
+|---|---|
+| the decoders (ffmpeg, gst-nvidia, gst-soft, gst-mac), as child programs: the same command lines | `decoder:=opencv` (OpenCV in the process) |
+| `decoder:=auto`'s choice, `gst-inspect` checks, Pixi's paths kept from JetPack's GStreamer | the detector (`rfdetr`, `yolo`: PyTorch, Core ML, TensorRT) |
+| newest frame only, restarts with a growing pause, rates, delays, stamps | the checkerboard tools (`calibration.py`, `pixi run calibrate-camera`) |
+| calibration files, scaling, undistortion (OpenCV's maths, ported), `camera_info` | |
+| the time code, the preview JPEG, `/diagnostics`, `/system/source` | |
+
+**Which one runs** (`camera_stream.launch.py`, `aav_description` `vehicle.camera_stream_runs`):
+
+| `camera_stream_impl` | `detector` | `decoder` | Runs |
+|---|---|---|---|
+| `rust` (default) | `none` | not `opencv` | **Rust** |
+| `rust` (default) | `rfdetr` or `yolo` (the car's `orin.yaml` today) | any | Python, and the log says why |
+| `rust` | any | `opencv` | Python, and the log says why |
+| `python` | any | any | Python |
+
+The Rust node started by hand with a detector or `opencv` stops, saying
+`camera_stream_impl:=python`.
 
 ## Interface
 
-### Launch: `launch/camera_stream.launch.py`
+### Crates
 
-```sh
-ros2 launch aav_camera_stream camera_stream.launch.py host:=<camera Pi> [decoder:=...]
-```
-
-Arguments: `cameras` (front_left,front_right), `host`, `port` (8554), `decoder`,
-`pipeline`, `program`, `hwaccel`, `transport` (tcp), `width`, `height`, `fps` (1280, 720,
-15), `delay` (s), `detector`, `model`, `device`, `confidence`, `labels`,
-`preview_period` (s), `preview_width` (320), `publish_image` (false),
-`publish_camera_info` (true), `source`, `time_code`, `use_sim_time` (false),
-`camera_stream_impl` (rust; python). Each camera runs as `camera_stream_<name>`: the
-Rust binary, or with a detector `python3 -m`, so `pixi run -e ml` gives it PyTorch.
-Either reads the same parameters file, under its own name.
-
-### Node: `camera_stream` (`aav_camera_stream/camera_stream.py`)
-
-Subscribes to nothing.
-
-| Publishes | Type | Notes |
+| Crate | Is | ROS? |
 |---|---|---|
-| `/perception/detections` | `vision_msgs/Detection2DArray` | boxes in the undistorted picture's pixels; frame the camera's |
-| `/sensors/camera/<camera>/camera_info` | `sensor_msgs/CameraInfo` | the undistorted lens, with each detection; only when the camera has a calibration (none has yet, so none today) |
-| `/perception/camera/<camera>/preview/compressed` | `sensor_msgs/CompressedImage` | small JPEG with boxes, every `preview_period` s |
-| `/sensors/camera/<camera>/image_raw` | `sensor_msgs/Image` | only with `publish_image` |
-| `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz: rates, drops, times, delays |
-| `/system/source` | `aav_interfaces/DataSource` | latched: this camera and its source |
+| `crates/stream-core` | `decoders`, `pipe`, `reader`, `latest`, `lens` (the remap shared between up to 4 threads, as OpenCV's), `timecode`, `preview`, `models` | no: `cargo test -p stream-core` |
+| `crates/stream-node` | the node, binary `camera_stream` | yes (rclrs 0.8, `ros-env` 0.3) |
 
-Main parameters: `camera`, `url`, `frame_id`, `decoder` (auto, ffmpeg, gst-nvidia,
-gst-soft, gst-mac, opencv), `transport` (tcp or udp), `calibration`, `alpha`, `delay`
-(s), `detector` (rfdetr, yolo, none), `model`, `device`, `confidence`, `labels`,
-`image_size`, `preview_period`, `preview_width`, `publish_image`,
-`publish_camera_info`, `time_code`, `source` (real, sim, bench, replay, stands).
+colcon builds it through `CMakeLists.txt` (`cargo build --release --locked`).
+`Cargo.lock` is in git: the car kit vendors its crates for the offline ARM build.
 
-### Modules (no ROS imports, except `camera_stream.py`)
+### Node `camera_stream` (runs as `camera_stream_<camera>`)
 
-| Module | Holds |
-|---|---|
-| `decoders.py` | one decoder per machine: `choose`, `command`, `ffmpeg_command`, `gst_command`, `PipeSource`, `OpenCvSource` |
-| `reader.py` | `Reader`: a thread that keeps the decoder running, and restarts it with a growing pause |
-| `latest.py` | `Latest` (newest frame only), `Rate`, `Delays`, `stamp_ns` |
-| `lens.py` | `Lens`, `parse_ini`, `parse_yaml`, `scaled`, `Undistorter` |
-| `models.py` | the detector hook: `make`, `NoModel` (models are `aav_detector`'s) |
-| `calibration.py` | the checkerboard (`Board`, `board_svg`), `calibrator_command`, `install` |
-| `timecode.py` | a time code drawn into pictures, to measure the delay: `stamp`, `read` |
+| Out | Type | Notes |
+|---|---|---|
+| `/perception/detections` | `vision_msgs/Detection2DArray` | one per picture, no boxes; the sensor watchdog watches it |
+| `/sensors/camera/<camera>/camera_info` | `sensor_msgs/CameraInfo` | the undistorted lens, with each picture (with a calibration) |
+| `/perception/camera/<camera>/preview/compressed` | `sensor_msgs/CompressedImage` | JPEG, `preview_width` wide, every `preview_period` s |
+| `/sensors/camera/<camera>/image_raw` | `sensor_msgs/Image` | bgr8, with `publish_image` |
+| `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz, the Python's keys and formats |
+| `/system/source` | `aav_interfaces/DataSource` | latched |
+
+Parameters: the Python's, with the same defaults. `model`, `device`, `confidence`,
+`labels`, `image_size` are declared and not used (no model).
 
 ## Invariants
 
-- Logic modules have no ROS imports and have their own tests.
-- A picture's stamp is its arrival minus `delay`, the measured camera-to-here delay.
-- Boxes and `camera_info` describe the undistorted picture.
-- A calibration of another size is scaled; one of another shape is refused.
-- Only the lens (K, D) is used, never a stereo pair's rectification.
-- `decoder:=auto` never picks `gst-nvidia`. It gives `gst-mac` on a Mac, `gst-soft` on
-  Linux, and `ffmpeg` if GStreamer can't decode. The Orin gets `gst-nvidia` from its
-  machine file (`aav_bringup`'s `config/machines/orin.yaml`), through `car.launch.py`.
+- The same names, topics, messages and QoS as the Python node: nothing downstream can tell.
+- The logic lives in `stream-core`, with no ROS and no OpenCV, and its own tests.
+- `gen_vectors.py` runs the Python modules; `tests/vectors.rs` must give their answers:
+  command lines, choices, frames, rates, delays, stamps, time codes, lenses, undistorted
+  pictures (floats to 1e-12; pictures grey level by grey level).
+- The decoder runs in its own process group, stopped by group (SIGTERM, then SIGKILL).
 
 ## Side Effects
 
-- Starts a decoder child process (ffmpeg or `gst-launch-1.0`), except with `opencv`.
-- The launch file writes a temporary parameters file per camera, deleted at exit.
-- Opens an RTSP connection to the camera Pi (TCP by default).
-- Loads a detector model (PyTorch, Core ML or TensorRT) onto CPU or GPU.
-- `calibration.install()` writes `config/calibrations/<camera>.yaml` and edits
-  `config/cameras.yaml` (through `pixi run calibrate-camera`).
+- Starts a decoder child program (ffmpeg or `gst-launch-1.0`); opens the RTSP stream.
+- Reads the calibration file, if given.
 
 ## Verification
 
 ```sh
-pixi run build && colcon test --packages-select aav_camera_stream && colcon test-result --verbose
+cd ros/sensors/aav_camera_stream && cargo test -p stream-core      # no ROS
+pixi run python ros/sensors/aav_camera_stream/gen_vectors.py        # after a Python change
+pixi run build && colcon test --packages-select aav_camera_stream aav_camera_stream_py
 ```
 
-`test/test_launch_reaches_node.py` starts the launch file both ways on a GStreamer test
-pattern: the values given reach the node.
-
-`pixi run test` runs everything. End to end without the car: `pixi run get mediamtx`
-once, then `pixi run measure stream`.
+`cargo run --release -p stream-core --example undistort_time` times one 720p picture's
+undistortion (0.8 ms on a Mac; OpenCV 0.9) and preview.
+`test/test_camera_stream_node.py` runs both nodes on a GStreamer test pattern;
+`aav_camera_stream_py`'s `test/test_launch_reaches_node.py` checks the launch file's values
+reach either node. End to end with MediaMTX: `pixi run measure stream --detector none
+--impl rust` (or `--impl python`).

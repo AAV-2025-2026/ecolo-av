@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-# A Rust package, built the same way as aav_joy_alive_rs: CMake only runs cargo and
+# A Rust package, built the same way as aav_joy_alive: CMake only runs cargo and
 # installs the result, so colcon, `ros2 run` and launch files treat command_mux_state like
 # any other node.
 project(aav_mux_state NONE)

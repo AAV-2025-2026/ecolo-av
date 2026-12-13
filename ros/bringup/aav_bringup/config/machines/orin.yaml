@@ -42,7 +42,7 @@ parts:
 geofence:
   site: ''
 
-# The camera streams' settings: aav_camera_stream camera_stream.launch.py's arguments
+# The camera streams' settings: aav_camera_stream_py camera_stream.launch.py's arguments
 # (the car sets source, time_code and use_sim_time itself). Untested on the Orin.
 camera_stream:
   host: 192.168.1.108       # CAM1-PI, the front camera Pi (the 21 Oct net map; it was also

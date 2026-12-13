@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-# A Rust package, built the same way as aav_spine_bridge: CMake only runs cargo and installs
+# A Rust package, built the same way as aav_spine: CMake only runs cargo and installs
 # the result, so colcon, `ros2 run` and launch files treat ndt like any other node.
 project(aav_ndt NONE)
 

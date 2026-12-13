@@ -18,7 +18,7 @@ Subscribes  control/sim/actuator_cmd  ackermann_msgs/AckermannDriveStamped: ego'
                                   stands (the simulator's vehicle/sim/set_jacks)
 Publishes   vehicle/sim/cmd_vel        geometry_msgs/Twist (bridged to /model/aav/cmd_vel), at
                                   rate_hz: the actuator model's speed and steering
-            vehicle/odom          nav_msgs/Odometry, twist only, like aav_spine (not with spine)
+            vehicle/odom          nav_msgs/Odometry, twist only, like aav_spine_py (not with spine)
             vehicle/status        aav_interfaces/VehicleStatus (mode COMPUTER, armed; not with
                                   spine)
             vehicle/steering      aav_interfaces/ActuatorState: ego's angle, the model's; with

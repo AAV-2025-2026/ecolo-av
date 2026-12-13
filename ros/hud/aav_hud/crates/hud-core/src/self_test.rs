@@ -1,4 +1,4 @@
-//! The boot self-test's answer (`/safety/self_test/status`, aav_self_test_rs), turned into
+//! The boot self-test's answer (`/safety/self_test/status`, aav_self_test), turned into
 //! what the HUD shows: a small green READY, or a stop banner with why not.
 //!
 //! | Heard | Shown |

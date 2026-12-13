@@ -45,7 +45,7 @@ Details: [Status](status.md), and [Sim and the car](history/sim-and-car.md).
 |---|---|
 | The car runs Humble; we use Jazzy | the two can't share one network (Q24) |
 | Our software isn't installed there yet | the audits (16 and 21 Oct) found what runs where: everything on Humble, ROS domain 0 |
-| The drive path is the 2025-26 one | our `aav_legacy` backend speaks it, but it is untested |
+| The drive path is the 2025-26 one | our `aav_legacy_py` backend speaks it, but it is untested |
 | The CAN parts aren't bought yet | the KEFC request |
 
 ### Why ROS 2 Jazzy and not Humble?

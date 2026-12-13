@@ -57,3 +57,5 @@ change, never the logic:
   `test/test_vedirect.py`. The paths in the list above are the new ones.
 - Only names change: the executable `battery_monitor`, the nodes
   (`battery_state_publisher`, `heartbeat_publisher`) and the topics stay.
+
+**13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/sources/aav_battery_victron` to `ros/sensors/aav_battery_victron` (the folders by the car's parts). No code changed.

@@ -91,7 +91,7 @@ transceiver chip (U7) fitted? Still to check ([Audit questions](history/audit-qu
 | GPS (u-blox NEO-M9N) | latitude and longitude | USB to the localization Pi | `ublox_gps` (the default) |
 | Wheel speed | how fast the wheels turn | CAN, straight to the Orin, from the hardware lead's Arduino (23 Oct; was UDP to the Motor-Pi) | `spine_bridge role:=sensors` (was `encoder_udp`) |
 | Lidar, on the roof: Velodyne VLP-16 | 3D points around the car | Ethernet (UDP to the Jetson) | the stock `velodyne` driver (`aav_sensors lidar:=true`); untested with the real lidar |
-| Cameras | pictures | two ribbon cables into one Pi 5, then H.264 over Ethernet | MediaMTX on the Pi → `aav_camera_stream` on the Orin, RF-DETR inside each stream |
+| Cameras | pictures | two ribbon cables into one Pi 5, then H.264 over Ethernet | MediaMTX on the Pi → `aav_camera_stream_py` on the Orin, RF-DETR inside each stream |
 | TI radar | points ahead of the car | USB | `aav_radar_ti`; not seen in the photos |
 | Battery monitor (Victron) | battery voltage and charge | USB (VE.Direct cable) | `aav_battery_victron` |
 | Steering position (KTC-100 pot) | where the front wheels point | wire, into the steering Jrk | **new**: the board reads it from the Jrk |
@@ -151,8 +151,8 @@ see the car.
 |---|---|
 | Which program runs on which computer | `ros/bringup/aav_bringup/config/machines/` (`orin`, `motor_pi`, `laptop`, `all`) |
 | Where each sensor sits on the car | `ros/bringup/aav_description/config/vehicle.yaml` |
-| Today's car | `ros/spine/aav_legacy`, `firmware/legacy/` |
-| The CAN car | `ros/spine/aav_spine`, `firmware/can/aav.dbc`, `firmware/spine/` |
+| Today's car | `ros/spine/aav_legacy_py`, `firmware/legacy/` |
+| The CAN car | `ros/spine/aav_spine_py`, `firmware/can/aav.dbc`, `firmware/spine/` |
 | The sensor drivers | `ros/sensors/` |
 
 Next: [A command's journey](learn-journey.md) follows one joystick push through these

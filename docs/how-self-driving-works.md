@@ -220,7 +220,7 @@ map, keep the ones that explain what the lidar sees, and let them gather on the 
 |---|---|
 | finds the car from far off, even when lost ("kidnapped"); needs only a 2D map; holds several guesses at once | wide open spaces give it little to match; tuning matters a lot: default settings lost the car (21 m worst); less exact than NDT |
 
-**In our car:** `aav_amcl_rs` (our Rust port of Nav2's `nav2_amcl`), **challenger**
+**In our car:** `aav_amcl` (our Rust port of Nav2's `nav2_amcl`), **challenger**
 (`amcl:=true`): NDT's restart when it is lost. Tuned: 0.05-0.09 m a leg in Ravensim.
 Numbers: [survey](stack-survey.md#3-localization-where-am-i).
 
@@ -313,7 +313,7 @@ small cubes (**voxels**, ours 0.25 m); join full cubes that touch: each group is
 |---|---|
 | finds anything solid, trained on nothing; exact distances | doesn't know **what** a thing is; two things touching become one; kerbs hide near the ground |
 
-**In our car:** `aav_voxels` (cubes), the kerb step finder (**default**), radar DBSCAN
+**In our car:** `aav_voxels_py` (cubes), the kerb step finder (**default**), radar DBSCAN
 (**in use**). Ground finding was learned from Patchwork++ (S. Lee et al., IROS 2022).
 Numbers: [survey](stack-survey.md#4-perception-what-is-around-me).
 
@@ -350,7 +350,7 @@ matched by overlap (A. Bewley et al., ICIP 2016).
 |---|---|
 | speeds and ids: "that person is walking left"; simple and cheap | two people crossing can swap ids; one motion model for everything |
 
-**In our car:** the things tracker (`aav_things_rs`), **default**, after AB3DMOT
+**In our car:** the things tracker (`aav_things`), **default**, after AB3DMOT
 (X. Weng et al., IROS 2020).
 
 ### 4.4 Lane finding
@@ -364,7 +364,7 @@ line up the picture in sliding windows, and fit a curve to each.
 |---|---|
 | no training; fast | worn paint, snow, shadows, glare |
 
-**In our car:** `aav_lane_finder_rs`, **default**. The lane pose uses it to cut the
+**In our car:** `aav_lane_finder`, **default**. The lane pose uses it to cut the
 sideways error.
 
 ### 4.5 Camera-lidar fusion
@@ -739,13 +739,13 @@ one to the next.
 **How it works:** write down the states (DRIVE, APPROACH, STOPPED, WAIT, GO), what the car
 does in each (its speed cap), and the events that leave each one ("stop sign ahead":
 APPROACH). Each tick, take the first event that is true. Every path through the machine is
-on paper. Ours: [7.10](#710-our-behaviour-planner-aav_behaviour_rs).
+on paper. Ours: [7.10](#710-our-behaviour-planner-aav_behaviour).
 
 | Good at | Bad at |
 |---|---|
 | simple; every state and arrow can be tested and shown on a screen | grows messy with many rules: every new rule touches many states |
 
-**In our car:** the behaviour planner (`aav_behaviour_rs`) and the navigator
+**In our car:** the behaviour planner (`aav_behaviour`) and the navigator
 (`aav_navigator`: plan, follow, replan, recover), both **default**. The DARPA Urban
 Challenge cars (2007) drove on state machines too.
 
@@ -876,7 +876,7 @@ Good at: rules that are hard to write down (a polite merge). Bad at: hard to exp
 much data; rewards are easy to get wrong. **In our car:** **studied only**. Our learned part
 is the detector; behaviour stays rules we can read.
 
-### 7.10 Our behaviour planner (`aav_behaviour_rs`)
+### 7.10 Our behaviour planner (`aav_behaviour`)
 
 **The idea:** six states and one stopping law: know **why** the car should slow, and put a
 **speed cap** and a **stop** in the road ahead. It **can't stop the car** itself: a lock,
@@ -915,9 +915,9 @@ thing is the **path planner's** to go round; behaviour only waits for what **mov
 | one law for every planned stop; the reason is on screen; the locks still make every final stop | holds for anyone walking within 10 m; no traffic lights, crosswalks or right of way yet; not yet on the car |
 
 **In our car:** **default** in `stack:=ours`; the car champion: off. Every state, stop and
-setting: [its README](../ros/plan/aav_behaviour_rs/README.md),
+setting: [its README](../ros/plan/aav_behaviour/README.md),
 [How the car stops](stopping.md#2-the-behaviour-planner); numbers:
-[survey](stack-survey.md#the-behaviour-planner-and-the-stopping-law-aav_behaviour_rs).
+[survey](stack-survey.md#the-behaviour-planner-and-the-stopping-law-aav_behaviour).
 
 ### Behaviour, at a glance
 
@@ -957,7 +957,7 @@ likewise. Then:
 
 v = speed, δ = steering angle, L = wheelbase (1.56 m, `vehicle.yaml`). Good at: right at
 our low speeds. Bad at: no tyre slip (fine below a few m/s). **In our car:** ego
-(`aav_ego_rs`), **in use**, and inside MPPI, MPC and Ravensim.
+(`aav_ego`), **in use**, and inside MPPI, MPC and Ravensim.
 
 ### 8.3 Transfer functions: dead time plus a lag
 
@@ -1002,7 +1002,7 @@ A pose every 0.1 s for 2 s. The general name: a **predicted trajectory** (a roll
 
 Good at: shows the lag before it matters; shorter when braking, longer when speeding up,
 like a Tesla's trajectory line. Bad at: only as right as the car model's guesses. **In our
-car:** ego's look-ahead, `/ego/trace` (`aav_ego_rs`, **default**), drawn by the HUD and the
+car:** ego's look-ahead, `/ego/trace` (`aav_ego`, **default**), drawn by the HUD and the
 developer window ([the trajectory line](hud.md#the-trajectory-line-ahead)).
 
 ## 9. Safety: the locks under everything

@@ -64,7 +64,7 @@ Gentler at speed, 5 cm further past B. Not yet run in the simulator.
 
 ## 2. The behaviour planner
 
-`aav_behaviour_rs`: on in the simulator's `stack:=ours`, **off on the car** until it has been
+`aav_behaviour`: on in the simulator's `stack:=ours`, **off on the car** until it has been
 tried there (`car.launch.py behaviour:=true`, since 10 Dec; [car day A13](car-day.md#a13-sim-only-so-far), row 3b).
 It knows why the car should slow, and sends navigation a speed cap. **It can't stop the car**:
 a lock or the navigator's goal check makes every final stop.
@@ -106,7 +106,7 @@ stop."
 
 ```text
  a thing moving 0.3 m/s or more  ──┬── within 10 m of the car ─────────────┐
- (/world/things, aav_things_rs)       └── on the road ahead within 3 s ───────┤
+ (/world/things, aav_things)       └── on the road ahead within 3 s ───────┤
                                                                            ▼
                         WAIT (moving): the road ahead ends at the car, ego holds it at 0
                                                                            │
@@ -232,7 +232,7 @@ What it gives (the car's half width 0.5 m + 0.2 m margin):
 The state says it: `APPROACH: person`, and the road ahead has a `person` stop.
 Rust: `behaviour-core`'s `people.rs` (`meets`, `Reach`, `Who`), with its tests.
 
-**The things' prediction** (`aav_things_rs`'s `ahead.rs`): each thing on `/world/things`
+**The things' prediction** (`aav_things`'s `ahead.rs`): each thing on `/world/things`
 carries `ahead`, where it will be 0.5, 1, 2 and 3 s on: its constant-velocity Kalman filter
 run on with no new sightings, so the doubt (`sigma`) grows with time. For the screens and
 rung 7's answer.

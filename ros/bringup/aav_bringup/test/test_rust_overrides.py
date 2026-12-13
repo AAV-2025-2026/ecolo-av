@@ -116,7 +116,7 @@ def test_legacy_port_frame_and_steering_reach_the_bridge(ros, impl):
     server.bind(('127.0.0.1', 0))
     server.listen(1)
     port = f'socket://127.0.0.1:{server.getsockname()[1]}'
-    run = Launched('aav_legacy', 'legacy.launch.py', f'legacy_impl:={impl}', 'encoder:=false',
+    run = Launched('aav_legacy_py', 'legacy.launch.py', f'legacy_impl:={impl}', 'encoder:=false',
                    'rc:=false', f'port:={port}', 'frame_version:=3')
     try:
         got = params(ros, '/legacy_uart_bridge',

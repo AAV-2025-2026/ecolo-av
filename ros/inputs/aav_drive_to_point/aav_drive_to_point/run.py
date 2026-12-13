@@ -3,7 +3,7 @@ One drive to B, from the plan to the result: every tick's stops and limits, and 
 
 No ROS here. point_driver.py makes a `Run` once a goal is accepted and asks `Run.tick`
 on every timer tick; it publishes what the tick says and ends the goal with `outcome`.
-The Rust twin, aav_drive_to_point_rs's point-core, gives the same answers
+The Rust twin, aav_drive_to_point's point-core, gives the same answers
 (gen_vectors.py writes the shared vectors; test_rust_vectors.py checks them here).
 
 | Step | Function |

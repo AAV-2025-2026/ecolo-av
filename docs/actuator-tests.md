@@ -391,7 +391,7 @@ Print it; fill it in at the car. One sheet a session.
 | date, way (A or B), who, the hardware lead | ________________________ |
 
 ```bash
-ros2 run aav_legacy steering_limits --left <counts> --centre <counts> --right <counts> \
+ros2 run aav_legacy_py steering_limits --left <counts> --centre <counts> --right <counts> \
     --left-deg <mean> --right-deg <mean>
 ```
 

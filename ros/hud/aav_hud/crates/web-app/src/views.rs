@@ -134,7 +134,7 @@ fn things_on_map(things: &[HeardThing], odoms: &Odometries) -> Option<(Things, V
         .filter_map(|t| {
             let [x, y] = odoms.odom_to_map([t.x, t.y])?;
             let speed = t.vx.hypot(t.vy);
-            // Its box lies along odom's axes (aav_things_rs); a moving one points its way.
+            // Its box lies along odom's axes (aav_things); a moving one points its way.
             let yaw = if speed >= MOVING {
                 t.vy.atan2(t.vx) + turn
             } else {

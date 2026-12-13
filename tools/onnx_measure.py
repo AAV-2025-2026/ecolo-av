@@ -150,12 +150,12 @@ class Detector:
         import cv2
         import onnx_check
         self.check = onnx_check
-        from aav_detector.detectors import coco_names
+        from aav_detector_py.detectors import coco_names
         self.names = coco_names()
         self.pictures = [cv2.imread(str(f)) for f in sorted(onnx_check.PICTURES.glob('*.png'))]
 
     def runner(self, sess):
-        from aav_detector.detr import input_size, preprocess
+        from aav_detector_py.detr import input_size, preprocess
         first = sess.get_inputs()[0]
         height, width = input_size(first.shape)
         outputs = [o.name for o in sess.get_outputs()]
@@ -168,7 +168,7 @@ class Detector:
         return answers, lambda: sess.run(outputs, feeds[0])
 
     def boxes(self, raw):
-        from aav_detector.detr import decode, split_outputs
+        from aav_detector_py.detr import decode, split_outputs
         out = []
         for bgr, r in zip(self.pictures, raw):
             boxes, logits = split_outputs(r)
@@ -212,7 +212,7 @@ class Lanes:
     name = 'lanes'
     files = ('models/lane-ufld.onnx', 'models/lane-ufld_fp16.onnx')
     rule = (f'{LANE_ROWS:.0%} of the rows the same (line or not), columns within {LANE_PX} px')
-    pictures = ROOT / 'ros' / 'perception' / 'aav_lane_finder_rs' / 'crates' / 'lane-core' / \
+    pictures = ROOT / 'ros' / 'perception' / 'aav_lane_finder' / 'crates' / 'lane-core' / \
         'tests' / 'pictures'
 
     def __init__(self, held=30):

@@ -19,8 +19,8 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-PURE = ['ros/spine/aav_legacy_rs', 'ros/inputs/aav_rc_rs', 'ros/control/aav_ego_rs',
-        'ros/safety/aav_watchdog_rs']
+PURE = ['ros/spine/aav_legacy', 'ros/inputs/aav_rc', 'ros/control/aav_ego',
+        'ros/safety/aav_watchdog']
 # OpenCV's answers differ a little from one kind of processor to another.
 MADE_HERE = sys.platform == 'darwin' and platform.machine() == 'arm64'
 
@@ -69,19 +69,19 @@ def test_the_vectors_are_what_the_python_answers(package):
 
 
 def test_the_lidar_scans_vectors():
-    module = generator('ros/perception/aav_lidar_rs', needs=['numpy'])
+    module = generator('ros/perception/aav_lidar', needs=['numpy'])
     check(module, module.OUT, 'numpy')
 
 
 @pytest.mark.skipif(not MADE_HERE, reason='made on an Apple processor, and checked there')
 def test_the_camera_streams_vectors():
-    module = generator('ros/sensors/aav_camera_stream_rs', needs=['cv2'])
+    module = generator('ros/sensors/aav_camera_stream', needs=['cv2'])
     check(module, module.OUT, 'opencv')
 
 
 @pytest.mark.skipif(not MADE_HERE, reason='made on an Apple processor, and checked there')
 def test_the_lane_finders_vectors(tmp_path):
     # It writes its pictures again as it goes: into a copy.
-    module = generator('ros/perception/aav_lane_finder_rs', needs=['cv2'])
+    module = generator('ros/perception/aav_lane_finder', needs=['cv2'])
     module.PICTURES = shutil.copytree(module.PICTURES, tmp_path / 'pictures')
     check(module, module.OUT)

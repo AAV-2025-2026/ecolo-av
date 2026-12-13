@@ -22,8 +22,8 @@ pixi run -e ml bench perception:=true   # add the detector (RF-DETR Nano) and th
 pixi run bench-check --python-bridge     # the same check with the Python spine_bridge
 ```
 
-`spine_bridge` is the Rust one (`aav_spine_bridge`) since 23 Oct; `bridge:=python` runs
-`aav_spine`'s Python one. On 23 Oct both passed `bench-check`: scripted drive 5.02 m (Rust)
+`spine_bridge` is the Rust one (`aav_spine`) since 23 Oct; `bridge:=python` runs
+`aav_spine_py`'s Python one. On 23 Oct both passed `bench-check`: scripted drive 5.02 m (Rust)
 and 5.03 m (Python), both e-stops from 1.11 m/s to a stop.
 
 While it runs, in more terminals: `pixi run graph` (rqt_graph), `pixi run dev-window --live`,
@@ -64,7 +64,7 @@ can tell the difference.
 | The spine board and actuators | `spine_sim`: the firmware's own logic on a model car | the spine board, two Jrk G2s, the throttle DAC |
 | IMU | `mock_imu` | `aav_imu_yahboom` |
 | GPS | `mock_gps` | `ublox_gps` (the default), `nmea_navsat_driver` or `ublox_dgnss`: `gps_driver:=ublox`, `nmea` or `ublox_dgnss` picks |
-| Camera | `mock_camera` | the front cameras' streams (`aav_camera_stream`), or `usb_cam` for a USB camera |
+| Camera | `mock_camera` | the front cameras' streams (`aav_camera_stream_py`), or `usb_cam` for a USB camera |
 | Radar | `mock_radar` | `aav_radar_ti` |
 | Lidar (`lidar:=true`) | `mock_lidar`: VLP-16 packets to the stock velodyne driver | the roof VLP-16 itself |
 | Battery | `mock_battery` | `aav_battery_victron` |
@@ -182,9 +182,9 @@ Start the real part, and stop the stand-in: same topic, same type, same frame.
 
 | Stand-in | The real part | Started by |
 |---|---|---|
-| `spine_sim` | the spine board, on CAN | `aav_spine spine.launch.py` (ros2_socketcan, Linux) |
+| `spine_sim` | the spine board, on CAN | `aav_spine_py spine.launch.py` (ros2_socketcan, Linux) |
 | `mock_imu`, `mock_gps`, `mock_battery`, `mock_radar` | the drivers | `aav_sensors sensors.launch.py` |
-| `mock_camera` | the front cameras' streams | `aav_camera_stream camera_stream.launch.py` (the `camera_stream` part) |
+| `mock_camera` | the front cameras' streams | `aav_camera_stream_py camera_stream.launch.py` (the `camera_stream` part) |
 
 ## Limits
 

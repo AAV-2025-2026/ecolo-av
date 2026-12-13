@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(not HAVE_ROS, reason='needs ROS and the built wo
 
 
 def nodes(**config):
-    """Return what ego.launch.py starts: aav_ego_rs's one process (ego and look_ahead)."""
+    """Return what ego.launch.py starts: aav_ego's one process (ego and look_ahead)."""
     context = LaunchContext()
     context.launch_configurations.update({'use_sim_time': 'false', **config})
     return ego_launch.ego_node(context)
@@ -29,7 +29,7 @@ def nodes(**config):
 def test_rust_is_the_only_ego():
     # Ben, 16 Nov: the Rust ego on the car too. The Python nodes went on 22 Nov.
     (process,) = nodes()
-    assert process.node_package == 'aav_ego_rs'
+    assert process.node_package == 'aav_ego'
     with pytest.raises(ValueError, match='ego_impl:=python'):
         nodes(ego_impl='python')
 
@@ -87,7 +87,7 @@ def rust_params(node):
 def test_ego_impl_rust_is_one_process_with_both_nodes():
     (process,) = nodes(ego_impl='rust', use_sim_time='true', sim_max_speed='3.0')
     assert isinstance(process, Node)
-    assert process.node_package == 'aav_ego_rs' and process.node_executable == 'ego'
+    assert process.node_package == 'aav_ego' and process.node_executable == 'ego'
     files = rust_params(process)
     ego, look = files['/ego']['ros__parameters'], files['/look_ahead']['ros__parameters']
     assert ego['max_speed'] == 3.0 and ego['use_sim_time'] is True

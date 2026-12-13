@@ -11,7 +11,7 @@ Subscribes  control/carla/actuator_cmd  ackermann_msgs/AckermannDriveStamped: eg
                                   the output mux (aav_io_mux, target carla)
             safety/estop          std_msgs/Bool: true brakes at once, until false
 Publishes   clock                 rosgraph_msgs/Clock: CARLA's simulated time, each step
-            vehicle/odom          nav_msgs/Odometry, twist only, like aav_spine
+            vehicle/odom          nav_msgs/Odometry, twist only, like aav_spine_py
             vehicle/status        aav_interfaces/VehicleStatus (mode COMPUTER, armed)
             vehicle/steering      aav_interfaces/ActuatorState: ego's angle, the CARLA car's
             vehicle/throttle      aav_interfaces/ActuatorState: CARLA's pedal (measured)

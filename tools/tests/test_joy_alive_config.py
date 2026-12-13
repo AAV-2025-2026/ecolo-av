@@ -50,7 +50,7 @@ def test_teleop_reads_only_what_joy_alive_passes():
 
 
 def test_our_joystick_driver_reads_the_same_file():
-    # joy_teleop:=ackermann (aav_joy_teleop_rs, 1 Dec): the yaml's values, passed by the
+    # joy_teleop:=ackermann (aav_joy_teleop, 1 Dec): the yaml's values, passed by the
     # launch file (rclrs never matches /**/), and the car's steering limit and wheelbase.
     sys.path.insert(0, str(ROOT / 'ros' / 'bringup' / 'aav_description'))
     from aav_description import vehicle

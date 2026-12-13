@@ -69,8 +69,8 @@ def node_parameters(context):
     motion, coasting = motion_from(
         params('aav_ego', 'ego.yaml', 'ego'), vehicle.load(), backend, float(own['rate_hz']),
         float(own['pose_lag']),
-        spine=params('aav_spine', 'spine.yaml', 'spine_bridge'),
-        legacy=params('aav_legacy', 'legacy.yaml', 'legacy_uart_bridge'),
+        spine=params('aav_spine_py', 'spine.yaml', 'spine_bridge'),
+        legacy=params('aav_legacy_py', 'legacy.yaml', 'legacy_uart_bridge'),
         max_speed=float(max_speed) if max_speed else None)
     datum = params('aav_localization', 'navsat.yaml', 'navsat_transform')['datum']
     return {'site': arg('site'), 'radius': radius, 'centre_x': float(arg('centre_x')),
@@ -84,7 +84,7 @@ def node_parameters(context):
 
 
 def geofence(context):
-    # geofence_impl: rust (aav_safety_rs, the default since 19 Nov; the Python went on
+    # geofence_impl: rust (aav_safety, the default since 19 Nov; the Python went on
     # 20 Nov, tag save/python-safety-nodes).
     impl = vehicle.check_geofence_impl(LaunchConfiguration('geofence_impl').perform(context))
     # These aren't in the file, so this dict adds them rather than losing to it.
@@ -120,6 +120,6 @@ def generate_launch_description():
                                           '/localization/pose_check/fix with NDT leading'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('geofence_impl', default_value=vehicle.DEFAULT_GEOFENCE_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov)'),
+                              description='rust (aav_safety; the Python removed 20 Nov)'),
         OpaqueFunction(function=geofence),
     ])

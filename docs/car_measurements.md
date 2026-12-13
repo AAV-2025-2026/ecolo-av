@@ -7,8 +7,8 @@ other part reads them from there, so a number only ever changes in one place.
 |---|---|
 | `urdf/aav.urdf.xacro`, then `robot_state_publisher`, then `/tf_static` | body, wheels, and every sensor's mount (the frames) |
 | `aav_ego` (ego.launch.py) | wheelbase, steering limit, reverse speed; and its body: mass, track, centre of mass, tyre grip, the throttle's and brake's accelerations |
-| `aav_spine` (spine.launch.py) | wheelbase, track |
-| `aav_legacy` (legacy.launch.py) | wheel diameter, encoder counts per revolution |
+| `aav_spine_py` (spine.launch.py) | wheelbase, track |
+| `aav_legacy_py` (legacy.launch.py) | wheel diameter, encoder counts per revolution |
 | `aav_navigation` (navigation.launch.py) | footprint (both costmaps), minimum turning radius (SmacPlannerHybrid), reverse speed |
 | `aav_turtlesim`, `aav_sim_models`, `aav_simulator` | wheelbase, and in Ravensim the whole model |
 | `aav_drive_to_point`, `carla_adapter` | `actuators.max_brake`; `actuators.max_accel` |

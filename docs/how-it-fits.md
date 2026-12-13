@@ -92,7 +92,7 @@ topic. None of them knows what kind of vehicle it's driving.
 | Driver | Topic | Priority |
 |---|---|---|
 | Joystick: the safety driver | `/drivers/joy/cmd_vel` | 100 |
-| RC transmitter, on "RC via ROS" (`aav_rc`, built 24 Oct; off until the hardware lead answers H9 and H10) | `/drivers/rc/cmd_vel` | 95 |
+| RC transmitter, on "RC via ROS" (`aav_rc_py`, built 24 Oct; off until the hardware lead answers H9 and H10) | `/drivers/rc/cmd_vel` | 95 |
 | Keyboard, or another remote | `/drivers/keyboard/cmd_vel` | 90 |
 | Actuator tests: measure the car (stages 3-4) | `/drivers/tests/cmd_vel` | 60 |
 | Scripted: speed up, hold, slow down | `/drivers/scripted/cmd_vel` | 50 |
@@ -123,7 +123,7 @@ level of [the league](league.md), with challengers beside the champion
 | Step | Ours | Other choices |
 |---|---|---|
 | Which roads | none: a goal on the map | street routes (Valhalla) or the campus's road graph, `aav_routes` |
-| The rules: slow, stop, wait | the behaviour planner, `aav_behaviour_rs` ([Stopping](stopping.md)), in `stack:=ours` | `behaviour:=false` |
+| The rules: slow, stop, wait | the behaviour planner, `aav_behaviour` ([Stopping](stopping.md)), in `stack:=ours` | `behaviour:=false` |
 | Plan, follow, replan, recover | `aav_navigator` | |
 | Where may I go | `aav_costmap` | |
 | The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid_rs`), the lane's centre (`path:=lane`) |
@@ -155,7 +155,7 @@ files hand them to every part that needs them.
 | URDF (`robot_state_publisher`) | where each sensor sits |
 | Navigation (costmaps, planner, mppi_lag, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
 | `turtlesim_adapter`, `sim_adapter` | the wheelbase, so the turtle and the simulated car turn like the car |
-| `aav_spine`, `aav_legacy` | the wheelbase, track and wheel size |
+| `aav_spine_py`, `aav_legacy_py` | the wheelbase, track and wheel size |
 | The car model (`car_model.py`, and its Rust twin) | the actuators' lags and dead times, the mass: shared by ego, the simulators and the lag-aware followers |
 
 The wheelbase and track are measured (1 Nov); most other numbers are still guesses: see [Car numbers](car_measurements.md).
@@ -166,8 +166,8 @@ margins with the delays): [The car as a linear model](vehicle-model.md).
 
 | Backend | Package | Does |
 |---|---|---|
-| The car, today (`actuators:=uart`) | `aav_legacy` | `legacy_uart_bridge` on the Motor Pi: UART frames for the ESP32 |
-| The CAN spine, later (`actuators:=can`) | `aav_spine_bridge` | `spine_bridge` on the Orin: CAN frames for the spine firmware |
+| The car, today (`actuators:=uart`) | `aav_legacy_py` | `legacy_uart_bridge` on the Motor Pi: UART frames for the ESP32 |
+| The CAN spine, later (`actuators:=can`) | `aav_spine` | `spine_bridge` on the Orin: CAN frames for the spine firmware |
 | turtlesim | `aav_turtlesim` | the stock turtlesim, steered with the bicycle model |
 | Ravensim (`pixi run virtualcar`, the default since 8 Nov) | `aav_simulator`, `aav_sim_cameras` | Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels and cameras, on the real car's topics ([page](own-simulator.md)) |
 | CARLA | `aav_carla` | adapter ready, untested: needs the NVIDIA computer ([CARLA](carla.md)) |
@@ -222,7 +222,7 @@ Two more, for the automatic drivers only (navigation and the AI slot; never a pe
 | Layer | Stops navigation when |
 |---|---|
 | The stop zone (`aav_stop_zone`) | radar or lidar points in the box just ahead (behind, reversing); or the radar or lidar goes quiet for 1 s |
-| The stop-sign lock (`aav_detector`'s watcher) | a stop sign is close: a 4 s stop, then time to drive past |
+| The stop-sign lock (`aav_detector_py`'s watcher) | a stop sign is close: a 4 s stop, then time to drive past |
 | The stop hold (`aav_safety`) | the stop zone stopped the car: held until the zone stays clear for 1 s |
 | The sensor watchdog (`aav_safety`) | the wheels, the IMU, the GPS or an EKF go quiet, send NaN or freeze; the GPS jumps; the wheels disagree with the IMU or the GPS; the HUD's screen freezes or dies (its [heartbeat](hud.md#the-heartbeat), on the car); a front camera's stream goes quiet (its detections, on the car); the watchdog itself goes quiet (fail-safe: twist_mux's lock times out). A twist_mux lock, shown on the HUD and the map window ([simulation](simulation.md#sensor-failures-on-purpose)) |
 

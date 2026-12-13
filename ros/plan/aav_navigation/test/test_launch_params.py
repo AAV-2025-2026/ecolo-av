@@ -53,7 +53,7 @@ def test_mppi_lag_yaml_sets_nothing_the_launch_sets():
     assert not both, f'config/mppi_lag.yaml sets what the launch sets (the file wins): {both}'
 
 
-def test_mpc_lag_rs_yaml_sets_nothing_the_launch_sets():
+def test_mpc_lag_yaml_sets_nothing_the_launch_sets():
     own = yaml.safe_load((ROS / 'control' / 'aav_mpc_lag' / 'config' / 'mpc_lag_rs.yaml')
                          .read_text())['mpc_lag_rs']['ros__parameters']
     nav2 = yaml.safe_load((PACKAGE / 'config' / 'nav2.yaml').read_text())

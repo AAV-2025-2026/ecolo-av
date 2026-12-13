@@ -32,7 +32,7 @@ pose_check:
     disagree_nees: 13.8
     disagree_m: 1.5
     agree_m: 1.0
-    # AMCL (aav_amcl_rs, where it runs) seeds a lost NDT once it has converged: a pose
+    # AMCL (aav_amcl, where it runs) seeds a lost NDT once it has converged: a pose
     # this fresh, 0.5 m and 10 degrees (1 sigma) or better. Else the GPS, else none.
     amcl_max_age: 2.0
     amcl_max_std: 0.5

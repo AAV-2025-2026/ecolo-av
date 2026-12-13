@@ -5,14 +5,14 @@ ego: /control/cmd_vel (TwistStamped from twist_mux) -> /ego/actuator_cmd (Ackerm
                                 [road_ahead:=false] [car_command:=false] [ego_impl:=rust]
                                 [speed_loop:=default]
 
-ego_impl (rust): aav_ego_rs, ego and look_ahead in one Rust process, the default on the
+ego_impl (rust): aav_ego, ego and look_ahead in one Rust process, the default on the
 car and in the simulator (Ben, 16 Nov). This package's two Python nodes went on 22 Nov
 (tag save/python-fallbacks-1); its maths, config and this file stay. The process's
 parameters go in a file of their own (both nodes have a rate_hz), with vehicle.yaml's path
 and the body outline.
 
 road_ahead (false): true holds Nav2's commands to /world/road_ahead's speed limit
-(aav_ego_rs; road_limit.py is the Python yardstick); sim.launch.py sets it with
+(aav_ego; road_limit.py is the Python yardstick); sim.launch.py sets it with
 behaviour:=true, its writer.
 
 car_command (false): true steers by a driver's car command (/drivers/<d>/car_cmd, ego's
@@ -28,7 +28,7 @@ firm), which the trace's twin assumes (trace_speed_loop, over ego.yaml's); sim.l
 and bench.launch.py pass theirs on (TODO 163). An unknown name is refused.
 
 look_ahead (true) also starts look_ahead: the trajectory line's numbers for the screens
-(/ego/plan_ahead, /ego/ahead; aav_ego_rs). It only listens and publishes those two.
+(/ego/plan_ahead, /ego/ahead; aav_ego). It only listens and publishes those two.
 
 max_speed (m/s) caps the forward speed below config/ego.yaml's, for a first drive on
 stands; empty (the default) keeps ego.yaml's. It can only lower the cap, never raise it.
@@ -102,7 +102,7 @@ def ego_node(context):
 
 def rust_node(context, params, car, look_ahead):
     """
-    Return aav_ego_rs's process: the nodes ego and look_ahead, each with its own parameters.
+    Return aav_ego's process: the nodes ego and look_ahead, each with its own parameters.
 
     One file, by node name: a plain dict would reach both nodes, and each has a rate_hz.
     """
@@ -139,7 +139,7 @@ def generate_launch_description():
         DeclareLaunchArgument('look_ahead', default_value='true',
                               description='also start look_ahead (the trajectory line)'),
         DeclareLaunchArgument('ego_impl', default_value=vehicle.DEFAULT_EGO_IMPL,
-                              description='rust: which ego runs (aav_ego_rs: ego and look_ahead '
+                              description='rust: which ego runs (aav_ego: ego and look_ahead '
                                           'in one process; the Python removed 22 Nov)'),
         DeclareLaunchArgument('speed_loop', default_value=vehicle.DEFAULT_SPEED_LOOP,
                               description="the spine's speed loop profile the car runs "

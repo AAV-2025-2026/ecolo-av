@@ -9,7 +9,7 @@ passes the sensors it has (sim.launch.py, bench.launch.py, car.launch.py with Na
 twist_mux's sensors lock (aav_command_mux config/twist_mux.yaml) reads its
 /safety/sensor_watchdog/lock. docs/simulation.md ("Sensor failures on purpose").
 
-watchdog_impl (rust): aav_watchdog_rs, the default since Ben decided (16 Nov: "watchdog in
+watchdog_impl (rust): aav_watchdog, the default since Ben decided (16 Nov: "watchdog in
 rust sure"). The Python node went on 20 Nov (tag save/python-safety-nodes); this package
 keeps its maths, config and launch files.
 """
@@ -41,7 +41,7 @@ def generate_launch_description():
                               description='which of config/sensor_watchdog.yaml to watch'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('watchdog_impl', default_value=vehicle.DEFAULT_WATCHDOG_IMPL,
-                              description='rust (aav_watchdog_rs; the Python removed '
+                              description='rust (aav_watchdog; the Python removed '
                                           '20 Nov)'),
         OpaqueFunction(function=watchdog),
     ])

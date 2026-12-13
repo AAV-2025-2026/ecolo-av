@@ -32,7 +32,7 @@ data-driven MPC stays in the repo, off and undocumented; EGM for the two designs
 | 0.6 | The longest pages cut down, their headings kept | 🔧 hud, actuator-tests, proving-it, own-planner; 3 Dec: testing-plan 662 → 441 lines, how-self-driving-works 1356 → 1055, car-day 1143 → 989 (dated records to the car-day log). Left: car-day and how-self-driving-works are short of a third; what remains is commands, safety steps and the lessons themselves |
 | 0.7 | The reading order: 15 core pages first (`tools/build_docs.py`) | ✅ 2 Dec |
 | 0.8 | A link check in `tools/tests` | ✅ 2 Dec: `tools/tests/test_doc_links.py` |
-| 0.9 | The flaky `aav_legacy` uplink test (exactly 50 frames) made less strict | ✅ 2 Dec: `>= 45` |
+| 0.9 | The flaky `aav_legacy_py` uplink test (exactly 50 frames) made less strict | ✅ 2 Dec: `>= 45` |
 
 ### Phase 1: the safety bug
 

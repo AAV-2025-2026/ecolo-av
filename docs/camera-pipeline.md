@@ -23,7 +23,7 @@ settings and why, what was measured on a Mac, and what to check at the car.
                   │ (OpenH264,  ────────────────► │ decoder (child program)      │
                   │  software)      2 Mbit/s each │  GStreamer nvv4l2decoder     │
                   │ :8554/front_left              │ undistort (OpenCV)           │
-                  │ :8554/front_right             │ RF-DETR Nano (aav_detector)      │
+                  │ :8554/front_right             │ RF-DETR Nano (aav_detector_py)      │
                   │ :8889 WebRTC ──► a browser    └──────┬───────────────────────┘
                                                          ▼
                         /perception/detections   (~0.5 kB, every picture)
@@ -38,13 +38,13 @@ The same for `front_right`, in a second program.
 
 | Part | File | Note |
 |---|---|---|
-| The Pi's settings | `ros/sensors/aav_camera_stream/pi/mediamtx.yml` | install: `pi/README.md` [[untested]] on the Pi |
-| The node | `aav_camera_stream/camera_stream.py` | one per camera |
-| Its Rust twin | `aav_camera_stream_rs` (`camera_stream`) | the default with `detector: none`; [below](#the-rust-node-18-nov) |
+| The Pi's settings | `ros/sensors/aav_camera_stream_py/pi/mediamtx.yml` | install: `pi/README.md` [[untested]] on the Pi |
+| The node | `aav_camera_stream_py/camera_stream.py` | one per camera |
+| Its Rust twin | `aav_camera_stream` (`camera_stream`) | the default with `detector: none`; [below](#the-rust-node-18-nov) |
 | Its logic, no ROS | `decoders.py`, `reader.py`, `latest.py`, `lens.py`, `timecode.py`, `models.py`, `calibration.py` | 55 tests |
-| The detector | `aav_detector.detectors.load_detector` | imported, not copied |
+| The detector | `aav_detector_py.detectors.load_detector` | imported, not copied |
 | Start it, the car | `car.launch.py machine:=orin`: its `camera_stream` part, set in `orin.yaml` | [below](#on-the-car-carlaunchpy) |
-| Start it, by hand | `ros2 launch aav_camera_stream camera_stream.launch.py host:=<pi> decoder:=gst-nvidia` | on the Orin |
+| Start it, by hand | `ros2 launch aav_camera_stream_py camera_stream.launch.py host:=<pi> decoder:=gst-nvidia` | on the Orin |
 | Test it | `pixi run -e ml measure stream` | a Mac, no car |
 | A Mac's decoder | the `gst` environment in `pixi.toml`: `pixi install -e gst` | [below](#decoding-on-a-mac) |
 | Calibrate a camera | `pixi run calibrate-camera front_left` | [camera calibration](camera-calibration.md) |
@@ -108,7 +108,7 @@ Check it at the car, and fix it on the router.
 
 ## The Rust node (18 Nov)
 
-Ben, 18 Nov: "lets port them to rust". `aav_camera_stream_rs` is the same node in Rust:
+Ben, 18 Nov: "lets port them to rust". `aav_camera_stream` is the same node in Rust:
 same name, topics, parameters and diagnostics. It runs **no model**.
 
 | Asked for | Runs |
@@ -251,14 +251,14 @@ So on the car, camera to detections: about **50-100 ms** (a guess).
 | Which camera is which | `rpicam-hello --list-cameras` on the Pi | swap `rpiCameraCamID` if left is 1 |
 | The Pi's CPU, two streams | `top` while the Orin reads both | under 50% of the Pi in all; `vcgencmd measure_temp` under 80 °C |
 | Bitrate | `curl http://127.0.0.1:9997/v3/paths/list` on the Pi, twice, 10 s apart | about 2 Mbit/s each |
-| The Orin decodes | `ros2 launch aav_camera_stream camera_stream.launch.py host:=<pi> decoder:=gst-nvidia detector:=none`, then `/diagnostics` | `fps_in` 15 |
+| The Orin decodes | `ros2 launch aav_camera_stream_py camera_stream.launch.py host:=<pi> decoder:=gst-nvidia detector:=none`, then `/diagnostics` | `fps_in` 15 |
 | Delay, end to end | film a phone's stopwatch next to the Orin's screen, which shows the preview (or the stopwatch itself) | under 150 ms |
 | Stamp error | the same: the stopwatch in the picture vs the detection's stamp | set `delay` to the difference |
 | Clock | `chronyc tracking` on the Pi and the Orin | under 1 ms apart |
 | The car's launch | `pixi run car orin`, after the engine is built; then `ros2 topic echo /safety/sensor_watchdog/state` | no `front_left_stream` or `front_right_stream` in it; pull the Pi's cable: `STALE` within 1-2 s |
 | Calibrate each camera | `pixi run calibrate-camera front_left --host <pi>`, then `front_right` ([how](camera-calibration.md)) | the window's numbers green; the files committed |
 | The stop-sign distance | a real stop sign 4.7 m ahead (tape measure); `stop_sign_watcher`'s log | it locks at 4.5-5 m; its log names each camera's focal length |
-| A Mac decoding | on the Mac: `ros2 launch aav_camera_stream camera_stream.launch.py host:=<pi> cameras:=front_left detector:=none`; its log | `by gst-mac`, not a warning about ffmpeg |
+| A Mac decoding | on the Mac: `ros2 launch aav_camera_stream_py camera_stream.launch.py host:=<pi> cameras:=front_left detector:=none`; its log | `by gst-mac`, not a warning about ffmpeg |
 
 ## Still open
 

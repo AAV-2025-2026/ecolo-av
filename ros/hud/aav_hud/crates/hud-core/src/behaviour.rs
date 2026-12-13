@@ -1,4 +1,4 @@
-//! What the car is reacting to (`/drivers/nav/behaviour/state`, aav_behaviour_rs), in plain
+//! What the car is reacting to (`/drivers/nav/behaviour/state`, aav_behaviour), in plain
 //! words: a stop sign, a person, something in the way.
 //!
 //! The planner says its state and why 5 times a second, with `behaviour:=true`. The road
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn the_planners_message_reads() {
-        // aav_behaviour_rs machine.rs `diagnostic`.
+        // aav_behaviour machine.rs `diagnostic`.
         let r = Report::from_values([
             ("state", "APPROACH"),
             ("reason", "person"),

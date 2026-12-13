@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import esp32_qemu as q  # noqa: E402
-from aav_legacy.legacy_protocol import unpack_frame_v2  # noqa: E402,I100
+from aav_legacy_py.legacy_protocol import unpack_frame_v2  # noqa: E402,I100
 import pytest  # noqa: E402
 
 # Lines as the firmware prints them on UART0, colour codes and all.
@@ -181,7 +181,7 @@ def test_the_orins_frames_move_freeze_or_break():
 
 
 RELAY_BIN = (Path(__file__).resolve().parents[2]
-             / 'ros/spine/aav_legacy_rs/target/release/examples/relay_frames')
+             / 'ros/spine/aav_legacy/target/release/examples/relay_frames')
 
 
 @pytest.mark.skipif(not RELAY_BIN.exists(), reason='relay_frames not built (esp32.sh builds it)')

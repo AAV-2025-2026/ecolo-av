@@ -1,5 +1,5 @@
 //! Declaring parameters as rclpy does: numbers take whole numbers too; all read only.
-//! (aav_lane_finder_rs's `params.rs`, with text for the model's file and provider.)
+//! (aav_lane_finder's `params.rs`, with text for the model's file and provider.)
 
 use std::any::Any;
 

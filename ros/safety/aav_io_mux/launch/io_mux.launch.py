@@ -11,7 +11,7 @@ The sensor mux and the output mux: where the data comes from, and where the comm
   source       where the sensor data must come from; empty: the target's own (car: real;
                sim, turtle, carla: sim; bench: bench). A source the target can't take is
                refused here: the real car only ever runs on real data
-  io_mux_impl  rust (aav_io_mux_rs, the default since Ben, 17 Nov: "Rust tomorrow"). This
+  io_mux_impl  rust (aav_io_mux, the default since Ben, 17 Nov: "Rust tomorrow"). This
                package's Python nodes went on 22 Nov (tag save/python-fallbacks-1); its
                rules (provenance.py, muxes.py) and this file stay. Both muxes switch together
   stands_topics     target stands only (the real car on its stands, the digital twin,
@@ -71,7 +71,7 @@ def generate_launch_description():
                               description='target stands only: the one node trusted on '
                                           '/safety/stands (empty: none, the gate waits)'),
         DeclareLaunchArgument('io_mux_impl', default_value=vehicle.DEFAULT_IO_MUX_IMPL,
-                              description='rust (aav_io_mux_rs; the Python removed 22 Nov): '
+                              description='rust (aav_io_mux; the Python removed 22 Nov): '
                                           'which sensor mux and output mux run'),
         OpaqueFunction(function=launch_setup),
     ])

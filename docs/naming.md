@@ -42,7 +42,7 @@ actions and `/cmd_vel_nav`. Our costmaps are in the area: `/drivers/nav/costmap/
 | Driver | How | Topics |
 |---|---|---|
 | joystick | `joy_node`, `joy_alive`, `teleop_twist_joy_node`, `joy_teleop` run in the namespace `/drivers/joy` | `/drivers/joy/joy`, `/drivers/joy/joy_checked`, `/drivers/joy/alive`, `/drivers/joy/cmd_vel` |
-| RC | `rc_driver` (`aav_rc`) | `/drivers/rc/cmd_vel` |
+| RC | `rc_driver` (`aav_rc_py`) | `/drivers/rc/cmd_vel` |
 | keyboard | `tools/keyboard.sh` runs `teleop_twist_keyboard` in the namespace `/drivers/keyboard` | `/drivers/keyboard/cmd_vel` |
 | tests | `actuator_test` publishes `drivers/tests/cmd_vel` | `/drivers/tests/cmd_vel` |
 | scripted | `scripted_driver` publishes `drivers/scripted/cmd_vel` | `/drivers/scripted/cmd_vel` |

@@ -26,11 +26,11 @@ a person can still look at it in the developer window.
 
 | Sensor | Node | Topic | Read by |
 |---|---|---|---|
-| Roof lidar | `lidar_scan` (`aav_lidar_rs`, Rust; the Python removed 22 Nov) | `/sensors/lidar/scan` | the local costmap's `lidar_layer`; the stop zone; AMCL (`amcl:=true`); `behaviour` (`behaviour:=true`) |
-| Roof lidar | `voxels` (`aav_voxels`), only with `voxels:=true` | `/perception/voxels/cubes`, `/ground` | then the `lidar_layer` and `collision_monitor`, instead of the scan; the debug HUD and the developer window draw them |
+| Roof lidar | `lidar_scan` (`aav_lidar`, Rust; the Python removed 22 Nov) | `/sensors/lidar/scan` | the local costmap's `lidar_layer`; the stop zone; AMCL (`amcl:=true`); `behaviour` (`behaviour:=true`) |
+| Roof lidar | `voxels` (`aav_voxels_py`), only with `voxels:=true` | `/perception/voxels/cubes`, `/ground` | then the `lidar_layer` and `collision_monitor`, instead of the scan; the debug HUD and the developer window draw them |
 | Radar | the driver, or a stand-in | `/sensors/radar/points` | the local costmap's `obstacle_layer`; `collision_monitor`; the sensor watchdog (all with `radar:=true`: the bench and the simulators. Off on the car: no radar part yet) |
 | Radar | `radar_clusters` | `/perception/radar/clusters`, `/cluster_boxes` | `things` (`things:=true`, a trial: each cluster's speed); else **nobody**: for the screens only |
-| Roof lidar | `things` (`aav_things_rs`), only with `things:=true` | `/world/things`, `/markers` | **nobody** yet: for the screens; the behaviour planner and the screens will |
+| Roof lidar | `things` (`aav_things`), only with `things:=true` | `/world/things`, `/markers` | **nobody** yet: for the screens; the behaviour planner and the screens will |
 | Front cameras | `object_detector`, or `camera_stream_<camera>` on the car | `/perception/detections` | `stop_sign_watcher`; `camera_obstacles` (off by default); the sensor watchdog (streamed cameras) |
 | | `object_detector` | `/perception/detections/image` | **nobody**: for a screen |
 | | `stop_sign_watcher` | `/perception/stop_sign` | twist_mux's lock (priority 30); the HUD; `behaviour` |
@@ -44,7 +44,7 @@ a person can still look at it in the developer window.
 - **Labels:** only "stop sign" does anything by default. People, cars and the rest reach
   navigation only through `camera_obstacles`, which is off everywhere until the cameras are
   calibrated (Q22).
-- **Objects with an ID and a speed:** a first form, 14 Nov (TODO 156, `aav_things_rs`,
+- **Objects with an ID and a speed:** a first form, 14 Nov (TODO 156, `aav_things`,
   `things:=true`): the cubes grouped, one Kalman filter each, the radar's speed, a memory
   for the blind zone. No names until Q22. `aav_track` is something else: trial path followers.
 - **Lanes as costs for the planner** are a proposal only
@@ -62,14 +62,14 @@ a person can still look at it in the developer window.
 
 | Package | From | Does | State |
 |---|---|---|---|
-| `aav_detector` | 2024-25 `camera_ros2_ws` (`yolo_ros2`) | the detector (RF-DETR or YOLO): camera images in, `vision_msgs` detections out; and the stop-sign watcher | [[works]] on the bench, with either stock model |
+| `aav_detector_py` | 2024-25 `camera_ros2_ws` (`yolo_ros2`) | the detector (RF-DETR or YOLO): camera images in, `vision_msgs` detections out; and the stop-sign watcher | [[works]] on the bench, with either stock model |
 | `aav_radar_clusters` | ours (Rust): a rewrite of the 2025-26 `Nav_Radar` C++ node | DBSCAN groups the radar's points into objects, with a box round each | [[works]] on the bench and in Gazebo |
-| `aav_camera_stream` | ours | the front cameras: MediaMTX's H.264 stream from the camera Pi in, RF-DETR inside each stream ([camera pipeline](camera-pipeline.md)) | [[works]] on a Mac; [[untested]] on the Orin |
+| `aav_camera_stream_py` | ours | the front cameras: MediaMTX's H.264 stream from the camera Pi in, RF-DETR inside each stream ([camera pipeline](camera-pipeline.md)) | [[works]] on a Mac; [[untested]] on the Orin |
 | `aav_lane_finder` | ours | lane keeping's seeing half: finds the lane lines (below) | [[works]] on the bench |
 | `aav_lane_geometry` | 2025-26 `Lane_Detection_ROS2` | lane keeping's steering half, as a driver on `/drivers/ai/cmd_vel` | [[works]] on the bench |
-| `aav_lidar_rs` (maths also in Python: `aav_lidar`) | ours | the roof lidar's points into a scan for the costmap and the stop zone ([below](#the-roof-lidar)) | [[works]] against a fake lidar |
-| `aav_voxels` | ours | a trial (`voxels:=true`): the lidar's cloud as 0.25 m cubes over the fitted road, for the costmap instead of the scan ([design](designs/2026-10-30_voxels.md)) | a trial, off by default |
-| `aav_voxels_rs` | ours (Rust): a port of `aav_voxels`' Python node | the lidar as 0.25 m cubes over the fitted road, the same as the Python's, 8 times faster (`voxels_impl:=rust`) | [[works]] against the Python's recorded clouds |
+| `aav_lidar` (maths also in Python: `aav_lidar`) | ours | the roof lidar's points into a scan for the costmap and the stop zone ([below](#the-roof-lidar)) | [[works]] against a fake lidar |
+| `aav_voxels_py` | ours | a trial (`voxels:=true`): the lidar's cloud as 0.25 m cubes over the fitted road, for the costmap instead of the scan ([design](designs/2026-10-30_voxels.md)) | a trial, off by default |
+| `aav_voxels` | ours (Rust): a port of `aav_voxels_py`' Python node | the lidar as 0.25 m cubes over the fitted road, the same as the Python's, 8 times faster (`voxels_impl:=rust`) | [[works]] against the Python's recorded clouds |
 | `aav_sensors` `cameras.launch.py` | 2024-25 `cameras` (the calibrations) | `usb_cam` with `left.ini` and `right.ini`: for a USB camera only, not the front ribbon cameras | [[untested]] Linux only |
 
 ## Stop signs
@@ -218,7 +218,7 @@ on the Orin, once it's on JetPack 7.2 (Q24):
 The models don't need ROS. Any Python program can load one, as the detector node does:
 
 ```python
-from aav_detector.detectors import load_detector
+from aav_detector_py.detectors import load_detector
 
 model = load_detector()          # RF-DETR Nano: once, it takes a few seconds
 boxes = model.detect(bgr)        # an OpenCV picture: H x W x 3, BGR
@@ -231,7 +231,7 @@ for box in boxes:                # in that picture's pixels
 | `load_detector(detector='rfdetr', model='', device='auto')` | the node's own parameters; `model` picks the format (`.pth`, `.mlpackage`, `.engine`) |
 | `model.detect(bgr, confidence=0.5, labels=None)` | `labels`: only these, such as `'stop sign'` or `['stop sign', 'person']` |
 
-The code: `aav_detector/detectors.py` (the models), `aav_detector/detr.py` (RF-DETR's maths for
+The code: `aav_detector_py/detectors.py` (the models), `aav_detector_py/detr.py` (RF-DETR's maths for
 an exported model, NumPy only), with their tests.
 
 ### The 2024-25 team's model
@@ -268,7 +268,7 @@ far more pictures may do better:
 | A Linux PC | `pixi run -e ml`: PyTorch on the CPU (CUDA builds later) | not measured (the CPU of a Mac: 74 ms) |
 | The Orin, on JetPack 7.2 | JetPack's CUDA 13.2.1 and TensorRT 10.16.2, not Pixi's: the `.engine` | not yet: `build_engine.py` prints it |
 
-The detector runs as `python3 -m aav_detector.detector`, so it uses the `python3` of the
+The detector runs as `python3 -m aav_detector_py.detector`, so it uses the `python3` of the
 environment that starts it: the `ml` environment's PyTorch on a laptop, JetPack's on the
 Orin.
 
@@ -376,7 +376,7 @@ Classic OpenCV, no model. A model can replace it later, on the same topic.
   [[untested]] on the Orin, whose cores are slower: expect a few ms.
 - **The code:** `ros/perception/aav_lane_finder`. `birds_eye.py` and `lane_lines.py`
   hold the maths, with no ROS, and 21 tests, most on pictures of known lanes: straight,
-  off centre, turned, curved, one line, none. The node is Rust: `aav_lane_finder_rs`
+  off centre, turned, curved, one line, none. The node is Rust: `aav_lane_finder`
   (the Python node was removed on 22 Nov).
 
 ### What it sends: /perception/lane/geometry
@@ -495,7 +495,7 @@ the same topic.
 
 ```
 VLP-16 --UDP 2368--> lidar_driver --/sensors/lidar/packets--> lidar_cloud --/sensors/lidar/points-->
-    lidar_scan (aav_lidar_rs) --/sensors/lidar/scan--> the costmap's lidar_layer and the stop zone
+    lidar_scan (aav_lidar) --/sensors/lidar/scan--> the costmap's lidar_layer and the stop zone
 ```
 
 | Part | Where |
@@ -574,7 +574,7 @@ turns them on where they run ([Platforms](platforms.md#on-the-car-what-runs-wher
 
 - **From a Mac:** a Mac on the car's network can run the detector on the car's cameras.
   Raw images are too big for WiFi, so the cameras should also publish compressed ones.
-- **Into the costmap:** `camera_obstacles` (in `aav_detector`) puts each box where it meets
+- **Into the costmap:** `camera_obstacles` (in `aav_detector_py`) puts each box where it meets
   the road: its bottom edge, seen through the camera's lens from its height and tilt
   (`vehicle.yaml`, through TF). The local costmap's camera layer marks those points. Off
   until the cameras are calibrated (Q22); then turn the `camera_obstacles` part on in the
@@ -590,7 +590,7 @@ turns them on where they run ([Platforms](platforms.md#on-the-car-what-runs-wher
 ### Isaac ROS (NVIDIA)
 
 - **Not needed for the detector:** it already uses TensorRT on the Orin, through
-  TensorRT's own Python module (`aav_detector/detectors.py`).
+  TensorRT's own Python module (`aav_detector_py/detectors.py`).
 - **Jazzy:** Isaac ROS 4.6 (18 Aug 2026) is the last release for Jazzy, and supports the
   Orin on JetPack 7.2. Isaac ROS 5.0 (21 Sept 2026) moved to ROS 2 Lyrical.
 - **Later, maybe:** nvblox (a costmap from cameras), visual SLAM and stereo depth. It runs

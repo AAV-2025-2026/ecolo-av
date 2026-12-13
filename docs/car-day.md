@@ -423,7 +423,7 @@ Every node runs in **Rust** on the car by default. Most have no Python twin left
 | # | Do | You should see | If not |
 |---|---|---|---|
 | 1 | read the first lines of `car.launch.py` (`~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin ...`) | `languages: ego_impl:=rust behaviour_impl:=rust watchdog_impl:=rust localization_health_impl:=rust lidar_impl:=rust things_impl:=rust io_mux_impl:=rust legacy_impl:=rust rc_impl:=rust lane_finder_impl:=rust joy_alive_impl:=rust stop_sign_impl:=rust drive_to_point_impl:=rust camera_stream_impl:=rust geofence_impl:=rust stop_hold_impl:=rust goal_leash_impl:=rust (any of them :=python falls back)` | a word other than `rust`: someone passed `:=python` |
-| 2 | on the Orin: `ps -eo args \| grep '_rs/lib/' \| grep -v grep` | `aav_ego_rs/lib/...`, `aav_watchdog_rs/lib/...`, `aav_localization_health_rs/lib/...`, `aav_lidar_rs/lib/...`, `aav_io_mux_rs/lib/...`, `aav_stop_sign_rs/lib/...` (and `aav_lane_finder_rs/lib/...` with the lane part); on the Motor Pi `aav_legacy_rs/lib/...`, `aav_rc_rs/lib/...` (and `aav_joy_alive_rs/lib/...` with teleop there) (and `aav_behaviour_rs`, `aav_things_rs` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
+| 2 | on the Orin: `ps -eo args \| grep '_rs/lib/' \| grep -v grep` | `aav_ego/lib/...`, `aav_watchdog/lib/...`, `aav_localization_health/lib/...`, `aav_lidar/lib/...`, `aav_io_mux/lib/...`, `aav_stop_sign/lib/...` (and `aav_lane_finder/lib/...` with the lane part); on the Motor Pi `aav_legacy/lib/...`, `aav_rc/lib/...` (and `aav_joy_alive/lib/...` with teleop there) (and `aav_behaviour`, `aav_things` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
 | 3 | `ros2 node list` | `/ego`, `/look_ahead`, `/sensor_watchdog`, `/localization_health`, `/lidar_scan`, `/sensor_mux`, `/output_mux` (and `/things`): the same names as the Python's | |
 
 **If a Rust node misbehaves:** stop the car (e-stop) and stop the launch. Write down what
@@ -574,7 +574,7 @@ The flash overwrites the C++: only with 6a's file checked (4194304 bytes).
 |---|---|---|---|
 | 1 | On the Motor Pi: theirs off (A7b step 4); check `systemctl status aav_serial_bridge` | inactive, and disabled | never two drive paths: do A7b first |
 | 2 | `vendor/cargo-tools/bin/espflash flash --chip esp32 --monitor car-day/esp32/spine-esp32-umod-v2.elf` | `spine-esp32-umod 0.1.0, link: Motor-Pi UART, version 2 frames (the Orin's heartbeat)` | roll back (6d) |
-| 3 | On the Motor Pi: check `legacy.yaml` says version 2 (the default since 12 Dec): `frame_version: 2` in `~/aav-jazzy/aav/ros/spine/aav_legacy/config/legacy.yaml`, and no `frame_version:=1` in `car.env`; after a change, `~/aav-jazzy/aav.sh build` | | |
+| 3 | On the Motor Pi: check `legacy.yaml` says version 2 (the default since 12 Dec): `frame_version: 2` in `~/aav-jazzy/aav/ros/spine/aav_legacy_py/config/legacy.yaml`, and no `frame_version:=1` in `car.env`; after a change, `~/aav-jazzy/aav.sh build` | | |
 | 4 | Start the Orin: `~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.3 gps:=false lidar:=false stands:=true` | the output mux makes the heartbeat. | |
 | 5 | Start the Motor Pi: `~/aav-jazzy/aav.sh car motor_pi` | the ESP32's log: `LINK frames=` rising, `bad=0` | `bad=` rising: the speed or the wire (H1) |
 
@@ -906,13 +906,13 @@ These three need our stack (A5) and nothing else. One person each, beside the ma
 | 1 | `ssh <user>@192.168.1.108`; `hostname; ip -br addr` | `aav-cam1`; its addresses (.108, .102?) | try .102. Write down which is wired |
 | 2 | Keep theirs: `systemctl status mediamtx`, then `sudo cp /usr/local/etc/mediamtx.yml /usr/local/etc/mediamtx.yml.2025-26` | the service, and its file's place | the file is elsewhere: `status` names it; use that path |
 | 3 | `rpicam-hello --list-cameras` | 2 cameras, 0 and 1 | one: ribbon loose? (N4). USB? `v4l2-ctl --list-devices` |
-| 4 | Ours, from the laptop: `scp ros/sensors/aav_camera_stream/pi/mediamtx.yml <user>@192.168.1.108:/tmp/`, then `ssh <user>@192.168.1.108 'sudo cp /tmp/mediamtx.yml /usr/local/etc/mediamtx.yml && sudo systemctl restart mediamtx'` | `systemctl status mediamtx`: active | put theirs back (step 2's copy) |
+| 4 | Ours, from the laptop: `scp ros/sensors/aav_camera_stream_py/pi/mediamtx.yml <user>@192.168.1.108:/tmp/`, then `ssh <user>@192.168.1.108 'sudo cp /tmp/mediamtx.yml /usr/local/etc/mediamtx.yml && sudo systemctl restart mediamtx'` | `systemctl status mediamtx`: active | put theirs back (step 2's copy) |
 | 5 | Which is left: in a browser, `http://192.168.1.108:8889/front_left`; cover the **left** lens with a hand | the picture goes dark | the right one went dark: swap `rpiCameraCamID` 0 and 1 in the file, step 4 again |
-| 6 | The Orin decodes both: `~/aav-jazzy/aav.sh ros2 launch aav_camera_stream camera_stream.launch.py host:=192.168.1.108 decoder:=gst-nvidia detector:=none` | `~/aav-jazzy/aav.sh ros2 topic echo /diagnostics`: `fps_in` 15 for each | no `/usr/bin/gst-launch-1.0`: JetPack's GStreamer is missing, write it down |
+| 6 | The Orin decodes both: `~/aav-jazzy/aav.sh ros2 launch aav_camera_stream_py camera_stream.launch.py host:=192.168.1.108 decoder:=gst-nvidia detector:=none` | `~/aav-jazzy/aav.sh ros2 topic echo /diagnostics`: `fps_in` 15 for each | no `/usr/bin/gst-launch-1.0`: JetPack's GStreamer is missing, write it down |
 | 7 | The Pi's CPU, both streams on: `top` on the Pi, then `vcgencmd measure_temp` | under 50% of the Pi; under 80 °C | write down the numbers anyway |
 | 8 | Bitrate: `curl http://127.0.0.1:9997/v3/paths/list` on the Pi, twice, 10 s apart | `bytesSent` up about 2.5 MB each 10 s (2 Mbit/s) | |
 | 9 | **The delay:** a stopwatch on phone 1 in front of the camera, the browser view beside it; phone 2 films both | the difference between the two times: under 150 ms. Do 3 photos | write down what you got |
-| 10 | **Calibration:** the steps below, for `front_left`, then `front_right` | `ros/sensors/aav_camera_stream/config/calibrations/front_left.yaml` (and `front_right`) written; commit them at home | no picture: the stream (step 6); save pictures as a backup (below) |
+| 10 | **Calibration:** the steps below, for `front_left`, then `front_right` | `ros/sensors/aav_camera_stream_py/config/calibrations/front_left.yaml` (and `front_right`) written; commit them at home | no picture: the stream (step 6); save pictures as a backup (below) |
 
 Step 10, calibration, as [Camera calibration](camera-calibration.md) says: measure one square
 of the printed board, then `pixi run calibrate-camera front_left --host 192.168.1.108 --square <measured, in m>`;
@@ -937,7 +937,7 @@ rule uses the simulator's lens and the car stops too early.
 | 2 | `ip -br link \| grep -i can` | `can0` (and maybe `can1`) | none: a USB adapter? (H7) |
 | 3 | `sudo ip link set can0 up type can bitrate 500000` | no error; `ip -details link show can0`: `ERROR-ACTIVE` | the bitrate (H7) |
 | 4 | `candump can0` (if can-utils is there) | `can0  200  [8] ...` and `201`, 100 a second each | nothing: the Arduino's power, the wiring, H4 |
-| 5 | Or ours: `~/aav-jazzy/aav.sh ros2 launch aav_spine spine.launch.py interface:=can0 role:=sensors`, then `~/aav-jazzy/aav.sh ros2 topic echo /vehicle/wheels` | spin a front wheel by hand: its speed | `/can/rx` has frames but no wheels: the CRC or counter (H4) |
+| 5 | Or ours: `~/aav-jazzy/aav.sh ros2 launch aav_spine_py spine.launch.py interface:=can0 role:=sensors`, then `~/aav-jazzy/aav.sh ros2 topic echo /vehicle/wheels` | spin a front wheel by hand: its speed | `/can/rx` has frames but no wheels: the CRC or counter (H4) |
 | 6 | `ip -details -statistics link show can0` | errors 0 | write the counts down |
 | 7 | `sudo ip link set can0 down` | | |
 

@@ -23,7 +23,7 @@ use world_view::cells;
 
 use crate::{Model, CUBES, TURN};
 
-/// A lidar cube's side, m (aav_voxels').
+/// A lidar cube's side, m (aav_voxels_py').
 const VOXEL: f32 = 0.25;
 
 /// What the cubes view has drawn.

@@ -250,7 +250,7 @@ def test_bad_values_stop_the_launch():
 def test_one_stop_sign_watcher_next_to_the_mux():
     for machine in MACHINES:
         parts = CAR.load_machine(machine)['parts']
-        watcher = ('aav_stop_sign_rs', 'stop_sign_watcher') in nodes(started(CAR, machine=machine))
+        watcher = ('aav_stop_sign', 'stop_sign_watcher') in nodes(started(CAR, machine=machine))
         assert watcher == bool(parts.get('mux')), machine
 
 
@@ -277,10 +277,10 @@ def test_the_geofence_runs_wherever_the_mux_does():
 
 def test_the_safety_nodes_are_rust():
     # Ben, 16 Nov: "lets remove python were possible". The geofence, stop_hold and the
-    # goal leash in Rust (aav_safety_rs); the Python nodes went on 20 Nov.
+    # goal leash in Rust (aav_safety); the Python nodes went on 20 Nov.
     sent = started(CAR, machine='all')
     assert included(sent)['geofence.launch.py']['geofence_impl'] == 'rust'
-    assert ('aav_safety_rs', 'goal_leash') in nodes(sent)
+    assert ('aav_safety', 'goal_leash') in nodes(sent)
     if 'navigation.launch.py' in included(sent):
         assert included(sent)['navigation.launch.py']['stop_hold_impl'] == 'rust'
     for name in ('geofence_impl', 'stop_hold_impl', 'goal_leash_impl'):
@@ -358,8 +358,8 @@ def test_stop_sign_watcher_is_rust_and_the_python_is_refused():
         assert len(found) == 1, args
         return found[0]
 
-    assert watcher() == 'aav_stop_sign_rs'
-    assert watcher(stop_sign_impl='Rust') == 'aav_stop_sign_rs'
+    assert watcher() == 'aav_stop_sign'
+    assert watcher(stop_sign_impl='Rust') == 'aav_stop_sign'
     with pytest.raises(ValueError, match='stop_sign_impl:=python'):   # removed 22 Nov
         started(CAR, machine='motor_pi_alone', stop_sign_impl='python')
     with pytest.raises(ValueError, match='stop_sign_impl'):
@@ -510,14 +510,14 @@ def test_each_machine_files_detector_settings_are_known(machine, monkeypatch):
 
 
 def test_the_spine_bridge_is_the_rust_one_unless_asked():
-    # aav_spine_bridge (Rust) took over from aav_spine's Python node, which stays for now.
-    spine = load('aav_spine', 'spine.launch.py')
-    assert nodes(spine.bridge(context_for(spine))) == {('aav_spine_bridge', 'spine_bridge')}
+    # aav_spine (Rust) took over from aav_spine_py's Python node, which stays for now.
+    spine = load('aav_spine_py', 'spine.launch.py')
+    assert nodes(spine.bridge(context_for(spine))) == {('aav_spine', 'spine_bridge')}
     assert nodes(spine.bridge(context_for(spine, bridge='python'))) == {
-        ('aav_spine', 'spine_bridge')}
+        ('aav_spine_py', 'spine_bridge')}
     bench = load('aav_bringup', 'bench.launch.py')
-    assert ('aav_spine_bridge', 'spine_bridge') in nodes(started(bench))
-    assert ('aav_spine', 'spine_bridge') in nodes(started(bench, bridge='python'))
+    assert ('aav_spine', 'spine_bridge') in nodes(started(bench))
+    assert ('aav_spine_py', 'spine_bridge') in nodes(started(bench, bridge='python'))
 
 
 @pytest.fixture
@@ -606,7 +606,7 @@ def test_no_socketcan_skips_the_can_bus(monkeypatch):
 
 
 def test_the_sensors_role_starts_no_can_sender():
-    spine = load('aav_spine', 'spine.launch.py')
+    spine = load('aav_spine_py', 'spine.launch.py')
 
     def socketcan_parts(**args):
         # The path as written: ros2_socketcan is Linux only, so it may not resolve here.
@@ -626,7 +626,7 @@ def test_the_sensors_role_starts_no_can_sender():
         spine.bus(context_for(spine, role='drive'))
 
 
-# The camera streams (aav_camera_stream, docs/camera-pipeline.md): the camera Pi's H.264
+# The camera streams (aav_camera_stream_py, docs/camera-pipeline.md): the camera Pi's H.264
 # streams to the Orin, one node per front camera, each with its own detector.
 
 @pytest.fixture
@@ -666,7 +666,7 @@ def test_the_orin_streams_both_front_cameras_with_rfdetr_inside(orin_kit):
     inputs = sent['watchdog.launch.py']['inputs'].split(',')
     assert inputs[-2:] == ['front_left_stream', 'front_right_stream']
     # The stop-sign watcher reads the same /perception/detections.
-    assert ('aav_stop_sign_rs', 'stop_sign_watcher') in nodes(started(CAR, machine='orin'))
+    assert ('aav_stop_sign', 'stop_sign_watcher') in nodes(started(CAR, machine='orin'))
 
 
 def test_the_orin_today_skips_the_streams_and_says_why(monkeypatch, tmp_path):
@@ -770,7 +770,7 @@ def test_the_lane_finder_gets_the_front_left_picture_from_the_stream(orin_kit, m
 def test_the_watchdog_has_a_rule_for_every_streamed_camera():
     # car.launch.py asks for <camera>_stream: each must exist, for that camera's frame.
     share = get_package_share_directory
-    with open(os.path.join(share('aav_camera_stream'), 'config', 'cameras.yaml')) as f:
+    with open(os.path.join(share('aav_camera_stream_py'), 'config', 'cameras.yaml')) as f:
         cameras = yaml.safe_load(f)['cameras']
     with open(os.path.join(share('aav_safety'), 'config', 'sensor_watchdog.yaml')) as f:
         rules = yaml.safe_load(f)['sensor_watchdog']['ros__parameters']
@@ -880,7 +880,7 @@ def test_ndt_leads_only_with_ndt_and_its_map(lot_map):
     assert 'gps' in inputs and 'pose_check' not in inputs
 
 
-LEGACY = load('aav_legacy', 'legacy.launch.py')
+LEGACY = load('aav_legacy_py', 'legacy.launch.py')
 
 
 def test_the_adaptive_brake_is_off_on_the_car_unless_asked():
@@ -937,9 +937,9 @@ def test_the_boot_self_test_runs_wherever_the_mux_does(socketcan):
 
 
 def test_the_self_test_launch_checks_its_names():
-    test = load('aav_self_test_rs', 'self_test.launch.py')
+    test = load('aav_self_test', 'self_test.launch.py')
     node = test.node(context_for(test, self_test_clocks='imu,gps'))[0]
-    assert (node.node_package, node.node_executable) == ('aav_self_test_rs', 'boot_self_test')
+    assert (node.node_package, node.node_executable) == ('aav_self_test', 'boot_self_test')
     with pytest.raises(ValueError, match='self_test_locks'):
         test.node(context_for(test, self_test_locks='watchdog,fence'))
     with pytest.raises(ValueError, match='self_test_actuators'):

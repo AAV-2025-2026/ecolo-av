@@ -26,7 +26,7 @@ debug_hud:
     track_status_topic: /drivers/nav/track/status # diagnostic_msgs/msg/DiagnosticStatus: the trial tracker, tracker:= on
     ndt_status_topic: /localization/ndt/status    # diagnostic_msgs/msg/DiagnosticStatus: NDT's score per point, ms per match, LOST
     voxels_status_topic: /perception/voxels/status  # diagnostic_msgs/msg/DiagnosticStatus: the voxels trial's ms, cube count, road fit OK/WARN
-    health_topic: /localization/health            # std_msgs/msg/String, 1 Hz: OK, or WARN and each check (aav_localization_health_rs, health:=true)
+    health_topic: /localization/health            # std_msgs/msg/String, 1 Hz: OK, or WARN and each check (aav_localization_health, health:=true)
     source_topic: /system/source                  # aav_interfaces/msg/DataSource, latched: the SIMULATED banner
     # --- NDT's map (key M): its occupied cells as faint wireframes, in the map frame ---
     ndt_map: maps/ndt/test_lot.pcd   # the PCD `pixi run ndt-map drive` makes; relative to where debug_hud starts (the repo). Missing: the panel says how to make it
@@ -42,7 +42,7 @@ debug_hud:
     ground_height: 0.25   # m above base_link: lower cubes are ground (darker)
     keep_cubes_for: 2.0   # s, by the clouds' stamps: key K's kept cubes fade over this, then go (the "occupancy network" look)
     ndt_map_cell: 1.0     # m: one NDT map cube's edge (key M)
-    voxels_cube_size: 0.25  # m: one of the costmap's cubes (aav_voxels' size in aav_navigation's nav2.yaml)
+    voxels_cube_size: 0.25  # m: one of the costmap's cubes (aav_voxels_py's size in aav_navigation's nav2.yaml)
     health_stale_after: 3.0 # s: /localization/health comes once a second, so it gets longer than stale_after
     # --- the look ---
     theme: initial_d          # the colours: initial_d (black, white, Carleton red; every screen's default), mocha (dark, night), latte (light, day)

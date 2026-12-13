@@ -1072,7 +1072,7 @@ def test_ego_impl_is_rust():
     # Rust on the car and in the simulator (Ben, 16 Nov); the Python went on 22 Nov.
     assert vehicle.DEFAULT_EGO_IMPL == vehicle.SIM_DEFAULT_EGO_IMPL == 'rust'
     assert vehicle.check_ego_impl(' Rust ') == 'rust'
-    assert vehicle.EGO_IMPLS == {'rust': 'aav_ego_rs'}
+    assert vehicle.EGO_IMPLS == {'rust': 'aav_ego'}
     with pytest.raises(ValueError, match='ego_impl:=python'):
         vehicle.check_ego_impl('python')
     with pytest.raises(ValueError, match='ego_impl:=c'):
@@ -1082,7 +1082,7 @@ def test_ego_impl_is_rust():
 def test_behaviour_impl_is_rust():
     assert vehicle.DEFAULT_BEHAVIOUR_IMPL == vehicle.SIM_DEFAULT_BEHAVIOUR_IMPL == 'rust'
     assert vehicle.check_behaviour_impl(' Rust ') == 'rust'
-    assert vehicle.BEHAVIOUR_IMPLS == {'rust': 'aav_behaviour_rs'}
+    assert vehicle.BEHAVIOUR_IMPLS == {'rust': 'aav_behaviour'}
     with pytest.raises(ValueError, match='behaviour_impl:=python'):
         vehicle.check_behaviour_impl('python')
     with pytest.raises(ValueError, match='behaviour_impl:=c'):
@@ -1092,7 +1092,7 @@ def test_behaviour_impl_is_rust():
 def test_watchdog_impl_is_rust():
     assert vehicle.DEFAULT_WATCHDOG_IMPL == 'rust'
     assert vehicle.check_watchdog_impl(' Rust ') == 'rust'
-    assert vehicle.WATCHDOG_IMPLS == {'rust': 'aav_watchdog_rs'}
+    assert vehicle.WATCHDOG_IMPLS == {'rust': 'aav_watchdog'}
     with pytest.raises(ValueError, match='watchdog_impl:=python'):
         vehicle.check_watchdog_impl('python')
     with pytest.raises(ValueError, match='watchdog_impl:=c'):
@@ -1102,7 +1102,7 @@ def test_watchdog_impl_is_rust():
 def test_io_mux_impl_is_rust():
     assert vehicle.DEFAULT_IO_MUX_IMPL == 'rust'
     assert vehicle.check_io_mux_impl(' Rust ') == 'rust'
-    assert vehicle.IO_MUX_IMPLS == {'rust': 'aav_io_mux_rs'}
+    assert vehicle.IO_MUX_IMPLS == {'rust': 'aav_io_mux'}
     with pytest.raises(ValueError, match='io_mux_impl:=python'):
         vehicle.check_io_mux_impl('python')
     with pytest.raises(ValueError, match='io_mux_impl:=c'):
@@ -1112,8 +1112,8 @@ def test_io_mux_impl_is_rust():
 def test_legacy_and_rc_impls_are_python_or_rust():
     # Ben, 17 Nov: "Rust tomorrow": the UART bridge and rc_driver; *_impl:=python falls back.
     assert vehicle.DEFAULT_LEGACY_IMPL == vehicle.DEFAULT_RC_IMPL == 'rust'
-    assert vehicle.LEGACY_IMPLS == {'python': 'aav_legacy', 'rust': 'aav_legacy_rs'}
-    assert vehicle.RC_IMPLS == {'python': 'aav_rc', 'rust': 'aav_rc_rs'}
+    assert vehicle.LEGACY_IMPLS == {'python': 'aav_legacy_py', 'rust': 'aav_legacy'}
+    assert vehicle.RC_IMPLS == {'python': 'aav_rc_py', 'rust': 'aav_rc'}
     assert vehicle.check_legacy_impl(' Python ') == 'python'
     assert vehicle.check_rc_impl('rust') == 'rust'
     with pytest.raises(ValueError, match='legacy_impl:=c'):
@@ -1125,7 +1125,7 @@ def test_legacy_and_rc_impls_are_python_or_rust():
 def test_lane_finder_impl_is_rust_or_learned():
     # Ben, 18 Nov: the lane finder in Rust, the default; the Python went on 22 Nov.
     assert vehicle.DEFAULT_LANE_FINDER_IMPL == 'rust'
-    assert vehicle.LANE_FINDER_IMPLS == {'rust': 'aav_lane_finder_rs',
+    assert vehicle.LANE_FINDER_IMPLS == {'rust': 'aav_lane_finder',
                                          'learned': 'aav_lane_finder_learned'}
     assert vehicle.check_lane_finder_impl('learned') == 'learned'
     assert vehicle.check_lane_finder_impl(' Rust ') == 'rust'
@@ -1138,8 +1138,8 @@ def test_lane_finder_impl_is_rust_or_learned():
 def test_camera_stream_impl_is_rust_unless_a_model_runs():
     # Ben, 18 Nov: camera_stream in Rust, the default; camera_stream_impl:=python falls back.
     assert vehicle.DEFAULT_CAMERA_STREAM_IMPL == 'rust'
-    assert vehicle.CAMERA_STREAM_IMPLS == {'python': 'aav_camera_stream',
-                                           'rust': 'aav_camera_stream_rs'}
+    assert vehicle.CAMERA_STREAM_IMPLS == {'python': 'aav_camera_stream_py',
+                                           'rust': 'aav_camera_stream'}
     assert vehicle.check_camera_stream_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='camera_stream_impl:=c'):
         vehicle.check_camera_stream_impl('c')
@@ -1195,7 +1195,7 @@ def test_the_car_costmap_chunks_follow_its_map(tmp_path):
 def test_lane_pose_impl_is_rust_or_python():
     assert vehicle.DEFAULT_LANE_POSE_IMPL == 'rust'
     assert vehicle.check_lane_pose_impl(' Python ') == 'python'
-    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose_rs', 'python': 'aav_lane_pose'}
+    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose', 'python': 'aav_lane_pose_py'}
     with pytest.raises(ValueError, match='lane_pose_impl:=c'):
         vehicle.check_lane_pose_impl('c')
 
@@ -1204,7 +1204,7 @@ def test_localization_health_impl_is_python_or_rust():
     assert vehicle.DEFAULT_LOCALIZATION_HEALTH_IMPL == 'rust'
     assert vehicle.SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL == 'rust'
     assert vehicle.check_localization_health_impl(' Rust ') == 'rust'
-    assert vehicle.LOCALIZATION_HEALTH_IMPLS == {'rust': 'aav_localization_health_rs'}
+    assert vehicle.LOCALIZATION_HEALTH_IMPLS == {'rust': 'aav_localization_health'}
     with pytest.raises(ValueError, match='localization_health_impl:=python'):
         vehicle.check_localization_health_impl('python')
     with pytest.raises(ValueError, match='localization_health_impl:=c'):
@@ -1295,7 +1295,7 @@ def test_gps_heading_impl_is_rust():
     assert vehicle.check_gps_heading_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='gps_heading_impl:=python'):
         vehicle.check_gps_heading_impl('python')
-    assert vehicle.GPS_HEADING_IMPLS['rust'] == 'aav_gps_heading_rs'
+    assert vehicle.GPS_HEADING_IMPLS['rust'] == 'aav_gps_heading'
     with pytest.raises(ValueError, match='gps_heading_impl:=c'):
         vehicle.check_gps_heading_impl('c')
 
@@ -1310,13 +1310,13 @@ def test_safety_impls_are_rust():
         assert check(' Rust ') == 'rust'
         with pytest.raises(ValueError, match=f'{name}:=python'):
             check('python')
-    assert vehicle.GEOFENCE_IMPLS == {'rust': 'aav_safety_rs'}
+    assert vehicle.GEOFENCE_IMPLS == {'rust': 'aav_safety'}
 
 
 def test_joy_alive_impl_is_rust():
     assert vehicle.DEFAULT_JOY_ALIVE_IMPL == 'rust'
     assert vehicle.check_joy_alive_impl(' Rust ') == 'rust'
-    assert vehicle.JOY_ALIVE_IMPLS == {'rust': 'aav_joy_alive_rs'}
+    assert vehicle.JOY_ALIVE_IMPLS == {'rust': 'aav_joy_alive'}
     with pytest.raises(ValueError, match='joy_alive_impl:=python'):
         vehicle.check_joy_alive_impl('python')
     with pytest.raises(ValueError, match='joy_alive_impl:=c'):
@@ -1326,7 +1326,7 @@ def test_joy_alive_impl_is_rust():
 def test_stop_sign_impl_is_rust():
     assert vehicle.DEFAULT_STOP_SIGN_IMPL == 'rust'
     assert vehicle.check_stop_sign_impl(' RUST ') == 'rust'
-    assert vehicle.STOP_SIGN_IMPLS == {'rust': 'aav_stop_sign_rs'}
+    assert vehicle.STOP_SIGN_IMPLS == {'rust': 'aav_stop_sign'}
     with pytest.raises(ValueError, match='stop_sign_impl:=python'):
         vehicle.check_stop_sign_impl('python')
     with pytest.raises(ValueError, match='stop_sign_impl:=c'):
@@ -1335,8 +1335,8 @@ def test_stop_sign_impl_is_rust():
 
 def test_drive_to_point_and_arm_when_open_impls_are_rust():
     assert vehicle.DEFAULT_DRIVE_TO_POINT_IMPL == vehicle.DEFAULT_ARM_WHEN_OPEN_IMPL == 'rust'
-    assert vehicle.DRIVE_TO_POINT_IMPLS == {'rust': 'aav_drive_to_point_rs'}
-    assert vehicle.ARM_WHEN_OPEN_IMPLS == {'rust': 'aav_spine_bridge'}
+    assert vehicle.DRIVE_TO_POINT_IMPLS == {'rust': 'aav_drive_to_point'}
+    assert vehicle.ARM_WHEN_OPEN_IMPLS == {'rust': 'aav_spine'}
     assert vehicle.check_drive_to_point_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='drive_to_point_impl:=python'):
         vehicle.check_drive_to_point_impl('python')
@@ -1380,7 +1380,7 @@ def test_the_joystick_driver_is_stock_unless_asked():
     assert vehicle.DEFAULT_JOY_TELEOP == 'stock'
     assert vehicle.check_joy_teleop('') == 'stock'
     assert vehicle.check_joy_teleop(' Ackermann ') == 'ackermann'
-    assert vehicle.JOY_TELEOPS == {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop_rs'}
+    assert vehicle.JOY_TELEOPS == {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop'}
     with pytest.raises(ValueError, match='joy_teleop:=angle'):
         vehicle.check_joy_teleop('angle')
 

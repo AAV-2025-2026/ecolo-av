@@ -103,7 +103,7 @@ def test_the_io_mux_starts_both_or_only_the_sensor_mux():
 
 def test_the_muxes_are_rust_and_the_python_is_refused():
     # Ben, 17 Nov: "Rust tomorrow": both muxes, together. The Python went on 22 Nov.
-    for impl, package in (('', 'aav_io_mux_rs'), ('rust', 'aav_io_mux_rs')):
+    for impl, package in (('', 'aav_io_mux'), ('rust', 'aav_io_mux')):
         args = {'io_mux_impl': impl} if impl else {}
         nodes = [n for n in started(IO_MUX, target='car', source='', **args)
                  if isinstance(n, Node)]

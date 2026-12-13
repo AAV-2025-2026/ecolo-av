@@ -95,7 +95,7 @@ pub enum Topic {
     Watchdog,
     /// The output mux's gate (aav_io_mux): OPEN, WAIT or STOP, in the GO / STOP panel.
     OutputMux,
-    /// The boot self-test (aav_self_test_rs): READY, or a banner with why not.
+    /// The boot self-test (aav_self_test): READY, or a banner with why not.
     SelfTest,
     /// Whether the cameras look for stop signs (`/perception/camera/status`, latched):
     /// NO CAMERA in red when not.

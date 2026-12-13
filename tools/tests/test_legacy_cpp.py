@@ -5,7 +5,7 @@ Compiles the C++'s own ros2_handler.cpp and jrk_g2.cpp (firmware/legacy/aav_umod
 on this computer, with stand-in Arduino headers (firmware/spine/crates/legacy-link/
 cpp_check), feeds it every frame in legacy-link's vectors.json, and checks it sets the
 same Jrk and DAC targets as the vectors say. `cargo test -p legacy-link` checks the Rust
-crate against the same file, and aav_legacy's tests check the bytes are what
+crate against the same file, and aav_legacy_py's tests check the bytes are what
 legacy_protocol.py sends. So all three agree.
 
 Twice: with the multiply-adds kept apart, and fused into one rounding, as the ESP32's

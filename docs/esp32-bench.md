@@ -54,7 +54,7 @@ Espressif's ESP32 emulator (QEMU).
 
 ```text
  tools/esp32_qemu.py                         QEMU: an ESP32, running our firmware
-   aav_legacy's frames, 50 Hz ──► UART1 RX ──► LegacyLink ──► spine-core ──► drivers
+   aav_legacy_py's frames, 50 Hz ──► UART1 RX ──► LegacyLink ──► spine-core ──► drivers
    reads the uplink frames ◄───── UART1 TX ◄── its status, 50 Hz      │        │
    fake iBUS, every 7 ms ───────► UART2 RX ──► the RC receiver ───────┘        │
    reads the log          ◄────── UART0    ◄── EVENT / STATUS / DEVICES lines  │
@@ -64,7 +64,7 @@ Espressif's ESP32 emulator (QEMU).
 | Command | Does |
 |---|---|
 | `pixi run esp qemu-tools` | downloads QEMU into `vendor/qemu` (once, 22 MB; macOS on Apple silicon) |
-| `pixi run esp qemu-check` | builds with `--features qemu,uplink`, boots it, runs 6 cycles, then the RC's modes, prints three tables (`-- --no-rc` skips the RC). The frames come from the Rust bridge's relay (`aav_legacy_rs`, the car's default since 17 Nov); `-- --bridge python` uses the Python bridge's |
+| `pixi run esp qemu-check` | builds with `--features qemu,uplink`, boots it, runs 6 cycles, then the RC's modes, prints three tables (`-- --no-rc` skips the RC). The frames come from the Rust bridge's relay (`aav_legacy`, the car's default since 17 Nov); `-- --bridge python` uses the Python bridge's |
 
 Each cycle: stand-still frames (the arming stop), drive frames (2.4 m/s: 560 of 1023, over the start, capped at 550), a **gap**, then
 drive frames again with no stop first. Since 24 Oct the frames are version 2, with the
@@ -152,7 +152,7 @@ over each run they agreed to 0.1 %.
 |---|---|
 | spine-core, the 100 ms timeout, the latch, the re-arm | ✅ the real code |
 | The UART link: version 2 frames, the CRC, resync, the counter rule (`legacy-link`) | ✅ the real code, real bytes on UART1 |
-| The uplink: the status frame on UART1's TX, its echo, the mode | ✅ the real code; read by aav_legacy's own `UplinkParser` |
+| The uplink: the status frame on UART1's TX, its echo, the mode | ✅ the real code; read by aav_legacy_py's own `UplinkParser` |
 | The RC receiver (iBUS on UART2), the three modes, a lost RC | ✅ the real code; the frames are fake, made by the script |
 | The Jrk, DAC and expander drivers, and their order | ✅ the real code; the bytes go to stand-ins |
 | The hardware watchdog (TIMG1, 100 ms) | ✅ on and fed; it never fired |
@@ -175,7 +175,7 @@ over each run they agreed to 0.1 %.
 |---|---|
 | A laptop with this repo, `pixi run esp tools` done | builds and flashes |
 | A USB cable to the ESP32 MicroMod's USB port | flashing and the log |
-| The Motor-Pi running `aav_legacy` (`pixi run car` profile, or `legacy.launch.py`), with **`frame_version: 2`** in `legacy.yaml` | sends version 2 frames, with the Orin's counter: the file's default since 12 Dec. Set 1 by hand only while the C++ is on |
+| The Motor-Pi running `aav_legacy_py` (`pixi run car` profile, or `legacy.launch.py`), with **`frame_version: 2`** in `legacy.yaml` | sends version 2 frames, with the Orin's counter: the file's default since 12 Dec. Set 1 by hand only while the C++ is on |
 | The Orin running the output mux (the car profile), or a laptop as the Orin | makes the counter: no Orin, no heartbeat, the car stays braked |
 | The RC transmitter | the override; for the three modes, a three-position switch on CH6 (H10) |
 | For the uplink: the wire from the ESP32's TX1 (GPIO17) to the Pi's RX, confirmed by the hardware lead (H9) | the status back up; without it, skip "The uplink and the RC modes" |

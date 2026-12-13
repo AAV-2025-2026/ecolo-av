@@ -24,7 +24,7 @@ criterion = { version = "0.7", default-features = false, features = ["cargo_benc
 mcap = "0.24"   # with zstd and lz4: rosbag2 compresses its chunks
 # The behaviour planner's road ahead and trajectory (ours), as it publishes them: the
 # closed loop's long road with stop lines (tests/closed_loop.rs, TODO 3.1a).
-behaviour-core = { path = "../../../../plan/aav_behaviour_rs/crates/behaviour-core" }
+behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core" }
 
 [[bench]]
 name = "tick"

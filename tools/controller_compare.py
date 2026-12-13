@@ -25,7 +25,7 @@ The trials (docs/trials.md):
                     the car's lags twice what vehicle.yaml says (sim's lag_scale:=2), the
                     followers none the wiser: how each copes with a slower car
     pixi run measure controllers --amcl             (AMCL beside the EKF, amcl:=true: scored
-                    against the truth, as the EKF is; ours, aav_amcl_rs)
+                    against the truth, as the EKF is; ours, aav_amcl)
     pixi run measure controllers --ndt              (NDT beside the EKF, ndt:=true, on the map
                     pixi run ndt-map drive made: its errors, the share of clouds that gave
                     a pose, time over 1 m off, each match's wall-clock time; and its
@@ -48,7 +48,7 @@ The trials (docs/trials.md):
                     and a leg the locks hold still for 20 s is cancelled
     pixi run measure controllers --voxels --tours lot
                     the costmap and the stop zone read the lidar as cubes (voxels:=true,
-                    aav_voxels) instead of the flat scan: the same legs, and each leg's
+                    aav_voxels_py) instead of the flat scan: the same legs, and each leg's
                     note says the voxels node's ms a cloud and cubes a cloud
     pixi run measure controllers --planners own own_hybrid own32 --reversing --tours lot
                     our planner's searches and files (planner:=), each with mppi_lag unless
@@ -1386,7 +1386,7 @@ def report(results, args, started):
              (", NDT's pose into the global EKF (ndt_ekf:=true)" if args.ndt_ekf else '') +
              (', the GPS stopped after the first fix (watchdog:=false geofence:=false)'
               if args.gps_off else '') +
-             (', the lidar as cubes (voxels:=true, aav_voxels) instead of the flat scan'
+             (', the lidar as cubes (voxels:=true, aav_voxels_py) instead of the flat scan'
               if args.voxels else '') +
              (f', planners: {", ".join(args.planners)} (planner:=; the planner alone '
               "asked once before each leg, its turns against the car's full lock of "
@@ -1582,7 +1582,7 @@ def main():
                              'watchdog and geofence on; latches not cleared')
     parser.add_argument('--voxels', action='store_true',
                         help='the costmap and the stop zone read the lidar as cubes '
-                             '(voxels:=true, aav_voxels), not the flat scan')
+                             '(voxels:=true, aav_voxels_py), not the flat scan')
     parser.add_argument('--tours', nargs='+', choices=list(TOURS),
                         default=[t for t in TOURS if 'world' not in TOURS[t]])
     parser.add_argument('--speed', type=float, default=None,

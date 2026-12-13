@@ -93,8 +93,8 @@ These are the conventions decided so far. They apply to people and to Claude ses
     a laptop or desktop can be Bevy. The Orin runs no graphics and no simulator: Ravensim runs
     on a Mac or Linux desktop, for testing only
     (`docs/designs/2026-11-05_own-simulator.md`);
-  - Rust ROS nodes use rclrs from crates.io (such as `aav_imu_yahboom`, `aav_spine_bridge`,
-    `aav_ego_rs`); the HUD is Rust with raylib (Ben, 11 Oct).
+  - Rust ROS nodes use rclrs from crates.io (such as `aav_imu_yahboom`, `aav_spine`,
+    `aav_ego`); the HUD is Rust with raylib (Ben, 11 Oct).
 - **Ben's own research stays out of the docs** (Ben, 2 Dec: "If its related to that then
   leave it out of the documentation"). Its code may come into the stack, defaults too:
   the barriers go into the one MPC (2 Dec), documented as a plain feature of it. Don't
@@ -154,7 +154,7 @@ EGM artifact directory: docs/designs
 - Keep `pixi run test` all green: it's the first thing a new laptop runs.
 - In a ROS package's tests, don't skip at module level (`pytest.importorskip`): ROS's
   launch_testing plugin then skips the whole folder. Guard the imports and use
-  `pytestmark = pytest.mark.skipif(...)` (see `aav_spine/test/test_spine_bridge.py`).
+  `pytestmark = pytest.mark.skipif(...)` (see `aav_spine_py/test/test_spine_bridge.py`).
 - On a shared machine, give each test run its own `ROS_DOMAIN_ID` and
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, and stop it by its process group. Never
   `pkill` by node name: someone else's run may be live.

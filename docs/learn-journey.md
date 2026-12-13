@@ -70,7 +70,7 @@ What ego does:
 
 ## 2. Today: to the wheels through the Motor-Pi
 
-Today's car would drive through the 2025-26 hardware, with our `aav_legacy` backend.
+Today's car would drive through the 2025-26 hardware, with our `aav_legacy_py` backend.
 [[untested]] on the car.
 
 | # | Who | Topic or wire | Message | Rate | What can go wrong | Watch it |
@@ -177,8 +177,8 @@ with `docs/interfaces.yaml`.
 | Keyboard | `tools/keyboard.sh` |
 | twist_mux priorities | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
 | ego | `ros/control/aav_ego/` (the maths: `ackermann.py`; the limits: `config/`) |
-| Today's backend | `ros/spine/aav_legacy/` (`legacy_uart_bridge.py`, `encoder_udp.py`) |
-| The CAN backend | `ros/spine/aav_spine/` (`spine_bridge.py`, `can_codec.py`) |
+| Today's backend | `ros/spine/aav_legacy_py/` (`legacy_uart_bridge.py`, `encoder_udp.py`) |
+| The CAN backend | `ros/spine/aav_spine_py/` (`spine_bridge.py`, `can_codec.py`) |
 | The CAN frames | `firmware/can/aav.dbc` |
 | The board's logic | `firmware/spine/crates/spine-core` |
 | Navigation | `ros/plan/aav_navigation/` |

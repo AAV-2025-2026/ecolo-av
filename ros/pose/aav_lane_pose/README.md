@@ -2,17 +2,10 @@
 
 ## Overview
 
-The lane finder as a pose sensor (TODO 155). **On in `stack:=ours`** (the pose level's
-`ekf_lane`, since 17 Nov), where there is a camera and a lane map; off with `stack:=best`.
-
-**This Python node is the fall-back** since 13 Dec: the default is its Rust twin,
-[`aav_lane_pose_rs`](../aav_lane_pose_rs/README.md), with the same name, topics and
-answers. `lane_pose_impl:=python` runs this one. `lane_fix.py` stays the yardstick: after
-a change to it, rerun `aav_lane_pose_rs/gen_vectors.py` and port the change.
-
-The GPS says where the car is to a metre or so, and it jitters. The painted lines say
-where the car is **across** the road to a few centimetres. With the lane map, that is a
-position in the map: sure across the lane, nothing along it.
+`lane_pose` in Rust (rclrs): **the default since 13 Dec** (Ben, 13 Dec: "Lets try to
+update everything to the modern versions all in rust"), beside `aav_lane_pose_py`'s Python
+node. The same node name, topics, parameters and answers. `lane_pose_impl:=python` falls
+back to the Python.
 
 ```text
  lane_finder ──lines──┐
@@ -21,73 +14,70 @@ position in the map: sure across the lane, nothing along it.
  TF map → base_link ──┘
 ```
 
-The pose's covariance is an ellipse turned to the lane's heading: thin across the lane,
-very long along it. So the global EKF takes only the sideways part.
+What it does and why (the gates, the covariance): `aav_lane_pose_py`'s README.
 
 ## Interface
+
+### Crates
+
+| Crate | Is | ROS? |
+|---|---|---|
+| `crates/lane-fix` | `seen_from`, `LanePose::update` (the gates: `Refusal`, an enum), `across_covariance`, `Settings`, `Line`, `Seen`, `Fix`, `Pose` | no: `cargo test` on any laptop |
+| `crates/lane-pose-node` | the process, binary `lane_pose` | yes (rclrs 0.8, `ros-env` 0.3) |
+
+`lane-fix` uses `aav_behaviour`'s `behaviour-core` for the lane map (`LaneMap::lane_at`,
+`roads_at`, `lanes::load`) and Python's `hypot`; the node uses its TF buffer. Reused, not
+copied.
 
 ### Node `lane_pose`
 
 | In / out | Topic | Type |
 |---|---|---|
 | in | `/perception/lane/geometry` | `aav_lane_geometry/LaneGeometry`: the lines in base_link (lane_finder) |
-| in | TF `map → base_link` | where the filter has the car, at the picture's stamp |
+| in | `/tf`, `/tf_static` | where the filter has the car (`map → base_link`) at the picture's stamp, else the newest |
 | out | `/localization/lane/pose` | `geometry_msgs/PoseWithCovarianceStamped`, map frame, the picture's stamp |
 
-| Parameter | Default | Means |
-|---|---|---|
-| `lane_map` | (needed) | a `lanes.yaml` (`aav_description` `lane_map.py`) |
-| `min_confidence` | 0.5 | the surest line must reach it |
-| `max_heading` | 0.3 rad | the car turned further from the lane: refused |
-| `max_heading_gap` | 0.05 rad | the lines' angle against the filter's (its yaw less the lane's) |
-| `max_bend_gap` | 0.003 1/m | the lines' bend against the map lane's |
-| `width_tolerance` | 0.6 m | both lines' gap against the map lane's width |
-| `max_jump`, `jump_window` | 0.4 m, 1 s | a jump in the offset this soon: refused |
-| `max_innovation` | 1.5 m | further than this from the filter's own: refused |
-| `behind`, `ahead`, `step` | 4, 12, 4 m | no junction or road end over this stretch |
-| `sigma_both`, `sigma_one` | 0.15, 0.30 m | across the lane, two lines or one |
-| `sigma_along` | 50 m | along the lane: no information |
-| `sigma_yaw` | 0.05 rad | the yaw's (in the message, not fused) |
+Parameters: `lane_map` (needed: a `lanes.yaml`) and the gates and covariance, by the same
+names and defaults as the Python's (`aav_lane_pose_py`'s README). Every 10 s it logs how many
+pictures each gate refused (`junction 14, ok 120, ...`).
 
-Every 10 s it logs how many pictures each gate refused (`ok 120, junction 14, ...`).
+### Which one runs
 
-### Modules
-
-| Module | No ROS? | Holds |
-|---|---|---|
-| `lane_fix.py` | yes | `seen_from` (lines → offset, heading, width), `LanePose.update` (the gates, the fix), `across_covariance`, `Settings` |
-| `lane_pose.py` | no | the node |
-
-### Switch it on
-
-```sh
-pixi run virtualcar world:=road lane_pose:=true            # the road world's lanes.yaml
-pixi run virtualcar world:=campus lane_pose:=true          # maps/campus/lanes.yaml
-```
-
-`sim.launch.py lane_pose:=true` starts `lane_finder` (without the lane follower) and
-passes `lane_pose` and the lane map to `aav_localization`'s launch file, which starts
-this node and adds `config/ekf_global_lane.yaml` to `ekf_global`.
+`localization.launch.py lane_pose_impl:=rust` (`vehicle.LANE_POSE_IMPLS`, default `rust`),
+with `lane_pose:=true`. `car.launch.py` and `sim.launch.py` pass it on.
 
 ## Invariants
 
-- On only with `lane_pose:=true` (`stack:=ours` sets it); the pose level's champion,
-  `ekf`, runs without it.
-- Only x and y are fused; the covariance across the lane only.
-- No fix near a junction, a road's end, off the map, or in the other lane.
-- `lane_fix.py` has no ROS imports, and its own tests.
-- REP-103: `d` + when the car is left of its lane's centre. Metres, radians.
+- The same answers as `lane_fix.py`: `tests/vectors.rs` reads `vectors.json`, which
+  `gen_vectors.py` writes from the Python (1,500 line pairs, 300 covariances, 1,000
+  `roads_at` points on 5 maps, 20 runs of 250 pictures: every gate). The reasons and
+  roads the same; the numbers within 1e-9 (the same bits on the Mac that wrote them).
+  `aav_lane_pose_py`'s `test_lane_pose_vectors.py` fails if the Python drifts: rerun
+  `gen_vectors.py`, then port the change.
+- `lane-fix` has no ROS; no `unwrap` in library code; `cargo fmt` and
+  `cargo clippy -D warnings` clean. `Cargo.lock` committed; builds use `--locked`.
+
+## Where it differs from the Python
+
+| Python | Rust |
+|---|---|
+| waits up to 50 ms for TF at the picture's stamp | looks once, then takes the newest (as the Python does after its wait) |
+| `step:=0` walks the lane for ever | `step` must be above 0: the node won't start |
 
 ## Side Effects
 
-- Publishes `/localization/lane/pose`. Reads the lane map once at start.
+- Publishes `/localization/lane/pose`; reads the lane map once at start. Stops cleanly on
+  SIGINT, SIGTERM or SIGHUP.
 
 ## Verification
 
 ```sh
-cd ros/pose/aav_lane_pose && python3 -m pytest -q   # the maths, gates, Rust vectors (tools/test.sh)
-pixi run build && colcon test --packages-select aav_lane_pose aav_bringup
+cd ros/pose/aav_lane_pose && cargo test --locked -p lane-fix   # tools/test.sh
+pixi run build && colcon test --packages-select aav_lane_pose && colcon test-result --verbose
 ```
 
-In the simulator, against the truth: `lane_drive.py --lane-pose` did it until the lane
-followers went (19 Nov); its results stay in `docs/trials.md`, "The lane finder as a pose sensor".
+| Test | Covers |
+|---|---|
+| `lane-fix` unit tests | the lines, a straight lane both ways, the gates and their counts, the covariance |
+| `tests/vectors.rs` | `lane_fix.py`'s answers (above) |
+| `test/test_lane_pose_node.py` | the process: a car 0.3 m left of its lane's centre, the pose there; no line, nothing |

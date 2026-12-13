@@ -7,7 +7,7 @@ empty folder to a turtle driving in circles.
 
 > The example is Python, to keep it short. New nodes for the car are Rust (Ben, 16 Nov:
 > "lets remove python were possible"): for a Rust driver, read
-> [`aav_joy_teleop_rs`](../ros/inputs/aav_joy_teleop_rs/README.md).
+> [`aav_joy_teleop`](../ros/inputs/aav_joy_teleop/README.md).
 
 ## What a driver does, and doesn't
 

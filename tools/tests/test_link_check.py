@@ -7,8 +7,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(ROOT / 'ros/spine/aav_legacy'))
-from aav_legacy.legacy_protocol import pack_frame_v2  # noqa: E402
+sys.path.insert(0, str(ROOT / 'ros/spine/aav_legacy_py'))
+from aav_legacy_py.legacy_protocol import pack_frame_v2  # noqa: E402
 import link_check as lc  # noqa: E402
 import pytest  # noqa: E402
 

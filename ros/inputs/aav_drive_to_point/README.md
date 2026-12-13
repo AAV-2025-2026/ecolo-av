@@ -1,9 +1,64 @@
 # aav_drive_to_point
 
+## Overview
+
+`point_driver` and `drive_to_point` in Rust (rclrs): the **default** since 18 Nov, in
+place of `aav_drive_to_point`'s Python ones. The same node name, action, topics, QoS and
+parameters. The only ones since 22 Nov, when the Python node and client were removed
+(tag `save/python-fallbacks-1`); `aav_drive_to_point` keeps the launch file, the config and
+the Python maths.
+
+```
+pixi run drive-to-point ─/drive_to_point─> point_driver ─/drivers/point/cmd_vel─> twist_mux (25)
+                                           speed up, hold, slow by the distance left; stop at B
+```
+
+## Interface
+
+| Crate | Is | ROS? |
+|---|---|---|
+| `crates/point-core` | the maths and rules: `approach` (the speed), `line` (pure pursuit, the corridor), `drive` (one tick), `rules` (refusals, stops), `run` (one drive, plan to result), `cli` (the command's line and words) | no: `cargo test` |
+| `crates/point-node` | binaries `point_driver` (the action server) and `drive_to_point` (its command-line client) | yes (rclrs 0.8) |
+
+The node, its parameters and rules: `aav_drive_to_point`'s README. `drive_to_point.launch.py`
+starts it (`drive_to_point_impl:=rust`, the default); `sim.launch.py`, `bench.launch.py` and
+`car.launch.py` pass the switch on (`rust` only: a challenger's hook).
+`tools/drive_to_point.sh` runs this client.
+
+## Invariants
+
+- **The same answers as the Python**: `tests/vectors.rs` reads `vectors.json`, which
+  `gen_vectors.py` writes from `approach.py`, `line.py`, `drive.py`, `rules.py` and
+  `run.py` (whole drives: to B, an e-stop, a cancel, a stuck car, speeding, a GPS jump,
+  the stopping law, someone else driving, a stale pose, a turn round). Numbers to 1e-12,
+  words exactly. `aav_drive_to_point`'s `test_rust_vectors.py` checks the Python still
+  gives the file. Change one, change both, then
+  `pixi run python ros/inputs/aav_drive_to_point/gen_vectors.py`.
+- TODO 94 (it stops 0.61 m past B once a run) is kept as it is: a port, not a fix.
+- Reasons are enums (`Stop`, `Refusal`, `Halt`, `Breach`) whose words are the Python's.
+- `point-core` has no ROS; `cargo fmt` and `cargo clippy -D warnings` clean.
+
+## Side Effects
+
+- Publishes `/drivers/point/cmd_vel` while a goal runs, `/drivers/point/plan` (latched).
+- Calls `/fromLL` and `/ego/get_parameters`. No files, no hardware.
+
+## Verification
+
+```sh
+cd ros/inputs/aav_drive_to_point && cargo test -p point-core   # tools/test.sh runs it
+```
+
+The process: `pixi run sim-check --drive-to-point` (Ravensim, drives at 1 and 3 m/s).
+
+## The Python half: the launch file, the config and the maths
+
+Until 13 Dec a package of its own (the Python `aav_drive_to_point`, beside the Rust `aav_drive_to_point_rs`); merged into this one, which installs both. The Python has no node: its modules are the Rust's yardstick in the tests.
+
 Drive to one point B and stop there smoothly (`docs/a-to-b.md`). `point_driver` is an
 action server (`/drive_to_point`); `drive_to_point` is its command-line client
 (`pixi run drive-to-point`). Both run in Rust:
-[`aav_drive_to_point_rs`](../aav_drive_to_point_rs/README.md). This package holds the
+[`aav_drive_to_point`](../aav_drive_to_point/README.md). This package holds the
 launch file, the config and the maths in Python. Its Python node and client were removed
 on 22 Nov 2026 (Ben: "lets start removing the python fall back after being tested enough times"; git tag `save/python-fallbacks-1`).
 
@@ -23,7 +78,7 @@ pixi run drive-to-point -> /drive_to_point goal -> point_driver
   -> /drivers/point/cmd_vel -> twist_mux (25) -> ego
 ```
 
-## Overview
+### Overview
 
 It speeds up gently, holds a cruise speed, then slows down by the distance left, so it
 stops at B. It steers by pure pursuit: first it turns towards B, then it follows the
@@ -36,7 +91,7 @@ pixi run drive-to-point --sim --x 30 --y 5              # a map point (x east, y
 pixi run drive-to-point --lat 45.38630 --lon -75.69580  # the real car: asks you to type "drive"
 ```
 
-## Interface
+### Interface
 
 **`point_driver`**: `ros2 launch aav_drive_to_point drive_to_point.launch.py [use_sim_time:=false] [watchdog:=true] [drive_to_point_impl:=rust]`
 
@@ -77,7 +132,7 @@ Parameters (`config/drive_to_point.yaml`; `max_brake`, `wheelbase`, `max_steerin
 | `max_off_line`, `max_overrun` | 3.0 m, 2.0 m | the drive's corridor (`line.Fence`): either side of the line to B; past B |
 | `rate_hz` | 50 Hz | command rate |
 
-**`drive_to_point`** (`aav_drive_to_point_rs`; `tools/drive_to_point.sh`): `--lat/--lon`, `--x/--y`, or `--ahead [--left]`;
+**`drive_to_point`** (`aav_drive_to_point`; `tools/drive_to_point.sh`): `--lat/--lon`, `--x/--y`, or `--ahead [--left]`;
 `--speed`; `--sim` (this computer only, the simulator's clock). Reads `/system/source` and
 `/localization/odom/global`; calls `/drive_to_point`. Ctrl-C cancels the goal.
 
@@ -91,7 +146,7 @@ Modules (none has ROS):
 | `rules.py` | `check_numbers`, `refuse_start`, `refuse_target`, `refuse_outside` (the geofence), `stop_reason`, `not_moving`, `tolerance`, `confirmed` |
 | `run.py` | `plan` (ego's caps), `Run.tick` (one tick: stops, limits, the corridor, the end), `Run.outcome` (the result) |
 
-## Invariants
+### Invariants
 
 - `approach.py`, `line.py`, `drive.py`, `rules.py`, `run.py` have no ROS imports.
 - One goal at a time.
@@ -116,14 +171,14 @@ Modules (none has ROS):
 - At B: within 1 m with an RTK fix, 2 m without.
 - Map frame: x east, y north; metres, radians, seconds; + left.
 
-## Side Effects
+### Side Effects
 
 The Rust node's:
 
 - Publishes `/drivers/point/cmd_vel` while a goal runs; action feedback and result.
 - Calls `/fromLL` and ego's parameter service. No files, no hardware.
 
-## Verification
+### Verification
 
 ```sh
 pixi run build && colcon test --packages-select aav_drive_to_point && colcon test-result --verbose
@@ -139,4 +194,4 @@ runs it). `pixi run test` runs everything. In Ravensim: `pixi run sim-check --dr
 | `test_drive.py` | whole drives on a fake car, with brake lag |
 | `test_rules.py` | refusals and stop reasons |
 | `test_run.py` | the plan from ego's caps; a drive's stop, cancel and stuck car |
-| `test_rust_vectors.py` | these modules still give `aav_drive_to_point_rs`'s vectors |
+| `test_rust_vectors.py` | these modules still give `aav_drive_to_point`'s vectors |

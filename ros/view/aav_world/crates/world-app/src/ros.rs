@@ -67,7 +67,7 @@ pub const NODE_NAME: &str = "aav_world";
 const QUEUE: usize = 4096;
 /// The frame the voxels are made in.
 const BASE: &str = "base_link";
-/// One voxel's edge, metres: `aav_voxels`' size.
+/// One voxel's edge, metres: `aav_voxels_py`' size.
 const CUBE_SIZE: f64 = 0.25;
 /// The most voxels kept from one cloud: the nearest stay.
 const MAX_CUBES: usize = 100_000;

@@ -19,7 +19,7 @@ slot's part (the digital twin, step 2), so it can also start alone.
       ──> ekf_global ──> /localization/odom/global, TF map -> odom
   /sensors/gps/fix, /localization/odom/global ──> navsat_transform ──> gps_guard (aav_gps_guard)
       ──> /localization/gps/odom, /localization/gps/fix
-  /sensors/gps/fix_velocity, /vehicle/odom ──> gps_heading (aav_gps_heading_rs)
+  /sensors/gps/fix_velocity, /vehicle/odom ──> gps_heading (aav_gps_heading)
       ──> /localization/gps/heading: the heading from the receiver's velocity, while the
       car moves (TODO 13). gps_heading:=false leaves it out
 
@@ -51,8 +51,8 @@ disagreement (empty: pose_check.yaml's, the lot's).
           /localization/pose_check/fix (the geofence), /localization/pose_check/status,
           /localization/ndt/initial_pose (a seed for a lost NDT)
 
-lane_pose:=true (TODO 155): lane_pose (aav_lane_pose_rs; lane_pose_impl:=python for
-aav_lane_pose) turns the lane finder's
+lane_pose:=true (TODO 155): lane_pose (aav_lane_pose; lane_pose_impl:=python for
+aav_lane_pose_py) turns the lane finder's
 lines and lane_map:= (a lanes.yaml) into the car's place across its lane, and ekf_global
 takes its x and y (config/ekf_global_lane.yaml on top; pose1 after NDT's with ndt_ekf).
 The lane finder itself is the caller's: sim.launch.py lane_pose:=true starts it.
@@ -66,11 +66,11 @@ Park on the marked start spot and these are its numbers.
 Without GPS (gps:=false: the bench, indoors, phase 0-1) only ekf_local runs and a
 static map -> odom identity stands in, so map-frame tools still work.
 
-  everything above, TF ──> localization_health (aav_localization_health_rs)
+  everything above, TF ──> localization_health (aav_localization_health)
       ──> /localization/health, /diagnostics: warn-only checks (gyro bias, IMU mounting,
       GPS quality, stamps, frames, TF, front wheels, runaway EKFs). Drives nothing and
       changes nothing above. health:=false leaves it out.
-      localization_health_impl: rust (aav_localization_health_rs), the only one since
+      localization_health_impl: rust (aav_localization_health), the only one since
       the Python went on 20 Nov
 """
 
@@ -98,7 +98,7 @@ def health_node(context):
         package=vehicle.LOCALIZATION_HEALTH_IMPLS[impl],
         executable='localization_health',
         name='localization_health', namespace='/',
-        parameters=[os.path.join(FindPackageShare('aav_localization_health_rs').perform(context),
+        parameters=[os.path.join(FindPackageShare('aav_localization_health').perform(context),
                                  'config', 'localization_health.yaml'),
                     {'use_sim_time': LaunchConfiguration('use_sim_time')}])]
 
@@ -180,12 +180,12 @@ def generate_launch_description():
         DeclareLaunchArgument('gps', default_value='true'),
         DeclareLaunchArgument('gps_heading', default_value='true'),
         DeclareLaunchArgument('gps_heading_impl', default_value=vehicle.DEFAULT_GPS_HEADING_IMPL,
-                              description='rust (aav_gps_heading_rs): which gps_heading runs '
+                              description='rust (aav_gps_heading): which gps_heading runs '
                                           '(the Python removed 20 Nov)'),
         DeclareLaunchArgument('health', default_value='true'),
         DeclareLaunchArgument('localization_health_impl',
                               default_value=vehicle.DEFAULT_LOCALIZATION_HEALTH_IMPL,
-                              description='rust (aav_localization_health_rs): which '
+                              description='rust (aav_localization_health): which '
                                           'localization_health runs (the Python removed 20 Nov)'),
         DeclareLaunchArgument('ndt_ekf', default_value='false',
                               description="ekf_global also takes NDT's pose (a trial)"),
@@ -202,8 +202,8 @@ def generate_launch_description():
         DeclareLaunchArgument('lane_map', default_value='',
                               description='the lanes.yaml lane_pose reads (lane_pose:=true)'),
         DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
-                              description='lane_pose in rust (aav_lane_pose_rs) or python '
-                                          '(aav_lane_pose)'),
+                              description='lane_pose in rust (aav_lane_pose) or python '
+                                          '(aav_lane_pose_py)'),
         DeclareLaunchArgument('global_ekf', default_value='true',
                               description='false: no ekf_global; something else gives '
                                           'map -> odom (the sim, truth_pose:=true)'),

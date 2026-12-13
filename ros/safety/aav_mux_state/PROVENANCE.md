@@ -11,3 +11,5 @@ No code was copied: the rule was rewritten in Rust, in our style, from reading t
 | Date | Change |
 |---|---|
 | 19 Nov 2026 | Written (TODO 247), Ben Woodhead |
+
+**13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/command_mux/aav_mux_state` to `ros/safety/aav_mux_state` (the folders by the car's parts). No code changed.

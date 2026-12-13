@@ -95,7 +95,7 @@ use world_view::{
 const BASE: &str = "base_link";
 /// The most cubes kept from one cloud: the nearest stay.
 const MAX_CUBES: usize = 100_000;
-/// One cube's edge, metres: `aav_voxels`' size.
+/// One cube's edge, metres: `aav_voxels_py`' size.
 const CUBE_SIZE: f64 = 0.25;
 /// The most a fast sensor's row is sent a second: a row needs only its freshness and its
 /// newest words, and the IMU's 200 Hz would crowd the window's queue.

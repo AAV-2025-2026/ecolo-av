@@ -2,7 +2,7 @@
 teleop.launch.py's joystick driver: stock unless asked, ours a drop-in (1 Dec).
 
 joy_teleop:=stock starts teleop_twist_joy on its yaml; joy_teleop:=ackermann starts
-aav_joy_teleop_rs under the same name, namespace and remap, with the yaml's values and
+aav_joy_teleop under the same name, namespace and remap, with the yaml's values and
 vehicle.yaml's steering limit and wheelbase. Needs ROS's launch packages: `colcon test`.
 """
 
@@ -62,7 +62,7 @@ def test_ours_is_a_drop_in_with_the_yamls_values_and_the_cars():
     from aav_description import vehicle
     node = teleop_node(joy_teleop='ackermann')
     # The same name and place as stock: nothing that looks for it changes.
-    assert where(node) == ('aav_joy_teleop_rs', 'teleop_ackermann', 'teleop_twist_joy_node',
+    assert where(node) == ('aav_joy_teleop', 'teleop_ackermann', 'teleop_twist_joy_node',
                            '/drivers/joy')
     assert remaps(node) == [('joy', 'joy_checked')]   # only what joy_alive passes
     given = {text(k): text(v) for k, v in node._Node__parameters[0].items()}

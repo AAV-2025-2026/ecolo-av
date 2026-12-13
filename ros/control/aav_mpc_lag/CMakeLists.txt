@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-# A Rust package, built the way aav_spine_bridge is: CMake only runs cargo and installs the
+# A Rust package, built the way aav_spine is: CMake only runs cargo and installs the
 # result, so colcon, `ros2 run` and launch files treat mpc_lag_rs like any other node.
 project(aav_mpc_lag NONE)
 

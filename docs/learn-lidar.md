@@ -108,7 +108,7 @@ cubes**, against 28,800 points a turn. Most cubes are free or unknown. Cubes not
 a while **fade** back to unknown, so a person who walked away doesn't stay.
 
 !!! note "Built since 30 Oct"
-    `aav_voxels` (Python) and `aav_voxels_rs` (Rust, `voxels_impl:=rust`) cut the cloud
+    `aav_voxels_py` (Python) and `aav_voxels` (Rust, `voxels_impl:=rust`) cut the cloud
     into 0.25 m cubes (`voxels:=true`; on in `stack:=ours`). The debug HUD and the
     developer window draw them. Section 5 has the trial.
 
@@ -154,7 +154,7 @@ The band comes from `vehicle.yaml`: the body is 1.5 m tall, plus a 0.5 m margin
 
 ### The plain way: `lidar_scan`, no cubes
 
-Without cubes (`voxels:=false`, the car's default), `lidar_scan` (`aav_lidar_rs`; the same sums in Python:
+Without cubes (`voxels:=false`, the car's default), `lidar_scan` (`aav_lidar`; the same sums in Python:
 `aav_lidar`'s `scan.py`) does the same job a simpler way: in each of **720 directions** (every 0.5°), it keeps the **nearest point
 inside the band**.
 
@@ -181,7 +181,7 @@ That's fine for a car. A 3D layer (as Nav2's `VoxelLayer`) could follow if 2D ev
 ### The trial: cubes for the costmap (`voxels:=true`)
 
 Ben, 30 Oct: "this is a car not a needle. We need to quickly know something is in our way."
-`voxels` (`ros/perception/aav_voxels`) reads the cloud once and keeps **0.25 m cubes**.
+`voxels` (`ros/perception/aav_voxels_py`) reads the cloud once and keeps **0.25 m cubes**.
 
 ```
    flat scan (today)                     cubes (the trial)
@@ -209,7 +209,7 @@ off unless asked for (`pixi run virtualcar world:=test_lot voxels:=true`); `stac
 ## 6. Cubes into objects, with names
 
 Cubes say **something** is there. Not **what**. Two steps, built since 14-15 Nov as
-`aav_things` (`/world/things`, `things:=true`; Rust: `aav_things_rs`, the default):
+`aav_things` (`/world/things`, `things:=true`; Rust: `aav_things`, the default):
 
 **Step 1: join touching filled cubes into one object.** The radar already does this with
 its points (`aav_radar_clusters`, DBSCAN).
@@ -298,7 +298,7 @@ the lidar's 2D scan.
 |---|---|---|
 | Map | 3D points | 2D grid, seen from above |
 | Reads | the full cloud | `/sensors/lidar/scan` |
-| Software | ours, in Rust (`aav_ndt`) | ours, in Rust (`aav_amcl_rs`, 18 Nov); stock `nav2_amcl` removed 20 Nov, TODO 232 |
+| Software | ours, in Rust (`aav_ndt`) | ours, in Rust (`aav_amcl`, 18 Nov); stock `nav2_amcl` removed 20 Nov, TODO 232 |
 | Tested | Ravensim's lot and campus | Ravensim's lot: ours ties with stock |
 
 Both run **beside** `ekf_global` (`ndt:=true`, `amcl:=true`): AMCL's pose goes out on
@@ -324,14 +324,14 @@ it starts. Built on the raylib HUD (`ros/hud/aav_hud`).
 | Piece | State | Where |
 |---|---|---|
 | VLP-16 → `/sensors/lidar/points` | ✅ built; the simulator and a fake lidar; never the real one | `aav_sensors` `sensors.launch.py` |
-| Points → 2D scan → costmap and the stop zone | ✅ built; the simulator | `aav_lidar_rs` `lidar_scan`, `nav2.yaml` |
-| Cubes from the lidar | ✅ built; the simulator | `aav_voxels`, `aav_voxels_rs` |
+| Points → 2D scan → costmap and the stop zone | ✅ built; the simulator | `aav_lidar` `lidar_scan`, `nav2.yaml` |
+| Cubes from the lidar | ✅ built; the simulator | `aav_voxels_py`, `aav_voxels` |
 | Cubes drawn on the camera picture | ✅ on the debug HUD; on the car, needs calibration | `hud-core` `picture.rs`, research pick 4 |
-| Cubes into named objects | ✅ built (`/world/things`); names from the camera's boxes | `aav_things`, `aav_things_rs` |
-| Kerbs from the cubes | ✅ the step finder (`kerbs:=true`); [[untested]] on a real kerb | `aav_voxels_rs`, [Kerbs](kerbs.md) |
+| Cubes into named objects | ✅ built (`/world/things`); names from the camera's boxes | `aav_things`, `aav_things` |
+| Kerbs from the cubes | ✅ the step finder (`kerbs:=true`); [[untested]] on a real kerb | `aav_voxels`, [Kerbs](kerbs.md) |
 | A map of the lot | ✅ `pixi run ndt-map`; the campus guessed from OpenStreetMap | `tools/ndt_map.py`; KISS-ICP a trial |
 | NDT pose into `ekf_global` | a challenger (`ndt_ekf:=true`, TODO 210) | `aav_ndt` |
-| AMCL beside the EKF | ✅ a trial, ours in Rust since 18 Nov | `aav_amcl_rs` |
+| AMCL beside the EKF | ✅ a trial, ours in Rust since 18 Nov | `aav_amcl` |
 | The debug HUD | ✅ built | `pixi run debug-hud` |
 | A 3D costmap layer (as Nav2's `VoxelLayer`) | an idea: only if 2D misses something | |
 | A small model that names cubes from the camera crop | an idea | |
@@ -342,7 +342,7 @@ it starts. Built on the raylib HUD (`ros/hud/aav_hud`).
 |---|---|
 | The lidar's topics | `docs/interfaces.yaml`: `/sensors/lidar/points`, `/sensors/lidar/scan` |
 | The driver | `ros/sensors/aav_sensors/launch/sensors.launch.py` (`lidar:=true`) |
-| Points into a scan | `ros/perception/aav_lidar_rs` (the node); `ros/perception/aav_lidar` (`scan.py`: the sums in Python, no ROS) |
+| Points into a scan | `ros/perception/aav_lidar` (the node); `ros/perception/aav_lidar` (`scan.py`: the sums in Python, no ROS) |
 | The lowest rings and body roll | `aav_lidar` `ground.py` |
 | The costmap's layers | `ros/plan/aav_navigation/config/nav2.yaml` |
 | Where the lidar sits; the height band | `vehicle.yaml` `lidar_link`; `aav_description` `vehicle.py` |

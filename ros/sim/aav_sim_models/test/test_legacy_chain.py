@@ -3,8 +3,8 @@ Today's car's whole speed path, without ROS: what sim.launch.py esp32:=true runs
 
   ego's speed ─> SpeedControl ─> from_pedals ─> 13-byte frame ─> Esp32Firmware ─> Actuators
 
-The bridge's loop (aav_legacy) through the C++ firmware's ramp and brake (esp32_firmware)
-into Ravensim's actuator model, at 50 Hz. Guarded, not skipped at module level: aav_legacy
+The bridge's loop (aav_legacy_py) through the C++ firmware's ramp and brake (esp32_firmware)
+into Ravensim's actuator model, at 50 Hz. Guarded, not skipped at module level: aav_legacy_py
 is another package (CLAUDE.md, Testing).
 """
 
@@ -14,8 +14,8 @@ from aav_description.car_model import ActuatorConfig, Actuators, Demand
 from aav_sim_models.esp32_firmware import Esp32Firmware
 import pytest
 
-HAS_LEGACY = importlib.util.find_spec('aav_legacy') is not None
-pytestmark = pytest.mark.skipif(not HAS_LEGACY, reason='needs aav_legacy (colcon test)')
+HAS_LEGACY = importlib.util.find_spec('aav_legacy_py') is not None
+pytestmark = pytest.mark.skipif(not HAS_LEGACY, reason='needs aav_legacy_py (colcon test)')
 
 DT = 0.02
 PLAN = 1.5      # m/s^2: drive_to_point's planned stop (half max_brake)
@@ -36,8 +36,8 @@ def profile(top, accel=1.0, decel=PLAN, cruise=4.0):
 
 def drive(top, mode):
     """Return (the car's speeds, its distance, ego's planned distance)."""
-    from aav_legacy.legacy_protocol import from_pedals, LegacyMapping, pack_frame, to_legacy
-    from aav_legacy.speed_control import SpeedControl
+    from aav_legacy_py.legacy_protocol import from_pedals, LegacyMapping, pack_frame, to_legacy
+    from aav_legacy_py.speed_control import SpeedControl
     loop, firmware, car, m = SpeedControl(), Esp32Firmware(), Actuators(ActuatorConfig()), \
         LegacyMapping()
     speeds, distance, planned = [], 0.0, 0.0

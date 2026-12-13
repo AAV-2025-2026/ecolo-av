@@ -211,7 +211,7 @@ fn ndt_status(t: f64) -> NdtStatus {
     )
 }
 
-/// The costmap's cubes as aav_voxels makes them, roughly: the sweep's points in base_link, from
+/// The costmap's cubes as aav_voxels_py makes them, roughly: the sweep's points in base_link, from
 /// 0.3 m to 2.0 m up and within 30 m, one centre per `size` cube.
 fn nav2_centres(points: &[[f32; 3]], size: f64) -> Vec<[f32; 3]> {
     let cells: HashSet<[i32; 3]> = points

@@ -242,7 +242,7 @@ radius and a margin. Forward stretches only. The status gains `barrier_m`,
 | Source | Topic (`barriers.*`) | Runs with |
 |---|---|---|
 | The ghost, a pretend person | `topic`: `/safety/ghost/marker`, set by the launch only with `ghost:=true` (empty otherwise: the car never subscribes it, 3 Dec) | `ghost:=true` |
-| What the lidar sees (`aav_things_rs`) | `things_topic`: `/world/things`; the nearest `things_max` (8) | `things:=true` (our stack's default with a lidar) |
+| What the lidar sees (`aav_things`) | `things_topic`: `/world/things`; the nearest `things_max` (8) | `things:=true` (our stack's default with a lidar) |
 | The local costmap | not read: cells, not circles | - |
 
 A thing is taken where it is now; its speed is not used yet (the design's O2).

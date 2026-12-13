@@ -44,9 +44,9 @@ encoder, 128 CAN bus, 256 RC signal lost, 512 overspeed.
 
 | Reader | Where |
 |---|---|
-| The Python codec | `ros/spine/aav_spine/aav_spine/can_codec.py` |
+| The Python codec | `ros/spine/aav_spine_py/aav_spine_py/can_codec.py` |
 | The Rust firmware | `firmware/spine/crates/spine-core/src/protocol.rs` |
-| The Rust bridge | `ros/spine/aav_spine_bridge/crates/spine-bridge` |
+| The Rust bridge | `ros/spine/aav_spine/crates/spine-bridge` |
 | The wheel nodes' logic | `firmware/spine/crates/wheel-core` |
 | The bus load | `tools/can_load.py` (`pixi run python3 tools/can_load.py`) |
 
@@ -76,9 +76,9 @@ encoder, 128 CAN bus, 256 RC signal lost, 512 overspeed.
 
 ```sh
 python3 firmware/can/gen_test_vectors.py                     # after a change
-cd ros/spine/aav_spine && python3 -m pytest -q          # the codec, the DBC, the vectors
+cd ros/spine/aav_spine_py && python3 -m pytest -q          # the codec, the DBC, the vectors
 cd firmware/spine && cargo test -p spine-core                # the firmware, the vectors
-cd ros/spine/aav_spine_bridge && cargo test -p spine-bridge   # the Rust bridge
+cd ros/spine/aav_spine && cargo test -p spine-bridge   # the Rust bridge
 ```
 
 `tools/test.sh` runs all three. The Python test also checks that every frame and signal in

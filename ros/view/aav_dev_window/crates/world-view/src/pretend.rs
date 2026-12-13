@@ -225,7 +225,7 @@ pub fn log_line(n: u32) -> (Level, String) {
 const ODOM_SHIFT: (f64, f64) = (0.5, -0.3);
 /// Below this height a cube counts as road: `debug_hud.yaml`'s `ground_height`.
 const GROUND_HEIGHT: f64 = 0.25;
-/// The cubes' edge, metres: `aav_voxels`' size.
+/// The cubes' edge, metres: `aav_voxels_py`' size.
 pub const CUBE_SIDE: f32 = 0.25;
 /// The pretend grids' cell, metres.
 const CELL: f64 = 0.25;

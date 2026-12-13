@@ -65,7 +65,7 @@ LOCALIZERS = [
      ['ndt:=true', 'ndt_ekf:=true', f'ndt_map:={NDT_MAP}', 'amcl:=false']),
 ]
 
-# How the costmap sees obstacles: the flat lidar scan, or the lidar as cubes (aav_voxels).
+# How the costmap sees obstacles: the flat lidar scan, or the lidar as cubes (aav_voxels_py).
 OBSTACLES = [
     ('scan', 'the flat lidar scan (default)', ['voxels:=false']),
     ('cubes', 'the lidar as 0.25 m cubes (trial: stopped 0.44 m before a post, 4 of 4 legs)',

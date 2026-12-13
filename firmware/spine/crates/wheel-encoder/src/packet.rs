@@ -2,7 +2,7 @@
 //!
 //! Byte for byte the 2025-26 one (`Wheel_Encoders`, `wiznet.ino`, `loop()`): 4 bytes, a
 //! big-endian signed 32-bit count of spokes since the previous packet, about every 100 ms.
-//! Positive is forward. `aav_legacy`'s `encoder_counts()` reads it on the Motor Pi, and
+//! Positive is forward. `aav_legacy_py`'s `encoder_counts()` reads it on the Motor Pi, and
 //! both sides check the same examples: `firmware/udp/wheel_encoder_vectors.txt`.
 
 use crate::spokes::WheelCount;
@@ -61,7 +61,7 @@ impl SpokeDelta {
         }
     }
 
-    /// The wheel's turns a minute, for the logs only: `aav_legacy` works out the speed.
+    /// The wheel's turns a minute, for the logs only: `aav_legacy_py` works out the speed.
     #[must_use]
     pub fn rpm(self, spokes_per_rev: u16, interval_ms: u32) -> f32 {
         if spokes_per_rev == 0 || interval_ms == 0 {

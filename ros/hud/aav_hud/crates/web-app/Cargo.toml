@@ -56,7 +56,7 @@ world-ros = { path = "../../../../view/aav_world/crates/world-ros", optional = t
 # makes its preview (stream-core). No Bevy, no rayon, no SQLite in any of them.
 world-view = { path = "../../../../view/aav_dev_window/crates/world-view", default-features = false, features = ["wire"] }
 feed-ros = { path = "../../../../view/aav_dev_window/crates/feed-ros", optional = true }
-stream-core = { path = "../../../../sensors/aav_camera_stream_rs/crates/stream-core" }
+stream-core = { path = "../../../../sensors/aav_camera_stream/crates/stream-core" }
 # The Parts tab's own node (parts_ros.rs): /system/parts, /system/car, /system/swap_part.
 rclrs = { version = "0.8", optional = true }
 ros-env = { version = "0.3", optional = true }

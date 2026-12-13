@@ -11,7 +11,7 @@ what's left to build.
 | Runs on | Linux computers: the Orin, the Pis, laptops | microcontrollers: ESP32, Pico 2 |
 | ROS? | yes | no |
 | Hardware code | only for devices that plug into Linux by USB or serial: the IMU, GPS, radar | pins, I2C actuator drivers, the RC receiver, the e-stop, timing loops |
-| Reaches ROS | directly | through a bridge node: CAN to `spine_bridge` (`aav_spine_bridge`), or today UART to `aav_legacy` |
+| Reaches ROS | directly | through a bridge node: CAN to `spine_bridge` (`aav_spine`), or today UART to `aav_legacy_py` |
 
 ROS never sees a pin or an I2C address, only device names like `can0` and `/dev/aav/imu`.
 
@@ -230,7 +230,7 @@ spine, in `firmware/spine/`. Both build and pass their tests; neither has been f
 | `boards/sentinel-pico2` | a status display: an I2C device at 0x42, a 16x2 LCD, an 8x8 matrix, 10 LEDs, a knob, a buzzer | `sentinel` (40), `hd44780` (5) | `pixi run pico sentinel build` |
 
 The wheel encoder's packet is byte for byte the 2025-26 one: the Rust crate and
-`aav_legacy` check the same examples (`firmware/udp/wheel_encoder_vectors.txt`). Pins,
+`aav_legacy_py` check the same examples (`firmware/udp/wheel_encoder_vectors.txt`). Pins,
 settings and flashing: [Rust on the hardware](rust-firmware.md).
 
 ## Today's firmware: firmware/legacy/

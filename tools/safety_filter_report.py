@@ -6,7 +6,7 @@ car's real stops.
 
     pixi run tools/ros.sh python3 tools/safety_filter_report.py bags/<date>_<name> [--csv]
 
-Reads /safety/filter/status (one per command: aav_safety_filter_rs) and /vehicle/odom from
+Reads /safety/filter/status (one per command: aav_safety_filter) and /vehicle/odom from
 a bag. Prints three tables:
 
 | Table | Says |

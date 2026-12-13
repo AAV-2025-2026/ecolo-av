@@ -77,7 +77,7 @@ false by default (respawn, mppi_lag's costmap age and twist_mux's timeout alread
 the car), true to hold Nav2 and the AI slot while it isn't OK.
 
 A detections input (kind detections) watches a camera through its detector's output: the
-car's camera_stream nodes (aav_camera_stream) keep their pictures inside, and send a
+car's camera_stream nodes (aav_camera_stream_py) keep their pictures inside, and send a
 Detection2DArray for every picture, boxes or none, all on one topic. Only the messages
 whose header.frame_id is the rule's frame_id count, so one input watches one camera.
 Silence means its stream, decoder or detector stopped; NaN, a broken detector. No FROZEN:

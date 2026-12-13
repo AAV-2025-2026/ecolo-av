@@ -19,7 +19,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 MODEL = Path(os.environ.get('AAV_LANE_MODEL', ROOT / 'models' / 'lane-ufld.onnx'))
-FRAME = ROOT / 'ros' / 'perception' / 'aav_lane_finder_rs' / 'crates' / 'lane-core' / \
+FRAME = ROOT / 'ros' / 'perception' / 'aav_lane_finder' / 'crates' / 'lane-core' / \
     'tests' / 'pictures' / 'ravensim_frame_00.png'
 CONFIG = ROOT / 'ros' / 'perception' / 'aav_lane_finder' / 'config' / 'lane_finder.yaml'
 

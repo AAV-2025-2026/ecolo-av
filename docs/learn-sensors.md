@@ -48,7 +48,7 @@ Every frame's position on the car is in `ros/bringup/aav_description/config/vehi
 |---|---|
 | **Measures** | how fast the wheels turn → forward speed |
 | **Today** | an Arduino (the hardware lead's) reads the wheel sensors and sends CAN frames 0x200 and 0x201 straight to the Orin (Ben, 23 Oct; the hardware lead confirms: [Today's wiring](can-plan.md#todays-wiring-23-october)) |
-| **The 2025-26 encoder** | an optical encoder (8 spokes) on a Pico 2, sending UDP packets every 0.1 s to `encoder_udp` (`aav_legacy`). It was reported fouled; off in our machine files since 23 Oct |
+| **The 2025-26 encoder** | an optical encoder (8 spokes) on a Pico 2, sending UDP packets every 0.1 s to `encoder_udp` (`aav_legacy_py`). It was reported fouled; off in our machine files since 23 Oct |
 | **The KEFC plan** | Hall sensors reading the holes in the two front brake rotors, each on an ESP32-CAN-X2 wheel node, the same frames at 100 Hz (Proposed) |
 | **Good at** | smooth, fast, never jumps |
 | **Bad at** | wheel slip; a wrong wheel size (ours, 0.30 m, is a guess) adds up |
@@ -114,8 +114,8 @@ All about it: [Learn: GPS](learn-gps.md).
 | **On the car** | two ribbon cameras on one Pi 5 (no ROS there): MediaMTX streams each as H.264, 15 fps at 1280 × 720 |
 | **Good at** | the only sensor that reads lanes, signs and lights |
 | **Bad at** | no distance by itself; glare, dark; big messages (so the pictures stay inside the Orin) |
-| **Driver** | `aav_camera_stream` on the Orin: decodes, undistorts, runs RF-DETR inside each stream ([Camera pipeline](camera-pipeline.md)). Not calibrated yet ([how](camera-calibration.md)). `usb_cam` (`cameras.launch.py`) is only for a USB camera |
-| **Used by** | `aav_detector` (stop signs, objects), `aav_lane_finder`, the HUD |
+| **Driver** | `aav_camera_stream_py` on the Orin: decodes, undistorts, runs RF-DETR inside each stream ([Camera pipeline](camera-pipeline.md)). Not calibrated yet ([how](camera-calibration.md)). `usb_cam` (`cameras.launch.py`) is only for a USB camera |
+| **Used by** | `aav_detector_py` (stop signs, objects), `aav_lane_finder`, the HUD |
 | **Ravensim** | yes, in the road world: 640 x 360, 10 Hz, the bench camera's lens |
 | **Bench** | `mock_camera` draws the bench road |
 | **KEFC** | adds a rear camera (Cam3). The QNX Pi's camera doesn't work today: no rear camera for now |
@@ -129,7 +129,7 @@ All about it: [Learn: GPS](learn-gps.md).
 | **Good at** | exact distances, day or night |
 | **Bad at** | rain and snow; expensive; lots of data; blind close to the car, low down ([Perception](perception.md#the-roof-lidar)) |
 | **On the car** | a VLP-16 on a printed tripod, 192.168.1.201, sending UDP to the Jetson (the 16 Oct audit) |
-| **Driver** | the stock `velodyne` package (`aav_sensors lidar:=true`), then `lidar_scan` (`aav_lidar_rs`) for the costmap and the stop zone. On by default on the car. Tested against `tools/fake_vlp16.py`; [[untested]] with the real lidar |
+| **Driver** | the stock `velodyne` package (`aav_sensors lidar:=true`), then `lidar_scan` (`aav_lidar`) for the costmap and the stop zone. On by default on the car. Tested against `tools/fake_vlp16.py`; [[untested]] with the real lidar |
 | **Used by** | the local costmap's lidar layer, and the stop zone |
 | **Ravensim** | a generic 16-beam one, on by default (`lidar:=false` to drop it) |
 | **Bench** | `pixi run bench lidar:=true`: `mock_lidar` sends VLP-16 packets of the bench world |
@@ -155,9 +155,9 @@ All about it: [Learn: GPS](learn-gps.md).
 | IMU driver | `ros/sensors/aav_imu_yahboom` |
 | Radar driver | `ros/sensors/aav_radar_ti` |
 | Battery | `ros/sensors/aav_battery_victron` |
-| Wheel speed | `ros/spine/aav_spine_bridge` (Rust, the default) or `aav_spine` (Python): `spine_bridge role:=sensors`; `ros/spine/aav_legacy` (the 2025-26 encoder) |
-| The front cameras | `ros/sensors/aav_camera_stream` |
-| The lidar's scan for the costmap | `ros/perception/aav_lidar_rs` |
+| Wheel speed | `ros/spine/aav_spine` (Rust, the default) or `aav_spine_py` (Python): `spine_bridge role:=sensors`; `ros/spine/aav_legacy_py` (the 2025-26 encoder) |
+| The front cameras | `ros/sensors/aav_camera_stream_py` |
+| The lidar's scan for the costmap | `ros/perception/aav_lidar` |
 | Sensor positions | `ros/bringup/aav_description/config/vehicle.yaml` |
 | Ravensim's sensors | `ros/sim/aav_simulator` (`sim-core`), `ros/sim/aav_sim_models` |
 | The bench's pretend sensors | `ros/sim/aav_bench/aav_bench/sensors.py` |

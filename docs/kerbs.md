@@ -83,7 +83,7 @@ One ring alone can't see a step: all its points lie on one cone, so a kerb looks
 like a ramp. It takes **two rings**, one on the road just before the kerb and the
 next on its face or top.
 
-It runs in the Rust voxels node (`aav_voxels_rs`, `steps.rs`): `kerbs:=true`.
+It runs in the Rust voxels node (`aav_voxels`, `steps.rs`): `kerbs:=true`.
 
 ## What it must not see
 
@@ -236,7 +236,7 @@ too (`campus_world.py` reads them).
 ## How to check it
 
 ```sh
-cd ros/perception/aav_voxels_rs && cargo test -p voxels          # the cast clouds
+cd ros/perception/aav_voxels && cargo test -p voxels          # the cast clouds
 cargo test -p voxels --release -- --ignored --nocapture steps_range   # the distances
 pixi run sim-check --kerb-only                                   # the car and a kerb (ours: kerbs on)
 ```

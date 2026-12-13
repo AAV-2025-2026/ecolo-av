@@ -291,7 +291,7 @@ pub struct PanelConfig {
     pub link_frame_topic: String,
     /// The UART bridge's `steering_sign` (+1 or -1): a frame's steering is the mux's times
     /// this. The GRAPHS page undoes it before comparing (a test keeps it equal to
-    /// aav_legacy's legacy.yaml).
+    /// aav_legacy_py's legacy.yaml).
     pub frame_steering_sign: f64,
     /// [`Topic::UplinkHealth`]'s topic.
     pub uplink_health_topic: String,
@@ -689,7 +689,7 @@ mod tests {
     /// The GRAPHS page undoes the bridge's steering sign: the two files must agree.
     #[test]
     fn the_frame_steering_sign_is_the_bridges() {
-        let legacy = include_str!("../../../../../spine/aav_legacy/config/legacy.yaml");
+        let legacy = include_str!("../../../../../spine/aav_legacy_py/config/legacy.yaml");
         let bridge: f64 = legacy
             .lines()
             .find_map(|l| l.trim().strip_prefix("steering_sign:"))

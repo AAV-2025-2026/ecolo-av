@@ -14,10 +14,10 @@ of the four copies they had.
 
 | Who | Reads |
 |---|---|
-| `voxels` (`aav_voxels_rs`), and through it `lidar-scan` | x, y, z as floats |
+| `voxels` (`aav_voxels`), and through it `lidar-scan` | x, y, z as floats |
 | `ndt-core` (`aav_ndt`) | x, y, z as floats |
 | `radar-clustering` (`aav_radar_clusters`), and through it `debug-core` (`aav_hud`) and the dev window | x, y, z float32; intensity and velocity if there |
-| `things-core` (`aav_things_rs`) | named columns, any number type |
+| `things-core` (`aav_things`) | named columns, any number type |
 
 ## Interface
 

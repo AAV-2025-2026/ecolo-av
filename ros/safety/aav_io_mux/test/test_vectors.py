@@ -1,7 +1,7 @@
 """
 The vectors the Rust muxes are checked against hold this package's answers.
 
-aav_io_mux_rs/gen_vectors.py drives muxes.py (and so provenance.py and heartbeat.py)
+aav_io_mux/gen_vectors.py drives muxes.py (and so provenance.py and heartbeat.py)
 through every story and random run; io-mux-core's `cargo test` must give the same
 answers, step by step. Here: running it again now gives exactly the committed file,
 so the Python and the Rust answer the same inputs the same way. After a change to the
@@ -13,8 +13,8 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-GENERATOR = ROOT / 'ros/safety/aav_io_mux_rs/gen_vectors.py'
-VECTORS = ROOT / 'ros/safety/aav_io_mux_rs/crates/io-mux-core/tests/vectors.json'
+GENERATOR = ROOT / 'ros/safety/aav_io_mux/gen_vectors.py'
+VECTORS = ROOT / 'ros/safety/aav_io_mux/crates/io-mux-core/tests/vectors.json'
 
 
 def generator():

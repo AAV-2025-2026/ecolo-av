@@ -18,7 +18,7 @@ says, **never above the brake's safe max**. The Rust port of `aav_description`'s
 
 | Where | Why |
 |---|---|
-| **`legacy_uart_bridge`** (`aav_legacy_rs`, and the Python twin), after its `pi` speed loop: `adaptive_brake:=true` | It needs the speed loop's brake (0..1) and the wheel speed, and must sit below every lock. Today's car (`actuators:=uart`) runs its speed loop there, on the Motor Pi: the last place a brake level exists before the ESP32. Ego only gives a speed, so ego is too early; the ESP32's C++ is too late (not ours to change) |
+| **`legacy_uart_bridge`** (`aav_legacy`, and the Python twin), after its `pi` speed loop: `adaptive_brake:=true` | It needs the speed loop's brake (0..1) and the wheel speed, and must sit below every lock. Today's car (`actuators:=uart`) runs its speed loop there, on the Motor Pi: the last place a brake level exists before the ESP32. Ego only gives a speed, so ego is too early; the ESP32's C++ is too late (not ours to change) |
 | Not yet in `spine-core` (`actuators:=can`) | The CAN spine runs its speed loop in its firmware. This crate is `no_std` so the spine can take it later; `car.launch.py` refuses `adaptive_brake:=true` with `actuators:=can` until then |
 | The sim (`sim_adapter`) | the Python copy; both check the same examples |
 

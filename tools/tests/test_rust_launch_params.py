@@ -62,7 +62,7 @@ def sources(params):
 
 
 def test_the_rust_packages_are_found():
-    assert {'aav_ego_rs', 'aav_legacy_rs', 'aav_io_mux_rs', 'aav_hud'} <= RUST
+    assert {'aav_ego', 'aav_legacy', 'aav_io_mux', 'aav_hud'} <= RUST
 
 
 def test_every_rust_node_with_several_sources_has_a_namespace():

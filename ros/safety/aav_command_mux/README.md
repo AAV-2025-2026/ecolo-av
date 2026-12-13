@@ -30,7 +30,7 @@ Inputs (`config/twist_mux.yaml`), all `TwistStamped`, timeout 0.5 s:
 | Name | Topic | Priority | Who |
 |---|---|---|---|
 | joy | `/drivers/joy/cmd_vel` | 100 | safety driver on the joystick (`aav_teleop`) |
-| rc | `/drivers/rc/cmd_vel` | 95 (proposed) | RC transmitter on RC via ROS (`aav_rc`) |
+| rc | `/drivers/rc/cmd_vel` | 95 (proposed) | RC transmitter on RC via ROS (`aav_rc_py`) |
 | keyboard | `/drivers/keyboard/cmd_vel` | 90 | a laptop (`pixi run keyboard`) |
 | tests | `/drivers/tests/cmd_vel` | 60 | `aav_actuator_tests` |
 | scripted | `/drivers/scripted/cmd_vel` | 50 | `aav_scripted` |
@@ -46,8 +46,8 @@ Locks (`std_msgs/Bool`; a lock holds every input below its priority):
 |---|---|---|---|---|
 | estop | `/safety/estop` | 255 | 0 (never on silence) | the backends also brake on it directly |
 | geofence | `/safety/geofence/lock` | 51 | 1.0 s | `aav_safety`'s `geofence`: holds every program (the buttons too) near the fence's edge or with no trusted pose; silence locks too |
-| no_timeout | `/safety/legacy_uart_bridge/lock` | 60 | 0 | `aav_legacy`: true with `frame_version: 1` (firmware with no command timeout); holds every program (the buttons too), not people or the actuator tests |
-| stop_sign | `/perception/stop_sign` | 30 | 0 | `aav_detector`; holds point, navigation and AI |
+| no_timeout | `/safety/legacy_uart_bridge/lock` | 60 | 0 | `aav_legacy_py`: true with `frame_version: 1` (firmware with no command timeout); holds every program (the buttons too), not people or the actuator tests |
+| stop_sign | `/perception/stop_sign` | 30 | 0 | `aav_detector_py`; holds point, navigation and AI |
 | sensors | `/safety/sensor_watchdog/lock` | 30 | 1.0 s | `aav_safety`; silence locks too |
 | stop_zone | `/safety/stop_hold/lock` | 21 | 0 | `aav_safety`'s `stop_hold`: holds the stop zone's stops until the zone stays clear 1 s; holds navigation and AI only |
 

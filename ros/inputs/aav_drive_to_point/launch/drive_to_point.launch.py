@@ -5,7 +5,7 @@ The point driver: an action server (/drive_to_point) that drives to one point an
       [stop_law:=approach|hybrid] [drive_to_point_impl:=rust]
   pixi run drive-to-point --sim --ahead 20          (the client: tools/drive_to_point.sh)
 
-drive_to_point_impl: rust (aav_drive_to_point_rs, the default since 18 Nov). This package's
+drive_to_point_impl: rust (aav_drive_to_point, the default since 18 Nov). This package's
 own Python node and client went on 22 Nov (tag save/python-fallbacks-1); its maths, config
 and this file stay.
 
@@ -67,7 +67,7 @@ def generate_launch_description():
                                           'for its lock'),
         DeclareLaunchArgument('drive_to_point_impl',
                               default_value=vehicle.DEFAULT_DRIVE_TO_POINT_IMPL,
-                              description='rust (aav_drive_to_point_rs; the Python '
+                              description='rust (aav_drive_to_point; the Python '
                                           'removed 22 Nov): which point_driver runs'),
         DeclareLaunchArgument('stop_law', default_value='',
                               description='approach (the default, drive_to_point.yaml) or '

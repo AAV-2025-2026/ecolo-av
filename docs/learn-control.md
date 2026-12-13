@@ -211,7 +211,7 @@ does. The spine only listens to it ([Firmware](firmware.md)).
 | The bicycle model and ego's limits | `ros/control/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
 | The speed loop (PI) | `firmware/spine/crates/spine-core/src/speed_loop.rs` |
 | Spine limits, watchdog, safe-state choices | `firmware/spine/crates/spine-core/src/spine.rs`, `watchdog.rs`, `limits.rs` |
-| Today's open-loop throttle | `ros/spine/aav_legacy/config/legacy.yaml` (`full_throttle_speed`) |
+| Today's open-loop throttle | `ros/spine/aav_legacy_py/config/legacy.yaml` (`full_throttle_speed`) |
 | State space from zero: models, simulators, poles, Bode, shocks and roll | `tools/state_space_demo.py`, `pixi run python3 tools/state_space_demo.py` ([Learn: state space](learn-state-space.md)) |
 | The loops as transfer functions and state space: poles, margins, delays | `ros/control/aav_ego/aav_ego/vehicle_model.py`, `pixi run python3 tools/vehicle_model.py` ([The car as a linear model](vehicle-model.md)) |
 | The follower's and smoother's settings | `ros/plan/aav_navigation/config/nav2.yaml` |

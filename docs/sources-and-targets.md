@@ -132,11 +132,11 @@ gate is shut (Ben, 24 Oct), and says why.
 
 - Disarming always works.
 - Both bridges, Rust and Python, say the same words (`spine-bridge`'s `gate.rs`,
-  `aav_spine/output_gate.py`). Their clock for "quiet" is a steady one, not the simulator's.
+  `aav_spine_py/output_gate.py`). Their clock for "quiet" is a steady one, not the simulator's.
 - `role:=sensors` has no `/spine/arm`, so nothing to refuse.
 - `legacy_uart_bridge` (today's car, through the Motor Pi) has no arm step: the output
   mux's silence makes it brake after 0.3 s.
-- The bench and Ravensim (`arm:=true`) start `arm_when_open` (`aav_spine_bridge`) after 12 s. It
+- The bench and Ravensim (`arm:=true`) start `arm_when_open` (`aav_spine`) after 12 s. It
   asks each second until the gate opens, then exits. It gives up after 120 s, or at once
   on an e-stop. `bench_check.py` and `sim_check.py` also wait for OPEN before they arm.
 
@@ -225,8 +225,8 @@ own. The frame: [the heartbeat](rust-firmware.md#the-heartbeat-version-2-of-the-
 |---|---|
 | `aav_io_mux/test/test_provenance.py` | the rules, no ROS: 34 cases, with the graph and the announcement in either order |
 | `aav_io_mux/test/test_real_backend_guard.py` | the real nodes with `spine_bridge` (source real), Rust and Python: all REAL, its DRIVE_CMD frames flow; Gazebo announcing SIM, **none**, and `/spine/arm` refused with the STOP's reason; Gazebo gone and the stop cleared, `OPEN`, and it arms (armed frames follow); Gazebo starting late, the frames stop within 1 s; a node on `/system/source` not heard yet, `WAIT` and no frames, then `STOP` once it says SIM; and `spine_bridge` never listens to `/ego/actuator_cmd`. With `role:=sensors` (today's wiring: the Orin's CAN bus has only sensors), the mux still opens, not one frame reaches `/can/tx`, and it announces only the wheels |
-| `spine-bridge`'s `tests/gate.rs`, `aav_spine/test/test_output_gate.py` | the arming rule, no ROS: not heard, WAIT, STOP, quiet, another target, OPEN; the same cases in both languages |
+| `spine-bridge`'s `tests/gate.rs`, `aav_spine_py/test/test_output_gate.py` | the arming rule, no ROS: not heard, WAIT, STOP, quiet, another target, OPEN; the same cases in both languages |
 | `aav_bringup/test/test_stack_launch.py` | `target:=` picks the profile; a wrong `source:=` is refused; every profile runs the two muxes with its own target |
 | `pixi run sim-check`, `pixi run bench-check` | the whole graph with both muxes: contract, drive, e-stops. Passed 23 Oct |
 | the turtle (`pixi run turtle`) | OPEN; a scripted drive moved the turtle at 0.86 m/s |
-| `aav_io_mux/test/test_heartbeat.py`, `aav_legacy/test/test_heartbeat_chain.py` | the counter: +1 a command, wraps in a byte; the muxes and `legacy_uart_bridge` on a pseudo-terminal: the frames carry the mux's counter, frozen when ego stops; a shut gate sends **no** heartbeat |
+| `aav_io_mux/test/test_heartbeat.py`, `aav_legacy_py/test/test_heartbeat_chain.py` | the counter: +1 a command, wraps in a byte; the muxes and `legacy_uart_bridge` on a pseudo-terminal: the frames carry the mux's counter, frozen when ego stops; a shut gate sends **no** heartbeat |

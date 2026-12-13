@@ -5,7 +5,7 @@
 The `LaneGeometry` message, from the 2025-26 team (`Lane_Detection_ROS2`; see
 `PROVENANCE.md`). [aav_lane_finder](../aav_lane_finder/README.md) (and its Rust twin)
 publishes it on `/perception/lane/geometry`; our costmap draws its lines as lane costs
-(`lanes:=camera`, TODO 264) and `aav_lane_pose` reads it as a sideways pose.
+(`lanes:=camera`, TODO 264) and `aav_lane_pose_py` reads it as a sideways pose.
 
 ```
 lane_finder ─► /perception/lane/geometry ─► costmap (the lanes layer) ─► planner

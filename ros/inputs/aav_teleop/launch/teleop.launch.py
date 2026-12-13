@@ -10,15 +10,15 @@ The command is TwistStamped; the button publishes /safety/estop true.
 joy_device:=false leaves joy_node out, for a stand-in that publishes /drivers/joy/joy
 itself (tools/bench_check.py's frozen pad).
 
-joy_alive (aav_joy_alive_rs) sits between joy_node and teleop_twist_joy: it passes the stick on
+joy_alive (aav_joy_alive) sits between joy_node and teleop_twist_joy: it passes the stick on
 as /drivers/joy/joy_checked only while the joystick is really there and moving, and says
 why not on /drivers/joy/alive (TODO 74a). The e-stop button reads joy_node directly.
-joy_alive_impl: rust (aav_joy_alive_rs, the default since 17 Nov; the Python went on
+joy_alive_impl: rust (aav_joy_alive, the default since 17 Nov; the Python went on
 20 Nov, tag save/python-safety-nodes).
 
 joy_teleop (stock): which node turns the stick into commands, both named
 teleop_twist_joy_node and both reading config/teleop_twist_joy.yaml. stock: teleop_twist_joy,
-the steering stick a turn rate. ackermann: aav_joy_teleop_rs (a challenger, 1 Dec; Ben:
+the steering stick a turn rate. ackermann: aav_joy_teleop (a challenger, 1 Dec; Ben:
 "ackermann all the way down"), the stick the front wheels' angle (x vehicle.yaml's
 max_steering_angle), and a car command on /drivers/joy/car_cmd beside each twist, the same
 stamp; ego steers by it with car_command:=true. The deadman and the one zero on release are
@@ -96,7 +96,7 @@ def generate_launch_description():
                               description='Start joy_node (false: a stand-in publishes joy)'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('joy_alive_impl', default_value=vehicle.DEFAULT_JOY_ALIVE_IMPL,
-                              description='joy_alive in rust (aav_joy_alive_rs; the Python '
+                              description='joy_alive in rust (aav_joy_alive; the Python '
                                           'removed 20 Nov)'),
         Node(
             package='joy',
@@ -108,7 +108,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument('joy_teleop', default_value=vehicle.DEFAULT_JOY_TELEOP,
                               description='stock (teleop_twist_joy: the stick a turn rate) or '
-                                          "ackermann (aav_joy_teleop_rs: the wheels' angle, "
+                                          "ackermann (aav_joy_teleop: the wheels' angle, "
                                           'and /drivers/joy/car_cmd)'),
         OpaqueFunction(function=joy_alive),     # between joy_node and teleop_twist_joy
         OpaqueFunction(function=teleop),

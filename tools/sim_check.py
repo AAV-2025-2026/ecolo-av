@@ -40,12 +40,12 @@ docs/history/league-results-2026-11-16.md).
     pixi run sim-check --no-cameras       (no cameras drawn, cameras:=false: Ravensim
                                            on a computer with no GPU; the radar checked alone)
     pixi run sim-check --voxels            (every run with the lidar takes voxels:=true: we
-                                            reads the lidar as cubes, aav_voxels, instead of
+                                            reads the lidar as cubes, aav_voxels_py, instead of
                                             the flat scan; with --lidar-obstacle, the trial's
                                             stop test. docs/designs/2026-10-30_voxels.md)
     pixi run sim-check --spine             (adds the spine in the loop, spine:=true: its
                                             stops, e-stops and arming, in a second run: 3
-                                            more minutes; --python-bridge runs aav_spine's
+                                            more minutes; --python-bridge runs aav_spine_py's
                                             Python spine_bridge there, not the Rust one)
     pixi run sim-check --drive-to-point    (drives to points and stops there, at 1 and 3 m/s,
                                             in the empty world: two more runs, 8 more minutes;
@@ -88,7 +88,7 @@ docs/history/league-results-2026-11-16.md).
                                             0.25 m with the adaptive brake. The empty
                                             world, one more run; --loaded-stop-only skips
                                             the road world's run. docs/stopping.md)
-    pixi run sim-check --things           (the things, things:=true, aav_things_rs: a box
+    pixi run sim-check --things           (the things, things:=true, aav_things: a box
                                             placed 12 m ahead must be listed on
                                             /world/things within 1 m, standing; taken away,
                                             still listed 1.5 s on, gone after 5 s. One more
@@ -255,7 +255,7 @@ this tests it against Ravensim's cameras and radar stand-in, which see the road 
    the sensor watchdog's lock). Each drive's truth goes to /tmp/aav-sim-points/ as an
    measure atob CSV (`pixi run measure atob /tmp/aav-sim-points/1-*.csv --speed 1`).
 
-14. With --things: the road world again with things:=true (aav_things_rs), the car standing.
+14. With --things: the road world again with things:=true (aav_things), the car standing.
    The bench's box 12 m past the bumper must be on /world/things within 1 m of where it
    is (relative to the car: the truth for the box, the local EKF for the thing), at under
    0.3 m/s. Then the box goes: the same id must still be listed 1.5 s later (the memory,
@@ -418,7 +418,7 @@ LAUNCH = {}             # the running launch: its process group and log (session
 # ego's last command (spine.yaml), and the spine's watchdog brakes fully 0.1 s after its
 # last DRIVE_CMD (spine-core cmd_timeout_ms). On the direct path sim_adapter's own
 # cmd_timeout (0.2 s) does both. TICKS allows for each one's tick and the frames' trip.
-with open(os.path.join(ROOT, 'ros', 'spine', 'aav_spine', 'config', 'spine.yaml')) as f:
+with open(os.path.join(ROOT, 'ros', 'spine', 'aav_spine_py', 'config', 'spine.yaml')) as f:
     BRIDGE_TIMEOUT = yaml.safe_load(f)['spine_bridge']['ros__parameters']['cmd_timeout']
 SPINE_WATCHDOG = 0.1    # s: spine-core's cmd_timeout_ms
 DIRECT_TIMEOUT = 0.2    # s: sim_adapter's cmd_timeout
@@ -1044,10 +1044,10 @@ def check_voxels(probe):
 
     Over the run so far: the clouds cut, ms a cloud (wall clock, read to publish), cubes a
     cloud, the road fitted. Then one raw cloud, cut both ways here, 20 times each: the flat
-    scan (aav_lidar scan.flatten) and the cubes (aav_voxels cubes.cubes), on the same points.
+    scan (aav_lidar scan.flatten) and the cubes (aav_voxels_py cubes.cubes), on the same points.
     """
     from aav_lidar.scan import body_box, flatten, ScanShape, to_base
-    from aav_voxels.cubes import cubes, CubeShape
+    from aav_voxels_py.cubes import cubes, CubeShape
     probe.spin_for(3.0)
     seen = list(probe.voxels)
     if not seen:
@@ -3644,7 +3644,7 @@ def main():
             print('--esp32 and --spine are two backends: pick one', file=sys.stderr)
             return 2
         EVERY_RUN.extend(['esp32:=true', f'esp32_loop:={args[at + 1]}'])
-        # --python-legacy: aav_legacy's Python legacy_uart_bridge, not the Rust one.
+        # --python-legacy: aav_legacy_py's Python legacy_uart_bridge, not the Rust one.
         if '--python-legacy' in args:
             EVERY_RUN.append('legacy_impl:=python')
     global SIMULATOR
@@ -3931,7 +3931,7 @@ def main():
         # Its own run: the spine in the loop (spine:=true). No lidar: a lighter run.
         stem, ext = os.path.splitext(log)
         logs.append(f'{stem}-spine{ext}')
-        # --python-bridge: aav_spine's Python spine_bridge instead of the Rust one.
+        # --python-bridge: aav_spine_py's Python spine_bridge instead of the Rust one.
         bridge = ['bridge:=python'] if '--python-bridge' in args else []
         session(['spine:=true', 'lidar:=false'] + bridge,
                 [lambda probe: check_drive(probe, spine=True), armed_first(check_nav_goal),

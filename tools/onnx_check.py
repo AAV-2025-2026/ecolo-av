@@ -32,11 +32,11 @@ import time
 import cv2
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros' / 'perception' / 'aav_detector'))
-from aav_detector.detectors import coco_names, RfdetrTorch, rgb_of  # noqa: E402, I100
-from aav_detector.detr import decode, input_size, preprocess, split_outputs  # noqa: E402
+sys.path.insert(0, str(ROOT / 'ros' / 'perception' / 'aav_detector_py'))
+from aav_detector_py.detectors import coco_names, RfdetrTorch, rgb_of  # noqa: E402, I100
+from aav_detector_py.detr import decode, input_size, preprocess, split_outputs  # noqa: E402
 
-CORE = ROOT / 'ros' / 'perception' / 'aav_detector_rs' / 'crates' / 'detector-core'
+CORE = ROOT / 'ros' / 'perception' / 'aav_detector' / 'crates' / 'detector-core'
 PICTURES = CORE / 'tests' / 'pictures'
 FIXTURES = CORE / 'tests' / 'python_boxes.json'
 IOU_MIN, SCORE_GAP = 0.95, 0.02

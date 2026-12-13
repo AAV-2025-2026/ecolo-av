@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-# A Rust package, built as aav_detector_rs is: CMake only runs cargo and installs the result,
+# A Rust package, built as aav_detector is: CMake only runs cargo and installs the result,
 # so colcon, `ros2 run` and launch files treat the learned lane_finder like any other node.
 project(aav_lane_finder_learned NONE)
 

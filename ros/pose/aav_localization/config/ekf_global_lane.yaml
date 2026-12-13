@@ -1,7 +1,7 @@
 # ekf_global with the lane pose (lane_pose:=true, a trial, TODO 155): read on top of
 # ekf_global.yaml (and ekf_global_ndt.yaml: then the launch file makes this pose1).
 #
-# lane_pose (aav_lane_pose) turns the lane finder's lines and the lane map into the car's
+# lane_pose (aav_lane_pose_py) turns the lane finder's lines and the lane map into the car's
 # place across its lane, map frame: sure across the lane (0.15 m with both lines), 50 m
 # unsure along it. Its covariance is turned to the lane's heading, so the filter takes
 # only the sideways part. Only x and y: its yaw is in the message but not fused here.

@@ -53,9 +53,9 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
                     the path's flat speed (path, the fallback). A stale trajectory: the
                     path's speed until a fresh one comes. With car_command:=true, the car command
                     carries the trajectory's acceleration (ego ignores it until step 4)
-  stop_hold         with the stop zone (aav_safety_rs): holds its stops until the zone
+  stop_hold         with the stop zone (aav_safety): holds its stops until the zone
                     stays clear for 1 s, through twist_mux's stop_zone lock
-  lidar_scan        with lidar:=true (aav_lidar_rs): the roof lidar's cloud ->
+  lidar_scan        with lidar:=true (aav_lidar): the roof lidar's cloud ->
                     /sensors/lidar/scan, for the costmap and the stop zone (the
                     Python node, aav_lidar's, went on 22 Nov)
 
@@ -84,16 +84,16 @@ Switches:
                           each the only option since Nav2 went; kept for a challenger
   amcl:=true              AMCL, scored only: on the map and /sensors/lidar/scan
                           (lidar:=true); amcl_map:= gives it its own map (amcl_map_server).
-                          amcl_impl:=rust (aav_amcl_rs: a plain node; stock nav2_amcl went
+                          amcl_impl:=rust (aav_amcl: a plain node; stock nav2_amcl went
                           on 20 Nov, TODO 232); config/amcl.yaml
-  voxels:=true            (with lidar:=true) aav_voxels' 0.25 m cubes instead of the scan,
+  voxels:=true            (with lidar:=true) aav_voxels_py's 0.25 m cubes instead of the scan,
                           for the costmap and the stop zone; voxels_impl:=rust for the
                           Rust node. screen_cubes:=true: the cubes for the screens only
   kerbs:=true             (with lidar:=true) the Rust voxels node's step finder: the local
                           costmap's kerb_layer and the stop zone's steps source (TODO 119)
   people:=false           with behaviour and things: no stop for people (a person's
                           reachable circle, 29 Nov); the 10 m moving hold for them instead
-  behaviour:=true         the behaviour planner (aav_behaviour_rs):
+  behaviour:=true         the behaviour planner (aav_behaviour):
                           the states and a speed cap, in /world/road_ahead's limits; lane_map:=
                           a lanes.yaml for the road ahead's line; map_stops:= a lanes.yaml
                           whose stops (the map's stop lines) it stops at too
@@ -101,7 +101,7 @@ Switches:
   lane_pass:=, lane_corners:=, lane_pass_shape:=jerk,
   lane_graph:=, lanes_from:=  our costmap's lanes and chunks, our planner's lane-centre route
                           (TODO 148, 175; docs/own-costmap.md, docs/own-planner.md)
-  things:=true            (with lidar:=true) aav_things_rs: the cubes as tracked things on
+  things:=true            (with lidar:=true) aav_things: the cubes as tracked things on
                           /world/things; things_background*, things_names: theirs
                           (the Python node went on 20 Nov)
   replan_hz:=0            the navigator plans a to-pose goal once (a test: TODO 149)
@@ -121,7 +121,7 @@ Obstacles, from where the sensors are:
                           lidar_layer reads it, and the stop zone too
   stop_zone               empty: wherever the radar, the lidar, the ghost or the camera guard
                           runs. A silent source stops the car too
-  camera_obstacles:=true  the local costmap's camera layer reads aav_detector's
+  camera_obstacles:=true  the local costmap's camera layer reads aav_detector_py's
                           camera_obstacles (off until Q22); camera_guard:=true, the stop zone
                           too (car.launch.py, with the rear camera)
   ghost:=true             a pretend person (aav_ghost, docs/ghost-obstacles.md): its own
@@ -418,7 +418,7 @@ def nodes(context):
         # a zone flickers between stop and go at its edge. It locks nothing until the zone
         # first says STOP.
         config = FindPackageShare('aav_safety').perform(context) + '/config/stop_hold.yaml'
-        # stop_hold_impl: rust (aav_safety_rs; the Python went on 20 Nov).
+        # stop_hold_impl: rust (aav_safety; the Python went on 20 Nov).
         hold = vehicle.check_stop_hold_impl(
             LaunchConfiguration('stop_hold_impl').perform(context))
         actions.append(Node(package=vehicle.STOP_HOLD_IMPLS[hold], executable='stop_hold',
@@ -448,8 +448,8 @@ def nodes(context):
                             name='voxels', namespace='/', output='screen',
                             parameters=[params, {'use_sim_time': use_sim_time, **car}]))
     if things:
-        # The cubes as things, on /world/things (aav_things_rs).
-        config = FindPackageShare('aav_things_rs').perform(context) + '/config/things.yaml'
+        # The cubes as things, on /world/things (aav_things).
+        config = FindPackageShare('aav_things').perform(context) + '/config/things.yaml'
         actions.append(Node(package=vehicle.THINGS_IMPLS[things_impl], executable='things',
                             name='things', namespace='/',
                             output='screen',
@@ -571,7 +571,7 @@ def nodes(context):
             f'{share}/launch/part_follower.launch.py',
             launch_arguments=follower_arguments.items()))
     if amcl:
-        # AMCL, scored only (a pose trial; tf_broadcast false). Ours (aav_amcl_rs):
+        # AMCL, scored only (a pose trial; tf_broadcast false). Ours (aav_amcl):
         # stock's parameters, topics and frames, a plain node. Stock nav2_amcl, the last of
         # Nav2, went on 20 Nov (TODO 232, tag save/nav2-amcl).
         config = f'{share}/config/amcl.yaml'
@@ -657,10 +657,10 @@ def generate_launch_description():
                               description="m above the road: the cubes' floor (empty: the "
                                           "car's obstacle height)"),
         DeclareLaunchArgument('screen_cubes', default_value='false',
-                              description='true (with lidar:=true): run aav_voxels for the '
+                              description='true (with lidar:=true): run aav_voxels_py for the '
                                           "developer window; the costmap doesn't read its cubes"),
         DeclareLaunchArgument('voxels', default_value='false',
-                              description='true (with lidar:=true): the trial, aav_voxels: '
+                              description='true (with lidar:=true): the trial, aav_voxels_py: '
                                           "the costmap's lidar_layer and collision_monitor "
                                           'read 0.25 m cubes instead of the flat scan'),
         DeclareLaunchArgument('kerbs', default_value='false',
@@ -668,20 +668,20 @@ def generate_launch_description():
                                           'finds kerbs (steps in the ground) and the local '
                                           "costmap's kerb_layer marks them (TODO 119)"),
         DeclareLaunchArgument('behaviour_impl', default_value=vehicle.DEFAULT_BEHAVIOUR_IMPL,
-                              description='rust (aav_behaviour_rs; the Python removed 20 Nov): '
+                              description='rust (aav_behaviour; the Python removed 20 Nov): '
                                           'which behaviour node runs, with behaviour:=true'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
-                              description='python (aav_voxels) or rust (aav_voxels_rs, the '
+                              description='python (aav_voxels_py) or rust (aav_voxels, the '
                                           'same node in Rust): which voxels node runs, with '
                                           'voxels:=true or screen_cubes:=true'),
         DeclareLaunchArgument('stop_hold_impl', default_value=vehicle.DEFAULT_STOP_HOLD_IMPL,
-                              description='rust (aav_safety_rs, the default) or python '
+                              description='rust (aav_safety, the default) or python '
                                           '(aav_safety): which stop_hold runs'),
         DeclareLaunchArgument('lidar_impl', default_value=vehicle.DEFAULT_LIDAR_IMPL,
-                              description='rust (aav_lidar_rs; the Python removed 22 Nov): '
+                              description='rust (aav_lidar; the Python removed 22 Nov): '
                                           'which lidar_scan runs, with lidar:=true'),
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
-                              description='rust (aav_things_rs; the Python removed 20 Nov): '
+                              description='rust (aav_things; the Python removed 20 Nov): '
                                           'which things node runs, with things:=true'),
         DeclareLaunchArgument('max_speed', default_value='',
                               description="m/s: Nav2's top speed, if not nav2.yaml's 1.0 "
@@ -747,7 +747,7 @@ def generate_launch_description():
                                            "beside the car's line planned to the line (29 "
                                            'Nov)')),
         DeclareLaunchArgument('behaviour', default_value='false',
-                              description='true: aav_behaviour_rs, the behaviour states and a '
+                              description='true: aav_behaviour, the behaviour states and a '
                                           'speed cap on Nav2 (a trial, docs/stopping.md)'),
         DeclareLaunchArgument('lane_map', default_value='',
                               description="with behaviour: a lanes.yaml, so the road ahead's "
@@ -806,7 +806,7 @@ def generate_launch_description():
                                           'before it can stop (docs/stopping.md); false: the '
                                           '10 m hold for them, as before 29 Nov'),
         DeclareLaunchArgument('things', default_value='false',
-                              description='true (with lidar:=true): aav_things_rs, the cubes as '
+                              description='true (with lidar:=true): aav_things, the cubes as '
                                           'tracked things on /world/things (voxels runs too)'),
         DeclareLaunchArgument('costmap', default_value=vehicle.DEFAULT_COSTMAP,
                               description='own: aav_costmap, our costmaps, on '
@@ -862,7 +862,7 @@ def generate_launch_description():
                               description='true (with lidar:=true): AMCL as a trial, '
                                           'scored only: /localization/amcl/pose'),
         DeclareLaunchArgument('amcl_impl', default_value=vehicle.DEFAULT_AMCL_IMPL,
-                              description='rust: which AMCL (aav_amcl_rs; stock nav2_amcl '
+                              description='rust: which AMCL (aav_amcl; stock nav2_amcl '
                                           'removed 20 Nov)'),
         DeclareLaunchArgument('amcl_x', default_value='0.0',
                               description="m, map frame: AMCL's start"),

@@ -2,12 +2,12 @@
 """
 Regenerate the UART link's test vectors, from the ROS side's own code.
 
-The bytes come from ros/spine/aav_legacy/aav_legacy/legacy_protocol.py (pack_frame,
+The bytes come from ros/spine/aav_legacy_py/aav_legacy_py/legacy_protocol.py (pack_frame,
 to_legacy, stop_command): what the Motor-Pi sends today. The expected Jrk and DAC targets
 come from a line-by-line model of the 2025-26 C++ (ros2_handler.cpp, jrk_g2.cpp), in
 single-precision floats as the ESP32 computes them.
 
-Version 2 (TODO 50): the bytes come from aav_legacy's uart_relay (what legacy_uart_bridge
+Version 2 (TODO 50): the bytes come from aav_legacy_py's uart_relay (what legacy_uart_bridge
 sends with frame_version 2) and pack_frame_v2; the expected result is the frame's
 counter and flags, or why it is turned down, and the same targets.
 
@@ -25,7 +25,7 @@ legacy_uart_bridge reads (unpack_uplink); the Rust Uplink must encode the same f
 to the same bytes, and turn down the same bad frames.
 
 Writes:
-  firmware/spine/crates/legacy-link/vectors.json     (read by aav_legacy's tests)
+  firmware/spine/crates/legacy-link/vectors.json     (read by aav_legacy_py's tests)
   firmware/spine/crates/legacy-link/tests/vectors.rs (read by `cargo test`)
 
 Run it after any change to legacy_protocol.py or the legacy-link crate:
@@ -42,7 +42,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-PROTOCOL = ROOT / 'ros/spine/aav_legacy/aav_legacy/legacy_protocol.py'
+PROTOCOL = ROOT / 'ros/spine/aav_legacy_py/aav_legacy_py/legacy_protocol.py'
 JSON_OUT = HERE / 'vectors.json'
 RUST_OUT = HERE / 'tests/vectors.rs'
 
@@ -51,12 +51,12 @@ lp = importlib.util.module_from_spec(spec)
 sys.modules['legacy_protocol'] = lp  # dataclasses look the module up while loading
 spec.loader.exec_module(lp)
 
-# uart_relay imports aav_legacy.legacy_protocol: give it the module loaded above.
-# It also imports aav_legacy.speed_control: the stand-in package finds it in that folder.
-package = sys.modules.setdefault('aav_legacy', type(sys)('aav_legacy'))
+# uart_relay imports aav_legacy_py.legacy_protocol: give it the module loaded above.
+# It also imports aav_legacy_py.speed_control: the stand-in package finds it in that folder.
+package = sys.modules.setdefault('aav_legacy_py', type(sys)('aav_legacy_py'))
 package.__path__ = [str(PROTOCOL.parent)]
-sys.modules['aav_legacy.legacy_protocol'] = lp
-spec = importlib.util.spec_from_file_location('aav_legacy.uart_relay',
+sys.modules['aav_legacy_py.legacy_protocol'] = lp
+spec = importlib.util.spec_from_file_location('aav_legacy_py.uart_relay',
                                               PROTOCOL.parent / 'uart_relay.py')
 relay_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(relay_module)

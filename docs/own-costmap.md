@@ -376,7 +376,7 @@ alone, the local one from `/map`, was a league option until 13 Dec.
 
 | Reader | When |
 |---|---|
-| `aav_things_rs` (the background: walls aren't things) | `things:=true` |
+| `aav_things` (the background: walls aren't things) | `things:=true` |
 | the screens: the map window, the dev window | when they run |
 | AMCL | `amcl:=true`, without its own map |
 | `sim_check.py` | its checks |

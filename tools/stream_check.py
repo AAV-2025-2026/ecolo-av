@@ -28,9 +28,9 @@ Options:
                      it holds back about 2 frames, 135 ms), gst-mac, gst-soft...;
                      --hwaccel H, ffmpeg's (videotoolbox); --program P, the decoder program
   --gst              gst-soft: GStreamer's software decoder (avdec_h264), to compare
-  --impl I           the node: rust (aav_camera_stream_rs, the default; with a detector
+  --impl I           the node: rust (aav_camera_stream, the default; with a detector
                      the Python one runs, as camera_stream.launch.py) or python
-  --pattern          no simulator: aav_detector's stop-sign photo, moving, with noise (the
+  --pattern          no simulator: aav_detector_py's stop-sign photo, moving, with noise (the
                      noise makes the encoder work as on a real camera)
   --sign-at X        put a stop sign X m ahead of the car (25)
   --drive V          roll the car towards it at V m/s while measuring (0.3), so the
@@ -63,7 +63,7 @@ DOMAIN = os.environ.get('AAV_STREAM_DOMAIN', str(random.randint(150, 230)))
 os.environ['ROS_DOMAIN_ID'] = DOMAIN
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
 
-from aav_camera_stream import timecode  # noqa: E402
+from aav_camera_stream_py import timecode  # noqa: E402
 from ackermann_msgs.msg import AckermannDriveStamped  # noqa: E402
 import cv2  # noqa: E402
 from diagnostic_msgs.msg import DiagnosticArray  # noqa: E402
@@ -79,8 +79,8 @@ from vision_msgs.msg import Detection2DArray  # noqa: E402
 import yaml  # noqa: E402
 
 MEDIAMTX = os.path.join(ROOT, 'vendor', 'mediamtx', 'mediamtx')
-PI_CONFIG = os.path.join(ROOT, 'ros', 'sensors', 'aav_camera_stream', 'pi', 'mediamtx.yml')
-PHOTO = os.path.join(ROOT, 'ros', 'perception', 'aav_detector', 'test', 'stop_sign.jpg')
+PI_CONFIG = os.path.join(ROOT, 'ros', 'sensors', 'aav_camera_stream_py', 'pi', 'mediamtx.yml')
+PHOTO = os.path.join(ROOT, 'ros', 'perception', 'aav_detector_py', 'test', 'stop_sign.jpg')
 WIDTH, HEIGHT, FPS = 1280, 720, 15              # the Pi's stream (pi/mediamtx.yml)
 BITRATE = 2_000_000                             # bit/s
 SIM_FOCAL = 343.0                               # the sim's camera at 640x360 (cameras.yaml)
@@ -163,9 +163,9 @@ def stream_node(impl):
     """Return the command that starts camera_stream in this language (before --ros-args)."""
     if impl == 'rust':
         from ament_index_python.packages import get_package_prefix
-        return [os.path.join(get_package_prefix('aav_camera_stream_rs'), 'lib',
-                             'aav_camera_stream_rs', 'camera_stream')]
-    return [sys.executable, '-m', 'aav_camera_stream.camera_stream']
+        return [os.path.join(get_package_prefix('aav_camera_stream'), 'lib',
+                             'aav_camera_stream', 'camera_stream')]
+    return [sys.executable, '-m', 'aav_camera_stream_py.camera_stream']
 
 
 def load_average():
@@ -341,7 +341,7 @@ def move_sign(ahead):
 
 def gst_environment():
     """Return the gst environment's gst-launch-1.0 (pixi.toml), installing it once."""
-    from aav_camera_stream import decoders
+    from aav_camera_stream_py import decoders
     if not decoders.pixi_gst(ROOT):
         print('GStreamer, once: pixi install --locked -e gst', flush=True)
         subprocess.run(['pixi', 'install', '--locked', '-e', 'gst'], cwd=ROOT, timeout=900)

@@ -213,7 +213,7 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 | **Weaknesses** | needs a lidar map of each place; `car.launch.py` refuses it until the real lot has one |
 | **Status** | **Challenger**, being merged (TODO 210). Untested on the car |
 
-### AMCL: stock (`nav2_amcl`) and ours (`aav_amcl_rs`)
+### AMCL: stock (`nav2_amcl`) and ours (`aav_amcl`)
 
 | | |
 |---|---|
@@ -252,7 +252,7 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 | **Weaknesses** | no build for the Orin; loop closures need features; untested on a real drive |
 | **Status** | **In use** as an offline tool (testing plan phase D). Untested on the car |
 
-### The lane pose (`aav_lane_pose`, `pose:=ekf_lane`)
+### The lane pose (`aav_lane_pose_py`, `pose:=ekf_lane`)
 
 | | |
 |---|---|
@@ -307,7 +307,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | sees signs later; AGPL-3.0 |
 | **Status** | **Challenger** (`detector:=yolo`). YOLO26: **studied**, brings nothing here |
 
-### ONNX from Rust (`aav_detector_rs`)
+### ONNX from Rust (`aav_detector`)
 
 | | |
 |---|---|
@@ -333,7 +333,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | **blind to kerbs** (everything under 0.3 m is "road") |
 | **Status** | **Default**, Rust since 17 Nov |
 
-### Lidar cubes over the fitted road (`aav_voxels`)
+### Lidar cubes over the fitted road (`aav_voxels_py`)
 
 | | |
 |---|---|
@@ -346,7 +346,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | more work a scan; the leaning car untested (Gazebo can't lean) |
 | **Status** | **Challenger** for the costmap (`voxels:=true`); its Rust node runs the kerbs and the things |
 
-### The kerb step finder (`aav_voxels_rs` `steps.rs`)
+### The kerb step finder (`aav_voxels` `steps.rs`)
 
 | | |
 |---|---|
@@ -372,7 +372,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | a few points per object; no tracking by itself |
 | **Status** | **In use** wherever the radar runs |
 
-### The things tracker (`aav_things_rs`)
+### The things tracker (`aav_things`)
 
 | | |
 |---|---|
@@ -385,7 +385,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | one motion model for everything; the camera calibration is needed on the car (Q22) |
 | **Status** | **Default** in `stack:=ours` (with the behaviour planner). Studied for it: Fast-Poly, OC-SORT (below) |
 
-### The lane finder (`aav_lane_finder_rs`)
+### The lane finder (`aav_lane_finder`)
 
 | | |
 |---|---|
@@ -605,7 +605,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 | **Strengths** | no goal sender had to change; the smoother knows the car can't turn on the spot |
 | **Status** | **Default** |
 
-### The behaviour planner and the stopping law (`aav_behaviour_rs`)
+### The behaviour planner and the stopping law (`aav_behaviour`)
 
 | | |
 |---|---|
@@ -635,7 +635,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 The full story: [Controllers](controllers.md), [Car model](car-model.md),
 [Learn: control](learn-control.md), [The car as a linear model](vehicle-model.md).
 
-### ego, the virtual car (`aav_ego_rs`)
+### ego, the virtual car (`aav_ego`)
 
 | | |
 |---|---|

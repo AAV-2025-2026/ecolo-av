@@ -70,8 +70,8 @@ it has run there.
 
 Ben, 19 Nov: "Make sure we have control over everything with a basic boot self test."
 **One check at start-up covers the whole car and refuses to arm until it passes**
-(`boot_self_test`, `aav_self_test_rs`, TODO 255; built 19 Nov, **untested on the car**;
-[its README](../ros/safety/aav_self_test_rs/README.md)).
+(`boot_self_test`, `aav_self_test`, TODO 255; built 19 Nov, **untested on the car**;
+[its README](../ros/safety/aav_self_test/README.md)).
 
 ```text
  power on ─▶ every computer up ─▶ BOOT SELF-TEST ─┬─ all ✅ ─▶ READY ─▶ a person arms

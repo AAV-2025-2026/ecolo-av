@@ -2,8 +2,8 @@
 The two muxes' node logic, without ROS: what each does with each message and each tick.
 
 sensor_mux.py and output_mux.py only turn messages into calls here, and the answers
-back into messages and log lines. So the Rust twins (aav_io_mux_rs, io-mux-core) can be
-checked against this module, step by step (aav_io_mux_rs/gen_vectors.py writes what it
+back into messages and log lines. So the Rust twins (aav_io_mux, io-mux-core) can be
+checked against this module, step by step (aav_io_mux/gen_vectors.py writes what it
 answers; test_vectors.py checks it still does).
 
 Times are seconds on a steady clock. `alive` is the set of nodes the ROS graph shows

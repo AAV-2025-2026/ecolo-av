@@ -30,6 +30,12 @@ sensors ─▶ pose, perception ─▶ plan ─▶ control (follower) ─▶ saf
 | [bringup](./bringup/README.md) | starting it all | the launch profiles, and `vehicle.yaml`: the only place car measurements live |
 | [interfaces](./interfaces/README.md) | messages | the team's own message, service and action types |
 
+A package has its plain name, with no `_rs`: the Rust node is the default (13 Dec). A
+`_py` package is a Python node kept as a fall-back (`*_impl:=python`) until car day. Where
+a Rust node's Python twin had only maths, a launch file and config, the two are one
+package (`aav_ego`, `aav_io_mux`, `aav_safety`, `aav_lidar`, `aav_lane_finder`,
+`aav_drive_to_point`): the Python modules are the Rust's yardstick in the tests.
+
 ## Global Invariants
 
 - Topic names start with their area: `/<area>/<device or node>/<thing>`.

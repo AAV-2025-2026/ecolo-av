@@ -3,9 +3,9 @@ A simulated source can't drive the real car's backend (docs/plan.md S-4).
 
 The real nodes, on a private ROS domain on this computer: sensor_mux (source real),
 output_mux (target car) and spine_bridge (source real: the real car's CAN backend), in
-each of its two languages. The muxes are aav_io_mux_rs's (Rust, the only ones since
+each of its two languages. The muxes are aav_io_mux's (Rust, the only ones since
 22 Nov), each its own program. The Python bridge runs in this process; the Rust one
-(aav_spine_bridge, the default) as its own program. Ego's commands go in on
+(aav_spine, the default) as its own program. Ego's commands go in on
 /ego/actuator_cmd; what reaches the car is spine_bridge's DRIVE_CMD frames on /can/tx.
 
   all REAL                      -> DRIVE_CMD frames flow
@@ -30,8 +30,8 @@ import pytest
 try:
     from aav_interfaces.msg import DataSource, SensorSource
     from aav_io_mux.domains import free_domain
-    from aav_spine import can_codec as cc
-    from aav_spine.spine_bridge import SpineBridge
+    from aav_spine_py import can_codec as cc
+    from aav_spine_py.spine_bridge import SpineBridge
     from ackermann_msgs.msg import AckermannDriveStamped
     from ament_index_python.packages import get_package_prefix
     from can_msgs.msg import Frame
@@ -93,8 +93,8 @@ class Run:
         rclpy.init(args=ARGS + ['-p', f'spine_bridge:role:={role}'], domain_id=domain)
         self.executor = SingleThreadedExecutor()
         args = ARGS + (STANDS_ARGS if target == 'stands' else [])
-        self.muxes = [program('aav_io_mux_rs', 'sensor_mux', args, domain),
-                      program('aav_io_mux_rs', 'output_mux', args, domain)]
+        self.muxes = [program('aav_io_mux', 'sensor_mux', args, domain),
+                      program('aav_io_mux', 'output_mux', args, domain)]
         self.interlock = None     # (publisher, value): the stands interlock, when it beats
         self.beat_at = 0.0
         self.nodes = []
@@ -103,7 +103,7 @@ class Run:
             self.nodes.append(SpineBridge())
         else:
             self.process = program(
-                'aav_spine_bridge', 'spine_bridge',
+                'aav_spine', 'spine_bridge',
                 ['--ros-args', '-p', 'source:=real', '-p', f'role:={role}'], domain)
         self.test = rclpy.create_node('guard_test')
         self.nodes.append(self.test)

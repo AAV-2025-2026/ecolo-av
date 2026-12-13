@@ -1,5 +1,5 @@
 """
-The Python still gives the Rust twin's vectors (aav_drive_to_point_rs, point-core).
+The Python still gives the Rust twin's vectors (aav_drive_to_point, point-core).
 
 gen_vectors.py writes crates/point-core/tests/vectors.json from these modules; the Rust
 replays it (cargo test -p point-core). This runs the generator again and compares: a change
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-RS = Path(__file__).resolve().parents[2] / 'aav_drive_to_point_rs'
+RS = Path(__file__).resolve().parents[2] / 'aav_drive_to_point'
 VECTORS = RS / 'crates' / 'point-core' / 'tests' / 'vectors.json'
 
 
@@ -35,7 +35,7 @@ def same(a, b, where='', tol=1e-12):
         assert a == b, f'{where}: {a!r} != {b!r}'
 
 
-@pytest.mark.skipif(not VECTORS.exists(), reason='no aav_drive_to_point_rs here')
+@pytest.mark.skipif(not VECTORS.exists(), reason='no aav_drive_to_point here')
 def test_the_python_gives_the_rust_vectors():
     spec = importlib.util.spec_from_file_location('gen_vectors', RS / 'gen_vectors.py')
     gen = importlib.util.module_from_spec(spec)
