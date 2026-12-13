@@ -336,7 +336,6 @@ REFUSED_TIME = 60.0     # s (wall) to keep asking a navigator that refuses the f
 MAP_SPEC = os.path.join(ROOT, 'ros', 'drivers', 'aav_navigation', 'maps',
                         'example_lot.spec.yaml')
 COLOURS = {'rpp': '#1f6fb4', 'mppi': '#e8590c', 'mppi_lag': '#0b7285', 'mpc_lag_rs': '#2f9e44',
-           'mpc_data': '#a61e4d',
            # --planners: a column is a planner's name when one follower drives them all.
            'hybrid': '#e8590c', 'lattice': '#1f6fb4', 'smac2d': '#2b8a3e',
            'navfn': '#862e9c', 'theta_star': '#c92a2a', 'lattice32': '#5f3dc4',
@@ -372,9 +371,7 @@ PROCESS = {'controller': 'lib/aav_mppi_lag/mppi_lag',
            # tracker:=mppi_lag runs aav_mppi_lag's Rust node.
            'mppi_lag': 'lib/aav_mppi_lag/mppi_lag',
            # tracker:=mpc_lag_rs runs aav_mpc_lag's Rust node.
-           'mpc_lag_rs': 'lib/aav_mpc_lag/mpc_lag_rs',
-           # tracker:=mpc_data runs aav_mpc_data's Rust node (off by default).
-           'mpc_data': 'lib/aav_mpc_data/mpc_data'}
+           'mpc_lag_rs': 'lib/aav_mpc_lag/mpc_lag_rs'}
 
 
 def follower_process(kind, controller):
@@ -1177,7 +1174,7 @@ TRACKER_VARIANTS.update({f'{t}+flat': (t, ['trajectory:=false', 'reference:=path
 # <tracker>+snap: the same follower with the planner's goal snap (goal_snap:=line, 29 Nov):
 # a goal less than one cell beside the car's line is planned to the line, no swerve near it.
 TRACKER_VARIANTS.update({f'{t}+snap': (t, ['goal_snap:=line']) for t in vehicle.TRACKERS})
-RESEARCH_TRACKERS = ('mpc_data',)
+RESEARCH_TRACKERS = ()
 
 
 def base_tracker(word):
@@ -1693,7 +1690,7 @@ def main():
                              'default when no --trackers is given')
     parser.add_argument('--trackers', nargs='+', type=tracker_names, default=None,
                         help='the path followers (docs/trials.md): mppi_lag, mpc_lag_rs '
-                             '(the one MPC), mpc_data, and their +keep, +line... variants; '
+                             '(the one MPC), and their +keep, +line... variants; '
                              'spaces or commas between')
     parser.add_argument('--planners', nargs='+', type=planner_names, default=None,
                         help='the planners (planner:=): ' + ', '.join(PLANNER_WORDS) +

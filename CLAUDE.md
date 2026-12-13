@@ -100,7 +100,7 @@ These are the conventions decided so far. They apply to people and to Claude ses
   the barriers go into the one MPC (2 Dec), documented as a plain feature of it. Don't
   write about the research in `docs/`, READMEs, TODO or commit messages, and don't label
   anything as it. Proofs, racing, game theory and predicting other cars stay out of the
-  repository. The data-driven MPC (`aav_mpc_data`) is not for this project.
+  repository. The data-driven MPC is not for this project (removed 13 Dec; tag `save/mpc-data`).
 - **Keep the maths out of ROS.** A node's logic lives in a module with no ROS imports
   and has its own tests. Examples: `ackermann.py`, `can_codec.py`, `speed_profile.py`,
   `legacy_protocol.py` and `vehicle.py`; in Rust, `spine-core`.

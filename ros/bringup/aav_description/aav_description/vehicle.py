@@ -463,17 +463,14 @@ TUNED_CONTROLLERS = ('rpp', 'mppi')
 # (Rust): the one MPC (3 Dec, docs/designs/2026-12-03_one-mpc.md), a challenger. 'none'
 # (Nav2's controller_server) went with Nav2; pure_pursuit, stanley and lqr on 26 Nov (Ben:
 # "aren't used really at all"; git tag save/trackers-stanley-lqr-pp-2026-11-26); the
-# Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants).
-# mpc_data is aav_mpc_data's node (Rust): a
-# data-driven MPC (DeePC), not used by the stack, never a
-# default: only tracker:=mpc_data starts it.
-TRACKERS = ('mppi_lag', 'mpc_lag_rs', 'mpc_data')
+# Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants);
+# the data-driven MPC (aav_mpc_data) on 13 Dec (Ben; git tag save/mpc-data).
+TRACKERS = ('mppi_lag', 'mpc_lag_rs')
 DEFAULT_TRACKER = 'mppi_lag'
 # The trackers that drive forwards only: refused with reversing:=true. None since 20 Nov:
 # mppi_lag reverses as Nav2's MPPI does (Ben, 14 Nov: "The car can reverse"); mpc_lag_rs
 # since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc_lag's gears.rs).
-# mpc_data (off by default) drives forward only.
-FORWARD_ONLY_TRACKERS = ('mpc_data',)
+FORWARD_ONLY_TRACKERS = ()
 
 
 def check_tracker(tracker, reversing=False):
@@ -1401,24 +1398,6 @@ def mpc_lag_rs_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SP
     params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in MPPI_LAG_ACTUATORS})
     return params
 
-
-# The keys of track_params that aav_mpc_data's node (mpc_data) declares.
-MPC_DATA_KEYS = ('odom_topic', 'cruise_speed', 'acceleration', 'deceleration',
-                 'transform_tolerance', 'xy_goal_tolerance', 'yaw_goal_tolerance',
-                 'progress_radius', 'progress_angle', 'progress_time', 'wheelbase',
-                 'max_steering_angle', 'max_steering_rate', 'stamped')
-
-
-def mpc_data_params(nav2, cfg, ego=None, max_speed=None):
-    """
-    Return aav_mpc_data's parameters (tracker:=mpc_data): track_params' MPC_DATA_KEYS.
-
-    Off by default, not used by the stack. The same speed,
-    ramps, checks and steering limits as the other followers get, so they race on the
-    same terms; the data-driven MPC's own settings are in its config/mpc_data.yaml.
-    """
-    params = track_params(nav2, cfg, ego, max_speed)
-    return {key: params[key] for key in MPC_DATA_KEYS}
 
 
 # nav2.yaml's MPPI settings it takes under the same name, and their types.

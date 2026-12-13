@@ -602,22 +602,8 @@ def test_trackers_sit_beside_the_controllers_and_mppi_lag_is_the_default():
     # mppi_lag reverses (Ben, 14 Nov); mpc_lag_rs since 20 Nov (TODO 213).
     assert vehicle.check_tracker('mppi_lag', reversing=True) == 'mppi_lag'
     assert vehicle.check_tracker('mpc_lag_rs', reversing=True) == 'mpc_lag_rs'
-    # mpc_data (off by default) drives forward only.
-    assert set(vehicle.FORWARD_ONLY_TRACKERS) == {'mpc_data'}
-    assert vehicle.check_tracker('mpc_data') == 'mpc_data'
-    with pytest.raises(ValueError, match='forwards only'):
-        vehicle.check_tracker('mpc_data', reversing=True)
-
-
-def test_mpc_data_params_are_the_followers_own_terms():
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    cfg = vehicle.load(CONFIG)
-    ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
-    p = vehicle.mpc_data_params(nav2, cfg, ego, max_speed=2.5)
-    track = vehicle.track_params(nav2, cfg, ego, 2.5)
-    assert set(p) == set(vehicle.MPC_DATA_KEYS)
-    assert all(p[k] == track[k] for k in p)
-    assert p['cruise_speed'] == 2.5 and p['wheelbase'] == cfg['vehicle']['wheelbase']
+    # Every follower reverses since the data-driven MPC went (13 Dec, save/mpc-data).
+    assert vehicle.FORWARD_ONLY_TRACKERS == ()
 
 
 def test_track_params_are_nav2s_own_checks_and_speeds():
@@ -1377,9 +1363,9 @@ def test_the_car_command_is_off_by_default_and_needs_a_follower_that_sends_it():
     assert vehicle.check_car_command('true') is True
     for tracker in vehicle.CAR_COMMAND_TRACKERS:
         assert vehicle.check_car_command('true', tracker) is True
-    assert vehicle.check_car_command('false', 'mpc_data') is False
+    assert vehicle.check_car_command('false', 'another') is False
     with pytest.raises(ValueError, match='needs tracker'):
-        vehicle.check_car_command('true', 'mpc_data')
+        vehicle.check_car_command('true', 'another')
     with pytest.raises(ValueError, match='true or false'):
         vehicle.check_car_command('on')
 
@@ -1431,9 +1417,9 @@ def test_the_trajectory_and_its_speed_are_the_defaults():
     for tracker in vehicle.REFERENCE_TRACKERS:
         assert vehicle.check_reference('', tracker, True) == 'trajectory'
     # The path needs nothing: any tracker, with or without a trajectory.
-    assert vehicle.check_reference('path', 'mpc_data', False) == 'path'
+    assert vehicle.check_reference('path', 'another', False) == 'path'
     # Nothing to read a trajectory, or nothing to write one: the path's speed.
-    assert vehicle.check_reference('trajectory', 'mpc_data', True) == 'path'
+    assert vehicle.check_reference('trajectory', 'another', True) == 'path'
     assert vehicle.check_reference('trajectory', 'mppi_lag', False) == 'path'
     with pytest.raises(ValueError, match='path or trajectory'):
         vehicle.check_reference('speed')

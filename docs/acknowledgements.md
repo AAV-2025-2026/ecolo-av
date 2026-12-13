@@ -175,7 +175,7 @@ not yet). The papers the guide names; the ones we built on are in the tables abo
 
 ## The data-driven MPC (29 Nov)
 
-Used by `aav_mpc_data` only (off by default, not used by the stack).
+Used by `aav_mpc_data` only, which was removed on 13 Dec (Ben); its code is in the git tag `save/mpc-data`.
 
 | Source | Licence | Kind | Where we used it |
 |---|---|---|---|

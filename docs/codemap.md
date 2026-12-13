@@ -68,7 +68,6 @@ current): after adding, moving or removing a package, run
 | [aav_drive_to_point_rs](../ros/drivers/aav_drive_to_point_rs/README.md) | Rust | point_driver and drive_to_point in Rust (rclrs) | `crates/point-core` | `crates/point-node` | - | - |
 | [aav_joy_teleop_rs](../ros/drivers/aav_joy_teleop_rs/README.md) | Rust | The joystick as an Ackermann driver in Rust (rclrs), a challenger to stock teleop_twist_joy | `crates/joy-teleop-core` | `crates/joy-teleop-node` | - | - |
 | [aav_language](../ros/drivers/aav_language/README.md) | Python | Plain-English driving | `aav_language/(9 modules)` | `aav_language/agent.py`, `aav_language/drive_server.py`, `aav_language/run_eval.py` | `test/` | - |
-| [aav_mpc_data](../ros/drivers/aav_mpc_data/README.md) | Rust | mpc_data in Rust (rclrs) | `crates/data-mpc` | `crates/data-mpc-node` | - | `config/` |
 | [aav_mpc_lag](../ros/drivers/aav_mpc_lag/README.md) | Rust | mpc_lag_rs in Rust (rclrs) | `crates/mpc-lag` | `crates/mpc-node` | - | `config/` |
 | [aav_mppi_lag](../ros/drivers/aav_mppi_lag/README.md) | Rust | mppi_lag in Rust (rclrs) | `crates/mppi-lag` | `crates/mppi-node` | - | `config/` |
 | [aav_navigation](../ros/drivers/aav_navigation/README.md) | launch, config | Navigation as a driver | - | - | `test/` | `config/`, `launch/` |

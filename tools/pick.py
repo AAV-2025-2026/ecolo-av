@@ -41,9 +41,6 @@ FOLLOWERS = [
     ('mpc_lag_rs', "ours: one MPC that plans speed and steering through the car's lags, "
      'calm, keeping off things (a challenger)',
      ['tracker:=mpc_lag_rs']),
-    ('mpc_data', "not used by the stack: an MPC from the car's own "
-     'driving data (DeePC), forward only',
-     ['tracker:=mpc_data', 'reversing:=false']),
 ]
 
 # Who draws the route (planner:=): ours (Nav2's planners went on 17 Nov), or the diffusion
