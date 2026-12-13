@@ -169,3 +169,28 @@ def test_the_run_keeps_its_result_and_its_picture(course, tmp_path):
     assert yaml.safe_load(yaml.safe_dump(kept)) == kept
     course_run.picture(course, poses, score, tmp_path / 'path.png')
     assert (tmp_path / 'path.png').stat().st_size > 5000
+
+
+def test_lots_from_osm_keeps_named_surface_lots_only():
+    from types import SimpleNamespace as Area
+    square = [(0.0, 0.0), (30.0, 0.0), (30.0, 30.0), (0.0, 30.0), (0.0, 0.0)]
+    tiny = [(0.0, 0.0), (5.0, 0.0), (5.0, 5.0), (0.0, 5.0), (0.0, 0.0)]
+    parking = {'amenity': 'parking'}
+    areas = [
+        Area(tags={**parking, 'name': 'P9'}, ring=square, key='w1'),
+        Area(tags={**parking, 'name': 'P2', 'parking': 'surface'}, ring=square, key='w2'),
+        Area(tags={**parking, 'name': 'P18', 'parking': 'multi-storey'}, ring=square, key='w3'),
+        Area(tags=parking, ring=square, key='w4'),                          # no name
+        Area(tags={**parking, 'name': 'P7'}, ring=tiny, key='w5'),          # a few bays
+        Area(tags={**parking, 'name': 'P8'}, ring=square, key='r6.0'),      # a relation
+        Area(tags={'name': 'P1'}, ring=square, key='w7'),                   # not parking
+    ]
+    found = courses.lots_from_osm(areas)
+    assert list(found) == ['P2', 'P9']                  # in number order
+    assert found['P9'] == {'osm_way': 1, 'outline': [[x, y] for x, y in square[:-1]]}
+    again = yaml.safe_load(courses.lots_yaml(found))['lots']
+    assert again == found
+
+
+def test_every_course_lot_is_in_the_file():
+    assert {'P1', 'P4', 'P5', 'P7'} <= set(courses.lots())

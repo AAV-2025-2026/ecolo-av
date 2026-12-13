@@ -12,6 +12,10 @@ against (docs/designs/2026-12-10_test-courses.md).
 | `Course` | its start, gates and cones in the map frame; `goals` for the navigator |
 | `problems` | gates and cones inside the area, the area inside the lot, the car fits |
 | `score` | a drive's poses: each gate in order, cones touched, the area left, the closest |
+| `lots_from_osm` | every named surface lot on the campus, from OpenStreetMap, for `lots.yaml` |
+
+`python3 tools/courses.py --lots-from-osm` writes `courses/lots.yaml` again from
+`maps/carla/carleton.osm` (pixi run get carla-osm), so a course can stand on any of them.
 
 A cone is touched when any part of it is under the car's outline (`vehicle.yaml`'s body),
 not when the car's middle is near it.
@@ -19,9 +23,12 @@ not when the car's middle is near it.
 Tested in `tests/test_courses.py`.
 """
 
+import argparse
 from dataclasses import dataclass, field
 import math
 from pathlib import Path
+import re
+import sys
 
 from aav_description import vehicle
 import yaml
@@ -131,6 +138,51 @@ def lots(path=LOTS):
     found = yaml.safe_load(Path(path).read_text())['lots']
     return {name: [(float(x), float(y)) for x, y in lot['outline']]
             for name, lot in found.items()}
+
+
+LOT_NAME = re.compile(r'^P\d+$')    # Carleton's own names: P1, P5, P15...
+SMALLEST_LOT = 300.0                 # m^2: smaller is a few bays, no room for a course
+LOTS_NOTE = '''# The parking lots a course may stand on: each lot's outline, m in the map frame
+# (docs/naming.md; x east, y north, pixi run campus's datum).
+# From OpenStreetMap, (c) OpenStreetMap contributors, ODbL: every lot it names P<n> on the
+# surface (python3 tools/courses.py --lots-from-osm). Painted bays, islands and lamp posts
+# are not here: walk and measure a lot before the real car drives a course on it.
+'''
+
+
+def lots_from_osm(areas, smallest=SMALLEST_LOT):
+    """
+    Return {name: {osm_way, outline}} for each named surface lot among OpenStreetMap areas.
+
+    An area needs amenity=parking, on the surface (no garage), a name like P5, its own way
+    (not a relation) and at least `smallest` m^2. The outline is the way's points without
+    the closing one, rounded to 0.1 m.
+    """
+    found = {}
+    for area in areas:
+        tags = area.tags
+        name = (tags.get('name') or '').strip()
+        if (tags.get('amenity') != 'parking' or tags.get('parking', 'surface') != 'surface'
+                or not LOT_NAME.match(name) or not area.key.startswith('w')):
+            continue
+        ring = list(area.ring)
+        if ring[0] == ring[-1]:
+            ring = ring[:-1]
+        twice = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))
+        if abs(twice) / 2 < smallest:
+            continue
+        found[name] = {'osm_way': int(area.key[1:]),
+                       'outline': [[round(x, 1), round(y, 1)] for x, y in ring]}
+    return dict(sorted(found.items(), key=lambda item: int(item[0][1:])))
+
+
+def lots_yaml(found):
+    """Return lots.yaml's text for lots_from_osm's answer."""
+    lines = [LOTS_NOTE.rstrip('\n'), 'lots:']
+    for name, lot in found.items():
+        lines += [f'  {name}:', f'    osm_way: {lot["osm_way"]}', '    outline:']
+        lines += [f'      - [{x}, {y}]' for x, y in lot['outline']]
+    return '\n'.join(lines) + '\n'
 
 
 def body():
@@ -311,3 +363,31 @@ def through(gate, a, b):
         return False
     share = -ahead_a / (ahead_b - ahead_a)
     return abs(side_a + share * (side_b - side_a)) <= gate.width / 2
+
+
+def main(argv=None):
+    """Write lots.yaml from OpenStreetMap (--lots-from-osm)."""
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[1])
+    parser.add_argument('--lots-from-osm', action='store_true',
+                        help='write courses/lots.yaml from maps/carla/carleton.osm')
+    args = parser.parse_args(argv)
+    if not args.lots_from_osm:
+        parser.print_help()
+        return 2
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / 'ros/sim/aav_carla'))
+    import campus_world as cw
+    from aav_carla.frames import geodetic_to_enu
+    datum = yaml.safe_load(cw.NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']
+
+    def project(lat, lon):
+        return geodetic_to_enu(datum[0], datum[1], 0.0, lat, lon, 0.0)[:2]
+
+    found = lots_from_osm(cw.read_osm(cw.OSM, project).areas)
+    LOTS.write_text(lots_yaml(found))
+    print(f'{LOTS}: {len(found)} lots, {", ".join(found)}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
