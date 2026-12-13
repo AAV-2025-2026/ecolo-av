@@ -256,7 +256,7 @@ impl Ui {
     }
 
     /// The e-stop button's place in the window, in window pixels.
-    pub fn estop_button(&self, window_w: i32, window_h: i32) -> Rectangle {
+    pub fn estop_button(window_w: i32, window_h: i32) -> Rectangle {
         Scale::new(window_w, window_h).rect(area::ESTOP)
     }
 

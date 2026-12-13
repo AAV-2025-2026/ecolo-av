@@ -162,7 +162,7 @@ mod tests {
         let smooth = smoothed(&path, 2.0);
         let steepest = |p: &Path| {
             (0..200)
-                .map(|i| p.heading_at(i as f64 * 0.1).abs())
+                .map(|i| p.heading_at(f64::from(i) * 0.1).abs())
                 .fold(0.0, f64::max)
         };
         assert!(steepest(&path) > 1.0);

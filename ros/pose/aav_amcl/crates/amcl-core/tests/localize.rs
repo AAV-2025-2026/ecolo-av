@@ -186,7 +186,7 @@ fn the_particle_count_stays_in_klds_bounds() {
     assert_eq!(counts[0], settings.max_particles, "a start fills the set");
     // Found: the cloud is tight, so KLD needs few.
     assert!(*counts.last().expect("updates") < 1000, "{counts:?}");
-    assert!(kld_limit(2, &settings) == settings.min_particles);
+    assert_eq!(kld_limit(2, &settings), settings.min_particles);
 }
 
 #[test]

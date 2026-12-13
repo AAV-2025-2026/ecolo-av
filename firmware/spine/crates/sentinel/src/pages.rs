@@ -104,8 +104,8 @@ impl Page {
                     if t.ibus.channels_ok() { "OK" } else { "ERR" }
                 ),
             ),
-            Page::Computers => units(t.status, &Unit::COMPUTERS),
-            Page::Nodes => units(t.status, &Unit::NODES),
+            Page::Computers => units(t.status, Unit::COMPUTERS),
+            Page::Nodes => units(t.status, Unit::NODES),
             Page::Gps => (
                 lcd_line!("LAT:{:.4}", t.latitude),
                 lcd_line!("LON:{:.4}", t.longitude),
@@ -169,7 +169,7 @@ fn flags_page(name: &str, jrk: Jrk) -> (Line, Line) {
 }
 
 /// Five units, three on the top line and two below: `+` up, `-` down.
-fn units(status: Status, units: &[Unit; 5]) -> (Line, Line) {
+fn units(status: Status, units: [Unit; 5]) -> (Line, Line) {
     let [a, b, c, d, e] = units.map(|u| (u.label(), if status.is_up(u) { '+' } else { '-' }));
     (
         lcd_line!("{}{} {}{} {}{}", a.0, a.1, b.0, b.1, c.0, c.1),

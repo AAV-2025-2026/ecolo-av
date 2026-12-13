@@ -961,7 +961,7 @@ topics:
             assert!(w.contains(&(t.to_owned(), false)), "{t}");
         }
         assert!(w.contains(&("/map".to_owned(), true)));
-        assert!(w.iter().filter(|(_, latched)| *latched).count() == 1);
+        assert_eq!(w.iter().filter(|(_, latched)| *latched).count(), 1);
     }
 
     #[test]

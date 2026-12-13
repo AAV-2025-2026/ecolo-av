@@ -469,7 +469,7 @@ mod tests {
         // A fixed spread of starts and goals (no random numbers: the same every run).
         let mut out = Vec::new();
         for i in 0..400 {
-            let f = i as f64;
+            let f = f64::from(i);
             let from = Pose::new((f * 0.37).sin() * 3.0, (f * 0.11).cos() * 2.0, f * 0.7);
             let to = Pose::new(
                 (f * 1.3).cos() * 8.0,

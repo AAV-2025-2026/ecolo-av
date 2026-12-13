@@ -49,10 +49,10 @@ fn local() -> Costmap {
 /// nothing (all inf) without one. In base_link.
 fn scan(post: Option<(f64, f64, f64)>) -> Vec<[f64; 3]> {
     let n = 720;
-    let step = std::f64::consts::TAU / n as f64;
+    let step = std::f64::consts::TAU / f64::from(n);
     let ranges: Vec<f32> = (0..n)
         .map(|i| {
-            let a = -std::f64::consts::PI + i as f64 * step;
+            let a = -std::f64::consts::PI + f64::from(i) * step;
             match post {
                 // A round post of radius r at (x, y): the near side along each ray.
                 Some((x, y, r)) => {

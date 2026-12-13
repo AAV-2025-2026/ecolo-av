@@ -178,7 +178,7 @@ mod tests {
     fn the_lowest_point_filter_follows_a_slope() {
         // A slope rising 1 m over 10 m, and a post on it.
         let mut points: Vec<Point> = (0..100)
-            .map(|i| Point::new(i as f64 * 0.1, 0.0, i as f64 * 0.01))
+            .map(|i| Point::new(f64::from(i) * 0.1, 0.0, f64::from(i) * 0.01))
             .collect();
         points.push(Point::new(5.05, 0.05, 1.5));
         let kept = remove_ground(

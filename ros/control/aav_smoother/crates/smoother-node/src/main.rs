@@ -281,7 +281,7 @@ impl Core {
 }
 
 fn seconds(t: &Time) -> f64 {
-    t.sec as f64 + t.nanosec as f64 * 1e-9
+    f64::from(t.sec) + f64::from(t.nanosec) * 1e-9
 }
 
 fn time_of(s: f64) -> Time {

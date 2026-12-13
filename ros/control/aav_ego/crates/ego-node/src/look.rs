@@ -188,8 +188,8 @@ impl Look {
     }
 
     /// The message if it came within `within` s (`stale_after` by default).
-    fn fresh<'a, T>(&self, kept: &'a Kept<T>, within: Option<f64>) -> Option<&'a T> {
-        let (msg, at) = kept.as_ref()?;
+    fn fresh<'a, T>(&self, kept: Option<&'a (T, i64)>, within: Option<f64>) -> Option<&'a T> {
+        let (msg, at) = kept?;
         let age = (self.now() - at) as f64 * 1e-9;
         (age <= within.unwrap_or(self.stale)).then_some(msg)
     }
@@ -237,7 +237,7 @@ impl Look {
     }
 
     fn tick(&mut self) {
-        let Some(trace) = self.fresh(&self.trace, None) else {
+        let Some(trace) = self.fresh(self.trace.as_ref(), None) else {
             return;
         };
         let trace_xy: Vec<Point> = trace
@@ -259,10 +259,10 @@ impl Look {
         let header_stamp = trace.header.stamp.clone();
         // Nav2 replans each second.
         let global_xy = self
-            .fresh(&self.plan, Some(self.stale.max(3.0)))
+            .fresh(self.plan.as_ref(), Some(self.stale.max(3.0)))
             .and_then(|m| self.path_in_base(m));
         let local_xy = self
-            .fresh(&self.local, Some(self.local_timeout))
+            .fresh(self.local.as_ref(), Some(self.local_timeout))
             .filter(|m| !m.poses.is_empty())
             .and_then(|m| self.path_in_base(m));
         let (source, faint) = match (&local_xy, &global_xy) {
@@ -277,7 +277,7 @@ impl Look {
         let level = grade(gap_m, &self.limits);
 
         let stop_xy = self
-            .fresh(&self.stop, None)
+            .fresh(self.stop.as_ref(), None)
             .map(|s| (s.pose.position.x, s.pose.position.y));
         let stop_m = stop_xy.map(|(x, y)| ego_core::hypot(x, y));
         let goal_m = match (stop_xy, &global_xy) {
@@ -285,7 +285,7 @@ impl Look {
             _ => None,
         };
         let grid = self
-            .fresh(&self.costmap, Some(self.stale.max(2.0)))
+            .fresh(self.costmap.as_ref(), Some(self.stale.max(2.0)))
             .and_then(|m| self.grid_in_base(m));
         let obstacle_m = grid.as_ref().and_then(|g| {
             first_hit(

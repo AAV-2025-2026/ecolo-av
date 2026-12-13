@@ -14,10 +14,10 @@ use criterion::{criterion_group, criterion_main, Criterion};
 /// A wall 4 m to the left, posts every 30 degrees ahead at 6 m, inf elsewhere.
 fn scan() -> Vec<[f64; 3]> {
     let n = 720;
-    let step = TAU / n as f64;
+    let step = TAU / f64::from(n);
     let ranges: Vec<f32> = (0..n)
         .map(|i| {
-            let a = -PI + i as f64 * step;
+            let a = -PI + f64::from(i) * step;
             if a.sin() > 0.3 {
                 (4.0 / a.sin()) as f32
             } else if a.cos() > 0.5 && (i % 60) < 4 {

@@ -160,7 +160,7 @@ impl FaceDemo {
     }
 
     /// Where the person's scene stops the rear axle.
-    fn stop_at(&self) -> f64 {
+    fn stop_at() -> f64 {
         START_M + PERSON_M - front() - BEFORE_PERSON_M
     }
 
@@ -189,7 +189,7 @@ impl FaceDemo {
         let (target, brake) = if self.estop_on(now) {
             (0.0, HARD_BRAKE)
         } else if self.scene == Scene::Person && !self.cleared(now) {
-            let room = (self.stop_at() - self.along).max(0.0);
+            let room = (Self::stop_at() - self.along).max(0.0);
             ((2.0 * BRAKE * room).sqrt().min(CRUISE), f64::INFINITY)
         } else {
             (CRUISE, f64::INFINITY)
@@ -215,7 +215,7 @@ impl FaceDemo {
         let pose = pose_at(self.along);
         let person = self.scene == Scene::Person;
         let held = person && !self.cleared(now);
-        let room = self.stop_at() - self.along;
+        let room = Self::stop_at() - self.along;
         let moving = self.speed > 0.05;
         let (state, reason) = match (estop, held, moving) {
             (true, ..) => ("WAIT", "estop"),

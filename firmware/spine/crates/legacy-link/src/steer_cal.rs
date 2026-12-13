@@ -212,7 +212,7 @@ impl SteerCal {
             .map(|(ask, _)| ask);
         self.refusal = None;
         match heard.filter(|ask| ask.request != CalRequest::Off) {
-            Some(ask) => match refusal(&ask, s) {
+            Some(ask) => match refusal(ask, s) {
                 Some(why) => {
                     self.refusal = Some(why);
                     self.leave(s, true);
@@ -301,7 +301,7 @@ impl SteerCal {
 }
 
 /// Why the rules turn this request down now, if they do.
-fn refusal(ask: &Ask, s: &Situation) -> Option<Refusal> {
+fn refusal(ask: Ask, s: &Situation) -> Option<Refusal> {
     if s.estop {
         Some(Refusal::Estop)
     } else if s.other_driver {

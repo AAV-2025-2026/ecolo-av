@@ -91,7 +91,7 @@ pub(crate) fn example() -> Meta {
         crop_top: 168,
         input_w: 480,
         input_h: 144,
-        rows: (0..42).map(|k| 192.0 + 4.0 * k as f64).collect(),
+        rows: (0..42).map(|k| 192.0 + 4.0 * f64::from(k)).collect(),
         cells: 100,
         lanes: ["left2", "left", "right", "right2"]
             .map(String::from)

@@ -60,7 +60,7 @@ fn streams(mut sim: Simulator, mut twin: Twin) -> Vec<u64> {
     };
     keep(sim.start());
     for i in 1..=10_000 {
-        let t = i as f64 * 1e-3;
+        let t = f64::from(i) * 1e-3;
         let (speed, steer) = match t {
             t if t < 2.0 => (t, 0.0),
             t if t < 5.0 => (2.0, 0.3),

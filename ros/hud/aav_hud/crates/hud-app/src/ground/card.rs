@@ -287,7 +287,7 @@ impl Card {
         self.each(tiles, Kind::Ribbon, |d| &d.roads, 1.0);
         self.grow(0.0, None);
         self.each(tiles, Kind::Ribbon, |d| &d.roads, 1.0);
-        self.end(frame);
+        Self::end(frame);
     }
 
     /// What stands on it: shadows, buildings, trees.
@@ -322,7 +322,7 @@ impl Card {
         }
         self.each(tiles, Kind::Tree, |d| &d.trees, trees);
         rl_state::depth_test(frame, false);
-        self.end(frame);
+        Self::end(frame);
     }
 
     /// Draws what was waiting, then tells the program about this view.
@@ -347,7 +347,7 @@ impl Card {
         s.set_shader_value(p.glass, colour(f.look.glass.alpha(230)));
     }
 
-    fn end(&mut self, frame: &mut impl RaylibDraw) {
+    fn end(frame: &mut impl RaylibDraw) {
         // raylib's own setting again.
         rl_state::backface_culling(frame, true);
     }

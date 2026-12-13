@@ -7,7 +7,13 @@ use navigator::{
 
 fn straight(to: &Pose) -> Vec<Pose> {
     (0..=10)
-        .map(|i| Pose::new(to.x * i as f64 / 10.0, to.y * i as f64 / 10.0, to.yaw))
+        .map(|i| {
+            Pose::new(
+                to.x * f64::from(i) / 10.0,
+                to.y * f64::from(i) / 10.0,
+                to.yaw,
+            )
+        })
         .collect()
 }
 

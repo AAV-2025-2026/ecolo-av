@@ -171,7 +171,7 @@ mod tests {
         let mut h = standing(&ramp(), 0.0, 0.0);
         // Up the ramp a little at a time, as the car drives.
         for k in 0..=50 {
-            h = g.settle(&ramp(), 0.1 * k as f64, 0.0, 0.0, h).unwrap();
+            h = g.settle(&ramp(), 0.1 * f64::from(k), 0.0, 0.0, h).unwrap();
         }
         assert!(
             (h[0] - 0.5).abs() < 1e-6 && (h[2] - 0.66).abs() < 1e-6,
@@ -190,7 +190,7 @@ mod tests {
         let mut h = [0.0; 4];
         let yaw = std::f64::consts::FRAC_PI_2; // facing +y: the left side is at -x
         for k in 0..=50 {
-            h = g.settle(&ramp(), 0.1 * k as f64, 0.0, yaw, h).unwrap();
+            h = g.settle(&ramp(), 0.1 * f64::from(k), 0.0, yaw, h).unwrap();
         }
         let pose = g.pose(5.0, 0.0, yaw, h);
         let left = pose.rotation.apply(Vec3::new(0.0, 1.0, 0.0));

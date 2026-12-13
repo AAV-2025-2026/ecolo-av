@@ -249,8 +249,8 @@ impl Screen {
     /// The e-stop button's place in the window, in window pixels.
     fn estop_button(&self, window_w: i32, window_h: i32) -> Rectangle {
         match self {
-            Self::Classic(ui) => ui.estop_button(window_w, window_h),
-            Self::Campus(face) => face.estop_button(window_w, window_h),
+            Self::Classic(_) => Ui::estop_button(window_w, window_h),
+            Self::Campus(_) => CampusFace::estop_button(window_w, window_h),
         }
     }
 }

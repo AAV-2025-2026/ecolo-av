@@ -47,7 +47,7 @@ fn it_follows_a_drive_on_drifting_odometry() {
     ndt.set_start(start, None);
     // 1 m/s east, then turning left; odom drifts: 5 % long and 2°/s of gyro bias.
     for i in 0..=30 {
-        let t = i as f64 * 0.2;
+        let t = f64::from(i) * 0.2;
         let truth = Pose2::new(t, 0.05 * t * t, 0.1 * t);
         let odom = Pose2::new(
             1.05 * truth.x + 3.0,
@@ -83,7 +83,10 @@ fn five_poor_fits_make_it_lost_and_it_starts_again_from_the_global_ekf() {
     ndt.set_start(Pose2::new(40.0, 10.0, 3.0), None);
     ndt.global(at(0.0), Pose2::new(20.4, -0.3, 0.05));
     for i in 1..=5 {
-        let report = ndt.cloud(at(i as f64 * 0.1), world.scan(&truth, 1800, 0.03, &mut rng));
+        let report = ndt.cloud(
+            at(f64::from(i) * 0.1),
+            world.scan(&truth, 1800, 0.03, &mut rng),
+        );
         assert!(
             !matches!(report.outcome, Outcome::Pose(_)),
             "cloud {i} fitted: {:?}",

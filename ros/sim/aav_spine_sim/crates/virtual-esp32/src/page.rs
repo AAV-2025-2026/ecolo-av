@@ -300,7 +300,7 @@ impl Page {
     }
 
     /// Why a write (a post, or the drive socket) is refused here, if it is.
-    fn refusal(&self, req: &Request) -> Option<Reply> {
+    fn refusal(self, req: &Request) -> Option<Reply> {
         if !self.writes {
             return Some(Reply::text(
                 "403 Forbidden",
@@ -316,7 +316,7 @@ impl Page {
         None
     }
 
-    fn write(&self, req: &Request, path: &str, esp: &mut VirtualEsp32, now_ms: u32) -> Reply {
+    fn write(self, req: &Request, path: &str, esp: &mut VirtualEsp32, now_ms: u32) -> Reply {
         if let Some(no) = self.refusal(req) {
             return no;
         }
@@ -398,7 +398,7 @@ impl Page {
     }
 
     /// The request comes from a page on this computer, on this port.
-    fn local(&self, req: &Request) -> bool {
+    fn local(self, req: &Request) -> bool {
         let ours = |host: &str| {
             [
                 format!("127.0.0.1:{}", self.port),

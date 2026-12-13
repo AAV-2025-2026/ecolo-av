@@ -161,11 +161,11 @@ impl Scan {
                         .zip(ring_angles)
                         .zip(ring_noise.iter_mut())
                     {
-                        let (se, ce) = (elevation as f64).sin_cos();
+                        let (se, ce) = f64::from(elevation).sin_cos();
                         for ((cell, speed), &azimuth) in
                             row.iter_mut().zip(speed_row.iter_mut()).zip(steps)
                         {
-                            let (sa, ca) = (azimuth as f64).sin_cos();
+                            let (sa, ca) = f64::from(azimuth).sin_cos();
                             let local = Vec3::new(ce * ca, ce * sa, se);
                             let ray = Ray {
                                 origin: sensor.position,
@@ -206,9 +206,9 @@ impl Scan {
                 let (ring, step) = (i / width, i % width);
                 let (e, a) = (rings[ring], steps[step]);
                 let p = Vec3::new(
-                    (r * e.cos() * a.cos()) as f64,
-                    (r * e.cos() * a.sin()) as f64,
-                    (r * e.sin()) as f64,
+                    f64::from(r * e.cos() * a.cos()),
+                    f64::from(r * e.cos() * a.sin()),
+                    f64::from(r * e.sin()),
                 );
                 (p, ring as u16)
             })

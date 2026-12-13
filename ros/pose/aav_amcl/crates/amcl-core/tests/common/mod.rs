@@ -40,11 +40,11 @@ pub fn yard() -> OccupancyMap {
 /// A 720-beam scan from `truth`, by stepping along each beam until it meets a wall.
 pub fn cast(map: &OccupancyMap, truth: &Pose2) -> Scan {
     let n = 720;
-    let inc = std::f64::consts::TAU / n as f64;
+    let inc = std::f64::consts::TAU / f64::from(n);
     let angle_min = -std::f64::consts::PI;
     let ranges: Vec<f32> = (0..n)
         .map(|k| {
-            let a = truth.yaw + angle_min + k as f64 * inc;
+            let a = truth.yaw + angle_min + f64::from(k) * inc;
             let (s, c) = a.sin_cos();
             let mut r = 0.0;
             while r < RANGE_MAX {

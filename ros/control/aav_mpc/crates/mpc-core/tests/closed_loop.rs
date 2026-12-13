@@ -207,7 +207,7 @@ fn arc(radius: f64) -> Vec<(f64, f64, f64)> {
     }
     let (ex, ey, h) = pts[pts.len() - 1];
     for i in 1..=100 {
-        let d = i as f64 * step;
+        let d = f64::from(i) * step;
         pts.push((ex + d * h.cos(), ey + d * h.sin(), h));
     }
     pts
@@ -745,14 +745,14 @@ fn follow_geared(poses: &[(f64, f64, f64)], cruise: f64) -> GearedRun {
 
 /// Backing up 8 m along -x: the poses face +x (the car's way), the path runs -x.
 fn back_straight() -> Vec<(f64, f64, f64)> {
-    (0..=80).map(|i| (-(i as f64) * 0.1, 0.0, 0.0)).collect()
+    (0..=80).map(|i| (-f64::from(i) * 0.1, 0.0, 0.0)).collect()
 }
 
 /// 6 m east, a cusp, then backwards round a quarter circle of 5 m to the left (aav_track's
 /// sim_car.forward_then_back): it ends 5 m behind the cusp and 5 m left, facing south.
 fn forward_then_back() -> Vec<(f64, f64, f64)> {
     let (ahead, radius, step) = (6.0, 5.0, 0.1);
-    let mut pts: Vec<_> = (0..=60).map(|i| (i as f64 * step, 0.0, 0.0)).collect();
+    let mut pts: Vec<_> = (0..=60).map(|i| (f64::from(i) * step, 0.0, 0.0)).collect();
     let n = (radius * PI / 2.0 / step) as usize;
     for i in 1..=n {
         let a = i as f64 * step / radius;
@@ -810,9 +810,9 @@ fn it_stops_at_the_cusp_then_backs_round_a_bend() {
 #[test]
 fn it_goes_forward_back_and_forward_again() {
     // A three-point turn's shape: 4 m east, 3 m back, 4 m east again.
-    let mut p: Vec<_> = (0..=40).map(|i| (i as f64 * 0.1, 0.0, 0.0)).collect();
-    p.extend((1..=30).map(|i| (4.0 - i as f64 * 0.1, 0.0, 0.0)));
-    p.extend((1..=40).map(|i| (1.0 + i as f64 * 0.1, 0.0, 0.0)));
+    let mut p: Vec<_> = (0..=40).map(|i| (f64::from(i) * 0.1, 0.0, 0.0)).collect();
+    p.extend((1..=30).map(|i| (4.0 - f64::from(i) * 0.1, 0.0, 0.0)));
+    p.extend((1..=40).map(|i| (1.0 + f64::from(i) * 0.1, 0.0, 0.0)));
     let run = follow_geared(&p, 1.0);
     assert!(run.reached);
     assert_eq!(run.changes.len(), 2);
@@ -949,7 +949,7 @@ fn staircase() -> Vec<(f64, f64, f64)> {
     ];
     let pts: Vec<(f64, f64)> = (0..=800)
         .map(|i| {
-            let x = i as f64 * 0.05;
+            let x = f64::from(i) * 0.05;
             let y = steps
                 .iter()
                 .map(|&(at, dy)| dy * ((x - at) / 0.3).clamp(0.0, 1.0))

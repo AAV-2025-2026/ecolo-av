@@ -308,8 +308,8 @@ mod tests {
 
     /// Forward 4 m along x, then backwards 3 m (the car still facing +x).
     fn forward_then_back() -> Vec<Pose> {
-        let mut p: Vec<Pose> = (0..=40).map(|i| (i as f64 * 0.1, 0.0, 0.0)).collect();
-        p.extend((1..=30).map(|i| (4.0 - i as f64 * 0.1, 0.0, 0.0)));
+        let mut p: Vec<Pose> = (0..=40).map(|i| (f64::from(i) * 0.1, 0.0, 0.0)).collect();
+        p.extend((1..=30).map(|i| (4.0 - f64::from(i) * 0.1, 0.0, 0.0)));
         p
     }
 
@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_forward_path_is_one_stretch_unchanged() {
-        let poses: Vec<Pose> = (0..=20).map(|i| (i as f64 * 0.1, 0.0, 0.0)).collect();
+        let poses: Vec<Pose> = (0..=20).map(|i| (f64::from(i) * 0.1, 0.0, 0.0)).collect();
         let gears = Gears::new(&poses, CuspRules::default());
         assert!(gears.is_last() && !gears.any_backward());
         assert_eq!(gears.current().path(), Path::new(&poses));
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_backwards_stretch_is_mirrored_for_the_mpc() {
-        let back: Vec<Pose> = (0..=20).map(|i| (-(i as f64) * 0.1, 0.0, 0.0)).collect();
+        let back: Vec<Pose> = (0..=20).map(|i| (-f64::from(i) * 0.1, 0.0, 0.0)).collect();
         let part = &stretches(&back)[0];
         assert_eq!(part.direction(), Backward);
         let path = part.path().expect("a path");

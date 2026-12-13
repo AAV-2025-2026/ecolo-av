@@ -39,10 +39,10 @@ fn main() {
     let mut local = Costmap::new(settings, vec![layer]);
     // A wall 4 m to the left, posts every 30 degrees ahead at 6 m, inf elsewhere.
     let n = 720;
-    let step = std::f64::consts::TAU / n as f64;
+    let step = std::f64::consts::TAU / f64::from(n);
     let ranges: Vec<f32> = (0..n)
         .map(|i| {
-            let a = -std::f64::consts::PI + i as f64 * step;
+            let a = -std::f64::consts::PI + f64::from(i) * step;
             if a.sin() > 0.3 {
                 (4.0 / a.sin()) as f32
             } else if a.cos() > 0.5 && (i % 60) < 4 {
@@ -56,14 +56,14 @@ fn main() {
     let runs = 200;
     let t = Instant::now();
     for k in 0..runs {
-        let pose = Pose2::new(k as f64 * 0.02, 0.0, 0.0);
+        let pose = Pose2::new(f64::from(k) * 0.02, 0.0, 0.0);
         let obs = Observation {
             origin: [pose.x, pose.y, 0.0],
             points: points.iter().map(|&[x, y, z]| [x + pose.x, y, z]).collect(),
         };
         local.update(&pose, None, &[vec![vec![&obs]]]);
     }
-    let local_ms = t.elapsed().as_secs_f64() * 1e3 / runs as f64;
+    let local_ms = t.elapsed().as_secs_f64() * 1e3 / f64::from(runs);
     println!("local, 200 x 200 cells, a 720-ray scan: {local_ms:.2} ms an update");
 
     // The campus map (maps/campus: 6400 x 6400 cells at 0.25 m, 1.6 km square), with
@@ -100,7 +100,7 @@ fn main() {
     for _ in 0..runs {
         global.update(&Pose2::IDENTITY, None, &[]);
     }
-    let steady_ms = t.elapsed().as_secs_f64() * 1e3 / runs as f64;
+    let steady_ms = t.elapsed().as_secs_f64() * 1e3 / f64::from(runs);
     println!("global, campus, each update after (nothing changed): {steady_ms:.3} ms");
 
     // The same with a lidar layer on it: each update redoes the scan's area only.
@@ -111,14 +111,14 @@ fn main() {
     sensed.update(&Pose2::IDENTITY, None, &[]);
     let t = Instant::now();
     for k in 0..runs {
-        let pose = Pose2::new(k as f64 * 0.5, 0.0, 0.0);
+        let pose = Pose2::new(f64::from(k) * 0.5, 0.0, 0.0);
         let obs = Observation {
             origin: [pose.x, pose.y, 0.0],
             points: points.iter().map(|&[x, y, z]| [x + pose.x, y, z]).collect(),
         };
         sensed.update(&pose, None, &[vec![vec![&obs]]]);
     }
-    let area_ms = t.elapsed().as_secs_f64() * 1e3 / runs as f64;
+    let area_ms = t.elapsed().as_secs_f64() * 1e3 / f64::from(runs);
     println!("global, campus, with a lidar layer (the scan's area): {area_ms:.2} ms an update");
 
     // What the node does to publish it: the raw costs copied, the 0-100 grid made.

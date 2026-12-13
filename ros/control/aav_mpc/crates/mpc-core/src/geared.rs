@@ -370,7 +370,7 @@ mod tests {
             half_width: 0.5,
             margin: 0.2,
         };
-        let east: Vec<Pose> = (0..=200).map(|i| (i as f64 * 0.1, 0.0, 0.0)).collect();
+        let east: Vec<Pose> = (0..=200).map(|i| (f64::from(i) * 0.1, 0.0, 0.0)).collect();
         // No lanes, or no frame: no corridor.
         let mut g = geared(0.5);
         g.follow(&east).expect("a path");
@@ -406,8 +406,8 @@ mod tests {
     }
 
     fn forward_then_back() -> Vec<Pose> {
-        let mut p: Vec<Pose> = (0..=40).map(|i| (i as f64 * 0.1, 0.0, 0.0)).collect();
-        p.extend((1..=30).map(|i| (4.0 - i as f64 * 0.1, 0.0, 0.0)));
+        let mut p: Vec<Pose> = (0..=40).map(|i| (f64::from(i) * 0.1, 0.0, 0.0)).collect();
+        p.extend((1..=30).map(|i| (4.0 - f64::from(i) * 0.1, 0.0, 0.0)));
         p
     }
 
@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn backwards_it_asks_a_negative_speed_within_the_reverse_limit() {
         let mut g = geared(0.5);
-        let back: Vec<Pose> = (0..=40).map(|i| (-(i as f64) * 0.1, 0.0, 0.0)).collect();
+        let back: Vec<Pose> = (0..=40).map(|i| (-f64::from(i) * 0.1, 0.0, 0.0)).collect();
         g.follow(&back).expect("a path");
         assert_eq!(g.direction(), Direction::Backward);
         let mut seen = Observed::default();
@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn a_forward_path_gives_the_mpcs_own_commands() {
-        let line: Vec<Pose> = (0..=100).map(|i| (i as f64 * 0.1, 0.0, 0.0)).collect();
+        let line: Vec<Pose> = (0..=100).map(|i| (f64::from(i) * 0.1, 0.0, 0.0)).collect();
         let mut g = geared(0.5);
         g.follow(&line).expect("a path");
         let mut mpc = MpcLag::new(LIMITS, Default::default(), Settings::default()).expect("MPC");

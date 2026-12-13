@@ -92,7 +92,7 @@ pub fn streams(mut sim: Simulator) -> Vec<u64> {
     };
     keep(sim.start());
     for i in 1..=10_000 {
-        keep(sim.step(&command(i as f64 * 1e-3)));
+        keep(sim.step(&command(f64::from(i) * 1e-3)));
     }
     out
 }

@@ -128,7 +128,7 @@ impl World {
         let o = [lidar.x, lidar.y, lidar.z];
         let mut out = Vec::with_capacity(steps * 16);
         for beam in 0..16 {
-            let elevation = (-15.0 + 2.0 * beam as f64).to_radians();
+            let elevation = (-15.0 + 2.0 * f64::from(beam)).to_radians();
             for step in 0..steps {
                 let azimuth =
                     -std::f64::consts::PI + std::f64::consts::TAU * step as f64 / steps as f64;

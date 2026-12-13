@@ -145,7 +145,7 @@ impl Kind {
     /// Its depth, 0 far to 1 near: under the buildings (0.2 and up in `campus.wesl`) or
     /// over them.
     fn depth(self) -> f32 {
-        let step = 0.01 * (self as u8 + 1) as f32;
+        let step = 0.01 * f32::from(self as u8 + 1);
         if self > Self::Trees {
             0.8 + step
         } else {
@@ -224,7 +224,7 @@ impl Material for CampusPaint {
     /// The flat layers one after the other, whatever tile they are of: the map is far
     /// smaller than this step.
     fn depth_bias(&self) -> f32 {
-        100_000.0 * (self.kind as u8) as f32
+        100_000.0 * f32::from(self.kind as u8)
     }
 
     fn enable_prepass() -> bool {
@@ -588,7 +588,7 @@ fn paints(
         wanted.glass = colour(look.glass.alpha(230));
         let shadow = if kind.is_shadow() { 1.0 } else { 0.0 };
         wanted.what = Vec4::new(
-            kind.shape() as u8 as f32,
+            f32::from(kind.shape() as u8),
             kind.depth(),
             share(kind, f.k),
             shadow,

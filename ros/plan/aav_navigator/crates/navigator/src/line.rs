@@ -193,7 +193,7 @@ mod tests {
     /// Along x, a pose every 0.5 m, 0..=20 m.
     fn road() -> Vec<Pose> {
         (0..=40)
-            .map(|i| Pose::new(i as f64 * 0.5, 0.0, 0.0))
+            .map(|i| Pose::new(f64::from(i) * 0.5, 0.0, 0.0))
             .collect()
     }
 
@@ -240,9 +240,13 @@ mod tests {
     fn a_cusp_ahead_falls_back_to_the_car() {
         // Forward to x = 3, then backwards (facing +x, going -x) to x = 0.
         let mut path: Vec<Pose> = (0..=6)
-            .map(|i| Pose::new(i as f64 * 0.5, 0.0, 0.0))
+            .map(|i| Pose::new(f64::from(i) * 0.5, 0.0, 0.0))
             .collect();
-        path.extend((0..6).rev().map(|i| Pose::new(i as f64 * 0.5, 0.0, 0.0)));
+        path.extend(
+            (0..6)
+                .rev()
+                .map(|i| Pose::new(f64::from(i) * 0.5, 0.0, 0.0)),
+        );
         assert_eq!(
             rejoin(&path, &Pose::new(2.0, 0.1, 0.0), 2.0, 1.5),
             Err(NoRejoin::Reverses)
@@ -256,7 +260,7 @@ mod tests {
         // A quarter circle of radius 10 m, left, a pose every ~0.26 m.
         let path: Vec<Pose> = (0..=60)
             .map(|i| {
-                let a = i as f64 / 60.0 * std::f64::consts::FRAC_PI_2;
+                let a = f64::from(i) / 60.0 * std::f64::consts::FRAC_PI_2;
                 Pose::new(10.0 * a.sin(), 10.0 - 10.0 * a.cos(), a)
             })
             .collect();
@@ -292,7 +296,11 @@ mod tests {
         // An old path with a cusp of its own further on (a three-point turn at the goal):
         // a new plan may back up too.
         let mut turn = road();
-        turn.extend((30..40).rev().map(|i| Pose::new(i as f64 * 0.5, 0.0, 0.0)));
+        turn.extend(
+            (30..40)
+                .rev()
+                .map(|i| Pose::new(f64::from(i) * 0.5, 0.0, 0.0)),
+        );
         let r = rejoin(&turn, &Pose::new(5.2, 0.1, 0.0), 2.0, 1.5).unwrap();
         assert!(r.old_reverses);
         assert!(!backs_up(&back_first, &r));

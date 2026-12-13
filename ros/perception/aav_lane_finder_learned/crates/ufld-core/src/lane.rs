@@ -181,7 +181,9 @@ mod tests {
 
     /// The anchors of a straight line y = `y` on the road, as a perfect model would answer.
     fn anchors(meta: &Meta, y: f64, p: f64) -> Vec<Anchor> {
-        let pts: Vec<[f64; 3]> = (0..400).map(|i| [3.0 + i as f64 * 0.1, y, 0.0]).collect();
+        let pts: Vec<[f64; 3]> = (0..400)
+            .map(|i| [3.0 + f64::from(i) * 0.1, y, 0.0])
+            .collect();
         let uv: Vec<[f64; 2]> = project(&pts, &lens(), &MOUNT)
             .into_iter()
             .flatten()

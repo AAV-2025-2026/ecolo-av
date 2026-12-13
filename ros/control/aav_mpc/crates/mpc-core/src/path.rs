@@ -270,7 +270,7 @@ mod tests {
         let r = 5.0;
         let poses: Vec<_> = (0..=300)
             .map(|i| {
-                let a = i as f64 * 0.005;
+                let a = f64::from(i) * 0.005;
                 (r * a.sin(), r - r * a.cos(), a)
             })
             .collect();

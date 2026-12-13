@@ -236,7 +236,9 @@ mod tests {
     fn wall() -> Vec<Point> {
         // A 2 m wide, 1 m high flat wall at x = 0.5: every point in the plane.
         (0..20)
-            .flat_map(|i| (0..10).map(move |j| Point::new(0.5, i as f64 * 0.1, j as f64 * 0.1)))
+            .flat_map(|i| {
+                (0..10).map(move |j| Point::new(0.5, f64::from(i) * 0.1, f64::from(j) * 0.1))
+            })
             .collect()
     }
 

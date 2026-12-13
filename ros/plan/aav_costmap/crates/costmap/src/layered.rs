@@ -752,7 +752,7 @@ mod tests {
     /// A post 5 m ahead of `pose` (or none), the scan's other rays inf: in the map frame.
     fn seen(pose: &Pose2, post: bool) -> Observation {
         let n = 360;
-        let step = std::f64::consts::TAU / n as f64;
+        let step = std::f64::consts::TAU / f64::from(n);
         let ranges: Vec<f32> = (0..n)
             .map(|i| {
                 if post && (178..182).contains(&i) {
@@ -782,9 +782,9 @@ mod tests {
             // staying where no ray clears them.
             for k in 0..12 {
                 let pose = Pose2::new(
-                    -20.0 + 3.5 * k as f64,
-                    -5.0 + 0.4 * k as f64,
-                    0.1 * k as f64,
+                    -20.0 + 3.5 * f64::from(k),
+                    -5.0 + 0.4 * f64::from(k),
+                    0.1 * f64::from(k),
                 );
                 let obs = seen(&pose, k % 2 == 0);
                 let changed = c.update(&pose, None, &[vec![vec![&obs]]]);

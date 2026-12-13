@@ -357,7 +357,7 @@ mod tests {
         g.set(5, 0, INSCRIBED);
         g.set(7, 0, 252); // inflated, outside the inscribed circle: still free to drive
         g.set(8, 0, crate::cost::NO_INFORMATION);
-        let line: Vec<(f64, f64)> = (0..12).map(|i| (i as f64 + 0.5, 0.5)).collect();
+        let line: Vec<(f64, f64)> = (0..12).map(|i| (f64::from(i) + 0.5, 0.5)).collect();
         assert_eq!(g.blocked_along(&line, 0), vec![2, 5]);
         assert_eq!(g.blocked_along(&line, 3), vec![5]);
         assert!(g.blocked_along(&line, 6).is_empty());

@@ -366,7 +366,7 @@ impl SelfTest {
         }
     }
 
-    fn silent(&self, at: Option<f64>, timeout: f64, now: f64, what: &str) -> Option<String> {
+    fn silent(at: Option<f64>, timeout: f64, now: f64, what: &str) -> Option<String> {
         match at {
             None => Some(format!("no {what} yet")),
             Some(at) if now - at > timeout => Some(format!("{what} quiet for {:.1} s", now - at)),
@@ -376,7 +376,7 @@ impl SelfTest {
 
     fn sensors(&self, now: f64) -> Option<String> {
         let at = self.watchdog.as_ref().map(|(_, at)| *at);
-        if let Some(why) = self.silent(
+        if let Some(why) = Self::silent(
             at,
             self.cfg.line_timeout,
             now,
@@ -391,14 +391,14 @@ impl SelfTest {
     fn actuators(&self, now: f64) -> Option<String> {
         match self.cfg.actuators {
             Actuators::Unchecked => None,
-            Actuators::Link => self.silent(
+            Actuators::Link => Self::silent(
                 self.link.map(|(_, at)| at),
                 self.cfg.status_timeout,
                 now,
                 "frame written to the ESP32",
             ),
             Actuators::Status => {
-                if let Some(why) = self.silent(
+                if let Some(why) = Self::silent(
                     self.status.map(|(_, at)| at),
                     self.cfg.status_timeout,
                     now,
@@ -417,7 +417,7 @@ impl SelfTest {
         if lock == Lock::StopZone {
             return (self.stop_zone_publishers == 0).then(|| "not running".to_string());
         }
-        self.silent(
+        Self::silent(
             heard.map(|(_, at)| at),
             self.cfg.line_timeout,
             now,
@@ -426,7 +426,7 @@ impl SelfTest {
     }
 
     fn clock(&self, heard: Heard<f64>, now: f64) -> Option<String> {
-        if let Some(why) = self.silent(
+        if let Some(why) = Self::silent(
             heard.map(|(_, at)| at),
             self.cfg.line_timeout,
             now,
