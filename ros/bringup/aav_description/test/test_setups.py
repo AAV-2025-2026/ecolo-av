@@ -55,12 +55,13 @@ def test_sim_launch_declares_the_setup_switches_empty():
 
 
 @pytest.mark.skipif(not os.path.isfile(PIXI), reason='no pixi.toml beside this package')
-def test_pixi_run_virtualcar_is_the_virtual_car_and_sim_its_old_name():
+def test_pixi_run_virtualcar_is_the_virtual_car():
     with open(PIXI) as f:
         lines = f.readlines()
-    for task in ('virtualcar = ', 'sim = '):
-        line = next(t for t in lines if t.startswith(task))
-        assert f'setup:={setups.CAR}' in line, task
+    line = next(t for t in lines if t.startswith('virtualcar = '))
+    assert f'setup:={setups.CAR}' in line
+    # Its old name, sim, went on 13 Dec.
+    assert not any(t.startswith('sim = ') for t in lines)
 
 
 def test_describe_says_what_the_setup_gave():

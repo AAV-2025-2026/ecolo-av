@@ -28,7 +28,7 @@ PROGRAMS = [
     ('demo --debug',
      'Ravensim, the nav screen, the HUD, the map window and the debug HUD (cubes, NDT)'),
     ('demo', 'Ravensim, the nav screen, the HUD and the map window'),
-    ('sim', 'Ravensim and the car only (add windows yourself)'),
+    ('virtualcar', 'Ravensim and the car only (add windows yourself)'),
 ]
 
 # Who steers along the path: ours (mppi_lag, the champion; Nav2's own controllers went on
@@ -122,7 +122,7 @@ def questions(read=input, say=print):
     """Ask every question; return the command to run."""
     program = ask('What to start?', PROGRAMS, read, say)[0]
     rows = []
-    if program == 'sim':
+    if program == 'virtualcar':
         rows.append(ask('Which world?', WORLDS, read, say))
     rows.append(ask('Who draws the route?', PLANNERS, read, say))
     rows.append(ask('Who steers along the path?', FOLLOWERS, read, say))
@@ -135,10 +135,11 @@ def questions(read=input, say=print):
         say(f'  note: no {NDT_MAP} yet: make it once with pixi run ndt-map drive')
     if 'kiss_icp:=true' in where[2] and not (ROOT / KISS_PYTHON).is_file():
         say('  note: no kiss environment yet: install it once with pixi install --locked -e kiss')
-    if program == 'sim' and where[0] == 'kiss_ekf' and rows[0][0] == 'empty':
+    if program == 'virtualcar' and where[0] == 'kiss_ekf' and rows[0][0] == 'empty':
         say('  note: KISS-ICP needs the lidar; switching the world to the test lot')
         rows[0] = WORLDS[0]
-    elif program == 'sim' and where[0] not in ('ekf', 'kiss_ekf') and rows[0][0] != 'test_lot':
+    elif (program == 'virtualcar' and where[0] not in ('ekf', 'kiss_ekf')
+          and rows[0][0] != 'test_lot'):
         say('  note: NDT and AMCL need the test lot; switching the world to it')
         rows[0] = WORLDS[0]
     rows.append(where)

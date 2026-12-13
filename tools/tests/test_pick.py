@@ -63,7 +63,7 @@ def test_every_row_sets_every_localizer():
 
 
 def test_kiss_ekf_on_the_empty_world_moves_to_the_test_lot():
-    # sim, empty, own, mppi_lag, kiss_ekf, scan, default
+    # virtualcar, empty, own, mppi_lag, kiss_ekf, scan, default
     answers = iter(['3', '3', '', '', '6', '', ''])
     said = []
     cmd = pick.questions(read=lambda _: next(answers), say=said.append)
@@ -95,12 +95,12 @@ def test_demo_defaults_to_the_ekfs_only():
     assert 'ndt:=false' in cmd and 'amcl:=false' in cmd
 
 
-def test_sim_with_a_localizer_moves_to_the_test_lot():
-    # sim, empty, own_hybrid (not the default), the MPC, both, cubes, smooth (ours first)
+def test_virtualcar_with_a_localizer_moves_to_the_test_lot():
+    # virtualcar, empty, own_hybrid (not the default), the MPC, both, cubes, smooth (ours first)
     answers = iter(['3', '3', '2', '2', '4', '2', '3'])
     said = []
     cmd = pick.questions(read=lambda _: next(answers), say=said.append)
-    assert cmd[2] == 'sim'
+    assert cmd[2] == 'virtualcar'
     assert 'world:=test_lot' in cmd and 'tracker:=mpc_lag_rs' in cmd
     assert 'speed_loop:=smooth' in cmd
     assert 'planner_search:=hybrid' in cmd and 'voxels:=true' in cmd
