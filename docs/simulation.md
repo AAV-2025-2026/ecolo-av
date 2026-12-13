@@ -14,9 +14,9 @@ sensor failures on purpose, replay. The other simulation pages:
 | [Ravensim](own-simulator.md), [its cameras](own-simulator-cameras.md) | Ravensim, in Rust and Bevy: the only one since 16 Nov |
 | [Bench mode](bench.md), [CARLA](carla.md) | the car's own graph on stand-ins; photo-real towns |
 
-`pixi run sim` and `pixi run turtle` stay on this computer: other terminals here see them,
+`pixi run virtualcar` and `pixi run turtle` stay on this computer: other terminals here see them,
 other computers don't. So a simulated car never meets the real one. To share one on
-purpose: `AAV_DISCOVERY=SUBNET pixi run sim`.
+purpose: `AAV_DISCOVERY=SUBNET pixi run virtualcar`.
 
 ## The test ladder
 
@@ -24,7 +24,7 @@ purpose: `AAV_DISCOVERY=SUBNET pixi run sim`.
 |---|---|---|
 | 1. Unit tests: `tools/test.sh` (`pixi run test` adds the ROS tests) | the maths and protocols, without ROS | ego's maths, the CAN frames, the spine logic |
 | 2. turtlesim: `pixi run turtle` | mux, ego, scripted driver, `ekf_local` | the command path, end to end |
-| 3. Ravensim: `pixi run sim` | the whole stack, on a simulated car with an IMU and GPS; in the road world, its camera and radar too | localization and navigation; in the road world, the car's whole graph: `pixi run sim-check` |
+| 3. Ravensim: `pixi run virtualcar` | the whole stack, on a simulated car with an IMU and GPS; in the road world, its camera and radar too | localization and navigation; in the road world, the car's whole graph: `pixi run sim-check` |
 | 4. Replay | localization (and navigation) on a recorded drive | config changes, against real sensor data |
 | 4b. The bench: `pixi run bench` | the car's own graph: the spine bridge and CAN frames, the spine's firmware logic on a model car, pretend sensors | the car's software path, end to end, before the car: [Bench mode](bench.md) |
 | 5. Car on stands | the real backend, wheels off the ground | the firmware link, signs and limits |
@@ -50,10 +50,10 @@ driver. Publish `false` to clear it.
 ## Ravensim
 
 ```bash
-pixi run sim                     # the empty world
-pixi run sim world:=test_lot     # the walled test lot, with its map
-pixi run sim world:=road         # the bench's road, for the car's camera and radar
-tools/software_gl.sh pixi run sim world:=road   # no GPU: the cameras in software, in lockstep
+pixi run virtualcar                     # the empty world
+pixi run virtualcar world:=test_lot     # the walled test lot, with its map
+pixi run virtualcar world:=road         # the bench's road, for the car's camera and radar
+tools/software_gl.sh pixi run virtualcar world:=road   # no GPU: the cameras in software, in lockstep
 ```
 
 **[Ravensim](own-simulator.md)** is our simulator (`simulator:=ravensim`, the only one).
@@ -210,8 +210,8 @@ To drive it:
 
   | Command | Without it |
   |---|---|
-  | `tools/software_gl.sh pixi run sim world:=road` | `sim_cameras: no GPU to draw with` |
-  | `pixi run sim world:=road cameras:=false` | no pictures: the lidar and radar stay |
+  | `tools/software_gl.sh pixi run virtualcar world:=road` | `sim_cameras: no GPU to draw with` |
+  | `pixi run virtualcar world:=road cameras:=false` | no pictures: the lidar and radar stay |
 
   The campus world is too big to draw in software (1.3 s a picture): it needs a GPU.
 
@@ -227,7 +227,7 @@ ego ──> spine_bridge ──CAN frames──> spine_sim ──throttle, brake
 ```
 
 ```bash
-pixi run sim world:=road spine:=true      # arms itself after 12 s (arm:=false: you arm it)
+pixi run virtualcar world:=road spine:=true      # arms itself after 12 s (arm:=false: you arm it)
 pixi run sim-check --spine                # tests it (3 more minutes)
 ```
 
@@ -253,7 +253,7 @@ screen stops ─► output mux WAIT ─► no commands ─► the spine's 100 ms
 ```
 
 ```bash
-pixi run sim world:=test_lot spine:=true watch_screens:=dev_window,hw_panel
+pixi run virtualcar world:=test_lot spine:=true watch_screens:=dev_window,hw_panel
 pixi run dev-window --live      # and pixi run hw-panel: the car arms once both beat
 ```
 
@@ -273,7 +273,7 @@ The car's top speed is 1 m/s (walking pace, `ego.yaml` and `nav2.yaml`), for its
 real drives. In Ravensim, raise it for ego and the follower together:
 
 ```bash
-pixi run sim world:=test_lot sim_speed:=3     # m/s, up to 5
+pixi run virtualcar world:=test_lot sim_speed:=3     # m/s, up to 5
 ```
 
 | | |
@@ -285,7 +285,7 @@ pixi run sim world:=test_lot sim_speed:=3     # m/s, up to 5
 ### Everything in one command: `hud:=true`
 
 ```bash
-pixi run sim world:=test_lot sim_speed:=3 hud:=true
+pixi run virtualcar world:=test_lot sim_speed:=3 hud:=true
 ```
 
 Ravensim, the nav screen, navigation and the HUD window together. Give goals on the nav screen's map.
@@ -334,7 +334,7 @@ point's speed is the car's own, along the line of sight.
 The car has a Velodyne VLP-16 on its roof, read by the stock `velodyne` driver (on by
 default on the car; untested with the real lidar). Ravensim has a generic 16-beam one in
 its place. **It's on by default (15 Oct)** in the road and test_lot worlds:
-`pixi run sim world:=road` or `world:=test_lot`.
+`pixi run virtualcar world:=road` or `world:=test_lot`.
 
 | | |
 |---|---|
@@ -382,9 +382,9 @@ The rings are where each beam meets the flat ground (a picture from Gazebo, 15 O
 | `start_y`, `start_yaw` | `0.0` | m and rad: start the car this far left of the centre, and turned this far left. The EKFs still start at the origin, facing east |
 
 ```bash
-pixi run -e ml sim world:=road perception:=true              # then a goal past the sign
-pixi run sim world:=road obstacle:=true                      # the radar stops the car for the box
-pixi run sim world:=road lane:=true nav:=false start_y:=0.3  # lane keeping alone
+pixi run -e ml virtualcar world:=road perception:=true              # then a goal past the sign
+pixi run virtualcar world:=road obstacle:=true                      # the radar stops the car for the box
+pixi run virtualcar world:=road lane:=true nav:=false start_y:=0.3  # lane keeping alone
 ```
 
 - Every node runs on Ravensim's clock.
@@ -435,7 +435,7 @@ car stops, **safely and loudly**.
 ### Make one fail
 
 ```bash
-pixi run sim world:=road faults:=true     # faults:=true only for the camera
+pixi run virtualcar world:=road faults:=true     # faults:=true only for the camera
 pixi run sim-fault gps stop               # the GPS goes quiet
 pixi run sim-fault gps ok                 # mended
 pixi run sim-fault clear                  # after a GPS jump or a lost HUD: a person says all is right

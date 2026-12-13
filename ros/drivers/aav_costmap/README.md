@@ -26,7 +26,7 @@ local_chunks:=true -> the local one stamps its window from the 3 x 3 chunks roun
 | `crates/costmap-node` | the ROS node, binary `costmap` (rclrs): messages in and out only |
 
 ```sh
-pixi run sim costmap:=own tracker:=mppi_lag
+pixi run virtualcar costmap:=own tracker:=mppi_lag
 pixi run sim-check --costmap own --tracker mppi_lag --lidar-obstacle --plan-around
 ```
 

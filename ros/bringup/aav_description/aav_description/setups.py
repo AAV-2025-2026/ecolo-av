@@ -5,8 +5,7 @@ No ROS. docs/wrap-up.md section 3: "sim.launch.py's switches become a short list
 set-ups (as stacks.yaml does for algorithms)". stacks.yaml names the algorithms; a set-up
 names the world around them.
 
-    pixi run virtualcar             = sim.launch.py setup:=car (the virtual car; pixi run
-                                      sim is its old name)
+    pixi run virtualcar             = sim.launch.py setup:=car (the virtual car)
     pixi run virtualcar world:=road the car's set-up, in the road world: yours wins
     ros2 launch aav_bringup sim.launch.py      no set-up: each switch's own default
 
@@ -36,7 +35,7 @@ from aav_description.vehicle import DEFAULT_DETECTOR_IMPL
 
 NONE = ''        # setup:= empty: no set-up, each switch's own default
 CHOSEN = ''      # a set-up switch's declared default: "the set-up's choice"
-CAR = 'car'      # what pixi run sim passes (Ben, 25 Nov: "pixi run sim" is the virtual car)
+CAR = 'car'      # what pixi run virtualcar passes (Ben, 25 Nov: it is the virtual car)
 
 # What each switch is with no set-up and nothing given by hand.
 FALLBACK = {'world': 'empty', 'esp32': 'false', 'perception': 'false',

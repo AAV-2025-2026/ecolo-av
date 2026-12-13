@@ -125,7 +125,7 @@ PyTorch (.pth) ──export──► ONNX (.onnx) ──► ONNX Runtime ──�
 | 1. the model | `pixi run get models` (gets `models/rf-detr-nano.pth`) |
 | 2. export | `pixi run -e ml python3 tools/export_model.py --format onnx` |
 | 3. check it | `pixi run -e ml python3 tools/onnx_check.py --time 30` |
-| 4. run it | `pixi run -e ml sim world:=road perception:=true detector_impl:=rust` |
+| 4. run it | `pixi run -e ml virtualcar world:=road perception:=true detector_impl:=rust` |
 
 The ONNX file:
 

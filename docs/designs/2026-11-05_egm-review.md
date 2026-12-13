@@ -213,7 +213,7 @@ this is the reviewer's word so far. It ran after the 5 Nov corrections to CAR an
 - KNOW:32 says "five timeouts and a guess", but the table has five items with the guess.
 - "Six" means different sets (same as stage 5's nit).
 - TODO numbers 28, 63, 73 and 78 each appear twice.
-- WIN: D-numbers out of order; "Step B" clashes with the Order; `pixi run sim` not addressed.
+- WIN: D-numbers out of order; "Step B" clashes with the Order; `pixi run virtualcar` not addressed.
 - Small wording: "today" on a page edited on two days; "throttle" where the filter trims a speed command.
 
 ## Stage 7: design

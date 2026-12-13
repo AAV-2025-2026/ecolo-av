@@ -75,14 +75,14 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 
 | To | Run |
 |---|---|
-| See it | `pixi run sim planner:=own`, then send a goal |
+| See it | `pixi run virtualcar planner:=own`, then send a goal |
 | Score it against our Hybrid-A* | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |
 | On our costmap too | add `costmap:=own` (it then plans on `/drivers/nav/costmap/global_raw`) |
 | Test the maths | `cd ros/drivers/aav_planner && cargo test -p lattice-planner` |
 | Time the hand-made maps | `cargo run --release -p lattice-planner --example scenes` |
-| Try the smooth moves (a trial) | `pixi run sim planner:=own lattice_moves:=smooth` ([why](controllers.md#smooth-moves-a-trial-14-nov)) |
+| Try the smooth moves (a trial) | `pixi run virtualcar planner:=own lattice_moves:=smooth` ([why](controllers.md#smooth-moves-a-trial-14-nov)) |
 | Compare the moves offline | `cargo run --release -p lattice-planner --example moves` (the lot tour on `example_lot`) |
-| Run Hybrid-A* instead | `pixi run sim planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid_rs`) |
+| Run Hybrid-A* instead | `pixi run virtualcar planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid_rs`) |
 | Hybrid-A* against the lattice offline | `cargo run --release -p lattice-planner --example hybrid` |
 | ... and in the simulator | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |
 
@@ -384,7 +384,7 @@ go round": Autoware's idea). A challenger beside the lanes layer (`lane_costs:=t
 
 | Try it | Run |
 |---|---|
-| See it | `pixi run sim world:=campus path:=lane` (or `lane_route:=true`; needs `planner:=own`) |
+| See it | `pixi run virtualcar world:=campus path:=lane` (or `lane_route:=true`; needs `planner:=own`) |
 | The legs, no ROS | `cargo run --release -p lattice-planner --example lane -- <lanes.json>` (its header says how to make the file) |
 | Score it | `pixi run measure controllers --stacks own_calm --tours university --runs 2 --reversing --launch behaviour:=true lane_route:=true` |
 | Code | `crates/lattice-planner/src/lane.rs` (no ROS; 6 tests, and `tests/lane.rs` with the real lattice: 6) |
@@ -480,7 +480,7 @@ The smooth join eases the car onto the line instead (the only join since 3 Dec; 
 
 | Try it | Run |
 |---|---|
-| See it | `pixi run sim world:=campus path:=lane` |
+| See it | `pixi run virtualcar world:=campus path:=lane` |
 | Score it | `pixi run measure controllers --tours straight lot university --runs 3 --reversing --launch behaviour:=true lane_route:=true` |
 | Code | `crates/lattice-planner/src/join.rs` (no ROS; 9 tests), `tests/lane.rs` (3 more) |
 

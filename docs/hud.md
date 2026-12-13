@@ -318,14 +318,14 @@ in `aav_safety` `watchdog.py`, with tests. The HUD shows it: **AUTO STOP, HUD LO
 
 The HUD reads topics, so it works next to anything that publishes them. Start the backend,
 then `pixi run hud` in another terminal (the same `ROS_DOMAIN_ID`).
-In Ravensim, one command does both: `pixi run sim world:=test_lot hud:=true`.
+In Ravensim, one command does both: `pixi run virtualcar world:=test_lot hud:=true`.
 
-| HUD panel | Turtle (`pixi run turtle`) | Sim (`pixi run sim world:=road`; Ravensim, Gazebo until 16 Nov) | Bench (`pixi run bench`) | Car |
+| HUD panel | Turtle (`pixi run turtle`) | Sim (`pixi run virtualcar world:=road`; Ravensim, Gazebo until 16 Nov) | Bench (`pixi run bench`) | Car |
 |---|---|---|---|---|
 | Speed, steering, mode, armed | ✅ from the turtle's motion (15 Oct) | ✅ 50 Hz, from the simulated wheels | ✅ | the backend's `/vehicle/status` |
 | GPS panel | NEVER: no GPS | ✅ 3D fix, about 5 Hz | ✅ | the NEO-M9N, 10 Hz on the car |
 | Camera | NEVER: no camera | ✅ road world, about 9 Hz | ✅ the drawn road | the camera Pis |
-| Stop sign | NEVER | with `perception:=true` (`pixi run -e ml sim ...`) | with `--perception` | YOLO |
+| Stop sign | NEVER | with `perception:=true` (`pixi run -e ml virtualcar ...`) | with `--perception` | YOLO |
 | Battery | NEVER | NEVER: not simulated | ✅ | the battery monitor |
 | Orange banner (`/system/source`, 15 Oct) | SIMULATED | SIMULATED | BENCH | none: `spine_bridge` and `legacy_uart_bridge` say REAL |
 
@@ -491,14 +491,14 @@ the same line in its status strip: **DRIVING: keyboard (90)**.
 | Run it | |
 |---|---|
 | `pixi run map --demo --debug-page` | pretend data, a 30 s loop: the navigator, a person on the keyboard, the sensors lock holding the navigator, the navigator again |
-| `pixi run sim map:=true`, then D | live, beside Ravensim |
+| `pixi run virtualcar map:=true`, then D | live, beside Ravensim |
 
 ### Run it
 
 ```bash
 pixi run map --demo                          # pretend data: no ROS, no car
 pixi run build && pixi run map             # the real node (ros2 launch aav_hud map.launch.py)
-pixi run sim world:=test_lot map:=true     # the simulator, our stack and the map window together
+pixi run virtualcar world:=test_lot map:=true     # the simulator, our stack and the map window together
 pixi run map fullscreen:=true monitor:=HDMI-1   # full screen on that monitor
 ```
 
@@ -1232,7 +1232,7 @@ press --> panel-core (cap, hold-to-drive) --> /drivers/buttons/cmd_vel --> twist
 
 ```bash
 pixi run hw-panel --demo                 # a pretend car: no ROS, any laptop
-pixi run sim world:=test_lot           # the simulator (or: pixi run demo --debug) ...
+pixi run virtualcar world:=test_lot           # the simulator (or: pixi run demo --debug) ...
 pixi run hw-panel                      # ... and the panel beside it, localhost-only
 pixi run tools/ros.sh ros2 launch aav_hud hw_panel.launch.py stands:=true   # the car on stands, from a laptop on its network (pixi run hw-panel stays on this computer)
 ```

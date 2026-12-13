@@ -4,7 +4,7 @@ A Ravensim world from a labelled map: the campus twin (TODO 253, phase G).
 
     pixi run twin-world bags/<drive>/map               maps/twins/<drive>/twin.sdf
     pixi run twin-world maps/<area> --out maps/twins/lot [--keep-parked] [--min-share 0.5]
-    pixi run sim world:=maps/twins/lot/twin.sdf        drive in it
+    pixi run virtualcar world:=maps/twins/lot/twin.sdf        drive in it
 
 The map folder's labels.yaml (label-drive's, fixed by a person in map-edit) says what is
 where; its NDT points say how tall. Into the world go, on a flat lot:

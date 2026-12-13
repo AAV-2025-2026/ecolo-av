@@ -3,7 +3,7 @@ sim.launch.py and aav_sim_models's ravensim.launch.py: what each world and argum
 
 Each test runs a launch file's own setup with some arguments, and looks at what it would
 start. Nothing starts: no ROS, no simulator. The defaults must start what sim.launch.py
-always has (`pixi run sim` adds setup:=car); the road and test_lot worlds add the car's
+always has (`pixi run virtualcar` adds setup:=car); the road and test_lot worlds add the car's
 sensors and the parts that read them (test_lot renders them since 15 Oct). The lidar is
 on by default (15 Oct).
 """

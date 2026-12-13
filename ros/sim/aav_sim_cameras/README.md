@@ -79,7 +79,7 @@ paint shapes, a one-way road with no yellow line.
 How they look: [Grass blades](../../../docs/own-simulator.md#grass-blades-29-nov),
 [Christmas](../../../docs/own-simulator.md#christmas-seasonchristmas-29-nov).
 
-`pixi run sim` (ours is the default) starts it with `--ros --pose truth --world <the world>`
+`pixi run virtualcar` (ours is the default) starts it with `--ros --pose truth --world <the world>`
 (`aav_sim_models` `worlds.sim_cameras_command`). With `--ros` it also reads
 `/vehicle/sim/entities` and draws each model placed while running, each under its own
 entity, and `/vehicle/sim/entity_poses`, which moves them (one transform each, no rebuild:

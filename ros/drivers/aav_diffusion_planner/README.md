@@ -68,7 +68,7 @@ pixi run diffusion data --first 800 --maps 400 --uturn 0.6 --out models/diffusio
 pixi run diffusion train --data models/diffusion/data models/diffusion/data_uturn --suffixes 3
 pixi run diffusion export --fp16   # planner_fp16.onnx too, for a GPU (16 samples fixed: Core ML runs it whole)
 pixi run measure diffusion         # the time a plan, against the budget
-pixi run sim world:=test_lot planner:=diffusion
+pixi run virtualcar world:=test_lot planner:=diffusion
 pixi run measure controllers --planners own diffusion --reversing --tours lot \
     --diffusion-record log/diffusion-plans
 pixi run diffusion replay log/diffusion-plans --model <another .onnx>

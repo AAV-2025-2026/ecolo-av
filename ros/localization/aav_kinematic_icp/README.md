@@ -19,8 +19,8 @@ PRBonn, 2025; MIT), rewritten in Rust, no code taken:
 ```
 
 ```sh
-pixi run sim world:=road pose:=kinematic_ekf          # ekf_local takes its twist
-pixi run sim world:=road kiss_icp:=true odom_lidar:=kinematic_icp   # scored only
+pixi run virtualcar world:=road pose:=kinematic_ekf          # ekf_local takes its twist
+pixi run virtualcar world:=road kiss_icp:=true odom_lidar:=kinematic_icp   # scored only
 ```
 
 ## Interface

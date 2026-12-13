@@ -54,7 +54,7 @@ def test_the_extra_screens_are_asked_for_and_everything_with_ros_stays_local():
 
 def test_it_refuses_beside_a_simulator_or_anything_that_is_not_one():
     quiet = {'simulator': False, 'message': 'no simulator heard on this computer (nothing '
-             'on /system/source): start one with pixi run sim'}
+             'on /system/source): start one with pixi run virtualcar'}
     assert dry_run.why_not_start(quiet) is None
     assert 'already running' in dry_run.why_not_start({'simulator': True, 'message': ''})
     real = {'simulator': False, 'message': '/system/source says REAL (legacy_bridge)'}

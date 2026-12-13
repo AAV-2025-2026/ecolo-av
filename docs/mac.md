@@ -163,12 +163,12 @@ Foxglove and Lichtblick did this until 28 Nov
 
 ## Ravensim on a Mac
 
-`pixi run sim` starts Ravensim, our own simulator ([Ravensim](own-simulator.md)). It has
+`pixi run virtualcar` starts Ravensim, our own simulator ([Ravensim](own-simulator.md)). It has
 no window: watch it in the developer window (`pixi run ravensim`). Its cameras draw on the
 Mac's GPU (Metal), at their full rates.
 
 ```bash
-pixi run sim world:=road                          # the simulator (then pixi run ravensim)
+pixi run virtualcar world:=road                          # the simulator (then pixi run ravensim)
 tools/software_gl.sh --force pixi run sim-check   # CI's way: the cameras in software, in lockstep
 ```
 
@@ -207,7 +207,7 @@ on Fast DDS).
 To go back to Fast DDS for one run, every program that talks to it needs the same:
 
 ```bash
-AAV_RMW=fastdds pixi run sim               # this terminal
+AAV_RMW=fastdds pixi run virtualcar               # this terminal
 AAV_RMW=fastdds pixi run tools/ros.sh ros2 topic list   # and every other: AAV_RMW works through tools/ros.sh
 ```
 
@@ -273,7 +273,7 @@ Paste these into Claude (or a team chat), and it can usually say what to fix:
 | `pixi run test` on a Mac | [[works]] all green, after the `coreutils` fix above |
 | The turtle, driving it the keyboard's way, the scripted drive, the e-stop | [[works]] on Linux and the Mac. The real keyboard keys [[works]] on a Mac (Nitish, 20 Nov: `pixi run turtle` and `pixi run keyboard --local`; i, u, o and `,` drive, and it stops when the key is let go) |
 | Gazebo without its window, and a Nav2 goal (until 16 Nov; Ravensim since, [[works]]) | [[works]] on the Mac, without `GZ_IP` |
-| Gazebo's window on a Mac (until 16 Nov) | [[works]] 10 Oct: `pixi run sim` opened it; the car drives in it (pictures in [Your first day](first-day.md)) |
+| Gazebo's window on a Mac (until 16 Nov) | [[works]] 10 Oct: `pixi run virtualcar` opened it; the car drives in it (pictures in [Your first day](first-day.md)) |
 | Gazebo's cameras and lidar on a Mac | [[works]] 15 Oct: headless, about 10 Hz each; with YOLO too, `-e ml sim-check --perception` passed 2 of 2 on a quiet Mac, so the lidar is on by default |
 | rqt_graph on a Mac | [[untested]] it opens without errors; nobody has looked at it yet (RViz went 28 Nov) |
 | Recording a drive (`tools/record.sh`) | [[works]] on the Mac, after the `tools/ros.sh` fix above |

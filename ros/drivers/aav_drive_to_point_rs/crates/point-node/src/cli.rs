@@ -145,7 +145,8 @@ fn run(a: &Args) -> Result<u8> {
     };
     if a.sim && kind != Kind::Sim {
         say(&format!(
-            "REFUSED: --sim, but /system/source says {}. Start Gazebo first (pixi run sim ...)",
+            "REFUSED: --sim, but /system/source says {}. Start Ravensim first \
+             (pixi run virtualcar ...)",
             kind.word()
         ));
         return Ok(1);

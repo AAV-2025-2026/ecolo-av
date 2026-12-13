@@ -50,7 +50,7 @@ free_wheel_mass`), not the car's.
 | Left true on the ground | too little throttle, never too much: the car barely moves |
 | `open` | no model to change: ignored |
 
-In Ravensim: `pixi run sim esp32:=true`, the C++ firmware standing in (`aav_sim_models`). The design: `docs/designs/2026-10-27_control-plan.md`, step 1.
+In Ravensim: `pixi run virtualcar esp32:=true`, the C++ firmware standing in (`aav_sim_models`). The design: `docs/designs/2026-10-27_control-plan.md`, step 1.
 
 ### The adaptive brake (`adaptive_brake`, TODO 258)
 

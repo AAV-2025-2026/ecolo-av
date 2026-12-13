@@ -1,7 +1,7 @@
 """
 A pretend car for the tests: ego's model, then Gazebo's actuator model, then a flat plane.
 
-The same chain as `pixi run sim` (ego -> sim_adapter's actuator model -> the car), with
+The same chain as `pixi run virtualcar` (ego -> sim_adapter's actuator model -> the car), with
 no ROS or Gazebo, so a drive to B can be checked end to end in a second.
 """
 

@@ -114,7 +114,7 @@ pixi run carla-car host:=127.0.0.1 osm:=maps/carla/carleton.osm   # Carleton (0.
 | `sync`, `fixed_delta` | true, 0.05 s | CARLA waits for our step, 20 steps a second |
 | `realtime` | true | don't let simulated time outrun the clock |
 | `cameras`, `radar`, `lidar` | true | which sensors to put on the car |
-| `nav`, `teleop` | true, false | as in `pixi run sim` |
+| `nav`, `teleop` | true, false | as in `pixi run virtualcar` |
 
 ### The network rule
 

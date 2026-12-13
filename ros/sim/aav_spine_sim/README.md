@@ -81,7 +81,7 @@ The RC's rules on a laptop, with nothing else running: the gamepad, `rc_pad`,
 `spine_sim car:=model rc:=true` (its speed: `ros2 topic echo /vehicle/bench/truth`).
 Arguments: `mode_start` (high). With no computer,
 give in normal mode leaves the car standing still; manual drives it from the sticks.
-In Ravensim: `pixi run sim spine:=true rc_pad:=true [rc_pad_mode:=low]`.
+In Ravensim: `pixi run virtualcar spine:=true rc_pad:=true [rc_pad_mode:=low]`.
 
 ### Node: `virtual_esp32` (28 Nov; node name `sim_esp32`)
 

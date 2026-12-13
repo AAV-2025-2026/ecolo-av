@@ -151,7 +151,7 @@ slow camera frame then can't delay a brake command. See [The car, box by box](le
 Yes: a Velodyne VLP-16 on the roof (the 16 Oct audit). We run the stock ROS `velodyne`
 driver for it, no code of our own: `pixi run car orin` starts it on the Jetson, where the
 lidar sends its data ([Perception](perception.md#the-roof-lidar)). Ravensim has a generic
-one too: `pixi run sim world:=road` ([Simulation](simulation.md#the-lidar-the-sim-only)).
+one too: `pixi run virtualcar world:=road` ([Simulation](simulation.md#the-lidar-the-sim-only)).
 
 ### How does the car know where it is?
 
@@ -181,7 +181,7 @@ No. Almost everything runs on one laptop:
 | Run | You get |
 |---|---|
 | `pixi run turtle` | the command path, on a turtle |
-| `pixi run sim` | Ravensim: the car, its IMU, GPS and wheel speed; `world:=road` adds its camera and radar |
+| `pixi run virtualcar` | Ravensim: the car, its IMU, GPS and wheel speed; `world:=road` adds its camera and radar |
 | `pixi run bench` | the car's real software, with pretend boards |
 
 ### Can I use a Mac?

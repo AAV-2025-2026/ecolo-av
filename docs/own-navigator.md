@@ -74,7 +74,7 @@ The other parts around it are ours too: `aav_costmap` (and its map server),
 
 | To | Run |
 |---|---|
-| See it | `pixi run sim` (it reverses; `reversing:=false` for forward only) |
+| See it | `pixi run virtualcar` (it reverses; `reversing:=false` for forward only) |
 | Score it | `pixi run measure controllers --stacks own --tours lot obstacle --runs 3` |
 | The campus route | `pixi run measure controllers --stacks own --tours fieldhouse --speed 2.5` |
 | The graph and a goal | `pixi run sim-check` |

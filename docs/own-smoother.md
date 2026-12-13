@@ -64,7 +64,7 @@ lifecycle node.
 
 | What | Command |
 |---|---|
-| See it | `pixi run sim` |
+| See it | `pixi run virtualcar` |
 | Score it | `pixi run measure controllers --stacks own --tours lot --runs 3` |
 | Its tests | `cd ros/drivers/aav_smoother && cargo test -p car-smoother` |
 

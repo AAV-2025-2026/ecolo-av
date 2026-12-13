@@ -506,7 +506,7 @@ The same runs, `smooth` against today:
 | Where | Default (unchanged) | To try `smooth` |
 |---|---|---|
 | spine-core (`SpeedLoopConfig`) | `default()`: kp 0.3, ki 0.1, b 1, bounds only | `SpeedLoopConfig::smooth()`, or `SpeedLoopProfile::Smooth.config()`, in the board's `SpineConfig` |
-| the simulator's actuator model | `speed_loop:=default` | `pixi run sim speed_loop:=smooth` |
+| the simulator's actuator model | `speed_loop:=default` | `pixi run virtualcar speed_loop:=smooth` |
 | the spine in the simulator, the bench | `speed_loop:=default` (spine_sim) | `... spine:=true speed_loop:=smooth`, `pixi run bench speed_loop:=smooth` |
 | sim-check | today's | `pixi run sim-check --speed-steps --speed-loop smooth` |
 

@@ -75,9 +75,9 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | frame (CAN) | one CAN message: an ID and up to 8 bytes | 0x100 `DRIVE_CMD` |
 | frame (TF) | a coordinate system, like `map` or `base_link` | TF |
 | Gazebo | a 3D physics simulator. Ours until 8 Nov, removed 16 Nov: [Gazebo, as it was](history/gazebo-as-it-was.md) | - |
-| Ravensim | Ravensim, in Rust: the world, the car, its sensors and cameras | `pixi run sim` |
+| Ravensim | Ravensim, in Rust: the world, the car, its sensors and cameras | `pixi run virtualcar` |
 | RavenTiles | a big map cut into 64 m chunks, so only those round the car are loaded | `pixi run campus` |
-| camera lockstep | with no GPU, Ravensim's clock waits for each camera's picture | `tools/software_gl.sh pixi run sim` |
+| camera lockstep | with no GPU, Ravensim's clock waits for each camera's picture | `tools/software_gl.sh pixi run virtualcar` |
 | GNSS | Global Navigation Satellite System: GPS and its cousins | the roof antenna |
 | GPS | satellite position: latitude and longitude | `/sensors/gps/fix` |
 | Hall sensor | a sensor that notices metal or a magnet passing | the front brake rotors (KEFC) |

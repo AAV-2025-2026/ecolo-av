@@ -9,7 +9,7 @@ row dated October hasn't been run again unless it says so. The newest work is in
 |---|---|
 | "Works" | it ran under ROS 2 Jazzy through Pixi: on oirp-spss (Linux), and since 10 October on Ben's Mac too |
 | "On the bench" | [Bench mode](bench.md): the car's own software, with stand-ins for the hardware |
-| "In Ravensim" | `pixi run sim`, the default since 8 Nov ([Ravensim](own-simulator.md)) |
+| "In Ravensim" | `pixi run virtualcar`, the default since 8 Nov ([Ravensim](own-simulator.md)) |
 | "In Gazebo" | every `sim` run before 8 Nov, and `simulator:=gazebo` until it was removed on 16 Nov ([Gazebo, as it was](history/gazebo-as-it-was.md)) |
 | "Untested" | the code and its config exist, but it hasn't run yet |
 
@@ -64,7 +64,7 @@ car, in what order: [Rolling out](history/rollout.md).
 | The lidar in navigation, on the car | the stock velodyne driver, on in `orin.yaml` and `all.yaml` (20 Oct) | [[works]] against a pretend VLP-16 (`tools/fake_vlp16.py`), 10 Hz. The roof lidar can't see a 1 m box inside the stop zone: the radar's job ([Perception](perception.md)). [[untested]] with the real lidar |
 | Sensor watchdog (15 Oct) | `aav_safety` `sensor_watchdog`: a twist_mux lock, the HUD's banner | [[works]] in Gazebo: the faults on purpose (`pixi run sim-fault`, `sim-check --faults`) stop navigation and say why, 14 now with the HUD's heartbeat (23 Oct: a frozen or dead HUD stops Nav2 on the car, `watch_hud`; [HUD](hud.md#the-heartbeat)), frozen wheels (cross-checked with the IMU and GPS) and the watchdog's own death (a fail-safe lock) too. Frozen wheels: 25 of 25 since 24 Oct (MPPI had hidden them; the GPS check now fits 10 s: [frozen wheels and MPPI](simulation.md#frozen-wheels-and-mppi)). On the bench, `bench-check` passes with it, and it flagged a 2.5 s stall of the whole Mac there, then let go. [[untested]] on the car ([Simulation](simulation.md#sensor-failures-on-purpose)) |
 | Real car | `aav_spine` | [[works]] on the bench, against `spine_sim`: arming, driving, both e-stops |
-| The spine in the loop, in Gazebo (15 Oct) | `pixi run sim spine:=true`: `spine_bridge` → CAN topics → `spine_sim` (`car:=ravensim`, was `gazebo`; the spine's logic) → the actuator model | [[works]] on the Mac: `pixi run sim-check --spine` passes (graph, drive, EKF, a Nav2 goal; commands lost: full brake 195-209 ms and latched; both e-stops: brake within 12 ms, latched; disarmed: no motion). [[untested]] on Linux ([Simulation](simulation.md#the-spine-in-the-loop-spinetrue)) |
+| The spine in the loop, in Gazebo (15 Oct) | `pixi run virtualcar spine:=true`: `spine_bridge` → CAN topics → `spine_sim` (`car:=ravensim`, was `gazebo`; the spine's logic) → the actuator model | [[works]] on the Mac: `pixi run sim-check --spine` passes (graph, drive, EKF, a Nav2 goal; commands lost: full brake 195-209 ms and latched; both e-stops: brake within 12 ms, latched; disarmed: no motion). [[untested]] on Linux ([Simulation](simulation.md#the-spine-in-the-loop-spinetrue)) |
 | Today's car | `aav_legacy` | [[untested]] on the car |
 | Spine firmware logic | `firmware/spine/crates/spine-core` | [[works]] 143 tests (counted 13 Nov; 84 on 25 Oct), on the bench, and in Gazebo (`spine:=true`). Since 27 Oct with Arsh's state machine, boot self-test and hardware test mode; since 7 Nov his stop rules (T3.6) |
 | Wheel node logic (15 Oct) | `firmware/spine/crates/wheel-core` | [[untested]] 9 tests; no board uses it: the hardware lead's Arduino sends WHEEL_SPEED (23 Oct, [Rust firmware](rust-firmware.md)) |

@@ -7,7 +7,7 @@ Not ours, and not in git. Only this README and the lists are committed.
 |---|---|---|---|
 | `ros2-src.repos` | `vendor/ros2-src/` | ROS 2 Jazzy's own source (`core/`), and the stock packages we use (`ecosystem/`): Nav2, robot_localization, ros_gz, twist_mux and more | about 550 MB |
 | `ros2-rust.repos` | `vendor/ros2-rust/` | rclrs (ROS in Rust), its examples, and its build tools | about 13 MB |
-| `gazebo.repos` | `vendor/gazebo/` | Gazebo Harmonic, the simulator `pixi run sim` ran until 16 Nov (Ravensim since), kept to read: 18 libraries at the releases `pixi.lock` installs, plus `ros_gz` and the DART physics engine | about 745 MB |
+| `gazebo.repos` | `vendor/gazebo/` | Gazebo Harmonic, the simulator `pixi run virtualcar` ran until 16 Nov (Ravensim since), kept to read: 18 libraries at the releases `pixi.lock` installs, plus `ros_gz` and the DART physics engine | about 745 MB |
 
 PlatformIO keeps its downloads here too, in `vendor/platformio/` (about 1.5 GB): the
 compilers and framework for today's C++ boards. `pixi run -e firmware legacy-esp32`

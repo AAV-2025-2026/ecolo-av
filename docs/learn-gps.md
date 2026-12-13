@@ -230,7 +230,7 @@ source helps too: since 25 Oct the receiver's own velocity gives one while the c
 
 ## 7. GPS in the simulator and on the bench
 
-| | Ravensim (`pixi run sim`) | Bench (`pixi run bench`) | The car |
+| | Ravensim (`pixi run virtualcar`) | Bench (`pixi run bench`) | The car |
 |---|---|---|---|
 | Made by | Ravensim's GPS on `gps_link` (Gazebo's numbers) | `mock_gps` | `ublox_gps` |
 | Path | `/vehicle/sim/navsat` → `sim_gps` → `/sensors/gps/fix` | straight to `/sensors/gps/fix` | straight to `/sensors/gps/fix` |
@@ -256,7 +256,7 @@ the real receiver, once we have logs from it (Q18).
 
 | You want to | Run |
 |---|---|
-| A GPS in Ravensim | `pixi run sim` |
+| A GPS in Ravensim | `pixi run virtualcar` |
 | How often fixes come (expect 5 Hz) | `pixi run tools/ros.sh ros2 topic hz /sensors/gps/fix` |
 | One fix, every field | `pixi run tools/ros.sh ros2 topic echo --once /sensors/gps/fix` |
 | The same fix after `navsat_transform`, in metres | `pixi run tools/ros.sh ros2 topic echo --once /localization/gps/odom` |

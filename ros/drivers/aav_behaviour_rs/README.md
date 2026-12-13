@@ -78,7 +78,7 @@ The cap is `v_cap(left)` (`aav_description` `stop_law.py`), the lowest that bind
 0.0 (no limit) or between the floor (0.3 m/s) and the top speed, never in between.
 
 ```sh
-pixi run sim world:=road perception:=true behaviour:=true
+pixi run virtualcar world:=road perception:=true behaviour:=true
 ros2 topic echo /drivers/nav/behaviour/state
 ```
 
@@ -224,5 +224,5 @@ pixi run build && colcon test --packages-select aav_behaviour_rs && colcon test-
 | `tests/vectors.rs` | the Python's answers (above); `-- --nocapture` prints each largest difference |
 | `test/test_behaviour_rs_node.py` | the process: a goal along a plan (DRIVE, the road ahead on the road world's lane, its kerb), a thing ahead (APPROACH, the cap, the road's end at its stop), the stop zone's lock (WAIT at the floor), a clean Ctrl-C |
 
-In the simulator: `pixi run sim world:=road behaviour:=true behaviour_impl:=rust`. Not yet
+In the simulator: `pixi run virtualcar world:=road behaviour:=true behaviour_impl:=rust`. Not yet
 run on the car.

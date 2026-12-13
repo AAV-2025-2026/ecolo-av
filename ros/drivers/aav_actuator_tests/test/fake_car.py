@@ -1,7 +1,7 @@
 """
 A pretend car for the tests: ego's model, then Gazebo's actuator model, then a flat plane.
 
-The same chain as `pixi run sim`, without ROS or Gazebo, so the tests can check that the
+The same chain as `pixi run virtualcar`, without ROS or Gazebo, so the tests can check that the
 analysis gets vehicle.yaml's numbers back out of what the car did.
 """
 

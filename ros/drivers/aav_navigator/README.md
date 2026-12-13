@@ -20,7 +20,7 @@ goal (the developer window, the map window, street_router, language_drive, the t
 | `crates/navigator-node` | the ROS node, binary `navigator` (rclrs): messages in and out only |
 
 ```sh
-pixi run sim
+pixi run virtualcar
 pixi run measure controllers --stacks own own_calm --tours lot obstacle --runs 3
 ```
 

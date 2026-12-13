@@ -21,7 +21,7 @@ The sensor mux and the output mux: where the data comes from, and where the comm
                     interlock). Empty, the default: none, so the gate stays at WAIT
 
 Every profile launch file includes this with its own target (turtle, sim, bench, car,
-carla), so `pixi run sim` and the rest start both muxes as before.
+carla), so `pixi run virtualcar` and the rest start both muxes as before.
 """
 
 from aav_description import vehicle

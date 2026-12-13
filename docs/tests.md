@@ -21,7 +21,7 @@ in the order to run them. Each one says what it proves, how to run it, and when 
 
 Nothing real moves. Run these on any laptop.
 
-Since 8 Nov `pixi run sim` and `pixi run sim-check` run **Ravensim** by default
+Since 8 Nov `pixi run virtualcar` and `pixi run sim-check` run **Ravensim** by default
 ([its page](own-simulator.md)); with no GPU, put `tools/software_gl.sh` in front (the cameras in lockstep),
 and on a computer with no GPU. The results dated before 8 Nov below were in Gazebo. The
 0.3 checks (`sim-check --stop-point`, `--behaviour`, `--loaded-stop`, `measure lane`) have

@@ -528,7 +528,7 @@ From the lidar's points to cubes, the costmap and NDT, step by step:
 
 | You want to see | Run |
 |---|---|
-| Start Ravensim, with both EKFs | `pixi run sim` |
+| Start Ravensim, with both EKFs | `pixi run virtualcar` |
 | The frame tree, and who publishes each link | `pixi run tools/ros.sh ros2 run rqt_tf_tree rqt_tf_tree` |
 | The car on the map, live | `pixi run tools/ros.sh ros2 run tf2_ros tf2_echo map base_link` |
 | The GPS correction alone | `pixi run tools/ros.sh ros2 run tf2_ros tf2_echo map odom` |

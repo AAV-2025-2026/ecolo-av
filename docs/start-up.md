@@ -102,7 +102,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 |---|---|---|
 | 1 | Join the car's WiFi | |
 | 2 | `pixi run doctor` | checks the domain ID, discovery and firewall, and says what to fix |
-| 3 | Make sure `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` | `pixi run sim` and friends use LOCALHOST on purpose, so a laptop's simulator never meets the car |
+| 3 | Make sure `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` | `pixi run virtualcar` and friends use LOCALHOST on purpose, so a laptop's simulator never meets the car |
 | 4 | Watch: the Orin's web page (port 8780), `pixi run screens --car` | |
 
 ### What stops it
@@ -122,7 +122,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 | 1. Unit tests | `tools/test.sh` (`pixi run test` adds the ROS tests) | no ROS | maths, CAN frames, firmware logic |
 | 2. Turtle | `pixi run turtle` | a 2D turtle as the car | drivers, mux, ego, scripted drive |
 | 3. Bench | `pixi run bench`, `pixi run bench-check` | pretend sensors, the real CAN frames, the spine's own logic | the car's software path, e-stops, navigation, stop sign |
-| 4. Simulator | `pixi run sim world:=road` (or `world:=test_lot`), every sensor on: Ravensim, our own simulator | a 3D world, every sensor | localization, navigation, perception, A to B |
+| 4. Simulator | `pixi run virtualcar world:=road` (or `world:=test_lot`), every sensor on: Ravensim, our own simulator | a 3D world, every sensor | localization, navigation, perception, A to B |
 | 5. Replay | `ros2 bag play` | a recorded drive | tuning the EKFs against real data |
 | 6. CARLA | adapter ready, untested | photoreal towns, Carleton's streets | needs the NVIDIA computer (Q31; docs/carla.md) |
 | 7. Car on stands | `pixi run car orin` + `motor_pi` | the real boards, wheels in the air | signs, limits, the drive path |
@@ -132,7 +132,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 
 | I want to | Start at |
 |---|---|
-| see the whole thing move | `pixi run sim world:=road`, then `pixi run keyboard --sim` |
+| see the whole thing move | `pixi run virtualcar world:=road`, then `pixi run keyboard --sim` |
 | check that a change broke nothing | `pixi run test`, then `pixi run bench-check` |
 | try a new driver | the turtle |
 | try perception | `pixi run -e ml sim-check --perception` |

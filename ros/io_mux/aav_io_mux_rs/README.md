@@ -130,4 +130,4 @@ pixi run build && colcon test --packages-select aav_io_mux_rs && colcon test-res
 | `test/test_io_mux_rs_nodes.py` | the two processes, target car: OPEN, commands and a +1 heartbeat; a SIM announcement: STOP, nothing goes on, clear refused; it goes: still STOP, cleared, OPEN; a clean Ctrl-C |
 | `aav_io_mux`'s `test_real_backend_guard.py`, `aav_legacy`'s `test_heartbeat_chain.py` | these muxes with the real backends: `spine_bridge` and `legacy_uart_bridge`, each in Rust and in Python |
 
-In the simulator: `pixi run sim` (the default). Not yet run on the car.
+In the simulator: `pixi run virtualcar` (the default). Not yet run on the car.

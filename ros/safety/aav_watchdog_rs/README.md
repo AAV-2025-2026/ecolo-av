@@ -122,4 +122,4 @@ pixi run build && colcon test --packages-select aav_watchdog_rs && colcon test-r
 | `tests/vectors.rs` | the Python's answers, tick by tick (above) |
 | `test/test_watchdog_rs_node.py` | the process: a GPS input steady (OK), silent (STALE, locked), back (OK), a 111 m jump (JUMP, locked, still locked when steady), the clear service (OK), a clean Ctrl-C |
 
-In the simulator: `pixi run sim watchdog_impl:=rust`. Not yet run on the car.
+In the simulator: `pixi run virtualcar watchdog_impl:=rust`. Not yet run on the car.

@@ -122,7 +122,7 @@ From [weak points, 30 Nov](docs/history/weak-points-2026-11-30.md#what-to-fix-ne
 | 306 | Ravensim: the car stays stuck after a hit, even in reverse (`sim-core` `step`) | ⬜ |
 | 307 | Both EKFs' diagnostics say ERROR "No events recorded" while they publish | ⬜ |
 | 274 | Ravensim's cameras have no noise, so the watchdog says FROZEN on jacks | ⬜ |
-| 287 | `pixi run sim` sometimes takes ~240 s to start: time a cold start | ⬜ |
+| 287 | `pixi run virtualcar` sometimes takes ~240 s to start: time a cold start | ⬜ |
 | 268 | `sim-check --ghost` FAILs with the default `mppi_lag` (the gap reads `nan`) | ⬜ |
 
 ## 2. The ladder and the virtual car

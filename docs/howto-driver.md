@@ -158,7 +158,7 @@ pixi run graph                                             # terminal 3
 - `pixi run estop` stops everything, and `pixi run clear estop` lets it go again.
 
 Then `pixi run check turtle` should still say `0 failed`, and Ravensim is the next rung:
-`pixi run sim`.
+`pixi run virtualcar`.
 
 ## 5. Before you commit
 

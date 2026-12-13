@@ -202,7 +202,7 @@ Ben, 30 Oct: "this is a car not a needle. We need to quickly know something is i
 | Size | 3 kB | about 10 kB, and 20 kB of road |
 
 The costmap's `lidar_layer` and the stop zone read the cubes instead of the scan. It's
-off unless asked for (`pixi run sim world:=test_lot voxels:=true`); `stack:=ours` runs the cubes for the things and the kerbs. The numbers:
+off unless asked for (`pixi run virtualcar world:=test_lot voxels:=true`); `stack:=ours` runs the cubes for the things and the kerbs. The numbers:
 [Trials](history/trials-log.md#voxels-30-oct-the-lidar-as-cubes). The design:
 `docs/designs/2026-10-30_voxels.md`.
 

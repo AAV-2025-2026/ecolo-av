@@ -4,7 +4,7 @@ Carleton's campus for Ravensim, our costmap and NDT, from OpenStreetMap.
 
     pixi run campus              download the map if it's missing, then build maps/campus/
     pixi run campus --osm FILE   build from another .osm (tools/get_carla_osm.sh makes one)
-    pixi run sim world:=campus   drive on it
+    pixi run virtualcar world:=campus   drive on it
     pixi run campus --to-orin [HOST]   copy the world to the Orin's ~/aav/maps/campus/
                                  (the stands model, aav_stands; the car's lane map,
                                  car.launch.py lane_map:=; builds it first if missing)

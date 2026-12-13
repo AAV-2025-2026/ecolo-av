@@ -76,7 +76,7 @@ def parse(argv):
         description='The world view, the HUD and the map window, for whichever car runs.')
     which = parser.add_mutually_exclusive_group()
     which.add_argument('--sim', action='store_true',
-                       help='the virtual car: Ravensim on this computer (pixi run sim)')
+                       help='the virtual car: Ravensim on this computer (pixi run virtualcar)')
     which.add_argument('--car', action='store_true',
                        help='the real car, on this network: listen only')
     parser.add_argument('--only', choices=WINDOWS, action='append', default=[],
@@ -142,7 +142,7 @@ def which_car(here, network):
     if network and network.get('simulator'):
         return None, ('a simulator on another computer: its screens belong there. Or say '
                       '--car to watch it from here')
-    return None, ('nothing announces on /system/source: start pixi run sim (or pixi run '
+    return None, ('nothing announces on /system/source: start pixi run virtualcar (or pixi run '
                   'car <computer>), or say --sim or --car')
 
 

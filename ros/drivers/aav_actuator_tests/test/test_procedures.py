@@ -1,7 +1,7 @@
 """
 The tests' steps, and the whole chain on a pretend car.
 
-fake_car runs ego's model and Gazebo's actuator model (the same code `pixi run sim` uses),
+fake_car runs ego's model and Gazebo's actuator model (the same code `pixi run virtualcar` uses),
 so these check that each test gets vehicle.yaml's actuator numbers back out.
 """
 

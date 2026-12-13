@@ -165,7 +165,7 @@ cd ros/perception/aav_voxels_rs && cargo run --release -p voxels --example timin
 VOXELS_VECTORS=/tmp/cloud.txt cargo test -p voxels     # and the same answers on it
 ```
 
-In the simulator: `pixi run sim world:=road voxels:=true voxels_impl:=rust`. Run on
+In the simulator: `pixi run virtualcar world:=road voxels:=true voxels_impl:=rust`. Run on
 15 Nov (headless, our simulator): the node started from the launch file's parameters,
 published cubes and ground at 10 Hz, the road fitted, no clouds dropped, and it exited
 cleanly on Ctrl-C. Not yet run on the car.

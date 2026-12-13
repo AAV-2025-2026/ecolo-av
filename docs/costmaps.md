@@ -220,7 +220,7 @@ Python and PyYAML, not ROS.
     ```
 
    It says `wrote example_lot.pgm/.yaml: 320 x 240 px, 80 x 60 m`.
-3. Start the simulator with the test lot: `pixi run sim world:=test_lot`.
+3. Start the simulator with the test lot: `pixi run virtualcar world:=test_lot`.
 4. In the developer window (`pixi run dev-window --live`), click a goal at about (30, 0): 30 m straight ahead, past the box.
 
 **You should see** the planned path bend around your box. In the test on 10 October it

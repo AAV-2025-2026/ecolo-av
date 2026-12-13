@@ -70,7 +70,7 @@ without its own window.
 | Compiling Gazebo's renderer into our program | C++ API, breaks "no C++ of our own" |
 | Free look through Gazebo's world, first version | later, only if the fixed view is too limiting |
 | Our own drawing of the world, first version | the picture already shows it; the reader moves out |
-| Changing `pixi run sim` | it keeps Gazebo's window and RViz, for anyone who wants them |
+| Changing `pixi run virtualcar` | it keeps Gazebo's window and RViz, for anyone who wants them |
 
 ## Can we merge Gazebo, Nav2 and the cubes?
 
@@ -229,7 +229,7 @@ broken:
 | `demo --rviz` | adds RViz (`drive.rviz`) |
 | `demo --gazebo` | Gazebo's own window too (`gui:=true`) |
 | `demo --fullscreen` | the window full screen; the car's screens too, if open |
-| `pixi run sim`, `pixi run debug-hud` | as today |
+| `pixi run virtualcar`, `pixi run debug-hud` | as today |
 
 `--debug` stays because `pick.py`, its tests and many docs use it.
 

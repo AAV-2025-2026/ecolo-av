@@ -97,7 +97,8 @@ def decide(kind: Kind, sim: bool, stands: bool, stage: int,
                                'nothing to drive')
     if sim and kind is not Kind.SIM:
         return Decision(False, f'--sim, but /system/source says {kind.value}. '
-                               'Start Ravensim first (pixi run sim ...), on this ROS domain')
+                               'Start Ravensim first (pixi run virtualcar ...), on this '
+                               'ROS domain')
     if not sim and kind is Kind.SIM:
         return Decision(False, 'Ravensim announces SIM on /system/source: add --sim '
                                '(simulated time, this computer only)')

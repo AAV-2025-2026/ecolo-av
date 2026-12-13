@@ -8,7 +8,7 @@ each chunk also holds its lanes, stop lines and objects ([Map tiles](map-tiles.m
 
 ```sh
 pixi run campus                                       # builds maps/campus/ (about 10 s)
-pixi run sim world:=campus screen_cubes:=true ndt:=true gui:=false
+pixi run virtualcar world:=campus screen_cubes:=true ndt:=true gui:=false
 pixi run dev-window --live --ndt-map maps/ndt/campus.pcd   # in a second terminal
 ```
 

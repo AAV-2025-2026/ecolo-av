@@ -198,4 +198,4 @@ pixi run build && colcon test --packages-select aav_ego_rs && colcon test-result
 | `test/test_ego_rs_node.py` | the process: a command drives, the bicycle's steering, the trace and stop point, look_ahead's keys, a stop when the command goes silent, a clean Ctrl-C; no `body` stops it; `--ego-only` |
 | `aav_ego`'s `test_ego_launch.py` | `ego_impl:=rust`: one process, both nodes' parameter files |
 
-In the simulator: `pixi run sim world:=road ego_impl:=rust`. Not yet run on the car.
+In the simulator: `pixi run virtualcar world:=road ego_impl:=rust`. Not yet run on the car.

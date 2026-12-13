@@ -174,7 +174,7 @@ Once: `pixi run build`, then `pixi install -e llm` (Macs with Apple silicon only
 | Terminal 1 | Terminal 2 |
 |---|---|
 | `pixi run turtle` | `pixi run -e llm talk` |
-| `pixi run sim` (Ravensim) | `pixi run -e llm talk` |
+| `pixi run virtualcar` (Ravensim) | `pixi run -e llm talk` |
 | `pixi run bench` | `pixi run -e llm talk` |
 
 Then type, for example:
@@ -217,7 +217,7 @@ instead of the local model: same tools, same limits, same mux priority.
 
 | Step | Do |
 |---|---|
-| 1 | `pixi run sim` (or `turtle`, or `bench`) in one terminal |
+| 1 | `pixi run virtualcar` (or `turtle`, or `bench`) in one terminal |
 | 2 | start `claude` in this folder, in a second terminal. The first time, it asks to trust the project's MCP servers: say yes to `aav-drive` |
 | 3 | type, for example, "drive 5 m forward, then turn left 90 degrees with a 5 m radius" |
 | 4 | Claude Code asks before each tool call: read the call, then allow it |

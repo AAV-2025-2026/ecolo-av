@@ -52,8 +52,8 @@ nodes or plugins that we can test and then replace the main ones if they work").
   └────────────┴───────────┴──────────────────────────────┘
           │
           ▼
-  pixi run sim                  ours: the simulator's default stack
-  pixi run sim stack:=best      every level's champion
+  pixi run virtualcar                  ours: the simulator's default stack
+  pixi run virtualcar stack:=best      every level's champion
 ```
 
 Each area, what runs where, and why the leader leads (from the 1 Dec review:
@@ -95,7 +95,7 @@ One scorecard for every challenger, on the same routes, inside the same stack.
 pixi run measure controllers --trackers mppi_lag mpc_lag_rs --tours lot university --runs 3
 pixi run measure controllers --stacks own --tours lot campus --runs 3
 pixi run measure controllers --ndt-ekf --tours lot --runs 3      # a pose challenger
-pixi run sim world:=campus tracker:=mpc_lag_rs                  # watch one
+pixi run virtualcar world:=campus tracker:=mpc_lag_rs                  # watch one
 ```
 
 `tools/controller_compare.py` runs them; `tools/drive_metrics.py` and
@@ -141,9 +141,9 @@ recording in its `score:`.
 A switch you give by hand **always wins**:
 
 ```sh
-pixi run sim world:=campus                       # all ours
-pixi run sim world:=campus tracker:=mpc_lag_rs   # all ours, but the MPC follows
-pixi run sim stack:=best behaviour:=true         # the champions, with the road ahead
+pixi run virtualcar world:=campus                       # all ours
+pixi run virtualcar world:=campus tracker:=mpc_lag_rs   # all ours, but the MPC follows
+pixi run virtualcar stack:=best behaviour:=true         # the champions, with the road ahead
 ```
 
 The launch prints what it picked, such as
@@ -166,8 +166,8 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
 ```sh
-pixi run sim world:=campus path:=hybrid_rs       # all ours, but our Hybrid-A*
-pixi run sim stack:=best steer:=mppi_lag_calm    # the champions, but the calm MPPI
+pixi run virtualcar world:=campus path:=hybrid_rs       # all ours, but our Hybrid-A*
+pixi run virtualcar stack:=best steer:=mppi_lag_calm    # the champions, but the calm MPPI
 ```
 
 | Who wins | Over |

@@ -195,7 +195,7 @@ street route (lat/lon points) ─► follow_gps_waypoints ─► each to map x, 
 
 | You want to | Run |
 |---|---|
-| Start Ravensim with our stack, then watch it | `pixi run sim`, then `pixi run ravensim` |
+| Start Ravensim with our stack, then watch it | `pixi run virtualcar`, then `pixi run ravensim` |
 | Send a goal by clicking | in the developer window (`pixi run ravensim`): click on its map |
 | Send a goal by command, 8 m ahead | `pixi run tools/ros.sh ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose "{pose: {header: {frame_id: map}, pose: {position: {x: 8.0, y: 0.0}, orientation: {w: 1.0}}}}"` |
 | Send one GPS waypoint (about 8 m east, 11 m north) | `pixi run tools/ros.sh ros2 action send_goal /follow_gps_waypoints nav2_msgs/action/FollowGPSWaypoints "{gps_poses: [{position: {latitude: 45.3861, longitude: -75.6959}, orientation: {w: 1.0}}]}"` |

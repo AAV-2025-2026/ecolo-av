@@ -139,7 +139,7 @@ wherever it is, so the stop doesn't land on B. `approach.py` explains it at the 
 ### Run it
 
 ```bash
-pixi run sim                                               # the simulator, in one terminal
+pixi run virtualcar                                               # the simulator, in one terminal
 pixi run drive-to-point --sim --ahead 20                   # 20 m ahead of the car
 pixi run drive-to-point --sim --ahead 30 --left 10         # ... and 10 m to its left
 pixi run drive-to-point --sim --x 30 --y 5                 # a map point (x east, y north, metres)
@@ -265,8 +265,8 @@ map with `tools/make_map.py` (it already makes `empty` and `example_lot`).
 |---|---|---|---|
 | 1 | Turtle | `pixi run turtle`, then the scripted goal above | the speed profile and the action |
 | 2 | Bench | `pixi run bench`, then the scripted goal; `pixi run bench-check` | the same through the real CAN frames and the spine logic |
-| 3 | Ravensim | `pixi run sim`, then the GPS goal above; `pixi run sim-check --drive-to-point` | GPS, both EKFs, navigation, stopping at B; the point driver's stop |
-| 3b | Ravensim, the whole picture | `pixi run demo`: Ravensim, the nav screen, the HUD and the map window in one go. Give a goal with a click on the developer window's map (`pixi run ravensim`), or the map window: tap the map, then GO; or search, then DRIVE HERE and CONFIRM. With a box in the lane and the screens: `pixi run sim obstacle:=true hud:=true map:=true` | Nav2 planning round things, the screens, a goal set by a person |
+| 3 | Ravensim | `pixi run virtualcar`, then the GPS goal above; `pixi run sim-check --drive-to-point` | GPS, both EKFs, navigation, stopping at B; the point driver's stop |
+| 3b | Ravensim, the whole picture | `pixi run demo`: Ravensim, the nav screen, the HUD and the map window in one go. Give a goal with a click on the developer window's map (`pixi run ravensim`), or the map window: tap the map, then GO; or search, then DRIVE HERE and CONFIRM. With a box in the lane and the screens: `pixi run virtualcar obstacle:=true hud:=true map:=true` | Nav2 planning round things, the screens, a goal set by a person |
 | 4 | Car on stands | `pixi run car orin` + `motor_pi`; the scripted goal at 0.3 m/s | the signs, the speed loop, the e-stops |
 | 5 | Car, empty lot | scripted at 0.5 m/s, 10 m; then `pixi run drive-to-point --lat .. --lon ..` | the real thing, with a safety driver |
 

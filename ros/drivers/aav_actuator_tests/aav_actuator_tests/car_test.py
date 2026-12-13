@@ -218,8 +218,8 @@ def parse(argv: Sequence[str]) -> argparse.Namespace:
                    help='start Ravensim as the stand-in (this computer only) and test it')
     p.add_argument('--attach', action='store_true',
                    help='--sim: use the Ravensim already running on this computer (one '
-                        'you can watch: pixi run dry-run, pixi run sim) instead of starting '
-                        'one; none running: start one, as --sim alone does')
+                        'you can watch: pixi run dry-run, pixi run virtualcar) instead of '
+                        'starting one; none running: start one, as --sim alone does')
     p.add_argument('--only', nargs='+', default=[], metavar='STEP',
                    help=f'only these steps ({", ".join(NAMES)}; or the groups '
                         f'{", ".join(GROUPS)})')

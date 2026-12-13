@@ -206,7 +206,7 @@ until the stand recording (step 0) and an RTK drive, tagged so in the files.
 ### `aav_description.setups` (no ROS): the simulator's named set-ups
 
 A few of `sim.launch.py`'s switches under one name (wrap-up step 5), as `stacks` names
-the algorithms. `pixi run sim` passes `setup:=car`.
+the algorithms. `pixi run virtualcar` passes `setup:=car`.
 
 | Item | What |
 |---|---|

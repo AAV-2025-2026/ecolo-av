@@ -29,7 +29,7 @@ What it adds to Nav2's MPPI:
 | Language | C++ plugin | Rust |
 
 ```sh
-pixi run sim world:=test_lot tracker:=mppi_lag
+pixi run virtualcar world:=test_lot tracker:=mppi_lag
 pixi run measure controllers --trackers mppi_lag --controllers mppi --tours lot
 ```
 

@@ -7,7 +7,7 @@ started beside it. The plan: [the design](designs/2026-11-05_own-simulator.md).
 Every argument, the worlds and `sim-check`: [Simulation](simulation.md).
 
 ```sh
-pixi run sim world:=test_lot               # Ravensim (simulator:=ravensim)
+pixi run virtualcar world:=test_lot               # Ravensim (simulator:=ravensim)
 pixi run sim-check                                     # the road world's checks
 tools/software_gl.sh pixi run sim-check                # no GPU: the cameras in lockstep
 ```
@@ -18,7 +18,7 @@ One command starts Ravensim and the developer window on it (scene and console on
 lidar, map with RavenTiles, keys and algorithms on the right):
 
 ```sh
-pixi run ravensim                    # pixi run sim's world
+pixi run ravensim                    # pixi run virtualcar's world
 pixi run ravensim world:=campus      # Carleton, with its RavenTiles and lanes
 ```
 
@@ -201,7 +201,7 @@ Carleton (45.385 N, 75.696 W).
 | `2026-06-21T17:00Z`, `...T13:00-04:00` | the same moment, with its UTC offset |
 
 ```sh
-pixi run sim world:=campus graphics:=pretty sun_time:=2026-12-21T15:00
+pixi run virtualcar world:=campus graphics:=pretty sun_time:=2026-12-21T15:00
 pixi run sim-cameras --world maps/campus/campus.sdf --graphics pretty --sun-time 2026-06-21T20:45 --save /tmp/pics
 ```
 
@@ -267,7 +267,7 @@ it on to see whether the EKF, NDT and the watchdog cope (Ben, 14 Nov: seeded, of
 default).
 
 ```sh
-pixi run sim wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=7
+pixi run virtualcar wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=7
 pixi run sim-check --with wheel_noise:=0.05 --with wheel_slip:=0.02
 ```
 

@@ -85,7 +85,7 @@ pixi run campus-route --list       # every place it knows
 In the simulator (the car starts in lot P4):
 
 ```bash
-pixi run sim world:=campus gui:=false
+pixi run virtualcar world:=campus gui:=false
 tools/ros.sh --local ros2 launch aav_routes street_router.launch.py \
   router:=campus use_sim_time:=true speed:=2.5
 tools/ros.sh --local ros2 topic pub --once /drivers/nav/route/place std_msgs/msg/String "{data: Fieldhouse}"

@@ -71,7 +71,7 @@ covariance), plus from the launch file the lidar's mount and the car's own box
 ### Launch
 
 `ndt.launch.py [ndt_map:=maps/ndt/test_lot.pcd] [ndt_x:=] [ndt_y:=] [ndt_yaw:=]
-[ndt_from_global:=false] [use_sim_time:=false]`. In Ravensim: `pixi run sim
+[ndt_from_global:=false] [use_sim_time:=false]`. In Ravensim: `pixi run virtualcar
 world:=test_lot ndt:=true`, after `pixi run ndt-map drive` made the map.
 
 ## Invariants

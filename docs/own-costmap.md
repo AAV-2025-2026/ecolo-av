@@ -106,7 +106,7 @@ Ben, 13 Nov: lane lines "it can cross but only if it needs to and to stay on the
 
 | Part | What |
 |---|---|
-| Turn it on | `pixi run sim lane_costs:=true` (needs `costmap:=own`; ours has it). Off by default |
+| Turn it on | `pixi run virtualcar lane_costs:=true` (needs `costmap:=own`; ours has it). Off by default |
 | The map | `lane_map:=`'s `lanes.yaml`, else the world's own (the campus's, the road world's). The test lot has none: nothing drawn |
 | Which lane is right | the newest `/plan`: each road segment it runs along. Until then a two-way road's two lane centres are both 0 |
 | How it adds | **added** to the inflation, up to 252: never a wall. Obstacles and unknown cells stay |
@@ -189,7 +189,7 @@ lane map's roads: one function, `lanes::across`, prices both.
 
 | Part | What |
 |---|---|
-| Turn it on | `pixi run sim lanes:=camera` (`lane_costs:=true lane_source:=camera`; it starts the lane finder). `lanes:=both`: the lane map wins where it has a road, the camera elsewhere |
+| Turn it on | `pixi run virtualcar lanes:=camera` (`lane_costs:=true lane_source:=camera`; it starts the lane finder). `lanes:=both`: the lane map wins where it has a road, the camera elsewhere |
 | The lines | `/perception/lane/geometry`: each line detected at 0.3 confidence or more, placed on the map by the odometry and map -> odom at the picture's stamp; forgotten after 0.5 s |
 | Which side is right | the car's own lane is the one it is in: its left line is the road's centre line. A **yellow right line** says the car is in the oncoming lane: its lane is then right of that line. One white line alone (the edge line): the centre is a lane to its left |
 | The costs | `lanes.rs`'s ramp: 0 at the lane's centre, 80 at its lines, 150 over the centre line, 200 at the kerb and 1 m past it. Added to the inflation, at most 252: **never a wall**. Cars and people stay walls (the obstacle layers) |
@@ -387,7 +387,7 @@ Next: give those the chunks too, then `map_server` can stop on the campus.
 
 | To | Run |
 |---|---|
-| See it | `pixi run sim`, then show `/drivers/nav/costmap/local` |
+| See it | `pixi run virtualcar`, then show `/drivers/nav/costmap/local` |
 | Score it | `pixi run sim-check --legs-only --lidar-obstacle --plan-around` |
 | Test the maths | `cd ros/drivers/aav_costmap && cargo test -p costmap` |
 | Time it | `cargo run --release -p costmap --example timing` |

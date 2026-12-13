@@ -25,9 +25,9 @@ now, then delete"). One switch sets every level at once ([the league](league.md)
 
 | Command | What runs |
 |---|---|
-| `pixi run sim` | ours: our planner, `mppi_lag`, our costmaps and navigator, the behaviour planner (`stack:=ours`) |
-| `pixi run sim stack:=best` | every level's champion |
-| `pixi run sim tracker:=mpc_lag_rs` | ours, but our MPC steers: **a switch you give always wins** |
+| `pixi run virtualcar` | ours: our planner, `mppi_lag`, our costmaps and navigator, the behaviour planner (`stack:=ours`) |
+| `pixi run virtualcar stack:=best` | every level's champion |
+| `pixi run virtualcar tracker:=mpc_lag_rs` | ours, but our MPC steers: **a switch you give always wins** |
 
 Nav2 went on 17 Nov (Ben, 16 Nov: "Now"; [Nav2, as it was](history/nav2-as-it-was.md)):
 `stack:=stock` and Nav2's planners, controllers, costmaps, navigator and smoother went with

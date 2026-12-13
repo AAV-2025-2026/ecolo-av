@@ -42,7 +42,7 @@ What went on 3 Dec (git tag `save/mpc-variants`): the Python MPCs (`aav_track`'s
 | The lot tour with `--reversing` (20 Nov, one run) | 4 of 4 legs; 3.4 m and 4.4 m backwards, a stop at each cusp; off the path 0.16 m mean, 0.65 worst; sway 0.054 m/s²; a tick 0.75 ms |
 
 ```sh
-pixi run sim world:=test_lot tracker:=mpc_lag_rs
+pixi run virtualcar world:=test_lot tracker:=mpc_lag_rs
 pixi run measure controllers --trackers mpc_lag_rs mppi_lag --tours lot --reversing
 ```
 
@@ -258,7 +258,7 @@ A thing is taken where it is now; its speed is not used yet (the design's O2).
 | `barriers.stop_jerk` | 2.0 m/s³ | the stopping law's jerk (ego's) |
 
 ```sh
-pixi run sim world:=test_lot tracker:=mpc_lag_rs ghost:=true
+pixi run virtualcar world:=test_lot tracker:=mpc_lag_rs ghost:=true
 pixi run ghost --local ahead 10
 ```
 

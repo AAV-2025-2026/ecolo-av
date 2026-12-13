@@ -19,9 +19,9 @@ the navigator -> /drivers/nav/planner/compute_path_to_pose
 | `crates/planner-node` | the ROS node, binary `planner` (rclrs): messages in and out only, one thread a plan |
 
 ```sh
-pixi run sim planner:=own
+pixi run virtualcar planner:=own
 pixi run measure controllers --planners own own_hybrid --reversing --tours lot
-pixi run sim planner:=own planner_search:=hybrid                 # Hybrid-A* instead
+pixi run virtualcar planner:=own planner_search:=hybrid                 # Hybrid-A* instead
 ```
 
 ## Interface

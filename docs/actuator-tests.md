@@ -79,7 +79,7 @@ car in the lot.
 ## In Ravensim
 
 ```bash
-pixi run sim world:=empty nav:=false sim_speed:=3              # terminal 1
+pixi run virtualcar world:=empty nav:=false sim_speed:=3              # terminal 1
 pixi run actuator-test speed-up --sim                                      # terminal 2
 ```
 
@@ -94,8 +94,8 @@ Ravensim's car can be put on stands ("on jacks") and taken off, like the real on
 (Ben, 22 Nov; TODO 272).
 
 ```bash
-pixi run sim on_stands:=true        # start it on stands, or:
-pixi run jacks up --sim             # lift it while it runs (next to pixi run sim)
+pixi run virtualcar on_stands:=true        # start it on stands, or:
+pixi run jacks up --sim             # lift it while it runs (next to pixi run virtualcar)
 pixi run jacks status --sim         # on stands, or on the ground?
 pixi run jacks down --sim           # lower it
 ```
@@ -407,7 +407,7 @@ One run before the car goes on the ground (Ben, 29 Oct; the design:
 `docs/designs/2026-10-29_preflight.md`). It drives and checks every sensor at once.
 
 ```bash
-pixi run actuator-test preflight --stands --sim                          # Ravensim (pixi run sim first)
+pixi run actuator-test preflight --stands --sim                          # Ravensim (pixi run virtualcar first)
 pixi run actuator-test preflight --stands --sim --on-jacks               # Ravensim on stands (pixi run jacks up --sim first)
 pixi run actuator-test preflight --stands --bench                        # bench mode (pixi run bench first)
 pixi run actuator-test preflight --stands --no-drive --skip steering     # the car today: the sensors only

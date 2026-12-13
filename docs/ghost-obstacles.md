@@ -4,7 +4,7 @@ A ghost is a person (or a post) that only navigation can see. Use it to test sto
 real car, with nothing real to hit. plan.md item S4, built 16 Oct.
 
 !!! note "The short version"
-    - Start with `ghost:=true`: `pixi run sim ghost:=true`, or `pixi run car <machine>
+    - Start with `ghost:=true`: `pixi run virtualcar ghost:=true`, or `pixi run car <machine>
       ghost:=true` on the computer that runs navigation. Off by default.
     - Place it: `pixi run ghost ahead 10` (10 m past the front bumper). Take it away:
       `pixi run ghost off`. In Ravensim, add `--local`: `pixi run ghost --local ahead 10`.

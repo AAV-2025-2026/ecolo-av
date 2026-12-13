@@ -18,8 +18,8 @@ localizers.
 ## Run it
 
 ```bash
-pixi run sim world:=test_lot tracker:=mpc_lag_rs                # watch the one MPC
-pixi run sim world:=test_lot amcl:=true                         # AMCL beside the EKF
+pixi run virtualcar world:=test_lot tracker:=mpc_lag_rs                # watch the one MPC
+pixi run virtualcar world:=test_lot amcl:=true                         # AMCL beside the EKF
 pixi run measure controllers --trackers mppi_lag mpc_lag_rs --runs 3
 pixi run measure controllers --amcl                              # score AMCL too
 pixi run ndt-map drive                                          # NDT's map, once (~6 min)

@@ -2,7 +2,7 @@
 #
 # One file answers "what is the car?" (docs/league.md; the design:
 # docs/designs/2026-11-13_one-shape.md, "The league"). A launch reads it through
-# aav_description.stacks: `pixi run sim stack:=ours` sets every switch below at once, and
+# aav_description.stacks: `pixi run virtualcar stack:=ours` sets every switch below at once, and
 # a switch given on the command line still wins over the stack.
 #
 # Rules (one shape):

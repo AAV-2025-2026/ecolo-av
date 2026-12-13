@@ -31,18 +31,18 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [bridge:=rust|python]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
       [season:=auto] [sun_time:=]
-  pixi run sim                                     the virtual car: setup:=car (below)
-  pixi run sim world:=road                         the road: the car's camera and radar
-  pixi run sim world:=campus                       Carleton, every level ours
-  pixi run sim stack:=best                         every level's champion (as the car)
-  pixi run sim path:=hybrid_rs steer:=mpc_lag_rs   one level's league option each (stacks.yaml)
+  pixi run virtualcar                                   the virtual car: setup:=car (below)
+  pixi run virtualcar world:=road                       the road: the car's camera and radar
+  pixi run virtualcar world:=campus                     Carleton, every level ours
+  pixi run virtualcar stack:=best                       every level's champion (as the car)
+  pixi run virtualcar path:=hybrid_rs steer:=mpc_lag_rs one level's league option each
 
 Named set-ups (setup:=, aav_description's setups.py; docs/wrap-up.md section 3): a few
-switches under one name, as stack:= names the algorithms. `pixi run sim` passes
+switches under one name, as stack:= names the algorithms. `pixi run virtualcar` passes
 setup:=car: Ravensim as today's car (world:=road esp32:=true), every topic the car has
 (pixi run check virtual). With no setup:= (every test, dry-run, sim-check, car-test --sim)
 world:= and esp32:= keep their old defaults, empty and false. world:= and esp32:= are
-declared empty ("the set-up's choice"), so one given by hand wins: pixi run sim
+declared empty ("the set-up's choice"), so one given by hand wins: pixi run virtualcar
 world:=test_lot is the car's set-up in the test lot.
 
 Ours is the default (Ben, 14 Nov: "Ours default now, then delete"): stack:=ours sets the
@@ -54,9 +54,10 @@ lanes:= pick that level's option by its name in stacks.yaml (path:=lane), over
 the stack's pick; a single switch given by hand (planner:=) still wins over both.
 stack:= (empty): no stack, each switch as given, else the champions'. The real
 car (car.launch.py) keeps its own choices until ours wins there too.
-  pixi run -e ml sim world:=road perception:=true  adds the detector and the stop-sign watcher
-  pixi run sim world:=test_lot sim_speed:=3 hud:=true   Ravensim, navigation, the HUD
-  pixi run sim world:=test_lot map:=true           ... and the big screen's map window
+  pixi run -e ml virtualcar world:=road perception:=true
+                                          adds the detector and the stop-sign watcher
+  pixi run virtualcar world:=test_lot sim_speed:=3 hud:=true   Ravensim, navigation, the HUD
+  pixi run virtualcar world:=test_lot map:=true           ... and the big screen's map window
 
 world:=empty pairs with the empty map (phase 2); world:=test_lot with
 maps/example_lot.yaml (phase 3); world:=road, the bench's road in 3D, with the empty
@@ -1303,7 +1304,7 @@ def generate_launch_description():
           for level, options in LEVEL_OPTIONS.items()],
         DeclareLaunchArgument('setup', default_value=setups.NONE,
                               description='a named set-up (aav_description setups.py): car '
-                                          "(pixi run sim's: world:=road esp32:=true, the "
+                                          "(pixi run virtualcar's: world:=road esp32:=true, the "
                                           'virtual car). Empty: each switch its own default'),
         DeclareLaunchArgument('keeper', default_value='false',
                               description='true: the parts keeper (aav_parts) starts the '

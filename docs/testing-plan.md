@@ -322,7 +322,7 @@ and people apart, and a score that shows whether it improved (TODO 252). Built 1
 ### Phase G: the campus twin
 
 **Goal:** Ravensim's campus matches the real one, so every test runs there first (TODO 253).
-`pixi run twin-world <map>`, then `pixi run sim world:=maps/twins/<name>/twin.sdf`
+`pixi run twin-world <map>`, then `pixi run virtualcar world:=maps/twins/<name>/twin.sdf`
 ([the twin](labelling.md#the-twin-todo-253)). Today: flat ground, labelled boxes. **Passes
 when** a drive replayed in the twin scores within NDT's error of the real drive (not yet tried).
 

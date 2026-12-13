@@ -9,7 +9,7 @@ Until 16 Nov this package was `aav_gazebo`, and its nodes were `gazebo_*`: Gazeb
 removed then ([Gazebo, as it was](../../../docs/history/gazebo-as-it-was.md)).
 
 `aav_bringup`'s `sim.launch.py` starts it, with everything else as on the car and
-`use_sim_time:=true`. `pixi run sim` runs that.
+`use_sim_time:=true`. `pixi run virtualcar` runs that.
 
 ## Overview
 

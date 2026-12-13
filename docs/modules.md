@@ -201,7 +201,7 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 | **In → out** | the action `/drive_to_point`, `/localization/odom/global`, `/sensors/gps/fix` → `/drivers/point/cmd_vel` (twist_mux priority 25) |
 | **Origin** | ours |
 | **Status** | [[works]] in Gazebo (`pixi run sim-check --drive-to-point`, 15 Oct); [[untested]] on the car |
-| **Run alone** | `pixi run sim`, then `pixi run drive-to-point --sim --ahead 20` |
+| **Run alone** | `pixi run virtualcar`, then `pixi run drive-to-point --sim --ahead 20` |
 | **Test** | `test/` (in `tools/test.sh`): the speed plan, the steering, the rules, whole drives on a pretend car |
 | **Read first** | [A to B](a-to-b.md), then `aav_drive_to_point/approach.py` and `line.py` |
 
@@ -229,7 +229,7 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 | **In → out** | `/localization/odom/local`, TF, `/map`, `/goal_pose`, `/sensors/radar/points`, `/perception/camera_obstacles` → `/drivers/nav/cmd_vel`, `/plan`, `/safety/stop_zone/state` |
 | **Origin** | ours, each node a port of a Nav2 server (Nav2 itself went on 17 Nov); our settings. Replaces 2025-26 `Navigation_PathPlanning_ObstacleAvoidance` and `Obstacle_Avoidance_logic` |
 | **Status** | [[works]] goals in Ravensim (and in Gazebo with Nav2), 40 m on the bench. Open: the weave (N7) |
-| **Run alone** | part of `pixi run sim`; alone: `ros2 launch aav_navigation navigation.launch.py` |
+| **Run alone** | part of `pixi run virtualcar`; alone: `ros2 launch aav_navigation navigation.launch.py` |
 | **Test** | `pixi run bench-check --obstacle` |
 | **Read first** | `config/nav2.yaml`, then [Costmaps](costmaps.md) |
 
@@ -335,7 +335,7 @@ Exactly one runs at a time. Each reads ego's commands from the output mux, on it
 | **In → out** | `/control/sim/actuator_cmd`, `/vehicle/sim/odom`, `/vehicle/sim/imu`, `/vehicle/sim/navsat`, `/vehicle/sim/radar/points` → `/vehicle/sim/cmd_vel`, `/vehicle/odom`, `/vehicle/status`, `/sensors/imu/data_raw`, `/sensors/gps/fix`, `/sensors/radar/points`. The road world's bridges add `/sensors/camera/front_left/*`, `/sensors/lidar/points` and `/vehicle/sim/truth` |
 | **Origin** | ours; first written for Gazebo Harmonic (until 16 Nov), now beside Ravensim (`aav_simulator`) |
 | **Status** | [[works]] headless on a Mac; on Linux with software GL [[untested]] (TODO 240) |
-| **Run alone** | `pixi run sim`; `pixi run ravensim` with the developer window |
+| **Run alone** | `pixi run virtualcar`; `pixi run ravensim` with the developer window |
 | **Test** | `test/test_turn_rate.py`, `test_radar.py`, `test_worlds.py` (`colcon test` only); `pixi run check sim`, `pixi run sim-check` |
 | **Read first** | `aav_sim_models/sim_adapter.py` |
 

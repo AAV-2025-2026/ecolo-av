@@ -537,7 +537,7 @@ no ROS) draws them, in Nav2's file format: Nav2's lattice and ours read it uncha
 ```bash
 pixi run python3 tools/lattice_smooth.py          # makes both files and their pictures
 pixi run python3 tools/lattice_smooth.py --check  # still right for vehicle.yaml and ego.yaml?
-pixi run sim planner:=own lattice_moves:=smooth
+pixi run virtualcar planner:=own lattice_moves:=smooth
 ```
 
 With smooth moves the launch turns the lattice's **smoother off**: Nav2's smoother joins

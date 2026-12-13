@@ -447,7 +447,7 @@ depth 1. This drives through navigation's slot: `/drivers/nav/lag_aware`.
 ## Run it
 
 ```sh
-pixi run sim world:=test_lot tracker:=mppi_lag                   # reversing (the sim's default)
+pixi run virtualcar world:=test_lot tracker:=mppi_lag                   # reversing (the sim's default)
 pixi run sim-check --rear-obstacle
 pixi run measure controllers --trackers mppi_lag --controllers mppi --tours lot
 cd ros/drivers/aav_mppi_lag && cargo test --release -p mppi-lag

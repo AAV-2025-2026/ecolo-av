@@ -6,7 +6,7 @@ Like `ros2 topic hz` and `ros2 topic bw` for every topic at once, as one table, 
 first. Run it beside Ravensim now, and on the car later (docs/bandwidth.md):
 
   pixi run measure bandwidth                    10 s, every topic, a table
-  pixi run measure bandwidth --local            the same, for pixi run sim on this computer
+  pixi run measure bandwidth --local            the same, for pixi run virtualcar on this computer
   pixi run measure bandwidth --seconds 30 --markdown        a Markdown table, for the docs
   pixi run measure bandwidth --include /sensors --exclude compressed
   ROS_DOMAIN_ID=57 pixi run measure bandwidth --local   a sim on its own domain
@@ -177,7 +177,7 @@ def main():
     parser.add_argument('--exclude', action='append', default=[],
                         help='leave out topics matching this pattern (repeat)')
     parser.add_argument('--local', action='store_true',
-                        help='a system on this computer only, as pixi run sim starts it '
+                        help='a system on this computer only, as pixi run virtualcar starts it '
                              '(ROS discovery on localhost, like tools/ros.sh --local)')
     parser.add_argument('--markdown', action='store_true', help='a Markdown table')
     parser.add_argument('--all', action='store_true', help='also list topics that sent nothing')

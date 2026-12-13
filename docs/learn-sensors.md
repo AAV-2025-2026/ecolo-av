@@ -138,7 +138,7 @@ All about it: [Learn: GPS](learn-gps.md).
 
 | You want to | Run |
 |---|---|
-| Ravensim's sensors | `pixi run sim` |
+| Ravensim's sensors | `pixi run virtualcar` |
 | Every sensor topic that's live | `pixi run tools/ros.sh ros2 topic list` |
 | How often the IMU talks (expect 50 Hz in Ravensim) | `pixi run tools/ros.sh ros2 topic hz /sensors/imu/data` |
 | One wheel-speed message | `pixi run tools/ros.sh ros2 topic echo --once /vehicle/odom` |

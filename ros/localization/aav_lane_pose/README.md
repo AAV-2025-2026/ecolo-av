@@ -61,8 +61,8 @@ Every 10 s it logs how many pictures each gate refused (`ok 120, junction 14, ..
 ### Switch it on
 
 ```sh
-pixi run sim world:=road lane_pose:=true            # the road world's lanes.yaml
-pixi run sim world:=campus lane_pose:=true          # maps/campus/lanes.yaml
+pixi run virtualcar world:=road lane_pose:=true            # the road world's lanes.yaml
+pixi run virtualcar world:=campus lane_pose:=true          # maps/campus/lanes.yaml
 ```
 
 `sim.launch.py lane_pose:=true` starts `lane_finder` (without the lane follower) and

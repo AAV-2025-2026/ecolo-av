@@ -402,8 +402,8 @@ Classic OpenCV, no model. A model can replace it later, on the same topic.
 
 | Command | Does |
 |---|---|
-| `pixi run sim world:=road lanes:=camera` | the lane finder's lines in the global costmap |
-| `pixi run sim world:=campus lanes:=both` | the lane map where it has a road, the camera elsewhere |
+| `pixi run virtualcar world:=road lanes:=camera` | the lane finder's lines in the global costmap |
+| `pixi run virtualcar world:=campus lanes:=both` | the lane map where it has a road, the camera elsewhere |
 | `pixi run bench lane:=true` | the lane finder on the bench's pretend camera |
 
 The lane drives the followers scored (`measure lane`, `sim-check --lane`, `bench-check

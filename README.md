@@ -167,7 +167,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 
 | Want to | Command | What it does |
 |---|---|---|
-| Start the virtual car | `virtualcar` | everything the car provides, and no windows: Ravensim's physics and sensors on Carleton's campus (`setup:=car`: `world:=campus`, the street map's own place), the ESP32 stand-in, the Motor Pi's bridge, the Orin's whole stack (localization, the stop-sign detector, planning, behaviour), the battery. Every topic the car has (`pixi run check virtual`), driven by our own stack. A switch by hand wins: `virtualcar world:=road`, `virtualcar perception:=false`, `stack:=best`. With no GPU: `tools/software_gl.sh pixi run virtualcar`. Its cameras draw pretty on a GPU (grass blades) and, from 25 Nov to 6 Jan, Christmas: `season:=none` or `graphics:=simple` turn them off; every test pins both ([defaults](docs/own-simulator.md#what-the-defaults-are-and-what-tests-pin-29-nov)). `sim` is its old name. This computer only |
+| Start the virtual car | `virtualcar` | everything the car provides, and no windows: Ravensim's physics and sensors on Carleton's campus (`setup:=car`: `world:=campus`, the street map's own place), the ESP32 stand-in, the Motor Pi's bridge, the Orin's whole stack (localization, the stop-sign detector, planning, behaviour), the battery. Every topic the car has (`pixi run check virtual`), driven by our own stack. A switch by hand wins: `virtualcar world:=road`, `virtualcar perception:=false`, `stack:=best`. With no GPU: `tools/software_gl.sh pixi run virtualcar`. Its cameras draw pretty on a GPU (grass blades) and, from 25 Nov to 6 Jan, Christmas: `season:=none` or `graphics:=simple` turn them off; every test pins both ([defaults](docs/own-simulator.md#what-the-defaults-are-and-what-tests-pin-29-nov)). This computer only |
 | See the digital twin, all at once | `twin-demo` | virtual cars (MPPI and the MPC in turn) drive round the campus's routes until stopped, meeting at the junctions; the world sim watches them; the browser opens one page for every car (`127.0.0.1:8790/#views`: pick a car at the top, the views and every tab follow it) and each car's own page (`:8781`...). `--cars N` (2; up to 4), `--once` (each to its goal spot once), `--cameras`, other followers by name. Builds the browser views the first time. This computer only |
 | Start virtual cars side by side | `virtualcars` | `virtualcars mppi_lag mpc_lag_rs`: one whole car per follower (the digital twin, step 5), each on its own free ROS domain in 61-80 with its own car file, colour and web page (`127.0.0.1:8780 + n`), at real time, 5 m apart on the campus, each started once the one before is ready; `--goal X,Y,YAW` (a spot each, once); `--loop` (round `tools/campus_routes.yaml`'s routes until stopped, each car at its own start; `--route ring,north`); `--no-cameras` (lighter), `--world`, `--gap`; a `name:=value` goes to every car. `pixi run world` watches them and puts each car's body into the others' Ravensim, so they see and brake for each other. At most 4. This computer only |
 | Drive a test course | `course` | `course s-course`: one virtual car drives an S of cones laid on parking lot P5 (`tools/courses/`), one gate at a time, and is scored: every gate in order, no cone touched, inside the area, stopped at the end. `--follower mpc_lag_rs`, `--in-the-way` (an extra cone to go round), `--blocked` (must not pass). Alone: the courses there are. This computer only; never the real car |
@@ -192,7 +192,6 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 
 | Command | What it does |
 |---|---|
-| `sim` | old name: use `virtualcar`, the same command |
 | `demo` | old name: use `sim` and `screens`. The simulator in the test lot, the nav screen, the HUD and the map window; `--debug`, `--fullscreen` |
 | `dry-run` | old name: use `sim`, `screens` and `ladder`. Ravensim, its picture and the test ladder's window attached to it; `--panel`, `--debug`. Ctrl-C stops everything ([Proving it](docs/proving-it.md#the-dry-run-pixi-run-dry-run)) |
 | `sim-cameras` | Ravensim's cameras (Bevy, offscreen) on their own: the timing check; `--ros` publishes the car's camera topics. `sim` starts them itself |
@@ -205,7 +204,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `drive-to-point` | drive to one point and stop smoothly: `drive-to-point --sim --ahead 20` |
 | `ghost` | a pretend person only navigation sees, to test stopping: `ghost ahead 10` |
 | `sim-fault` | make a simulated sensor fail on purpose: `sim-fault gps stop`, then `sim-fault gps ok` |
-| `jacks` | put Ravensim's car on stands or back on the ground, next to `pixi run sim`: `jacks up --sim`, `jacks down --sim` (refused while the wheels spin), `jacks status --sim` ([docs](docs/actuator-tests.md#the-simulated-car-on-stands-pixi-run-jacks)) |
+| `jacks` | put Ravensim's car on stands or back on the ground, next to `pixi run virtualcar`: `jacks up --sim`, `jacks down --sim` (refused while the wheels spin), `jacks status --sim` ([docs](docs/actuator-tests.md#the-simulated-car-on-stands-pixi-run-jacks)) |
 | `barrier-watch` | watch the MPC's barriers in Ravensim: one drive past a ghost, `mppi` (no barrier) or `barrier`; `--speed 3`, `--offset 0.4`, `--side-by-side`, `--headless` ([Barriers](ros/drivers/aav_mpc_lag/README.md#barriers)) |
 
 ### Open the screens: one at a time
@@ -264,7 +263,7 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | `map-edit` | the map editor (Bevy, no ROS): line up, delete parked cars in a box, label, approve and save as a new folder; or look at map tiles: `pixi run map-edit maps/campus/chunks` ([docs](docs/map-editor.md), [tiles](docs/map-tiles.md)) |
 | `label-drive` | (ml env) label what's around after a drive: OWLv2's boxes onto the lidar points, into `labels.yaml`; `--sim-drive` from Ravensim alone ([docs](docs/labelling.md)) |
 | `label-train` | (ml env) our small point segmenter from the reviewed `labels.yaml` ([docs](docs/labelling.md)) |
-| `twin-world` | a Ravensim world from a labelled map: then `pixi run sim world:=maps/twins/<name>/twin.sdf` ([docs](docs/labelling.md#the-twin-todo-253)) |
+| `twin-world` | a Ravensim world from a labelled map: then `pixi run virtualcar world:=maps/twins/<name>/twin.sdf` ([docs](docs/labelling.md#the-twin-todo-253)) |
 
 ### Before car day
 
