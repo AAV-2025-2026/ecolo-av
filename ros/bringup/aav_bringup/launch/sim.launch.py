@@ -20,6 +20,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [io_mux_impl:=rust] [stop_sign_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
       [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_map:=maps/ndt/test_lot.pcd]
+      [gps_cov_scale:=1.0]
       [kiss_icp:=false]
       [kiss_ekf:=false] [lane_pose:=false]
       [plan_around:=true] [things:=false]
@@ -111,7 +112,7 @@ bench's argument names:
                       virtual one): the IMU's model (config/sensors/imu_yahboom.yaml,
                       GUESS until measured on the stand), 200 Hz, its seed, its mount
                       error; imu_model.<key>:=<number> typed by hand wins (physics and
-                      sensor parts, step 1). The GPS's (config/sensors/gps_ublox.yaml,
+                      sensor parts, step 1). The GPS's (config/sensors/zed_f9r.yaml,
                       GUESS): drift, and jumps and no fix near buildings, its covariance
                       growing with them; gps_model.<key>:=<number> wins (step 2)
   run_info            always: which algorithms the run uses, from these arguments, on
@@ -919,6 +920,7 @@ def launch_setup(context):
                 pose_trust_score=(worlds.CAMPUS_POSE_TRUST
                                   if pose_ndt and world == worlds.CAMPUS else ''),
                 global_ekf=str(not truth_pose).lower(),
+                gps_cov_scale=arg('gps_cov_scale'),
                 lane_pose=str(lane_pose).lower(), lane_map=pose_map,
                 localization_health_impl=vehicle.check_localization_health_impl(
                     arg('localization_health_impl'))),
@@ -1727,6 +1729,10 @@ def generate_launch_description():
         DeclareLaunchArgument('ndt', default_value='false',
                               description='NDT on the saved lidar map, scored only '
                                           '(world:=test_lot lidar:=true, ndt_map present)'),
+        DeclareLaunchArgument('gps_cov_scale', default_value='1.0',
+                              description="gps_guard's cov_scale: each GPS pose's "
+                                          'sigma times this for ekf_global (1: as '
+                                          "navsat says; the GPS drift league's C: 3)"),
         DeclareLaunchArgument('ndt_ekf', default_value=stacks.CHOSEN,
                               description='auto, true or false: NDT (ndt:=true implied) and '
                                           'its pose into ekf_global, beside the GPS. Empty: '
