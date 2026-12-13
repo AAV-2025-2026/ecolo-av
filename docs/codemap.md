@@ -68,8 +68,8 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_ego](../ros/control/aav_ego/README.md) | Rust | ego and look_ahead in Rust (rclrs), one process with both nodes | `crates/ego-core`, `aav_ego/(9 modules)` | `crates/ego-node` | `test/` | `config/`, `launch/` |
-| [aav_mpc_lag](../ros/control/aav_mpc_lag/README.md) | Rust | mpc_lag_rs in Rust (rclrs) | `crates/mpc-lag` | `crates/mpc-node` | - | `config/` |
-| [aav_mppi_lag](../ros/control/aav_mppi_lag/README.md) | Rust | mppi_lag in Rust (rclrs) | `crates/mppi-lag` | `crates/mppi-node` | - | `config/` |
+| [aav_mpc](../ros/control/aav_mpc/README.md) | Rust | mpc in Rust (rclrs) | `crates/mpc-core` | `crates/mpc-node` | - | `config/` |
+| [aav_mppi](../ros/control/aav_mppi/README.md) | Rust | mppi in Rust (rclrs) | `crates/mppi-core` | `crates/mppi-node` | - | `config/` |
 | [aav_smoother](../ros/control/aav_smoother/README.md) | Rust | Our own velocity smoother in Rust (rclrs), for a car | `crates/car-smoother` | `crates/smoother-node` | - | - |
 
 ## ros/safety

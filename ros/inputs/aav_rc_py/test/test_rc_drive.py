@@ -3,7 +3,7 @@
 import math
 
 from aav_rc_py.rc_drive import (Limits, RcDrive, Sticks, SWITCH_COMPUTER, SWITCH_NONE,
-                             SWITCH_RC_DIRECT, SWITCH_RC_VIA_ROS, twist)
+                                SWITCH_RC_DIRECT, SWITCH_RC_VIA_ROS, twist)
 import pytest
 
 LIM = Limits(max_speed=1.0, max_reverse_speed=0.5, max_steering_angle=0.5, wheelbase=1.57)

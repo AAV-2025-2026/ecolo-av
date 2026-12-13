@@ -1,6 +1,6 @@
 //! A small, fast, seedable random source: xoshiro256++ and Box-Muller.
 //!
-//! Copied from `aav_mppi_lag`'s `mppi-lag/src/rng.rs` (ours), plus [`Rng::below`] and
+//! Copied from `aav_mppi`'s `mppi-core/src/rng.rs` (ours), plus [`Rng::below`] and
 //! [`Rng::shuffle`]: no dependencies, so it builds offline, and a seed gives the same run.
 
 /// xoshiro256++ (Blackman and Vigna, public domain), seeded through SplitMix64.

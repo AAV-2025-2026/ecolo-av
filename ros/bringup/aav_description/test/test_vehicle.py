@@ -585,24 +585,23 @@ def test_the_wheels_sit_on_one_track_and_the_free_radius():
 EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
-def test_trackers_sit_beside_the_controllers_and_mppi_lag_is_the_default():
-    # Nav2's controller_server (tracker:=none) went on 17 Nov: mppi_lag is the default.
-    assert vehicle.DEFAULT_TRACKER == 'mppi_lag' and 'none' not in vehicle.TRACKERS
-    # Not in CONTROLLERS: nav2_tuned would take a tracker's name for a block layout.
-    assert not set(vehicle.TRACKERS) & set(vehicle.TUNED_CONTROLLERS)
-    assert vehicle.check_tracker(' MPC_LAG_RS ') == 'mpc_lag_rs'
-    # The Python MPCs went on 3 Dec (the one MPC).
-    for gone in ('mpc', 'mpc_full', 'mpc_lag'):
+def test_trackers_sit_beside_the_controllers_and_mppi_is_the_default():
+    # Nav2's controller_server (tracker:=none) went on 17 Nov: mppi is the default.
+    assert vehicle.DEFAULT_TRACKER == 'mppi' and 'none' not in vehicle.TRACKERS
+    # Only mppi is in both (13 Dec): the tracker mppi reads the MPPI block controller:=mppi
+    # tunes; nav2_tuned would take any other tracker's name for a block layout.
+    assert set(vehicle.TRACKERS) & set(vehicle.TUNED_CONTROLLERS) == {'mppi'}
+    assert vehicle.check_tracker(' MPC ') == 'mpc'
+    # The Python MPCs went on 3 Dec (the one MPC); the _lag names on 13 Dec.
+    for gone in ('mpc_full', 'mpc_lag', 'mpc_lag_rs', 'mppi_lag', 'mppi_lag_1k'):
         with pytest.raises(ValueError, match='pick one of'):
             vehicle.check_tracker(gone)
-    assert vehicle.check_tracker('mppi_lag', reversing=True) == 'mppi_lag'
+    assert vehicle.check_tracker('mppi', reversing=True) == 'mppi'
     with pytest.raises(ValueError, match='pick one of'):
         vehicle.check_tracker('none')
-    with pytest.raises(ValueError, match='pick one of'):
-        vehicle.check_tracker('mppi')
-    # mppi_lag reverses (Ben, 14 Nov); mpc_lag_rs since 20 Nov (TODO 213).
-    assert vehicle.check_tracker('mppi_lag', reversing=True) == 'mppi_lag'
-    assert vehicle.check_tracker('mpc_lag_rs', reversing=True) == 'mpc_lag_rs'
+    # mppi reverses (Ben, 14 Nov); mpc since 20 Nov (TODO 213).
+    assert vehicle.check_tracker('mppi', reversing=True) == 'mppi'
+    assert vehicle.check_tracker('mpc', reversing=True) == 'mpc'
     # Every follower reverses since the data-driven MPC went (13 Dec, save/mpc-data).
     assert vehicle.FORWARD_ONLY_TRACKERS == ()
 
@@ -631,9 +630,9 @@ def test_track_params_are_nav2s_own_checks_and_speeds():
     assert p['max_reverse_speed'] == 0.0
     back = vehicle.track_params(nav2, cfg, ego, reversing=True)['max_reverse_speed']
     assert back == cfg['vehicle']['max_reverse_speed'] > 0
-    # TODO 213: mpc_lag_rs the same.
-    assert vehicle.mpc_lag_rs_params(nav2, cfg, ego)['max_reverse_speed'] == 0.0
-    back = vehicle.mpc_lag_rs_params(nav2, cfg, ego, reversing=True)['max_reverse_speed']
+    # TODO 213: mpc the same.
+    assert vehicle.mpc_params(nav2, cfg, ego)['max_reverse_speed'] == 0.0
+    back = vehicle.mpc_params(nav2, cfg, ego, reversing=True)['max_reverse_speed']
     assert back == cfg['vehicle']['max_reverse_speed']
 
 
@@ -645,12 +644,12 @@ def test_check_speed_loop_takes_spine_cores_names_and_refuses_the_rest():
     assert vehicle.check_speed_loop(' Firm ') == 'firm'
     with pytest.raises(ValueError, match='pick one of'):
         vehicle.check_speed_loop('fast')
-    # The two MPCs model the PI only; mppi_lag and the rest take the LQI too.
+    # The two MPCs model the PI only; mppi and the rest take the LQI too.
     for tracker in vehicle.PI_ONLY_TRACKERS:
         with pytest.raises(ValueError, match='PI'):
             vehicle.check_speed_loop('lqi', tracker)
         assert vehicle.check_speed_loop('firm', tracker) == 'firm'
-    assert vehicle.check_speed_loop('lqi', 'mppi_lag') == 'lqi'
+    assert vehicle.check_speed_loop('lqi', 'mppi') == 'lqi'
 
 
 def test_the_models_loop_is_the_cars_unless_given():
@@ -664,8 +663,8 @@ def test_the_models_loop_is_the_cars_unless_given():
         vehicle.check_speed_loop_model('', 'fast')
     # The MPCs refuse the LQI as a model, even when the car runs it.
     with pytest.raises(ValueError, match='PI'):
-        vehicle.check_speed_loop_model('lqi', 'firm', 'mpc_lag_rs')
-    assert vehicle.check_speed_loop_model('smooth', 'lqi', 'mpc_lag_rs') == 'smooth'
+        vehicle.check_speed_loop_model('lqi', 'firm', 'mpc')
+    assert vehicle.check_speed_loop_model('smooth', 'lqi', 'mpc') == 'smooth'
 
 
 def test_every_model_of_the_car_gets_the_speed_loop_asked_for():
@@ -675,8 +674,8 @@ def test_every_model_of_the_car_gets_the_speed_loop_asked_for():
     cfg = vehicle.load(CONFIG)
     ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
     makers = {
-        'mpc_lag.speed_loop': (vehicle.track_params, vehicle.mpc_lag_rs_params),
-        'speed_loop': (vehicle.mppi_lag_params, vehicle.behaviour_params),
+        'mpc.speed_loop': (vehicle.track_params, vehicle.mpc_params),
+        'speed_loop': (vehicle.mppi_params, vehicle.behaviour_params),
     }
     for key, fns in makers.items():
         for fn in fns:
@@ -711,14 +710,14 @@ def test_behaviour_params_from_nav2_the_body_and_ego():
     assert all(p[k] == body[k] for k in ('track', 'cg_height', 'tyre_grip'))
 
 
-def test_mppi_lag_params_are_nav2s_mppi_and_the_cars_lag():
+def test_mppi_params_are_nav2s_mppi_and_the_cars_lag():
     nav2 = yaml.safe_load(NAV2_YAML.read_text())
     cfg = vehicle.load(CONFIG)
     ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
-    p = vehicle.mppi_lag_params(nav2, cfg, ego)
+    p = vehicle.mppi_params(nav2, cfg, ego)
     server = nav2['controller_server']['ros__parameters']
     mppi = server['MPPI']
-    assert 'mppi_lag' in vehicle.TRACKERS
+    assert 'mppi' in vehicle.TRACKERS
     assert p['critics'] == mppi['critics']
     for name in ('time_steps', 'batch_size', 'temperature', 'gamma', 'vx_std'):
         assert p[name] == mppi[name], name
@@ -730,7 +729,7 @@ def test_mppi_lag_params_are_nav2s_mppi_and_the_cars_lag():
     assert p['xy_goal_tolerance'] == server['general_goal_checker']['xy_goal_tolerance']
     # Every actuator number from vehicle.yaml; the unset dead times are 0.
     for key, value in cfg['actuators'].items():
-        if key in vehicle.MPPI_LAG_ACTUATORS:
+        if key in vehicle.MPPI_ACTUATORS:
             assert p[f'actuators.{key}'] == value, key
     assert p['actuators.steer_dead_time'] == cfg['actuators'].get('steer_dead_time', 0.0)
     assert p['ego.max_steering_rate'] == ego['max_steering_rate']
@@ -738,13 +737,13 @@ def test_mppi_lag_params_are_nav2s_mppi_and_the_cars_lag():
     # controller_server's 0.3 s wait for a current costmap, plus the local one's 2 Hz.
     assert p['costmap_timeout'] == pytest.approx(0.8)
     # sim_speed:= 3: faster, and the path ahead stretched to fit 2.8 s of it.
-    fast = vehicle.mppi_lag_params(nav2, cfg, ego, max_speed=3.0)
+    fast = vehicle.mppi_params(nav2, cfg, ego, max_speed=3.0)
     assert fast['vx_max'] == 3.0
     assert fast['prune_distance'] >= 3.0 * 2.8
     # Forward only by default: no cusps to stop at, PathAngle's own mode.
     assert p['enforce_path_inversion'] is False and 'PathAngleCritic.mode' not in p
     # Reversing, as nav2_tuned sets Nav2's MPPI up.
-    back = vehicle.mppi_lag_params(nav2, cfg, ego, reversing=True)
+    back = vehicle.mppi_params(nav2, cfg, ego, reversing=True)
     tuned = vehicle.nav2_tuned(nav2, cfg['vehicle'], reversing=True, controller='mppi')
     follow = tuned['controller_server']['ros__parameters']['FollowPath']
     assert back['vx_min'] == pytest.approx(-cfg['vehicle']['max_reverse_speed'])
@@ -759,12 +758,12 @@ def test_mppi_lag_params_are_nav2s_mppi_and_the_cars_lag():
     assert 'LaneCritic' not in p['critics'] and p['road_ahead_topic'] == ''
     assert not any(k.startswith('LaneCritic.') for k in p)
     # With one (behaviour:=true lane_map:=...): our LaneCritic too, on the road ahead.
-    lane = vehicle.mppi_lag_params(nav2, cfg, ego, lane=True)
+    lane = vehicle.mppi_params(nav2, cfg, ego, lane=True)
     assert lane['critics'] == mppi['critics'] + ['LaneCritic']
     assert lane['road_ahead_topic'] == '/world/road_ahead'
     assert lane['LaneCritic.hard_weight'] > 5 * lane['LaneCritic.soft_weight']
     assert isinstance(lane['LaneCritic.cost_power'], int)
-    both = vehicle.mppi_lag_params(nav2, cfg, ego, reversing=True, lane=True)
+    both = vehicle.mppi_params(nav2, cfg, ego, reversing=True, lane=True)
     assert both['critics'] == back['critics'] + ['LaneCritic']
 
 
@@ -1034,18 +1033,18 @@ def test_plan_smoothing_strong_weights_the_smoother_for_both_planners():
         vehicle.check_plan_smoothing('soft')
 
 
-def test_mppi_lag_steer_gamma_is_a_number_0_or_more():
+def test_mppi_steer_gamma_is_a_number_0_or_more():
     assert vehicle.check_steer_gamma('0.05') == pytest.approx(0.05)
     for bad in ('x', '-1', 'nan'):
         with pytest.raises(ValueError):
             vehicle.check_steer_gamma(bad)
 
 
-def test_mppi_lag_batch_is_a_whole_number_1_or_more():
-    # TODO 152: steer:=mppi_lag_1k's 1000 samples a tick.
+def test_mppi_batch_is_a_whole_number_1_or_more():
+    # TODO 152: mppi_batch:=, mppi's samples a tick (nav2.yaml's 1000).
     assert vehicle.check_mppi_batch('1000') == 1000
     for bad in ('x', '0', '-5', '1.5'):
-        with pytest.raises(ValueError, match='mppi_lag_batch'):
+        with pytest.raises(ValueError, match='mppi_batch'):
             vehicle.check_mppi_batch(bad)
 
 
@@ -1413,7 +1412,7 @@ def test_the_trajectory_and_its_speed_are_the_defaults():
     assert vehicle.check_reference('path', 'another', False) == 'path'
     # Nothing to read a trajectory, or nothing to write one: the path's speed.
     assert vehicle.check_reference('trajectory', 'another', True) == 'path'
-    assert vehicle.check_reference('trajectory', 'mppi_lag', False) == 'path'
+    assert vehicle.check_reference('trajectory', 'mppi', False) == 'path'
     with pytest.raises(ValueError, match='path or trajectory'):
         vehicle.check_reference('speed')
 

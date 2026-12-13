@@ -121,7 +121,7 @@ look_ahead ──▶ /ego/plan_ahead (base_link)  the plan, moved with TF, cut a
 
 All four are in base_link, so the screens need no TF. The stop-point check in `sim-check`
 reads the same `/ego/stop_point`. The faint line is `/drivers/nav/local_plan` while a
-follower sends one (`mppi_lag`, the default), else the planner's `/plan`.
+follower sends one (`mppi`, the default), else the planner's `/plan`.
 
 The GPS fix moved into the top strip (GPS: 3D FIX, RTK FIXED, NO GPS, SILENT) to make room.
 Its lat, lon and accuracy are on the hardware panel and the map window.
@@ -465,7 +465,7 @@ show who drives the car and what may stop it. Press D again for the map.
 
 | Card | Says | From |
 |---|---|---|
-| WHO DRIVES | JOYSTICK, RC REMOTE, KEYBOARD, PANEL BUTTONS (a person); ACTUATOR TEST, SCRIPT, REPLAY, DRIVE TO POINT, NAVIGATOR (AI), AI SLOT (a program); NOBODY. The navigator's line names its path follower (`mppi_lag`...) | `/control/command_mux/state` ([`aav_mux_state`](../ros/safety/aav_mux_state/README.md)); `/system/algorithms` |
+| WHO DRIVES | JOYSTICK, RC REMOTE, KEYBOARD, PANEL BUTTONS (a person); ACTUATOR TEST, SCRIPT, REPLAY, DRIVE TO POINT, NAVIGATOR (AI), AI SLOT (a program); NOBODY. The navigator's line names its path follower (`mppi`...) | `/control/command_mux/state` ([`aav_mux_state`](../ros/safety/aav_mux_state/README.md)); `/system/algorithms` |
 | IT ASKS | its speed (m/s) and turn (rad/s, left or right) | `/control/cmd_vel` |
 | EGO SENDS | speed, steering angle, braking or speeding up | `/ego/actuator_cmd` |
 | GATE | OPEN, WAIT or STOP, and why | `/safety/output_mux/state` |

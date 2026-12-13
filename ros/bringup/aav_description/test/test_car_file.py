@@ -22,7 +22,7 @@ def file_with(slots, kind='virtual'):
 
 FOLLOWER = """  follower:
     part: {part}
-    allowed: [mppi_lag, mpc_lag_rs]
+    allowed: [mppi, mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]
@@ -73,10 +73,10 @@ def test_a_part_maps_to_its_switch_value():
 
 def test_a_part_not_allowed_is_refused():
     with pytest.raises(ValueError, match="slot follower: part 'pure_pursuit' is not one of "
-                                         'mppi_lag, mpc_lag_rs'):
+                                         'mppi, mpc'):
         car_file.parse(file_with(FOLLOWER.format(part='pure_pursuit')))
     assert car_file.arguments(car_file.parse(file_with(FOLLOWER.format(
-        part='mpc_lag_rs')))) == {'tracker': 'mpc_lag_rs'}
+        part='mpc')))) == {'tracker': 'mpc'}
 
 
 @pytest.mark.parametrize('lock', car_file.LOCKS)
@@ -110,20 +110,20 @@ def test_a_locks_switch_is_refused(switch):
 ])
 def test_a_wrong_slot_is_refused(broken, why):
     with pytest.raises(ValueError, match=why):
-        car_file.parse(file_with(FOLLOWER.format(part='mppi_lag') + broken))
+        car_file.parse(file_with(FOLLOWER.format(part='mppi') + broken))
 
 
 def test_a_virtual_car_names_each_parts_launch_file():
     with pytest.raises(ValueError, match='names its part launch file'):
-        car_file.parse(file_with(FOLLOWER.format(part='mppi_lag').replace(
+        car_file.parse(file_with(FOLLOWER.format(part='mppi').replace(
             '    launch: aav_navigation/part_follower.launch.py\n', '')))
 
 
 def test_two_slots_never_set_one_switch():
     with pytest.raises(ValueError, match='both set tracker:='):
-        car_file.parse(file_with(FOLLOWER.format(part='mppi_lag')
-                                 + FOLLOWER.format(part='mppi_lag').replace('follower',
-                                                                            'second', 1)))
+        car_file.parse(file_with(FOLLOWER.format(part='mppi')
+                                 + FOLLOWER.format(part='mppi').replace('follower',
+                                                                        'second', 1)))
 
 
 def test_a_file_with_no_slots_sets_nothing():
@@ -145,26 +145,26 @@ def test_typed_beats_car_file_beats_setup_beats_stack():
     league = stacks.load()
     fallback = SIM_FALLBACK
     best = stacks.resolve(league, 'best', {}, fallback)
-    assert best['tracker'] == 'mppi_lag'
-    filed = stacks.resolve(league, 'best', {}, fallback, car={'tracker': 'mpc_lag_rs'})
-    assert filed['tracker'] == 'mpc_lag_rs'
-    typed = stacks.resolve(league, 'best', {'tracker': 'mppi_lag'}, fallback,
-                           car={'tracker': 'mpc_lag_rs'})
-    assert typed['tracker'] == 'mppi_lag'
+    assert best['tracker'] == 'mppi'
+    filed = stacks.resolve(league, 'best', {}, fallback, car={'tracker': 'mpc'})
+    assert filed['tracker'] == 'mpc'
+    typed = stacks.resolve(league, 'best', {'tracker': 'mppi'}, fallback,
+                           car={'tracker': 'mpc'})
+    assert typed['tracker'] == 'mppi'
     # A level typed by hand is typed: it beats the car file for every switch it sets.
-    level = stacks.resolve(league, 'best', {}, fallback, levels={'steer': 'mppi_lag_1k'},
-                           car={'tracker': 'mpc_lag_rs'})
-    assert (level['tracker'], level['mppi_lag_batch']) == ('mppi_lag', '1000')
+    level = stacks.resolve(league, 'best', {}, fallback, levels={'steer': 'mppi'},
+                           car={'tracker': 'mpc'})
+    assert (level['tracker'], level['controller']) == ('mppi', 'mppi')
 
 
 def test_a_switch_a_launch_doesnt_leave_to_the_file_is_refused():
-    car_file.check_switches({'tracker': 'mppi_lag'}, ('tracker', 'ndt_ekf'), 'x.launch.py')
+    car_file.check_switches({'tracker': 'mppi'}, ('tracker', 'ndt_ekf'), 'x.launch.py')
     with pytest.raises(ValueError, match='radar:=, which x.launch.py does not take'):
         car_file.check_switches({'radar': 'true'}, ('tracker',), 'x.launch.py')
 
 
 def test_the_log_line_names_each_part():
-    assert car_file.describe(VIRTUAL) == ("car 'mppi-1' (virtual): follower mppi_lag, "
+    assert car_file.describe(VIRTUAL) == ("car 'mppi-1' (virtual): follower mppi, "
                                           'gps real, imu sim, localization auto')
 
 

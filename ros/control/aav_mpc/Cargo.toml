@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+# mpc-core: the one MPC (first ported from our Python mpc_lag). No ROS:
+#   cargo test --release -p mpc-core
+#   cargo run --release -p mpc-core --example timing    (how long a tick takes)
+# mpc-node: the ROS node (rclrs), binary mpc. colcon builds it through CMakeLists.txt.
+members = ["crates/mpc-core", "crates/mpc-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# Ours, first ported from our own Python (aav_track, removed 3 Dec); the QP is OSQP's algorithm (Apache-2.0).
+license = "Apache-2.0"
+publish = false
+
+# The closed-loop tests plan a few hundred ticks each: build them optimised.
+[profile.test]
+opt-level = 3
+
+[profile.dev.package.mpc-core]
+opt-level = 3

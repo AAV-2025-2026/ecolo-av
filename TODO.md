@@ -28,7 +28,7 @@ data-driven MPC stays in the repo, off and undocumented; EGM for the two designs
 | 0.2 | The research wording out of the docs and the code's comments (CLAUDE.md, 2 Dec); the data-driven MPC kept, off, with no docs | ✅ 2 Dec |
 | 0.3 | About 20 snapshots to `docs/history/`; about 8 pages merged; stub pages where many links point in | ✅ 3 Dec: 27 pages moved, getting-started and run merged into first-day; trials and algorithms-2026-12-01 into [the league](docs/league.md) (trials.md a short pointer page, algorithms-2026-12-01 to history) |
 | 0.4 | `docs/try-the-car.md` for Arsh: the virtual car, the bench, then the real car, with the debugging screens | ✅ 2 Dec |
-| 0.5 | Stale pages fixed: Nav2 and Gazebo wording, status's "Next", decisions | ✅ 3 Dec: status, decisions, two designs, howto-driver; learn-nav2 renamed learn-navigation; own-costmap, own-planner, own-navigator, own-smoother, mppi-lag, simulation, own-simulator, vehicle-model, safety-case, bandwidth and controllers say what runs today; their Nav2 and Gazebo comparisons to `docs/history/*-log.md` |
+| 0.5 | Stale pages fixed: Nav2 and Gazebo wording, status's "Next", decisions | ✅ 3 Dec: status, decisions, two designs, howto-driver; learn-nav2 renamed learn-navigation; own-costmap, own-planner, own-navigator, own-smoother, mppi, simulation, own-simulator, vehicle-model, safety-case, bandwidth and controllers say what runs today; their Nav2 and Gazebo comparisons to `docs/history/*-log.md` |
 | 0.6 | The longest pages cut down, their headings kept | 🔧 hud, actuator-tests, proving-it, own-planner; 3 Dec: testing-plan 662 → 441 lines, how-self-driving-works 1356 → 1055, car-day 1143 → 989 (dated records to the car-day log). Left: car-day and how-self-driving-works are short of a third; what remains is commands, safety steps and the lessons themselves |
 | 0.7 | The reading order: 15 core pages first (`tools/build_docs.py`) | ✅ 2 Dec |
 | 0.8 | A link check in `tools/tests` | ✅ 2 Dec: `tools/tests/test_doc_links.py` |
@@ -44,7 +44,7 @@ data-driven MPC stays in the repo, off and undocumented; EGM for the two designs
 
 | # | What | Status |
 |---|---|---|
-| 2.1 | **The one MPC:** `mpc_lag_rs` + calm (smooth reference, sideways jerk) + the barriers + the trajectory's speed + the steering's lag, slack and rate in its model; the lane edges as limits; what is deleted | ✅ 3 Dec: [the design](docs/designs/2026-12-03_one-mpc.md) written and EGM-reviewed ([review](docs/designs/2026-12-03_one-mpc_review.md)); code follow-ups 3.3a-3.3e |
+| 2.1 | **The one MPC:** `mpc` + calm (smooth reference, sideways jerk) + the barriers + the trajectory's speed + the steering's lag, slack and rate in its model; the lane edges as limits; what is deleted | ✅ 3 Dec: [the design](docs/designs/2026-12-03_one-mpc.md) written and EGM-reviewed ([review](docs/designs/2026-12-03_one-mpc_review.md)); code follow-ups 3.3a-3.3e |
 | 2.2 | **One lane map, ours:** the tiles' lane layer in our own format (each lane's centre and edges, next and neighbour lanes, stop lines, who gives way), a version in `chunks.yaml`; made from OpenStreetMap, fixed in our own map editor by driving; no XML, no JOSM, no Lanelet2 converter. Design reviewed, its settings accepted (Ben, 3 Dec): `lanemap/`, the campus under 1 s, sway at most 10 % worse than `lanes.yaml` ([design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
 
 ### Phase 3: the driving defaults
@@ -52,10 +52,10 @@ data-driven MPC stays in the repo, off and undocumented; EGM for the two designs
 | # | What | Removed | Status |
 |---|---|---|---|
 | 3.1 | The trajectory (`trajectory:=true reference:=trajectory`) and `replan_from:=path` the defaults | the flat speed | ✅ 3 Dec: the three defaults flipped in `vehicle.py`, navigation, sim and car launches (and behaviour's parameter); `trajectory:=false`, `reference:=path`, `replan_from:=car` the fallback; `reference:=trajectory` gives the path's speed where no trajectory or follower reads it |
-| 3.1a | **MPPI with the trajectory's speed misses long campus legs** (3/6, no progress; `+flat` 6/6; the one MPC 6/6 on the same trajectory): find why in `mppi_lag`'s `trajectory.rs`; until then `reference:=path` for MPPI, or the MPC the default ([league](docs/league-results-2026-12-03.md#the-campus-the-morning-of-3-dec)) | — | ✅ 3 Dec: the stop lines. Behaviour's trajectory stopped at the next point past a line (sliding ahead of a creeping car), MPPI backed off a line it stood at, and its gentle slow-down sat over 2 s in the watchdog's OVERSPEED band; now a point at the stop, never backwards under a trajectory, and `ConstraintCritic` costs that band: campus 6/6 (2 runs, 0 OVER) |
+| 3.1a | **MPPI with the trajectory's speed misses long campus legs** (3/6, no progress; `+flat` 6/6; the one MPC 6/6 on the same trajectory): find why in `mppi`'s `trajectory.rs`; until then `reference:=path` for MPPI, or the MPC the default ([league](docs/league-results-2026-12-03.md#the-campus-the-morning-of-3-dec)) | — | ✅ 3 Dec: the stop lines. Behaviour's trajectory stopped at the next point past a line (sliding ahead of a creeping car), MPPI backed off a line it stood at, and its gentle slow-down sat over 2 s in the watchdog's OVERSPEED band; now a point at the stop, never backwards under a trajectory, and `ConstraintCritic` costs that band: campus 6/6 (2 runs, 0 OVER) |
 | 3.2 | The smooth lane join the default | the lattice join (a `save/` tag first) | ✅ 3 Dec: the only join; `lane_join:=` and the lattice's join gone (`save/lattice-join`); the lattice joins only where the ease can't |
-| 3.3 | The one MPC built | the Python `mpc_lag`, `mpc_smooth`, `mpc_calm`, `safe_mpc` and their switches | ✅ 3 Dec: `mpc_lag_rs` with calm, the barriers (the ghost and `/world/things`), the trajectory's speed and the steering's deadband always on; `aav_track` and the variants gone (`save/mpc-variants`). Left: moving things in the barriers, the HUD's and developer window's live swap (nothing to swap), the rename to `mpc` |
-| 3.3a | The one MPC: the tube's 0.3 m into `config/mpc_lag_rs.yaml`; drop `mpc_lag_tube:=` and `mpc_barrier_gamma:=` (design F1) | two tuning switches | ✅ 3 Dec: the tube and gamma (0.05) tuned in the yaml, the node refuses a bad gamma; both switches gone, and `barrier-watch`'s `step` mode and `--gamma` with them |
+| 3.3 | The one MPC built | the Python `mpc_lag`, `mpc_smooth`, `mpc_calm`, `safe_mpc` and their switches | ✅ 3 Dec: `mpc` with calm, the barriers (the ghost and `/world/things`), the trajectory's speed and the steering's deadband always on; `aav_track` and the variants gone (`save/mpc-variants`). Left: moving things in the barriers, the HUD's and developer window's live swap (nothing to swap), the rename to `mpc` |
+| 3.3a | The one MPC: the tube's 0.3 m into `config/mpc.yaml`; drop `mpc_tube:=` and `mpc_barrier_gamma:=` (design F1) | two tuning switches | ✅ 3 Dec: the tube and gamma (0.05) tuned in the yaml, the node refuses a bad gamma; both switches gone, and `barrier-watch`'s `step` mode and `--gamma` with them |
 | 3.3b | Strip the debug HUD's key 1 and the developer window's SWAP: `aav_track`'s live swap, nothing to swap now (design F2) | dead controls | ✅ 3 Dec: key 1, SWAP, their service clients, `/track/set_parameters` in the contract and their tests gone; `debug-core`'s `swap` is `sim_only` now, the gate the window's goals and e-stop still use |
 | 3.3c | Test the one MPC's `model.rs` against the shared `car-model` crate, not only the frozen `vectors.json` (design F3) | — | ⬜ |
 | 3.3d | The one MPC's worst tick with 8 things on the Orin (50 ms budget); its deadband test at vehicle.yaml's 0.005 rad (design F4) | — | ⬜ |
@@ -123,7 +123,7 @@ From [weak points, 30 Nov](docs/history/weak-points-2026-11-30.md#what-to-fix-ne
 | 307 | Both EKFs' diagnostics say ERROR "No events recorded" while they publish | ⬜ |
 | 274 | Ravensim's cameras have no noise, so the watchdog says FROZEN on jacks | ⬜ |
 | 287 | `pixi run virtualcar` sometimes takes ~240 s to start: time a cold start | ⬜ |
-| 268 | `sim-check --ghost` FAILs with the default `mppi_lag` (the gap reads `nan`) | ⬜ |
+| 268 | `sim-check --ghost` FAILs with the default `mppi` (the gap reads `nan`) | ⬜ |
 
 ## 2. The ladder and the virtual car
 
@@ -176,7 +176,7 @@ The one MPC and the trajectory are Phases 2-3 above. Folded into them: 213, 284,
 | 212 | Smooth MPPI: calmest, further off the path; keep or strip | 🟡 |
 | 214 | Passing with a jerk limit: calmer, further off; keep or strip | 🟡 |
 | 169 | Followers on the road ahead's line: `mpc_lag`, the campus live | 🔧 |
-| 152 | The planner's and `mppi_lag`'s times on the Orin, then `stack:=car` (also M6) | 🔧 |
+| 152 | The planner's and `mppi`'s times on the Orin, then `stack:=car` (also M6) | 🔧 |
 | 206 | The pedal: a joystick drive in the sim, tune `pedal_let_off` | 🔧 |
 | 171 | No switch leaves a gap: respawn, age checks | 🔧 |
 | 159 | The safety case: a throttle stuck wide open; the spine in the loop | 🔧 |

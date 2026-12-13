@@ -7,7 +7,7 @@ stream's own program, a script.
     from aav_detector_py.detectors import load_detector
     model = load_detector()                     # RF-DETR Nano: models/rf-detr-nano.pth
     boxes = model.detect(bgr)                   # an OpenCV picture: H x W x 3, BGR, uint8
-    for box in boxes:                           # aav_detector_py.boxes.Box, in that picture's pixels
+    for box in boxes:                        # aav_detector_py.boxes.Box, in that picture's pixels
         print(box.label, box.score, box.cx, box.cy, box.width, box.height)
 
 load_detector(detector, model, device) takes the node's own parameters:
@@ -34,7 +34,7 @@ import os
 from typing import Callable, List, Optional, Sequence, Union
 
 from aav_detector_py.boxes import (Box, boxes_from_corners, boxes_from_result, check_detector,
-                                normal_label, parse_labels, pick_device, rfdetr_size)
+                                   normal_label, parse_labels, pick_device, rfdetr_size)
 from aav_detector_py.detr import decode, input_size, preprocess, split_outputs
 import numpy as np
 

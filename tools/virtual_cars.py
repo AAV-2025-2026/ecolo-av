@@ -4,12 +4,12 @@ Start virtual cars side by side: one whole car per follower (the digital twin, s
 
 Each car runs in its own ROS domain on this computer, all on one campus.
 
-    pixi run virtualcars mppi_lag mpc_lag_rs              # two cars, the campus
-    pixi run virtualcars mppi_lag mpc_lag_rs --no-cameras # no cameras: lighter
-    pixi run virtualcars mppi_lag mpc_lag_rs spot:=p4     # name:=value goes to every car
-    pixi run virtualcars mppi_lag mpc_lag_rs --goal 87.7,-72.6,-1.18  # a spot each, once
-    pixi run virtualcars mppi_lag mpc_lag_rs --loop       # round the campus's routes
-    pixi run virtualcars mppi_lag mpc_lag_rs --route north,ring  # these routes, in turn
+    pixi run virtualcars mppi mpc              # two cars, the campus
+    pixi run virtualcars mppi mpc --no-cameras # no cameras: lighter
+    pixi run virtualcars mppi mpc spot:=p4     # name:=value goes to every car
+    pixi run virtualcars mppi mpc --goal 87.7,-72.6,-1.18  # a spot each, once
+    pixi run virtualcars mppi mpc --loop       # round the campus's routes
+    pixi run virtualcars mppi mpc --route north,ring  # these routes, in turn
 
 Each car is `sim.launch.py setup:=car` with:
 
@@ -135,7 +135,7 @@ def plan(followers, domains, allowed, base=None, gap=GAP, tours=None):
     then starts standing at that goal of its route.
     """
     if not followers:
-        raise ValueError('give at least one follower, such as mppi_lag mpc_lag_rs')
+        raise ValueError('give at least one follower, such as mppi mpc')
     if len(followers) > MOST:
         raise ValueError(f"at most {MOST} virtual cars on one laptop (the design's limit)")
     for follower in followers:
@@ -366,7 +366,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.strip().split('\n\n')[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('followers', nargs='+',
-                        help='one per car: a follower the car file allows (mppi_lag, mpc_lag_rs)'
+                        help='one per car: a follower the car file allows (mppi, mpc)'
                              '; name:=value goes to every car')
     parser.add_argument('--world', default='campus', help='the world (campus)')
     parser.add_argument('--no-cameras', action='store_true',

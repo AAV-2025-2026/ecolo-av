@@ -66,7 +66,7 @@ ros2 action send_goal /scripted_drive aav_interfaces/action/ScriptedDrive \
 Our stack (`stack:=ours`) plans a path from where the car is to B and steers along it.
 
 ```text
- B (lat, lon) ─► /fromLL ─► B (x, y on the map) ─► planner plans ─► mppi_lag steers ─► stops at B
+ B (lat, lon) ─► /fromLL ─► B (x, y on the map) ─► planner plans ─► mppi steers ─► stops at B
 ```
 
 ```bash

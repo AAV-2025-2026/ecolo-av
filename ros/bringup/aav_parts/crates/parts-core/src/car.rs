@@ -129,7 +129,7 @@ mod tests {
     use super::*;
 
     const VIRTUAL: &str = "name: mppi-1\ncolour: '#3cb44b'\nkind: virtual\nslots:\n  \
-                           follower: {part: mppi_lag}\n";
+                           follower: {part: mppi}\n";
 
     #[test]
     fn car_info_from_a_car_file() {

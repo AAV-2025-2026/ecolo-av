@@ -149,7 +149,7 @@ pub fn debug_news(t: f64, car_map: Pose) -> Vec<DebugUpdate> {
             ],
         )),
         DebugUpdate::Track(TrackStatus::from_values(
-            "mppi_lag",
+            "mppi",
             [
                 ("cross_track_m", "0.04"),
                 ("loop_ms", "1.8"),

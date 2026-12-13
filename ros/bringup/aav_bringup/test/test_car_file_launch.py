@@ -75,7 +75,7 @@ def test_the_virtual_car_file_starts_the_same_nodes(monkeypatch, nobody_there, s
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
     without = started(SIM, stack=stack)
     with_file = started(SIM, stack=stack, car_file=car_file.default_path('virtual'))
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in without
+    assert ('aav_mppi', 'mppi', 'mppi') in without
     assert ('aav_sim_models', 'sim_gps', 'sim_gps') in without
     assert ('robot_localization', 'ekf_node', 'ekf_global') in without
     assert with_file - without == {ANNOUNCER}
@@ -86,7 +86,7 @@ def test_the_real_car_file_starts_the_same_nodes_on_the_orin(monkeypatch, nobody
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
     without = started(CAR, machine='orin')
     with_file = started(CAR, machine='orin', car_file=car_file.default_path('real'))
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in without
+    assert ('aav_mppi', 'mppi', 'mppi') in without
     assert ('robot_localization', 'ekf_node', 'ekf_global') in without
     assert with_file - without == {ANNOUNCER}
     assert without - with_file == set()
@@ -99,8 +99,8 @@ def a_car_file(tmp_path, kind, slots):
 
 
 MPC_FOLLOWER = """  follower:
-    part: mpc_lag_rs
-    allowed: [mppi_lag, mpc_lag_rs]
+    part: mpc
+    allowed: [mppi, mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]
@@ -112,13 +112,13 @@ def test_a_car_files_part_reaches_the_launch_and_a_typed_switch_wins(
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
     path = a_car_file(tmp_path, 'virtual', MPC_FOLLOWER)
     nodes = started(SIM, car_file=path)
-    assert ('aav_mpc_lag', 'mpc_lag_rs', 'mpc_lag_rs') in nodes
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') not in nodes
-    typed = started(SIM, car_file=path, tracker='mppi_lag')
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in typed
+    assert ('aav_mpc', 'mpc', 'mpc') in nodes
+    assert ('aav_mppi', 'mppi', 'mppi') not in nodes
+    typed = started(SIM, car_file=path, tracker='mppi')
+    assert ('aav_mppi', 'mppi', 'mppi') in typed
     # A level typed by hand counts as typed: it wins over the car file too.
-    by_level = started(SIM, car_file=path, steer='mppi_lag')
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in by_level
+    by_level = started(SIM, car_file=path, steer='mppi')
+    assert ('aav_mppi', 'mppi', 'mppi') in by_level
 
 
 def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
@@ -150,10 +150,10 @@ def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobo
 
 def test_the_real_car_keeps_its_one_follower(monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    with pytest.raises(ValueError, match='the car runs mppi_lag only'):
+    with pytest.raises(ValueError, match='the car runs mppi only'):
         started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))
-    with pytest.raises(ValueError, match='the car runs mppi_lag only'):
-        started(CAR, machine='orin', tracker='mpc_lag_rs')
+    with pytest.raises(ValueError, match='the car runs mppi only'):
+        started(CAR, machine='orin', tracker='mpc')
 
 
 def test_imu_false_turns_the_imu_off_on_the_car():
@@ -168,8 +168,8 @@ def names(nodes):
 
 
 def test_each_part_launch_file_starts_its_slot_alone():
-    assert names(part(FOLLOWER)) == ['mppi_lag']
-    assert names(part(FOLLOWER, tracker='mpc_lag_rs')) == ['mpc_lag_rs']
+    assert names(part(FOLLOWER)) == ['mppi']
+    assert names(part(FOLLOWER, tracker='mpc')) == ['mpc']
     assert names(part(GPS)) == ['sim_gps']
     assert names(part(GPS, gps_part='world')) == ['sim_gps']
     assert names(part(GPS, gps_part='off')) == []
@@ -227,7 +227,7 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     with_keeper = started(SIM, keeper='true')
     assert without - with_keeper == {('aav_sim_models', 'sim_gps', 'sim_gps'),
                                      ('aav_sim_models', 'sim_imu', 'sim_imu'),
-                                     ('aav_mppi_lag', 'mppi_lag', 'mppi_lag')}
+                                     ('aav_mppi', 'mppi', 'mppi')}
     assert with_keeper - without == {KEEPER}
     params = keeper_parameters(SIM, keeper='true')
     assert params['car_file'] == os.path.abspath(car_file.default_path('virtual'))
@@ -235,15 +235,15 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     # The same arguments the launch would have given the part's launch file.
     assert 'gps gps_part:=real' in entries and 'gps use_sim_time:=true' in entries
     assert 'imu imu_part:=sim' in entries and 'imu use_sim_time:=true' in entries
-    assert 'follower tracker:=mppi_lag' in entries
+    assert 'follower tracker:=mppi' in entries
     assert 'follower use_sim_time:=true' in entries
     assert not any(e.startswith('localization ') for e in entries)
 
 
 def test_with_the_keeper_a_typed_part_reaches_it():
-    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mpc_lag_rs')
+    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mpc')
     assert 'gps gps_part:=world' in params['arguments']
-    assert 'follower tracker:=mpc_lag_rs' in params['arguments']
+    assert 'follower tracker:=mpc' in params['arguments']
 
 
 def test_no_keeper_without_navigation_holds_only_the_gps():

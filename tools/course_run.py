@@ -4,7 +4,7 @@ Drive a test course in the simulator and score it (docs/designs/2026-12-10_test-
 
     pixi run course                     # the courses there are
     pixi run course s-course            # one virtual car drives it; the score
-    pixi run course s-course --follower mpc_lag_rs
+    pixi run course s-course --follower mpc
     pixi run course s-course --in-the-way   # one more cone, in the first straight's middle:
                                         # the car must go round it, and still pass
     pixi run course s-course --blocked  # a fence of cones right across the first straight:
@@ -236,7 +236,7 @@ def run(course, follower, cameras, out):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.strip().split('\n\n')[0])
     parser.add_argument('course', nargs='?', help='a course of tools/courses, or a file')
-    parser.add_argument('--follower', default='mppi_lag', help='the car (mppi_lag)')
+    parser.add_argument('--follower', default='mppi', help='the car (mppi)')
     parser.add_argument('--cameras', action='store_true', help='with the cameras (slower)')
     parser.add_argument('--in-the-way', action='store_true',
                         help='one more cone, half way to the first gate')

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-# A Rust package, built the way aav_mppi_lag is: CMake only runs cargo and installs the
+# A Rust package, built the way aav_mppi is: CMake only runs cargo and installs the
 # result, so colcon, `ros2 run` and launch files treat costmap like any other node.
 project(aav_costmap NONE)
 

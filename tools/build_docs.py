@@ -129,7 +129,7 @@ PAGES = [
     ('howto-driver.md', 'Build a driver', 'A new driver, from an empty folder to the turtle'),
     ('costmaps.md', 'Costmaps', 'How the planner sees obstacles; draw your first map'),
     ('trials.md', 'Trials', 'A challenger beside the champion: commands, scoring localizers'),
-    ('mppi-lag.md', 'MPPI with lag', "Nav2's MPPI in Rust, planning with the actuators' lag"),
+    ('mppi.md', 'MPPI with lag', "Nav2's MPPI in Rust, planning with the actuators' lag"),
     ('own-costmap.md', 'Our own costmap', "Nav2's costmap layers, ported to Rust"),
     ('own-planner.md', 'Our own planner',
      "Nav2's State Lattice planner, ported to Rust; the lane planner"),

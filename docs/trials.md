@@ -12,15 +12,15 @@ localizers.
 | Which algorithm leads each area, and its challengers | [The league](league.md) |
 | The latest scores (2 Dec) | [League results, 2 Dec](league-results-2026-12-02.md) |
 | Every trial's dated results (29 Oct-15 Nov, most in Gazebo inside Nav2) | [The trials' log](history/trials-log.md) |
-| The followers | [MPPI that knows the lag](mppi-lag.md), [the one MPC](../ros/control/aav_mpc_lag/README.md) |
+| The followers | [MPPI that knows the lag](mppi.md), [the one MPC](../ros/control/aav_mpc/README.md) |
 | The first design | [`designs/2026-10-29_trials.md`](designs/2026-10-29_trials.md) |
 
 ## Run it
 
 ```bash
-pixi run virtualcar world:=test_lot tracker:=mpc_lag_rs                # watch the one MPC
+pixi run virtualcar world:=test_lot tracker:=mpc                # watch the one MPC
 pixi run virtualcar world:=test_lot amcl:=true                         # AMCL beside the EKF
-pixi run measure controllers --trackers mppi_lag mpc_lag_rs --runs 3
+pixi run measure controllers --trackers mppi mpc --runs 3
 pixi run measure controllers --amcl                              # score AMCL too
 pixi run ndt-map drive                                          # NDT's map, once (~6 min)
 pixi run measure controllers --amcl --ndt                        # score NDT beside AMCL

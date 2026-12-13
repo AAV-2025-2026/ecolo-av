@@ -1,0 +1,34 @@
+[package]
+name = "mppi-node"
+description = "mppi: the ROS 2 node around mppi-core, in controller_server's FollowPath place"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mppi"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+# The one-shot channel between the action's task and the tick.
+futures = "0.3"
+# `shared`: the speed loop's profiles from spine-core (the `speed_loop` parameter), and the
+# shared car model for the one the lag model can't run (the LQI).
+mppi-core = { path = "../mppi-core", features = ["shared"] }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+# TODO 196, off by default: the stage spans of mppi-core's `trace`, printed or sent to Tracy.
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "std"] }
+tracing-tracy = { version = "0.11", optional = true }
+
+# Build with them: colcon build ... --cmake-args -DMPPI_FEATURES=trace (or tracy);
+# run with AAV_TRACE=1 (each stage's time printed as it closes) or AAV_TRACE=tracy.
+[features]
+trace = ["mppi-core/trace", "dep:tracing", "dep:tracing-subscriber"]
+tracy = ["trace", "dep:tracing-tracy"]

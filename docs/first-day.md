@@ -120,7 +120,7 @@ Our stack (`stack:=ours`) does it, all in Rust:
 |---|---|---|
 | navigator | `aav_navigator` | takes the goal, replans, recovers |
 | planner | `aav_planner` | the path, through the costmap |
-| path follower | `aav_mppi_lag` | follows the path |
+| path follower | `aav_mppi` | follows the path |
 | costmap | `aav_costmap` | the grids it plans through: **local** (20 m × 20 m around the car) and **global** (the whole map) |
 
 For walls to plan around, start Ravensim with the test lot instead:

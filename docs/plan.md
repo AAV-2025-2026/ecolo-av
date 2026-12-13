@@ -16,7 +16,7 @@ the end, mapped to these numbers.
 > - **Software, built and tested in simulation: about 43%** of the committed tasks. **Proven on the car: about 5%** (the audits).
 > - **Ahead:** the drivers, ego, the muxes, the simulator, navigation, A to B, the HUD. **Behind:** everything that needs the car or new parts: power, calibration, the closed loop.
 > - **Gate 1, 30 Oct (Know the car): not passed.** The wheelbase and track are measured (1 Nov); the steering limit, the weight and the actuators aren't. Still the most urgent job. **Next gate: 27 Nov (Safe to move).**
-> - **MPPI:** the default since 22 Oct, tuned for the car in Gazebo (Nav2's then; ours, `mppi_lag`, since 14 Nov), and scored by `pixi run measure controllers` ([controllers](history/path-followers.md)). It steers round an obstacle the sensors see.
+> - **MPPI:** the default since 22 Oct, tuned for the car in Gazebo (Nav2's then; ours, `mppi`, since 14 Nov), and scored by `pixi run measure controllers` ([controllers](history/path-followers.md)). It steers round an obstacle the sensors see.
 > - **Status:** ✅ done · 🧪 done in simulation only · 🔧 started · ⬜ not started · 🎯 stretch.
 
 ## How far along, by sub-project

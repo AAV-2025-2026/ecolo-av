@@ -864,7 +864,7 @@ mod tests {
     #[test]
     fn the_pi_loop_backs_up_through_a_cusp() {
         // Before 4 Dec the pi loop was forward only: ego's -0.4 m/s braked the car at
-        // the cusp and it stood there (mppi_lag's "no progress in time" in the virtual
+        // the cusp and it stood there (mppi's "no progress in time" in the virtual
         // car, a three-point turn on the campus lot).
         for signed in [true, false] {
             let speeds = drive_a_cusp(signed);

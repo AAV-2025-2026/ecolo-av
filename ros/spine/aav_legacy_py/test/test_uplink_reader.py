@@ -3,9 +3,9 @@
 import math
 
 from aav_legacy_py.legacy_protocol import (MODE_COMPUTER, MODE_STOPPED, pack_uplink,
-                                        SWITCH_RC_VIA_ROS, Uplink)
+                                           SWITCH_RC_VIA_ROS, Uplink)
 from aav_legacy_py.uplink_reader import (brake_state, rc_fields, status_fields, steering_state,
-                                      UplinkReader)
+                                         UplinkReader)
 
 
 def up(**changes):

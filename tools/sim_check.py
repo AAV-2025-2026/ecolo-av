@@ -25,7 +25,7 @@ docs/history/league-results-2026-11-16.md).
                                             the car must stop, and say why: 5 more minutes)
     pixi run sim-check --faults --no-watchdog   (the same without the sensor watchdog: a report
                                             of what the stack does on its own, no pass or fail)
-    Every run checks the launch's default stack, ours (stack:=ours: our planner, mppi_lag,
+    Every run checks the launch's default stack, ours (stack:=ours: our planner, mppi,
     our costmaps and navigator, the behaviour planner), unless a flag below says otherwise.
     pixi run sim-check --stack best        (every run with a named stack from stacks.yaml,
                                             stack:=, docs/league.md: ours, best, car; a
@@ -393,7 +393,7 @@ FAULTS = [('gps', 'stop'), ('watchdog', 'hang'), ('hud', 'stop'), ('imu', 'stop'
 REACT = 6.0             # s of sim time from the fault to standing still
 STILL = 0.05            # m/s: standing still
 DRIVING = 0.5           # m/s: the car drives, so a fault can go on
-# `odom freeze` goes on sooner, while the car still speeds up. mppi_lag plans from the
+# `odom freeze` goes on sooner, while the car still speeds up. mppi plans from the
 # speed the wheels say, so frozen wheels keep the car only a little faster than them:
 # frozen at 0.5 m/s, it drove on at 0.6, under any tolerance the GPS's noise allows; at
 # 0.2, it drives on at about 0.4, which the GPS part sees (24 Oct, docs/simulation.md).

@@ -60,18 +60,18 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            car file, else config/cars/real.yaml. Needs the campus there:
                            pixi run campus --to-orin. Untested on the car (DQ1))
       [imu:=true]         (false: no IMU driver anywhere, whatever the machine file says)
-      [tracker:=mppi_lag] (the path follower: mppi_lag only on the car)
+      [tracker:=mppi] (the path follower: mppi only on the car)
       [stack:=car]        (the league, config/stacks.yaml: car, the default since 13 Dec,
                            is ours' picks, as the virtual car runs (Ben, 13 Dec: "Car =
                            ours"): the EKF with the lane pose, the costmap from chunks,
-                           the lane-centre route with strong smoothing, mppi_lag with 1000
+                           the lane-centre route with strong smoothing, mppi with 1000
                            samples and the slow map correction, the behaviour planner with
                            the things, the kerbs. Untested on the car (docs/car-day.md).
                            best: every level's champion, the car before 13 Dec. Each
                            switch typed by hand wins: behaviour:=false, things:=false,
                            kerbs:=false, lane_pose:=false, lane_route:=false,
                            plan_smoothing:=nav2, costmap_chunks:=off, local_chunks:=false,
-                           mppi_lag_batch:=2000 (empty is the stack's choice))
+                           mppi_batch:=2000 (empty is the stack's choice))
       [lane_map:=]        (the lanes.yaml the lane parts read: lane_pose, lane_route, the
                            road ahead's line and the map's stop lines. Empty:
                            ~/aav/maps/campus/lanes.yaml, where pixi run campus --to-orin
@@ -83,7 +83,7 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            joystick driver, aav_joy_teleop, the stick the wheels' angle,
                            and its car command; teleop.launch.py)
       [lidar:=true]       (false: no lidar anywhere, whatever the machine file says)
-      [voxels:=false]     (true: the costmap reads the lidar as 0.25 m cubes, aav_voxels_py, a trial
+      [voxels:=false]     (true: the costmap reads the lidar as 0.25 m cubes, aav_voxels_py, trial
                            not yet tried on the car: docs/designs/2026-10-30_voxels.md)
       [voxels_impl:=rust] (python: the same cubes from aav_voxels_py, the fallback)
       [ego_impl:=rust] [behaviour_impl:=rust] [watchdog_impl:=rust]
@@ -239,7 +239,7 @@ Parts and what they start:
                   front left camera and runs localization (the Orin)
   localization    ekf_local, ekf_global, navsat_transform; lane_pose with the lane map
   navigation      our navigation (Nav2's ports, Nav2 deleted 17 Nov: the map server,
-                  costmaps, planner, navigator, mppi_lag, smoother, stop zone) ->
+                  costmaps, planner, navigator, mppi, smoother, stop zone) ->
                   /drivers/nav/cmd_vel. The local costmap reads the sensors this machine
                   runs: with radar, /sensors/radar/points, and the stop zone (aav_stop_zone)
                   stops the car for radar points just ahead; with camera_obstacles, the
@@ -475,7 +475,7 @@ def check_model(machine, kind, model):
     A detector and a model file that don't go together is an error: the machine file is
     wrong, on every computer.
     """
-    from aav_detector_py.boxes import check_detector   # here: only machines with a detector need it
+    from aav_detector_py.boxes import check_detector   # only machines with a detector need it
     try:
         model = check_detector(kind, model)
     except ValueError as e:
@@ -709,7 +709,7 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'planner': '',
                   'costmap_chunks': 'off', 'local_chunks': 'false',
                   'plan_smoothing': 'nav2', 'lane_route': 'false',
                   'lane_graph': DEFAULT_LANE_GRAPH, 'map_correction': 'slow',
-                  'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'behaviour': 'false',
+                  'mppi_steer_gamma': '', 'mppi_batch': '', 'behaviour': 'false',
                   'things': 'false', 'kerbs': 'false', 'lane_costs': 'false',
                   'lane_source': DEFAULT_LANE_SOURCE}
 
@@ -784,7 +784,7 @@ def launch_setup(context):
         context.launch_configurations['ndt_ekf'] = 'false'
         if the_car is None:
             the_car = car_files.load(car_files.default_path('real'))
-    # The car has no trial followers: mppi_lag only (the champion).
+    # The car has no trial followers: mppi only (the champion).
     tracker = vehicle.check_tracker(arg('tracker'))
     if tracker != vehicle.DEFAULT_TRACKER:
         raise ValueError(f'tracker:={tracker}: the car runs {vehicle.DEFAULT_TRACKER} only '
@@ -1141,7 +1141,7 @@ def launch_setup(context):
                                camera_obstacles=on('camera_obstacles'),
                                camera_guard=rear_camera,
                                # Ours, since Nav2 went (17 Nov, TODO 184): the only
-                               # options; the follower is mppi_lag (the default).
+                               # options; the follower is mppi (the default).
                                navigator=vehicle.DEFAULT_NAVIGATOR,
                                smoother=vehicle.DEFAULT_SMOOTHER,
                                costmap=vehicle.DEFAULT_COSTMAP,
@@ -1161,8 +1161,8 @@ def launch_setup(context):
                                    arg('costmap_chunks'), arg('map') or empty_map),
                                local_chunks=arg('local_chunks'),
                                map_correction=arg('map_correction'),
-                               mppi_lag_steer_gamma=arg('mppi_lag_steer_gamma'),
-                               mppi_lag_batch=arg('mppi_lag_batch'),
+                               mppi_steer_gamma=arg('mppi_steer_gamma'),
+                               mppi_batch=arg('mppi_batch'),
                                replan_from=vehicle.check_replan_from(arg('replan_from')),
                                goal_snap=vehicle.check_goal_snap(arg('goal_snap')),
                                car_command=str(vehicle.check_car_command(
@@ -1171,7 +1171,7 @@ def launch_setup(context):
                                reference=vehicle.check_reference(arg('reference')),
                                reversing=reversing, tracker=tracker))
         # What this run uses, in words, for the cockpit's Algorithms table (aav_run_info).
-        # The car has no trial localizers and no trial trackers: mppi_lag, the champion.
+        # The car has no trial localizers and no trial trackers: mppi, the champion.
         actions.append(Node(package='aav_run_info', executable='run_info', name='run_info',
                             parameters=[{'profile': f'car {machine}', 'planner': planner,
                                          'controller': vehicle.DEFAULT_CONTROLLER,
@@ -1267,7 +1267,7 @@ def generate_launch_description():
                               description='false: no IMU driver anywhere, whatever the '
                                           'machine file says (empty: true)'),
         DeclareLaunchArgument('tracker', default_value=car_files.CHOSEN,
-                              description='the path follower: mppi_lag (empty too), the '
+                              description='the path follower: mppi (empty too), the '
                                           'only one on the car'),
         DeclareLaunchArgument('gps_driver', default_value='ublox',
                               description='ublox (u-blox, Pixi too), nmea (any NMEA receiver) '
@@ -1438,7 +1438,7 @@ def generate_launch_description():
                               description='true: navigation sends its steering angle beside '
                                           'each twist, and ego steers by it (no atan, the '
                                           'wheels turn at a standstill); a challenger, 1 Dec, '
-                                          'mppi_lag or mpc_lag_rs only, untested on the car'),
+                                          'mppi or mpc only, untested on the car'),
         # The league (config/stacks.yaml): the car runs the car stack, ours' picks (Ben,
         # 13 Dec: "Car = ours"). Each switch below is declared empty, "the stack's
         # choice", so one typed by hand wins over it.
@@ -1474,10 +1474,8 @@ def generate_launch_description():
               ('local_chunks', "the stack's choice (car: true): the local costmap's static "
                                'layer from the chunks too, with costmap_chunks'),
               ('map_correction', "the stack's choice (car: slow)"),
-              ('mppi_lag_steer_gamma', "the stack's choice (car: 0.05; stack:=best: "
-                                       "nav2.yaml's)"),
-              ('mppi_lag_batch', "the stack's choice (car: 1000 samples a tick; 2000: "
-                                 "nav2.yaml's)"),
+              ('mppi_steer_gamma', "empty: mppi's own, nav2.yaml's 0.05"),
+              ('mppi_batch', "empty: mppi's own, nav2.yaml's 1000 samples a tick"),
               ('lane_costs', "the stack's choice (car: false): the lanes as soft costs"),
               ('lane_source', "the stack's choice (car: map): lane_costs' lanes"))],
         DeclareLaunchArgument('trajectory', default_value=vehicle.DEFAULT_TRAJECTORY,

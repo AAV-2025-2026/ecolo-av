@@ -3,9 +3,9 @@
 import math
 import os
 
-from aav_legacy_py.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF, LegacyMapping,
-                                        unpack_frame, unpack_frame_v2, unpack_frame_v3,
-                                        unpack_frame_v4)
+from aav_legacy_py.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF,
+                                           LegacyMapping, unpack_frame, unpack_frame_v2,
+                                           unpack_frame_v3, unpack_frame_v4)
 from aav_legacy_py.uart_relay import programs_locked, Relay, within
 import pytest
 import yaml
@@ -180,7 +180,7 @@ def forward_then_back(now):
 @pytest.mark.parametrize('signed', [True, False])
 def test_with_a_speed_loop_the_car_backs_up_through_a_cusp(signed):
     # Before 4 Dec the pi loop was forward only: ego's -0.4 m/s braked the car at the cusp
-    # and it stood there (mppi_lag's "no progress in time" in the virtual car). The same
+    # and it stood there (mppi's "no progress in time" in the virtual car). The same
     # pretend car as the Rust twin's test (relay.rs). signed: the wheel speed with its
     # sign (the simulator's), or only its size (sensors that can't tell the way).
     r = looped()

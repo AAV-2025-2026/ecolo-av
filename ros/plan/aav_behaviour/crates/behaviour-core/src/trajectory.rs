@@ -1109,7 +1109,7 @@ mod tests {
         // Standing 2 m short of a stop line, the odometry's noise says 1 cm/s, and the last
         // plan was braking (-1 m/s²). Taken as it is, the push stops the car within a few
         // mm: a plan standing all along, which a follower allowed to reverse backs up
-        // from (mppi-lag's `a_trajectory_standing_backs_the_car_up_one_pushing_never_does`:
+        // from (mppi-core's `a_trajectory_standing_backs_the_car_up_one_pushing_never_does`:
         // the 2 Dec league's creep back at a stop line). As good as standing: from rest.
         let l = smooth();
         let strip = straight(10.0, 0.5, |s| if s < 2.0 - EPS { 1.0 } else { 0.0 });

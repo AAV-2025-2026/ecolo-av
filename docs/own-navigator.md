@@ -21,10 +21,10 @@ History: built 8 Nov beside Nav2, the sim's default 14 Nov, the only one since N
 ```
 goal senders ──▶ navigator ──ComputePathToPose──────────────▶ planner
  dev window, map,    │            ──ComputePathThroughPoses────▶
- street_router,      │            ──FollowPath─────────────────▶ the follower (mppi_lag or the MPC)
+ street_router,      │            ──FollowPath─────────────────▶ the follower (mppi or the MPC)
  language_drive,     │            ──ClearEntireCostmap─────────▶ costmaps
  the tools           └──────────── /drivers/nav/navigator/status
-                                   mppi_lag ─▶ velocity smoother ─▶ stop zone ─▶ twist_mux
+                                   mppi ─▶ velocity smoother ─▶ stop zone ─▶ twist_mux
 ```
 
 The safety locks, the stop zone and twist_mux never change.
@@ -82,7 +82,7 @@ The other parts around it are ours too: `aav_costmap` (and its map server),
 
 ## What's missing
 
-- **The goal at speed:** `mppi_lag` passes the campus's first goal at 2.5 m/s.
+- **The goal at speed:** `mppi` passes the campus's first goal at 2.5 m/s.
 - **On the car:** untested; `car.launch.py` runs it.
 - **`IsPathValid`** on the final approach (14 Nov): once a second it asks the planner
   (ours, `aav_planner`); a blocked path is planned

@@ -708,16 +708,16 @@ mod tests {
     #[test]
     fn a_follower_is_live_once_it_publishes() {
         let mut k = keeper(Kind::Virtual);
-        k.start("follower", Some("mpc_lag_rs"), 0.0);
+        k.start("follower", Some("mpc"), 0.0);
         assert_eq!(
             k.tick("follower", 0.0, &seen(false, &[])),
-            [Order::Start("mpc_lag_rs".into())]
+            [Order::Start("mpc".into())]
         );
         assert!(k.tick("follower", 1.0, &seen(true, &[])).is_empty());
         assert_eq!(view(&k, "follower").state, State::Swapping);
-        k.tick("follower", 2.0, &seen(true, &["mpc_lag_rs"]));
+        k.tick("follower", 2.0, &seen(true, &["mpc"]));
         let v = view(&k, "follower");
-        assert_eq!((v.state, v.part.as_str()), (State::Live, "mpc_lag_rs"));
+        assert_eq!((v.state, v.part.as_str()), (State::Live, "mpc"));
         assert_eq!(v.swapped_at, None, "the car started with it");
     }
 

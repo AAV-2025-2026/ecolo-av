@@ -4,7 +4,7 @@ import math
 
 from aav_description.lane_map import LaneMap, Road
 from aav_lane_pose_py.lane_fix import (across_covariance, LanePose, Line, lines_from, Seen,
-                                    seen_from, Settings)
+                                       seen_from, Settings)
 import pytest
 
 # The road world: one lane, 3.5 m between the lines, east along y = 0, x -20 to 100 m.

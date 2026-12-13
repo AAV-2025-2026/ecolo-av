@@ -40,7 +40,7 @@ last local windows.</p></div>
 
 | What | PR |
 |---|---|
-| **One MPC** (`mpc_lag_rs`): calm, the barriers, the trajectory's speed, the steering's lag; the Python trackers removed ([design](designs/2026-12-03_one-mpc.md)) | #64, #67 |
+| **One MPC** (`mpc`): calm, the barriers, the trajectory's speed, the steering's lag; the Python trackers removed ([design](designs/2026-12-03_one-mpc.md)) | #64, #67 |
 | **The trajectory** the default: one speed plan the HUD, ego and the follower share ([trajectories](designs/2026-11-30_trajectories.md)) | #63, #67 |
 | The **smooth lane join**, NDT by default, the stop-line and coasting fixes | #64, #67 |
 | The tight-turn check back, in Ravensim (T5.4) | Nitish, #75 |

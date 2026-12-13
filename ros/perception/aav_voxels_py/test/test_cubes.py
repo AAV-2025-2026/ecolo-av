@@ -1,7 +1,7 @@
 import math
 
 from aav_voxels_py.cubes import (cube_centres, cubes, CubeShape, fit_ground, Ground,
-                              lowest_per_cell, nearest_per_cube)
+                                 lowest_per_cell, nearest_per_cube)
 from lot import turn as lidar_turn     # the made-up lidar turn, beside this file
 import numpy
 import pytest

@@ -317,13 +317,13 @@ A separate Pixi environment, so nobody downloads PyTorch unless they want it: Py
 Ben, 19 Nov: "put lanes in the cost map and then behaviour keep to the right side. then
 the motion planner can just cross the line when its go no other choice". `lane_finder`
 (ours) finds the lines and their paint; the costmap draws them as soft costs; the planner
-and `mppi_lag` drive. The lane followers that steered by the camera alone went on 19 Nov:
+and `mppi` drive. The lane followers that steered by the camera alone went on 19 Nov:
 [Lane followers, as they were](history/lane-followers.md) (their scores, and git tag
 `save/lane-followers`).
 
 ```
 /sensors/camera/front_left/image_raw ─► lane_finder ─► /perception/lane/geometry
-     ─► costmap's lanes layer (lanes:=camera) ─► planner ─► mppi_lag ─► /drivers/nav/cmd_vel
+     ─► costmap's lanes layer (lanes:=camera) ─► planner ─► mppi ─► /drivers/nav/cmd_vel
 ```
 
 ```text

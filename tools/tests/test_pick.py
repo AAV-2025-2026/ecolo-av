@@ -66,7 +66,7 @@ def test_enter_takes_the_defaults():
     cmd = pick.questions(read=lambda _: '', say=lambda *_: None)
     assert cmd[:4] == ['pixi', 'run', 'demo', '--debug']
     assert 'planner:=own' in cmd
-    assert 'tracker:=mppi_lag' in cmd and 'controller:=mppi' not in cmd
+    assert 'tracker:=mppi' in cmd and 'controller:=mppi' not in cmd
     # demo --debug's default: NDT and AMCL both on, so the seeing screen shows every finder.
     assert 'ndt:=true' in cmd and 'amcl:=true' in cmd
 
@@ -92,7 +92,7 @@ def test_virtualcar_with_a_localizer_moves_to_the_test_lot():
     said = []
     cmd = pick.questions(read=lambda _: next(answers), say=said.append)
     assert cmd[2] == 'virtualcar'
-    assert 'world:=test_lot' in cmd and 'tracker:=mpc_lag_rs' in cmd
+    assert 'world:=test_lot' in cmd and 'tracker:=mpc' in cmd
     assert 'speed_loop:=smooth' in cmd
     assert 'planner_search:=hybrid' in cmd and 'voxels:=true' in cmd
     assert any('switching the world' in s for s in said)

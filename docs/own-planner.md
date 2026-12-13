@@ -144,7 +144,7 @@ No special mode: the lattice's backwards moves and the navigator's retry do it.
 | the car stands before the block, no progress | the stop zone holds it | |
 | clear the local costmap, follow again; then clear both and plan again | the navigator's recoveries | `cargo test -p navigator` (`a_blocked_narrow_street_is_left_backwards_on_the_next_plan`) |
 | a path backing out of the street, one cusp | the planner (reversing on) | the scene "blocked narrow street" (`cargo test -p lattice-planner`) |
-| drive it, backwards then forwards | `mppi_lag`; `aav_track`'s trackers too since 19 Nov | `aav_track` `test_gears.py` |
+| drive it, backwards then forwards | `mppi`; `aav_track`'s trackers too since 19 Nov | `aav_track` `test_gears.py` |
 | all of it, in our simulator | | `pixi run sim-check --blocked-street-only` (stage 2) |
 
 ## Hybrid-A*: a second search (14 Nov)
@@ -298,7 +298,7 @@ W_DATA=0.02 cargo run --release -p lattice-planner --example staircase   # no RO
 The plan's own swing on a 6.5 m road at 2.2 m/s: 0.08-0.16 m with Nav2's weights,
 0.02-0.07 m strong. The lot's corners keep to the car (tightest 3.08 m; the car turns at
 2.86 m). In the sim it took a share of the campus's sway off; the rest, and the
-numbers: [mppi-lag.md, The sway that was left](history/mppi-lag-log.md#the-sway-that-was-left).
+numbers: [mppi.md, The sway that was left](history/mppi-lag-log.md#the-sway-that-was-left).
 `tests/scenes.rs` checks the steps go (8°: under half the swing).
 
 ## Re-timed in the sim (16 Nov, TODO 152)
@@ -511,14 +511,14 @@ Scores: one lap of the `ring` route each, one car at a time, Ravensim, 2.5 m/s, 
 
 | Spot | Follower | Offset RMS (m) | Offset max (m) | Body over the centre line | Path's curvature sign changes / 10 m |
 |---|---|---|---|---|---|
-| University Drive, y 110-160 | `mppi_lag` | 0.168 → **0.124** | 0.43 → **0.23** | 0 → 0 | 0.45 → 0.38 |
-| | `mpc_lag_rs` | 0.213 → **0.181** | 0.39 → **0.25** | 0 → 0 | 0.46 → 0.39 |
-| The bend, (25..65, -425..-400) | `mppi_lag` | 0.756 → **0.181** | 2.01 → **0.32** | 4.9 s → **0** | 0.45 → 0.30 |
-| | `mpc_lag_rs` | 0.814 → **0.136** | 2.12 → **0.31** | 4.6 s → **0** | 0.47 → 0.36 |
+| University Drive, y 110-160 | `mppi` | 0.168 → **0.124** | 0.43 → **0.23** | 0 → 0 | 0.45 → 0.38 |
+| | `mpc` | 0.213 → **0.181** | 0.39 → **0.25** | 0 → 0 | 0.46 → 0.39 |
+| The bend, (25..65, -425..-400) | `mppi` | 0.756 → **0.181** | 2.01 → **0.32** | 4.9 s → **0** | 0.45 → 0.30 |
+| | `mpc` | 0.814 → **0.136** | 2.12 → **0.31** | 4.6 s → **0** | 0.47 → 0.36 |
 
 | Whole lap | Before | After |
 |---|---|---|
-| Lap time, `mppi_lag` / `mpc_lag_rs` | 814 / 787 s | 816 / 785 s |
+| Lap time, `mppi` / `mpc` | 814 / 787 s | 816 / 785 s |
 | Plans `lattice: short` | 4 / 3 | 0 / 0 |
 | Plans passing something | 7 / 8 | 0 / 1 |
 | Offset RMS, whole lap (m) | 0.324 / 0.356 | 0.282 / 0.300 |

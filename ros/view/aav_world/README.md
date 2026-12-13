@@ -81,12 +81,12 @@ A car appears only once it says who it is: start it with a car file
 
 ## The other cars' bodies (step 5)
 
-With two or more virtual cars (`pixi run virtualcars mppi_lag mpc_lag_rs`), the world sim
+With two or more virtual cars (`pixi run virtualcars mppi mpc`), the world sim
 puts each car's body into every other car's Ravensim, so each car's lidar and cameras see
 the others and its stack brakes for them (world-core `others`):
 
 ```text
-  mppi_lag-1 (61): /vehicle/sim/truth ──> aav_world ──> spawn_entity once, then
+  mppi-1 (61): /vehicle/sim/truth ──> aav_world ──> spawn_entity once, then
                                                         set_entity_state at 10 Hz ──> Ravensim on 62
 ```
 
@@ -94,13 +94,13 @@ The body is `aav_sim_models/models/car`: its rays meet the measured box. A car t
 talking keeps its body where it was. Never into the real car's domain, and the real car's
 body is never put anywhere.
 
-**CUJ 2, by hand (3 Dec, M4 Max):** `pixi run virtualcars mppi_lag mpc_lag_rs --no-cameras
+**CUJ 2, by hand (3 Dec, M4 Max):** `pixi run virtualcars mppi mpc --no-cameras
 spot:=p4` (domains 61, 62; 5 m apart in lot P4), `pixi run world --domains 61,62`, then the
 University tour's first goal (87.7, -72.6) to both:
 
 | Seen | |
 |---|---|
-| each Ravensim got the other's body (`sim_cameras: placed models: [mpc_lag_rs-2]`) | both cars' logs |
+| each Ravensim got the other's body (`sim_cameras: placed models: [mpc-2]`) | both cars' logs |
 | each lidar hit the other's body: about 990 points a scan at 5 m at the start, 10-30 at 35 m | a listener on each domain: lidar points inside the other body's box |
 | the MPC car reached the goal first and stood there; MPPI came after it at 2.4 m/s, its kept path "blocked", and stopped 3 m from it (closest 1.7 m between the two `base_link`s, side by side, no touch) | the truth on each domain |
 | the MPC car, standing, saw MPPI come: `WAIT: moving`; at the start its stop zone held it for MPPI's body beside it | its behaviour and command mux |
@@ -108,9 +108,9 @@ University tour's first goal (87.7, -72.6) to both:
 With cameras on, two cars and the world sim were too much for this Mac then: MPPI's first
 plan timed out (`no path (Timeout)`) and it never left.
 
-**CUJ 2 again, with cameras (4 Dec):** `pixi run virtualcars mppi_lag mpc_lag_rs spot:=p4
+**CUJ 2 again, with cameras (4 Dec):** `pixi run virtualcars mppi mpc spot:=p4
 --goal 87.7,-72.6,-1.1764`, then, once both print "started", `pixi run world --domains
-61,62 --attach mppi_lag-1 --seconds 170 --screenshot ...`:
+61,62 --attach mppi-1 --seconds 170 --screenshot ...`:
 
 | Seen | |
 |---|---|
@@ -126,7 +126,7 @@ What went wrong on the way, and the fix:
 | goal senders started beside the launches | both cars refused their domains (`already has car 'a stack with no car file'`): the sender's node was there first | each sender starts once its car's nodes start |
 | the world sim started late | both cars reached the goal before the bodies came: no CUJ | the sender waits for the others' bodies too |
 | one goal for both | the second planned to the first's parked spot, `no path (207)` | a spot each, 10 m apart along the goal's heading |
-| the MPC car held for MPPI crossing (3 runs) | it never moved again (`moved under 0.5 m in 10 s` until aborted) | `mpc_lag_rs` waits out the hold and restarts its estimate (not yet seen on a held car) |
+| the MPC car held for MPPI crossing (3 runs) | it never moved again (`moved under 0.5 m in 10 s` until aborted) | `mpc` waits out the hold and restarts its estimate (not yet seen on a held car) |
 | a second good run | the MPC car reached its spot; MPPI's first plan failed at once, `map -> odom -> base_link is 1.6 s old` | none: a moment of load; the goal stands as sent once |
 
 ## Invariants

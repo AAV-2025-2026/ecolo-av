@@ -3,7 +3,7 @@
 //! The follower is alive while it gives feedback (`follow_timeout`). A goal's feedback
 //! must count from the moment the goal is asked for, not only once the follower's
 //! answer to it ("accepted") has come: on 18 Nov, in CI's nightly sim, the navigator
-//! aborted a goal with "no word from the follower in 4.0 s" while `mppi_lag` was driving
+//! aborted a goal with "no word from the follower in 4.0 s" while `mppi` was driving
 //! the car at 1 m/s. The silence began at the 10 s path renewal (`keep_path_age`), when
 //! the follower dropped the old goal's feedback for the new one's, and the new goal's
 //! feedback was read only after its answer.

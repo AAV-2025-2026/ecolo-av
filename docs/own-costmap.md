@@ -34,13 +34,13 @@ odometry, /tf ────┤
               costmap ──▶ /drivers/nav/costmap/local   (+ _raw)  odom, 20 m window, 5 Hz
                       ──▶ /drivers/nav/costmap/global  (+ _raw)  map, the map's size, 1 Hz
                       ──▶ /drivers/nav/costmap/status
-   local_raw ──▶ the follower (mppi_lag or the MPC)
+   local_raw ──▶ the follower (mppi or the MPC)
 ```
 
 | Topic | Type | For |
 |---|---|---|
 | `/drivers/nav/costmap/local` | OccupancyGrid (0-100) | the screens |
-| `/drivers/nav/costmap/local_raw` | nav2_msgs/Costmap (0-255) | `mppi_lag` |
+| `/drivers/nav/costmap/local_raw` | nav2_msgs/Costmap (0-255) | `mppi` |
 | `/drivers/nav/costmap/global`, `global_raw` | the same, the whole map | the planner |
 | `/drivers/nav/costmap/status` | DiagnosticStatus | update time, what it waits for |
 | `/drivers/nav/costmap/clear_entirely_local`, `_global` | service, Nav2's ClearEntireCostmap | the recovery: forget every mark |
@@ -123,7 +123,7 @@ the middle. Added, the lane's centre is the cheapest place across the road (a te
 
 `pixi run measure controllers --stacks own --tours campus --runs 2 --launch behaviour:=true`
 with nothing more, `lane_costs:=true`, or `lane_map:=world` (the road ahead on the lane's
-centre and mppi_lag's LaneCritic: today's nearest to `path:=lane`, which isn't built).
+centre and mppi's LaneCritic: today's nearest to `path:=lane`, which isn't built).
 Scored by `tools/lane_score.py` on the one leg every run drove: "along the road".
 
 | Run | Lanes | Reached | Time (s) | Sway (m/s²) | Off the lane's centre (m) | Over the centre line | Crossings |
@@ -217,7 +217,7 @@ round ([Proving it](proving-it.md#rung-5-navigate-a-hand-painted-obstacle)). Not
 ## Threads and bounds (14 Nov)
 
 **The problem.** On the campus map (6400 × 6400 cells, 41 million) every leg with
-`costmap:=own tracker:=mppi_lag` failed: "the costmap on .../local_raw: 0.84 s old
+`costmap:=own tracker:=mppi` failed: "the costmap on .../local_raw: 0.84 s old
 (limit 0.80 s)". Both costmaps ran on one thread, and the global one rebuilt the whole
 map each second. While it did, the local one waited.
 

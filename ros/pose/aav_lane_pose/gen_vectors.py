@@ -27,7 +27,7 @@ sys.path[:0] = [str(HERE.parent / 'aav_lane_pose_py'),
 
 from aav_description.lane_map import LaneMap, Road  # noqa: E402
 from aav_lane_pose_py.lane_fix import (across_covariance, LanePose, Line, Seen,  # noqa: E402
-                                    seen_from, Settings)
+                                       seen_from, Settings)
 
 OUT = HERE / 'crates' / 'lane-fix' / 'tests' / 'vectors.json'
 

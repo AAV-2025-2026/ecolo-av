@@ -85,7 +85,7 @@ Our simulator's road world, headless, `/clock` at 100 Hz, Ben's MacBook (M4 Max)
 |---|---|---|
 | the road world (start-up, the graph against the contract, sensors, lidar, scripted drive, EKF, wheels vs IMU and GPS) | 9 of 9 pass | 9 of 9 pass |
 | `--actuator-faults` | | 6 of 6 cases pass |
-| `--faults` (3 runs) | | 12, 10 and 13 of 14 cases pass. Each failure: "Nav2 would not drive before the fault", after the global EKF jumps 9 m when the wheels come back (`odom stop`, `odom nan`) and the follower loses its path (mppi_lag: "no part of the path ahead is inside the costmap"). Navigation, not this node: it only publishes words. The one run with the Python health node passed 14 of 14; the jump shows in every run's log, the abort in some (TODO 207) |
+| `--faults` (3 runs) | | 12, 10 and 13 of 14 cases pass. Each failure: "Nav2 would not drive before the fault", after the global EKF jumps 9 m when the wheels come back (`odom stop`, `odom nan`) and the follower loses its path (mppi: "no part of the path ahead is inside the costmap"). Navigation, not this node: it only publishes words. The one run with the Python health node passed 14 of 14; the jump shows in every run's log, the abort in some (TODO 207) |
 
 ## Side Effects
 

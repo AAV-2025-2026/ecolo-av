@@ -27,7 +27,7 @@ try:
     from aav_interfaces.msg import (ActuatorState, LinkFrame, RcSticks, UplinkHealth,
                                     VehicleStatus)
     from aav_legacy_py.legacy_protocol import (MODE_COMPUTER, pack_uplink, SWITCH_COMPUTER,
-                                            SWITCH_RC_VIA_ROS, Uplink)
+                                               SWITCH_RC_VIA_ROS, Uplink)
     from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
     from aav_rc_py.rc_driver import RcDriver
     from geometry_msgs.msg import TwistStamped

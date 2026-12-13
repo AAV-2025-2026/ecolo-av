@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_costmap</name>
   <version>0.1.0</version>
-  <description>Our own costmap in Rust (rclrs): Nav2's costmap_2d layers ported (the static map, obstacle layers that mark and ray-clear, inflation with the car's outline), a rolling local window in odom and a global one on the map. A trial beside Nav2's costmaps (navigation.launch.py costmap:=own): it publishes /drivers/nav/costmap/local and /global (OccupancyGrid, and nav2_msgs/Costmap on *_raw), and aav_mppi_lag reads its local one instead of Nav2's.</description>
+  <description>Our own costmap in Rust (rclrs): Nav2's costmap_2d layers ported (the static map, obstacle layers that mark and ray-clear, inflation with the car's outline), a rolling local window in odom and a global one on the map. A trial beside Nav2's costmaps (navigation.launch.py costmap:=own): it publishes /drivers/nav/costmap/local and /global (OccupancyGrid, and nav2_msgs/Costmap on *_raw), and aav_mppi reads its local one instead of Nav2's.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <!-- Ported from nav2_costmap_2d, Apache-2.0 (PROVENANCE.md). -->
   <license>Apache-2.0</license>

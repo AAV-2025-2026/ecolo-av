@@ -19,10 +19,10 @@ def test_the_default_sim_run():
     t = table(c)
     assert t['run'] == 'sim world:=road'
     assert t['planner'].startswith('ours')
-    assert t['path follower'] == 'mppi_lag (aav_mppi_lag)'
+    assert t['path follower'] == 'mppi (aav_mppi)'
     assert t['obstacles'] == 'lidar scan + radar'
     assert t['NDT'] == t['AMCL'] == 'off'
-    assert summary(c) == 'own, mppi_lag'
+    assert summary(c) == 'own, mppi'
 
 
 def test_the_rows_come_in_reading_order():
@@ -32,9 +32,9 @@ def test_the_rows_come_in_reading_order():
 
 
 def test_a_trial_tracker_takes_the_followers_place():
-    c = Choices(tracker='mpc_lag_rs')
-    assert table(c)['path follower'] == 'mpc_lag_rs (aav_mpc_lag, trial)'
-    assert summary(c) == 'own, mpc_lag_rs'
+    c = Choices(tracker='mpc')
+    assert table(c)['path follower'] == 'mpc (aav_mpc, trial)'
+    assert summary(c) == 'own, mpc'
 
 
 def test_voxels_replace_the_flat_scan():
@@ -53,7 +53,7 @@ def test_a_fused_localizer_shows_in_its_ekf():
     t = table(c)
     assert 'NDT pose' in t['global EKF']
     assert t['NDT'] == 'on, into the global EKF'
-    assert summary(c) == 'own, mppi_lag, NDT fused'
+    assert summary(c) == 'own, mppi, NDT fused'
     assert table(Choices(ndt=use(True, False)))['NDT'].startswith('on, scored only')
 
 

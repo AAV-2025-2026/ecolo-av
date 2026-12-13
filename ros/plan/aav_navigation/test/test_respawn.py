@@ -15,8 +15,8 @@ LAUNCH = Path(__file__).resolve().parents[1] / 'launch' / 'navigation.launch.py'
 FOLLOWER = LAUNCH.with_name('part_follower.launch.py')
 # Ours, in Nav2's place: the map, the costmaps, the planner, the navigator, the smoother,
 # the followers, the stop zone, and the behaviour planner (its package by behaviour_impl:=).
-OURS = ('aav_costmap', 'aav_planner', 'aav_navigator', 'aav_smoother', 'aav_mppi_lag',
-        'aav_mpc_lag', 'aav_stop_zone', 'BEHAVIOUR_IMPLS')
+OURS = ('aav_costmap', 'aav_planner', 'aav_navigator', 'aav_smoother', 'aav_mppi',
+        'aav_mpc', 'aav_stop_zone', 'BEHAVIOUR_IMPLS')
 
 
 def node_calls(text):

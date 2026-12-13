@@ -16,9 +16,9 @@ DEFAULTS = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT
             'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
             'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
             'planner_search': vehicle.PLANNER_SEARCHES[0],
-            'plan_smoothing': 'nav2', 'map_correction': 'newest', 'mppi_lag_steer_gamma': '',
-            'mppi_lag_batch': '',
-            'mppi_lag_sampling': '', 'lane_pass_shape': '',
+            'plan_smoothing': 'nav2', 'map_correction': 'newest', 'mppi_steer_gamma': '',
+            'mppi_batch': '',
+            'mppi_sampling': '', 'lane_pass_shape': '',
             'lane_costs': 'false', 'lane_source': lane_map.DEFAULT_LANE_SOURCE,
             'lane_route': 'false', 'costmap_chunks': 'off',
             'kerbs': 'false', 'things': 'false', 'lane_pose': 'false',
@@ -31,8 +31,8 @@ VALID = {'controller': vehicle.CONTROLLERS, 'tracker': vehicle.TRACKERS,
          'behaviour': ('true', 'false'), 'ndt_ekf': vehicle.NDT_EKF_CHOICES,
          'planner_search': vehicle.PLANNER_SEARCHES,
          'plan_smoothing': tuple(vehicle.PLAN_SMOOTHINGS), 'map_correction': ('newest', 'slow'),
-         'mppi_lag_steer_gamma': ('', '0.05'), 'mppi_lag_batch': ('', '1000'),
-         'mppi_lag_sampling': ('',) + vehicle.MPPI_LAG_SAMPLINGS,
+         'mppi_steer_gamma': ('', '0.05'), 'mppi_batch': ('', '1000'),
+         'mppi_sampling': ('',) + vehicle.MPPI_SAMPLINGS,
          'lane_pass_shape': ('', 'cosine', 'jerk'),
          'lane_costs': ('true', 'false'), 'lane_source': lane_map.LANE_SOURCES,
          'lane_route': ('true', 'false'),
@@ -76,7 +76,7 @@ def test_ours_is_the_default_stack():
     out = stacks.resolve(LEAGUE, stacks.DEFAULT, NOT_GIVEN, DEFAULTS)
     assert out == dict(DEFAULTS, **stacks.switches(LEAGUE, 'ours'))
     assert (out['costmap'], out['navigator'], out['planner'], out['tracker']) == (
-        'own', 'own', 'own', 'mppi_lag')
+        'own', 'own', 'own', 'mppi')
 
 
 def test_no_level_has_a_nav2_option_left():
@@ -86,17 +86,17 @@ def test_no_level_has_a_nav2_option_left():
             assert option.get('costmap', 'own') == 'own', name
             assert option.get('navigator', 'own') == 'own', name
             assert option.get('smoother', 'own') == 'own', name
-            assert option.get('tracker', 'mppi_lag') != 'none', name
+            assert option.get('tracker', 'mppi') != 'none', name
             assert option.get('planner', 'own') == 'own', name
     best = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS)
     assert (best['costmap'], best['navigator'], best['planner'], best['tracker'],
-            best['smoother']) == ('own', 'own', 'own', 'mppi_lag', 'own')
+            best['smoother']) == ('own', 'own', 'own', 'mppi', 'own')
 
 
 def test_ours_sets_every_level_we_built():
     s = stacks.switches(LEAGUE, 'ours')
     assert (s['costmap'], s['navigator'], s['planner'], s['tracker']) == (
-        'own', 'own', 'own', 'mppi_lag')
+        'own', 'own', 'own', 'mppi')
     assert s['behaviour'] == 'true'
     # The things too: the behaviour planner's hold for anything moving needs them.
     assert s['things'] == 'true'
@@ -139,18 +139,18 @@ def test_ours_reverses():
 
 
 def test_a_switch_set_by_hand_wins():
-    given = dict(NOT_GIVEN, tracker='mpc_lag_rs')
+    given = dict(NOT_GIVEN, tracker='mpc')
     out = stacks.resolve(LEAGUE, 'ours', given, DEFAULTS)
-    assert out['tracker'] == 'mpc_lag_rs'
+    assert out['tracker'] == 'mpc'
     assert out['costmap'] == 'own'
 
 
 def test_a_switch_set_by_hand_to_its_fallback_still_wins():
-    # tracker:=mppi_lag is the fallback's value: still told apart from "not given".
-    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mppi_lag'), DEFAULTS)
-    assert (out['tracker'], out['mppi_lag_steer_gamma']) == ('mppi_lag', '0.05')
-    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mpc_lag_rs'), DEFAULTS)
-    assert (out['costmap'], out['tracker']) == ('own', 'mpc_lag_rs')
+    # tracker:=mppi is the fallback's value: still told apart from "not given".
+    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mppi'), DEFAULTS)
+    assert (out['tracker'], out['mppi_steer_gamma']) == ('mppi', '')
+    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mpc'), DEFAULTS)
+    assert (out['costmap'], out['tracker']) == ('own', 'mpc')
 
 
 def test_no_stack_takes_each_switch_as_given_else_its_fallback():
@@ -197,10 +197,10 @@ def test_a_level_switch_picks_its_option_over_the_stacks():
     out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'path': 'hybrid_rs'})
     assert (out['planner'], out['planner_search']) == ('own', 'hybrid')
     assert out['plan_smoothing'] == 'nav2'
-    assert out['tracker'] == 'mppi_lag'  # the other levels stay the stack's
-    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'steer': 'mppi_lag'})
-    assert (out['controller'], out['tracker']) == ('mppi', 'mppi_lag')
-    assert (out['map_correction'], out['mppi_lag_steer_gamma']) == ('newest', '')
+    assert out['tracker'] == 'mppi'  # the other levels stay the stack's
+    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'steer': 'mppi'})
+    assert (out['controller'], out['tracker']) == ('mppi', 'mppi')
+    assert (out['map_correction'], out['mppi_steer_gamma']) == ('newest', '')
     out = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS, {'pose': 'ndt_ekf'})
     assert (out['ndt_ekf'], out['costmap']) == ('true', 'own')
 

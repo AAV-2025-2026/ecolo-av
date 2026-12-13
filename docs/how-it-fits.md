@@ -11,8 +11,10 @@ touching the others.
 ## The parts by name
 
 Seven parts on the car, two around it (Ben, 9 Dec). A Raven name marks a part you could
-swap out whole; anything smaller has a plain name inside its part. Package names don't
-follow yet.
+swap out whole; anything smaller has a plain name inside its part. The folders under
+`ros/` follow the parts (13 Dec): `perception`, `pose`, `plan`, `control`, `safety`, `spine`,
+`sim`, `hud` and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
+([ros/README.md](../ros/README.md)).
 
 | Part | What it does | Inside it |
 |---|---|---|
@@ -127,7 +129,7 @@ level of [the league](league.md), with challengers beside the champion
 | Plan, follow, replan, recover | `aav_navigator` | |
 | Where may I go | `aav_costmap` | |
 | The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid_rs`), the lane's centre (`path:=lane`) |
-| Steer along it | `aav_mppi_lag` | the one MPC, `mpc_lag_rs` (`tracker:=`) |
+| Steer along it | `aav_mppi` | the one MPC, `mpc` (`tracker:=`) |
 | Smooth the command | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |
 
@@ -153,7 +155,7 @@ files hand them to every part that needs them.
 |---|---|
 | ego | the wheelbase and steering limit, for the bicycle model |
 | URDF (`robot_state_publisher`) | where each sensor sits |
-| Navigation (costmaps, planner, mppi_lag, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
+| Navigation (costmaps, planner, mppi, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
 | `turtlesim_adapter`, `sim_adapter` | the wheelbase, so the turtle and the simulated car turn like the car |
 | `aav_spine_py`, `aav_legacy_py` | the wheelbase, track and wheel size |
 | The car model (`car_model.py`, and its Rust twin) | the actuators' lags and dead times, the mass: shared by ego, the simulators and the lag-aware followers |

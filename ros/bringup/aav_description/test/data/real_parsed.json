@@ -5,10 +5,10 @@
  "slots": {
   "follower": {
    "allowed": [
-    "mppi_lag"
+    "mppi"
    ],
    "launch": "aav_navigation/part_follower.launch.py",
-   "part": "mppi_lag",
+   "part": "mppi",
    "ready_topic": "",
    "stands": false,
    "switch": "tracker",

@@ -837,7 +837,7 @@ mod tests {
         assert_eq!(Frame::from_text(&text), Ok(things));
         let others = Frame::Others(Others {
             list: vec![Other {
-                name: "mpc_lag_rs-2".into(),
+                name: "mpc-2".into(),
                 x: 3.0,
                 y: 4.0,
                 yaw: 1.0,
@@ -848,7 +848,7 @@ mod tests {
         };
         assert_eq!(
             text,
-            r#"{"t":"others","list":[{"name":"mpc_lag_rs-2","x":3.0,"y":4.0,"yaw":1.0}]}"#
+            r#"{"t":"others","list":[{"name":"mpc-2","x":3.0,"y":4.0,"yaw":1.0}]}"#
         );
         assert_eq!(Frame::from_text(&text), Ok(others));
         assert!(Frame::from_text(r#"{"t":"moon"}"#).is_err());
@@ -863,8 +863,8 @@ mod tests {
             y: 0.0,
             yaw: 0.0,
         };
-        assert_eq!(car("mppi_lag-1").colour(), [0x3c, 0xb4, 0x4b]);
-        assert_eq!(car("mpc_lag_rs-4").colour(), [0xf5, 0x82, 0x31]);
+        assert_eq!(car("mppi-1").colour(), [0x3c, 0xb4, 0x4b]);
+        assert_eq!(car("mpc-4").colour(), [0xf5, 0x82, 0x31]);
         assert_eq!(car("box").colour(), [0xa0, 0xa0, 0xa0]);
         assert_eq!(car("x-0").colour(), [0xa0, 0xa0, 0xa0]);
         assert_eq!(car("x-11").colour(), [0xa0, 0xa0, 0xa0]);

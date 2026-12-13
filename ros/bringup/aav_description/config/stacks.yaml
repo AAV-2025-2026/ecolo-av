@@ -77,23 +77,21 @@ levels:
     score: ''
   steer:
     what: follow the path and avoid (the path follower)
-    champion: mppi_lag
+    champion: mppi
     options:
       # Nav2's MPPI ported, its model with the actuators' lag: the champion since Nav2's
-      # controller_server (MPPI, Regulated Pure Pursuit) went.
-      mppi_lag: {controller: mppi, tracker: mppi_lag}
-      # mppi_lag following in odom with the map's corrections taken slowly (TODO 186), its
-      # steering's control cost 0.05 (TODO 168), with 1000 samples a tick, not 2000 (TODO
-      # 152): half the work a tick, for the Orin. Ours' pick since 20 Nov (stage 2,
-      # docs/history/league-results-2026-11-20.md): against the same with 2000 samples, 3
-      # runs each on the lot and the box, no column worse (sway 0.025 vs 0.025 and 0.095
-      # vs 0.100 m/s^2; off the path worst 0.64 vs 0.91 and 0.60 vs 0.68 m), its tick
-      # 1.8 ms against 3.5 on Ben's Mac.
-      mppi_lag_1k: {controller: mppi, tracker: mppi_lag, map_correction: slow,
-                    mppi_lag_steer_gamma: '0.05', mppi_lag_batch: '1000'}
-      # The one MPC (aav_mpc_lag, 3 Dec): calm, the barriers, the steering's deadband. The
+      # controller_server (MPPI, Regulated Pure Pursuit) went. It follows in odom with the
+      # map's corrections taken slowly (map_correction's fallback, slow, TODO 186); its own
+      # settings (nav2.yaml's MPPI block) hold ours' picks since 13 Dec: the steering's control cost 0.05 (TODO 168) and 1000
+      # samples a tick, not 2000 (TODO 152), half the work a tick for the Orin. Ours' pick
+      # since 20 Nov as mppi_lag_1k (stage 2, docs/history/league-results-2026-11-20.md):
+      # against the same with 2000 samples, 3 runs each on the lot and the box, no column
+      # worse (sway 0.025 vs 0.025 and 0.095 vs 0.100 m/s^2; off the path worst 0.64 vs 0.91
+      # and 0.60 vs 0.68 m), its tick 1.8 ms against 3.5 on Ben's Mac.
+      mppi: {controller: mppi, tracker: mppi}
+      # The one MPC (aav_mpc, 3 Dec): calm, the barriers, the steering's deadband. The
       # Python mpc_lag went with it (git tag save/mpc-variants).
-      mpc_lag_rs: {controller: mppi, tracker: mpc_lag_rs}
+      mpc: {controller: mppi, tracker: mpc}
     score: ''
   smoother:
     what: the velocity smoother after the follower (aav_smoother, which knows it drives a car)
@@ -149,7 +147,7 @@ stacks:
     costmap: ours_all_chunks
     navigator: ours
     path: lane
-    steer: mppi_lag_1k
+    steer: mppi
     smoother: ours
     behaviour: 'on'
     kerbs: 'on'

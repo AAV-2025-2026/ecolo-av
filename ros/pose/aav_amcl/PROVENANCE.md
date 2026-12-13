@@ -22,7 +22,7 @@ Ideas, not code:
 | Monte Carlo localization; KLD sampling | D. Fox, W. Burgard, F. Dellaert, S. Thrun, "Monte Carlo Localization", AAAI 1999; D. Fox, "Adapting the Sample Size in Particle Filters Through KLD-Sampling", IJRR 2003 |
 | The odometry motion model, low-variance resampling, Augmented MCL's averages | S. Thrun, W. Burgard, D. Fox, *Probabilistic Robotics*, MIT Press 2005 (tables 4.4, 5.6, 8.3) |
 | The exact distance transform | P. Felzenszwalb, D. Huttenlocher, "Distance Transforms of Sampled Functions", Theory of Computing 2012 |
-| The random numbers (`rng.rs`) | ours: `aav_mppi_lag`'s `mppi-lag/src/rng.rs` (xoshiro256++, public domain) |
+| The random numbers (`rng.rs`) | ours: `aav_mppi`'s `mppi-core/src/rng.rs` (xoshiro256++, public domain) |
 
 Where ours differs from nav2_amcl, on purpose (each explained in the code):
 

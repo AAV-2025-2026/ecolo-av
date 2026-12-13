@@ -2,11 +2,11 @@
 """
 Watch the barriers in Ravensim: one drive past a ghost, two ways.
 
-The MPC's barriers, always on (aav_mpc_lag's README, Barriers). This computer only (pixi
+The MPC's barriers, always on (aav_mpc's README, Barriers). This computer only (pixi
 runs it through tools/ros.sh --local, on a ROS domain of its own), so it never reaches a real car.
 
-  pixi run barrier-watch mppi                  the default follower (mppi_lag), no barrier
-  pixi run barrier-watch barrier               the barrier (gamma: mpc_lag_rs.yaml's 0.05)
+  pixi run barrier-watch mppi                  the default follower (mppi), no barrier
+  pixi run barrier-watch barrier               the barrier (gamma: mpc.yaml's 0.05)
   pixi run barrier-watch barrier --speed 3 --offset 0.4
   pixi run barrier-watch --side-by-side        mppi and barrier at once, two simulators
   Ctrl-C                                       stops everything it started
@@ -267,7 +267,7 @@ def view_command(args, title, picture, slot=None):
     return command
 
 
-# The barrier's own numbers (aav_mpc_lag's barriers.body_radius and barriers.margin, its
+# The barrier's own numbers (aav_mpc's barriers.body_radius and barriers.margin, its
 # README): the body's point may come this near the object's edge, and no nearer.
 KEEP_OUT = 1.12 + 0.2
 

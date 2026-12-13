@@ -851,7 +851,7 @@ every one takes the same tests.
 | Test | The question | Scored by | Built |
 |---|---|---|---|
 | The league's routes | which drives the route best? | `tools/score_drive.py`: time, metres off the plan, sway, holds; 3 or more runs | ✅ |
-| A sideways step | started 1 m off the path, how does it come back? Overshoot, settling time | the same harness for every follower | ⬜ exists for `mpc_lag_rs` only |
+| A sideways step | started 1 m off the path, how does it come back? Overshoot, settling time | the same harness for every follower | ⬜ exists for `mpc` only |
 | A speed step | asked from 1 to 2 m/s, how does it get there? | the same | ⬜ |
 | A stop at the goal | how far from the mark, how hard the brake? | the scorecard | ✅ |
 | A ghost ahead | does it stop, and how far before? | `sim-check --ghost` | 🟡 runs; it reports FAIL for every follower (it listens for the costmap on an old name) |

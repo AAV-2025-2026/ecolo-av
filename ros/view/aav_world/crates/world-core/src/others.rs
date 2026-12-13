@@ -2,8 +2,8 @@
 //! virtual car's body, so its lidar and cameras see them and it brakes for them.
 //!
 //! ```text
-//!   world sim:  mppi_lag-1's truth (61) ──> spawn once, then place at 10 Hz ──> Ravensim on 62
-//!               mpc_lag_rs-2's truth (62) ─> spawn once, then place at 10 Hz ──> Ravensim on 61
+//!   world sim:  mppi-1's truth (61) ──> spawn once, then place at 10 Hz ──> Ravensim on 62
+//!               mpc-2's truth (62) ─> spawn once, then place at 10 Hz ──> Ravensim on 61
 //! ```
 //!
 //! Each body is `model://car` (`aav_sim_models/models/car`), named after its car, placed at

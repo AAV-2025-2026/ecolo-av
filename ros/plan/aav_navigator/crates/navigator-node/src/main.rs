@@ -29,7 +29,7 @@
 //!             clear_global: comma-separated lists), and with backup_action set,
 //!             behavior_server's BackUp; without it (no behaviour server: all ours), the
 //!             BackUp recovery is the follower's FollowPath on a straight line behind the
-//!             car (the follower must reverse: mppi_lag with reversing:=true).
+//!             car (the follower must reverse: mppi with reversing:=true).
 //!             Every call has a time limit (settings: plan_timeout, follow_timeout: the
 //!             follower's silence, recovery_timeout): a server that dies mid-goal fails
 //!             the goal; it never hangs it.

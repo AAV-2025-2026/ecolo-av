@@ -81,7 +81,7 @@ Phase 0 on the hardware we have now, before the spine exists.
 | Read first | [Costmaps](costmaps.md) |
 | Run first | `pixi run virtualcar world:=test_lot`, then send a goal from the developer window's map |
 | First tasks | 1. Draw your first map: copy `maps/example_lot.spec.yaml`, change a wall, run `tools/make_map.py`, and drive it in Ravensim. 2. The real test site (Q21): survey the datum, measure, draw. 3. The follower's sway: its turn command flips sign about once a second in the sim (N7). 4. GPS waypoints for A→B |
-| Files | `ros/plan/aav_navigation/` (`config/nav2.yaml`, `maps/`), `aav_planner`, `aav_mppi_lag`, `aav_navigator`, `aav_costmap`, `tools/make_map.py`, `ros/pose/aav_localization/config/navsat.yaml` (the datum) |
+| Files | `ros/plan/aav_navigation/` (`config/nav2.yaml`, `maps/`), `aav_planner`, `aav_mppi`, `aav_navigator`, `aav_costmap`, `tools/make_map.py`, `ros/pose/aav_localization/config/navsat.yaml` (the datum) |
 | Open questions | Q21 |
 
 ## Drivers and teleop

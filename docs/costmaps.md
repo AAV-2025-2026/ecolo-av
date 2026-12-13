@@ -16,7 +16,7 @@ Nav2 itself went on 17 Nov: [as it was](history/nav2-as-it-was.md)). The setting
 
 | | Local costmap | Global costmap |
 |---|---|---|
-| Used by | the path follower (`mppi_lag`), each step | the planner (the State Lattice, or Hybrid-A*), once per path |
+| Used by | the path follower (`mppi`), each step | the planner (the State Lattice, or Hybrid-A*), once per path |
 | Frame | `odom`: smooth, moves with the car | `map`: fixed to the ground by GPS |
 | Size | 20 m x 20 m rolling window, centred on the car | the size of the map that `map_server` loads |
 | Cell size | 0.10 m (200 x 200 cells) | 0.25 m |
@@ -64,7 +64,7 @@ Where the radar or the lidar runs, navigation's command passes through the stop 
 way to twist_mux:
 
 ```
-mppi_lag -> velocity_smoother -> /control/cmd_vel_smoothed -> stop zone -> /drivers/nav/cmd_vel -> twist_mux
+mppi -> velocity_smoother -> /control/cmd_vel_smoothed -> stop zone -> /drivers/nav/cmd_vel -> twist_mux
 ```
 
 | Setting | Value |

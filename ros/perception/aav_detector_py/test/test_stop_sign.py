@@ -1,6 +1,6 @@
 from aav_detector_py.stop_sign import (biggest_sign, CLEAR, GAZEBO_FOCAL_PX, lidar_sign,
-                                    PASSING, sign_distance_m, sign_point,
-                                    STOPPING, StopRule, StopSignWatcher)
+                                       PASSING, sign_distance_m, sign_point,
+                                       STOPPING, StopRule, StopSignWatcher)
 import pytest
 
 # 3.5 m: 73.5 px with Gazebo's lens.

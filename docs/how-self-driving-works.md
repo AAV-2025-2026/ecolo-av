@@ -651,7 +651,7 @@ horizon**).
 |---|---|
 | closest to the path; knows the limits and the lag; plans ahead for bends | needs a good model; a QP every tick |
 
-**In our car:** **the one MPC**, `mpc_lag_rs` (3 Dec), **challenger**: it plans the steering
+**In our car:** **the one MPC**, `mpc` (3 Dec), **challenger**: it plans the steering
 and the speed through the car's lags, smooths its line, keeps off things by barriers, and
 reverses. It follows closer than MPPI, but swayed more ([The league](league.md)).
 
@@ -675,9 +675,9 @@ and send the **weighted average** of the good ones.
 |---|---|
 | avoids obstacles and reverses, with no special case; any cost, any model, no derivatives | heavy: thousands of futures each tick; many settings; random, so a little noisy |
 
-**In our car:** `aav_mppi_lag` (ported from Nav2, with our lag model): **default**. Every leg of every tour in the league; it predicts
+**In our car:** `aav_mppi` (ported from Nav2, with our lag model): **default**. Every leg of every tour in the league; it predicts
 the car 70 times better with the lag. Numbers:
-[survey](stack-survey.md#5-planning-which-way-and-how-fast), [MPPI with lag](mppi-lag.md).
+[survey](stack-survey.md#5-planning-which-way-and-how-fast), [MPPI with lag](mppi.md).
 From: G. Williams, A. Aldrich, E. Theodorou, J. Guidance, Control, and Dynamics 2017.
 
 #### The diffusion planner (learned)

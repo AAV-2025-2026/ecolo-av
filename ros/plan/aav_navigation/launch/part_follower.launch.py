@@ -1,10 +1,10 @@
 """
 Navigation's path follower alone: the follower slot of a car file.
 
-  ros2 launch aav_navigation part_follower.launch.py [tracker:=mppi_lag|mpc_lag_rs]
+  ros2 launch aav_navigation part_follower.launch.py [tracker:=mppi|mpc]
       [reversing:=false] [max_speed:=] [speed_loop:=default] [map_correction:=slow]
-      [mppi_lag_steer_gamma:=] [mppi_lag_batch:=] [mppi_lag_sampling:=]
-      [mpc_lag_corridor:=false] [car_command:=false] [reference:=trajectory]
+      [mppi_steer_gamma:=] [mppi_batch:=] [mppi_sampling:=]
+      [mpc_corridor:=false] [car_command:=false] [reference:=trajectory]
       [trajectory:=true] [behaviour:=false] [lane_map:=] [lane_route:=] [lane_costs:=]
       [ghost:=false] [use_sim_time:=false]
 
@@ -15,8 +15,8 @@ they mean in navigation.launch.py.
 
 | tracker | Node | Package |
 |---|---|---|
-| mppi_lag (the default) | mppi_lag | aav_mppi_lag: Nav2's MPPI with the actuators' lag |
-| mpc_lag_rs | mpc_lag_rs | aav_mpc_lag: the one MPC, a challenger |
+| mppi (the default) | mppi | aav_mppi: Nav2's MPPI with the actuators' lag |
+| mpc | mpc | aav_mpc: the one MPC, a challenger |
 
 Each serves /follow_path (the navigator calls it), reads the local costmap, /tf and the
 odometry, and publishes cmd_vel_nav (the smoother reads it); with car_command:=true also
@@ -33,7 +33,7 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 import yaml
 
-# The ghost's marker (aav_ghost), which mpc_lag_rs's barriers read with ghost:=true.
+# The ghost's marker (aav_ghost), which mpc's barriers read with ghost:=true.
 GHOST_MARKER = '/safety/ghost/marker'
 # As navigation.launch.py's other nodes: restarted 1 s after it dies.
 RESPAWN_DELAY = 1.0
@@ -75,7 +75,7 @@ def follower(context):
                         if reference == 'trajectory' else ''}
     lane_costs = text(context, 'lane_costs').strip()
     lane_route = text(context, 'lane_route').strip()
-    # behaviour:=true with a lane map: the road ahead has edges. mppi_lag's LaneCritic
+    # behaviour:=true with a lane map: the road ahead has edges. mppi's LaneCritic
     # keeps the car between them (TODO 169). Without one, the path as planned.
     lane = behaviour and bool(text(context, 'lane_map').strip())
     # TODO 186: slow, the nodes' own rates; newest, the old way (no slew). A switch of
@@ -84,22 +84,22 @@ def follower(context):
     if correction not in ('slow', 'newest'):
         raise ValueError(f'map_correction:={correction}: slow or newest')
     slew = {'map_correction': correction == 'slow'}
-    # TODO 168: mppi_lag's control cost on its steering (empty: nav2.yaml's gamma).
-    gamma = text(context, 'mppi_lag_steer_gamma').strip()
+    # TODO 168: mppi's control cost on its steering (empty: nav2.yaml's steer_gamma, 0.05).
+    gamma = text(context, 'mppi_steer_gamma').strip()
     if gamma:
         slew['steer_gamma'] = vehicle.check_steer_gamma(gamma)
-    # TODO 152: mppi_lag's samples a tick (empty: nav2.yaml's batch_size, 2000).
-    batch = text(context, 'mppi_lag_batch').strip()
+    # TODO 152: mppi's samples a tick (empty: nav2.yaml's batch_size, 1000).
+    batch = text(context, 'mppi_batch').strip()
     if batch:
         slew['batch_size'] = vehicle.check_mppi_batch(batch)
-    # TODO 212: mppi_lag samples the steering's change (smooth), a challenger.
-    sampling = text(context, 'mppi_lag_sampling').strip()
+    # TODO 212: mppi samples the steering's change (smooth), a challenger.
+    sampling = text(context, 'mppi_sampling').strip()
     if sampling:
-        slew['sampling'] = vehicle.check_mppi_lag_sampling(sampling)
-    if tracker == 'mpc_lag_rs':
-        # aav_mpc_lag (Rust): the one MPC, a challenger to mppi_lag. Its calm line, the
-        # sideways jerk's cost and the barriers are always on: config/mpc_lag_rs.yaml.
-        own = FindPackageShare('aav_mpc_lag').perform(context) + '/config/mpc_lag_rs.yaml'
+        slew['sampling'] = vehicle.check_mppi_sampling(sampling)
+    if tracker == 'mpc':
+        # aav_mpc (Rust): the one MPC, a challenger to mppi. Its calm line, the
+        # sideways jerk's cost and the barriers are always on: config/mpc.yaml.
+        own = FindPackageShare('aav_mpc').perform(context) + '/config/mpc.yaml'
         # The tube (0.3 m) and the barriers' gamma are tuned in that yaml, not here.
         extra = {}
         # The behaviour's holds for something moving: its progress check waits (4 Dec).
@@ -111,29 +111,29 @@ def follower(context):
             extra['barriers.topic'] = GHOST_MARKER
         # The corridor (Ben, 26 Nov; a challenger, off by default): the room each side to
         # the lane's two lines, from the lane map the planner or the costmap reads.
-        if vehicle.check_mpc_lag_corridor(text(context, 'mpc_lag_corridor')):
+        if vehicle.check_mpc_corridor(text(context, 'mpc_corridor')):
             lanes_file = lane_route or lane_costs or text(context, 'lane_map').strip()
             if lanes_file:
-                extra.update(vehicle.mpc_lag_corridor_params(cfg, lanes_file))
+                extra.update(vehicle.mpc_corridor_params(cfg, lanes_file))
             else:
-                print('[navigation.launch.py] mpc_lag_corridor:=true, but no lane map '
+                print('[navigation.launch.py] mpc_corridor:=true, but no lane map '
                       '(lane_route:=, lane_costs:= or lane_map:=): the tube only', flush=True)
         return [Node(
-            package='aav_mpc_lag', executable='mpc_lag_rs', name='mpc_lag_rs', namespace='/',
+            package='aav_mpc', executable='mpc', name='mpc', namespace='/',
             output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-            parameters=[own, vehicle.mpc_lag_rs_params(nav2, cfg, ego, max_speed,
-                                                       speed_loop, reversing=reversing),
+            parameters=[own, vehicle.mpc_params(nav2, cfg, ego, max_speed,
+                                                speed_loop, reversing=reversing),
                         {'use_sim_time': use_sim_time,
                          'map_correction': slew['map_correction'], **extra, **car_topic,
                          **trajectory_topic}])]
-    # aav_mppi_lag (Rust): Nav2's MPPI with the actuators' lag in its model. nav2.yaml's
+    # aav_mppi (Rust): Nav2's MPPI with the actuators' lag in its model. nav2.yaml's
     # MPPI block and checks, vehicle.yaml's actuators, ego.yaml's ramps; our local costmap.
-    own = FindPackageShare('aav_mppi_lag').perform(context) + '/config/mppi_lag.yaml'
+    own = FindPackageShare('aav_mppi').perform(context) + '/config/mppi.yaml'
     return [Node(
-        package='aav_mppi_lag', executable='mppi_lag', name='mppi_lag', namespace='/',
+        package='aav_mppi', executable='mppi', name='mppi', namespace='/',
         output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-        parameters=[own, vehicle.mppi_lag_params(nav2, cfg, ego, max_speed,
-                                                 reversing, lane, speed_loop),
+        parameters=[own, vehicle.mppi_params(nav2, cfg, ego, max_speed,
+                                             reversing, lane, speed_loop),
                     {'use_sim_time': use_sim_time,
                      'costmap_topic': vehicle.COSTMAP_RAW_TOPICS['own'], **slew,
                      **car_topic, **trajectory_topic}])]
@@ -143,8 +143,8 @@ def follower(context):
 ARGUMENTS = {
     'tracker': vehicle.DEFAULT_TRACKER, 'reversing': 'false', 'max_speed': '',
     'speed_loop': vehicle.DEFAULT_SPEED_LOOP, 'map_correction': 'slow',
-    'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'mppi_lag_sampling': '',
-    'mpc_lag_corridor': 'false', 'car_command': 'false',
+    'mppi_steer_gamma': '', 'mppi_batch': '', 'mppi_sampling': '',
+    'mpc_corridor': 'false', 'car_command': 'false',
     'reference': vehicle.DEFAULT_REFERENCE, 'trajectory': vehicle.DEFAULT_TRAJECTORY,
     'behaviour': 'false', 'lane_map': '', 'lane_route': '', 'lane_costs': '',
     'ghost': 'false', 'use_sim_time': 'false'}

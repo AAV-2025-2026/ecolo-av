@@ -423,7 +423,7 @@ Every node runs in **Rust** on the car by default. Most have no Python twin left
 | # | Do | You should see | If not |
 |---|---|---|---|
 | 1 | read the first lines of `car.launch.py` (`~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin ...`) | `languages: ego_impl:=rust behaviour_impl:=rust watchdog_impl:=rust localization_health_impl:=rust lidar_impl:=rust things_impl:=rust io_mux_impl:=rust legacy_impl:=rust rc_impl:=rust lane_finder_impl:=rust joy_alive_impl:=rust stop_sign_impl:=rust drive_to_point_impl:=rust camera_stream_impl:=rust geofence_impl:=rust stop_hold_impl:=rust goal_leash_impl:=rust (any of them :=python falls back)` | a word other than `rust`: someone passed `:=python` |
-| 2 | on the Orin: `ps -eo args \| grep '_rs/lib/' \| grep -v grep` | `aav_ego/lib/...`, `aav_watchdog/lib/...`, `aav_localization_health/lib/...`, `aav_lidar/lib/...`, `aav_io_mux/lib/...`, `aav_stop_sign/lib/...` (and `aav_lane_finder/lib/...` with the lane part); on the Motor Pi `aav_legacy/lib/...`, `aav_rc/lib/...` (and `aav_joy_alive/lib/...` with teleop there) (and `aav_behaviour`, `aav_things` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
+| 2 | on the Orin: `ps -eo args \| grep -E 'install/aav_[a-z_]+/lib/' \| grep -v -e _py/ -e grep` (the Rust nodes: since 13 Dec they have the plain names, the Python fall-backs `_py`) | `aav_ego/lib/...`, `aav_watchdog/lib/...`, `aav_localization_health/lib/...`, `aav_lidar/lib/...`, `aav_io_mux/lib/...`, `aav_stop_sign/lib/...` (and `aav_lane_finder/lib/...` with the lane part); on the Motor Pi `aav_legacy/lib/...`, `aav_rc/lib/...` (and `aav_joy_alive/lib/...` with teleop there) (and `aav_behaviour`, `aav_things` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
 | 3 | `ros2 node list` | `/ego`, `/look_ahead`, `/sensor_watchdog`, `/localization_health`, `/lidar_scan`, `/sensor_mux`, `/output_mux` (and `/things`): the same names as the Python's | |
 
 **If a Rust node misbehaves:** stop the car (e-stop) and stop the launch. Write down what
@@ -829,7 +829,7 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 |---|---|---|---|---|
 | 4 | Wheels and IMU agree | drive 10 m straight by the stick, then stop hard | no `odom DISAGREE` latch (`pixi run check car`) | `pixi run clear watchdog`; the wheel numbers (row 3) |
 | 5 | The last metres to a goal (planner, 6 Dec) | a goal 10 m ahead in a lane | the green path is one smooth curve, no S; the car ends in its lane | record it (`record.sh --lidar`) |
-| 6 | A cone in the lane (the costmap and MPPI; the MPC with its keep-out box is sim only: the car runs `mppi_lag` alone) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
+| 6 | A cone in the lane (the costmap and MPPI; the MPC with its keep-out box is sim only: the car runs `mppi` alone) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
 | 7 | MPPI holds on a late costmap (5 Dec) | a goal 30 m away | it arrives; the log has no `107` abort | write down the costmap's age warnings |
 | 8 | GPS guard drops (0, 0) fixes | parked, cover the GPS antenna until it loses fix | `/sensors/gps/fix` stays out of the EKF (no jump to (0, 0) on the map) | stop: the geofence is the backstop |
 
@@ -876,7 +876,7 @@ starts: the lane parts step back, and the log says so in one line.
 | 3 | The lane finder on the Orin | `ros2 topic hz /perception/lane/geometry` | about the camera's rate | `lane_pose:=false` |
 | 4 | The behaviour planner and the things | `ros2 topic hz /drivers/nav/behaviour/state` and `/world/things` | 5 Hz; `/world/things` publishes | `behaviour:=false things:=false` |
 | 5 | The kerbs | `ros2 topic hz /perception/voxels/steps` | it publishes | `kerbs:=false` |
-| 6 | The Orin's load | `top` for 1 min | write down mppi_lag, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
+| 6 | The Orin's load | `top` for 1 min | write down mppi, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
 
 ### Walking pace, in the lot
 

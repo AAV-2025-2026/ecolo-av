@@ -338,7 +338,7 @@ impl SpeedLoop {
     }
 
     /// The PI's integral (throttle, 0..its ceiling): for a model that predicts the loop
-    /// from where it is now (aav_mpc_lag's estimate). 0 under the LQI.
+    /// from where it is now (aav_mpc's estimate). 0 under the LQI.
     #[must_use]
     pub fn integral(&self) -> f32 {
         self.integral

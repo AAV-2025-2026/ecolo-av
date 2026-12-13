@@ -1,7 +1,7 @@
 //! parts-core: a car's parts, with no ROS (docs/designs/2026-12-03_digital-twin.md).
 //!
 //! A car is one stack in one ROS domain: a brain (ego) plus parts. A part is the nodes
-//! that fill one slot (`gps: real`, `follower: mppi_lag`).
+//! that fill one slot (`gps: real`, `follower: mppi`).
 //!
 //! | Module | Knows |
 //! |---|---|

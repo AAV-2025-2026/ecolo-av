@@ -162,7 +162,7 @@ It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ 
 | **All of it, in one command** | `pixi run twin-demo` | two cars (MPPI and the MPC) driving round the campus until stopped, the world sim, and one page for every car at <http://127.0.0.1:8790/#views> (pick a car at the top: the browser views and every tab follow it) beside each car's own page (:8781, :8782). Ctrl-C stops all |
 | **Cars round the campus** | `pixi run twin-demo --cars 4` | four cars, started one at a time (about a minute each): two round the ring (University Drive, the roundabout, Campus Avenue), two between lot P4 and the roundabout. They meet on University Drive and wait for each other. Each car's laps and goals in the terminal |
 | One goal each, once | `pixi run twin-demo --once` | as before 5 Dec: two cars from lot P4 to their spots (one waits for the other) |
-| Two algorithms, head to head | `pixi run virtualcars mppi_lag mpc_lag_rs --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4; `--loop` round the routes (`tools/campus_routes.yaml`) |
+| Two algorithms, head to head | `pixi run virtualcars mppi mpc --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4; `--loop` round the routes (`tools/campus_routes.yaml`) |
 | Watch every car | `pixi run world` | each car in its colour, name and domain; **Attach** lights up its lidar, voxels and follow camera |
 | Swap a virtual car's part | its page (`:8780 + n`), **Parts** tab; or `/system/swap_part` | `gps: real → world`: the car pauses about 2 s, then goes on |
 | The views in a browser | `pixi run web-views`, then `aav_web --views` serves them ([aav_web_views](../ros/view/aav_web_views/README.md)) | the page's **Views** tab: the world, the lidar, the map |
@@ -284,7 +284,7 @@ one part at a time [Hardware debug](hardware-debug.md), every test [Tests](tests
    car file real.yaml       car file virtual.yaml   its own car file
    ┌──────────────────┐     ┌──────────────────┐
    │ slots → parts    │     │ slots → parts    │◀── swap live: /system/swap_part
-   │ follower mppi_lag│     │ follower mppi_lag│
+   │ follower mppi│     │ follower mppi│
    │ localization auto│     │ gps      real    │
    │ imu, gps, lidar  │     │ localization auto│
    │ safety locks     │     │ safety locks     │

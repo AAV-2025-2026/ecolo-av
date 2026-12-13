@@ -30,16 +30,16 @@ PROGRAMS = [
     ('virtualcar', 'Ravensim and the car only (add windows yourself)'),
 ]
 
-# Who steers along the path: ours (mppi_lag, the champion; Nav2's own controllers went on
+# Who steers along the path: ours (mppi, the champion; Nav2's own controllers went on
 # 17 Nov), or the one MPC (pure pursuit, Stanley and LQR went on 26 Nov; the Python MPCs on
 # 3 Dec).
 # (value, plain words, the launch arguments it sets)
 FOLLOWERS = [
-    ('mppi_lag', "ours: Nav2's MPPI in Rust, knowing the steering and pedals lag (default)",
-     ['tracker:=mppi_lag']),
-    ('mpc_lag_rs', "ours: one MPC that plans speed and steering through the car's lags, "
+    ('mppi', "ours: Nav2's MPPI in Rust, knowing the steering and pedals lag (default)",
+     ['tracker:=mppi']),
+    ('mpc', "ours: one MPC that plans speed and steering through the car's lags, "
      'calm, keeping off things (a challenger)',
-     ['tracker:=mpc_lag_rs']),
+     ['tracker:=mpc']),
 ]
 
 # Who draws the route (planner:=): ours (Nav2's planners went on 17 Nov).

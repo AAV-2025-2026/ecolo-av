@@ -1,7 +1,7 @@
 """
 The numbers behind barrier-watch (tools/barrier_run.py): the gap, the verdict, the switches.
 
-The MPC's barriers, off by default (aav_mpc_lag's README, Barriers).
+The MPC's barriers, off by default (aav_mpc's README, Barriers).
 """
 
 import math
@@ -124,9 +124,9 @@ def test_no_samples_and_a_car_still_rolling():
 
 def test_each_mode_has_its_switches():
     barrier = br.launch_switches('barrier', 1.0)
-    assert barrier == ['world:=road', 'tracker:=mpc_lag_rs', 'ghost:=true']
+    assert barrier == ['world:=road', 'tracker:=mpc', 'ghost:=true']
     assert br.launch_switches('barrier', 3.0)[3:] == ['sim_speed:=3']
-    assert br.launch_switches('mppi', 1.0)[1] == 'tracker:=mppi_lag'
+    assert br.launch_switches('mppi', 1.0)[1] == 'tracker:=mppi'
 
 
 def test_wrong_settings_are_refused():
@@ -138,9 +138,9 @@ def test_wrong_settings_are_refused():
 
 def test_mppi_is_the_baseline_with_no_barrier():
     switches = br.launch_switches('mppi', 2.0)
-    assert 'tracker:=mppi_lag' in switches
+    assert 'tracker:=mppi' in switches
     assert not any(s.startswith('mpc_barrier') for s in switches)
-    assert 'tracker:=mpc_lag_rs' in br.launch_switches('barrier', 2.0)
+    assert 'tracker:=mpc' in br.launch_switches('barrier', 2.0)
 
 
 def test_a_car_that_never_set_off_is_no_answer_not_a_stop():

@@ -13,14 +13,14 @@ PLANNERS = {
     'own': 'ours in Rust (aav_planner: the lattice, or Hybrid-A* with planner_search:=hybrid)',
 }
 CONTROLLERS = {
-    'mppi': "MPPI's block (nav2.yaml), read by mppi_lag",
+    'mppi': "MPPI's block (nav2.yaml), read by mppi",
 }
 # pure_pursuit, stanley and lqr went on 26 Nov (Ben); the Python MPCs on 3 Dec (the one MPC).
-TRACKERS = ('mppi_lag', 'mpc_lag_rs')
+TRACKERS = ('mppi', 'mpc')
 # The champion: no "trial" beside its name.
-CHAMPION = 'mppi_lag'
+CHAMPION = 'mppi'
 # Each tracker's package.
-TRACKER_PACKAGES = {'mppi_lag': 'aav_mppi_lag', 'mpc_lag_rs': 'aav_mpc_lag'}
+TRACKER_PACKAGES = {'mppi': 'aav_mppi', 'mpc': 'aav_mpc'}
 # How a trial localizer is used: not at all, scored beside the EKFs, or fused into one.
 USES = ('off', 'scored', 'fused')
 
@@ -33,7 +33,7 @@ class Choices:
     nav: bool = True
     planner: str = 'own'
     controller: str = 'mppi'
-    tracker: str = 'mppi_lag'
+    tracker: str = 'mppi'
     lidar: bool = False
     radar: bool = False
     voxels: bool = False

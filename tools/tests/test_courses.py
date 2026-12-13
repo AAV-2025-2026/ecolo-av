@@ -164,7 +164,7 @@ def test_the_fence_leaves_no_room_for_the_car(course):
 def test_the_run_keeps_its_result_and_its_picture(course, tmp_path):
     poses = along(course, ROUND)
     score = courses.score(course, poses, arrived=True, outline=CAR)
-    kept = course_run.result(course, score, 'mppi_lag', '')
+    kept = course_run.result(course, score, 'mppi', '')
     assert kept['passed'] and kept['where'] == 'simulator' and len(kept['gates_at_s']) == 5
     assert yaml.safe_load(yaml.safe_dump(kept)) == kept
     course_run.picture(course, poses, score, tmp_path / 'path.png')

@@ -16,7 +16,7 @@ One leg is one navigation goal. It records, on the simulator's clock:
   goal      (x, y, yaw)             where it was sent, map frame, rad
   reached   bool                    the navigator said it succeeded
   cpu       percent or None         the follower's share of one core over the leg:
-                                    mppi_lag's, or mpc_lag_rs's with tracker:=
+                                    mppi's, or mpc's with tracker:=
   amcl      [(t, x, y, yaw)]        optional: AMCL's pose (/localization/amcl/pose), a trial
   ndt       [(t, x, y, yaw)]        optional: NDT's pose (/localization/ndt/pose), a trial
   ndt_status [(t, ok, match_ms, restarts)]  optional: NDT's status, one per cloud
@@ -751,7 +751,7 @@ COLUMNS = [
     ('reversals', 'Reversals', '{:d}'),
     ('reversed_m', 'Driven in reverse (m)', '{:.1f}'),
     ('clearance_m', 'Closest to the box (m)', '{:.2f}'),
-    ('cpu_percent', 'follower CPU (%): mppi_lag or mpc_lag_rs', '{:.0f}'),
+    ('cpu_percent', 'follower CPU (%): mppi or mpc', '{:.0f}'),
     ('route_switches', 'The planner changed its route (times)', '{:d}'),
     ('plan_found', 'The planner alone: found a path', lambda v: 'yes' if v else '**no**'),
     ('plan_ms', "The planner alone: planning time (ms, its own clock: the simulator's)", '{:.0f}'),

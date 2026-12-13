@@ -12,7 +12,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import virtual_cars as vc  # noqa: E402, I100
 
-ALLOWED = ['mppi_lag', 'mpc_lag_rs']
+ALLOWED = ['mppi', 'mpc']
 
 
 def test_domains_are_61_to_80_only_lowest_free_first():
@@ -22,14 +22,14 @@ def test_domains_are_61_to_80_only_lowest_free_first():
     with pytest.raises(RuntimeError, match='61-80'):
         vc.pick_domains(2, lambda d: d == 80)
     with pytest.raises(ValueError, match='61-80'):
-        vc.plan(['mppi_lag'], [42], ALLOWED)
+        vc.plan(['mppi'], [42], ALLOWED)
     with pytest.raises(ValueError, match='61-80'):
-        vc.plan(['mppi_lag'], [140], ALLOWED)
+        vc.plan(['mppi'], [140], ALLOWED)
 
 
 def test_each_car_its_own_name_colour_and_ports():
-    cars = vc.plan(['mppi_lag', 'mpc_lag_rs', 'mppi_lag'], [61, 62, 63], ALLOWED)
-    assert [c.name for c in cars] == ['mppi_lag-1', 'mpc_lag_rs-2', 'mppi_lag-3']
+    cars = vc.plan(['mppi', 'mpc', 'mppi'], [61, 62, 63], ALLOWED)
+    assert [c.name for c in cars] == ['mppi-1', 'mpc-2', 'mppi-3']
     assert [c.web_port for c in cars] == [8781, 8782, 8783]
     ports = [p for c in cars for p in (c.web_port, c.esp32_port)]
     assert len(set(ports)) == len(ports), 'every port unique'
@@ -41,11 +41,11 @@ def test_a_follower_the_car_file_does_not_allow_is_refused():
     with pytest.raises(ValueError, match='allows'):
         vc.plan(['stanley'], [61], ALLOWED)
     with pytest.raises(ValueError, match='at most'):
-        vc.plan(['mppi_lag'] * 5, [61, 62, 63, 64, 65], ALLOWED)
+        vc.plan(['mppi'] * 5, [61, 62, 63, 64, 65], ALLOWED)
 
 
 def test_the_cars_start_side_by_side():
-    cars = vc.plan(['mppi_lag', 'mpc_lag_rs'], [61, 62], ALLOWED, base=(10.0, 0.0, 0.0))
+    cars = vc.plan(['mppi', 'mpc'], [61, 62], ALLOWED, base=(10.0, 0.0, 0.0))
     assert cars[0].start is None, "the first keeps the world's own start"
     assert cars[1].start == pytest.approx((10.0, 5.0, 0.0))
     turned = vc.start_of((0.0, 0.0, math.pi / 2), 3, 5.0)
@@ -60,7 +60,7 @@ def test_each_car_gets_its_own_spot_along_the_goal():
 
 
 def test_every_car_runs_local_at_real_time_with_its_own_car_file():
-    car = vc.plan(['mpc_lag_rs', 'mppi_lag'], [61, 62], ALLOWED, base=(0.0, 0.0, 0.0))[1]
+    car = vc.plan(['mpc', 'mppi'], [61, 62], ALLOWED, base=(0.0, 0.0, 0.0))[1]
     cmd = vc.command(car, '/tmp/x.yaml', 'campus', cameras=False, extra=['spot:=p4'])
     assert cmd[:2] == ['tools/ros.sh', '--local']
     for arg in ('setup:=car', 'car_file:=/tmp/x.yaml', 'world:=campus', 'web_port:=8782',
@@ -70,8 +70,8 @@ def test_every_car_runs_local_at_real_time_with_its_own_car_file():
     assert 'cameras:=false' not in vc.command(car, 'x', 'campus', cameras=True, extra=[])
     text = vc.car_file_text(vc.CAR_FILE.read_text(), car)
     data = yaml.safe_load(text)
-    assert (data['name'], data['colour'], data['kind']) == ('mppi_lag-2', car.colour, 'virtual')
-    assert data['slots']['follower']['part'] == 'mppi_lag'
+    assert (data['name'], data['colour'], data['kind']) == ('mppi-2', car.colour, 'virtual')
+    assert data['slots']['follower']['part'] == 'mppi'
     assert data['slots']['follower']['allowed'] == ALLOWED
 
 
@@ -102,7 +102,7 @@ def test_loop_gives_each_car_a_route_and_its_own_start():
     import campus_routes
     routes = campus_routes.load()
     tours = vc.tours_for(4, routes)
-    cars = vc.plan(['mppi_lag', 'mpc_lag_rs'] * 2, [61, 62, 63, 64], ALLOWED, base=None,
+    cars = vc.plan(['mppi', 'mpc'] * 2, [61, 62, 63, 64], ALLOWED, base=None,
                    tours=tours)
     names = list(routes)
     assert [c.route for c in cars] == [names[n % len(names)] for n in range(4)]
@@ -122,16 +122,16 @@ def test_loop_gives_each_car_a_route_and_its_own_start():
 
 
 def test_loop_is_refused_with_a_goal_or_off_the_campus(capsys):
-    for argv in (['mppi_lag', '--loop', '--goal', '1,2'],
-                 ['mppi_lag', '--loop', '--world', 'road'],
-                 ['mppi_lag', '--route', 'nowhere']):
+    for argv in (['mppi', '--loop', '--goal', '1,2'],
+                 ['mppi', '--loop', '--world', 'road'],
+                 ['mppi', '--route', 'nowhere']):
         with pytest.raises(SystemExit) as e:
             vc.main(argv)
         assert 'virtualcars:' in str(e.value), argv
 
 
 def test_each_cars_numbers_at_the_end(tmp_path):
-    car = vc.plan(['mppi_lag'], [61], ALLOWED, tours=vc.tours_for(1, __import__(
+    car = vc.plan(['mppi'], [61], ALLOWED, tours=vc.tours_for(1, __import__(
         'campus_routes').load()))[0]
     (tmp_path / f'{car.name}-goal.log').write_text(
         'virtual_goal (domain 61): REACHED goal 2/9 (x) in 60 s\n'
@@ -195,7 +195,7 @@ def test_each_car_starts_once_the_one_before_is_ready():
 def test_each_car_its_own_gps_noise():
     # G4: car n's GPS seed is 12 + n, so two cars' own GPS noise differs.
     template = vc.CAR_FILE.read_text()
-    cars = vc.plan(['mppi_lag', 'mpc_lag_rs'], [61, 62], ALLOWED)
+    cars = vc.plan(['mppi', 'mpc'], [61, 62], ALLOWED)
     seeds = [yaml.safe_load(vc.car_file_text(template, car))['slots']['gps']['component']['seed']
              for car in cars]
     assert seeds == [13, 14]

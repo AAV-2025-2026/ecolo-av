@@ -1,9 +1,9 @@
 """
 models: the detector hook. Any model with detect(bgr, confidence, labels) -> boxes.
 
-The models themselves are aav_detector_py's (aav_detector_py.detectors.load_detector), imported, not
-copied: RF-DETR Nano by default (Ben, 23 Oct), as PyTorch (.pth), Core ML (.mlpackage, a
-Mac) or TensorRT (.engine, the Orin), by the model file's ending; YOLO with
+The models themselves are aav_detector_py's (aav_detector_py.detectors.load_detector),
+imported, not copied: RF-DETR Nano by default (Ben, 23 Oct), as PyTorch (.pth), Core ML
+(.mlpackage, a Mac) or TensorRT (.engine, the Orin), by the model file's ending; YOLO with
 detector:=yolo. `none` runs no model: the stream, undistortion and preview only, for a
 computer without PyTorch. Boxes are aav_detector_py.boxes.Box, in the picture's pixels.
 """

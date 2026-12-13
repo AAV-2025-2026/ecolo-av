@@ -1,7 +1,7 @@
 """
 The numbers behind `pixi run barrier-watch` (tools/barrier_watch.py). No ROS here.
 
-The barriers in the MPC, always on since 3 Dec (aav_mpc_lag's README, Barriers). One drive past a
+The barriers in the MPC, always on since 3 Dec (aav_mpc's README, Barriers). One drive past a
 round object gives a list of samples; this turns them into one line: touched, stopped,
 went round or passed beside; the least gap; who acted first.
 
@@ -20,15 +20,15 @@ import statistics
 MODES = ('barrier', 'mppi')
 # The launch switches of each mode (sim.launch.py), after ghost:=true and its tracker. The
 # MPC without barriers went on 3 Dec (the one MPC has them always): mppi is the run without.
-# The barriers' gamma is tuned in aav_mpc_lag's config/mpc_lag_rs.yaml (its launch switch,
+# The barriers' gamma is tuned in aav_mpc's config/mpc.yaml (its launch switch,
 # and the `step` mode that set it to 1, went on 3 Dec).
 #   barrier  the rule with the tracker's own gamma (the yaml's 0.05)
-#   mppi     the default follower (mppi_lag), no barrier: the baseline (26 Nov)
+#   mppi     the default follower (mppi), no barrier: the baseline (26 Nov)
 MODE_SWITCHES = {
     'barrier': (),
     'mppi': (),
 }
-TRACKERS = {'mppi': 'mppi_lag'}   # every other mode drives mpc_lag_rs
+TRACKERS = {'mppi': 'mppi'}   # every other mode drives mpc
 SWERVED = 1.0       # m off the start's line, before the object: the car steered round
 STILL = 0.02        # m/s: standing
 MOVING = 0.3        # m/s: the drive has begun
@@ -215,7 +215,7 @@ def launch_switches(mode, speed):
     if not 0.0 < speed <= 5.0:
         raise ValueError(f'speed {speed}: above 0, up to 5 m/s (sim_speed:=)')
     out = ['world:=road',
-           f'tracker:={TRACKERS.get(mode, "mpc_lag_rs")}', 'ghost:=true',
+           f'tracker:={TRACKERS.get(mode, "mpc")}', 'ghost:=true',
            *MODE_SWITCHES[mode]]
     if speed != 1.0:
         out.append(f'sim_speed:={speed:g}')

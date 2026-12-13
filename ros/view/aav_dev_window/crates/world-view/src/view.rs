@@ -1876,7 +1876,7 @@ mod tests {
             }]),
             Frame::Others(Others {
                 list: vec![Other {
-                    name: "mpc_lag_rs-2".into(),
+                    name: "mpc-2".into(),
                     x: 20.0,
                     y: 0.0,
                     yaw: 0.0,
@@ -1896,7 +1896,7 @@ mod tests {
         assert_eq!(model.link, Link::Open);
         assert_eq!(feed.label(), "RECORDED");
         assert_eq!(model.frames, 5);
-        assert_eq!(model.others[0].name, "mpc_lag_rs-2");
+        assert_eq!(model.others[0].name, "mpc-2");
         assert_eq!(model.plan.len(), 2);
         assert_eq!(model.things[0].kind, "person");
         assert_eq!(model.voxels[0].band, Band::Moving);
@@ -2474,7 +2474,7 @@ mod tests {
         let mut files = BTreeMap::new();
         files.insert(
             CARS_API.to_owned(),
-            br##"[{"id":"61","name":"mppi_lag-1","domain":61,"kind":"virtual","colour":"#3cb44b","own":true,"heard_s":0.2,"default":true},{"id":"62","name":"mpc_lag_rs-2","domain":62,"kind":"virtual","colour":"#e6194b","own":false,"heard_s":null,"default":false}]"##.to_vec(),
+            br##"[{"id":"61","name":"mppi-1","domain":61,"kind":"virtual","colour":"#3cb44b","own":true,"heard_s":0.2,"default":true},{"id":"62","name":"mpc-2","domain":62,"kind":"virtual","colour":"#e6194b","own":false,"heard_s":null,"default":false}]"##.to_vec(),
         );
         let mut feed = Recorded::new(Vec::new(), files);
         let mut model = ViewModel {

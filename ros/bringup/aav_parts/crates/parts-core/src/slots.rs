@@ -388,7 +388,7 @@ mod tests {
         );
         assert_eq!(slots[1].needs(OFF), Needs::NOTHING);
         assert_eq!(
-            slots[0].needs("mpc_lag_rs"),
+            slots[0].needs("mpc"),
             Needs {
                 announcement: false,
                 ready: Ready::Publisher
@@ -449,7 +449,7 @@ mod tests {
         let entries = [
             "gps use_sim_time:=true",
             "follower lane_map:=",
-            "follower tracker:=mppi_lag",
+            "follower tracker:=mppi",
             "  ",
         ]
         .map(str::to_owned);

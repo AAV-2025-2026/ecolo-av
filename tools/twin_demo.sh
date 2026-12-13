@@ -6,7 +6,7 @@
 #   pixi run twin-demo --cars 4         # four cars (at most 4), the followers in turn
 #   pixi run twin-demo --once           # each to its goal spot once, as before 5 Dec
 #   pixi run twin-demo --cameras        # with the cameras (about 3 cores a car)
-#   pixi run twin-demo mppi_lag mppi_lag  # other followers (docs/trials.md)
+#   pixi run twin-demo mppi mppi  # other followers (docs/trials.md)
 #   pixi run twin-demo --maps DIR       # the maps the views stream and the bright MAP reads
 #                                       # (maps; as on the car); --maps= for none
 #   AAV_NO_OPEN=1 pixi run twin-demo    # no windows at all: no browser tabs, and the world
@@ -59,7 +59,7 @@ case "$cars" in
   *) echo "twin-demo: --cars $cars: give 1 to 4" >&2; exit 2 ;;
 esac
 if [ ${#followers[@]} -eq 0 ]; then
-  turn=(mppi_lag mpc_lag_rs)    # the followers in turn
+  turn=(mppi mpc)    # the followers in turn
   n=0
   while [ $n -lt "$cars" ]; do
     followers+=("${turn[$((n % ${#turn[@]}))]}"); n=$((n + 1))

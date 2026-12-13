@@ -789,7 +789,7 @@ def test_the_car_day_stack_is_the_defaults():
     assert nav['reversing'] == 'true'
     assert nav['voxels'] == 'false'
     assert nav.get('controller', 'mppi') == 'mppi'
-    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mppi_lag'
+    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mppi'
     assert (nav['navigator'], nav['costmap'], nav['smoother']) == ('own', 'own', 'own')
     assert nav.get('amcl', 'false') == 'false'
     loc = included(started(CAR, machine='orin'))['localization.launch.py']
@@ -1289,8 +1289,8 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path,
 # The car runs ours' picks (Ben, 13 Dec: "Car = ours"): stacks.yaml's car stack.
 OURS_ON_THE_ROAD = {'behaviour': 'true', 'things': 'true', 'kerbs': 'true',
                     'plan_smoothing': 'strong', 'local_chunks': 'true',
-                    'map_correction': 'slow', 'mppi_lag_steer_gamma': '0.05',
-                    'mppi_lag_batch': '1000', 'tracker': 'mppi_lag', 'planner': 'own'}
+                    'map_correction': 'slow', 'mppi_steer_gamma': '',
+                    'mppi_batch': '', 'tracker': 'mppi', 'planner': 'own'}
 
 
 def test_the_cars_defaults_are_ours_picks():
@@ -1307,18 +1307,18 @@ def test_the_cars_defaults_are_ours_picks():
 
 def test_every_pick_can_be_undone_by_hand_or_by_stack_best():
     nav = included(started(CAR, machine='all', behaviour='false', things='false',
-                           kerbs='false', plan_smoothing='nav2', mppi_lag_batch='2000',
+                           kerbs='false', plan_smoothing='nav2', mppi_batch='2000',
                            local_chunks='false'))['navigation.launch.py']
     assert (nav['behaviour'], nav['things'], nav['kerbs']) == ('false', 'false', 'false')
-    # Empty by hand is "the stack's choice": a number undoes the stack's 1000 samples.
-    assert (nav['plan_smoothing'], nav['mppi_lag_batch'], nav['local_chunks']) == (
+    # A number by hand beats mppi's own 1000 samples (nav2.yaml's, since 13 Dec).
+    assert (nav['plan_smoothing'], nav['mppi_batch'], nav['local_chunks']) == (
         'nav2', '2000', 'false')
-    assert nav['mppi_lag_steer_gamma'] == '0.05'       # the rest stay the stack's
+    assert nav['mppi_steer_gamma'] == ''           # mppi's own 0.05 (nav2.yaml's)
     # stack:=best: every champion, the car as it was before 13 Dec.
     best = included(started(CAR, machine='all', stack='best'))
     nav = best['navigation.launch.py']
     assert (nav['behaviour'], nav['things'], nav['kerbs'], nav['plan_smoothing'],
-            nav['mppi_lag_batch'], nav['mppi_lag_steer_gamma'], nav['lane_route'],
+            nav['mppi_batch'], nav['mppi_steer_gamma'], nav['lane_route'],
             nav['costmap_chunks']) == ('false', 'false', 'false', 'nav2', '', '', '', '')
     assert best['localization.launch.py']['lane_pose'] == 'false'
     with pytest.raises(ValueError, match='stack:=teleport'):
@@ -1376,5 +1376,5 @@ def test_the_things_wait_for_a_lidar_where_navigation_runs():
 
 
 def test_the_car_runs_only_its_one_way_of_each_level():
-    with pytest.raises(ValueError, match='tracker:=mpc_lag_rs'):
-        started(CAR, machine='all', tracker='mpc_lag_rs')
+    with pytest.raises(ValueError, match='tracker:=mpc'):
+        started(CAR, machine='all', tracker='mpc')

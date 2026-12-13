@@ -10,7 +10,7 @@ Bench check: start bench mode, then test the whole car graph on this computer.
     pixi run bench-check --zone-edge          (adds a box at the stop zone's edge: 1 more minute)
     pixi run bench-check --geofence           (a scripted drive at a 12 m geofence, in a second
                                                bench run: 2 more minutes)
-    pixi run bench-check --python-bridge       (aav_spine_py's Python spine_bridge, not the Rust one)
+    pixi run bench-check --python-bridge       (aav_spine_py's spine_bridge, not the Rust one)
 
 1. Starts bench.launch.py on a private ROS domain, local to this computer.
 2. Checks the running graph against docs/interfaces.yaml (check_graph.py --profile bench).

@@ -18,10 +18,10 @@ nodes or plugins that we can test and then replace the main ones if they work").
 > - **New defaults on 3 Dec:** the trajectory and its speed (`trajectory:=true
 >   reference:=trajectory`), keep the line (`replan_from:=path`), and the smooth lane join
 >   (now the only join).
-> - **The one MPC** (`tracker:=mpc_lag_rs`): calm, the barriers, the trajectory's speed and
+> - **The one MPC** (`tracker:=mpc`): calm, the barriers, the trajectory's speed and
 >   the steering's deadband always on. The Python MPCs and the `mpc_smooth`, `mpc_calm`
 >   and `safe_mpc` variants went (tag `save/mpc-variants`).
-> - **`mppi_lag` stays the default follower** until tonight's league (MPPI against the one
+> - **`mppi` stays the default follower** until tonight's league (MPPI against the one
 >   MPC) decides.
 > - Nav2 and Gazebo are gone (17 and 16 Nov). Every challenger runs in Ravensim, inside our
 >   own stack.
@@ -37,7 +37,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
   │ path       │ lattice_rs│ hybrid_rs, lane, lane_jerk   │
-  │ steer      │ mppi_lag  │ mppi_lag_1k, mpc_lag_rs      │
+  │ steer      │ mppi      │ mpc                          │
   │ smoother   │ ours      │                              │
   │ lanes      │ off       │ ramp, camera, both           │
   │ behaviour  │ off       │ on (road ahead and things)   │
@@ -60,7 +60,7 @@ minuses of each):
 | Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 by hand (`lane_graph:=lanelet2`; its league option went 13 Dec) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
 | Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lane_jerk`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
-| Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
+| Follower | `mppi` | `mppi` | **the one MPC** (`mpc`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
 | Smoother | ours | ours | none | the only one |
 | Costmap | `ours_all_chunks` (the whole map while it has no chunks) | none | the car's map is empty, so chunks save nothing there yet |
 | Behaviour | `on` (13 Dec, untested) | `on` (the road ahead and things) | none | not yet tested on the car |
@@ -85,10 +85,10 @@ One scorecard for every challenger, on the same routes, inside the same stack.
 | Nothing in the safety path changes | the same stop zone, twist_mux slot and e-stops |
 
 ```sh
-pixi run measure controllers --trackers mppi_lag mpc_lag_rs --tours lot university --runs 3
+pixi run measure controllers --trackers mppi mpc --tours lot university --runs 3
 pixi run measure controllers --stacks own --tours lot campus --runs 3
 pixi run measure controllers --ndt-ekf --tours lot --runs 3      # a pose challenger
-pixi run virtualcar world:=campus tracker:=mpc_lag_rs                  # watch one
+pixi run virtualcar world:=campus tracker:=mpc                  # watch one
 ```
 
 `tools/controller_compare.py` runs them; `tools/drive_metrics.py` and
@@ -126,7 +126,7 @@ recording in its `score:`.
 
 | `stack:=` | What it runs |
 |---|---|
-| `ours` (the default) | every level we built: the costmap from chunks (`ours_all_chunks`, [why](own-costmap.md#from-map-chunks-on-every-core-16-nov-todo-175-195)), the lane planner (`lane`, [why](own-planner.md#the-swap-16-nov-3-clean-runs-each)), `mppi_lag_1k` (`mppi_lag` with `map_correction:=slow`, `mppi_lag_steer_gamma:=0.05` and 1000 samples), the lane finder in the EKF (`ekf_lane`), the road ahead (`behaviour:=true`) and the kerbs (`kerbs:=true`, [why](kerbs.md#in-the-simulator)) |
+| `ours` (the default) | every level we built: the costmap from chunks (`ours_all_chunks`, [why](own-costmap.md#from-map-chunks-on-every-core-16-nov-todo-175-195)), the lane planner (`lane`, [why](own-planner.md#the-swap-16-nov-3-clean-runs-each)), `mppi` (with `map_correction:=slow`, and since 13 Dec its own `steer_gamma` 0.05 and 1000 samples, once the `mppi_lag_1k` option's), the lane finder in the EKF (`ekf_lane`), the road ahead (`behaviour:=true`) and the kerbs (`kerbs:=true`, [why](kerbs.md#in-the-simulator)) |
 | `best` | every level's champion |
 | `car` | the champions approved for the car (`car.launch.py` runs these today) |
 | (empty) | no stack: each switch as you give it, else the champion's |
@@ -135,17 +135,17 @@ A switch you give by hand **always wins**:
 
 ```sh
 pixi run virtualcar world:=campus                       # all ours
-pixi run virtualcar world:=campus tracker:=mpc_lag_rs   # all ours, but the MPC follows
+pixi run virtualcar world:=campus tracker:=mpc   # all ours, but the MPC follows
 pixi run virtualcar stack:=best behaviour:=true         # the champions, with the road ahead
 ```
 
 The launch prints what it picked, such as
-`stack:=ours - pose ekf_lane, costmap ours_all_chunks, navigator ours, path lane, steer mppi_lag_1k, ...`.
+`stack:=ours - pose ekf_lane, costmap ours_all_chunks, navigator ours, path lane, steer mppi, ...`.
 
 !!! note "How a hand-set switch is seen"
     The switches a stack sets are empty by default in `sim.launch.py`, meaning "the
     stack's choice". Any value you give is yours, even one that matches the champion:
-    `tracker:=mppi_lag` wins over `stack:=ours`' `mppi_lag_1k`.
+    `tracker:=mpc` wins over `stack:=ours`' `mppi`.
 
 ## One switch per level (15 Nov)
 
@@ -155,12 +155,12 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `ekf_lane`, `gps_ekf` (`ekf` and `ekf_lane` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `lane_pose` |
 | `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
-| `steer:=` | `mppi_lag`, `mppi_lag_1k`, `mpc_lag_rs` (the one MPC) | `controller`, `tracker`, `map_correction`, `mppi_lag_steer_gamma`, `mppi_lag_batch` |
+| `steer:=` | `mppi`, `mpc` (the one MPC) | `controller`, `tracker` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
 ```sh
 pixi run virtualcar world:=campus path:=hybrid_rs       # all ours, but our Hybrid-A*
-pixi run virtualcar stack:=best steer:=mppi_lag_1k      # the champions, but the calm MPPI
+pixi run virtualcar stack:=ours steer:=mpc          # all ours, but the one MPC
 ```
 
 | Who wins | Over |

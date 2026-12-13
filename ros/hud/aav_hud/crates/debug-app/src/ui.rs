@@ -1035,14 +1035,7 @@ impl Ui {
                 y += 34.0;
             }
             None => {
-                self.text(
-                    d,
-                    "none (mppi_lag, the default follower)",
-                    x,
-                    y,
-                    20.0,
-                    t.dim,
-                );
+                self.text(d, "none (mppi, the default follower)", x, y, 20.0, t.dim);
                 y += 32.0;
             }
         }

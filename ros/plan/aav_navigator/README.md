@@ -7,7 +7,7 @@ navigator, sim and car, since Nav2 went on 17 Nov. The page: [docs/own-navigator
 ```
 goal (the developer window, the map window, street_router, language_drive, the tools)
   -> navigator -> ComputePathToPose / ComputePathThroughPoses (our planner)
-               -> FollowPath (mppi_lag, or a trial tracker)
+               -> FollowPath (mppi, or a trial tracker)
                -> ClearEntireCostmap (ours), BackUp (the follower backing
                along a straight line; reversing)
 ```
@@ -72,7 +72,7 @@ answers (`vehicle.navigator_action(name)` gives it).
 - It never drives the car itself: the follower does, through the velocity smoother,
   collision_monitor, twist_mux and its locks, which never change.
 - Back up only with `reversing:=true`: through behavior_server's BackUp, or where none runs
-  (all ours) through the follower, which must reverse (`mppi_lag`), on `path::straight_back`.
+  (all ours) through the follower, which must reverse (`mppi`), on `path::straight_back`.
 - No ROS in `crates/navigator`; no maths in the node. `cargo fmt` and `cargo clippy` clean.
 
 ## Side Effects

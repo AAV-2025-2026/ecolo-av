@@ -148,7 +148,7 @@ produce an output**. Feedforward supplies the output, so no error is needed.
 
 | Where | Feedforward |
 |---|---|
-| The MPC's steering | ✅ `atan(L κ)` along the path ahead, shifted by the steering's dead time (`feed_forward` in `aav_mpc_lag/crates/mpc-lag/src/tracker.rs`; the node reports `feed_forward_rad`) |
+| The MPC's steering | ✅ `atan(L κ)` along the path ahead, shifted by the steering's dead time (`feed_forward` in `aav_mpc/crates/mpc-core/src/tracker.rs`; the node reports `feed_forward_rad`) |
 | MPPI | in effect: its samples are rolled out on the path's bends, so the best one already turns |
 | The ESP32 speed loop | ❌ tried on the model, turned down: with the throttle 2x stronger than guessed it overshot 88 % ([vehicle-model.md](vehicle-model.md#the-candidates-on-the-model)) |
 
@@ -342,7 +342,7 @@ oscillate so much."
 
 Inside ±w the target for e_y is where the plan already is, so there is no pull to the
 centre. Outside, the cost rises as before. Tuned 21 Nov: **w = 0.3 m** is the default
-(`mpc_lag.tube` in `aav_mpc_lag`'s `config/mpc_lag_rs.yaml`; 0 turns it off).
+(`mpc.tube` in `aav_mpc`'s `config/mpc.yaml`; 0 turns it off).
 
 ![cost = q1 (e_y minus clip(e_y, minus w, w)) squared, w = 0.3 m](img/control/eq-tube.svg)
 
@@ -350,8 +350,8 @@ centre. Outside, the cost rises as before. Tuned 21 Nov: **w = 0.3 m** is the de
 
 | What | Where |
 |---|---|
-| The Rust MPC | `ros/control/aav_mpc_lag/` (`tracker:=mpc_lag_rs`), 1.6 ms a tick |
-| The Python one | `aav_track` (`tracker:=mpc_lag`), 6.8 ms |
+| The Rust MPC | `ros/control/aav_mpc/` (`tracker:=mpc`), 1.6 ms a tick |
+| The Python one | `aav_track` (`tracker:=mpc_lag`, removed 3 Dec), 6.8 ms |
 | Reversing | cut at cusps, a backwards stretch mirrored (20 Nov) |
 | League, 21 Nov | every leg, the closest to the path, but **2x MPPI's sway** ([results](history/league-results-2026-11-20.md#mpc-against-mppi-21-nov-todo-213)) |
 
@@ -369,7 +369,7 @@ centre. Outside, the cost rises as before. Tuned 21 Nov: **w = 0.3 m** is the de
 ### The idea
 
 Instead of solving for the best commands, **try lots of them**:
-1. Take the last plan and add random wiggles: 2,000 versions (`mppi_lag_1k`: 1,000).
+1. Take the last plan and add random wiggles: 1,000 versions (Nav2's MPPI tries 2,000).
 2. Roll each one forward through the car model.
 3. Score each one (the critics: path, goal, obstacles, smoothness).
 4. Average them, **weighted by how good they were**: cheap ones count a lot.
@@ -392,16 +392,16 @@ c_k = sample k's cost, ε_k = its wiggle, λ = how picky.
 
 **Our change:** the noise is **correlated** (smooth wiggles, AR(1) 0.8). White noise
 averages away through the slow steering, so every sample drives alike and MPPI learns
-nothing ([mppi-lag.md](mppi-lag.md#why-the-noise-is-correlated)).
+nothing ([mppi.md](mppi.md#why-the-noise-is-correlated)).
 
 ### On our car
 
-`ros/control/aav_mppi_lag/` (`tracker:=mppi_lag`), the default follower: 3.4 ms a tick on
+`ros/control/aav_mppi/` (`tracker:=mppi`), the default follower: 3.4 ms a tick on
 a Mac; about 10 ms on the Orin.
 
 ### Better
 
-- **Time `mppi_lag_1k` on the Orin** (TODO 152), then use it on the car.
+- **Time `mppi`'s 1,000 samples on the Orin** (TODO 152), then use it on the car.
 - **Lane and kerb costs** from the map (already a `LaneCritic`).
 
 ## 8. Stability: will it settle?
@@ -448,7 +448,7 @@ V' < 0. Then x must go to 0. This is the "maths proof it will resolve".
 
 - **Barrier functions (CBF)**, the safety filter idea: like Lyapunov, but proving the car
   never **enters** a bad set (the kerb, another car), instead of always reaching a good
-  one. The MPC's barriers do this (off by default; `aav_mpc_lag`'s README).
+  one. The MPC's barriers do this (off by default; `aav_mpc`'s README).
 
 ## 9. The EKF: where am I?
 

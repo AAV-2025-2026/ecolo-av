@@ -11,8 +11,8 @@ colour: '#3cb44b'
 kind: virtual
 slots:
   follower:
-    part: mppi_lag                 # the default (stacks.yaml's steer level)
-    allowed: [mppi_lag, mpc_lag_rs]
+    part: mppi                 # the default (stacks.yaml's steer level)
+    allowed: [mppi, mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother

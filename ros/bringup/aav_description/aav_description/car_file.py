@@ -4,7 +4,7 @@ The car file: a car's name, colour, kind, and its slots, each with the part in i
 No ROS (only config_path() asks ament_index where the installed files are). The design:
 docs/designs/2026-12-03_digital-twin.md, section 4 and step 2.
 
-    config/cars/virtual.yaml ──▶ load ──▶ arguments() ──▶ {'tracker': 'mppi_lag',
+    config/cars/virtual.yaml ──▶ load ──▶ arguments() ──▶ {'tracker': 'mppi',
                                                             'gps_part': 'real', ...}
                                                               │
     typed by hand ───────────────────────────────────────────┤ which wins, highest first:
@@ -281,7 +281,7 @@ def resolve(typed: Mapping[str, str], car: Mapping[str, str],
 
 
 def describe(car: Mapping) -> str:
-    """Return one line for the log: "car 'mppi-1': follower mppi_lag, gps real..."."""
+    """Return one line for the log: "car 'mppi-1': follower mppi, gps real..."."""
     slots = ', '.join(f"{name} {slot['part']}" for name, slot in car['slots'].items())
     return f"car '{car['name']}' ({car['kind']}): {slots or 'no slots'}"
 

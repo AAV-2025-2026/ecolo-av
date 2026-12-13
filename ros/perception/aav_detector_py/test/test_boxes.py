@@ -2,8 +2,8 @@ import re
 from types import SimpleNamespace
 
 from aav_detector_py.boxes import (Box, boxes_from_corners, boxes_from_result, check_detector,
-                                corners, family, normal_label, parse_labels, pick_device,
-                                rfdetr_size)
+                                   corners, family, normal_label, parse_labels, pick_device,
+                                   rfdetr_size)
 import numpy as np
 import pytest
 

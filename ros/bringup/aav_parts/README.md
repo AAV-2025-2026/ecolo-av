@@ -91,7 +91,7 @@ group: `ros2 launch <its launch file> <those arguments> <switch>:=<part>`.
 | Slot | Held by the keeper? | Why |
 |---|---|---|
 | `gps` (`real`, `world`, `off`) | yes | `part_gps.launch.py` reads `gps_part` as the car file gives it |
-| `follower` (`mppi_lag`, `mpc_lag_rs`) | yes, with `nav:=true` | `part_follower.launch.py` reads `tracker` the same way |
+| `follower` (`mppi`, `mpc`) | yes, with `nav:=true` | `part_follower.launch.py` reads `tracker` the same way |
 | `localization` | no: restart to change it | `sim.launch.py` resolves its `auto` against the world's map, with NDT beside it |
 
 ```sh

@@ -18,8 +18,8 @@ The launch files use this so the car's measurements live in one file:
                        controller)                              # RewrittenYaml can't write
     vehicle.ego_params(vehicle.load())          # ego: the whole file (the actuators too)
     vehicle.track_params(nav2, cfg, ego, max_speed)  # what the MPCs share (tracker:=)
-    vehicle.mppi_lag_params(nav2, cfg, ego, max_speed, reversing, lane)  # aav_mppi_lag's
-    vehicle.mpc_lag_rs_params(nav2, cfg, ego, max_speed)  # aav_mpc_lag's (tracker:=mpc_lag_rs)
+    vehicle.mppi_params(nav2, cfg, ego, max_speed, reversing, lane)  # aav_mppi's
+    vehicle.mpc_params(nav2, cfg, ego, max_speed)  # aav_mpc's (tracker:=mpc)
     vehicle.check_speed_loop(name, tracker)  # speed_loop:=, the profile every car model assumes
     vehicle.check_speed_loop_model(name, car_loop, tracker)  # speed_loop_model:=, '' = car's
     vehicle.centre_of_mass(v, front, rear, front_lifted, lift)   # from the scales (M7, M7b)
@@ -523,7 +523,7 @@ def car_costmap_chunks(given, map_yaml):
 
 
 # The follower's tuning block in nav2.yaml (controller_server's FollowPath): mppi, Nav2's
-# MPPI block, which mppi_lag and the trackers read. Nav2's controller_server, and with it
+# MPPI block, which mppi and the trackers read. Nav2's controller_server, and with it
 # Regulated Pure Pursuit (rpp), went with Nav2 on 17 Nov (TODO 184): its scores are in
 # docs/history/league-results-2026-11-16.md and docs/history/nav2-as-it-was.md.
 CONTROLLERS = ('mppi',)
@@ -534,19 +534,19 @@ DEFAULT_CONTROLLER = 'mppi'
 TUNED_CONTROLLERS = ('rpp', 'mppi')
 
 
-# The path followers (tracker:=, docs/trials.md): each serves follow_path. mppi_lag, the
-# default since Nav2 went (17 Nov), is aav_mppi_lag's node (Rust): Nav2's MPPI ported, on a
-# car model with the actuators' lag (docs/mppi-lag.md). mpc_lag_rs is aav_mpc_lag's node
+# The path followers (tracker:=, docs/trials.md): each serves follow_path. mppi, the
+# default since Nav2 went (17 Nov), is aav_mppi's node (Rust): Nav2's MPPI ported, on a
+# car model with the actuators' lag (docs/mppi.md). mpc is aav_mpc's node
 # (Rust): the one MPC (3 Dec, docs/designs/2026-12-03_one-mpc.md), a challenger. 'none'
 # (Nav2's controller_server) went with Nav2; pure_pursuit, stanley and lqr on 26 Nov (Ben:
 # "aren't used really at all"; git tag save/trackers-stanley-lqr-pp-2026-11-26); the
 # Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants);
 # the data-driven MPC (aav_mpc_data) on 13 Dec (Ben; git tag save/mpc-data).
-TRACKERS = ('mppi_lag', 'mpc_lag_rs')
-DEFAULT_TRACKER = 'mppi_lag'
+TRACKERS = ('mppi', 'mpc')
+DEFAULT_TRACKER = 'mppi'
 # The trackers that drive forwards only: refused with reversing:=true. None since 20 Nov:
-# mppi_lag reverses as Nav2's MPPI does (Ben, 14 Nov: "The car can reverse"); mpc_lag_rs
-# since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc_lag's gears.rs).
+# mppi reverses as Nav2's MPPI does (Ben, 14 Nov: "The car can reverse"); mpc
+# since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc's gears.rs).
 FORWARD_ONLY_TRACKERS = ()
 
 
@@ -563,7 +563,7 @@ def check_tracker(tracker, reversing=False):
 
 # Whose costmaps (costmap:=, docs/own-costmap.md): own (aav_costmap), the only one since
 # Nav2's went (17 Nov, TODO 184); the switch stays so a challenger can join it. Its raw
-# local costmap, for aav_mppi_lag; its local costmap, for the screens' look ahead.
+# local costmap, for aav_mppi; its local costmap, for the screens' look ahead.
 COSTMAPS = ('own',)
 DEFAULT_COSTMAP = 'own'
 COSTMAP_RAW_TOPICS = {'own': '/drivers/nav/costmap/local_raw'}
@@ -1076,17 +1076,17 @@ def check_behaviour_impl(impl):
 # speed_loop:=): spine-core's SpeedLoopProfile, car_model.SPEED_LOOP_PROFILES. Every node
 # with a model of the car predicts with the one the simulated car runs (TODO 163): ego's
 # trace (trace_speed_loop), the behaviour planner's stopping law,
-# aav_mpc_lag (mpc_lag.speed_loop), mppi_lag (speed_loop). The car's spine runs default.
+# aav_mpc (mpc.speed_loop), mppi (speed_loop). The car's spine runs default.
 DEFAULT_SPEED_LOOP = 'default'
 # Trackers whose model has only the PI's law: they can't predict the LQI.
-PI_ONLY_TRACKERS = ('mpc_lag_rs',)
+PI_ONLY_TRACKERS = ('mpc',)
 
 
 def check_speed_loop(name, tracker=None):
     """
     Return a speed loop profile's name (lower case), or raise ValueError saying what to pick.
 
-    tracker: the path follower that will predict it; mpc_lag_rs refuses the LQI.
+    tracker: the path follower that will predict it; mpc refuses the LQI.
     """
     profile = str(name).strip().lower()
     if profile not in SPEED_LOOP_PROFILES:
@@ -1348,7 +1348,7 @@ def track_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_L
     cfg: vehicle.yaml (load()); ego: ego.yaml's ros__parameters, for its steering rate.
     The cruise speed is RPP's desired_linear_vel, or `max_speed` (sim_speed:=); the goal
     and progress checks are controller_server's; speeding up and slowing down are the
-    velocity smoother's. `speed_loop`: the profile mpc_lag_rs predicts (check_speed_loop).
+    velocity smoother's. `speed_loop`: the profile mpc predicts (check_speed_loop).
     `reversing`: it may back up, at vehicle.yaml's max_reverse_speed (0: forward only).
     """
     server = nav2['controller_server']['ros__parameters']
@@ -1378,48 +1378,49 @@ def track_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_L
         'max_steering_angle': float(v['max_steering_angle']),
         'max_steering_rate': rate,
         'stamped': bool(server.get('enable_stamped_cmd_vel', False)),
-        'mpc_lag.speed_loop': check_speed_loop(speed_loop),
+        'mpc.speed_loop': check_speed_loop(speed_loop),
         'max_reverse_speed': -reverse_limit(v, reversing),
     }
 
 
-# vehicle.yaml's actuator keys aav_mppi_lag's lag model takes (as actuators.<key>). The dead
+# vehicle.yaml's actuator keys aav_mppi's lag model takes (as actuators.<key>). The dead
 # times are optional there: 0 when unset.
-MPPI_LAG_ACTUATORS = ('max_accel', 'throttle_deadband', 'throttle_lag', 'max_brake',
-                      'brake_lag', 'drag', 'steer_rate', 'steer_lag', 'steer_offset',
-                      'steer_deadband', 'throttle_dead_time', 'brake_dead_time',
-                      'steer_dead_time')
+MPPI_ACTUATORS = ('max_accel', 'throttle_deadband', 'throttle_lag', 'max_brake',
+                  'brake_lag', 'drag', 'steer_rate', 'steer_lag', 'steer_offset',
+                  'steer_deadband', 'throttle_dead_time', 'brake_dead_time',
+                  'steer_dead_time')
 
 
-def mpc_lag_rs_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_LOOP,
-                      reversing=False):
+def mpc_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_LOOP,
+               reversing=False):
     """
-    Return aav_mpc_lag's parameters: track_params, and the car's actuators.
+    Return aav_mpc's parameters: track_params, and the car's actuators.
 
-    vehicle.yaml's actuators as actuators.<key> (MPPI_LAG_ACTUATORS, the same numbers
-    mppi_lag's lag model takes; the dead times 0 when unset). `reversing`: it may
+    vehicle.yaml's actuators as actuators.<key> (MPPI_ACTUATORS, the same numbers
+    mppi's lag model takes; the dead times 0 when unset). `reversing`: it may
     back up, at vehicle.yaml's max_reverse_speed (0: forward only; TODO 213).
     """
     params = dict(track_params(nav2, cfg, ego, max_speed, speed_loop, reversing=reversing))
     act = cfg['actuators']
-    params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in MPPI_LAG_ACTUATORS})
+    params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in MPPI_ACTUATORS})
     return params
 
 
 # nav2.yaml's MPPI settings it takes under the same name, and their types.
-MPPI_LAG_SAME = {'time_steps': int, 'model_dt': float, 'batch_size': int,
-                 'iteration_count': int, 'temperature': float, 'gamma': float,
-                 'vx_std': float, 'transform_tolerance': float, 'retry_attempt_limit': int}
-# The road ahead (aav_interfaces/RoadAhead, the behaviour planner's), which mppi_lag reads
+MPPI_SAME = {'time_steps': int, 'model_dt': float, 'batch_size': int,
+             'iteration_count': int, 'temperature': float, 'gamma': float,
+             'steer_gamma': float, 'vx_std': float, 'transform_tolerance': float,
+             'retry_attempt_limit': int}
+# The road ahead (aav_interfaces/RoadAhead, the behaviour planner's), which mppi reads
 # for its LaneCritic when the lane map gives it edges.
 ROAD_AHEAD_TOPIC = '/world/road_ahead'
-# LaneCritic's settings (ours; aav_mppi_lag critics.rs, docs/mppi-lag.md): per m² past a
+# LaneCritic's settings (ours; aav_mppi critics.rs, docs/mppi.md): per m² past a
 # lane line, per pose past a kerb (plus per m), every 2nd pose checked.
 LANE_CRITIC = {'soft_weight': 100.0, 'hard_weight': 1000.0, 'cost_power': 1,
                'trajectory_point_step': 2}
 # ego.yaml's limits it models in front of the car (as ego.<key>).
-MPPI_LAG_EGO = ('max_acceleration', 'max_deceleration', 'max_steering_rate',
-                'min_speed_for_steering')
+MPPI_EGO = ('max_acceleration', 'max_deceleration', 'max_steering_rate',
+            'min_speed_for_steering')
 
 
 def critic_value(key, value):
@@ -1442,10 +1443,10 @@ def costmap_timeout(server, costmap):
     return round(wait + 1.0 / float(costmap.get('publish_frequency', 1.0)), 3)
 
 
-def mppi_lag_params(nav2, cfg, ego=None, max_speed=None, reversing=False, lane=False,
-                    speed_loop=DEFAULT_SPEED_LOOP):
+def mppi_params(nav2, cfg, ego=None, max_speed=None, reversing=False, lane=False,
+                speed_loop=DEFAULT_SPEED_LOOP):
     """
-    Return aav_mppi_lag's parameters: Nav2's MPPI block, its checks, and the car's lag.
+    Return aav_mppi's parameters: Nav2's MPPI block, its checks, and the car's lag.
 
     nav2: nav2.yaml as loaded; cfg: vehicle.yaml (load()); ego: ego.yaml's
     ros__parameters. MPPI's settings and critics are nav2.yaml's own (the MPPI block, as
@@ -1469,7 +1470,7 @@ def mppi_lag_params(nav2, cfg, ego=None, max_speed=None, reversing=False, lane=F
     v, act = cfg['vehicle'], cfg['actuators']
     speed = float(max_speed) if max_speed else float(mppi['vx_max'])
     ahead = float(mppi['time_steps']) * float(mppi['model_dt']) * speed
-    out = {name: kind(mppi[name]) for name, kind in MPPI_LAG_SAME.items() if name in mppi}
+    out = {name: kind(mppi[name]) for name, kind in MPPI_SAME.items() if name in mppi}
     critics = list(mppi['critics'])
     if reversing:
         # As nav2_tuned's: the planner decides when to reverse (reverse_penalty).
@@ -1505,9 +1506,9 @@ def mppi_lag_params(nav2, cfg, ego=None, max_speed=None, reversing=False, lane=F
         'costmap_timeout': costmap_timeout(server, local),
         'speed_loop': check_speed_loop(speed_loop),
     })
-    for key in MPPI_LAG_ACTUATORS:
+    for key in MPPI_ACTUATORS:
         out[f'actuators.{key}'] = float(act.get(key, 0.0))
-    for key in MPPI_LAG_EGO:
+    for key in MPPI_EGO:
         if ego and key in ego:
             out[f'ego.{key}'] = float(ego[key])
     # Each critic's own settings, under its name, as Nav2 reads them.
@@ -1839,13 +1840,13 @@ def with_global_window(cfg, metres):
 PLAN_SMOOTHINGS = {'nav2': None, 'strong': {'w_data': 0.02, 'w_smooth': 0.3}}
 
 
-MPPI_LAG_SAMPLINGS = ('correlated', 'smooth')
+MPPI_SAMPLINGS = ('correlated', 'smooth')
 
 
 # The followers that send a car command beside each twist (car_topic): the steering angle
 # itself, so the smoother and ego need no atan, and turn the wheels at a standstill (1 Dec,
 # docs/designs/2026-11-30_trajectories.md, option C).
-CAR_COMMAND_TRACKERS = ('mppi_lag', 'mpc_lag_rs')
+CAR_COMMAND_TRACKERS = ('mppi', 'mpc')
 # The drivers whose car command ego listens for (car_cmd_drivers, /drivers/<d>/car_cmd):
 # navigation, and people too (Ben, 1 Dec: "ackermann all the way down"): the joystick
 # (joy_teleop:=ackermann) and the RC (rc_driver's car_command). A driver that sends none
@@ -1898,7 +1899,7 @@ DEFAULT_TRAJECTORY = 'true'
 REFERENCES = ('path', 'trajectory')
 DEFAULT_REFERENCE = 'trajectory'
 # The followers that read /world/trajectory (trajectory_topic).
-REFERENCE_TRACKERS = ('mppi_lag', 'mpc_lag_rs')
+REFERENCE_TRACKERS = ('mppi', 'mpc')
 TRAJECTORY_TOPIC = '/world/trajectory'
 
 
@@ -1922,58 +1923,58 @@ def check_reference(value, tracker=None, trajectory=None):
     return text
 
 
-def check_mpc_lag_corridor(value):
-    """Return mpc_lag_corridor:= as a bool: 'true' or 'false' (empty too: off)."""
+def check_mpc_corridor(value):
+    """Return mpc_corridor:= as a bool: 'true' or 'false' (empty too: off)."""
     text = str(value).strip().lower()
     if text not in ('', 'true', 'false'):
-        raise ValueError(f'mpc_lag_corridor:={value}: true or false')
+        raise ValueError(f'mpc_corridor:={value}: true or false')
     return text == 'true'
 
 
-def mpc_lag_corridor_params(cfg, lane_map):
+def mpc_corridor_params(cfg, lane_map):
     """
-    Return mpc_lag_rs's corridor parameters (Ben, 26 Nov; docs/designs/2026-11-26_corridor.md).
+    Return mpc's corridor parameters (Ben, 26 Nov; docs/designs/2026-11-26_corridor.md).
 
     lane_map: the lanes.yaml whose lines bound the corridor; half_width: half the car's
     body width, from vehicle.yaml (never copied). The margin is the node's own
-    (config/mpc_lag_rs.yaml, corridor.margin).
+    (config/mpc.yaml, corridor.margin).
     """
     return {'corridor.lane_map': str(lane_map),
             'corridor.half_width': float(cfg['vehicle']['body']['width']) / 2.0}
 
 
-def check_mppi_lag_sampling(value):
-    """Return mppi_lag_sampling:= checked: correlated or smooth (TODO 212)."""
-    value = str(value).strip() or MPPI_LAG_SAMPLINGS[0]
-    if value not in MPPI_LAG_SAMPLINGS:
-        raise ValueError(f'mppi_lag_sampling:={value}: one of {", ".join(MPPI_LAG_SAMPLINGS)}')
+def check_mppi_sampling(value):
+    """Return mppi_sampling:= checked: correlated or smooth (TODO 212)."""
+    value = str(value).strip() or MPPI_SAMPLINGS[0]
+    if value not in MPPI_SAMPLINGS:
+        raise ValueError(f'mppi_sampling:={value}: one of {", ".join(MPPI_SAMPLINGS)}')
     return value
 
 
 def check_steer_gamma(gamma):
-    """Return mppi_lag_steer_gamma:= as a float (0 or more), or raise ValueError saying why."""
+    """Return mppi_steer_gamma:= as a float (0 or more), or raise ValueError saying why."""
     try:
         value = float(gamma)
     except (TypeError, ValueError):
-        raise ValueError(f'mppi_lag_steer_gamma:={gamma}: a number, such as 0.05') from None
+        raise ValueError(f'mppi_steer_gamma:={gamma}: a number, such as 0.05') from None
     if not (math.isfinite(value) and value >= 0.0):
-        raise ValueError(f'mppi_lag_steer_gamma:={gamma}: 0 or more')
+        raise ValueError(f'mppi_steer_gamma:={gamma}: 0 or more')
     return value
 
 
 def check_mppi_batch(batch):
     """
-    Return mppi_lag_batch:= as a whole number (1 or more), or raise ValueError saying why.
+    Return mppi_batch:= as a whole number (1 or more), or raise ValueError saying why.
 
-    mppi_lag's samples a tick (its `batch_size`; nav2.yaml's 2000 when not given): 1000,
+    mppi's samples a tick (its `batch_size`; nav2.yaml's 2000 when not given): 1000,
     a challenger (TODO 152), half the work a tick on the Orin.
     """
     try:
         value = int(str(batch).strip())
     except (TypeError, ValueError):
-        raise ValueError(f'mppi_lag_batch:={batch}: a whole number, such as 1000') from None
+        raise ValueError(f'mppi_batch:={batch}: a whole number, such as 1000') from None
     if value < 1:
-        raise ValueError(f'mppi_lag_batch:={batch}: 1 or more')
+        raise ValueError(f'mppi_batch:={batch}: 1 or more')
     return value
 
 

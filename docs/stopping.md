@@ -148,7 +148,7 @@ Since 29 Nov, with the stop for people (below) on, this 10 m hold is for named v
 only; for people the rule below takes its place.
 
 `behaviour.py` `moving_near`, `Nearby`, `MovingFor`; Rust `paths::moving_near`,
-`MovingFor`. `mppi_lag` waits too: while the road ahead says WAIT (moving) its progress
+`MovingFor`. `mppi` waits too: while the road ahead says WAIT (moving) its progress
 check starts again, so a long hold is not "no progress" (it failed the path after 10 s).
 
 **In our simulator** (17 Nov, the road world, 2 runs each, `pixi run sim-check --movers
@@ -296,7 +296,7 @@ picture now logs `stop sign dropped: <why>`.
 ### The obstacle leg: a wall across the road (15 Nov, TODO 162)
 
 **Why it failed:** `plan_around:=false` hides the box only from the planner. The path
-follower's own local costmap (`mppi_lag`; Nav2's MPPI then) still sees it, and
+follower's own local costmap (`mppi`; Nav2's MPPI then) still sees it, and
 steers round a 1 m box when there is room. At 1 m/s the stopping law's cap binds only in
 the last 2 m, so by then the car was already beside the box: no APPROACH(obstacle), no stop
 zone. It went round 2 of 4 runs on 8 Nov, and on 14 Nov; it stopped on 15 Nov. A coin toss.

@@ -34,7 +34,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
   pixi run virtualcar world:=road                       the road: the car's camera and radar
   pixi run virtualcar world:=campus                     Carleton, every level ours
   pixi run virtualcar stack:=best                       every level's champion (as the car)
-  pixi run virtualcar path:=hybrid_rs steer:=mpc_lag_rs one level's league option each
+  pixi run virtualcar path:=hybrid_rs steer:=mpc one level's league option each
 
 Named set-ups (setup:=, aav_description's setups.py; docs/wrap-up.md section 3): a few
 switches under one name, as stack:= names the algorithms. `pixi run virtualcar` passes
@@ -134,20 +134,20 @@ bench's argument names:
                       lattice_headings:=32: the lattice's trial file, 32 headings
                       plan_smoothing:=strong: the planner's smoother pulls harder, so a
                       road at an angle is no staircase (a challenger, TODO 168)
-                      mppi_lag_steer_gamma:=0.05: mppi_lag's control cost on its steering
-                      (empty: nav2.yaml's gamma, 0.015), a challenger: less sampling
-                      jitter (TODO 168)
-                      mppi_lag_batch:=1000: mppi_lag's samples a tick (empty: 2000),
-                      a challenger: half the work a tick (TODO 152; steer:=mppi_lag_1k)
-                      mpc_lag_corridor:=true: mpc_lag_rs keeps between its lane's two
+                      mppi_steer_gamma:=0.05: mppi's control cost on its steering
+                      (empty: nav2.yaml's steer_gamma, 0.05: less sampling jitter,
+                      TODO 168)
+                      mppi_batch:=1000: mppi's samples a tick (empty: nav2.yaml's,
+                      1000: half the work a tick of Nav2's 2000, TODO 152)
+                      mpc_corridor:=true: mpc keeps between its lane's two
                       lines, from the world's lane map (with path:=lane or
                       lane_costs:=true; a challenger, Ben 26 Nov); the tube elsewhere
-                      mppi_lag_sampling:=smooth: mppi_lag samples the steering's
+                      mppi_sampling:=smooth: mppi samples the steering's
                       change, so its commands come out smooth (TODO 212, a challenger)
                       planner_search:=hybrid: ours runs Nav2's Hybrid-A* ported instead
                       of the lattice (a challenger, the league's hybrid_rs)
-  tracker:=mpc_lag_rs another path follower (mppi_lag, ours in Rust, is the default;
-                      mpc_lag_rs: the one MPC), on the same planner, smoother and stop
+  tracker:=mpc another path follower (mppi, ours in Rust, is the default;
+                      mpc: the one MPC), on the same planner, smoother and stop
                       zone. Both reverse
   costmap:=own, navigator:=own, smoother:=own, controller:=mppi
                       each the only option since Nav2 went (17 Nov, TODO 184; its scores:
@@ -310,7 +310,7 @@ bench's argument names:
                       (navigation.launch.py)
   reference:=path     the fallback: the follower's speed the path's flat one. trajectory,
                       the default since 3 Dec (1 Dec), with trajectory:=true and behaviour:
-                      the follower (mppi_lag, mpc_lag_rs) takes its speed from the
+                      the follower (mppi, mpc) takes its speed from the
                       trajectory, the line it follows stays the path's; with another
                       tracker or no trajectory, the path's (navigation.launch.py)
   map_correction:=slow  the default since 29 Nov (Ben: the straight-line wander cut 3 to 4
@@ -385,7 +385,7 @@ bench's argument names:
                       follower copes with a car slower than it was told (1.0: as written)
   speed_loop:=firm    the spine's speed loop profile the modelled car runs (default,
                       smooth, lqi, firm), and the one every model of the car assumes: the
-                      path follower's (mppi_lag, mpc_lag_rs; the MPC refuses lqi),
+                      path follower's (mppi, mpc; the MPC refuses lqi),
                       ego's trace and the behaviour planner's stopping
                       law (TODO 163). The real car's spine runs default
   speed_loop_model:=smooth  the loop every model of the car assumes, when it is not the
@@ -595,7 +595,7 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
                   'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
                   'planner_search': vehicle.PLANNER_SEARCHES[0],
                   'plan_smoothing': 'nav2', 'map_correction': 'slow',
-                  'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'mppi_lag_sampling': '',
+                  'mppi_steer_gamma': '', 'mppi_batch': '', 'mppi_sampling': '',
                   'lane_pass_shape': '',
                   'lane_costs': 'false', 'lane_source': DEFAULT_LANE_SOURCE, 'lane_route': 'false',
                   'costmap_chunks': 'off', 'kerbs': 'false', 'things': 'false',
@@ -964,10 +964,10 @@ def launch_setup(context):
                                lattice_headings=arg('lattice_headings'),
                                plan_smoothing=vehicle.check_plan_smoothing(
                                    arg('plan_smoothing')),
-                               mppi_lag_steer_gamma=arg('mppi_lag_steer_gamma'),
-                               mppi_lag_batch=arg('mppi_lag_batch'),
-                               mppi_lag_sampling=arg('mppi_lag_sampling'),
-                               mpc_lag_corridor=arg('mpc_lag_corridor'),
+                               mppi_steer_gamma=arg('mppi_steer_gamma'),
+                               mppi_batch=arg('mppi_batch'),
+                               mppi_sampling=arg('mppi_sampling'),
+                               mpc_corridor=arg('mpc_corridor'),
                                lidar_memory=arg('lidar_memory'),
                                global_window=arg('global_window'),
                                costmap_chunks=campus_costmap_chunks(arg('costmap_chunks'),
@@ -1216,14 +1216,14 @@ def our_nodes(nav, costmap, planner, tracker, navigator, smoother, behaviour, cu
     if nav:
         names += [name for name, on in (
             ('node_costmap', costmap == 'own'), ('node_planner', planner == 'own'),
-            ('node_navigator', navigator == 'own'), ('node_mppi_lag', tracker == 'mppi_lag'),
+            ('node_navigator', navigator == 'own'), ('node_mppi', tracker == 'mppi'),
             ('node_smoother', smoother == 'own'), ('node_behaviour', behaviour),
             ('node_voxels', cubes), ('node_things', things),
             ('status_costmap_local', costmap == 'own'),
             ('status_costmap_global', costmap == 'own'),
             ('status_planner', planner == 'own'),
             ('status_navigator', navigator == 'own'),
-            ('status_mppi_lag', tracker == 'mppi_lag')) if on]
+            ('status_mppi', tracker == 'mppi')) if on]
     return names
 
 
@@ -1519,7 +1519,7 @@ def generate_launch_description():
                                           "vehicle.yaml's max_reverse_speed "
                                           '(docs/learn-navigation.md, Reversing)'),
         DeclareLaunchArgument('controller', default_value=stacks.CHOSEN,
-                              description="mppi: nav2.yaml's MPPI block, which mppi_lag "
+                              description="mppi: nav2.yaml's MPPI block, which mppi "
                                           "reads (Nav2's controller_server went, 17 Nov). "
                                           "Empty: the stack's choice"),
         DeclareLaunchArgument('planner', default_value=stacks.CHOSEN,
@@ -1527,24 +1527,23 @@ def generate_launch_description():
                                           "own (ours) keeps to the car's turning radius "
                                           '(docs/own-planner.md). '
                                           "Empty: the stack's choice"),
-        DeclareLaunchArgument('mppi_lag_batch', default_value=stacks.CHOSEN,
-                              description='with tracker:=mppi_lag: its samples a tick '
-                                          '(TODO 152): 1000 (steer:=mppi_lag_1k); '
-                                          "nav2.yaml's 2000 when nothing sets it"),
-        DeclareLaunchArgument('mpc_lag_corridor', default_value='false',
-                              description='with tracker:=mpc_lag_rs: true, it keeps between '
+        DeclareLaunchArgument('mppi_batch', default_value=stacks.CHOSEN,
+                              description='with tracker:=mppi: its samples a tick '
+                                          "(TODO 152); nav2.yaml's 1000 when nothing sets "
+                                          'it'),
+        DeclareLaunchArgument('mpc_corridor', default_value='false',
+                              description='with tracker:=mpc: true, it keeps between '
                                           "its lane's two lines, from the world's lane map "
                                           '(path:=lane or lane_costs:=true; a challenger, '
                                           'Ben 26 Nov)'),
-        DeclareLaunchArgument('mppi_lag_sampling', default_value=stacks.CHOSEN,
-                              description='with tracker:=mppi_lag: correlated (the champion) '
+        DeclareLaunchArgument('mppi_sampling', default_value=stacks.CHOSEN,
+                              description='with tracker:=mppi: correlated (the champion) '
                                           "or smooth, noise on the steering's change (TODO "
                                           '212; failed on University, 2 Dec)'),
-        DeclareLaunchArgument('mppi_lag_steer_gamma', default_value=stacks.CHOSEN,
-                              description="with tracker:=mppi_lag: its steering's control cost "
-                                          "weight (TODO 168): 0.05; nav2.yaml's gamma when "
-                                          "nothing sets it. Empty: the stack's choice (ours: "
-                                          "0.05; best: nav2.yaml's)"),
+        DeclareLaunchArgument('mppi_steer_gamma', default_value=stacks.CHOSEN,
+                              description="with tracker:=mppi: its steering's control cost "
+                                          "weight (TODO 168); nav2.yaml's steer_gamma, 0.05, "
+                                          'when nothing sets it'),
         DeclareLaunchArgument('plan_smoothing', default_value=stacks.CHOSEN,
                               description="the planner's smoother: nav2, Nav2's weights; "
                                           "strong, it also takes out the lattice's staircase "
@@ -1717,7 +1716,7 @@ def generate_launch_description():
                               description='true: navigation sends its steering angle beside '
                                           'each twist, and ego steers by it (no atan, the '
                                           'wheels turn at a standstill); a challenger, 1 Dec, '
-                                          'mppi_lag or mpc_lag_rs only'),
+                                          'mppi or mpc only'),
         DeclareLaunchArgument('trajectory', default_value=vehicle.DEFAULT_TRAJECTORY,
                               description='true (the default since 3 Dec), with behaviour: '
                                           '/world/trajectory too, the road ahead with a '
@@ -1726,8 +1725,8 @@ def generate_launch_description():
         DeclareLaunchArgument('reference', default_value=vehicle.DEFAULT_REFERENCE,
                               description="the follower's speed: trajectory (the default "
                                           "since 3 Dec: /world/trajectory's planned speed, "
-                                          'with trajectory:=true, behaviour and mppi_lag or '
-                                          "mpc_lag_rs; else the path's) or path (the "
+                                          'with trajectory:=true, behaviour and mppi or '
+                                          "mpc; else the path's) or path (the "
                                           'fallback)'),
         DeclareLaunchArgument('goal_snap', default_value=vehicle.DEFAULT_GOAL_SNAP,
                               description="the planner's goal: off, the asked goal (the "

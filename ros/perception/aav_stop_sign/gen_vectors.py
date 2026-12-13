@@ -26,7 +26,7 @@ sys.path[:0] = [str(HERE.parent / 'aav_detector_py')]
 from aav_detector_py.boxes import normal_label  # noqa: E402
 from aav_detector_py.ground import is_optical  # noqa: E402
 from aav_detector_py.stop_sign import (biggest_sign, lidar_sign, sign_distance_m,  # noqa: E402
-                                    sign_point, StopRule, StopSignWatcher)
+                                       sign_point, StopRule, StopSignWatcher)
 
 OUT = HERE / 'crates' / 'stop-sign-core' / 'tests' / 'vectors.json'
 LABELS = ['stop sign', 'Stop_Sign', 'person', 'stop-sign', 'STOP  sign', 'car', 'stop']
@@ -130,7 +130,8 @@ def words():
 
 def build():
     """Return the vectors (NaN, inf as strings): aav_detector_py's test reruns it."""
-    return enc({'note': 'Written by gen_vectors.py from aav_detector_py stop_sign.py; do not edit.',
+    return enc({'note': ('Written by gen_vectors.py from aav_detector_py stop_sign.py; '
+                         'do not edit.'),
                 'runs': runs(), 'points': points(), 'biggest': biggest(), 'lidar': lidar(),
                 'words': words()})
 

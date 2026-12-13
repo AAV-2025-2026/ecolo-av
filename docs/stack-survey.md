@@ -119,8 +119,8 @@ The **default** in each box (`stack:=ours`). Challengers in brackets.
     │
     ▼
  PLANNING       route: Valhalla / campus road graph ─▶ path: the lane's centre
-                (the lattice off the lane map) ─▶ motion: mppi_lag, calm
-                [Hybrid-A* · smooth moves · Lanelet2 routing · mpc_lag]
+                (the lattice off the lane map) ─▶ motion: mppi, calm
+                [Hybrid-A* · smooth moves · Lanelet2 routing · mpc]
     │
     ▼
  BEHAVIOUR      the behaviour planner: slow, stop, wait, go (the stopping law)
@@ -411,12 +411,12 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 
 Three levels (Ben, 14 Nov): "Zoomed out is routes, middle is how we get from cube to cube
 and finally close up is obstical avoidance". The full story: [Costmaps](costmaps.md),
-[Our own planner](own-planner.md), [Controllers](controllers.md), [MPPI with lag](mppi-lag.md),
+[Our own planner](own-planner.md), [Controllers](controllers.md), [MPPI with lag](mppi.md),
 [Routes](routes.md), [How the car stops](stopping.md).
 
 ```text
  route (streets, lanes) ─▶ path (the line to the goal) ─▶ motion (follow it, 20 times a second)
-       Valhalla               lane centre / lattice          mppi_lag
+       Valhalla               lane centre / lattice          mppi
 ```
 
 ### The costmap (`aav_costmap`, Rust)
@@ -488,7 +488,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What it is** | lattice moves whose curvature ramps no faster than the steering turns (clothoids), straight at both ends |
 | **Main goal** | no curvature jumps for the follower to guess |
 | **From** | T. Fraichard, A. Scheuer, IEEE T-RO 2004; our generator (removed 13 Dec) |
-| **What we found** | offline: the worst curvature change 0.38-0.54 → 0.27-0.30 1/m². Followed by `mppi_lag`: no better (off the path 0.077 against 0.067 m mean), 20 s slower |
+| **What we found** | offline: the worst curvature change 0.38-0.54 → 0.27-0.30 1/m². Followed by `mppi`: no better (off the path 0.077 against 0.067 m mean), 20 s slower |
 | **Strengths** | paths the steering can follow exactly |
 | **Weaknesses** | longer paths; no gain shown yet |
 | **Status** | **Removed 13 Dec**: University sway 0.114 against 0.057 (2 Dec); tag `save/lattice-strong-smooth-2026-12-13` |
@@ -535,7 +535,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 They ignore the turning circle: in Gazebo (29 Oct) Smac 2D planned a U-turn as a straight
 line back, as if the car could spin. The car refused them; **retired** with Nav2 on 17 Nov.
 
-### MPPI that knows the lag (`aav_mppi_lag`, `steer:=mppi_lag_1k`)
+### MPPI that knows the lag (`aav_mppi`, `steer:=mppi`)
 
 | | |
 |---|---|
@@ -543,12 +543,12 @@ line back, as if the car could spin. The car refused them; **retired** with Nav2
 | **Main goal** | follow the path and avoid what the costmap sees |
 | **What it adds** | the car's actuator lags in its model (Ben, 7 Nov: "have the algorithms know about lag") |
 | **From** | G. Williams et al., J. Guidance, Control, and Dynamics 2017; Nav2's MPPI (Apache-2.0), ported to Rust with our lag model |
-| **What we found** | predicts the car 70 times better (8 mm over 2.8 s, against 0.56 m). 1.7 ms a tick on an M4 Max. League: every leg of every tour. The calm version (slow map corrections, a steering cost) swayed 0.063 on University Drive; plain `mppi_lag` 0.144 |
+| **What we found** | predicts the car 70 times better (8 mm over 2.8 s, against 0.56 m). 1.7 ms a tick on an M4 Max. League: every leg of every tour. The calm version (slow map corrections, a steering cost) swayed 0.063 on University Drive; plain `mppi` 0.144 |
 | **Strengths** | avoids obstacles; reverses; knows the lag |
 | **Weaknesses** | heavy: twice Nav2's MPPI's CPU; many settings; Orin timing not measured |
-| **Status** | **Default** (`mppi_lag_1k` since 20 Nov: the calm MPPI with 1,000 samples, no column worse in stage 2, half the work). Car champion: `mppi_lag` |
+| **Status** | **Default** (since 20 Nov the calm MPPI with 1,000 samples, no column worse in stage 2, half the work; its own settings since 13 Dec). Car champion: `mppi` |
 
-### The lag-aware MPC (`mpc_lag`, Python; `mpc_lag_rs`, Rust)
+### The lag-aware MPC (`mpc_lag`, Python; `mpc`, Rust)
 
 | | |
 |---|---|
@@ -585,7 +585,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 |---|---|---|
 | **From** | Nav2 (Apache-2.0) | S. Macenski et al., Autonomous Robots 2023 |
 | **What we found** (league, 16 Nov) | University Drive 3 of 6 legs: stuck, "the car doesn't fit at the start" | 42 sway changes per 100 m on the lot |
-| **Why retired** | ported as `mppi_lag`; Nav2 deleted 17 Nov | swings; Nav2 deleted |
+| **Why retired** | ported as `mppi`; Nav2 deleted 17 Nov | swings; Nav2 deleted |
 
 ### Retired: the lane followers (19 Nov)
 
@@ -623,7 +623,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 | Idea | Licence | Fit |
 |---|---|---|
 | **Smooth MPPI / KMPPI** (`pytorch_mppi`, UM ARM Lab) | MIT | sample the steering's change, so commands come out smooth (TODO 212) |
-| **Autoware's MPC lateral controller** | Apache-2.0 | a steering-rate cost and reverse for `mpc_lag_rs` (TODO 213) |
+| **Autoware's MPC lateral controller** | Apache-2.0 | a steering-rate cost and reverse for `mpc` (TODO 213) |
 | **Apollo's piecewise-jerk path** (Zhang et al., IV 2020) | Apache-2.0 | a QP along the lane: smooth corners and passes (TODO 211, 214) |
 | **Autoware's static obstacle avoidance**; **path optimizer** | Apache-2.0 | the pass's length from a jerk limit; a drivable path before the follower |
 | **Vector Pursuit** (Black Coffee Robotics) | Apache-2.0 | a follower yardstick |
@@ -747,7 +747,7 @@ team ([TODO](../TODO.md)).
 | Costmap | ours, in 64 m chunks | the same cells as Nav2's, a third of the memory |
 | Route | Valhalla; the campus road graph | the only router that installs everywhere with no compiling |
 | Path | the lane's centre (the lattice off the map) | the only path that keeps right: 0 % over the centre line |
-| Motion | `mppi_lag`, calm | every leg of every tour, reversing; the calmest that reverses |
+| Motion | `mppi`, calm | every leg of every tour, reversing; the calmest that reverses |
 | Rules | the behaviour planner | slows before stops; less sway with it than without |
 | Control | ego and the PI speed loop | the other loops tied, swayed or were slower |
 | Safety | every lock above | never swapped (`CLAUDE.md`) |

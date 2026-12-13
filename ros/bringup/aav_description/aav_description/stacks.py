@@ -4,7 +4,7 @@ The league: config/stacks.yaml's levels and named stacks, as a launch file's swi
 No ROS (only config_path() asks ament_index where the installed file is). The design:
 docs/designs/2026-11-13_one-shape.md, "The league"; the page: docs/league.md.
 
-    stacks.yaml ──▶ load ──▶ switches('ours') ──▶ {'costmap': 'own', 'tracker': 'mppi_lag', ...}
+    stacks.yaml ──▶ load ──▶ switches('ours') ──▶ {'costmap': 'own', 'tracker': 'mppi', ...}
                                     │
     sim.launch.py's arguments ──────┴──▶ resolve ──▶ what the launch uses: a switch given
                                                      on the command line wins over the stack

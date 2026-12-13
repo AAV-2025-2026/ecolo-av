@@ -3,7 +3,7 @@
 # Nav2 itself was deleted on 17 Nov (TODO 184; its last scores:
 # docs/history/league-results-2026-11-16.md, docs/history/nav2-as-it-was.md). Our nodes are its
 # ports, and each reads the block it was tuned with, under the Nav2 name it replaced:
-#   controller_server.FollowPath / MPPI   mppi_lag, mpc_lag_rs (vehicle.*_params)
+#   controller_server.FollowPath / MPPI   mppi, mpc (vehicle.*_params)
 #   local_costmap, global_costmap         aav_costmap (vehicle.costmap_params)
 #   planner_server.GridBased / Lattice    aav_planner (vehicle.planner_params)
 #   velocity_smoother                     aav_smoother's car_smoother (its node name)
@@ -128,7 +128,8 @@ controller_server:
         min_turning_r: 2.86                 # set by the launch file
       time_steps: 56                        # x model_dt = 2.8 s ahead: 2.8 m at 1 m/s
       model_dt: 0.05                        # = 1 / controller_frequency
-      batch_size: 2000                      # futures tried each cycle
+      batch_size: 1000                      # futures tried each cycle: 1000, half the work a tick
+                                            # for the Orin (TODO 152; Nav2's 2000 until 13 Dec)
       vx_std: 0.4                           # m/s: how far the samples stray in speed
       vy_std: 0.2
       wz_std: 0.1                           # rad/s: ... and in turn rate
@@ -146,6 +147,9 @@ controller_server:
       transform_tolerance: 0.5              # s, as FollowPath's: a busy computer's map -> odom
       temperature: 0.15                     # lower: the best futures count for more
       gamma: 0.015
+      steer_gamma: 0.05                     # ours: the steering's control cost weight, less
+                                            # sampling jitter; eases to gamma below 1 m/s (TODO 168;
+                                            # none until 13 Dec, mppi_steer_gamma:= to change it)
       visualize: true                       # its chosen future on optimal_trajectory, renamed
                                             # /drivers/nav/local_plan (the screens' faint line);
                                             # all its futures on /trajectories, for RViz. Each is

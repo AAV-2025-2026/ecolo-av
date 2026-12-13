@@ -24,8 +24,8 @@ import pytest
 try:
     from aav_interfaces.msg import ActuatorRaw, SteeringCalibration
     from aav_legacy_py.legacy_protocol import (CAL_LIMP, CAL_MODE_LIMP, CAL_MODE_OFF,
-                                            FRAME_V3_LEN, MODE_STOPPED, pack_uplink,
-                                            SWITCH_COMPUTER, SYNC, unpack_frame_v3, Uplink)
+                                               FRAME_V3_LEN, MODE_STOPPED, pack_uplink,
+                                               SWITCH_COMPUTER, SYNC, unpack_frame_v3, Uplink)
     from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
