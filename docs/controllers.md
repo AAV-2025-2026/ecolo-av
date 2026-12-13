@@ -519,33 +519,16 @@ from 0 to full lock. The steering can't jump: ego turns it at most 0.6 rad/s.
      jumps: the follower must guess   ramps no faster than the steering turns
 ```
 
-**The rule.** Curvature is tan(steering) / wheelbase. So at speed v the curvature may
-change at most `rate / (wheelbase × v)` per metre. We use 1.25 times less, for margin:
+> **Removed 13 Dec** (Ben: "strip that never won"): `lattice_moves:=`, its two files and
+> `tools/lattice_smooth.py` went, tag `save/lattice-strong-smooth-2026-12-13`. The scores
+> stay below. In the 2 Dec league (`path:=lattice_rs_smooth`) it swayed 0.114 m/s² on
+> University Drive against the base's 0.057.
 
-| `lattice_moves:=` | Made for | Curvature change, at most | Full lock takes |
-|---|---|---|---|
-| `nav2` (default) | Nav2's generator | no limit (it jumps) | 0 m |
-| `smooth` | 1 m/s (ego's top speed) | 0.31 1/m² | 0.9 m |
-| `smooth_fast` | 2.5 m/s (the campus tours) | 0.12 1/m² | 2.3 m |
+Each smooth move was a clothoid (a ramp), an arc no tighter than 3.572 m and a ramp back,
+straight at both ends, its curvature changing no faster than the steering turns at 1 m/s
+(`smooth`) or 2.5 m/s (`smooth_fast`); the lattice's smoother was off with them.
 
-From 0.6 rad/s (ego's `max_steering_rate`, tighter than the motor's 0.8) and the
-1.561 m wheelbase. Every smooth move starts and ends **straight**, so two moves always
-join without a jump. Each turn is a clothoid (a ramp), an arc no tighter than 3.572 m,
-and a ramp back. Nav2's generator can't draw ramps, so `tools/lattice_smooth.py` (ours,
-no ROS) draws them, in Nav2's file format: Nav2's lattice and ours read it unchanged.
-
-```bash
-pixi run python3 tools/lattice_smooth.py          # makes both files and their pictures
-pixi run python3 tools/lattice_smooth.py --check  # still right for vehicle.yaml and ego.yaml?
-pixi run virtualcar planner:=own lattice_moves:=smooth
-```
-
-With smooth moves the launch turns the lattice's **smoother off**: Nav2's smoother joins
-each path's ends with Dubins curves (straight + full lock), which puts the jumps back.
-
-![Every smooth move: straights at both ends, ramps between](img/lattice-primitives-smooth.png)
-
-**Offline, 14 Nov** (`cargo run --release -p lattice-planner --example moves`: our Rust
+**Offline, 14 Nov** (the planner's `moves` example, now in the tag: our Rust
 planner, the lot tour's four legs on `example_lot`; worst change over 0.5 m windows):
 
 | Moves, smoother | Tour m (fwd / reversing) | Plan ms | Worst change 1/m² | Metres above 0.31 |
@@ -571,8 +554,7 @@ averages over the 8 legs, forward and reversing):
 **No clear win yet.** MPPI looks 2.8 s ahead, so it already rounds the jumps. The worst
 miss is smaller; the mean and the steering's flips are about the same; the tour is
 longer. With the lag-free model (as Nav2's MPPI) the smooth paths came out a little worse
-(mean 0.087 m against 0.068). The trial stays a challenger: next is the simulator, and
-followers that don't look ahead (`pure_pursuit`, `stanley`).
+(mean 0.087 m against 0.068).
 
 ### Scoring them
 

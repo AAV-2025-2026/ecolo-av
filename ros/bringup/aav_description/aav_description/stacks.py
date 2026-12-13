@@ -15,7 +15,7 @@ hand is never mistaken for "not given": `tracker:=mpc` wins over `stack:=ours` t
 One switch per level (one shape, "From 36 switches to 8"): `pose:=`, `path:=`, `steer:=`
 and `lanes:=` (LEVEL_SWITCHES) each pick that level's option by its league name, over the
 stack's pick for it: `path:=hybrid_rs` sets planner and planner_search, and puts back the
-fallback of every other switch the level's options set (plan_smoothing, lattice_moves).
+fallback of every other switch the level's options set (plan_smoothing, planner_search).
 A switch given by hand still wins over both. The old switches keep working.
 Ours is the simulator's default (DEFAULT, Ben, 14 Nov: "Ours default now, then delete").
 The real car runs the `car` stack (CAR), which stacks.yaml makes ours' picks (Ben, 13 Dec:

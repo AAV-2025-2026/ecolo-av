@@ -37,8 +37,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │            │           │ kinematic_ekf, gps_ekf       │
   │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
-  │ path       │ lattice_rs│ lattice_rs_smooth, hybrid_rs,│
-  │            │           │ lattice_rs_strong, lane,     │
+  │ path       │ lattice_rs│ hybrid_rs, lane,             │
   │            │           │ lane_lanelet2, diffusion,    │
   │            │           │ lane_jerk                    │
   │ steer      │ mppi_lag  │ mppi_lag_1k, mpc_lag_rs      │
@@ -64,7 +63,7 @@ minuses of each):
 | Pose | `ekf_lane` with its lane map, else `ekf`: GPS, IMU, wheels | `ekf_lane` (+ the lane finder) | `ndt_ekf` (the closest: heading 17° → 1-2°), `kiss_ekf`, `kinematic_ekf` | needs only the GPS; NDT needs a lidar map of each place |
 | Maps | empty; the campus's lane map (`pixi run campus --to-orin`) | the world's map and lane map | KISS-SLAM maps from drives (`map-drive`) | no map of anywhere real yet |
 | Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 (`path:=lane_lanelet2`) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
-| Path | `lane` with the lane map, else `lattice_rs_strong` | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lattice_rs_strong`, `lattice_rs_smooth`, `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
+| Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
 | Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
 | Smoother | ours | ours | none | the only one |
@@ -160,7 +159,7 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 | Switch | Options | Sets |
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `kiss_ekf`, `ekf_lane`, `kinematic_ekf`, `gps_ekf` (all but `ndt_ekf` and `gps_ekf` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `kiss_ekf`, `lane_pose`, `odom_lidar` |
-| `path:=` | `lattice_rs`, `lattice_rs_smooth`, `hybrid_rs`, `lattice_rs_strong`, `lane`, `lane_lanelet2`, `diffusion`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lattice_moves`, `lane_route`, `lane_graph`, `lane_pass_shape` |
+| `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `lane_lanelet2`, `diffusion`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
 | `steer:=` | `mppi_lag`, `mppi_lag_1k`, `mpc_lag_rs` (the one MPC) | `controller`, `tracker`, `map_correction`, `mppi_lag_steer_gamma`, `mppi_lag_batch` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
@@ -199,6 +198,8 @@ Ben, 13 Dec: "strip that never won". Each went on the
 | steer `mppi_lag_calm` | sway 0.025 lot / 0.100 box (20 Nov, stage 2; not run on 2 Dec) | folded into `mppi_lag_1k`: the same settings, half the samples, no column worse (20 Nov) | `save/mppi-lag-calm-smooth-2026-12-13` |
 | steer `mppi_lag_smooth` | sway 0.010 lot, but 4 of 7 legs | failed on University twice (0.9 m off the path, then wedged) | `save/mppi-lag-calm-smooth-2026-12-13` |
 | costmap `ours_chunks` | ours' pick 16-17 Nov (the global costmap from chunks, a third of the memory); not run on 2 Dec | the middle step: `ours_all_chunks` does the same and the local costmap too. The code stays (`ours_all_chunks` uses it) | `save/ours-chunks-2026-12-13` |
+| path `lattice_rs_strong` | sway 0.025 lot / 0.079 Univ., every leg (base 0.021 / 0.057) | worse sway; its smoother setting lives on inside `lane` | `save/lattice-strong-smooth-2026-12-13` |
+| path `lattice_rs_smooth` (with `lattice_moves:=`, `tools/lattice_smooth.py`) | sway 0.021 lot / 0.114 Univ. | twice the base's sway on University; no win offline either ([scores](controllers.md#smooth-moves-a-trial-14-nov)) | `save/lattice-strong-smooth-2026-12-13` |
 
 ## Where things are
 

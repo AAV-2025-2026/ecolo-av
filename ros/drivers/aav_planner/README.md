@@ -58,7 +58,6 @@ cargo test -p lattice-planner join                           # the smooth lane j
 cargo test -p lattice-planner --test tiles                   # the lanes from the map tiles (lanes_from:=tiles)
 cargo run --release -p lattice-planner --example scenes      # the maps, timed
 cargo bench -p lattice-planner                               # the lot's and campus's legs, lattice and Hybrid-A*, forward and reversing (criterion)
-cargo run --release -p lattice-planner --example moves       # Nav2's moves against the smooth ones, the lot tour
 cargo run --release -p lattice-planner --example hybrid      # Hybrid-A* against the lattice, the lot tour and the maps
 W_DATA=0.02 cargo run --release -p lattice-planner --example staircase   # a road at an angle: the plan's own swing (TODO 168)
 cargo run --release -p lattice-planner --example cusps       # the turns in a street by cusp_penalty (TODO 174)

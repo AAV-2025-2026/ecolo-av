@@ -56,7 +56,6 @@ slot (the digital twin, step 2), so it can also start alone.
 | `controller` | `mppi` | the only one: nav2.yaml's MPPI block, which `mppi_lag` reads |
 | `planner` | `own` | `own`: our planner (`aav_planner`: Nav2's State Lattice in Rust, `config/lattice_ackermann.json`; refused if it no longer fits `vehicle.yaml` or the map's cells); `diffusion`: the model draws, the guard checks, ours behind it (a trial; the car only with `diffusion_trial`). `docs/own-planner.md` |
 | `lattice_headings` | 16 | 16 headings (`config/lattice_ackermann.json`) or 32, a trial (`config/lattice_ackermann_32.json`) |
-| `lattice_moves` | `nav2` | `smooth` (1 m/s) or `smooth_fast` (2.5 m/s), a trial: moves whose curvature changes no faster than the steering turns (`config/lattice_ackermann_smooth*.json`), and the lattice's smoother off |
 | `planner_search` | `lattice` | `hybrid`, a challenger: our planner runs Nav2's Hybrid-A* ported instead of the State Lattice, on `nav2.yaml`'s `GridBased` block (Reeds-Shepp with `reversing:=true`, else Dubins; `docs/own-planner.md`) |
 | `plan_around` | true | false: the planner sees only the map, so the car stops (stop tests) |
 | `tracker` | `mppi_lag` | the path follower: `mppi_lag` (`aav_mppi_lag`: Nav2's MPPI with the lag, the champion), or the one MPC, `mpc_lag_rs` (`aav_mpc_lag`, a challenger; its reverse since 20 Nov, TODO 213). It serves `follow_path`. `aav_track`'s Python MPCs went on 3 Dec (`save/mpc-variants`) |
@@ -115,7 +114,6 @@ Files:
 |---|---|
 | `config/nav2.yaml` | the blocks our ports read, in Nav2's layout (the costmaps, MPPI, the lattice, the smoother, the stop zone) |
 | `config/lattice_ackermann.json` | the State Lattice planner's moves for our car: made by Nav2's generator, `pixi run python3 tools/lattice_primitives.py` (`tools/lattice_primitives.py`); never edit by hand. `lattice_ackermann_32.json`: the same with 32 headings, a trial (`--headings 32`, `lattice_headings:=32`) |
-| `config/lattice_ackermann_smooth.json`, `_smooth_fast.json` | the smooth moves, a trial (`lattice_moves:=`): made by `pixi run python3 tools/lattice_smooth.py` (ours: Nav2's generator draws no ramps); never edit by hand |
 | `config/amcl.yaml` | AMCL, the trial (`amcl:=true`), ours and stock alike: `tf_broadcast: false`, the lidar scan, base_link |
 | `maps/` | `empty`, `proving_ground` and `example_lot` maps and their specs ([maps/README.md](./maps/README.md)) |
 

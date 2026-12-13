@@ -131,7 +131,6 @@ def stack_of(**args):
             'behaviour': nav['behaviour'], 'road_ahead': sent['ego.launch.py']['road_ahead'],
             'ndt_ekf': sent['localization.launch.py']['ndt_ekf'],
             'kiss_ekf': sent['localization.launch.py']['kiss_ekf'],
-            'lattice_moves': nav['lattice_moves'],
             'planner_search': nav['planner_search'],
             'plan_smoothing': nav['plan_smoothing'], 'map_correction': nav['map_correction'],
             'mppi_lag_steer_gamma': nav['mppi_lag_steer_gamma']}
@@ -139,12 +138,12 @@ def stack_of(**args):
 
 OURS = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mppi_lag', 'costmap': 'own',
         'navigator': 'own', 'smoother': 'own', 'behaviour': 'true', 'road_ahead': 'true',
-        'ndt_ekf': 'false', 'kiss_ekf': 'false', 'lattice_moves': 'nav2',
+        'ndt_ekf': 'false', 'kiss_ekf': 'false',
         'planner_search': 'lattice', 'plan_smoothing': 'strong', 'map_correction': 'slow',
         'mppi_lag_steer_gamma': '0.05'}
 BEST = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mppi_lag', 'costmap': 'own',
         'navigator': 'own', 'smoother': 'own', 'behaviour': 'false', 'road_ahead': 'false',
-        'ndt_ekf': 'false', 'kiss_ekf': 'false', 'lattice_moves': 'nav2',
+        'ndt_ekf': 'false', 'kiss_ekf': 'false',
         'planner_search': 'lattice', 'plan_smoothing': 'nav2', 'map_correction': 'slow',
         'mppi_lag_steer_gamma': ''}
 
@@ -181,7 +180,7 @@ def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
     assert lane_route(world='road').endswith('road.lanes.yaml')
     assert lane_route() == ''
     assert lane_route(world='road', stack='best') == ''
-    assert lane_route(world='road', path='lattice_rs_strong') == ''
+    assert lane_route(world='road', path='hybrid_rs') == ''
 
     # TODO 214: path:=lane_jerk passes with the jerk-limited QP; the others the cosine.
     def pass_shape(**args):

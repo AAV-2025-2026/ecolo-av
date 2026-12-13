@@ -553,19 +553,6 @@ def test_our_planner_plans_for_the_navigator_on_our_global_costmap():
     assert p['is_path_valid_service'] == '/is_path_valid'
 
 
-def test_smooth_moves_reach_our_planner_with_its_smoother_off():
-    # lattice_moves:= (tools/lattice_smooth.py): another file, the same for Nav2's and ours.
-    s = json.loads(given(nav_nodes(planner='own', lattice_moves='smooth')['planner'])[
-        'settings'])
-    assert s['lattice_filepath'].endswith('lattice_ackermann_smooth.json')
-    assert os.path.exists(s['lattice_filepath'])
-    assert s['smooth_path'] is False
-    s = json.loads(given(nav_nodes(planner='own')['planner'])['settings'])
-    assert s['smooth_path'] is True
-    with pytest.raises(ValueError, match='16 headings only'):
-        nav_nodes(planner='own', lattice_moves='smooth', lattice_headings='32')
-
-
 def test_our_planner_always_joins_the_lane_smoothly(tmp_path):
     # Ben, 2 Dec: "Smooth seems like the best choice. Lets remove the others": the smooth
     # join, over about 3 s at max_speed, is the only one since 3 Dec; no lane_join:=.

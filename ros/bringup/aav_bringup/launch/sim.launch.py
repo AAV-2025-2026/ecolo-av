@@ -152,8 +152,6 @@ bench's argument names:
                       lane_costs:=true; a challenger, Ben 26 Nov); the tube elsewhere
                       mppi_lag_sampling:=smooth: mppi_lag samples the steering's
                       change, so its commands come out smooth (TODO 212, a challenger)
-                      lattice_moves:=smooth|smooth_fast: the lattice's trial moves,
-                      curvature no faster than the steering turns (tools/lattice_smooth.py)
                       planner_search:=hybrid: ours runs Nav2's Hybrid-A* ported instead
                       of the lattice (a challenger, the league's hybrid_rs)
   tracker:=mpc_lag_rs another path follower (mppi_lag, ours in Rust, is the default;
@@ -613,7 +611,6 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
                   'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
                   'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
                   'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF, 'kiss_ekf': 'false',
-                  'lattice_moves': vehicle.LATTICE_MOVES[0],
                   'planner_search': vehicle.PLANNER_SEARCHES[0],
                   'plan_smoothing': 'nav2', 'map_correction': 'slow',
                   'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'mppi_lag_sampling': '',
@@ -1009,7 +1006,6 @@ def launch_setup(context):
                                mppi_lag_batch=arg('mppi_lag_batch'),
                                mppi_lag_sampling=arg('mppi_lag_sampling'),
                                mpc_lag_corridor=arg('mpc_lag_corridor'),
-                               lattice_moves=arg('lattice_moves'),
                                lidar_memory=arg('lidar_memory'),
                                global_window=arg('global_window'),
                                costmap_chunks=campus_costmap_chunks(arg('costmap_chunks'),
@@ -1655,11 +1651,6 @@ def generate_launch_description():
         DeclareLaunchArgument('things_names', default_value='false',
                               description='with things:=true: things take the camera '
                                           "detector's labels (TODO 192)"),
-        DeclareLaunchArgument('lattice_moves', default_value=stacks.CHOSEN,
-                              description="nav2, the moves Nav2's generator made; "
-                                          'moves; smooth or smooth_fast, a trial '
-                                          "(tools/lattice_smooth.py). Empty: the stack's "
-                                          "choice (nav2's moves)"),
         DeclareLaunchArgument('planner_search', default_value=stacks.CHOSEN,
                               description='lattice, the State Lattice; '
                                           "hybrid, Nav2's Hybrid-A* in Rust (a challenger). "

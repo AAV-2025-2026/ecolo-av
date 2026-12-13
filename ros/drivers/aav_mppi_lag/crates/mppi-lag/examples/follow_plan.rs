@@ -1,7 +1,6 @@
 //! Follow planned paths in closed loop, no ROS: how well `mppi_lag` keeps to each.
 //!
 //! ```sh
-//! cargo run --release -p lattice-planner --example moves -- /tmp/moves   # (in aav_planner)
 //! cargo run --release -p mppi-lag --example follow_plan -- /tmp/moves/*.csv
 //! ```
 //!
@@ -9,7 +8,8 @@
 //! on `/plan` (`TOPIC` sets another), up to `LIMIT` of them (10) spread over the drive,
 //! each from its own first pose: the sim's or the car's own plans, driven again offline.
 //!
-//! Each CSV is one path (x,y,yaw a line, as the planner's `moves` example writes them).
+//! Each CSV is one path (x,y,yaw a line; the planner's `moves` example wrote them until
+//! 13 Dec, tag `save/lattice-strong-smooth-2026-12-13`).
 //! The car is ego plus the lag model (vehicle.yaml's guesses), stepped every 0.01 s; MPPI
 //! ticks at 20 Hz, lag-aware, as `tests/closed_loop.rs` drives it; at 1 m/s (`SPEED`
 //! sets another; `MODEL=ideal`: lag-free, as Nav2's MPPI), reversing set up as `reversing:=true` when the path has a cusp. Per path:

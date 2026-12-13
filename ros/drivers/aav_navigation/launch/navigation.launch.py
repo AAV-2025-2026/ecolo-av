@@ -72,8 +72,8 @@ Switches:
                           car.launch.py refuses it unless diffusion_trial:=true
   planner_search:=hybrid  our planner runs Nav2's Hybrid-A* ported instead of the lattice,
                           on nav2.yaml's GridBased block (Reeds-Shepp with reversing:=true)
-  lattice_headings:=32, lattice_moves:=smooth|smooth_fast, plan_smoothing:=strong
-                          the lattice's trial files and its smoother (docs/own-planner.md)
+  lattice_headings:=32, plan_smoothing:=strong
+                          the lattice's trial file and its smoother (docs/own-planner.md)
   tracker:=mpc_lag_rs     the one MPC (aav_mpc_lag) serves follow_path in mppi_lag's
                           place; it reverses with reversing:=true (TODO 213)
   mppi_lag_steer_gamma:=0.05  mppi_lag's steering control cost (TODO 168)
@@ -207,14 +207,13 @@ def voxels_car(cfg):
 
 def tuned_copy(source, v, reversing, max_speed, radar, lidar, ghost=False,
                controller=vehicle.DEFAULT_CONTROLLER, plan_around=True, camera=False,
-               planner='hybrid', lattice_file=None, voxels=False,
-               lattice_moves=vehicle.LATTICE_MOVES[0], lidar_memory=0.0, global_window=0.0,
-               plan_smoothing='nav2', kerbs=False):
+               planner='hybrid', lattice_file=None, voxels=False, lidar_memory=0.0,
+               global_window=0.0, plan_smoothing='nav2', kerbs=False):
     """Return a temporary copy of nav2.yaml, tuned by vehicle.nav2_tuned (no ROS there)."""
     with open(source) as f:
         cfg = vehicle.nav2_tuned(yaml.safe_load(f), v, reversing, max_speed, radar, lidar,
                                  ghost, controller, plan_around, camera, planner,
-                                 lattice_file, voxels, lattice_moves, kerbs=kerbs)
+                                 lattice_file, voxels, kerbs=kerbs)
     vehicle.with_lidar_memory(cfg, lidar_memory)
     vehicle.with_global_window(cfg, global_window)
     vehicle.with_plan_smoothing(cfg, plan_smoothing)
@@ -238,8 +237,7 @@ def rewritten_copy(source, rewrites):
     return out.name
 
 
-def lattice_for(share, v, map_yaml, headings=vehicle.LATTICE_HEADINGS[0],
-                moves=vehicle.LATTICE_MOVES[0]):
+def lattice_for(share, v, map_yaml, headings=vehicle.LATTICE_HEADINGS[0]):
     """
     Return the lattice primitives' path, checked against the car and the map.
 
@@ -247,7 +245,7 @@ def lattice_for(share, v, map_yaml, headings=vehicle.LATTICE_HEADINGS[0],
     or for a car that now turns wider, it would plan moves the car can't make. Refuse
     rather than start it so (pixi run python3 tools/lattice_primitives.py makes a new file).
     """
-    path = f'{share}/config/{vehicle.lattice_file_name(headings, moves)}'
+    path = f'{share}/config/{vehicle.lattice_file_name(headings)}'
     with open(path) as f:
         meta = json.load(f)['lattice_metadata']
     with open(map_yaml) as f:
@@ -342,9 +340,7 @@ def nodes(context):
     map_yaml = LaunchConfiguration('map').perform(context)
     headings = (LaunchConfiguration('lattice_headings').perform(context).strip() or
                 vehicle.LATTICE_HEADINGS[0])
-    moves = vehicle.check_lattice_moves(
-        LaunchConfiguration('lattice_moves').perform(context))
-    lattice_file = lattice_for(share, v, map_yaml, headings, moves)
+    lattice_file = lattice_for(share, v, map_yaml, headings)
     rewrites = vehicle.nav2_rewrites(v, reversing, planner)
     cube_floor = LaunchConfiguration('cube_floor').perform(context).strip()
     if cube_floor:
@@ -363,7 +359,7 @@ def nodes(context):
     source = tuned_copy(f'{share}/config/nav2.yaml', v, reversing,
                         float(speed) if speed else None, radar, lidar, ghost, controller,
                         flag(context, 'plan_around'), guard, planner, lattice_file, voxels,
-                        moves, float(LaunchConfiguration('lidar_memory').perform(context)),
+                        float(LaunchConfiguration('lidar_memory').perform(context)),
                         float(LaunchConfiguration('global_window').perform(context)),
                         LaunchConfiguration('plan_smoothing').perform(context), kerbs=kerbs)
     params = ParameterFile(rewritten_copy(source, rewrites), allow_substs=True)
@@ -796,12 +792,6 @@ def generate_launch_description():
                               description='with planner:=own: 16 headings (the default '
                                           'file) or 32 (a trial: '
                                           'config/lattice_ackermann_32.json)'),
-        DeclareLaunchArgument('lattice_moves', default_value=vehicle.LATTICE_MOVES[0],
-                              description="with planner:=own: nav2, Nav2's "
-                                          'moves (the default); smooth or smooth_fast, a '
-                                          'trial: curvature no faster than the steering '
-                                          'turns at 1 or 2.5 m/s, the smoother off '
-                                          '(config/lattice_ackermann_smooth*.json)'),
         DeclareLaunchArgument('mppi_lag_batch', default_value='',
                               description='with tracker:=mppi_lag: its samples a tick '
                                           "(batch_size); empty: nav2.yaml's 2000. 1000, a "

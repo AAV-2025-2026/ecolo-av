@@ -1219,10 +1219,6 @@ def followers(args):
 # own32: our State Lattice on its 32-heading trial file (lattice_headings:=32).
 PLANNER_VARIANTS = {f'own{h}': ('own', [f'lattice_headings:={h}'])
                     for h in vehicle.LATTICE_HEADINGS[1:]}
-# own_smooth (and _smooth_fast): ours on the smooth moves (lattice_moves:=,
-# tools/lattice_smooth.py).
-PLANNER_VARIANTS.update({f'own_{m}': ('own', [f'lattice_moves:={m}'])
-                         for m in vehicle.LATTICE_MOVES[1:]})
 # own_hybrid: our planner running Hybrid-A* (planner_search:=hybrid; the league's
 # hybrid_rs), against own, the lattice (lattice_rs).
 PLANNER_VARIANTS['own_hybrid'] = ('own', ['planner_search:=hybrid'])

@@ -65,19 +65,13 @@ levels:
     options:
       # Nav2's State Lattice ported (aav_planner): the champion since Nav2's lattice went.
       lattice_rs: {planner: own}
-      # The smooth moves (tools/lattice_smooth.py): curvature no faster than the steering
-      # turns at 1 m/s, each move straight at both ends, the smoother off. A trial (14 Nov).
-      lattice_rs_smooth: {planner: own, lattice_moves: smooth}
       # Nav2's Hybrid-A* ported into our planner, beside the lattice it shares the search
       # with (planner_search:=hybrid, docs/own-planner.md). A challenger (14 Nov, TODO 178).
       hybrid_rs: {planner: own, planner_search: hybrid}
-      # Ours with its smoother pulling harder (plan_smoothing:=strong, w_data 0.02): no
-      # staircase on a road at an angle (TODO 168, 15 Nov; docs/mppi-lag.md, "The sway
-      # that was left"). Ours' pick since 15 Nov, scored with the calm MPPI.
-      lattice_rs_strong: {planner: own, plan_smoothing: strong}
       # The lane-centre planner (TODO 148, 169; the Fable review's change 7): on the lane
       # map, the right lane's centre by the road graph, our lattice joining the car and the
-      # goal to it; off it (the lot), the lattice alone (lattice_rs_strong). Ours' pick
+      # goal to it; off it (the lot), the lattice alone, its smoother pulling harder
+      # (plan_smoothing:=strong, w_data 0.02; TODO 168). Ours' pick
       # since 16 Nov: no worse on any column, 3 runs each of the university tour
       # (docs/own-planner.md, "The lane-centre planner").
       lane: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml}

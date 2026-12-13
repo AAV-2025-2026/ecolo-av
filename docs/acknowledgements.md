@@ -36,7 +36,7 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | **A\***: P. Hart, N. Nilsson, B. Raphael, IEEE Trans. Systems Science and Cybernetics, 1968 | paper | idea | the planners' search |
 | **Dijkstra**: E. W. Dijkstra, "A note on two problems in connexion with graphs", Numerische Mathematik, 1959 | paper | idea | the campus route graph (`aav_routes`) |
 | **Reeds-Shepp** curves: J. A. Reeds, L. A. Shepp, Pacific J. Mathematics, 1990 | paper | idea | reversing paths; through OMPL in Nav2's planner |
-| **Continuous-curvature paths**: T. Fraichard, A. Scheuer, "From Reeds and Shepp's to Continuous-Curvature Paths", IEEE T-RO, 2004 | paper | idea | the steering-rate lattice moves (TODO 177) |
+| **Continuous-curvature paths**: T. Fraichard, A. Scheuer, "From Reeds and Shepp's to Continuous-Curvature Paths", IEEE T-RO, 2004 | paper | idea | the steering-rate lattice moves (TODO 177; removed 13 Dec, tag `save/lattice-strong-smooth-2026-12-13`) |
 | OMPL (the Open Motion Planning Library) | BSD-3 | ported (through Nav2) | the curves inside the planner |
 | **Pure Pursuit**: R. C. Coulter, CMU-RI-TR-92-01, 1992; **Regulated Pure Pursuit**: S. Macenski et al., Autonomous Robots, 2023 | paper | idea | `aav_track`, Nav2's RPP; `aav_lane_follower_rs`'s `lane_follower:=pure_pursuit` (removed 19 Nov, `save/lane-followers`) (on the camera's lane centre, with the car's lag) |
 | **Stanley**: S. Thrun et al., "Stanley: The Robot that Won the DARPA Grand Challenge", J. Field Robotics, 2006 | paper | idea | `aav_track`'s Stanley follower; `aav_lane_follower_rs`'s `lane_follower:=stanley` (removed 19 Nov, `save/lane-followers`) (heading and cross-track at the front axle, from the camera's lane centre) |

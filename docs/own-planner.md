@@ -80,8 +80,6 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 | On our costmap too | add `costmap:=own` (it then plans on `/drivers/nav/costmap/global_raw`) |
 | Test the maths | `cd ros/drivers/aav_planner && cargo test -p lattice-planner` |
 | Time the hand-made maps | `cargo run --release -p lattice-planner --example scenes` |
-| Try the smooth moves (a trial) | `pixi run virtualcar planner:=own lattice_moves:=smooth` ([why](controllers.md#smooth-moves-a-trial-14-nov)) |
-| Compare the moves offline | `cargo run --release -p lattice-planner --example moves` (the lot tour on `example_lot`) |
 | Run Hybrid-A* instead | `pixi run virtualcar planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid_rs`) |
 | Hybrid-A* against the lattice offline | `cargo run --release -p lattice-planner --example hybrid` |
 | ... and in the simulator | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |

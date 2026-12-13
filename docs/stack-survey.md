@@ -467,7 +467,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What we found** | Gazebo, 30 Oct, reversing on: every leg, **29 s quicker** a lot tour than Hybrid-A*. Ours: 12 of 12 legs, 3-5 ms a plan. League: on University Drive it leaves the lane (over the centre line 58 %) |
 | **Strengths** | fast; never tighter than full lock |
 | **Weaknesses** | knows no lanes; only as good as its primitives |
-| **Status** | **Car champion**. In `stack:=ours` it plans off the lane map, with its smoother pulling harder (`lattice_rs_strong`) |
+| **Status** | **Car champion**. In `stack:=ours` it plans off the lane map, with its smoother pulling harder (`plan_smoothing:=strong`) |
 
 ### Hybrid-A* (`path:=hybrid_rs`)
 
@@ -481,17 +481,17 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **Weaknesses** | slower; the wrong lane on roads |
 | **Status** | **Challenger** (TODO 178) |
 
-### Smooth lattice moves (`path:=lattice_rs_smooth`)
+### Smooth lattice moves (removed 13 Dec)
 
 | | |
 |---|---|
 | **What it is** | lattice moves whose curvature ramps no faster than the steering turns (clothoids), straight at both ends |
 | **Main goal** | no curvature jumps for the follower to guess |
-| **From** | T. Fraichard, A. Scheuer, IEEE T-RO 2004; our generator (`tools/lattice_smooth.py`) |
+| **From** | T. Fraichard, A. Scheuer, IEEE T-RO 2004; our generator (removed 13 Dec) |
 | **What we found** | offline: the worst curvature change 0.38-0.54 → 0.27-0.30 1/m². Followed by `mppi_lag`: no better (off the path 0.077 against 0.067 m mean), 20 s slower |
 | **Strengths** | paths the steering can follow exactly |
 | **Weaknesses** | longer paths; no gain shown yet |
-| **Status** | **Challenger**, tried with no win (TODO 177: score again) |
+| **Status** | **Removed 13 Dec**: University sway 0.114 against 0.057 (2 Dec); tag `save/lattice-strong-smooth-2026-12-13` |
 
 ### The lane's centre (`path:=lane`, with passing)
 
