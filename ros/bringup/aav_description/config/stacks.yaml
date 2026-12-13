@@ -76,7 +76,7 @@ levels:
       hybrid_rs: {planner: own, planner_search: hybrid}
       # Ours with its smoother pulling harder (plan_smoothing:=strong, w_data 0.02): no
       # staircase on a road at an angle (TODO 168, 15 Nov; docs/mppi-lag.md, "The sway
-      # that was left"). Ours' pick since 15 Nov, scored with mppi_lag_calm.
+      # that was left"). Ours' pick since 15 Nov, scored with the calm MPPI.
       lattice_rs_strong: {planner: own, plan_smoothing: strong}
       # The lane-centre planner (TODO 148, 169; the Fable review's change 7): on the lane
       # map, the right lane's centre by the road graph, our lattice joining the car and the
@@ -103,22 +103,14 @@ levels:
       # controller_server (MPPI, Regulated Pure Pursuit) went.
       mppi_lag: {controller: mppi, tracker: mppi_lag}
       # mppi_lag following in odom with the map's corrections taken slowly (TODO 186), its
-      # steering's control cost 0.05 (TODO 168). Ours' pick since 15 Nov: the sway at or
-      # under Nav2's on the lot and the campus (docs/mppi-lag.md, "The sway that was left").
-      mppi_lag_calm: {controller: mppi, tracker: mppi_lag, map_correction: slow,
-                      mppi_lag_steer_gamma: '0.05'}
-      # mppi_lag_calm with 1000 samples a tick, not 2000 (TODO 152): half the work a tick,
-      # for the Orin. Ours' pick since 20 Nov (stage 2, docs/history/league-results-2026-11-20.md):
-      # against mppi_lag_calm, 3 runs each on the lot and the box, no column worse (sway
-      # 0.025 vs 0.025 and 0.095 vs 0.100 m/s^2; off the path worst 0.64 vs 0.91 and 0.60
-      # vs 0.68 m), its tick 1.8 ms against 3.5 on Ben's Mac.
+      # steering's control cost 0.05 (TODO 168), with 1000 samples a tick, not 2000 (TODO
+      # 152): half the work a tick, for the Orin. Ours' pick since 20 Nov (stage 2,
+      # docs/history/league-results-2026-11-20.md): against the same with 2000 samples, 3
+      # runs each on the lot and the box, no column worse (sway 0.025 vs 0.025 and 0.095
+      # vs 0.100 m/s^2; off the path worst 0.64 vs 0.91 and 0.60 vs 0.68 m), its tick
+      # 1.8 ms against 3.5 on Ben's Mac.
       mppi_lag_1k: {controller: mppi, tracker: mppi_lag, map_correction: slow,
                     mppi_lag_steer_gamma: '0.05', mppi_lag_batch: '1000'}
-      # mppi_lag_calm's map correction, its steering's noise drawn on the change a step
-      # (SMPPI's idea, TODO 212): smooth commands without the larger control cost. A
-      # challenger (19 Nov), scored in stage 2.
-      mppi_lag_smooth: {controller: mppi, tracker: mppi_lag, map_correction: slow,
-                        mppi_lag_sampling: smooth}
       # The one MPC (aav_mpc_lag, 3 Dec): calm, the barriers, the steering's deadband. The
       # Python mpc_lag went with it (git tag save/mpc-variants).
       mpc_lag_rs: {controller: mppi, tracker: mpc_lag_rs}

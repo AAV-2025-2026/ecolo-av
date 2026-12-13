@@ -1619,7 +1619,7 @@ def generate_launch_description():
         DeclareLaunchArgument('mppi_lag_sampling', default_value=stacks.CHOSEN,
                               description='with tracker:=mppi_lag: correlated (the champion) '
                                           "or smooth, noise on the steering's change (TODO "
-                                          '212, a challenger: steer:=mppi_lag_smooth)'),
+                                          '212; failed on University, 2 Dec)'),
         DeclareLaunchArgument('mppi_lag_steer_gamma', default_value=stacks.CHOSEN,
                               description="with tracker:=mppi_lag: its steering's control cost "
                                           "weight (TODO 168): 0.05; nav2.yaml's gamma when "

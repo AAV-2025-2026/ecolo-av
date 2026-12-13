@@ -41,8 +41,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │            │           │ lattice_rs_strong, lane,     │
   │            │           │ lane_lanelet2, diffusion,    │
   │            │           │ lane_jerk                    │
-  │ steer      │ mppi_lag  │ mppi_lag_calm, mppi_lag_1k,  │
-  │            │           │ mppi_lag_smooth, mpc_lag_rs  │
+  │ steer      │ mppi_lag  │ mppi_lag_1k, mpc_lag_rs      │
   │ smoother   │ ours      │                              │
   │ lanes      │ off       │ ramp, camera, both           │
   │ behaviour  │ off       │ on (road ahead and things),  │
@@ -67,7 +66,7 @@ minuses of each):
 | Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 (`path:=lane_lanelet2`) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
 | Path | `lane` with the lane map, else `lattice_rs_strong` | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lattice_rs_strong`, `lattice_rs_smooth`, `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
-| Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`), `mppi_lag_calm`, `mppi_lag_smooth` | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
+| Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
 | Smoother | ours | ours | none | the only one |
 | Costmap | `ours_all_chunks` (the whole map while it has no chunks) | `ours_all_chunks` | `ours_chunks` | the car's map is empty, so chunks save nothing there yet |
 | Behaviour | `on` (13 Dec, untested) | `on` (the road ahead and things) | `on_per_kind` | not yet tested on the car |
@@ -162,12 +161,12 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `kiss_ekf`, `ekf_lane`, `kinematic_ekf`, `gps_ekf` (all but `ndt_ekf` and `gps_ekf` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `kiss_ekf`, `lane_pose`, `odom_lidar` |
 | `path:=` | `lattice_rs`, `lattice_rs_smooth`, `hybrid_rs`, `lattice_rs_strong`, `lane`, `lane_lanelet2`, `diffusion`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lattice_moves`, `lane_route`, `lane_graph`, `lane_pass_shape` |
-| `steer:=` | `mppi_lag`, `mppi_lag_calm`, `mppi_lag_1k`, `mppi_lag_smooth`, `mpc_lag_rs` (the one MPC) | `controller`, `tracker`, `map_correction`, `mppi_lag_steer_gamma`, `mppi_lag_batch`, `mppi_lag_sampling` |
+| `steer:=` | `mppi_lag`, `mppi_lag_1k`, `mpc_lag_rs` (the one MPC) | `controller`, `tracker`, `map_correction`, `mppi_lag_steer_gamma`, `mppi_lag_batch` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
 ```sh
 pixi run virtualcar world:=campus path:=hybrid_rs       # all ours, but our Hybrid-A*
-pixi run virtualcar stack:=best steer:=mppi_lag_calm    # the champions, but the calm MPPI
+pixi run virtualcar stack:=best steer:=mppi_lag_1k      # the champions, but the calm MPPI
 ```
 
 | Who wins | Over |
@@ -189,6 +188,16 @@ so they stay as they are.
 | The camera lane followers | 19 Nov | `save/lane-followers` |
 | Stock AMCL | 20 Nov | `save/nav2-amcl` |
 | Nav2, Gazebo | 17 and 16 Nov | [Nav2, as it was](history/nav2-as-it-was.md), [Gazebo, as it was](history/gazebo-as-it-was.md) |
+
+## Removed 13 Dec
+
+Ben, 13 Dec: "strip that never won". Each went on the
+[2 Dec league's](league-results-2026-12-02.md) evidence; its code is in its tag.
+
+| Option | Its best score (2 Dec) | Why it went | Tag |
+|---|---|---|---|
+| steer `mppi_lag_calm` | sway 0.025 lot / 0.100 box (20 Nov, stage 2; not run on 2 Dec) | folded into `mppi_lag_1k`: the same settings, half the samples, no column worse (20 Nov) | `save/mppi-lag-calm-smooth-2026-12-13` |
+| steer `mppi_lag_smooth` | sway 0.010 lot, but 4 of 7 legs | failed on University twice (0.9 m off the path, then wedged) | `save/mppi-lag-calm-smooth-2026-12-13` |
 
 ## Where things are
 

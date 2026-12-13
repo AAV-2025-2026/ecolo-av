@@ -83,8 +83,8 @@ challenger: `mpc_lag_corridor:=true`.
 `steer:=mppi_lag_1k` (or `mppi_lag_batch:=1000`): `mppi_lag` with 1000 samples a tick, not
 2000: half the work, a challenger for the Orin (TODO 152).
 
-`tracker:=mppi_lag mppi_lag_sampling:=smooth` (or `steer:=mppi_lag_smooth`; TODO 212, a
-challenger, scored in stage 2): MPPI samples the steering's **change**, so its commands come
+`tracker:=mppi_lag mppi_lag_sampling:=smooth` (TODO 212; its league option went on 13 Dec,
+after it failed on University): MPPI samples the steering's **change**, so its commands come
 out smooth without a larger control cost.
 Every follower is picked at launch (`tracker:=`): the live swap (`demo --debug`'s key 1,
 the developer window's SWAP) went with `aav_track` on 3 Dec. More: [Controllers](controllers.md),
@@ -197,7 +197,7 @@ Each is off by default, and a drop-in: the same topics as the champion.
 
 | Switch (league option) | In plain words | TODO |
 |---|---|---|
-| `mppi_lag_sampling:=smooth` (`steer:=mppi_lag_smooth`) | MPPI samples the steering's change, so its commands come out smooth | 212 |
+| `mppi_lag_sampling:=smooth` | MPPI samples the steering's change, so its commands come out smooth | 212 |
 | `lane_pass_shape:=jerk` (`path:=lane_jerk`) | a parked obstacle passed within a lateral-jerk limit (a QP) | 214 |
 | `lanes_from:=tiles` (with `lane_route`, `lane_graph:=lanelet2`; built 2 Dec; `--stacks own_calm_chunks_ll2_tiles`) | the planner's lanes from the map tiles round the car, loaded as it goes; the same routes ([map tiles](map-tiles.md)) | (2 Dec) |
 | `ground:=patchwork` (`kerbs:=patchwork`) | the ground found patch by patch, ring by ring: a lower kerb is an obstacle, a hill isn't | 215 |
