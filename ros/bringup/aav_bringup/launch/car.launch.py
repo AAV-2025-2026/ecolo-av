@@ -1163,7 +1163,6 @@ def launch_setup(context):
                                lidar_impl=impls['lidar_impl'],
                                stop_hold_impl=impls['stop_hold_impl'],
                                things_impl=impls['things_impl'],
-                               behaviour=behaviour, things=behaviour,
                                behaviour_impl=impls['behaviour_impl'],
                                stop_zone=stop_zone,
                                camera_obstacles=on('camera_obstacles'),
