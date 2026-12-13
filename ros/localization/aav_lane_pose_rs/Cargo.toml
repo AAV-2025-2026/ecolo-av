@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+# lane-fix: the lane finder as a pose sensor, without ROS (aav_lane_pose's lane_fix.py,
+#   ported): cargo test -p lane-fix
+# lane-pose-node: the ROS node (rclrs), binary `lane_pose`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/lane-fix", "crates/lane-pose-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false

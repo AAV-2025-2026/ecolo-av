@@ -62,6 +62,24 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            pixi run campus --to-orin. Untested on the car (DQ1))
       [imu:=true]         (false: no IMU driver anywhere, whatever the machine file says)
       [tracker:=mppi_lag] (the path follower: mppi_lag only on the car)
+      [stack:=car]        (the league, config/stacks.yaml: car, the default since 13 Dec,
+                           is ours' picks, as the virtual car runs (Ben, 13 Dec: "Car =
+                           ours"): the EKF with the lane pose, the costmap from chunks,
+                           the lane-centre route with strong smoothing, mppi_lag with 1000
+                           samples and the slow map correction, the behaviour planner with
+                           the things, the kerbs. Untested on the car (docs/car-day.md).
+                           best: every level's champion, the car before 13 Dec. Each
+                           switch typed by hand wins: behaviour:=false, things:=false,
+                           kerbs:=false, lane_pose:=false, lane_route:=false,
+                           plan_smoothing:=nav2, costmap_chunks:=off, local_chunks:=false,
+                           mppi_lag_batch:=2000 (empty is the stack's choice))
+      [lane_map:=]        (the lanes.yaml the lane parts read: lane_pose, lane_route, the
+                           road ahead's line and the map's stop lines. Empty:
+                           ~/aav/maps/campus/lanes.yaml, where pixi run campus --to-orin
+                           copies the campus's; none: no lane map. As NDT's map: with the
+                           file they run, without it each falls back to its champion's
+                           way, said in one line; the car always starts)
+      [lane_pose_impl:=rust] (python: aav_lane_pose, the fall-back)
       [joy_teleop:=stock]  (ackermann: a challenger, 1 Dec, untested on the car: our
                            joystick driver, aav_joy_teleop_rs, the stick the wheels' angle,
                            and its car command; teleop.launch.py)
@@ -226,8 +244,10 @@ Parts and what they start:
   lane            the lane finder: lane_finder on /sensors/camera/front_left/image_raw ->
                   /perception/lane/geometry, for the costmap's lanes (lane_source:=camera)
                   and the lane pose. It drives nothing (the lane follower went on 19 Nov,
-                  TODO 264). Off on every machine
-  localization    ekf_local, ekf_global, navsat_transform
+                  TODO 264). Off on every machine file; it runs anyway where the lane
+                  pose does (stack car with the lane map) and this machine streams the
+                  front left camera and runs localization (the Orin)
+  localization    ekf_local, ekf_global, navsat_transform; lane_pose with the lane map
   navigation      our navigation (Nav2's ports, Nav2 deleted 17 Nov: the map server,
                   costmaps, planner, navigator, mppi_lag, smoother, stop zone) ->
                   /drivers/nav/cmd_vel. The local costmap reads the sensors this machine
@@ -255,7 +275,8 @@ import re
 import shutil
 import subprocess
 
-from aav_description import car_file as car_files, cars, vehicle
+from aav_description import car_file as car_files, cars, stacks, vehicle
+from aav_description.lane_map import DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE
 from aav_spine import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
@@ -689,6 +710,18 @@ def check_ndt(ndt, ndt_map, pose_source, lidar):
 # declared empty so one typed by hand wins over the car file; with neither, these.
 CAR_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER, 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
                 'imu': 'true', 'gps': 'true', 'lidar': 'true'}
+# The switches a stack sets (config/stacks.yaml; stack:=, default car: ours' picks, Ben,
+# 13 Dec "Car = ours"), declared empty so one typed by hand wins; with no stack, these:
+# every level's champion, the car as it was before 13 Dec (stack:=best gives the same).
+STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'planner': '',
+                  'costmap': vehicle.DEFAULT_COSTMAP, 'navigator': vehicle.DEFAULT_NAVIGATOR,
+                  'smoother': vehicle.DEFAULT_SMOOTHER, 'kiss_ekf': 'false',
+                  'lane_pose': 'false', 'costmap_chunks': 'off', 'local_chunks': 'false',
+                  'plan_smoothing': 'nav2', 'lane_route': 'false',
+                  'lane_graph': DEFAULT_LANE_GRAPH, 'map_correction': 'slow',
+                  'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'behaviour': 'false',
+                  'things': 'false', 'kerbs': 'false', 'lane_costs': 'false',
+                  'lane_source': DEFAULT_LANE_SOURCE}
 
 
 def flag_of(context, name):
@@ -698,19 +731,25 @@ def flag_of(context, name):
 
 def apply_car_file(context, car_file):
     """
-    Set each of CAR_FALLBACK's switches: typed, else the car file's, else its fallback.
+    Set every switch of CAR_FALLBACK and STACK_FALLBACK: typed, car file, stack, fallback.
 
-    Written back into the launch configuration, so this file and every file it includes
-    read the result. Return the car file (None without one).
+    Highest first: typed by hand, the car file's, the stack's (stack:=, default car), the
+    fallback. Written back into the launch configuration, so this file and every file it
+    includes read the result. Return (the car file (None without one), what was typed).
     """
     car, car_args = None, {}
     if car_file:
         car = car_files.load(car_file)
         car_args = car_files.arguments(car)
         car_files.check_switches(car_args, CAR_FALLBACK, 'car.launch.py')
-    typed = {n: LaunchConfiguration(n).perform(context) for n in CAR_FALLBACK}
-    context.launch_configurations.update(car_files.resolve(typed, car_args, CAR_FALLBACK))
-    return car
+    fallback = dict(STACK_FALLBACK, **CAR_FALLBACK)
+    typed = {n: context.launch_configurations.get(n, car_files.CHOSEN) for n in fallback}
+    stack = (context.launch_configurations.get('stack') or '').strip().lower()
+    league = stacks.load()
+    context.launch_configurations.update(
+        stacks.resolve(league, stack, typed, fallback, car=car_args))
+    get_logger('car.launch.py').info(stacks.describe(league, stack))
+    return car, typed
 
 
 def steering_measured(role):
@@ -740,7 +779,7 @@ def launch_setup(context):
     SKIPPED.clear()
 
     car_file = arg('car_file').strip()
-    the_car = apply_car_file(context, car_file)
+    the_car, typed = apply_car_file(context, car_file)
     if the_car is not None:
         get_logger('car.launch.py').info(car_files.describe(the_car))
     mux_target = check_car_target(arg('target'))
@@ -773,8 +812,11 @@ def launch_setup(context):
     # this launch configuration: ego's cap, the geofence's and the follower's top speed.
     trial = flag('diffusion_trial')
     if trial:
+        # The planner typed by hand, not the stack's: the trial's is the path level, so
+        # the lane-centre route is off for it.
         context.launch_configurations['planner'] = vehicle.check_planner(
-            arg('planner') or 'diffusion', real=True, trial=True)
+            typed['planner'] or 'diffusion', real=True, trial=True)
+        context.launch_configurations['lane_route'] = 'false'
         context.launch_configurations['max_speed'] = (
             f'{vehicle.diffusion_trial_speed(arg("max_speed")):g}')
     # Who drives the car (docs/can-plan.md): uart, today's wiring, leaves the CAN bus to
@@ -805,7 +847,8 @@ def launch_setup(context):
              'camera_stream_impl': vehicle.check_camera_stream_impl(arg('camera_stream_impl')),
              'geofence_impl': vehicle.check_geofence_impl(arg('geofence_impl')),
              'stop_hold_impl': vehicle.check_stop_hold_impl(arg('stop_hold_impl')),
-             'goal_leash_impl': vehicle.check_goal_leash_impl(arg('goal_leash_impl'))}
+             'goal_leash_impl': vehicle.check_goal_leash_impl(arg('goal_leash_impl')),
+             'lane_pose_impl': vehicle.check_lane_pose_impl(arg('lane_pose_impl'))}
     get_logger('car.launch.py').info(
         'languages: ' + ' '.join(f'{k}:={v}' for k, v in impls.items())
         + ' (any of them :=python falls back)')
@@ -841,6 +884,36 @@ def launch_setup(context):
                 and (name != 'imu' or flag('imu'))
                 and (name != 'lidar' or flag('lidar')) and (name != 'ndt' or ndt))
 
+    # The stack's levels the car has one way of doing (ours since Nav2 went), checked.
+    vehicle.check_costmap(arg('costmap'))
+    vehicle.check_navigator(arg('navigator'))
+    vehicle.check_smoother(arg('smoother'))
+    if arg('controller') != vehicle.DEFAULT_CONTROLLER:
+        raise ValueError(f'controller:={arg("controller")}: the car runs '
+                         f'{vehicle.DEFAULT_CONTROLLER} only')
+    if flag('kiss_ekf'):
+        raise ValueError('kiss_ekf:=true: the car runs no KISS-ICP (a challenger, in the '
+                         'simulator)')
+    # The lane parts (stack car, ours' picks): with the car's lane map, each one picked runs;
+    # without it, each falls back to its champion's way, said in one line. Never refused.
+    lane_file, no_lane_why = vehicle.car_lane_map(arg('lane_map'))
+    picks = {n: arg(n) for n in ('lane_pose', 'lane_route', 'behaviour', 'lane_costs',
+                                 'lane_source')}
+    lanes, lanes_line = vehicle.car_lane_parts(picks, lane_file, no_lane_why)
+    get_logger('car.launch.py').info(lanes_line)
+    # The things need the lidar where navigation runs (the cubes come from it): without,
+    # the behaviour planner keeps the scan's rule, as before. The kerbs the same
+    # (navigation.launch.py leaves them out by itself).
+    things = flag('things')
+    if things and on('navigation') and not on('lidar'):
+        get_logger('car.launch.py').info('things: off here (no lidar where navigation runs)')
+        things = False
+    # The lane pose reads the lane finder's lines: where this machine streams the front
+    # left camera and runs localization, the lane part runs for it.
+    lane_pose = lanes['lane_pose'] and on('localization')
+    lane_part = on('lane') or (lane_pose and on('camera_stream') and 'front_left' in
+                               streamed(config.get('camera_stream')))
+
     # The camera streams first: what they stream decides the detector part and what the
     # sensor watchdog watches. The detector part reads image_raw, which the streams keep
     # inside: so for a streamed camera the stream's own detector replaces it.
@@ -854,7 +927,7 @@ def launch_setup(context):
             context, machine, config.get('camera_stream'),
             stream_labels(on('camera_obstacles')),
             # The lane finder reads the front left picture, here: no network in between.
-            publish_image=on('lane') and 'front_left' in intended,
+            publish_image=lane_part and 'front_left' in intended,
             impl=impls['camera_stream_impl'])
     run_detector = on('detector')
     if run_detector and intended:
@@ -1042,7 +1115,7 @@ def launch_setup(context):
                     "won't reach the costmap")
         actions.append(Node(package='aav_detector', executable='camera_obstacles',
                             name='camera_obstacles', parameters=parameters))
-    if on('lane'):
+    if lane_part:
         actions += [include('aav_lane_finder', 'lane_finder.launch.py', debug_image=False,
                             lane_finder_impl=impls['lane_finder_impl'])]
     if on('localization'):
@@ -1052,6 +1125,8 @@ def launch_setup(context):
                                gps=flag('gps'), pose_source=pose_source,
                                ndt_ekf=str(ndt_ekf).lower(),
                                gps_cov_scale=arg('gps_cov_scale'),
+                               lane_pose=str(lane_pose).lower(), lane_map=lane_file,
+                               lane_pose_impl=impls['lane_pose_impl'],
                                start_x=arg('start_x'),
                                start_y=arg('start_y'), start_yaw=arg('start_yaw'),
                                localization_health_impl=impls['localization_health_impl']))
@@ -1096,11 +1171,29 @@ def launch_setup(context):
                                stop_zone=stop_zone,
                                camera_obstacles=on('camera_obstacles'),
                                camera_guard=rear_camera,
-                               # Ours, since Nav2 went (17 Nov, TODO 184): the champions,
-                               # the only options; the follower is mppi_lag (the default).
+                               # Ours, since Nav2 went (17 Nov, TODO 184): the only
+                               # options; the follower is mppi_lag (the default).
                                navigator=vehicle.DEFAULT_NAVIGATOR,
                                smoother=vehicle.DEFAULT_SMOOTHER,
                                costmap=vehicle.DEFAULT_COSTMAP,
+                               # The stack's picks (stack:=car: ours', Ben, 13 Dec), each
+                               # one typed by hand winning; the lane parts' files above.
+                               behaviour=str(flag('behaviour')).lower(),
+                               things=str(things).lower(),
+                               kerbs=str(flag('kerbs')).lower(),
+                               lane_map=lanes['lane_map'], map_stops=lanes['map_stops'],
+                               lane_route=lanes['lane_route'],
+                               lane_graph=arg('lane_graph'),
+                               lane_costs=lanes['lane_costs'],
+                               lane_source=arg('lane_source'),
+                               plan_smoothing=vehicle.check_plan_smoothing(
+                                   arg('plan_smoothing')),
+                               costmap_chunks=vehicle.car_costmap_chunks(
+                                   arg('costmap_chunks'), arg('map') or empty_map),
+                               local_chunks=arg('local_chunks'),
+                               map_correction=arg('map_correction'),
+                               mppi_lag_steer_gamma=arg('mppi_lag_steer_gamma'),
+                               mppi_lag_batch=arg('mppi_lag_batch'),
                                replan_from=vehicle.check_replan_from(arg('replan_from')),
                                goal_snap=vehicle.check_goal_snap(arg('goal_snap')),
                                car_command=str(vehicle.check_car_command(
@@ -1393,10 +1486,47 @@ def generate_launch_description():
                                           'each twist, and ego steers by it (no atan, the '
                                           'wheels turn at a standstill); a challenger, 1 Dec, '
                                           'mppi_lag or mpc_lag_rs only, untested on the car'),
-        DeclareLaunchArgument('behaviour', default_value='false',
-                              description='true: the behaviour planner and the tracked things '
-                                          'with navigation: slows for what is ahead and says '
-                                          'why; it only ever slows (untested on the car)'),
+        # The league (config/stacks.yaml): the car runs the car stack, ours' picks (Ben,
+        # 13 Dec: "Car = ours"). Each switch below is declared empty, "the stack's
+        # choice", so one typed by hand wins over it.
+        DeclareLaunchArgument('stack', default_value=stacks.CAR,
+                              description="car (the default: ours' picks, Ben 13 Dec), best "
+                                          "(every level's champion: the car before 13 Dec) or "
+                                          'ours (config/stacks.yaml)'),
+        DeclareLaunchArgument('lane_map', default_value='',
+                              description='the lanes.yaml the lane parts read (empty: '
+                                          f'{vehicle.CAR_LANE_MAP}, where pixi run campus '
+                                          '--to-orin copies it; none: no lane map). Without '
+                                          "it each lane part falls back to its champion's way"),
+        DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
+                              description='rust (aav_lane_pose_rs) or python (aav_lane_pose)'),
+        *[DeclareLaunchArgument(name, default_value=stacks.CHOSEN, description=what)
+          for name, what in (
+              ('lane_pose', "the stack's choice (car: true, with the lane map): the lane "
+                            "finder's offset into ekf_global; false: the EKF without it"),
+              ('lane_route', "the stack's choice (car: true, with the lane map): the path "
+                             "on the right lane's centre; false: the lattice alone"),
+              ('lane_graph', "the stack's choice (car: lanes_yaml): lane_route's map"),
+              ('behaviour', "the stack's choice (car: true): the behaviour planner and the "
+                            'road ahead (stop signs, obstacles, the fence, the goal); false: '
+                            'none'),
+              ('things', "the stack's choice (car: true, where the lidar is): the things, "
+                         'so the behaviour planner holds for what moves'),
+              ('kerbs', "the stack's choice (car: true, where the lidar is): the kerbs in "
+                        'the local costmap and the stop zone'),
+              ('plan_smoothing', "the stack's choice (car: strong; nav2: the planner's "
+                                 'smoother as before)'),
+              ('costmap_chunks', "the stack's choice (car: auto: the chunks beside map:= "
+                                 'if any, else the whole map; off: the whole map)'),
+              ('local_chunks', "the stack's choice (car: true): the local costmap's static "
+                               'layer from the chunks too, with costmap_chunks'),
+              ('map_correction', "the stack's choice (car: slow)"),
+              ('mppi_lag_steer_gamma', "the stack's choice (car: 0.05; stack:=best: "
+                                       "nav2.yaml's)"),
+              ('mppi_lag_batch', "the stack's choice (car: 1000 samples a tick; 2000: "
+                                 "nav2.yaml's)"),
+              ('lane_costs', "the stack's choice (car: false): the lanes as soft costs"),
+              ('lane_source', "the stack's choice (car: map): lane_costs' lanes"))],
         DeclareLaunchArgument('trajectory', default_value=vehicle.DEFAULT_TRAJECTORY,
                               description='true (the default since 3 Dec, untested on the '
                                           'car), with the behaviour planner: '

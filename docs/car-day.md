@@ -84,6 +84,7 @@ Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 | A9 | The keyboard, then the **joystick**, on stands | [session 9](#session-9-the-first-drive-on-stands), [A9b](#a9b-the-joystick-on-stands) | safety driver, e-stop person, laptop person | A8 |
 | A10 ✍ | **The ground, at walking pace** | [A10](#a10-the-ground-at-walking-pace) | all five | A6-A9 passed |
 | A11 | The car tests and the lot's map | [Know the car](history/know-the-car.md) | all five | A10 |
+| A13, A14, A15 ✍ | Sim only so far: the 3-6 Dec work; the 12 Dec checks; **car = ours** (13 Dec) | [A13](#a13-sim-only-so-far), [A14](#a14-sim-only-12-dec), [A15](#a15-car-equals-ours) | safety driver, e-stop person, laptop person | A10 |
 | A12 ✍ | **The diffusion planner's trial** (0.3), its own day; not run yet | [A12](#a12-the-diffusion-planners-trial) | safety driver, e-stop person, laptop person, approver | A11; 4.23-4.26 with the lattice |
 | any | The camera Pi; CAN, read-only; Foxglove | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
 | all day | What to record | [session 10](#session-10-what-to-record) | laptop person | |
@@ -852,9 +853,46 @@ Written 12 Dec, after the GPS league and the cone course. Passed in Ravensim onl
 |---|---|---|---|---|
 | 1 | **NDT feeds the EKF** (TODO 336). In the sim, NDT in the EKF kept the car 0.03 m off; the GPS alone, 0.51 m | the Orin, `car.launch.py` with the campus map; read its log | the line `NDT on: <map>`; then `pixi run check car` passes; parked, the map's car sits on the lot's lines | write down what the log says instead. **Change no EKF setting today**: bring the log home |
 | 2 | **The IMU, 10 minutes still** (TODO 337), on stands, wheels still, nobody touching the car | `~/aav-jazzy/aav.sh tools/record.sh imu-stand` for 10 min (the IMU is in every recording) | `bags/<date>_imu-stand/`, about 30,000 IMU readings at 50 Hz | a shorter bag is still worth keeping |
-| 3 | **Walk the cone course on P5** (TODO 332), only once the course work is merged (branch `test-courses`) | at home: the course in the sim (its `course s-course` task, on that branch). On the lot: the cones where the street map shows them, then the course by the stick at walking pace | every gate passed, no cone touched | write down which cones were in a different place from the map |
+| 3 | **Walk the cone course on P5** (TODO 332), in the sim first | at home: `pixi run course s-course` in the sim. On the lot: the cones where the street map shows them, then the course by the stick at walking pace | every gate passed, no cone touched | write down which cones were in a different place from the map |
 
 Row 3 is the stick only: the planner drives the course on its own only after it does so in the sim, row 1 here passes, and A13's row 1 (steering direction) has passed.
+
+## A15 · Car = ours: new on the car (13 Dec) {#a15-car-equals-ours}
+
+Since 13 Dec the car runs **ours' picks**, as the virtual car does (Ben, 13 Dec: "Car = ours";
+`car.launch.py stack:=car`). Each part below passed in Ravensim and the tests, **never on
+the car**. Stands first, then walking pace in the lot (A10's rules, `max_speed:=0.3`).
+
+**Back out:** `stack:=best` runs the car as before 13 Dec. One part alone: its switch
+(`behaviour:=false`, `things:=false`, `kerbs:=false`, `lane_pose:=false`, `lane_route:=false`).
+
+**At home:** `pixi run campus --to-orin` (it copies the lane map). Without it the car still
+starts: the lane parts step back, and the log says so in one line.
+
+### On stands
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | The stack | start the car; read the launch log | `stack:=car - pose ekf_lane, ...` and `lane map: ~/aav/maps/campus/lanes.yaml: lane_pose, lane_route, road ahead on it` | the lane map: `pixi run campus --to-orin`; or `stack:=best` |
+| 2 | The lane pose, in Rust | `ros2 node list` on the Orin | `/lane_pose`; every 10 s a `pictures in 10 s:` line | `lane_pose_impl:=python`; or `lane_pose:=false` |
+| 3 | The lane finder on the Orin | `ros2 topic hz /perception/lane/geometry` | about the camera's rate | `lane_pose:=false` |
+| 4 | The behaviour planner and the things | `ros2 topic hz /drivers/nav/behaviour/state` and `/world/things` | 5 Hz; `/world/things` publishes | `behaviour:=false things:=false` |
+| 5 | The kerbs | `ros2 topic hz /perception/voxels/steps` | it publishes | `kerbs:=false` |
+| 6 | The Orin's load | `top` for 1 min | write down mppi_lag, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
+
+### Walking pace, in the lot
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 7 | The lane pose stays out of the lot | drive 10 m in the lot | its log says `off road` or `junction`; the map pose never jumps | `lane_pose:=false` |
+| 8 | The lane pose on a road | drive 20 m along a campus road, in the right lane | `ok` in its log; the pose moves sideways by centimetres, never metres | `lane_pose:=false`; write down where |
+| 9 | The lane route | a goal 30 m along a road | the green path on the right lane's centre | `lane_route:=false` (the lattice alone); the map may be 1-3 m off (OpenStreetMap) |
+| 10 | A map stop line | a goal past a stop line | the car stands about 2 s at the line, then goes | write down where it stopped |
+| 11 | Something moving | a person walks across, 10 m ahead | the car waits (`moving`), then goes once they've gone | `things:=false`; the stop zone still stops it |
+| 12 | A kerb | drive slowly at a kerb | the car stops about 0.8 m before it | `kerbs:=false`; record it |
+| 13 | The trajectory's speed | a goal 20 m ahead | smooth starts and stops (the behaviour planner now writes `/world/trajectory`) | `reference:=path` |
+
+`✍ Signed (approver): ________ at __:__`
 
 ## Any time on Day A, after A5
 

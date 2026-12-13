@@ -18,6 +18,8 @@ stack's pick for it: `path:=hybrid_rs` sets planner and planner_search, and puts
 fallback of every other switch the level's options set (plan_smoothing, lattice_moves).
 A switch given by hand still wins over both. The old switches keep working.
 Ours is the simulator's default (DEFAULT, Ben, 14 Nov: "Ours default now, then delete").
+The real car runs the `car` stack (CAR), which stacks.yaml makes ours' picks (Ben, 13 Dec:
+"Car = ours"), so both run one stack; car.launch.py resolves it the same way.
 
 A car file (car_file.py) sits between the hand and the stack: resolve(car=) takes its
 switches under the typed ones, over the stack's. The defaults stay here and in the
@@ -35,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE_FILE = os.path.join(HERE, '..', 'config', 'stacks.yaml')
 NONE = ''          # stack:= empty: no stack, each switch as given, else its fallback
 DEFAULT = 'ours'   # sim.launch.py's stack:= when none is given (Ben, 14 Nov)
+CAR = 'car'        # car.launch.py's stack:= when none is given: ours' picks (Ben, 13 Dec)
 CHOSEN = ''        # a switch's declared default: "the stack's choice"
 # The levels with a switch of their own, named as the level (sim.launch.py declares them).
 # costmap, navigator, smoother and behaviour are switches already, by other values.

@@ -1,6 +1,7 @@
 import copy
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -1205,6 +1206,55 @@ def test_camera_stream_impl_is_rust_unless_a_model_runs():
     assert runs == 'python' and 'detector:=rfdetr' in why
     runs, why = vehicle.camera_stream_runs('rust', 'None', 'opencv')
     assert runs == 'python' and 'opencv' in why
+
+
+def test_the_car_lane_map_is_found_as_ndts_map(tmp_path):
+    lanes = tmp_path / 'lanes.yaml'
+    assert vehicle.CAR_LANE_MAP == '~/aav/maps/campus/lanes.yaml'
+    path, why = vehicle.car_lane_map(str(lanes))
+    assert path == '' and 'no lane map at' in why and 'campus --to-orin' in why
+    lanes.write_text('roads: []')
+    assert vehicle.car_lane_map(str(lanes)) == (str(lanes), '')
+    assert vehicle.car_lane_map('none') == ('', 'lane_map:=none')
+    # Empty: where pixi run campus --to-orin puts it.
+    seen = []
+    vehicle.car_lane_map('', exists=lambda p: seen.append(p) or False)
+    assert seen == [os.path.expanduser(vehicle.CAR_LANE_MAP)]
+
+
+def test_the_car_lane_parts_run_with_the_map_and_fall_back_without():
+    ours = {'lane_pose': 'true', 'lane_route': 'true', 'behaviour': 'true',
+            'lane_costs': 'false', 'lane_source': 'map'}
+    on, line = vehicle.car_lane_parts(ours, '/m/lanes.yaml')
+    assert on == {'lane_pose': True, 'lane_route': '/m/lanes.yaml',
+                  'lane_map': '/m/lanes.yaml', 'map_stops': '/m/lanes.yaml', 'lane_costs': ''}
+    assert line == 'lane map: /m/lanes.yaml: lane_pose, lane_route, road ahead on it'
+    off, line = vehicle.car_lane_parts(ours, '', 'no lane map at /x')
+    assert off == {'lane_pose': False, 'lane_route': '', 'lane_map': '', 'map_stops': '',
+                   'lane_costs': ''}
+    # One line, each part's fall-back: the champion's way.
+    assert line.startswith('lane map: none (no lane map at /x): lane_pose off')
+    assert 'the lattice alone' in line and "/plan's line" in line and '\n' not in line
+    best = dict(ours, lane_pose='false', lane_route='false', behaviour='false')
+    assert vehicle.car_lane_parts(best, '')[1] == 'lane map: none, no lane part picked'
+
+
+def test_the_car_costmap_chunks_follow_its_map(tmp_path):
+    empty = str(tmp_path / 'empty.yaml')
+    assert vehicle.car_costmap_chunks('auto', empty) == ''
+    assert vehicle.car_costmap_chunks('off', empty) == ''
+    (tmp_path / 'chunks').mkdir()
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text('size: 64')
+    assert vehicle.car_costmap_chunks('auto', empty) == str(tmp_path / 'chunks')
+    assert vehicle.car_costmap_chunks('/a/folder', empty) == '/a/folder'
+
+
+def test_lane_pose_impl_is_rust_or_python():
+    assert vehicle.DEFAULT_LANE_POSE_IMPL == 'rust'
+    assert vehicle.check_lane_pose_impl(' Python ') == 'python'
+    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose_rs', 'python': 'aav_lane_pose'}
+    with pytest.raises(ValueError, match='lane_pose_impl:=c'):
+        vehicle.check_lane_pose_impl('c')
 
 
 def test_localization_health_impl_is_python_or_rust():

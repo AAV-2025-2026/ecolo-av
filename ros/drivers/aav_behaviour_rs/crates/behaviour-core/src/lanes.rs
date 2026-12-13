@@ -169,6 +169,36 @@ impl LaneMap {
         &self.roads
     }
 
+    /// Every road whose tarmac (plus MARGIN) holds (x, y), whichever way it runs, each once,
+    /// in the index's order (lane_map.py's `roads_at`). Two or more: a junction, or roads
+    /// drawn over each other.
+    #[must_use]
+    pub fn roads_at(&self, x: f64, y: f64) -> Vec<&Road> {
+        let mut found: Vec<&Road> = Vec::new();
+        let Some(near) = self.cells.get(&(cell(x), cell(y))) else {
+            return found;
+        };
+        for &(ri, si) in near {
+            let road = &self.roads[ri];
+            if found.iter().any(|r| std::ptr::eq(*r, road)) {
+                continue;
+            }
+            let (a, b) = (road.points[si], road.points[si + 1]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let n2 = dx * dx + dy * dy;
+            let along = if n2 > 1e-12 {
+                ((x - a.0) * dx + (y - a.1) * dy) / n2
+            } else {
+                0.0
+            };
+            let t = py_max(0.0, py_min(1.0, along));
+            if hypot(x - a.0 - t * dx, y - a.1 - t * dy) <= road.width / 2.0 + MARGIN {
+                found.push(road);
+            }
+        }
+        found
+    }
+
     /// The car's lane at (x, y), driving at `heading` (rad), or `None` off every road.
     ///
     /// The road is the nearest whose tarmac (plus MARGIN) holds the point and that runs
@@ -555,6 +585,21 @@ mod tests {
         let s = with_edges(strip, &map, false);
         assert!((s.left_soft[0] - 1.75).abs() < 1e-12);
         assert!((s.left_hard[0] - 5.75).abs() < 1e-12 && (s.right_hard[0] - 2.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn roads_at_finds_each_road_once_either_way() {
+        let text = format!(
+            "{TWO_WAY}- name: cross\n  width: 7.0\n  points: [[40.0, -30.0], [40.0, 0.0], [40.0, 30.0]]\n"
+        );
+        let map = from_yaml(&text).unwrap();
+        let names =
+            |x, y| -> Vec<String> { map.roads_at(x, y).iter().map(|r| r.name.clone()).collect() };
+        assert_eq!(names(10.0, 3.0), ["road"]);
+        assert_eq!(names(40.0, 0.0), ["road", "cross"]);
+        assert_eq!(names(40.0, 10.0), ["cross"]);
+        assert!(names(10.0, 9.0).is_empty());
+        assert!(names(500.0, 500.0).is_empty());
     }
 
     #[test]

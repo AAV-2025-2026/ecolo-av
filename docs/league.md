@@ -5,6 +5,12 @@ The league says **what the car is**: for each area, the leader (the **champion**
 the champion, picked at launch, on the same routes (Ben, 29 Oct: "We want to make other
 nodes or plugins that we can test and then replace the main ones if they work").
 
+> **The car runs ours (13 Dec).** Ben, 13 Dec: "Car = ours". `stacks.yaml`'s `car` stack
+> copies ours' picks, and `car.launch.py` runs it (`stack:=car`, the default), so the real
+> car and the virtual car run one stack. With no lane map on the Orin, the lane parts
+> step back to the champions'. Untested on the car: [car day A15](car-day.md#a15-car-equals-ours).
+> `stack:=best` runs every champion, the car as it was.
+
 > **The short version (3 Dec)**
 > - **One file** holds it: `ros/bringup/aav_description/config/stacks.yaml`.
 > - **The latest scores:** [2 Dec, every algorithm with comfort](league-results-2026-12-02.md).
@@ -56,16 +62,16 @@ minuses of each):
 
 | Area | The car | The sim (`ours`) | Challengers | Why the leader leads |
 |---|---|---|---|---|
-| Pose | `ekf`: GPS, IMU, wheels | `ekf_lane` (+ the lane finder) | `ndt_ekf` (the closest: heading 17° → 1-2°), `kiss_ekf`, `kinematic_ekf` | needs only the GPS; NDT needs a lidar map of each place |
-| Maps | empty | the world's map and lane map | KISS-SLAM maps from drives (`map-drive`) | no map of anywhere real yet |
-| Route | none | `lanes.yaml` | Lanelet2 (`path:=lane_lanelet2`) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
-| Path | `lattice_rs` | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lattice_rs_strong`, `lattice_rs_smooth`, `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
-| Speed ahead | the path's (behaviour is off; the trajectory is the default once it runs, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
-| Follower | `mppi_lag` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`), `mppi_lag_calm`, `mppi_lag_smooth` | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
+| Pose | `ekf_lane` with its lane map, else `ekf`: GPS, IMU, wheels | `ekf_lane` (+ the lane finder) | `ndt_ekf` (the closest: heading 17° → 1-2°), `kiss_ekf`, `kinematic_ekf` | needs only the GPS; NDT needs a lidar map of each place |
+| Maps | empty; the campus's lane map (`pixi run campus --to-orin`) | the world's map and lane map | KISS-SLAM maps from drives (`map-drive`) | no map of anywhere real yet |
+| Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 (`path:=lane_lanelet2`) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
+| Path | `lane` with the lane map, else `lattice_rs_strong` | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lattice_rs_strong`, `lattice_rs_smooth`, `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
+| Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
+| Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`), `mppi_lag_calm`, `mppi_lag_smooth` | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
 | Smoother | ours | ours | none | the only one |
-| Costmap | `ours` (whole map) | `ours_all_chunks` | `ours_chunks` | the car's map is empty, so chunks save nothing there yet |
-| Behaviour | off | `on` (the road ahead and things) | `on_per_kind` | not yet tested on the car |
-| Kerbs | off | `on` | `patchwork` | not yet tested on the car |
+| Costmap | `ours_all_chunks` (the whole map while it has no chunks) | `ours_all_chunks` | `ours_chunks` | the car's map is empty, so chunks save nothing there yet |
+| Behaviour | `on` (13 Dec, untested) | `on` (the road ahead and things) | `on_per_kind` | not yet tested on the car |
+| Kerbs | `on` (13 Dec, untested) | `on` | `patchwork` | not yet tested on the car |
 | Lane costs | off | off | `ramp`, `camera`, `both` | `path:=lane` already keeps right in the sim |
 | Speed loop | Motor Pi `open` | spine-core `default` | `pi`; spine `smooth`, `firm`, `lqi` | `open` is what the 2025-26 team proved; `pi` waits for a ground test |
 | Joystick | `teleop_twist_joy` | the same | `joy_teleop:=ackermann` | not yet tested on the car |

@@ -445,6 +445,83 @@ def check_ndt_ekf(value, ndt_map, present, where, blocked=''):
     return True, f'NDT on: {ndt_map}'
 
 
+# The car's lane map (car.launch.py lane_map:=, 13 Dec): the lanes.yaml its lane parts read,
+# found as NDT's map is (ndt_ekf:=auto): with the file, the stack's lane parts run (the lane
+# pose, the lane-centre route, the road ahead on the lane, the map's stop lines); without
+# it each falls back to its champion's way, said in one line. Never required. Empty: where
+# pixi run campus --to-orin copies the campus's; none (or false, off): no lane map.
+CAR_LANE_MAP = '~/aav/maps/campus/lanes.yaml'
+NO_LANE_MAP = ('none', 'false', 'off')
+
+
+def car_lane_map(given, exists=os.path.isfile):
+    """
+    Return (the car's lanes.yaml, why there is none): one of the two is ''.
+
+    given: lane_map:= (empty: CAR_LANE_MAP; none, false or off: no lane map). A path that
+    isn't there is no lane map, not an error: the car still starts.
+    """
+    given = str(given or '').strip()
+    if given.lower() in NO_LANE_MAP:
+        return '', f'lane_map:={given}'
+    path = os.path.expanduser(given or CAR_LANE_MAP)
+    if exists(path):
+        return path, ''
+    return '', f'no lane map at {path} (pixi run campus --to-orin)'
+
+
+def car_lane_parts(picks, lane_map, why=''):
+    """
+    Return (the lane parts' launch values, one line for the log) for the car.
+
+    picks: the resolved switches (lane_pose, lane_route, behaviour, lane_costs,
+    lane_source: 'true'/'false' and a source name). lane_map: the lanes.yaml ('' for
+    none); why: why there is none. The values: lane_pose (bool), and the lanes.yaml each
+    of lane_route, lane_map (the road ahead's line), map_stops and lane_costs reads, ''
+    where it is off. Without the map each part picked falls back to the champion's way.
+    """
+    def on(name):
+        return str(picks.get(name, 'false')).strip().lower() == 'true'
+
+    wanted = {'lane_pose': on('lane_pose'), 'lane_route': on('lane_route'),
+              'road ahead': on('behaviour'),
+              'lane_costs': on('lane_costs') and picks.get('lane_source', 'map') != 'camera'}
+    have = bool(lane_map)
+    values = {'lane_pose': wanted['lane_pose'] and have,
+              'lane_route': lane_map if wanted['lane_route'] else '',
+              'lane_map': lane_map if wanted['road ahead'] else '',
+              'map_stops': lane_map if wanted['road ahead'] else '',
+              'lane_costs': lane_map if wanted['lane_costs'] else ''}
+    picked = [name for name, want in wanted.items() if want]
+    if not picked:
+        return values, f'lane map: {lane_map or "none"}, no lane part picked'
+    if have:
+        return values, f'lane map: {lane_map}: {", ".join(picked)} on it'
+    fallback = {'lane_pose': 'lane_pose off (the EKF without it)',
+                'lane_route': 'lane_route off (the lattice alone)',
+                'road ahead': "the road ahead on /plan's line, no map stop lines",
+                'lane_costs': 'no lane costs from the map'}
+    return values, f'lane map: none ({why}): ' + ', '.join(fallback[p] for p in picked)
+
+
+def car_costmap_chunks(given, map_yaml):
+    """
+    Return costmap_chunks:= for the car's navigation: '' for the whole map, else a folder.
+
+    off (false, empty): the whole map. auto (true): the chunks/ folder beside map:= when
+    it has a chunks.yaml (pixi run campus makes the campus's), else the whole map: the
+    car's default map is empty, so there it is the whole (empty) map, as before 13 Dec.
+    Anything else: that folder.
+    """
+    given = str(given or '').strip()
+    if given.lower() in ('', 'off', 'false'):
+        return ''
+    if given.lower() in ('auto', 'true'):
+        folder = os.path.join(os.path.dirname(os.path.abspath(map_yaml)), 'chunks')
+        return folder if os.path.isfile(os.path.join(folder, 'chunks.yaml')) else ''
+    return given
+
+
 # The follower's tuning block in nav2.yaml (controller_server's FollowPath): mppi, Nav2's
 # MPPI block, which mppi_lag and the trackers read. Nav2's controller_server, and with it
 # Regulated Pure Pursuit (rpp), went with Nav2 on 17 Nov (TODO 184): its scores are in
@@ -947,6 +1024,22 @@ def check_gps_heading_impl(impl):
     name = str(impl).strip().lower()
     if name not in GPS_HEADING_IMPLS:
         raise ValueError(f'gps_heading_impl:={impl}: pick one of {", ".join(GPS_HEADING_IMPLS)}')
+    return name
+
+
+# Which lane_pose runs (localization.launch.py with lane_pose:=true, car and sim pass it on;
+# lane_pose_impl:=): rust (aav_lane_pose_rs, the default since Ben, 13 Dec: "Lets try to
+# update everything to the modern versions all in rust"; lane_fix.py's answers on shared
+# vectors) or python (aav_lane_pose, the fall-back).
+LANE_POSE_IMPLS = {'rust': 'aav_lane_pose_rs', 'python': 'aav_lane_pose'}
+DEFAULT_LANE_POSE_IMPL = 'rust'
+
+
+def check_lane_pose_impl(impl):
+    """Return lane_pose's language (lower case), or raise ValueError: what to pick."""
+    name = str(impl).strip().lower()
+    if name not in LANE_POSE_IMPLS:
+        raise ValueError(f'lane_pose_impl:={impl}: pick one of {", ".join(LANE_POSE_IMPLS)}')
     return name
 
 

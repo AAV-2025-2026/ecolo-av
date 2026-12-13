@@ -2,7 +2,13 @@
 
 ## Overview
 
-A trial (TODO 155), **off by default**: the lane finder as a pose sensor.
+The lane finder as a pose sensor (TODO 155). **On in `stack:=ours`** (the pose level's
+`ekf_lane`, since 17 Nov), where there is a camera and a lane map; off with `stack:=best`.
+
+**This Python node is the fall-back** since 13 Dec: the default is its Rust twin,
+[`aav_lane_pose_rs`](../aav_lane_pose_rs/README.md), with the same name, topics and
+answers. `lane_pose_impl:=python` runs this one. `lane_fix.py` stays the yardstick: after
+a change to it, rerun `aav_lane_pose_rs/gen_vectors.py` and port the change.
 
 The GPS says where the car is to a metre or so, and it jitters. The painted lines say
 where the car is **across** the road to a few centimetres. With the lane map, that is a
@@ -65,7 +71,8 @@ this node and adds `config/ekf_global_lane.yaml` to `ekf_global`.
 
 ## Invariants
 
-- Off by default; the global EKF on GPS alone stays the champion until this wins.
+- On only with `lane_pose:=true` (`stack:=ours` sets it); the pose level's champion,
+  `ekf`, runs without it.
 - Only x and y are fused; the covariance across the lane only.
 - No fix near a junction, a road's end, off the map, or in the other lane.
 - `lane_fix.py` has no ROS imports, and its own tests.
@@ -78,7 +85,7 @@ this node and adds `config/ekf_global_lane.yaml` to `ekf_global`.
 ## Verification
 
 ```sh
-cd ros/localization/aav_lane_pose && python3 -m pytest -q   # the maths and gates (tools/test.sh)
+cd ros/localization/aav_lane_pose && python3 -m pytest -q   # the maths, gates, Rust vectors (tools/test.sh)
 pixi run build && colcon test --packages-select aav_lane_pose aav_bringup
 ```
 

@@ -20,7 +20,8 @@ map ──ekf_global (GPS, GPS heading)──▶ odom ──ekf_local (wheels, I
 | [aav_amcl_rs](./aav_amcl_rs/README.md) | a trial: AMCL in Rust, stock `nav2_amcl`'s place (`amcl_impl:=rust`, the default; `stock` the fall-back); never TF, scored only | `/localization/amcl/pose` |
 | [aav_kiss_icp](./aav_kiss_icp/README.md) | a trial: KISS-ICP lidar odometry (how far the car moved, no map); never TF; its twist into `ekf_local` only with `kiss_ekf:=true` | `/localization/kiss_icp/odom` |
 | [aav_kinematic_icp](./aav_kinematic_icp/README.md) | a challenger (TODO 216): lidar odometry that knows the car can't slide sideways, the wheels its prior, in Rust; KISS-ICP's drop-in (`odom_lidar:=kinematic_icp`) | `/localization/kiss_icp/odom` |
-| [aav_lane_pose](./aav_lane_pose/README.md) | a trial: the lane finder's lines against the lane map, the car's place across its lane; into `ekf_global` only with `lane_pose:=true` | `/localization/lane/pose` |
+| [aav_lane_pose](./aav_lane_pose/README.md) | the lane finder's lines against the lane map, the car's place across its lane; into `ekf_global` with `lane_pose:=true` (`stack:=ours`); Python, the fall-back (`lane_pose_impl:=python`) | `/localization/lane/pose` |
+| [aav_lane_pose_rs](./aav_lane_pose_rs/README.md) | the same in Rust, the default (13 Dec): `lane_fix.py`'s answers on shared vectors | the same as the Python's |
 | [aav_localization_health_rs](./aav_localization_health_rs/README.md) | warn-only checks: gyro bias, IMU mounting, GPS quality, stamps, frames, TF, front wheels, runaway EKFs; Rust (the Python removed 20 Nov) | `/localization/health`, `/diagnostics` |
 
 ## Invariants

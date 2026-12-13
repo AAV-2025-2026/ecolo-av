@@ -1,5 +1,5 @@
 """
-lane_pose: the lane finder as a pose sensor, for the global EKF (a trial, TODO 155).
+lane_pose: the lane finder as a pose sensor, for the global EKF (TODO 155).
 
 Subscribes  /perception/lane/geometry   aav_lane_geometry/LaneGeometry: the painted lines
                                         in base_link, one per camera picture (lane_finder)
@@ -11,10 +11,10 @@ Publishes   /localization/lane/pose     geometry_msgs/PoseWithCovarianceStamped,
 Parameters  lane_map (the lanes.yaml, aav_description lane_map.py; needed), and every
             field of lane_fix.Settings by the same name: the gates and the covariance.
 
-Only with localization.launch.py lane_pose:=true (sim.launch.py lane_pose:=true); then
-ekf_global fuses its x and y (config/ekf_global_lane.yaml). Off by default: a challenger
-beside the GPS alone until it wins (CLAUDE.md, "Our own algorithms"). The maths and the
-gates are in lane_fix.py (no ROS). Every 10 s it logs how many pictures each gate refused.
+Only with localization.launch.py lane_pose:=true (stack:=ours sets it) and
+lane_pose_impl:=python: the default is the Rust twin, aav_lane_pose_rs. Then ekf_global
+fuses its x and y (config/ekf_global_lane.yaml). The maths and the gates are in
+lane_fix.py (no ROS). Every 10 s it logs how many pictures each gate refused.
 """
 
 from dataclasses import fields

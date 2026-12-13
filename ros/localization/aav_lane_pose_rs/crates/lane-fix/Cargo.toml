@@ -1,0 +1,17 @@
+[package]
+name = "lane-fix"
+description = "The lane finder as a pose sensor, without ROS (the Rust twin of aav_lane_pose's lane_fix.py)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The lane map (lanes.yaml: lane_at, roads_at) and Python's hypot, min and max: the
+# behaviour planner's crate (ours), reused, not copied.
+behaviour-core = { path = "../../../../drivers/aav_behaviour_rs/crates/behaviour-core" }
+
+[dev-dependencies]
+# Reads the shared vectors, tests/vectors.json (gen_vectors.py, from lane_fix.py).
+# float_roundtrip: each number exactly as Python wrote it.
+serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -325,18 +325,22 @@ def test_lane_paint_follows_the_maps_tags():
     assert c.lane_paint({'lane_markings': 'no'}, 7.0)['markings'] is False
 
 
-def test_to_orin_copies_what_the_stands_model_reads(tmp_path):
+def test_to_orin_copies_what_the_stands_model_and_the_car_read(tmp_path):
     with pytest.raises(FileNotFoundError, match='pixi run campus'):
         c.orin_copy(tmp_path, 'orin')
     (tmp_path / 'campus.sdf').write_text('<sdf/>')
     (tmp_path / 'place.yaml').write_text('start: {}')
     (tmp_path / 'meshes').mkdir()
     (tmp_path / 'textures').mkdir()
+    # The lane map too: the car's lane parts read it there (car.launch.py lane_map:=).
+    with pytest.raises(FileNotFoundError, match='lanes.yaml'):
+        c.orin_copy(tmp_path, 'orin')
+    (tmp_path / 'lanes.yaml').write_text('roads: []')
     mkdir, scp = c.orin_copy(tmp_path, 'orin')
     assert mkdir == ['ssh', 'orin', 'mkdir -p aav/maps/campus']
     assert scp[:3] == ['scp', '-q', '-r'] and scp[-1] == 'orin:aav/maps/campus/'
     assert [Path(p).name for p in scp[3:-1]] == ['campus.sdf', 'place.yaml', 'meshes',
-                                                 'textures']
+                                                 'textures', 'lanes.yaml']
 
 
 def test_to_orin_takes_what_the_web_page_draws_too(tmp_path):
@@ -348,7 +352,9 @@ def test_to_orin_takes_what_the_web_page_draws_too(tmp_path):
     (tmp_path / 'streets').mkdir()
     (tmp_path / 'streets' / 'ottawa.pmtiles').write_text('')
     _, world, mkdir, streets = c.orin_copy(campus, 'orin')
-    assert [Path(p).name for p in world[-3:-1]] == ['chunks', 'lanes.yaml']
+    names = [Path(p).name for p in world]
+    # The car's lane map is a part (car.launch.py lane_map:=); the chunks a view, if there.
+    assert 'lanes.yaml' in names and names[-2] == 'chunks'
     # Where aav_web --maps ~/aav/maps looks for it.
     assert mkdir == ['ssh', 'orin', 'mkdir -p aav/maps/streets']
     assert streets == ['scp', '-q', str(tmp_path / 'streets' / 'ottawa.pmtiles'),

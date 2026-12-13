@@ -6,7 +6,8 @@ Carleton's campus for Ravensim, our costmap and NDT, from OpenStreetMap.
     pixi run campus --osm FILE   build from another .osm (tools/get_carla_osm.sh makes one)
     pixi run sim world:=campus   drive on it
     pixi run campus --to-orin [HOST]   copy the world to the Orin's ~/aav/maps/campus/
-                                 (the stands model, aav_stands; builds it first if missing)
+                                 (the stands model, aav_stands; the car's lane map,
+                                 car.launch.py lane_map:=; builds it first if missing)
 
 It makes, in maps/campus/ (not in git; this tool makes it again):
 
@@ -2245,12 +2246,13 @@ def box_round(around=CARLETON):
     return (-west, -south, east, north)
 
 
-# What the stands model (aav_stands) reads on the Orin, and where it is copied to. Then what
-# the web page's views read beside it, each only if it is there (aav_web --maps ~/aav/maps).
+# What the stands model (aav_stands) and the car's lane parts (car.launch.py lane_map:=)
+# read on the Orin, and where it is copied to. Then what the web page's views read beside
+# it, each only if it is there (aav_web --maps ~/aav/maps).
 ORIN_HOST = 'aav-orin'
 ORIN_FOLDER = 'aav/maps/campus'
-ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures')
-ORIN_VIEWS = ('chunks', 'lanes.yaml', 'lanes.yaml.gz', 'lamps.yaml', 'lamps.yaml.gz')
+ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures', 'lanes.yaml')
+ORIN_VIEWS = ('chunks', 'lanes.yaml.gz', 'lamps.yaml', 'lamps.yaml.gz')
 ORIN_STREETS = ('streets/ottawa.pmtiles', 'carla/carleton.osm')
 
 
@@ -2283,16 +2285,18 @@ def main():
                         help=f'the water, each shape whole (default {WATER_OSM}; '
                              'downloaded if missing)')
     parser.add_argument('--to-orin', nargs='?', const=ORIN_HOST, metavar='HOST',
-                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model and '
-                             'the web page, with the street map and the lots if they are here '
-                             f'(default host {ORIN_HOST}); builds it first if missing')
+                        help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model, '
+                             "the car's lane map and the web page, with the street map and the "
+                             f'lots if they are here (default host {ORIN_HOST}); builds it first '
+                             'if missing')
     args = parser.parse_args()
     if args.to_orin:
         if not (args.out / 'campus.sdf').exists():
             build_world(args)
         for command in orin_copy(args.out, args.to_orin):
             subprocess.run(command, check=True)
-        print(f'campus: copied to {args.to_orin}:~/{ORIN_FOLDER}/ (aav_stands stands.yaml)')
+        print(f'campus: copied to {args.to_orin}:~/{ORIN_FOLDER}/ (aav_stands stands.yaml, '
+              "the car's lane map)")
         return
     build_world(args)
 

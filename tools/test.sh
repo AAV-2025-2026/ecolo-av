@@ -116,6 +116,8 @@ if command -v cargo >/dev/null; then
   (cd ros/safety/aav_safety_rs && cargo test -q --locked -p safety-core)
   section "ros/localization/aav_gps_heading_rs: the GPS heading in Rust, course.py's answers"
   (cd ros/localization/aav_gps_heading_rs && cargo test -q --locked -p gps-heading-core)
+  section "ros/localization/aav_lane_pose_rs: the lane finder as a pose sensor in Rust, lane_fix.py's answers"
+  (cd ros/localization/aav_lane_pose_rs && cargo test -q --locked -p lane-fix)
   section "ros/localization/aav_gps_guard: navsat's placeholder held back from the EKF"
   (cd ros/localization/aav_gps_guard && cargo test -q --locked -p gps-guard-core)
   section "ros/command_mux/aav_mux_state: who is driving, by twist_mux's rule and files"
@@ -233,6 +235,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/safety/aav_joy_alive_rs -p joy-alive-core
   rust_style ros/safety/aav_safety_rs -p safety-core
   rust_style ros/localization/aav_gps_heading_rs -p gps-heading-core
+  rust_style ros/localization/aav_lane_pose_rs -p lane-fix
   rust_style ros/localization/aav_gps_guard -p gps-guard-core
   rust_style ros/command_mux/aav_mux_state -p mux-state-core
   rust_style ros/bringup/aav_parts -p parts-core

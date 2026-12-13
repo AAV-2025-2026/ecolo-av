@@ -180,9 +180,7 @@ levels:
 stacks:
   best:
     what: every level's champion
-  car:
-    what: the champions approved for the car (car.launch.py runs these today)
-  ours:
+  ours: &ours
     what: every level ours that has one, as `measure controllers --stacks own`, plus the road ahead and the kerbs
     pose: ekf_lane
     costmap: ours_all_chunks
@@ -192,3 +190,12 @@ stacks:
     smoother: ours
     behaviour: 'on'
     kerbs: 'on'
+  # The real car (car.launch.py stack:=car, its default). Ben, 13 Dec, "Car = ours": the
+  # car runs every one of ours' picks, so the car and the virtual car run one stack.
+  # `<<: *ours` copies them, so there is one list; a level written here would win over
+  # ours' for the car alone (a person's call; test_stacks.py then says so). Without its
+  # lane map (lane_map:=, pixi run campus --to-orin) the car's lane parts fall back to
+  # the champions' (docs/car-day.md). car.launch.py stack:=best: every champion.
+  car:
+    <<: *ours
+    what: the real car (car.launch.py) - ours' picks (Ben, 13 Dec)
