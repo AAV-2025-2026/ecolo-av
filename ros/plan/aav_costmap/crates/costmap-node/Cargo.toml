@@ -27,3 +27,6 @@ rclrs = "0.8"
 ros-env = "0.3"
 # The launch file hands each costmap's nav2.yaml block over as one JSON parameter.
 serde_json = "1"
+
+[lints]
+workspace = true

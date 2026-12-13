@@ -23,3 +23,6 @@ tensorrt = ["ort/tensorrt"]
 
 [[example]]
 name = "measure"
+
+[lints]
+workspace = true

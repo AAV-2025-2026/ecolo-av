@@ -9,3 +9,6 @@ publish.workspace = true
 # hd44780-driver on crates.io is still on embedded-hal 0.2; this one is small enough to own.
 [dependencies]
 embedded-hal.workspace = true
+
+[lints]
+workspace = true

@@ -13,3 +13,6 @@ serde = { version = "1", features = ["derive"], optional = true }
 # wire: serde on the outline and the stop zone's action (aav_web's `update` frame; the
 #   screens in the browser, step 4).
 wire = ["dep:serde", "map-core/wire"]
+
+[lints]
+workspace = true

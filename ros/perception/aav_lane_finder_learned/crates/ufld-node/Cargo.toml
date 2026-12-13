@@ -28,3 +28,6 @@ ufld-core = { path = "../ufld-core", features = ["ort", "coreml"] }
 # The Orin: cargo build --features tensorrt (CMake: -DLANE_LEARNED_FEATURES=tensorrt). Untested.
 cuda = ["ufld-core/cuda"]
 tensorrt = ["ufld-core/tensorrt"]
+
+[lints]
+workspace = true

@@ -30,3 +30,6 @@ serde-saphyr = "3"
 [[bench]]
 name = "plan"
 harness = false
+
+[lints]
+workspace = true

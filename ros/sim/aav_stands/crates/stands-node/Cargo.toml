@@ -26,3 +26,6 @@ rclrs = "0.8"
 ros-env = "0.3"
 sim-core = { path = "../../../aav_simulator/crates/sim-core" }
 stands-core = { path = "../stands-core" }
+
+[lints]
+workspace = true

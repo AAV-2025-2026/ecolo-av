@@ -14,3 +14,6 @@ bevy = { version = "=0.20.1", default-features = false, features = [
   "std", "bevy_render", "bevy_core_pipeline", "bevy_pbr", "bevy_light", "bevy_camera",
   "bevy_image",
 ] }
+
+[lints]
+workspace = true

@@ -9,3 +9,6 @@ publish.workspace = true
 # No dependencies: the random numbers are our own (rng.rs), so it builds offline, as CI's
 # car kit does, and a seed gives the same run every time.
 [dependencies]
+
+[lints]
+workspace = true

@@ -8,3 +8,6 @@ publish.workspace = true
 [dependencies]
 # The screens' raylib: their features unify with this plain one in the workspace's build.
 raylib = "6"
+
+[lints]
+workspace = true

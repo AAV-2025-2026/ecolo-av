@@ -19,3 +19,6 @@ ros-env = "0.3"
 # No default features: they only add port listing, which needs libudev on Linux.
 serialport = { version = "4", default-features = false }
 yahboom-protocol = { path = "../yahboom-protocol" }
+
+[lints]
+workspace = true

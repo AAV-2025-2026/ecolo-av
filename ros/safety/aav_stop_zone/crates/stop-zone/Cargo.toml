@@ -11,3 +11,6 @@ publish.workspace = true
 [dev-dependencies]
 # MIT/Apache-2.0 (TODO 204): the rules checked on thousands of random points.
 proptest = "1"
+
+[lints]
+workspace = true

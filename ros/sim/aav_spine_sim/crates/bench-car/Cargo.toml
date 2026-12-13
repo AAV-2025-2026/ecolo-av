@@ -13,3 +13,6 @@ spine-core = { path = "../../../../../firmware/spine/crates/spine-core" }
 ibus = { path = "../../../../../firmware/spine/crates/ibus" }
 # The wheel nodes' logic, unchanged: the bench sends the frames they will.
 wheel-core = { path = "../../../../../firmware/spine/crates/wheel-core" }
+
+[lints]
+workspace = true

@@ -23,3 +23,6 @@ thiserror = "2"
 # wire: serde on the debug screen's news (state::Update and what it carries), for aav_web's
 #   `update` frame (the screens in the browser, step 4). Off by default.
 wire = ["hud-core/wire", "map-core/wire"]
+
+[lints]
+workspace = true

@@ -25,3 +25,6 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 image = { version = "0.25", default-features = false, features = ["png"] }
 # Grass blades: GEMI's bevy_grass, MIT, built for Bevy 0.20; WebGPU in a browser too.
 bevy_grass = { version = "0.20.6", optional = true }
+
+[lints]
+workspace = true

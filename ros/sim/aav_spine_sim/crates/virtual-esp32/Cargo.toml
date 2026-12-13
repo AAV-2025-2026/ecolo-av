@@ -16,3 +16,6 @@ status-lines = { path = "../../../../../firmware/spine/crates/status-lines" }
 # The traits spine-board's parts take: the I2C bus and the serial ports.
 embedded-hal = "1.0"
 embedded-io = "0.7"
+
+[lints]
+workspace = true

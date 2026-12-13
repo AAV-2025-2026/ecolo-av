@@ -15,3 +15,6 @@ ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }
 # MIT/Apache-2.0 (TODO 204), as aav_stop_zone: the guarantees checked on thousands of
 # random drivers.
 proptest = "1"
+
+[lints]
+workspace = true

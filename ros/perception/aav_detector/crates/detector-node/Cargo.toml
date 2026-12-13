@@ -26,3 +26,6 @@ detector-core = { path = "../detector-core", features = ["ort", "coreml"] }
 # The Orin: cargo build --features tensorrt (CMake: -DDETECTOR_FEATURES=tensorrt). Untested.
 cuda = ["detector-core/cuda"]
 tensorrt = ["detector-core/tensorrt"]
+
+[lints]
+workspace = true

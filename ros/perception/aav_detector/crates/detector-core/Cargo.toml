@@ -30,3 +30,6 @@ serde_json = "1"
 [[example]]
 name = "timing"
 required-features = ["ort"]
+
+[lints]
+workspace = true

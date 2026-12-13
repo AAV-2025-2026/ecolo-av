@@ -33,3 +33,6 @@ harness = false
 [features]
 shared = ["dep:car-model", "dep:spine-core"]
 trace = ["dep:tracing"]
+
+[lints]
+workspace = true

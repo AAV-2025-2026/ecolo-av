@@ -20,3 +20,6 @@ ros-env = "0.3"
 safety-filter = { path = "../safety-filter" }
 # The stopping law, built from the car model as ego builds it.
 ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }
+
+[lints]
+workspace = true

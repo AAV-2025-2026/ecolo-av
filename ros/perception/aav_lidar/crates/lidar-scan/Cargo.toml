@@ -14,3 +14,6 @@ voxels = { path = "../../../aav_voxels/crates/voxels" }
 [dev-dependencies]
 # float_roundtrip: read each number exactly as Python wrote it.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

@@ -9,3 +9,6 @@ publish.workspace = true
 [dev-dependencies]
 # Reads the shared vectors, tests/vectors.json (gen_vectors.py, from the Python).
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

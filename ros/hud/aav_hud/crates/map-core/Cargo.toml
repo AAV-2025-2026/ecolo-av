@@ -32,3 +32,6 @@ required-features = ["places"]
 default = ["places"]
 places = ["dep:rusqlite"]
 wire = []
+
+[lints]
+workspace = true

@@ -42,3 +42,6 @@ required-features = ["ros"]
 [[test]]
 name = "real_car_guard"
 required-features = ["ros"]
+
+[lints]
+workspace = true

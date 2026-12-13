@@ -21,3 +21,6 @@ criterion = { version = "0.7", default-features = false, features = ["cargo_benc
 [[bench]]
 name = "align"
 harness = false
+
+[lints]
+workspace = true

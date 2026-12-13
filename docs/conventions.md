@@ -91,6 +91,13 @@ clippy's `-D warnings` turns a miss into a failed `tools/test.sh`. Every library
 has it (the HUD's four logic crates, `sim-core`, `camera-core` and `bench-car` since
 15 Nov); the programs (boards, nodes, screens) don't.
 
+Six of clippy's pedantic lints are on in every Rust workspace (13 Dec,
+`docs/analysis-2026-12-13.md`): `cast_lossless`, `implicit_clone`, `manual_assert_eq`,
+`ref_option`, `trivially_copy_pass_by_ref` and `unused_self`. Each workspace's
+`Cargo.toml` lists them under `[workspace.lints.clippy]`, and each crate takes them with
+`[lints] workspace = true`; a new crate adds those two lines too. The rest of pedantic is
+taste and stays off.
+
 ### A launch override that silently loses
 
 ROS 2 quirk, found 15 Oct: if a launch file sets a **global** parameter (`SetParameter`,

@@ -57,3 +57,6 @@ wgpu-types = { version = "30", optional = true }
 # web: the frames on aav_web's /ws/views, and the campus model's meshes (Ravensim's OBJ reader).
 views-wire = { path = "../../../../hud/aav_hud/crates/views-wire", optional = true }
 camera-core = { path = "../../../../sim/aav_sim_cameras/crates/camera-core", optional = true }
+
+[lints]
+workspace = true

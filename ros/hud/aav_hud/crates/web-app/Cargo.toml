@@ -60,3 +60,6 @@ stream-core = { path = "../../../../sensors/aav_camera_stream/crates/stream-core
 # The Parts tab's own node (parts_ros.rs): /system/parts, /system/car, /system/swap_part.
 rclrs = { version = "0.8", optional = true }
 ros-env = { version = "0.3", optional = true }
+
+[lints]
+workspace = true

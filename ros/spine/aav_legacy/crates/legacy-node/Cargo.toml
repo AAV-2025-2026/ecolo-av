@@ -22,3 +22,6 @@ ros-env = "0.3"
 # No libudev (default-features off): builds on macOS and on the Pis without it, as
 # aav_imu_yahboom's imu-node.
 serialport = { version = "4", default-features = false }
+
+[lints]
+workspace = true

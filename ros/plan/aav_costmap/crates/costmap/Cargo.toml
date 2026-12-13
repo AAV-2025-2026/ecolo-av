@@ -19,3 +19,6 @@ criterion = { version = "0.7", default-features = false, features = ["cargo_benc
 [[bench]]
 name = "update"
 harness = false
+
+[lints]
+workspace = true

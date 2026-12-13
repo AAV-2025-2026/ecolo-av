@@ -10,3 +10,6 @@ publish.workspace = true
 # (protocol::WheelSpeed) and the speed from pulse timing (encoder::SpeedEstimator).
 [dependencies]
 spine-core = { path = "../spine-core" }
+
+[lints]
+workspace = true

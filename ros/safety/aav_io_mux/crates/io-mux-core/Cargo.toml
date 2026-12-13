@@ -13,3 +13,6 @@ ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }
 [dev-dependencies]
 # float_roundtrip: read each number exactly as Python wrote it (the default may be 1 bit off).
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

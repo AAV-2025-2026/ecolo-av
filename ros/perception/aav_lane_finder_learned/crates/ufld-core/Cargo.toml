@@ -28,3 +28,6 @@ ort = ["dep:ort", "dep:onnx-session"]
 coreml = ["ort", "onnx-session/coreml"]
 cuda = ["ort", "onnx-session/cuda"]
 tensorrt = ["ort", "onnx-session/tensorrt"]
+
+[lints]
+workspace = true
