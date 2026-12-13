@@ -407,7 +407,7 @@ drives ([Maps from drives](maps-from-drives.md)).
 right edge, the pieces it leads to, and its rules (one way, a stop line).
 
 Good at: planning by lanes, like a driver. Bad at: someone must draw it.
-**In our car:** our own Rust reader (`lanelet-map`); `path:=lane_lanelet2`, **challenger**.
+**In our car:** our own Rust reader (`lanelet-map`), for the map tiles' lanes; routing on it (`lane_graph:=lanelet2`) lost to our lane map and left the league on 13 Dec.
 From: F. Poggenhans et al., ITSC 2018.
 
 ### 5.4 Costmaps: layers and inflation

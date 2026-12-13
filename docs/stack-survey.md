@@ -505,7 +505,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **Weaknesses** | needs a lane map; its corners are circle arcs, so curvature jumps (TODO 211: clothoids) |
 | **Status** | **Default** in `stack:=ours` since 16 Nov. Car champion: `lattice_rs` |
 
-### Lanelet2 routing (`path:=lane_lanelet2`)
+### Lanelet2 routing (`lane_graph:=lanelet2`)
 
 | | |
 |---|---|
@@ -515,7 +515,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What we found** | every leg of the campus and University Drive, but slower: campus 717 s against 533-562 s |
 | **Strengths** | a standard map format; lane changes and stop lines |
 | **Weaknesses** | slower routes today |
-| **Status** | **Challenger** |
+| **Status** | **Out of the league 13 Dec** (6/7 legs, University sway 0.100 against 0.057, 2 Dec; tag `save/lane-lanelet2-2026-12-13`); the switch stays for the map tiles' lanes |
 
 ### The diffusion planner (`planner:=diffusion`)
 

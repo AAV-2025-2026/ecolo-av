@@ -612,7 +612,7 @@ The output is the same (`/plan`, `/drivers/nav/planner/route`): a drop-in.
 | The line | the lanes' centres joined; a lane change eased over 20 m; corners rounded as before (circle arcs; `lane_corners:=clothoid` for clothoids, TODO 211) |
 | The stop lines | those on the route, on `/drivers/nav/planner/route_stops` (PoseArray, map) and `stops` in the status. Nothing reads them yet: next, the road ahead |
 | Off the map | as before: the lattice, and why |
-| Pick it | `lane_graph:=lanelet2` (`path:=lane_lanelet2` in `stacks.yaml`); a world with no `.osm` beside its `lanes.yaml` keeps the roads |
+| Pick it | `lane_graph:=lanelet2` (its league option went on 13 Dec); a world with no `.osm` beside its `lanes.yaml` keeps the roads |
 
 **Against `lanes.yaml`** (`cargo test -p lattice-planner --test lanelet2`, the campus's
 6 legs, no ROS):

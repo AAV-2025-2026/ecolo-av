@@ -38,7 +38,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
   │ path       │ lattice_rs│ hybrid_rs, lane,             │
-  │            │           │ lane_lanelet2, diffusion,    │
+  │            │           │ diffusion,                   │
   │            │           │ lane_jerk                    │
   │ steer      │ mppi_lag  │ mppi_lag_1k, mpc_lag_rs      │
   │ smoother   │ ours      │                              │
@@ -60,7 +60,7 @@ minuses of each):
 |---|---|---|---|---|
 | Pose | `ekf_lane` with its lane map, else `ekf`: GPS, IMU, wheels | `ekf_lane` (+ the lane finder) | `ndt_ekf` (the closest: heading 17° → 1-2°), `kiss_ekf`, `kinematic_ekf` | needs only the GPS; NDT needs a lidar map of each place |
 | Maps | empty; the campus's lane map (`pixi run campus --to-orin`) | the world's map and lane map | KISS-SLAM maps from drives (`map-drive`) | no map of anywhere real yet |
-| Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 (`path:=lane_lanelet2`) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
+| Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 by hand (`lane_graph:=lanelet2`; its league option went 13 Dec) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
 | Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lane_jerk`, `diffusion`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
 | Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
@@ -157,7 +157,7 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 | Switch | Options | Sets |
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `kiss_ekf`, `ekf_lane`, `kinematic_ekf`, `gps_ekf` (all but `ndt_ekf` and `gps_ekf` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `kiss_ekf`, `lane_pose`, `odom_lidar` |
-| `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `lane_lanelet2`, `diffusion`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
+| `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `diffusion`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
 | `steer:=` | `mppi_lag`, `mppi_lag_1k`, `mpc_lag_rs` (the one MPC) | `controller`, `tracker`, `map_correction`, `mppi_lag_steer_gamma`, `mppi_lag_batch` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
@@ -200,6 +200,7 @@ Ben, 13 Dec: "strip that never won". Each went on the
 | path `lattice_rs_smooth` (with `lattice_moves:=`, `tools/lattice_smooth.py`) | sway 0.021 lot / 0.114 Univ. | twice the base's sway on University; no win offline either ([scores](controllers.md#smooth-moves-a-trial-14-nov)) | `save/lattice-strong-smooth-2026-12-13` |
 | behaviour `on_per_kind` (`things_tracker:=per_kind`) | sway 0.025 lot / 0.056 Univ., every leg (`on`: 0.021 / 0.057) | within the noise of `on`: no gain shown; the motion model per kind went with it | `save/things-per-kind-2026-12-13` |
 | kerbs `patchwork` (`ground:=patchwork`, Patchwork++'s idea) | sway 0.021 lot / 0.070 Univ. (`on`: 0.021 / 0.057); push in a turn 1.63 | sways more than `on`; the ground-by-patch code went with it | `save/patchwork-2026-12-13` |
+| path `lane_lanelet2` | 6/7 legs, sway 0.023 lot / 0.100 Univ. (base 0.021 / 0.057); 3 runs: 17/21 legs, 0.020 / 0.070 | fewer legs and more sway on University, twice; our lane map replaced it. The Lanelet2 reader and `lane_graph:=lanelet2` stay: the map tiles' lanes and `lanes_from:=tiles` use them | `save/lane-lanelet2-2026-12-13` |
 
 ## Where things are
 
