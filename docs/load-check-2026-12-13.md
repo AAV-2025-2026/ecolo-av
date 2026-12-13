@@ -97,3 +97,51 @@ The rule (Ben, 19 Nov): strip what we know won't work, with a `save/` tag first.
 | the Python fallbacks (`aav_legacy`, `aav_rc`, `aav_camera_stream`'s Python) | once the Rust ones have run on the car |
 | trials that never won (`kiss_ekf`, `kinematic_ekf`, `diffusion`, `lattice_rs_strong`...) | each one's league score first; the keepers are the ones the car runs |
 | `ekf_lane` and `lane_pose` | only if the car won't run them; else put them in `car` |
+
+## The lidar group (13 Dec)
+
+[The lidar group](designs/2026-12-13_lidar-merge.md), step 4: `lidar_scan`, `voxels`,
+`things` and `radar_clusters` in one program (`aav_lidar_group`), measured the same way
+as above, before and after.
+
+| | |
+|---|---|
+| What ran | one virtual car, `pixi run tools/ros.sh --local python3 tools/virtual_cars.py mppi --loop`, cameras on |
+| Where | Ben's MacBook (Apple silicon), nothing else running |
+| How long | 150 s to start, then 5 minutes, a look at every process under the launcher every 5 s (60 looks); CPU from each process's CPU time over the 5 minutes |
+| Two runs | `lidar_group:=true` (the default), then `lidar_group:=false` (the four programs, as before) |
+| Did it drive? | yes, both: goals 2, 3 and 4 of the ring reached; stopped by its process group, nothing left |
+
+### The four nodes
+
+| | Before: four programs | After: the lidar group | Saved |
+|---|---|---|---|
+| Processes | 4 | **1** | 3 |
+| CPU (% of one Mac core) | 10.5 | **7.5** | 3.0 (29 %) |
+| Memory | 234 MB | **158 MB** | 76 MB (33 %) |
+
+Before, one by one:
+
+| Program | CPU (% of a core) | Memory |
+|---|---|---|
+| `voxels` | 5.8 | 46 MB |
+| `lidar_scan` | 1.9 | 41 MB |
+| `things` | 1.7 | 119 MB |
+| `radar_clusters` | 1.1 | 29 MB |
+
+### The whole run
+
+| | Before | After |
+|---|---|---|
+| Processes (the launcher's, wrappers too) | 55 | 52 |
+| CPU (the Mac's cores) | 3.30 | 3.24 |
+| Memory | 4.19 GB | 4.27 GB |
+
+The whole run's CPU and memory move by about as much from run to run as the group
+saves: the simulator's cameras (1 core, 1 GB) and the detector (0.6 GB) are most of it.
+The four nodes' own numbers are the ones to read. One run each: run it again before
+quoting the last digit.
+
+**So:** three fewer programs, about a third less CPU and memory for the lidar's and
+radar's nodes, the same answers (`aav_lidar_group`'s `test_same_answers.py`, to the
+bit). The Orin is still to measure (car day).
