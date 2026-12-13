@@ -6,8 +6,8 @@
 //!        place: x + v t        doubt: sigma(t)² ≈ sigma0² + t² sigma_v² + t⁴/4 q
 //! ```
 //!
-//! The same filter the tracker runs ([`crate::tracker::predict`], or its kind's model with
-//! `per_kind`): nothing new is guessed here. `sigma` is the one-sigma doubt along the
+//! The same filter the tracker runs ([`crate::tracker::predict`]): nothing new is guessed
+//! here. `sigma` is the one-sigma doubt along the
 //! place's widest direction (the larger eigenvalue of its 2 x 2 covariance), so a circle
 //! of 2 sigma holds the thing about 86 % of the time, if the filter is honest.
 //!

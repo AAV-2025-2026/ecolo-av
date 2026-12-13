@@ -614,7 +614,7 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
                   'planner_search': vehicle.PLANNER_SEARCHES[0],
                   'plan_smoothing': 'nav2', 'map_correction': 'slow',
                   'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'mppi_lag_sampling': '',
-                  'lane_pass_shape': '', 'ground': '', 'odom_lidar': '', 'things_tracker': '',
+                  'lane_pass_shape': '', 'ground': '', 'odom_lidar': '',
                   'lane_costs': 'false', 'lane_source': DEFAULT_LANE_SOURCE, 'lane_route': 'false',
                   'costmap_chunks': 'off', 'kerbs': 'false', 'things': 'false',
                   'lane_graph': DEFAULT_LANE_GRAPH,
@@ -1045,8 +1045,6 @@ def launch_setup(context):
                                    arg('behaviour_impl')),
                                things=str(flag['things']).lower(),
                                people=arg('people'),
-                               things_tracker=vehicle.check_things_tracker(
-                                   arg('things_tracker')),
                                lane_map=lane_map, lane_costs=lane_costs,
                                map_stops=map_stops,
                                lane_source=lane_source,
@@ -1777,10 +1775,6 @@ def generate_launch_description():
                               description='with behaviour and things: the stop for people '
                                           "(a person's reachable circle against the car's "
                                           'path, 29 Nov); false: the 10 m moving hold'),
-        DeclareLaunchArgument('things_tracker', default_value=stacks.CHOSEN,
-                              description='with things:=true: constant_velocity (the champion) '
-                                          'or per_kind, a motion model per kind (TODO 217, a '
-                                          'challenger: behaviour:=on_per_kind)'),
         DeclareLaunchArgument('odom_lidar', default_value=stacks.CHOSEN,
                               description='with kiss_icp:=true or kiss_ekf:=true: kiss_icp (the '
                                           'champion) or kinematic_icp, lidar odometry that '
