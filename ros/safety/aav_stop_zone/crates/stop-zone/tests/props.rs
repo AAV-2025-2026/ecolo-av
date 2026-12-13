@@ -159,3 +159,78 @@ proptest! {
         prop_assert_eq!(rect.contains(Point::new(x, y)), inside);
     }
 }
+
+// Hand-picked cases the random ones can miss (cargo-mutants found them, 11 Dec).
+
+/// A point with any coordinate not a number is dropped, the height too: a scan ignores
+/// height, so only the check can drop it.
+#[test]
+fn a_point_with_only_its_height_not_a_number_is_dropped() {
+    let cmd = Command { x: 1.0, turn: 0.0 };
+    let points = vec![[2.0, 0.0, f64::NAN]; 3];
+    let d = zone().step(
+        10.0,
+        cmd,
+        &[Some(&Reading {
+            stamp: 10.0,
+            points,
+        })],
+    );
+    assert_eq!(d.out, Some(cmd));
+}
+
+/// Zeros go out for stop_pub_timeout (2 s) after the stop, that last instant too; then
+/// nothing.
+#[test]
+fn zeros_go_out_until_the_stop_timeout_and_not_after() {
+    let mut z = zone();
+    let reading = |t: f64| Reading {
+        stamp: t,
+        points: Vec::new(),
+    };
+    let go = Command { x: 1.0, turn: 0.0 };
+    assert_eq!(z.step(9.0, go, &[Some(&reading(9.0))]).out, Some(go));
+    assert_eq!(
+        z.step(10.0, Command::STOP, &[Some(&reading(10.0))]).out,
+        Some(Command::STOP)
+    );
+    assert_eq!(
+        z.step(12.0, Command::STOP, &[Some(&reading(12.0))]).out,
+        Some(Command::STOP)
+    );
+    assert_eq!(
+        z.step(12.1, Command::STOP, &[Some(&reading(12.1))]).out,
+        None
+    );
+}
+
+/// What the zone says, for the logs and the screens.
+#[test]
+fn the_reasons_read_plainly() {
+    let cmd = Command { x: 1.0, turn: 0.0 };
+    let points = vec![[2.0, 0.0, 0.0]; 3];
+    let d = zone().step(
+        10.0,
+        cmd,
+        &[Some(&Reading {
+            stamp: 10.0,
+            points,
+        })],
+    );
+    let why = d.stop.expect("three points in the box stop");
+    assert_eq!(why.to_string(), "3 points in the forward box");
+    let silent = zone()
+        .step(10.0, cmd, &[None])
+        .stop
+        .expect("no reading stops");
+    assert_eq!(silent.to_string(), "lidar is silent");
+    assert_eq!(zone().sources()[0].name, "lidar");
+    let none = Settings {
+        bands: Vec::new(),
+        min_points: 3,
+        source_timeout: 1.0,
+        stop_pub_timeout: 2.0,
+    };
+    let err = StopZone::new(none, Vec::new()).expect_err("no box is refused");
+    assert_eq!(err.to_string(), "the stop zone needs at least one box");
+}

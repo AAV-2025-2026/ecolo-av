@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde_yaml_ng::Value;
+use serde_json::Value;
 
 use crate::car::CarError;
 
@@ -141,21 +141,18 @@ impl fmt::Display for Slot {
 /// Reads the slots of a car file's text, in the file's order. A file with no `slots:` has
 /// none.
 pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
-    let doc: Value = serde_yaml_ng::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
-    let map = doc.as_mapping().ok_or(CarError::NotAMap)?;
+    let doc: Value = serde_saphyr::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
+    let map = doc.as_object().ok_or(CarError::NotAMap)?;
     let Some(slots) = map.get("slots") else {
         return Ok(Vec::new());
     };
     let slots = slots
-        .as_mapping()
+        .as_object()
         .ok_or_else(|| CarError::Slot("slots is not a map of slot names".into()))?;
     let real = map.get("kind").and_then(Value::as_str) == Some("real");
     slots
         .iter()
         .map(|(name, spec)| {
-            let name = name
-                .as_str()
-                .ok_or_else(|| CarError::Slot("a slot's name is not text".into()))?;
             let slot = slot(name, spec)?;
             if real && slot.component.is_some() {
                 return Err(CarError::Slot(format!(
@@ -172,7 +169,7 @@ pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
 /// its noise overrides. As `car_file.py`'s `component_summary`.
 fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
     let bad = |why: &str| CarError::Slot(format!("slot {name}: component: {why}"));
-    let map = spec.as_mapping().ok_or_else(|| bad("not a map"))?;
+    let map = spec.as_object().ok_or_else(|| bad("not a map"))?;
     let field = |key: &str| {
         map.get(key)
             .and_then(text)
@@ -188,10 +185,10 @@ fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
     );
     let has_error = map
         .get("mount_error")
-        .and_then(Value::as_mapping)
+        .and_then(Value::as_object)
         .is_some_and(|e| {
             e.values()
-                .filter_map(Value::as_sequence)
+                .filter_map(Value::as_array)
                 .flatten()
                 .filter_map(Value::as_f64)
                 .any(|v| v != 0.0)
@@ -199,16 +196,21 @@ fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
     if has_error {
         line.push_str(", mount error");
     }
-    if let Some(noise) = map.get("noise").and_then(Value::as_mapping) {
+    if let Some(noise) = map.get("noise").and_then(Value::as_object) {
         let pairs: Vec<String> = noise
             .iter()
-            .filter_map(|(k, v)| Some(format!("{} {}", text(k)?, text(v)?)))
+            .filter_map(|(k, v)| Some(format!("{} {}", key_text(k)?, text(v)?)))
             .collect();
         if !pairs.is_empty() {
             line.push_str(&format!(", noise {}", pairs.join(", ")));
         }
     }
     Ok(line)
+}
+
+/// A map key, trimmed; `None` when blank (YAML keys arrive as text).
+fn key_text(key: &str) -> Option<String> {
+    Some(key.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -223,11 +225,11 @@ fn text(value: &Value) -> Option<String> {
 
 fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
     let bad = |why: &str| CarError::Slot(format!("slot {name}: {why}"));
-    let spec = spec.as_mapping().ok_or_else(|| bad("not a map"))?;
+    let spec = spec.as_object().ok_or_else(|| bad("not a map"))?;
     let field = |key: &str| spec.get(key).and_then(text);
     let list = |key: &str| -> Result<Vec<String>, CarError> {
         spec.get(key)
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(text).collect::<Vec<_>>())
             .filter(|items| !items.is_empty())
             .ok_or_else(|| bad(&format!("no {key}")))
@@ -243,10 +245,10 @@ fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
     let switch = field("switch").ok_or_else(|| bad("no switch"))?;
     let values = spec
         .get("values")
-        .and_then(Value::as_mapping)
+        .and_then(Value::as_object)
         .map(|m| {
             m.iter()
-                .filter_map(|(k, v)| Some((text(k)?, text(v)?)))
+                .filter_map(|(k, v)| Some((key_text(k)?, text(v)?)))
                 .collect()
         })
         .unwrap_or_default();

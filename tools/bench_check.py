@@ -401,7 +401,7 @@ def check_stop_sign(probe):
             age = probe.stop_time - (stamp.sec + stamp.nanosec * 1e-9)
             print(f'The camera at the stop: /tmp/aav-bench-stop-sign.png (taken {age:.1f} s '
                   'before the lock went on)', flush=True)
-        except Exception as e:  # noqa: B902 - the picture is a bonus
+        except Exception as e:  # the picture is a bonus
             print(f'could not save the picture: {e}', flush=True)
 
 

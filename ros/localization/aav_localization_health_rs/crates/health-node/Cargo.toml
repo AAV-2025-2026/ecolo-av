@@ -20,4 +20,4 @@ rclrs = "0.8"
 ros-env = "0.3"
 # vehicle.yaml's wheelbase and track.
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"

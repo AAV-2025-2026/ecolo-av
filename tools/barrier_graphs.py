@@ -60,7 +60,10 @@ def build(folder):
     """Return the page's graphs, from the CSVs in `folder`."""
     left, slow, fast = (load(folder, s) for s in ('left_fast', 'centre_slow', 'centre_fast'))
     step = load(folder, 'step', every=1)
-    near = lambda r: 4.0 <= r['x'] <= 28.0  # noqa: E731
+
+    def near(r):
+        return 4.0 <= r['x'] <= 28.0
+
     head = ['Run', 'Least gap (m)', 'Top speed (m/s)', 'Widest off the path (m)',
             'Ended at x (m)', 'Outcome']
     charts = [

@@ -245,4 +245,29 @@ mod tests {
             .iter()
             .all(|l| matches!(l, LogLine::Info(_))));
     }
+
+    #[test]
+    fn the_sideways_limit_is_the_lowest_of_comfort_half_slide_and_half_tip() {
+        let easy = Body {
+            max_lateral_accel: 2.0,
+            tyre_grip: 10.0,
+            track: 10.0,
+            cg_height: 0.5,
+            ..Body::default()
+        };
+        assert_eq!(easy.lateral_limit(), 2.0);
+        // Ice: half of the 0.1 g at which it slides.
+        let ice = Body {
+            tyre_grip: 0.1,
+            ..easy
+        };
+        assert!((ice.lateral_limit() - 0.05 * G).abs() < 1e-12);
+        // Tall and narrow: half of the 0.2 g at which the inside wheels lift.
+        let tall = Body {
+            track: 0.8,
+            cg_height: 2.0,
+            ..easy
+        };
+        assert!((tall.lateral_limit() - 0.1 * G).abs() < 1e-12);
+    }
 }

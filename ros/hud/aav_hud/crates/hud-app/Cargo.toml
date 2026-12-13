@@ -27,6 +27,8 @@ hud-core = { path = "../hud-core" }
 map-core = { path = "../map-core" }
 # Built from source with cmake. The features turn on what the HUD calls in the Rust API:
 # blank images (the camera's texture), TrueType fonts, and --screenshot.
+# The rlgl settings raylib-rs leaves unsafe, made in one place.
+rl-state = { path = "../rl-state" }
 raylib = { version = "6", features = [
   "SUPPORT_IMAGE_GENERATION",
   "SUPPORT_FILEFORMAT_TTF",

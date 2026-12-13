@@ -453,7 +453,7 @@ mod tests {
             "/../../../../can_bridge/aav_legacy/test/steering_limits_vectors.json"
         );
         let text = std::fs::read_to_string(path).expect("the shared vectors file");
-        let v: Vectors = serde_yaml_ng::from_str(&text).expect("JSON is YAML");
+        let v: Vectors = serde_saphyr::from_str(&text).expect("JSON is YAML");
         assert_eq!(v.margin, MARGIN);
         assert!(v.cases.len() >= 8);
         for c in &v.cases {

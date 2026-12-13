@@ -1,7 +1,7 @@
 //! course.py's answers (gen_vectors.py → vectors.json), and ours: the same heading and
 //! variance to the bit, or None alike.
 
-use gps_heading_core::{degrees, heading, quaternion_z, wrap, CourseSettings};
+use gps_heading_core::{degrees, heading, quaternion_z, wrap, CourseSettings, GpsVelocity};
 use serde_json::Value;
 
 fn f(v: &Value) -> f64 {
@@ -43,11 +43,14 @@ fn every_case_the_same() {
             max_speed_gap: f(&s[1]),
             floor: f(&s[2]),
         };
+        let gps = GpsVelocity {
+            east: f(&a[0]),
+            north: f(&a[1]),
+            var_east: f(&a[2]),
+            var_north: f(&a[3]),
+        };
         let got = heading(
-            f(&a[0]),
-            f(&a[1]),
-            f(&a[2]),
-            f(&a[3]),
+            gps,
             f(&a[4]),
             f(&a[5]),
             (f(&a[6][0]), f(&a[6][1])),

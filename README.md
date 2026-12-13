@@ -132,6 +132,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `build` | compiles our ROS packages |
 | `test` | every test and the style check, on this computer only |
 | `lint` | checks our Python against ROS's style rules |
+| `rust-lint` | Clippy, Rust's linter, on every Rust program, the ROS nodes and windows too; after `build`. Half an hour the first time, then about a minute |
 | `docs` | builds the web pages and the PDFs into `docs/html/` (not in git), for reading offline; the published copy is <https://aav-2025-2026.github.io/ecolo-av/> |
 
 ### Start the virtual car: the others (this computer only)

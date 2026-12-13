@@ -111,7 +111,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 |---|---|---|
 | Kar-Tech wireless e-stop, kill switch | hardware | power: overrides everything |
 | HUD button, `pixi run estop` | `/safety/estop` = true | the mux blocks every driver; the backend stops |
-| The computer freezes | ego's 50 Hz stops | the board's timeout brakes: 100 ms in the Rust firmware (the spine, and the Rust ESP32: proven in QEMU, not yet flashed). Today's C++ ESP32 has none (team-todo.md B2) |
+| The computer freezes | ego's 50 Hz stops | the board's timeout brakes: 100 ms in the Rust firmware (the spine, and the Rust ESP32: proven in QEMU; on the car since 28 Nov, with frame version 2 or more). The 2025-26 C++ had none (team-todo.md B2) |
 | An obstacle | the stop zone (`aav_stop_zone`) | navigation's command, before the mux |
 | The person drives | any higher-priority driver | the mux picks them over navigation |
 

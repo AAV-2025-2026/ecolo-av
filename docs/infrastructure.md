@@ -118,6 +118,7 @@ Every one, with what it does: README's [Every command](../README.md#every-comman
 |---|---|---|
 | `test.sh` | the tests that don't need ROS: Python logic, Rust spine, the Topics page | inside `pixi run test` |
 | `lint.sh` | `ament_flake8` and `ament_pep257` on our Python | `pixi run lint` |
+| `rust_lint.sh` | Clippy on every Rust program, the ROS nodes, the windows and the map editor too | `pixi run rust-lint`: by hand, before a pull request that changes Rust |
 | `ros.sh` | runs a command with the workspace sourced | used by most tasks |
 | `keyboard.sh` | teleop_twist_keyboard into `/drivers/keyboard/cmd_vel` | `pixi run keyboard` |
 | `check_graph.py` | compares a running system with `docs/interfaces.yaml` | `pixi run check <profile>` |

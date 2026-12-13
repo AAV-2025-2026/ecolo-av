@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
     import numpy as np
-    import state_space_demo as ss  # noqa: E402
+    import state_space_demo as ss
     HAVE_SCIPY = True
 except ImportError:          # no numpy or scipy here: pixi run test has them
     HAVE_SCIPY = False

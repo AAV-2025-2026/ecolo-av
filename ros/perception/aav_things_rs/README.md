@@ -43,7 +43,7 @@ reader, `behaviour-core`'s TF buffer, `voxels`' point type.
 | `radar` | `clusters`: a cluster cloud's rows as speeds along rays, in odom | `things_node.py` `use_clusters` |
 | `background` | `Background`, `new_only`, `ChunkBackground` | `background.py` |
 | `tf_wait` | `Waiting`, `Step` (an enum), `decide` | `tf_wait.py` |
-| `naming` | `Namer`, `Lens`, `CameraMount`, `Axes` (an enum), `thing_box`, `iou` | `naming.py`, `aav_detector`'s `ground.py` |
+| `naming` | `Namer`, `Lens`, `CameraMount`, `Axes` (an enum), `Standing`, `thing_box`, `iou` | `naming.py`, `aav_detector`'s `ground.py` |
 | `looks` | `colour`, `caption` | `looks.py` |
 | `cloud` | named columns of a `PointCloud2`, any number type | new |
 

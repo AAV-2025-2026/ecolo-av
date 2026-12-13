@@ -149,6 +149,12 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// A pose as `Path::new` takes it: x, y (m) and yaw (rad).
+type Xyyaw = (f64, f64, f64);
+
+/// A path turned down: FollowPath's result code, and why.
+type Refusal = (u16, String);
+
 /// How a path ended, sent from the tick to the action's task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Finish {
@@ -282,11 +288,7 @@ impl Core {
 
     /// The goal's poses in odom, and whether they came in map. A map path comes by the held
     /// map -> odom while one runs (none: the newest, which is then held).
-    #[allow(clippy::type_complexity)]
-    fn path_in_odom(
-        &mut self,
-        msg: &PathMsg,
-    ) -> Result<(Vec<(f64, f64, f64)>, bool), (u16, String)> {
+    fn path_in_odom(&mut self, msg: &PathMsg) -> Result<(Vec<Xyyaw>, bool), Refusal> {
         let mut poses: Vec<Pose> = msg
             .poses
             .iter()

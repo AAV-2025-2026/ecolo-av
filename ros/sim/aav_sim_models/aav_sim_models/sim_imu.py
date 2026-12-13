@@ -7,6 +7,8 @@ Subscribes  vehicle/sim/imu            sensor_msgs/Imu: Ravensim's IMU, turn rat
                                   acceleration (only with accel_from odometry)
 Publishes   sensors/imu/data_raw  sensor_msgs/Imu, in imu_link, with covariances and no
                                   orientation, like the car's IMU (imu_node)
+            system/source         aav_interfaces/DataSource, latched: this IMU, SIM (or
+                                  STANDS), which the parts keeper waits for
 
 Parameters  gyro_stddev (0.02 rad/s), accel_stddev (0.2 m/s^2): the covariances (Ravensim
             adds the noise itself), model_file (empty, the default: those covariances, as
@@ -18,7 +20,8 @@ Parameters  gyro_stddev (0.02 rad/s), accel_stddev (0.2 m/s^2): the covariances 
             0: a real gyro's offset, for tools/heading_check.py --gyro-bias; may change
             while running), accel_from (simulator: Ravensim's own reading, the default;
             odometry: forward and sideways worked out from the odometry, imu.py, the way
-            before 18 Nov), seed (3: that way's noise, so a run repeats)
+            before 18 Nov), seed (3: that way's noise, so a run repeats), source (sim;
+            stands: on the stands model)
 
 One process of its own (relay.py), so the IMU is never late behind another sensor.
 """
@@ -56,6 +59,8 @@ class SimImu(SensorRelay):
         self.pub = self.create_publisher(Imu, 'sensors/imu/data_raw', 10)
         self.create_subscription(Odometry, 'vehicle/sim/odom', self.on_odom, 10)
         self.create_subscription(Imu, 'vehicle/sim/imu', self.on_imu, 10)
+        self.announcement = self.announce_source('/sensors/imu/data_raw',
+                                                 self.declare_source())
 
     def on_odom(self, msg):
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9

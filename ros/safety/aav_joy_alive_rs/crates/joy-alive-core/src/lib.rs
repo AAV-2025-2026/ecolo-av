@@ -344,7 +344,41 @@ mod tests {
     }
 
     #[test]
+    fn silence_reads_as_silence_from_the_moment_it_trips() {
+        let mut check = started(Settings::default());
+        let after = check.settings().silent_after;
+        assert!(check.tick(after));
+        assert!(
+            check.state(after).starts_with("SILENT - nothing"),
+            "{}",
+            check.state(after)
+        );
+    }
+
+    #[test]
+    fn the_words_and_the_refusals_say_what_they_mean() {
+        assert_eq!(Trip::Waiting.word(), "WAITING");
+        assert_eq!(Trip::Silent.word(), "SILENT");
+        assert_eq!(Trip::Frozen.word(), "FROZEN");
+        assert_eq!(
+            SettingsError::NotANumber("frozen_after").to_string(),
+            "frozen_after must be a number >= 0"
+        );
+        assert!(SettingsError::SilentZero
+            .to_string()
+            .contains("silence must stop the car"));
+        let settings = Settings {
+            frozen_after: 7.5,
+            ..Settings::default()
+        };
+        let check = JoyAlive::new(settings.clone()).expect("settings");
+        assert_eq!(check.settings(), &settings);
+    }
+
+    #[test]
     fn g_is_pythons() {
+        assert_eq!(g(f64::INFINITY), "inf");
+        assert_eq!(g(f64::NEG_INFINITY), "-inf");
         assert_eq!(g(2.0), "2");
         assert_eq!(g(0.5), "0.5");
         assert_eq!(g(0.1234567), "0.123457");

@@ -660,9 +660,7 @@ async fn main(spawner: Spawner) -> ! {
     let mut ticks: u32 = 0;
     let mut timing = TickTiming::new(TICK.as_micros() as u32);
     let mut last: Option<Summary> = None;
-    // For the C++-style lines: the faults and the Jrks' errors last logged.
-    let mut last_faults: u16 = 0;
-    let mut last_jrk_errors = (Some(ErrorFlags(0)), Some(ErrorFlags(0)));
+    let mut cpp = CppLines::new(config.max_steering_angle);
     #[cfg(feature = "qemu")]
     let mut last_devices = DeviceTargets::default();
     loop {
@@ -698,16 +696,13 @@ async fn main(spawner: Spawner) -> ! {
             link_line(text, now, &spine.link().stats());
         }
         if TEXT_LOG {
-            cpp_lines(
+            cpp.write(
                 text,
                 now,
                 ticks,
                 &out,
                 &found,
-                config.max_steering_angle,
                 spine.actuators().jrk_errors(),
-                &mut last_faults,
-                &mut last_jrk_errors,
             );
         }
         if TEXT_LOG && ticks % TIMING_EVERY_TICKS == TIMING_AT_TICK {
@@ -868,46 +863,63 @@ fn boot_pin_lines(pins: &pins::Pins) {
     );
 }
 
-/// The C++'s running lines (spine_board::cpp_log): its `STATUS:` line every 200 ms; a
-/// `FAULT` line when the faults change; a `JRK ... ERR` line when a Jrk's errors change.
-#[allow(clippy::too_many_arguments)]
-fn cpp_lines(
-    text: &mut TextLog,
-    now: u32,
-    ticks: u32,
-    out: &Outputs,
-    found: &DeviceCheck,
+/// The C++'s running lines (spine_board::cpp_log), and what they last said.
+struct CppLines {
     max_steering_angle: f32,
+    /// The faults last logged.
+    faults: u16,
+    /// The steering and brake Jrks' errors last logged.
     jrk_errors: (Option<ErrorFlags>, Option<ErrorFlags>),
-    last_faults: &mut u16,
-    last_jrk_errors: &mut (Option<ErrorFlags>, Option<ErrorFlags>),
-) {
-    use spine_board::cpp_log::{CppStatus, FaultChange, Jrk, JrkErrorLine};
-    if ticks % STATUS_EVERY_TICKS == CPP_STATUS_AT_TICK {
-        let line = CppStatus::new(out, &Calibration::TODAY.throttle, max_steering_angle, found);
-        text.line(format_args!("{line}"));
+}
+
+impl CppLines {
+    fn new(max_steering_angle: f32) -> Self {
+        Self {
+            max_steering_angle,
+            faults: 0,
+            jrk_errors: (Some(ErrorFlags(0)), Some(ErrorFlags(0))),
+        }
     }
-    if out.faults != *last_faults {
-        let line = FaultChange {
-            now_ms: now,
-            was: *last_faults,
-            now: out.faults,
-        };
-        text.line(format_args!("{line}"));
-        *last_faults = out.faults;
-    }
-    for (jrk, flags, last) in [
-        (Jrk::Steering, jrk_errors.0, &mut last_jrk_errors.0),
-        (Jrk::Brake, jrk_errors.1, &mut last_jrk_errors.1),
-    ] {
-        if flags != *last {
-            let line = JrkErrorLine {
-                jrk,
+
+    /// Its `STATUS:` line every 200 ms; a `FAULT` line when the faults change; a
+    /// `JRK ... ERR` line when a Jrk's errors change.
+    fn write(
+        &mut self,
+        text: &mut TextLog,
+        now: u32,
+        ticks: u32,
+        out: &Outputs,
+        found: &DeviceCheck,
+        jrk_errors: (Option<ErrorFlags>, Option<ErrorFlags>),
+    ) {
+        use spine_board::cpp_log::{CppStatus, FaultChange, Jrk, JrkErrorLine};
+        if ticks % STATUS_EVERY_TICKS == CPP_STATUS_AT_TICK {
+            let throttle = &Calibration::TODAY.throttle;
+            let line = CppStatus::new(out, throttle, self.max_steering_angle, found);
+            text.line(format_args!("{line}"));
+        }
+        if out.faults != self.faults {
+            let line = FaultChange {
                 now_ms: now,
-                flags,
+                was: self.faults,
+                now: out.faults,
             };
             text.line(format_args!("{line}"));
-            *last = flags;
+            self.faults = out.faults;
+        }
+        for (jrk, flags, last) in [
+            (Jrk::Steering, jrk_errors.0, &mut self.jrk_errors.0),
+            (Jrk::Brake, jrk_errors.1, &mut self.jrk_errors.1),
+        ] {
+            if flags != *last {
+                let line = JrkErrorLine {
+                    jrk,
+                    now_ms: now,
+                    flags,
+                };
+                text.line(format_args!("{line}"));
+                *last = flags;
+            }
         }
     }
 }

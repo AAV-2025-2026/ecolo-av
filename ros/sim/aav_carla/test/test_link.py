@@ -162,9 +162,7 @@ def test_asynchronous_waits_for_the_servers_step():
 
 
 def test_no_client_says_how_to_get_one():
-    try:
-        import carla  # noqa: F401
-    except ImportError:
+    if importlib.util.find_spec('carla') is None:
         with pytest.raises(RuntimeError, match='docs/carla.md'):
             load_carla()
     else:

@@ -50,7 +50,7 @@ use debug_core::{
 };
 use hud_core::{
     ahead::{StopMark, Summary},
-    origin::{Announcement, Entry, Origin},
+    origin::{Announcement, Entry, Origin, ANNOUNCEMENT_DEPTH},
     picture::Picture,
     things::Thing,
     units::{Fraction, MetresPerSecond, Radians},
@@ -106,7 +106,10 @@ const PLOT_GAP: Duration = Duration::from_millis(50);
 /// Every topic's name (`config/dev_window.yaml`): the developer window's writes too
 /// (`goal`, `estop`, `cancel_goal`, `screen_alive`), which only it makes.
 #[derive(Debug, Deserialize)]
-#[allow(missing_docs)]
+#[expect(
+    missing_docs,
+    reason = "each field is the topic of the same name in dev_window.yaml"
+)]
 pub struct Topics {
     pub cubes: String,
     pub road: String,
@@ -169,7 +172,7 @@ impl Topics {
     ///
     /// The file doesn't read (a test checks it does).
     pub fn builtin() -> Result<Self, String> {
-        serde_yaml_ng::from_str(include_str!("../../../config/dev_window.yaml"))
+        serde_saphyr::from_str(include_str!("../../../config/dev_window.yaml"))
             .map_err(|e| format!("config/dev_window.yaml: {e}"))
     }
 }
@@ -214,6 +217,8 @@ enum Class {
     Busy,
     /// `/tf_static`: latched, one from each sender.
     Static,
+    /// `/system/source`: latched, one from each announcer.
+    Announcements,
 }
 
 impl Rules {
@@ -226,8 +231,19 @@ impl Rules {
             (Self::Own, Class::Reliable) => base.reliable(),
             (Self::Own, Class::Busy) => base.reliable().keep_last(100),
             (Self::Own, Class::Static) => base.reliable().transient_local().keep_last(100),
-            (Self::WatchOnly { reliable_latched }, Class::Latched | Class::Static) => {
-                let depth = if class == Class::Static { 100 } else { 1 };
+            (Self::Own, Class::Announcements) => base
+                .reliable()
+                .transient_local()
+                .keep_last(ANNOUNCEMENT_DEPTH),
+            (
+                Self::WatchOnly { reliable_latched },
+                Class::Latched | Class::Static | Class::Announcements,
+            ) => {
+                let depth = match class {
+                    Class::Static => 100,
+                    Class::Announcements => ANNOUNCEMENT_DEPTH,
+                    _ => 1,
+                };
                 let latched = base.transient_local().keep_last(depth);
                 if reliable_latched {
                     latched.reliable()
@@ -245,7 +261,7 @@ impl Rules {
 pub type Sink = Arc<dyn Fn(Update) + Send + Sync>;
 
 /// The subscriptions made; dropped, they go.
-pub struct Kept(#[allow(dead_code)] Vec<Box<dyn Any + Send + Sync>>);
+pub struct Kept(Vec<Box<dyn Any + Send + Sync>>);
 
 impl Kept {
     /// How many subscriptions are held.
@@ -492,7 +508,7 @@ fn try_place(
 /// # Errors
 ///
 /// rclrs refused a subscription.
-#[allow(clippy::too_many_lines)]
+#[expect(clippy::too_many_lines)]
 pub fn subscribe(
     node: &Node,
     topics: &Topics,
@@ -742,7 +758,7 @@ pub fn subscribe(
     )?));
     let s = Arc::clone(sink);
     kept.push(Box::new(node.create_subscription(
-        topics.source.as_str().qos(q(Class::Latched)),
+        topics.source.as_str().qos(q(Class::Announcements)),
         move |m: DataSource| s(Update::Origin(announcement(&m))),
     )?));
     let s = Arc::clone(sink);
@@ -1070,6 +1086,7 @@ mod tests {
             Class::Reliable,
             Class::Busy,
             Class::Static,
+            Class::Announcements,
         ];
         let real = Rules::WatchOnly {
             reliable_latched: false,
@@ -1081,12 +1098,40 @@ mod tests {
             reliable_latched: true,
         };
         for class in classes {
-            let wanted = if matches!(class, Class::Latched | Class::Static) {
+            let wanted = if matches!(class, Class::Latched | Class::Static | Class::Announcements) {
                 Reliable
             } else {
                 BestEffort
             };
             assert_eq!(virtual_car.qos(class).reliability, wanted, "{class:?}");
         }
+    }
+
+    /// Every announcer's latched `/system/source` message is kept, own or watch-only: a
+    /// late joiner is handed them all at once.
+    #[test]
+    fn announcements_keep_one_from_every_announcer() {
+        use rclrs::{QoSDurabilityPolicy::TransientLocal, QoSHistoryPolicy::KeepLast};
+        for rules in [
+            Rules::Own,
+            Rules::WatchOnly {
+                reliable_latched: false,
+            },
+            Rules::WatchOnly {
+                reliable_latched: true,
+            },
+        ] {
+            let qos = rules.qos(Class::Announcements);
+            assert_eq!(qos.durability, TransientLocal, "{rules:?}");
+            assert!(
+                matches!(qos.history, KeepLast { depth } if depth >= 18),
+                "{rules:?}: {:?}",
+                qos.history
+            );
+        }
+        assert_eq!(
+            Rules::Own.qos(Class::Announcements).reliability,
+            rclrs::QoSReliabilityPolicy::Reliable
+        );
     }
 }

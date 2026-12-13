@@ -82,7 +82,7 @@ pub struct ListedCar {
 /// `/api/cars`'s answer, read; nothing for anything else.
 #[must_use]
 pub fn read_cars(bytes: &[u8]) -> Vec<ListedCar> {
-    serde_yaml_ng::from_slice(bytes).unwrap_or_default()
+    serde_saphyr::from_slice(bytes).unwrap_or_default()
 }
 
 /// The layers the views draw (the others a map has are never asked for here).
@@ -296,7 +296,7 @@ impl ChunkGrid {
     ///
     /// The YAML doesn't read, or the size isn't above 0.
     pub fn from_yaml(text: &str) -> Result<Self, String> {
-        let grid: Self = serde_yaml_ng::from_str(text).map_err(|e| e.to_string())?;
+        let grid: Self = serde_saphyr::from_str(text).map_err(|e| e.to_string())?;
         if grid.size > 0.0 && grid.size.is_finite() {
             Ok(grid)
         } else {
@@ -651,7 +651,7 @@ impl ViewModel {
     /// `aav_web`), and they load `/views/assets/` as before.
     fn maps_listed(&mut self, bytes: Option<Vec<u8>>) {
         let listed: Vec<ListedMap> = bytes
-            .and_then(|b| serde_yaml_ng::from_slice(&b).ok())
+            .and_then(|b| serde_saphyr::from_slice(&b).ok())
             .unwrap_or_default();
         let told = self.told_maps.take();
         let pick = told

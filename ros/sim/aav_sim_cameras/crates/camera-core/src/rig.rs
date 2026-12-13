@@ -109,7 +109,7 @@ pub struct Rig {
 #[derive(Debug)]
 pub enum RigError {
     /// A file isn't the YAML expected: its name and the reader's error.
-    Yaml(String, serde_yaml_ng::Error),
+    Yaml(String, Box<serde_saphyr::Error>),
     /// A camera's mount names a frame vehicle.yaml doesn't have.
     NoMount {
         /// The camera.
@@ -205,10 +205,10 @@ impl Rig {
     ///
     /// [`RigError`] if a file isn't the YAML expected, or a camera's mount, lens or rate can't work.
     pub fn from_yaml(cameras: &str, vehicle: &str) -> Result<Self, RigError> {
-        let file: CamerasFile = serde_yaml_ng::from_str(cameras)
-            .map_err(|e| RigError::Yaml("cameras.yaml".into(), e))?;
-        let vehicle: VehicleFile = serde_yaml_ng::from_str(vehicle)
-            .map_err(|e| RigError::Yaml("vehicle.yaml".into(), e))?;
+        let file: CamerasFile = serde_saphyr::from_str(cameras)
+            .map_err(|e| RigError::Yaml("cameras.yaml".into(), Box::new(e)))?;
+        let vehicle: VehicleFile = serde_saphyr::from_str(vehicle)
+            .map_err(|e| RigError::Yaml("vehicle.yaml".into(), Box::new(e)))?;
         let cameras = file
             .cameras
             .into_iter()

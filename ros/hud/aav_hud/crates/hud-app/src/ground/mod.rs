@@ -44,19 +44,17 @@ pub fn data_file(option: Option<&Path>, configured: &str) -> PathBuf {
 /// From here on, drawing is in map metres, x east and y north: for shapes whose triangles
 /// may wind either way.
 pub fn on_the_ground(d: &mut impl RaylibDraw, view: &View, vp: &Viewport) {
-    let _ = &d;
-    multiply(view.axes(vp), 1.0);
+    multiply(d, view.axes(vp), 1.0);
 }
 
 /// The same with y south, as a page: for raylib's own shapes and pictures, which must
 /// not be mirrored.
 pub fn on_the_page(d: &mut impl RaylibDraw, view: &View, vp: &Viewport) {
-    let _ = &d;
-    multiply(view.axes(vp), -1.0);
+    multiply(d, view.axes(vp), -1.0);
 }
 
 /// Puts a view's axes on raylib's matrix stack. Between a push and its pop.
-fn multiply([east, north, _, zero]: [ScreenPoint; 4], up: f64) {
+fn multiply(d: &mut impl RaylibDraw, [east, north, _, zero]: [ScreenPoint; 4], up: f64) {
     let (e, n, z) = (
         [east.x as f32, east.y as f32],
         [(north.x * up) as f32, (north.y * up) as f32],
@@ -68,9 +66,7 @@ fn multiply([east, north, _, zero]: [ScreenPoint; 4], up: f64) {
         0.0, 0.0, 1.0, 0.0, // z
         z[0], z[1], 0.0, 1.0, // the move
     ];
-    // SAFETY: rlgl reads 16 floats from the pointer, which an array of 16 has; on the
-    // main thread, inside a frame (the callers hold the drawing handle).
-    unsafe { raylib::ffi::rlMultMatrixf(by_columns.as_ptr()) };
+    rl_state::multiply(d, &by_columns);
 }
 
 /// The illustrated map's ground: grass, a little deeper towards the corners.

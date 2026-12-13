@@ -140,8 +140,8 @@ fn footprint(path: &str) -> Result<Vec<(f64, f64)>> {
         PathBuf::from(path)
     };
     let text = std::fs::read_to_string(&path).with_context(|| path.display().to_string())?;
-    let yaml: serde_yaml_ng::Value =
-        serde_yaml_ng::from_str(&text).with_context(|| path.display().to_string())?;
+    let yaml: serde_json::Value =
+        serde_saphyr::from_str(&text).with_context(|| path.display().to_string())?;
     let body = &yaml["vehicle"]["body"];
     let number = |key: &str| {
         body[key]

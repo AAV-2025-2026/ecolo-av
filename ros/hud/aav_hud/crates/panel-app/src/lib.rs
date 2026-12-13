@@ -30,7 +30,7 @@ use std::time::Instant;
 use anyhow::{Context as _, Result};
 use panel_core::config::PanelConfig;
 
-pub use page::{HardwarePage, Host, Input, Panel, Step};
+pub use page::{HardwarePage, Host, Input, PageSetup, Panel, Step};
 
 use panel_feed::esp32::Esp32Reader;
 

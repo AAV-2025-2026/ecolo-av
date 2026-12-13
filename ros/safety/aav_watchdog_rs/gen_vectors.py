@@ -378,11 +378,16 @@ def picture_digests():
     return out
 
 
-def main():
+def build():
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
     vectors = {'runs': [run(seed, variant) for seed, variant in
                         ((1, 0), (2, 1), (3, 2), (4, 0))],
                'pictures': picture_digests()}
-    OUT.write_text(json.dumps(enc(vectors), separators=(',', ':'), allow_nan=False) + '\n')
+    return enc(vectors)
+
+
+def main():
+    OUT.write_text(json.dumps(build(), separators=(',', ':'), allow_nan=False) + '\n')
     print(f'wrote {OUT.relative_to(ROS.parent)} ({OUT.stat().st_size // 1024} kB)')
 
 

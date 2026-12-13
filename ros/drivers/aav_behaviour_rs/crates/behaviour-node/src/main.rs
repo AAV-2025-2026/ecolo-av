@@ -88,7 +88,7 @@ use behaviour_core::machine::{
 };
 use behaviour_core::paths::{
     active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, path_left, Car,
-    Crossing, MovingFor, Nearby, Point, Seen, Whose, MOVING, REACH,
+    Crossing, Lane, MovingFor, Nearby, Point, Seen, Whose, MOVING, REACH,
 };
 use behaviour_core::people::{self, Braking, Person, Reach, SafeSpeed, Seconds, Speed, Who};
 use behaviour_core::py_min;
@@ -722,9 +722,11 @@ impl BehaviourNode {
         self.moving = moving_ahead(
             &sure,
             car,
-            self.p.front,
-            self.p.half_width,
-            REACH,
+            Lane {
+                front: self.p.front,
+                half_width: self.p.half_width,
+                reach: REACH,
+            },
             MOVING,
             speed,
             Some(Crossing::default()),

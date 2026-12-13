@@ -396,7 +396,7 @@ fn prediction_miss(truth: LagModel) -> (f64, f64) {
 /// Every case, printed: `cargo test --release -p mppi-lag --test closed_loop explore --
 /// --ignored --nocapture` (CORR=0.0 for Nav2's white noise).
 #[test]
-#[ignore]
+#[ignore = "prints a table of every case, checks nothing: run it by hand (above)"]
 fn explore() {
     for (name, truth) in [
         ("vehicle.yaml", LagModel::default()),

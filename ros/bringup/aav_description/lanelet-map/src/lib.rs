@@ -658,7 +658,7 @@ impl LaneletMap {
     /// lane ends and the next begins), the smaller id.
     #[must_use]
     pub fn nearest(&self, x: f64, y: f64) -> Option<Id> {
-        let mut near = self.index.nearest_neighbor_iter_with_distance_2(&[x, y]);
+        let mut near = self.index.nearest_neighbor_iter_with_distance_2([x, y]);
         let (first, best) = near.next()?;
         let tied = near.take_while(|&(_, d)| d <= best).map(|(s, _)| s.lanelet);
         tied.chain([first.lanelet]).min()

@@ -178,7 +178,7 @@ fn main() -> Result<(), String> {
     let map = LaneletMap::from_osm(&read(osm)?, Origin::default()).map_err(|e| e.to_string())?;
     let lanelets = LaneRouter::from_lanelets(map, LaneSettings::default());
     let yaml: serde_json::Value =
-        serde_yaml_ng::from_str(&read(lanes)?).map_err(|e| e.to_string())?;
+        serde_saphyr::from_str(&read(lanes)?).map_err(|e| e.to_string())?;
     let roads = LaneRouter::new(roads_from_json(&yaml)?, LaneSettings::default());
     let grid = scenes::campus_area((-60.0, -420.0), (260.0, 60.0))?;
     let planner = scenes::planner(true);

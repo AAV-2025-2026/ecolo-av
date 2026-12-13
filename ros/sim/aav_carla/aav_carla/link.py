@@ -21,7 +21,7 @@ from aav_carla import control, frames, georef
 def load_carla():
     """Import CARLA's Python client, or say plainly how to get it."""
     try:
-        import carla  # noqa: F401 (only here: the package builds and tests without it)
+        import carla  # only here: the package builds and tests without it
     except ImportError as e:
         raise RuntimeError(
             "no CARLA Python client here (import carla failed). Install the server's own: "

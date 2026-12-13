@@ -367,13 +367,17 @@ def looks():
     return {'cases': cases, 'grids': grids, 'describes': describes}
 
 
+def build():
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
+    return {'ego_runs': ego_runs(), 'slow_rates': slow_rates(),
+            'may_shifts': may_shifts(), 'bodies': bodies(),
+            'stop_curves': stop_curves(), 'roads': roads(), 'stop_points': stop_points(),
+            'traces': traces(), 'look_ahead': looks(),
+            'cfgs': {k: asdict(v) for k, v in CFGS.items()}}
+
+
 def main():
-    vectors = {'ego_runs': ego_runs(), 'slow_rates': slow_rates(),
-               'may_shifts': may_shifts(), 'bodies': bodies(),
-               'stop_curves': stop_curves(), 'roads': roads(), 'stop_points': stop_points(),
-               'traces': traces(), 'look_ahead': looks(),
-               'cfgs': {k: asdict(v) for k, v in CFGS.items()}}
-    OUT.write_text(json.dumps(vectors, separators=(',', ':'), allow_nan=False) + '\n')
+    OUT.write_text(json.dumps(build(), separators=(',', ':'), allow_nan=False) + '\n')
     print(f'wrote {OUT.relative_to(ROS.parent)} ({OUT.stat().st_size // 1024} kB)')
 
 

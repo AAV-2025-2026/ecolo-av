@@ -351,7 +351,7 @@ impl CampusMap {
         };
         let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
         match what {
-            For::Streets => match serde_yaml_ng::from_slice::<Option<Listed>>(&bytes) {
+            For::Streets => match serde_saphyr::from_slice::<Option<Listed>>(&bytes) {
                 Ok(Some(listed)) => self.state = State::Opening(listed),
                 // An older aav_web, or its answer for a computer without the file.
                 Ok(None) | Err(_) => self.no_street_map(),

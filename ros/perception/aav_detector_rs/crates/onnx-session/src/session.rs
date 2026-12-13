@@ -166,7 +166,7 @@ fn dispatch(provider: Provider, cache: &Path) -> Result<ort::ep::ExecutionProvid
                 .build()
                 .error_on_failure())
         }
-        #[allow(unreachable_patterns)]
+        #[allow(unreachable_patterns)] // only with every provider built in
         other => Err(Error::Provider(format!(
             "{other}: this build lacks it (cargo feature {other})"
         ))),

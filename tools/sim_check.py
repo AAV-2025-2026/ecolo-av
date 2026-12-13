@@ -1039,7 +1039,7 @@ def check_stop_sign(probe):
             cv2.imwrite('/tmp/aav-sim-stop-sign.png',
                         CvBridge().imgmsg_to_cv2(probe.stop_picture, 'bgr8'))
             print('The camera as the lock went on: /tmp/aav-sim-stop-sign.png', flush=True)
-        except Exception as e:  # noqa: B902 - the picture is a bonus
+        except Exception as e:  # the picture is a bonus
             print(f'could not save the picture: {e}', flush=True)
 
 
@@ -2774,7 +2774,7 @@ def check_stop_point(probe):
             g1 = stop_points.at(glob, end.t + 1.0)
             if g1 is not None:
                 localized = stop_points.along(o, g1)
-        except Exception as e:  # noqa: B902 - no TF: no localization's number
+        except Exception as e:  # no TF: no localization's number
             print(f'no TF at the stamp of the stop point: {e}', flush=True)
         stop = stop_points.Stop(speed=origin.v, predicted=predicted,
                                 truth=stop_points.along(origin, end), localized=localized,

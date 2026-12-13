@@ -13,7 +13,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde_yaml_ng::{Mapping, Value};
+use serde_json::{Map, Value};
 
 use crate::geom::{Align, Point};
 use crate::labels::{Label, LabelsFile};
@@ -255,11 +255,11 @@ pub struct MapFolder {
     /// NDT's points.
     pub points: Vec<Point3>,
     /// `ndt.yaml`, whole (empty if there is none).
-    pub ndt_yaml: Mapping,
+    pub ndt_yaml: Map<String, Value>,
     /// The 2D map.
     pub grid: Grid2d,
     /// `map2d.yaml`, whole: its thresholds and `placed` are kept on save.
-    pub grid_yaml: Mapping,
+    pub grid_yaml: Map<String, Value>,
     /// The drive's path (`poses.tum`), if there is one.
     pub path: Vec<TumPose>,
     /// Labels from an earlier edit (`labels.yaml`).
@@ -300,7 +300,7 @@ impl MapFolder {
         let labels_path = dir.join("labels.yaml");
         let labels = match fs::read_to_string(&labels_path) {
             Ok(text) => {
-                serde_yaml_ng::from_str::<LabelsFile>(&text)
+                serde_saphyr::from_str::<LabelsFile>(&text)
                     .map_err(|e| LoadError::Bad(labels_path, e.to_string()))?
                     .labels
             }
@@ -326,7 +326,7 @@ impl MapFolder {
         [&self.ndt_yaml, &self.grid_yaml]
             .into_iter()
             .find_map(|yaml| {
-                let datum = yaml.get("placed")?.get("datum")?.as_sequence()?;
+                let datum = yaml.get("placed")?.get("datum")?.as_array()?;
                 let lat = datum.first()?.as_f64()?;
                 let lon = datum.get(1)?.as_f64()?;
                 Some([lat, lon])
@@ -344,9 +344,9 @@ impl MapFolder {
     }
 }
 
-fn read_yaml(path: &Path) -> Result<Option<Mapping>, LoadError> {
+fn read_yaml(path: &Path) -> Result<Option<Map<String, Value>>, LoadError> {
     match fs::read_to_string(path) {
-        Ok(text) => serde_yaml_ng::from_str::<Mapping>(&text)
+        Ok(text) => serde_saphyr::from_str::<Map<String, Value>>(&text)
             .map(Some)
             .map_err(|e| LoadError::Bad(path.to_path_buf(), e.to_string())),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),

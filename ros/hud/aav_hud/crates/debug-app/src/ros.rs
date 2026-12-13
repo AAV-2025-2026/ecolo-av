@@ -610,7 +610,8 @@ fn spin(
         .reliable()
         .transient_local()
         .keep_last(1);
-    let _source = node.create_subscription(topic(Topic::Source).as_str().qos(latched), {
+    let source_qos = latched.keep_last(hud_core::origin::ANNOUNCEMENT_DEPTH);
+    let _source = node.create_subscription(topic(Topic::Source).as_str().qos(source_qos), {
         let tx = tx.clone();
         move |m: DataSource| send(&tx, Update::Origin(announcement(&m)))
     })?;
@@ -1009,7 +1010,7 @@ mod tests {
     /// `pixi run demo --debug` without a screen: start the sim headless on a domain, then
     /// `cargo test --release -p debug-app -- --ignored --nocapture live_sim` on it.
     #[test]
-    #[ignore]
+    #[ignore = "needs a running simulator on this ROS domain"]
     fn live_sim() -> Result<()> {
         use crate::source::DataSource;
         use debug_core::state::DebugState;

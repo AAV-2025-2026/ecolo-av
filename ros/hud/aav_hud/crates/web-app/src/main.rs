@@ -280,16 +280,14 @@ fn main() -> Result<()> {
     let other_contract = contract.clone();
     let (inputs_tx, inputs) = mpsc::channel();
     let (swaps_tx, swaps) = mpsc::channel();
-    let feed = feed::start(
-        args,
-        &opts,
-        contract,
-        Arc::clone(&latest),
-        Arc::clone(&stop),
+    let links = FeedLinks {
+        latest: Arc::clone(&latest),
+        stop: Arc::clone(&stop),
         inputs,
         swaps,
-        Arc::clone(&cars),
-    )?;
+        cars: Arc::clone(&cars),
+    };
+    let feed = feed::start(args, &opts, contract, links)?;
     let addr: SocketAddr = format!("{}:{}", opts.bind, opts.port)
         .parse()
         .context("--bind and --port")?;
@@ -393,6 +391,21 @@ type Others = std::collections::BTreeMap<u8, OtherCar>;
 
 /// The car picker, shared.
 type SharedCars = Arc<Mutex<cars::Cars>>;
+
+/// What the feed's thread shares with the server: the snapshot it writes, the stop, what
+/// the page sends (the Drive tab's presses, the Parts tab's swaps) and the car picker.
+struct FeedLinks {
+    /// The latest snapshot, as JSON: the feed writes it, the server reads it.
+    latest: Latest,
+    /// Set when everything stops: Ctrl-C, or the feed's node failed.
+    stop: Arc<AtomicBool>,
+    /// The Drive tab's presses, with when each came.
+    inputs: mpsc::Receiver<(drive::Input, Instant)>,
+    /// The Parts tab's swaps: (slot, part).
+    swaps: mpsc::Receiver<(String, String)>,
+    /// The car picker.
+    cars: SharedCars,
+}
 
 /// `--views`: the folders to serve, and the door to the frames.
 #[derive(Clone)]
@@ -1468,10 +1481,7 @@ mod feed {
     //! panel's state every 5 ms, then a snapshot five times a second.
 
     use std::{
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            Arc,
-        },
+        sync::{atomic::Ordering, Arc},
         thread::{self, JoinHandle},
         time::{Duration, Instant},
     };
@@ -1495,7 +1505,7 @@ mod feed {
         parts::{PartsTab, PartsView},
         parts_ros,
         snapshot::{self, PageCar, Ros},
-        Latest, Options,
+        FeedLinks, Latest, Options,
     };
 
     /// How often the news is taken: an update's time is when it was taken, so this is the
@@ -1570,17 +1580,20 @@ mod feed {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Starts the feed's thread, joined to the server by `links`.
     pub fn start(
         args: Vec<String>,
         opts: &Options,
         contract: Contract,
-        latest: Latest,
-        stop: Arc<AtomicBool>,
-        inputs: std::sync::mpsc::Receiver<(drive::Input, Instant)>,
-        swaps: std::sync::mpsc::Receiver<(String, String)>,
-        cars: parts_ros::SharedCars,
+        links: FeedLinks,
     ) -> Result<JoinHandle<()>> {
+        let FeedLinks {
+            latest,
+            stop,
+            inputs,
+            swaps,
+            cars,
+        } = links;
         let own = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
         // The Parts tab: its own node and thread; swaps go there only once checked here.
         let parts_news: parts_ros::News = Default::default();
@@ -1704,25 +1717,17 @@ mod feed {
 
 #[cfg(not(feature = "ros"))]
 mod feed {
-    use std::{
-        sync::{atomic::AtomicBool, Arc},
-        thread::JoinHandle,
-    };
+    use std::thread::JoinHandle;
 
     use anyhow::{bail, Result};
 
-    use crate::{cars::Cars, contract::Contract, drive::Input, Latest, Options};
+    use crate::{contract::Contract, FeedLinks, Options};
 
-    #[allow(clippy::too_many_arguments)]
     pub fn start(
         _args: Vec<String>,
         _opts: &Options,
         _contract: Contract,
-        _latest: Latest,
-        _stop: Arc<AtomicBool>,
-        _inputs: std::sync::mpsc::Receiver<(Input, std::time::Instant)>,
-        _swaps: std::sync::mpsc::Receiver<(String, String)>,
-        _cars: Arc<std::sync::Mutex<Cars>>,
+        _links: FeedLinks,
     ) -> Result<JoinHandle<()>> {
         bail!("aav_web was built without ROS (--no-default-features): only its tests run")
     }

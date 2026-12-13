@@ -16,7 +16,7 @@ radar-clustering = { path = "../../../../perception/aav_radar_clusters/crates/ra
 # NDT's map file (key M): aav_ndt's own PCD reader, with its tests. Brings nalgebra.
 ndt-core = { path = "../../../../localization/aav_ndt/crates/ndt-core" }
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 thiserror = "2"
 
 [features]

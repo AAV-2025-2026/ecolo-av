@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # colcon test for `pixi run test`: several packages at once, each pytest run on a ROS
 # domain of its own; then, one at a time, the tests that need the whole computer or the
-# wall clock; then the results.
+# wall clock; then the tools' tests that need ROS; then the results.
 #
 # Until 24 Nov colcon tested one package at a time (17 min on Linux, 18 on ARM): side by
 # side on one domain, two packages' tests heard each other's nodes (25 Oct). Now
@@ -40,4 +40,14 @@ if selected aav_mppi_lag "$@"; then
   colcon test --packages-select aav_mppi_lag --event-handlers console_cohesion-
 fi
 
+# tools/test.sh runs tools/tests without ROS, so these few (they write and read bags with
+# our messages) skip there: here the workspace is built, so they run.
+tools_rc=0
+if (($# == 0)); then
+  echo "the tools' tests that need ROS"
+  tools/ros.sh --local python3 -m pytest -q -p no:cacheprovider -rs \
+    tools/tests/test_atob_score.py tools/tests/test_link_check.py || tools_rc=$?
+fi
+
 colcon test-result --verbose
+exit "$tools_rc"

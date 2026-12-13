@@ -25,7 +25,7 @@ for path in ('tools', 'ros/ego/aav_ego', 'ros/bringup/aav_description',
 try:
     import numpy as np
     from scipy import signal
-    import state_space_demo as ss  # noqa: E402
+    import state_space_demo as ss
     HAVE_SCIPY = True
 except ImportError:          # no numpy or scipy here: pixi run test has them
     HAVE_SCIPY = False

@@ -100,8 +100,8 @@ impl Manifest {
     pub fn read(dir: &Path) -> Result<Self, TileError> {
         let path = dir.join(FILE);
         let text = fs::read_to_string(&path).map_err(|e| TileError::Io(path.clone(), e))?;
-        let bad = |e: serde_yaml_ng::Error| TileError::Bad(path.clone(), e.to_string());
-        let version = serde_yaml_ng::from_str::<Version>(&text)
+        let bad = |e: serde_saphyr::Error| TileError::Bad(path.clone(), e.to_string());
+        let version = serde_saphyr::from_str::<Version>(&text)
             .map_err(bad)?
             .version
             .unwrap_or(1);
@@ -111,7 +111,7 @@ impl Manifest {
                 format!("version {version}: this reads {} and older", Self::VERSION),
             ));
         }
-        let raw: Raw = serde_yaml_ng::from_str(&text).map_err(bad)?;
+        let raw: Raw = serde_saphyr::from_str(&text).map_err(bad)?;
         let grid = Grid::new(Point::new(raw.origin[0], raw.origin[1]), raw.size)
             .map_err(|e| TileError::Bad(path, e.to_string()))?;
         let mut skipped = Vec::new();
@@ -165,7 +165,7 @@ impl Manifest {
             datum: self.datum,
             road_graph: self.road_graph.clone(),
         };
-        let body = serde_yaml_ng::to_string(&raw)
+        let body = serde_saphyr::to_string(&raw)
             .map_err(|e| TileError::Bad(dir.join(FILE), e.to_string()))?;
         let text = format!(
             "# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j\n\

@@ -15,7 +15,6 @@ steering, braking and acceleration ... have the algorithms know about lag".
 | Rust twin | `ros/bringup/aav_description/car-model/` (crate `car-model`) |
 | Shared test vectors | `car-model/vectors.json`, written by `car-model/gen_vectors.py` |
 | Numbers | `vehicle.yaml`: `actuators:`, `wheelbase`, `max_steering_angle` |
-| Old import path | `aav_sim_models.actuator_model` still works: the same objects |
 
 Why `aav_description`: it already holds `vehicle.yaml` and `vehicle.py`, and ego and
 the simulator both depend on it. The model is part of "what the car is".

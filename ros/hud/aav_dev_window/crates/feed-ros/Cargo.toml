@@ -15,7 +15,7 @@ nav-core = { path = "../nav-core" }
 # The radar's clouds read by field name (the cluster number too).
 cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"

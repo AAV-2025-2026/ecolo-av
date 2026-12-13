@@ -35,7 +35,7 @@ use anyhow::{bail, Context as _, Result};
 use car_model::ActuatorConfig;
 use car_smoother::{Car, Feedback, Nav2Limits, Reading, Settings, Smoother};
 use rclrs::*;
-use ros_env::ackermann_msgs::msg::AckermannDriveStamped;
+use ros_env::ackermann_msgs::msg::{AckermannDrive, AckermannDriveStamped};
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{Twist, TwistStamped, Vector3};
 use ros_env::nav_msgs::msg::Odometry;
@@ -246,11 +246,15 @@ impl Core {
         }
         if let Some(p) = &self.car_publisher {
             // The twin: the same stamp and speed, so ego can pair them after twist_mux.
-            let mut car = AckermannDriveStamped::default();
-            car.header = header.clone();
-            car.drive.speed = out.v as f32;
-            car.drive.steering_angle = out.steer as f32;
-            car.drive.steering_angle_velocity = self.smoother.car().steering_rate as f32;
+            let car = AckermannDriveStamped {
+                header: header.clone(),
+                drive: AckermannDrive {
+                    speed: out.v as f32,
+                    steering_angle: out.steer as f32,
+                    steering_angle_velocity: self.smoother.car().steering_rate as f32,
+                    ..Default::default()
+                },
+            };
             if let Err(e) = p.publish(car) {
                 log_error!(&self.logger, "publishing car_cmd_smoothed: {e}");
             }

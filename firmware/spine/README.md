@@ -127,8 +127,8 @@ devices; commands from the Motor-Pi's UART (default) or CAN
 | `pixi run esp flash` | flashes it on the USB cable: bench only (`docs/esp32-bench.md`) |
 
 First bench boot 25 Nov 2026: the default build flashes and boots into the safe latched
-state on a bare module (USB only, no devices). Not yet flashed on the car, and not yet
-proven: the C++ stays until it drives the actuators on the bench (`docs/esp32-bench.md`).
+state on a bare module (USB only, no devices). On the car since 28 November 2026 (#52),
+replacing the C++; what it has driven there is to be written in `docs/esp32-bench.md`.
 
 ## The Pico 2 board programs: `boards/`
 

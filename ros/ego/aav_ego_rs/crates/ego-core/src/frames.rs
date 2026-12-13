@@ -188,4 +188,43 @@ mod tests {
         assert!(tree.lookup("map", "nowhere").is_none());
         assert_eq!(tree.lookup("map", "map"), Some(Transform::IDENTITY));
     }
+
+    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12)
+    }
+
+    /// A turn about all three axes, as a car on a slope with a tilted sensor has.
+    fn tilted() -> Transform {
+        let n = 30.0_f64.sqrt();
+        Transform {
+            translation: [1.0, -2.0, 0.5],
+            rotation: [1.0 / n, 2.0 / n, 3.0 / n, 4.0 / n],
+        }
+    }
+
+    #[test]
+    fn a_tilted_frame_turns_each_axis() {
+        // The columns of the rotation matrix of (1, 2, 3, 4)/sqrt(30), worked out by hand.
+        let t = tilted();
+        let by_30 = |v: [f64; 3]| v.map(|x| x / 30.0);
+        assert!(close(t.rotate([1.0, 0.0, 0.0]), by_30([4.0, 28.0, -10.0])));
+        assert!(close(t.rotate([0.0, 1.0, 0.0]), by_30([-20.0, 10.0, 20.0])));
+        assert!(close(t.rotate([0.0, 0.0, 1.0]), by_30([22.0, 4.0, 20.0])));
+    }
+
+    #[test]
+    fn a_tilted_frame_composes_and_inverts() {
+        let (a, b) = (tilted(), planar(3.0, 4.0, 0.7));
+        let b = Transform {
+            translation: [3.0, 4.0, 5.0],
+            ..b
+        };
+        let point = |t: &Transform, p| {
+            let r = t.rotate(p);
+            [0, 1, 2].map(|i| r[i] + t.translation[i])
+        };
+        let p = [0.3, -0.6, 0.9];
+        assert!(close(point(&a.then(&b), p), point(&a, point(&b, p))));
+        assert!(close(point(&a.inverse(), point(&a, p)), p));
+    }
 }

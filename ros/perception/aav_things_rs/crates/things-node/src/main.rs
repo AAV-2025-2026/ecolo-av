@@ -61,7 +61,7 @@ use things_core::{
     background::{new_only, Background, ChunkBackground},
     cloud::{read_columns, CloudView, Field},
     group, looks,
-    naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen},
+    naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing},
     radar::{clusters, RadarPoint},
     tf_wait::{Look, Step, Waiting},
     to_frame, yaw_of, GroupShape, Pose2, Track, Tracker, TrackerShape,
@@ -649,15 +649,14 @@ impl ThingsNode {
         let namer = &mut self.namer;
         self.tracker.rename(|track: &Track| {
             let (dx, dy) = (track.x[0] - car.x, track.x[1] - car.y);
-            namer.name(
-                track.id,
-                c * dx + s * dy,
-                -s * dx + c * dy,
-                track.length,
-                track.width,
-                track.height,
-                now,
-            )
+            let thing = Standing {
+                x: c * dx + s * dy,
+                y: -s * dx + c * dy,
+                length: track.length,
+                width: track.width,
+                height: track.height,
+            };
+            namer.name(track.id, &thing, now)
         });
     }
 

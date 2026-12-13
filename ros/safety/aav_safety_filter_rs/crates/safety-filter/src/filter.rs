@@ -332,7 +332,14 @@ pub fn filter(s: &Settings, last: Command, cmd: Command, inputs: &Inputs) -> Rep
         v = s.max_speed;
         r.rules.push(Rule::MaxSpeed);
     }
-    let frame = inputs.frame.filter(|f| f.offset.abs() <= s.max_offset);
+    // The edges may be unknown (NaN) and the road endless; the rest must be numbers, or every
+    // check below passes.
+    let frame = inputs.frame.filter(|f| {
+        f.offset.abs() <= s.max_offset
+            && f.twist.is_finite()
+            && f.curvature.is_finite()
+            && !f.room.is_nan()
+    });
     let Some(frame) = frame else {
         if v > 0.0 {
             r.rules.push(Rule::NoRoad);
@@ -648,6 +655,42 @@ mod tests {
         );
         assert_eq!(r.output, Command::default());
         assert_eq!(r.rules, vec![Rule::NoRoad]);
+    }
+
+    #[test]
+    fn a_place_on_the_road_that_isnt_a_number_is_no_road() {
+        let s = settings();
+        let good = Frame {
+            along: 0.0,
+            offset: 0.0,
+            twist: 0.0,
+            curvature: 0.0,
+            room: 20.0,
+            left: 1.5,
+            right: 1.5,
+        };
+        let nan = f64::NAN;
+        for frame in [
+            Frame { twist: nan, ..good },
+            Frame {
+                offset: nan,
+                ..good
+            },
+            Frame { room: nan, ..good },
+            Frame {
+                curvature: nan,
+                ..good
+            },
+        ] {
+            let r = filter(
+                &s,
+                Command::default(),
+                Command { v: 1.0, w: 0.2 },
+                &inputs(Some(frame), 0.5),
+            );
+            assert_eq!(r.output, Command::default(), "{frame:?}");
+            assert_eq!(r.rules, vec![Rule::NoRoad], "{frame:?}");
+        }
     }
 
     #[test]

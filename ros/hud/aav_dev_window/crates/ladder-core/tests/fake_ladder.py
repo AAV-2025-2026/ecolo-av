@@ -1,4 +1,5 @@
-"""A stand-in for tools/ladder.py, for ladder-core's tests: no yaml, no rules.
+"""
+A stand-in for tools/ladder.py, for ladder-core's tests: no yaml, no rules.
 
 It answers the calls the window makes, and writes each call's arguments to
 calls.log beside tools/, so a test can see exactly what the window asked for.

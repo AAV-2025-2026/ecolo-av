@@ -21,7 +21,7 @@ use lanelet_map::Origin;
 use map_chunks::{ChunkKey, Detail};
 use map_tiles::write::{write_layers, Sources};
 use map_tiles::{all_at, Layer, Object, ObjectClass, ObjectSource, Tiles};
-use serde_yaml_ng::{Mapping, Value};
+use serde_json::{Map, Value};
 
 use crate::folder::{Cell, Grid2d, LoadError, MapFolder};
 use crate::geom::Point;
@@ -84,16 +84,13 @@ impl MapFolder {
             )));
         }
         let corner = grid.corner(ChunkKey::new(i0, j0));
-        let mut placed = Mapping::new();
+        let mut placed = Map::new();
         placed.insert("method".into(), "tiles".into());
         if let Some([lat, lon]) = tiles.manifest().datum {
-            placed.insert(
-                "datum".into(),
-                Value::Sequence(vec![lat.into(), lon.into()]),
-            );
+            placed.insert("datum".into(), Value::Array(vec![lat.into(), lon.into()]));
         }
-        let mut yaml = Mapping::new();
-        yaml.insert("placed".into(), Value::Mapping(placed));
+        let mut yaml = Map::new();
+        yaml.insert("placed".into(), Value::Object(placed));
         Ok(Self {
             dir: dir.to_path_buf(),
             points,

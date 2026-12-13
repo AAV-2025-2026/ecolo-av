@@ -275,13 +275,18 @@ def link_runs():
     return {'frames': cases, 'reports': samples}
 
 
-def main():
+def build():
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
     data = {'note': 'Written by gen_vectors.py from aav_legacy; do not edit.',
             'mapping': vars(MAPPING), 'mapping_cases': mapping_cases(),
             'speed_runs': speed_runs(), 'relay_runs': relay_runs(),
             'uplink': uplink_runs(), 'link': link_runs()}
+    return enc(data)
+
+
+def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(enc(data), indent=None, separators=(',', ':')) + '\n')
+    OUT.write_text(json.dumps(build(), indent=None, separators=(',', ':')) + '\n')
     print(f'wrote {OUT}')
 
 

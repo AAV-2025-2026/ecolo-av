@@ -146,7 +146,7 @@ async def main_async(args):
         try:
             results.append(await run_model(model_id, args.json_actions, args.verbose,
                                            args.backend, args.base_url))
-        except Exception as e:  # noqa: B902 (a model that won't load: say why, go on)
+        except Exception as e:  # a model that won't load: say why, go on
             print(f'   could not run {model_id}: {type(e).__name__}: {str(e)[:300]}',
                   flush=True)
             continue

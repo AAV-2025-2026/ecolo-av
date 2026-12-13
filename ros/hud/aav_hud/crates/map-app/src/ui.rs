@@ -54,7 +54,7 @@ use hud_app::{
         car_arrow,
         card::{Card as GroundCard, Frame},
         fill_triangle, grass, on_the_page, path_line, screen,
-        streets::{self, Status as StreetStatus, StreetMap, Tile},
+        streets::{self, Naming, Status as StreetStatus, StreetMap, Tile},
         STREET_CREDIT,
     },
     paint::{self, ToColor},
@@ -197,6 +197,36 @@ struct MapTexture {
     texture: Texture2D,
     width: u32,
     height: u32,
+}
+
+/// What one frame of the map shows: the car's news, the map's view and the street map,
+/// and what the person is doing on the screen.
+#[derive(Clone, Copy)]
+pub struct MapFrame<'a> {
+    /// The car's news.
+    pub state: &'a MapState,
+    /// How the map is turned, tilted and zoomed.
+    pub view: &'a View,
+    /// The car's outline.
+    pub car: &'a CarShape,
+    /// This frame's time.
+    pub now: Instant,
+    /// Where the news comes from, for the panel.
+    pub source: &'a str,
+    /// The street map.
+    pub streets: &'a StreetMap,
+    /// The street map's tiles, from [`StreetMap::frame`].
+    pub tiles: &'a [Arc<Tile>],
+    /// The place search.
+    pub search: &'a Search,
+    /// The on-screen keyboard when it's open, and the key held down.
+    pub keyboard: Option<(&'a Keyboard, Option<KeyCap>)>,
+    /// The debug page over the map (key D), in place of the search.
+    pub debug_page: bool,
+    /// The place tapped on the map, if any.
+    pub pin: Option<&'a Pin>,
+    /// The campus's signs, placed this frame.
+    pub signs: &'a [Sign<'a>],
 }
 
 /// The window's font, its colours, the map's texture, and the frosted glass.
@@ -460,27 +490,20 @@ impl Ui {
         campus_signs::place(campus, view, vp, &signs::sizes(u), wide, &busy)
     }
 
-    /// Draws one frame. `tiles`: the street map's, from [`StreetMap::frame`].
-    /// `keyboard`: the on-screen keyboard when it's open, and the key held down.
-    /// `debug_page`: the debug page over the map (key D), in place of the search.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
-        &mut self,
-        d: &mut RaylibDrawHandle,
-        thread: &RaylibThread,
-        state: &MapState,
-        view: &View,
-        car: &CarShape,
-        now: Instant,
-        source: &str,
-        streets: &StreetMap,
-        tiles: &[Arc<Tile>],
-        search: &Search,
-        keyboard: Option<(&Keyboard, Option<KeyCap>)>,
-        debug_page: bool,
-        pin: Option<&Pin>,
-        signs: &[Sign],
-    ) {
+    /// Draws one frame: what `f` says.
+    pub fn draw(&mut self, d: &mut RaylibDrawHandle, thread: &RaylibThread, f: &MapFrame<'_>) {
+        let &MapFrame {
+            state,
+            view,
+            now,
+            source,
+            streets,
+            search,
+            keyboard,
+            debug_page,
+            pin,
+            ..
+        } = f;
         let banner = state.origins.banner();
         let layout = Layout::new(
             d.get_screen_width(),
@@ -517,12 +540,10 @@ impl Ui {
                         window,
                     };
                     let campus = streets.campus();
-                    self.campus_layers(
-                        &mut p, g, frame, state, car, now, tiles, search, pin, campus, signs,
-                    );
+                    self.campus_layers(&mut p, g, frame, f, campus);
                 }
                 _ => {
-                    self.map_layers(&mut p, state, view, &vp, car, now, streets, tiles, search);
+                    self.map_layers(&mut p, f, &vp);
                     if let Some(pin) = pin {
                         picked_marker(&mut p, screen(view, pin.target.pin(), &vp));
                     }
@@ -590,21 +611,24 @@ impl Ui {
 
     /// The illustrated map: the ground, the route on it, the buildings and trees, the
     /// route faint through them, then the names, the pins and the car on top.
-    #[allow(clippy::too_many_arguments)]
     fn campus_layers(
         &self,
         p: &mut Painter<impl RaylibDraw>,
         card: &mut GroundCard,
         frame: Frame,
-        state: &MapState,
-        car: &CarShape,
-        now: Instant,
-        tiles: &[Arc<Tile>],
-        search: &Search,
-        pin: Option<&Pin>,
+        f: &MapFrame<'_>,
         campus: &Campus,
-        signs: &[Sign],
     ) {
+        let &MapFrame {
+            state,
+            car,
+            now,
+            tiles,
+            search,
+            pin,
+            signs,
+            ..
+        } = f;
         let Frame { look, view, vp, .. } = frame;
         grass(p.d, look, vp);
         card.ground(p.d, frame, tiles);
@@ -635,17 +659,20 @@ impl Ui {
             half: s.half[0].max(s.half[1]) + 6.0 * p.u,
         }));
         let font = &self.name_font;
+        let naming = Naming {
+            tiles,
+            view,
+            vp,
+            clear: &clear,
+            route_px: way.px,
+            u: p.u,
+        };
         streets::names(
             p.d,
             (look.name, look.name_halo),
             font,
             |text, size| font.measure(text, size),
-            tiles,
-            view,
-            vp,
-            &clear,
-            way.px,
-            p.u,
+            &naming,
         );
         signs::draw(p, look, signs, campus_signs::shown(view, p.u));
         if let Some(goal) = state.goal() {
@@ -707,24 +734,20 @@ impl Ui {
 
     /// The map itself: the streets, Nav2's map, the routes, the goal, the car, the
     /// picked place. What the glass over it blurs.
-    #[allow(clippy::too_many_arguments)]
-    fn map_layers(
-        &self,
-        p: &mut Painter<impl RaylibDraw>,
-        state: &MapState,
-        view: &View,
-        vp: &Viewport,
-        car: &CarShape,
-        now: Instant,
-        streets: &StreetMap,
-        tiles: &[Arc<Tile>],
-        search: &Search,
-    ) {
+    fn map_layers(&self, p: &mut Painter<impl RaylibDraw>, f: &MapFrame<'_>, vp: &Viewport) {
+        let &MapFrame {
+            state,
+            view,
+            streets,
+            tiles,
+            search,
+            ..
+        } = f;
         let on_streets = streets.visible();
         if on_streets {
             streets::draw(p.d, &p.t.streets, tiles, view, vp, p.u);
         }
-        self.draw_map(p, state, view, vp, car, now, on_streets);
+        self.draw_map(p, f, vp, on_streets);
         if on_streets {
             // Last, so no line crosses a name; off the car and the goal.
             let font = &self.name_font;
@@ -738,17 +761,20 @@ impl Ui {
                     half: 34.0 * p.u,
                 })
                 .collect();
+            let naming = Naming {
+                tiles,
+                view,
+                vp,
+                clear: &clear,
+                route_px: 0.0,
+                u: p.u,
+            };
             streets::names(
                 p.d,
                 (p.t.streets.label, p.t.streets.label_halo),
                 font,
                 |text, size| font.measure(text, size),
-                tiles,
-                view,
-                vp,
-                &clear,
-                0.0,
-                p.u,
+                &naming,
             );
         }
         if let Some(place) = search.finder.picked() {
@@ -756,17 +782,21 @@ impl Ui {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Nav2's map, the routes, the goal and the car (`map_layers`).
     fn draw_map(
         &self,
         p: &mut Painter<impl RaylibDraw>,
-        state: &MapState,
-        view: &View,
+        f: &MapFrame<'_>,
         vp: &Viewport,
-        car: &CarShape,
-        now: Instant,
         on_streets: bool,
     ) {
+        let &MapFrame {
+            state,
+            view,
+            car,
+            now,
+            ..
+        } = f;
         let t = p.t;
         let at = |pt: Point| screen(view, pt, vp);
         self.walls(p, state, view, vp, on_streets);

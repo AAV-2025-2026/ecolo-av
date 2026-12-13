@@ -129,6 +129,15 @@ def test_a_command_drives_and_both_nodes_answer():
             '2.00', '-0.50', '0.60')
         assert ahead.message.startswith('NO PLAN - stops in ')
 
+        # Not a number, from a driver gone wrong: as silence, never full speed or full lock.
+        got['cmd'].clear()
+        spin(1.0, send=(math.nan, 0.1))
+        assert max(m.drive.speed for m in got['cmd']) <= driving.drive.speed + 1e-6
+        assert got['cmd'][-1].drive.speed == 0.0
+        got['cmd'].clear()
+        spin(0.5, send=(0.5, math.nan))
+        assert got['cmd'][-1].drive.speed == 0.0
+
         # Silence: stop at max_deceleration (2 m/s^2), the wheels held.
         got['cmd'].clear()
         spin(1.0)

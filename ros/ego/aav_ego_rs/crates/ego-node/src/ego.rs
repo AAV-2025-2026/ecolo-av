@@ -536,7 +536,6 @@ impl Ego {
 
     fn on_stamped(&mut self, msg: &TwistStamped) {
         let now = self.now();
-        self.cmd_key = Some(key_of(msg));
         let t = ns(&msg.header.stamp);
         if t != 0 && (now - t).abs() as f64 * 1e-9 > 0.5 {
             log_warn!(
@@ -545,18 +544,28 @@ impl Ego {
                  machine (or this is a replayed bag)"
             );
         }
-        self.store(&msg.twist, now);
+        self.store(&msg.twist, Some(key_of(msg)), now);
     }
 
     fn on_twist(&mut self, msg: &Twist) {
-        // No stamp: never matched to a driver, so never lag-aware.
-        self.cmd_key = None;
         let now = self.now();
-        self.store(msg, now);
+        // No stamp: never matched to a driver, so never lag-aware.
+        self.store(msg, None, now);
     }
 
-    fn store(&mut self, twist: &Twist, arrived: i64) {
-        self.cmd = Some((twist.linear.x, twist.angular.z));
+    /// Keeps a command. One that isn't a number is dropped, so the last one goes stale and
+    /// ego stops: clamping would make it full speed and full lock.
+    fn store(&mut self, twist: &Twist, key: Option<CommandKey>, arrived: i64) {
+        let (v, w) = (twist.linear.x, twist.angular.z);
+        if !(v.is_finite() && w.is_finite()) {
+            log_error!(
+                self.logger.throttle(Duration::from_secs(1)),
+                "a command that isn't a number ({v} m/s, {w} rad/s): ignored"
+            );
+            return;
+        }
+        self.cmd = Some((v, w));
+        self.cmd_key = key;
         self.cmd_time = arrived;
     }
 

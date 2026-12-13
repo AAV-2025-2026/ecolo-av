@@ -160,7 +160,7 @@ def read_page(page, key):
     """One value from the page, or None while it reloads."""
     try:
         return page.evaluate(key)
-    except Exception:  # noqa: B902 (a page in the middle of its fallback reload)
+    except Exception:  # a page in the middle of its fallback reload
         return None
 
 

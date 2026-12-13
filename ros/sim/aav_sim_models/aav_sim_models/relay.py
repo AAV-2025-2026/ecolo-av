@@ -13,12 +13,16 @@ Each node takes the parameter fault.<its sensor> (faults.py), set while it runs:
 
 import signal
 
+from aav_interfaces.msg import DataSource, SensorSource
 from aav_sim_models import faults
 from rcl_interfaces.msg import SetParametersResult
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+SOURCES = {'sim': SensorSource.SIM, 'stands': SensorSource.STANDS}
 
 
 class SensorRelay(Node):
@@ -46,6 +50,29 @@ class SensorRelay(Node):
             else:
                 self.get_logger().warning(f'FAULT ON PURPOSE: {self.sensor} {mode}')
         return SetParametersResult(successful=True)
+
+    def declare_source(self):
+        """Return the source parameter (sim, or stands) as a SensorSource kind."""
+        source = self.declare_parameter('source', 'sim').value
+        if source not in SOURCES:
+            raise ValueError(f'source:={source}: sim or stands')
+        return SOURCES[source]
+
+    def announce_source(self, topic, source):
+        """
+        Say once, latched, where this sensor's data comes from (/system/source).
+
+        The parts keeper waits for it: a part that never says so is stopped after 10 s.
+        Keep the publisher returned: the announcement goes with it.
+        """
+        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        publisher = self.create_publisher(DataSource, 'system/source', latched)
+        msg = DataSource(announcer=self.get_name())
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.sensors = [SensorSource(name=self.sensor, topic=topic, source=source)]
+        publisher.publish(msg)
+        return publisher
 
     def faulty(self, msg, nan=None, jump=None, drift=None, now=None):
         """Return msg through the fault (None: send nothing), stamped as msg."""

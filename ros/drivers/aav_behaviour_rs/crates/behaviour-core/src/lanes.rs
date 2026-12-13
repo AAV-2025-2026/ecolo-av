@@ -20,7 +20,7 @@ use std::f64::consts::PI;
 use std::fmt;
 use std::path::Path;
 
-use serde_yaml_ng::Value;
+use serde_json::Value;
 
 use crate::paths::Point;
 use crate::road::{resample, RoadError, Strip};
@@ -232,7 +232,7 @@ pub enum LanesError {
     /// The file.
     Read(std::io::Error),
     /// Its YAML.
-    Yaml(serde_yaml_ng::Error),
+    Yaml(serde_saphyr::Error),
     /// A road's field.
     Field {
         /// Which road (0 the first).
@@ -282,10 +282,10 @@ pub fn load(path: impl AsRef<Path>) -> Result<LaneMap, LanesError> {
 ///
 /// As [`load`].
 pub fn from_yaml(text: &str) -> Result<LaneMap, LanesError> {
-    let data: Value = serde_yaml_ng::from_str(text).map_err(LanesError::Yaml)?;
+    let data: Value = serde_saphyr::from_str(text).map_err(LanesError::Yaml)?;
     let mut roads = Vec::new();
     let list = match data.get("roads") {
-        Some(Value::Sequence(list)) => list.as_slice(),
+        Some(Value::Array(list)) => list.as_slice(),
         _ => &[],
     };
     for (i, r) in list.iter().enumerate() {
@@ -305,11 +305,11 @@ pub fn from_yaml(text: &str) -> Result<LaneMap, LanesError> {
         }
         let points = r
             .get("points")
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .ok_or_else(|| field("no points"))?
             .iter()
             .map(|p| {
-                let xy = p.as_sequence()?;
+                let xy = p.as_array()?;
                 Some((number(xy.first()?)?, number(xy.get(1)?)?))
             })
             .collect::<Option<Vec<Point>>>()
@@ -358,9 +358,9 @@ pub fn load_stops(path: impl AsRef<Path>) -> Result<Vec<MapStop>, LanesError> {
 ///
 /// As [`load_stops`].
 pub fn stops_from_yaml(text: &str) -> Result<Vec<MapStop>, LanesError> {
-    let data: Value = serde_yaml_ng::from_str(text).map_err(LanesError::Yaml)?;
+    let data: Value = serde_saphyr::from_str(text).map_err(LanesError::Yaml)?;
     let list = match data.get("stops") {
-        Some(Value::Sequence(list)) => list.as_slice(),
+        Some(Value::Array(list)) => list.as_slice(),
         _ => &[],
     };
     list.iter()

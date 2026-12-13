@@ -293,7 +293,7 @@ pub struct DebugConfig {
 pub enum ConfigError {
     /// The text isn't a debug_hud parameters file.
     #[error("not a debug_hud settings file (it needs debug_hud: ros__parameters: ...): {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] serde_saphyr::Error),
     /// A setting that must be positive isn't.
     #[error("{name} must be a positive number, not {value}")]
     NotPositive {
@@ -331,7 +331,7 @@ impl DebugConfig {
     ///
     /// [`ConfigError`] if the text isn't a debug_hud parameters file, or a setting can't work.
     pub fn from_yaml(text: &str) -> Result<Self, ConfigError> {
-        let file: ParamsFile = serde_yaml_ng::from_str(text)?;
+        let file: ParamsFile = serde_saphyr::from_str(text)?;
         let config = file.debug_hud.params;
         config.validate()?;
         Ok(config)

@@ -23,6 +23,8 @@ hud-core = { path = "../hud-core" }
 hud-app = { path = "../hud-app", default-features = false }
 map-core = { path = "../map-core" }
 # The same raylib as hud-app: TrueType fonts, and --screenshot.
+# The rlgl settings raylib-rs leaves unsafe, made in one place.
+rl-state = { path = "../rl-state" }
 raylib = { version = "6", features = [
   "SUPPORT_IMAGE_GENERATION",
   "SUPPORT_FILEFORMAT_TTF",

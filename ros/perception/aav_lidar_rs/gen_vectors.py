@@ -106,13 +106,11 @@ def recorded(path):
             for i, c in enumerate(clouds['clouds'])]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--recorded', help='clouds recorded in the simulator (JSON)')
-    args = parser.parse_args()
+def build(recording=None):
+    """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
     cases = made_up()
-    if args.recorded:
-        cases += recorded(args.recorded)
+    if recording:
+        cases += recorded(recording)
     elif OUT.exists():
         # The recorded clouds already in the file, their ranges worked out again.
         for c in json.loads(OUT.read_text())['cases']:
@@ -120,7 +118,16 @@ def main():
                 s = c['shape']
                 shape = ScanShape(*s[:7], body=tuple(s[7:]))
                 cases.append(case(c['name'], c['points'], c['xyz'], c['rpy'], shape))
-    OUT.write_text(json.dumps(enc({'numpy': numpy.__version__, 'cases': cases})))
+    return enc({'numpy': numpy.__version__, 'cases': cases})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('--recorded', help='clouds recorded in the simulator (JSON)')
+    args = parser.parse_args()
+    vectors = build(args.recorded)
+    cases = vectors['cases']
+    OUT.write_text(json.dumps(vectors))
     print(f'{OUT}: {len(cases)} clouds, {sum(len(c["ranges"]) for c in cases)} ranges')
 
 

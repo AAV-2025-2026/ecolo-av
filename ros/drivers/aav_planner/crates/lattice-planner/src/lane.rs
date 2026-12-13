@@ -43,7 +43,7 @@ use std::sync::Arc;
 use costmap::{Grid, Road};
 use lanelet_map::{LaneletMap, Place, Route as LaneRoute};
 
-use crate::jerk_pass::{self, JerkSettings};
+use crate::jerk_pass::{self, JerkAt, JerkSettings};
 use crate::join::{Join, SmoothJoin};
 use crate::pass::{self, PassSettings};
 use crate::steps::{self, EDGE_MARGIN};
@@ -1054,7 +1054,11 @@ impl LaneRouter {
             let room = |p: &Pose| self.room_left(p, half);
             let passed = match &self.settings.pass_jerk {
                 Some((jerk, speed)) => {
-                    jerk_pass::plan(&line, &along, radius, *speed, settings, jerk, &fits, &room)
+                    let at = JerkAt {
+                        settings: jerk,
+                        speed: *speed,
+                    };
+                    jerk_pass::plan(&line, &along, radius, settings, at, &fits, &room)
                 }
                 None => pass::plan(&line, &along, radius, settings, &fits, &room),
             };

@@ -64,6 +64,8 @@ const GLYPHS: &str = concat!(
 
 /// Where everything is in the window this frame, in its own pixels.
 struct Layout {
+    /// The window's width and height, px.
+    window: (f32, f32),
     /// Pixels per design unit.
     u: f32,
     bar: Rectangle,
@@ -87,6 +89,7 @@ impl Layout {
         };
         let bar = Rectangle::new(0.0, 0.0, w, 74.0 * u);
         Self {
+            window: (w, h),
             u,
             bar,
             ground: Rectangle::new(0.0, bar.height, w, (h - bar.height).max(1.0)),
@@ -213,8 +216,7 @@ impl CampusFace {
                 g.width.ceil() as i32,
                 g.height.ceil() as i32,
             );
-            let window = (window.0 as f32, window.1 as f32);
-            self.ground(&mut s, &layout, window, hud, map, panel.look, now);
+            self.ground(&mut s, &layout, hud, map, panel.look, now);
         }
         let mut p = Painter {
             d,
@@ -243,18 +245,16 @@ impl CampusFace {
     }
 
     /// The campus, the line on the road, what is near, the car.
-    #[allow(clippy::too_many_arguments)]
     fn ground(
         &mut self,
         d: &mut impl RaylibDraw,
         layout: &Layout,
-        window: (f32, f32),
         hud: &HudState,
         map: &MapState,
         look: Look,
         now: Instant,
     ) {
-        let (u, vp) = (layout.u, &layout.viewport());
+        let (u, vp, window) = (layout.u, &layout.viewport(), layout.window);
         grass(d, &self.look, vp);
         let (Some((view, tiles)), Some(car)) = (&self.scene, &map.car) else {
             return;
@@ -429,8 +429,15 @@ fn notes(
         p.middle(r, size, text, colours.ink);
     };
     // A STOP is the state panel's; a warning holds nothing, so it is only said here.
+    let mut y = layout.speed.y;
     if let Some(Alarm::Warn(why)) = hud.sensor_alarm(now) {
-        line(layout.speed.y, 60.0, 30.0, &why, c.reacting);
+        line(y, 60.0, 30.0, &why, c.reacting);
+        y += 68.0 * u;
+    }
+    // No camera (its model, PyTorch or decoder missing): red, so nobody thinks stop
+    // signs are seen. The car still drives: the camera is optional.
+    if let Some(why) = hud.no_camera() {
+        line(y, 60.0, 30.0, &why, c.held);
     }
     let quiet = Pill {
         fill: c.card,

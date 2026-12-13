@@ -19,6 +19,7 @@ environment, through ROS's rqt); without it, the tables only. No ROS needed.
 """
 
 import argparse
+import importlib.util
 import math
 from pathlib import Path
 import re
@@ -440,9 +441,7 @@ def main(argv=None):
     print()
     if args.no_figures:
         return 0
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError:
+    if importlib.util.find_spec('matplotlib') is None:
         print('no matplotlib here: the tables only (under pixi run, matplotlib is there)')
         return 0
     for f in figures(model, Path(args.out)):

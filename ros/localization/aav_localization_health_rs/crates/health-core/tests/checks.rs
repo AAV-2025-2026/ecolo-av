@@ -1,7 +1,8 @@
 //! `test_health.py`, ported: each check on a made-up car.
 
 use health_core::health::{
-    front_wheel_speeds, mean_and_sigma, summary, Check, Ekf, Health, Level, Settings, Status,
+    front_wheel_speeds, mean_and_sigma, summary, Check, Ekf, EkfMotion, Health, Level, Settings,
+    Status,
 };
 use health_core::G;
 
@@ -33,7 +34,18 @@ fn parked(h: &mut Health, seconds: f64, wz: f64, accel: [f64; 3], start: f64) ->
     while t < start + seconds {
         h.odom(t, t, "odom", "base_link", 0.0);
         h.imu(t, t, "imu_link", wz, accel);
-        h.ekf(Ekf::Local, t, t, "odom", "base_link", (0.0, 0.0), 0.0, 0.0);
+        h.ekf(
+            Ekf::Local,
+            t,
+            t,
+            "odom",
+            "base_link",
+            EkfMotion {
+                position: (0.0, 0.0),
+                speed: 0.0,
+                yaw_rate: 0.0,
+            },
+        );
         t += 0.02;
     }
     t
@@ -189,7 +201,18 @@ fn driving(h: &mut Health, seconds: f64, v: f64, wz: f64, wheels: (f64, f64), st
     while t < start + seconds {
         h.odom(t, t, "odom", "base_link", v);
         h.imu(t, t, "imu_link", wz, level_g());
-        h.ekf(Ekf::Local, t, t, "odom", "base_link", (v * t, 0.0), v, wz);
+        h.ekf(
+            Ekf::Local,
+            t,
+            t,
+            "odom",
+            "base_link",
+            EkfMotion {
+                position: (v * t, 0.0),
+                speed: v,
+                yaw_rate: wz,
+            },
+        );
         h.wheels(t, t, "base_link", wheels.0, wheels.1);
         t += 0.02;
     }
@@ -217,7 +240,18 @@ fn a_dead_wheel_warns_after_it_persists() {
 fn a_runaway_or_jumping_local_ekf_warns_for_a_while() {
     let mut h = health();
     let t = parked(&mut h, 0.1, 0.0, level_g(), 0.0);
-    h.ekf(Ekf::Local, t, t, "odom", "base_link", (0.0, 0.0), 9.0, 0.0); // 9 m/s
+    h.ekf(
+        Ekf::Local,
+        t,
+        t,
+        "odom",
+        "base_link",
+        EkfMotion {
+            position: (0.0, 0.0),
+            speed: 9.0,
+            yaw_rate: 0.0,
+        },
+    ); // 9 m/s
     assert!(get(&h.report(t), Check::Motion)
         .message
         .contains("ekf_local: 9.0 m/s"));
@@ -231,9 +265,11 @@ fn a_runaway_or_jumping_local_ekf_warns_for_a_while() {
         later,
         "odom",
         "base_link",
-        (10.0, 0.0),
-        0.0,
-        0.0,
+        EkfMotion {
+            position: (10.0, 0.0),
+            speed: 0.0,
+            yaw_rate: 0.0,
+        },
     );
     assert!(get(&h.report(later), Check::Motion)
         .message
@@ -244,7 +280,18 @@ fn a_runaway_or_jumping_local_ekf_warns_for_a_while() {
 fn the_global_ekf_may_jump() {
     let mut h = health();
     let t = parked(&mut h, 0.1, 0.0, level_g(), 0.0);
-    h.ekf(Ekf::Global, t, t, "map", "base_link", (0.0, 0.0), 0.0, 0.0);
+    h.ekf(
+        Ekf::Global,
+        t,
+        t,
+        "map",
+        "base_link",
+        EkfMotion {
+            position: (0.0, 0.0),
+            speed: 0.0,
+            yaw_rate: 0.0,
+        },
+    );
     let later = t + 0.1;
     h.ekf(
         Ekf::Global,
@@ -252,9 +299,11 @@ fn the_global_ekf_may_jump() {
         later,
         "map",
         "base_link",
-        (10.0, 0.0),
-        0.0,
-        0.0,
+        EkfMotion {
+            position: (10.0, 0.0),
+            speed: 0.0,
+            yaw_rate: 0.0,
+        },
     );
     assert_eq!(get(&h.report(later), Check::Motion).level, Level::Ok);
 }

@@ -19,7 +19,7 @@
 //! | [`radar`] | [`radar::clusters`]: a cluster cloud's rows to [`RadarCluster`]s | `things_node.py` `use_clusters` |
 //! | [`background`] | [`Background`], [`ChunkBackground`], [`new_only`] | `background.py` |
 //! | [`tf_wait`] | [`Waiting`], [`Step`], [`decide`] | `tf_wait.py` |
-//! | [`naming`] | [`Namer`], [`Lens`], [`CameraMount`], [`thing_box`], [`iou`] | `naming.py`, `aav_detector`'s `ground.py` (the pinhole) |
+//! | [`naming`] | [`Namer`], [`Lens`], [`CameraMount`], [`Standing`], [`thing_box`], [`iou`] | `naming.py`, `aav_detector`'s `ground.py` (the pinhole) |
 //! | [`looks`] | [`looks::colour`], [`looks::caption`] | `looks.py` |
 //! | [`cloud`] | named columns of a `PointCloud2`'s bytes, any number type | new |
 //! | [`pairwise_sum`] | numpy's sum, so a mean has numpy's last bit | new |
@@ -41,7 +41,7 @@ pub mod tracker;
 pub use ahead::{ahead, Ahead, Seconds, HORIZONS};
 pub use background::{new_only, Background, ChunkBackground};
 pub use groups::{group, to_frame, Group, GroupShape};
-pub use naming::{iou, thing_box, CameraMount, Lens, Namer};
+pub use naming::{iou, thing_box, CameraMount, Lens, Namer, Standing};
 pub use tf_wait::{decide, Step, WaitShape, Waiting};
 pub use tracker::{ground_radial_speed, predict, RadarCluster, Track, Tracker, TrackerShape};
 

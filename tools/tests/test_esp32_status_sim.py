@@ -1,4 +1,4 @@
-"""Tests for tools/esp32_status_sim.py: the pretend ESP32's status lines, and its server."""
+"""The pretend ESP32's status lines and server (esp32_page; tools/esp32_status_sim.py)."""
 
 import asyncio
 import base64
@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import esp32_status_sim as sim  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'ros' / 'sim' / 'aav_sim_models'))
+from aav_sim_models import esp32_page as sim  # noqa: E402
 
 
 def keys(d, prefix=''):

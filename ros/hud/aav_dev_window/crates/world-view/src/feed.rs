@@ -437,7 +437,7 @@ pub fn lidar_mount() -> Result<[f32; 3], String> {
         xyz: [f32; 3],
     }
     let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
-    serde_yaml_ng::from_str::<File>(text)
+    serde_saphyr::from_str::<File>(text)
         .map(|file| file.sensors.lidar_link.xyz)
         .map_err(|e| e.to_string())
 }
@@ -459,7 +459,7 @@ pub fn body() -> Result<Body, String> {
         rear_overhang: f64,
     }
     let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
-    serde_yaml_ng::from_str::<File>(text)
+    serde_saphyr::from_str::<File>(text)
         .map(|file| Body {
             length: file.vehicle.body.length,
             width: file.vehicle.body.width,
@@ -507,7 +507,7 @@ pub fn car_shape() -> Result<CarShape, String> {
         rear_overhang: f32,
     }
     let text = include_str!("../../../../../bringup/aav_description/config/vehicle.yaml");
-    let v = serde_yaml_ng::from_str::<File>(text)
+    let v = serde_saphyr::from_str::<File>(text)
         .map_err(|e| e.to_string())?
         .vehicle;
     Ok(CarShape {

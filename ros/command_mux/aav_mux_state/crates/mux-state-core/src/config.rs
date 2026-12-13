@@ -8,7 +8,7 @@
 //! As twist_mux 4.5.0 (`twist_mux.cpp`, `topic_handle.hpp`): priorities are clamped to
 //! 0..255; a missing timeout or priority is 0.
 
-use serde_yaml_ng::Value;
+use serde_json::Value;
 use thiserror::Error;
 
 /// The node's name: the top key of its parameter files.
@@ -94,7 +94,7 @@ impl MuxConfig {
         let mut found = false;
         for text in files {
             let doc: Value =
-                serde_yaml_ng::from_str(text).map_err(|e| ConfigError::Yaml(e.to_string()))?;
+                serde_saphyr::from_str(text).map_err(|e| ConfigError::Yaml(e.to_string()))?;
             let Some(params) = parameters(&doc) else {
                 continue;
             };
@@ -138,14 +138,11 @@ fn merge(
     kind: &'static str,
     into: &mut Vec<(String, Partial)>,
 ) -> Result<(), ConfigError> {
-    let Some(Value::Mapping(map)) = section else {
+    let Some(Value::Object(map)) = section else {
         return Ok(());
     };
     for (key, fields) in map {
-        let name = match key {
-            Value::String(s) => s.clone(),
-            other => format!("{other:?}"),
-        };
+        let name = key.clone();
         let bad = |field, why: &str| ConfigError::Bad {
             kind,
             name: name.clone(),

@@ -99,7 +99,7 @@ impl LoadedMap {
 pub fn read_map(yaml_path: &Path) -> Result<LoadedMap, FileError> {
     let text =
         fs::read_to_string(yaml_path).map_err(|e| FileError::Io(yaml_path.to_path_buf(), e))?;
-    let yaml: MapYaml = serde_yaml_ng::from_str(&text)
+    let yaml: MapYaml = serde_saphyr::from_str(&text)
         .map_err(|e| FileError::Yaml(yaml_path.to_path_buf(), e.to_string()))?;
     let image = yaml_path
         .parent()
@@ -311,7 +311,7 @@ pub fn read_grid(out: &Path) -> Result<Grid, FileError> {
     let path = out.join("chunks.yaml");
     let text = fs::read_to_string(&path).map_err(|e| FileError::Io(path.clone(), e))?;
     let index: Index =
-        serde_yaml_ng::from_str(&text).map_err(|e| FileError::Yaml(path, e.to_string()))?;
+        serde_saphyr::from_str(&text).map_err(|e| FileError::Yaml(path, e.to_string()))?;
     Grid::new(Point::new(index.origin[0], index.origin[1]), index.size).map_err(FileError::Grid)
 }
 

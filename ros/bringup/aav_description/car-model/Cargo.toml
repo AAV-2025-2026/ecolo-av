@@ -13,7 +13,7 @@ publish = false
 # The spine's own speed loop (f32), the one car_model.py's SpeedLoop is a port of.
 spine-core = { path = "../../../../firmware/spine/crates/spine-core" }
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 
 [dev-dependencies]
 # MIT/Apache-2.0 (TODO 204): the car model's rules on random states.

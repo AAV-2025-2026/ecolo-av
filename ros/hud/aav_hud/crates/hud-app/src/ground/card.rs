@@ -222,8 +222,7 @@ impl Card {
     /// Loads the program. Needs the window open. An error when the card refuses it.
     pub fn new(rl: &mut RaylibHandle, thread: &RaylibThread) -> Result<Self> {
         let shader = rl.load_shader_from_memory(thread, Some(VS), Some(FS));
-        // SAFETY: reads the id of the default shader raylib loaded with the window.
-        let default = unsafe { ffi::rlGetShaderIdDefault() };
+        let default = rl_state::default_shader_id(rl);
         if shader.as_ref().id == default {
             bail!("the graphics card refused the map's program (GLSL 330)");
         }
@@ -278,8 +277,8 @@ impl Card {
     }
 
     /// The ground: woods, water, lots, paths, then every road's edge, then every road.
-    pub fn ground(&mut self, _frame: &mut impl RaylibDraw, f: Frame, tiles: &[Arc<Tile>]) {
-        self.begin(&f);
+    pub fn ground(&mut self, frame: &mut impl RaylibDraw, f: Frame, tiles: &[Arc<Tile>]) {
+        self.begin(frame, &f);
         let u = f.u;
         self.each(tiles, Kind::Flat, |d| &d.areas, 1.0);
         self.grow(0.0, None);
@@ -288,15 +287,14 @@ impl Card {
         self.each(tiles, Kind::Ribbon, |d| &d.roads, 1.0);
         self.grow(0.0, None);
         self.each(tiles, Kind::Ribbon, |d| &d.roads, 1.0);
-        self.end();
+        self.end(frame);
     }
 
     /// What stands on it: shadows, buildings, trees.
-    pub fn solids(&mut self, _frame: &mut impl RaylibDraw, f: Frame, tiles: &[Arc<Tile>]) {
-        self.begin(&f);
+    pub fn solids(&mut self, frame: &mut impl RaylibDraw, f: Frame, tiles: &[Arc<Tile>]) {
+        self.begin(frame, &f);
         let k = f.view.scale.0 as f32;
-        // SAFETY: rlgl state on the main thread, inside a frame; `end` puts it back.
-        unsafe { ffi::rlEnableDepthTest() };
+        rl_state::depth_test(frame, true);
         let trees = ((k - 0.35) / (ALL_TREES - 0.35)).clamp(0.0, 1.0);
         if k >= INK_FROM {
             let mut before = 0.0;
@@ -323,19 +321,16 @@ impl Card {
             self.each(tiles, Kind::Ink, |d| &d.ink, 1.0);
         }
         self.each(tiles, Kind::Tree, |d| &d.trees, trees);
-        // SAFETY: as above.
-        unsafe { ffi::rlDisableDepthTest() };
-        self.end();
+        rl_state::depth_test(frame, false);
+        self.end(frame);
     }
 
     /// Draws what was waiting, then tells the program about this view.
-    fn begin(&mut self, f: &Frame) {
-        // SAFETY: rlgl calls on the main thread, inside a frame: the batch so far is
-        // drawn under what comes next; both sides of a triangle count until `end`.
-        unsafe {
-            ffi::rlDrawRenderBatchActive();
-            ffi::rlDisableBackfaceCulling();
-        }
+    fn begin(&mut self, frame: &mut impl RaylibDraw, f: &Frame) {
+        // The batch so far is drawn under what comes next; both sides of a triangle count
+        // until `end`.
+        rl_state::flush(frame);
+        rl_state::backface_culling(frame, false);
         let k = f.view.scale.0;
         let [east, north, up, _] = f.view.axes(f.vp);
         self.transform = transform(f.view, f.vp);
@@ -352,9 +347,9 @@ impl Card {
         s.set_shader_value(p.glass, colour(f.look.glass.alpha(230)));
     }
 
-    fn end(&mut self) {
-        // SAFETY: as in `begin`: raylib's own setting again.
-        unsafe { ffi::rlEnableBackfaceCulling() };
+    fn end(&mut self, frame: &mut impl RaylibDraw) {
+        // raylib's own setting again.
+        rl_state::backface_culling(frame, true);
     }
 
     fn grow(&mut self, px: f32, tint: Option<Rgba>) {

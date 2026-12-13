@@ -550,16 +550,15 @@ impl CameraRenderer for BevyRenderer {
             }
             None => world,
         };
-        self.world_entities = scene::spawn(
-            ecs,
-            world,
-            CAR_LAYER,
-            self.graphics,
-            self.sky,
-            &cameras,
-            self.root,
+        let stage = scene::Stage {
+            graphics: self.graphics,
+            sky: self.sky,
             season,
-        )?;
+            cameras: &cameras,
+            root: self.root,
+            car_layer: CAR_LAYER,
+        };
+        self.world_entities = scene::spawn(ecs, world, &stage)?;
         if self.looks.grass != Grass::Off {
             self.world_entities
                 .extend(grass::spawn_field(ecs, world, season)?);

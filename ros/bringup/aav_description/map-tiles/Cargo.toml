@@ -12,7 +12,7 @@ publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 # MIT or Apache-2.0: a small read-only XML tree; each lanelet's text is copied as written.
 roxmltree = "0.20"
 # Ours: the 64 m chunks and the costmap's .pgm files.

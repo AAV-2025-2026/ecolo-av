@@ -283,25 +283,36 @@ pub fn shifted(line: &[Pose], along: &[f64], profile: &Profile) -> Vec<Pose> {
         .collect()
 }
 
+/// The jerk pass's limits, and the speed they are held at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JerkAt<'a> {
+    /// The limits and weights.
+    pub settings: &'a JerkSettings,
+    /// m/s: the car's speed through the pass.
+    pub speed: f64,
+}
+
 /// Pass whatever blocks `line` within the lateral jerk and acceleration limits at
-/// `speed`: as [`pass::plan`] (the same arguments, and `None` when nothing blocks), the
+/// `at.speed`: as [`pass::plan`] (the same arguments, and `None` when nothing blocks), the
 /// path a piecewise-jerk QP. When the QP finds no answer, or its path isn't clear, the
 /// half-cosine pass instead.
 ///
 /// # Errors
 ///
 /// [`NoRoom`] when the goal is blocked, or no shift up to the kerb fits.
-#[allow(clippy::too_many_arguments)]
 pub fn plan(
     line: &[Pose],
     along: &[f64],
     radius: f64,
-    speed: f64,
     settings: &PassSettings,
-    jerk: &JerkSettings,
+    at: JerkAt<'_>,
     fits: &dyn Fn(&Pose) -> bool,
     room: &dyn Fn(&Pose) -> f64,
 ) -> Result<Option<Pass>, NoRoom> {
+    let JerkAt {
+        settings: jerk,
+        speed,
+    } = at;
     let blocked: Vec<bool> = line.iter().map(|p| !fits(p)).collect();
     if !blocked.iter().any(|&b| b) {
         return Ok(None);
@@ -470,9 +481,11 @@ mod tests {
             &line,
             &along,
             3.6,
-            speed,
             &PassSettings::default(),
-            &jerk,
+            JerkAt {
+                settings: &jerk,
+                speed,
+            },
             &fits,
             &|_| 4.0,
         )
@@ -504,9 +517,11 @@ mod tests {
             &line,
             &along,
             3.6,
-            speed,
             &settings,
-            &JerkSettings::default(),
+            JerkAt {
+                settings: &JerkSettings::default(),
+                speed,
+            },
             &fits,
             &|_| 4.0,
         )
@@ -529,9 +544,11 @@ mod tests {
             &line,
             &along,
             3.6,
-            2.0,
             &PassSettings::default(),
-            &JerkSettings::default(),
+            JerkAt {
+                settings: &JerkSettings::default(),
+                speed: 2.0,
+            },
             &|_| true,
             &|_| 4.0,
         );
@@ -541,9 +558,11 @@ mod tests {
             &line,
             &along,
             3.6,
-            2.0,
             &PassSettings::default(),
-            &JerkSettings::default(),
+            JerkAt {
+                settings: &JerkSettings::default(),
+                speed: 2.0,
+            },
             &wall,
             &|_| 3.5,
         );
@@ -559,9 +578,11 @@ mod tests {
             &line,
             &along,
             3.6,
-            2.5,
             &PassSettings::default(),
-            &JerkSettings::default(),
+            JerkAt {
+                settings: &JerkSettings::default(),
+                speed: 2.5,
+            },
             &fits,
             &|_| 4.0,
         )

@@ -8,16 +8,9 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAUNCH = os.path.join(HERE, '..', 'launch', 'camera_stream.launch.py')
-try:
-    import aav_description  # noqa: F401
-except ImportError:             # tools/test.sh: the workspace isn't sourced
+if importlib.util.find_spec('aav_description') is None:   # tools/test.sh: no workspace sourced
     sys.path.append(os.path.join(HERE, '..', '..', '..', 'bringup', 'aav_description'))
-try:
-    import launch  # noqa: F401
-    import launch_ros  # noqa: F401
-    HAVE_LAUNCH = True
-except ImportError:
-    HAVE_LAUNCH = False
+HAVE_LAUNCH = all(importlib.util.find_spec(m) is not None for m in ('launch', 'launch_ros'))
 pytestmark = pytest.mark.skipif(not HAVE_LAUNCH, reason='needs ROS launch')
 
 

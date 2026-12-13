@@ -242,7 +242,7 @@ class get_data:
                                 )
                             )
                     except Exception as e:
-                        print('Parsing TLV' + str(tlv_type) + ' failed.\n' + e)
+                        print(f'Parsing TLV {tlv_type} failed:', e)
                 return data, RA_Mat_F, RA_Mat_R, RD_Mat
             else:
                 return data

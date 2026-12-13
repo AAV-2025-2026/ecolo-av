@@ -12,7 +12,9 @@ publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
+# Keeps a map file's keys in their order when the editor writes it back.
+serde_json = { version = "1", features = ["preserve_order"] }
 # Ours: the 64 m chunks and the 2D map's files (map-drive cuts its chunks with these).
 map-chunks = { path = "../map-chunks" }
 # Ours: the tiles' other layers (objects from the labels, the lane map's lanes; 1 Dec).

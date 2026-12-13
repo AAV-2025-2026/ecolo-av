@@ -8,7 +8,9 @@ use crate::{
     background::{new_only, Background, ChunkBackground},
     groups::{group, to_frame, Group, GroupShape},
     looks,
-    naming::{best_label, iou, project, thing_box, Axes, Camera, CameraMount, Lens, Namer, Seen},
+    naming::{
+        best_label, iou, project, thing_box, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing,
+    },
     pairwise_sum,
     radar::{clusters, RadarPoint},
     tf_wait::{decide, Look, Step, WaitShape, Waiting},
@@ -18,6 +20,17 @@ use crate::{
     },
     Pose2, UNKNOWN,
 };
+
+/// A thing standing at (x, y) in base_link, `length` x `width` x `height` (m).
+fn standing(x: f64, y: f64, length: f64, width: f64, height: f64) -> Standing {
+    Standing {
+        x,
+        y,
+        length,
+        width,
+        height,
+    }
+}
 use nalgebra::{Matrix4, Vector4};
 
 fn close(a: f64, b: f64, tol: f64) -> bool {
@@ -621,7 +634,7 @@ fn an_optical_frame_projects_the_same() {
 
 #[test]
 fn a_person_ahead_is_named_by_the_box_round_them() {
-    let person = thing_box(&LENS, &FRONT, 6.0, 0.0, 0.5, 0.5, 1.8).unwrap();
+    let person = thing_box(&LENS, &FRONT, &standing(6.0, 0.0, 0.5, 0.5, 1.8)).unwrap();
     let [u0, v0, u1, v1] = person;
     assert!(u0 < 320.0 && 320.0 < u1 && v0 < 240.0 && 240.0 < v1);
     let seen = [
@@ -650,7 +663,7 @@ fn intersection_over_union() {
 #[test]
 fn a_name_is_held_a_while_then_let_go() {
     let mut namer = Namer::default();
-    let area = thing_box(&LENS, &FRONT, 6.0, 0.0, 0.5, 0.5, 1.8).unwrap();
+    let area = thing_box(&LENS, &FRONT, &standing(6.0, 0.0, 0.5, 0.5, 1.8)).unwrap();
     namer.set_camera(
         "front",
         Camera {
@@ -660,15 +673,27 @@ fn a_name_is_held_a_while_then_let_go() {
             stamp: 10.0,
         },
     );
-    assert_eq!(namer.name(7, 6.0, 0.0, 0.5, 0.5, 1.8, 10.1), "person");
-    assert_eq!(namer.name(7, 6.0, 0.0, 0.5, 0.5, 1.8, 12.0), "person");
-    assert_eq!(namer.name(7, 6.0, 0.0, 0.5, 0.5, 1.8, 13.5), UNKNOWN);
-    assert_eq!(namer.name(8, 6.0, 4.0, 0.5, 0.5, 1.8, 10.1), UNKNOWN);
+    assert_eq!(
+        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 10.1),
+        "person"
+    );
+    assert_eq!(
+        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 12.0),
+        "person"
+    );
+    assert_eq!(
+        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 13.5),
+        UNKNOWN
+    );
+    assert_eq!(
+        namer.name(8, &standing(6.0, 4.0, 0.5, 0.5, 1.8), 10.1),
+        UNKNOWN
+    );
 }
 
 #[test]
 fn a_stop_sign_over_the_lidars_ceiling_is_named_on_its_bearing() {
-    let pole = thing_box(&LENS, &FRONT, 10.0, -2.0, 0.25, 0.25, 2.125).unwrap();
+    let pole = thing_box(&LENS, &FRONT, &standing(10.0, -2.0, 0.25, 0.25, 2.125)).unwrap();
     let corners: Vec<[f64; 2]> = [-0.375, 0.375]
         .iter()
         .flat_map(|dy| [1.6, 2.4].map(|z| project(&LENS, &FRONT, [10.0, -2.0 + dy, z]).unwrap()))
@@ -696,11 +721,17 @@ fn a_stop_sign_over_the_lidars_ceiling_is_named_on_its_bearing() {
         },
     );
     assert_eq!(
-        namer.name(1, 10.0, -2.0, 0.25, 0.25, 2.125, 10.1),
+        namer.name(1, &standing(10.0, -2.0, 0.25, 0.25, 2.125), 10.1),
         "stop sign"
     );
-    assert_eq!(namer.name(2, 10.0, -2.0, 0.25, 0.25, 1.5, 10.1), UNKNOWN);
-    assert_eq!(namer.name(3, 10.0, 1.0, 0.25, 0.25, 2.125, 10.1), UNKNOWN);
+    assert_eq!(
+        namer.name(2, &standing(10.0, -2.0, 0.25, 0.25, 1.5), 10.1),
+        UNKNOWN
+    );
+    assert_eq!(
+        namer.name(3, &standing(10.0, 1.0, 0.25, 0.25, 2.125), 10.1),
+        UNKNOWN
+    );
 }
 
 #[test]

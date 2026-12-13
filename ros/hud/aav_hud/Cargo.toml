@@ -23,6 +23,8 @@ resolver = "2"
 #   (aav_web_views, wasm). No ROS: `cargo test -p views-wire`.
 # panel-app: the hardware panel, binary `hw_panel`, built like hud-app:
 #   `cargo run -p panel-app --no-default-features -- --demo`
+# rl-state: safe calls for the rlgl settings raylib-rs doesn't wrap (viewport, matrices,
+#   depth, culling, framebuffers): the screens' one place for them.
 members = [
   "crates/hud-core",
   "crates/hud-app",
@@ -35,6 +37,7 @@ members = [
   "crates/panel-app",
   "crates/web-app",
   "crates/views-wire",
+  "crates/rl-state",
 ]
 
 [workspace.package]

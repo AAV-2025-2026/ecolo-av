@@ -49,7 +49,7 @@ ladder-core = { path = "crates/ladder-core" }                         # the test
 nav-core = { path = "crates/nav-core" }                               # the top-down view, its logic
 world-view = { path = "crates/world-view" }                           # the scene, the panels, the feed: shared with aav_world
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 # ROS messages to the feed's news (subscriptions only), shared with aav_web (5 Dec).
 feed-ros = { path = "crates/feed-ros", optional = true }
 rclrs = { version = "0.8", optional = true }

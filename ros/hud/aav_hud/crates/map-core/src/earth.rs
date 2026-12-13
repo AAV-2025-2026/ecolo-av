@@ -199,7 +199,7 @@ pub fn from_utm(easting: f64, northing: f64, zone: UtmZone) -> LatLon {
 pub enum DatumError {
     /// The text isn't a navsat_transform parameters file with a datum.
     #[error("not a navsat_transform parameters file with a datum: {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] serde_saphyr::Error),
     /// The datum isn't three numbers.
     #[error("the datum must be [lat, lon, yaw]: {0:?}")]
     Shape(Vec<f64>),
@@ -282,7 +282,7 @@ impl Datum {
     ///
     /// [`DatumError`] if the file has no datum, it isn't three numbers, or it isn't on the Earth.
     pub fn from_navsat_yaml(text: &str) -> Result<Self, DatumError> {
-        let file: NavsatFile = serde_yaml_ng::from_str(text)?;
+        let file: NavsatFile = serde_saphyr::from_str(text)?;
         match file.navsat_transform.params.datum.as_slice() {
             &[lat, lon, yaw] => Self::with_yaw(LatLon::new(lat, lon), yaw),
             &[lat, lon] => Self::new(LatLon::new(lat, lon)),

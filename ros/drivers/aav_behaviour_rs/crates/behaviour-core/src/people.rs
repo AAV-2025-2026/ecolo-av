@@ -172,7 +172,6 @@ pub const STEP: f64 = 0.1;
 /// base_link; `half_width`: half the car, and the margin. `speed`: the car's, m/s.
 /// `None`: nobody can reach it in time.
 #[must_use]
-#[allow(clippy::too_many_arguments)]
 pub fn meets(
     people: &[Person],
     car: Car,
@@ -258,7 +257,6 @@ const BISECTIONS: u32 = 20;
 /// it could stop; the arguments as [`meets`]. The reach only grows with the speed, so a
 /// bisection finds it.
 #[must_use]
-#[allow(clippy::too_many_arguments)]
 pub fn safe_speed(
     people: &[Person],
     car: Car,

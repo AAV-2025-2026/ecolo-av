@@ -1811,7 +1811,7 @@ def main():
         if plan.get('route'):
             try:
                 campus_route(*plan['route'])
-            except Exception as e:  # noqa: B902 - any reason the route can't be drawn
+            except Exception as e:  # any reason the route can't be drawn
                 parser.error(f'--tours {tour}: no route {plan["route"][0]} to '
                              f'{plan["route"][1]}: {e}')
     started = datetime.datetime.now()
@@ -1826,7 +1826,7 @@ def main():
             for run in range(1, args.runs + 1):
                 try:
                     results += session(tour, follower, args, out_dir, body, used, run)
-                except Exception as e:  # noqa: B902 - one tour's crash must not lose the rest
+                except Exception as e:  # one tour's crash must not lose the rest
                     print(f'   {tour} crashed: {e!r}', flush=True)
                     results += [(tour, name, follower[-1], None,
                                  [f'crashed: {e}'], {'run': run})

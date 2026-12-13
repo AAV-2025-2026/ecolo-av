@@ -2,9 +2,9 @@
 
 from dataclasses import replace
 
+from aav_description.car_model import (ActuatorConfig, Actuators, Demand,
+                                       speed_loop_profile)
 from aav_sim_models import jacks
-from aav_sim_models.actuator_model import (ActuatorConfig, Actuators, Demand,
-                                           speed_loop_profile)
 import pytest
 
 DT = 0.02

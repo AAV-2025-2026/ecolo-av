@@ -79,7 +79,7 @@ software stopped; speed capped (`max_speed:=0.3`).
 | 3.6 | Stop the keyboard program | the bridge brakes: its commands go stale | 🔧 |
 | 3.7 | Ctrl-C the Motor-Pi bridge | it sends a last stop frame | 🔧 |
 | 3.8 | The Kar-Tech e-stop | everything stops | 🔧 |
-| 3.9 | ⚠️ **Unplug the Motor-Pi's serial cable while driving** | the car brakes within 200 ms | ⬜ fails with today's C++ ESP32 (team-todo.md B2). The Rust ESP32 firmware brakes 111-120 ms after the last frame in QEMU; not yet flashed |
+| 3.9 | ⚠️ **Unplug the Motor-Pi's serial cable while driving** | the car brakes within 200 ms | ⬜ not yet tried on the car. The Rust ESP32 firmware (on the car since 28 Nov) brakes 111-120 ms after the last frame in QEMU; the 2025-26 C++ didn't (team-todo.md B2) |
 
 ### 3a-joy. The joystick on stands {#3a-joy-the-joystick-on-stands}
 
