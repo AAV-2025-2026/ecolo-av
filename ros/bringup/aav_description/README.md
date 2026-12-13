@@ -58,6 +58,7 @@ Many values are still `TODO measure` (docs/car_measurements.md).
 | `check_plan_smoothing(s)`, `with_plan_smoothing(cfg, s)`, `check_steer_gamma(g)` | `plan_smoothing:=` (`PLAN_SMOOTHINGS`: `nav2`, or `strong`'s smoother weights into GridBased's `smoother`); `mppi_lag_steer_gamma:=` as a number (TODO 168); `check_mppi_batch(b)`: `mppi_lag_batch:=` as a whole number (TODO 152) |
 | `check_planner_search(search, planner)`, `planner_params(tuned, v, costmap, search, nav2, goal_snap)`, `check_goal_snap(name)` | our planner's search (`PLANNER_SEARCHES`, `planner_search:=`: `lattice` or `hybrid`, with `planner:=own` only); its settings: the tuned Lattice block, or with `hybrid` nav2.yaml's own Hybrid-A* block, the planning radius, the motion model and the global costmap's cells; `goal_snap:=` (`GOAL_SNAPS`: `off`, the default, or `line`: a goal less than one cell beside the car's line planned to the line) |
 | `check_ndt_ekf(value, ndt_map, present, where, blocked)` | `ndt_ekf:=` (`NDT_EKF_CHOICES`: `auto`, the default `DEFAULT_NDT_EKF` since 3 Dec, `true`, `false`): whether `ekf_global` takes NDT's pose, and the launch's one log line (`NDT on: <map>` / `NDT off: no NDT map for <world>`); `auto` is on only with the map there and nothing blocking NDT (no lidar) |
+| `CAR_LANE_MAP`, `car_lane_map(given)`, `car_lane_parts(picks, lane_map, why)`, `car_costmap_chunks(given, map_yaml)` | the car's lane map (`car.launch.py lane_map:=`, 13 Dec; empty: `~/aav/maps/campus/lanes.yaml`, from `pixi run campus --to-orin`; `none`: none), found as NDT's map is; the lane parts' files with it, each one's fall-back without it, and the launch's one log line; `costmap_chunks:=auto` on the car: the chunks beside `map:=`, else the whole map |
 | `LANE_POSE_IMPLS`, `DEFAULT_LANE_POSE_IMPL`, `check_lane_pose_impl(name)` | `lane_pose_impl:=`: `rust` (`aav_lane_pose_rs`, the default since 13 Dec) or `python` (`aav_lane_pose`) |
 | `check_lanes_from(name, lane_graph)` | `lanes_from:=` (`LANES_FROM`: `osm`, the default `DEFAULT_LANES_FROM`, or `tiles`: the planner's Lanelet2 lanes from the map tiles, a challenger, 2 Dec; `lane_graph:=lanelet2` only) |
 | `check_tracker(name, reversing)`, `track_params(nav2, cfg, ego, max_speed, reversing=)` | a trial tracker's name, checked (`FORWARD_ONLY_TRACKERS`, refused with `reversing`: empty since 20 Nov, when `mpc_lag_rs` learnt to reverse, TODO 213); `max_reverse_speed` with `reversing` (TODO 174); `aav_track`'s parameters from nav2.yaml, vehicle.yaml and ego.yaml |
@@ -152,9 +153,10 @@ for now (`docs/decisions.md`).
 
 ### `aav_description.stacks` (no ROS): the league
 
-`config/stacks.yaml`: each level's champion and challengers, and the stacks `best`, `car`,
-`stock`, `ours` (`docs/league.md`). `sim.launch.py stack:=` reads it; `DEFAULT = 'ours'` is
-the simulator's stack since 14 Nov.
+`config/stacks.yaml`: each level's champion and challengers, and the stacks `best`, `ours`
+and `car` (`docs/league.md`). `sim.launch.py stack:=` reads it; `DEFAULT = 'ours'` is
+the simulator's stack since 14 Nov. `car.launch.py stack:=` reads it too: `CAR = 'car'`,
+which copies ours' picks (`<<: *ours`; Ben, 13 Dec: "Car = ours").
 
 | Item | What |
 |---|---|

@@ -33,6 +33,15 @@ Nav2 went on 17 Nov (Ben, 16 Nov: "Now"; [Nav2, as it was](history/nav2-as-it-wa
 `stack:=stock` and Nav2's planners, controllers, costmaps, navigator and smoother went with
 it. The real car (`pixi run car`) and the bench run ours too.
 
+Since 13 Dec the real car runs **ours' picks** too (Ben: "Car = ours"): `car.launch.py
+stack:=car`, the default, the same list as `stack:=ours` in `stacks.yaml`.
+
+| Command (on the car) | What runs |
+|---|---|
+| `pixi run car orin` | ours' picks (`stack:=car`); the lane parts only with the lane map (`lane_map:=`, empty: `~/aav/maps/campus/lanes.yaml`) |
+| `pixi run car orin stack:=best` | every champion: the car as it was before 13 Dec |
+| `pixi run car orin behaviour:=false` | ours' picks without the behaviour planner: **a switch you give always wins** |
+
 ## Who draws the route
 
 | Switch | In plain words | Gazebo, the lot tour |
@@ -210,10 +219,10 @@ Sim column below. On 17 Nov Nav2 went: the bench and the car run ours too.
 | Who runs the goal | ours (`aav_navigator`) | ours | ours | Nav2's went on 17 Nov | |
 | The velocity smoother | ours | ours | ours | Nav2's went on 17 Nov (a tie, 16 Nov) | |
 | The stop zone | ours (`aav_stop_zone`) | ours | ours | it stopped every time Nav2's did, no later, in its shadow run (17 Nov) | |
-| The follower's speed | the trajectory's (`trajectory:=true reference:=trajectory`, 3 Dec) | the path's (no behaviour planner) | the path's (no behaviour planner) | smoother and safer than the flat speed (Ben, 2 Dec: "lets get that working") | `trajectory:=false`, `reference:=path`: the fallback |
+| The follower's speed | the trajectory's (`trajectory:=true reference:=trajectory`, 3 Dec) | the path's (no behaviour planner) | the trajectory's (13 Dec, untested) | smoother and safer than the flat speed (Ben, 2 Dec: "lets get that working") | `trajectory:=false`, `reference:=path`: the fallback |
 | Where a replan starts | on the old path (`replan_from:=path`, 3 Dec) | the same | the same | straight lines: the follower's error taken out, not kept (29 Nov) | `replan_from:=car`: the fallback |
 | How the car joins its lane | the smooth join (the only one since 3 Dec) | the same | the same | about 3 s at its speed, not 1 m sideways in 2 m (Ben, 2 Dec: "Smooth seems like the best choice") | none: the lattice's join went (`save/lattice-join`); the lattice still joins where the ease can't |
-| Behaviour planner | on | off | none | a trial (7 Nov); in the sim it never slowed for the stop sign ([page](stopping.md#2-the-behaviour-planner)) | `behaviour:=true` (sim only) |
+| Behaviour planner | on | off | on (13 Dec, untested) | ours' pick; on the car since 13 Dec ("Car = ours") | `behaviour:=false` |
 | May it reverse? | yes | yes | yes, unless nothing watches behind | the U-turn needs it | `reversing:=false` |
 | What the costmap sees | the flat lidar scan | the radar only (no lidar) | the flat scan | stops 0.16 m before the post, every time | `voxels:=true`: 16 s slower a tour, and 1 of 3 post runs drove through it |
 | Where am I (map) | the global EKF: wheels, IMU, GPS; and NDT where the world has its map (`ndt_ekf:=auto`, 3 Dec) | the same | the same, NDT only with `ndt_map:=` given | NDT: **17 → 1.8 cm**, every leg, with a saved map | `ndt_ekf:=false` (GPS alone); `amcl:=true`, `ndt:=true` (scored only) |

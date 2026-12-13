@@ -84,6 +84,7 @@ Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 | A9 | The keyboard, then the **joystick**, on stands | [session 9](#session-9-the-first-drive-on-stands), [A9b](#a9b-the-joystick-on-stands) | safety driver, e-stop person, laptop person | A8 |
 | A10 ✍ | **The ground, at walking pace** | [A10](#a10-the-ground-at-walking-pace) | all five | A6-A9 passed |
 | A11 | The car tests and the lot's map | [Know the car](history/know-the-car.md) | all five | A10 |
+| A13, A14 ✍ | Sim only so far: the 3-6 Dec work; **car = ours** (13 Dec) | [A13](#a13-sim-only-so-far), [A14](#a14-car-equals-ours) | safety driver, e-stop person, laptop person | A10 |
 | A12 ✍ | **The diffusion planner's trial** (0.3), its own day; not run yet | [A12](#a12-the-diffusion-planners-trial) | safety driver, e-stop person, laptop person, approver | A11; 4.23-4.26 with the lattice |
 | any | The camera Pi; CAN, read-only; Foxglove | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
 | all day | What to record | [session 10](#session-10-what-to-record) | laptop person | |
@@ -841,6 +842,43 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 | 11 | Watch only | the Drive tab with another car picked | refused (403), with the banner | stop: report it |
 | 12 | Attach | Views, ATTACH | the lidar and the camera pictures, about 5 a second | write down the Orin's CPU (`top`, aav_web) |
 | 13 | Not on WiFi | the same, over the car's WiFi | it works, or it's slow; **the car never needs it to drive** | — |
+
+## A14 · Car = ours: new on the car (13 Dec) {#a14-car-equals-ours}
+
+Since 13 Dec the car runs **ours' picks**, as the virtual car does (Ben, 13 Dec: "Car = ours";
+`car.launch.py stack:=car`). Each part below passed in Ravensim and the tests, **never on
+the car**. Stands first, then walking pace in the lot (A10's rules, `max_speed:=0.3`).
+
+**Back out:** `stack:=best` runs the car as before 13 Dec. One part alone: its switch
+(`behaviour:=false`, `things:=false`, `kerbs:=false`, `lane_pose:=false`, `lane_route:=false`).
+
+**At home:** `pixi run campus --to-orin` (it copies the lane map). Without it the car still
+starts: the lane parts step back, and the log says so in one line.
+
+### On stands
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | The stack | start the car; read the launch log | `stack:=car - pose ekf_lane, ...` and `lane map: ~/aav/maps/campus/lanes.yaml: lane_pose, lane_route, road ahead on it` | the lane map: `pixi run campus --to-orin`; or `stack:=best` |
+| 2 | The lane pose, in Rust | `ros2 node list` on the Orin | `/lane_pose`; every 10 s a `pictures in 10 s:` line | `lane_pose_impl:=python`; or `lane_pose:=false` |
+| 3 | The lane finder on the Orin | `ros2 topic hz /perception/lane/geometry` | about the camera's rate | `lane_pose:=false` |
+| 4 | The behaviour planner and the things | `ros2 topic hz /drivers/nav/behaviour/state` and `/world/things` | 5 Hz; `/world/things` publishes | `behaviour:=false things:=false` |
+| 5 | The kerbs | `ros2 topic hz /perception/voxels/steps` | it publishes | `kerbs:=false` |
+| 6 | The Orin's load | `top` for 1 min | write down mppi_lag, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
+
+### Walking pace, in the lot
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 7 | The lane pose stays out of the lot | drive 10 m in the lot | its log says `off road` or `junction`; the map pose never jumps | `lane_pose:=false` |
+| 8 | The lane pose on a road | drive 20 m along a campus road, in the right lane | `ok` in its log; the pose moves sideways by centimetres, never metres | `lane_pose:=false`; write down where |
+| 9 | The lane route | a goal 30 m along a road | the green path on the right lane's centre | `lane_route:=false` (the lattice alone); the map may be 1-3 m off (OpenStreetMap) |
+| 10 | A map stop line | a goal past a stop line | the car stands about 2 s at the line, then goes | write down where it stopped |
+| 11 | Something moving | a person walks across, 10 m ahead | the car waits (`moving`), then goes once they've gone | `things:=false`; the stop zone still stops it |
+| 12 | A kerb | drive slowly at a kerb | the car stops about 0.8 m before it | `kerbs:=false`; record it |
+| 13 | The trajectory's speed | a goal 20 m ahead | smooth starts and stops (the behaviour planner now writes `/world/trajectory`) | `reference:=path` |
+
+`✍ Signed (approver): ________ at __:__`
 
 ## Any time on Day A, after A5
 

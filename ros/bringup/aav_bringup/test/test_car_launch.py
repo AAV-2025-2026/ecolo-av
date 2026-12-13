@@ -8,7 +8,7 @@ some arguments, and looks at what it would start. Nothing starts: no ROS, no dev
 import importlib.util
 import os
 
-from aav_description import vehicle
+from aav_description import stacks, vehicle
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext
 from launch.actions import IncludeLaunchDescription
@@ -32,6 +32,12 @@ CAR = load('aav_bringup', 'car.launch.py')
 SENSORS = load('aav_sensors', 'sensors.launch.py')
 MACHINES = sorted(f[:-len('.yaml')] for f in os.listdir(
     os.path.join(get_package_share_directory('aav_bringup'), 'config', 'machines')))
+
+
+@pytest.fixture(autouse=True)
+def no_car_lane_map_here(monkeypatch, tmp_path):
+    """Put the car's lane map nowhere, unless a test gives one: the same on every computer."""
+    monkeypatch.setattr(vehicle, 'CAR_LANE_MAP', str(tmp_path / 'nowhere' / 'lanes.yaml'))
 
 
 def context_for(launch_file, **args):
@@ -1216,3 +1222,99 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path,
     assert stands.flat_boxes([[0, 1, 2, 3, 4, 5]]) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
     with pytest.raises(ValueError, match='six'):
         stands.flat_boxes([[0, 1]])
+
+
+# The car runs ours' picks (Ben, 13 Dec: "Car = ours"): stacks.yaml's car stack.
+OURS_ON_THE_ROAD = {'behaviour': 'true', 'things': 'true', 'kerbs': 'true',
+                    'plan_smoothing': 'strong', 'local_chunks': 'true',
+                    'map_correction': 'slow', 'mppi_lag_steer_gamma': '0.05',
+                    'mppi_lag_batch': '1000', 'tracker': 'mppi_lag', 'planner': 'own'}
+
+
+def test_the_cars_defaults_are_ours_picks():
+    # One source: car.launch.py reads stacks.yaml's car stack, which is ours' picks. If
+    # either changes alone, this fails (and test_stacks.py's test_the_car_runs_ours_picks).
+    context = context_for(CAR, machine='all')
+    nav = included(CAR.launch_setup(context))['navigation.launch.py']
+    league = stacks.load()
+    for switch, value in stacks.switches(league, 'ours').items():
+        assert context.launch_configurations[switch] == value, switch
+    for switch, value in OURS_ON_THE_ROAD.items():
+        assert nav[switch] == value, switch
+
+
+def test_every_pick_can_be_undone_by_hand_or_by_stack_best():
+    nav = included(started(CAR, machine='all', behaviour='false', things='false',
+                           kerbs='false', plan_smoothing='nav2', mppi_lag_batch='2000',
+                           local_chunks='false'))['navigation.launch.py']
+    assert (nav['behaviour'], nav['things'], nav['kerbs']) == ('false', 'false', 'false')
+    # Empty by hand is "the stack's choice": a number undoes the stack's 1000 samples.
+    assert (nav['plan_smoothing'], nav['mppi_lag_batch'], nav['local_chunks']) == (
+        'nav2', '2000', 'false')
+    assert nav['mppi_lag_steer_gamma'] == '0.05'       # the rest stay the stack's
+    # stack:=best: every champion, the car as it was before 13 Dec.
+    best = included(started(CAR, machine='all', stack='best'))
+    nav = best['navigation.launch.py']
+    assert (nav['behaviour'], nav['things'], nav['kerbs'], nav['plan_smoothing'],
+            nav['mppi_lag_batch'], nav['mppi_lag_steer_gamma'], nav['lane_route'],
+            nav['costmap_chunks']) == ('false', 'false', 'false', 'nav2', '', '', '', '')
+    assert best['localization.launch.py']['lane_pose'] == 'false'
+    with pytest.raises(ValueError, match='stack:=teleport'):
+        started(CAR, machine='all', stack='teleport')
+
+
+def test_without_its_lane_map_the_car_still_starts_and_the_lane_parts_step_back():
+    sent = included(started(CAR, machine='all'))
+    nav, loc = sent['navigation.launch.py'], sent['localization.launch.py']
+    assert (nav['lane_route'], nav['lane_map'], nav['map_stops']) == ('', '', '')
+    assert (loc['lane_pose'], loc['lane_map']) == ('false', '')
+    # Even typed by hand: never refused for a missing lane map.
+    sent = included(started(CAR, machine='all', lane_pose='true', lane_route='true'))
+    assert sent['localization.launch.py']['lane_pose'] == 'false'
+    assert sent['navigation.launch.py']['lane_route'] == ''
+
+
+def test_with_its_lane_map_the_lane_parts_run(tmp_path, monkeypatch):
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
+    sent = included(started(CAR, machine='all', lane_map=str(lanes)))
+    nav, loc = sent['navigation.launch.py'], sent['localization.launch.py']
+    assert (nav['lane_route'], nav['lane_map'], nav['map_stops']) == (str(lanes),) * 3
+    assert nav['lane_graph'] == 'lanes_yaml' and nav['lane_costs'] == ''
+    assert (loc['lane_pose'], loc['lane_map'], loc['lane_pose_impl']) == (
+        'true', str(lanes), 'rust')
+    python = included(started(CAR, machine='all', lane_map=str(lanes),
+                              lane_pose_impl='python'))
+    assert python['localization.launch.py']['lane_pose_impl'] == 'python'
+    # The default place: where pixi run campus --to-orin copies it.
+    monkeypatch.setattr(vehicle, 'CAR_LANE_MAP', str(lanes))
+    assert included(started(CAR, machine='all'))['localization.launch.py'][
+        'lane_pose'] == 'true'
+    assert included(started(CAR, machine='all', lane_map='none'))['localization.launch.py'][
+        'lane_pose'] == 'false'
+
+
+def test_the_orin_runs_the_lane_finder_for_the_lane_pose(orin_kit, tmp_path):
+    # The Orin streams the front cameras and runs localization: the lane pose's lines
+    # come from the lane part there, which its machine file leaves off.
+    assert not CAR.load_machine('orin')['parts'].get('lane')
+    assert 'lane_finder.launch.py' not in included(started(CAR, machine='orin'))
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
+    sent = included(started(CAR, machine='orin', lane_map=str(lanes)))
+    assert sent['lane_finder.launch.py']['lane_finder_impl'] == 'rust'
+    assert sent['camera_stream.launch.py']['publish_image'] == 'true'
+    off = included(started(CAR, machine='orin', lane_map=str(lanes), lane_pose='false'))
+    assert 'lane_finder.launch.py' not in off
+
+
+def test_the_things_wait_for_a_lidar_where_navigation_runs():
+    nav = included(started(CAR, machine='all', lidar='false'))['navigation.launch.py']
+    assert nav['things'] == 'false' and nav['behaviour'] == 'true'
+
+
+def test_the_car_runs_only_its_one_way_of_each_level():
+    with pytest.raises(ValueError, match='KISS-ICP'):
+        started(CAR, machine='all', kiss_ekf='true')
+    with pytest.raises(ValueError, match='tracker:=mpc_lag_rs'):
+        started(CAR, machine='all', tracker='mpc_lag_rs')

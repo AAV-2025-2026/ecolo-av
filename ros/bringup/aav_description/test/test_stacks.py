@@ -121,20 +121,20 @@ def test_ours_global_costmap_is_made_of_chunks():
     # the same times, half the node's memory; no costmap of ours then reads /map.
     assert stacks.choices(LEAGUE, 'ours')['costmap'] == 'ours_all_chunks'
     for stack in stacks.names(LEAGUE):
-        want = 'auto' if stack == 'ours' else 'off'
+        want = 'auto' if stack in ('ours', 'car') else 'off'
         assert stacks.switches(LEAGUE, stack).get('costmap_chunks', 'off') == want, stack
-        want = 'true' if stack == 'ours' else 'false'
+        want = 'true' if stack in ('ours', 'car') else 'false'
         assert stacks.switches(LEAGUE, stack).get('local_chunks', 'false') == want, stack
 
 
 def test_the_lane_centre_planner_is_ours_only():
     # TODO 148: path:=lane (lane_route) won on the scorecard (16 Nov): ours plans the lane's
-    # centre; the champion (the car's) and stock don't.
+    # centre, and the car with it since 13 Dec; the champion doesn't.
     assert LEAGUE['levels']['path']['options']['lane']['lane_route'] == 'true'
     assert LEAGUE['levels']['path']['options']['lane']['planner'] == 'own'
     assert stacks.choices(LEAGUE, 'ours')['path'] == 'lane'
     for stack in stacks.names(LEAGUE):
-        want = 'true' if stack == 'ours' else 'false'
+        want = 'true' if stack in ('ours', 'car') else 'false'
         assert stacks.switches(LEAGUE, stack).get('lane_route', 'false') == want, stack
 
 
@@ -179,6 +179,18 @@ def test_unknown_names_are_refused():
 
 def test_the_car_stack_keeps_to_the_car_planners():
     assert stacks.switches(LEAGUE, 'car')['planner'] in vehicle.CAR_PLANNERS
+
+
+def test_the_car_runs_ours_picks():
+    # Ben, 13 Dec: "Car = ours". stacks.yaml's car stack copies ours' (`<<: *ours`), so
+    # the real car and the virtual car can't drift apart again. A level the car should run
+    # differently is a person's call: write it under car, and change this test with it.
+    assert stacks.CAR == 'car'
+    assert stacks.choices(LEAGUE, stacks.CAR) == stacks.choices(LEAGUE, 'ours')
+    assert stacks.switches(LEAGUE, stacks.CAR) == stacks.switches(LEAGUE, 'ours')
+    # The car follows only one follower and one planner (car.launch.py refuses others).
+    s = stacks.switches(LEAGUE, stacks.CAR)
+    assert (s['tracker'], s['planner']) == (vehicle.DEFAULT_TRACKER, 'own')
 
 
 def test_describe_names_the_stack():

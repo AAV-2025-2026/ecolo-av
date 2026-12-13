@@ -6,7 +6,8 @@ Carleton's campus for Ravensim, our costmap and NDT, from OpenStreetMap.
     pixi run campus --osm FILE   build from another .osm (tools/get_carla_osm.sh makes one)
     pixi run sim world:=campus   drive on it
     pixi run campus --to-orin [HOST]   copy the world to the Orin's ~/aav/maps/campus/
-                                 (the stands model, aav_stands; builds it first if missing)
+                                 (the stands model, aav_stands; the car's lane map,
+                                 car.launch.py lane_map:=; builds it first if missing)
 
 It makes, in maps/campus/ (not in git; this tool makes it again):
 
@@ -2245,10 +2246,11 @@ def box_round(around=CARLETON):
     return (-west, -south, east, north)
 
 
-# What the stands model (aav_stands) reads on the Orin, and where it is copied to.
+# What the stands model (aav_stands) and the car's lane parts (car.launch.py lane_map:=)
+# read on the Orin, and where it is copied to.
 ORIN_HOST = 'aav-orin'
 ORIN_FOLDER = 'aav/maps/campus'
-ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures')
+ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures', 'lanes.yaml')
 
 
 def orin_copy(out: Path, host: str):
@@ -2272,14 +2274,16 @@ def main():
                              'downloaded if missing)')
     parser.add_argument('--to-orin', nargs='?', const=ORIN_HOST, metavar='HOST',
                         help=f'copy the world to HOST:~/{ORIN_FOLDER}/ for the stands model '
-                             f'(default host {ORIN_HOST}); builds it first if missing')
+                             f"and the car's lane map (default host {ORIN_HOST}); builds it "
+                             'first if missing')
     args = parser.parse_args()
     if args.to_orin:
         if not (args.out / 'campus.sdf').exists():
             build_world(args)
         for command in orin_copy(args.out, args.to_orin):
             subprocess.run(command, check=True)
-        print(f'campus: copied to {args.to_orin}:~/{ORIN_FOLDER}/ (aav_stands stands.yaml)')
+        print(f'campus: copied to {args.to_orin}:~/{ORIN_FOLDER}/ (aav_stands stands.yaml, '
+              "the car's lane map)")
         return
     build_world(args)
 
