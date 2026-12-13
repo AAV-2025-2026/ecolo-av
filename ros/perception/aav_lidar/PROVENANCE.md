@@ -30,3 +30,4 @@ add to `docs/acknowledgements.md`.
   `scan.py` and `ground.py` stay in `aav_lidar`, so `gen_vectors.py` still runs.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved to `ros/perception/aav_lidar` (the folders by the car's parts) and merged with the Python `aav_lidar` into one package, `aav_lidar` (it was `aav_lidar_rs`); the Python modules, launch file and config came along unchanged.
+- 2026-12-13 (the lidar group, docs/designs/2026-12-13_lidar-merge.md): the node's logic moved from `crates/lidar-scan-node/src/main.rs` into the same crate's `lib.rs` (`LidarScan`), its behaviour unchanged (it also hands back what it published, for the group); `main.rs` keeps only the wiring. `aav_lidar_group`'s `lidar_group` builds the node from it too, so the two answer the same (its `test_same_answers.py`, to the bit).
