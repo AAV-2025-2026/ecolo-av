@@ -76,8 +76,6 @@ Switches:
                           the lattice's trial files and its smoother (docs/own-planner.md)
   tracker:=mpc_lag_rs     the one MPC (aav_mpc_lag) serves follow_path in mppi_lag's
                           place; it reverses with reversing:=true (TODO 213)
-  tracker:=mpc_data       aav_mpc_data's data-driven MPC (DeePC; off by
-                          default, not used by the stack); forward only
   mppi_lag_steer_gamma:=0.05  mppi_lag's steering control cost (TODO 168)
   mppi_lag_batch:=1000        mppi_lag's samples a tick (empty: 2000; TODO 152)
   mppi_lag_sampling:=smooth   mppi_lag samples the steering's change (TODO 212)
@@ -953,8 +951,7 @@ def generate_launch_description():
                                           'car_command:=true reads it. A challenger, 1 Dec'),
         DeclareLaunchArgument('tracker', default_value=vehicle.DEFAULT_TRACKER,
                               description='the path follower (mppi_lag: aav_mppi_lag, the '
-                                          'default; mpc_lag_rs: aav_mpc_lag, the one MPC; '
-                                          'mpc_data: aav_mpc_data, off by default): ' +
+                                          'default; mpc_lag_rs: aav_mpc_lag, the one MPC): ' +
                                           ', '.join(vehicle.TRACKERS) +
                                           '. docs/trials.md'),
         DeclareLaunchArgument('map_correction', default_value='slow',

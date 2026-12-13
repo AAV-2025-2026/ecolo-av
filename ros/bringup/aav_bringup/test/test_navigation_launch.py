@@ -916,12 +916,10 @@ def test_the_car_command_travels_beside_the_twist_only_when_asked():
     zone = given(on['stop_zone'])
     assert (zone['car_in'], zone['car_out']) == ('/control/car_cmd_smoothed',
                                                  '/drivers/nav/car_cmd')
-    # The Rust MPC sends one too; a follower that doesn't is refused.
+    # The Rust MPC sends one too.
     rs = nav_nodes(tracker='mpc_lag_rs', car_command='true')
     assert given(rs['mpc_lag_rs'])['car_topic'] == '/drivers/nav/follower/car_cmd'
     assert ('car_cmd_smoothed', '/drivers/nav/car_cmd') in remaps(rs['velocity_smoother'])
-    with pytest.raises(ValueError, match='car_command:=true needs tracker'):
-        nav_nodes(tracker='mpc_data', car_command='true')
     with pytest.raises(ValueError, match='car_command:='):
         nav_nodes(car_command='yes')
 

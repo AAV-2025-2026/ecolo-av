@@ -63,7 +63,7 @@ scored in stage 2): a parked obstacle on the lane is passed by a QP that holds t
 | `tracker:=mppi_lag` (default; Nav2's MPPI and RPP went on 17 Nov) | ours: Nav2's MPPI in Rust, knowing the steering and pedals lag ([page](mppi-lag.md)) | Ravensim, 8 Nov, 3 runs: 11 of 12 (Nav2's MPPI 8; [trials](history/trials-log.md#results-our-simulator-8-nov-the-lot-tour-3-runs-each)). It passes a goal at 2.5 m/s and uses twice Nav2's MPPI's CPU ([our navigator](history/own-stack-log.md#the-verdict)) |
 
 `mppi_lag` reverses (14 Nov); `mpc_lag_rs` since 20 Nov (TODO 213: each backwards stretch
-of the plan mirrored, `gears.rs`). Both reverse; `mpc_data` drives forward only.
+of the plan mirrored, `gears.rs`). Both reverse.
 
 The one MPC has no switches that pick a variant (3 Dec): the smoothed line, the sideways
 jerk's cost and the barriers are always on, in its own `config/mpc_lag_rs.yaml`.

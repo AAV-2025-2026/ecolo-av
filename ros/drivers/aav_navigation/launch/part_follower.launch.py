@@ -1,7 +1,7 @@
 """
 Navigation's path follower alone: the follower slot of a car file.
 
-  ros2 launch aav_navigation part_follower.launch.py [tracker:=mppi_lag|mpc_lag_rs|mpc_data]
+  ros2 launch aav_navigation part_follower.launch.py [tracker:=mppi_lag|mpc_lag_rs]
       [reversing:=false] [max_speed:=] [speed_loop:=default] [map_correction:=slow]
       [mppi_lag_steer_gamma:=] [mppi_lag_batch:=] [mppi_lag_sampling:=]
       [mpc_lag_corridor:=false] [car_command:=false] [reference:=trajectory]
@@ -17,7 +17,6 @@ they mean in navigation.launch.py.
 |---|---|---|
 | mppi_lag (the default) | mppi_lag | aav_mppi_lag: Nav2's MPPI with the actuators' lag |
 | mpc_lag_rs | mpc_lag_rs | aav_mpc_lag: the one MPC, a challenger |
-| mpc_data | mpc_data | aav_mpc_data: a data-driven MPC, off by default |
 
 Each serves /follow_path (the navigator calls it), reads the local costmap, /tf and the
 odometry, and publishes cmd_vel_nav (the smoother reads it); with car_command:=true also
@@ -127,16 +126,6 @@ def follower(context):
                         {'use_sim_time': use_sim_time,
                          'map_correction': slew['map_correction'], **extra, **car_topic,
                          **trajectory_topic}])]
-    if tracker == 'mpc_data':
-        # aav_mpc_data (Rust): a data-driven MPC (DeePC), not used by the stack; only this
-        # switch starts it. The same speed and checks as the rest.
-        own = FindPackageShare('aav_mpc_data').perform(context) + '/config/mpc_data.yaml'
-        return [Node(
-            package='aav_mpc_data', executable='mpc_data', name='mpc_data', namespace='/',
-            output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-            parameters=[own, vehicle.mpc_data_params(nav2, cfg, ego, max_speed),
-                        {'use_sim_time': use_sim_time,
-                         'map_correction': slew['map_correction']}])]
     # aav_mppi_lag (Rust): Nav2's MPPI with the actuators' lag in its model. nav2.yaml's
     # MPPI block and checks, vehicle.yaml's actuators, ego.yaml's ramps; our local costmap.
     own = FindPackageShare('aav_mppi_lag').perform(context) + '/config/mppi_lag.yaml'
