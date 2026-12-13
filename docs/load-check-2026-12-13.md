@@ -1,0 +1,93 @@
+# How much the car's stack costs (13 Dec)
+
+Ben, 12 Dec: "I feel like things are getting tight for how much stuff we have running
+with all the layers." This page measures it once.
+
+## How it was measured
+
+| | |
+|---|---|
+| What ran | one virtual car (`pixi run virtualcars mppi_lag --loop`), round the campus's routes |
+| Where | Ben's MacBook (Apple silicon) |
+| How long | 150 s to start, then 5 minutes, a look every 5 s (60 looks) |
+| Two runs | without the camera detector, then with it (Rust, Core ML) |
+| Did it drive? | yes: 5 goals reached in each run, no `odom DISAGREE` |
+
+The processes are split in two:
+
+- **car side**: what the Orin and the Motor Pi would run;
+- **simulator side**: what only the simulator runs.
+
+## The answer: not tight on CPU or memory
+
+| | Car side | Simulator side |
+|---|---|---|
+| Processes | 38 | 15 |
+| CPU (the Mac's cores) | **1.0** (0.8 without the detector) | 1.9 (the cameras alone 0.9) |
+| Memory | **2.2 GB** (the detector 0.7 GB) | 2.1 GB |
+| ROS nodes, topics | 54 nodes, 137 topics (both sides together) | |
+
+**On the Orin, a guess:** one Mac core does about the work of two Orin cores, so this is
+about 2 of the AGX Orin's 12 cores, and 2.2 of its 32 GB. That rule of thumb is a guess:
+**the Orin is still to measure** (car day).
+
+So the computers have room. What is tight is **how many parts there are**: 38 processes
+and 137 topics to keep in your head.
+
+## The biggest parts on the car side
+
+| Part | CPU (% of one Mac core) | Memory | Language |
+|---|---|---|---|
+| the camera detector | 9.4 | 672 MB | Rust here; **Python on the Orin** until its TensorRT is tested |
+| lane_pose | 8.0 | 84 MB | Python (see below: the real car doesn't run it) |
+| voxels (the lidar's cubes) | 5.9 | 56 MB | Rust |
+| behaviour | 5.7 | 38 MB | Rust |
+| run_info | 5.2 | 64 MB | Python |
+| NDT | 4.9 | 94 MB | Rust |
+| the two EKFs | 3.2 each | 26 MB each | C++ (stock) |
+| every other part | 3 or less each | 25-120 MB each | Rust, or stock C++ |
+
+## Python on the car
+
+| Part | On the real car? | Notes |
+|---|---|---|
+| the camera detector (RF-DETR) | yes, on the Orin | the biggest one; the Rust one replaces it once TensorRT runs on the Orin |
+| `run_info` | yes | writes what ran; 5 % of a core is a lot for that: worth a look |
+| the radar and battery readers | yes, if fitted | small (here: the simulator's stand-ins) |
+| `lane_pose` | **no** | only the virtual car runs it (below) |
+| the Motor Pi's Python fallbacks | no | `legacy_impl:=python`, `rc_impl:=python`: off |
+
+## Found: the virtual car doesn't run the real car's stack
+
+`pixi run virtualcar` uses `stack:=ours`. `car.launch.py` runs `stack:=car` (each
+level's champion). They differ:
+
+| Level | The real car (`car`) | The virtual car (`ours`) |
+|---|---|---|
+| pose | `ekf` | `ekf_lane` (adds lane_pose, Python) |
+| costmap | `ours` | `ours_all_chunks` |
+| path | `lattice_rs` | `lane` |
+| steer | `mppi_lag` | `mppi_lag_1k` (here `mppi_lag`: virtualcars picks it) |
+| behaviour | off | on |
+| kerbs | off | on |
+
+So most simulator testing tests a different car from the one that drives. For the
+testing phase, the virtual car should run what the real car runs.
+
+## Also found
+
+- **A stopped `virtualcars` can leave its car running.** The first run's simulator and
+  cameras kept going after its `virtual_cars.py` was stopped (its launch was in a session
+  of its own). Found by hand and stopped by its process group.
+- **`aav_lane_pose`'s README says "off by default"**, but `stack:=ours` turns it on.
+
+## What could go (a list only, nothing deleted)
+
+The rule (Ben, 19 Nov): strip what we know won't work, with a `save/` tag first.
+
+| Candidate | Why |
+|---|---|
+| `aav_mpc_data` | CLAUDE.md: "not for this project" |
+| the Python fallbacks (`aav_legacy`, `aav_rc`, `aav_camera_stream`'s Python) | once the Rust ones have run on the car |
+| trials that never won (`kiss_ekf`, `kinematic_ekf`, `diffusion`, `lattice_rs_strong`...) | each one's league score first; the keepers are the ones the car runs |
+| `ekf_lane` and `lane_pose` | only if the car won't run them; else put them in `car` |

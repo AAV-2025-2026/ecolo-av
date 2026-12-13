@@ -59,6 +59,8 @@ PAGES = [
      "Each area's champion and challengers, how they are scored; stack:="),
     ('league-results-2026-12-03.md', 'League scores, 3 Dec',
      'The full stack, both followers, seven options; 196 of 196 legs'),
+    ('load-check-2026-12-13.md', 'Load check, 13 Dec',
+     "What the car's stack costs: CPU, memory, processes; the virtual car's stack"),
     ('switches.md', 'Switches', 'Every part you can swap, and pixi run pick'),
     ('car-day.md', 'Car day', 'The order: Day A changes nothing, Day B upgrades'),
     ('decisions.md', 'Decisions', 'Decided, Tentative, Proposed, and Q1–Q34'),
