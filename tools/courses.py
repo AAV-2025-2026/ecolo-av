@@ -142,12 +142,12 @@ def lots(path=LOTS):
 
 LOT_NAME = re.compile(r'^P\d+$')    # Carleton's own names: P1, P5, P15...
 SMALLEST_LOT = 300.0                 # m^2: smaller is a few bays, no room for a course
-LOTS_NOTE = '''# The parking lots a course may stand on: each lot's outline, m in the map frame
+LOTS_NOTE = """# The parking lots a course may stand on: each lot's outline, m in the map frame
 # (docs/naming.md; x east, y north, pixi run campus's datum).
 # From OpenStreetMap, (c) OpenStreetMap contributors, ODbL: every lot it names P<n> on the
 # surface (python3 tools/courses.py --lots-from-osm). Painted bays, islands and lamp posts
 # are not here: walk and measure a lot before the real car drives a course on it.
-'''
+"""
 
 
 def lots_from_osm(areas, smallest=SMALLEST_LOT):
