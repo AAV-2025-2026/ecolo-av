@@ -264,7 +264,7 @@ settings to tune.
 | What | lidar odometry: "how far did I move?" | KISS-ICP + loop closure + a pose graph |
 | Map needed? | no | makes one |
 | Drift | slow (0.04 m per 100 m on Gazebo's lot) | pulled out by loop closures |
-| Ours | `kiss_ekf`, **challenger** | `map-drive`, **in use** offline |
+| Ours | removed 13 Dec (no gain in the EKF) | `map-drive`, **in use** offline |
 
 From: I. Vizzo et al., RA-L 2023; T. Guadagnino et al., IROS 2025 (both PRBonn, MIT).
 

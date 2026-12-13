@@ -40,13 +40,11 @@ class Choices:
     voxels: bool = False
     amcl: bool = False
     ndt: str = 'off'
-    kiss_icp: str = 'off'
 
     def __post_init__(self):
         checks = (('planner', self.planner, PLANNERS),
                   ('controller', self.controller, CONTROLLERS),
-                  ('tracker', self.tracker, TRACKERS), ('ndt', self.ndt, USES),
-                  ('kiss_icp', self.kiss_icp, USES))
+                  ('tracker', self.tracker, TRACKERS), ('ndt', self.ndt, USES))
         for name, value, known in checks:
             if value not in known:
                 raise ValueError(f'{name}: {value!r} is none of {", ".join(known)}')
@@ -70,7 +68,6 @@ def rows(c):
     sensors = (['voxels: the lidar as 0.25 m cubes (trial)'] if c.voxels
                else ['lidar scan'] if c.lidar else [])
     sensors += ['radar'] if c.radar else []
-    local = 'wheels, IMU' + (', KISS-ICP speed (trial)' if c.kiss_icp == 'fused' else '')
     globl = ('wheels, IMU, GPS, GPS heading'
              + (', NDT pose (trial)' if c.ndt == 'fused' else ''))
     trial = {'off': 'off', 'scored': 'on, scored only (drives nothing)'}
@@ -79,10 +76,9 @@ def rows(c):
         ('planner', planner),
         ('path follower', follower),
         ('obstacles', ' + '.join(sensors) if sensors else 'none'),
-        ('local EKF', local),
+        ('local EKF', 'wheels, IMU'),
         ('global EKF', globl),
         ('NDT', trial.get(c.ndt, 'on, into the global EKF')),
-        ('KISS-ICP', trial.get(c.kiss_icp, 'on, into the local EKF')),
         ('AMCL', 'on, scored only (drives nothing)' if c.amcl else 'off'),
     ]
 
@@ -94,7 +90,6 @@ def summary(c):
     else:
         parts = ['no navigation']
     parts += ['voxels'] if c.voxels else []
-    parts += [f'{name} {how}' for name, how in (('NDT', c.ndt), ('KISS-ICP', c.kiss_icp))
-              if how != 'off']
+    parts += [f'NDT {c.ndt}'] if c.ndt != 'off' else []
     parts += ['AMCL scored'] if c.amcl else []
     return ', '.join(parts)

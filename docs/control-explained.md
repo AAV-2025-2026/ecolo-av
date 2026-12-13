@@ -508,8 +508,6 @@ heading.
 ### Better
 
 - **Tune Q and R from car day's recordings**: the noise numbers are guesses today.
-- **A kinematic EKF** (`pose:=kinematic_ekf`): no gain in the sim, kept for the car,
-  where wheels slip.
 - **NDT leading**, the GPS as a fallback (`--ndt-leads`): 92 % of clouds gave a pose on
   the campus.
 

@@ -14,12 +14,11 @@ LEAGUE = stacks.load(FILE)
 DEFAULTS = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT_TRACKER,
             'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
             'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
-            'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF, 'kiss_ekf': 'false',
+            'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
             'planner_search': vehicle.PLANNER_SEARCHES[0],
             'plan_smoothing': 'nav2', 'map_correction': 'newest', 'mppi_lag_steer_gamma': '',
             'mppi_lag_batch': '',
             'mppi_lag_sampling': '', 'lane_pass_shape': '',
-            'odom_lidar': '',
             'lane_costs': 'false', 'lane_source': lane_map.DEFAULT_LANE_SOURCE,
             'lane_route': 'false', 'costmap_chunks': 'off',
             'kerbs': 'false', 'things': 'false', 'lane_pose': 'false',
@@ -30,13 +29,11 @@ VALID = {'controller': vehicle.CONTROLLERS, 'tracker': vehicle.TRACKERS,
          'planner': vehicle.PLANNERS, 'costmap': vehicle.COSTMAPS,
          'navigator': vehicle.NAVIGATORS, 'smoother': vehicle.SMOOTHERS,
          'behaviour': ('true', 'false'), 'ndt_ekf': vehicle.NDT_EKF_CHOICES,
-         'kiss_ekf': ('true', 'false'),
          'planner_search': vehicle.PLANNER_SEARCHES,
          'plan_smoothing': tuple(vehicle.PLAN_SMOOTHINGS), 'map_correction': ('newest', 'slow'),
          'mppi_lag_steer_gamma': ('', '0.05'), 'mppi_lag_batch': ('', '1000'),
          'mppi_lag_sampling': ('',) + vehicle.MPPI_LAG_SAMPLINGS,
          'lane_pass_shape': ('', 'cosine', 'jerk'),
-         'odom_lidar': ('', 'kiss_icp', 'kinematic_icp'),
          'lane_costs': ('true', 'false'), 'lane_source': lane_map.LANE_SOURCES,
          'lane_route': ('true', 'false'),
          'costmap_chunks': ('auto', 'off'), 'kerbs': ('true', 'false'),
@@ -205,7 +202,7 @@ def test_a_level_switch_picks_its_option_over_the_stacks():
     assert (out['controller'], out['tracker']) == ('mppi', 'mppi_lag')
     assert (out['map_correction'], out['mppi_lag_steer_gamma']) == ('newest', '')
     out = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS, {'pose': 'ndt_ekf'})
-    assert (out['ndt_ekf'], out['kiss_ekf'], out['costmap']) == ('true', 'false', 'own')
+    assert (out['ndt_ekf'], out['costmap']) == ('true', 'own')
 
 
 def test_a_switch_by_hand_still_beats_a_level_switch():

@@ -232,12 +232,12 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 |---|---|
 | **What it is** | lines up each lidar scan with the last few: "how far did I move", with no map |
 | **Main goal** | a third measure of motion beside the wheels and the IMU |
-| **What it adds** | catches slipping wheels; its twist (never its pose) can feed `ekf_local` (`pose:=kiss_ekf`) |
+| **What it adds** | catches slipping wheels; its twist (never its pose) could feed `ekf_local` (`pose:=kiss_ekf`, removed 13 Dec) |
 | **From** | I. Vizzo et al., RA-L 2023 (PRBonn), MIT. We run it as it is |
 | **What we found** | Gazebo's lot, 30 Oct: 0.04 m drift per 100 m, against the wheels and IMU's 0.33; about 1 ms a scan. Into `ekf_local`: **no clear win** (0.30-1.27 against 0.44-1.91 m per 100 m; the Mac's load moved it more) |
 | **Strengths** | cheap; no map; little drift |
 | **Weaknesses** | Gazebo flatters it (perfect wheels, walls everywhere); needs its own Python environment |
-| **Status** | **Challenger** (`kiss_ekf`); skipped in the 16 Nov league |
+| **Status** | **Removed 13 Dec**: never ran in the 2 Dec league (it needed its own environment); tag `save/kiss-ekf-2026-12-13`. KISS-SLAM keeps KISS-ICP for `map-drive` |
 
 ### KISS-SLAM: maps from drives (`pixi run map-drive`)
 
@@ -273,7 +273,7 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 | **Transformer MCL** | a transformer helps the particle filter | not checked | needs training data from real maps first |
 | **OverlapNet** | "have I been here before?" from a scan | MIT | for loop closure and getting un-lost; after real maps |
 | **Scan Context** | a place's fingerprint from one scan | not checked | the same |
-| **Kinematic-ICP** (PRBonn, 2025) | KISS-ICP that knows the car can't slide sideways, with the wheels | MIT | the next `kiss_ekf` challenger (TODO 216) |
+| **Kinematic-ICP** (PRBonn, 2025) | KISS-ICP that knows the car can't slide sideways, with the wheels | MIT | ported as `kinematic_ekf` (TODO 216): no gain over the EKF on 2 Dec, removed 13 Dec (`save/kinematic-ekf-2026-12-13`) |
 | **small_gicp**; **GenZ-ICP** | fast GICP on many cores; ICP that mixes planes and points on long roads | MIT | yardsticks for NDT |
 
 ## 4. Perception: what is around me?

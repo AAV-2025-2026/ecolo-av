@@ -8,7 +8,7 @@ slot's part (the digital twin, step 2), so it can also start alone.
 
   ros2 launch aav_localization localization.launch.py [gps:=true] [gps_heading:=true]
       [health:=true] [localization_health_impl:=rust] [gps_heading_impl:=rust]
-      [ndt_ekf:=false] [kiss_ekf:=false]
+      [ndt_ekf:=false]
       [pose_source:=gps] [pose_trust_score:=] [gps_cov_scale:=1.0]
       [lane_pose:=false] [lane_map:=] [lane_pose_impl:=rust]
       [start_x:=0.0] [start_y:=0.0]
@@ -50,11 +50,6 @@ disagreement (empty: pose_check.yaml's, the lot's).
       ──> /localization/pose_check/ndt_pose, /localization/pose_check/gps_odom (ekf_global),
           /localization/pose_check/fix (the geofence), /localization/pose_check/status,
           /localization/ndt/initial_pose (a seed for a lost NDT)
-
-kiss_ekf:=true (a trial, docs/trials.md): ekf_local also takes KISS-ICP's twist,
-/localization/kiss_icp/odom (vx, vyaw; never its pose), with config/ekf_local_kiss.yaml
-on top of ekf_local.yaml. KISS-ICP itself is aav_kiss_icp's: sim.launch.py
-kiss_ekf:=true starts both. Without its odometry, ekf_local runs on the wheels and IMU.
 
 lane_pose:=true (TODO 155): lane_pose (aav_lane_pose_rs; lane_pose_impl:=python for
 aav_lane_pose) turns the lane finder's
@@ -152,8 +147,6 @@ def ekf_services(node_name):
 def local_ekf(context):
     config = PathJoinSubstitution([FindPackageShare('aav_localization'), 'config'])
     files = [PathJoinSubstitution([config, 'ekf_local.yaml'])]
-    if LaunchConfiguration('kiss_ekf').perform(context).lower() == 'true':
-        files.append(PathJoinSubstitution([config, 'ekf_local_kiss.yaml']))
     return [Node(
         package='robot_localization',
         executable='ekf_node',
@@ -203,8 +196,6 @@ def generate_launch_description():
         DeclareLaunchArgument('pose_trust_score', default_value='',
                               description="pose_source:=ndt: NDT's score per point that "
                                           "wins a disagreement (empty: pose_check.yaml's)"),
-        DeclareLaunchArgument('kiss_ekf', default_value='false',
-                              description="ekf_local also takes KISS-ICP's twist (a trial)"),
         DeclareLaunchArgument('lane_pose', default_value='false',
                               description='ekf_global also takes the lane pose: the lane '
                                           "finder's offset against lane_map (a trial)"),

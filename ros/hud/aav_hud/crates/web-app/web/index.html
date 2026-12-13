@@ -599,7 +599,7 @@ const PART_WORDS = {
   "localization gps_ekf": "wheels, IMU and GPS only"};
 const ALGO_WORDS = {run: "which world", planner: "finds the path", "path follower": "steers along it", obstacles: "sees what's in the way",
   "local EKF": "smooth motion, from", "global EKF": "where on the map, from", NDT: "matches the lidar to the map",
-  "KISS-ICP": "motion from the lidar alone", AMCL: "another map matcher"};
+  AMCL: "another map matcher"};
 const word = w => w ? `<br><small>${esc(w)}</small>` : "";
 function partsTab(s) {
   const p = s.parts;

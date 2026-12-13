@@ -80,9 +80,9 @@ it without changing anything downstream.
   top of `ekf_local`'s `odom → base_link`. Chained together, they give the car's true
   position, and the local estimate stays smooth.
 
-Three more localizers run **beside** the EKFs as trials, off by default ([Trials](trials.md)):
-NDT on a saved lidar map (`aav_ndt`, `ndt:=true`; into `ekf_global` with `ndt_ekf:=true`),
-KISS-ICP lidar odometry (`kiss_icp:=true`) and AMCL (`amcl:=true`).
+Two more localizers run **beside** the EKFs as trials, off by default ([Trials](trials.md)):
+NDT on a saved lidar map (`aav_ndt`, `ndt:=true`; into `ekf_global` with `ndt_ekf:=true`)
+and AMCL (`amcl:=true`). KISS-ICP lidar odometry went on 13 Dec.
 
 ## 3. Drivers propose, the mux picks
 

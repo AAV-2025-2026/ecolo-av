@@ -29,8 +29,6 @@ current): after adding, moving or removing a package, run
 | [aav_amcl_rs](../ros/localization/aav_amcl_rs/README.md) | Rust | AMCL in Rust (rclrs), in stock nav2_amcl's place (amcl_impl:=rust, the default) | `crates/amcl-core` | `crates/amcl-node` | `test/` | - |
 | [aav_gps_guard](../ros/localization/aav_gps_guard/README.md) | Rust | gps_guard, in Rust (rclrs) | `crates/gps-guard-core` | `crates/gps-guard-node` | `test/` | - |
 | [aav_gps_heading_rs](../ros/localization/aav_gps_heading_rs/README.md) | Rust | gps_heading in Rust (rclrs) | `crates/gps-heading-core` | `crates/gps-heading-node` | `test/` | - |
-| [aav_kinematic_icp](../ros/localization/aav_kinematic_icp/README.md) | Rust | Lidar odometry that knows it is on a car (Kinematic-ICP's idea, in Rust | `crates/kinematic-icp` | `crates/kinematic-icp-node` | `test/` | `config/`, `launch/` |
-| [aav_kiss_icp](../ros/localization/aav_kiss_icp/README.md) | Python | kiss_icp | `aav_kiss_icp/(2 modules)` | `aav_kiss_icp/kiss_icp_node.py`, `aav_kiss_icp/worker.py` | `test/` | `config/`, `launch/` |
 | [aav_lane_pose](../ros/localization/aav_lane_pose/README.md) | Python | lane_pose | `aav_lane_pose/lane_fix.py` | `aav_lane_pose/lane_pose.py` | `test/` | - |
 | [aav_lane_pose_rs](../ros/localization/aav_lane_pose_rs/README.md) | Rust | lane_pose in Rust (rclrs) | `crates/lane-fix` | `crates/lane-pose-node` | `test/` | - |
 | [aav_localization](../ros/localization/aav_localization/README.md) | launch, config | robot_localization configuration | - | - | - | `config/`, `launch/` |

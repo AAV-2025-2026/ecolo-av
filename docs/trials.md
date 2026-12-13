@@ -27,10 +27,6 @@ pixi run measure controllers --amcl --ndt                        # score NDT bes
 pixi run measure controllers --ndt-ekf --runs 3 --tours lot      # NDT into the global EKF
 pixi run sim-check --lidar-obstacle --voxels                     # the cubes stop for a post?
 pixi run measure controllers --voxels --tours lot                 # the lot tour on cubes
-pixi install --locked -e kiss                                   # KISS-ICP, once
-pixi run measure controllers --kiss-icp --tours lot --controllers mppi   # its drift vs ekf_local
-pixi run measure controllers --kiss-ekf --tours lot --controllers mppi   # ekf_local with its twist
-pixi run sim-check --kiss-ekf                                   # the road world, kiss_ekf:=true
 ```
 
 | Localizer trial | Scored against | Switch |
@@ -38,8 +34,6 @@ pixi run sim-check --kiss-ekf                                   # the road world
 | AMCL (ours in Rust, `aav_amcl_rs`) | the global EKF | `amcl:=true` |
 | NDT on a saved lidar map | the global EKF, and AMCL | `ndt:=true` (after `pixi run ndt-map drive`) |
 | NDT's pose into the global EKF | the global EKF on GPS alone | `ndt_ekf:=true` (`pose:=ndt_ekf`) |
-| KISS-ICP lidar odometry | `ekf_local` (wheels and IMU) | `kiss_icp:=true` (after `pixi install --locked -e kiss`) |
-| KISS-ICP's twist into the local EKF | `ekf_local` alone | `kiss_ekf:=true` (`pose:=kiss_ekf`) |
 | The lidar as 0.25 m cubes (`aav_voxels`) | the flat scan | `voxels:=true` |
 
 ## Scoring a localizer fairly

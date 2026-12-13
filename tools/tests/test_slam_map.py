@@ -220,3 +220,78 @@ def test_trim_cuts_on_whole_metres():
     cut, origin = sm.trim(grid, (10.0, 20.0), 0.25, margin=0.5)
     assert origin[0] % 1.0 == 0.0 and origin[1] % 1.0 == 0.0
     assert (cut == sm.PGM_OCCUPIED).sum() == 1
+
+
+# --- the cloud's bytes, the mount, the crop, the times (from aav_kiss_icp, 13 Dec) ---
+
+F32, F64 = 7, 8
+
+
+def cloud(rows, with_time=False):
+    """Return (fields, data, point_step, count) for float32 x, y, z[, intensity, time]."""
+    if with_time:
+        fields = [('x', 0, F32), ('y', 4, F32), ('z', 8, F32), ('intensity', 12, F32),
+                  ('ring', 16, 4), ('time', 18, F32)]
+        dtype = np.dtype({'names': ['x', 'y', 'z', 'time'], 'formats': ['<f4'] * 4,
+                          'offsets': [0, 4, 8, 18], 'itemsize': 22})
+    else:
+        fields = [('x', 0, F32), ('y', 4, F32), ('z', 8, F32)]
+        dtype = np.dtype({'names': ['x', 'y', 'z'], 'formats': ['<f4'] * 3,
+                          'offsets': [0, 4, 8], 'itemsize': 16})
+    data = np.zeros(len(rows), dtype=dtype)
+    for i, row in enumerate(rows):
+        for name, value in zip(dtype.names, row):
+            data[name][i] = value
+    return fields, data.tobytes(), dtype.itemsize, len(rows)
+
+
+def test_xyz_are_read_and_the_rays_that_hit_nothing_left_out():
+    points, times = sm.cloud_points(*cloud([(1, 2, 3), (math.inf, 0, 0),
+                                                  (4, 5, math.nan), (-1, 0.5, 0)]))
+    assert points.tolist() == [[1, 2, 3], [-1, 0.5, 0]]
+    assert times is None
+
+
+def test_the_velodynes_time_field_comes_with_its_points():
+    points, times = sm.cloud_points(*cloud([(1, 0, 0, 0.0), (math.inf, 0, 0, 0.05),
+                                                  (0, 1, 0, 0.09)], with_time=True))
+    assert points.shape == (2, 3)
+    assert times.tolist() == pytest.approx([0.0, 0.09])
+
+
+def test_a_cloud_without_z_is_refused():
+    with pytest.raises(ValueError, match='no z'):
+        sm.cloud_points([('x', 0, F32), ('y', 4, F32)], b'\0' * 8, 8, 1)
+
+
+def test_the_mount_moves_the_scan_into_base_link():
+    # A point 1 m ahead of a lidar 0.9 m ahead and 1.8 m up, turned 90 degrees left.
+    out = sm.to_base_link(np.array([[1.0, 0.0, 0.0]]), [0.9, 0.0, 1.8],
+                                [0.0, 0.0, math.pi / 2])
+    assert out[0].tolist() == pytest.approx([0.9, 1.0, 1.8])
+
+
+def test_the_body_and_the_ranges_are_cut_out():
+    points = np.array([[0.5, 0.0, 1.0],     # over the car: its roof
+                       [5.0, 0.0, 1.8],     # 4.1 m from the lidar: kept
+                       [0.9, 3.0, 1.8],     # 3 m to the side: kept
+                       [200.0, 0.0, 1.8]])  # too far
+    times = np.array([0.0, 0.1, 0.2, 0.3])
+    kept, kept_times = sm.crop(points, times, (-0.5, -0.7), (2.5, 0.7), 0.5, 100.0,
+                                     (0.9, 0.0, 1.8))
+    assert kept.tolist() == [[5.0, 0.0, 1.8], [0.9, 3.0, 1.8]]
+    assert kept_times.tolist() == [0.1, 0.2]
+
+
+def test_the_ground_is_cut_out_below_min_height():
+    points = np.array([[8.0, 0.0, 0.02], [8.0, 1.0, 0.31], [9.0, 0.0, 2.0]])
+    kept, _ = sm.crop(points, None, (-0.5, -0.7), (2.5, 0.7), 0.5, 100.0,
+                            (0.9, 0.0, 1.8), min_height=0.3)
+    assert kept.tolist() == [[8.0, 1.0, 0.31], [9.0, 0.0, 2.0]]
+
+
+def test_times_scale_to_one_turn_and_gazebos_single_instant_gives_none():
+    assert sm.sweep_times(np.array([0.02, 0.07, 0.12])).tolist() == pytest.approx(
+        [0.0, 0.5, 1.0])
+    assert sm.sweep_times(np.zeros(5)) is None
+    assert sm.sweep_times(None) is None

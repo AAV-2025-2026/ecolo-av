@@ -624,11 +624,11 @@ def test_an_odometry_is_lined_up_at_the_start_and_scored_per_100_m():
     # north (its frame), and over-reads the distance by 2 % and turns 1 degree by the end.
     truth = [(t, 5.0 + t, 2.0, 0.0) for t in range(21)]
     odom = [(t, 0.0, 1.02 * t, math.pi / 2 + math.radians(t / 20)) for t in range(21)]
-    row = m.odometry_row('kiss', truth, odom)
-    assert row['kiss_drift_per_100m'] == pytest.approx(2.0)      # 0.4 m over 20 m
-    assert row['kiss_drift_max_m'] == pytest.approx(0.4)
-    assert row['kiss_heading_drift_deg'] == pytest.approx(1.0)
-    assert row['kiss_odom_samples'] == 21
+    row = m.odometry_row('local', truth, odom)
+    assert row['local_drift_per_100m'] == pytest.approx(2.0)      # 0.4 m over 20 m
+    assert row['local_drift_max_m'] == pytest.approx(0.4)
+    assert row['local_heading_drift_deg'] == pytest.approx(1.0)
+    assert row['local_odom_samples'] == 21
 
 
 def test_an_odometry_on_a_short_leg_or_none_says_nan():
@@ -636,7 +636,7 @@ def test_an_odometry_on_a_short_leg_or_none_says_nan():
     row = m.odometry_row('local', truth, [(t, 0.1 * t, 0.0, 0.0) for t in range(11)])
     assert math.isnan(row['local_drift_per_100m'])
     assert row['local_drift_max_m'] == pytest.approx(0.0)
-    assert math.isnan(m.odometry_row('kiss', truth, [])['kiss_drift_max_m'])
+    assert math.isnan(m.odometry_row('local', truth, [])['local_drift_max_m'])
 
 
 def line_track(wobble, seconds=40.0, speed=2.0, hz=20.0):

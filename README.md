@@ -132,7 +132,6 @@ After [Your first day](#your-first-day), add only the parts you need:
 | The object detector (RF-DETR, YOLO) | `pixi run get models` | [Perception](docs/perception.md) |
 | The map window's street map and place search | `pixi run get street-map`, `pixi run get places` | [HUD](docs/hud.md) |
 | Street routes (Valhalla) | `pixi run get routes` | [Street routes](docs/routes.md) |
-| KISS-ICP lidar odometry (a trial, `kiss_icp:=true`) | `pixi install --locked -e kiss` (Linux, Apple-silicon Macs) | [Trials](docs/trials.md) |
 | Maps from recorded drives (KISS-SLAM, `map-drive`, `map-area`) | `pixi install --locked -e slam` (x86_64 Linux, Apple-silicon Macs: not the car) | [Maps from drives](docs/maps-from-drives.md) |
 | The camera stream check | `pixi run get mediamtx` | [Camera pipeline](docs/camera-pipeline.md) |
 | CARLA on Carleton's streets | `pixi run get carla-osm` | [CARLA](docs/carla.md) |

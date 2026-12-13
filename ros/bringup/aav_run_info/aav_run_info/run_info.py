@@ -7,13 +7,13 @@ Publishes   system/algorithms   diagnostic_msgs/DiagnosticStatus, reliable, tran
                                 short line (own, mppi_lag, voxels...), hardware_id the run
                                 (sim world:=road, car), values one row each - run, planner,
                                 path follower, obstacles, local EKF, global EKF, NDT,
-                                KISS-ICP, AMCL. Again every period seconds, so a screen
+                                AMCL. Again every period seconds, so a screen
                                 that joins late sees it at once.
 Serves      nothing
 Calls       nothing
 
 Parameters  profile, nav, planner, controller, tracker, lidar, radar, voxels, amcl,
-            ndt, ndt_ekf, kiss_icp, kiss_ekf: the launch's own choices, already checked
+            ndt, ndt_ekf: the launch's own choices, already checked
             (sim.launch.py, car.launch.py fill them); period (2.0 s).
 
 It says what the launch asked for, not what is alive (/drivers/nav/track/status says which
@@ -40,16 +40,14 @@ class RunInfo(Node):
             return self.declare_parameter(name, default).value
 
         flags = {n: bool(param(n, False))
-                 for n in ('lidar', 'radar', 'voxels', 'amcl', 'ndt', 'ndt_ekf', 'kiss_icp',
-                           'kiss_ekf')}
+                 for n in ('lidar', 'radar', 'voxels', 'amcl', 'ndt', 'ndt_ekf')}
         choices = Choices(
             profile=str(param('profile', 'sim')), nav=bool(param('nav', True)),
             planner=str(param('planner', 'own')),
             controller=str(param('controller', 'mppi')),
             tracker=str(param('tracker', 'mppi_lag')),
             lidar=flags['lidar'], radar=flags['radar'], voxels=flags['voxels'],
-            amcl=flags['amcl'], ndt=use(flags['ndt'], flags['ndt_ekf']),
-            kiss_icp=use(flags['kiss_icp'], flags['kiss_ekf']))
+            amcl=flags['amcl'], ndt=use(flags['ndt'], flags['ndt_ekf']))
         self.msg = DiagnosticStatus(
             level=DiagnosticStatus.OK, name='algorithms', message=summary(choices),
             hardware_id=choices.profile,

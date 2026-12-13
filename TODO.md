@@ -162,7 +162,7 @@ Phase 4 above holds the one lane map. Pages: [map tiles](docs/map-tiles.md), [ma
 | 312 | `label-drive` and `map-area` read `video/*.ts`; movable things out of NDT's map | 🟡 video recorded |
 | 322 | The map's kerbs inside the lidar's blind circle, when NDT is sure (a challenger) | ⬜ |
 | 259 | Occupancy across passes, and 260 the offline pipeline, on real drives | 🟡 built |
-| 216 | Kinematic-ICP: no gain in the sim; keep for the car or strip | 🟡 |
+| 216 | Kinematic-ICP: no gain in the sim; removed 13 Dec (tag `save/kinematic-ekf-2026-12-13`) | ✅ |
 
 ## 4. Planning and following
 

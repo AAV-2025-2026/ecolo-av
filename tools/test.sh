@@ -51,7 +51,7 @@ for pkg in ros/ego/aav_ego ros/io_mux/aav_io_mux ros/can_bridge/aav_spine ros/ca
            ros/drivers/aav_scripted ros/drivers/aav_language ros/drivers/aav_navigation \
            ros/drivers/aav_actuator_tests ros/drivers/aav_drive_to_point ros/drivers/aav_routes ros/drivers/aav_rc \
            ros/drivers/aav_diffusion_planner \
-           ros/bringup/aav_description ros/bringup/aav_run_info ros/localization/aav_kiss_icp ros/localization/aav_lane_pose \
+           ros/bringup/aav_description ros/bringup/aav_run_info ros/localization/aav_lane_pose \
            ros/perception/aav_detector ros/sources/aav_camera_stream \
            ros/perception/aav_lane_finder ros/perception/aav_lidar \
            ros/perception/aav_voxels \
@@ -98,8 +98,6 @@ if command -v cargo >/dev/null; then
   (cd ros/io_mux/aav_io_mux_rs && cargo test -q --locked -p io-mux-core)
   section "ros/localization/aav_localization_health_rs: localization_health in Rust, the Python's answers"
   (cd ros/localization/aav_localization_health_rs && cargo test -q --locked -p health-core)
-  section "ros/localization/aav_kinematic_icp: lidar odometry for a car, synthetic scans"
-  (cd ros/localization/aav_kinematic_icp && cargo test -q --locked -p kinematic-icp)
   section "ros/can_bridge/aav_spine_bridge: the Rust CAN bridge's logic, the shared CAN vectors"
   (cd ros/can_bridge/aav_spine_bridge && cargo test -q --locked -p spine-bridge)
   section "ros/can_bridge/aav_legacy_rs: the Rust UART bridge's logic, the Python modules' answers"

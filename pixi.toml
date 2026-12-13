@@ -304,29 +304,13 @@ web-views = { cmd = "tools/web_views.sh", description = "Build the views in a br
 tls = { cmd = "tools/tls.sh", description = "The team's HTTPS certificate (mkcert) for aav_web --tls-cert: makes ~/.config/aav/tls/aav.pem and aav-key.pem for aav-orin, localhost and this computer; --install trusts the team root on this Mac; --to-orin [HOST] copies them to the Orin. Never in git" }
 web-views-check = { cmd = "python3 tools/web_views_check.py", description = "Open the built views in headless Chromium (Playwright): which build the loader picks, the frame rate, the console's errors. --url URL (a running aav_web) or --serve (dist/ on localhost); --gl webgl2 forces the fallback" }
 
-# KISS-ICP (MIT, PRBonn): lidar odometry, a trial beside the wheels and the IMU
-# (aav_kiss_icp, docs/designs/2026-10-30_kiss-icp.md). Not in conda-forge or RoboStack;
-# its own wheel on PyPI carries the C++ core, for Linux (x86_64 and aarch64: the Orin)
-# and Apple-silicon Macs, not Intel Macs. Its own small environment, no ROS, like routes:
-# the default one isn't re-solved. kiss_icp_node runs .pixi/envs/kiss/bin/python as a
-# child program and hands it the clouds through a pipe: pixi install --locked -e kiss, once.
-[feature.kiss]
-platforms = ["linux-64", "linux-aarch64", "mac"]
-
-[feature.kiss.dependencies]
-python = ">=3.12,<3.13"
-numpy = ">=2,<3"
-
-[feature.kiss.pypi-dependencies]
-kiss-icp = "==1.3.0"
-
 # KISS-SLAM (MIT, PRBonn): a map from a recorded drive, offline (TODO 250,
 # docs/maps-from-drives.md). KISS-ICP's odometry, MapClosures' loop closures (MIT), g2o's
 # pose graph (BSD; the wheel builds in SuiteSparse's CHOLMOD, LGPL-2.1+: fine for a tool
 # we run, never shipped on the car). Open3D (MIT) from conda-forge: PyPI's Linux wheel
 # needs a newer glibc than this workspace declares. kiss-slam and map-closures have no
 # wheel for 64-bit ARM Linux: laptops and desktops only. The bag is read without ROS:
-# mcap and mcap-ros2-support (MIT). Its own environment, so kiss (the node's) isn't
+# mcap and mcap-ros2-support (MIT). Its own environment, so the default one isn't
 # re-solved: pixi install -e slam, once.
 [feature.slam]
 platforms = ["linux-64", "mac"]
@@ -354,7 +338,7 @@ map-edit = { cmd = "cargo run --release -q --manifest-path ros/hud/aav_dev_windo
 # The diffusion planner's training and its model (aav_diffusion_planner, a trial:
 # docs/designs/2026-11-02_diffusion-planner.md): PyTorch (BSD-3) to train, ONNX (Apache-2.0)
 # to export, ONNX Runtime (MIT) to run the model. Its own small environment, no ROS, like
-# kiss: the default one isn't re-solved. The planner node runs .pixi/envs/learn/bin/python
+# slam: the default one isn't re-solved. The planner node runs .pixi/envs/learn/bin/python
 # as a child program (the model worker) through a pipe: pixi install --locked -e learn.
 [feature.learn]
 platforms = ["linux-64", "linux-aarch64", "mac"]
@@ -423,7 +407,6 @@ mcp = { features = ["mcp"] }
 llm = { features = ["llm", "mcp"] }
 firmware = { features = ["firmware"], no-default-feature = true }
 routes = { features = ["routes"], no-default-feature = true }
-kiss = { features = ["kiss"], no-default-feature = true }
 slam = { features = ["slam"], no-default-feature = true }
 learn = { features = ["learn"], no-default-feature = true }
 gst = { features = ["gst"], no-default-feature = true }

@@ -21,8 +21,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
       [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_map:=maps/ndt/test_lot.pcd]
       [gps_cov_scale:=1.0]
-      [kiss_icp:=false]
-      [kiss_ekf:=false] [lane_pose:=false] [lane_pose_impl:=rust]
+      [lane_pose:=false] [lane_pose_impl:=rust]
       [plan_around:=true] [things:=false]
       [watchdog:=true] [geofence:=true] [geofence_radius:=]
       [watch_hud:=false] [faults:=false] [spine:=false] [arm:=true]
@@ -283,16 +282,6 @@ bench's argument names:
                       says HOLD when neither is. The watchdog watches gps_check (the GPS's
                       checks, warn only) and pose_check (stops on HOLD) in gps's place; the
                       geofence's fix is /localization/pose_check/fix. Default gps: today's
-  kiss_icp:=true      KISS-ICP lidar odometry (aav_kiss_icp), scored only, never TF or an
-                      EKF (docs/designs/2026-10-30_kiss-icp.md): any world with the lidar;
-                      needs the kiss environment once (pixi install --locked -e kiss)
-  kiss_ekf:=true      a trial: KISS-ICP as above (kiss_icp:=true is implied), and ekf_local
-                      takes its twist (vx, vyaw) beside the wheels and the IMU
-                      (aav_localization config/ekf_local_kiss.yaml; docs/trials.md).
-                      Default false: the local EKF on the wheels and the IMU alone
-  odom_lidar:=kinematic_icp  with kiss_icp or kiss_ekf: Kinematic-ICP's idea in Rust
-                      (aav_kinematic_icp, TODO 216, a challenger): one arc a step, the
-                      wheels its prior; the same topics as KISS-ICP
   lane_pose:=true     a trial (TODO 155): the lane finder as a pose sensor. lane_finder runs
                       (as lane:=true, without the lane follower) and lane_pose
                       (aav_lane_pose) turns its lines and the lane map (lane_map:=, else
@@ -587,13 +576,13 @@ def stands_check_topics(real_car):
     return ','.join(dict.fromkeys(topics))
 
 
-def check_stands_twin(ndt, ndt_ekf, pose_ndt, kiss_icp):
-    """Refuse NDT and lidar odometry with the stands model: its near lidar is a garage."""
+def check_stands_twin(ndt, ndt_ekf, pose_ndt):
+    """Refuse NDT with the stands model: its near lidar is a garage."""
     asked = [n for n, on in (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
-                             ('pose_source:=ndt', pose_ndt), ('kiss_icp', kiss_icp)) if on]
+                             ('pose_source:=ndt', pose_ndt)) if on]
     if asked:
         raise ValueError(f'stands_twin:=true with {", ".join(asked)}: the stands model runs '
-                         'without NDT or lidar odometry')
+                         'without NDT')
 
 
 def include(context, package, launch_file, **args):
@@ -610,11 +599,11 @@ def include(context, package, launch_file, **args):
 STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT_TRACKER,
                   'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
                   'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
-                  'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF, 'kiss_ekf': 'false',
+                  'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
                   'planner_search': vehicle.PLANNER_SEARCHES[0],
                   'plan_smoothing': 'nav2', 'map_correction': 'slow',
                   'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'mppi_lag_sampling': '',
-                  'lane_pass_shape': '', 'odom_lidar': '',
+                  'lane_pass_shape': '',
                   'lane_costs': 'false', 'lane_source': DEFAULT_LANE_SOURCE, 'lane_route': 'false',
                   'costmap_chunks': 'off', 'kerbs': 'false', 'things': 'false',
                   'lane_graph': DEFAULT_LANE_GRAPH,
@@ -627,15 +616,7 @@ PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim'}
 # Every switch a car file may set (car_file.check_switches).
 CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
 
-ODOM_LIDARS = ('kiss_icp', 'kinematic_icp')
 
-
-def check_odom_lidar(value):
-    """Return odom_lidar:= checked: kiss_icp (empty too) or kinematic_icp (TODO 216)."""
-    value = value.strip().lower() or ODOM_LIDARS[0]
-    if value not in ODOM_LIDARS:
-        raise ValueError(f'odom_lidar:={value}: one of {", ".join(ODOM_LIDARS)}')
-    return value
 
 
 # Each level switch's options, for its help text (config/stacks.yaml).
@@ -758,14 +739,11 @@ def launch_setup(context):
         lane_pose = False
     if truth_pose and lane_pose:
         raise ValueError('truth_pose:=true has no ekf_global for lane_pose:=true to feed')
-    # kiss_ekf: ekf_local takes KISS-ICP's twist, so KISS-ICP runs too.
-    kiss_ekf = arg('kiss_ekf').lower() == 'true'
-    kiss_icp = arg('kiss_icp').lower() == 'true' or kiss_ekf
     # The virtual check of the stands model (the digital twin, step 7): this car on its
     # stands plays the real one, and the stands model drives a twin on the campus.
     stands_twin = arg('stands_twin').lower() == 'true'
     if stands_twin:
-        check_stands_twin(arg('ndt').lower() == 'true', ndt_ekf_given, pose_ndt, kiss_icp)
+        check_stands_twin(arg('ndt').lower() == 'true', ndt_ekf_given, pose_ndt)
         ndt_ekf_given = 'false'
     models_share = FindPackageShare('aav_sim_models').perform(context)
     simulator = worlds.check_simulator(arg('simulator'))
@@ -849,10 +827,6 @@ def launch_setup(context):
     if ndt and not os.path.isfile(ndt_map):
         raise ValueError(f'ndt:=true: no map at ndt_map:={ndt_map}. Make it with '
                          '`pixi run ndt-map drive`')
-    if kiss_icp and not lidar:
-        raise ValueError('kiss_icp:=true (and kiss_ekf:=true) needs the lidar: '
-                         f'world:={world} lidar:={arg("lidar")} has none '
-                         '(world:=test_lot or road, lidar:=true)')
     if wanted and not cameras:
         raise ValueError(f'{", ".join(wanted)}: world:={world} has no camera with '
                          f'simulator:={simulator} cameras:={arg("cameras")}. Use '
@@ -935,7 +909,7 @@ def launch_setup(context):
              remappings=[('imu/data_raw', '/sensors/imu/data_raw'),
                          ('imu/data', '/sensors/imu/data')]),
         include(context, 'aav_localization', 'localization.launch.py', use_sim_time='true',
-                ndt_ekf=str(ndt_ekf).lower(), kiss_ekf=str(kiss_ekf).lower(),
+                ndt_ekf=str(ndt_ekf).lower(),
                 pose_source='ndt' if pose_ndt else 'gps',
                 pose_trust_score=(worlds.CAMPUS_POSE_TRUST
                                   if pose_ndt and world == worlds.CAMPUS else ''),
@@ -958,8 +932,7 @@ def launch_setup(context):
                                      'controller': controller, 'tracker': tracker,
                                      'lidar': lidar, 'radar': radar,
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
-                                     'ndt_ekf': ndt_ekf, 'kiss_icp': kiss_icp,
-                                     'kiss_ekf': kiss_ekf}]))
+                                     'ndt_ekf': ndt_ekf}]))
     if car_file:
         actions.append(Node(package='aav_parts', executable='car_announcer',
                             name='car_announcer',
@@ -1066,17 +1039,6 @@ def launch_setup(context):
                                ndt_map=ndt_map, ndt_chunks=ndt_chunks,
                                ndt_x=start_x, ndt_y=start_y,
                                ndt_yaw=start_yaw, **here))
-    if kiss_icp:
-        # Scored only (measure controllers --kiss-icp), unless kiss_ekf:=true: then
-        # ekf_local reads its twist (measure controllers --kiss-ekf scores the difference).
-        # odom_lidar:=kinematic_icp: Kinematic-ICP's idea in Rust (TODO 216, a challenger),
-        # the same topics, so ekf_local can't tell; else KISS-ICP.
-        if check_odom_lidar(arg('odom_lidar')) == 'kinematic_icp':
-            actions.append(include(context, 'aav_kinematic_icp', 'kinematic_icp.launch.py',
-                                   use_sim_time='true'))
-        else:
-            actions.append(include(context, 'aav_kiss_icp', 'kiss_icp.launch.py',
-                                   use_sim_time='true'))
     if flag['watchdog']:
         # What this world has, and the camera only where something reads it: watching it
         # costs one more stream of pictures.
@@ -1762,22 +1724,10 @@ def generate_launch_description():
         DeclareLaunchArgument('ndt_map', default_value=DEFAULT_NDT_MAP,
                               description="NDT's map (pixi run ndt-map drive); relative to "
                                           'where the launch starts'),
-        DeclareLaunchArgument('kiss_icp', default_value='false',
-                              description='KISS-ICP lidar odometry, scored only (a world '
-                                          'with the lidar; pixi install --locked -e kiss)'),
         DeclareLaunchArgument('people', default_value='true',
                               description='with behaviour and things: the stop for people '
                                           "(a person's reachable circle against the car's "
                                           'path, 29 Nov); false: the 10 m moving hold'),
-        DeclareLaunchArgument('odom_lidar', default_value=stacks.CHOSEN,
-                              description='with kiss_icp:=true or kiss_ekf:=true: kiss_icp (the '
-                                          'champion) or kinematic_icp, lidar odometry that '
-                                          "knows the car can't slide sideways, the wheels its "
-                                          'prior (TODO 216, a challenger: pose:=kinematic_ekf)'),
-        DeclareLaunchArgument('kiss_ekf', default_value=stacks.CHOSEN,
-                              description='a trial: KISS-ICP (kiss_icp:=true implied) and its '
-                                          'twist into ekf_local, beside the wheels and IMU. '
-                                          "Empty: the stack's choice (false)"),
         DeclareLaunchArgument('plan_around', default_value='true',
                               description='true: the planner plans round what the radar '
                                           'and lidar see; false: the map only, so the car '

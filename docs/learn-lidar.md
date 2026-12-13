@@ -272,8 +272,8 @@ really is from where it thought.
 
 ## 8. Making the map: KISS-ICP
 
-NDT needs a map first. **KISS-ICP** can make one (`aav_kiss_icp`, built 30 Oct, a trial;
-today `pixi run ndt-map` builds NDT's map from a drive or a bag, and the testing plan's
+NDT needs a map first. **KISS-ICP** can make one (its live node, a trial from 30 Oct, went on
+13 Dec; KISS-SLAM still uses it offline in `map-drive`; today `pixi run ndt-map` builds NDT's map from a drive or a bag, and the testing plan's
 phase D adds SLAM):
 
 | Step | What |

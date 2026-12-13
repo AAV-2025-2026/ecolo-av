@@ -715,8 +715,8 @@ CAR_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER, 'ndt_ekf': vehicle.DEFAULT_N
 # every level's champion, the car as it was before 13 Dec (stack:=best gives the same).
 STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'planner': '',
                   'costmap': vehicle.DEFAULT_COSTMAP, 'navigator': vehicle.DEFAULT_NAVIGATOR,
-                  'smoother': vehicle.DEFAULT_SMOOTHER, 'kiss_ekf': 'false',
-                  'lane_pose': 'false', 'costmap_chunks': 'off', 'local_chunks': 'false',
+                  'smoother': vehicle.DEFAULT_SMOOTHER, 'lane_pose': 'false',
+                  'costmap_chunks': 'off', 'local_chunks': 'false',
                   'plan_smoothing': 'nav2', 'lane_route': 'false',
                   'lane_graph': DEFAULT_LANE_GRAPH, 'map_correction': 'slow',
                   'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'behaviour': 'false',
@@ -891,9 +891,6 @@ def launch_setup(context):
     if arg('controller') != vehicle.DEFAULT_CONTROLLER:
         raise ValueError(f'controller:={arg("controller")}: the car runs '
                          f'{vehicle.DEFAULT_CONTROLLER} only')
-    if flag('kiss_ekf'):
-        raise ValueError('kiss_ekf:=true: the car runs no KISS-ICP (a challenger, in the '
-                         'simulator)')
     # The lane parts (stack car, ours' picks): with the car's lane map, each one picked runs;
     # without it, each falls back to its champion's way, said in one line. Never refused.
     lane_file, no_lane_why = vehicle.car_lane_map(arg('lane_map'))

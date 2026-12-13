@@ -802,10 +802,7 @@ const ALGORITHMS: [(&str, &[&str]); 5] = [
         ],
     ),
     ("Follower", &["mppi_lag", "mpc_lag_rs"]),
-    (
-        "Where am I",
-        &["ekf", "ndt", "amcl", "both", "ndt_ekf", "kiss_ekf", "kiss"],
-    ),
+    ("Where am I", &["ekf", "ndt", "amcl", "both", "ndt_ekf"]),
     ("Obstacles", &["flat scan", "cubes"]),
     ("Speed loop", &["open", "pi", "smooth", "lqi"]),
 ];

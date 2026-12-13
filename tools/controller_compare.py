@@ -50,13 +50,6 @@ The trials (docs/trials.md):
                     the costmap and the stop zone read the lidar as cubes (voxels:=true,
                     aav_voxels) instead of the flat scan: the same legs, and each leg's
                     note says the voxels node's ms a cloud and cubes a cloud
-    pixi run measure controllers --kiss-icp         (KISS-ICP lidar odometry, kiss_icp:=true,
-                    beside ekf_local: each lined up with the truth at the start, its drift
-                    per 100 m, its heading at the end, each match's wall-clock time; per
-                    leg and for the whole tour. Needs pixi install --locked -e kiss)
-    pixi run measure controllers --kiss-ekf         (the same, with KISS-ICP's twist into
-                    ekf_local, kiss_ekf:=true: compare its ekf_local numbers with
-                    --kiss-icp's)
     pixi run measure controllers --planners own own_hybrid own32 --reversing --tours lot
                     our planner's searches and files (planner:=), each with mppi_lag unless
                     --trackers says otherwise. Before each leg it also asks the planner
@@ -106,8 +99,7 @@ For each tour and controller it:
    car really was (/vehicle/sim/truth), the planner's paths (/plan), the controller's
    speed (/cmd_vel_nav), ego's steering, the sensor watchdog and the stop zone; with a
    tracker its tick (/drivers/nav/track/status); with --amcl, /localization/amcl/pose;
-   with --ndt, /localization/ndt/pose and /localization/ndt/status; with --kiss-icp,
-   /localization/kiss_icp/odom and status, and ekf_local's /localization/odom/local;
+   with --ndt, /localization/ndt/pose and /localization/ndt/status;
 4. stops the simulator by its process group, and clears Fast DDS's shared memory
    (docs/history/path-followers.md).
 
@@ -442,7 +434,6 @@ class Recorder(Node):
         self.belief, self.amcl, self.loops = [], [], []
         self.ndt, self.ndt_status, self.ndt_fits = [], [], []
         self.voxels = []     # (ms a cloud, cubes) from the voxels trial's status
-        self.kiss, self.kiss_status, self.local = [], [], []
         self.diffusion = []  # each plan's status, with planner:=diffusion
         self.own_plans = []  # (total ms, cut) from our planner's status (planner:=own)
         self.own_joins = []  # its "join" (lane plans: how each end met the lane line, 2 Dec)
@@ -468,15 +459,11 @@ class Recorder(Node):
                                  self.on_ndt_status, 10)
         self.create_subscription(DiagnosticStatus, '/perception/voxels/status',
                                  self.on_voxels, 10)
-        self.create_subscription(Odometry, '/localization/kiss_icp/odom',
-                                 lambda m: self.on_odometry(self.kiss, m), 10)
         self.create_subscription(Odometry, frames_ready.ODOMETRY, self.on_local, 10)
         # What a follower needs before it takes a path in map (2 Dec: the first goal was
         # refused, "no map -> odom yet").
         self.frames = frames_ready.FramesHeard()
         self.create_subscription(TFMessage, '/tf', self.on_tf, 50)
-        self.create_subscription(DiagnosticStatus, '/localization/kiss_icp/status',
-                                 self.on_kiss_status, 10)
         self.create_subscription(DiagnosticStatus, '/drivers/nav/track/status',
                                  self.on_loop, 10)
         self.create_subscription(DiagnosticStatus, '/drivers/nav/diffusion/status',
@@ -510,7 +497,6 @@ class Recorder(Node):
         self.belief, self.amcl, self.loops = [], [], []
         self.ndt, self.ndt_status, self.ndt_fits = [], [], []
         self.voxels = []
-        self.kiss, self.kiss_status, self.local = [], [], []
         self.diffusion = []
         self.own_plans, self.own_joins = [], []
         self.locked, self.states, self.monitor_stops = False, set(), 0
@@ -588,28 +574,12 @@ class Recorder(Node):
             if 'join' in v:
                 self.own_joins.append(v['join'])
 
-    def on_odometry(self, samples, msg):
-        if self.recording:
-            p = msg.pose.pose.position
-            samples.append((seconds(msg.header.stamp), p.x, p.y,
-                            yaw_of(msg.pose.pose.orientation)))
-
     def on_local(self, msg):
         self.frames.odom(seconds(msg.header.stamp))
-        self.on_odometry(self.local, msg)
 
     def on_tf(self, msg):
         for t in msg.transforms:
             self.frames.transform(t.header.frame_id, t.child_frame_id, seconds(t.header.stamp))
-
-    def on_kiss_status(self, msg):
-        if self.recording:
-            v = {kv.key: kv.value for kv in msg.values}
-            try:
-                self.kiss_status.append((self.now(), float(v['match_ms']),
-                                         int(v['clouds_dropped'])))
-            except (KeyError, ValueError):
-                pass
 
     def on_diffusion(self, msg):
         if self.recording:
@@ -806,7 +776,7 @@ def ready(rec):
 
 
 def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mppi_lag/mppi_lag',
-              amcl=False, ndt=False, lock_radius=None, kiss=False, own_planner=False,
+              amcl=False, ndt=False, lock_radius=None, own_planner=False,
               route=None):
     """
     Send one goal and record it; return (drive_metrics leg, notes).
@@ -952,8 +922,6 @@ def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mppi_lag/
     if ndt:
         leg['ndt'], leg['ndt_status'] = rec.ndt, rec.ndt_status
         leg['ndt_fits'], leg['ndt_cov'] = rec.ndt_fits, ndt_cov()
-    if kiss:
-        leg['kiss'], leg['kiss_status'], leg['local'] = rec.kiss, rec.kiss_status, rec.local
     if rec.loops:
         leg['loops'] = rec.loops
     if rec.diffusion:
@@ -1321,10 +1289,6 @@ def session(tour, follower, args, out_dir, body, used, run=1):
         command += ['watchdog:=false', 'geofence:=false']
     if args.voxels:
         command.append('voxels:=true')
-    if args.kiss_ekf:
-        command.append('kiss_ekf:=true')
-    elif args.kiss_icp:
-        command.append('kiss_icp:=true')
     if plan['obstacle']:
         command.append('obstacle:=true')
     if args.speed:
@@ -1397,7 +1361,7 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                                        args.speed or 1.0, body, obstacle,
                                        follower_process(kind, controller), args.amcl,
                                        args.ndt,
-                                       lock if planner else None, args.kiss_icp,
+                                       lock if planner else None,
                                        base_planner(planner) == 'own', route)
                 if placed and not placed.startswith('placed'):
                     notes.insert(0, placed)
@@ -1416,11 +1380,6 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                                    for s in drive_metrics.thin(leg['asked'], TRACK_EVERY)],
                          'plan': [[round(x, 2), round(y, 2)]
                                   for x, y in (leg['plans'][0][1][::4] if leg['plans'] else [])]}
-                if args.kiss_icp:
-                    # The odometries, for the whole tour's drift (report()).
-                    for key in ('kiss', 'local'):
-                        drawn[key] = [[round(v, 3) for v in s]
-                                      for s in drive_metrics.thin(leg[key], TRACK_EVERY)]
                 if args.plans:
                     # Every plan of the leg, each with its time: where the planner sent the
                     # car as it went (TODO 17: a goal circled after a replan).
@@ -1461,12 +1420,6 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                        f'worst, {row["ndt_available"]:.0%} of clouds, '
                        f'{row["ndt_match_ms_mean"]:.1f} ms a match'
                        if 'ndt_available' in row and row.get('ndt_samples') else '') +
-                      (f'; KISS-ICP {row["kiss_drift_per_100m"]:.2f} m per 100 m, '
-                       f'heading {row["kiss_heading_drift_deg"]:.2f} deg, '
-                       f'{row.get("kiss_match_ms_mean", math.nan):.1f} ms a match '
-                       f'(ekf_local {row["local_drift_per_100m"]:.2f} m per 100 m, '
-                       f'{row["local_heading_drift_deg"]:.2f} deg)'
-                       if row.get('kiss_odom_samples') else '') +
                       ''.join(f'; {n}' for n in notes), flush=True)
         finally:
             rec.destroy_node()
@@ -1507,10 +1460,6 @@ def report(results, args, started):
               if args.gps_off else '') +
              (', the lidar as cubes (voxels:=true, aav_voxels) instead of the flat scan'
               if args.voxels else '') +
-             (', KISS-ICP lidar odometry beside ekf_local (each lined up with the truth at '
-              "the start; Gazebo's lidar has no sweep, so no deskew)" if args.kiss_icp
-              else '') +
-             (", KISS-ICP's twist into ekf_local (kiss_ekf:=true)" if args.kiss_ekf else '') +
              (f', planners: {", ".join(args.planners)} (planner:=; the planner alone '
               "asked once before each leg, its turns against the car's full lock of "
               f'{vehicle.min_turning_radius(vehicle.load()["vehicle"]):.2f} m)'
@@ -1538,10 +1487,6 @@ def report(results, args, started):
                   drive_metrics.table(rows, columns=drive_metrics.COMFORT), '']
         if TOURS[tour].get('straight'):
             lines += straight_report(results, tour, columns)
-    for tour in args.tours if args.kiss_icp else []:
-        lines += [f'## {tour}: odometry over the whole tour', '',
-                  drive_metrics.table(tour_odometry(results, tour, args.runs),
-                                      columns=ODOMETRY), '']
     for tour in args.tours:
         for name, x, y, heading in tour_legs(tour, args):
             legs = [(c, row, notes, drawn.get('run', 1))
@@ -1605,27 +1550,6 @@ def straight_report(results, tour, columns):
             lines += [f'## {tour}: straight lines, {title}', '',
                       drive_metrics.table(rows, columns=straight_metrics.COLUMNS), '']
     return lines
-
-
-ODOMETRY = [c for c in drive_metrics.COLUMNS
-            if c[0].startswith(('kiss_', 'local_')) or c[0] == 'driven_m']
-
-
-def tour_odometry(results, tour, runs):
-    """Return [(column, row)]: KISS-ICP's and ekf_local's drift over each run's whole tour."""
-    out = []
-    keys = dict.fromkeys((c, d.get('run', 1)) for t, _, c, _, _, d in results
-                         if t == tour and d and 'kiss' in d)
-    for c, r in keys:
-        legs = [d for t, _, c2, _, _, d in results
-                if t == tour and c2 == c and d and d.get('run', 1) == r and 'kiss' in d]
-        truth = [tuple(s) for d in legs for s in d['track']]
-        row = {'driven_m': drive_metrics.travelled(truth)}
-        for key in ('kiss', 'local'):
-            row.update(drive_metrics.odometry_row(key, truth,
-                                                  [tuple(s) for d in legs for s in d[key]]))
-        out.append((c if runs == 1 else f'{c} #{r}', row))
-    return out
 
 
 def open_picture(results, tour, args):
@@ -1731,12 +1655,6 @@ def main():
     parser.add_argument('--voxels', action='store_true',
                         help='the costmap and the stop zone read the lidar as cubes '
                              '(voxels:=true, aav_voxels), not the flat scan')
-    parser.add_argument('--kiss-icp', action='store_true',
-                        help='run KISS-ICP lidar odometry (kiss_icp:=true) and score its '
-                             'drift beside ekf_local; needs pixi install --locked -e kiss')
-    parser.add_argument('--kiss-ekf', action='store_true',
-                        help="as --kiss-icp, and ekf_local takes KISS-ICP's twist "
-                             '(kiss_ekf:=true)')
     parser.add_argument('--tours', nargs='+', choices=list(TOURS),
                         default=[t for t in TOURS if 'world' not in TOURS[t]])
     parser.add_argument('--speed', type=float, default=None,
@@ -1791,7 +1709,6 @@ def main():
     args.ndt = args.ndt or args.ndt_ekf or args.ndt_leads
     if args.ndt_map:
         NDT_MAP_GIVEN.append(os.path.abspath(args.ndt_map))
-    args.kiss_icp = args.kiss_icp or args.kiss_ekf
     for tour in args.tours:
         # The files a tour needs, before half an hour of driving finds one missing.
         plan = TOURS[tour]

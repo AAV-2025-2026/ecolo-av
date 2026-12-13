@@ -793,7 +793,7 @@ def test_the_car_day_stack_is_the_defaults():
     assert (nav['navigator'], nav['costmap'], nav['smoother']) == ('own', 'own', 'own')
     assert nav.get('amcl', 'false') == 'false'
     loc = included(started(CAR, machine='orin'))['localization.launch.py']
-    assert loc.get('ndt_ekf', 'false') == 'false' and loc.get('kiss_ekf', 'false') == 'false'
+    assert loc.get('ndt_ekf', 'false') == 'false'
     # NDT leading (TODO 210) is the sim's challenger: the car refuses it without NDT and
     # the lot's map (TODO 261), and NDT is off.
     assert loc['pose_source'] == 'gps'
@@ -1382,7 +1382,5 @@ def test_the_things_wait_for_a_lidar_where_navigation_runs():
 
 
 def test_the_car_runs_only_its_one_way_of_each_level():
-    with pytest.raises(ValueError, match='KISS-ICP'):
-        started(CAR, machine='all', kiss_ekf='true')
     with pytest.raises(ValueError, match='tracker:=mpc_lag_rs'):
         started(CAR, machine='all', tracker='mpc_lag_rs')

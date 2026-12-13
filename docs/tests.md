@@ -172,7 +172,7 @@ every drive**, or the maps won't line up. The Orin needs 20 GB free (the lidar i
 | 4.19 | **Record the lot** | the joystick, slowly: 2 laps, a figure 8, a stop by each cone, then 10 m by tape. `tools/record.sh --lidar lot` on the Orin | one recording with the lidar, GPS, IMU and wheels | 🔧 |
 | 4.20 | **The wheel diameter** | from 4.19's taped 10 m: the wheels' distance against the tape's | `vehicle.yaml` `wheel_diameter` (TODO 60) | 🔧 |
 | 4.21 | **NDT's map of the lot** | `pixi run ndt-map build bags/<4.19> --poses /localization/odom/global --out maps/ndt/<lot>` | `ndt:=true` on the car. Only as good as the EKF that placed it | 🔧 |
-| 4.22 | **Score the trials** | `replay.launch.py` and `ros2 bag play bags/<4.19>`: `ndt_ekf`, `kiss_ekf`, `voxels`, on and off | the best of, decided on real data | 🔧 |
+| 4.22 | **Score the trials** | `replay.launch.py` and `ros2 bag play bags/<4.19>`: `ndt_ekf`, `voxels`, on and off | the best of, decided on real data | 🔧 |
 
 ### 4f. Reversing and the U-turn
 

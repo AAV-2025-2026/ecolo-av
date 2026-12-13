@@ -28,8 +28,8 @@ The message: `name` algorithms, `level` OK, `message` one short line
 | planner | `ours in Rust (aav_planner: the lattice, ...)` |
 | path follower | `mppi_lag (aav_mppi_lag)`, or `mpc_lag_rs (aav_mpc_lag, trial)` |
 | obstacles | `lidar scan + radar`, or `voxels: the lidar as 0.25 m cubes (trial)` |
-| local EKF, global EKF | their inputs: `wheels, IMU`, `+ KISS-ICP speed (trial)` |
-| NDT, KISS-ICP, AMCL | `off`, `on, scored only`, or `on, into the global EKF` |
+| local EKF, global EKF | their inputs: `wheels, IMU`, `+ NDT pose (trial)` |
+| NDT, AMCL | `off`, `on, scored only`, or `on, into the global EKF` |
 
 | Parameter | Default | Means |
 |---|---|---|
@@ -37,7 +37,7 @@ The message: `name` algorithms, `level` OK, `message` one short line
 | `nav` | true | Nav2 runs |
 | `planner`, `controller`, `tracker` | lattice, mppi, none | as `vehicle.py` names them |
 | `lidar`, `radar`, `voxels` | false | what navigation sees obstacles with |
-| `amcl`, `ndt`, `ndt_ekf`, `kiss_icp`, `kiss_ekf` | false | the trial localizers |
+| `amcl`, `ndt`, `ndt_ekf` | false | the trial localizers |
 | `period` | 2.0 s | how often it says it again |
 
 ### Modules
