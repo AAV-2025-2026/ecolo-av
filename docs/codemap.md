@@ -32,6 +32,7 @@ current): after adding, moving or removing a package, run
 | [aav_lane_finder_learned](../ros/perception/aav_lane_finder_learned/README.md) | Rust | The learned lane_finder (TODO 262b), a challenger (lane_finder_impl:=learned) | `crates/ufld-core` | `crates/ufld-node` | `test/` | - |
 | [aav_lane_geometry](../ros/perception/aav_lane_geometry/README.md) | messages | The LaneGeometry message | - | - | - | - |
 | [aav_lidar](../ros/perception/aav_lidar/README.md) | Rust | lidar_scan in Rust (rclrs) | `crates/lidar-scan`, `aav_lidar/(2 modules)` | `crates/lidar-scan-node` | `test/` | - |
+| [aav_lidar_group](../ros/perception/aav_lidar_group/README.md) | Rust | lidar_group (Rust, rclrs) | `crates/lidar-group-core` | `crates/lidar-group-node` | `test/` | - |
 | [aav_radar_clusters](../ros/perception/aav_radar_clusters/README.md) | Rust | radar_clusters in Rust (rclrs) | `crates/radar-clustering` | `crates/clusters-node` | `test/` | `launch/` |
 | [aav_stop_sign](../ros/perception/aav_stop_sign/README.md) | Rust | stop_sign_watcher in Rust (rclrs) | `crates/stop-sign-core` | `crates/stop-sign-node` | `test/` | - |
 | [aav_things](../ros/perception/aav_things/README.md) | Rust | things in Rust (rclrs) | `crates/things-core` | `crates/things-node` | `test/` | `config/` |

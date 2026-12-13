@@ -21,6 +21,7 @@ commands the car itself, except through the stop-sign lock.
 | [aav_lidar](./aav_lidar/README.md) | `lidar_scan` in Rust: flattens the lidar's cloud into a 720-ray scan for the costmap and the stop zone; and the flat scan's maths in Python (`scan.py`, `ground.py`), which launch files, `aav_voxels_py` and tools import | `/sensors/lidar/scan` |
 | [aav_things](./aav_things/README.md) | a trial (`things:=true`): the cubes grouped into things, each tracked by a Kalman filter (the radar's speed too) and remembered a few seconds unseen; Rust (the Python removed 20 Nov) | `/world/things` |
 | [aav_radar_clusters](./aav_radar_clusters/README.md) | Rust DBSCAN on the radar points | `/perception/radar/clusters` |
+| [aav_lidar_group](./aav_lidar_group/README.md) | `lidar_scan`, `voxels`, `things` and `radar_clusters` in one program (`lidar_group:=true`, the default since 13 Dec): the same nodes and topics, the cloud read once, the cubes and clusters handed to `things` in memory | the four nodes' topics |
 
 ## Invariants
 

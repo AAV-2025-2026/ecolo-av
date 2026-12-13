@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+# lidar-group-core: which of the four nodes run, how they are wired, and the newest-only
+#   hand-over between threads. No ROS:
+#   cargo test -p lidar-group-core
+# lidar-group-node: the ROS process (rclrs), binary `lidar_group`: the nodes lidar_scan,
+#   voxels, things and radar_clusters in one process, each built by its own package's
+#   node library (aav_lidar, aav_voxels, aav_things, aav_radar_clusters). colcon builds it
+#   through CMakeLists.txt.
+members = ["crates/lidar-group-core", "crates/lidar-group-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
