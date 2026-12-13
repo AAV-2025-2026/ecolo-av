@@ -1399,7 +1399,6 @@ def mpc_lag_rs_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SP
     return params
 
 
-
 # nav2.yaml's MPPI settings it takes under the same name, and their types.
 MPPI_LAG_SAME = {'time_steps': int, 'model_dt': float, 'batch_size': int,
                  'iteration_count': int, 'temperature': float, 'gamma': float,
