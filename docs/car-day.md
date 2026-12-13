@@ -821,7 +821,6 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 | 1 | Steering direction (issue #68) | the keyboard's left key, a little | the front wheels turn **left** (positive steering = left, REP-103) | stop: write it down, no autonomous driving today |
 | 2 | The Motor Pi's speed loop reverses | the keyboard's back key, gently (as A9 3.2b) | the drive wheels turn **backward**, slowly; the HUD's speed reads negative | `reversing:=false` for navigation; tell the hardware lead |
 | 3 | Wheel speed against the tape (PR #69's 0.455 m wheel) | mark the tyre; turn the wheel by hand 5 times | the encoder distance is 5 x pi x 0.455 = 7.15 m, within 3% | write down the counts: `encoder_counts_per_rev` or the diameter is wrong; the watchdog's DISAGREE will latch on the ground |
-
 | 3a | The two screens, new since 9-10 Dec | the dash: `car_screen.sh hud --print`, then both screens ([The two screens](car-screens.md)) | the bright map on both, smooth, buildings and parking lots drawn; a finger on E-STOP stops the wheels | the HUD: `AAV_HUD_FACE=classic`; the map: write down what it shows |
 | 3b | The behaviour planner (off unless asked) | the Orin: `car orin -- max_speed:=0.3 behaviour:=true stands:=true`, the GPS with a fix, a goal from the map; a person walks in front of the lidar | the HUD goes orange: SLOWING or WAITING, and why; it lets go after | leave it off: the stop zone stops the car without it |
 
@@ -844,6 +843,18 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 | 11 | Watch only | the Drive tab with another car picked | refused (403), with the banner | stop: report it |
 | 12 | Attach | Views, ATTACH | the lidar and the camera pictures, about 5 a second | write down the Orin's CPU (`top`, aav_web) |
 | 13 | Not on WiFi | the same, over the car's WiFi | it works, or it's slow; **the car never needs it to drive** | — |
+
+## A14 · Sim only so far: check on the car (12 Dec work) {#a14-sim-only-12-dec}
+
+Written 12 Dec, after the GPS league and the cone course. Passed in Ravensim only.
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | **NDT feeds the EKF** (TODO 336). In the sim, NDT in the EKF kept the car 0.03 m off; the GPS alone, 0.51 m | the Orin, `car.launch.py` with the campus map; read its log | the line `NDT on: <map>`; then `pixi run check car` passes; parked, the map's car sits on the lot's lines | write down what the log says instead. **Change no EKF setting today**: bring the log home |
+| 2 | **The IMU, 10 minutes still** (TODO 337), on stands, wheels still, nobody touching the car | `~/aav-jazzy/aav.sh tools/record.sh imu-stand` for 10 min (the IMU is in every recording) | `bags/<date>_imu-stand/`, about 30,000 IMU readings at 50 Hz | a shorter bag is still worth keeping |
+| 3 | **Walk the cone course on P5** (TODO 332), only once the course work is merged (branch `test-courses`) | at home: the course in the sim (its `course s-course` task, on that branch). On the lot: the cones where the street map shows them, then the course by the stick at walking pace | every gate passed, no cone touched | write down which cones were in a different place from the map |
+
+Row 3 is the stick only: the planner drives the course on its own only after it does so in the sim, row 1 here passes, and A13's row 1 (steering direction) has passed.
 
 ## Any time on Day A, after A5
 
