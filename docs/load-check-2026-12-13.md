@@ -52,10 +52,15 @@ and 137 topics to keep in your head.
 | Part | On the real car? | Notes |
 |---|---|---|
 | the camera detector (RF-DETR) | yes, on the Orin | the biggest one; the Rust one replaces it once TensorRT runs on the Orin |
-| `run_info` | yes | writes what ran; 5 % of a core is a lot for that: worth a look |
+| `run_info` | yes | publishes what ran, once every 2 s, yet 5 % of a core: that is Python's own ROS cost (below) |
 | the radar and battery readers | yes, if fitted | small (here: the simulator's stand-ins) |
 | `lane_pose` | **no** | only the virtual car runs it (below) |
 | the Motor Pi's Python fallbacks | no | `legacy_impl:=python`, `rc_impl:=python`: off |
+
+**A Python node costs about 5 % of a core just by being there.** `run_info` publishes once
+every 2 s; the simulator's `mock_battery` and `sim_esp32` do little more. All three sit at
+4-7 %. Most Rust nodes sit at 1-2 %. So each Python node moved to Rust, or folded into
+another node, saves a few percent, whatever it does.
 
 ## Found: the virtual car doesn't run the real car's stack
 
@@ -76,9 +81,10 @@ testing phase, the virtual car should run what the real car runs.
 
 ## Also found
 
-- **A stopped `virtualcars` can leave its car running.** The first run's simulator and
-  cameras kept going after its `virtual_cars.py` was stopped (its launch was in a session
-  of its own). Found by hand and stopped by its process group.
+- **A stopped `virtualcars` could leave its car running.** One Ctrl-C arrives twice (from
+  the terminal, and again from pixi); the second landed before the stop began and killed
+  `virtual_cars.py`, leaving its car's simulator and cameras running. **Fixed** (TODO 340):
+  the first signal now ignores the rest. Tested once by hand: nothing left behind.
 - **`aav_lane_pose`'s README says "off by default"**, but `stack:=ours` turns it on.
 
 ## What could go (a list only, nothing deleted)
