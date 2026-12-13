@@ -59,7 +59,7 @@ names and defaults. One addition:
 | `trajectory::jerk` | the jerk-limited profile (2 Dec): S-curves, the acceleration changing at most `max_jerk`; a stop too close for that gets the full brake | new: Haschke et al.'s online jerk-limited planner (IROS 2008), as an idea |
 | `people` | the stop for people (29 Nov): `Who` (an enum: walker, cyclist), `Reach` (top speeds, reaction, braking), `Speed`, `Seconds`, `Braking` (unit types), `Person`, `meets` (where a reachable circle first meets the swept path), `safe_speed` → `SafeSpeed` (`Free`, `Slow`, `Stop`) | new: Mobileye RSS's reachable set |
 | `stop_lines` | `StopLines`: the route's stop lines and the map's (`MapStop`, heading-matched) as stops, served once stood at 2 s (TODO 220; the map's 26 Nov) | `behaviour.py`; the map's are new |
-| `lanes` | `LaneMap::lane_at`, `lane_offset`, `load`, `from_yaml`, `lane_line`, `with_edges` | `lane_map.py` |
+| `lanes` | `LaneMap::lane_at`, `LaneMap::roads_at` (for `aav_lane_pose_rs`), `lane_offset`, `load`, `from_yaml`, `lane_line`, `with_edges` | `lane_map.py` |
 | `fence` | `Polygon::depth` | `aav_safety/geofence.py` |
 | `tf` | `Buffer`: each link's last 10 s, looked up at a stamp (interpolated, as tf2) or at the newest shared time | new |
 | `py_sum`, `py_max`, `py_min` | Python's compensated `sum()`, and its `max`/`min` (the first wins a tie or a NaN) | new |

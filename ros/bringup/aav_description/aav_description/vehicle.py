@@ -953,6 +953,22 @@ def check_gps_heading_impl(impl):
     return name
 
 
+# Which lane_pose runs (localization.launch.py with lane_pose:=true, car and sim pass it on;
+# lane_pose_impl:=): rust (aav_lane_pose_rs, the default since Ben, 13 Dec: "Lets try to
+# update everything to the modern versions all in rust"; lane_fix.py's answers on shared
+# vectors) or python (aav_lane_pose, the fall-back).
+LANE_POSE_IMPLS = {'rust': 'aav_lane_pose_rs', 'python': 'aav_lane_pose'}
+DEFAULT_LANE_POSE_IMPL = 'rust'
+
+
+def check_lane_pose_impl(impl):
+    """Return lane_pose's language (lower case), or raise ValueError: what to pick."""
+    name = str(impl).strip().lower()
+    if name not in LANE_POSE_IMPLS:
+        raise ValueError(f'lane_pose_impl:={impl}: pick one of {", ".join(LANE_POSE_IMPLS)}')
+    return name
+
+
 # Which stop_sign_watcher runs (car.launch.py's stop_signs, sim.launch.py and
 # bench.launch.py with perception; stop_sign_impl:=): rust (aav_stop_sign_rs, the default
 # since Ben, 17 Nov). The Python node (aav_detector's) went on 22 Nov (tag

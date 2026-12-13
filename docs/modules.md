@@ -540,7 +540,8 @@ These have no card here yet. Each package's README answers the same questions.
 | `aav_drive_to_point_rs` | `point_driver` and `drive_to_point` in Rust, the default (the Python removed 22 Nov) | `ros/drivers/aav_drive_to_point_rs/README.md`, then [A to B](a-to-b.md) |
 | `aav_detector_rs` | the detector in Rust through ONNX Runtime; `detector_impl:=auto` takes it where it can run | `ros/perception/aav_detector_rs/README.md`, then [ONNX](onnx.md) |
 | `aav_amcl_rs` | AMCL in Rust, the default AMCL (stock `nav2_amcl` removed 20 Nov); a trial, `amcl:=true` | `ros/localization/aav_amcl_rs/README.md`, then [Trials](history/trials-log.md#18-nov-amcl-in-rust-against-stock) |
-| `aav_lane_pose` | `lane_pose`: the lane finder's offset as a sideways pose for the global EKF (`stack:=ours`) | `ros/localization/aav_lane_pose/README.md` |
+| `aav_lane_pose_rs` | `lane_pose` in Rust, the default (`lane_pose_impl:=python` falls back) | `ros/localization/aav_lane_pose_rs/README.md` |
+| `aav_lane_pose` | `lane_pose` in Python, the fall-back: the lane finder's offset as a sideways pose for the global EKF (`stack:=ours`) | `ros/localization/aav_lane_pose/README.md` |
 | `aav_mpc_lag` | `mpc_lag_rs`: the one MPC in Rust, a challenger (`tracker:=mpc_lag_rs`) | `ros/drivers/aav_mpc_lag/README.md`, then [Trials](trials.md) |
 | `aav_things_rs` | the things near the car: the cubes grouped and tracked, on `/world/things` (`things:=true`) | `ros/perception/aav_things/README.md`, then [How the car stops](stopping.md) |
 | `aav_stop_zone` | the stop zone in Rust: the lock that zeroes navigation's command for points just ahead or behind | `ros/safety/aav_stop_zone/README.md`, then [The safety case](safety-case.md) |

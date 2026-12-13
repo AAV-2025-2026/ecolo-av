@@ -21,7 +21,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
       [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_map:=maps/ndt/test_lot.pcd]
       [kiss_icp:=false]
-      [kiss_ekf:=false] [lane_pose:=false]
+      [kiss_ekf:=false] [lane_pose:=false] [lane_pose_impl:=rust]
       [plan_around:=true] [things:=false]
       [watchdog:=true] [geofence:=true] [geofence_radius:=]
       [watch_hud:=false] [faults:=false] [spine:=false] [arm:=true]
@@ -258,6 +258,8 @@ bench's argument names:
                       node names, topics and answers; the default on the car and here
                       since 17 Nov (Ben: "Rust tomorrow"); the only ones since 22 Nov
                       (the Python, aav_io_mux's, removed)
+  lane_pose_impl:=rust  lane_pose in Rust (aav_lane_pose_rs, the default since 13 Dec:
+                      lane_fix.py's answers on shared vectors); python: aav_lane_pose
   localization_health_impl:=rust  localization_health in Rust
                       (aav_localization_health_rs): warn only (TODO 185); the only one
                       since the Python went on 20 Nov
@@ -920,6 +922,7 @@ def launch_setup(context):
                                   if pose_ndt and world == worlds.CAMPUS else ''),
                 global_ekf=str(not truth_pose).lower(),
                 lane_pose=str(lane_pose).lower(), lane_map=pose_map,
+                lane_pose_impl=vehicle.check_lane_pose_impl(arg('lane_pose_impl')),
                 localization_health_impl=vehicle.check_localization_health_impl(
                     arg('localization_health_impl'))),
     ]
@@ -1526,6 +1529,9 @@ def generate_launch_description():
         DeclareLaunchArgument('io_mux_impl', default_value=vehicle.DEFAULT_IO_MUX_IMPL,
                               description='rust (aav_io_mux_rs; the Python removed 22 Nov): '
                                           'which sensor mux and output mux run'),
+        DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
+                              description='rust (aav_lane_pose_rs) or python (aav_lane_pose): '
+                                          'which lane_pose runs, with lane_pose'),
         DeclareLaunchArgument('localization_health_impl',
                               default_value=vehicle.SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL,
                               description='rust (aav_localization_health_rs): which '

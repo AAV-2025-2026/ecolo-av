@@ -170,6 +170,7 @@ swap an algorithm. The rest:
 | `lane_finder_impl` | with `lane` or `lanes:=camera`: the lane finder in `rust` (the Python removed 22 Nov) or `learned` (a challenger). `lane_follower`, `lane_follower_impl` and `lane:=fake` went with the lane followers on 19 Nov ([their scores](history/lane-followers.md)) | `rust` |
 | `geofence_impl`, `stop_hold_impl`, `goal_leash_impl` | the geofence, the stop hold and the goal leash in `rust` (`aav_safety_rs`, 19 Nov: the Python's answers to the bit; the Python removed 20 Nov); the car and the bench take them too | `rust` |
 | `gps_heading_impl` | the GPS heading in `rust` (`aav_gps_heading_rs`, 19 Nov: `course.py`'s answers to the bit; the Python removed 20 Nov); `localization.launch.py`'s | `rust` |
+| `lane_pose_impl` | with `lane_pose`: the lane pose in `rust` (`aav_lane_pose_rs`, 13 Dec: `lane_fix.py`'s answers on shared vectors) or `python` (`aav_lane_pose`, the fall-back); `localization.launch.py`'s, passed on by `sim` and `car` | `rust` |
 | `spine`, `esp32`, `esp32_loop`, `bridge` | the spine or today's ESP32 in the loop; `pi` or `open`; `rust` or `python` | `false`, `false`, `pi`, `rust` |
 | `start_x`, `start_y`, `start_yaw` | where the car starts (m, rad) | `0.0` |
 | `geofence_radius` | the fence's circle (m) | `200.0` |

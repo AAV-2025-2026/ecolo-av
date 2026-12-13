@@ -10,7 +10,7 @@ slot's part (the digital twin, step 2), so it can also start alone.
       [health:=true] [localization_health_impl:=rust] [gps_heading_impl:=rust]
       [ndt_ekf:=false] [kiss_ekf:=false]
       [pose_source:=gps] [pose_trust_score:=]
-      [lane_pose:=false] [lane_map:=]
+      [lane_pose:=false] [lane_map:=] [lane_pose_impl:=rust]
       [start_x:=0.0] [start_y:=0.0]
       [start_yaw:=0.0] [use_sim_time:=false]
 
@@ -56,7 +56,8 @@ kiss_ekf:=true (a trial, docs/trials.md): ekf_local also takes KISS-ICP's twist,
 on top of ekf_local.yaml. KISS-ICP itself is aav_kiss_icp's: sim.launch.py
 kiss_ekf:=true starts both. Without its odometry, ekf_local runs on the wheels and IMU.
 
-lane_pose:=true (a trial, TODO 155): lane_pose (aav_lane_pose) turns the lane finder's
+lane_pose:=true (TODO 155): lane_pose (aav_lane_pose_rs; lane_pose_impl:=python for
+aav_lane_pose) turns the lane finder's
 lines and lane_map:= (a lanes.yaml) into the car's place across its lane, and ekf_global
 takes its x and y (config/ekf_global_lane.yaml on top; pose1 after NDT's with ndt_ekf).
 The lane finder itself is the caller's: sim.launch.py lane_pose:=true starts it.
@@ -165,12 +166,15 @@ def local_ekf(context):
 
 
 def lane_pose_node(context):
+    """Start lane_pose in Rust or Python (lane_pose_impl:=), with lane_pose, or none."""
     if LaunchConfiguration('lane_pose').perform(context).lower() != 'true':
         return []
     lane_map = LaunchConfiguration('lane_map').perform(context)
     if not lane_map:
         raise ValueError('lane_pose:=true needs lane_map:= (a lanes.yaml)')
-    return [Node(package='aav_lane_pose', executable='lane_pose', name='lane_pose',
+    impl = vehicle.check_lane_pose_impl(LaunchConfiguration('lane_pose_impl').perform(context))
+    return [Node(package=vehicle.LANE_POSE_IMPLS[impl], executable='lane_pose',
+                 name='lane_pose',
                  parameters=[{'lane_map': lane_map,
                               'use_sim_time': LaunchConfiguration('use_sim_time')}])]
 
@@ -205,6 +209,9 @@ def generate_launch_description():
                                           "finder's offset against lane_map (a trial)"),
         DeclareLaunchArgument('lane_map', default_value='',
                               description='the lanes.yaml lane_pose reads (lane_pose:=true)'),
+        DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
+                              description='lane_pose in rust (aav_lane_pose_rs) or python '
+                                          '(aav_lane_pose)'),
         DeclareLaunchArgument('global_ekf', default_value='true',
                               description='false: no ekf_global; something else gives '
                                           'map -> odom (the sim, truth_pose:=true)'),

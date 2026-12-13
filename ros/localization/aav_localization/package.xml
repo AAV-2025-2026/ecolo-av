@@ -14,7 +14,8 @@
   <exec_depend>aav_gps_guard</exec_depend>   <!-- gps_guard, in front of ekf_global -->
   <exec_depend>aav_localization_health_rs</exec_depend>   <!-- localization_health -->
   <exec_depend>aav_description</exec_depend>
-  <exec_depend>aav_lane_pose</exec_depend>
+  <exec_depend>aav_lane_pose_rs</exec_depend>   <!-- lane_pose, the default -->
+  <exec_depend>aav_lane_pose</exec_depend>   <!-- lane_pose_impl:=python -->
   <exec_depend>aav_pose_check</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>launch</exec_depend>

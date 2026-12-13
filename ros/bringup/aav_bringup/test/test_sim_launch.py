@@ -1099,6 +1099,10 @@ def test_the_global_ekf_reads_the_lane_pose_only_with_lane_pose():
     (lane,) = LOCALIZATION.lane_pose_node(context_for(LOCALIZATION, lane_pose='true',
                                                       lane_map='/x/lanes.yaml'))
     assert lane._Node__node_executable == 'lane_pose'
+    assert lane._Node__package == 'aav_lane_pose_rs'      # Rust, the default (13 Dec)
+    (python,) = LOCALIZATION.lane_pose_node(context_for(
+        LOCALIZATION, lane_pose='true', lane_map='/x/lanes.yaml', lane_pose_impl='python'))
+    assert python._Node__package == 'aav_lane_pose'
     assert LOCALIZATION.lane_pose_node(context_for(LOCALIZATION)) == []
     with pytest.raises(ValueError, match='lane_map'):
         LOCALIZATION.lane_pose_node(context_for(LOCALIZATION, lane_pose='true'))

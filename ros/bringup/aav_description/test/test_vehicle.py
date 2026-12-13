@@ -1221,6 +1221,14 @@ def test_camera_stream_impl_is_rust_unless_a_model_runs():
     assert runs == 'python' and 'opencv' in why
 
 
+def test_lane_pose_impl_is_rust_or_python():
+    assert vehicle.DEFAULT_LANE_POSE_IMPL == 'rust'
+    assert vehicle.check_lane_pose_impl(' Python ') == 'python'
+    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose_rs', 'python': 'aav_lane_pose'}
+    with pytest.raises(ValueError, match='lane_pose_impl:=c'):
+        vehicle.check_lane_pose_impl('c')
+
+
 def test_localization_health_impl_is_python_or_rust():
     assert vehicle.DEFAULT_LOCALIZATION_HEALTH_IMPL == 'rust'
     assert vehicle.SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL == 'rust'
