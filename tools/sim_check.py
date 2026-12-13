@@ -141,8 +141,9 @@ docs/history/league-results-2026-11-16.md).
                                             --thing-names-only skips the road world's run)
     pixi run sim-check --parked-car       (Ben, 12 Dec: another virtual car's body parked
                                             in the lane 15 m ahead: the lidar finds it,
-                                            the camera names it car, the car keeps 0.3 m
-                                            clear, round it or stopped; needs
+                                            the camera names it car, truck or bus,
+                                            the car keeps 0.3 m clear, round it or
+                                            stopped; needs
                                             models/rf-detr-nano.onnx; --parked-car-only
                                             skips the road world's run)
     pixi run sim-check --low-box          (TODO 188: a 0.5 m box the roof lidar loses near
@@ -3303,6 +3304,8 @@ def check_thing_names(probe, near=1.5):
 
 
 CAR = os.path.join(MODELS, 'car', 'model.sdf')             # another virtual car's body
+# What counts as naming it (Ben, 12 Dec: "any vehicle counts"): COCO's road vehicles.
+VEHICLES = ('car', 'truck', 'bus')
 
 
 def box_corners(x, y, yaw, body):
@@ -3403,7 +3406,7 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                 kinds.add(thing.kind)
                 if seen_at is None:
                     seen_at = (gap_now, off)
-                if thing.kind.replace('_', ' ').strip().lower() == 'car' and named_at is None:
+                if thing.kind.replace('_', ' ').strip().lower() in VEHICLES and named_at is None:
                     named_at = (gap_now, off)
         if not done.done():
             probe.goal.cancel_goal_async()
@@ -3424,8 +3427,8 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     ok = seen_at is not None and named_at is not None and closest >= clear
     seen = (f'the lidar had it {seen_at[0]:.1f} m away ({seen_at[1]:.2f} m off its middle)'
             if seen_at else 'the lidar never had a thing on it')
-    named = (f'the camera named it car {named_at[0]:.1f} m away'
-             if named_at else f'never named car (its names: {sorted(kinds) or "none"})')
+    named = (f'the camera named it a vehicle {named_at[0]:.1f} m away'
+             if named_at else f'never named a vehicle (its names: {sorted(kinds) or "none"})')
     slowest = f', {min(beside):.2f} m/s at the slowest beside it' if beside else ''
     result('parked car', ok, f'{seen}; {named}; {how}; {closest:.2f} m clear at the '
            f'closest{slowest}')
