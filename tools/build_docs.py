@@ -61,6 +61,8 @@ PAGES = [
      'The full stack, both followers, seven options; 196 of 196 legs'),
     ('load-check-2026-12-13.md', 'Load check, 13 Dec',
      "What the car's stack costs: CPU, memory, processes; the virtual car's stack"),
+    ('analysis-2026-12-13.md', 'Code analysers, 13 Dec',
+     'Strict clippy, unused code and dependencies, licences, the ROS graph against the contract'),
     ('switches.md', 'Switches', 'Every part you can swap, and pixi run pick'),
     ('car-day.md', 'Car day', 'The order: Day A changes nothing, Day B upgrades'),
     ('decisions.md', 'Decisions', 'Decided, Tentative, Proposed, and Q1–Q34'),
