@@ -35,7 +35,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   ├────────────┼───────────┼──────────────────────────────┤
   │ pose       │ ekf       │ ndt_ekf, kiss_ekf, ekf_lane, │
   │            │           │ kinematic_ekf, gps_ekf       │
-  │ costmap    │ ours      │ ours_chunks, ours_all_chunks │
+  │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
   │ path       │ lattice_rs│ lattice_rs_smooth, hybrid_rs,│
   │            │           │ lattice_rs_strong, lane,     │
@@ -68,7 +68,7 @@ minuses of each):
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
 | Follower | `mppi_lag_1k` | `mppi_lag_1k` | **the one MPC** (`mpc_lag_rs`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
 | Smoother | ours | ours | none | the only one |
-| Costmap | `ours_all_chunks` (the whole map while it has no chunks) | `ours_all_chunks` | `ours_chunks` | the car's map is empty, so chunks save nothing there yet |
+| Costmap | `ours_all_chunks` (the whole map while it has no chunks) | none | the car's map is empty, so chunks save nothing there yet |
 | Behaviour | `on` (13 Dec, untested) | `on` (the road ahead and things) | `on_per_kind` | not yet tested on the car |
 | Kerbs | `on` (13 Dec, untested) | `on` | `patchwork` | not yet tested on the car |
 | Lane costs | off | off | `ramp`, `camera`, `both` | `path:=lane` already keeps right in the sim |
@@ -198,6 +198,7 @@ Ben, 13 Dec: "strip that never won". Each went on the
 |---|---|---|---|
 | steer `mppi_lag_calm` | sway 0.025 lot / 0.100 box (20 Nov, stage 2; not run on 2 Dec) | folded into `mppi_lag_1k`: the same settings, half the samples, no column worse (20 Nov) | `save/mppi-lag-calm-smooth-2026-12-13` |
 | steer `mppi_lag_smooth` | sway 0.010 lot, but 4 of 7 legs | failed on University twice (0.9 m off the path, then wedged) | `save/mppi-lag-calm-smooth-2026-12-13` |
+| costmap `ours_chunks` | ours' pick 16-17 Nov (the global costmap from chunks, a third of the memory); not run on 2 Dec | the middle step: `ours_all_chunks` does the same and the local costmap too. The code stays (`ours_all_chunks` uses it) | `save/ours-chunks-2026-12-13` |
 
 ## Where things are
 

@@ -324,7 +324,7 @@ The lot has no chunks, so both are the whole map there: its rows show the noise.
 | a third of the memory and CPU | no 41 M-cell grid, and no 41 MB message once a second |
 | the global costmap's moves | 11-12 a tour; each 0.2-14 ms (read, stitch), 5-15 chunks redone |
 
-**On since 16 Nov in `stack:=ours`** (`costmap:=ours_chunks`, `stacks.yaml`). Nav2's
+**On since 16 Nov in `stack:=ours`** (`costmap_chunks:=auto`, `stacks.yaml`). Nav2's
 costmap and `costmap:=ours` keep the whole map.
 
 **Found on the way**, both fixed: a goal near the map's edge (the test lot's) was cut
@@ -368,8 +368,8 @@ the start, no other simulator running.
 | half the node's memory | the 41 M-cell map (and its message) is gone; the 3 x 3 is 0.6 M cells |
 | a chunk change | read in 0.4-1.2 ms, every 10-30 s of driving |
 
-**On since 16 Nov in `stack:=ours`** (`costmap:=ours_all_chunks`). `ours_chunks` (the local
-one from `/map`) stays a challenger.
+**On since 16 Nov in `stack:=ours`** (`costmap:=ours_all_chunks`). The global costmap from chunks
+alone, the local one from `/map`, was a league option until 13 Dec.
 
 **Who still reads `/map` in `ours` on the campus.** Checked while driving (`ros2 topic info
 /map -v`): `map_server` publishes it, **nobody subscribes**. It is still read by:

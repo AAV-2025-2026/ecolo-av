@@ -133,7 +133,7 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | The map in 64 m squares, loading only those near the car and along the route | ✅ **RavenTiles** (`map-chunks`), each chunk on its own core | Rust | sim | costmap 474 → 145 MB, 12 → 4 % CPU; planner 403 → 65 MB |
 | Zoomed out: which roads | ✅ the street graph; ⚔️ **Lanelet2 in Rust** (our own reader and router) | Rust | sim | the campus: 998 lanes, 98 stop lines; routes in under 1 ms |
 | Middle: the path about 100 m ahead | ✅ the planner on the chunks, far goals in steps | Rust | sim | 20 of 20 legs, the same as the whole map |
-| Close up: what is in the way | ✅ our costmap (`ours_chunks`) | Rust | sim | the same drive as the whole map, a third of the memory |
+| Close up: what is in the way | ✅ our costmap (`ours_all_chunks`) | Rust | sim | the same drive as the whole map, a third of the memory |
 | Carleton itself | ✅ the campus from OpenStreetMap (`pixi run campus`) | Python | sim | no Google data |
 
 ### Behaviour: the rules of the road
