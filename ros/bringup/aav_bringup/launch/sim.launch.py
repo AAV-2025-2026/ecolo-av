@@ -609,9 +609,6 @@ PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim'}
 # Every switch a car file may set (car_file.check_switches).
 CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
 
-
-
-
 # Each level switch's options, for its help text (config/stacks.yaml).
 LEVEL_OPTIONS = {level: tuple(stacks.load()['levels'][level]['options'])
                  for level in stacks.LEVEL_SWITCHES}

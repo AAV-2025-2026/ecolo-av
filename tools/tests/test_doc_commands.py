@@ -1,8 +1,8 @@
 """
-The docs name only commands and tools that exist (Ben, 12 Dec: "We have cleaned up a lot of
-the command names (pixi) and even where the tools are found now").
+The docs name only commands and tools that exist.
 
-Every `pixi run <word>` in our Markdown's code (inline spans and code blocks) is a pixi
+Ben, 12 Dec: "We have cleaned up a lot of the command names (pixi) and even where the
+tools are found now". Every `pixi run <word>` in our Markdown's code (inline spans and code blocks) is a pixi
 task or a program the environment has, and every `tools/<file>` it names is in the
 repository. History and plans are left alone: the history and design folders,
 decisions.md, TODO.md (commands still to build), PROVENANCE.md files, and any line that

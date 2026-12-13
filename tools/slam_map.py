@@ -113,6 +113,7 @@ def sweep_times(times):
         return None
     return (times - low) / (high - low)
 
+
 # WGS84, for UTM.
 WGS84_A = 6378137.0
 WGS84_F = 1.0 / 298.257223563
