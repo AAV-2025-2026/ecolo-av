@@ -150,13 +150,13 @@ All about it: [Learn: GPS](learn-gps.md).
 
 | What | Where |
 |---|---|
-| Starting the drivers | `ros/sources/aav_sensors/launch/sensors.launch.py`, `cameras.launch.py` |
-| Driver settings | `ros/sources/aav_sensors/config/` (`imu.yaml`, `imu_filter.yaml`, `ublox_gps.yaml`, `cameras/`) |
-| IMU driver | `ros/sources/aav_imu_yahboom` |
-| Radar driver | `ros/sources/aav_radar_ti` |
-| Battery | `ros/sources/aav_battery_victron` |
-| Wheel speed | `ros/can_bridge/aav_spine_bridge` (Rust, the default) or `aav_spine` (Python): `spine_bridge role:=sensors`; `ros/can_bridge/aav_legacy` (the 2025-26 encoder) |
-| The front cameras | `ros/sources/aav_camera_stream` |
+| Starting the drivers | `ros/sensors/aav_sensors/launch/sensors.launch.py`, `cameras.launch.py` |
+| Driver settings | `ros/sensors/aav_sensors/config/` (`imu.yaml`, `imu_filter.yaml`, `ublox_gps.yaml`, `cameras/`) |
+| IMU driver | `ros/sensors/aav_imu_yahboom` |
+| Radar driver | `ros/sensors/aav_radar_ti` |
+| Battery | `ros/sensors/aav_battery_victron` |
+| Wheel speed | `ros/spine/aav_spine_bridge` (Rust, the default) or `aav_spine` (Python): `spine_bridge role:=sensors`; `ros/spine/aav_legacy` (the 2025-26 encoder) |
+| The front cameras | `ros/sensors/aav_camera_stream` |
 | The lidar's scan for the costmap | `ros/perception/aav_lidar_rs` |
 | Sensor positions | `ros/bringup/aav_description/config/vehicle.yaml` |
 | Ravensim's sensors | `ros/sim/aav_simulator` (`sim-core`), `ros/sim/aav_sim_models` |

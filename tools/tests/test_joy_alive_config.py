@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIG = ROOT / 'ros' / 'drivers' / 'aav_teleop' / 'config'
+CONFIG = ROOT / 'ros' / 'inputs' / 'aav_teleop' / 'config'
 sys.path.insert(0, str(ROOT / 'ros' / 'safety' / 'aav_safety'))
 from aav_safety.joy_alive import JoyAlive  # noqa: E402
 import yaml  # noqa: E402, I100
@@ -44,7 +44,7 @@ def test_its_settings_are_accepted():
 
 
 def test_teleop_reads_only_what_joy_alive_passes():
-    launch = (ROOT / 'ros' / 'drivers' / 'aav_teleop' / 'launch' / 'teleop.launch.py').read_text()
+    launch = (ROOT / 'ros' / 'inputs' / 'aav_teleop' / 'launch' / 'teleop.launch.py').read_text()
     assert re.search(r"remappings=\[\('joy', 'joy_checked'\)\]", launch)
     assert "executable='joy_alive'" in launch
 

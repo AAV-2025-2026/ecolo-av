@@ -181,7 +181,7 @@ def test_the_orins_frames_move_freeze_or_break():
 
 
 RELAY_BIN = (Path(__file__).resolve().parents[2]
-             / 'ros/can_bridge/aav_legacy_rs/target/release/examples/relay_frames')
+             / 'ros/spine/aav_legacy_rs/target/release/examples/relay_frames')
 
 
 @pytest.mark.skipif(not RELAY_BIN.exists(), reason='relay_frames not built (esp32.sh builds it)')

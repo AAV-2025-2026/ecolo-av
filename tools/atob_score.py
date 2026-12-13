@@ -78,7 +78,7 @@ OLD_TYPES = {'aav_interfaces/action/GoTo_FeedbackMessage':
              'aav_interfaces/action/DriveToPoint_FeedbackMessage'}
 TURN = 0                # DriveToPoint feedback phase: turning towards B, no line yet
 BEFORE, AFTER = 1.0, 2.0    # s kept before a goal's first feedback and after its last
-NAVSAT = os.path.join(ROOT, 'ros', 'localization', 'aav_localization', 'config',
+NAVSAT = os.path.join(ROOT, 'ros', 'pose', 'aav_localization', 'config',
                       'navsat.yaml')
 CSV_FIELDS = ('stream', 't', 'x', 'y', 'v', 'phase', 'left', 'cross')
 

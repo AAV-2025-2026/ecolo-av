@@ -389,7 +389,7 @@ Next: give those the chunks too, then `map_server` can stop on the campus.
 |---|---|
 | See it | `pixi run virtualcar`, then show `/drivers/nav/costmap/local` |
 | Score it | `pixi run sim-check --legs-only --lidar-obstacle --plan-around` |
-| Test the maths | `cd ros/drivers/aav_costmap && cargo test -p costmap` |
+| Test the maths | `cd ros/plan/aav_costmap && cargo test -p costmap` |
 | Time it | `cargo run --release -p costmap --example timing` |
 
 ## Without ROS

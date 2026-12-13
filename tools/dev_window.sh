@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The developer window (ros/hud/aav_dev_window): pretend data, or live ROS.
+# The developer window (ros/view/aav_dev_window): pretend data, or live ROS.
 #
 #   pixi run dev-window                # pretend data: no ROS, no car, no build
 #   pixi run dev-window --live         # beside demo or sim on THIS computer: it may send
@@ -31,7 +31,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-manifest=ros/hud/aav_dev_window/Cargo.toml
+manifest=ros/view/aav_dev_window/Cargo.toml
 
 # The world the simulator on this computer runs: campus, test_lot, road, empty or a twin's
 # name; empty if no simulator answers.
@@ -60,7 +60,7 @@ world_maps() {
 }
 
 # cargo shows its progress (no -q since 26 Nov: a silent rebuild looked like "it did nothing").
-if [ ! -x ros/hud/aav_dev_window/target/release/dev_window ]; then
+if [ ! -x ros/view/aav_dev_window/target/release/dev_window ]; then
   echo "dev_window: the first time, cargo builds the window (Bevy): about 2-5 min" >&2
 fi
 

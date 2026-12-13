@@ -274,9 +274,9 @@ and y near 11.
 
 | What | Where |
 |---|---|
-| GPS driver settings | `ros/sources/aav_sensors/config/ublox_gps.yaml` |
-| Which driver starts | `ros/sources/aav_sensors/launch/sensors.launch.py` (`gps_driver:=`) |
-| The datum, navsat_transform | `ros/localization/aav_localization/config/navsat.yaml` |
+| GPS driver settings | `ros/sensors/aav_sensors/config/ublox_gps.yaml` |
+| Which driver starts | `ros/sensors/aav_sensors/launch/sensors.launch.py` (`gps_driver:=`) |
+| The datum, navsat_transform | `ros/pose/aav_localization/config/navsat.yaml` |
 | The antenna's spot on the car | `ros/bringup/aav_description/config/vehicle.yaml` (`gps_link`) |
 | Ravensim's GPS and its noise | `ros/sim/aav_simulator/crates/sim-core/src/sim.rs` (`navsat`, `gps_horizontal_deg`) |
 | The simulator → our topic name | `ros/sim/aav_sim_models/aav_sim_models/sim_gps.py` |

@@ -211,7 +211,7 @@ pub enum DatumError {
 /// navsat_transform's parameters (aav_localization's `config/navsat.yaml`), built in:
 /// the datum when no `--navsat` file is given.
 pub const BUILT_IN_NAVSAT_YAML: &str =
-    include_str!("../../../../../localization/aav_localization/config/navsat.yaml");
+    include_str!("../../../../../pose/aav_localization/config/navsat.yaml");
 
 /// The map frame's anchor on the Earth: map (0, 0) is the datum, x east, y north.
 #[derive(Debug, Clone, Copy, PartialEq)]

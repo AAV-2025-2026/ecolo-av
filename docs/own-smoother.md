@@ -66,7 +66,7 @@ lifecycle node.
 |---|---|
 | See it | `pixi run virtualcar` |
 | Score it | `pixi run measure controllers --stacks own --tours lot --runs 3` |
-| Its tests | `cd ros/drivers/aav_smoother && cargo test -p car-smoother` |
+| Its tests | `cd ros/control/aav_smoother && cargo test -p car-smoother` |
 
 The score's new row, **"Steering commands ego had to clip"**: the share of ego's steering
 commands more than 0.03 rad from the angle it was asked for (`atan(L w / v)` of
@@ -75,4 +75,4 @@ commands more than 0.03 rad from the angle it was asked for (`atan(L w / v)` of
 ## Where it came from
 
 Nav2's `nav2_velocity_smoother` (Apache-2.0): what was kept and what is ours is in
-`ros/drivers/aav_smoother/PROVENANCE.md`.
+`ros/control/aav_smoother/PROVENANCE.md`.

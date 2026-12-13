@@ -400,7 +400,7 @@ DRIVING = 0.5           # m/s: the car drives, so a fault can go on
 FROZEN_AT = 0.2         # m/s
 FROZEN_WAIT = 30.0      # s of sim time for frozen wheels to go wrong (the follower slows, turns)
 HELD = 10.0             # s of sim time the car must stay still with no watchdog at all
-with open(os.path.join(ROOT, 'ros', 'command_mux', 'aav_command_mux', 'config',
+with open(os.path.join(ROOT, 'ros', 'safety', 'aav_command_mux', 'config',
                        'twist_mux.yaml')) as f:
     # s of silence from the watchdog before twist_mux's sensors lock holds the navigator itself
     LOCK_TIMEOUT = yaml.safe_load(f)['twist_mux']['ros__parameters']['locks']['sensors'][
@@ -418,7 +418,7 @@ LAUNCH = {}             # the running launch: its process group and log (session
 # ego's last command (spine.yaml), and the spine's watchdog brakes fully 0.1 s after its
 # last DRIVE_CMD (spine-core cmd_timeout_ms). On the direct path sim_adapter's own
 # cmd_timeout (0.2 s) does both. TICKS allows for each one's tick and the frames' trip.
-with open(os.path.join(ROOT, 'ros', 'can_bridge', 'aav_spine', 'config', 'spine.yaml')) as f:
+with open(os.path.join(ROOT, 'ros', 'spine', 'aav_spine', 'config', 'spine.yaml')) as f:
     BRIDGE_TIMEOUT = yaml.safe_load(f)['spine_bridge']['ros__parameters']['cmd_timeout']
 SPINE_WATCHDOG = 0.1    # s: spine-core's cmd_timeout_ms
 DIRECT_TIMEOUT = 0.2    # s: sim_adapter's cmd_timeout
@@ -2671,7 +2671,7 @@ def check_stop_point(probe):
     if not probe.drive.wait_for_server(timeout_sec=20.0):
         result('stop point', False, 'no scripted driver')
         return
-    with open(os.path.join(ROOT, 'ros', 'ego', 'aav_ego', 'config', 'ego.yaml')) as f:
+    with open(os.path.join(ROOT, 'ros', 'control', 'aav_ego', 'config', 'ego.yaml')) as f:
         ego = yaml.safe_load(f)['ego']['ros__parameters']
     law = from_car_model(ActuatorConfig.from_vehicle(vehicle.load()),
                          ego['max_deceleration'], ego['max_jerk'])

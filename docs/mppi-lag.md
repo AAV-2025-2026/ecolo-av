@@ -450,7 +450,7 @@ depth 1. This drives through navigation's slot: `/drivers/nav/lag_aware`.
 pixi run virtualcar world:=test_lot tracker:=mppi_lag                   # reversing (the sim's default)
 pixi run sim-check --rear-obstacle
 pixi run measure controllers --trackers mppi_lag --controllers mppi --tours lot
-cd ros/drivers/aav_mppi_lag && cargo test --release -p mppi-lag
+cd ros/control/aav_mppi_lag && cargo test --release -p mppi-lag
 ```
 
 ## What is missing
@@ -468,5 +468,5 @@ cd ros/drivers/aav_mppi_lag && cargo test --release -p mppi-lag
 | A live swap | it is its own node: `tracker:=` at launch only |
 | The lane's soft edge, opened | ✅ 16 Nov: while our planner passes something parked (status `how: pass`), the road ahead follows the pass and its left soft edge opens to the kerb there; `LaneCritic` reads it as sent ([own-planner.md](own-planner.md#passing-something-parked-16-nov)). Not yet driven with `lane_map:=` on |
 
-Code: [`ros/drivers/aav_mppi_lag`](../ros/drivers/aav_mppi_lag/README.md). Ported from
-Nav2 (Apache-2.0): [PROVENANCE](../ros/drivers/aav_mppi_lag/PROVENANCE.md).
+Code: [`ros/control/aav_mppi_lag`](../ros/control/aav_mppi_lag/README.md). Ported from
+Nav2 (Apache-2.0): [PROVENANCE](../ros/control/aav_mppi_lag/PROVENANCE.md).

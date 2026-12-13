@@ -67,7 +67,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(ROOT / 'ros' / 'drivers' / 'aav_actuator_tests'))
+sys.path.insert(0, str(ROOT / 'ros' / 'inputs' / 'aav_actuator_tests'))
 import recording as rec  # noqa: E402, I100
 
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'

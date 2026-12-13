@@ -54,7 +54,7 @@ The `map` frame is flat and in metres, but GPS gives latitude and longitude. The
 
 | Setting | Value | File |
 |---|---|---|
-| Datum | 45.3860 N, -75.6960 (near Carleton: a **placeholder**) | `ros/localization/aav_localization/config/navsat.yaml` |
+| Datum | 45.3860 N, -75.6960 (near Carleton: a **placeholder**) | `ros/pose/aav_localization/config/navsat.yaml` |
 | Map (0, 0) | = the datum | |
 | x axis | east | |
 | y axis | north | |

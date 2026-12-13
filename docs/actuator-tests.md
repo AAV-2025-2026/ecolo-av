@@ -763,7 +763,7 @@ What it shows:
 
 Run it again: `pixi run car-test --hallway --sim --no-manual --sim-actuators
 "max_accel=1.2,throttle_lag=0.3,throttle_dead_time=0.1,max_brake=2.5,brake_lag=0.25,brake_dead_time=0.06,drag=0.2,steer_lag=0.2,steer_dead_time=0.08"`;
-the car model alone (seconds): `pixi run python ros/drivers/aav_actuator_tests/test/fake_hallway.py`.
+the car model alone (seconds): `pixi run python ros/inputs/aav_actuator_tests/test/fake_hallway.py`.
 
 **On the car: untested.**
 
@@ -871,7 +871,7 @@ Older logs (no `t_*` columns, no `shaping`) still work: the fits use the rows' t
 
 | File | What |
 |---|---|
-| `ros/drivers/aav_actuator_tests/aav_actuator_tests/actuator_test.py` | the ROS node and the command line |
+| `ros/inputs/aav_actuator_tests/aav_actuator_tests/actuator_test.py` | the ROS node and the command line |
 | `procedures.py` | each test's steps |
 | `safety.py` | the rules: REAL or SIM, caps, envelope, confirmation |
 | `analysis.py`, `reports.py` | the maths and the report: no ROS, unit-tested |

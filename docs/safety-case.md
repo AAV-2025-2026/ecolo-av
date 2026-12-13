@@ -37,7 +37,7 @@ Who: the person who ran or recorded it (`docs/features.md`, the git log, the pag
  the planner   the stop zone (aav_stop_zone), the costmap, the behaviour planner
 ```
 
-The locks are in `ros/command_mux/aav_command_mux/config/twist_mux.yaml`.
+The locks are in `ros/safety/aav_command_mux/config/twist_mux.yaml`.
 
 ## All hazards at a glance
 

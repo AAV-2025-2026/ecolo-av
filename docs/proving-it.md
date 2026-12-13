@@ -695,7 +695,7 @@ Pictures: the window's own screenshots, pretend data (`--pretend`, `--rung`, `--
 | Colour is never the only signal | every mark is its own shape (drawn, not a font's emoji), with its word in the hover and on the right; the graph's lines differ by their dashes, and the legend says which is which |
 | Closing the window stops its run | a simulator it started is not left behind; one that was already open stays, as its owner's |
 
-The code: `ros/hud/aav_dev_window` (`src/ladder_window/`, and the logic in `crates/ladder-core`).
+The code: `ros/view/aav_dev_window` (`src/ladder_window/`, and the logic in `crates/ladder-core`).
 
 **Also on the hardware panel (25 Nov, the test bench, [wrap-up step 3](wrap-up.md#4-the-screens-eight-become-four)).**
 The hardware panel has a **LADDER** tab: the ten rungs, a rung's question, Run in the

@@ -31,7 +31,7 @@ lattice_primitives, Apache-2.0, at the commit in vendor/ros2-src.repos) with:
                       turn off them that lands on a 25 cm cell is further out than five
                       empty steps. At 10 each has a turn either way (2 s, 95 kB)
 
-Out: ros/drivers/aav_navigation/config/lattice_ackermann.json (the planner's file) and
+Out: ros/plan/aav_navigation/config/lattice_ackermann.json (the planner's file) and
 docs/img/lattice-primitives.png (every primitive, from the generator's own picture); with
 --headings 32, lattice_ackermann_32.json and lattice-primitives-32.png.
 
@@ -63,8 +63,8 @@ import yaml  # noqa: E402
 GENERATOR = os.path.join(ROOT, 'vendor', 'ros2-src', 'ecosystem', 'navigation2',
                          'nav2_smac_planner', 'lattice_primitives')
 VEHICLE = os.path.join(ROOT, 'ros', 'bringup', 'aav_description', 'config', 'vehicle.yaml')
-MAPS = os.path.join(ROOT, 'ros', 'drivers', 'aav_navigation', 'maps')
-CONFIG = os.path.join(ROOT, 'ros', 'drivers', 'aav_navigation', 'config')
+MAPS = os.path.join(ROOT, 'ros', 'plan', 'aav_navigation', 'maps')
+CONFIG = os.path.join(ROOT, 'ros', 'plan', 'aav_navigation', 'config')
 HEADINGS = vehicle.LATTICE_HEADINGS[0]      # the default file's (16)
 OUT = os.path.join(CONFIG, vehicle.lattice_file_name(HEADINGS))
 # The generator's stopping_threshold for each file (the docstring says why 32 needs 10).

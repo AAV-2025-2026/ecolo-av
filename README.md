@@ -140,7 +140,7 @@ After [Your first day](#your-first-day), add only the parts you need:
 | ROS 2 and rclrs source, to look things up | `pixi run get vendor` (560 MB) | `vendor/README.md` |
 | A Mac on the car's network | `pixi run doctor`, then do what it says | [Your Mac](docs/mac.md) |
 | The views' pretty sky (WebGPU) from the Orin over HTTPS | `pixi run tls --install` (with the team's `rootCA.pem` in `~/.config/aav/tls/`) | [Try the car](docs/try-the-car.md#the-views-pretty-sky-https) |
-| The views' browser check | `pixi run -e webviews playwright install chromium` | [aav_web_views](ros/hud/aav_web_views/README.md) |
+| The views' browser check | `pixi run -e webviews playwright install chromium` | [aav_web_views](ros/view/aav_web_views/README.md) |
 | The car's computers (offline, no sudo) | `pixi run car-kit`, copy `car-kit/` to a USB stick | [From a USB stick](docs/car-install.md) |
 | Claude Code | start it in this folder: `CLAUDE.md` and the read-only MCP server (`.mcp.json`) load by themselves | [AI apps](docs/mcp.md) |
 | Designs with the Elephant-Goldfish plugin | `claude plugin marketplace add google/elephant-goldfish-model && claude plugin install egm@egm` | `CLAUDE.md`, "Elephant-Goldfish" |
@@ -204,7 +204,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `ghost` | a pretend person only navigation sees, to test stopping: `ghost ahead 10` |
 | `sim-fault` | make a simulated sensor fail on purpose: `sim-fault gps stop`, then `sim-fault gps ok` |
 | `jacks` | put Ravensim's car on stands or back on the ground, next to `pixi run virtualcar`: `jacks up --sim`, `jacks down --sim` (refused while the wheels spin), `jacks status --sim` ([docs](docs/actuator-tests.md#the-simulated-car-on-stands-pixi-run-jacks)) |
-| `barrier-watch` | watch the MPC's barriers in Ravensim: one drive past a ghost, `mppi` (no barrier) or `barrier`; `--speed 3`, `--offset 0.4`, `--side-by-side`, `--headless` ([Barriers](ros/drivers/aav_mpc_lag/README.md#barriers)) |
+| `barrier-watch` | watch the MPC's barriers in Ravensim: one drive past a ghost, `mppi` (no barrier) or `barrier`; `--speed 3`, `--offset 0.4`, `--side-by-side`, `--headless` ([Barriers](ros/control/aav_mpc_lag/README.md#barriers)) |
 
 ### Open the screens: one at a time
 
@@ -219,7 +219,7 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | `hw-panel` | old name: use `map` (F2, the hardware page). The hardware panel: every sensor's number, and simple buttons (hold Space to drive) for Ravensim or the bench (this computer only) |
 | `nav-view` | old name: use `screens --only world`. The world view's map panel alone in a small window ([what replaced RViz](docs/hud.md#rviz-and-ours)) |
 | `world` | the world sim (Bevy, the digital twin): every car on one campus, each in its colour with its name and domain; attach to one for its lidar, voxels and follow camera. Watches the real car (42, no publishers) and virtual cars (61-80, this computer only), and places each virtual car's body in the others' Ravensim (`virtualcars`); `--domains 61,62`, `--attach NAME`, `--pretend` (no ROS) |
-| `web-views` | the views in a browser (the digital twin, step 8; screens in the browser, step 1): builds the Bevy app twice, WebGPU (Bevy's Atmosphere) and WebGL2 (the fallback), into `ros/hud/aav_web_views/dist/` (not in git: the loader, `manifest.json`, hashed folders, `.br` and `.gz`), which `aav_web --views` serves as the web page's Views tab; `--gpu webgl2` only the fallback; `--to-orin [HOST]` copies it to the Orin's `~/aav/web-views/` (Bevy is never compiled on the car). Its own environment (`webviews`: Rust's wasm32 target, wasm-bindgen, wasm-opt, brotli, mkcert, Playwright) installs on first use |
+| `web-views` | the views in a browser (the digital twin, step 8; screens in the browser, step 1): builds the Bevy app twice, WebGPU (Bevy's Atmosphere) and WebGL2 (the fallback), into `ros/view/aav_web_views/dist/` (not in git: the loader, `manifest.json`, hashed folders, `.br` and `.gz`), which `aav_web --views` serves as the web page's Views tab; `--gpu webgl2` only the fallback; `--to-orin [HOST]` copies it to the Orin's `~/aav/web-views/` (Bevy is never compiled on the car). Its own environment (`webviews`: Rust's wasm32 target, wasm-bindgen, wasm-opt, brotli, mkcert, Playwright) installs on first use |
 | `web-views-check` | opens the built views in headless Chromium (Playwright): which build the loader picks, its sky and frame rate, the console's errors; PASS or FAIL. `--serve` (dist/ on localhost) or `--url` a running `aav_web`; `--no-webgpu`, `--broken-webgpu`, `--expect webgl2`. Its Chromium once: `pixi run -e webviews playwright install chromium` |
 | `tls` | the team's HTTPS certificate with mkcert, for `aav_web --tls-cert` (browsers give the views WebGPU only over HTTPS or on localhost): into `~/.config/aav/tls/` (never in git); `--install` trusts the team root on this Mac, `--to-orin [HOST]` copies it to the Orin, `--show` |
 | `tests-page` | the test ladder in a browser, <http://127.0.0.1:8783/#tests>: the ten rungs, a rung's answer with its graphs, its **Run** and **Stop** in the simulator on this computer. `twin-demo`'s page shows the same tab, read only ([Proving it](docs/proving-it.md#the-same-in-a-browser-the-tests-tab)) |
@@ -317,7 +317,7 @@ script and how to run it. Some you may want:
 
 | Folder | What's in it |
 |---|---|
-| [`ros/`](ros/README.md) | ROS 2 packages, one folder per area: sources (sensors), localization, perception, drivers, command_mux, io_mux, ego, can_bridge (the real car), sim, safety, hud; bringup has the launch profiles and the car description; ecolo_msgs has the team's own message and action types |
+| [`ros/`](ros/README.md) | ROS 2 packages, one folder per part of the car: sensors, perception, pose, plan, control, safety, spine (the real car), inputs (people and scripts), sim, hud (the car's screens), view (screens from outside); bringup has the launch profiles and the car description; interfaces has the team's own message and action types |
 | [`firmware/`](firmware/README.md) | the CAN contract (`can/aav.dbc`), the wheel encoder's UDP packet vectors (`udp/`), the spine's Rust logic and device drivers (`spine/`), and the inherited C++ firmware (`legacy/`) |
 | [`tools/`](tools/README.md) | tests, keyboard, graph check, the network doctor, recording, the docs builder, the progress mailer, the MCP server for AI apps |
 | `docs/` | the docs (markdown sources; `pixi run docs` builds the HTML into `docs/html/`, not in git), the topic contract, and the history |

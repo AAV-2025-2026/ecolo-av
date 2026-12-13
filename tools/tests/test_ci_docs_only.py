@@ -13,7 +13,7 @@ SCRIPT = os.path.join(os.path.dirname(__file__), '..', 'ci_docs_only.py')
 
 def test_markdown_anywhere_and_the_docs_folders_are_docs():
     assert ci_docs_only.docs_only([
-        'docs/car-day.md', 'README.md', 'ros/drivers/aav_rc/CLAUDE.md',
+        'docs/car-day.md', 'README.md', 'ros/inputs/aav_rc/CLAUDE.md',
         'docs/img/can-bus.svg',
     ])
 

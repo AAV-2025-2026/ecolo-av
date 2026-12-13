@@ -12,7 +12,7 @@ localizers.
 | Which algorithm leads each area, and its challengers | [The league](league.md) |
 | The latest scores (2 Dec) | [League results, 2 Dec](league-results-2026-12-02.md) |
 | Every trial's dated results (29 Oct-15 Nov, most in Gazebo inside Nav2) | [The trials' log](history/trials-log.md) |
-| The followers | [MPPI that knows the lag](mppi-lag.md), [the one MPC](../ros/drivers/aav_mpc_lag/README.md) |
+| The followers | [MPPI that knows the lag](mppi-lag.md), [the one MPC](../ros/control/aav_mpc_lag/README.md) |
 | The first design | [`designs/2026-10-29_trials.md`](designs/2026-10-29_trials.md) |
 
 ## Run it

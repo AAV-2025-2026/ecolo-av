@@ -316,7 +316,7 @@ SERIES_EVERY = 0.05     # s between --series' saved samples
 FRAMES_TIME = 60.0      # s (wall) for map -> odom -> base_link before the first goal
 REFUSED_TIME = 60.0     # s (wall) to keep asking a navigator that refuses the first goal
 # The test lot's drawing (tools/make_map.py made the map from it): the picture's background.
-MAP_SPEC = os.path.join(ROOT, 'ros', 'drivers', 'aav_navigation', 'maps',
+MAP_SPEC = os.path.join(ROOT, 'ros', 'plan', 'aav_navigation', 'maps',
                         'example_lot.spec.yaml')
 COLOURS = {'rpp': '#1f6fb4', 'mppi': '#e8590c', 'mppi_lag': '#0b7285', 'mpc_lag_rs': '#2f9e44',
            # --planners: a column is a planner's name when one follower drives them all.
@@ -347,7 +347,7 @@ def ndt_map(world):
     return os.path.join(ROOT, worlds.CAMPUS_NDT) if world == worlds.CAMPUS else NDT_MAP
 
 
-NDT_CONFIG = os.path.join(ROOT, 'ros', 'localization', 'aav_ndt', 'config', 'ndt.yaml')
+NDT_CONFIG = os.path.join(ROOT, 'ros', 'pose', 'aav_ndt', 'config', 'ndt.yaml')
 # The process to time for each kind of follower (its command line, in the run's group).
 # controller:=mppi is mppi_lag since Nav2's controller_server went (17 Nov).
 PROCESS = {'controller': 'lib/aav_mppi_lag/mppi_lag',
@@ -1005,7 +1005,7 @@ def campus_route(start, end):
     Cut into GPS waypoints as street_router does (aav_routes; maps/carla/carleton.osm).
     """
     from aav_routes import campus_graph, osrm_route
-    site = os.path.join(ROOT, 'ros', 'drivers', 'aav_routes', 'config', 'campus_site.yaml')
+    site = os.path.join(ROOT, 'ros', 'plan', 'aav_routes', 'config', 'campus_site.yaml')
     campus = campus_graph.Campus(site, ROOT)
     route = campus.route(campus_graph.target(campus.find(start)),
                          campus_graph.target(campus.find(end)))

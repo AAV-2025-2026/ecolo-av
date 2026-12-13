@@ -139,7 +139,7 @@ page. All of these are trials or sim-only unless the row says "default".
 | **Screens and tools** | | |
 | Hardware panel, with its steering-calibration and graphs pages (29 Oct - 7 Nov) | `aav_hud` `hw_panel`, `pixi run hw-panel` | [[works]] beside Gazebo and the bench, and with `--demo`. [[untested]] on the car ([HUD](hud.md#the-hardware-panel)) |
 | Debug screen (29 Oct) | `aav_hud` `debug_hud`, `pixi run demo --debug` | [[works]] with `--demo`; the cubes and health panels [[untested]] live (1 Nov) |
-| Developer window (5 Nov) | `ros/hud/aav_dev_window` (Bevy; a crate, not a ROS package), `pixi run dev-window` | [[works]] live on Gazebo, with goals through its gates (5 Nov). 15 Nov: the things with their names (key K), the lanes and the chunks: built, never looked at on a screen. Left: the algorithm list, SWAP |
+| Developer window (5 Nov) | `ros/view/aav_dev_window` (Bevy; a crate, not a ROS package), `pixi run dev-window` | [[works]] live on Gazebo, with goals through its gates (5 Nov). 15 Nov: the things with their names (key K), the lanes and the chunks: built, never looked at on a screen. Left: the algorithm list, SWAP |
 | The Drive screen's algorithms table (3 Nov) | `aav_run_info` -> `/system/algorithms`; the developer window's ALGORITHMS tab (the Lichtblick cockpit until 28 Nov) | [[works]] live in Gazebo's test lot, 3 Nov. The bench doesn't start it |
 | Switch picker (29 Oct) | `pixi run pick` | [[works]] 3 Nov: 23 of 23 switches each drove a leg in Gazebo |
 | Car setup, the rollout, "Know the car" (1-8 Nov) | `tools/car_setup.sh <role>`, [Rolling out](history/rollout.md), [Know the car](history/know-the-car.md) | [[untested]] on a car computer |

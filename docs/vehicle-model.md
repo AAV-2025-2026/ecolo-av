@@ -564,6 +564,6 @@ pixi run python3 tools/vehicle_model.py --lqi            # TODO 3: the speed LQI
 
 | File | What |
 |---|---|
-| `ros/ego/aav_ego/aav_ego/vehicle_model.py` | the maths: no ROS, numpy and scipy only |
-| `ros/ego/aav_ego/test/test_vehicle_model.py` | 30 test cases (25 functions, 2 of them parametrized): textbook cases, the Jacobian, the final value theorem, discrete vs continuous, the gains against the Rust, the setpoint weight |
+| `ros/control/aav_ego/aav_ego/vehicle_model.py` | the maths: no ROS, numpy and scipy only |
+| `ros/control/aav_ego/test/test_vehicle_model.py` | 30 test cases (25 functions, 2 of them parametrized): textbook cases, the Jacobian, the final value theorem, discrete vs continuous, the gains against the Rust, the setpoint weight |
 | `tools/vehicle_model.py` | the tables and `docs/img/vehicle-model-*.png` |

@@ -54,13 +54,13 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 | One repo, one environment | ROS 2 Jazzy through Pixi on Linux and Macs, no admin rights; CI on Linux (x86_64 and 64-bit ARM) on every push, a Mac nightly | `pixi.toml`, `.github/workflows` |
 | The contract | every topic and node in one file, checked against the running graph | `docs/interfaces.yaml`, `pixi run check` |
 | Old code | every 2025-26 and 2024-25 repo surveyed; kept, ported or retired, with reasons | `docs/older-code.md`, each `PROVENANCE.md` |
-| Rust | the spine, the wheel encoder, the status display, the IMU driver, the radar clustering | `firmware/spine`, `ros/sources`, `ros/perception` |
-| Ego and the mux | twist_mux (a person always wins), ego (Ackermann, limits, timeouts), and now the car's weight | `ros/ego`, `ros/command_mux`, `ros/io_mux` |
+| Rust | the spine, the wheel encoder, the status display, the IMU driver, the radar clustering | `firmware/spine`, `ros/sensors`, `ros/perception` |
+| Ego and the mux | twist_mux (a person always wins), ego (Ackermann, limits, timeouts), and now the car's weight | `ros/control`, `ros/safety` |
 | Simulation | TurtleSim; our own simulator in Rust (Ravensim: the default since 8 Nov, the only one since Gazebo went on 16 Nov), with the whole car (cameras, radar, lidar, GPS, IMU, wheel speed, actuator model); the campus world; the bench with the real CAN messages | `pixi run turtle`, `sim`, `bench` |
-| Position | two EKFs and navsat_transform: within 0.15 m of Gazebo's truth; replay within 0.03 m | `ros/localization` |
-| Drivers | joystick, keyboard, scripted, replay, GPS A to B, navigation, plain English (local model), street routes | `ros/drivers` |
-| Navigation | ours in Rust (Nav2 until 17 Nov): the State Lattice planner (Hybrid-A* too), **MPPI with lag**, our costmap, navigator, smoother and stop zone; ghost obstacles | `ros/drivers/aav_navigation` |
-| Challengers | trial followers; trial planners; a behaviour planner | `ros/drivers`, [Switches](switches.md) |
+| Position | two EKFs and navsat_transform: within 0.15 m of Gazebo's truth; replay within 0.03 m | `ros/pose` |
+| Drivers | joystick, keyboard, scripted, replay, GPS A to B, navigation, plain English (local model), street routes | `ros/inputs`, `ros/plan` |
+| Navigation | ours in Rust (Nav2 until 17 Nov): the State Lattice planner (Hybrid-A* too), **MPPI with lag**, our costmap, navigator, smoother and stop zone; ghost obstacles | `ros/plan/aav_navigation` |
+| Challengers | trial followers; trial planners; a behaviour planner | `ros/plan`, `ros/control`, [Switches](switches.md) |
 | Safety | a sensor watchdog (14 faults, the HUD's heartbeat among them, stop the car in the simulator; frozen wheels 25 of 25 since 24 Oct); the stop zone; the spine's timeout (not flashed) | `ros/safety`, `firmware/spine` |
 | Screens | the raylib HUD and the map window, full screen at boot (ready to install) | `ros/hud` |
 | Perception | RF-DETR Nano by default, YOLO with `detector:=yolo` (Core ML on a Mac; a TensorRT engine for the Orin); the camera streams (`aav_camera_stream`); radar clustering; a lidar layer | `ros/perception`, [newer models](model-comparison.md) |

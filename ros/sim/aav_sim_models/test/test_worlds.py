@@ -192,7 +192,7 @@ def test_software_rendering_reaches_the_cameras():
 
 
 def test_every_world_is_named_aav_and_sits_on_the_datum():
-    navsat = SRC / 'localization' / 'aav_localization' / 'config' / 'navsat.yaml'
+    navsat = SRC / 'pose' / 'aav_localization' / 'config' / 'navsat.yaml'
     lat, lon, _ = yaml.safe_load(navsat.read_text())['navsat_transform']['ros__parameters'][
         'datum']
     for path in sorted((PACKAGE / 'worlds').glob('*.sdf')):

@@ -7,7 +7,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(HERE, '..'))
-sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests', 'test'))
+sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests', 'test'))
 
 import conftest  # noqa: E402,F401  (the actuator tests' source tree: ego, the car model)
 from aav_actuator_tests import procedures as pr  # noqa: E402,I100

@@ -173,14 +173,14 @@ with `docs/interfaces.yaml`.
 
 | Hop | Where |
 |---|---|
-| Joystick | `ros/drivers/aav_teleop/config/` |
+| Joystick | `ros/inputs/aav_teleop/config/` |
 | Keyboard | `tools/keyboard.sh` |
-| twist_mux priorities | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
-| ego | `ros/ego/aav_ego/` (the maths: `ackermann.py`; the limits: `config/`) |
-| Today's backend | `ros/can_bridge/aav_legacy/` (`legacy_uart_bridge.py`, `encoder_udp.py`) |
-| The CAN backend | `ros/can_bridge/aav_spine/` (`spine_bridge.py`, `can_codec.py`) |
+| twist_mux priorities | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
+| ego | `ros/control/aav_ego/` (the maths: `ackermann.py`; the limits: `config/`) |
+| Today's backend | `ros/spine/aav_legacy/` (`legacy_uart_bridge.py`, `encoder_udp.py`) |
+| The CAN backend | `ros/spine/aav_spine/` (`spine_bridge.py`, `can_codec.py`) |
 | The CAN frames | `firmware/can/aav.dbc` |
 | The board's logic | `firmware/spine/crates/spine-core` |
-| Navigation | `ros/drivers/aav_navigation/` |
-| The EKFs | `ros/localization/aav_localization/config/` |
+| Navigation | `ros/plan/aav_navigation/` |
+| The EKFs | `ros/pose/aav_localization/config/` |
 | Every topic | `docs/interfaces.yaml`, shown as [Topics](interfaces.md) |

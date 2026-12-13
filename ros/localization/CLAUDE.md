@@ -1,3 +1,0 @@
-# ros/localization/
-
-@README.md

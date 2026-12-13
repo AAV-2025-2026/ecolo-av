@@ -23,8 +23,8 @@ PAGE = ROOT / 'docs' / 'codemap.md'
 WIDTH = 110   # the most of a description kept
 
 # The areas in the order a command flows (ros/README.md's picture), then the rest.
-AREAS = ['sources', 'localization', 'perception', 'drivers', 'command_mux', 'ego', 'io_mux',
-         'can_bridge', 'safety', 'sim', 'hud', 'bringup', 'ecolo_msgs']
+AREAS = ['sensors', 'perception', 'pose', 'plan', 'control', 'safety', 'spine', 'inputs',
+         'sim', 'hud', 'view', 'bringup', 'interfaces']
 
 
 def first_sentence(text):

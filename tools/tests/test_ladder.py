@@ -200,7 +200,7 @@ def test_the_table_has_both_places_and_says_what_blocks(progress):
 
 def test_the_json_keeps_the_shape_the_window_reads(progress, capsys):
     """The window (ladder-core) parses --json: a field renamed here breaks it there."""
-    fixture = os.path.join(ladder.ROOT, 'ros', 'hud', 'aav_dev_window', 'crates',
+    fixture = os.path.join(ladder.ROOT, 'ros', 'view', 'aav_dev_window', 'crates',
                            'ladder-core', 'tests', 'ladder.json')
     with open(fixture) as f:
         want = json.load(f)

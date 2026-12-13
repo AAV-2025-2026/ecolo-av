@@ -27,24 +27,25 @@ ecolo-av/
   pixi.toml           the environment, and the one-word tasks (pixi run <task>)
   pixi.lock           the exact version of every package: committed, so every laptop matches
   ros/                ROS 2 packages, one folder per area (colcon builds these)
+    sensors/            drivers that turn devices into standard messages: IMU, GPS, lidar, cameras, radar
+    perception/         the detector (RF-DETR, YOLO), radar clustering, lanes, the lidar, voxels, things
+    pose/               the two EKFs and navsat_transform, the GPS heading, NDT, AMCL, the lane pose
+    plan/               navigation (ours, in Rust): navigator, planner, costmap, behaviour; street routes
+    control/            the path followers (MPPI, MPC), the smoother, and ego: one command into
+                        speed and steering
+    safety/             twist_mux and its locks, the sensor and output muxes, the watchdogs,
+                        the safety filter, the stop zone
+    spine/              the real car: the spine bridge (CAN) and today's ESP32 link
+    inputs/             people and scripts: teleop, RC, actuator tests, scripted, drive to point,
+                        plain English
+    sim/                whatever plays the car instead: Ravensim, turtlesim, CARLA,
+                        bench mode, the stands model; ghost obstacles
+    hud/                the in-car screens: the raylib HUD, the map window, the web page
+    view/               screens from outside, for laptops (Bevy): the developer window,
+                        the world sim, the views in a browser
     bringup/            aav_bringup (the profiles: turtle, sim, bench, car, carla, replay)
                         and aav_description (the URDF and vehicle.yaml, the car's measurements)
-    ecolo_msgs/         aav_interfaces: our own messages and actions
-    sources/            drivers that turn devices into standard messages: IMU, GPS, lidar, cameras, radar
-    localization/       the two EKFs and navsat_transform, the GPS heading, NDT and KISS-ICP
-    perception/         the detector (RF-DETR, YOLO), radar clustering, lanes, the lidar, voxels
-    drivers/            everything that proposes a command: teleop, RC, actuator tests, scripted,
-                        drive to point, plain English, navigation (ours, in Rust: costmap,
-                        planner, navigator, smoother, MPPI with lag), street routes, trials
-    command_mux/        twist_mux: picks one command
-    io_mux/             the sensor mux and the output mux: real or simulated, never mixed
-    ego/                the virtual car: one command into speed and steering
-    can_bridge/         the real car: the spine bridge (CAN) and today's ESP32 link
-    sim/                whatever plays the car instead: Ravensim, turtlesim, CARLA,
-                        bench mode
-    safety/             the sensor watchdog and the ghost obstacles
-    hud/                the in-car screens: the raylib HUD and the map window; the developer
-                        window (Bevy, for laptops)
+    interfaces/         aav_interfaces: our own messages and actions
   firmware/           microcontroller code (colcon ignores it)
     can/                aav.dbc, the CAN contract, and its test vectors
     spine/              Rust: spine-core (the spine's logic), aav-inputs, the device drivers,

@@ -689,7 +689,7 @@ mod tests {
     /// The GRAPHS page undoes the bridge's steering sign: the two files must agree.
     #[test]
     fn the_frame_steering_sign_is_the_bridges() {
-        let legacy = include_str!("../../../../../can_bridge/aav_legacy/config/legacy.yaml");
+        let legacy = include_str!("../../../../../spine/aav_legacy/config/legacy.yaml");
         let bridge: f64 = legacy
             .lines()
             .find_map(|l| l.trim().strip_prefix("steering_sign:"))

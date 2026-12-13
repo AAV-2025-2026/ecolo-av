@@ -504,7 +504,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("tools")).expect("a folder");
         let kept = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../aav_dev_window/crates/ladder-core/tests");
+            .join("../../../../view/aav_dev_window/crates/ladder-core/tests");
         let script = format!(
             "import sys, time, pathlib\n\
              kept = pathlib.Path({kept:?})\n\

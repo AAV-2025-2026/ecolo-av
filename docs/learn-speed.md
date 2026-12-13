@@ -139,7 +139,7 @@ From the lidar's points to that map: [Learn: lidar](learn-lidar.md).
 
 ## 6. The EKF: what it reads today
 
-From `ros/localization/aav_localization/config/` (more in
+From `ros/pose/aav_localization/config/` (more in
 [Learn: localization §7](learn-localization.md#7-our-two-ekfs-their-real-inputs)):
 
 | Input | Gives | `ekf_local` | `ekf_global` |
@@ -255,10 +255,10 @@ work and nothing else is fooled into moving.
 | What | Where |
 |---|---|
 | Wheel frames | `firmware/can/aav.dbc` (0x200, 0x201) |
-| Wheel frames → `/vehicle/odom` | `ros/can_bridge/aav_spine` `spine_bridge.py`, `aav_spine_bridge` (Rust) |
+| Wheel frames → `/vehicle/odom` | `ros/spine/aav_spine` `spine_bridge.py`, `aav_spine_bridge` (Rust) |
 | Wheel size, the guesses | `ros/bringup/aav_description/config/vehicle.yaml` |
-| The EKFs | `ros/localization/aav_localization/config/ekf_local.yaml`, `ekf_global.yaml` |
-| GPS driver settings | `ros/sources/aav_sensors/config/ublox_gps.yaml` |
+| The EKFs | `ros/pose/aav_localization/config/ekf_local.yaml`, `ekf_global.yaml` |
+| GPS driver settings | `ros/sensors/aav_sensors/config/ublox_gps.yaml` |
 | Wheels vs IMU vs GPS | `ros/safety/aav_safety/aav_safety/wheel_check.py` |
 | The speed loop | `firmware/spine/crates/spine-core/src/speed_loop.rs` |
 | Scoring a run | `tools/atob_score.py` |

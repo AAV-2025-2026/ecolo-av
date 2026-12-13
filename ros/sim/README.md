@@ -17,6 +17,7 @@ topics as the real car, so everything upstream runs unchanged.
 | [aav_bench](./aav_bench/README.md) | bench | pretend sensors that match the real drivers' topics, types, frames and QoS |
 | [aav_carla](./aav_carla/README.md) | carla | a CARLA car behind the real car's topics (never yet run against a real server) |
 | [aav_sim_cameras](./aav_sim_cameras/README.md) | ravensim | Ravensim's cameras: Bevy draws each car camera offscreen, on the car's camera topics; in lockstep with the clock when drawn in software. Its own Cargo workspace, not a colcon package |
+| [aav_ghost](./aav_ghost/README.md) | any | ghost obstacles: a pretend person only navigation sees, to test stopping (`/safety/ghost/scan`) |
 | [aav_stands](./aav_stands/README.md) | stands | the stands model (the digital twin, step 7): the real car on its stands drives a twin on the campus; real lidar points near, the campus's far; all STANDS (`car.launch.py stands_twin:=true`, off by default) |
 
 ## Invariants
@@ -27,6 +28,7 @@ topics as the real car, so everything upstream runs unchanged.
 - Every stand-in announces SIM or BENCH on `/system/source`, never REAL; the stands model, STANDS.
 - Stand-ins run through `tools/ros.sh --local`, so they never reach a real car.
 - Logic modules have no ROS imports.
+- A ghost only ever adds an obstacle.
 - Limits come from `vehicle.yaml`, except the bench spine's: `spine_sim` runs spine-core's
   built-in limits (`SpineConfig::default()`: 3.0 m/s, 1.5 m/s², 0.1 s watchdog). It takes
   only the car's size and steering limit from `vehicle.yaml`, for the model car.

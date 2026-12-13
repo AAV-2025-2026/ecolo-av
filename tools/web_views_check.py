@@ -46,7 +46,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-DIST = ROOT / 'ros' / 'hud' / 'aav_web_views' / 'dist'
+DIST = ROOT / 'ros' / 'view' / 'aav_web_views' / 'dist'
 
 # What a page with no car and no campus model says: not a fault of the views.
 EXPECTED = re.compile(

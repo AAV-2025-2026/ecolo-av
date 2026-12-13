@@ -915,7 +915,7 @@ thing is the **path planner's** to go round; behaviour only waits for what **mov
 | one law for every planned stop; the reason is on screen; the locks still make every final stop | holds for anyone walking within 10 m; no traffic lights, crosswalks or right of way yet; not yet on the car |
 
 **In our car:** **default** in `stack:=ours`; the car champion: off. Every state, stop and
-setting: [its README](../ros/drivers/aav_behaviour_rs/README.md),
+setting: [its README](../ros/plan/aav_behaviour_rs/README.md),
 [How the car stops](stopping.md#2-the-behaviour-planner); numbers:
 [survey](stack-survey.md#the-behaviour-planner-and-the-stopping-law-aav_behaviour_rs).
 

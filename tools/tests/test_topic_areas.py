@@ -42,7 +42,7 @@ def test_driver_commands_are_drivers_name_cmd_vel():
 
 
 def test_twist_mux_reads_only_driver_topics():
-    path = ROOT / 'ros' / 'command_mux' / 'aav_command_mux' / 'config' / 'twist_mux.yaml'
+    path = ROOT / 'ros' / 'safety' / 'aav_command_mux' / 'config' / 'twist_mux.yaml'
     mux = yaml.safe_load(path.read_text())['twist_mux']['ros__parameters']
     for name, entry in mux['topics'].items():
         assert entry['topic'] == f'/drivers/{name}/cmd_vel', entry['topic']

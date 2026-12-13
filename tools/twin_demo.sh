@@ -72,7 +72,7 @@ else
   drive=(--loop)
 fi
 views_port=8790
-dist=ros/hud/aav_web_views/dist
+dist=ros/view/aav_web_views/dist
 
 if [ ! -f install/setup.bash ]; then
   echo "twin-demo: not built yet: run 'pixi run build' first." >&2

@@ -16,8 +16,8 @@ anyhow = "1"
 ctrlc = { version = "3", features = ["termination"] }
 things-core = { path = "../things-core" }
 # The TF buffer with history (aav_behaviour_rs's), and ego-core's Transform.
-behaviour-core = { path = "../../../../drivers/aav_behaviour_rs/crates/behaviour-core" }
-ego-core = { path = "../../../../ego/aav_ego_rs/crates/ego-core" }
+behaviour-core = { path = "../../../../plan/aav_behaviour_rs/crates/behaviour-core" }
+ego-core = { path = "../../../../control/aav_ego_rs/crates/ego-core" }
 # The cubes' PointCloud2 reader (aav_voxels_rs's).
 voxels = { path = "../../../aav_voxels_rs/crates/voxels" }
 rclrs = "0.8"

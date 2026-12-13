@@ -74,7 +74,7 @@ def attach_plan(kind, world):
 
 def heard_here():
     """Return (what /system/source says here, the open simulator's world): car_test's."""
-    sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'))
+    sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'))
     from aav_actuator_tests import car_test as ct
     from aav_actuator_tests.car_test_node import heard_source, simulator_world
     import rclpy

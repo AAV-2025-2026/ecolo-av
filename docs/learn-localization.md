@@ -145,7 +145,7 @@ metres, radians, x forward, y left, z up.
 
 ## 7. Our two EKFs: their real inputs
 
-From `ros/localization/aav_localization/config/`. Both run at 30 Hz, in 2D
+From `ros/pose/aav_localization/config/`. Both run at 30 Hz, in 2D
 (`two_d_mode: true`: no height, roll or pitch).
 
 | Input | What it gives | `ekf_local` uses | `ekf_global` uses |
@@ -543,11 +543,11 @@ That's the GPS soaking up the drift.
 
 | What | Where |
 |---|---|
-| The EKFs' settings | `ros/localization/aav_localization/config/ekf_local.yaml`, `ekf_global.yaml` |
-| GPS to metres | `ros/localization/aav_localization/config/navsat.yaml` |
-| How they start, and topic names | `ros/localization/aav_localization/launch/localization.launch.py` |
-| The IMU filter | `ros/sources/aav_sensors/config/imu_filter.yaml` |
-| The heading from the GPS velocity | `ros/localization/aav_gps_heading_rs` (`gps-heading-core`: the sums, no ROS) |
+| The EKFs' settings | `ros/pose/aav_localization/config/ekf_local.yaml`, `ekf_global.yaml` |
+| GPS to metres | `ros/pose/aav_localization/config/navsat.yaml` |
+| How they start, and topic names | `ros/pose/aav_localization/launch/localization.launch.py` |
+| The IMU filter | `ros/sensors/aav_sensors/config/imu_filter.yaml` |
+| The heading from the GPS velocity | `ros/pose/aav_gps_heading_rs` (`gps-heading-core`: the sums, no ROS) |
 | Measure the heading in Ravensim | `pixi run tools/ros.sh --local python3 tools/heading_check.py` (`tools/heading_check.py`) |
 | Sensor positions on the car | `ros/bringup/aav_description/config/vehicle.yaml` |
 | Wheel speed into `/vehicle/odom` | `aav_spine/spine_bridge.py`, `aav_legacy` `encoder_udp.py`, `aav_sim_models/sim_adapter.py` |

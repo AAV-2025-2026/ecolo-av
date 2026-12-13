@@ -78,7 +78,7 @@ from aav_carla.georef import CARLETON  # noqa: E402
 import campus_lanelet  # noqa: E402, I100
 from ndt_map import write_pcd  # noqa: E402, I100
 
-NAVSAT = ROOT / 'ros' / 'localization' / 'aav_localization' / 'config' / 'navsat.yaml'
+NAVSAT = ROOT / 'ros' / 'pose' / 'aav_localization' / 'config' / 'navsat.yaml'
 OSM = ROOT / 'maps' / 'carla' / 'carleton.osm'
 # The water round the campus, each shape whole (tools/get_carla_osm.sh --water).
 WATER_OSM = ROOT / 'maps' / 'carla' / 'carleton-water.osm'
@@ -2426,7 +2426,7 @@ def chunk_map(map_yaml: Path, out: Path):
         origin = yaml.safe_load(map_yaml.read_text())['origin']
         subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--bin', 'ndt-chunks',
                         '--', str(ndt), str(out / 'ndt'), str(origin[0]), str(origin[1])],
-                       cwd=ROOT / 'ros' / 'localization' / 'aav_ndt', check=True)
+                       cwd=ROOT / 'ros' / 'pose' / 'aav_ndt', check=True)
 
 
 def tile_layers(out: Path, datum):

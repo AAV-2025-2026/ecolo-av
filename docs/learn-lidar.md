@@ -341,10 +341,10 @@ it starts. Built on the raylib HUD (`ros/hud/aav_hud`).
 | What | Where |
 |---|---|
 | The lidar's topics | `docs/interfaces.yaml`: `/sensors/lidar/points`, `/sensors/lidar/scan` |
-| The driver | `ros/sources/aav_sensors/launch/sensors.launch.py` (`lidar:=true`) |
+| The driver | `ros/sensors/aav_sensors/launch/sensors.launch.py` (`lidar:=true`) |
 | Points into a scan | `ros/perception/aav_lidar_rs` (the node); `ros/perception/aav_lidar` (`scan.py`: the sums in Python, no ROS) |
 | The lowest rings and body roll | `aav_lidar` `ground.py` |
-| The costmap's layers | `ros/drivers/aav_navigation/config/nav2.yaml` |
+| The costmap's layers | `ros/plan/aav_navigation/config/nav2.yaml` |
 | Where the lidar sits; the height band | `vehicle.yaml` `lidar_link`; `aav_description` `vehicle.py` |
 | Joining radar points | `ros/perception/aav_radar_clusters` |
 | NDT and ICP, drawn | `tools/ndt_demo.py` (`pixi run python3 tools/ndt_demo.py`) |

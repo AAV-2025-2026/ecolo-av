@@ -265,7 +265,7 @@ the weights have to change with speed too. To redo it (from the repo's root, wit
 `pixi run python`; R = 1, so K = Bᵀ P):
 
 ```python
-import sys; sys.path.insert(0, 'ros/ego/aav_ego')
+import sys; sys.path.insert(0, 'ros/control/aav_ego')
 import numpy as np
 from scipy import linalg, signal
 from aav_ego import vehicle_model as vm
@@ -293,7 +293,7 @@ the steering that keeps it closest **within the limits**, send the first step, r
 | ✅ Benefits | knows the steering's angle and rate limits; sees the curve coming (it uses the path ahead, not just one point); handles the steering lag and delay in its model; the same model as LQR, so the two compare fairly |
 | ❌ Weaknesses | a QP every cycle: needs a solver, and time on the Orin; more settings (horizon, weights); only as good as the model; harder to prove stable than LQR |
 | Needs | the model (discrete at 20 Hz: `lateral_discrete`), a solver (scipy for the trial; in Rust, Clarabel: pure Rust, or OSQP: C with Rust bindings; both Apache-2.0), the pose, the path |
-| On our car | Orin: **the one MPC**, `aav_mpc_lag` (Rust: `crates/mpc-lag`, the maths with no ROS), `tracker:=mpc_lag_rs`. It plans the steering and the speed through the car's lags, with calm, the barriers and the steering's deadband always on ([its README](../ros/drivers/aav_mpc_lag/README.md), [design](designs/2026-12-03_one-mpc.md)) |
+| On our car | Orin: **the one MPC**, `aav_mpc_lag` (Rust: `crates/mpc-lag`, the maths with no ROS), `tracker:=mpc_lag_rs`. It plans the steering and the speed through the car's lags, with calm, the barriers and the steering's deadband always on ([its README](../ros/control/aav_mpc_lag/README.md), [design](designs/2026-12-03_one-mpc.md)) |
 | Status | **the challenger to MPPI** ([The league](league.md)). History: Python trials from 29 Oct (`mpc`, `mpc_full`, `mpc_lag`; Gazebo, 29 Oct: 12 of 12 legs), the Rust port, then the variants joined into one on 3 Dec (tag `save/mpc-variants`; scores in [the trials' log](history/trials-log.md)) |
 
 The design follows Autoware's lateral MPC (their docs): a linearised bicycle with a
@@ -497,7 +497,7 @@ straight from there. `--check` now refuses a file like that.
 
 ![Every move in the list, from the middle: straight lines and arcs of 3.6 m or wider](img/lattice-primitives.png)
 
-The file is `ros/drivers/aav_navigation/config/lattice_ackermann.json`. If someone changes
+The file is `ros/plan/aav_navigation/config/lattice_ackermann.json`. If someone changes
 the wheelbase, the steering lock or a map's cells, the launch refuses the lattice (`planner:=own`)
 until the list is made again; a test fails too.
 
@@ -628,11 +628,11 @@ today's ESP32 has no wheel speed, so the 0.5 m/s exit can't fire there (TODO 0b)
 | The speed loop (PI, `smooth`) | `firmware/spine/crates/spine-core/src/speed_loop.rs` |
 | The spine's state machine | `firmware/spine/crates/spine-core/src/fsm.rs` (Arsh, PR #15) |
 | The speed LQI, its gains | `speed_loop.rs` (`SpeedLaw::Lqi`, `LqiConfig::MODEL`); `vehicle_model.py` (`speed_lqi`), `pixi run python3 tools/vehicle_model.py --lqi` |
-| The bridge's feed-forward + PI, the smooth stop | `ros/can_bridge/aav_legacy/aav_legacy/speed_control.py` |
-| The followers | `ros/drivers/aav_mppi_lag/` (MPPI), `ros/drivers/aav_mpc_lag/` (the one MPC) |
-| ego (bicycle model, limits) | `ros/ego/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
-| The model (speed, steering, lateral state space) | `ros/ego/aav_ego/aav_ego/vehicle_model.py` |
-| Our pure pursuit and stopping law | `ros/drivers/aav_drive_to_point/aav_drive_to_point/line.py`, `approach.py` |
-| MPPI, the lattice, Hybrid-A*, the trial planners | `ros/drivers/aav_navigation/config/nav2.yaml`; `planner:=` in `navigation.launch.py`, `vehicle.check_planner` |
-| The lattice's primitives | `ros/drivers/aav_navigation/config/lattice_ackermann.json`, made by `tools/lattice_primitives.py` |
+| The bridge's feed-forward + PI, the smooth stop | `ros/spine/aav_legacy/aav_legacy/speed_control.py` |
+| The followers | `ros/control/aav_mppi_lag/` (MPPI), `ros/control/aav_mpc_lag/` (the one MPC) |
+| ego (bicycle model, limits) | `ros/control/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
+| The model (speed, steering, lateral state space) | `ros/control/aav_ego/aav_ego/vehicle_model.py` |
+| Our pure pursuit and stopping law | `ros/inputs/aav_drive_to_point/aav_drive_to_point/line.py`, `approach.py` |
+| MPPI, the lattice, Hybrid-A*, the trial planners | `ros/plan/aav_navigation/config/nav2.yaml`; `planner:=` in `navigation.launch.py`, `vehicle.check_planner` |
+| The lattice's primitives | `ros/plan/aav_navigation/config/lattice_ackermann.json`, made by `tools/lattice_primitives.py` |
 | The plan | [Control plan](designs/2026-10-27_control-plan.md) |

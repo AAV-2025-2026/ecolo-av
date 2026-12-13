@@ -15,7 +15,7 @@
 //! | 7 | warnings: the centre off the middle, a lopsided travel, an end at 0 or 4095, gains that differ |
 //!
 //! Both sides test against one file of vectors,
-//! `ros/can_bridge/aav_legacy/test/steering_limits_vectors.json`: change the two together.
+//! `ros/spine/aav_legacy/test/steering_limits_vectors.json`: change the two together.
 //! Writing the result into the firmware or vehicle.yaml is a person's job, in a pull
 //! request: the steering actuator's own (Jrk) limits are the hardware lead's.
 
@@ -450,7 +450,7 @@ mod tests {
     fn the_shared_vectors() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../../can_bridge/aav_legacy/test/steering_limits_vectors.json"
+            "/../../../../spine/aav_legacy/test/steering_limits_vectors.json"
         );
         let text = std::fs::read_to_string(path).expect("the shared vectors file");
         let v: Vectors = serde_saphyr::from_str(&text).expect("JSON is YAML");

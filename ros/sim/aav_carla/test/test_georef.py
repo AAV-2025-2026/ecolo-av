@@ -5,7 +5,7 @@ import os
 from aav_carla import frames, georef
 import pytest
 
-NAVSAT = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'localization',
+NAVSAT = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'pose',
                       'aav_localization', 'config', 'navsat.yaml')
 DATUM = (45.3860, -75.6960)
 

@@ -5,7 +5,7 @@
 The map editor's logic (TODO 251, phase E of the [testing plan](../../../../docs/testing-plan.md)):
 a map folder from `pixi run map-drive`, edited by a person, saved as a **new** folder. A Rust
 crate with no ROS and no window. The window is `map_edit` in
-[`aav_dev_window`](../../../hud/aav_dev_window/README.md); the page is
+[`aav_dev_window`](../../../view/aav_dev_window/README.md); the page is
 [docs/map-editor.md](../../../../docs/map-editor.md).
 
 ```text

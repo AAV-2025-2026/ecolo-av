@@ -66,7 +66,7 @@ scored in stage 2): a parked obstacle on the lane is passed by a QP that holds t
 | `tracker:=stanley` | ours: fix the distance off the path and the heading (removed 26 Nov (Ben), tag `save/trackers-stanley-lqr-pp-2026-11-26`) | **12 of 12** |
 | `tracker:=lqr` | ours: a formula for the best steering each moment (removed 26 Nov (Ben), tag `save/trackers-stanley-lqr-pp-2026-11-26`) | 10 of 12 |
 | `tracker:=mpc`, `mpc_full`, `mpc_lag` | ours, in Python: MPC (12 of 12), MPC that plans the speed too (10 of 12), MPC that knows the car is late (Ravensim, 8 Nov: 6 of 12). Removed 3 Dec for the one MPC (tag `save/mpc-variants`) | |
-| `tracker:=mpc_lag_rs` | ours: **the one MPC** in Rust: it plans steering and speed through the car's lags, follows a smoothed line, keeps off things, knows the steering's deadband ([page](../ros/drivers/aav_mpc_lag/README.md)) | Ravensim, 2 Dec (as `mpc_calm`), 2 runs: 14 of 14; sway lot 0.038, University 0.050 |
+| `tracker:=mpc_lag_rs` | ours: **the one MPC** in Rust: it plans steering and speed through the car's lags, follows a smoothed line, keeps off things, knows the steering's deadband ([page](../ros/control/aav_mpc_lag/README.md)) | Ravensim, 2 Dec (as `mpc_calm`), 2 runs: 14 of 14; sway lot 0.038, University 0.050 |
 | `tracker:=mppi_lag` (default; Nav2's MPPI and RPP went on 17 Nov) | ours: Nav2's MPPI in Rust, knowing the steering and pedals lag ([page](mppi-lag.md)) | Ravensim, 8 Nov, 3 runs: 11 of 12 (Nav2's MPPI 8; [trials](history/trials-log.md#results-our-simulator-8-nov-the-lot-tour-3-runs-each)). It passes a goal at 2.5 m/s and uses twice Nav2's MPPI's CPU ([our navigator](history/own-stack-log.md#the-verdict)) |
 
 `mppi_lag` reverses (14 Nov); `mpc_lag_rs` since 20 Nov (TODO 213: each backwards stretch

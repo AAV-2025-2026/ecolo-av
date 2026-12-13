@@ -11,7 +11,7 @@ Four raylib programs in one package, `ros/hud/aav_hud`, each also its own ROS no
 
 **Where each runs (Ben, 5 Nov):** the HUD and the map stay raylib, on the dash Pi. The
 Orin runs no graphics, so the other two run on a laptop. Laptop screens can be Bevy: the
-**developer window** (`ros/hud/aav_dev_window`, `pixi run dev-window`; not a ROS package)
+**developer window** (`ros/view/aav_dev_window`, `pixi run dev-window`; not a ROS package)
 is one, live on the simulators since 5 Nov, and `debug_hud` retires once it covers the
 same ground ([design](designs/2026-11-05_one-window.md)). Its README is the reference; what it took
 over from RViz is in [RViz and ours](#rviz-and-ours). Since 25 Nov (wrap-up step 4) it is
@@ -30,7 +30,7 @@ pretend data fills them too.
 | Radar (map, key X) | the radar's points, and its clusters boxed | `radar_rviz:=true` (RViz) |
 
 `pixi run dev-window --page plots` (or `events`, `diagnostics`, `car`) starts on one.
-Pictures and the details: [the window's README](../ros/hud/aav_dev_window/README.md#plots-events-diagnostics-car-and-the-radar-28-nov).
+Pictures and the details: [the window's README](../ros/view/aav_dev_window/README.md#plots-events-diagnostics-car-and-the-radar-28-nov).
 
 An easter egg hides in three of them: [the little robot](#the-little-robot-easter-egg).
 
@@ -465,7 +465,7 @@ show who drives the car and what may stop it. Press D again for the map.
 
 | Card | Says | From |
 |---|---|---|
-| WHO DRIVES | JOYSTICK, RC REMOTE, KEYBOARD, PANEL BUTTONS (a person); ACTUATOR TEST, SCRIPT, REPLAY, DRIVE TO POINT, NAVIGATOR (AI), AI SLOT (a program); NOBODY. The navigator's line names its path follower (`mppi_lag`...) | `/control/command_mux/state` ([`aav_mux_state`](../ros/command_mux/aav_mux_state/README.md)); `/system/algorithms` |
+| WHO DRIVES | JOYSTICK, RC REMOTE, KEYBOARD, PANEL BUTTONS (a person); ACTUATOR TEST, SCRIPT, REPLAY, DRIVE TO POINT, NAVIGATOR (AI), AI SLOT (a program); NOBODY. The navigator's line names its path follower (`mppi_lag`...) | `/control/command_mux/state` ([`aav_mux_state`](../ros/safety/aav_mux_state/README.md)); `/system/algorithms` |
 | IT ASKS | its speed (m/s) and turn (rad/s, left or right) | `/control/cmd_vel` |
 | EGO SENDS | speed, steering angle, braking or speeding up | `/ego/actuator_cmd` |
 | GATE | OPEN, WAIT or STOP, and why | `/safety/output_mux/state` |
@@ -485,7 +485,7 @@ Each card has one colour, on its big word and down its left edge:
 
 **Who is driving** is new: twist_mux passes on one driver but never says which.
 `command_mux_state` reads twist_mux's own files and applies its rule beside it
-([its README](../ros/command_mux/aav_mux_state/README.md)). The developer window shows
+([its README](../ros/safety/aav_mux_state/README.md)). The developer window shows
 the same line in its status strip: **DRIVING: keyboard (90)**.
 
 | Run it | |
@@ -1078,7 +1078,7 @@ until step 5 makes its name an alias.
 | the lidar's own cubes, kept and fading | not ported: the world view draws the car's cubes, never the raw cloud (Ben, 5 Nov) |
 | NDT's match as ellipses | not ported yet: its share on the map is a row |
 
-Every row of it: [the developer window's README](../ros/hud/aav_dev_window/README.md#the-world-view-the-debug-screens-pages).
+Every row of it: [the developer window's README](../ros/view/aav_dev_window/README.md#the-world-view-the-debug-screens-pages).
 
 ### What it shows
 
@@ -1415,7 +1415,7 @@ map --demo --hardware-page --hardware-tab ladder   # the same page in the map wi
 
 | Rule | |
 |---|---|
-| The same logic as the ladder window | `ladder-core` (`ros/hud/aav_dev_window/crates/ladder-core`) decides every button; `tools/ladder.py` stays the only writer and holds every rule |
+| The same logic as the ladder window | `ladder-core` (`ros/view/aav_dev_window/crates/ladder-core`) decides every button; `tools/ladder.py` stays the only writer and holds every rule |
 | No car test | ladder-core has no function that returns one; the car's side is words only |
 | Asked only when needed | the tool is asked (every 2 s) only while this page shows, or while its own run goes on |
 | No repository here | the page says so in words ("No tools/ladder.py here ..."); every other tab works |

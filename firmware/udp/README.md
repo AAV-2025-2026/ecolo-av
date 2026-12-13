@@ -37,7 +37,7 @@ None: it is data.
 
 ```sh
 cd firmware/spine && cargo test -p wheel-encoder                      # tests/vectors.rs
-cd ros/can_bridge/aav_legacy && python3 -m pytest -q test/test_legacy_protocol.py
+cd ros/spine/aav_legacy && python3 -m pytest -q test/test_legacy_protocol.py
 ```
 
 `tools/test.sh` runs both.

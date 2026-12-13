@@ -9,10 +9,10 @@ The screens it is for:
 
 | Screen | Where |
 |---|---|
-| The developer window and its `world-view` crate | `ros/hud/aav_dev_window` |
-| The world sim | `ros/hud/aav_world` |
+| The developer window and its `world-view` crate | `ros/view/aav_dev_window` |
+| The world sim | `ros/view/aav_world` |
 | The simulated cameras (`graphics:=pretty`: `bevy_grass`, Skybox, DistanceFog) | `ros/sim/aav_sim_cameras` |
-| The views in a browser (step 8, not built) | `ros/hud/aav_web_views` |
+| The views in a browser (step 8, not built) | `ros/view/aav_web_views` |
 
 ## The short version
 

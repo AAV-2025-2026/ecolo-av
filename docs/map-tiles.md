@@ -227,6 +227,6 @@ reads `campus.osm` whole; behaviour reads its stops from `lanes.yaml`.
 |---|---|
 | `ros/bringup/aav_description/map-tiles/` | the format, the reader, the writer, `tile-layers` |
 | `ros/bringup/aav_description/map-edit/src/tiles.rs` | labels to objects; a tiles folder opened as a map; what the window draws |
-| `ros/hud/aav_dev_window/src/map_edit/main.rs` | the window's new layers |
+| `ros/view/aav_dev_window/src/map_edit/main.rs` | the window's new layers |
 | `tools/campus_world.py` (`tile_layers`) | `pixi run campus` runs `tile-layers` (`--scene campus.sdf`) |
 | `ros/bringup/aav_description/map-chunks/src/scene.rs`, `map-tiles/src/scene.rs` | the scene layer's bytes; the cut |

@@ -177,5 +177,5 @@ Room is left for the camera's labels, and the editor reads their fields already:
 | Where | What |
 |---|---|
 | `ros/bringup/aav_description/map-edit/` | the logic, no ROS, no window: load, the edits, undo, save, the layers' pictures; `map-edit-batch` |
-| `ros/hud/aav_dev_window/src/map_edit/` | the window (Bevy and egui, the developer window's setup), the binary `map_edit` |
+| `ros/view/aav_dev_window/src/map_edit/` | the window (Bevy and egui, the developer window's setup), the binary `map_edit` |
 | `map-edit/src/tiles.rs`, `map-tiles/` | the tiles: labels saved as objects, a tiles folder opened as a map, the lanes, stops and objects drawn ([Map tiles](map-tiles.md)) |

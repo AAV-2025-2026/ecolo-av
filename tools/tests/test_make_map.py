@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import make_map  # noqa: E402
 import yaml  # noqa: E402
 
-MAPS = Path(__file__).resolve().parents[2] / 'ros' / 'drivers' / 'aav_navigation' / 'maps'
+MAPS = Path(__file__).resolve().parents[2] / 'ros' / 'plan' / 'aav_navigation' / 'maps'
 BOX = {'name': 'box', 'resolution': 1.0, 'size': [6, 5], 'origin': [0, 0],
        'blocked': [[1, 1, 5, 4]]}
 

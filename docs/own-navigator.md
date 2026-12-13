@@ -65,7 +65,7 @@ goal ─▶ plan ─▶ follow ─▶ plan again: at most every second, but keep
 | a goal in another frame (14 Nov) | `odom` and `base_link` put on the map by the latest /tf; any other refused | any frame tf2 knows, at the goal's stamp |
 | a server that dies mid-goal (14 Nov) | time limits: no plan in 10 s is a timeout (recovered as one); a follower silent for 4 s ends the goal (107); a clear unanswered in 5 s failed | the lifecycle bond (4 s) takes the stack down |
 
-Each change is in `ros/drivers/aav_navigator/PROVENANCE.md`.
+Each change is in `ros/plan/aav_navigator/PROVENANCE.md`.
 
 The other parts around it are ours too: `aav_costmap` (and its map server),
 `aav_planner`, `aav_smoother`, `aav_stop_zone`.
@@ -78,7 +78,7 @@ The other parts around it are ours too: `aav_costmap` (and its map server),
 | Score it | `pixi run measure controllers --stacks own --tours lot obstacle --runs 3` |
 | The campus route | `pixi run measure controllers --stacks own --tours fieldhouse --speed 2.5` |
 | The graph and a goal | `pixi run sim-check` |
-| Test the maths | `cd ros/drivers/aav_navigator && cargo test -p navigator` |
+| Test the maths | `cd ros/plan/aav_navigator && cargo test -p navigator` |
 
 ## What's missing
 

@@ -118,7 +118,7 @@ So a small Dijkstra in Python, with tests. Valhalla stays for real streets.
 
 ### The site file
 
-`ros/drivers/aav_routes/config/campus_site.yaml`: the first piece of TODO 100's site file.
+`ros/plan/aav_routes/config/campus_site.yaml`: the first piece of TODO 100's site file.
 
 | Part | What |
 |---|---|
@@ -177,7 +177,7 @@ NDT was off in these runs (its campus floor is still TODO 121); the EKF used GPS
 
 | Part | File | Does |
 |---|---|---|
-| The logic, no ROS | `ros/drivers/aav_routes/aav_routes/osrm_route.py` | the request (Valhalla or OSRM), the answer (GeoJSON or an encoded polyline), the waypoints |
+| The logic, no ROS | `ros/plan/aav_routes/aav_routes/osrm_route.py` | the request (Valhalla or OSRM), the answer (GeoJSON or an encoded polyline), the waypoints |
 | The node | `aav_routes/street_router.py` | the fix, the destination, the router over HTTP, `/fromLL`, `/toLL`, the follow service |
 | Its settings | `config/street_router.yaml` | router URL, spacing, `max_length` |
 | The campus graph, no ROS | `aav_routes/campus_graph.py` | roads from the `.osm`, places, snapping, Dijkstra |

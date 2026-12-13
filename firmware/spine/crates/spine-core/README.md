@@ -139,7 +139,7 @@ rules: on `SpeedFeedback::None` the throttle stays open loop. `0.5` is a guess, 
 | VEHICLE_STATUS | 0x181 | out |
 | WHEEL_SPEED_L, _R | 0x200, 0x201 | from the wheel sensors (`wheel-core`) |
 
-Also used outside this workspace: `ros/can_bridge/aav_spine_bridge` and
+Also used outside this workspace: `ros/spine/aav_spine_bridge` and
 `ros/sim/aav_spine_sim` (bench mode, `pixi run bench`).
 
 ## Two choices still open
@@ -191,7 +191,7 @@ Change one only with the team.
   the open loop's effort at `max_reverse_speed` (622 on the ESP32 since 2 Dec, from its own start, 525); with one, cut while at or over the limit.
 - `MAX_STEERING_ANGLE` (0.5 rad) and `MAX_REVERSE_SPEED` copy `vehicle.yaml`;
   `ros/bringup/aav_description/test/test_vehicle.py` checks the copies.
-- `protocol` and `ros/can_bridge/aav_spine/aav_spine/can_codec.py` put the same bytes
+- `protocol` and `ros/spine/aav_spine/aav_spine/can_codec.py` put the same bytes
   on the bus: `tests/vectors.rs` is generated from the Python codec. After any change
   to `aav.dbc`, follow the steps in the root `CLAUDE.md`.
 - `speed_loop` and the simulator's Python port (`aav_sim_models`) agree on `../../speed_loop_vectors.txt`.

@@ -207,9 +207,9 @@ street route (lat/lon points) ─► follow_gps_waypoints ─► each to map x, 
 
 | What | Where |
 |---|---|
-| The settings our nodes read (in Nav2's layout) | `ros/drivers/aav_navigation/config/nav2.yaml` |
-| Which nodes start; radar and lidar switches | `ros/drivers/aav_navigation/launch/navigation.launch.py` |
-| Maps | `ros/drivers/aav_navigation/maps/` (`empty`, `example_lot`) |
+| The settings our nodes read (in Nav2's layout) | `ros/plan/aav_navigation/config/nav2.yaml` |
+| Which nodes start; radar and lidar switches | `ros/plan/aav_navigation/launch/navigation.launch.py` |
+| Maps | `ros/plan/aav_navigation/maps/` (`empty`, `example_lot`) |
 | Footprint, turning radius, stop zone from the car's size | `ros/bringup/aav_description/aav_description/vehicle.py` |
-| Navigation's place among the drivers | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
+| Navigation's place among the drivers | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
 | Costmaps in detail; draw a map | [Costmaps](costmaps.md) |

@@ -53,7 +53,7 @@ It builds on [`hud-core`](../hud-core/README.md) (`health`, `origin`, `vehicle`,
   source number this crate doesn't know (where `safety.py` would say SIM).
 - `rules`' tests are `test_safety.py`'s vectors; change both together.
 - `steering_limits` and `steering_limits.py` test against one file,
-  `ros/can_bridge/aav_legacy/test/steering_limits_vectors.json`; change all three together.
+  `ros/spine/aav_legacy/test/steering_limits_vectors.json`; change all three together.
 - The calibration page asks for nothing while it isn't allowed (an e-stop, the car moving,
   the speed unknown without a person's ON STANDS, STILL, the position unseen), and ends
   what runs when that happens. It says SOFTWARE ALLOWS, never "safe".

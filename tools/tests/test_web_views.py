@@ -1,7 +1,7 @@
 """
 The views in a browser: two builds, one loader (docs/designs/2026-12-05_screens-in-the-browser.md).
 
-`pixi run web-views` builds ros/hud/aav_web_views/dist/ (not in git): the loader
+`pixi run web-views` builds ros/view/aav_web_views/dist/ (not in git): the loader
 (index.html), manifest.json and a folder per build named by its hash, a .br and a .gz
 beside every file, as aav_web --views sends them. With no dist/ here (CI's main job, a
 fresh clone) the build's checks are skipped; the page and the scripts are checked always.
@@ -21,7 +21,7 @@ import warnings
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / 'ros' / 'hud' / 'aav_web_views'
+APP = ROOT / 'ros' / 'view' / 'aav_web_views'
 DIST = APP / 'dist'
 WARN_BYTES = 15 * 1000 * 1000
 

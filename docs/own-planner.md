@@ -64,7 +64,7 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 | the finish | a Reeds-Shepp curve to the goal when one is clear (within 3 m), wider turns if cheaper | `AnalyticExpansion` |
 | smoothing | pull each piece straighter, then re-join the true start and goal | `Smoother` |
 
-**Small changes from Nav2** (all in `ros/drivers/aav_planner/PROVENANCE.md`):
+**Small changes from Nav2** (all in `ros/plan/aav_planner/PROVENANCE.md`):
 
 - a node's pose changes only when a move makes it cheaper (Nav2 can mix two moves);
 - each move is checked for collisions on its own (Nav2 remembers the first move's
@@ -78,7 +78,7 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 | See it | `pixi run virtualcar planner:=own`, then send a goal |
 | Score it against our Hybrid-A* | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |
 | On our costmap too | add `costmap:=own` (it then plans on `/drivers/nav/costmap/global_raw`) |
-| Test the maths | `cd ros/drivers/aav_planner && cargo test -p lattice-planner` |
+| Test the maths | `cd ros/plan/aav_planner && cargo test -p lattice-planner` |
 | Time the hand-made maps | `cargo run --release -p lattice-planner --example scenes` |
 | Run Hybrid-A* instead | `pixi run virtualcar planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid_rs`) |
 | Hybrid-A* against the lattice offline | `cargo run --release -p lattice-planner --example hybrid` |

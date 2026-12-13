@@ -10,7 +10,7 @@ The planner searches the grid for a path the car can drive. The path follower fo
 path and slows down near high-cost cells. Our costmap (`aav_costmap`, Rust) builds the grids
 from layers: Nav2's `nav2_costmap_2d` layers, ported ([Our own costmap](own-costmap.md);
 Nav2 itself went on 17 Nov: [as it was](history/nav2-as-it-was.md)). The settings are in
-`ros/drivers/aav_navigation/config/nav2.yaml`, in Nav2's layout.
+`ros/plan/aav_navigation/config/nav2.yaml`, in Nav2's layout.
 
 ## The two costmaps
 
@@ -183,7 +183,7 @@ the accelerometer, and in a turn the sideways push looks like tilt: 2 m/s² read
 ## Map files
 
 A map is an image (PGM or PNG) plus a YAML file that says how to read it.
-`ros/drivers/aav_navigation/maps/README.md` covers the format line by line. In short:
+`ros/plan/aav_navigation/maps/README.md` covers the format line by line. In short:
 - one pixel is one cell;
 - white is free, black is blocked, grey is unknown;
 - `resolution` is metres per pixel;
@@ -192,7 +192,7 @@ A map is an image (PGM or PNG) plus a YAML file that says how to read it.
 Don't paint maps by hand. Write a short spec and generate them:
 
 ```bash
-tools/make_map.py ros/drivers/aav_navigation/maps/example_lot.spec.yaml
+tools/make_map.py ros/plan/aav_navigation/maps/example_lot.spec.yaml
 ```
 
 A spec lists:
@@ -205,7 +205,7 @@ Python and PyYAML, not ROS.
 
 ## Your first map, in ten minutes
 
-1. Open `ros/drivers/aav_navigation/maps/example_lot.spec.yaml`, and add a box under
+1. Open `ros/plan/aav_navigation/maps/example_lot.spec.yaml`, and add a box under
    `blocked:`:
 
     ```yaml
@@ -215,7 +215,7 @@ Python and PyYAML, not ROS.
 2. Make the map again:
 
     ```bash
-    pixi run python tools/make_map.py ros/drivers/aav_navigation/maps/example_lot.spec.yaml
+    pixi run python tools/make_map.py ros/plan/aav_navigation/maps/example_lot.spec.yaml
     pixi run build
     ```
 
@@ -226,7 +226,7 @@ Python and PyYAML, not ROS.
 **You should see** the planned path bend around your box. In the test on 10 October it
 passed at y = 4.4 m, beside a box that ends at y = 3 m.
 
-5. Put the map back: `git checkout ros/drivers/aav_navigation/maps/`.
+5. Put the map back: `git checkout ros/plan/aav_navigation/maps/`.
 
 !!! note "Two things this teaches"
   - The box is only in the map, not in the simulator's world. The planner avoids it
@@ -264,7 +264,7 @@ Pursuit, before MPPI became the default (22 Oct; [Path followers](history/path-f
 ## Where the map sits on the Earth
 
 The map frame is pinned to the ground by the **datum** in
-`ros/localization/aav_localization/config/navsat.yaml`:
+`ros/pose/aav_localization/config/navsat.yaml`:
 - map (0, 0) is the datum's latitude and longitude;
 - x points east and y points north.
 

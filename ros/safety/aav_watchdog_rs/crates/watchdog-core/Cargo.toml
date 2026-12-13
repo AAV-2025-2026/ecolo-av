@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 # ego's crate (ours): Python's own hypot and `format(x, 'g')`; reused, not copied.
-ego-core = { path = "../../../../ego/aav_ego_rs/crates/ego-core" }
+ego-core = { path = "../../../../control/aav_ego_rs/crates/ego-core" }
 
 [dev-dependencies]
 # float_roundtrip: read each number exactly as Python wrote it (the default may be 1 bit off).

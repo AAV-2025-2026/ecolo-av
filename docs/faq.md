@@ -114,7 +114,7 @@ A lock holds every driver below its priority. A stop sign (30) and the sensor wa
 holds every program while the car's ESP32 runs firmware with no command timeout
 (`frame_version: 1`, the C++; the default is 2 since 12 Dec): only people and the actuator
 tests drive then. The e-stop (255)
-holds everyone. The table lives in `ros/command_mux/aav_command_mux/config/twist_mux.yaml`.
+holds everyone. The table lives in `ros/safety/aav_command_mux/config/twist_mux.yaml`.
 
 ### What happens when I let go of the joystick?
 
@@ -249,8 +249,8 @@ pixi run clear estop         #             and drives again
 |---|---|
 | What works | `docs/status.md` |
 | Decisions, Q1–Q34 | `docs/decisions.md` |
-| Driver priorities | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
-| ego's limits and timeout | `ros/ego/aav_ego/config/` |
+| Driver priorities | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
+| ego's limits and timeout | `ros/control/aav_ego/config/` |
 | Every topic | `docs/interfaces.yaml` |
 | The CAN frames | `firmware/can/aav.dbc` |
 | The car's measurements | `ros/bringup/aav_description/config/vehicle.yaml` |

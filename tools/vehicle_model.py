@@ -13,7 +13,7 @@ Run it with pixi run python3 tools/vehicle_model.py [options] (no pixi task):
     --lqi                 TODO 3: the speed LQI's gains, as the Rust constants (paste
                           into speed_loop.rs)
 
-The maths: ros/ego/aav_ego/aav_ego/vehicle_model.py. The page: docs/vehicle-model.md.
+The maths: ros/control/aav_ego/aav_ego/vehicle_model.py. The page: docs/vehicle-model.md.
 The figures go to docs/img/vehicle-model-*.png, drawn with matplotlib (in Pixi's default
 environment, through ROS's rqt); without it, the tables only. No ROS needed.
 """
@@ -26,7 +26,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros' / 'ego' / 'aav_ego'))
+sys.path.insert(0, str(ROOT / 'ros' / 'control' / 'aav_ego'))
 sys.path.insert(0, str(ROOT / 'ros' / 'bringup' / 'aav_description'))
 
 from aav_description import car_model as am  # noqa: E402, I100

@@ -350,7 +350,7 @@ centre. Outside, the cost rises as before. Tuned 21 Nov: **w = 0.3 m** is the de
 
 | What | Where |
 |---|---|
-| The Rust MPC | `ros/drivers/aav_mpc_lag/` (`tracker:=mpc_lag_rs`), 1.6 ms a tick |
+| The Rust MPC | `ros/control/aav_mpc_lag/` (`tracker:=mpc_lag_rs`), 1.6 ms a tick |
 | The Python one | `aav_track` (`tracker:=mpc_lag`), 6.8 ms |
 | Reversing | cut at cusps, a backwards stretch mirrored (20 Nov) |
 | League, 21 Nov | every leg, the closest to the path, but **2x MPPI's sway** ([results](history/league-results-2026-11-20.md#mpc-against-mppi-21-nov-todo-213)) |
@@ -396,7 +396,7 @@ nothing ([mppi-lag.md](mppi-lag.md#why-the-noise-is-correlated)).
 
 ### On our car
 
-`ros/drivers/aav_mppi_lag/` (`tracker:=mppi_lag`), the default follower: 3.4 ms a tick on
+`ros/control/aav_mppi_lag/` (`tracker:=mppi_lag`), the default follower: 3.4 ms a tick on
 a Mac; about 10 ms on the Orin.
 
 ### Better
@@ -500,7 +500,7 @@ taught together.
 | `ekf_local` | wheels, IMU turn rate | smooth `odom → base_link` | the followers, the local costmap |
 | `ekf_global` | + GPS, GPS heading (+ NDT) | `map → odom`, true position | the planner |
 
-Both are robot_localization, at 30 Hz, in 2D. Config: `ros/localization/aav_localization/config/`.
+Both are robot_localization, at 30 Hz, in 2D. Config: `ros/pose/aav_localization/config/`.
 Choices worth knowing ([learn-localization.md](learn-localization.md#7-our-two-ekfs-their-real-inputs)):
 it fuses vy = 0 (a car can't slide sideways); the IMU gives the turn rate, never the
 heading.

@@ -20,7 +20,7 @@ in. It is not installed on the car yet: that needs sudo.
 | `/dev/aav/camera_left`, `/dev/aav/camera_right` | the cameras (usb_cam) | TODO (Q22) |
 | `/dev/aav/gps` | an NMEA GPS (gps_nmea) | TODO (Q18) |
 
-Used by, among others: `ros/sources/aav_sensors/config/imu.yaml`, `ublox_gps.yaml`,
+Used by, among others: `ros/sensors/aav_sensors/config/imu.yaml`, `ublox_gps.yaml`,
 `cameras.launch.py`, `aav_battery_victron`, `aav_radar_ti`.
 
 Install:

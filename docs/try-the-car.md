@@ -165,7 +165,7 @@ It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ 
 | Two algorithms, head to head | `pixi run virtualcars mppi_lag mpc_lag_rs --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4; `--loop` round the routes (`tools/campus_routes.yaml`) |
 | Watch every car | `pixi run world` | each car in its colour, name and domain; **Attach** lights up its lidar, voxels and follow camera |
 | Swap a virtual car's part | its page (`:8780 + n`), **Parts** tab; or `/system/swap_part` | `gps: real → world`: the car pauses about 2 s, then goes on |
-| The views in a browser | `pixi run web-views`, then `aav_web --views` serves them ([aav_web_views](../ros/hud/aav_web_views/README.md)) | the page's **Views** tab: the world, the lidar, the map |
+| The views in a browser | `pixi run web-views`, then `aav_web --views` serves them ([aav_web_views](../ros/view/aav_web_views/README.md)) | the page's **Views** tab: the world, the lidar, the map |
 | A real sky | `sun_time:=2026-12-21T15:30` with `graphics:=pretty` | the sun where it really is over Carleton then |
 
 | Cost of one virtual car (M4 Max, standing) | CPU | Memory |
@@ -321,7 +321,7 @@ More: [the design](designs/2026-12-03_digital-twin.md),
 
 | Screen | Command | For | More |
 |---|---|---|---|
-| The world view (Bevy) | virtual: `pixi run ravensim`; the real car: `pixi run screens --car` (listen only) | 3D, the lidar, the map; pages SENSORS, WHERE AM I, WHAT IT SEES, PLAN | [aav_dev_window](../ros/hud/aav_dev_window/README.md) |
+| The world view (Bevy) | virtual: `pixi run ravensim`; the real car: `pixi run screens --car` (listen only) | 3D, the lidar, the map; pages SENSORS, WHERE AM I, WHAT IT SEES, PLAN | [aav_dev_window](../ros/view/aav_dev_window/README.md) |
 | The HUD (raylib) | `pixi run hud` | speed, who drives, READY / NOT READY | [HUD](hud.md#the-hud-in-rust-raylib) |
 | The map window | `pixi run map` | the street map; F2 the hardware page; D who is driving | [map window](hud.md#the-map-window-big-screen) |
 | The hardware panel | `pixi run hw-panel` | every sensor's number; GRAPHS: the hops (this computer only) | [hardware panel](hud.md#the-graphs-page) |

@@ -57,7 +57,7 @@ CLOUDS = '/sensors/lidar/points'
 GPS = '/sensors/gps/fix'
 EKF = '/localization/odom/global'
 TRUTH = '/vehicle/sim/truth'
-NAVSAT = ROOT / 'ros' / 'localization' / 'aav_localization' / 'config' / 'navsat.yaml'
+NAVSAT = ROOT / 'ros' / 'pose' / 'aav_localization' / 'config' / 'navsat.yaml'
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'
 SPLIT = 30.0            # m between KISS-SLAM's local maps (its default, 100, suits cities)
 CELL = 0.25             # m: the 2D map (the global costmap's cell)
@@ -221,7 +221,7 @@ def chunks(out, origin):
     made_ndt = subprocess.run(
         ['cargo', 'run', '-q', '--release', '--locked', '--bin', 'ndt-chunks', '--',
          str(out / 'ndt.pcd'), str(folder / 'ndt'), str(origin[0]), str(origin[1])],
-        cwd=ROOT / 'ros' / 'localization' / 'aav_ndt')
+        cwd=ROOT / 'ros' / 'pose' / 'aav_ndt')
     if made.returncode or made_ndt.returncode:
         return 'FAILED: see the cargo output above'
     return f'{folder}: chunks.yaml, fine/, coarse/, ndt/'

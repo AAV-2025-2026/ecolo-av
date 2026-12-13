@@ -44,7 +44,7 @@ be private (an org's private repos don't show to non-members), or not on GitHub.
 | User-Interface | the in-car HUD: a Flutter app, a Flask ROS node, offline routing and place search | Dart/Flutter, Python ROS 2; the UI Pi | a working demo, on mock data | partly: ported, then archived 25 Oct to `archive/2026-27-flutter-hud/` (the app; `maincar` as `aav_hud`); its route maths lives on in `aav_routes/route.py` | **its place database `ottawa.db` (51 MB)**: the map window's place search reads it |
 | Wheel_Encoders | a Pico 2 that counts wheel spokes and sends them over Ethernet | Arduino C++; Pico 2, W5500 | working demo | yes: rewritten in Rust (`firmware/spine/boards/wheel-encoder-pico2`, 15 Oct), and `aav_legacy` | its 3D-printed case files |
 | joy_teleop_ackerman | joystick to Ackermann commands, with deadman buttons | Python ROS 2 | working | no: stock teleop replaced it; its button map lives on in `aav_teleop` | no |
-| yahboom-IMU | the Yahboom IMU driver | C++ ROS 2; Pi 4 | working | yes, rewritten in Rust: `ros/sources/aav_imu_yahboom` (the C++ copy went on 11 Oct) | no |
+| yahboom-IMU | the Yahboom IMU driver | C++ ROS 2; Pi 4 | working | yes, rewritten in Rust: `ros/sensors/aav_imu_yahboom` (the C++ copy went on 11 Oct) | no |
 
 The five not cloned here:
 
@@ -61,7 +61,7 @@ The five not cloned here:
 | Repo | What GitHub says | In `aav`? |
 |---|---|---|
 | GNSS | GNSS code for the car (u-blox, with RTK corrections) | surveyed in depth; replaced by the stock u-blox driver |
-| Battery-Monitor-ROS | battery monitor ROS code | yes: `ros/sources/aav_battery_victron` |
+| Battery-Monitor-ROS | battery monitor ROS code | yes: `ros/sensors/aav_battery_victron` |
 | camera_ros2_ws | Python | yes: rewritten as `ros/perception/aav_detector` |
 | camera_Yolo_detection | Python, 72 MB | no: its training script and `data.yaml` were in `aav_detector/training` until 26 Oct, unused. The trained `best.pt` isn't in it |
 | cameras | publishes camera feeds to ROS 2 | its 4 calibration files: `aav_sensors/config/cameras`, used by `cameras.launch.py` |

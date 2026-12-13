@@ -53,13 +53,13 @@ from xml.sax.saxutils import quoteattr
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ros' / 'sim' / 'aav_carla'))
-sys.path.insert(0, str(ROOT / 'ros' / 'drivers' / 'aav_routes'))
+sys.path.insert(0, str(ROOT / 'ros' / 'plan' / 'aav_routes'))
 sys.path.insert(0, str(ROOT / 'ros' / 'bringup' / 'aav_description'))
 from aav_carla.frames import enu_to_geodetic, geodetic_to_enu  # noqa: E402, I100
 from aav_description import vehicle  # noqa: E402, I100
 from aav_routes import campus_graph  # noqa: E402, I100
 
-SITE = ROOT / 'ros' / 'drivers' / 'aav_routes' / 'config' / 'campus_site.yaml'
+SITE = ROOT / 'ros' / 'plan' / 'aav_routes' / 'config' / 'campus_site.yaml'
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'
 
 LANE = 3.5                  # m: one lane's width

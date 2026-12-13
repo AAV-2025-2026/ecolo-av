@@ -21,7 +21,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | actuator | a motor that moves something: the steering, the brake | the moving parts |
 | area | the first part of a topic name: `/sensors/`, `/drivers/`, `/control/`... | [Topic areas](naming.md) |
 | arm | to tell the spine it may drive; it ignores drive frames until armed | the service `/spine/arm` |
-| backend | the one program that plays the car: the real car, Ravensim, CARLA or the turtle | `ros/can_bridge/` and `ros/sim/` |
+| backend | the one program that plays the car: the real car, Ravensim, CARLA or the turtle | `ros/spine/` and `ros/sim/` |
 | bag | a recording of ROS topics, to play back later | `tools/record.sh`, `bags/` |
 | `base_link` | the car's own frame: on the ground, under the middle of the rear axle | TF |
 | behaviour planner | a trial (`behaviour:=true`, off by default): decides DRIVE, APPROACH, STOPPED, WAIT, GO or ASK, and caps navigation's speed for a stop sign, an obstacle, the fence and the goal | `ros/drivers/aav_behaviour`, [How the car stops](stopping.md) |
@@ -58,9 +58,9 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | deadman | a button you must hold to drive; let go and the car stops | the joystick's trigger |
 | DIN rail | a metal rail that boxes clip onto | the Pis at the windscreen |
 | driver (ROS) | anything that proposes a command: joystick, keyboard, navigation... | `/drivers/<name>/cmd_vel` |
-| driver (device) | the code that talks to one piece of hardware | `ros/sources/` |
+| driver (device) | the code that talks to one piece of hardware | `ros/sensors/` |
 | e-stop | emergency stop | `/safety/estop`, the red button, the Kar-Tech remote |
-| ego | our node that turns the chosen twist into a speed and steering angle, within limits | `ros/ego/aav_ego` |
+| ego | our node that turns the chosen twist into a speed and steering angle, within limits | `ros/control/aav_ego` |
 | EKF | Extended Kalman Filter: mixes noisy sensors into one best guess of position | `ekf_local`, `ekf_global` |
 | Embassy | a Rust framework for chips with no operating system | the spine firmware |
 | `embedded-hal` | a Rust standard way to talk to pins, I2C and SPI on any chip | `firmware/spine` |
@@ -114,10 +114,10 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | Motor-Pi | the Raspberry Pi 4 that drives the ESP32 today, over UART | the 2025-26 path |
 | MPC | model-predictive control: each tick, solve for the best next few seconds of steering and speed on a model of the car, then use only the first step. Trials here (`tracker:=mpc`, `mpc_lag`) | `ros/drivers/aav_track`, [Trials](trials.md) |
 | MPPI | Model-predictive path integral: our path follower (since 22 Oct). It tries thousands of futures through a model of the car. Nav2's until 14 Nov; since then our Rust port, which knows the actuators' lag (`tracker:=mppi_lag`, [its page](mppi-lag.md)) | [path followers](history/path-followers.md) |
-| Nav2 | ROS 2's stock navigation stack: plans a path and follows it. Ours until 17 Nov; each of its parts is now a Rust port of ours ([as it was](history/nav2-as-it-was.md)). We keep `nav2_msgs` and `nav2_amcl` | `ros/drivers/aav_navigation` |
+| Nav2 | ROS 2's stock navigation stack: plans a path and follows it. Ours until 17 Nov; each of its parts is now a Rust port of ours ([as it was](history/nav2-as-it-was.md)). We keep `nav2_msgs` and `nav2_amcl` | `ros/plan/aav_navigation` |
 | `NavSatFix` | a ROS message: latitude, longitude, altitude | `/sensors/gps/fix` |
 | `navsat_transform` | turns GPS fixes into map x and y, and back | `/localization/gps/odom` |
-| NDT | Normal Distributions Transform: finds where the car is by matching the lidar's cloud to a saved lidar map. Our own, in Rust; a trial (`ndt:=true`), never TF | `ros/localization/aav_ndt`, [the design](designs/2026-10-29_ndt.md) |
+| NDT | Normal Distributions Transform: finds where the car is by matching the lidar's cloud to a saved lidar map. Our own, in Rust; a trial (`ndt:=true`), never TF | `ros/pose/aav_ndt`, [the design](designs/2026-10-29_ndt.md) |
 | NMEA | a plain-text GPS format | `gps_driver:=nmea` |
 | node | one ROS program with one job | `ros2 node list` |
 
@@ -152,7 +152,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | rqt_graph | a live picture of nodes and topics | `pixi run graph` |
 | Rust | the language for our firmware and hardware drivers | `firmware/spine` |
 | RViz | ROS's 3D viewer (ours until 28 Nov; the developer window since) | - |
-| safety locks | the sensor mux, the output mux, the watchdog, the e-stop and the spine: never parts, never swapped | `ros/safety/`, `ros/io_mux/` |
+| safety locks | the sensor mux, the output mux, the watchdog, the e-stop and the spine: never parts, never swapped | `ros/safety/`, `ros/spine/` |
 | service | a ROS request with one quick answer | `/spine/arm`, `/fromLL` |
 | SmacPlannerHybrid (Hybrid-A*) | Nav2's planner that only plans turns a car can make. The default until 1 Nov; ours now runs it with `planner_search:=hybrid`: see lattice | `nav2.yaml` |
 | slot | one job with one part at a time: `gps`, `imu`, `lidar`, `follower`... | a car file |
@@ -173,7 +173,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | turtlesim | ROS's teaching turtle; our cheapest stand-in for the car | `pixi run turtle` |
 | twist | a speed (m/s) and a turn rate (rad/s) | every driver |
 | `TwistStamped` | a twist with a time stamp | `/drivers/*/cmd_vel`, `/control/cmd_vel` |
-| `twist_mux` | picks one command from all the drivers, by priority | `ros/command_mux/aav_command_mux` |
+| `twist_mux` | picks one command from all the drivers, by priority | `ros/safety/aav_command_mux` |
 | UART | a simple serial line between two chips | the Motor-Pi to the ESP32 |
 | u-blox NEO-M9N | the GPS chip on the car since 3 Dec: single band, no RTK, no IMU | `ublox_gps` |
 | u-blox ZED-F9R | the car's GPS chip until 3 Dec (its antenna input failed): dual band, RTK, a built-in IMU | `ublox_gps` |

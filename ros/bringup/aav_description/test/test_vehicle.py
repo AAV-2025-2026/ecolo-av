@@ -16,8 +16,8 @@ import yaml
 CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'vehicle.yaml'
 ROOT = Path(__file__).resolve().parents[4]
 SPINE_RS = ROOT / 'firmware/spine/crates/spine-core/src/spine.rs'
-NAV2_YAML = ROOT / 'ros/drivers/aav_navigation/config/nav2.yaml'
-EGO_YAML = ROOT / 'ros/ego/aav_ego/config/ego.yaml'
+NAV2_YAML = ROOT / 'ros/plan/aav_navigation/config/nav2.yaml'
+EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
 def rust_const(path, name):
@@ -582,7 +582,7 @@ def test_the_wheels_sit_on_one_track_and_the_free_radius():
                                     abs=1e-6), name
 
 
-EGO_YAML = ROOT / 'ros/ego/aav_ego/config/ego.yaml'
+EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
 def test_trackers_sit_beside_the_controllers_and_mppi_lag_is_the_default():
@@ -818,7 +818,7 @@ def test_the_final_approach_is_two_planned_turning_radii():
     assert vehicle.nav2_rewrites(v)['minimum_turning_radius'] == f'{r:.3f}'
 
 
-LATTICE_JSON = ROOT / 'ros/drivers/aav_navigation/config/lattice_ackermann.json'
+LATTICE_JSON = ROOT / 'ros/plan/aav_navigation/config/lattice_ackermann.json'
 SEARCH_MODEL = 'planner_server.ros__parameters.GridBased.motion_model_for_search'
 
 
@@ -966,7 +966,7 @@ def test_mppi_keeps_enough_path_for_its_futures_at_a_higher_speed():
 
 def test_lidar_memory_sets_the_local_lidar_sources_only():
     # TODO 188: the stock blind-zone memory, on the lidar's marking sources.
-    path = (Path(__file__).resolve().parents[3] / 'drivers' / 'aav_navigation' / 'config'
+    path = (Path(__file__).resolve().parents[3] / 'plan' / 'aav_navigation' / 'config'
             / 'nav2.yaml')
     with open(path) as f:
         cfg = yaml.safe_load(f)
@@ -1051,7 +1051,7 @@ def test_mppi_lag_batch_is_a_whole_number_1_or_more():
 
 def test_the_stop_zone_reads_the_collision_monitor_block():
     """TODO 182: our stop zone's settings from the tuned nav2.yaml and the car."""
-    share = Path(__file__).resolve().parents[3] / 'drivers' / 'aav_navigation' / 'config'
+    share = Path(__file__).resolve().parents[3] / 'plan' / 'aav_navigation' / 'config'
     car = vehicle.load(CONFIG)
     tuned = vehicle.nav2_tuned(yaml.safe_load((share / 'nav2.yaml').read_text()),
                                car['vehicle'], False, None, True, True)

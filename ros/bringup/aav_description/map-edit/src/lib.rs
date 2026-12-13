@@ -1,5 +1,5 @@
 //! The map editor's logic (TODO 251, phase E of `docs/testing-plan.md`): no ROS, no
-//! window. The window is `map_edit` in `ros/hud/aav_dev_window`; the page is
+//! window. The window is `map_edit` in `ros/view/aav_dev_window`; the page is
 //! `docs/map-editor.md`.
 //!
 //! ```text

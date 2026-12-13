@@ -91,7 +91,7 @@ def test_a_site_needs_the_datum_it_was_drawn_for():
 
 def test_the_example_site_matches_navsat_yaml():
     cfg = load('safety', 'aav_safety', 'config', 'geofence.yaml')['geofence']['ros__parameters']
-    datum = load('localization', 'aav_localization', 'config',
+    datum = load('pose', 'aav_localization', 'config',
                  'navsat.yaml')['navsat_transform']['ros__parameters']['datum']
     for name, site in cfg['sites'].items():
         assert site_fence(name, site['corners'], site['datum'], datum).depth(0.0, 0.0) > 0.0
@@ -142,10 +142,10 @@ def test_changing_the_speed_loop_mode_alone_never_releases_the_programs():
 
 
 def test_the_measured_stop_limits_the_braking():
-    ego = load('ego', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
+    ego = load('control', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
     car = load('bringup', 'aav_description', 'config', 'vehicle.yaml')
     car['actuators']['pi_loop_decel'] = 0.5
-    legacy = dict(load('can_bridge', 'aav_legacy', 'config', 'legacy.yaml')[
+    legacy = dict(load('spine', 'aav_legacy', 'config', 'legacy.yaml')[
         'legacy_uart_bridge']['ros__parameters'])
     legacy['speed_loop.mode'] = 'pi'
     motion, coasting = motion_from(ego, car, 'uart', 10.0, 0.1, legacy=legacy)
@@ -154,11 +154,11 @@ def test_the_measured_stop_limits_the_braking():
 
 
 def test_motion_from_the_real_configs():
-    ego = load('ego', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
+    ego = load('control', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
     car = load('bringup', 'aav_description', 'config', 'vehicle.yaml')
-    spine = load('can_bridge', 'aav_spine', 'config', 'spine.yaml')['spine_bridge'][
+    spine = load('spine', 'aav_spine', 'config', 'spine.yaml')['spine_bridge'][
         'ros__parameters']
-    legacy = load('can_bridge', 'aav_legacy', 'config', 'legacy.yaml')['legacy_uart_bridge'][
+    legacy = load('spine', 'aav_legacy', 'config', 'legacy.yaml')['legacy_uart_bridge'][
         'ros__parameters']
     motion, coasting = motion_from(ego, car, 'spine', 10.0, 0.1, spine=spine)
     assert not coasting
@@ -186,11 +186,11 @@ def test_the_lock_counts_on_more_room_than_the_car_model_needs():
     sys.path.insert(0, os.path.join(ROS, 'bringup', 'aav_description'))
     from aav_description.car_model import ActuatorConfig
     from aav_description.stop_law import stop_point
-    ego = load('ego', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
+    ego = load('control', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
     car = load('bringup', 'aav_description', 'config', 'vehicle.yaml')
-    spine = load('can_bridge', 'aav_spine', 'config', 'spine.yaml')['spine_bridge'][
+    spine = load('spine', 'aav_spine', 'config', 'spine.yaml')['spine_bridge'][
         'ros__parameters']
-    legacy = load('can_bridge', 'aav_legacy', 'config', 'legacy.yaml')['legacy_uart_bridge'][
+    legacy = load('spine', 'aav_legacy', 'config', 'legacy.yaml')['legacy_uart_bridge'][
         'ros__parameters']
     cfg = ActuatorConfig.from_vehicle(car)
     speeds = [0.1 * i for i in range(1, int(ego['max_speed'] / 0.1 + 0.5) + 1)]

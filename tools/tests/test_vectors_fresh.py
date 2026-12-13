@@ -19,7 +19,7 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-PURE = ['ros/can_bridge/aav_legacy_rs', 'ros/drivers/aav_rc_rs', 'ros/ego/aav_ego_rs',
+PURE = ['ros/spine/aav_legacy_rs', 'ros/inputs/aav_rc_rs', 'ros/control/aav_ego_rs',
         'ros/safety/aav_watchdog_rs']
 # OpenCV's answers differ a little from one kind of processor to another.
 MADE_HERE = sys.platform == 'darwin' and platform.machine() == 'arm64'
@@ -75,7 +75,7 @@ def test_the_lidar_scans_vectors():
 
 @pytest.mark.skipif(not MADE_HERE, reason='made on an Apple processor, and checked there')
 def test_the_camera_streams_vectors():
-    module = generator('ros/sources/aav_camera_stream_rs', needs=['cv2'])
+    module = generator('ros/sensors/aav_camera_stream_rs', needs=['cv2'])
     check(module, module.OUT, 'opencv')
 
 

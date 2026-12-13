@@ -7,7 +7,7 @@ license = "TODO"
 publish = false
 
 # Its own workspace: a std crate beside map-chunks, used by the dev window's map editor
-# (ros/hud/aav_dev_window, the map_edit binary). docs/map-editor.md.
+# (ros/view/aav_dev_window, the map_edit binary). docs/map-editor.md.
 [workspace]
 
 [dependencies]
@@ -21,4 +21,4 @@ map-chunks = { path = "../map-chunks" }
 map-tiles = { path = "../map-tiles" }
 lanelet-map = { path = "../lanelet-map" }
 # Ours: NDT's PCD files and its chunks, the same code ndt-chunks runs.
-ndt-core = { path = "../../../localization/aav_ndt/crates/ndt-core" }
+ndt-core = { path = "../../../pose/aav_ndt/crates/ndt-core" }

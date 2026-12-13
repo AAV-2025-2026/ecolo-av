@@ -69,7 +69,7 @@ B, the whole tour, one run (`log/controller-compare/20261029-110651/`):
 - Never lost. The worst is in the open (leg 1, home): only one wall within 30 m, so
   along the car's way nothing pins it, and the solid map's bias pulls it 0.2 m back.
 - **AMCL's own map** (step C): the lot at 0.05 m with each obstacle only its outline
-  (`maps/example_lot_amcl.yaml`, [why](../../ros/drivers/aav_navigation/maps/README.md#why-amcl-has-a-map-of-its-own)).
+  (`maps/example_lot_amcl.yaml`, [why](../../ros/plan/aav_navigation/maps/README.md#why-amcl-has-a-map-of-its-own)).
   Offline, on these bags, its best-scoring pose is 0.07 m from the truth (0.25 m map:
   0.2-0.3 m). Its run: below.
 
