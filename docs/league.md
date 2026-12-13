@@ -44,8 +44,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │ smoother   │ ours      │                              │
   │ lanes      │ off       │ ramp, camera, both           │
   │ behaviour  │ off       │ on (road ahead and things)   │
-  │ kerbs      │ off       │ on (the step finder),        │
-  │            │           │ patchwork (ground by patch)  │
+  │ kerbs      │ off       │ on (the step finder)         │
   └────────────┴───────────┴──────────────────────────────┘
           │
           ▼
@@ -68,7 +67,7 @@ minuses of each):
 | Smoother | ours | ours | none | the only one |
 | Costmap | `ours_all_chunks` (the whole map while it has no chunks) | none | the car's map is empty, so chunks save nothing there yet |
 | Behaviour | `on` (13 Dec, untested) | `on` (the road ahead and things) | none | not yet tested on the car |
-| Kerbs | `on` (13 Dec, untested) | `on` | `patchwork` | not yet tested on the car |
+| Kerbs | `on` (13 Dec, untested) | `on` | none | not yet tested on the car |
 | Lane costs | off | off | `ramp`, `camera`, `both` | `path:=lane` already keeps right in the sim |
 | Speed loop | Motor Pi `open` | spine-core `default` | `pi`; spine `smooth`, `firm`, `lqi` | `open` is what the 2025-26 team proved; `pi` waits for a ground test |
 | Joystick | `teleop_twist_joy` | the same | `joy_teleop:=ackermann` | not yet tested on the car |
@@ -200,6 +199,7 @@ Ben, 13 Dec: "strip that never won". Each went on the
 | path `lattice_rs_strong` | sway 0.025 lot / 0.079 Univ., every leg (base 0.021 / 0.057) | worse sway; its smoother setting lives on inside `lane` | `save/lattice-strong-smooth-2026-12-13` |
 | path `lattice_rs_smooth` (with `lattice_moves:=`, `tools/lattice_smooth.py`) | sway 0.021 lot / 0.114 Univ. | twice the base's sway on University; no win offline either ([scores](controllers.md#smooth-moves-a-trial-14-nov)) | `save/lattice-strong-smooth-2026-12-13` |
 | behaviour `on_per_kind` (`things_tracker:=per_kind`) | sway 0.025 lot / 0.056 Univ., every leg (`on`: 0.021 / 0.057) | within the noise of `on`: no gain shown; the motion model per kind went with it | `save/things-per-kind-2026-12-13` |
+| kerbs `patchwork` (`ground:=patchwork`, Patchwork++'s idea) | sway 0.021 lot / 0.070 Univ. (`on`: 0.021 / 0.057); push in a turn 1.63 | sways more than `on`; the ground-by-patch code went with it | `save/patchwork-2026-12-13` |
 
 ## Where things are
 

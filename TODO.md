@@ -187,8 +187,8 @@ The one MPC and the trajectory are Phases 2-3 above. Folded into them: 213, 284,
 |---|---|---|
 | 288 | Stop signs: the detector fires on a sign's back; a far sign holds APPROACH ~55 s; global EKF at (0, 0) still READY | 🟡 |
 | 219 | Kerbs at speed: a 0.10 m kerb is never seen | 🔧 |
-| 217 | A tracker with a motion model per kind: keep or strip | 🟡 |
-| 215 | Patchwork++ ground for kerbs: real kerbs are its test | 🟡 |
+| 217 | A tracker with a motion model per kind: removed 13 Dec (no gain over `on`; tag `save/things-per-kind-2026-12-13`) | ✅ |
+| 215 | Patchwork++ ground for kerbs: removed 13 Dec (swayed more than `kerbs:=on`; tag `save/patchwork-2026-12-13`) | ✅ |
 | 262b | The learned lane finder: driven and scored; the car's pictures; neighbour lines wrong | 🟡 |
 | 243 | Our models from Rust on the Orin (TensorRT); diffusion on the campus (also D3, T8.3) | 🟡 |
 | 264 | The camera's lanes where they miss lines | 🟡 |

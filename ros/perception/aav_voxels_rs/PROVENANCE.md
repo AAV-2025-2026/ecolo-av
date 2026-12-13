@@ -35,3 +35,4 @@ add to `docs/acknowledgements.md`. The Python stays, as the default.
   of anything taller than a kerb before the memory keeps them (a walker's foot, under
   every beam, held the car for good in `sim-check --moving`). The cubes are unchanged.
 - 2026-11-20 (TODO 176): `cloud.rs` reads through the shared `cloud-view` crate (`ros/bringup/aav_description/cloud-view`), the four copies of `CloudView` now one; the same points, all vectors pass.
+- 2026-12-13: `patchwork.rs` (Patchwork++'s idea, TODO 215) and the node's `ground`, `patch_min_height` removed with the league's kerbs option `patchwork` (it swayed more than `kerbs:=true` on 2 Dec). Tag `save/patchwork-2026-12-13`.

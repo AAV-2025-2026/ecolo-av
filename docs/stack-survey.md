@@ -402,7 +402,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 
 | Idea | What it is | Licence | Fit |
 |---|---|---|---|
-| **Patchwork++** (S. Lee et al., IROS 2022) | finds the ground ring by ring | BSD-2-Clause | its lesson used (find the ground locally); a port is TODO 215 |
+| **Patchwork++** (S. Lee et al., IROS 2022) | finds the ground ring by ring | BSD-2-Clause | its lesson used (find the ground locally); our port (TODO 215) swayed more and was removed 13 Dec (`save/patchwork-2026-12-13`) |
 | **Fast-Poly / Poly-MOT** | a motion model per kind (bicycle for a car) | MIT | for the things tracker (TODO 217) |
 | **OC-SORT** (CVPR 2023) | a thing lost then found re-fits its speed | MIT | the same |
 | **MapMOS** (PRBonn) | moving points against the map, a network | MIT | later |
