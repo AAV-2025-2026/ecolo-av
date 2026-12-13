@@ -46,6 +46,8 @@ slot (the digital twin, step 2), so it can also start alone.
 | `voxels_impl` | `python` | with `voxels` or `screen_cubes`: `python` (`aav_voxels_py`) or `rust` (`aav_voxels`: the same node, topics and cubes; the launch file passes it `vehicle.yaml`'s lidar mount and the car's outline) |
 | `lidar_impl` | `rust` | with `lidar`: `rust` (`aav_lidar`, the default since 17 Nov: the same scan; the launch file passes it `vehicle.yaml`'s lidar mount and the car's outline). The Python was removed on 22 Nov |
 | `things_impl` | `rust` | with `things`: `rust` (`aav_things`; the Python removed 20 Nov) |
+| `lidar_group` | true | `lidar_scan`, `voxels`, `things` and `radar_clusters` (those that run, their Rust nodes) in one program, `aav_lidar_group`'s `lidar_group`: the same nodes, parameters and topics, the cloud read once, the cubes and clusters handed to `things` in memory ([design](../../../docs/designs/2026-12-13_lidar-merge.md)); its parameters in one file, a block per node. `false`: each its own program, as before 13 Dec |
+| `radar_clusters` | false | start `radar_clusters` here: in the lidar group where it runs, else from its own launch file. The profiles (sim, car, bench, CARLA) pass it, with `radar_eps` (0.8 m) and `radar_minimum_points` (15; 5 for the stand-ins' radar), where navigation runs and `lidar_group:=true`; otherwise they start it themselves, as before |
 | `kerbs` | false | with `lidar` (ignored without): the kerbs (TODO 119, [kerbs](../../../docs/kerbs.md)). The Rust `voxels` node (`aav_voxels`, whatever `voxels_impl` says) runs with `steps:=true`, and the local costmap's `kerb_layer` marks `/perception/voxels/steps`: marks only, kept until the window rolls past; the stop zone's `steps` source stops for them |
 | `stop_zone` | empty | the stop zone (`aav_stop_zone`); empty: on wherever radar, lidar, ghost or camera guard runs |
 | `camera_obstacles` | false | the costmap's camera layer reads `/perception/camera_obstacles` (off until Q22) |
@@ -101,6 +103,7 @@ Nodes started (all ours):
 | `behaviour` (`aav_behaviour`) | with `behaviour:=true`: the road ahead, the speed cap |
 | `lidar_scan` (`aav_lidar`), `ghost_obstacle` | with `lidar:=true`, `ghost:=true` |
 | `things` (`aav_things`) | with `lidar:=true things:=true` |
+| `lidar_group` (`aav_lidar_group`) | with `lidar_group:=true` (the default): `lidar_scan`, `voxels`, `things` and `radar_clusters` inside it, in their own programs' place |
 | `voxels` (`aav_voxels_py`, or `aav_voxels` with `voxels_impl:=rust`) | with `voxels:=true` or `screen_cubes:=true`; `aav_voxels` with `kerbs:=true` |
 | `amcl` (`aav_amcl`), `amcl_map_server` | with `amcl:=true`: our AMCL; with `amcl_map:=`, our map server for its map |
 

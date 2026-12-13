@@ -7,8 +7,9 @@ with the kerbs on, aav_things' things with the radar on, aav_radar_clusters'
 radar_clusters), then the group (aav_lidar_group's lidar_group, all four nodes), on this
 test's own ROS domain, this computer only, the same parameter file for both. Every
 message they publish is kept, by topic and stamp, and the two runs must match byte for
-byte: the scan, the cubes, the road, the kerbs (none in these clouds), the voxels' status (but its wall-clock
-`ms`), the radar's clusters and boxes, and the things listed after each scene.
+byte: the scan, the cubes, the road, the kerbs (none in these clouds), the voxels'
+status (but its wall-clock `ms`), the radar's clusters and boxes, and the things listed
+after each scene.
 
 The clouds: aav_voxels' recorded ones (`python_vectors.txt`, the parity test's: a post, a
 wall, parked cars, a ramp...), each played four times, 0.1 s apart, so things confirms

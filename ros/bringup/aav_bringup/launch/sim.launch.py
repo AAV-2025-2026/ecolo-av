@@ -231,6 +231,10 @@ bench's argument names:
                       lane_pose:=true: the same topics
   voxels_impl:=rust   the Rust voxels node (aav_voxels) in the Python one's place, for
                       voxels:=true or screen_cubes:=true: the same topics and answers
+  lidar_group:=false  lidar_scan, voxels, things and radar_clusters each its own
+                      program, as before 13 Dec; true (the default): one program, the
+                      same nodes and topics (aav_lidar_group;
+                      docs/designs/2026-12-13_lidar-merge.md)
   detector_impl:=auto with perception:=true, the Rust detector (aav_detector: RF-DETR's
                       ONNX through ONNX Runtime, Core ML on a Mac) where it can run, else
                       the Python one: the same name and topics (docs/onnx.md)
@@ -697,7 +701,7 @@ def launch_setup(context):
             for n in ('nav', 'teleop', 'perception', 'camera_obstacles', 'hud',
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
-                      'screen_cubes', 'behaviour', 'things', 'kerbs')}
+                      'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group')}
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
@@ -930,7 +934,11 @@ def launch_setup(context):
                                          # One publisher on /system/parts: the keeper's
                                          # when it runs.
                                          'parts': not keeper}]))
-    if radar:
+    # lidar_group:=true (the default): radar_clusters joins the lidar group in navigation
+    # (navigation.launch.py radar_clusters:=true), alone where no lidar node runs.
+    lidar_group = flag['lidar_group']
+    radar_in_nav = radar and flag['nav'] and lidar_group
+    if radar and not radar_in_nav:
         # The radar stand-in, as the bench's: few points per object, so small clusters.
         actions.append(include(context, 'aav_radar_clusters', 'radar_clusters.launch.py',
                                minimum_points='5'))
@@ -944,6 +952,9 @@ def launch_setup(context):
                                map=os.path.join(nav_share, 'maps', maps[world]),
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
+                               lidar_group=str(lidar_group).lower(),
+                               radar_clusters=str(radar_in_nav).lower(),
+                               radar_minimum_points='5',
                                screen_cubes=flag['screen_cubes'],
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
                                lidar_impl=vehicle.check_lidar_impl(arg('lidar_impl')),
@@ -1468,6 +1479,10 @@ def generate_launch_description():
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
                               description='rust (aav_things): which things node tracks '
                                           'the cubes (the Python removed 20 Nov)'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group); '
+                                          'false: each its own, as before'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
                               description='python or rust: which voxels node cuts the '
                                           'cubes (aav_voxels_py, or aav_voxels)'),

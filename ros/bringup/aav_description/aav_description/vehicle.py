@@ -673,6 +673,14 @@ def check_things_impl(impl):
     return name
 
 
+# The lidar group (aav_lidar_group's lidar_group; navigation.launch.py lidar_group:=true,
+# the default since 13 Dec, docs/designs/2026-12-13_lidar-merge.md): the nodes it can run
+# in one program, by name, each with the package whose node it is (another package's node
+# of the same name, aav_voxels_py's voxels, runs on its own).
+LIDAR_GROUP = {'lidar_scan': 'aav_lidar', 'voxels': 'aav_voxels', 'things': 'aav_things',
+               'radar_clusters': 'aav_radar_clusters'}
+
+
 # Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): rust
 # (aav_detector: RF-DETR's ONNX through ONNX Runtime, 8 ms a picture against 14.7,
 # docs/onnx.md) or python (aav_detector_py: PyTorch, Core ML or TensorRT). The same node name

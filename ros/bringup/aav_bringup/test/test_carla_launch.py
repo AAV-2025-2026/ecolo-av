@@ -21,17 +21,26 @@ def test_the_defaults_start_the_same_stack_as_gazebo():
     sent = included(actions)
     assert set(sent) == {'carla.launch.py', 'mux.launch.py', 'ego.launch.py',
                          'io_mux.launch.py', 'scripted.launch.py', 'localization.launch.py',
-                         'radar_clusters.launch.py', 'navigation.launch.py',
-                         'watchdog.launch.py'}
+                         'navigation.launch.py', 'watchdog.launch.py'}
     assert sent['carla.launch.py']['host'] == '192.0.2.10'
     assert sent['io_mux.launch.py'] == {'target': 'carla', 'source': 'sim'}
     nav = sent['navigation.launch.py']
     assert (nav['radar'], nav['lidar'], nav['stop_zone']) == ('true', 'true', 'true')
+    # The radar's clusters in the lidar group, in navigation (lidar_group:=true).
+    assert (nav['lidar_group'], nav['radar_clusters'], nav['radar_minimum_points']) == (
+        'true', 'true', '5')
     assert nav['map'].endswith(os.path.join('maps', 'empty.yaml'))
     assert sent['watchdog.launch.py']['inputs'] == 'odom,imu,gps,local,global,radar,lidar'
     # No geofence in CARLA yet, so its fail-safe lock must be off, or nothing could drive.
     assert sent['mux.launch.py']['geofence_lock'] == 'false'
     assert names(actions) == {'imu_filter_madgwick'}     # no RViz: the CARLA box may be headless
+
+
+def test_without_the_lidar_group_the_radar_clusters_start_alone():
+    sent = included(started(BRINGUP, host='192.0.2.10', lidar_group='false'))
+    assert sent['radar_clusters.launch.py'] == {'minimum_points': '5'}
+    nav = sent['navigation.launch.py']
+    assert (nav['lidar_group'], nav['radar_clusters']) == ('false', 'false')
 
 
 def test_without_radar_or_lidar_navigation_runs_unguarded():

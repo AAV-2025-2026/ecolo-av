@@ -83,7 +83,8 @@ def include(package, launch_file, **args):
 def launch_setup(context):
     flag = {n: LaunchConfiguration(n).perform(context).lower() == 'true'
             for n in ('nav', 'perception', 'hud', 'arm',
-                      'obstacle', 'camera_obstacles', 'reversing', 'lidar', 'plan_around')}
+                      'obstacle', 'camera_obstacles', 'reversing', 'lidar', 'plan_around',
+                      'lidar_group')}
     lane = LaunchConfiguration('lane').perform(context).lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
@@ -142,8 +143,13 @@ def launch_setup(context):
              parameters=[bench_config] + road),
         Node(package='aav_bench', executable='mock_radar', name='mock_radar',
              parameters=[bench_config, {'obstacle': flag['obstacle']}]),
-        include('aav_radar_clusters', 'radar_clusters.launch.py', minimum_points='5'),
     ]
+    # lidar_group:=true (the default): radar_clusters joins the lidar group in navigation
+    # (navigation.launch.py radar_clusters:=true), alone where no lidar node runs.
+    radar_in_nav = flag['nav'] and flag['lidar_group']
+    if not radar_in_nav:
+        actions.append(include('aav_radar_clusters', 'radar_clusters.launch.py',
+                               minimum_points='5'))
     if flag['lidar']:
         # The pretend lidar sends to 2369, not the real one's 2368: the two never mix.
         actions += [
@@ -157,6 +163,9 @@ def launch_setup(context):
         actions.append(include('aav_navigation', 'navigation.launch.py',
                                map=os.path.join(share('aav_navigation'), 'maps', 'empty.yaml'),
                                radar='true', lidar=str(flag['lidar']).lower(),
+                               lidar_group=str(flag['lidar_group']).lower(),
+                               radar_clusters=str(radar_in_nav).lower(),
+                               radar_minimum_points='5',
                                camera_obstacles=flag['camera_obstacles'],
                                reversing=str(flag['reversing']).lower(),
                                plan_around=str(flag['plan_around']).lower(),
@@ -275,6 +284,10 @@ def generate_launch_description():
         DeclareLaunchArgument('lidar', default_value='false',
                               description="the roof lidar: mock_lidar's packets through the "
                                           'stock velodyne driver, into the costmap'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group); '
+                                          'false: each its own, as before'),
         DeclareLaunchArgument('camera_obstacles', default_value='false',
                               description="the detectors' boxes into the local costmap"),
         DeclareLaunchArgument('reversing', default_value='true',

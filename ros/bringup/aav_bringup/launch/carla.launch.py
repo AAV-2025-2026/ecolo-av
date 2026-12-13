@@ -74,7 +74,11 @@ def launch_setup(context):
                          ('imu/data', '/sensors/imu/data')]),
         include(context, 'aav_localization', 'localization.launch.py', use_sim_time='true'),
     ]
-    if radar:
+    # lidar_group:=true (the default): radar_clusters joins the lidar group in navigation
+    # (navigation.launch.py radar_clusters:=true), alone where no lidar node runs.
+    lidar_group = arg('lidar_group').lower() == 'true'
+    radar_in_nav = radar and flag['nav'] and lidar_group
+    if radar and not radar_in_nav:
         actions.append(include(context, 'aav_radar_clusters', 'radar_clusters.launch.py',
                                minimum_points='5'))
     if flag['nav']:
@@ -82,6 +86,9 @@ def launch_setup(context):
                                use_sim_time='true',
                                map=os.path.join(nav_share, 'maps', 'empty.yaml'),
                                radar=radar, lidar=lidar, stop_zone=radar or lidar,
+                               lidar_group=str(lidar_group).lower(),
+                               radar_clusters=str(radar_in_nav).lower(),
+                               radar_minimum_points='5',
                                max_speed=arg('sim_speed'),
                                reversing=str(flag['reversing']).lower()))
     if flag['watchdog']:
@@ -108,5 +115,9 @@ def generate_launch_description():
                                           'in simulators only'),
         DeclareLaunchArgument('reversing', default_value='true',
                               description='the car may drive backwards'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group); '
+                                          'false: each its own, as before'),
     ]
     return LaunchDescription(args + [OpaqueFunction(function=launch_setup)])

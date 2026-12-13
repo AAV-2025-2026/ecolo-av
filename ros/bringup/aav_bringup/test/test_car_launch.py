@@ -167,6 +167,17 @@ def test_the_radar_clusters_are_the_rust_node(monkeypatch):
                      for a in clusters.generate_launch_description().entities
                      if isinstance(a, Node)}
     assert ('aav_radar_clusters', 'radar_clusters') in started_nodes
+    # With navigation on the same computer: in the lidar group, through navigation.
+    monkeypatch.setattr(CAR, 'load_machine', lambda machine: {
+        'parts': {'radar_clusters': True, 'navigation': True}})
+    sent = included(started(CAR, machine='orin'))
+    assert 'radar_clusters.launch.py' not in sent
+    nav = sent['navigation.launch.py']
+    assert (nav['lidar_group'], nav['radar_clusters'], nav['radar_eps'],
+            nav['radar_minimum_points']) == ('true', 'true', '0.8', '15')
+    sent = included(started(CAR, machine='orin', lidar_group='false'))
+    assert sent['radar_clusters.launch.py']['minimum_points'] == '15'
+    assert sent['navigation.launch.py']['radar_clusters'] == 'false'
 
 
 def test_the_map_and_the_start_pose_reach_their_launch_files():

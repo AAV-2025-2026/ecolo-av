@@ -226,8 +226,13 @@ def test_the_camera_guards_the_stop_zone_only_where_asked():
 # --- the trials (docs/trials.md): tracker:= and amcl:= -----------------------------------
 
 def nav_nodes(**args):
-    """Return each node navigation.launch.py starts with these arguments, by name."""
-    context = context_for(NAV, **{'map': EMPTY_MAP, **args})
+    """
+    Return each node navigation.launch.py starts with these arguments, by name.
+
+    The lidar's and radar's nodes each as its own program (lidar_group:=false) unless the
+    test asks for the group: their own tests look at each one's Node.
+    """
+    context = context_for(NAV, **{'map': EMPTY_MAP, 'lidar_group': 'false', **args})
     # The follower is in part_follower.launch.py, which navigation includes: open it.
     return {a._Node__node_name: a for a in expand(NAV.nodes(context), context)
             if isinstance(a, Node)}
@@ -856,3 +861,103 @@ def test_the_follower_tracks_the_trajectory_s_speed_by_default():
     # (A follower that can't read one: vehicle.check_reference, test_vehicle.py.)
     with pytest.raises(ValueError, match='path or trajectory'):
         nav_nodes(reference='speed')
+
+
+# --- the lidar group (docs/designs/2026-12-13_lidar-merge.md) ------------------------------
+
+PERCEPTION = ('lidar_scan', 'voxels', 'things', 'radar_clusters')
+
+
+def nav_actions(**args):
+    """Return every node and include navigation.launch.py makes, the follower's opened."""
+    context = context_for(NAV, **{'map': EMPTY_MAP, **args})
+    return list(expand(NAV.nodes(context), context))
+
+
+def the_group(**args):
+    """Return (the lidar group's Node or None, its --nodes list, its blocks by node name)."""
+    groups = [a for a in nav_actions(**args)
+              if isinstance(a, Node) and a._Node__node_executable == 'lidar_group']
+    if not groups:
+        return None, [], {}
+    (group,) = groups
+    context = LaunchContext()
+
+    def text(w):
+        return w if isinstance(w, str) else perform_substitutions(context, w)
+
+    words = [text(w) for w in group._Node__arguments]
+    assert words[0] == '--nodes'
+    (path,) = [p.evaluate(context) for p in group._Node__parameters]
+    with open(path) as f:
+        blocks = {k.lstrip('/'): v['ros__parameters'] for k, v in yaml.safe_load(f).items()}
+    return group, words[1].split(','), blocks
+
+
+def alone(node):
+    """Return a node's parameters as it would get them alone: its files' blocks, then dicts."""
+    name = node._Node__node_name
+    found = {}
+    for p in evaluate_parameters(LaunchContext(), node._Node__parameters):
+        if isinstance(p, dict):
+            found.update(p)
+        else:
+            path = p.evaluate(LaunchContext()) if isinstance(p, ParameterFile) else p
+            with open(str(path)) as f:
+                loaded = yaml.safe_load(f) or {}
+            for key in (name, '/' + name):
+                found.update((loaded.get(key) or {}).get('ros__parameters') or {})
+    # Lists as the group's file holds them (launch gives tuples).
+    return json.loads(json.dumps(found))
+
+
+def test_the_group_is_the_default_and_holds_the_nodes_that_run():
+    group, names, _ = the_group(lidar='true')
+    assert group._Node__package == 'aav_lidar_group' and names == ['lidar_scan']
+    # No name=: it would rename all four nodes; theirs are their own.
+    assert group._Node__node_name is None
+    names = the_group(lidar='true', voxels='true', things='true', kerbs='true', amcl='true',
+                      radar='true', radar_clusters='true')[1]
+    assert names == list(PERCEPTION)
+    started = {a._Node__node_name for a in nav_actions(
+        lidar='true', voxels='true', things='true', radar='true', radar_clusters='true')
+        if isinstance(a, Node)}
+    assert not started & set(PERCEPTION)
+
+
+def test_each_node_in_the_group_gets_the_parameters_it_gets_alone():
+    args = {'lidar': 'true', 'voxels': 'true', 'things': 'true', 'kerbs': 'true',
+            'amcl': 'true', 'radar': 'true', 'radar_clusters': 'true',
+            'radar_minimum_points': '5', 'use_sim_time': 'true', 'things_names': 'true'}
+    _, names, blocks = the_group(**args)
+    separate = nav_nodes(**args, lidar_group='false')
+    for name in ('lidar_scan', 'voxels', 'things'):
+        assert blocks[name] == alone(separate[name]), name
+    assert blocks['radar_clusters'] == {'eps': 0.8, 'minimum_points': 5}
+    assert blocks['voxels']['steps'] is True and blocks['things']['radar'] is True
+
+
+def test_without_the_group_each_runs_alone_as_before():
+    assert the_group(lidar='true', things='true', lidar_group='false')[0] is None
+    nodes = nav_nodes(lidar='true', things='true', lidar_group='false')
+    assert {'lidar_scan', 'voxels', 'things'} <= set(nodes)
+
+
+def test_the_python_voxels_runs_alone_beside_the_group():
+    _, names, _ = the_group(lidar='true', voxels='true', things='true',
+                            voxels_impl='python')
+    assert names == ['things']
+    assert nav_nodes(lidar='true', voxels='true', things='true', voxels_impl='python',
+                     lidar_group='true')['voxels']._Node__package == 'aav_voxels_py'
+
+
+def test_the_radar_alone_runs_from_its_own_launch_file():
+    # No lidar: no group; radar_clusters from its own launch file, as the profiles did.
+    assert the_group(radar='true', radar_clusters='true')[0] is None
+    for group in ('true', 'false'):
+        nodes = nav_nodes(radar='true', radar_clusters='true', lidar_group=group)
+        assert nodes['radar_clusters']._Node__package == 'aav_radar_clusters'
+    # Not asked for: none (the profiles start it where they always did).
+    assert 'radar_clusters' not in nav_nodes(radar='true', lidar_group='true')
+    # With the lidar, and lidar_group:=false: alone too.
+    assert 'radar_clusters' in nav_nodes(lidar='true', radar='true', radar_clusters='true')

@@ -86,6 +86,8 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [voxels:=false]     (true: the costmap reads the lidar as 0.25 m cubes, aav_voxels_py, trial
                            not yet tried on the car: docs/designs/2026-10-30_voxels.md)
       [voxels_impl:=rust] (python: the same cubes from aav_voxels_py, the fallback)
+      [lidar_group:=true] (false: lidar_scan, voxels, things and radar_clusters each its
+      own program, as before 13 Dec; true: one program, aav_lidar_group)
       [ego_impl:=rust] [behaviour_impl:=rust] [watchdog_impl:=rust]
       [localization_health_impl:=rust] [lidar_impl:=rust] [things_impl:=rust]
       [io_mux_impl:=rust] [legacy_impl:=rust] [rc_impl:=rust] [lane_finder_impl:=rust]
@@ -1066,7 +1068,11 @@ def launch_setup(context):
                 f'stop_sign_watcher: {", ".join(blind)}: no calibration, so no CameraInfo: '
                 "their stop signs are judged with Gazebo's lens (focal_px 343, 640x360), "
                 'wrong at 1280x720. Calibrate them: pixi run calibrate-camera')
-    if on('radar_clusters'):
+    # lidar_group:=true (the default): radar_clusters joins the lidar group in navigation
+    # (navigation.launch.py radar_clusters:=true), alone where no lidar node runs.
+    lidar_group = flag('lidar_group')
+    radar_in_nav = on('radar_clusters') and on('navigation') and lidar_group
+    if on('radar_clusters') and not radar_in_nav:
         actions.append(include('aav_radar_clusters', 'radar_clusters.launch.py',
                                mock=False, eps=0.8, minimum_points=15))
     if on('camera_obstacles'):
@@ -1133,6 +1139,9 @@ def launch_setup(context):
                                lidar=on('lidar'), ghost=flag('ghost'),
                                voxels=bool(flag('voxels') and on('lidar')),
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
+                               lidar_group=str(lidar_group).lower(),
+                               radar_clusters=str(radar_in_nav).lower(),
+                               radar_eps='0.8', radar_minimum_points='15',
                                lidar_impl=impls['lidar_impl'],
                                stop_hold_impl=impls['stop_hold_impl'],
                                things_impl=impls['things_impl'],
@@ -1308,6 +1317,10 @@ def generate_launch_description():
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
                               description='rust (aav_things): which things node tracks '
                                           'the cubes (the Python removed 20 Nov)'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group); '
+                                          'false: each its own, as before'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
                               description='python or rust: which voxels node cuts the '
                                           'cubes (aav_voxels_py, or aav_voxels)'),

@@ -369,8 +369,10 @@ def test_every_node_runs_on_simulated_time():
 def test_the_road_world_adds_the_radar_to_navigation_and_its_clusters():
     actions = started(SIM, world='road')
     sent = included(actions)
-    assert sent['radar_clusters.launch.py'] == {'minimum_points': '5'}
+    # The radar's clusters in the lidar group, in navigation (lidar_group:=true).
+    assert 'radar_clusters.launch.py' not in sent
     nav = sent['navigation.launch.py']
+    assert (nav['radar_clusters'], nav['radar_minimum_points']) == ('true', '5')
     assert (nav['radar'], nav['lidar'], nav['stop_zone']) == ('true', 'true', 'true')
     assert nav['map'].endswith(os.path.join('maps', 'empty.yaml'))
     # Ours' lane pose reads the camera (17 Nov), so the watchdog watches it.
@@ -382,6 +384,16 @@ def test_the_road_world_adds_the_radar_to_navigation_and_its_clusters():
     stock = included(started(SIM, world='road', stack='best'))['watchdog.launch.py']
     assert 'camera' not in stock['inputs'].split(',')
     assert {'node_ego', 'node_planner', 'node_mppi'} <= set(inputs)
+
+
+def test_without_the_lidar_group_the_radar_clusters_start_alone():
+    sent = included(started(SIM, world='road', lidar_group='false'))
+    assert sent['radar_clusters.launch.py'] == {'minimum_points': '5'}
+    nav = sent['navigation.launch.py']
+    assert (nav['lidar_group'], nav['radar_clusters']) == ('false', 'false')
+    # No navigation: alone too.
+    assert included(started(SIM, world='road', nav='false'))['radar_clusters.launch.py'] == {
+        'minimum_points': '5'}
 
 
 def test_the_lidar_alone_guards_the_car_with_the_radar_off():

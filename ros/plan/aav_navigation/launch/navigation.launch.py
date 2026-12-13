@@ -5,6 +5,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
       [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
       [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
+      [lidar_group:=true] [radar_clusters:=false] [radar_eps:=0.8] [radar_minimum_points:=15]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
       [plan_around:=true] [behaviour:=false] [behaviour_impl:=rust] [things:=false]
       [trajectory:=true] [reference:=trajectory]
@@ -58,6 +59,12 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
   lidar_scan        with lidar:=true (aav_lidar): the roof lidar's cloud ->
                     /sensors/lidar/scan, for the costmap and the stop zone (the
                     Python node, aav_lidar's, went on 22 Nov)
+  lidar_group       with lidar_group:=true (the default; aav_lidar_group): lidar_scan,
+                    voxels, things and radar_clusters, those that run, in one program:
+                    the same nodes, parameters and topics, the cloud read once
+                    (docs/designs/2026-12-13_lidar-merge.md). false: each its own
+                    program. radar_clusters:=true starts the radar's clusters here (the
+                    profiles pass it with the group; alone, its own launch file)
 
 The settings are config/nav2.yaml's, in Nav2's layout: our ports read the blocks they were
 tuned with (vehicle.nav2_tuned writes the car into a temporary copy; vehicle.rewrite the
@@ -252,6 +259,60 @@ def lattice_for(share, v, map_yaml, headings=vehicle.LATTICE_HEADINGS[0]):
     return path
 
 
+def perception_actions(perception, group, nav2_file, params, context):
+    """
+    Return the actions that start the lidar's and the radar's nodes.
+
+    perception: (node name, package, parameter files, own values) for each node to run.
+    group (lidar_group:=true): the ones aav_lidar_group holds (the Rust lidar_scan,
+    voxels, things, radar_clusters) run in its one program, lidar_group
+    (docs/designs/2026-12-13_lidar-merge.md); the rest each in its own, as with false. The
+    group gets one file, a block per node name, each the node's files and then its own
+    values, as it would get them alone: a plain dict would reach all four nodes.
+    radar_clusters alone, or without the group, runs from its own launch file as before.
+    """
+    joined = [p for p in perception if group and vehicle.LIDAR_GROUP.get(p[0]) == p[1]]
+    if not any(name != 'radar_clusters' for name, *_ in joined):
+        joined = []
+    actions = []
+    for name, package, files, values in perception:
+        if any(name == j[0] for j in joined):
+            continue
+        if name == 'radar_clusters':
+            share = FindPackageShare('aav_radar_clusters').perform(context)
+            actions.append(IncludeLaunchDescription(
+                f'{share}/launch/radar_clusters.launch.py',
+                launch_arguments={'eps': str(values['eps']),
+                                  'minimum_points': str(values['minimum_points'])}.items()))
+            continue
+        actions.append(Node(package=package, executable=name, name=name, namespace='/',
+                            output='screen',
+                            parameters=[params if f == nav2_file else f for f in files]
+                            + [values]))
+    if joined:
+        blocks = {}
+        for name, _, files, values in joined:
+            merged = {}
+            for path in files:
+                with open(path) as f:
+                    loaded = yaml.safe_load(f) or {}
+                for key in (name, '/' + name):
+                    merged.update((loaded.get(key) or {}).get('ros__parameters') or {})
+            merged.update(values)
+            blocks['/' + name] = {'ros__parameters': merged}
+        out = tempfile.NamedTemporaryFile('w', prefix='lidar_group_', suffix='.yaml',
+                                          delete=False)
+        with out:
+            # Through JSON: no shared lists, so no YAML aliases (rcl's parser refuses them).
+            yaml.safe_dump(json.loads(json.dumps(blocks)), out)
+        atexit.register(os.remove, out.name)
+        # No name=: it would rename all four nodes. Their names are their own.
+        actions.append(Node(package='aav_lidar_group', executable='lidar_group',
+                            namespace='/', output='screen', parameters=[out.name],
+                            arguments=['--nodes', ','.join(n for n, *_ in joined)]))
+    return actions
+
+
 # s before one of our own nodes (not lifecycle: no bond) starts again after it dies, as
 # Nav2's servers did with use_respawn. While it is down the car stops: the costmap's and
 # odometry's age checks, twist_mux's timeout on /drivers/nav/cmd_vel.
@@ -332,7 +393,8 @@ def nodes(context):
                         float(LaunchConfiguration('lidar_memory').perform(context)),
                         float(LaunchConfiguration('global_window').perform(context)),
                         LaunchConfiguration('plan_smoothing').perform(context), kerbs=kerbs)
-    params = ParameterFile(rewritten_copy(source, rewrites), allow_substs=True)
+    nav2_file = rewritten_copy(source, rewrites)
+    params = ParameterFile(nav2_file, allow_substs=True)
     with open(source) as f:
         tuned = yaml.safe_load(f)
     with open(f'{share}/config/nav2.yaml') as f:
@@ -424,15 +486,19 @@ def nodes(context):
         actions.append(Node(package=vehicle.STOP_HOLD_IMPLS[hold], executable='stop_hold',
                             name='stop_hold', namespace='/', output='screen',
                             parameters=[config, {'use_sim_time': use_sim_time}]))
+    # The lidar's and the radar's nodes: lidar_scan, voxels, things, radar_clusters. Each
+    # is (its name, its package, its parameter files, its own values): the lidar group
+    # (aav_lidar_group, lidar_group:=true, the default) runs those it can in one program,
+    # the rest (all of them with lidar_group:=false) run as their own programs, as before.
+    perception = []
     if lidar and (amcl or not voxels):
         # Not a lifecycle node: it runs from the start. With voxels:=true only AMCL still
         # reads its scan.
         # The Rust node (the only one since 22 Nov) reads no vehicle.yaml, so the
         # lidar's mount and the car's outline come with it.
         car = voxels_car(cfg)
-        actions.append(Node(package=vehicle.LIDAR_IMPLS[lidar_impl], executable='lidar_scan',
-                            name='lidar_scan', namespace='/', output='screen',
-                            parameters=[params, {'use_sim_time': use_sim_time, **car}]))
+        perception.append(('lidar_scan', vehicle.LIDAR_IMPLS[lidar_impl], [nav2_file],
+                           {'use_sim_time': use_sim_time, **car}))
     if voxels or screen_cubes or things or kerbs:
         # The cubes, for the costmap and the stop zone (voxels:=true), or only for the
         # developer window (screen_cubes:=true) or the things (things:=true): the costmap
@@ -444,27 +510,30 @@ def nodes(context):
         car = voxels_car(cfg) if impl == 'rust' else {}
         if kerbs:
             car['steps'] = True
-        actions.append(Node(package=vehicle.VOXELS_IMPLS[impl], executable='voxels',
-                            name='voxels', namespace='/', output='screen',
-                            parameters=[params, {'use_sim_time': use_sim_time, **car}]))
+        perception.append(('voxels', vehicle.VOXELS_IMPLS[impl], [nav2_file],
+                           {'use_sim_time': use_sim_time, **car}))
     if things:
         # The cubes as things, on /world/things (aav_things).
         config = FindPackageShare('aav_things').perform(context) + '/config/things.yaml'
-        actions.append(Node(package=vehicle.THINGS_IMPLS[things_impl], executable='things',
-                            name='things', namespace='/',
-                            output='screen',
-                            parameters=[config, {'radar': radar,
-                                                 'background': flag(context,
-                                                                    'things_background'),
-                                                 'background_chunks': LaunchConfiguration(
-                                                     'things_background_chunks'
-                                                 ).perform(context),
-                                                 'background_below': float(
-                                                     LaunchConfiguration(
-                                                         'things_background_below'
-                                                     ).perform(context) or 0.0),
-                                                 'names': flag(context, 'things_names'),
-                                                 'use_sim_time': use_sim_time}]))
+        perception.append(('things', vehicle.THINGS_IMPLS[things_impl], [config],
+                           {'radar': radar,
+                            'background': flag(context, 'things_background'),
+                            'background_chunks': LaunchConfiguration(
+                                'things_background_chunks').perform(context),
+                            'background_below': float(
+                                LaunchConfiguration('things_background_below'
+                                                    ).perform(context) or 0.0),
+                            'names': flag(context, 'things_names'),
+                            'use_sim_time': use_sim_time}))
+    if flag(context, 'radar_clusters'):
+        # The radar's clusters (aav_radar_clusters), where the profile passes them here
+        # (lidar_group:=true): in the group beside the things, which take them in memory.
+        perception.append(('radar_clusters', 'aav_radar_clusters', [], {
+            'eps': float(LaunchConfiguration('radar_eps').perform(context)),
+            'minimum_points': int(LaunchConfiguration('radar_minimum_points'
+                                                      ).perform(context))}))
+    actions += perception_actions(perception, flag(context, 'lidar_group'), nav2_file,
+                                  params, context)
     if ghost:
         # Its own file, then use_sim_time: the file doesn't set it, so the dict adds it.
         config = FindPackageShare('aav_ghost').perform(context) + '/config/ghost_obstacle.yaml'
@@ -663,6 +732,21 @@ def generate_launch_description():
                               description='true (with lidar:=true): the trial, aav_voxels_py: '
                                           "the costmap's lidar_layer and collision_monitor "
                                           'read 0.25 m cubes instead of the flat scan'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group: '
+                                          'the cloud read once, the cubes handed over in '
+                                          'memory); false: each its own program'),
+        DeclareLaunchArgument('radar_clusters', default_value='false',
+                              description='true: radar_clusters (aav_radar_clusters) starts '
+                                          'here, in the lidar group where one runs; the '
+                                          'profiles pass it with lidar_group:=true'),
+        DeclareLaunchArgument('radar_eps', default_value='0.8',
+                              description='m, with radar_clusters: points this close are '
+                                          'neighbours'),
+        DeclareLaunchArgument('radar_minimum_points', default_value='15',
+                              description='with radar_clusters: the neighbours a point needs '
+                                          'to start or grow a cluster'),
         DeclareLaunchArgument('kerbs', default_value='false',
                               description='true (with lidar:=true): the Rust voxels node '
                                           'finds kerbs (steps in the ground) and the local '
