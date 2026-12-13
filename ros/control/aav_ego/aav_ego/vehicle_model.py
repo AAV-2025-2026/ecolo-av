@@ -777,7 +777,7 @@ def margins(open_loop: TF, delay: float = 0.0,
     # The phase crossover that matters: the first -180 (mod 360) crossing above wc.
     shifted = (ph + 180.0) / 360.0
     turns = np.floor(shifted)
-    cross = np.nonzero((turns[:-1] != turns[1:]) & (w[:-1] >= (wc if wc == wc else 0)))[0]
+    cross = np.nonzero((turns[:-1] != turns[1:]) & (w[:-1] >= (0 if math.isnan(wc) else wc)))[0]
     if len(cross):
         i = cross[0]
         w180 = at_level(i, shifted, max(turns[i], turns[i + 1]))
@@ -791,7 +791,7 @@ def margins(open_loop: TF, delay: float = 0.0,
     ref = t[0]
     under = np.nonzero(t < ref / math.sqrt(2.0))[0]
     bw = float(w[under[0]]) if len(under) else math.inf
-    max_delay = math.radians(pm) / wc if wc == wc and pm > 0 else 0.0
+    max_delay = math.radians(pm) / wc if not math.isnan(wc) and pm > 0 else 0.0
     return Margins(gm, pm, wc, w180, bw, max_delay)
 
 

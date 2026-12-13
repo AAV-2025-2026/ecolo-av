@@ -778,11 +778,6 @@ def site_roads(datum, site: Path = SITE) -> list:
                           stop_nodes(ROOT / info.osm))
 
 
-def site_stop_bars(datum, site: Path = SITE) -> list:
-    """Return stop_bars for the site's roads, as write() reads them."""
-    return stop_bars(site_roads(datum, site))
-
-
 def stop_nodes(path: Path) -> frozenset:
     """Return the ids of the stop signs' nodes (highway=stop) in an .osm file."""
     return frozenset(n.get('id') for n in ElementTree.parse(path).getroot().iter('node')

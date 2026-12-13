@@ -22,7 +22,7 @@ The design: docs/designs/2026-10-30_voxels.md.
 
 from dataclasses import dataclass
 import math
-from typing import NamedTuple, Optional, Tuple
+from typing import NamedTuple, Optional
 
 import numpy
 
@@ -192,9 +192,3 @@ def cubes(points: numpy.ndarray, shape: CubeShape, road: Optional[Ground] = None
     ground = cube_centres(good[numpy.abs(above) <= shape.ground_band], shape.size, flat=True)
     ground[:, 2] = road.height(ground[:, 0], ground[:, 1])
     return Cubes(obstacles, ground, road, len(good))
-
-
-def shape_of(size: float, heights: Tuple[float, float], body: tuple, **rest) -> CubeShape:
-    """Return a CubeShape from the launch file's numbers: the size, (min, max) heights, body."""
-    return CubeShape(size=float(size), min_height=float(heights[0]),
-                     max_height=float(heights[1]), body=tuple(body), **rest)
