@@ -11,6 +11,46 @@ pages. Tick items off as they land; each tick = a commit.
 Status: ⬜ not started · 🔧 started · 🟡 built, a challenger or still being scored ·
 👀 watching · ✅ done (then moved to todo-done).
 
+## Now: 0.5 and the Places tab (13 Dec)
+
+Ben, 13 Dec: "can you make sure you save this list". The design:
+[the Places tab](docs/designs/2026-12-13_places-tab.md). One helper at a time.
+
+### Running now
+
+| What | Status |
+|---|---|
+| MPC helper: `tracker:=mppi` allowed on the car by hand | ✅ 13 Dec |
+| MPC helper: why the MPC passed the parked car at 1.66 m (MPPI 3.60 m); kerbs in the planner's map; the replan time; docs; full test | 🔧 |
+
+### Next
+
+| # | What | For | Status |
+|---|---|---|---|
+| N1 | Push the MPC work; move `next-13dec` forward | | ⬜ |
+| N2 | EGM review of the Places design, its fixes folded in | tonight | ⬜ |
+| N3 | Places groundwork: scenes (`maps/scenes/`), record a still room 2-3 times and bake it, the baked room taken out before tracking things, the keep-out pills by kind | the Lab page | ⬜ |
+| N4 | Lab page on the Orin's site: slacken and save the numbers, car steers, accelerate and release, brake and release, hold brake, record the room, bake, Monitor; tested on the virtual car | the lab visit, Mon-Wed 14-16 Dec | ⬜ |
+| N5 | Hall page: learn the hall, bake, NDT and AMCL speed, the slow tests | after the Lab page | ⬜ |
+| N6 | Lot page (Real or Virtual) and Campus (record the drive) | after the Hall page | ⬜ |
+| N7 | ESP32 firmware: the simple bench page, direct commands from the Orin, anyone can send, 1 s heartbeat | waits on flashing (hardware lead) | ⬜ |
+| N8 | Kerbs baked into the map from drives | later | ⬜ |
+
+### The 0.5 wrap-up
+
+| # | What | Status |
+|---|---|---|
+| W8 | Docs: architecture pages; clean up all docs and code comments; the roadmap order; car day (rebuild the car kit, the packages were renamed; `pixi run campus --to-orin`); plain names for the three smoothers | ⬜ |
+| W9 | One full `pixi run test` → push to the fork → one 0.5 PR once #81 and #82 merge → delete merged branches and worktrees | ⬜ |
+
+### Later (design only)
+
+- the peer-to-peer world and drones;
+- the error docs for 88 functions;
+- keep or strip the safety filter;
+- move the launch files out of the `_py` packages after car day;
+- make the camera name things more reliably.
+
 ## A clean slate, then one stack
 
 Ben, 2 Dec: "lets not build anything yet. Lets just write everything down and clean up and
