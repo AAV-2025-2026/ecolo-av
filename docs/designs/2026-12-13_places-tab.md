@@ -140,6 +140,48 @@ remove a parked car or a person, add a cone. Like `maps/` today, scenes are not 
 - Writes happen only through the routes that exist: the buttons slot
   (`/drivers/buttons/cmd_vel`), the steering calibration topic, the scripted driver.
 
+## One URL, and the ESP32 link (Ben, 13 Dec)
+
+Ben: *"If we build this so it runs on the orin website then we can go to 1 url and do
+everything... The orin page maybe can talk directly to the esp32 page too."*
+
+The Orin's page is the one place. It already reads the ESP32's status lines over its
+WebSocket (`web-app --esp32 ws://HOST:PORT/ws`) and shares its look (`aav.css`, `aav.js`).
+
+| What | Route |
+|---|---|
+| **bench tests** (slacken, steer left and right in steps, pedals) | Orin page → the ESP32's WebSocket, **directly** (Ben's call: the ESP32's graph then shows exactly what arrives) |
+| **driving** (Hall, Lot, Campus) | through ROS, as today: twist_mux, ego, the output gate, the bag |
+| **reading** (raw inputs, graphs, timings) | the ESP32's WebSocket, directly |
+| **saving** the lock-to-lock numbers | the ESP32's settings, directly |
+
+So nothing goes unrecorded, the Orin page writes every command it sends to the ESP32,
+and every reply, into the session's record.
+
+### The ESP32's own page: simple, for the bench
+
+Speed up, slow down, slacken, turn left and right in steps; the graph of its inputs as
+always; who is connected.
+
+### One driver at a time: the lease, on the ESP32
+
+| Holder | Who |
+|---|---|
+| the **bench page** | a person on the ESP32's own page. **Nobody else connects** meanwhile, not even the Orin (Ben's call) |
+| the **Orin page** (direct) | the Places tab's bench steps, while nobody is on the bench page; it may also read the extra data |
+| **ROS** (the cable) | normal driving; the ESP32 ignores ROS's commands while another holds the lease |
+
+- No heartbeat for 1 s: throttle 0, brake on, the lease is free.
+- The RC and the e-stop outrank every holder, and the firmware's own checks stay
+  (standing, braked, analog feedback before limp or jog).
+- The Orin page shows who holds it: *"The bench page has control"*.
+
+### Before the Rust ESP32 is flashed
+
+The lease and the new page are our Rust firmware (`firmware/spine/boards/esp32-umod`);
+flashing it is the hardware lead's call. Until then, the Lab page does its bench steps
+through ROS (the panel's routes, which work today) and says so. Test what we have first.
+
 ## Safety: nothing changes
 
 | Lock | Stays |
@@ -181,6 +223,7 @@ and the IMU (the car shakes on its stands). The speed comes when the sensor does
 | Part | New work |
 |---|---|
 | `web-app` | `places.rs` (the steps, no ROS, tested) and the tab in `index.html` |
+| ESP32 firmware | the lease, the bench page's controls, the direct command and settings messages (logic in a laptop-tested crate, `aav.dbc`-style contract for the messages) |
 | still passes | record N still clouds; bake with `passes.py` (no SLAM needed: the car doesn't move) |
 | moving passes (Hall) | `map-area` on the hall's drives (KISS-SLAM); see the risks |
 | scenes | `maps/scenes/`, `scene.yaml`, load a scene into NDT and the voxels |
