@@ -39,6 +39,11 @@ docs/history/league-results-2026-11-16.md).
     pixi run sim-check --no-lidar         (without the simulated roof lidar: lidar:=false)
     pixi run sim-check --no-cameras       (no cameras drawn, cameras:=false: Ravensim
                                            on a computer with no GPU; the radar checked alone)
+    pixi run sim-check --no-cameras --contract-only
+                                          (start-up and the graph against the contract only:
+                                           no sensor checks, no drive; CI runs it on every
+                                           pull request, so a renamed or retyped topic fails
+                                           there, TODO 19)
     pixi run sim-check --voxels            (every run with the lidar takes voxels:=true: we
                                             reads the lidar as cubes, aav_voxels_py, instead of
                                             the flat scan; with --lidar-obstacle, the trial's
@@ -3655,6 +3660,9 @@ def main():
     if '--obstacle' in args:
         checks.append(check_obstacle)
     checks.append(check_wheels_vs_imu)
+    if '--contract-only' in args:
+        # Start-up and the contract only (session() always checks it): CI's quick look.
+        checks = []
     spine = '--spine' in args
     if spine:
         # The direct path's stop times, to compare with the spine's below.

@@ -526,7 +526,7 @@ topics:
     type: sensor_msgs/msg/NavSatFix
     drop_in: {min_hz: 4.5, max_hz: 12, frame: gps_link}
     pub: [ublox_gps, gps_nmea, ublox_nav_sat_fix_hp, sim_gps, mock_gps, carla_adapter]
-    sub: [navsat_transform, hud, language_drive, actuator_test, sensor_watchdog, point_driver, debug_hud, dev_window, hw_panel, localization_health, pose_check, web, web_watch, web_views, web_cars]
+    sub: [navsat_transform, hud, language_drive, actuator_test, sensor_watchdog, point_driver, debug_hud, dev_window, hw_panel, localization_health, pose_check, web, web_watch, web_views, web_cars, ntrip_client]
     live: [sim, car, replay, bench]
     note: Lat/lon of the antenna (gps_link). On the car, from the driver gps_driver:= picks - ublox_gps (ublox, the default; Tentative, Q18), gps_nmea (nmea) or ublox_nav_sat_fix_hp (ublox_dgnss). ublox_gps publishes it reliable (depth 1), ublox_dgnss best-effort (SensorDataQoS), so subscribe best effort. In Ravensim, sim_gps's status is always FIX with a 0.5 m covariance under sensor_noise:=plain; under measured (physics and sensor parts, step 2) the status (FIX, or NO_FIX under deep cover between buildings) and the covariance (growing with the modelled drift, multipath and blocked sky) are the simulator's, passed on.
   /sensors/gps/fix_velocity:
@@ -535,6 +535,11 @@ topics:
     sub: [gps_heading, actuator_test]
     live: [sim]
     note: The receiver's velocity, east, north and up (m/s), from the satellites' Doppler (good to about 0.05 m/s), with its variance. gps_heading turns it into a heading. In Ravensim, sim_gps works it out from the car's true motion with that noise on top (the bridge drops the NavSat sensor's own). ublox_gps only - gps_driver:=nmea sends /sensors/gps/vel instead, which nothing reads.
+  /sensors/gps/rtcm:
+    type: rtcm_msgs/msg/Message
+    pub: [ntrip_client]
+    sub: [ublox_dgnss]
+    note: RTK corrections, one whole RTCM 3 frame a message (preamble to CRC-24Q, each checked), from an NTRIP caster on the internet (aav_ntrip ntrip_client, Rust, TODO 11; sensors.launch.py rtk:=true, off by default). header.frame_id gps_link. ublox_dgnss reads it (its /ntrip_client/rtcm, remapped here); ublox_gps 2.3.0 has no RTCM input, so with it ntrip_client writes the frames to the receiver's own UART (serial_port). Only an RTK receiver (ZED-F9P or F9R) turns them into centimetres - the car's NEO-M9N (since 3 Dec) is single band and not one. Silent in Ravensim and on the bench.
   /sensors/gps/vel:
     type: geometry_msgs/msg/TwistStamped
     pub: [gps_nmea]

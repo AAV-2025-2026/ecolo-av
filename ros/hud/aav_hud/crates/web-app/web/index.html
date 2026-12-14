@@ -21,7 +21,9 @@
      Parts swaps only on this page's own car.
      The Places tab (aav_web --lab DIR; docs/designs/2026-12-13_places-tab.md): the Lab page, the
      car on stands, one card a step; its writes are POST /api/lab (only with --lab, from this
-     page only): the steering calibration, the pedals (held, as GO), the room's passes and bake. -->
+     page only): the steering calibration, the pedals (held, as GO), the room's passes and bake.
+     Where the Rust ESP32's /direct answers (GET /api/lab/esp32), the pedals and the steering
+     steps go to it straight, and its echoes into the session's record (POST /api/lab/esp32). -->
 <style>/*AAV_CSS*/
 :root{--ego:var(--s1);--mux:var(--s4);--pi:var(--s3);--esp:var(--s2);--dim:var(--muted)}
 .layout{display:grid;grid-template-columns:200px 1fr;min-height:calc(100vh - 56px)}
@@ -275,6 +277,7 @@ details.why code{white-space:pre-wrap}
     <p id="lab-checked"></p></div>
   <div class="card step"><h2><span class="n">3-4</span>Pedals: accelerate, brake, hold</h2>
     <p class="say" id="lab-pedals-why"></p>
+    <p class="note" id="lab-route">Route: through ROS (the buttons slot).</p>
     <p class="note">Before the first press: WHEELS IN THE AIR at the top (once a session). ACCELERATE needs a fresh
     throttle reading (<code>/vehicle/throttle</code>), so the 15 % cap is checked on what the car does; then a 2 s rest
     between pulses. Not while the Drive tab's GO is held.</p>
@@ -922,19 +925,60 @@ function draw(s) {
 
 // ---- The Places tab's Lab page (aav_web --lab DIR): POST /api/lab, this page's own car only ----
 const labAct = name => fetch("/api/lab?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
-document.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => labAct(b.dataset.lab));
-let pedalTimer = null, pedalBtn = null;
+// The Rust ESP32's direct socket (wifi-control): when it answers, the pedal and steering
+// cards talk to it straight (Ben, 13 Dec), every page shares it, and each command it
+// accepted (its echo) goes into this session's record. Otherwise: ROS, as before.
+let espWs = null, espDirect = false, espAsked = false;
+const DIRECT = {accelerate: "throttle", brake: "press brake_on", hold_brake: "press brake_on",
+  step_left: "press left", step_right: "press right"};
+const espSay = t => { if (espWs && espWs.readyState === 1) espWs.send(t); };
+async function espConnect() {
+  let url = null;
+  try { url = (await (await fetch("/api/lab/esp32", {cache: "no-store"})).json()).direct; } catch (e) { url = null; }
+  if (!url) return;
+  const ws = new WebSocket(url);
+  ws.onopen = () => { espWs = ws; ws.send("hello orin page"); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if ("pages" in m) {
+      espDirect = true;
+      $("lab-route").textContent = `Route: straight to the ESP32 (${m.pages} page${m.pages === 1 ? "" : "s"} connected, last command from ${m.last || "nobody yet"}). Hold to move; any page's let-go stops all.`;
+    } else if ("echo" in m) {
+      fetch("/api/lab/esp32" + ownQuery().replace(/^&/, "?"), {method: "POST", body: e.data}).catch(() => null);
+    }
+  };
+  ws.onclose = () => { espWs = null; espDirect = false; pedalUp(); $("lab-route").textContent = "Route: through ROS (the buttons slot); the ESP32's direct socket is closed, trying again."; setTimeout(espConnect, 3000); };
+}
+setInterval(() => espSay("alive"), 250);
+document.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => {
+  if (espDirect && DIRECT[b.dataset.lab]) return;   // held instead, below
+  labAct(b.dataset.lab);
+});
+let pedalTimer = null, pedalBtn = null, pedalDirect = false;
 function pedalDown(b) {
   if (pedalTimer || !(last && last.lab && last.car && last.car.own)) return;
+  const name = b.dataset.pedal || b.dataset.lab;
   pedalBtn = b; b.classList.add("held");
-  labAct(b.dataset.pedal);
-  pedalTimer = setInterval(() => labAct(b.dataset.pedal), 50);
+  pedalDirect = espDirect && !!DIRECT[name];
+  if (pedalDirect) {
+    espSay(DIRECT[name]); espSay("go");
+    pedalTimer = setInterval(() => espSay("go"), 50);
+    return;
+  }
+  labAct(name);
+  pedalTimer = setInterval(() => labAct(name), 50);
 }
 function pedalUp() {
   if (!pedalTimer) return;
   clearInterval(pedalTimer); pedalTimer = null;
   if (pedalBtn) pedalBtn.classList.remove("held");
-  labAct("up");
+  if (pedalDirect) espSay("up"); else labAct("up");
+}
+for (const name of ["step_left", "step_right"]) {
+  const b = document.querySelector(`[data-lab="${name}"]`);
+  if (!b) continue;
+  b.addEventListener("pointerdown", e => { if (!espDirect) return; e.preventDefault(); b.setPointerCapture(e.pointerId); pedalDown(b); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, () => { if (pedalDirect) pedalUp(); });
 }
 document.querySelectorAll("[data-pedal]").forEach(b => {
   b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pedalDown(b); });
@@ -1001,6 +1045,7 @@ function drawTrace(t) {
 const num = (v, d, unit) => v == null ? "-" : v.toFixed(d) + (unit || "");
 function labTab(s) {
   const l = s.lab;
+  if (l && !espAsked) { espAsked = true; espConnect(); }
   $("lab-off").textContent = l ? "" : "The Lab page is off: start aav_web with --lab DIR (car.launch.py lab:=maps/scenes/lab).";
   $("lab-on").style.display = l ? "" : "none";
   if (!l) return;

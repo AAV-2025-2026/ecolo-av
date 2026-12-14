@@ -1,0 +1,10 @@
+[package]
+name = "ntrip-core"
+description = "An NTRIP client (v1 and v2) and an RTCM 3 framer, without ROS: RTK corrections from a caster"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

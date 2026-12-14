@@ -6,7 +6,9 @@
 <title>spine: status</title>
 <!-- Served by the ESP32 with `wifi-status` (read only), or by tools/esp32_status_sim.py.
      It reads the status lines (firmware/status) from the WebSocket /ws; ?ws=<url> picks
-     another. It sends nothing. -->
+     another. It sends nothing, unless the board was built with `wifi-control`: then the
+     Bench card appears and talks to /direct (bench-core's shared bench: every page may
+     send, the newest wins, any let-go ends every press). -->
 <style>
 .viz-root{color-scheme:light;--surface-1:#fcfcfb;--page:#f9f9f7;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;--s1:#2a78d6;--s2:#eb6834;--band:rgba(42,120,214,.16);--warn:#b45309}
 @media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--surface-1:#1a1a19;--page:#0d0d0d;--ink:#f0efec;--ink-2:#c3c2b7;--grid:#2c2c2a;--axis:#383835;--s1:#3987e5;--s2:#d95926;--band:rgba(57,135,229,.22);--warn:#f59e0b}}
@@ -29,13 +31,28 @@ canvas{width:100%;height:150px;display:block}
 #banner.ok{background:#1a7f37}#banner.wait{background:#8a6d00}#banner.bad{background:#b42318}
 #devices{margin-bottom:10px;font-size:15px}
 #devices .miss{color:#b42318;font-weight:700}
+#bench{display:none}#bench.on{display:block}
+#bench button{min-width:64px;min-height:40px;touch-action:none}
+#bench .stop{background:#b42318;color:#fff;border-color:#b42318;font-weight:700}
+#echoes{font:12px ui-monospace,Menlo,monospace;white-space:pre;color:var(--ink-2)}
 </style>
 </head>
 <body>
 <div class="viz-root">
 <div id="banner">Pi link: waiting for the board<span class="why">no line yet</span></div>
 <div id="devices">Devices: not heard yet (the board says them at boot and every 10 s)</div>
-<h1>Spine status <span class="key">read only: this page sends nothing</span></h1>
+<h1>Spine status <span class="key" id="mode">read only: this page sends nothing</span></h1>
+<div class="card" id="bench"><h2>Bench <span class="key" id="who">no pages</span></h2>
+  <div class="bar">
+    <button data-hold="press left">&#9664; Left</button><button data-hold="press centre">Centre</button><button data-hold="press right">Right &#9654;</button>
+    <button data-hold="press brake_on">Brake on</button><button data-hold="press brake_off">Brake off</button>
+    <button data-hold="throttle" title="on stands only; 2 s at most, then a rest">Throttle</button>
+    <button data-tap="cal limp">Slacken</button><button data-tap="cal end">End slacken</button>
+    <button class="stop" data-tap="stop">STOP</button>
+  </div>
+  <span class="key">Hold a button to move; let go and it stops. Any page's let-go or STOP stops every page.</span>
+  <div id="echoes"></div>
+</div>
 <div class="bar">
   <button id="pause">Pause</button>
   <label>Window <select id="win"><option value="30">30 s</option><option value="120">2 min</option><option value="10">10 s</option></select></label>
@@ -226,6 +243,35 @@ function connect() {
   ws.onmessage = e => take(e.data);   // paused or not: pause only freezes the view
   ws.onclose = () => { $("state").textContent = "disconnected: trying again in 2 s"; setTimeout(connect, 2000); };
 }
+
+// The Bench card: only where /direct answers (a wifi-control build).
+let direct = null, held = null;
+const echoes = [];
+function bench() {
+  const d = new WebSocket(`ws://${location.host}/direct`);
+  d.onopen = () => { direct = d; d.send("hello esp32 page"); };
+  d.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if ("pages" in m) {
+      $("bench").classList.add("on"); $("mode").textContent = "the bench sends commands (wifi-control)";
+      $("who").textContent = `${m.pages} page${m.pages == 1 ? "" : "s"} connected, last command from ${m.last || "nobody yet"}`;
+    } else if ("echo" in m) {
+      echoes.unshift(`#${m.echo} ${m.from}: ${m.did}${m.refused ? " (refused: " + m.refused + ")" : ""}`);
+      echoes.length = Math.min(echoes.length, 6); $("echoes").textContent = echoes.join("\n");
+    }
+  };
+  d.onclose = () => { direct = null; letGo(); setTimeout(bench, 3000); };
+}
+function say(t) { if (direct && direct.readyState == 1) direct.send(t); }
+function letGo() { if (held) { clearInterval(held); held = null; say("up"); } }
+document.querySelectorAll("#bench [data-hold]").forEach(b => {
+  b.onpointerdown = () => { letGo(); say(b.dataset.hold); say("go"); held = setInterval(() => say("go"), 50); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = letGo;
+});
+document.querySelectorAll("#bench [data-tap]").forEach(b => { b.onclick = () => say(b.dataset.tap); });
+window.addEventListener("blur", letGo);
+setInterval(() => say("alive"), 250);
+bench();
 
 $("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; draw(); };
 $("win").onchange = $("filter").oninput = draw;

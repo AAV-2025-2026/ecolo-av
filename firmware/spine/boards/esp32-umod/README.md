@@ -62,6 +62,7 @@ The direction output is pin P00 of the PCA9555, not an ESP32 pin.
 | `json-log` | the JSON status lines (`firmware/status`: `hb`, `status` 5 a second, `event`, `health` once a second, `config` and `devices` every 10 s) on the USB cable in place of the text lines, 96 bytes a tick so the print never waits |
 | `wifi-status` | **off by default; read only.** Joins a WiFi and serves the status page, `/status.json`, `/health`, `/config`, `/scan`, a WebSocket of the status lines (10 a second) and one of the text log (`/log`). Below: "WiFi status". Not with `qemu` |
 | `wifi-update` | **off by default, never in the car-day build.** `wifi-status`, plus a firmware update over WiFi on port 8080, only while parked and with the password. Below: "Update over WiFi" |
+| `wifi-control` (14 Dec) | **off by default, never in the car-day build; flashing it is the hardware lead's call.** `wifi-status`, plus `/direct`: the bench shared by every page (`bench-core`'s `shared`). Below: "The shared bench" |
 | `cpp-stop-centre` | a stop the spine makes centres the wheels, as the C++'s `jrkSafeStop()` (default: held) |
 | `cpp-rc-steering` | RC right turns 1950 counts from centre, left 1550, as the C++ (default: 1550 both) |
 | `cpp-throttle-ramp` | the C++'s DAC ramp: 6 codes up, 12 down a frame (default: 600 up a second, down at once). UART only |
@@ -75,8 +76,9 @@ The direction output is pin P00 of the PCA9555, not an ESP32 pin.
 | `src/report.rs` | the status lines from what the tick already has (`json-log`, `wifi-status`) |
 | `src/wifi.rs` | the WiFi station, its web server and WebSockets (`wifi-status`) |
 | `src/update.rs` | the update over WiFi (`wifi-update`); its checks are the `app-update` crate |
+| `src/control.rs` | the shared bench (`wifi-control`): `/direct`'s pages, the tick's command, the echoes; its rules are `bench-core`'s `shared` |
 | `partitions-ota.csv` | the flash layout with two OTA slots, for `wifi-update` |
-| `page.html` | the status page `wifi-status` serves: graphs of steering, brake and throttle |
+| `page.html` | the status page `wifi-status` serves: graphs of steering, brake and throttle; with `wifi-control`, a Bench card (hold to move, who is connected, the last echoes) |
 | `web/` (29 Nov) | the AAV pages' one look: `aav.css`, `raven.svg` (our own raven), `aav.js` (the header's words, SUN); 5.3 KB together. The bench page (the virtual ESP32's today, `wifi-control` later) and the Orin's page put them in; `page.html` does not yet |
 | `src/wifi_secrets.rs.example` | copy it to `src/wifi_secrets.rs` (git ignores it) for `wifi-status`; `UPDATE_PASSWORD` for `wifi-update` |
 | `build.rs` | the build's commit and features for the `hb` line; the WiFi credentials' copy |
@@ -99,8 +101,13 @@ The direction output is pin P00 of the PCA9555, not an ESP32 pin.
 - Leave `estop-input` off until it is wired: a floating input would trip at random.
 - **Reporting never steers.** `json-log` and `wifi-status` only read what the tick already
   has; they read no device for it (reading a Jrk's errors clears them) and change no input.
-- **`wifi-status` is read only:** no path takes a command, a setting or a firmware update.
-  It is off by default, and the car-day build (`tools/car_day_build.sh`) leaves it off.
+- **`wifi-status` is read only:** no path takes a command, a setting or a firmware update
+  (`/direct` closes at once: "read only"). It is off by default, and the car-day build
+  (`tools/car_day_build.sh`) leaves it off.
+- **`wifi-control` asks, never drives:** a page's command becomes the spine's own test
+  request or `SteerCal`'s, inside their rules (the RC and the e-stop win; no throttle
+  without a wheel speed). While a page sends, the computer's drive frames are dropped, so
+  the spine stops and latches as for a lost link; its e-stop frames always pass.
 - **`wifi-update` writes only while parked:** nobody driving, not armed, throttle 0, brake
   full on, checked at every 4 KB; only with the password; only a valid image of this
   program; the boot switches only after a full write and read-back. Never in the car-day build.
@@ -142,11 +149,11 @@ logs, both forms, and two recorded in QEMU on 7 Nov (text and `json-log`).
 It is a workspace of its own: it builds only for `xtensa-esp32-none-elf`, with the `esp`
 toolchain (`rust-toolchain.toml`). `tools/test.sh` runs `tools/esp32.sh check` and the
 QEMU check, where that toolchain is installed. The check runs `cargo fmt`, one build, and
-clippy on thirteen feature mixes, and links the biggest (`json-log,wifi-update`):
+clippy on fourteen feature mixes, and links the two biggest (`json-log,wifi-update`, `json-log,wifi-control`):
 
 | Checked | Never checked |
 |---|---|
-| the default (with `uplink`); `can,estop-input`; `legacy-uart` alone; `legacy-uart,qemu`; `legacy-uart,link-v1`; `qemu,uplink`; `json-log`; `json-log,wifi-status` and `wifi-status` (with the example's made-up credentials); `json-log,wifi-update` (the same; its update password is always refused); `cpp-parity`; `can,estop-input,cpp-stop-centre,cpp-rc-steering` | `link-v1` with `uplink`; `can` without `estop-input`; `estop-input` on the UART link; `json-log` in QEMU (tried by hand, 7 Nov); the `cpp-*` features in QEMU; `wifi-update` without `json-log` |
+| the default (with `uplink`); `can,estop-input`; `legacy-uart` alone; `legacy-uart,qemu`; `legacy-uart,link-v1`; `qemu,uplink`; `json-log`; `json-log,wifi-status` and `wifi-status` (with the example's made-up credentials); `json-log,wifi-update` (the same; its update password is always refused); `json-log,wifi-control`; `cpp-parity`; `can,estop-input,cpp-stop-centre,cpp-rc-steering` | `link-v1` with `uplink`; `can` without `estop-input`; `estop-input` on the UART link; `json-log` in QEMU (tried by hand, 7 Nov); the `cpp-*` features in QEMU; `wifi-update` without `json-log` |
 
 The logic is tested on a laptop: `cd firmware/spine && cargo test`.
 
@@ -255,6 +262,31 @@ Off by default, **never flashed yet**, never in the car-day build. The 2025-26 C
 The password crosses the WiFi in plain HTTP: the bench network only. Each 4 KB erase holds
 the tick about 45 ms, while parked; a slow
 flash chip's (up to 400 ms) trips the watchdog, and the chip restarts into the old program.
+
+## The shared bench (`wifi-control`)
+
+Off by default, **never flashed yet**: the hardware lead decides. Ben's decisions of 13 Dec
+(`docs/designs/2026-12-13_places-tab.md`): one URL, the Orin's page, talks to this board
+directly; everybody may connect and send, the same limits for all; no lease.
+
+| Path, port 80 | Does |
+|---|---|
+| `/direct` | a WebSocket, one per page (2 at once: the Orin's page and this board's own). In: `hello <name>`, `go` (every 50 ms while held), `up`, `alive` (every 250 ms), `press <name>` (`left`, `right`, `centre`, `brake_on`, `brake_off`, `stop`...), `cal limp` / `cal end` (slacken), `throttle`, `stop`. Out: each echo (`{"echo":7,"from":"orin page","did":"left","at_ms":…,"refused":null}`) and who is connected (`{"pages":2,"last":"orin page","sending":true}`) |
+| `/` | the status page shows a **Bench** card when `/direct` answers: hold a button to move |
+
+| Rule | Where |
+|---|---|
+| any page may send; the newest wins; any page's let-go or STOP ends every press | `bench-core` `shared` |
+| a page quiet 1 s is closed; the last one gone, out of the test mode: throttle 0, brake on | `shared`, `PAGE_MS` |
+| while a page sends (1 s), the computer's drive frames are dropped; its e-stop always passes; a stop that follows a move ends every press | `SpineBoard::hold_computer`, `Shared::computer` |
+| hold to move: GO's heartbeat every 50 ms, 100 ms without it holds | `Controls`, `HOLD_MS` |
+| **no throttle here yet**: this board has no wheel speed and no stands flag (the design's open question 2), so the bench counts the car as on the ground | `control.rs` |
+| steering steps, the brake, LIMP | the spine's test mode and `SteerCal`, unchanged |
+
+Sizes (14 Dec, built, not flashed): `json-log,wifi-control` is 793 KB of the 4 MB partition;
+data 18.2 KB + bss 153 KB (two more web tasks and the bench), about 35 KB more than
+`wifi-update`: **about 20 KB is left for the stack**. Measure it on the bench (the timing
+test below, steps 3-5, with two pages on `/direct`) before it goes on the car.
 
 ## Bench test: the tick's timing with the radio
 

@@ -47,9 +47,9 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 
 | # | What | Status |
 |---|---|---|
-| 1 | Redo the `imports` tidy on the new folders (`save/imports`) | 🔧 |
-| 2 | Hall page: learn the hall, NDT speed with AMCL as a check, slow tests | 🔧 |
-| 3 | Lot page (Real or Virtual) and Campus (record the drive) | 🔧 |
+| 1 | Redo the `imports` tidy on the new folders (`save/imports`) | ✅ one `tools/tests/conftest.py`, `tools/_source_tree.py`; noqa in tools 20 → 2 |
+| 2 | Hall page: learn the hall, NDT speed with AMCL as a check, slow tests | 🟡 built; learn, bake, AMCL from NDT, held moves proven on the virtual car; two one-way passes fit NDT only at its floor (car-day.md: 3+ passes both ways); never on the car |
+| 3 | Lot page (Real or Virtual) and Campus (record the drive) | 🟡 built; Virtual RUN passed s-course-walker (MPC, 5/5 gates, a walker); Real and Campus record start and stop on the virtual car; never on the car |
 | 4 | Replan time: plan round a parked car in 1-2 s, not 5-10 s (Ben: before 0.5) | ⬜ |
 | 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ⬜ |
 | 6 | Behaviour waits for the oncoming lane before a pass | ⬜ |
@@ -62,8 +62,8 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | # | What | Status |
 |---|---|---|
 | 10 | Peer-to-peer world, steps 0-5 and 7 (Cyclone peer list, no server); step 6 built, switches off | 🔧 |
-| 11 | RTK: a Rust NTRIP client node (RTCM to the u-blox driver) | ⬜ |
-| 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | ⬜ |
+| 11 | RTK: a Rust NTRIP client node (RTCM to the u-blox driver) | 🟡 built (`aav_ntrip`, off by default); needs an RTK receiver (the NEO-M9N is not one) and a caster |
+| 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | 🟡 built (`bench-core` `shared`, `wifi-control`, the virtual ESP32, the Lab's direct route); proven on the virtual ESP32; flashing and the bench are the hardware lead's |
 | 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | ⬜ |
 | 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
 | 15 | Ravensim as our own Gazebo: the design, and its first step (IMU gravity and noise) | ⬜ |
@@ -74,8 +74,8 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 |---|---|---|
 | 16 | The trajectory line: the approved light HUD, coloured by intent; "squiggly" renamed | ⬜ |
 | 17 | The Fresh street map on the web page's MAP | ⬜ |
-| 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ⬜ |
-| 19 | Contract check on every PR (a headless sim-check in CI) | ⬜ |
+| 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ✅ `docs/hardware-layer.md` (14 Dec) |
+| 19 | Contract check on every PR (a headless sim-check in CI) | ✅ `sim-check --no-cameras --contract-only` in the `linux` job (14 Dec; 16 s on a Mac) |
 | 20 | Error docs for the 88 functions | ⬜ |
 | 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
 
