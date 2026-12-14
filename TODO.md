@@ -73,7 +73,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | # | What | Status |
 |---|---|---|
 | 16 | The trajectory line: the approved light HUD, coloured by intent; "squiggly" renamed | ⬜ |
-| 17 | The Fresh street map on the web page's MAP | ⬜ |
+| 17 | The Fresh street map on the web page's MAP | ✅ 14 Dec: the map window's route (navy edge, white arrows), solid buildings with the route faint through, 2.5D first; seen on the virtual car |
 | 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ✅ `docs/hardware-layer.md` (14 Dec) |
 | 19 | Contract check on every PR (a headless sim-check in CI) | ✅ `sim-check --no-cameras --contract-only` in the `linux` job (14 Dec; 16 s on a Mac) |
 | 20 | Error docs for the 88 functions | ⬜ |
