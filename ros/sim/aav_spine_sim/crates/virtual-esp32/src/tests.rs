@@ -492,26 +492,28 @@ fn it_writes_the_status_lines() {
 }
 
 #[test]
-fn the_test_mode_waits_for_the_computer_to_stop_driving_then_enters() {
+fn while_a_page_sends_the_computers_frames_wait_and_the_test_mode_enters() {
+    // Ben, 13 Dec: while any page sends, the ESP32 ignores ROS's throttle and steering.
+    // Until 14 Dec the spine refused the test mode while the bridge's frames streamed.
     let mut car = Car::new(FrameVersion::V1);
     car.v1s(5, 0.0, 0.0, -1.0);
     car.press(Press::Left, 1);
-    // The bridge's frames keep the computer driving: the spine refuses the test mode.
     for i in 0..30 {
         if i % 2 == 0 {
             car.esp.go(car.now + 10);
         }
         car.v1(0.0, 0.0, -1.0);
     }
-    assert_eq!(
-        car.last.as_ref().map(|o| o.outputs.mode),
-        Some(Mode::Computer)
-    );
-    assert_eq!(car.esp.controls().refused(), Some(Refused::SpineRefused));
-    // The Pi link goes quiet (the bench's "no Pi link"): GO gets in.
-    let out = car.go(1000);
+    let out = car.last.as_ref().expect("ticked");
     assert_eq!(out.outputs.mode, Mode::Test);
     assert!(out.outputs.steering_target > 0.0);
+    // The page goes quiet: a second later the computer's frames reach the spine again,
+    // but it left the test mode latched, so the bridge must disarm and arm to drive.
+    for _ in 0..150 {
+        car.v1(0.0, 0.0, -1.0);
+    }
+    assert_ne!(car.last.as_ref().map(|o| o.outputs.mode), Some(Mode::Test));
+    assert!(!car.esp.shared().computer_held(car.now));
 }
 
 #[test]
@@ -621,4 +623,76 @@ fn a_quiet_socket_holds_at_100_ms_and_leaves_at_a_second() {
     let out = car.ticks(100);
     assert_ne!(out.outputs.mode, Mode::Test);
     assert_eq!(car.esp.controls().asked_speed(), 0.0);
+}
+
+/// Two direct pages (the Orin's and the ESP32's own) share one bench: the echoes reach
+/// both, any page's let-go ends every press, the throttle pulse is capped at 2 s.
+#[test]
+fn two_direct_pages_share_the_bench() {
+    let mut car = Car::new(FrameVersion::V1);
+    car.on_stands = true;
+    car.ticks(10);
+    let orin = car.esp.open_page(car.now).expect("a slot");
+    let phone = car.esp.open_page(car.now).expect("a slot");
+    car.esp.page_text(orin, "hello orin", car.now);
+    car.esp.page_text(phone, "hello phone", car.now);
+    let out = car.tick();
+    assert!(
+        out.direct.iter().any(|l| l.starts_with("{\"pages\":2,")),
+        "{:?}",
+        out.direct
+    );
+    // The Orin's page holds GO and asks a pulse.
+    let mut lines = Vec::new();
+    let mut top = 0.0f32;
+    for i in 0..300 {
+        if i % 5 == 0 {
+            car.esp.page_text(orin, "go", car.now + 10);
+            car.esp.page_text(phone, "alive", car.now + 10);
+        }
+        if i == 20 {
+            car.esp.page_text(orin, "throttle", car.now);
+        }
+        let out = car.tick();
+        top = top.max(out.drive.throttle);
+        lines.extend(out.direct);
+    }
+    assert!(top > 0.0 && top <= TEST_MAX_THROTTLE.get() + 1e-6, "{top}");
+    assert!(car.speed > 0.0, "the free wheels turned");
+    // After 2 s the pulse ends while GO is still held.
+    let out = car.last.as_ref().expect("ticked");
+    assert_eq!(out.drive.throttle, 0.0);
+    assert!(lines
+        .iter()
+        .any(|l| l.contains("\"from\":\"orin\",\"did\":\"throttle\"") && l.ends_with("null}")));
+    // The other page lets go: every press ends, and its echo names it.
+    car.esp.page_text(phone, "up", car.now);
+    let out = car.tick();
+    assert!(out
+        .direct
+        .iter()
+        .any(|l| l.contains("\"from\":\"phone\",\"did\":\"up\"")));
+    assert!(!car.esp.controls().driving(car.now));
+    // Both close: nobody is connected, and a second later the computer may drive.
+    car.esp.close_page(orin, car.now);
+    car.esp.close_page(phone, car.now);
+    car.ticks(110);
+    assert_eq!(car.esp.shared().pages(), 0);
+    assert!(!car.esp.shared().computer_held(car.now));
+}
+
+/// A page off the stands asks a pulse: refused, and said so in the echo.
+#[test]
+fn a_pulse_off_the_stands_is_refused_in_the_echo() {
+    let mut car = Car::new(FrameVersion::V1);
+    car.ticks(10);
+    let page = car.esp.open_page(car.now).expect("a slot");
+    car.esp.page_text(page, "throttle", car.now);
+    let out = car.tick();
+    assert!(
+        out.direct
+            .iter()
+            .any(|l| l.contains("\"did\":\"throttle\"")
+                && l.contains("\"refused\":\"not_on_stands\""))
+    );
 }

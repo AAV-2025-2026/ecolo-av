@@ -1058,6 +1058,50 @@ impl Monitor {
     }
 }
 
+/// The Rust ESP32's direct socket (`wifi-control`, bench-core's shared bench), from the
+/// status-lines URL `aav_web --esp32` reads: `ws://HOST:PORT/ws` becomes
+/// `ws://HOST:PORT/direct`. The page's pedal and steering cards use it when it answers
+/// (Ben, 13 Dec: bench tests go to the ESP32 directly), and ROS otherwise.
+#[must_use]
+pub fn esp32_direct_url(status_url: &str) -> Option<String> {
+    let base = status_url.strip_suffix("/ws")?;
+    let host = base
+        .strip_prefix("ws://")
+        .or_else(|| base.strip_prefix("wss://"))?;
+    (!host.is_empty() && !host.contains('/')).then(|| format!("{base}/direct"))
+}
+
+/// One echo from the ESP32's direct socket (`{"echo":7,"from":"orin","did":"throttle",
+/// "at_ms":1234,"refused":null}`), as a line of the session's record; `None` for anything
+/// else. So every command the ESP32 accepted is recorded, whichever page sent it.
+#[must_use]
+pub fn esp32_echo_record(line: &str, stamp: &str) -> Option<String> {
+    if line.len() > 512 {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    let seq = v.get("echo")?.as_u64()?;
+    let clean = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || " -_.".contains(*c))
+            .take(32)
+            .collect()
+    };
+    let from = clean(v.get("from")?.as_str()?);
+    let did = clean(v.get("did")?.as_str()?);
+    let at = v
+        .get("at_ms")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let refused = match v.get("refused").and_then(serde_json::Value::as_str) {
+        Some(why) => format!(", refused: {}", clean(why)),
+        None => String::new(),
+    };
+    Some(format!(
+        "{stamp} esp32 #{seq} (board {at} ms): {from} sent {did}{refused}"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1456,5 +1500,43 @@ mod tests {
         lab.input(Input::Pedal(Pedal::Accelerate), t, &s, "t");
         lab.input(Input::Cal(CalPress::Limp), t, &s, "t");
         assert_eq!(lab.step(t, &s, "t"), (None, None));
+    }
+
+    #[test]
+    fn the_esp32_direct_url_comes_from_its_status_url() {
+        assert_eq!(
+            esp32_direct_url("ws://192.168.1.50/ws").as_deref(),
+            Some("ws://192.168.1.50/direct")
+        );
+        assert_eq!(
+            esp32_direct_url("ws://127.0.0.1:8766/ws").as_deref(),
+            Some("ws://127.0.0.1:8766/direct")
+        );
+        assert_eq!(esp32_direct_url("ws://host/other"), None);
+        assert_eq!(esp32_direct_url("http://host/ws"), None);
+        assert_eq!(esp32_direct_url("ws:///ws"), None);
+    }
+
+    #[test]
+    fn an_esp32_echo_is_recorded_plainly() {
+        let line =
+            r#"{"echo":7,"from":"orin","did":"throttle","at_ms":1234,"refused":"not_on_stands"}"#;
+        assert_eq!(
+            esp32_echo_record(line, "12:00:01").as_deref(),
+            Some("12:00:01 esp32 #7 (board 1234 ms): orin sent throttle, refused: not_on_stands")
+        );
+        let ok = r#"{"echo":8,"from":"page 2","did":"left","at_ms":5,"refused":null}"#;
+        assert_eq!(
+            esp32_echo_record(ok, "t").as_deref(),
+            Some("t esp32 #8 (board 5 ms): page 2 sent left")
+        );
+        // Who is connected, junk and a page's own text are not echoes.
+        assert_eq!(esp32_echo_record(r#"{"pages":2,"last":null}"#, "t"), None);
+        assert_eq!(esp32_echo_record("not json", "t"), None);
+        let sly = r#"{"echo":1,"from":"a\nb<script>","did":"go","at_ms":0}"#;
+        assert_eq!(
+            esp32_echo_record(sly, "t").as_deref(),
+            Some("t esp32 #1 (board 0 ms): abscript sent go")
+        );
     }
 }

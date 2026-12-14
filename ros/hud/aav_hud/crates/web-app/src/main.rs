@@ -31,6 +31,7 @@
 //! | serves | with `--ladder REPO`: `GET /api/ladder`, `GET /api/ladder/session?rung=<id>`, the Tests tab; with `--ladder-run` too (a laptop beside Ravensim, refused with `--profile car`), `POST /api/ladder/run` and `/stop`, from this page's own origin only ([`ladder`]) |
 //! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s); `GET /api/streets` and `/api/streets/lots.osm`: the street map for the MAP view ([`streets`]) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
+//! | serves | with `--lab DIR`: `POST /api/lab?do=<name>`, `GET /api/lab/scene`; `GET /api/lab/esp32` (the Rust ESP32's `/direct`, from `--esp32`, which the page's pedal and steering cards use straight when it answers) and `POST /api/lab/esp32` (one of its echoes, into `DIR/session.log`), from this page's own origin only |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
 //! The logic is in `contract`, `nodes`, `why` and `snapshot` (no ROS); the news is panel-feed's.
@@ -371,6 +372,7 @@ fn main() -> Result<()> {
             views,
             tests,
             lab,
+            esp32_direct: opts.esp32.as_deref().and_then(lab::esp32_direct_url),
             cars,
             others: Arc::new(other_cars),
         },
@@ -1326,6 +1328,16 @@ async fn check_host(
     }
 }
 
+/// One line onto the end of a session's record (the ESP32's echoes, beside the feed's).
+fn append_line(path: &std::path::Path, line: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(f, "{line}")
+}
+
 /// What [`serve`] serves, from the command line.
 struct Served {
     addr: SocketAddr,
@@ -1338,6 +1350,8 @@ struct Served {
     tests: Option<Arc<ladder::Tests>>,
     /// The Lab page (`--lab DIR`): its presses go to the feed; DIR holds the scene.
     lab: Option<(Mutex<LabInputs>, PathBuf)>,
+    /// The Rust ESP32's direct socket, from `--esp32` (`lab::esp32_direct_url`).
+    esp32_direct: Option<String>,
     /// The car picker, and the other cars' domains (`--domains`).
     cars: SharedCars,
     others: Arc<Others>,
@@ -1354,6 +1368,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         views,
         tests,
         lab,
+        esp32_direct,
         cars,
         others,
     } = served;
@@ -1453,6 +1468,50 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                         );
                         let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
                         (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
+                    }
+                }),
+            )
+            .route(
+                "/api/lab/esp32",
+                get({
+                    let direct = esp32_direct.clone();
+                    let on = lab_dir.is_some();
+                    move || async move {
+                        // The pedal and steering cards go to the ESP32 directly when this
+                        // answers (and the Rust ESP32 says who is connected); ROS otherwise.
+                        let body = serde_json::json!({
+                            "direct": if on { direct } else { None }});
+                        ([(header::CACHE_CONTROL, "no-store")], axum::Json(body))
+                    }
+                })
+                .post({
+                    let dir = lab_dir.clone();
+                    move |uri: Uri, headers: HeaderMap, body: String| async move {
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        let refused = if dir.is_none() {
+                            Some("the Lab page is off".to_string())
+                        } else if !same_origin(h(header::HOST), h(header::ORIGIN)) {
+                            Some("the Lab page works only from its own page".to_string())
+                        } else {
+                            other_car_write(uri.query(), own)
+                        };
+                        if let Some(why) = refused {
+                            return (StatusCode::FORBIDDEN, why);
+                        }
+                        let stamp = panel_core::calibration::utc_stamp(
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map_or(0, |d| d.as_secs()),
+                        );
+                        match (lab::esp32_echo_record(&body, &stamp), dir) {
+                            (Some(line), Some(dir)) => {
+                                match append_line(&dir.join("session.log"), &line) {
+                                    Ok(()) => (StatusCode::OK, "{\"ok\":true}".to_string()),
+                                    Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+                                }
+                            }
+                            _ => (StatusCode::BAD_REQUEST, "not an ESP32 echo".to_string()),
+                        }
                     }
                 }),
             )
@@ -1992,9 +2051,11 @@ mod tests {
         let page = page();
         assert!(page.contains("/api/snapshot"));
         // Its writes: the Drive tab to /api/drive, the Parts tab to /api/parts, the Tests tab to
-        // /api/ladder/run and stop, the Places tab's Lab to /api/lab.
-        assert_eq!(page.matches("method: \"POST\"").count(), 4);
+        // /api/ladder/run and stop, the Places tab's Lab to /api/lab, and the ESP32's
+        // echoes into the Lab's record (/api/lab/esp32).
+        assert_eq!(page.matches("method: \"POST\"").count(), 5);
         assert!(page.contains("\"/api/lab?do=\""));
+        assert!(page.contains("\"/api/lab/esp32\""));
         assert!(page.contains("\"/api/ladder/\" + what"));
         assert!(page.contains("\"/api/drive?do=\""));
         assert!(page.contains("\"/api/parts?slot=\""));
@@ -2002,11 +2063,14 @@ mod tests {
         for verb in ["DELETE", "PUT", "XMLHttpRequest"] {
             assert!(!page.contains(verb), "the page has {verb}");
         }
-        // One socket, the Views tab's console (step 5): it says only `console`, which
-        // changes what is subscribed, never anything in ROS.
-        assert_eq!(page.matches("new WebSocket(").count(), 1);
-        assert_eq!(page.matches(".send(").count(), 1);
+        // Two sockets: the Views tab's console (step 5), which says only `console` (what is
+        // subscribed, never anything in ROS); and the Lab's, to the Rust ESP32's /direct
+        // (its bench, inside the firmware's rules), only where /api/lab/esp32 names one.
+        assert_eq!(page.matches("new WebSocket(").count(), 2);
+        assert_eq!(page.matches(".send(").count(), 3);
         assert!(page.contains("ws.send(JSON.stringify({t: \"console\"}))"));
+        assert!(page.contains("ws.send(\"hello orin page\")"));
+        assert!(page.contains("espWs.send(t)"));
         assert!(
             !page.contains("http://") && !page.contains("https://"),
             "the page loads from the internet"

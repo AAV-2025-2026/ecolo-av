@@ -221,6 +221,15 @@ thing as the MPC's pill over the baked room. A fourth node, `web_lab`, only list
 `/world/road_ahead`. `POST /api/lab?do=` (403 without `--lab`, or from another site's
 page), `GET /api/lab/scene`. Every press and result goes to `DIR/session.log`.
 
+**The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
+`GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
+the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards
+(ACCELERATE as the firmware's throttle pulse, BRAKE and HOLD BRAKE as `brake_on`) and the
+steering steps (held) go **straight to the ESP32** from the browser (Ben, 13 Dec), shared
+with every other page, inside the firmware's rules; the card says the route and who is
+connected. Every echo the ESP32 sends goes into `DIR/session.log` (`POST /api/lab/esp32`,
+this page's own origin only). Otherwise, and on today's 2025-26 C++, the ROS route above.
+
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
 (the browser's heartbeat every 50 ms; none for 0.2 s: let go), E-STOP. Speed only on SIM
