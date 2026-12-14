@@ -18,6 +18,22 @@ whole list first, then ONE full `pixi run test` (it takes long), then the 0.5 PR
 Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 [peer-to-peer world](docs/designs/2026-12-14_p2p-world.md).
 
+### How the pieces fit (one system, not 21 jobs)
+
+| Shared piece | Used by | Rule |
+|---|---|---|
+| **One map format: RavenTiles layers** | Lab and Hall bakes (2), map joiner (13), kerbs from drives, lane layer (14), P2P map check (10) | One bake code (`scene-core`), one place folder per place; the joiner and the Places bakes are the same tool at different sizes. P2P compares the datum and the tiles' hash |
+| **One keep-out rule: pills by kind** (`scene-core`) | MPC (done), Lab Monitor (done), P2P virtual bodies (10), trajectory line's capsule (16) | Every screen and every follower draws and avoids the same pill |
+| **One body list** | P2P world link (10), the crowd's people, Lot page "Real or Virtual" (3), the ghost | Course files hold `people:`; the crowd peer walks them. The ghost stays until P2P's virtual things pass its tests, then folds in |
+| **One physics interface** | P2P bodies (10), Ravensim as Gazebo (15), drones | 15 builds on 10's interface: Rapier and the IMU's gravity plug in behind it |
+| **One reason list** | behaviour's stops, WAIT for the oncoming lane (6), the trajectory line's colour (16), the HUD panel | 6 before 16, so the line can show the new reason |
+| **One planner change** | replan time (4) + plan-around leftovers (7) | One helper, one set of parked-car runs before and after |
+| **GPS** | drift fix (5), RTK node (11), Hall without GPS (2) | 11 gives centimetre covariance; the wide NDT gate must not drown it out: score both together |
+| **Safety layers** | MPC barriers (default), the safety filter (8), stop zone, virtual things (10) | Virtual things and the filter only ever add caution; the safety locks never change. 8 goes league → sim → stands → walking pace; the stands steps need Gate 3 |
+| **ESP32 direct route** | Lab page (done, via ROS for now), bench page (12) | 12 finishes the Lab page's direct route: no lease, newest wins, 1 s heartbeat |
+| **Names** | docs (18, 21) | The 9 Raven parts; "trajectory line", never "squiggly"; plain names beside the three smoothers |
+| **The roadmap** | all of it | 0.5 = the software complete. Then bench (Lab) → point to point (Hall) → test course (Lot) → the campus map in time; record every drive |
+
 ### Done 14 Dec
 
 | What | Status |
