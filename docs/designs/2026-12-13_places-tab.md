@@ -84,7 +84,7 @@ AMCL (Monte Carlo) beside it as a check. Over a 1 s window this is good enough a
 
 | Risk | What we do |
 |---|---|
-| A long plain hall: NDT can slide along it (walls look the same every metre) | the page shows NDT's fit score; doors, pillars and boards help; a few tape marks on the floor as the truth check on the first day |
+| A long plain hall: NDT can slide along it (walls look the same every metre) | Ben's hall has seating cutouts and tables along it, so NDT has plenty to hold on to; the page still shows NDT's fit score, and a few tape marks on the floor are the truth check on the first day |
 | NDT and AMCL disagree | the page says so, and the speed test waits |
 
 Safety in the hall is what the car already has: the stop zone on the raw voxels (walls
