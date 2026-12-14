@@ -376,6 +376,9 @@ bench's argument names:
                       car for the hallway fits to find (car-test --hallway --sim, TODO 248)
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
+  lab:=maps/scenes/lab  the web page's Places tab, Lab (with on_stands:=true, as on the car):
+                      steering calibration, pedal pulses, the room recorded and baked into
+                      that folder; things takes the baked room out
   on_stands:=true     Ravensim's car starts on stands (on jacks): the rear wheels spin and
                       steer, the car stays put; pixi run jacks down lowers it (TODO 272).
                       speed_wheels:=front: the odometry reads the front wheels, as today's
@@ -993,6 +996,10 @@ def launch_setup(context):
                                    arg('things_background_chunks'))
                                if arg('things_background_chunks') else '',
                                things_names=arg('things_names'),
+                               # The web page's Lab: its baked room is not things.
+                               things_scene=(os.path.join(os.path.abspath(
+                                   os.path.expanduser(arg('lab'))), 'scene.yaml')
+                                   if arg('lab') else ''),
                                planner_search=arg('planner_search'),
                                amcl=amcl, amcl_x=start_x, amcl_y=start_y,
                                amcl_impl=vehicle.check_amcl_impl(arg('amcl_impl')),
@@ -1127,6 +1134,9 @@ def launch_setup(context):
             # The Drive tab (D1): on in the simulator, so GO from the page drives Ravensim.
             drive=arg('web_drive'),
             port=arg('web_port'),
+            # The Places tab's Lab page (a virtual car on stands: on_stands:=true).
+            lab=(os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab') else ''),
+            stands=arg('on_stands'),
             # No cameras (cameras:=false): the Nodes tab doesn't call them missing.
             cameras=str(cameras).lower(),
             # The Parts tab's swap buttons: with the keeper, unless web_parts says.
@@ -1407,6 +1417,10 @@ def generate_launch_description():
                               description='where the car starts on the campus: p4 (place.yaml, '
                               'the default) or edc (the lot outside the Engineering Design '
                               "Center; setup:=car's); start_x/start_y win"),
+        DeclareLaunchArgument('lab', default_value='',
+                              description="The web page's Places tab, Lab: the scene's "
+                                          'folder (maps/scenes/lab); things takes its baked '
+                                          'room out. Empty: off'),
         DeclareLaunchArgument('web', default_value=setups.CHOSEN,
                               description="the Orin's web page (aav_hud aav_web; its Drive "
                                           'tab on, web_drive) '

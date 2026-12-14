@@ -29,8 +29,8 @@ Ben, 13 Dec: "can you make sure you save this list". The design:
 |---|---|---|---|
 | N1 | Push the MPC work; move `next-13dec` forward | | ⬜ |
 | N2 | EGM review of the Places design, its fixes folded in | tonight | ⬜ |
-| N3 | Places groundwork: scenes (`maps/scenes/`), record a still room 2-3 times and bake it, the baked room taken out before tracking things, the keep-out pills by kind | the Lab page | ⬜ |
-| N4 | Lab page on the Orin's site: slacken and save the numbers, car steers, accelerate and release, brake and release, hold brake, record the room, bake, Monitor; tested on the virtual car | the lab visit, Mon-Wed 14-16 Dec | ⬜ |
+| N3 | Places groundwork: scenes (`maps/scenes/`), record a still room 2-3 times and bake it, the baked room taken out before tracking things, the keep-out pills by kind | the Lab page | ✅ 14 Dec (`scene-core`; things' `background_scene`) |
+| N4 | Lab page on the Orin's site: slacken and save the numbers, car steers, accelerate and release, brake and release, hold brake, record the room, bake, Monitor; tested on the virtual car | the lab visit, Mon-Wed 14-16 Dec | ✅ 14 Dec, virtual car ([run note](docs/car-day.md#lab-the-lab-page-on-stands)); steps 1-2 and ACCELERATE need the uplink (Rust ESP32) |
 | N5 | Hall page: learn the hall, bake, NDT and AMCL speed, the slow tests | after the Lab page | ⬜ |
 | N6 | Lot page (Real or Virtual) and Campus (record the drive) | after the Hall page | ⬜ |
 | N7 | ESP32 firmware: the simple bench page, direct commands from the Orin, anyone can send, 1 s heartbeat | waits on flashing (hardware lead) | ⬜ |

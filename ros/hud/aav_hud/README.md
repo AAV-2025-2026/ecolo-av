@@ -206,6 +206,21 @@ it; never vehicle.yaml); the MEASURE page's SAVE, `~/.local/share/aav/measuremen
 | serves | the car picker (the screens in the browser, step 2): `GET /api/cars` (every car listed: id, own, name, domain, kind, colour, car_file, fake_parts, heard_s, relayed_from, default; the real car first, then this page's own car), `GET /api/snapshot?car=<id>` (that car's tabs; without `car=` this page's own), with `--views` `GET /ws/car/<id>` (that car's frames, views-wire's: a `car` frame first and on change, the map, its `parts`, the latest of each; refused from another site's page. It takes `attach`, `detach`, `cameras` and `console` (only the console's lines: the info pages' topics stay subscribed, never the lidar's), at most 10 a second: attached, the voxels, the lidar (one point per 0.2 m, 20,000 nearest, 5 Hz), the cameras asked for (5 Hz each) and the info pages' `update` rows (10 Hz a kind, logs at 2 Hz); what it takes changes only what is subscribed. `/ws/views` went in step 4). `POST /api/drive` and `/api/parts` naming another car: 403 | |
 | sub | with `--domains 42,61-80` (`domains:=`; the car: `42`, its own), on each **other** domain, a watch-only context (world-core's `Plan::watch_only`, opened before anything else starts ROS): node `web_cars` (`/system/car`, `/system/parts`, `/localization/odom/global`; with `--views` and while the car is picked, the views' topics; while a browser is attached, the same attached topics as `web_views`); while the car is picked, node `web_watch` (the listener's subscriptions above). Every one best-effort on 42 (the latched ones reliable on 61-80). **No publisher, no client, no rosout, no parameter services** there, with or without `--drive` (a ROS test, `test/test_web_guard.py`) | |
 
+**The Places tab's Lab page** (14 Dec; `web-app/src/lab.rs`, its node `lab_ros.rs`;
+[run note](../../../docs/car-day.md#lab-the-lab-page-on-stands)): with `--lab DIR`
+(`web.launch.py lab:= stands:=`, `car.launch.py lab:=`), the car on stands, one card a
+step. The steering calibration is panel-core's `CalPage` (the panel's STEERING CAL page's
+twin: the web node then also publishes `/drivers/buttons/steering_calibration`); the
+pedals are held buttons on the buttons slot (ACCELERATE 0.3 m/s for at most 2 s, BRAKE and
+HOLD BRAKE 0; SIM, BENCH, STANDS, or REAL with `--stands`; stopped on an e-stop, a takeover
+or the throttle over 15 %), each press traced (`/vehicle/throttle`, `/vehicle/brake`); the
+room is recorded in 30 s passes of `/perception/voxels/cubes` and baked (`scene-core`) to
+`DIR/scene.yaml`, which the things node reads (`background_scene`); the Monitor draws each
+thing as the MPC's pill over the baked room. A fourth node, `web_lab`, only listens:
+`/perception/voxels/cubes`, `/world/things`, `/localization/odom/local`,
+`/world/road_ahead`. `POST /api/lab?do=` (403 without `--lab`, or from another site's
+page), `GET /api/lab/scene`. Every press and result goes to `DIR/session.log`.
+
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
 (the browser's heartbeat every 50 ms; none for 0.2 s: let go), E-STOP. Speed only on SIM
@@ -342,7 +357,8 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
   graphs and the status strip, never the buttons, the gate or the calibration page's
   rules. A value that never changed is NOT TESTED: a parked car never shows OK.
 - `aav_web` only reads, unless `--drive`: then its node publishes only the buttons slot and
-  the e-stop (true), through panel-core's rules; with `--parts` it also calls
+  the e-stop (true), through panel-core's rules; with `--lab` also the steering
+  calibration request and the Lab's pedal pulses (held, capped, the gate unchanged); with `--parts` it also calls
   `/system/swap_part`, only on a virtual car, never on the real one; its write routes
   refuse without their switch (`--drive`, `--parts`) and from another site's page; its page loads nothing from the internet
   (tests check each). On the other cars' domains (`--domains`) it only ever subscribes:

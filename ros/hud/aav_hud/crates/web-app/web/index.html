@@ -18,7 +18,10 @@
      canvas of before.
      The car picker (the screens in the browser, step 2): /api/cars lists the cars aav_web hears
      (aav_web --domains); every tab follows the car picked, ?car=<id> in the address; Drive and the
-     Parts swaps only on this page's own car. -->
+     Parts swaps only on this page's own car.
+     The Places tab (aav_web --lab DIR; docs/designs/2026-12-13_places-tab.md): the Lab page, the
+     car on stands, one card a step; its writes are POST /api/lab (only with --lab, from this
+     page only): the steering calibration, the pedals (held, as GO), the room's passes and bake. -->
 <style>/*AAV_CSS*/
 :root{--ego:var(--s1);--mux:var(--s4);--pi:var(--s3);--esp:var(--s2);--dim:var(--muted)}
 .layout{display:grid;grid-template-columns:200px 1fr;min-height:calc(100vh - 56px)}
@@ -83,6 +86,16 @@ details.why code{white-space:pre-wrap}
 .inputs .key{display:block;font-size:12px}
 .cargrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:start}
 .cargrid .inputs{height:420px}
+/* The Places tab's Lab page */
+.places{display:flex;gap:6px;margin:0 0 10px}.places button.on{border-color:var(--red);color:var(--red)}
+.step h2 .n{display:inline-block;min-width:30px;color:var(--red)}
+.step .say{font-size:17px;margin:4px 0 8px}
+.held.held{background:var(--red);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{border:1px solid var(--line);border-radius:12px;padding:2px 10px;font-size:14px}
+.labgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+#lab-monitor{width:100%;height:420px;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+#lab-trace{width:100%;height:150px}
+@media (max-width:800px){.labgrid{grid-template-columns:1fr}}
 #gone{display:none;background:var(--stop);color:#fff;padding:6px 16px;font-weight:700}
 .pick{display:inline-flex;align-items:center;gap:6px}
 .pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);max-width:340px}
@@ -119,7 +132,8 @@ details.why code{white-space:pre-wrap}
   <button data-tab="parts">Parts</button>
   <button data-tab="views">Views</button>
   <button data-tab="tests">Tests</button>
-  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: everything running, and what should be but isn't. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: which algorithm does each job, and swapping one on this page's own virtual car. Tests: what the car can do so far, one test at a time.</small>
+  <button data-tab="places">Places</button>
+  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: everything running, and what should be but isn't. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: which algorithm does each job, and swapping one on this page's own virtual car. Tests: what the car can do so far, one test at a time. Places: a page of buttons per place (the Lab: the car on stands).</small>
 </nav>
 <main>
 <section id="car" class="on">
@@ -228,6 +242,68 @@ details.why code{white-space:pre-wrap}
       <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
   </div>
 </section>
+<section id="places">
+  <div class="places"><button class="on">Lab</button><button disabled title="next: learn the hall">Hall</button><button disabled title="later">Lot</button><button disabled title="later">Campus</button></div>
+  <p id="lab-off" class="warn"></p>
+  <div id="lab-on">
+  <div class="row"><button data-lab="estop" class="estop">E-STOP</button>
+    <button data-lab="wheels_up" id="lab-wheels">WHEELS IN THE AIR? (a person checks, then press)</button></div>
+  <p class="note">The car on <b>stands</b>, wheels in the air, the e-stop in a hand. One card a step, top to bottom.
+  Every press and its result go in <code id="lab-dir"></code><code>/session.log</code>. Record the bag beside it
+  (<code>tools/record.sh --lidar lab</code>).</p>
+  <div class="labgrid">
+  <div>
+  <div class="card step"><h2><span class="n">0</span>Start: the sensors</h2>
+    <div class="chips" id="lab-sensors"></div></div>
+  <div class="card step"><h2><span class="n">1</span>Slacken the steering, save the numbers</h2>
+    <p class="say" id="lab-cal-allowed"></p>
+    <div class="big"><div><small>steering actuator (counts)</small><b id="lab-pos">-</b></div>
+      <div><small>left · centre · right</small><b id="lab-marks" style="font-size:18px">-</b></div>
+      <div><small>mode</small><b id="lab-mode" style="font-size:18px">-</b></div></div>
+    <p id="lab-cal-note" class="note"></p>
+    <div class="row"><button data-lab="still">ON STANDS, STILL</button><button data-lab="limp">LIMP (motor off)</button>
+      <button data-lab="mark_left">MARK LEFT</button><button data-lab="mark_centre">MARK CENTRE</button><button data-lab="mark_right">MARK RIGHT</button>
+      <button data-lab="clear_marks">CLEAR MARKS</button><button data-lab="save">SAVE</button><button data-lab="end" class="stop">END</button></div>
+    <p class="note">LIMP: people turn the wheels by hand, full left, full right, centre, and MARK each. SAVE writes the limits
+    to a file in the scene's folder (a person copies them to the firmware: never written there from here).</p>
+    <p id="lab-limits"></p><p id="lab-saved"></p></div>
+  <div class="card step"><h2><span class="n">2</span>The car steers</h2>
+    <div class="row"><button data-lab="hold">HOLD</button><button data-lab="step_left">◀ STEP</button><button data-lab="step_right">STEP ▶</button>
+      <button data-lab="check">CHECK lock to lock</button><button data-lab="end" class="stop">END</button></div>
+    <p class="note">CHECK jogs the wheels slowly to each saved end and back, and stops and holds on resistance.</p>
+    <p id="lab-checked"></p></div>
+  <div class="card step"><h2><span class="n">3-4</span>Pedals: accelerate, brake, hold</h2>
+    <p class="say" id="lab-pedals-why"></p>
+    <p class="note">Before the first press: WHEELS IN THE AIR at the top (once a session). ACCELERATE needs a fresh
+    throttle reading (<code>/vehicle/throttle</code>), so the 15 % cap is checked on what the car does; then a 2 s rest
+    between pulses. Not while the Drive tab's GO is held.</p>
+    <div class="row"><button class="held go" data-pedal="accelerate">ACCELERATE (hold), then let go</button>
+      <button class="held" data-pedal="brake">BRAKE (hold), then let go</button>
+      <button class="held" data-pedal="hold_brake">HOLD BRAKE (hold)</button></div>
+    <p id="lab-pedal-now"></p><p id="lab-stopped" class="warn"></p>
+    <canvas id="lab-trace"></canvas>
+    <p id="lab-trace-say" class="note"></p>
+    <p class="note">Open-loop pulses through the buttons slot: twist_mux, ego and the output gate stand between them and the car.
+    ACCELERATE sends 0.3 m/s (10 % throttle in the ESP32's open mode) for 2 s at most, then 0. Let go (or lose this page for
+    0.2 s) and it stops. The graph: throttle (dashed) and brake (solid) as the car reported them.</p></div>
+  </div>
+  <div>
+  <div class="card step"><h2><span class="n">5-6</span>Record the room, bake it</h2>
+    <p class="say" id="lab-room-say"></p>
+    <div class="big"><div><small>passes</small><b id="lab-passes">0</b></div><div><small>recording</small><b id="lab-rec" style="font-size:18px">-</b></div>
+      <div><small>baked</small><b id="lab-baked" style="font-size:18px">-</b></div></div>
+    <div class="row"><button data-lab="record">RECORD 30 s</button><button data-lab="bake" class="go">BAKE</button><button data-lab="again">START AGAIN</button></div>
+    <p class="note">Press RECORD 2-3 times, everybody still; move people between passes. BAKE keeps what was in every pass
+    (walls, desks); people go. The things tracker takes the baked room out within 2 s (things' background_scene).</p></div>
+  <div class="card step"><h2><span class="n">7</span>Monitor</h2>
+    <p class="say" id="lab-doing"></p>
+    <canvas id="lab-monitor"></canvas>
+    <p class="note">From above, the car at the bottom facing up (base_link; 1 grid square = 1 m). Grey: the baked room. Orange: each
+    thing the lidar tracks, as the MPC's keep-out pill (a person short along their way, a car long, a cone a circle), with its name.</p></div>
+  </div>
+  </div>
+  </div>
+</section>
 <section id="tests">
   <div class="card"><h2>Tests <span class="st" id="t-gate">READ ONLY</span></h2>
   <p class="note">Each test asks one question about the car. Work up from 1: a test opens once the one before it has passed.
@@ -333,6 +409,7 @@ for (const slot of document.querySelectorAll("#vgrid .slot")) {
 
 function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
+  if (tab === "places" && next !== "places") pedalUp();
   tab = next;
   document.querySelectorAll(".side button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
@@ -751,6 +828,122 @@ function draw(s) {
   if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
   else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
   else if (tab === "drive") driveTab(s);
+  else if (tab === "places") labTab(s);
+}
+
+// ---- The Places tab's Lab page (aav_web --lab DIR): POST /api/lab, this page's own car only ----
+const labAct = name => fetch("/api/lab?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
+document.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => labAct(b.dataset.lab));
+let pedalTimer = null, pedalBtn = null;
+function pedalDown(b) {
+  if (pedalTimer || !(last && last.lab && last.car && last.car.own)) return;
+  pedalBtn = b; b.classList.add("held");
+  labAct(b.dataset.pedal);
+  pedalTimer = setInterval(() => labAct(b.dataset.pedal), 50);
+}
+function pedalUp() {
+  if (!pedalTimer) return;
+  clearInterval(pedalTimer); pedalTimer = null;
+  if (pedalBtn) pedalBtn.classList.remove("held");
+  labAct("up");
+}
+document.querySelectorAll("[data-pedal]").forEach(b => {
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pedalDown(b); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, pedalUp);
+});
+window.addEventListener("blur", pedalUp);
+document.addEventListener("visibilitychange", () => { if (document.hidden) pedalUp(); });
+let scene = null, sceneFor = "";
+async function sceneNow(l) {
+  const key = l.baked ? l.baked.join(" ") : "";
+  if (key === sceneFor) return;
+  sceneFor = key;
+  try { scene = await (await fetch("/api/lab/scene", {cache: "no-store"})).json(); } catch (e) { scene = null; }
+}
+function fitCanvas(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
+  const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height);
+  return [g, r.width, r.height];
+}
+const cssVar = n => getComputedStyle(document.body).getPropertyValue(n).trim() || "#888";
+function drawMonitor(m) {
+  const [g, w, h] = fitCanvas($("lab-monitor"));
+  // base_link: x forward is up the screen, y left is left; the car near the bottom.
+  const px = Math.min(w, h) / 16, ox = w / 2, oy = h - 3 * px;
+  const at = (x, y) => [ox - y * px, oy - x * px];
+  g.strokeStyle = cssVar("--line"); g.lineWidth = 1;
+  for (let i = -20; i <= 20; i++) {
+    const [a] = at(0, i); g.beginPath(); g.moveTo(a, 0); g.lineTo(a, h); g.stroke();
+    const [, b] = at(i, 0); g.beginPath(); g.moveTo(0, b); g.lineTo(w, b); g.stroke();
+  }
+  if (scene && scene.cells) {
+    g.fillStyle = "rgba(120,120,120,0.55)";
+    const r = scene.resolution;
+    for (const [i, j] of scene.cells) { const [a, b] = at((i + 1) * r, (j + 1) * r); g.fillRect(a, b, r * px, r * px); }
+  }
+  // The car: 2 m by 1 m, base_link at the rear axle.
+  g.fillStyle = cssVar("--ink"); const [cx, cy] = at(1.8, 0.5); g.fillRect(cx, cy, px, 2 * px);
+  g.lineCap = "round";
+  for (const p of m.pills) {
+    const [ax, ay] = at(p.a[0], p.a[1]), [bx, by] = at(p.b[0], p.b[1]);
+    g.strokeStyle = "rgba(240,130,20,0.75)"; g.lineWidth = Math.max(2 * p.radius * px, 4);
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx + 0.01, by); g.stroke();
+    g.fillStyle = cssVar("--ink"); g.font = "14px system-ui";
+    g.fillText(`${p.kind === "unknown" ? "?" : p.kind}${p.speed > 0.3 ? " " + p.speed.toFixed(1) + " m/s" : ""}`, ax + p.radius * px + 4, ay);
+  }
+}
+function drawTrace(t) {
+  const [g, w, h] = fitCanvas($("lab-trace"));
+  if (!t || !t.samples.length) return;
+  const end = t.samples[t.samples.length - 1].t || 1;
+  const X = v => 4 + (w - 8) * v / end, Y = v => h - 4 - (h - 8) * v;
+  const line = (key, colour, dash) => {
+    g.strokeStyle = colour; g.setLineDash(dash); g.lineWidth = 2.2; g.beginPath(); let on = false;
+    for (const s of t.samples) { const v = s[key]; if (v == null || !isFinite(v)) { on = false; continue; }
+      if (on) g.lineTo(X(s.t), Y(v)); else { g.moveTo(X(s.t), Y(v)); on = true; } }
+    g.stroke(); g.setLineDash([]);
+  };
+  line("throttle_cmd", cssVar("--s3"), [8, 5]); line("brake", cssVar("--ink"), []);
+  g.strokeStyle = cssVar("--red"); const x = X(t.held_s); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+}
+const num = (v, d, unit) => v == null ? "-" : v.toFixed(d) + (unit || "");
+function labTab(s) {
+  const l = s.lab;
+  $("lab-off").textContent = l ? "" : "The Lab page is off: start aav_web with --lab DIR (car.launch.py lab:=maps/scenes/lab).";
+  $("lab-on").style.display = l ? "" : "none";
+  if (!l) return;
+  const own = !!(s.car && s.car.own);
+  document.querySelectorAll("#places #lab-on button").forEach(b => b.disabled = !own);
+  $("lab-dir").textContent = l.dir;
+  $("lab-sensors").innerHTML = (s.rows || []).map(r => `<span class="${cls(r.health)}">${esc(r.name)} ${r.health}</span>`).join("");
+  $("lab-cal-allowed").textContent = l.cal_allowed;
+  $("lab-pos").textContent = l.position == null ? "-" : l.position;
+  $("lab-marks").textContent = l.marks.map(m => m == null ? "-" : m).join(" · ");
+  $("lab-mode").textContent = l.cal_mode;
+  $("lab-cal-note").textContent = l.cal_note || "";
+  $("lab-limits").textContent = l.limits ? "Limits: " + l.limits : "";
+  $("lab-saved").textContent = l.saved || "";
+  $("lab-checked").textContent = l.checked ? "Lock to lock: " + l.checked : "";
+  $("lab-wheels").textContent = l.wheels_up ? "WHEELS IN THE AIR: confirmed (press to withdraw)" : "WHEELS IN THE AIR? (a person checks, then press)";
+  $("lab-wheels").classList.toggle("go", !!l.wheels_up);
+  $("lab-pedals-why").textContent = (l.pedals_on ? "ON: " : "OFF: ") + l.pedals_why;
+  $("lab-pedal-now").textContent = l.pedal ? `${l.pedal.replace("_", " ").toUpperCase()} held: sending ${num(l.sending, 2, " m/s")}`
+    : l.sending != null ? "let go: zeros" : "nothing sent";
+  $("lab-stopped").textContent = (l.stopped ? "Stopped: " + l.stopped : "") + (l.needs_release ? " (let go, then press again)" : "");
+  const t = l.trace;
+  $("lab-trace-say").textContent = !t ? "No press measured yet." :
+    `${t.pedal.replace("_", " ")}: held ${t.held_s.toFixed(1)} s; throttle peak ${num(t.throttle_peak, 2)}, first moved after ${num(t.throttle_after_s, 2, " s")}; ` +
+    `brake travel ${num(t.brake_travel, 2)}, rose ${num(t.brake_after_s, 2, " s")} after the let-go.`;
+  drawTrace(t);
+  $("lab-room-say").textContent = l.room_said || "";
+  $("lab-passes").textContent = l.passes;
+  $("lab-rec").textContent = l.recording_s == null ? "-" : `${l.recording_s.toFixed(0)} s left, ${l.recording_clouds} clouds`;
+  $("lab-baked").textContent = l.baked ? `${l.baked[0]} still, ${l.baked[1]} gone` : "-";
+  sceneNow(l);
+  const m = s.monitor || {pills: [], doing: ""};
+  $("lab-doing").textContent = m.doing;
+  drawMonitor(m);
 }
 
 // ---- The Tests tab (aav_web --ladder): the test ladder's results, asked only while it shows ----
@@ -888,7 +1081,7 @@ async function poll() {
   } catch (e) { /* shown by the banner below */ }
   const gone = Date.now() - lastOk > 2000;
   $("gone").style.display = gone ? "block" : "none";
-  if (gone) stopGo();
+  if (gone) { stopGo(); pedalUp(); }
   setTimeout(poll, 250);
 }
 poll();

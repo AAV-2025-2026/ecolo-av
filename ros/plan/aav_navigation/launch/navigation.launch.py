@@ -524,6 +524,9 @@ def nodes(context):
                                 LaunchConfiguration('things_background_below'
                                                     ).perform(context) or 0.0),
                             'names': flag(context, 'things_names'),
+                            # A baked room (the web page's Lab): its cubes are not things.
+                            'background_scene': LaunchConfiguration(
+                                'things_scene').perform(context),
                             'use_sim_time': use_sim_time}))
     if flag(context, 'radar_clusters'):
         # The radar's clusters (aav_radar_clusters), where the profile passes them here
@@ -719,6 +722,11 @@ def generate_launch_description():
                               description='with things_background: m, only cubes lower '
                                           'than this drop (kerbs, grass; not a body). '
                                           'Empty: any height'),
+        DeclareLaunchArgument('things_scene', default_value='',
+                              description='with things:=true: a baked scene file (the web '
+                                          "page's Lab, maps/scenes/lab/scene.yaml): cubes on "
+                                          'it are not things; read again after each bake. '
+                                          'Empty: none'),
         DeclareLaunchArgument('things_names', default_value='false',
                               description='with things:=true: things take the camera '
                                           "detector's labels (TODO 192)"),

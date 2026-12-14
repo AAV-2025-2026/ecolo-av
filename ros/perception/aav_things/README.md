@@ -28,6 +28,7 @@ What it does, the gates and the memory: below.
 | Crate | Is | ROS? |
 |---|---|---|
 | `crates/things-core` | grouping, the tracker, the radar's clusters, the background, the TF wait, the names, the looks | no: `cargo test` on any laptop |
+| `crates/scene-core` | scenes (a still room recorded in passes, baked, its cubes dropped: `background_scene`) and the keep-out pills by kind (the MPC's barriers, the web page's Monitor); no dependencies | no: `cargo test -p scene-core` |
 | `crates/things-node` | the node, binary `things` | yes (rclrs 0.8, `ros-env` 0.3) |
 
 Reused, not copied: `ego-core`'s Python `hypot`, `map-chunks`' grid, `ndt-core`'s PCD
@@ -172,6 +173,7 @@ So ours: about 300 lines of numpy, with tests.
 | `small_size`, `small_speed`, `small_slack` | 0.8 m, 3.5 m/s, 0.3 m | a thing no wider never moves faster, give or take the slack |
 | `radar` | false | the launch file sets it to `radar:=` |
 | `background` | false | the launch file sets it to `things_background:=` (never in `things.yaml`: a node's own block there outranks the launch's) |
+| `background_scene` | empty | the launch's `things_scene:=` (`car.launch.py lab:=`): a baked scene's file (`scene-core`, the web page's Lab: BAKE). Cubes on its still cells, or a cell beside one, are dropped first, in the cubes' own frame (`base_link`: the car on stands); read again within 2 s of a new bake. Safety never relies on it |
 | `background_chunks` | empty | the launch's `things_background_chunks:=`: a folder of NDT chunks, `chunks.yaml` beside it |
 | `background_slack`, `background_min_z` | 0.25 m, 0.3 m | walls grown for pose error; NDT points lower are the ground |
 

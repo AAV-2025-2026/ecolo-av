@@ -43,6 +43,9 @@ mod cars;
 mod cars_ros;
 mod contract;
 mod drive;
+mod lab;
+#[cfg(feature = "ros")]
+mod lab_ros;
 mod ladder;
 mod maps;
 mod nodes;
@@ -127,6 +130,11 @@ struct Options {
     /// `--domains 42,61-80`: the other cars' domains, joined watch only (the screens in
     /// the browser, step 2); empty (the default): only this page's own domain.
     domains: Vec<u8>,
+    /// `--lab DIR`: the Places tab's Lab page, its scene in DIR (`maps/scenes/lab`); off
+    /// without it.
+    lab: Option<PathBuf>,
+    /// `--stands`: a person said the wheels are off the ground (the Lab's pedals on REAL).
+    stands: bool,
 }
 
 impl Options {
@@ -151,6 +159,8 @@ impl Options {
             tls_port: 8781,
             hosts: Vec::new(),
             domains: Vec::new(),
+            lab: None,
+            stands: false,
         };
         let (mut cert, mut key) = (None, None);
         let mut it = args.iter().skip(1);
@@ -182,6 +192,10 @@ impl Options {
                 "--tls-key" => key = Some(PathBuf::from(value()?)),
                 "--tls-port" => o.tls_port = value()?.parse().context("--tls-port")?,
                 "--host" => o.hosts.push(value()?.to_ascii_lowercase()),
+                "--lab" => {
+                    o.lab = Some(value()?.into()).filter(|p: &PathBuf| !p.as_os_str().is_empty())
+                }
+                "--stands" => o.stands = true,
                 "--domains" => {
                     let text = value()?;
                     o.domains = if text.trim().is_empty() {
@@ -222,7 +236,7 @@ impl Options {
 
 const HELP: &str = "aav_web [--bind 127.0.0.1] [--port 8780] [--profile car|virtual|sim|...] \
 [--contract docs/interfaces.yaml] [--config hw_panel.yaml] [--esp32 ws://HOST:PORT/ws] [--drive] [--parts] [--no-cameras] [--views DIR [--views-assets DIR] [--maps DIR]] [--ladder REPO [--ladder-run]] \
-[--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--domains 42,61-80] [--ros-args ...]
+[--tls-cert FILE --tls-key FILE [--tls-port 8781]] [--host NAME]... [--domains 42,61-80] [--lab DIR [--stands]] [--ros-args ...]
 Read only: serves the page and /api/snapshot; publishes nothing.
 --drive: the Drive tab sends the hardware panel's buttons (/drivers/buttons/cmd_vel, twist_mux 45)
 and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car unless asked.
@@ -241,6 +255,10 @@ and its E-STOP; speed only on SIM and BENCH. Off by default: never on the car un
 --domains 42,61-80: the car picker lists the cars on these domains too, joined watch only (no
 publisher, no client, no rosout); every tab follows the car picked (/api/cars, /ws/car/<id>,
 /api/snapshot?car=<id>). Only 42 and 61-80. Default: this page's own domain (ROS_DOMAIN_ID) only.
+--lab DIR: the Places tab's Lab page (the car on stands): the steering calibration
+(/drivers/buttons/steering_calibration, limp and jog), the pedal pulses (the buttons slot, held,
+0.3 m/s for at most 2 s), the room recorded and baked into DIR/scene.yaml, the Monitor.
+--stands: the wheels are off the ground (car.launch.py stands:=true): the pedals may send on REAL.
 aav_web --expected PROFILE: the topics the profile needs live, one a line (as check_graph.py).";
 
 /// The latest snapshot, as JSON, for every request.
@@ -280,11 +298,13 @@ fn main() -> Result<()> {
     let other_contract = contract.clone();
     let (inputs_tx, inputs) = mpsc::channel();
     let (swaps_tx, swaps) = mpsc::channel();
+    let (lab_tx, lab_inputs) = mpsc::channel();
     let links = FeedLinks {
         latest: Arc::clone(&latest),
         stop: Arc::clone(&stop),
         inputs,
         swaps,
+        lab_inputs,
         cars: Arc::clone(&cars),
     };
     let feed = feed::start(args, &opts, contract, links)?;
@@ -293,6 +313,7 @@ fn main() -> Result<()> {
         .context("--bind and --port")?;
     let drive = opts.drive.then_some(Mutex::new(inputs_tx));
     let swaps = opts.parts.then_some(Mutex::new(swaps_tx));
+    let lab = opts.lab.clone().map(|dir| (Mutex::new(lab_tx), dir));
     let views = match &opts.views {
         Some(dir) => Some(start_views(
             dir,
@@ -349,6 +370,7 @@ fn main() -> Result<()> {
             swaps,
             views,
             tests,
+            lab,
             cars,
             others: Arc::new(other_cars),
         },
@@ -403,6 +425,8 @@ struct FeedLinks {
     inputs: mpsc::Receiver<(drive::Input, Instant)>,
     /// The Parts tab's swaps: (slot, part).
     swaps: mpsc::Receiver<(String, String)>,
+    /// The Lab page's presses.
+    lab_inputs: mpsc::Receiver<(lab::Input, Instant)>,
     /// The car picker.
     cars: SharedCars,
 }
@@ -1145,6 +1169,47 @@ fn drive_reply(
     }
 }
 
+/// What the page's Lab hands the feed thread: a press, and when it came.
+type LabInputs = mpsc::Sender<(lab::Input, Instant)>;
+
+/// `POST /api/lab?do=<name>`: one Lab press, or why not.
+fn lab_reply(
+    lab: Option<&Mutex<LabInputs>>,
+    query: Option<&str>,
+    host: Option<&str>,
+    origin: Option<&str>,
+) -> (u16, &'static str) {
+    let Some(tx) = lab else {
+        return (
+            403,
+            "the Lab page is off: aav_web --lab DIR (lab:=) turns it on",
+        );
+    };
+    if !same_origin(host, origin) {
+        return (403, "the Lab page works only from its own page");
+    }
+    let input = query
+        .into_iter()
+        .flat_map(|q| q.split('&'))
+        .find_map(|pair| pair.strip_prefix("do="))
+        .and_then(lab::Input::from_name);
+    let Some(input) = input else {
+        return (
+            400,
+            "do: one of the Lab page's buttons (limp, mark_left, accelerate, record, bake...)",
+        );
+    };
+    let sent = tx
+        .lock()
+        .map(|tx| tx.send((input, Instant::now())).is_ok())
+        .unwrap_or(false);
+    if sent {
+        (200, "{\"ok\":true}")
+    } else {
+        (503, "the feed has stopped")
+    }
+}
+
 /// What the page's Parts tab hands the feed thread: a swap (slot, part) to check and ask for.
 type Swaps = mpsc::Sender<(String, String)>;
 
@@ -1271,6 +1336,8 @@ struct Served {
     views: Option<ViewsServe>,
     /// The Tests tab (`--ladder`).
     tests: Option<Arc<ladder::Tests>>,
+    /// The Lab page (`--lab DIR`): its presses go to the feed; DIR holds the scene.
+    lab: Option<(Mutex<LabInputs>, PathBuf)>,
     /// The car picker, and the other cars' domains (`--domains`).
     cars: SharedCars,
     others: Arc<Others>,
@@ -1286,6 +1353,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         swaps,
         views,
         tests,
+        lab,
         cars,
         others,
     } = served;
@@ -1311,6 +1379,8 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         let html: Arc<str> = page().into();
         let drive = Arc::new(drive);
         let swaps = Arc::new(swaps);
+        let lab_dir = lab.as_ref().map(|(_, dir)| dir.clone());
+        let lab = Arc::new(lab.map(|(tx, _)| tx));
         // GET only, but for the Drive tab's one POST (refused without --drive).
         let app = Router::new()
             .route("/", get(move || async move { Html(html.to_string()) }))
@@ -1359,6 +1429,45 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                         );
                         let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
                         (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
+                    }
+                }),
+            )
+            .route(
+                "/api/lab",
+                post(move |uri: Uri, headers: HeaderMap| {
+                    let lab = Arc::clone(&lab);
+                    async move {
+                        if let Some(why) = other_car_write(uri.query(), own) {
+                            return (
+                                StatusCode::FORBIDDEN,
+                                [(header::CACHE_CONTROL, "no-store")],
+                                why,
+                            );
+                        }
+                        let h = |name| headers.get(name).and_then(|v| v.to_str().ok());
+                        let (code, text) = lab_reply(
+                            lab.as_ref().as_ref(),
+                            uri.query(),
+                            h(header::HOST),
+                            h(header::ORIGIN),
+                        );
+                        let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
+                        (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
+                    }
+                }),
+            )
+            .route(
+                "/api/lab/scene",
+                get(move || {
+                    let dir = lab_dir.clone();
+                    async move {
+                        let cells = dir.as_deref().and_then(lab::scene_cells);
+                        let body = match cells {
+                            Some((resolution, frame, cells)) => serde_json::json!({
+                                "resolution": resolution, "frame": frame, "cells": cells}),
+                            None => serde_json::Value::Null,
+                        };
+                        ([(header::CACHE_CONTROL, "no-store")], axum::Json(body))
                     }
                 }),
             )
@@ -1487,9 +1596,10 @@ mod feed {
     };
 
     use anyhow::{Context as _, Result};
+    use hud_core::health::Health;
     use panel_core::{
         config::PanelConfig,
-        state::{PanelState, Update},
+        state::{PanelState, Row, Update},
         vehicle::Vehicle,
     };
     use panel_feed::{
@@ -1501,7 +1611,8 @@ mod feed {
     use crate::{
         contract::{Contract, Seen},
         drive::{self, DriveView, WebDrive},
-        nodes,
+        lab::{self, Lab, LabView, Monitor, MonitorView},
+        lab_ros, nodes,
         parts::{PartsTab, PartsView},
         parts_ros,
         snapshot::{self, PageCar, Ros},
@@ -1541,6 +1652,8 @@ mod feed {
         pub drive: DriveView,
         pub parts: PartsView,
         pub car: PageCar,
+        pub lab: Option<LabView>,
+        pub monitor: Option<MonitorView>,
     }
 
     /// The tabs' JSON; `None` if it won't serialise.
@@ -1569,6 +1682,8 @@ mod feed {
             drive: t.drive,
             parts: t.parts,
             car: t.car,
+            lab: t.lab,
+            monitor: t.monitor,
         };
         serde_json::to_string(&snap).ok()
     }
@@ -1577,6 +1692,30 @@ mod feed {
     pub fn publish(latest: &Latest, json: String) {
         if let Ok(mut l) = latest.write() {
             *l = Arc::new(json);
+        }
+    }
+
+    /// Appends the Lab's record to its session file; a failure is said, not fatal.
+    fn write_session(path: &std::path::Path, lines: &[String]) {
+        use std::io::Write as _;
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| {
+                let mut f = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)?;
+                lines.iter().try_for_each(|l| writeln!(f, "{l}"))
+            });
+        if let Err(e) = written {
+            eprintln!(
+                "aav_web: the Lab's record not written to {}: {e}",
+                path.display()
+            );
+        }
+        for l in lines {
+            println!("aav_web lab: {l}");
         }
     }
 
@@ -1592,6 +1731,7 @@ mod feed {
             stop,
             inputs,
             swaps,
+            lab_inputs,
             cars,
         } = links;
         let own = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
@@ -1619,15 +1759,44 @@ mod feed {
         let watched = nodes::watch_list(&contract, &opts.profile);
         let watch = watch_of(&watched);
         // Read only, or (--drive) a listener that also sends the buttons and the E-STOP.
-        let (mut ros, config) = if opts.drive {
-            println!(
-                "aav_web: the Drive tab is ON (--drive): /drivers/buttons/cmd_vel, /safety/estop"
-            );
-            RosSource::listen_and_drive(args, config, "web", watch)?
+        let (mut ros, config) = if opts.drive || opts.lab.is_some() {
+            if opts.drive {
+                println!(
+                    "aav_web: the Drive tab is ON (--drive): /drivers/buttons/cmd_vel, /safety/estop"
+                );
+            }
+            if let Some(dir) = &opts.lab {
+                println!(
+                    "aav_web: the Lab page is ON (--lab {}{}): /drivers/buttons/steering_calibration, \
+                     the pedals on /drivers/buttons/cmd_vel",
+                    dir.display(),
+                    if opts.stands { ", --stands" } else { "" }
+                );
+            }
+            RosSource::listen_and_drive(args, config, "web", watch, opts.lab.is_some())?
         } else {
             RosSource::listen(args, config, "web", watch)?
         };
         let mut drive = WebDrive::new(opts.drive, &config, &Vehicle::default());
+        let mut lab = Lab::new(
+            opts.lab.is_some(),
+            opts.stands,
+            opts.lab.clone().unwrap_or_default(),
+            config.calibration(),
+        );
+        let monitor: Arc<std::sync::Mutex<Monitor>> = Arc::default();
+        let (cloud_tx, clouds) = std::sync::mpsc::sync_channel::<lab_ros::Cloud>(2);
+        let _lab_thread = match &opts.lab {
+            Some(_) => Some(lab_ros::start(
+                cloud_tx,
+                Arc::clone(&monitor),
+                Arc::clone(&stop),
+            )?),
+            None => None,
+        };
+        let session = opts.lab.as_ref().map(|d| d.join("session.log"));
+        // twist_mux's latest output, and when: the Lab's takeover check.
+        let mut mux: Option<(panel_core::buttons::Command, Instant)> = None;
         let mut esp32 = match config.esp32().context("esp32_url")? {
             Some(url) => {
                 println!("aav_web: reading the ESP32's status lines from {url} (read only)");
@@ -1647,6 +1816,7 @@ mod feed {
                 for update in ros.drain(now) {
                     if let Update::Mux(c) = &update {
                         drive.observe_mux(*c, now);
+                        mux = Some((*c, now));
                     }
                     state.apply(update, now);
                 }
@@ -1662,7 +1832,49 @@ mod feed {
                         }
                     }
                 }
-                if drive.is_enabled() {
+                let stamp = panel_core::calibration::utc_stamp(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()),
+                );
+                let lab_seen = lab::Seen {
+                    kind: state.kind(),
+                    estop: state.estop_on(),
+                    mux: mux
+                        .filter(|(_, at)| now.duration_since(*at) < Duration::from_millis(300))
+                        .map(|(c, _)| c),
+                    speed: state.speed(now),
+                    raw: state.fresh_raw(now),
+                    // Only a fresh reading: the throttle cap fails closed without one.
+                    throttle: matches!(state.health(Row::Throttle, now), Health::Ok(_))
+                        .then_some(state.throttle)
+                        .flatten()
+                        .map(|a| (a.command, a.measured)),
+                    brake: matches!(state.health(Row::Brake, now), Health::Ok(_))
+                        .then_some(state.brake)
+                        .flatten()
+                        .map(|a| (a.command, a.measured)),
+                    // One driver at a time: the Drive tab's GO, as last sent.
+                    drive_sending: drive.view().sending.is_some(),
+                };
+                let mut lab_out = (None, None);
+                if lab.is_enabled() {
+                    for (frame, points) in clouds.try_iter() {
+                        lab.cubes(&frame, &points);
+                    }
+                    for (input, at) in lab_inputs.try_iter() {
+                        lab.input(input, at, &lab_seen, &stamp);
+                    }
+                    lab_out = lab.step(now, &lab_seen, &stamp);
+                    if lab.take_estop() {
+                        ros.press_estop();
+                    }
+                    let lines = lab.take_record();
+                    if let (false, Some(path)) = (lines.is_empty(), &session) {
+                        write_session(path, &lines);
+                    }
+                }
+                if drive.is_enabled() || lab.is_enabled() {
                     let seen = drive::Seen {
                         kind: state.kind(),
                         estop: state.estop_on(),
@@ -1674,8 +1886,12 @@ mod feed {
                     if drive.take_estop() {
                         ros.press_estop();
                     }
+                    // One driver: the Lab's pedals refuse while the Drive tab sends and stop
+                    // when it starts (lab.rs), so at most one of the two is Some, but for
+                    // the pedal's 0.5 s of zeros after it stopped for the Drive tab.
+                    let (pedal, calibration) = lab_out;
                     // Sent only while this loop runs (hud-core's heartbeat, 10 a second).
-                    ros.frame_drawn(command, None);
+                    ros.frame_drawn(pedal.or(command), calibration);
                 }
                 if let Some(e) = esp32.as_mut() {
                     for update in e.drain() {
@@ -1697,6 +1913,10 @@ mod feed {
                         ros: &ros,
                         drive: drive.view(),
                         parts,
+                        lab: lab.is_enabled().then(|| lab.view(now, &lab_seen)),
+                        monitor: lab
+                            .is_enabled()
+                            .then(|| monitor.lock().unwrap_or_else(|p| p.into_inner()).view()),
                         car: PageCar {
                             id: own.to_string(),
                             domain: own,
@@ -1772,8 +1992,9 @@ mod tests {
         let page = page();
         assert!(page.contains("/api/snapshot"));
         // Its writes: the Drive tab to /api/drive, the Parts tab to /api/parts, the Tests tab to
-        // /api/ladder/run and stop.
-        assert_eq!(page.matches("method: \"POST\"").count(), 3);
+        // /api/ladder/run and stop, the Places tab's Lab to /api/lab.
+        assert_eq!(page.matches("method: \"POST\"").count(), 4);
+        assert!(page.contains("\"/api/lab?do=\""));
         assert!(page.contains("\"/api/ladder/\" + what"));
         assert!(page.contains("\"/api/drive?do=\""));
         assert!(page.contains("\"/api/parts?slot=\""));
@@ -1797,6 +2018,40 @@ mod tests {
         // The Nodes tab: its rows and the "why" dropdown, drawn from the snapshot's nodes.
         assert!(page.contains("data-tab=\"nodes\"") && page.contains("<details class=\"why"));
         assert!(page.contains("s.nodes"));
+    }
+
+    #[test]
+    fn the_lab_is_off_by_default_and_from_its_own_page_only() {
+        let o = Options::parse(&args(&[])).expect("ok");
+        assert!(o.lab.is_none() && !o.stands);
+        let o = Options::parse(&args(&["--lab", "/tmp/lab", "--stands"])).expect("ok");
+        assert_eq!(o.lab, Some(PathBuf::from("/tmp/lab")));
+        assert!(o.stands);
+        assert!(Options::parse(&args(&["--lab", ""]))
+            .expect("ok")
+            .lab
+            .is_none());
+        let host = Some("127.0.0.1:8780");
+        assert_eq!(lab_reply(None, Some("do=limp"), host, None).0, 403);
+        let (tx, rx) = mpsc::channel();
+        let on = Mutex::new(tx);
+        assert_eq!(
+            lab_reply(Some(&on), Some("do=accelerate"), host, None).0,
+            200
+        );
+        assert_eq!(
+            lab_reply(
+                Some(&on),
+                Some("do=limp"),
+                host,
+                Some("http://evil.example")
+            )
+            .0,
+            403
+        );
+        assert_eq!(lab_reply(Some(&on), Some("do=fly"), host, None).0, 400);
+        let got: Vec<lab::Input> = rx.try_iter().map(|(i, _)| i).collect();
+        assert_eq!(got, [lab::Input::Pedal(lab::Pedal::Accelerate)]);
     }
 
     #[test]

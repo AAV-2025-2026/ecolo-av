@@ -20,6 +20,11 @@
 //!                                         grouping; with background_below, only lower ones.
 //!                                         With background_chunks (a folder of the NDT map's
 //!                                         chunks) the 3 x 3 chunks round the car instead
+//! Reads       background_scene            a baked scene's file (scene-core, the Lab page's
+//!                                         BAKE; empty: none): cubes on its still cells, or a
+//!                                         cell beside one, are dropped first, in the cubes'
+//!                                         own frame (base_link: the car on stands). Read
+//!                                         again within 2 s of a new bake
 //!             /tf, /tf_static             odom <- base_link at each cloud's stamp; odom <-
 //!                                         the radar; map <- base_link (background); base_link
 //!                                         <- each camera (names)
@@ -31,7 +36,7 @@
 //!                                         kind's colour, a speed arrow, and its words
 //! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size; the
 //!             tracker's (gate ... small_slack); radar, rate, background, background_slack,
-//!             background_chunks, background_min_z, background_below; names, name_min_iou,
+//!             background_chunks, background_min_z, background_below, background_scene; names, name_min_iou,
 //!             name_hold, name_min_side, name_ceiling, name_min_score, camera_info_topics.
 //!
 //! A cloud newer than /tf waits for it (things_core::tf_wait), never blocking. No serving,

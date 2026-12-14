@@ -6,6 +6,7 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py profile:=virtual esp32:=ws://127.0.0.1:8766/ws
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
+  ros2 launch aav_hud web.launch.py lab:=maps/scenes/lab stands:=true   the Places tab's Lab
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views maps:=~/aav/maps   chunks streamed
   ros2 launch aav_hud web.launch.py domains:=42,61-80             the car picker: these too
@@ -26,6 +27,11 @@ views_assets: the campus model's files for it (maps/campus). Read only: /ws/view
 maps: the folder of maps (~/aav/maps, each map a folder with chunks/), off by default
 (empty): /api/maps and /maps/, the chunks streamed round the camera (the screens in the
 browser, step 3); the views use it when it answers, else views_assets as before.
+
+lab: the Places tab's Lab page (the car on stands), off by default (empty): the scene's
+folder (maps/scenes/lab). It writes the steering calibration request (limp, jog), the pedal
+pulses (the buttons slot, held, 0.3 m/s for at most 2 s) and the room's scene.yaml there.
+stands:=true: a person says the wheels are off the ground (the pedals may send on REAL).
 
 ladder: the Tests tab, off by default (empty): the repository's folder, for the test
 ladder's results (tools/ladder.py). Read only here: no launch file can turn its Run on.
@@ -75,6 +81,10 @@ def web_node(context):
             arguments += ['--views-assets', os.path.expanduser(arg('views_assets'))]
         if arg('maps'):
             arguments += ['--maps', os.path.expanduser(arg('maps'))]
+    if arg('lab'):
+        arguments += ['--lab', os.path.abspath(os.path.expanduser(arg('lab')))]
+        if arg('stands').lower() == 'true':
+            arguments.append('--stands')
     if arg('ladder'):
         # Read only, always: --ladder-run is for a laptop (pixi run tests-page).
         arguments += ['--ladder', os.path.expanduser(arg('ladder'))]
@@ -127,6 +137,12 @@ def generate_launch_description():
         DeclareLaunchArgument('maps', default_value='',
                               description='The folder of maps (each with chunks/), streamed '
                                           'chunk by chunk to the Views tab. Empty: none'),
+        DeclareLaunchArgument('lab', default_value='',
+                              description="The Places tab's Lab page: the scene's folder "
+                                          '(maps/scenes/lab). Empty: off'),
+        DeclareLaunchArgument('stands', default_value='false',
+                              description='true: the wheels are off the ground (the Lab '
+                                          "page's pedals may send on the real car)"),
         DeclareLaunchArgument('ladder', default_value='',
                               description="The Tests tab, read only: the repository's folder, "
                                           'whose tools/ladder.py gives the results. Empty: off'),

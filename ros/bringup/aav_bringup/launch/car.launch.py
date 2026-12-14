@@ -121,6 +121,11 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            speed_loop open the car coasts: every program stays held.
                            stands:=true: the wheels are off the ground, so NO fence, said
                            loudly; gps:=false needs it. docs/geofence.md)
+      [lab:=]             (the web page's Places tab, Lab: the car on stands, the scene's folder,
+                           such as maps/scenes/lab. The web page calibrates the steering,
+                           pulses the pedals (with stands:=true), records and bakes the
+                           room there; things takes the baked room out. docs/car-day.md,
+                           "The Lab page")
       [gps_cov_scale:=1.0] (gps_guard's cov_scale: each GPS pose's sigma times this for
                            ekf_global; at least 1. 1, the car's default: as navsat says)
       [watch_hud:=true]   (the safety drivers rely on the HUD: the sensor watchdog stops
@@ -306,6 +311,16 @@ MISSING = ('import importlib.util as u, sys; '
 
 def launch_file(package, name):
     return os.path.join(get_package_share_directory(package), 'launch', name)
+
+
+def lab_dir(lab):
+    """Return the Lab page's scene folder, absolute ('' when off)."""
+    return os.path.abspath(os.path.expanduser(lab)) if lab.strip() else ''
+
+
+def lab_scene(lab):
+    """Return the Lab's baked scene file for the things node ('' when off)."""
+    return os.path.join(lab_dir(lab), 'scene.yaml') if lab.strip() else ''
 
 
 def include(package, name, **args):
@@ -1038,7 +1053,8 @@ def launch_setup(context):
                 get_logger('car.launch.py').info(f'web: {why}')
             actions.append(include('aav_hud', 'web.launch.py', bind=arg('web_bind'),
                                    port='8780', profile='car', esp32='', domains='42',
-                                   use_sim_time='false', **extra))
+                                   use_sim_time='false', lab=lab_dir(arg('lab')),
+                                   stands=flag('stands'), **extra))
         else:
             actions += skipped('web', 'aav_hud is not built here '
                                       '(car_install.sh builds its web page)')
@@ -1163,6 +1179,7 @@ def launch_setup(context):
                                # one typed by hand winning; the lane parts' files above.
                                behaviour=str(flag('behaviour')).lower(),
                                things=str(things).lower(),
+                               things_scene=lab_scene(arg('lab')),
                                kerbs=str(flag('kerbs')).lower(),
                                lane_map=lanes['lane_map'], map_stops=lanes['map_stops'],
                                lane_route=lanes['lane_route'],
@@ -1382,6 +1399,11 @@ def generate_launch_description():
                               description="a polygon in aav_safety's config/geofence.yaml "
                                           '(map frame) instead of the circle; empty: the '
                                           "machine file's geofence: site:, else the circle"),
+        DeclareLaunchArgument('lab', default_value='',
+                              description="The web page's Places tab, Lab (the car on "
+                                          "stands): the scene's folder, such as "
+                                          'maps/scenes/lab; the things node takes its baked '
+                                          'room out. Empty: off'),
         DeclareLaunchArgument('stands', default_value='false',
                               description='true: the wheels are off the ground. The '
                                           'geofence opens its lock (no fence), and says so '

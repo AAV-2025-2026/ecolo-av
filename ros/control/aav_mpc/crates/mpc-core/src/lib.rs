@@ -14,7 +14,7 @@
 //! | [`qp`] | OSQP's ADMM, dense P, sparse A | `aav_track/qp.py` |
 //! | [`tracker`] | [`MpcLag`]: the estimate, the plan, the QP, the command | `aav_track/trackers/mpc_lag.py` |
 //! | [`barrier`] | [`Circle`], [`Rules`]: keep-out circles the plan's H may only creep up to | none: Rust only |
-//! | [`pill`] | [`Pill`], [`Kind`]: the keep-out shape round a thing by its kind, held as circles | none: Rust only |
+//! | [`pill`] | [`Pill`], [`Kind`]: the keep-out shape round a thing by its kind, held as circles | `scene-core`'s, re-exported (the Lab page's Monitor draws the same) |
 //! | [`corridor`] | [`Corridor`]: the room each side along the path, from the lane map's lines (a trial) | none: Rust only |
 //! | [`smooth`] | [`Reference`]: the path smoothed before the MPC follows it | none: Rust only |
 //! | [`gears`] | [`Gears`]: the path cut at its cusps; a backwards stretch mirrored | `aav_track/gears.py` |
@@ -43,7 +43,8 @@ pub mod geared;
 pub mod gears;
 pub mod model;
 pub mod path;
-pub mod pill;
+/// The keep-out pills: `scene-core`'s (one rule for the MPC and the Lab page's Monitor).
+pub use scene_core::pill;
 pub mod qp;
 pub mod smooth;
 pub mod tracker;
