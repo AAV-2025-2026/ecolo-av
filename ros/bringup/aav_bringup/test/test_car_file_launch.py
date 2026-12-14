@@ -149,12 +149,17 @@ def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobo
         started(SIM, car_file=path)
 
 
-def test_the_real_car_keeps_its_one_follower(monkeypatch, tmp_path, nobody_there):
+def test_the_real_car_runs_the_mpc_or_mppi_by_hand(monkeypatch, tmp_path, nobody_there):
+    # Ben, 13 Dec: "Allow MPPI fallback": mppi from the car file or typed; no other.
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    with pytest.raises(ValueError, match='the car runs mpc only'):
-        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPPI_FOLLOWER))
-    with pytest.raises(ValueError, match='the car runs mpc only'):
-        started(CAR, machine='orin', tracker='mppi')
+    nodes = started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPPI_FOLLOWER))
+    assert ('aav_mppi', 'mppi', 'mppi') in nodes
+    assert ('aav_mpc', 'mpc', 'mpc') not in nodes
+    typed = started(CAR, machine='orin', tracker='mppi')
+    assert ('aav_mppi', 'mppi', 'mppi') in typed
+    assert ('aav_mpc', 'mpc', 'mpc') in started(CAR, machine='orin')
+    with pytest.raises(ValueError, match='tracker:=pid'):
+        started(CAR, machine='orin', tracker='pid')
 
 
 def test_imu_false_turns_the_imu_off_on_the_car():

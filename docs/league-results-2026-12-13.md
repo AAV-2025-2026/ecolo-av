@@ -98,6 +98,25 @@ The one fail was the camera's naming, not the drive: both MPC runs kept well ove
 beside the car: MPPI reads the costmap itself; the MPC follows the planner's path round
 it and keeps out of a circle round each thing the lidar sees.
 
+## How the MPC avoids (13 Dec)
+
+Ben asked why the MPC passed the parked car at 1.66 m when MPPI kept 3.60 m.
+
+| Question | Found |
+|---|---|
+| The path smoothing cutting the costmap's room? | no: the ±2 m smoothing moves a lane pass's middle under 0.1 m |
+| Kerbs in the planner's costmap? | **no**, only the local one: now the global costmap's `kerb_layer` too (with `plan_around`) |
+| The replan time with the MPC | the first plan round the parked car 5.2-9.9 s after the lidar had it, 17.8 m away (a replan each second) |
+| Why nearer | the plans kept only 0.24-0.43 m off the car's true body (the lidar sees its near faces): the planner's pass clearance went 0.5 → 1.0 m. And each thing was a circle as wide as it was long, wider than the pass, so the MPC fought the plan and stood behind the car (2 of 3 runs) |
+
+The fix (Ben's choice, 13 Dec): no costmap in the MPC; each thing a **pill by its
+kind** (`aav_mpc`'s `pill.rs`).
+
+| `sim-check --parked-car-only --tracker mpc` | Went past | Clear | Barrier stops |
+|---|---|---|---|
+| circles, 3 runs | 1 of 3 (2 stood) | 1.08-1.31 m | 1,709 of 3,386 ticks (run 3) |
+| **pills**, 2 runs (14 Dec) | **2 of 2** | 1.41 m, 2.60 m | 19 of 1,224; 0 of 1,486 |
+
 ## The safety filter in shadow
 
 New switch: `sim.launch.py safety_filter:=shadow` (default `off`). The filter runs beside

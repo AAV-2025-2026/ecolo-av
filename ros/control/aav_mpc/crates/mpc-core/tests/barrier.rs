@@ -7,7 +7,9 @@
 use car_model::{ActuatorConfig, CarState, Command as CarCommand, SpeedLoop, SpeedLoopProfile};
 use ego_core::stop_law::StopCurve;
 use mpc_core::barrier::decays_no_faster;
-use mpc_core::{Circle, Limits, MpcLag, Observed, Path, Reference, Rules, Settings};
+use mpc_core::{
+    Circle, Kind, Limits, MpcLag, Observed, Path, Pill, Reference, Rules, Seen, Settings,
+};
 
 const LIMITS: Limits = Limits {
     wheelbase: 1.57,
@@ -108,6 +110,20 @@ fn drive(
     dead_time: f64,
     seconds: f64,
 ) -> Run {
+    drive_held(poses, object, rules, None, cruise, dead_time, seconds)
+}
+
+/// As [`drive`], the barriers holding `held` (each x, y, radius in the world, the car's
+/// own radius and the margin in it) in place of the object's own circle.
+fn drive_held(
+    poses: &[(f64, f64, f64)],
+    object: Object,
+    rules: Option<Rules>,
+    held: Option<&[(f64, f64, f64)]>,
+    cruise: f64,
+    dead_time: f64,
+    seconds: f64,
+) -> Run {
     let path = Path::new(poses).expect("a path");
     let car = ActuatorConfig {
         wheelbase: LIMITS.wheelbase,
@@ -124,7 +140,15 @@ fn drive(
     mpc.reset(path.clone());
     let circle = object.circle(&path, 0.2);
     if let Some(rules) = rules {
-        mpc.set_barriers(rules, &[circle]).expect("barriers");
+        let circles: Vec<Circle> = held.map_or_else(
+            || vec![circle],
+            |held| {
+                held.iter()
+                    .map(|&(x, y, r)| Circle::from_world(&path, x, y, r))
+                    .collect()
+            },
+        );
+        mpc.set_barriers(rules, &circles).expect("barriers");
     }
     let ahead = rules.unwrap_or_else(self::rules).ahead;
     let mut lp = SpeedLoop::new(SpeedLoopProfile::Default.config());
@@ -461,6 +485,47 @@ fn a_far_object_changes_nothing() {
         (fenced.last()[0] - plain.last()[0]).abs() < 0.11,
         "as quick as without"
     );
+}
+
+/// Why the keep-out shape goes by kind (Ben, 13 Dec, `pill.rs`): a parked car held as a
+/// circle as wide as it is long fought the planner's pass beside it (in Ravensim the MPC
+/// stood behind a parked car the path went round: `sim-check --parked-car`, 2 runs of 3).
+/// Here Ravensim's parked car (2.12 m by 1.02 m) stands 2 m right of a straight path, as
+/// the planner's pass leaves it (its clearance, 1 m). Its circle (1.06 m and the car's
+/// 1.32 m) reaches 0.4 m over the path: the plan is pushed off and a stop asked again and
+/// again. Its pill (as wide as the car, along it) asks none.
+#[test]
+fn a_parked_car_is_a_pill_not_a_circle() {
+    let parked = Seen {
+        x: 15.0,
+        y: -2.0,
+        vx: 0.0,
+        vy: 0.0,
+        length: 2.12,
+        width: 1.02,
+    };
+    let object = Object {
+        x: parked.x,
+        y: parked.y,
+        radius: parked.width / 2.0,
+    };
+    let circle = [(parked.x, parked.y, parked.length / 2.0 + BODY_RADIUS + 0.2)];
+    let pill = Pill::of(Kind::of("car"), &parked, 1.0)
+        .expect("a pill")
+        .circles(BODY_RADIUS + 0.2);
+    let line = straight(30.0);
+    let round = drive_held(&line, object, Some(rules()), Some(&circle), 2.0, 0.0, 60.0);
+    let pilled = drive_held(&line, object, Some(rules()), Some(&pill), 2.0, 0.0, 60.0);
+    // The circle: 0.46 m off the plan and a stop asked on 19 ticks; the pill: 0.38 m (the
+    // car's own circle, its corner all round, still keeps it a little wide), no stop.
+    assert!(round.stops > 10, "{} stops", round.stops);
+    assert!(
+        pilled.reached && pilled.stops == 0 && pilled.widest() < round.widest(),
+        "{} m, {} stops",
+        pilled.widest(),
+        pilled.stops
+    );
+    assert!(pilled.least_gap() > 1.0, "{}", pilled.least_gap());
 }
 
 #[test]

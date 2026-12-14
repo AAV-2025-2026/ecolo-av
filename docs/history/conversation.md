@@ -1985,6 +1985,24 @@ to accept it.
 | 5 | T6.1 stays 🔧 until the final tape session passes the check |
 | 6 | Reuse before adding (10 Dec): the tape check goes in `measure_map.py`, TF through `tf2_echo` |
 
+## 13 December: how the MPC avoids, and MPPI by hand on the car
+
+**Q (Ben):** How does the MPC navigate without a costmap?
+
+**A:** Through the planner. Ben, 13 Dec: the planner already plans round the costmap
+(`plan_around:=true`, replanning each second and when the path is blocked), so the MPC
+reading it again would duplicate it. The layers: the planner for everything still or slow
+(the map, walls, kerbs, parked things); the MPC follows that path and keeps out of a
+circle round each thing that moves; the stop zone is the last resort. Two gaps found and
+fixed: the kerbs reached only the local costmap (now the planner's too), and a parked
+car's circle was wider than the planner's pass, so the MPC stood behind it (now each
+thing is a pill by its kind, Ben's choice, and the pass keeps 1.0 m more, not 0.5). Scores:
+[league results](../league-results-2026-12-13.md#how-the-mpc-avoids-13-dec).
+
+**Q (Ben):** Allow MPPI fallback?
+
+**A:** Yes: the car runs the MPC, and `tracker:=mppi` by hand; no other follower.
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.

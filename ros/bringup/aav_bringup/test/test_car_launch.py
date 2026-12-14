@@ -1387,5 +1387,10 @@ def test_the_things_wait_for_a_lidar_where_navigation_runs():
 
 
 def test_the_car_runs_only_its_one_way_of_each_level():
-    with pytest.raises(ValueError, match='tracker:=mppi'):
-        started(CAR, machine='all', tracker='mppi')
+    # The follower: the default, and mppi by hand (Ben, 13 Dec: "Allow MPPI fallback").
+    nav = included(started(CAR, machine='all'))['navigation.launch.py']
+    assert nav['tracker'] == 'mpc'
+    nav = included(started(CAR, machine='all', tracker='mppi'))['navigation.launch.py']
+    assert nav['tracker'] == 'mppi'
+    with pytest.raises(ValueError, match='tracker:=stanley'):
+        started(CAR, machine='all', tracker='stanley')

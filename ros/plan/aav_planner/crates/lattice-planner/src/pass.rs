@@ -47,8 +47,11 @@ impl Default for PassSettings {
             step: 0.25,
             // 16 Nov, University Drive: at 0.3 a box first seen 15 m off was passed by
             // 1.24 m, then seen 0.5 m wider (the EKF's 0.35 m, the far face only); the car,
-            // already beside it, came within 0.16 m.
-            clearance: 0.5,
+            // already beside it, came within 0.16 m. 13 Dec: 1.0. At 0.5 the plans kept
+            // 0.24-0.43 m off a parked car's true body (the lidar sees its near faces), and
+            // the MPC, which may sit 0.3 m off its line (the tube), came within 0.02 m
+            // (sim-check --parked-car).
+            clearance: 1.0,
             comfort: 2.0,
             merge: 15.0,
         }
@@ -304,9 +307,9 @@ mod tests {
         let pass = plan(&line, &along, 3.6, &settings, &fits, &|_| 4.0)
             .expect("room")
             .expect("a pass");
-        // The least that clears it: 1.0 m (0.5 + 0.5), then the clearance.
+        // The least that clears it: 1.0 m (0.5 + 0.5), then the clearance (1.0).
         assert_eq!(pass.bumps.len(), 1);
-        assert!((pass.shift() - 1.5).abs() < 1e-9, "{}", pass.shift());
+        assert!((pass.shift() - 2.0).abs() < 1e-9, "{}", pass.shift());
         assert!(pass.line.iter().all(&fits));
         // Back on the lane line well before the end, and on it before the ramp.
         let b = pass.bumps[0];
@@ -329,7 +332,7 @@ mod tests {
     #[test]
     fn a_box_half_in_the_lane_needs_less() {
         let (line, along) = straight(80.0);
-        // It reaches 0.3 m into the car (y -0.8 to -0.2): 0.5 m clears it (a 0.25 m step), 1.0
+        // It reaches 0.3 m into the car (y -0.8 to -0.2): 0.5 m clears it (a 0.25 m step), 1.5
         // with the clearance.
         let fits = boxed(30.0, 31.0, -0.8, -0.2);
         let pass = plan(&line, &along, 3.6, &PassSettings::default(), &fits, &|_| {
@@ -337,7 +340,7 @@ mod tests {
         })
         .expect("room")
         .expect("a pass");
-        assert!((pass.shift() - 1.0).abs() < 1e-9, "{}", pass.shift());
+        assert!((pass.shift() - 1.5).abs() < 1e-9, "{}", pass.shift());
     }
 
     #[test]

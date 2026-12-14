@@ -206,8 +206,9 @@ fn a_box_parked_in_the_lane_is_passed_on_the_left_and_the_lane_kept_elsewhere() 
     let How::Pass(_, shift) = got.how else {
         panic!("{:?}", got.how);
     };
-    // The least that clears it, and no more than to the other lane's middle.
-    assert!(shift > 0.9 && shift < 2.0, "{shift}");
+    // The least that clears it (1.25 m) and the clearance (1.0, 13 Dec): short of the
+    // other lane's middle (3.5 m over).
+    assert!(shift > 2.0 && shift < 3.5, "{shift}");
     for p in &got.plan.poses {
         // On the lane's centre except near the box; never past the left kerb (y 3.5).
         if p.x < 30.0 || p.x > 75.0 {
@@ -269,7 +270,7 @@ fn a_box_parked_in_the_lane_is_passed_within_the_jerk_limit_too() {
     let How::Pass(_, shift) = got.how else {
         panic!("{:?}", got.how);
     };
-    assert!(shift > 0.9 && shift < 2.0, "{shift}");
+    assert!(shift > 2.0 && shift < 3.5, "{shift}");
     assert!(got
         .plan
         .poses

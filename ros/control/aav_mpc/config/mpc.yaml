@@ -40,6 +40,10 @@ mpc:
     barriers:
       things_topic: /world/things   # what the lidar sees (things:=true)
       things_max: 8           # the nearest things held at once
+      # Each thing a pill by its kind (Ben, 13 Dec; mpc_core::pill): a car along its
+      # heading and as wide as it is (a circle as wide as it was long fought the planner's
+      # pass: sim-check --parked-car), a person or bike along its way, a cone a circle.
+      things_look: 1.0        # s ahead a moving thing's pill reaches
       gamma: 0.05             # the share of the room a tick may use, above 0 up to 1
                               # (1: a plain distance limit); the node refuses others
       margin: 0.2             # m kept beyond the car's own radius

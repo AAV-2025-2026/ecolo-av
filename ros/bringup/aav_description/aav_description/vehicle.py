@@ -2148,8 +2148,8 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     - with `ghost` (aav_ghost), the ghost as one more source, and its own layer,
       ghost_layer: it only adds a pretend obstacle, never clears the real sensors' marks;
     - with `radar` or `lidar` and `plan_around`, the same sensor layers in the planner's
-      costmap too, so it plans round what they see (the ghost stays out: the car must stop
-      for it). Without plan_around the planner sees only the map, and the car stops for
+      costmap too, so it plans round what they see, the kerb_layer with `kerbs` too (the
+      ghost stays out: the car must stop for it). Without plan_around the planner sees only the map, and the car stops for
       what's in its way: the stop zone's tests;
     - the planner (PLANNERS; hybrid when none is named, as it needs no `lattice_file`;
       the launch files always name one, as default_planner(reversing) picks): its
@@ -2215,8 +2215,13 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     # The planner sees what the sensors see too, so it plans round an obstacle that isn't on
     # the map (docs/plan.md M5): a copy of each running sensor's layer, before the inflation.
     # Not the ghost: it tests the stop, and the car must stop for it, not steer round it.
+    # The kerbs too (13 Dec): the map's road edges may be metres off (OpenStreetMap), and a
+    # kerb only the local costmap knows the planner would route across, leaving it to
+    # the follower and the stop zone. The node keeps each step 10 s and the layer never
+    # clears: a kerb doesn't move.
     planner = out['global_costmap']['global_costmap']['ros__parameters']
-    seen = [layer for layer, on in (('obstacle_layer', radar), ('lidar_layer', lidar))
+    seen = [layer for layer, on in (('obstacle_layer', radar), ('lidar_layer', lidar),
+                                    ('kerb_layer', kerbs and lidar))
             if on and plan_around]
     for layer in seen:
         planner[layer] = copy.deepcopy(local[layer])

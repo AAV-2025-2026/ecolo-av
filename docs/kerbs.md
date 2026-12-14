@@ -123,6 +123,7 @@ ones within 12 m with each cloud.
 | Who reads `/perception/voxels/steps` | What it does |
 |---|---|
 | local costmap, `kerb_layer` | marks it; nothing clears it |
+| global costmap, `kerb_layer` (with `plan_around`, the default; 13 Dec) | the same, so the planner routes round a kerb the map doesn't have (OpenStreetMap's edges may be metres off) |
 | stop zone (`collision_monitor`, source `steps`) | stops the car for it |
 | behaviour planner (`kerbs:=true`, TODO 219) | slows for a kerb on the road ahead, as for an obstacle (`kerb_ahead`) |
 
