@@ -76,6 +76,20 @@ a copy goes in the session's record.
 
 The hallway test's maths already exist: `car-test --hallway`, ladder rungs 2-3.
 
+**Speed in the hall, before the wheel sensor** (Ben, 13 Dec: *"we can measure based on
+the baked in world (Monte Carlo or NDT localization)... let's start testing what we
+have"*): the speed is the change in the car's place on the baked hall, from NDT, with
+AMCL (Monte Carlo) beside it as a check. Over a 1 s window this is good enough at
+0.3-1 m/s. The page shows both, and the IMU's.
+
+| Risk | What we do |
+|---|---|
+| A long plain hall: NDT can slide along it (walls look the same every metre) | the page shows NDT's fit score; doors, pillars and boards help; a few tape marks on the floor as the truth check on the first day |
+| NDT and AMCL disagree | the page says so, and the speed test waits |
+
+Safety in the hall is what the car already has: the stop zone on the raw voxels (walls
+and people), the MPC's keep-out, the held button, and the e-stop, RC and joystick.
+
 ### 3. Lot (Real or Virtual)
 
 | Step | Button | What happens |
