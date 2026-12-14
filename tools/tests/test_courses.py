@@ -191,3 +191,49 @@ def test_lots_from_osm_keeps_named_surface_lots_only():
 
 def test_every_course_lot_is_in_the_file():
     assert {'P1', 'P4', 'P5', 'P7'} <= set(courses.lots())
+
+
+def test_a_walker_goes_to_and_fro_after_its_delay():
+    w = courses.Walker('w', ((0.0, 0.0), (10.0, 0.0)), 2.0, start_after=5.0, then='back')
+    assert w.at(3.0) == (0.0, 0.0, 0.0, 0.0)              # waiting
+    assert w.at(7.5) == pytest.approx((5.0, 0.0, 2.0, 0.0))  # 2.5 s at 2 m/s
+    assert w.at(12.5) == pytest.approx((5.0, 0.0, -2.0, 0.0))  # on its way back
+    assert w.at(15.0 + 0.5)[0] == pytest.approx(1.0)        # a whole lap later, out again
+
+
+def test_a_walker_that_stops_stays_at_its_last_point():
+    w = courses.Walker('w', ((0.0, 0.0), (0.0, 4.0)), 1.0, then='stop')
+    assert w.at(100.0) == (0.0, 4.0, 0.0, 0.0)
+    loop = courses.Walker('w', ((0.0, 0.0), (4.0, 0.0), (4.0, 3.0)), 1.0, then='loop')
+    assert loop.at(12.0 + 2.0)[:2] == pytest.approx((2.0, 0.0))   # 3 + 4 + 5 = 12 m a lap
+
+
+def test_the_walker_course_carries_its_people_in_the_map_frame():
+    course = courses.load('s-course-walker', outline=CAR)
+    walker, = course.people
+    assert walker.name == 'walker-1'
+    assert (walker.speed, walker.start_after, walker.then) == (1.2, 5.0, 'back')
+    assert [course.corner.seen(*p) for p in walker.path] == [pytest.approx((18, 1)),
+                                                             pytest.approx((18, 10))]
+
+
+@pytest.mark.parametrize('person, why', [
+    ({'id': 'p', 'path': [[18, 1]], 'speed': 1}, 'p: a path needs two points'),
+    ({'id': 'p', 'path': [[18, 1], [18, 50]], 'speed': 1}, 'p: its path leaves the area'),
+    ({'id': 'p', 'path': [[18, 1], [18, 9]], 'speed': 9}, 'p: speed 9 m/s'),
+    ({'id': 'p', 'path': [[18, 1], [18, 9]], 'speed': 1, 'then': 'fly'}, 'p: then fly'),
+    ({'id': 'p', 'path': [[18, 1], [18, 9]], 'speed': 1, 'start_after': -1},
+     'p: start_after -1'),
+])
+def test_a_bad_person_is_refused_with_the_reason(tmp_path, person, why):
+    with pytest.raises(courses.BadCourse, match=why):
+        courses.load(changed(tmp_path, people=[person]), outline=CAR)
+
+
+def test_the_page_lists_every_lot_and_course_with_what_is_wrong():
+    out = courses.page()
+    assert len(out['lots']) == len(courses.lots())
+    by_name = {c['name']: c for c in out['courses']}
+    assert by_name['s-course']['wrong'] == [] and by_name['s-course']['lot'] == 'P5'
+    assert by_name['s-course-walker']['people'][0]['id'] == 'walker-1'
+    assert len(by_name['s-course']['cones']) == 12

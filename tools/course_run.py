@@ -14,7 +14,10 @@ It starts one virtual car (`virtual_cars.py`'s own command, on a free domain of 
 computer only) at the course's start, places the cones in its Ravensim, and sends the gates
 to the navigator one at a time, each once the last is reached: the goals any drive gets. A
 gate the navigator gives up on ends the run. Then the score (`courses.score`), from
-Ravensim's truth. The car's locks and limits are as in every simulated drive; the course's
+Ravensim's truth. A course's `people:` (courses.Walker) walk in Ravensim from GO: each a
+person-sized post, set moving along its path (SetEntityState, a pose and a velocity, again
+at each corner), until the crowd peer of the P2P world design walks them instead.
+The car's locks and limits are as in every simulated drive; the course's
 `speed` is the launch's sim_speed, and no course can ask for more than `courses.FASTEST`.
 
 Never the real car: it refuses any domain outside 61-80.
@@ -25,6 +28,7 @@ Ends 0: passed, 1: not, 2: can't run.
 
 Subscribes  /vehicle/sim/truth (nav_msgs/Odometry), and what `virtual_goal.GoalSender` does
 Calls       /vehicle/sim/spawn_entity (simulation_interfaces/SpawnEntity),
+            /vehicle/sim/set_entity_state (simulation_interfaces/SetEntityState, the people),
             /navigate_to_pose (nav2_msgs/NavigateToPose, our navigator)
 """
 
@@ -45,6 +49,8 @@ import yaml
 
 ROOT = virtual_cars.ROOT
 CONE = ROOT / 'ros/sim/aav_sim_models/models/cone/model.sdf'
+PERSON = ROOT / 'ros/sim/aav_sim_models/models/post/model.sdf'   # 0.5 x 0.5 x 1.8 m
+WALK_EVERY = 0.2      # s between the people's new poses and velocities (sim time)
 RESULTS = Path.home() / 'aav-tests/courses'
 START_TIME = 120.0    # s of wall time for the launch to start its nodes
 CAN_NOT = 2           # the exit code: the run could not be made, so there is no score
@@ -127,6 +133,66 @@ def picture(course, poses, score, path):
     plt.close(fig)
 
 
+class People:
+    """The course's walkers in Ravensim: placed once, then moved along their paths."""
+
+    def __init__(self, node, walkers):
+        from simulation_interfaces.srv import SetEntityState
+        self.walkers = walkers
+        self.client = node.create_client(SetEntityState, '/vehicle/sim/set_entity_state')
+        self.request = SetEntityState.Request
+        self.began = None
+        self.asked, self.moved, self.refused = [], 0, ''
+
+    def place(self, node, spawn):
+        """Put each walker at its start; return why not, or ''."""
+        from simulation_interfaces.srv import SpawnEntity
+        for w in self.walkers:
+            request = SpawnEntity.Request(name=w.name, uri=str(PERSON))
+            request.initial_pose.header.frame_id = 'map'
+            request.initial_pose.pose.position.x, request.initial_pose.pose.position.y = \
+                w.path[0]
+            request.initial_pose.pose.orientation.w = 1.0
+            placed = spawn.call_async(request)
+            if not node.spin_until(placed.done, 10.0) or placed.result().result.result != 1:
+                return f'the simulator did not place {w.name}'
+        return ''
+
+    def go(self, now):
+        """GO: the walkers' clocks start now (s)."""
+        self.began = now
+
+    def step(self, now):
+        """Send each walker's pose and velocity for `now` (s); fire and forget."""
+        for f in [f for f in self.asked if f.done()]:
+            self.asked.remove(f)
+            answer = f.result()
+            if answer is not None and answer.result.result == 1:
+                self.moved += 1
+            elif answer is not None:
+                self.refused = answer.result.error_message
+        if self.began is None or not self.client.service_is_ready():
+            return
+        for w in self.walkers:
+            x, y, vx, vy = w.at(now - self.began)
+            request = self.request(entity=w.name)
+            request.state.header.frame_id = 'map'
+            request.state.pose.position.x, request.state.pose.position.y = x, y
+            request.state.pose.position.z = 0.9
+            yaw = math.atan2(vy, vx) if vx or vy else 0.0
+            request.state.pose.orientation.z = math.sin(yaw / 2)
+            request.state.pose.orientation.w = math.cos(yaw / 2)
+            request.state.twist.linear.x, request.state.twist.linear.y = vx, vy
+            self.asked.append(self.client.call_async(request))
+
+    def said(self):
+        """Return how the walkers went, in words."""
+        if not self.walkers:
+            return ''
+        return (f'the people: {self.moved} moves taken by Ravensim'
+                + (f', refused: {self.refused}' if self.refused else ''))
+
+
 def drive(course, truth_file):
     """
     Place the cones and drive the gates, on this process's own ROS domain.
@@ -150,6 +216,12 @@ def drive(course, truth_file):
 
     node.create_subscription(Odometry, '/vehicle/sim/truth', truth, 50)
     spawn = node.create_client(SpawnEntity, '/vehicle/sim/spawn_entity')
+    people = People(node, course.people)
+
+    def clock():
+        return node.get_clock().now().nanoseconds * 1e-9
+
+    node.create_timer(WALK_EVERY, lambda: people.step(clock()))
     try:
         if not node.spin_until(spawn.service_is_ready, START_TIME):
             return None, 'the simulator never offered spawn_entity'
@@ -162,10 +234,15 @@ def drive(course, truth_file):
             placed = spawn.call_async(request)
             if not node.spin_until(placed.done, 10.0) or placed.result().result.result != 1:
                 return None, f'the simulator did not place cone {i}'
-        say(f'{len(course.cones)} cones placed; waiting for the car')
+        why = people.place(node, spawn)
+        if why:
+            return None, why
+        say(f'{len(course.cones)} cones and {len(course.people)} people placed; '
+            'waiting for the car')
         if virtual_goal.wait_ready(node) is not True:
             return None, 'the car never got ready'
         on[0] = True
+        people.go(clock())
         progress = virtual_goal.campus_routes.Progress()
         for at, x, y, yaw in course.goals():
             goal = virtual_goal.campus_routes.Waypoint(x, y, yaw, at)
@@ -175,6 +252,8 @@ def drive(course, truth_file):
                 return False, f'{at}: {why}'
         return True, ''
     finally:
+        if people.said():
+            say(people.said())
         with open(truth_file, 'w', newline='') as f:
             out = csv.writer(f)
             out.writerow(('s', 'x', 'y', 'yaw'))
