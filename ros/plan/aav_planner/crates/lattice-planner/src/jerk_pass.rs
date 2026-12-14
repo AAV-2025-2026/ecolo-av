@@ -493,13 +493,13 @@ mod tests {
         .expect("a pass");
         assert!(pass.line.iter().all(&fits));
         // Held at the least shift and the clearance over the box, as the cosine pass.
-        assert!((pass.shift() - 1.5).abs() < 1e-9, "{}", pass.shift());
+        assert!((pass.shift() - 2.0).abs() < 1e-9, "{}", pass.shift());
         let over = pass
             .line
             .iter()
             .find(|p| (p.x - 50.5).abs() < 0.1)
             .expect("a pose");
-        assert!(over.y >= 1.5 - 1e-3, "{over:?}");
+        assert!(over.y >= 2.0 - 1e-3, "{over:?}");
         // The lateral jerk stays within the limit (a little over for the differences).
         let worst = worst_jerk(&pass.line, 0.25, speed);
         assert!(worst <= 1.2 * jerk.lateral_jerk, "{worst}");
