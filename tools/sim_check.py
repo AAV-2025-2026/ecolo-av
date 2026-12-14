@@ -3313,7 +3313,9 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     the lidar has a thing within `near` m of its middle, the camera's detector names it
     car (things_names:=true), and our body stays `clear` m off its body, whether the car
     goes round it to the goal `goal` m on or stops before it. Which one, and how slow it
-    went beside it, is reported, not judged.
+    went beside it, is reported, not judged; so are the planner's own room (the least any
+    plan's body kept off the parked car: is a close pass the path's or the follower's?),
+    the plans heard, and whether the stop zone fired.
     """
     from aav_interfaces.msg import Things
     body = vehicle.load()['vehicle']['body']
@@ -3329,13 +3331,26 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     if not place_model(CAR, px, py, h, name='parked car'):
         result('parked car', False, f'could not place the car: {SERVICE_SAID[0]}')
         return
-    newest, odom = {}, {}
+    newest, odom, plans = {}, {}, []
     subs = [probe.create_subscription(Things, '/world/things',
                                       lambda m: newest.update(things=m), 10),
             probe.create_subscription(Odometry, '/localization/odom/local',
-                                      lambda m: odom.update(pose=m), 10)]
+                                      lambda m: odom.update(pose=m), 10),
+            probe.create_subscription(
+                Path, '/plan', lambda m: plans.append((time.monotonic(), [
+                    (q.pose.position.x, q.pose.position.y,
+                     2.0 * math.atan2(q.pose.orientation.z, q.pose.orientation.w))
+                    for q in m.poses])), 10)]
+    seen_monitor = len(probe.monitor)
+    # The follower's own word: how often its barriers asked a stop (mpc's status).
+    follower = collections.Counter()
+    subs.append(probe.create_subscription(
+        DiagnosticStatus, '/drivers/nav/track/status', lambda m: follower.update(
+            ['tick'] + [f'{v.key}' for v in m.values
+                        if (v.key, v.value) in (('barrier_stop', '1'), ('solved', 'false'))]),
+        10))
     start = len(probe.track)
-    seen_at, named_at, kinds = None, None, set()
+    seen_at, named_at, kinds, seen_time = None, None, set(), None
     try:
         done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
         if done is None:
@@ -3363,6 +3378,7 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                 kinds.add(thing.kind)
                 if seen_at is None:
                     seen_at = (gap_now, off)
+                    seen_time = time.monotonic()
                 if thing.kind.replace('_', ' ').strip().lower() in VEHICLES and named_at is None:
                     named_at = (gap_now, off)
         if not done.done():
@@ -3387,8 +3403,25 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     named = (f'the camera named it a vehicle {named_at[0]:.1f} m away'
              if named_at else f'never named a vehicle (its names: {sorted(kinds) or "none"})')
     slowest = f', {min(beside):.2f} m/s at the slowest beside it' if beside else ''
+    # The planner's room: each plan's body, at its poses beside the parked car (map frame;
+    # the sim's map is its world), against the parked car's.
+    rooms = [(t, min((box_gap(box_corners(x, y, yaw, body), parked) for x, y, yaw in plan
+                      if abs((x - px) * c + (y - py) * s) < body['length'] + 1.0),
+                     default=math.inf)) for t, plan in plans]
+    rooms = [(t, r) for t, r in rooms if math.isfinite(r)]
+    # How soon a plan went round it (clear by `clear`) once the lidar had it.
+    round_at = next((t for t, r in rooms if r >= clear and seen_time and t >= seen_time), None)
+    soon = (f', the first {round_at - seen_time:.1f} s after the lidar had it'
+            if round_at is not None else '')
+    room = (f'the plans beside it kept {", ".join(f"{r:.2f}" for _, r in rooms)} m '
+            f'clear of it{soon}' if rooms else 'no plan passed it')
+    stop_zone = any(a == CollisionMonitorState.STOP for a, _ in probe.monitor[seen_monitor:])
+    barrier = (f"; the follower's barriers asked a stop {follower['barrier_stop']} of "
+               f"{follower['tick']} ticks, {follower['solved']} unsolved"
+               if follower['tick'] else '')
     result('parked car', ok, f'{seen}; {named}; {how}; {closest:.2f} m clear at the '
-           f'closest{slowest}')
+           f'closest{slowest}; {room} ({len(plans)} plans); the stop zone fired: '
+           f'{stop_zone}{barrier}')
 
 
 def lowest_cap(probe, since):
