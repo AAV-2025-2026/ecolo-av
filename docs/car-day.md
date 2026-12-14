@@ -829,8 +829,8 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 |---|---|---|---|---|
 | 4 | Wheels and IMU agree | drive 10 m straight by the stick, then stop hard | no `odom DISAGREE` latch (`pixi run check car`) | `pixi run clear watchdog`; the wheel numbers (row 3) |
 | 5 | The last metres to a goal (planner, 6 Dec) | a goal 10 m ahead in a lane | the green path is one smooth curve, no S; the car ends in its lane | record it (`record.sh --lidar`) |
-| 6 | A cone in the lane (the costmap and MPPI; the MPC with its keep-out box is sim only: the car runs `mppi` alone) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
-| 7 | MPPI holds on a late costmap (5 Dec) | a goal 30 m away | it arrives; the log has no `107` abort | write down the costmap's age warnings |
+| 6 | A cone in the lane (the costmap and the planner; the MPC, the car's follower since 13 Dec, keeps out of a circle round each thing the lidar sees; MPPI read the costmap itself) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
+| 7 | MPPI holds on a late costmap (5 Dec; skip since 13 Dec: the car runs the MPC, which reads no costmap) | a goal 30 m away | it arrives; the log has no `107` abort | write down the costmap's age warnings |
 | 8 | GPS guard drops (0, 0) fixes | parked, cover the GPS antenna until it loses fix | `/sensors/gps/fix` stays out of the EKF (no jump to (0, 0) on the map) | stop: the geofence is the backstop |
 
 ### The Orin serves the browser views (watch only)
@@ -876,7 +876,7 @@ starts: the lane parts step back, and the log says so in one line.
 | 3 | The lane finder on the Orin | `ros2 topic hz /perception/lane/geometry` | about the camera's rate | `lane_pose:=false` |
 | 4 | The behaviour planner and the things | `ros2 topic hz /drivers/nav/behaviour/state` and `/world/things` | 5 Hz; `/world/things` publishes | `behaviour:=false things:=false` |
 | 5 | The kerbs | `ros2 topic hz /perception/voxels/steps` | it publishes | `kerbs:=false` |
-| 6 | The Orin's load | `top` for 1 min | write down mppi, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
+| 6 | The Orin's load | `top` for 1 min | write down mpc, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
 
 ### Walking pace, in the lot
 

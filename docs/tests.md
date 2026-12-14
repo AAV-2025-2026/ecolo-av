@@ -198,7 +198,7 @@ trials wait for 4.22. The simulator runs our stack by default since 14 Nov (`sta
 |---|---|---|
 | Where am I | the two EKFs, with the GPS | NDT needs a map of the lot first (4.21) |
 | Draws the route | the lattice (Hybrid-A* if forward only) | with reversing: every leg, 29 s quicker a tour |
-| Steers along it | MPPI | reads the costmap; the trackers don't |
+| Steers along it | the one MPC (MPPI until 13 Dec) | MPPI reads the costmap; the MPC doesn't: the planner plans round what the costmap holds, the MPC keeps out of circles round the things the lidar sees, and the stop zone stops it |
 | Sees obstacles | the flat lidar scan | the cubes are a trial |
 | Reverses? | yes, 0.5 m/s at most, where the lidar sees behind | the U-turn needs it (4.26); the sign is the command's until H5 |
 

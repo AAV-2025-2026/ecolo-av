@@ -1146,3 +1146,62 @@ fn told_the_steering_s_deadband_it_sways_less() {
     println!("every band and speed: told sway {told_all:.3}, not told {blind_all:.3}");
     assert!(told_all < blind_all, "sway over every band and speed");
 }
+
+// --- The sideways jerk's weight, 13 Dec -------------------------------------------------------
+
+/// A road's S: 10 m on, a sideways step of `shift` m over `over` m (a smooth cosine), 20 m
+/// on; a point every 0.05 m (the campus's turn and counter-turn, in small).
+fn s_bend(shift: f64, over: f64) -> Vec<(f64, f64, f64)> {
+    let length = 30.0 + over;
+    let pts: Vec<(f64, f64)> = (0..=((length / 0.05) as usize))
+        .map(|i| {
+            let x = i as f64 * 0.05;
+            let u = ((x - 10.0) / over).clamp(0.0, 1.0);
+            (x, shift * (1.0 - (PI * u).cos()) / 2.0)
+        })
+        .collect();
+    with_headings(&pts)
+}
+
+/// `config/mpc.yaml`'s sideways jerk weight since 13 Dec (the campus's sway in Ravensim).
+const TUNED_JERK: f64 = 0.1;
+
+/// The weight raised from the default 0.03 to the node's 0.1 (13 Dec): at the campus's
+/// 2.5 m/s it rides an S and a bend calmer, within 5 cm as near the path; at the lot's
+/// 1 m/s it changes little (it scales with v⁴). `-- --nocapture` prints the numbers.
+#[test]
+fn the_sideways_jerk_s_weight_calms_the_road_and_leaves_the_lot() {
+    assert_eq!(JERK, 0.03, "the default it is raised from");
+    let ride = |cruise: f64, poses: &[(f64, f64, f64)], jerk: f64| {
+        let run = follow(calm(cruise, SMOOTH, jerk), poses, (0.0, 0.0, 0.0), 1.0);
+        assert!(run.reached, "{cruise} m/s, jerk {jerk}");
+        run.check_limits(cruise);
+        run.ride()
+    };
+    let paths = [("s-bend", s_bend(1.5, 12.0)), ("clean bend", bend(0.0))];
+    for (name, poses) in &paths {
+        let (old, new) = (ride(2.5, poses, 0.03), ride(2.5, poses, TUNED_JERK));
+        println!(
+            "{name:10} 2.5 m/s: jerk 0.03 sway {:.3}, {:.3} m off; jerk {TUNED_JERK} sway {:.3}, {:.3} m off",
+            old.sway, old.worst, new.sway, new.worst
+        );
+        assert!(new.sway < old.sway, "{name}: {new:?} against {old:?}");
+        assert!(
+            new.worst < old.worst + 0.05,
+            "{name}: {new:?} against {old:?}"
+        );
+    }
+    // The lot: a 90° turn of 4 m at 1 m/s, and the U-turn's 3.6 m bends.
+    for (name, poses) in [("lot turn", arc(4.0)), ("u-turn", uturn())] {
+        let (old, new) = (ride(1.0, &poses, 0.03), ride(1.0, &poses, TUNED_JERK));
+        println!(
+            "{name:10} 1 m/s:   jerk 0.03 sway {:.3}, {:.3} m off; jerk {TUNED_JERK} sway {:.3}, {:.3} m off",
+            old.sway, old.worst, new.sway, new.worst
+        );
+        assert!(
+            (new.sway - old.sway).abs() <= 0.1 * old.sway + 1e-3,
+            "{name}"
+        );
+        assert!(new.worst < old.worst + 0.02, "{name}");
+    }
+}

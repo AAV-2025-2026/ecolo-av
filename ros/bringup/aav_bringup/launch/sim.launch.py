@@ -1240,13 +1240,14 @@ def our_nodes(nav, costmap, planner, tracker, navigator, smoother, behaviour, cu
         names += [name for name, on in (
             ('node_costmap', costmap == 'own'), ('node_planner', planner == 'own'),
             ('node_navigator', navigator == 'own'), ('node_mppi', tracker == 'mppi'),
+            ('node_mpc', tracker == 'mpc'),
             ('node_smoother', smoother == 'own'), ('node_behaviour', behaviour),
             ('node_voxels', cubes), ('node_things', things),
             ('status_costmap_local', costmap == 'own'),
             ('status_costmap_global', costmap == 'own'),
             ('status_planner', planner == 'own'),
             ('status_navigator', navigator == 'own'),
-            ('status_mppi', tracker == 'mppi')) if on]
+            ('status_mppi', tracker == 'mppi'), ('status_mpc', tracker == 'mpc')) if on]
     return names
 
 

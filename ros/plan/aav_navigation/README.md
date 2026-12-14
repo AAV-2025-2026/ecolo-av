@@ -60,7 +60,7 @@ slot (the digital twin, step 2), so it can also start alone.
 | `lattice_headings` | 16 | 16 headings (`config/lattice_ackermann.json`) or 32, a trial (`config/lattice_ackermann_32.json`) |
 | `planner_search` | `lattice` | `hybrid`, a challenger: our planner runs Nav2's Hybrid-A* ported instead of the State Lattice, on `nav2.yaml`'s `GridBased` block (Reeds-Shepp with `reversing:=true`, else Dubins; `docs/own-planner.md`) |
 | `plan_around` | true | false: the planner sees only the map, so the car stops (stop tests) |
-| `tracker` | `mppi` | the path follower: `mppi` (`aav_mppi`: Nav2's MPPI with the lag, the champion), or the one MPC, `mpc` (`aav_mpc`, a challenger; its reverse since 20 Nov, TODO 213). It serves `follow_path`. `aav_track`'s Python MPCs went on 3 Dec (`save/mpc-variants`) |
+| `tracker` | `mpc` | the path follower: the one MPC, `mpc` (`aav_mpc`, the champion since 13 Dec; its reverse since 20 Nov, TODO 213), or `mppi` (`aav_mppi`: Nav2's MPPI with the lag, a challenger). It serves `follow_path`. `aav_track`'s Python MPCs went on 3 Dec (`save/mpc-variants`) |
 | `navigator`, `costmap`, `smoother` | `own` | ours, the only option each since Nav2 went (`docs/own-navigator.md`, `docs/own-costmap.md`, `docs/own-smoother.md`) |
 | `replan_hz` | 1 | how often the navigator replans while it drives; 0: plan once |
 | `replan_from` | `path` | where a replan for the same goal starts: `path` (29 Nov; the default since 3 Dec, Ben, 2 Dec): on the old path 2 m ahead of the car, so the follower is pulled back to the line, not the line moved to the car (`aav_navigator`'s README, "Keep the line"); `car` (Nav2's trees), the fallback |

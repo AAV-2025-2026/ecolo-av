@@ -31,7 +31,7 @@ goal ─► navigator ─► planner ─► path follower ─► smoother ─►
 | **Goal** | where to go: a pose in the `map` frame | a click on the developer window's map, an action call, or GPS waypoints from `street_router` or the language tools |
 | **Navigator** | the boss: plan, follow, replan, recover | `aav_navigator` ([page](own-navigator.md)) |
 | **Planner** | finds a path from here to the goal | `aav_planner`: the State Lattice; Hybrid-A* with `planner_search:=hybrid` ([page](own-planner.md)) |
-| **Path follower** | steers along that path, 20 Hz | `aav_mppi`: MPPI that knows the actuators' lag ([page](mppi.md)); the one MPC, `tracker:=mpc`, is its challenger ([The league](league.md)) |
+| **Path follower** | steers along that path, 20 Hz | the one MPC (`aav_mpc`, the default since 13 Dec): it plans the steering and speed through the actuators' lag and keeps out of circles round things; `aav_mppi`, MPPI that knows the lag ([page](mppi.md)), is its challenger ([The league](league.md)) |
 | **Costmaps** | what is in the way | `aav_costmap` ([page](own-costmap.md)) |
 | **Smoother** | caps speed, acceleration and the steering's rate | `aav_smoother` ([page](own-smoother.md)) |
 | **Stop zone** | last-moment stop for radar or lidar points ahead | `aav_stop_zone`, a safety lock |

@@ -253,9 +253,11 @@ def given(node):
     return found
 
 
-def test_mppi_follows_unless_another_tracker_is_asked_for():
-    nodes = nav_nodes()
-    assert 'mppi' in nodes and 'track' not in nodes
+def test_the_mpc_follows_unless_another_tracker_is_asked_for():
+    # The MPC is the default since 13 Dec (docs/league-results-2026-12-13.md).
+    assert 'mpc' in nav_nodes() and 'mppi' not in nav_nodes()
+    nodes = nav_nodes(tracker='mppi')
+    assert 'mppi' in nodes and 'mpc' not in nodes and 'track' not in nodes
     assert given(nodes['mppi'])['costmap_topic'] == '/drivers/nav/costmap/local_raw'
     for nav2 in ('controller_server', 'planner_server', 'bt_navigator', 'behavior_server',
                  'waypoint_follower', 'collision_monitor', 'lifecycle_manager_navigation'):
@@ -371,7 +373,8 @@ def test_the_one_mpc_is_calm_and_fenced_from_its_own_yaml():
     with open(path) as f:
         own = yaml.safe_load(f)['mpc']['ros__parameters']
     assert own['mpc']['reference'] == 'smooth'
-    assert own['mpc']['lateral_jerk'] == 0.03
+    # The sideways jerk's weight, tuned 13 Dec (campus sway 0.106 to 0.093, its lane kept).
+    assert own['mpc']['lateral_jerk'] == 0.1
     assert 'topic' not in own['barriers']      # the launch's, with ghost:=true only
     assert own['barriers']['things_topic'] == '/world/things'
     # The tube, tuned 21 Nov (University Drive's sway 0.251 to 0.160), and the barriers'
@@ -481,9 +484,10 @@ def test_amcl_impl_is_ours_only():
 
 
 def test_the_sim_passes_the_trials_on_and_checks_them():
-    # Ours by default (stack:=ours): mppi, the champion too (stack:=best).
-    assert sent_to_navigation(SIM)['tracker'] == 'mppi'
-    assert sent_to_navigation(SIM, stack='best')['tracker'] == 'mppi'
+    # Ours by default (stack:=ours): the MPC, the champion too (stack:=best), 13 Dec.
+    assert sent_to_navigation(SIM)['tracker'] == 'mpc'
+    assert sent_to_navigation(SIM, stack='best')['tracker'] == 'mpc'
+    assert sent_to_navigation(SIM, tracker='mppi')['tracker'] == 'mppi'
     assert 'live_swap' not in sent_to_navigation(SIM)     # went with aav_track, 3 Dec
     # mpc reverses too since 20 Nov (TODO 213).
     assert sent_to_navigation(SIM, tracker='mpc')['tracker'] == 'mpc'

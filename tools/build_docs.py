@@ -205,6 +205,8 @@ PAGES = [
      'Every algorithm, one swap at a time, with comfort; the trajectory and its jerk limit'),
     ('league-results-2026-12-12.md', 'League scores, 12 Dec',
      'The GPS drift: the EKF with the NEO-M9N, NDT in or out'),
+    ('league-results-2026-12-13.md', 'League scores, 13 Dec',
+     "The MPC against MPPI on the car's stack: the MPC becomes the default follower"),
 ]
 BUILT = {name for name, _, _ in PAGES}
 # The pages kept at the root: their name here -> their file, from the root.

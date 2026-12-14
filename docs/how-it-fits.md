@@ -129,7 +129,7 @@ level of [the league](league.md), with challengers beside the champion
 | Plan, follow, replan, recover | `aav_navigator` | |
 | Where may I go | `aav_costmap` | |
 | The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid_rs`), the lane's centre (`path:=lane`) |
-| Steer along it | `aav_mppi` | the one MPC, `mpc` (`tracker:=`) |
+| Steer along it | `aav_mpc`, the one MPC (since 13 Dec) | MPPI, `mppi` (`tracker:=`) |
 | Smooth the command | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |
 

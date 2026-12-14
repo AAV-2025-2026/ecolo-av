@@ -121,7 +121,7 @@ look_ahead ──▶ /ego/plan_ahead (base_link)  the plan, moved with TF, cut a
 
 All four are in base_link, so the screens need no TF. The stop-point check in `sim-check`
 reads the same `/ego/stop_point`. The faint line is `/drivers/nav/local_plan` while a
-follower sends one (`mppi`, the default), else the planner's `/plan`.
+follower sends one (`mppi`), else the planner's `/plan` (the MPC, the default since 13 Dec, sends none).
 
 The GPS fix moved into the top strip (GPS: 3D FIX, RTK FIXED, NO GPS, SILENT) to make room.
 Its lat, lon and accuracy are on the hardware panel and the map window.

@@ -64,7 +64,9 @@ const SEARCH: f64 = 10.0;
 const STOP_JERK: f64 = 2.0;
 const NO_REACH: f64 = 1.0e-3;
 /// The sideways jerk's weight by default (2 Dec, the league's `mpc_calm`: 0.001 to 0.1
-/// tried on the pretend car).
+/// tried on the pretend car). The node's `config/mpc.yaml` sets 0.1 since 13 Dec
+/// (Ravensim, the car's stack: the campus's sway 0.106 to 0.093, its lane kept); this
+/// default stays, as the pretend car's bounds on the path at 2-3 m/s are set for it.
 pub const LATERAL_JERK: f64 = 0.03;
 /// Times the QP's iterations with barriers on.
 const FENCED_ITER: usize = 4;

@@ -156,6 +156,7 @@ sensor_watchdog:
     node_planner: {topic: /planner, kind: node, max_age: 3.0, stop: false}
     node_navigator: {topic: /navigator, kind: node, max_age: 3.0, stop: false}
     node_mppi: {topic: /mppi, kind: node, max_age: 3.0, stop: false}
+    node_mpc: {topic: /mpc, kind: node, max_age: 3.0, stop: false}
     node_smoother: {topic: /velocity_smoother, kind: node, max_age: 3.0, stop: false}
     node_behaviour: {topic: /behaviour, kind: node, max_age: 3.0, stop: false}
     node_voxels: {topic: /voxels, kind: node, max_age: 3.0, stop: false}
@@ -197,6 +198,14 @@ sensor_watchdog:
       max_age: 2.0
       stop: false
     status_mppi:            # 20 Hz while it follows a path; WARN: a tick ran late
+      topic: /drivers/nav/track/status
+      kind: status
+      status_name: track
+      min_level: 1
+      quiet_ok: true
+      max_age: 1.0
+      stop: false
+    status_mpc:             # the MPC's: the same topic and words (13 Dec, the default)
       topic: /drivers/nav/track/status
       kind: status
       status_name: track

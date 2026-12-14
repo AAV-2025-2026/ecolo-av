@@ -145,12 +145,12 @@ def test_typed_beats_car_file_beats_setup_beats_stack():
     league = stacks.load()
     fallback = SIM_FALLBACK
     best = stacks.resolve(league, 'best', {}, fallback)
-    assert best['tracker'] == 'mppi'
-    filed = stacks.resolve(league, 'best', {}, fallback, car={'tracker': 'mpc'})
-    assert filed['tracker'] == 'mpc'
-    typed = stacks.resolve(league, 'best', {'tracker': 'mppi'}, fallback,
-                           car={'tracker': 'mpc'})
-    assert typed['tracker'] == 'mppi'
+    assert best['tracker'] == 'mpc'     # the champion since 13 Dec
+    filed = stacks.resolve(league, 'best', {}, fallback, car={'tracker': 'mppi'})
+    assert filed['tracker'] == 'mppi'
+    typed = stacks.resolve(league, 'best', {'tracker': 'mpc'}, fallback,
+                           car={'tracker': 'mppi'})
+    assert typed['tracker'] == 'mpc'
     # A level typed by hand is typed: it beats the car file for every switch it sets.
     level = stacks.resolve(league, 'best', {}, fallback, levels={'steer': 'mppi'},
                            car={'tracker': 'mpc'})
@@ -164,7 +164,7 @@ def test_a_switch_a_launch_doesnt_leave_to_the_file_is_refused():
 
 
 def test_the_log_line_names_each_part():
-    assert car_file.describe(VIRTUAL) == ("car 'mppi-1' (virtual): follower mppi, "
+    assert car_file.describe(VIRTUAL) == ("car 'mppi-1' (virtual): follower mpc, "
                                           'gps real, imu sim, localization auto')
 
 

@@ -4,8 +4,8 @@ Ben, 7 Nov (0.3): **"have the algorithms know about lag"**.
 
 MPPI tries 2000 futures through a model of the car and steers by a blend of the best.
 Nav2's MPPI plans as if the car obeys at once; ours, `aav_mppi` in Rust, has the
-steering's and pedals' lag in its model. It is **the default path follower**, in Ravensim
-and on the car; the one MPC (`tracker:=mpc`) is its challenger ([The league](league.md)).
+steering's and pedals' lag in its model. It was **the default path follower** until 13 Dec;
+since then the one MPC (`tracker:=mpc`) is, and MPPI its challenger ([13 Dec](league-results-2026-12-13.md)).
 
 History: a trial beside Nav2's MPPI from 7 Nov, the sim's follower 14 Nov, the only MPPI
 since Nav2 went on 17 Nov ([as it was](history/nav2-as-it-was.md)). The first scores against
@@ -13,7 +13,7 @@ Nav2's MPPI (Gazebo 7 Nov, Ravensim 8 Nov) are in [the log](history/mppi-lag-log
 and [trials' log](history/trials-log.md#results-our-simulator-8-nov-the-lot-tour-3-runs-each).
 
 > **The short version**
-> - **Switch:** `tracker:=mppi`, the default. Package `aav_mppi`.
+> - **Switch:** `tracker:=mppi` (a challenger since 13 Dec). Package `aav_mppi`.
 > - **Reverses** (14 Nov) as Nav2's MPPI does, with `reversing:=true`: it stops at each
 >   cusp, then backs up ([below](#reversing)). The lot's turn back stalled at a cusp
 >   until the control cost was fixed (14 Nov, [Cusps](#cusps)).

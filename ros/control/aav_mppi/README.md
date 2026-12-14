@@ -1,7 +1,7 @@
 # aav_mppi
 
 Nav2's MPPI path follower, ported to Rust, with the **actuators' lag in its model**.
-The default follower since 14 Nov (`stack:=ours`); the only MPPI since Nav2 went on 17 Nov (`docs/trials.md`, `docs/mppi.md`). A planner still plans
+The default follower from 14 Nov to 13 Dec (`stack:=ours`), a challenger since (the one MPC won, `docs/league-results-2026-12-13.md`); the only MPPI since Nav2 went on 17 Nov (`docs/trials.md`, `docs/mppi.md`). A planner still plans
 the path; this node follows it.
 
 ```

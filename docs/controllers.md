@@ -320,7 +320,7 @@ the path, the costmap and the goal; blend the best.
 | Status | **in use** since 22 Oct (Nav2's until 14 Nov; ours, `mppi`, since). Stays |
 
 Its tuning and the Gazebo runs: [Path followers](history/path-followers.md). Our Rust port with
-the actuators' lag in its model (`tracker:=mppi`, the default):
+the actuators' lag in its model (`tracker:=mppi`, the default until 13 Dec, when the one MPC took over):
 [MPPI that knows the lag](mppi.md).
 
 ## 4. The steering motor: the Jrk G2's position PID

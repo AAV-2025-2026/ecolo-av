@@ -73,7 +73,7 @@
 //!
 //! Calm       always on (config/mpc.yaml): mpc.reference smooth, the path
 //!             smoothed over +-mpc.smooth_window m (2.0) before the MPC follows it, so
-//!             a lattice's small steps don't steer; mpc.lateral_jerk (0.03), a cost on
+//!             a lattice's small steps don't steer; mpc.lateral_jerk (0.1; 0.03 unset), a cost on
 //!             the sideways jerk along the plan.
 //!
 //! Barriers   always on: each thing heard is a keep-out circle (its width, the car's

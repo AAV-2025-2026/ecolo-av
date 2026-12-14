@@ -4,7 +4,8 @@
 lag-aware MPC in Rust, with every MPC variant's best parts always on. It plans the steering
 and the set speed through the car's own lags, follows a smoothed line, costs the sideways
 jerk, takes the trajectory's speed, keeps off things by barriers, and knows the steering's
-deadband. A challenger to `mppi` (`tracker:=mpc`); the name stays `mpc`
+deadband. **The default follower since 13 Dec** (`tracker:=mpc`; `mppi` its challenger,
+[the scores](../../../docs/league-results-2026-12-13.md)); the name stays `mpc`
 for now (a rename to `mpc` can follow).
 
 ```
@@ -136,7 +137,7 @@ always on since 3 Dec (the league's `mpc_calm`: University's sway 0.123 to 0.050
 | Part | What | Setting (`config/mpc.yaml`) |
 |---|---|---|
 | The smoothed line (`smooth.rs`, `Reference`) | each point of the path the mean of its neighbours within ±2 m (a point every 0.1 m, triangle weights; the window shrinks near the ends, so they stay put). A straight line stays straight; a bend of radius R moves in about window² / (12 R) | `mpc.reference: smooth`, `mpc.smooth_window: 2.0` m (`raw`: the path as it comes) |
-| The sideways jerk (`tracker.rs`, `lateral_jerk`) | a cost on (v² / L · the wheels' change a tick / dt)² along the plan | `mpc.lateral_jerk: 0.03` (0 = off) |
+| The sideways jerk (`tracker.rs`, `lateral_jerk`) | a cost on (v² / L · the wheels' change a tick / dt)² along the plan | `mpc.lateral_jerk: 0.1` since 13 Dec (0.03 before, and the crate's default; 0 = off) |
 
 On the pretend car (`closed_loop.rs`, `a_smoothed_line_and_the_jerk_cost_ride_calmer`;
 `-- --nocapture` prints it, `CALM_SWEEP=1` the other windows and weights). Sway (m/s²,
@@ -159,7 +160,22 @@ the league's definition) · left-right changes /100 m · worst off the **raw** p
 |---|---|---|---|
 | raw | 14/14 | 0.046 | 0.123 |
 | smooth (`mpc_smooth`) | 14/14 | 0.040 | 0.093 |
-| smooth + jerk 0.03 (`mpc_calm`, now the one MPC) | 14/14 | 0.038 | 0.050 |
+| smooth + jerk 0.03 (`mpc_calm`, the one MPC until 13 Dec) | 14/14 | 0.038 | 0.050 |
+
+The jerk's weight, 13 Dec: the car's stack (`stack:=car`), lot, University and the campus
+([scores](../../../docs/league-results-2026-12-13.md)). Sway (m/s²); in the lane: the
+campus's two road legs.
+
+| `lateral_jerk` | Runs | Legs | Lot | Univ. | Campus | In the lane (campus) |
+|---|---|---|---|---|---|---|
+| 0.03 | 3 | 30/30 | 0.022 | 0.046 | 0.106 | 19-97 % |
+| **0.1** (now) | 3 | 30/30 | 0.021 | 0.038 | 0.093 | 83-100 % |
+| 0.3 | 2 | 20/20 | 0.017 | 0.033 | 0.086 | 56-100 % (once 3 % past the kerb) |
+
+On the pretend car (`closed_loop.rs`, `the_sideways_jerk_s_weight_calms_the_road_and_leaves_the_lot`):
+0.1 against 0.03 at 2.5 m/s, an S 0.046 against 0.049 and an 8 m bend 0.093 against 0.102,
+within 1.3 cm as near the path; at 1 m/s the same. The crate's default stays 0.03: its
+bounds on the path at 2-3 m/s (`a_curve_stays_close`, the U-turn) are set for it.
 
 ### The corridor (Ben, 26 Nov; a challenger, off by default)
 

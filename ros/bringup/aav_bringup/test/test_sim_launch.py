@@ -136,12 +136,12 @@ def stack_of(**args):
             'mppi_steer_gamma': nav['mppi_steer_gamma']}
 
 
-OURS = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mppi', 'costmap': 'own',
+OURS = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mpc', 'costmap': 'own',
         'navigator': 'own', 'smoother': 'own', 'behaviour': 'true', 'road_ahead': 'true',
         'ndt_ekf': 'false',
         'planner_search': 'lattice', 'plan_smoothing': 'strong', 'map_correction': 'slow',
         'mppi_steer_gamma': ''}
-BEST = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mppi', 'costmap': 'own',
+BEST = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mpc', 'costmap': 'own',
         'navigator': 'own', 'smoother': 'own', 'behaviour': 'false', 'road_ahead': 'false',
         'ndt_ekf': 'false',
         'planner_search': 'lattice', 'plan_smoothing': 'nav2', 'map_correction': 'slow',
@@ -163,9 +163,9 @@ def test_stack_best_is_every_levels_champion():
 
 
 def test_a_switch_given_by_hand_wins_over_the_stack():
-    # One piece a challenger, the rest ours: tracker:=mpc is told apart from "not
+    # One piece a challenger, the rest ours: tracker:=mppi is told apart from "not
     # given".
-    assert stack_of(tracker='mpc') == dict(OURS, tracker='mpc')
+    assert stack_of(tracker='mppi') == dict(OURS, tracker='mppi')
     assert stack_of(behaviour='false') == dict(OURS, behaviour='false', road_ahead='false')
     # And one piece ours' on the champions' stack.
     assert stack_of(stack='best', behaviour='true') == dict(BEST, behaviour='true',
@@ -326,7 +326,8 @@ def test_the_launch_files_defaults_start_what_they_always_have():
     # The sensors, then our own nodes the stack starts (warn only: TODO 180).
     sensors = [i for i in inputs if not i.startswith(('node_', 'status_'))]
     assert sensors == 'odom,imu,gps,local,global,steering,speed'.split(',')
-    assert {'node_ego', 'node_planner', 'node_mppi'} <= set(inputs)
+    assert {'node_ego', 'node_planner', 'node_mpc', 'status_mpc'} <= set(inputs)
+    assert not {'node_mppi', 'status_mppi'} & set(inputs)
     assert nav['map'].endswith(os.path.join('maps', 'empty.yaml'))
     # No RViz (removed 28 Nov): the nav screen is ours (pixi run nav-view, docs/hud.md).
     assert names(actions) == {'goal_leash', 'imu_filter_madgwick', 'run_info'}
@@ -350,9 +351,9 @@ def test_run_info_says_which_algorithms_the_run_uses():
     # The cockpit's Algorithms table (aav_run_info): the launch's own choices, resolved.
     info = parameters(node(started(SIM), 'run_info'))
     assert (info['profile'], info['planner'], info['controller'], info['tracker']) == (
-        'sim world:=empty', 'own', 'mppi', 'mppi')
+        'sim world:=empty', 'own', 'mppi', 'mpc')
     info = parameters(node(started(SIM, stack='best'), 'run_info'))
-    assert (info['planner'], info['controller'], info['tracker']) == ('own', 'mppi', 'mppi')
+    assert (info['planner'], info['controller'], info['tracker']) == ('own', 'mppi', 'mpc')
     assert not any(info[k] for k in ('voxels', 'ndt', 'amcl', 'lidar'))
     info = parameters(node(started(SIM, world='road', voxels='true', tracker='mpc'),
                            'run_info'))
@@ -384,7 +385,8 @@ def test_the_road_world_adds_the_radar_to_navigation_and_its_clusters():
     # Nothing reads it on the champions' stack (best), so the watchdog leaves it alone.
     stock = included(started(SIM, world='road', stack='best'))['watchdog.launch.py']
     assert 'camera' not in stock['inputs'].split(',')
-    assert {'node_ego', 'node_planner', 'node_mppi'} <= set(inputs)
+    assert {'node_ego', 'node_planner', 'node_mpc', 'status_mpc'} <= set(inputs)
+    assert not {'node_mppi', 'status_mppi'} & set(inputs)
 
 
 def test_without_the_lidar_group_the_radar_clusters_start_alone():
@@ -1021,6 +1023,7 @@ def test_the_watchdog_watches_only_our_nodes_that_run():
                           navigator='own', smoother='own', behaviour=False, cubes=False,
                           things=False)
     assert 'node_planner' not in trial and 'node_mppi' not in trial
+    assert {'node_mpc', 'status_mpc'} <= set(trial) and 'node_mpc' not in ours
     # TODO 171 (Ben, 18 Nov: warn only): their status topics too, status_* inputs.
     assert {'status_costmap_local', 'status_costmap_global', 'status_planner',
             'status_navigator', 'status_mppi'} <= set(ours)
@@ -1033,7 +1036,7 @@ def test_the_watchdog_watches_only_our_nodes_that_run():
                           'sensor_watchdog.yaml')
     with open(config) as f:
         rules = yaml.safe_load(f)['sensor_watchdog']['ros__parameters']
-    for name in ours:
+    for name in ours + trial:
         kind = 'status' if name.startswith('status_') else 'node'
         assert rules[name]['kind'] == kind and rules[name]['stop'] is False, name
 

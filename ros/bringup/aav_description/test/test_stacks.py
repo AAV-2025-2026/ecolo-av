@@ -76,7 +76,7 @@ def test_ours_is_the_default_stack():
     out = stacks.resolve(LEAGUE, stacks.DEFAULT, NOT_GIVEN, DEFAULTS)
     assert out == dict(DEFAULTS, **stacks.switches(LEAGUE, 'ours'))
     assert (out['costmap'], out['navigator'], out['planner'], out['tracker']) == (
-        'own', 'own', 'own', 'mppi')
+        'own', 'own', 'own', 'mpc')
 
 
 def test_no_level_has_a_nav2_option_left():
@@ -90,13 +90,13 @@ def test_no_level_has_a_nav2_option_left():
             assert option.get('planner', 'own') == 'own', name
     best = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS)
     assert (best['costmap'], best['navigator'], best['planner'], best['tracker'],
-            best['smoother']) == ('own', 'own', 'own', 'mppi', 'own')
+            best['smoother']) == ('own', 'own', 'own', 'mpc', 'own')
 
 
 def test_ours_sets_every_level_we_built():
     s = stacks.switches(LEAGUE, 'ours')
     assert (s['costmap'], s['navigator'], s['planner'], s['tracker']) == (
-        'own', 'own', 'own', 'mppi')
+        'own', 'own', 'own', 'mpc')
     assert s['behaviour'] == 'true'
     # The things too: the behaviour planner's hold for anything moving needs them.
     assert s['things'] == 'true'
@@ -197,7 +197,7 @@ def test_a_level_switch_picks_its_option_over_the_stacks():
     out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'path': 'hybrid_rs'})
     assert (out['planner'], out['planner_search']) == ('own', 'hybrid')
     assert out['plan_smoothing'] == 'nav2'
-    assert out['tracker'] == 'mppi'  # the other levels stay the stack's
+    assert out['tracker'] == 'mpc'  # the other levels stay the stack's
     out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'steer': 'mppi'})
     assert (out['controller'], out['tracker']) == ('mppi', 'mppi')
     assert (out['map_correction'], out['mppi_steer_gamma']) == ('newest', '')

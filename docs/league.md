@@ -21,8 +21,9 @@ nodes or plugins that we can test and then replace the main ones if they work").
 > - **The one MPC** (`tracker:=mpc`): calm, the barriers, the trajectory's speed and
 >   the steering's deadband always on. The Python MPCs and the `mpc_smooth`, `mpc_calm`
 >   and `safe_mpc` variants went (tag `save/mpc-variants`).
-> - **`mppi` stays the default follower** until tonight's league (MPPI against the one
->   MPC) decides.
+> - **The one MPC is the default follower since 13 Dec** (`tracker:=mpc`; `mppi` a
+>   challenger): calmer than MPPI on the lot and University Drive, within the noise on the
+>   campus, every leg ([13 Dec](league-results-2026-12-13.md)).
 > - Nav2 and Gazebo are gone (17 and 16 Nov). Every challenger runs in Ravensim, inside our
 >   own stack.
 
@@ -37,7 +38,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
   │ path       │ lattice_rs│ hybrid_rs, lane, lane_jerk   │
-  │ steer      │ mppi      │ mpc                          │
+  │ steer      │ mpc       │ mppi                         │
   │ smoother   │ ours      │                              │
   │ lanes      │ off       │ ramp, camera, both           │
   │ behaviour  │ off       │ on (road ahead and things)   │
@@ -60,7 +61,7 @@ minuses of each):
 | Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 by hand (`lane_graph:=lanelet2`; its league option went 13 Dec) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
 | Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid_rs` (calmest), `lane_jerk`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
-| Follower | `mppi` | `mppi` | **the one MPC** (`mpc`) | every leg on every tour, about half the MPC's sway; the MPC is about 6x cheaper on CPU |
+| Follower | **the one MPC** (`mpc`, since 13 Dec, untested on the car) | `mpc` | `mppi` | the car's stack, 3 runs: sway 0.021 lot / 0.038 University / 0.093 campus against MPPI's 0.038 / 0.069 / 0.090, 30 of 30 legs; half the CPU; it keeps out of circles round things ([13 Dec](league-results-2026-12-13.md)) |
 | Smoother | ours | ours | none | the only one |
 | Costmap | `ours_all_chunks` (the whole map while it has no chunks) | none | the car's map is empty, so chunks save nothing there yet |
 | Behaviour | `on` (13 Dec, untested) | `on` (the road ahead and things) | none | not yet tested on the car |
@@ -113,7 +114,8 @@ recording in its `score:`.
 
 | When | What | Page |
 |---|---|---|
-| **12 Dec** | the GPS drift: how the EKF copes with the NEO-M9N, NDT in or out | [league results, 12 Dec](league-results-2026-12-12.md) |
+| **13 Dec** | the MPC against MPPI on the car's stack: the MPC becomes the default follower | [league results, 13 Dec](league-results-2026-12-13.md) |
+| 12 Dec | the GPS drift: how the EKF copes with the NEO-M9N, NDT in or out | [league results, 12 Dec](league-results-2026-12-12.md) |
 | **2 Dec** | every algorithm, with comfort (the current results) | [league results, 2 Dec](league-results-2026-12-02.md) |
 | 29 Nov | the followers; straight lines | [29 Nov](history/league-results-2026-11-29.md) |
 | 20 Nov | stage 2: challengers, planners, lanes, MPC against MPPI | [20 Nov](history/league-results-2026-11-20.md) |
@@ -126,7 +128,7 @@ recording in its `score:`.
 
 | `stack:=` | What it runs |
 |---|---|
-| `ours` (the default) | every level we built: the costmap from chunks (`ours_all_chunks`, [why](own-costmap.md#from-map-chunks-on-every-core-16-nov-todo-175-195)), the lane planner (`lane`, [why](own-planner.md#the-swap-16-nov-3-clean-runs-each)), `mppi` (with `map_correction:=slow`, and since 13 Dec its own `steer_gamma` 0.05 and 1000 samples, once the `mppi_lag_1k` option's), the lane finder in the EKF (`ekf_lane`), the road ahead (`behaviour:=true`) and the kerbs (`kerbs:=true`, [why](kerbs.md#in-the-simulator)) |
+| `ours` (the default) | every level we built: the costmap from chunks (`ours_all_chunks`, [why](own-costmap.md#from-map-chunks-on-every-core-16-nov-todo-175-195)), the lane planner (`lane`, [why](own-planner.md#the-swap-16-nov-3-clean-runs-each)), the one MPC (`mpc`, since 13 Dec, [why](league-results-2026-12-13.md); `mppi` before it), the lane finder in the EKF (`ekf_lane`), the road ahead (`behaviour:=true`) and the kerbs (`kerbs:=true`, [why](kerbs.md#in-the-simulator)) |
 | `best` | every level's champion |
 | `car` | the champions approved for the car (`car.launch.py` runs these today) |
 | (empty) | no stack: each switch as you give it, else the champion's |
@@ -135,17 +137,17 @@ A switch you give by hand **always wins**:
 
 ```sh
 pixi run virtualcar world:=campus                       # all ours
-pixi run virtualcar world:=campus tracker:=mpc   # all ours, but the MPC follows
+pixi run virtualcar world:=campus tracker:=mppi  # all ours, but MPPI follows
 pixi run virtualcar stack:=best behaviour:=true         # the champions, with the road ahead
 ```
 
 The launch prints what it picked, such as
-`stack:=ours - pose ekf_lane, costmap ours_all_chunks, navigator ours, path lane, steer mppi, ...`.
+`stack:=ours - pose ekf_lane, costmap ours_all_chunks, navigator ours, path lane, steer mpc, ...`.
 
 !!! note "How a hand-set switch is seen"
     The switches a stack sets are empty by default in `sim.launch.py`, meaning "the
     stack's choice". Any value you give is yours, even one that matches the champion:
-    `tracker:=mpc` wins over `stack:=ours`' `mppi`.
+    `tracker:=mppi` wins over `stack:=ours`' `mpc`.
 
 ## One switch per level (15 Nov)
 
@@ -155,12 +157,12 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `ekf_lane`, `gps_ekf` (`ekf` and `ekf_lane` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `lane_pose` |
 | `path:=` | `lattice_rs`, `hybrid_rs`, `lane`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
-| `steer:=` | `mppi`, `mpc` (the one MPC) | `controller`, `tracker` |
+| `steer:=` | `mpc` (the one MPC, the champion), `mppi` | `controller`, `tracker` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 
 ```sh
 pixi run virtualcar world:=campus path:=hybrid_rs       # all ours, but our Hybrid-A*
-pixi run virtualcar stack:=ours steer:=mpc          # all ours, but the one MPC
+pixi run virtualcar stack:=ours steer:=mppi         # all ours, but MPPI
 ```
 
 | Who wins | Over |
@@ -215,4 +217,4 @@ Ben, 13 Dec: "strip that never won". Each went on the
 Not yet: `stack:=` on `car.launch.py`, and `pixi run measure league` (re-score every
 challenger and propose a swap).
 
-Latest scores: [3 Dec, the full stack](league-results-2026-12-03.md).
+Latest scores: [13 Dec, the MPC against MPPI](league-results-2026-12-13.md).

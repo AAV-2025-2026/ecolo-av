@@ -165,8 +165,17 @@ is 0.05 m/s (`min_speed_for_steering`): on the car, a command under it holds the
 
 Live, the node in shadow on a pretend road (20 Nov, `ROS_DOMAIN_ID` of its own): plenty
 of room passed unchanged; 2 m/s near the end became 0 (`max_speed speed_barrier`); a hard
-left at the left line became straight ahead (`lyapunov lane_left`). **Not yet run in
-Ravensim or on the car.**
+left at the left line became straight ahead (`lyapunov lane_left`).
+
+In Ravensim, in shadow beside the MPC (13 Dec, `safety_filter:=shadow`, the car's stack,
+the lot, University Drive and the campus, one run each; [the scores](../../../docs/league-results-2026-12-13.md#the-safety-filter-in-shadow)):
+
+| Commands judged | Would have trimmed | Rules | Closest `h_speed` | Lane rules |
+|---|---|---|---|---|
+| 13,263 (nav) | 2 % | `speed_barrier` 188, `no_road` 36, `steering` 1 | -0.045 m | never acted: the road ahead had no lane edges (no `lane_map:=` for the behaviour planner) |
+
+Its stops table means little in shadow: the filter didn't drive, so the car never took
+the stops it called. **Not yet run on the car.**
 
 ### Logging real drives
 

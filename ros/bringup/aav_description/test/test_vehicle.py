@@ -585,9 +585,10 @@ def test_the_wheels_sit_on_one_track_and_the_free_radius():
 EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
-def test_trackers_sit_beside_the_controllers_and_mppi_is_the_default():
-    # Nav2's controller_server (tracker:=none) went on 17 Nov: mppi is the default.
-    assert vehicle.DEFAULT_TRACKER == 'mppi' and 'none' not in vehicle.TRACKERS
+def test_trackers_sit_beside_the_controllers_and_the_mpc_is_the_default():
+    # Nav2's controller_server (tracker:=none) went on 17 Nov; the MPC is the default
+    # since 13 Dec (docs/league-results-2026-12-13.md), mppi a challenger.
+    assert vehicle.DEFAULT_TRACKER == 'mpc' and 'none' not in vehicle.TRACKERS
     # Only mppi is in both (13 Dec): the tracker mppi reads the MPPI block controller:=mppi
     # tunes; nav2_tuned would take any other tracker's name for a block layout.
     assert set(vehicle.TRACKERS) & set(vehicle.TUNED_CONTROLLERS) == {'mppi'}

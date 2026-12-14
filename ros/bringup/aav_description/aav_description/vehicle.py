@@ -534,16 +534,17 @@ DEFAULT_CONTROLLER = 'mppi'
 TUNED_CONTROLLERS = ('rpp', 'mppi')
 
 
-# The path followers (tracker:=, docs/trials.md): each serves follow_path. mppi, the
-# default since Nav2 went (17 Nov), is aav_mppi's node (Rust): Nav2's MPPI ported, on a
-# car model with the actuators' lag (docs/mppi.md). mpc is aav_mpc's node
-# (Rust): the one MPC (3 Dec, docs/designs/2026-12-03_one-mpc.md), a challenger. 'none'
+# The path followers (tracker:=, docs/trials.md): each serves follow_path. mpc, the
+# default since 13 Dec (docs/league-results-2026-12-13.md), is aav_mpc's node (Rust): the
+# one MPC (3 Dec, docs/designs/2026-12-03_one-mpc.md). mppi, the default from Nav2's going
+# (17 Nov) to 13 Dec and now a challenger, is aav_mppi's node (Rust): Nav2's MPPI ported,
+# on a car model with the actuators' lag (docs/mppi.md). 'none'
 # (Nav2's controller_server) went with Nav2; pure_pursuit, stanley and lqr on 26 Nov (Ben:
 # "aren't used really at all"; git tag save/trackers-stanley-lqr-pp-2026-11-26); the
 # Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants);
 # the data-driven MPC (aav_mpc_data) on 13 Dec (Ben; git tag save/mpc-data).
 TRACKERS = ('mppi', 'mpc')
-DEFAULT_TRACKER = 'mppi'
+DEFAULT_TRACKER = 'mpc'
 # The trackers that drive forwards only: refused with reversing:=true. None since 20 Nov:
 # mppi reverses as Nav2's MPPI does (Ben, 14 Nov: "The car can reverse"); mpc
 # since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc's gears.rs).

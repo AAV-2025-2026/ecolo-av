@@ -11,7 +11,7 @@ colour: '#3cb44b'
 kind: virtual
 slots:
   follower:
-    part: mppi                 # the default (stacks.yaml's steer level)
+    part: mpc                  # the default (stacks.yaml's steer level)
     allowed: [mppi, mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py

@@ -396,7 +396,7 @@ nothing ([mppi.md](mppi.md#why-the-noise-is-correlated)).
 
 ### On our car
 
-`ros/control/aav_mppi/` (`tracker:=mppi`), the default follower: 3.4 ms a tick on
+`ros/control/aav_mppi/` (`tracker:=mppi`), the default follower until 13 Dec (the one MPC since): 3.4 ms a tick on
 a Mac; about 10 ms on the Orin.
 
 ### Better

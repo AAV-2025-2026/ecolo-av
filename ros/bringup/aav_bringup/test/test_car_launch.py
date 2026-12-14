@@ -800,7 +800,7 @@ def test_the_car_day_stack_is_the_defaults():
     assert nav['reversing'] == 'true'
     assert nav['voxels'] == 'false'
     assert nav.get('controller', 'mppi') == 'mppi'
-    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mppi'
+    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mpc'   # the MPC since 13 Dec
     assert (nav['navigator'], nav['costmap'], nav['smoother']) == ('own', 'own', 'own')
     assert nav.get('amcl', 'false') == 'false'
     loc = included(started(CAR, machine='orin'))['localization.launch.py']
@@ -1301,7 +1301,7 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path,
 OURS_ON_THE_ROAD = {'behaviour': 'true', 'things': 'true', 'kerbs': 'true',
                     'plan_smoothing': 'strong', 'local_chunks': 'true',
                     'map_correction': 'slow', 'mppi_steer_gamma': '',
-                    'mppi_batch': '', 'tracker': 'mppi', 'planner': 'own'}
+                    'mppi_batch': '', 'tracker': 'mpc', 'planner': 'own'}
 
 
 def test_the_cars_defaults_are_ours_picks():
@@ -1387,5 +1387,5 @@ def test_the_things_wait_for_a_lidar_where_navigation_runs():
 
 
 def test_the_car_runs_only_its_one_way_of_each_level():
-    with pytest.raises(ValueError, match='tracker:=mpc'):
-        started(CAR, machine='all', tracker='mpc')
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(CAR, machine='all', tracker='mppi')

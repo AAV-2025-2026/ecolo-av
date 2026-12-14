@@ -77,10 +77,10 @@ levels:
     score: ''
   steer:
     what: follow the path and avoid (the path follower)
-    champion: mppi
+    champion: mpc
     options:
-      # Nav2's MPPI ported, its model with the actuators' lag: the champion since Nav2's
-      # controller_server (MPPI, Regulated Pure Pursuit) went. It follows in odom with the
+      # Nav2's MPPI ported, its model with the actuators' lag: the champion from Nav2's
+      # going (17 Nov) to 13 Dec, a challenger since (the MPC won, below). It follows in odom with the
       # map's corrections taken slowly (map_correction's fallback, slow, TODO 186); its own
       # settings (nav2.yaml's MPPI block) hold ours' picks since 13 Dec: the steering's control cost 0.05 (TODO 168) and 1000
       # samples a tick, not 2000 (TODO 152), half the work a tick for the Orin. Ours' pick
@@ -90,9 +90,13 @@ levels:
       # and 0.60 vs 0.68 m), its tick 1.8 ms against 3.5 on Ben's Mac.
       mppi: {controller: mppi, tracker: mppi}
       # The one MPC (aav_mpc, 3 Dec): calm, the barriers, the steering's deadband. The
-      # Python mpc_lag went with it (git tag save/mpc-variants).
+      # Python mpc_lag went with it (git tag save/mpc-variants). The champion and ours'
+      # pick since 13 Dec (Ben's rule: its sway on the lot within 10 % of MPPI's and every
+      # leg): the car's stack, 3 runs each, sway 0.021 lot / 0.038 University / 0.093
+      # campus against MPPI's 0.038 / 0.069 / 0.090, 30 of 30 legs
+      # (docs/league-results-2026-12-13.md). MPPI stays a challenger.
       mpc: {controller: mppi, tracker: mpc}
-    score: ''
+    score: '2026-12-13: ~/aav-tests/2026-12-13-mpc/ (baseline, confirm_jerk0.1)'
   smoother:
     what: the velocity smoother after the follower (aav_smoother, which knows it drives a car)
     champion: ours
@@ -147,7 +151,7 @@ stacks:
     costmap: ours_all_chunks
     navigator: ours
     path: lane
-    steer: mppi
+    steer: mpc
     smoother: ours
     behaviour: 'on'
     kerbs: 'on'

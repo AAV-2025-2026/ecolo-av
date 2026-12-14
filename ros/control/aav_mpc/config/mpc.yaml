@@ -27,7 +27,10 @@ mpc:
       # Calm (the league's mpc_calm, 2 Dec: University's sway 0.123 to 0.050).
       reference: smooth       # the path smoothed before it is followed (raw: as it comes)
       smooth_window: 2.0      # m either side
-      lateral_jerk: 0.03      # on the sideways jerk along the plan (0: off)
+      lateral_jerk: 0.1       # on the sideways jerk along the plan (0: off). 0.03 until
+                              # 13 Dec: 0.1 took the campus's sway 0.106 to 0.093 (the
+                              # car's stack, 3 runs; the lot's unchanged, it scales with
+                              # v^4); 0.3 swayed less but crossed the centre line more
       # speed_loop: the spine's profile it predicts comes from the launch (sim.launch.py
       # speed_loop:=, vehicle.mpc_params), never from here: this file would win.
     # The barriers: keep-out circles the plan may only creep up to, and a stop asked while
