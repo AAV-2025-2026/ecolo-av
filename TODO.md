@@ -11,48 +11,86 @@ pages. Tick items off as they land; each tick = a commit.
 Status: ⬜ not started · 🔧 started · 🟡 built, a challenger or still being scored ·
 👀 watching · ✅ done (then moved to todo-done).
 
-## Now: 0.5 and the Places tab (13 Dec)
+## Now: everything into 0.5 (14 Dec)
 
-Ben, 13 Dec: "can you make sure you save this list". The design:
-[the Places tab](docs/designs/2026-12-13_places-tab.md). One helper at a time.
+Ben, 14 Dec: "I would like everything we talked about in the 0.5 release." Work through the
+whole list first, then ONE full `pixi run test` (it takes long), then the 0.5 PR.
+Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
+[peer-to-peer world](docs/designs/2026-12-14_p2p-world.md).
 
-### Running now
+### How the pieces fit (one system, not 21 jobs)
+
+| Shared piece | Used by | Rule |
+|---|---|---|
+| **One map format: RavenTiles layers** | Lab and Hall bakes (2), map joiner (13), kerbs from drives, lane layer (14), P2P map check (10) | One bake code (`scene-core`), one place folder per place; the joiner and the Places bakes are the same tool at different sizes. P2P compares the datum and the tiles' hash |
+| **One keep-out rule: pills by kind** (`scene-core`) | MPC (done), Lab Monitor (done), P2P virtual bodies (10), trajectory line's capsule (16) | Every screen and every follower draws and avoids the same pill |
+| **One body list** | P2P world link (10), the crowd's people, Lot page "Real or Virtual" (3), the ghost | Course files hold `people:`; the crowd peer walks them. The ghost stays until P2P's virtual things pass its tests, then folds in |
+| **One physics interface** | P2P bodies (10), Ravensim as Gazebo (15), drones | 15 builds on 10's interface: Rapier and the IMU's gravity plug in behind it |
+| **One reason list** | behaviour's stops, WAIT for the oncoming lane (6), the trajectory line's colour (16), the HUD panel | 6 before 16, so the line can show the new reason |
+| **One planner change** | replan time (4) + plan-around leftovers (7) | One helper, one set of parked-car runs before and after |
+| **GPS** | drift fix (5), RTK node (11), Hall without GPS (2) | 11 gives centimetre covariance; the wide NDT gate must not drown it out: score both together |
+| **Safety layers** | MPC barriers (default), the safety filter (8), stop zone, virtual things (10) | Virtual things and the filter only ever add caution; the safety locks never change. 8 goes league → sim → stands → walking pace; the stands steps need Gate 3 |
+| **ESP32 direct route** | Lab page (done, via ROS for now), bench page (12) | 12 finishes the Lab page's direct route: no lease, newest wins, 1 s heartbeat |
+| **Names** | docs (18, 21) | The 9 Raven parts; "trajectory line", never "squiggly"; plain names beside the three smoothers |
+| **The roadmap** | all of it | 0.5 = the software complete. Then bench (Lab) → point to point (Hall) → test course (Lot) → the campus map in time; record every drive |
+
+### Done 14 Dec
 
 | What | Status |
 |---|---|
-| MPC helper: `tracker:=mppi` allowed on the car by hand | ✅ 13 Dec |
-| MPC helper: why the MPC passed the parked car at 1.66 m (MPPI 3.60 m); kerbs in the planner's map; the replan time; docs; full test | 🔧 |
+| The MPC's keep-out pills by kind (`scene-core`); kerbs in the planner's map; `tracker:=mppi` by hand on the car | ✅ |
+| Lab page (Places tab): pedals on stands, record and bake the room, Monitor; its safety review fixed | ✅ |
+| Places design reviewed; P2P world design written, reviewed, every answer taken (Ben: "yes to all") | ✅ |
+| Car kit rebuilt from `next-13dec` for the lab visit | ✅ |
 
-### Next
+### Places and driving
 
-| # | What | For | Status |
-|---|---|---|---|
-| N1 | Push the MPC work; move `next-13dec` forward | | ⬜ |
-| N2 | EGM review of the Places design, its fixes folded in | tonight | ⬜ |
-| N3 | Places groundwork: scenes (`maps/scenes/`), record a still room 2-3 times and bake it, the baked room taken out before tracking things, the keep-out pills by kind | the Lab page | ✅ 14 Dec (`scene-core`; things' `background_scene`) |
-| N4 | Lab page on the Orin's site: slacken and save the numbers, car steers, accelerate and release, brake and release, hold brake, record the room, bake, Monitor; tested on the virtual car | the lab visit, Mon-Wed 14-16 Dec | ✅ 14 Dec, virtual car ([run note](docs/car-day.md#lab-the-lab-page-on-stands)); steps 1-2 and ACCELERATE need the uplink (Rust ESP32) |
-| N5 | Hall page: learn the hall, bake, NDT and AMCL speed, the slow tests | after the Lab page | ⬜ |
-| N6 | Lot page (Real or Virtual) and Campus (record the drive) | after the Hall page | ⬜ |
-| N7 | ESP32 firmware: the simple bench page, direct commands from the Orin, anyone can send, 1 s heartbeat | waits on flashing (hardware lead) | ⬜ |
-| N8 | Kerbs baked into the map from drives | later | ⬜ |
+| # | What | Status |
+|---|---|---|
+| 1 | Redo the `imports` tidy on the new folders (`save/imports`) | 🔧 |
+| 2 | Hall page: learn the hall, NDT speed with AMCL as a check, slow tests | 🔧 |
+| 3 | Lot page (Real or Virtual) and Campus (record the drive) | 🔧 |
+| 4 | Replan time: plan round a parked car in 1-2 s, not 5-10 s (Ben: before 0.5) | ⬜ |
+| 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ⬜ |
+| 6 | Behaviour waits for the oncoming lane before a pass | ⬜ |
+| 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ⬜ |
+| 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | ⬜ |
+| 9 | Cameras name things more reliably (the parked-car test) | ⬜ |
+
+### World, maps and hardware
+
+| # | What | Status |
+|---|---|---|
+| 10 | Peer-to-peer world, steps 0-5 and 7 (Cyclone peer list, no server); step 6 built, switches off | 🔧 |
+| 11 | RTK: a Rust NTRIP client node (RTCM to the u-blox driver) | ⬜ |
+| 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | ⬜ |
+| 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | ⬜ |
+| 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
+| 15 | Ravensim as our own Gazebo: the design, and its first step (IMU gravity and noise) | ⬜ |
+
+### Screens and docs
+
+| # | What | Status |
+|---|---|---|
+| 16 | The trajectory line: the approved light HUD, coloured by intent; "squiggly" renamed | ⬜ |
+| 17 | The Fresh street map on the web page's MAP | ⬜ |
+| 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ⬜ |
+| 19 | Contract check on every PR (a headless sim-check in CI) | ⬜ |
+| 20 | Error docs for the 88 functions | ⬜ |
+| 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
 
 ### The 0.5 wrap-up
 
 | # | What | Status |
 |---|---|---|
-| W8 | Docs: **the architecture pages, all of them** (Ben, 13 Dec: "Write all the arch documents too"); clean up all docs and code comments; the roadmap order; car day (rebuild the car kit, the packages were renamed; `pixi run campus --to-orin`); plain names for the three smoothers | ⬜ |
-| W9 | One full `pixi run test`, fixes | ⬜ |
-| W10 | The full virtual run (Ben, 13 Dec: "run the simulation and test it and get ready to have it all running on the car"): `ladder all --sim`; virtual cars driving the campus routes (`virtualcars --loop`); the courses on the lots; the Lab and Hall pages on the virtual car; each measured for how it drives (the scorecard) and what it costs (CPU, memory, processes: the load check); one results page | ⬜ |
-| W11 | Ready for the car: the car's own stack (`stack:=car`) on the virtual car with the Orin's settings; the car kit rebuilt (renamed packages); the campus and the scenes for the Orin; a car-day checklist row for each new page | ⬜ |
-| W12 | Push to the fork → one 0.5 PR once #81 and #82 merge → delete merged branches and worktrees | ⬜ |
+| W9 | One full `pixi run test`, and fixes | ⬜ |
+| W10 | Full virtual run: the ladder, `virtualcars --loop` on campus, lot courses, the Places pages; driving scores and CPU, memory, processes; one results page | ⬜ |
+| W11 | Ready for the car: `stack:=car` on the virtual car with the Orin's settings; car kit; campus and scenes on the Orin; car-day rows | ⬜ |
+| W12 | Push the fork; open the 0.5 PR to the team's main (Ben: yes) | ⬜ |
 
-### Later (design only)
+### After car day
 
-- the peer-to-peer world and drones;
-- the error docs for 88 functions;
-- keep or strip the safety filter;
-- move the launch files out of the `_py` packages after car day;
-- make the camera name things more reliably.
+- Move the launch files out of the `_py` packages.
 
 ## A clean slate, then one stack
 
