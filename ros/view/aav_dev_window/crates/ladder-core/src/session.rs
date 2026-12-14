@@ -624,7 +624,7 @@ impl Session {
         run.stop_asked = true;
         match sent {
             Ok(()) => self.say(match signal {
-                Signal::Terminate => "(stop asked)",
+                Signal::Interrupt | Signal::Terminate => "(stop asked)",
                 Signal::Kill => "(killed)",
             }),
             Err(why) => self.say(format!("(the stop was not sent: {why})")),
