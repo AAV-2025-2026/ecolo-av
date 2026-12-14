@@ -1435,3 +1435,19 @@ def test_ndt_ekf_given_by_hand_wins():
     assert not vehicle.check_ndt_ekf('False', 'm.pcd', True, 'world:=test_lot')[0]
     with pytest.raises(ValueError, match='ndt_ekf:=maybe'):
         vehicle.check_ndt_ekf('maybe', 'm.pcd', True, 'world:=test_lot')
+
+
+def test_the_safety_filter_is_off_or_in_shadow_and_reads_the_car():
+    # safety_filter:= (13 Dec): never live from a launch switch.
+    assert vehicle.check_safety_filter('') == 'off'
+    assert vehicle.check_safety_filter(' Shadow ') == 'shadow'
+    for bad in ('live', 'on', 'true'):
+        with pytest.raises(ValueError, match='safety_filter'):
+            vehicle.check_safety_filter(bad)
+    cfg = vehicle.load()
+    v = cfg['vehicle']
+    params = vehicle.safety_filter_params(cfg)
+    assert params == {'wheelbase': v['wheelbase'], 'max_steer': v['max_steering_angle'],
+                      'half_width': v['body']['width'] / 2.0,
+                      'max_reverse': v['max_reverse_speed']}
+    assert vehicle.safety_filter_params(cfg, '2.5')['max_speed'] == 2.5

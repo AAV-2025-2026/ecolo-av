@@ -27,7 +27,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [watch_hud:=false] [faults:=false] [spine:=false] [arm:=true]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp] [esp32_status_port:=8766]
       [legacy_impl:=rust]
-      [bridge:=rust|python]
+      [bridge:=rust|python] [safety_filter:=off]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
       [season:=auto] [sun_time:=]
   pixi run virtualcar                                   the virtual car: setup:=car (below)
@@ -365,6 +365,10 @@ bench's argument names:
                       with nothing in the world: pixi run ghost ahead 10, pixi run ghost off.
                       Its own costmap layer and stop zone source: it only adds
                       (docs/ghost-obstacles.md)
+  safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
+                      it reads the drivers' commands and says what it would send on
+                      /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
+                      nothing drives from them. off (the default): not started
   actuator_model:=false  the old instant car instead of the actuator model (sim_adapter;
                       vehicle.yaml's actuators:), to compare the two
   actuators:="throttle_lag=0.3,drag=0.2"  the simulated car's own actuator numbers, over
@@ -1064,6 +1068,14 @@ def launch_setup(context):
                                inputs=','.join(inputs), use_sim_time='true',
                                watchdog_impl=vehicle.check_watchdog_impl(
                                    arg('watchdog_impl'))))
+    # safety_filter:=shadow (13 Dec): the filter judges the drivers' commands beside
+    # navigation and only publishes what it would send; twist_mux never reads it.
+    if vehicle.check_safety_filter(arg('safety_filter')) == 'shadow' and flag['nav']:
+        actions.append(Node(package='aav_safety_filter', executable='safety_filter',
+                            name='safety_filter', output='screen',
+                            parameters=[{'use_sim_time': True,
+                                         **vehicle.safety_filter_params(vehicle.load(),
+                                                                        sim_speed)}]))
     # The goal leash (TODO 116): a laptop driver (aav_language) that goes quiet loses its
     # goals, as on the car. Does nothing until the language driver beats.
     actions.append(Node(package=vehicle.GOAL_LEASH_IMPLS[
@@ -1526,6 +1538,9 @@ def generate_launch_description():
         DeclareLaunchArgument('ghost', default_value='false',
                               description='a pretend person only navigation sees (aav_ghost); '
                                           'place it with pixi run ghost ahead 10'),
+        DeclareLaunchArgument('safety_filter', default_value='off',
+                              description='shadow: the safety filter beside navigation, '
+                                          'publishing only what it would send; off: none'),
         DeclareLaunchArgument('sim_speed', default_value='',
                               description='m/s, up to 5: a higher top speed for ego and the '
                                           "follower than the car's 1.0, simulators only"),

@@ -11,6 +11,7 @@ on by default (15 Oct).
 import importlib.util
 import os
 
+from aav_description import vehicle
 from aav_sim_models import worlds
 from ament_index_python.packages import get_package_prefix
 from ament_index_python.packages import get_package_share_directory
@@ -414,6 +415,26 @@ def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
     assert sent['ravensim.launch.py']['faults'] == 'true'
     assert 'camera' in sent['watchdog.launch.py']['inputs'].split(',')
     assert 'watchdog.launch.py' not in included(started(SIM, world='road', watchdog='false'))
+
+
+def test_the_safety_filter_runs_only_in_shadow_and_only_when_asked():
+    # safety_filter:=shadow (13 Dec): beside navigation, publishing only what it would send.
+    assert 'safety_filter' not in names(started(SIM, world='test_lot'))
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', nav='false',
+                                                safety_filter='shadow'))
+    shadow = node(started(SIM, world='test_lot', safety_filter='shadow'), 'safety_filter')
+    given = parameters(shadow)
+    car = vehicle.load()['vehicle']
+    assert given['use_sim_time'] is True
+    assert (given['wheelbase'], given['max_steer']) == (car['wheelbase'],
+                                                        car['max_steering_angle'])
+    assert given['half_width'] == car['body']['width'] / 2.0
+    # Never its live topics: the node's defaults are the shadow ones, so none is given.
+    assert not {'in_topic', 'out_topic'} & set(given)
+    assert parameters(node(started(SIM, world='test_lot', safety_filter='shadow',
+                                   sim_speed='3'), 'safety_filter'))['max_speed'] == 3.0
+    with pytest.raises(ValueError, match='safety_filter'):
+        started(SIM, safety_filter='live')
 
 
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):

@@ -1951,6 +1951,37 @@ def mpc_corridor_params(cfg, lane_map):
             'corridor.half_width': float(cfg['vehicle']['body']['width']) / 2.0}
 
 
+# safety_filter:= (13 Dec): aav_safety_filter beside navigation, in shadow only. It reads
+# the drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
+# and /safety/filter/status; nothing reads those to drive. Live (K1) is not a choice here.
+SAFETY_FILTER_MODES = ('off', 'shadow')
+
+
+def check_safety_filter(value):
+    """Return safety_filter:= checked: off (the default, also empty) or shadow."""
+    text = str(value).strip().lower() or 'off'
+    if text not in SAFETY_FILTER_MODES:
+        raise ValueError(f'safety_filter:={value}: off or shadow (it never drives)')
+    return text
+
+
+def safety_filter_params(cfg, max_speed=None):
+    """
+    Return the safety filter's car numbers from vehicle.yaml (never copied).
+
+    The wheelbase, full lock, half the body's width and the reverse speed; max_speed (m/s)
+    the top speed the drivers run at, else the node's own (1.0, the car's).
+    """
+    v = cfg['vehicle']
+    params = {'wheelbase': float(v['wheelbase']),
+              'max_steer': float(v['max_steering_angle']),
+              'half_width': float(v['body']['width']) / 2.0,
+              'max_reverse': float(v['max_reverse_speed'])}
+    if max_speed:
+        params['max_speed'] = float(max_speed)
+    return params
+
+
 def check_mppi_sampling(value):
     """Return mppi_sampling:= checked: correlated or smooth (TODO 212)."""
     value = str(value).strip() or MPPI_SAMPLINGS[0]

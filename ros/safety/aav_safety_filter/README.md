@@ -2,7 +2,9 @@
 
 ## Overview
 
-> **Off by default.** Nothing in the stack turns it on.
+> **Off by default.** In the simulator, `safety_filter:=shadow` (13 Dec) starts it beside
+> navigation, in shadow: it publishes what it would send, and nothing drives from it.
+> Nothing on the car starts it.
 
 The **safety filter** for the automatic drivers (TODO 104; the design "How the car stops",
 its filter and K1). An untrusted driver (navigation, the point driver, the AI or LLM slot)
