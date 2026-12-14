@@ -6,7 +6,10 @@ resolver = "2"
 #   cargo test -p things-core
 # things-node: the ROS node (rclrs), binary `things`. colcon builds it through
 #   CMakeLists.txt.
-members = ["crates/things-core", "crates/things-node"]
+# scene-core: a still place (the Lab's room) recorded in passes and baked; the things
+#   node drops cubes on it (background_scene), the Orin's web page records and bakes it.
+#   No ROS, no dependencies: cargo test -p scene-core
+members = ["crates/things-core", "crates/things-node", "crates/scene-core"]
 
 [workspace.package]
 version = "0.1.0"

@@ -15,6 +15,8 @@ anyhow = "1"
 # SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
 ctrlc = { version = "3", features = ["termination"] }
 things-core = { path = "../things-core" }
+# A baked room (background_scene): its cubes dropped before grouping.
+scene-core = { path = "../scene-core" }
 # The TF buffer with history (aav_behaviour's), and ego-core's Transform.
 behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core" }
 ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }

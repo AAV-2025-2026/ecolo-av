@@ -1,0 +1,10 @@
+[package]
+name = "scene-core"
+description = "Scenes and pills, no ROS and no dependencies: a still place recorded in passes, baked, and taken out of the lidar's cubes before tracking (the Places tab's Lab page); the keep-out pill round each thing by its kind (the MPC's barriers, the Monitor)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

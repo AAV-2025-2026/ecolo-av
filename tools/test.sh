@@ -76,7 +76,7 @@ if command -v cargo >/dev/null; then
   section "ros/perception/aav_lidar: the flat scan in Rust, the Python's ranges"
   (cd ros/perception/aav_lidar && cargo test -q --locked -p lidar-scan)
   section "ros/perception/aav_things: the things in Rust, the Python modules' answers"
-  (cd ros/perception/aav_things && cargo test -q --locked -p things-core)
+  (cd ros/perception/aav_things && cargo test -q --locked -p things-core -p scene-core)
   section "ros/perception/aav_lidar_group: the lidar group's wiring (which nodes, who reads the cloud, the newest-only slot)"
   (cd ros/perception/aav_lidar_group && cargo test -q --locked -p lidar-group-core)
   section "ros/perception/aav_lane_finder: the lane finder in Rust, the Python's lanes on the same pictures"
@@ -219,7 +219,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/perception/aav_radar_clusters -p radar-clustering
   rust_style ros/control/aav_ego -p ego-core
   rust_style ros/perception/aav_lidar -p lidar-scan
-  rust_style ros/perception/aav_things -p things-core
+  rust_style ros/perception/aav_things -p things-core -p scene-core
   rust_style ros/perception/aav_lidar_group -p lidar-group-core
   rust_style ros/perception/aav_lane_finder -p lane-core
   rust_style ros/perception/aav_lane_finder_learned -p ufld-core

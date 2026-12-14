@@ -313,7 +313,7 @@ Ben ruled out on 13 Dec).
 ### Pills by kind (13 Dec)
 
 Ben, 13 Dec: vehicles a long pill along their heading, people and bikes a short pill
-along their motion, cones a small circle (`pill.rs`). Before, each thing was a circle as
+along their motion, cones a small circle (`scene-core`'s `pill.rs`). Before, each thing was a circle as
 wide as its box was long: a parked car's reached 2.4 m from its middle (its 1.06 m and
 the car's own 1.32 m), wider than the planner's pass beside it, so the two fought and the
 MPC stood behind a car the path went round.
@@ -406,7 +406,7 @@ From `config/mpc.yaml`: `lateral_accel`, `odom_timeout`, the map correction's ra
 | `tracker.rs` | `MpcLag`: the estimate, the nominal plan, linearise, condense, one QP, the command; `set_speed_reference` (a trajectory's speed, step 3) | `trackers/mpc_lag.py` |
 | `gears.rs` | `Gears`: the path cut at its cusps, which stretch the car is on; `mirror` | `gears.py` |
 | `barrier.rs` | `Circle`, `Rules`: keep-out circles and their rule | none |
-| `pill.rs` | `Pill`, `Kind`: the keep-out shape round a thing by its kind, as circles | none |
+| `scene-core`'s `pill.rs` | `Pill`, `Kind`: the keep-out shape round a thing by its kind, as circles | none |
 | `corridor.rs` | `Corridor`, `Lanes`: the room each side to the lane's lines (a challenger) | none |
 | `smooth.rs` | `Reference`: the path smoothed before the MPC follows it | none |
 | `geared.rs` | `Geared`: the MPC forward and back, a stretch at a time | `track_node.py`'s gears |
@@ -448,7 +448,7 @@ cargo test --release -p mpc-core --test closed_loop -- --nocapture   # prints th
 | `gears.rs`, `geared.rs` | the cut at each cusp, the mirror, when the next stretch is taken (and not while rolling); a reversing path refused forward only; backwards within the reverse limit; a forward path gives `MpcLag`'s own commands |
 | `smooth.rs`, `tests/closed_loop.rs` (calm) | a straight line stays straight, its ends put; a cell's step becomes a slope; a bend moves in under 0.06 m; raw is the path itself, a bad window refused; on the pretend car: raw, smooth and smooth + jerk on a staircase, a wiggly bend, a clean bend and the U-turn at 1 and 2 m/s (half the sway or less where the path wiggles, never more anywhere, within 0.12 m of the raw path, 0.22 m on the U-turn); a negative jerk weight refused |
 | `corridor.rs`, `tests/closed_loop.rs` (corridor) | the room on a straight, lopsided and too-narrow lane, none known (the tube), shrinking to the goal, the lane map through a frame; on the pretend car: held inside, back from outside, the same commands with no lane |
-| `pill.rs` | kinds by name; a parked car a long pill as wide as it is, turned with its box; a moving car pointing its way and reaching on; a walker short along its way, a circle standing; a cone a circle, unnamed things by size; the circles cover the pill's whole edge, never 20 % beyond; bad boxes refused |
+| `scene-core`'s `pill.rs` | kinds by name; a parked car a long pill as wide as it is, turned with its box; a moving car pointing its way and reaching on; a walker short along its way, a circle standing; a cone a circle, unnamed things by size; the circles cover the pill's whole edge, never 20 % beyond; bad boxes refused |
 | `barrier.rs`, `tests/barrier.rs` | a parked car is a pill, not a circle: 2 m beside the path, its circle asks a stop on 19 ticks, its pill none; H's sign and slope, the reach, the bend held, the room to stop, the rule's induction; the body's box, and inside a circle on past but never nearer (5 Dec); on the pretend car: through the object without barriers and never touching with (3 objects, 1 and 3 m/s, with 0.2 s of dead time), round it at speed and back on the path, stopped short when slow and head on, a smaller gamma turning sooner, the stop rule alone, a far object changing nothing, bad rules refused; a stop line beside a post (3 Dec, TODO 3.4a): the QP settles (under 60 of 600 ticks unsolved, 248 before) and the wheels stay straight at the stop |
 | `tests/closed_loop.rs` (steering) | a pretend car whose steering ignores changes under 0.01, 0.02, 0.04 rad: the MPC told the band sways less than not told, on four paths at 1 and 2 m/s, as close to the path |
 | `tests/closed_loop.rs` | a pretend car (ego's ramps, the shared car model at 100 Hz): straight at 1 and 3 m/s, no speed overshoot, a 1 m offset, an 8 m bend, the U-turn at 2 m/s with vehicle.yaml's lags (0.21 m off the raw path, the smoothed line cutting its 3.6 m bends) and doubled (0.15 m), the stop at the end, the dead-time queues, the tick time, bad numbers. Forward and back (a pretend ego both ways): 8 m straight back (under 0.05 m off), 6 m on, a stop at the cusp (0.02 m short, 0.03 m/s), back round a 5 m bend (0.007 m off); forward, back, forward (each gear changed within 0.11 m of its cusp, standing). A trajectory's speed (step 3, `mppi-core`'s `trajectory.rs`): 1 m/s held on a 3 m/s cruise, 0 asked before the trajectory's stop at 12 m and held |

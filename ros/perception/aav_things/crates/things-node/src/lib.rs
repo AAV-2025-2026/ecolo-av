@@ -5,7 +5,11 @@
 
 mod params;
 
-use std::{any::Any, path::PathBuf, time::Duration};
+use std::{
+    any::Any,
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime},
+};
 
 use anyhow::{Context as _, Result};
 use behaviour_core::tf::Buffer;
@@ -21,6 +25,7 @@ use ros_env::std_msgs::msg::{ColorRGBA, Header};
 use ros_env::tf2_msgs::msg::TFMessage;
 use ros_env::vision_msgs::msg::{Detection2DArray, ObjectHypothesisWithPose};
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
+use scene_core::Scene;
 use things_core::{
     ahead::{ahead, HORIZONS},
     background::{new_only, Background, ChunkBackground},
@@ -46,6 +51,7 @@ struct Settings {
     chunks: String,
     min_z: f64,
     below: Option<f64>,
+    scene: String,
     names: bool,
     namer: Namer,
     min_score: f64,
@@ -90,6 +96,8 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
     let min_z = d.number("background_min_z", 0.3)?;
     // m: only cubes lower than this drop (0: any height).
     let below = d.number("background_below", 0.0)?;
+    // A baked scene (the Lab page): its still cells taken out first; empty: none.
+    let scene = d.text("background_scene", "")?;
     let names = d.flag("names", false)?;
     let mut namer = Namer::default();
     namer.min_iou = d.number("name_min_iou", namer.min_iou)?;
@@ -118,6 +126,7 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
         chunks,
         min_z,
         below: (below > 0.0).then_some(below),
+        scene,
         names,
         namer,
         min_score,
@@ -215,6 +224,7 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
         slack: s.slack,
         use_background: s.background,
         dropped_background: 0,
+        scene: (!s.scene.is_empty()).then(|| SceneFile::new(PathBuf::from(&s.scene))),
         names: s.names,
         namer: s.namer,
         min_score: s.min_score,
@@ -301,6 +311,8 @@ pub struct ThingsNode {
     slack: f64,
     use_background: bool,
     dropped_background: u64,
+    /// The baked scene (`background_scene`), read again when its file changes.
+    scene: Option<SceneFile>,
     names: bool,
     namer: Namer,
     min_score: f64,
@@ -570,6 +582,36 @@ impl ThingsNode {
         }
     }
 
+    /// The cubes not on the baked scene (`background_scene`); all of them without one, or
+    /// in another frame than the scene's.
+    fn drop_scene(&mut self, points: Vec<[f64; 3]>, frame: &str) -> Vec<[f64; 3]> {
+        let Some(file) = self.scene.as_mut() else {
+            return points;
+        };
+        if let Some(said) = file.refresh(Instant::now()) {
+            log_info!(&self.logger, "background_scene: {said}");
+        }
+        let Some(scene) = &file.scene else {
+            return points;
+        };
+        if frame.trim_start_matches('/') != scene.frame {
+            log_warn!(
+                self.logger.throttle(Duration::from_secs(10)),
+                "background_scene is in {}, the cubes in {frame}: not used",
+                scene.frame
+            );
+            return points;
+        }
+        let (kept, dropped) = scene.new_only(points, SCENE_GROW);
+        file.dropped += dropped as u64;
+        log_info!(
+            self.logger.throttle(Duration::from_secs(10)),
+            "background_scene: {} cubes on the baked scene so far, not things",
+            file.dropped
+        );
+        kept
+    }
+
     /// The cubes not on the saved map; all of them without a map or a map pose.
     fn drop_background(&mut self, points: Vec<[f64; 3]>, frame: &str) -> Vec<[f64; 3]> {
         if !self.use_background
@@ -630,6 +672,7 @@ impl ThingsNode {
             }
         };
         let points: Vec<[f64; 3]> = rows.iter().map(|r| [r[0], r[1], r[2]]).collect();
+        let points = self.drop_scene(points, &msg.header.frame_id);
         let points = self.drop_background(points, &msg.header.frame_id);
         let found = to_frame(&group(&points, &self.groups), pose);
         self.car = [pose.x, pose.y];
@@ -852,4 +895,73 @@ fn markers(things: &Things) -> MarkerArray {
         out.extend([cube, arrow, text]);
     }
     MarkerArray { markers: out }
+}
+
+/// Cells round a baked scene's cell whose cubes are the scene's too (the lidar wobbles).
+const SCENE_GROW: i32 = 1;
+
+/// How often the scene's file is looked at for a new bake.
+const SCENE_LOOK: Duration = Duration::from_secs(2);
+
+/// The baked scene's file: read at the start and again whenever it changes, so a new bake
+/// from the web page is used without a restart. A file that is missing or can't be read
+/// leaves no scene (every cube is kept), and says why once.
+struct SceneFile {
+    path: PathBuf,
+    scene: Option<Scene>,
+    modified: Option<SystemTime>,
+    looked: Option<Instant>,
+    dropped: u64,
+}
+
+impl SceneFile {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            scene: None,
+            modified: None,
+            looked: None,
+            dropped: 0,
+        }
+    }
+
+    /// Reads the file again if it changed (at most every [`SCENE_LOOK`]); what to log.
+    fn refresh(&mut self, now: Instant) -> Option<String> {
+        if self
+            .looked
+            .is_some_and(|t| now.duration_since(t) < SCENE_LOOK)
+        {
+            return None;
+        }
+        self.looked = Some(now);
+        let modified = std::fs::metadata(&self.path)
+            .and_then(|m| m.modified())
+            .ok();
+        if modified == self.modified {
+            return None;
+        }
+        self.modified = modified;
+        let read = std::fs::read_to_string(&self.path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| Scene::from_text(&text).map_err(|e| e.to_string()));
+        Some(match read {
+            Ok(scene) => {
+                let said = format!(
+                    "{}: {} still cells of {:.2} m in {}, baked {} from {} passes",
+                    self.path.display(),
+                    scene.cells.len(),
+                    scene.resolution,
+                    scene.frame,
+                    scene.baked,
+                    scene.passes
+                );
+                self.scene = Some(scene);
+                said
+            }
+            Err(e) => {
+                self.scene = None;
+                format!("{}: not read ({e}); every cube kept", self.path.display())
+            }
+        })
+    }
 }
