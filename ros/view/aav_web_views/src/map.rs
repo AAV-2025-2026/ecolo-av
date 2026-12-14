@@ -6,7 +6,7 @@
 //!
 //! | Part | How |
 //! |---|---|
-//! | 2D or 2.5D, north or car up | `#map=2.5d`, `#map-up=car`; the buttons over the view (egui, `world_view::map_marks`). 2D north up by default |
+//! | 2D or 2.5D, north or car up | `#map=2d`, `#map-up=car`; the buttons over the view (egui, `world_view::map_marks`). 2.5D north up by default (14 Dec, as the map window) |
 //! | the camera | orthographic, straight down (2D) or tilted 50 degrees (2.5D): the same projection as `map_look::Tilt`, the developer window's |
 //! | the blocks | the chunks' buildings (`chunks/objects/`), half their height, as one mesh on the map's layer only. The GPU's depth buffer orders them: depth-correct per pixel, so no sorting and none of a painter's order's mistakes (a long building beside a short one, an L round a courtyard) |
 //! | Ben's circle | `see_through.wesl`: a block's pixels in front of the car within 40 px of it are dithered away (one in four kept), so the car and its lane always show |
@@ -106,8 +106,10 @@ impl Plugin for MapPlugin {
         app.add_plugins(MaterialPlugin::<BlockMaterial>::default())
             .init_gizmo_group::<MapGizmos>()
             .insert_resource(MapNow {
+                // 2.5D unless the page asks for 2D (`#map=2d`), as the map window opens
+                // (Ben's Fresh look, 9-10 Dec: "2.5D with a 2D button").
                 look: MapLook::from_page(
-                    overlay::page_value("map").as_deref(),
+                    Some(overlay::page_value("map").as_deref().unwrap_or("2.5d")),
                     overlay::page_value("map-up").as_deref(),
                 ),
                 pretend,
