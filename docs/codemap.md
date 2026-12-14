@@ -19,6 +19,7 @@ current): after adding, moving or removing a package, run
 | [aav_camera_stream](../ros/sensors/aav_camera_stream/README.md) | Rust | camera_stream in Rust (rclrs) | `crates/stream-core` | `crates/stream-node` | `test/` | - |
 | [aav_camera_stream_py](../ros/sensors/aav_camera_stream_py/README.md) | Python | One node per camera | `aav_camera_stream_py/(7 modules)` | `aav_camera_stream_py/camera_stream.py` | `test/` | `config/`, `launch/` |
 | [aav_imu_yahboom](../ros/sensors/aav_imu_yahboom/README.md) | Rust | imu_node in Rust (rclrs) | `crates/yahboom-protocol` | `crates/imu-node` | - | - |
+| [aav_ntrip](../ros/sensors/aav_ntrip/README.md) | Rust | ntrip_client in Rust (rclrs) | `crates/ntrip-core` | `crates/ntrip-node` | `test/` | `config/` |
 | [aav_radar_ti](../ros/sensors/aav_radar_ti/README.md) | Python | Read uart data from ti iwr6843aopevm mmwave sensor and publish the data in ros2 env | `aav_radar_ti/(3 modules)` | `aav_radar_ti/mock_radar_publisher.py`, `aav_radar_ti/pc_publisher.py` | `test/` | - |
 | [aav_sensors](../ros/sensors/aav_sensors/README.md) | launch, config | Sensor configuration and launch | - | - | - | `config/`, `launch/` |
 
@@ -35,7 +36,7 @@ current): after adding, moving or removing a package, run
 | [aav_lidar_group](../ros/perception/aav_lidar_group/README.md) | Rust | lidar_group (Rust, rclrs) | `crates/lidar-group-core` | `crates/lidar-group-node` | `test/` | - |
 | [aav_radar_clusters](../ros/perception/aav_radar_clusters/README.md) | Rust | radar_clusters in Rust (rclrs) | `crates/radar-clustering` | `crates/clusters-node` | `test/` | `launch/` |
 | [aav_stop_sign](../ros/perception/aav_stop_sign/README.md) | Rust | stop_sign_watcher in Rust (rclrs) | `crates/stop-sign-core` | `crates/stop-sign-node` | `test/` | - |
-| [aav_things](../ros/perception/aav_things/README.md) | Rust | things in Rust (rclrs) | `crates/things-core` | `crates/things-node` | `test/` | `config/` |
+| [aav_things](../ros/perception/aav_things/README.md) | Rust | things in Rust (rclrs) | `crates/scene-core`, `crates/things-core` | `crates/things-node` | `test/` | `config/` |
 | [aav_voxels](../ros/perception/aav_voxels/README.md) | Rust | voxels in Rust (rclrs) | `crates/voxels` | `crates/voxels-node` | `test/` | - |
 | [aav_voxels_py](../ros/perception/aav_voxels_py/README.md) | Python | A trial beside aav_lidar's flat scan | `aav_voxels_py/cubes.py` | `aav_voxels_py/voxels_node.py` | `test/` | - |
 

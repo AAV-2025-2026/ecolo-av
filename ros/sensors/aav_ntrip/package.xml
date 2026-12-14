@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>aav_ntrip</name>
+  <version>0.1.0</version>
+  <description>ntrip_client in Rust (rclrs): RTK corrections (RTCM 3) from an NTRIP caster, published on /sensors/gps/rtcm for an RTK receiver's driver, and optionally written to the receiver's UART. Off by default (sensors.launch.py rtk:=true). The client is the ntrip-core crate, with no ROS: NTRIP 1 and 2, the car's position as GGA, reconnects with backoff, every frame checked with its CRC-24Q.</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>rtcm_msgs</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

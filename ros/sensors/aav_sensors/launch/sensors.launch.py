@@ -2,7 +2,7 @@
 Sensor drivers: each publishes raw data in its own frame; nothing here fuses anything.
 
   ros2 launch aav_sensors sensors.launch.py [imu:=true] [gps:=true] [radar:=false]
-      [lidar:=false] [battery:=false] [gps_driver:=ublox]
+      [lidar:=false] [battery:=false] [gps_driver:=ublox] [rtk:=false]
       [lidar_points:=/sensors/lidar/points]
 
   IMU     imu_node -> /sensors/imu/data_raw -> imu_filter_madgwick -> /sensors/imu/data
@@ -14,6 +14,12 @@ Sensor drivers: each publishes raw data in its own frame; nothing here fuses any
             nmea         nmea_navsat_driver: any NMEA receiver (gps_nmea.launch.py)
             ublox_dgnss  ublox_dgnss -> ublox_nav_sat_fix_hp: a u-blox F9P over libusb,
                          the 2024-25 choice. apt only: the car, not Pixi
+  RTK     rtk:=true adds aav_ntrip's ntrip_client: RTCM corrections from an NTRIP caster
+          (aav_ntrip config/ntrip.yaml; the login from the environment or an untracked
+          file) -> /sensors/gps/rtcm. ublox_dgnss reads them (its /ntrip_client/rtcm is
+          remapped there); ublox_gps 2.3.0 can't, so ntrip_client's serial_port writes them
+          to the receiver's UART instead. Off by default: the NEO-M9N on the car since
+          3 Dec is no RTK receiver (aav_ntrip's README)
   radar   aav_radar_ti pcl_pub -> /sensors/radar/points (PointCloud2, frame radar_link)
   lidar   the stock velodyne driver, for the roof's Velodyne VLP-16 (found at the 16 Oct
           audit: 192.168.1.201, sending UDP to the Jetson only):
@@ -104,6 +110,8 @@ def gps(driver, config, use_sim_time):
                 plugin='ublox_dgnss::UbloxDGNSSNode',
                 name='ublox_dgnss',
                 parameters=[UBLOX_DGNSS_PARAMS, use_sim_time],
+                # RTK corrections from aav_ntrip's ntrip_client (rtk:=true).
+                remappings=[('/ntrip_client/rtcm', '/sensors/gps/rtcm')],
             ),
             ComposableNode(
                 package='ublox_nav_sat_fix_hp_node',
@@ -114,6 +122,16 @@ def gps(driver, config, use_sim_time):
             ),
         ],
     )]
+
+
+def rtk(use_sim_time):
+    """Return ntrip_client: RTCM corrections from a caster on /sensors/gps/rtcm."""
+    if not installed('aav_ntrip'):
+        get_logger('sensors.launch.py').warning('rtk: not started: aav_ntrip is not built')
+        return []
+    ntrip = os.path.join(get_package_share_directory('aav_ntrip'), 'config', 'ntrip.yaml')
+    return [Node(package='aav_ntrip', executable='ntrip_client', name='ntrip_client',
+                 namespace='/', parameters=[ntrip, use_sim_time])]
 
 
 def lidar(ip, port, use_sim_time, points='/sensors/lidar/points'):
@@ -169,6 +187,8 @@ def launch_setup(context):
         ]
     if on('gps'):
         actions += gps(choice('gps_driver', GPS_DRIVERS), config, use_sim_time)
+    if on('rtk'):
+        actions += rtk(use_sim_time)
     if on('radar'):
         # Perception, later: the out-of-box cfg, which publishes x forward, y left.
         actions.append(Node(
@@ -213,5 +233,9 @@ def generate_launch_description():
                               description='ublox: ublox_gps; nmea: nmea_navsat_driver; '
                                           'ublox_dgnss: ublox_dgnss (apt only). Tentative: '
                                           'Q18'),
+        DeclareLaunchArgument('rtk', default_value='false',
+                              description='RTK corrections from an NTRIP caster '
+                                          '(aav_ntrip ntrip_client, config/ntrip.yaml): '
+                                          'needs an RTK receiver; the NEO-M9N is not one'),
         OpaqueFunction(function=launch_setup),
     ])

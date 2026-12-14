@@ -62,7 +62,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | # | What | Status |
 |---|---|---|
 | 10 | Peer-to-peer world, steps 0-5 and 7 (Cyclone peer list, no server); step 6 built, switches off | 🔧 |
-| 11 | RTK: a Rust NTRIP client node (RTCM to the u-blox driver) | ⬜ |
+| 11 | RTK: a Rust NTRIP client node (RTCM to the u-blox driver) | 🟡 built (`aav_ntrip`, off by default); needs an RTK receiver (the NEO-M9N is not one) and a caster |
 | 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | ⬜ |
 | 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | ⬜ |
 | 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
