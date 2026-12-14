@@ -14,8 +14,8 @@ colour: '#e6194b'
 kind: real
 slots:
   follower:
-    part: mpc                  # the car has no trial followers (the MPC since 13 Dec)
-    allowed: [mpc]
+    part: mpc                  # the MPC since 13 Dec; mppi by hand if it misbehaves
+    allowed: [mpc, mppi]       # (Ben, 13 Dec: "Allow MPPI fallback"); no other
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother

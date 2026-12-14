@@ -863,6 +863,8 @@ the car**. Stands first, then walking pace in the lot (A10's rules, `max_speed:=
 
 **Back out:** `stack:=best` runs the car as before 13 Dec. One part alone: its switch
 (`behaviour:=false`, `things:=false`, `kerbs:=false`, `lane_pose:=false`, `lane_route:=false`).
+**If the MPC misbehaves** (sways, stalls, cuts close): `tracker:=mppi`, MPPI, the follower
+before 13 Dec. The car takes only these two followers (Ben, 13 Dec: "Allow MPPI fallback").
 
 **At home:** `pixi run campus --to-orin` (it copies the lane map). Without it the car still
 starts: the lane parts step back, and the log says so in one line.

@@ -60,7 +60,8 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            car file, else config/cars/real.yaml. Needs the campus there:
                            pixi run campus --to-orin. Untested on the car (DQ1))
       [imu:=true]         (false: no IMU driver anywhere, whatever the machine file says)
-      [tracker:=mppi] (the path follower: mppi only on the car)
+      [tracker:=mpc]      (the path follower: mpc, the default; mppi by hand, the fallback
+                           if the MPC misbehaves; no other on the car)
       [stack:=car]        (the league, config/stacks.yaml: car, the default since 13 Dec,
                            is ours' picks, as the virtual car runs (Ben, 13 Dec: "Car =
                            ours"): the EKF with the lane pose, the costmap from chunks,
@@ -698,6 +699,9 @@ def check_ndt(ndt, ndt_map, pose_source, lidar):
         raise ValueError('ndt:=true reads the lidar: lidar:=false leaves it nothing')
 
 
+# The followers the car may run: the default, and mppi by hand (Ben, 13 Dec: "Allow
+# MPPI fallback"; config/cars/real.yaml's follower slot allows the same).
+CAR_TRACKERS = (vehicle.DEFAULT_TRACKER, 'mppi')
 # The switches a car file's slots set (config/cars/real.yaml; the digital twin, step 2),
 # declared empty so one typed by hand wins over the car file; with neither, these.
 CAR_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER, 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
@@ -786,10 +790,11 @@ def launch_setup(context):
         context.launch_configurations['ndt_ekf'] = 'false'
         if the_car is None:
             the_car = car_files.load(car_files.default_path('real'))
-    # The car has no trial followers: mppi only (the champion).
+    # The car's followers (Ben, 13 Dec: "Allow MPPI fallback"): the default, and mppi by
+    # hand if the MPC misbehaves. No other follower on the car.
     tracker = vehicle.check_tracker(arg('tracker'))
-    if tracker != vehicle.DEFAULT_TRACKER:
-        raise ValueError(f'tracker:={tracker}: the car runs {vehicle.DEFAULT_TRACKER} only '
+    if tracker not in CAR_TRACKERS:
+        raise ValueError(f'tracker:={tracker}: the car runs {" or ".join(CAR_TRACKERS)} only '
                          '(the other followers are challengers, in the simulator)')
 
     def flag(name):
@@ -1180,7 +1185,7 @@ def launch_setup(context):
                                reference=vehicle.check_reference(arg('reference')),
                                reversing=reversing, tracker=tracker))
         # What this run uses, in words, for the cockpit's Algorithms table (aav_run_info).
-        # The car has no trial localizers and no trial trackers: mppi, the champion.
+        # The car has no trial localizers; its follower is the default or mppi by hand.
         actions.append(Node(package='aav_run_info', executable='run_info', name='run_info',
                             parameters=[{'profile': f'car {machine}', 'planner': planner,
                                          'controller': vehicle.DEFAULT_CONTROLLER,
@@ -1276,8 +1281,9 @@ def generate_launch_description():
                               description='false: no IMU driver anywhere, whatever the '
                                           'machine file says (empty: true)'),
         DeclareLaunchArgument('tracker', default_value=car_files.CHOSEN,
-                              description='the path follower: mppi (empty too), the '
-                                          'only one on the car'),
+                              description='the path follower: mpc (empty too, the '
+                                          "default) or mppi (by hand, if the MPC "
+                                          'misbehaves); no other on the car'),
         DeclareLaunchArgument('gps_driver', default_value='ublox',
                               description='ublox (u-blox, Pixi too), nmea (any NMEA receiver) '
                                           'or ublox_dgnss (u-blox F9P, apt only). Tentative '
