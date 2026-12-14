@@ -163,18 +163,21 @@ and every reply, into the session's record.
 Speed up, slow down, slacken, turn left and right in steps; the graph of its inputs as
 always; who is connected.
 
-### One driver at a time: the lease, on the ESP32
+### Who may send: everybody, for now (Ben, 13 Dec)
 
-| Holder | Who |
+Ben: *"I see no issue with multiple people sending commands. It's all going to the same
+page on the same esp32 with the same limits... everybody being able to connect is fine
+for now."*
+
+| Rule | Why |
 |---|---|
-| the **bench page** | a person on the ESP32's own page. **Nobody else connects** meanwhile, not even the Orin (Ben's call) |
-| the **Orin page** (direct) | the Places tab's bench steps, while nobody is on the bench page; it may also read the extra data |
-| **ROS** (the cable) | normal driving; the ESP32 ignores ROS's commands while another holds the lease |
+| any number of pages connect, and any may send; the ESP32 takes the newest command | one board, one set of limits: three people pressing speed up is one speed up, capped |
+| every page shows how many are connected, and who sent the last command | so nobody is surprised |
+| while any page sends bench commands, the ESP32 ignores ROS's driving commands; 1 s with no page's heartbeat and ROS may drive again | ROS sends 50 times a second and would drown a click |
+| no heartbeat from anyone for 1 s: throttle 0, brake on | a closed laptop stops the car |
+| the RC and the e-stop outrank every page; the firmware's own checks stay (standing, braked, analog feedback before limp or jog) | unchanged |
 
-- No heartbeat for 1 s: throttle 0, brake on, the lease is free.
-- The RC and the e-stop outrank every holder, and the firmware's own checks stay
-  (standing, braked, analog feedback before limp or jog).
-- The Orin page shows who holds it: *"The bench page has control"*.
+A lease (one driver at a time) can come later if sharing causes trouble.
 
 ### Before the Rust ESP32 is flashed
 
