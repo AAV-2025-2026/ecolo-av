@@ -40,8 +40,11 @@ Ben, 13 Dec: "can you make sure you save this list". The design:
 
 | # | What | Status |
 |---|---|---|
-| W8 | Docs: architecture pages; clean up all docs and code comments; the roadmap order; car day (rebuild the car kit, the packages were renamed; `pixi run campus --to-orin`); plain names for the three smoothers | ⬜ |
-| W9 | One full `pixi run test` → push to the fork → one 0.5 PR once #81 and #82 merge → delete merged branches and worktrees | ⬜ |
+| W8 | Docs: **the architecture pages, all of them** (Ben, 13 Dec: "Write all the arch documents too"); clean up all docs and code comments; the roadmap order; car day (rebuild the car kit, the packages were renamed; `pixi run campus --to-orin`); plain names for the three smoothers | ⬜ |
+| W9 | One full `pixi run test`, fixes | ⬜ |
+| W10 | The full virtual run (Ben, 13 Dec: "run the simulation and test it and get ready to have it all running on the car"): `ladder all --sim`; virtual cars driving the campus routes (`virtualcars --loop`); the courses on the lots; the Lab and Hall pages on the virtual car; each measured for how it drives (the scorecard) and what it costs (CPU, memory, processes: the load check); one results page | ⬜ |
+| W11 | Ready for the car: the car's own stack (`stack:=car`) on the virtual car with the Orin's settings; the car kit rebuilt (renamed packages); the campus and the scenes for the Orin; a car-day checklist row for each new page | ⬜ |
+| W12 | Push to the fork → one 0.5 PR once #81 and #82 merge → delete merged branches and worktrees | ⬜ |
 
 ### Later (design only)
 
