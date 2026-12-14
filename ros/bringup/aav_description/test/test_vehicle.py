@@ -377,13 +377,26 @@ def test_kerbs_add_a_marking_only_layer_with_the_lidar():
     assert layer['steps']['topic'] == '/perception/voxels/steps'
     assert layer['steps']['marking'] and not layer['steps']['clearing']
     # The stop zone's too (the node keeps them: the lidar loses a kerb before the zone
-    # reaches it); not the planner's.
+    # reaches it).
     assert cfg['collision_monitor']['ros__parameters']['observation_sources'] == [
         'lidar', 'steps']
     assert 'steps' not in plugins(lidar=True)[0]['collision_monitor']['ros__parameters'][
         'observation_sources']
-    assert 'kerb_layer' not in cfg['global_costmap']['global_costmap']['ros__parameters'][
+    # The planner's too (13 Dec), so it routes round a kerb the map doesn't have; never
+    # with plan_around:=false (the kerb check: only seeing it must stop the car).
+    planner = cfg['global_costmap']['global_costmap']['ros__parameters']
+    assert planner['plugins'].index('kerb_layer') < planner['plugins'].index('inflation_layer')
+    assert planner['kerb_layer']['steps']['topic'] == '/perception/voxels/steps'
+    assert not planner['kerb_layer']['steps']['clearing']
+    blind = vehicle.nav2_tuned(nav2, v, radar=False, lidar=True, kerbs=True, plan_around=False)
+    assert 'kerb_layer' not in blind['global_costmap']['global_costmap']['ros__parameters'][
         'plugins']
+    assert 'kerb_layer' not in plugins(lidar=True)[0]['global_costmap']['global_costmap'][
+        'ros__parameters']['plugins']
+    assert 'kerb' not in str(vehicle.costmap_params(blind, vehicle.load(CONFIG)['vehicle'])[
+        'global'])
+    planned = vehicle.costmap_params(cfg, vehicle.load(CONFIG)['vehicle'])['global']
+    assert [layer['name'] for layer in planned['layers']] == ['lidar_layer', 'kerb_layer']
     # Our costmap reads it too, from the same file.
     ours = vehicle.costmap_params(cfg, vehicle.load(CONFIG)['vehicle'])['local']
     kerb = [layer for layer in ours['layers'] if layer['name'] == 'kerb_layer']
