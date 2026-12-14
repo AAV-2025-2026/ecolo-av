@@ -39,11 +39,9 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import courses  # noqa: E402
-import virtual_cars  # noqa: E402
-import yaml  # noqa: E402
+import courses
+import virtual_cars
+import yaml
 
 ROOT = virtual_cars.ROOT
 CONE = ROOT / 'ros/sim/aav_sim_models/models/cone/model.sdf'

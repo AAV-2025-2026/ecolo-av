@@ -33,9 +33,8 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros' / 'perception' / 'aav_detector_py'))
-sys.path.insert(0, str(ROOT / 'tools'))
+from _source_tree import ROOT
+
 TEST_PICTURE = ROOT / 'ros' / 'perception' / 'aav_detector_py' / 'test' / 'stop_sign.jpg'
 # What each kind of model needs, and where each comes from.
 TENSORRT = {
