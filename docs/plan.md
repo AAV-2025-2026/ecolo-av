@@ -28,7 +28,7 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 |---|---|---:|---:|---|
 | 1 | Integration and platform | 55% | 5% | the Orin and Pis not upgraded; the sensor and output muxes not yet run on the car |
 | 2 | Simulation and testing | 63% | 0% | sensor noise from guesses; no sim-versus-real report; the nightly Gazebo job on trial |
-| 3 | Vehicle hardware and actuation | 33% | 5% | the car isn't measured; the Rust spine never flashed |
+| 3 | Vehicle hardware and actuation | 33% | 5% | the car isn't measured; the Rust ESP32 spine on the car since 28 Nov (#52), its tests there not yet written down |
 | 4 | Power and electrical | 4% | 0% | not started: needs the car and the parts |
 | 5 | Ego and vehicle control | 50% | 0% | stop-at-distance lives in the A-to-B driver |
 | 6 | Localization and calibration | 18% | 0% | no calibration yet; the real gyro's bias measured from one drive (4 Dec), not yet over time; no wheel odometry on the car, so no GPS heading there (T6.8) |

@@ -180,8 +180,8 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | What it does | What we built | Language | Status | Key number |
 |---|---|---|---|---|
 | The spine: modes, arming, watchdog, speed loop, CAN | ✅ `spine-core` (state machine, self-test and stop rules: Arsh) | Rust (`no_std`, Embassy) | sim | 143 tests |
-| Today's control board, no new hardware | ✅ the ESP32 spine, every C++ behaviour matched, updates over WiFi | Rust | built | tested in QEMU |
-| What drives the car today | the 2025-26 team's ESP32 firmware | C++ | **car** | stays until the Rust one replaces it |
+| Today's control board, no new hardware | ✅ the ESP32 spine, every C++ behaviour matched, updates over WiFi | Rust | **car** (since 28 Nov) | tested in QEMU |
+| What drove the car until 28 Nov | the 2025-26 team's ESP32 firmware | C++ | kept to compare | the Rust one replaced it (#52) |
 | Spine, wheel encoder and status display boards | ✅ Pico 2 programs | Rust | built | a 100 ms hardware watchdog |
 | The CAN contract | ✅ `aav.dbc`, shared test vectors for Python and Rust | - | sim | wheel speeds on 0x200, 0x201 |
 

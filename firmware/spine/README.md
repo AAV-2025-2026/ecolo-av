@@ -115,7 +115,7 @@ model car: `pixi run bench` (`docs/bench.md`).
 ## The board program: `boards/esp32-umod`
 
 The spine on today's ESP32 control board (the SparkFun ESP32 MicroMod, Xtensa), with
-Embassy: the Rust replacement for the C++ that drives the car today. The same pins and
+Embassy: the Rust replacement for the 2025-26 C++, on the car since 28 Nov (#52). The same pins and
 devices; commands from the Motor-Pi's UART (default) or CAN
 (`--no-default-features --features can`: the two links can't both be on).
 [Its own README](./boards/esp32-umod/README.md) has the details. It needs Espressif's Rust, which Pixi doesn't have:

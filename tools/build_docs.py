@@ -182,6 +182,8 @@ PAGES = [
     ('onnx.md', 'ONNX from Rust',
      'The detector as ONNX, run from Rust: same boxes, its time, the Orin'),
     ('firmware.md', 'Firmware', 'ros vs firmware, the CAN contract, the spine'),
+    ('hardware-layer.md', 'The hardware layer',
+     'The Spine (firmware, bridge, aav.dbc), the boards, the links, who owns what'),
     ('can-plan.md', 'CAN plan', "Today's wiring (CAN for sensors), and the KEFC plan"),
     ('rust-firmware.md', 'Rust firmware', 'Rust on the chips: layers, frameworks, toolchains'),
     ('esp32-motor-pi-runbook.md', 'Flash the ESP32, upgrade the Motor Pi',

@@ -74,7 +74,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 |---|---|---|
 | 16 | The trajectory line: the approved light HUD, coloured by intent; "squiggly" renamed | ⬜ |
 | 17 | The Fresh street map on the web page's MAP | ⬜ |
-| 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ⬜ |
+| 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ✅ `docs/hardware-layer.md` (14 Dec) |
 | 19 | Contract check on every PR (a headless sim-check in CI) | ⬜ |
 | 20 | Error docs for the 88 functions | ⬜ |
 | 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
