@@ -932,6 +932,89 @@ mode) for at most 2 s a press, only while held; `stands:=true` is needed on the 
 panel-core's speed gate, twist_mux, ego and the output gate are unchanged. Every press,
 trace, pass and bake goes in `session.log` in the scene's folder: copy the folder home.
 
+## Hall · The Hall page, on the ground {#hall-the-hall-page-on-the-ground}
+
+The **Places** tab's second page: the car **on the ground** in a hall, very slow, no GPS
+(14 Dec, [design](designs/2026-12-13_places-tab.md)). The speed is NDT's place on the
+baked hall changing over 1 s; AMCL runs beside it as the check (no wheel speed yet).
+Tested on the virtual car only, **never on the car**.
+
+```text
+ 1 learn ×2+ ─▶ 2 bake (laptop) ─▶ restart with the hall's maps ─▶ 3 where am I ─▶ 4 straight ─▶ 5 speed up, hold, slow down
+```
+
+**Before:** the hall cleared, a spotter at each end, a person on the joystick (it
+outranks the page), another at the e-stop, **8 m of hall clear plus 3 m** past it. Put
+3-4 **tape marks** on the floor, measured from the start line: they are the truth check.
+
+**Start, to learn** (the Orin; then `http://aav-orin:8780/#places`, Hall):
+
+```bash
+~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.5 \
+    gps:=false stands:=true places:=true web_bind:=0.0.0.0
+```
+
+(`stands:=true` only opens the geofence, which can't fence without GPS; the hall's own
+fence is the page's 8 m.)
+
+| # | Card | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | Learn | LEARN; drive slowly down the hall and back (joystick or RC); STOP. People move. Again (2+) | "pass N kept (bags/...)" | the job's lines say why (`record_drive`'s checks) |
+| 2 | Bake | on a **laptop** with the bags (`pixi install -e slam` once): BAKE | "baked: N still cells in .../scene.yaml" and the restart line | KISS-SLAM's lines; LEARN another pass |
+| — | Restart | with the hall's maps (below) | NDT TRACKING | — |
+| 3 | Where am I | AMCL FROM NDT; nudge the car 0.3 m with the joystick | NDT's score green; AMCL under 0.5 m from NDT; the tape marks agree | AMCL FROM NDT again |
+| 4 | Straight | hold STRAIGHT 0.3 m/s 3-4 s, let go | NDT about 0.3 m/s, AMCL beside it | the page stops it itself (red line says why) |
+| 5 | Profile | hold SPEED UP, HOLD, SLOW DOWN (about 10 s) | **PASS**: NDT within 0.1 m/s of 0.5 over the hold's last 2 s | FAIL: write down the numbers; the throttle's open mode is a guess |
+| 6 | Monitor | people walk | orange pills | — |
+
+**Restart with the hall's maps** (the scene is `~/aav/maps/scenes/hall`):
+
+```bash
+~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.5 \
+    gps:=false stands:=true places:=true hall:=true web_bind:=0.0.0.0 \
+    ndt:=true ndt_map:=~/aav/maps/scenes/hall/ndt/ndt.pcd \
+    amcl:=true amcl_map:=~/aav/maps/scenes/hall/ndt/map2d.yaml
+```
+
+**The rules it keeps:** `hall:=true` on the real car; NDT TRACKING with a good fit and
+AMCL within 0.5 m before a press; mid-run it stops on a poor fit, a disagreement of 1 s,
+NDT's speed 0.25 m/s over the most asked, 8 m from the press's start, an e-stop, someone else
+driving, or the Drive tab or the Lab's pedals sending; held only (0.2 s without the
+page: let go). Behind it, as always: twist_mux, ego, the stop zone, the output gate.
+
+**Seen on the virtual car (14 Dec):**
+
+| Try | What happened |
+|---|---|
+| 2 passes, car parked | NDT's fit 0.7 (floor 2.3): LOST, the page refused to move |
+| 2 passes, 8 m each, one way | fit 2.2-2.35, right at the floor: STRAIGHT stopped itself on a poor fit |
+| LEARN, STOP, BAKE | pass kept, bag closed; bake 49 s on a Mac |
+
+So learn **3 or more passes, the whole hall, both ways**. If the fit still sits near
+2.3, the hall needs its own NDT floor (like the campus's 1.5): ask before changing it.
+
+## Lot · The Lot page: Real or Virtual {#lot-the-lot-page}
+
+Pick a lot (the 12 of `tools/courses/lots.yaml`) and a test on it (`tools/courses/*.yaml`;
+the S-course, and the S-course with a walker). **Virtual** runs it in its own Ravensim;
+**Real** says where to put the cones and records the drive.
+
+| Switch | Do | You get |
+|---|---|---|
+| Virtual (a laptop's page: `pixi run virtualcar places:=true`) | pick the follower; RUN | its own virtual car (domain 61-80), the cones and the course's `people:` walking, the gates one by one; the score in the job's lines and `~/aav-tests/courses/<time>-<course>/` |
+| Real | put the cones out by the table (metres ahead and left of the start); the car on the start, facing the first gate, GPS fix good; RECORD; drive the gates (Drive tab's map, or the joystick); STOP | the bag `bags/<date>_lot-<course>/`, to score later |
+
+People in a course are the P2P design's `people:` list (id, path, speed, start_after,
+then back, loop or stop). Until the crowd peer exists, Virtual places them in Ravensim
+itself (a 0.5 m post that walks).
+
+## Campus · Record the drive {#campus-record-the-drive}
+
+| Do | You get |
+|---|---|
+| RECORD THE DRIVE; drive (the map, a target, as always); STOP | a mapping drive, `bags/<date>_campus/` (every raw sensor): the campus map grows from these (`pixi run map-area`) |
+| a lot's button | that lot opens in Lot |
+
 ## Any time on Day A, after A5
 
 These three need our stack (A5) and nothing else. One person each, beside the main line.

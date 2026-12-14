@@ -376,6 +376,8 @@ bench's argument names:
                       car for the hallway fits to find (car-test --hallway --sim, TODO 248)
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
+  places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
+                      this repository); hall_scene:=hall
   lab:=maps/scenes/lab  the web page's Places tab, Lab (with on_stands:=true, as on the car):
                       steering calibration, pedal pulses, the room recorded and baked into
                       that folder; things takes the baked room out
@@ -1137,6 +1139,11 @@ def launch_setup(context):
             # The Places tab's Lab page (a virtual car on stands: on_stands:=true).
             lab=(os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab') else ''),
             stands=arg('on_stands'),
+            # The Places tab's Hall, Lot and Campus (a simulator: the held moves need no
+            # hall:=, SIM is allowed).
+            places=(os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
+                    if arg('places').lower() == 'true' else ''),
+            hall_scene=arg('hall_scene'),
             # No cameras (cameras:=false): the Nodes tab doesn't call them missing.
             cameras=str(cameras).lower(),
             # The Parts tab's swap buttons: with the keeper, unless web_parts says.
@@ -1417,6 +1424,11 @@ def generate_launch_description():
                               description='where the car starts on the campus: p4 (place.yaml, '
                               'the default) or edc (the lot outside the Engineering Design '
                               "Center; setup:=car's); start_x/start_y win"),
+        DeclareLaunchArgument('places', default_value='false',
+                              description="true: the web page's Places tab, Hall, Lot and "
+                                          'Campus'),
+        DeclareLaunchArgument('hall_scene', default_value='hall',
+                              description="The Places tab's hall scene: maps/scenes/<this>"),
         DeclareLaunchArgument('lab', default_value='',
                               description="The web page's Places tab, Lab: the scene's "
                                           'folder (maps/scenes/lab); things takes its baked '

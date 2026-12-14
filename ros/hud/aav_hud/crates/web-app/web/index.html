@@ -243,7 +243,8 @@ details.why code{white-space:pre-wrap}
   </div>
 </section>
 <section id="places">
-  <div class="places"><button class="on">Lab</button><button disabled title="next: learn the hall">Hall</button><button disabled title="later">Lot</button><button disabled title="later">Campus</button></div>
+  <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="lot">Lot</button><button data-place="campus">Campus</button></div>
+  <div id="pl-lab">
   <p id="lab-off" class="warn"></p>
   <div id="lab-on">
   <div class="row"><button data-lab="estop" class="estop">E-STOP</button>
@@ -303,6 +304,94 @@ details.why code{white-space:pre-wrap}
   </div>
   </div>
   </div>
+  </div>
+  <p id="pl-off" class="warn"></p>
+  <div id="pl-hall" hidden>
+  <div class="row"><button data-pl="estop" class="estop">E-STOP</button></div>
+  <p class="note">The car <b>on the ground</b> in the hall, very slow: spotters at each end, the hall cleared, a person on the joystick
+  (it outranks this page) and the e-stop in a hand. No GPS: NDT on the baked hall, AMCL beside it as the check. Every press goes in
+  <code id="pl-scene"></code><code>/session.log</code>.</p>
+  <div class="labgrid">
+  <div>
+  <div class="card step"><h2><span class="n">1</span>Learn the hall (2 passes or more)</h2>
+    <p class="note">LEARN records a pass (everything raw, the lidar too) while someone drives slowly down the hall and back with
+    the RC or the joystick; STOP ends it. Move people between passes.</p>
+    <div class="row"><button data-pl="learn">LEARN (start a pass)</button><button data-pl="stop" class="stop">STOP</button><button data-pl="again">START AGAIN</button></div>
+    <p id="pl-passes"></p></div>
+  <div class="card step"><h2><span class="n">2</span>Bake</h2>
+    <p class="note">BAKE runs the SLAM on the passes (KISS-SLAM, <code>pixi install -e slam</code> once): NDT's map and the 2D
+    map, people out, into the scene's <code>ndt/</code>; then the walls into <code>scene.yaml</code>, as the Lab's bake.
+    Then restart the car with the hall's maps (the line below says which).</p>
+    <div class="row"><button data-pl="bake" class="go">BAKE</button></div>
+    <p id="pl-baked"></p></div>
+  <div class="card step"><h2><span class="n">3</span>Where am I</h2>
+    <div class="big"><div><small>NDT fit (score per point)</small><b id="pl-score">-</b></div>
+      <div><small>NDT</small><b id="pl-ndt" style="font-size:16px">-</b></div>
+      <div><small>AMCL (m from NDT)</small><b id="pl-amcl" style="font-size:16px">-</b></div></div>
+    <p class="say" id="pl-ndt-say"></p>
+    <div class="row"><button data-pl="amcl_from_ndt">AMCL FROM NDT</button></div>
+    <canvas id="pl-map" style="width:100%;height:260px"></canvas>
+    <p class="note">From above (map frame, 1 square = 1 m): grey the baked hall, purple NDT's car, orange AMCL's. Day one: put a few
+    tape marks on the floor and check the numbers against them.</p></div>
+  </div>
+  <div>
+  <div class="card step"><h2><span class="n">4-5</span>Straight, very slow; speed up, hold, slow down</h2>
+    <div class="big"><div><small>NDT speed</small><b id="pl-v-ndt">-</b></div><div><small>AMCL speed</small><b id="pl-v-amcl">-</b></div>
+      <div><small>EKF (IMU) speed</small><b id="pl-v-odom">-</b></div></div>
+    <p class="say" id="pl-why"></p>
+    <div class="row"><button class="held go" data-plhold="straight">STRAIGHT 0.3 m/s (hold)</button>
+      <button class="held" data-plhold="profile">SPEED UP, HOLD, SLOW DOWN (hold)</button></div>
+    <p id="pl-now"></p><p id="pl-stopped" class="warn"></p>
+    <canvas id="pl-trace" style="width:100%;height:170px"></canvas>
+    <p id="pl-verdict" class="say"></p>
+    <p class="note">The speed is NDT's place changing over 1 s (no wheel speed yet). Held: let go, or lose this page for 0.2 s,
+    and it stops. It stops by itself when NDT's fit turns poor, NDT and AMCL disagree by 0.5 m for 1 s, NDT's speed runs 0.25 m/s over the
+    asked, or 8 m from where the press began. The profile: up at 0.2 m/s² to 0.5 m/s, 5 s there, down; PASS when NDT's speed is within 0.1 m/s
+    of 0.5 over the hold's last 2 s. Graph: asked (red), NDT (purple), AMCL (orange), EKF (grey).</p></div>
+  <div class="card step"><h2><span class="n">6</span>Monitor</h2>
+    <p class="say" id="pl-doing"></p><canvas id="pl-monitor" style="width:100%;height:320px"></canvas></div>
+  </div>
+  </div>
+  </div>
+  <div id="pl-lot" hidden>
+  <div class="row"><button data-pl="estop" class="estop">E-STOP</button>
+    <span class="places"><button data-side="real">Real</button><button data-side="virtual" class="on">Virtual</button></span></div>
+  <div class="labgrid">
+  <div>
+  <div class="card step"><h2><span class="n">1</span>Pick the lot and the test</h2>
+    <div class="row"><label>Lot <select id="pl-lotpick"></select></label> <label>Test <select id="pl-course"></select></label></div>
+    <p id="pl-course-say" class="say"></p>
+    <canvas id="pl-lotmap" style="width:100%;height:340px"></canvas>
+    <p class="note">The lot (grey), the course's area (dashed), cones (orange), gates (blue, numbered), the start (black) and the
+    people's walks (purple). Lots: OpenStreetMap; painted bays not measured yet.</p></div>
+  </div>
+  <div>
+  <div class="card step" id="pl-virtual"><h2><span class="n">2</span>Run it in Ravensim</h2>
+    <div class="row"><label>Follower <select id="pl-follower"><option>mppi</option><option>mpc</option></select></label>
+      <button data-pl="lot_run" class="go">RUN</button><button data-pl="stop" class="stop">STOP</button></div>
+    <p class="note">Its own virtual car on a free domain (61-80), the course's cones and people placed, the gates driven one by one,
+    then the score. Only from a laptop's page (it starts a simulator).</p></div>
+  <div class="card step" id="pl-real" hidden><h2><span class="n">2</span>Set it out, then drive it</h2>
+    <p class="note">Put the cones where the list says (metres from the start, ahead and to the left, the car facing ahead). Tell the
+    car where it is: the GPS (the Car tab's fix), on the start, facing the first gate.</p>
+    <table><thead><tr><th>Cone</th><th>ahead</th><th>left</th></tr></thead><tbody id="pl-cones"></tbody></table>
+    <div class="row"><button data-pl="lot_record" class="go">RECORD</button><button data-pl="stop" class="stop">STOP</button></div>
+    <p class="note">RECORD keeps the drive (a bag) to score; drive the gates with the Drive tab's map or the joystick.</p></div>
+  </div>
+  </div>
+  </div>
+  <div id="pl-campus" hidden>
+  <div class="row"><button data-pl="estop" class="estop">E-STOP</button></div>
+  <div class="card step"><h2><span class="n">1</span>Drive, and record the drive</h2>
+    <p class="note">The map, a target, drive: as the Drive tab and the map window do. RECORD THE DRIVE keeps every raw sensor (a
+    mapping drive), so the campus map grows with each one (<code>pixi run map-area</code> later).</p>
+    <div class="row"><button data-pl="campus_record" class="go">RECORD THE DRIVE</button><button data-pl="stop" class="stop">STOP</button></div></div>
+  <div class="card step"><h2><span class="n">2</span>A lot, for a test</h2>
+    <div class="row" id="pl-lots"></div></div>
+  </div>
+  <div class="card" id="pl-job" hidden><h2>Running <span class="st" id="pl-job-st">-</span></h2>
+    <p class="say" id="pl-said"></p>
+    <pre id="pl-lines" style="max-height:240px;overflow:auto;font-size:12px"></pre></div>
 </section>
 <section id="tests">
   <div class="card"><h2>Tests <span class="st" id="t-gate">READ ONLY</span></h2>
@@ -409,7 +498,7 @@ for (const slot of document.querySelectorAll("#vgrid .slot")) {
 
 function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
-  if (tab === "places" && next !== "places") pedalUp();
+  if (tab === "places" && next !== "places") { pedalUp(); holdUp(); }
   tab = next;
   document.querySelectorAll(".side button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
@@ -828,7 +917,7 @@ function draw(s) {
   if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
   else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
   else if (tab === "drive") driveTab(s);
-  else if (tab === "places") labTab(s);
+  else if (tab === "places") { labTab(s); placesTab(s); }
 }
 
 // ---- The Places tab's Lab page (aav_web --lab DIR): POST /api/lab, this page's own car only ----
@@ -859,6 +948,7 @@ async function sceneNow(l) {
   if (key === sceneFor) return;
   sceneFor = key;
   try { scene = await (await fetch("/api/lab/scene", {cache: "no-store"})).json(); } catch (e) { scene = null; }
+  window.labScene = scene;
 }
 function fitCanvas(cv) {
   const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
@@ -867,8 +957,9 @@ function fitCanvas(cv) {
   return [g, r.width, r.height];
 }
 const cssVar = n => getComputedStyle(document.body).getPropertyValue(n).trim() || "#888";
-function drawMonitor(m) {
-  const [g, w, h] = fitCanvas($("lab-monitor"));
+function drawMonitor(m, canvas, cells) {
+  const [g, w, h] = fitCanvas($(canvas || "lab-monitor"));
+  const scene = cells === undefined ? window.labScene : cells;
   // base_link: x forward is up the screen, y left is left; the car near the bottom.
   const px = Math.min(w, h) / 16, ox = w / 2, oy = h - 3 * px;
   const at = (x, y) => [ox - y * px, oy - x * px];
@@ -944,6 +1035,149 @@ function labTab(s) {
   const m = s.monitor || {pills: [], doing: ""};
   $("lab-doing").textContent = m.doing;
   drawMonitor(m);
+}
+
+// ---- The Places tab's Hall, Lot and Campus (aav_web --places REPO): POST /api/places ----
+let place = "lab", side = "virtual", courses = null, lotPick = "", coursePick = "";
+const plAct = (name, more) => fetch("/api/places?do=" + name + (more || "") + ownQuery(), {method: "POST"}).catch(() => null);
+const courseQuery = () => "&course=" + encodeURIComponent(coursePick) + "&follower=" + encodeURIComponent($("pl-follower").value);
+document.querySelectorAll("[data-pl]").forEach(b => b.onclick = () =>
+  plAct(b.dataset.pl, b.dataset.pl.startsWith("lot_") ? courseQuery() : ""));
+document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { place = b.dataset.place; if (last) placesTab(last); });
+document.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { side = b.dataset.side; if (last) placesTab(last); });
+let holdTimer = null, holdBtn = null;
+function holdDown(b) {
+  if (holdTimer || !(last && last.places && last.car && last.car.own)) return;
+  holdBtn = b; b.classList.add("held");
+  plAct(b.dataset.plhold);
+  holdTimer = setInterval(() => plAct(b.dataset.plhold), 50);
+}
+function holdUp() {
+  if (!holdTimer) return;
+  clearInterval(holdTimer); holdTimer = null;
+  if (holdBtn) holdBtn.classList.remove("held");
+  plAct("let_go");
+}
+document.querySelectorAll("[data-plhold]").forEach(b => {
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); holdDown(b); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, holdUp);
+});
+window.addEventListener("blur", holdUp);
+document.addEventListener("visibilitychange", () => { if (document.hidden) holdUp(); });
+let hallScene = null, hallFor = null;
+async function hallSceneNow(p) {
+  if (p.baked === hallFor) return;
+  hallFor = p.baked;
+  try { hallScene = await (await fetch("/api/places/scene", {cache: "no-store"})).json(); } catch (e) { hallScene = null; }
+}
+async function coursesNow() {
+  if (courses) return;
+  courses = {lots: {}, courses: []};
+  try { courses = await (await fetch("/api/places/courses", {cache: "no-store"})).json() || courses; } catch (e) { /* none */ }
+  if (courses.error) $("pl-course-say").textContent = "The courses: " + courses.error;
+  const lots = Object.keys(courses.lots || {});
+  $("pl-lotpick").innerHTML = lots.map(l => `<option>${esc(l)}</option>`).join("");
+  $("pl-lots").innerHTML = lots.map(l => `<button data-openlot="${esc(l)}">${esc(l)}</button>`).join("");
+  document.querySelectorAll("[data-openlot]").forEach(b => b.onclick = () => { lotPick = b.dataset.openlot; place = "lot"; pickLot(); placesTab(last); });
+  lotPick = lotPick || (courses.courses[0] && courses.courses[0].lot) || lots[0] || "";
+  $("pl-lotpick").onchange = () => { lotPick = $("pl-lotpick").value; pickLot(); };
+  $("pl-course").onchange = () => { coursePick = $("pl-course").value; drawLot(); };
+  pickLot();
+}
+function pickLot() {
+  $("pl-lotpick").value = lotPick;
+  const here = (courses.courses || []).filter(c => c.lot === lotPick);
+  $("pl-course").innerHTML = here.length ? here.map(c => `<option>${esc(c.name)}</option>`).join("") : "<option value=''>no test on this lot yet</option>";
+  coursePick = here.length ? here[0].name : "";
+  drawLot();
+}
+function drawLot() {
+  const [g, w, h] = fitCanvas($("pl-lotmap"));
+  const ring = (courses.lots || {})[lotPick]; if (!ring) return;
+  const c = (courses.courses || []).find(k => k.name === coursePick);
+  const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min((w - 20) / (x1 - x0 || 1), (h - 20) / (y1 - y0 || 1));
+  const at = (x, y) => [10 + (x - x0) * k, h - 10 - (y - y0) * k];
+  const path = (pts, close) => { g.beginPath(); pts.forEach((p, i) => { const [a, b] = at(p[0], p[1]); i ? g.lineTo(a, b) : g.moveTo(a, b); }); if (close) g.closePath(); };
+  g.fillStyle = "rgba(120,120,120,0.25)"; g.strokeStyle = cssVar("--line"); path(ring, true); g.fill(); g.stroke();
+  if (!c || !c.area) { $("pl-course-say").textContent = c && c.wrong ? "Can't be driven: " + c.wrong.join("; ") : ""; return; }
+  $("pl-course-say").textContent = `${c.about}: ${c.gates.length} gates, ${c.cones.length} cones, ${c.people.length} people, at most ${c.speed} m/s` +
+    (c.wrong.length ? ". Can't be driven: " + c.wrong.join("; ") : "");
+  g.setLineDash([6, 4]); g.strokeStyle = cssVar("--ink"); path(c.area, true); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "rgb(240,130,20)"; for (const [x, y] of c.cones) { const [a, b] = at(x, y); g.fillRect(a - 3, b - 3, 6, 6); }
+  g.strokeStyle = "rgb(30,111,224)"; g.lineWidth = 3; g.fillStyle = cssVar("--ink"); g.font = "12px system-ui";
+  c.gates.forEach((gt, i) => { const dx = -Math.sin(gt.yaw) * gt.width / 2, dy = Math.cos(gt.yaw) * gt.width / 2;
+    path([[gt.x - dx, gt.y - dy], [gt.x + dx, gt.y + dy]]); g.stroke(); const [a, b] = at(gt.x + dx, gt.y + dy); g.fillText(i + 1, a + 3, b); });
+  g.strokeStyle = "rgb(140,60,200)"; for (const p of c.people) { path(p.path); g.stroke(); }
+  g.lineWidth = 1; const [sx, sy] = at(c.start[0], c.start[1]); g.fillStyle = cssVar("--ink"); g.beginPath(); g.arc(sx, sy, 5, 0, 7); g.fill();
+  const s0 = c.start, co = Math.cos(s0[2]), si = Math.sin(s0[2]);
+  $("pl-cones").innerHTML = c.cones.map(([x, y], i) => { const dx = x - s0[0], dy = y - s0[1];
+    return `<tr><td>${i + 1}</td><td>${(co * dx + si * dy).toFixed(1)} m</td><td>${(-si * dx + co * dy).toFixed(1)} m</td></tr>`; }).join("");
+}
+function drawHallMap(p) {
+  const [g, w, h] = fitCanvas($("pl-map"));
+  const pts = [];
+  if (hallScene && hallScene.cells) for (const [i, j] of hallScene.cells) pts.push([(i + 0.5) * hallScene.resolution, (j + 0.5) * hallScene.resolution]);
+  for (const q of [p.ndt_pose, p.amcl_pose]) if (q) pts.push([q.x, q.y]);
+  if (!pts.length) return;
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+  const x0 = Math.min(...xs) - 2, x1 = Math.max(...xs) + 2, y0 = Math.min(...ys) - 2, y1 = Math.max(...ys) + 2;
+  const k = Math.min(w / (x1 - x0), h / (y1 - y0)), at = (x, y) => [(x - x0) * k, h - (y - y0) * k];
+  if (hallScene && hallScene.cells) { g.fillStyle = "rgba(120,120,120,0.6)"; const r = hallScene.resolution;
+    for (const [i, j] of hallScene.cells) { const [a, b] = at(i * r, (j + 1) * r); g.fillRect(a, b, r * k + 0.5, r * k + 0.5); } }
+  const car = (q, colour) => { if (!q) return; const [a, b] = at(q.x, q.y); g.fillStyle = colour; g.beginPath(); g.arc(a, b, 6, 0, 7); g.fill();
+    g.strokeStyle = colour; g.lineWidth = 2; g.beginPath(); g.moveTo(a, b); g.lineTo(a + 14 * Math.cos(q.yaw), b - 14 * Math.sin(q.yaw)); g.stroke(); };
+  car(p.amcl_pose, "rgb(240,130,20)"); car(p.ndt_pose, "rgb(140,60,200)");
+}
+function drawHallTrace(t) {
+  const [g, w, h] = fitCanvas($("pl-trace"));
+  if (!t || !t.samples.length) return;
+  const end = Math.max(t.samples[t.samples.length - 1].t, 1), top = 0.8;
+  const X = v => 4 + (w - 8) * v / end, Y = v => h - 4 - (h - 8) * v / top;
+  const line = (key, colour) => { g.strokeStyle = colour; g.lineWidth = 2; g.beginPath(); let on = false;
+    for (const s of t.samples) { const v = s[key]; if (v == null || !isFinite(v)) { on = false; continue; }
+      if (on) g.lineTo(X(s.t), Y(v)); else { g.moveTo(X(s.t), Y(v)); on = true; } } g.stroke(); };
+  line("odom", "rgba(120,120,120,0.8)"); line("amcl", "rgb(240,130,20)"); line("ndt", "rgb(140,60,200)"); line("asked", cssVar("--red"));
+}
+function placesTab(s) {
+  document.querySelectorAll("[data-place]").forEach(b => b.classList.toggle("on", b.dataset.place === place));
+  document.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", b.dataset.side === side));
+  $("pl-lab").hidden = place !== "lab";
+  for (const n of ["hall", "lot", "campus"]) $("pl-" + n).hidden = place !== n;
+  const p = s.places;
+  $("pl-off").textContent = place === "lab" || p ? "" : "These pages are off: start aav_web with --places REPO (car.launch.py places:=true; the virtual car: sim.launch.py places:=true).";
+  $("pl-job").hidden = place === "lab" || !p;
+  if (place === "lab") return;
+  if (!p) { for (const n of ["hall", "lot", "campus"]) $("pl-" + n).hidden = true; return; }
+  const own = !!(s.car && s.car.own);
+  document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button").forEach(b => b.disabled = !own);
+  const j = p.job;
+  $("pl-job-st").textContent = !j ? "nothing" : j.running ? `${j.label}: ${j.seconds.toFixed(0)} s` : `${j.label}: ended ${j.code == null ? "(stopped)" : j.code}`;
+  $("pl-said").textContent = p.said || "";
+  $("pl-lines").textContent = j ? j.lines.join("\n") : "";
+  if (place === "hall") {
+    $("pl-scene").textContent = p.scene;
+    $("pl-passes").textContent = p.passes.length ? `${p.passes.length} passes: ${p.passes.join(", ")}` : "No pass yet.";
+    $("pl-baked").textContent = p.baked || "";
+    $("pl-score").textContent = num(p.ndt_score, 2);
+    $("pl-score").className = p.ndt_good ? "ok" : "bad";
+    $("pl-ndt").textContent = p.ndt_pose ? `${p.ndt_pose.x.toFixed(2)}, ${p.ndt_pose.y.toFixed(2)}` : "-";
+    $("pl-amcl").textContent = p.amcl_pose ? `${p.amcl_pose.x.toFixed(2)}, ${p.amcl_pose.y.toFixed(2)} (${num(p.apart, 2, " m")})` : "-";
+    $("pl-ndt-say").textContent = p.ndt_message ? "NDT: " + p.ndt_message : "No NDT: start the car with ndt:=true ndt_map:=<the hall's>.";
+    $("pl-v-ndt").textContent = num(p.ndt_speed, 2, " m/s"); $("pl-v-amcl").textContent = num(p.amcl_speed, 2, " m/s");
+    $("pl-v-odom").textContent = num(p.odom_speed, 2, " m/s");
+    $("pl-why").textContent = p.may_move ? "READY: hold a button" : "NOT YET: " + p.why_not;
+    $("pl-now").textContent = p.held ? `${p.held.toUpperCase()} held: sending ${num(p.sending, 2, " m/s")}` : p.sending != null ? "let go: zeros" : "nothing sent";
+    $("pl-stopped").textContent = (p.stopped ? "Stopped: " + p.stopped : "") + (p.needs_release ? " (let go, then press again)" : "");
+    $("pl-verdict").textContent = p.trace ? p.trace.verdict + (p.trace.ndt_amcl != null ? ` · NDT and AMCL's speeds ${p.trace.ndt_amcl.toFixed(2)} m/s apart` : "") : "";
+    hallSceneNow(p); drawHallMap(p); drawHallTrace(p.trace);
+    const m = s.monitor || {pills: [], doing: ""};
+    $("pl-doing").textContent = m.doing; drawMonitor(m, "pl-monitor", null);
+  } else if (place === "lot") {
+    $("pl-virtual").hidden = side !== "virtual"; $("pl-real").hidden = side !== "real";
+    coursesNow();
+  } else coursesNow();
 }
 
 // ---- The Tests tab (aav_web --ladder): the test ladder's results, asked only while it shows ----

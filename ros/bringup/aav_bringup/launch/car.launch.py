@@ -126,6 +126,15 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            pulses the pedals (with stands:=true), records and bakes the
                            room there; things takes the baked room out. docs/car-day.md,
                            "The Lab page")
+      [places:=false] [hall:=false] [hall_scene:=hall]
+                          (places:=true: the web page's Places tab, Hall, Lot and Campus: their
+                           tools run in this repository. hall:=true: the car is in the hall, on
+                           the ground, spotters out: the Hall's held moves may drive it, very
+                           slowly (docs/car-day.md, "The Hall page"))
+      [amcl:=false] [amcl_map:=]
+                          (amcl:=true: AMCL (aav_amcl) beside NDT, a check only (it never
+                           drives the car), on amcl_map:= (the hall's ndt/map2d.yaml) and the
+                           lidar's scan; the Hall page gives it its start from NDT)
       [gps_cov_scale:=1.0] (gps_guard's cov_scale: each GPS pose's sigma times this for
                            ekf_global; at least 1. 1, the car's default: as navsat says)
       [watch_hud:=true]   (the safety drivers rely on the HUD: the sensor watchdog stops
@@ -1054,7 +1063,10 @@ def launch_setup(context):
             actions.append(include('aav_hud', 'web.launch.py', bind=arg('web_bind'),
                                    port='8780', profile='car', esp32='', domains='42',
                                    use_sim_time='false', lab=lab_dir(arg('lab')),
-                                   stands=flag('stands'), **extra))
+                                   stands=flag('stands'),
+                                   places=workspace() if flag('places') else '',
+                                   hall=str(flag('hall')).lower(),
+                                   hall_scene=arg('hall_scene'), **extra))
         else:
             actions += skipped('web', 'aav_hud is not built here '
                                       '(car_install.sh builds its web page)')
@@ -1180,6 +1192,10 @@ def launch_setup(context):
                                behaviour=str(flag('behaviour')).lower(),
                                things=str(things).lower(),
                                things_scene=lab_scene(arg('lab')),
+                               # AMCL beside NDT, a check only (the Hall page, 14 Dec).
+                               amcl=str(flag('amcl') and on('lidar')).lower(),
+                               amcl_map=(os.path.abspath(os.path.expanduser(arg('amcl_map')))
+                                         if arg('amcl_map') else ''),
                                kerbs=str(flag('kerbs')).lower(),
                                lane_map=lanes['lane_map'], map_stops=lanes['map_stops'],
                                lane_route=lanes['lane_route'],
@@ -1299,7 +1315,7 @@ def generate_launch_description():
                                           'machine file says (empty: true)'),
         DeclareLaunchArgument('tracker', default_value=car_files.CHOSEN,
                               description='the path follower: mpc (empty too, the '
-                                          "default) or mppi (by hand, if the MPC "
+                                          'default) or mppi (by hand, if the MPC '
                                           'misbehaves); no other on the car'),
         DeclareLaunchArgument('gps_driver', default_value='ublox',
                               description='ublox (u-blox, Pixi too), nmea (any NMEA receiver) '
@@ -1404,6 +1420,21 @@ def generate_launch_description():
                                           "stands): the scene's folder, such as "
                                           'maps/scenes/lab; the things node takes its baked '
                                           'room out. Empty: off'),
+        DeclareLaunchArgument('places', default_value='false',
+                              description="true: the web page's Places tab, Hall, Lot and "
+                                          'Campus (their tools run in this repository)'),
+        DeclareLaunchArgument('hall', default_value='false',
+                              description='true: the car is in the hall, on the ground, '
+                                          "spotters out: the Hall page's held moves may "
+                                          'drive it, very slowly'),
+        DeclareLaunchArgument('hall_scene', default_value='hall',
+                              description="The hall's scene: maps/scenes/<this>"),
+        DeclareLaunchArgument('amcl', default_value='false',
+                              description='true: AMCL beside NDT, a check only, on amcl_map '
+                                          '(needs the lidar)'),
+        DeclareLaunchArgument('amcl_map', default_value='',
+                              description="AMCL's 2D map (the hall's ndt/map2d.yaml); empty: "
+                                          '/map'),
         DeclareLaunchArgument('stands', default_value='false',
                               description='true: the wheels are off the ground. The '
                                           'geofence opens its lock (no fence), and says so '

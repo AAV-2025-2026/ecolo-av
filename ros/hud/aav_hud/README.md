@@ -221,6 +221,26 @@ thing as the MPC's pill over the baked room. A fourth node, `web_lab`, only list
 `/world/road_ahead`. `POST /api/lab?do=` (403 without `--lab`, or from another site's
 page), `GET /api/lab/scene`. Every press and result goes to `DIR/session.log`.
 
+**The Places tab's Hall, Lot and Campus** (14 Dec; `web-app/src/places.rs`;
+[run notes](../../../docs/car-day.md#hall-the-hall-page-on-the-ground)): with `--places REPO`
+(`web.launch.py places:= hall:= hall_scene:=`, `car.launch.py places:=true hall:=`,
+`sim.launch.py places:=true`). **Hall**: LEARN records a pass (`tools/record.sh --mapping`),
+BAKE runs `tools/map_area.py` (slam environment) and bakes the 2D map's walls with scene-core
+into `REPO/maps/scenes/<hall_scene>/scene.yaml` (the Lab's file); NDT's speed over 1 s on
+the baked hall, AMCL's beside it, the EKF's; AMCL FROM NDT publishes
+`/localization/amcl/initial_pose` (node `web_lab`, which now also hears
+`/localization/ndt/status` and `/localization/amcl/pose`); held STRAIGHT (0.3 m/s) and SPEED
+UP, HOLD, SLOW DOWN (to 0.5 m/s) on the buttons slot: SIM, BENCH, or REAL with `--hall`;
+only with NDT tracking well and AMCL within 0.5 m; stopped mid-run on a poor fit, a
+disagreement, a runaway (0.25 m/s over), 8 m, an e-stop or another driver; PASS within
+0.1 m/s in the hold. **Lot**: `GET /api/places/courses` (`tools/courses.py --page`: the 12
+lots, the courses, their cones, gates and `people:`); Virtual RUN starts
+`tools/course_run.py` (refused on the real car's page), Real RECORD starts
+`tools/record.sh lot-<course>`. **Campus**: RECORD THE DRIVE (`tools/record.sh --mapping
+--name campus`). One tool at a time, each in its own process group, stopped by it;
+`POST /api/places?do=` (403 without `--places`, or from another site's page), `GET
+/api/places/scene`. Presses and results go to the hall's `session.log`.
+
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
 (the browser's heartbeat every 50 ms; none for 0.2 s: let go), E-STOP. Speed only on SIM
@@ -358,7 +378,8 @@ the ESP32 NOT TESTED (version 1 frames have no counter); the mux hop reads the s
   rules. A value that never changed is NOT TESTED: a parked car never shows OK.
 - `aav_web` only reads, unless `--drive`: then its node publishes only the buttons slot and
   the e-stop (true), through panel-core's rules; with `--lab` also the steering
-  calibration request and the Lab's pedal pulses (held, capped, the gate unchanged); with `--parts` it also calls
+  calibration request and the Lab's pedal pulses (held, capped, the gate unchanged); with
+  `--places` also the Hall's held moves (held, capped, NDT and AMCL's go) and AMCL's start; with `--parts` it also calls
   `/system/swap_part`, only on a virtual car, never on the real one; its write routes
   refuse without their switch (`--drive`, `--parts`) and from another site's page; its page loads nothing from the internet
   (tests check each). On the other cars' domains (`--domains`) it only ever subscribes:
