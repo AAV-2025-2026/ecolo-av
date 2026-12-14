@@ -78,9 +78,9 @@ def trace(drive, car, stamps, poses, grid):
         if best is None or abs(stamps[best] - stamp) > STAMP_GAP:
             continue
         points, _ = md.cloud_of(msg)
-        base = md.od.to_base_link(points, car['xyz'], car['rpy'])
-        base, _ = md.od.crop(base, None, car['body_min'], car['body_max'], 0.5,
-                             ndt_map.MAX_RANGE, car['xyz'])
+        base = sm.to_base_link(points, car['xyz'], car['rpy'])
+        base, _ = sm.crop(base, None, car['body_min'], car['body_max'], 0.5,
+                          ndt_map.MAX_RANGE, car['xyz'])
         grid.add(base, poses[best], sensor=car['xyz'][:2])
         used += 1
     return used
