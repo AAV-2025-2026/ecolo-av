@@ -14,6 +14,7 @@
 //! | [`qp`] | OSQP's ADMM, dense P, sparse A | `aav_track/qp.py` |
 //! | [`tracker`] | [`MpcLag`]: the estimate, the plan, the QP, the command | `aav_track/trackers/mpc_lag.py` |
 //! | [`barrier`] | [`Circle`], [`Rules`]: keep-out circles the plan's H may only creep up to | none: Rust only |
+//! | [`pill`] | [`Pill`], [`Kind`]: the keep-out shape round a thing by its kind, held as circles | none: Rust only |
 //! | [`corridor`] | [`Corridor`]: the room each side along the path, from the lane map's lines (a trial) | none: Rust only |
 //! | [`smooth`] | [`Reference`]: the path smoothed before the MPC follows it | none: Rust only |
 //! | [`gears`] | [`Gears`]: the path cut at its cusps; a backwards stretch mirrored | `aav_track/gears.py` |
@@ -42,6 +43,7 @@ pub mod geared;
 pub mod gears;
 pub mod model;
 pub mod path;
+pub mod pill;
 pub mod qp;
 pub mod smooth;
 pub mod tracker;
@@ -52,5 +54,6 @@ pub use geared::{FollowError, Geared};
 pub use gears::{CuspRules, Direction, Gears, Pose, Stretch};
 pub use model::{LoopError, PiLoop};
 pub use path::{wrap, Foot, Path, PathError};
+pub use pill::{Kind, Pill, Seen};
 pub use smooth::Reference;
 pub use tracker::{Command, Limits, MpcLag, Observed, Report, Settings, TrackError};

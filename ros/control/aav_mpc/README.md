@@ -22,6 +22,7 @@ navigator --FollowPath--> mpc --cmd_vel_nav--> velocity_smoother
 | The smoothed line, the sideways jerk's cost | always | [Calm](#calm) |
 | The trajectory's speed | while a fresh one comes; else the cruise | [Interface](#interface) |
 | The barriers (the ghost, what the lidar sees) | always | [Barriers](#barriers) |
+| How it avoids: the planner's path, the things' pills, the stop zone | always | [How it avoids](#how-it-avoids-13-dec) |
 | The corridor (the lane's lines) | `mpc_corridor:=true` (a challenger) | [The corridor](#the-corridor-ben-26-nov-a-challenger-off-by-default) |
 
 What went on 3 Dec (git tag `save/mpc-variants`): the Python MPCs (`aav_track`'s `mpc`,
@@ -258,15 +259,17 @@ radius and a margin. Forward stretches only. The status gains `barrier_m`,
 | Source | Topic (`barriers.*`) | Runs with |
 |---|---|---|
 | The ghost, a pretend person | `topic`: `/safety/ghost/marker`, set by the launch only with `ghost:=true` (empty otherwise: the car never subscribes it, 3 Dec) | `ghost:=true` |
-| What the lidar sees (`aav_things`) | `things_topic`: `/world/things`; the nearest `things_max` (8) | `things:=true` (our stack's default with a lidar) |
-| The local costmap | not read: cells, not circles | - |
+| What the lidar sees (`aav_things`) | `things_topic`: `/world/things`; the nearest `things_max` (8), each a pill by its kind (13 Dec, [Pills by kind](#pills-by-kind-13-dec)) | `things:=true` (our stack's default with a lidar) |
+| The local costmap | not read: the planner reads the costmap ([How it avoids](#how-it-avoids-13-dec)) | - |
 
-A thing is taken where it is now; its speed is not used yet (the design's O2).
+A standing thing is taken where it is now; a moving one's pill reaches where it will be
+`things_look` s on (13 Dec).
 
 | Parameter | Default | Means |
 |---|---|---|
 | `barriers.topic`, `barriers.things_topic` | empty; `/world/things` | empty: not read; both empty: no barriers |
 | `barriers.things_max` | 8 | the nearest things held at once (each is rows of the QP) |
+| `barriers.things_look` | 1.0 s | how far on a moving thing's pill reaches (0 to 5 s; the node refuses others) |
 | `barriers.gamma` | 0.05 | the share of the room a tick may use, above 0 up to 1 (1: a plain distance limit); set in `config/mpc.yaml` (the launch switch `mpc_barrier_gamma:=` went on 3 Dec); the node refuses one outside |
 | `barriers.ahead` | 0.8 m | from base_link to the body's point |
 | `barriers.body_radius`, `barriers.margin` | 1.12 m, 0.2 m | the car's own radius from that point, and what is kept beyond it |
@@ -291,6 +294,57 @@ A tick with a barrier near: 3 to 13 ms (0.5 without).
 | What | two MPC cars met on University Drive, each stood still for the other (the behaviour's hold), and neither moved again: 60-90 s, "moved under 0.5 m in 10 s" every 10 s, the MPC sending 0 (the stop zone then sends nothing: "nobody sending") |
 | Why | each stood inside the other's keep-out circle (1 + 1.12 + 0.2 m round a 2 m car: 2.3 m), and the stop rule took "inside" as "met", whatever the way out; standing, there was no room to look along |
 | Fix | inside a circle, the body's box instead: on past or away, never nearer than the margin. `tests/barrier.rs` `a_car_that_stopped_beside_it_doesnt_hold_it_for_good` (beside or ahead in the next lane, 1 m apart: it drives on, never nearer than 0.2 m; 0.1 m apart: it waits) |
+
+### How it avoids (13 Dec)
+
+Ben, 13 Dec: "how does it navigate without a costmap?" Through the planner. Each layer
+does the job it is fast enough for, and the costmap is read once, by the planner:
+
+| Layer | Avoids | Reads | How fast |
+|---|---|---|---|
+| The planner's path | everything still or slow: the map, walls, kerbs (`kerbs:=true`, the global costmap's `kerb_layer` since 13 Dec), parked things | the global costmap: the map, and with `plan_around` (the default) the lidar's, the radar's and the kerbs' layers | a replan each second (`replan_hz`), and at once when the path is blocked (IsPathValid) |
+| The things' pills (the barriers) | what the lidar tracks, moving or not, each by its shape | `/world/things`: the nearest 8 | every tick (20 Hz) |
+| The stop zone | anything in the box ahead, the last resort | the lidar, the radar, the kerbs' steps | every message |
+
+Why the MPC doesn't read the costmap too: the planner already plans round it, and a
+second reader in control would steer against the planner's choice (the duplication
+Ben ruled out on 13 Dec).
+
+### Pills by kind (13 Dec)
+
+Ben, 13 Dec: vehicles a long pill along their heading, people and bikes a short pill
+along their motion, cones a small circle (`pill.rs`). Before, each thing was a circle as
+wide as its box was long: a parked car's reached 2.4 m from its middle (its 1.06 m and
+the car's own 1.32 m), wider than the planner's pass beside it, so the two fought and the
+MPC stood behind a car the path went round.
+
+```text
+   vehicle (parked)      ( ══════ )         along its long side, as wide as it is
+   vehicle (moving)      ( ══════ ════ )→   on by where it will be in 1 s
+   person, bike          ( ● ── )→          where it is to where it will be in 1 s
+   cone, post            ( ● )              a circle
+   unnamed               by its size: 1.5 m or longer a vehicle's, else a person's
+```
+
+The barriers only know circles, so a pill is a row of up to 6 circles along its line,
+each grown a little so the sides are held between them.
+
+| Ravensim, a car parked in the lane (`sim-check --parked-car-only --tracker mpc`) | Went past | Clear (car) | The plans' room | Barrier stops |
+|---|---|---|---|---|
+| every thing a circle, run 1 | yes | 1.13 m | 0.00-1.26 m | (not counted) |
+| every thing a circle, run 2 | **no**, stood 170 s | 1.31 m | 0.28-1.93 m | (not counted) |
+| every thing a circle, run 3 | **no**, stood | 1.08 m | 0.00-1.69 m | 1,709 of 3,386 ticks |
+| moving things only (tried 13 Dec, not kept: Ben chose pills) | yes | 3.51 m | 0.00-3.80 m | 0 of 1,061 |
+| **pills by kind**, run 1 (14 Dec) | yes | 1.41 m | 0.68-2.10 m | 19 of 1,224 |
+| **pills by kind**, run 2 (14 Dec) | yes | 2.60 m | 0.37-4.46 m | 0 of 1,486 |
+
+The planner's first plan round the car came 9.9 s and 5.2 s after the lidar had it
+(17.8 m away; a replan each second): the replan time with the MPC.
+
+The smoothing (±2 m) was not it: it moves a lane pass's middle by under 0.1 m. A plan
+at 0.00 m is the first one, made before the lidar had the car. MPPI kept 3.60 m on
+12 Dec because its own costmap cost pushes it off the plan.
+[Scores](../../../docs/league-results-2026-12-13.md#how-the-mpc-avoids-13-dec).
 
 ### Why our own QP, not clarabel
 
@@ -352,6 +406,7 @@ From `config/mpc.yaml`: `lateral_accel`, `odom_timeout`, the map correction's ra
 | `tracker.rs` | `MpcLag`: the estimate, the nominal plan, linearise, condense, one QP, the command; `set_speed_reference` (a trajectory's speed, step 3) | `trackers/mpc_lag.py` |
 | `gears.rs` | `Gears`: the path cut at its cusps, which stretch the car is on; `mirror` | `gears.py` |
 | `barrier.rs` | `Circle`, `Rules`: keep-out circles and their rule | none |
+| `pill.rs` | `Pill`, `Kind`: the keep-out shape round a thing by its kind, as circles | none |
 | `corridor.rs` | `Corridor`, `Lanes`: the room each side to the lane's lines (a challenger) | none |
 | `smooth.rs` | `Reference`: the path smoothed before the MPC follows it | none |
 | `geared.rs` | `Geared`: the MPC forward and back, a stretch at a time | `track_node.py`'s gears |
@@ -366,7 +421,7 @@ From `config/mpc.yaml`: `lateral_accel`, `odom_timeout`, the map correction's ra
 - Every steering command within full lock and the steering rate; every set speed within
   0..cruise forwards, 0..-max_reverse_speed backwards, and the smoother's ramps.
 - Nothing in the safety path changes: the smoother, the stop zone, twist_mux's slot,
-  the locks and e-stops all sit after `cmd_vel_nav`. It doesn't read the costmap.
+  the locks and e-stops all sit after `cmd_vel_nav`. It doesn't read the costmap: the planner does.
 - The corridor changes nothing unless `mpc_corridor:=true` gives it a lane map; it
   only moves e_y's target (a cost), never a limit, and is not a safety lock.
 - Barriers change nothing unless circles are heard; they are not a safety lock, and none
@@ -393,7 +448,8 @@ cargo test --release -p mpc-core --test closed_loop -- --nocapture   # prints th
 | `gears.rs`, `geared.rs` | the cut at each cusp, the mirror, when the next stretch is taken (and not while rolling); a reversing path refused forward only; backwards within the reverse limit; a forward path gives `MpcLag`'s own commands |
 | `smooth.rs`, `tests/closed_loop.rs` (calm) | a straight line stays straight, its ends put; a cell's step becomes a slope; a bend moves in under 0.06 m; raw is the path itself, a bad window refused; on the pretend car: raw, smooth and smooth + jerk on a staircase, a wiggly bend, a clean bend and the U-turn at 1 and 2 m/s (half the sway or less where the path wiggles, never more anywhere, within 0.12 m of the raw path, 0.22 m on the U-turn); a negative jerk weight refused |
 | `corridor.rs`, `tests/closed_loop.rs` (corridor) | the room on a straight, lopsided and too-narrow lane, none known (the tube), shrinking to the goal, the lane map through a frame; on the pretend car: held inside, back from outside, the same commands with no lane |
-| `barrier.rs`, `tests/barrier.rs` | H's sign and slope, the reach, the bend held, the room to stop, the rule's induction; the body's box, and inside a circle on past but never nearer (5 Dec); on the pretend car: through the object without barriers and never touching with (3 objects, 1 and 3 m/s, with 0.2 s of dead time), round it at speed and back on the path, stopped short when slow and head on, a smaller gamma turning sooner, the stop rule alone, a far object changing nothing, bad rules refused; a stop line beside a post (3 Dec, TODO 3.4a): the QP settles (under 60 of 600 ticks unsolved, 248 before) and the wheels stay straight at the stop |
+| `pill.rs` | kinds by name; a parked car a long pill as wide as it is, turned with its box; a moving car pointing its way and reaching on; a walker short along its way, a circle standing; a cone a circle, unnamed things by size; the circles cover the pill's whole edge, never 20 % beyond; bad boxes refused |
+| `barrier.rs`, `tests/barrier.rs` | a parked car is a pill, not a circle: 2 m beside the path, its circle asks a stop on 19 ticks, its pill none; H's sign and slope, the reach, the bend held, the room to stop, the rule's induction; the body's box, and inside a circle on past but never nearer (5 Dec); on the pretend car: through the object without barriers and never touching with (3 objects, 1 and 3 m/s, with 0.2 s of dead time), round it at speed and back on the path, stopped short when slow and head on, a smaller gamma turning sooner, the stop rule alone, a far object changing nothing, bad rules refused; a stop line beside a post (3 Dec, TODO 3.4a): the QP settles (under 60 of 600 ticks unsolved, 248 before) and the wheels stay straight at the stop |
 | `tests/closed_loop.rs` (steering) | a pretend car whose steering ignores changes under 0.01, 0.02, 0.04 rad: the MPC told the band sways less than not told, on four paths at 1 and 2 m/s, as close to the path |
 | `tests/closed_loop.rs` | a pretend car (ego's ramps, the shared car model at 100 Hz): straight at 1 and 3 m/s, no speed overshoot, a 1 m offset, an 8 m bend, the U-turn at 2 m/s with vehicle.yaml's lags (0.21 m off the raw path, the smoothed line cutting its 3.6 m bends) and doubled (0.15 m), the stop at the end, the dead-time queues, the tick time, bad numbers. Forward and back (a pretend ego both ways): 8 m straight back (under 0.05 m off), 6 m on, a stop at the cusp (0.02 m short, 0.03 m/s), back round a 5 m bend (0.007 m off); forward, back, forward (each gear changed within 0.11 m of its cusp, standing). A trajectory's speed (step 3, `mppi-core`'s `trajectory.rs`): 1 m/s held on a 3 m/s cruise, 0 asked before the trajectory's stop at 12 m and held |
 

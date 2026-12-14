@@ -542,7 +542,7 @@ avoidance." Autoware's idea again: keep the lane line, move only the blocked str
                  ramp in      hold (blocked + 1 m each side)      ramp out
  lane line ═════════╗ ╭────────────────────────────────────────╮ ╔═════════════ ▶
                     ╚═╯                 ▓ the box                 ╚═╝
-           (left by the least shift that fits, plus 0.5 m; never past the left kerb)
+           (left by the least shift that fits, plus 1.0 m; never past the left kerb)
 ```
 
 ### Before: the whole path went to the lattice
@@ -555,7 +555,7 @@ the box, or near the goal.
 
 | Part | What |
 |---|---|
-| `pass.rs` (no ROS, 7 tests) | each lane-line pose where the car's padded outline doesn't fit: a blocked run, 1 m added each side. The shift: the least left step (every 0.25 m) whose whole ramp-hold-ramp fits, plus 0.5 m when that fits too; at most to the left kerb, less half the car and 0.25 m |
+| `pass.rs` (no ROS, 7 tests) | each lane-line pose where the car's padded outline doesn't fit: a blocked run, 1 m added each side. The shift: the least left step (every 0.25 m) whose whole ramp-hold-ramp fits, plus 1.0 m when that fits too (0.5 until 13 Dec: the plans kept 0.24-0.43 m off a parked car's true body, the lidar seeing only its near faces, and the MPC came within 0.02 m, `sim-check --parked-car`); at most to the left kerb, less half the car and 0.25 m |
 | The ramps | half cosines, curving at most half as sharply as the turning radius; shorter only where the car is already close, never sharper than the radius |
 | No room | the other lane taken too, or the goal inside the stretch: the lattice, as before |
 | The status | `how: pass`, `pass_m` (the shift) |

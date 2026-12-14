@@ -35,7 +35,9 @@
 //!                                         it): the ghost, a keep-out circle
 //!             /world/things               aav_interfaces/Things (barriers.things_topic): what
 //!                                         the lidar sees (things:=true); the nearest
-//!                                         barriers.things_max, each a keep-out circle
+//!                                         barriers.things_max, each a keep-out pill by
+//!                                         its kind (13 Dec, mpc_core::pill), held as
+//!                                         circles
 //! Publishes   cmd_vel_nav                 geometry_msgs/TwistStamped, at rate_hz while a path
 //!                                         runs: (its set speed, v tan(steer) / wheelbase), to
 //!                                         Nav2's velocity smoother, collision_monitor, then
@@ -100,8 +102,8 @@ use car_model::ActuatorConfig;
 use ego_core::stop_law::{StopCurve, INPUT_DELAY};
 use futures::channel::oneshot;
 use mpc_core::{
-    wrap, Command as MpcCommand, CuspRules, Direction, Frame, Geared, Keep, Lanes, Limits, MpcLag,
-    Observed, Reference, Rules, Settings,
+    wrap, Command as MpcCommand, CuspRules, Direction, Frame, Geared, Keep, Kind, Lanes, Limits,
+    MpcLag, Observed, Pill, Reference, Rules, Seen, Settings,
 };
 use mppi_core::follower::{GoalCheck, ProgressCheck};
 use mppi_core::map_correction::{into_map, into_odom, Correction};
@@ -332,10 +334,8 @@ struct Thing {
     key: (String, i32),
     /// It stands in the map (moved into odom by the held map -> odom) or in odom.
     in_map: bool,
-    x: f64,
-    y: f64,
-    /// m across.
-    width: f64,
+    /// Its keep-out shape by kind (`mpc_core::pill`): the ghost's a circle.
+    pill: Pill,
 }
 
 struct Job {
@@ -465,14 +465,14 @@ impl Core {
         self.things.push(Thing {
             key,
             in_map,
-            x: p.x,
-            y: p.y,
-            width,
+            pill: Pill {
+                a: (p.x, p.y),
+                b: (p.x, p.y),
+                radius: width / 2.0,
+            },
         });
     }
 
-    /// The things the lidar sees (aav_interfaces/Things): each a round thing, as wide as
-    /// its box is long or wide. A list in another frame than map or odom is not kept.
     /// The road ahead: only whether the behaviour holds the car for something moving.
     fn on_road_ahead(&mut self, msg: &RoadAhead) {
         if msg.state == "WAIT" && msg.reason == "moving" {
@@ -483,6 +483,8 @@ impl Core {
         }
     }
 
+    /// The things the lidar sees (aav_interfaces/Things): each a keep-out pill by its kind
+    /// (`mpc_core::pill`). A list in another frame than map or odom is not kept.
     fn on_things(&mut self, msg: &ThingsMsg) {
         let frame = msg.header.frame_id.trim_start_matches('/');
         let in_map = frame == self.config.map_frame;
@@ -496,27 +498,31 @@ impl Core {
             self.seen.clear();
             return;
         }
+        let look = self.config.barriers.as_ref().map_or(0.0, |b| b.things_look);
         self.seen = msg
             .things
             .iter()
             .filter_map(|t| {
-                let (x, y) = (f64::from(t.x), f64::from(t.y));
-                let width = f64::from(t.length.max(t.width));
-                (x.is_finite() && y.is_finite() && width.is_finite() && width > 0.0).then(|| {
-                    Thing {
-                        key: ("things".to_string(), i32::try_from(t.id).unwrap_or(-1)),
-                        in_map,
-                        x,
-                        y,
-                        width,
-                    }
+                let seen = Seen {
+                    x: f64::from(t.x),
+                    y: f64::from(t.y),
+                    vx: f64::from(t.vx),
+                    vy: f64::from(t.vy),
+                    length: f64::from(t.length),
+                    width: f64::from(t.width),
+                };
+                Pill::of(Kind::of(&t.kind), &seen, look).map(|pill| Thing {
+                    key: ("things".to_string(), i32::try_from(t.id).unwrap_or(-1)),
+                    in_map,
+                    pill,
                 })
             })
             .collect();
     }
 
-    /// The things in odom now, each with the car's own radius and the margin: for the MPC.
-    /// The ghost's, and the nearest `barriers.things_max` of what the lidar sees.
+    /// The things in odom now, each pill as circles with the car's own radius and the
+    /// margin: for the MPC. The ghost's, and the nearest `barriers.things_max` of what the
+    /// lidar sees.
     fn fence(&mut self) {
         let Some(b) = self.config.barriers.as_ref() else {
             return;
@@ -529,7 +535,7 @@ impl Core {
         let mut near: Vec<&Thing> = self.seen.iter().collect();
         if let Some(car) = car {
             near.sort_by(|a, b| {
-                let gap = |t: &Thing| (t.x - car.x).hypot(t.y - car.y) - t.width / 2.0;
+                let gap = |t: &Thing| t.pill.distance(car.x, car.y);
                 gap(a).total_cmp(&gap(b))
             });
         }
@@ -538,14 +544,21 @@ impl Core {
             .things
             .iter()
             .chain(near)
-            .filter_map(|t| {
-                let radius = t.width / 2.0 + b.body_radius + b.margin;
+            .flat_map(|t| {
+                let circles = t.pill.circles(b.body_radius + b.margin);
                 if !t.in_map {
-                    return Some((t.x, t.y, radius));
+                    return circles;
                 }
                 // No map -> odom yet: a thing of the map can't be placed.
-                let p = into_odom(&Pose::new(t.x, t.y, 0.0), &held?);
-                Some((p.x, p.y, radius))
+                held.map_or_else(Vec::new, |held| {
+                    circles
+                        .into_iter()
+                        .map(|(x, y, r)| {
+                            let p = into_odom(&Pose::new(x, y, 0.0), &held);
+                            (p.x, p.y, r)
+                        })
+                        .collect()
+                })
             })
             .collect();
         self.mpc.set_things(b.rules, &things);
@@ -1079,6 +1092,8 @@ struct Barriers {
     things_topic: String,
     /// The most of those held at once, the nearest (each is rows of the QP).
     things_max: usize,
+    /// s ahead a moving thing's pill reaches (where it will be).
+    things_look: f64,
     rules: Rules,
     /// m from the body's point to its farthest corner.
     body_radius: f64,
@@ -1254,6 +1269,7 @@ impl Config {
         let topic = d.text("barriers.topic", "")?;
         let things_topic = d.text("barriers.things_topic", "/world/things")?;
         let things_max = d.count("barriers.things_max", 8)?;
+        let things_look = d.number("barriers.things_look", 1.0)?;
         let gamma = d.number("barriers.gamma", 0.05)?;
         let ahead = d.number("barriers.ahead", 0.8)?;
         let body_radius = d.number("barriers.body_radius", 1.12)?;
@@ -1286,10 +1302,14 @@ impl Config {
                      above 0, margin 0 or more"
                 );
             }
+            if !(things_look.is_finite() && (0.0..=5.0).contains(&things_look)) {
+                bail!("barriers.things_look must be 0 to 5 s, not {things_look}");
+            }
             Some(Barriers {
                 topic,
                 things_topic,
                 things_max,
+                things_look,
                 rules,
                 body_radius,
                 margin,
