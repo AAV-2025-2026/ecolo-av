@@ -51,8 +51,9 @@ section, the virtual course.
 | 0 | **Start** | sensor check (each one heard, at its rate); recording starts and runs to Stop | `record.sh`, the watchdog |
 | 1 | **Slacken steering** | the steering actuator's motor goes off; people push the wheels full left, full right, centre; the live number shows; **Save** keeps the three numbers | the panel's STEERING CAL page (limp), legacy-link `steer_cal` |
 | 2 | **Car steers** | the car jogs the wheels itself, lock to lock, inside the saved numbers, and stops on resistance | the panel's lock-to-lock check (jog) |
-| 3 | **Accelerate** | held button; wheels in the air; capped at 0.3 m/s | panel-core's gate, `--stands` rules, `actuator-test --stands` |
-| 4 | **Brake** | from that speed to a stop; the stop time is shown | the same |
+| 3 | **Accelerate, release** | held button; wheels in the air; a capped throttle for a capped time, then released; what the actuators report is recorded | `actuator-test --stands`, the pedal path |
+| 4 | **Brake, release** | the brake actuator to a capped level, then released; its travel and time recorded | the same |
+| 4b | **Hold brake (parked)** | the brake held as when parked; the page shows it holding | the same |
 | 5 | **Record room** ×2-3 | 30 s still each press; the page says "move people between presses" | new (still passes) |
 | 6 | **Bake** | keeps what was in every pass: walls, desks. People go. Shows the room from above. **Start again** if the room changed | `passes.py` (map-area's maths) |
 | 7 | **Monitor** | people walk round: orange pills, labels, what the car would do | below |
@@ -140,6 +141,27 @@ The web page sends it as the panel's twin (the same held button and 10 Hz), so i
 changes to *"the panel, or the Orin's page as the panel's twin"*. Change
 `docs/interfaces.yaml` first.
 
+## Pedals on stands, before the wheel speed (Ben, 13 Dec)
+
+Ben: *"Just do the speed up and slow down (accelerate and release) we won't know the
+actual speed until we get the sensor but that's fine since it's not moving. The brake
+same thing... lock to lock, accelerate and release and brake and release and then hold
+brake when parked."*
+
+So steps 3-4 send **pedal levels**, not speeds. panel-core's speed gate (which needs a
+wheel speed) is not loosened; this is a separate, smaller mode:
+
+| Limit | Value (to tune with the hardware lead) |
+|---|---|
+| where | `/system/source` STANDS only, and the hardware lead's stands setting |
+| button | held (50 ms heartbeat); let go = throttle 0, brake as it was asked |
+| throttle | at most a small fixed share (start 15 %), for at most 2 s a press |
+| brake | any level; release goes back to the parked hold |
+| refused | an e-stop, a person on RC or joystick, any driver asking for speed |
+
+What we measure: what the throttle and brake actuators report, their delay and travel,
+and the IMU (the car shakes on its stands). The speed comes when the sensor does.
+
 ## What is new
 
 | Part | New work |
@@ -171,11 +193,8 @@ Each step: its tests, a run on the virtual car (`virtualcar`), then the car.
 | A still pass sees only one side of the room | 2-3 passes; the page can ask for one with the car turned (it is on stands) |
 | Map subtraction hides a real thing sitting where a wall was | the stop zone still reads the raw voxels (a safety lock, unchanged) |
 | `steer_cal` limp has run only in tests, never on the car | the first Lab day: limp with the hardware lead there, before any jog |
-| Accelerate on stands is refused until a driven-wheel speed exists (TODO 49b), the Rust ESP32 runs and its speed loop is open (panel-core's preflight) | the page shows the refusal's reason; steps 3-4 wait for them |
+| No driven-wheel speed yet (TODO 49b): the car can't see how fast the wheels turn | steps 3-4 are **open-loop pedal pulses**, not speed commands (below) |
 
 ## Open questions
 
-1. Accelerate and brake on stands are refused today until the car measures the driven
-   wheels' speed (TODO 49b) and runs the Rust ESP32 firmware. Are both in for the next
-   bench day, or does the Lab page skip steps 3-4 until they are?
-2. Names for the first two scenes (the lab's room number, the hall's building and floor).
+1. Names for the first two scenes (the lab's room number, the hall's building and floor).
