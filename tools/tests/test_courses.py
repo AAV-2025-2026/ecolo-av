@@ -2,16 +2,13 @@
 
 import math
 from pathlib import Path
-import sys
 
+import course_run
+import courses
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(ROOT / 'ros/bringup/aav_description'))
-import course_run  # noqa: E402, I100
-import courses  # noqa: E402, I100
 
 CAR = (-0.4, 1.7, -0.5, 0.5)    # rear, front, right, left: a round-numbered car
 S = yaml.safe_load((courses.FOLDER / 's-course.yaml').read_text())
