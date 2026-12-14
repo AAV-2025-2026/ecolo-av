@@ -142,7 +142,8 @@ pub struct TopicSeen {
 enum Role {
     Panel,
     Listener(String, Vec<Watch>),
-    WebDriver(String, Vec<Watch>),
+    /// The web page's driver; `true`: its Lab page sends the calibration request too.
+    WebDriver(String, Vec<Watch>, bool),
     /// A listener in another car's domain: the name, the watched topics, and whether the
     /// latched topics may be reliable (a virtual car's; never the real car's).
     Watcher(String, Vec<Watch>, bool),
@@ -184,7 +185,9 @@ impl RosSource {
     /// A listener named `name` that also drives (the web page's Drive tab, D1): the
     /// listener's subscriptions and graph, plus the buttons' command (only while
     /// [`DataSource::frame_drawn`] keeps being called, hud-core's heartbeat) and the
-    /// E-STOP's burst. No alive count, no calibration request.
+    /// E-STOP's burst. No alive count; the calibration request only with `calibration`
+    /// (the web page's Lab, `aav_web --lab`: the hardware panel's STEERING CAL page's
+    /// twin, under the same beat).
     ///
     /// [`DataSource::frame_drawn`]: crate::source::DataSource::frame_drawn
     pub fn listen_and_drive(
@@ -192,8 +195,13 @@ impl RosSource {
         config: PanelConfig,
         name: &str,
         watch: Vec<Watch>,
+        calibration: bool,
     ) -> Result<(Self, PanelConfig)> {
-        Self::start_as(args, config, Role::WebDriver(name.to_owned(), watch))
+        Self::start_as(
+            args,
+            config,
+            Role::WebDriver(name.to_owned(), watch, calibration),
+        )
     }
 
     /// A watcher named `name` in `context` (another car's domain): the listener's
@@ -373,7 +381,7 @@ fn spin(
     let mut executor = context.create_basic_executor();
     let node = match role {
         Role::Panel => executor.create_node(NODE_NAME)?,
-        Role::Listener(name, _) | Role::WebDriver(name, _) => {
+        Role::Listener(name, _) | Role::WebDriver(name, _, _) => {
             executor.create_node(name.as_str())?
         }
         // Watch only: nothing written into the domain, not even a log line or a parameter.
@@ -598,7 +606,7 @@ fn spin(
     // A listener's watched topics: only timed.
     let watch = match role {
         Role::Panel => &[][..],
-        Role::Listener(_, w) | Role::WebDriver(_, w) | Role::Watcher(_, w, _) => w.as_slice(),
+        Role::Listener(_, w) | Role::WebDriver(_, w, _) | Role::Watcher(_, w, _) => w.as_slice(),
     };
     let _watched = watch
         .iter()
@@ -606,10 +614,10 @@ fn spin(
         .collect::<Result<Vec<_>>>()?;
 
     let _timers: Vec<Timer> = match role {
-        Role::Panel => vec![sending_timer(&node, shared, &tx, &config, true)?],
+        Role::Panel => vec![sending_timer(&node, shared, &tx, &config, true, true)?],
         Role::Listener(..) | Role::Watcher(..) => vec![graph_timer(&node, shared)?],
-        Role::WebDriver(..) => vec![
-            sending_timer(&node, shared, &tx, &config, false)?,
+        Role::WebDriver(_, _, calibration) => vec![
+            sending_timer(&node, shared, &tx, &config, false, *calibration)?,
             graph_timer(&node, shared)?,
         ],
     };
@@ -653,6 +661,7 @@ fn sending_timer(
     tx: &SyncSender<Update>,
     config: &PanelConfig,
     panel: bool,
+    calibration: bool,
 ) -> Result<Timer> {
     let topic = |t: Topic| config.topic(t).to_owned();
     let reliable10 = QoSProfile::topics_default().reliable().keep_last(10);
@@ -666,7 +675,7 @@ fn sending_timer(
         .transpose()?;
     let buttons_pub: Publisher<TwistStamped> =
         node.create_publisher(topic(Topic::Buttons).as_str().qos(reliable10))?;
-    let calibration_pub: Option<Publisher<SteeringCalibration>> = panel
+    let calibration_pub: Option<Publisher<SteeringCalibration>> = calibration
         .then(|| node.create_publisher(topic(Topic::SteeringCalibration).as_str().qos(reliable10)))
         .transpose()?;
     Ok(node.create_timer_repeating(TICK, {
@@ -1063,7 +1072,7 @@ mod tests {
         config.set_topic(Topic::Buttons, buttons.clone());
         config.set_topic(Topic::Estop, format!("/{name}/estop"));
         let (mut driver, config) =
-            RosSource::listen_and_drive(vec![name.clone()], config, &name, Vec::new())?;
+            RosSource::listen_and_drive(vec![name.clone()], config, &name, Vec::new(), false)?;
 
         let context = Context::default_from_env()?;
         let mut executor = context.create_basic_executor();

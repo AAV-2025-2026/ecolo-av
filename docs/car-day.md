@@ -85,6 +85,7 @@ Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 | A10 ✍ | **The ground, at walking pace** | [A10](#a10-the-ground-at-walking-pace) | all five | A6-A9 passed |
 | A11 | The car tests and the lot's map | [Know the car](history/know-the-car.md) | all five | A10 |
 | A13, A14, A15 ✍ | Sim only so far: the 3-6 Dec work; the 12 Dec checks; **car = ours** (13 Dec) | [A13](#a13-sim-only-so-far), [A14](#a14-sim-only-12-dec), [A15](#a15-car-equals-ours) | safety driver, e-stop person, laptop person | A10 |
+| Lab | **The Lab page**, on stands (14-16 Dec): pedals, the room recorded and baked, the Monitor | [Lab](#lab-the-lab-page-on-stands) | laptop person, e-stop person, hardware lead | A5 |
 | A12 | Removed 13 Dec: the diffusion planner trial ([A12](#a12-the-diffusion-planners-trial)) | - | - | - |
 | any | The camera Pi; CAN, read-only; Foxglove | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
 | all day | What to record | [session 10](#session-10-what-to-record) | laptop person | |
@@ -893,6 +894,43 @@ starts: the lane parts step back, and the log says so in one line.
 | 13 | The trajectory's speed | a goal 20 m ahead | smooth starts and stops (the behaviour planner now writes `/world/trajectory`) | `reference:=path` |
 
 `✍ Signed (approver): ________ at __:__`
+
+## Lab · The Lab page, on stands {#lab-the-lab-page-on-stands}
+
+The Orin's web page has a **Places** tab; its **Lab** page walks the stands tests one
+card at a time (14 Dec, [design](designs/2026-12-13_places-tab.md)). Tested on the
+virtual car only, **never on the car**.
+
+```text
+ 0 sensors ─▶ 1 slacken, save ─▶ 2 car steers ─▶ 3-4 pedals ─▶ 5 record ×2-3 ─▶ 6 bake ─▶ 7 monitor
+```
+
+**Start** (the Orin, ssh + tmux; the car on stands, chocked, the e-stop in a hand):
+
+```bash
+~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.3 \
+    gps:=false stands:=true lab:=~/aav/maps/scenes/lab web_bind:=0.0.0.0
+~/aav-jazzy/aav.sh tools/record.sh --lidar lab        # a second terminal: the bag
+```
+
+Then on a laptop on the car's network: `http://aav-orin:8780/#places`.
+
+| # | Card | Do | Pass | If not |
+|---|---|---|---|---|
+| 0 | Sensors, wheels up | look at the chips; a person checks the wheels are off the ground, then WHEELS IN THE AIR (top of the page; the page's own E-STOP is beside it) | lidar, IMU, vehicle, throttle, brake OK | the Car and Nodes tabs say why |
+| 1 | Slacken, save | ON STANDS, STILL; LIMP; turn the wheels by hand; MARK LEFT, CENTRE, RIGHT; SAVE | the three marks and the limits; `steering-<time>.txt` in the scene's folder | **expected today:** "no steering actuator position": it needs the Rust ESP32 with the uplink (`frame_version: 3`, `uplink: true`, `steering_calibration: stands` in `legacy.yaml`, the hardware lead's say-so; [Way B](actuator-tests.md#way-b-the-hardware-panel-rust-firmware)). Skip to 3 |
+| 2 | Car steers | HOLD, then CHECK | PASSED, or STOPPED and why, holding | as row 1 |
+| 3 | Accelerate | hold ACCELERATE 2-3 s, let go; wait 2 s before the next | the wheels spin up, then stop; the graph shows the throttle and the brake; the line gives the throttle's peak (at most 0.15) and the brake's delay | "no fresh throttle reading": the legacy bridge sends `/vehicle/throttle` only with `uplink: true` (the Rust ESP32). **Expected with the 2025-26 firmware**: then no pulse (the cap can't be checked); use `pixi run actuator-test ... --stands` as before. The page also stops it over 15 % throttle, on an e-stop, or if someone else drives |
+| 4 | Brake, hold brake | hold BRAKE, let go; hold HOLD BRAKE | the brake on while held (the trace) | write down what the brake did |
+| 5 | Record the room | everybody still; RECORD; wait 30 s; people move; RECORD again (2-3 passes) | each pass says its clouds (about 300) and cells | "no cubes came": `things:=true` and the lidar on |
+| 6 | Bake | BAKE | "baked from N passes: ... still cells kept, ... let go"; `scene.yaml` in the folder | START AGAIN if the room changed |
+| 7 | Monitor | people walk round the car | an orange pill per person (short), per car (long), a cone a circle, the room grey; the line says what is ahead | the things log says `background_scene: ... cubes on the baked scene` |
+
+**The rules it keeps:** WHEELS IN THE AIR once a session; a 2 s rest after each pulse;
+not while the Drive tab's GO is held; ACCELERATE sends 0.3 m/s (10 % throttle in the ESP32's open
+mode) for at most 2 s a press, only while held; `stands:=true` is needed on the real car;
+panel-core's speed gate, twist_mux, ego and the output gate are unchanged. Every press,
+trace, pass and bake goes in `session.log` in the scene's folder: copy the folder home.
 
 ## Any time on Day A, after A5
 

@@ -59,6 +59,10 @@ pub struct WithDrive {
     pub parts: crate::parts::PartsView,
     /// Which car this is (the car picker; the screens in the browser, step 2).
     pub car: PageCar,
+    /// The Places tab's Lab page (`--lab`), else null.
+    pub lab: Option<crate::lab::LabView>,
+    /// Its Monitor: the things as pills, what the car would do.
+    pub monitor: Option<crate::lab::MonitorView>,
 }
 
 /// Which car a snapshot is of.

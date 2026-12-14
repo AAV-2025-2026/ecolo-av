@@ -42,6 +42,8 @@ serde-saphyr = "3"
 ladder-core = { path = "../../../../view/aav_dev_window/crates/ladder-core" }
 # No raylib: the Orin runs no graphics.
 panel-core = { path = "../panel-core" }
+# The Lab page (Places tab): the room recorded in passes and baked, as the things node reads it.
+scene-core = { path = "../../../../perception/aav_things/crates/scene-core" }
 panel-feed = { path = "../panel-feed", default-features = false }
 hud-core = { path = "../hud-core" }
 # --maps: the campus's parking lots cut out of OpenStreetMap's export (streets.rs). No SQLite.
