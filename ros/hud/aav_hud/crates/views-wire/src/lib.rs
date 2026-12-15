@@ -11,6 +11,7 @@
 //! | [`Frame::Car`] | text `{"t":"car","id","own","name","domain","kind","colour","car_file","fake_parts","heard_s","relayed_from"}`: which car this socket follows (`aav_web`'s `/ws/car/<id>`; one `/api/cars` row) |
 //! | [`Frame::Maps`] | text `{"t":"maps","map","rev"}`: which map the chunks stream from (step 3) |
 //! | [`Frame::Parts`] | text `{"t":"parts","list":[{"slot","part","source"}]}`: the followed car's parts (step 4) |
+//! | [`Frame::Ahead`] | text `{"t":"ahead","look","headline","why","reason","stop_m","trace":[[x,y],...]}`: the trajectory line's intent, stop and faint line (TODO 16) |
 //! | [`Frame::Update`] | text `{"t":"update","u":<world-view's feed::Update>}`: the info pages' rows, attached only (step 4) |
 //! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian; attached only |
 //! | [`Frame::Lidar`] | binary `[u8 kind=2][f64 stamp][f64 x0][f64 y0][u32 n][n × (i16 dx, i16 dy, i16 z)]`, cm from (x0, y0); attached only |
@@ -97,6 +98,9 @@ pub struct Thing {
     pub w: f64,
     /// rad: the way its box points.
     pub yaw: f64,
+    /// m/s over the ground along `yaw` (0: standing; the trajectory line's `moving` reason).
+    #[serde(default)]
+    pub speed: f64,
 }
 
 /// Every thing near the car.
@@ -247,6 +251,25 @@ pub struct Parts {
     pub list: Vec<Part>,
 }
 
+/// The trajectory line's news (TODO 16; map-core's `trajectory`): what the car means to
+/// do, where it stops, and the car model's next 2 s, worked out by `aav_web` once for every
+/// view.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ahead {
+    /// The panel's colour, and the line's: `clear`, `reacting`, `held`, `plain` or `quiet`.
+    pub look: String,
+    /// One or two big words: DRIVING, SLOWING, WAITING.
+    pub headline: String,
+    /// Why, small: "road is clear", "person ahead".
+    pub why: String,
+    /// The behaviour planner's reason as sent (`person`, `sign`, `obstacle`); empty: none.
+    pub reason: String,
+    /// m from the rear axle along the line to where the front bumper stops; `None`: no stop.
+    pub stop_m: Option<f64>,
+    /// `/ego/trace` on the map: the car model's next 2 s.
+    pub trace: Vec<[f64; 2]>,
+}
+
 /// The lidar, thinned (one point per 0.2 m cell, the nearest [`MAX_LIDAR`] kept by
 /// `aav_web`), each point in centimetres from the car's place on the map at the stamp.
 #[derive(Clone, Debug, PartialEq)]
@@ -331,6 +354,8 @@ pub enum Frame {
     Maps(Maps),
     /// The followed car's parts: first, then on change.
     Parts(Parts),
+    /// The trajectory line's intent, stop and faint line.
+    Ahead(Ahead),
     /// One of the info pages' rows (world-view's `feed::Update`, as JSON): attached only.
     Update(Json),
     /// The lidar, thinned: attached only.
@@ -358,6 +383,8 @@ pub enum Kind {
     Maps,
     /// [`Frame::Parts`].
     Parts,
+    /// [`Frame::Ahead`].
+    Ahead,
     /// [`Frame::Update`].
     Update,
     /// [`Frame::Lidar`].
@@ -368,12 +395,13 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind a selected socket gets, in the order a new one gets the latest of each.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Car,
         Self::Maps,
         Self::Parts,
         Self::Pose,
         Self::Plan,
+        Self::Ahead,
         Self::Things,
         Self::Others,
     ];
@@ -444,6 +472,7 @@ enum Text {
     Car(Car),
     Maps(Maps),
     Parts(Parts),
+    Ahead(Ahead),
     Update { u: Json },
 }
 
@@ -460,6 +489,7 @@ impl Frame {
             Self::Car(_) => Kind::Car,
             Self::Maps(_) => Kind::Maps,
             Self::Parts(_) => Kind::Parts,
+            Self::Ahead(_) => Kind::Ahead,
             Self::Update(_) => Kind::Update,
             Self::Lidar(_) => Kind::Lidar,
             Self::Camera(_) => Kind::Camera,
@@ -479,6 +509,7 @@ impl Frame {
             Self::Car(c) => text(&Text::Car(c.clone())),
             Self::Maps(m) => text(&Text::Maps(m.clone())),
             Self::Parts(p) => text(&Text::Parts(p.clone())),
+            Self::Ahead(a) => text(&Text::Ahead(a.clone())),
             Self::Update(u) => text(&Text::Update { u: u.clone() }),
             Self::Lidar(l) => Wire::Binary(lidar_to_bytes(l)),
             Self::Camera(c) => Wire::Binary(camera_to_bytes(c)),
@@ -500,6 +531,7 @@ impl Frame {
             Text::Car(c) => Self::Car(c),
             Text::Maps(m) => Self::Maps(m),
             Text::Parts(p) => Self::Parts(p),
+            Text::Ahead(a) => Self::Ahead(a),
             Text::Update { u } => Self::Update(u),
         })
     }
@@ -828,6 +860,7 @@ mod tests {
                 l: 0.5,
                 w: 0.5,
                 yaw: 0.0,
+                speed: 1.2,
             }],
         });
         let Wire::Text(text) = things.to_wire() else {
@@ -950,6 +983,23 @@ mod tests {
             r#"{"t":"parts","list":[{"slot":"gps","part":"sim_gps","source":1}]}"#
         );
         assert_eq!(Frame::from_text(&text), Ok(parts));
+        let ahead = Frame::Ahead(Ahead {
+            look: "reacting".into(),
+            headline: "SLOWING".into(),
+            why: "person ahead".into(),
+            reason: "person".into(),
+            stop_m: Some(9.5),
+            trace: vec![[1.0, 2.0]],
+        });
+        let Wire::Text(text) = ahead.to_wire() else {
+            panic!("ahead is text");
+        };
+        assert_eq!(
+            text,
+            r#"{"t":"ahead","look":"reacting","headline":"SLOWING","why":"person ahead","reason":"person","stop_m":9.5,"trace":[[1.0,2.0]]}"#
+        );
+        assert_eq!(Frame::from_text(&text), Ok(ahead));
+        assert!(!Kind::Ahead.attached() && Kind::ALL.contains(&Kind::Ahead));
         let update = Frame::Update(serde_json::json!({"Gate": "OPEN"}));
         let Wire::Text(text) = update.to_wire() else {
             panic!("an update is text");

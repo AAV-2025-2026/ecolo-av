@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 use camera_core::SimWorld;
 use map_chunks::scene::SceneChunk;
 use serde::Deserialize;
-use views_wire::{Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
+use views_wire::{Ahead, Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
 
 use crate::campus_map::CampusMap;
 use crate::cells::{self, StaticCells};
@@ -457,6 +457,9 @@ pub struct ViewModel {
     pub voxels: Vec<Voxel>,
     /// The followed car's parts (the `parts` frame).
     pub parts: Vec<Part>,
+    /// The trajectory line's news (the `ahead` frame), and when it came (the feed's
+    /// seconds): `crate::line` draws from it.
+    pub ahead: Option<(Ahead, f64)>,
     /// What came while attached: the lidar, the cameras, the info pages' rows.
     pub attached: Attached,
     /// The link to `aav_web`.
@@ -583,6 +586,7 @@ impl ViewModel {
                     Frame::Car(c) => self.follow(c),
                     Frame::Maps(m) => self.told(m),
                     Frame::Parts(p) => self.parts = p.list,
+                    Frame::Ahead(a) => self.ahead = Some((a, now)),
                     Frame::Lidar(l) => {
                         self.attached.lidar = l
                             .on_map()
@@ -1868,6 +1872,7 @@ mod tests {
                     l: 0.5,
                     w: 0.5,
                     yaw: 0.0,
+                    speed: 0.0,
                 }],
             }),
             Frame::Voxels(vec![Voxel {

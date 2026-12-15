@@ -59,6 +59,7 @@ mod overlay;
 mod scene;
 mod share;
 mod things;
+mod trajectory;
 mod ws_feed;
 
 use bevy::{
@@ -293,9 +294,11 @@ fn main() {
         .init_resource::<Bodies>()
         .init_resource::<things::Drawn>()
         .init_gizmo_group::<CarGizmos>()
+        .init_gizmo_group::<trajectory::BoldGizmos>()
+        .init_gizmo_group::<trajectory::FaintGizmos>()
         .init_resource::<camera::CameraChoice>()
         .add_plugins(overlay::OverlayPlugin)
-        .add_systems(Startup, setup)
+        .add_systems(Startup, (setup, trajectory::setup))
         .add_systems(
             Update,
             (
@@ -306,6 +309,7 @@ fn main() {
                     follow,
                     info_layers,
                     draw_lines,
+                    trajectory::draw,
                     sync_bodies,
                     sync_things,
                     sync_lidar,
@@ -322,7 +326,10 @@ fn main() {
     if panel.draws_world() {
         app.add_plugins(scene::ScenePlugin)
             .add_systems(Update, car_lights::sync_car_lights.after(sync_bodies))
-            .add_systems(bevy_egui::EguiPrimaryContextPass, camera::panel);
+            .add_systems(
+                bevy_egui::EguiPrimaryContextPass,
+                (camera::panel, trajectory::panel),
+            );
     }
     if panel.draws_debug() {
         app.add_plugins(cubes::CubesPlugin)
@@ -905,20 +912,10 @@ fn follow(
     }
 }
 
-/// The car, the plan and the other virtual cars: lines, each frame (the things are the
-/// cubes view's).
-fn draw_lines(
-    model: Res<Model>,
-    time: Res<Time<Real>>,
-    mut gizmos: Gizmos,
-    mut cars: Gizmos<CarGizmos>,
-) {
+/// The car and the other virtual cars: lines, each frame (the things are the cubes
+/// view's; the plan is the trajectory line's, `trajectory.rs`).
+fn draw_lines(model: Res<Model>, time: Res<Time<Real>>, mut cars: Gizmos<CarGizmos>) {
     let model = &model.0;
-    let plan = model
-        .plan
-        .iter()
-        .map(|p| TURN * Vec3::new(p[0] as f32, p[1] as f32, 0.1));
-    gizmos.linestrip(plan, Color::srgb(0.2, 0.9, 0.4));
     // The other virtual cars (the digital twin), each a box its size in its own colour.
     for other in &model.others {
         let [r, g, b] = other.colour();

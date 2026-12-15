@@ -1330,6 +1330,7 @@ dependencies = [
  "hud-core",
  "mvt-reader",
  "rusqlite",
+ "scene-core",
  "serde",
  "serde-saphyr",
  "thiserror",

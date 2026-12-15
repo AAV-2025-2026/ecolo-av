@@ -3796,6 +3796,7 @@ dependencies = [
  "geo-types",
  "hud-core",
  "mvt-reader",
+ "scene-core",
  "serde",
  "serde-saphyr",
  "thiserror 2.0.21",
@@ -5046,6 +5047,10 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
+
+[[package]]
+name = "scene-core"
+version = "0.1.0"
 
 [[package]]
 name = "scopeguard"

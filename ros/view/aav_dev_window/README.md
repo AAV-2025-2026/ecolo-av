@@ -206,11 +206,11 @@ at each stop ([the whole car](../../../docs/designs/2026-11-14_the-whole-car.md#
 Silent for 2 s: not drawn. The maths is `hud_core::ahead` and `aav_ego look_ahead`.
 Pretend data plays `hud_core::ahead::pretend`'s 12 s loop.
 
-![The trajectory line, pretend data](../../../docs/img/dev-window-squiggly.png)
+![The trajectory line, pretend data](../../../docs/img/dev-window-trajectory-line.png)
 
 Live (8 Nov, `--live` beside our own simulator, after its Nav2 goal had finished): parked,
 so the stop bar sits at the car and the words say NO PLAN, STOPS IN 0.00 m.
-[The picture](../../../docs/img/dev-window-squiggly-live.png). The drive itself was caught
+[The picture](../../../docs/img/dev-window-trajectory-line-live.png). The drive itself was caught
 by the HUD (`docs/hud.md`).
 
 **The things** (`/world/things`, odom; key K, TODO 192): each thing near the car as a box

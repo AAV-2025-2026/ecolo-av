@@ -248,6 +248,7 @@ mod tests {
             l,
             w,
             yaw: 0.0,
+            speed: 0.0,
         }
     }
 

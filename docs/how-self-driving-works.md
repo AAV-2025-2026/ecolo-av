@@ -998,7 +998,7 @@ aboard our 181 kg car brakes at 55 % of its empty strength; in the simulator thi
 speed loop, the dead times and lags (8.3), the steering motor and the bicycle model (8.2).
 A pose every 0.1 s for 2 s. The general name: a **predicted trajectory** (a rollout).
 
-![The trajectory line in the developer window: the bold line is the look-ahead](img/dev-window-squiggly.png)
+![The trajectory line in the developer window: the bold line is the look-ahead](img/dev-window-trajectory-line.png)
 
 Good at: shows the lag before it matters; shorter when braking, longer when speeding up,
 like a Tesla's trajectory line. Bad at: only as right as the car model's guesses. **In our

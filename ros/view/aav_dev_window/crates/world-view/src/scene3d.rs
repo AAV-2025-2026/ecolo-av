@@ -602,7 +602,7 @@ fn draw_ahead(
         return;
     }
     let world = &state.world;
-    let Some(squiggle) = world.ahead_now(Instant::now()) else {
+    let Some(trajectory) = world.ahead_now(Instant::now()) else {
         return;
     };
     let car = world.car_odom;
@@ -610,19 +610,22 @@ fn draw_ahead(
         let at = feed::from_base(car, p);
         Vec3::new(at.x as f32, at.y as f32, lift)
     };
-    if squiggle.plan.len() >= 2 {
+    if trajectory.plan.len() >= 2 {
         plan_gizmos.linestrip(
-            squiggle.plan.iter().map(|p| place(*p, AHEAD_LIFT)),
+            trajectory.plan.iter().map(|p| place(*p, AHEAD_LIFT)),
             rgb(panels::AHEAD_PLAN_RGB),
         );
     }
-    if squiggle.trace.len() >= 2 {
+    if trajectory.trace.len() >= 2 {
         trace_gizmos.linestrip(
-            squiggle.trace.iter().map(|p| place(*p, AHEAD_LIFT + 0.02)),
-            rgb(panels::trace_rgb(squiggle.summary.as_ref())),
+            trajectory
+                .trace
+                .iter()
+                .map(|p| place(*p, AHEAD_LIFT + 0.02)),
+            rgb(panels::trace_rgb(trajectory.summary.as_ref())),
         );
     }
-    if let Some(stop) = squiggle.stop {
+    if let Some(stop) = trajectory.stop {
         let (sin, cos) = stop.yaw.sin_cos();
         let half = panels::STOP_BAR_HALF;
         let end = |side: f64| {

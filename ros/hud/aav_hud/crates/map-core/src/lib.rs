@@ -25,6 +25,7 @@
 //! | [`labels`] | which street names to write, and where: never touching, never upside down |
 //! | [`signs`] | the buildings' pins (ME) and the parking lots' tags (P5): where, none touching |
 //! | [`tilecache`] | the decoded tiles: what to draw, what to load, what to forget |
+//! | [`trajectory`] | the trajectory line for every screen: bold where the car will drive, faint the car model's, coloured by intent; the red bar; the capsule round the thing in the way |
 //! | [`places`] | the place search: names and addresses from `ottawa.db` (SQLite) |
 //! | [`destination`] | the search box, picking a place, and whether it can be Nav2's goal |
 //! | [`tap`] | tap to go: a tap or a drag, the pin and its card, why GO is off |
@@ -71,5 +72,6 @@ pub mod stroke;
 pub mod tap;
 pub mod tilecache;
 pub mod tiles;
+pub mod trajectory;
 pub mod trip;
 pub mod view;

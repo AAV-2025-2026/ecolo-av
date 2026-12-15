@@ -9,6 +9,7 @@
 //! | pose | `/localization/odom/global` (map) | at most 10 Hz | every socket (selected) |
 //! | plan | `/plan` (map), a point every 0.5 m | on change | selected |
 //! | things | `/world/things` (odom), moved into map with the two odometries | at most 10 Hz | selected |
+//! | ahead | the trajectory line's news (TODO 16): `/drivers/nav/behaviour/state` read by map-core's `trajectory::planner` (the HUD's rule), `/ego/ahead`'s stop, `/ego/trace` moved onto the map | at most 10 Hz | selected |
 //! | others | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (map): the other virtual cars | at most 10 Hz | selected |
 //! | voxels | `/perception/voxels/cubes` (base_link), placed with the global pose | at most 5 Hz, 3,000 nearest | attached |
 //! | lidar | `/sensors/lidar/points`, moved into base_link by `vehicle.yaml`'s mount ([`thin_lidar`]) | at most 5 Hz (a cloud sooner is dropped before it is thinned), one point per 0.2 m cell, 20,000 nearest | attached |
@@ -31,15 +32,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+use hud_core::{ahead::Summary, behaviour::Report};
+use map_core::trajectory::{self, Look, Said};
 use serde_json::Value;
 use tokio::sync::broadcast;
 use views_wire::{
-    Band, Camera, Frame, Kind, Lidar, Other, Others, Plan, Pose, Thing, Things, Voxel, Wire,
+    Ahead, Band, Camera, Frame, Kind, Lidar, Other, Others, Plan, Pose, Thing, Things, Voxel, Wire,
 };
 use world_view::feed::Update;
 
 /// The pose's and the things' least gap: 10 Hz.
 pub const POSE_EVERY: Duration = Duration::from_millis(100);
+/// The behaviour planner's and `/ego/ahead`'s words are fresh this long (both 10 Hz).
+pub const AHEAD_FRESH: Duration = Duration::from_secs(1);
 /// The voxels' least gap: 5 Hz.
 pub const VOXELS_EVERY: Duration = Duration::from_millis(200);
 /// The lidar's least gap: 5 Hz.
@@ -156,6 +161,7 @@ fn things_on_map(things: &[HeardThing], odoms: &Odometries) -> Option<(Things, V
                 l: t.length,
                 w: t.width,
                 yaw,
+                speed,
             })
         })
         .collect();
@@ -316,8 +322,17 @@ pub enum Heard {
     Local(Planar),
     /// `/plan`: map points.
     Plan(Vec<[f64; 2]>),
+    /// `/ego/trace`: base_link points, the car model's next 2 s.
+    Trace(Vec<[f64; 2]>),
+    /// `/drivers/nav/behaviour/state`.
+    Planner(Report),
+    /// `/ego/ahead`.
+    Ahead(Summary),
     /// `/world/things` (odom).
     Things(Vec<HeardThing>),
+    /// `/world/virtual/things` (odom): the P2P world's people and cones, sent with the
+    /// next real list.
+    VirtualThings(Vec<HeardThing>),
     /// `/perception/voxels/cubes`: base_link points.
     Voxels(Vec<[f32; 3]>),
     /// The other virtual cars placed in this car's Ravensim (map): each its name and pose.
@@ -422,6 +437,8 @@ impl Asks {
 pub struct Views {
     odoms: Odometries,
     moving: Vec<MovingBox>,
+    /// The last `/world/virtual/things` list.
+    virtual_things: Vec<HeardThing>,
     sent: BTreeMap<String, Instant>,
     latest: Arc<Mutex<BTreeMap<Kind, Wire>>>,
     clients: broadcast::Sender<Wire>,
@@ -431,6 +448,72 @@ pub struct Views {
     logs: Vec<Value>,
     logs_dropped: usize,
     logs_sent: Option<Instant>,
+    news: AheadNews,
+}
+
+/// What the trajectory line's frame is made of (TODO 16).
+#[derive(Default)]
+struct AheadNews {
+    /// m/s, forward: the global odometry's.
+    speed: f64,
+    /// `/ego/trace`, base_link.
+    trace: Vec<[f64; 2]>,
+    planner: Option<(Report, Instant)>,
+    summary: Option<(Summary, Instant)>,
+}
+
+/// A look's word on the wire.
+#[must_use]
+pub fn look_word(look: Look) -> &'static str {
+    match look {
+        Look::Clear => "clear",
+        Look::Reacting => "reacting",
+        Look::Held => "held",
+        Look::Plain => "plain",
+        Look::Quiet => "quiet",
+    }
+}
+
+impl AheadNews {
+    /// The frame: the planner's word read as the HUD reads it (no word: grey, and why),
+    /// the stop where the road ahead ends, the trace on the map. `None` with no car yet.
+    fn frame(&self, car: Option<Planar>, now: Instant) -> Option<Ahead> {
+        let car = car?;
+        let fresh = |at: Instant| now.saturating_duration_since(at) <= AHEAD_FRESH;
+        let said = match &self.planner {
+            Some((report, at)) if fresh(*at) => trajectory::planner(report, self.speed),
+            Some(_) => Said::new(Look::Quiet, "NO DATA", "the road ahead: silent"),
+            None => Said::new(Look::Quiet, "NO DATA", "the road ahead: never heard"),
+        };
+        let reason = match &self.planner {
+            Some((report, at)) if fresh(*at) => report.reason.clone(),
+            _ => String::new(),
+        };
+        let stop_m = self
+            .summary
+            .as_ref()
+            .filter(|(_, at)| fresh(*at))
+            .and_then(|(s, _)| {
+                let front = s.body.map_or(0.0, |b| b.front);
+                s.road
+                    .as_ref()
+                    .and_then(|r| trajectory::stop_at(r.room, &r.why, front))
+            });
+        let (sin, cos) = car.yaw.sin_cos();
+        let trace = self
+            .trace
+            .iter()
+            .map(|[x, y]| [car.x + cos * x - sin * y, car.y + sin * x + cos * y])
+            .collect();
+        Some(Ahead {
+            look: look_word(said.look).into(),
+            headline: said.headline,
+            why: said.why,
+            reason,
+            stop_m,
+            trace,
+        })
+    }
 }
 
 impl Default for Views {
@@ -445,6 +528,7 @@ impl Views {
         Self {
             odoms: Odometries::default(),
             moving: Vec::new(),
+            virtual_things: Vec::new(),
             sent: BTreeMap::new(),
             latest: Arc::default(),
             clients: broadcast::channel(BACKLOG).0,
@@ -454,6 +538,7 @@ impl Views {
             logs: Vec::new(),
             logs_dropped: 0,
             logs_sent: None,
+            news: AheadNews::default(),
         }
     }
 
@@ -543,6 +628,7 @@ impl Views {
         let frame = match heard {
             Heard::Global { pose, v, stamp } => {
                 self.odoms.map = Some(pose);
+                self.news.speed = v;
                 self.due("pose", POSE_EVERY, now)
                     .then_some(Frame::Pose(Pose {
                         x: pose.x,
@@ -559,9 +645,27 @@ impl Views {
             Heard::Plan(xy) => Frame::Plan(Plan {
                 xy: views_wire::resample(&xy, views_wire::PLAN_STEP),
             }),
-            Heard::Things(things) => {
-                let (things, moving) = things_on_map(&things, &self.odoms)?;
-                self.moving = moving;
+            Heard::Trace(xy) => {
+                self.news.trace = xy;
+                return self.ahead(now);
+            }
+            Heard::Planner(report) => {
+                self.news.planner = Some((report, now));
+                return self.ahead(now);
+            }
+            Heard::Ahead(summary) => {
+                self.news.summary = Some((summary, now));
+                return self.ahead(now);
+            }
+            Heard::VirtualThings(things) => {
+                self.virtual_things = things;
+                return None;
+            }
+            Heard::Things(mut things) => {
+                // The voxels' "what moves" is the real things' only.
+                self.moving = things_on_map(&things, &self.odoms)?.1;
+                things.extend(self.virtual_things.iter().cloned());
+                let (things, _) = things_on_map(&things, &self.odoms)?;
                 self.due("things", POSE_EVERY, now)
                     .then_some(Frame::Things(things))?
             }
@@ -621,6 +725,16 @@ impl Views {
             }
             Heard::Page(update) => return self.page(&update, now),
         };
+        self.to_selected(&frame);
+        Some(frame)
+    }
+
+    /// The trajectory line's frame, at most [`POSE_EVERY`].
+    fn ahead(&mut self, now: Instant) -> Option<Frame> {
+        if !self.due("ahead", POSE_EVERY, now) {
+            return None;
+        }
+        let frame = Frame::Ahead(self.news.frame(self.odoms.map, now)?);
         self.to_selected(&frame);
         Some(frame)
     }
@@ -831,6 +945,51 @@ mod tests {
     }
 
     #[test]
+    fn the_trajectory_lines_news_reads_as_the_huds() {
+        let mut v = Views::new();
+        let t0 = Instant::now();
+        // No car yet: nothing to place the trace on.
+        assert!(v.hear(Heard::Trace(vec![[1.0, 0.0]]), t0).is_none());
+        v.hear(global(10.0, 20.0, std::f64::consts::FRAC_PI_2), t0);
+        let t1 = t0 + POSE_EVERY;
+        let Some(Frame::Ahead(quiet)) = v.hear(Heard::Trace(vec![[1.0, 0.0]]), t1) else {
+            panic!("the ahead frame");
+        };
+        assert_eq!(
+            (quiet.look.as_str(), quiet.why.as_str()),
+            ("quiet", "the road ahead: never heard")
+        );
+        // base_link's x is the map's y here.
+        assert!((quiet.trace[0][0] - 10.0).abs() < 1e-9 && (quiet.trace[0][1] - 21.0).abs() < 1e-9);
+        let report = Report::from_values([("state", "APPROACH"), ("reason", "person")]);
+        let t2 = t1 + POSE_EVERY;
+        let values = [
+            ("road_mps", "0.5"),
+            ("road_m", "6"),
+            ("road_why", "person"),
+            ("front_m", "2.5"),
+            ("rear_m", "-0.5"),
+            ("half_width_m", "0.7"),
+        ];
+        v.hear(Heard::Ahead(Summary::from_status(0, "", values)), t2);
+        let Some(Frame::Ahead(slowing)) = v.hear(Heard::Planner(report), t2 + POSE_EVERY) else {
+            panic!("the ahead frame");
+        };
+        assert_eq!(
+            (
+                slowing.look.as_str(),
+                slowing.headline.as_str(),
+                slowing.reason.as_str()
+            ),
+            ("reacting", "SLOWING", "person")
+        );
+        assert_eq!(slowing.stop_m, Some(8.5));
+        // Its latest goes to a new socket.
+        let (latest, _) = v.door().open();
+        assert!(latest.iter().any(|w| matches!(read(w), Frame::Ahead(_))));
+    }
+
+    #[test]
     fn the_other_cars_go_out_at_most_10_hz_and_a_new_client_gets_them() {
         let mut v = Views::new();
         let t0 = Instant::now();
@@ -885,7 +1044,7 @@ mod tests {
             length: 0.6,
             width: 0.6,
         };
-        let Some(Frame::Things(things)) = v.hear(Heard::Things(vec![thing]), t0) else {
+        let Some(Frame::Things(things)) = v.hear(Heard::Things(vec![thing.clone()]), t0) else {
             panic!("things");
         };
         // odom (0,0,0) is map (10,20,0.5): 1 m along odom x is 1 m along yaw 0.5.
@@ -901,6 +1060,18 @@ mod tests {
         // The cube at base_link (1, 0) is the moving person's: band 1.
         assert_eq!(cubes[0].band, Band::Moving);
         assert_eq!(cubes[1].band, Band::Still);
+        // A virtual person comes with the next real list (the trajectory line's capsule).
+        let walker = HeardThing {
+            id: 1_000_000,
+            ..thing.clone()
+        };
+        assert_eq!(v.hear(Heard::VirtualThings(vec![walker]), t0), None);
+        let later = t0 + Duration::from_secs(1);
+        let Some(Frame::Things(things)) = v.hear(Heard::Things(vec![thing]), later) else {
+            panic!("things");
+        };
+        let ids: Vec<u32> = things.list.iter().map(|t| t.id).collect();
+        assert_eq!(ids, [3, 1_000_000]);
     }
 
     #[test]
