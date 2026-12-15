@@ -84,6 +84,31 @@ The name needs the camera to point the way the car faces, as the front left came
 Its lens is a guess (`camera_fov:=1.2` rad, 69°), not a calibration (Q22): a name may come
 late or not at all at the picture's edge.
 
+## The camera alone: pixi run cam-check
+
+No lidar needed. The camera, the detector, and a page with the boxes and the numbers.
+
+```sh
+pixi run cam-check                 # the MacBook's own camera
+pixi run cam-check --camera 1      # a USB camera
+```
+
+Open <http://localhost:8791>. The line at the top: pictures a second, ms from picture to
+boxes, what it sees now, people now, most people at once. Ctrl-C stops it, and the camera
+closes. It saves no pictures.
+
+| Step | Do | See |
+|---|---|---|
+| 1 | Stand in front | a box named **person** |
+| 2 | Walk left, then right | the box follows you |
+| 3 | A second person steps in | **people now 2** |
+| 4 | Hold up a phone, a cup, a bottle | **cell phone**, **cup**, **bottle** |
+| 5 | Everyone leaves | **nothing**; people now 0 |
+
+What it measured on Ben's MacBook (15 Dec, empty room at the end): 10 pictures a second
+(the camera's rate here), 37 ms from picture to boxes (95 %: 46 ms); the model alone on
+Core ML: 8.9 ms a picture (`pixi run measure onnx`; the CPU: 25.8 ms).
+
 ## No lidar points
 
 | Check | How |
