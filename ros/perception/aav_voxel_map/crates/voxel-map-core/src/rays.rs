@@ -3,8 +3,9 @@
 //! that already holds something gets **one** miss, however many rays pass it (OctoMap's
 //! way: a scan's free cells are a set). No record is made for air (the design's Q4).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
+use crate::block::Block;
 use crate::grid::{BlockKey, Level, VoxelKey};
 use crate::hash::Fx;
 use crate::map::VoxelMap;
@@ -29,20 +30,30 @@ impl VoxelMap {
             .filter(|p| distance(**p, origin) <= reach)
             .filter_map(|p| self.grid.voxel_at(*p, level))
             .collect();
-        let mut passed: HashSet<VoxelKey, Fx> = HashSet::default();
-        // Most steps stay in the block of the last: whether it is held, remembered.
-        let mut held: HashMap<BlockKey, bool, Fx> = HashMap::default();
+        let mut passed: Vec<VoxelKey> = Vec::new();
+        // Most steps stay in the last step's block: it is kept, and each voxel's bit read
+        // there, so only voxels that hold something are gathered (no record for air).
+        let mut last: Option<(BlockKey, Option<&Block>)> = None;
         for end in &ends {
             walk(self, origin, *end, |key| {
-                let (block, _) = key.split();
-                if *held.entry(block).or_insert_with(|| self.has_block(block)) {
-                    passed.insert(key);
+                let (at, index) = key.split();
+                let block = match last {
+                    Some((k, b)) if k == at => b,
+                    _ => {
+                        let b = self.block(at);
+                        last = Some((at, b));
+                        b
+                    }
+                };
+                if block.is_some_and(|b| b.holds(index)) {
+                    passed.push(key);
                 }
             });
         }
-        let mut passed: Vec<VoxelKey> = passed.into_iter().collect();
         // In key order: the coarse levels' misses then add up the same every time.
+        // A set: each voxel one miss, however many rays pass it.
         passed.sort_unstable();
+        passed.dedup();
         for key in passed {
             if self.stats(key).is_some_and(|s| s.last_seen != now) {
                 self.miss(self.grid.centre(key), level);
@@ -94,9 +105,14 @@ fn walk(map: &VoxelMap, origin: Vec3, end: VoxelKey, mut visit: impl FnMut(Voxel
             level: end.level,
             at,
         });
-        let axis = (0..3)
-            .min_by(|&a, &b| t_max[a].total_cmp(&t_max[b]))
-            .unwrap_or(0);
+        // The axis whose next boundary is nearest (the first, on a tie).
+        let axis = if t_max[0] <= t_max[1] && t_max[0] <= t_max[2] {
+            0
+        } else if t_max[1] <= t_max[2] {
+            1
+        } else {
+            2
+        };
         at[axis] += step[axis];
         t_max[axis] += t_delta[axis];
     }

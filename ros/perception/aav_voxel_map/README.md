@@ -22,7 +22,7 @@ The safety locks never read it: they keep the raw cloud's scan and cubes.
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/voxel-map-core` | levels, keys, blocks, each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
+| `crates/voxel-map-core` | levels, keys, blocks (a bit a voxel; the sums sorted while mostly air, a dense 512 from a quarter full: `block.rs`), each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
 | `crates/voxel-map-node` | the node `voxel_map` (rclrs, its own program): the live map in `odom`, from `/sensors/lidar/points` and `/localization/odom/local`; out `/perception/voxel_map/cubes`, `ground`, `status` | yes |
 
 `navigation.launch.py voxel_map:=true` (and `sim.launch.py`, `sim-check --voxel-map`)

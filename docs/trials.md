@@ -137,6 +137,35 @@ zone keeps the scan. Run: `pixi run course s-course --launch voxel_map:=true`.
   28,800-point turn on a MacBook (the design's budget: 2 ms), down from 10.8 ms (a fast
   hash; one miss per voxel per cloud, as OctoMap).
 
+### The dense blocks (15 Dec)
+
+Each block's voxels were a sorted tree (`BTreeMap`). Now the design's 3.3
+(`voxel-map-core` `block.rs`): a bit a voxel for "anything here?", the sums in a sorted
+list while the block is mostly air, a dense array of all 512 from a quarter full. The rays
+read the bits, so only voxels that hold something are gathered (`rays.rs`). The same voxels
+and sums as before (every test, the 99.8 % golden band).
+
+| `cargo run --release -p voxel-map-core --example drive -- 60`, 3 runs each, load 3 | Before (the tree) | After (dense blocks) |
+|---|---|---|
+| ms a cloud (28,800 points) | 5.13 | **3.07** (-40 %) |
+| the map's heap (every allocation counted) | 10.0 MB | **7.9 MB** (-21 %) |
+| the design's budget | 2 ms | still 1 ms over: the rays (1.7 ms) and the cloud in (1.5 ms) |
+
+The s-course, `--follower mpc`, 3 runs each way, scan then map, each started at load
+under 6 (peaks 5.9 to 9.5), the navigation group on:
+
+| Run | Gates | Closest cone | Time | `voxel_map` CPU | `voxel_map` memory |
+|---|---|---|---|---|---|
+| scan 1 / map 1 | 5 of 5 / 5 of 5 | 3.15 / 1.99 m | 114 / 133 s | - / 13.4 % | - / 381 MB |
+| scan 2 / map 2 | 5 of 5 / 5 of 5 | 3.15 / 1.45 m | 115 / 120 s | - / 13.2 % | - / 428 MB |
+| scan 3 / map 3 | 5 of 5 / 5 of 5 | 2.26 / 3.51 m | 140 / 121 s | - / 13.3 % | - / 411 MB |
+
+* **Verdict: still no win.** The map now drives every gate every time, but no faster and
+  no further from the cones, at 13 % of a core and about 410 MB. The scan stays the default.
+* The node's 410 MB is not the map's sums (8 MB in the drive above): next, find where the
+  process's memory goes (the clouds kept for the rays? the coarse levels, never forgotten?),
+  then the rays at 1.7 ms.
+
 ## The navigation group: one program (15 Dec, the default)
 
 `nav_group:=true` (TODO 23, [the design](designs/2026-12-14_navigation-group.md)):

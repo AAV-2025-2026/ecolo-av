@@ -16,6 +16,7 @@
 //! Rays from the lidar ([`VoxelMap::cast`]) add misses to what they pass; the costmap
 //! reads the occupied voxels in the obstacle band ([`VoxelMap::band`]).
 
+mod block;
 mod grid;
 mod hash;
 mod live;
@@ -24,9 +25,10 @@ mod project;
 mod rays;
 mod stats;
 
+pub use block::Block;
 pub use grid::{BlockKey, Grid, Level, VoxelKey, BLOCK, LEVELS};
 pub use live::{Added, LiveMap, LiveRules, COSTMAP_LEVEL};
-pub use map::{Block, Rings, VoxelMap};
+pub use map::{Rings, VoxelMap};
 pub use project::Band;
 pub use stats::{Stats, HIT_LOG_ODDS, LOG_ODDS_MAX, LOG_ODDS_MIN, MISS_LOG_ODDS};
 
