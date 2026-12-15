@@ -14,7 +14,8 @@
 //!             /vehicle/sim/truth (sim time); the real car: /localization/odom/global
 //!             /clock (rosgraph_msgs/Clock), with `sim_time`: the sim's now, for the wall stamp
 //! Publishes   /world/virtual/bodies (aav_interfaces/Bodies), 10 Hz, the car's own clock, map:
-//!             every other peer's body, accepted, moved to now
+//!             every other peer's body, accepted, moved to now; only within 150 m of the
+//!             car, unless `whole_map` (a virtual car's Ravensim: every body, near or far)
 //!             /system/world_link (diagnostic_msgs/DiagnosticStatus), 2 Hz
 //!
 //! World context, node `world_link`:
@@ -72,6 +73,7 @@ struct Params {
     world_range: ReadOnlyParameter<Arc<str>>,
     world_peers: ReadOnlyParameter<Arc<str>>,
     accept: ReadOnlyParameter<Arc<str>>,
+    whole_map: ReadOnlyParameter<bool>,
 }
 
 impl Params {
@@ -108,6 +110,10 @@ impl Params {
             world_range: text("world_range", "SUBNET")?,
             world_peers: text("world_peers", "")?,
             accept: text("accept", "")?,
+            whole_map: node
+                .declare_parameter("whole_map")
+                .default(false)
+                .read_only()?,
         })
     }
 }
@@ -144,6 +150,8 @@ struct Me {
     datum: Datum,
     physics: String,
     sim_time: bool,
+    /// Every body, not only those within 150 m (`whole_map`).
+    whole_map: bool,
 }
 
 fn main() -> Result<()> {
@@ -182,6 +190,7 @@ fn main() -> Result<()> {
         datum,
         physics: if real { "world" } else { "ravensim" }.into(),
         sim_time: p.sim_time.get(),
+        whole_map: p.whole_map.get(),
     };
     let shape = CarShape {
         size: Size {
@@ -400,7 +409,13 @@ fn send_virtual(me: &Me, shared: &Mutex<Shared>, out: &Out, now: Seconds) {
     let (bodies, stamp) = {
         let mut s = lock(shared);
         s.table.forget(now);
-        let near = s.own.as_ref().map(|(b, _)| (b.state.x, b.state.y));
+        // A virtual car's Ravensim is the whole map: a car 150 m off must be in it before
+        // it comes into view (on the campus, two cars start 160 m apart).
+        let near = if me.whole_map {
+            None
+        } else {
+            s.own.as_ref().map(|(b, _)| (b.state.x, b.state.y))
+        };
         let bodies = s.table.bodies(now, near);
         let stamp = if me.sim_time {
             s.sim_now

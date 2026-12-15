@@ -24,7 +24,7 @@ the real car.**
 | Parked car, `sim-check --parked-car` | **pass** | seen at 17.8 m, went round it 1.18 m clear |
 | Lot tour, 2 runs (reversing, the default now) | **8 of 8 legs** | turn back 30-32 s, backed up 4-7 m |
 | One virtual car, `virtualcars mppi --loop` | **drives** | 2 goals reached in 5 min |
-| Two virtual cars, `virtualcars mppi mpc --loop` | **fail, 2 of 2 runs** | neither car placed the other in its simulator: "0 of 1 other cars placed" for 300 s, so neither drove |
+| Two virtual cars, `virtualcars mppi mpc --loop` | **drives** (after the fix; before it, failed 2 of 2) | 11 min: MPPI 6 goals reached, MPC 9 (1 lap), 0 failed; each car's Ravensim held the other |
 
 ## Peer-to-peer world
 
@@ -32,7 +32,15 @@ the real car.**
 |---|---|
 | One car, a person from `crowd` in front | the car went round: 1.99 m out, 1.88 m clear |
 | The web page's VIRTUAL bar | shows "VIRTUAL: 1 person" (headless Chromium) |
-| Two virtual cars see each other | **no**: car 1's body is on the world domain (101), but neither car places the other |
+| Two virtual cars see each other | **yes**, on the campus, 160 m to 720 m apart (see below) |
+
+### Why two cars didn't see each other
+
+| | |
+|---|---|
+| Cause | `world_link` passes on only bodies within 150 m of the car. On the campus the two cars start 160 m apart, so neither was placed, and each waited on "0 of 1 other cars placed" |
+| Fix | a virtual car with `sim_bodies` sets `whole_map`: its Ravensim is the whole map, so it takes every body, near or far. The real car keeps 150 m |
+| Test | `aav_peer/test/test_world_link.py`: a car 200 m away is passed on with `whole_map`, not without |
 
 ## The Places pages (W10)
 
@@ -65,6 +73,5 @@ The simulator takes about half a core. Each Python sensor node takes 12-22 % of 
 
 | What | Next |
 |---|---|
-| Two virtual cars don't place each other | find where the bodies stop: `world_link`, `sim_bodies`, or the waiting goal |
 | Forward-only has no back-up | a design (option 2): a short back-up where something sees behind |
 | Hall BAKE | test with two real passes on the virtual car |

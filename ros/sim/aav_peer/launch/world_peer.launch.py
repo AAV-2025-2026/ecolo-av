@@ -5,6 +5,9 @@ The car's door to the peer-to-peer world (docs/designs/2026-12-14_p2p-world.md).
       [colour:=] [world:=<world file>] [world_peers:=a,b] [accept:=c/d]
       [world_range:=SUBNET] [world_domain:=101] [sim_bodies:=true]
 
+With sim_bodies, world_link passes on every body, near or far (whole_map): this Ravensim
+is the whole map. Otherwise only those within 150 m of the car.
+
 sim.launch.py and car.launch.py include this with world_peer:=true (off by default).
 
   world_link   the car's own body -> /world/bodies (domain 101); others' -> /world/virtual/bodies
@@ -74,6 +77,7 @@ def setup(context):
     # The car's softer brake: a new virtual body must be beyond its stopping distance.
     braking = float(cfg['actuators']['max_brake'])
     shape = {k: float(body[k]) for k in ('length', 'width', 'height', 'rear_overhang')}
+    places = not real and arg('sim_bodies').lower() == 'true'
     nodes = [Node(
         package='aav_peer', executable='world_link', name='world_link', output='screen',
         parameters=[{
@@ -89,9 +93,10 @@ def setup(context):
             'world_range': arg('world_range'),
             'world_peers': arg('world_peers'),
             'accept': arg('accept') if real else '',
+            'whole_map': places,
             **shape,
         }])]
-    if not real and arg('sim_bodies').lower() == 'true':
+    if places:
         nodes.append(Node(package='aav_peer', executable='sim_bodies', name='sim_bodies',
                           output='screen',
                           parameters=[{**shape,

@@ -45,7 +45,7 @@ def stop(process):
             process.wait()
 
 
-def link(name, private, world):
+def link(name, private, world, whole_map=False):
     env = dict(os.environ, ROS_DOMAIN_ID=str(private), ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
     env.pop('ROS_STATIC_PEERS', None)
     return subprocess.Popen(
@@ -53,7 +53,8 @@ def link(name, private, world):
          '-p', f'peer:=test/{name}', '-p', 'car_kind:=virtual', '-p', 'sim_time:=false',
          '-p', 'pose_topic:=/test/pose', '-p', f'world_domain:={world}',
          '-p', 'world_range:=LOCALHOST', '-p', 'map_id:=lot@00000000',
-         '-p', 'datum_lat:=45.38', '-p', 'datum_lon:=-75.69'],
+         '-p', 'datum_lat:=45.38', '-p', 'datum_lon:=-75.69',
+         '-p', f'whole_map:={str(whole_map).lower()}'],
         env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
@@ -117,6 +118,28 @@ def test_two_links_see_each_other_and_a_stopped_one_goes():
         assert gone, f'b stopped, a still hears {a.newest_ids()}'
         # leaving drops it at once; at the latest the 2 s silence does.
         assert time.monotonic() - start < 2.5
+    finally:
+        for p in links.values():
+            stop(p)
+        a.close()
+        b.close()
+
+
+def test_a_virtual_cars_ravensim_takes_the_far_cars_too():
+    """
+    whole_map (sim_bodies on): a car 200 m off is passed on; without it, only 150 m.
+
+    15 Dec: on the campus two virtual cars start 160 m apart, so neither placed the other
+    and each waited on "0 of 1 other cars placed" for good.
+    """
+    da, db, world = domains()
+    links = {'a': link('a', da, world, whole_map=True), 'b': link('b', db, world)}
+    a = Car(da, 0.0, 0.0)
+    b = Car(db, 200.0, 0.0)
+    try:
+        heard = run_for([a, b], 20.0, lambda: a.newest_ids() == ['test/b/car']
+                        and b.newest_ids() == [])
+        assert heard, f'a heard {a.newest_ids()}, b heard {b.newest_ids()}'
     finally:
         for p in links.values():
             stop(p)
