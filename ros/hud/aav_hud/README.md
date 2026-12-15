@@ -239,7 +239,7 @@ lots, the courses, their cones, gates and `people:`); Virtual RUN starts
 `tools/record.sh lot-<course>`. **Campus**: RECORD THE DRIVE (`tools/record.sh --mapping
 --name campus`). One tool at a time, each in its own process group, stopped by it;
 `POST /api/places?do=` (403 without `--places`, or from another site's page), `GET
-/api/places/scene`. Presses and results go to the hall's `session.log`. In the simulator (`sim.launch.py places:=true`) the Lab is on too (`maps/scenes/lab`), AMCL starts from NDT by itself while it is silent, and each page shows only its own tool's box.
+/api/places/scene`. Presses and results go to the hall's `session.log`. **The layout (Ben, 14 Dec):** the Places tab maps a place (Lab, Hall, Campus: the campus's areas from `GET /api/places/campus`, `tools/campus_areas.py --page`, and a live view of the lidar's cubes, `web_lab`'s, one per 0.25 m cell within 16 m); the Tests tab runs a test there (Bench: the Lab's steering, pedals and Monitor; Hall; Lot, with the ladder), each greyed out with why until its place is mapped. In the simulator (`sim.launch.py places:=true`) the Lab is on too (`maps/scenes/lab`), AMCL starts from NDT by itself while it is silent, and each page shows only its own tool's box.
 
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,

@@ -1290,6 +1290,17 @@ fn places_reply(
 
 /// The lots and courses (`tools/courses.py --page`), asked again at most every 30 s.
 fn courses_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String {
+    tool_page(repo, "tools/courses.py", kept)
+}
+
+/// The Campus page's areas and which the recorded drives mapped (`tools/campus_areas.py
+/// --page`), kept 30 s like the courses.
+fn campus_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String {
+    tool_page(repo, "tools/campus_areas.py", kept)
+}
+
+/// A tool's `--page` JSON, run in the repository, kept 30 s; its error as `{"error": ...}`.
+fn tool_page(repo: &Path, tool: &str, kept: &Mutex<Option<(Instant, String)>>) -> String {
     let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
     if let Some((at, text)) = kept.as_ref() {
         if at.elapsed() < Duration::from_secs(30) {
@@ -1297,7 +1308,7 @@ fn courses_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String 
         }
     }
     let out = std::process::Command::new("python3")
-        .args(["tools/courses.py", "--page"])
+        .args([tool, "--page"])
         .current_dir(repo)
         .stdin(std::process::Stdio::null())
         .output();
@@ -1306,9 +1317,7 @@ fn courses_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String 
         Ok(o) => {
             serde_json::json!({"error": String::from_utf8_lossy(&o.stderr).trim()}).to_string()
         }
-        Err(e) => {
-            serde_json::json!({"error": format!("python3 tools/courses.py: {e}")}).to_string()
-        }
+        Err(e) => serde_json::json!({"error": format!("python3 {tool}: {e}")}).to_string(),
     };
     *kept = Some((Instant::now(), text.clone()));
     text
@@ -1507,6 +1516,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
             .map(|(_, repo, scene)| (repo.clone(), scene.clone()));
         let places = Arc::new(places.map(|(tx, _, _)| tx));
         let courses: Arc<Mutex<Option<(Instant, String)>>> = Arc::default();
+        let campus: Arc<Mutex<Option<(Instant, String)>>> = Arc::default();
         // GET only, but for the Drive tab's one POST (refused without --drive).
         let app = Router::new()
             .route("/", get(move || async move { Html(html.to_string()) }))
@@ -1619,6 +1629,32 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                                 })
                                 .await
                                 .unwrap_or_else(|_| "null".into()),
+                                None => "null".into(),
+                            };
+                            (
+                                [
+                                    (header::CONTENT_TYPE, "application/json"),
+                                    (header::CACHE_CONTROL, "no-store"),
+                                ],
+                                body,
+                            )
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/api/places/campus",
+                get({
+                    let repo = places_dirs.as_ref().map(|(r, _)| r.clone());
+                    move || {
+                        let (repo, campus) = (repo.clone(), Arc::clone(&campus));
+                        async move {
+                            let body = match repo {
+                                Some(repo) => {
+                                    tokio::task::spawn_blocking(move || campus_page(&repo, &campus))
+                                        .await
+                                        .unwrap_or_else(|_| "null".into())
+                                }
                                 None => "null".into(),
                             };
                             (

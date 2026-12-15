@@ -111,10 +111,15 @@ pub fn start(
     let context = Context::new(Vec::<String>::new(), InitOptions::new())?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("web_lab")?;
+    let seen = Arc::clone(&monitor);
     let cubes = node.create_subscription(
         "/perception/voxels/cubes".qos(QoSProfile::topics_default().reliable().keep_last(1)),
         move |m: PointCloud2| {
-            let _ = clouds.try_send((m.header.frame_id.clone(), xyz(&m)));
+            let points = xyz(&m);
+            if let Ok(mut s) = seen.lock() {
+                s.cubes = crate::lab::cubes_from_above(&points);
+            }
+            let _ = clouds.try_send((m.header.frame_id.clone(), points));
         },
     )?;
     let m = Arc::clone(&monitor);
