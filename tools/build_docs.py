@@ -81,6 +81,8 @@ PAGES = [
      "Each area's champion and challengers, how they are scored; stack:="),
     ('switches.md', 'Switches', 'Every part you can swap, and pixi run pick'),
     ('car-day.md', 'Car day', 'The order: Day A changes nothing, Day B upgrades'),
+    ('lab-on-the-mac.md', 'The Lab on the Mac',
+     'The real lidar and a camera on a Mac: record, bake, walk in front'),
     ('decisions.md', 'Decisions', 'Decided, Tentative, Proposed, and Q1–Q34'),
     ('features.md', 'Features', 'What the software does, why, and who built it'),
     ('codemap.md', 'Code map',
