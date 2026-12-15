@@ -97,7 +97,7 @@ fn main() {
         live.add(&points, [x, 0.0, 0.0], [x + 0.9, 0.0, 1.8], t);
         cubes = live
             .cubes(|p| [p[0] - x, p[1], p[2]], |_, _| 0.0, band)
-            .len();
+            .count();
         let ms = start.elapsed().as_secs_f64() * 1e3;
         total += ms;
         worst = worst.max(ms);

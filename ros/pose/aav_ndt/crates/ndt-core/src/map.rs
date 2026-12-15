@@ -129,6 +129,26 @@ impl CubeMap {
         Ok(Self { side, cubes })
     }
 
+    /// A map from curves already summed elsewhere (the one voxel map's `voxels/` layer:
+    /// each voxel's points, mean and covariance): `(key, points, mean, covariance)`, the
+    /// covariance divided by n − 1 as [`CubeMap::build`]'s. The same floors as `build`:
+    /// fewer than `min_points` gives no curve, and no spread narrower than the floors.
+    /// None may be left: then the map is empty.
+    pub fn from_curves(
+        side: f64,
+        curves: impl IntoIterator<Item = (Key, usize, Vector3<f64>, Matrix3<f64>)>,
+        settings: &MapSettings,
+    ) -> Self {
+        let cubes = curves
+            .into_iter()
+            .filter(|(_, n, _, _)| *n >= settings.min_points.max(2))
+            .filter_map(|(k, n, mean, covariance)| {
+                Some((k, floored(n, mean, covariance, settings)?))
+            })
+            .collect();
+        Self { side, cubes }
+    }
+
     /// A map with no cubes (nothing loaded near the car): every match finds no overlap.
     #[must_use]
     pub fn empty(side: f64) -> Self {
@@ -214,6 +234,17 @@ fn curve(inside: &[Vector3<f64>], settings: &MapSettings) -> Option<Cube> {
         .map(|p| (p - mean) * (p - mean).transpose())
         .sum::<Matrix3<f64>>()
         / (n - 1.0);
+    floored(inside.len(), mean, covariance, settings)
+}
+
+/// A cube's curve from its points' count, mean and covariance: no spread narrower than
+/// the floors, and the inverse kept.
+fn floored(
+    points: usize,
+    mean: Vector3<f64>,
+    covariance: Matrix3<f64>,
+    settings: &MapSettings,
+) -> Option<Cube> {
     let eigen = SymmetricEigen::new(covariance);
     let widest = eigen.eigenvalues.max();
     let floor = (settings.eigen_ratio * widest).max(settings.eigen_min);
@@ -225,7 +256,7 @@ fn curve(inside: &[Vector3<f64>], settings: &MapSettings) -> Option<Cube> {
         mean,
         covariance,
         inverse,
-        points: inside.len(),
+        points,
     })
 }
 
@@ -252,6 +283,42 @@ mod tests {
             let identity = cube.covariance * cube.inverse;
             assert!((identity - Matrix3::identity()).norm() < 1e-9);
         }
+    }
+
+    #[test]
+    fn curves_summed_elsewhere_give_the_same_cubes() {
+        // The wall's two cubes, their count, mean and covariance worked out here: the same
+        // curves as build's, the floors and all.
+        let settings = MapSettings::with_cube(1.0);
+        let built = CubeMap::build(&wall(), &settings).expect("cubes");
+        let mut groups: HashMap<Key, Vec<Vector3<f64>>> = HashMap::new();
+        for p in wall() {
+            groups.entry(key(&p, 1.0)).or_default().push(p.coords);
+        }
+        let curves = groups.into_iter().map(|(k, inside)| {
+            let n = inside.len() as f64;
+            let mean = inside.iter().sum::<Vector3<f64>>() / n;
+            let covariance = inside
+                .iter()
+                .map(|p| (p - mean) * (p - mean).transpose())
+                .sum::<Matrix3<f64>>()
+                / (n - 1.0);
+            (k, inside.len(), mean, covariance)
+        });
+        let summed = CubeMap::from_curves(1.0, curves, &settings);
+        assert_eq!(summed.len(), built.len());
+        for (k, cube) in &built.cubes {
+            let other = summed.cubes.get(k).expect("the same cube");
+            assert_eq!(other.points, cube.points);
+            assert!((other.inverse - cube.inverse).norm() < 1e-9);
+        }
+        // Too few points: no curve, and no error.
+        let few = CubeMap::from_curves(
+            1.0,
+            [([0, 0, 0], 3, Vector3::zeros(), Matrix3::identity())],
+            &settings,
+        );
+        assert!(few.is_empty());
     }
 
     #[test]

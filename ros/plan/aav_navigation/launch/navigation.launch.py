@@ -588,8 +588,12 @@ def nodes(context):
         # under the grass's 0.3 m kerb).
         with open(nav2_file) as f:
             band = (yaml.safe_load(f).get('lidar_scan') or {}).get('ros__parameters') or {}
+        # The planner's coarse far cubes (fine near, coarse far: vehicle.VOXEL_FAR_*), where
+        # the planner sees the sensors (plan_around).
+        far = ({'far_from': vehicle.VOXEL_FAR_FROM, 'far_to': vehicle.VOXEL_FAR_TO}
+               if flag(context, 'plan_around') else {})
         perception.append(('voxel_map', 'aav_voxel_map', [], {
-            'use_sim_time': use_sim_time, **voxels_car(cfg),
+            'use_sim_time': use_sim_time, **voxels_car(cfg), **far,
             **{k: float(band[k]) for k in ('min_height', 'max_height', 'range_max')
                if k in band}}))
     if things:

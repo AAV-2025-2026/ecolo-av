@@ -46,7 +46,7 @@ RavenWorld is mostly files, read at start and as the car moves. Its few topics:
 | `tools/campus_world.py` (`pixi run campus`) | Carleton from OpenStreetMap ([The campus](campus.md)) |
 | `pixi run map-drive`, `pixi run map-area` | maps from recorded drives, with KISS-SLAM ([Maps from drives](maps-from-drives.md)) |
 | `pixi run ndt-map` | NDT's map of a simulated world |
-| `aav_voxel_map` (in `ros/perception/`) | the one voxel map, a challenger |
+| `aav_voxel_map` (in `ros/perception/`) | the one voxel map: the simulator's costmap, the car's challenger |
 
 ## Defaults and challengers
 

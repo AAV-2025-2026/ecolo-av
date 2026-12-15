@@ -1351,7 +1351,8 @@ fn read_pgm(bytes: &[u8]) -> Result<(usize, usize, &[u8]), String> {
 
 /// The hall's bake: the SLAM's 2D map (`<scene>/ndt/map2d.yaml`, people already out: the
 /// passes saw through them) as one pass into scene-core's bake, the Lab's, written as
-/// `<scene>/scene.yaml` (kind hall, frame map). Returns what it kept.
+/// `<scene>/scene.yaml` (kind hall, frame map); and NDT's map (`<scene>/ndt/ndt.pcd`) baked
+/// into the voxel map's `<scene>/voxels/` layer. Returns what it kept.
 ///
 /// # Errors
 /// What went wrong, in words.
@@ -1362,11 +1363,18 @@ pub fn bake_hall(scene: &Path, stamp: &str) -> Result<String, String> {
     let pass = recorder.finish().ok_or("the 2D map has no walls")?;
     let baked = bake(&[pass], "hall", "map", stamp).map_err(|e| e.to_string())?;
     let file = scene.join("scene.yaml");
+    // NDT's map into the voxels/ layer first (0.25 m and up): the things node reads it
+    // when scene.yaml changes. The SLAM's points, people that stood still included.
+    let voxels = voxel_place::bake_ndt(scene, voxel_place::BAKE_LEVEL, voxel_place::BAKE_LEVEL)
+        .map_err(|e| format!("voxels: {e}"))?;
     std::fs::write(&file, baked.scene.to_text()).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(format!(
-        "baked: {} still cells in {}",
+        "baked: {} still cells in {}; {} voxels ({} kB) in {}",
         baked.scene.cells.len(),
-        file.display()
+        file.display(),
+        voxels.voxels,
+        voxels.bytes / 1000,
+        scene.join(voxel_place::LAYER).display()
     ))
 }
 

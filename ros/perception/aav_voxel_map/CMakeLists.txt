@@ -24,19 +24,21 @@ add_custom_target(cargo_build ALL
 
 install(PROGRAMS ${CARGO_TARGET_DIR}/release/voxel_map
   DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   # The maths without ROS, and the golden check against voxels on the recorded clouds.
   find_package(ament_cmake_test REQUIRED)
   ament_add_test(voxel_map_core
     COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
-      ${CARGO} test --release --locked --quiet -p voxel-map-core
+      ${CARGO} test --release --locked --quiet -p voxel-map-core -p voxel-place
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
   # The node itself: clouds and odometry in, the map's cubes and status out.
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(voxel_map_node test/test_voxel_map_node.py TIMEOUT 180)
+  ament_add_pytest_test(voxel_map_launch test/test_voxel_map_launch.py TIMEOUT 60)
 endif()
 
 ament_package()

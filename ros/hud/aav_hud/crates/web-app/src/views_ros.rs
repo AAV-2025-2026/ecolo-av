@@ -13,6 +13,7 @@
 //! | selected | sub | `/ego/ahead`, `/drivers/nav/behaviour/state` (best-effort, keep last 1): its stop and its colour | diagnostic_msgs/DiagnosticStatus |
 //! | selected | sub | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (reliable, transient local; a virtual car's Ravensim: the other cars' bodies) | MarkerArray, PoseArray |
 //! | attached | sub | `/perception/voxels/cubes` (base_link) | sensor_msgs/PointCloud2 |
+//! | attached | sub | `/perception/voxel_map/lod` (reliable, depth 1, base_link: x y z size level) | sensor_msgs/PointCloud2 |
 //! | attached | sub | `/sensors/lidar/points` (best-effort, keep last 1; `lidar_link`, moved to base_link by `vehicle.yaml`'s mount) | sensor_msgs/PointCloud2 |
 //! | attached, asked | sub | a real car's `/perception/camera/<c>/preview/compressed` (best-effort, keep last 1), or a virtual car's `/sensors/camera/<c>/image_raw` (reliable, keep last 1, on this computer: the contract's note) | CompressedImage, Image |
 //! | attached | sub | the info pages' topics: feed-ros's `Which::Wire`, watch only (`config/dev_window.yaml`'s names but the cubes, the road, the picture, the grids and the truth) | (many) |
@@ -79,8 +80,8 @@ fn planar(m: &Odometry) -> Planar {
 }
 
 /// A cloud's x, y and z, finite or not (the frames drop what isn't).
-fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
-    let view = CloudView {
+fn view_of(m: &PointCloud2) -> CloudView<'_> {
+    CloudView {
         fields: m
             .fields
             .iter()
@@ -97,8 +98,21 @@ fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
         row_step: m.row_step,
         is_bigendian: m.is_bigendian,
         data: &m.data,
-    };
-    cloud_view::xyz(&view)
+    }
+}
+
+/// The voxel map's rows: x, y, z, size, level (none if a field is missing).
+fn lod_rows(m: &PointCloud2) -> Vec<[f32; 5]> {
+    cloud_view::read_columns(&view_of(m), &["x", "y", "z", "size", "level"])
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| <[f64; 5]>::try_from(r).ok())
+        .map(|r| r.map(|v| v as f32))
+        .collect()
+}
+
+fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
+    cloud_view::xyz(&view_of(m))
         .map(|points| {
             points
                 .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
@@ -375,7 +389,7 @@ impl Attached {
         Ok(())
     }
 
-    /// The voxels and the lidar.
+    /// The voxels, the voxel map and the lidar.
     fn streams(
         &self,
         node: &Node,
@@ -388,6 +402,15 @@ impl Attached {
                 v.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .hear(Heard::Voxels(xyz(&m)), Instant::now());
+            },
+        )?;
+        let v = Arc::clone(hub);
+        let voxel_map = node.create_subscription(
+            "/perception/voxel_map/lod".qos(QoSProfile::topics_default().reliable().keep_last(1)),
+            move |m: PointCloud2| {
+                v.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .hear(Heard::VoxelMap(lod_rows(&m)), Instant::now());
             },
         )?;
         let (v, mount) = (Arc::clone(hub), self.mount);
@@ -420,7 +443,7 @@ impl Attached {
                     .hear(Heard::Lidar { points, stamp }, now);
             },
         )?;
-        Ok(vec![Box::new(voxels), Box::new(lidar)])
+        Ok(vec![Box::new(voxels), Box::new(voxel_map), Box::new(lidar)])
     }
 
     /// One camera's subscription.

@@ -304,8 +304,9 @@ details.why code{white-space:pre-wrap}
     <div class="row"><button data-pl="campus_record" class="go">RECORD THE DRIVE</button><button data-pl="stop" class="stop">STOP</button></div></div>
   <div class="card step"><h2><span class="n">2</span>What the lidar sees now</h2>
     <p class="say" id="pl-campus-doing"></p>
+    <div class="row vm-ctl"></div>
     <canvas id="pl-campus-view" style="width:100%;height:340px"></canvas>
-    <p class="note">From above, the car at the bottom facing up, 1 m squares: the lidar's cubes (grey) and the things it tracks
+    <p class="note">From above, the car facing up (the grid under the switches): the lidar's cubes (grey), the voxel map (coloured) and the things it tracks
     (orange, named). Cubes moving and things coming and going: the drive is being captured.</p></div>
   </div>
   <div>
@@ -371,9 +372,13 @@ details.why code{white-space:pre-wrap}
     0.2 s) and it stops. The graph: throttle (dashed) and brake (solid) as the car reported them.</p></div>
   <div class="card step"><h2><span class="n">5</span>Monitor</h2>
     <p class="say" id="lab-doing"></p>
+    <div class="row vm-ctl"></div>
     <canvas id="lab-monitor"></canvas>
-    <p class="note">From above, the car at the bottom facing up (base_link; 1 grid square = 1 m). Grey: the baked room. Orange: each
-    thing the lidar tracks, as the MPC's keep-out pill (a person short along their way, a car long, a cone a circle), with its name.</p></div>
+    <p class="note">From above, the car facing up (base_link; the grid's square size is under the switches). Grey: the baked room. Orange: each
+    thing the lidar tracks, as the MPC's keep-out pill (a person short along their way, a car long, a cone a circle), with its name.
+    Coloured squares: the voxel map (<code>/perception/voxel_map/lod</code>), each as big as its voxel: 0.25 m near the car, then
+    0.5, 1 and 2 m further out. SHOW VOXEL MAP turns it on and off; COLOUR picks level or height; RANGE zooms out (16 m: the car at the
+    bottom; wider: the car in the middle).</p></div>
   </div>
   </div>
   </div>
@@ -412,7 +417,7 @@ details.why code{white-space:pre-wrap}
     asked, or 8 m from where the press began. The profile: up at 0.2 m/s² to 0.5 m/s, 5 s there, down; PASS when NDT's speed is within 0.1 m/s
     of 0.5 over the hold's last 2 s. Graph: asked (red), NDT (purple), AMCL (orange), EKF (grey).</p></div>
   <div class="card step"><h2><span class="n">3</span>Monitor</h2>
-    <p class="say" id="pl-doing"></p><canvas id="pl-monitor" style="width:100%;height:320px"></canvas></div>
+    <p class="say" id="pl-doing"></p><div class="row vm-ctl"></div><canvas id="pl-monitor" style="width:100%;height:320px"></canvas></div>
   </div>
   </div>
   </div>
@@ -1070,16 +1075,69 @@ function fitCanvas(cv) {
   return [g, r.width, r.height];
 }
 const cssVar = n => getComputedStyle(document.body).getPropertyValue(n).trim() || "#888";
+// ---- The voxel map on the Monitors (/perception/voxel_map/lod): its switches and colours ----
+// SHOW VOXEL MAP is on by default: the squares show as soon as the topic comes.
+const vm = {show: true, colour: "level", range: "auto"};
+const VM_LEVELS = [[1, "0.25 m", "#2f6fd6"], [2, "0.5 m", "#1fa37a"], [3, "1 m", "#e08a1e"], [4, "2 m", "#9b4fc9"]];
+const vmLevelColour = l => (VM_LEVELS.find(v => v[0] === Math.round(l)) || [0, "", "#777"])[2];
+// Height: blue low (-0.5 m) to red high (3.5 m), base_link's z.
+const vmHeightColour = z => `hsl(${Math.round(230 * (1 - Math.min(Math.max((z + 0.5) / 4, 0), 1)))},70%,48%)`;
+function vmRange(m) {
+  if (vm.range !== "auto") return +vm.range;
+  return vm.show && m.voxel_map && m.voxel_map.length ? 64 : 16;
+}
+function vmControls() {
+  document.querySelectorAll(".vm-ctl").forEach(el => {
+    el.style.cssText = "gap:12px;align-items:center;flex-wrap:wrap";
+    el.innerHTML = `<label style="width:auto;display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-vm="show" ${vm.show ? "checked" : ""}> SHOW VOXEL MAP</label>
+      <label style="width:auto">COLOUR <select data-vm="colour"><option value="level">by level</option><option value="height">by height</option></select></label>
+      <label style="width:auto">RANGE <select data-vm="range"><option value="auto">auto</option><option value="16">16 m</option><option value="32">32 m</option>
+      <option value="64">64 m</option><option value="128">128 m</option></select></label><span class="vm-legend note"></span>`;
+    el.querySelector("[data-vm=colour]").value = vm.colour; el.querySelector("[data-vm=range]").value = vm.range;
+  });
+}
+document.addEventListener("change", e => {
+  const k = e.target.dataset && e.target.dataset.vm; if (!k) return;
+  vm[k] = k === "show" ? e.target.checked : e.target.value;
+  vmControls();
+});
+document.addEventListener("DOMContentLoaded", vmControls);
+if (document.readyState !== "loading") vmControls();
+function vmLegend(canvas, m, grid) {
+  const el = $(canvas).parentElement.querySelector(".vm-legend"); if (!el) return;
+  const n = (m.voxel_map || []).length;
+  const key = !n ? "no voxel map yet (/perception/voxel_map/lod)"
+    : vm.colour === "level" ? VM_LEVELS.map(([l, size, c]) => `<b style="color:${c}">■</b> ${size} (${m.voxel_map.filter(v => Math.round(v[3]) === l).length})`).join(" ")
+    : `<b style="color:${vmHeightColour(-0.5)}">■</b> low · <b style="color:${vmHeightColour(1.5)}">■</b> 1.5 m · <b style="color:${vmHeightColour(3.5)}">■</b> high (${n})`;
+  const text = `${key} · grid ${grid} m`;
+  if (el.dataset.was !== text) { el.dataset.was = text; el.innerHTML = text; }
+}
 function drawMonitor(m, canvas, cells) {
-  const [g, w, h] = fitCanvas($(canvas || "lab-monitor"));
+  canvas = canvas || "lab-monitor";
+  const [g, w, h] = fitCanvas($(canvas));
   const scene = cells === undefined ? window.labScene : cells;
-  // base_link: x forward is up the screen, y left is left; the car near the bottom.
-  const px = Math.min(w, h) / 16, ox = w / 2, oy = h - 3 * px;
+  // base_link: x forward is up the screen, y left is left. 16 m: the car near the bottom;
+  // wider (the voxel map's levels reach 64 m): the car in the middle.
+  const range = vmRange(m), grid = Math.max(1, range / 16);
+  const px = Math.min(w, h) / range, ox = w / 2, oy = range > 16 ? h / 2 : h - 3 * px;
   const at = (x, y) => [ox - y * px, oy - x * px];
   g.strokeStyle = cssVar("--line"); g.lineWidth = 1;
-  for (let i = -20; i <= 20; i++) {
-    const [a] = at(0, i); g.beginPath(); g.moveTo(a, 0); g.lineTo(a, h); g.stroke();
-    const [, b] = at(i, 0); g.beginPath(); g.moveTo(0, b); g.lineTo(w, b); g.stroke();
+  const lines = Math.ceil(Math.max(w, h) / px / grid) + 1;
+  for (let i = -lines; i <= lines; i++) {
+    const [a] = at(0, i * grid); g.beginPath(); g.moveTo(a, 0); g.lineTo(a, h); g.stroke();
+    const [, b] = at(i * grid, 0); g.beginPath(); g.moveTo(0, b); g.lineTo(w, b); g.stroke();
+  }
+  vmLegend(canvas, m, grid);
+  if (vm.show && m.voxel_map && m.voxel_map.length) {
+    // [x, y, size, level, z]: coarse first, so the fine squares sit on top.
+    const sq = m.voxel_map.slice().sort((p, q) => q[2] - p[2]);
+    for (const [x, y, size, level, z] of sq) {
+      g.fillStyle = vm.colour === "height" ? vmHeightColour(z) : vmLevelColour(level);
+      g.globalAlpha = 0.75;
+      const [a, b] = at(x + size / 2, y + size / 2), c = Math.max(size * px, 1);
+      g.fillRect(a, b, c, c);
+    }
+    g.globalAlpha = 1;
   }
   if (m.cubes && m.cubes.length) {
     g.fillStyle = "rgba(90,90,90,0.8)";

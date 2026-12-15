@@ -72,7 +72,6 @@ Services: `/safety/output_mux/clear`, `/safety/sensor_watchdog/clear`,
 
 | What | Default | Why |
 |---|---|---|
-| The safety filter (`aav_safety_filter`) | `safety_filter:=off`; `live` in the league | only ever adds caution; scored before it moves toward the car (TODO 8) |
 | Virtual things (`aav_peer`) | off | others' bodies as a scan: only adds caution ([One world](arch-one-world.md)) |
 | The MPC's barriers | on | part of the follower ([RavenControl](arch-control.md)), not a lock |
 

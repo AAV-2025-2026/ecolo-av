@@ -20,25 +20,24 @@ impl VoxelMap {
     /// Every occupied voxel at `level` whose mean, moved by `to_base` into `base_link`,
     /// stands between the band's heights above `road(x, y)` (the road's height there, in
     /// `base_link`) and within its range. One point a voxel: its mean, in `base_link`; in no
-    /// set order.
-    #[must_use]
-    pub fn band(
-        &self,
+    /// set order. An iterator: the caller keeps them where it likes.
+    pub fn band<'a>(
+        &'a self,
         level: Level,
-        to_base: impl Fn(Vec3) -> Vec3,
-        road: impl Fn(f64, f64) -> f64,
+        to_base: impl Fn(Vec3) -> Vec3 + 'a,
+        road: impl Fn(f64, f64) -> f64 + 'a,
         band: Band,
-    ) -> Vec<Vec3> {
+    ) -> impl Iterator<Item = Vec3> + 'a {
+        let range_squared = band.range * band.range;
         self.each(level)
             .filter(|(_, s)| s.occupied())
             .filter_map(|(key, s)| s.mean(self.grid.centre(key)))
             .map(to_base)
-            .filter(|p| {
+            .filter(move |p| {
                 let above = p[2] - road(p[0], p[1]);
-                p[0].hypot(p[1]) <= band.range
+                p[0] * p[0] + p[1] * p[1] <= range_squared
                     && above >= band.min_height
                     && above <= band.max_height
             })
-            .collect()
     }
 }

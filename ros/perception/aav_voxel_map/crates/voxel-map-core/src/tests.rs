@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::*;
 
 /// A small fixed random source (no crates): xorshift.
@@ -328,7 +330,7 @@ fn the_band_keeps_what_stands_between_kerb_and_roof() {
         max_height: 1.9,
         range: 30.0,
     };
-    let kept = map.band(level, to_base, |_, _| 0.0, band);
+    let kept: Vec<Vec3> = map.band(level, to_base, |_, _| 0.0, band).collect();
     assert_eq!(kept.len(), 1);
     assert!(close(kept[0][0], 6.1, 1e-9) && close(kept[0][1], -0.1, 1e-9));
 }
@@ -348,11 +350,95 @@ fn the_live_map_remembers_a_post_and_lets_go_of_one_that_left() {
     for tick in 0..10 {
         live.add(&[post, wall], [0.0; 3], lidar, f64::from(tick) * 0.1);
     }
-    assert_eq!(live.cubes(|p| p, |_, _| 0.0, band).len(), 2);
+    assert_eq!(live.cubes(|p| p, |_, _| 0.0, band).count(), 2);
     for tick in 10..20 {
         live.add(&[wall], [0.0; 3], lidar, f64::from(tick) * 0.1);
     }
-    let left = live.cubes(|p| p, |_, _| 0.0, band);
+    let left: Vec<Vec3> = live.cubes(|p| p, |_, _| 0.0, band).collect();
     assert_eq!(left.len(), 1, "the person left: {left:?}");
     assert!(close(left[0][0], 10.1, 0.13));
+}
+
+#[test]
+fn a_baked_chunk_reads_back_the_same() {
+    // A wall and some road across three chunks, baked at level 1 and carried up.
+    let points: Vec<Vec3> = (0..400)
+        .map(|i| {
+            let k = f64::from(i);
+            [
+                -840.0 + k * 0.2,
+                -830.0 + (k * 0.37) % 3.0,
+                (k * 0.13) % 2.0,
+            ]
+        })
+        .collect();
+    let level = Level::new(1).expect("a level");
+    let mut map = VoxelMap::new(Grid::default(), Rings::only(level));
+    assert_eq!(map.insert_cloud(&points, [0.0; 3], 0), points.len());
+    assert!(
+        map.voxels(Level::FINEST).is_empty(),
+        "nothing finer than asked"
+    );
+    let chunks: BTreeSet<_> = Level::all()
+        .flat_map(|l| map.voxels(l))
+        .map(|(k, _)| file::chunk_of(k))
+        .collect();
+    assert_eq!(chunks, BTreeSet::from([(0, 1), (1, 1), (2, 1)]));
+    let mut back = VoxelMap::new(Grid::default(), Rings::only(level));
+    for chunk in &chunks {
+        let mut bytes = Vec::new();
+        let voxels = map.chunk(*chunk);
+        file::write(&mut bytes, voxels.iter().map(|(k, s)| (*k, s))).expect("written");
+        let read = file::read(&mut bytes.as_slice()).expect("read");
+        assert_eq!(read.len(), voxels.len());
+        back.load(read);
+    }
+    for l in Level::all() {
+        let (a, b) = (map.voxels(l), back.voxels(l));
+        assert_eq!(a.len(), b.len(), "{l}");
+        for ((ka, sa), (kb, sb)) in a.iter().zip(&b) {
+            assert_eq!((ka, sa.n, sa.hits), (kb, sb.n, sb.hits));
+            // Kept as f32: the same to a part in ten million.
+            for (a, b) in sa.s.iter().chain(&sa.ss).zip(sb.s.iter().chain(&sb.ss)) {
+                assert!((a - b).abs() <= 1e-6 * a.abs().max(1.0), "{a} {b}");
+            }
+        }
+    }
+    assert!(matches!(
+        file::read(&mut &b"not a voxel file"[..]),
+        Err(file::FileError::NotVoxels)
+    ));
+}
+
+#[test]
+fn the_screens_see_fine_cubes_near_and_coarse_ones_far() {
+    // A post every 6 m out to 60 m, hit by three clouds.
+    let mut live = LiveMap::new(LiveRules::default());
+    let posts: Vec<Vec3> = (1..=10)
+        .flat_map(|k| (0..10).map(move |i| [f64::from(k) * 6.0, 0.1, 0.3 + f64::from(i) * 0.1]))
+        .collect();
+    for t in 0..3 {
+        live.add(&posts, [0.0; 3], [0.0, 0.0, 1.8], f64::from(t) * 0.1);
+    }
+    let rings = screen_rings();
+    let shown: Vec<(Vec3, Level)> = live.map.lod([0.0; 3], &rings).collect();
+    for (c, level) in &shown {
+        let d = c[0].hypot(c[1]);
+        let ring = rings
+            .iter()
+            .find(|r| r.level == *level)
+            .expect("a ring's level");
+        assert!(d < ring.reach, "{level} at {d:.1} m");
+    }
+    let at = |n: u8| shown.iter().filter(|(_, l)| l.number() == n).count();
+    assert!(
+        at(1) > 0 && at(2) > 0 && at(3) > 0,
+        "{:?}",
+        (at(1), at(2), at(3), at(4))
+    );
+    // A post 6 m away: 0.25 m cubes; 42 m away: 2 m ones only.
+    assert!(shown
+        .iter()
+        .any(|(c, l)| l.number() == 1 && (c[0] - 6.0).abs() < 0.5));
+    assert!(shown.iter().all(|(c, l)| c[0] < 32.0 || l.number() == 4));
 }

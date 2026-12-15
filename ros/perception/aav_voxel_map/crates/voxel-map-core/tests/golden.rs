@@ -53,7 +53,6 @@ fn the_maps_band_marks_todays_cubes() {
         let road = today.road;
         let ours: BTreeSet<[i64; 3]> = map
             .band(level, |p| p, |x, y| road.height(x, y), band)
-            .into_iter()
             .map(cell)
             .collect();
         let ms = start.elapsed().as_secs_f64() * 1e3;

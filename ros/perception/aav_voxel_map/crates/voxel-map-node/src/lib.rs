@@ -14,10 +14,12 @@ use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
-use voxel_map_core::{Band, Level, LiveMap, LiveRules, Vec3};
+use voxel_map_core::{
+    screen_rings, Far, Feed, Grid, Level, LiveRules, LodRing, Still, Times, Vec3, COSTMAP_LEVEL,
+};
 use voxels::{
     cloud::{self, CloudView, Field},
-    cubes, usable, Body, CubeShape, Mount, Point, Pose2,
+    Body, CubeShape, Mount, Point, Pose2,
 };
 
 /// The lidar's cloud: reliable, depth 1, as voxels reads it.
@@ -32,6 +34,15 @@ pub fn odom_options() -> PrimitiveOptions<'static> {
     "/localization/odom/local".keep_last(1)
 }
 
+/// The car in the map frame, for a place baked in `map` (`background_frame`).
+#[must_use]
+pub fn global_options() -> PrimitiveOptions<'static> {
+    "/localization/odom/global".keep_last(1)
+}
+
+/// Voxels round a baked voxel whose cubes are the place's too (the lidar wobbles).
+const BACKGROUND_GROW: i32 = 1;
+
 /// The lidar's period (10 Hz): to count the clouds that came while one was cut.
 const PERIOD: f64 = 0.1;
 /// How often a repeated warning may be logged.
@@ -41,9 +52,8 @@ const POSE_KEPT: f64 = 2.0;
 
 /// The node's state.
 pub struct VoxelMapNode {
-    shape: CubeShape,
-    mount: Mount,
-    live: LiveMap,
+    /// The live map and its buffers, kept from cloud to cloud (voxel-map-core, no ROS).
+    feed: Feed,
     /// The odometry of the last 2 s, oldest first: the car where each cloud was taken.
     poses: VecDeque<(f64, Pose2)>,
     last_stamp: Option<f64>,
@@ -52,7 +62,30 @@ pub struct VoxelMapNode {
     cubes: Publisher<PointCloud2>,
     ground: Publisher<PointCloud2>,
     status: Publisher<DiagnosticStatus>,
+    /// The map to look at: fine near, coarse far (every `lod_every` clouds).
+    lod: Publisher<PointCloud2>,
+    rings: Vec<LodRing>,
+    lod_every: u64,
+    clouds: u64,
+    /// The baked place (`background`: a `voxels/` folder): its 0.25 m voxels, and the frame
+    /// it was baked in (`base_link`: the Lab's room; `map`: a hall, the campus).
+    background: Option<(Still, Frame)>,
+    /// The car in `map` (x, y, z, yaw), from `/localization/odom/global`.
+    global: Option<[f64; 4]>,
+    /// The cubes not on the baked place.
+    new: Publisher<PointCloud2>,
+    /// The planner's coarse far cubes (`far_from` to `far_to`).
+    far: Publisher<PointCloud2>,
     _params: Params,
+}
+
+/// The frame a place was baked in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Frame {
+    /// The car's own: a room baked with the car still (the Lab).
+    BaseLink,
+    /// The map's: a hall or the campus, the car placed by the global EKF.
+    Map,
 }
 
 impl VoxelMapNode {
@@ -66,25 +99,42 @@ impl VoxelMapNode {
         let (shape, mount) = params.read()?;
         let rules = LiveRules {
             ray_reach: params.ray_reach.get(),
+            fine_rays: params.fine_rays.get(),
             half_life: params.half_life.get(),
             forget: params.forget.get(),
         };
         log_info!(
             node.logger(),
             "voxel_map (Rust): the live map in odom; 0.25 m cubes from {:.2} to {:.2} m above \
-             the fitted road out to {:.0} m; rays to {:.0} m, counts halve every {:.1} s, fine \
-             voxels forgotten after {:.0} s",
+             the fitted road out to {:.0} m; rays to {:.0} m (every voxel's to {:.1} m), counts \
+             halve every {:.1} s, fine voxels forgotten after {:.0} s",
             shape.min_height,
             shape.max_height,
             shape.range_max,
             rules.ray_reach,
+            rules.fine_rays,
             rules.half_life,
             rules.forget
         );
+        let background = load_background(&params.background.get(), &params.background_frame.get())?;
+        if let Some((still, frame)) = &background {
+            log_info!(
+                node.logger(),
+                "background: {} baked voxels of {:.2} m in {frame:?}: their cubes go to /perception/voxel_map/cubes, the others also to /perception/voxel_map/new",
+                still.len(),
+                still.side()
+            );
+        }
         Ok(Self {
-            shape,
-            mount,
-            live: LiveMap::new(rules),
+            background,
+            global: None,
+            new: node.create_publisher("/perception/voxel_map/new".keep_last(1).reliable())?,
+            far: node.create_publisher("/perception/voxel_map/far".keep_last(1).reliable())?,
+            feed: {
+                let mut feed = Feed::new(shape, mount, rules);
+                feed.far = far_band(params.far_from.get(), params.far_to.get());
+                feed
+            },
             poses: VecDeque::new(),
             last_stamp: None,
             dropped: 0,
@@ -94,8 +144,20 @@ impl VoxelMapNode {
                 .create_publisher("/perception/voxel_map/ground".keep_last(1).reliable())?,
             status: node
                 .create_publisher("/perception/voxel_map/status".keep_last(10).reliable())?,
+            lod: node.create_publisher("/perception/voxel_map/lod".keep_last(1).reliable())?,
+            rings: screen_rings(),
+            lod_every: u64::try_from(params.lod_every.get()).unwrap_or(5).max(1),
+            clouds: 0,
             _params: params,
         })
+    }
+
+    /// Where the car is in the map (for a place baked in `map`).
+    pub fn on_global(&mut self, msg: &Odometry) {
+        let p = &msg.pose.pose;
+        let q = &p.orientation;
+        let yaw = (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+        self.global = Some([p.position.x, p.position.y, p.position.z, yaw]);
     }
 
     /// Where the car is in odom, kept 2 s.
@@ -174,54 +236,76 @@ impl VoxelMapNode {
                 return;
             }
         };
-        let base: Vec<Point> = points.iter().map(|p| self.mount.to_base(p)).collect();
-        // Today's road fit and ground squares: the band stands on the same road.
-        let found = cubes(&base, &self.shape);
         let pose = self.pose_at(stamp).unwrap_or(Pose2 {
             x: 0.0,
             y: 0.0,
             yaw: 0.0,
         });
-        let in_odom: Vec<Vec3> = usable(&base, &self.shape)
-            .iter()
-            .map(|p| xyz(pose.to_odom(p)))
-            .collect();
-        let lidar = xyz(pose.to_odom(&self.mount.to_base(&Point::new(0.0, 0.0, 0.0))));
-        let added = self.live.add(&in_odom, [pose.x, pose.y, 0.0], lidar, stamp);
-        let band = Band {
-            min_height: self.shape.min_height,
-            max_height: self.shape.max_height,
-            range: self.shape.range_max,
-        };
-        let road = found.road;
-        let cubes: Vec<Point> = self
-            .live
-            .cubes(
-                |p| xyz(pose.to_base(&Point::new(p[0], p[1], p[2]))),
-                |x, y| road.height(x, y),
-                band,
-            )
-            .into_iter()
-            .map(|p| Point::new(p[0], p[1], p[2]))
-            .collect();
+        let added = self.feed.add(&points, pose, stamp);
+        drop(points);
         let header = Header {
             stamp: msg.header.stamp.clone(),
             frame_id: "base_link".into(),
         };
-        self.publish(&self.cubes, xyz32(&header, &cubes), "cubes");
-        self.publish(&self.ground, xyz32(&header, &found.ground), "ground");
+        let cubes = self.feed.cubes().len();
+        self.publish(&self.cubes, xyz32(&header, self.feed.cubes()), "cubes");
+        if self.feed.far.is_some() {
+            self.publish(&self.far, xyz32(&header, self.feed.far_cubes()), "far");
+        }
+        // The cubes not on the baked place (map subtraction): what came since the bake.
+        let car = match self.background.as_ref().map(|(_, f)| *f) {
+            Some(Frame::BaseLink) => Some([0.0; 4]),
+            Some(Frame::Map) => self.global,
+            None => None,
+        };
+        let new = match (&self.background, car) {
+            (Some((still, _)), Some(car)) => {
+                let cubes: Vec<Vec3> = self.feed.cubes().iter().map(|p| [p.x, p.y, p.z]).collect();
+                let new: Vec<Point> = still
+                    .new_from_car(&cubes, car, BACKGROUND_GROW)
+                    .into_iter()
+                    .map(|[x, y, z]| Point { x, y, z })
+                    .collect();
+                let n = new.len();
+                self.publish(&self.new, xyz32(&header, &new), "new");
+                Some(n)
+            }
+            _ => None,
+        };
+        self.publish(&self.ground, xyz32(&header, self.feed.ground()), "ground");
+        self.clouds += 1;
+        if self.clouds.is_multiple_of(self.lod_every) {
+            let shown: Vec<(Vec3, Level)> = self.feed.lod(pose, &self.rings).collect();
+            self.publish(&self.lod, lod_cloud(&header, &shown), "lod");
+        }
         let ms = start.elapsed().as_secs_f64() * 1e3;
         let values = [
             ("ms", format!("{ms:.2}")),
-            ("cubes", cubes.len().to_string()),
+            ("cubes", cubes.to_string()),
             ("points", added.points.to_string()),
             ("rays", added.rays.to_string()),
-            ("blocks", self.live.map.block_count().to_string()),
+            ("blocks", self.feed.live.map.block_count().to_string()),
             ("blocks_dropped", added.dropped.to_string()),
-            ("voxels_level_1", self.voxels_at(1).to_string()),
+            (
+                "voxels_level_1",
+                self.feed.live.map.each(COSTMAP_LEVEL).count().to_string(),
+            ),
             ("odometry", (!self.poses.is_empty()).to_string()),
             ("clouds_dropped", self.dropped.to_string()),
-        ];
+            (
+                "background_voxels",
+                self.background
+                    .as_ref()
+                    .map_or(0, |(s, _)| s.len())
+                    .to_string(),
+            ),
+            (
+                "new_cubes",
+                new.map_or_else(|| "-".into(), |n| n.to_string()),
+            ),
+        ]
+        .into_iter()
+        .chain(parts(added.times));
         let (level, message) = if !self.poses.is_empty() {
             (DiagnosticStatus::OK, "live map in odom")
         } else {
@@ -236,7 +320,6 @@ impl VoxelMapNode {
             message: message.into(),
             hardware_id: String::new(),
             values: values
-                .into_iter()
                 .map(|(key, value)| KeyValue {
                     key: key.into(),
                     value,
@@ -244,10 +327,6 @@ impl VoxelMapNode {
                 .collect(),
         };
         self.publish(&self.status, status, "status");
-    }
-
-    fn voxels_at(&self, level: u8) -> usize {
-        Level::new(level).map_or(0, |l| self.live.map.voxels(l).len())
     }
 
     fn publish<T: rosidl_runtime_rs::Message>(&self, to: &Publisher<T>, msg: T, what: &str) {
@@ -260,8 +339,17 @@ impl VoxelMapNode {
     }
 }
 
-fn xyz(p: Point) -> Vec3 {
-    [p.x, p.y, p.z]
+/// The cloud's parts' ms, for the status: in, insert, rays, upkeep, band.
+fn parts(t: Times) -> impl Iterator<Item = (&'static str, String)> {
+    [
+        ("ms_in", t.cloud_in),
+        ("ms_insert", t.insert),
+        ("ms_rays", t.rays),
+        ("ms_upkeep", t.upkeep),
+        ("ms_band", t.band),
+    ]
+    .into_iter()
+    .map(|(key, took)| (key, format!("{:.2}", took.as_secs_f64() * 1e3)))
 }
 
 /// The cloud's x, y, z, in the lidar's frame.
@@ -311,14 +399,87 @@ fn xyz32(header: &Header, points: &[Point]) -> PointCloud2 {
     }
 }
 
+/// The map to look at as a cloud: x y z (each voxel's centre), size (its edge, m) and
+/// level (0 to 6), float32 each.
+fn lod_cloud(header: &Header, shown: &[(Vec3, Level)]) -> PointCloud2 {
+    const FIELDS: [&str; 5] = ["x", "y", "z", "size", "level"];
+    const STEP: u32 = 20;
+    let width = u32::try_from(shown.len()).unwrap_or(u32::MAX);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a cloud's floats are float32"
+    )]
+    let data = shown
+        .iter()
+        .flat_map(|(c, level)| {
+            [c[0], c[1], c[2], level.voxel(), f64::from(level.number())].map(|v| v as f32)
+        })
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    PointCloud2 {
+        header: header.clone(),
+        height: 1,
+        width,
+        fields: FIELDS
+            .iter()
+            .zip(0u32..)
+            .map(|(name, i)| PointField {
+                name: (*name).to_string(),
+                offset: i * 4,
+                datatype: PointField::FLOAT32,
+                count: 1,
+            })
+            .collect(),
+        is_bigendian: false,
+        point_step: STEP,
+        row_step: STEP.saturating_mul(width),
+        data,
+        is_dense: true,
+    }
+}
+
+/// The planner's far band: 0.5 m cubes from `from` to `to` m; off with `to` 0 (or not
+/// past `from`).
+#[must_use]
+pub fn far_band(from: f64, to: f64) -> Option<Far> {
+    (from.is_finite() && to.is_finite() && from >= 0.0 && to > from).then_some(Far { from, to })
+}
+
+/// The baked place: `dir`'s `voxels/` files at their finest level (0.25 m for the Lab
+/// and a hall, 1 m for the campus), in `frame`; `None`
+/// for an empty `dir`.
+///
+/// # Errors
+///
+/// A frame other than `map` or `base_link`, or a folder that can't be read.
+pub fn load_background(dir: &str, frame: &str) -> Result<Option<(Still, Frame)>> {
+    if dir.trim().is_empty() {
+        return Ok(None);
+    }
+    let frame = match frame.trim().trim_start_matches('/') {
+        "map" => Frame::Map,
+        "base_link" => Frame::BaseLink,
+        other => bail!("background_frame {other}: map or base_link"),
+    };
+    let still = Still::load_finest(std::path::Path::new(dir.trim()), Grid::default())
+        .with_context(|| format!("background {dir}"))?;
+    Ok(Some((still, frame)))
+}
+
 /// The node's parameters; kept alive with the node (rclrs undeclares a dropped one).
 struct Params {
     min_height: ReadOnlyParameter<f64>,
     max_height: ReadOnlyParameter<f64>,
     range_max: ReadOnlyParameter<f64>,
     ray_reach: ReadOnlyParameter<f64>,
+    fine_rays: ReadOnlyParameter<f64>,
     half_life: ReadOnlyParameter<f64>,
     forget: ReadOnlyParameter<f64>,
+    lod_every: ReadOnlyParameter<i64>,
+    far_from: ReadOnlyParameter<f64>,
+    far_to: ReadOnlyParameter<f64>,
+    background: ReadOnlyParameter<Arc<str>>,
+    background_frame: ReadOnlyParameter<Arc<str>>,
     lidar_xyz: MandatoryParameter<Arc<[f64]>>,
     lidar_rpy: MandatoryParameter<Arc<[f64]>>,
     body: MandatoryParameter<Arc<[f64]>>,
@@ -341,13 +502,29 @@ impl Params {
                     format!("parameter {name}: a list of 3 numbers (navigation.launch.py sets it)")
                 })
         };
+        let text = |name: &str, default: &str| {
+            node.declare_parameter::<Arc<str>>(name)
+                .default(default.into())
+                .read_only()
+                .with_context(|| format!("parameter {name}"))
+        };
         Ok(Self {
             min_height: number("min_height", d.min_height)?,
             max_height: number("max_height", d.max_height)?,
             range_max: number("range_max", d.range_max)?,
             ray_reach: number("ray_reach", r.ray_reach)?,
+            fine_rays: number("fine_rays", r.fine_rays)?,
             half_life: number("half_life", r.half_life)?,
             forget: number("forget", r.forget)?,
+            lod_every: node
+                .declare_parameter("lod_every")
+                .default(5)
+                .read_only()
+                .context("parameter lod_every")?,
+            far_from: number("far_from", 12.0)?,
+            far_to: number("far_to", 0.0)?,
+            background: text("background", "")?,
+            background_frame: text("background_frame", "map")?,
             lidar_xyz: list("lidar_xyz")?,
             lidar_rpy: list("lidar_rpy")?,
             body: list("body")?,

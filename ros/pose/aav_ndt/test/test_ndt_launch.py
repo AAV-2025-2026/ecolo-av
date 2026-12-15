@@ -104,3 +104,22 @@ def test_a_place_can_set_its_own_score_floor_and_the_file_cant_beat_it(tmp_path)
     node = launch_file.nodes(context_for(launch_file, ndt_map=str(map_file),
                                          ndt_min_score='1.5'))[0]
     assert not any(isinstance(p, ParameterFile) for p in node._Node__parameters)
+
+
+def test_the_cubes_come_from_the_points_unless_the_voxels_are_asked_for(tmp_path):
+    # ndt_cubes:=voxels (15 Dec, a challenger): the voxels/ layer beside the chunks.
+    map_file = tmp_path / 'map.pcd'
+    map_file.write_bytes(b'')
+    chunks = tmp_path / 'chunks'
+    (chunks / 'ndt').mkdir(parents=True)
+    (chunks / 'chunks.yaml').write_text('size: 64\n')
+    given = {'ndt_map': str(map_file), 'ndt_chunks': str(chunks / 'ndt')}
+    assert parameters(**given)['cubes_from'] == 'pcd'
+    with pytest.raises(ValueError, match='voxel-bake'):
+        parameters(**given, ndt_cubes='voxels')
+    (chunks / 'voxels').mkdir()
+    assert parameters(**given, ndt_cubes='voxels')['cubes_from'] == 'voxels'
+    with pytest.raises(ValueError, match='voxel-bake'):
+        parameters(ndt_map=str(map_file), ndt_cubes='voxels')
+    with pytest.raises(ValueError, match='ndt_cubes'):
+        parameters(**given, ndt_cubes='points')

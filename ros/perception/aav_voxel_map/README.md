@@ -2,7 +2,9 @@
 
 ## Overview
 
-**A challenger** (`voxel_map:=true`; the default stays today's costmap until it wins). The one voxel map (TODO 22,
+**The simulator's default since 15 Dec** (`voxel_map:=` empty: on wherever the lidar is
+drawn; `false`: the scan, the baseline in `docs/trials.md`); on the car a challenger
+(`navigation.launch.py voxel_map:=true`). The one voxel map (TODO 22,
 [the design](../../../docs/designs/2026-12-14_one-voxel-map.md),
 [its review](../../../docs/designs/2026-12-14_one-voxel-map_review.md)): the lidar fills
 one map of hashed 8 x 8 x 8 blocks at seven levels, 0.125 m to 8 m; a level-6 block's
@@ -22,8 +24,9 @@ The safety locks never read it: they keep the raw cloud's scan and cubes.
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/voxel-map-core` | levels, keys, blocks (a bit a voxel; the sums sorted while mostly air, a dense 512 from a quarter full: `block.rs`), each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
-| `crates/voxel-map-node` | the node `voxel_map` (rclrs, its own program): the live map in `odom`, from `/sensors/lidar/points` and `/localization/odom/local`; out `/perception/voxel_map/cubes`, `ground`, `status` | yes |
+| `crates/voxel-map-core` | `Feed` (`feed.rs`): one cloud through the map as the node does it, its buffers kept from cloud to cloud; a still room baked in passes, and its voxels to drop cubes on (`room.rs`: the Lab's, the things' `background_scene`); levels, keys, blocks (a bit a voxel; the sums sorted while mostly air, a dense 512 from a quarter full: `block.rs`), each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
+| `crates/voxel-place` | the place map: `voxel-bake` (a map's `ndt/` PCD chunks into RavenTiles' `voxels/` layer, `voxels/i_j.bin`: `voxel-map-core` `file.rs`), the chunks round the car (`ChunkedVoxels`), NDT's cubes from levels 3-5 (`aav_ndt` `cubes_from:=voxels`), `bake_room` (the Lab's passes into `voxels/`; `tests/room.rs` scores it against scene-core's cells), `ndt-replay` (NDT on a recorded drive, PCD against voxels) | no |
+| `crates/voxel-map-node` | the node `voxel_map` (rclrs, its own program): the live map in `odom`, from `/sensors/lidar/points` and `/localization/odom/local`; out `/perception/voxel_map/cubes`, `ground`, `lod` (the map to look at: fine near, coarse far, x y z size level), `far` (the planner's coarse far view: 0.5 m cubes from 12 to 30 m, read by the global costmap), `new` (with `background:=` a baked `voxels/` folder: the cubes not on it, map subtraction), `status`; `launch/voxel_map.launch.py`: the node alone (a bench, the Lab) | yes |
 
 `navigation.launch.py voxel_map:=true` (and `sim.launch.py`, `sim-check --voxel-map`)
 starts it and points the local costmap's lidar layer at its cubes. The stop zone keeps
@@ -43,6 +46,15 @@ same 0.25 m cells; 2 to 3.4 ms a cloud (`-- --nocapture` prints each).
 
 ```sh
 cd ros/perception/aav_voxel_map && cargo test --locked -p voxel-map-core   # tools/test.sh
+```
+
+`examples/replay.rs`: a recorded drive through `Feed`, each part's ms and the heap
+(`ros/perception/aav_voxel_map/tools/clouds_from_bag.py` makes its file from a bag with the cloud and the odometry);
+`examples/drive.rs`: a made-up drive. Scores: `docs/trials.md`.
+
+```sh
+pixi run tools/ros.sh python3 ros/perception/aav_voxel_map/tools/clouds_from_bag.py BAG /tmp/drive.bin
+cargo run --release -p voxel-map-core --example replay -- /tmp/drive.bin
 ```
 
 `test/test_voxel_map_node.py` (colcon test): a person and a wall in; both cubes out; the

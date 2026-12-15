@@ -923,7 +923,7 @@ Then on a laptop on the car's network: `http://aav-orin:8780/#places`.
 | 3 | Accelerate | hold ACCELERATE 2-3 s, let go; wait 2 s before the next | the wheels spin up, then stop; the graph shows the throttle and the brake; the line gives the throttle's peak (at most 0.15) and the brake's delay | "no fresh throttle reading": the legacy bridge sends `/vehicle/throttle` only with `uplink: true` (the Rust ESP32). **Expected with the 2025-26 firmware**: then no pulse (the cap can't be checked); use `pixi run actuator-test ... --stands` as before. The page also stops it over 15 % throttle, on an e-stop, or if someone else drives |
 | 4 | Brake, hold brake | hold BRAKE, let go; hold HOLD BRAKE | the brake on while held (the trace) | write down what the brake did |
 | 5 | Record the room | everybody still; RECORD; wait 30 s; people move; RECORD again (2-3 passes) | each pass says its clouds (about 300) and cells | "no cubes came": `things:=true` and the lidar on |
-| 6 | Bake | BAKE | "baked from N passes: ... still cells kept, ... let go"; `scene.yaml` in the folder | START AGAIN if the room changed |
+| 6 | Bake | BAKE | "baked from N passes: ... still cells kept, ... let go; ... still voxels of 0.25 m"; `scene.yaml` and `voxels/` in the folder | START AGAIN if the room changed |
 | 7 | Monitor | people walk round the car | an orange pill per person (short), per car (long), a cone a circle, the room grey; the line says what is ahead | the things log says `background_scene: ... cubes on the baked scene` |
 
 **The rules it keeps:** WHEELS IN THE AIR once a session; a 2 s rest after each pulse;

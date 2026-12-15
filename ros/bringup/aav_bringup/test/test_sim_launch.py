@@ -853,6 +853,23 @@ def test_ndt_on_the_campus_takes_its_chunks_when_they_are_made(tmp_path, monkeyp
         'ndt.launch.py']['ndt_chunks'] == ''
 
 
+def test_ndt_takes_its_cubes_from_the_voxels_where_they_were_baked(tmp_path, monkeypatch):
+    # The default since 15 Dec: the voxels/ layer beside the chunks, where baked; else
+    # the chunks' points; ndt_cubes:=pcd by hand. ndt.launch.py checks the layer.
+    monkeypatch.chdir(tmp_path)
+    campus_files(tmp_path)
+    chunks = tmp_path / 'maps' / 'campus' / 'chunks'
+    (chunks / 'ndt').mkdir(parents=True)
+    (chunks / 'chunks.yaml').write_text('size: 64\n')
+    assert 'ndt_cubes' not in included(started(SIM, world='campus', ndt='true'))[
+        'ndt.launch.py']
+    (chunks / 'voxels').mkdir()
+    assert included(started(SIM, world='campus', ndt='true'))[
+        'ndt.launch.py']['ndt_cubes'] == 'voxels'
+    assert included(started(SIM, world='campus', ndt='true', ndt_cubes='pcd'))[
+        'ndt.launch.py']['ndt_cubes'] == 'pcd'
+
+
 def test_the_campus_start_can_be_moved(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     campus_files(tmp_path)

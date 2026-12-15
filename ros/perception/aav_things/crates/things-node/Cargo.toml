@@ -17,6 +17,9 @@ ctrlc = { version = "3", features = ["termination"] }
 things-core = { path = "../things-core" }
 # A baked room (background_scene): its cubes dropped before grouping.
 scene-core = { path = "../scene-core" }
+# The room's voxels (the voxels/ folder the bake writes beside scene.yaml): used instead of
+# the cells when there.
+voxel-map-core = { path = "../../../aav_voxel_map/crates/voxel-map-core" }
 # The TF buffer with history (aav_behaviour's), and ego-core's Transform.
 behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core" }
 ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }
