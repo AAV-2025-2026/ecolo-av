@@ -166,6 +166,43 @@ Every miss was the computer, not the rule: two simulators at a load of 15-20, th
 odometry or the costmap late ("no costmap yet", the sensor watchdog's lock), the goal
 aborted. Each held every time.
 
+### A pass waits for the oncoming lane (14 Dec)
+
+To pass a parked car, the planner's line goes into the other lane. Something coming the
+other way could meet the car there. So, before the car pulls out, the behaviour checks
+the gap.
+
+| Step | What | Number |
+|---|---|---|
+| 1 | The planner is passing (its status's `how` is `pass`) | |
+| 2 | The road ahead's line goes left of its lane, on a two-way road: the pass stretch | 0.2 m left (`PASS_LEFT`) |
+| 3 | The car is not out yet | under 1 m left of its lane (`PULLED_OUT`) |
+| 4 | Something comes towards the car, beside the line (or straight on past its end) | 1 m/s; 5 m left, 1 m right; 60 m on |
+| 5 | It would reach the pass's end before the car is back in its lane, plus a margin | the car at its speed (at least 1 m/s), + 2 s |
+
+If all five hold: **WAIT, reason `oncoming lane`**. The road ahead ends at the car, as
+for `moving`. It goes 1 s (`release_hold`) after the gap is clear.
+
+- **Once out, the car carries on:** stopping in the other lane is worse. The moving
+  hold still covers anything that comes near.
+- **Something moving near outranks it:** if both, the reason is `moving`.
+- **Off:** `oncoming_hold:=false` (the node's parameter). It needs the lane map
+  (`lane_map:=world`, or a lanes.yaml): without lanes, no pass stretch.
+- **Code:** `lanes::pass_stretch` and `paths::oncoming_near` (no ROS, with tests);
+  `Reason::Oncoming` in `machine.rs`.
+
+**In our simulator** (14 Dec, Ben's MacBook, ROS domain 177,
+`pixi run sim-check --pass-oncoming-only --no-cameras`): a 1 m box parked 15 m ahead, a box
+coming the other way 2.5 m left at 1.5 m/s.
+
+| Run | Hold | Stop zone | Out while it was ahead | Goal |
+|---|---|---|---|---|
+| without the hold (`oncoming_hold` off) | none | **fired twice** | 0.00 m | reached |
+| with it, 5 runs | WAIT(oncoming lane) in 4, WAIT(moving) in 1 | never | 0.00-0.05 m (measured in the last 3) | reached, 5/5 |
+
+The check passes when the goal is reached, the car never pulls out while the other one is
+ahead, and the stop zone never has to fire: the behaviour held it first.
+
 ### The stop for people: could they reach the path? (29 Nov)
 
 Ben, 29 Nov: "for people we need to create a max distance they can travel assuming they

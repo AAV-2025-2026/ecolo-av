@@ -475,6 +475,40 @@ pub fn lane_line(
     Ok(out)
 }
 
+/// m the point (x, y) is left of its lane's centre, the car heading `heading` (right: -), or
+/// `None` off every road.
+#[must_use]
+pub fn left_of_lane(lanes: &LaneMap, x: f64, y: f64, heading: f64) -> Option<f64> {
+    lanes
+        .lane_at(x, y, heading)
+        .map(|lane| left_of(&lane, x, y))
+}
+
+/// Where a line leaves its lane into the oncoming one: (m along the line from its first
+/// point, where it goes out, where it is back), or `None`.
+///
+/// A point counts where it is more than PASS_LEFT left of its lane's centre on a two-way
+/// road (lane_line's test); on a one-way road there is no oncoming lane. The heading at each
+/// point is the line's own.
+#[must_use]
+pub fn pass_stretch(lanes: &LaneMap, line: &[Point]) -> Option<(f64, f64)> {
+    let mut along = 0.0;
+    let mut stretch: Option<(f64, f64)> = None;
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let heading = (b.1 - a.1).atan2(b.0 - a.0);
+        let out = lanes.lane_at(a.0, a.1, heading).is_some_and(|lane| {
+            let two_way = lanes.roads.iter().any(|r| r.name == lane.road && !r.oneway);
+            two_way && left_of(&lane, a.0, a.1) > PASS_LEFT
+        });
+        if out {
+            stretch = Some(stretch.map_or((along, along), |(s0, _)| (s0, along)));
+        }
+        along += hypot(b.0 - a.0, b.1 - a.1);
+    }
+    stretch
+}
+
 /// The four edges, in the Python's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Edge {
@@ -585,6 +619,36 @@ mod tests {
         let s = with_edges(strip, &map, false);
         assert!((s.left_soft[0] - 1.75).abs() < 1e-12);
         assert!((s.left_hard[0] - 5.75).abs() < 1e-12 && (s.right_hard[0] - 2.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_pass_stretch_is_where_the_line_is_left_of_its_lane_on_a_two_way_road() {
+        let map = from_yaml(TWO_WAY).unwrap();
+        // In the right lane (y -1.75), over to the left one from 6 m to 10 m, back from
+        // 20 m to 24 m: out from 7 m (along the line, a little more) to 23 m.
+        let line: Vec<Point> = (0..=30)
+            .map(|i| {
+                let x = f64::from(i);
+                let over = py_min(py_max(x - 6.0, 0.0), 4.0) - py_min(py_max(x - 20.0, 0.0), 4.0);
+                (x, -1.75 + 3.5 * over / 4.0)
+            })
+            .collect();
+        let ramp = hypot(1.0, 0.875);
+        let (s0, s1) = pass_stretch(&map, &line).unwrap();
+        assert!((s0 - (6.0 + ramp)).abs() < 1e-9, "{s0}");
+        assert!(
+            (s1 - (6.0 + 4.0 * ramp + 10.0 + 3.0 * ramp)).abs() < 1e-9,
+            "{s1}"
+        );
+        let kept: Vec<Point> = (0..=30).map(|i| (f64::from(i), -1.75)).collect();
+        assert!(pass_stretch(&map, &kept).is_none());
+        let one_way = TWO_WAY.replace("lanes: 2", "lanes: 1\n  oneway: true");
+        let map = from_yaml(&one_way).unwrap();
+        assert!(pass_stretch(&map, &line).is_none());
+        let map = from_yaml(TWO_WAY).unwrap();
+        let out = left_of_lane(&map, 10.0, 0.25, 0.0).unwrap();
+        assert!((out - 2.0).abs() < 1e-12, "{out}");
+        assert!(left_of_lane(&map, 10.0, 30.0, 0.0).is_none());
     }
 
     #[test]

@@ -36,7 +36,12 @@
 //!                                      RSS's worst case): the fastest speed at which
 //!                                      nobody could, or a stop short of them if even
 //!                                      the floor is too fast; the 10 m hold is then for
-//!                                      named vehicles only
+//!                                      named vehicles only; with oncoming_hold, while
+//!                                      the planner passes (its status's how: pass) and
+//!                                      the road ahead goes into a two-way road's other
+//!                                      lane, something coming the other way that would
+//!                                      meet the pass holds the car before it pulls out
+//!                                      (WAIT, reason oncoming lane)
 //!             goal_status_topics       action_msgs/GoalStatusArray: a goal running, or aborted
 //!             /tf, /tf_static          the sign's camera in odom
 //! Publishes   /drivers/nav/behaviour/state   diagnostic_msgs/DiagnosticStatus, state_rate_hz:
@@ -87,8 +92,8 @@ use behaviour_core::machine::{
     diagnostic, Behaviour, Decision, Lock, Settings, State, Stop, StopReason, World,
 };
 use behaviour_core::paths::{
-    active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, path_left, Car,
-    Crossing, Lane, MovingFor, Nearby, Point, Seen, Whose, MOVING, REACH,
+    active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, oncoming_near,
+    path_left, Car, Crossing, Lane, MovingFor, Nearby, Oncoming, Point, Seen, Whose, MOVING, REACH,
 };
 use behaviour_core::people::{self, Braking, Person, Reach, SafeSpeed, Seconds, Speed, Who};
 use behaviour_core::py_min;
@@ -111,6 +116,9 @@ use crate::params::Declarer;
 
 /// s a sign point counts for.
 const SIGN_FRESH: f64 = 5.0;
+/// m: the car this far left of its lane's centre is out in the other lane: the pass has
+/// begun.
+const PULLED_OUT: f64 = 1.0;
 /// A goal running: accepted, executing or cancelling.
 const RUNNING: [i8; 3] = [
     GoalStatus::STATUS_ACCEPTED,
@@ -131,6 +139,8 @@ struct Params {
     things_timeout: f64,
     /// With things: something moving near holds the car.
     moving_hold: bool,
+    /// With things: a pass waits for a gap in the oncoming lane.
+    oncoming_hold: bool,
     nearby: Nearby,
     road_length: f64,
     road_spacing: f64,
@@ -168,6 +178,8 @@ struct BehaviourNode {
     road_line: Vec<Point>,
     /// m to the nearest moving thing that holds the car (infinity: none).
     near_moving: f64,
+    /// m to the nearest oncoming thing a pass ahead would meet (infinity: none).
+    near_oncoming: f64,
     /// m `left` of the person stop (infinity: nobody could reach the path in time).
     person: f64,
     /// The things that have moved long enough to count.
@@ -292,6 +304,8 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // With things: something moving near holds the car (Ben, 16 Nov: "if we see a car
     // people or stuff moving around us we should likely just stop"). m, s, m/s.
     let moving_hold = d.flag("moving_hold", true)?;
+    // With things: a pass waits for a gap in the oncoming lane (Ben, 14 Dec).
+    let oncoming_hold = d.flag("oncoming_hold", true)?;
     let nearby = Nearby {
         radius: d.number("moving_radius", 10.0)?,
         within: d.number("moving_within", 3.0)?,
@@ -319,6 +333,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         things,
         things_timeout,
         moving_hold,
+        oncoming_hold,
         nearby,
         road_length,
         road_spacing,
@@ -471,6 +486,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         pose_yaw: 0.0,
         road_line: Vec::new(),
         near_moving: f64::INFINITY,
+        near_oncoming: f64::INFINITY,
         person: f64::INFINITY,
         moving_for: MovingFor::new(moving_settle, nearby.moving),
         ahead: f64::INFINITY,
@@ -810,6 +826,20 @@ impl BehaviourNode {
         } else {
             f64::INFINITY
         };
+        // A pass not yet begun waits for a gap in the oncoming lane; once the car is out
+        // there, it carries on (stopping in the other lane is worse), with the moving hold.
+        self.near_oncoming = match (&self.lanes, self.pose, self.p.oncoming_hold && self.passing) {
+            (Some(lanes), Some((x, y)), true) => {
+                let out = lanes::left_of_lane(lanes, x, y, self.pose_yaw).unwrap_or(0.0);
+                match lanes::pass_stretch(lanes, &self.road_line) {
+                    Some(stretch) if out < PULLED_OUT => {
+                        oncoming_near(&sure, car, &road, stretch, speed, Oncoming::default())
+                    }
+                    _ => f64::INFINITY,
+                }
+            }
+            _ => f64::INFINITY,
+        };
         self.things_time = self.now();
     }
 
@@ -830,6 +860,13 @@ impl BehaviourNode {
         self.p.things
             && now - self.things_time <= self.p.things_timeout
             && self.near_moving.is_finite()
+    }
+
+    /// Whether a pass ahead waits for the oncoming lane (fresh things only).
+    fn oncoming_holds(&self, now: f64) -> bool {
+        self.p.things
+            && now - self.things_time <= self.p.things_timeout
+            && self.near_oncoming.is_finite()
     }
 
     /// x (base_link) of what the car slows for: a moving thing, or the scan's; and a kerb
@@ -987,6 +1024,7 @@ impl BehaviourNode {
             goal_active: self.goal_active || self.point_plan.len() >= 2,
             goal_aborted: self.aborted,
             moving: self.moving_holds(now),
+            oncoming: self.oncoming_holds(now),
         };
         self.aborted = false;
         let d = self.machine.step(&world);

@@ -459,6 +459,116 @@ pub fn moving_near(
     nearest
 }
 
+/// How the oncoming lane is checked before a pass (`oncoming_near`). m/s, s, m.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Oncoming {
+    /// m/s: what comes towards the car at least this fast is oncoming.
+    pub moving: f64,
+    /// m/s: the car's speed through the pass is taken as at least this (it may be standing).
+    pub pass_speed: f64,
+    /// s: the gap kept after the car is back in its lane before the thing gets there.
+    pub margin: f64,
+    /// m: a thing up to this far left of the road's line (past it: the other lane and its
+    /// far side), or `right` right of it, its narrow side's half added, is in the way.
+    pub left: f64,
+    /// m: see `left`.
+    pub right: f64,
+    /// m: past the line's end, it runs on straight this far.
+    pub reach: f64,
+}
+
+impl Default for Oncoming {
+    fn default() -> Self {
+        Oncoming {
+            moving: 1.0,
+            pass_speed: 1.0,
+            margin: 2.0,
+            left: 5.0,
+            right: 1.0,
+            reach: 60.0,
+        }
+    }
+}
+
+/// The point `along` m on a line (at least two points) and its heading there: (x, y, unit
+/// x, unit y). Past either end, its end and that segment's heading.
+fn point_at(line: &[Point], along: f64) -> (f64, f64, f64, f64) {
+    let mut done = 0.0;
+    let mut found = (line[0].0, line[0].1, 1.0, 0.0);
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let length = hypot(b.0 - a.0, b.1 - a.1);
+        if length <= 0.0 {
+            continue;
+        }
+        let (hx, hy) = ((b.0 - a.0) / length, (b.1 - a.1) / length);
+        let t = py_min(py_max(along - done, 0.0), length);
+        found = (a.0 + hx * t, a.1 + hy * t, hx, hy);
+        if along <= done + length {
+            break;
+        }
+        done += length;
+    }
+    found
+}
+
+/// The metres to the nearest oncoming thing that a pass would meet, or infinity
+/// (`oncoming_near`).
+///
+/// `car`: (x, y, yaw) in odom, as the things are. `road`: the road ahead's line in
+/// base_link, from the car; `stretch`: (m along it) where it is in the oncoming lane
+/// (`lanes::pass_stretch`). A thing coming towards the car at least `moving` m/s, beside
+/// the line (`left`, `right`; past its end, `reach` m more of it straight on) and no nearer
+/// than where the pass starts, is met if it would reach
+/// the pass's end before the car is back in its lane there and `margin` s more: the car
+/// drives the pass at its speed, at least `pass_speed`.
+#[must_use]
+pub fn oncoming_near(
+    things: &[Seen],
+    car: Car,
+    road: &[Point],
+    stretch: (f64, f64),
+    speed: f64,
+    check: Oncoming,
+) -> f64 {
+    let (s0, s1) = stretch;
+    let [.., a, b] = road else {
+        return f64::INFINITY;
+    };
+    let last = hypot(b.0 - a.0, b.1 - a.1);
+    if last <= 0.0 {
+        return f64::INFINITY;
+    }
+    let (ux, uy) = ((b.0 - a.0) / last, (b.1 - a.1) / last);
+    let mut line = road.to_vec();
+    line.push((b.0 + ux * check.reach, b.1 + uy * check.reach));
+    let total = path_left(&line, line[0].0, line[0].1).0;
+    let (cx, cy, yaw) = car;
+    let (c, s) = (yaw.cos(), yaw.sin());
+    let clear = s1 / py_max(speed, check.pass_speed) + check.margin;
+    let mut nearest = f64::INFINITY;
+    for t in things {
+        let (dx, dy) = (t.x - cx, t.y - cy);
+        let (px, py) = (c * dx + s * dy, -s * dx + c * dy);
+        let vx = c * t.vx + s * t.vy;
+        if vx > -check.moving {
+            continue;
+        }
+        let along = total - path_left(&line, px, py).0;
+        // m left of the line (- right): across its heading at the thing's foot.
+        let (fx, fy, hx, hy) = point_at(&line, along);
+        let left = hx * (py - fy) - hy * (px - fx);
+        let size = py_min(t.length, t.width) / 2.0;
+        if left > check.left + size || left < -check.right - size || along < s0 || along >= total {
+            continue;
+        }
+        if py_max(0.0, along - s1) / -vx < clear {
+            nearest = py_min(nearest, along);
+        }
+    }
+    nearest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -646,5 +756,49 @@ mod tests {
         assert_eq!(near(thing(25.0, -16.0, 0.0, 3.0, 4.5, 1.8)), f64::INFINITY);
         let no_road = moving_near(&[cross], car, 2.0, &[], 0.6, Nearby::default());
         assert_eq!(no_road, f64::INFINITY);
+    }
+
+    #[test]
+    fn an_oncoming_car_holds_a_pass_it_would_meet_and_not_one_it_would_miss() {
+        let road: Vec<Point> = (0..=60).map(|i| (f64::from(i), 0.0)).collect();
+        let car = (0.0, 0.0, 0.0);
+        let at = |x: f64, vx: f64| Seen {
+            x,
+            y: 0.5,
+            vx,
+            vy: 0.0,
+            length: 4.0,
+            width: 1.8,
+        };
+        let check = Oncoming::default();
+        // The pass ends 20 m on: standing, 20 s at 1 m/s + 2 s. A car 50 m on at 5 m/s
+        // reaches its end in 6 s: met. At 200 m on it would take 36 s: missed.
+        let met = oncoming_near(&[at(50.0, -5.0)], car, &road, (8.0, 20.0), 0.0, check);
+        assert!((met - 50.0).abs() < 1e-9, "{met}");
+        let far = oncoming_near(&[at(200.0, -5.0)], car, &road, (8.0, 20.0), 0.0, check);
+        assert!(far.is_infinite());
+        // Going the car's way, standing, or behind where the pass starts: never met.
+        for t in [at(30.0, 5.0), at(30.0, 0.0), at(5.0, -5.0)] {
+            assert!(oncoming_near(&[t], car, &road, (8.0, 20.0), 0.0, check).is_infinite());
+        }
+        // Off to the side (another road): not in the lane.
+        let side = Seen {
+            y: 9.0,
+            ..at(30.0, -5.0)
+        };
+        assert!(oncoming_near(&[side], car, &road, (8.0, 20.0), 0.0, check).is_infinite());
+        // Faster through the pass, the gap is enough: 20 m at 4 m/s = 5 s + 2 s < 30 m / 4.
+        let gap = oncoming_near(&[at(50.0, -1.0)], car, &road, (8.0, 20.0), 4.0, check);
+        assert!(gap.is_infinite());
+        // Past the line's end (a goal near), it runs on straight: still met. To the right
+        // (the car's own side's verge): not the oncoming lane.
+        let short: Vec<Point> = (0..=30).map(|i| (f64::from(i), 0.0)).collect();
+        let met = oncoming_near(&[at(50.0, -5.0)], car, &short, (8.0, 20.0), 0.0, check);
+        assert!((met - 50.0).abs() < 1e-9, "{met}");
+        let right = Seen {
+            y: -3.0,
+            ..at(50.0, -5.0)
+        };
+        assert!(oncoming_near(&[right], car, &short, (8.0, 20.0), 0.0, check).is_infinite());
     }
 }

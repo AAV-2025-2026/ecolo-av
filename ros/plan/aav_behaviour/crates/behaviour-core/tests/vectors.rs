@@ -155,6 +155,7 @@ fn the_machine_gives_the_pythons_every_tick() {
                 goal_active: w["goal_active"].as_bool().expect("goal"),
                 goal_aborted: w["goal_aborted"].as_bool().expect("aborted"),
                 moving: w["moving"].as_bool().expect("moving"),
+                oncoming: false,
             };
             let d = b.step(&world);
             let at = || format!("{name}, tick {i}");
