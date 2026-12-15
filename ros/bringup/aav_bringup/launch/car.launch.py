@@ -96,6 +96,8 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [voxels_impl:=rust] (python: the same cubes from aav_voxels_py, the fallback)
       [lidar_group:=true] (false: lidar_scan, voxels, things and radar_clusters each its
       own program, as before 13 Dec; true: one program, aav_lidar_group)
+      [nav_group:=true]   (costmap, planner, navigator, smoother and follower in one
+      program, aav_nav_group, the default since 15 Dec; false: each its own)
       [ego_impl:=rust] [behaviour_impl:=rust] [watchdog_impl:=rust]
       [localization_health_impl:=rust] [lidar_impl:=rust] [things_impl:=rust]
       [io_mux_impl:=rust] [legacy_impl:=rust] [rc_impl:=rust] [lane_finder_impl:=rust]
@@ -1182,6 +1184,7 @@ def launch_setup(context):
                                voxels=bool(flag('voxels') and on('lidar')),
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
                                lidar_group=str(lidar_group).lower(),
+                               nav_group=str(flag('nav_group')).lower(),
                                radar_clusters=str(radar_in_nav).lower(),
                                radar_eps='0.8', radar_minimum_points='15',
                                lidar_impl=impls['lidar_impl'],
@@ -1393,6 +1396,11 @@ def generate_launch_description():
                               description='true: lidar_scan, voxels, things and '
                                           'radar_clusters in one program (aav_lidar_group); '
                                           'false: each its own, as before'),
+        DeclareLaunchArgument('nav_group', default_value='true',
+                              description='true (the default since 15 Dec): costmap, '
+                                          'planner, navigator, smoother and follower in one '
+                                          'program (aav_nav_group, TODO 23); false: each '
+                                          'its own'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
                               description='python or rust: which voxels node cuts the '
                                           'cubes (aav_voxels_py, or aav_voxels)'),

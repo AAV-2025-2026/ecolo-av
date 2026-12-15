@@ -137,6 +137,40 @@ zone keeps the scan. Run: `pixi run course s-course --launch voxel_map:=true`.
   28,800-point turn on a MacBook (the design's budget: 2 ms), down from 10.8 ms (a fast
   hash; one miss per voxel per cloud, as OctoMap).
 
+## The navigation group: one program (15 Dec, the default)
+
+`nav_group:=true` (TODO 23, [the design](designs/2026-12-14_navigation-group.md)):
+`costmap`, `planner`, `navigator`, `velocity_smoother` and the follower in one program,
+`aav_nav_group`. **The default in the sim and on the car since 15 Dec**; `nav_group:=false`
+starts the five programs, as before.
+
+**The same answers** (`aav_nav_group`'s `test/test_same_answers.py`): `navigation.launch.py`
+alone and as the group, on the same clock, map, car and goal. Every parameter of the five
+nodes, both costmaps, the plan and 119 follower and 118 smoother commands match.
+
+| What ran | `pixi run course s-course --follower mpc --launch nav_group:=...`, no cameras |
+|---|---|
+| Where | Ben's MacBook, each run started at load under 6 (peaks 5.3 to 9.0) |
+| Order | false, true, false, true, false, true |
+| CPU, memory | the navigation processes, a look every 5 s from start to stop |
+
+| Run | Gates | Closest cone | Time | Processes (navigation, all) | CPU (% of a core) | Memory |
+|---|---|---|---|---|---|---|
+| five programs, 1 | **5 of 5** | 2.62 m | 115 s | 5, 47 | 13.0 | 205 MB |
+| five programs, 2 | **5 of 5** | 3.03 m | 113 s | 5, 47 | 10.2 | 207 MB |
+| five programs, 3 | **5 of 5** | 3.65 m | 113 s | 5, 47 | 9.8 | 204 MB |
+| the group, 1 | **5 of 5** | 3.49 m | 113 s | 1, 43 | 11.3 | 85 MB |
+| the group, 2 | **5 of 5** | 3.21 m | 113 s | 1, 43 | 10.5 | 83 MB |
+| the group, 3 | **5 of 5** | 3.65 m | 113 s | 1, 43 | 11.0 | 85 MB |
+
+* **Verdict: the group wins.** The same drives (every gate, the same times, no nearer the
+  cones), the same CPU (11.0 % against 10.9 % of a core on average), **four fewer
+  processes** and **120 MB less memory** (205 to 84 MB, -59 %).
+* Ben, 14 Dec: fewer processes. So `sim.launch.py` and `car.launch.py` default to
+  `nav_group:=true` (`navigation.launch.py` alone, and the bench and CARLA, keep `false`).
+* Left: the car (the Orin) is still to run it; the design's step 5 (the grids in memory)
+  only if the numbers ask for it.
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.

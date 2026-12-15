@@ -34,6 +34,9 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  # The same answers: navigation.launch.py alone and as the group (the design's step 2).
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(same_answers test/test_same_answers.py TIMEOUT 300)
 endif()
 
 ament_package()

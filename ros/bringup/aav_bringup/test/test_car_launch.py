@@ -180,6 +180,14 @@ def test_the_radar_clusters_are_the_rust_node(monkeypatch):
     assert sent['navigation.launch.py']['radar_clusters'] == 'false'
 
 
+def test_the_navigation_group_is_a_switch():
+    # TODO 23: on by default since 15 Dec; nav_group:=false reaches navigation.
+    assert included(started(CAR, machine='all'))['navigation.launch.py'][
+        'nav_group'] == 'true'
+    assert included(started(CAR, machine='all', nav_group='false'))[
+        'navigation.launch.py']['nav_group'] == 'false'
+
+
 def test_the_map_and_the_start_pose_reach_their_launch_files():
     sent = included(started(CAR, machine='all', map='/maps/site.yaml', start_x='1.5',
                             start_y='-2.0', start_yaw='0.3'))
