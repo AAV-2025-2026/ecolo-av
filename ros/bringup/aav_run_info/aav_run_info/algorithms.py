@@ -39,6 +39,8 @@ class Choices:
     voxels: bool = False
     amcl: bool = False
     ndt: str = 'off'
+    # The peer-to-peer world's virtual people and cones (virtual_things:=true).
+    virtual_things: bool = False
 
     def __post_init__(self):
         checks = (('planner', self.planner, PLANNERS),
@@ -70,6 +72,8 @@ def rows(c):
     globl = ('wheels, IMU, GPS, GPS heading'
              + (', NDT pose (trial)' if c.ndt == 'fused' else ''))
     trial = {'off': 'off', 'scored': 'on, scored only (drives nothing)'}
+    virtual = ([('virtual things', "on: other peers' people and cones (they only add "
+                                   'caution)')] if c.virtual_things else [])
     return [
         ('run', c.profile),
         ('planner', planner),
@@ -79,7 +83,7 @@ def rows(c):
         ('global EKF', globl),
         ('NDT', trial.get(c.ndt, 'on, into the global EKF')),
         ('AMCL', 'on, scored only (drives nothing)' if c.amcl else 'off'),
-    ]
+    ] + virtual
 
 
 def summary(c):
@@ -91,4 +95,5 @@ def summary(c):
     parts += ['voxels'] if c.voxels else []
     parts += [f'NDT {c.ndt}'] if c.ndt != 'off' else []
     parts += ['AMCL scored'] if c.amcl else []
+    parts += ['VIRTUAL things'] if c.virtual_things else []
     return ', '.join(parts)

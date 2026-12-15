@@ -18,6 +18,10 @@ path = "src/bin/sim_bodies.rs"
 name = "crowd"
 path = "src/bin/crowd.rs"
 
+[[bin]]
+name = "virtual_things"
+path = "src/bin/virtual_things.rs"
+
 [dependencies]
 anyhow = "1"
 # SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.

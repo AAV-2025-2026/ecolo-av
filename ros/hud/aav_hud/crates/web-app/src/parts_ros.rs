@@ -24,6 +24,7 @@ use ros_env::{
         srv::{SwapPart, SwapPart_Request, SwapPart_Response},
     },
     diagnostic_msgs::msg::DiagnosticStatus,
+    std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response},
 };
 
 use crate::{
@@ -134,16 +135,30 @@ pub fn start(
         node.create_subscription(latched("/system/algorithms"), move |m: DiagnosticStatus| {
             news(&n).algorithms = algorithm_rows(&m);
         })?;
+    let n = Arc::clone(&shared);
+    let virtual_line = node.create_subscription(
+        latched("/system/virtual_things"),
+        move |m: DiagnosticStatus| news(&n).virtual_line = Some(m.message),
+    )?;
     let client = if parts {
         Some(node.create_client::<SwapPart>("/system/swap_part")?)
     } else {
         None
     };
+    let switch = if parts {
+        Some(node.create_client::<SetBool>("/world/virtual/switch")?)
+    } else {
+        None
+    };
     Ok(thread::Builder::new().name("parts".into()).spawn(move || {
-        let _keep = (car, slots, algorithms);
+        let _keep = (car, slots, algorithms, virtual_line);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
             for (slot, part) in swaps.try_iter() {
+                if slot == crate::parts::VIRTUAL_SLOT {
+                    ask_switch(switch.as_ref(), &part, &shared);
+                    continue;
+                }
                 let Some(client) = &client else { continue };
                 let answer = |accepted: bool, why: String| {
                     news(&shared).answer = Some((slot.clone(), part.clone(), accepted, why));
@@ -171,4 +186,24 @@ pub fn start(
             }
         }
     })?)
+}
+
+/// The Lot's "Virtual people" button: `/world/virtual/switch`, its answer into the news.
+fn ask_switch(switch: Option<&Client<SetBool>>, part: &str, shared: &News) {
+    let (Some(switch), Some(on)) = (switch, crate::parts::virtual_switch(part)) else {
+        return;
+    };
+    if !switch.service_is_ready().unwrap_or(false) {
+        news(shared).virtual_answer =
+            Some("no virtual things on this car (virtual_things:=true)".into());
+        return;
+    }
+    let n = Arc::clone(shared);
+    let sent = switch.call_then(&SetBool_Request { data: on }, move |r: SetBool_Response| {
+        let word = if r.success { "done" } else { "refused" };
+        news(&n).virtual_answer = Some(format!("{word}: {}", r.message));
+    });
+    if let Err(e) = sent {
+        news(shared).virtual_answer = Some(format!("the call failed: {e}"));
+    }
 }

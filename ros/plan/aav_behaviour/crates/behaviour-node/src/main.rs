@@ -24,6 +24,11 @@
 //!                                      true: the kerbs; one on the road ahead's line is an
 //!                                      obstacle stop, so the car slows for it before the
 //!                                      stop zone acts (kerb_ahead, TODO 219)
+//!             /world/virtual/things    aav_interfaces/Things (odom), with virtual_things
+//!                                      true: the virtual things (the peer-to-peer world),
+//!                                      a tracker of their own; only their stop and hold
+//!                                      join; silent over virtual_things_timeout s holds
+//!                                      the car (WAIT, virtual silent)
 //!             /world/things            aav_interfaces/Things (odom), with things true: an
 //!                                      obstacle stop only for a thing that moves; with
 //!                                      moving_hold, a moving thing within moving_radius m
@@ -101,6 +106,7 @@ use behaviour_core::road::{build, capped, BuildOptions, Strip};
 use behaviour_core::stop_lines::{StopLineSettings, StopLines};
 use behaviour_core::tf::Buffer;
 use behaviour_core::trajectory::{self, Direction, Limits, Start, Trajectory as Profile};
+use behaviour_core::virtual_things::{join, Around, JoinSettings, VirtualTracker};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{RoadAhead, StopPoint, Things, Trajectory};
 use ros_env::action_msgs::msg::{GoalStatus, GoalStatusArray};
@@ -150,6 +156,9 @@ struct Params {
     people: Option<Reach>,
     /// m: the person stop this far short of where their circle meets the path.
     person_gap: f64,
+    /// Virtual things (the peer-to-peer world): s before their silence holds the car, or
+    /// `None` (off).
+    virtual_timeout: Option<f64>,
 }
 
 struct BehaviourNode {
@@ -184,6 +193,8 @@ struct BehaviourNode {
     person: f64,
     /// The things that have moved long enough to count.
     moving_for: MovingFor,
+    /// The virtual things' own tracker (never the real one's; `virtual_things`).
+    virtual_tracker: VirtualTracker,
     /// The nearest scan point in the lane, x in base_link (m).
     ahead: f64,
     /// The nearest kerb on the road ahead, m along it, and when (TODO 219).
@@ -322,6 +333,10 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // 0: the softer of vehicle.yaml's max_brake and ego's max_deceleration.
     let people_braking = d.number("people_braking", 0.0)?;
     let person_gap = d.number("person_gap", 0.5)?;
+    // /world/virtual/things (virtual_things:=true; the peer-to-peer world): a second,
+    // separate tracker; only its stops and holds join, and its silence holds the car.
+    let virtual_on = d.flag("virtual_things", false)?;
+    let virtual_timeout = d.number("virtual_things_timeout", 1.0)?;
     let p = Params {
         base_speed,
         stop_distance,
@@ -338,6 +353,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         road_length,
         road_spacing,
         kerbs_timeout,
+        virtual_timeout: virtual_on.then_some(virtual_timeout),
         people: None,
         person_gap,
     };
@@ -489,6 +505,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         near_oncoming: f64::INFINITY,
         person: f64::INFINITY,
         moving_for: MovingFor::new(moving_settle, nearby.moving),
+        virtual_tracker: VirtualTracker::new(moving_settle),
         ahead: f64::INFINITY,
         kerb: f64::INFINITY,
         kerb_time: f64::NEG_INFINITY,
@@ -585,6 +602,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         keep.push(Box::new(worker.create_subscription(
             "/world/things".keep_last(10),
             |s: &mut BehaviourNode, m: Things| s.on_things(&m),
+        )?));
+    }
+    if virtual_on {
+        keep.push(Box::new(worker.create_subscription(
+            "/world/virtual/things".keep_last(10),
+            |s: &mut BehaviourNode, m: Things| s.on_virtual_things(&m),
         )?));
     }
     if kerbs {
@@ -843,6 +866,62 @@ impl BehaviourNode {
         self.things_time = self.now();
     }
 
+    /// The virtual things (`/world/virtual/things`): their own tracker only.
+    fn on_virtual_things(&mut self, msg: &Things) {
+        let Some(car) = self.odom_pose else {
+            return;
+        };
+        let tracked: Vec<(u32, bool, Seen)> = msg
+            .things
+            .iter()
+            .map(|t| {
+                (
+                    t.id,
+                    t.coasting,
+                    Seen {
+                        x: f64::from(t.x),
+                        y: f64::from(t.y),
+                        vx: f64::from(t.vx),
+                        vy: f64::from(t.vy),
+                        length: f64::from(t.length),
+                        width: f64::from(t.width),
+                    },
+                )
+            })
+            .collect();
+        let now = self.now();
+        let road = self.road_here();
+        let at = Around {
+            car,
+            speed: self.speed.unwrap_or(0.0),
+            lane: Lane {
+                front: self.p.front,
+                half_width: self.p.half_width,
+                reach: REACH,
+            },
+            road: &road,
+            nearby: self.p.nearby,
+        };
+        self.virtual_tracker.update(now, &tracked, at);
+    }
+
+    /// The virtual things' answer joined into an empty world at `now` (`join`: only adds),
+    /// or `None` when they are off.
+    fn virtual_joined(&self, now: f64) -> Option<World> {
+        let timeout = self.p.virtual_timeout?;
+        let mut w = World::at(now);
+        join(
+            &mut w,
+            &self.virtual_tracker.answer(),
+            JoinSettings {
+                front: self.p.front,
+                stop_gap: self.p.stop_gap,
+                timeout,
+            },
+        );
+        Some(w)
+    }
+
     /// The last road ahead's line in base_link (by the global pose), or none.
     fn road_here(&self) -> Vec<Point> {
         let Some((gx, gy)) = self.pose else {
@@ -990,6 +1069,10 @@ impl BehaviourNode {
                 }
             }
         }
+        // The virtual things' obstacle, one more stop: it only adds.
+        if let Some(w) = self.virtual_joined(now) {
+            found.extend(w.stops);
+        }
         found
     }
 
@@ -1025,7 +1108,14 @@ impl BehaviourNode {
             goal_aborted: self.aborted,
             moving: self.moving_holds(now),
             oncoming: self.oncoming_holds(now),
+            virtual_silent: false,
         };
+        // The virtual things' hold OR'd in, their silence a hold of its own.
+        let mut world = world;
+        if let Some(w) = self.virtual_joined(now) {
+            world.moving |= w.moving;
+            world.virtual_silent = w.virtual_silent;
+        }
         self.aborted = false;
         let d = self.machine.step(&world);
         let changed = self

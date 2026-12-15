@@ -123,6 +123,7 @@ details.why code{white-space:pre-wrap}
 <body>
 <div id="gone">NO NEWS FROM aav_web: the page shows the last it heard</div>
 <header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><label class="pick" title="The car every tab follows"><i id="pick-colour"></i><select id="pick" aria-label="Car"><option>this page's car</option></select></label><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<div id="virtual-bar" hidden style="background:#7b2cbf;color:#fff;font-weight:700;text-align:center;padding:6px;letter-spacing:.05em"></div>
 <div id="watching"></div>
 <div class="layout">
 <nav class="side">
@@ -426,6 +427,10 @@ details.why code{white-space:pre-wrap}
   <div class="card step"><h2><span class="n">1</span>Pick the lot and the test</h2>
     <div class="row"><label>Lot <select id="pl-lotpick"></select></label> <label>Test <select id="pl-course"></select></label></div>
     <p id="pl-course-say" class="say"></p>
+    <div class="row">Virtual people <button id="pl-virtual-on">ON</button> <button id="pl-virtual-off">OFF</button>
+      <span id="pl-virtual-say" class="say"></span></div>
+    <p class="note">The course's people walk on the world domain (<code>pixi run crowd</code>); ON lets this car see them
+    as obstacles (only more caution, never less). ON only while the car stands; OFF any time. A virtual car with parts:=true and virtual_things:=true.</p>
     <canvas id="pl-lotmap" style="width:100%;height:340px"></canvas>
     <p class="note">The lot (grey), the course's area (dashed), cones (orange), gates (blue, numbered), the start (black) and the
     people's walks (purple). Lots: OpenStreetMap; painted bays not measured yet.</p></div>
@@ -577,6 +582,15 @@ function header(s) {
   const r = s.ros;
   aav.st("h-ros", !r.read ? "ROS: READING" : `ROS ${r.needed_live}/${r.needed}` + (r.problems ? ` · ${r.problems} PROBLEMS` : " OK"),
          !r.read ? "wait" : r.problems ? "stop" : "ok");
+  // The purple VIRTUAL bar, on every tab, while virtual things may add caution (amber: link lost).
+  const v = (s.parts && s.parts.virtual_things) || "";
+  const on = v.startsWith("VIRTUAL:") && v.trim() !== "VIRTUAL: off";
+  const bar = $("virtual-bar");
+  bar.hidden = !on;
+  bar.textContent = v;
+  bar.style.background = v.includes("link lost") ? "#e69500" : "#7b2cbf";
+  const vs = $("pl-virtual-say");
+  if (vs) vs.textContent = (on ? v : "Virtual people are off.") + (s.parts && s.parts.virtual_answer ? " · " + s.parts.virtual_answer : "");
 }
 
 function car(s) {
@@ -806,6 +820,8 @@ function driveTab(s) {
 }
 
 // The Parts tab: /system/parts, and with --parts on a virtual car a swap per allowed part.
+$("pl-virtual-on").onclick = () => swap("virtual", "on");
+$("pl-virtual-off").onclick = () => swap("virtual", "off");
 const swap = (slot, part) =>
   fetch("/api/parts?slot=" + encodeURIComponent(slot) + "&part=" + encodeURIComponent(part) + ownQuery(), {method: "POST"})
     .catch(() => null);

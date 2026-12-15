@@ -212,12 +212,13 @@ def voxels_car(cfg):
 def tuned_copy(source, v, reversing, max_speed, radar, lidar, ghost=False,
                controller=vehicle.DEFAULT_CONTROLLER, plan_around=True, camera=False,
                planner='hybrid', lattice_file=None, voxels=False, lidar_memory=0.0,
-               global_window=0.0, plan_smoothing='nav2', kerbs=False):
+               global_window=0.0, plan_smoothing='nav2', kerbs=False, virtual_things=False):
     """Return a temporary copy of nav2.yaml, tuned by vehicle.nav2_tuned (no ROS there)."""
     with open(source) as f:
         cfg = vehicle.nav2_tuned(yaml.safe_load(f), v, reversing, max_speed, radar, lidar,
                                  ghost, controller, plan_around, camera, planner,
-                                 lattice_file, voxels, kerbs=kerbs)
+                                 lattice_file, voxels, kerbs=kerbs,
+                                 virtual_things=virtual_things)
     vehicle.with_lidar_memory(cfg, lidar_memory)
     vehicle.with_global_window(cfg, global_window)
     vehicle.with_plan_smoothing(cfg, plan_smoothing)
@@ -327,7 +328,7 @@ FOLLOWER_ARGUMENTS = ('tracker', 'reversing', 'max_speed', 'speed_loop', 'map_co
                       'mppi_steer_gamma', 'mppi_batch', 'mppi_sampling',
                       'mpc_corridor', 'car_command', 'reference', 'trajectory',
                       'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'ghost',
-                      'use_sim_time')
+                      'virtual_things', 'use_sim_time')
 
 
 def nodes(context):
@@ -336,12 +337,17 @@ def nodes(context):
     radar = flag(context, 'radar')
     lidar = flag(context, 'lidar')
     ghost = flag(context, 'ghost')
+    # The peer-to-peer world's virtual things (aav_peer virtual_things, started beside the
+    # world link): their own stop zone source and costmap layer, a second tracker in the
+    # behaviour, more circles for the MPC. Off: everything exactly as before.
+    virtual_things = flag(context, 'virtual_things')
     # Empty: wherever a sensor (or the ghost) can feed it.
     zone = LaunchConfiguration('stop_zone').perform(context).strip().lower()
     camera = flag(context, 'camera_obstacles')
     # Only where a detector feeds them: a silent source stops the car.
     guard = camera and flag(context, 'camera_guard')
-    stop_zone = (radar or lidar or ghost or guard) if zone == '' else zone == 'true'
+    stop_zone = ((radar or lidar or ghost or guard or virtual_things) if zone == ''
+                 else zone == 'true')
     reversing = flag(context, 'reversing')
     tracker = vehicle.check_tracker(LaunchConfiguration('tracker').perform(context), reversing)
     # The spine's speed loop profile the car runs: every model of the car here assumes it.
@@ -397,7 +403,8 @@ def nodes(context):
                         flag(context, 'plan_around'), guard, planner, lattice_file, voxels,
                         float(LaunchConfiguration('lidar_memory').perform(context)),
                         float(LaunchConfiguration('global_window').perform(context)),
-                        LaunchConfiguration('plan_smoothing').perform(context), kerbs=kerbs)
+                        LaunchConfiguration('plan_smoothing').perform(context), kerbs=kerbs,
+                        virtual_things=virtual_things)
     nav2_file = rewritten_copy(source, rewrites)
     params = ParameterFile(nav2_file, allow_substs=True)
     with open(source) as f:
@@ -465,6 +472,9 @@ def nodes(context):
                          'kerbs': kerbs,
                          # The trajectory (1 Dec, a challenger): /world/trajectory too.
                          'trajectory': flag(context, 'trajectory'),
+                         # The virtual things (the peer-to-peer world): a second tracker,
+                         # only its stops and holds joined; silence holds the car.
+                         'virtual_things': virtual_things,
                          # Every navigator action: a goal running on any of them.
                          'goal_status_topics': [
                              vehicle.navigator_action(a) + '/_action/status'
@@ -714,6 +724,11 @@ def generate_launch_description():
                               description='true (with camera_obstacles): the stop zone '
                                           'stops for the camera obstacles too, and when '
                                           'they go silent'),
+        DeclareLaunchArgument('virtual_things', default_value='false',
+                              description="true: the peer-to-peer world's virtual things "
+                                          '(aav_peer): their own stop zone source and costmap '
+                                          'layer, a second tracker in the behaviour, more '
+                                          'circles for the MPC. They only add caution'),
         DeclareLaunchArgument('ghost', default_value='false',
                               description='true: a pretend person (aav_ghost), its own '
                                           'costmap layer and stop zone source; '

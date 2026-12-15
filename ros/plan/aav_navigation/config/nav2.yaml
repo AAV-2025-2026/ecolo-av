@@ -199,8 +199,11 @@ local_costmap:
       #   kerb_layer      kerbs:=true (with lidar:=true): the kerbs the voxels node's step
       #                   finder sees (TODO 119). Without it the launch file takes the
       #                   layer out of this list
+      #   virtual_layer   virtual_things:=true: the peer-to-peer world's virtual people and
+      #                   cones (aav_peer virtual_things). Without it the launch file takes
+      #                   the layer out of this list
       plugins: ["static_layer", "obstacle_layer", "camera_layer", "lidar_layer",
-                "ghost_layer", "kerb_layer", "inflation_layer"]
+                "ghost_layer", "kerb_layer", "virtual_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: true
@@ -328,6 +331,27 @@ local_costmap:
           max_obstacle_height: 0.5
           obstacle_min_range: 0.0
           obstacle_max_range: 12.0    # m: as the lidar's
+      # The virtual things (aav_peer virtual_things; the peer-to-peer world): people and cones
+      # from other peers, as the scan a perfect lidar at base_link would see of them. Its
+      # own layer, as the ghost's, so it only adds: its clearing wipes only old virtual
+      # marks, never a real sensor's.
+      virtual_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        min_obstacle_height: -0.5
+        max_obstacle_height: 0.5
+        observation_sources: virtual
+        virtual:
+          topic: /safety/virtual/scan
+          data_type: "LaserScan"
+          marking: true
+          clearing: true
+          inf_is_valid: true          # inf = nothing virtual that way
+          min_obstacle_height: -0.5
+          max_obstacle_height: 0.5
+          obstacle_min_range: 0.0
+          obstacle_max_range: 12.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 15.0
           raytrace_min_range: 0.0
           raytrace_max_range: 15.0
           observation_persistence: 0.0  # s: the newest scan only
@@ -605,4 +629,11 @@ collision_monitor:
     ghost:
       type: "scan"
       topic: /safety/ghost/scan
+      enabled: true
+    # The virtual things (virtual_things:=true; aav_peer): people and cones from other
+    # peers. Its own source: it adds points, never hides a real sensor's; silent for
+    # source_timeout (virtual_things stops sending on a stale pose) stops the car.
+    virtual:
+      type: "scan"
+      topic: /safety/virtual/scan
       enabled: true

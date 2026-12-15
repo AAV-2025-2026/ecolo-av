@@ -6,7 +6,7 @@ Navigation's path follower alone: the follower slot of a car file.
       [mppi_steer_gamma:=] [mppi_batch:=] [mppi_sampling:=]
       [mpc_corridor:=false] [car_command:=false] [reference:=trajectory]
       [trajectory:=true] [behaviour:=false] [lane_map:=] [lane_route:=] [lane_costs:=]
-      [ghost:=false] [use_sim_time:=false]
+      [ghost:=false] [virtual_things:=false] [use_sim_time:=false]
 
 The digital twin, step 2 (docs/designs/2026-12-03_digital-twin.md, section 4).
 navigation.launch.py includes this file with its own arguments, so the follower starts
@@ -35,6 +35,9 @@ import yaml
 
 # The ghost's marker (aav_ghost), which mpc's barriers read with ghost:=true.
 GHOST_MARKER = '/safety/ghost/marker'
+# The virtual things (aav_peer virtual_things), which mpc's barriers read with
+# virtual_things:=true.
+VIRTUAL_THINGS = '/world/virtual/things'
 # As navigation.launch.py's other nodes: restarted 1 s after it dies.
 RESPAWN_DELAY = 1.0
 
@@ -51,6 +54,7 @@ def follower(context):
     """Return the follower node tracker:= names, with navigation's settings."""
     use_sim_time = flag(context, 'use_sim_time')
     ghost = flag(context, 'ghost')
+    virtual_things = flag(context, 'virtual_things')
     reversing = flag(context, 'reversing')
     behaviour = flag(context, 'behaviour')
     tracker = vehicle.check_tracker(text(context, 'tracker'), reversing)
@@ -109,6 +113,9 @@ def follower(context):
         # never subscribes a pretend person's topic.
         if ghost:
             extra['barriers.topic'] = GHOST_MARKER
+        # The virtual things (the peer-to-peer world): their own few circles, only then.
+        if virtual_things:
+            extra['barriers.virtual_things_topic'] = VIRTUAL_THINGS
         # The corridor (Ben, 26 Nov; a challenger, off by default): the room each side to
         # the lane's two lines, from the lane map the planner or the costmap reads.
         if vehicle.check_mpc_corridor(text(context, 'mpc_corridor')):
@@ -147,7 +154,7 @@ ARGUMENTS = {
     'mpc_corridor': 'false', 'car_command': 'false',
     'reference': vehicle.DEFAULT_REFERENCE, 'trajectory': vehicle.DEFAULT_TRAJECTORY,
     'behaviour': 'false', 'lane_map': '', 'lane_route': '', 'lane_costs': '',
-    'ghost': 'false', 'use_sim_time': 'false'}
+    'ghost': 'false', 'virtual_things': 'false', 'use_sim_time': 'false'}
 
 
 def generate_launch_description():
