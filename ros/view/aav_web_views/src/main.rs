@@ -28,7 +28,7 @@
 //! | Reads | From |
 //! |---|---|
 //! | the pose, the plan, the things, the car's parts | `GET /ws/car/<id>` for the page's `?car=<id>` (a WebSocket, `ws_feed`); the parent page's `postMessage` switches the car |
-//! | attached (the ATTACH panel, or `#attach`): the voxels, the lidar (points, coloured by height), the cameras ticked (`#cameras=front_left,front_right`; pictures in the world view's corner), the info pages' rows (counted; step 5 draws them) | the same socket, after `attach` (the screens in the browser, step 4) |
+//! | attached (the ATTACH panel, or `#attach`): the voxels, the voxel map (CUBES; the panel's SHOW VOXEL MAP), the lidar (points, coloured by height), the cameras ticked (`#cameras=front_left,front_right`; pictures in the world view's corner), the info pages' rows (counted; step 5 draws them) | the same socket, after `attach` (the screens in the browser, step 4) |
 //! | the chunks' grid and map, the lanes, the campus world (`campus.sdf`, its meshes and pictures) | `GET /views/assets/...` (`assets`) |
 //!
 //! It sends only `attach`, `detach` and `cameras` (what `aav_web` subscribes to): the views
@@ -484,6 +484,7 @@ fn attach_panel(
     mut model: ResMut<Model>,
     mut was_attached: Local<bool>,
     alone: Res<ThisPanel>,
+    mut show_map: ResMut<cubes::ShowVoxelMap>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let mut wanted = switch.0.borrow_mut();
@@ -519,11 +520,16 @@ fn attach_panel(
                     }
                 }
             }
+            ui.checkbox(&mut show_map.0, "SHOW VOXEL MAP")
+                .on_hover_text(
+                    "the voxel map's cubes: 0.25 m blue, 0.5 m green, 1 m orange, 2 m purple",
+                );
             let a = &model.0.attached;
             if wanted.attach {
                 ui.label(format!(
-                    "lidar {} points · {} pages' rows",
+                    "lidar {} points · voxel map {} cubes · {} pages' rows",
                     a.lidar.len(),
+                    model.0.voxel_map.len(),
                     a.update_count()
                 ));
             }
@@ -1307,10 +1313,11 @@ fn status(
     set_page(
         "aavAttach",
         &format!(
-            "{{\"lidar_frames\":{},\"lidar_points\":{},\"voxels\":{},\"cameras\":{{{}}},\"updates\":{},\"update_kinds\":{},\"parts\":{}}}",
+            "{{\"lidar_frames\":{},\"lidar_points\":{},\"voxels\":{},\"voxel_map\":{},\"cameras\":{{{}}},\"updates\":{},\"update_kinds\":{},\"parts\":{}}}",
             a.lidar_frames,
             a.lidar.len(),
             m.voxels.len(),
+            m.voxel_map.len(),
             cams.join(","),
             a.update_count(),
             a.updates.len(),

@@ -966,6 +966,9 @@ pub struct Monitor {
     /// The newest cloud of the lidar's cubes from above, in base_link (x, y): one per
     /// [`CUBE_CELL`] cell, within [`CUBES_WITHIN`] (the Campus page's live view).
     pub cubes: Vec<[f64; 2]>,
+    /// The voxel map's newest level-of-detail squares from above (`/perception/voxel_map/lod`,
+    /// base_link): see [`voxel_map_from_above`].
+    pub voxel_map: Vec<[f32; 5]>,
 }
 
 /// m: the cubes' cell on the Monitor.
@@ -996,6 +999,50 @@ pub fn cubes_from_above(points: &[[f64; 3]]) -> Vec<[f64; 2]> {
                 (f64::from(y) + 0.5) * CUBE_CELL,
             ]
         })
+        .collect()
+}
+
+/// At most this many voxel-map squares go to the page, nearest first.
+pub const VOXEL_MAP_MOST: usize = 4000;
+
+/// The voxel map from above, for the Monitor: one square per occupied column, as
+/// `[x, y, size, level, z]` (base_link; x and y its centre, size its edge in m, level its
+/// level of detail, z the column's highest voxel centre), the nearest
+/// [`VOXEL_MAP_MOST`] first, x y z rounded to the cm so the page's JSON stays small.
+/// `voxels` are `/perception/voxel_map/lod`'s rows: x, y, z, size, level.
+#[must_use]
+pub fn voxel_map_from_above(voxels: &[[f64; 5]]) -> Vec<[f32; 5]> {
+    let mut columns: std::collections::HashMap<(i64, i64, i64), [f64; 5]> =
+        std::collections::HashMap::new();
+    for v in voxels {
+        let [x, y, z, size, level] = *v;
+        if !(v.iter().all(|n| n.is_finite()) && size > 0.0) {
+            continue;
+        }
+        // A voxel's centre is a half size off its grid: the column is the cell it sits in.
+        #[allow(clippy::cast_possible_truncation)]
+        let key = (
+            (x / size).floor() as i64,
+            (y / size).floor() as i64,
+            (size * 1000.0).round() as i64,
+        );
+        let top = columns.entry(key).or_insert([x, y, size, level, z]);
+        if z > top[4] {
+            *top = [x, y, size, level, z];
+        }
+    }
+    let mut squares: Vec<[f64; 5]> = columns.into_values().collect();
+    squares.sort_by(|a, b| {
+        a[0].hypot(a[1])
+            .total_cmp(&b[0].hypot(b[1]))
+            .then(a[0].total_cmp(&b[0]))
+            .then(a[1].total_cmp(&b[1]))
+    });
+    let cm = |v: f64| ((v * 100.0).round() / 100.0) as f32;
+    squares
+        .into_iter()
+        .take(VOXEL_MAP_MOST)
+        .map(|[x, y, size, level, z]| [cm(x), cm(y), size as f32, level as f32, cm(z)])
         .collect()
 }
 
@@ -1047,6 +1094,8 @@ pub struct MonitorView {
     pub doing: String,
     /// The lidar's cubes from above, base_link.
     pub cubes: Vec<[f64; 2]>,
+    /// The voxel map from above, base_link: `[x, y, size, level, z]` each.
+    pub voxel_map: Vec<[f32; 5]>,
 }
 
 /// m: a thing nearer than this ahead and within the lane's half width is "ahead".
@@ -1129,6 +1178,7 @@ impl Monitor {
             pills,
             doing,
             cubes: self.cubes.clone(),
+            voxel_map: self.voxel_map.clone(),
         }
     }
 }
@@ -1544,6 +1594,40 @@ mod tests {
     }
 
     #[test]
+    fn the_voxel_map_from_above_keeps_each_columns_top_nearest_first() {
+        let got = voxel_map_from_above(&[
+            // One 0.25 m column, two voxels high: the top one is kept.
+            [1.125, 0.125, 0.125, 0.25, 1.0],
+            [1.125, 0.125, 0.875, 0.25, 1.0],
+            // A 2 m voxel far away, and a coarse one nearer.
+            [41.0, -3.0, 1.0, 2.0, 4.0],
+            [-9.25, 0.25, 0.25, 0.5, 2.0],
+            // Not a voxel.
+            [f64::NAN, 0.0, 0.0, 0.25, 1.0],
+            [2.0, 2.0, 0.0, 0.0, 1.0],
+        ]);
+        assert_eq!(
+            got,
+            vec![
+                [1.13, 0.13, 0.25, 1.0, 0.88],
+                [-9.25, 0.25, 0.5, 2.0, 0.25],
+                [41.0, -3.0, 2.0, 4.0, 1.0],
+            ]
+        );
+    }
+
+    #[test]
+    fn the_voxel_map_from_above_sends_only_the_nearest() {
+        let many: Vec<[f64; 5]> = (0..5000)
+            .map(|i| [f64::from(i) * 0.25 + 0.125, 0.125, 0.125, 0.25, 1.0])
+            .collect();
+        let got = voxel_map_from_above(&many);
+        assert_eq!(got.len(), VOXEL_MAP_MOST);
+        assert!((got[0][0] - 0.13).abs() < 1e-6);
+        assert!(got.last().expect("some")[0] < 1000.1);
+    }
+
+    #[test]
     fn the_monitor_puts_pills_in_the_cars_frame_and_says_what_is_ahead() {
         let m = Monitor {
             things: vec![
@@ -1571,6 +1655,7 @@ mod tests {
             // The car at (10, 10), facing +x.
             car: Some((10.0, 10.0, 0.0)),
             cubes: Vec::new(),
+            voxel_map: Vec::new(),
             behaviour: None,
         };
         let v = m.view();

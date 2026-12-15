@@ -12,6 +12,7 @@
 //! | ahead | the trajectory line's news (TODO 16): `/drivers/nav/behaviour/state` read by map-core's `trajectory::planner` (the HUD's rule), `/ego/ahead`'s stop, `/ego/trace` moved onto the map | at most 10 Hz | selected |
 //! | others | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (map): the other virtual cars | at most 10 Hz | selected |
 //! | voxels | `/perception/voxels/cubes` (base_link), placed with the global pose | at most 5 Hz, 3,000 nearest | attached |
+//! | voxel_map | `/perception/voxel_map/lod` (base_link: x y z size level), placed with the global pose: each cube its own size and level | at most 5 Hz (it comes at 2), 5,000 nearest | attached |
 //! | lidar | `/sensors/lidar/points`, moved into base_link by `vehicle.yaml`'s mount ([`thin_lidar`]) | at most 5 Hz (a cloud sooner is dropped before it is thinned), one point per 0.2 m cell, 20,000 nearest | attached |
 //! | camera | the real car's preview passed through; a virtual car's picture made a 320 px JPEG ([`preview`]) | at most 5 Hz a camera | attached, and asked for |
 //! | update | feed-ros's `Update`s (the info pages' rows) as JSON | each kind at most 10 Hz; the logs in a batch every 0.5 s (at most 50) | attached |
@@ -37,7 +38,8 @@ use map_core::trajectory::{self, Look, Said};
 use serde_json::Value;
 use tokio::sync::broadcast;
 use views_wire::{
-    Ahead, Band, Camera, Frame, Kind, Lidar, Other, Others, Plan, Pose, Thing, Things, Voxel, Wire,
+    Ahead, Band, Camera, Frame, Kind, Lidar, MapVoxel, Other, Others, Plan, Pose, Thing, Things,
+    Voxel, Wire,
 };
 use world_view::feed::Update;
 
@@ -185,6 +187,25 @@ fn voxels_on_map(points: &[[f32; 3]], car: Planar, moving: &[MovingBox]) -> Vec<
         })
         .collect();
     views_wire::nearest_first(voxels, [car.x, car.y], views_wire::MAX_VOXELS)
+}
+
+/// The voxel map's cubes (base_link rows: x, y, z, size, level) onto the map, the
+/// [`views_wire::MAX_VOXEL_MAP`] nearest the car first. A row that isn't a cube (not
+/// finite, no size, a level past 255) is left out.
+fn voxel_map_on_map(rows: &[[f32; 5]], car: Planar) -> Vec<MapVoxel> {
+    let cubes = rows
+        .iter()
+        .filter(|r| r.iter().all(|v| v.is_finite()) && r[3] > 0.0 && (0.0..=255.0).contains(&r[4]))
+        .map(|r| {
+            let [x, y] = car.apply(f64::from(r[0]), f64::from(r[1]));
+            MapVoxel {
+                at: [x as f32, y as f32, r[2]],
+                size: r[3],
+                level: r[4].round() as u8,
+            }
+        })
+        .collect();
+    views_wire::nearest_map_first(cubes, [car.x, car.y], views_wire::MAX_VOXEL_MAP)
 }
 
 /// The lidar's cloud (base_link) as its frame: one point in each [`LIDAR_CELL`] cube, the
@@ -335,6 +356,8 @@ pub enum Heard {
     VirtualThings(Vec<HeardThing>),
     /// `/perception/voxels/cubes`: base_link points.
     Voxels(Vec<[f32; 3]>),
+    /// `/perception/voxel_map/lod`: base_link rows x, y, z, size, level.
+    VoxelMap(Vec<[f32; 5]>),
     /// The other virtual cars placed in this car's Ravensim (map): each its name and pose.
     Others(Vec<(String, Planar)>),
     /// `/sensors/lidar/points`, moved into base_link: its points and stamp.
@@ -691,6 +714,15 @@ impl Views {
                 }
                 let frame = Frame::Voxels(voxels_on_map(&points, car, &self.moving));
                 self.to_attached(&frame, Some("voxels".into()), None);
+                return Some(frame);
+            }
+            Heard::VoxelMap(rows) => {
+                let car = self.odoms.map?;
+                if !self.due("voxel_map", VOXELS_EVERY, now) {
+                    return None;
+                }
+                let frame = Frame::VoxelMap(voxel_map_on_map(&rows, car));
+                self.to_attached(&frame, Some("voxel_map".into()), None);
                 return Some(frame);
             }
             Heard::Lidar { points, stamp } => {
@@ -1118,6 +1150,36 @@ mod tests {
         assert!(v
             .hear(global(0.0, 0.0, 0.0), t0 + Duration::from_millis(50))
             .is_none());
+    }
+
+    #[test]
+    fn the_voxel_map_goes_onto_the_map_with_each_cubes_size_and_level() {
+        let mut v = Views::new();
+        let t0 = Instant::now();
+        let rows = vec![
+            [30.0, 0.0, 1.0, 2.0, 4.0],
+            [1.0, 0.0, 0.5, 0.25, 1.0],
+            [f32::NAN, 0.0, 0.5, 0.25, 1.0],
+            [2.0, 0.0, 0.5, 0.0, 1.0],
+        ];
+        assert!(
+            v.hear(Heard::VoxelMap(rows.clone()), t0).is_none(),
+            "no pose yet: no map"
+        );
+        // The car at (10, 5), facing +y: base_link's x is the map's y.
+        v.hear(global(10.0, 5.0, std::f64::consts::FRAC_PI_2), t0);
+        let Some(Frame::VoxelMap(cubes)) = v.hear(Heard::VoxelMap(rows.clone()), t0) else {
+            panic!("the voxel map");
+        };
+        assert_eq!(cubes.len(), 2, "the cubes only");
+        assert!((cubes[0].at[0] - 10.0).abs() < 1e-4 && (cubes[0].at[1] - 6.0).abs() < 1e-4);
+        assert_eq!((cubes[0].size, cubes[0].level), (0.25, 1));
+        assert_eq!((cubes[1].size, cubes[1].level), (2.0, 4));
+        assert!(
+            v.hear(Heard::VoxelMap(rows), t0 + Duration::from_millis(100))
+                .is_none(),
+            "at most 5 Hz"
+        );
     }
 
     /// The design's step 4: no lidar without an attach; selected sockets never get it.

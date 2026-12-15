@@ -11,6 +11,7 @@
 //! | [`faces`] | one chunk's cubes as triangles: only the faces no neighbour hides, each coloured by its height (dark blue low, light high) and its side |
 //! | [`dynamic`] | the lidar's cubes the map doesn't explain: the orange ones |
 //! | [`wire_cubes`] | cubes as line pieces (a wireframe) |
+//! | [`lod_faces`] | the voxel map's cubes (`/perception/voxel_map/lod`), each its own size, coloured by its level |
 //!
 //! A lidar cube is the map's when a static cell is within one cell of it, any way: the
 //! guessed map is a third of a metre coarse and the lidar's cubes are a quarter of one.
@@ -232,6 +233,47 @@ pub fn faces(cells: &StaticCells, chunk: &CellChunk) -> Faces {
     (p, n, c)
 }
 
+/// The voxel map's level colours (linear RGB), as the web page's Monitor: 1 (0.25 m) blue,
+/// 2 (0.5 m) green, 3 (1 m) orange, 4 (2 m) purple; any other level grey.
+#[must_use]
+pub fn level_colour(level: u8) -> [f32; 3] {
+    match level {
+        1 => [0.03, 0.16, 0.67],
+        2 => [0.01, 0.37, 0.19],
+        3 => [0.75, 0.25, 0.01],
+        4 => [0.33, 0.08, 0.58],
+        _ => [0.18, 0.18, 0.18],
+    }
+}
+
+/// The voxel map's cubes as triangles: each `(centre, size, level)` a whole cube of its own
+/// size (a little smaller, [`FILL`], so neighbours show apart), coloured by its level and
+/// shaded by its side. Positions in the cubes' frame (map), normals, colours (linear RGBA).
+#[must_use]
+pub fn lod_faces(cubes: impl IntoIterator<Item = ([f32; 3], f32, u8)>) -> Faces {
+    const SIDES: [([f32; 3], f32); 6] = [
+        ([0.0, 0.0, 1.0], 1.0),
+        ([0.0, 0.0, -1.0], 0.45),
+        ([1.0, 0.0, 0.0], 0.8),
+        ([-1.0, 0.0, 0.0], 0.7),
+        ([0.0, 1.0, 0.0], 0.75),
+        ([0.0, -1.0, 0.0], 0.65),
+    ];
+    let (mut p, mut n, mut c) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, size, level) in cubes {
+        let half = size * FILL / 2.0;
+        let colour = level_colour(level);
+        for (normal, shade) in SIDES {
+            for corner in face_corners(normal) {
+                p.push([0, 1, 2].map(|k| at[k] + corner[k] * half));
+                n.push(normal);
+                c.push([colour[0] * shade, colour[1] * shade, colour[2] * shade, 1.0]);
+            }
+        }
+    }
+    (p, n, c)
+}
+
 /// A unit cube's face facing `normal`: two triangles, counter-clockwise seen from outside.
 fn face_corners(normal: [f32; 3]) -> [[f32; 3]; 6] {
     // Two axes across the face, so that u x v = normal.
@@ -438,5 +480,31 @@ mod tests {
             4,
             "the person's three, the ring's cube at their feet: {seen:?}"
         );
+    }
+
+    #[test]
+    fn the_voxel_maps_cubes_are_whole_their_own_size_and_coloured_by_level() {
+        let (p, n, c) = lod_faces([([0.0, 0.0, 1.0], 2.0, 4), ([5.0, 0.0, 0.0], 0.25, 1)]);
+        assert_eq!(
+            p.len(),
+            2 * 36,
+            "six faces of two triangles each, nothing hidden"
+        );
+        assert_eq!(n.len(), p.len());
+        let big = &p[..36];
+        let reach = big.iter().map(|q| q[0].abs()).fold(0.0f32, f32::max);
+        assert!((reach - 0.9).abs() < 1e-6, "2 m with FILL: {reach}");
+        let top = big.iter().map(|q| q[2]).fold(f32::MIN, f32::max);
+        assert!((top - 1.9).abs() < 1e-6);
+        // The top face is unshaded: its colour is the level's.
+        let [r, g, b] = level_colour(4);
+        assert_eq!(c[0], [r, g, b, 1.0]);
+        let small = p[36..]
+            .iter()
+            .map(|q| (q[0] - 5.0).abs())
+            .fold(0.0f32, f32::max);
+        assert!((small - 0.1125).abs() < 1e-6);
+        assert_ne!(level_colour(1), level_colour(2));
+        assert_eq!(level_colour(0), level_colour(9), "an unknown level is grey");
     }
 }
