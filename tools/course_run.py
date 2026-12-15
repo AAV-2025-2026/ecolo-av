@@ -26,7 +26,11 @@ The run's folder (`--out`, ~/aav-tests/courses/<time>-<name>): `truth.csv` (s, x
 `result.yaml` (the score), `path.png` (the drive from above), `course.log` (the car's).
 Ends 0: passed, 1: not, 2: can't run.
 
+The course's area goes to both costmaps first, as a fence (`courses.fence`, lethal outside):
+the planner keeps the car inside, as the score wants (`--no-fence`: not).
+
 Subscribes  /vehicle/sim/truth (nav_msgs/Odometry), and what `virtual_goal.GoalSender` does
+Publishes   /drivers/nav/costmap/painted (nav2_msgs/Costmap, latched: the fence)
 Calls       /vehicle/sim/spawn_entity (simulation_interfaces/SpawnEntity),
             /vehicle/sim/set_entity_state (simulation_interfaces/SetEntityState, the people),
             /navigate_to_pose (nav2_msgs/NavigateToPose, our navigator)
@@ -193,11 +197,12 @@ class People:
                 + (f', refused: {self.refused}' if self.refused else ''))
 
 
-def drive(course, truth_file):
+def drive(course, truth_file, fenced=True):
     """
     Place the cones and drive the gates, on this process's own ROS domain.
 
     Return (arrived, why not). Every true pose goes into `truth_file` from the first goal on.
+    `fenced`: the area's edge is painted into the costmaps first (courses.fence).
     """
     from nav_msgs.msg import Odometry
     import rclpy
@@ -215,6 +220,16 @@ def drive(course, truth_file):
                          2.0 * math.atan2(q.z, q.w)))
 
     node.create_subscription(Odometry, '/vehicle/sim/truth', truth, 50)
+    if fenced:
+        # The area's edge, as a painting both costmaps keep (latched): the planner keeps
+        # the car inside it, as the score does (courses.fence).
+        from nav2_msgs.msg import Costmap
+        from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+        from rung_painted import costmap_msg, TOPIC
+        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        node.create_publisher(Costmap, TOPIC, latched).publish(
+            costmap_msg(courses.fence(course)))
     spawn = node.create_client(SpawnEntity, '/vehicle/sim/spawn_entity')
     people = People(node, course.people)
 
@@ -268,7 +283,7 @@ def read_truth(path):
         return [tuple(float(r[k]) for k in ('s', 'x', 'y', 'yaw')) for r in csv.DictReader(f)]
 
 
-def run(course, follower, cameras, out):
+def run(course, follower, cameras, out, fenced=True):
     """Start the car, drive the course, stop the car; return (score or None, why not)."""
     from aav_io_mux.domains import free_domain
     template = virtual_cars.CAR_FILE.read_text()
@@ -302,7 +317,7 @@ def run(course, follower, cameras, out):
             if launch.poll() is not None or time.monotonic() > end:
                 return None, f'the car did not start: {log}'
             time.sleep(1.0)
-        arrived, why = drive(course, out / 'truth.csv')
+        arrived, why = drive(course, out / 'truth.csv', fenced)
         if arrived is None:
             return None, why
         return courses.score(course, read_truth(out / 'truth.csv'), arrived), why
@@ -320,6 +335,8 @@ def main(argv=None):
     parser.add_argument('--blocked', action='store_true',
                         help='a fence of cones across the area there: it must not pass')
     parser.add_argument('--out', type=Path, help="the run's folder")
+    parser.add_argument('--no-fence', action='store_true',
+                        help="leave the area's edge out of the costmaps (as before 15 Dec)")
     args = parser.parse_args(argv)
     if not args.course:
         for name in courses.names():
@@ -349,7 +366,7 @@ def main(argv=None):
     if args.blocked:
         course = with_cones(course, fence(course))
     try:
-        score, why = run(course, args.follower, args.cameras, out)
+        score, why = run(course, args.follower, args.cameras, out, not args.no_fence)
     except KeyboardInterrupt:
         say('stopped: no score')
         return 130

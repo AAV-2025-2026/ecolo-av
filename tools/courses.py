@@ -12,6 +12,7 @@ against (docs/designs/2026-12-10_test-courses.md).
 | `Course` | its start, gates and cones in the map frame; `goals` for the navigator |
 | `problems` | gates and cones inside the area, the area inside the lot, the car fits |
 | `score` | a drive's poses: each gate in order, cones touched, the area left, the closest |
+| `fence` | the area's edge as a painted costmap: lethal outside, so the planner keeps the car in |
 | `lots_from_osm` | every named surface lot on the campus, from OpenStreetMap, for `lots.yaml` |
 | `Walker` | a person of `people:`: a path, a speed, a delay, then back, loop or stop |
 | `page` | every lot and course for the web page's Places tab (`--page`: as JSON) |
@@ -36,6 +37,7 @@ import sys
 
 from _source_tree import ROOT
 from aav_description import vehicle
+import painted
 import yaml
 
 FOLDER = Path(__file__).resolve().with_name('courses')
@@ -45,6 +47,9 @@ ROOM = 0.5          # m a course leaves at least between a cone and the car at a
 FASTEST = 2.5       # m/s: no course asks for more; the car's own limits are lower still
 WALK_FASTEST = 3.0  # m/s: a person running; no walker in a course goes faster
 WALK_THEN = ('back', 'loop', 'stop')
+FENCE_BAND = 2.0    # m of lethal cells round the area: wider than the planner's footprint
+FENCE_RESOLUTION = 0.1   # m a cell, the costmaps' own
+LETHAL = 254        # nav2_msgs/Costmap's lethal cost
 
 
 class BadCourse(ValueError):
@@ -170,6 +175,25 @@ def inside(point, ring):
         if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
             odd = not odd
     return odd
+
+
+def fence(course, band=FENCE_BAND, resolution=FENCE_RESOLUTION):
+    """
+    Return the course's area as a painted costmap (`painted.Grid`, the map frame).
+
+    Every cell whose centre is outside the area is lethal, `band` m out all round; inside
+    is free. Sent on the costmaps' painted topic, it is a fence the planner keeps the car's
+    footprint inside: nothing else tells the stack where the course ends.
+    """
+    ring = course.ring()
+    xs, ys = [x for x, _ in ring], [y for _, y in ring]
+    x0 = math.floor((min(xs) - band) / resolution) * resolution
+    y0 = math.floor((min(ys) - band) / resolution) * resolution
+    width = int(math.ceil((max(xs) + band - x0) / resolution))
+    height = int(math.ceil((max(ys) + band - y0) / resolution))
+    costs = bytes(0 if inside((x0 + (i + 0.5) * resolution, y0 + (j + 0.5) * resolution), ring)
+                  else LETHAL for j in range(height) for i in range(width))
+    return painted.Grid((x0, y0), resolution, width, height, costs)
 
 
 def crossed(a, b, c, d):

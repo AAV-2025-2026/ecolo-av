@@ -244,3 +244,31 @@ def test_a_checkout_without_the_campus_world_says_what_to_run(tmp_path, monkeypa
     monkeypatch.setattr(course_run, 'ROOT', tmp_path)
     assert course_run.main(['s-course', '--out', str(tmp_path / 'run')]) == course_run.CAN_NOT
     assert 'pixi run campus' in capsys.readouterr().err
+
+
+def test_the_fence_is_lethal_just_outside_the_area_and_free_inside():
+    """The area's edge goes to the costmaps: the planner keeps the car in (s-course-walker)."""
+    course = courses.load('s-course-walker')
+    g = courses.fence(course)
+    long, wide = course.area
+
+    def cost(x, y):
+        """Return the fence's cost at a point given in the course's own frame."""
+        p = course.corner.put(x, y)
+        i = int((p.x - g.origin[0]) / g.resolution)
+        j = int((p.y - g.origin[1]) / g.resolution)
+        assert 0 <= i < g.width and 0 <= j < g.height
+        return g.costs[j * g.width + i]
+
+    assert len(g.costs) == g.width * g.height
+    for x, y in ((0.3, 0.3), (long / 2, wide / 2), (long - 0.3, wide - 0.3)):
+        assert cost(x, y) == 0
+    for x, y in ((-0.3, wide / 2), (long + 0.3, wide / 2), (long / 2, -0.3),
+                 (long / 2, wide + 0.3), (-1.5, -1.5)):
+        assert cost(x, y) == courses.LETHAL
+    # The start, every gate and the people's paths are inside: nothing the course asks
+    # for is fenced off.
+    for p in [course.start] + [gate.pose for gate in course.gates]:
+        i = int((p.x - g.origin[0]) / g.resolution)
+        j = int((p.y - g.origin[1]) / g.resolution)
+        assert g.costs[j * g.width + i] == 0
