@@ -80,7 +80,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 22 | **One voxel map** (Ben, 14 Dec): the lidar fills one map of hashed blocks; bigger cubes are sums of smaller ones, and the level of detail grows finer near the car. The costmap, NDT, the bakes (Lab, Hall, Campus) and the things all read it; RavenTiles' chunks are its top level. Design and review first (learn from OctoMap, Voxblox, VDBFusion), then a challenger beside today's NDT and costmap, swapped when it wins. Safety locks keep the raw cloud | 🔧 designed + reviewed ([review](docs/designs/2026-12-14_one-voxel-map_review.md)); step 1 built: `voxel-map-core`, 10 tests. Next: step 2, the golden check on recorded clouds |
 | 23 | The navigation group in one program, as the lidar group (costmap, planner, navigator, smoother, follower) | 🔧 [design](docs/designs/2026-12-14_navigation-group.md) written (proposed, N1-N3 recommended); build next |
 | 24 | Clean-up sweep: the last `_rs` names (switch values `mpc_lag_rs`, `hybrid_rs`, `lattice_rs`; old package names in docs), and anything else built twice (Ben: "well structured and organized") | ✅ `path:=lattice` and `path:=hybrid` (were `lattice_rs`, `hybrid_rs`; `mpc_lag_rs` had gone 13 Dec); the dated pages keep the names they were scored under. Nothing else built twice found: the `_py` fallbacks stay on purpose |
-| 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
+| 21 | **Architecture pages** (Ben, 15 Dec, all four): one page per Raven part (Perception, Pose, World, Plan, Control, Safety, Spine, Virtual, View: job, topics, packages, a picture); "the real car = the virtual car" (ego + spine vs ego + RavenVirtual, RavenState, the drop-in rule); the P2P world and maps (world link, RavenWorld tiles, the one voxel map, bakes, Places); and a clean-up of ALL docs and code comments (stale pages merged or deleted; RavenSim, squiggly, `_rs`, Nav2/Gazebo wording; plain names for the three smoothers; a reading order for newcomers) | ⬜ |
 
 ### Loose ends found 14-15 Dec
 
@@ -92,6 +92,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
 | 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |
 | 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ⬜ |
+| 32 | Rename `pixi run sim` to `pixi run virtualcar` everywhere (182 uses) and remove `sim` (Ben, 15 Dec) | ⬜ |
 | 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ⬜ |
 
 For the hardware lead (not 0.5): an RTK receiver (ZED-F9P or F9R) if centimetres are wanted; measure the ESP32's `wifi-control` build on the bench before flashing (about 20 KB left); the ESP32's "on stands" flag. Ben's call later: a hall's own NDT fit floor, if a real hall sits near 2.3.
