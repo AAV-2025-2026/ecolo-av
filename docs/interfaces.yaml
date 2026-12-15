@@ -1103,7 +1103,7 @@ topics:
   /system/virtual_things:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [virtual_things]
-    sub: [hud, web_views, run_info]
+    sub: [hud, web_parts, run_info]
     live: []  # only with virtual_things:=true
     note: "Virtual things on or off, latched (reliable, transient local, depth 1), sent on every change and every 1 s - on/off, how many of each kind, link lost, every refusal and why (switching on while moving, a body on the car, a new body inside the stopping distance). Recorded, so a replay knows the on and off moments."
   /world/road_ahead:
@@ -1237,7 +1237,7 @@ services:
   /world/virtual/switch:
     type: std_srvs/srv/SetBool
     server: virtual_things
-    note: "Virtual things on (true) or off (false) - the web page's button, pixi run virtual on|off. Off any time; on only while the car stands (under 0.1 m/s), refused with the reason while moving. Every answer goes on /system/virtual_things."
+    note: "Virtual things on (true) or off (false) - the web page's Places > Lot button (aav_web --parts, its node web_parts), or ros2 service call /world/virtual/switch std_srvs/srv/SetBool \"{data: true}\". Off any time; on only while the car stands (under 0.1 m/s), refused with the reason while moving. Every answer goes on /system/virtual_things."
   /drivers/nav/costmap/clear_entirely_local:
     type: nav2_msgs/srv/ClearEntireCostmap
     server: costmap

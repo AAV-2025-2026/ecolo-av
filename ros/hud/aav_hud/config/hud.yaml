@@ -11,6 +11,7 @@ hud:
     camera_topic: /sensors/camera/front_left/image_raw    # sensor_msgs/msg/Image (rgb8, bgr8, mono8...)
     estop_topic: /safety/estop                            # std_msgs/msg/Bool: published, only ever true
     source_topic: /system/source                          # aav_interfaces/msg/DataSource, latched: the SIMULATED banner
+    virtual_things_topic: /system/virtual_things          # diagnostic_msgs/msg/DiagnosticStatus, latched: the purple VIRTUAL bar (virtual things on)
     watchdog_topic: /safety/sensor_watchdog/state         # std_msgs/msg/String: the sensor watchdog's verdict, a banner unless OK
     output_mux_topic: /safety/output_mux/state            # std_msgs/msg/String: the output mux's gate, OPEN / WAIT / STOP: the GO / STOP panel
     self_test_topic: /safety/self_test/status             # diagnostic_msgs/msg/DiagnosticStatus: the boot self-test, a small READY or a NOT READY banner (none heard: nothing)

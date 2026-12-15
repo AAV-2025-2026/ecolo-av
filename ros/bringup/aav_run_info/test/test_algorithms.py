@@ -84,3 +84,11 @@ def test_it_knows_every_planner_and_tracker_the_launch_does():
     assert set(vehicle.PLANNERS) == set(algorithms.PLANNERS)
     assert set(vehicle.CONTROLLERS) == set(algorithms.CONTROLLERS)
     assert set(vehicle.TRACKERS) == set(algorithms.TRACKERS)
+
+
+def test_virtual_things_get_a_row_only_when_on():
+    plain = Choices()
+    assert 'virtual things' not in dict(rows(plain))
+    on = Choices(virtual_things=True)
+    assert dict(rows(on))['virtual things'].startswith('on')
+    assert summary(on).endswith('VIRTUAL things')

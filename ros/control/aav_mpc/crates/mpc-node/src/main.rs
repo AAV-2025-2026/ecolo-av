@@ -38,6 +38,10 @@
 //!                                         barriers.things_max, each a keep-out pill by
 //!                                         its kind (13 Dec, mpc_core::pill), held as
 //!                                         circles
+//!             /world/virtual/things       aav_interfaces/Things (barriers.virtual_things_topic,
+//!                                         empty: not subscribed; virtual_things:=true sets
+//!                                         it): the virtual things, their own list, at most
+//!                                         barriers.virtual_things_max (8) pills more
 //! Publishes   cmd_vel_nav                 geometry_msgs/TwistStamped, at rate_hz while a path
 //!                                         runs: (its set speed, v tan(steer) / wheelbase), to
 //!                                         Nav2's velocity smoother, collision_monitor, then
@@ -216,6 +220,7 @@ fn main() -> Result<()> {
         corrected: None,
         things: Vec::new(),
         seen: Vec::new(),
+        virtual_seen: Vec::new(),
         trajectory: None,
         moving_hold: None,
         behaviour_hold: None,
@@ -253,6 +258,13 @@ fn main() -> Result<()> {
                     s.on_things(&msg)
                 })?,
         ),
+        None => None,
+    };
+    let _virtual_seen = match barriers.filter(|b| !b.virtual_things_topic.is_empty()) {
+        Some(b) => Some(worker.create_subscription(
+            b.virtual_things_topic.as_str(),
+            |s: &mut Core, msg: ThingsMsg| s.on_virtual_things(&msg),
+        )?),
         None => None,
     };
     // The trajectory's speed (step 3; navigation.launch.py names the topic only with
@@ -378,6 +390,8 @@ struct Core {
     /// The things the lidar sees now (barriers.things_topic), each as a round thing: the
     /// latest list replaces the last.
     seen: Vec<Thing>,
+    /// The virtual things (barriers.virtual_things_topic): their own list.
+    virtual_seen: Vec<Thing>,
     /// The trajectory in its own frame (map), its frame, and when it arrived.
     trajectory: Option<(Trajectory, String, f64)>,
     /// When the road ahead last said the behaviour holds the car for something moving
@@ -486,6 +500,17 @@ impl Core {
     /// The things the lidar sees (aav_interfaces/Things): each a keep-out pill by its kind
     /// (`mpc_core::pill`). A list in another frame than map or odom is not kept.
     fn on_things(&mut self, msg: &ThingsMsg) {
+        self.seen = self.pills(msg, "things");
+    }
+
+    /// The virtual things (barriers.virtual_things_topic; the peer-to-peer world): a list
+    /// of their own, never mixed with the real one, capped apart (`virtual_things_max`).
+    fn on_virtual_things(&mut self, msg: &ThingsMsg) {
+        self.virtual_seen = self.pills(msg, "virtual");
+    }
+
+    /// A things list as round things (scene-core's pills by kind), keyed `space`.
+    fn pills(&self, msg: &ThingsMsg, space: &str) -> Vec<Thing> {
         let frame = msg.header.frame_id.trim_start_matches('/');
         let in_map = frame == self.config.map_frame;
         if !(in_map || frame == self.config.odom_frame) {
@@ -495,12 +520,10 @@ impl Core {
                 self.config.map_frame,
                 self.config.odom_frame
             );
-            self.seen.clear();
-            return;
+            return Vec::new();
         }
         let look = self.config.barriers.as_ref().map_or(0.0, |b| b.things_look);
-        self.seen = msg
-            .things
+        msg.things
             .iter()
             .filter_map(|t| {
                 let seen = Seen {
@@ -512,12 +535,12 @@ impl Core {
                     width: f64::from(t.width),
                 };
                 Pill::of(Kind::of(&t.kind), &seen, look).map(|pill| Thing {
-                    key: ("things".to_string(), i32::try_from(t.id).unwrap_or(-1)),
+                    key: (space.to_string(), i32::try_from(t.id).unwrap_or(-1)),
                     in_map,
                     pill,
                 })
             })
-            .collect();
+            .collect()
     }
 
     /// The things in odom now, each pill as circles with the car's own radius and the
@@ -540,10 +563,20 @@ impl Core {
             });
         }
         near.truncate(b.things_max);
+        // The virtual things: their own nearest few, on top (more circles only add care).
+        let mut virtual_near: Vec<&Thing> = self.virtual_seen.iter().collect();
+        if let Some(car) = car {
+            virtual_near.sort_by(|a, b| {
+                let gap = |t: &Thing| t.pill.distance(car.x, car.y);
+                gap(a).total_cmp(&gap(b))
+            });
+        }
+        virtual_near.truncate(b.virtual_things_max);
         let things: Vec<(f64, f64, f64)> = self
             .things
             .iter()
             .chain(near)
+            .chain(virtual_near)
             .flat_map(|t| {
                 let circles = t.pill.circles(b.body_radius + b.margin);
                 if !t.in_map {
@@ -1092,6 +1125,10 @@ struct Barriers {
     things_topic: String,
     /// The most of those held at once, the nearest (each is rows of the QP).
     things_max: usize,
+    /// The virtual things (the peer-to-peer world: /world/virtual/things); empty: none.
+    virtual_things_topic: String,
+    /// The most of those held at once, apart from the real ones' (8).
+    virtual_things_max: usize,
     /// s ahead a moving thing's pill reaches (where it will be).
     things_look: f64,
     rules: Rules,
@@ -1269,6 +1306,9 @@ impl Config {
         let topic = d.text("barriers.topic", "")?;
         let things_topic = d.text("barriers.things_topic", "/world/things")?;
         let things_max = d.count("barriers.things_max", 8)?;
+        // The virtual things (virtual_things:=true names the topic): at most 8 circles more.
+        let virtual_things_topic = d.text("barriers.virtual_things_topic", "")?;
+        let virtual_things_max = d.count("barriers.virtual_things_max", 8)?.min(8);
         let things_look = d.number("barriers.things_look", 1.0)?;
         let gamma = d.number("barriers.gamma", 0.05)?;
         let ahead = d.number("barriers.ahead", 0.8)?;
@@ -1309,6 +1349,8 @@ impl Config {
                 topic,
                 things_topic,
                 things_max,
+                virtual_things_topic,
+                virtual_things_max,
                 things_look,
                 rules,
                 body_radius,

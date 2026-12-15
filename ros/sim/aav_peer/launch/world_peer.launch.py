@@ -9,6 +9,8 @@ sim.launch.py and car.launch.py include this with world_peer:=true (off by defau
 
   world_link   the car's own body -> /world/bodies (domain 101); others' -> /world/virtual/bodies
   sim_bodies   /world/virtual/bodies -> this car's Ravensim (a virtual car only)
+  virtual_things  /world/virtual/bodies -> /safety/virtual/scan, /world/virtual/things,
+               /world/virtual/markers, /system/virtual_things (virtual_things:=true)
 
 The peer's name is '<computer>/<car_name>'. The body's size is vehicle.yaml's. The map's
 datum is maps/campus/place.yaml's where it exists, else navsat.yaml's; its id is the world
@@ -37,6 +39,8 @@ ARGS = {
     'world_range': ('SUBNET', "the world domain's discovery: SUBNET, or LOCALHOST for a test"),
     'world_domain': ('101', 'the world domain (a test may move it)'),
     'sim_bodies': ('true', 'place the others in this Ravensim (a virtual car only)'),
+    'virtual_things': ('false', 'the others as virtual things into the stack (they only add '
+                       'caution): virtual_things, the scan, the list, the markers'),
     'use_sim_time': ('true', 'sim_bodies on the simulated clock'),
 }
 
@@ -65,7 +69,10 @@ def setup(context):
     world = arg('world')
     name = os.path.splitext(os.path.basename(world))[0] if world else 'world'
     lat, lon = datum_of(world)
-    body = vehicle.load()['vehicle']['body']
+    cfg = vehicle.load()
+    body = cfg['vehicle']['body']
+    # The car's softer brake: a new virtual body must be beyond its stopping distance.
+    braking = float(cfg['actuators']['max_brake'])
     shape = {k: float(body[k]) for k in ('length', 'width', 'height', 'rear_overhang')}
     nodes = [Node(
         package='aav_peer', executable='world_link', name='world_link', output='screen',
@@ -89,6 +96,12 @@ def setup(context):
                           output='screen',
                           parameters=[{**shape,
                                        'use_sim_time': arg('use_sim_time') == 'true'}]))
+    if arg('virtual_things').lower() == 'true':
+        nodes.append(Node(package='aav_peer', executable='virtual_things',
+                          name='virtual_things', output='screen',
+                          parameters=[{**shape, 'braking': braking, 'start_on': True,
+                                       'use_sim_time': not real
+                                       and arg('use_sim_time') == 'true'}]))
     return nodes
 
 

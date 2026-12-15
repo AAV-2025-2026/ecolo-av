@@ -376,7 +376,10 @@ bench's argument names:
   world_peer:=true   the peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md):
                       world_link sends this car's body to the world domain 101 and brings the
                       others' in; sim_bodies places them in this Ravensim. world_range:=SUBNET
-                      (LOCALHOST for a test on one computer), world_domain:=101. Off by default
+                      (LOCALHOST for a test on one computer), world_domain:=101. Off by default.
+                      virtual_things:=true (with it): the others as virtual things, into
+                      perception (their own stop zone source and costmap layer, a second
+                      behaviour tracker, the MPC's circles) instead of this Ravensim
   safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
                       it reads the drivers' commands and says what it would send on
                       /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
@@ -738,7 +741,11 @@ def launch_setup(context):
             for n in ('nav', 'teleop', 'perception', 'camera_obstacles', 'hud',
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
-                      'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group')}
+                      'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
+                      'world_peer', 'virtual_things')}
+    if flag['virtual_things'] and not flag['world_peer']:
+        raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
+                         'brings the virtual things in')
     # safety_filter:= off, shadow or live (navigation's command through it, 14 Dec).
     filter_mode = vehicle.check_safety_filter(arg('safety_filter'))
     lane = arg('lane').lower()
@@ -965,7 +972,8 @@ def launch_setup(context):
                                      'controller': controller, 'tracker': tracker,
                                      'lidar': lidar, 'radar': radar,
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
-                                     'ndt_ekf': ndt_ekf}]))
+                                     'ndt_ekf': ndt_ekf,
+                                     'virtual_things': flag['virtual_things']}]))
     if car_file:
         actions.append(Node(package='aav_parts', executable='car_announcer',
                             name='car_announcer',
@@ -990,6 +998,7 @@ def launch_setup(context):
                                                      if s == 'follower'),
                                map=os.path.join(nav_share, 'maps', maps[world]),
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
+                               virtual_things=flag['virtual_things'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
                                lidar_group=str(lidar_group).lower(),
                                radar_clusters=str(radar_in_nav).lower(),
@@ -1003,7 +1012,8 @@ def launch_setup(context):
                                cube_floor=(worlds.CAMPUS_CUBE_FLOOR
                                            if world == worlds.CAMPUS and not flag['voxels']
                                            else ''),
-                               stop_zone=radar or lidar or flag['ghost'],
+                               stop_zone=(radar or lidar or flag['ghost']
+                                          or flag['virtual_things']),
                                filter_live=str(filter_mode == 'live').lower(),
                                camera_obstacles=flag['camera_obstacles'],
                                max_speed=sim_speed,
@@ -1153,7 +1163,8 @@ def launch_setup(context):
         locks = ([lock for lock, on in (('watchdog', flag['watchdog']),
                                         ('geofence', flag['geofence'])) if on]
                  + ['output_gate']
-                 + (['stop_zone'] if flag['nav'] and (radar or lidar or flag['ghost'])
+                 + (['stop_zone'] if flag['nav'] and (radar or lidar or flag['ghost']
+                                                      or flag['virtual_things'])
                     else []))
         actions += [
             include(context, 'aav_self_test', 'self_test.launch.py', use_sim_time='true',
@@ -1236,7 +1247,7 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
-    if arg('world_peer').lower() == 'true':
+    if flag['world_peer']:
         # The peer-to-peer world: this car's own door to it (aav_peer), off by default.
         named = car_files.load(car_file) if car_file else None
         actions.append(include(
@@ -1246,7 +1257,10 @@ def launch_setup(context):
             world=world_path,
             world_peers=','.join(named['world']['peers']) if named else '',
             world_range=arg('world_range'), world_domain=arg('world_domain'),
-            sim_bodies='true', use_sim_time='true'))
+            # virtual_things:=true: the others go into perception instead of this
+            # Ravensim, so the real car's path runs on a laptop.
+            sim_bodies=str(not flag['virtual_things']).lower(),
+            virtual_things=str(flag['virtual_things']).lower(), use_sim_time='true'))
     if stands_twin:
         # The stands model on this car's wheels, on the simulated clock, from where this
         # car stands; its far points from this world.
@@ -1431,6 +1445,11 @@ def generate_launch_description():
         DeclareLaunchArgument('world_peer', default_value='false',
                               description='true: the peer-to-peer world (aav_peer world_link '
                                           'and sim_bodies): share bodies on the world domain'),
+        DeclareLaunchArgument('virtual_things', default_value='false',
+                              description='world_peer only: the others as virtual things '
+                                          '(aav_peer virtual_things) into perception, not '
+                                          "this Ravensim: the real car's path on a laptop. "
+                                          'They only add caution'),
         DeclareLaunchArgument('world_range', default_value='SUBNET',
                               description="world_peer only: the world domain's discovery, "
                                           'SUBNET or LOCALHOST (a test on one computer)'),

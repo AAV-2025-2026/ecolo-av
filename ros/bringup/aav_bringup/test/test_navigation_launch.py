@@ -965,3 +965,37 @@ def test_the_radar_alone_runs_from_its_own_launch_file():
     assert 'radar_clusters' not in nav_nodes(radar='true', lidar_group='true')
     # With the lidar, and lidar_group:=false: alone too.
     assert 'radar_clusters' in nav_nodes(lidar='true', radar='true', radar_clusters='true')
+
+
+def test_without_virtual_things_the_stop_zone_and_costmap_are_exactly_todays():
+    # The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md): a lock's inputs. With
+    # the switch off (the default), the stop zone's sources and the costmap's layers are
+    # what they were before it existed.
+    for args in ({'radar': 'true'}, {'radar': 'true', 'lidar': 'true'},
+                 {'lidar': 'true', 'ghost': 'true'}):
+        today = settings(**args)
+        off = settings(virtual_things='false', **args)
+        assert off['collision_monitor']['observation_sources'] == \
+            today['collision_monitor']['observation_sources']
+        assert 'virtual' not in off['collision_monitor']['observation_sources']
+        layers = local_costmap(**args)['plugins']
+        assert 'virtual_layer' not in layers
+        assert local_costmap(virtual_things='false', **args)['plugins'] == layers
+    assert settings(radar='true')['collision_monitor']['observation_sources'] == ['radar']
+
+
+def test_virtual_things_add_their_own_source_and_layer_only():
+    s = settings(radar='true', lidar='true', virtual_things='true')
+    assert s['collision_monitor']['observation_sources'] == ['radar', 'lidar', 'virtual']
+    assert s['collision_monitor']['virtual']['topic'] == '/safety/virtual/scan'
+    local = local_costmap(radar='true', lidar='true', virtual_things='true')
+    assert local['plugins'].index('virtual_layer') < local['plugins'].index('inflation_layer')
+    assert local['virtual_layer']['observation_sources'] == 'virtual'
+    assert local['obstacle_layer']['observation_sources'] == 'radar'
+    assert local['lidar_layer']['observation_sources'] == 'lidar'
+    # The behaviour's second tracker and the MPC's circles, only with the switch.
+    assert given(nav_nodes(tracker='mpc', virtual_things='true')['mpc'])[
+        'barriers.virtual_things_topic'] == '/world/virtual/things'
+    assert 'barriers.virtual_things_topic' not in given(nav_nodes(tracker='mpc')['mpc'])
+    assert given(nav_nodes(behaviour='true', virtual_things='true')['behaviour'])[
+        'virtual_things'] is True

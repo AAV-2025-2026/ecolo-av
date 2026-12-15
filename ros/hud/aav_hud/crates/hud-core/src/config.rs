@@ -91,6 +91,8 @@ pub enum Topic {
     /// `/system/source`: where the data comes from. Not listed under TOPICS: it's
     /// latched and sent once, so its age means nothing.
     Source,
+    /// `/system/virtual_things`, latched: the purple VIRTUAL bar while virtual things are on.
+    VirtualThings,
     /// The sensor watchdog's verdict (aav_safety): a banner over the camera unless OK.
     Watchdog,
     /// The output mux's gate (aav_io_mux): OPEN, WAIT or STOP, in the GO / STOP panel.
@@ -142,9 +144,10 @@ impl Topic {
     /// (latched), the watchdog and the self-test (banners of their own) and the output mux
     /// (its own panel). The trajectory line's four, the things and the car's pose have their
     /// own panel, AHEAD. The last five are only the campus face's ([`Topic::CAMPUS`]).
-    pub const UNLISTED: [Topic; 18] = [
+    pub const UNLISTED: [Topic; 19] = [
         Topic::Estop,
         Topic::Source,
+        Topic::VirtualThings,
         Topic::Watchdog,
         Topic::OutputMux,
         Topic::SelfTest,
@@ -184,6 +187,7 @@ impl Topic {
             Self::Camera => "camera_topic",
             Self::Estop => "estop_topic",
             Self::Source => "source_topic",
+            Self::VirtualThings => "virtual_things_topic",
             Self::Watchdog => "watchdog_topic",
             Self::OutputMux => "output_mux_topic",
             Self::SelfTest => "self_test_topic",
@@ -223,6 +227,8 @@ pub struct HudConfig {
     pub estop_topic: String,
     /// [`Topic::Source`]'s topic.
     pub source_topic: String,
+    /// [`Topic::VirtualThings`]'s topic.
+    pub virtual_things_topic: String,
     /// [`Topic::Watchdog`]'s topic.
     pub watchdog_topic: String,
     /// [`Topic::OutputMux`]'s topic.
@@ -345,6 +351,7 @@ impl HudConfig {
             Topic::Camera => &self.camera_topic,
             Topic::Estop => &self.estop_topic,
             Topic::Source => &self.source_topic,
+            Topic::VirtualThings => &self.virtual_things_topic,
             Topic::Watchdog => &self.watchdog_topic,
             Topic::OutputMux => &self.output_mux_topic,
             Topic::SelfTest => &self.self_test_topic,
@@ -375,6 +382,7 @@ impl HudConfig {
             Topic::Camera => &mut self.camera_topic,
             Topic::Estop => &mut self.estop_topic,
             Topic::Source => &mut self.source_topic,
+            Topic::VirtualThings => &mut self.virtual_things_topic,
             Topic::Watchdog => &mut self.watchdog_topic,
             Topic::OutputMux => &mut self.output_mux_topic,
             Topic::SelfTest => &mut self.self_test_topic,

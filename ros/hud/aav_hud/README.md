@@ -91,6 +91,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | sub | `battery_topic`: `/vehicle/battery` | sensor_msgs/BatteryState |
 | sub | `camera_topic`: `/sensors/camera/front_left/image_raw` | sensor_msgs/Image |
 | sub | `source_topic`: `/system/source` (latched) | aav_interfaces/DataSource |
+| sub | `virtual_things_topic`: `/system/virtual_things` (latched): a purple VIRTUAL bar along the top on both faces while virtual things are on (amber: link lost) | diagnostic_msgs/DiagnosticStatus |
 | sub | `watchdog_topic`: `/safety/sensor_watchdog/state` | std_msgs/String |
 | sub | `output_mux_topic`: `/safety/output_mux/state` | std_msgs/String |
 | sub | `self_test_topic`: `/safety/self_test/status` (the boot self-test: a small green READY, or a NOT READY banner; reliable, depth 1) | diagnostic_msgs/DiagnosticStatus |
