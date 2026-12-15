@@ -833,7 +833,8 @@ def test_ndt_runs_on_the_orin_only_when_asked_with_its_map(lot_map):
     sent = included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map, start_x='4',
                             start_y='-2', start_yaw='0.5'))
     assert sent['ndt.launch.py'] == {
-        'use_sim_time': 'false', 'ndt_map': lot_map, 'ndt_chunks': '', 'ndt_x': '4',
+        'use_sim_time': 'false', 'ndt_map': lot_map, 'ndt_chunks': '', 'ndt_cubes': 'pcd',
+        'ndt_x': '4',
         'ndt_y': '-2', 'ndt_yaw': '0.5', 'ndt_from_global': 'false', 'ndt_min_score': '',
         'ndt_min_height': ''}
     # Into the global EKF (ndt_ekf:=auto, with its map, 3 Dec); the GPS still leads the
@@ -847,6 +848,10 @@ def test_ndt_runs_on_the_orin_only_when_asked_with_its_map(lot_map):
                                                     ndt_map=lot_map))
         assert found == bool(parts.get('ndt')), machine
     assert CAR.load_machine('orin')['parts']['ndt']
+    # The voxel map's baked levels, a switch on the car (the simulator's default).
+    voxels = included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map,
+                              ndt_cubes='voxels'))
+    assert voxels['ndt.launch.py']['ndt_cubes'] == 'voxels'
 
 
 def test_ndt_ekf_is_on_with_a_map_and_never_needs_one(lot_map):
