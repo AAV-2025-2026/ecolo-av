@@ -1254,22 +1254,22 @@ fn colour([r, g, b]: [u8; 3]) -> egui::Color32 {
 /// colour, the stop bar across the way. `place` puts a base_link point on the screen.
 fn paint_ahead(
     painter: &egui::Painter,
-    squiggle: &Ahead,
+    trajectory: &Ahead,
     place: impl Fn((f64, f64)) -> egui::Pos2,
 ) {
-    if squiggle.plan.len() >= 2 {
-        let line = squiggle.plan.iter().map(|p| place(*p)).collect();
+    if trajectory.plan.len() >= 2 {
+        let line = trajectory.plan.iter().map(|p| place(*p)).collect();
         painter.add(egui::Shape::line(
             line,
             egui::Stroke::new(2.0, colour(AHEAD_PLAN_RGB)),
         ));
     }
-    if squiggle.trace.len() >= 2 {
-        let line = squiggle.trace.iter().map(|p| place(*p)).collect();
-        let rgb = trace_rgb(squiggle.summary.as_ref());
+    if trajectory.trace.len() >= 2 {
+        let line = trajectory.trace.iter().map(|p| place(*p)).collect();
+        let rgb = trace_rgb(trajectory.summary.as_ref());
         painter.add(egui::Shape::line(line, egui::Stroke::new(5.0, colour(rgb))));
     }
-    if let Some(stop) = squiggle.stop {
+    if let Some(stop) = trajectory.stop {
         let (sin, cos) = stop.yaw.sin_cos();
         let end = |side: f64| place((stop.x - side * sin, stop.y + side * cos));
         painter.line_segment(
@@ -1281,8 +1281,8 @@ fn paint_ahead(
 
 /// The trajectory line's three lines of words, at the scene's bottom left, on a dark band.
 fn ahead_words(root: &egui::Ui, rect: egui::Rect, world: &WorldNews, now: Instant) {
-    let squiggle = world.ahead_now(now);
-    let summary = squiggle.as_ref().and_then(|s| s.summary.as_ref());
+    let trajectory = world.ahead_now(now);
+    let summary = trajectory.as_ref().and_then(|s| s.summary.as_ref());
     let lines = ahead::lines(summary);
     let source = summary.map_or("", |s| s.plan.label());
     let size = 18.0;
@@ -1325,7 +1325,7 @@ const INSET_CAR: (f64, f64, f64) = (-0.5, 2.1, 0.6);
 /// The trajectory line from above, close up, at the scene's right: at the scene's own scale
 /// two seconds of driving is a few pixels. Forward is up; a faint line every 2 m.
 fn ahead_inset(root: &egui::Ui, rect: egui::Rect, world: &WorldNews, now: Instant) {
-    let Some(squiggle) = world.ahead_now(now) else {
+    let Some(trajectory) = world.ahead_now(now) else {
         return;
     };
     let width = 170.0;
@@ -1367,7 +1367,7 @@ fn ahead_inset(root: &egui::Ui, rect: egui::Rect, world: &WorldNews, now: Instan
         egui::StrokeKind::Middle,
     );
     // painter_at clips to the inset: a line that runs off the top just stops there.
-    paint_ahead(&painter, &squiggle, at);
+    paint_ahead(&painter, &trajectory, at);
 }
 
 fn screen(p: ScreenPoint) -> egui::Pos2 {
@@ -1709,9 +1709,9 @@ fn map_panel(ui: &mut egui::Ui, state: &mut UiState, feed: &mut dyn feed::Feed) 
         paint_radar(&painter, world, |p| to(feed::from_base(car, p)));
     }
     if layers.ahead {
-        if let Some(squiggle) = world.ahead_now(Instant::now()) {
+        if let Some(trajectory) = world.ahead_now(Instant::now()) {
             let place = |p: (f64, f64)| to(feed::from_base(car, p));
-            paint_ahead(&painter, &squiggle, place);
+            paint_ahead(&painter, &trajectory, place);
         }
     }
     if let Some(goal) = state.goal.point() {

@@ -214,13 +214,14 @@ pub struct Thing<'a> {
 
 /// Whether the planner's reason (`/drivers/nav/behaviour/state`'s `reason`) is about a
 /// thing like this one: a person for `person`, a stop sign for `sign`, anything moving
-/// for `moving`, anything at all for `obstacle`.
+/// for `moving` and `oncoming lane` (behaviour's pass that waits for a gap), anything at
+/// all for `obstacle`.
 #[must_use]
 pub fn meant(reason: &str, thing: &Thing) -> bool {
     match reason {
         "person" => Kind::of(thing.name) == Kind::Person,
         "sign" | "stop_sign" => Kind::of(thing.name) == Kind::StopSign,
-        "moving" => thing.velocity.length() > f64::from(MOVING.0),
+        "moving" | "oncoming lane" => thing.velocity.length() > f64::from(MOVING.0),
         "obstacle" | "stop_zone" => true,
         _ => false,
     }

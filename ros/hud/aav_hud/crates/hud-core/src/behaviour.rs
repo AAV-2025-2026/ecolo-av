@@ -86,6 +86,8 @@ pub fn thing_ahead(reason: &str) -> String {
         "goal" => "The goal".to_owned(),
         "moving" => "Something moving".to_owned(),
         "person" => "Person".to_owned(),
+        "oncoming lane" => "Oncoming traffic".to_owned(),
+        "virtual silent" => "Virtual world silent".to_owned(),
         other => {
             let words = other.replace('_', " ");
             let mut letters = words.chars();
@@ -106,6 +108,8 @@ pub fn why(reason: &str) -> String {
         "person" => "person ahead".to_owned(),
         "moving" => "something is moving near".to_owned(),
         "goal" => "nearly there".to_owned(),
+        "oncoming lane" => "oncoming lane: waiting for a gap".to_owned(),
+        "virtual silent" => "the virtual world went quiet".to_owned(),
         other => thing_ahead(other).to_lowercase(),
     }
 }
@@ -146,6 +150,9 @@ mod tests {
         assert_eq!(thing_ahead("sign"), "Stop sign");
         assert_eq!(thing_ahead("new_lock"), "New lock");
         assert_eq!(why("person"), "person ahead");
+        // aav_behaviour machine.rs `Reason::Oncoming`, `Reason::VirtualSilent`.
+        assert_eq!(why("oncoming lane"), "oncoming lane: waiting for a gap");
+        assert_eq!(thing_ahead("virtual silent"), "Virtual world silent");
         assert_eq!(why(""), "no reason given");
     }
 }

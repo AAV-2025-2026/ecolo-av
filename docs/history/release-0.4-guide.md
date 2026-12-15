@@ -49,7 +49,7 @@ The campus before `graphics:=pretty`, for comparison ([Looks](../own-simulator.m
 |---|---|
 | **The scene** (top left) | the 3D world, the car, its plan |
 | **The console** (bottom left) | every node's log; All, Warnings, Errors |
-| **What the lidar sees** (top right) | the cubes, by height; the squiggly line ahead; "stops in", "on plan" |
+| **What the lidar sees** (top right) | the cubes, by height; the trajectory line ahead; "stops in", "on plan" |
 | **The map** (middle right) | the costmap, NDT's map, the plan; RavenTiles chunks and lanes on the campus. Click to send a goal |
 | **Keys** (bottom right) | every layer on or off (G ground, H chunks, L lanes, K things, F follow) |
 

@@ -77,7 +77,7 @@ want that to compare to the map and the localization information to show that we
 based on the model in the correct location." He chose both lines and a stop marker, on the
 HUD and on the developer window.
 
-![AHEAD while the car bends left, a little off the plan (amber), pretend data](img/hud-squiggly.png)
+![AHEAD while the car bends left, a little off the plan (amber), pretend data](img/hud-trajectory-line.png)
 
 | On screen | Means | From |
 |---|---|---|
@@ -100,7 +100,7 @@ The road line, on Ben's Mac (14 Nov, `pixi run hud --demo --face classic`): "ROA
 
 While braking for the goal, the bold line shrinks to the bar and goes green:
 
-![AHEAD braking for the goal: the line short, on the plan](img/hud-squiggly-braking.png)
+![AHEAD braking for the goal: the line short, on the plan](img/hud-trajectory-line-braking.png)
 
 **Live, 8 Nov** (Ravensim, `simulator:=own world:=test_lot`, a goal (then Nav2's) at
 (14, 3), which succeeded): the faint line is MPPI's own future (Nav2's then)
@@ -108,7 +108,7 @@ While braking for the goal, the bold line shrinks to the bar and goes green:
 the goal" while it drove; here the trace runs 0.31 m off MPPI's future (amber): MPPI plans
 without the lag, ego's model has it.
 
-![AHEAD live in Ravensim, driving to a goal](img/hud-squiggly-live.png)
+![AHEAD live in Ravensim, driving to a goal](img/hud-trajectory-line-live.png)
 
 **One answer for every screen.** The maths lives in ROS, once; the screens only draw:
 
@@ -206,15 +206,29 @@ gets the flat map.
 > panel stays grey while the navigator drives: "the road ahead: never heard". RC and
 > joystick driving show white, as they should.
 
-**What the car is doing:** one look for the panel and the line on the road.
+**What the car is doing:** one look for the panel and the trajectory line (TODO 16, Ben's
+light HUD of 10 Dec).
 
-| Panel | Line | When |
+| Panel | Trajectory line | When |
 |---|---|---|
-| green **DRIVING**, road is clear | blue | the navigator drives, nothing ahead |
-| orange **SLOWING**, **STOPPED**, **WAITING**: person ahead, stop sign ahead... | orange, to a **red bar** where the bumper stops | the behaviour planner reacts, or a passing lock (stop sign, stop zone) holds |
+| green **DRIVING**, road is clear | **blue** | the navigator drives, nothing ahead |
+| orange **SLOWING**, **STOPPED**, **WAITING**: person ahead, stop sign ahead, oncoming lane... | **orange**, ending at a **red bar** where the bumper stops | the behaviour planner controls for something, or a passing lock (stop sign, stop zone) holds |
 | red **E-STOP**, **STOP**, **AUTO STOP**, **LOCKED**, **FAULT** | grey | the car is held: the GO / STOP panel's rules, and every lock |
 | white **MANUAL**, **DRIVING** (a person: joystick), **REVERSING** | blue, the car's own 2 s | someone else drives |
 | grey **NO DATA**, **NOT ARMED**, **NOT READY**, **STANDING** | grey, or none | it can't or doesn't drive, or we don't know |
+
+**The line has two parts:**
+
+| Part | Is | From |
+|---|---|---|
+| **bold** | where the car will drive: the plan from the car on, cut at the road ahead's stop (25 m at most) | `/plan`, `/ego/ahead` `road_m` |
+| **faint**, under it | the car model's own next 2 s | `/ego/trace` |
+| **orange capsule** | the thing the car controls for, drawn as the MPC's keep-out pill (`scene-core`), with its name and distance: "person 6 m" | `/world/things`, the planner's reason |
+
+The thing is the nearest one ahead that the reason is about: a person for `person`, a stop
+sign for `sign`, anything moving for `moving` and `oncoming lane`, anything for `obstacle`.
+Other things stay grey. The rule is `map-core`'s `trajectory`; the web page's views draw
+the same one.
 
 **Green is earned.** It shows only when all of these are fresh and well: the car's status,
 the output mux, the watchdog, who drives and the locks, the position, ego's line, the
@@ -222,7 +236,7 @@ behaviour planner. Anything silent or never heard says so in words.
 
 | Part | From | Without it |
 |---|---|---|
-| the line | `/ego/trace`, then `/plan` from its end, 25 m | no trace: no line |
+| the trajectory line | `/plan` (bold), `/ego/trace` (faint) | no plan: the car's own 2 s, bold |
 | the red bar, NEXT | `/ego/ahead` `road_m`, `road_why` (`behaviour:=true`) | no bar; NEXT says `--` |
 | why | `/drivers/nav/behaviour/state` (`behaviour:=true`) | grey: "the road ahead: never heard" |
 | the person, other named things | `/world/things` (`things:=true`) | nothing drawn |
