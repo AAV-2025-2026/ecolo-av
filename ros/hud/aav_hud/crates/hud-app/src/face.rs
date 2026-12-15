@@ -314,7 +314,8 @@ fn pill(c: &FaceColours, look: Look) -> Pill {
     }
 }
 
-/// The line on the road, narrower ahead as a road looks, and the red bar at its end.
+/// The trajectory line on the road: faint, the car model's next 2 s; bold over it, where
+/// the car will drive, narrower ahead as a road looks; the red bar at its end.
 fn trajectory(p: &mut Painter<impl RaylibDraw>, line: &Line, view: &View, vp: &Viewport) {
     let c = p.c;
     let colour = match line.look {
@@ -323,6 +324,8 @@ fn trajectory(p: &mut Painter<impl RaylibDraw>, line: &Line, view: &View, vp: &V
         LineLook::Quiet => c.quiet.fill,
     };
     let at = |q: &Point| screen(view, *q, vp);
+    let faint: Vec<Vector2> = line.faint.iter().map(at).collect();
+    ribbon(p.d, &faint, 44.0 * p.u, colour.alpha(70));
     let points: Vec<Vector2> = line.points.iter().map(at).collect();
     ribbon(p.d, &points, 34.0 * p.u, c.halo);
     ribbon(p.d, &points, 27.0 * p.u, colour);
@@ -366,17 +369,32 @@ fn ribbon(d: &mut impl RaylibDraw, points: &[Vector2], half: f32, colour: Rgba) 
     }
 }
 
-/// A named thing near the car: a person as a capsule standing on the ground, anything
-/// else as its box; its name and distance over it. Orange when the car reacts to it.
+/// A thing near the car, its name and distance over it. The one the car controls for: its
+/// orange capsule on the ground (the MPC's keep-out pill). The rest: a person standing on
+/// the ground, anything else its box, grey.
 fn seen(p: &mut Painter<impl RaylibDraw>, thing: &Seen, view: &View, vp: &Viewport) {
     let (c, u) = (p.c, p.u);
-    let colour = if thing.reacting {
+    let colour = if thing.capsule.is_some() {
         c.reacting.fill
     } else {
         c.quiet.fill
     };
     let foot = screen(view, thing.at, vp);
-    let top = if thing.kind == Kind::Person {
+    let top = if let Some(pill) = thing.capsule {
+        let ends = [screen(view, pill.a, vp), screen(view, pill.b, vp)];
+        // Pixels a metre here: the ground's scale at the thing.
+        let side = screen(view, pill.a + Point::new(pill.radius, 0.0), vp);
+        let radius = ends[0].distance(side).max(10.0 * u);
+        for (grow, ink) in [(4.0 * u, c.halo), (0.0, colour)] {
+            let r = radius + grow;
+            p.d.draw_circle_v(ends[0], r, ink.rl());
+            p.d.draw_circle_v(ends[1], r, ink.rl());
+            if ends[0].distance(ends[1]) > 0.5 {
+                path_line(p.d, &ends, 2.0 * r, ink);
+            }
+        }
+        ends[0].y.min(ends[1].y) - radius
+    } else if thing.kind == Kind::Person {
         let (wide, tall) = (34.0 * u, 78.0 * u);
         for (grow, ring) in [(3.0 * u, c.halo), (0.0, colour)] {
             let (rx, ry) = (36.0 * u + grow, 14.0 * u + grow);

@@ -11,7 +11,7 @@
 //! | Feature | Holds | For |
 //! |---|---|---|
 //! | `desktop` (default) | every module below but [`view`] | the developer window, the world sim |
-//! | `web` | [`view`] (the [`view::ViewFeed`] trait and what the views draw), [`stream`] (which chunks to fetch, nearest first, and which to cancel and drop), [`loading`] (the campus's load order and progress), [`panel`] (which window an instance draws, and its files), [`campus_map`] (the MAP view as the dash's bright campus map) and [`lanes`]' text reader: no rclrs, no file reads, no `rayon`, no Bevy | the views in a browser (`aav_web_views`, wasm32) |
+//! | `web` | [`view`] (the [`view::ViewFeed`] trait and what the views draw), [`stream`] (which chunks to fetch, nearest first, and which to cancel and drop), [`loading`] (the campus's load order and progress), [`panel`] (which window an instance draws, and its files), [`campus_map`] (the MAP view as the dash's bright campus map), [`line`] (the trajectory line: map-core's rule on the `ahead` frame) and [`lanes`]' text reader: no rclrs, no file reads, no `rayon`, no Bevy | the views in a browser (`aav_web_views`, wasm32) |
 //!
 //! Two more (the screens in the browser, step 4): `feed` ([`feed`] and what its news
 //! carries: [`car_frames`], [`diagnostics`], [`events`], [`plots`], [`radar`]; no Bevy, for
@@ -37,6 +37,8 @@ pub mod events;
 #[cfg(feature = "feed")]
 pub mod feed;
 pub mod lanes;
+#[cfg(feature = "web")]
+pub mod line;
 #[cfg(feature = "web")]
 pub mod loading;
 pub mod map_look;

@@ -9,6 +9,8 @@
 //! | selected | sub | `/localization/odom/local` (odom: to move the things onto the map) | nav_msgs/Odometry |
 //! | selected | sub | `/plan` (map) | nav_msgs/Path |
 //! | selected | sub | `/world/things` (odom) | aav_interfaces/Things |
+//! | selected | sub | `/ego/trace` (base_link; best-effort, keep last 1): the trajectory line's faint line | nav_msgs/Path |
+//! | selected | sub | `/ego/ahead`, `/drivers/nav/behaviour/state` (best-effort, keep last 1): its stop and its colour | diagnostic_msgs/DiagnosticStatus |
 //! | selected | sub | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (reliable, transient local; a virtual car's Ravensim: the other cars' bodies) | MarkerArray, PoseArray |
 //! | attached | sub | `/perception/voxels/cubes` (base_link) | sensor_msgs/PointCloud2 |
 //! | attached | sub | `/sensors/lidar/points` (best-effort, keep last 1; `lidar_link`, moved to base_link by `vehicle.yaml`'s mount) | sensor_msgs/PointCloud2 |
@@ -39,6 +41,7 @@ use cloud_view::{CloudView, Field};
 use rclrs::*;
 use ros_env::{
     aav_interfaces::msg::Things,
+    diagnostic_msgs::msg::DiagnosticStatus,
     geometry_msgs::msg::PoseArray,
     nav_msgs::msg::{Odometry, Path},
     sensor_msgs::msg::{CompressedImage, Image, PointCloud2},
@@ -118,6 +121,8 @@ pub fn own_qos(topic: &'static str) -> QoSProfile {
         "/vehicle/sim/entities" | "/vehicle/sim/entity_poses" => {
             depth1.reliable().transient_local()
         }
+        // As the HUD reads them: best-effort hears a reliable writer too.
+        "/ego/trace" | "/ego/ahead" | "/drivers/nav/behaviour/state" => depth1.best_effort(),
         _ => depth1,
     }
 }
@@ -161,6 +166,47 @@ pub fn subscribe(
                 .map(|p| [p.pose.position.x, p.pose.position.y])
                 .collect();
             hear(&v, Heard::Plan(xy));
+        },
+    )?));
+    // The trajectory line (TODO 16): the car model's next 2 s, its stop, its colour.
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/ego/trace".qos(qos("/ego/trace")),
+        move |m: Path| {
+            let xy = m
+                .poses
+                .iter()
+                .map(|p| [p.pose.position.x, p.pose.position.y])
+                .collect();
+            hear(&v, Heard::Trace(xy));
+        },
+    )?));
+    let values = |m: &DiagnosticStatus| -> Vec<(String, String)> {
+        m.values
+            .iter()
+            .map(|kv| (kv.key.clone(), kv.value.clone()))
+            .collect()
+    };
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/ego/ahead".qos(qos("/ego/ahead")),
+        move |m: DiagnosticStatus| {
+            let kv = values(&m);
+            let pairs = kv.iter().map(|(k, x)| (k.as_str(), x.as_str()));
+            let summary = hud_core::ahead::Summary::from_status(m.level, &m.message, pairs);
+            hear(&v, Heard::Ahead(summary));
+        },
+    )?));
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/drivers/nav/behaviour/state".qos(qos("/drivers/nav/behaviour/state")),
+        move |m: DiagnosticStatus| {
+            let kv = values(&m);
+            let pairs = kv.iter().map(|(k, x)| (k.as_str(), x.as_str()));
+            hear(
+                &v,
+                Heard::Planner(hud_core::behaviour::Report::from_values(pairs)),
+            );
         },
     )?));
     let v = Arc::clone(views);
