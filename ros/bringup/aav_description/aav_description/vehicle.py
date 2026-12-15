@@ -2153,8 +2153,8 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       ghost_layer: it only adds a pretend obstacle, never clears the real sensors' marks;
     - with `radar` or `lidar` and `plan_around`, the same sensor layers in the planner's
       costmap too, so it plans round what they see, the kerb_layer with `kerbs` too (the
-      ghost stays out: the car must stop for it). Without plan_around the planner sees only the map, and the car stops for
-      what's in its way: the stop zone's tests;
+      ghost stays out: the car must stop for it). Without plan_around the planner sees
+      only the map, and the car stops for what's in its way: the stop zone's tests;
     - the planner (PLANNERS; hybrid when none is named, as it needs no `lattice_file`;
       the launch files always name one, as default_planner(reversing) picks): its
       block (PLANNER_BLOCKS) becomes GridBased, the name the behaviour trees ask for, and
