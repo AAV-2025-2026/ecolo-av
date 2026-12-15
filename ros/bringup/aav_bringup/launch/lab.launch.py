@@ -20,6 +20,9 @@ What it starts:
   lidar group     aav_lidar_group with voxels and things: the cubes
                   (/perception/voxels/cubes) and the things (/world/things), the baked
                   room (lab's scene.yaml) dropped; with a camera, names on (things_names)
+  voxel map       aav_voxel_map (where it is built): the Monitor's SHOW VOXEL MAP, the
+                  baked room's voxels (lab's voxels/, from a bake before this start) as
+                  its background
   camera          image_publisher (stock), only with camera:=. A camera's number (a
                   MacBook's own camera is 0, a USB one 1 or more; macOS asks once for
                   the Terminal's camera permission), or a picture or video file ->
@@ -165,6 +168,14 @@ def parts(context):
                     detector_impl=arg('detector_impl', 'rust'), model=arg('model', ''),
                     labels='', confidence='0.5', publish_image='false'),
         ]
+    if installed('aav_voxel_map'):
+        # The one voxel map, for the Monitor's SHOW VOXEL MAP (/perception/voxel_map/lod).
+        # With a room baked before this start, what is not on its voxels also goes to
+        # /perception/voxel_map/new (the node reads them once: start again after a bake).
+        voxels = os.path.join(lab, 'voxels')
+        actions.append(include('aav_voxel_map', 'voxel_map.launch.py',
+                               background=voxels if os.path.isdir(voxels) else '',
+                               background_frame='base_link'))
     out = group_file(group_blocks(vehicle.load(), scene, with_camera))
     actions.append(Node(package='aav_lidar_group', executable='lidar_group', namespace='/',
                         output='screen', parameters=[out],

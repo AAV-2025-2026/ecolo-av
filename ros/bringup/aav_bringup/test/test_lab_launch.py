@@ -111,3 +111,14 @@ def test_nothing_that_drives(tmp_path):
     for driver in ('twist_mux', 'aav_ego', 'aav_spine', 'aav_spine_bridge', 'aav_io_mux'):
         assert driver not in packages
     assert not {'car.launch.py', 'navigation.launch.py', 'io_mux.launch.py'} & set(files)
+
+
+def test_the_voxel_map_takes_a_baked_room_only_once_there(tmp_path):
+    if not LAB.installed('aav_voxel_map'):
+        pytest.skip('aav_voxel_map is not on this path')
+    _, files, _ = setup(tmp_path)
+    assert files['voxel_map.launch.py']['background'] == ''
+    (tmp_path / 'lab' / 'voxels').mkdir()
+    _, files, _ = setup(tmp_path)
+    assert files['voxel_map.launch.py']['background'] == str(tmp_path / 'lab' / 'voxels')
+    assert files['voxel_map.launch.py']['background_frame'] == 'base_link'

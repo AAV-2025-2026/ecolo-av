@@ -67,11 +67,14 @@ Open <http://localhost:8780> in a browser.
 | 2 | **RECORD** again (2 or 3 passes) | "room pass 2" |
 | 3 | **BAKE** | "room baked: N still" |
 
-The room is saved in `maps/scenes/lab/scene.yaml`; `session.log` beside it.
+The room is saved in `maps/scenes/lab/scene.yaml`, its 0.25 m voxels in `voxels/`;
+`session.log` beside it. Start `lab-mac` again after a bake if you want the voxel map's
+"new" cubes (what is not in the room) too.
 
 ## 5. Walk in front
 
-**Monitor** card (or the **Tests** tab → **Bench**).
+**Tests** tab → **Bench** → the **Monitor** card. The coloured squares are the voxel map
+(SHOW VOXEL MAP, on by default); grey is the baked room.
 
 | Step | Do | See |
 |---|---|---|
@@ -141,7 +144,18 @@ pixi run python3 tools/fake_vlp16.py --ahead 3 --width 0.5 --ring 8
 | 2 passes, bake | 286 still cells; then no things |
 | the post 3 m ahead | one thing, 3.4 m ahead, named person |
 
-Not tested: the real Velodyne on a Mac, a real USB camera, a real person walking.
+With the car's own lidar, recorded on 21 Nov (its packets played back, in a loop):
+
+```sh
+pixi run lab-mac lab:=/tmp/lab-try
+pixi run tools/ros.sh --local ros2 bag play -l bags/lidar-bag-2026-11-21-1511 \
+    --remap /velodyne_packets:=/sensors/lidar/packets
+```
+
+lidar OK, 2 passes, baked 572 still cells and 1510 voxels; the Monitor drew the voxel map
+over the baked room (15 Dec).
+
+Not tested: the Velodyne itself on a Mac, a USB camera, a real person walking.
 
 ## Arguments
 
