@@ -21,6 +21,9 @@
 #   Ravensim, the real sensor (Ben, 5 Nov). The floors are Gazebo's rates (Ravensim's
 #   model, until it went on 16 Nov) measured 5 Nov, less a margin; the ceilings are the car's (docs/bandwidth.md) plus a margin.
 #   tools/drop_in_check.py measures them; pixi run drop-in.
+# domain: world marks a topic on the world domain 101 (the peer-to-peer world,
+#   docs/designs/2026-12-14_p2p-world.md), its own graph, not a car's: check_graph.py skips it
+#   in a car's graph. No key: the car's own domain.
 # All topic names are absolute. QoS is the ROS default (reliable, volatile, depth 10)
 # unless noted.
 #
@@ -1053,6 +1056,56 @@ topics:
     pub: [point_driver]
     sub: [behaviour]
     note: Latched (transient local), frame map - a drive to a point's line A -> B while it runs, empty when it ends. The behaviour planner builds the road ahead from it while it runs (it outranks /plan, as the point driver outranks navigation in twist_mux), so the lane obstacle check, the stop sign and ego's road-ahead limit hold the point driver too (docs/designs/2026-11-14_the-whole-car.md, R5).
+  /world/bodies:
+    type: aav_interfaces/msg/WorldBodies
+    domain: world
+    pub: [world_link, crowd]
+    sub: [world_link, aav_world]
+    live: []  # domain 101 only, with world_peer:=true or pixi run crowd
+    note: "The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md), on the world domain 101 - each peer's own bodies, 20 Hz, best-effort, volatile (readers depth 64). Stamped with the WALL clock (UTC), frame map. A body's id starts with its message's peer and a slash; any other is refused. Contract 1."
+  /world/peers:
+    type: aav_interfaces/msg/PeerInfo
+    domain: world
+    pub: [world_link, crowd, aav_world]
+    sub: [world_link, aav_world]
+    live: []  # domain 101 only
+    note: "Who is in the world, on domain 101 - each peer on start, then every 2 s; reliable, transient local, depth 1 (readers depth 64). The map (datum and chunks.yaml hash), the kind (real car, virtual car, crowd, watcher), slow, leaving (once, on a clean stop), and the clock check's pings (the stamp of each peer's last PeerInfo and when it was heard)."
+  /world/virtual/bodies:
+    type: aav_interfaces/msg/Bodies
+    pub: [world_link]
+    sub: [sim_bodies, virtual_things]
+    live: []  # only with world_peer:=true
+    note: "The one place the outside world enters a car (world_link, aav_peer; world_peer:=true, off by default). 10 Hz, stamped with the car's own clock, frame map - every other peer's body accepted (same datum, clock within 250 ms, the allow-list on the real car), moved to now (at most 0.5 s ahead), held 0.5-2 s, dropped after 2 s; at most 200, the nearest first, within 150 m. Recorded in the car's bag."
+  /system/world_link:
+    type: diagnostic_msgs/msg/DiagnosticStatus
+    pub: [world_link]
+    sub: []
+    live: []  # only with world_peer:=true
+    note: "world_link's state, 2 Hz - peers heard, accepted, refused and why, each peer's clock offset, bodies in. WARN for a clock 50-250 ms off or another chunks.yaml hash; slow if the sim can't keep real time."
+  /safety/virtual/scan:
+    type: sensor_msgs/msg/LaserScan
+    pub: [virtual_things]
+    sub: [stop_zone, local_costmap]
+    live: []  # only with virtual_things:=true
+    note: "The virtual things as a scan (virtual_things, aav_peer; virtual_things:=true, off by default), as /safety/ghost/scan - base_link, 1,440 rays (0.25 deg), stamped with the car's own now, 10 Hz, all inf with nothing. Silent if the car's pose (/localization/odom/global) is over 0.5 s old, so the stop zone's 1 s source_timeout stops the car. The stop zone's own source virtual and the costmap's own virtual_layer: it only adds."
+  /world/virtual/things:
+    type: aav_interfaces/msg/Things
+    pub: [virtual_things]
+    sub: [behaviour, mpc]
+    live: []  # only with virtual_things:=true
+    note: "The virtual things as a list, as /world/things - frame odom, 10 Hz (empty with nothing), ids from 1,000,000. Behaviour reads it with a second, separate tracker (virtual_things:=true) and takes the stricter answer; silence over 1 s holds (WAIT, virtual silent). mpc reads it as barriers.virtual_things_topic, at most 8 circles."
+  /world/virtual/markers:
+    type: visualization_msgs/msg/MarkerArray
+    pub: [virtual_things]
+    sub: [hud, web_views]
+    live: []  # only with virtual_things:=true
+    note: "The virtual things for the screens, purple, map frame, 10 Hz - a DELETEALL first, then a cylinder or box per thing with its kind over it."
+  /system/virtual_things:
+    type: diagnostic_msgs/msg/DiagnosticStatus
+    pub: [virtual_things]
+    sub: [hud, web_views, run_info]
+    live: []  # only with virtual_things:=true
+    note: "Virtual things on or off, latched (reliable, transient local, depth 1), sent on every change and every 1 s - on/off, how many of each kind, link lost, every refusal and why (switching on while moving, a body on the car, a new body inside the stopping distance). Recorded, so a replay knows the on and off moments."
   /world/road_ahead:
     type: aav_interfaces/msg/RoadAhead
     pub: [behaviour]
@@ -1181,6 +1234,10 @@ topics:
     note: car_test listens only with --sim --attach, for twist_mux's e-stop lock, before its first step. ROS's diagnostics. sensor_watchdog reports each input it watches once a second (OK, WARN, ERROR when it stops the car); for the wheels, also the gaps to the IMU (speed_gap, turn_gap, worst_speed_gap, worst_turn_gap), to tune the cross check on the car. twist_mux reports each lock once a second ("lock locks.estop" locked or free) - the only place a node started after an e-stop can learn it, since /safety/estop is sent a few times and its senders go away. language_drive refuses to move while it says locked, or while it is silent. camera_stream_<camera> reports its stream once a second (status name camera_stream - front_left; ERROR with no pictures, WARN under half the frame rate) - decoder (the one auto picked - gst-mac on a Mac), fps_in, fps_out, dropped, decoder_starts, work_ms, detect_ms, delay_s, and with time_code the measured delays (arrival_* and detection_*_ms - median, p95, max). localization_health reports each of its checks once a second (status name localization_health - gyro_bias, ...; OK, WARN or STALE, never stopping anything), with their numbers (bias_dps, sigma_m, tilt_deg...). pixi run check ignores the topic.
 
 services:
+  /world/virtual/switch:
+    type: std_srvs/srv/SetBool
+    server: virtual_things
+    note: "Virtual things on (true) or off (false) - the web page's button, pixi run virtual on|off. Off any time; on only while the car stands (under 0.1 m/s), refused with the reason while moving. Every answer goes on /system/virtual_things."
   /drivers/nav/costmap/clear_entirely_local:
     type: nav2_msgs/srv/ClearEntireCostmap
     server: costmap
