@@ -4,6 +4,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
   ros2 launch aav_navigation navigation.launch.py [map:=<path to map yaml>]
       [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
       [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
+      [voxel_map:=false]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
       [lidar_group:=true] [radar_clusters:=false] [radar_eps:=0.8] [radar_minimum_points:=15]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
@@ -101,6 +102,9 @@ Switches:
   voxels:=true            (with lidar:=true) aav_voxels_py's 0.25 m cubes instead of the scan,
                           for the costmap and the stop zone; voxels_impl:=rust for the
                           Rust node. screen_cubes:=true: the cubes for the screens only
+  voxel_map:=true         (with lidar:=true) the one voxel map (aav_voxel_map, TODO 22, a
+                          challenger): the local costmap's cubes from the live map; the
+                          stop zone keeps the scan or voxels' cubes
   kerbs:=true             (with lidar:=true) the Rust voxels node's step finder: the local
                           costmap's kerb_layer and the stop zone's steps source (TODO 119)
   people:=false           with behaviour and things: no stop for people (a person's
@@ -212,13 +216,14 @@ def voxels_car(cfg):
 def tuned_copy(source, v, reversing, max_speed, radar, lidar, ghost=False,
                controller=vehicle.DEFAULT_CONTROLLER, plan_around=True, camera=False,
                planner='hybrid', lattice_file=None, voxels=False, lidar_memory=0.0,
-               global_window=0.0, plan_smoothing='nav2', kerbs=False, virtual_things=False):
+               global_window=0.0, plan_smoothing='nav2', kerbs=False, virtual_things=False,
+               voxel_map=False):
     """Return a temporary copy of nav2.yaml, tuned by vehicle.nav2_tuned (no ROS there)."""
     with open(source) as f:
         cfg = vehicle.nav2_tuned(yaml.safe_load(f), v, reversing, max_speed, radar, lidar,
                                  ghost, controller, plan_around, camera, planner,
                                  lattice_file, voxels, kerbs=kerbs,
-                                 virtual_things=virtual_things)
+                                 virtual_things=virtual_things, voxel_map=voxel_map)
     vehicle.with_lidar_memory(cfg, lidar_memory)
     vehicle.with_global_window(cfg, global_window)
     vehicle.with_plan_smoothing(cfg, plan_smoothing)
@@ -359,13 +364,14 @@ def nodes(context):
     screen_cubes = flag(context, 'screen_cubes')
     voxels_impl = vehicle.check_voxels_impl(LaunchConfiguration('voxels_impl').perform(context))
     things = flag(context, 'things')
+    voxel_map = flag(context, 'voxel_map')
     lidar_impl = vehicle.check_lidar_impl(LaunchConfiguration('lidar_impl').perform(context))
     things_impl = vehicle.check_things_impl(LaunchConfiguration('things_impl').perform(context))
     # The kerbs need the lidar; a world without one just runs without them.
     kerbs = flag(context, 'kerbs') and lidar
-    if (voxels or screen_cubes or things) and not lidar:
-        raise ValueError('voxels:=true (and things:=true) needs lidar:=true: the cubes come '
-                         'from the lidar')
+    if (voxels or screen_cubes or things or voxel_map) and not lidar:
+        raise ValueError('voxels:=true (and things:=true, voxel_map:=true) needs lidar:=true: '
+                         'the cubes come from the lidar')
     if amcl and not lidar:
         raise ValueError('amcl:=true needs lidar:=true: AMCL reads /sensors/lidar/scan')
 
@@ -404,7 +410,7 @@ def nodes(context):
                         float(LaunchConfiguration('lidar_memory').perform(context)),
                         float(LaunchConfiguration('global_window').perform(context)),
                         LaunchConfiguration('plan_smoothing').perform(context), kerbs=kerbs,
-                        virtual_things=virtual_things)
+                        virtual_things=virtual_things, voxel_map=voxel_map)
     nav2_file = rewritten_copy(source, rewrites)
     params = ParameterFile(nav2_file, allow_substs=True)
     with open(source) as f:
@@ -533,6 +539,15 @@ def nodes(context):
             car['steps'] = True
         perception.append(('voxels', vehicle.VOXELS_IMPLS[impl], [nav2_file],
                            {'use_sim_time': use_sim_time, **car}))
+    if voxel_map:
+        # The one voxel map (aav_voxel_map, TODO 22, a challenger): its own program, the
+        # costmap's cubes from the live map; the band as voxels' block has it.
+        with open(nav2_file) as f:
+            band = (yaml.safe_load(f).get('voxels') or {}).get('ros__parameters') or {}
+        perception.append(('voxel_map', 'aav_voxel_map', [], {
+            'use_sim_time': use_sim_time, **voxels_car(cfg),
+            **{k: float(band[k]) for k in ('min_height', 'max_height', 'range_max')
+               if k in band}}))
     if things:
         # The cubes as things, on /world/things (aav_things).
         config = FindPackageShare('aav_things').perform(context) + '/config/things.yaml'
@@ -769,6 +784,10 @@ def generate_launch_description():
                               description='true (with lidar:=true): the trial, aav_voxels_py: '
                                           "the costmap's lidar_layer and collision_monitor "
                                           'read 0.25 m cubes instead of the flat scan'),
+        DeclareLaunchArgument('voxel_map', default_value='false',
+                              description='true (with lidar:=true): the one voxel map '
+                                          '(aav_voxel_map, TODO 22, a challenger): the local '
+                                          'costmap reads its cubes; the stop zone does not'),
         DeclareLaunchArgument('lidar_group', default_value='true',
                               description='true: lidar_scan, voxels, things and '
                                           'radar_clusters in one program (aav_lidar_group: '

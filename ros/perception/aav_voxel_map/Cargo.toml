@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
 # voxel-map-core: the one voxel map's maths (docs/designs/2026-12-14_one-voxel-map.md).
-# No ROS: cargo test -p voxel-map-core. The node comes in the design's step 5.
-members = ["crates/voxel-map-core"]
+# No ROS: cargo test -p voxel-map-core. voxel-map-node: the ROS node (rclrs), binary
+# voxel_map; colcon builds it through CMakeLists.txt.
+members = ["crates/voxel-map-core", "crates/voxel-map-node"]
 
 [workspace.package]
 version = "0.1.0"

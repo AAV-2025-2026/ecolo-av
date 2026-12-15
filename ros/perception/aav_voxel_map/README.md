@@ -2,7 +2,7 @@
 
 ## Overview
 
-**A challenger, not yet a ROS package.** The one voxel map (TODO 22,
+**A challenger** (`voxel_map:=true`; the default stays today's costmap until it wins). The one voxel map (TODO 22,
 [the design](../../../docs/designs/2026-12-14_one-voxel-map.md),
 [its review](../../../docs/designs/2026-12-14_one-voxel-map_review.md)): the lidar fills
 one map of hashed 8 x 8 x 8 blocks at seven levels, 0.125 m to 8 m; a level-6 block's
@@ -23,8 +23,11 @@ The safety locks never read it: they keep the raw cloud's scan and cubes.
 | Crate | Is | ROS? |
 |---|---|---|
 | `crates/voxel-map-core` | levels, keys, blocks, each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
+| `crates/voxel-map-node` | the node `voxel_map` (rclrs, its own program): the live map in `odom`, from `/sensors/lidar/points` and `/localization/odom/local`; out `/perception/voxel_map/cubes`, `ground`, `status` | yes |
 
-The node `voxel_map` comes in the design's step 5.
+`navigation.launch.py voxel_map:=true` (and `sim.launch.py`, `sim-check --voxel-map`)
+starts it and points the local costmap's lidar layer at its cubes. The stop zone keeps
+the scan or `voxels`' cubes.
 
 ## Invariants
 
@@ -41,3 +44,6 @@ same 0.25 m cells; 2 to 3.4 ms a cloud (`-- --nocapture` prints each).
 ```sh
 cd ros/perception/aav_voxel_map && cargo test --locked -p voxel-map-core   # tools/test.sh
 ```
+
+`test/test_voxel_map_node.py` (colcon test): a person and a wall in; both cubes out; the
+person walks off and the rays to the wall clear them within 2.5 s.

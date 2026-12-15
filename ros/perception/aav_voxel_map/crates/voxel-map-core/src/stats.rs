@@ -143,6 +143,29 @@ impl Stats {
         self.log_odds() > 0.0
     }
 
+    /// Keep the counts inside OctoMap's clamp, as a live map at its ring levels must: past
+    /// [`LOG_ODDS_MAX`] a hit adds nothing, so about nine misses clear even a voxel hit for
+    /// minutes (a person who walked away). Only for voxels filled straight from clouds;
+    /// the coarse levels keep true sums.
+    pub fn clamp_counts(&mut self) {
+        let misses = f64::from(self.misses) * -MISS_LOG_ODDS;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a small positive count"
+        )]
+        let most = ((LOG_ODDS_MAX + misses) / HIT_LOG_ODDS).floor().max(1.0) as u32;
+        self.hits = self.hits.min(most);
+    }
+
+    /// A ray passed through: one miss, unless the voxel is already as empty as the clamp
+    /// lets it be (with `clamp`), so a later hit tells at once.
+    pub fn add_miss(&mut self, clamp: bool) {
+        if !clamp || self.log_odds() > LOG_ODDS_MIN {
+            self.misses = self.misses.saturating_add(1);
+        }
+    }
+
     /// Halve every count and sum (the live map's decay): the mean and covariance stay.
     pub fn halve(&mut self) {
         let keep = self.n / 2;

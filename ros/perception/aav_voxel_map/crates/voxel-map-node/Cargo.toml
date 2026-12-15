@@ -1,0 +1,25 @@
+[package]
+name = "voxel-map-node"
+description = "voxel_map: the one voxel map, live in odom, as ROS 2 topics (a challenger for the costmap's lidar layer)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "TODO"
+
+[[bin]]
+name = "voxel_map"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+voxel-map-core = { path = "../voxel-map-core" }
+# Today's cubes' road fit, the lidar's mount and PointCloud2's bytes: the same as voxels'.
+voxels = { path = "../../../aav_voxels/crates/voxels" }
+
+[lints]
+workspace = true

@@ -332,3 +332,27 @@ fn the_band_keeps_what_stands_between_kerb_and_roof() {
     assert_eq!(kept.len(), 1);
     assert!(close(kept[0][0], 6.1, 1e-9) && close(kept[0][1], -0.1, 1e-9));
 }
+
+#[test]
+fn the_live_map_remembers_a_post_and_lets_go_of_one_that_left() {
+    let mut live = LiveMap::new(LiveRules::default());
+    let band = Band {
+        min_height: 0.3,
+        max_height: 1.9,
+        range: 30.0,
+    };
+    let lidar = [0.9, 0.1, 1.1]; // level with the person, so the rays pass through them
+    let post = [5.1, 0.1, 1.0];
+    let wall = [10.1, 0.1, 1.0];
+    // A person 5 m ahead for a second, then gone: the wall behind is seen through them.
+    for tick in 0..10 {
+        live.add(&[post, wall], [0.0; 3], lidar, f64::from(tick) * 0.1);
+    }
+    assert_eq!(live.cubes(|p| p, |_, _| 0.0, band).len(), 2);
+    for tick in 10..20 {
+        live.add(&[wall], [0.0; 3], lidar, f64::from(tick) * 0.1);
+    }
+    let left = live.cubes(|p| p, |_, _| 0.0, band);
+    assert_eq!(left.len(), 1, "the person left: {left:?}");
+    assert!(close(left[0][0], 10.1, 0.13));
+}

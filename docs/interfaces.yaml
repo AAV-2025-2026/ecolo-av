@@ -630,7 +630,7 @@ topics:
     type: sensor_msgs/msg/PointCloud2
     drop_in: {min_hz: 9, max_hz: 12, frame: lidar_link, reliable: true}
     pub: [lidar_cloud, carla_adapter, simulator, sim_lidar_relay, lidar_merge]
-    sub: [lidar_scan, voxels, debug_hud, ndt, actuator_test, hw_panel, sensor_watchdog, web, aav_world, web_watch, web_views, web_cars]
+    sub: [lidar_scan, voxels, voxel_map, debug_hud, ndt, actuator_test, hw_panel, sensor_watchdog, web, aav_world, web_watch, web_views, web_cars]
     live: [road, car]
     note: On the car, the roof Velodyne VLP-16 through the stock velodyne_pointcloud (lidar_cloud, its factory calibration VLP16db.yaml), in lidar_link, 10 Hz, 0.9-100 m, unorganised - rays that hit nothing are left out; fields x, y, z, intensity, ring, time. car.launch.py runs it where the machine file has the lidar part (orin, all); lidar:=false turns it off everywhere. In Ravensim, a generic 16-beam roof lidar (like a VLP-16) in lidar_link, 10 Hz, 1800 x 16 points, 0.5-100 m, inf where a ray hit nothing. Reliable (about 0.9 MB a cloud). On by default in the road and test_lot worlds (lidar:=false turns it off). Its one reader for navigation is lidar_scan (navigation.launch.py lidar:=true), which flattens it into /sensors/lidar/scan; or, in the voxels trial (voxels:=true), voxels, which cuts it into cubes (/perception/voxels/cubes). The sensor watchdog watches it wherever a lidar runs (its lidar input - STALE after 1 s, FROZEN on the same cloud for 1 s while the car moves; it stops navigation and the AI slot, TODO 246). With faults:=true, Ravensim's cloud goes to sim_lidar_relay first (/vehicle/sim/lidar/points), which passes it on through its fault (stop, freeze). With the stands model (car.launch.py stands_twin:=true, the digital twin, step 7; off by default) lidar_merge publishes it instead, announced STANDS - the real lidar's points within 4 m (less config/stands.yaml's cut boxes) and the campus's cast from the twin beyond, unorganised, Ravensim's fields (x, y, z, intensity, speed, ring), the real scan's stamp. aav_web (web_views on its own car, web_cars on the others' domains; the screens in the browser, step 4) reads it only while a browser is attached to that car - best-effort, keep last 1, a cloud within 200 ms of the last one sent dropped unread - and sends the browser one point per 0.2 m cell, the 20,000 nearest, 5 a second (views-wire's lidar frame).
   /sensors/lidar/points_raw:
@@ -653,6 +653,22 @@ topics:
     note: The roof lidar flattened (aav_lidar lidar_scan - navigation.launch.py lidar:=true) - in base_link, 720 ranges all the way round, each the nearest point between 0.3 m and the roof plus 0.5 m (vehicle.obstacle_heights), inf where there is none. Best effort, 10 Hz. Read by the local costmap's lidar_layer and the stop zone. From the roof, the lowest beam (15 degrees down from 1.8 m) meets a 1 m box only 3 m away, so low things close in front are the radar's.
 
   # --- perception ---
+  /perception/voxel_map/cubes:
+    type: sensor_msgs/msg/PointCloud2
+    drop_in: {min_hz: 9, max_hz: 12, frame: base_link, reliable: true}
+    pub: [voxel_map]
+    sub: [costmap]
+    note: A challenger (TODO 22, docs/designs/2026-12-14_one-voxel-map.md), only with navigation.launch.py voxel_map:=true (needs the lidar) - the one voxel map, live in odom (aav_voxel_map voxel_map), as the local costmap's cubes. In base_link, the cloud's stamp, 10 Hz, fields x, y, z (float32) - the mean of every occupied 0.25 m voxel (level 1; OctoMap's hit and miss counts, rays from the lidar wearing away what it sees through) between 0.3 m and the roof plus 0.5 m above the cloud's fitted road, out to 30 m. It remembers what the lidar no longer sees (counts halve every 2 s, a fine voxel goes 10 s after its last hit). Then the local costmap's lidar_layer marks with it instead of the scan or /perception/voxels/cubes. No safety lock reads it - the stop zone keeps the scan or voxels' cubes. Reliable, depth 1.
+  /perception/voxel_map/ground:
+    type: sensor_msgs/msg/PointCloud2
+    pub: [voxel_map]
+    sub: [costmap]
+    note: The voxel map's road, with each cube cloud - as /perception/voxels/ground (the same fit, the same squares). The local costmap's lidar_layer clears with it. Reliable, depth 1.
+  /perception/voxel_map/status:
+    type: diagnostic_msgs/msg/DiagnosticStatus
+    pub: [voxel_map]
+    sub: []
+    note: The voxel map after every cloud - name voxel_map, level OK (odometry has come) or WARN (none yet - the car taken as still); values ms (the cloud read to the cubes published), cubes, points (into the map), rays, blocks, blocks_dropped, voxels_level_1, odometry, clouds_dropped. The league and the load check read it.
   /perception/voxels/cubes:
     type: sensor_msgs/msg/PointCloud2
     drop_in: {min_hz: 9, max_hz: 12, frame: base_link, reliable: true}
@@ -890,7 +906,7 @@ topics:
   /localization/odom/local:
     type: nav_msgs/msg/Odometry
     pub: [ekf_local]
-    sub: [mppi, navigator, scripted_driver, language_drive, actuator_test, sensor_watchdog, debug_hud, ndt, localization_health, dev_window, behaviour, ego, things, hud, voxels, web_views, web_cars, web_lab]
+    sub: [mppi, navigator, scripted_driver, language_drive, actuator_test, sensor_watchdog, debug_hud, ndt, localization_health, dev_window, behaviour, ego, things, hud, voxels, voxel_map, web_views, web_cars, web_lab]
     live: [turtle, sim, car, replay, bench]
     note: odom frame. Smooth; drifts.
   /localization/odom/global:

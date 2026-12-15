@@ -232,6 +232,8 @@ bench's argument names:
                       lane_pose:=true: the same topics
   voxels_impl:=rust   the Rust voxels node (aav_voxels) in the Python one's place, for
                       voxels:=true or screen_cubes:=true: the same topics and answers
+  voxel_map:=true     the one voxel map (aav_voxel_map, TODO 22, a challenger) feeds the
+                      local costmap's lidar layer; the stop zone keeps what it had
   lidar_group:=false  lidar_scan, voxels, things and radar_clusters each its own
                       program, as before 13 Dec; true (the default): one program, the
                       same nodes and topics (aav_lidar_group;
@@ -742,7 +744,7 @@ def launch_setup(context):
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
                       'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
-                      'world_peer', 'virtual_things')}
+                      'world_peer', 'virtual_things', 'voxel_map')}
     if flag['virtual_things'] and not flag['world_peer']:
         raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
                          'brings the virtual things in')
@@ -1000,6 +1002,7 @@ def launch_setup(context):
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
                                virtual_things=flag['virtual_things'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
+                               voxel_map=flag['voxel_map'],
                                lidar_group=str(lidar_group).lower(),
                                radar_clusters=str(radar_in_nav).lower(),
                                radar_minimum_points='5',
@@ -1602,6 +1605,9 @@ def generate_launch_description():
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
                               description='rust (aav_things): which things node tracks '
                                           'the cubes (the Python removed 20 Nov)'),
+        DeclareLaunchArgument('voxel_map', default_value='false',
+                              description='true: the one voxel map (aav_voxel_map, TODO 22, '
+                                          'a challenger) feeds the local costmap'),
         DeclareLaunchArgument('lidar_group', default_value='true',
                               description='true: lidar_scan, voxels, things and '
                                           'radar_clusters in one program (aav_lidar_group); '

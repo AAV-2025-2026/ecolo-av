@@ -44,6 +44,9 @@ docs/history/league-results-2026-11-16.md).
                                            no sensor checks, no drive; CI runs it on every
                                            pull request, so a renamed or retyped topic fails
                                            there, TODO 19)
+    pixi run sim-check --voxel-map         (every run with the lidar takes voxel_map:=true:
+                                            the local costmap on the one voxel map's cubes,
+                                            TODO 22; the stop zone as without)
     pixi run sim-check --voxels            (every run with the lidar takes voxels:=true: we
                                             reads the lidar as cubes, aav_voxels_py, instead of
                                             the flat scan; with --lidar-obstacle, the trial's
@@ -2642,6 +2645,7 @@ SIMULATOR = None      # --simulator ravensim (the only one); sim.launch.py's def
 COSTMAP = 'own'       # the only one since Nav2's went (17 Nov)
 LOCAL_COSTMAP = {'own': '/drivers/nav/costmap/local'}
 VOXELS = False   # --voxels: every session with the lidar takes voxels:=true
+VOXEL_MAP = False   # --voxel-map: ... and voxel_map:=true (TODO 22, the costmap's challenger)
 
 
 # m/s: --stop-point's drives. The spine caps the car at its MAX_SPEED, 1.0 m/s (spine-core
@@ -3652,6 +3656,9 @@ def session(launch_args, checks, log_path, label='', ignore=(), radar=True, spin
         # The trial: the cubes instead of the scan, which then has no publisher.
         launch_args = list(launch_args) + ['voxels:=true']
         ignore = tuple(ignore) + ('/sensors/lidar/scan',)
+    if VOXEL_MAP and 'lidar:=false' not in launch_args:
+        # The one voxel map feeds the local costmap; the stop zone keeps what it had.
+        launch_args = list(launch_args) + ['voxel_map:=true']
     ignore = (tuple(ignore) + (LIDAR_TOPICS if 'lidar:=false' in launch_args else ())
               + (WATCHDOG_TOPICS if 'watchdog:=false' in launch_args else ())
               + (() if CAMERAS else CAMERA_TOPICS))
@@ -3735,8 +3742,9 @@ def main():
               file=sys.stderr)
         return 2
     lidar = '--no-lidar' not in args
-    global VOXELS
+    global VOXELS, VOXEL_MAP
     VOXELS = lidar and '--voxels' in args
+    VOXEL_MAP = lidar and '--voxel-map' in args
     scan_check = check_voxels if VOXELS else check_lidar_scan
     global CAMERAS
     CAMERAS = '--no-cameras' not in args

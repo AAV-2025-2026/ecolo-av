@@ -37,7 +37,7 @@ current): after adding, moving or removing a package, run
 | [aav_radar_clusters](../ros/perception/aav_radar_clusters/README.md) | Rust | radar_clusters in Rust (rclrs) | `crates/radar-clustering` | `crates/clusters-node` | `test/` | `launch/` |
 | [aav_stop_sign](../ros/perception/aav_stop_sign/README.md) | Rust | stop_sign_watcher in Rust (rclrs) | `crates/stop-sign-core` | `crates/stop-sign-node` | `test/` | - |
 | [aav_things](../ros/perception/aav_things/README.md) | Rust | things in Rust (rclrs) | `crates/scene-core`, `crates/things-core` | `crates/things-node` | `test/` | `config/` |
-| [aav_voxel_map](../ros/perception/aav_voxel_map/README.md) | Rust |  | `crates/voxel-map-core` | - | - | - |
+| [aav_voxel_map](../ros/perception/aav_voxel_map/README.md) | Rust | voxel_map in Rust (rclrs), a challenger (TODO 22, navigation.launch.py voxel_map:=true) | `crates/voxel-map-core` | `crates/voxel-map-node` | `test/` | - |
 | [aav_voxels](../ros/perception/aav_voxels/README.md) | Rust | voxels in Rust (rclrs) | `crates/voxels` | `crates/voxels-node` | `test/` | - |
 | [aav_voxels_py](../ros/perception/aav_voxels_py/README.md) | Python | A trial beside aav_lidar's flat scan | `aav_voxels_py/cubes.py` | `aav_voxels_py/voxels_node.py` | `test/` | - |
 

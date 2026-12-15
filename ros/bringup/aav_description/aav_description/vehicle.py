@@ -2130,6 +2130,7 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
 def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False,
                ghost=False, controller=DEFAULT_CONTROLLER, plan_around=True, camera=False,
                planner='own', lattice_file=None, voxels=False, kerbs=False,
+               voxel_map=False,
                virtual_things=False):
     """
     Return a copy of nav2.yaml's settings (`nav2`, loaded) with what RewrittenYaml can't write.
@@ -2168,6 +2169,9 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     - with `voxels` and `lidar` (aav_voxels_py, a trial): the lidar_layer reads the cubes and
       the road they saw (sources voxels, voxels_ground) instead of the scan, and
       collision_monitor's voxels source takes the lidar's place;
+    - with `voxel_map` and `lidar` (aav_voxel_map, a challenger, TODO 22): the lidar_layer
+      reads the one voxel map's cubes and road (/perception/voxel_map/*) instead; the stop
+      zone keeps what it had;
     - with `kerbs` and `lidar` (TODO 119): the local costmap's kerb_layer (marks only) and
       collision_monitor's steps source, both on /perception/voxels/steps: the step
       finder's kerbs, those of the last 10 s kept by the node (the roof lidar loses a kerb
@@ -2216,13 +2220,19 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                     ('kerb_layer', kerbs and lidar),
                                     ('virtual_layer', virtual_things)) if not on}
     local['plugins'] = [p for p in local['plugins'] if p not in gone]
-    if cubes:
+    if cubes or (voxel_map and lidar):
         # The cubes stand up to the roof plus its margin: the layer, which bounds every
         # source's heights too, must let them through.
         layer = local['lidar_layer']
         layer['observation_sources'] = 'voxels voxels_ground'
         for bound in ('min_obstacle_height', 'max_obstacle_height'):
             layer[bound] = float(layer['voxels'][bound])
+        if voxel_map:
+            # The one voxel map's cubes instead (TODO 22, a challenger): the costmap only.
+            # The stop zone (collision_monitor above) keeps the scan or voxels' cubes.
+            for source in ('voxels', 'voxels_ground'):
+                layer[source]['topic'] = layer[source]['topic'].replace(
+                    '/perception/voxels/', '/perception/voxel_map/')
     # The planner sees what the sensors see too, so it plans round an obstacle that isn't on
     # the map (docs/plan.md M5): a copy of each running sensor's layer, before the inflation.
     # Not the ghost: it tests the stop, and the car must stop for it, not steer round it.

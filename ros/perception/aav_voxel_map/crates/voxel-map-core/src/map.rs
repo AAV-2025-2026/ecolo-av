@@ -146,7 +146,7 @@ impl VoxelMap {
                 .get_mut(&block)
                 .and_then(|b| b.voxels.get_mut(&index))
             {
-                stats.misses = stats.misses.saturating_add(1);
+                stats.add_miss(k.level <= TOP_RING);
             }
             key = k.parent();
         }
@@ -220,15 +220,20 @@ impl VoxelMap {
     }
 
     /// Add `stats` (about `key`'s centre) into the map.
+    /// At the ring levels the counts stay inside OctoMap's clamp ([`Stats::clamp_counts`]).
     fn add(&mut self, key: VoxelKey, stats: &Stats) {
         let (block, index) = key.split();
-        self.blocks
+        let held = self
+            .blocks
             .entry(block)
             .or_default()
             .voxels
             .entry(index)
-            .or_default()
-            .merge(stats);
+            .or_default();
+        held.merge(stats);
+        if key.level <= TOP_RING {
+            held.clamp_counts();
+        }
     }
 
     /// m: from `parent`'s centre to `child`'s.

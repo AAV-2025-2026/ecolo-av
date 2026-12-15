@@ -1,0 +1,51 @@
+//! voxel_map: the one voxel map, live in odom (TODO 22, a challenger;
+//! docs/designs/2026-12-14_one-voxel-map.md). The costmap's lidar layer reads its cubes
+//! instead of voxels' with navigation.launch.py voxel_map:=true. No safety lock reads it.
+//!
+//! Subscribes  /sensors/lidar/points          sensor_msgs/PointCloud2, reliable, keep last 1
+//!             /localization/odom/local       nav_msgs/Odometry: base_link in odom (until
+//!                                            it comes, the car is taken as still)
+//! Publishes   /perception/voxel_map/cubes    sensor_msgs/PointCloud2, base_link, x y z
+//!                                            float32, reliable, depth 1: the mean of every
+//!                                            occupied 0.25 m voxel (level 1) between
+//!                                            min_height and max_height above the cloud's
+//!                                            fitted road, out to range_max; the cloud's stamp
+//!             /perception/voxel_map/ground   sensor_msgs/PointCloud2, the same QoS: the
+//!                                            road this cloud saw (as /perception/voxels/ground)
+//!             /perception/voxel_map/status   diagnostic_msgs/DiagnosticStatus, every cloud:
+//!                                            ms, cubes, points, rays, blocks, blocks_dropped,
+//!                                            voxels_level_1, odometry, clouds_dropped
+//! Parameters  min_height, max_height (m above the road), range_max (m): as voxels';
+//!             ray_reach (m, 15), half_life (s, 2), forget (s, 10): the live map's rules;
+//!             lidar_xyz (m), lidar_rpy (rad), body ([x from, x to, half width], m):
+//!             mandatory, from vehicle.yaml through navigation.launch.py.
+//!
+//! No serving, no calls, never TF. The maths is voxel-map-core, with no ROS.
+
+use std::sync::Arc;
+
+use anyhow::Result;
+use rclrs::*;
+use ros_env::nav_msgs::msg::Odometry;
+use ros_env::sensor_msgs::msg::PointCloud2;
+use voxel_map_node::{cloud_options, odom_options, VoxelMapNode};
+
+fn main() -> Result<()> {
+    let context = Context::default_from_env()?;
+    let mut executor = context.create_basic_executor();
+    let node = executor.create_node("voxel_map")?;
+    let worker = node.create_worker(VoxelMapNode::new(&node)?);
+    let _cloud = worker
+        .create_subscription(cloud_options(), |s: &mut VoxelMapNode, msg: PointCloud2| {
+            s.on_cloud(&msg)
+        })?;
+    let _odom = worker
+        .create_subscription(odom_options(), |s: &mut VoxelMapNode, msg: Odometry| {
+            s.on_odom(&msg)
+        })?;
+    // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
+    let commands = Arc::clone(executor.commands());
+    ctrlc::set_handler(move || commands.halt_spinning())?;
+    executor.spin(SpinOptions::default()).first_error()?;
+    Ok(())
+}

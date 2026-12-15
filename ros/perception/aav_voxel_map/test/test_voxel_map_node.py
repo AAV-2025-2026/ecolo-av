@@ -1,0 +1,125 @@
+"""
+The voxel_map node itself: clouds and odometry in, the live map's cubes and status out.
+
+It starts the built node on its own ROS domain, on this computer only, and plays a
+made-up scene: the road, a person 6 m ahead and a wall 12 m ahead. The cubes must hold
+both, in base_link with the cloud's stamp; once the person walks off, the rays to the
+wall wear them away and only the wall stays. Needs the workspace built and sourced:
+`colcon test` runs it.
+"""
+
+import os
+import signal
+import subprocess
+import time
+
+import numpy as np
+import pytest
+
+try:
+    from ament_index_python.packages import get_package_prefix
+    from diagnostic_msgs.msg import DiagnosticStatus
+    from nav_msgs.msg import Odometry
+    import rclpy
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
+    from sensor_msgs.msg import PointCloud2
+    from sensor_msgs_py import point_cloud2
+    from std_msgs.msg import Header
+except ImportError:
+    rclpy = None
+
+pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
+
+LIDAR = (0.0, 0.0, 1.8)
+BODY = (-0.5, 1.9, 0.8)
+KEYS = ['ms', 'cubes', 'points', 'rays', 'blocks', 'blocks_dropped', 'voxels_level_1',
+        'odometry', 'clouds_dropped']
+
+
+def scene(person):
+    """Return the scene's points in the lidar's frame: road, wall, and the person or not."""
+    xs, ys = np.meshgrid(np.arange(3.0, 14.0, 0.1), np.arange(-3.0, 3.0, 0.1))
+    road = np.stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)], axis=1)
+    wy, wz = np.meshgrid(np.arange(-3.0, 3.0, 0.05), np.arange(0.4, 1.6, 0.05))
+    wall = np.stack([np.full(wy.size, 12.1), wy.ravel(), wz.ravel()], axis=1)
+    parts = [road, wall]
+    if person:
+        py, pz = np.meshgrid(np.arange(-0.2, 0.2, 0.05), np.arange(0.4, 1.6, 0.05))
+        parts.append(np.stack([np.full(py.size, 6.05), py.ravel(), pz.ravel()], axis=1))
+    return (np.concatenate(parts) - np.asarray(LIDAR)).astype(np.float32)
+
+
+def test_the_map_keeps_the_wall_and_lets_the_person_go():
+    ros_domain = os.environ.get('AAV_TEST_DOMAIN') or str(180 + os.getpid() % 30)
+    env = dict(os.environ, ROS_DOMAIN_ID=ros_domain,
+               ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
+    os.environ.update({k: env[k] for k in ('ROS_DOMAIN_ID', 'ROS_AUTOMATIC_DISCOVERY_RANGE')})
+    binary = os.path.join(get_package_prefix('aav_voxel_map'), 'lib', 'aav_voxel_map',
+                          'voxel_map')
+    node = subprocess.Popen(
+        [binary, '--ros-args', '-p', f'lidar_xyz:={list(LIDAR)}',
+         '-p', 'lidar_rpy:=[0.0, 0.0, 0.0]', '-p', f'body:={list(BODY)}'],
+        env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    rclpy.init()
+    try:
+        me = rclpy.create_node('voxel_map_node_test')
+        newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+        got = {'cubes': [], 'ground': [], 'status': []}
+        me.create_subscription(PointCloud2, '/perception/voxel_map/cubes',
+                               got['cubes'].append, newest)
+        me.create_subscription(PointCloud2, '/perception/voxel_map/ground',
+                               got['ground'].append, newest)
+        me.create_subscription(DiagnosticStatus, '/perception/voxel_map/status',
+                               got['status'].append, 10)
+        out = me.create_publisher(PointCloud2, '/sensors/lidar/points', newest)
+        odom = me.create_publisher(Odometry, '/localization/odom/local', 10)
+        stamp = [100.0]
+
+        def play(points, clouds):
+            for _ in range(clouds):
+                header = Header(frame_id='lidar_link')
+                header.stamp.sec = int(stamp[0])
+                header.stamp.nanosec = int(round((stamp[0] % 1) * 1e9)) % 1_000_000_000
+                odom.publish(Odometry())
+                out.publish(point_cloud2.create_cloud_xyz32(header, points))
+                stamp[0] += 0.1
+                for _ in range(4):
+                    rclpy.spin_once(me, timeout_sec=0.05)
+
+        end = time.monotonic() + 60.0
+        while not all(got.values()) and time.monotonic() < end and node.poll() is None:
+            play(scene(person=True), 1)
+        assert all(got.values()), ('nothing back: ' + (
+            node.stdout.read().decode() if node.poll() is not None
+            else str({k: len(v) for k, v in got.items()})))
+        play(scene(person=True), 10)
+
+        def xs():
+            cloud = got['cubes'][-1]
+            assert cloud.header.frame_id == 'base_link'
+            assert [f.name for f in cloud.fields] == ['x', 'y', 'z']
+            xyz = point_cloud2.read_points_numpy(cloud, field_names=('x', 'y', 'z'))
+            return np.asarray(xyz).reshape(-1, 3)[:, 0]
+
+        both = xs()
+        assert ((both > 5.9) & (both < 6.3)).any(), 'the person'
+        assert ((both > 11.9) & (both < 12.3)).any(), 'the wall'
+        status = got['status'][-1]
+        assert [kv.key for kv in status.values] == KEYS
+        values = {kv.key: kv.value for kv in status.values}
+        assert values['odometry'] == 'true' and int(values['rays']) > 0
+
+        play(scene(person=False), 25)
+        gone = xs()
+        assert not ((gone > 5.9) & (gone < 6.3)).any(), 'the person left: no cubes there'
+        assert ((gone > 11.9) & (gone < 12.3)).any(), 'the wall stays'
+        me.destroy_node()
+    finally:
+        rclpy.try_shutdown()
+        if node.poll() is None:
+            os.killpg(node.pid, signal.SIGINT)
+            try:
+                node.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(node.pid, signal.SIGKILL)
+    assert node.returncode == 0, 'the node did not stop cleanly on Ctrl-C'
