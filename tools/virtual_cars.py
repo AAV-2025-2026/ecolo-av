@@ -27,14 +27,16 @@ Each car is `sim.launch.py setup:=car` with:
 Every car runs at real time with camera lockstep off (`real_time_factor:=1.0`,
 `camera_lockstep:=false`: docs/designs/2026-12-03_digital-twin.md, section 2) and a 200 Hz
 clock (`clock_hz:=200`; the single car keeps 1000), through
-`tools/ros.sh --local`, so it never reaches a real car. Watch them with `pixi run world`:
-it puts each car's body into the others' Ravensim. Ctrl-C stops every car (by its own
+`tools/ros.sh --local`, so it never reaches a real car. Each car shares its body on the
+world domain 101 (`world_peer:=true world_range:=LOCALHOST`: this computer only) and puts
+the others' into its own Ravensim (aav_peer world_link, sim_bodies); `pixi run world`
+only watches. Ctrl-C stops every car (by its own
 process group). Each car's log is in the folder it prints.
 
 `--goal X,Y[,YAW]` (map frame) gives every car its own spot there once: the first the goal,
 each next one 10 m on along YAW (one goal can't hold two cars), each when it is ready
 (`tools/virtual_goal.py`: its frames, the sensor watchdog, the navigator, and the other cars'
-bodies placed by `pixi run world`, for 5 s); each car's answer is printed and kept in
+bodies placed by its sim_bodies, for 5 s); each car's answer is printed and kept in
 `<car>-goal.log`. Start the world sim once the cars print "started": a node on a car's
 domain before its launch's check makes it refuse the domain.
 
@@ -183,7 +185,10 @@ def command(car, car_file, world, cameras, extra):
     cmd = ['tools/ros.sh', '--local', 'ros2', 'launch', 'aav_bringup', 'sim.launch.py',
            'setup:=car', f'car_file:={car_file}', f'world:={world}',
            f'web_port:={car.web_port}', f'esp32_status_port:={car.esp32_port}',
-           'camera_lockstep:=false', 'real_time_factor:=1.0', f'clock_hz:={CLOCK_HZ}']
+           'camera_lockstep:=false', 'real_time_factor:=1.0', f'clock_hz:={CLOCK_HZ}',
+           # The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md): each car places
+           # the others in its own Ravensim itself; on this computer only.
+           'world_peer:=true', 'world_range:=LOCALHOST']
     if not cameras:
         cmd += ['cameras:=false', 'perception:=false']
     if car.start is not None:
@@ -217,7 +222,7 @@ def goal_command(goal, others=0):
     """
     Return the command that gives one car (its domain in the environment) the goal once.
 
-    `others`: the other cars' bodies it waits to see placed (the world sim's) first.
+    `others`: the other cars' bodies it waits to see placed (by sim_bodies) first.
     """
     x, y, yaw = goal
     return [sys.executable, str(ROOT / 'tools/virtual_goal.py'), f'{x}', f'{y}', f'{yaw}',

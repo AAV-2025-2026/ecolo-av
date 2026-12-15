@@ -38,3 +38,27 @@ Every switch is **off by default**. With them off, the car's graph is exactly as
 ```bash
 cargo test -p peer-core          # the logic, no ROS (tools/test.sh runs it)
 ```
+
+## Run it
+
+```bash
+pixi run virtualcars mppi mpc --no-cameras     # world_peer:=true, the world on this computer only
+ros2 launch aav_bringup sim.launch.py world_peer:=true world_range:=LOCALHOST
+```
+
+| Argument | Default | Means |
+|---|---|---|
+| `world_peer` | `false` | start `world_link` (and `sim_bodies` on a virtual car) |
+| `world_range` | `SUBNET` | the world domain's discovery; `LOCALHOST` keeps it on this computer |
+| `world_domain` | `101` | the world domain; a test may move it |
+
+The car file's `world:` block gives `peers` (static peers where multicast is blocked) and,
+on the real car only, `accept` (who may add virtual things; empty is nobody).
+
+## Checked
+
+| What | How | Result |
+|---|---|---|
+| Two links see each other; a stopped one goes in under 2.5 s | `test/test_world_link.py` | passes |
+| Two virtual cars place each other in their own Ravensim, no `aav_world` | `pixi run virtualcars mppi mpc --no-cameras --world test_lot` | each Ravensim had the other's `peer_..._car` (15 Dec) |
+| Two computers; the real car | - | **untested** |

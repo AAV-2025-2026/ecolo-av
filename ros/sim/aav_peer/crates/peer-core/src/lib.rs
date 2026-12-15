@@ -6,10 +6,14 @@
 //! | [`map_id`] | whether two peers' maps agree: the same datum a must, another hash a warning |
 //! | [`clock`] | the clock check both ways: a round trip carried in `PeerInfo` |
 //! | [`table`] | every other peer's bodies: accept, refuse, move to now, hold, drop, the limits |
+//! | [`link`] | the world link's own side: the car's body from its pose, a virtual car's wall stamp, its pace |
+//! | [`placing`] | others' bodies into a virtual car's Ravensim: spawn, place (with the twist), delete |
 //! | [`physics`] | one body's physics: the `BodyPhysics` trait, `Walker`, `Still` |
 
 pub mod body;
 pub mod clock;
+pub mod link;
 pub mod map_id;
 pub mod physics;
+pub mod placing;
 pub mod table;

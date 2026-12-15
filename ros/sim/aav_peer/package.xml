@@ -18,8 +18,10 @@
   <depend>visualization_msgs</depend>
   <depend>diagnostic_msgs</depend>
   <depend>simulation_interfaces</depend>
+  <depend>rosgraph_msgs</depend>
   <depend>aav_interfaces</depend>
   <exec_depend>aav_description</exec_depend>
+  <exec_depend>aav_localization</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <test_depend>ament_cmake_test</test_depend>

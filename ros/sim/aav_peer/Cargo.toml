@@ -5,7 +5,7 @@ resolver = "2"
 #   cargo test -p peer-core
 # peer-node: the ROS nodes (rclrs): world_link, sim_bodies, crowd, virtual_things. colcon
 #   builds them through CMakeLists.txt.
-members = ["crates/peer-core"]
+members = ["crates/peer-core", "crates/peer-node"]
 
 [workspace.package]
 version = "0.1.0"

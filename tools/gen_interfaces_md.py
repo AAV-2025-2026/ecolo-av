@@ -26,8 +26,8 @@ def render(spec):
            '`road` is the sim in its road world (`world:=road`): what is live in `sim` must be '
            'live there too. `spine` is the road world with the spine in the loop '
            '(`spine:=true`): what is live in `road` must be live there too. '
-           'A topic marked **world domain** is on domain 101, the peer-to-peer world\'s own '
-           'graph, not a car\'s.',
+           "A topic marked **world domain** is on domain 101, the peer-to-peer world's own "
+           "graph, not a car's.",
            '', '## Topics', '',
            '| Topic | Type | Publishers | Subscribers | Must be live in | Notes |',
            '|---|---|---|---|---|---|']

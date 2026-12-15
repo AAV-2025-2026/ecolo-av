@@ -373,6 +373,10 @@ bench's argument names:
                       with nothing in the world: pixi run ghost ahead 10, pixi run ghost off.
                       Its own costmap layer and stop zone source: it only adds
                       (docs/ghost-obstacles.md)
+  world_peer:=true   the peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md):
+                      world_link sends this car's body to the world domain 101 and brings the
+                      others' in; sim_bodies places them in this Ravensim. world_range:=SUBNET
+                      (LOCALHOST for a test on one computer), world_domain:=101. Off by default
   safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
                       it reads the drivers' commands and says what it would send on
                       /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
@@ -1232,6 +1236,17 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
+    if arg('world_peer').lower() == 'true':
+        # The peer-to-peer world: this car's own door to it (aav_peer), off by default.
+        named = car_files.load(car_file) if car_file else None
+        actions.append(include(
+            context, 'aav_peer', 'world_peer.launch.py', car_kind='virtual',
+            car_name=named['name'] if named else 'sim',
+            colour=named['colour'] if named else '#3cb44b',
+            world=world_path,
+            world_peers=','.join(named['world']['peers']) if named else '',
+            world_range=arg('world_range'), world_domain=arg('world_domain'),
+            sim_bodies='true', use_sim_time='true'))
     if stands_twin:
         # The stands model on this car's wheels, on the simulated clock, from where this
         # car stands; its far points from this world.
@@ -1413,6 +1428,15 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
+        DeclareLaunchArgument('world_peer', default_value='false',
+                              description='true: the peer-to-peer world (aav_peer world_link '
+                                          'and sim_bodies): share bodies on the world domain'),
+        DeclareLaunchArgument('world_range', default_value='SUBNET',
+                              description="world_peer only: the world domain's discovery, "
+                                          'SUBNET or LOCALHOST (a test on one computer)'),
+        DeclareLaunchArgument('world_domain', default_value='101',
+                              description='world_peer only: the world domain (a test may move '
+                                          'it)'),
         DeclareLaunchArgument('stands_twin', default_value='false',
                               description='true: the virtual check of the stands model '
                                           '(aav_stands): this car on its stands plays the real '
