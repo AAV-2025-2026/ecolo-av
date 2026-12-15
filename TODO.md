@@ -77,7 +77,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ✅ `docs/hardware-layer.md` (14 Dec) |
 | 19 | Contract check on every PR (a headless sim-check in CI) | ✅ `sim-check --no-cameras --contract-only` in the `linux` job (14 Dec; 16 s on a Mac) |
 | 20 | Error docs for the 88 functions | ⬜ |
-| 22 | Lidar: the costmap reads the lidar group's cubes, not the raw cloud (measure CPU and memory before and after) | ⬜ |
+| 22 | **One voxel map** (Ben, 14 Dec): the lidar fills one map of hashed blocks; bigger cubes are sums of smaller ones, and the level of detail grows finer near the car. The costmap, NDT, the bakes (Lab, Hall, Campus) and the things all read it; RavenTiles' chunks are its top level. Design and review first (learn from OctoMap, Voxblox, VDBFusion), then a challenger beside today's NDT and costmap, swapped when it wins. Safety locks keep the raw cloud | ⬜ |
 | 23 | The navigation group in one program, as the lidar group (costmap, planner, navigator, smoother, follower) | ⬜ |
 | 24 | Clean-up sweep: the last `_rs` names (switch values `mpc_lag_rs`, `hybrid_rs`, `lattice_rs`; old package names in docs), and anything else built twice (Ben: "well structured and organized") | ⬜ |
 | 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
