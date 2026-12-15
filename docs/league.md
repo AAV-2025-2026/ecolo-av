@@ -92,6 +92,11 @@ pixi run measure controllers --ndt-ekf --tours lot --runs 3      # a pose challe
 pixi run virtualcar world:=campus tracker:=mpc                  # watch one
 ```
 
+Every tour reverses where it must, as the stack does (`reversing:=true`, the default since
+15 Dec). `--forward-only` runs the old way: then nothing can back the car out where it
+doesn't fit (the lot tour's turn back stuck 1 of 2 on 15 Dec). A score from before 15 Dec
+without `--reversing` beside it was forward only.
+
 `tools/controller_compare.py` runs them; `tools/drive_metrics.py` and
 `tools/score_drive.py` hold the numbers (no ROS). How a localizer or an odometry is scored
 fairly: [Trials](trials.md#scoring-a-localizer-fairly).
