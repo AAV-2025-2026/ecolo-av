@@ -278,3 +278,57 @@ fn forgetting_drops_only_the_fine_blocks_behind_the_car() {
     map.forget([0.0; 3], 50);
     assert!(map.voxels(Level::FINEST).is_empty());
 }
+
+#[test]
+fn a_ray_through_a_voxel_seen_before_wears_it_away() {
+    let mut map = VoxelMap::default();
+    let level = Level::new(1).expect("level 1");
+    // A post 5 m ahead, seen once at t = 0.
+    let post = [5.1, 0.1, 1.0];
+    map.insert_cloud(&[post], [0.0; 3], 0);
+    let key = map.grid.voxel_at(post, level).expect("a key");
+    assert!(map.stats(key).expect("the post").occupied());
+    // Then a wall 10 m ahead, seen through where the post was: three clouds.
+    let wall = [10.1, 0.1, 1.0];
+    for t in 1..=3 {
+        map.insert_cloud(&[wall], [0.0; 3], t);
+        assert_eq!(map.cast([0.0, 0.1, 1.0], &[wall], level, 15.0, t), 1);
+    }
+    let post_stats = map.stats(key).expect("still held");
+    assert_eq!(post_stats.misses, 3);
+    assert!(!post_stats.occupied(), "seen through: no longer occupied");
+    // The wall's own voxel is the ray's end: never missed.
+    let wall_key = map.grid.voxel_at(wall, level).expect("a key");
+    assert_eq!(map.stats(wall_key).expect("the wall").misses, 0);
+}
+
+#[test]
+fn a_ray_past_its_reach_is_not_cast() {
+    let mut map = VoxelMap::default();
+    let level = Level::new(1).expect("level 1");
+    assert_eq!(map.cast([0.0; 3], &[[20.0, 0.0, 1.0]], level, 15.0, 0), 0);
+}
+
+#[test]
+fn the_band_keeps_what_stands_between_kerb_and_roof() {
+    let mut map = VoxelMap::default();
+    let level = Level::new(1).expect("level 1");
+    // The car at (100, 50) in odom, facing +y: base_link x is odom y.
+    let car = [100.0, 50.0, 0.0];
+    let points = [
+        [100.1, 55.1, 0.05], // the road: under the band
+        [100.1, 56.1, 1.0],  // a person: in it
+        [100.1, 57.1, 4.0],  // a branch: over it
+        [100.1, 90.1, 1.0],  // past the range
+    ];
+    map.insert_cloud(&points, car, 0);
+    let to_base = |p: Vec3| [p[1] - car[1], car[0] - p[0], p[2]];
+    let band = Band {
+        min_height: 0.3,
+        max_height: 1.9,
+        range: 30.0,
+    };
+    let kept = map.band(level, to_base, |_, _| 0.0, band);
+    assert_eq!(kept.len(), 1);
+    assert!(close(kept[0][0], 6.1, 1e-9) && close(kept[0][1], -0.1, 1e-9));
+}

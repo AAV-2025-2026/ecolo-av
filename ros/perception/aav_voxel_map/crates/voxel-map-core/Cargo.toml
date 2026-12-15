@@ -10,3 +10,7 @@ license = "TODO"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The golden check (tests/golden.rs): today's cubes on the recorded clouds are the yardstick.
+voxels = { path = "../../../aav_voxels/crates/voxels" }

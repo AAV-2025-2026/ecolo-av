@@ -22,7 +22,7 @@ The safety locks never read it: they keep the raw cloud's scan and cubes.
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/voxel-map-core` | levels, keys, blocks, each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, misses, decay, forgetting | no |
+| `crates/voxel-map-core` | levels, keys, blocks, each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
 
 The node `voxel_map` comes in the design's step 5.
 
@@ -33,6 +33,10 @@ The node `voxel_map` comes in the design's step 5.
 - No `unwrap` in library code; `cargo clippy -D warnings` clean.
 
 ## Testing
+
+`tests/golden.rs` (the design's step 2): the nine recorded clouds of `aav_voxels`'
+`python_vectors.txt` through the map; its level-1 band against today's cubes: 99.8 % the
+same 0.25 m cells; 2 to 3.4 ms a cloud (`-- --nocapture` prints each).
 
 ```sh
 cd ros/perception/aav_voxel_map && cargo test --locked -p voxel-map-core   # tools/test.sh

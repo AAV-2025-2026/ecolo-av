@@ -3,5 +3,19 @@
 version = 4
 
 [[package]]
+name = "cloud-view"
+version = "0.1.0"
+
+[[package]]
 name = "voxel-map-core"
 version = "0.1.0"
+dependencies = [
+ "voxels",
+]
+
+[[package]]
+name = "voxels"
+version = "0.1.0"
+dependencies = [
+ "cloud-view",
+]

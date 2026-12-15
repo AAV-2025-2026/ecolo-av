@@ -13,13 +13,18 @@
 //!
 //! A cloud goes in by ring ([`Rings`]): a point near the car into level 0, 1 and 2; further
 //! out into 1 and 2, or 2 only. Each cloud's level-2 sums are then added to levels 3-6.
+//! Rays from the lidar ([`VoxelMap::cast`]) add misses to what they pass; the costmap
+//! reads the occupied voxels in the obstacle band ([`VoxelMap::band`]).
 
 mod grid;
 mod map;
+mod project;
+mod rays;
 mod stats;
 
 pub use grid::{BlockKey, Grid, Level, VoxelKey, BLOCK, LEVELS};
 pub use map::{Block, Rings, VoxelMap};
+pub use project::Band;
 pub use stats::{Stats, HIT_LOG_ODDS, LOG_ODDS_MAX, LOG_ODDS_MIN, MISS_LOG_ODDS};
 
 /// A point or a vector, m: x forward (or east), y left (or north), z up.
