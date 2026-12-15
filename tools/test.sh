@@ -129,6 +129,8 @@ if command -v cargo >/dev/null; then
   (cd ros/bringup/aav_parts && cargo test -q --locked -p parts-core)
   section "ros/sim/aav_stands: the stands model: the twin's pose, the lidar merge"
   (cd ros/sim/aav_stands && cargo test -q --locked -p stands-core)
+  section "ros/sim/aav_peer: the peer-to-peer world: bodies, the table, the clock, walkers"
+  (cd ros/sim/aav_peer && cargo test -q --locked -p peer-core)
   section "ros/perception/aav_stop_sign: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
   (cd ros/perception/aav_stop_sign && cargo test -q --locked -p stop-sign-core)
   section "ros/inputs/aav_drive_to_point: the point driver in Rust, the Python modules' answers"
@@ -245,6 +247,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/safety/aav_mux_state -p mux-state-core
   rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/sim/aav_stands -p stands-core
+  rust_style ros/sim/aav_peer -p peer-core
   rust_style ros/perception/aav_stop_sign -p stop-sign-core
   rust_style ros/inputs/aav_drive_to_point -p point-core
   rust_style ros/bringup/aav_description/car-model

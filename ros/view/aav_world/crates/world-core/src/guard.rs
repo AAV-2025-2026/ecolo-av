@@ -12,13 +12,18 @@
 //! The attached car's lidar and voxels are subscribed only while it is attached (only
 //! they cross the WiFi; the rest is poses at 10 Hz).
 //!
+//! The **world domain** (101, the peer-to-peer world, `docs/designs/2026-12-14_p2p-world.md`)
+//! is a third kind: [`Plan::world`]. Only `/world/bodies` and `/world/peers` live there;
+//! its discovery is SUBNET with the static peers the car file lists ([`Plan::peers`], set
+//! for that context alone by world-ros), or LOCALHOST for a test on one computer.
+//!
 //! `aav_web` (the screens in the browser, step 2) joins its extra domains (`--domains`)
 //! with [`Plan::watch_only`]: the same rules, with no clients and no truth at all, each
 //! subscription held only [`When`] its car is listed, selected or attached.
 
 use std::fmt;
 
-use crate::cars::Kind;
+use crate::cars::{Kind, WORLD_DOMAIN};
 
 /// Who's who (`aav_interfaces/CarInfo`), latched.
 pub const CAR: &str = "/system/car";
@@ -49,6 +54,10 @@ pub const TRUTH: &str = "/vehicle/sim/truth";
 pub const SPAWN: &str = "/vehicle/sim/spawn_entity";
 /// Ravensim's service: move it (`simulation_interfaces/SetEntityState`).
 pub const SET_STATE: &str = "/vehicle/sim/set_entity_state";
+/// The world domain: every peer's bodies (`aav_interfaces/WorldBodies`), 20 Hz each.
+pub const WORLD_BODIES: &str = "/world/bodies";
+/// The world domain: every peer's note (`aav_interfaces/PeerInfo`), latched, every 2 s.
+pub const WORLD_PEERS: &str = "/world/peers";
 
 /// How far discovery reaches: `ROS_AUTOMATIC_DISCOVERY_RANGE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +128,10 @@ pub struct Plan {
     /// Services the world sim calls here (a request is a write).
     pub clients: Vec<&'static str>,
     pub subscriptions: Vec<Subscription>,
+    /// Static peers for this context alone (`ROS_STATIC_PEERS`: computer names or
+    /// addresses), from the car file's `world.peers`. Only the world domain has any; a
+    /// car's context never reaches past its own range through them.
+    pub peers: Vec<String>,
 }
 
 /// Why a plan was refused.
@@ -128,6 +141,8 @@ pub enum GuardError {
     NotWatched(u8),
     /// A rule for the real car's domain broken: in words.
     WritesIntoRealCar(String),
+    /// A rule for the world domain broken: in words.
+    World(String),
 }
 
 impl fmt::Display for GuardError {
@@ -135,6 +150,7 @@ impl fmt::Display for GuardError {
         match self {
             GuardError::NotWatched(d) => write!(f, "domain {d} isn't watched (42, 61-80)"),
             GuardError::WritesIntoRealCar(why) => write!(f, "the real car's domain: {why}"),
+            GuardError::World(why) => write!(f, "the world domain: {why}"),
         }
     }
 }
@@ -168,12 +184,16 @@ pub fn parse_domains(text: &str) -> Result<Vec<u8>, String> {
     Ok(domains)
 }
 
-/// The plan for a watched domain: 42 is the real car's, 61-80 virtual cars'.
+/// The plan for a watched domain: 42 is the real car's, 61-80 virtual cars', 101 the
+/// world's (with no static peers: [`Plan::world`] gives them).
 pub fn plan(domain: u8) -> Result<Plan, GuardError> {
+    if domain == WORLD_DOMAIN {
+        return Plan::world(Discovery::Subnet, Vec::new());
+    }
     let kind = Kind::of_domain(domain).ok_or(GuardError::NotWatched(domain))?;
     let discovery = match kind {
         Kind::Real => Discovery::Subnet,
-        Kind::Virtual => Discovery::Localhost,
+        Kind::Virtual | Kind::World => Discovery::Localhost,
     };
     let plan = Plan::for_kind(kind, domain, discovery);
     plan.check()?;
@@ -190,7 +210,7 @@ impl Plan {
         // every 2 s.
         let latched_reliability = match kind {
             Kind::Real => Reliability::BestEffort,
-            Kind::Virtual => Reliability::Reliable,
+            Kind::Virtual | Kind::World => Reliability::Reliable,
         };
         let latched = |topic| Subscription {
             topic,
@@ -213,7 +233,7 @@ impl Plan {
         ];
         // Only a virtual car is given the others' bodies (step 5): never the real car.
         let clients = match kind {
-            Kind::Real => Vec::new(),
+            Kind::Real | Kind::World => Vec::new(),
             Kind::Virtual => {
                 subscriptions.push(stream(TRUTH, When::Always));
                 vec![SPAWN, SET_STATE]
@@ -228,6 +248,45 @@ impl Plan {
             publishers: Vec::new(),
             clients,
             subscriptions,
+            peers: Vec::new(),
+        }
+    }
+
+    /// The world domain's plan ([`WORLD_DOMAIN`]): `/world/bodies` and `/world/peers`
+    /// published and read, nothing else; rosout and parameter services off. `discovery`:
+    /// SUBNET (with `peers`, the car file's `world.peers`, where multicast is blocked), or
+    /// LOCALHOST for a test on one computer, which takes no peers.
+    pub fn world(discovery: Discovery, peers: Vec<String>) -> Result<Self, GuardError> {
+        let plan = Self::world_on(WORLD_DOMAIN, discovery, peers);
+        plan.check()?;
+        Ok(plan)
+    }
+
+    /// The world's rules on any domain. [`Plan::world`] is the one to use; this is for
+    /// tests, which may keep the world on a test domain.
+    pub fn world_on(domain: u8, discovery: Discovery, peers: Vec<String>) -> Self {
+        let bodies = Subscription {
+            topic: WORLD_BODIES,
+            reliability: Reliability::BestEffort,
+            durability: Durability::Volatile,
+            when: When::Always,
+        };
+        let notes = Subscription {
+            topic: WORLD_PEERS,
+            reliability: Reliability::Reliable,
+            durability: Durability::TransientLocal,
+            when: When::Always,
+        };
+        Self {
+            domain,
+            kind: Kind::World,
+            discovery,
+            rosout: false,
+            parameter_services: false,
+            publishers: vec![WORLD_BODIES, WORLD_PEERS],
+            clients: Vec::new(),
+            subscriptions: vec![bodies, notes],
+            peers,
         }
     }
 
@@ -240,7 +299,8 @@ impl Plan {
         let kind = Kind::of_domain(domain).ok_or(GuardError::NotWatched(domain))?;
         let discovery = match kind {
             Kind::Real => Discovery::Subnet,
-            Kind::Virtual => Discovery::Localhost,
+            // of_domain never gives World.
+            Kind::Virtual | Kind::World => Discovery::Localhost,
         };
         let plan = Self::watch_only_for_kind(kind, domain, discovery);
         plan.check()?;
@@ -317,7 +377,17 @@ impl Plan {
     }
 
     /// The real car's rules: nothing written into its domain, nothing that can hold it back.
+    /// The world's: only its two topics, no services, and static peers only there.
     pub fn check(&self) -> Result<(), GuardError> {
+        if self.kind == Kind::World {
+            return self.check_world();
+        }
+        if !self.peers.is_empty() {
+            return Err(GuardError::World(format!(
+                "static peers on domain {}: only the world domain has any",
+                self.domain
+            )));
+        }
         if self.kind != Kind::Real {
             return Ok(());
         }
@@ -343,6 +413,34 @@ impl Plan {
                 "{} is reliable: it could hold the car back",
                 s.topic
             ));
+        }
+        Ok(())
+    }
+
+    /// Only bodies and peer notes cross (the design's privacy NFR).
+    fn check_world(&self) -> Result<(), GuardError> {
+        let world = |why: String| Err(GuardError::World(why));
+        let allowed = [WORLD_BODIES, WORLD_PEERS];
+        if let Some(topic) = self.publishers.iter().find(|t| !allowed.contains(t)) {
+            return world(format!(
+                "a publisher on {topic}: only bodies and peers cross"
+            ));
+        }
+        if let Some(s) = self
+            .subscriptions
+            .iter()
+            .find(|s| !allowed.contains(&s.topic))
+        {
+            return world(format!("a subscription to {}", s.topic));
+        }
+        if let Some(service) = self.clients.first() {
+            return world(format!("a client of {service}"));
+        }
+        if self.rosout || self.parameter_services {
+            return world("rosout or parameter services on".to_owned());
+        }
+        if self.discovery == Discovery::Localhost && !self.peers.is_empty() {
+            return world("LOCALHOST with static peers: they'd reach other computers".to_owned());
         }
         Ok(())
     }
@@ -446,6 +544,36 @@ mod tests {
         // The real car's Ravensim topics don't exist: not asked for.
         let real = Plan::watch_only(42).unwrap();
         assert!(real.held(When::Attached).all(|s| s.topic != ENTITIES));
+    }
+
+    #[test]
+    fn the_world_domain_carries_only_bodies_and_peers() {
+        let world = plan(WORLD_DOMAIN).unwrap();
+        assert_eq!(world.kind, Kind::World);
+        assert_eq!(world.discovery, Discovery::Subnet);
+        assert_eq!(world.publishers, vec![WORLD_BODIES, WORLD_PEERS]);
+        assert!(world.clients.is_empty());
+        assert!(!world.rosout && !world.parameter_services);
+        let with_peers = Plan::world(Discovery::Subnet, vec!["ben-mbp.local".into()]).unwrap();
+        assert_eq!(with_peers.peers, vec!["ben-mbp.local".to_owned()]);
+        // Anything else crossing is refused.
+        let mut leak = world.clone();
+        leak.publishers.push(POSE);
+        assert!(leak.check().is_err());
+        let mut reads = world.clone();
+        reads.subscriptions[0].topic = LIDAR;
+        assert!(reads.check().is_err());
+        // LOCALHOST takes no peers; a car's context never has any.
+        assert!(Plan::world(Discovery::Localhost, vec!["x".into()]).is_err());
+        let mut car = plan(61).unwrap();
+        car.peers.push("ben-mbp.local".into());
+        assert!(car.check().is_err());
+        // Not a car's domain: the screens' --domains still refuse it.
+        assert!(parse_domains("101").is_err());
+        assert_eq!(
+            Plan::watch_only(WORLD_DOMAIN),
+            Err(GuardError::NotWatched(WORLD_DOMAIN))
+        );
     }
 
     #[test]

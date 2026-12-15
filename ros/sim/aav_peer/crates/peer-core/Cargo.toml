@@ -1,0 +1,12 @@
+[package]
+name = "peer-core"
+description = "The peer-to-peer world's logic with no ROS: bodies, the table of other peers' bodies (accept, refuse, move to now, hold, drop), the clock and map checks, the physics plugins (walker, still), virtual things"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
