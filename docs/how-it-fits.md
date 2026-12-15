@@ -10,25 +10,37 @@ touching the others.
 
 ## The parts by name
 
-Seven parts on the car, two around it (Ben, 9 Dec). A Raven name marks a part you could
-swap out whole; anything smaller has a plain name inside its part. The folders under
-`ros/` follow the parts (13 Dec): `perception`, `pose`, `plan`, `control`, `safety`, `spine`,
-`sim`, `hud` and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
+Seven parts on the car, two around it (Ben, 9 Dec; RavenSim became RavenVirtual on 14 Dec).
+A Raven name marks a part you could swap out whole; anything smaller has a plain name
+inside its part. Each part has its own page: its job, a picture, its topics, its packages,
+its defaults and challengers, and what is tested. The folders under `ros/` follow the
+parts (13 Dec): `perception`, `pose`, `plan`, `control`, `safety`, `spine`, `sim`, `hud`
+and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
 ([ros/README.md](../ros/README.md)).
+
+```text
+ sensors ─▶ RavenPerception ─┐
+         ─▶ RavenPose ───────┼─▶ RavenPlan ─▶ RavenControl (ego) ─▶ RavenSpine   (the real car)
+            RavenWorld ──────┘                    ▲    │        └▶ RavenVirtual (a virtual car)
+                                       RavenSafety: the locks round it all
+ RavenView watches every part, from outside
+```
 
 | Part | What it does | Inside it |
 |---|---|---|
-| RavenPerception | what's around the car | lidar, cameras, radar, the lane finder, the things tracker |
-| RavenPose | where the car is | IMU, wheels, GPS, NDT, the two EKFs; RTK next |
-| RavenWorld | the map | tiles (the file format), lanes, mapping, online and offline SLAM |
-| RavenPlan | what to do, in three layers | **route** (which roads), **rules** (stop, yield, pass: behaviour), **path and speed** near the car, with its costmap |
-| RavenControl | how to move | MPC, MPPI; then `ego` turns it into steering, throttle and brake; the car model (Ackermann, lags) |
-| RavenSafety | keeps it safe; never swapped | the command mux, the safety filter, the locks, the watchdogs |
-| RavenSpine | the hardware | the ESP32 firmware, the boards, CAN |
-| RavenSim *(around the car)* | the truth for virtual cars | physics, virtual sensors |
-| RavenView *(around the car)* | every screen | browser views, the HUD |
+| [RavenPerception](arch-perception.md) | what's around the car | lidar, cameras, radar, the lane finder, the things tracker |
+| [RavenPose](arch-pose.md) | where the car is | IMU, wheels, GPS, NDT, the two EKFs; RTK next |
+| [RavenWorld](arch-world.md) | the map | tiles (RavenTiles), lanes, maps from drives, the bakes |
+| [RavenPlan](arch-plan.md) | what to do, in three layers | **route** (which roads), **rules** (stop, yield, pass: behaviour), **path and speed** near the car, with its costmap |
+| [RavenControl](arch-control.md) | how to move | the MPC (default), MPPI (by hand), the command limiter; then `ego`, the command point; the car model |
+| [RavenSafety](arch-safety.md) | keeps it safe; **never swapped** | the command mux and its locks, the sensor and output muxes, the watchdog, the e-stop, the stop zone |
+| [RavenSpine](arch-spine.md) | the hardware | the ESP32 firmware, the spine bridge, `aav.dbc` |
+| [RavenVirtual](arch-virtual.md) *(around the car)* | a virtual car's body | physics, virtual sensors (the program: Ravensim) |
+| [RavenView](arch-view.md) *(around the car)* | every screen | the HUD, the web page, the developer window, the world sim |
 
-The digital twin is RavenWorld, RavenSim and RavenView together, with each car's live data.
+Two more pages tie them together: [The real car = the virtual car](arch-real-and-virtual.md)
+(ego + RavenSpine against ego + RavenVirtual; RavenState) and
+[One world: peers and maps](arch-one-world.md).
 
 ## Many cars, one world: seen from outside, never inside
 
@@ -51,6 +63,8 @@ aren't ours. Each car has its own ROS network (its domain), which keeps them apa
 virtual car's simulator gets the other cars' bodies, to draw for its lidar and cameras, and
 nothing else. The names, colours and lines are for the people watching, in RavenView; there
 you can also open **one** car and look at everything inside it, to debug it.
+
+How the cars share the world, and the maps they all read: [One world: peers and maps](arch-one-world.md).
 
 ## 1. Sensors: raw data
 
@@ -129,8 +143,9 @@ level of [the league](league.md), with challengers beside the champion
 | Plan, follow, replan, recover | `aav_navigator` | |
 | Where may I go | `aav_costmap` | |
 | The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid`), the lane's centre (`path:=lane`) |
-| Steer along it | `aav_mpc`, the one MPC (since 13 Dec) | MPPI, `mppi` (`tracker:=`) |
-| Smooth the command | `aav_smoother` | |
+| Round the path's corners (**path rounding**) | the planner's plan smoothing | |
+| Steer along it | `aav_mpc`, the one MPC (since 13 Dec), with **follow-smoothing** (its reference averaged over ±2 m) | MPPI, `mppi` (`tracker:=`) |
+| Limit the command (**command limiter**) | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |
 
 ## 4. ego: the car's brain
@@ -262,7 +277,7 @@ car) change.
 
 ![Bench mode's graph](img/graph-bench.svg)
 
-### The simulator (drawn with Gazebo, before 16 Nov; Ravensim's graph has the same topics)
+### The simulator (saved 20 Oct; Ravensim's graph has the same topics)
 
 ![The simulator's graph](img/graph-sim.svg)
 

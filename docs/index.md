@@ -16,13 +16,14 @@ moves the car.**
 | 1. Sense | Sensors publish raw data. Two filters (EKFs) work out where the car is. |
 | 2. Propose | Each driver proposes a speed and a turn rate: joystick, keyboard, script or navigation (a route, a plan, a path follower). |
 | 3. Pick | `twist_mux` passes on the highest-priority driver. `/safety/estop` blocks them all. |
-| 4. Convert | **ego**, the virtual car, turns that into a speed and steering angle the car can do. |
+| 4. Convert | **ego**, the command point, turns that into a speed and steering angle the car can do. |
 | 5. Move | One backend moves something: the real car, Ravensim (our simulator), CARLA, or a turtle on the screen. |
 
 ## New here?
 
 | You are | Start with |
 |---|---|
+| new to the stack | [How it fits](how-it-fits.md), then the nine parts (from [RavenPerception](arch-perception.md) to [RavenView](arch-view.md)), then [Status](status.md) |
 | after what we built, on one page to share | [What we built](what-we-built.md) |
 | after the current release: what's new, how to run it, what's left | [Release 0.5](release-0.5.md) |
 | after what works today, and what's next | [Status](status.md); the work list is `TODO.md` |

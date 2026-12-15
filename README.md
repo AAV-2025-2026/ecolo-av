@@ -42,23 +42,26 @@ new algorithm).
  cameras      two EKFs       RC, keyboard...                           Ackermann   CARLA, a turtle
 ```
 
-The parts by name (Ben, 9 Dec): seven on the car, two around it.
+The parts by name (Ben, 9 Dec): seven on the car, two around it. Each has its own page.
+New here? Read [How it fits](docs/how-it-fits.md), then the parts, then [Status](docs/status.md).
 
 | Part | What it does |
 |---|---|
-| RavenPerception | what's around the car: lidar, cameras, radar, lanes, the things tracker |
-| RavenPose | where the car is: IMU, wheels, GPS, NDT, the two EKFs |
-| RavenWorld | the map: tiles, lanes, mapping |
-| RavenPlan | what to do: the route, the rules (stop, yield, pass), the path and speed near the car |
-| RavenControl | how to move: the MPC, then `ego` turns it into steering, throttle and brake |
-| RavenSafety | keeps it safe, never swapped: the command mux, the safety filter, the locks, the watchdogs |
-| RavenSpine | the hardware: the ESP32 firmware, the boards, CAN |
-| RavenSim *(around the car)* | the truth for virtual cars: physics, virtual sensors |
-| RavenView *(around the car)* | every screen: the web page, the HUD, the map |
+| [RavenPerception](docs/arch-perception.md) | what's around the car: lidar, cameras, radar, lanes, the things tracker |
+| [RavenPose](docs/arch-pose.md) | where the car is: IMU, wheels, GPS, NDT, the two EKFs |
+| [RavenWorld](docs/arch-world.md) | the map: tiles (RavenTiles), lanes, maps from drives |
+| [RavenPlan](docs/arch-plan.md) | what to do: the route, the rules (stop, yield, pass), the path and speed near the car |
+| [RavenControl](docs/arch-control.md) | how to move: the MPC, then `ego`, the command point, turns it into steering, throttle and brake |
+| [RavenSafety](docs/arch-safety.md) | keeps it safe, never swapped: the command mux and its locks, the sensor and output muxes, the watchdog, the stop zone |
+| [RavenSpine](docs/arch-spine.md) | the hardware: the ESP32 firmware, the spine bridge, `aav.dbc` |
+| [RavenVirtual](docs/arch-virtual.md) *(around the car)* | a virtual car's body kit: physics, virtual sensors (the program: Ravensim) |
+| [RavenView](docs/arch-view.md) *(around the car)* | every screen: the web page, the HUD, the map |
 
-Many cars can share one world, real and virtual, each on its own ROS network: a car sees
-the others only through its own sensors. Each box in detail: [How it fits](docs/how-it-fits.md);
-the ideas behind it: [How self-driving works](docs/how-self-driving-works.md).
+The real car is ego + RavenSpine; a virtual car is ego + RavenVirtual, with the same stack
+above ([The real car = the virtual car](docs/arch-real-and-virtual.md)). Many cars can
+share one world, real and virtual, each on its own ROS network: a car sees the others only
+through its own sensors ([One world: peers and maps](docs/arch-one-world.md)). The ideas
+behind it: [How self-driving works](docs/how-self-driving-works.md).
 
 ## The pages people ask for
 
