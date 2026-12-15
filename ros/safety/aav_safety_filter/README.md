@@ -160,9 +160,25 @@ follower ─► smoother ─► stop zone ─► /drivers/nav/cmd_vel_raw ─►
   filter passed 0.002 m/s on). The filter's run 3 reached all four.
 - Without it, the stop zone stopped the car hundreds of times at the same spot; with it,
   the filter slowed the car first (`speed_barrier`).
-- Worse: one harder speed change. **Not the default yet.** The next steps: the same with
-  the MPC (the default follower), then the sim default; stands and the car later, with
-  their gates (`docs/actuator-tests.md`).
+- Worse: one harder speed change.
+
+**With the MPC** (the default follower; `--trackers mpc`, the same otherwise):
+
+| | Live | Without |
+|---|---|---|
+| Legs reached | 9/12 | **12/12** |
+| Stop-zone stops | 0 | 0 |
+| Sway | 0.022 m/s² | 0.020 m/s² |
+| Hardest speed change | 0.86 m/s² | 0.85 m/s² |
+| Off the path, mean | 0.23 m | 0.23 m |
+| Mean speed | 0.76 m/s | 0.83 m/s |
+
+- The MPC needs no help on the lot: without the filter, no stop-zone stop at all.
+- Live, one run drove 46 m on "round the building" (41 m in the others) and ended where
+  the car doesn't fit; its last two legs could not start. Why it went long: not found yet.
+- **Not the default.** It helps a follower that leans on the stop zone (MPPI), and costs
+  the MPC a little speed. Next: find the 46 m run's cause, then score again; stands and
+  the car later, with their gates (`docs/actuator-tests.md`).
 - Found on the way: with `behaviour:=false` there is no road ahead, so the filter sent
   0 m/s and the car never moved. `safety_filter:=live` now refuses to start without it.
 
