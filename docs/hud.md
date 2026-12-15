@@ -228,7 +228,7 @@ light HUD of 10 Dec).
 The thing is the nearest one ahead that the reason is about: a person for `person`, a stop
 sign for `sign`, anything moving for `moving` and `oncoming lane`, anything for `obstacle`.
 Other things stay grey. The rule is `map-core`'s `trajectory`; the web page's views draw
-the same one.
+the same one, with the P2P world's virtual people too (`/world/virtual/things`).
 
 **Green is earned.** It shows only when all of these are fresh and well: the car's status,
 the output mux, the watchdog, who drives and the locks, the position, ego's line, the

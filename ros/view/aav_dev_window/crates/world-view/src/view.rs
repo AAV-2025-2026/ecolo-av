@@ -1872,6 +1872,7 @@ mod tests {
                     l: 0.5,
                     w: 0.5,
                     yaw: 0.0,
+                    speed: 0.0,
                 }],
             }),
             Frame::Voxels(vec![Voxel {

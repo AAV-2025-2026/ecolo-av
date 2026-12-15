@@ -8,7 +8,7 @@
 //! | always | sub | `/localization/odom/global` (map: the pose) | nav_msgs/Odometry |
 //! | selected | sub | `/localization/odom/local` (odom: to move the things onto the map) | nav_msgs/Odometry |
 //! | selected | sub | `/plan` (map) | nav_msgs/Path |
-//! | selected | sub | `/world/things` (odom) | aav_interfaces/Things |
+//! | selected | sub | `/world/things`, `/world/virtual/things` (odom; the second only with `virtual_things:=true`): drawn as one list | aav_interfaces/Things |
 //! | selected | sub | `/ego/trace` (base_link; best-effort, keep last 1): the trajectory line's faint line | nav_msgs/Path |
 //! | selected | sub | `/ego/ahead`, `/drivers/nav/behaviour/state` (best-effort, keep last 1): its stop and its colour | diagnostic_msgs/DiagnosticStatus |
 //! | selected | sub | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (reliable, transient local; a virtual car's Ravensim: the other cars' bodies) | MarkerArray, PoseArray |
@@ -209,26 +209,32 @@ pub fn subscribe(
             );
         },
     )?));
+    // The real things and, with virtual_things:=true, the P2P world's (ids from 1,000,000):
+    // the trajectory line's capsule is whichever the car controls for.
+    let heard = |m: Things| -> Vec<HeardThing> {
+        m.things
+            .into_iter()
+            .map(|t| HeardThing {
+                id: t.id,
+                kind: t.kind,
+                x: f64::from(t.x),
+                y: f64::from(t.y),
+                vx: f64::from(t.vx),
+                vy: f64::from(t.vy),
+                length: f64::from(t.length),
+                width: f64::from(t.width),
+            })
+            .collect()
+    };
     let v = Arc::clone(views);
     kept.push(Box::new(node.create_subscription(
         "/world/things".qos(qos("/world/things")),
-        move |m: Things| {
-            let list = m
-                .things
-                .into_iter()
-                .map(|t| HeardThing {
-                    id: t.id,
-                    kind: t.kind,
-                    x: f64::from(t.x),
-                    y: f64::from(t.y),
-                    vx: f64::from(t.vx),
-                    vy: f64::from(t.vy),
-                    length: f64::from(t.length),
-                    width: f64::from(t.width),
-                })
-                .collect();
-            hear(&v, Heard::Things(list));
-        },
+        move |m: Things| hear(&v, Heard::Things(heard(m))),
+    )?));
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/world/virtual/things".qos(qos("/world/virtual/things")),
+        move |m: Things| hear(&v, Heard::VirtualThings(heard(m))),
     )?));
     if entities {
         let names = Arc::new(Mutex::new(Vec::<Option<String>>::new()));

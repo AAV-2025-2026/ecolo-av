@@ -98,6 +98,9 @@ pub struct Thing {
     pub w: f64,
     /// rad: the way its box points.
     pub yaw: f64,
+    /// m/s over the ground along `yaw` (0: standing; the trajectory line's `moving` reason).
+    #[serde(default)]
+    pub speed: f64,
 }
 
 /// Every thing near the car.
@@ -857,6 +860,7 @@ mod tests {
                 l: 0.5,
                 w: 0.5,
                 yaw: 0.0,
+                speed: 1.2,
             }],
         });
         let Wire::Text(text) = things.to_wire() else {

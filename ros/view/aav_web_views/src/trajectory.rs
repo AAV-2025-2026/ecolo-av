@@ -156,18 +156,18 @@ pub fn panel(
                 .corner_radius(10.0)
                 .inner_margin(egui::Margin::symmetric(18, 8))
                 .show(ui, |ui| {
+                    // Never wrapped: the area's width is last frame's, so a longer
+                    // headline would break mid-word ("SLOWIN G").
                     ui.vertical_centered(|ui| {
-                        ui.label(
-                            egui::RichText::new(&view.headline)
-                                .size(22.0)
-                                .strong()
-                                .color(ink(pill.ink)),
-                        );
-                        ui.label(
-                            egui::RichText::new(&view.why)
-                                .size(15.0)
-                                .color(ink(pill.ink)),
-                        );
+                        let headline = egui::RichText::new(&view.headline)
+                            .size(22.0)
+                            .strong()
+                            .color(ink(pill.ink));
+                        ui.add(egui::Label::new(headline).extend());
+                        let why = egui::RichText::new(&view.why)
+                            .size(15.0)
+                            .color(ink(pill.ink));
+                        ui.add(egui::Label::new(why).extend());
                     });
                 });
         });
@@ -190,7 +190,8 @@ pub fn panel(
                 .corner_radius(8.0)
                 .inner_margin(egui::Margin::symmetric(10, 4))
                 .show(ui, |ui| {
-                    ui.label(egui::RichText::new(words).size(16.0).color(ink(FACE.ink)));
+                    let words = egui::RichText::new(words).size(16.0).color(ink(FACE.ink));
+                    ui.add(egui::Label::new(words).extend());
                 });
         });
     Ok(())

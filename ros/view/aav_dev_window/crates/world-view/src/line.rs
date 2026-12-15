@@ -98,7 +98,7 @@ fn in_the_way(model: &ViewModel, car: Pose, reason: &str) -> Option<(Capsule, St
         .map(|t| trajectory::Thing {
             name: &t.kind,
             at: Point::new(t.x, t.y),
-            velocity: Point::new(0.0, 0.0),
+            velocity: Point::new(t.yaw.cos(), t.yaw.sin()) * t.speed,
             size: Point::new(t.l, t.w),
         })
         .collect();
@@ -146,6 +146,7 @@ mod tests {
             l: 4.0,
             w: 1.8,
             yaw: std::f64::consts::FRAC_PI_2,
+            speed: 0.0,
         }];
         m.ahead = Some((
             Ahead {
@@ -174,6 +175,16 @@ mod tests {
         // The car's box turned a quarter: its pill runs along the map's y.
         assert!((pill.a.x - 12.0).abs() < 1e-9 && (pill.a.y - pill.b.y).abs() > 2.0);
         assert!((pill.radius - 0.9).abs() < 1e-9);
+    }
+
+    #[test]
+    fn something_moving_is_the_thing_by_its_speed() {
+        // The planner waits for something moving (a P2P world walker): only a moving thing.
+        let mut m = model("reacting", "moving", Some(0.0));
+        assert!(line(&m, 10.0).expect("a view").capsule.is_none());
+        m.things[0].speed = 1.2;
+        let (_, words) = line(&m, 10.0).expect("a view").capsule.expect("a capsule");
+        assert_eq!(words, "car 12 m");
     }
 
     #[test]

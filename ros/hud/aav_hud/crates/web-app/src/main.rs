@@ -3097,10 +3097,11 @@ mod tests {
             assert!(!node.contains(writes), "views_ros.rs has {writes}");
         }
         // The six selected topics and the pose (its own, with the picker's heard time); the
-        // trajectory line's three (`/ego/trace`, `/ego/ahead`, the behaviour's state); while
+        // trajectory line's three (`/ego/trace`, `/ego/ahead`, the behaviour's state) and the
+        // virtual things; while
         // attached the voxels, the lidar and a camera (raw or preview). The info pages' are
         // feed-ros's, which only subscribes too.
-        assert_eq!(node.matches("create_subscription(").count(), 14);
+        assert_eq!(node.matches("create_subscription(").count(), 15);
     }
 
     #[test]

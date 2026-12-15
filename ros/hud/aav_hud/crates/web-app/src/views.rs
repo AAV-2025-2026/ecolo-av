@@ -161,6 +161,7 @@ fn things_on_map(things: &[HeardThing], odoms: &Odometries) -> Option<(Things, V
                 l: t.length,
                 w: t.width,
                 yaw,
+                speed,
             })
         })
         .collect();
@@ -329,6 +330,9 @@ pub enum Heard {
     Ahead(Summary),
     /// `/world/things` (odom).
     Things(Vec<HeardThing>),
+    /// `/world/virtual/things` (odom): the P2P world's people and cones, sent with the
+    /// next real list.
+    VirtualThings(Vec<HeardThing>),
     /// `/perception/voxels/cubes`: base_link points.
     Voxels(Vec<[f32; 3]>),
     /// The other virtual cars placed in this car's Ravensim (map): each its name and pose.
@@ -433,6 +437,8 @@ impl Asks {
 pub struct Views {
     odoms: Odometries,
     moving: Vec<MovingBox>,
+    /// The last `/world/virtual/things` list.
+    virtual_things: Vec<HeardThing>,
     sent: BTreeMap<String, Instant>,
     latest: Arc<Mutex<BTreeMap<Kind, Wire>>>,
     clients: broadcast::Sender<Wire>,
@@ -522,6 +528,7 @@ impl Views {
         Self {
             odoms: Odometries::default(),
             moving: Vec::new(),
+            virtual_things: Vec::new(),
             sent: BTreeMap::new(),
             latest: Arc::default(),
             clients: broadcast::channel(BACKLOG).0,
@@ -650,9 +657,15 @@ impl Views {
                 self.news.summary = Some((summary, now));
                 return self.ahead(now);
             }
-            Heard::Things(things) => {
-                let (things, moving) = things_on_map(&things, &self.odoms)?;
-                self.moving = moving;
+            Heard::VirtualThings(things) => {
+                self.virtual_things = things;
+                return None;
+            }
+            Heard::Things(mut things) => {
+                // The voxels' "what moves" is the real things' only.
+                self.moving = things_on_map(&things, &self.odoms)?.1;
+                things.extend(self.virtual_things.iter().cloned());
+                let (things, _) = things_on_map(&things, &self.odoms)?;
                 self.due("things", POSE_EVERY, now)
                     .then_some(Frame::Things(things))?
             }
@@ -1031,7 +1044,7 @@ mod tests {
             length: 0.6,
             width: 0.6,
         };
-        let Some(Frame::Things(things)) = v.hear(Heard::Things(vec![thing]), t0) else {
+        let Some(Frame::Things(things)) = v.hear(Heard::Things(vec![thing.clone()]), t0) else {
             panic!("things");
         };
         // odom (0,0,0) is map (10,20,0.5): 1 m along odom x is 1 m along yaw 0.5.
@@ -1047,6 +1060,18 @@ mod tests {
         // The cube at base_link (1, 0) is the moving person's: band 1.
         assert_eq!(cubes[0].band, Band::Moving);
         assert_eq!(cubes[1].band, Band::Still);
+        // A virtual person comes with the next real list (the trajectory line's capsule).
+        let walker = HeardThing {
+            id: 1_000_000,
+            ..thing.clone()
+        };
+        assert_eq!(v.hear(Heard::VirtualThings(vec![walker]), t0), None);
+        let later = t0 + Duration::from_secs(1);
+        let Some(Frame::Things(things)) = v.hear(Heard::Things(vec![thing]), later) else {
+            panic!("things");
+        };
+        let ids: Vec<u32> = things.list.iter().map(|t| t.id).collect();
+        assert_eq!(ids, [3, 1_000_000]);
     }
 
     #[test]
