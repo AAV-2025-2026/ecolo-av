@@ -1091,7 +1091,7 @@ topics:
   /world/virtual/things:
     type: aav_interfaces/msg/Things
     pub: [virtual_things]
-    sub: [behaviour, mpc]
+    sub: [behaviour, mpc, hud]
     live: []  # only with virtual_things:=true
     note: "The virtual things as a list, as /world/things - frame odom, 10 Hz (empty with nothing), ids from 1,000,000. Behaviour reads it with a second, separate tracker (virtual_things:=true) and takes the stricter answer; silence over 1 s holds (WAIT, virtual silent). mpc reads it as barriers.virtual_things_topic, at most 8 circles."
   /world/virtual/markers:

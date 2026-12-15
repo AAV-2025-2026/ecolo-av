@@ -1225,7 +1225,7 @@ fn things_ahead(c: &mut Canvas, state: &HudState, now: Instant, view: &View) {
     let Some((things, car)) = state.things_now(now) else {
         return;
     };
-    for thing in things {
+    for thing in &things {
         let middle = thing.in_base(car);
         if !view.shows(middle) {
             continue;
@@ -1246,7 +1246,7 @@ fn things_ahead(c: &mut Canvas, state: &HudState, now: Instant, view: &View) {
             c.centred(x, (top - 20.0).max(view.rect.1), 16.0, &words, c.t.text);
         }
     }
-    let far = things::named_ahead(things, car, NAMED_RANGE);
+    let far = things::named_ahead(&things, car, NAMED_RANGE);
     let past: Vec<_> = far
         .iter()
         .filter(|(t, _)| !view.shows(t.in_base(car)))

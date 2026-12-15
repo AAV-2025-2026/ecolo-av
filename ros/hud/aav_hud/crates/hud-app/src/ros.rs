@@ -22,8 +22,9 @@
 //!   announcer's one message even when it starts later;
 //! - the trajectory line (`/ego/trace`, `/ego/plan_ahead`, `/ego/stop_point`, `/ego/ahead`):
 //!   best effort, as the small messages; all base_link, so the HUD needs no TF;
-//! - the things (`/world/things`, odom) and the car's pose (`/localization/odom/local`,
-//!   odom): best effort; the pose places the things in AHEAD, so still no TF;
+//! - the things (`/world/things`; the virtual ones, `/world/virtual/things`; odom) and
+//!   the car's pose (`/localization/odom/local`, odom): best effort; the pose places the
+//!   things in AHEAD, so still no TF;
 //! - only with the campus face: who drives (`/control/command_mux/state`) and the plan
 //!   reliable, depth 1; the goal reliable; the car on the map (`/localization/odom/global`)
 //!   and the behaviour planner's state best effort. Their news goes to map-core's state,
@@ -357,6 +358,16 @@ fn spin(
         let tx = tx.clone();
         move |m: Things| send(&tx, Update::Things(m.things.iter().map(thing).collect()))
     })?;
+    let _virtual_list =
+        node.create_subscription(config.topic(Topic::VirtualThingList).sensor_data_qos(), {
+            let tx = tx.clone();
+            move |m: Things| {
+                send(
+                    &tx,
+                    Update::VirtualThingList(m.things.iter().map(thing).collect()),
+                )
+            }
+        })?;
     let _odom = node.create_subscription(config.topic(Topic::Odom).sensor_data_qos(), {
         let tx = tx.clone();
         move |m: Odometry| {

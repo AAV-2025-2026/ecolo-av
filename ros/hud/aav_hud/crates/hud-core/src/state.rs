@@ -101,6 +101,8 @@ pub enum Update {
     Ahead(ahead::Summary),
     /// The things near the car (odom), named by the camera.
     Things(Vec<Thing>),
+    /// The virtual things (odom): the crowd's walkers.
+    VirtualThingList(Vec<Thing>),
     /// The car's pose in odom: x, y (m), yaw (rad).
     CarPose(CarPose),
     /// What the car is reacting to.
@@ -126,6 +128,7 @@ impl Update {
             Self::StopPoint(_) => Some(Topic::StopPoint),
             Self::Ahead(_) => Some(Topic::Ahead),
             Self::Things(_) => Some(Topic::Things),
+            Self::VirtualThingList(_) => Some(Topic::VirtualThingList),
             Self::CarPose(_) => Some(Topic::Odom),
             Self::Behaviour(_) => Some(Topic::Behaviour),
             // Latched, sent once: its age says nothing about the data.
@@ -169,6 +172,8 @@ pub struct HudState {
     pub ahead: ahead::Ahead,
     /// The things near the car, as last heard (odom).
     pub things: Vec<Thing>,
+    /// The virtual things, as last heard (odom).
+    pub virtual_list: Vec<Thing>,
     /// The car's pose in odom, as last heard: x, y, yaw.
     pub car_pose: Option<CarPose>,
     /// What the car is reacting to, as last heard.
@@ -221,20 +226,27 @@ impl HudState {
             Update::StopPoint(s) => self.ahead.stop = Some(s),
             Update::Ahead(s) => self.ahead.summary = Some(s),
             Update::Things(t) => self.things = t,
+            Update::VirtualThingList(t) => self.virtual_list = t,
             Update::CarPose(p) => self.car_pose = Some(p),
             Update::Behaviour(b) => self.behaviour = Some(b),
         }
     }
 
     /// The things to draw and the car's pose to place them, both fresh; None if either
-    /// is quiet (old things would sit where the car no longer is).
+    /// is quiet (old things would sit where the car no longer is). The virtual things
+    /// (a walker's capsule too) join the real ones while they are fresh.
     #[must_use]
-    pub fn things_now(&self, now: Instant) -> Option<(&[Thing], CarPose)> {
+    pub fn things_now(&self, now: Instant) -> Option<(Vec<Thing>, CarPose)> {
         let fresh =
             self.health(Topic::Things, now).is_ok() && self.health(Topic::Odom, now).is_ok();
-        self.car_pose
-            .filter(|_| fresh)
-            .map(|pose| (self.things.as_slice(), pose))
+        let virtual_fresh = self.health(Topic::VirtualThingList, now).is_ok();
+        self.car_pose.filter(|_| fresh).map(|pose| {
+            let virtual_list = self.virtual_list.iter().filter(|_| virtual_fresh);
+            (
+                self.things.iter().chain(virtual_list).cloned().collect(),
+                pose,
+            )
+        })
     }
 
     /// The e-stop button was pressed: forget the last press's report.
@@ -358,6 +370,30 @@ mod tests {
         assert_eq!(things[0].label(), "person 3");
         assert_eq!(pose, (0.0, 0.0, 0.0));
         assert!(s.things_now(start + Duration::from_secs(2)).is_none());
+    }
+
+    #[test]
+    fn the_virtual_walkers_are_drawn_with_the_real_things_while_fresh() {
+        let start = Instant::now();
+        let mut s = HudState::new(HudConfig::default());
+        let thing = |id, name: &str| Thing {
+            id,
+            name: name.into(),
+            x: 4.0,
+            ..Thing::default()
+        };
+        s.apply(Update::CarPose((0.0, 0.0, 0.0)), start);
+        s.apply(Update::Things(vec![thing(3, "car")]), start);
+        s.apply(Update::VirtualThingList(vec![thing(9, "person")]), start);
+        let (things, _) = s.things_now(start).expect("fresh");
+        let labels: Vec<String> = things.iter().map(Thing::label).collect();
+        assert_eq!(labels, ["car 3", "person 9"]);
+        // The crowd gone quiet: only the real things.
+        let later = start + Duration::from_millis(1500);
+        s.apply(Update::Things(vec![thing(3, "car")]), later);
+        s.apply(Update::CarPose((0.0, 0.0, 0.0)), later);
+        let (things, _) = s.things_now(later).expect("fresh");
+        assert_eq!(things.len(), 1);
     }
 
     #[test]

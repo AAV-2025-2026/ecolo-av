@@ -115,6 +115,9 @@ pub enum Topic {
     /// The things near the car (`/world/things`, odom), named by the camera: drawn in
     /// AHEAD (hud_core::things).
     Things,
+    /// The virtual things (`/world/virtual/things`, odom: the crowd's walkers), drawn
+    /// with the real ones, as the web views do.
+    VirtualThingList,
     /// The car's pose in odom (the local EKF), to place the things in AHEAD.
     Odom,
     /// Who drives, and the locks (`/control/command_mux/state`): the campus face.
@@ -144,7 +147,7 @@ impl Topic {
     /// (latched), the watchdog and the self-test (banners of their own) and the output mux
     /// (its own panel). The trajectory line's four, the things and the car's pose have their
     /// own panel, AHEAD. The last five are only the campus face's ([`Topic::CAMPUS`]).
-    pub const UNLISTED: [Topic; 19] = [
+    pub const UNLISTED: [Topic; 20] = [
         Topic::Estop,
         Topic::Source,
         Topic::VirtualThings,
@@ -158,6 +161,7 @@ impl Topic {
         Topic::StopPoint,
         Topic::Ahead,
         Topic::Things,
+        Topic::VirtualThingList,
         Topic::Odom,
         Topic::MuxState,
         Topic::MapPose,
@@ -198,6 +202,7 @@ impl Topic {
             Self::StopPoint => "stop_point_topic",
             Self::Ahead => "ahead_topic",
             Self::Things => "things_topic",
+            Self::VirtualThingList => "virtual_thing_list_topic",
             Self::Odom => "odom_topic",
             Self::MuxState => "mux_state_topic",
             Self::MapPose => "map_pose_topic",
@@ -249,6 +254,8 @@ pub struct HudConfig {
     pub ahead_topic: String,
     /// [`Topic::Things`]'s topic.
     pub things_topic: String,
+    /// [`Topic::VirtualThingList`]'s topic.
+    pub virtual_thing_list_topic: String,
     /// [`Topic::Odom`]'s topic.
     pub odom_topic: String,
     /// [`Topic::MuxState`]'s topic.
@@ -362,6 +369,7 @@ impl HudConfig {
             Topic::StopPoint => &self.stop_point_topic,
             Topic::Ahead => &self.ahead_topic,
             Topic::Things => &self.things_topic,
+            Topic::VirtualThingList => &self.virtual_thing_list_topic,
             Topic::Odom => &self.odom_topic,
             Topic::MuxState => &self.mux_state_topic,
             Topic::MapPose => &self.map_pose_topic,
@@ -393,6 +401,7 @@ impl HudConfig {
             Topic::StopPoint => &mut self.stop_point_topic,
             Topic::Ahead => &mut self.ahead_topic,
             Topic::Things => &mut self.things_topic,
+            Topic::VirtualThingList => &mut self.virtual_thing_list_topic,
             Topic::Odom => &mut self.odom_topic,
             Topic::MuxState => &mut self.mux_state_topic,
             Topic::MapPose => &mut self.map_pose_topic,

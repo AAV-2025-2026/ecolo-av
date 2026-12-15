@@ -100,6 +100,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | sub | `stop_point_topic`: `/ego/stop_point` (base_link) | geometry_msgs/PoseStamped |
 | sub | `ahead_topic`: `/ego/ahead` (the gap, the room, the body) | diagnostic_msgs/DiagnosticStatus |
 | sub | `things_topic`: `/world/things` (odom; AHEAD draws each box in its kind's colour with its name, and lists named things past the drawing: STOP SIGN 12 m) | aav_interfaces/Things |
+| sub | `virtual_thing_list_topic`: `/world/virtual/things` (odom; the crowd's virtual walkers, drawn with the real things while fresh, a walker's capsule too) | aav_interfaces/Things |
 | sub | `odom_topic`: `/localization/odom/local` (the car's pose, to place the things) | nav_msgs/Odometry |
 | sub, only with `face: campus` | `mux_state_topic`: `/control/command_mux/state` (who drives, the locks); `behaviour_topic`: `/drivers/nav/behaviour/state` (slowing, and why) | diagnostic_msgs/DiagnosticStatus |
 | sub, only with `face: campus` | `map_pose_topic`: `/localization/odom/global`; `plan_topic`: `/plan`; `goal_topic`: `/goal_pose` | nav_msgs/Odometry, Path; geometry_msgs/PoseStamped |

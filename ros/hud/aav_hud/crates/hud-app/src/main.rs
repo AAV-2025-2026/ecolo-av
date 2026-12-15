@@ -18,6 +18,9 @@
 //!             camera_status_topic   diagnostic_msgs/DiagnosticStatus  latched, one per machine:
 //!                                                                 NO CAMERA, red, when a camera
 //!                                                                 part couldn't start
+//!             things_topic          aav_interfaces/Things         odom: drawn in AHEAD
+//!             virtual_thing_list_topic aav_interfaces/Things      odom: the virtual walkers,
+//!                                                                 drawn with them
 //!             and only with the campus face (face: campus, --face campus; face.rs):
 //!             mux_state_topic       diagnostic_msgs/DiagnosticStatus  who drives, the locks
 //!             map_pose_topic        nav_msgs/Odometry             the car on the campus
