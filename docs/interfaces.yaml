@@ -667,8 +667,8 @@ topics:
   /perception/voxel_map/lod:
     type: sensor_msgs/msg/PointCloud2
     pub: [voxel_map]
-    sub: []
-    note: The voxel map to look at (15 Dec), base_link, reliable, depth 1, every lod_every clouds (5 - 2 Hz) - fine near the car, coarse far - each occupied voxel's centre with fields x y z size level (float32 each - size its edge in m, level 0 to 6) - 0.25 m to 8 m, 0.5 m to 16 m, 1 m to 32 m, 2 m to 64 m. For the screens only; nothing drives from it.
+    sub: [web_lab, web_views]
+    note: The voxel map to look at (15 Dec), base_link, reliable, depth 1, every lod_every clouds (5 - 2 Hz) - fine near the car, coarse far - each occupied voxel's centre with fields x y z size level (float32 each - size its edge in m, level 0 to 6) - 0.25 m to 8 m, 0.5 m to 16 m, 1 m to 32 m, 2 m to 64 m. For the screens only; nothing drives from it. The web page draws it - web_lab on the Places tab's Monitors (squares from above), web_views in the Views' CUBES while a browser is attached.
   /perception/voxel_map/status:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [voxel_map]
