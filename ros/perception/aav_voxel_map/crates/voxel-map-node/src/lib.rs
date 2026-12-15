@@ -14,7 +14,9 @@ use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
-use voxel_map_core::{screen_rings, Feed, Level, LiveRules, LodRing, Times, Vec3, COSTMAP_LEVEL};
+use voxel_map_core::{
+    screen_rings, Feed, Grid, Level, LiveRules, LodRing, Still, Times, Vec3, COSTMAP_LEVEL,
+};
 use voxels::{
     cloud::{self, CloudView, Field},
     Body, CubeShape, Mount, Point, Pose2,
@@ -31,6 +33,15 @@ pub fn cloud_options() -> PrimitiveOptions<'static> {
 pub fn odom_options() -> PrimitiveOptions<'static> {
     "/localization/odom/local".keep_last(1)
 }
+
+/// The car in the map frame, for a place baked in `map` (`background_frame`).
+#[must_use]
+pub fn global_options() -> PrimitiveOptions<'static> {
+    "/localization/odom/global".keep_last(1)
+}
+
+/// Voxels round a baked voxel whose cubes are the place's too (the lidar wobbles).
+const BACKGROUND_GROW: i32 = 1;
 
 /// The lidar's period (10 Hz): to count the clouds that came while one was cut.
 const PERIOD: f64 = 0.1;
@@ -56,7 +67,23 @@ pub struct VoxelMapNode {
     rings: Vec<LodRing>,
     lod_every: u64,
     clouds: u64,
+    /// The baked place (`background`: a `voxels/` folder): its 0.25 m voxels, and the frame
+    /// it was baked in (`base_link`: the Lab's room; `map`: a hall, the campus).
+    background: Option<(Still, Frame)>,
+    /// The car in `map` (x, y, z, yaw), from `/localization/odom/global`.
+    global: Option<[f64; 4]>,
+    /// The cubes not on the baked place.
+    new: Publisher<PointCloud2>,
     _params: Params,
+}
+
+/// The frame a place was baked in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Frame {
+    /// The car's own: a room baked with the car still (the Lab).
+    BaseLink,
+    /// The map's: a hall or the campus, the car placed by the global EKF.
+    Map,
 }
 
 impl VoxelMapNode {
@@ -87,7 +114,19 @@ impl VoxelMapNode {
             rules.half_life,
             rules.forget
         );
+        let background = load_background(&params.background.get(), &params.background_frame.get())?;
+        if let Some((still, frame)) = &background {
+            log_info!(
+                node.logger(),
+                "background: {} baked voxels of {:.2} m in {frame:?}: their cubes go to /perception/voxel_map/cubes, the others also to /perception/voxel_map/new",
+                still.len(),
+                still.side()
+            );
+        }
         Ok(Self {
+            background,
+            global: None,
+            new: node.create_publisher("/perception/voxel_map/new".keep_last(1).reliable())?,
             feed: Feed::new(shape, mount, rules),
             poses: VecDeque::new(),
             last_stamp: None,
@@ -104,6 +143,14 @@ impl VoxelMapNode {
             clouds: 0,
             _params: params,
         })
+    }
+
+    /// Where the car is in the map (for a place baked in `map`).
+    pub fn on_global(&mut self, msg: &Odometry) {
+        let p = &msg.pose.pose;
+        let q = &p.orientation;
+        let yaw = (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+        self.global = Some([p.position.x, p.position.y, p.position.z, yaw]);
     }
 
     /// Where the car is in odom, kept 2 s.
@@ -195,6 +242,26 @@ impl VoxelMapNode {
         };
         let cubes = self.feed.cubes().len();
         self.publish(&self.cubes, xyz32(&header, self.feed.cubes()), "cubes");
+        // The cubes not on the baked place (map subtraction): what came since the bake.
+        let car = match self.background.as_ref().map(|(_, f)| *f) {
+            Some(Frame::BaseLink) => Some([0.0; 4]),
+            Some(Frame::Map) => self.global,
+            None => None,
+        };
+        let new = match (&self.background, car) {
+            (Some((still, _)), Some(car)) => {
+                let cubes: Vec<Vec3> = self.feed.cubes().iter().map(|p| [p.x, p.y, p.z]).collect();
+                let new: Vec<Point> = still
+                    .new_from_car(&cubes, car, BACKGROUND_GROW)
+                    .into_iter()
+                    .map(|[x, y, z]| Point { x, y, z })
+                    .collect();
+                let n = new.len();
+                self.publish(&self.new, xyz32(&header, &new), "new");
+                Some(n)
+            }
+            _ => None,
+        };
         self.publish(&self.ground, xyz32(&header, self.feed.ground()), "ground");
         self.clouds += 1;
         if self.clouds.is_multiple_of(self.lod_every) {
@@ -215,6 +282,17 @@ impl VoxelMapNode {
             ),
             ("odometry", (!self.poses.is_empty()).to_string()),
             ("clouds_dropped", self.dropped.to_string()),
+            (
+                "background_voxels",
+                self.background
+                    .as_ref()
+                    .map_or(0, |(s, _)| s.len())
+                    .to_string(),
+            ),
+            (
+                "new_cubes",
+                new.map_or_else(|| "-".into(), |n| n.to_string()),
+            ),
         ]
         .into_iter()
         .chain(parts(added.times));
@@ -350,6 +428,27 @@ fn lod_cloud(header: &Header, shown: &[(Vec3, Level)]) -> PointCloud2 {
     }
 }
 
+/// The baked place: `dir`'s `voxels/` files at their finest level (0.25 m for the Lab
+/// and a hall, 1 m for the campus), in `frame`; `None`
+/// for an empty `dir`.
+///
+/// # Errors
+///
+/// A frame other than `map` or `base_link`, or a folder that can't be read.
+pub fn load_background(dir: &str, frame: &str) -> Result<Option<(Still, Frame)>> {
+    if dir.trim().is_empty() {
+        return Ok(None);
+    }
+    let frame = match frame.trim().trim_start_matches('/') {
+        "map" => Frame::Map,
+        "base_link" => Frame::BaseLink,
+        other => bail!("background_frame {other}: map or base_link"),
+    };
+    let still = Still::load_finest(std::path::Path::new(dir.trim()), Grid::default())
+        .with_context(|| format!("background {dir}"))?;
+    Ok(Some((still, frame)))
+}
+
 /// The node's parameters; kept alive with the node (rclrs undeclares a dropped one).
 struct Params {
     min_height: ReadOnlyParameter<f64>,
@@ -360,6 +459,8 @@ struct Params {
     half_life: ReadOnlyParameter<f64>,
     forget: ReadOnlyParameter<f64>,
     lod_every: ReadOnlyParameter<i64>,
+    background: ReadOnlyParameter<Arc<str>>,
+    background_frame: ReadOnlyParameter<Arc<str>>,
     lidar_xyz: MandatoryParameter<Arc<[f64]>>,
     lidar_rpy: MandatoryParameter<Arc<[f64]>>,
     body: MandatoryParameter<Arc<[f64]>>,
@@ -382,6 +483,12 @@ impl Params {
                     format!("parameter {name}: a list of 3 numbers (navigation.launch.py sets it)")
                 })
         };
+        let text = |name: &str, default: &str| {
+            node.declare_parameter::<Arc<str>>(name)
+                .default(default.into())
+                .read_only()
+                .with_context(|| format!("parameter {name}"))
+        };
         Ok(Self {
             min_height: number("min_height", d.min_height)?,
             max_height: number("max_height", d.max_height)?,
@@ -395,6 +502,8 @@ impl Params {
                 .default(5)
                 .read_only()
                 .context("parameter lod_every")?,
+            background: text("background", "")?,
+            background_frame: text("background_frame", "map")?,
             lidar_xyz: list("lidar_xyz")?,
             lidar_rpy: list("lidar_rpy")?,
             body: list("body")?,

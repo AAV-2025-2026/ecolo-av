@@ -6,6 +6,8 @@
 //!             /localization/odom/local       nav_msgs/Odometry: base_link in odom, kept
 //!                                            2 s: each cloud placed where the car was at
 //!                                            its stamp (until it comes, taken as still)
+//!             /localization/odom/global      nav_msgs/Odometry: base_link in map, the
+//!                                            newest: a place baked in map placed round it
 //! Publishes   /perception/voxel_map/cubes    sensor_msgs/PointCloud2, base_link, x y z
 //!                                            float32, reliable, depth 1: the mean of every
 //!                                            occupied 0.25 m voxel (level 1) between
@@ -19,15 +21,21 @@
 //!                                            occupied voxel's centre, x y z size level
 //!                                            float32 (0.25 m to 8 m, 0.5 m to 16 m, 1 m to
 //!                                            32 m, 2 m to 64 m)
+//!             /perception/voxel_map/new      sensor_msgs/PointCloud2, the same QoS, with a
+//!                                            background: the cubes not on the baked place
+//!                                            (map subtraction: what came since the bake)
 //!             /perception/voxel_map/status   diagnostic_msgs/DiagnosticStatus, every cloud:
 //!                                            ms, cubes, points, rays, blocks, blocks_dropped,
-//!                                            voxels_level_1, odometry, clouds_dropped, and
+//!                                            voxels_level_1, odometry, clouds_dropped,
+//!                                            background_voxels, new_cubes, and
 //!                                            each part's ms: ms_in, ms_insert, ms_rays,
 //!                                            ms_upkeep, ms_band
 //! Parameters  min_height, max_height (m above the road), range_max (m): as voxels';
 //!             ray_reach (m, 15), fine_rays (m, 7.5: within it a ray to every 0.25 m
 //!             voxel, past it one to each 0.5 m voxel), half_life (s, 2), forget (s, 10):
-//!             the live map's rules; lod_every (clouds, 5);
+//!             the live map's rules; lod_every (clouds, 5); background (a baked
+//!             voxels/ folder: the Lab's, a hall's, the campus's; empty: none),
+//!             background_frame (map, or base_link for the Lab's room);
 //!             lidar_xyz (m), lidar_rpy (rad), body ([x from, x to, half width], m):
 //!             mandatory, from vehicle.yaml through navigation.launch.py.
 //!
@@ -39,7 +47,7 @@ use anyhow::Result;
 use rclrs::*;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
-use voxel_map_node::{cloud_options, odom_options, VoxelMapNode};
+use voxel_map_node::{cloud_options, global_options, odom_options, VoxelMapNode};
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -53,6 +61,10 @@ fn main() -> Result<()> {
     let _odom = worker
         .create_subscription(odom_options(), |s: &mut VoxelMapNode, msg: Odometry| {
             s.on_odom(&msg)
+        })?;
+    let _global = worker
+        .create_subscription(global_options(), |s: &mut VoxelMapNode, msg: Odometry| {
+            s.on_global(&msg)
         })?;
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
     let commands = Arc::clone(executor.commands());

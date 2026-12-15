@@ -180,6 +180,38 @@ impl Still {
         })
     }
 
+    /// Every `voxels/*.bin` file in `dir`, at the finest level in them (the Lab's and a
+    /// hall's 0.25 m; the campus's, baked from 1 m up, 1 m).
+    ///
+    /// # Errors
+    ///
+    /// A folder or file that can't be read.
+    pub fn load_finest(dir: &Path, grid: Grid) -> Result<Self, FileError> {
+        let mut finest: Option<Level> = None;
+        let mut voxels: Vec<VoxelKey> = Vec::new();
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.extension().is_none_or(|x| x != "bin") {
+                continue;
+            }
+            let mut r = BufReader::new(fs::File::open(&path)?);
+            for (key, _) in file::read(&mut r)? {
+                if finest.is_none_or(|l| key.level < l) {
+                    finest = Some(key.level);
+                    voxels.retain(|k| k.level == key.level);
+                }
+                if Some(key.level) == finest {
+                    voxels.push(key);
+                }
+            }
+        }
+        Ok(Still {
+            grid,
+            level: finest.unwrap_or(Level::FINEST),
+            voxels: voxels.into_iter().collect(),
+        })
+    }
+
     /// Voxels.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -216,6 +248,25 @@ impl Still {
                 })
             })
         })
+    }
+
+    /// The points (in `base_link`) not on the room, the car at `car` in the room's frame
+    /// (x, y, z, yaw; all 0 for a room baked in `base_link`, the Lab's): kept in `base_link`.
+    #[must_use]
+    pub fn new_from_car(&self, points: &[Vec3], car: [f64; 4], grow: i32) -> Vec<Vec3> {
+        let (s, c) = car[3].sin_cos();
+        points
+            .iter()
+            .filter(|p| {
+                let at = [
+                    car[0] + c * p[0] - s * p[1],
+                    car[1] + s * p[0] + c * p[1],
+                    car[2] + p[2],
+                ];
+                !self.holds(at, grow)
+            })
+            .copied()
+            .collect()
     }
 
     /// The points not on the room, and how many went.
@@ -288,6 +339,23 @@ mod tests {
     }
 
     #[test]
+    fn the_car_is_placed_in_the_rooms_frame() {
+        let grid = Grid::default();
+        let mut pass = RoomPass::new(grid, level1());
+        pass.add(&cloud(false, 0.0));
+        let still = Still::new(&bake_room(&[pass]).expect("baked").map, level1());
+        // The car turned a quarter left: the wall (x = 3.1 in the room) is on its right.
+        let car = [0.0, 0.0, 0.0, std::f64::consts::FRAC_PI_2];
+        let seen = [[0.1, -3.1, 1.1], [1.0, 1.0, 1.0]];
+        assert_eq!(still.new_from_car(&seen, car, 0), vec![[1.0, 1.0, 1.0]]);
+        let ahead = [3.1, 0.1, 1.1];
+        assert_eq!(
+            still.new_from_car(&[ahead], [0.0; 4], 0),
+            Vec::<Vec3>::new()
+        );
+    }
+
+    #[test]
     fn a_rare_voxel_is_no_part_of_a_pass() {
         let grid = Grid::default();
         let mut pass = RoomPass::new(grid, level1());
@@ -296,6 +364,22 @@ mod tests {
         }
         let baked = bake_room(&[pass]).expect("baked");
         assert_eq!((baked.still, baked.gone), (16 * 8, 0));
+    }
+
+    #[test]
+    fn a_folder_is_read_at_its_finest_level() {
+        let grid = Grid::default();
+        let mut pass = RoomPass::new(grid, level1());
+        pass.add(&cloud(false, 0.0));
+        let map = bake_room(&[pass]).expect("baked").map;
+        let dir = std::env::temp_dir().join(format!("room-finest-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("dir");
+        let mut out = fs::File::create(dir.join("0_0.bin")).expect("file");
+        let all: Vec<(VoxelKey, Stats)> = Level::all().flat_map(|l| map.voxels(l)).collect();
+        file::write(&mut out, all.iter().map(|(k, s)| (*k, s))).expect("written");
+        let still = Still::load_finest(&dir, grid).expect("read");
+        fs::remove_dir_all(&dir).expect("removed");
+        assert_eq!(still, Still::new(&map, level1()));
     }
 
     #[test]
