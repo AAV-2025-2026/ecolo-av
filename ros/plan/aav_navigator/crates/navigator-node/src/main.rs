@@ -22,8 +22,8 @@
 //!                                         diagnostic_msgs/DiagnosticStatus, 2 Hz and at
 //!                                         each goal's end: the goal, the step, recoveries
 //! Calls       the planner's ComputePathToPose and ComputePathThroughPoses
-//!             (planner_action, planner_through_action), its IsPathValid once a second
-//!             on the final approach (is_path_valid_service: planner_server's, or ours,
+//!             (planner_action, planner_through_action), its IsPathValid twice a second
+//!             while a path is kept (is_path_valid_service: planner_server's, or ours,
 //!             aav_planner, where none runs), the follower's FollowPath
 //!             (follow_action), the costmaps' ClearEntireCostmap (clear_local,
 //!             clear_global: comma-separated lists), and with backup_action set,
@@ -90,8 +90,10 @@ const GOAL_TOPIC: &str = "/goal_pose";
 /// s between ticks, and between feedback and status messages.
 const TICK: f64 = 0.1;
 const REPORT_EVERY: u32 = 5;
-/// Ticks between IsPathValid calls on the final approach: once a second, as the trees.
-const CHECK_EVERY: u32 = 10;
+/// Ticks between IsPathValid calls on a kept path: twice a second (the trees: once), so a
+/// car parked in the lane is planned round within about half a second of the global
+/// costmap's (1 Hz) marking it (14 Dec).
+const CHECK_EVERY: u32 = 5;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;

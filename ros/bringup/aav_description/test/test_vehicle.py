@@ -334,6 +334,9 @@ def test_the_planner_sees_the_sensors_but_not_the_ghost():
     assert cfg['lidar_layer']['lidar']['topic'] == '/sensors/lidar/scan'
     # The planner's copy of the lidar looks further than the follower's (16 Nov).
     assert cfg['lidar_layer']['lidar']['obstacle_max_range'] == vehicle.PLANNER_SEES
+    # And keeps each scan a second, so a far car doesn't flicker (14 Dec); clearing-only
+    # sources keep only the newest.
+    assert cfg['lidar_layer']['lidar']['observation_persistence'] == vehicle.PLANNER_REMEMBERS
     local = vehicle.nav2_tuned(nav2, v, radar=True, lidar=True)['local_costmap'][
         'local_costmap']['ros__parameters']['lidar_layer']['lidar']
     assert local['obstacle_max_range'] < vehicle.PLANNER_SEES

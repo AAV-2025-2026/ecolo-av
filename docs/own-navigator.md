@@ -84,7 +84,7 @@ The other parts around it are ours too: `aav_costmap` (and its map server),
 
 - **The goal at speed:** `mppi` passes the campus's first goal at 2.5 m/s.
 - **On the car:** untested; `car.launch.py` runs it.
-- **`IsPathValid`** on the final approach (14 Nov): once a second it asks the planner
+- **`IsPathValid`** on the final approach (14 Nov): twice a second since 14 Dec (once until then) it asks the planner
   (ours, `aav_planner`); a blocked path is planned
   again. Not yet seen in a sim run.
 - **Back up** (reversing only): the navigator backs up through the follower, on a

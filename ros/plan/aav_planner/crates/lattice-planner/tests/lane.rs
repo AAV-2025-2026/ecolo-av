@@ -488,3 +488,46 @@ fn the_last_metres_to_a_goal_are_one_ease_not_the_lattice() {
         .fold(0.0, f64::max);
     assert!(gap <= 0.3, "{gap}");
 }
+
+/// Ravensim's road world (worlds/road.lanes.yaml): 4.5 m of tarmac, one lane either way.
+fn narrow() -> LaneRouter {
+    LaneRouter::new(
+        vec![Road {
+            name: "road".to_owned(),
+            points: vec![(-20.0, 0.0), (100.0, 0.0)],
+            width: 4.5,
+            lanes: 1,
+            oneway: false,
+            edge_inset: 0.5,
+        }],
+        LaneSettings::default(),
+    )
+}
+
+#[test]
+fn a_car_parked_on_a_narrow_road_is_passed_a_metre_off_with_the_wheels_near_the_tarmac() {
+    // sim-check --parked-car (14 Dec): another car's body (2.1 m x 1.0 m) on the lane's
+    // centre, x 16-18; its cells, as the lidar marks them, 0.75 m each side.
+    let planner = scenes::planner(false);
+    let mut grid = free();
+    for x in 144..153 {
+        for y in 77..83 {
+            grid.set(x, y, LETHAL);
+        }
+    }
+    scenes::inflation().apply(&mut grid);
+    let start = Pose::new(0.0, 0.0, 0.0);
+    let goal = Pose::new(40.0, 0.0, 0.0);
+    let got = narrow()
+        .plan(&planner, &grid, &start, &goal, &never)
+        .expect("a path");
+    let How::Pass(_, shift) = got.how else {
+        panic!("not a pass: {:?}", got.how);
+    };
+    // A metre between the bodies (each 1.015 m wide), and never far off the tarmac: the
+    // outline at most 0.5 m past its edge (y 2.25), not the lattice's 3-5 m (14 Dec).
+    assert!(shift - 1.015 >= 1.0, "{shift}");
+    for p in &got.plan.poses {
+        assert!(p.y + 0.55 <= 2.25 + 0.5, "{p:?}");
+    }
+}
