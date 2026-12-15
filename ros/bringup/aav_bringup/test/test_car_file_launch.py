@@ -52,7 +52,16 @@ def context_for(launch_file, **args):
 
 
 def started(launch_file, **args):
-    """Return every (package, executable, name) the launch would start, includes opened."""
+    """
+    Return every (package, executable, name) the launch would start, includes opened.
+
+    Each navigation part as its own node (nav_group:=false), unless the test says: these
+    tests ask which follower a car file picks, and the group (the default since 15 Dec)
+    holds the follower inside one program (test_the_group_holds_the_follower_by_default).
+    nav_group=None leaves it to the launch file's own default.
+    """
+    args.setdefault('nav_group', 'false')
+    args = {k: v for k, v in args.items() if v is not None}  # None: the launch's own default
     context = context_for(launch_file, **args)
     return node_set(launch_file.launch_setup(context), context)
 
@@ -90,6 +99,17 @@ def test_the_real_car_file_starts_the_same_nodes_on_the_orin(monkeypatch, nobody
     assert ('robot_localization', 'ekf_node', 'ekf_global') in without
     assert with_file - without == {ANNOUNCER}
     assert without - with_file == set()
+
+
+def test_the_group_holds_the_follower_by_default(monkeypatch, nobody_there):
+    # nav_group:=true, the default in the sim and on the car since 15 Dec (TODO 23): the
+    # follower runs inside aav_nav_group, not as a program of its own.
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    for nodes in (started(SIM, nav_group='true'), started(CAR, machine='orin', nav_group='true')):
+        assert ('aav_mpc', 'mpc', 'mpc') not in nodes
+        assert any(n[:2] == ('aav_nav_group', 'nav_group') for n in nodes)
+    for nodes in (started(SIM, nav_group=None), started(CAR, machine='orin', nav_group=None)):
+        assert any(n[:2] == ('aav_nav_group', 'nav_group') for n in nodes)
 
 
 def a_car_file(tmp_path, kind, slots):
