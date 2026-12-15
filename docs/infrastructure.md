@@ -31,7 +31,7 @@ ecolo-av/
     perception/         the detector (RF-DETR, YOLO), radar clustering, lanes, the lidar, voxels, things
     pose/               the two EKFs and navsat_transform, the GPS heading, NDT, AMCL, the lane pose
     plan/               navigation (ours, in Rust): navigator, planner, costmap, behaviour; street routes
-    control/            the path followers (MPPI, MPC), the smoother, and ego: one command into
+    control/            the path follower (the MPC), the smoother, and ego: one command into
                         speed and steering
     safety/             twist_mux and its locks, the sensor and output muxes, the watchdogs,
                         the safety filter, the stop zone
@@ -222,7 +222,7 @@ package. `tools/test.sh` on its own still runs them all.
 | What | How |
 |---|---|
 | No cross-talk | `tools/pytest_plugins/aav_ros_domain.py` gives each pytest run a ROS domain no other process here holds (ROS's `domain_coordinator`, 1 to 100) and sets `ROS_DOMAIN_ID`; a test that picks its own domain takes `AAV_TEST_DOMAIN` first (`tools/tests/test_test_domains.py` checks) |
-| Run alone, after the rest | `aav_mppi` (its closed-loop runs use 4 threads each: beside other packages they passed its 600 s limit); the tests marked `timing`, which run or time a tracker on the wall clock (`aav_track`'s planning-time checks, and its node driving a pretend car) |
+| Run alone, after the rest | the tests marked `timing` (`aav_mppi`, which ran alone too, went on 15 Dec), which run or time a tracker on the wall clock (`aav_track`'s planning-time checks, and its node driving a pretend car) |
 | One at a time again | `AAV_COLCON_TEST_WORKERS=1 pixi run test` |
 
 **In your fork too.** Turn Actions on once in your fork (its Actions tab, then "I

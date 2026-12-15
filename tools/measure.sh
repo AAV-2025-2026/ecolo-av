@@ -4,7 +4,7 @@
 #
 # usage: tools/measure.sh <what> [args]   (pixi run measure <what>)
 #
-#   controllers  drive MPPI with lag (and the trials) over the same routes in
+#   controllers  drive the MPC (and the trials) over the same routes in
 #                Ravensim, headless, and compare them (about 15 min; docs/controllers.md)
 #   timing       are messages on time? Ravensim parked, then driving (about 10 min; docs/mac.md)
 #   stream       the camera stream end to end, without the car (pixi run get mediamtx first;
@@ -26,7 +26,7 @@ cd "$(dirname "$0")/.."
 
 usage() {
   echo "usage: pixi run measure <controllers|timing|stream|atob|bandwidth|onnx> [args]" >&2
-  echo "  controllers  MPPI with lag (and the trials) in Ravensim (about 15 min)" >&2
+  echo "  controllers  the MPC (and the trials) in Ravensim (about 15 min)" >&2
   echo "  timing       are messages on time? Ravensim parked, then driving (about 10 min)" >&2
   echo "  stream       the camera stream end to end, without the car" >&2
   echo "  atob         score A-to-B runs: pixi run measure atob <bag or CSV>..." >&2

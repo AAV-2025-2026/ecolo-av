@@ -38,7 +38,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 
 | What | Status |
 |---|---|
-| The MPC's keep-out pills by kind (`scene-core`); kerbs in the planner's map; `tracker:=mppi` by hand on the car | ✅ |
+| The MPC's keep-out pills by kind (`scene-core`); kerbs in the planner's map; `tracker:=mppi` by hand on the car | ✅ (MPPI removed 15 Dec: `save/mppi-2026-12-15`) |
 | Lab page (Places tab): pedals on stands, record and bake the room, Monitor; its safety review fixed | ✅ |
 | Places design reviewed; P2P world design written, reviewed, every answer taken (Ben: "yes to all") | ✅ |
 | Car kit rebuilt from `next-13dec` for the lab visit | ✅ |
@@ -222,7 +222,7 @@ From [weak points, 30 Nov](docs/history/weak-points-2026-11-30.md#what-to-fix-ne
 | 307 | Both EKFs' diagnostics say ERROR "No events recorded" while they publish | ⬜ |
 | 274 | Ravensim's cameras have no noise, so the watchdog says FROZEN on jacks | ⬜ |
 | 287 | `pixi run virtualcar` sometimes takes ~240 s to start: time a cold start | ⬜ |
-| 268 | `sim-check --ghost` FAILs with the default `mppi` (the gap reads `nan`) | ⬜ |
+| 268 | `sim-check --ghost` FAILed with the default `mppi` (the gap read `nan`): check again with the MPC (MPPI removed 15 Dec) | ⬜ |
 
 ## 2. The ladder and the virtual car
 
@@ -272,10 +272,10 @@ The one MPC and the trajectory are Phases 2-3 above. Folded into them: 213, 284,
 |---|---|---|
 | 178 | Hybrid-A*: score again with `--runs 2` after the `far_step` fix | 🟡 |
 | 177 | Steering-rate-aware lattice moves: worse on the box, cut inside the radius; keep or strip | 🟡 |
-| 212 | Smooth MPPI: calmest, further off the path; keep or strip | 🟡 |
+| 212 | Smooth MPPI: calmest, further off the path; keep or strip | ✅ stripped with MPPI, 15 Dec (`save/mppi-2026-12-15`) |
 | 214 | Passing with a jerk limit: calmer, further off; keep or strip | 🟡 |
 | 169 | Followers on the road ahead's line: `mpc_lag`, the campus live | 🔧 |
-| 152 | The planner's and `mppi`'s times on the Orin, then `stack:=car` (also M6) | 🔧 |
+| 152 | The planner's and the MPC's times on the Orin, then `stack:=car` (also M6) | 🔧 |
 | 206 | The pedal: a joystick drive in the sim, tune `pedal_let_off` | 🔧 |
 | 171 | No switch leaves a gap: respawn, age checks | 🔧 |
 | 159 | The safety case: a throttle stuck wide open; the spine in the loop | 🔧 |

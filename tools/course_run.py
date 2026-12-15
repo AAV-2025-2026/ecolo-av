@@ -329,7 +329,7 @@ def run(course, follower, cameras, out, fenced=True, launch=()):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.strip().split('\n\n')[0])
     parser.add_argument('course', nargs='?', help='a course of tools/courses, or a file')
-    parser.add_argument('--follower', default='mppi', help='the car (mppi)')
+    parser.add_argument('--follower', default='mpc', help='the car (mpc)')
     parser.add_argument('--cameras', action='store_true', help='with the cameras (slower)')
     parser.add_argument('--in-the-way', action='store_true',
                         help='one more cone, half way to the first gate')

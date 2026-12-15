@@ -1,5 +1,5 @@
 //! The shared car model (crate `car-model`, `aav_description`'s Rust twin of
-//! `car_model.py`) behind [`CarModel`]: the car ego predicts with, MPPI plans with and
+//! `car_model.py`) behind [`CarModel`]: the car ego predicts with, the MPC plans with and
 //! Gazebo's adapter drives, here as the simulator's car (feature `shared`).
 //!
 //! It takes the actuators' demands ([`Command::Drive`]), as [`ActuatorCar`] does, and

@@ -17,18 +17,16 @@ from dataclasses import dataclass
 import math
 import statistics
 
-MODES = ('barrier', 'mppi')
+MODES = ('barrier',)
 # The launch switches of each mode (sim.launch.py), after ghost:=true and its tracker. The
-# MPC without barriers went on 3 Dec (the one MPC has them always): mppi is the run without.
+# MPC without barriers went on 3 Dec (the one MPC has them always); mppi, the run without,
+# went with MPPI on 15 Dec (save/mppi-2026-12-15).
 # The barriers' gamma is tuned in aav_mpc's config/mpc.yaml (its launch switch,
 # and the `step` mode that set it to 1, went on 3 Dec).
 #   barrier  the rule with the tracker's own gamma (the yaml's 0.05)
-#   mppi     the default follower (mppi), no barrier: the baseline (26 Nov)
 MODE_SWITCHES = {
     'barrier': (),
-    'mppi': (),
 }
-TRACKERS = {'mppi': 'mppi'}   # every other mode drives mpc
 SWERVED = 1.0       # m off the start's line, before the object: the car steered round
 STILL = 0.02        # m/s: standing
 MOVING = 0.3        # m/s: the drive has begun
@@ -215,7 +213,7 @@ def launch_switches(mode, speed):
     if not 0.0 < speed <= 5.0:
         raise ValueError(f'speed {speed}: above 0, up to 5 m/s (sim_speed:=)')
     out = ['world:=road',
-           f'tracker:={TRACKERS.get(mode, "mpc")}', 'ghost:=true',
+           'tracker:=mpc', 'ghost:=true',
            *MODE_SWITCHES[mode]]
     if speed != 1.0:
         out.append(f'sim_speed:={speed:g}')

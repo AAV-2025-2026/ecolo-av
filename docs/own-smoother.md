@@ -38,7 +38,7 @@ the tighter of the steering actuator's (`actuators.steer_rate`) and ego's ramp.
 ## How it fits
 
 ```
-follower (MPPI, mppi, ...) ─▶ cmd_vel_nav ─▶ velocity_smoother ─▶ stop zone ─▶ /drivers/nav/cmd_vel
+follower (the MPC, mpc)  ─▶ cmd_vel_nav ─▶ velocity_smoother ─▶ stop zone ─▶ /drivers/nav/cmd_vel
                                                   (ours, under Nav2's
                                                    node name)
 ```

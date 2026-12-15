@@ -398,7 +398,7 @@ planner_server:
       smooth_path: true
       debug_visualizations: false
     # The lattice: the launch file copies this block into GridBased and drops the rest
-    # (vehicle.nav2_tuned), as it does with the MPPI block; our planner reads GridBased
+    # (vehicle.nav2_tuned); our planner reads GridBased
     # (planner_search:=hybrid: the Hybrid-A* block above, from the file itself).
     # State Lattice: car-shaped moves from our own primitives file, made for the car's
     # turning radius and the maps' 25 cm cells (pixi run python3 tools/lattice_primitives.py). Its radius

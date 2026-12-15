@@ -51,7 +51,7 @@ campus end to end, and beat Nav2 (the standard ROS navigation stack) on the same
                            │
   PLANNING       the lane's centre (path:=lane) · lattice / Hybrid-A* in Rust
                            │
-  CONTROL        the one MPC (MPPI by hand) ──► twist_mux ──► ego (+ the pedal, speed loops)
+  CONTROL        the one MPC ──► twist_mux ──► ego (+ the pedal, speed loops)
                            │
   SAFETY LOCKS   e-stop · stop zone · watchdog · geofence · stop hold  (never swapped)
                            │
@@ -164,7 +164,7 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 
 | What it does | Algorithms we built | Language | Status | Key number |
 |---|---|---|---|---|
-| Follow the path, knowing the actuators lag | ✅ **`mppi`** (MPPI with the car's lag) | Rust | sim | the calmest that reverses; a tick 3.4-5.3 ms |
+| Follow the path, knowing the actuators lag | ✅ **`mpc`**, the one MPC (MPPI with the car's lag until 15 Dec: `save/mppi-2026-12-15`) | Rust | sim | reverses; half MPPI's CPU |
 | The same, as an optimiser | ⚔️ lag-aware MPC (`mpc`) | Rust | sim | 2-7 times closer to the path, a tick 0.7-0.9 ms; reverses since 20 Nov (lot tour 4/4, 7.8 m backwards); sways |
 | Turn a wish into what the car can do | ✅ **ego**: Ackermann, jerk limit, body model, lag lead, the 2 s trace (Python twin kept) | Rust | sim | 2.4 % of a core against 17 % |
 | The pedal and the speed loop | ✅ `default` loop; ⚔️ `smooth`, `firm`, `lqi` | Rust (`spine-core`) | sim | `default` overshoots its command by 14 %; `firm` doesn't, but sways more |

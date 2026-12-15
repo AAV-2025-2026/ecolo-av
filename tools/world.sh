@@ -4,7 +4,7 @@
 #   pixi run world                     # joins 42 (the real car, over the network, watch
 #                                      # only) and 61-80 (virtual cars, this computer only)
 #   pixi run world --domains 61,62     # only these domains
-#   pixi run world --attach mppi-1     # attached to that car as soon as it is heard
+#   pixi run world --attach twin-1     # attached to that car as soon as it is heard
 #   pixi run world --pretend           # three pretend cars: no ROS, no build
 #
 # Any other arguments go to the program (--seconds S, --screenshot FILE, --cubes N).

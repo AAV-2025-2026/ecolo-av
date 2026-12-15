@@ -70,7 +70,7 @@ impl Watch for PretendWatch {
         if !self.announced {
             self.announced = true;
             news.push(car("orin", "#3cb44b", 0, 42));
-            news.push(car("mppi-1", "#e6194b", 1, 61));
+            news.push(car("twin-1", "#e6194b", 1, 61));
             news.push(car("mpc-1", "#4363d8", 1, 62));
             for domain in [61, 62] {
                 let part = |slot: &str, source| Part {

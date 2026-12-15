@@ -220,7 +220,7 @@ pub fn wrap(angle: f64) -> f64 {
 /// One body (`aav_interfaces/Body`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
-    /// Unique in the world: `<peer>/<body>`, e.g. `ben-mbp/mppi-1/car`.
+    /// Unique in the world: `<peer>/<body>`, e.g. `ben-mbp/twin-1/car`.
     pub id: String,
     pub kind: BodyKind,
     pub shape: Shape,
@@ -235,7 +235,7 @@ pub struct Body {
 pub struct Message {
     /// Wall clock: when these poses were true.
     pub stamp: Seconds,
-    /// `<computer>/<name>`, e.g. `ben-mbp/mppi-1`.
+    /// `<computer>/<name>`, e.g. `ben-mbp/twin-1`.
     pub peer: String,
     /// Random at start: a restart is a new boot.
     pub boot: u32,
@@ -282,10 +282,10 @@ mod tests {
 
     #[test]
     fn ids_belong_to_their_peer() {
-        assert!(owns("ben-mbp/mppi-1", "ben-mbp/mppi-1/car"));
-        assert!(!owns("ben-mbp/mppi-1", "ben-mbp/mppi-10/car"));
-        assert!(!owns("ben-mbp/mppi-1", "ben-mbp/mppi-1/"));
-        assert!(!owns("ben-mbp/mppi-1", "orin/real/car"));
+        assert!(owns("ben-mbp/twin-1", "ben-mbp/twin-1/car"));
+        assert!(!owns("ben-mbp/twin-1", "ben-mbp/twin-10/car"));
+        assert!(!owns("ben-mbp/twin-1", "ben-mbp/twin-1/"));
+        assert!(!owns("ben-mbp/twin-1", "orin/real/car"));
     }
 
     #[test]

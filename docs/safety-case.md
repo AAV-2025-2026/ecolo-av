@@ -64,7 +64,7 @@ The locks are in `ros/safety/aav_command_mux/config/twist_mux.yaml`.
 |---|---|---|
 | Stop zone | `aav_stop_zone` zeroes `/drivers/nav/cmd_vel` when the radar or lidar sees 3 points in front of the bumper, or a sensor goes silent. A port of Nav2's `collision_monitor`, checked against it in a shadow run ([the swap](#the-stop-zones-swap-17-nov)) | `aav_stop_zone` |
 | Stop hold | holds the stop until the zone stays clear 1 s, so it can't flicker (twist_mux 21) | `aav_safety` `stop_hold.py` |
-| Costmap | the follower's own collision check can stop first | `aav_costmap`, `aav_mppi` |
+| Costmap | the follower's own collision check can stop first | `aav_costmap` (the follower's own check went with `aav_mppi`, 15 Dec; the MPC's barriers keep out of what the lidar sees) |
 | Behaviour planner | slows before the stop zone (a trial, off) | `aav_behaviour` |
 
 | Number | Where, when | Who |
@@ -169,7 +169,7 @@ brake does with no power ([ESP32 safety](esp32-safety.md), row 7; tests 3.5, 3.8
 | ego | stops on 0.3 s of quiet | `aav_ego` |
 | Joystick alive | `SILENT` after 0.5 s, `FROZEN` after 2 s of the same values | `aav_safety` `joy_alive.py` |
 | Respawn | our navigation nodes restart 1 s after they die (14 Nov) | `navigation.launch.py`, `test_respawn.py` |
-| Age checks | `mppi` and our planner refuse a stale costmap; our costmap stops on stale odometry; a `/tf` over 1 s old is no pose (14 Nov) | `aav_mppi`, `aav_planner`, `aav_costmap`, `aav_navigator` |
+| Age checks | Our planner refuses a stale costmap; our costmap stops on stale odometry; a `/tf` over 1 s old is no pose (14 Nov) | `aav_planner`, `aav_costmap`, `aav_navigator` |
 
 | Number | Where, when | Who |
 |---|---|---|

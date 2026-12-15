@@ -137,13 +137,13 @@ pub fn domain_from_env(value: Option<&str>) -> Result<u8, CarError> {
 mod tests {
     use super::*;
 
-    const VIRTUAL: &str = "name: mppi-1\ncolour: '#3cb44b'\nkind: virtual\nslots:\n  \
-                           follower: {part: mppi}\n";
+    const VIRTUAL: &str = "name: twin-1\ncolour: '#3cb44b'\nkind: virtual\nslots:\n  \
+                           follower: {part: mpc}\n";
 
     #[test]
     fn car_info_from_a_car_file() {
         let car = Car::from_yaml(VIRTUAL).expect("a good car file");
-        assert_eq!(car.name, "mppi-1");
+        assert_eq!(car.name, "twin-1");
         assert_eq!(car.colour, "#3cb44b");
         assert_eq!(car.kind, Kind::Virtual);
         assert_eq!(car.kind.code(), 1);
@@ -190,10 +190,10 @@ mod tests {
     #[test]
     fn only_another_cars_name_is_a_clash() {
         let car = Car::from_yaml(VIRTUAL).expect("a good car file");
-        assert_eq!(car.clash(61, "mppi-1"), None);
+        assert_eq!(car.clash(61, "twin-1"), None);
         assert_eq!(
             car.clash(61, "mpc-1").as_deref(),
-            Some("domain 61 has two cars: 'mppi-1' (this one) and 'mpc-1'; stop one")
+            Some("domain 61 has two cars: 'twin-1' (this one) and 'mpc-1'; stop one")
         );
     }
 }

@@ -11,7 +11,7 @@ One of the nine parts ([How it fits](how-it-fits.md#the-parts-by-name)). Folder:
 ```text
  /plan, /world/trajectory, /world/things (RavenPlan, RavenPerception)
         │
- follower: MPC (default) or MPPI (by hand) ──▶ /cmd_vel_nav, /drivers/nav/follower/car_cmd
+ follower: the MPC (the only one) ──▶ /cmd_vel_nav, /drivers/nav/follower/car_cmd
         │
  command limiter (aav_smoother) ──▶ stop zone ──▶ /drivers/nav/cmd_vel
         │                          (RavenSafety)
@@ -34,7 +34,6 @@ real car or a virtual one: [The real car = the virtual car](arch-real-and-virtua
 |---|---|
 | `/plan`, `/world/trajectory`, `/world/road_ahead` | [RavenPlan](arch-plan.md) |
 | `/world/things`, `/safety/ghost/marker` | [RavenPerception](arch-perception.md), the ghost: the MPC keeps out of their pills |
-| `/drivers/nav/costmap/local_raw` | RavenPlan, for MPPI |
 | `/localization/odom/local`, `/vehicle/odom` | [RavenPose](arch-pose.md), the car |
 | `/control/cmd_vel` | twist_mux, for ego |
 | `/drivers/<driver>/car_cmd` | the car-command challengers, for ego |
@@ -53,7 +52,6 @@ real car or a virtual one: [The real car = the virtual car](arch-real-and-virtua
 | Package | Language | Does |
 |---|---|---|
 | `aav_mpc` | Rust | the one MPC: the car's lags, follow-smoothing, the sideways jerk's cost, barriers round things ([README](../ros/control/aav_mpc/README.md)) |
-| `aav_mppi` | Rust | MPPI that knows the lag ([MPPI](mppi.md)) |
 | `aav_smoother` | Rust | the command limiter ([Our smoother](own-smoother.md)) |
 | `aav_ego` | Rust (+ Python yardstick) | ego and `look_ahead`; the car model (Ackermann, lags) |
 
@@ -69,7 +67,7 @@ real car or a virtual one: [The real car = the virtual car](arch-real-and-virtua
 
 | Level | Default | Challenger | Where it stands |
 |---|---|---|---|
-| Follower | the MPC (`tracker:=mpc`, since 13 Dec) | MPPI (`tracker:=mppi`, by hand) | MPC sway 0.021 lot / 0.038 University against MPPI's 0.038 / 0.069; half the CPU ([13 Dec](league-results-2026-12-13.md)) |
+| Follower | the MPC (`tracker:=mpc`, since 13 Dec) | none: MPPI removed 15 Dec, git tag `save/mppi-2026-12-15` | MPC sway 0.021 lot / 0.038 University against MPPI's 0.038 / 0.069; half the CPU ([13 Dec](league-results-2026-12-13.md)) |
 | Command limiter | ours | none | the only one |
 | ego | Rust | `ego_impl:=python` | the fall-back until car day |
 | Joystick to ego | twist (`teleop_twist_joy`) | `joy_teleop:=ackermann` | untested on the car |
@@ -79,8 +77,8 @@ real car or a virtual one: [The real car = the virtual car](arch-real-and-virtua
 
 | What | How | Status |
 |---|---|---|
-| The MPC, MPPI, the limiter, ego | `cargo test` in each package | [[works]] |
-| Followers on the same routes | `pixi run measure controllers --trackers mppi mpc --runs 3` | [[works]] in Ravensim, 30 of 30 legs |
+| The MPC, the limiter, ego | `cargo test` in each package | [[works]] |
+| Followers on the same routes | `pixi run measure controllers --trackers mpc --runs 3` | [[works]] in Ravensim, 30 of 30 legs |
 | ego's timeout and e-stop | `pixi run bench-check` | [[works]] on the bench |
 | The stop point ego predicts | `pixi run sim-check --stop-point` | [[works]] in Ravensim |
 | On the car | the MPC at walking pace | [[untested]] |
@@ -88,4 +86,4 @@ real car or a virtual one: [The real car = the virtual car](arch-real-and-virtua
 ## Read more
 
 [Learn: control](learn-control.md) · [Control, explained](control-explained.md) ·
-[The car model](car-model.md) · [Controllers](controllers.md) · [MPPI](mppi.md)
+[The car model](car-model.md) · [Controllers](controllers.md) · [MPPI, removed](mppi.md)

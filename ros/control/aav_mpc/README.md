@@ -125,7 +125,7 @@ Tried and dropped: sending a small change just past the deadband (it chattered a
 
 ### Calm
 
-The league (2 Dec): the MPC swayed about twice `mppi`, and it was not its model. It
+The league (2 Dec): the MPC swayed about twice MPPI (removed 15 Dec), and it was not its model. It
 followed every small bend of the planner's path, one best answer a tick. Two answers, both
 always on since 3 Dec (the league's `mpc_calm`: University's sway 0.123 to 0.050):
 

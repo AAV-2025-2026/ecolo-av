@@ -42,7 +42,7 @@ cargo test -p peer-core          # the logic, no ROS (tools/test.sh runs it)
 ## Run it
 
 ```bash
-pixi run virtualcars mppi mpc --no-cameras     # world_peer:=true, the world on this computer only
+pixi run virtualcars mpc mpc --no-cameras     # world_peer:=true, the world on this computer only
 ros2 launch aav_bringup sim.launch.py world_peer:=true world_range:=LOCALHOST
 ```
 
@@ -77,8 +77,8 @@ on the real car only, `accept` (who may add virtual things; empty is nobody).
 | What | How | Result |
 |---|---|---|
 | Two links see each other; a stopped one goes in under 2.5 s | `test/test_world_link.py` | passes |
-| Two virtual cars place each other in their own Ravensim, no `aav_world` | `pixi run virtualcars mppi mpc --no-cameras --world test_lot` | each Ravensim had the other's `peer_..._car` (15 Dec) |
-| On the campus, 160 m apart at the start | `pixi run virtualcars mppi mpc --loop`, 11 min | both drove (6 and 9 goals); each Ravensim held the other (15 Dec) |
+| Two virtual cars place each other in their own Ravensim, no `aav_world` | `pixi run virtualcars mpc mpc --no-cameras --world test_lot` | each Ravensim had the other's `peer_..._car` (15 Dec) |
+| On the campus, 160 m apart at the start | `pixi run virtualcars mpc mpc --loop`, 11 min | both drove (6 and 9 goals); each Ravensim held the other (15 Dec) |
 | A crowd's walker on the world domain | `pixi run crowd s-course-walker`, `ros2 topic echo /world/bodies` | `walker-1` there after its 5 s (15 Dec) |
 | A crowd's person makes a virtual car go round it | road world, `virtual_things:=true`, `crowd --person 36,0.1`, a goal at x 48 | the car swung 2.3 m out round it (15 Dec) |
 | A crowd's line of six people stops a virtual car | the same, six across the road at x 84, a goal at x 96 | stopped at x 80.2, 3.8 m short; backed up, then went round the line's end (15 Dec) |

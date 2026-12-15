@@ -7,21 +7,21 @@ and every run since is on our own stack (stack:=best, the champions).
 
 Each drives the test lot, headless, and is measured against where the car really was.
 
-    pixi run measure controllers                   (mppi, both tours: ~8 min)
+    pixi run measure controllers                   (the MPC, both tours: ~8 min)
     pixi run measure controllers --tours obstacle   (only the box in the lane)
     pixi run measure controllers --speed 3          (the follower and ego up to 3 m/s)
     pixi run measure controllers --tours lot --legs 1   (only the first leg: a quick check)
     pixi run measure controllers --forward-only     (reversing:=false: no back-up recovery)
     pixi run measure controllers --plans            (keep every plan, not just each leg's first)
-    pixi run measure controllers --tours campus --speed 2.5 --trackers mpc mppi
+    pixi run measure controllers --tours campus --speed 2.5 --trackers mpc mpc+newest
                     Carleton's roads; every report opens with which rides best: reached every
                     goal, then the least sideways swing (drive_metrics.sway)
 
 The trials (docs/trials.md):
-    pixi run measure controllers --trackers mpc mppi --runs 3
-                    the one MPC (tracker:=mpc) beside the champion
+    pixi run measure controllers --trackers mpc mpc+newest --runs 3
+                    the one MPC (tracker:=mpc) beside a variant of it
     pixi run measure controllers --runs 3           (each follower 3 times: the mean and spread)
-    pixi run measure controllers --trackers mpc mppi --lag-scale 2
+    pixi run measure controllers --trackers mpc mpc+newest --lag-scale 2
                     the car's lags twice what vehicle.yaml says (sim's lag_scale:=2), the
                     followers none the wiser: how each copes with a slower car
     pixi run measure controllers --amcl             (AMCL beside the EKF, amcl:=true: scored
@@ -51,7 +51,7 @@ The trials (docs/trials.md):
                     aav_voxels_py) instead of the flat scan: the same legs, and each leg's
                     note says the voxels node's ms a cloud and cubes a cloud
     pixi run measure controllers --planners own own_hybrid own32 --reversing --tours lot
-                    our planner's searches and files (planner:=), each with mppi unless
+                    our planner's searches and files (planner:=), each with the MPC unless
                     --trackers says otherwise. Before each leg it also asks the planner
                     alone for a path: its planning time, the path's length and its tightest
                     turn against the car's full lock. Then a table of the whole tour: legs
@@ -65,8 +65,7 @@ The trials (docs/trials.md):
                     graph's GPS waypoints, as street_router makes them, sent to the
                     navigator's follow_gps_waypoints, which passes them as one
                     through-poses goal. own is ours as it was until 15 Nov; own_calm the
-                    sim's ours stack now (plan_smoothing:=strong, map_correction:=slow,
-                    mppi_steer_gamma:=0.05); own_slow and own_strong(_slow) each step.
+                    sim's ours stack now (plan_smoothing:=strong, map_correction:=slow); own_slow and own_strong(_slow) each step.
                     --series keeps each leg's raw series
     pixi run measure controllers --stacks own_calm own_calm_chunks --tours lot campus
             university --runs 2 --reversing --launch behaviour:=true lane_route:=true
@@ -109,7 +108,7 @@ are aav_sim_models worlds/test_lot.sdf):
             wander, the steering's rate, the recovery (Ben, 29 Nov: "stable straight lines")
 
     pixi run measure controllers --tours straight --speed 3 --runs 3
-            --trackers mppi mpc   (one line)
+            --trackers mpc   (one line)
 
 What each number means: drive_metrics.py (COLUMNS). The results go to
 log/controller-compare/<time>/: results.md, a picture of each tour (<tour>.svg: where each
@@ -236,68 +235,61 @@ TOURS = {
                      ('east from 1 m off, 5 deg out', 10.0, 0.0, 0.0),
                  ]},
 }
-# --stacks: every navigation piece ours (mppi follows), as it was or with a trial.
+# --stacks: every navigation piece ours (the MPC follows), as it was or with a trial.
 STACKS = {
-    'own': ('tracker', 'mppi',
+    'own': ('tracker', 'mpc',
             ['planner:=own', 'costmap:=own', 'navigator:=own']),
     # All ours on the lattice's 32-heading file: a road at an angle is less of a
     # staircase (the sway's third source, 15 Nov). A trial against own.
-    'own32': ('tracker', 'mppi',
+    'own32': ('tracker', 'mpc',
               ['planner:=own', 'costmap:=own', 'navigator:=own', 'lattice_headings:=32']),
     # All ours, the follower taking the GPS's map corrections slowly (TODO 186): a
     # challenger against own, scored in the same runs.
-    'own_slow': ('tracker', 'mppi',
+    'own_slow': ('tracker', 'mpc',
                  ['planner:=own', 'costmap:=own', 'navigator:=own', 'map_correction:=slow']),
     # The planner's smoother pulling harder (plan_smoothing:=strong, TODO 168): no
     # staircase on a road at an angle. Alone, and with the slow map correction.
-    'own_strong': ('tracker', 'mppi',
+    'own_strong': ('tracker', 'mpc',
                    ['planner:=own', 'costmap:=own', 'navigator:=own',
                     'plan_smoothing:=strong']),
-    'own_strong_slow': ('tracker', 'mppi',
+    'own_strong_slow': ('tracker', 'mpc',
                         ['planner:=own', 'costmap:=own', 'navigator:=own',
                          'plan_smoothing:=strong', 'map_correction:=slow']),
-    # And mppi's control cost on its steering 3 times nav2.yaml's gamma
-    # (mppi_steer_gamma:=0.05): less sampling jitter (TODO 168).
-    'own_calm': ('tracker', 'mppi',
+    # own_strong_slow under its 1 Dec name (MPPI's calmer steering, the rest of it,
+    # went with MPPI on 15 Dec: save/mppi-2026-12-15).
+    'own_calm': ('tracker', 'mpc',
                  ['planner:=own', 'costmap:=own', 'navigator:=own',
-                  'plan_smoothing:=strong', 'map_correction:=slow',
-                  'mppi_steer_gamma:=0.05']),
+                  'plan_smoothing:=strong', 'map_correction:=slow']),
     # own_calm with our global costmap from the map's chunks round the car and along the
     # route (costmap_chunks:=auto, TODO 175): the campus's; elsewhere the whole map.
-    'own_calm_chunks': ('tracker', 'mppi',
+    'own_calm_chunks': ('tracker', 'mpc',
                         ['planner:=own', 'costmap:=own', 'navigator:=own',
-                         'plan_smoothing:=strong', 'map_correction:=slow',
-                         'mppi_steer_gamma:=0.05', 'costmap_chunks:=auto']),
+                         'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto']),
     # own_calm_chunks with the kerbs (kerbs:=true, TODO 119): the step finder's kerbs in
     # the local costmap. Against own_calm_chunks: no phantom stops?
-    'own_calm_chunks_kerbs': ('tracker', 'mppi',
+    'own_calm_chunks_kerbs': ('tracker', 'mpc',
                               ['planner:=own', 'costmap:=own', 'navigator:=own',
-                               'plan_smoothing:=strong', 'map_correction:=slow',
-                               'mppi_steer_gamma:=0.05', 'costmap_chunks:=auto',
+                               'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
                                'kerbs:=true']),
     # own_calm_chunks routed on the campus's Lanelet2 map (lane_graph:=lanelet2); and that
     # with the local costmap from the chunks too (local_chunks:=true): TODO 175.
-    'own_calm_chunks_ll2': ('tracker', 'mppi',
+    'own_calm_chunks_ll2': ('tracker', 'mpc',
                             ['planner:=own', 'costmap:=own', 'navigator:=own',
-                             'plan_smoothing:=strong', 'map_correction:=slow',
-                             'mppi_steer_gamma:=0.05', 'costmap_chunks:=auto',
+                             'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
                              'lane_graph:=lanelet2']),
     # own_calm_chunks_ll2 with the planner's lanes from the map tiles round the car
     # (lanes_from:=tiles, 2 Dec, a challenger): the same routes, the lanes loaded as it goes.
-    'own_calm_chunks_ll2_tiles': ('tracker', 'mppi',
+    'own_calm_chunks_ll2_tiles': ('tracker', 'mpc',
                                   ['planner:=own', 'costmap:=own', 'navigator:=own',
-                                   'plan_smoothing:=strong', 'map_correction:=slow',
-                                   'mppi_steer_gamma:=0.05', 'costmap_chunks:=auto',
+                                   'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
                                    'lane_graph:=lanelet2', 'lanes_from:=tiles']),
-    'own_calm_chunks_maps': ('tracker', 'mppi',
+    'own_calm_chunks_maps': ('tracker', 'mpc',
                              ['planner:=own', 'costmap:=own', 'navigator:=own',
-                              'plan_smoothing:=strong', 'map_correction:=slow',
-                              'mppi_steer_gamma:=0.05', 'costmap_chunks:=auto',
+                              'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
                               'lane_graph:=lanelet2', 'local_chunks:=true']),
-    'own_calm_chunks_local': ('tracker', 'mppi',
+    'own_calm_chunks_local': ('tracker', 'mpc',
                               ['planner:=own', 'costmap:=own', 'navigator:=own',
-                               'plan_smoothing:=strong', 'map_correction:=slow',
-                               'mppi_steer_gamma:=0.05', 'costmap_chunks:=auto',
+                               'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
                                'local_chunks:=true']),
 }
 STACK_LABELS = {'own': 'all-ours', 'own32': 'all-ours-32',
@@ -322,7 +314,7 @@ REFUSED_TIME = 60.0     # s (wall) to keep asking a navigator that refuses the f
 # The test lot's drawing (tools/make_map.py made the map from it): the picture's background.
 MAP_SPEC = os.path.join(ROOT, 'ros', 'plan', 'aav_navigation', 'maps',
                         'example_lot.spec.yaml')
-COLOURS = {'rpp': '#1f6fb4', 'mppi': '#0b7285', 'mpc': '#2f9e44',
+COLOURS = {'rpp': '#1f6fb4', 'mpc': '#2f9e44',
            # --planners: a column is a planner's name when one follower drives them all.
            'hybrid': '#e8590c', 'lattice': '#1f6fb4', 'smac2d': '#2b8a3e',
            'navfn': '#862e9c', 'theta_star': '#c92a2a', 'lattice32': '#5f3dc4',
@@ -353,11 +345,9 @@ def ndt_map(world):
 
 NDT_CONFIG = os.path.join(ROOT, 'ros', 'pose', 'aav_ndt', 'config', 'ndt.yaml')
 # The process to time for each kind of follower (its command line, in the run's group).
-# controller:=mppi is mppi since Nav2's controller_server went (17 Nov).
-PROCESS = {'controller': 'lib/aav_mppi/mppi',
-           # tracker:=mppi runs aav_mppi's Rust node.
-           'mppi': 'lib/aav_mppi/mppi',
-           # tracker:=mpc runs aav_mpc's Rust node.
+# The MPC (aav_mpc's Rust node) is the one follower since 15 Dec (MPPI went:
+# save/mppi-2026-12-15).
+PROCESS = {'controller': 'lib/aav_mpc/mpc',
            'mpc': 'lib/aav_mpc/mpc'}
 
 
@@ -400,8 +390,8 @@ def rss_mb(pid):
     return float(out) / 1024.0 if out else 0.0
 
 
-def follower_pid(pgid, name='lib/aav_mppi/mppi'):
-    """Return the pid of the run's follower (mppi, or another by `name`)."""
+def follower_pid(pgid, name='lib/aav_mpc/mpc'):
+    """Return the pid of the run's follower (the MPC, or another by `name`)."""
     out = subprocess.run(['ps', '-ax', '-o', 'pid=,pgid=,command='], capture_output=True,
                          text=True).stdout
     for line in out.splitlines():
@@ -760,7 +750,7 @@ def ready(rec):
     return ['the sensor watchdog still held the car when the goal went']
 
 
-def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mppi/mppi',
+def drive_leg(rec, pgid, goal, speed, body, obstacle, process='lib/aav_mpc/mpc',
               amcl=False, ndt=False, lock_radius=None, route=None):
     """
     Send one goal and record it; return (drive_metrics leg, notes).
@@ -1105,7 +1095,7 @@ RESEARCH_TRACKERS = ()
 
 
 def base_tracker(word):
-    """Return the tracker:= behind a --trackers word (mppi for mppi+keep)."""
+    """Return the tracker:= behind a --trackers word (mpc for mpc+keep)."""
     return TRACKER_VARIANTS.get(word, (word, []))[0]
 
 
@@ -1120,8 +1110,7 @@ def followers(args):
 
     --stacks: [('stack', 'own'..., None, 'all-ours'...)] instead.
 
-    --controllers (mppi: mppi since Nav2 went), then the trackers; none of them:
-    mppi alone. Without --planners, planner is None (the launch's own default) and the
+    The trackers; none of them: the MPC alone. Without --planners, planner is None (the launch's own default) and the
     label is the follower's name, as before.
     """
     if args.smoothers:
@@ -1131,11 +1120,7 @@ def followers(args):
                 for word in args.smoothers]
     if args.stacks:
         return [('stack', word, None, STACK_LABELS[word]) for word in args.stacks]
-    controllers = args.controllers
-    if controllers is None:
-        controllers = []
-    chosen = ([('controller', c) for c in controllers] +
-              [('tracker', t) for t in args.trackers or []]) or [('tracker', 'mppi')]
+    chosen = [('tracker', t) for t in args.trackers or []] or [('tracker', 'mpc')]
     if not args.planners:
         return [(kind, name, None, name) for kind, name in chosen]
     return [(kind, name, planner, planner if len(chosen) == 1 else f'{name}+{planner}')
@@ -1398,7 +1383,7 @@ def report(results, args, started):
               f'{vehicle.min_turning_radius(vehicle.load()["vehicle"]):.2f} m)'
               if args.planners else '') +
              f'. {runs}. The trial trackers (docs/trials.md) share one speed policy; '
-             'mppi sets its own. What each number means: '
+             'What each number means: '
              'tools/drive_metrics.py.', '']
     for tour in args.tours if args.planners else []:
         # The whole tour, one column a follower (and run): the planners' table.
@@ -1537,25 +1522,21 @@ def picture(results, tour, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0].strip())
-    parser.add_argument('--controllers', nargs='+', choices=vehicle.CONTROLLERS,
-                        default=None,
-                        help='mppi (mppi, the champion, since Nav2 went); the '
-                             'default when no --trackers is given')
     parser.add_argument('--trackers', nargs='+', type=tracker_names, default=None,
-                        help='the path followers (docs/trials.md): mppi, mpc '
+                        help='the path followers (docs/trials.md): mpc '
                              '(the one MPC), and their +keep, +line... variants; '
                              'spaces or commas between')
     parser.add_argument('--planners', nargs='+', type=planner_names, default=None,
                         help='the planners (planner:=): ' + ', '.join(PLANNER_WORDS) +
                              ' (own32: ours on its 32-heading file); each behind '
-                             'mppi unless --trackers says')
+                             'the MPC unless --trackers says')
     parser.add_argument('--stacks', nargs='+', choices=list(STACKS), default=None,
                         help='every navigation piece ours (own: '
-                             'navigator, planner, costmap, mppi; own32: the same on the '
+                             'navigator, planner, costmap, the MPC; own32: the same on the '
                              "lattice's 32 headings; own_slow: map_correction:=slow; "
                              'own_strong: plan_smoothing:=strong; '
-                             'own_strong_slow: both; own_calm: both and '
-                             'mppi_steer_gamma:=0.05)')
+                             'own_strong_slow: both; own_calm: both, '
+                             'its old name)')
     parser.add_argument('--smoothers', nargs='+', choices=list(vehicle.SMOOTHERS),
                         default=None,
                         help='each follower behind our velocity smoother (own: '
@@ -1620,9 +1601,9 @@ def main():
         args.trackers = list(dict.fromkeys(t for names in args.trackers for t in names))
     if args.planners:
         args.planners = list(dict.fromkeys(p for names in args.planners for p in names))
-    if args.stacks and (args.trackers or args.controllers or args.planners):
-        parser.error('--stacks sets the follower and planner: leave out --trackers, '
-                     '--controllers and --planners')
+    if args.stacks and (args.trackers or args.planners):
+        parser.error('--stacks sets the follower and planner: leave out --trackers '
+                     'and --planners')
     forward_only = set(args.trackers or ()) & set(vehicle.FORWARD_ONLY_TRACKERS)
     if forward_only and args.reversing:
         parser.error(f'--trackers {" ".join(sorted(forward_only))} drive forwards only: '

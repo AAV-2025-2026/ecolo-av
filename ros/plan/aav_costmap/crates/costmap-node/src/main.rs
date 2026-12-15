@@ -33,7 +33,7 @@
 //! Publishes   drivers/nav/costmap/local   nav_msgs/OccupancyGrid, odom, at the local
 //!                                         block's publish_frequency (Nav2's 0-100 table)
 //!             drivers/nav/costmap/local_raw  nav2_msgs/Costmap: the same, Nav2's raw
-//!                                         costs (0-255), for aav_mppi
+//!                                         costs (0-255), Nav2's format
 //!                                         (costmap_topic)
 //!             drivers/nav/costmap/global, .../global_raw  the same for the global one,
 //!                                         map frame, the map's size
@@ -44,7 +44,7 @@
 //! Serves      drivers/nav/costmap/clear_entirely_local, .../clear_entirely_global
 //!                                         nav2_msgs/srv/ClearEntireCostmap: forget every
 //!                                         mark, as Nav2's clear_entirely_* do. With
-//!                                         costmap:=own and tracker:=mppi the launch
+//!                                         costmap:=own the launch
 //!                                         file points bt_navigator's local clear here
 //! Calls       nothing.
 //! Parameters  local, global: each a JSON block (aav_description's

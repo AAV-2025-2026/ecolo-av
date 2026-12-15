@@ -225,7 +225,7 @@ pub fn run(executor: &mut Executor) -> Result<()> {
             move |s: &mut Core| s.tick(i),
         )?));
         // Nav2's ClearEntireCostmap, for the behaviour trees' recovery (the launch file
-        // points bt_navigator's local clear here when mppi reads ours).
+        // points bt_navigator's local clear here when the follower reads ours).
         let service = format!("{clear_prefix}{name}");
         keep.push(Box::new(worker.create_service::<ClearEntireCostmap, _>(
             service.as_str(),

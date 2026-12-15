@@ -922,7 +922,7 @@ mod tests {
         let car = Frame::Car(Car {
             id: "61".into(),
             own: false,
-            name: "mppi-1".into(),
+            name: "twin-1".into(),
             domain: 61,
             kind: "virtual".into(),
             colour: "#e6194b".into(),
@@ -934,7 +934,7 @@ mod tests {
         let Wire::Text(text) = car.to_wire() else {
             panic!("the car is text");
         };
-        assert!(text.starts_with(r#"{"t":"car","id":"61","own":false,"name":"mppi-1""#));
+        assert!(text.starts_with(r#"{"t":"car","id":"61","own":false,"name":"twin-1""#));
         assert!(text.ends_with(r#""heard_s":0.5,"relayed_from":null}"#));
         assert_eq!(Frame::from_text(&text), Ok(car));
         assert_eq!(
@@ -1029,7 +1029,7 @@ mod tests {
             y: 0.0,
             yaw: 0.0,
         };
-        assert_eq!(car("mppi-1").colour(), [0x3c, 0xb4, 0x4b]);
+        assert_eq!(car("twin-1").colour(), [0x3c, 0xb4, 0x4b]);
         assert_eq!(car("mpc-4").colour(), [0xf5, 0x82, 0x31]);
         assert_eq!(car("box").colour(), [0xa0, 0xa0, 0xa0]);
         assert_eq!(car("x-0").colour(), [0xa0, 0xa0, 0xa0]);

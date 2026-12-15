@@ -136,7 +136,7 @@ fn quiet(health: Health, source: Source) -> String {
         (None, Source::LocalizationHealth) => "not running (health:=false)".to_owned(),
         (None, Source::Estimate(Localizer::Amcl)) => "not running (amcl:=true)".to_owned(),
         (None, Source::Estimate(Localizer::Truth)) => "the simulator's only".to_owned(),
-        (None, Source::Track) => "none (mppi, the default follower)".to_owned(),
+        (None, Source::Track) => "none (the MPC is silent: navigation off?)".to_owned(),
         (None, _) => String::new(),
     }
 }

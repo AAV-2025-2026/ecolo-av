@@ -103,7 +103,7 @@ spine's speed loop is most of the lag, and the lead can't change that loop.
 
 ## Lag-aware drivers: the contract
 
-A driver that leads for the lag itself (an MPC or MPPI that uses this model) tells ego,
+A driver that leads for the lag itself (the MPC, which uses this model) tells ego,
 so the lag isn't led for twice.
 
 | Step | The driver does |
@@ -118,7 +118,7 @@ it passes the winner's message on **unchanged**. So ego keeps each lag-aware dri
 
 | Slot | Who will publish it |
 |---|---|
-| `nav` | `aav_track`'s lag-aware trackers, the Rust MPPI (both drive through navigation's slot) |
+| `nav` | the MPC (`aav_mpc`, through navigation's slot) |
 | `scripted`, `point`, `ai` | nobody yet |
 
 The slots ego watches are its `lag_aware_drivers` parameter.

@@ -442,7 +442,7 @@ details.why code{white-space:pre-wrap}
   </div>
   <div>
   <div class="card step" id="pl-virtual"><h2><span class="n">2</span>Run it in Ravensim</h2>
-    <div class="row"><label>Follower <select id="pl-follower"><option>mppi</option><option>mpc</option></select></label>
+    <div class="row"><label>Follower <select id="pl-follower"><option>mpc</option></select></label>
       <button data-pl="lot_run" class="go">RUN</button><button data-pl="stop" class="stop">STOP</button></div>
     <p class="note">Its own virtual car on a free domain (61-80), the course's cones and people placed, the gates driven one by one,
     then the score. Only from a laptop's page (it starts a simulator).</p></div>
@@ -834,7 +834,7 @@ const swap = (slot, part) =>
 const JOBS = {follower: "steers the car along its path", gps: "where on Earth", imu: "turning and acceleration",
   localization: "where on the map"};
 const PART_WORDS = {
-  "follower mppi": "MPPI: tries 2000 futures, takes the best", "follower mpc": "MPC: solves for the best one",
+  "follower mpc": "MPC: solves for the best one",
   "gps real": "behaves like the real receiver: its noise and rate", "gps world": "the simulator's exact position", "gps off": "no GPS",
   "imu sim": "the simulated IMU", "imu off": "no IMU",
   "localization auto": "everything there is: wheels, IMU, GPS, and the lidar's map match if there's a map",

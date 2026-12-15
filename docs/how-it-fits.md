@@ -32,7 +32,7 @@ and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
 | [RavenPose](arch-pose.md) | where the car is | IMU, wheels, GPS, NDT, the two EKFs; RTK next |
 | [RavenWorld](arch-world.md) | the map | tiles (RavenTiles), lanes, maps from drives, the bakes |
 | [RavenPlan](arch-plan.md) | what to do, in three layers | **route** (which roads), **rules** (stop, yield, pass: behaviour), **path and speed** near the car, with its costmap |
-| [RavenControl](arch-control.md) | how to move | the MPC (default), MPPI (by hand), the command limiter; then `ego`, the command point; the car model |
+| [RavenControl](arch-control.md) | how to move | the MPC (the one follower), the command limiter; then `ego`, the command point; the car model |
 | [RavenSafety](arch-safety.md) | keeps it safe; **never swapped** | the command mux and its locks, the sensor and output muxes, the watchdog, the e-stop, the stop zone |
 | [RavenSpine](arch-spine.md) | the hardware | the ESP32 firmware, the spine bridge, `aav.dbc` |
 | [RavenVirtual](arch-virtual.md) *(around the car)* | a virtual car's body | physics, virtual sensors (the program: Ravensim) |
@@ -144,7 +144,7 @@ level of [the league](league.md), with challengers beside the champion
 | Where may I go | `aav_costmap` | |
 | The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid`), the lane's centre (`path:=lane`) |
 | Round the path's corners (**path rounding**) | the planner's plan smoothing | |
-| Steer along it | `aav_mpc`, the one MPC (since 13 Dec), with **follow-smoothing** (its reference averaged over ±2 m) | MPPI, `mppi` (`tracker:=`) |
+| Steer along it | `aav_mpc`, the one MPC (since 13 Dec), with **follow-smoothing** (its reference averaged over ±2 m) | none (MPPI removed 15 Dec, git tag `save/mppi-2026-12-15`) |
 | Limit the command (**command limiter**) | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |
 
@@ -170,7 +170,7 @@ files hand them to every part that needs them.
 |---|---|
 | ego | the wheelbase and steering limit, for the bicycle model |
 | URDF (`robot_state_publisher`) | where each sensor sits |
-| Navigation (costmaps, planner, mppi, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
+| Navigation (costmaps, planner, mpc, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
 | `turtlesim_adapter`, `sim_adapter` | the wheelbase, so the turtle and the simulated car turn like the car |
 | `aav_spine_py`, `aav_legacy_py` | the wheelbase, track and wheel size |
 | The car model (`car_model.py`, and its Rust twin) | the actuators' lags and dead times, the mass: shared by ego, the simulators and the lag-aware followers |

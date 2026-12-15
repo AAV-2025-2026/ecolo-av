@@ -3,7 +3,7 @@
 # Every body's id starts with peer + '/'; any other is refused.
 
 builtin_interfaces/Time stamp   # the WALL clock (UTC): when these poses were true
-string peer                     # '<computer>/<name>', e.g. 'orin/real', 'ben-mbp/mppi-1'
+string peer                     # '<computer>/<name>', e.g. 'orin/real', 'ben-mbp/twin-1'
 uint32 boot                     # random at start: a restart is a new boot
 uint32 seq
 string map_id                   # 'campus@3f9a1c2e': the map's name @ the first 8 hex of its sha256

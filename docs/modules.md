@@ -33,7 +33,7 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 |---|---|
 | [sensors](#sensors) | `aav_sensors`, `aav_imu_yahboom`, `aav_battery_victron`, `aav_radar_ti`; `aav_camera_stream_py` ([one line](#more-packages-see-their-readmes)) |
 | [bringup, pose](#description-and-localization) | `aav_description`, `aav_localization`, `aav_gps_heading`; `aav_localization_health`, `aav_ndt`, `aav_run_info` ([one line](#more-packages-see-their-readmes)) |
-| [inputs, plan, control](#drivers) | `aav_teleop`, `aav_actuator_tests`, `aav_scripted`, `aav_drive_to_point`, `aav_language`, `aav_navigation`; `aav_rc_py`, `aav_rc`, `aav_joy_teleop`, `aav_routes`, `aav_mppi`, `aav_costmap`, `aav_planner`, `aav_navigator`, `aav_smoother`, `aav_behaviour` ([one line](#more-packages-see-their-readmes)) |
+| [inputs, plan, control](#drivers) | `aav_teleop`, `aav_actuator_tests`, `aav_scripted`, `aav_drive_to_point`, `aav_language`, `aav_navigation`; `aav_rc_py`, `aav_rc`, `aav_joy_teleop`, `aav_routes`, `aav_costmap`, `aav_planner`, `aav_navigator`, `aav_smoother`, `aav_behaviour` ([one line](#more-packages-see-their-readmes)) |
 | [safety, control](#mux-and-ego) | `aav_command_mux`, `aav_io_mux`, `aav_ego` |
 | [spine, sim](#backends) | `aav_spine_py`, `aav_legacy_py`, `aav_turtlesim`, `aav_sim_models`, `aav_carla`; `aav_spine`, `aav_legacy`, `aav_simulator`, `aav_sim_cameras` ([one line](#more-packages-see-their-readmes)) |
 | [perception](#perception) | `aav_detector_py`, `aav_radar_clusters`, `aav_lane_finder`, `aav_lane_geometry`; `aav_lidar`, `aav_voxels_py`, `aav_voxels` ([one line](#more-packages-see-their-readmes)) |
@@ -223,7 +223,7 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 
 | | |
 |---|---|
-| **Does** | our navigation, set up for a car: the launch file and settings that start our map server, costmaps, planner (the State Lattice; Hybrid-A*), navigator, `mppi`, smoother and stop zone, and the maps |
+| **Does** | our navigation, set up for a car: the launch file and settings that start our map server, costmaps, planner (the State Lattice; Hybrid-A*), navigator, `mpc`, smoother and stop zone, and the maps |
 | **Why** | drives to a goal or along GPS waypoints, around obstacles |
 | **Runs on** | the Orin |
 | **In → out** | `/localization/odom/local`, TF, `/map`, `/goal_pose`, `/sensors/radar/points`, `/perception/camera_obstacles` → `/drivers/nav/cmd_vel`, `/plan`, `/safety/stop_zone/state` |
@@ -514,7 +514,6 @@ These have no card here yet. Each package's README answers the same questions.
 | `aav_localization_health` | warn-only checks on what the EKFs read and say (`/localization/health`, `/diagnostics`) | `ros/pose/aav_localization_health/README.md` |
 | `aav_ndt` | NDT in Rust, a trial (`ndt:=true`): where the car is on a saved lidar map; never TF | `ros/pose/aav_ndt/README.md`, then [the design](designs/2026-10-29_ndt.md) |
 | `aav_voxels_py` | a trial beside `aav_lidar` (`voxels:=true`): the lidar's cloud as 0.25 m cubes for the costmap | `ros/perception/aav_voxels_py/README.md`, then [the design](designs/2026-10-30_voxels.md) |
-| `aav_mppi` | Nav2's MPPI in Rust, on a car model that knows the actuators' lag (`tracker:=mppi`) | `ros/control/aav_mppi/README.md`, then [MPPI with lag](mppi.md) |
 | `aav_costmap` | our own costmap in Rust, the only one since Nav2 went (`costmap:=own`) | `ros/plan/aav_costmap/README.md`, then [Our costmap](own-costmap.md) |
 | `aav_planner` | our own path planner in Rust, the default (`planner:=own`): Nav2's Smac State Lattice ported | `ros/plan/aav_planner/README.md`, then [Our planner](own-planner.md) |
 | `aav_navigator` | our own navigator in Rust, the only one (`navigator:=own`), in `bt_navigator`'s old place | `ros/plan/aav_navigator/README.md`, then [Our navigator](own-navigator.md) |

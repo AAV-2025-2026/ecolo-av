@@ -34,13 +34,13 @@ odometry, /tf ────┤
               costmap ──▶ /drivers/nav/costmap/local   (+ _raw)  odom, 20 m window, 5 Hz
                       ──▶ /drivers/nav/costmap/global  (+ _raw)  map, the map's size, 1 Hz
                       ──▶ /drivers/nav/costmap/status
-   local_raw ──▶ the follower (mppi or the MPC)
+   local_raw ──▶ (nobody since MPPI went, 15 Dec)
 ```
 
 | Topic | Type | For |
 |---|---|---|
 | `/drivers/nav/costmap/local` | OccupancyGrid (0-100) | the screens |
-| `/drivers/nav/costmap/local_raw` | nav2_msgs/Costmap (0-255) | `mppi` |
+| `/drivers/nav/costmap/local_raw` | nav2_msgs/Costmap (0-255) | none since 15 Dec (was `mppi`) |
 | `/drivers/nav/costmap/global`, `global_raw` | the same, the whole map | the planner |
 | `/drivers/nav/costmap/status` | DiagnosticStatus | update time, what it waits for |
 | `/drivers/nav/costmap/clear_entirely_local`, `_global` | service, Nav2's ClearEntireCostmap | the recovery: forget every mark |

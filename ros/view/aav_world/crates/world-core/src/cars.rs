@@ -287,10 +287,10 @@ mod tests {
         assert!(!cars.hear_pose(61, pose_at(1.0, 0.0)));
         assert!(!cars.hear_parts(61, Vec::new()));
         assert!(cars.is_empty());
-        let car = cars.hear_car(61, announcement("mppi-1", 1, 61)).unwrap();
-        assert_eq!(car.name, "mppi-1");
+        let car = cars.hear_car(61, announcement("twin-1", 1, 61)).unwrap();
+        assert_eq!(car.name, "twin-1");
         assert_eq!(car.colour, [230, 25, 75]);
-        assert_eq!(car.label(), "mppi-1 (61)");
+        assert_eq!(car.label(), "twin-1 (61)");
         assert!(cars.hear_pose(61, pose_at(1.0, 0.0)));
         assert_eq!(cars.car(61).unwrap().track.last().unwrap().x, 1.0);
         // The pose heard before the car stays dropped: it is not kept for later.
@@ -354,17 +354,17 @@ mod tests {
     #[test]
     fn two_cars_on_one_domain_clash() {
         let mut cars = Registry::default();
-        cars.hear_car(61, announcement("mppi-1", 1, 61)).unwrap();
+        cars.hear_car(61, announcement("twin-1", 1, 61)).unwrap();
         assert_eq!(cars.car(61).unwrap().clash, None);
         let car = cars.hear_car(61, announcement("mpc-1", 1, 61)).unwrap();
-        assert_eq!(car.name, "mppi-1");
+        assert_eq!(car.name, "twin-1");
         assert!(car.clash.as_deref().unwrap().contains("'mpc-1'"));
     }
 
     #[test]
     fn a_fake_part_outlines_the_car() {
         let mut cars = Registry::default();
-        cars.hear_car(61, announcement("mppi-1", 1, 61)).unwrap();
+        cars.hear_car(61, announcement("twin-1", 1, 61)).unwrap();
         let part = |source| Part {
             slot: "gps".into(),
             part: "real".into(),

@@ -8,7 +8,6 @@ The page: [docs/own-costmap.md](../../../docs/own-costmap.md).
 /map, the scan (and radar, cubes, cameras where they run), odometry, /tf_static
   -> costmap -> /drivers/nav/costmap/local (+ _raw)   odom, 20 m window, 5 Hz
              -> /drivers/nav/costmap/global (+ _raw)  map, the map's size, 1 Hz
-  local_raw -> mppi (tracker:=mppi)
 lane_costs:= a lanes.yaml, and /plan -> the lanes layer on the global one (a challenger)
 lane_source:=camera|both, and /perception/lane/geometry -> the same costs from the camera's lines
 costmap_chunks:= a chunks folder, and /drivers/nav/planner/route -> the global one holds
@@ -26,8 +25,8 @@ local_chunks:=true -> the local one stamps its window from the 3 x 3 chunks roun
 | `crates/costmap-node` | the ROS node, binary `costmap` (rclrs): messages in and out only |
 
 ```sh
-pixi run virtualcar costmap:=own tracker:=mppi
-pixi run sim-check --costmap own --tracker mppi --lidar-obstacle --plan-around
+pixi run virtualcar costmap:=own
+pixi run sim-check --costmap own --lidar-obstacle --plan-around
 ```
 
 ## Interface

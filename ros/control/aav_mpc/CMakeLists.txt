@@ -28,8 +28,8 @@ install(DIRECTORY config
   DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
-  # MPPI without ROS: each critic, the lag model, the smoothing, and the closed-loop runs
-  # (a circle, an S-curve and a corner, lag-aware against lag-free). cargo test -p mpc-core.
+  # The MPC without ROS: its model, the barriers, the gears and the closed-loop runs
+  # (cargo test -p mpc-core).
   find_package(ament_cmake_test REQUIRED)
   ament_add_test(mpc_logic
     COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CARGO_TARGET_DIR}

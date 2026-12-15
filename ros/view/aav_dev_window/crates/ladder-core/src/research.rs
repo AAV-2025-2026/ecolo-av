@@ -1,6 +1,6 @@
 //! The research watch: the barrier comparison, started from the tests screen.
 //!
-//! The MPC's barriers, off by default (`aav_mpc`'s README, "Barriers"). It is not a
+//! The MPC's barriers, always on (`aav_mpc`'s README, "Barriers"). It is not a
 //! rung, has no place in the ladder's JSON and never touches the saved progress: the
 //! window starts `pixi run barrier-watch`'s program, which opens a simulator of its own
 //! on a ROS domain of its own, on this computer only. There is no car side.
@@ -23,22 +23,22 @@ const SPEED: &str = "3";
 const KEEP: &str = "30";
 
 /// One drive past the ghost, by the follower's mode.
+///
+/// The barrier alone since 15 Dec: its baseline without one, MPPI, went
+/// (`save/mppi-2026-12-15`). (`step`, gamma 1, went with `mpc_barrier_gamma:=` on 3 Dec.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Watch {
-    /// The default follower (`mppi`) alone, no barrier: the tool's `mppi`.
-    Plain,
-    /// The barrier. (`step`, gamma 1, went with `mpc_barrier_gamma:=` on 3 Dec.)
+    /// The MPC with its barrier.
     Barrier,
 }
 
 impl Watch {
-    pub const ALL: [Self; 2] = [Self::Plain, Self::Barrier];
+    pub const ALL: [Self; 1] = [Self::Barrier];
 
     /// The tool's word for the mode.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Plain => "mppi",
             Self::Barrier => "barrier",
         }
     }
@@ -47,7 +47,6 @@ impl Watch {
     #[must_use]
     pub fn says(self) -> &'static str {
         match self {
-            Self::Plain => "the follower alone: it drives into the keep-out circle",
             Self::Barrier => "the barrier: it slows early and goes round",
         }
     }

@@ -36,7 +36,7 @@ for arg in "$@"; do
 done
 # The debug HUD's run: AMCL beside the global EKF, so every layer has something to show
 # (docs/designs/2026-10-29_debug-hud.md). The stack is the default, ours (its follower,
-# mppi, reverses), as every other run; until 15 Nov it took pure_pursuit forward only.
+# the MPC, reverses), as every other run; until 15 Nov it took pure_pursuit forward only.
 # The test lot already has nav and the lidar on, as amcl:=true needs.
 # The nav screen is ours (step 2): the developer window's map panel.
 sim_args="world:=test_lot"

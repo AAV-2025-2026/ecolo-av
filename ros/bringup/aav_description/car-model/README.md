@@ -3,7 +3,7 @@
 ## Overview
 
 The car model in Rust: the twin of `aav_description/car_model.py`, with the same maths.
-For Rust nodes and simulators (an MPPI driver, our own simulator) that need to know how
+For Rust nodes and simulators (the MPC, our own simulator) that need to know how
 the car answers a command: its lags, dead times, steering motor and the bicycle.
 
 ```

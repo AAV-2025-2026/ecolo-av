@@ -74,7 +74,7 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 |---|---|---|
 | The car's whole graph in Ravensim | `pixi run check virtual`, `pixi run sim-check` | [[works]]; in CI as a contract check |
 | Same topics as the real sensors | `pixi run drop-in` | [[works]] |
-| Several virtual cars at once | `pixi run virtualcars mppi mpc` | [[works]], up to 4 |
+| Several virtual cars at once | `pixi run virtualcars mpc mpc` | [[works]], up to 4 |
 | The IMU's gravity, sensors as components | the design's first steps | [[later]] |
 
 ## Read more

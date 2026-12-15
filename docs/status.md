@@ -24,7 +24,7 @@ and November, many of them run in Gazebo before it went on 16 Nov) are in
 | [RavenPose](arch-pose.md) | the two EKFs on the turtle and the bench; NDT's wide gate in Ravensim; the lane pose | the real IMU, GPS and wheels together; a lidar map of anywhere real |
 | [RavenWorld](arch-world.md) | the campus from OpenStreetMap; maps from Ravensim drives; the Lab and Hall bakes | the map joiner and the lane layer (designs); a real lidar drive |
 | [RavenPlan](arch-plan.md) | route, behaviour, lattice and lane paths; replan round a parked car in 1-2 s; 5 of 5 gates on a course | a goal on the real car |
-| [RavenControl](arch-control.md) | the MPC, the default since 13 Dec: 30 of 30 legs; MPPI by hand; ego on the bench | the MPC on the car at walking pace |
+| [RavenControl](arch-control.md) | the MPC, the default since 13 Dec: 30 of 30 legs; the only follower (MPPI removed 15 Dec, git tag `save/mppi-2026-12-15`); ego on the bench | the MPC on the car at walking pace |
 | [RavenSafety](arch-safety.md) | every lock in its tests, in Ravensim (`sim-check --faults`) and on the bench | the whole chain timed on stands |
 | [RavenSpine](arch-spine.md) | the Rust ESP32 drives the car (28 Nov); the firmware's tests; QEMU brakes in 111-120 ms | the ESP32's stop timed on stands; the CAN spine board |
 | [RavenVirtual](arch-virtual.md) | the virtual car, every topic the car has; up to 4 cars; the contract check in CI | sensors as components, the IMU's gravity (design) |

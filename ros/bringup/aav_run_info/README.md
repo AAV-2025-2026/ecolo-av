@@ -19,14 +19,14 @@ sim.launch.py / car.launch.py ──(parameters)──▶ run_info ──▶ /sy
 | out | `/system/algorithms` | `diagnostic_msgs/DiagnosticStatus`, latched, again every 2 s |
 
 The message: `name` algorithms, `level` OK, `message` one short line
-(`own, mppi, voxels, NDT scored`), `hardware_id` the run (`sim world:=road`), and one
+(`own, mpc, voxels, NDT scored`), `hardware_id` the run (`sim world:=road`), and one
 `values` row each:
 
 | Row | Example |
 |---|---|
 | run | `sim world:=test_lot` |
 | planner | `ours in Rust (aav_planner: the lattice, ...)` |
-| path follower | `mppi (aav_mppi)`, or `mpc (aav_mpc, trial)` |
+| path follower | `mpc (aav_mpc)` |
 | obstacles | `lidar scan + radar`, or `voxels: the lidar as 0.25 m cubes (trial)` |
 | local EKF, global EKF | their inputs: `wheels, IMU`, `+ NDT pose (trial)` |
 | NDT, AMCL | `off`, `on, scored only`, or `on, into the global EKF` |
@@ -35,7 +35,7 @@ The message: `name` algorithms, `level` OK, `message` one short line
 |---|---|---|
 | `profile` | `sim` | the run, in words |
 | `nav` | true | Nav2 runs |
-| `planner`, `controller`, `tracker` | lattice, mppi, none | as `vehicle.py` names them |
+| `planner`, `tracker` | own, mpc | as `vehicle.py` names them |
 | `lidar`, `radar`, `voxels` | false | what navigation sees obstacles with |
 | `amcl`, `ndt`, `ndt_ekf` | false | the trial localizers |
 | `period` | 2.0 s | how often it says it again |

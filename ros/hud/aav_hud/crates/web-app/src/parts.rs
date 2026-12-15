@@ -259,7 +259,7 @@ mod tests {
 
     fn news(car: Option<u8>) -> PartsNews {
         PartsNews {
-            car: car.map(|k| ("mppi-1".to_owned(), k)),
+            car: car.map(|k| ("twin-1".to_owned(), k)),
             slots: Some(vec![
                 row("gps", &["real", "world", "off"]),
                 row("localization", &[]),

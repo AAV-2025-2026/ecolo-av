@@ -457,7 +457,7 @@ mod tests {
         let entries = [
             "gps use_sim_time:=true",
             "follower lane_map:=",
-            "follower tracker:=mppi",
+            "follower tracker:=mpc",
             "  ",
         ]
         .map(str::to_owned);

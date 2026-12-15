@@ -42,7 +42,7 @@ programs only meet through messages.
 | The spine firmware, `firmware/spine` | Rust, `no_std` | Memory-safe, and its logic is tested on a laptop |
 | The in-car HUD and the map window, `aav_hud` | Rust (`rclrs`, raylib) | One program that is also its ROS node (Ben, 11 Oct). They stay raylib, on the Pi (Ben, 5 Nov) |
 | Screens on a laptop or desktop: the developer window (`aav_dev_window`), our simulator's cameras | Rust (Bevy) | Bevy only off the car: the Orin runs no graphics and no simulator (Ben, 5 Nov) |
-| Our navigation (costmap, planner, navigator, smoother, MPPI with lag, stop zone) and our simulator | Rust (`rclrs`) | Where Rust pays off; each replaced Nav2's or Gazebo's part once it won |
+| Our navigation (costmap, planner, navigator, smoother, the MPC, stop zone) and our simulator | Rust (`rclrs`) | Where Rust pays off; each replaced Nav2's or Gazebo's part once it won |
 | Bench mode's spine, `aav_spine_sim` | Rust (`rclrs`) | Runs `spine-core` itself on the CAN frames |
 | Today's ESP32 firmware | C++ (Arduino, PlatformIO) | Inherited. Its Rust version (`boards/esp32-umod`) replaces it once flashed and proven: [Firmware](firmware.md) says where that stands |
 | The wheel sensors' Arduino | C++ (Arduino) | The hardware lead's board: it sends CAN 0x200/0x201 (the exception in CLAUDE.md) |
@@ -120,7 +120,7 @@ What the audit found (18 Nov, every launch profile run without starting anything
 | `hud` | `max_speed` | hud.yaml | ego's cap, `max_speed:=` | yes, with `max_speed:=0.3`: the redline kept hud.yaml's 1.0 | `namespace='/'` |
 | `ego` (rust), `point_driver` | - | ego.yaml as a dict / one file per node | | no | already safe |
 | `ndt`, `lane_finder` | - | | | no: fixed before (5 and 18 Nov) | `namespace='/'` |
-| spine_bridge, lidar_scan, voxels, things, mppi, mpc, velocity_smoother, localization_health, sensor_watchdog, imu_node, behaviour, rc_driver, spine_sim | none today | | | no | `namespace='/'`, so a future key can't be lost |
+| spine_bridge, lidar_scan, voxels, things, mpc, velocity_smoother, localization_health, sensor_watchdog, imu_node, behaviour, rc_driver, spine_sim | none today | | | no | `namespace='/'`, so a future key can't be lost |
 | `joy_alive` | its whole YAML | `/**/joy_alive:` | | would have been: rclrs skips wildcards (its built-in values equal the file's) | fixed 18 Nov: `/drivers/joy/joy_alive:` |
 
 ## Rust on the Pi and the ESP32

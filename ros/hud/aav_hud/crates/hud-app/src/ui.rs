@@ -11,7 +11,7 @@
 //! |   12 km/h      | (STOP SIGN banner)       |  sent / failed         |
 //! |                | (SIMULATED banner)       |                        |
 //! +----------------+--------------------------+------------------------+
-//! | (icon) GO      | TOPICS                   | AHEAD   MPPI           |
+//! | (icon) GO      | TOPICS                   | AHEAD   MPC            |
 //! | all REAL       |  /vehicle/status  SIM OK |   :  faint: the plan   |
 //! +----------------+  /sensors/gps/fix  STALE |   )  bold: the trace   |
 //! | STEERING  ---  |                          |  ===  stop bar         |

@@ -431,7 +431,7 @@ mod tests {
 
     fn table(accept: Accept) -> Table {
         Table::new(Rules {
-            own_peer: "ben-mbp/mppi-1".into(),
+            own_peer: "ben-mbp/twin-1".into(),
             datum: DATUM,
             map_id: MapId::parse("test_lot@aaaa0000"),
             accept,
@@ -577,7 +577,7 @@ mod tests {
         // sent theirs at 101.0 + skew (theirs); it reached us at 101.01 (ours).
         let mut theirs = note(OTHER, 101.0 + skew);
         theirs.pings = vec![Ping {
-            peer: "ben-mbp/mppi-1".into(),
+            peer: "ben-mbp/twin-1".into(),
             sent: Seconds(100.0),
             heard: Seconds(100.01 + skew),
         }];
@@ -601,7 +601,7 @@ mod tests {
         let skew = 0.1; // a warning, still accepted
         let mut theirs = note(OTHER, 101.0 + skew);
         theirs.pings = vec![Ping {
-            peer: "ben-mbp/mppi-1".into(),
+            peer: "ben-mbp/twin-1".into(),
             sent: Seconds(100.0),
             heard: Seconds(100.0 + skew),
         }];
@@ -659,7 +659,7 @@ mod tests {
     fn our_own_peer_and_the_allow_list() {
         let mut t = table(Accept::Only(vec!["ben-mbp/crowd".into()]));
         assert_eq!(
-            t.hear_note(note("ben-mbp/mppi-1", 100.0), Seconds(100.0)),
+            t.hear_note(note("ben-mbp/twin-1", 100.0), Seconds(100.0)),
             Err(Refusal::OwnPeer)
         );
         t.hear_note(note(OTHER, 100.0), Seconds(100.0)).unwrap();

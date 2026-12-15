@@ -21,7 +21,7 @@ domain. It only watches: it sends nothing to any car.
 | the CARS window: each car, Attach / Detach | |
 | once attached: its voxels (the scene's cubes), its lidar (white dots), a follow camera; the developer window's panels | `/perception/voxels/cubes`, `/sensors/lidar/points` |
 
-![The world sim, pretend data: three cars, mppi-1 attached](../../../docs/img/world-sim-pretend.png)
+![The world sim, pretend data: three cars, twin-1 attached](../../../docs/img/world-sim-pretend.png)
 
 ## Subdirectories & Boundaries
 
@@ -37,9 +37,9 @@ domain. It only watches: it sends nothing to any car.
 ```sh
 pixi run world                       # 42 and 61-80; needs pixi run build first
 pixi run world --domains 61,62       # only these
-pixi run world --attach mppi-1       # attached as soon as that car is heard
+pixi run world --attach twin-1       # attached as soon as that car is heard
 pixi run world --pretend             # three pretend cars: no ROS, no build
-pixi run world --pretend --attach mppi-1 --seconds 6 --screenshot /tmp/world.png
+pixi run world --pretend --attach twin-1 --seconds 6 --screenshot /tmp/world.png
 pixi run world --domains 61,62 --chunks maps/campus/chunks   # the map's cubes and stop signs too
 pixi run world --domains 61,62 --hidden   # no window on the screen (twin-demo with AAV_NO_OPEN)
 ```
@@ -112,7 +112,7 @@ Tested 3 Dec on Ben's MacBook: world-core's tests, the guard test on domain 140,
 above, `--pretend` (the picture). Not checked on the real car (CUJ 1).
 
 **The hand check** (3 Dec): a virtual car (`sim.launch.py setup:=car car_file:=virtual.yaml
-cameras:=false`, domain 61, LOCALHOST), then `pixi run world --domains 61 --attach mppi-1
+cameras:=false`, domain 61, LOCALHOST), then `pixi run world --domains 61 --attach twin-1
 --seconds 40`, then `drive-to-point --sim --ahead 20`:
 
 | Seen | |

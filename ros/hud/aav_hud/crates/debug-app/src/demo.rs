@@ -458,7 +458,7 @@ impl DataSource for Demo {
                 faults: Faults(0),
             }),
             Update::Track(TrackStatus {
-                tracker: "mppi".into(),
+                tracker: "mpc".into(),
                 cross_track: Some(0.04 * (t * 0.7).sin()),
                 loop_ms: Some(0.3),
                 missed_ticks: Some(0),

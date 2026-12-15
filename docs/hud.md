@@ -83,7 +83,7 @@ HUD and on the developer window.
 |---|---|---|
 | **bold line** | where the car WILL go in the next 2 s, from the car model: shorter when braking, longer when speeding up, bent where it turns | `/ego/trace` (ego) |
 | its colour | **green**: within 0.3 m of the plan. **amber**: within 0.6 m. **red**: further. White: no plan (a person drives) | `/ego/ahead` |
-| thin grey line | what the planner WANTS: MPPI's own future, or the planner's plan ahead | `/ego/plan_ahead` |
+| thin grey line | what the planner WANTS: the planner's plan ahead | `/ego/plan_ahead` |
 | white bar across | where the **front bumper** stops if the car brakes fully now | `/ego/stop_point` |
 | red bar | the first obstacle in the local costmap the bumper would meet | `/ego/ahead` |
 | the box | the car, from `vehicle.yaml` (sent by `look_ahead`, never copied) | `/ego/ahead` |
@@ -121,7 +121,7 @@ look_ahead ──▶ /ego/plan_ahead (base_link)  the plan, moved with TF, cut a
 
 All four are in base_link, so the screens need no TF. The stop-point check in `sim-check`
 reads the same `/ego/stop_point`. The faint line is `/drivers/nav/local_plan` while a
-follower sends one (`mppi`), else the planner's `/plan` (the MPC, the default since 13 Dec, sends none).
+follower sends one (none does since MPPI went, 15 Dec), else the planner's `/plan`.
 
 The GPS fix moved into the top strip (GPS: 3D FIX, RTK FIXED, NO GPS, SILENT) to make room.
 Its lat, lon and accuracy are on the hardware panel and the map window.

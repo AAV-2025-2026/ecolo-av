@@ -39,7 +39,7 @@ One of the nine parts ([How it fits](how-it-fits.md#the-parts-by-name)). Folder:
 |---|---|
 | `/plan` | the followers, `look_ahead`, behaviour, screens |
 | `/world/road_ahead`, `/world/trajectory` | the followers, ego, screens |
-| `/drivers/nav/costmap/local_raw`, `global_raw` | MPPI, the planner |
+| `/drivers/nav/costmap/local_raw`, `global_raw` | the planner (`local_raw`: nobody since MPPI went, 15 Dec) |
 | `/drivers/nav/behaviour/state` | screens: why the car waits |
 | `/drivers/nav/route/path` | screens |
 

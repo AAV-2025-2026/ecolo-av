@@ -163,7 +163,7 @@ fn main() -> Result<()> {
     let peer = p.peer.get().to_string();
     if !peer.contains('/') {
         return Err(anyhow!(
-            "peer:={peer:?}: '<computer>/<name>', e.g. 'ben-mbp/mppi-1'"
+            "peer:={peer:?}: '<computer>/<name>', e.g. 'ben-mbp/twin-1'"
         ));
     }
     let real = p.car_kind.get().as_ref() == "real";

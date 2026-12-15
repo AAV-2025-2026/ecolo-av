@@ -7,7 +7,7 @@ uint8 REAL_CAR=0
 uint8 VIRTUAL_CAR=1
 
 std_msgs/Header header   # when the car started (its clock)
-string name              # 'orin', 'mppi-1': from the car file
+string name              # 'orin', 'twin-1': from the car file
 string colour            # '#e6194b': fixed per name in the car file
 uint8 kind               # REAL_CAR (only on domain 42) or VIRTUAL_CAR (only on 61-80)
 uint8 domain             # its ROS_DOMAIN_ID

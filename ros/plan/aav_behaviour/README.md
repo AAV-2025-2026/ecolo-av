@@ -111,7 +111,7 @@ Parameters (from `vehicle.behaviour_params`: nav2.yaml, vehicle.yaml, ego.yaml):
 
 | Name | Default | Means |
 |---|---|---|
-| `base_speed` | MPPI's `vx_max` (or `sim_speed`) | the top cap |
+| `base_speed` | the follower's top speed (or `sim_speed`) | the top cap |
 | `floor`, `accel`, `fall` | 0.3 m/s, 0.5 m/s², 2.0 m/s² | lowest cap; rise in GO; fastest fall |
 | `ask_after` | 30 s | a non-sign lock this long: ASK |
 | `release_hold` | 1 s | an obstacle must stay gone this long before APPROACH lets go of it (TODO 189: no flapping at the lane's edge); slowing is never held |

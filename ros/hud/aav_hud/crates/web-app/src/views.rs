@@ -1027,7 +1027,7 @@ mod tests {
         let t0 = Instant::now();
         let heard = |x: f64| {
             Heard::Others(vec![(
-                "mppi-3".to_owned(),
+                "twin-3".to_owned(),
                 Planar {
                     x,
                     y: 2.0,
@@ -1038,7 +1038,7 @@ mod tests {
         let Some(Frame::Others(o)) = v.hear(heard(1.0), t0) else {
             panic!("the others");
         };
-        assert_eq!(o.list[0].name, "mppi-3");
+        assert_eq!(o.list[0].name, "twin-3");
         assert_eq!((o.list[0].x, o.list[0].y, o.list[0].yaw), (1.0, 2.0, 0.5));
         assert!(v.hear(heard(1.1), t0 + Duration::from_millis(50)).is_none());
         assert!(v.hear(heard(1.2), t0 + POSE_EVERY).is_some());

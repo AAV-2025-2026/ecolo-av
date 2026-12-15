@@ -21,10 +21,10 @@ History: built 8 Nov beside Nav2, the sim's default 14 Nov, the only one since N
 ```
 goal senders ──▶ navigator ──ComputePathToPose──────────────▶ planner
  dev window, map,    │            ──ComputePathThroughPoses────▶
- street_router,      │            ──FollowPath─────────────────▶ the follower (mppi or the MPC)
+ street_router,      │            ──FollowPath─────────────────▶ the follower (the MPC)   
  language_drive,     │            ──ClearEntireCostmap─────────▶ costmaps
  the tools           └──────────── /drivers/nav/navigator/status
-                                   mppi ─▶ velocity smoother ─▶ stop zone ─▶ twist_mux
+                                   mpc  ─▶ velocity smoother ─▶ stop zone ─▶ twist_mux
 ```
 
 The safety locks, the stop zone and twist_mux never change.

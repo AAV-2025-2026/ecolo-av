@@ -25,7 +25,7 @@ docs/history/league-results-2026-11-16.md).
                                             the car must stop, and say why: 5 more minutes)
     pixi run sim-check --faults --no-watchdog   (the same without the sensor watchdog: a report
                                             of what the stack does on its own, no pass or fail)
-    Every run checks the launch's default stack, ours (stack:=ours: our planner, mppi,
+    Every run checks the launch's default stack, ours (stack:=ours: our planner, the MPC,
     our costmaps and navigator, the behaviour planner), unless a flag below says otherwise.
     pixi run sim-check --stack best        (every run with a named stack from stacks.yaml,
                                             stack:=, docs/league.md: ours, best, car; a

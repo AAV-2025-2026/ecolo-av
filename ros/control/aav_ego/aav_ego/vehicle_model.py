@@ -130,7 +130,7 @@ class Delays:
     camera: float = 0.026           # picture to detections, median, Mac (camera-pipeline.md)
     camera_worst: float = 0.042     # ... the worst seen
     camera_period: float = 1 / 15   # 15 pictures a second
-    control_period: float = 0.05    # MPPI and RPP at 20 Hz (nav2.yaml controller_frequency)
+    control_period: float = 0.05    # the follower at 20 Hz (nav2.yaml controller_frequency)
     heartbeat: float = 0.1          # the most a command may lag before the ESP32 brakes
     wheel_speed: float = 0.05       # GUESS: the wheel speed's age (time between pulses)
 

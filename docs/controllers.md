@@ -7,15 +7,15 @@ bad at, what it needs, and where it would run on our car.
     - **Speed and brake:** feed-forward + PI. In the ROS bridge first, then in
       `spine-core` on the ESP32. The bridge's loop has a smooth stop (29 Oct); an LQI
       is built in `spine-core` to compare (`speed_loop:=lqi`, section 2a).
-    - **Steering, following a path:** MPPI that knows the lag (`aav_mppi`, Rust) is
-      the default (sim, bench and car). **The one MPC** (`tracker:=mpc`, Rust,
-      3 Dec) is its challenger: calm, the barriers, the trajectory's speed and the
-      steering's deadband always on. The Python MPCs went on 3 Dec (tag
+    - **Steering, following a path:** **the one MPC** (`tracker:=mpc`, Rust, 3 Dec;
+      the default since 13 Dec, the only follower since 15 Dec): calm, the barriers, the
+      trajectory's speed and the steering's deadband always on. MPPI that knows the lag
+      (`aav_mppi`), the default until 13 Dec, went on 15 Dec (tag `save/mppi-2026-12-15`). The Python MPCs went on 3 Dec (tag
       `save/mpc-variants`); pure pursuit, Stanley and LQR as followers on 26 Nov (tag
       `save/trackers-stanley-lqr-pp-2026-11-26`). Their scores: [the trials' log](history/trials-log.md).
     - **The steering motor:** the Jrk G2's own position PID, underneath everything.
     - **Obstacle tours:** the State Lattice plans (since 1 Nov; ours in Rust,
-      `aav_planner`, since 14 Nov), MPPI follows. Hybrid-A* is a
+      `aav_planner`, since 14 Nov), the MPC follows. Hybrid-A* is a
       challenger ([Planners](#planners)).
     - **Challengers** run **beside** the default, picked at launch (`tracker:=`), and
       are scored on the same routes: [The league](league.md).
@@ -39,8 +39,8 @@ The basics (feedback, PID, Ackermann) are in [Learn: control](learn-control.md).
  │ planner: State Lattice (ours)   1 Hz          │  the costmap, the goal
  │      │ a path                                 │
  │      ▼                                        │
- │ follower: MPPI with lag        20 Hz          │  the pose (EKF), the costmap
- │   or our path follower (pure pursuit; MPC)    │
+ │ follower: the one MPC          20 Hz          │  the pose (EKF), the things
+ │                                               │
  │      │ speed + turn rate (TwistStamped)       │
  │      ▼                                        │
  │ twist_mux ──► ego              50 Hz          │  limits only (no sensor)
@@ -59,7 +59,7 @@ The basics (feedback, PID, Ackermann) are in [Learn: control](learn-control.md).
 | Loop | Runs on | How fast | Senses | Today |
 |---|---|---|---|---|
 | Plan a path | Orin: our planner (`aav_planner`: the State Lattice; Hybrid-A* with `planner_search:=hybrid`) | 1 Hz | costmap, goal | in use |
-| Follow the path | Orin: MPPI with lag (`aav_mppi`, `nav2.yaml`'s MPPI block) | 20 Hz | the EKF's pose, the costmap | in use |
+| Follow the path | Orin: the one MPC (`aav_mpc`, its `config/mpc.yaml`) | 20 Hz | the EKF's pose, the things | in use |
 | Turn speed + turn rate into an angle | Orin: `ego` | 50 Hz | nothing: it's maths and limits | in use |
 | Speed and brake | the bridge (50 Hz), then the ESP32 (100 Hz: a 10 ms tick) | 50 → 100 Hz | wheel speed | open loop today |
 | Steering angle | inside the steering Jrk G2 | ~1 kHz | the steering pot | to confirm (H2) |
@@ -68,7 +68,7 @@ The basics (feedback, PID, Ackermann) are in [Learn: control](learn-control.md).
 inner loops are fast and simple, and sit next to the motor. The outer controller can be
 swapped; the loops underneath stay the same, so a comparison tests only the outer one.
 
-Rates: MPPI's 20 Hz is `controller_frequency` in `nav2.yaml` (the settings file our nodes read); ego's 50 Hz is `rate_hz` in
+Rates: the MPC's 20 Hz is `rate_hz` in its `mpc.yaml` (the settings file our nodes read); ego's 50 Hz is `rate_hz` in
 `ego.yaml`; the bridge's 50 Hz is `legacy_uart_bridge`'s `rate_hz`; the ESP32's 10 ms is
 `TICK` in `boards/esp32-umod`. The Jrk's ~1 kHz is the control plan's figure: the Jrk's own
 PID period setting decides it, and nobody has read it yet (D6).
@@ -294,7 +294,7 @@ the steering that keeps it closest **within the limits**, send the first step, r
 | ❌ Weaknesses | a QP every cycle: needs a solver, and time on the Orin; more settings (horizon, weights); only as good as the model; harder to prove stable than LQR |
 | Needs | the model (discrete at 20 Hz: `lateral_discrete`), a solver (scipy for the trial; in Rust, Clarabel: pure Rust, or OSQP: C with Rust bindings; both Apache-2.0), the pose, the path |
 | On our car | Orin: **the one MPC**, `aav_mpc` (Rust: `crates/mpc-core`, the maths with no ROS), `tracker:=mpc`. It plans the steering and the speed through the car's lags, with calm, the barriers and the steering's deadband always on ([its README](../ros/control/aav_mpc/README.md), [design](designs/2026-12-03_one-mpc.md)) |
-| Status | **the challenger to MPPI** ([The league](league.md)). History: Python trials from 29 Oct (`mpc`, `mpc_full`, `mpc_lag`; Gazebo, 29 Oct: 12 of 12 legs), the Rust port, then the variants joined into one on 3 Dec (tag `save/mpc-variants`; scores in [the trials' log](history/trials-log.md)) |
+| Status | **in use**: the default since 13 Dec, the only follower since 15 Dec ([The league](league.md)). Before: History: Python trials from 29 Oct (`mpc`, `mpc_full`, `mpc_lag`; Gazebo, 29 Oct: 12 of 12 legs), the Rust port, then the variants joined into one on 3 Dec (tag `save/mpc-variants`; scores in [the trials' log](history/trials-log.md)) |
 
 The design follows Autoware's lateral MPC (their docs): a linearised bicycle with a
 steering lag, along the reference path. We write our own (Ben, 28 Oct); we don't copy
@@ -317,7 +317,7 @@ the path, the costmap and the goal; blend the best.
 | ❌ Weaknesses | heavy (21-32 % of a Mac core, two to three times RPP's); many settings (noise, temperature, eight scoring rules); its model assumes the car does exactly what it's told (no lags); forward only, a U-turn in a 14 m lane is a coin toss |
 | Needs | the pose, the costmap, the path (from the planner); a strong CPU |
 | On our car | Orin #1, `aav_mppi` (Rust: Nav2's MPPI ported, with the lags), 20 Hz (`nav2.yaml`: 2000 samples × 56 steps of 0.05 s) |
-| Status | **in use** since 22 Oct (Nav2's until 14 Nov; ours, `mppi`, since). Stays |
+| Status | in use from 22 Oct (Nav2's until 14 Nov; ours, `mppi`, since) to 13 Dec; **removed 15 Dec** (tag `save/mppi-2026-12-15`; its scores stay as the baseline) |
 
 Its tuning and the Gazebo runs: [Path followers](history/path-followers.md). Our Rust port with
 the actuators' lag in its model (`tracker:=mppi`, the default until 13 Dec, when the one MPC took over):
@@ -359,7 +359,7 @@ limit to what it really does.
 | Stanley | steering | no | no | no | - | removed 26 Nov (Ben), tag `save/trackers-stanley-lqr-pp-2026-11-26` |
 | LQR (by speed) | steering | yes | once, offline | no | - | removed 26 Nov (Ben), tag `save/trackers-stanley-lqr-pp-2026-11-26` |
 | **MPC** (the one MPC) | steering + speed | yes, with the lags | every cycle | yes | Orin (`aav_mpc`, Rust) | **the challenger** (`tracker:=mpc`) |
-| **MPPI with lag** (ours, Rust) | path + obstacles | yes, with the lags | no: sampling | yes | Orin (`aav_mppi`) | **in use: stays** (`tracker:=mppi`) |
+| **MPPI with lag** (ours, Rust) | path + obstacles | yes, with the lags | no: sampling | yes | was `aav_mppi` | removed 15 Dec (`save/mppi-2026-12-15`) |
 | **Jrk G2 PID** | steering motor | no | no | its own | the Jrk | **in use: stays** |
 
 | Controller | Computer | Settings to tune | Best at |
@@ -381,7 +381,7 @@ version of it all"), in Rust where it pays off.
 | Layer | Chosen | Why |
 |---|---|---|
 | Plan + obstacles | the State Lattice + MPPI with lag (ours, Rust) | won in Gazebo inside Nav2, then as our ports in Ravensim; steers round obstacles |
-| Follow a path | **MPPI with lag**; the one MPC its challenger (the league decides) | MPPI steers round things; the MPC knows the steering's limits and sees the curve |
+| Follow a path | **the one MPC** (MPPI with lag until 13 Dec, removed 15 Dec) | the MPC knows the steering's limits, sees the curve, and its barriers keep out of what the lidar sees |
 | A to B (`aav_drive_to_point`) | pure pursuit | the simplest follower for one point |
 | Speed and brake | **feed-forward + PI** | acts at once on ego's acceleration; the PI only cleans up; small enough for the ESP32 |
 | Where | the bridge first (`aav_legacy_py` `speed_control.py`, no firmware change), then `spine-core` on the ESP32 | start where we can test today; end next to the actuators |
@@ -408,8 +408,8 @@ the main ones if they work." A new follower doesn't replace the default. It runs
  goal ──► navigator ──► planner (aav_planner), the trajectory from behaviour
                  │ FollowPath
      ┌───────────┴─────────────────────┐
- tracker:=mppi (default)    tracker:=mpc (the one MPC)
- aav_mppi (Rust)            aav_mpc (Rust)
+ tracker:=mpc (the one MPC; a challenger would sit beside it)
+ aav_mpc (Rust)
      └───────────┬─────────────────────┘
                  ▼
  the same smoother ──► stop zone ──► twist_mux ──► ego
@@ -436,14 +436,14 @@ reached every goal first, then the least **sway**.
 | Left-right changes per 100 m | How often the car swaps its turn direction |
 
 ```bash
-pixi run measure controllers --tours campus --speed 2.5 --trackers mppi mpc
+pixi run measure controllers --tours campus --speed 2.5 --trackers mpc
 ```
 
 The campus tour runs only when asked for. Results are in `log/controller-compare/`.
 
 ## Planners
 
-The **planner** draws the path; the **follower** (MPPI, a tracker) drives it. Ours is
+The **planner** draws the path; the **follower** (the MPC) drives it. Ours is
 `aav_planner` (Rust, [Our own planner](own-planner.md)): Nav2's State Lattice and
 Hybrid-A*, ported. The lattice is the default since 1 Nov (`docs/trials.md`,
 [Planners, 30 Oct](history/trials-log.md#planners-30-oct-reversing-on-hybrid-lattice-and-lattice32)).
@@ -630,10 +630,10 @@ today's ESP32 has no wheel speed, so the 0.5 m/s exit can't fire there (TODO 0b)
 | The spine's state machine | `firmware/spine/crates/spine-core/src/fsm.rs` (Arsh, PR #15) |
 | The speed LQI, its gains | `speed_loop.rs` (`SpeedLaw::Lqi`, `LqiConfig::MODEL`); `vehicle_model.py` (`speed_lqi`), `pixi run python3 tools/vehicle_model.py --lqi` |
 | The bridge's feed-forward + PI, the smooth stop | `ros/spine/aav_legacy_py/aav_legacy_py/speed_control.py` |
-| The followers | `ros/control/aav_mppi/` (MPPI), `ros/control/aav_mpc/` (the one MPC) |
+| The follower | `ros/control/aav_mpc/` (the one MPC; MPPI: git tag `save/mppi-2026-12-15`) |
 | ego (bicycle model, limits) | `ros/control/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
 | The model (speed, steering, lateral state space) | `ros/control/aav_ego/aav_ego/vehicle_model.py` |
 | Our pure pursuit and stopping law | `ros/inputs/aav_drive_to_point/aav_drive_to_point/line.py`, `approach.py` |
-| MPPI, the lattice, Hybrid-A*, the trial planners | `ros/plan/aav_navigation/config/nav2.yaml`; `planner:=` in `navigation.launch.py`, `vehicle.check_planner` |
+| The lattice, Hybrid-A*, the trial planners | `ros/plan/aav_navigation/config/nav2.yaml`; `planner:=` in `navigation.launch.py`, `vehicle.check_planner` |
 | The lattice's primitives | `ros/plan/aav_navigation/config/lattice_ackermann.json`, made by `tools/lattice_primitives.py` |
 | The plan | [Control plan](designs/2026-10-27_control-plan.md) |

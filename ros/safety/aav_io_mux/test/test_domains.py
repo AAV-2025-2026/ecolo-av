@@ -55,9 +55,9 @@ def domain():
 
 
 def test_car_on_finds_a_car_announced_on_a_free_domain(domain):
-    car = Announcer(domain, 'mppi-1')
+    car = Announcer(domain, 'twin-1')
     try:
-        assert car_on(domain, look=5.0) == 'mppi-1'
+        assert car_on(domain, look=5.0) == 'twin-1'
     finally:
         car.close()
 

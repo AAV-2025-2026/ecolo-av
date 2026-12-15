@@ -13,7 +13,7 @@ uint8 OTHER = 5
 uint8 BOX = 0
 uint8 CYLINDER = 1
 
-string id                       # unique in the world: '<peer>/<body>', e.g. 'ben-mbp/mppi-1/car'
+string id                       # unique in the world: '<peer>/<body>', e.g. 'ben-mbp/twin-1/car'
 uint8 kind                      # CAR .. OTHER
 uint8 shape                     # BOX or CYLINDER
 geometry_msgs/Vector3 size      # m: length (x), width (y), height (z); a cylinder: diameter, -, height

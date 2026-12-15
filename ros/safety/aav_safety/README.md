@@ -260,11 +260,11 @@ it starts the mux; the bench always; Ravensim with `geofence:=true` (the default
 | `speed` | `/ego/actuator_cmd`, against `/vehicle/odom`'s speed | speed (0.2 m/s over while not slowing: OVER after 1 s, OVERSPEED after 2 s) | 1.0 s | yes; the sim only so far |
 | `lidar` | `/sensors/lidar/points` | cloud (FROZEN: the same cloud 1 s while moving) | 1.0 s | yes, as the camera (TODO 246). Watched only where a lidar runs |
 | `radar` | `/sensors/radar/points` | cloud | 1.0 s | no (the stop zone stops navigation itself) |
-| `node_costmap`, `node_planner`, `node_navigator`, `node_mppi`, `node_mpc`, `node_smoother`, `node_behaviour`, `node_voxels`, `node_things`, `node_ego`, `node_look_ahead` | the node's full name (`/planner`...), looked for in the ROS graph | node | 3.0 s | no: warn only (Ben, 14 Nov). The sim watches the ones it starts |
+| `node_costmap`, `node_planner`, `node_navigator`, `node_mpc`, `node_smoother`, `node_behaviour`, `node_voxels`, `node_things`, `node_ego`, `node_look_ahead` | the node's full name (`/planner`...), looked for in the ROS graph | node | 3.0 s | no: warn only (Ben, 14 Nov). The sim watches the ones it starts |
 | `status_costmap_local`, `status_costmap_global` | `/drivers/nav/costmap/status` (by `status_name`) | status, FAULT at WARN | 3.0 s, 5.0 s | no: warn only (Ben, 18 Nov, TODO 171) |
 | `status_planner` | `/drivers/nav/planner/status` | status, FAULT at ERROR, `quiet_ok` | 3.0 s | no |
 | `status_navigator` | `/drivers/nav/navigator/status` | status, FAULT at ERROR | 2.0 s | no |
-| `status_mppi`, `status_mpc` | `/drivers/nav/track/status` (`track`) | status, FAULT at WARN (a late tick), `quiet_ok` | 1.0 s | no |
+| `status_mpc` | `/drivers/nav/track/status` (`track`) | status, FAULT at WARN (a late tick), `quiet_ok` | 1.0 s | no |
 
 **Why the lidar stops the car (TODO 246).** The stop zone and the costmap see through
 the roof lidar. The stop zone already stops navigation when a source goes silent, but
@@ -274,7 +274,7 @@ true`. Each launch adds it only where a lidar runs (`lidar:=false`, the bench wi
 one, turtle: not watched), as the camera.
 
 **Why the status inputs only warn.** The car already stops when a navigation node it
-needs dies or hangs: each respawns after 1 s, `mppi` stops on a costmap older than
+needs dies or hangs: each respawns after 1 s, the follower stops on a costmap older than
 `costmap_timeout`, and twist_mux holds a driver silent for its timeout. A lock here would
 also hold the point driver and the AI slot for a navigation fault. So they say it on the
 HUD, the dev window, `/diagnostics` and the log. **The switch:** `stop: true` on an

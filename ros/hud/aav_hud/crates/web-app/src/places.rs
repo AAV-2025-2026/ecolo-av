@@ -460,7 +460,7 @@ impl Input {
                 course()?,
                 value("follower")
                     .and_then(plain)
-                    .unwrap_or("mppi")
+                    .unwrap_or("mpc")
                     .to_owned(),
             )),
             "lot_record" => Self::Start(Job::LotRecord(course()?)),
@@ -1688,7 +1688,7 @@ mod tests {
         );
         assert!(p.said.as_deref().unwrap_or("").contains("twice"));
         p.input(
-            Input::Start(Job::LotRun("s-course".into(), "mppi".into())),
+            Input::Start(Job::LotRun("s-course".into(), "mpc".into())),
             now,
             &seen(Kind::Real),
             &News::default(),

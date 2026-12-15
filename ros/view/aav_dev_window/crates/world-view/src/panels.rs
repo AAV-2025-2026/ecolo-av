@@ -794,7 +794,7 @@ const ALGORITHMS: [(&str, &[&str]); 5] = [
         "Planner",
         &["lattice", "hybrid", "smac2d", "navfn", "theta*"],
     ),
-    ("Follower", &["mppi", "mpc"]),
+    ("Follower", &["mpc"]),
     ("Where am I", &["ekf", "ndt", "amcl", "both", "ndt_ekf"]),
     ("Obstacles", &["flat scan", "cubes"]),
     ("Speed loop", &["open", "pi", "smooth", "lqi"]),

@@ -4,7 +4,7 @@ The car file: a car's name, colour, kind, and its slots, each with the part in i
 No ROS (only config_path() asks ament_index where the installed files are). The design:
 docs/designs/2026-12-03_digital-twin.md, section 4 and step 2.
 
-    config/cars/virtual.yaml ──▶ load ──▶ arguments() ──▶ {'tracker': 'mppi',
+    config/cars/virtual.yaml ──▶ load ──▶ arguments() ──▶ {'tracker': 'mpc',
                                                             'gps_part': 'real', ...}
                                                               │
     typed by hand ───────────────────────────────────────────┤ which wins, highest first:

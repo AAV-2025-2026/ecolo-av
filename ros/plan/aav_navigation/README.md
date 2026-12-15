@@ -6,7 +6,7 @@ itself went on 17 Nov, TODO 184: [Nav2, as it was](../../../docs/history/nav2-as
 This package is the launch file and the settings.
 
 ```
-goal (the screens, street_router, language_drive) -> navigator -> planner + mppi
+goal (the screens, street_router, language_drive) -> navigator -> planner + mpc
   -> velocity_smoother (ours) -> [stop zone] -> /drivers/nav/cmd_vel -> twist_mux -> ego
 ```
 
@@ -33,7 +33,7 @@ Launch: `ros2 launch aav_navigation navigation.launch.py [args]`
 
 The follower is in `launch/part_follower.launch.py`, which `navigation.launch.py`
 includes with every argument it reads (`tracker`, `reversing`, `max_speed`, `speed_loop`,
-`map_correction`, the `mppi_*` and `mpc_corridor` switches, `car_command`,
+`map_correction`, the `mpc_corridor` switch, `car_command`,
 `reference`, `trajectory`, `behaviour`, the lane maps, `ghost`): a car file's follower
 slot (the digital twin, step 2), so it can also start alone.
 
@@ -55,23 +55,20 @@ slot (the digital twin, step 2), so it can also start alone.
 | `ghost` | false | a pretend person (`aav_ghost`, `/safety/ghost/scan`) |
 | `reversing` | false | true: Reeds-Shepp paths, reverse to `-max_reverse_speed`, the navigator backs up far enough for the lidar to see what held the car (`vehicle.backup_distance`: 4.86 m on today's car, TODO 319) |
 | `max_speed` | empty (1.0 m/s) | the follower's top speed (`sim.launch.py sim_speed:=`) |
-| `controller` | `mppi` | the only one: nav2.yaml's MPPI block, which `mppi` reads |
 | `planner` | `own` | `own`: our planner (`aav_planner`: Nav2's State Lattice in Rust, `config/lattice_ackermann.json`; refused if it no longer fits `vehicle.yaml` or the map's cells). `docs/own-planner.md` |
 | `lattice_headings` | 16 | 16 headings (`config/lattice_ackermann.json`) or 32, a trial (`config/lattice_ackermann_32.json`) |
 | `planner_search` | `lattice` | `hybrid`, a challenger: our planner runs Nav2's Hybrid-A* ported instead of the State Lattice, on `nav2.yaml`'s `GridBased` block (Reeds-Shepp with `reversing:=true`, else Dubins; `docs/own-planner.md`) |
 | `plan_around` | true | false: the planner sees only the map, so the car stops (stop tests) |
-| `tracker` | `mpc` | the path follower: the one MPC, `mpc` (`aav_mpc`, the champion since 13 Dec; its reverse since 20 Nov, TODO 213), or `mppi` (`aav_mppi`: Nav2's MPPI with the lag, a challenger). It serves `follow_path`. `aav_track`'s Python MPCs went on 3 Dec (`save/mpc-variants`) |
+| `tracker` | `mpc` | the path follower: the one MPC, `mpc` (`aav_mpc`, the champion since 13 Dec; its reverse since 20 Nov, TODO 213). It serves `follow_path`. `aav_track`'s Python MPCs went on 3 Dec (`save/mpc-variants`); MPPI (`aav_mppi`) on 15 Dec (`save/mppi-2026-12-15`) |
 | `navigator`, `costmap`, `smoother` | `own` | ours, the only option each since Nav2 went (`docs/own-navigator.md`, `docs/own-costmap.md`, `docs/own-smoother.md`) |
 | `replan_hz` | 1 | how often the navigator replans while it drives; 0: plan once |
 | `replan_from` | `path` | where a replan for the same goal starts: `path` (29 Nov; the default since 3 Dec, Ben, 2 Dec): on the old path 2 m ahead of the car, so the follower is pulled back to the line, not the line moved to the car (`aav_navigator`'s README, "Keep the line"); `car` (Nav2's trees), the fallback |
 | `goal_snap` | `off` | `line`, a challenger (29 Nov): our planner plans a goal ahead, facing the car's way and less than one cell beside the car's line to the point on that line, and measures its curve estimate from the goal's cell, so the lattice doesn't swerve 0.8 m near the goal (`aav_planner`'s `snap.rs`). The navigator still judges arrival against the asked goal (1.0 m) |
 | `trajectory` | true | with `behaviour` (the default since 3 Dec; Ben, 2 Dec: "lets get that working"): the behaviour planner also publishes `/world/trajectory`, the road ahead with a planned speed, acceleration and time at each point ([the trajectories design](../../../docs/designs/2026-11-30_trajectories.md), step 2); `false`, the fallback: none |
-| `reference` | `trajectory` | where the follower takes its speed from: `trajectory` (the default since 3 Dec), `/world/trajectory`'s planned speed, with `trajectory` and `behaviour` on and `tracker:=mppi` or `mpc`; otherwise, and with `path` (the fallback), the path's flat speed (`vehicle.check_reference`) |
+| `reference` | `trajectory` | where the follower takes its speed from: `trajectory` (the default since 3 Dec), `/world/trajectory`'s planned speed, with `trajectory` and `behaviour` on; otherwise, and with `path` (the fallback), the path's flat speed (`vehicle.check_reference`) |
 | `plan_smoothing` | `nav2` | **path rounding**, the planner's smoother: `nav2`, Nav2's weights; `strong` (TODO 168): w_data 0.02 in the GridBased block's `smoother`, so a road at an angle is no staircase. our planner reads it (`vehicle.PLAN_SMOOTHINGS`). The sim's `ours` stack picks `strong` |
-| `mppi_steer_gamma` | empty | with `tracker:=mppi`: its steering's control cost weight (`steer_gamma`); empty: nav2.yaml's `steer_gamma`, 0.05 (TODO 168; none until 13 Dec): less sampling jitter; it eases to gamma below 1 m/s |
-| `mppi_batch` | empty | with `tracker:=mppi`: its samples a tick (`batch_size`); empty: nav2.yaml's 1000 (TODO 152; Nav2's 2000 until 13 Dec), half the work a tick |
 | `map_correction` | `newest` | with a `tracker`: `slow` (TODO 186; the sim's `ours` stack picks it), the follower's held map -> odom moves toward the newest at most 0.1 m/s and 1°/s at the car, so the GPS's jitter never jumps the path under the car; `newest`: each new path by the newest map -> odom, as until 15 Nov. The follower gets it as its bool parameter `map_correction`, never in its own yaml (the file would win) |
-| `speed_loop` | `default` | the spine's speed loop profile the car runs (`default`, `smooth`, `lqi`, `firm`): the follower's model (`mppi`, `mpc`; the MPC refuses `lqi`) and the behaviour planner's stopping law assume it. `sim.launch.py` and `bench.launch.py` pass their own (TODO 163); the car's spine runs `default` |
+| `speed_loop` | `default` | the spine's speed loop profile the car runs (`default`, `smooth`, `lqi`, `firm`): the follower's model (the MPC refuses `lqi`) and the behaviour planner's stopping law assume it. `sim.launch.py` and `bench.launch.py` pass their own (TODO 163); the car's spine runs `default` |
 | `map_stops` | empty | with `behaviour`: a `lanes.yaml` whose `stops` (the map's stop lines) the behaviour planner stops at too (`sim.launch.py map_stops:=world`, the default, passes the world's lane map) |
 | `lane_costs` | empty | a `lanes.yaml`, drawn into our global costmap as soft costs, lowest at the right lane's centre (which lane by `/plan`), so our planner keeps right and crosses a line only when it pays. A challenger (TODO 148, `docs/own-costmap.md`). `sim.launch.py lane_costs:=true` passes the world's lane map |
 | `costmap_chunks` | empty | a folder of the map's 64 m chunks (`chunks.yaml`, `fine/`; `pixi run campus` writes the campus's). Our global costmap then holds only the chunks round the car and along the route ahead (`/drivers/nav/planner/route`), each read and inflated on its own core, not `/map`; our planner plans a goal off it in steps (TODO 175, `docs/own-costmap.md`). `sim.launch.py costmap_chunks:=auto` passes the campus's |
@@ -96,7 +93,7 @@ Nodes started (all ours):
 | `costmap` (`aav_costmap`) | the local and global costmaps, `/drivers/nav/costmap/*` |
 | `planner` (`aav_planner`) | `/drivers/nav/planner/compute_path_to_pose` and `_through_poses`, `/plan`, `/is_path_valid` |
 | `navigator` (`aav_navigator`) | `/navigate_to_pose`, `/navigate_through_poses`, `/follow_waypoints`, `/follow_gps_waypoints`: plan, follow, replan, recover |
-| `mppi` (`aav_mppi`), or `mpc` (`aav_mpc`) | `follow_path` -> `cmd_vel_nav` |
+| `mpc` (`aav_mpc`) | `follow_path` -> `cmd_vel_nav` |
 | `velocity_smoother` (`aav_smoother`'s `car_smoother`) | `cmd_vel_nav` -> `/drivers/nav/cmd_vel`, or -> `/control/cmd_vel_smoothed` |
 | `stop_zone` (`aav_stop_zone`) | `/control/cmd_vel_smoothed` -> `/drivers/nav/cmd_vel`; `/safety/stop_zone/state`, `status`, `box` |
 | `stop_hold` (`aav_safety`) | with the stop zone: holds its stops 1 s (`/safety/stop_hold/lock`) |
@@ -114,7 +111,7 @@ Files:
 
 | Folder | Holds |
 |---|---|
-| `config/nav2.yaml` | the blocks our ports read, in Nav2's layout (the costmaps, MPPI, the lattice, the smoother, the stop zone) |
+| `config/nav2.yaml` | the blocks our ports read, in Nav2's layout (the costmaps, the lattice, the smoother, the stop zone) |
 | `config/lattice_ackermann.json` | the State Lattice planner's moves for our car: made by Nav2's generator, `pixi run python3 tools/lattice_primitives.py` (`tools/lattice_primitives.py`); never edit by hand. `lattice_ackermann_32.json`: the same with 32 headings, a trial (`--headings 32`, `lattice_headings:=32`) |
 | `config/amcl.yaml` | AMCL, the trial (`amcl:=true`), ours and stock alike: `tf_broadcast: false`, the lidar scan, base_link |
 | `maps/` | `empty`, `proving_ground` and `example_lot` maps and their specs ([maps/README.md](./maps/README.md)) |

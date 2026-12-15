@@ -121,7 +121,7 @@ things the map no longer has):
 
 ```sh
 pixi run measure controllers --ndt --ndt-map <drive>/map-no-cars/ndt.pcd --tours lot \
-    --controllers mppi --runs 2
+    --trackers mpc --runs 2
 ```
 
 Two runs each, the lot tour (4 legs, 152 m), 19 Nov:

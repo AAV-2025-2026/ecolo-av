@@ -344,7 +344,7 @@ mod tests {
         let t0 = Instant::now();
         let mut cars = Cars::new(61, &[42, 62, 61]);
         cars.hear_car(62, said("mpc-2", 1, 62), t0).unwrap();
-        cars.hear_car(61, said("mppi-1", 1, 61), t0).unwrap();
+        cars.hear_car(61, said("twin-1", 1, 61), t0).unwrap();
         let rows = cars.rows(t0);
         let ids: Vec<_> = rows.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["42", "61", "62"]);
@@ -396,7 +396,7 @@ mod tests {
     fn a_fake_part_shows() {
         let now = Instant::now();
         let mut cars = Cars::new(61, &[]);
-        cars.hear_car(61, said("mppi-1", 1, 61), now).unwrap();
+        cars.hear_car(61, said("twin-1", 1, 61), now).unwrap();
         cars.hear_parts(
             61,
             vec![Part {

@@ -2507,7 +2507,7 @@ mod tests {
         let mut files = BTreeMap::new();
         files.insert(
             CARS_API.to_owned(),
-            br##"[{"id":"61","name":"mppi-1","domain":61,"kind":"virtual","colour":"#3cb44b","own":true,"heard_s":0.2,"default":true},{"id":"62","name":"mpc-2","domain":62,"kind":"virtual","colour":"#e6194b","own":false,"heard_s":null,"default":false}]"##.to_vec(),
+            br##"[{"id":"61","name":"twin-1","domain":61,"kind":"virtual","colour":"#3cb44b","own":true,"heard_s":0.2,"default":true},{"id":"62","name":"mpc-2","domain":62,"kind":"virtual","colour":"#e6194b","own":false,"heard_s":null,"default":false}]"##.to_vec(),
         );
         let mut feed = Recorded::new(Vec::new(), files);
         let mut model = ViewModel {
