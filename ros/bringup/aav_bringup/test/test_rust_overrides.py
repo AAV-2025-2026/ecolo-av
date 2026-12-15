@@ -92,9 +92,7 @@ def params(node, target, names, timeout=30.0):
         node.destroy_client(client)
 
 
-# Both languages: the Python twins must keep their values too.
-IMPLS = pytest.mark.parametrize('impl', ['rust', 'python'])
-# ego and the muxes: their Python nodes went on 22 Nov.
+# ego and the muxes: their Python nodes went on 22 Nov; the UART bridge's on 15 Dec.
 RUST = pytest.mark.parametrize('impl', ['rust'])
 
 
@@ -109,7 +107,7 @@ def test_ego_max_speed_reaches_ego(ros, impl):
     assert got == {'max_speed': 0.3, 'max_reverse_speed': 0.3}
 
 
-@IMPLS
+@RUST
 def test_legacy_port_frame_and_steering_reach_the_bridge(ros, impl):
     # A pretend ESP32 to connect to: the bridge opens its port at start-up.
     server = socket.socket()

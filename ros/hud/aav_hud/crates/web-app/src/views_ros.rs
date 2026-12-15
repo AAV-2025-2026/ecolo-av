@@ -310,7 +310,7 @@ pub struct Attached {
     cameras_kind: Cameras,
     rules: feed_ros::Rules,
     topics: feed_ros::Topics,
-    /// The voxels' QoS: the plan's, or the page's own as before.
+    /// The voxels' and the voxel map's QoS: the plan's (best-effort when watch-only), or the page's own.
     voxels_qos: QoSProfile,
     /// The lidar's mount on the car (`vehicle.yaml`): its points into base_link.
     mount: [f32; 3],
@@ -406,7 +406,7 @@ impl Attached {
         )?;
         let v = Arc::clone(hub);
         let voxel_map = node.create_subscription(
-            "/perception/voxel_map/lod".qos(QoSProfile::topics_default().reliable().keep_last(1)),
+            "/perception/voxel_map/lod".qos(self.voxels_qos),
             move |m: PointCloud2| {
                 v.lock()
                     .unwrap_or_else(PoisonError::into_inner)
