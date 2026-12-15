@@ -15,5 +15,9 @@ map-chunks = { path = "../../../../bringup/aav_description/map-chunks" }
 # The same nalgebra as ndt-core's.
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }
 
+[dev-dependencies]
+# tests/room.rs: today's Lab bake (0.2 m cells) against the voxels' on the same passes.
+scene-core = { path = "../../../aav_things/crates/scene-core" }
+
 [lints]
 workspace = true

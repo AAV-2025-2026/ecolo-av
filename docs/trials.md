@@ -254,6 +254,30 @@ Live, one s-course each (MPC), `/localization/ndt/pose` against the truth:
   breaking things"; `pixi run campus` bakes it); `ndt_cubes:=pcd` is today's, the
   baseline above.
 
+## The room baked in voxels (15 Dec)
+
+The Lab's BAKE and a hall's BAKE also write the voxel map's `voxels/` layer beside
+`scene.yaml` (TODO 22, the design's step 3): the Lab's passes as 0.25 m voxels (each kept
+if hit in 30 % of a pass's clouds, in every pass; their sums carried up to 8 m), a hall's
+NDT map through `voxel-bake`. The things node drops the cubes on the room's voxels, or one
+beside, when the folder is there; else the cells, as before.
+
+Made-up room, the same three passes (someone in a different place in each), then four
+people: `cargo test -p voxel-place --test room -- --nocapture`.
+
+| Person afterwards | Cubes | Kept by the cells (today, 0.2 m in x, y) | Kept by the voxels (0.25 m in x, y, z) |
+|---|---|---|---|
+| in the open | 14 | 14 | 14 |
+| 0.25 m from a wall | 14 | 14 | 14 |
+| crouched under the table | 4 | **0** | **2** |
+| 0.25 m from a shelf | 14 | 7 | 7 |
+| the room's own cubes dropped | 4,976 | all | all |
+
+* **Verdict: the same on the room, better under a table.** The cells can't see under
+  anything (they have no height). **The default since 15 Dec** wherever the bake wrote
+  `voxels/` (a new BAKE does); a scene without it keeps the cells, the baseline above.
+  Not yet scored on the real room (16 Dec, the Lab).
+
 ## The navigation group: one program (15 Dec, the default)
 
 `nav_group:=true` (TODO 23, [the design](designs/2026-12-14_navigation-group.md)):

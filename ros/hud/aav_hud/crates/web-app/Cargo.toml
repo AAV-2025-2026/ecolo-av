@@ -44,6 +44,9 @@ ladder-core = { path = "../../../../view/aav_dev_window/crates/ladder-core" }
 panel-core = { path = "../panel-core" }
 # The Lab page (Places tab): the room recorded in passes and baked, as the things node reads it.
 scene-core = { path = "../../../../perception/aav_things/crates/scene-core" }
+# The same bakes into the voxel map's voxels/ layer (the Lab's passes, a hall's NDT map).
+voxel-map-core = { path = "../../../../perception/aav_voxel_map/crates/voxel-map-core" }
+voxel-place = { path = "../../../../perception/aav_voxel_map/crates/voxel-place" }
 panel-feed = { path = "../panel-feed", default-features = false }
 hud-core = { path = "../hud-core" }
 # --maps: the campus's parking lots cut out of OpenStreetMap's export (streets.rs). No SQLite.

@@ -46,6 +46,8 @@ use panel_core::{
 };
 use scene_core::{bake, Pass, Recorder, Scene};
 use serde::Serialize;
+use voxel_map_core::{Grid, RoomPass};
+use voxel_place::{BAKE_LEVEL, LAYER};
 
 /// m/s on the buttons slot while ACCELERATE is held: 10 % throttle in the legacy ESP32's
 /// open mode (speed / its full-throttle speed, 3.0 m/s), under Ben's 15 %, and the stands'
@@ -343,6 +345,10 @@ struct Room {
     /// The pass being recorded, and when it ends.
     recording: Option<(Recorder, Instant)>,
     passes: Vec<Pass>,
+    /// The same passes as 0.25 m voxels (the `voxels/` layer beside the scene): the one
+    /// recording, and those done.
+    voxels: Option<RoomPass>,
+    voxel_passes: Vec<RoomPass>,
     /// The frame the cubes came in (the scene's).
     frame: Option<String>,
     /// What the last bake kept and let go: (still cells, gone cells, when).
@@ -514,6 +520,8 @@ impl Lab {
             Input::Again => {
                 self.room.passes.clear();
                 self.room.recording = None;
+                self.room.voxel_passes.clear();
+                self.room.voxels = None;
                 self.room.said = Some("passes forgotten: record the room again".into());
                 self.note(format!("{stamp} room: start again"));
             }
@@ -601,6 +609,7 @@ impl Lab {
             return;
         };
         self.room.recording = Some((r, now + PASS_TIME));
+        self.room.voxels = Some(RoomPass::new(Grid::default(), BAKE_LEVEL));
         self.room.said = Some(format!(
             "recording pass {}: everybody still for 30 s",
             self.room.passes.len() + 1
@@ -611,7 +620,29 @@ impl Lab {
     pub fn cubes(&mut self, frame: &str, points: &[[f64; 3]]) {
         if let Some((r, _)) = self.room.recording.as_mut() {
             r.add(points);
+            if let Some(v) = self.room.voxels.as_mut() {
+                v.add(points);
+            }
             self.room.frame = Some(frame.trim_start_matches('/').to_owned());
+        }
+    }
+
+    /// The passes' voxels into `<dir>/voxels/` (the old bake's files gone): what it says.
+    fn bake_voxels(&self) -> String {
+        let dir = self.dir.join(LAYER);
+        if self.room.voxel_passes.len() != self.room.passes.len() {
+            return "no voxels (a pass without them)".into();
+        }
+        match voxel_place::bake_room(&self.room.voxel_passes, BAKE_LEVEL, &dir) {
+            Ok(Some((room, wrote))) => format!(
+                "{} still voxels of 0.25 m ({} let go), {} kB in {}",
+                room.still,
+                room.gone,
+                wrote.bytes / 1000,
+                dir.display()
+            ),
+            Ok(None) => "no voxels baked".into(),
+            Err(e) => format!("voxels NOT baked: {e}"),
         }
     }
 
@@ -624,6 +655,8 @@ impl Lab {
         match bake(&self.room.passes, "room", &frame, stamp) {
             Err(e) => self.room.said = Some(e.to_string()),
             Ok(baked) => {
+                // The voxels first: the things node reads them when scene.yaml changes.
+                let voxels = self.bake_voxels();
                 let file = Self::scene_file(&self.dir);
                 let written = std::fs::create_dir_all(&self.dir)
                     .and_then(|()| std::fs::write(&file, baked.scene.to_text()));
@@ -631,7 +664,7 @@ impl Lab {
                 self.room.said = Some(match written {
                     Ok(()) => format!(
                         "baked from {} passes: {still} still cells kept, {gone} let go (people, \
-                         things moved); {}",
+                         things moved); {}; {voxels}",
                         baked.scene.passes,
                         file.display()
                     ),
@@ -675,6 +708,7 @@ impl Lab {
         let Some((r, _)) = self.room.recording.take() else {
             return;
         };
+        let voxels = self.room.voxels.take();
         match r.finish() {
             Some(pass) => {
                 let n = self.room.passes.len() + 1;
@@ -715,6 +749,7 @@ impl Lab {
                         .map_or_else(|e| format!(" (file not written: {e})"), |()| String::new())
                 ));
                 self.room.passes.push(pass);
+                self.room.voxel_passes.extend(voxels);
             }
             None => {
                 self.room.said = Some(
@@ -1460,6 +1495,12 @@ mod tests {
         let (res, frame, cells) = scene_cells(&lab.dir).expect("the file");
         assert!((res - scene_core::RESOLUTION).abs() < 1e-9);
         assert_eq!((frame.as_str(), cells.len()), ("base_link", 10));
+        // The voxels/ layer beside it: the wall's 0.25 m voxels, the person let go.
+        let said = lab.view(t, &s).room_said.expect("said");
+        assert!(said.contains("still voxels of 0.25 m (2 let go)"), "{said}");
+        let still = voxel_map_core::Still::load(&lab.dir.join(LAYER), Grid::default(), BAKE_LEVEL)
+            .expect("the voxels");
+        assert!(still.holds([3.0, 1.0, 1.0], 0) && !still.holds([1.0, 0.0, 1.0], 0));
         lab.input(Input::Again, t, &s, "t");
         assert_eq!(lab.view(t, &s).passes, 0);
     }

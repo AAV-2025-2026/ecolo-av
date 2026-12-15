@@ -27,6 +27,7 @@ mod lod;
 mod map;
 mod project;
 mod rays;
+pub mod room;
 mod stats;
 
 pub use block::Block;
@@ -37,6 +38,7 @@ pub use lod::{screen_rings, LodRing};
 pub use map::{Rings, VoxelMap};
 pub use project::Band;
 pub use rays::Reach;
+pub use room::{bake_room, BakedRoom, RoomPass, Still};
 pub use stats::{Stats, HIT_LOG_ODDS, LOG_ODDS_MAX, LOG_ODDS_MIN, MISS_LOG_ODDS};
 
 /// A point or a vector, m: x forward (or east), y left (or north), z up.

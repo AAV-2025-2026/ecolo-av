@@ -217,7 +217,8 @@ pedals are held buttons on the buttons slot (ACCELERATE 0.3 m/s for at most 2 s,
 HOLD BRAKE 0; SIM, BENCH, STANDS, or REAL with `--stands`; stopped on an e-stop, a takeover
 or the throttle over 15 %), each press traced (`/vehicle/throttle`, `/vehicle/brake`); the
 room is recorded in 30 s passes of `/perception/voxels/cubes` and baked (`scene-core`) to
-`DIR/scene.yaml`, which the things node reads (`background_scene`); the Monitor draws each
+`DIR/scene.yaml`, and as 0.25 m voxels to `DIR/voxels/` (`voxel-place` `bake_room`), which
+the things node reads (`background_scene`: the voxels when there); the Monitor draws each
 thing as the MPC's pill over the baked room. A fourth node, `web_lab`, only listens:
 `/perception/voxels/cubes`, `/world/things`, `/localization/odom/local`,
 `/world/road_ahead`. `POST /api/lab?do=` (403 without `--lab`, or from another site's
@@ -228,7 +229,8 @@ page), `GET /api/lab/scene`. Every press and result goes to `DIR/session.log`.
 (`web.launch.py places:= hall:= hall_scene:=`, `car.launch.py places:=true hall:=`,
 `sim.launch.py places:=true`). **Hall**: LEARN records a pass (`tools/record.sh --mapping`),
 BAKE runs `tools/map_area.py` (slam environment) and bakes the 2D map's walls with scene-core
-into `REPO/maps/scenes/<hall_scene>/scene.yaml` (the Lab's file); NDT's speed over 1 s on
+into `REPO/maps/scenes/<hall_scene>/scene.yaml` (the Lab's file), NDT's map into its
+`voxels/` (`voxel-place` `bake_ndt`); NDT's speed over 1 s on
 the baked hall, AMCL's beside it, the EKF's; AMCL FROM NDT publishes
 `/localization/amcl/initial_pose` (node `web_lab`, which now also hears
 `/localization/ndt/status` and `/localization/amcl/pose`); held STRAIGHT (0.3 m/s) and SPEED

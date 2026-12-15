@@ -2549,6 +2549,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "voxel-map-core"
+version = "0.1.0"
+dependencies = [
+ "voxels",
+]
+
+[[package]]
+name = "voxel-place"
+version = "0.1.0"
+dependencies = [
+ "map-chunks",
+ "nalgebra",
+ "ndt-core",
+ "voxel-map-core",
+]
+
+[[package]]
+name = "voxels"
+version = "0.1.0"
+dependencies = [
+ "cloud-view",
+]
+
+[[package]]
 name = "walkdir"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2655,6 +2679,8 @@ dependencies = [
  "tower",
  "tower-http",
  "views-wire",
+ "voxel-map-core",
+ "voxel-place",
  "world-core",
  "world-ros",
  "world-view",

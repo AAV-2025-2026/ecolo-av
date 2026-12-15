@@ -20,7 +20,7 @@ use map_chunks::{ChunkKey, Detail, Grid, Point as FlatPoint, Store};
 use nalgebra::{Matrix3, Vector3};
 use ndt_core::{pcd, CubeMap, MapSettings, MatchSettings, Matcher};
 use voxel_map_core::file::{self, FileError};
-use voxel_map_core::{Level, Rings, Stats, VoxelKey, VoxelMap};
+use voxel_map_core::{BakedRoom, Level, Rings, RoomPass, Stats, VoxelKey, VoxelMap};
 
 /// The layer's folder in a RavenTiles map, beside `ndt/`.
 pub const LAYER: &str = "voxels";
@@ -114,24 +114,65 @@ pub fn bake_ndt(chunks: &Path, level: Level, keep: Level) -> Result<Baked, Place
             .map(|p| [p.x, p.y, p.z])
             .collect();
         let map = bake(&points, level);
-        // A chunk's points make voxels in that chunk only: the grids share their origin.
-        for (key, voxels) in by_chunk(&map, keep) {
-            let out = to.join(format!("{}_{}.bin", key.0, key.1));
-            let mut w =
-                BufWriter::new(File::create(&out).map_err(|e| PlaceError::Io(out.clone(), e))?);
-            file::write(&mut w, voxels.iter().map(|(k, s)| (*k, s)))
-                .and_then(|()| w.flush())
-                .map_err(|e| PlaceError::Io(out.clone(), e))?;
-            done.voxels += voxels.len();
-            done.bytes += fs::metadata(&out).map_or(0, |m| m.len());
-            if format!("{}_{}", key.0, key.1) == stem {
-                done.chunks += 1;
-            }
-        }
+        // A chunk's points make voxels in that chunk only: the grids share their origin. A
+        // hall's one ndt.pcd makes every chunk it covers.
+        let wrote = write_layer(&map, &to, keep)?;
+        done.voxels += wrote.voxels;
+        done.bytes += wrote.bytes;
+        done.chunks += if stem == "ndt" { wrote.chunks } else { 1 };
         done.points += points.len();
     }
     list_layer(&chunks.join("chunks.yaml"), done.chunks)?;
     Ok(done)
+}
+
+/// Write `map`'s voxels from level `keep` up into `dir` (a `voxels/` layer), one
+/// `i_j.bin` a chunk; a chunk's file is replaced whole. `points` stays 0.
+///
+/// # Errors
+///
+/// [`PlaceError::Io`] for a file that can't be written.
+pub fn write_layer(map: &VoxelMap, dir: &Path, keep: Level) -> Result<Baked, PlaceError> {
+    fs::create_dir_all(dir).map_err(|e| PlaceError::Io(dir.to_path_buf(), e))?;
+    let mut done = Baked::default();
+    for (key, voxels) in by_chunk(map, keep) {
+        let out = dir.join(format!("{}_{}.bin", key.0, key.1));
+        let mut w = BufWriter::new(File::create(&out).map_err(|e| PlaceError::Io(out.clone(), e))?);
+        file::write(&mut w, voxels.iter().map(|(k, s)| (*k, s)))
+            .and_then(|()| w.flush())
+            .map_err(|e| PlaceError::Io(out.clone(), e))?;
+        done.voxels += voxels.len();
+        done.bytes += fs::metadata(&out).map_or(0, |m| m.len());
+        done.chunks += 1;
+    }
+    Ok(done)
+}
+
+/// A room's passes baked ([`voxel_map_core::bake_room`]) into `dir`, every level from the
+/// passes' up, the old files gone first (a new bake replaces the room). What it kept: still
+/// voxels, let go, and the files.
+///
+/// # Errors
+///
+/// [`PlaceError::Io`] for a file that can't be removed or written; `Ok(None)` with no
+/// pass to bake.
+pub fn bake_room(
+    passes: &[RoomPass],
+    level: Level,
+    dir: &Path,
+) -> Result<Option<(BakedRoom, Baked)>, PlaceError> {
+    let Some(room) = voxel_map_core::bake_room(passes) else {
+        return Ok(None);
+    };
+    if let Ok(old) = fs::read_dir(dir) {
+        for path in old.filter_map(Result::ok).map(|e| e.path()) {
+            if path.extension().is_some_and(|x| x == "bin") {
+                fs::remove_file(&path).map_err(|e| PlaceError::Io(path.clone(), e))?;
+            }
+        }
+    }
+    let wrote = write_layer(&room.map, dir, level)?;
+    Ok(Some((room, wrote)))
 }
 
 /// Every voxel of `map` from level `keep` up, chunk by chunk, each chunk's in key order.
