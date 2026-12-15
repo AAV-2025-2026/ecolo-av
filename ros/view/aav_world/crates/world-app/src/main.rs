@@ -40,9 +40,9 @@ use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass, PrimaryE
 use map_core::geom::{Point, Pose as MapPose};
 use world_core::{
     cars::{self, Registry},
-    guard,
-    others::Others,
+    colour as colours, guard,
     pose::Pose,
+    world::{BodyKind, WorldSeen},
 };
 use world_view::{
     feed::{self, Feed, Update},
@@ -57,7 +57,8 @@ use world_app::{
 };
 
 const USAGE: &str = "usage: aav_world [--pretend] [--domains 42,61-80] [--attach NAME] \
-                     [--cubes N] [--seconds S] [--screenshot FILE] [--chunks DIR] [--hidden]";
+                     [--cubes N] [--seconds S] [--screenshot FILE] [--chunks DIR] [--hidden] \
+                     [--world LOCALHOST|SUBNET|off] [--world-peers A,B]";
 /// Seconds before `--screenshot`'s clock starts: the window and the first news settle.
 const WARM_UP: f32 = 3.0;
 /// The most lidar points drawn: lines cost more than cubes.
@@ -76,9 +77,13 @@ struct Options {
     screenshot: Option<PathBuf>,
     /// A map's chunks (`maps/campus/chunks`): its static cells and stop signs in 3D.
     chunks: Option<PathBuf>,
-    /// No window on the screen: the world sim still places each virtual car's body in the
-    /// others' Ravensim (`twin-demo` with `AAV_NO_OPEN`: a test or a helper, 6 Dec).
+    /// No window on the screen (`twin-demo` with `AAV_NO_OPEN`: a test or a helper, 6 Dec).
     hidden: bool,
+    /// The world domain (101): its discovery, or `None` (`--world off`). LOCALHOST by
+    /// default: a laptop's own peers.
+    world: Option<guard::Discovery>,
+    /// Its static peers, where multicast is blocked (`--world-peers`).
+    world_peers: Vec<String>,
 }
 
 impl Options {
@@ -92,6 +97,8 @@ impl Options {
             screenshot: None,
             chunks: None,
             hidden: false,
+            world: Some(guard::Discovery::Localhost),
+            world_peers: Vec::new(),
         };
         let mut args = args;
         while let Some(arg) = args.next() {
@@ -110,6 +117,22 @@ impl Options {
                 "--screenshot" => options.screenshot = Some(value()?.into()),
                 "--chunks" => options.chunks = Some(value()?.into()),
                 "--hidden" => options.hidden = true,
+                "--world" => {
+                    options.world = match value()?.as_str() {
+                        "LOCALHOST" => Some(guard::Discovery::Localhost),
+                        "SUBNET" => Some(guard::Discovery::Subnet),
+                        "off" => None,
+                        other => return Err(format!("--world {other}: LOCALHOST, SUBNET or off")),
+                    };
+                }
+                "--world-peers" => {
+                    options.world_peers = value()?
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|p| !p.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                }
                 other => return Err(format!("unknown option {other}")),
             }
         }
@@ -128,8 +151,8 @@ struct World {
     want: Option<String>,
     /// Each domain whose announcement was refused, and why (said once).
     refused: Vec<(u8, String)>,
-    /// The other cars' bodies in each virtual car's Ravensim (step 5).
-    others: Others,
+    /// The world domain: every peer's bodies (the peer-to-peer world; it places nothing).
+    seen: WorldSeen,
 }
 
 /// The domains' news.
@@ -235,7 +258,18 @@ fn make_watch(options: &Options) -> Result<Box<dyn Watch>, String> {
     }
     #[cfg(feature = "ros")]
     {
-        world_app::ros::RosWatch::start(&options.domains).map(|w| Box::new(w) as Box<dyn Watch>)
+        let mut plans = options
+            .domains
+            .iter()
+            .map(|&d| guard::plan(d).map_err(|e| e.to_string()))
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(range) = options.world {
+            plans.push(
+                guard::Plan::world(range, options.world_peers.clone())
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        world_app::ros::RosWatch::start_plans(plans).map(|w| Box::new(w) as Box<dyn Watch>)
     }
     #[cfg(not(feature = "ros"))]
     {
@@ -299,7 +333,7 @@ fn main() -> AppExit {
         }))
         .add_plugins(EguiPlugin::default())
         .add_plugins(ScenePlugin { cubes })
-        .add_systems(Update, (take_cars, place_others).chain().before(SceneSet))
+        .add_systems(Update, take_cars.before(SceneSet))
         .add_systems(
             Update,
             (
@@ -429,8 +463,13 @@ fn take_cars(
             News::Pose(heard) => {
                 world.cars.hear_pose(domain, heard);
             }
-            News::Truth(heard, z) => world.others.hear_truth(domain, heard, z),
-            News::Lost(name) => world.others.lost(domain, &name),
+            News::Peer {
+                peer,
+                kind,
+                slow,
+                leaving,
+            } => world.seen.hear_note(&peer, kind, slow, leaving),
+            News::Bodies { peer, bodies } => world.seen.hear_bodies(&peer, bodies, clock()),
             News::View(update) if world.attached == Some(domain) => inbox.push(update),
             News::Lidar(points) if world.attached == Some(domain) => lidar.0 = points,
             News::View(_) | News::Lidar(_) => {}
@@ -463,16 +502,6 @@ fn take_cars(
                 state.world.car_map = map_pose(centre);
             }
         }
-    }
-}
-
-/// Every virtual car's body into the others' Ravensim: spawned once, placed at 10 Hz
-/// (world-core `others`; never into the real car).
-fn place_others(mut domains: ResMut<Domains>, mut world: ResMut<World>) {
-    let world = &mut *world;
-    let orders = world.others.orders(&world.cars, clock());
-    if !orders.is_empty() {
-        domains.0.send(&orders);
     }
 }
 
@@ -562,6 +591,26 @@ fn draw_cars(world: Res<World>, lidar: Res<Lidar>, state: Res<UiState>, mut gizm
                 3.0,
                 Color::srgb(0.95, 0.15, 0.15),
             );
+        }
+    }
+    // The world domain's bodies (people, cones, other peers' cars), each in its colour.
+    for b in world.seen.bodies(now) {
+        let shade = colour(colours::or_grey(&b.colour));
+        let (x, y, yaw) = (b.x as f32, b.y as f32, b.yaw as f32);
+        let at = Vec3::new(x, y, 0.04);
+        let [length, width, height] = b.size.map(|v| v as f32);
+        match b.kind {
+            BodyKind::Person | BodyKind::Cyclist | BodyKind::Cone | BodyKind::Drone => {
+                gizmos.circle(Isometry3d::from_translation(at), length / 2.0, shade);
+                gizmos.line(at, at + Vec3::Z * height, shade);
+            }
+            BodyKind::Car | BodyKind::Other => {
+                gizmos.rect(
+                    Isometry3d::new(at, Quat::from_rotation_z(yaw)),
+                    Vec2::new(length, width),
+                    shade,
+                );
+            }
         }
     }
     // The raw lidar's dots make rings on the ground: only with key I (Ben, 5 Dec: "No

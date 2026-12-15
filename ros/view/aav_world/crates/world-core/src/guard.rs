@@ -224,21 +224,16 @@ impl Plan {
             durability: Durability::Volatile,
             when,
         };
-        let mut subscriptions = vec![
+        let subscriptions = vec![
             latched(CAR),
             latched(PARTS),
             stream(POSE, When::Always),
             stream(LIDAR, When::Attached),
             stream(VOXELS, When::Attached),
         ];
-        // Only a virtual car is given the others' bodies (step 5): never the real car.
-        let clients = match kind {
-            Kind::Real | Kind::World => Vec::new(),
-            Kind::Virtual => {
-                subscriptions.push(stream(TRUTH, When::Always));
-                vec![SPAWN, SET_STATE]
-            }
-        };
+        // Watch only, on every car's domain (the peer-to-peer world, step 3): each virtual
+        // car's own sim_bodies places the others now (aav_peer), not the world sim.
+        let clients = Vec::new();
         Self {
             domain,
             kind,
@@ -591,8 +586,20 @@ mod tests {
         let plan = plan(61).unwrap();
         let topics =
             |attached| -> Vec<_> { plan.subscriptions(attached).map(|s| s.topic).collect() };
-        assert_eq!(topics(false), vec![CAR, PARTS, POSE, TRUTH]);
-        assert_eq!(topics(true), vec![CAR, PARTS, POSE, LIDAR, VOXELS, TRUTH]);
-        assert_eq!(plan.clients, vec![SPAWN, SET_STATE]);
+        assert_eq!(topics(false), vec![CAR, PARTS, POSE]);
+        assert_eq!(topics(true), vec![CAR, PARTS, POSE, LIDAR, VOXELS]);
+    }
+
+    #[test]
+    fn the_world_sim_places_nothing_in_any_car_any_more() {
+        // Step 3 of the peer-to-peer world: each car's sim_bodies does that itself.
+        for domain in std::iter::once(42).chain(61..=80) {
+            let plan = plan(domain).unwrap();
+            assert!(!plan.writes(), "domain {domain}: {plan:?}");
+            assert!(plan.subscriptions.iter().all(|s| s.topic != TRUTH));
+        }
+        let world = plan(WORLD_DOMAIN).unwrap();
+        assert_eq!(world.kind, Kind::World);
+        assert!(world.clients.is_empty());
     }
 }

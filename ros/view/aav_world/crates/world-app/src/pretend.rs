@@ -4,8 +4,9 @@
 use std::f64::consts::TAU;
 
 use world_core::{
-    cars::{Announcement, Part},
+    cars::{Announcement, Part, WORLD_DOMAIN},
     pose::{Heard, Pose},
+    world::{BodyKind, Seen},
 };
 
 use crate::link::{clock, News, Watch};
@@ -93,6 +94,32 @@ impl Watch for PretendWatch {
                 };
                 news.push((domain, News::Pose(heard)));
             }
+            // A pretend crowd on the world domain: a person walking beside the real car and
+            // a cone, as `crowd` sends them (the peer-to-peer world).
+            let orin = where_at(42, now);
+            let body = |id: &str, kind, size, dx: f64, vx| Seen {
+                id: format!("laptop/crowd/{id}"),
+                kind,
+                size,
+                x: orin.x + dx,
+                y: orin.y + 4.0,
+                z: 0.0,
+                yaw: 0.0,
+                vx,
+                vy: 0.0,
+                wz: 0.0,
+                colour: "#911eb4".into(),
+            };
+            news.push((
+                WORLD_DOMAIN,
+                News::Bodies {
+                    peer: "laptop/crowd".into(),
+                    bodies: vec![
+                        body("walker-1", BodyKind::Person, [0.5, 0.5, 1.8], 6.0, 1.2),
+                        body("cone-1", BodyKind::Cone, [0.3, 0.3, 0.5], 10.0, 0.0),
+                    ],
+                },
+            ));
             if let Some(domain) = self.attached {
                 // A ring of lidar points round the attached car, 1.5 m up.
                 let at = where_at(domain, now);

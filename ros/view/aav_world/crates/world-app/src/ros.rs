@@ -6,16 +6,17 @@
 //! Subscribes  /system/car                  aav_interfaces/CarInfo, transient local: who's who
 //!             /system/parts                aav_interfaces/Parts, transient local: each slot's part
 //!             /localization/odom/global    nav_msgs/Odometry: the car on the map
-//!             /vehicle/sim/truth           nav_msgs/Odometry (a virtual car only): where its
-//!                                          body goes in the other virtual cars
 //!             and the attached car's only, while attached:
 //!             /sensors/lidar/points        sensor_msgs/PointCloud2: its lidar
 //!             /perception/voxels/cubes     sensor_msgs/PointCloud2 (base_link): its voxels
-//! Publishes   nothing. Serves nothing.
-//! Calls       (a virtual car only, never 42) /vehicle/sim/spawn_entity
-//!             (simulation_interfaces/SpawnEntity): each other virtual car's body, model://car,
-//!             once; /vehicle/sim/set_entity_state (SetEntityState): it, at that car's truth,
-//!             twist zero, at 10 Hz (world-core `others`).
+//! Publishes   nothing. Serves nothing. Calls nothing: each virtual car's own sim_bodies
+//!             places the others in its Ravensim now (aav_peer; the peer-to-peer world).
+//!
+//! On the world domain (101, `docs/designs/2026-12-14_p2p-world.md` section 7):
+//!
+//! Subscribes  /world/bodies   aav_interfaces/WorldBodies: every peer's bodies
+//!             /world/peers    aav_interfaces/PeerInfo: who is there
+//! Publishes   /world/peers    its own note every 2 s: kind WATCHER, no bodies
 //!
 //! On the real car's domain (42) every subscription is best-effort; on a virtual car's the
 //! two latched ones are reliable. Discovery: 42 SUBNET, 61-80 LOCALHOST, set per context
@@ -41,21 +42,15 @@ use debug_core::{
 };
 use map_core::geom::{Pose as MapPose, Quaternion};
 use rclrs::*;
-use ros_env::aav_interfaces::msg::{CarInfo, Parts};
-use ros_env::geometry_msgs::msg::{Point, Pose as PoseMsg, Quaternion as QuaternionMsg};
+use ros_env::aav_interfaces::msg::{CarInfo, Parts, PeerInfo, WorldBodies};
+use ros_env::builtin_interfaces::msg::Time;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
-use ros_env::simulation_interfaces::msg::{EntityState, Result as SimResult};
-use ros_env::simulation_interfaces::srv::{
-    SetEntityState, SetEntityState_Request, SetEntityState_Response, SpawnEntity,
-    SpawnEntity_Request, SpawnEntity_Response,
-};
-use ros_env::std_msgs::msg::Header;
 use world_core::{
-    cars::{Announcement, Part},
+    cars::{Announcement, Kind, Part},
     guard::{self, Plan},
-    others::{self, Order},
     pose::{Heard, Pose},
+    world::{BodyKind, Seen},
 };
 use world_view::feed::{self, Update};
 
@@ -218,142 +213,6 @@ impl Shared {
 /// The attached car's two subscriptions.
 type Attached = (Subscription<PointCloud2>, Subscription<PointCloud2>);
 
-/// A virtual car's Ravensim: the other cars' bodies go in through these.
-struct Bodies {
-    spawn: Client<SpawnEntity>,
-    set_state: Client<SetEntityState>,
-    _truth: Subscription<Odometry>,
-}
-
-/// A body's pose on the map, level, `z` m up.
-fn body_pose(pose: &Pose, z: f64) -> PoseMsg {
-    let half = pose.yaw / 2.0;
-    PoseMsg {
-        position: Point {
-            x: pose.x,
-            y: pose.y,
-            z,
-        },
-        orientation: QuaternionMsg {
-            x: 0.0,
-            y: 0.0,
-            z: half.sin(),
-            w: half.cos(),
-        },
-    }
-}
-
-fn map_header() -> Header {
-    Header {
-        frame_id: "map".into(),
-        ..Default::default()
-    }
-}
-
-impl Bodies {
-    /// The plan's clients and the truth subscription: only a plan with both (a virtual
-    /// car's) gets them. The real car's plan has neither, so this is `None` there.
-    fn start(plan: &Plan, node: &Node, shared: &Arc<Shared>) -> Result<Option<Self>, String> {
-        let words = |e: RclrsError| format!("domain {}: {e}", plan.domain);
-        if !(plan.clients.contains(&guard::SPAWN) && plan.clients.contains(&guard::SET_STATE)) {
-            return Ok(None);
-        }
-        let truth = node
-            .create_subscription(guard::TRUTH.qos(planned(plan, guard::TRUTH)?), {
-                let shared = Arc::clone(shared);
-                move |m: Odometry| {
-                    let p = map_pose(&m);
-                    let heard = Heard {
-                        pose: Pose {
-                            x: p.position.x,
-                            y: p.position.y,
-                            yaw: p.yaw,
-                        },
-                        stamp: seconds(&m.header.stamp),
-                        arrived: clock(),
-                    };
-                    send(
-                        &shared.tx,
-                        shared.domain,
-                        News::Truth(heard, m.pose.pose.position.z),
-                    );
-                }
-            })
-            .map_err(words)?;
-        Ok(Some(Self {
-            spawn: node
-                .create_client::<SpawnEntity>(guard::SPAWN)
-                .map_err(words)?,
-            set_state: node
-                .create_client::<SetEntityState>(guard::SET_STATE)
-                .map_err(words)?,
-            _truth: truth,
-        }))
-    }
-
-    /// One order. A refusal, or a Ravensim not there yet, says Lost: spawn again later.
-    fn order(&self, order: &Order, shared: &Arc<Shared>) {
-        let lost = {
-            let shared = Arc::clone(shared);
-            let name = order.name().to_owned();
-            move || send(&shared.tx, shared.domain, News::Lost(name))
-        };
-        match order {
-            Order::Spawn { name, pose, z, .. } => {
-                if !self.spawn.service_is_ready().unwrap_or(false) {
-                    lost();
-                    return;
-                }
-                let mut request = SpawnEntity_Request {
-                    name: name.clone(),
-                    allow_renaming: false,
-                    uri: others::MODEL.to_owned(),
-                    ..Default::default()
-                };
-                request.initial_pose.header = map_header();
-                request.initial_pose.pose = body_pose(pose, *z);
-                let asked = self
-                    .spawn
-                    .call_then(request, move |r: SpawnEntity_Response| {
-                        // There already (the world sim restarted): place it from now on.
-                        let fine = r.result.result == SimResult::RESULT_OK
-                            || r.result.result == SpawnEntity_Response::NAME_NOT_UNIQUE;
-                        if !fine {
-                            lost();
-                        }
-                    });
-                if asked.is_err() {
-                    send(
-                        &shared.tx,
-                        shared.domain,
-                        News::Lost(order.name().to_owned()),
-                    );
-                }
-            }
-            Order::Place { name, pose, z, .. } => {
-                if !self.set_state.service_is_ready().unwrap_or(false) {
-                    return;
-                }
-                let request = SetEntityState_Request {
-                    entity: name.clone(),
-                    state: EntityState {
-                        header: map_header(),
-                        pose: body_pose(pose, *z),
-                        ..Default::default()
-                    },
-                };
-                let _ = self
-                    .set_state
-                    .call_then(request, move |r: SetEntityState_Response| {
-                        if r.result.result == SimResult::RESULT_NOT_FOUND {
-                            lost();
-                        }
-                    });
-            }
-        }
-    }
-}
-
 /// One watched domain.
 struct Link {
     plan: Plan,
@@ -363,8 +222,6 @@ struct Link {
     _parts: Subscription<Parts>,
     _pose: Subscription<Odometry>,
     attached: Option<Attached>,
-    /// A virtual car's Ravensim, for the other cars' bodies; `None` on the real car.
-    bodies: Option<Bodies>,
 }
 
 impl Link {
@@ -447,7 +304,6 @@ impl Link {
                 }
             })
             .map_err(words)?;
-        let bodies = Bodies::start(&plan, &node, &shared)?;
         thread::Builder::new()
             .name(format!("ros-{domain}"))
             .spawn(move || {
@@ -466,7 +322,6 @@ impl Link {
             _parts: parts,
             _pose: pose,
             attached: None,
-            bodies,
         })
     }
 
@@ -495,7 +350,143 @@ impl Link {
 /// Every watched domain, as a [`Watch`].
 pub struct RosWatch {
     links: Vec<Link>,
+    /// The world domain, when watched (kept alive with the watch).
+    _world: Option<WorldLink>,
     rx: Mutex<Receiver<(u8, News)>>,
+}
+
+/// The world domain (101): every peer's bodies and notes; our own note, WATCHER.
+struct WorldLink {
+    _bodies: Subscription<WorldBodies>,
+    _peers: Subscription<PeerInfo>,
+}
+
+fn wall() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
+fn stamp(t: f64) -> Time {
+    Time {
+        sec: t.floor() as i32,
+        nanosec: ((t - t.floor()) * 1e9) as u32,
+    }
+}
+
+fn yaw(q: &ros_env::geometry_msgs::msg::Quaternion) -> f64 {
+    (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+}
+
+impl WorldLink {
+    fn start(plan: &Plan, tx: SyncSender<(u8, News)>) -> Result<Self, String> {
+        let domain = plan.domain;
+        let words = |e: RclrsError| format!("world domain {domain}: {e}");
+        let context = world_ros::open_context(plan).map_err(words)?;
+        let mut executor = context.create_basic_executor();
+        let node = world_ros::plan_node(&executor, plan, NODE_NAME).map_err(words)?;
+        let bodies = node
+            .create_subscription(
+                guard::WORLD_BODIES.qos(planned(plan, guard::WORLD_BODIES)?),
+                {
+                    let tx = tx.clone();
+                    move |m: WorldBodies| {
+                        let bodies = m
+                            .bodies
+                            .iter()
+                            .map(|b| Seen {
+                                id: b.id.clone(),
+                                kind: BodyKind::from_code(b.kind),
+                                size: [b.size.x, b.size.y, b.size.z],
+                                x: b.pose.position.x,
+                                y: b.pose.position.y,
+                                z: b.pose.position.z,
+                                yaw: yaw(&b.pose.orientation),
+                                vx: b.twist.linear.x,
+                                vy: b.twist.linear.y,
+                                wz: b.twist.angular.z,
+                                colour: b.colour.clone(),
+                            })
+                            .collect();
+                        send(
+                            &tx,
+                            domain,
+                            News::Bodies {
+                                peer: m.peer,
+                                bodies,
+                            },
+                        );
+                    }
+                },
+            )
+            .map_err(words)?;
+        let peers = node
+            .create_subscription(
+                guard::WORLD_PEERS.qos(planned(plan, guard::WORLD_PEERS)?),
+                {
+                    let tx = tx.clone();
+                    move |m: PeerInfo| {
+                        let news = News::Peer {
+                            peer: m.peer,
+                            kind: m.kind,
+                            slow: m.slow,
+                            leaving: m.leaving,
+                        };
+                        send(&tx, domain, news);
+                    }
+                },
+            )
+            .map_err(words)?;
+        let note = node
+            .create_publisher::<PeerInfo>(
+                guard::WORLD_PEERS.keep_last(1).reliable().transient_local(),
+            )
+            .map_err(words)?;
+        let me = format!(
+            "{}/world",
+            std::env::var("HOST")
+                .ok()
+                .or_else(|| std::env::var("HOSTNAME").ok())
+                .unwrap_or_else(|| "laptop".into())
+                .split('.')
+                .next()
+                .unwrap_or("laptop")
+        );
+        let boot = std::process::id();
+        thread::Builder::new()
+            .name(format!("ros-{domain}"))
+            .spawn(move || {
+                let _context = context;
+                let _node = node;
+                let commands = Arc::clone(executor.commands());
+                let _ = thread::Builder::new()
+                    .name("world-note".into())
+                    .spawn(move || loop {
+                        let sent = note.publish(PeerInfo {
+                            stamp: stamp(wall()),
+                            peer: me.clone(),
+                            boot,
+                            kind: PeerInfo::WATCHER,
+                            contract: 1,
+                            physics: "none".into(),
+                            ..Default::default()
+                        });
+                        if sent.is_err() {
+                            commands.halt_spinning();
+                            return;
+                        }
+                        thread::sleep(Duration::from_secs(2));
+                    });
+                for e in executor.spin(SpinOptions::default()) {
+                    eprintln!("aav_world: world domain {domain}: {e}");
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            _bodies: bodies,
+            _peers: peers,
+        })
+    }
 }
 
 impl RosWatch {
@@ -516,12 +507,19 @@ impl RosWatch {
         }
         let mount = feed::lidar_mount().unwrap_or([0.0, 0.0, 0.0]);
         let (tx, rx) = mpsc::sync_channel(QUEUE);
-        let links = plans
+        let (world, cars): (Vec<_>, Vec<_>) =
+            plans.into_iter().partition(|p| p.kind == Kind::World);
+        let world = world
+            .first()
+            .map(|plan| WorldLink::start(plan, tx.clone()))
+            .transpose()?;
+        let links = cars
             .into_iter()
             .map(|plan| Link::start(plan, tx.clone(), mount))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             links,
+            _world: world,
             rx: Mutex::new(rx),
         })
     }
@@ -560,16 +558,5 @@ impl Watch for RosWatch {
             .find(|l| l.plan.domain == domain)
             .ok_or(format!("domain {domain} isn't watched"))?;
         link.attach()
-    }
-
-    fn send(&mut self, orders: &[Order]) {
-        for order in orders {
-            // Only a link with bodies (a virtual car's plan) takes one: the real car's has
-            // none, whatever the order says.
-            let link = self.links.iter().find(|l| l.plan.domain == order.into());
-            if let Some((bodies, link)) = link.and_then(|l| l.bodies.as_ref().map(|b| (b, l))) {
-                bodies.order(order, &link.shared);
-            }
-        }
     }
 }
