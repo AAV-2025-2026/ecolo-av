@@ -14,6 +14,7 @@
 //! | [`Frame::Ahead`] | text `{"t":"ahead","look","headline","why","reason","stop_m","trace":[[x,y],...]}`: the trajectory line's intent, stop and faint line (TODO 16) |
 //! | [`Frame::Update`] | text `{"t":"update","u":<world-view's feed::Update>}`: the info pages' rows, attached only (step 4) |
 //! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian; attached only |
+//! | [`Frame::VoxelMap`] | binary `[u8 kind=4][u32 n][n × (f32 x, f32 y, f32 z, f32 size, u8 level)]`, little-endian: the voxel map's level-of-detail cubes (`/perception/voxel_map/lod`); attached only |
 //! | [`Frame::Lidar`] | binary `[u8 kind=2][f64 stamp][f64 x0][f64 y0][u32 n][n × (i16 dx, i16 dy, i16 z)]`, cm from (x0, y0); attached only |
 //! | [`Frame::Camera`] | binary `[u8 kind=3][u8 name length][name][f64 stamp][u16 width][u16 height][JPEG]`; attached, the asked cameras only |
 //!
@@ -41,6 +42,12 @@ pub const PLAN_STEP: f64 = 0.5;
 pub const VOXELS_KIND: u8 = 1;
 /// Bytes one voxel takes on the wire.
 const VOXEL_BYTES: usize = 13;
+/// The most voxel-map cubes in one frame: the nearest to the car are kept.
+pub const MAX_VOXEL_MAP: usize = 5_000;
+/// The binary frames' first byte for the voxel map.
+pub const VOXEL_MAP_KIND: u8 = 4;
+/// Bytes one voxel-map cube takes on the wire.
+const MAP_VOXEL_BYTES: usize = 17;
 /// The binary frames' first byte for the lidar.
 pub const LIDAR_KIND: u8 = 2;
 /// The binary frames' first byte for a camera's picture.
@@ -196,6 +203,18 @@ pub struct Voxel {
     pub band: Band,
 }
 
+/// One cube of the voxel map (`/perception/voxel_map/lod`), moved into `map`: fine near
+/// the car, coarse far.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MapVoxel {
+    /// Its centre, m.
+    pub at: [f32; 3],
+    /// Its edge, m: 0.25, 0.5, 1 or 2.
+    pub size: f32,
+    /// Its level of detail: 1 the finest (0.25 m), 4 the coarsest (2 m).
+    pub level: u8,
+}
+
 /// One car `aav_web` lists (`/api/cars`, and the `car` frame): the screens in the browser,
 /// section 7 (`docs/designs/2026-12-05_screens-in-the-browser.md`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -348,6 +367,8 @@ pub enum Frame {
     Voxels(Vec<Voxel>),
     /// The other virtual cars.
     Others(Others),
+    /// The voxel map's cubes, at most [`MAX_VOXEL_MAP`]: attached only.
+    VoxelMap(Vec<MapVoxel>),
     /// Which car the socket follows (`/ws/car/<id>`): first, then on change.
     Car(Car),
     /// Which map the chunks come from (`--maps`): first, then on change.
@@ -377,6 +398,8 @@ pub enum Kind {
     Voxels,
     /// [`Frame::Others`].
     Others,
+    /// [`Frame::VoxelMap`].
+    VoxelMap,
     /// [`Frame::Car`].
     Car,
     /// [`Frame::Maps`].
@@ -411,7 +434,7 @@ impl Kind {
     pub const fn attached(self) -> bool {
         matches!(
             self,
-            Self::Voxels | Self::Update | Self::Lidar | Self::Camera
+            Self::Voxels | Self::VoxelMap | Self::Update | Self::Lidar | Self::Camera
         )
     }
 }
@@ -449,7 +472,7 @@ impl fmt::Display for WireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json(why) => write!(f, "a text frame that doesn't read: {why}"),
-            Self::UnknownKind(k) => write!(f, "a binary frame of kind {k}: not 1, 2 or 3"),
+            Self::UnknownKind(k) => write!(f, "a binary frame of kind {k}: not 1 to 4"),
             Self::Length { wanted, got } => {
                 write!(f, "a binary frame of {got} bytes, its count needs {wanted}")
             }
@@ -486,6 +509,7 @@ impl Frame {
             Self::Things(_) => Kind::Things,
             Self::Voxels(_) => Kind::Voxels,
             Self::Others(_) => Kind::Others,
+            Self::VoxelMap(_) => Kind::VoxelMap,
             Self::Car(_) => Kind::Car,
             Self::Maps(_) => Kind::Maps,
             Self::Parts(_) => Kind::Parts,
@@ -506,6 +530,7 @@ impl Frame {
             Self::Things(t) => text(&Text::Things(t.clone())),
             Self::Voxels(v) => Wire::Binary(voxels_to_bytes(v)),
             Self::Others(o) => text(&Text::Others(o.clone())),
+            Self::VoxelMap(v) => Wire::Binary(voxel_map_to_bytes(v)),
             Self::Car(c) => text(&Text::Car(c.clone())),
             Self::Maps(m) => text(&Text::Maps(m.clone())),
             Self::Parts(p) => text(&Text::Parts(p.clone())),
@@ -547,6 +572,7 @@ impl Frame {
             .ok_or(WireError::Length { wanted: 5, got: 0 })?;
         match kind {
             VOXELS_KIND => {}
+            VOXEL_MAP_KIND => return voxel_map_from_bytes(bytes).map(Self::VoxelMap),
             LIDAR_KIND => return lidar_from_bytes(bytes).map(Self::Lidar),
             CAMERA_KIND => return camera_from_bytes(bytes).map(Self::Camera),
             _ => return Err(WireError::UnknownKind(kind)),
@@ -590,6 +616,48 @@ fn voxels_to_bytes(voxels: &[Voxel]) -> Vec<u8> {
         out.push(v.band.byte());
     }
     out
+}
+
+fn voxel_map_to_bytes(voxels: &[MapVoxel]) -> Vec<u8> {
+    let n = voxels.len().min(MAX_VOXEL_MAP);
+    let mut out = Vec::with_capacity(5 + n * MAP_VOXEL_BYTES);
+    out.push(VOXEL_MAP_KIND);
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    for v in &voxels[..n] {
+        v.at.iter()
+            .chain(std::iter::once(&v.size))
+            .for_each(|c| out.extend_from_slice(&c.to_le_bytes()));
+        out.push(v.level);
+    }
+    out
+}
+
+fn voxel_map_from_bytes(bytes: &[u8]) -> Result<Vec<MapVoxel>, WireError> {
+    let count = bytes.get(1..5).ok_or(WireError::Length {
+        wanted: 5,
+        got: bytes.len(),
+    })?;
+    let n = u32::from_le_bytes([count[0], count[1], count[2], count[3]]) as usize;
+    let wanted = 5 + n.saturating_mul(MAP_VOXEL_BYTES);
+    if bytes.len() != wanted {
+        return Err(WireError::Length {
+            wanted,
+            got: bytes.len(),
+        });
+    }
+    Ok(bytes[5..]
+        .as_chunks::<MAP_VOXEL_BYTES>()
+        .0
+        .iter()
+        .map(|v| {
+            let f = |i: usize| f32::from_le_bytes([v[i], v[i + 1], v[i + 2], v[i + 3]]);
+            MapVoxel {
+                at: [f(0), f(4), f(8)],
+                size: f(12),
+                level: v[16],
+            }
+        })
+        .collect())
 }
 
 fn f64_at(bytes: &[u8], at: usize) -> f64 {
@@ -780,9 +848,74 @@ pub fn nearest_first(mut voxels: Vec<Voxel>, car: [f64; 2], max: usize) -> Vec<V
     voxels
 }
 
+/// The `max` voxel-map cubes nearest the car (in the plane), nearest first.
+#[must_use]
+pub fn nearest_map_first(mut voxels: Vec<MapVoxel>, car: [f64; 2], max: usize) -> Vec<MapVoxel> {
+    let d = |v: &MapVoxel| {
+        let (dx, dy) = (f64::from(v.at[0]) - car[0], f64::from(v.at[1]) - car[1]);
+        dx * dx + dy * dy
+    };
+    voxels.sort_by(|a, b| d(a).total_cmp(&d(b)));
+    voxels.truncate(max);
+    voxels
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voxel_map_is_binary_and_keeps_each_cubes_size_and_level() {
+        let cubes = vec![
+            MapVoxel {
+                at: [1.0, 2.0, 0.5],
+                size: 0.25,
+                level: 1,
+            },
+            MapVoxel {
+                at: [-30.0, 4.0, 1.0],
+                size: 2.0,
+                level: 4,
+            },
+        ];
+        let frame = Frame::VoxelMap(cubes.clone());
+        assert_eq!(frame.kind(), Kind::VoxelMap);
+        assert!(Kind::VoxelMap.attached());
+        let Wire::Binary(bytes) = frame.to_wire() else {
+            panic!("the voxel map is binary");
+        };
+        assert_eq!(bytes.len(), 5 + 2 * 17);
+        assert_eq!(bytes[0], VOXEL_MAP_KIND);
+        assert_eq!(&bytes[1..5], &2u32.to_le_bytes());
+        assert_eq!(&bytes[17..21], &0.25f32.to_le_bytes());
+        assert_eq!(bytes[21], 1);
+        assert_eq!(bytes[38], 4);
+        assert_eq!(Frame::from_binary(&bytes), Ok(Frame::VoxelMap(cubes)));
+        assert!(matches!(
+            Frame::from_binary(&bytes[..20]),
+            Err(WireError::Length { .. })
+        ));
+        assert!(matches!(
+            Frame::from_binary(&[VOXEL_MAP_KIND, 1]),
+            Err(WireError::Length { .. })
+        ));
+    }
+
+    #[test]
+    fn the_voxel_map_sends_the_nearest_first() {
+        let at = |x: f32| MapVoxel {
+            at: [x, 0.0, 0.0],
+            size: 1.0,
+            level: 3,
+        };
+        let got = nearest_map_first(vec![at(30.0), at(-2.0), at(10.0)], [0.0, 0.0], 2);
+        assert_eq!(got, vec![at(-2.0), at(10.0)]);
+        let many = vec![at(1.0); MAX_VOXEL_MAP + 10];
+        let Wire::Binary(bytes) = Frame::VoxelMap(many).to_wire() else {
+            panic!("binary");
+        };
+        assert_eq!(bytes.len(), 5 + MAX_VOXEL_MAP * 17);
+    }
 
     #[test]
     fn the_car_frame_is_an_api_cars_row() {
