@@ -92,7 +92,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
 | 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |
 | 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ✅ 15 Dec: [messages, 13-15 Dec](docs/history/messages-2026-12-13.md); `conversation.md`, 13-15 December |
-| 32 | Rename `pixi run sim` to `pixi run virtualcar` everywhere (182 uses) and remove `sim` (Ben, 15 Dec) | ⬜ |
+| 32 | Rename `pixi run sim` to `pixi run virtualcar` everywhere (182 uses) and remove `sim` (Ben, 15 Dec) | ✅ 15 Dec: done in afc6a7b86 (105 files; the `sim` task gone). Checked again: none left outside `docs/history/`, whose records and Ben's quoted words keep the command as it was then |
 | 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ⬜ |
 
 For the hardware lead (not 0.5): an RTK receiver (ZED-F9P or F9R) if centimetres are wanted; measure the ESP32's `wifi-control` build on the bench before flashing (about 20 KB left); the ESP32's "on stands" flag. Ben's call later: a hall's own NDT fit floor, if a real hall sits near 2.3.
