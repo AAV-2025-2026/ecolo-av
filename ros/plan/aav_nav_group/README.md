@@ -2,8 +2,9 @@
 
 ## Overview
 
-**A challenger** (`nav_group:=true`; TODO 23,
-[the design](../../../docs/designs/2026-12-14_navigation-group.md)). The navigation nodes
+**The default in the sim and on the car since 15 Dec** (`nav_group:=true`; `false`:
+the five programs; TODO 23, [the design](../../../docs/designs/2026-12-14_navigation-group.md),
+[the scores](../../../docs/trials.md#the-navigation-group-one-program-15-dec-the-default)). The navigation nodes
 in one program, `nav_group`, as the lidar group did for the lidar's:
 
 ```text
@@ -46,6 +47,11 @@ program.
 ```sh
 cd ros/plan/aav_nav_group && cargo test --locked -p nav-group-core   # tools/test.sh
 ```
+
+`test/test_same_answers.py` (`colcon test`; the design's steps 2 and 3) launches
+`navigation.launch.py` twice, alone and as the group, on the same clock, map, car and
+goal: every parameter of the five nodes, both costmaps, the plan and every command
+must match.
 
 The measured run (CPU, memory, processes, the course's score) is on
 [the load check page](../../../docs/load-check-2026-12-13.md).

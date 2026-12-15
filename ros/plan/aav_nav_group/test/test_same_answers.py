@@ -1,0 +1,274 @@
+"""
+The same answers: the navigation group against the five programs it replaces.
+
+Step 2 (and step 3's parameter check) of docs/designs/2026-12-14_navigation-group.md.
+navigation.launch.py starts twice on the test's own ROS domain, this computer only:
+first `nav_group:=false` (costmap, planner, navigator, velocity_smoother and mpc, each
+its own program), then `nav_group:=true` (aav_nav_group's nav_group, all five inside).
+Both runs get the same inputs, on the test's clock (use_sim_time): the example lot's
+map, the car standing at the origin (map = odom), an empty lidar scan, and one goal,
+15 m ahead and 2 m left, through /navigate_to_pose. Then the two runs must give:
+
+| What | How alike |
+|---|---|
+| every parameter of each of the five nodes | equal, name by name (step 3) |
+| the global and local costmaps (raw, 0-255) | the same cells, byte for byte |
+| the first plan (/plan) | the same poses, to the bit (its stamp is each run's clock) |
+| the follower's command (cmd_vel_nav) | the same at each tick both heard, to 1e-6 |
+| the smoother's (/drivers/nav/cmd_vel) | the same at each tick both heard, to 1e-6 |
+
+The commands are matched by their stamp less the goal's: the clock moves 0.05 s a step
+and waits for the follower's answer, but a tick may go unheard, so only the ticks both
+runs heard are compared (most of them, checked).
+
+Needs the workspace built and sourced: `colcon test` runs it.
+"""
+
+import os
+import signal
+import subprocess
+import tempfile
+import time
+
+import pytest
+
+try:
+    from action_msgs.msg import GoalStatus
+    from ament_index_python.packages import get_package_share_directory
+    from builtin_interfaces.msg import Time
+    from geometry_msgs.msg import PoseStamped, TransformStamped, TwistStamped
+    from nav2_msgs.action import NavigateToPose
+    from nav2_msgs.msg import Costmap
+    from nav_msgs.msg import Odometry, Path as PathMsg
+    from rcl_interfaces.srv import GetParameters, ListParameters
+    import rclpy
+    from rclpy.action import ActionClient
+    from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+    from rclpy.serialization import serialize_message
+    from rosgraph_msgs.msg import Clock
+    from sensor_msgs.msg import LaserScan
+    from tf2_msgs.msg import TFMessage
+except ImportError:
+    rclpy = None
+
+pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
+
+NODES = ('costmap', 'planner', 'navigator', 'velocity_smoother', 'mpc')
+T0 = 1000.0
+STEP = 0.05
+GOAL = (15.0, 2.0)
+# Clock steps after the goal is sent: 6 s of the car's time.
+STEPS = 120
+
+
+def stamp_of(t):
+    """Return a time in s as a stamp."""
+    sec = int(t)
+    return Time(sec=sec, nanosec=int(round((t - sec) * 1e9)))
+
+
+def nanos(stamp):
+    """Return a stamp in ns."""
+    return stamp.sec * 1_000_000_000 + stamp.nanosec
+
+
+class Rig:
+    """The test's node: the clock, the car standing still, and what it hears."""
+
+    def __init__(self):
+        self.node = rclpy.create_node('nav_group_same_answers')
+        self.k = 0
+        self.goal_ns = 0
+        self.reset()
+        reliable = QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE)
+        self.subs = [
+            self.node.create_subscription(Costmap, '/drivers/nav/costmap/global_raw',
+                                          lambda m: self.grid('global', m), reliable),
+            self.node.create_subscription(Costmap, '/drivers/nav/costmap/local_raw',
+                                          lambda m: self.grid('local', m), reliable),
+            self.node.create_subscription(PathMsg, '/plan', self.plan, reliable),
+            self.node.create_subscription(TwistStamped, '/cmd_vel_nav',
+                                          lambda m: self.cmd('follower', m), reliable),
+            self.node.create_subscription(TwistStamped, '/drivers/nav/cmd_vel',
+                                          lambda m: self.cmd('smoother', m), reliable),
+        ]
+        self.clock = self.node.create_publisher(Clock, '/clock', 10)
+        self.tf = self.node.create_publisher(TFMessage, '/tf', 100)
+        self.odom = self.node.create_publisher(Odometry, '/localization/odom/local', 10)
+        self.scan = self.node.create_publisher(LaserScan, '/sensors/lidar/scan',
+                                               qos_profile_sensor_data)
+        self.goals = ActionClient(self.node, NavigateToPose, '/navigate_to_pose')
+
+    def reset(self):
+        self.grids = {'global': set(), 'local': set()}
+        self.plans = []
+        self.cmds = {'follower': {}, 'smoother': {}}
+
+    def grid(self, which, msg):
+        self.grids[which].add(bytes(msg.data))
+
+    def plan(self, msg):
+        # The poses only: the stamps are each run's own clock.
+        self.plans.append([(p.pose.position.x, p.pose.position.y, p.pose.orientation.z,
+                            p.pose.orientation.w) for p in msg.poses])
+
+    def cmd(self, which, msg):
+        t = msg.twist
+        # By the time since the goal, in ms: the same tick in both runs.
+        since = round((nanos(msg.header.stamp) - self.goal_ns) / 1e6)
+        self.cmds[which][since] = (
+            t.linear.x, t.linear.y, t.angular.z)
+
+    def tick(self):
+        """Move the clock one step; the car stands at the origin."""
+        self.k += 1
+        stamp = stamp_of(self.now())
+        self.clock.publish(Clock(clock=stamp))
+        transforms = []
+        for parent, child in (('map', 'odom'), ('odom', 'base_link')):
+            tf = TransformStamped()
+            tf.header.stamp, tf.header.frame_id, tf.child_frame_id = stamp, parent, child
+            tf.transform.rotation.w = 1.0
+            transforms.append(tf)
+        self.tf.publish(TFMessage(transforms=transforms))
+        odom = Odometry()
+        odom.header.stamp, odom.header.frame_id = stamp, 'odom'
+        odom.child_frame_id = 'base_link'
+        odom.pose.pose.orientation.w = 1.0
+        self.odom.publish(odom)
+        scan = LaserScan()
+        scan.header.stamp, scan.header.frame_id = stamp, 'base_link'
+        scan.angle_min, scan.angle_max = -3.14159265, 3.14159265
+        scan.angle_increment = 2 * 3.14159265 / 720
+        scan.range_min, scan.range_max = 0.3, 30.0
+        scan.ranges = [float('inf')] * 720
+        self.scan.publish(scan)
+
+    def now(self):
+        """Return the clock's time, s."""
+        return T0 + STEP * self.k
+
+    def spin(self, seconds, until=None):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.01)
+            if until is not None and until():
+                return True
+        return until is None
+
+    def parameters(self, name):
+        """Return one node's every parameter, name -> value message bytes."""
+        lister = self.node.create_client(ListParameters, f'/{name}/list_parameters')
+        getter = self.node.create_client(GetParameters, f'/{name}/get_parameters')
+        try:
+            assert lister.wait_for_service(timeout_sec=20.0), f'{name}: no parameters'
+            future = lister.call_async(ListParameters.Request())
+            assert self.spin(20.0, future.done), f'{name}: list_parameters'
+            names = sorted(future.result().result.names)
+            future = getter.call_async(GetParameters.Request(names=names))
+            assert self.spin(20.0, future.done), f'{name}: get_parameters'
+            return {n: bytes(serialize_message(v))
+                    for n, v in zip(names, future.result().values)}
+        finally:
+            self.node.destroy_client(lister)
+            self.node.destroy_client(getter)
+
+
+def tail(log):
+    """Return the launch's last words."""
+    log.flush()
+    with open(log.name) as f:
+        return f.read()[-3000:]
+
+
+def play(rig, nav_group):
+    """Launch navigation, drive it with the rig's clock and one goal, return what it said."""
+    rig.reset()
+    share = get_package_share_directory('aav_navigation')
+    command = ['ros2', 'launch', 'aav_navigation', 'navigation.launch.py',
+               'use_sim_time:=true', f'map:={share}/maps/example_lot.yaml',
+               'tracker:=mpc', f'nav_group:={str(nav_group).lower()}']
+    log = tempfile.NamedTemporaryFile('w+', prefix='nav_group_test_', suffix='.log',
+                                      delete=False)
+    proc = subprocess.Popen(command, start_new_session=True, stdout=log,
+                            stderr=subprocess.STDOUT)
+    try:
+        # Ticks until the costmaps are out and the navigator takes goals.
+        ready = False
+        for _ in range(1200):
+            rig.tick()
+            rig.spin(0.05)
+            assert proc.poll() is None, tail(log)
+            if rig.grids['global'] and rig.grids['local'] and \
+                    rig.goals.server_is_ready():
+                ready = True
+                break
+        assert ready, ('navigation never got ready: '
+                       f'{[k for k, v in rig.grids.items() if not v]} {tail(log)}')
+        params = {name: rig.parameters(name) for name in NODES}
+        goal = NavigateToPose.Goal()
+        goal.pose = PoseStamped()
+        goal.pose.header.frame_id = 'map'
+        goal.pose.header.stamp = stamp_of(rig.now())
+        rig.goal_ns = nanos(goal.pose.header.stamp)
+        goal.pose.pose.position.x, goal.pose.pose.position.y = GOAL
+        goal.pose.pose.orientation.w = 1.0
+        sent = rig.goals.send_goal_async(goal)
+        assert rig.spin(20.0, sent.done) and sent.result().accepted, 'goal refused'
+        for _ in range(STEPS):
+            rig.tick()
+            stamp = round((nanos(stamp_of(rig.now())) - rig.goal_ns) / 1e6)
+            # The follower's answer to this tick (once it follows a plan).
+            rig.spin(1.0, lambda s=stamp: s in rig.cmds['follower'])
+            rig.spin(0.02)
+        handle = sent.result()
+        handle.cancel_goal_async()
+        rig.spin(1.0)
+        assert handle.status != GoalStatus.STATUS_ABORTED, 'the goal failed'
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGINT)
+        try:
+            proc.wait(20)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        log.close()
+        os.remove(log.name)
+    return params, rig.grids, rig.plans, rig.cmds
+
+
+def test_the_group_answers_as_the_five_programs():
+    domain = os.environ.get('AAV_TEST_DOMAIN') or str(160 + os.getpid() % 40)
+    os.environ.update(ROS_DOMAIN_ID=domain, ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
+    rclpy.init()
+    try:
+        rig = Rig()
+        alone = play(rig, False)
+        rig.k += 200
+        group = play(rig, True)
+        rig.node.destroy_node()
+    finally:
+        rclpy.try_shutdown()
+    (params_a, grids_a, plans_a, cmds_a), (params_g, grids_g, plans_g, cmds_g) = alone, group
+
+    for name in NODES:
+        assert sorted(params_a[name]) == sorted(params_g[name]), (
+            f'{name}: different parameters: '
+            f'{sorted(set(params_a[name]) ^ set(params_g[name]))[:5]}')
+        differ = [p for p in params_a[name] if params_a[name][p] != params_g[name][p]]
+        assert not differ, f'{name}: different values: {differ[:5]}'
+    for which in ('global', 'local'):
+        assert grids_a[which] == grids_g[which], f'the {which} costmaps differ'
+    assert plans_a and plans_g, 'no plan'
+    assert plans_a[0] == plans_g[0], 'the first plans differ'
+    for which in ('follower', 'smoother'):
+        a, g = cmds_a[which], cmds_g[which]
+        both = sorted(set(a) & set(g))
+        print(f'{which}: {len(a)} alone, {len(g)} in the group, {len(both)} both')
+        assert len(both) >= 0.8 * min(len(a), len(g)) > 0, f'{which}: few common ticks'
+        assert any(abs(a[s][0]) > 0.05 for s in both), f'{which}: the car never moves'
+        differ = [s for s in both
+                  if any(abs(x - y) > 1e-6 for x, y in zip(a[s], g[s]))]
+        assert not differ, (f'{which}: {len(differ)} of {len(both)} commands differ, '
+                            f'first {a[differ[0]]} vs {g[differ[0]]}')

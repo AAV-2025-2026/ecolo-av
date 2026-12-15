@@ -232,8 +232,9 @@ bench's argument names:
                       lane_pose:=true: the same topics
   voxels_impl:=rust   the Rust voxels node (aav_voxels) in the Python one's place, for
                       voxels:=true or screen_cubes:=true: the same topics and answers
-  nav_group:=true     costmap, planner, navigator, smoother and follower in one program
-                      (aav_nav_group, TODO 23, a challenger)
+  nav_group:=false    costmap, planner, navigator, smoother and follower each its own
+                      program; true (the default since 15 Dec, TODO 23): one program,
+                      aav_nav_group, the same nodes and answers, 4 fewer processes
   voxel_map:=true     the one voxel map (aav_voxel_map, TODO 22, a challenger) feeds the
                       local costmap's lidar layer; the stop zone keeps what it had
   lidar_group:=false  lidar_scan, voxels, things and radar_clusters each its own
@@ -1607,9 +1608,10 @@ def generate_launch_description():
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
                               description='rust (aav_things): which things node tracks '
                                           'the cubes (the Python removed 20 Nov)'),
-        DeclareLaunchArgument('nav_group', default_value='false',
-                              description='true: the navigation nodes in one program '
-                                          '(aav_nav_group, TODO 23, a challenger)'),
+        DeclareLaunchArgument('nav_group', default_value='true',
+                              description='true (the default since 15 Dec): the navigation '
+                                          'nodes in one program (aav_nav_group, TODO 23); '
+                                          'false: each its own'),
         DeclareLaunchArgument('voxel_map', default_value='false',
                               description='true: the one voxel map (aav_voxel_map, TODO 22, '
                                           'a challenger) feeds the local costmap'),

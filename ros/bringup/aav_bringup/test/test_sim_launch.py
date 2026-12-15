@@ -389,6 +389,13 @@ def test_the_road_world_adds_the_radar_to_navigation_and_its_clusters():
     assert not {'node_mppi', 'status_mppi'} & set(inputs)
 
 
+def test_the_navigation_group_is_the_default():
+    # TODO 23, 15 Dec: one program; nav_group:=false, the five programs, still works.
+    assert included(started(SIM, world='road'))['navigation.launch.py']['nav_group'] == 'true'
+    sent = included(started(SIM, world='road', nav_group='false'))
+    assert sent['navigation.launch.py']['nav_group'] == 'false'
+
+
 def test_without_the_lidar_group_the_radar_clusters_start_alone():
     sent = included(started(SIM, world='road', lidar_group='false'))
     assert sent['radar_clusters.launch.py'] == {'minimum_points': '5'}

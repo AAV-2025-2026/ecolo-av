@@ -178,3 +178,8 @@ and 36 MB, `planner` 1.5 % and 60 MB, `car_smoother` 0.9 % and 29 MB.
 drives differ (one run each on a busy computer; MPPI's CPU follows how much it drives),
 and step 2, the same answers on recorded goals, is still to write. Run both again on a
 quiet computer, 3 times, before the swap.
+
+**15 Dec, the swap.** Step 2 written (`test_same_answers.py`: the same parameters,
+costmaps, plan and commands), then 3 runs each way on the s-course, at load under 6: all
+passed; CPU the same (10.9 against 11.0 % of a core), memory 205 to 84 MB, 5 processes to 1.
+The group is the default in the sim and on the car ([the scores](trials.md#the-navigation-group-one-program-15-dec-the-default)).
