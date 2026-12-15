@@ -11,7 +11,7 @@ Each drives the test lot, headless, and is measured against where the car really
     pixi run measure controllers --tours obstacle   (only the box in the lane)
     pixi run measure controllers --speed 3          (the follower and ego up to 3 m/s)
     pixi run measure controllers --tours lot --legs 1   (only the first leg: a quick check)
-    pixi run measure controllers --reversing        (the car may reverse: reversing:=true)
+    pixi run measure controllers --forward-only     (reversing:=false: no back-up recovery)
     pixi run measure controllers --plans            (keep every plan, not just each leg's first)
     pixi run measure controllers --tours campus --speed 2.5 --trackers mpc mppi
                     Carleton's roads; every report opens with which rides best: reached every
@@ -83,7 +83,8 @@ The trials (docs/trials.md):
 For each tour and controller it:
 1. starts sim.launch.py world:=test_lot stack:=best (the
    champions, then the piece under test on top) tracker:=<name> [planner:=<name>]
-   reversing:=false (forward only, unless --reversing), on a ROS domain of its
+   reversing:=true (as sim.launch.py and car.launch.py; --forward-only: false, and then
+   nothing can back the car out where it doesn't fit), on a ROS domain of its
    own, on this computer only;
 2. waits for the simulator's truth, the global EKF and the navigator;
 3. sends each leg's goal in turn, each from where the last one ended, and records where the
@@ -160,6 +161,10 @@ import yaml  # noqa: E402
 # The campus tours' geofence: a 600 m circle round lot P4, as docs/routes.md runs it. The
 # sim's 200 m holds every program before the campus's further roads.
 CAMPUS_FENCE = 'geofence_radius:=600'
+# Said wherever a run is forward only (--forward-only): the navigator's back-up recovery
+# needs reversing, so a car that ends nose in where it doesn't fit stays stuck (15 Dec).
+FORWARD_ONLY_NOTE = ('forward only: no back-up, so a car held nose in, or that does not fit '
+                     'where it stands, cannot back out')
 # (name, x m, y m, heading deg): each leg's goal, map frame.
 TOURS = {
     'lot': {'obstacle': False, 'legs': [
@@ -1196,8 +1201,9 @@ def session(tour, follower, args, out_dir, body, used, run=1):
                # this was Nav2's stock stack (docs/history/league-results-2026-11-16.md).
                'stack:=best',
                f'tracker:={controller}' if kind == 'tracker' else f'controller:={controller}',
-               # Forward only (MPPI dithered between forward and back at the start,
-               # 22 Oct), unless --reversing: the car may then back out of a dead end.
+               # Reversing, as the stack's own default (15 Dec: forward only, the lot
+               # tour's turn back stuck 1 of 2, the planner's StartOccupied with no
+               # back-up); --forward-only for the old scores' setting.
                f'reversing:={str(args.reversing).lower()}']
     if planner:
         command += planner_launch(planner)
@@ -1373,7 +1379,7 @@ def report(results, args, started):
              f"Ravensim ({', '.join(args.tours)}), headless, on this computer; "
              'the follower and ego at up to '
              f'{args.speed or 1.0:g} m/s, ' +
-             ('reversing allowed' if args.reversing else 'forward only') +
+             ('reversing allowed' if args.reversing else FORWARD_ONLY_NOTE) +
              (', AMCL beside the EKF' if args.amcl else '') +
              (", NDT beside the EKF (its map: tools/ndt_map.py; Gazebo's lidar has no sweep, "
               "the car's does)" if args.ndt and not (args.ndt_ekf or args.ndt_leads)
@@ -1590,9 +1596,13 @@ def main():
                         help="the car's throttle, brake and steering lags times this "
                              "(sim's lag_scale:=): the followers still read "
                              "vehicle.yaml's")
-    parser.add_argument('--reversing', action='store_true',
-                        help="let the car reverse (reversing:=true; the car's own default is "
-                             'false until H5); forward only otherwise')
+    gear = parser.add_mutually_exclusive_group()
+    gear.add_argument('--reversing', dest='reversing', action='store_true', default=True,
+                      help='the car may reverse (reversing:=true): the default since 15 Dec, '
+                           "as sim.launch.py's and car.launch.py's")
+    gear.add_argument('--forward-only', dest='reversing', action='store_false',
+                      help='reversing:=false, as every score before 15 Dec unless it says '
+                           '--reversing: ' + FORWARD_ONLY_NOTE)
     parser.add_argument('--legs', type=int, default=None,
                         help="only each tour's first N legs (each starts where the last ended)")
     parser.add_argument('--plans', action='store_true',
@@ -1616,7 +1626,7 @@ def main():
     forward_only = set(args.trackers or ()) & set(vehicle.FORWARD_ONLY_TRACKERS)
     if forward_only and args.reversing:
         parser.error(f'--trackers {" ".join(sorted(forward_only))} drive forwards only: '
-                     'leave out --reversing')
+                     'add --forward-only')
     if args.runs < 1:
         parser.error('--runs must be 1 or more')
     if args.domain is not None:
@@ -1641,6 +1651,8 @@ def main():
             except Exception as e:  # any reason the route can't be drawn
                 parser.error(f'--tours {tour}: no route {plan["route"][0]} to '
                              f'{plan["route"][1]}: {e}')
+    if not args.reversing:
+        print(f'NOTE: {FORWARD_ONLY_NOTE} (--forward-only)', flush=True)
     started = datetime.datetime.now()
     out_dir = args.out or os.path.join(ROOT, 'log', 'controller-compare',
                                        f'{started:%Y%m%d-%H%M%S}')

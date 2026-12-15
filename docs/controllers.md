@@ -556,12 +556,13 @@ longer. With the lag-free model (as Nav2's MPPI) the smooth paths came out a lit
 ### Scoring them
 
 ```bash
-pixi run measure controllers --planners own own_hybrid --tours lot
+pixi run measure controllers --planners own own_hybrid --tours lot --forward-only
 pixi run measure controllers --planners own own32 --reversing --runs 3 --tours lot
 ```
 
-Each planner drives the lot tour behind MPPI. `--reversing` lets the car back up, as the
-sim does by default; `own32` is the lattice on its 32-heading file, `own_hybrid` our Hybrid-A*. Before each leg, the planner alone is asked
+Each planner drives the lot tour behind MPPI. The car may back up, as the sim does by
+default (`--reversing`, the tool's default too since 15 Dec; the first line above, from
+before then, was forward only: `--forward-only` now); `own32` is the lattice on its 32-heading file, `own_hybrid` our Hybrid-A*. Before each leg, the planner alone is asked
 for the path too, so these are measured without the follower:
 
 | Number | Means |
