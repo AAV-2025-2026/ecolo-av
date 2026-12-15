@@ -215,7 +215,7 @@ From [weak points, 30 Nov](docs/history/weak-points-2026-11-30.md#what-to-fix-ne
 |---|---|---|
 | 317 | The speed loop overshoots 10-16 %: score `speed_loop:=smooth` on `--speed-steps` and rung 3, 2 runs each (with 163) | ⬜ |
 | 163 | The sim car against its command: the backing legs end 1 m off | 🔧 |
-| 318 | The heading at set-off: hold `ekf_global`'s yaw until the car has moved 2-3 m, then score the campus starts | ⬜ |
+| 318 | The heading at set-off: hold `ekf_global`'s yaw until the car has moved 2-3 m, then score the campus starts | ⬜ 15 Dec, the 0.24 rad start-up error **not reproduced**: 3 virtual-car starts (spot edc; p4; p4 with `sensor_noise:=measured`), Ravensim's truth against `/localization/odom/global`: within 0.002 rad standing, 0.04 rad driving off (NDT on: its first fit matches the start). Where it can come from: the start yaw's variance is 0.1 rad² (σ 0.32 rad, `ros/pose/aav_localization/config/ekf_global.yaml:99`), so a first yaw measurement 0.24 rad off passes NDT's 5-sigma gate (`ekf_global_ndt.yaml:26`), and the GPS heading (`imu1`, `ekf_global.yaml:70`) has no gate at all; with no NDT map only the start yaw and the GPS heading hold it. Next: the run that showed it (its start and switches), or tighten the start yaw to 0.01 rad² where the start is known |
 | 320 | The global costmap is 82 MB/s on the campus: send it once, then updates (or `ours_all_chunks`) | ⬜ |
 | 321 | Frozen-wheel lock takes 9.4 s; Hybrid-A* 2.2 m off on the campus; idle `run_info` and `scripted_driver` | ⬜ |
 | 306 | Ravensim: the car stays stuck after a hit, even in reverse (`sim-core` `step`) | ⬜ |
