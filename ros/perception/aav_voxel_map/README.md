@@ -2,7 +2,9 @@
 
 ## Overview
 
-**A challenger** (`voxel_map:=true`; the default stays today's costmap until it wins). The one voxel map (TODO 22,
+**The simulator's default since 15 Dec** (`voxel_map:=` empty: on wherever the lidar is
+drawn; `false`: the scan, the baseline in `docs/trials.md`); on the car a challenger
+(`navigation.launch.py voxel_map:=true`). The one voxel map (TODO 22,
 [the design](../../../docs/designs/2026-12-14_one-voxel-map.md),
 [its review](../../../docs/designs/2026-12-14_one-voxel-map_review.md)): the lidar fills
 one map of hashed 8 x 8 x 8 blocks at seven levels, 0.125 m to 8 m; a level-6 block's

@@ -5,7 +5,7 @@ Drive a test course in the simulator and score it (docs/designs/2026-12-10_test-
     pixi run course                     # the courses there are
     pixi run course s-course            # one virtual car drives it; the score
     pixi run course s-course --follower mpc
-    pixi run course s-course --launch voxel_map:=true   # a challenger, the same course
+    pixi run course s-course --launch voxel_map:=false  # the scan's costmap, the baseline
     pixi run course s-course --in-the-way   # one more cone, in the first straight's middle:
                                         # the car must go round it, and still pass
     pixi run course s-course --blocked  # a fence of cones right across the first straight:

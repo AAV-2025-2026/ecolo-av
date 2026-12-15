@@ -480,6 +480,18 @@ def test_the_safety_filter_turns_on_with_mppi_never_with_the_mpc():
                                             safety_filter='shadow'))
 
 
+def test_the_voxel_map_feeds_the_costmap_wherever_the_lidar_is_drawn():
+    # Empty, the default since 15 Dec: on with the lidar, off without; false: the scan.
+    nav = included(started(SIM, world='test_lot'))['navigation.launch.py']
+    assert nav['voxel_map'] == 'true'
+    off = included(started(SIM, world='test_lot', lidar='false'))['navigation.launch.py']
+    assert off['voxel_map'] == 'false'
+    scan = included(started(SIM, world='test_lot', voxel_map='false'))['navigation.launch.py']
+    assert scan['voxel_map'] == 'false'
+    with pytest.raises(ValueError, match='needs the lidar'):
+        started(SIM, world='test_lot', lidar='false', voxel_map='true')
+
+
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):
     assert 'hud' not in included(started(SIM))['watchdog.launch.py']['inputs'].split(',')
     sent = included(started(SIM, hud='true'))

@@ -212,6 +212,11 @@ Recorded: the s-course drive (MPC, 93 s, 931 clouds of 28,800 points, `ros/perce
   `ms_upkeep`, `ms_band`).
 * The s-course after it, once: 2 of 5, then the whole stack went STALE (every input,
   as in the first try above: the load, not the map). To run again.
+* **The simulator's default since 15 Dec** (Ben: once a voxel step works, make it the
+  default; "not worried about breaking things"): `voxel_map:=` empty turns it on wherever
+  the lidar is drawn. It drives every gate; the scan's runs above are the baseline to
+  beat on time and distance from the cones (`voxel_map:=false`). The car keeps the scan
+  until a car day. The stop zone keeps the scan everywhere.
 
 ## NDT's cubes from the voxel map (15 Dec)
 

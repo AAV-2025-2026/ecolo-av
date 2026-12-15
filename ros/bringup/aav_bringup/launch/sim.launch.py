@@ -235,8 +235,9 @@ bench's argument names:
   nav_group:=false    costmap, planner, navigator, smoother and follower each its own
                       program; true (the default since 15 Dec, TODO 23): one program,
                       aav_nav_group, the same nodes and answers, 4 fewer processes
-  voxel_map:=true     the one voxel map (aav_voxel_map, TODO 22, a challenger) feeds the
-                      local costmap's lidar layer; the stop zone keeps what it had
+  voxel_map:=false    the local costmap's lidar layer reads the scan, as before 15 Dec;
+                      empty (the default): the one voxel map (aav_voxel_map, TODO 22)
+                      feeds it wherever the lidar is drawn; the stop zone keeps the scan
   lidar_group:=false  lidar_scan, voxels, things and radar_clusters each its own
                       program, as before 13 Dec; true (the default): one program, the
                       same nodes and topics (aav_lidar_group;
@@ -587,6 +588,16 @@ def detector_labels(context, road_users):
 CAMERA_PARTS = ('perception', 'camera_obstacles')
 
 
+def voxel_map_on(word, lidar):
+    """Whether the one voxel map feeds the costmap: empty is on wherever the lidar is drawn."""
+    word = word.strip().lower()
+    if word not in ('', 'true', 'false'):
+        raise ValueError(f'voxel_map:={word}: empty, true or false')
+    if word == 'true' and not lidar:
+        raise ValueError('voxel_map:=true needs the lidar (lidar:=true, a world that draws it)')
+    return lidar if word == '' else word == 'true'
+
+
 def check_pose_source(word):
     """Return pose_source:= checked: gps (today's) or ndt (NDT leads, TODO 210)."""
     word = word.strip().lower()
@@ -753,7 +764,7 @@ def launch_setup(context):
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
                       'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
-                      'world_peer', 'virtual_things', 'voxel_map', 'nav_group')}
+                      'world_peer', 'virtual_things', 'nav_group')}
     if flag['virtual_things'] and not flag['world_peer']:
         raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
                          'brings the virtual things in')
@@ -845,6 +856,9 @@ def launch_setup(context):
     # Each only where the world renders it, as ravensim.launch.py decides.
     radar = sensors and arg('radar').lower() == 'true'
     lidar = sensors and arg('lidar').lower() == 'true'
+    # The one voxel map feeds the local costmap wherever the lidar is drawn (the default
+    # since 15 Dec); voxel_map:=false is the scan's, the baseline in docs/trials.md.
+    flag['voxel_map'] = voxel_map_on(arg('voxel_map'), lidar)
     # Picked by the set-up (setup:=car), not by hand: only where a camera is drawn.
     if flag['perception'] and raw('perception').strip() == setups.CHOSEN and not cameras:
         print(f'[sim.launch.py] perception: off here (world:={world} draws no camera)',
@@ -1630,9 +1644,11 @@ def generate_launch_description():
                               description='true (the default since 15 Dec): the navigation '
                                           'nodes in one program (aav_nav_group, TODO 23); '
                                           'false: each its own'),
-        DeclareLaunchArgument('voxel_map', default_value='false',
-                              description='true: the one voxel map (aav_voxel_map, TODO 22, '
-                                          'a challenger) feeds the local costmap'),
+        DeclareLaunchArgument('voxel_map', default_value='',
+                              description='empty (the default since 15 Dec): the one voxel '
+                                          'map (aav_voxel_map, TODO 22) feeds the local '
+                                          'costmap wherever the lidar is drawn; true: also '
+                                          'so; false: the scan, as before'),
         DeclareLaunchArgument('lidar_group', default_value='true',
                               description='true: lidar_scan, voxels, things and '
                                           'radar_clusters in one program (aav_lidar_group); '

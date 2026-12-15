@@ -46,7 +46,8 @@ docs/history/league-results-2026-11-16.md).
                                            there, TODO 19)
     pixi run sim-check --voxel-map         (every run with the lidar takes voxel_map:=true:
                                             the local costmap on the one voxel map's cubes,
-                                            TODO 22; the stop zone as without)
+                                            TODO 22, the default since 15 Dec anyway; the
+                                            stop zone as without)
     pixi run sim-check --voxels            (every run with the lidar takes voxels:=true: we
                                             reads the lidar as cubes, aav_voxels_py, instead of
                                             the flat scan; with --lidar-obstacle, the trial's

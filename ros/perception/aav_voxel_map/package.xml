@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_voxel_map</name>
   <version>0.1.0</version>
-  <description>voxel_map in Rust (rclrs), a challenger (TODO 22, navigation.launch.py voxel_map:=true): the one voxel map, live in odom, from /sensors/lidar/points and /localization/odom/local; the costmap's 0.25 m cubes on /perception/voxel_map/cubes, the road seen on /perception/voxel_map/ground, and /perception/voxel_map/status. The maths is voxel-map-core, with no ROS. No safety lock reads it.</description>
+  <description>voxel_map in Rust (rclrs), the simulator's default, the car's challenger (TODO 22, voxel_map:=): the one voxel map, live in odom, from /sensors/lidar/points and /localization/odom/local; the costmap's 0.25 m cubes on /perception/voxel_map/cubes, the road seen on /perception/voxel_map/ground, and /perception/voxel_map/status. The maths is voxel-map-core, with no ROS. No safety lock reads it.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
