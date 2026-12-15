@@ -17,7 +17,7 @@ Design: [`docs/designs/2026-12-14_p2p-world.md`](../../../docs/designs/2026-12-1
 | `peer-core` | Rust crate, no ROS | bodies; the table (accept, refuse, move to now, hold, drop); the clock check; the map check; walkers and still bodies; virtual things | - |
 | `world_link` | node | sends the car's own body to 101; pulls the others' into `/world/virtual/bodies` | `world_peer:=true` |
 | `sim_bodies` | node | places those bodies in a virtual car's Ravensim | `world_peer:=true` (sim only) |
-| `crowd` | node | walks people and stands cones from a course file's `people:` | `pixi run crowd <file>` |
+| `crowd` | node | walks people and stands cones from a course file's `people:` | a course file (step 4) |
 | `virtual_things` | node | turns bodies into a scan, a list and markers that **only add caution** | `virtual_things:=true` |
 
 Every switch is **off by default**. With them off, the car's graph is exactly as before.

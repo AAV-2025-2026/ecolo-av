@@ -36,5 +36,8 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  # Two world links on one computer see each other; a stopped one goes.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(world_link test/test_world_link.py TIMEOUT 120)
 endif()
 ament_package()
