@@ -224,6 +224,10 @@ GROUND_CLEARANCE = 0.3  # m
 # and the plan each once a second), too late for a gentle pass (16 Nov). Not further: the
 # ground at 20 m is 0.6 m up with the car pitched 1.7 degrees.
 PLANNER_SEES = 18.0
+# s: how long the planner's copy of the lidar keeps each marking scan (14 Dec). With only
+# the newest, a car parked 17 m off came and went between the global costmap's updates (a
+# far face hit by a few beams), so IsPathValid sometimes found the old path clear for 9 s.
+PLANNER_REMEMBERS = 2.0
 OVERHEAD_MARGIN = 0.5   # m above the body's height
 
 
@@ -2233,6 +2237,9 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                                   PLANNER_SEES)
                 block['raytrace_max_range'] = max(float(block.get('raytrace_max_range', 0.0)),
                                                   PLANNER_SEES + 3.0)
+                if block.get('marking', True):
+                    block['observation_persistence'] = max(
+                        float(block.get('observation_persistence', 0.0)), PLANNER_REMEMBERS)
     if seen:
         at = planner['plugins'].index('inflation_layer')
         planner['plugins'] = planner['plugins'][:at] + seen + planner['plugins'][at:]

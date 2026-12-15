@@ -14,7 +14,7 @@
 //! |---|---|
 //! | blocked | each lane-line pose where the car's padded outline doesn't fit (the search's own check) |
 //! | stretches | the blocked poses in runs, `margin` m added each side; runs closer than `merge` m are one |
-//! | shift | for each stretch, the smallest left step (every `step` m) whose whole ramp-hold-ramp fits; then `clearance` more if that fits too. No more than the room to the left kerb |
+//! | shift | for each stretch, the smallest left step (every `step` m) whose whole ramp-hold-ramp fits; then `clearance` more if that fits too. No more than the room to the left kerb, plus `shoulder` where no kerb is marked |
 //! | ramps | a half cosine, at least `comfort` times the turning radius's curvature away (shorter only where the car is already close: never sharper than the radius) |
 //! | can't | the goal inside a stretch, or no shift up to the kerb fits (the other lane is taken too): [`NoRoom`], the caller's fallback |
 //!
@@ -38,6 +38,11 @@ pub struct PassSettings {
     pub comfort: f64,
     /// m: blocked runs closer than this are passed in one.
     pub merge: f64,
+    /// m past the room to the kerb the car may go to pass, where no kerb is marked in
+    /// the costmap (a kerb the lidar found is lethal there, and the outline check stops
+    /// the pass at it): the left wheels on the shoulder, as a person passes a car parked
+    /// on a narrow road, rather than the lattice's way 3-5 m round it (14 Dec).
+    pub shoulder: f64,
 }
 
 impl Default for PassSettings {
@@ -54,6 +59,12 @@ impl Default for PassSettings {
             clearance: 1.0,
             comfort: 2.0,
             merge: 15.0,
+            // 14 Dec, Ravensim's 4.5 m road, a car parked on its centre: the room to the
+            // kerb (1.45 m) is less than a pass needs (1.75 m, the outline off its
+            // inscribed cells), so every pass fell to the lattice, which went 3-5 m off
+            // the tarmac. With 0.75 m: a pass at 2.2 m, 1.2 m between the bodies, the
+            // outline 0.46 m past the tarmac's edge.
+            shoulder: 0.75,
         }
     }
 }

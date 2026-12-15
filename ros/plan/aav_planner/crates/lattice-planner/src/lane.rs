@@ -1051,7 +1051,7 @@ impl LaneRouter {
                 !steps::inside(grid, p.x, p.y, 0.0) || planner.fits(grid, p).unwrap_or(true)
             };
             let half = planner.half_width();
-            let room = |p: &Pose| self.room_left(p, half);
+            let room = |p: &Pose| self.room_left(p, half) + settings.shoulder;
             let passed = match &self.settings.pass_jerk {
                 Some((jerk, speed)) => {
                     let at = JerkAt {

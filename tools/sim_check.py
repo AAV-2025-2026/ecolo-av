@@ -3414,8 +3414,15 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                       if abs((x - px) * c + (y - py) * s) < body['length'] + 1.0),
                      default=math.inf)) for t, plan in plans]
     rooms = [(t, r) for t, r in rooms if math.isfinite(r)]
-    # How soon a plan went round it (clear by `clear`) once the lidar had it.
-    round_at = next((t for t, r in rooms if r >= clear and seen_time and t >= seen_time), None)
+    # How soon a plan went round it (clear by `clear`) once the lidar had it. The plan in
+    # force when this check first heard the thing may already go round (the planner's
+    # costmap had it first, 14 Dec): then 0.0 s, not the next plan's time.
+    before = [r for t, r in rooms if seen_time and t <= seen_time]
+    if before and before[-1] >= clear:
+        round_at = seen_time
+    else:
+        round_at = next((t for t, r in rooms if r >= clear and seen_time and t >= seen_time),
+                        None)
     soon = (f', the first {round_at - seen_time:.1f} s after the lidar had it'
             if round_at is not None else '')
     room = (f'the plans beside it kept {", ".join(f"{r:.2f}" for _, r in rooms)} m '
