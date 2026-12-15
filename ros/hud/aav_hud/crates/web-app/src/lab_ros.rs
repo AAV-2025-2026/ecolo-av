@@ -1,5 +1,6 @@
 //! The Places tab's ROS (`--lab DIR`, `--places REPO`): a node of its own, `web_lab`, on a
-//! thread of its own. It listens: the lidar's cubes (to record the room), the things and the
+//! thread of its own. It listens: the lidar's cubes (to record the room), the voxel map
+//! (the Monitor's level-of-detail squares), the things and the
 //! car's pose (the Monitor), the behaviour's state (the "doing" line), and for the Hall
 //! NDT's status and AMCL's pose. It publishes one thing, and only with `--places`: AMCL's
 //! start from NDT's pose when a person presses AMCL FROM NDT. The pages' other writes (the
@@ -9,6 +10,7 @@
 //! | Direction | Topic | Type |
 //! |---|---|---|
 //! | sub | `/perception/voxels/cubes` (reliable, depth 1, base_link) | sensor_msgs/PointCloud2 |
+//! | sub | `/perception/voxel_map/lod` (reliable, depth 1, base_link: x y z size level; the Monitor's voxel map) | sensor_msgs/PointCloud2 |
 //! | sub | `/world/things` (odom) | aav_interfaces/Things |
 //! | sub | `/localization/odom/local` | nav_msgs/Odometry |
 //! | sub | `/world/road_ahead` (its state and reason only) | aav_interfaces/RoadAhead |
@@ -74,8 +76,8 @@ fn yaw(q: &ros_env::geometry_msgs::msg::Quaternion) -> f64 {
     (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 }
 
-fn xyz(m: &PointCloud2) -> Vec<[f64; 3]> {
-    let view = CloudView {
+fn view_of(m: &PointCloud2) -> CloudView<'_> {
+    CloudView {
         fields: m
             .fields
             .iter()
@@ -92,8 +94,11 @@ fn xyz(m: &PointCloud2) -> Vec<[f64; 3]> {
         row_step: m.row_step,
         is_bigendian: m.is_bigendian,
         data: &m.data,
-    };
-    cloud_view::xyz(&view)
+    }
+}
+
+fn xyz(m: &PointCloud2) -> Vec<[f64; 3]> {
+    cloud_view::xyz(&view_of(m))
         .map(|points| points.filter(|p| p.iter().all(|v| v.is_finite())).collect())
         .unwrap_or_default()
 }
@@ -120,6 +125,20 @@ pub fn start(
                 s.cubes = crate::lab::cubes_from_above(&points);
             }
             let _ = clouds.try_send((m.header.frame_id.clone(), points));
+        },
+    )?;
+    let m = Arc::clone(&monitor);
+    let voxel_map = node.create_subscription(
+        "/perception/voxel_map/lod".qos(QoSProfile::topics_default().reliable().keep_last(1)),
+        move |msg: PointCloud2| {
+            let rows: Vec<[f64; 5]> =
+                cloud_view::read_columns(&view_of(&msg), &["x", "y", "z", "size", "level"])
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|r| r.try_into().ok())
+                    .collect();
+            m.lock().unwrap_or_else(PoisonError::into_inner).voxel_map =
+                crate::lab::voxel_map_from_above(&rows);
         },
     )?;
     let m = Arc::clone(&monitor);
@@ -197,7 +216,7 @@ pub fn start(
         },
     )?;
     Ok(thread::Builder::new().name("lab".into()).spawn(move || {
-        let _keep = (cubes, things, odom, road, ndt, amcl);
+        let _keep = (cubes, voxel_map, things, odom, road, ndt, amcl);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
             let (Some(rx), Some(publisher)) = (&amcl_starts, &amcl_start) else {
