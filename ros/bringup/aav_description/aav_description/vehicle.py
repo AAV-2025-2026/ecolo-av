@@ -5,7 +5,7 @@ The launch files use this so the car's measurements live in one file:
 
     from aav_description import vehicle
     v = vehicle.load()['vehicle']
-    vehicle.min_turning_radius(v)    # Nav2 SmacPlannerHybrid, MPPI Ackermann
+    vehicle.min_turning_radius(v)    # the car's tightest turn (base_link)
     vehicle.footprint(v)             # Nav2 costmaps
     vehicle.stop_zone_points(v)      # Nav2 collision_monitor: ahead, going forward
     vehicle.rear_stop_zone_points(v) # ... and behind, reversing
@@ -14,11 +14,10 @@ The launch files use this so the car's measurements live in one file:
     vehicle.nav2_rewrites(v, reversing, planner)  # Nav2's file: forward only, or reversing too
     vehicle.check_planner(name, real)  # planner:=, only the car-shaped ones on the car
     vehicle.check_ndt_ekf(value, ndt_map, present, where)  # ndt_ekf:=auto: on with a map
-    vehicle.nav2_tuned(nav2, v, reversing, max_speed, radar, lidar, ghost,  # what
-                       controller)                              # RewrittenYaml can't write
+    vehicle.nav2_tuned(nav2, v, reversing, max_speed, radar, lidar, ghost)  # what
+                                                                # RewrittenYaml can't write
     vehicle.ego_params(vehicle.load())          # ego: the whole file (the actuators too)
-    vehicle.track_params(nav2, cfg, ego, max_speed)  # what the MPCs share (tracker:=)
-    vehicle.mppi_params(nav2, cfg, ego, max_speed, reversing, lane)  # aav_mppi's
+    vehicle.track_params(nav2, cfg, ego, max_speed)  # the follower's speed and checks
     vehicle.mpc_params(nav2, cfg, ego, max_speed)  # aav_mpc's (tracker:=mpc)
     vehicle.check_speed_loop(name, tracker)  # speed_loop:=, the profile every car model assumes
     vehicle.check_speed_loop_model(name, car_loop, tracker)  # speed_loop_model:=, '' = car's
@@ -526,31 +525,19 @@ def car_costmap_chunks(given, map_yaml):
     return given
 
 
-# The follower's tuning block in nav2.yaml (controller_server's FollowPath): mppi, Nav2's
-# MPPI block, which mppi and the trackers read. Nav2's controller_server, and with it
-# Regulated Pure Pursuit (rpp), went with Nav2 on 17 Nov (TODO 184): its scores are in
-# docs/history/league-results-2026-11-16.md and docs/history/nav2-as-it-was.md.
-CONTROLLERS = ('mppi',)
-DEFAULT_CONTROLLER = 'mppi'
-# nav2_tuned's layouts of FollowPath: mppi, the MPPI block copied there (what the launch
-# always picks); rpp, the file's own FollowPath kept (Regulated Pure Pursuit's numbers; and
-# a part of nav2.yaml with no MPPI block, as tests give).
-TUNED_CONTROLLERS = ('rpp', 'mppi')
-
-
-# The path followers (tracker:=, docs/trials.md): each serves follow_path. mpc, the
-# default since 13 Dec (docs/league-results-2026-12-13.md), is aav_mpc's node (Rust): the
-# one MPC (3 Dec, docs/designs/2026-12-03_one-mpc.md). mppi, the default from Nav2's going
-# (17 Nov) to 13 Dec and now a challenger, is aav_mppi's node (Rust): Nav2's MPPI ported,
-# on a car model with the actuators' lag (docs/mppi.md). 'none'
-# (Nav2's controller_server) went with Nav2; pure_pursuit, stanley and lqr on 26 Nov (Ben:
+# The path follower (tracker:=): it serves follow_path. mpc, the only one since 15 Dec
+# (Ben: "commit to the path"), is aav_mpc's node (Rust): the one MPC with its barriers
+# (3 Dec, docs/designs/2026-12-03_one-mpc.md). The switch stays so a new one can join it.
+# MPPI (aav_mppi, Nav2's MPPI ported, the champion from 17 Nov to 13 Dec) went on 15 Dec
+# (git tag save/mppi-2026-12-15; its scores in docs/league-results-2026-12-13.md).
+# Nav2's controller_server went with Nav2 (17 Nov), Regulated Pure Pursuit with it;
+# pure_pursuit, stanley and lqr on 26 Nov (Ben:
 # "aren't used really at all"; git tag save/trackers-stanley-lqr-pp-2026-11-26); the
 # Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants);
 # the data-driven MPC (aav_mpc_data) on 13 Dec (Ben; git tag save/mpc-data).
-TRACKERS = ('mppi', 'mpc')
+TRACKERS = ('mpc',)
 DEFAULT_TRACKER = 'mpc'
-# The trackers that drive forwards only: refused with reversing:=true. None since 20 Nov:
-# mppi reverses as Nav2's MPPI does (Ben, 14 Nov: "The car can reverse"); mpc
+# The trackers that drive forwards only: refused with reversing:=true. None: mpc reverses
 # since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc's gears.rs).
 FORWARD_ONLY_TRACKERS = ()
 
@@ -568,7 +555,7 @@ def check_tracker(tracker, reversing=False):
 
 # Whose costmaps (costmap:=, docs/own-costmap.md): own (aav_costmap), the only one since
 # Nav2's went (17 Nov, TODO 184); the switch stays so a challenger can join it. Its raw
-# local costmap, for aav_mppi; its local costmap, for the screens' look ahead.
+# local costmap; its local costmap, for the screens' look ahead.
 COSTMAPS = ('own',)
 DEFAULT_COSTMAP = 'own'
 COSTMAP_RAW_TOPICS = {'own': '/drivers/nav/costmap/local_raw'}
@@ -1089,7 +1076,7 @@ def check_behaviour_impl(impl):
 # speed_loop:=): spine-core's SpeedLoopProfile, car_model.SPEED_LOOP_PROFILES. Every node
 # with a model of the car predicts with the one the simulated car runs (TODO 163): ego's
 # trace (trace_speed_loop), the behaviour planner's stopping law,
-# aav_mpc (mpc.speed_loop), mppi (speed_loop). The car's spine runs default.
+# aav_mpc (mpc.speed_loop). The car's spine runs default.
 DEFAULT_SPEED_LOOP = 'default'
 # Trackers whose model has only the PI's law: they can't predict the LQI.
 PI_ONLY_TRACKERS = ('mpc',)
@@ -1357,7 +1344,7 @@ def track_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_L
     """
     Return the MPCs' shared parameters: the same speed and "done" as Nav2's controllers.
 
-    nav2: nav2.yaml as loaded (not tuned: nav2_tuned puts MPPI's block under FollowPath);
+    nav2: nav2.yaml as loaded;
     cfg: vehicle.yaml (load()); ego: ego.yaml's ros__parameters, for its steering rate.
     The cruise speed is RPP's desired_linear_vel, or `max_speed` (sim_speed:=); the goal
     and progress checks are controller_server's; speeding up and slowing down are the
@@ -1396,12 +1383,12 @@ def track_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_L
     }
 
 
-# vehicle.yaml's actuator keys aav_mppi's lag model takes (as actuators.<key>). The dead
+# vehicle.yaml's actuator keys the MPC's lag model takes (as actuators.<key>). The dead
 # times are optional there: 0 when unset.
-MPPI_ACTUATORS = ('max_accel', 'throttle_deadband', 'throttle_lag', 'max_brake',
-                  'brake_lag', 'drag', 'steer_rate', 'steer_lag', 'steer_offset',
-                  'steer_deadband', 'throttle_dead_time', 'brake_dead_time',
-                  'steer_dead_time')
+ACTUATOR_KEYS = ('max_accel', 'throttle_deadband', 'throttle_lag', 'max_brake',
+                 'brake_lag', 'drag', 'steer_rate', 'steer_lag', 'steer_offset',
+                 'steer_deadband', 'throttle_dead_time', 'brake_dead_time',
+                 'steer_dead_time')
 
 
 def mpc_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_LOOP,
@@ -1409,39 +1396,19 @@ def mpc_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_LOO
     """
     Return aav_mpc's parameters: track_params, and the car's actuators.
 
-    vehicle.yaml's actuators as actuators.<key> (MPPI_ACTUATORS, the same numbers
-    mppi's lag model takes; the dead times 0 when unset). `reversing`: it may
+    vehicle.yaml's actuators as actuators.<key> (ACTUATOR_KEYS; the dead times 0 when
+    unset). `reversing`: it may
     back up, at vehicle.yaml's max_reverse_speed (0: forward only; TODO 213).
     """
     params = dict(track_params(nav2, cfg, ego, max_speed, speed_loop, reversing=reversing))
     act = cfg['actuators']
-    params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in MPPI_ACTUATORS})
+    params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in ACTUATOR_KEYS})
     return params
 
 
-# nav2.yaml's MPPI settings it takes under the same name, and their types.
-MPPI_SAME = {'time_steps': int, 'model_dt': float, 'batch_size': int,
-             'iteration_count': int, 'temperature': float, 'gamma': float,
-             'steer_gamma': float, 'vx_std': float, 'transform_tolerance': float,
-             'retry_attempt_limit': int}
-# The road ahead (aav_interfaces/RoadAhead, the behaviour planner's), which mppi reads
-# for its LaneCritic when the lane map gives it edges.
+# The road ahead (aav_interfaces/RoadAhead, the behaviour planner's), which the MPC
+# reads for the behaviour's holds.
 ROAD_AHEAD_TOPIC = '/world/road_ahead'
-# LaneCritic's settings (ours; aav_mppi critics.rs, docs/mppi.md): per m² past a
-# lane line, per pose past a kerb (plus per m), every 2nd pose checked.
-LANE_CRITIC = {'soft_weight': 100.0, 'hard_weight': 1000.0, 'cost_power': 1,
-               'trajectory_point_step': 2}
-# ego.yaml's limits it models in front of the car (as ego.<key>).
-MPPI_EGO = ('max_acceleration', 'max_deceleration', 'max_steering_rate',
-            'min_speed_for_steering')
-
-
-def critic_value(key, value):
-    """Return a critic setting as its node declares it: cost_power whole, other numbers float."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return value
-    return int(value) if key in ('cost_power', 'offset_from_furthest',
-                                 'trajectory_point_step', 'mode') else float(value)
 
 
 def costmap_timeout(server, costmap):
@@ -1454,86 +1421,6 @@ def costmap_timeout(server, costmap):
     """
     wait = float(server.get('costmap_update_timeout', 0.3))
     return round(wait + 1.0 / float(costmap.get('publish_frequency', 1.0)), 3)
-
-
-def mppi_params(nav2, cfg, ego=None, max_speed=None, reversing=False, lane=False,
-                speed_loop=DEFAULT_SPEED_LOOP):
-    """
-    Return aav_mppi's parameters: Nav2's MPPI block, its checks, and the car's lag.
-
-    nav2: nav2.yaml as loaded; cfg: vehicle.yaml (load()); ego: ego.yaml's
-    ros__parameters. MPPI's settings and critics are nav2.yaml's own (the MPPI block, as
-    controller:=mppi runs it), the goal and progress checks controller_server's, the
-    outline and inflation the local costmap's, the actuators vehicle.yaml's, the ramps
-    ego's. `max_speed` (sim_speed:=) sets vx_max and stretches prune_distance as
-    nav2_tuned does for Nav2's MPPI. `reversing` sets it up as nav2_tuned sets Nav2's
-    MPPI: vx_min -max_reverse_speed (else 0), the path followed stretch by stretch at its
-    cusps (enforce_path_inversion, nav2.yaml's tolerances), PathAngleCritic in mode 2,
-    and no PreferForwardCritic.
-    `lane` (behaviour:=true with a lane map: the road ahead has edges) reads
-    `ROAD_AHEAD_TOPIC` and adds our LaneCritic (`LANE_CRITIC`) to the critics; without it
-    the topic is empty and the critics are Nav2's, as before.
-    `speed_loop`: the spine's profile its model predicts (check_speed_loop).
-    """
-    server = nav2['controller_server']['ros__parameters']
-    mppi = server['MPPI']
-    goal = server[server['goal_checker_plugins'][0]]
-    progress = server[server['progress_checker_plugins'][0]]
-    local = nav2['local_costmap']['local_costmap']['ros__parameters']
-    v, act = cfg['vehicle'], cfg['actuators']
-    speed = float(max_speed) if max_speed else float(mppi['vx_max'])
-    ahead = float(mppi['time_steps']) * float(mppi['model_dt']) * speed
-    out = {name: kind(mppi[name]) for name, kind in MPPI_SAME.items() if name in mppi}
-    critics = list(mppi['critics'])
-    if reversing:
-        # As nav2_tuned's: the planner decides when to reverse (reverse_penalty).
-        critics = [c for c in critics if c != 'PreferForwardCritic']
-    if lane:
-        critics.append('LaneCritic')
-    out.update({
-        'rate_hz': float(server['controller_frequency']),
-        'odom_topic': server['odom_topic'],
-        'vx_max': speed,
-        'vx_min': reverse_limit(v, reversing),
-        'enforce_path_inversion': bool(reversing),
-        'inversion_xy_tolerance': float(mppi.get('inversion_xy_tolerance', 0.2)),
-        'inversion_yaw_tolerance': float(mppi.get('inversion_yaw_tolerance', 0.4)),
-        'prune_distance': max(float(mppi.get('prune_distance', 1.5)), ahead * 1.2),
-        'critics': critics,
-        'road_ahead_topic': ROAD_AHEAD_TOPIC if lane else '',
-        'xy_goal_tolerance': float(goal['xy_goal_tolerance']),
-        'yaw_goal_tolerance': float(goal['yaw_goal_tolerance']),
-        'progress_radius': float(progress['required_movement_radius']),
-        'progress_angle': float(progress.get('required_movement_angle', math.inf)),
-        'progress_time': float(progress['movement_time_allowance']),
-        'wheelbase': float(v['wheelbase']),
-        'max_steering_angle': float(v['max_steering_angle']),
-        'footprint': [float(c) for xy in footprint_points(v) for c in xy],
-        'footprint_padding': float(local.get('footprint_padding', 0.0)),
-        'inflation_radius': float(local['inflation_layer']['inflation_radius']),
-        'cost_scaling_factor': float(local['inflation_layer']['cost_scaling_factor']),
-        'track_unknown_space': bool(local.get('track_unknown_space', False)),
-        # s: a costmap older than this stops the car and fails the path. Nav2's
-        # controller waits costmap_update_timeout for a current one; ours sees the
-        # costmap only when it is published, so one publish period more.
-        'costmap_timeout': costmap_timeout(server, local),
-        'speed_loop': check_speed_loop(speed_loop),
-    })
-    for key in MPPI_ACTUATORS:
-        out[f'actuators.{key}'] = float(act.get(key, 0.0))
-    for key in MPPI_EGO:
-        if ego and key in ego:
-            out[f'ego.{key}'] = float(ego[key])
-    # Each critic's own settings, under its name, as Nav2 reads them.
-    for critic in critics:
-        for key, value in (mppi.get(critic) or {}).items():
-            out[f'{critic}.{key}'] = critic_value(key, value)
-    if lane:
-        out.update({f'LaneCritic.{k}': v for k, v in LANE_CRITIC.items()})
-    if reversing and 'PathAngleCritic' in critics:
-        # Mode 2, as nav2_tuned's: follow the path the way it faces, backwards too.
-        out['PathAngleCritic.mode'] = 2
-    return out
 
 
 # Nav2's own defaults for what nav2.yaml leaves out (costmap_2d's ObstacleLayer and
@@ -1680,13 +1567,13 @@ def costmap_params(tuned, v, radar=False, camera=False):
     return out
 
 
-def behaviour_params(nav2, cfg, ego=None, max_speed=None, controller=DEFAULT_CONTROLLER,
+def behaviour_params(nav2, cfg, ego=None, max_speed=None,
                      speed_loop=DEFAULT_SPEED_LOOP):
     """
     Return aav_behaviour's parameters: the cap's top, the lane ahead, ego's limits.
 
-    base_speed is the controller's own top speed (MPPI's vx_max, RPP's desired_linear_vel,
-    or `max_speed`, sim_speed:=): a higher cap would raise MPPI's envelope. front and
+    base_speed is the follower's own top speed (FollowPath's desired_linear_vel, the
+    MPC's cruise speed, or `max_speed`, sim_speed:=). front and
     half_width are the body's front bumper and half its width plus the stop zone's margin;
     stop_gap is the stop zone's reach (STOP_ZONE_AHEAD): the obstacle's final stop.
     speed_loop: the spine's profile the stopping law's lag comes from (check_speed_loop).
@@ -1697,8 +1584,6 @@ def behaviour_params(nav2, cfg, ego=None, max_speed=None, controller=DEFAULT_CON
     server = nav2['controller_server']['ros__parameters']
     if max_speed:
         base = float(max_speed)
-    elif controller == 'mppi':
-        base = float(server['MPPI']['vx_max'])
     else:
         base = float(server['FollowPath']['desired_linear_vel'])
     v = cfg['vehicle']
@@ -1853,13 +1738,10 @@ def with_global_window(cfg, metres):
 PLAN_SMOOTHINGS = {'nav2': None, 'strong': {'w_data': 0.02, 'w_smooth': 0.3}}
 
 
-MPPI_SAMPLINGS = ('correlated', 'smooth')
-
-
 # The followers that send a car command beside each twist (car_topic): the steering angle
 # itself, so the smoother and ego need no atan, and turn the wheels at a standstill (1 Dec,
 # docs/designs/2026-11-30_trajectories.md, option C).
-CAR_COMMAND_TRACKERS = ('mppi', 'mpc')
+CAR_COMMAND_TRACKERS = ('mpc',)
 # The drivers whose car command ego listens for (car_cmd_drivers, /drivers/<d>/car_cmd):
 # navigation, and people too (Ben, 1 Dec: "ackermann all the way down"): the joystick
 # (joy_teleop:=ackermann) and the RC (rc_driver's car_command). A driver that sends none
@@ -1912,7 +1794,7 @@ DEFAULT_TRAJECTORY = 'true'
 REFERENCES = ('path', 'trajectory')
 DEFAULT_REFERENCE = 'trajectory'
 # The followers that read /world/trajectory (trajectory_topic).
-REFERENCE_TRACKERS = ('mppi', 'mpc')
+REFERENCE_TRACKERS = ('mpc',)
 TRAJECTORY_TOPIC = '/world/trajectory'
 
 
@@ -1954,72 +1836,6 @@ def mpc_corridor_params(cfg, lane_map):
     """
     return {'corridor.lane_map': str(lane_map),
             'corridor.half_width': float(cfg['vehicle']['body']['width']) / 2.0}
-
-
-# safety_filter:= (13 Dec): aav_safety_filter beside navigation, in shadow only. It reads
-# the drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
-# and /safety/filter/status; nothing reads those to drive. Live (K1) is not a choice here.
-SAFETY_FILTER_MODES = ('off', 'shadow', 'live')
-
-
-def check_safety_filter(value):
-    """Return safety_filter:= checked: off (the default, also empty), shadow or live."""
-    text = str(value).strip().lower() or 'off'
-    if text not in SAFETY_FILTER_MODES:
-        raise ValueError(f'safety_filter:={value}: off, shadow or live (the simulator only)')
-    return text
-
-
-def safety_filter_params(cfg, max_speed=None):
-    """
-    Return the safety filter's car numbers from vehicle.yaml (never copied).
-
-    The wheelbase, full lock, half the body's width and the reverse speed; max_speed (m/s)
-    the top speed the drivers run at, else the node's own (1.0, the car's).
-    """
-    v = cfg['vehicle']
-    params = {'wheelbase': float(v['wheelbase']),
-              'max_steer': float(v['max_steering_angle']),
-              'half_width': float(v['body']['width']) / 2.0,
-              'max_reverse': float(v['max_reverse_speed'])}
-    if max_speed:
-        params['max_speed'] = float(max_speed)
-    return params
-
-
-def check_mppi_sampling(value):
-    """Return mppi_sampling:= checked: correlated or smooth (TODO 212)."""
-    value = str(value).strip() or MPPI_SAMPLINGS[0]
-    if value not in MPPI_SAMPLINGS:
-        raise ValueError(f'mppi_sampling:={value}: one of {", ".join(MPPI_SAMPLINGS)}')
-    return value
-
-
-def check_steer_gamma(gamma):
-    """Return mppi_steer_gamma:= as a float (0 or more), or raise ValueError saying why."""
-    try:
-        value = float(gamma)
-    except (TypeError, ValueError):
-        raise ValueError(f'mppi_steer_gamma:={gamma}: a number, such as 0.05') from None
-    if not (math.isfinite(value) and value >= 0.0):
-        raise ValueError(f'mppi_steer_gamma:={gamma}: 0 or more')
-    return value
-
-
-def check_mppi_batch(batch):
-    """
-    Return mppi_batch:= as a whole number (1 or more), or raise ValueError saying why.
-
-    mppi's samples a tick (its `batch_size`; nav2.yaml's 2000 when not given): 1000,
-    a challenger (TODO 152), half the work a tick on the Orin.
-    """
-    try:
-        value = int(str(batch).strip())
-    except (TypeError, ValueError):
-        raise ValueError(f'mppi_batch:={batch}: a whole number, such as 1000') from None
-    if value < 1:
-        raise ValueError(f'mppi_batch:={batch}: 1 or more')
-    return value
 
 
 def check_plan_smoothing(smoothing):
@@ -2098,14 +1914,13 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
 
     RewrittenYaml takes a leaf key (every key of that name) or a whole dotted path. With
     `reversing`, Nav2 may drive backwards, at up to max_reverse_speed: the planner plans
-    Reeds-Shepp paths (forward and back), the controller follows them backwards, and MPPI
-    may go negative. Without it, the planner plans forward only (Dubins paths). The velocity
-    smoother's limit is a list, which RewrittenYaml can't write: see nav2_tuned.
+    Reeds-Shepp paths (forward and back), and the follower follows them backwards. Without
+    it, the planner plans forward only (Dubins paths). The velocity smoother's limit is a
+    list, which RewrittenYaml can't write: see nav2_tuned.
     A whole path that isn't in the file is added (RewrittenYaml's add_params), so the
     Hybrid planner's search model is written only with planner hybrid; the other planners'
     settings are nav2_tuned's.
     """
-    r = min_turning_radius(v)
     low, high = obstacle_heights(v)
     hybrid = ({'planner_server.ros__parameters.GridBased.motion_model_for_search':
                'REEDS_SHEPP' if reversing else 'DUBIN'} if planner == 'hybrid' else {})
@@ -2117,18 +1932,16 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
         'voxels.ros__parameters.min_height': f'{low:.3f}',
         'voxels.ros__parameters.max_height': f'{high:.3f}',
         'minimum_turning_radius': f'{plan_turning_radius(v):.3f}',  # SmacPlannerHybrid
-        'min_turning_r': f'{r:.3f}',            # MPPI AckermannConstraints: the car's own
         'collision_monitor.ros__parameters.StopZone.forward.points':
             polygon(stop_zone_points(v)),
         'collision_monitor.ros__parameters.StopZone.backward.points':
             polygon(rear_stop_zone_points(v)),
         'controller_server.ros__parameters.FollowPath.allow_reversing': str(reversing).lower(),
-        'controller_server.ros__parameters.MPPI.vx_min': f'{reverse_limit(v, reversing):.3f}',
     }
 
 
 def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False,
-               ghost=False, controller=DEFAULT_CONTROLLER, plan_around=True, camera=False,
+               ghost=False, plan_around=True, camera=False,
                planner='own', lattice_file=None, voxels=False, kerbs=False,
                voxel_map=False,
                virtual_things=False):
@@ -2138,14 +1951,9 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     RewrittenYaml writes only strings and numbers: a list comes out as a string, and an
     index into a list (`min_velocity.0`) raises a TypeError. So the launch file writes
     these into a copy of the file instead:
-    - the controller (CONTROLLERS, DEFAULT_CONTROLLER): rpp keeps FollowPath, Regulated
-      Pure Pursuit; mppi
-      puts a copy of the MPPI block under FollowPath, the name the behaviour trees ask
-      for, with the reverse speed (vx_min) and, with `reversing`, enforce_path_inversion
-      (it changes direction where the planner's path does);
     - the velocity smoother's lowest speed, the last stop for a negative speed inside Nav2:
       0, or -max_reverse_speed with `reversing`;
-    - with `max_speed` (m/s, sim.launch.py sim_speed:=), the controller's speed and the
+    - with `max_speed` (m/s, sim.launch.py sim_speed:=), the follower's speed and the
       smoother's top speed;
     - the sensors collision_monitor reads: the radar, the lidar, and with `camera` the
       camera obstacles (each camera's detections on the road: behind too, with the rear one);
@@ -2177,8 +1985,6 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       finder's kerbs, those of the last 10 s kept by the node (the roof lidar loses a kerb
       about 4 m before the bumper, before it reaches the stop zone).
     """
-    if controller not in TUNED_CONTROLLERS:
-        raise ValueError(f'controller:={controller}: pick one of {", ".join(TUNED_CONTROLLERS)}')
     planner = server_planner(check_planner(planner))
     out = copy.deepcopy(nav2)
     # (A part of nav2.yaml with no planner_server, as some tests give, keeps none.)
@@ -2193,19 +1999,6 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
             chosen['allow_reverse_expansion'] = bool(reversing)
         plans['GridBased'] = chosen
     servers = out['controller_server']['ros__parameters']
-    if controller == 'mppi':
-        # A copy, so the MPPI block stays where nav2_rewrites' MPPI.vx_min expects it.
-        mppi = copy.deepcopy(servers['MPPI'])
-        mppi['vx_min'] = reverse_limit(v, reversing)
-        mppi['enforce_path_inversion'] = bool(reversing)
-        if reversing:
-            # Follow the path in the direction the planner asks for, backwards too (mode 2:
-            # Smac's paths carry it). Forward only, mode 0: turn towards the path.
-            mppi.setdefault('PathAngleCritic', {})['mode'] = 2
-            # The planner already decides when to reverse (reverse_penalty); a critic
-            # against all reversing kept MPPI from backing up at all (22 Oct).
-            mppi['critics'] = [c for c in mppi['critics'] if c != 'PreferForwardCritic']
-        servers['FollowPath'] = mppi
     monitor = out['collision_monitor']['ros__parameters']
     cubes = voxels and lidar
     lidar_source = 'voxels' if cubes else 'lidar'
@@ -2266,11 +2059,6 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                 [float(x) for x in smoother['min_velocity'][1:]])
     if max_speed is not None:
         follow = servers['FollowPath']
-        follow['vx_max' if controller == 'mppi' else 'desired_linear_vel'] = float(max_speed)
-        if controller == 'mppi':
-            # Its futures must fit on the path it keeps: with 3 m of path and 2.8 s ahead, MPPI
-            # stayed near 1 m/s whatever vx_max said (found on the campus, 5 Nov).
-            ahead = float(follow['time_steps']) * float(follow['model_dt']) * float(max_speed)
-            follow['prune_distance'] = max(float(follow['prune_distance']), ahead * 1.2)
+        follow['desired_linear_vel'] = float(max_speed)
         smoother['max_velocity'][0] = float(max_speed)
     return out

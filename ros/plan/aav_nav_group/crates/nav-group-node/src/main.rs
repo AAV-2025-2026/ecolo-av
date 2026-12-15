@@ -33,7 +33,6 @@ fn run(part: Part, executor: &mut Executor) -> Result<()> {
         Part::Navigator => navigator_node::run(executor),
         Part::Smoother => smoother_node::run(executor),
         Part::Mpc => mpc_node::run(executor),
-        Part::Mppi => mppi_node::run(executor),
     }
 }
 

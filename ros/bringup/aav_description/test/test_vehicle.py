@@ -176,19 +176,18 @@ def test_the_stop_zone_turns_round_with_the_command():
 def test_nav2_rewrites_keys():
     v = vehicle.load(CONFIG)['vehicle']
     r = vehicle.nav2_rewrites(v)
-    assert set(r) == {'footprint', 'minimum_turning_radius', 'min_turning_r',
+    assert set(r) == {'footprint', 'minimum_turning_radius',
                       'collision_monitor.ros__parameters.StopZone.forward.points',
                       'collision_monitor.ros__parameters.StopZone.backward.points',
                       'planner_server.ros__parameters.GridBased.motion_model_for_search',
                       'controller_server.ros__parameters.FollowPath.allow_reversing',
-                      'controller_server.ros__parameters.MPPI.vx_min',
                       'lidar_scan.ros__parameters.min_height',
                       'lidar_scan.ros__parameters.max_height',
                       'voxels.ros__parameters.min_height',
                       'voxels.ros__parameters.max_height'}
-    # The planner leaves the controller some steering; MPPI knows the car's real lock.
+    # The planner leaves the follower some steering.
     assert float(r['minimum_turning_radius']) == pytest.approx(
-        float(r['min_turning_r']) * vehicle.PLAN_TURN_MARGIN, abs=2e-3)
+        vehicle.min_turning_radius(v) * vehicle.PLAN_TURN_MARGIN, abs=2e-3)
     # RewrittenYaml can't index into a list: none of these may try.
     assert not any(key.split('.')[-1].isdigit() for key in r)
 
@@ -200,9 +199,8 @@ def test_nav2_forward_only_or_reversing():
     back = vehicle.nav2_rewrites(v, reversing=True)
     model = 'planner_server.ros__parameters.GridBased.motion_model_for_search'
     allow = 'controller_server.ros__parameters.FollowPath.allow_reversing'
-    vx_min = 'controller_server.ros__parameters.MPPI.vx_min'
-    assert (forward[model], forward[allow], forward[vx_min]) == ('DUBIN', 'false', '0.000')
-    assert (back[model], back[allow], back[vx_min]) == ('REEDS_SHEPP', 'true', '-0.400')
+    assert (forward[model], forward[allow]) == ('DUBIN', 'false')
+    assert (back[model], back[allow]) == ('REEDS_SHEPP', 'true')
 
 
 NAV2_SMALL = {
@@ -220,8 +218,8 @@ NAV2_SMALL = {
 
 
 def small(v, **args):
-    """nav2_tuned on NAV2_SMALL: it has no MPPI block, so Regulated Pure Pursuit."""
-    return vehicle.nav2_tuned(NAV2_SMALL, v, controller='rpp', **args)
+    """nav2_tuned on NAV2_SMALL: a few blocks of nav2.yaml."""
+    return vehicle.nav2_tuned(NAV2_SMALL, v, **args)
 
 
 def test_the_lidar_feeds_the_costmap_and_the_stop_zone_only_when_it_runs():
@@ -287,35 +285,6 @@ def test_max_speed_raises_the_controller_and_the_smoother_together():
     smoother = fast['velocity_smoother']['ros__parameters']
     assert smoother['max_velocity'] == [3.0, 0.0, 1.0]
     assert smoother['min_velocity'] == [-0.4, 0.0, -1.0]   # reversing stays as slow
-
-
-def test_mppi_follows_the_path_under_the_name_the_trees_ask_for():
-    # The behaviour trees ask for FollowPath: mppi puts a copy of the MPPI block there.
-    v = {'max_reverse_speed': 0.4}
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    servers = 'controller_server'
-    assert vehicle.DEFAULT_CONTROLLER == 'mppi'
-    rpp = vehicle.nav2_tuned(nav2, v, controller='rpp')[servers]['ros__parameters']
-    assert rpp['FollowPath'] == nav2[servers]['ros__parameters']['FollowPath']
-    assert 'RegulatedPurePursuit' in rpp['FollowPath']['plugin']
-    mppi = vehicle.nav2_tuned(nav2, v, reversing=True, max_speed=3, controller='mppi')
-    follow = mppi[servers]['ros__parameters']['FollowPath']
-    assert follow['plugin'] == 'nav2_mppi_controller::MPPIController'
-    assert follow['motion_model'] == 'Ackermann'
-    assert (follow['vx_min'], follow['vx_max']) == (-0.4, 3.0)
-    assert follow['enforce_path_inversion'] is True     # it reverses where the path does
-    assert follow['PathAngleCritic']['mode'] == 2       # ...in the path's own direction
-    assert 'PreferForwardCritic' not in follow['critics']   # the planner chose to reverse
-    assert 'desired_linear_vel' not in follow
-    forward = vehicle.nav2_tuned(nav2, v, controller='mppi')[servers]['ros__parameters']
-    assert (forward['FollowPath']['vx_min'], forward['FollowPath']['vx_max']) == (0.0, 1.0)
-    assert forward['FollowPath']['enforce_path_inversion'] is False
-    assert 'mode' not in forward['FollowPath'].get('PathAngleCritic', {})
-    assert 'PreferForwardCritic' in forward['FollowPath']['critics']
-    # The MPPI block itself stays as the file has it, where nav2_rewrites expects it.
-    assert mppi[servers]['ros__parameters']['MPPI'] == nav2[servers]['ros__parameters']['MPPI']
-    with pytest.raises(ValueError, match='pick one of rpp, mppi'):  # TUNED_CONTROLLERS
-        vehicle.nav2_tuned(nav2, v, controller='dwb')
 
 
 def test_the_planner_sees_the_sensors_but_not_the_ghost():
@@ -428,7 +397,6 @@ def test_nav2_yaml_is_forward_only_until_the_launch_file_says():
     nav2 = yaml.safe_load(NAV2_YAML.read_text())
     follow = nav2['controller_server']['ros__parameters']['FollowPath']
     assert follow['allow_reversing'] is False
-    assert nav2['controller_server']['ros__parameters']['MPPI']['vx_min'] == 0.0
     assert nav2['velocity_smoother']['ros__parameters']['min_velocity'][0] == 0.0
     grid = nav2['planner_server']['ros__parameters']['GridBased']
     assert grid['motion_model_for_search'] == 'DUBIN'
@@ -601,23 +569,16 @@ def test_the_wheels_sit_on_one_track_and_the_free_radius():
 EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
-def test_trackers_sit_beside_the_controllers_and_the_mpc_is_the_default():
+def test_the_mpc_is_the_only_follower():
     # Nav2's controller_server (tracker:=none) went on 17 Nov; the MPC is the default
-    # since 13 Dec (docs/league-results-2026-12-13.md), mppi a challenger.
-    assert vehicle.DEFAULT_TRACKER == 'mpc' and 'none' not in vehicle.TRACKERS
-    # Only mppi is in both (13 Dec): the tracker mppi reads the MPPI block controller:=mppi
-    # tunes; nav2_tuned would take any other tracker's name for a block layout.
-    assert set(vehicle.TRACKERS) & set(vehicle.TUNED_CONTROLLERS) == {'mppi'}
+    # since 13 Dec (docs/league-results-2026-12-13.md), the only one since 15 Dec.
+    assert vehicle.TRACKERS == ('mpc',) and vehicle.DEFAULT_TRACKER == 'mpc'
     assert vehicle.check_tracker(' MPC ') == 'mpc'
-    # The Python MPCs went on 3 Dec (the one MPC); the _lag names on 13 Dec.
-    for gone in ('mpc_full', 'mpc_lag', 'mpc_lag_rs', 'mppi_lag', 'mppi_lag_1k'):
+    # The Python MPCs went on 3 Dec (the one MPC); the _lag names on 13 Dec; mppi 15 Dec.
+    for gone in ('mpc_full', 'mpc_lag', 'mpc_lag_rs', 'mppi_lag', 'mppi', 'none'):
         with pytest.raises(ValueError, match='pick one of'):
             vehicle.check_tracker(gone)
-    assert vehicle.check_tracker('mppi', reversing=True) == 'mppi'
-    with pytest.raises(ValueError, match='pick one of'):
-        vehicle.check_tracker('none')
-    # mppi reverses (Ben, 14 Nov); mpc since 20 Nov (TODO 213).
-    assert vehicle.check_tracker('mppi', reversing=True) == 'mppi'
+    # It reverses since 20 Nov (TODO 213).
     assert vehicle.check_tracker('mpc', reversing=True) == 'mpc'
     # Every follower reverses since the data-driven MPC went (13 Dec, save/mpc-data).
     assert vehicle.FORWARD_ONLY_TRACKERS == ()
@@ -692,7 +653,7 @@ def test_every_model_of_the_car_gets_the_speed_loop_asked_for():
     ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
     makers = {
         'mpc.speed_loop': (vehicle.track_params, vehicle.mpc_params),
-        'speed_loop': (vehicle.mppi_params, vehicle.behaviour_params),
+        'speed_loop': (vehicle.behaviour_params,),
     }
     for key, fns in makers.items():
         for fn in fns:
@@ -708,9 +669,7 @@ def test_behaviour_params_from_nav2_the_body_and_ego():
     ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
     server = nav2['controller_server']['ros__parameters']
     p = vehicle.behaviour_params(nav2, cfg, ego)
-    assert p['base_speed'] == server['MPPI']['vx_max']
-    assert vehicle.behaviour_params(nav2, cfg, ego, controller='rpp')['base_speed'] == \
-        server['FollowPath']['desired_linear_vel']
+    assert p['base_speed'] == server['FollowPath']['desired_linear_vel']
     assert vehicle.behaviour_params(nav2, cfg, ego, max_speed=3.0)['base_speed'] == 3.0
     # The stop zone's own front edge, width and reach.
     zone = vehicle.stop_zone_points(cfg['vehicle'])
@@ -725,63 +684,6 @@ def test_behaviour_params_from_nav2_the_body_and_ego():
     assert p['max_reverse_speed'] == cfg['vehicle']['max_reverse_speed']
     body = vehicle.ego_params(cfg)
     assert all(p[k] == body[k] for k in ('track', 'cg_height', 'tyre_grip'))
-
-
-def test_mppi_params_are_nav2s_mppi_and_the_cars_lag():
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    cfg = vehicle.load(CONFIG)
-    ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
-    p = vehicle.mppi_params(nav2, cfg, ego)
-    server = nav2['controller_server']['ros__parameters']
-    mppi = server['MPPI']
-    assert 'mppi' in vehicle.TRACKERS
-    assert p['critics'] == mppi['critics']
-    for name in ('time_steps', 'batch_size', 'temperature', 'gamma', 'vx_std'):
-        assert p[name] == mppi[name], name
-    assert isinstance(p['time_steps'], int) and isinstance(p['model_dt'], float)
-    assert p['model_dt'] == pytest.approx(1.0 / p['rate_hz'])
-    assert p['vx_max'] == mppi['vx_max'] and p['vx_min'] == 0.0
-    assert p['GoalAngleCritic.threshold_to_consider'] == 2.5
-    assert p['PathAlignCritic.use_path_orientations'] is True
-    assert p['xy_goal_tolerance'] == server['general_goal_checker']['xy_goal_tolerance']
-    # Every actuator number from vehicle.yaml; the unset dead times are 0.
-    for key, value in cfg['actuators'].items():
-        if key in vehicle.MPPI_ACTUATORS:
-            assert p[f'actuators.{key}'] == value, key
-    assert p['actuators.steer_dead_time'] == cfg['actuators'].get('steer_dead_time', 0.0)
-    assert p['ego.max_steering_rate'] == ego['max_steering_rate']
-    assert len(p['footprint']) == 8
-    # controller_server's 0.3 s wait for a current costmap, plus the local one's 2 Hz.
-    assert p['costmap_timeout'] == pytest.approx(0.8)
-    # sim_speed:= 3: faster, and the path ahead stretched to fit 2.8 s of it.
-    fast = vehicle.mppi_params(nav2, cfg, ego, max_speed=3.0)
-    assert fast['vx_max'] == 3.0
-    assert fast['prune_distance'] >= 3.0 * 2.8
-    # Forward only by default: no cusps to stop at, PathAngle's own mode.
-    assert p['enforce_path_inversion'] is False and 'PathAngleCritic.mode' not in p
-    # Reversing, as nav2_tuned sets Nav2's MPPI up.
-    back = vehicle.mppi_params(nav2, cfg, ego, reversing=True)
-    tuned = vehicle.nav2_tuned(nav2, cfg['vehicle'], reversing=True, controller='mppi')
-    follow = tuned['controller_server']['ros__parameters']['FollowPath']
-    assert back['vx_min'] == pytest.approx(-cfg['vehicle']['max_reverse_speed'])
-    assert back['vx_min'] == pytest.approx(follow['vx_min'])
-    assert back['enforce_path_inversion'] is follow['enforce_path_inversion'] is True
-    assert back['critics'] == follow['critics'] and 'PreferForwardCritic' not in back['critics']
-    assert back['PathAngleCritic.mode'] == follow['PathAngleCritic']['mode'] == 2
-    assert isinstance(back['PathAngleCritic.mode'], int)
-    assert back['inversion_xy_tolerance'] == mppi['inversion_xy_tolerance']
-    assert back['inversion_yaw_tolerance'] == mppi['inversion_yaw_tolerance']
-    # No lane map: Nav2's critics only, the road ahead not read.
-    assert 'LaneCritic' not in p['critics'] and p['road_ahead_topic'] == ''
-    assert not any(k.startswith('LaneCritic.') for k in p)
-    # With one (behaviour:=true lane_map:=...): our LaneCritic too, on the road ahead.
-    lane = vehicle.mppi_params(nav2, cfg, ego, lane=True)
-    assert lane['critics'] == mppi['critics'] + ['LaneCritic']
-    assert lane['road_ahead_topic'] == '/world/road_ahead'
-    assert lane['LaneCritic.hard_weight'] > 5 * lane['LaneCritic.soft_weight']
-    assert isinstance(lane['LaneCritic.cost_power'], int)
-    both = vehicle.mppi_params(nav2, cfg, ego, reversing=True, lane=True)
-    assert both['critics'] == back['critics'] + ['LaneCritic']
 
 
 def test_costmap_params_read_nav2s_costmaps_as_nav2_does():
@@ -970,16 +872,6 @@ def test_the_committed_lattice_fits_the_car():
     assert 'cells' in vehicle.lattice_problems(meta, v, 0.05)[0]
 
 
-def test_mppi_keeps_enough_path_for_its_futures_at_a_higher_speed():
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    v = vehicle.load(CONFIG)['vehicle']
-    tuned = vehicle.nav2_tuned(nav2, v, max_speed=2.5, controller='mppi')
-    follow = tuned['controller_server']['ros__parameters']['FollowPath']
-    ahead = follow['time_steps'] * follow['model_dt'] * follow['vx_max']
-    assert follow['vx_max'] == 2.5
-    assert follow['prune_distance'] > ahead
-
-
 def test_lidar_memory_sets_the_local_lidar_sources_only():
     # TODO 188: the stock blind-zone memory, on the lidar's marking sources.
     path = (Path(__file__).resolve().parents[3] / 'plan' / 'aav_navigation' / 'config'
@@ -1048,21 +940,6 @@ def test_plan_smoothing_strong_weights_the_smoother_for_both_planners():
     assert vehicle.check_plan_smoothing('') == 'nav2'
     with pytest.raises(ValueError):
         vehicle.check_plan_smoothing('soft')
-
-
-def test_mppi_steer_gamma_is_a_number_0_or_more():
-    assert vehicle.check_steer_gamma('0.05') == pytest.approx(0.05)
-    for bad in ('x', '-1', 'nan'):
-        with pytest.raises(ValueError):
-            vehicle.check_steer_gamma(bad)
-
-
-def test_mppi_batch_is_a_whole_number_1_or_more():
-    # TODO 152: mppi_batch:=, mppi's samples a tick (nav2.yaml's 1000).
-    assert vehicle.check_mppi_batch('1000') == 1000
-    for bad in ('x', '0', '-5', '1.5'):
-        with pytest.raises(ValueError, match='mppi_batch'):
-            vehicle.check_mppi_batch(bad)
 
 
 def test_the_stop_zone_reads_the_collision_monitor_block():
@@ -1452,20 +1329,3 @@ def test_ndt_ekf_given_by_hand_wins():
     assert not vehicle.check_ndt_ekf('False', 'm.pcd', True, 'world:=test_lot')[0]
     with pytest.raises(ValueError, match='ndt_ekf:=maybe'):
         vehicle.check_ndt_ekf('maybe', 'm.pcd', True, 'world:=test_lot')
-
-
-def test_the_safety_filter_is_off_in_shadow_or_live_and_reads_the_car():
-    # safety_filter:= (13 Dec; live 14 Dec, the simulator's only: car.launch.py has none).
-    assert vehicle.check_safety_filter('') == 'off'
-    assert vehicle.check_safety_filter(' Shadow ') == 'shadow'
-    assert vehicle.check_safety_filter('live') == 'live'
-    for bad in ('on', 'true'):
-        with pytest.raises(ValueError, match='safety_filter'):
-            vehicle.check_safety_filter(bad)
-    cfg = vehicle.load(CONFIG)
-    v = cfg['vehicle']
-    params = vehicle.safety_filter_params(cfg)
-    assert params == {'wheelbase': v['wheelbase'], 'max_steer': v['max_steering_angle'],
-                      'half_width': v['body']['width'] / 2.0,
-                      'max_reverse': v['max_reverse_speed']}
-    assert vehicle.safety_filter_params(cfg, '2.5')['max_speed'] == 2.5

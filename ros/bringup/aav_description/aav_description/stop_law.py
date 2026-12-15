@@ -156,7 +156,7 @@ def nav2_cap(left: float, curve: StopCurve, base: float, floor: float = FLOOR) -
     Return the speed limit to send Nav2 for a stop `left` m ahead: m/s, never in (0, floor).
 
     Nav2 reads 0.0 as no limit, so a cap is either 0.0 (it doesn't bind: no limit) or at
-    least the floor, and never above `base` (a higher limit raises MPPI's envelope).
+    least the floor, and never above `base` (a higher limit raises the follower's).
     """
     v = curve.cap(left)
     if not math.isfinite(v) or v >= base:

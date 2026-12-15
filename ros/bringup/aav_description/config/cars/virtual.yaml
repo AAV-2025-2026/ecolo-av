@@ -6,13 +6,13 @@
 # value: values:). A switch typed by hand wins over this file; this file wins over
 # setup:= and stack:=. This file's parts are today's defaults (test_car_file.py checks).
 # A safety lock (sensor_mux, output_mux, watchdog, estop, spine_bridge) is never a slot.
-name: mppi-1
+name: mpc-1
 colour: '#3cb44b'
 kind: virtual
 slots:
   follower:
-    part: mpc                  # the default (stacks.yaml's steer level)
-    allowed: [mppi, mpc]
+    part: mpc                  # the only follower since 15 Dec (stacks.yaml's steer level)
+    allowed: [mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother

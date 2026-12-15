@@ -72,8 +72,7 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_ego](../ros/control/aav_ego/README.md) | Rust | ego and look_ahead in Rust (rclrs), one process with both nodes | `crates/ego-core`, `aav_ego/(9 modules)` | `crates/ego-node` | `test/` | `config/`, `launch/` |
-| [aav_mpc](../ros/control/aav_mpc/README.md) | Rust | mpc in Rust (rclrs) | `crates/mpc-core` | `crates/mpc-node` | - | `config/` |
-| [aav_mppi](../ros/control/aav_mppi/README.md) | Rust | mppi in Rust (rclrs) | `crates/mppi-core` | `crates/mppi-node` | - | `config/` |
+| [aav_mpc](../ros/control/aav_mpc/README.md) | Rust | mpc in Rust (rclrs) | `crates/follow-core`, `crates/mpc-core` | `crates/mpc-node` | - | `config/` |
 | [aav_smoother](../ros/control/aav_smoother/README.md) | Rust | Our own velocity smoother in Rust (rclrs), for a car | `crates/car-smoother` | `crates/smoother-node` | - | - |
 
 ## ros/safety
@@ -85,7 +84,6 @@ current): after adding, moving or removing a package, run
 | [aav_joy_alive](../ros/safety/aav_joy_alive/README.md) | Rust | joy_alive in Rust (rclrs) | `crates/joy-alive-core` | `crates/joy-alive-node` | - | - |
 | [aav_mux_state](../ros/safety/aav_mux_state/README.md) | Rust | command_mux_state (Rust, rclrs) | `crates/mux-state-core` | `crates/mux-state-node` | - | - |
 | [aav_safety](../ros/safety/aav_safety/README.md) | Rust | The geofence, the stop hold and the goal leash in Rust (rclrs) | `crates/safety-core`, `aav_safety/(6 modules)` | `crates/safety-node` | `test/` | `config/`, `launch/` |
-| [aav_safety_filter](../ros/safety/aav_safety_filter/README.md) | Rust | The safety filter for the automatic drivers, in Rust (rclrs), in shadow by default | `crates/safety-filter` | `crates/safety-filter-node` | - | - |
 | [aav_self_test](../ros/safety/aav_self_test/README.md) | Rust | The boot self-test in Rust (rclrs), TODO 255 | `crates/self-test-core` | `crates/self-test-node` | `test/` | `launch/` |
 | [aav_stop_zone](../ros/safety/aav_stop_zone/README.md) | Rust | The stop zone in Rust (rclrs) | `crates/stop-zone` | `crates/stop-zone-node` | - | - |
 | [aav_watchdog](../ros/safety/aav_watchdog/README.md) | Rust | The sensor watchdog in Rust (rclrs) | `crates/watchdog-core` | `crates/watchdog-node` | `test/` | - |

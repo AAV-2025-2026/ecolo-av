@@ -1,9 +1,8 @@
 """
 Navigation's path follower alone: the follower slot of a car file.
 
-  ros2 launch aav_navigation part_follower.launch.py [tracker:=mppi|mpc]
+  ros2 launch aav_navigation part_follower.launch.py [tracker:=mpc]
       [reversing:=false] [max_speed:=] [speed_loop:=default] [map_correction:=slow]
-      [mppi_steer_gamma:=] [mppi_batch:=] [mppi_sampling:=]
       [mpc_corridor:=false] [car_command:=false] [reference:=trajectory]
       [trajectory:=true] [behaviour:=false] [lane_map:=] [lane_route:=] [lane_costs:=]
       [ghost:=false] [virtual_things:=false] [use_sim_time:=false]
@@ -15,14 +14,12 @@ they mean in navigation.launch.py.
 
 | tracker | Node | Package |
 |---|---|---|
-| mppi (the default) | mppi | aav_mppi: Nav2's MPPI with the actuators' lag |
-| mpc | mpc | aav_mpc: the one MPC, a challenger |
+| mpc (the only one since 15 Dec) | mpc | aav_mpc: the one MPC, with its barriers |
 
-Each serves /follow_path (the navigator calls it), reads the local costmap, /tf and the
+It serves /follow_path (the navigator calls it), reads the local costmap, /tf and the
 odometry, and publishes cmd_vel_nav (the smoother reads it); with car_command:=true also
 its steering angle on /drivers/nav/follower/car_cmd; with reference:=trajectory it reads
-/world/trajectory. Nav2's own numbers (nav2.yaml's speed and checks), so every follower
-is held to the same.
+/world/trajectory. Nav2's own numbers (nav2.yaml's speed and checks).
 """
 
 from aav_description import vehicle
@@ -92,30 +89,15 @@ def follower_spec(context):
                         if reference == 'trajectory' else ''}
     lane_costs = text(context, 'lane_costs').strip()
     lane_route = text(context, 'lane_route').strip()
-    # behaviour:=true with a lane map: the road ahead has edges. mppi's LaneCritic
-    # keeps the car between them (TODO 169). Without one, the path as planned.
-    lane = behaviour and bool(text(context, 'lane_map').strip())
     # TODO 186: slow, the nodes' own rates; newest, the old way (no slew). A switch of
     # its own, not a rate: the node's file would win over a rate set here.
     correction = text(context, 'map_correction')
     if correction not in ('slow', 'newest'):
         raise ValueError(f'map_correction:={correction}: slow or newest')
-    slew = {'map_correction': correction == 'slow'}
-    # TODO 168: mppi's control cost on its steering (empty: nav2.yaml's steer_gamma, 0.05).
-    gamma = text(context, 'mppi_steer_gamma').strip()
-    if gamma:
-        slew['steer_gamma'] = vehicle.check_steer_gamma(gamma)
-    # TODO 152: mppi's samples a tick (empty: nav2.yaml's batch_size, 1000).
-    batch = text(context, 'mppi_batch').strip()
-    if batch:
-        slew['batch_size'] = vehicle.check_mppi_batch(batch)
-    # TODO 212: mppi samples the steering's change (smooth), a challenger.
-    sampling = text(context, 'mppi_sampling').strip()
-    if sampling:
-        slew['sampling'] = vehicle.check_mppi_sampling(sampling)
+    map_correction = correction == 'slow'
     if tracker == 'mpc':
-        # aav_mpc (Rust): the one MPC, a challenger to mppi. Its calm line, the
-        # sideways jerk's cost and the barriers are always on: config/mpc.yaml.
+        # aav_mpc (Rust): the one MPC. Its calm line, the sideways jerk's cost and the
+        # barriers are always on: config/mpc.yaml.
         own = FindPackageShare('aav_mpc').perform(context) + '/config/mpc.yaml'
         # The tube (0.3 m) and the barriers' gamma are tuned in that yaml, not here.
         extra = {}
@@ -142,23 +124,15 @@ def follower_spec(context):
                 [own, vehicle.mpc_params(nav2, cfg, ego, max_speed, speed_loop,
                                          reversing=reversing),
                  {'use_sim_time': use_sim_time,
-                  'map_correction': slew['map_correction'], **extra, **car_topic,
+                  'map_correction': map_correction, **extra, **car_topic,
                   **trajectory_topic}])
-    # aav_mppi (Rust): Nav2's MPPI with the actuators' lag in its model. nav2.yaml's
-    # MPPI block and checks, vehicle.yaml's actuators, ego.yaml's ramps; our local costmap.
-    own = FindPackageShare('aav_mppi').perform(context) + '/config/mppi.yaml'
-    return ('mppi', 'aav_mppi',
-            [own, vehicle.mppi_params(nav2, cfg, ego, max_speed, reversing, lane, speed_loop),
-             {'use_sim_time': use_sim_time,
-              'costmap_topic': vehicle.COSTMAP_RAW_TOPICS['own'], **slew,
-              **car_topic, **trajectory_topic}])
+    raise ValueError(f'tracker:={tracker}: no such follower')
 
 
 # Each argument and its default: navigation.launch.py's own.
 ARGUMENTS = {
     'tracker': vehicle.DEFAULT_TRACKER, 'reversing': 'false', 'max_speed': '',
     'speed_loop': vehicle.DEFAULT_SPEED_LOOP, 'map_correction': 'slow',
-    'mppi_steer_gamma': '', 'mppi_batch': '', 'mppi_sampling': '',
     'mpc_corridor': 'false', 'car_command': 'false',
     'reference': vehicle.DEFAULT_REFERENCE, 'trajectory': vehicle.DEFAULT_TRAJECTORY,
     'behaviour': 'false', 'lane_map': '', 'lane_route': '', 'lane_costs': '',

@@ -105,8 +105,6 @@ if command -v cargo >/dev/null; then
   (cd ros/spine/aav_spine && cargo test -q --locked -p spine-bridge)
   section "ros/spine/aav_legacy: the Rust UART bridge's logic, the Python modules' answers"
   (cd ros/spine/aav_legacy && cargo test -q --locked -p legacy-bridge)
-  section "ros/safety/aav_safety_filter: the safety filter's maths and its guarantees (proptest)"
-  (cd ros/safety/aav_safety_filter && cargo test -q --locked -p safety-filter)
   section "ros/inputs/aav_rc: rc_driver's rules in Rust, rc_drive.py's answers"
   (cd ros/inputs/aav_rc && cargo test -q --locked -p rc-core)
   section "ros/inputs/aav_joy_teleop: the joystick as an Ackermann driver, its rules"
@@ -165,20 +163,11 @@ if command -v cargo >/dev/null; then
   # `pixi run test` (AAV_COLCON_TEST_FOLLOWS=1), colcon test runs the whole crate again in
   # release, so they run once, there; alone, tools/test.sh runs them too (TODO 209).
   if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 ]]; then
-    section "ros/control/aav_mppi: MPPI with the lag, its critics (closed loop: in colcon test)"
-    (cd ros/control/aav_mppi && cargo test -q --locked -p mppi-core --features shared \
-       --lib --test bag --test map_correction)
-  else
-    section "ros/control/aav_mppi: MPPI with the lag, its critics, the closed-loop runs"
-    (cd ros/control/aav_mppi && cargo test -q --locked -p mppi-core --features shared)
-  fi
-  # The same for aav_mpc (26 Nov): its colcon test runs the whole crate in release.
-  if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 ]]; then
     section "ros/control/aav_mpc: the lag-aware MPC in Rust, against the Python's vectors (closed loop: in colcon test)"
-    (cd ros/control/aav_mpc && cargo test -q --locked -p mpc-core --lib --test vectors)
+    (cd ros/control/aav_mpc && cargo test -q --locked -p follow-core -p mpc-core --lib --test vectors)
   else
     section "ros/control/aav_mpc: the lag-aware MPC in Rust, against the Python's vectors; closed loop"
-    (cd ros/control/aav_mpc && cargo test -q --locked -p mpc-core)
+    (cd ros/control/aav_mpc && cargo test -q --locked -p follow-core -p mpc-core)
   fi
   section "ros/plan/aav_costmap: our own costmap's layers and hand-made scenes"
   (cd ros/plan/aav_costmap && cargo test -q --locked -p costmap)
@@ -260,13 +249,12 @@ if command -v cargo >/dev/null; then
   rust_style ros/bringup/aav_description/lanelet-map
   rust_style ros/bringup/aav_description/map-tiles --features sdf
   rust_style ros/safety/aav_stop_zone -p stop-zone
-  rust_style ros/safety/aav_safety_filter -p safety-filter
   rust_style ros/pose/aav_ndt -p ndt-core
   rust_style ros/pose/aav_pose_check -p pose-check-core
   rust_style ros/sim/aav_simulator -p sim-core --features shared
   rust_style ros/sim/aav_spine_sim -p bench-car -p virtual-esp32
-  rust_style ros/control/aav_mppi -p mppi-core --features shared
   rust_style ros/control/aav_mpc -p mpc-core
+  rust_style ros/control/aav_mpc -p follow-core
   rust_style ros/plan/aav_costmap -p costmap
   rust_style ros/plan/aav_nav_group -p nav-group-core
   rust_style ros/plan/aav_planner -p lattice-planner

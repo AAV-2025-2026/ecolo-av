@@ -122,7 +122,7 @@ kind** (`aav_mpc`'s `pill.rs`).
 New switch: `sim.launch.py safety_filter:=shadow` (default `off`). The filter runs beside
 navigation and publishes only what it would send (`/safety/filter/shadow/nav/cmd_vel`,
 `/safety/filter/status`); nothing drives from it. Its car numbers come from vehicle.yaml.
-One run of each tour with the MPC, the bag scored by `tools/safety_filter_report.py`:
+One run of each tour with the MPC, the bag scored by its report tool (`safety_filter_report.py`, removed with the filter on 15 Dec; git tag `save/safety-filter-2026-12-15`):
 
 | Commands judged | Would have trimmed | Why | Closest call (`h_speed`) |
 |---|---|---|---|

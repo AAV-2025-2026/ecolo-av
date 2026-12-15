@@ -19,21 +19,18 @@ pub enum Part {
     Navigator,
     /// `velocity_smoother` (aav_smoother): the follower's command, smoothed.
     Smoother,
-    /// `mpc` (aav_mpc): a follower.
+    /// `mpc` (aav_mpc): the follower.
     Mpc,
-    /// `mppi` (aav_mppi): the other follower.
-    Mppi,
 }
 
 impl Part {
     /// Every part, in the order the group starts them.
-    pub const ALL: [Part; 6] = [
+    pub const ALL: [Part; 5] = [
         Part::Costmap,
         Part::Planner,
         Part::Navigator,
         Part::Smoother,
         Part::Mpc,
-        Part::Mppi,
     ];
 
     /// The node's name: the same as in its own program.
@@ -45,14 +42,7 @@ impl Part {
             Part::Navigator => "navigator",
             Part::Smoother => "velocity_smoother",
             Part::Mpc => "mpc",
-            Part::Mppi => "mppi",
         }
-    }
-
-    /// Whether it follows the path (only one may run).
-    #[must_use]
-    pub const fn is_follower(self) -> bool {
-        matches!(self, Part::Mpc | Part::Mppi)
     }
 }
 
@@ -71,8 +61,6 @@ pub enum PartsError {
     Empty,
     /// A name twice.
     Twice(Part),
-    /// Both followers: exactly one follows the path.
-    TwoFollowers,
 }
 
 impl fmt::Display for PartsError {
@@ -81,13 +69,10 @@ impl fmt::Display for PartsError {
             PartsError::Unknown(name) => write!(
                 f,
                 "--nodes: {name:?} is not one of costmap, planner, navigator, \
-                 velocity_smoother, mpc, mppi"
+                 velocity_smoother, mpc"
             ),
             PartsError::Empty => f.write_str("--nodes: no nodes named"),
             PartsError::Twice(part) => write!(f, "--nodes: {part} twice"),
-            PartsError::TwoFollowers => {
-                f.write_str("--nodes: mpc and mppi both; exactly one follows the path")
-            }
         }
     }
 }
@@ -129,7 +114,7 @@ impl Parts {
     ///
     /// # Errors
     ///
-    /// [`PartsError`] for an unknown name, an empty list, a name twice or two followers.
+    /// [`PartsError`] for an unknown name, an empty list or a name twice.
     pub fn from_args<I, S>(args: I) -> Result<Self, PartsError>
     where
         I: IntoIterator<Item = S>,
@@ -157,7 +142,7 @@ impl Parts {
     ///
     /// # Errors
     ///
-    /// [`PartsError`] for an unknown name, an empty list, a name twice or two followers.
+    /// [`PartsError`] for an unknown name, an empty list or a name twice.
     pub fn from_list(list: &str) -> Result<Self, PartsError> {
         let mut parts = list
             .split(',')
@@ -171,9 +156,6 @@ impl Parts {
         parts.sort_unstable();
         if let Some(w) = parts.windows(2).find(|w| w[0] == w[1]) {
             return Err(PartsError::Twice(w[0]));
-        }
-        if parts.iter().filter(|p| p.is_follower()).count() > 1 {
-            return Err(PartsError::TwoFollowers);
         }
         Ok(Parts(parts))
     }
@@ -190,7 +172,7 @@ mod tests {
 
     #[test]
     fn the_default_is_a_drives_five() {
-        let parts = Parts::from_args(["--ros-args", "--nodes", "mppi"]).expect("parts");
+        let parts = Parts::from_args(["--ros-args", "--nodes", "mpc"]).expect("parts");
         let names: Vec<_> = parts.iter().map(Part::node_name).collect();
         assert_eq!(
             names,
@@ -206,10 +188,10 @@ mod tests {
 
     #[test]
     fn a_list_is_read_in_either_form_and_put_in_order() {
-        let a = Parts::from_args(["--nodes", "mppi, costmap"]).expect("parts");
-        let b = Parts::from_args(["--nodes=costmap,mppi"]).expect("parts");
+        let a = Parts::from_args(["--nodes", "mpc, costmap"]).expect("parts");
+        let b = Parts::from_args(["--nodes=costmap,mpc"]).expect("parts");
         assert_eq!(a, b);
-        assert_eq!(a.iter().collect::<Vec<_>>(), [Part::Costmap, Part::Mppi]);
+        assert_eq!(a.iter().collect::<Vec<_>>(), [Part::Costmap, Part::Mpc]);
     }
 
     #[test]
@@ -223,7 +205,6 @@ mod tests {
             Parts::from_list("planner,planner"),
             Err(PartsError::Twice(Part::Planner))
         );
-        assert_eq!(Parts::from_list("mpc,mppi"), Err(PartsError::TwoFollowers));
         assert_eq!(Parts::from_args(["--nodes"]), Err(PartsError::Empty));
     }
 

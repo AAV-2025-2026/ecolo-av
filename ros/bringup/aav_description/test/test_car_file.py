@@ -22,7 +22,7 @@ def file_with(slots, kind='virtual'):
 
 FOLLOWER = """  follower:
     part: {part}
-    allowed: [mppi, mpc]
+    allowed: [mpc, other]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]
@@ -73,7 +73,7 @@ def test_a_part_maps_to_its_switch_value():
 
 def test_a_part_not_allowed_is_refused():
     with pytest.raises(ValueError, match="slot follower: part 'pure_pursuit' is not one of "
-                                         'mppi, mpc'):
+                                         'mpc, other'):
         car_file.parse(file_with(FOLLOWER.format(part='pure_pursuit')))
     assert car_file.arguments(car_file.parse(file_with(FOLLOWER.format(
         part='mpc')))) == {'tracker': 'mpc'}
@@ -110,20 +110,20 @@ def test_a_locks_switch_is_refused(switch):
 ])
 def test_a_wrong_slot_is_refused(broken, why):
     with pytest.raises(ValueError, match=why):
-        car_file.parse(file_with(FOLLOWER.format(part='mppi') + broken))
+        car_file.parse(file_with(FOLLOWER.format(part='mpc') + broken))
 
 
 def test_a_virtual_car_names_each_parts_launch_file():
     with pytest.raises(ValueError, match='names its part launch file'):
-        car_file.parse(file_with(FOLLOWER.format(part='mppi').replace(
+        car_file.parse(file_with(FOLLOWER.format(part='mpc').replace(
             '    launch: aav_navigation/part_follower.launch.py\n', '')))
 
 
 def test_two_slots_never_set_one_switch():
     with pytest.raises(ValueError, match='both set tracker:='):
-        car_file.parse(file_with(FOLLOWER.format(part='mppi')
-                                 + FOLLOWER.format(part='mppi').replace('follower',
-                                                                        'second', 1)))
+        car_file.parse(file_with(FOLLOWER.format(part='mpc')
+                                 + FOLLOWER.format(part='mpc').replace('follower',
+                                                                       'second', 1)))
 
 
 def test_a_file_with_no_slots_sets_nothing():
@@ -146,25 +146,25 @@ def test_typed_beats_car_file_beats_setup_beats_stack():
     fallback = SIM_FALLBACK
     best = stacks.resolve(league, 'best', {}, fallback)
     assert best['tracker'] == 'mpc'     # the champion since 13 Dec
-    filed = stacks.resolve(league, 'best', {}, fallback, car={'tracker': 'mppi'})
-    assert filed['tracker'] == 'mppi'
-    typed = stacks.resolve(league, 'best', {'tracker': 'mpc'}, fallback,
-                           car={'tracker': 'mppi'})
-    assert typed['tracker'] == 'mpc'
+    filed = stacks.resolve(league, 'best', {}, fallback, car={'ndt_ekf': 'false'})
+    assert filed['ndt_ekf'] == 'false'
+    typed = stacks.resolve(league, 'best', {'ndt_ekf': 'true'}, fallback,
+                           car={'ndt_ekf': 'false'})
+    assert typed['ndt_ekf'] == 'true'
     # A level typed by hand is typed: it beats the car file for every switch it sets.
-    level = stacks.resolve(league, 'best', {}, fallback, levels={'steer': 'mppi'},
-                           car={'tracker': 'mpc'})
-    assert (level['tracker'], level['controller']) == ('mppi', 'mppi')
+    level = stacks.resolve(league, 'best', {}, fallback, levels={'pose': 'ndt_ekf'},
+                           car={'ndt_ekf': 'false'})
+    assert level['ndt_ekf'] == 'true'
 
 
 def test_a_switch_a_launch_doesnt_leave_to_the_file_is_refused():
-    car_file.check_switches({'tracker': 'mppi'}, ('tracker', 'ndt_ekf'), 'x.launch.py')
+    car_file.check_switches({'tracker': 'mpc'}, ('tracker', 'ndt_ekf'), 'x.launch.py')
     with pytest.raises(ValueError, match='radar:=, which x.launch.py does not take'):
         car_file.check_switches({'radar': 'true'}, ('tracker',), 'x.launch.py')
 
 
 def test_the_log_line_names_each_part():
-    assert car_file.describe(VIRTUAL) == ("car 'mppi-1' (virtual): follower mpc, "
+    assert car_file.describe(VIRTUAL) == ("car 'mpc-1' (virtual): follower mpc, "
                                           'gps real, imu sim, localization auto')
 
 

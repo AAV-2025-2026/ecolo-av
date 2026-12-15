@@ -29,7 +29,6 @@ drivers; they never move the car, and they never hold back a person on a live jo
 | [aav_watchdog](./aav_watchdog/README.md) | the sensor watchdog in Rust, the only one (Ben, 16 Nov; the Python node removed 20 Nov): the Python's answers, tick by tick | the same as the Python's |
 | [aav_self_test](./aav_self_test/README.md) | the boot self-test (TODO 255): every sensor (through the watchdog), every actuator, every lock alive, the clocks; `spine_bridge` refuses to arm until READY. It only reads | `/safety/self_test/status` |
 | [aav_stop_zone](./aav_stop_zone/README.md) | the stop zone in Rust, the car's since 17 Nov: zero the command for points in the box ahead (behind, reversing) or a silent sensor; Nav2's collision_monitor ported, swapped after its shadow run (TODO 182) | `/drivers/nav/cmd_vel`, `/safety/stop_zone/state` |
-| [aav_safety_filter](./aav_safety_filter/README.md) | the safety filter for the automatic drivers (TODO 104): trims a command by the least that keeps the car able to stop and inside its lane (CBFs), with a pull to the lane's line (a Lyapunov term); in front of twist_mux (K1), in shadow by default | `/safety/filter/status`, `/safety/filter/shadow/<d>/cmd_vel` |
 
 ## Invariants
 
@@ -41,7 +40,6 @@ drivers; they never move the car, and they never hold back a person on a live jo
   source latches STOP until a person clears it. The heartbeat moves only while the gate is open.
 - The watchdog lock (priority 30) holds navigation, the point driver and the AI slot only, never people or tests.
 - Fail-safe: 1 s without a watchdog lock message counts as locked.
-- The safety filter only trims an automatic driver's command (never faster, never reversed); it is not a lock, and a person never goes through it.
 - The stop hold's lock (priority 21) holds navigation and the AI slot only; its silence locks nothing.
 - JUMP, DISAGREE, STUCK, OVERSPEED and LOST latch until a person clears them (`/safety/sensor_watchdog/clear`).
 - The geofence's lock (priority 51) holds every program, never people or the actuator

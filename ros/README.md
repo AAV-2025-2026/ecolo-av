@@ -20,8 +20,8 @@ sensors ─▶ pose, perception ─▶ plan ─▶ control (follower) ─▶ saf
 | [perception](./perception/README.md) | RavenPerception | objects, stop signs, lanes, the lidar's scan and cubes, the things tracker, radar clusters |
 | [pose](./pose/README.md) | RavenPose | two robot_localization EKFs: `map → odom → base_link`; GPS heading, NDT, AMCL, the lane pose, the health checks |
 | [plan](./plan/README.md) | RavenPlan | navigation: the navigator, planner, costmap, behaviour planner and street routes |
-| [control](./control/README.md) | RavenControl | the path followers (MPPI, MPC), the smoother, and ego: `TwistStamped` in, Ackermann out, within the car's limits |
-| [safety](./safety/README.md) | RavenSafety | twist_mux and its locks, the sensor and output muxes (exactly one backend, the real car only on real data), the watchdogs, the safety filter, the stop zone |
+| [control](./control/README.md) | RavenControl | the path follower (the MPC), the smoother, and ego: `TwistStamped` in, Ackermann out, within the car's limits |
+| [safety](./safety/README.md) | RavenSafety | twist_mux and its locks, the sensor and output muxes (exactly one backend, the real car only on real data), the watchdogs, the stop zone |
 | [spine](./spine/README.md) | RavenSpine (ROS side) | the real car's backend: CAN to the spine, or UART to the 2025-26 ESP32 |
 | [inputs](./inputs/README.md) | people and scripted drivers | joystick, keyboard, RC, actuator tests, scripted, drive to point, language |
 | [sim](./sim/README.md) | RavenVirtual | a virtual car's body kit and the other stand-ins: turtlesim, Ravensim, bench mode, CARLA, the stands model; `spine_sim`; ghost obstacles |

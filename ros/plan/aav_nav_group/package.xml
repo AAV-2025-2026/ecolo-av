@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_nav_group</name>
   <version>0.1.0</version>
-  <description>The navigation group (TODO 23, nav_group:=true, the default in sim.launch.py and car.launch.py since 15 Dec): costmap, planner, navigator, velocity_smoother and the follower (mpc or mppi) in one program, nav_group, each on its own thread, each built by its own package's node library: the same node names, parameters, topics, services and actions as the separate programs.</description>
+  <description>The navigation group (TODO 23, nav_group:=true, the default in sim.launch.py and car.launch.py since 15 Dec): costmap, planner, navigator, velocity_smoother and the follower (mpc) in one program, nav_group, each on its own thread, each built by its own package's node library: the same node names, parameters, topics, services and actions as the separate programs.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
@@ -31,7 +31,6 @@
   <depend>aav_navigator</depend>
   <depend>aav_smoother</depend>
   <depend>aav_mpc</depend>
-  <depend>aav_mppi</depend>
 
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>ament_cmake_test</test_depend>

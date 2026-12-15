@@ -8,19 +8,17 @@ title. Unknown names are refused, so a screen never shows a planner that doesn't
 
 from dataclasses import dataclass
 
-# Nav2's planners and controllers went on 17 Nov (TODO 184): ours only.
+# Nav2's planners went on 17 Nov (TODO 184): ours only.
 PLANNERS = {
     'own': 'ours in Rust (aav_planner: the lattice, or Hybrid-A* with planner_search:=hybrid)',
 }
-CONTROLLERS = {
-    'mppi': "MPPI's block (nav2.yaml), read by mppi",
-}
-# pure_pursuit, stanley and lqr went on 26 Nov (Ben); the Python MPCs on 3 Dec (the one MPC).
-TRACKERS = ('mppi', 'mpc')
+# pure_pursuit, stanley and lqr went on 26 Nov (Ben); the Python MPCs on 3 Dec (the one
+# MPC); MPPI on 15 Dec.
+TRACKERS = ('mpc',)
 # The champion: no "trial" beside its name.
-CHAMPION = 'mppi'
+CHAMPION = 'mpc'
 # Each tracker's package.
-TRACKER_PACKAGES = {'mppi': 'aav_mppi', 'mpc': 'aav_mpc'}
+TRACKER_PACKAGES = {'mpc': 'aav_mpc'}
 # How a trial localizer is used: not at all, scored beside the EKFs, or fused into one.
 USES = ('off', 'scored', 'fused')
 
@@ -32,8 +30,7 @@ class Choices:
     profile: str = 'sim'
     nav: bool = True
     planner: str = 'own'
-    controller: str = 'mppi'
-    tracker: str = 'mppi'
+    tracker: str = 'mpc'
     lidar: bool = False
     radar: bool = False
     voxels: bool = False
@@ -44,7 +41,6 @@ class Choices:
 
     def __post_init__(self):
         checks = (('planner', self.planner, PLANNERS),
-                  ('controller', self.controller, CONTROLLERS),
                   ('tracker', self.tracker, TRACKERS), ('ndt', self.ndt, USES))
         for name, value, known in checks:
             if value not in known:

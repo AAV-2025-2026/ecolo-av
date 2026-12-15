@@ -807,8 +807,7 @@ def test_the_car_day_stack_is_the_defaults():
     assert nav['planner'] == 'own'               # ours since Nav2 went (17 Nov)
     assert nav['reversing'] == 'true'
     assert nav['voxels'] == 'false'
-    assert nav.get('controller', 'mppi') == 'mppi'
-    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mpc'   # the MPC since 13 Dec
+    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mpc'   # the MPC, the only one
     assert (nav['navigator'], nav['costmap'], nav['smoother']) == ('own', 'own', 'own')
     assert nav.get('amcl', 'false') == 'false'
     loc = included(started(CAR, machine='orin'))['localization.launch.py']
@@ -1143,7 +1142,7 @@ def test_a_car_file_refuses_a_wrong_domain_or_a_virtual_car(tmp_path, monkeypatc
         started(CAR, machine='orin', car_file=a_car_file(tmp_path))
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
     with pytest.raises(ValueError, match='this launch starts a real car'):
-        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'virtual', 'mppi-1'))
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'virtual', 'mpc-1'))
     assert nobody_there == []
 
 
@@ -1308,8 +1307,7 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path,
 # The car runs ours' picks (Ben, 13 Dec: "Car = ours"): stacks.yaml's car stack.
 OURS_ON_THE_ROAD = {'behaviour': 'true', 'things': 'true', 'kerbs': 'true',
                     'plan_smoothing': 'strong', 'local_chunks': 'true',
-                    'map_correction': 'slow', 'mppi_steer_gamma': '',
-                    'mppi_batch': '', 'tracker': 'mpc', 'planner': 'own'}
+                    'map_correction': 'slow', 'tracker': 'mpc', 'planner': 'own'}
 
 
 def test_the_cars_defaults_are_ours_picks():
@@ -1326,19 +1324,16 @@ def test_the_cars_defaults_are_ours_picks():
 
 def test_every_pick_can_be_undone_by_hand_or_by_stack_best():
     nav = included(started(CAR, machine='all', behaviour='false', things='false',
-                           kerbs='false', plan_smoothing='nav2', mppi_batch='2000',
+                           kerbs='false', plan_smoothing='nav2',
                            local_chunks='false'))['navigation.launch.py']
     assert (nav['behaviour'], nav['things'], nav['kerbs']) == ('false', 'false', 'false')
-    # A number by hand beats mppi's own 1000 samples (nav2.yaml's, since 13 Dec).
-    assert (nav['plan_smoothing'], nav['mppi_batch'], nav['local_chunks']) == (
-        'nav2', '2000', 'false')
-    assert nav['mppi_steer_gamma'] == ''           # mppi's own 0.05 (nav2.yaml's)
+    assert (nav['plan_smoothing'], nav['local_chunks']) == ('nav2', 'false')
     # stack:=best: every champion, the car as it was before 13 Dec.
     best = included(started(CAR, machine='all', stack='best'))
     nav = best['navigation.launch.py']
     assert (nav['behaviour'], nav['things'], nav['kerbs'], nav['plan_smoothing'],
-            nav['mppi_batch'], nav['mppi_steer_gamma'], nav['lane_route'],
-            nav['costmap_chunks']) == ('false', 'false', 'false', 'nav2', '', '', '', '')
+            nav['lane_route'], nav['costmap_chunks']) == ('false', 'false', 'false', 'nav2',
+                                                          '', '')
     assert best['localization.launch.py']['lane_pose'] == 'false'
     with pytest.raises(ValueError, match='stack:=teleport'):
         started(CAR, machine='all', stack='teleport')
@@ -1395,11 +1390,11 @@ def test_the_things_wait_for_a_lidar_where_navigation_runs():
 
 
 def test_the_car_runs_only_its_one_way_of_each_level():
-    # The follower: the default, and mppi by hand (Ben, 13 Dec: "Allow MPPI fallback").
+    # The follower: the MPC, the only one since 15 Dec (MPPI went).
     nav = included(started(CAR, machine='all'))['navigation.launch.py']
     assert nav['tracker'] == 'mpc'
-    nav = included(started(CAR, machine='all', tracker='mppi'))['navigation.launch.py']
-    assert nav['tracker'] == 'mppi'
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(CAR, machine='all', tracker='mppi')
     with pytest.raises(ValueError, match='tracker:=stanley'):
         started(CAR, machine='all', tracker='stanley')
 

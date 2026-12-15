@@ -30,13 +30,10 @@ def test_every_switch_is_a_sim_launch_argument():
 
 def test_followers_match_vehicle_py():
     text = _read(VEHICLE)
-    controllers = re.search(r'^CONTROLLERS = \((.*)\)', text, re.M).group(1)
     trackers = re.search(r'^TRACKERS = \((.*?)\)', text, re.M | re.S).group(1)
     for _, _, args in pick.FOLLOWERS:
         for arg in args:
             name, value = arg.split(':=')
-            if name == 'controller':
-                assert f"'{value}'" in controllers
             if name == 'tracker':
                 assert f"'{value}'" in trackers
     # Every tracker is offered.
@@ -63,7 +60,7 @@ def test_enter_takes_the_defaults():
     cmd = pick.questions(read=lambda _: '', say=lambda *_: None)
     assert cmd[:4] == ['pixi', 'run', 'demo', '--debug']
     assert 'planner:=own' in cmd
-    assert 'tracker:=mppi' in cmd and 'controller:=mppi' not in cmd
+    assert 'tracker:=mpc' in cmd and 'controller:=' not in ' '.join(cmd)
     # demo --debug's default: NDT and AMCL both on, so the seeing screen shows every finder.
     assert 'ndt:=true' in cmd and 'amcl:=true' in cmd
 
@@ -85,7 +82,7 @@ def test_demo_defaults_to_the_ekfs_only():
 
 def test_virtualcar_with_a_localizer_moves_to_the_test_lot():
     # virtualcar, empty, own_hybrid (not the default), the MPC, both, cubes, smooth (ours first)
-    answers = iter(['3', '3', '2', '2', '4', '2', '3'])
+    answers = iter(['3', '3', '2', '1', '4', '2', '3'])
     said = []
     cmd = pick.questions(read=lambda _: next(answers), say=said.append)
     assert cmd[2] == 'virtualcar'

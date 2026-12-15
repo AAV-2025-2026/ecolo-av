@@ -11,7 +11,6 @@ on by default (15 Oct).
 import importlib.util
 import os
 
-from aav_description import vehicle
 from aav_sim_models import worlds
 from ament_index_python.packages import get_package_prefix
 from ament_index_python.packages import get_package_share_directory
@@ -126,26 +125,23 @@ def stack_of(**args):
     """Return what navigation.launch.py and ego are given: the stack's switches, resolved."""
     sent = included(started(SIM, **args))
     nav = sent['navigation.launch.py']
-    return {'planner': nav['planner'], 'controller': nav['controller'],
+    return {'planner': nav['planner'],
             'tracker': nav['tracker'], 'costmap': nav['costmap'],
             'navigator': nav['navigator'], 'smoother': nav['smoother'],
             'behaviour': nav['behaviour'], 'road_ahead': sent['ego.launch.py']['road_ahead'],
             'ndt_ekf': sent['localization.launch.py']['ndt_ekf'],
             'planner_search': nav['planner_search'],
-            'plan_smoothing': nav['plan_smoothing'], 'map_correction': nav['map_correction'],
-            'mppi_steer_gamma': nav['mppi_steer_gamma']}
+            'plan_smoothing': nav['plan_smoothing'], 'map_correction': nav['map_correction']}
 
 
-OURS = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mpc', 'costmap': 'own',
+OURS = {'planner': 'own', 'tracker': 'mpc', 'costmap': 'own',
         'navigator': 'own', 'smoother': 'own', 'behaviour': 'true', 'road_ahead': 'true',
         'ndt_ekf': 'false',
-        'planner_search': 'lattice', 'plan_smoothing': 'strong', 'map_correction': 'slow',
-        'mppi_steer_gamma': ''}
-BEST = {'planner': 'own', 'controller': 'mppi', 'tracker': 'mpc', 'costmap': 'own',
+        'planner_search': 'lattice', 'plan_smoothing': 'strong', 'map_correction': 'slow'}
+BEST = {'planner': 'own', 'tracker': 'mpc', 'costmap': 'own',
         'navigator': 'own', 'smoother': 'own', 'behaviour': 'false', 'road_ahead': 'false',
         'ndt_ekf': 'false',
-        'planner_search': 'lattice', 'plan_smoothing': 'nav2', 'map_correction': 'slow',
-        'mppi_steer_gamma': ''}
+        'planner_search': 'lattice', 'plan_smoothing': 'nav2', 'map_correction': 'slow'}
 
 
 def test_the_default_stack_is_ours():
@@ -163,9 +159,7 @@ def test_stack_best_is_every_levels_champion():
 
 
 def test_a_switch_given_by_hand_wins_over_the_stack():
-    # One piece a challenger, the rest ours: tracker:=mppi is told apart from "not
-    # given".
-    assert stack_of(tracker='mppi') == dict(OURS, tracker='mppi')
+    # One piece by hand, the rest ours.
     assert stack_of(behaviour='false') == dict(OURS, behaviour='false', road_ahead='false')
     # And one piece ours' on the champions' stack.
     assert stack_of(stack='best', behaviour='true') == dict(BEST, behaviour='true',
@@ -327,7 +321,6 @@ def test_the_launch_files_defaults_start_what_they_always_have():
     sensors = [i for i in inputs if not i.startswith(('node_', 'status_'))]
     assert sensors == 'odom,imu,gps,local,global,steering,speed'.split(',')
     assert {'node_ego', 'node_planner', 'node_mpc', 'status_mpc'} <= set(inputs)
-    assert not {'node_mppi', 'status_mppi'} & set(inputs)
     assert nav['map'].endswith(os.path.join('maps', 'empty.yaml'))
     # No RViz (removed 28 Nov): the nav screen is ours (pixi run nav-view, docs/hud.md).
     assert names(actions) == {'goal_leash', 'imu_filter_madgwick', 'run_info'}
@@ -350,10 +343,10 @@ def test_no_rviz_and_no_foxglove_bridge():
 def test_run_info_says_which_algorithms_the_run_uses():
     # The cockpit's Algorithms table (aav_run_info): the launch's own choices, resolved.
     info = parameters(node(started(SIM), 'run_info'))
-    assert (info['profile'], info['planner'], info['controller'], info['tracker']) == (
-        'sim world:=empty', 'own', 'mppi', 'mpc')
+    assert (info['profile'], info['planner'], info['tracker']) == (
+        'sim world:=empty', 'own', 'mpc')
     info = parameters(node(started(SIM, stack='best'), 'run_info'))
-    assert (info['planner'], info['controller'], info['tracker']) == ('own', 'mppi', 'mpc')
+    assert (info['planner'], info['tracker']) == ('own', 'mpc')
     assert not any(info[k] for k in ('voxels', 'ndt', 'amcl', 'lidar'))
     info = parameters(node(started(SIM, world='road', voxels='true', tracker='mpc'),
                            'run_info'))
@@ -386,7 +379,6 @@ def test_the_road_world_adds_the_radar_to_navigation_and_its_clusters():
     stock = included(started(SIM, world='road', stack='best'))['watchdog.launch.py']
     assert 'camera' not in stock['inputs'].split(',')
     assert {'node_ego', 'node_planner', 'node_mpc', 'status_mpc'} <= set(inputs)
-    assert not {'node_mppi', 'status_mppi'} & set(inputs)
 
 
 def test_the_navigation_group_is_the_default():
@@ -424,39 +416,6 @@ def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
     assert sent['ravensim.launch.py']['faults'] == 'true'
     assert 'camera' in sent['watchdog.launch.py']['inputs'].split(',')
     assert 'watchdog.launch.py' not in included(started(SIM, world='road', watchdog='false'))
-
-
-def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
-    # safety_filter:=shadow (13 Dec): beside navigation, publishing only what it would send.
-    assert 'safety_filter' not in names(started(SIM, world='test_lot'))
-    assert 'safety_filter' not in names(started(SIM, world='test_lot', nav='false',
-                                                safety_filter='shadow'))
-    shadow = node(started(SIM, world='test_lot', safety_filter='shadow'), 'safety_filter')
-    given = parameters(shadow)
-    car = vehicle.load()['vehicle']
-    assert given['use_sim_time'] is True
-    assert (given['wheelbase'], given['max_steer']) == (car['wheelbase'],
-                                                        car['max_steering_angle'])
-    assert given['half_width'] == car['body']['width'] / 2.0
-    # Never its live topics: the node's defaults are the shadow ones, so none is given.
-    assert not {'in_topic', 'out_topic'} & set(given)
-    assert parameters(node(started(SIM, world='test_lot', safety_filter='shadow',
-                                   sim_speed='3'), 'safety_filter'))['max_speed'] == 3.0
-    assert included(started(SIM, world='test_lot',
-                            safety_filter='shadow'))['navigation.launch.py'][
-        'filter_live'] == 'false'
-    # Live (14 Dec): navigation's command only, through it; navigation sends to _raw.
-    live = parameters(node(started(SIM, world='test_lot', safety_filter='live',
-                                   behaviour='true'), 'safety_filter'))
-    assert (list(live['drivers']), live['in_topic'], live['out_topic']) == (
-        ['nav'], '/drivers/{d}/cmd_vel_raw', '/drivers/{d}/cmd_vel')
-    assert included(started(SIM, world='test_lot',
-                            safety_filter='live', behaviour='true'))['navigation.launch.py'][
-        'filter_live'] == 'true'
-    with pytest.raises(ValueError, match='safety_filter'):
-        started(SIM, safety_filter='on')
-    with pytest.raises(ValueError, match='needs behaviour'):
-        started(SIM, world='test_lot', safety_filter='live', behaviour='false')
 
 
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):
@@ -628,8 +587,6 @@ def test_bad_values_stop_the_launch():
         started(SIM, world='moon')
     with pytest.raises(ValueError, match='lane:=maybe'):
         started(SIM, lane='maybe')
-    with pytest.raises(ValueError, match='controller:=dwb: pick one of mppi'):
-        started(SIM, controller='dwb')
 
 
 def cameras_command(actions):
@@ -1070,22 +1027,22 @@ def test_the_campus_widens_the_fence_by_itself():
 
 def test_the_watchdog_watches_only_our_nodes_that_run():
     # TODO 180 (Ben, 14 Nov: warn only): each name a node_* input of sensor_watchdog.yaml.
-    ours = SIM.our_nodes(nav=True, costmap='own', planner='own', tracker='mppi',
+    ours = SIM.our_nodes(nav=True, costmap='own', planner='own', tracker='mpc',
                          navigator='own', smoother='own', behaviour=True, cubes=True,
                          things=False)
-    assert 'node_planner' in ours and 'node_mppi' in ours
+    assert 'node_planner' in ours and 'node_mpc' in ours
     assert 'node_things' not in ours
     trial = SIM.our_nodes(nav=True, costmap='own', planner='', tracker='mpc',
                           navigator='own', smoother='own', behaviour=False, cubes=False,
                           things=False)
-    assert 'node_planner' not in trial and 'node_mppi' not in trial
-    assert {'node_mpc', 'status_mpc'} <= set(trial) and 'node_mpc' not in ours
+    assert 'node_planner' not in trial
+    assert {'node_mpc', 'status_mpc'} <= set(trial)
     # TODO 171 (Ben, 18 Nov: warn only): their status topics too, status_* inputs.
     assert {'status_costmap_local', 'status_costmap_global', 'status_planner',
-            'status_navigator', 'status_mppi'} <= set(ours)
-    assert 'status_planner' not in trial and 'status_mppi' not in trial
+            'status_navigator', 'status_mpc'} <= set(ours)
+    assert 'status_planner' not in trial
     assert 'status_navigator' in trial
-    assert SIM.our_nodes(nav=False, costmap='own', planner='own', tracker='mppi',
+    assert SIM.our_nodes(nav=False, costmap='own', planner='own', tracker='mpc',
                          navigator='own', smoother='own', behaviour=True, cubes=False,
                          things=False) == ['node_ego', 'node_look_ahead']
     config = os.path.join(get_package_share_directory('aav_safety'), 'config',
@@ -1234,7 +1191,7 @@ def test_the_joysticks_driver_is_stock_unless_asked():
 
 
 # Who's who (docs/designs/2026-12-03_digital-twin.md, step 1): car_file:=.
-def a_car_file(tmp_path, kind='virtual', name='mppi-1'):
+def a_car_file(tmp_path, kind='virtual', name='mpc-1'):
     path = tmp_path / f'{name}.yaml'
     path.write_text(f"name: {name}\ncolour: '#3cb44b'\nkind: {kind}\n")
     return str(path)

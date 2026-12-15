@@ -398,6 +398,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "follow-core"
+version = "0.1.0"
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -632,7 +636,7 @@ dependencies = [
  "behaviour-core",
  "car-model",
  "ego-core",
- "mppi-core",
+ "follow-core",
  "scene-core",
  "serde_json",
  "spine-core",
@@ -646,17 +650,13 @@ dependencies = [
  "car-model",
  "ctrlc",
  "ego-core",
+ "follow-core",
  "futures",
  "mpc-core",
- "mppi-core",
  "rclrs",
  "ros-env",
  "spine-core",
 ]
-
-[[package]]
-name = "mppi-core"
-version = "0.1.0"
 
 [[package]]
 name = "multiversion_no_op"

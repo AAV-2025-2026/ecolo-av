@@ -5,8 +5,7 @@
  "slots": {
   "follower": {
    "allowed": [
-    "mpc",
-    "mppi"
+    "mpc"
    ],
    "launch": "aav_navigation/part_follower.launch.py",
    "part": "mpc",

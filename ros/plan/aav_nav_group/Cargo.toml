@@ -3,9 +3,9 @@ resolver = "2"
 # nav-group-core: which of the navigation nodes run (at most one follower). No ROS:
 #   cargo test -p nav-group-core
 # nav-group-node: the ROS process (rclrs), binary `nav_group`: costmap, planner, navigator,
-#   velocity_smoother and the follower (mpc or mppi) in one process, each on its own
+#   velocity_smoother and the follower (mpc) in one process, each on its own
 #   thread and executor, each built by its own package's node library (aav_costmap,
-#   aav_planner, aav_navigator, aav_smoother, aav_mpc, aav_mppi). colcon builds it through
+#   aav_planner, aav_navigator, aav_smoother, aav_mpc). colcon builds it through
 #   CMakeLists.txt.
 members = ["crates/nav-group-core", "crates/nav-group-node"]
 

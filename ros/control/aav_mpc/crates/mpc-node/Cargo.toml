@@ -21,9 +21,9 @@ futures = "0.3"
 # The one stopping law, for the barriers' stop rule (as ego builds it).
 ego-core = { path = "../../../aav_ego/crates/ego-core" }
 mpc-core = { path = "../mpc-core" }
-# Reused from aav_mppi, not copied: the held map -> odom (TODO 186) and Nav2's goal
-# and progress checks (the same as aav_track's checks.py).
-mppi-core = { path = "../../../aav_mppi/crates/mppi-core" }
+# The held map -> odom (TODO 186), Nav2's goal and progress checks and the trajectory's
+# speed reference (moved from aav_mppi when MPPI went, 15 Dec).
+follow-core = { path = "../follow-core" }
 rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"

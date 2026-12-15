@@ -21,7 +21,6 @@ planner-node = { path = "../../../aav_planner/crates/planner-node" }
 navigator-node = { path = "../../../aav_navigator/crates/navigator-node" }
 smoother-node = { path = "../../../../control/aav_smoother/crates/smoother-node" }
 mpc-node = { path = "../../../../control/aav_mpc/crates/mpc-node" }
-mppi-node = { path = "../../../../control/aav_mppi/crates/mppi-node" }
 rclrs = "0.8"
 
 [lints]

@@ -4,7 +4,7 @@ run_info: which algorithms this run uses, as the launch chose them, for the scre
 Subscribes  nothing
 Publishes   system/algorithms   diagnostic_msgs/DiagnosticStatus, reliable, transient local
                                 (latched), depth 1: name algorithms, level OK, message one
-                                short line (own, mppi, voxels...), hardware_id the run
+                                short line (own, mpc, voxels...), hardware_id the run
                                 (sim world:=road, car), values one row each - run, planner,
                                 path follower, obstacles, local EKF, global EKF, NDT,
                                 AMCL; virtual things, when on. Again every period seconds,
@@ -12,7 +12,7 @@ Publishes   system/algorithms   diagnostic_msgs/DiagnosticStatus, reliable, tran
 Serves      nothing
 Calls       nothing
 
-Parameters  profile, nav, planner, controller, tracker, lidar, radar, voxels, amcl,
+Parameters  profile, nav, planner, tracker, lidar, radar, voxels, amcl,
             ndt, ndt_ekf, virtual_things: the launch's own choices, already checked
             (sim.launch.py, car.launch.py fill them); period (2.0 s).
 
@@ -44,8 +44,7 @@ class RunInfo(Node):
         choices = Choices(
             profile=str(param('profile', 'sim')), nav=bool(param('nav', True)),
             planner=str(param('planner', 'own')),
-            controller=str(param('controller', 'mppi')),
-            tracker=str(param('tracker', 'mppi')),
+            tracker=str(param('tracker', 'mpc')),
             lidar=flags['lidar'], radar=flags['radar'], voxels=flags['voxels'],
             amcl=flags['amcl'], ndt=use(flags['ndt'], flags['ndt_ekf']),
             virtual_things=bool(param('virtual_things', False)))

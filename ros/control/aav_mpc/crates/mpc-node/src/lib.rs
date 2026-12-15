@@ -11,14 +11,14 @@ use std::{
 use anyhow::{bail, Context as _, Result};
 use car_model::ActuatorConfig;
 use ego_core::stop_law::{StopCurve, INPUT_DELAY};
+use follow_core::map_correction::{into_map, into_odom, Correction};
+use follow_core::{GoalCheck, ProgressCheck};
+use follow_core::{MapCorrection, Pose, SlewLimits, Trajectory, TrajectoryPoint};
 use futures::channel::oneshot;
 use mpc_core::{
     wrap, Command as MpcCommand, CuspRules, Direction, Frame, Geared, Keep, Kind, Lanes, Limits,
     MpcLag, Observed, Pill, Reference, Rules, Seen, Settings,
 };
-use mppi_core::follower::{GoalCheck, ProgressCheck};
-use mppi_core::map_correction::{into_map, into_odom, Correction};
-use mppi_core::{MapCorrection, Pose, SlewLimits, Trajectory, TrajectoryPoint};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{RoadAhead, Things as ThingsMsg, Trajectory as TrajectoryMsg};
 use ros_env::ackermann_msgs::msg::{AckermannDrive, AckermannDriveStamped};

@@ -10,17 +10,16 @@ in one program, `nav_group`, as the lidar group did for the lidar's:
 ```text
             ┌──────────── nav_group (one process) ────────────┐
             │ costmap   planner   navigator   velocity_smoother │  each its own thread
-            │ follower: mpc or mppi (tracker:=)                  │  and executor
+            │ follower: mpc (tracker:=)                          │  and executor
             └────────────────────────────────────────────────────┘
    the same node names, parameters, topics, services and actions as five programs
 ```
 
 Each part is built by its own package's node library (`costmap_node::run`,
-`planner_node::run`, `navigator_node::run`, `smoother_node::run`, `mpc_node::run`,
-`mppi_node::run`): no maths here, none copied. They still talk over ROS; nothing is
+`planner_node::run`, `navigator_node::run`, `smoother_node::run`, `mpc_node::run`): no maths here, none copied. They still talk over ROS; nothing is
 handed over in memory yet (the design's step 5, only if measured).
 
-The stop zone, the safety filter, behaviour and localization stay outside: a crash in
+The stop zone, behaviour and localization stay outside: a crash in
 navigation must not take a lock down.
 
 ## Interface
@@ -39,7 +38,7 @@ program.
 ## Invariants
 
 - The same node names and parameters as the separate programs.
-- Exactly one follower.
+- One follower.
 - No `unwrap` in library code; `cargo clippy -D warnings` clean.
 
 ## Testing

@@ -19,22 +19,16 @@ def test_the_default_sim_run():
     t = table(c)
     assert t['run'] == 'sim world:=road'
     assert t['planner'].startswith('ours')
-    assert t['path follower'] == 'mppi (aav_mppi)'
+    assert t['path follower'] == 'mpc (aav_mpc)'
     assert t['obstacles'] == 'lidar scan + radar'
     assert t['NDT'] == t['AMCL'] == 'off'
-    assert summary(c) == 'own, mppi'
+    assert summary(c) == 'own, mpc'
 
 
 def test_the_rows_come_in_reading_order():
     assert [k for k, _ in rows(Choices())] == [
         'run', 'planner', 'path follower', 'obstacles', 'local EKF', 'global EKF', 'NDT',
         'AMCL']
-
-
-def test_a_trial_tracker_takes_the_followers_place():
-    c = Choices(tracker='mpc')
-    assert table(c)['path follower'] == 'mpc (aav_mpc, trial)'
-    assert summary(c) == 'own, mpc'
 
 
 def test_voxels_replace_the_flat_scan():
@@ -53,7 +47,7 @@ def test_a_fused_localizer_shows_in_its_ekf():
     t = table(c)
     assert 'NDT pose' in t['global EKF']
     assert t['NDT'] == 'on, into the global EKF'
-    assert summary(c) == 'own, mppi, NDT fused'
+    assert summary(c) == 'own, mpc, NDT fused'
     assert table(Choices(ndt=use(True, False)))['NDT'].startswith('on, scored only')
 
 
@@ -70,8 +64,8 @@ def test_without_navigation_there_is_no_planner():
     assert summary(c) == 'no navigation'
 
 
-@pytest.mark.parametrize('field, value', [('planner', 'astar'), ('controller', 'dwb'),
-                                          ('tracker', 'magic'), ('ndt', 'yes')])
+@pytest.mark.parametrize('field, value', [('planner', 'astar'), ('tracker', 'magic'),
+                                          ('ndt', 'yes')])
 def test_unknown_names_are_refused(field, value):
     with pytest.raises(ValueError, match=field):
         Choices(**{field: value})
@@ -82,7 +76,6 @@ def test_it_knows_every_planner_and_tracker_the_launch_does():
     from aav_description import vehicle
     from aav_run_info import algorithms
     assert set(vehicle.PLANNERS) == set(algorithms.PLANNERS)
-    assert set(vehicle.CONTROLLERS) == set(algorithms.CONTROLLERS)
     assert set(vehicle.TRACKERS) == set(algorithms.TRACKERS)
 
 

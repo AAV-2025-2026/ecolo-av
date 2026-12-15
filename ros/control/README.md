@@ -2,13 +2,13 @@
 
 ## Overview
 
-**RavenControl: how to move.** The path follower (the MPC, or MPPI) turns navigation's
+**RavenControl: how to move.** The path follower (the MPC, with its barriers) turns navigation's
 `/plan` into a command; the smoother keeps it within the steering's rate; then **ego**, the
 car's brain, turns the chosen `(v, ω)` into an Ackermann command the car can actually
 follow, within its speed, acceleration, jerk, steering and body limits.
 
 ```
-/plan ──▶ follower (MPPI or MPC) ──▶ smoother ──▶ /drivers/nav/cmd_vel ──▶ twist_mux (ros/safety)
+/plan ──▶ follower (the MPC) ──▶ smoother ──▶ /drivers/nav/cmd_vel ──▶ twist_mux (ros/safety)
 /control/cmd_vel (TwistStamped) ──▶ ego ──▶ /ego/actuator_cmd (AckermannDriveStamped, 50 Hz)
                                        ├──▶ /ego/trace (Path, base_link, 10 Hz): where it goes
                                        └──▶ /ego/stop_point (base_link): where a full brake stops it
@@ -23,7 +23,6 @@ ego holds the car model (`docs/car-model.md`): it can lead for the actuators' la
 | Package | What it is |
 |---|---|
 | [aav_mpc](./aav_mpc/README.md) | the path follower: the one MPC (3 Dec), steering and speed planned through the car's lags, calm, keeping off things: `tracker:=mpc`, the default since 13 Dec; says `/drivers/nav/lag_aware` |
-| [aav_mppi](./aav_mppi/README.md) | Nav2's MPPI ported to Rust, its model with the actuators' lag: `tracker:=mppi`, a challenger since 13 Dec (the default before) ([page](../../docs/mppi.md)); says `/drivers/nav/lag_aware` |
 | [aav_smoother](./aav_smoother/README.md) | the velocity smoother in Rust (Nav2's `velocity_smoother` for a car: the steering's rate and full lock) ([page](../../docs/own-smoother.md)) |
 | [aav_ego](./aav_ego/README.md) | `ego` and `look_ahead` in Rust, one process (Ben, 16 Nov); and ego's launch file and config, its bicycle-model maths in Python (`ackermann.py`, `dynamics.py`: the Rust's yardstick) and a linear vehicle model for tuning |
 

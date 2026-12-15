@@ -4,9 +4,9 @@
 lag-aware MPC in Rust, with every MPC variant's best parts always on. It plans the steering
 and the set speed through the car's own lags, follows a smoothed line, costs the sideways
 jerk, takes the trajectory's speed, keeps off things by barriers, and knows the steering's
-deadband. **The default follower since 13 Dec** (`tracker:=mpc`; `mppi` its challenger,
-[the scores](../../../docs/league-results-2026-12-13.md)); the name stays `mpc`
-for now (a rename to `mpc` can follow).
+deadband. **The only path follower since 15 Dec** (`tracker:=mpc`; the default since
+13 Dec, [the scores](../../../docs/league-results-2026-12-13.md); MPPI went on 15 Dec,
+git tag `save/mppi-2026-12-15`, its scores the baseline).
 
 ```
 navigator --FollowPath--> mpc --cmd_vel_nav--> velocity_smoother
@@ -45,7 +45,7 @@ What went on 3 Dec (git tag `save/mpc-variants`): the Python MPCs (`aav_track`'s
 
 ```sh
 pixi run virtualcar world:=test_lot tracker:=mpc
-pixi run measure controllers --trackers mpc mppi --tours lot --reversing
+pixi run measure controllers --trackers mpc --tours lot --reversing
 ```
 
 ### Forward and back (TODO 213)
@@ -103,7 +103,7 @@ command ─> dead time ─> deadband ─> motor (rate) ─> linkage (lag) ─> w
 | Offset | `steer_offset` 0 | yes | yes |
 | Deadband | `steer_deadband` 0.005 rad | yes | **since 3 Dec**: the prediction holds the motor's target for a smaller change; the slopes stay smooth (a deadband would flatten them). Not while a barrier is near: a plan held straight at a thing dead ahead has no side to turn to |
 
-The same numbers `mppi`'s `LagModel` takes (`vehicle.mpc_params`).
+vehicle.yaml's actuators (`vehicle.mpc_params`, `ACTUATOR_KEYS`).
 
 On the pretend car (`closed_loop.rs`, `told_the_steering_s_deadband_it_sways_less`; `--
 --nocapture` prints it), its steering ignoring changes under the band, the MPC told the
@@ -370,7 +370,7 @@ at 0.00 m is the first one, made before the lidar had the car. MPPI kept 3.60 m 
 
 Results: succeeded; aborted with `FAILED_TO_MAKE_PROGRESS`, `INVALID_PATH`, `TF_ERROR`,
 `UNKNOWN` (no odometry, or a QP that can't be solved); canceled. The goal and progress
-checks are Nav2's (`mppi-core`'s `GoalCheck`, `ProgressCheck`, the same as `checks.py`).
+checks are Nav2's (`follow-core`'s `GoalCheck`, `ProgressCheck`, the same as `checks.py`).
 
 ### Parameters
 
@@ -414,7 +414,6 @@ From `config/mpc.yaml`: `lateral_accel`, `odom_timeout`, the map correction's ra
 ## Invariants
 
 - Forward and back with `reversing:=true`; a change of gear only standing at a cusp.
-  Never both followers: with it, `mppi` doesn't start.
 - A path with no cusp is one forward stretch: the same commands as `MpcLag` alone.
 - The model stays the Python's: `vectors.json` (made by `lag_model.py` before it went)
   holds `model.rs` to it.
@@ -451,6 +450,6 @@ cargo test --release -p mpc-core --test closed_loop -- --nocapture   # prints th
 | `scene-core`'s `pill.rs` | kinds by name; a parked car a long pill as wide as it is, turned with its box; a moving car pointing its way and reaching on; a walker short along its way, a circle standing; a cone a circle, unnamed things by size; the circles cover the pill's whole edge, never 20 % beyond; bad boxes refused |
 | `barrier.rs`, `tests/barrier.rs` | a parked car is a pill, not a circle: 2 m beside the path, its circle asks a stop on 19 ticks, its pill none; H's sign and slope, the reach, the bend held, the room to stop, the rule's induction; the body's box, and inside a circle on past but never nearer (5 Dec); on the pretend car: through the object without barriers and never touching with (3 objects, 1 and 3 m/s, with 0.2 s of dead time), round it at speed and back on the path, stopped short when slow and head on, a smaller gamma turning sooner, the stop rule alone, a far object changing nothing, bad rules refused; a stop line beside a post (3 Dec, TODO 3.4a): the QP settles (under 60 of 600 ticks unsolved, 248 before) and the wheels stay straight at the stop |
 | `tests/closed_loop.rs` (steering) | a pretend car whose steering ignores changes under 0.01, 0.02, 0.04 rad: the MPC told the band sways less than not told, on four paths at 1 and 2 m/s, as close to the path |
-| `tests/closed_loop.rs` | a pretend car (ego's ramps, the shared car model at 100 Hz): straight at 1 and 3 m/s, no speed overshoot, a 1 m offset, an 8 m bend, the U-turn at 2 m/s with vehicle.yaml's lags (0.21 m off the raw path, the smoothed line cutting its 3.6 m bends) and doubled (0.15 m), the stop at the end, the dead-time queues, the tick time, bad numbers. Forward and back (a pretend ego both ways): 8 m straight back (under 0.05 m off), 6 m on, a stop at the cusp (0.02 m short, 0.03 m/s), back round a 5 m bend (0.007 m off); forward, back, forward (each gear changed within 0.11 m of its cusp, standing). A trajectory's speed (step 3, `mppi-core`'s `trajectory.rs`): 1 m/s held on a 3 m/s cruise, 0 asked before the trajectory's stop at 12 m and held |
+| `tests/closed_loop.rs` | a pretend car (ego's ramps, the shared car model at 100 Hz): straight at 1 and 3 m/s, no speed overshoot, a 1 m offset, an 8 m bend, the U-turn at 2 m/s with vehicle.yaml's lags (0.21 m off the raw path, the smoothed line cutting its 3.6 m bends) and doubled (0.15 m), the stop at the end, the dead-time queues, the tick time, bad numbers. Forward and back (a pretend ego both ways): 8 m straight back (under 0.05 m off), 6 m on, a stop at the cusp (0.02 m short, 0.03 m/s), back round a 5 m bend (0.007 m off); forward, back, forward (each gear changed within 0.11 m of its cusp, standing). A trajectory's speed (step 3, `follow-core`'s `trajectory.rs`): 1 m/s held on a 3 m/s cruise, 0 asked before the trajectory's stop at 12 m and held |
 
 `colcon test --packages-select aav_mpc` runs the same; `pixi run test` everything.

@@ -11,28 +11,24 @@ FILE = os.path.join(HERE, '..', 'config', 'stacks.yaml')
 SIM_LAUNCH = os.path.join(HERE, '..', '..', 'aav_bringup', 'launch', 'sim.launch.py')
 LEAGUE = stacks.load(FILE)
 # Each switch's fallback in sim.launch.py (STACK_FALLBACK): the champions', Nav2's.
-DEFAULTS = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT_TRACKER,
+DEFAULTS = {'tracker': vehicle.DEFAULT_TRACKER,
             'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
             'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
             'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
             'planner_search': vehicle.PLANNER_SEARCHES[0],
-            'plan_smoothing': 'nav2', 'map_correction': 'newest', 'mppi_steer_gamma': '',
-            'mppi_batch': '',
-            'mppi_sampling': '', 'lane_pass_shape': '',
+            'plan_smoothing': 'nav2', 'map_correction': 'newest', 'lane_pass_shape': '',
             'lane_costs': 'false', 'lane_source': lane_map.DEFAULT_LANE_SOURCE,
             'lane_route': 'false', 'costmap_chunks': 'off',
             'kerbs': 'false', 'things': 'false', 'lane_pose': 'false',
             'lane_graph': lane_map.DEFAULT_LANE_GRAPH, 'local_chunks': 'false'}
 # What the launch passes when no switch is given: each declared empty, "the stack's choice".
 NOT_GIVEN = {name: stacks.CHOSEN for name in DEFAULTS}
-VALID = {'controller': vehicle.CONTROLLERS, 'tracker': vehicle.TRACKERS,
+VALID = {'tracker': vehicle.TRACKERS,
          'planner': vehicle.PLANNERS, 'costmap': vehicle.COSTMAPS,
          'navigator': vehicle.NAVIGATORS, 'smoother': vehicle.SMOOTHERS,
          'behaviour': ('true', 'false'), 'ndt_ekf': vehicle.NDT_EKF_CHOICES,
          'planner_search': vehicle.PLANNER_SEARCHES,
          'plan_smoothing': tuple(vehicle.PLAN_SMOOTHINGS), 'map_correction': ('newest', 'slow'),
-         'mppi_steer_gamma': ('', '0.05'), 'mppi_batch': ('', '1000'),
-         'mppi_sampling': ('',) + vehicle.MPPI_SAMPLINGS,
          'lane_pass_shape': ('', 'cosine', 'jerk'),
          'lane_costs': ('true', 'false'), 'lane_source': lane_map.LANE_SOURCES,
          'lane_route': ('true', 'false'),
@@ -86,7 +82,7 @@ def test_no_level_has_a_nav2_option_left():
             assert option.get('costmap', 'own') == 'own', name
             assert option.get('navigator', 'own') == 'own', name
             assert option.get('smoother', 'own') == 'own', name
-            assert option.get('tracker', 'mppi') != 'none', name
+            assert option.get('tracker', 'mpc') != 'none', name
             assert option.get('planner', 'own') == 'own', name
     best = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS)
     assert (best['costmap'], best['navigator'], best['planner'], best['tracker'],
@@ -146,9 +142,9 @@ def test_a_switch_set_by_hand_wins():
 
 
 def test_a_switch_set_by_hand_to_its_fallback_still_wins():
-    # tracker:=mppi is the fallback's value: still told apart from "not given".
-    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mppi'), DEFAULTS)
-    assert (out['tracker'], out['mppi_steer_gamma']) == ('mppi', '')
+    # map_correction:=newest is the fallback's value: still told apart from "not given".
+    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, map_correction='newest'), DEFAULTS)
+    assert out['map_correction'] == 'newest'
     out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mpc'), DEFAULTS)
     assert (out['costmap'], out['tracker']) == ('own', 'mpc')
 
@@ -198,9 +194,6 @@ def test_a_level_switch_picks_its_option_over_the_stacks():
     assert (out['planner'], out['planner_search']) == ('own', 'hybrid')
     assert out['plan_smoothing'] == 'nav2'
     assert out['tracker'] == 'mpc'  # the other levels stay the stack's
-    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'steer': 'mppi'})
-    assert (out['controller'], out['tracker']) == ('mppi', 'mppi')
-    assert (out['map_correction'], out['mppi_steer_gamma']) == ('newest', '')
     out = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS, {'pose': 'ndt_ekf'})
     assert (out['ndt_ekf'], out['costmap']) == ('true', 'own')
 

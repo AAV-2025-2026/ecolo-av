@@ -1,7 +1,7 @@
 //! mpc: the one MPC (docs/designs/2026-12-03_one-mpc.md), in controller_server's
 //! FollowPath place: the lag-aware MPC with the smoothed line, the sideways jerk's cost,
 //! the trajectory's speed, the barriers and the steering's deadband always on. A
-//! challenger to mppi (tracker:=mpc).
+//! path follower (tracker:=mpc).
 //!
 //! Action      follow_path                 nav2_msgs/action/FollowPath: the navigator's, a new
 //!                                         goal each time the planner replans (the newest
@@ -90,9 +90,9 @@
 //!             it may drive on past or away, never nearer than the thing and the margin.
 //!             The status gains barrier_m, barrier_slack_m2, barrier_stop.
 //!
-//! navigation.launch.py tracker:=mpc starts it in mppi's place. Everything
+//! navigation.launch.py tracker:=mpc starts it. Everything
 //! after cmd_vel_nav is unchanged. The maths is the `mpc-core` crate (`Geared`); the map
-//! correction and Nav2's goal and progress checks are `mppi-core`'s (aav_mppi); this
+//! correction and Nav2's goal and progress checks are `follow-core`'s; this
 //! file only moves messages.
 
 use std::sync::Arc;

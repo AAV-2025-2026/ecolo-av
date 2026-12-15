@@ -73,7 +73,7 @@ local' and 'costmap global'; empty: all). Silence for max_age is STALE (a node t
 in the graph still says nothing), unless the rule says quiet_ok: the node speaks only while
 it works (the planner, one a plan; the path follower, while a path runs), so silence is
 quiet, OK, and an old complaint no longer counts. Its stop switch works as any input's:
-false by default (respawn, mppi's costmap age and twist_mux's timeout already stop
+false by default (respawn, the follower's costmap age and twist_mux's timeout already stop
 the car), true to hold Nav2 and the AI slot while it isn't OK.
 
 A detections input (kind detections) watches a camera through its detector's output: the

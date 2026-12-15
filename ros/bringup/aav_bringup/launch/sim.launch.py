@@ -11,7 +11,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [actuator_model:=true] [speed_loop:=default|smooth|lqi|firm] [speed_loop_model:=]
       [sim_speed:=]
       [payload:=0] [adaptive_brake:=false]
-      [reversing:=true] [controller:=] [planner:=] [tracker:=] [costmap:=] [navigator:=]
+      [reversing:=true] [planner:=] [tracker:=] [costmap:=] [navigator:=]
       [smoother:=] [behaviour:=]
       [amcl:=false] [amcl_impl:=rust] [voxels:=false] [voxels_impl:=rust] [kerbs:=]
       [ego_impl:=rust]
@@ -28,7 +28,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [watch_hud:=false] [faults:=false] [spine:=false] [arm:=true]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp] [esp32_status_port:=8766]
       [legacy_impl:=rust]
-      [bridge:=rust|python] [safety_filter:=off]
+      [bridge:=rust|python]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
       [season:=auto] [sun_time:=]
   pixi run virtualcar                                   the virtual car: setup:=car (below)
@@ -135,22 +135,14 @@ bench's argument names:
                       lattice_headings:=32: the lattice's trial file, 32 headings
                       plan_smoothing:=strong: the planner's smoother pulls harder, so a
                       road at an angle is no staircase (a challenger, TODO 168)
-                      mppi_steer_gamma:=0.05: mppi's control cost on its steering
-                      (empty: nav2.yaml's steer_gamma, 0.05: less sampling jitter,
-                      TODO 168)
-                      mppi_batch:=1000: mppi's samples a tick (empty: nav2.yaml's,
-                      1000: half the work a tick of Nav2's 2000, TODO 152)
                       mpc_corridor:=true: mpc keeps between its lane's two
                       lines, from the world's lane map (with path:=lane or
                       lane_costs:=true; a challenger, Ben 26 Nov); the tube elsewhere
-                      mppi_sampling:=smooth: mppi samples the steering's
-                      change, so its commands come out smooth (TODO 212, a challenger)
                       planner_search:=hybrid: ours runs Nav2's Hybrid-A* ported instead
                       of the lattice (a challenger, the league's hybrid)
-  tracker:=mpc another path follower (mppi, ours in Rust, is the default;
-                      mpc: the one MPC), on the same planner, smoother and stop
-                      zone. Both reverse
-  costmap:=own, navigator:=own, smoother:=own, controller:=mppi
+  tracker:=mpc        the path follower: the one MPC with its barriers, the only one
+                      since 15 Dec (MPPI went: save/mppi-2026-12-15). It reverses
+  costmap:=own, navigator:=own, smoother:=own
                       each the only option since Nav2 went (17 Nov, TODO 184; its scores:
                       docs/history/league-results-2026-11-16.md)
   behaviour:=false    no behaviour planner (on by default with stack:=ours). On:
@@ -327,7 +319,7 @@ bench's argument names:
                       (navigation.launch.py)
   reference:=path     the fallback: the follower's speed the path's flat one. trajectory,
                       the default since 3 Dec (1 Dec), with trajectory:=true and behaviour:
-                      the follower (mppi, mpc) takes its speed from the
+                      the follower (mpc) takes its speed from the
                       trajectory, the line it follows stays the path's; with another
                       tracker or no trajectory, the path's (navigation.launch.py)
   map_correction:=slow  the default since 29 Nov (Ben: the straight-line wander cut 3 to 4
@@ -385,14 +377,6 @@ bench's argument names:
                       virtual_things:=true (with it): the others as virtual things, into
                       perception (their own stop zone source and costmap layer, a second
                       behaviour tracker, the MPC's circles) instead of this Ravensim
-  safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
-                      it reads the drivers' commands and says what it would send on
-                      /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
-                      nothing drives from them. off (the default): not started.
-                      live (14 Dec, the league's step): navigation's command goes through
-                      it (/drivers/nav/cmd_vel_raw -> filter -> /drivers/nav/cmd_vel), so
-                      it drives; the stop zone stays before it. Needs behaviour:=true (the
-                      road ahead it keeps to); not with car_command:=true
   actuator_model:=false  the old instant car instead of the actuator model (sim_adapter;
                       vehicle.yaml's actuators:), to compare the two
   actuators:="throttle_lag=0.3,drag=0.2"  the simulated car's own actuator numbers, over
@@ -423,7 +407,7 @@ bench's argument names:
                       follower copes with a car slower than it was told (1.0: as written)
   speed_loop:=firm    the spine's speed loop profile the modelled car runs (default,
                       smooth, lqi, firm), and the one every model of the car assumes: the
-                      path follower's (mppi, mpc; the MPC refuses lqi),
+                      path follower's (the MPC refuses lqi),
                       ego's trace and the behaviour planner's stopping
                       law (TODO 163). The real car's spine runs default
   speed_loop_model:=smooth  the loop every model of the car assumes, when it is not the
@@ -631,13 +615,12 @@ def include(context, package, launch_file, **args):
 # The switches a stack (stack:=, config/stacks.yaml) may set. Each is declared empty
 # (stacks.CHOSEN: "the stack's choice"), so any value given by hand wins; with no stack,
 # an empty one takes its fallback here (the champions': ours since Nav2 went, 17 Nov).
-STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT_TRACKER,
+STACK_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER,
                   'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
                   'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
                   'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
                   'planner_search': vehicle.PLANNER_SEARCHES[0],
                   'plan_smoothing': 'nav2', 'map_correction': 'slow',
-                  'mppi_steer_gamma': '', 'mppi_batch': '', 'mppi_sampling': '',
                   'lane_pass_shape': '',
                   'lane_costs': 'false', 'lane_source': DEFAULT_LANE_SOURCE, 'lane_route': 'false',
                   'costmap_chunks': 'off', 'kerbs': 'false', 'things': 'false',
@@ -751,14 +734,9 @@ def launch_setup(context):
     if flag['virtual_things'] and not flag['world_peer']:
         raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
                          'brings the virtual things in')
-    # safety_filter:= off, shadow or live (navigation's command through it, 14 Dec).
-    filter_mode = vehicle.check_safety_filter(arg('safety_filter'))
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
-    controller = arg('controller').lower()
-    if controller not in vehicle.CONTROLLERS:
-        raise ValueError(f'controller:={controller}: pick one of {", ".join(vehicle.CONTROLLERS)}')
     tracker = vehicle.check_tracker(arg('tracker'), flag['reversing'])
     # The simulated car's speed loop, and the one the followers', ego's and behaviour's
     # models assume: the car's own unless speed_loop_model:= says otherwise (TODO 163).
@@ -974,7 +952,7 @@ def launch_setup(context):
     actions.append(Node(package='aav_run_info', executable='run_info', name='run_info',
                         parameters=[{'use_sim_time': True, 'profile': profile,
                                      'nav': flag['nav'], 'planner': planner,
-                                     'controller': controller, 'tracker': tracker,
+                                     'tracker': tracker,
                                      'lidar': lidar, 'radar': radar,
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
                                      'ndt_ekf': ndt_ekf,
@@ -1020,20 +998,16 @@ def launch_setup(context):
                                            else ''),
                                stop_zone=(radar or lidar or flag['ghost']
                                           or flag['virtual_things']),
-                               filter_live=str(filter_mode == 'live').lower(),
                                camera_obstacles=flag['camera_obstacles'],
                                max_speed=sim_speed,
                                reversing=str(flag['reversing']).lower(),
-                               controller=controller, tracker=tracker, planner=planner,
+                               tracker=tracker, planner=planner,
                                costmap=vehicle.check_costmap(arg('costmap')),
                                navigator=vehicle.check_navigator(arg('navigator')),
                                smoother=vehicle.check_smoother(arg('smoother')),
                                lattice_headings=arg('lattice_headings'),
                                plan_smoothing=vehicle.check_plan_smoothing(
                                    arg('plan_smoothing')),
-                               mppi_steer_gamma=arg('mppi_steer_gamma'),
-                               mppi_batch=arg('mppi_batch'),
-                               mppi_sampling=arg('mppi_sampling'),
                                mpc_corridor=arg('mpc_corridor'),
                                lidar_memory=arg('lidar_memory'),
                                global_window=arg('global_window'),
@@ -1126,22 +1100,6 @@ def launch_setup(context):
                                inputs=','.join(inputs), use_sim_time='true',
                                watchdog_impl=vehicle.check_watchdog_impl(
                                    arg('watchdog_impl'))))
-    # safety_filter:=shadow (13 Dec): the filter judges the drivers' commands beside
-    # navigation and only publishes what it would send; twist_mux never reads it.
-    # live (14 Dec): navigation's command goes through it (navigation.launch.py
-    # filter_live), the stop zone before it; the other drivers stay as they are.
-    if filter_mode == 'live' and flag['nav'] and not flag['behaviour']:
-        # The filter keeps the car inside the road ahead: with none, no forward motion.
-        raise ValueError('safety_filter:=live needs behaviour:=true (its road ahead)')
-    if filter_mode in ('shadow', 'live') and flag['nav']:
-        live = {'drivers': ['nav'], 'in_topic': '/drivers/{d}/cmd_vel_raw',
-                'out_topic': '/drivers/{d}/cmd_vel'} if filter_mode == 'live' else {}
-        actions.append(Node(package='aav_safety_filter', executable='safety_filter',
-                            name='safety_filter', output='screen',
-                            parameters=[{'use_sim_time': True,
-                                         **vehicle.safety_filter_params(vehicle.load(),
-                                                                        sim_speed),
-                                         **live}]))
     # The goal leash (TODO 116): a laptop driver (aav_language) that goes quiet loses its
     # goals, as on the car. Does nothing until the language driver beats.
     actions.append(Node(package=vehicle.GOAL_LEASH_IMPLS[
@@ -1331,7 +1289,7 @@ def our_nodes(nav, costmap, planner, tracker, navigator, smoother, behaviour, cu
     if nav:
         names += [name for name, on in (
             ('node_costmap', costmap == 'own'), ('node_planner', planner == 'own'),
-            ('node_navigator', navigator == 'own'), ('node_mppi', tracker == 'mppi'),
+            ('node_navigator', navigator == 'own'),
             ('node_mpc', tracker == 'mpc'),
             ('node_smoother', smoother == 'own'), ('node_behaviour', behaviour),
             ('node_voxels', cubes), ('node_things', things),
@@ -1339,7 +1297,7 @@ def our_nodes(nav, costmap, planner, tracker, navigator, smoother, behaviour, cu
             ('status_costmap_global', costmap == 'own'),
             ('status_planner', planner == 'own'),
             ('status_navigator', navigator == 'own'),
-            ('status_mppi', tracker == 'mppi'), ('status_mpc', tracker == 'mpc')) if on]
+            ('status_mpc', tracker == 'mpc')) if on]
     return names
 
 
@@ -1662,9 +1620,6 @@ def generate_launch_description():
         DeclareLaunchArgument('ghost', default_value='false',
                               description='a pretend person only navigation sees (aav_ghost); '
                                           'place it with pixi run ghost ahead 10'),
-        DeclareLaunchArgument('safety_filter', default_value='off',
-                              description='shadow: the safety filter beside navigation, '
-                                          'publishing only what it would send; off: none'),
         DeclareLaunchArgument('sim_speed', default_value='',
                               description='m/s, up to 5: a higher top speed for ego and the '
                                           "follower than the car's 1.0, simulators only"),
@@ -1672,32 +1627,16 @@ def generate_launch_description():
                               description='the car may drive backwards, at up to '
                                           "vehicle.yaml's max_reverse_speed "
                                           '(docs/learn-navigation.md, Reversing)'),
-        DeclareLaunchArgument('controller', default_value=stacks.CHOSEN,
-                              description="mppi: nav2.yaml's MPPI block, which mppi "
-                                          "reads (Nav2's controller_server went, 17 Nov). "
-                                          "Empty: the stack's choice"),
         DeclareLaunchArgument('planner', default_value=stacks.CHOSEN,
                               description=', '.join(vehicle.PLANNERS) + ': the planner. '
                                           "own (ours) keeps to the car's turning radius "
                                           '(docs/own-planner.md). '
                                           "Empty: the stack's choice"),
-        DeclareLaunchArgument('mppi_batch', default_value=stacks.CHOSEN,
-                              description='with tracker:=mppi: its samples a tick '
-                                          "(TODO 152); nav2.yaml's 1000 when nothing sets "
-                                          'it'),
         DeclareLaunchArgument('mpc_corridor', default_value='false',
                               description='with tracker:=mpc: true, it keeps between '
                                           "its lane's two lines, from the world's lane map "
                                           '(path:=lane or lane_costs:=true; a challenger, '
                                           'Ben 26 Nov)'),
-        DeclareLaunchArgument('mppi_sampling', default_value=stacks.CHOSEN,
-                              description='with tracker:=mppi: correlated (the champion) '
-                                          "or smooth, noise on the steering's change (TODO "
-                                          '212; failed on University, 2 Dec)'),
-        DeclareLaunchArgument('mppi_steer_gamma', default_value=stacks.CHOSEN,
-                              description="with tracker:=mppi: its steering's control cost "
-                                          "weight (TODO 168); nav2.yaml's steer_gamma, 0.05, "
-                                          'when nothing sets it'),
         DeclareLaunchArgument('plan_smoothing', default_value=stacks.CHOSEN,
                               description="the planner's smoother: nav2, Nav2's weights; "
                                           "strong, it also takes out the lattice's staircase "
@@ -1875,8 +1814,7 @@ def generate_launch_description():
         DeclareLaunchArgument('car_command', default_value='false',
                               description='true: navigation sends its steering angle beside '
                                           'each twist, and ego steers by it (no atan, the '
-                                          'wheels turn at a standstill); a challenger, 1 Dec, '
-                                          'mppi or mpc only'),
+                                          'wheels turn at a standstill); a challenger, 1 Dec'),
         DeclareLaunchArgument('trajectory', default_value=vehicle.DEFAULT_TRAJECTORY,
                               description='true (the default since 3 Dec), with behaviour: '
                                           '/world/trajectory too, the road ahead with a '
@@ -1885,8 +1823,8 @@ def generate_launch_description():
         DeclareLaunchArgument('reference', default_value=vehicle.DEFAULT_REFERENCE,
                               description="the follower's speed: trajectory (the default "
                                           "since 3 Dec: /world/trajectory's planned speed, "
-                                          'with trajectory:=true, behaviour and mppi or '
-                                          "mpc; else the path's) or path (the "
+                                          'with trajectory:=true and behaviour; '
+                                          "else the path's) or path (the "
                                           'fallback)'),
         DeclareLaunchArgument('goal_snap', default_value=vehicle.DEFAULT_GOAL_SNAP,
                               description="the planner's goal: off, the asked goal (the "

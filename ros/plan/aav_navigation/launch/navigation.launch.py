@@ -10,7 +10,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
       [plan_around:=true] [behaviour:=false] [behaviour_impl:=rust] [things:=false]
       [trajectory:=true] [reference:=trajectory]
-      [replan_hz:=1.0] [replan_from:=path] [goal_snap:=off] [tracker:=mppi]
+      [replan_hz:=1.0] [replan_from:=path] [goal_snap:=off] [tracker:=mpc]
       [map_correction:=slow] [speed_loop:=default]
       [amcl:=false] [amcl_impl:=rust] [amcl_x:=0.0] [amcl_y:=0.0] [amcl_yaw:=0.0]
       [amcl_map:=]
@@ -28,7 +28,7 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
   navigator         our navigator (aav_navigator): navigate_to_pose,
                     navigate_through_poses, follow_waypoints, follow_gps_waypoints
                     (Nav2's action names, so no goal sender changed)
-  mppi          the follower (aav_mppi; tracker:= for another): follow_path ->
+  mpc               the follower (aav_mpc, the one MPC): follow_path ->
                     cmd_vel_nav. In part_follower.launch.py, which this file includes:
                     a car file's follower slot (the digital twin, step 2)
   velocity_smoother our smoother (aav_smoother's car_smoother, under that name):
@@ -36,13 +36,8 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
   stop_zone         the stop zone (aav_stop_zone, a safety lock): /control/cmd_vel_smoothed
                     -> /drivers/nav/cmd_vel, zero for points in the box ahead (behind,
                     reversing) or a silent sensor; its state on /safety/stop_zone/state
-  filter_live:=true (false; 14 Dec): the safety filter (aav_safety_filter) drives:
-                    navigation's command goes to /drivers/nav/cmd_vel_raw, and the filter,
-                    started by the caller (sim.launch.py safety_filter:=live), sends on
-                    /drivers/nav/cmd_vel. Not with car_command (its steering angle would
-                    pass the filter)
   car_command:=true (false; 1 Dec, the trajectories design's option C, a challenger):
-                    the follower (mppi, mpc) also sends its steering angle
+                    the follower (mpc) also sends its steering angle
                     (/drivers/nav/follower/car_cmd) beside each twist with its stamp; the
                     smoother takes it in the twist's place and sends car_cmd_smoothed
                     (/control/car_cmd_smoothed); the stop zone passes it
@@ -53,7 +48,7 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
                     /world/trajectory with each road ahead: its line with a planned speed,
                     acceleration and time at each point. false: the fallback, none
   reference:=path   (trajectory, the default since 3 Dec; the trajectories design's step
-                    3): the follower (mppi, mpc) takes its speed from
+                    3): the follower (mpc) takes its speed from
                     /world/trajectory's planned speed along its horizon, in the path's flat
                     speed's place; the line it follows stays the path's. Without
                     trajectory:=true and behaviour:=true, or with another tracker, it is
@@ -81,11 +76,8 @@ Switches:
                           on nav2.yaml's GridBased block (Reeds-Shepp with reversing:=true)
   lattice_headings:=32, plan_smoothing:=strong
                           the lattice's trial file and its smoother (docs/own-planner.md)
-  tracker:=mpc     the one MPC (aav_mpc) serves follow_path in mppi's
-                          place; it reverses with reversing:=true (TODO 213)
-  mppi_steer_gamma:=0.05  mppi's steering control cost (empty: nav2.yaml's, 0.05; TODO 168)
-  mppi_batch:=1000        mppi's samples a tick (empty: nav2.yaml's, 1000; TODO 152)
-  mppi_sampling:=smooth   mppi samples the steering's change (TODO 212)
+  tracker:=mpc            the one MPC (aav_mpc), the only follower since 15 Dec; it
+                          reverses with reversing:=true (TODO 213)
   mpc_corridor:=true      mpc keeps between its lane's two lines (a challenger,
                               off by default): the room from the lane map (lane_route:=,
                               else lane_costs:=, else lane_map:=); the tube elsewhere
@@ -93,7 +85,7 @@ Switches:
                           (TODO 186)
   speed_loop:=firm        the spine's speed loop profile the follower and the behaviour
                           planner assume (TODO 163)
-  costmap:=own, navigator:=own, smoother:=own, controller:=mppi
+  costmap:=own, navigator:=own, smoother:=own
                           each the only option since Nav2 went; kept for a challenger
   amcl:=true              AMCL, scored only: on the map and /sensors/lidar/scan
                           (lidar:=true); amcl_map:= gives it its own map (amcl_map_server).
@@ -218,14 +210,14 @@ def voxels_car(cfg):
 
 
 def tuned_copy(source, v, reversing, max_speed, radar, lidar, ghost=False,
-               controller=vehicle.DEFAULT_CONTROLLER, plan_around=True, camera=False,
+               plan_around=True, camera=False,
                planner='hybrid', lattice_file=None, voxels=False, lidar_memory=0.0,
                global_window=0.0, plan_smoothing='nav2', kerbs=False, virtual_things=False,
                voxel_map=False):
     """Return a temporary copy of nav2.yaml, tuned by vehicle.nav2_tuned (no ROS there)."""
     with open(source) as f:
         cfg = vehicle.nav2_tuned(yaml.safe_load(f), v, reversing, max_speed, radar, lidar,
-                                 ghost, controller, plan_around, camera, planner,
+                                 ghost, plan_around, camera, planner,
                                  lattice_file, voxels, kerbs=kerbs,
                                  virtual_things=virtual_things, voxel_map=voxel_map)
     vehicle.with_lidar_memory(cfg, lidar_memory)
@@ -334,14 +326,13 @@ def perception_actions(perception, group, nav2_file, params, context):
 RESPAWN_DELAY = 1.0
 # What part_follower.launch.py reads: passed on as this file has them.
 FOLLOWER_ARGUMENTS = ('tracker', 'reversing', 'max_speed', 'speed_loop', 'map_correction',
-                      'mppi_steer_gamma', 'mppi_batch', 'mppi_sampling',
                       'mpc_corridor', 'car_command', 'reference', 'trajectory',
                       'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'ghost',
                       'virtual_things', 'use_sim_time')
 
 
 # The navigation group (aav_nav_group nav_group, TODO 23): the parts it can hold.
-NAV_GROUP_PARTS = ('costmap', 'planner', 'navigator', 'velocity_smoother', 'mpc', 'mppi')
+NAV_GROUP_PARTS = ('costmap', 'planner', 'navigator', 'velocity_smoother', 'mpc')
 
 
 def nav_part(specs, name, package, executable, parameters, remappings=()):
@@ -461,9 +452,8 @@ def nodes(context):
     # from it; the nodes that read a parameter file by their names (lidar_scan, voxels, the
     # smoother) take its rewritten twin (vehicle.rewrite: the car's footprint, heights...).
     speed = LaunchConfiguration('max_speed').perform(context).strip()
-    controller = vehicle.DEFAULT_CONTROLLER
     source = tuned_copy(f'{share}/config/nav2.yaml', v, reversing,
-                        float(speed) if speed else None, radar, lidar, ghost, controller,
+                        float(speed) if speed else None, radar, lidar, ghost,
                         flag(context, 'plan_around'), guard, planner, lattice_file, voxels,
                         float(LaunchConfiguration('lidar_memory').perform(context)),
                         float(LaunchConfiguration('global_window').perform(context)),
@@ -480,18 +470,13 @@ def nodes(context):
         ego = yaml.safe_load(f)['ego']['ros__parameters']
     max_speed = float(speed) if speed else None
 
-    # filter_live:=true (14 Dec): the safety filter sits between navigation and twist_mux.
-    filter_live = flag(context, 'filter_live')
-    nav_out = '/drivers/nav/cmd_vel_raw' if filter_live else '/drivers/nav/cmd_vel'
+    nav_out = '/drivers/nav/cmd_vel'
     smoothed = '/control/cmd_vel_smoothed' if stop_zone else nav_out
     # car_command:=true (1 Dec; the trajectories design, option C): the follower's steering
     # angle travels beside each twist, the same stamp, to ego through twist_mux's pick.
     car_command = vehicle.check_car_command(
         LaunchConfiguration('car_command').perform(context), tracker)
     smoothed_car = '/control/car_cmd_smoothed' if stop_zone else '/drivers/nav/car_cmd'
-    if filter_live and car_command:
-        raise ValueError('filter_live:=true with car_command:=true: the steering angle '
-                         'would pass the safety filter')
     car_topic = {'car_topic': '/drivers/nav/follower/car_cmd' if car_command else ''}
     # lane_costs:=<lanes.yaml>: the lanes layer in our global costmap (TODO 148).
     lane_costs = LaunchConfiguration('lane_costs').perform(context).strip()
@@ -519,8 +504,7 @@ def nodes(context):
             package=vehicle.BEHAVIOUR_IMPLS[impl], executable='behaviour', name='behaviour',
             namespace='/',
             output='screen', respawn=True, respawn_delay=1.0,
-            parameters=[vehicle.behaviour_params(nav2, cfg, ego, max_speed, controller,
-                                                 speed_loop),
+            parameters=[vehicle.behaviour_params(nav2, cfg, ego, max_speed, speed_loop=speed_loop),
                         {'obstacles': lidar and not voxels, 'use_sim_time': use_sim_time,
                          'lane_map': LaunchConfiguration('lane_map').perform(context),
                          # The map's stop lines (lanes.yaml's stops): stand 2 s at each.
@@ -794,9 +778,6 @@ def generate_launch_description():
                               description='Insert the stop zone (aav_stop_zone; needs the '
                                           'radar, the lidar, the ghost or the camera guard); '
                                           'empty: wherever one runs'),
-        DeclareLaunchArgument('filter_live', default_value='false',
-                              description='true: navigation sends to /drivers/nav/cmd_vel_raw '
-                                          'for the safety filter, which the caller starts'),
         DeclareLaunchArgument('camera_obstacles', default_value='false',
                               description="true: the local costmap's camera layer reads "
                                           '/perception/camera_obstacles'),
@@ -899,9 +880,6 @@ def generate_launch_description():
         DeclareLaunchArgument('reversing', default_value='false',
                               description='true: the car may drive backwards (blind: '
                                           'nothing senses behind the car but the lidar)'),
-        DeclareLaunchArgument('controller', default_value=vehicle.DEFAULT_CONTROLLER,
-                              description="mppi: nav2.yaml's MPPI block, the one the "
-                                          "followers read (Nav2's controllers went, 17 Nov)"),
         DeclareLaunchArgument('planner', default_value=vehicle.DEFAULT_PLANNER,
                               description=', '.join(vehicle.PLANNERS) + ': own '
                                           '(aav_planner, the lattice or Hybrid-A* in Rust). '
@@ -911,22 +889,10 @@ def generate_launch_description():
                               description='with planner:=own: 16 headings (the default '
                                           'file) or 32 (a trial: '
                                           'config/lattice_ackermann_32.json)'),
-        DeclareLaunchArgument('mppi_batch', default_value='',
-                              description='with tracker:=mppi: its samples a tick '
-                                          "(batch_size); empty: nav2.yaml's 1000, half the "
-                                          "work a tick of Nav2's 2000 (TODO 152)"),
         DeclareLaunchArgument('mpc_corridor', default_value='false',
                               description='with tracker:=mpc: true, it keeps between '
                                           "its lane's two lines (the lane map's; a "
                                           'challenger, Ben 26 Nov); false: the tube only'),
-        DeclareLaunchArgument('mppi_sampling', default_value='',
-                              description='with tracker:=mppi: correlated (empty too: '
-                                          "the steering's noise AR(1)) or smooth (TODO 212, "
-                                          "a challenger: noise on the steering's change)"),
-        DeclareLaunchArgument('mppi_steer_gamma', default_value='',
-                              description="with tracker:=mppi: its steering's control "
-                                          "cost weight; empty: nav2.yaml's steer_gamma (0.05: "
-                                          'less sampling jitter, TODO 168)'),
         DeclareLaunchArgument('plan_smoothing', default_value='nav2',
                               description="the planner's smoother: nav2, Nav2's weights (the "
                                           'default); strong, a challenger: it also takes out '
@@ -1044,22 +1010,22 @@ def generate_launch_description():
                               description='where the follower takes its speed from: '
                                           'trajectory (the default since 3 Dec: '
                                           "/world/trajectory's planned speed, with "
-                                          'trajectory:=true, behaviour:=true and tracker:= '
-                                          "mppi or mpc; else the path's) or path "
+                                          'trajectory:=true and behaviour:=true; '
+                                          "else the path's) or path "
                                           "(the path's flat speed, the fallback)"),
         DeclareLaunchArgument(car_file.KEEPER_SWITCH, default_value='',
                               description='slots the parts keeper starts itself '
                                           '(follower): part_follower.launch.py left out '
                                           '(sim.launch.py keeper:=true)'),
         DeclareLaunchArgument('car_command', default_value='false',
-                              description='true: the follower (mppi or mpc) '
+                              description='true: the follower (mpc) '
                                           'sends its steering angle beside each twist, '
                                           'through the smoother and the stop zone to ego '
                                           '(/drivers/nav/car_cmd); ego.launch.py '
                                           'car_command:=true reads it. A challenger, 1 Dec'),
         DeclareLaunchArgument('tracker', default_value=vehicle.DEFAULT_TRACKER,
-                              description='the path follower (mppi: aav_mppi, the '
-                                          'default; mpc: aav_mpc, the one MPC): ' +
+                              description='the path follower (mpc: aav_mpc, the one '
+                                          'MPC with its barriers): ' +
                                           ', '.join(vehicle.TRACKERS) +
                                           '. docs/trials.md'),
         DeclareLaunchArgument('map_correction', default_value='slow',

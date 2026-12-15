@@ -22,8 +22,8 @@ behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core"
 [dev-dependencies]
 serde_json = "1"
 # The trajectory's speed reference (step 3), for the closed-loop test: the node builds it
-# with the same module (mppi-core's `trajectory`), reused, not copied.
-mppi-core = { path = "../../../aav_mppi/crates/mppi-core" }
+# with the same module (follow-core's `trajectory`).
+follow-core = { path = "../follow-core" }
 
 [lints]
 workspace = true

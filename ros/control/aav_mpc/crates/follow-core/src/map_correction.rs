@@ -26,7 +26,7 @@
 //! [`SlewLimits::OFF`] (speed or turn rate 0): the old way, each new path moved into odom
 //! by the newest map -> odom, nothing between.
 
-use crate::model::{wrap, Pose};
+use crate::pose::{wrap, Pose};
 
 /// A pose in map, given odom's pose in map (the map -> odom transform), into odom.
 #[must_use]

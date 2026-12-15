@@ -319,7 +319,7 @@ def resolve(typed: Mapping[str, str], car: Mapping[str, str],
 
 
 def describe(car: Mapping) -> str:
-    """Return one line for the log: "car 'mppi-1': follower mppi, gps real..."."""
+    """Return one line for the log: "car 'mpc-1': follower mpc, gps real..."."""
     slots = ', '.join(f"{name} {slot['part']}" for name, slot in car['slots'].items())
     return f"car '{car['name']}' ({car['kind']}): {slots or 'no slots'}"
 

@@ -118,10 +118,10 @@ def a_car_file(tmp_path, kind, slots):
     return str(path)
 
 
-# A follower that isn't the default (the MPC since 13 Dec).
-MPPI_FOLLOWER = """  follower:
-    part: mppi
-    allowed: [mppi, mpc]
+# The follower slot: the MPC, the only one since 15 Dec.
+MPC_FOLLOWER = """  follower:
+    part: mpc
+    allowed: [mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]
@@ -131,15 +131,11 @@ MPPI_FOLLOWER = """  follower:
 def test_a_car_files_part_reaches_the_launch_and_a_typed_switch_wins(
         monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
-    path = a_car_file(tmp_path, 'virtual', MPPI_FOLLOWER)
-    nodes = started(SIM, car_file=path)
-    assert ('aav_mppi', 'mppi', 'mppi') in nodes
-    assert ('aav_mpc', 'mpc', 'mpc') not in nodes
-    typed = started(SIM, car_file=path, tracker='mpc')
-    assert ('aav_mpc', 'mpc', 'mpc') in typed
-    # A level typed by hand counts as typed: it wins over the car file too.
-    by_level = started(SIM, car_file=path, steer='mpc')
-    assert ('aav_mpc', 'mpc', 'mpc') in by_level
+    path = a_car_file(tmp_path, 'virtual', MPC_FOLLOWER)
+    assert ('aav_mpc', 'mpc', 'mpc') in started(SIM, car_file=path)
+    # A typed switch is checked as the car file's would be: MPPI went on 15 Dec.
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(SIM, car_file=path, tracker='mppi')
 
 
 def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
@@ -169,15 +165,14 @@ def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobo
         started(SIM, car_file=path)
 
 
-def test_the_real_car_runs_the_mpc_or_mppi_by_hand(monkeypatch, tmp_path, nobody_there):
-    # Ben, 13 Dec: "Allow MPPI fallback": mppi from the car file or typed; no other.
+def test_the_real_car_runs_the_mpc(monkeypatch, tmp_path, nobody_there):
+    # The MPC alone since 15 Dec (its MPPI fallback went).
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    nodes = started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPPI_FOLLOWER))
-    assert ('aav_mppi', 'mppi', 'mppi') in nodes
-    assert ('aav_mpc', 'mpc', 'mpc') not in nodes
-    typed = started(CAR, machine='orin', tracker='mppi')
-    assert ('aav_mppi', 'mppi', 'mppi') in typed
+    nodes = started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))
+    assert ('aav_mpc', 'mpc', 'mpc') in nodes
     assert ('aav_mpc', 'mpc', 'mpc') in started(CAR, machine='orin')
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(CAR, machine='orin', tracker='mppi')
     with pytest.raises(ValueError, match='tracker:=pid'):
         started(CAR, machine='orin', tracker='pid')
 
@@ -195,7 +190,6 @@ def names(nodes):
 
 def test_each_part_launch_file_starts_its_slot_alone():
     assert names(part(FOLLOWER)) == ['mpc']
-    assert names(part(FOLLOWER, tracker='mppi')) == ['mppi']
     assert names(part(GPS)) == ['sim_gps']
     assert names(part(GPS, gps_part='world')) == ['sim_gps']
     assert names(part(GPS, gps_part='off')) == []
@@ -267,9 +261,9 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
 
 
 def test_with_the_keeper_a_typed_part_reaches_it():
-    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mppi')
+    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mpc')
     assert 'gps gps_part:=world' in params['arguments']
-    assert 'follower tracker:=mppi' in params['arguments']
+    assert 'follower tracker:=mpc' in params['arguments']
 
 
 def test_no_keeper_without_navigation_holds_only_the_gps():
@@ -288,7 +282,7 @@ def test_one_publisher_on_system_parts(monkeypatch, nobody_there):
 def test_the_keeper_refuses_a_real_car_file(tmp_path):
     # The car file's own check refuses it first; the keeper's says so too.
     with pytest.raises(ValueError, match='is real'):
-        started(SIM, keeper='true', car_file=a_car_file(tmp_path, 'real', MPPI_FOLLOWER))
+        started(SIM, keeper='true', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))
 
 
 def test_an_empty_keeper_argument_is_the_part_launchs_own_default():

@@ -20,7 +20,7 @@ OURS = ('aav_costmap', 'aav_stop_zone', 'BEHAVIOUR_IMPLS', 'aav_nav_group')
 # navigation group, aav_nav_group) and the follower through follower_spec: their Node calls
 # take the package as a name, so these are checked by what they pass.
 NAV_PARTS = ('aav_costmap', 'aav_planner', 'aav_navigator', 'aav_smoother')
-FOLLOWERS = ('aav_mpc', 'aav_mppi')
+FOLLOWERS = ('aav_mpc',)
 
 
 def node_calls(text):

@@ -1,5 +1,9 @@
 # MPPI that knows the lag
 
+> **Removed on 15 Dec** (Ben: "commit to the path"): the one MPC with its barriers is the
+> only follower. MPPI's code is in git tag `save/mppi-2026-12-15`; this page and its scores
+> stay as the baseline.
+
 Ben, 7 Nov (0.3): **"have the algorithms know about lag"**.
 
 MPPI tries 2000 futures through a model of the car and steers by a blend of the best.
@@ -468,5 +472,5 @@ cd ros/control/aav_mppi && cargo test --release -p mppi-core
 | A live swap | it is its own node: `tracker:=` at launch only |
 | The lane's soft edge, opened | ✅ 16 Nov: while our planner passes something parked (status `how: pass`), the road ahead follows the pass and its left soft edge opens to the kerb there; `LaneCritic` reads it as sent ([own-planner.md](own-planner.md#passing-something-parked-16-nov)). Not yet driven with `lane_map:=` on |
 
-Code: [`ros/control/aav_mppi`](../ros/control/aav_mppi/README.md). Ported from
-Nav2 (Apache-2.0): [PROVENANCE](../ros/control/aav_mppi/PROVENANCE.md).
+Code: `ros/control/aav_mppi`, removed on 15 Dec (git tag `save/mppi-2026-12-15`). Ported
+from Nav2 (Apache-2.0): its `PROVENANCE.md` is in that tag.

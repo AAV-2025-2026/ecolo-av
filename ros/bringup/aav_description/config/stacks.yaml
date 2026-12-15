@@ -79,23 +79,17 @@ levels:
     what: follow the path and avoid (the path follower)
     champion: mpc
     options:
-      # Nav2's MPPI ported, its model with the actuators' lag: the champion from Nav2's
-      # going (17 Nov) to 13 Dec, a challenger since (the MPC won, below). It follows in odom with the
-      # map's corrections taken slowly (map_correction's fallback, slow, TODO 186); its own
-      # settings (nav2.yaml's MPPI block) hold ours' picks since 13 Dec: the steering's control cost 0.05 (TODO 168) and 1000
-      # samples a tick, not 2000 (TODO 152), half the work a tick for the Orin. Ours' pick
-      # since 20 Nov as mppi_lag_1k (stage 2, docs/history/league-results-2026-11-20.md):
-      # against the same with 2000 samples, 3 runs each on the lot and the box, no column
-      # worse (sway 0.025 vs 0.025 and 0.095 vs 0.100 m/s^2; off the path worst 0.64 vs 0.91
-      # and 0.60 vs 0.68 m), its tick 1.8 ms against 3.5 on Ben's Mac.
-      mppi: {controller: mppi, tracker: mppi}
+      # MPPI (Nav2's ported, with the lag) was the champion from 17 Nov to 13 Dec, then a
+      # challenger; it went on 15 Dec (Ben: "commit to the path"; git tag
+      # save/mppi-2026-12-15). Its last scores, the baseline: sway 0.038 lot / 0.069
+      # University / 0.090 campus (docs/league-results-2026-12-13.md).
       # The one MPC (aav_mpc, 3 Dec): calm, the barriers, the steering's deadband. The
       # Python mpc_lag went with it (git tag save/mpc-variants). The champion and ours'
       # pick since 13 Dec (Ben's rule: its sway on the lot within 10 % of MPPI's and every
       # leg): the car's stack, 3 runs each, sway 0.021 lot / 0.038 University / 0.093
       # campus against MPPI's 0.038 / 0.069 / 0.090, 30 of 30 legs
-      # (docs/league-results-2026-12-13.md). MPPI stays a challenger.
-      mpc: {controller: mppi, tracker: mpc}
+      # (docs/league-results-2026-12-13.md).
+      mpc: {tracker: mpc}
     score: '2026-12-13: ~/aav-tests/2026-12-13-mpc/ (baseline, confirm_jerk0.1)'
   smoother:
     what: the velocity smoother after the follower (aav_smoother, which knows it drives a car)

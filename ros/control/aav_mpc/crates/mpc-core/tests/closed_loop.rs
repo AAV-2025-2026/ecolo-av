@@ -6,13 +6,13 @@ use std::f64::consts::PI;
 use std::time::Instant;
 
 use car_model::{ActuatorConfig, CarState, Command as CarCommand, SpeedLoop, SpeedLoopProfile};
+use follow_core::{Trajectory, TrajectoryPoint};
 use mpc_core::corridor::Lines;
 use mpc_core::model::lags_scaled;
 use mpc_core::{
     wrap, Corridor, CuspRules, Geared, Keep, Limits, MpcLag, Observed, Path, Reference, Settings,
     TrackError,
 };
-use mppi_core::{Trajectory, TrajectoryPoint};
 
 /// sim_car.py's LIMITS: ego's steering rate is the tighter one.
 const LIMITS: Limits = Limits {

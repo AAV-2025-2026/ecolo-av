@@ -7,9 +7,8 @@
 # side on one domain, two packages' tests heard each other's nodes (25 Oct). Now
 # tools/pytest_plugins/aav_ros_domain.py gives each pytest run a domain no other process
 # here holds (ROS's domain_coordinator), and the tests that chose their own take it
-# (AAV_TEST_DOMAIN). aav_mppi runs after the rest, alone (24 Nov, on CI beside two other
-# packages): its closed-loop runs already use 4 threads each and passed its 600 s limit.
-# (The tests marked `timing` went with aav_track, 3 Dec.)
+# (AAV_TEST_DOMAIN). (aav_mppi, which ran alone after the rest, went on 15 Dec; the tests
+# marked `timing` went with aav_track, 3 Dec.)
 #
 # usage: tools/colcon_test.sh [colcon test options, e.g. --packages-select aav_ndt aav_mpc]
 #        (AAV_COLCON_TEST_WORKERS=1 tests one package at a time)
@@ -31,14 +30,7 @@ addopts=${PYTEST_ADDOPTS:-}
 echo "colcon test: $workers packages at a time, each pytest run on its own ROS domain"
 PYTEST_ADDOPTS="$addopts -p aav_ros_domain" \
   colcon test --parallel-workers "$workers" --event-handlers console_cohesion- "$@" \
-  --packages-skip aav_mppi --pytest-args -p aav_ros_domain
-
-# selected PACKAGE: true with no selection, or when the selection names it.
-selected() { (($# == 1)) || [[ " ${*:2} " == *" $1 "* ]]; }
-if selected aav_mppi "$@"; then
-  echo "colcon test: aav_mppi, alone"
-  colcon test --packages-select aav_mppi --event-handlers console_cohesion-
-fi
+  --pytest-args -p aav_ros_domain
 
 # tools/test.sh runs tools/tests without ROS, so these few (they write and read bags with
 # our messages) skip there: here the workspace is built, so they run.
