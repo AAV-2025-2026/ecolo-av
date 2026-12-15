@@ -55,7 +55,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 6 | Behaviour waits for the oncoming lane before a pass | ✅ |
 | 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ✅ |
 | 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | 🔧 step 1 done: `safety_filter:=live` in the sim. The lot: MPPI 8/12 legs against 6/12 (stop zone 4 stops against 926); the MPC 9/12 against 12/12 (one run went 46 m and ended where the car doesn't fit). Not the sim default; next: that run's cause |
-| 9 | Cameras name things more reliably (the parked-car test) | ⬜ |
+| 9 | Cameras name things more reliably (the parked-car test) | 🟡 the detector scores the sim car 0.3-0.5 (a "truck"); a still thing now takes a vehicle name from 0.3: named in 3 of 4 runs (about half before). Left: the miss looks like the lidar box (the car's back only) overlapping the camera box too little |
 
 ### World, maps and hardware
 

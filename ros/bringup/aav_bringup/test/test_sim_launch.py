@@ -538,6 +538,9 @@ def test_named_things_need_the_road_users(hud_package):
     assert labels[0] == 'stop sign' and 'car' in labels and 'person' in labels
     plain = included(started(SIM, world='road', perception='true', detector_impl='python'))
     assert plain['detector.launch.py']['labels'] == 'stop sign'
+    # 14 Dec: named, the detector sends weak boxes too (a still thing's vehicle name).
+    assert named['detector.launch.py']['confidence'] == '0.3'
+    assert plain['detector.launch.py']['confidence'] == '0.5'
 
 
 def test_the_road_worlds_full_graph(hud_package):
@@ -547,7 +550,8 @@ def test_the_road_worlds_full_graph(hud_package):
     # camera_obstacles needs the road users (12 Dec: it had stop signs only).
     labels = sent['detector.launch.py'].pop('labels').split(',')
     assert labels[0] == 'stop sign' and 'person' in labels and 'car' in labels
-    assert sent['detector.launch.py'] == {'use_sim_time': 'true', 'detector_impl': 'python'}
+    assert sent['detector.launch.py'] == {'use_sim_time': 'true', 'detector_impl': 'python',
+                                          'confidence': '0.5'}
     assert sent['lane_finder.launch.py'] == {'lane_finder_impl': 'rust'}
     assert 'lane_follower.launch.py' not in sent   # removed 19 Nov (TODO 264)
     assert sent['hud.launch.py'] == {}   # aav_hud's window (15 Oct)

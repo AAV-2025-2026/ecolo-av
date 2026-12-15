@@ -284,7 +284,7 @@ fn the_same_names_as_the_python() {
                 stamp: 10.0,
             },
         );
-        let label = namer.name(i as u32, &thing, 10.1);
+        let label = namer.name(i as u32, &thing, 10.1, false);
         assert_eq!(Some(label.as_str()), case["label"].as_str(), "name {i}");
     }
 }
