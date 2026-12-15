@@ -77,6 +77,8 @@ if command -v cargo >/dev/null; then
   (cd ros/perception/aav_lidar && cargo test -q --locked -p lidar-scan)
   section "ros/perception/aav_things: the things in Rust, the Python modules' answers"
   (cd ros/perception/aav_things && cargo test -q --locked -p things-core -p scene-core)
+  section "ros/perception/aav_voxel_map: the one voxel map's sums, levels and rings"
+  (cd ros/perception/aav_voxel_map && cargo test -q --locked -p voxel-map-core)
   section "ros/perception/aav_lidar_group: the lidar group's wiring (which nodes, who reads the cloud, the newest-only slot)"
   (cd ros/perception/aav_lidar_group && cargo test -q --locked -p lidar-group-core)
   section "ros/perception/aav_lane_finder: the lane finder in Rust, the Python's lanes on the same pictures"
