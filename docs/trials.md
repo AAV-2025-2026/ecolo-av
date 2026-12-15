@@ -260,6 +260,40 @@ Live, one s-course each (MPC), `/localization/ndt/pose` against the truth:
   breaking things"; `pixi run campus` bakes it); `ndt_cubes:=pcd` is today's, the
   baseline above.
 
+## The planner on the voxel map: fine near, coarse far (15 Dec)
+
+With the voxel map (the simulator's default), the planner's costmap reads its 0.25 m
+cubes to 18 m and its 0.5 m cubes (level 2, `/perception/voxel_map/far`) from 12 to 30 m;
+the follower's costmap the 0.25 m cubes; the stop zone the scan. Like for like against
+the scan (`voxel_map:=false`): MPC, the same build, one after another at load under 6.
+
+`pixi run course s-course --follower mpc [--launch voxel_map:=false]`:
+
+| Run | Gates | Closest cone | Time | Distance |
+|---|---|---|---|---|
+| voxel map 1 | 5 of 5 | 2.47 m | 144 s | 150 m |
+| voxel map 2 | 5 of 5 | 1.44 m | 137 s | 155 m |
+| voxel map 3 | 5 of 5 | 1.49 m | 163 s | 170 m |
+| scan 1 | 5 of 5 | 3.18 m | 112 s | 142 m |
+| scan 2 | 5 of 5 | 3.55 m | 113 s | 143 m |
+| scan 3 | 5 of 5 | 2.29 m | 116 s | 147 m |
+
+`pixi run sim-check --parked-car-only [--no-voxel-map]` (a car parked in the lane 15 m on):
+
+| Run | Went round, reached the goal | Clear at the closest | Slowest beside it | Stop zone |
+|---|---|---|---|---|
+| voxel map 1, 2, 3 | yes, yes, yes | 1.21, 1.16, 1.09 m | 0.83, 0.82, 0.00 m/s | never |
+| scan 1, 2, 3 | yes, yes, yes | 1.18, 1.21, 1.36 m | 0.00, 0.83, 0.68 m/s | never |
+
+* **Verdict: the scan still drives the s-course better** (about 30 s faster, 1 m further
+  from the cones); **a tie on the parked car** (both seen 17.8 m away, both round it).
+  The voxel map stays the simulator's default (Ben: make each voxel step the default,
+  "not worried about breaking things"; scores, not gates); these are the numbers to beat.
+  Where to look next: the cubes stand on the cones' full height, so the costmap inflates
+  them wider than the scan's thin ring; and the time is lost in slow sections, not stops.
+* One contract check (voxel map 2's parked car) missed `/control/command_mux/state`'s
+  publisher at the start: the stack starting, not the map.
+
 ## The room baked in voxels (15 Dec)
 
 The Lab's BAKE and a hall's BAKE also write the voxel map's `voxels/` layer beside
