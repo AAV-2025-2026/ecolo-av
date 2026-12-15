@@ -104,6 +104,39 @@ against the filter's output and covariance, as robot_localization's gate does.
 
 On their way (6 Dec): each against the default, on the same seeds, measured and plain.
 
+## The one voxel map feeds the costmap (15 Dec)
+
+`voxel_map:=true` (TODO 22, [the design](designs/2026-12-14_one-voxel-map.md)): the local
+costmap's lidar layer reads the live voxel map's cubes instead of the flat scan. The stop
+zone keeps the scan. Run: `pixi run course s-course --launch voxel_map:=true`.
+
+| What ran | one virtual car (MPPI), the campus's s-course on lot P5, no cameras |
+|---|---|
+| Where | Ben's MacBook, busy (load 8 to 15: other sims running) |
+
+| Run | Gates | Closest cone | Time | `voxel_map` CPU, memory | costmap CPU, memory |
+|---|---|---|---|---|---|
+| scan (today), s-course | **5 of 5** | 2.74 m | 126 s | - | 2.7 %, 66 MB |
+| map, s-course, first try | 0 of 5 | 0.29 m | 79 s | 19 %, 327 MB | 2.9 %, 136 MB |
+| map, s-course | **5 of 5** | 1.50 m | 228 s | 16 %, 323 MB | 2.9 %, 83 MB |
+| scan (today), a cone in the way | **5 of 5** | 1.99 m | 158 s | - | 2.5 %, 66 MB |
+| map, a cone in the way, first try | 4 of 5 | 1.27 m | 121 s | 26 %, 427 MB | 2.6 %, 89 MB |
+| map, a cone in the way | **5 of 5** | 0.46 m | 147 s | 17 %, 360 MB | 2.7 %, 85 MB |
+
+* **First tries:** the band's floor was the screens' 0.12 m (the campus's grass kerb, 0.3 m,
+  became a wall) and each cloud was placed with the newest odometry, not the car at the
+  cloud's stamp. Both fixed: the band is `lidar_scan`'s, poses are interpolated. The
+  second first try's end was the whole stack stalling (every input STALE, the costmap
+  2 s old), not the map.
+* **Verdict: no win.** It drives the course, but slower and nearer the cones, and costs a
+  sixth of a core and 320-430 MB beside the scan's few MB. The scan stays the default.
+* **What to do next:** memory first (a block holds a `BTreeMap`; a dense array, the
+  design's 3.3, or only levels 0-2 live); then 3 runs each and the parked-car check
+  (`pixi run sim-check --voxel-map --parked-car-only`), not yet run.
+* `cargo run --release -p voxel-map-core --example drive`: 5.9 ms a cloud for a
+  28,800-point turn on a MacBook (the design's budget: 2 ms), down from 10.8 ms (a fast
+  hash; one miss per voxel per cloud, as OctoMap).
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.

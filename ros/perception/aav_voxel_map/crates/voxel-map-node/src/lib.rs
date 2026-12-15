@@ -3,6 +3,7 @@
 //! (`main.rs`) says what the node subscribes, publishes and declares.
 
 use std::{
+    collections::VecDeque,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -35,14 +36,16 @@ pub fn odom_options() -> PrimitiveOptions<'static> {
 const PERIOD: f64 = 0.1;
 /// How often a repeated warning may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
+/// s of odometry kept, to place each cloud where the car was when it was taken.
+const POSE_KEPT: f64 = 2.0;
 
 /// The node's state.
 pub struct VoxelMapNode {
     shape: CubeShape,
     mount: Mount,
     live: LiveMap,
-    /// The newest odometry; none yet: the car taken as standing at odom's origin.
-    pose: Option<Pose2>,
+    /// The odometry of the last 2 s, oldest first: the car where each cloud was taken.
+    poses: VecDeque<(f64, Pose2)>,
     last_stamp: Option<f64>,
     dropped: u64,
     logger: Logger,
@@ -82,7 +85,7 @@ impl VoxelMapNode {
             shape,
             mount,
             live: LiveMap::new(rules),
-            pose: None,
+            poses: VecDeque::new(),
             last_stamp: None,
             dropped: 0,
             logger: node.logger().clone(),
@@ -95,16 +98,55 @@ impl VoxelMapNode {
         })
     }
 
-    /// Where the car is in odom.
+    /// Where the car is in odom, kept 2 s.
     pub fn on_odom(&mut self, msg: &Odometry) {
         let p = &msg.pose.pose;
         let q = &p.orientation;
         let yaw = (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z));
-        self.pose = Some(Pose2 {
-            x: p.position.x,
-            y: p.position.y,
-            yaw,
-        });
+        let stamp = f64::from(msg.header.stamp.sec) + f64::from(msg.header.stamp.nanosec) * 1e-9;
+        if self.poses.back().is_some_and(|(t, _)| stamp < *t) {
+            // Time went back (a simulator restarted): start again.
+            self.poses.clear();
+        }
+        self.poses.push_back((
+            stamp,
+            Pose2 {
+                x: p.position.x,
+                y: p.position.y,
+                yaw,
+            },
+        ));
+        while self
+            .poses
+            .front()
+            .is_some_and(|(t, _)| stamp - t > POSE_KEPT)
+        {
+            self.poses.pop_front();
+        }
+    }
+
+    /// The car at `stamp`: between the two odometry poses round it, or the nearest end.
+    fn pose_at(&self, stamp: f64) -> Option<Pose2> {
+        let after = self.poses.iter().position(|(t, _)| *t >= stamp);
+        match after {
+            None => self.poses.back().map(|(_, p)| *p),
+            Some(0) => self.poses.front().map(|(_, p)| *p),
+            Some(i) => {
+                let ((t0, a), (t1, b)) = (self.poses[i - 1], self.poses[i]);
+                let k = if t1 > t0 {
+                    (stamp - t0) / (t1 - t0)
+                } else {
+                    1.0
+                };
+                let turn = (b.yaw - a.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
+                    - std::f64::consts::PI;
+                Some(Pose2 {
+                    x: a.x + k * (b.x - a.x),
+                    y: a.y + k * (b.y - a.y),
+                    yaw: a.yaw + k * turn,
+                })
+            }
+        }
     }
 
     /// One cloud into the map; the map's cubes, the road seen and the status out.
@@ -135,7 +177,7 @@ impl VoxelMapNode {
         let base: Vec<Point> = points.iter().map(|p| self.mount.to_base(p)).collect();
         // Today's road fit and ground squares: the band stands on the same road.
         let found = cubes(&base, &self.shape);
-        let pose = self.pose.unwrap_or(Pose2 {
+        let pose = self.pose_at(stamp).unwrap_or(Pose2 {
             x: 0.0,
             y: 0.0,
             yaw: 0.0,
@@ -177,10 +219,10 @@ impl VoxelMapNode {
             ("blocks", self.live.map.block_count().to_string()),
             ("blocks_dropped", added.dropped.to_string()),
             ("voxels_level_1", self.voxels_at(1).to_string()),
-            ("odometry", self.pose.is_some().to_string()),
+            ("odometry", (!self.poses.is_empty()).to_string()),
             ("clouds_dropped", self.dropped.to_string()),
         ];
-        let (level, message) = if self.pose.is_some() {
+        let (level, message) = if !self.poses.is_empty() {
             (DiagnosticStatus::OK, "live map in odom")
         } else {
             (

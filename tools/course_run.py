@@ -5,6 +5,7 @@ Drive a test course in the simulator and score it (docs/designs/2026-12-10_test-
     pixi run course                     # the courses there are
     pixi run course s-course            # one virtual car drives it; the score
     pixi run course s-course --follower mpc
+    pixi run course s-course --launch voxel_map:=true   # a challenger, the same course
     pixi run course s-course --in-the-way   # one more cone, in the first straight's middle:
                                         # the car must go round it, and still pass
     pixi run course s-course --blocked  # a fence of cones right across the first straight:
@@ -283,7 +284,7 @@ def read_truth(path):
         return [tuple(float(r[k]) for k in ('s', 'x', 'y', 'yaw')) for r in csv.DictReader(f)]
 
 
-def run(course, follower, cameras, out, fenced=True):
+def run(course, follower, cameras, out, fenced=True, launch=()):
     """Start the car, drive the course, stop the car; return (score or None, why not)."""
     from aav_io_mux.domains import free_domain
     template = virtual_cars.CAR_FILE.read_text()
@@ -308,7 +309,7 @@ def run(course, follower, cameras, out, fenced=True):
     with log.open('w') as f:
         launch = subprocess.Popen(
             virtual_cars.command(car, car_file, 'campus', cameras,
-                                 [f'sim_speed:={course.speed}']),
+                                 [f'sim_speed:={course.speed}', *launch]),
             cwd=ROOT, start_new_session=True, stdout=f, stderr=subprocess.STDOUT)
     try:
         # A node on the domain before the launch's own check makes it refuse the domain.
@@ -335,6 +336,9 @@ def main(argv=None):
     parser.add_argument('--blocked', action='store_true',
                         help='a fence of cones across the area there: it must not pass')
     parser.add_argument('--out', type=Path, help="the run's folder")
+    parser.add_argument('--launch', action='append', default=[], metavar='NAME:=VALUE',
+                        help='one more sim.launch.py argument, such as voxel_map:=true (a '
+                             'challenger on the same course); again for more')
     parser.add_argument('--no-fence', action='store_true',
                         help="leave the area's edge out of the costmaps (as before 15 Dec)")
     args = parser.parse_args(argv)
@@ -366,7 +370,8 @@ def main(argv=None):
     if args.blocked:
         course = with_cones(course, fence(course))
     try:
-        score, why = run(course, args.follower, args.cameras, out, not args.no_fence)
+        score, why = run(course, args.follower, args.cameras, out, not args.no_fence,
+                         args.launch)
     except KeyboardInterrupt:
         say('stopped: no score')
         return 130

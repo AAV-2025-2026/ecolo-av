@@ -17,6 +17,7 @@
 //! reads the occupied voxels in the obstacle band ([`VoxelMap::band`]).
 
 mod grid;
+mod hash;
 mod live;
 mod map;
 mod project;

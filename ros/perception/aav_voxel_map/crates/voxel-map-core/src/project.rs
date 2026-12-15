@@ -19,7 +19,8 @@ pub struct Band {
 impl VoxelMap {
     /// Every occupied voxel at `level` whose mean, moved by `to_base` into `base_link`,
     /// stands between the band's heights above `road(x, y)` (the road's height there, in
-    /// `base_link`) and within its range. One point a voxel: its mean, in `base_link`.
+    /// `base_link`) and within its range. One point a voxel: its mean, in `base_link`; in no
+    /// set order.
     #[must_use]
     pub fn band(
         &self,
@@ -28,8 +29,7 @@ impl VoxelMap {
         road: impl Fn(f64, f64) -> f64,
         band: Band,
     ) -> Vec<Vec3> {
-        self.voxels(level)
-            .into_iter()
+        self.each(level)
             .filter(|(_, s)| s.occupied())
             .filter_map(|(key, s)| s.mean(self.grid.centre(key)))
             .map(to_base)

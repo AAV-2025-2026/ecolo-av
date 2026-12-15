@@ -3,8 +3,9 @@
 //! instead of voxels' with navigation.launch.py voxel_map:=true. No safety lock reads it.
 //!
 //! Subscribes  /sensors/lidar/points          sensor_msgs/PointCloud2, reliable, keep last 1
-//!             /localization/odom/local       nav_msgs/Odometry: base_link in odom (until
-//!                                            it comes, the car is taken as still)
+//!             /localization/odom/local       nav_msgs/Odometry: base_link in odom, kept
+//!                                            2 s: each cloud placed where the car was at
+//!                                            its stamp (until it comes, taken as still)
 //! Publishes   /perception/voxel_map/cubes    sensor_msgs/PointCloud2, base_link, x y z
 //!                                            float32, reliable, depth 1: the mean of every
 //!                                            occupied 0.25 m voxel (level 1) between

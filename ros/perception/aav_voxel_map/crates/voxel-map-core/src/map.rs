@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::grid::{BlockKey, Grid, Level, VoxelKey};
+use crate::hash::Fx;
 use crate::stats::Stats;
 use crate::Vec3;
 
@@ -62,7 +63,7 @@ pub struct VoxelMap {
     pub grid: Grid,
     /// Which level a point goes into, by its distance.
     pub rings: Rings,
-    blocks: HashMap<BlockKey, Block>,
+    blocks: HashMap<BlockKey, Block, Fx>,
 }
 
 impl VoxelMap {
@@ -72,7 +73,7 @@ impl VoxelMap {
         VoxelMap {
             grid,
             rings,
-            blocks: HashMap::new(),
+            blocks: HashMap::default(),
         }
     }
 
@@ -85,7 +86,10 @@ impl VoxelMap {
     /// many points went in.
     pub fn insert_cloud(&mut self, points: &[Vec3], car: Vec3, now: u64) -> usize {
         // This cloud's own sums, by voxel, at the ring levels.
-        let mut fresh: BTreeMap<VoxelKey, Stats> = BTreeMap::new();
+        // A hash, not a tree (a third of a cloud's time): each key's sum takes its points
+        // in the cloud's order, and the coarse levels below are summed in key order, so a
+        // cloud still gives the same bits every time.
+        let mut fresh: HashMap<VoxelKey, Stats, Fx> = HashMap::default();
         let mut used = 0;
         for &p in points {
             let distance =
@@ -157,6 +161,25 @@ impl VoxelMap {
     pub fn stats(&self, key: VoxelKey) -> Option<&Stats> {
         let (block, index) = key.split();
         self.blocks.get(&block)?.voxels.get(&index)
+    }
+
+    /// Every voxel holding something at `level`, in no set order: cheaper than
+    /// [`VoxelMap::voxels`] when the order doesn't matter.
+    pub fn each(&self, level: Level) -> impl Iterator<Item = (VoxelKey, &Stats)> + '_ {
+        self.blocks
+            .iter()
+            .filter(move |(b, _)| b.level == level)
+            .flat_map(|(b, block)| {
+                block
+                    .voxels
+                    .iter()
+                    .map(move |(&i, s)| (VoxelKey::join(*b, i), s))
+            })
+    }
+
+    /// Whether a block is held.
+    pub(crate) fn has_block(&self, key: BlockKey) -> bool {
+        self.blocks.contains_key(&key)
     }
 
     /// Every voxel holding something at `level`, in key order.

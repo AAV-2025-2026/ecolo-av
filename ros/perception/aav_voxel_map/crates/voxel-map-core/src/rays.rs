@@ -1,19 +1,21 @@
 //! Rays: what the lidar saw through. One ray per voxel a cloud hit (not per point), walked
-//! voxel by voxel (Amanatides and Woo's traversal); each voxel it passes that already holds
-//! something gets a miss. No record is made for air (the design's Q4).
+//! voxel by voxel (Amanatides and Woo's traversal). Each voxel any ray of the cloud passes
+//! that already holds something gets **one** miss, however many rays pass it (OctoMap's
+//! way: a scan's free cells are a set). No record is made for air (the design's Q4).
 
-use std::collections::BTreeSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::grid::{Level, VoxelKey};
+use crate::grid::{BlockKey, Level, VoxelKey};
+use crate::hash::Fx;
 use crate::map::VoxelMap;
 use crate::Vec3;
 
 impl VoxelMap {
     /// Cast a ray from `origin` (the lidar, in the map's frame) to each voxel at `level`
-    /// that holds one of `points`, out to `reach` m. A voxel the ray passes gets a miss, at
-    /// `level` and each level above ([`VoxelMap::miss`]), unless a cloud hit it at `now`
-    /// (this cloud: a grazing ray must not wear away the road it lands on). The ray stops
-    /// one voxel short of its end. Returns the rays cast.
+    /// that holds one of `points`, out to `reach` m. Each voxel the rays pass gets a
+    /// miss, at `level` and each level above ([`VoxelMap::miss`]), unless a cloud hit it
+    /// at `now` (this cloud: a grazing ray must not wear away the road it lands on). A ray
+    /// stops one voxel short of its end. Returns the rays cast.
     pub fn cast(
         &mut self,
         origin: Vec3,
@@ -22,19 +24,28 @@ impl VoxelMap {
         reach: f64,
         now: u64,
     ) -> usize {
-        let ends: BTreeSet<VoxelKey> = points
+        let ends: HashSet<VoxelKey, Fx> = points
             .iter()
             .filter(|p| distance(**p, origin) <= reach)
             .filter_map(|p| self.grid.voxel_at(*p, level))
             .collect();
-        let mut passed: Vec<VoxelKey> = Vec::new();
+        let mut passed: HashSet<VoxelKey, Fx> = HashSet::default();
+        // Most steps stay in the block of the last: whether it is held, remembered.
+        let mut held: HashMap<BlockKey, bool, Fx> = HashMap::default();
         for end in &ends {
-            passed.clear();
-            walk(self, origin, *end, &mut passed);
-            for key in &passed {
-                if self.stats(*key).is_some_and(|s| s.last_seen != now) {
-                    self.miss(self.grid.centre(*key), level);
+            walk(self, origin, *end, |key| {
+                let (block, _) = key.split();
+                if *held.entry(block).or_insert_with(|| self.has_block(block)) {
+                    passed.insert(key);
                 }
+            });
+        }
+        let mut passed: Vec<VoxelKey> = passed.into_iter().collect();
+        // In key order: the coarse levels' misses then add up the same every time.
+        passed.sort_unstable();
+        for key in passed {
+            if self.stats(key).is_some_and(|s| s.last_seen != now) {
+                self.miss(self.grid.centre(key), level);
             }
         }
         ends.len()
@@ -45,8 +56,8 @@ fn distance(a: Vec3, b: Vec3) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-/// The voxels from `origin`'s to `end`'s, `end` not included, in order.
-fn walk(map: &VoxelMap, origin: Vec3, end: VoxelKey, out: &mut Vec<VoxelKey>) {
+/// Each voxel from `origin`'s to `end`'s, `end` not included, in order, to `visit`.
+fn walk(map: &VoxelMap, origin: Vec3, end: VoxelKey, mut visit: impl FnMut(VoxelKey)) {
     let Some(start) = map.grid.voxel_at(origin, end.level) else {
         return;
     };
@@ -72,16 +83,14 @@ fn walk(map: &VoxelMap, origin: Vec3, end: VoxelKey, out: &mut Vec<VoxelKey>) {
         t_delta[axis] = size / d[axis].abs();
     }
     // The walk can't take more steps than the voxels between the two ends.
-    let limit: i64 = (0..3)
+    let limit: u64 = (0..3)
         .map(|a| i64::from(end.at[a]).abs_diff(i64::from(at[a])))
-        .sum::<u64>()
-        .try_into()
-        .unwrap_or(i64::MAX);
+        .sum();
     for _ in 0..limit {
         if at == end.at {
             return;
         }
-        out.push(VoxelKey {
+        visit(VoxelKey {
             level: end.level,
             at,
         });

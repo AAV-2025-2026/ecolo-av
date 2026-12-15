@@ -326,7 +326,7 @@ topics first.
 | Switch | Default | Picks |
 |---|---|---|
 | `voxel_map:=true` | false | start the node |
-| `lidar_source:=voxel_map` | `scan` / `voxels` | the local costmap's lidar layer reads `voxel_map/cubes` |
+| `lidar_source:=voxel_map` | `scan` / `voxels` | the local costmap's lidar layer reads `voxel_map/cubes` (built 15 Dec as part of `voxel_map:=true`: one switch starts the node and points the layer at it) |
 | `ndt_cubes:=voxels` | `pcd` | NDT builds its cubes from the `voxels/` layer (`ndt_map:=` is already the map's path: review V6) |
 | `things_source:=voxel_map` | `voxels` | things takes the map's new voxels |
 
