@@ -7,7 +7,7 @@ Each car runs in its own ROS domain on this computer, all on one campus.
     pixi run virtualcars mppi mpc              # two cars, the campus
     pixi run virtualcars mppi mpc --no-cameras # no cameras: lighter
     pixi run virtualcars mppi mpc spot:=p4     # name:=value goes to every car
-    pixi run virtualcars mppi mpc --goal 87.7,-72.6,-1.18  # a spot each, once
+    pixi run virtualcars mppi mpc spot:=p4 --goal 87.7,-72.6,-1.18  # a spot each, once
     pixi run virtualcars mppi mpc --loop       # round the campus's routes
     pixi run virtualcars mppi mpc --route north,ring  # these routes, in turn
 
