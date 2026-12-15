@@ -31,7 +31,7 @@ pub mod room;
 mod stats;
 
 pub use block::Block;
-pub use feed::Feed;
+pub use feed::{Far, Feed, FAR_LEVEL};
 pub use grid::{BlockKey, Grid, Level, VoxelKey, BLOCK, LEVELS};
 pub use live::{Added, LiveMap, LiveRules, Times, COSTMAP_LEVEL};
 pub use lod::{screen_rings, LodRing};

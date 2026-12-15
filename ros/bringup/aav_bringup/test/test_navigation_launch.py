@@ -687,6 +687,15 @@ def test_the_scan_unless_voxels_is_asked_for():
         nav_nodes(voxels='true')                        # no lidar: no cubes
 
 
+def test_the_voxel_map_gives_the_planner_coarse_far_cubes():
+    # Fine near, coarse far (TODO 22): the node's 0.5 m cubes from 12 to 30 m, for the
+    # planner's costmap; none without plan_around (the planner sees no sensor then).
+    s = given(nav_nodes(lidar='true', voxel_map='true')['voxel_map'])
+    assert (s['far_from'], s['far_to']) == (12.0, 30.0)
+    alone = nav_nodes(lidar='true', voxel_map='true', plan_around='false')['voxel_map']
+    assert 'far_to' not in given(alone)
+
+
 def test_voxels_swaps_the_scan_for_cubes_in_the_costmap_and_the_stop_zone():
     nodes = nav_nodes(lidar='true', voxels='true')
     assert 'voxels' in nodes and 'lidar_scan' not in nodes

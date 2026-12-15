@@ -15,7 +15,7 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
 use voxel_map_core::{
-    screen_rings, Feed, Grid, Level, LiveRules, LodRing, Still, Times, Vec3, COSTMAP_LEVEL,
+    screen_rings, Far, Feed, Grid, Level, LiveRules, LodRing, Still, Times, Vec3, COSTMAP_LEVEL,
 };
 use voxels::{
     cloud::{self, CloudView, Field},
@@ -74,6 +74,8 @@ pub struct VoxelMapNode {
     global: Option<[f64; 4]>,
     /// The cubes not on the baked place.
     new: Publisher<PointCloud2>,
+    /// The planner's coarse far cubes (`far_from` to `far_to`).
+    far: Publisher<PointCloud2>,
     _params: Params,
 }
 
@@ -127,7 +129,12 @@ impl VoxelMapNode {
             background,
             global: None,
             new: node.create_publisher("/perception/voxel_map/new".keep_last(1).reliable())?,
-            feed: Feed::new(shape, mount, rules),
+            far: node.create_publisher("/perception/voxel_map/far".keep_last(1).reliable())?,
+            feed: {
+                let mut feed = Feed::new(shape, mount, rules);
+                feed.far = far_band(params.far_from.get(), params.far_to.get());
+                feed
+            },
             poses: VecDeque::new(),
             last_stamp: None,
             dropped: 0,
@@ -242,6 +249,9 @@ impl VoxelMapNode {
         };
         let cubes = self.feed.cubes().len();
         self.publish(&self.cubes, xyz32(&header, self.feed.cubes()), "cubes");
+        if self.feed.far.is_some() {
+            self.publish(&self.far, xyz32(&header, self.feed.far_cubes()), "far");
+        }
         // The cubes not on the baked place (map subtraction): what came since the bake.
         let car = match self.background.as_ref().map(|(_, f)| *f) {
             Some(Frame::BaseLink) => Some([0.0; 4]),
@@ -428,6 +438,13 @@ fn lod_cloud(header: &Header, shown: &[(Vec3, Level)]) -> PointCloud2 {
     }
 }
 
+/// The planner's far band: 0.5 m cubes from `from` to `to` m; off with `to` 0 (or not
+/// past `from`).
+#[must_use]
+pub fn far_band(from: f64, to: f64) -> Option<Far> {
+    (from.is_finite() && to.is_finite() && from >= 0.0 && to > from).then_some(Far { from, to })
+}
+
 /// The baked place: `dir`'s `voxels/` files at their finest level (0.25 m for the Lab
 /// and a hall, 1 m for the campus), in `frame`; `None`
 /// for an empty `dir`.
@@ -459,6 +476,8 @@ struct Params {
     half_life: ReadOnlyParameter<f64>,
     forget: ReadOnlyParameter<f64>,
     lod_every: ReadOnlyParameter<i64>,
+    far_from: ReadOnlyParameter<f64>,
+    far_to: ReadOnlyParameter<f64>,
     background: ReadOnlyParameter<Arc<str>>,
     background_frame: ReadOnlyParameter<Arc<str>>,
     lidar_xyz: MandatoryParameter<Arc<[f64]>>,
@@ -502,6 +521,8 @@ impl Params {
                 .default(5)
                 .read_only()
                 .context("parameter lod_every")?,
+            far_from: number("far_from", 12.0)?,
+            far_to: number("far_to", 0.0)?,
             background: text("background", "")?,
             background_frame: text("background_frame", "map")?,
             lidar_xyz: list("lidar_xyz")?,

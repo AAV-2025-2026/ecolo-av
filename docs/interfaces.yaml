@@ -669,6 +669,11 @@ topics:
     pub: [voxel_map]
     sub: [web_lab, web_views]
     note: The voxel map to look at (15 Dec), base_link, reliable, depth 1, every lod_every clouds (5 - 2 Hz) - fine near the car, coarse far - each occupied voxel's centre with fields x y z size level (float32 each - size its edge in m, level 0 to 6) - 0.25 m to 8 m, 0.5 m to 16 m, 1 m to 32 m, 2 m to 64 m. For the screens only; nothing drives from it. The web page draws it - web_lab on the Places tab's Monitors (squares from above), web_views in the Views' CUBES while a browser is attached.
+  /perception/voxel_map/far:
+    type: sensor_msgs/msg/PointCloud2
+    pub: [voxel_map]
+    sub: [costmap]
+    note: The planner's coarse far view (15 Dec, TODO 22) - fine near, coarse far - base_link, x y z float32, reliable, depth 1, with far_to set (navigation.launch.py with plan_around - 12 to 30 m) - each occupied 0.5 m voxel (the map's level 2) in the band over the fitted road. Only the global costmap's lidar layer reads it (source voxel_far); the follower's costmap keeps the 0.25 m cubes, the stop zone the scan.
   /perception/voxel_map/new:
     type: sensor_msgs/msg/PointCloud2
     pub: [voxel_map]

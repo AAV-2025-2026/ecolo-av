@@ -21,6 +21,10 @@
 //!                                            occupied voxel's centre, x y z size level
 //!                                            float32 (0.25 m to 8 m, 0.5 m to 16 m, 1 m to
 //!                                            32 m, 2 m to 64 m)
+//!             /perception/voxel_map/far      sensor_msgs/PointCloud2, the same QoS, with
+//!                                            far_to set: the planner's view, coarse far:
+//!                                            each occupied 0.5 m voxel (level 2) in the band,
+//!                                            far_from to far_to m (fine near: the cubes)
 //!             /perception/voxel_map/new      sensor_msgs/PointCloud2, the same QoS, with a
 //!                                            background: the cubes not on the baked place
 //!                                            (map subtraction: what came since the bake)
@@ -33,7 +37,8 @@
 //! Parameters  min_height, max_height (m above the road), range_max (m): as voxels';
 //!             ray_reach (m, 15), fine_rays (m, 7.5: within it a ray to every 0.25 m
 //!             voxel, past it one to each 0.5 m voxel), half_life (s, 2), forget (s, 10):
-//!             the live map's rules; lod_every (clouds, 5); background (a baked
+//!             the live map's rules; lod_every (clouds, 5); far_from, far_to (m, 12
+//!             and 0: off; within range_max, as far as the map holds points); background (a baked
 //!             voxels/ folder: the Lab's, a hall's, the campus's; empty: none),
 //!             background_frame (map, or base_link for the Lab's room);
 //!             lidar_xyz (m), lidar_rpy (rad), body ([x from, x to, half width], m):

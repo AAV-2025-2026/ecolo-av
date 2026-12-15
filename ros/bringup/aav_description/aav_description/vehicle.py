@@ -228,6 +228,13 @@ PLANNER_SEES = 18.0
 # the newest, a car parked 17 m off came and went between the global costmap's updates (a
 # far face hit by a few beams), so IsPathValid sometimes found the old path clear for 9 s.
 PLANNER_REMEMBERS = 2.0
+# m: with the one voxel map (voxel_map), how far the planner sees: past PLANNER_SEES the map's
+# coarse 0.5 m cubes (/perception/voxel_map/far, from VOXEL_FAR_FROM), fine near and coarse
+# far (TODO 22). The band is cut over the fitted road, not base_link's height, so the
+# ground rising at 20 m isn't an obstacle. The live map holds points out to the band's
+# range_max (30 m).
+VOXEL_FAR_FROM = 12.0
+VOXEL_FAR_TO = 30.0
 OVERHEAD_MARGIN = 0.5   # m above the body's height
 
 
@@ -2277,6 +2284,16 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                 if block.get('marking', True):
                     block['observation_persistence'] = max(
                         float(block.get('observation_persistence', 0.0)), PLANNER_REMEMBERS)
+    if voxel_map and lidar and 'lidar_layer' in seen:
+        # Fine near, coarse far: the map's 0.5 m cubes out to VOXEL_FAR_TO for the planner
+        # only (the follower's costmap keeps the 0.25 m ones); they mark, and their rays
+        # clear the way to them.
+        layer = planner['lidar_layer']
+        far = copy.deepcopy(layer['voxels'])
+        far.update(topic='/perception/voxel_map/far', obstacle_min_range=0.0,
+                   obstacle_max_range=VOXEL_FAR_TO, raytrace_max_range=VOXEL_FAR_TO + 3.0)
+        layer['voxel_far'] = far
+        layer['observation_sources'] += ' voxel_far'
     if seen:
         at = planner['plugins'].index('inflation_layer')
         planner['plugins'] = planner['plugins'][:at] + seen + planner['plugins'][at:]

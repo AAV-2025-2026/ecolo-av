@@ -27,7 +27,26 @@ pub struct Feed {
     in_odom: Vec<Vec3>,
     cubes: Vec<Point>,
     ground: Vec<Point>,
+    /// The planner's far cubes: 0.5 m voxels from `far.from` to `far.to` m (`None`: off).
+    pub far: Option<Far>,
+    far_cubes: Vec<Point>,
 }
+
+/// The planner's view past the costmap's cubes: coarse far (the map's level 2, 0.5 m),
+/// as the 0.25 m cubes are fine near.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Far {
+    /// m from `base_link`, flat: from here.
+    pub from: f64,
+    /// m: out to here.
+    pub to: f64,
+}
+
+/// The far cubes' level: 0.5 m.
+pub const FAR_LEVEL: Level = match Level::new(2) {
+    Some(level) => level,
+    None => Level::FINEST,
+};
 
 impl Feed {
     /// An empty map fed by a lidar at `mount`, its band cut by `shape`, kept by `rules`.
@@ -41,6 +60,8 @@ impl Feed {
             in_odom: Vec::new(),
             cubes: Vec::new(),
             ground: Vec::new(),
+            far: None,
+            far_cubes: Vec::new(),
         }
     }
 
@@ -80,8 +101,35 @@ impl Feed {
                 .cubes(move |p| turn.to_base(p), |x, y| road.height(x, y), band)
                 .map(|p| Point::new(p[0], p[1], p[2])),
         );
+        self.far_cubes.clear();
+        if let Some(far) = self.far {
+            let from_squared = far.from * far.from;
+            let band = Band {
+                range: far.to,
+                ..band
+            };
+            self.far_cubes.extend(
+                self.live
+                    .map
+                    .band(
+                        FAR_LEVEL,
+                        move |p| turn.to_base(p),
+                        |x, y| road.height(x, y),
+                        band,
+                    )
+                    .filter(|p| p[0] * p[0] + p[1] * p[1] >= from_squared)
+                    .map(|p| Point::new(p[0], p[1], p[2])),
+            );
+        }
         added.times.band = band_start.elapsed();
         added
+    }
+
+    /// The last cloud's far cubes ([`Feed::far`]): each occupied 0.5 m voxel in the band
+    /// between `from` and `to`, in `base_link`; none with `far` off.
+    #[must_use]
+    pub fn far_cubes(&self) -> &[Point] {
+        &self.far_cubes
     }
 
     /// The map to look at, round the car at `pose`: each ring's occupied voxels
@@ -153,4 +201,74 @@ impl Turn {
 
 fn xyz(p: Point) -> Vec3 {
     [p.x, p.y, p.z]
+}
+
+#[cfg(test)]
+mod far_tests {
+    use super::*;
+
+    /// A flat road out to 45 m, a post 8 m ahead and a wall 26 m ahead, in the lidar's
+    /// frame (1.8 m up).
+    fn scene() -> Vec<Point> {
+        let mut out = Vec::new();
+        for i in 0..450 {
+            for j in -30..30 {
+                out.push(Point::new(f64::from(i) * 0.1, f64::from(j) * 0.1, -1.8));
+            }
+        }
+        for k in 0..20 {
+            let z = f64::from(k) * 0.05 + 0.4 - 1.8;
+            for j in -4..4 {
+                out.push(Point::new(8.05, f64::from(j) * 0.05, z));
+            }
+            for j in -40..40 {
+                out.push(Point::new(26.1, f64::from(j) * 0.05, z));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_far_cubes_are_coarse_and_start_where_asked() {
+        let shape = CubeShape {
+            range_max: 30.0,
+            ..CubeShape::default()
+        };
+        let mut feed = Feed::new(
+            shape,
+            Mount::new([0.0, 0.0, 1.8], [0.0; 3]),
+            LiveRules::default(),
+        );
+        feed.far = Some(Far {
+            from: 12.0,
+            to: 40.0,
+        });
+        let pose = Pose2 {
+            x: 0.0,
+            y: 0.0,
+            yaw: 0.0,
+        };
+        for n in 0..5 {
+            feed.add(&scene(), pose, f64::from(n) * 0.1);
+        }
+        let near: Vec<f64> = feed.cubes().iter().map(|p| p.x).collect();
+        let far: Vec<f64> = feed.far_cubes().iter().map(|p| p.x).collect();
+        assert!(
+            near.iter().any(|x| (*x - 8.0).abs() < 0.5),
+            "the post, fine"
+        );
+        // Fine near, coarse far: the wall's 0.5 m cubes fewer than its 0.25 m ones.
+        let wall = |xs: &[f64]| xs.iter().filter(|x| (**x - 26.0).abs() < 0.6).count();
+        assert!(
+            wall(&far) > 0 && wall(&far) < wall(&near),
+            "the wall, coarse"
+        );
+        assert!(
+            far.iter().all(|x| *x > 11.5),
+            "the far cubes start at 12 m: {far:?}"
+        );
+        feed.far = None;
+        feed.add(&scene(), pose, 0.6);
+        assert!(feed.far_cubes().is_empty());
+    }
 }

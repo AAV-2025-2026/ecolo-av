@@ -160,6 +160,23 @@ def test_the_camera_obstacles_guard_the_stop_zone_too():
     assert 'camera' not in plain['observation_sources']
 
 
+def test_the_planner_sees_fine_near_and_coarse_far_on_the_voxel_map():
+    nav2 = yaml.safe_load(NAV2_YAML.read_text())
+    v = vehicle.load(CONFIG)['vehicle']
+    out = vehicle.nav2_tuned(nav2, v, lidar=True, voxel_map=True)
+    planner = out['global_costmap']['global_costmap']['ros__parameters']['lidar_layer']
+    local = out['local_costmap']['local_costmap']['ros__parameters']['lidar_layer']
+    assert planner['observation_sources'].split() == ['voxels', 'voxels_ground', 'voxel_far']
+    assert planner['voxel_far']['topic'] == '/perception/voxel_map/far'
+    assert planner['voxel_far']['obstacle_max_range'] == vehicle.VOXEL_FAR_TO
+    assert planner['voxels']['topic'] == '/perception/voxel_map/cubes'
+    # The follower's costmap keeps the fine cubes only; the scan's planner sees no far ones.
+    assert 'voxel_far' not in local['observation_sources']
+    scan = vehicle.nav2_tuned(nav2, v, lidar=True)
+    assert 'voxel_far' not in scan['global_costmap']['global_costmap']['ros__parameters'][
+        'lidar_layer']['observation_sources']
+
+
 def test_the_stop_zone_turns_round_with_the_command():
     # collision_monitor picks the box by the command's speed: ahead going forward (and
     # standing still), behind reversing. Both cover every turn rate.
