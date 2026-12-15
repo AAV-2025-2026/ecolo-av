@@ -10,7 +10,9 @@
 The **safety filter** for the automatic drivers (TODO 104; the design "How the car stops",
 its filter and K1). An untrusted driver (navigation, the point driver, the AI or LLM slot)
 sends `(v, w)`; the filter sends on the **nearest** command that keeps three things true.
-**In shadow by default**: it drives nothing until a launch file wires it in.
+**In shadow by default**: it drives nothing until a launch file wires it in. In the
+simulator `safety_filter:=auto` (the default, Ben 15 Dec) wires it in live with
+`tracker:=mppi`; never with the MPC, whose barriers do the job; on the car it stays off.
 
 | Kept | How | Hard? |
 |---|---|---|

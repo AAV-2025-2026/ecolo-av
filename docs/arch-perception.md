@@ -59,7 +59,7 @@ From [`interfaces.yaml`](interfaces.md), the main ones:
 | `aav_stop_sign` | Rust | the stop-sign watcher: a 4 s stop, then time to pass |
 | `aav_lane_finder` | Rust | lane lines from a camera |
 | `aav_lane_geometry` | messages | the `LaneGeometry` message |
-| `aav_voxel_map` | Rust | the one voxel map (a challenger) |
+| `aav_voxel_map` | Rust | the one voxel map (the simulator's costmap, the car's challenger) |
 | `aav_voxels_py` | Python | the first cubes trial |
 
 The camera's stream and its detector start in `ros/sensors/aav_camera_stream`

@@ -10,6 +10,7 @@ wall wear them away and only the wall stays. Needs the workspace built and sourc
 
 import os
 import signal
+import struct
 import subprocess
 import time
 
@@ -33,7 +34,8 @@ pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon
 LIDAR = (0.0, 0.0, 1.8)
 BODY = (-0.5, 1.9, 0.8)
 KEYS = ['ms', 'cubes', 'points', 'rays', 'blocks', 'blocks_dropped', 'voxels_level_1',
-        'odometry', 'clouds_dropped']
+        'odometry', 'clouds_dropped', 'background_voxels', 'new_cubes', 'ms_in', 'ms_insert',
+        'ms_rays', 'ms_upkeep', 'ms_band']
 
 
 def scene(person):
@@ -49,26 +51,48 @@ def scene(person):
     return (np.concatenate(parts) - np.asarray(LIDAR)).astype(np.float32)
 
 
-def test_the_map_keeps_the_wall_and_lets_the_person_go():
+def bake_wall(folder):
+    """Write the wall as a baked place (base_link, RTVOX1, voxel-map-core file.rs)."""
+    side, origin = 0.25, (-900.0, -900.0, 0.0)
+    keys = {(int(np.floor((12.1 - origin[0]) / side)),
+             int(np.floor((y - origin[1]) / side)),
+             int(np.floor((z - origin[2]) / side)))
+            for y in np.arange(-3.0, 3.0, 0.05) for z in np.arange(0.4, 1.6, 0.05)}
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, '0_0.bin'), 'wb') as f:
+        f.write(b'RTVOX1\n\0' + struct.pack('<I', len(keys)))
+        for x, y, z in sorted(keys):
+            f.write(struct.pack('<B3iI3f6fIIff', 1, x, y, z, 1, *[0.0] * 9, 1, 0, z * side,
+                                z * side))
+
+
+def test_the_map_keeps_the_wall_and_lets_the_person_go(tmp_path):
     ros_domain = os.environ.get('AAV_TEST_DOMAIN') or str(180 + os.getpid() % 30)
     env = dict(os.environ, ROS_DOMAIN_ID=ros_domain,
                ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
     os.environ.update({k: env[k] for k in ('ROS_DOMAIN_ID', 'ROS_AUTOMATIC_DISCOVERY_RANGE')})
     binary = os.path.join(get_package_prefix('aav_voxel_map'), 'lib', 'aav_voxel_map',
                           'voxel_map')
+    # The wall baked beforehand (the Lab's BAKE): only the person is new.
+    bake_wall(str(tmp_path / 'voxels'))
     node = subprocess.Popen(
         [binary, '--ros-args', '-p', f'lidar_xyz:={list(LIDAR)}',
-         '-p', 'lidar_rpy:=[0.0, 0.0, 0.0]', '-p', f'body:={list(BODY)}'],
+         '-p', 'lidar_rpy:=[0.0, 0.0, 0.0]', '-p', f'body:={list(BODY)}',
+         '-p', f'background:={tmp_path / "voxels"}', '-p', 'background_frame:=base_link'],
         env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     rclpy.init()
     try:
         me = rclpy.create_node('voxel_map_node_test')
         newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-        got = {'cubes': [], 'ground': [], 'status': []}
+        got = {'cubes': [], 'ground': [], 'status': [], 'lod': [], 'new': []}
         me.create_subscription(PointCloud2, '/perception/voxel_map/cubes',
                                got['cubes'].append, newest)
         me.create_subscription(PointCloud2, '/perception/voxel_map/ground',
                                got['ground'].append, newest)
+        me.create_subscription(PointCloud2, '/perception/voxel_map/lod',
+                               got['lod'].append, newest)
+        me.create_subscription(PointCloud2, '/perception/voxel_map/new',
+                               got['new'].append, newest)
         me.create_subscription(DiagnosticStatus, '/perception/voxel_map/status',
                                got['status'].append, 10)
         out = me.create_publisher(PointCloud2, '/sensors/lidar/points', newest)
@@ -107,7 +131,20 @@ def test_the_map_keeps_the_wall_and_lets_the_person_go():
         status = got['status'][-1]
         assert [kv.key for kv in status.values] == KEYS
         values = {kv.key: kv.value for kv in status.values}
+        # The map to look at: the person 6 m ahead in 0.25 m cubes, the wall in 0.5 m ones.
+        lod = got['lod'][-1]
+        assert [f.name for f in lod.fields] == ['x', 'y', 'z', 'size', 'level']
+        shown = np.asarray(point_cloud2.read_points_numpy(
+            lod, field_names=('x', 'size'))).reshape(-1, 2)
+        assert ((shown[:, 0] > 5.5) & (shown[:, 0] < 6.5) & (shown[:, 1] == 0.25)).any()
+        assert ((shown[:, 0] > 11.5) & (shown[:, 0] < 12.5) & (shown[:, 1] == 0.5)).any()
         assert values['odometry'] == 'true' and int(values['rays']) > 0
+        # Map subtraction: the baked wall is no news, the person is.
+        assert int(values['background_voxels']) > 0
+        new = np.asarray(point_cloud2.read_points_numpy(
+            got['new'][-1], field_names=('x',))).ravel()
+        assert ((new > 5.9) & (new < 6.3)).any(), 'the person is new'
+        assert not (new > 11.5).any(), 'the wall was baked'
 
         play(scene(person=False), 25)
         gone = xs()

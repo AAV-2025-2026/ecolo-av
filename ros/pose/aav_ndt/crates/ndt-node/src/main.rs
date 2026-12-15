@@ -29,7 +29,10 @@
 //!             min_score_per_point, max_correction_m, max_correction_deg, lost_after, max_iterations, step_m, step_deg,
 //!             outlier_ratio, covariance_scale, variance_floor_xy (m²),
 //!             variance_floor_yaw (rad²), start_x, start_y, start_yaw, start_from_global,
-//!             cloud_period (s); config/ndt.yaml and launch/ndt.launch.py
+//!             cloud_period (s), map_chunks (a folder of PCD chunks), cubes_from (pcd, the
+//!             default: the cubes from the chunks' points; voxels, a challenger: from the
+//!             voxels/ layer beside them, the one voxel map's levels 3-5, voxel-bake's);
+//!             config/ndt.yaml and launch/ndt.launch.py
 //!
 //! Never TF. The maths is `ndt-core`, with no ROS; this file only turns messages into
 //! calls. The design: docs/designs/2026-10-29_ndt.md.
@@ -55,6 +58,7 @@ use ros_env::geometry_msgs::msg::{Pose, PoseWithCovarianceStamped, Quaternion};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
 use ros_env::std_msgs::msg::Header;
+use voxel_place::ChunkedVoxels;
 
 /// How often a repeated warning may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
@@ -70,6 +74,12 @@ fn main() -> Result<()> {
     let settings = params.match_settings();
     let chunk_dir = params.map_chunks.get();
     let (matcher, chunks) = if chunk_dir.is_empty() {
+        if &*params.cubes_from.get() != "pcd" {
+            bail!(
+                "cubes_from:={}: needs map_chunks (the voxels/ layer beside them)",
+                params.cubes_from.get()
+            );
+        }
         let map_path = params.map.get();
         let map = pcd::read(File::open(&*map_path).with_context(|| format!("map:={map_path}"))?)
             .with_context(|| format!("map:={map_path}"))?;
@@ -89,21 +99,30 @@ fn main() -> Result<()> {
         let dir = std::path::Path::new(&*chunk_dir);
         let grid = map_chunks::files::read_grid(dir.parent().unwrap_or(dir))
             .with_context(|| format!("map_chunks:={chunk_dir}"))?;
-        let mut chunks = ChunkedPoints::new(dir, grid);
-        let near = (!params.start_from_global.get())
-            .then(|| map_chunks::Point::new(params.start_x.get(), params.start_y.get()));
+        let mut chunks = match &*params.cubes_from.get() {
+            "pcd" => Chunks::Points(ChunkedPoints::new(dir, grid)),
+            "voxels" => {
+                let layer = dir.parent().unwrap_or(dir).join(voxel_place::LAYER);
+                Chunks::Voxels(ChunkedVoxels::new(&layer, grid))
+            }
+            other => bail!("cubes_from:={other}: pcd (the chunks' points) or voxels"),
+        };
+        let near =
+            (!params.start_from_global.get()).then(|| (params.start_x.get(), params.start_y.get()));
         if let Some(near) = near {
             chunks
                 .update(near)
                 .with_context(|| format!("map_chunks:={chunk_dir}"))?;
         }
-        let matcher =
-            Matcher::new_or_empty(&chunks.points(), &cubes, MapSettings::with_cube, settings)
-                .with_context(|| format!("the cubes of {chunk_dir}"))?;
+        let matcher = chunks
+            .matcher(&cubes, settings)
+            .with_context(|| format!("the cubes of {chunk_dir}"))?;
         log_info!(
             node.logger(),
-            "{chunk_dir}: the map in chunks, {} loaded; cubes (m, curves) {:?}; ready in {:.2} s",
-            chunks.loaded().count(),
+            "{chunk_dir}: the map in chunks, {} loaded, cubes from {}; cubes (m, curves) {:?}; \
+             ready in {:.2} s",
+            chunks.loaded(),
+            chunks.from(),
             matcher.levels().collect::<Vec<_>>(),
             started.elapsed().as_secs_f64()
         );
@@ -175,7 +194,7 @@ fn main() -> Result<()> {
 struct State {
     localizer: Localizer,
     /// The map in chunks (map_chunks:=), or None: the whole map, built once.
-    chunks: Option<ChunkedPoints>,
+    chunks: Option<Chunks>,
     cubes: Arc<[f64]>,
     search: MatchSettings,
     /// Where the car is, for the chunks: the newest fit, else the global pose or a start.
@@ -267,6 +286,48 @@ impl State {
     }
 }
 
+/// The map in chunks: the PCD chunks' points (today's), or the `voxels/` layer's sums.
+enum Chunks {
+    Points(ChunkedPoints),
+    Voxels(ChunkedVoxels),
+}
+
+impl Chunks {
+    /// Load the 3 x 3 round (x, y); true if they changed.
+    fn update(&mut self, (x, y): (f64, f64)) -> Result<bool> {
+        Ok(match self {
+            Chunks::Points(c) => c.update(map_chunks::Point::new(x, y))?,
+            Chunks::Voxels(c) => c.update([x, y])?,
+        })
+    }
+
+    /// NDT's cubes of the loaded chunks, each size in `cubes`.
+    fn matcher(&self, cubes: &[f64], search: MatchSettings) -> Result<Matcher> {
+        Ok(match self {
+            Chunks::Points(c) => {
+                Matcher::new_or_empty(&c.points(), cubes, MapSettings::with_cube, search)?
+            }
+            Chunks::Voxels(c) => {
+                voxel_place::matcher(&c.map(), cubes, MapSettings::with_cube, search)?
+            }
+        })
+    }
+
+    fn loaded(&self) -> usize {
+        match self {
+            Chunks::Points(c) => c.loaded().count(),
+            Chunks::Voxels(c) => c.loaded().count(),
+        }
+    }
+
+    fn from(&self) -> &'static str {
+        match self {
+            Chunks::Points(_) => "pcd",
+            Chunks::Voxels(_) => "voxels",
+        }
+    }
+}
+
 impl State {
     /// With the map in chunks: load the 3 x 3 round the car, and match on them from now.
     fn load_chunks(&mut self) {
@@ -274,17 +335,12 @@ impl State {
             return;
         };
         let read = Instant::now();
-        match chunks.update(map_chunks::Point::new(x, y)) {
+        match chunks.update((x, y)) {
             Ok(false) => {}
             Ok(true) => {
                 let read_ms = read.elapsed().as_secs_f64() * 1e3;
                 let started = Instant::now();
-                match Matcher::new_or_empty(
-                    &chunks.points(),
-                    &self.cubes,
-                    MapSettings::with_cube,
-                    self.search,
-                ) {
+                match chunks.matcher(&self.cubes, self.search) {
                     Ok(matcher) => {
                         log_info!(
                             &self.logger,
@@ -438,6 +494,7 @@ struct Params {
     start_from_global: ReadOnlyParameter<bool>,
     cloud_period: ReadOnlyParameter<f64>,
     map_chunks: ReadOnlyParameter<Arc<str>>,
+    cubes_from: ReadOnlyParameter<Arc<str>>,
 }
 
 impl Params {
@@ -497,6 +554,10 @@ impl Params {
             map_chunks: node
                 .declare_parameter("map_chunks")
                 .default("".into())
+                .read_only()?,
+            cubes_from: node
+                .declare_parameter("cubes_from")
+                .default("pcd".into())
                 .read_only()?,
         })
     }

@@ -140,6 +140,18 @@ impl Grid {
     }
 }
 
+impl BlockKey {
+    /// The block holding this block's parents (one level coarser), if there is a level
+    /// above.
+    #[must_use]
+    pub fn parent(self) -> Option<BlockKey> {
+        Some(BlockKey {
+            level: self.level.parent()?,
+            at: self.at.map(|i| i.div_euclid(2)),
+        })
+    }
+}
+
 impl VoxelKey {
     /// The block it is in, and its index there (0..512: x + 8 y + 64 z).
     #[must_use]

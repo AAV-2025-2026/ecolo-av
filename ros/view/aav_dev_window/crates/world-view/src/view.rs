@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 use camera_core::SimWorld;
 use map_chunks::scene::SceneChunk;
 use serde::Deserialize;
-use views_wire::{Ahead, Car, Frame, Maps, Other, Part, Pose, Thing, Voxel};
+use views_wire::{Ahead, Car, Frame, MapVoxel, Maps, Other, Part, Pose, Thing, Voxel};
 
 use crate::campus_map::CampusMap;
 use crate::cells::{self, StaticCells};
@@ -417,6 +417,8 @@ pub struct Changes {
     pub plan: u64,
     pub things: u64,
     pub voxels: u64,
+    /// The voxel map's cubes (the `voxel_map` frame).
+    pub voxel_map: u64,
     /// The lidar's points (the `lidar` frame).
     pub lidar: u64,
     /// A camera's picture (the `camera` frame).
@@ -455,6 +457,8 @@ pub struct ViewModel {
     pub others: Vec<Other>,
     /// The cubes, nearest first.
     pub voxels: Vec<Voxel>,
+    /// The voxel map's cubes (fine near the car, coarse far), nearest first: attached only.
+    pub voxel_map: Vec<MapVoxel>,
     /// The followed car's parts (the `parts` frame).
     pub parts: Vec<Part>,
     /// The trajectory line's news (the `ahead` frame), and when it came (the feed's
@@ -581,6 +585,10 @@ impl ViewModel {
                     Frame::Voxels(v) => {
                         self.voxels = v;
                         self.changes.voxels += 1;
+                    }
+                    Frame::VoxelMap(v) => {
+                        self.voxel_map = v;
+                        self.changes.voxel_map += 1;
                     }
                     Frame::Others(o) => self.others = o.list,
                     Frame::Car(c) => self.follow(c),
@@ -933,11 +941,13 @@ impl ViewModel {
         self.things.clear();
         self.others.clear();
         self.voxels.clear();
+        self.voxel_map.clear();
         self.parts.clear();
         self.attached = Attached::default();
         self.changes.plan += 1;
         self.changes.things += 1;
         self.changes.voxels += 1;
+        self.changes.voxel_map += 1;
         self.changes.lidar += 1;
         self.changes.cameras += 1;
     }
@@ -945,8 +955,10 @@ impl ViewModel {
     /// Forgets what came while attached (the views asked to detach): no stale lidar drawn.
     pub fn detached(&mut self) {
         self.voxels.clear();
+        self.voxel_map.clear();
         self.attached = Attached::default();
         self.changes.voxels += 1;
+        self.changes.voxel_map += 1;
         self.changes.lidar += 1;
         self.changes.cameras += 1;
     }
@@ -1889,6 +1901,22 @@ mod tests {
             }),
         ];
         Recorded::new(frames, files)
+    }
+
+    #[test]
+    fn the_voxel_map_is_kept_until_detached() {
+        let mut model = ViewModel::default();
+        let cube = views_wire::MapVoxel {
+            at: [1.0, 2.0, 0.5],
+            size: 0.5,
+            level: 2,
+        };
+        model.apply(ViewNews::Frame(Frame::VoxelMap(vec![cube])), 0.0);
+        assert_eq!(model.voxel_map, vec![cube]);
+        assert_eq!(model.changes.voxel_map, 1);
+        model.detached();
+        assert!(model.voxel_map.is_empty());
+        assert_eq!(model.changes.voxel_map, 2);
     }
 
     #[test]

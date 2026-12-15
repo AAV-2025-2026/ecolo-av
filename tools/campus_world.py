@@ -2424,6 +2424,10 @@ def chunk_map(map_yaml: Path, out: Path):
         subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--bin', 'ndt-chunks',
                         '--', str(ndt), str(out / 'ndt'), str(origin[0]), str(origin[1])],
                        cwd=ROOT / 'ros' / 'pose' / 'aav_ndt', check=True)
+        # The one voxel map's place map (voxels/, levels 3-6: NDT's cubes, 15 Dec).
+        subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '-p', 'voxel-place',
+                        '--bin', 'voxel-bake', '--', str(out), '3'],
+                       cwd=ROOT / 'ros' / 'perception' / 'aav_voxel_map', check=True)
 
 
 def tile_layers(out: Path, datum):

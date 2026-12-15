@@ -235,8 +235,9 @@ bench's argument names:
   nav_group:=false    costmap, planner, navigator, smoother and follower each its own
                       program; true (the default since 15 Dec, TODO 23): one program,
                       aav_nav_group, the same nodes and answers, 4 fewer processes
-  voxel_map:=true     the one voxel map (aav_voxel_map, TODO 22, a challenger) feeds the
-                      local costmap's lidar layer; the stop zone keeps what it had
+  voxel_map:=false    the local costmap's lidar layer reads the scan, as before 15 Dec;
+                      empty (the default): the one voxel map (aav_voxel_map, TODO 22)
+                      feeds it wherever the lidar is drawn; the stop zone keeps the scan
   lidar_group:=false  lidar_scan, voxels, things and radar_clusters each its own
                       program, as before 13 Dec; true (the default): one program, the
                       same nodes and topics (aav_lidar_group;
@@ -273,6 +274,10 @@ bench's argument names:
                       held (TODO 175). Empty: on the campus, its chunks when pixi run
                       campus made them (scored as good as the whole map, 15 Nov), else the
                       whole map; off: the whole map; a folder: those chunks
+  ndt_cubes:=         with NDT on chunks, where its cubes come from. Empty (the default
+                      since 15 Dec): voxels, the one voxel map's voxels/ layer beside them
+                      (levels 3-5, voxel-bake's; pixi run campus bakes it), where it was
+                      baked, else pcd; pcd: the chunks' points (scores: docs/trials.md)
   ndt_ekf:=auto       NDT as above (ndt:=true is implied), and ekf_global takes its pose
                       (x, y, yaw) beside the GPS (aav_localization config/ekf_global_ndt.yaml).
                       auto, the default since 3 Dec: on where the world has its NDT map
@@ -388,7 +393,9 @@ bench's argument names:
   safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
                       it reads the drivers' commands and says what it would send on
                       /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
-                      nothing drives from them. off (the default): not started.
+                      nothing drives from them. off: not started. auto (the default,
+                      Ben 15 Dec): live with tracker:=mppi and behaviour:=true, else
+                      off; never with the MPC (its barriers do the job).
                       live (14 Dec, the league's step): navigation's command goes through
                       it (/drivers/nav/cmd_vel_raw -> filter -> /drivers/nav/cmd_vel), so
                       it drives; the stop zone stays before it. Needs behaviour:=true (the
@@ -581,6 +588,16 @@ def detector_labels(context, road_users):
 CAMERA_PARTS = ('perception', 'camera_obstacles')
 
 
+def voxel_map_on(word, lidar):
+    """Whether the one voxel map feeds the costmap: empty is on wherever the lidar is drawn."""
+    word = word.strip().lower()
+    if word not in ('', 'true', 'false'):
+        raise ValueError(f'voxel_map:={word}: empty, true or false')
+    if word == 'true' and not lidar:
+        raise ValueError('voxel_map:=true needs the lidar (lidar:=true, a world that draws it)')
+    return lidar if word == '' else word == 'true'
+
+
 def check_pose_source(word):
     """Return pose_source:= checked: gps (today's) or ndt (NDT leads, TODO 210)."""
     word = word.strip().lower()
@@ -747,11 +764,11 @@ def launch_setup(context):
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
                       'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
-                      'world_peer', 'virtual_things', 'voxel_map', 'nav_group')}
+                      'world_peer', 'virtual_things', 'nav_group')}
     if flag['virtual_things'] and not flag['world_peer']:
         raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
                          'brings the virtual things in')
-    # safety_filter:= off, shadow or live (navigation's command through it, 14 Dec).
+    # safety_filter:= auto, off, shadow or live (navigation's command through it, 14 Dec).
     filter_mode = vehicle.check_safety_filter(arg('safety_filter'))
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
@@ -760,6 +777,10 @@ def launch_setup(context):
     if controller not in vehicle.CONTROLLERS:
         raise ValueError(f'controller:={controller}: pick one of {", ".join(vehicle.CONTROLLERS)}')
     tracker = vehicle.check_tracker(arg('tracker'), flag['reversing'])
+    # auto (the default, Ben 15 Dec): live with MPPI and a road ahead, never with the MPC.
+    filter_mode = vehicle.safety_filter_mode(
+        filter_mode, tracker, flag['behaviour'] and flag['nav'],
+        vehicle.check_car_command(arg('car_command')))
     # The simulated car's speed loop, and the one the followers', ego's and behaviour's
     # models assume: the car's own unless speed_loop_model:= says otherwise (TODO 163).
     speed_loop = vehicle.check_speed_loop(arg('speed_loop'))
@@ -835,6 +856,9 @@ def launch_setup(context):
     # Each only where the world renders it, as ravensim.launch.py decides.
     radar = sensors and arg('radar').lower() == 'true'
     lidar = sensors and arg('lidar').lower() == 'true'
+    # The one voxel map feeds the local costmap wherever the lidar is drawn (the default
+    # since 15 Dec); voxel_map:=false is the scan's, the baseline in docs/trials.md.
+    flag['voxel_map'] = voxel_map_on(arg('voxel_map'), lidar)
     # Picked by the set-up (setup:=car), not by hand: only where a camera is drawn.
     if flag['perception'] and raw('perception').strip() == setups.CHOSEN and not cameras:
         print(f'[sim.launch.py] perception: off here (world:={world} draws no camera)',
@@ -1092,6 +1116,14 @@ def launch_setup(context):
         if arg('ndt_min_score').strip():
             # Typed by hand: wins over the world's (a challenger's floor, 6 Dec).
             here['ndt_min_score'] = str(float(arg('ndt_min_score')))
+        # NDT's cubes from the voxels/ layer beside the chunks, where it was baked (the
+        # default since 15 Dec, Ben: "not worried about breaking things"); else, or with
+        # ndt_cubes:=pcd, from the chunks' points. ndt.launch.py checks.
+        cubes = arg('ndt_cubes').strip().lower() or (
+            'voxels' if ndt_chunks and os.path.isdir(
+                os.path.join(os.path.dirname(ndt_chunks), 'voxels')) else '')
+        if cubes:
+            here['ndt_cubes'] = cubes
         actions.append(include(context, 'aav_ndt', 'ndt.launch.py', use_sim_time='true',
                                ndt_map=ndt_map, ndt_chunks=ndt_chunks,
                                ndt_x=start_x, ndt_y=start_y,
@@ -1612,9 +1644,11 @@ def generate_launch_description():
                               description='true (the default since 15 Dec): the navigation '
                                           'nodes in one program (aav_nav_group, TODO 23); '
                                           'false: each its own'),
-        DeclareLaunchArgument('voxel_map', default_value='false',
-                              description='true: the one voxel map (aav_voxel_map, TODO 22, '
-                                          'a challenger) feeds the local costmap'),
+        DeclareLaunchArgument('voxel_map', default_value='',
+                              description='empty (the default since 15 Dec): the one voxel '
+                                          'map (aav_voxel_map, TODO 22) feeds the local '
+                                          'costmap wherever the lidar is drawn; true: also '
+                                          'so; false: the scan, as before'),
         DeclareLaunchArgument('lidar_group', default_value='true',
                               description='true: lidar_scan, voxels, things and '
                                           'radar_clusters in one program (aav_lidar_group); '
@@ -1662,9 +1696,10 @@ def generate_launch_description():
         DeclareLaunchArgument('ghost', default_value='false',
                               description='a pretend person only navigation sees (aav_ghost); '
                                           'place it with pixi run ghost ahead 10'),
-        DeclareLaunchArgument('safety_filter', default_value='off',
-                              description='shadow: the safety filter beside navigation, '
-                                          'publishing only what it would send; off: none'),
+        DeclareLaunchArgument('safety_filter', default_value='auto',
+                              description='auto: live with tracker:=mppi and behaviour, '
+                                          'else off; shadow: beside navigation, publishing '
+                                          'only what it would send; live; off: none'),
         DeclareLaunchArgument('sim_speed', default_value='',
                               description='m/s, up to 5: a higher top speed for ego and the '
                                           "follower than the car's 1.0, simulators only"),
@@ -1840,6 +1875,10 @@ def generate_launch_description():
                               description='wide (the default since 14 Dec: ekf_global '
                                           'refuses NDT past 20 sigma) or narrow (5 sigma, '
                                           'as before; the car keeps narrow)'),
+        DeclareLaunchArgument('ndt_cubes', default_value='',
+                              description='with NDT on chunks: empty, the voxels/ layer '
+                                          'beside them where baked, else pcd; pcd: '
+                                          "the chunks' points; voxels"),
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: the map in 64 m chunks from this '
                                           "folder (TODO 175). Empty: the campus's chunks "

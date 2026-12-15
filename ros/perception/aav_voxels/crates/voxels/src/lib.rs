@@ -23,7 +23,7 @@ pub mod memory;
 mod mount;
 pub mod steps;
 
-use std::{cmp::Ordering, error::Error, fmt};
+use std::{cmp::Ordering, collections::BTreeMap, error::Error, fmt};
 
 pub use memory::{Blind, Pose2, SeenGone, StepMemory, LOWEST_BEAM};
 pub use mount::Mount;
@@ -283,24 +283,52 @@ pub struct Cubes {
 
 /// Of the points sharing each key, the one with the least `by`; sorted by key. Ties go
 /// to the first in `points`' order, as `cubes.py`'s stable sort gives them.
+///
+/// A cloud comes in scan order, so neighbours mostly share a key: each run of one key is
+/// settled on its own, and only its winner meets the others in the tree.
 fn least_per_key<K: Ord + Copy>(
     points: &[Point],
     key: impl Fn(&Point) -> K,
     by: impl Fn(&Point) -> f64,
 ) -> Vec<Point> {
-    let mut order: Vec<(K, f64, usize)> = points
-        .iter()
-        .enumerate()
-        .map(|(i, p)| (key(p), by(p), i))
-        .collect();
-    // `by` is finite (the caller dropped the rest); -0.0 and 0.0 tie, as in numpy.
-    order.sort_unstable_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then(a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal))
-            .then(a.2.cmp(&b.2))
-    });
-    order.dedup_by_key(|entry| entry.0);
-    order.into_iter().map(|(_, _, i)| points[i]).collect()
+    // (by, index): the lower wins; `by` is finite (the caller dropped the rest), and
+    // -0.0 and 0.0 tie, as in numpy.
+    let less = |a: (f64, usize), b: (f64, usize)| {
+        a.0.partial_cmp(&b.0)
+            .unwrap_or(Ordering::Equal)
+            .then(a.1.cmp(&b.1))
+            == Ordering::Less
+    };
+    let mut best: BTreeMap<K, (f64, usize)> = BTreeMap::new();
+    let mut run: Option<(K, (f64, usize))> = None;
+    let mut settle = |k: K, v: (f64, usize)| {
+        best.entry(k)
+            .and_modify(|held| {
+                if less(v, *held) {
+                    *held = v;
+                }
+            })
+            .or_insert(v);
+    };
+    for (i, p) in points.iter().enumerate() {
+        let (k, v) = (key(p), (by(p), i));
+        match &mut run {
+            Some((rk, rv)) if *rk == k => {
+                if less(v, *rv) {
+                    *rv = v;
+                }
+            }
+            _ => {
+                if let Some((rk, rv)) = run.replace((k, v)) {
+                    settle(rk, rv);
+                }
+            }
+        }
+    }
+    if let Some((rk, rv)) = run {
+        settle(rk, rv);
+    }
+    best.into_values().map(|(_, i)| points[i]).collect()
 }
 
 /// Which `size` square (x, y) holds `p`: floored, not truncated, below zero.
@@ -341,7 +369,9 @@ pub fn cube_centres(points: &[Point], size: f64) -> Vec<Point> {
 /// z = 0, for the caller to set.
 #[must_use]
 pub fn square_centres(points: &[Point], size: f64) -> Vec<Point> {
+    // In scan order neighbours mostly share a square: skip each run's repeats.
     let mut keys: Vec<[i64; 2]> = points.iter().map(|p| square_of(p, size)).collect();
+    keys.dedup();
     keys.sort_unstable();
     keys.dedup();
     let centre = |k: i64| (k as f64 + 0.5) * size;
@@ -477,15 +507,16 @@ pub fn fit_ground(points: &[Point], shape: &CubeShape) -> Road {
 pub fn usable(points: &[Point], shape: &CubeShape) -> Vec<Point> {
     points
         .iter()
-        .filter(|p| {
-            let flat = p.flat();
-            flat.is_finite()
-                && p.z.is_finite()
-                && flat <= shape.range_max
-                && !shape.body.contains(p)
-        })
+        .filter(|p| counts(p, shape))
         .copied()
         .collect()
+}
+
+/// Whether `p` counts: finite, within `range_max`, off the car ([`usable`]'s test).
+#[must_use]
+pub fn counts(p: &Point, shape: &CubeShape) -> bool {
+    let flat = p.flat();
+    flat.is_finite() && p.z.is_finite() && flat <= shape.range_max && !shape.body.contains(p)
 }
 
 /// One cloud's obstacle cubes and ground squares from its points in `base_link`, the
@@ -507,6 +538,25 @@ pub fn cubes_on(points: &[Point], shape: &CubeShape, road: Road) -> Cubes {
     cut(usable(points, shape), shape, road)
 }
 
+/// The centre of each flat square of road seen among `good` (usable points), at `road`'s
+/// height: [`Cubes::ground`] alone.
+#[must_use]
+pub fn ground_squares(good: &[Point], shape: &CubeShape, road: Road) -> Vec<Point> {
+    let plane = road.plane();
+    let on_road: Vec<Point> = good
+        .iter()
+        .filter(|p| (p.z - plane.height(p.x, p.y)).abs() <= shape.ground_band)
+        .copied()
+        .collect();
+    square_centres(&on_road, shape.size)
+        .into_iter()
+        .map(|c| Point {
+            z: plane.height(c.x, c.y),
+            ..c
+        })
+        .collect()
+}
+
 fn cut(good: Vec<Point>, shape: &CubeShape, road: Road) -> Cubes {
     let plane = road.plane();
     let above = |p: &Point| p.z - plane.height(p.x, p.y);
@@ -515,18 +565,7 @@ fn cut(good: Vec<Point>, shape: &CubeShape, road: Road) -> Cubes {
         .filter(|p| (shape.min_height..=shape.max_height).contains(&above(p)))
         .copied()
         .collect();
-    let on_road: Vec<Point> = good
-        .iter()
-        .filter(|p| above(p).abs() <= shape.ground_band)
-        .copied()
-        .collect();
-    let ground = square_centres(&on_road, shape.size)
-        .into_iter()
-        .map(|c| Point {
-            z: plane.height(c.x, c.y),
-            ..c
-        })
-        .collect();
+    let ground = ground_squares(&good, shape, road);
     Cubes {
         obstacles: nearest_per_cube(&high, shape.size),
         ground,

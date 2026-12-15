@@ -48,6 +48,12 @@ impl Block {
         self.occupied.iter().all(|&w| w == 0)
     }
 
+    /// Whether any voxel of z-layer `z` (0 to 7: an 8 x 8 slice) holds something.
+    #[must_use]
+    pub fn layer_holds(&self, z: usize) -> bool {
+        self.occupied.get(z).is_some_and(|w| *w != 0)
+    }
+
     /// Whether the voxel at `index` holds something.
     #[must_use]
     pub fn holds(&self, index: u16) -> bool {
@@ -92,7 +98,8 @@ impl Block {
     pub fn entry(&mut self, index: u16) -> &mut Stats {
         let i = usize::from(index);
         assert!(i < VOXELS, "a voxel index past 511: {index}");
-        if !self.holds(index) {
+        let held = self.holds(index);
+        if !held {
             self.occupied[i / 64] |= 1 << (i % 64);
             if let Sums::Sparse(v) = &mut self.sums {
                 if v.len() + 1 >= DENSE_AT {
@@ -101,15 +108,16 @@ impl Block {
                         dense[usize::from(k)] = s;
                     }
                     self.sums = Sums::Dense(dense);
-                } else {
-                    let at = v.partition_point(|(k, _)| *k < index);
-                    v.insert(at, (index, Stats::default()));
                 }
             }
         }
         match &mut self.sums {
             Sums::Sparse(v) => {
+                // One search: where it is, or where it goes.
                 let at = v.partition_point(|(k, _)| *k < index);
+                if !held {
+                    v.insert(at, (index, Stats::default()));
+                }
                 &mut v[at].1
             }
             Sums::Dense(a) => &mut a[i],

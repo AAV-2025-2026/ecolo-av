@@ -428,7 +428,7 @@ def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
 
 def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
     # safety_filter:=shadow (13 Dec): beside navigation, publishing only what it would send.
-    assert 'safety_filter' not in names(started(SIM, world='test_lot'))
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', tracker='mpc'))
     assert 'safety_filter' not in names(started(SIM, world='test_lot', nav='false',
                                                 safety_filter='shadow'))
     shadow = node(started(SIM, world='test_lot', safety_filter='shadow'), 'safety_filter')
@@ -457,6 +457,39 @@ def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
         started(SIM, safety_filter='on')
     with pytest.raises(ValueError, match='needs behaviour'):
         started(SIM, world='test_lot', safety_filter='live', behaviour='false')
+
+
+def test_the_safety_filter_turns_on_with_mppi_never_with_the_mpc():
+    # auto, the default (Ben, 15 Dec): live with MPPI and a road ahead.
+    sent = started(SIM, world='test_lot', tracker='mppi', behaviour='true')
+    live = parameters(node(sent, 'safety_filter'))
+    assert (live['in_topic'], live['out_topic']) == ('/drivers/{d}/cmd_vel_raw',
+                                                     '/drivers/{d}/cmd_vel')
+    assert included(sent)['navigation.launch.py']['filter_live'] == 'true'
+    # Never with the MPC: its barriers do the job (it lost 3 of 12 legs with the filter).
+    sent = started(SIM, world='test_lot', tracker='mpc', behaviour='true')
+    assert 'safety_filter' not in names(sent)
+    assert included(sent)['navigation.launch.py']['filter_live'] == 'false'
+    # No road ahead to keep to: off, not an error.
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', tracker='mppi',
+                                                behaviour='false'))
+    # Asked by hand, it still wins: off with MPPI, shadow with the MPC.
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', tracker='mppi',
+                                                behaviour='true', safety_filter='off'))
+    assert 'safety_filter' in names(started(SIM, world='test_lot', tracker='mpc',
+                                            safety_filter='shadow'))
+
+
+def test_the_voxel_map_feeds_the_costmap_wherever_the_lidar_is_drawn():
+    # Empty, the default since 15 Dec: on with the lidar, off without; false: the scan.
+    nav = included(started(SIM, world='test_lot'))['navigation.launch.py']
+    assert nav['voxel_map'] == 'true'
+    off = included(started(SIM, world='test_lot', lidar='false'))['navigation.launch.py']
+    assert off['voxel_map'] == 'false'
+    scan = included(started(SIM, world='test_lot', voxel_map='false'))['navigation.launch.py']
+    assert scan['voxel_map'] == 'false'
+    with pytest.raises(ValueError, match='needs the lidar'):
+        started(SIM, world='test_lot', lidar='false', voxel_map='true')
 
 
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):
@@ -894,6 +927,23 @@ def test_ndt_on_the_campus_takes_its_chunks_when_they_are_made(tmp_path, monkeyp
     other.write_bytes(b'')
     assert included(started(SIM, world='campus', ndt='true', ndt_map=str(other)))[
         'ndt.launch.py']['ndt_chunks'] == ''
+
+
+def test_ndt_takes_its_cubes_from_the_voxels_where_they_were_baked(tmp_path, monkeypatch):
+    # The default since 15 Dec: the voxels/ layer beside the chunks, where baked; else
+    # the chunks' points; ndt_cubes:=pcd by hand. ndt.launch.py checks the layer.
+    monkeypatch.chdir(tmp_path)
+    campus_files(tmp_path)
+    chunks = tmp_path / 'maps' / 'campus' / 'chunks'
+    (chunks / 'ndt').mkdir(parents=True)
+    (chunks / 'chunks.yaml').write_text('size: 64\n')
+    assert 'ndt_cubes' not in included(started(SIM, world='campus', ndt='true'))[
+        'ndt.launch.py']
+    (chunks / 'voxels').mkdir()
+    assert included(started(SIM, world='campus', ndt='true'))[
+        'ndt.launch.py']['ndt_cubes'] == 'voxels'
+    assert included(started(SIM, world='campus', ndt='true', ndt_cubes='pcd'))[
+        'ndt.launch.py']['ndt_cubes'] == 'pcd'
 
 
 def test_the_campus_start_can_be_moved(tmp_path, monkeypatch):

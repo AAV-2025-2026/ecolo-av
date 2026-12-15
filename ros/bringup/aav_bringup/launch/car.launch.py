@@ -151,11 +151,15 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            a session with no HUD screen, said in the test card)
       [bridge:=rust]      (spine_bridge's language, where the machine runs the spine: rust,
                            aav_spine; or python, aav_spine_py's)
-      [ndt:=false] [ndt_map:=] [ndt_chunks:=] [ndt_ekf:=auto] [pose_source:=gps]
+      [ndt:=false] [ndt_map:=] [ndt_chunks:=] [ndt_cubes:=pcd] [ndt_ekf:=auto]
+      [pose_source:=gps]
                           (ndt:=true: NDT on the lot's saved lidar map (aav_ndt, Rust), where
                            the machine file has the ndt part (the Orin, beside the lidar), as
                            sim.launch.py runs it: from the start pose, the same parameters,
-                           ndt_chunks:= for the map in chunks. Needs ndt_map:= (pixi run
+                           ndt_chunks:= for the map in chunks; ndt_cubes:=voxels its cubes
+                           from the voxel map's baked levels (the voxels/ layer beside the
+                           chunks; the simulator's default), pcd (the car's) the chunks'
+                           points. Needs ndt_map:= (pixi run
                            map-drive makes it) and the lidar. Never TF.
                            ndt_ekf:=auto (the default since 3 Dec): with ndt_map:= given and
                            there, and the lidar, NDT runs and ekf_global takes its pose beside
@@ -1248,6 +1252,7 @@ def launch_setup(context):
         actions.append(include('aav_ndt', 'ndt.launch.py', use_sim_time='false',
                                ndt_map=arg('ndt_map').strip(),
                                ndt_chunks=arg('ndt_chunks').strip(),
+                               ndt_cubes=arg('ndt_cubes').strip().lower() or 'pcd',
                                ndt_x=arg('start_x'), ndt_y=arg('start_y'),
                                ndt_yaw=arg('start_yaw'), ndt_from_global='false',
                                ndt_min_score='', ndt_min_height=''))
@@ -1519,6 +1524,10 @@ def generate_launch_description():
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: a folder of the map in 64 m '
                                           'chunks (empty: the whole ndt_map)'),
+        DeclareLaunchArgument('ndt_cubes', default_value='pcd',
+                              description="with ndt_chunks: NDT's cubes from the chunks' "
+                                          "points (pcd, the car's default) or the voxel "
+                                          "map's baked levels (voxels, the simulator's)"),
         DeclareLaunchArgument('gps_cov_scale', default_value='1.0',
                               description="gps_guard's cov_scale: each GPS pose's "
                                           'sigma times this for ekf_global (1: as '

@@ -36,6 +36,7 @@ use things_core::{
     tf_wait::{Look, Step, Waiting},
     to_frame, whole, yaw_of, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
 };
+use voxel_map_core::{Grid, Level, Still};
 
 const ODOM: &str = "odom";
 const BASE: &str = "base_link";
@@ -609,7 +610,12 @@ impl ThingsNode {
             );
             return points;
         }
-        let (kept, dropped) = scene.new_only(points, SCENE_GROW);
+        // The room's voxels when the bake wrote them (they keep the height: a person under
+        // a table stays a thing); else its cells.
+        let (kept, dropped) = match &file.still {
+            Some(still) => still.new_only(points, VOXEL_GROW),
+            None => scene.new_only(points, SCENE_GROW),
+        };
         file.dropped += dropped as u64;
         log_info!(
             self.logger.throttle(Duration::from_secs(10)),
@@ -926,6 +932,9 @@ fn markers(things: &Things) -> MarkerArray {
 /// Cells round a baked scene's cell whose cubes are the scene's too (the lidar wobbles).
 const SCENE_GROW: i32 = 1;
 
+/// Voxels round a baked room's voxel whose cubes are the room's too (0.25 m voxels).
+const VOXEL_GROW: i32 = 1;
+
 /// How often the scene's file is looked at for a new bake.
 const SCENE_LOOK: Duration = Duration::from_secs(2);
 
@@ -935,6 +944,9 @@ const SCENE_LOOK: Duration = Duration::from_secs(2);
 struct SceneFile {
     path: PathBuf,
     scene: Option<Scene>,
+    /// The room's 0.25 m voxels: the `voxels/` folder beside the scene's file, if the bake
+    /// wrote one (the Lab's, a hall's).
+    still: Option<Still>,
     modified: Option<SystemTime>,
     looked: Option<Instant>,
     dropped: u64,
@@ -945,6 +957,7 @@ impl SceneFile {
         Self {
             path,
             scene: None,
+            still: None,
             modified: None,
             looked: None,
             dropped: 0,
@@ -982,7 +995,27 @@ impl SceneFile {
                     scene.passes
                 );
                 self.scene = Some(scene);
-                said
+                let voxels = self.path.with_file_name("voxels");
+                let level = Level::new(1).unwrap_or(Level::FINEST);
+                self.still = None;
+                let more = if voxels.is_dir() {
+                    match Still::load(&voxels, Grid::default(), level) {
+                        Ok(still) if !still.is_empty() => {
+                            let n = still.len();
+                            self.still = Some(still);
+                            format!(
+                                "; {n} voxels of {:.2} m in {}: used",
+                                level.voxel(),
+                                voxels.display()
+                            )
+                        }
+                        Ok(_) => format!("; {} is empty: the cells used", voxels.display()),
+                        Err(e) => format!("; {}: {e}: the cells used", voxels.display()),
+                    }
+                } else {
+                    String::new()
+                };
+                said + &more
             }
             Err(e) => {
                 self.scene = None;

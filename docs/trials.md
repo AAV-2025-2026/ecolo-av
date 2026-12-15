@@ -166,6 +166,124 @@ under 6 (peaks 5.9 to 9.5), the navigation group on:
   process's memory goes (the clouds kept for the rays? the coarse levels, never forgotten?),
   then the rays at 1.7 ms.
 
+### Memory and time (15 Dec, the evening)
+
+**Where the 410 MB went:** not the map. macOS's `vmmap` on the running node: 335 MB of
+its 390 MB was **freed large blocks** the allocator kept ("Malloc Large (empty)"); each
+cloud handed out 8.8 MB in 14 large pieces (the points copied three times, the cloud's
+sums in a hash that grew, the rays' sorted list, a sorted copy of every level-1 voxel for
+the status line). The map itself: about 23 MB.
+
+**The fix:** `voxel-map-core` `feed.rs` (`Feed`, no ROS) does the node's whole cloud with
+buffers kept from cloud to cloud; the cloud's sums go by block (`fresh.rs`), the rays'
+by block (bits, not a sorted list), and the status counts without copying.
+
+**And the time:** each point into its ring's level only, then every level carried up; a
+ray jumps over an empty block or an empty 8 x 8 layer of one; misses handed up a block at
+a time; past 7.5 m one ray to each 0.5 m voxel (`fine_rays`), not to each 0.25 m one;
+forgetting twice a second; the road fit (today's `voxels`) settles each run of one cell
+before sorting. The same voxels, the same cubes (368 against 367 a cloud).
+
+Recorded: the s-course drive (MPC, 93 s, 931 clouds of 28,800 points, `ros/perception/aav_voxel_map/tools/clouds_from_bag.py`),
+`cargo run --release -p voxel-map-core --example replay -- drive.bin`:
+
+| A cloud, MacBook | Before (load 2) | After (load 5.7) |
+|---|---|---|
+| the cloud in (to `base_link`, the road, to `odom`) | 0.88 ms | 0.35 ms |
+| into the map | 1.59 ms | 0.95 ms |
+| rays | 2.56 ms | 1.02 ms |
+| halve, forget | 0.22 ms | 0.10 ms |
+| the band out | 0.42 ms | 0.30 ms |
+| **all** | **5.41 ms** | **2.71 ms** |
+| handed out a cloud | 8.8 MB, 14.5 large | 2.1 MB, 5.0 large |
+| the made-up drive (`--example drive`) | 3.07 ms | **1.41 ms** |
+
+| The node, on the s-course (`vmmap`) | Before | After |
+|---|---|---|
+| memory (physical footprint) | 390 MB (peak 470) | **56-58 MB** (peak 64) |
+| of which freed blocks kept | 335 MB | 0 |
+
+* **Verdict:** memory fixed (target was under 50 MB: the map's 23 MB, its buffers 7 MB,
+  ROS the rest). The made-up drive is inside the 2 ms budget; the recorded campus drive,
+  with 4 times the voxels near the car, is at 2.7 ms: **still 0.7 ms over**. The rays
+  (1 ms) and the insert (1 ms) are what is left: each now one look-up a block, not a
+  voxel.
+* The node's status now shows each part's ms (`ms_in`, `ms_insert`, `ms_rays`,
+  `ms_upkeep`, `ms_band`).
+* The s-course after it, once: 2 of 5, then the whole stack went STALE (every input,
+  as in the first try above: the load, not the map). To run again.
+* **The simulator's default since 15 Dec** (Ben: once a voxel step works, make it the
+  default; "not worried about breaking things"): `voxel_map:=` empty turns it on wherever
+  the lidar is drawn. The default's first s-course (MPC, load 5, 15 Dec 16:54): **5 of 5**,
+  no cone touched, closest 1.45 m, 136 s, 156 m, stopped 0.99 m short. The scan's runs
+  above are the baseline to beat on time and distance from the cones (`voxel_map:=false`). The car keeps the scan
+  until a car day. The stop zone keeps the scan everywhere.
+
+## NDT's cubes from the voxel map (15 Dec)
+
+`ndt_cubes:=voxels` (TODO 22, the design's steps 3-4): NDT's 4, 2 and 1 m cubes from the
+one voxel map's place map (levels 5, 4, 3: each voxel's count, mean and covariance), not
+from the PCD chunks' points. `voxel-bake` (`aav_voxel_map` `voxel-place`) bakes a map's
+`ndt/i_j.pcd` into `voxels/i_j.bin` (RavenTiles' new layer; `voxels: N` in `chunks.yaml`).
+
+```sh
+cd ros/perception/aav_voxel_map
+cargo run --release -p voxel-place --bin voxel-bake -- ../../../maps/campus/chunks 3
+cargo run --release -p voxel-place --bin ndt-replay -- DRIVE.bin ../../../maps/campus/chunks voxels
+```
+
+| The campus's map | PCD chunks (today) | `voxels/`, levels 3-6 |
+|---|---|---|
+| on disk | 142 MB | **107 MB** (levels 1-6: 1.06 GB; 2-6: 389 MB) |
+| the bake | - | 1.7 s for 12.3 M points, 699 chunks |
+| cubes round the start (4, 2, 1 m) | 209, 667, 1,954 | the same |
+| the 3 x 3 chunks loaded | 3 ms | **2 ms** |
+
+The same recorded s-course drive (931 clouds), `ndt-replay`: the same localizer, the
+same settings (the campus's floor 0.45 m, score 1.3), only the cubes differ:
+
+| | Fits | Off, mean | 95 % | Worst | ms a cloud |
+|---|---|---|---|---|---|
+| PCD | 837 (90 %) | 0.014 m | 0.024 m | 0.036 m | 0.60 |
+| voxels | 837 (90 %) | 0.014 m | 0.024 m | 0.036 m | 0.59 |
+
+Live, one s-course each (MPC), `/localization/ndt/pose` against the truth:
+
+| Run | Poses | Off, mean | 95 % | Worst | Course |
+|---|---|---|---|---|---|
+| PCD (93 s recorded) | 837 | 0.014 m | 0.024 m | 0.036 m | 5 of 5 |
+| voxels | 1,098 in 129 s | 0.012 m | 0.030 m | 0.047 m | 5 of 5, 123 s |
+
+* **Verdict: a tie on the pose, a smaller and faster map.** The design's bar ("the same
+  or better off, and a smaller, faster-loading map") is met on one drive. **The default
+  in the simulator since 15 Dec** where `voxels/` was baked (Ben: "not worried about
+  breaking things"; `pixi run campus` bakes it); `ndt_cubes:=pcd` is today's, the
+  baseline above.
+
+## The room baked in voxels (15 Dec)
+
+The Lab's BAKE and a hall's BAKE also write the voxel map's `voxels/` layer beside
+`scene.yaml` (TODO 22, the design's step 3): the Lab's passes as 0.25 m voxels (each kept
+if hit in 30 % of a pass's clouds, in every pass; their sums carried up to 8 m), a hall's
+NDT map through `voxel-bake`. The things node drops the cubes on the room's voxels, or one
+beside, when the folder is there; else the cells, as before.
+
+Made-up room, the same three passes (someone in a different place in each), then four
+people: `cargo test -p voxel-place --test room -- --nocapture`.
+
+| Person afterwards | Cubes | Kept by the cells (today, 0.2 m in x, y) | Kept by the voxels (0.25 m in x, y, z) |
+|---|---|---|---|
+| in the open | 14 | 14 | 14 |
+| 0.25 m from a wall | 14 | 14 | 14 |
+| crouched under the table | 4 | **0** | **2** |
+| 0.25 m from a shelf | 14 | 7 | 7 |
+| the room's own cubes dropped | 4,976 | all | all |
+
+* **Verdict: the same on the room, better under a table.** The cells can't see under
+  anything (they have no height). **The default since 15 Dec** wherever the bake wrote
+  `voxels/` (a new BAKE does); a scene without it keeps the cells, the baseline above.
+  Not yet scored on the real room (16 Dec, the Lab).
+
 ## The navigation group: one program (15 Dec, the default)
 
 `nav_group:=true` (TODO 23, [the design](designs/2026-12-14_navigation-group.md)):

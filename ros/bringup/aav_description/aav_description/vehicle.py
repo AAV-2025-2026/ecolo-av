@@ -1956,18 +1956,37 @@ def mpc_corridor_params(cfg, lane_map):
             'corridor.half_width': float(cfg['vehicle']['body']['width']) / 2.0}
 
 
-# safety_filter:= (13 Dec): aav_safety_filter beside navigation, in shadow only. It reads
-# the drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
-# and /safety/filter/status; nothing reads those to drive. Live (K1) is not a choice here.
-SAFETY_FILTER_MODES = ('off', 'shadow', 'live')
+# safety_filter:= (13 Dec): aav_safety_filter beside navigation. shadow: it reads the
+# drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
+# and /safety/filter/status; nothing reads those to drive. live (14 Dec): navigation's
+# command goes through it. auto (the default, Ben 15 Dec): live with tracker:=mppi and a
+# road ahead, else off; never with the MPC, whose barriers do the filter's job (with the
+# filter too it lost 3 of 12 legs, docs/trials.md). The simulator only: the car stays off.
+SAFETY_FILTER_MODES = ('auto', 'off', 'shadow', 'live')
+SAFETY_FILTER_TRACKERS = ('mppi',)
 
 
 def check_safety_filter(value):
-    """Return safety_filter:= checked: off (the default, also empty), shadow or live."""
-    text = str(value).strip().lower() or 'off'
+    """Return safety_filter:= checked: auto (the default, also empty), off, shadow or live."""
+    text = str(value).strip().lower() or 'auto'
     if text not in SAFETY_FILTER_MODES:
-        raise ValueError(f'safety_filter:={value}: off, shadow or live (the simulator only)')
+        raise ValueError(f'safety_filter:={value}: auto, off, shadow or live '
+                         '(the simulator only)')
     return text
+
+
+def safety_filter_mode(mode, tracker, road_ahead, car_command=False):
+    """
+    Return the filter's mode to run: off, shadow or live.
+
+    auto is live with a tracker in SAFETY_FILTER_TRACKERS (MPPI) and a road ahead
+    (behaviour:=true), else off; off too with car_command (the steering angle would pass
+    the filter). Any other mode stays as given.
+    """
+    if mode != 'auto':
+        return mode
+    on = tracker in SAFETY_FILTER_TRACKERS and road_ahead and not car_command
+    return 'live' if on else 'off'
 
 
 def safety_filter_params(cfg, max_speed=None):

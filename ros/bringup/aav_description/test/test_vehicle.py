@@ -1456,12 +1456,20 @@ def test_ndt_ekf_given_by_hand_wins():
 
 def test_the_safety_filter_is_off_in_shadow_or_live_and_reads_the_car():
     # safety_filter:= (13 Dec; live 14 Dec, the simulator's only: car.launch.py has none).
-    assert vehicle.check_safety_filter('') == 'off'
+    assert vehicle.check_safety_filter('') == 'auto'
+    assert vehicle.check_safety_filter('off') == 'off'
     assert vehicle.check_safety_filter(' Shadow ') == 'shadow'
     assert vehicle.check_safety_filter('live') == 'live'
     for bad in ('on', 'true'):
         with pytest.raises(ValueError, match='safety_filter'):
             vehicle.check_safety_filter(bad)
+    # auto (Ben, 15 Dec): live with MPPI and a road ahead; never with the MPC.
+    assert vehicle.safety_filter_mode('auto', 'mppi', True) == 'live'
+    assert vehicle.safety_filter_mode('auto', 'mppi', False) == 'off'
+    assert vehicle.safety_filter_mode('auto', 'mpc', True) == 'off'
+    assert vehicle.safety_filter_mode('auto', 'mppi', True, car_command=True) == 'off'
+    assert vehicle.safety_filter_mode('shadow', 'mpc', True) == 'shadow'
+    assert vehicle.safety_filter_mode('off', 'mppi', True) == 'off'
     cfg = vehicle.load(CONFIG)
     v = cfg['vehicle']
     params = vehicle.safety_filter_params(cfg)
