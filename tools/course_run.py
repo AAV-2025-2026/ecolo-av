@@ -332,6 +332,11 @@ def main(argv=None):
     except courses.BadCourse as e:
         print(f'course: {e}', file=sys.stderr)
         return CAN_NOT
+    if not (ROOT / 'maps' / 'campus' / 'campus.sdf').is_file():
+        # The lots are on the campus world, which is made, not kept in git.
+        print('course: no maps/campus/campus.sdf in this checkout: make it once with '
+              '`pixi run campus`', file=sys.stderr)
+        return CAN_NOT
     out = args.out or RESULTS / f'{time.strftime("%Y-%m-%d-%H%M%S")}-{course.name}'
     out.mkdir(parents=True, exist_ok=True)
 

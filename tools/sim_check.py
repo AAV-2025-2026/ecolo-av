@@ -3383,6 +3383,9 @@ def box_gap(a, b, step=0.1):
                min(inside_distance(p, a) for p in outline(b)))
 
 
+DETECTOR_READY = 120.0   # s for the detector's first answer (its first start builds)
+
+
 def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     """
     Another virtual car parked in the lane `ahead` m past the bumper (Ben, 12 Dec).
@@ -3420,6 +3423,15 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                     (q.pose.position.x, q.pose.position.y,
                      2.0 * math.atan2(q.pose.orientation.z, q.pose.orientation.w))
                     for q in m.poses])), 10)]
+    # The detector builds its model on its first start (CoreML: 30 s and more): wait for
+    # its first answer, or the car is past the parked one before it can name it.
+    boxes = []
+    subs.append(probe.create_subscription(Detection2DArray, '/perception/detections',
+                                          lambda m: boxes.append(True), 10))
+    if not probe.spin_for(DETECTOR_READY, until=lambda: boxes):
+        result('parked car', False, f'the detector gave no answer in {DETECTOR_READY:.0f} s '
+               '(models/rf-detr-nano.onnx, the Rust detector): not driven')
+        return
     seen_monitor = len(probe.monitor)
     # The follower's own word: how often its barriers asked a stop (mpc's status).
     follower = collections.Counter()
@@ -4029,8 +4041,14 @@ def main():
         # clear of. Its own run, as thing names: the Rust detector, models/rf-detr-nano.onnx.
         stem, ext = os.path.splitext(log)
         logs.append(f'{stem}-parked-car{ext}')
-        session(['perception:=true', 'lidar:=true', 'things:=true', 'things_names:=true'],
-                [check_parked_car], logs[-1], 'parked car')
+        if not os.path.isfile(os.path.join(ROOT, 'models', 'rf-detr-nano.onnx')):
+            # Without it the camera names nothing: a false FAIL. Models are not in git.
+            result('parked car', False, 'NOT RUN: no models/rf-detr-nano.onnx in this '
+                   "checkout: copy it from another checkout's models/, or export it "
+                   '(docs/perception.md)')
+        else:
+            session(['perception:=true', 'lidar:=true', 'things:=true', 'things_names:=true'],
+                    [check_parked_car], logs[-1], 'parked car')
     if {'--low-box', '--low-box-only'} & set(args):
         # Two runs, the radar off: without the lidar's memory, then with 3 s of it.
         stem, ext = os.path.splitext(log)

@@ -237,3 +237,10 @@ def test_the_page_lists_every_lot_and_course_with_what_is_wrong():
     assert by_name['s-course']['wrong'] == [] and by_name['s-course']['lot'] == 'P5'
     assert by_name['s-course-walker']['people'][0]['id'] == 'walker-1'
     assert len(by_name['s-course']['cones']) == 12
+
+
+def test_a_checkout_without_the_campus_world_says_what_to_run(tmp_path, monkeypatch, capsys):
+    """A new worktree has no campus world (it is made, not in git): say so, no false score."""
+    monkeypatch.setattr(course_run, 'ROOT', tmp_path)
+    assert course_run.main(['s-course', '--out', str(tmp_path / 'run')]) == course_run.CAN_NOT
+    assert 'pixi run campus' in capsys.readouterr().err
