@@ -126,6 +126,7 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | **Apollo** (Baidu) | Apache-2.0 | idea | routing on a lane graph, then planning along the road ahead; its HD map cut into fixed tiles (`map-chunks`) |
 | **roxmltree** (Y. Kladov and contributors) | MIT or Apache-2.0 | dependency | reading Lanelet2's `.osm` XML in `lanelet-map`; cutting it into map tiles in `map-tiles` |
 | **OctoMap** (A. Hornung et al., *Autonomous Robots*, 2013) | paper | idea | 3D occupancy; why our chunks hold a flat hash of voxels instead of a tree (TODO 175) |
+| **OctoMap** again, **Voxblox** (H. Oleynikova et al., IROS 2017; BSD-3-Clause) and **VDBFusion** (I. Vizzo et al., *Sensors* 2022; MIT) | papers, code read | idea | the one voxel map (`aav_voxel_map`, TODO 22): OctoMap's hit and miss log-odds and clamp, Voxblox's hashed 8³ blocks and merged per-voxel insertion, VDBFusion's sparse levels; none linked or copied |
 | **Quadtrees** (R. Finkel, J. Bentley, *Acta Informatica*, 1974) | paper | idea | splitting a chunk only where it pays, the fallback in the three-levels design |
 
 ## Looked at for the league (16 Nov)

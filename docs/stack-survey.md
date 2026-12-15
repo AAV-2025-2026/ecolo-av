@@ -457,7 +457,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **Weaknesses** | streets, not lanes; only a suggestion: the navigator still plans every step |
 | **Status** | **In use**, on request. Untested on the car |
 
-### The State Lattice (`aav_planner`, `path:=lattice_rs`)
+### The State Lattice (`aav_planner`, `path:=lattice`)
 
 | | |
 |---|---|
@@ -469,7 +469,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **Weaknesses** | knows no lanes; only as good as its primitives |
 | **Status** | **Car champion**. In `stack:=ours` it plans off the lane map, with its smoother pulling harder (`plan_smoothing:=strong`) |
 
-### Hybrid-A* (`path:=hybrid_rs`)
+### Hybrid-A* (`path:=hybrid`)
 
 | | |
 |---|---|
@@ -503,7 +503,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What we found** | University Drive, 3 clean runs: over the centre line **0 %** (61 % before); sway 0.055 against 0.087 m/s²; 0.10 m off the lane's centre. A parked box: over the line 5-5.5 s, against 34-36 s for the lattice |
 | **Strengths** | the only path that keeps right |
 | **Weaknesses** | needs a lane map; its corners are circle arcs, so curvature jumps (TODO 211: clothoids) |
-| **Status** | **Default** in `stack:=ours` since 16 Nov. Car champion: `lattice_rs` |
+| **Status** | **Default** in `stack:=ours` since 16 Nov. Car champion: `lattice` |
 
 ### Lanelet2 routing (`lane_graph:=lanelet2`)
 

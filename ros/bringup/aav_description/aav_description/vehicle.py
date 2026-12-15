@@ -224,6 +224,10 @@ GROUND_CLEARANCE = 0.3  # m
 # and the plan each once a second), too late for a gentle pass (16 Nov). Not further: the
 # ground at 20 m is 0.6 m up with the car pitched 1.7 degrees.
 PLANNER_SEES = 18.0
+# s: how long the planner's copy of the lidar keeps each marking scan (14 Dec). With only
+# the newest, a car parked 17 m off came and went between the global costmap's updates (a
+# far face hit by a few beams), so IsPathValid sometimes found the old path clear for 9 s.
+PLANNER_REMEMBERS = 2.0
 OVERHEAD_MARGIN = 0.5   # m above the body's height
 
 
@@ -1258,8 +1262,8 @@ LATTICE_HEADINGS = (16, 32)
 
 
 # Our planner's search (planner_search:=, with planner:=own; docs/own-planner.md): lattice,
-# Nav2's State Lattice ported (the default, the league's lattice_rs); hybrid, Nav2's
-# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid_rs), on nav2.yaml's GridBased
+# Nav2's State Lattice ported (the default, the league's lattice); hybrid, Nav2's
+# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid), on nav2.yaml's GridBased
 # block. Both in aav_planner, sharing the search, the checks, the estimates and the smoother.
 PLANNER_SEARCHES = ('lattice', 'hybrid')
 
@@ -1955,14 +1959,14 @@ def mpc_corridor_params(cfg, lane_map):
 # safety_filter:= (13 Dec): aav_safety_filter beside navigation, in shadow only. It reads
 # the drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
 # and /safety/filter/status; nothing reads those to drive. Live (K1) is not a choice here.
-SAFETY_FILTER_MODES = ('off', 'shadow')
+SAFETY_FILTER_MODES = ('off', 'shadow', 'live')
 
 
 def check_safety_filter(value):
-    """Return safety_filter:= checked: off (the default, also empty) or shadow."""
+    """Return safety_filter:= checked: off (the default, also empty), shadow or live."""
     text = str(value).strip().lower() or 'off'
     if text not in SAFETY_FILTER_MODES:
-        raise ValueError(f'safety_filter:={value}: off or shadow (it never drives)')
+        raise ValueError(f'safety_filter:={value}: off, shadow or live (the simulator only)')
     return text
 
 
@@ -2125,7 +2129,8 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
 
 def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False,
                ghost=False, controller=DEFAULT_CONTROLLER, plan_around=True, camera=False,
-               planner='own', lattice_file=None, voxels=False, kerbs=False):
+               planner='own', lattice_file=None, voxels=False, kerbs=False,
+               virtual_things=False):
     """
     Return a copy of nav2.yaml's settings (`nav2`, loaded) with what RewrittenYaml can't write.
 
@@ -2147,10 +2152,14 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       disabled still subscribes to its topic;
     - with `ghost` (aav_ghost), the ghost as one more source, and its own layer,
       ghost_layer: it only adds a pretend obstacle, never clears the real sensors' marks;
+    - with `virtual_things` (aav_peer, the peer-to-peer world), the virtual things' scan as
+      one more source (`virtual`) and its own layer, virtual_layer, in the local costmap
+      and, with `plan_around`, the planner's: they only add. Without it, the sources and
+      layers are exactly as before;
     - with `radar` or `lidar` and `plan_around`, the same sensor layers in the planner's
       costmap too, so it plans round what they see, the kerb_layer with `kerbs` too (the
-      ghost stays out: the car must stop for it). Without plan_around the planner sees only the map, and the car stops for
-      what's in its way: the stop zone's tests;
+      ghost stays out: the car must stop for it). Without plan_around the planner sees
+      only the map, and the car stops for what's in its way: the stop zone's tests;
     - the planner (PLANNERS; hybrid when none is named, as it needs no `lattice_file`;
       the launch files always name one, as default_planner(reversing) picks): its
       block (PLANNER_BLOCKS) becomes GridBased, the name the behaviour trees ask for, and
@@ -2199,11 +2208,13 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     monitor['observation_sources'] = [name for name, on in (('radar', radar),
                                                             (lidar_source, lidar),
                                                             ('steps', kerbs and lidar),
-                                                            ('camera', camera), ('ghost', ghost))
+                                                            ('camera', camera), ('ghost', ghost),
+                                                            ('virtual', virtual_things))
                                       if on]
     local = out['local_costmap']['local_costmap']['ros__parameters']
     gone = {layer for layer, on in (('lidar_layer', lidar), ('ghost_layer', ghost),
-                                    ('kerb_layer', kerbs and lidar)) if not on}
+                                    ('kerb_layer', kerbs and lidar),
+                                    ('virtual_layer', virtual_things)) if not on}
     local['plugins'] = [p for p in local['plugins'] if p not in gone]
     if cubes:
         # The cubes stand up to the roof plus its margin: the layer, which bounds every
@@ -2221,7 +2232,8 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     # clears: a kerb doesn't move.
     planner = out['global_costmap']['global_costmap']['ros__parameters']
     seen = [layer for layer, on in (('obstacle_layer', radar), ('lidar_layer', lidar),
-                                    ('kerb_layer', kerbs and lidar))
+                                    ('kerb_layer', kerbs and lidar),
+                                    ('virtual_layer', virtual_things))
             if on and plan_around]
     for layer in seen:
         planner[layer] = copy.deepcopy(local[layer])
@@ -2233,6 +2245,9 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                                   PLANNER_SEES)
                 block['raytrace_max_range'] = max(float(block.get('raytrace_max_range', 0.0)),
                                                   PLANNER_SEES + 3.0)
+                if block.get('marking', True):
+                    block['observation_persistence'] = max(
+                        float(block.get('observation_persistence', 0.0)), PLANNER_REMEMBERS)
     if seen:
         at = planner['plugins'].index('inflation_layer')
         planner['plugins'] = planner['plugins'][:at] + seen + planner['plugins'][at:]

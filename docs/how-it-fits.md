@@ -128,7 +128,7 @@ level of [the league](league.md), with challengers beside the champion
 | The rules: slow, stop, wait | the behaviour planner, `aav_behaviour` ([Stopping](stopping.md)), in `stack:=ours` | `behaviour:=false` |
 | Plan, follow, replan, recover | `aav_navigator` | |
 | Where may I go | `aav_costmap` | |
-| The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid_rs`), the lane's centre (`path:=lane`) |
+| The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid`), the lane's centre (`path:=lane`) |
 | Steer along it | `aav_mpc`, the one MPC (since 13 Dec) | MPPI, `mppi` (`tracker:=`) |
 | Smooth the command | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |

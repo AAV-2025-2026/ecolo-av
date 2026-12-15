@@ -1,0 +1,259 @@
+//! What the peer nodes share: messages to and from `peer-core`'s types, the wall clock,
+//! the world domain's context and its QoS.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use anyhow::{anyhow, Result};
+use peer_core::body::{Body, BodyKind, Message, Seconds, Shape, Size, State};
+use peer_core::clock::Ping;
+use peer_core::map_id::Datum;
+use peer_core::table::{Note, PeerKind};
+use rclrs::*;
+use ros_env::aav_interfaces::msg::{Body as BodyMsg, PeerInfo, WorldBodies};
+use ros_env::builtin_interfaces::msg::Time;
+use ros_env::geometry_msgs::msg::{Point, Pose, Quaternion, Twist, Vector3};
+use world_core::guard::{Discovery, Plan};
+
+/// The contract number every peer sends (`PeerInfo.contract`, section 1).
+pub const CONTRACT: u8 = 1;
+/// `/world/bodies`.
+pub const WORLD_BODIES: &str = "/world/bodies";
+/// `/world/peers`.
+pub const WORLD_PEERS: &str = "/world/peers";
+
+/// The wall clock (UTC), seconds.
+#[must_use]
+pub fn wall() -> Seconds {
+    Seconds(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64()),
+    )
+}
+
+/// A `Time` from seconds.
+#[must_use]
+pub fn time(t: Seconds) -> Time {
+    let whole = t.0.floor();
+    Time {
+        sec: whole as i32,
+        nanosec: ((t.0 - whole) * 1e9).clamp(0.0, 999_999_999.0) as u32,
+    }
+}
+
+/// Seconds from a `Time`.
+#[must_use]
+pub fn seconds(t: &Time) -> Seconds {
+    Seconds(f64::from(t.sec) + f64::from(t.nanosec) * 1e-9)
+}
+
+/// Yaw from a quaternion (level bodies).
+#[must_use]
+pub fn yaw_of(q: &Quaternion) -> f64 {
+    (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+}
+
+/// A level pose at (x, y, z), heading `yaw`.
+#[must_use]
+pub fn pose(x: f64, y: f64, z: f64, yaw: f64) -> Pose {
+    let half = yaw / 2.0;
+    Pose {
+        position: Point { x, y, z },
+        orientation: Quaternion {
+            x: 0.0,
+            y: 0.0,
+            z: half.sin(),
+            w: half.cos(),
+        },
+    }
+}
+
+/// A body from its message.
+#[must_use]
+pub fn body_from(m: &BodyMsg) -> Body {
+    Body {
+        id: m.id.clone(),
+        kind: BodyKind::from_code(m.kind),
+        shape: Shape::from_code(m.shape),
+        size: Size {
+            length: m.size.x,
+            width: m.size.y,
+            height: m.size.z,
+        },
+        state: State {
+            x: m.pose.position.x,
+            y: m.pose.position.y,
+            z: m.pose.position.z,
+            yaw: yaw_of(&m.pose.orientation),
+            vx: m.twist.linear.x,
+            vy: m.twist.linear.y,
+            vz: m.twist.linear.z,
+            wz: m.twist.angular.z,
+        },
+        colour: m.colour.clone(),
+    }
+}
+
+/// A body's message.
+#[must_use]
+pub fn body_msg(b: &Body) -> BodyMsg {
+    let s = &b.state;
+    BodyMsg {
+        id: b.id.clone(),
+        kind: b.kind.code(),
+        shape: b.shape.code(),
+        size: Vector3 {
+            x: b.size.length,
+            y: b.size.width,
+            z: b.size.height,
+        },
+        pose: pose(s.x, s.y, s.z, s.yaw),
+        twist: Twist {
+            linear: Vector3 {
+                x: s.vx,
+                y: s.vy,
+                z: s.vz,
+            },
+            angular: Vector3 {
+                x: 0.0,
+                y: 0.0,
+                z: s.wz,
+            },
+        },
+        colour: b.colour.clone(),
+    }
+}
+
+/// One peer's bodies from its message.
+#[must_use]
+pub fn message_from(m: &WorldBodies) -> Message {
+    Message {
+        stamp: seconds(&m.stamp),
+        peer: m.peer.clone(),
+        boot: m.boot,
+        seq: m.seq,
+        map_id: m.map_id.clone(),
+        bodies: m.bodies.iter().map(body_from).collect(),
+    }
+}
+
+/// One peer's bodies as a message.
+#[must_use]
+pub fn message_msg(m: &Message) -> WorldBodies {
+    WorldBodies {
+        stamp: time(m.stamp),
+        peer: m.peer.clone(),
+        boot: m.boot,
+        seq: m.seq,
+        map_id: m.map_id.clone(),
+        bodies: m.bodies.iter().map(body_msg).collect(),
+    }
+}
+
+/// A peer's note from its message.
+#[must_use]
+pub fn note_from(m: &PeerInfo) -> Note {
+    let pings = m
+        .ping_peer
+        .iter()
+        .zip(&m.ping_sent)
+        .zip(&m.ping_heard)
+        .map(|((peer, sent), heard)| Ping {
+            peer: peer.clone(),
+            sent: seconds(sent),
+            heard: seconds(heard),
+        })
+        .collect();
+    Note {
+        stamp: seconds(&m.stamp),
+        peer: m.peer.clone(),
+        boot: m.boot,
+        kind: PeerKind::from_code(m.kind),
+        map_id: m.map_id.clone(),
+        datum: Datum {
+            lat: m.datum_lat,
+            lon: m.datum_lon,
+        },
+        physics: m.physics.clone(),
+        contract: m.contract,
+        slow: m.slow,
+        leaving: m.leaving,
+        pings,
+    }
+}
+
+/// A note as a message.
+#[must_use]
+pub fn note_msg(n: &Note) -> PeerInfo {
+    PeerInfo {
+        stamp: time(n.stamp),
+        peer: n.peer.clone(),
+        boot: n.boot,
+        kind: n.kind.code(),
+        map_id: n.map_id.clone(),
+        datum_lat: n.datum.lat,
+        datum_lon: n.datum.lon,
+        physics: n.physics.clone(),
+        contract: n.contract,
+        slow: n.slow,
+        leaving: n.leaving,
+        ping_peer: n.pings.iter().map(|p| p.peer.clone()).collect(),
+        ping_sent: n.pings.iter().map(|p| time(p.sent)).collect(),
+        ping_heard: n.pings.iter().map(|p| time(p.heard)).collect(),
+    }
+}
+
+/// A boot number: random enough that a restart is a new boot.
+#[must_use]
+pub fn boot() -> u32 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    nanos ^ std::process::id().rotate_left(16)
+}
+
+/// The world domain's discovery: `LOCALHOST` (one computer, a test) or `SUBNET`.
+///
+/// # Errors
+///
+/// Any other word.
+pub fn discovery(word: &str) -> Result<Discovery> {
+    match word {
+        "LOCALHOST" => Ok(Discovery::Localhost),
+        "SUBNET" => Ok(Discovery::Subnet),
+        other => Err(anyhow!("world_range: LOCALHOST or SUBNET, not {other:?}")),
+    }
+}
+
+/// A comma-separated list, blanks dropped.
+#[must_use]
+pub fn list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The world domain's plan on `domain` (101, or a test's), checked by the guard.
+///
+/// # Errors
+///
+/// The guard refuses it.
+pub fn world_plan(domain: u8, range: Discovery, peers: Vec<String>) -> Result<Plan> {
+    let plan = Plan::world_on(domain, range, peers);
+    plan.check().map_err(|e| anyhow!("{e:?}"))?;
+    Ok(plan)
+}
+
+/// `/world/bodies`' QoS: best-effort, volatile, depth 64 (section 1).
+#[must_use]
+pub fn bodies_qos(topic: &str) -> PrimitiveOptions<'_> {
+    topic.keep_last(64).best_effort().volatile()
+}
+
+/// `/world/peers`' QoS: reliable, transient local; a reader keeps 64 (one per writer).
+#[must_use]
+pub fn peers_qos(topic: &str) -> PrimitiveOptions<'_> {
+    topic.keep_last(64).reliable().transient_local()
+}

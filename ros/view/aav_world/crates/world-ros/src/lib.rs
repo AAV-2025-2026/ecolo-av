@@ -4,7 +4,7 @@
 //!
 //! | Function | Makes |
 //! |---|---|
-//! | [`open_context`] | a context on the plan's domain, with the plan's discovery range |
+//! | [`open_context`] | a context on the plan's domain, with the plan's discovery range and static peers |
 //! | [`plan_node`] | a node in it: rosout and parameter services as the plan says (off), no global arguments |
 //! | [`qos`] | a topic's QoS, from the plan: `None` if the plan has no such subscription |
 //!
@@ -19,6 +19,7 @@ use std::sync::{Mutex, PoisonError};
 use rclrs::{
     Context, Executor, InitOptions, IntoNodeOptions as _, Node, NodeOptions, QoSProfile, RclrsError,
 };
+use world_core::cars::Kind;
 use world_core::guard::{Discovery, Durability, Plan, Reliability, When};
 
 /// The environment variable rcl reads at each context's start.
@@ -31,12 +32,19 @@ static ENVIRONMENT: Mutex<()> = Mutex::new(());
 
 /// A context on the plan's domain, with the plan's discovery range. The range is put in the
 /// environment only while rcl starts the context, then put back as it was.
+///
+/// Static peers (`ROS_STATIC_PEERS`, rcl reads it at the same moment): the world domain
+/// gets exactly the plan's ([`Plan::peers`], from the car file), never the shell's
+/// (`tools/ros.sh --local` unsets them anyway); a LOCALHOST context gets none; a SUBNET car
+/// context keeps the shell's, as before.
 pub fn open_context(plan: &Plan) -> Result<Context, RclrsError> {
     let _one = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
     let range = std::env::var_os(RANGE);
     let peers = std::env::var_os(PEERS);
     std::env::set_var(RANGE, plan.discovery.env_value());
-    if plan.discovery == Discovery::Localhost {
+    if let Some(list) = static_peers(plan) {
+        std::env::set_var(PEERS, list);
+    } else if plan.discovery == Discovery::Localhost || plan.kind == Kind::World {
         std::env::remove_var(PEERS);
     }
     let context = Context::new(
@@ -47,10 +55,17 @@ pub fn open_context(plan: &Plan) -> Result<Context, RclrsError> {
         Some(value) => std::env::set_var(RANGE, value),
         None => std::env::remove_var(RANGE),
     }
-    if let Some(value) = peers {
-        std::env::set_var(PEERS, value);
+    match peers {
+        Some(value) => std::env::set_var(PEERS, value),
+        None => std::env::remove_var(PEERS),
     }
     context
+}
+
+/// `ROS_STATIC_PEERS` for the plan's context: its peers, `;`-separated (rcl's format), or
+/// `None` if it has none.
+pub fn static_peers(plan: &Plan) -> Option<String> {
+    (!plan.peers.is_empty()).then(|| plan.peers.join(";"))
 }
 
 /// A node named `name`, as the plan allows: rosout and parameter services as it says (off),

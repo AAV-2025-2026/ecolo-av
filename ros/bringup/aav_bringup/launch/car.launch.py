@@ -49,6 +49,13 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            0.3 s of silence or a second publisher: STOP, latched. Untested
                            on the car. car: exactly as before)
       [stands_publisher:=] (target:=stands only: the node publishing /safety/stands)
+      [world_peer:=false] (true: the peer-to-peer world, aav_peer world_link: the car's
+                           body goes to the world domain 101; nothing comes into its stack.
+                           Off by default; never yet run on the car)
+      [virtual_things:=false] (true, with world_peer: virtual people and cones from the
+                           car file's world.accept into the stack: their own stop zone
+                           source and costmap layer, a second behaviour tracker, the MPC's
+                           circles; they only add caution. Never yet run on the car)
       [stands_twin:=false] (true: the stands model, the digital twin, step 7 (aav_stands):
                            the car on its stands thinks it drives on the campus. target:=
                            stands; the lidar driver's cloud moves to
@@ -1158,7 +1165,8 @@ def launch_setup(context):
                        and watches_behind(config.get('detector')))
         blind = vehicle.blind_behind(reversing, radar=on('radar'), lidar=on('lidar'),
                                      rear_camera=rear_camera)
-        stop_zone = on('radar') or on('lidar') or flag('ghost') or rear_camera
+        stop_zone = (on('radar') or on('lidar') or flag('ghost') or rear_camera
+                     or flag('virtual_things'))
         if blind:
             get_logger('car.launch.py').warning(f'reversing: {blind}')
             reversing = False
@@ -1170,6 +1178,7 @@ def launch_setup(context):
         actions.append(include('aav_navigation', 'navigation.launch.py',
                                map=arg('map') or empty_map, radar=on('radar'), planner=planner,
                                lidar=on('lidar'), ghost=flag('ghost'),
+                               virtual_things=flag('virtual_things'),
                                voxels=bool(flag('voxels') and on('lidar')),
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
                                lidar_group=str(lidar_group).lower(),
@@ -1225,7 +1234,8 @@ def launch_setup(context):
                                          'tracker': tracker,
                                          'lidar': on('lidar'), 'radar': on('radar'),
                                          'voxels': bool(flag('voxels') and on('lidar')),
-                                         'ndt': ndt, 'ndt_ekf': pose_ndt or ndt_ekf}]))
+                                         'ndt': ndt, 'ndt_ekf': pose_ndt or ndt_ekf,
+                                         'virtual_things': flag('virtual_things')}]))
     if on('ndt'):
         # NDT on the lot's lidar map (TODO 261), as sim.launch.py runs it: from the start
         # pose, ndt.yaml's parameters, the whole map or its chunks. On the Orin, where
@@ -1279,6 +1289,21 @@ def launch_setup(context):
             self_test_locks='watchdog,geofence,output_gate' + (',stop_zone' if stop_zone
                                                                else ''),
             self_test_clocks='imu,odom' + (',gps' if flag('gps') else '')))
+    if flag('virtual_things') and not flag('world_peer'):
+        raise ValueError('virtual_things:=true needs world_peer:=true')
+    if on('navigation') and flag('world_peer'):
+        # The peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md), off by
+        # default and never yet run on the car: world_link sends the car's body to the
+        # world domain 101. It takes nothing into the stack (virtual_things is its own
+        # switch). Its peers and allow-list come from the car file's world: block.
+        world_car = the_car or car_files.load(car_files.default_path('real'))
+        actions.append(include(
+            'aav_peer', 'world_peer.launch.py', car_kind='real', car_name=world_car['name'],
+            colour=world_car['colour'], world='',
+            world_peers=','.join(world_car['world']['peers']),
+            accept=','.join(world_car['world']['accept']),
+            world_range='SUBNET', world_domain='101', sim_bodies='false',
+            virtual_things=str(flag('virtual_things')).lower(), use_sim_time='false'))
     return actions
 
 
@@ -1294,6 +1319,14 @@ def generate_launch_description():
                               description="the output mux's target: car, or stands (the real "
                                           'car on its stands: STANDS on the stands slots of '
                                           'the car file, and the /safety/stands interlock)'),
+        DeclareLaunchArgument('virtual_things', default_value='false',
+                              description='true (needs world_peer): virtual people and cones '
+                                          'from the allow-list into the stack; they only add '
+                                          'caution; never yet run on the car'),
+        DeclareLaunchArgument('world_peer', default_value='false',
+                              description='true: the peer-to-peer world (aav_peer world_link): '
+                                          "send the car's body to the world domain 101; "
+                                          'untested on the car'),
         DeclareLaunchArgument('stands_twin', default_value='false',
                               description='true: the stands model (aav_stands): the car on '
                                           'its stands drives the campus; target stands, the '

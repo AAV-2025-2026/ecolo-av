@@ -7,13 +7,13 @@ Publishes   system/algorithms   diagnostic_msgs/DiagnosticStatus, reliable, tran
                                 short line (own, mppi, voxels...), hardware_id the run
                                 (sim world:=road, car), values one row each - run, planner,
                                 path follower, obstacles, local EKF, global EKF, NDT,
-                                AMCL. Again every period seconds, so a screen
-                                that joins late sees it at once.
+                                AMCL; virtual things, when on. Again every period seconds,
+                                so a screen that joins late sees it at once.
 Serves      nothing
 Calls       nothing
 
 Parameters  profile, nav, planner, controller, tracker, lidar, radar, voxels, amcl,
-            ndt, ndt_ekf: the launch's own choices, already checked
+            ndt, ndt_ekf, virtual_things: the launch's own choices, already checked
             (sim.launch.py, car.launch.py fill them); period (2.0 s).
 
 It says what the launch asked for, not what is alive (/drivers/nav/track/status says which
@@ -47,7 +47,8 @@ class RunInfo(Node):
             controller=str(param('controller', 'mppi')),
             tracker=str(param('tracker', 'mppi')),
             lidar=flags['lidar'], radar=flags['radar'], voxels=flags['voxels'],
-            amcl=flags['amcl'], ndt=use(flags['ndt'], flags['ndt_ekf']))
+            amcl=flags['amcl'], ndt=use(flags['ndt'], flags['ndt_ekf']),
+            virtual_things=bool(param('virtual_things', False)))
         self.msg = DiagnosticStatus(
             level=DiagnosticStatus.OK, name='algorithms', message=summary(choices),
             hardware_id=choices.profile,

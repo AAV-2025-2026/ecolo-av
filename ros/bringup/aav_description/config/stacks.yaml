@@ -55,13 +55,13 @@ levels:
     score: ''
   path:
     what: the path to the goal (keeps to the turning radius on the car)
-    champion: lattice_rs
+    champion: lattice
     options:
       # Nav2's State Lattice ported (aav_planner): the champion since Nav2's lattice went.
-      lattice_rs: {planner: own}
+      lattice: {planner: own}
       # Nav2's Hybrid-A* ported into our planner, beside the lattice it shares the search
       # with (planner_search:=hybrid, docs/own-planner.md). A challenger (14 Nov, TODO 178).
-      hybrid_rs: {planner: own, planner_search: hybrid}
+      hybrid: {planner: own, planner_search: hybrid}
       # The lane-centre planner (TODO 148, 169; the Fable review's change 7): on the lane
       # map, the right lane's centre by the road graph, our lattice joining the car and the
       # goal to it; off it (the lot), the lattice alone, its smoother pulling harder

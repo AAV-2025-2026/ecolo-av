@@ -37,6 +37,7 @@ current): after adding, moving or removing a package, run
 | [aav_radar_clusters](../ros/perception/aav_radar_clusters/README.md) | Rust | radar_clusters in Rust (rclrs) | `crates/radar-clustering` | `crates/clusters-node` | `test/` | `launch/` |
 | [aav_stop_sign](../ros/perception/aav_stop_sign/README.md) | Rust | stop_sign_watcher in Rust (rclrs) | `crates/stop-sign-core` | `crates/stop-sign-node` | `test/` | - |
 | [aav_things](../ros/perception/aav_things/README.md) | Rust | things in Rust (rclrs) | `crates/scene-core`, `crates/things-core` | `crates/things-node` | `test/` | `config/` |
+| [aav_voxel_map](../ros/perception/aav_voxel_map/README.md) | Rust |  | `crates/voxel-map-core` | - | - | - |
 | [aav_voxels](../ros/perception/aav_voxels/README.md) | Rust | voxels in Rust (rclrs) | `crates/voxels` | `crates/voxels-node` | `test/` | - |
 | [aav_voxels_py](../ros/perception/aav_voxels_py/README.md) | Python | A trial beside aav_lidar's flat scan | `aav_voxels_py/cubes.py` | `aav_voxels_py/voxels_node.py` | `test/` | - |
 
@@ -117,6 +118,7 @@ current): after adding, moving or removing a package, run
 | [aav_bench](../ros/sim/aav_bench/README.md) | Python | Bench mode's pretend sensors | `aav_bench/(4 modules)` | - | `test/` | `config/` |
 | [aav_carla](../ros/sim/aav_carla/README.md) | Python | CARLA (0.10 on Unreal Engine 5, or 0.9.16) as the car, behind the same topics as the real one, through CARL... | `aav_carla/(5 modules)` | `aav_carla/carla_adapter.py`, `aav_carla/georef.py` | `test/` | `launch/` |
 | [aav_ghost](../ros/sim/aav_ghost/README.md) | Python | Ghost obstacles | `aav_ghost/ghost.py` | `aav_ghost/ghost_cli.py`, `aav_ghost/ghost_obstacle.py` | `test/` | `config/` |
+| [aav_peer](../ros/sim/aav_peer/README.md) | Rust | The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md | `crates/peer-core` | `crates/peer-node` | `test/` | `launch/` |
 | [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |
 | [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(13 modules)` | `aav_sim_models/esp32_page.py`, `aav_sim_models/sim_adapter.py`, `aav_sim_models/sim_camera_relay.py`, `aav_sim_models/sim_esp32.py`, `aav_sim_models/sim_gps.py`, `aav_sim_models/sim_imu.py`, `aav_sim_models/sim_lidar_relay.py`, `aav_sim_models/sim_radar.py`, `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
 | [aav_simulator](../ros/sim/aav_simulator/README.md) | Rust | Ravensim, our own simulator, in Rust (rclrs) | `crates/sim-core` | `crates/sim-node` | - | - |
@@ -143,7 +145,7 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_bringup](../ros/bringup/aav_bringup/README.md) | launch, config | Start the whole stack | - | - | `test/` | `config/`, `launch/` |
-| [aav_description](../ros/bringup/aav_description/README.md) | launch, config | The car's measurements (config/vehicle.yaml), its URDF, launch files to publish and view its frames, and a... | `aav_description/(12 modules)` | - | `test/` | `config/`, `launch/` |
+| [aav_description](../ros/bringup/aav_description/README.md) | launch, config | The car's measurements (config/vehicle.yaml), its URDF, launch files to publish and view its frames, and a... | `aav_description/(13 modules)` | - | `test/` | `config/`, `launch/` |
 | [aav_parts](../ros/bringup/aav_parts/README.md) | Rust | car_announcer, who this car is (Rust, rclrs) | `crates/parts-core` | `crates/parts-node` | - | - |
 | [aav_run_info](../ros/bringup/aav_run_info/README.md) | Python | run_info | `aav_run_info/algorithms.py` | `aav_run_info/run_info.py` | `test/` | - |
 

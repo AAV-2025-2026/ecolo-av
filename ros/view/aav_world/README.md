@@ -44,10 +44,9 @@ pixi run world --domains 61,62 --chunks maps/campus/chunks   # the map's cubes a
 pixi run world --domains 61,62 --hidden   # no window on the screen (twin-demo with AAV_NO_OPEN)
 ```
 
-`--hidden` (6 Dec): the window is never shown, but the world sim still runs: it still puts
-each virtual car's body into the others' Ravensim, which every car waits for before it
-drives (`virtual_goal.py --others`). Without it, a test's twin-demo either opened a window
-on Ben's screen or left its cars parked.
+`--hidden` (6 Dec): the window is never shown, but the world sim still runs (for
+`--screenshot`). Cars no longer wait for it: since 15 Dec each car places the others
+itself.
 
 `--chunks DIR` (`twin-demo` gives it): the map's static cells (RavenTiles' `cells/`) blue
 round the attached car, lighter the higher, and the stop signs of `DIR/../campus.sdf` as a
@@ -62,8 +61,7 @@ A car appears only once it says who it is: start it with a car file
 |---|---|---|
 | discovery | SUBNET | LOCALHOST |
 | publishers, services | none | none |
-| service clients | none | `spawn_entity` (each other car's body, `model://car`, once), `set_entity_state` (it, at that car's truth, 10 Hz) |
-| `/vehicle/sim/truth` | not read | best-effort: where this car's body goes in the others |
+| service clients | none | none |
 | rosout, parameter services | off | off |
 | `/system/car`, `/system/parts` | best-effort | reliable, transient local |
 | `/localization/odom/global` | best-effort | best-effort |
@@ -79,55 +77,20 @@ A car appears only once it says who it is: start it with a car file
 
 `cargo run --release --features ros --example dq5 -- 12 61:LOCALHOST 62:SUBNET` repeats it.
 
-## The other cars' bodies (step 5)
+## The world domain (the peer-to-peer world, 15 Dec)
 
-With two or more virtual cars (`pixi run virtualcars mppi mpc`), the world sim
-puts each car's body into every other car's Ravensim, so each car's lidar and cameras see
-the others and its stack brakes for them (world-core `others`):
+Since step 3 of [the peer-to-peer world](../../../docs/designs/2026-12-14_p2p-world.md),
+the world sim **places nothing**. Each virtual car's own `sim_bodies` (aav_peer) puts the
+others into its Ravensim; the world sim only watches the world domain 101:
 
-```text
-  mppi-1 (61): /vehicle/sim/truth ──> aav_world ──> spawn_entity once, then
-                                                        set_entity_state at 10 Hz ──> Ravensim on 62
-```
-
-The body is `aav_sim_models/models/car`: its rays meet the measured box. A car that stops
-talking keeps its body where it was. Never into the real car's domain, and the real car's
-body is never put anywhere.
-
-**CUJ 2, by hand (3 Dec, M4 Max):** `pixi run virtualcars mppi mpc --no-cameras
-spot:=p4` (domains 61, 62; 5 m apart in lot P4), `pixi run world --domains 61,62`, then the
-University tour's first goal (87.7, -72.6) to both:
-
-| Seen | |
+| Reads | Draws |
 |---|---|
-| each Ravensim got the other's body (`sim_cameras: placed models: [mpc-2]`) | both cars' logs |
-| each lidar hit the other's body: about 990 points a scan at 5 m at the start, 10-30 at 35 m | a listener on each domain: lidar points inside the other body's box |
-| the MPC car reached the goal first and stood there; MPPI came after it at 2.4 m/s, its kept path "blocked", and stopped 3 m from it (closest 1.7 m between the two `base_link`s, side by side, no touch) | the truth on each domain |
-| the MPC car, standing, saw MPPI come: `WAIT: moving`; at the start its stop zone held it for MPPI's body beside it | its behaviour and command mux |
+| `/world/bodies` | every peer's bodies in their colour: people and cones as a ring and a pole, cars as a box |
+| `/world/peers` | who is there; it sends its own note (kind WATCHER, no bodies) |
 
-With cameras on, two cars and the world sim were too much for this Mac then: MPPI's first
-plan timed out (`no path (Timeout)`) and it never left.
-
-**CUJ 2 again, with cameras (4 Dec):** `pixi run virtualcars mppi mpc spot:=p4
---goal 87.7,-72.6,-1.1764`, then, once both print "started", `pixi run world --domains
-61,62 --attach mppi-1 --seconds 170 --screenshot ...`:
-
-| Seen | |
-|---|---|
-| each goal sent once, when the car was ready and the other's body placed in its Ravensim | `<car>-goal.log` |
-| the MPC car reached its spot (10 m on) in 42 s; MPPI waited twice for it (`WAIT: moving`) and reached the goal in 59 s | the same, and each behaviour's log |
-| no stop-zone stop in either car; one CPU each way: 3.4 and 3.7 cores driving, the world sim 1.2 | the logs; `ps` |
-| the picture: both cars, MPPI behind the MPC car on University Drive, with the panels and labels | `~/aav-tests/2026-12-twin-fix/cuj2-cameras.png` |
-
-What went wrong on the way, and the fix:
-
-| Run | What | Fix |
-|---|---|---|
-| goal senders started beside the launches | both cars refused their domains (`already has car 'a stack with no car file'`): the sender's node was there first | each sender starts once its car's nodes start |
-| the world sim started late | both cars reached the goal before the bodies came: no CUJ | the sender waits for the others' bodies too |
-| one goal for both | the second planned to the first's parked spot, `no path (207)` | a spot each, 10 m apart along the goal's heading |
-| the MPC car held for MPPI crossing (3 runs) | it never moved again (`moved under 0.5 m in 10 s` until aborted) | `mpc` waits out the hold and restarts its estimate (not yet seen on a held car) |
-| a second good run | the MPC car reached its spot; MPPI's first plan failed at once, `map -> odom -> base_link is 1.6 s old` | none: a moment of load; the goal stands as sent once |
+`--world LOCALHOST` (default: this computer's peers), `--world SUBNET --world-peers a,b`, or
+`--world off`. The CUJ 2 runs of 3-4 Dec (the world sim placing the bodies) are in git
+before tag `save/world-others-placing`.
 
 ## Invariants
 

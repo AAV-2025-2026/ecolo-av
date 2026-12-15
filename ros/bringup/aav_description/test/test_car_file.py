@@ -188,7 +188,10 @@ def test_the_real_car_file_parses_as_before():
     # G9: saved from today's car_file.py before step 1 (test/data/real_parsed.json).
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, 'data', 'real_parsed.json')) as f:
-        assert REAL == json.load(f)
+        saved = json.load(f)
+    # The world block came later (the peer-to-peer world, 15 Dec): empty, so nothing changes.
+    assert REAL['world'] == {'peers': [], 'accept': []}
+    assert {k: v for k, v in REAL.items() if k != 'world'} == saved
     assert not any('component' in slot for slot in REAL['slots'].values())
 
 

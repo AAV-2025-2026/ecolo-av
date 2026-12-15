@@ -932,6 +932,15 @@ mode) for at most 2 s a press, only while held; `stands:=true` is needed on the 
 panel-core's speed gate, twist_mux, ego and the output gate are unchanged. Every press,
 trace, pass and bake goes in `session.log` in the scene's folder: copy the folder home.
 
+## Places and Tests (Ben, 14 Dec) {#places-and-tests}
+
+The web page has two tabs for this: **Places** maps a place (Lab, Hall, Campus: record,
+bake), **Tests** runs a test there (Bench, Hall, Lot). A test stays greyed out, saying
+why, until its place is mapped. The Hall and Lot notes below give the steps: LEARN and
+BAKE are on Places, Hall; where am I, STRAIGHT and the profile on Tests, Hall; the lots
+on Tests, Lot. Campus: RECORD THE DRIVE, then watch the areas turn green ✓ on the map
+(within 30 s of STOP).
+
 ## Hall · The Hall page, on the ground {#hall-the-hall-page-on-the-ground}
 
 The **Places** tab's second page: the car **on the ground** in a hall, very slow, no GPS

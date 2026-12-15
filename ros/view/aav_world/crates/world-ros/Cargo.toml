@@ -12,3 +12,7 @@ rclrs = "0.8"
 
 [lints]
 workspace = true
+
+# Step 0 of the peer-to-peer world (examples/dq1.rs): the message types, for the probe only.
+[dev-dependencies]
+ros-env = "0.3"

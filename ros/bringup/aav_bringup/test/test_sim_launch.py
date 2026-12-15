@@ -180,7 +180,7 @@ def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
     assert lane_route(world='road').endswith('road.lanes.yaml')
     assert lane_route() == ''
     assert lane_route(world='road', stack='best') == ''
-    assert lane_route(world='road', path='hybrid_rs') == ''
+    assert lane_route(world='road', path='hybrid') == ''
 
     # TODO 214: path:=lane_jerk passes with the jerk-limited QP; the others the cosine.
     def pass_shape(**args):
@@ -419,7 +419,7 @@ def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
     assert 'watchdog.launch.py' not in included(started(SIM, world='road', watchdog='false'))
 
 
-def test_the_safety_filter_runs_only_in_shadow_and_only_when_asked():
+def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
     # safety_filter:=shadow (13 Dec): beside navigation, publishing only what it would send.
     assert 'safety_filter' not in names(started(SIM, world='test_lot'))
     assert 'safety_filter' not in names(started(SIM, world='test_lot', nav='false',
@@ -435,8 +435,21 @@ def test_the_safety_filter_runs_only_in_shadow_and_only_when_asked():
     assert not {'in_topic', 'out_topic'} & set(given)
     assert parameters(node(started(SIM, world='test_lot', safety_filter='shadow',
                                    sim_speed='3'), 'safety_filter'))['max_speed'] == 3.0
+    assert included(started(SIM, world='test_lot',
+                            safety_filter='shadow'))['navigation.launch.py'][
+        'filter_live'] == 'false'
+    # Live (14 Dec): navigation's command only, through it; navigation sends to _raw.
+    live = parameters(node(started(SIM, world='test_lot', safety_filter='live',
+                                   behaviour='true'), 'safety_filter'))
+    assert (list(live['drivers']), live['in_topic'], live['out_topic']) == (
+        ['nav'], '/drivers/{d}/cmd_vel_raw', '/drivers/{d}/cmd_vel')
+    assert included(started(SIM, world='test_lot',
+                            safety_filter='live', behaviour='true'))['navigation.launch.py'][
+        'filter_live'] == 'true'
     with pytest.raises(ValueError, match='safety_filter'):
-        started(SIM, safety_filter='live')
+        started(SIM, safety_filter='on')
+    with pytest.raises(ValueError, match='needs behaviour'):
+        started(SIM, world='test_lot', safety_filter='live', behaviour='false')
 
 
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):
@@ -525,6 +538,9 @@ def test_named_things_need_the_road_users(hud_package):
     assert labels[0] == 'stop sign' and 'car' in labels and 'person' in labels
     plain = included(started(SIM, world='road', perception='true', detector_impl='python'))
     assert plain['detector.launch.py']['labels'] == 'stop sign'
+    # 14 Dec: named, the detector sends weak boxes too (a still thing's vehicle name).
+    assert named['detector.launch.py']['confidence'] == '0.3'
+    assert plain['detector.launch.py']['confidence'] == '0.5'
 
 
 def test_the_road_worlds_full_graph(hud_package):
@@ -534,7 +550,8 @@ def test_the_road_worlds_full_graph(hud_package):
     # camera_obstacles needs the road users (12 Dec: it had stop signs only).
     labels = sent['detector.launch.py'].pop('labels').split(',')
     assert labels[0] == 'stop sign' and 'person' in labels and 'car' in labels
-    assert sent['detector.launch.py'] == {'use_sim_time': 'true', 'detector_impl': 'python'}
+    assert sent['detector.launch.py'] == {'use_sim_time': 'true', 'detector_impl': 'python',
+                                          'confidence': '0.5'}
     assert sent['lane_finder.launch.py'] == {'lane_finder_impl': 'rust'}
     assert 'lane_follower.launch.py' not in sent   # removed 19 Nov (TODO 264)
     assert sent['hud.launch.py'] == {}   # aav_hud's window (15 Oct)
@@ -849,7 +866,7 @@ def test_the_campus_starts_the_car_in_its_lot_with_its_own_maps(tmp_path, monkey
         '49.25', '-70.75', '0.5')
     ndt = sent['ndt.launch.py']
     assert (ndt['ndt_x'], ndt['ndt_y']) == ('49.25', '-70.75')
-    assert ndt['ndt_map'].endswith('campus.pcd') and ndt['ndt_min_score'] == '1.5'
+    assert ndt['ndt_map'].endswith('campus.pcd') and ndt['ndt_min_score'] == '1.3'
     assert sent['geofence.launch.py']['centre_x'] == '49.25'
     # No chunks made: the whole map.
     assert ndt['ndt_chunks'] == ''
@@ -971,6 +988,16 @@ def test_ndt_leading_on_the_campus_has_the_campus_trust_score(tmp_path, monkeypa
         worlds.CAMPUS_POSE_TRUST)
 
 
+def test_ndt_min_score_typed_by_hand_wins_over_the_worlds(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    campus_files(tmp_path)
+    sent = included(started(SIM, world='campus'))['ndt.launch.py']
+    assert float(sent['ndt_min_score']) == pytest.approx(worlds.CAMPUS_NDT_MIN_SCORE)
+    sent = included(started(SIM, world='campus', ndt_min_score='1.3'))['ndt.launch.py']
+    assert float(sent['ndt_min_score']) == pytest.approx(1.3)
+    assert float(sent['ndt_min_height']) == pytest.approx(worlds.CAMPUS_NDT_FLOOR)
+
+
 def test_with_ndt_leading_the_global_ekf_reads_both_through_pose_check():
     assert LOCALIZATION.pose_check_node(context_for(LOCALIZATION)) == []
     assert global_ekf_files(pose_source='ndt') == [
@@ -991,6 +1018,28 @@ def test_with_ndt_leading_the_global_ekf_reads_both_through_pose_check():
     assert values['trust_score'] == 1.7
     with pytest.raises(ValueError, match='pose_source'):
         global_ekf_files(pose_source='both')
+
+
+def test_the_wide_ndt_gate_is_ravensims_default_and_only_where_ndt_feeds_the_filter():
+    # 6 Dec, the GPS drifts; Ravensim's default since 14 Dec (narrow: 5 sigma, as before).
+    assert included(started(SIM, world='test_lot'))['localization.launch.py'][
+        'ndt_gate'] == 'wide'
+    assert included(started(SIM, world='test_lot', ndt_gate='narrow'))[
+        'localization.launch.py']['ndt_gate'] == 'narrow'
+    assert global_ekf_files(ndt_ekf='true', ndt_gate='narrow') == [
+        'ekf_global.yaml', 'ekf_global_ndt.yaml']
+    assert global_ekf_files(ndt_ekf='true', ndt_gate='wide') == [
+        'ekf_global.yaml', 'ekf_global_ndt.yaml', 'ekf_global_ndt_wide.yaml']
+    assert global_ekf_files(pose_source='ndt', ndt_gate='wide')[-1] == \
+        'ekf_global_ndt_wide.yaml'
+    assert global_ekf_files(ndt_gate='wide') == ['ekf_global.yaml']     # no NDT, no gate
+    path = os.path.join(get_package_share_directory('aav_localization'), 'config',
+                        'ekf_global_ndt_wide.yaml')
+    with open(path) as f:
+        p = yaml.safe_load(f)['ekf_global']['ros__parameters']
+    assert p == {'pose0_rejection_threshold': 20.0}
+    with pytest.raises(ValueError, match='ndt_gate'):
+        global_ekf_files(ndt_ekf='true', ndt_gate='open')
 
 
 def local_ekf_files(**args):

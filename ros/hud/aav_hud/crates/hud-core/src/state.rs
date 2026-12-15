@@ -80,6 +80,8 @@ pub enum Update {
     Estop(EstopReport),
     /// A node said where its data comes from (`/system/source`).
     Source(Announcement),
+    /// `/system/virtual_things`'s line: "VIRTUAL: off", "VIRTUAL: 1 person"...
+    VirtualThings(String),
     /// The sensor watchdog's verdict: "OK", or "STOP: ..." / "WARN: ...".
     Watchdog(String),
     /// The output mux's gate: "OPEN - ...", "WAIT - ..." or "STOP - ...".
@@ -127,7 +129,7 @@ impl Update {
             Self::CarPose(_) => Some(Topic::Odom),
             Self::Behaviour(_) => Some(Topic::Behaviour),
             // Latched, sent once: its age says nothing about the data.
-            Self::Estop(_) | Self::Source(_) | Self::Camera(..) => None,
+            Self::Estop(_) | Self::Source(_) | Self::VirtualThings(_) | Self::Camera(..) => None,
         }
     }
 }
@@ -153,6 +155,8 @@ pub struct HudState {
     pub estop: Option<EstopReport>,
     /// Where the data comes from, as announced.
     pub origins: Origins,
+    /// `/system/virtual_things`'s last line (the VIRTUAL bar).
+    pub virtual_things: Option<String>,
     /// The sensor watchdog's last verdict.
     pub watchdog: Option<String>,
     /// The output mux's last state.
@@ -207,6 +211,7 @@ impl HudState {
             Update::BadPicture(why) => self.picture_problem = Some(why),
             Update::Estop(report) => self.estop = Some(report),
             Update::Source(a) => self.origins.apply(a),
+            Update::VirtualThings(line) => self.virtual_things = Some(line),
             Update::Watchdog(w) => self.watchdog = Some(w),
             Update::OutputMux(g) => self.output_mux = Some(g),
             Update::SelfTest(r) => self.self_test = Some(r),

@@ -22,8 +22,8 @@
 //! | sub | for the Nodes view, only timed: the profile's needed `nav_msgs/Odometry` topics (the EKFs, navsat_transform's) and `/map` (latched) |
 //! | reads | `--esp32 ws://HOST:PORT/ws`: the ESP32's status lines, straight from the board |
 //! | pub | without `--drive`: **nothing** (only rclrs's own `/rosout` and `/parameter_events`) |
-//! | sub | node `web_parts` (its own, `parts_ros`): `/system/parts`, `/system/car` (latched) |
-//! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows |
+//! | sub | node `web_parts` (its own, `parts_ros`): `/system/parts`, `/system/car`, `/system/virtual_things` (latched: the purple VIRTUAL bar on every tab) |
+//! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows; `/world/virtual/switch` (`std_srvs/SetBool`), the Lot's Virtual people ON/OFF (`slot=virtual&part=on|off`) |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
@@ -1290,6 +1290,17 @@ fn places_reply(
 
 /// The lots and courses (`tools/courses.py --page`), asked again at most every 30 s.
 fn courses_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String {
+    tool_page(repo, "tools/courses.py", kept)
+}
+
+/// The Campus page's areas and which the recorded drives mapped (`tools/campus_areas.py
+/// --page`), kept 30 s like the courses.
+fn campus_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String {
+    tool_page(repo, "tools/campus_areas.py", kept)
+}
+
+/// A tool's `--page` JSON, run in the repository, kept 30 s; its error as `{"error": ...}`.
+fn tool_page(repo: &Path, tool: &str, kept: &Mutex<Option<(Instant, String)>>) -> String {
     let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
     if let Some((at, text)) = kept.as_ref() {
         if at.elapsed() < Duration::from_secs(30) {
@@ -1297,7 +1308,7 @@ fn courses_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String 
         }
     }
     let out = std::process::Command::new("python3")
-        .args(["tools/courses.py", "--page"])
+        .args([tool, "--page"])
         .current_dir(repo)
         .stdin(std::process::Stdio::null())
         .output();
@@ -1306,9 +1317,7 @@ fn courses_page(repo: &Path, kept: &Mutex<Option<(Instant, String)>>) -> String 
         Ok(o) => {
             serde_json::json!({"error": String::from_utf8_lossy(&o.stderr).trim()}).to_string()
         }
-        Err(e) => {
-            serde_json::json!({"error": format!("python3 tools/courses.py: {e}")}).to_string()
-        }
+        Err(e) => serde_json::json!({"error": format!("python3 {tool}: {e}")}).to_string(),
     };
     *kept = Some((Instant::now(), text.clone()));
     text
@@ -1507,6 +1516,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
             .map(|(_, repo, scene)| (repo.clone(), scene.clone()));
         let places = Arc::new(places.map(|(tx, _, _)| tx));
         let courses: Arc<Mutex<Option<(Instant, String)>>> = Arc::default();
+        let campus: Arc<Mutex<Option<(Instant, String)>>> = Arc::default();
         // GET only, but for the Drive tab's one POST (refused without --drive).
         let app = Router::new()
             .route("/", get(move || async move { Html(html.to_string()) }))
@@ -1619,6 +1629,32 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                                 })
                                 .await
                                 .unwrap_or_else(|_| "null".into()),
+                                None => "null".into(),
+                            };
+                            (
+                                [
+                                    (header::CONTENT_TYPE, "application/json"),
+                                    (header::CACHE_CONTROL, "no-store"),
+                                ],
+                                body,
+                            )
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/api/places/campus",
+                get({
+                    let repo = places_dirs.as_ref().map(|(r, _)| r.clone());
+                    move || {
+                        let (repo, campus) = (repo.clone(), Arc::clone(&campus));
+                        async move {
+                            let body = match repo {
+                                Some(repo) => {
+                                    tokio::task::spawn_blocking(move || campus_page(&repo, &campus))
+                                        .await
+                                        .unwrap_or_else(|_| "null".into())
+                                }
                                 None => "null".into(),
                             };
                             (
@@ -2093,6 +2129,16 @@ mod feed {
                 }
                 for (slot, part) in swaps.try_iter() {
                     let mut news = parts_news.lock().unwrap_or_else(|p| p.into_inner());
+                    if slot == crate::parts::VIRTUAL_SLOT {
+                        // Not a part: the virtual things' switch, which judges it itself.
+                        match crate::parts::virtual_switch(&part) {
+                            Some(_) => {
+                                let _ = keeper_tx.send((slot, part));
+                            }
+                            None => news.virtual_answer = Some(format!("{part}: on or off")),
+                        }
+                        continue;
+                    }
                     match parts_tab.check(&news, state.kind(), &slot, &part) {
                         Some(why) => news.answer = Some((slot, part, false, why)),
                         None => {

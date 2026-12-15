@@ -526,9 +526,27 @@ def test_all_releases_the_sim_estop_after_each_rung(progress):
         commands.append(command)
         return 0
 
-    ladder.all_in_sim(two, run=run, run_one=ran)
+    ladder.all_in_sim(two, run=run, run_one=ran, place=lambda rung: (True, 'placed'))
     assert commands == ['stands', ladder.CLEAR_ESTOP, 'stands2', ladder.CLEAR_ESTOP]
     assert '--sim' in ladder.CLEAR_ESTOP
+
+
+def test_headless_rungs_clear_no_estop(progress):
+    """Headless: each rung's simulator has stopped, so a clear would wait forever."""
+    rungs = ladder.load_rungs()
+    two = [dict(rungs[0]), dict(rungs[0], id='stands2', number='1b', needs=[])]
+    commands = []
+
+    def ran(rung, run):
+        commands.append(rung['id'])
+        return 0, {'result': 'pass'}, ''
+
+    def run(command, **_):
+        commands.append(command)
+        return 0
+
+    ladder.all_in_sim(two, run=run, run_one=ran)
+    assert commands == ['stands', 'stands2']
 
 
 def test_run_waiting_waits_for_the_command_after_ctrl_c(monkeypatch):

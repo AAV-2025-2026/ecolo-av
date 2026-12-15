@@ -50,12 +50,12 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 1 | Redo the `imports` tidy on the new folders (`save/imports`) | ✅ one `tools/tests/conftest.py`, `tools/_source_tree.py`; noqa in tools 20 → 2 |
 | 2 | Hall page: learn the hall, NDT speed with AMCL as a check, slow tests | 🟡 built; learn, bake, AMCL from NDT, held moves proven on the virtual car; two one-way passes fit NDT only at its floor (car-day.md: 3+ passes both ways); never on the car |
 | 3 | Lot page (Real or Virtual) and Campus (record the drive) | 🟡 built; Virtual RUN passed s-course-walker (MPC, 5/5 gates, a walker); Real and Campus record start and stop on the virtual car; never on the car |
-| 4 | Replan time: plan round a parked car in 1-2 s, not 5-10 s (Ben: before 0.5) | ⬜ |
-| 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ⬜ |
-| 6 | Behaviour waits for the oncoming lane before a pass | ⬜ |
-| 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ⬜ |
-| 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | ⬜ |
-| 9 | Cameras name things more reliably (the parked-car test) | ⬜ |
+| 4 | Replan time: plan round a parked car in 1-2 s, not 5-10 s (Ben: before 0.5) | ✅ |
+| 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ✅ |
+| 6 | Behaviour waits for the oncoming lane before a pass | ✅ |
+| 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ✅ |
+| 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | 🟡 `safety_filter:=live` in the sim; **off by default** (coordinator, 14 Dec): the MPC 9/12 legs with it against 12/12 without (MPPI 8/12 against 6/12, stop zone 4 stops against 926). Next: why one MPC run went 46 m |
+| 9 | Cameras name things more reliably (the parked-car test) | 🟡 the detector scores the sim car 0.3-0.5 (a "truck"); a still thing now takes a vehicle name from 0.3: named in 3 of 4 runs (about half before). Left: the miss looks like the lidar box (the car's back only) overlapping the camera box too little |
 
 ### World, maps and hardware
 
@@ -66,7 +66,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | 🟡 built (`bench-core` `shared`, `wifi-control`, the virtual ESP32, the Lab's direct route); proven on the virtual ESP32; flashing and the bench are the hardware lead's |
 | 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | ⬜ |
 | 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
-| 15 | Ravensim as our own Gazebo: the design, and its first step (IMU gravity and noise) | ⬜ |
+| 15 | **RavenVirtual** (was "RavenSim"; Ben, 14 Dec): a virtual vehicle's body kit under its own `ego`: physics (the car model now, Rapier later, drones), sensors as components, URDF vehicle files. The design follows the P2P design; first step the IMU's gravity and noise. Names: RavenState = one vehicle's belief (a word, not a part); ego stays in RavenControl. Rename RavenSim to RavenVirtual in the docs | ⬜ |
 
 ### Screens and docs
 
@@ -77,7 +77,25 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 18 | Hardware-layer page (Spine = firmware + spine bridge + `aav.dbc`); the Rust ESP32 is on the car | ✅ `docs/hardware-layer.md` (14 Dec) |
 | 19 | Contract check on every PR (a headless sim-check in CI) | ✅ `sim-check --no-cameras --contract-only` in the `linux` job (14 Dec; 16 s on a Mac) |
 | 20 | Error docs for the 88 functions | ⬜ |
-| 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
+| 22 | **One voxel map** (Ben, 14 Dec): the lidar fills one map of hashed blocks; bigger cubes are sums of smaller ones, and the level of detail grows finer near the car. The costmap, NDT, the bakes (Lab, Hall, Campus) and the things all read it; RavenTiles' chunks are its top level. Design and review first (learn from OctoMap, Voxblox, VDBFusion), then a challenger beside today's NDT and costmap, swapped when it wins. Safety locks keep the raw cloud | 🔧 designed + reviewed ([review](docs/designs/2026-12-14_one-voxel-map_review.md)); step 1 built: `voxel-map-core`, 10 tests. Next: step 2, the golden check on recorded clouds |
+| 23 | The navigation group in one program, as the lidar group (costmap, planner, navigator, smoother, follower) | 🔧 [design](docs/designs/2026-12-14_navigation-group.md) written (proposed, N1-N3 recommended); build next |
+| 24 | Clean-up sweep: the last `_rs` names (switch values `mpc_lag_rs`, `hybrid_rs`, `lattice_rs`; old package names in docs), and anything else built twice (Ben: "well structured and organized") | ✅ `path:=lattice` and `path:=hybrid` (were `lattice_rs`, `hybrid_rs`; `mpc_lag_rs` had gone 13 Dec); the dated pages keep the names they were scored under. Nothing else built twice found: the `_py` fallbacks stay on purpose |
+| 21 | **Architecture pages** (Ben, 15 Dec, all four): one page per Raven part (Perception, Pose, World, Plan, Control, Safety, Spine, Virtual, View: job, topics, packages, a picture); "the real car = the virtual car" (ego + spine vs ego + RavenVirtual, RavenState, the drop-in rule); the P2P world and maps (world link, RavenWorld tiles, the one voxel map, bakes, Places); and a clean-up of ALL docs and code comments (stale pages merged or deleted; RavenSim, squiggly, `_rs`, Nav2/Gazebo wording; plain names for the three smoothers; a reading order for newcomers) | ⬜ |
+
+### Loose ends found 14-15 Dec
+
+| # | What | Status |
+|---|---|---|
+| 25 | Ladder rung 1 "On stands" hangs (22 min, the other rungs never ran) | ⬜ tester |
+| 26 | The lot tour's "turn back" leg gets stuck: the stop zone fires 218 times there, with or without the filter | ⬜ |
+| 27 | The MPC with the live filter drove 46 m on a 41 m leg; one replan run went stale 5 s (costmap and follower quiet) | ⬜ |
+| 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
+| 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |
+| 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ⬜ |
+| 32 | Rename `pixi run sim` to `pixi run virtualcar` everywhere (182 uses) and remove `sim` (Ben, 15 Dec) | ⬜ |
+| 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ⬜ |
+
+For the hardware lead (not 0.5): an RTK receiver (ZED-F9P or F9R) if centimetres are wanted; measure the ESP32's `wifi-control` build on the bench before flashing (about 20 KB left); the ESP32's "on stands" flag. Ben's call later: a hall's own NDT fit floor, if a real hall sits near 2.3.
 
 ### The 0.5 wrap-up
 

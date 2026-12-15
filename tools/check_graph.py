@@ -68,7 +68,11 @@ def main():
     time.sleep(args.wait)
     running = dict(node.get_topic_names_and_types())
     failed = 0
+    # A topic on the world domain 101 is the world's graph, not this car's.
+    world = {name for name, t in spec['topics'].items() if t.get('domain') == 'world'}
     for name, t in spec['topics'].items():
+        if name in world:
+            continue
         live = must_be_live(t, args.profile)
         pubs = sorted({p.node_name for p in node.get_publishers_info_by_topic(name)})
         subs = sorted({s.node_name for s in node.get_subscriptions_info_by_topic(name)}

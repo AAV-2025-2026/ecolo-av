@@ -123,6 +123,7 @@ details.why code{white-space:pre-wrap}
 <body>
 <div id="gone">NO NEWS FROM aav_web: the page shows the last it heard</div>
 <header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><label class="pick" title="The car every tab follows"><i id="pick-colour"></i><select id="pick" aria-label="Car"><option>this page's car</option></select></label><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<div id="virtual-bar" hidden style="background:#7b2cbf;color:#fff;font-weight:700;text-align:center;padding:6px;letter-spacing:.05em"></div>
 <div id="watching"></div>
 <div class="layout">
 <nav class="side">
@@ -245,65 +246,26 @@ details.why code{white-space:pre-wrap}
   </div>
 </section>
 <section id="places">
-  <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="lot">Lot</button><button data-place="campus">Campus</button></div>
+  <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="campus">Campus</button></div>
+  <p class="note">Map a place: record it, bake it. The tests that run there are on the <b>Tests</b> tab, each open once its place is mapped.</p>
   <div id="pl-lab">
   <p id="lab-off" class="warn"></p>
   <div id="lab-on">
-  <div class="row"><button data-lab="estop" class="estop">E-STOP</button>
-    <button data-lab="wheels_up" id="lab-wheels">WHEELS IN THE AIR? (a person checks, then press)</button></div>
-  <p class="note">The car on <b>stands</b>, wheels in the air, the e-stop in a hand. One card a step, top to bottom.
-  Every press and its result go in <code id="lab-dir"></code><code>/session.log</code>. Record the bag beside it
-  (<code>tools/record.sh --lidar lab</code>).</p>
+  <p class="note">Map the Lab: the room the car stands in, recorded 2-3 times and baked. Then the Tests tab's Bench opens.
+  Every press and its result go in <code id="lab-dir"></code><code>/session.log</code>.</p>
   <div class="labgrid">
   <div>
-  <div class="card step"><h2><span class="n">0</span>Start: the sensors</h2>
+  <div class="card step"><h2><span class="n">1</span>Start: the sensors</h2>
     <div class="chips" id="lab-sensors"></div></div>
-  <div class="card step"><h2><span class="n">1</span>Slacken the steering, save the numbers</h2>
-    <p class="say" id="lab-cal-allowed"></p>
-    <div class="big"><div><small>steering actuator (counts)</small><b id="lab-pos">-</b></div>
-      <div><small>left · centre · right</small><b id="lab-marks" style="font-size:18px">-</b></div>
-      <div><small>mode</small><b id="lab-mode" style="font-size:18px">-</b></div></div>
-    <p id="lab-cal-note" class="note"></p>
-    <div class="row"><button data-lab="still">ON STANDS, STILL</button><button data-lab="limp">LIMP (motor off)</button>
-      <button data-lab="mark_left">MARK LEFT</button><button data-lab="mark_centre">MARK CENTRE</button><button data-lab="mark_right">MARK RIGHT</button>
-      <button data-lab="clear_marks">CLEAR MARKS</button><button data-lab="save">SAVE</button><button data-lab="end" class="stop">END</button></div>
-    <p class="note">LIMP: people turn the wheels by hand, full left, full right, centre, and MARK each. SAVE writes the limits
-    to a file in the scene's folder (a person copies them to the firmware: never written there from here).</p>
-    <p id="lab-limits"></p><p id="lab-saved"></p></div>
-  <div class="card step"><h2><span class="n">2</span>The car steers</h2>
-    <div class="row"><button data-lab="hold">HOLD</button><button data-lab="step_left">◀ STEP</button><button data-lab="step_right">STEP ▶</button>
-      <button data-lab="check">CHECK lock to lock</button><button data-lab="end" class="stop">END</button></div>
-    <p class="note">CHECK jogs the wheels slowly to each saved end and back, and stops and holds on resistance.</p>
-    <p id="lab-checked"></p></div>
-  <div class="card step"><h2><span class="n">3-4</span>Pedals: accelerate, brake, hold</h2>
-    <p class="say" id="lab-pedals-why"></p>
-    <p class="note" id="lab-route">Route: through ROS (the buttons slot).</p>
-    <p class="note">Before the first press: WHEELS IN THE AIR at the top (once a session). ACCELERATE needs a fresh
-    throttle reading (<code>/vehicle/throttle</code>), so the 15 % cap is checked on what the car does; then a 2 s rest
-    between pulses. Not while the Drive tab's GO is held.</p>
-    <div class="row"><button class="held go" data-pedal="accelerate">ACCELERATE (hold), then let go</button>
-      <button class="held" data-pedal="brake">BRAKE (hold), then let go</button>
-      <button class="held" data-pedal="hold_brake">HOLD BRAKE (hold)</button></div>
-    <p id="lab-pedal-now"></p><p id="lab-stopped" class="warn"></p>
-    <canvas id="lab-trace"></canvas>
-    <p id="lab-trace-say" class="note"></p>
-    <p class="note">Open-loop pulses through the buttons slot: twist_mux, ego and the output gate stand between them and the car.
-    ACCELERATE sends 0.3 m/s (10 % throttle in the ESP32's open mode) for 2 s at most, then 0. Let go (or lose this page for
-    0.2 s) and it stops. The graph: throttle (dashed) and brake (solid) as the car reported them.</p></div>
   </div>
   <div>
-  <div class="card step"><h2><span class="n">5-6</span>Record the room, bake it</h2>
+  <div class="card step"><h2><span class="n">2</span>Record the room, bake it</h2>
     <p class="say" id="lab-room-say"></p>
     <div class="big"><div><small>passes</small><b id="lab-passes">0</b></div><div><small>recording</small><b id="lab-rec" style="font-size:18px">-</b></div>
       <div><small>baked</small><b id="lab-baked" style="font-size:18px">-</b></div></div>
     <div class="row"><button data-lab="record">RECORD 30 s</button><button data-lab="bake" class="go">BAKE</button><button data-lab="again">START AGAIN</button></div>
     <p class="note">Press RECORD 2-3 times, everybody still; move people between passes. BAKE keeps what was in every pass
     (walls, desks); people go. The things tracker takes the baked room out within 2 s (things' background_scene).</p></div>
-  <div class="card step"><h2><span class="n">7</span>Monitor</h2>
-    <p class="say" id="lab-doing"></p>
-    <canvas id="lab-monitor"></canvas>
-    <p class="note">From above, the car at the bottom facing up (base_link; 1 grid square = 1 m). Grey: the baked room. Orange: each
-    thing the lidar tracks, as the MPC's keep-out pill (a person short along their way, a car long, a cone a circle), with its name.</p></div>
   </div>
   </div>
   </div>
@@ -321,13 +283,111 @@ details.why code{white-space:pre-wrap}
     the RC or the joystick; STOP ends it. Move people between passes.</p>
     <div class="row"><button data-pl="learn">LEARN (start a pass)</button><button data-pl="stop" class="stop">STOP</button><button data-pl="again">START AGAIN</button></div>
     <p id="pl-passes"></p></div>
+  </div>
+  <div>
   <div class="card step"><h2><span class="n">2</span>Bake</h2>
     <p class="note">BAKE runs the SLAM on the passes (KISS-SLAM, <code>pixi install -e slam</code> once): NDT's map and the 2D
     map, people out, into the scene's <code>ndt/</code>; then the walls into <code>scene.yaml</code>, as the Lab's bake.
     Then restart the car with the hall's maps (the line below says which).</p>
     <div class="row"><button data-pl="bake" class="go">BAKE</button></div>
     <p id="pl-baked"></p></div>
-  <div class="card step"><h2><span class="n">3</span>Where am I</h2>
+  </div>
+  </div>
+  </div>
+  <div id="pl-campus" hidden>
+  <div class="row"><button data-pl="estop" class="estop">E-STOP</button></div>
+  <div class="labgrid">
+  <div>
+  <div class="card step"><h2><span class="n">1</span>Drive, and record the drive</h2>
+    <p class="note">The map, a target, drive: as the Drive tab and the map window do. RECORD THE DRIVE keeps every raw sensor (a
+    mapping drive), so the campus map grows with each one (<code>pixi run map-area</code> later).</p>
+    <div class="row"><button data-pl="campus_record" class="go">RECORD THE DRIVE</button><button data-pl="stop" class="stop">STOP</button></div></div>
+  <div class="card step"><h2><span class="n">2</span>What the lidar sees now</h2>
+    <p class="say" id="pl-campus-doing"></p>
+    <canvas id="pl-campus-view" style="width:100%;height:340px"></canvas>
+    <p class="note">From above, the car at the bottom facing up, 1 m squares: the lidar's cubes (grey) and the things it tracks
+    (orange, named). Cubes moving and things coming and going: the drive is being captured.</p></div>
+  </div>
+  <div>
+  <div class="card step"><h2><span class="n">3</span>The campus, area by area <span class="st" id="pl-areas-st">-</span></h2>
+    <canvas id="pl-areas" style="width:100%;height:420px"></canvas>
+    <p class="note" id="pl-areas-say">Each road between two junctions, and each parking lot: <b style="color:#2a8a3a">green ✓</b> mapped
+    (the recorded drives passed close enough to most of it for the lidar), <b style="color:#c0392b">red ✗</b> not yet: drive there next.</p>
+    <div id="pl-areas-list" class="chips"></div></div>
+  </div>
+  </div>
+  </div>
+  <div class="card" id="pl-job" hidden><h2>Running <span class="st" id="pl-job-st">-</span></h2>
+    <p class="say" id="pl-said"></p>
+    <pre id="pl-lines" style="max-height:240px;overflow:auto;font-size:12px"></pre></div>
+</section>
+<section id="tests">
+  <div class="places"><button data-tgroup="bench" class="on">Bench</button><button data-tgroup="hall">Hall</button><button data-tgroup="lot">Lot</button></div>
+  <p class="note">Run a test where it belongs: on the <b>bench</b> (the Lab, the car on stands), in the <b>hall</b>, or on a <b>lot</b>.
+  A test opens once its place is mapped on the Places tab; a greyed one says why.</p>
+  <div id="tg-bench">
+  <p id="tg-bench-why" class="warn"></p>
+  <div id="lab-bench">
+  <div class="row"><button data-lab="estop" class="estop">E-STOP</button>
+    <button data-lab="wheels_up" id="lab-wheels">WHEELS IN THE AIR? (a person checks, then press)</button></div>
+  <p class="note">The car on <b>stands</b>, wheels in the air, the e-stop in a hand. One card a step, top to bottom.
+  Every press and its result go in the Lab's <code>session.log</code>. Record the bag beside it
+  (<code>tools/record.sh --lidar lab</code>).</p>
+  <div class="labgrid">
+  <div>
+  <div class="card step"><h2><span class="n">1</span>Slacken the steering, save the numbers</h2>
+    <p class="say" id="lab-cal-allowed"></p>
+    <div class="big"><div><small>steering actuator (counts)</small><b id="lab-pos">-</b></div>
+      <div><small>left · centre · right</small><b id="lab-marks" style="font-size:18px">-</b></div>
+      <div><small>mode</small><b id="lab-mode" style="font-size:18px">-</b></div></div>
+    <p id="lab-cal-note" class="note"></p>
+    <div class="row"><button data-lab="still">ON STANDS, STILL</button><button data-lab="limp">LIMP (motor off)</button>
+      <button data-lab="mark_left">MARK LEFT</button><button data-lab="mark_centre">MARK CENTRE</button><button data-lab="mark_right">MARK RIGHT</button>
+      <button data-lab="clear_marks">CLEAR MARKS</button><button data-lab="save">SAVE</button><button data-lab="end" class="stop">END</button></div>
+    <p class="note">LIMP: people turn the wheels by hand, full left, full right, centre, and MARK each. SAVE writes the limits
+    to a file in the scene's folder (a person copies them to the firmware: never written there from here).</p>
+    <p id="lab-limits"></p><p id="lab-saved"></p></div>
+  <div class="card step"><h2><span class="n">2</span>The car steers</h2>
+    <div class="row"><button data-lab="hold">HOLD</button><button data-lab="step_left">◀ STEP</button><button data-lab="step_right">STEP ▶</button>
+      <button data-lab="check">CHECK lock to lock</button><button data-lab="end" class="stop">END</button></div>
+    <p class="note">CHECK jogs the wheels slowly to each saved end and back, and stops and holds on resistance.</p>
+    <p id="lab-checked"></p></div>
+  </div>
+  <div>
+  <div class="card step"><h2><span class="n">3-4</span>Pedals: accelerate, brake, hold</h2>
+    <p class="say" id="lab-pedals-why"></p>
+    <p class="note" id="lab-route">Route: through ROS (the buttons slot).</p>
+    <p class="note">Before the first press: WHEELS IN THE AIR at the top (once a session). ACCELERATE needs a fresh
+    throttle reading (<code>/vehicle/throttle</code>), so the 15 % cap is checked on what the car does; then a 2 s rest
+    between pulses. Not while the Drive tab's GO is held.</p>
+    <div class="row"><button class="held go" data-pedal="accelerate">ACCELERATE (hold), then let go</button>
+      <button class="held" data-pedal="brake">BRAKE (hold), then let go</button>
+      <button class="held" data-pedal="hold_brake">HOLD BRAKE (hold)</button></div>
+    <p id="lab-pedal-now"></p><p id="lab-stopped" class="warn"></p>
+    <canvas id="lab-trace"></canvas>
+    <p id="lab-trace-say" class="note"></p>
+    <p class="note">Open-loop pulses through the buttons slot: twist_mux, ego and the output gate stand between them and the car.
+    ACCELERATE sends 0.3 m/s (10 % throttle in the ESP32's open mode) for 2 s at most, then 0. Let go (or lose this page for
+    0.2 s) and it stops. The graph: throttle (dashed) and brake (solid) as the car reported them.</p></div>
+  <div class="card step"><h2><span class="n">5</span>Monitor</h2>
+    <p class="say" id="lab-doing"></p>
+    <canvas id="lab-monitor"></canvas>
+    <p class="note">From above, the car at the bottom facing up (base_link; 1 grid square = 1 m). Grey: the baked room. Orange: each
+    thing the lidar tracks, as the MPC's keep-out pill (a person short along their way, a car long, a cone a circle), with its name.</p></div>
+  </div>
+  </div>
+  </div>
+  </div>
+  <div id="tg-hall" hidden>
+  <p id="tg-hall-why" class="warn"></p>
+  <div id="tg-hall-on">
+  <div class="row"><button data-pl="estop" class="estop">E-STOP</button></div>
+  <p class="note">The car <b>on the ground</b> in the hall, very slow: spotters at each end, the hall cleared, a person on the joystick
+  (it outranks this page) and the e-stop in a hand. No GPS: NDT on the baked hall, AMCL beside it as the check. Every press goes in
+  the hall's <code>session.log</code>.</p>
+  <div class="labgrid">
+  <div>
+  <div class="card step"><h2><span class="n">1</span>Where am I</h2>
     <div class="big"><div><small>NDT fit (score per point)</small><b id="pl-score">-</b></div>
       <div><small>NDT</small><b id="pl-ndt" style="font-size:16px">-</b></div>
       <div><small>AMCL (m from NDT)</small><b id="pl-amcl" style="font-size:16px">-</b></div></div>
@@ -338,7 +398,7 @@ details.why code{white-space:pre-wrap}
     tape marks on the floor and check the numbers against them.</p></div>
   </div>
   <div>
-  <div class="card step"><h2><span class="n">4-5</span>Straight, very slow; speed up, hold, slow down</h2>
+  <div class="card step"><h2><span class="n">2</span>Straight, very slow; speed up, hold, slow down</h2>
     <div class="big"><div><small>NDT speed</small><b id="pl-v-ndt">-</b></div><div><small>AMCL speed</small><b id="pl-v-amcl">-</b></div>
       <div><small>EKF (IMU) speed</small><b id="pl-v-odom">-</b></div></div>
     <p class="say" id="pl-why"></p>
@@ -351,12 +411,15 @@ details.why code{white-space:pre-wrap}
     and it stops. It stops by itself when NDT's fit turns poor, NDT and AMCL disagree by 0.5 m for 1 s, NDT's speed runs 0.25 m/s over the
     asked, or 8 m from where the press began. The profile: up at 0.2 m/s² to 0.5 m/s, 5 s there, down; PASS when NDT's speed is within 0.1 m/s
     of 0.5 over the hold's last 2 s. Graph: asked (red), NDT (purple), AMCL (orange), EKF (grey).</p></div>
-  <div class="card step"><h2><span class="n">6</span>Monitor</h2>
+  <div class="card step"><h2><span class="n">3</span>Monitor</h2>
     <p class="say" id="pl-doing"></p><canvas id="pl-monitor" style="width:100%;height:320px"></canvas></div>
   </div>
   </div>
   </div>
-  <div id="pl-lot" hidden>
+  </div>
+  <div id="tg-lot" hidden>
+  <p id="tg-lot-why" class="warn"></p>
+  <div id="pl-lot">
   <div class="row"><button data-pl="estop" class="estop">E-STOP</button>
     <span class="places"><button data-side="real">Real</button><button data-side="virtual" class="on">Virtual</button></span></div>
   <div class="labgrid">
@@ -364,6 +427,10 @@ details.why code{white-space:pre-wrap}
   <div class="card step"><h2><span class="n">1</span>Pick the lot and the test</h2>
     <div class="row"><label>Lot <select id="pl-lotpick"></select></label> <label>Test <select id="pl-course"></select></label></div>
     <p id="pl-course-say" class="say"></p>
+    <div class="row">Virtual people <button id="pl-virtual-on">ON</button> <button id="pl-virtual-off">OFF</button>
+      <span id="pl-virtual-say" class="say"></span></div>
+    <p class="note">The course's people walk on the world domain (<code>pixi run crowd</code>); ON lets this car see them
+    as obstacles (only more caution, never less). ON only while the car stands; OFF any time. A virtual car with parts:=true and virtual_things:=true.</p>
     <canvas id="pl-lotmap" style="width:100%;height:340px"></canvas>
     <p class="note">The lot (grey), the course's area (dashed), cones (orange), gates (blue, numbered), the start (black) and the
     people's walks (purple). Lots: OpenStreetMap; painted bays not measured yet.</p></div>
@@ -383,20 +450,9 @@ details.why code{white-space:pre-wrap}
   </div>
   </div>
   </div>
-  <div id="pl-campus" hidden>
-  <div class="row"><button data-pl="estop" class="estop">E-STOP</button></div>
-  <div class="card step"><h2><span class="n">1</span>Drive, and record the drive</h2>
-    <p class="note">The map, a target, drive: as the Drive tab and the map window do. RECORD THE DRIVE keeps every raw sensor (a
-    mapping drive), so the campus map grows with each one (<code>pixi run map-area</code> later).</p>
-    <div class="row"><button data-pl="campus_record" class="go">RECORD THE DRIVE</button><button data-pl="stop" class="stop">STOP</button></div></div>
-  <div class="card step"><h2><span class="n">2</span>A lot, for a test</h2>
-    <div class="row" id="pl-lots"></div></div>
-  </div>
-  <div class="card" id="pl-job" hidden><h2>Running <span class="st" id="pl-job-st">-</span></h2>
-    <p class="say" id="pl-said"></p>
-    <pre id="pl-lines" style="max-height:240px;overflow:auto;font-size:12px"></pre></div>
-</section>
-<section id="tests">
+  <div class="card" id="tl-job" hidden><h2>Running <span class="st" id="tl-job-st">-</span></h2>
+    <pre id="tl-lines" style="max-height:240px;overflow:auto;font-size:12px"></pre></div>
+  <h2>The test ladder, in the simulator (a virtual lot)</h2>
   <div class="card"><h2>Tests <span class="st" id="t-gate">READ ONLY</span></h2>
   <p class="note">Each test asks one question about the car. Work up from 1: a test opens once the one before it has passed.
   <b>Simulator</b> and <b>real car</b> are kept apart: a pass in one says nothing about the other.</p>
@@ -406,6 +462,7 @@ details.why code{white-space:pre-wrap}
   <div class="ladder">
     <div class="rungs" id="t-rungs"></div>
     <div class="card" id="t-answer"><p class="note">Pick a test.</p></div>
+  </div>
   </div>
 </section>
 </main>
@@ -525,6 +582,15 @@ function header(s) {
   const r = s.ros;
   aav.st("h-ros", !r.read ? "ROS: READING" : `ROS ${r.needed_live}/${r.needed}` + (r.problems ? ` · ${r.problems} PROBLEMS` : " OK"),
          !r.read ? "wait" : r.problems ? "stop" : "ok");
+  // The purple VIRTUAL bar, on every tab, while virtual things may add caution (amber: link lost).
+  const v = (s.parts && s.parts.virtual_things) || "";
+  const on = v.startsWith("VIRTUAL:") && v.trim() !== "VIRTUAL: off";
+  const bar = $("virtual-bar");
+  bar.hidden = !on;
+  bar.textContent = v;
+  bar.style.background = v.includes("link lost") ? "#e69500" : "#7b2cbf";
+  const vs = $("pl-virtual-say");
+  if (vs) vs.textContent = (on ? v : "Virtual people are off.") + (s.parts && s.parts.virtual_answer ? " · " + s.parts.virtual_answer : "");
 }
 
 function car(s) {
@@ -754,6 +820,8 @@ function driveTab(s) {
 }
 
 // The Parts tab: /system/parts, and with --parts on a virtual car a swap per allowed part.
+$("pl-virtual-on").onclick = () => swap("virtual", "on");
+$("pl-virtual-off").onclick = () => swap("virtual", "off");
 const swap = (slot, part) =>
   fetch("/api/parts?slot=" + encodeURIComponent(slot) + "&part=" + encodeURIComponent(part) + ownQuery(), {method: "POST"})
     .catch(() => null);
@@ -920,7 +988,7 @@ function draw(s) {
   if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
   else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
   else if (tab === "drive") driveTab(s);
-  else if (tab === "places") { labTab(s); placesTab(s); }
+  else if (tab === "places" || tab === "tests") { labTab(s); placesTab(s); }
 }
 
 // ---- The Places tab's Lab page (aav_web --lab DIR): POST /api/lab, this page's own car only ----
@@ -986,7 +1054,7 @@ document.querySelectorAll("[data-pedal]").forEach(b => {
 });
 window.addEventListener("blur", pedalUp);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pedalUp(); });
-let scene = null, sceneFor = "";
+let scene = null, sceneFor = null;  // null: never asked, so a room baked before is read
 async function sceneNow(l) {
   const key = l.baked ? l.baked.join(" ") : "";
   if (key === sceneFor) return;
@@ -994,6 +1062,7 @@ async function sceneNow(l) {
   try { scene = await (await fetch("/api/lab/scene", {cache: "no-store"})).json(); } catch (e) { scene = null; }
   window.labScene = scene;
 }
+function labMapped() { return !!(window.labScene && window.labScene.cells && window.labScene.cells.length); }
 function fitCanvas(cv) {
   const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(r.width * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
@@ -1011,6 +1080,11 @@ function drawMonitor(m, canvas, cells) {
   for (let i = -20; i <= 20; i++) {
     const [a] = at(0, i); g.beginPath(); g.moveTo(a, 0); g.lineTo(a, h); g.stroke();
     const [, b] = at(i, 0); g.beginPath(); g.moveTo(0, b); g.lineTo(w, b); g.stroke();
+  }
+  if (m.cubes && m.cubes.length) {
+    g.fillStyle = "rgba(90,90,90,0.8)";
+    const c = Math.max(0.25 * px, 2);
+    for (const [x, y] of m.cubes) { const [a, b] = at(x + 0.125, y + 0.125); g.fillRect(a, b, c, c); }
   }
   if (scene && scene.cells) {
     g.fillStyle = "rgba(120,120,120,0.55)";
@@ -1048,6 +1122,9 @@ function labTab(s) {
   if (l && !espAsked) { espAsked = true; espConnect(); }
   $("lab-off").textContent = l ? "" : "The Lab page is off: start aav_web with --lab DIR (car.launch.py lab:=maps/scenes/lab).";
   $("lab-on").style.display = l ? "" : "none";
+  $("lab-bench").style.display = l ? "" : "none";
+  $("tg-bench-why").textContent = !l ? "The Bench is off: start aav_web with --lab DIR (the simulator: places:=true)."
+    : labMapped() ? "" : "Greyed out: map the Lab first (Places tab, Lab: RECORD 2-3 times, then BAKE).";
   if (!l) return;
   const own = !!(s.car && s.car.own);
   document.querySelectorAll("#places #lab-on button").forEach(b => b.disabled = !own);
@@ -1080,6 +1157,8 @@ function labTab(s) {
   const m = s.monitor || {pills: [], doing: ""};
   $("lab-doing").textContent = m.doing;
   drawMonitor(m);
+  // The bench tests open once the Lab is mapped (its baked room); the E-STOP always works.
+  if (!labMapped()) document.querySelectorAll("#lab-bench button").forEach(b => { if (b.dataset.lab !== "estop") b.disabled = true; });
 }
 
 // ---- The Places tab's Hall, Lot and Campus (aav_web --places REPO): POST /api/places ----
@@ -1115,16 +1194,19 @@ async function hallSceneNow(p) {
   hallFor = p.baked;
   try { hallScene = await (await fetch("/api/places/scene", {cache: "no-store"})).json(); } catch (e) { hallScene = null; }
 }
+let coursesAsked = 0;
 async function coursesNow() {
-  if (courses) return;
+  // Once, and again every 10 s while the list came back empty (aav_web still starting).
+  if (courses && (Object.keys(courses.lots || {}).length || Date.now() - coursesAsked < 10000)) return;
+  coursesAsked = Date.now();
   courses = {lots: {}, courses: []};
   try { courses = await (await fetch("/api/places/courses", {cache: "no-store"})).json() || courses; } catch (e) { /* none */ }
   if (courses.error) $("pl-course-say").textContent = "The courses: " + courses.error;
   const lots = Object.keys(courses.lots || {});
-  $("pl-lotpick").innerHTML = lots.map(l => `<option>${esc(l)}</option>`).join("");
-  $("pl-lots").innerHTML = lots.map(l => `<button data-openlot="${esc(l)}">${esc(l)}</button>`).join("");
-  document.querySelectorAll("[data-openlot]").forEach(b => b.onclick = () => { lotPick = b.dataset.openlot; place = "lot"; pickLot(); placesTab(last); });
-  lotPick = lotPick || (courses.courses[0] && courses.courses[0].lot) || lots[0] || "";
+  const tests = l => (courses.courses || []).filter(c => c.lot === l).length;
+  // Each lot says how many tests it has; open on P5 (the tests' lot), else the first with one.
+  $("pl-lotpick").innerHTML = lots.map(l => `<option value="${esc(l)}">${esc(l)} · ${tests(l) ? tests(l) + (tests(l) > 1 ? " tests" : " test") : "no test yet"}</option>`).join("");
+  if (!lotPick || !lots.includes(lotPick)) lotPick = tests("P5") ? "P5" : lots.find(tests) || lots[0] || "";
   $("pl-lotpick").onchange = () => { lotPick = $("pl-lotpick").value; pickLot(); };
   $("pl-course").onchange = () => { coursePick = $("pl-course").value; drawLot(); };
   pickLot();
@@ -1185,44 +1267,98 @@ function drawHallTrace(t) {
       if (on) g.lineTo(X(s.t), Y(v)); else { g.moveTo(X(s.t), Y(v)); on = true; } } g.stroke(); };
   line("odom", "rgba(120,120,120,0.8)"); line("amcl", "rgb(240,130,20)"); line("ndt", "rgb(140,60,200)"); line("asked", cssVar("--red"));
 }
+let tgroup = "bench";
+document.querySelectorAll("[data-tgroup]").forEach(b => b.onclick = () => { tgroup = b.dataset.tgroup; if (last) placesTab(last); });
+function jobBox(p, where, box, st, lines) {
+  const j = p && p.job && p.job.page === where ? p.job : null;
+  $(box).hidden = !j;
+  if (!j) return;
+  $(st).textContent = j.running ? `${j.label}: ${j.seconds.toFixed(0)} s` : `${j.label}: ended ${j.code == null ? "(stopped)" : j.code}`;
+  $(lines).textContent = j.lines.join("\n");
+}
+// The Places tab maps a place (Lab, Hall, Campus); the Tests tab runs a test there (Bench, Hall, Lot).
 function placesTab(s) {
   document.querySelectorAll("[data-place]").forEach(b => b.classList.toggle("on", b.dataset.place === place));
+  document.querySelectorAll("[data-tgroup]").forEach(b => b.classList.toggle("on", b.dataset.tgroup === tgroup));
   document.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", b.dataset.side === side));
   $("pl-lab").hidden = place !== "lab";
-  for (const n of ["hall", "lot", "campus"]) $("pl-" + n).hidden = place !== n;
+  for (const n of ["hall", "campus"]) $("pl-" + n).hidden = place !== n;
+  for (const n of ["bench", "hall", "lot"]) $("tg-" + n).hidden = tgroup !== n;
   const p = s.places;
-  $("pl-off").textContent = place === "lab" || p ? "" : "These pages are off: start aav_web with --places REPO (car.launch.py places:=true; the virtual car: sim.launch.py places:=true).";
-  $("pl-job").hidden = place === "lab" || !p;
-  if (place === "lab") return;
-  if (!p) { for (const n of ["hall", "lot", "campus"]) $("pl-" + n).hidden = true; return; }
+  const off = "Off: start aav_web with --places REPO (car.launch.py places:=true; the virtual car: sim.launch.py places:=true).";
+  $("pl-off").textContent = place === "lab" || p ? "" : off;
+  $("tg-hall-on").hidden = !p; $("pl-lot").hidden = !p;
+  if (!p) {
+    for (const n of ["hall", "campus"]) $("pl-" + n).hidden = true;
+    $("tg-hall-why").textContent = off; $("tg-lot-why").textContent = off; $("pl-job").hidden = true; $("tl-job").hidden = true;
+    return;
+  }
   const own = !!(s.car && s.car.own);
-  document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button").forEach(b => b.disabled = !own);
-  const j = p.job;
-  $("pl-job-st").textContent = !j ? "nothing" : j.running ? `${j.label}: ${j.seconds.toFixed(0)} s` : `${j.label}: ended ${j.code == null ? "(stopped)" : j.code}`;
+  document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button, #tg-hall button").forEach(b => b.disabled = !own);
+  // Each page shows only its own tool's box (one tool runs at a time, from any page).
+  jobBox(place === "lab" ? null : p, place, "pl-job", "pl-job-st", "pl-lines");
   $("pl-said").textContent = p.said || "";
-  $("pl-lines").textContent = j ? j.lines.join("\n") : "";
-  if (place === "hall") {
-    $("pl-scene").textContent = p.scene;
-    $("pl-passes").textContent = p.passes.length ? `${p.passes.length} passes: ${p.passes.join(", ")}` : "No pass yet.";
-    $("pl-baked").textContent = p.baked || "";
-    $("pl-score").textContent = num(p.ndt_score, 2);
-    $("pl-score").className = p.ndt_good ? "ok" : "bad";
-    $("pl-ndt").textContent = p.ndt_pose ? `${p.ndt_pose.x.toFixed(2)}, ${p.ndt_pose.y.toFixed(2)}` : "-";
-    $("pl-amcl").textContent = p.amcl_pose ? `${p.amcl_pose.x.toFixed(2)}, ${p.amcl_pose.y.toFixed(2)} (${num(p.apart, 2, " m")})` : "-";
-    $("pl-ndt-say").textContent = p.ndt_message ? "NDT: " + p.ndt_message : "No NDT: start the car with ndt:=true ndt_map:=<the hall's>.";
-    $("pl-v-ndt").textContent = num(p.ndt_speed, 2, " m/s"); $("pl-v-amcl").textContent = num(p.amcl_speed, 2, " m/s");
-    $("pl-v-odom").textContent = num(p.odom_speed, 2, " m/s");
-    $("pl-why").textContent = p.may_move ? "READY: hold a button" : "NOT YET: " + p.why_not;
-    $("pl-now").textContent = p.held ? `${p.held.toUpperCase()} held: sending ${num(p.sending, 2, " m/s")}` : p.sending != null ? "let go: zeros" : "nothing sent";
-    $("pl-stopped").textContent = (p.stopped ? "Stopped: " + p.stopped : "") + (p.needs_release ? " (let go, then press again)" : "");
-    $("pl-verdict").textContent = p.trace ? p.trace.verdict + (p.trace.ndt_amcl != null ? ` · NDT and AMCL's speeds ${p.trace.ndt_amcl.toFixed(2)} m/s apart` : "") : "";
-    hallSceneNow(p); drawHallMap(p); drawHallTrace(p.trace);
-    const m = s.monitor || {pills: [], doing: ""};
-    $("pl-doing").textContent = m.doing; drawMonitor(m, "pl-monitor", null);
-  } else if (place === "lot") {
-    $("pl-virtual").hidden = side !== "virtual"; $("pl-real").hidden = side !== "real";
-    coursesNow();
-  } else coursesNow();
+  jobBox(p, "lot", "tl-job", "tl-job-st", "tl-lines");
+  $("pl-scene").textContent = p.scene;
+  $("pl-passes").textContent = p.passes.length ? `${p.passes.length} passes: ${p.passes.join(", ")}` : "No pass yet.";
+  $("pl-baked").textContent = p.baked || "";
+  $("pl-score").textContent = num(p.ndt_score, 2);
+  $("pl-score").className = p.ndt_good ? "ok" : "bad";
+  $("pl-ndt").textContent = p.ndt_pose ? `${p.ndt_pose.x.toFixed(2)}, ${p.ndt_pose.y.toFixed(2)}` : "-";
+  $("pl-amcl").textContent = p.amcl_pose ? `${p.amcl_pose.x.toFixed(2)}, ${p.amcl_pose.y.toFixed(2)} (${num(p.apart, 2, " m")})` : "-";
+  $("pl-ndt-say").textContent = p.ndt_message ? "NDT: " + p.ndt_message : "No NDT: start the car with ndt:=true ndt_map:=<the hall's>.";
+  $("pl-v-ndt").textContent = num(p.ndt_speed, 2, " m/s"); $("pl-v-amcl").textContent = num(p.amcl_speed, 2, " m/s");
+  $("pl-v-odom").textContent = num(p.odom_speed, 2, " m/s");
+  $("pl-why").textContent = p.may_move ? "READY: hold a button" : "NOT YET: " + p.why_not;
+  $("pl-now").textContent = p.held ? `${p.held.toUpperCase()} held: sending ${num(p.sending, 2, " m/s")}` : p.sending != null ? "let go: zeros" : "nothing sent";
+  $("pl-stopped").textContent = (p.stopped ? "Stopped: " + p.stopped : "") + (p.needs_release ? " (let go, then press again)" : "");
+  $("pl-verdict").textContent = p.trace ? p.trace.verdict + (p.trace.ndt_amcl != null ? ` · NDT and AMCL's speeds ${p.trace.ndt_amcl.toFixed(2)} m/s apart` : "") : "";
+  hallSceneNow(p); drawHallMap(p); drawHallTrace(p.trace);
+  const m = s.monitor || {pills: [], doing: ""};
+  $("pl-doing").textContent = m.doing; drawMonitor(m, "pl-monitor", null);
+  // The hall's tests open once the hall is baked; the E-STOP always works.
+  $("tg-hall-why").textContent = p.baked ? "" : "Greyed out: map the hall first (Places tab, Hall: LEARN 3 passes both ways, then BAKE).";
+  if (!p.baked) document.querySelectorAll("#tg-hall button[data-plhold], #tg-hall button[data-pl='amcl_from_ndt']").forEach(b => b.disabled = true);
+  $("pl-virtual").hidden = side !== "virtual"; $("pl-real").hidden = side !== "real";
+  coursesNow(); campusNow();
+  // A lot's Real test opens once the Campus page shows the lot mapped; Virtual always (Ravensim builds it).
+  const lotArea = areas && (areas.areas || []).find(a => a.id === "lot:" + lotPick);
+  const lotMapped = !!(lotArea && lotArea.mapped);
+  $("tg-lot-why").textContent = side === "real" && !lotMapped ? `Greyed out: ${lotPick || "this lot"} is not mapped yet (Places tab, Campus: drive it and RECORD).` : "";
+  if (side === "real" && !lotMapped) document.querySelectorAll("#pl-real button[data-pl='lot_record']").forEach(b => b.disabled = true);
+  if (place === "campus") {
+    const m = s.monitor || {pills: [], doing: "", cubes: []};
+    $("pl-campus-doing").textContent = `${(m.cubes || []).length} cubes, ${m.pills.length} things` + (m.doing ? " · " + m.doing : "");
+    drawMonitor(m, "pl-campus-view", null);
+    drawAreas();
+  }
+}
+let areas = null, areasAsked = 0;
+async function campusNow() {
+  // Every 30 s (a recorded drive adds to the map when it ends); the tool keeps its own 30 s.
+  if (Date.now() - areasAsked < 30000) return;
+  areasAsked = Date.now();
+  try { areas = await (await fetch("/api/places/campus", {cache: "no-store"})).json(); } catch (e) { /* keep the last */ }
+}
+function drawAreas() {
+  const cv = $("pl-areas"); if (!cv || !areas || !areas.areas) { $("pl-areas-st").textContent = areas && areas.error ? "error" : "-"; return; }
+  const [g, w, h] = fitCanvas(cv);
+  const all = areas.areas.flatMap(a => a.points);
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min((w - 10) / (x1 - x0 || 1), (h - 10) / (y1 - y0 || 1));
+  const at = p => [5 + (p[0] - x0) * k, h - 5 - (p[1] - y0) * k];
+  for (const a of areas.areas) {
+    const colour = a.mapped ? "#2a8a3a" : "#c0392b";
+    g.beginPath(); a.points.forEach((p, i) => { const [u, v] = at(p); if (i) g.lineTo(u, v); else g.moveTo(u, v); });
+    if (a.kind === "lot") { g.closePath(); g.fillStyle = a.mapped ? "rgba(42,138,58,0.35)" : "rgba(192,57,43,0.25)"; g.fill();
+      g.strokeStyle = colour; g.lineWidth = 1; g.stroke();
+      const [u, v] = at(a.points[0]); g.fillStyle = cssVar("--ink"); g.font = "11px system-ui"; g.fillText(`${a.name} ${a.mapped ? "✓" : "✗"}`, u, v); }
+    else { g.strokeStyle = colour; g.lineWidth = 3; g.stroke(); }
+  }
+  $("pl-areas-st").textContent = `${areas.mapped} of ${areas.of} mapped`;
+  $("pl-areas-list").innerHTML = areas.areas.filter(a => a.kind === "lot")
+    .map(a => `<span class="${a.mapped ? "ok" : "bad"}">${esc(a.name)} ${a.mapped ? "✓" : "✗"} ${Math.round(a.seen * 100)} %</span>`).join("");
 }
 
 // ---- The Tests tab (aav_web --ladder): the test ladder's results, asked only while it shows ----

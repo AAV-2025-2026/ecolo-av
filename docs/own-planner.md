@@ -80,7 +80,7 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 | On our costmap too | add `costmap:=own` (it then plans on `/drivers/nav/costmap/global_raw`) |
 | Test the maths | `cd ros/plan/aav_planner && cargo test -p lattice-planner` |
 | Time the hand-made maps | `cargo run --release -p lattice-planner --example scenes` |
-| Run Hybrid-A* instead | `pixi run virtualcar planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid_rs`) |
+| Run Hybrid-A* instead | `pixi run virtualcar planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid`) |
 | Hybrid-A* against the lattice offline | `cargo run --release -p lattice-planner --example hybrid` |
 | ... and in the simulator | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |
 
@@ -151,7 +151,7 @@ No special mode: the lattice's backwards moves and the navigator's retry do it.
 
 Ben, 14 Nov: "Hybrid-A* in our Rust planner: Now" (TODO 178). Nav2's
 SmacPlannerHybrid (Dolgov et al., 2010), ported into the same crate. **A challenger:**
-the league's champion stays our lattice (`lattice_rs`); this is `hybrid_rs`.
+the league's champion stays our lattice (`lattice`); this is `hybrid`.
 
 > - **Switch:** `planner:=own planner_search:=hybrid`. Nothing else changes: the same
 >   node, actions, topics and costmap.

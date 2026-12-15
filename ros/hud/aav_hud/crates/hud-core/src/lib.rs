@@ -53,4 +53,5 @@ pub mod theme;
 pub mod things;
 pub mod units;
 pub mod vehicle;
+pub mod virtual_bar;
 pub mod watchdog;

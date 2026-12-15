@@ -91,6 +91,7 @@ blue, global green, AMCL orange, NDT purple). docs/hud.md, "Themes".
 | sub | `battery_topic`: `/vehicle/battery` | sensor_msgs/BatteryState |
 | sub | `camera_topic`: `/sensors/camera/front_left/image_raw` | sensor_msgs/Image |
 | sub | `source_topic`: `/system/source` (latched) | aav_interfaces/DataSource |
+| sub | `virtual_things_topic`: `/system/virtual_things` (latched): a purple VIRTUAL bar along the top on both faces while virtual things are on (amber: link lost) | diagnostic_msgs/DiagnosticStatus |
 | sub | `watchdog_topic`: `/safety/sensor_watchdog/state` | std_msgs/String |
 | sub | `output_mux_topic`: `/safety/output_mux/state` | std_msgs/String |
 | sub | `self_test_topic`: `/safety/self_test/status` (the boot self-test: a small green READY, or a NOT READY banner; reliable, depth 1) | diagnostic_msgs/DiagnosticStatus |
@@ -239,7 +240,7 @@ lots, the courses, their cones, gates and `people:`); Virtual RUN starts
 `tools/record.sh lot-<course>`. **Campus**: RECORD THE DRIVE (`tools/record.sh --mapping
 --name campus`). One tool at a time, each in its own process group, stopped by it;
 `POST /api/places?do=` (403 without `--places`, or from another site's page), `GET
-/api/places/scene`. Presses and results go to the hall's `session.log`.
+/api/places/scene`. Presses and results go to the hall's `session.log`. **The layout (Ben, 14 Dec):** the Places tab maps a place (Lab, Hall, Campus: the campus's areas from `GET /api/places/campus`, `tools/campus_areas.py --page`, and a live view of the lidar's cubes, `web_lab`'s, one per 0.25 m cell within 16 m); the Tests tab runs a test there (Bench: the Lab's steering, pedals and Monitor; Hall; Lot, with the ladder), each greyed out with why until its place is mapped. In the simulator (`sim.launch.py places:=true`) the Lab is on too (`maps/scenes/lab`), AMCL starts from NDT by itself while it is silent, and each page shows only its own tool's box.
 
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,

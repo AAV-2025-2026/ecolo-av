@@ -375,6 +375,11 @@ fn spin(
         let tx = tx.clone();
         move |m: DataSource| send(&tx, Update::Source(announcement(&m)))
     })?;
+    let _virtual_things =
+        node.create_subscription(config.topic(Topic::VirtualThings).qos(latched), {
+            let tx = tx.clone();
+            move |m: DiagnosticStatus| send(&tx, Update::VirtualThings(m.message))
+        })?;
 
     let estop_qos = QoSProfile::topics_default().reliable().keep_last(10);
     let estop_pub: Publisher<Bool> =

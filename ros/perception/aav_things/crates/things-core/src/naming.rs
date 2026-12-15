@@ -19,7 +19,11 @@
 
 use std::collections::HashMap;
 
+use crate::looks::VEHICLES;
 use crate::UNKNOWN;
+
+/// m/s: a thing slower than this is still: a vehicle box under `min_score` may name it.
+pub const STILL: f64 = 0.3;
 
 /// Pixels: left, top, right, bottom.
 pub type PixelBox = [f64; 4];
@@ -282,6 +286,13 @@ pub struct Namer {
     pub hold: f64,
     /// s: older boxes don't count.
     pub max_age: f64,
+    /// 0..1: the least score of a box that names a thing.
+    pub min_score: f64,
+    /// 0..1: the least score of a vehicle box that names a still thing (14 Dec: the
+    /// detector scores Ravensim's parked car 0.5 or less most of the time). A still thing
+    /// is passed whatever its name, so a lower bar there adds no risk; a moving one keeps
+    /// `min_score`.
+    pub still_vehicle_score: f64,
     /// Each camera by its frame, in the order they first came.
     pub cameras: Vec<(String, Camera)>,
     named: HashMap<u32, (String, f64)>,
@@ -295,6 +306,8 @@ impl Default for Namer {
             ceiling: 2.0,
             hold: 3.0,
             max_age: 0.5,
+            min_score: 0.5,
+            still_vehicle_score: 0.3,
             cameras: Vec::new(),
             named: HashMap::new(),
         }
@@ -310,17 +323,29 @@ impl Namer {
         }
     }
 
-    /// The name of thing `id`, standing in base_link, `now` (s).
-    pub fn name(&mut self, id: u32, thing: &Standing, now: f64) -> String {
+    /// The name of thing `id`, standing in base_link, `now` (s); `still`: it moves under
+    /// [`STILL`].
+    pub fn name(&mut self, id: u32, thing: &Standing, now: f64, still: bool) -> String {
         let open_top = thing.height >= self.ceiling;
         for (_, camera) in &self.cameras {
             if now - camera.stamp > self.max_age {
                 continue;
             }
+            let counted: Vec<Seen> = camera
+                .seen
+                .iter()
+                .filter(|s| {
+                    s.score >= self.min_score
+                        || (still
+                            && s.score >= self.still_vehicle_score
+                            && VEHICLES.contains(&s.label.as_str()))
+                })
+                .cloned()
+                .collect();
             let label = thing_box(&camera.lens, &camera.mount, thing).and_then(|area| {
                 best_label(
                     &area,
-                    &camera.seen,
+                    &counted,
                     self.min_iou,
                     open_top.then_some(self.min_side),
                 )

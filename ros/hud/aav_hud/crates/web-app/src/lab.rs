@@ -928,6 +928,40 @@ pub struct Monitor {
     pub car: Option<(f64, f64, f64)>,
     /// `/world/road_ahead`'s state and reason.
     pub behaviour: Option<(String, String)>,
+    /// The newest cloud of the lidar's cubes from above, in base_link (x, y): one per
+    /// [`CUBE_CELL`] cell, within [`CUBES_WITHIN`] (the Campus page's live view).
+    pub cubes: Vec<[f64; 2]>,
+}
+
+/// m: the cubes' cell on the Monitor.
+pub const CUBE_CELL: f64 = 0.25;
+/// m from the car: the cubes kept for the Monitor.
+pub const CUBES_WITHIN: f64 = 16.0;
+
+/// The cubes from above: one point per `CUBE_CELL` cell within `CUBES_WITHIN` of the car
+/// (base_link), at most 5,000, so the page's JSON stays small.
+#[must_use]
+pub fn cubes_from_above(points: &[[f64; 3]]) -> Vec<[f64; 2]> {
+    let mut cells = std::collections::BTreeSet::new();
+    for p in points {
+        if p[0].is_finite() && p[1].is_finite() && p[0].hypot(p[1]) <= CUBES_WITHIN {
+            #[allow(clippy::cast_possible_truncation)]
+            cells.insert((
+                (p[0] / CUBE_CELL).floor() as i32,
+                (p[1] / CUBE_CELL).floor() as i32,
+            ));
+        }
+    }
+    cells
+        .into_iter()
+        .take(5000)
+        .map(|(x, y)| {
+            [
+                (f64::from(x) + 0.5) * CUBE_CELL,
+                (f64::from(y) + 0.5) * CUBE_CELL,
+            ]
+        })
+        .collect()
 }
 
 /// One thing as `/world/things` has it (odom).
@@ -976,6 +1010,8 @@ pub struct MonitorView {
     pub pills: Vec<PillView>,
     /// One line: what the car would do.
     pub doing: String,
+    /// The lidar's cubes from above, base_link.
+    pub cubes: Vec<[f64; 2]>,
 }
 
 /// m: a thing nearer than this ahead and within the lane's half width is "ahead".
@@ -1054,7 +1090,11 @@ impl Monitor {
             (_, Some(t)) => format!("would slow for {t}"),
             (None, None) => format!("{} things seen, none ahead", pills.len()),
         };
-        MonitorView { pills, doing }
+        MonitorView {
+            pills,
+            doing,
+            cubes: self.cubes.clone(),
+        }
     }
 }
 
@@ -1452,6 +1492,17 @@ mod tests {
     }
 
     #[test]
+    fn the_cubes_from_above_are_one_a_cell_and_near_the_car() {
+        let got = cubes_from_above(&[
+            [1.01, 0.1, 0.5],
+            [1.1, 0.2, 1.5],
+            [-3.0, 2.0, 0.4],
+            [40.0, 0.0, 0.5],
+        ]);
+        assert_eq!(got, vec![[-2.875, 2.125], [1.125, 0.125]]);
+    }
+
+    #[test]
     fn the_monitor_puts_pills_in_the_cars_frame_and_says_what_is_ahead() {
         let m = Monitor {
             things: vec![
@@ -1478,6 +1529,7 @@ mod tests {
             ],
             // The car at (10, 10), facing +x.
             car: Some((10.0, 10.0, 0.0)),
+            cubes: Vec::new(),
             behaviour: None,
         };
         let v = m.view();

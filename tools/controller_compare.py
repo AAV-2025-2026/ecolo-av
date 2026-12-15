@@ -1142,7 +1142,7 @@ def followers(args):
 PLANNER_VARIANTS = {f'own{h}': ('own', [f'lattice_headings:={h}'])
                     for h in vehicle.LATTICE_HEADINGS[1:]}
 # own_hybrid: our planner running Hybrid-A* (planner_search:=hybrid; the league's
-# hybrid_rs), against own, the lattice (lattice_rs).
+# hybrid), against own, the lattice (lattice).
 PLANNER_VARIANTS['own_hybrid'] = ('own', ['planner_search:=hybrid'])
 PLANNER_WORDS = vehicle.PLANNERS + tuple(PLANNER_VARIANTS)
 

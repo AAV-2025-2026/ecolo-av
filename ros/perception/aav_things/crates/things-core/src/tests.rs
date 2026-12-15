@@ -671,19 +671,19 @@ fn a_name_is_held_a_while_then_let_go() {
         },
     );
     assert_eq!(
-        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 10.1),
+        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 10.1, false),
         "person"
     );
     assert_eq!(
-        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 12.0),
+        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 12.0, false),
         "person"
     );
     assert_eq!(
-        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 13.5),
+        namer.name(7, &standing(6.0, 0.0, 0.5, 0.5, 1.8), 13.5, false),
         UNKNOWN
     );
     assert_eq!(
-        namer.name(8, &standing(6.0, 4.0, 0.5, 0.5, 1.8), 10.1),
+        namer.name(8, &standing(6.0, 4.0, 0.5, 0.5, 1.8), 10.1, false),
         UNKNOWN
     );
 }
@@ -718,15 +718,15 @@ fn a_stop_sign_over_the_lidars_ceiling_is_named_on_its_bearing() {
         },
     );
     assert_eq!(
-        namer.name(1, &standing(10.0, -2.0, 0.25, 0.25, 2.125), 10.1),
+        namer.name(1, &standing(10.0, -2.0, 0.25, 0.25, 2.125), 10.1, false),
         "stop sign"
     );
     assert_eq!(
-        namer.name(2, &standing(10.0, -2.0, 0.25, 0.25, 1.5), 10.1),
+        namer.name(2, &standing(10.0, -2.0, 0.25, 0.25, 1.5), 10.1, false),
         UNKNOWN
     );
     assert_eq!(
-        namer.name(3, &standing(10.0, 1.0, 0.25, 0.25, 2.125), 10.1),
+        namer.name(3, &standing(10.0, 1.0, 0.25, 0.25, 2.125), 10.1, false),
         UNKNOWN
     );
 }
@@ -868,4 +868,37 @@ fn the_pairwise_sum_adds_as_numpy_does() {
     assert_eq!(pairwise_sum(&[1.0, 2.0, 3.0]), 6.0);
     let many: Vec<f64> = (0..300).map(|i| f64::from(i) * 0.1).collect();
     assert!(close(pairwise_sum(&many), 4485.0, 1e-9));
+}
+
+#[test]
+fn a_weak_vehicle_box_names_a_still_thing_but_never_a_moving_one() {
+    let mut namer = Namer::default();
+    let thing = standing(12.0, 0.0, 4.0, 1.8, 1.5);
+    let area = thing_box(&LENS, &FRONT, &thing).unwrap();
+    let weak = |label: &str, score: f64| Seen {
+        label: label.to_string(),
+        score,
+        area,
+    };
+    let at = |namer: &mut Namer, seen: Vec<Seen>| {
+        namer.set_camera(
+            "front",
+            Camera {
+                lens: LENS,
+                mount: FRONT,
+                seen,
+                stamp: 10.0,
+            },
+        );
+    };
+    // 14 Dec: Ravensim's parked car scores 0.5 or less as a truck.
+    at(&mut namer, vec![weak("truck", 0.4)]);
+    assert_eq!(namer.name(1, &thing, 10.1, true), "truck");
+    assert_eq!(namer.name(2, &thing, 10.1, false), UNKNOWN);
+    // Too weak, or not a vehicle: nothing.
+    at(&mut namer, vec![weak("truck", 0.2), weak("person", 0.4)]);
+    assert_eq!(namer.name(3, &thing, 10.1, true), UNKNOWN);
+    // Strong boxes name anything, still or not.
+    at(&mut namer, vec![weak("person", 0.6)]);
+    assert_eq!(namer.name(4, &thing, 10.1, false), "person");
 }

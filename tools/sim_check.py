@@ -121,6 +121,12 @@ docs/history/league-results-2026-11-16.md).
                                             (WAIT(moving)), the car keep clear and reach
                                             its goal after. --movers-only skips the road
                                             world's run)
+    pixi run sim-check --pass-oncoming    (14 Dec, Ravensim: a parked car to pass and a
+                                            car coming the other way; the behaviour must
+                                            wait for the gap (WAIT(oncoming lane)), then
+                                            the car go round and reach its goal.
+                                            lane_map:=world. --pass-oncoming-only skips
+                                            the road world's run)
     pixi run sim-check --people           (29 Nov, rung 7: the stop for people. Three
                                             runs: a parked box beside the lane (never
                                             stopped for), a walker on the sidewalk walking
@@ -2948,6 +2954,74 @@ def check_movers(probe, movers=MOVERS, goal=26.0):
                f'the moving car; states {" > ".join(seen) or "none heard"}')
 
 
+def check_pass_oncoming(probe, parked=15.0, ahead=35.0, side=2.5, speed=1.5, goal=40.0):
+    """
+    Check a pass waits for the oncoming lane (Ben, 14 Dec): WAIT(oncoming lane).
+
+    A box parked in the lane `parked` m past the bumper; a box `ahead` m on, `side` m to the
+    left, coming towards the car at `speed` m/s from when the goal is sent. The car must not
+    pull out (`out` m left of its lane) while it is still ahead of the bumper, the behaviour
+    must hold it there before the stop zone has to (no WAIT(stop_zone): without the hold,
+    the stop zone stopped it twice, 14 Dec), then it goes round the parked one and reaches
+    the goal `goal` m on. Which hold kept it in (oncoming lane, or moving once it was near)
+    is reported.
+    """
+    out = 1.0
+    body = vehicle.load()['vehicle']['body']
+    front = body['length'] - body['rear_overhang']
+    x0, y0 = probe.xy(probe.truth)
+    h = yaw_of(probe.truth)
+    c, s = math.cos(h), math.sin(h)
+    bx, by = x0 + (front + parked) * c, y0 + (front + parked) * s
+    ox, oy = x0 + (front + ahead) * c - side * s, y0 + (front + ahead) * s + side * c
+    if not (place_model(OBSTACLE, bx, by, h, name='parked')
+            and place_model(OBSTACLE, ox, oy, h, name='oncoming')):
+        result('pass: oncoming lane', False, f'could not place them: {SERVICE_SAID[0]}')
+        remove_model('parked')
+        return
+    since = probe.now()
+    start = len(probe.track)
+    # The planner's word on how it goes: a pass is what the hold is for.
+    hows = []
+    sub = probe.create_subscription(
+        DiagnosticStatus, '/drivers/nav/planner/status', lambda m: [
+            hows.append(v.value) for v in m.values
+            if v.key == 'how' and (not hows or hows[-1] != v.value)], 10)
+    try:
+        done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+        if done is None:
+            result('pass: oncoming lane', False, 'no navigator, or it refused the goal')
+            return
+        t0 = seconds(probe.truth.header.stamp)
+        if not walk_model('oncoming', ox, oy, h, -speed * c, -speed * s):
+            result('pass: oncoming lane', False, f'the simulator would not move it: '
+                   f'{SERVICE_SAID[0]}')
+            return
+        probe.spin_for(240.0, done.done)
+        if not done.done():
+            probe.goal.cancel_goal_async()
+    finally:
+        probe.destroy_subscription(sub)
+        remove_model('oncoming')
+        remove_model('parked')
+    seen = behaviour_seen(probe, since)
+    reached = done.done() and done.result().status == 4
+    waited = 'WAIT(oncoming lane)' in seen
+    # Out in the other lane while the oncoming one was still ahead of the bumper: the miss.
+    early = [-(x - x0) * s + (y - y0) * c for t, x, y, _, _ in probe.track[start:]
+             if ((ox - speed * c * max(0.0, t - t0) - x) * c
+                 + (oy - speed * s * max(0.0, t - t0) - y) * s) > front]
+    widest = max(early, default=0.0)
+    zone = 'WAIT(stop_zone)' in seen
+    result('pass: oncoming lane', reached and widest < out and not zone,
+           f'{"reached" if reached else "did not reach"} the goal; at most {widest:.2f} m '
+           f'out while it was ahead; {"the stop zone fired" if zone else "no stop zone"}; '
+           f'{"waited" if waited else "never waited"} for the '
+           f'oncoming lane by name; '
+           f'states {" > ".join(seen) or "none heard"}; the planner: '
+           f'{" > ".join(hows) or "no how heard"}')
+
+
 def walk_model(name, x, y, yaw, vx, vy):
     """Put a placed model at (x, y, yaw), then walking at (vx, vy) m/s (Ravensim)."""
     return ros_service(
@@ -3414,8 +3488,15 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                       if abs((x - px) * c + (y - py) * s) < body['length'] + 1.0),
                      default=math.inf)) for t, plan in plans]
     rooms = [(t, r) for t, r in rooms if math.isfinite(r)]
-    # How soon a plan went round it (clear by `clear`) once the lidar had it.
-    round_at = next((t for t, r in rooms if r >= clear and seen_time and t >= seen_time), None)
+    # How soon a plan went round it (clear by `clear`) once the lidar had it. The plan in
+    # force when this check first heard the thing may already go round (the planner's
+    # costmap had it first, 14 Dec): then 0.0 s, not the next plan's time.
+    before = [r for t, r in rooms if seen_time and t <= seen_time]
+    if before and before[-1] >= clear:
+        round_at = seen_time
+    else:
+        round_at = next((t for t, r in rooms if r >= clear and seen_time and t >= seen_time),
+                        None)
     soon = (f', the first {round_at - seen_time:.1f} s after the lidar had it'
             if round_at is not None else '')
     room = (f'the plans beside it kept {", ".join(f"{r:.2f}" for _, r in rooms)} m '
@@ -3759,7 +3840,7 @@ def main():
             '--stop-point-only', '--loaded-stop-only', '--behaviour-only',
             '--things-only', '--behaviour-things-only', '--legs-only', '--movers-only',
             '--three-point-only', '--blocked-street-only', '--moving-only', '--low-box-only',
-            '--thing-names-only', '--people-only', '--parked-car-only',
+            '--thing-names-only', '--people-only', '--parked-car-only', '--pass-oncoming-only',
             '--actuator-faults-only', '--kerb-only', '--tight-turn-only'} & set(args):
         # With --obstacle the planner is blind to the box, so the stop zone must stop the car.
         session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}']
@@ -3913,6 +3994,12 @@ def main():
             session(['behaviour:=true', 'things:=true', 'lidar:=true'],
                     [lambda probe, m=mover: check_movers(probe, [m])], logs[-1],
                     f'mover: {mover[0]}')
+    if {'--pass-oncoming', '--pass-oncoming-only'} & set(args):
+        # Its own run: a pass waits for a gap in the oncoming lane (Ben, 14 Dec).
+        stem, ext = os.path.splitext(log)
+        logs.append(f'{stem}-pass-oncoming{ext}')
+        session(['behaviour:=true', 'things:=true', 'lidar:=true', 'lane_map:=world'],
+                [check_pass_oncoming], logs[-1], 'pass: oncoming lane')
     if {'--people', '--people-only'} & set(args):
         # Rung 7 (29 Nov): one run a case, as the movers (the road world's fence is near
         # past 60 m). The behaviour reads the things; the stop for people is on (people).

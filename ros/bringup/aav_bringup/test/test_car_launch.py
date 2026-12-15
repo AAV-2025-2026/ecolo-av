@@ -1394,3 +1394,16 @@ def test_the_car_runs_only_its_one_way_of_each_level():
     assert nav['tracker'] == 'mppi'
     with pytest.raises(ValueError, match='tracker:=stanley'):
         started(CAR, machine='all', tracker='stanley')
+
+
+def test_the_peer_world_is_off_by_default_and_needs_its_link():
+    # The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md, step 6): nothing of it
+    # starts on the car by default, and navigation gets virtual_things false.
+    sent = included(started(CAR, machine='orin'))
+    assert 'world_peer.launch.py' not in sent
+    assert sent['navigation.launch.py']['virtual_things'] == 'false'
+    with pytest.raises(ValueError, match='world_peer'):
+        started(CAR, machine='orin', virtual_things='true')
+    on = included(started(CAR, machine='orin', world_peer='true'))
+    assert on['world_peer.launch.py']['car_kind'] == 'real'
+    assert on['world_peer.launch.py']['virtual_things'] == 'false'

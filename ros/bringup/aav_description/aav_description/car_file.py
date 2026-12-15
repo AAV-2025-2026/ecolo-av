@@ -204,14 +204,52 @@ def component_summary(component: Optional[Mapping]) -> str:
     return line
 
 
+# A world peer's name or address: no spaces, no ';' (ROS_STATIC_PEERS's separator).
+PEER_ADDRESS = re.compile(r'[A-Za-z0-9._:-]+')
+# A peer's name in the world (PeerInfo.peer): '<computer>/<name>'.
+PEER_NAME = re.compile(r'[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+')
+WORLD_KEYS = ('peers', 'accept')
+
+
+def check_world(spec, kind: str, where: str = 'the car file') -> Dict[str, List[str]]:
+    """
+    Return the car file's `world:` block, checked (docs/designs/2026-12-14_p2p-world.md).
+
+    peers: the static peers for the world domain 101 (computer names or addresses), set for
+    the world link's own context alone (DQ1). accept: who may add virtual things to the real
+    car (DQ3); empty, or no block, is nobody. A virtual car accepts every peer, so its file
+    may not carry `accept:`.
+    """
+    spec = spec or {}
+    if not isinstance(spec, dict):
+        raise ValueError(f'{where}: world is a map (peers, accept)')
+    unknown = sorted(set(map(str, spec)) - set(WORLD_KEYS))
+    if unknown:
+        raise ValueError(f"{where}: world: unknown {', '.join(unknown)} "
+                         f"(only {', '.join(WORLD_KEYS)})")
+    peers = _text_list(spec['peers'], 'world.peers') if spec.get('peers') else []
+    for peer in peers:
+        if not PEER_ADDRESS.fullmatch(peer):
+            raise ValueError(f'{where}: world.peers: {peer!r} is not a computer name or address')
+    if 'accept' in spec and kind != cars.REAL:
+        raise ValueError(f"{where}: world.accept is the real car's: a virtual car accepts "
+                         'every peer')
+    accept = _text_list(spec['accept'], 'world.accept') if spec.get('accept') else []
+    for peer in accept:
+        if not PEER_NAME.fullmatch(peer):
+            raise ValueError(f"{where}: world.accept: {peer!r} is not a peer ('computer/name')")
+    return {'peers': peers, 'accept': accept}
+
+
 def parse(text: str, where: str = 'the car file') -> Dict:
     """
-    Return the car file: who the car is (cars.parse) and its checked slots.
+    Return the car file: who the car is (cars.parse), its checked slots and its world block.
 
     A file with no slots (step 1's) is a car with none: it sets no switch.
     """
     car = dict(cars.parse(text, where))
     data = yaml.safe_load(text) or {}
+    car['world'] = check_world(data.get('world'), car['kind'], where)
     slots = data.get('slots') or {}
     if not isinstance(slots, dict):
         raise ValueError(f'{where}: slots is a map of slot names')

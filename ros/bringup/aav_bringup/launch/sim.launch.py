@@ -19,7 +19,8 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [behaviour_impl:=rust] [watchdog_impl:=rust] [localization_health_impl:=rust]
       [io_mux_impl:=rust] [stop_sign_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
-      [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_map:=maps/ndt/test_lot.pcd]
+      [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_gate:=wide]
+      [ndt_map:=maps/ndt/test_lot.pcd]
       [gps_cov_scale:=1.0]
       [lane_pose:=false] [lane_pose_impl:=rust]
       [plan_around:=true] [things:=false]
@@ -34,7 +35,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
   pixi run virtualcar world:=road                       the road: the car's camera and radar
   pixi run virtualcar world:=campus                     Carleton, every level ours
   pixi run virtualcar stack:=best                       every level's champion (as the car)
-  pixi run virtualcar path:=hybrid_rs steer:=mpc one level's league option each
+  pixi run virtualcar path:=hybrid steer:=mpc one level's league option each
 
 Named set-ups (setup:=, aav_description's setups.py; docs/wrap-up.md section 3): a few
 switches under one name, as stack:= names the algorithms. `pixi run virtualcar` passes
@@ -145,7 +146,7 @@ bench's argument names:
                       mppi_sampling:=smooth: mppi samples the steering's
                       change, so its commands come out smooth (TODO 212, a challenger)
                       planner_search:=hybrid: ours runs Nav2's Hybrid-A* ported instead
-                      of the lattice (a challenger, the league's hybrid_rs)
+                      of the lattice (a challenger, the league's hybrid)
   tracker:=mpc another path follower (mppi, ours in Rust, is the default;
                       mpc: the one MPC), on the same planner, smoother and stop
                       zone. Both reverse
@@ -279,6 +280,13 @@ bench's argument names:
                       says HOLD when neither is. The watchdog watches gps_check (the GPS's
                       checks, warn only) and pose_check (stops on HOLD) in gps's place; the
                       geofence's fix is /localization/pose_check/fix. Default gps: today's
+  ndt_min_score:=     NDT's poor-fit floor (score per point). Empty: the world's (the
+                      campus 1.3 since 14 Dec, else ndt.yaml's 2.3); a number wins
+                      (6 Dec, docs/trials.md)
+  ndt_gate:=wide      the default since 14 Dec (6 Dec's challenger won): ekf_global refuses
+                      NDT's fits only past 20 sigma, not 5, so NDT pulls it back at once
+                      after a stretch on a drifting GPS (aav_localization
+                      config/ekf_global_ndt_wide.yaml; docs/trials.md); narrow: as before
   lane_pose:=true     a trial (TODO 155): the lane finder as a pose sensor. lane_finder runs
                       (as lane:=true, without the lane follower) and lane_pose
                       (aav_lane_pose_py) turns its lines and the lane map (lane_map:=, else
@@ -365,10 +373,21 @@ bench's argument names:
                       with nothing in the world: pixi run ghost ahead 10, pixi run ghost off.
                       Its own costmap layer and stop zone source: it only adds
                       (docs/ghost-obstacles.md)
+  world_peer:=true   the peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md):
+                      world_link sends this car's body to the world domain 101 and brings the
+                      others' in; sim_bodies places them in this Ravensim. world_range:=SUBNET
+                      (LOCALHOST for a test on one computer), world_domain:=101. Off by default.
+                      virtual_things:=true (with it): the others as virtual things, into
+                      perception (their own stop zone source and costmap layer, a second
+                      behaviour tracker, the MPC's circles) instead of this Ravensim
   safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
                       it reads the drivers' commands and says what it would send on
                       /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
-                      nothing drives from them. off (the default): not started
+                      nothing drives from them. off (the default): not started.
+                      live (14 Dec, the league's step): navigation's command goes through
+                      it (/drivers/nav/cmd_vel_raw -> filter -> /drivers/nav/cmd_vel), so
+                      it drives; the stop zone stays before it. Needs behaviour:=true (the
+                      road ahead it keeps to); not with car_command:=true
   actuator_model:=false  the old instant car instead of the actuator model (sim_adapter;
                       vehicle.yaml's actuators:), to compare the two
   actuators:="throttle_lag=0.3,drag=0.2"  the simulated car's own actuator numbers, over
@@ -377,7 +396,8 @@ bench's argument names:
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
   places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
-                      this repository); hall_scene:=hall
+                      this repository); hall_scene:=hall; the Lab too, in maps/scenes/lab
+                      unless lab:= names another folder
   lab:=maps/scenes/lab  the web page's Places tab, Lab (with on_stands:=true, as on the car):
                       steering calibration, pedal pulses, the room recorded and baked into
                       that folder; things takes the baked room out
@@ -527,6 +547,10 @@ def campus_costmap_chunks(given, world):
             return os.path.abspath(chunks)
         return ''
     return os.path.abspath(given)
+
+
+# The detector's floor with things named: the things' name_still_vehicle_score (14 Dec).
+NAMES_CONFIDENCE = '0.3'
 
 
 # The parts that read the camera, so need a world that renders it.
@@ -680,6 +704,13 @@ def launch_setup(context):
     def arg(name):
         return picked[name] if name in picked else raw(name)
 
+    # The Lab page's folder: lab:=, or with places:=true maps/scenes/lab in this repository,
+    # so every Places page is on in the simulator (14 Dec).
+    root = os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
+    lab_dir = (os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab')
+               else os.path.join(root, 'maps', 'scenes', 'lab')
+               if arg('places').lower() == 'true' else '')
+
     world = arg('world')
     maps = dict(MAPS)
     start_x, start_y, start_yaw = arg('start_x'), arg('start_y'), arg('start_yaw')
@@ -710,7 +741,13 @@ def launch_setup(context):
             for n in ('nav', 'teleop', 'perception', 'camera_obstacles', 'hud',
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
-                      'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group')}
+                      'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
+                      'world_peer', 'virtual_things')}
+    if flag['virtual_things'] and not flag['world_peer']:
+        raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
+                         'brings the virtual things in')
+    # safety_filter:= off, shadow or live (navigation's command through it, 14 Dec).
+    filter_mode = vehicle.check_safety_filter(arg('safety_filter'))
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
@@ -913,7 +950,7 @@ def launch_setup(context):
                          ('imu/data', '/sensors/imu/data')]),
         include(context, 'aav_localization', 'localization.launch.py', use_sim_time='true',
                 ndt_ekf=str(ndt_ekf).lower(),
-                pose_source='ndt' if pose_ndt else 'gps',
+                pose_source='ndt' if pose_ndt else 'gps', ndt_gate=arg('ndt_gate'),
                 pose_trust_score=(worlds.CAMPUS_POSE_TRUST
                                   if pose_ndt and world == worlds.CAMPUS else ''),
                 global_ekf=str(not truth_pose).lower(),
@@ -935,7 +972,8 @@ def launch_setup(context):
                                      'controller': controller, 'tracker': tracker,
                                      'lidar': lidar, 'radar': radar,
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
-                                     'ndt_ekf': ndt_ekf}]))
+                                     'ndt_ekf': ndt_ekf,
+                                     'virtual_things': flag['virtual_things']}]))
     if car_file:
         actions.append(Node(package='aav_parts', executable='car_announcer',
                             name='car_announcer',
@@ -960,6 +998,7 @@ def launch_setup(context):
                                                      if s == 'follower'),
                                map=os.path.join(nav_share, 'maps', maps[world]),
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
+                               virtual_things=flag['virtual_things'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
                                lidar_group=str(lidar_group).lower(),
                                radar_clusters=str(radar_in_nav).lower(),
@@ -973,7 +1012,9 @@ def launch_setup(context):
                                cube_floor=(worlds.CAMPUS_CUBE_FLOOR
                                            if world == worlds.CAMPUS and not flag['voxels']
                                            else ''),
-                               stop_zone=radar or lidar or flag['ghost'],
+                               stop_zone=(radar or lidar or flag['ghost']
+                                          or flag['virtual_things']),
+                               filter_live=str(filter_mode == 'live').lower(),
                                camera_obstacles=flag['camera_obstacles'],
                                max_speed=sim_speed,
                                reversing=str(flag['reversing']).lower(),
@@ -999,9 +1040,8 @@ def launch_setup(context):
                                if arg('things_background_chunks') else '',
                                things_names=arg('things_names'),
                                # The web page's Lab: its baked room is not things.
-                               things_scene=(os.path.join(os.path.abspath(
-                                   os.path.expanduser(arg('lab'))), 'scene.yaml')
-                                   if arg('lab') else ''),
+                               things_scene=(os.path.join(lab_dir, 'scene.yaml')
+                                             if lab_dir else ''),
                                planner_search=arg('planner_search'),
                                amcl=amcl, amcl_x=start_x, amcl_y=start_y,
                                amcl_impl=vehicle.check_amcl_impl(arg('amcl_impl')),
@@ -1043,6 +1083,9 @@ def launch_setup(context):
         # the difference).
         here = ({'ndt_min_score': worlds.CAMPUS_NDT_MIN_SCORE,
                  'ndt_min_height': worlds.CAMPUS_NDT_FLOOR} if world == worlds.CAMPUS else {})
+        if arg('ndt_min_score').strip():
+            # Typed by hand: wins over the world's (a challenger's floor, 6 Dec).
+            here['ndt_min_score'] = str(float(arg('ndt_min_score')))
         actions.append(include(context, 'aav_ndt', 'ndt.launch.py', use_sim_time='true',
                                ndt_map=ndt_map, ndt_chunks=ndt_chunks,
                                ndt_x=start_x, ndt_y=start_y,
@@ -1079,12 +1122,20 @@ def launch_setup(context):
                                    arg('watchdog_impl'))))
     # safety_filter:=shadow (13 Dec): the filter judges the drivers' commands beside
     # navigation and only publishes what it would send; twist_mux never reads it.
-    if vehicle.check_safety_filter(arg('safety_filter')) == 'shadow' and flag['nav']:
+    # live (14 Dec): navigation's command goes through it (navigation.launch.py
+    # filter_live), the stop zone before it; the other drivers stay as they are.
+    if filter_mode == 'live' and flag['nav'] and not flag['behaviour']:
+        # The filter keeps the car inside the road ahead: with none, no forward motion.
+        raise ValueError('safety_filter:=live needs behaviour:=true (its road ahead)')
+    if filter_mode in ('shadow', 'live') and flag['nav']:
+        live = {'drivers': ['nav'], 'in_topic': '/drivers/{d}/cmd_vel_raw',
+                'out_topic': '/drivers/{d}/cmd_vel'} if filter_mode == 'live' else {}
         actions.append(Node(package='aav_safety_filter', executable='safety_filter',
                             name='safety_filter', output='screen',
                             parameters=[{'use_sim_time': True,
                                          **vehicle.safety_filter_params(vehicle.load(),
-                                                                        sim_speed)}]))
+                                                                        sim_speed),
+                                         **live}]))
     # The goal leash (TODO 116): a laptop driver (aav_language) that goes quiet loses its
     # goals, as on the car. Does nothing until the language driver beats.
     actions.append(Node(package=vehicle.GOAL_LEASH_IMPLS[
@@ -1112,7 +1163,8 @@ def launch_setup(context):
         locks = ([lock for lock, on in (('watchdog', flag['watchdog']),
                                         ('geofence', flag['geofence'])) if on]
                  + ['output_gate']
-                 + (['stop_zone'] if flag['nav'] and (radar or lidar or flag['ghost'])
+                 + (['stop_zone'] if flag['nav'] and (radar or lidar or flag['ghost']
+                                                      or flag['virtual_things'])
                     else []))
         actions += [
             include(context, 'aav_self_test', 'self_test.launch.py', use_sim_time='true',
@@ -1137,12 +1189,11 @@ def launch_setup(context):
             drive=arg('web_drive'),
             port=arg('web_port'),
             # The Places tab's Lab page (a virtual car on stands: on_stands:=true).
-            lab=(os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab') else ''),
+            lab=lab_dir,
             stands=arg('on_stands'),
             # The Places tab's Hall, Lot and Campus (a simulator: the held moves need no
             # hall:=, SIM is allowed).
-            places=(os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
-                    if arg('places').lower() == 'true' else ''),
+            places=root if arg('places').lower() == 'true' else '',
             hall_scene=arg('hall_scene'),
             # No cameras (cameras:=false): the Nodes tab doesn't call them missing.
             cameras=str(cameras).lower(),
@@ -1167,6 +1218,10 @@ def launch_setup(context):
                                    labels=detector_labels(context, names
                                                           or flag['camera_obstacles']),
                                    use_sim_time='true',
+                                   # Named things (14 Dec): the weak vehicle boxes too, for
+                                   # a still thing (things' name_still_vehicle_score); the
+                                   # stop sign watcher and camera_obstacles keep 0.5.
+                                   confidence=NAMES_CONFIDENCE if names else '0.5',
                                    detector_impl=detector_impl))
         actions += [
             # With things named (TODO 192), the lidar gives the stop sign's distance.
@@ -1192,6 +1247,20 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
+    if flag['world_peer']:
+        # The peer-to-peer world: this car's own door to it (aav_peer), off by default.
+        named = car_files.load(car_file) if car_file else None
+        actions.append(include(
+            context, 'aav_peer', 'world_peer.launch.py', car_kind='virtual',
+            car_name=named['name'] if named else 'sim',
+            colour=named['colour'] if named else '#3cb44b',
+            world=world_path,
+            world_peers=','.join(named['world']['peers']) if named else '',
+            world_range=arg('world_range'), world_domain=arg('world_domain'),
+            # virtual_things:=true: the others go into perception instead of this
+            # Ravensim, so the real car's path runs on a laptop.
+            sim_bodies=str(not flag['virtual_things']).lower(),
+            virtual_things=str(flag['virtual_things']).lower(), use_sim_time='true'))
     if stands_twin:
         # The stands model on this car's wheels, on the simulated clock, from where this
         # car stands; its far points from this world.
@@ -1373,6 +1442,20 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
+        DeclareLaunchArgument('world_peer', default_value='false',
+                              description='true: the peer-to-peer world (aav_peer world_link '
+                                          'and sim_bodies): share bodies on the world domain'),
+        DeclareLaunchArgument('virtual_things', default_value='false',
+                              description='world_peer only: the others as virtual things '
+                                          '(aav_peer virtual_things) into perception, not '
+                                          "this Ravensim: the real car's path on a laptop. "
+                                          'They only add caution'),
+        DeclareLaunchArgument('world_range', default_value='SUBNET',
+                              description="world_peer only: the world domain's discovery, "
+                                          'SUBNET or LOCALHOST (a test on one computer)'),
+        DeclareLaunchArgument('world_domain', default_value='101',
+                              description='world_peer only: the world domain (a test may move '
+                                          'it)'),
         DeclareLaunchArgument('stands_twin', default_value='false',
                               description='true: the virtual check of the stands model '
                                           '(aav_stands): this car on its stands plays the real '
@@ -1432,7 +1515,8 @@ def generate_launch_description():
         DeclareLaunchArgument('lab', default_value='',
                               description="The web page's Places tab, Lab: the scene's "
                                           'folder (maps/scenes/lab); things takes its baked '
-                                          'room out. Empty: off'),
+                                          'room out. Empty: off, or with places:=true '
+                                          'maps/scenes/lab'),
         DeclareLaunchArgument('web', default_value=setups.CHOSEN,
                               description="the Orin's web page (aav_hud aav_web; its Drive "
                                           'tab on, web_drive) '
@@ -1737,6 +1821,12 @@ def generate_launch_description():
         DeclareLaunchArgument('pose_source', default_value='gps',
                               description="gps (today's) or ndt: NDT leads ekf_global's "
                                           'pose, the GPS checks it (a challenger, TODO 210)'),
+        DeclareLaunchArgument('ndt_min_score', default_value='',
+                              description="NDT's poor-fit floor; empty: the world's"),
+        DeclareLaunchArgument('ndt_gate', default_value='wide',
+                              description='wide (the default since 14 Dec: ekf_global '
+                                          'refuses NDT past 20 sigma) or narrow (5 sigma, '
+                                          'as before; the car keeps narrow)'),
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: the map in 64 m chunks from this '
                                           "folder (TODO 175). Empty: the campus's chunks "

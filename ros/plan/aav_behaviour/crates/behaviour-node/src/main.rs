@@ -24,6 +24,11 @@
 //!                                      true: the kerbs; one on the road ahead's line is an
 //!                                      obstacle stop, so the car slows for it before the
 //!                                      stop zone acts (kerb_ahead, TODO 219)
+//!             /world/virtual/things    aav_interfaces/Things (odom), with virtual_things
+//!                                      true: the virtual things (the peer-to-peer world),
+//!                                      a tracker of their own; only their stop and hold
+//!                                      join; silent over virtual_things_timeout s holds
+//!                                      the car (WAIT, virtual silent)
 //!             /world/things            aav_interfaces/Things (odom), with things true: an
 //!                                      obstacle stop only for a thing that moves; with
 //!                                      moving_hold, a moving thing within moving_radius m
@@ -36,7 +41,12 @@
 //!                                      RSS's worst case): the fastest speed at which
 //!                                      nobody could, or a stop short of them if even
 //!                                      the floor is too fast; the 10 m hold is then for
-//!                                      named vehicles only
+//!                                      named vehicles only; with oncoming_hold, while
+//!                                      the planner passes (its status's how: pass) and
+//!                                      the road ahead goes into a two-way road's other
+//!                                      lane, something coming the other way that would
+//!                                      meet the pass holds the car before it pulls out
+//!                                      (WAIT, reason oncoming lane)
 //!             goal_status_topics       action_msgs/GoalStatusArray: a goal running, or aborted
 //!             /tf, /tf_static          the sign's camera in odom
 //! Publishes   /drivers/nav/behaviour/state   diagnostic_msgs/DiagnosticStatus, state_rate_hz:
@@ -87,8 +97,8 @@ use behaviour_core::machine::{
     diagnostic, Behaviour, Decision, Lock, Settings, State, Stop, StopReason, World,
 };
 use behaviour_core::paths::{
-    active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, path_left, Car,
-    Crossing, Lane, MovingFor, Nearby, Point, Seen, Whose, MOVING, REACH,
+    active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, oncoming_near,
+    path_left, Car, Crossing, Lane, MovingFor, Nearby, Oncoming, Point, Seen, Whose, MOVING, REACH,
 };
 use behaviour_core::people::{self, Braking, Person, Reach, SafeSpeed, Seconds, Speed, Who};
 use behaviour_core::py_min;
@@ -96,6 +106,7 @@ use behaviour_core::road::{build, capped, BuildOptions, Strip};
 use behaviour_core::stop_lines::{StopLineSettings, StopLines};
 use behaviour_core::tf::Buffer;
 use behaviour_core::trajectory::{self, Direction, Limits, Start, Trajectory as Profile};
+use behaviour_core::virtual_things::{join, Around, JoinSettings, VirtualTracker};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{RoadAhead, StopPoint, Things, Trajectory};
 use ros_env::action_msgs::msg::{GoalStatus, GoalStatusArray};
@@ -111,6 +122,9 @@ use crate::params::Declarer;
 
 /// s a sign point counts for.
 const SIGN_FRESH: f64 = 5.0;
+/// m: the car this far left of its lane's centre is out in the other lane: the pass has
+/// begun.
+const PULLED_OUT: f64 = 1.0;
 /// A goal running: accepted, executing or cancelling.
 const RUNNING: [i8; 3] = [
     GoalStatus::STATUS_ACCEPTED,
@@ -131,6 +145,8 @@ struct Params {
     things_timeout: f64,
     /// With things: something moving near holds the car.
     moving_hold: bool,
+    /// With things: a pass waits for a gap in the oncoming lane.
+    oncoming_hold: bool,
     nearby: Nearby,
     road_length: f64,
     road_spacing: f64,
@@ -140,6 +156,9 @@ struct Params {
     people: Option<Reach>,
     /// m: the person stop this far short of where their circle meets the path.
     person_gap: f64,
+    /// Virtual things (the peer-to-peer world): s before their silence holds the car, or
+    /// `None` (off).
+    virtual_timeout: Option<f64>,
 }
 
 struct BehaviourNode {
@@ -168,10 +187,14 @@ struct BehaviourNode {
     road_line: Vec<Point>,
     /// m to the nearest moving thing that holds the car (infinity: none).
     near_moving: f64,
+    /// m to the nearest oncoming thing a pass ahead would meet (infinity: none).
+    near_oncoming: f64,
     /// m `left` of the person stop (infinity: nobody could reach the path in time).
     person: f64,
     /// The things that have moved long enough to count.
     moving_for: MovingFor,
+    /// The virtual things' own tracker (never the real one's; `virtual_things`).
+    virtual_tracker: VirtualTracker,
     /// The nearest scan point in the lane, x in base_link (m).
     ahead: f64,
     /// The nearest kerb on the road ahead, m along it, and when (TODO 219).
@@ -292,6 +315,8 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // With things: something moving near holds the car (Ben, 16 Nov: "if we see a car
     // people or stuff moving around us we should likely just stop"). m, s, m/s.
     let moving_hold = d.flag("moving_hold", true)?;
+    // With things: a pass waits for a gap in the oncoming lane (Ben, 14 Dec).
+    let oncoming_hold = d.flag("oncoming_hold", true)?;
     let nearby = Nearby {
         radius: d.number("moving_radius", 10.0)?,
         within: d.number("moving_within", 3.0)?,
@@ -308,6 +333,10 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // 0: the softer of vehicle.yaml's max_brake and ego's max_deceleration.
     let people_braking = d.number("people_braking", 0.0)?;
     let person_gap = d.number("person_gap", 0.5)?;
+    // /world/virtual/things (virtual_things:=true; the peer-to-peer world): a second,
+    // separate tracker; only its stops and holds join, and its silence holds the car.
+    let virtual_on = d.flag("virtual_things", false)?;
+    let virtual_timeout = d.number("virtual_things_timeout", 1.0)?;
     let p = Params {
         base_speed,
         stop_distance,
@@ -319,10 +348,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         things,
         things_timeout,
         moving_hold,
+        oncoming_hold,
         nearby,
         road_length,
         road_spacing,
         kerbs_timeout,
+        virtual_timeout: virtual_on.then_some(virtual_timeout),
         people: None,
         person_gap,
     };
@@ -471,8 +502,10 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         pose_yaw: 0.0,
         road_line: Vec::new(),
         near_moving: f64::INFINITY,
+        near_oncoming: f64::INFINITY,
         person: f64::INFINITY,
         moving_for: MovingFor::new(moving_settle, nearby.moving),
+        virtual_tracker: VirtualTracker::new(moving_settle),
         ahead: f64::INFINITY,
         kerb: f64::INFINITY,
         kerb_time: f64::NEG_INFINITY,
@@ -569,6 +602,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         keep.push(Box::new(worker.create_subscription(
             "/world/things".keep_last(10),
             |s: &mut BehaviourNode, m: Things| s.on_things(&m),
+        )?));
+    }
+    if virtual_on {
+        keep.push(Box::new(worker.create_subscription(
+            "/world/virtual/things".keep_last(10),
+            |s: &mut BehaviourNode, m: Things| s.on_virtual_things(&m),
         )?));
     }
     if kerbs {
@@ -810,7 +849,77 @@ impl BehaviourNode {
         } else {
             f64::INFINITY
         };
+        // A pass not yet begun waits for a gap in the oncoming lane; once the car is out
+        // there, it carries on (stopping in the other lane is worse), with the moving hold.
+        self.near_oncoming = match (&self.lanes, self.pose, self.p.oncoming_hold && self.passing) {
+            (Some(lanes), Some((x, y)), true) => {
+                let out = lanes::left_of_lane(lanes, x, y, self.pose_yaw).unwrap_or(0.0);
+                match lanes::pass_stretch(lanes, &self.road_line) {
+                    Some(stretch) if out < PULLED_OUT => {
+                        oncoming_near(&sure, car, &road, stretch, speed, Oncoming::default())
+                    }
+                    _ => f64::INFINITY,
+                }
+            }
+            _ => f64::INFINITY,
+        };
         self.things_time = self.now();
+    }
+
+    /// The virtual things (`/world/virtual/things`): their own tracker only.
+    fn on_virtual_things(&mut self, msg: &Things) {
+        let Some(car) = self.odom_pose else {
+            return;
+        };
+        let tracked: Vec<(u32, bool, Seen)> = msg
+            .things
+            .iter()
+            .map(|t| {
+                (
+                    t.id,
+                    t.coasting,
+                    Seen {
+                        x: f64::from(t.x),
+                        y: f64::from(t.y),
+                        vx: f64::from(t.vx),
+                        vy: f64::from(t.vy),
+                        length: f64::from(t.length),
+                        width: f64::from(t.width),
+                    },
+                )
+            })
+            .collect();
+        let now = self.now();
+        let road = self.road_here();
+        let at = Around {
+            car,
+            speed: self.speed.unwrap_or(0.0),
+            lane: Lane {
+                front: self.p.front,
+                half_width: self.p.half_width,
+                reach: REACH,
+            },
+            road: &road,
+            nearby: self.p.nearby,
+        };
+        self.virtual_tracker.update(now, &tracked, at);
+    }
+
+    /// The virtual things' answer joined into an empty world at `now` (`join`: only adds),
+    /// or `None` when they are off.
+    fn virtual_joined(&self, now: f64) -> Option<World> {
+        let timeout = self.p.virtual_timeout?;
+        let mut w = World::at(now);
+        join(
+            &mut w,
+            &self.virtual_tracker.answer(),
+            JoinSettings {
+                front: self.p.front,
+                stop_gap: self.p.stop_gap,
+                timeout,
+            },
+        );
+        Some(w)
     }
 
     /// The last road ahead's line in base_link (by the global pose), or none.
@@ -830,6 +939,13 @@ impl BehaviourNode {
         self.p.things
             && now - self.things_time <= self.p.things_timeout
             && self.near_moving.is_finite()
+    }
+
+    /// Whether a pass ahead waits for the oncoming lane (fresh things only).
+    fn oncoming_holds(&self, now: f64) -> bool {
+        self.p.things
+            && now - self.things_time <= self.p.things_timeout
+            && self.near_oncoming.is_finite()
     }
 
     /// x (base_link) of what the car slows for: a moving thing, or the scan's; and a kerb
@@ -953,6 +1069,10 @@ impl BehaviourNode {
                 }
             }
         }
+        // The virtual things' obstacle, one more stop: it only adds.
+        if let Some(w) = self.virtual_joined(now) {
+            found.extend(w.stops);
+        }
         found
     }
 
@@ -987,7 +1107,15 @@ impl BehaviourNode {
             goal_active: self.goal_active || self.point_plan.len() >= 2,
             goal_aborted: self.aborted,
             moving: self.moving_holds(now),
+            oncoming: self.oncoming_holds(now),
+            virtual_silent: false,
         };
+        // The virtual things' hold OR'd in, their silence a hold of its own.
+        let mut world = world;
+        if let Some(w) = self.virtual_joined(now) {
+            world.moving |= w.moving;
+            world.virtual_silent = w.virtual_silent;
+        }
         self.aborted = false;
         let d = self.machine.step(&world);
         let changed = self
