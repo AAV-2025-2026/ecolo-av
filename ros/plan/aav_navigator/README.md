@@ -33,7 +33,7 @@ pixi run measure controllers --stacks own own_calm --tours lot obstacle --runs 3
 |---|---|
 | Actions | Nav2's own names and types: `/navigate_to_pose`, `/navigate_through_poses`, `/follow_waypoints`, `/follow_gps_waypoints` (Nav2's `bt_navigator` and `waypoint_follower` served them until 17 Nov) |
 | Goals | in `map`, `odom` or `base_link` (put on the map by the latest /tf); another frame is refused |
-| Subscribes | `/goal_pose` (a to-pose goal); `/tf` (map -> odom -> base_link; older than 1 s: no car pose) |
+| Subscribes | `/goal_pose` (a to-pose goal); `/tf` (map -> odom -> base_link; older than 1 s: no car pose); `/safety/stop_zone/state` (while it says STOP, a failed attempt backs up first: TODO 26) |
 | Publishes | `/drivers/nav/navigator/status` (DiagnosticStatus, 2 Hz and at each goal's end) |
 | Calls | `planner_action`, `planner_through_action` (ComputePathToPose, ComputePathThroughPoses); `follow_action` (FollowPath); `clear_local`, `clear_global` (ClearEntireCostmap, comma-separated lists); `backup_action` (BackUp; empty: the follower's FollowPath on a straight line 1 m behind the car); `is_path_valid_service` (IsPathValid, `/is_path_valid`, twice a second while a path is kept (14 Dec): on the final approach, and a to-pose path up to `keep_path_age`, 10 s, as the trees' KeepAValidPath) |
 | Parameters | `settings`: one JSON block from `aav_description`'s `vehicle.navigator_params` (the trees' numbers; `replan_from`, below); the names above; `navsat_file` (the datum); the frames |
@@ -73,6 +73,9 @@ answers (`vehicle.navigator_action(name)` gives it).
   collision_monitor, twist_mux and its locks, which never change.
 - Back up only with `reversing:=true`: through behavior_server's BackUp, or where none runs
   (all ours) through the follower, which must reverse (`mppi`), on `path::straight_back`.
+- A car held nose to something (the stop zone says STOP, or the planner says the car
+  doesn't fit where it stands) backs up first, never twice in a row, then plans again
+  (TODO 26, 15 Dec); otherwise the recoveries go in turn, as before.
 - No ROS in `crates/navigator`; no maths in the node. `cargo fmt` and `cargo clippy` clean.
 
 ## Side Effects

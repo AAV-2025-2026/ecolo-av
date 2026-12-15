@@ -99,6 +99,8 @@ struct Active {
     follow_retry_used: bool,
     recoveries: u32,
     next_recovery: usize,
+    /// The outer recovery taken last for this leg (none yet).
+    last_recovery: Option<Recovery>,
 }
 
 impl Active {
@@ -163,6 +165,8 @@ pub struct Navigator {
     settings: Settings,
     active: Option<Active>,
     tokens: Token,
+    /// The stop zone holds the car (something in it ahead): see [`Navigator::stop_zone`].
+    held: bool,
 }
 
 impl Navigator {
@@ -173,6 +177,7 @@ impl Navigator {
             settings,
             active: None,
             tokens: 0,
+            held: false,
         }
     }
 
@@ -242,6 +247,7 @@ impl Navigator {
             follow_retry_used: false,
             recoveries: 0,
             next_recovery: 0,
+            last_recovery: None,
         });
         out
     }
@@ -457,6 +463,27 @@ impl Navigator {
         }
     }
 
+    /// Whether the stop zone holds the car now (its state: STOP, something in the zone
+    /// ahead). A car it holds that then fails its plan or its following can't go on
+    /// forward: where it may reverse, it backs up first (TODO 26), then plans again.
+    pub fn stop_zone(&mut self, holds: bool) {
+        self.held = holds;
+    }
+
+    /// Whether a failed attempt is a car held nose to something, with no way on forward:
+    /// the stop zone holds it, or the planner says it doesn't fit where it stands.
+    fn stuck(&self, failure: &Failure) -> bool {
+        self.settings.backup.is_some()
+            && (self.held
+                || matches!(
+                    failure,
+                    Failure::Plan {
+                        error: PlanError::StartOccupied,
+                        ..
+                    }
+                ))
+    }
+
     /// The follower's answer to [`Command::Follow`]: there, or Nav2's error and why.
     pub fn followed(
         &mut self,
@@ -475,7 +502,16 @@ impl Navigator {
             Ok(()) => self.arrived(),
             Err((error, message)) => {
                 let failure = Failure::Follow { error, message };
-                if !a.follow_retry_used && failure.controller_recovery_helps() && a.path.is_some() {
+                // Held nose to something: following the same path again can't help.
+                let stuck = self.stuck(&failure);
+                let Some(a) = self.active.as_mut() else {
+                    return Vec::new();
+                };
+                if !stuck
+                    && !a.follow_retry_used
+                    && failure.controller_recovery_helps()
+                    && a.path.is_some()
+                {
                     // The path to follow again is kept in `path`.
                     a.follow_retry_used = true;
                     a.plan = None; // a plan answered meanwhile would only race this
@@ -564,6 +600,7 @@ impl Navigator {
             a.index += 1;
             a.recoveries = 0;
             a.next_recovery = 0;
+            a.last_recovery = None;
             a.reset_attempt();
             return Vec::new();
         }
@@ -588,13 +625,24 @@ impl Navigator {
             out.extend(self.leg_failed(failure));
             return out;
         }
+        let stuck = self.stuck(&failure);
+        let Some(a) = self.active.as_mut() else {
+            return out;
+        };
         a.recoveries += 1;
         let mut turns = vec![Recovery::ClearBoth, Recovery::Wait];
         if self.settings.backup.is_some() {
             turns.push(Recovery::BackUp);
         }
-        let pick = turns[a.next_recovery % turns.len()];
-        a.next_recovery += 1;
+        // Held with no way on forward: back up first (never twice in a row), then the
+        // turns as before.
+        let pick = if stuck && a.last_recovery != Some(Recovery::BackUp) {
+            Recovery::BackUp
+        } else {
+            a.next_recovery += 1;
+            turns[(a.next_recovery - 1) % turns.len()]
+        };
+        a.last_recovery = Some(pick);
         let deadline = now + self.settings.recovery_timeout;
         match (pick, self.settings.backup) {
             (Recovery::ClearBoth, _) => {
@@ -638,6 +686,7 @@ impl Navigator {
             a.index += 1;
             a.recoveries = 0;
             a.next_recovery = 0;
+            a.last_recovery = None;
             a.reset_attempt();
             return Vec::new();
         }

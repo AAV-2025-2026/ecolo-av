@@ -87,7 +87,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | # | What | Status |
 |---|---|---|
 | 25 | Ladder rung 1 "On stands" hangs (22 min, the other rungs never ran) | ⬜ tester |
-| 26 | The lot tour's "turn back" leg gets stuck: the stop zone fires 218 times there, with or without the filter | ⬜ |
+| 26 | The lot tour's "turn back" leg gets stuck: the stop zone fires 218 times there, with or without the filter | ✅ 15 Dec: a car the stop zone holds (or that doesn't fit where it stands) now backs up first, then plans again (`aav_navigator`). Not seen stuck in 6 runs on 15 Dec (2 forward only, 4 reversing, behaviour on); turn back 28-33 s after (44 and 31 s before) |
 | 27 | The MPC with the live filter drove 46 m on a 41 m leg; one replan run went stale 5 s (costmap and follower quiet) | ⬜ |
 | 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
 | 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |

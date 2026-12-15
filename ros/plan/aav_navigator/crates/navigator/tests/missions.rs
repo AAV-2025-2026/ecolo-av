@@ -661,3 +661,79 @@ fn a_clear_that_never_answers_counts_as_failed() {
     // recovery_timeout (5 s) on: the follower's own clear failed, it follows again.
     follow_token(&nav.tick(6.0, None));
 }
+
+#[test]
+fn a_car_the_stop_zone_holds_backs_up_first_then_plans_again() {
+    // TODO 26: the lot tour's turn back left the car nose to the lane edge; the stop zone
+    // held it, and clearing or waiting could never move it on.
+    let settings = Settings {
+        backup: Some(BackUp {
+            distance: 4.86,
+            speed: 0.25,
+        }),
+        ..Settings::default()
+    };
+    let mut nav = Navigator::new(settings);
+    nav.start(1, Mission::ToPose(GOAL), 0.0);
+    let (t, _) = plan_token(&nav.tick(0.0, None));
+    let f = follow_token(&nav.planned(t, Ok(straight(&GOAL)), 0.0));
+    nav.stop_zone(true);
+    let no_progress = || Err((FollowError::FailedToMakeProgress, "no progress".into()));
+    // No clear and the same path again: straight to the back up.
+    let out = nav.followed(f, no_progress(), 10.0);
+    assert_eq!(out[0], Command::StopFollowing);
+    let Command::BackUp {
+        token, distance, ..
+    } = out[1]
+    else {
+        panic!("{out:?}")
+    };
+    assert_eq!(distance, 4.86);
+    // Then a new plan from where it stands.
+    let (t, _) = plan_token(&nav.recovered(token, true, 30.0));
+    let f = follow_token(&nav.planned(t, Ok(straight(&GOAL)), 30.1));
+    // Held again at once: never two back ups in a row; the turns as before.
+    let out = nav.followed(f, no_progress(), 40.0);
+    assert!(
+        matches!(out[1], Command::Clear { global: true, .. }),
+        "{out:?}"
+    );
+    // Nothing holds it: the old order, the follow retry first.
+    let mut free = Navigator::new(nav.settings().clone());
+    free.start(2, Mission::ToPose(GOAL), 0.0);
+    let (t, _) = plan_token(&free.tick(0.0, None));
+    let f = follow_token(&free.planned(t, Ok(straight(&GOAL)), 0.0));
+    let out = free.followed(f, no_progress(), 10.0);
+    assert!(
+        matches!(
+            out[0],
+            Command::Clear {
+                local: true,
+                global: false,
+                ..
+            }
+        ),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_start_occupied_after_the_clear_backs_up_where_the_car_may_reverse() {
+    let settings = Settings {
+        backup: Some(BackUp {
+            distance: 4.86,
+            speed: 0.25,
+        }),
+        ..Settings::default()
+    };
+    let mut nav = Navigator::new(settings);
+    nav.start(1, Mission::ToPose(GOAL), 0.0);
+    let (t, _) = plan_token(&nav.tick(0.0, None));
+    let occupied = || Err((PlanError::StartOccupied, "start occupied".into()));
+    let Command::Clear { token, .. } = nav.planned(t, occupied(), 0.0)[0] else {
+        panic!()
+    };
+    let (t, _) = plan_token(&nav.recovered(token, true, 0.1));
+    let out = nav.planned(t, occupied(), 0.2);
+    assert!(matches!(out[1], Command::BackUp { .. }), "{out:?}");
+}

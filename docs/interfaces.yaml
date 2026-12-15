@@ -183,7 +183,7 @@ topics:
   /safety/stop_zone/state:
     type: nav2_msgs/msg/CollisionMonitorState
     pub: [stop_zone]
-    sub: [stop_hold, controller_compare, dev_window, web_views, web_cars]
+    sub: [stop_hold, navigator, controller_compare, dev_window, web_views, web_cars]
     note: What the stop zone does (aav_stop_zone, the car's since 17 Nov - it replaced Nav2's collision_monitor after stopping every time it did, no later - docs/safety-case.md), on each change, in collision_monitor's message - action_type 0 nothing, 1 stop; polygon_name StopZone, or "invalid source" when a sensor it reads is silent. It decides afresh on every command, so it can flicker between the two at the box's edge - stop_hold holds the stop.
   /safety/stop_zone/status:
     type: diagnostic_msgs/msg/DiagnosticStatus

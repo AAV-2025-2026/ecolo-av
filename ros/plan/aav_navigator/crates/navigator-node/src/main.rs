@@ -18,6 +18,9 @@
 //!             /tf                         tf2_msgs/TFMessage: map -> odom -> base_link;
 //!                                         older than TRANSFORM_TIMEOUT: no car pose (no
 //!                                         waypoint passed, no plan kept, no progress)
+//!             /safety/stop_zone/state     nav2_msgs/CollisionMonitorState: while it says
+//!                                         STOP, a failed attempt backs up first (where
+//!                                         the car may reverse; TODO 26)
 //! Publishes   /drivers/nav/navigator/status
 //!                                         diagnostic_msgs/DiagnosticStatus, 2 Hz and at
 //!                                         each goal's end: the goal, the step, recoveries
@@ -67,7 +70,7 @@ use ros_env::nav2_msgs::action::{
     NavigateThroughPoses_Feedback, NavigateThroughPoses_Result, NavigateToPose,
     NavigateToPose_Feedback, NavigateToPose_Result,
 };
-use ros_env::nav2_msgs::msg::MissedWaypoint;
+use ros_env::nav2_msgs::msg::{CollisionMonitorState, MissedWaypoint};
 use ros_env::nav2_msgs::srv::{
     ClearEntireCostmap, ClearEntireCostmap_Response, IsPathValid, IsPathValid_Request,
     IsPathValid_Response,
@@ -87,6 +90,8 @@ const TRANSFORM_TIMEOUT: f64 = 1.0;
 const PREFIX: &str = "/";
 const STATUS_TOPIC: &str = "/drivers/nav/navigator/status";
 const GOAL_TOPIC: &str = "/goal_pose";
+/// What the stop zone does (aav_stop_zone): STOP holds the car.
+const STOP_ZONE_TOPIC: &str = "/safety/stop_zone/state";
 /// s between ticks, and between feedback and status messages.
 const TICK: f64 = 0.1;
 const REPORT_EVERY: u32 = 5;
@@ -204,6 +209,14 @@ fn main() -> Result<()> {
     let _goal_pose = worker.create_subscription(GOAL_TOPIC, |c: &mut Core, msg: PoseStamped| {
         c.on_goal_pose(&msg)
     })?;
+    // TODO 26: a car the stop zone holds, with no way on forward, backs up first.
+    let _stop_zone = worker.create_subscription(
+        STOP_ZONE_TOPIC,
+        |c: &mut Core, msg: CollisionMonitorState| {
+            c.nav
+                .stop_zone(msg.action_type == CollisionMonitorState::STOP)
+        },
+    )?;
     let _tick = worker
         .create_timer_repeating(Duration::from_secs_f64(TICK).node_time(), |c: &mut Core| {
             c.tick()

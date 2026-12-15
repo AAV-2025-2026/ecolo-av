@@ -59,7 +59,7 @@ goal ─▶ plan ─▶ follow ─▶ plan again: at most every second, but keep
 | a failed replan, while driving a good path | keep driving; give up after 4 in a row | stops the car at once |
 | through-poses | drop a pose within 1 m, **or once passed along the path** | within 1 m only |
 | waypoints, GPS waypoints | **one through-poses goal**: no stop at each | stop and face each one |
-| recoveries | clear, wait, back up, in turn, 6 at most | the same |
+| recoveries | clear, wait, back up, in turn, 6 at most; a car the stop zone holds backs up first (15 Dec) | the same |
 | lat/lon to the map | navsat_transform's datum (the same UTM steps) | calls `/fromLL` |
 | a new goal | replaces the running one, on any action | refused on the other navigator |
 | a goal in another frame (14 Nov) | `odom` and `base_link` put on the map by the latest /tf; any other refused | any frame tf2 knows, at the goal's stamp |
