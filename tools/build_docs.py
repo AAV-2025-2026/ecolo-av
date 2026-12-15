@@ -233,6 +233,8 @@ PAGES = [
      "The MPC against MPPI on the car's stack: the MPC becomes the default follower"),
     ('results-0.5.md', 'Results 0.5, 15 Dec',
      'The full virtual run: tests, ladder, courses, lot tour, Places, cost, ready for the car'),
+    ('driving-tests-2026-12-15.md', 'Driving tests, 15 Dec',
+     'How often the virtual car gets round the test courses: pass rates over repeated runs'),
 ]
 BUILT = {name for name, _, _ in PAGES}
 # The pages kept at the root: their name here -> their file, from the root.
