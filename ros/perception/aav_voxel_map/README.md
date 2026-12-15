@@ -22,7 +22,7 @@ The safety locks never read it: they keep the raw cloud's scan and cubes.
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/voxel-map-core` | levels, keys, blocks (a bit a voxel; the sums sorted while mostly air, a dense 512 from a quarter full: `block.rs`), each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
+| `crates/voxel-map-core` | `Feed` (`feed.rs`): one cloud through the map as the node does it, its buffers kept from cloud to cloud; levels, keys, blocks (a bit a voxel; the sums sorted while mostly air, a dense 512 from a quarter full: `block.rs`), each voxel's sums (`Stats`: points, mean, n − 1 covariance as `ndt-core`, hits, misses, height, last seen), a cloud in by ring, rays (misses), the costmap's band, decay, forgetting | no |
 | `crates/voxel-map-node` | the node `voxel_map` (rclrs, its own program): the live map in `odom`, from `/sensors/lidar/points` and `/localization/odom/local`; out `/perception/voxel_map/cubes`, `ground`, `status` | yes |
 
 `navigation.launch.py voxel_map:=true` (and `sim.launch.py`, `sim-check --voxel-map`)
@@ -43,6 +43,15 @@ same 0.25 m cells; 2 to 3.4 ms a cloud (`-- --nocapture` prints each).
 
 ```sh
 cd ros/perception/aav_voxel_map && cargo test --locked -p voxel-map-core   # tools/test.sh
+```
+
+`examples/replay.rs`: a recorded drive through `Feed`, each part's ms and the heap
+(`ros/perception/aav_voxel_map/tools/clouds_from_bag.py` makes its file from a bag with the cloud and the odometry);
+`examples/drive.rs`: a made-up drive. Scores: `docs/trials.md`.
+
+```sh
+pixi run tools/ros.sh python3 ros/perception/aav_voxel_map/tools/clouds_from_bag.py BAG /tmp/drive.bin
+cargo run --release -p voxel-map-core --example replay -- /tmp/drive.bin
 ```
 
 `test/test_voxel_map_node.py` (colcon test): a person and a wall in; both cubes out; the

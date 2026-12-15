@@ -17,6 +17,8 @@
 //! reads the occupied voxels in the obstacle band ([`VoxelMap::band`]).
 
 mod block;
+mod feed;
+mod fresh;
 mod grid;
 mod hash;
 mod live;
@@ -26,10 +28,12 @@ mod rays;
 mod stats;
 
 pub use block::Block;
+pub use feed::Feed;
 pub use grid::{BlockKey, Grid, Level, VoxelKey, BLOCK, LEVELS};
-pub use live::{Added, LiveMap, LiveRules, COSTMAP_LEVEL};
+pub use live::{Added, LiveMap, LiveRules, Times, COSTMAP_LEVEL};
 pub use map::{Rings, VoxelMap};
 pub use project::Band;
+pub use rays::Reach;
 pub use stats::{Stats, HIT_LOG_ODDS, LOG_ODDS_MAX, LOG_ODDS_MIN, MISS_LOG_ODDS};
 
 /// A point or a vector, m: x forward (or east), y left (or north), z up.

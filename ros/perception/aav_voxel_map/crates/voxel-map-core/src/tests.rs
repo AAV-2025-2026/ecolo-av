@@ -328,7 +328,7 @@ fn the_band_keeps_what_stands_between_kerb_and_roof() {
         max_height: 1.9,
         range: 30.0,
     };
-    let kept = map.band(level, to_base, |_, _| 0.0, band);
+    let kept: Vec<Vec3> = map.band(level, to_base, |_, _| 0.0, band).collect();
     assert_eq!(kept.len(), 1);
     assert!(close(kept[0][0], 6.1, 1e-9) && close(kept[0][1], -0.1, 1e-9));
 }
@@ -348,11 +348,11 @@ fn the_live_map_remembers_a_post_and_lets_go_of_one_that_left() {
     for tick in 0..10 {
         live.add(&[post, wall], [0.0; 3], lidar, f64::from(tick) * 0.1);
     }
-    assert_eq!(live.cubes(|p| p, |_, _| 0.0, band).len(), 2);
+    assert_eq!(live.cubes(|p| p, |_, _| 0.0, band).count(), 2);
     for tick in 10..20 {
         live.add(&[wall], [0.0; 3], lidar, f64::from(tick) * 0.1);
     }
-    let left = live.cubes(|p| p, |_, _| 0.0, band);
+    let left: Vec<Vec3> = live.cubes(|p| p, |_, _| 0.0, band).collect();
     assert_eq!(left.len(), 1, "the person left: {left:?}");
     assert!(close(left[0][0], 10.1, 0.13));
 }

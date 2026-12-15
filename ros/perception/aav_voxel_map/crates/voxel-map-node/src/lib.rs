@@ -14,10 +14,10 @@ use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
-use voxel_map_core::{Band, Level, LiveMap, LiveRules, Vec3};
+use voxel_map_core::{Feed, LiveRules, Times, COSTMAP_LEVEL};
 use voxels::{
     cloud::{self, CloudView, Field},
-    cubes, usable, Body, CubeShape, Mount, Point, Pose2,
+    Body, CubeShape, Mount, Point, Pose2,
 };
 
 /// The lidar's cloud: reliable, depth 1, as voxels reads it.
@@ -41,9 +41,8 @@ const POSE_KEPT: f64 = 2.0;
 
 /// The node's state.
 pub struct VoxelMapNode {
-    shape: CubeShape,
-    mount: Mount,
-    live: LiveMap,
+    /// The live map and its buffers, kept from cloud to cloud (voxel-map-core, no ROS).
+    feed: Feed,
     /// The odometry of the last 2 s, oldest first: the car where each cloud was taken.
     poses: VecDeque<(f64, Pose2)>,
     last_stamp: Option<f64>,
@@ -66,25 +65,25 @@ impl VoxelMapNode {
         let (shape, mount) = params.read()?;
         let rules = LiveRules {
             ray_reach: params.ray_reach.get(),
+            fine_rays: params.fine_rays.get(),
             half_life: params.half_life.get(),
             forget: params.forget.get(),
         };
         log_info!(
             node.logger(),
             "voxel_map (Rust): the live map in odom; 0.25 m cubes from {:.2} to {:.2} m above \
-             the fitted road out to {:.0} m; rays to {:.0} m, counts halve every {:.1} s, fine \
-             voxels forgotten after {:.0} s",
+             the fitted road out to {:.0} m; rays to {:.0} m (every voxel's to {:.1} m), counts \
+             halve every {:.1} s, fine voxels forgotten after {:.0} s",
             shape.min_height,
             shape.max_height,
             shape.range_max,
             rules.ray_reach,
+            rules.fine_rays,
             rules.half_life,
             rules.forget
         );
         Ok(Self {
-            shape,
-            mount,
-            live: LiveMap::new(rules),
+            feed: Feed::new(shape, mount, rules),
             poses: VecDeque::new(),
             last_stamp: None,
             dropped: 0,
@@ -174,54 +173,37 @@ impl VoxelMapNode {
                 return;
             }
         };
-        let base: Vec<Point> = points.iter().map(|p| self.mount.to_base(p)).collect();
-        // Today's road fit and ground squares: the band stands on the same road.
-        let found = cubes(&base, &self.shape);
         let pose = self.pose_at(stamp).unwrap_or(Pose2 {
             x: 0.0,
             y: 0.0,
             yaw: 0.0,
         });
-        let in_odom: Vec<Vec3> = usable(&base, &self.shape)
-            .iter()
-            .map(|p| xyz(pose.to_odom(p)))
-            .collect();
-        let lidar = xyz(pose.to_odom(&self.mount.to_base(&Point::new(0.0, 0.0, 0.0))));
-        let added = self.live.add(&in_odom, [pose.x, pose.y, 0.0], lidar, stamp);
-        let band = Band {
-            min_height: self.shape.min_height,
-            max_height: self.shape.max_height,
-            range: self.shape.range_max,
-        };
-        let road = found.road;
-        let cubes: Vec<Point> = self
-            .live
-            .cubes(
-                |p| xyz(pose.to_base(&Point::new(p[0], p[1], p[2]))),
-                |x, y| road.height(x, y),
-                band,
-            )
-            .into_iter()
-            .map(|p| Point::new(p[0], p[1], p[2]))
-            .collect();
+        let added = self.feed.add(&points, pose, stamp);
+        drop(points);
         let header = Header {
             stamp: msg.header.stamp.clone(),
             frame_id: "base_link".into(),
         };
-        self.publish(&self.cubes, xyz32(&header, &cubes), "cubes");
-        self.publish(&self.ground, xyz32(&header, &found.ground), "ground");
+        let cubes = self.feed.cubes().len();
+        self.publish(&self.cubes, xyz32(&header, self.feed.cubes()), "cubes");
+        self.publish(&self.ground, xyz32(&header, self.feed.ground()), "ground");
         let ms = start.elapsed().as_secs_f64() * 1e3;
         let values = [
             ("ms", format!("{ms:.2}")),
-            ("cubes", cubes.len().to_string()),
+            ("cubes", cubes.to_string()),
             ("points", added.points.to_string()),
             ("rays", added.rays.to_string()),
-            ("blocks", self.live.map.block_count().to_string()),
+            ("blocks", self.feed.live.map.block_count().to_string()),
             ("blocks_dropped", added.dropped.to_string()),
-            ("voxels_level_1", self.voxels_at(1).to_string()),
+            (
+                "voxels_level_1",
+                self.feed.live.map.each(COSTMAP_LEVEL).count().to_string(),
+            ),
             ("odometry", (!self.poses.is_empty()).to_string()),
             ("clouds_dropped", self.dropped.to_string()),
-        ];
+        ]
+        .into_iter()
+        .chain(parts(added.times));
         let (level, message) = if !self.poses.is_empty() {
             (DiagnosticStatus::OK, "live map in odom")
         } else {
@@ -236,7 +218,6 @@ impl VoxelMapNode {
             message: message.into(),
             hardware_id: String::new(),
             values: values
-                .into_iter()
                 .map(|(key, value)| KeyValue {
                     key: key.into(),
                     value,
@@ -244,10 +225,6 @@ impl VoxelMapNode {
                 .collect(),
         };
         self.publish(&self.status, status, "status");
-    }
-
-    fn voxels_at(&self, level: u8) -> usize {
-        Level::new(level).map_or(0, |l| self.live.map.voxels(l).len())
     }
 
     fn publish<T: rosidl_runtime_rs::Message>(&self, to: &Publisher<T>, msg: T, what: &str) {
@@ -260,8 +237,17 @@ impl VoxelMapNode {
     }
 }
 
-fn xyz(p: Point) -> Vec3 {
-    [p.x, p.y, p.z]
+/// The cloud's parts' ms, for the status: in, insert, rays, upkeep, band.
+fn parts(t: Times) -> impl Iterator<Item = (&'static str, String)> {
+    [
+        ("ms_in", t.cloud_in),
+        ("ms_insert", t.insert),
+        ("ms_rays", t.rays),
+        ("ms_upkeep", t.upkeep),
+        ("ms_band", t.band),
+    ]
+    .into_iter()
+    .map(|(key, took)| (key, format!("{:.2}", took.as_secs_f64() * 1e3)))
 }
 
 /// The cloud's x, y, z, in the lidar's frame.
@@ -317,6 +303,7 @@ struct Params {
     max_height: ReadOnlyParameter<f64>,
     range_max: ReadOnlyParameter<f64>,
     ray_reach: ReadOnlyParameter<f64>,
+    fine_rays: ReadOnlyParameter<f64>,
     half_life: ReadOnlyParameter<f64>,
     forget: ReadOnlyParameter<f64>,
     lidar_xyz: MandatoryParameter<Arc<[f64]>>,
@@ -346,6 +333,7 @@ impl Params {
             max_height: number("max_height", d.max_height)?,
             range_max: number("range_max", d.range_max)?,
             ray_reach: number("ray_reach", r.ray_reach)?,
+            fine_rays: number("fine_rays", r.fine_rays)?,
             half_life: number("half_life", r.half_life)?,
             forget: number("forget", r.forget)?,
             lidar_xyz: list("lidar_xyz")?,

@@ -15,9 +15,13 @@
 //!                                            road this cloud saw (as /perception/voxels/ground)
 //!             /perception/voxel_map/status   diagnostic_msgs/DiagnosticStatus, every cloud:
 //!                                            ms, cubes, points, rays, blocks, blocks_dropped,
-//!                                            voxels_level_1, odometry, clouds_dropped
+//!                                            voxels_level_1, odometry, clouds_dropped, and
+//!                                            each part's ms: ms_in, ms_insert, ms_rays,
+//!                                            ms_upkeep, ms_band
 //! Parameters  min_height, max_height (m above the road), range_max (m): as voxels';
-//!             ray_reach (m, 15), half_life (s, 2), forget (s, 10): the live map's rules;
+//!             ray_reach (m, 15), fine_rays (m, 7.5: within it a ray to every 0.25 m
+//!             voxel, past it one to each 0.5 m voxel), half_life (s, 2), forget (s, 10):
+//!             the live map's rules;
 //!             lidar_xyz (m), lidar_rpy (rad), body ([x from, x to, half width], m):
 //!             mandatory, from vehicle.yaml through navigation.launch.py.
 //!

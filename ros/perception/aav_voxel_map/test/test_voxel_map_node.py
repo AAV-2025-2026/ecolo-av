@@ -33,7 +33,7 @@ pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon
 LIDAR = (0.0, 0.0, 1.8)
 BODY = (-0.5, 1.9, 0.8)
 KEYS = ['ms', 'cubes', 'points', 'rays', 'blocks', 'blocks_dropped', 'voxels_level_1',
-        'odometry', 'clouds_dropped']
+        'odometry', 'clouds_dropped', 'ms_in', 'ms_insert', 'ms_rays', 'ms_upkeep', 'ms_band']
 
 
 def scene(person):

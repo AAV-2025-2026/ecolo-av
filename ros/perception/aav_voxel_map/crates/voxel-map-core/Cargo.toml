@@ -7,10 +7,9 @@ publish.workspace = true
 license = "TODO"
 
 [dependencies]
+# Today's cubes' road fit, the lidar's mount and its point type (`feed.rs`), no ROS; the
+# golden check (tests/golden.rs) takes today's cubes on the recorded clouds as its yardstick.
+voxels = { path = "../../../aav_voxels/crates/voxels" }
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-# The golden check (tests/golden.rs): today's cubes on the recorded clouds are the yardstick.
-voxels = { path = "../../../aav_voxels/crates/voxels" }

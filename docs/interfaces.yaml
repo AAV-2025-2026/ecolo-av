@@ -668,7 +668,7 @@ topics:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [voxel_map]
     sub: []
-    note: The voxel map after every cloud - name voxel_map, level OK (odometry has come) or WARN (none yet - the car taken as still); values ms (the cloud read to the cubes published), cubes, points (into the map), rays, blocks, blocks_dropped, voxels_level_1, odometry, clouds_dropped. The league and the load check read it.
+    note: The voxel map after every cloud - name voxel_map, level OK (odometry has come) or WARN (none yet - the car taken as still); values ms (the cloud read to the cubes published), cubes, points (into the map), rays, blocks, blocks_dropped, voxels_level_1, odometry, clouds_dropped, and each part's ms (ms_in, ms_insert, ms_rays, ms_upkeep, ms_band). The league and the load check read it.
   /perception/voxels/cubes:
     type: sensor_msgs/msg/PointCloud2
     drop_in: {min_hz: 9, max_hz: 12, frame: base_link, reliable: true}
