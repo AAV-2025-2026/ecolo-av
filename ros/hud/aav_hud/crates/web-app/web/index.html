@@ -389,8 +389,6 @@ details.why code{white-space:pre-wrap}
     <p class="note">The map, a target, drive: as the Drive tab and the map window do. RECORD THE DRIVE keeps every raw sensor (a
     mapping drive), so the campus map grows with each one (<code>pixi run map-area</code> later).</p>
     <div class="row"><button data-pl="campus_record" class="go">RECORD THE DRIVE</button><button data-pl="stop" class="stop">STOP</button></div></div>
-  <div class="card step"><h2><span class="n">2</span>A lot, for a test</h2>
-    <div class="row" id="pl-lots"></div></div>
   </div>
   <div class="card" id="pl-job" hidden><h2>Running <span class="st" id="pl-job-st">-</span></h2>
     <p class="say" id="pl-said"></p>
@@ -1115,15 +1113,16 @@ async function hallSceneNow(p) {
   hallFor = p.baked;
   try { hallScene = await (await fetch("/api/places/scene", {cache: "no-store"})).json(); } catch (e) { hallScene = null; }
 }
+let coursesAsked = 0;
 async function coursesNow() {
-  if (courses) return;
+  // Once, and again every 10 s while the list came back empty (aav_web still starting).
+  if (courses && (Object.keys(courses.lots || {}).length || Date.now() - coursesAsked < 10000)) return;
+  coursesAsked = Date.now();
   courses = {lots: {}, courses: []};
   try { courses = await (await fetch("/api/places/courses", {cache: "no-store"})).json() || courses; } catch (e) { /* none */ }
   if (courses.error) $("pl-course-say").textContent = "The courses: " + courses.error;
   const lots = Object.keys(courses.lots || {});
   $("pl-lotpick").innerHTML = lots.map(l => `<option>${esc(l)}</option>`).join("");
-  $("pl-lots").innerHTML = lots.map(l => `<button data-openlot="${esc(l)}">${esc(l)}</button>`).join("");
-  document.querySelectorAll("[data-openlot]").forEach(b => b.onclick = () => { lotPick = b.dataset.openlot; place = "lot"; pickLot(); placesTab(last); });
   lotPick = lotPick || (courses.courses[0] && courses.courses[0].lot) || lots[0] || "";
   $("pl-lotpick").onchange = () => { lotPick = $("pl-lotpick").value; pickLot(); };
   $("pl-course").onchange = () => { coursePick = $("pl-course").value; drawLot(); };
@@ -1192,7 +1191,8 @@ function placesTab(s) {
   for (const n of ["hall", "lot", "campus"]) $("pl-" + n).hidden = place !== n;
   const p = s.places;
   $("pl-off").textContent = place === "lab" || p ? "" : "These pages are off: start aav_web with --places REPO (car.launch.py places:=true; the virtual car: sim.launch.py places:=true).";
-  $("pl-job").hidden = place === "lab" || !p;
+  // Each page shows only its own tool's box (one tool runs at a time, from any page).
+  $("pl-job").hidden = place === "lab" || !p || !p.job || p.job.page !== place;
   if (place === "lab") return;
   if (!p) { for (const n of ["hall", "lot", "campus"]) $("pl-" + n).hidden = true; return; }
   const own = !!(s.car && s.car.own);
@@ -1222,7 +1222,7 @@ function placesTab(s) {
   } else if (place === "lot") {
     $("pl-virtual").hidden = side !== "virtual"; $("pl-real").hidden = side !== "real";
     coursesNow();
-  } else coursesNow();
+  }
 }
 
 // ---- The Tests tab (aav_web --ladder): the test ladder's results, asked only while it shows ----
