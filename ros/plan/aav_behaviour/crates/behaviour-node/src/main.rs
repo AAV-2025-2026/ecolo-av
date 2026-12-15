@@ -33,7 +33,8 @@
 //!                                      obstacle stop only for a thing that moves; with
 //!                                      moving_hold, a moving thing within moving_radius m
 //!                                      or on the road ahead within moving_within s holds
-//!                                      the car (WAIT, reason moving); with people, a
+//!                                      the car (WAIT, reason moving; a person only on
+//!                                      the road's first person_hold_ahead m); with people, a
 //!                                      person (named person or bicycle, or anything
 //!                                      unnamed that moves) whose reachable circle meets
 //!                                      the car's path before it could stop is a person
@@ -156,6 +157,9 @@ struct Params {
     people: Option<Reach>,
     /// m: the person stop this far short of where their circle meets the path.
     person_gap: f64,
+    /// m along the road from the car: a person's path must enter this much of it to hold
+    /// the car (further on, the person stop slows it).
+    person_hold_ahead: f64,
     /// Virtual things (the peer-to-peer world): s before their silence holds the car, or
     /// `None` (off).
     virtual_timeout: Option<f64>,
@@ -333,6 +337,9 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // 0: the softer of vehicle.yaml's max_brake and ego's max_deceleration.
     let people_braking = d.number("people_braking", 0.0)?;
     let person_gap = d.number("person_gap", 0.5)?;
+    // A walker alongside far up the road is the person stop's, not a hold (15 Dec: rung
+    // 7's walker 21 m out held the car when a skewed road ahead swung across it).
+    let person_hold_ahead = d.number("person_hold_ahead", 10.0)?;
     // /world/virtual/things (virtual_things:=true; the peer-to-peer world): a second,
     // separate tracker; only its stops and holds join, and its silence holds the car.
     let virtual_on = d.flag("virtual_things", false)?;
@@ -356,6 +363,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         virtual_timeout: virtual_on.then_some(virtual_timeout),
         people: None,
         person_gap,
+        person_hold_ahead,
     };
     let goal_topics = d.names("goal_status_topics", &["/navigate_to_pose/_action/status"])?;
     for (name, hz) in [
@@ -815,7 +823,8 @@ impl BehaviourNode {
         };
         self.near_moving = if self.p.moving_hold {
             // With people on, their 10 m hold is the person stop's: only what moves onto
-            // the road ahead holds the car for them (Nearby's radius 0).
+            // the road's first person_hold_ahead m holds the car for them (Nearby's
+            // radius 0); further on, the person stop slows the car for them.
             let (persons, others): (Vec<Seen>, Vec<Seen>) = if self.p.people.is_some() {
                 let mut persons = Vec::new();
                 let mut others = Vec::new();
@@ -842,6 +851,7 @@ impl BehaviourNode {
                     &persons,
                     Nearby {
                         radius: 0.0,
+                        ahead: self.p.person_hold_ahead,
                         ..self.p.nearby
                     },
                 ),

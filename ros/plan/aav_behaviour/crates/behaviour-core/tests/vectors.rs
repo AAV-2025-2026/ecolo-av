@@ -350,6 +350,7 @@ fn moving_things_near_are_the_pythons() {
             within: n[1],
             step: n[2],
             moving: n[3],
+            ahead: f64::INFINITY,
         };
         let got = moving_near(
             &seen_things(&m["things"]),

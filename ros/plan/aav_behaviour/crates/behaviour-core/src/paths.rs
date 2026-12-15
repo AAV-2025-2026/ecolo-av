@@ -395,6 +395,10 @@ pub struct Nearby {
     pub step: f64,
     /// m/s over the ground: slower is still (passed, not waited for).
     pub moving: f64,
+    /// m along the road from the car: only this stretch of it is the corridor a thing's
+    /// path must enter to hold the car (infinity: all of it). People's is short: further
+    /// on, the stop for people (`people::safe_speed`) slows the car for them instead.
+    pub ahead: f64,
 }
 
 impl Default for Nearby {
@@ -404,6 +408,7 @@ impl Default for Nearby {
             within: 3.0,
             step: 0.25,
             moving: MOVING,
+            ahead: f64::INFINITY,
         }
     }
 }
@@ -415,8 +420,9 @@ impl Default for Nearby {
 /// base_link (the car is the line base_link .. front). `road`: the road ahead's line in
 /// base_link (empty: none). A thing at least `nearby.moving` m/s holds the car if it is
 /// within `nearby.radius` (its centre, less half its narrow side), or if at its speed it
-/// is within `half_width` + half its narrow side of the road's line at some time 0, step,
-/// ... up to `nearby.within` s. A still thing never holds it: the planner passes it.
+/// is within `half_width` + half its narrow side of the road's line, no more than
+/// `nearby.ahead` m along it from the car, at some time 0, step, ... up to
+/// `nearby.within` s. A still thing never holds it: the planner passes it.
 #[must_use]
 pub fn moving_near(
     things: &[Seen],
@@ -439,6 +445,8 @@ pub fn moving_near(
     } else {
         0
     };
+    // m of the road left from the car's foot on it: what is left past `ahead` is beyond.
+    let car_left = path_left(road, 0.0, 0.0).0;
     let mut nearest = f64::INFINITY;
     for t in things.iter().filter(|t| hypot(t.vx, t.vy) >= nearby.moving) {
         let (dx, dy) = (t.x - cx, t.y - cy);
@@ -450,7 +458,8 @@ pub fn moving_near(
         #[expect(clippy::cast_precision_loss, reason = "a step count, far below 2^52")]
         let on_road = |k: usize| {
             let k = k as f64;
-            path_left(road, px + vx * k * nearby.step, py + vy * k * nearby.step).1 <= lane
+            let (left, off) = path_left(road, px + vx * k * nearby.step, py + vy * k * nearby.step);
+            off <= lane && car_left - left <= nearby.ahead
         };
         if gap <= nearby.radius || (!road.is_empty() && (0..=steps).any(on_road)) {
             nearest = py_min(nearest, py_max(0.0, gap));
@@ -756,6 +765,59 @@ mod tests {
         assert_eq!(near(thing(25.0, -16.0, 0.0, 3.0, 4.5, 1.8)), f64::INFINITY);
         let no_road = moving_near(&[cross], car, 2.0, &[], 0.6, Nearby::default());
         assert_eq!(no_road, f64::INFINITY);
+    }
+
+    #[test]
+    fn a_walker_alongside_far_up_a_skewed_road_does_not_hold_but_one_entering_near_does() {
+        // Rung 7's 'parallel' false stop (15 Dec): the global pose 0.24 rad off at the
+        // start swung the road ahead (map) right, across a walker 21 m out on the sidewalk
+        // (odom). People's corridor is the road's first 10 m; the person stop has the rest.
+        let car = (0.0, 0.0, 0.0);
+        let road: Vec<Point> = (0..=60)
+            .map(|i| {
+                let s = 0.5 * f64::from(i);
+                (s * 0.237_f64.cos(), -s * 0.237_f64.sin())
+            })
+            .collect();
+        let person = Nearby {
+            radius: 0.0,
+            ahead: 10.0,
+            ..Nearby::default()
+        };
+        let walker = Seen {
+            x: 20.97,
+            y: -3.95,
+            vx: -1.24,
+            vy: -0.05,
+            length: 0.61,
+            width: 0.68,
+        };
+        let near = |t: Seen, n: Nearby| moving_near(&[t], car, 1.72, &road, 0.6, n);
+        assert!(near(
+            walker,
+            Nearby {
+                radius: 0.0,
+                ..Nearby::default()
+            }
+        )
+        .is_finite());
+        assert_eq!(near(walker, person), f64::INFINITY);
+        // The same walker stepping onto the road 6 m ahead still holds the car.
+        let crossing = Seen {
+            x: 6.0,
+            y: -3.0,
+            vx: 0.0,
+            vy: 1.2,
+            ..walker
+        };
+        assert!(near(crossing, person).is_finite());
+        // ... and one already in the road 4 m ahead, walking along it.
+        let along = Seen {
+            x: 4.0,
+            y: -1.0,
+            ..walker
+        };
+        assert!(near(along, person).is_finite());
     }
 
     #[test]
