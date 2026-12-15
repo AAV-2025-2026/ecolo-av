@@ -103,3 +103,7 @@ against the filter's output and covariance, as robot_localization's gate does.
 ### Scores
 
 On their way (6 Dec): each against the default, on the same seeds, measured and plain.
+
+## The diffusion planner (gone 13 Dec)
+
+Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.
