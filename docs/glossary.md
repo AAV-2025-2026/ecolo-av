@@ -38,6 +38,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | car | one stack in one ROS domain: the real car (domain 42) or a virtual car (61-80). It says who it is on `/system/car` | `car_file:=`, `aav_parts` |
 | car file | `config/cars/<name>.yaml`: a car's name, colour, kind (real or virtual), slots and parts. Not `stack:=` or `setup:=`, which it feeds | `car_file:=` in `car.launch.py` and `sim.launch.py` |
 | CARLA | a photo-real driving simulator, on Unreal Engine; beside Ravensim, for photo-real cameras (Q31, [CARLA](carla.md)) | `ros/sim/aav_carla` |
+| command limiter | the third smoother: `aav_smoother` caps the speed, the acceleration and the steering's rate after the follower | [RavenControl](arch-control.md) |
 | checksum, CRC | a few bits worked out from a message, so a garbled one is caught | every CAN frame (CRC-8) |
 | CI | Continuous Integration: GitHub runs the tests on every pull request and push to `main` | `.github/workflows/test.yml` |
 | colcon | the tool that builds a ROS workspace | `pixi run build` |
@@ -73,8 +74,8 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | Foxglove | a web app to watch ROS topics, like RViz (ours until 28 Nov) | `foxglove_bridge` |
 | frame (CAN) | one CAN message: an ID and up to 8 bytes | 0x100 `DRIVE_CMD` |
 | frame (TF) | a coordinate system, like `map` or `base_link` | TF |
+| follow-smoothing | the second smoother: the MPC averages the path over ±2 m before it follows it (MPC reference smoothing) | [RavenControl](arch-control.md) |
 | Gazebo | a 3D physics simulator. Ours until 8 Nov, removed 16 Nov: [Gazebo, as it was](history/gazebo-as-it-was.md) | - |
-| Ravensim | Ravensim, in Rust: the world, the car, its sensors and cameras | `pixi run virtualcar` |
 | RavenTiles | a big map cut into 64 m chunks, so only those round the car are loaded | `pixi run campus` |
 | camera lockstep | with no GPU, Ravensim's clock waits for each camera's picture | `tools/software_gl.sh pixi run virtualcar` |
 | GNSS | Global Navigation Satellite System: GPS and its cousins | the roof antenna |
@@ -129,9 +130,13 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | odometry | how far and how fast the car moved, from its own sensors | `/vehicle/odom` |
 | open loop | sending a command with no measurement back | today's throttle |
 | Ravensim | our own simulator, in Rust, in Gazebo's place: the same worlds and topics; the default since 8 Nov, the only one since 16 Nov. With no GPU, `tools/software_gl.sh` draws its cameras (lockstep) | `ros/sim/aav_simulator`, [its page](own-simulator.md) |
+| Raven parts | the nine parts you can swap out whole: Perception, Pose, World, Plan, Control, Safety, Spine on the car; Virtual and View around it | [How it fits](how-it-fits.md#the-parts-by-name) |
+| RavenState | one vehicle's belief: its pose, speed, the things it sees, the map near it, its decision, its health. A word, not a part: no package, no topic | [The real car = the virtual car](arch-real-and-virtual.md) |
+| RavenVirtual | a virtual vehicle's body kit: actuators, physics, sensors, under its own ego (was RavenSim; the program is Ravensim) | [RavenVirtual](arch-virtual.md) |
 | OSM | OpenStreetMap: a free map of the world | the map window, street routes, CARLA's campus |
 | OSRM | a road router that uses OSM | the 2025-26 HUD's route (archived 25 Oct); `street_router` can ask one too |
 | part | the nodes that fill one slot: a sensor driver, a fake sensor, an algorithm. Not `PARTS` in `car.launch.py` (the nodes on one computer) | the [digital twin](designs/2026-12-03_digital-twin.md) |
+| path rounding | the first smoother: the planner rounds the path's corners (plan smoothing, `plan_smoothing:=`) | [RavenPlan](arch-plan.md) |
 | Pico 2 | a Raspberry Pi microcontroller board (RP2350) | the wheel encoder; a spine program |
 | Pixi | installs ROS 2 and every tool without admin rights | `pixi run ...` |
 | profile | a set of nodes to start: turtle, sim, bench, car, replay, carla | `ros/bringup/aav_bringup/launch/` |
@@ -186,7 +191,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | W5500 | an Ethernet chip for small boards | the wheel encoder today |
 | watchdog | a timer that acts if a program stops checking in | the spine, the ESP32 |
 | wheel node | a small CAN board that reads one wheel's speed | 0x200 left, 0x201 right (KEFC) |
-| world sim | `aav_world` (planned): the laptop program that shows every car on the campus model. Not Ravensim, which is one virtual car's physics | the [digital twin](designs/2026-12-03_digital-twin.md) |
+| world sim | `aav_world` (`pixi run world`): the laptop program that shows every car on the campus model. Not Ravensim, which is one virtual car's physics | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | YOLO | a fast neural network that finds objects in a picture | `aav_detector_py` with `detector:=yolo` |
 
 ## Try it

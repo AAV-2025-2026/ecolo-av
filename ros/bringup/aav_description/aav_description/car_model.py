@@ -1,7 +1,7 @@
 """
 The car model: how the car answers a command.
 
-Shared by ego (its lead and its trace), the simulators (Gazebo's adapter) and the drivers'
+Shared by ego (its lead and its trace), the simulators (Ravensim's adapter) and the drivers'
 tests. No ROS here.
 
 Moved here from aav_sim_models's actuator_model.py on 7 Nov (release 0.3), so ego and the
@@ -15,11 +15,11 @@ Two ways in:
     horizon) -> [CarState]: the pure model, with dead times and the kinematic bicycle on
     top (x, y, yaw). ego's trace is predict's list.
   - Actuators(cfg, loop): the same step held in an object, as sim_adapter steps it at
-    50 Hz (Gazebo's time) and sends Gazebo the speed and steering it gives
+    50 Hz (the simulator's time) and sends it the speed and steering it gives
     (docs/history/full-simulation.md, option A):
 
-    ego's speed ──> SpeedLoop ──> throttle %, brake % ──> Actuators ──> speed  ──> Gazebo
-    ego's angle ─────────────────────────────────────> Actuators ──> angle  ──> Gazebo
+    ego's speed ──> SpeedLoop ──> throttle %, brake % ──> Actuators ──> speed  ──> Ravensim
+    ego's angle ─────────────────────────────────────> Actuators ──> angle  ──> Ravensim
 
   - SpeedLoop: a stand-in for the spine's speed loop (spine-core speed_loop.rs), with its
     gains, until the spine itself runs in the loop (step 4). Its profiles ('default',
@@ -35,7 +35,7 @@ With the spine in the loop (sim.launch.py spine:=true, step 4), the spine's own 
 loop runs in spine_sim (spine-core, Rust), and its throttle, brake, gear and steering
 target go straight to Actuators.drive, skipping SpeedLoop:
 
-    spine_sim ──> throttle %, brake %, reverse, steering target ──> Actuators.drive ──> Gazebo
+    spine_sim ──> throttle %, brake %, reverse, steering target ──> Actuators.drive ──> Ravensim
 
 The maths of one step of dt (docs/vehicle-model.md, "One car model"):
 

@@ -137,7 +137,7 @@ always on since 3 Dec (the league's `mpc_calm`: University's sway 0.123 to 0.050
 
 | Part | What | Setting (`config/mpc.yaml`) |
 |---|---|---|
-| The smoothed line (`smooth.rs`, `Reference`) | each point of the path the mean of its neighbours within ±2 m (a point every 0.1 m, triangle weights; the window shrinks near the ends, so they stay put). A straight line stays straight; a bend of radius R moves in about window² / (12 R) | `mpc.reference: smooth`, `mpc.smooth_window: 2.0` m (`raw`: the path as it comes) |
+| The smoothed line: **follow-smoothing** (`smooth.rs`, `Reference`) | each point of the path the mean of its neighbours within ±2 m (a point every 0.1 m, triangle weights; the window shrinks near the ends, so they stay put). A straight line stays straight; a bend of radius R moves in about window² / (12 R) | `mpc.reference: smooth`, `mpc.smooth_window: 2.0` m (`raw`: the path as it comes) |
 | The sideways jerk (`tracker.rs`, `lateral_jerk`) | a cost on (v² / L · the wheels' change a tick / dt)² along the plan | `mpc.lateral_jerk: 0.1` since 13 Dec (0.03 before, and the crate's default; 0 = off) |
 
 On the pretend car (`closed_loop.rs`, `a_smoothed_line_and_the_jerk_cost_ride_calmer`;

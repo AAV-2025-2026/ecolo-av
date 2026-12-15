@@ -21,6 +21,7 @@ in its `PROVENANCE.md`.
 | Message, action | a CamelCase noun | `VehicleStatus`, `ScriptedDrive` |
 | Rust crate | kebab-case | `spine-core` |
 | Docs page | short kebab-case | `how-it-fits.md` |
+| A Raven part's page | `arch-` and the part | `arch-perception.md`, `arch-virtual.md` |
 
 ## Renames
 

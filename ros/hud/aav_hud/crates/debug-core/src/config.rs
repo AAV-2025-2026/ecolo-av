@@ -31,7 +31,7 @@ pub enum Topic {
     LocalOdom,
     /// The global EKF (map).
     GlobalOdom,
-    /// Gazebo's truth, sim only.
+    /// The simulator's truth, sim only.
     Truth,
     /// AMCL's pose.
     Amcl,

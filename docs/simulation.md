@@ -544,7 +544,7 @@ above.
 #### Frozen wheels and MPPI
 
 Found 24 Oct, when `odom freeze` failed in most `--faults` runs. Since 22 Oct MPPI is
-the default follower (then Nav2's; now ours, `mppi`), and MPPI plans from the speed the wheels say. So frozen wheels hold the
+the default follower (then Nav2's; later ours, `mppi`; the one MPC since 13 Dec), and MPPI plans from the speed the wheels say. So frozen wheels hold the
 car **near the frozen speed**: it drives on only 0.1-0.2 m/s faster.
 
 ```text

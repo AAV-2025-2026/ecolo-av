@@ -132,7 +132,7 @@ def from_car_model(cfg: ActuatorConfig = ActuatorConfig(), ego_max_deceleration:
     Return the curve for this car: the car model's brake and speed loop, ego's limits.
 
     loop: the speed loop between the set speed and the pedals (the spine's 'default'
-    profile, as in Gazebo's adapter and on the car); None for a car that brakes exactly as
+    profile, as in Ravensim's adapter and on the car); None for a car that brakes exactly as
     asked (the design's first numbers, ρ 0.35).
     """
     a = planned_braking(ego_max_deceleration, cfg.max_brake)

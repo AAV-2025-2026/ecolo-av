@@ -2,7 +2,7 @@
 //!
 //! The speed follows the command within an acceleration limit, and the wheels point
 //! where they're told at once. Kept for comparison: the same MPPI with this model is
-//! "MPPI without lag" (`model:=ideal`), so a test or a Gazebo run can show what the lag
+//! "MPPI without lag" (`model:=ideal`), so a test or a Ravensim run can show what the lag
 //! model buys.
 
 use crate::ego::slew_speed;

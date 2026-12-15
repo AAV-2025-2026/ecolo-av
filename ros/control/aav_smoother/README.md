@@ -2,7 +2,7 @@
 
 ## Overview
 
-Our own velocity smoother, for a car, in Rust: in Nav2's `velocity_smoother`'s place
+The **command limiter**: our own velocity smoother, for a car, in Rust: in Nav2's `velocity_smoother`'s place
 (`smoother:=own`, the only one since Nav2 went on 17 Nov). The page: [docs/own-smoother.md](../../../docs/own-smoother.md).
 
 ```

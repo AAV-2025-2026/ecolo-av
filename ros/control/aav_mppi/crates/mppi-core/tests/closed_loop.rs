@@ -4,7 +4,7 @@
 //! and a path drawn off a lane's centre, kept inside the lane by `LaneCritic`.
 //!
 //! The pretend car is ego plus the lag model, stepped every 0.01 s (the truth). MPPI ticks
-//! at 20 Hz, sees the car's pose, speed and measured actuators (as Gazebo gives them), and
+//! at 20 Hz, sees the car's pose, speed and measured actuators (as Ravensim gives them), and
 //! plans with either the same lag model (lag-aware) or the lag-free one Nav2 assumes.
 //! Each run prints its numbers: `cargo test -p mppi-core --test closed_loop -- --nocapture`.
 
