@@ -66,7 +66,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | 🟡 built (`bench-core` `shared`, `wifi-control`, the virtual ESP32, the Lab's direct route); proven on the virtual ESP32; flashing and the bench are the hardware lead's |
 | 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | ⬜ |
 | 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
-| 15 | Ravensim as our own Gazebo: the design, and its first step (IMU gravity and noise) | ⬜ |
+| 15 | **RavenVirtual** (was "RavenSim"; Ben, 14 Dec): a virtual vehicle's body kit under its own `ego`: physics (the car model now, Rapier later, drones), sensors as components, URDF vehicle files. The design follows the P2P design; first step the IMU's gravity and noise. Names: RavenState = one vehicle's belief (a word, not a part); ego stays in RavenControl. Rename RavenSim to RavenVirtual in the docs | ⬜ |
 
 ### Screens and docs
 
