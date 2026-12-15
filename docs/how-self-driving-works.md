@@ -313,7 +313,7 @@ small cubes (**voxels**, ours 0.25 m); join full cubes that touch: each group is
 |---|---|
 | finds anything solid, trained on nothing; exact distances | doesn't know **what** a thing is; two things touching become one; kerbs hide near the ground |
 
-**In our car:** `aav_voxels_py` (cubes), the kerb step finder (**default**), radar DBSCAN
+**In our car:** `aav_voxels` (cubes), the kerb step finder (**default**), radar DBSCAN
 (**in use**). Ground finding was learned from Patchwork++ (S. Lee et al., IROS 2022).
 Numbers: [survey](stack-survey.md#4-perception-what-is-around-me).
 

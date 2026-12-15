@@ -13,7 +13,6 @@
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>aav_lidar</exec_depend>
   <exec_depend>aav_lidar</exec_depend>
-  <exec_depend>aav_voxels_py</exec_depend>
   <exec_depend>aav_things</exec_depend>
   <exec_depend>aav_voxels</exec_depend>
   <exec_depend>aav_ghost</exec_depend>

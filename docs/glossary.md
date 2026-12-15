@@ -187,7 +187,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | USB | the plug on any computer | the IMU, the GPS board |
 | `vehicle.yaml` | the only file with the car's measurements | `ros/bringup/aav_description/config` |
 | virtual car | a car on a laptop, fed by its own Ravensim, on ROS domain 61-80. ego is no longer called "the virtual car" | `pixi run virtualcar`, the [digital twin](designs/2026-12-03_digital-twin.md) |
-| voxel | a small cube of space. The lidar's cloud as 0.25 m cubes for the costmap is a trial (`voxels:=true`) beside the flat scan | `ros/perception/aav_voxels_py`, [the design](designs/2026-10-30_voxels.md) |
+| voxel | a small cube of space. The lidar's cloud as 0.25 m cubes for the costmap is a trial (`voxels:=true`) beside the flat scan | `ros/perception/aav_voxels`, [the design](designs/2026-10-30_voxels.md) |
 | W5500 | an Ethernet chip for small boards | the wheel encoder today |
 | watchdog | a timer that acts if a program stops checking in | the spine, the ESP32 |
 | wheel node | a small CAN board that reads one wheel's speed | 0x200 left, 0x201 right (KEFC) |

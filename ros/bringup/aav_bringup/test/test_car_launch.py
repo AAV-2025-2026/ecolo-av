@@ -338,8 +338,9 @@ def test_the_rust_nodes_are_the_cars_and_only_the_esp32s_python_is_a_switch_away
             started(CAR, machine='all', **{gone: 'python'})
     for impl in legacy:
         assert included(started(CAR, machine='motor_pi'))['legacy.launch.py'][impl] == 'rust'
-        assert included(started(CAR, machine='motor_pi', **{impl: 'python'}))[
-            'legacy.launch.py'][impl] == 'python'
+        # The Python fall-backs went on 15 Dec (git tag save/python-fallbacks-2026-12-15).
+        with pytest.raises(ValueError, match=impl):
+            started(CAR, machine='motor_pi', **{impl: 'python'})
     with pytest.raises(ValueError, match='legacy_impl'):
         started(CAR, machine='motor_pi', legacy_impl='c')
     with pytest.raises(ValueError, match='watchdog_impl'):
@@ -529,14 +530,13 @@ def test_each_machine_files_detector_settings_are_known(machine, monkeypatch):
 
 
 def test_the_spine_bridge_is_the_rust_one_unless_asked():
-    # aav_spine (Rust) took over from aav_spine_py's Python node, which stays for now.
+    # aav_spine (Rust) took over from aav_spine_py's Python node; bridge:=python went 15 Dec.
     spine = load('aav_spine_py', 'spine.launch.py')
     assert nodes(spine.bridge(context_for(spine))) == {('aav_spine', 'spine_bridge')}
-    assert nodes(spine.bridge(context_for(spine, bridge='python'))) == {
-        ('aav_spine_py', 'spine_bridge')}
+    with pytest.raises(ValueError, match='bridge:=python'):
+        spine.bridge(context_for(spine, bridge='python'))
     bench = load('aav_bringup', 'bench.launch.py')
     assert ('aav_spine', 'spine_bridge') in nodes(started(bench))
-    assert ('aav_spine_py', 'spine_bridge') in nodes(started(bench, bridge='python'))
 
 
 @pytest.fixture
@@ -549,8 +549,8 @@ def socketcan(monkeypatch):
 def test_the_car_passes_its_bridge_choice_to_the_spine(monkeypatch, socketcan):
     monkeypatch.setattr(CAR, 'load_machine', lambda machine: {'parts': {'spine': True}})
     assert included(started(CAR, machine='orin'))['spine.launch.py']['bridge'] == 'rust'
-    sent = included(started(CAR, machine='orin', bridge='python'))['spine.launch.py']
-    assert sent['bridge'] == 'python'
+    with pytest.raises(ValueError, match='bridge:=python'):
+        started(CAR, machine='orin', bridge='python')
     with pytest.raises(ValueError, match='bridge:=cpp'):
         started(CAR, machine='orin', bridge='cpp')
 
@@ -1364,9 +1364,8 @@ def test_with_its_lane_map_the_lane_parts_run(tmp_path, monkeypatch):
     assert nav['lane_graph'] == 'lanes_yaml' and nav['lane_costs'] == ''
     assert (loc['lane_pose'], loc['lane_map'], loc['lane_pose_impl']) == (
         'true', str(lanes), 'rust')
-    python = included(started(CAR, machine='all', lane_map=str(lanes),
-                              lane_pose_impl='python'))
-    assert python['localization.launch.py']['lane_pose_impl'] == 'python'
+    with pytest.raises(ValueError, match='lane_pose_impl'):     # the Python went 15 Dec
+        started(CAR, machine='all', lane_map=str(lanes), lane_pose_impl='python')
     # The default place: where pixi run campus --to-orin copies it.
     monkeypatch.setattr(vehicle, 'CAR_LANE_MAP', str(lanes))
     assert included(started(CAR, machine='all'))['localization.launch.py'][

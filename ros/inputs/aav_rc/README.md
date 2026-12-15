@@ -39,8 +39,9 @@ The node, its parameters and rules: `aav_rc_py`'s README. `rc.launch.py` and
 ## Invariants
 
 - **The same commands as the Python, exactly**: `tests/vectors.rs` reads `vectors.json`,
-  which `gen_vectors.py` writes from `rc_drive.py` (every switch, NaN sticks, silences).
-  Change one, change both, then `pixi run python ros/inputs/aav_rc/gen_vectors.py`.
+  which `gen_vectors.py` wrote from `rc_drive.py` (every switch, NaN sticks, silences).
+  The Python and its generator went on 15 Dec (git tag `save/python-fallbacks-2026-12-15`):
+  the vectors are now the spec, changed only on purpose.
 - One zero as the switch leaves RC via ROS; zeros while `/vehicle/rc` is quiet on it.
   Their car commands are speed 0 too, with the last angle.
 - The car command and its twist share one stamp and one speed (`Command`). Not in the

@@ -51,8 +51,7 @@ disagreement (empty: pose_check.yaml's, the lot's).
           /localization/pose_check/fix (the geofence), /localization/pose_check/status,
           /localization/ndt/initial_pose (a seed for a lost NDT)
 
-lane_pose:=true (TODO 155): lane_pose (aav_lane_pose; lane_pose_impl:=python for
-aav_lane_pose_py) turns the lane finder's
+lane_pose:=true (TODO 155): lane_pose (aav_lane_pose) turns the lane finder's
 lines and lane_map:= (a lanes.yaml) into the car's place across its lane, and ekf_global
 takes its x and y (config/ekf_global_lane.yaml on top; pose1 after NDT's with ndt_ekf).
 The lane finder itself is the caller's: sim.launch.py lane_pose:=true starts it.
@@ -205,8 +204,8 @@ def generate_launch_description():
         DeclareLaunchArgument('lane_map', default_value='',
                               description='the lanes.yaml lane_pose reads (lane_pose:=true)'),
         DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
-                              description='lane_pose in rust (aav_lane_pose) or python '
-                                          '(aav_lane_pose_py)'),
+                              description='lane_pose in rust (aav_lane_pose; the Python went '
+                                          '15 Dec)'),
         DeclareLaunchArgument('global_ekf', default_value='true',
                               description='false: no ekf_global; something else gives '
                                           'map -> odom (the sim, truth_pose:=true)'),

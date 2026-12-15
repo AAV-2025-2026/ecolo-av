@@ -56,8 +56,7 @@ docs/history/league-results-2026-11-16.md).
                                             stop test. docs/designs/2026-10-30_voxels.md)
     pixi run sim-check --spine             (adds the spine in the loop, spine:=true: its
                                             stops, e-stops and arming, in a second run: 3
-                                            more minutes; --python-bridge runs aav_spine_py's
-                                            Python spine_bridge there, not the Rust one)
+                                            more minutes)
     pixi run sim-check --drive-to-point    (drives to points and stops there, at 1 and 3 m/s,
                                             in the empty world: two more runs, 8 more minutes;
                                             --drive-to-point-only skips the road world's run;
@@ -1060,11 +1059,9 @@ def check_voxels(probe):
     Check the voxels trial (--voxels): its status every cloud, and its cost against the scan.
 
     Over the run so far: the clouds cut, ms a cloud (wall clock, read to publish), cubes a
-    cloud, the road fitted. Then one raw cloud, cut both ways here, 20 times each: the flat
-    scan (aav_lidar scan.flatten) and the cubes (aav_voxels_py cubes.cubes), on the same points.
+    cloud, the road fitted. (The Python cubes it also timed here went on 15 Dec with
+    aav_voxels_py: the Rust node's own ms is the number.)
     """
-    from aav_lidar.scan import body_box, flatten, ScanShape, to_base
-    from aav_voxels_py.cubes import cubes, CubeShape
     probe.spin_for(3.0)
     seen = list(probe.voxels)
     if not seen:
@@ -1078,35 +1075,6 @@ def check_voxels(probe):
            f'95th, {ms.max():.1f} ms worst; {count.mean():.0f} cubes a cloud (most '
            f'{count.max()}); road fitted in {fitted} of {len(seen)}; '
            f'{seen[-1]["clouds_dropped"]} clouds dropped')
-    clouds = []
-    sub = probe.create_subscription(PointCloud2, '/sensors/lidar/points', clouds.append, 2)
-    probe.spin_for(3.0)
-    probe.destroy_subscription(sub)
-    if not clouds:
-        return
-    car = vehicle.load()
-    mount = car['sensors']['lidar_link']
-    body = body_box(vehicle.footprint_points(car['vehicle']))
-    low, high = vehicle.obstacle_heights(car['vehicle'])
-
-    def timed(work):
-        start = time.perf_counter()
-        for _ in range(20):
-            work()
-        return (time.perf_counter() - start) / 20 * 1000.0
-
-    xyz = point_cloud2.read_points_numpy(clouds[-1], field_names=('x', 'y', 'z'),
-                                         skip_nans=False)
-    points = to_base(numpy.asarray(xyz, dtype=float).reshape(-1, 3), mount['xyz'], mount['rpy'])
-    scan_ms = timed(lambda: flatten(points, ScanShape(min_height=low, max_height=high,
-                                                      body=body)))
-    shape = CubeShape(min_height=low, max_height=high, body=body)
-    cube_ms = timed(lambda: cubes(points, shape))
-    read_ms = timed(lambda: point_cloud2.read_points_numpy(
-        clouds[-1], field_names=('x', 'y', 'z'), skip_nans=False))
-    result('voxels vs scan', None,
-           f'one cloud ({len(points)} rays), here: reading it {read_ms:.2f} ms, then the flat '
-           f'scan {scan_ms:.2f} ms, the cubes {cube_ms:.2f} ms')
 
 
 def costmap_peak(grid, x, y, radius):
@@ -4090,8 +4058,7 @@ def main():
         # Its own run: the spine in the loop (spine:=true). No lidar: a lighter run.
         stem, ext = os.path.splitext(log)
         logs.append(f'{stem}-spine{ext}')
-        # --python-bridge: aav_spine_py's Python spine_bridge instead of the Rust one.
-        bridge = ['bridge:=python'] if '--python-bridge' in args else []
+        bridge = []    # --python-bridge went with bridge:=python, 15 Dec
         session(['spine:=true', 'lidar:=false'] + bridge,
                 [lambda probe: check_drive(probe, spine=True), armed_first(check_nav_goal),
                  check_wheels_vs_imu,

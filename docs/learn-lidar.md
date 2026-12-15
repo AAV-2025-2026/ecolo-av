@@ -108,7 +108,7 @@ cubes**, against 28,800 points a turn. Most cubes are free or unknown. Cubes not
 a while **fade** back to unknown, so a person who walked away doesn't stay.
 
 !!! note "Built since 30 Oct"
-    `aav_voxels_py` (Python) and `aav_voxels` (Rust, `voxels_impl:=rust`) cut the cloud
+    `aav_voxels` (Rust; the Python went 15 Dec) cuts the cloud
     into 0.25 m cubes (`voxels:=true`; on in `stack:=ours`). The debug HUD and the
     developer window draw them. Section 5 has the trial.
 
@@ -181,7 +181,7 @@ That's fine for a car. A 3D layer (as Nav2's `VoxelLayer`) could follow if 2D ev
 ### The trial: cubes for the costmap (`voxels:=true`)
 
 Ben, 30 Oct: "this is a car not a needle. We need to quickly know something is in our way."
-`voxels` (`ros/perception/aav_voxels_py`) reads the cloud once and keeps **0.25 m cubes**.
+`voxels` (`ros/perception/aav_voxels`) reads the cloud once and keeps **0.25 m cubes**.
 
 ```
    flat scan (today)                     cubes (the trial)
@@ -325,7 +325,7 @@ it starts. Built on the raylib HUD (`ros/hud/aav_hud`).
 |---|---|---|
 | VLP-16 → `/sensors/lidar/points` | ✅ built; the simulator and a fake lidar; never the real one | `aav_sensors` `sensors.launch.py` |
 | Points → 2D scan → costmap and the stop zone | ✅ built; the simulator | `aav_lidar` `lidar_scan`, `nav2.yaml` |
-| Cubes from the lidar | ✅ built; the simulator | `aav_voxels_py`, `aav_voxels` |
+| Cubes from the lidar | ✅ built; the simulator | `aav_voxels` |
 | Cubes drawn on the camera picture | ✅ on the debug HUD; on the car, needs calibration | `hud-core` `picture.rs`, research pick 4 |
 | Cubes into named objects | ✅ built (`/world/things`); names from the camera's boxes | `aav_things`, `aav_things` |
 | Kerbs from the cubes | ✅ the step finder (`kerbs:=true`); [[untested]] on a real kerb | `aav_voxels`, [Kerbs](kerbs.md) |

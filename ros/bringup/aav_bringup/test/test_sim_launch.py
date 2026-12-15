@@ -785,9 +785,8 @@ def test_the_spine_in_the_loop_runs_the_rust_bridge_unless_asked():
         return a.node_package, a.node_executable
 
     assert bridge() == ('aav_spine', 'spine_bridge')
-    assert bridge(bridge='python') == ('aav_spine_py', 'spine_bridge')
-    sent = included(started(SIM, spine='true', bridge='python'))['ravensim.launch.py']
-    assert sent['bridge'] == 'python'
+    with pytest.raises(ValueError, match='bridge:=python'):     # went 15 Dec
+        bridge(bridge='python')
     with pytest.raises(ValueError, match='bridge:=cpp'):
         bridge(bridge='cpp')
 
@@ -1126,9 +1125,9 @@ def test_the_global_ekf_reads_the_lane_pose_only_with_lane_pose():
                                                       lane_map='/x/lanes.yaml'))
     assert lane._Node__node_executable == 'lane_pose'
     assert lane._Node__package == 'aav_lane_pose'      # Rust, the default (13 Dec)
-    (python,) = LOCALIZATION.lane_pose_node(context_for(
-        LOCALIZATION, lane_pose='true', lane_map='/x/lanes.yaml', lane_pose_impl='python'))
-    assert python._Node__package == 'aav_lane_pose_py'
+    with pytest.raises(ValueError, match='lane_pose_impl'):     # the Python went 15 Dec
+        LOCALIZATION.lane_pose_node(context_for(
+            LOCALIZATION, lane_pose='true', lane_map='/x/lanes.yaml', lane_pose_impl='python'))
     assert LOCALIZATION.lane_pose_node(context_for(LOCALIZATION)) == []
     with pytest.raises(ValueError, match='lane_map'):
         LOCALIZATION.lane_pose_node(context_for(LOCALIZATION, lane_pose='true'))

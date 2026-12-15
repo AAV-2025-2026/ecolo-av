@@ -91,7 +91,7 @@ Switches:
                           (lidar:=true); amcl_map:= gives it its own map (amcl_map_server).
                           amcl_impl:=rust (aav_amcl: a plain node; stock nav2_amcl went
                           on 20 Nov, TODO 232); config/amcl.yaml
-  voxels:=true            (with lidar:=true) aav_voxels_py's 0.25 m cubes instead of the scan,
+  voxels:=true            (with lidar:=true) aav_voxels's 0.25 m cubes instead of the scan,
                           for the costmap and the stop zone; voxels_impl:=rust for the
                           Rust node. screen_cubes:=true: the cubes for the screens only
   nav_group:=true         costmap, planner, navigator, velocity_smoother and the follower
@@ -828,10 +828,10 @@ def generate_launch_description():
                               description="m above the road: the cubes' floor (empty: the "
                                           "car's obstacle height)"),
         DeclareLaunchArgument('screen_cubes', default_value='false',
-                              description='true (with lidar:=true): run aav_voxels_py for the '
+                              description='true (with lidar:=true): run aav_voxels for the '
                                           "developer window; the costmap doesn't read its cubes"),
         DeclareLaunchArgument('voxels', default_value='false',
-                              description='true (with lidar:=true): the trial, aav_voxels_py: '
+                              description='true (with lidar:=true): the trial, aav_voxels: '
                                           "the costmap's lidar_layer and collision_monitor "
                                           'read 0.25 m cubes instead of the flat scan'),
         DeclareLaunchArgument('nav_group', default_value='false',
@@ -866,7 +866,7 @@ def generate_launch_description():
                               description='rust (aav_behaviour; the Python removed 20 Nov): '
                                           'which behaviour node runs, with behaviour:=true'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
-                              description='python (aav_voxels_py) or rust (aav_voxels, the '
+                              description='rust (aav_voxels; the Python went 15 Dec; the '
                                           'same node in Rust): which voxels node runs, with '
                                           'voxels:=true or screen_cubes:=true'),
         DeclareLaunchArgument('stop_hold_impl', default_value=vehicle.DEFAULT_STOP_HOLD_IMPL,

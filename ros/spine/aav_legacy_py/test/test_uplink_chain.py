@@ -29,7 +29,6 @@ try:
     from aav_legacy_py.legacy_protocol import (MODE_COMPUTER, pack_uplink, SWITCH_COMPUTER,
                                                SWITCH_RC_VIA_ROS, Uplink)
     from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
-    from aav_rc_py.rc_driver import RcDriver
     from geometry_msgs.msg import TwistStamped
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
@@ -38,6 +37,9 @@ except ImportError:
     HAVE_ROS = False
 
 pytestmark = pytest.mark.skipif(not HAVE_ROS, reason='needs ROS 2 and the built workspace')
+# The Python rc_driver (aav_rc_py) went on 15 Dec (git tag save/python-fallbacks-2026-12-15):
+# the Rust run is the one that counts.
+RcDriver = None
 
 
 def uplink(sequence, switch, throttle=0.5, steering=0.25):
@@ -51,6 +53,8 @@ class Run:
     """The bridge on a pseudo-terminal, rc_driver, and a test node, spun together."""
 
     def __init__(self, uplink_on=True, impl='python'):
+        if impl == 'python' and RcDriver is None:
+            pytest.skip('the Python rc_driver (aav_rc_py) went on 15 Dec')
         os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
         self.master, self.slave = os.openpty()
         port = os.ttyname(self.slave)

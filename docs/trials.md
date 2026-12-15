@@ -34,7 +34,7 @@ pixi run measure controllers --voxels --tours lot                 # the lot tour
 | AMCL (ours in Rust, `aav_amcl`) | the global EKF | `amcl:=true` |
 | NDT on a saved lidar map | the global EKF, and AMCL | `ndt:=true` (after `pixi run ndt-map drive`) |
 | NDT's pose into the global EKF | the global EKF on GPS alone | `ndt_ekf:=true` (`pose:=ndt_ekf`) |
-| The lidar as 0.25 m cubes (`aav_voxels_py`) | the flat scan | `voxels:=true` |
+| The lidar as 0.25 m cubes (`aav_voxels`) | the flat scan | `voxels:=true` |
 
 ## Scoring a localizer fairly
 

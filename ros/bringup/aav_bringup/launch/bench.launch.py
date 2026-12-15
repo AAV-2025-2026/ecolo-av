@@ -10,7 +10,6 @@ Bench mode: the real car's software on one computer, with stand-ins for the hard
       [stop_sign_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
   pixi run bench                            (the same)
-  pixi run bench bridge:=python             (aav_spine_py's Python spine_bridge, not the Rust one)
   pixi run -e ml bench perception:=true     (adds YOLO and the stop-sign watcher)
   pixi run bench lane:=true                 (the lane finder on the pretend camera)
   pixi run bench lidar:=true obstacle:=true (the roof lidar, through its real driver)

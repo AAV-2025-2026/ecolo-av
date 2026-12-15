@@ -10,7 +10,6 @@ Bench check: start bench mode, then test the whole car graph on this computer.
     pixi run bench-check --zone-edge          (adds a box at the stop zone's edge: 1 more minute)
     pixi run bench-check --geofence           (a scripted drive at a 12 m geofence, in a second
                                                bench run: 2 more minutes)
-    pixi run bench-check --python-bridge       (aav_spine_py's spine_bridge, not the Rust one)
 
 1. Starts bench.launch.py on a private ROS domain, local to this computer.
 2. Checks the running graph against docs/interfaces.yaml (check_graph.py --profile bench).
@@ -840,7 +839,7 @@ def main():
     logs = [log]
     # With --obstacle the planner is blind to the box (it spans the lane, and the bench's map
     # is empty: it would plan off the road round it), so the stop zone must stop the car.
-    bridge = ['bridge:=python'] if '--python-bridge' in args else []
+    bridge = []    # --python-bridge went with bridge:=python, 15 Dec
     session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}',
              'teleop:=stand_in']
             + (['plan_around:=false'] if {'--obstacle', '--zone-edge'} & set(args) else [])

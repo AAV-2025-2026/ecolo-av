@@ -2,12 +2,14 @@
 The Rust voxels node itself: one lidar turn in, the Python's cubes and its status out.
 
 It starts the built node on its own ROS domain, on this computer only, and publishes
-aav_voxels_py's made-up lidar turn (test/lot.py: a post ahead, a wall on the left), in the
-lidar's frame. The cubes, the ground squares and the status must be what aav_voxels_py'
-cubes.py makes of the same points, with the Python node's frame, stamp and status keys.
+the made-up lidar turn (test/lot.py: a post ahead, a wall on the left), in the lidar's
+frame. The cubes, the ground squares and the status must be what aav_voxels_py's cubes.py
+made of the same points (test/one_turn_cubes.json, written when the Python went on 15 Dec),
+with the Python node's frame, stamp and status keys.
 Needs the workspace built and sourced: `colcon test` runs it.
 """
 
+import json
 import os
 from pathlib import Path
 import signal
@@ -19,8 +21,6 @@ import numpy as np
 import pytest
 
 try:
-    from aav_lidar.scan import to_base
-    from aav_voxels_py.cubes import cubes, CubeShape
     from ament_index_python.packages import get_package_prefix
     from diagnostic_msgs.msg import DiagnosticStatus
     import rclpy
@@ -33,8 +33,9 @@ except ImportError:
 
 pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
 
-# aav_voxels_py's made-up lidar turn, from the source tree (its tests aren't installed).
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'aav_voxels_py' / 'test'))
+# The made-up lidar turn, from the source tree (tests aren't installed).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
 
 BODY = (-0.5, 1.9, 0.8)
 POST = (10.0, 10.5, -0.25, 0.25, 1.8)
@@ -54,7 +55,7 @@ def test_one_turn_gives_the_pythons_cubes():
     mount = (list(lot.LIDAR), [0.0, 0.0, 0.0])
     base = lot.turn([POST, WALL], roll=np.radians(2.0))
     lidar = (base - np.asarray(lot.LIDAR)).astype(np.float32)
-    expected = cubes(to_base(lidar.astype(float), *mount), CubeShape(body=BODY))
+    expected = json.loads((HERE / 'one_turn_cubes.json').read_text())
 
     ros_domain = os.environ.get('AAV_TEST_DOMAIN') or str(150 + os.getpid() % 30)
 
@@ -96,10 +97,10 @@ def test_one_turn_gives_the_pythons_cubes():
             assert c.header.frame_id == 'base_link'
             assert (c.header.stamp.sec, c.header.stamp.nanosec) == (100, 500)
             assert [f.name for f in c.fields] == ['x', 'y', 'z']
-        assert rows(cube_cloud) == {tuple(p) for p in
-                                    expected.obstacles.astype(np.float32).tolist()}
+        assert rows(cube_cloud) == {tuple(float(np.float32(v)) for v in p)
+                                    for p in expected['obstacles']}
         ground = np.asarray(sorted(rows(ground_cloud)))
-        want = np.asarray(sorted(tuple(p) for p in expected.ground.astype(np.float32).tolist()))
+        want = np.asarray(sorted(tuple(p) for p in expected['ground']), dtype=np.float32)
         assert ground.shape == want.shape and np.abs(ground - want).max() < 1e-6
 
         status = got['status'][-1]
@@ -107,12 +108,12 @@ def test_one_turn_gives_the_pythons_cubes():
         assert [kv.key for kv in status.values] == KEYS
         assert (status.name, status.level, status.message) == (
             'voxels', DiagnosticStatus.OK, 'road fitted')
-        assert int(values['cubes']) == len(expected.obstacles)
-        assert int(values['ground_cubes']) == len(expected.ground)
-        assert int(values['points']) == expected.points
+        assert int(values['cubes']) == len(expected['obstacles'])
+        assert int(values['ground_cubes']) == len(expected['ground'])
+        assert int(values['points']) == expected['points']
         assert values['fitted'] == 'true'
-        assert values['roll_deg'] == f'{np.degrees(expected.road.roll):.2f}'
-        assert values['pitch_deg'] == f'{np.degrees(expected.road.pitch):.2f}'
+        assert values['roll_deg'] == f'{np.degrees(expected['roll']):.2f}'
+        assert values['pitch_deg'] == f'{np.degrees(expected['pitch']):.2f}'
         assert float(values['ms']) >= 0.0
         me.destroy_node()
     finally:

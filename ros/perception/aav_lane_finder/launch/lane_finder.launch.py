@@ -8,7 +8,7 @@ The lane finder, on the front camera's pictures.
       -> lane_finder -> /perception/lane/geometry
 
 It finds the lane; the costmap draws its lines as lane costs (lane_source:=camera, TODO
-264) and aav_lane_pose_py reads them. sim.launch.py and bench.launch.py lane:=true start it
+264) and aav_lane_pose reads them. sim.launch.py and bench.launch.py lane:=true start it
 (sim's lanes:=camera too). The lane follower that steered by it went on 19 Nov.
 
 lane_finder_impl: rust (aav_lane_finder, the default since 18 Nov: no OpenCV) or learned

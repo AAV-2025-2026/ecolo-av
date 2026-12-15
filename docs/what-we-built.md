@@ -115,7 +115,7 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | What it does | Algorithms we built | Language | Status | Key number |
 |---|---|---|---|---|
 | Smooth pose from wheels and IMU, plus GPS | ✅ two EKFs (stock `robot_localization`), a GPS outlier gate, heading from the gyro and from GPS | Python | sim | parked, the global EKF stays within 0.2 m |
-| Sideways correction from the painted lines | ✅ **lane pose** (`aav_lane_pose_py`), the default since 17 Nov where there is a camera and a lane map | Python | sim | University Drive sideways error 9.2-9.9 → **6.9-7.8 cm** |
+| Sideways correction from the painted lines | ✅ **lane pose** (`aav_lane_pose`), the default since 17 Nov where there is a camera and a lane map | Python | sim | University Drive sideways error 9.2-9.9 → **6.9-7.8 cm** |
 | Pose from a saved lidar map | ⚔️ NDT (`aav_ndt`), loading only the 3 x 3 chunks round the car; ⚔️ NDT into the global EKF (`ndt_ekf`) | Rust | sim | `ndt_ekf` is calmer on every tour, but stopped once in 2 of 3 runs: "recommended next" |
 | Lidar odometry, no map | ⚔️ KISS-ICP (stock, MIT) into the local EKF | Python | sim | a trial |
 | Health checks | ✅ localization health | Rust (Python twin) | sim | 1.5 % of a core against 9.4 % |

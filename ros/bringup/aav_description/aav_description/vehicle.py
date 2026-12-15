@@ -612,8 +612,9 @@ def check_smoother(smoother):
 
 # Which voxels node cuts the lidar into cubes (voxels:= or screen_cubes:=, voxels_impl:=):
 # rust (aav_voxels, the default since 9 Dec: the same node name, topics and answers as
-# the Python, about 8 times faster) or python (aav_voxels_py, the fallback). Each one's package.
-VOXELS_IMPLS = {'python': 'aav_voxels_py', 'rust': 'aav_voxels'}
+# the Python, about 8 times faster). The Python (aav_voxels_py) went on 15 Dec (git tag
+# save/python-fallbacks-2026-12-15). The switch stays, a hook.
+VOXELS_IMPLS = {'rust': 'aav_voxels'}
 DEFAULT_VOXELS_IMPL = 'rust'
 
 
@@ -674,8 +675,7 @@ def check_things_impl(impl):
 
 # The lidar group (aav_lidar_group's lidar_group; navigation.launch.py lidar_group:=true,
 # the default since 13 Dec, docs/designs/2026-12-13_lidar-merge.md): the nodes it can run
-# in one program, by name, each with the package whose node it is (another package's node
-# of the same name, aav_voxels_py's voxels, runs on its own).
+# in one program, by name, each with the package whose node it is.
 LIDAR_GROUP = {'lidar_scan': 'aav_lidar', 'voxels': 'aav_voxels', 'things': 'aav_things',
                'radar_clusters': 'aav_radar_clusters'}
 
@@ -780,9 +780,10 @@ def check_io_mux_impl(impl):
 
 # Which legacy_uart_bridge runs (legacy.launch.py, car.launch.py, sim.launch.py esp32:=true;
 # legacy_impl:=): rust (aav_legacy, the default since Ben decided, 17 Nov: "Rust
-# tomorrow ... I don't think we want to do this again later") or python (aav_legacy_py: the
-# same node name, topics, parameters and frames; kept until a car day proves the Rust).
-LEGACY_IMPLS = {'python': 'aav_legacy_py', 'rust': 'aav_legacy'}
+# tomorrow ... I don't think we want to do this again later"). legacy_impl:=python went on
+# 15 Dec (Ben: one path); aav_legacy_py keeps its Python bridge only as the chain tests'
+# yardstick, beside encoder_udp and legacy.launch.py, until they move (TODO). A hook.
+LEGACY_IMPLS = {'rust': 'aav_legacy'}
 DEFAULT_LEGACY_IMPL = 'rust'
 
 
@@ -795,8 +796,9 @@ def check_legacy_impl(impl):
 
 
 # Which rc_driver runs (rc.launch.py, legacy.launch.py, car.launch.py; rc_impl:=): rust
-# (aav_rc, the default since 17 Nov, with the bridge) or python (aav_rc_py).
-RC_IMPLS = {'python': 'aav_rc_py', 'rust': 'aav_rc'}
+# (aav_rc, the default since 17 Nov, with the bridge). The Python (aav_rc_py) went on
+# 15 Dec (git tag save/python-fallbacks-2026-12-15). The switch stays, a hook.
+RC_IMPLS = {'rust': 'aav_rc'}
 DEFAULT_RC_IMPL = 'rust'
 
 
@@ -1021,8 +1023,9 @@ def check_gps_heading_impl(impl):
 # Which lane_pose runs (localization.launch.py with lane_pose:=true, car and sim pass it on;
 # lane_pose_impl:=): rust (aav_lane_pose, the default since Ben, 13 Dec: "Lets try to
 # update everything to the modern versions all in rust"; lane_fix.py's answers on shared
-# vectors) or python (aav_lane_pose_py, the fall-back).
-LANE_POSE_IMPLS = {'rust': 'aav_lane_pose', 'python': 'aav_lane_pose_py'}
+# vectors). The Python (aav_lane_pose_py) went on 15 Dec (git tag
+# save/python-fallbacks-2026-12-15). The switch stays, a hook.
+LANE_POSE_IMPLS = {'rust': 'aav_lane_pose'}
 DEFAULT_LANE_POSE_IMPL = 'rust'
 
 
@@ -1981,7 +1984,7 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       block (PLANNER_BLOCKS) becomes GridBased, the name the behaviour trees ask for, and
       the spare blocks go. lattice also takes
       `lattice_file` (the primitives) and, with `reversing`, may expand backwards;
-    - with `voxels` and `lidar` (aav_voxels_py, a trial): the lidar_layer reads the cubes and
+    - with `voxels` and `lidar` (aav_voxels, a trial): the lidar_layer reads the cubes and
       the road they saw (sources voxels, voxels_ground) instead of the scan, and
       collision_monitor's voxels source takes the lidar's place;
     - with `voxel_map` and `lidar` (aav_voxel_map, a challenger, TODO 22): the lidar_layer

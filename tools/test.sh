@@ -49,11 +49,10 @@ fi
 for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py ros/spine/aav_legacy_py \
            ros/sim/aav_sim_models ros/sim/aav_carla \
            ros/inputs/aav_scripted ros/inputs/aav_language ros/plan/aav_navigation \
-           ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes ros/inputs/aav_rc_py \
-           ros/bringup/aav_description ros/bringup/aav_run_info ros/pose/aav_lane_pose_py \
+           ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes \
+           ros/bringup/aav_description ros/bringup/aav_run_info \
            ros/perception/aav_detector_py ros/sensors/aav_camera_stream_py \
            ros/perception/aav_lane_finder ros/perception/aav_lidar \
-           ros/perception/aav_voxels_py \
            ros/safety/aav_safety ros/sim/aav_ghost \
            ros/sim/aav_bench; do
   [[ $pytest_loop == 1 ]] || break

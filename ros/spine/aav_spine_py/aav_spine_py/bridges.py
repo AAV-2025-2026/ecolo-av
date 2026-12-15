@@ -1,10 +1,11 @@
 """
 Which spine_bridge the launch files start, and what it does on the bus.
 
-No ROS imports. Both are the same node, `spine_bridge`, on the same topics, with this
-package's config/spine.yaml: aav_spine (Rust, T1.8) and aav_spine_py (Python, kept
-until the Rust one has run on the car). The launch argument is `bridge:=rust|python`, in
-spine.launch.py, bench.launch.py, sim.launch.py and ravensim.launch.py.
+No ROS imports. The node `spine_bridge`, with this package's config/spine.yaml: aav_spine
+(Rust, T1.8). bridge:=python, this package's Python twin, went on 15 Dec (Ben: one path;
+git tag save/python-fallbacks-2026-12-15); the Python node stays only for its own tests
+until this package's launch file and config move (TODO). The launch argument, `bridge:=rust`,
+is a hook, in spine.launch.py, bench.launch.py, sim.launch.py and ravensim.launch.py.
 
 Its `role`: `spine` drives the car over CAN; `sensors` only reads the wheel nodes, and
 sends nothing. car.launch.py picks it from `actuators:=`, the car's wiring
@@ -12,7 +13,7 @@ sends nothing. car.launch.py picks it from `actuators:=`, the car's wiring
 UART and the Orin's CAN bus has only sensors on it; `can`, the KEFC plan's CAN spine.
 """
 
-PACKAGES = {'rust': 'aav_spine', 'python': 'aav_spine_py'}
+PACKAGES = {'rust': 'aav_spine'}
 DEFAULT = 'rust'
 EXECUTABLE = 'spine_bridge'
 

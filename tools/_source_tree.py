@@ -24,7 +24,6 @@ PACKAGES = (
     'inputs/aav_actuator_tests',
     'perception/aav_detector_py',
     'perception/aav_lidar',
-    'perception/aav_voxels_py',
     'plan/aav_routes',
     'safety/aav_io_mux',
     'safety/aav_safety',

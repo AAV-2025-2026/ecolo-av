@@ -86,14 +86,14 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            copies the campus's; none: no lane map. As NDT's map: with the
                            file they run, without it each falls back to its champion's
                            way, said in one line; the car always starts)
-      [lane_pose_impl:=rust] (python: aav_lane_pose_py, the fall-back)
+      [lane_pose_impl:=rust] (the Python went 15 Dec)
       [joy_teleop:=stock]  (ackermann: a challenger, 1 Dec, untested on the car: our
                            joystick driver, aav_joy_teleop, the stick the wheels' angle,
                            and its car command; teleop.launch.py)
       [lidar:=true]       (false: no lidar anywhere, whatever the machine file says)
-      [voxels:=false]     (true: the costmap reads the lidar as 0.25 m cubes, aav_voxels_py, trial
+      [voxels:=false]     (true: the costmap reads the lidar as 0.25 m cubes, aav_voxels, trial
                            not yet tried on the car: docs/designs/2026-10-30_voxels.md)
-      [voxels_impl:=rust] (python: the same cubes from aav_voxels_py, the fallback)
+      [voxels_impl:=rust] (the Python went 15 Dec)
       [lidar_group:=true] (false: lidar_scan, voxels, things and radar_clusters each its
       own program, as before 13 Dec; true: one program, aav_lidar_group)
       [nav_group:=true]   (costmap, planner, navigator, smoother and follower in one
@@ -1367,7 +1367,7 @@ def generate_launch_description():
         # A trial (docs/designs/2026-10-30_voxels.md): the cubes instead of the flat scan.
         DeclareLaunchArgument('voxels', default_value='false',
                               description='true (with the lidar): the costmap reads the lidar as '
-                                          '0.25 m cubes (aav_voxels_py) instead of the flat scan'),
+                                          '0.25 m cubes (aav_voxels) instead of the flat scan'),
         DeclareLaunchArgument('lidar_impl', default_value=vehicle.DEFAULT_LIDAR_IMPL,
                               description='rust (aav_lidar; the Python removed 22 Nov): '
                                           'which lidar_scan flattens the lidar'),
@@ -1399,8 +1399,8 @@ def generate_launch_description():
                                           'program (aav_nav_group, TODO 23); false: each '
                                           'its own'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
-                              description='python or rust: which voxels node cuts the '
-                                          'cubes (aav_voxels_py, or aav_voxels)'),
+                              description='rust (aav_voxels; the Python went 15 Dec): the '
+                                          'voxels node that cuts the cubes'),
         # Rust on the car too (Ben, 16 Nov). The Python twins went on 20 and 22 Nov; the
         # ESP32's bridge and rc_driver still fall back (legacy_impl, rc_impl).
         DeclareLaunchArgument('ego_impl', default_value=vehicle.DEFAULT_EGO_IMPL,
@@ -1420,7 +1420,7 @@ def generate_launch_description():
                               description='rust (aav_legacy) or python (aav_legacy_py): '
                                           'legacy_uart_bridge, actuators:=uart'),
         DeclareLaunchArgument('rc_impl', default_value=vehicle.DEFAULT_RC_IMPL,
-                              description='rust (aav_rc) or python (aav_rc_py): rc_driver, '
+                              description='rust (aav_rc; the Python went 15 Dec): rc_driver, '
                                           'beside legacy_uart_bridge'),
         DeclareLaunchArgument('geofence_impl', default_value=vehicle.DEFAULT_GEOFENCE_IMPL,
                               description='rust (aav_safety; the Python removed 20 Nov): '
@@ -1566,7 +1566,7 @@ def generate_launch_description():
                                           '--to-orin copies it; none: no lane map). Without '
                                           "it each lane part falls back to its champion's way"),
         DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
-                              description='rust (aav_lane_pose) or python (aav_lane_pose_py)'),
+                              description='rust (aav_lane_pose; the Python went 15 Dec)'),
         *[DeclareLaunchArgument(name, default_value=stacks.CHOSEN, description=what)
           for name, what in (
               ('lane_pose', "the stack's choice (car: true, with the lane map): the lane "

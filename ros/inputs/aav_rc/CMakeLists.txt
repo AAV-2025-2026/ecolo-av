@@ -24,10 +24,12 @@ add_custom_target(cargo_build ALL
 
 install(PROGRAMS ${CARGO_TARGET_DIR}/release/rc_driver
   DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
-  # The driver's rules, without ROS: rc_drive.py's answers (tests/vectors.json, from
-  # gen_vectors.py). cargo test -p rc-core.
+  # The driver's rules, without ROS: tests/vectors.json, rc_drive.py's answers (the Python
+  # went on 15 Dec, save/python-fallbacks-2026-12-15; the vectors stay). cargo test -p rc-core.
   find_package(ament_cmake_test REQUIRED)
   ament_add_test(rc_core
     COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
@@ -35,8 +37,6 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
-  # The process itself runs in aav_legacy_py's test_uplink_chain.py (impl rust), beside the
-  # Rust bridge.
 endif()
 
 ament_package()

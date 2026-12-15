@@ -6,8 +6,9 @@ import pytest
 
 def test_each_language_picks_its_package():
     assert bridges.package('rust') == 'aav_spine'
-    assert bridges.package('python') == 'aav_spine_py'
-    assert bridges.package(' Python ') == 'aav_spine_py'
+    assert bridges.package(' Rust ') == 'aav_spine'
+    with pytest.raises(ValueError, match='bridge:=python'):     # went 15 Dec
+        bridges.package('python')
 
 
 def test_the_default_is_one_of_them():

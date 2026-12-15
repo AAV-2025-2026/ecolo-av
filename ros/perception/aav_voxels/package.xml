@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_voxels</name>
   <version>0.1.0</version>
-  <description>voxels in Rust (rclrs): a drop-in for aav_voxels_py's Python node (navigation.launch.py voxels_impl:=rust). The same topics, QoS and answers: /sensors/lidar/points in; 0.25 m cubes over the fitted road on /perception/voxels/cubes, the road it saw on /perception/voxels/ground, and /perception/voxels/status out. The maths is the voxels crate, with no ROS.</description>
+  <description>voxels in Rust (rclrs): the only one since 15 Dec (aav_voxels_py's Python node went: save/python-fallbacks-2026-12-15). The same topics, QoS and answers: /sensors/lidar/points in; 0.25 m cubes over the fitted road on /perception/voxels/cubes, the road it saw on /perception/voxels/ground, and /perception/voxels/status out. The maths is the voxels crate, with no ROS.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
@@ -22,7 +22,6 @@
   <test_depend>launch_testing</test_depend>
   <test_depend>launch_testing_ros</test_depend>
   <!-- The node test plays the Python node's own lot cloud, and compares with cubes.py. -->
-  <test_depend>aav_voxels_py</test_depend>
   <test_depend>aav_lidar</test_depend>
   <test_depend>python3-numpy</test_depend>
   <test_depend>sensor_msgs_py</test_depend>

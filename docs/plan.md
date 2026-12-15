@@ -157,7 +157,7 @@ the next concrete step.
 
 | # | Task | Due | Status | % | Next |
 |---|---|---|---|---:|---|
-| T7.1 | Joystick and remote | 13 Nov | 🔧 | 60 | built, untested ([status](status.md)): drive the turtle with the joystick. RC via ROS (`aav_rc_py`) works in QEMU, off until H9 and H10 |
+| T7.1 | Joystick and remote | 13 Nov | 🔧 | 60 | built, untested ([status](status.md)): drive the turtle with the joystick. RC via ROS (`aav_rc`) works in QEMU, off until H9 and H10 |
 | T7.2 | Scripted and replay drivers | 4 Dec | 🧪 | 80 | the "same path twice within 0.03 m" check |
 | T7.3 | GPS A to B in Gazebo | 18 Dec | 🧪 | 100 | |
 | T7.4 | Hand-drawn costmap of the lot | 11 Dec | 🔧 | 20 | choose the lot; `tools/make_map.py` draws it |

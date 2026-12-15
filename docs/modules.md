@@ -33,10 +33,10 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 |---|---|
 | [sensors](#sensors) | `aav_sensors`, `aav_imu_yahboom`, `aav_battery_victron`, `aav_radar_ti`; `aav_camera_stream_py` ([one line](#more-packages-see-their-readmes)) |
 | [bringup, pose](#description-and-localization) | `aav_description`, `aav_localization`, `aav_gps_heading`; `aav_localization_health`, `aav_ndt`, `aav_run_info` ([one line](#more-packages-see-their-readmes)) |
-| [inputs, plan, control](#drivers) | `aav_teleop`, `aav_actuator_tests`, `aav_scripted`, `aav_drive_to_point`, `aav_language`, `aav_navigation`; `aav_rc_py`, `aav_rc`, `aav_joy_teleop`, `aav_routes`, `aav_costmap`, `aav_planner`, `aav_navigator`, `aav_smoother`, `aav_behaviour` ([one line](#more-packages-see-their-readmes)) |
+| [inputs, plan, control](#drivers) | `aav_teleop`, `aav_actuator_tests`, `aav_scripted`, `aav_drive_to_point`, `aav_language`, `aav_navigation`; `aav_rc`, `aav_joy_teleop`, `aav_routes`, `aav_costmap`, `aav_planner`, `aav_navigator`, `aav_smoother`, `aav_behaviour` ([one line](#more-packages-see-their-readmes)) |
 | [safety, control](#mux-and-ego) | `aav_command_mux`, `aav_io_mux`, `aav_ego` |
 | [spine, sim](#backends) | `aav_spine_py`, `aav_legacy_py`, `aav_turtlesim`, `aav_sim_models`, `aav_carla`; `aav_spine`, `aav_legacy`, `aav_simulator`, `aav_sim_cameras` ([one line](#more-packages-see-their-readmes)) |
-| [perception](#perception) | `aav_detector_py`, `aav_radar_clusters`, `aav_lane_finder`, `aav_lane_geometry`; `aav_lidar`, `aav_voxels_py`, `aav_voxels` ([one line](#more-packages-see-their-readmes)) |
+| [perception](#perception) | `aav_detector_py`, `aav_radar_clusters`, `aav_lane_finder`, `aav_lane_geometry`; `aav_lidar`, `aav_voxels` ([one line](#more-packages-see-their-readmes)) |
 | [hud, view](#hud) | `aav_hud`; `aav_dev_window` ([one line](#more-packages-see-their-readmes)) |
 | [sim: bench mode](#bench) | `aav_spine_sim`, `aav_bench` |
 | [interfaces, bringup](#messages-and-bringup) | `aav_interfaces`, `aav_bringup` |
@@ -500,7 +500,6 @@ These have no card here yet. Each package's README answers the same questions.
 | Package | Does | Read first |
 |---|---|---|
 | `aav_camera_stream_py` | one node per front camera: the camera Pi's H.264 stream, decoded, with RF-DETR inside | `ros/sensors/aav_camera_stream_py/README.md`, then [Camera pipeline](camera-pipeline.md) |
-| `aav_rc_py` | the RC transmitter on "RC via ROS" as a driver (priority 95, proposed) | `ros/inputs/aav_rc_py/README.md` |
 | `aav_rc` | `rc_driver` in Rust, the default (`rc_impl:=python` falls back) | `ros/inputs/aav_rc/README.md` |
 | `aav_legacy` | `legacy_uart_bridge` in Rust, the default (`legacy_impl:=python` falls back) | `ros/spine/aav_legacy/README.md` |
 | `aav_routes` | street routes (Valhalla) as GPS waypoints for the navigator | `ros/plan/aav_routes/README.md`, then [Routes](routes.md) |
@@ -513,7 +512,6 @@ These have no card here yet. Each package's README answers the same questions.
 | `aav_run_info` | `run_info`: which algorithms this run uses, on `/system/algorithms`, for the screens | `ros/bringup/aav_run_info/README.md` |
 | `aav_localization_health` | warn-only checks on what the EKFs read and say (`/localization/health`, `/diagnostics`) | `ros/pose/aav_localization_health/README.md` |
 | `aav_ndt` | NDT in Rust, a trial (`ndt:=true`): where the car is on a saved lidar map; never TF | `ros/pose/aav_ndt/README.md`, then [the design](designs/2026-10-29_ndt.md) |
-| `aav_voxels_py` | a trial beside `aav_lidar` (`voxels:=true`): the lidar's cloud as 0.25 m cubes for the costmap | `ros/perception/aav_voxels_py/README.md`, then [the design](designs/2026-10-30_voxels.md) |
 | `aav_costmap` | our own costmap in Rust, the only one since Nav2 went (`costmap:=own`) | `ros/plan/aav_costmap/README.md`, then [Our costmap](own-costmap.md) |
 | `aav_planner` | our own path planner in Rust, the default (`planner:=own`): Nav2's Smac State Lattice ported | `ros/plan/aav_planner/README.md`, then [Our planner](own-planner.md) |
 | `aav_navigator` | our own navigator in Rust, the only one (`navigator:=own`), in `bt_navigator`'s old place | `ros/plan/aav_navigator/README.md`, then [Our navigator](own-navigator.md) |
@@ -538,7 +536,6 @@ These have no card here yet. Each package's README answers the same questions.
 | `aav_detector` | the detector in Rust through ONNX Runtime; `detector_impl:=auto` takes it where it can run | `ros/perception/aav_detector/README.md`, then [ONNX](onnx.md) |
 | `aav_amcl` | AMCL in Rust, the default AMCL (stock `nav2_amcl` removed 20 Nov); a trial, `amcl:=true` | `ros/pose/aav_amcl/README.md`, then [Trials](history/trials-log.md#18-nov-amcl-in-rust-against-stock) |
 | `aav_lane_pose` | `lane_pose` in Rust, the default (`lane_pose_impl:=python` falls back) | `ros/pose/aav_lane_pose/README.md` |
-| `aav_lane_pose_py` | `lane_pose` in Python, the fall-back: the lane finder's offset as a sideways pose for the global EKF (`stack:=ours`) | `ros/pose/aav_lane_pose_py/README.md` |
 | `aav_mpc` | `mpc`: the one MPC in Rust, a challenger (`tracker:=mpc`) | `ros/control/aav_mpc/README.md`, then [Trials](trials.md) |
 | `aav_things` | the things near the car: the cubes grouped and tracked, on `/world/things` (`things:=true`) | `ros/perception/aav_things/README.md`, then [How the car stops](stopping.md) |
 | `aav_stop_zone` | the stop zone in Rust: the lock that zeroes navigation's command for points just ahead or behind | `ros/safety/aav_stop_zone/README.md`, then [The safety case](safety-case.md) |

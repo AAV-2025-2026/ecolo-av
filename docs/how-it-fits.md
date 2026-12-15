@@ -108,7 +108,7 @@ topic. None of them knows what kind of vehicle it's driving.
 | Driver | Topic | Priority |
 |---|---|---|
 | Joystick: the safety driver | `/drivers/joy/cmd_vel` | 100 |
-| RC transmitter, on "RC via ROS" (`aav_rc_py`, built 24 Oct; off until the hardware lead answers H9 and H10) | `/drivers/rc/cmd_vel` | 95 |
+| RC transmitter, on "RC via ROS" (`aav_rc`, built 24 Oct; off until the hardware lead answers H9 and H10) | `/drivers/rc/cmd_vel` | 95 |
 | Keyboard, or another remote | `/drivers/keyboard/cmd_vel` | 90 |
 | Actuator tests: measure the car (stages 3-4) | `/drivers/tests/cmd_vel` | 60 |
 | Scripted: speed up, hold, slow down | `/drivers/scripted/cmd_vel` | 50 |

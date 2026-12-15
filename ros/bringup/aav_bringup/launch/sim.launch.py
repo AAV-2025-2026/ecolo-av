@@ -214,7 +214,7 @@ bench's argument names:
                       in world:=test_lot with nav:=true and the lidar, from the start pose;
                       (aav_amcl; stock nav2_amcl removed 20 Nov)
   voxels:=true        our local costmap and the stop zone read the lidar as 0.25 m
-                      cubes (aav_voxels_py, a trial: docs/designs/2026-10-30_voxels.md)
+                      cubes (aav_voxels, a trial: docs/designs/2026-10-30_voxels.md)
                       instead of the flat scan; only with the lidar
   lidar_impl:=rust    lidar_scan is aav_lidar's (the default since 17 Nov; the Python
                       one went on 22 Nov, tag save/python-fallbacks-1)
@@ -254,7 +254,7 @@ bench's argument names:
                       since 17 Nov (Ben: "Rust tomorrow"); the only ones since 22 Nov
                       (the Python, aav_io_mux's, removed)
   lane_pose_impl:=rust  lane_pose in Rust (aav_lane_pose, the default since 13 Dec:
-                      lane_fix.py's answers on shared vectors); python: aav_lane_pose_py
+                      lane_fix.py's answers on shared vectors; the Python went 15 Dec)
   localization_health_impl:=rust  localization_health in Rust
                       (aav_localization_health): warn only (TODO 185); the only one
                       since the Python went on 20 Nov
@@ -291,7 +291,7 @@ bench's argument names:
                       config/ekf_global_ndt_wide.yaml; docs/trials.md); narrow: as before
   lane_pose:=true     a trial (TODO 155): the lane finder as a pose sensor. lane_finder runs
                       (as lane:=true, without the lane follower) and lane_pose
-                      (aav_lane_pose_py) turns its lines and the lane map (lane_map:=, else
+                      (aav_lane_pose) turns its lines and the lane map (lane_map:=, else
                       the world's own) into the car's place across its lane; ekf_global
                       takes its x and y beside the GPS (aav_localization
                       config/ekf_global_lane.yaml). Needs the camera. Empty: the
@@ -353,8 +353,7 @@ bench's argument names:
                       (the spine's own firmware logic: arming, its 100 ms command
                       watchdog, both e-stops, faults, its speed loop) -> the actuator
                       model -> Ravensim; its measurements back as CAN frames ->
-                      spine_bridge -> /vehicle/*. arm:=true arms it after 12 s;
-                      bridge:=python runs aav_spine_py's Python spine_bridge, not the Rust one
+                      spine_bridge -> /vehicle/*. arm:=true arms it after 12 s
   rc_pad:=true        with spine:=true: an RC receiver on the spine, and a PS4 gamepad as
                       the FS-i6X (aav_spine_sim's rc_pad): the firmware's RC rules drive
                       Ravensim's car. rc_pad_mode:=high (manual, the default) or low
@@ -1571,7 +1570,7 @@ def generate_launch_description():
                                           'lidar and nav run)'),
         DeclareLaunchArgument('voxels', default_value='false',
                               description='true: the costmap reads the lidar as 0.25 m cubes '
-                                          '(aav_voxels_py, a trial) instead of the flat scan'),
+                                          '(aav_voxels, a trial) instead of the flat scan'),
         DeclareLaunchArgument('lidar_impl', default_value=vehicle.DEFAULT_LIDAR_IMPL,
                               description='rust (aav_lidar; the Python removed 22 Nov): '
                                           'which lidar_scan flattens the lidar'),
@@ -1606,8 +1605,8 @@ def generate_launch_description():
                                           'radar_clusters in one program (aav_lidar_group); '
                                           'false: each its own, as before'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
-                              description='python or rust: which voxels node cuts the '
-                                          'cubes (aav_voxels_py, or aav_voxels)'),
+                              description='rust (aav_voxels; the Python went 15 Dec): the '
+                                          'voxels node that cuts the cubes'),
         DeclareLaunchArgument('detector_impl', default_value=setups.CHOSEN,
                               description='python or rust: which object detector runs, '
                                           'with perception:=true (aav_detector_py, or '
@@ -1632,7 +1631,7 @@ def generate_launch_description():
                               description='rust (aav_io_mux; the Python removed 22 Nov): '
                                           'which sensor mux and output mux run'),
         DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
-                              description='rust (aav_lane_pose) or python (aav_lane_pose_py): '
+                              description='rust (aav_lane_pose; the Python went 15 Dec): '
                                           'which lane_pose runs, with lane_pose'),
         DeclareLaunchArgument('localization_health_impl',
                               default_value=vehicle.SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL,
@@ -1829,7 +1828,7 @@ def generate_launch_description():
                                           'stops for it'),
         DeclareLaunchArgument('lane_pose', default_value=stacks.CHOSEN,
                               description='the lane finder as a pose sensor into ekf_global '
-                                          "(aav_lane_pose_py, TODO 155). Empty: the stack's "
+                                          "(aav_lane_pose, TODO 155). Empty: the stack's "
                                           'choice (on in ours since 17 Nov, where a camera '
                                           'and a lane map are)'),
         DeclareLaunchArgument('truth_pose', default_value='false',

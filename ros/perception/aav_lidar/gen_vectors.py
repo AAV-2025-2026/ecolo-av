@@ -8,7 +8,7 @@ same float32, or (a point whose angle lands within 1e-9 of half way between two
 directions) one direction over.
 
 The clouds:
-  - aav_voxels_py's made-up lidar turns (test/lot.py): a post, a wall, parked cars, a lean,
+  - the made-up lidar turns (aav_voxels' test/lot.py): a post, a wall, parked cars, a lean,
     noise; a turned lidar; a scan of only part of the circle;
   - with --recorded FILE (tools: capture_cloud.py writes it): clouds recorded in our
     simulator, every 12th point kept.
@@ -30,7 +30,7 @@ import numpy
 
 HERE = Path(__file__).resolve().parent
 PERCEPTION = HERE.parent
-sys.path[:0] = [str(PERCEPTION / 'aav_lidar'), str(PERCEPTION / 'aav_voxels_py' / 'test')]
+sys.path[:0] = [str(PERCEPTION / 'aav_lidar'), str(PERCEPTION / 'aav_voxels' / 'test')]
 from aav_lidar.scan import flatten, ScanShape, to_base  # noqa: E402, I100
 import lot  # noqa: E402
 

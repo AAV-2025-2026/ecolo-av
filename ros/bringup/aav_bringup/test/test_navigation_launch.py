@@ -694,11 +694,11 @@ def test_the_sim_and_the_car_pass_voxels_on():
     assert car['voxels'] == 'false'
 
 
-def test_the_rust_voxels_unless_python_is_asked_for():
+def test_the_rust_voxels_the_only_one():
+    # The Python (aav_voxels_py) went on 15 Dec (git tag save/python-fallbacks-2026-12-15).
+    with pytest.raises(ValueError, match='voxels_impl:=python'):
+        nav_nodes(lidar='true', voxels='true', voxels_impl='python')
     for args in ({'voxels': 'true'}, {'screen_cubes': 'true'}):
-        python = nav_nodes(lidar='true', voxels_impl='python', **args)['voxels']
-        assert python._Node__package == 'aav_voxels_py'
-        assert 'lidar_xyz' not in given(python)       # it reads vehicle.yaml itself
         rust = nav_nodes(lidar='true', **args)['voxels']
         assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels', 'voxels')
         # The same nav2.yaml block, and the car's numbers the Python works out for itself.
@@ -906,14 +906,6 @@ def test_without_the_group_each_runs_alone_as_before():
     assert the_group(lidar='true', things='true', lidar_group='false')[0] is None
     nodes = nav_nodes(lidar='true', things='true', lidar_group='false')
     assert {'lidar_scan', 'voxels', 'things'} <= set(nodes)
-
-
-def test_the_python_voxels_runs_alone_beside_the_group():
-    _, names, _ = the_group(lidar='true', voxels='true', things='true',
-                            voxels_impl='python')
-    assert names == ['things']
-    assert nav_nodes(lidar='true', voxels='true', things='true', voxels_impl='python',
-                     lidar_group='true')['voxels']._Node__package == 'aav_voxels_py'
 
 
 def test_the_radar_alone_runs_from_its_own_launch_file():

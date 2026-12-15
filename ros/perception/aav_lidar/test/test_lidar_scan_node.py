@@ -2,7 +2,7 @@
 The Rust lidar_scan node itself: one lidar turn in, the Python's scan out.
 
 It starts the built node on its own ROS domain (160-199), on this computer only, and
-publishes aav_voxels_py's made-up lidar turn (test/lot.py: a post ahead, a wall on the left),
+publishes the made-up lidar turn (aav_voxels' test/lot.py: a post ahead, a wall on the left),
 in the lidar's frame. The scan must be what aav_lidar's scan.py makes of the same points,
 with the Python node's frame, stamp, angles and QoS. Needs the workspace built and
 sourced: `colcon test` runs it.
@@ -36,8 +36,9 @@ pytestmark = pytest.mark.skipif(
     rclpy is None or not has_resource('packages', 'aav_lidar'),
     reason='needs the workspace sourced: colcon test')
 
-# aav_voxels_py's made-up lidar turn, from the source tree (its tests aren't installed).
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'aav_voxels_py' / 'test'))
+# The made-up lidar turn (aav_voxels' test/lot.py), from the source tree (tests aren't
+# installed).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'aav_voxels' / 'test'))
 
 BODY = (-0.5, 1.9, 0.8)
 POST = (10.0, 10.5, -0.25, 0.25, 1.8)

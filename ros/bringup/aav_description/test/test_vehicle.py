@@ -1019,13 +1019,17 @@ def test_io_mux_impl_is_rust():
         vehicle.check_io_mux_impl('c')
 
 
-def test_legacy_and_rc_impls_are_python_or_rust():
-    # Ben, 17 Nov: "Rust tomorrow": the UART bridge and rc_driver; *_impl:=python falls back.
+def test_legacy_and_rc_impls_are_rust_only():
+    # Ben, 17 Nov: "Rust tomorrow": the UART bridge and rc_driver; the Python fall-backs
+    # went on 15 Dec (git tag save/python-fallbacks-2026-12-15).
     assert vehicle.DEFAULT_LEGACY_IMPL == vehicle.DEFAULT_RC_IMPL == 'rust'
-    assert vehicle.LEGACY_IMPLS == {'python': 'aav_legacy_py', 'rust': 'aav_legacy'}
-    assert vehicle.RC_IMPLS == {'python': 'aav_rc_py', 'rust': 'aav_rc'}
-    assert vehicle.check_legacy_impl(' Python ') == 'python'
+    assert vehicle.LEGACY_IMPLS == {'rust': 'aav_legacy'}
+    assert vehicle.RC_IMPLS == {'rust': 'aav_rc'}
+    assert vehicle.check_legacy_impl(' Rust ') == 'rust'
     assert vehicle.check_rc_impl('rust') == 'rust'
+    for check in (vehicle.check_legacy_impl, vehicle.check_rc_impl):
+        with pytest.raises(ValueError, match='python'):
+            check('python')
     with pytest.raises(ValueError, match='legacy_impl:=c'):
         vehicle.check_legacy_impl('c')
     with pytest.raises(ValueError, match='rc_impl:=c'):
@@ -1102,10 +1106,13 @@ def test_the_car_costmap_chunks_follow_its_map(tmp_path):
     assert vehicle.car_costmap_chunks('/a/folder', empty) == '/a/folder'
 
 
-def test_lane_pose_impl_is_rust_or_python():
+def test_lane_pose_impl_is_rust_only():
+    # The Python (aav_lane_pose_py) went on 15 Dec.
     assert vehicle.DEFAULT_LANE_POSE_IMPL == 'rust'
-    assert vehicle.check_lane_pose_impl(' Python ') == 'python'
-    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose', 'python': 'aav_lane_pose_py'}
+    assert vehicle.check_lane_pose_impl(' Rust ') == 'rust'
+    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose'}
+    with pytest.raises(ValueError, match='lane_pose_impl:=python'):
+        vehicle.check_lane_pose_impl('python')
     with pytest.raises(ValueError, match='lane_pose_impl:=c'):
         vehicle.check_lane_pose_impl('c')
 
@@ -1282,7 +1289,7 @@ def test_the_rc_sends_its_car_command_only_when_asked_and_only_in_rust():
     assert vehicle.rc_car_command_params('rust', 'false') == {}
     assert vehicle.rc_car_command_params('python', '') == {}
     assert vehicle.rc_car_command_params('rust', 'true') == {'car_command': True}
-    with pytest.raises(ValueError, match='rc_impl:=rust'):
+    with pytest.raises(ValueError, match='rc_impl:=python'):
         vehicle.rc_car_command_params('python', 'true')
 
 

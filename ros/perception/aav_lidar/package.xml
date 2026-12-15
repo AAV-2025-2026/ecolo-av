@@ -18,8 +18,8 @@
 
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>ament_cmake_test</test_depend>
-  <!-- The node test plays aav_voxels_py's made-up lidar turn (from the source tree, so no
-       dependency: aav_voxels_py depends on this package) and compares with scan.py. -->
+  <!-- The node test plays aav_voxels' made-up lidar turn (test/lot.py, from the source
+       tree) and compares with scan.py. -->
   <test_depend>python3-numpy</test_depend>
   <test_depend>sensor_msgs_py</test_depend>
 

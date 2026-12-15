@@ -19,7 +19,7 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-PURE = ['ros/spine/aav_legacy', 'ros/inputs/aav_rc', 'ros/control/aav_ego',
+PURE = ['ros/spine/aav_legacy', 'ros/control/aav_ego',
         'ros/safety/aav_watchdog']
 # OpenCV's answers differ a little from one kind of processor to another.
 MADE_HERE = sys.platform == 'darwin' and platform.machine() == 'arm64'

@@ -39,7 +39,6 @@ current): after adding, moving or removing a package, run
 | [aav_things](../ros/perception/aav_things/README.md) | Rust | things in Rust (rclrs) | `crates/scene-core`, `crates/things-core` | `crates/things-node` | `test/` | `config/` |
 | [aav_voxel_map](../ros/perception/aav_voxel_map/README.md) | Rust | voxel_map in Rust (rclrs), the simulator's default, the car's challenger (TODO 22, voxel_map:=) | `crates/voxel-map-core`, `crates/voxel-place` | `crates/voxel-map-node` | `test/` | `launch/` |
 | [aav_voxels](../ros/perception/aav_voxels/README.md) | Rust | voxels in Rust (rclrs) | `crates/voxels` | `crates/voxels-node` | `test/` | - |
-| [aav_voxels_py](../ros/perception/aav_voxels_py/README.md) | Python | A trial beside aav_lidar's flat scan | `aav_voxels_py/cubes.py` | `aav_voxels_py/voxels_node.py` | `test/` | - |
 
 ## ros/pose
 
@@ -49,7 +48,6 @@ current): after adding, moving or removing a package, run
 | [aav_gps_guard](../ros/pose/aav_gps_guard/README.md) | Rust | gps_guard, in Rust (rclrs) | `crates/gps-guard-core` | `crates/gps-guard-node` | `test/` | - |
 | [aav_gps_heading](../ros/pose/aav_gps_heading/README.md) | Rust | gps_heading in Rust (rclrs) | `crates/gps-heading-core` | `crates/gps-heading-node` | `test/` | - |
 | [aav_lane_pose](../ros/pose/aav_lane_pose/README.md) | Rust | lane_pose in Rust (rclrs) | `crates/lane-fix` | `crates/lane-pose-node` | `test/` | - |
-| [aav_lane_pose_py](../ros/pose/aav_lane_pose_py/README.md) | Python | lane_pose | `aav_lane_pose_py/lane_fix.py` | `aav_lane_pose_py/lane_pose.py` | `test/` | - |
 | [aav_localization](../ros/pose/aav_localization/README.md) | launch, config | robot_localization configuration | - | - | - | `config/`, `launch/` |
 | [aav_localization_health](../ros/pose/aav_localization_health/README.md) | Rust | localization_health in Rust (rclrs) | `crates/health-core` | `crates/health-node` | `test/` | `config/` |
 | [aav_ndt](../ros/pose/aav_ndt/README.md) | Rust | NDT in Rust (rclrs), a trial | `crates/ndt-core` | `crates/ndt-node` | `test/` | `config/`, `launch/` |
@@ -105,8 +103,7 @@ current): after adding, moving or removing a package, run
 | [aav_drive_to_point](../ros/inputs/aav_drive_to_point/README.md) | Rust | point_driver and drive_to_point in Rust (rclrs) | `crates/point-core`, `aav_drive_to_point/(5 modules)` | `crates/point-node` | `test/` | `config/`, `launch/` |
 | [aav_joy_teleop](../ros/inputs/aav_joy_teleop/README.md) | Rust | The joystick as an Ackermann driver in Rust (rclrs), a challenger to stock teleop_twist_joy | `crates/joy-teleop-core` | `crates/joy-teleop-node` | - | - |
 | [aav_language](../ros/inputs/aav_language/README.md) | Python | Plain-English driving | `aav_language/(9 modules)` | `aav_language/agent.py`, `aav_language/drive_server.py`, `aav_language/run_eval.py` | `test/` | - |
-| [aav_rc](../ros/inputs/aav_rc/README.md) | Rust | rc_driver in Rust (rclrs) | `crates/rc-core` | `crates/rc-node` | - | - |
-| [aav_rc_py](../ros/inputs/aav_rc_py/README.md) | Python | The RC transmitter as a ROS driver (TODO 48) | `aav_rc_py/rc_drive.py` | `aav_rc_py/rc_driver.py` | `test/` | `launch/` |
+| [aav_rc](../ros/inputs/aav_rc/README.md) | Rust | rc_driver in Rust (rclrs), and its launch file (rc.launch.py | `crates/rc-core` | `crates/rc-node` | - | `launch/` |
 | [aav_scripted](../ros/inputs/aav_scripted/README.md) | Python | Scripted driver | `aav_scripted/speed_profile.py` | `aav_scripted/scripted_driver.py` | `test/` | `config/`, `launch/` |
 | [aav_teleop](../ros/inputs/aav_teleop/README.md) | launch, config | Human drivers | - | - | `test/` | `config/`, `launch/` |
 

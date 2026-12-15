@@ -19,7 +19,6 @@ pixi run build                          # once, and after every change
 pixi run bench                          # the car's software, with stand-ins
 pixi run bench-check                    # start it and test it: about 2 minutes
 pixi run -e ml bench perception:=true   # add the detector (RF-DETR Nano) and the stop sign
-pixi run bench-check --python-bridge     # the same check with the Python spine_bridge
 ```
 
 `spine_bridge` is the Rust one (`aav_spine`) since 23 Oct; `bridge:=python` runs

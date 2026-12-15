@@ -3,9 +3,8 @@
 ## Overview
 
 `lane_pose` in Rust (rclrs): **the default since 13 Dec** (Ben, 13 Dec: "Lets try to
-update everything to the modern versions all in rust"), beside `aav_lane_pose_py`'s Python
-node. The same node name, topics, parameters and answers. `lane_pose_impl:=python` falls
-back to the Python.
+update everything to the modern versions all in rust"); its Python twin
+(`aav_lane_pose_py`) went on 15 Dec (git tag `save/python-fallbacks-2026-12-15`).
 
 ```text
  lane_finder ──lines──┐
@@ -49,11 +48,11 @@ with `lane_pose:=true`. `car.launch.py` and `sim.launch.py` pass it on.
 ## Invariants
 
 - The same answers as `lane_fix.py`: `tests/vectors.rs` reads `vectors.json`, which
-  `gen_vectors.py` writes from the Python (1,500 line pairs, 300 covariances, 1,000
+  `gen_vectors.py` wrote from the Python (1,500 line pairs, 300 covariances, 1,000
   `roads_at` points on 5 maps, 20 runs of 250 pictures: every gate). The reasons and
   roads the same; the numbers within 1e-9 (the same bits on the Mac that wrote them).
-  `aav_lane_pose_py`'s `test_lane_pose_vectors.py` fails if the Python drifts: rerun
-  `gen_vectors.py`, then port the change.
+  The Python (`aav_lane_pose_py`) and its generator went on 15 Dec (git tag
+  `save/python-fallbacks-2026-12-15`): the vectors are now the spec.
 - `lane-fix` has no ROS; no `unwrap` in library code; `cargo fmt` and
   `cargo clippy -D warnings` clean. `Cargo.lock` committed; builds use `--locked`.
 
