@@ -1454,11 +1454,12 @@ def test_ndt_ekf_given_by_hand_wins():
         vehicle.check_ndt_ekf('maybe', 'm.pcd', True, 'world:=test_lot')
 
 
-def test_the_safety_filter_is_off_or_in_shadow_and_reads_the_car():
-    # safety_filter:= (13 Dec): never live from a launch switch.
+def test_the_safety_filter_is_off_in_shadow_or_live_and_reads_the_car():
+    # safety_filter:= (13 Dec; live 14 Dec, the simulator's only: car.launch.py has none).
     assert vehicle.check_safety_filter('') == 'off'
     assert vehicle.check_safety_filter(' Shadow ') == 'shadow'
-    for bad in ('live', 'on', 'true'):
+    assert vehicle.check_safety_filter('live') == 'live'
+    for bad in ('on', 'true'):
         with pytest.raises(ValueError, match='safety_filter'):
             vehicle.check_safety_filter(bad)
     cfg = vehicle.load()

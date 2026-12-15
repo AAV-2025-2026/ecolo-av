@@ -376,7 +376,11 @@ bench's argument names:
   safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
                       it reads the drivers' commands and says what it would send on
                       /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
-                      nothing drives from them. off (the default): not started
+                      nothing drives from them. off (the default): not started.
+                      live (14 Dec, the league's step): navigation's command goes through
+                      it (/drivers/nav/cmd_vel_raw -> filter -> /drivers/nav/cmd_vel), so
+                      it drives; the stop zone stays before it. Needs behaviour:=true (the
+                      road ahead it keeps to); not with car_command:=true
   actuator_model:=false  the old instant car instead of the actuator model (sim_adapter;
                       vehicle.yaml's actuators:), to compare the two
   actuators:="throttle_lag=0.3,drag=0.2"  the simulated car's own actuator numbers, over
@@ -727,6 +731,8 @@ def launch_setup(context):
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
                       'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group')}
+    # safety_filter:= off, shadow or live (navigation's command through it, 14 Dec).
+    filter_mode = vehicle.check_safety_filter(arg('safety_filter'))
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
@@ -990,6 +996,7 @@ def launch_setup(context):
                                            if world == worlds.CAMPUS and not flag['voxels']
                                            else ''),
                                stop_zone=radar or lidar or flag['ghost'],
+                               filter_live=str(filter_mode == 'live').lower(),
                                camera_obstacles=flag['camera_obstacles'],
                                max_speed=sim_speed,
                                reversing=str(flag['reversing']).lower(),
@@ -1097,12 +1104,20 @@ def launch_setup(context):
                                    arg('watchdog_impl'))))
     # safety_filter:=shadow (13 Dec): the filter judges the drivers' commands beside
     # navigation and only publishes what it would send; twist_mux never reads it.
-    if vehicle.check_safety_filter(arg('safety_filter')) == 'shadow' and flag['nav']:
+    # live (14 Dec): navigation's command goes through it (navigation.launch.py
+    # filter_live), the stop zone before it; the other drivers stay as they are.
+    if filter_mode == 'live' and flag['nav'] and not flag['behaviour']:
+        # The filter keeps the car inside the road ahead: with none, no forward motion.
+        raise ValueError('safety_filter:=live needs behaviour:=true (its road ahead)')
+    if filter_mode in ('shadow', 'live') and flag['nav']:
+        live = {'drivers': ['nav'], 'in_topic': '/drivers/{d}/cmd_vel_raw',
+                'out_topic': '/drivers/{d}/cmd_vel'} if filter_mode == 'live' else {}
         actions.append(Node(package='aav_safety_filter', executable='safety_filter',
                             name='safety_filter', output='screen',
                             parameters=[{'use_sim_time': True,
                                          **vehicle.safety_filter_params(vehicle.load(),
-                                                                        sim_speed)}]))
+                                                                        sim_speed),
+                                         **live}]))
     # The goal leash (TODO 116): a laptop driver (aav_language) that goes quiet loses its
     # goals, as on the car. Does nothing until the language driver beats.
     actions.append(Node(package=vehicle.GOAL_LEASH_IMPLS[

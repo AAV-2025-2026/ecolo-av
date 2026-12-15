@@ -4,7 +4,8 @@
 
 > **Off by default.** In the simulator, `safety_filter:=shadow` (13 Dec) starts it beside
 > navigation, in shadow: it publishes what it would send, and nothing drives from it.
-> Nothing on the car starts it.
+> `safety_filter:=live` (14 Dec) puts it in front of twist_mux for navigation: it drives
+> (it needs `behaviour:=true`, its road ahead). Nothing on the car starts it.
 
 The **safety filter** for the automatic drivers (TODO 104; the design "How the car stops",
 its filter and K1). An untrusted driver (navigation, the point driver, the AI or LLM slot)
@@ -135,6 +136,35 @@ offset). Two findings on the way: the speed barrier first trusted a closing spee
 which is wrong off the line on the inside of a bend (`closing` now uses
 `v·cos e_ψ / (1 − κ·e_y)`); and a car far off its line makes the frame meaningless (the
 nearest point jumps), hence `max_offset`.
+
+### In the league (14 Dec)
+
+TODO 8, step 1: live in Ravensim. Ben's MacBook, ROS domain 179,
+`pixi run measure controllers --tours lot --runs 3 --launch safety_filter:=live behaviour:=true`,
+against the same without the filter. The follower: MPPI (the tool's default).
+
+```text
+follower ─► smoother ─► stop zone ─► /drivers/nav/cmd_vel_raw ─► safety_filter ─► /drivers/nav/cmd_vel ─► twist_mux
+```
+
+| | Live | Without |
+|---|---|---|
+| Legs reached | **8/12** | 6/12 |
+| Stop-zone stops | **4** | 926 |
+| Off the path, mean | **0.30 m** | 0.41 m |
+| Sway | 0.037 m/s² | 0.035 m/s² |
+| Hardest speed change | 1.51 m/s² | **0.84 m/s²** |
+| Jerk (RMS) | 0.22 m/s³ | 0.19 m/s³ |
+
+- Both miss "turn back" and "home" in runs 1 and 2: the follower stops asking (the
+  filter passed 0.002 m/s on). The filter's run 3 reached all four.
+- Without it, the stop zone stopped the car hundreds of times at the same spot; with it,
+  the filter slowed the car first (`speed_barrier`).
+- Worse: one harder speed change. **Not the default yet.** The next steps: the same with
+  the MPC (the default follower), then the sim default; stands and the car later, with
+  their gates (`docs/actuator-tests.md`).
+- Found on the way: with `behaviour:=false` there is no road ahead, so the filter sent
+  0 m/s and the car never moved. `safety_filter:=live` now refuses to start without it.
 
 ### What the tests found (23 Nov)
 

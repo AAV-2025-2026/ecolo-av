@@ -54,7 +54,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ✅ |
 | 6 | Behaviour waits for the oncoming lane before a pass | ✅ |
 | 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ✅ |
-| 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | ⬜ |
+| 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | 🔧 step 1: `safety_filter:=live` in the sim; the lot with MPPI 8/12 legs against 6/12, the stop zone 4 stops against 926; next the MPC, then the sim default |
 | 9 | Cameras name things more reliably (the parked-car test) | ⬜ |
 
 ### World, maps and hardware
