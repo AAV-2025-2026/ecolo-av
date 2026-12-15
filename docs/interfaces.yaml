@@ -111,9 +111,14 @@ topics:
     note: Priority 25 - below every person, test and script, above navigation. Only while a /drive_to_point goal runs (aav_drive_to_point, pixi run drive-to-point; docs/a-to-b.md). Drives on GPS, so the stop-sign and sensor locks (30) hold it. It also reads /control/cmd_vel, to stop when someone else takes over.
   /drivers/nav/cmd_vel:
     type: geometry_msgs/msg/TwistStamped
-    pub: [velocity_smoother, stop_zone]
+    pub: [velocity_smoother, stop_zone, safety_filter]
     sub: [twist_mux, language_drive, ego]
-    note: Priority 20. Navigation (ours since Nav2 went, 17 Nov). From the stop zone (aav_stop_zone) where a radar, lidar or ghost feeds it (navigation.launch.py stop_zone:=true - the bench, the car with its radar or lidar, the simulator's road and test_lot worlds), else straight from velocity_smoother (aav_smoother's car_smoother under Nav2's old node name, docs/own-smoother.md).
+    note: Priority 20. Navigation (ours since Nav2 went, 17 Nov). From the stop zone (aav_stop_zone) where a radar, lidar or ghost feeds it (navigation.launch.py stop_zone:=true - the bench, the car with its radar or lidar, the simulator's road and test_lot worlds), else straight from velocity_smoother (aav_smoother's car_smoother under Nav2's old node name, docs/own-smoother.md). With sim.launch.py safety_filter:=live (14 Dec, the simulator only) from the safety filter, which reads /drivers/nav/cmd_vel_raw.
+  /drivers/nav/cmd_vel_raw:
+    type: geometry_msgs/msg/TwistStamped
+    pub: [velocity_smoother, stop_zone]
+    sub: [safety_filter]
+    note: Only with sim.launch.py safety_filter:=live (14 Dec, the simulator only; navigation.launch.py filter_live:=true) - navigation's command before the safety filter (aav_safety_filter), which sends the nearest safe one on /drivers/nav/cmd_vel. From the stop zone where one runs, else from velocity_smoother.
   /control/cmd_vel_smoothed:
     type: geometry_msgs/msg/TwistStamped
     pub: [velocity_smoother]
@@ -171,7 +176,7 @@ topics:
     type: geometry_msgs/msg/TwistStamped
     pub: [safety_filter]
     sub: []
-    note: Only with the safety filter running in shadow (its default out_topic, /safety/filter/shadow/{d}/cmd_vel, one per driver in its drivers - nav, point, ai by default; this entry stands for all three). The command the filter would send for that driver, its header kept. Nothing drives by it. Live (K1), out_topic is /drivers/{d}/cmd_vel and in_topic /drivers/{d}/cmd_vel_raw.
+    note: Only with the safety filter running in shadow (its default out_topic, /safety/filter/shadow/{d}/cmd_vel, one per driver in its drivers - nav, point, ai by default; this entry stands for all three). The command the filter would send for that driver, its header kept. Nothing drives by it. Live (K1; sim.launch.py safety_filter:=live, navigation only, 14 Dec), out_topic is /drivers/{d}/cmd_vel and in_topic /drivers/{d}/cmd_vel_raw.
   /safety/stop_zone/state:
     type: nav2_msgs/msg/CollisionMonitorState
     pub: [stop_zone]

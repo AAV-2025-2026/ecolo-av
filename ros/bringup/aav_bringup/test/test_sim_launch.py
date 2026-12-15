@@ -419,7 +419,7 @@ def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
     assert 'watchdog.launch.py' not in included(started(SIM, world='road', watchdog='false'))
 
 
-def test_the_safety_filter_runs_only_in_shadow_and_only_when_asked():
+def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
     # safety_filter:=shadow (13 Dec): beside navigation, publishing only what it would send.
     assert 'safety_filter' not in names(started(SIM, world='test_lot'))
     assert 'safety_filter' not in names(started(SIM, world='test_lot', nav='false',
@@ -435,8 +435,21 @@ def test_the_safety_filter_runs_only_in_shadow_and_only_when_asked():
     assert not {'in_topic', 'out_topic'} & set(given)
     assert parameters(node(started(SIM, world='test_lot', safety_filter='shadow',
                                    sim_speed='3'), 'safety_filter'))['max_speed'] == 3.0
+    assert included(started(SIM, world='test_lot',
+                            safety_filter='shadow'))['navigation.launch.py'][
+        'filter_live'] == 'false'
+    # Live (14 Dec): navigation's command only, through it; navigation sends to _raw.
+    live = parameters(node(started(SIM, world='test_lot', safety_filter='live',
+                                   behaviour='true'), 'safety_filter'))
+    assert (list(live['drivers']), live['in_topic'], live['out_topic']) == (
+        ['nav'], '/drivers/{d}/cmd_vel_raw', '/drivers/{d}/cmd_vel')
+    assert included(started(SIM, world='test_lot',
+                            safety_filter='live', behaviour='true'))['navigation.launch.py'][
+        'filter_live'] == 'true'
     with pytest.raises(ValueError, match='safety_filter'):
-        started(SIM, safety_filter='live')
+        started(SIM, safety_filter='on')
+    with pytest.raises(ValueError, match='needs behaviour'):
+        started(SIM, world='test_lot', safety_filter='live', behaviour='false')
 
 
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):

@@ -1959,14 +1959,14 @@ def mpc_corridor_params(cfg, lane_map):
 # safety_filter:= (13 Dec): aav_safety_filter beside navigation, in shadow only. It reads
 # the drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
 # and /safety/filter/status; nothing reads those to drive. Live (K1) is not a choice here.
-SAFETY_FILTER_MODES = ('off', 'shadow')
+SAFETY_FILTER_MODES = ('off', 'shadow', 'live')
 
 
 def check_safety_filter(value):
-    """Return safety_filter:= checked: off (the default, also empty) or shadow."""
+    """Return safety_filter:= checked: off (the default, also empty), shadow or live."""
     text = str(value).strip().lower() or 'off'
     if text not in SAFETY_FILTER_MODES:
-        raise ValueError(f'safety_filter:={value}: off or shadow (it never drives)')
+        raise ValueError(f'safety_filter:={value}: off, shadow or live (the simulator only)')
     return text
 
 
