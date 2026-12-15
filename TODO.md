@@ -82,6 +82,20 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 24 | Clean-up sweep: the last `_rs` names (switch values `mpc_lag_rs`, `hybrid_rs`, `lattice_rs`; old package names in docs), and anything else built twice (Ben: "well structured and organized") | ✅ `path:=lattice` and `path:=hybrid` (were `lattice_rs`, `hybrid_rs`; `mpc_lag_rs` had gone 13 Dec); the dated pages keep the names they were scored under. Nothing else built twice found: the `_py` fallbacks stay on purpose |
 | 21 | All the architecture pages; clean every doc and code comment; plain names for the three smoothers | ⬜ |
 
+### Loose ends found 14-15 Dec
+
+| # | What | Status |
+|---|---|---|
+| 25 | Ladder rung 1 "On stands" hangs (22 min, the other rungs never ran) | ⬜ tester |
+| 26 | The lot tour's "turn back" leg gets stuck: the stop zone fires 218 times there, with or without the filter | ⬜ |
+| 27 | The MPC with the live filter drove 46 m on a 41 m leg; one replan run went stale 5 s (costmap and follower quiet) | ⬜ |
+| 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
+| 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |
+| 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ⬜ |
+| 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ⬜ |
+
+For the hardware lead (not 0.5): an RTK receiver (ZED-F9P or F9R) if centimetres are wanted; measure the ESP32's `wifi-control` build on the bench before flashing (about 20 KB left); the ESP32's "on stands" flag. Ben's call later: a hall's own NDT fit floor, if a real hall sits near 2.3.
+
 ### The 0.5 wrap-up
 
 | # | What | Status |
