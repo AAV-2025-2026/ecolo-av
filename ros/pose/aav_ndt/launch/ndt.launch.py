@@ -3,7 +3,7 @@ NDT on a saved lidar map (aav_ndt, Rust): the node ndt, a trial. Never TF.
 
   ros2 launch aav_ndt ndt.launch.py [ndt_map:=maps/ndt/test_lot.pcd] [ndt_x:=0.0]
       [ndt_y:=0.0] [ndt_yaw:=0.0] [ndt_from_global:=false] [ndt_chunks:=]
-      [use_sim_time:=false]
+      [ndt_cubes:=pcd] [use_sim_time:=false]
 
 The arguments start with ndt_: included launch files share their arguments, and sim's
 own map and start_y mean other things (aav_bringup README).
@@ -17,6 +17,9 @@ ndt_from_global  take ekf_global's pose instead (the car)
 ndt_chunks  a folder of the map in 64 m chunks (ndt-chunks writes it; chunks.yaml beside
             it): only the 3 x 3 round the car is held, rebuilt as it drives (TODO 175).
             Empty (the default): the whole ndt_map, built once
+ndt_cubes   where the cubes come from: pcd (the default: the chunks' points) or voxels (a
+            challenger, 15 Dec: the one voxel map's voxels/ layer beside the chunks, its
+            levels 3-5, made by voxel-bake; docs/trials.md). voxels needs ndt_chunks
 
 The lidar's mount (lidar_link) and the car's box (vehicle.self_box) come from aav_description's
 vehicle.yaml; the rest from config/ndt.yaml. Topics: docs/interfaces.yaml
@@ -73,6 +76,23 @@ def chunks_path(given):
     return path
 
 
+NDT_CUBES = ('pcd', 'voxels')
+
+
+def cubes_from(given, chunks):
+    """Return ndt_cubes:= checked: pcd, or voxels with the voxels/ layer beside the chunks."""
+    text = given.strip().lower() or 'pcd'
+    if text not in NDT_CUBES:
+        raise ValueError(f"ndt_cubes:={given}: pcd (the chunks' points) or voxels")
+    if text == 'voxels':
+        layer = os.path.join(os.path.dirname(chunks), 'voxels') if chunks else ''
+        if not layer or not os.path.isdir(layer):
+            raise ValueError('ndt_cubes:=voxels needs ndt_chunks with a voxels/ folder beside '
+                             'it: cargo run --release -p voxel-place --bin voxel-bake -- '
+                             'maps/campus/chunks 3 (in ros/perception/aav_voxel_map)')
+    return text
+
+
 def nodes(context):
     def arg(name):
         return LaunchConfiguration(name).perform(context)
@@ -96,6 +116,8 @@ def nodes(context):
                              car_parameters(vehicle.load()), start,
                              {'map': map_path(arg('ndt_map')),
                               'map_chunks': chunks_path(arg('ndt_chunks')),
+                              'cubes_from': cubes_from(arg('ndt_cubes'),
+                                                       chunks_path(arg('ndt_chunks'))),
                               'use_sim_time': arg('use_sim_time').lower() == 'true'}])]
 
 
@@ -117,6 +139,9 @@ def generate_launch_description():
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='a folder of the map in chunks (empty: the whole '
                                           'ndt_map)'),
+        DeclareLaunchArgument('ndt_cubes', default_value='pcd',
+                              description="pcd: the cubes from the chunks' points; voxels: "
+                                          'from the voxels/ layer beside them (a challenger)'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=nodes),
     ])

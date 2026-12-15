@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::*;
 
 /// A small fixed random source (no crates): xorshift.
@@ -355,4 +357,55 @@ fn the_live_map_remembers_a_post_and_lets_go_of_one_that_left() {
     let left: Vec<Vec3> = live.cubes(|p| p, |_, _| 0.0, band).collect();
     assert_eq!(left.len(), 1, "the person left: {left:?}");
     assert!(close(left[0][0], 10.1, 0.13));
+}
+
+#[test]
+fn a_baked_chunk_reads_back_the_same() {
+    // A wall and some road across three chunks, baked at level 1 and carried up.
+    let points: Vec<Vec3> = (0..400)
+        .map(|i| {
+            let k = f64::from(i);
+            [
+                -840.0 + k * 0.2,
+                -830.0 + (k * 0.37) % 3.0,
+                (k * 0.13) % 2.0,
+            ]
+        })
+        .collect();
+    let level = Level::new(1).expect("a level");
+    let mut map = VoxelMap::new(Grid::default(), Rings::only(level));
+    assert_eq!(map.insert_cloud(&points, [0.0; 3], 0), points.len());
+    assert!(
+        map.voxels(Level::FINEST).is_empty(),
+        "nothing finer than asked"
+    );
+    let chunks: BTreeSet<_> = Level::all()
+        .flat_map(|l| map.voxels(l))
+        .map(|(k, _)| file::chunk_of(k))
+        .collect();
+    assert_eq!(chunks, BTreeSet::from([(0, 1), (1, 1), (2, 1)]));
+    let mut back = VoxelMap::new(Grid::default(), Rings::only(level));
+    for chunk in &chunks {
+        let mut bytes = Vec::new();
+        let voxels = map.chunk(*chunk);
+        file::write(&mut bytes, voxels.iter().map(|(k, s)| (*k, s))).expect("written");
+        let read = file::read(&mut bytes.as_slice()).expect("read");
+        assert_eq!(read.len(), voxels.len());
+        back.load(read);
+    }
+    for l in Level::all() {
+        let (a, b) = (map.voxels(l), back.voxels(l));
+        assert_eq!(a.len(), b.len(), "{l}");
+        for ((ka, sa), (kb, sb)) in a.iter().zip(&b) {
+            assert_eq!((ka, sa.n, sa.hits), (kb, sb.n, sb.hits));
+            // Kept as f32: the same to a part in ten million.
+            for (a, b) in sa.s.iter().chain(&sa.ss).zip(sb.s.iter().chain(&sb.ss)) {
+                assert!((a - b).abs() <= 1e-6 * a.abs().max(1.0), "{a} {b}");
+            }
+        }
+    }
+    assert!(matches!(
+        file::read(&mut &b"not a voxel file"[..]),
+        Err(file::FileError::NotVoxels)
+    ));
 }

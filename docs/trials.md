@@ -213,6 +213,47 @@ Recorded: the s-course drive (MPC, 93 s, 931 clouds of 28,800 points, `ros/perce
 * The s-course after it, once: 2 of 5, then the whole stack went STALE (every input,
   as in the first try above: the load, not the map). To run again.
 
+## NDT's cubes from the voxel map (15 Dec)
+
+`ndt_cubes:=voxels` (TODO 22, the design's steps 3-4): NDT's 4, 2 and 1 m cubes from the
+one voxel map's place map (levels 5, 4, 3: each voxel's count, mean and covariance), not
+from the PCD chunks' points. `voxel-bake` (`aav_voxel_map` `voxel-place`) bakes a map's
+`ndt/i_j.pcd` into `voxels/i_j.bin` (RavenTiles' new layer; `voxels: N` in `chunks.yaml`).
+
+```sh
+cd ros/perception/aav_voxel_map
+cargo run --release -p voxel-place --bin voxel-bake -- ../../../maps/campus/chunks 3
+cargo run --release -p voxel-place --bin ndt-replay -- DRIVE.bin ../../../maps/campus/chunks voxels
+```
+
+| The campus's map | PCD chunks (today) | `voxels/`, levels 3-6 |
+|---|---|---|
+| on disk | 142 MB | **107 MB** (levels 1-6: 1.06 GB; 2-6: 389 MB) |
+| the bake | - | 1.7 s for 12.3 M points, 699 chunks |
+| cubes round the start (4, 2, 1 m) | 209, 667, 1,954 | the same |
+| the 3 x 3 chunks loaded | 3 ms | **2 ms** |
+
+The same recorded s-course drive (931 clouds), `ndt-replay`: the same localizer, the
+same settings (the campus's floor 0.45 m, score 1.3), only the cubes differ:
+
+| | Fits | Off, mean | 95 % | Worst | ms a cloud |
+|---|---|---|---|---|---|
+| PCD | 837 (90 %) | 0.014 m | 0.024 m | 0.036 m | 0.60 |
+| voxels | 837 (90 %) | 0.014 m | 0.024 m | 0.036 m | 0.59 |
+
+Live, one s-course each (MPC), `/localization/ndt/pose` against the truth:
+
+| Run | Poses | Off, mean | 95 % | Worst | Course |
+|---|---|---|---|---|---|
+| PCD (93 s recorded) | 837 | 0.014 m | 0.024 m | 0.036 m | 5 of 5 |
+| voxels | 1,098 in 129 s | 0.012 m | 0.030 m | 0.047 m | 5 of 5, 123 s |
+
+* **Verdict: a tie on the pose, a smaller and faster map.** The design's bar ("the same
+  or better off, and a smaller, faster-loading map") is met on one drive. **The default
+  in the simulator since 15 Dec** where `voxels/` was baked (Ben: "not worried about
+  breaking things"; `pixi run campus` bakes it); `ndt_cubes:=pcd` is today's, the
+  baseline above.
+
 ## The navigation group: one program (15 Dec, the default)
 
 `nav_group:=true` (TODO 23, [the design](designs/2026-12-14_navigation-group.md)):

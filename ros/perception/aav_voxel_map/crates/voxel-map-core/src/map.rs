@@ -28,6 +28,19 @@ impl Default for Rings {
 }
 
 impl Rings {
+    /// Every point into `level` (0 to 2), however far: a place map's bake.
+    #[must_use]
+    pub fn only(level: Level) -> Rings {
+        let n = usize::from(level.number());
+        let mut reach = [-1.0; 3];
+        for (i, r) in reach.iter_mut().enumerate() {
+            if i >= n {
+                *r = f64::INFINITY;
+            }
+        }
+        Rings { reach }
+    }
+
     /// The finest level a point `distance` m from the car goes into, or `None` past them.
     #[must_use]
     pub fn finest(&self, distance: f64) -> Option<Level> {
@@ -244,6 +257,16 @@ impl VoxelMap {
             block.retain(|s| s.n > 0);
         }
         self.blocks.retain(|_, b| !b.is_empty());
+    }
+
+    /// Add `stats` (about `key`'s centre) to the voxel at `key`, made if new.
+    pub(crate) fn merge(&mut self, key: VoxelKey, stats: &Stats) {
+        let (block, index) = key.split();
+        self.blocks
+            .entry(block)
+            .or_default()
+            .entry(index)
+            .merge(stats);
     }
 
     /// m: from `parent`'s centre to `child`'s.

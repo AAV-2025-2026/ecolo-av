@@ -273,6 +273,10 @@ bench's argument names:
                       held (TODO 175). Empty: on the campus, its chunks when pixi run
                       campus made them (scored as good as the whole map, 15 Nov), else the
                       whole map; off: the whole map; a folder: those chunks
+  ndt_cubes:=         with NDT on chunks, where its cubes come from. Empty (the default
+                      since 15 Dec): voxels, the one voxel map's voxels/ layer beside them
+                      (levels 3-5, voxel-bake's; pixi run campus bakes it), where it was
+                      baked, else pcd; pcd: the chunks' points (scores: docs/trials.md)
   ndt_ekf:=auto       NDT as above (ndt:=true is implied), and ekf_global takes its pose
                       (x, y, yaw) beside the GPS (aav_localization config/ekf_global_ndt.yaml).
                       auto, the default since 3 Dec: on where the world has its NDT map
@@ -1098,6 +1102,14 @@ def launch_setup(context):
         if arg('ndt_min_score').strip():
             # Typed by hand: wins over the world's (a challenger's floor, 6 Dec).
             here['ndt_min_score'] = str(float(arg('ndt_min_score')))
+        # NDT's cubes from the voxels/ layer beside the chunks, where it was baked (the
+        # default since 15 Dec, Ben: "not worried about breaking things"); else, or with
+        # ndt_cubes:=pcd, from the chunks' points. ndt.launch.py checks.
+        cubes = arg('ndt_cubes').strip().lower() or (
+            'voxels' if ndt_chunks and os.path.isdir(
+                os.path.join(os.path.dirname(ndt_chunks), 'voxels')) else '')
+        if cubes:
+            here['ndt_cubes'] = cubes
         actions.append(include(context, 'aav_ndt', 'ndt.launch.py', use_sim_time='true',
                                ndt_map=ndt_map, ndt_chunks=ndt_chunks,
                                ndt_x=start_x, ndt_y=start_y,
@@ -1847,6 +1859,10 @@ def generate_launch_description():
                               description='wide (the default since 14 Dec: ekf_global '
                                           'refuses NDT past 20 sigma) or narrow (5 sigma, '
                                           'as before; the car keeps narrow)'),
+        DeclareLaunchArgument('ndt_cubes', default_value='',
+                              description='with NDT on chunks: empty, the voxels/ layer '
+                                          'beside them where baked, else pcd; pcd: '
+                                          "the chunks' points; voxels"),
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: the map in 64 m chunks from this '
                                           "folder (TODO 175). Empty: the campus's chunks "

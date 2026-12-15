@@ -18,6 +18,7 @@
 
 mod block;
 mod feed;
+pub mod file;
 mod fresh;
 mod grid;
 mod hash;

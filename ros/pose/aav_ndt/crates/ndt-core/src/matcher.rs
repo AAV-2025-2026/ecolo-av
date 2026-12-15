@@ -163,6 +163,25 @@ impl Matcher {
         Ok(Self { levels, settings })
     }
 
+    /// From maps already made, one a cube size, biggest first (`CubeMap::from_curves`).
+    ///
+    /// # Errors
+    ///
+    /// [`MapError::BadCube`] with no maps.
+    pub fn from_maps(maps: Vec<CubeMap>, settings: MatchSettings) -> Result<Self, MapError> {
+        if maps.is_empty() {
+            return Err(MapError::BadCube(f64::NAN));
+        }
+        let levels = maps
+            .into_iter()
+            .map(|map| Level {
+                gauss: Gauss::new(map.side(), settings.outlier_ratio),
+                map,
+            })
+            .collect();
+        Ok(Self { levels, settings })
+    }
+
     /// The cube sizes and how many curves each has.
     pub fn levels(&self) -> impl Iterator<Item = (f64, usize)> + '_ {
         self.levels.iter().map(|l| (l.map.side(), l.map.len()))
