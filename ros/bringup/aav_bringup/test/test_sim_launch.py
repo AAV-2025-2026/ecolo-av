@@ -428,7 +428,7 @@ def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
 
 def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
     # safety_filter:=shadow (13 Dec): beside navigation, publishing only what it would send.
-    assert 'safety_filter' not in names(started(SIM, world='test_lot'))
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', tracker='mpc'))
     assert 'safety_filter' not in names(started(SIM, world='test_lot', nav='false',
                                                 safety_filter='shadow'))
     shadow = node(started(SIM, world='test_lot', safety_filter='shadow'), 'safety_filter')
@@ -457,6 +457,27 @@ def test_the_safety_filter_runs_only_when_asked_and_drives_only_live():
         started(SIM, safety_filter='on')
     with pytest.raises(ValueError, match='needs behaviour'):
         started(SIM, world='test_lot', safety_filter='live', behaviour='false')
+
+
+def test_the_safety_filter_turns_on_with_mppi_never_with_the_mpc():
+    # auto, the default (Ben, 15 Dec): live with MPPI and a road ahead.
+    sent = started(SIM, world='test_lot', tracker='mppi', behaviour='true')
+    live = parameters(node(sent, 'safety_filter'))
+    assert (live['in_topic'], live['out_topic']) == ('/drivers/{d}/cmd_vel_raw',
+                                                     '/drivers/{d}/cmd_vel')
+    assert included(sent)['navigation.launch.py']['filter_live'] == 'true'
+    # Never with the MPC: its barriers do the job (it lost 3 of 12 legs with the filter).
+    sent = started(SIM, world='test_lot', tracker='mpc', behaviour='true')
+    assert 'safety_filter' not in names(sent)
+    assert included(sent)['navigation.launch.py']['filter_live'] == 'false'
+    # No road ahead to keep to: off, not an error.
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', tracker='mppi',
+                                                behaviour='false'))
+    # Asked by hand, it still wins: off with MPPI, shadow with the MPC.
+    assert 'safety_filter' not in names(started(SIM, world='test_lot', tracker='mppi',
+                                                behaviour='true', safety_filter='off'))
+    assert 'safety_filter' in names(started(SIM, world='test_lot', tracker='mpc',
+                                            safety_filter='shadow'))
 
 
 def test_the_watchdog_wants_the_hud_only_where_one_runs(hud_package):

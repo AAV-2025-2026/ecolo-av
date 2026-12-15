@@ -388,7 +388,9 @@ bench's argument names:
   safety_filter:=shadow  the safety filter (aav_safety_filter) beside navigation, in shadow:
                       it reads the drivers' commands and says what it would send on
                       /safety/filter/shadow/<driver>/cmd_vel and /safety/filter/status;
-                      nothing drives from them. off (the default): not started.
+                      nothing drives from them. off: not started. auto (the default,
+                      Ben 15 Dec): live with tracker:=mppi and behaviour:=true, else
+                      off; never with the MPC (its barriers do the job).
                       live (14 Dec, the league's step): navigation's command goes through
                       it (/drivers/nav/cmd_vel_raw -> filter -> /drivers/nav/cmd_vel), so
                       it drives; the stop zone stays before it. Needs behaviour:=true (the
@@ -751,7 +753,7 @@ def launch_setup(context):
     if flag['virtual_things'] and not flag['world_peer']:
         raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
                          'brings the virtual things in')
-    # safety_filter:= off, shadow or live (navigation's command through it, 14 Dec).
+    # safety_filter:= auto, off, shadow or live (navigation's command through it, 14 Dec).
     filter_mode = vehicle.check_safety_filter(arg('safety_filter'))
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
@@ -760,6 +762,10 @@ def launch_setup(context):
     if controller not in vehicle.CONTROLLERS:
         raise ValueError(f'controller:={controller}: pick one of {", ".join(vehicle.CONTROLLERS)}')
     tracker = vehicle.check_tracker(arg('tracker'), flag['reversing'])
+    # auto (the default, Ben 15 Dec): live with MPPI and a road ahead, never with the MPC.
+    filter_mode = vehicle.safety_filter_mode(
+        filter_mode, tracker, flag['behaviour'] and flag['nav'],
+        vehicle.check_car_command(arg('car_command')))
     # The simulated car's speed loop, and the one the followers', ego's and behaviour's
     # models assume: the car's own unless speed_loop_model:= says otherwise (TODO 163).
     speed_loop = vehicle.check_speed_loop(arg('speed_loop'))
@@ -1662,9 +1668,10 @@ def generate_launch_description():
         DeclareLaunchArgument('ghost', default_value='false',
                               description='a pretend person only navigation sees (aav_ghost); '
                                           'place it with pixi run ghost ahead 10'),
-        DeclareLaunchArgument('safety_filter', default_value='off',
-                              description='shadow: the safety filter beside navigation, '
-                                          'publishing only what it would send; off: none'),
+        DeclareLaunchArgument('safety_filter', default_value='auto',
+                              description='auto: live with tracker:=mppi and behaviour, '
+                                          'else off; shadow: beside navigation, publishing '
+                                          'only what it would send; live; off: none'),
         DeclareLaunchArgument('sim_speed', default_value='',
                               description='m/s, up to 5: a higher top speed for ego and the '
                                           "follower than the car's 1.0, simulators only"),

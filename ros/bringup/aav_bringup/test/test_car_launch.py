@@ -1398,8 +1398,13 @@ def test_the_car_runs_only_its_one_way_of_each_level():
     # The follower: the default, and mppi by hand (Ben, 13 Dec: "Allow MPPI fallback").
     nav = included(started(CAR, machine='all'))['navigation.launch.py']
     assert nav['tracker'] == 'mpc'
-    nav = included(started(CAR, machine='all', tracker='mppi'))['navigation.launch.py']
+    sent = started(CAR, machine='all', tracker='mppi')
+    nav = included(sent)['navigation.launch.py']
     assert nav['tracker'] == 'mppi'
+    # The safety filter turns on with MPPI in the simulator only (Ben, 15 Dec): never
+    # on the car unless asked.
+    assert ('aav_safety_filter', 'safety_filter') not in nodes(sent)
+    assert nav.get('filter_live', 'false') == 'false'
     with pytest.raises(ValueError, match='tracker:=stanley'):
         started(CAR, machine='all', tracker='stanley')
 
