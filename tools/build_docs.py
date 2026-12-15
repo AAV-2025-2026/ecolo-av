@@ -197,6 +197,8 @@ PAGES = [
     ('mcp.md', 'AI apps (MCP)', 'Claude and other AI apps: read the project and the graph'),
     ('plain-english.md', 'Plain English', 'Type what the car should do; a model plans it'),
     ('model-comparison.md', 'Newer models', 'YOLO26 and RF-DETR vs YOLO11; newer local LLMs'),
+    ('detector-test.md', 'The detector test',
+     'RF-DETR, D-FINE and YOLO11 live on a Mac (Core ML), then the Orin'),
     ('onnx.md', 'ONNX from Rust',
      'The detector as ONNX, run from Rust: same boxes, its time, the Orin'),
     ('firmware.md', 'Firmware', 'ros vs firmware, the CAN contract, the spine'),

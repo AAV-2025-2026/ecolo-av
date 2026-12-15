@@ -6,6 +6,11 @@ The camera and the detector, live: boxes, names and numbers on a page of their o
     pixi run cam-check --camera 1         # a USB camera
     pixi run cam-check --camera picture.jpg --seconds 20
     pixi run cam-check --seconds 30 --json   # the run's numbers at the end, as JSON
+    pixi run -e ml python3 tools/cam_check.py --backend ort-coreml --model models/rf-detr-nano.onnx
+
+--backend runs one detector in this process, no ROS (cam_direct.py): ONNX Runtime on the
+CPU, Core ML or TensorRT, a Core ML .mlpackage, or Ultralytics; for comparing detectors
+on the same scene (docs/detector-test.md). The page is the same.
 
 It starts lab.launch.py with the camera (the Rust detector, Core ML on a Mac) in its own
 process group, and stops it when this stops: Ctrl-C, --seconds, or an error. The camera
@@ -28,6 +33,7 @@ import sys
 import threading
 import time
 
+from cam_direct import BACKENDS
 from cam_stats import CamStats
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -169,6 +175,31 @@ def stop_group(proc):
             continue
 
 
+def direct(args, shared, stop, server):
+    """Run one model here (cam_direct.py) until --seconds or Ctrl-C; print its numbers."""
+    import cam_direct
+    if not args.model:
+        print('cam-check: --backend needs --model', file=sys.stderr)
+        return 2
+    print(f'cam-check: {args.model} on {args.backend}, the camera {args.camera}; the page: '
+          f'http://localhost:{args.port}. Ctrl-C stops.', flush=True)
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    try:
+        summary = cam_direct.run(args, shared, stop)
+    except KeyboardInterrupt:
+        stop.set()
+        return 1
+    finally:
+        server.shutdown()
+    print(json.dumps(summary) if args.json else
+          f"cam-check: {summary['model']} on {summary['backend']} ({summary['coverage']}): "
+          f"{summary['per_second']} /s, detector {summary['infer_ms_median']} ms "
+          f"(95 %: {summary['infer_ms_95']}), picture to boxes {summary['ms_median']} ms; "
+          f"CPU {summary['cpu_percent']} %, {summary['rss_mb_peak']} MB; "
+          f"seen: {summary['pictures_with'] or 'none'}. The camera is closed.")
+    return 0 if summary['pictures'] else 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--camera', default='0',
@@ -177,12 +208,19 @@ def main():
     ap.add_argument('--port', type=int, default=8791, help="this page's port")
     ap.add_argument('--web-port', type=int, default=8780, help="the Lab page's port")
     ap.add_argument('--json', action='store_true', help='the numbers at the end as JSON')
+    ap.add_argument('--backend', choices=('ros',) + BACKENDS, default='ros',
+                    help='ros: the launch and the Rust detector; else one model here, no ROS')
+    ap.add_argument('--model', default='', help='the model file, with --backend')
+    ap.add_argument('--threshold', type=float, default=0.5, help='lowest score kept')
+    ap.add_argument('--snapshot', default='', help='with --backend: the last picture, boxed')
     ap.add_argument('launch', nargs='*', help='name:=value for lab.launch.py')
     args = ap.parse_args()
 
     shared = Shared()
     stop = threading.Event()
     server = serve(shared, args.port)
+    if args.backend != 'ros':
+        return direct(args, shared, stop, server)
     lab, log = start_lab(args.camera, args.web_port, args.launch)
     print(f'cam-check: the camera {args.camera} and the detector; the page: '
           f'http://localhost:{args.port} (the launch log: {log}). Ctrl-C stops.', flush=True)

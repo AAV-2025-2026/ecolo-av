@@ -100,6 +100,8 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `replay_commands.sh` | plays a bag's commands into `/drivers/replay/cmd_vel` (no flags, never local) | - |
 | `build_engine.py` | the Orin's TensorRT model, on the Orin (JetPack's Python) | - |
 | `cam_check.py` | the camera and the detector live (`lab.launch.py` with a camera, in its own process group): boxes and names on its own page, port 8791; the numbers by `cam_stats.py` (no ROS, tested). Saves no picture | `cam-check` |
+| `cam_direct.py` | `cam_check.py --backend`: the camera and one model in this process, no ROS (ONNX Runtime on the CPU, Core ML or TensorRT; a `.mlpackage`; Ultralytics); ms, CPU, memory, the graph's share ([detector-test](../docs/detector-test.md)) | - (`pixi run -e ml python3 tools/cam_check.py --backend ...`) |
+| `detector_test.sh` | the detector test: RF-DETR Nano, D-FINE N and S, YOLO11n, 30 s each on one camera; `mac` (Core ML) or `orin` (TensorRT FP16, tegrastats); one table | - |
 | `calibrate_camera.py` | calibrate a streamed camera; print the board | `calibrate-camera` |
 | `camera_calibration_cv5.py` | ROS's camera_calibration with OpenCV 5's corners | (calibrate_camera.py) |
 
@@ -213,6 +215,7 @@ Each lands outside git, checksum pinned where the script says.
 | `can_load.py` | the CAN bus load from `firmware/can/aav.dbc` | - |
 | `compare_detectors.py` | YOLO11, YOLO26 and RF-DETR on the same pictures | - |
 | `export_model.py` | a detector to Core ML (Mac) or ONNX (Orin, and the Rust detector) | - (`pixi run -e ml python3 tools/export_model.py --format coreml`) |
+| `export_dfine.py` | D-FINE (official repo, COCO N or S) to ONNX, and the model alone to Core ML (`--coreml`) | - (`pixi run -e ml python3 tools/export_dfine.py`) |
 | `onnx_measure.py` | every ONNX model in `models/` (the detector, the learned lane finder; their FP16 twins): Core ML against the CPU and PyTorch, its share of the graph, what fell back, ms; PASS/WARN/FAIL, `--json` ([ONNX](../docs/onnx.md)) | `measure onnx` |
 | `lane_data.py` | the learned lane finder's pictures (Ravensim, `sim_cameras --poses`) and labels from the lane map, into `models/lane-data/` (its maths without ROS, tested) | - (`pixi run -e ml python3 tools/lane_data.py`) |
 | `lane_train.py` | trains the learned lane finder on those (PyTorch, `mps`), scores it on held-out pictures, exports `models/lane-ufld.onnx` and its FP16 twin | - (`pixi run -e ml python3 tools/lane_train.py`) |
