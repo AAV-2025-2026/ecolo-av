@@ -31,7 +31,7 @@ use things_core::{
     background::{new_only, Background, ChunkBackground},
     cloud::{read_columns, CloudView, Field},
     group, looks,
-    naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing},
+    naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing, STILL},
     radar::{clusters, RadarPoint},
     tf_wait::{Look, Step, Waiting},
     to_frame, yaw_of, GroupShape, Pose2, Track, Tracker, TrackerShape,
@@ -106,6 +106,8 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
     // The voxels' max_height: a thing reaching it has an unseen top.
     namer.ceiling = d.number("name_ceiling", namer.ceiling)?;
     let min_score = d.number("name_min_score", 0.5)?;
+    namer.min_score = min_score;
+    namer.still_vehicle_score = d.number("name_still_vehicle_score", namer.still_vehicle_score)?;
     let camera_topics = if names {
         let default: Vec<String> = ["front_left", "front_right", "rear"]
             .iter()
@@ -481,7 +483,12 @@ impl ThingsNode {
                     }
                 }
                 let best = best?;
-                if best.hypothesis.score < self.min_score {
+                // Under min_score, only a vehicle box may still name a still thing (the
+                // namer decides); the rest go here.
+                let vehicle = looks::VEHICLES.contains(&best.hypothesis.class_id.as_str());
+                if best.hypothesis.score < self.min_score
+                    && !(vehicle && best.hypothesis.score >= self.namer.still_vehicle_score)
+                {
                     return None;
                 }
                 let (cx, cy) = (d.bbox.center.position.x, d.bbox.center.position.y);
@@ -701,7 +708,8 @@ impl ThingsNode {
                 width: track.width,
                 height: track.height,
             };
-            namer.name(track.id, &thing, now)
+            let still = track.x[2].hypot(track.x[3]) < STILL;
+            namer.name(track.id, &thing, now, still)
         });
     }
 

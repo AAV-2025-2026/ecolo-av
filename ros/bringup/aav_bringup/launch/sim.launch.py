@@ -542,6 +542,10 @@ def campus_costmap_chunks(given, world):
     return os.path.abspath(given)
 
 
+# The detector's floor with things named: the things' name_still_vehicle_score (14 Dec).
+NAMES_CONFIDENCE = '0.3'
+
+
 # The parts that read the camera, so need a world that renders it.
 def detector_labels(context, road_users):
     """
@@ -1199,6 +1203,10 @@ def launch_setup(context):
                                    labels=detector_labels(context, names
                                                           or flag['camera_obstacles']),
                                    use_sim_time='true',
+                                   # Named things (14 Dec): the weak vehicle boxes too, for
+                                   # a still thing (things' name_still_vehicle_score); the
+                                   # stop sign watcher and camera_obstacles keep 0.5.
+                                   confidence=NAMES_CONFIDENCE if names else '0.5',
                                    detector_impl=detector_impl))
         actions += [
             # With things named (TODO 192), the lidar gives the stop sign's distance.
