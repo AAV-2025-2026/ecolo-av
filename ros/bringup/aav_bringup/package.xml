@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_bringup</name>
   <version>0.1.0</version>
-  <description>Start the whole stack: car.launch.py (real car, per-machine parts from config/machines), sim.launch.py (Gazebo), turtle.launch.py (turtlesim, phase 0), replay.launch.py (re-run localization on a bag). Also the RViz config.</description>
+  <description>Start the whole stack: car.launch.py (real car, per-machine parts from config/machines), sim.launch.py (Ravensim), turtle.launch.py (turtlesim, phase 0), replay.launch.py (re-run localization on a bag). Also the RViz config.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 

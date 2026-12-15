@@ -1,7 +1,12 @@
 # What we built: the AAV software, 0.4-rc1
 
 The software for Carleton's autonomous car (AAV), built by the 2026-27 capstone team,
-as it stands on 17 Nov 2026. It takes about 10 minutes to read.
+as it stood on 17 Nov 2026. It takes about 10 minutes to read.
+
+!!! note "A snapshot of 17 Nov"
+    The stack has moved on since: the one MPC is the default follower (13 Dec), the real
+    car runs the same stack as the virtual car, and the parts have names. Today's stack,
+    part by part: [How it fits](how-it-fits.md#the-parts-by-name) and [Status](status.md).
 
 !!! warning "Almost all of it has run only in our simulator"
     Every number on this page comes from **Ravensim** (our simulator), bench mode, QEMU
@@ -34,19 +39,19 @@ campus end to end, and beat Nav2 (the standard ROS navigation stack) on the same
                         SENSORS  lidar · radar · cameras · IMU · GPS · wheels
                            │          (on the car, or Ravensim in their place)
                            ▼
-  LOCALIZATION   two EKFs + GPS ── lane pose ── NDT on map chunks ── (KISS-ICP trial)
+  LOCALIZATION   two EKFs + GPS ── lane pose ── NDT on map chunks
                            │
   PERCEPTION     lidar cubes · kerb step finder · RF-DETR camera detector
                  lane finder · radar clusters · the things tracker
                            │
   MAPS           three levels on 64 m chunks (RavenTiles)
-                 route: Lanelet2 / street graph ─ path: ~100 m ahead ─ close up: costmap
+                 route: lanes.yaml / street graph ─ path: ~100 m ahead ─ close up: costmap
                            │
   BEHAVIOUR      drive · approach · wait · go: stop signs, anything moving, parked things
                            │
   PLANNING       the lane's centre (path:=lane) · lattice / Hybrid-A* in Rust
                            │
-  CONTROL        MPPI that knows the lag ──► twist_mux ──► ego (+ the pedal, speed loops)
+  CONTROL        the one MPC (MPPI by hand) ──► twist_mux ──► ego (+ the pedal, speed loops)
                            │
   SAFETY LOCKS   e-stop · stop zone · watchdog · geofence · stop hold  (never swapped)
                            │

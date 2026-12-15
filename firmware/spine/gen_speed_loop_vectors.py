@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Regenerate the speed loop's shared examples from Gazebo's port of it.
+Regenerate the speed loop's shared examples from the simulator's port of it.
 
 Writes firmware/spine/speed_loop_vectors.txt, which both copies of the speed loop check:
 
   firmware/spine/crates/spine-core/tests/speed_loop_vectors.rs   (the spine's Rust)
-  ros/sim/aav_sim_models/test/test_actuator_model.py            (Gazebo's Python port)
+  ros/sim/aav_sim_models/test/test_actuator_model.py            (the simulator's Python port)
 
 Each case runs one profile (every one in car_model.SPEED_LOOP_PROFILES) from a fresh loop
 through a list of ticks.

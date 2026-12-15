@@ -2,7 +2,7 @@
 //!
 //! What the car sees and what it thinks (docs/designs/2026-10-29_debug-hud.md): the
 //! lidar's cubes round the car in 3D, where each localizer puts the car (EKF local and
-//! global, AMCL, NDT, Gazebo's truth), Nav2's plan, AMCL's particles, NDT's map, and a
+//! global, AMCL, NDT, the simulator's truth), the plan, AMCL's particles, NDT's map, and a
 //! panel of every sensor and actuator straight from its own topic. The cubes are kept
 //! in odom and fade when not seen for 2 s (key K: this scan's only).
 //!
@@ -16,7 +16,7 @@
 //!             lidar_topic           sensor_msgs/PointCloud2     reliable, keep last 1: the cubes
 //!             local_odom_topic      nav_msgs/Odometry           odom: the car; places the cubes
 //!             global_odom_topic     nav_msgs/Odometry           map: EKF global
-//!             truth_topic           nav_msgs/Odometry           map: Gazebo's truth (sim)
+//!             truth_topic           nav_msgs/Odometry           map: the simulator's truth (sim)
 //!             amcl_topic            geometry_msgs/PoseWithCovarianceStamped  map: AMCL
 //!             amcl_particles_topic  nav2_msgs/ParticleCloud     best effort, map: AMCL's particles
 //!             ndt_pose_topic        geometry_msgs/PoseWithCovarianceStamped  map: NDT (purple)

@@ -1,9 +1,12 @@
-# Our own velocity smoother
+# The command limiter: our velocity smoother
 
-The velocity smoother sits between the path follower and the stop zone. It caps the speed,
+The **command limiter** (the velocity smoother) sits between the path follower and the stop zone. It caps the speed,
 the acceleration and the steering's rate, so the car is only asked for what it can do.
 Ours **knows it drives a car**: `aav_smoother`, in Rust, the only smoother in Ravensim and
 on the car.
+
+It is the last of three smoothers: **path rounding** in the planner, **follow-smoothing**
+in the MPC, then this one ([RavenControl](arch-control.md#the-three-smoothers)).
 
 > **The short version**
 > - **Package:** `aav_smoother` (Rust). `smoother:=own`, the only choice.

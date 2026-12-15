@@ -71,7 +71,7 @@ section is the **classic** one, the gauge: `hud_face:=classic`.
 
 ### The trajectory line (AHEAD)
 
-Ben, 7 Nov, of his Tesla: "the squiggly line gets shorter when braking and longer when
+Ben, 7 Nov: "the [trajectory] line gets shorter when braking and longer when
 accelerating and it curves to show the predictive path and what it's avoiding ... We also
 want that to compare to the map and the localization information to show that we will stop
 based on the model in the correct location." He chose both lines and a stop marker, on the

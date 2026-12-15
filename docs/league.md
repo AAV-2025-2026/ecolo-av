@@ -37,7 +37,7 @@ nodes or plugins that we can test and then replace the main ones if they work").
   │ pose       │ ekf       │ ndt_ekf, ekf_lane, gps_ekf   │
   │ costmap    │ ours      │ ours_all_chunks              │
   │ navigator  │ ours      │                              │
-  │ path       │ lattice│ hybrid, lane, lane_jerk   │
+  │ path       │ lattice   │ hybrid, lane, lane_jerk      │
   │ steer      │ mpc       │ mppi                         │
   │ smoother   │ ours      │                              │
   │ lanes      │ off       │ ramp, camera, both           │
