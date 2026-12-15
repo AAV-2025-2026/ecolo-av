@@ -50,10 +50,10 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 1 | Redo the `imports` tidy on the new folders (`save/imports`) | ✅ one `tools/tests/conftest.py`, `tools/_source_tree.py`; noqa in tools 20 → 2 |
 | 2 | Hall page: learn the hall, NDT speed with AMCL as a check, slow tests | 🟡 built; learn, bake, AMCL from NDT, held moves proven on the virtual car; two one-way passes fit NDT only at its floor (car-day.md: 3+ passes both ways); never on the car |
 | 3 | Lot page (Real or Virtual) and Campus (record the drive) | 🟡 built; Virtual RUN passed s-course-walker (MPC, 5/5 gates, a walker); Real and Campus record start and stop on the virtual car; never on the car |
-| 4 | Replan time: plan round a parked car in 1-2 s, not 5-10 s (Ben: before 0.5) | ⬜ |
-| 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ⬜ |
-| 6 | Behaviour waits for the oncoming lane before a pass | ⬜ |
-| 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ⬜ |
+| 4 | Replan time: plan round a parked car in 1-2 s, not 5-10 s (Ben: before 0.5) | ✅ |
+| 5 | GPS drift fix as Ravensim's default: `ndt_gate:=wide` + `ndt_min_score` (`save/gps-drift`) | ✅ |
+| 6 | Behaviour waits for the oncoming lane before a pass | ✅ |
+| 7 | Plan-around leftovers: replans that reverse, passes off the tarmac, the flickering box | ✅ |
 | 8 | Safety filter steps: active in the league, then the sim default, then stands, then the car at walking pace | ⬜ |
 | 9 | Cameras name things more reliably (the parked-car test) | ⬜ |
 

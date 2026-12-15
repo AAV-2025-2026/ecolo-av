@@ -16,6 +16,8 @@
 //! reason `moving`, from any state but the e-stop's and ASK's, until `release_hold` s after
 //! it has gone or stood still (Ben, 16 Nov: "if we see a car people or stuff moving around
 //! us we should likely just stop"). The node ends the road ahead at the car meanwhile.
+//! A pass into the oncoming lane that an oncoming thing would meet (`World::oncoming`,
+//! from `paths::oncoming_near`) holds it the same way, reason `oncoming lane`.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -256,11 +258,19 @@ pub enum Reason {
     Stop(StopReason),
     /// Something moving near holds the car (`moving`).
     Moving,
+    /// A pass into the oncoming lane waits for the gap (`oncoming lane`).
+    Oncoming,
     /// Words: the locks on, the e-stop, an aborted goal, a long hold.
     Said(String),
 }
 
 impl Reason {
+    /// A hold: something moving near, or the oncoming lane (the road ends at the car).
+    #[must_use]
+    pub fn is_hold(&self) -> bool {
+        matches!(self, Reason::Moving | Reason::Oncoming)
+    }
+
     fn stop(&self) -> Option<StopReason> {
         match self {
             Reason::Stop(r) => Some(*r),
@@ -273,7 +283,7 @@ impl Reason {
     pub fn is_empty(&self) -> bool {
         match self {
             Reason::Nothing => true,
-            Reason::Stop(_) | Reason::Moving => false,
+            Reason::Stop(_) | Reason::Moving | Reason::Oncoming => false,
             Reason::Said(s) => s.is_empty(),
         }
     }
@@ -285,6 +295,7 @@ impl fmt::Display for Reason {
             Reason::Nothing => Ok(()),
             Reason::Stop(r) => f.write_str(r.as_str()),
             Reason::Moving => f.write_str(StopReason::Moving.as_str()),
+            Reason::Oncoming => f.write_str("oncoming lane"),
             Reason::Said(s) => f.write_str(s),
         }
     }
@@ -393,6 +404,9 @@ pub struct World {
     pub goal_aborted: bool,
     /// Something moving near (`paths::moving_near`): hold.
     pub moving: bool,
+    /// A pass ahead that something in the oncoming lane would meet
+    /// (`paths::oncoming_near`): hold before it.
+    pub oncoming: bool,
 }
 
 impl World {
@@ -410,6 +424,7 @@ impl World {
             goal_active: false,
             goal_aborted: false,
             moving: false,
+            oncoming: false,
         }
     }
 }
@@ -484,6 +499,8 @@ pub struct Behaviour {
     gone_since: Option<f64>,
     /// s: when something moving near was last seen.
     moving_seen: f64,
+    /// Why the last hold: `Moving` or `Oncoming`.
+    hold_why: Reason,
     /// This tick: held for something moving near.
     holding: bool,
 }
@@ -513,6 +530,7 @@ impl Behaviour {
             served: f64::NEG_INFINITY,
             gone_since: None,
             moving_seen: f64::NEG_INFINITY,
+            hold_why: Reason::Moving,
             holding: false,
         })
     }
@@ -598,10 +616,17 @@ impl Behaviour {
         let stop = self.binding(&stops).copied();
         let mut left = stop.map_or(f64::INFINITY, |x| x.left);
         // Something moving near, or gone or still for under release_hold s: hold.
-        if w.moving {
+        if w.moving || w.oncoming {
             self.moving_seen = w.now;
+            // Something moving near outranks the gap: it is the nearer.
+            self.hold_why = if w.moving {
+                Reason::Moving
+            } else {
+                Reason::Oncoming
+            };
         }
-        let held = w.moving || w.now - self.moving_seen < s.release_hold;
+        let held = w.moving || w.oncoming || w.now - self.moving_seen < s.release_hold;
+        let why = self.hold_why.clone();
 
         // Any state: the e-stop and an aborted goal.
         if locks.contains(&Lock::Estop) {
@@ -619,7 +644,7 @@ impl Behaviour {
             )
         {
             self.gone_since = None;
-            self.go(State::Wait, Reason::Moving, w.now);
+            self.go(State::Wait, why.clone(), w.now);
         } else {
             match self.state {
                 State::Drive => {
@@ -634,10 +659,10 @@ impl Behaviour {
                 State::Wait => {
                     let only_sign = locks.len() == 1 && locks.contains(&Lock::StopSign);
                     if held && locks.is_empty() {
-                        self.go(State::Wait, Reason::Moving, w.now);
+                        self.go(State::Wait, why.clone(), w.now);
                     } else if locks.is_empty() {
                         self.go(State::Go, self.reason.clone(), w.now);
-                    } else if self.reason == Reason::Moving {
+                    } else if self.reason.is_hold() {
                         self.go(State::Wait, Reason::Said(joined(locks)), w.now);
                     } else if w.near && still {
                         self.go(
@@ -661,14 +686,14 @@ impl Behaviour {
                 }
                 State::Ask => {
                     if held && locks.is_empty() {
-                        self.go(State::Wait, Reason::Moving, w.now);
+                        self.go(State::Wait, why.clone(), w.now);
                     } else if locks.is_empty() {
                         self.go(State::Go, self.reason.clone(), w.now);
                     }
                 }
             }
         }
-        self.holding = self.state == State::Wait && self.reason == Reason::Moving;
+        self.holding = self.state == State::Wait && self.reason.is_hold();
 
         // The cap for the state.
         let mut want = match self.state {
@@ -901,6 +926,10 @@ mod tests {
         }
         fn moving(mut self) -> Self {
             self.0.moving = true;
+            self
+        }
+        fn oncoming(mut self) -> Self {
+            self.0.oncoming = true;
             self
         }
     }
@@ -1336,5 +1365,23 @@ mod tests {
         assert_eq!(step(&mut b, world(0.0).aborted()).state, State::Ask);
         let d = step(&mut b, world(0.1).speed(0.0).moving());
         assert_eq!((d.state, d.reason), (State::Wait, Reason::Moving));
+    }
+
+    #[test]
+    fn an_oncoming_thing_holds_a_pass_as_oncoming_lane_and_something_near_outranks_it() {
+        let mut b = fresh();
+        step(&mut b, world(0.0));
+        let d = step(&mut b, world(0.05).oncoming());
+        assert_eq!((d.state, &d.reason), (State::Wait, &Reason::Oncoming));
+        assert_eq!(d.reason.to_string(), "oncoming lane");
+        assert!(b.holding());
+        let d = step(&mut b, world(0.1).speed(0.0).oncoming().moving());
+        assert_eq!(d.reason, Reason::Moving);
+        let d = step(&mut b, world(0.2).speed(0.0).oncoming());
+        assert_eq!(d.reason, Reason::Oncoming);
+        assert_eq!(step(&mut b, world(1.0).speed(0.0)).state, State::Wait);
+        let d = step(&mut b, world(1.3).speed(0.0));
+        assert_eq!(d.state, State::Go);
+        assert!(!b.holding());
     }
 }
