@@ -91,7 +91,7 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 | 27 | The MPC with the live filter drove 46 m on a 41 m leg; one replan run went stale 5 s (costmap and follower quiet) | ⬜ |
 | 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
 | 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |
-| 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ⬜ |
+| 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ✅ 15 Dec: [messages, 13-15 Dec](docs/history/messages-2026-12-13.md); `conversation.md`, 13-15 December |
 | 32 | Rename `pixi run sim` to `pixi run virtualcar` everywhere (182 uses) and remove `sim` (Ben, 15 Dec) | ⬜ |
 | 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ⬜ |
 

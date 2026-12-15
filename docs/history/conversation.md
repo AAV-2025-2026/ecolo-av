@@ -37,6 +37,8 @@ Reading notes:
 - [29 November: the website's look and control](#29-november-the-websites-look-and-control)
 - [2-7 December: the real gyro's bias (T6.3)](#2-7-december-the-real-gyros-bias-t63)
 - [8-9 December: the sensor frames (T6.1)](#8-9-december-the-sensor-frames-t61)
+- [13 December: how the MPC avoids, and MPPI by hand on the car](#13-december-how-the-mpc-avoids-and-mppi-by-hand-on-the-car)
+- [13-15 December: one world, the parts, Places and Tests](#13-15-december-one-world-the-parts-places-and-tests)
 - [Open threads](#open-threads)
 
 ## The inherited repos and what we found
@@ -2003,9 +2005,87 @@ thing is a pill by its kind, Ben's choice, and the pass keeps 1.0 m more, not 0.
 
 **A:** Yes: the car runs the MPC, and `tracker:=mppi` by hand; no other follower.
 
+## 13-15 December: one world, the parts, Places and Tests
+
+Ben's words: [messages, 13-15 Dec](messages-2026-12-13.md).
+
+### The world: peer to peer, no server
+
+**Q (Ben):** Can cars run on several computers, and the real car, and all know about each
+other?
+
+**A:** Yes, with no server in the middle
+([design](../designs/2026-12-14_p2p-world.md)). Decided 13-14 Dec:
+
+| # | Decision |
+|---|---|
+| 1 | Each body (virtual car, real car, later a drone) runs its own physics and shares only its place and speed |
+| 2 | The shared world is ROS domain 101; each car's own stack stays in its own domain, so nobody sees inside |
+| 3 | Peers find each other through a Cyclone DDS peer list (Zenoh dropped) |
+| 4 | The real car drives round virtual things (Ben, 14 Dec; this replaced 13 Dec's "publishes only") |
+| 5 | Virtual things may only add caution, never remove a real obstacle; the safety locks are unchanged |
+| 6 | On the real car both switches are off by default |
+
+### The parts' names: RavenVirtual, RavenState, ego
+
+**Q (Ben, 14 Dec):** With no central simulator, what is RavenSim?
+
+**A:** **RavenVirtual**: one virtual vehicle's body (its physics and virtual sensors), one per
+virtual car or drone, never on the real car
+([design](../designs/2026-12-15_raven-virtual.md)). **RavenState** is a word, not a part: one
+vehicle's own belief (pose, things, the map near it, its decision, its health), private to
+its domain. `ego` stays in RavenControl. ego + RavenVirtual = a virtual car. Still nine parts.
+
+### Places and Tests
+
+**Q (Ben, 14 Dec):** How should the web page's tabs be laid out?
+
+**A (Ben, final):**
+
+| Tab | Holds |
+|---|---|
+| **Places** | Lab, Hall, Campus. Campus has areas: the road between two junctions, and every lot; each mapped or not yet, with Record and a live lidar view |
+| **Tests** | Bench, Hall, Lot (P1-P15, Real or Virtual). A test runs only where its place is mapped. The simulator's ladder lives under Lot |
+
+### One voxel map
+
+**Q (Ben, 14 Dec):** One map for the costmap, NDT, the bakes and the things?
+
+**A:** Yes, as a challenger ([design](../designs/2026-12-14_one-voxel-map.md)): hashed blocks;
+each level holds the sums of its children (count, mean, spread), so NDT stays exact; finer near
+the car, coarser far away; RavenTiles' chunks are the top level. The safety locks keep the raw
+cloud. Scored 15 Dec: 99.8 % the same cells as today's costmap, no win yet (TODO 22).
+
+### The MPC, MPPI and the safety filter
+
+**A (13-14 Dec):** The MPC is the default follower (lot 0.021 against MPPI's 0.038, 30 of 30
+legs; [league](../league-results-2026-12-13.md)). MPPI stays, by hand only
+(`tracker:=mppi`). The safety filter is **off by default**: with it the MPC reached 9 of 12
+legs, without it 12 of 12. Keep or strip it waits on more league data.
+
+### RTK
+
+**A (14 Dec):** The NEO-M9N does DGNSS only. RTK needs a ZED-F9P or F9R, a caster and
+`ublox_dgnss`. The RTK node is built and off (`rtk:=true`); buying the receiver is the hardware
+lead's call ([hardware layer](../hardware-layer.md)).
+
+### `pixi run sim` becomes `pixi run virtualcar`
+
+**A (Ben, 15 Dec):** Renamed everywhere, and `sim` removed (TODO 32).
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
+
+- **The P2P world (13-15 Dec):** steps 0-5 and 7 built; two virtual cars see each other on
+  one laptop. Open: two computers, the real car (step 6, switches off), the HUD's VIRTUAL bar on
+  screen, clocks and latency between peers, discovery over Mac WiFi.
+- **RavenVirtual (15 Dec):** designed, not built, not yet reviewed.
+- **Places and Tests (14 Dec):** the Lab page is built; Hall, Lot and Campus areas in progress.
+  Open: the Lab page on the real car (steering and accelerate need the Rust ESP32 flashed).
+- **One voxel map (14-15 Dec):** built as a challenger; no win yet. Open: memory, cones too close.
+- **The safety filter (14 Dec):** off by default. Open: keep or strip.
+- **RTK:** open until the hardware lead chooses a receiver.
 
 - **Physics and sensor parts (5-6 Dec):** designed, not built
   ([the design](../designs/2026-12-06_physics-and-sensor-parts.md)). Open for Ben: PQ1-PQ7
