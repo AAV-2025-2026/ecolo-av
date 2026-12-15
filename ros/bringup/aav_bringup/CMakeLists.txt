@@ -22,6 +22,9 @@ if(BUILD_TESTING)
   # The Lab on a Mac (lab.launch.py): the lidar group, the camera, nothing that drives.
   ament_add_pytest_test(test_lab_launch test/test_lab_launch.py
     APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
+  # The start heading's doubt (start_yaw_sigma:=) and the GPS heading's gate.
+  ament_add_pytest_test(test_localization_start test/test_localization_start.py
+    APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
   # Nav2's settings with and without reversing, as navigation.launch.py writes them.
   ament_add_pytest_test(test_navigation_launch test/test_navigation_launch.py
     APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
