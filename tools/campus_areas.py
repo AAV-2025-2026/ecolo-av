@@ -174,7 +174,7 @@ def coverage(found, drives, path_of, store):
             continue
         try:
             path = path_of(drive)
-        except Exception as e:  # noqa: B902 (a broken or unfinished bag: try it next time)
+        except (OSError, RuntimeError, ValueError) as e:  # a broken or unfinished bag: next time
             print(f'{drive}: not read ({e})', file=sys.stderr)
             continue
         for area in found:
