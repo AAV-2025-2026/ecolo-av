@@ -1,8 +1,10 @@
 # The navigation group: five parts, one program
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (TODO 23, Ben's 14 Dec list: "the navigation group in one program,
-  as the lidar group"). Nothing built yet
+* **Status:** Steps 1, 3 and 4 built 15 Dec (TODO 23, Ben's 14 Dec list: "the navigation
+  group in one program, as the lidar group"): package `ros/plan/aav_nav_group`, program
+  `nav_group`, switch `nav_group:=false` (a challenger). Each node crate's logic moved from
+  `main.rs` into `lib.rs` (`run(executor)`); `main.rs` is a few lines
 * **Date:** 2026-12-14
 * **Builds on:** [the lidar group](2026-12-13_lidar-merge.md),
   [the load check](../load-check-2026-12-13.md)

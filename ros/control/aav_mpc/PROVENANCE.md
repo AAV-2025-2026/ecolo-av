@@ -35,3 +35,5 @@ for errors, `Result`, a sparse-row matrix for the QP's constraints. No outside c
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_mpc_lag` to `ros/control/aav_mpc_lag` (the folders by the car's parts). No code changed.
 
 **13 Dec 2026, later (Ben: "like _lag. all of them should account for that"):** renamed `aav_mpc_lag` → `aav_mpc`, `mpc_lag_rs` → `mpc` (node, executable, tracker, config file `mpc.yaml`, parameters `mpc_lag.*` → `mpc.*`); crate `mpc-lag` → `mpc-core`. The car model's lags keep their names. No behaviour changed.
+
+**15 Dec 2026 (TODO 23, the navigation group):** the node crate's `src/main.rs` moved into `src/lib.rs` as `run(executor)`, so `aav_nav_group` can run the same node in one program; `main.rs` keeps the docstring and starts it. No change in behaviour.

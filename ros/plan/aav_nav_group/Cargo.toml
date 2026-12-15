@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+# nav-group-core: which of the navigation nodes run (at most one follower). No ROS:
+#   cargo test -p nav-group-core
+# nav-group-node: the ROS process (rclrs), binary `nav_group`: costmap, planner, navigator,
+#   velocity_smoother and the follower (mpc or mppi) in one process, each on its own
+#   thread and executor, each built by its own package's node library (aav_costmap,
+#   aav_planner, aav_navigator, aav_smoother, aav_mpc, aav_mppi). colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/nav-group-core", "crates/nav-group-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# The pedantic lints every Rust workspace keeps (tools/rust_lint.sh: clippy -D warnings).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

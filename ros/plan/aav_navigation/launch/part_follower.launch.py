@@ -52,6 +52,19 @@ def flag(context, name):
 
 def follower(context):
     """Return the follower node tracker:= names, with navigation's settings."""
+    name, package, parameters = follower_spec(context)
+    return [Node(package=package, executable=name, name=name, namespace='/',
+                 output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
+                 parameters=parameters)]
+
+
+def follower_spec(context):
+    """
+    Return the follower tracker:= names: (node name, package, parameters).
+
+    Its own node (follower), or a part of the navigation group (navigation.launch.py
+    nav_group:=true, which loads this file to ask): the same name and parameters.
+    """
     use_sim_time = flag(context, 'use_sim_time')
     ghost = flag(context, 'ghost')
     virtual_things = flag(context, 'virtual_things')
@@ -125,25 +138,20 @@ def follower(context):
             else:
                 print('[navigation.launch.py] mpc_corridor:=true, but no lane map '
                       '(lane_route:=, lane_costs:= or lane_map:=): the tube only', flush=True)
-        return [Node(
-            package='aav_mpc', executable='mpc', name='mpc', namespace='/',
-            output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-            parameters=[own, vehicle.mpc_params(nav2, cfg, ego, max_speed,
-                                                speed_loop, reversing=reversing),
-                        {'use_sim_time': use_sim_time,
-                         'map_correction': slew['map_correction'], **extra, **car_topic,
-                         **trajectory_topic}])]
+        return ('mpc', 'aav_mpc',
+                [own, vehicle.mpc_params(nav2, cfg, ego, max_speed, speed_loop,
+                                         reversing=reversing),
+                 {'use_sim_time': use_sim_time,
+                  'map_correction': slew['map_correction'], **extra, **car_topic,
+                  **trajectory_topic}])
     # aav_mppi (Rust): Nav2's MPPI with the actuators' lag in its model. nav2.yaml's
     # MPPI block and checks, vehicle.yaml's actuators, ego.yaml's ramps; our local costmap.
     own = FindPackageShare('aav_mppi').perform(context) + '/config/mppi.yaml'
-    return [Node(
-        package='aav_mppi', executable='mppi', name='mppi', namespace='/',
-        output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-        parameters=[own, vehicle.mppi_params(nav2, cfg, ego, max_speed,
-                                             reversing, lane, speed_loop),
-                    {'use_sim_time': use_sim_time,
-                     'costmap_topic': vehicle.COSTMAP_RAW_TOPICS['own'], **slew,
-                     **car_topic, **trajectory_topic}])]
+    return ('mppi', 'aav_mppi',
+            [own, vehicle.mppi_params(nav2, cfg, ego, max_speed, reversing, lane, speed_loop),
+             {'use_sim_time': use_sim_time,
+              'costmap_topic': vehicle.COSTMAP_RAW_TOPICS['own'], **slew,
+              **car_topic, **trajectory_topic}])
 
 
 # Each argument and its default: navigation.launch.py's own.

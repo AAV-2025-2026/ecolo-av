@@ -4,7 +4,7 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
   ros2 launch aav_navigation navigation.launch.py [map:=<path to map yaml>]
       [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
       [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
-      [voxel_map:=false]
+      [voxel_map:=false] [nav_group:=false]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
       [lidar_group:=true] [radar_clusters:=false] [radar_eps:=0.8] [radar_minimum_points:=15]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
@@ -102,6 +102,9 @@ Switches:
   voxels:=true            (with lidar:=true) aav_voxels_py's 0.25 m cubes instead of the scan,
                           for the costmap and the stop zone; voxels_impl:=rust for the
                           Rust node. screen_cubes:=true: the cubes for the screens only
+  nav_group:=true         costmap, planner, navigator, velocity_smoother and the follower
+                          in one program (aav_nav_group, TODO 23, a challenger): the same
+                          node names, parameters, topics and actions
   voxel_map:=true         (with lidar:=true) the one voxel map (aav_voxel_map, TODO 22, a
                           challenger): the local costmap's cubes from the live map; the
                           stop zone keeps the scan or voxels' cubes
@@ -159,6 +162,7 @@ Send a goal: click the world view's map (pixi run ravensim; publishes /goal_pose
 """
 
 import atexit
+import importlib.util
 import json
 import os
 import tempfile
@@ -334,6 +338,60 @@ FOLLOWER_ARGUMENTS = ('tracker', 'reversing', 'max_speed', 'speed_loop', 'map_co
                       'mpc_corridor', 'car_command', 'reference', 'trajectory',
                       'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'ghost',
                       'virtual_things', 'use_sim_time')
+
+
+# The navigation group (aav_nav_group nav_group, TODO 23): the parts it can hold.
+NAV_GROUP_PARTS = ('costmap', 'planner', 'navigator', 'velocity_smoother', 'mpc', 'mppi')
+
+
+def nav_part(specs, name, package, executable, parameters, remappings=()):
+    """
+    Return the actions that start one navigation node, or none if the group holds it.
+
+    specs: None (nav_group:=false: each node its own program, as before), or the list the
+    group's parts are kept in, (name, parameters, remappings) each.
+    """
+    if specs is None:
+        return [Node(package=package, executable=executable, name=name, namespace='/',
+                     output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
+                     parameters=parameters, remappings=list(remappings))]
+    specs.append((name, parameters, list(remappings)))
+    return []
+
+
+def nav_group_action(specs, nav2_file, params):
+    """
+    Return the action that starts the navigation group: one program, every part in specs.
+
+    Each part gets the parameters it would get alone, in a block under its node name in
+    one file (a plain dict would reach every part); its remappings by its node name.
+    """
+    blocks = {}
+    remaps = []
+    for name, parameters, remappings in specs:
+        merged = {}
+        for item in parameters:
+            if isinstance(item, dict):
+                merged.update(item)
+                continue
+            path = nav2_file if item is params else item
+            with open(path) as f:
+                loaded = yaml.safe_load(f) or {}
+            for key in (name, '/' + name):
+                merged.update((loaded.get(key) or {}).get('ros__parameters') or {})
+        blocks['/' + name] = {'ros__parameters': merged}
+        for source, target in remappings:
+            remaps += ['-r', f'{name}:{source}:={target}']
+    out = tempfile.NamedTemporaryFile('w', prefix='nav_group_', suffix='.yaml', delete=False)
+    with out:
+        # Through JSON: no shared lists, so no YAML aliases (rcl's parser refuses them).
+        yaml.safe_dump(json.loads(json.dumps(blocks)), out)
+    atexit.register(os.remove, out.name)
+    # No name=: it would rename every part. Their names are their own.
+    return Node(package='aav_nav_group', executable='nav_group', namespace='/',
+                output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
+                parameters=[out.name], ros_arguments=remaps,
+                arguments=['--nodes', ','.join(name for name, *_ in specs)])
 
 
 def nodes(context):
@@ -541,9 +599,11 @@ def nodes(context):
                            {'use_sim_time': use_sim_time, **car}))
     if voxel_map:
         # The one voxel map (aav_voxel_map, TODO 22, a challenger): its own program, the
-        # costmap's cubes from the live map; the band as voxels' block has it.
+        # costmap's cubes from the live map; the costmap's band, as lidar_scan's block has
+        # it (not voxels': on the campus its floor is lowered for the screens, to 0.12 m,
+        # under the grass's 0.3 m kerb).
         with open(nav2_file) as f:
-            band = (yaml.safe_load(f).get('voxels') or {}).get('ros__parameters') or {}
+            band = (yaml.safe_load(f).get('lidar_scan') or {}).get('ros__parameters') or {}
         perception.append(('voxel_map', 'aav_voxel_map', [], {
             'use_sim_time': use_sim_time, **voxels_car(cfg),
             **{k: float(band[k]) for k in ('min_height', 'max_height', 'range_max')
@@ -590,12 +650,13 @@ def nodes(context):
         if LaunchConfiguration('local_chunks').perform(context).strip().lower() == 'true':
             # The local costmap's static layer: the 3 x 3 chunks round the car only.
             blocks['local']['chunks'] = vehicle.costmap_chunks_block(costmap_chunks, 0.0, 0)
-    actions.append(Node(
-        package='aav_costmap', executable='costmap', name='costmap', output='screen',
-        respawn=True, respawn_delay=RESPAWN_DELAY,
-        parameters=[{'local': json.dumps(blocks['local']),
-                     'global': json.dumps(blocks['global']),
-                     'use_sim_time': use_sim_time}]))
+    # nav_group:=true (TODO 23, a challenger): costmap, planner, navigator, smoother and
+    # the follower in one program (aav_nav_group), the same names and parameters.
+    nav_specs = [] if flag(context, 'nav_group') else None
+    actions += nav_part(nav_specs, 'costmap', 'aav_costmap', 'costmap',
+                        [{'local': json.dumps(blocks['local']),
+                          'global': json.dumps(blocks['global']),
+                          'use_sim_time': use_sim_time}])
     # aav_planner (Rust): Nav2's lattice ported, from the same tuned Lattice block (or
     # Hybrid-A*, planner_search:=hybrid, from nav2.yaml's own Hybrid-A* block), the car's
     # outline and the global costmap's inflation. Not a lifecycle node.
@@ -622,25 +683,20 @@ def nodes(context):
         # lane over about 3 s at the top speed.
         settings['lanes']['join_speed'] = max_speed or 1.0
     topic, updates, latched = vehicle.GLOBAL_COSTMAP_TOPICS['own']
-    actions.append(Node(
-        package='aav_planner', executable='planner', name='planner', output='screen',
-        respawn=True, respawn_delay=RESPAWN_DELAY,
-        parameters=[{'settings': json.dumps(settings), 'costmap_topic': topic,
-                     'costmap_updates_topic': updates,
-                     'costmap_latched': str(latched).lower(),
-                     # IsPathValid, as planner_server served it.
-                     'is_path_valid_service': '/is_path_valid',
-                     'use_sim_time': use_sim_time}]))
+    actions += nav_part(nav_specs, 'planner', 'aav_planner', 'planner',
+                        [{'settings': json.dumps(settings), 'costmap_topic': topic,
+                          'costmap_updates_topic': updates,
+                          'costmap_latched': str(latched).lower(),
+                          # IsPathValid, as planner_server served it.
+                          'is_path_valid_service': '/is_path_valid',
+                          'use_sim_time': use_sim_time}])
     # aav_navigator (Rust): the behaviour trees' logic and waypoint_follower's, under their
     # action names, calling our planner, follower and costmaps.
     navsat = (FindPackageShare('aav_localization').perform(context) +
               '/config/navsat.yaml')
     replan_hz = float(LaunchConfiguration('replan_hz').perform(context) or vehicle.REPLAN_HZ)
     replan_from = vehicle.check_replan_from(LaunchConfiguration('replan_from').perform(context))
-    actions.append(Node(
-        package='aav_navigator', executable='navigator', name='navigator',
-        output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-        parameters=[{
+    actions += nav_part(nav_specs, 'navigator', 'aav_navigator', 'navigator', [{
             'settings': json.dumps(vehicle.navigator_params(
                 v, reversing, replan_hz=replan_hz, replan_from=replan_from,
                 lidar_xyz=cfg['sensors']['lidar_link']['xyz'],
@@ -652,17 +708,16 @@ def nodes(context):
             'clear_global': '/drivers/nav/costmap/clear_entirely_global',
             'backup_action': '',
             'navsat_file': navsat,
-            'use_sim_time': use_sim_time}]))
+            'use_sim_time': use_sim_time}])
     # aav_smoother (Rust): Nav2's velocity_smoother's block from the same tuned file (its
     # node name), the car from vehicle.yaml through the car model, ego's steering ramp.
-    actions.append(Node(
-        package='aav_smoother', executable='car_smoother', name='velocity_smoother', namespace='/',
-        output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-        parameters=[params, vehicle.smoother_params(cfg, ego, vehicle.config_path()),
-                    {'use_sim_time': use_sim_time, 'car_command': car_command}],
-        remappings=[('cmd_vel', 'cmd_vel_nav'), ('cmd_vel_smoothed', smoothed)]
+    actions += nav_part(
+        nav_specs, 'velocity_smoother', 'aav_smoother', 'car_smoother',
+        [params, vehicle.smoother_params(cfg, ego, vehicle.config_path()),
+         {'use_sim_time': use_sim_time, 'car_command': car_command}],
+        [('cmd_vel', 'cmd_vel_nav'), ('cmd_vel_smoothed', smoothed)]
         + ([('cmd_car', car_topic['car_topic']), ('car_cmd_smoothed', smoothed_car)]
-           if car_command else [])))
+           if car_command else []))
     # The follower serves follow_path: the follower slot's part (the digital twin, step 2),
     # its own launch file, which the parts keeper (step 3) can start alone. Given every
     # argument it reads, so it starts the same node with the same settings as before.
@@ -674,10 +729,20 @@ def nodes(context):
                                .perform(context)):
         actions.append(SetLaunchConfiguration(car_file.keeper_key('follower'),
                                               car_file.keeper_text(follower_arguments)))
+    elif nav_specs is not None:
+        # In the group: the follower's own launch file says its name and parameters.
+        spec = importlib.util.spec_from_file_location(
+            'part_follower', f'{share}/launch/part_follower.launch.py')
+        part_follower = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(part_follower)
+        name, _, parameters = part_follower.follower_spec(context)
+        nav_specs.append((name, parameters, []))
     else:
         actions.append(IncludeLaunchDescription(
             f'{share}/launch/part_follower.launch.py',
             launch_arguments=follower_arguments.items()))
+    if nav_specs:
+        actions.append(nav_group_action(nav_specs, nav2_file, params))
     if amcl:
         # AMCL, scored only (a pose trial; tf_broadcast false). Ours (aav_amcl):
         # stock's parameters, topics and frames, a plain node. Stock nav2_amcl, the last of
@@ -784,6 +849,11 @@ def generate_launch_description():
                               description='true (with lidar:=true): the trial, aav_voxels_py: '
                                           "the costmap's lidar_layer and collision_monitor "
                                           'read 0.25 m cubes instead of the flat scan'),
+        DeclareLaunchArgument('nav_group', default_value='false',
+                              description='true: costmap, planner, navigator, '
+                                          'velocity_smoother and the follower in one program '
+                                          '(aav_nav_group, TODO 23, a challenger); false: '
+                                          'each its own, as before'),
         DeclareLaunchArgument('voxel_map', default_value='false',
                               description='true (with lidar:=true): the one voxel map '
                                           '(aav_voxel_map, TODO 22, a challenger): the local '

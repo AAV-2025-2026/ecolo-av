@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>aav_nav_group</name>
+  <version>0.1.0</version>
+  <description>The navigation group (TODO 23, navigation.launch.py nav_group:=true, a challenger): costmap, planner, navigator, velocity_smoother and the follower (mpc or mppi) in one program, nav_group, each on its own thread, each built by its own package's node library: the same node names, parameters, topics, services and actions as the separate programs.</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>nav2_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>tf2_msgs</depend>
+  <depend>action_msgs</depend>
+  <depend>unique_identifier_msgs</depend>
+  <depend>ackermann_msgs</depend>
+  <depend>geographic_msgs</depend>
+  <depend>aav_interfaces</depend>
+  <depend>aav_lane_geometry</depend>
+  <!-- The parts' own packages: their config and launch files, and built first. -->
+  <depend>aav_costmap</depend>
+  <depend>aav_planner</depend>
+  <depend>aav_navigator</depend>
+  <depend>aav_smoother</depend>
+  <depend>aav_mpc</depend>
+  <depend>aav_mppi</depend>
+
+  <test_depend>ament_cmake_test</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

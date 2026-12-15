@@ -41,3 +41,5 @@ replaces its turn-rate limits with the car's steering. Rewritten in Rust's own s
 - 15 Nov 2026 (TODO 176): the Rust API Guidelines pass: `#[must_use]` on pure functions, doc comments, `Debug`, and the lints that keep them; no change in behaviour.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_smoother` to `ros/control/aav_smoother` (the folders by the car's parts). No code changed.
+
+**15 Dec 2026 (TODO 23, the navigation group):** the node crate's `src/main.rs` moved into `src/lib.rs` as `run(executor)`, so `aav_nav_group` can run the same node in one program; `main.rs` keeps the docstring and starts it. No change in behaviour.

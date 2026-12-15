@@ -13,10 +13,14 @@ LAUNCH = Path(__file__).resolve().parents[1] / 'launch' / 'navigation.launch.py'
 # The follower is its slot's part (the digital twin, step 2): a file of its own, which
 # navigation.launch.py includes.
 FOLLOWER = LAUNCH.with_name('part_follower.launch.py')
-# Ours, in Nav2's place: the map, the costmaps, the planner, the navigator, the smoother,
-# the followers, the stop zone, and the behaviour planner (its package by behaviour_impl:=).
-OURS = ('aav_costmap', 'aav_planner', 'aav_navigator', 'aav_smoother', 'aav_mppi',
-        'aav_mpc', 'aav_stop_zone', 'BEHAVIOUR_IMPLS')
+# Ours, in Nav2's place, with a Node call of their own: the map server (aav_costmap), the
+# stop zone, the behaviour planner (its package by behaviour_impl:=), the navigation group.
+OURS = ('aav_costmap', 'aav_stop_zone', 'BEHAVIOUR_IMPLS', 'aav_nav_group')
+# The navigation nodes start through nav_part (each its own program, or a part of the
+# navigation group, aav_nav_group) and the follower through follower_spec: their Node calls
+# take the package as a name, so these are checked by what they pass.
+NAV_PARTS = ('aav_costmap', 'aav_planner', 'aav_navigator', 'aav_smoother')
+FOLLOWERS = ('aav_mpc', 'aav_mppi')
 
 
 def node_calls(text):
@@ -39,3 +43,16 @@ def test_each_of_our_nodes_respawns():
         assert package in calls, f'{package} is not started by navigation.launch.py'
         for call in calls[package]:
             assert 'respawn=True' in call, f'{package} does not respawn'
+
+
+def test_the_navigation_nodes_respawn_alone_or_in_the_group():
+    launch, follower = LAUNCH.read_text(), FOLLOWER.read_text()
+    for package in NAV_PARTS:
+        assert re.search(rf"nav_part\([^)]*'{package}'", launch, re.S), package
+    for package in FOLLOWERS:
+        assert f"'{package}'" in follower, package
+    # nav_part's own Node, and the follower's: both respawn.
+    part = launch[launch.index('def nav_part('):launch.index('def nav_group_action(')]
+    assert 'respawn=True' in part
+    own = follower[follower.index('def follower('):follower.index('def follower_spec(')]
+    assert 'respawn=True' in own

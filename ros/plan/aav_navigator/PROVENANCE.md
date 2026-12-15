@@ -55,3 +55,5 @@ rewritten as one plain state machine in Rust's own style (enums, no plugins, no 
 | 3 Dec: `replan_from:=path` the launches' default (Ben, 2 Dec: "replan_from:=path should be the default then"); the crate's `Settings::default()` stays `car`, as the trees, and the launches always send the value | the trajectories work: keep the line by default; `car` the fallback |
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_navigator` to `ros/plan/aav_navigator` (the folders by the car's parts). No code changed.
+
+**15 Dec 2026 (TODO 23, the navigation group):** the node crate's `src/main.rs` moved into `src/lib.rs` as `run(executor)`, so `aav_nav_group` can run the same node in one program; `main.rs` keeps the docstring and starts it. No change in behaviour.

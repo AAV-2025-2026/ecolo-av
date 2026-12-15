@@ -145,3 +145,36 @@ quoting the last digit.
 **So:** three fewer programs, about a third less CPU and memory for the lidar's and
 radar's nodes, the same answers (`aav_lidar_group`'s `test_same_answers.py`, to the
 bit). The Orin is still to measure (car day).
+
+## The navigation group (15 Dec)
+
+[The navigation group](designs/2026-12-14_navigation-group.md), step 4: `costmap`,
+`planner`, `navigator`, `velocity_smoother` and the follower in one program
+(`aav_nav_group`, `nav_group:=true`), measured as the lidar group was.
+
+| | |
+|---|---|
+| What ran | one virtual car, `pixi run tools/ros.sh --local python3 tools/virtual_cars.py mppi --loop --no-cameras nav_group:=...` |
+| Where | Ben's MacBook, **busy**: other people's simulators ran too (load 8 to 15) |
+| How long | 150 s to start, then 5 minutes, a look every 5 s |
+| Two runs | `nav_group:=false` (five programs, the default), then `true` |
+
+| | Before: five programs | After: the group | Saved |
+|---|---|---|---|
+| Processes | 5 | **1** | 4 |
+| CPU (% of one Mac core) | 26.7 | **20.2** | 6.5 (24 %) |
+| Memory | 255 MB | **123 MB** | 132 MB (52 %) |
+| The whole run | 44 processes, 1.69 cores, 2.23 GB | 40, 1.60 cores, 2.12 GB | |
+
+Before, one by one: `mppi` 20.4 % and 38 MB, `costmap` 2.2 % and 92 MB, `navigator` 1.7 %
+and 36 MB, `planner` 1.5 % and 60 MB, `car_smoother` 0.9 % and 29 MB.
+
+| Did it drive? | |
+|---|---|
+| five programs | 4 goals reached, 2 failed (the follower silent 4 s, the costmap 5.8 s old: the busy computer) |
+| the group | 1 reached, 1 failed (no progress; the costmap 2.5 s old once) |
+
+**So:** four fewer programs, half the memory, a quarter less CPU. Not yet the default: the
+drives differ (one run each on a busy computer; MPPI's CPU follows how much it drives),
+and step 2, the same answers on recorded goals, is still to write. Run both again on a
+quiet computer, 3 times, before the swap.

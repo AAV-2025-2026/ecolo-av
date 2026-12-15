@@ -74,3 +74,5 @@ the three places they differ.
 | 13 Dec: `examples/teach.rs` removed, and `spec.rs`'s doc comment says only the node reads it now | its one user, the diffusion planner trial's training data, went with the trial (tag `save/diffusion-2026-12-13`) |
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_planner` to `ros/plan/aav_planner` (the folders by the car's parts). No code changed.
+
+**15 Dec 2026 (TODO 23, the navigation group):** the node crate's `src/main.rs` moved into `src/lib.rs` as `run(executor)`, so `aav_nav_group` can run the same node in one program; `main.rs` keeps the docstring and starts it. No change in behaviour.

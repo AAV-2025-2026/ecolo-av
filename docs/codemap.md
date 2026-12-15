@@ -61,6 +61,7 @@ current): after adding, moving or removing a package, run
 |---|---|---|---|---|---|---|
 | [aav_behaviour](../ros/plan/aav_behaviour/README.md) | Rust | The behaviour planner in Rust (rclrs) | `crates/behaviour-core` | `crates/behaviour-node` | `test/` | - |
 | [aav_costmap](../ros/plan/aav_costmap/README.md) | Rust | Our own costmap in Rust (rclrs) | `crates/costmap` | `crates/costmap-node` | - | - |
+| [aav_nav_group](../ros/plan/aav_nav_group/README.md) | Rust | The navigation group (TODO 23, navigation.launch.py nav_group:=true, a challenger) | `crates/nav-group-core` | `crates/nav-group-node` | `test/` | - |
 | [aav_navigation](../ros/plan/aav_navigation/README.md) | launch, config | Navigation as a driver | - | - | `test/` | `config/`, `launch/` |
 | [aav_navigator](../ros/plan/aav_navigator/README.md) | Rust | Our own navigator in Rust (rclrs) | `crates/navigator` | `crates/navigator-node` | - | - |
 | [aav_planner](../ros/plan/aav_planner/README.md) | Rust | Our own path planner in Rust (rclrs) | `crates/lattice-planner` | `crates/planner-node` | - | - |

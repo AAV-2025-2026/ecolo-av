@@ -77,7 +77,7 @@ if command -v cargo >/dev/null; then
   (cd ros/perception/aav_lidar && cargo test -q --locked -p lidar-scan)
   section "ros/perception/aav_things: the things in Rust, the Python modules' answers"
   (cd ros/perception/aav_things && cargo test -q --locked -p things-core -p scene-core)
-  section "ros/perception/aav_voxel_map: the one voxel map's sums, levels and rings"
+  section "ros/perception/aav_voxel_map: the one voxel map's sums, levels, rings, rays and band"
   (cd ros/perception/aav_voxel_map && cargo test -q --locked -p voxel-map-core)
   section "ros/perception/aav_lidar_group: the lidar group's wiring (which nodes, who reads the cloud, the newest-only slot)"
   (cd ros/perception/aav_lidar_group && cargo test -q --locked -p lidar-group-core)
@@ -182,6 +182,8 @@ if command -v cargo >/dev/null; then
   fi
   section "ros/plan/aav_costmap: our own costmap's layers and hand-made scenes"
   (cd ros/plan/aav_costmap && cargo test -q --locked -p costmap)
+  section "ros/plan/aav_nav_group: which navigation nodes the group runs"
+  (cd ros/plan/aav_nav_group && cargo test -q --locked -p nav-group-core)
   section "ros/plan/aav_planner: our own planner's curves and hand-made maps"
   (cd ros/plan/aav_planner && cargo test -q --locked -p lattice-planner)
   section "ros/plan/aav_navigator: our own navigator's goals against a pretend planner and follower"
@@ -227,6 +229,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/perception/aav_lidar -p lidar-scan
   rust_style ros/perception/aav_things -p things-core -p scene-core
   rust_style ros/perception/aav_lidar_group -p lidar-group-core
+  rust_style ros/perception/aav_voxel_map -p voxel-map-core
   rust_style ros/perception/aav_lane_finder -p lane-core
   rust_style ros/perception/aav_lane_finder_learned -p ufld-core
   rust_style ros/sensors/aav_camera_stream -p stream-core
@@ -265,6 +268,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/control/aav_mppi -p mppi-core --features shared
   rust_style ros/control/aav_mpc -p mpc-core
   rust_style ros/plan/aav_costmap -p costmap
+  rust_style ros/plan/aav_nav_group -p nav-group-core
   rust_style ros/plan/aav_planner -p lattice-planner
   rust_style ros/plan/aav_navigator -p navigator
   rust_style ros/control/aav_smoother -p car-smoother

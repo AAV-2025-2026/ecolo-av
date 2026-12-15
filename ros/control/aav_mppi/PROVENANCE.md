@@ -60,3 +60,5 @@ style, not transliterated: enums for the critics, a trait for the car model, no 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_mppi_lag` to `ros/control/aav_mppi_lag` (the folders by the car's parts). No code changed.
 
 **13 Dec 2026, later (Ben: "like _lag. all of them should account for that"):** renamed `aav_mppi_lag` → `aav_mppi`, `mppi_lag` → `mppi` (node, executable, tracker, config file `mppi.yaml`); crate `mppi-lag` → `mppi-core`; nav2.yaml's MPPI block takes the `mppi_lag_1k` option's settings as its own: `batch_size` 1000, `steer_gamma` 0.05, so ours and the car run as before and `stack:=best` (or no stack) now gets them too. The car model's lags keep their names.
+
+**15 Dec 2026 (TODO 23, the navigation group):** the node crate's `src/main.rs` moved into `src/lib.rs` as `run(executor)`, so `aav_nav_group` can run the same node in one program; `main.rs` keeps the docstring and starts it. No change in behaviour.

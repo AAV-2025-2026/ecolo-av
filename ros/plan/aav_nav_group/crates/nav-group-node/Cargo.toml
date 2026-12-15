@@ -1,0 +1,28 @@
+[package]
+name = "nav-group-node"
+description = "costmap, planner, navigator, velocity_smoother and the follower in one ROS 2 process, each on its own thread"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nav_group"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+nav-group-core = { path = "../nav-group-core" }
+# Each node from its own package's node library: no maths here, none copied.
+costmap-node = { path = "../../../aav_costmap/crates/costmap-node" }
+planner-node = { path = "../../../aav_planner/crates/planner-node" }
+navigator-node = { path = "../../../aav_navigator/crates/navigator-node" }
+smoother-node = { path = "../../../../control/aav_smoother/crates/smoother-node" }
+mpc-node = { path = "../../../../control/aav_mpc/crates/mpc-node" }
+mppi-node = { path = "../../../../control/aav_mppi/crates/mppi-node" }
+rclrs = "0.8"
+
+[lints]
+workspace = true
