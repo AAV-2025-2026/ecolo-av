@@ -134,6 +134,8 @@ pub struct Seen {
 
 /// m/s: AMCL's speed, over this many s (it speaks every 0.25 m: rarely at 0.3 m/s).
 pub const AMCL_WINDOW: f64 = 2.5;
+/// The simulator's own AMCL start from NDT: at most this often while AMCL is silent.
+pub const AUTO_AMCL_EVERY: Duration = Duration::from_secs(5);
 
 /// A speed from poses: their change over a window of stamps ([`WINDOW`] s by default).
 #[derive(Debug, Clone)]
@@ -321,7 +323,17 @@ pub enum Job {
 }
 
 impl Job {
-    /// A short name for the page.
+    /// The page whose tool it is.
+    #[must_use]
+    pub fn page(&self) -> &'static str {
+        match self {
+            Self::Learn(_) | Self::Bake => "hall",
+            Self::LotRun(..) | Self::LotRecord(_) => "lot",
+            Self::CampusRecord => "campus",
+        }
+    }
+
+    /// In words, for the page.
     #[must_use]
     pub fn label(&self) -> String {
         match self {
@@ -581,6 +593,8 @@ struct Tool {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct JobView {
     pub label: String,
+    /// The page it belongs to: `hall`, `lot` or `campus` (each page shows only its own).
+    pub page: &'static str,
     pub running: bool,
     pub seconds: f64,
     /// Its exit: 0 is done; `None` while running or ended by a signal.
@@ -650,6 +664,8 @@ pub struct Places {
     said: Option<String>,
     estops: u32,
     amcl_start: Option<Pose>,
+    /// When AMCL was last started from NDT by itself (the simulator only).
+    auto_amcl: Option<Instant>,
     record: VecDeque<String>,
 }
 
@@ -694,6 +710,7 @@ impl Places {
             said: None,
             estops: 0,
             amcl_start: None,
+            auto_amcl: None,
             record: VecDeque::new(),
         }
     }
@@ -906,6 +923,31 @@ impl Places {
         }
     }
 
+    /// In the simulator only: AMCL silent and NDT tracking, AMCL is started from NDT's pose
+    /// by itself (at most every [`AUTO_AMCL_EVERY`]), so the Hall needs no press there. The
+    /// car keeps its AMCL FROM NDT button: a person checks NDT first.
+    fn start_amcl_in_sim(&mut self, now: Instant, seen: &Seen, news: &News, stamp: &str) {
+        let quiet = news
+            .amcl
+            .as_ref()
+            .is_none_or(|(_, at)| now.duration_since(*at) > AMCL_QUIET);
+        let due = self
+            .auto_amcl
+            .is_none_or(|t| now.duration_since(t) >= AUTO_AMCL_EVERY);
+        if seen.kind != Kind::Sim || !quiet || !due {
+            return;
+        }
+        if let Ok(p) = located_ndt(news, now) {
+            self.auto_amcl = Some(now);
+            self.amcl_start = Some(p);
+            self.amcl_speed.clear();
+            self.note(format!(
+                "{stamp} the simulator: AMCL started from NDT at {:.2}, {:.2}",
+                p.x, p.y
+            ));
+        }
+    }
+
     fn stop_job(&mut self) {
         if let Some(r) = self.running.as_mut() {
             // The recorders close their bag on Ctrl-C (they ignore TERM); pressed
@@ -927,6 +969,7 @@ impl Places {
             return None;
         }
         self.hear(news);
+        self.start_amcl_in_sim(now, seen, news, stamp);
         self.watch_job(now, stamp);
         if let Some(h) = self.held {
             if now.duration_since(h.beat) > HOLD {
@@ -1086,6 +1129,7 @@ impl Places {
         self.finished(&r.job, code, r.stopping, stamp);
         self.last_job = Some(JobView {
             label: r.job.label(),
+            page: r.job.page(),
             running: false,
             seconds,
             code,
@@ -1153,6 +1197,7 @@ impl Places {
         };
         let job = self.running.as_ref().map(|r| JobView {
             label: r.job.label(),
+            page: r.job.page(),
             running: true,
             seconds: now.duration_since(r.began).as_secs_f64(),
             code: None,
@@ -1706,5 +1751,22 @@ mod tests {
         .expect("a scene");
         assert_eq!((scene.kind.as_str(), scene.frame.as_str()), ("hall", "map"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn in_the_simulator_amcl_starts_from_ndt_by_itself_but_not_on_the_car() {
+        let now = Instant::now();
+        let n = news(now, 1.0, true, None);
+        let mut sim = places(false);
+        sim.step(now, &seen(Kind::Sim), &n, "t");
+        assert!(sim
+            .take_amcl_start()
+            .is_some_and(|p| (p.x - 1.0).abs() < 1e-9));
+        // Not again at once.
+        sim.step(now, &seen(Kind::Sim), &n, "t");
+        assert!(sim.take_amcl_start().is_none());
+        let mut car = places(true);
+        car.step(now, &seen(Kind::Real), &n, "t");
+        assert!(car.take_amcl_start().is_none());
     }
 }

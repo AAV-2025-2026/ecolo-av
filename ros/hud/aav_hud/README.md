@@ -239,7 +239,7 @@ lots, the courses, their cones, gates and `people:`); Virtual RUN starts
 `tools/record.sh lot-<course>`. **Campus**: RECORD THE DRIVE (`tools/record.sh --mapping
 --name campus`). One tool at a time, each in its own process group, stopped by it;
 `POST /api/places?do=` (403 without `--places`, or from another site's page), `GET
-/api/places/scene`. Presses and results go to the hall's `session.log`.
+/api/places/scene`. Presses and results go to the hall's `session.log`. In the simulator (`sim.launch.py places:=true`) the Lab is on too (`maps/scenes/lab`), AMCL starts from NDT by itself while it is silent, and each page shows only its own tool's box.
 
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,

@@ -377,7 +377,8 @@ bench's argument names:
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
   places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
-                      this repository); hall_scene:=hall
+                      this repository); hall_scene:=hall; the Lab too, in maps/scenes/lab
+                      unless lab:= names another folder
   lab:=maps/scenes/lab  the web page's Places tab, Lab (with on_stands:=true, as on the car):
                       steering calibration, pedal pulses, the room recorded and baked into
                       that folder; things takes the baked room out
@@ -679,6 +680,13 @@ def launch_setup(context):
 
     def arg(name):
         return picked[name] if name in picked else raw(name)
+
+    # The Lab page's folder: lab:=, or with places:=true maps/scenes/lab in this repository,
+    # so every Places page is on in the simulator (14 Dec).
+    root = os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
+    lab_dir = (os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab')
+               else os.path.join(root, 'maps', 'scenes', 'lab')
+               if arg('places').lower() == 'true' else '')
 
     world = arg('world')
     maps = dict(MAPS)
@@ -999,9 +1007,8 @@ def launch_setup(context):
                                if arg('things_background_chunks') else '',
                                things_names=arg('things_names'),
                                # The web page's Lab: its baked room is not things.
-                               things_scene=(os.path.join(os.path.abspath(
-                                   os.path.expanduser(arg('lab'))), 'scene.yaml')
-                                   if arg('lab') else ''),
+                               things_scene=(os.path.join(lab_dir, 'scene.yaml')
+                                             if lab_dir else ''),
                                planner_search=arg('planner_search'),
                                amcl=amcl, amcl_x=start_x, amcl_y=start_y,
                                amcl_impl=vehicle.check_amcl_impl(arg('amcl_impl')),
@@ -1137,12 +1144,11 @@ def launch_setup(context):
             drive=arg('web_drive'),
             port=arg('web_port'),
             # The Places tab's Lab page (a virtual car on stands: on_stands:=true).
-            lab=(os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab') else ''),
+            lab=lab_dir,
             stands=arg('on_stands'),
             # The Places tab's Hall, Lot and Campus (a simulator: the held moves need no
             # hall:=, SIM is allowed).
-            places=(os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
-                    if arg('places').lower() == 'true' else ''),
+            places=root if arg('places').lower() == 'true' else '',
             hall_scene=arg('hall_scene'),
             # No cameras (cameras:=false): the Nodes tab doesn't call them missing.
             cameras=str(cameras).lower(),
@@ -1432,7 +1438,8 @@ def generate_launch_description():
         DeclareLaunchArgument('lab', default_value='',
                               description="The web page's Places tab, Lab: the scene's "
                                           'folder (maps/scenes/lab); things takes its baked '
-                                          'room out. Empty: off'),
+                                          'room out. Empty: off, or with places:=true '
+                                          'maps/scenes/lab'),
         DeclareLaunchArgument('web', default_value=setups.CHOSEN,
                               description="the Orin's web page (aav_hud aav_web; its Drive "
                                           'tab on, web_drive) '
