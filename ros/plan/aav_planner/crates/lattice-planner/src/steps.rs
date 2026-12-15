@@ -59,6 +59,35 @@ impl FromStr for FarStep {
     }
 }
 
+impl FarStep {
+    /// Its name, as the settings take it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Straight => "straight",
+            Self::Grid => "grid",
+        }
+    }
+}
+
+/// One line for a log: where `goal` is against `grid`, and so how it is planned off the
+/// lane map: straight to it, or (off the costmap) to a step `far_step` picks.
+#[must_use]
+pub fn describe(grid: &Grid, start: &Pose, goal: &Pose, far_step: FarStep) -> String {
+    let away = (goal.x - start.x).hypot(goal.y - start.y);
+    if inside(grid, goal.x, goal.y, 0.0) {
+        return format!("the goal {away:.0} m away, on the costmap");
+    }
+    let (x1, y1) = grid.end();
+    format!(
+        "the goal {away:.0} m away, off the costmap (x {:.0} to {x1:.0}, y {:.0} to {y1:.0}): \
+         a step toward it, far_step {}",
+        grid.origin_x,
+        grid.origin_y,
+        far_step.word()
+    )
+}
+
 /// m: a step's end stays this far inside the costmap's edge, past the inflation's reach
 /// (3 m), so walls just off the costmap can't be missed near it, with room to join.
 /// Only a goal off the grid is cut: one on it, however near its edge, is planned to as
@@ -326,6 +355,20 @@ mod tests {
     /// 100 x 60 m from (0, 0), 1 m cells, free.
     fn grid() -> Grid {
         Grid::new((0.0, 0.0), 1.0, 100, 60, FREE)
+    }
+
+    #[test]
+    fn describe_says_where_the_goal_is() {
+        let g = grid();
+        let start = Pose::new(10.0, 30.0, 0.0);
+        let on = describe(&g, &start, &Pose::new(50.0, 30.0, 0.0), FarStep::Straight);
+        assert_eq!(on, "the goal 40 m away, on the costmap");
+        let off = describe(&g, &start, &Pose::new(310.0, 30.0, 0.0), FarStep::Grid);
+        assert_eq!(
+            off,
+            "the goal 300 m away, off the costmap (x 0 to 100, y 0 to 60): a step toward \
+             it, far_step grid"
+        );
     }
 
     #[test]

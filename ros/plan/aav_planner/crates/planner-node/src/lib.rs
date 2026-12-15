@@ -248,12 +248,17 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                 std::thread::spawn(move || {
                     let stop = || stop_thread.load(Ordering::Relaxed);
                     let goal = goal_poses[0];
+                    // On an error, how it was planned: the lane map's fallback, and where
+                    // the goal was (the campus's far goals, 15 Dec).
+                    let far = steps::describe(&grid, &start, &goal, planner.settings().far_step);
                     let r = match &lanes {
                         Some(l) => l
-                            .plan(&planner, &grid, &start, &goal, &stop)
-                            .map(|p| (p.plan, Some((p.how, p.joins)), p.cut, (p.route, p.stops))),
+                            .plan_explained(&planner, &grid, &start, &goal, &stop)
+                            .map(|p| (p.plan, Some((p.how, p.joins)), p.cut, (p.route, p.stops)))
+                            .map_err(|(e, how)| (e, format!("{}; {far}", how_words(how)))),
                         None => steps::plan_toward(&planner, &grid, &start, &goal, &stop)
-                            .map(|(p, cut)| (p, None, cut, (vec![start, goal], Vec::new()))),
+                            .map(|(p, cut)| (p, None, cut, (vec![start, goal], Vec::new())))
+                            .map_err(|e| (e, format!("no lane map; {far}"))),
                     };
                     let _ = done.send(r);
                 });
@@ -269,9 +274,9 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                             Err(_) => goal.aborted_with(answer_error(Answer::UNKNOWN, "stopping")),
                         }
                     }
-                    Ok(Ok(Err(e))) => {
+                    Ok(Ok(Err((e, how)))) => {
                         let code = error_code(e);
-                        let text = e.to_string();
+                        let text = format!("{e} (planned as: {how})");
                         let _ = worker.run(move |s: &mut Core| s.failed(code, &text)).await;
                         goal.aborted_with(answer_error(code, &e.to_string()))
                     }
@@ -397,6 +402,15 @@ fn through_error(code: u16, why: &str) -> ThroughAnswer {
         error_code: code,
         error_msg: why.into(),
         ..Default::default()
+    }
+}
+
+/// How a lane plan was made, in words, for a log.
+fn how_words(how: How) -> String {
+    match how {
+        How::Lane(m) => format!("lane, {m:.0} m of it"),
+        How::Pass(m, d) => format!("lane, {m:.0} m, passing {d:.2} m left"),
+        How::Lattice(why) => format!("lattice ({})", why.word()),
     }
 }
 

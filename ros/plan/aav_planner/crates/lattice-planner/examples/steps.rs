@@ -38,7 +38,7 @@ enum From {
 /// A leg: its name, where it starts, its goal (x, y, heading degrees).
 type Leg = (&'static str, From, (f64, f64, f64));
 
-const LEGS: [Leg; 7] = [
+const LEGS: [Leg; 8] = [
     (
         "campus: out of the lot",
         From::TourStart,
@@ -74,6 +74,11 @@ const LEGS: [Leg; 7] = [
         From::Here(139.982, -195.699, -78.15),
         (169.0, -337.4, -129.0),
     ),
+    (
+        "virtual_goal.py's example goal from the virtual car's start (spot:=edc), 280 m",
+        From::Here(-196.0, -91.0, 132.35),
+        (87.7, -72.6, -67.4),
+    ),
 ];
 /// m the pretend car drives along each plan before the next.
 const DRIVE: f64 = 30.0;
@@ -105,6 +110,9 @@ fn along(poses: &[Pose], metres: f64) -> Pose {
     poses[poses.len() - 1]
 }
 
+/// A plan, how it was made, whether it was cut short, and the route level's way.
+type Planned = (Plan, String, bool, Vec<Pose>);
+
 /// One plan as the node makes it: the lane-centre planner with a lane map, else the
 /// planner to the goal or, off the costmap, to the step [`steps::plan_toward`] picks.
 /// The plan, how it was made, whether it was cut short, and the route level's way.
@@ -114,19 +122,22 @@ fn plan(
     grid: &costmap::Grid,
     car: &Pose,
     goal: &Pose,
-) -> Result<(Plan, String, bool, Vec<Pose>), PlanError> {
+) -> Result<Planned, (PlanError, String)> {
     let never = || false;
+    let words = |how| match how {
+        How::Lane(m) => format!("lane {m:.0} m"),
+        How::Pass(m, d) => format!("lane {m:.0} m, passing {d:.2} m left"),
+        How::Lattice(why) => format!("lattice ({})", why.word()),
+    };
+    let far = steps::describe(grid, car, goal, planner.settings().far_step);
     match router {
-        Some(router) => router.plan(planner, grid, car, goal, &never).map(|p| {
-            let how = match p.how {
-                How::Lane(m) => format!("lane {m:.0} m"),
-                How::Pass(m, d) => format!("lane {m:.0} m, passing {d:.2} m left"),
-                How::Lattice(why) => format!("lattice ({})", why.word()),
-            };
-            (p.plan, how, p.cut, p.route)
-        }),
+        Some(router) => router
+            .plan_explained(planner, grid, car, goal, &never)
+            .map(|p| (p.plan, words(p.how), p.cut, p.route))
+            .map_err(|(e, how)| (e, format!("{}; {far}", words(how)))),
         None => steps::plan_toward(planner, grid, car, goal, &never)
-            .map(|(p, cut)| (p, "planner".to_string(), cut, vec![*car, *goal])),
+            .map(|(p, cut)| (p, "planner".to_string(), cut, vec![*car, *goal]))
+            .map_err(|e| (e, format!("planner; {far}"))),
     }
 }
 
@@ -198,9 +209,10 @@ fn main() -> Result<(), String> {
                     }
                     car = along(&plan.poses, DRIVE);
                 }
-                Err(e) => {
+                Err((e, how)) => {
                     println!(
-                        "  step {step}: car ({:.0}, {:.0}): no path after {ms:.0} ms: {e}",
+                        "  step {step}: car ({:.0}, {:.0}): no path after {ms:.0} ms: {e} \
+                         ({how})",
                         car.x, car.y
                     );
                     break;

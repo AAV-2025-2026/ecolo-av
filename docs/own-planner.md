@@ -280,6 +280,27 @@ line's step: no path), and the whole bend both ways (166 m, 1 ms).
 a failed plan still sends the costmap no route (the lattice's `straight` step can still
 stall the same way with `lane_route:=false`).
 
+### A goal 280 m off, across the campus (15 Dec)
+
+`virtual_goal.py 87.7 -72.6` (University Drive) from the virtual car's own start
+(`setup:=car`, `spot:=edc`): error 207, 1,000,000 iterations, 1.3 s. The planner now
+logs how it planned a goal that failed (`LaneRouter::plan_explained`, `steps::describe`):
+
+> out of time or iterations (planned as: lattice (detour); the goal 284 m away, off the
+> costmap (x -324 to -4, y -260 to 60): a step toward it, far_step straight)
+
+| What | Found |
+|---|---|
+| Which mode | the lane planner gave up: its lane line is **1.8 km** (Library Road does not meet University Drive on the lane map), past its detour limit (2 x 284 m + 40 m), so the lattice planned alone |
+| The lattice | the goal off the chunks: the straight line's step, on the costmap's edge (the 2 Dec failure) |
+| With `far_step: grid` (tried) | it steps 180 m east along Library Road, then "no path" at x = -57: in its 320 m window there is no way by road |
+
+**So:** not a planner bug to fix. The goal is 40 m from lot P4, where the example meant
+the car to start (`spot:=p4`; the twin demo passes it): from there it plans in 5 ms. A
+goal that needs a 1.8 km drive is the route layer's (`pixi run campus-route`,
+`aav_routes`: waypoints the navigator follows). The usage text in `virtual_goal.py` and
+`virtual_cars.py` says so. `examples/steps.rs` keeps the leg, to see the log line.
+
 ## The staircase and the strong smoother (15 Nov)
 
 TODO 168. The lattice has 16 headings. A road at 8° is planned as steps (0°, 17°,

@@ -7,6 +7,14 @@ and again, until stopped.
 
     ROS_DOMAIN_ID=61 tools/ros.sh --local python3 tools/virtual_goal.py 87.7 -72.6 [yaw] \
         [--others N]
+
+(87.7, -72.6) is University Drive, 40 m from lot P4: start the car there (`spot:=p4`).
+From the virtual car's own start (`setup:=car`, `spot:=edc`) it is 280 m off, past the
+global costmap's chunks, and the only way by road is 1.8 km round (Library Road does not
+meet University Drive on the lane map): too long for the planner (its lane line is a
+"detour"; the lattice finds no way in its window, `planner` logs "planned as: lattice
+(detour)..."). A goal that far is the route layer's (`pixi run campus-route`,
+`aav_routes`: waypoints the navigator follows), not one goal (15 Dec).
     ROS_DOMAIN_ID=61 tools/ros.sh --local python3 tools/virtual_goal.py --route ring \
         --start-at 0 [--others N]
 

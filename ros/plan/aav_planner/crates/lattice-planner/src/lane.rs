@@ -891,6 +891,24 @@ impl LaneRouter {
         goal: &Pose,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<LanePlan, PlanError> {
+        self.plan_explained(planner, grid, start, goal, cancelled)
+            .map_err(|(e, _)| e)
+    }
+
+    /// [`LaneRouter::plan`], and on an error how it was planned (which fallback the lattice
+    /// was), so a failure can say so (the planner node logs it).
+    ///
+    /// # Errors
+    ///
+    /// As [`LaneRouter::plan`], with the [`How`] that failed.
+    pub fn plan_explained(
+        &self,
+        planner: &Planner,
+        grid: &Grid,
+        start: &Pose,
+        goal: &Pose,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<LanePlan, (PlanError, How)> {
         let plan = self.plan_on_the_map(planner, grid, start, goal, cancelled)?;
         if plan.how != How::Lattice(Fallback::OffMap) {
             return Ok(plan);
@@ -996,7 +1014,7 @@ impl LaneRouter {
     }
 
     /// [`LaneRouter::plan`] for a start and goal on the lane map (or near it); off it, the
-    /// lattice's whole path.
+    /// lattice's whole path. An error comes with how it was planned.
     fn plan_on_the_map(
         &self,
         planner: &Planner,
@@ -1004,16 +1022,18 @@ impl LaneRouter {
         start: &Pose,
         goal: &Pose,
         cancelled: &dyn Fn() -> bool,
-    ) -> Result<LanePlan, PlanError> {
+    ) -> Result<LanePlan, (PlanError, How)> {
         let lattice = |why, route: Vec<Pose>| {
-            steps::plan_toward(planner, grid, start, goal, cancelled).map(|(plan, cut)| LanePlan {
-                plan,
-                how: How::Lattice(why),
-                cut,
-                route,
-                stops: Vec::new(),
-                joins: None,
-            })
+            steps::plan_toward(planner, grid, start, goal, cancelled)
+                .map(|(plan, cut)| LanePlan {
+                    plan,
+                    how: How::Lattice(why),
+                    cut,
+                    route,
+                    stops: Vec::new(),
+                    joins: None,
+                })
+                .map_err(|e| (e, How::Lattice(why)))
         };
         let radius = planner.turning_radius();
         let Some((mut line, stops)) = self.line_and_stops(start, goal, radius) else {
@@ -1201,7 +1221,7 @@ impl LaneRouter {
         };
         let (Ok(head), Ok(tail)) = (head, tail) else {
             if cancelled() {
-                return Err(PlanError::Cancelled);
+                return Err((PlanError::Cancelled, How::Lane(total)));
             }
             return lattice(Fallback::JoinFailed);
         };
