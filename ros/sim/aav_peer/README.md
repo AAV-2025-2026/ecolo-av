@@ -17,7 +17,7 @@ Design: [`docs/designs/2026-12-14_p2p-world.md`](../../../docs/designs/2026-12-1
 | `peer-core` | Rust crate, no ROS | bodies; the table (accept, refuse, move to now, hold, drop); the clock check; the map check; walkers and still bodies; virtual things | - |
 | `world_link` | node | sends the car's own body to 101; pulls the others' into `/world/virtual/bodies` | `world_peer:=true` |
 | `sim_bodies` | node | places those bodies in a virtual car's Ravensim | `world_peer:=true` (sim only) |
-| `crowd` | node | walks people and stands cones from a course file's `people:` | a course file (step 4) |
+| `crowd` | node | walks people and stands cones from a course file's `people:` | `pixi run crowd <course>` |
 | `virtual_things` | node | turns bodies into a scan, a list and markers that **only add caution** | `virtual_things:=true` |
 
 Every switch is **off by default**. With them off, the car's graph is exactly as before.
@@ -61,4 +61,5 @@ on the real car only, `accept` (who may add virtual things; empty is nobody).
 |---|---|---|
 | Two links see each other; a stopped one goes in under 2.5 s | `test/test_world_link.py` | passes |
 | Two virtual cars place each other in their own Ravensim, no `aav_world` | `pixi run virtualcars mppi mpc --no-cameras --world test_lot` | each Ravensim had the other's `peer_..._car` (15 Dec) |
+| A crowd's walker on the world domain | `pixi run crowd s-course-walker`, `ros2 topic echo /world/bodies` | `walker-1` there after its 5 s (15 Dec) |
 | Two computers; the real car | - | **untested** |

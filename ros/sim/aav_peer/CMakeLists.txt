@@ -11,7 +11,7 @@ endif()
 # Build in colcon's build folder, not in src/. cargo itself decides what's out of date.
 # make's jobserver flags are dropped: cargo can't reach the jobserver from here.
 set(CARGO_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/target)
-set(PEER_BINS world_link sim_bodies)
+set(PEER_BINS world_link sim_bodies crowd)
 set(BIN_ARGS)
 set(BIN_FILES)
 foreach(bin ${PEER_BINS})
