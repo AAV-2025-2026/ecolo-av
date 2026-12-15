@@ -79,6 +79,7 @@ def detector(context):
             '-p', ['confidence:=', arg('confidence')],
             '-p', ['labels:="', arg('labels'), '"'],
             '-p', ['compressed:=', arg('compressed')],
+            '-p', ['publish_image:=', arg('publish_image')],
             '-p', ['extra_images:="', arg('extra_images'), '"'],
             '-p', ['use_sim_time:=', arg('use_sim_time')],
             '-r', ['image:=', arg('image')],
@@ -104,6 +105,9 @@ def generate_launch_description():
         DeclareLaunchArgument('image', default_value='/sensors/camera/front_left/image_raw'),
         DeclareLaunchArgument('extra_images', default_value='',
                               description='more camera topics, comma-separated'),
+        DeclareLaunchArgument('publish_image', default_value='true',
+                              description='false: no /perception/detections/image (a big '
+                                          'picture a frame that nobody may read)'),
         DeclareLaunchArgument('compressed', default_value='false',
                               description='read <image>/compressed (JPEG), for WiFi'),
         DeclareLaunchArgument('picture', default_value=''),

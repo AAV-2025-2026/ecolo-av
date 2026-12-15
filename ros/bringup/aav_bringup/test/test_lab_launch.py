@@ -95,6 +95,7 @@ def test_a_camera_number_stays_a_string(tmp_path):
     assert ('image_publisher', 'image_publisher_node') in nodes
     assert files['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
     assert files['detector.launch.py']['detector_impl'] == 'rust'
+    assert files['detector.launch.py']['publish_image'] == 'false'
 
 
 def test_no_camera_by_default(tmp_path):

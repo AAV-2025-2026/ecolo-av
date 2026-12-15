@@ -163,7 +163,7 @@ def parts(context):
                              ('camera_info', f'/sensors/camera/{CAMERA}/camera_info')]),
             include('aav_detector_py', 'detector.launch.py', image=image,
                     detector_impl=arg('detector_impl', 'rust'), model=arg('model', ''),
-                    labels='', confidence='0.5'),
+                    labels='', confidence='0.5', publish_image='false'),
         ]
     out = group_file(group_blocks(vehicle.load(), scene, with_camera))
     actions.append(Node(package='aav_lidar_group', executable='lidar_group', namespace='/',

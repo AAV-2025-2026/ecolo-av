@@ -105,9 +105,10 @@ closes. It saves no pictures.
 | 4 | Hold up a phone, a cup, a bottle | **cell phone**, **cup**, **bottle** |
 | 5 | Everyone leaves | **nothing**; people now 0 |
 
-What it measured on Ben's MacBook (15 Dec, empty room at the end): 10 pictures a second
-(the camera's rate here), 37 ms from picture to boxes (95 %: 46 ms); the model alone on
-Core ML: 8.9 ms a picture (`pixi run measure onnx`; the CPU: 25.8 ms).
+What it measured on Ben's MacBook (15 Dec, the page open): 10 pictures a second (the
+camera's rate here), 44 ms from picture to boxes (95 %: 52 ms); the model alone on Core
+ML: 8.9 ms a picture (`pixi run measure onnx`; the CPU: 25.8 ms). A box counts in "people
+now" only once it is in 3 pictures in a row.
 
 ## No lidar points
 

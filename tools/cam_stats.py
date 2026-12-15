@@ -14,6 +14,10 @@ import math
 
 # The rate is over the last this many seconds.
 WINDOW = 5.0
+# A box counts once it is in this many pictures in a row: one picture's stray box (a
+# coat on a chair taken for a person) is not a person (Ben's run, 15 Dec: 3 people
+# counted, he was alone).
+STEADY = 3
 
 
 def percentile(values, share):
@@ -23,6 +27,16 @@ def percentile(values, share):
     ordered = sorted(values)
     rank = max(0, min(len(ordered) - 1, math.ceil(share * len(ordered)) - 1))
     return ordered[rank]
+
+
+def steady(recent):
+    """Return the labels in every one of the recent pictures, each as often as the fewest."""
+    if not recent:
+        return []
+    common = Counter(recent[0])
+    for labels in recent[1:]:
+        common &= Counter(labels)
+    return sorted(common.elements())
 
 
 def seen_words(labels):
@@ -44,7 +58,8 @@ class CamStats:
     pictures_with: Counter = field(default_factory=Counter)   # label: pictures it was in
     boxes: Counter = field(default_factory=Counter)           # label: boxes in all
     most_people: int = 0
-    now_labels: list = field(default_factory=list)
+    now_labels: list = field(default_factory=list)       # steady: in STEADY pictures
+    recent: deque = field(default_factory=lambda: deque(maxlen=STEADY))
     first: float = 0.0
     last: float = 0.0
 
@@ -58,10 +73,11 @@ class CamStats:
         self.times.append(now)
         while self.times and self.times[0] < now - WINDOW:
             self.times.popleft()
-        self.now_labels = list(labels)
+        self.recent.append(list(labels))
+        self.now_labels = steady(list(self.recent)) if len(self.recent) == STEADY else []
         self.boxes.update(labels)
         self.pictures_with.update(set(labels))
-        self.most_people = max(self.most_people, labels.count('person'))
+        self.most_people = max(self.most_people, self.now_labels.count('person'))
 
     def rate(self):
         """Return pictures a second, over the last WINDOW s."""

@@ -12,8 +12,10 @@ process group, and stops it when this stops: Ctrl-C, --seconds, or an error. The
 closes with it. Open http://localhost:8791: the picture with each box and its name, and
 the numbers: pictures a second, ms from picture to boxes, people now, most at once.
 
-Subscribes /perception/detections (vision_msgs/Detection2DArray) and
-/perception/detections/image (sensor_msgs/Image, the boxes outlined). Publishes nothing.
+Subscribes /perception/detections (vision_msgs/Detection2DArray), and the camera's
+/sensors/camera/front_left/image_raw (sensor_msgs/Image) only while a page shows it, drawn
+5 times a second. Publishes nothing. The detector publishes no outlined picture here.
+"People now" and "most at once" count a box only once it is in 3 pictures in a row.
 Saves no picture: the page's JPEG lives in memory only. The numbers: cam_stats.py.
 """
 
@@ -31,6 +33,9 @@ import time
 from cam_stats import CamStats
 
 ROOT = Path(__file__).resolve().parents[1]
+IMAGE = '/sensors/camera/front_left/image_raw'
+DRAW_HZ = 5.0           # pictures a second on the page
+DRAW_WIDTH = 960.0      # px across on the page
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>cam-check</title>
 <style>body{font:18px system-ui;margin:12px;background:#fff;color:#111}
 #n{font-size:26px;font-weight:600;margin:8px 0}img{max-width:100%;border:1px solid #ccc}</style>
@@ -47,7 +52,7 @@ class Shared:
         self.lock = threading.Condition()
         self.jpeg = b''
         self.stats = CamStats()
-        self.labels = []
+        self.watching = 0       # pages showing the picture: only then is it read
 
 
 def serve(shared, port):
@@ -68,6 +73,8 @@ def serve(shared, port):
                 self.send_response(200)
                 self.send_header('Content-Type', 'multipart/x-mixed-replace; boundary=f')
                 self.end_headers()
+                with shared.lock:
+                    shared.watching += 1
                 try:
                     while True:
                         with shared.lock:
@@ -79,6 +86,9 @@ def serve(shared, port):
                             self.wfile.write(jpeg + b'\r\n')
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+                finally:
+                    with shared.lock:
+                        shared.watching -= 1
             else:
                 body = PAGE.encode()
                 self.send_response(200)
@@ -117,17 +127,27 @@ def watch(shared, stop):
         with shared.lock:
             shared.stats.add(now, stamp, [f[0] for f in found])
 
+    last_drawn = [0.0]
+
     def on_image(msg):
+        # At most DRAW_HZ, made small first: the picture is 6 MB at 1080p, and drawing it
+        # whole every frame starved the numbers (Ben's run, 15 Dec: 3.8 pictures/s).
+        now = time.monotonic()
+        if now - last_drawn[0] < 1.0 / DRAW_HZ:
+            return
+        last_drawn[0] = now
         picture = numpy.frombuffer(msg.data, numpy.uint8).reshape(msg.height, msg.width, -1)
+        scale = min(1.0, DRAW_WIDTH / msg.width)
+        picture = cv2.resize(picture, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         if msg.encoding == 'rgb8':
             picture = cv2.cvtColor(picture, cv2.COLOR_RGB2BGR)
-        scale = 960.0 / msg.width if msg.width > 960 else 1.0
-        picture = cv2.resize(picture, None, fx=scale, fy=scale) if scale != 1.0 else picture.copy()
-        for name, score, box in boxes:
-            x = int((box.center.position.x - box.size_x / 2) * scale)
-            y = int((box.center.position.y - box.size_y / 2) * scale)
-            cv2.putText(picture, f'{name} {score:.2f}', (max(0, x), max(20, y - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+        for name, score, box in list(boxes):
+            x0 = int((box.center.position.x - box.size_x / 2) * scale)
+            y0 = int((box.center.position.y - box.size_y / 2) * scale)
+            x1, y1 = int(x0 + box.size_x * scale), int(y0 + box.size_y * scale)
+            cv2.rectangle(picture, (x0, y0), (x1, y1), (0, 0, 255), 2)
+            cv2.putText(picture, f'{name} {score:.2f}', (max(0, x0), max(20, y0 - 6)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
         ok, jpeg = cv2.imencode('.jpg', picture, [cv2.IMWRITE_JPEG_QUALITY, 75])
         if ok:
             with shared.lock:
@@ -135,10 +155,18 @@ def watch(shared, stop):
                 shared.lock.notify_all()
 
     node.create_subscription(Detection2DArray, '/perception/detections', on_detections, 10)
-    # Reliable, newest only: a big picture best-effort is lost whole when one piece is.
-    node.create_subscription(Image, '/perception/detections/image', on_image, 1)
+    pictures = None
     try:
         while not stop.is_set() and rclpy.ok():
+            with shared.lock:
+                watching = shared.watching > 0
+            # The camera's picture only while a page shows it (reliable, newest only: a big
+            # picture best-effort is lost whole when one piece is).
+            if watching and pictures is None:
+                pictures = node.create_subscription(Image, IMAGE, on_image, 1)
+            elif not watching and pictures is not None:
+                node.destroy_subscription(pictures)
+                pictures = None
             rclpy.spin_once(node, timeout_sec=0.2)
     finally:
         node.destroy_node()
