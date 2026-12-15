@@ -1262,8 +1262,8 @@ LATTICE_HEADINGS = (16, 32)
 
 
 # Our planner's search (planner_search:=, with planner:=own; docs/own-planner.md): lattice,
-# Nav2's State Lattice ported (the default, the league's lattice_rs); hybrid, Nav2's
-# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid_rs), on nav2.yaml's GridBased
+# Nav2's State Lattice ported (the default, the league's lattice); hybrid, Nav2's
+# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid), on nav2.yaml's GridBased
 # block. Both in aav_planner, sharing the search, the checks, the estimates and the smoother.
 PLANNER_SEARCHES = ('lattice', 'hybrid')
 

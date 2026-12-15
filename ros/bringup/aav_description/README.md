@@ -161,7 +161,7 @@ which copies ours' picks (`<<: *ours`; Ben, 13 Dec: "Car = ours").
 | `choices(league, stack)`, `switches(league, stack)` | each level's option; the launch switches they set |
 | `resolve(league, stack, given, fallback, levels, car)` | the switches to use: each one given by hand, else the car file's (`car=`; a level typed by hand counts as typed), else the stack's, else its fallback. A switch not given is `CHOSEN` (empty): `sim.launch.py` declares them so |
 | `describe(league, stack, levels)` | one line for the log (and the levels picked by hand) |
-| `LEVEL_SWITCHES`, `picked(league, stack, levels)` | `pose`, `path`, `steer`, `lanes`: a level's own switch (`path:=hybrid_rs`), over the stack's pick; `resolve` and `switches` take the same `levels` |
+| `LEVEL_SWITCHES`, `picked(league, stack, levels)` | `pose`, `path`, `steer`, `lanes`: a level's own switch (`path:=hybrid`), over the stack's pick; `resolve` and `switches` take the same `levels` |
 
 ### `aav_description.car_file` (no ROS): the car file
 

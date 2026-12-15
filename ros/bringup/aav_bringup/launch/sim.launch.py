@@ -35,7 +35,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
   pixi run virtualcar world:=road                       the road: the car's camera and radar
   pixi run virtualcar world:=campus                     Carleton, every level ours
   pixi run virtualcar stack:=best                       every level's champion (as the car)
-  pixi run virtualcar path:=hybrid_rs steer:=mpc one level's league option each
+  pixi run virtualcar path:=hybrid steer:=mpc one level's league option each
 
 Named set-ups (setup:=, aav_description's setups.py; docs/wrap-up.md section 3): a few
 switches under one name, as stack:= names the algorithms. `pixi run virtualcar` passes
@@ -146,7 +146,7 @@ bench's argument names:
                       mppi_sampling:=smooth: mppi samples the steering's
                       change, so its commands come out smooth (TODO 212, a challenger)
                       planner_search:=hybrid: ours runs Nav2's Hybrid-A* ported instead
-                      of the lattice (a challenger, the league's hybrid_rs)
+                      of the lattice (a challenger, the league's hybrid)
   tracker:=mpc another path follower (mppi, ours in Rust, is the default;
                       mpc: the one MPC), on the same planner, smoother and stop
                       zone. Both reverse

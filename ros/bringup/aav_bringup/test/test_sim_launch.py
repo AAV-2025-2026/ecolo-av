@@ -180,7 +180,7 @@ def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
     assert lane_route(world='road').endswith('road.lanes.yaml')
     assert lane_route() == ''
     assert lane_route(world='road', stack='best') == ''
-    assert lane_route(world='road', path='hybrid_rs') == ''
+    assert lane_route(world='road', path='hybrid') == ''
 
     # TODO 214: path:=lane_jerk passes with the jerk-limited QP; the others the cosine.
     def pass_shape(**args):

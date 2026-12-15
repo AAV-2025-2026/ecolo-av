@@ -47,7 +47,7 @@ stack:=car`, the default, the same list as `stack:=ours` in `stacks.yaml`.
 | Switch | In plain words | Gazebo, the lot tour |
 |---|---|---|
 | `planner:=own` (default) | ours: Nav2's lattice ported to Rust (more in the table below) | 8 Nov: the test lot 12 of 12 as Nav2's |
-| `planner:=own planner_search:=hybrid` | ours running Hybrid-A* (`path:=hybrid_rs`, a challenger) | 14 Nov ([page](own-planner.md)) |
+| `planner:=own planner_search:=hybrid` | ours running Hybrid-A* (`path:=hybrid`, a challenger) | 14 Nov ([page](own-planner.md)) |
 | `lattice_headings:=32` | the lattice with 32 headings, not 16 | 30 Oct (Nav2's lattice), reversing: every leg, 197 s; slower plans. No better |
 
 Ours is the default everywhere since Nav2 went (17 Nov); the simulator ran it from 14 Nov.

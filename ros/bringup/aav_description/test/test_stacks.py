@@ -193,8 +193,8 @@ def test_describe_names_the_stack():
 
 
 def test_a_level_switch_picks_its_option_over_the_stacks():
-    # path:=hybrid_rs: our planner's Hybrid-A*; ours' strong smoothing goes back to nav2.
-    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'path': 'hybrid_rs'})
+    # path:=hybrid: our planner's Hybrid-A*; ours' strong smoothing goes back to nav2.
+    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'path': 'hybrid'})
     assert (out['planner'], out['planner_search']) == ('own', 'hybrid')
     assert out['plan_smoothing'] == 'nav2'
     assert out['tracker'] == 'mpc'  # the other levels stay the stack's
@@ -207,7 +207,7 @@ def test_a_level_switch_picks_its_option_over_the_stacks():
 
 def test_a_switch_by_hand_still_beats_a_level_switch():
     given = dict(NOT_GIVEN, planner_search='lattice')
-    out = stacks.resolve(LEAGUE, 'ours', given, DEFAULTS, {'path': 'hybrid_rs'})
+    out = stacks.resolve(LEAGUE, 'ours', given, DEFAULTS, {'path': 'hybrid'})
     assert (out['planner'], out['planner_search']) == ('own', 'lattice')
 
 
@@ -238,6 +238,6 @@ def test_every_level_switch_is_a_level_and_an_argument_of_sim_launch():
 
 
 def test_describe_says_what_was_picked_by_hand():
-    line = stacks.describe(LEAGUE, 'ours', {'path': 'hybrid_rs', 'steer': ''})
-    assert 'path hybrid_rs' in line and line.endswith('(by hand: path:=hybrid_rs)')
+    line = stacks.describe(LEAGUE, 'ours', {'path': 'hybrid', 'steer': ''})
+    assert 'path hybrid' in line and line.endswith('(by hand: path:=hybrid)')
     assert stacks.describe(LEAGUE, '', {'lanes': 'ramp'}).endswith('; lanes:=ramp')
