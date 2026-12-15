@@ -13,6 +13,12 @@
 //!                                            fitted road, out to range_max; the cloud's stamp
 //!             /perception/voxel_map/ground   sensor_msgs/PointCloud2, the same QoS: the
 //!                                            road this cloud saw (as /perception/voxels/ground)
+//!             /perception/voxel_map/lod      sensor_msgs/PointCloud2, base_link, the same
+//!                                            QoS, every lod_every clouds (5: 2 Hz): the map
+//!                                            to look at, fine near and coarse far: each
+//!                                            occupied voxel's centre, x y z size level
+//!                                            float32 (0.25 m to 8 m, 0.5 m to 16 m, 1 m to
+//!                                            32 m, 2 m to 64 m)
 //!             /perception/voxel_map/status   diagnostic_msgs/DiagnosticStatus, every cloud:
 //!                                            ms, cubes, points, rays, blocks, blocks_dropped,
 //!                                            voxels_level_1, odometry, clouds_dropped, and
@@ -21,7 +27,7 @@
 //! Parameters  min_height, max_height (m above the road), range_max (m): as voxels';
 //!             ray_reach (m, 15), fine_rays (m, 7.5: within it a ray to every 0.25 m
 //!             voxel, past it one to each 0.5 m voxel), half_life (s, 2), forget (s, 10):
-//!             the live map's rules;
+//!             the live map's rules; lod_every (clouds, 5);
 //!             lidar_xyz (m), lidar_rpy (rad), body ([x from, x to, half width], m):
 //!             mandatory, from vehicle.yaml through navigation.launch.py.
 //!

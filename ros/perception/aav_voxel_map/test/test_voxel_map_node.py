@@ -64,11 +64,13 @@ def test_the_map_keeps_the_wall_and_lets_the_person_go():
     try:
         me = rclpy.create_node('voxel_map_node_test')
         newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-        got = {'cubes': [], 'ground': [], 'status': []}
+        got = {'cubes': [], 'ground': [], 'status': [], 'lod': []}
         me.create_subscription(PointCloud2, '/perception/voxel_map/cubes',
                                got['cubes'].append, newest)
         me.create_subscription(PointCloud2, '/perception/voxel_map/ground',
                                got['ground'].append, newest)
+        me.create_subscription(PointCloud2, '/perception/voxel_map/lod',
+                               got['lod'].append, newest)
         me.create_subscription(DiagnosticStatus, '/perception/voxel_map/status',
                                got['status'].append, 10)
         out = me.create_publisher(PointCloud2, '/sensors/lidar/points', newest)
@@ -107,6 +109,13 @@ def test_the_map_keeps_the_wall_and_lets_the_person_go():
         status = got['status'][-1]
         assert [kv.key for kv in status.values] == KEYS
         values = {kv.key: kv.value for kv in status.values}
+        # The map to look at: the person 6 m ahead in 0.25 m cubes, the wall in 0.5 m ones.
+        lod = got['lod'][-1]
+        assert [f.name for f in lod.fields] == ['x', 'y', 'z', 'size', 'level']
+        shown = np.asarray(point_cloud2.read_points_numpy(
+            lod, field_names=('x', 'size'))).reshape(-1, 2)
+        assert ((shown[:, 0] > 5.5) & (shown[:, 0] < 6.5) & (shown[:, 1] == 0.25)).any()
+        assert ((shown[:, 0] > 11.5) & (shown[:, 0] < 12.5) & (shown[:, 1] == 0.5)).any()
         assert values['odometry'] == 'true' and int(values['rays']) > 0
 
         play(scene(person=False), 25)

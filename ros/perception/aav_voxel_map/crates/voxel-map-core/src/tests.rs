@@ -409,3 +409,36 @@ fn a_baked_chunk_reads_back_the_same() {
         Err(file::FileError::NotVoxels)
     ));
 }
+
+#[test]
+fn the_screens_see_fine_cubes_near_and_coarse_ones_far() {
+    // A post every 6 m out to 60 m, hit by three clouds.
+    let mut live = LiveMap::new(LiveRules::default());
+    let posts: Vec<Vec3> = (1..=10)
+        .flat_map(|k| (0..10).map(move |i| [f64::from(k) * 6.0, 0.1, 0.3 + f64::from(i) * 0.1]))
+        .collect();
+    for t in 0..3 {
+        live.add(&posts, [0.0; 3], [0.0, 0.0, 1.8], f64::from(t) * 0.1);
+    }
+    let rings = screen_rings();
+    let shown: Vec<(Vec3, Level)> = live.map.lod([0.0; 3], &rings).collect();
+    for (c, level) in &shown {
+        let d = c[0].hypot(c[1]);
+        let ring = rings
+            .iter()
+            .find(|r| r.level == *level)
+            .expect("a ring's level");
+        assert!(d < ring.reach, "{level} at {d:.1} m");
+    }
+    let at = |n: u8| shown.iter().filter(|(_, l)| l.number() == n).count();
+    assert!(
+        at(1) > 0 && at(2) > 0 && at(3) > 0,
+        "{:?}",
+        (at(1), at(2), at(3), at(4))
+    );
+    // A post 6 m away: 0.25 m cubes; 42 m away: 2 m ones only.
+    assert!(shown
+        .iter()
+        .any(|(c, l)| l.number() == 1 && (c[0] - 6.0).abs() < 0.5));
+    assert!(shown.iter().all(|(c, l)| c[0] < 32.0 || l.number() == 4));
+}

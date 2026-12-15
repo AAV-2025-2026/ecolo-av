@@ -14,7 +14,7 @@ use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
-use voxel_map_core::{Feed, LiveRules, Times, COSTMAP_LEVEL};
+use voxel_map_core::{screen_rings, Feed, Level, LiveRules, LodRing, Times, Vec3, COSTMAP_LEVEL};
 use voxels::{
     cloud::{self, CloudView, Field},
     Body, CubeShape, Mount, Point, Pose2,
@@ -51,6 +51,11 @@ pub struct VoxelMapNode {
     cubes: Publisher<PointCloud2>,
     ground: Publisher<PointCloud2>,
     status: Publisher<DiagnosticStatus>,
+    /// The map to look at: fine near, coarse far (every `lod_every` clouds).
+    lod: Publisher<PointCloud2>,
+    rings: Vec<LodRing>,
+    lod_every: u64,
+    clouds: u64,
     _params: Params,
 }
 
@@ -93,6 +98,10 @@ impl VoxelMapNode {
                 .create_publisher("/perception/voxel_map/ground".keep_last(1).reliable())?,
             status: node
                 .create_publisher("/perception/voxel_map/status".keep_last(10).reliable())?,
+            lod: node.create_publisher("/perception/voxel_map/lod".keep_last(1).reliable())?,
+            rings: screen_rings(),
+            lod_every: u64::try_from(params.lod_every.get()).unwrap_or(5).max(1),
+            clouds: 0,
             _params: params,
         })
     }
@@ -187,6 +196,11 @@ impl VoxelMapNode {
         let cubes = self.feed.cubes().len();
         self.publish(&self.cubes, xyz32(&header, self.feed.cubes()), "cubes");
         self.publish(&self.ground, xyz32(&header, self.feed.ground()), "ground");
+        self.clouds += 1;
+        if self.clouds.is_multiple_of(self.lod_every) {
+            let shown: Vec<(Vec3, Level)> = self.feed.lod(pose, &self.rings).collect();
+            self.publish(&self.lod, lod_cloud(&header, &shown), "lod");
+        }
         let ms = start.elapsed().as_secs_f64() * 1e3;
         let values = [
             ("ms", format!("{ms:.2}")),
@@ -297,6 +311,45 @@ fn xyz32(header: &Header, points: &[Point]) -> PointCloud2 {
     }
 }
 
+/// The map to look at as a cloud: x y z (each voxel's centre), size (its edge, m) and
+/// level (0 to 6), float32 each.
+fn lod_cloud(header: &Header, shown: &[(Vec3, Level)]) -> PointCloud2 {
+    const FIELDS: [&str; 5] = ["x", "y", "z", "size", "level"];
+    const STEP: u32 = 20;
+    let width = u32::try_from(shown.len()).unwrap_or(u32::MAX);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a cloud's floats are float32"
+    )]
+    let data = shown
+        .iter()
+        .flat_map(|(c, level)| {
+            [c[0], c[1], c[2], level.voxel(), f64::from(level.number())].map(|v| v as f32)
+        })
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    PointCloud2 {
+        header: header.clone(),
+        height: 1,
+        width,
+        fields: FIELDS
+            .iter()
+            .zip(0u32..)
+            .map(|(name, i)| PointField {
+                name: (*name).to_string(),
+                offset: i * 4,
+                datatype: PointField::FLOAT32,
+                count: 1,
+            })
+            .collect(),
+        is_bigendian: false,
+        point_step: STEP,
+        row_step: STEP.saturating_mul(width),
+        data,
+        is_dense: true,
+    }
+}
+
 /// The node's parameters; kept alive with the node (rclrs undeclares a dropped one).
 struct Params {
     min_height: ReadOnlyParameter<f64>,
@@ -306,6 +359,7 @@ struct Params {
     fine_rays: ReadOnlyParameter<f64>,
     half_life: ReadOnlyParameter<f64>,
     forget: ReadOnlyParameter<f64>,
+    lod_every: ReadOnlyParameter<i64>,
     lidar_xyz: MandatoryParameter<Arc<[f64]>>,
     lidar_rpy: MandatoryParameter<Arc<[f64]>>,
     body: MandatoryParameter<Arc<[f64]>>,
@@ -336,6 +390,11 @@ impl Params {
             fine_rays: number("fine_rays", r.fine_rays)?,
             half_life: number("half_life", r.half_life)?,
             forget: number("forget", r.forget)?,
+            lod_every: node
+                .declare_parameter("lod_every")
+                .default(5)
+                .read_only()
+                .context("parameter lod_every")?,
             lidar_xyz: list("lidar_xyz")?,
             lidar_rpy: list("lidar_rpy")?,
             body: list("body")?,
