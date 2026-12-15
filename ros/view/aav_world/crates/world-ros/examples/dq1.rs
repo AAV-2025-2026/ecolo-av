@@ -116,7 +116,10 @@ fn main() -> Result<(), String> {
             let line: Vec<String> = h
                 .iter()
                 .map(|(peer, (n, late))| {
-                    format!("{peer}: {n} msgs, {:.1} ms late", late / f64::from(*n) * 1e3)
+                    format!(
+                        "{peer}: {n} msgs, {:.1} ms late",
+                        late / f64::from(*n) * 1e3
+                    )
                 })
                 .collect();
             println!("heard {}: {}", h.len(), line.join("; "));

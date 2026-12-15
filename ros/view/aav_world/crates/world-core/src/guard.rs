@@ -422,7 +422,9 @@ impl Plan {
         let world = |why: String| Err(GuardError::World(why));
         let allowed = [WORLD_BODIES, WORLD_PEERS];
         if let Some(topic) = self.publishers.iter().find(|t| !allowed.contains(t)) {
-            return world(format!("a publisher on {topic}: only bodies and peers cross"));
+            return world(format!(
+                "a publisher on {topic}: only bodies and peers cross"
+            ));
         }
         if let Some(s) = self
             .subscriptions
