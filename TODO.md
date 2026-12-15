@@ -61,12 +61,12 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 
 | # | What | Status |
 |---|---|---|
-| 10 | Peer-to-peer world, steps 0-5 and 7 (Cyclone peer list, no server); step 6 built, switches off | 🔧 |
+| 10 | Peer-to-peer world, steps 0-5 and 7 (Cyclone peer list, no server); step 6 built, switches off | ✅ steps 0-5 and 7 (15 Dec); two virtual cars on the campus 11 min (6 and 9 goals); step 6 (the real car) built with switches off, untested |
 | 11 | RTK: a Rust NTRIP client node (RTCM to the u-blox driver) | 🟡 built (`aav_ntrip`, off by default); needs an RTK receiver (the NEO-M9N is not one) and a caster |
 | 12 | Rust ESP32 bench page: direct commands, anyone may send, newest wins, 1 s heartbeat (flashing: hardware lead) | 🟡 built (`bench-core` `shared`, `wifi-control`, the virtual ESP32, the Lab's direct route); proven on the virtual ESP32; flashing and the bench are the hardware lead's |
-| 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | ⬜ |
-| 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
-| 15 | **RavenVirtual** (was "RavenSim"; Ben, 14 Dec): a virtual vehicle's body kit under its own `ego`: physics (the car model now, Rapier later, drones), sensors as components, URDF vehicle files. The design follows the P2P design; first step the IMU's gravity and noise. Names: RavenState = one vehicle's belief (a word, not a part); ego stays in RavenControl. Rename RavenSim to RavenVirtual in the docs | ⬜ |
+| 13 | Map joiner: bake drives (NDT, cells, kerbs) into the campus tiles, design first | 🟡 designed ([map joiner](docs/designs/2026-12-15_map-joiner.md)); build after 0.5 |
+| 14 | Lane layer in RavenTiles ([lane-map design](docs/designs/2026-12-03_lane-map.md)) | 🟡 build plan ([lane layer](docs/designs/2026-12-15_lane-layer-plan.md)); build after 0.5 |
+| 15 | **RavenVirtual** (was "RavenSim"; Ben, 14 Dec): a virtual vehicle's body kit under its own `ego`: physics (the car model now, Rapier later, drones), sensors as components, URDF vehicle files. The design follows the P2P design; first step the IMU's gravity and noise. Names: RavenState = one vehicle's belief (a word, not a part); ego stays in RavenControl. Rename RavenSim to RavenVirtual in the docs | 🟡 designed ([RavenVirtual](docs/designs/2026-12-15_raven-virtual.md)); IMU gravity mostly done (6 Dec); build after 0.5 |
 
 ### Screens and docs
 
@@ -86,14 +86,14 @@ Designs: [Places tab](docs/designs/2026-12-13_places-tab.md),
 
 | # | What | Status |
 |---|---|---|
-| 25 | Ladder rung 1 "On stands" hangs (22 min, the other rungs never ran) | ⬜ tester |
+| 25 | Ladder rung 1 "On stands" hangs (22 min, the other rungs never ran) | ✅ the headless ladder waited forever to clear an e-stop (2cc5257f9) |
 | 26 | The lot tour's "turn back" leg gets stuck: the stop zone fires 218 times there, with or without the filter | ✅ 15 Dec: a car the stop zone holds (or that doesn't fit where it stands) now backs up first, then plans again (`aav_navigator`). Not seen stuck in 6 runs on 15 Dec (2 forward only, 4 reversing, behaviour on); turn back 28-33 s after (44 and 31 s before) |
 | 27 | The MPC with the live filter drove 46 m on a 41 m leg; one replan run went stale 5 s (costmap and follower quiet) | ⬜ |
-| 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ⬜ |
-| 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ⬜ |
+| 28 | Campus areas ✓: see them tick on a virtual campus drive (only unit-tested) | ✅ a virtual campus drive ticked 1 of 448 areas |
+| 29 | `tools/test.sh` alone fails 3 ego tests unless ROS is sourced, and 3 tool tests on a Mac (`/bin/bash` drops the library path) | ✅ bare `pixi run tools/test.sh` passes (b7294c1de) |
 | 30 | Write down the last two days: Ben's requests word for word (`docs/history/messages-*.md`), the decisions in `conversation.md` (P2P world, RavenVirtual and RavenState, the Places and Tests layout, one voxel map) | ✅ 15 Dec: [messages, 13-15 Dec](docs/history/messages-2026-12-13.md); `conversation.md`, 13-15 December |
 | 32 | Rename `pixi run sim` to `pixi run virtualcar` everywhere (182 uses) and remove `sim` (Ben, 15 Dec) | ✅ 15 Dec: done in afc6a7b86 (105 files; the `sim` task gone). Checked again: none left outside `docs/history/`, whose records and Ben's quoted words keep the command as it was then |
-| 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ⬜ |
+| 31 | Rebuild the car kit from the final `next-13dec` for the Orin | ✅ built 15 Dec (`testbed/car-kit`, 2.2 GB); rebuild after #83 merges |
 
 For the hardware lead (not 0.5): an RTK receiver (ZED-F9P or F9R) if centimetres are wanted; measure the ESP32's `wifi-control` build on the bench before flashing (about 20 KB left); the ESP32's "on stands" flag. Ben's call later: a hall's own NDT fit floor, if a real hall sits near 2.3.
 
@@ -101,10 +101,10 @@ For the hardware lead (not 0.5): an RTK receiver (ZED-F9P or F9R) if centimetres
 
 | # | What | Status |
 |---|---|---|
-| W9 | One full `pixi run test`, and fixes | ⬜ |
-| W10 | Full virtual run: the ladder, `virtualcars --loop` on campus, lot courses, the Places pages; driving scores and CPU, memory, processes; one results page | ⬜ |
-| W11 | Ready for the car: `stack:=car` on the virtual car with the Orin's settings; car kit; campus and scenes on the Orin; car-day rows | ⬜ |
-| W12 | Push the fork; open the 0.5 PR to the team's main (Ben: yes) | ⬜ |
+| W9 | One full `pixi run test`, and fixes | ✅ 15 Dec: colcon 2403 tests, 0 failures; tools/test.sh and lint green |
+| W10 | Full virtual run: the ladder, `virtualcars --loop` on campus, lot courses, the Places pages; driving scores and CPU, memory, processes; one results page | ✅ 15 Dec: [results](docs/results-0.5.md) |
+| W11 | Ready for the car: `stack:=car` on the virtual car with the Orin's settings; car kit; campus and scenes on the Orin; car-day rows | ✅ 15 Dec: `virtualcar stack:=car` clean, 57/57; car kit built |
+| W12 | Push the fork; open the 0.5 PR to the team's main (Ben: yes) | ✅ fork pushed; PR #83 opened 15 Dec |
 
 ### After car day
 
