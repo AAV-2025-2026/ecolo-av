@@ -1,0 +1,280 @@
+use crate::*;
+
+/// A small fixed random source (no crates): xorshift.
+struct Rng(u64);
+
+impl Rng {
+    fn unit(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        #[expect(clippy::cast_precision_loss, reason = "a test's random fraction")]
+        let v = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
+        v
+    }
+    fn between(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * self.unit()
+    }
+}
+
+fn close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol * (1.0 + a.abs().max(b.abs()))
+}
+
+fn cloud(rng: &mut Rng, n: usize, centre: Vec3, spread: f64) -> Vec<Vec3> {
+    (0..n)
+        .map(|_| {
+            [
+                centre[0] + rng.between(-spread, spread),
+                centre[1] + rng.between(-spread, spread),
+                centre[2] + rng.between(0.0, 2.5),
+            ]
+        })
+        .collect()
+}
+
+/// Mean and sample covariance straight from the points, two passes.
+fn direct(points: &[Vec3]) -> (Vec3, [f64; 6]) {
+    #[expect(clippy::cast_precision_loss, reason = "a test's point count")]
+    let n = points.len() as f64;
+    let mut m = [0.0; 3];
+    for p in points {
+        for k in 0..3 {
+            m[k] += p[k] / n;
+        }
+    }
+    let mut c = [0.0; 6];
+    for p in points {
+        let d = [p[0] - m[0], p[1] - m[1], p[2] - m[2]];
+        let o = [
+            d[0] * d[0],
+            d[0] * d[1],
+            d[0] * d[2],
+            d[1] * d[1],
+            d[1] * d[2],
+            d[2] * d[2],
+        ];
+        for k in 0..6 {
+            c[k] += o[k] / (n - 1.0);
+        }
+    }
+    (m, c)
+}
+
+#[test]
+fn levels_halve_and_a_coarsest_block_is_a_64_m_chunk() {
+    assert_eq!(Level::FINEST.voxel(), 0.125);
+    assert_eq!(Level::FINEST.block(), 1.0);
+    assert_eq!(Level::COARSEST.voxel(), 8.0);
+    assert_eq!(Level::COARSEST.block(), 64.0);
+    assert!(Level::COARSEST.parent().is_none());
+    assert!(Level::new(LEVELS).is_none());
+    // NDT's 1, 2 and 4 m cubes are levels 3, 4 and 5.
+    let sizes: Vec<f64> = (3..6).filter_map(Level::new).map(Level::voxel).collect();
+    assert_eq!(sizes, [1.0, 2.0, 4.0]);
+}
+
+#[test]
+fn a_level_6_block_sits_on_its_ravtiles_chunk() {
+    let grid = Grid::default();
+    // map-chunks' own test: (-836, -900) is chunk (1, 0) on origin (-900, -900).
+    let key = grid
+        .voxel_at([-836.0, -900.0, 1.0], Level::COARSEST)
+        .unwrap();
+    let (block, _) = key.split();
+    assert_eq!((block.at[0], block.at[1]), (1, 0));
+    let key = grid
+        .voxel_at([-900.1, -836.1, 1.0], Level::COARSEST)
+        .unwrap();
+    assert_eq!(&key.split().0.at[..2], &[-1, 0]);
+}
+
+#[test]
+fn split_and_join_go_round_negative_keys_too() {
+    let grid = Grid::default();
+    let mut rng = Rng(7);
+    for _ in 0..500 {
+        let p = [
+            rng.between(-1000.0, 1000.0),
+            rng.between(-1000.0, 1000.0),
+            rng.between(-50.0, 50.0),
+        ];
+        for level in Level::all() {
+            let key = grid.voxel_at(p, level).unwrap();
+            let (block, index) = key.split();
+            assert!(index < 512);
+            assert_eq!(VoxelKey::join(block, index), key);
+            // The point lies inside its voxel.
+            let c = grid.centre(key);
+            for k in 0..3 {
+                assert!((p[k] - c[k]).abs() <= level.voxel() / 2.0 + 1e-9);
+            }
+        }
+    }
+    assert!(grid.voxel_at([f64::NAN, 0.0, 0.0], Level::FINEST).is_none());
+    assert!(grid.voxel_at([1e300, 0.0, 0.0], Level::FINEST).is_none());
+}
+
+#[test]
+fn shifting_the_sums_to_another_centre_is_exact() {
+    let mut rng = Rng(3);
+    let points = cloud(&mut rng, 200, [1.0, 2.0, 0.0], 0.06);
+    let (c, c2) = ([1.0, 2.0, 1.25], [0.9, 2.2, 1.0]);
+    let (mut a, mut b) = (Stats::default(), Stats::default());
+    for p in &points {
+        a.add_point(*p, c);
+        b.add_point(*p, c2);
+    }
+    let moved = a.shifted([c[0] - c2[0], c[1] - c2[1], c[2] - c2[2]]);
+    for k in 0..3 {
+        assert!(close(moved.s[k], b.s[k], 1e-12));
+    }
+    for k in 0..6 {
+        assert!(close(moved.ss[k], b.ss[k], 1e-12));
+    }
+}
+
+#[test]
+fn mean_and_covariance_are_ndt_cores_from_any_level() {
+    // Points in one 1 m cube (level 3), filled through level 0 near the car: level 3's sums,
+    // carried up from level 2's, give the points' own mean and (n − 1) covariance.
+    let mut rng = Rng(11);
+    let points = cloud(&mut rng, 400, [-500.5, 300.5, 0.0], 0.45);
+    let points: Vec<Vec3> = points
+        .into_iter()
+        .map(|p| [p[0], p[1], p[2] * 0.36 + 0.05])
+        .collect();
+    let mut map = VoxelMap::new(Grid::default(), Rings::default());
+    let car = [-503.0, 300.0, 0.0];
+    assert_eq!(map.insert_cloud(&points, car, 100), points.len());
+    let key = map
+        .grid
+        .voxel_at(points[0], Level::new(3).unwrap())
+        .unwrap();
+    let stats = map.stats(key).unwrap();
+    assert_eq!(stats.n, 400);
+    let (m, c) = direct(&points);
+    let mean = stats.mean(map.grid.centre(key)).unwrap();
+    let cov = stats.covariance().unwrap();
+    for k in 0..3 {
+        assert!(close(mean[k], m[k], 1e-12), "{mean:?} {m:?}");
+    }
+    for k in 0..6 {
+        assert!(close(cov[k], c[k], 1e-9), "{cov:?} {c:?}");
+    }
+}
+
+#[test]
+fn every_parent_is_the_sum_of_its_children_while_the_car_crosses_the_rings() {
+    // The design review's finding 1: a car driving past ring edges, fine blocks dropped
+    // behind it. Every level from 3 up still holds exactly the points that went in.
+    let mut rng = Rng(5);
+    let mut map = VoxelMap::new(Grid::default(), Rings::default());
+    let mut all = Vec::new();
+    for step in 0..40u32 {
+        let car = [f64::from(step) * 3.0, 0.0, 0.0];
+        let points = cloud(&mut rng, 300, [car[0] + 10.0, 5.0, 0.0], 30.0);
+        map.insert_cloud(&points, car, u64::from(step) * 100);
+        all.extend(points.into_iter().filter(|p| {
+            ((p[0] - car[0]).powi(2) + (p[1] - car[1]).powi(2) + (p[2] - car[2]).powi(2)).sqrt()
+                <= 64.0
+        }));
+        map.forget(car, 0);
+    }
+    for level in (3..LEVELS).filter_map(Level::new) {
+        let total: u64 = map.voxels(level).iter().map(|(_, s)| u64::from(s.n)).sum();
+        assert_eq!(total, all.len() as u64, "{level}");
+    }
+    // And each level-4 voxel's sums equal its level-3 children's, moved.
+    let fine = Level::new(3).unwrap();
+    for (key, stats) in map.voxels(Level::new(4).unwrap()) {
+        let centre = map.grid.centre(key);
+        let mut sum = Stats::default();
+        for (child, s) in map
+            .voxels(fine)
+            .into_iter()
+            .filter(|(k, _)| k.parent() == Some(key))
+        {
+            let c = map.grid.centre(child);
+            sum.merge(&s.shifted([c[0] - centre[0], c[1] - centre[1], c[2] - centre[2]]));
+        }
+        assert_eq!(sum.n, stats.n);
+        for k in 0..6 {
+            assert!(close(sum.ss[k], stats.ss[k], 1e-9));
+        }
+    }
+}
+
+#[test]
+fn a_point_goes_into_its_rings_level_and_up_never_finer() {
+    let rings = Rings::default();
+    assert_eq!(rings.finest(5.0), Level::new(0));
+    assert_eq!(rings.finest(20.0), Level::new(1));
+    assert_eq!(rings.finest(50.0), Level::new(2));
+    assert_eq!(rings.finest(70.0), None);
+    let mut map = VoxelMap::new(Grid::default(), rings);
+    map.insert_cloud(&[[20.0, 0.0, 1.0], [70.0, 0.0, 1.0]], [0.0; 3], 0);
+    assert!(map.voxels(Level::FINEST).is_empty());
+    assert_eq!(map.voxels(Level::new(1).unwrap()).len(), 1);
+    assert_eq!(map.voxels(Level::COARSEST).len(), 1);
+}
+
+#[test]
+fn hits_count_clouds_misses_clear_and_unknown_air_gets_no_record() {
+    let mut map = VoxelMap::new(Grid::default(), Rings::default());
+    let p = [3.0, 0.0, 0.5];
+    // Ten points in one voxel, one cloud: one hit.
+    map.insert_cloud(&[p; 10], [0.0; 3], 0);
+    let key = map.grid.voxel_at(p, Level::FINEST).unwrap();
+    assert_eq!(map.stats(key).unwrap().hits, 1);
+    assert!(map.stats(key).unwrap().occupied());
+    // Rays through it: occupied no longer (0.85 − 3 × 0.41 < 0).
+    for _ in 0..3 {
+        map.miss(p, Level::FINEST);
+    }
+    assert!(!map.stats(key).unwrap().occupied());
+    // Its parents saw the misses too.
+    let up = map.grid.voxel_at(p, Level::COARSEST).unwrap();
+    assert_eq!(map.stats(up).unwrap().misses, 3);
+    // A ray through air makes nothing.
+    let blocks = map.block_count();
+    map.miss([40.0, 40.0, 0.5], Level::FINEST);
+    assert_eq!(map.block_count(), blocks);
+}
+
+#[test]
+fn halving_keeps_the_mean_and_covariance() {
+    let mut rng = Rng(9);
+    let points = cloud(&mut rng, 64, [2.0, 2.0, 0.0], 0.1);
+    let mut map = VoxelMap::new(Grid::default(), Rings::default());
+    map.insert_cloud(&points, [0.0; 3], 0);
+    let key = map
+        .grid
+        .voxel_at(points[0], Level::new(4).unwrap())
+        .unwrap();
+    let before = *map.stats(key).unwrap();
+    map.halve();
+    let after = *map.stats(key).unwrap();
+    assert_eq!(after.n, before.n / 2);
+    let c = map.grid.centre(key);
+    let (m0, m1) = (before.mean(c).unwrap(), after.mean(c).unwrap());
+    for k in 0..3 {
+        assert!(close(m0[k], m1[k], 1e-12));
+    }
+}
+
+#[test]
+fn forgetting_drops_only_the_fine_blocks_behind_the_car() {
+    let mut map = VoxelMap::new(Grid::default(), Rings::default());
+    map.insert_cloud(&[[3.0, 0.0, 0.5]], [0.0; 3], 0);
+    let coarse = map.voxels(Level::COARSEST).len();
+    // The car 100 m on: the ring levels' blocks are behind every ring.
+    let dropped = map.forget([100.0, 0.0, 0.0], 0);
+    assert_eq!(dropped, 3);
+    assert!(map.voxels(Level::FINEST).is_empty());
+    assert_eq!(map.voxels(Level::COARSEST).len(), coarse);
+    // Near, but not hit since 50 ms: gone too.
+    map.insert_cloud(&[[3.0, 0.0, 0.5]], [0.0; 3], 10);
+    map.forget([0.0; 3], 50);
+    assert!(map.voxels(Level::FINEST).is_empty());
+}

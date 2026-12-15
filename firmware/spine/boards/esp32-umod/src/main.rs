@@ -44,6 +44,11 @@
 //! | `json-log` | the JSON status lines of `firmware/status` on the USB cable instead of the text lines, a chunk a tick (`report`) |
 //! | `wifi-status` | the same lines over WiFi, read only: a page, `/status.json`, `/scan`, a WebSocket (`wifi`). Off by default; its credentials come from an untracked file |
 //!
+//! One feature takes commands from a page, and only through the spine's own test mode
+//! and `SteerCal`, inside their rules: `wifi-control` (`control`, off by default, the
+//! hardware lead's call): `/direct`, the bench shared by every page (bench-core's
+//! `shared`); while a page sends, the computer's drive frames wait.
+//!
 //! With `--features qemu`, it runs in Espressif's QEMU instead (`tools/esp32.sh qemu-check`;
 //! `docs/esp32-bench.md`, "Before the board: the emulator"). Two things differ, both only
 //! in that build: stand-in devices on the I2C bus (`spine_board::StandInBus`: QEMU has
@@ -90,6 +95,8 @@ compile_error!(
 
 #[cfg(feature = "can")]
 mod can;
+#[cfg(feature = "wifi-control")]
+mod control;
 mod pins;
 #[cfg(any(feature = "json-log", feature = "wifi-status"))]
 mod report;
@@ -639,6 +646,20 @@ async fn main(spawner: Spawner) -> ! {
     let mut link_health = spine_board::LinkHealth::new(config.cmd_timeout_ms);
 
     // The WiFi tasks, on this executor: each await gives the tick its turn (wifi.rs).
+    #[cfg(feature = "wifi-control")]
+    control::init(
+        bench_core::calibration::CalSettings {
+            jog_min: cal.steering.min.min(cal.steering.max),
+            jog_max: cal.steering.max.max(cal.steering.min),
+            left_sign: if cal.steering.counts_per_rad >= 0.0 {
+                1
+            } else {
+                -1
+            },
+            ..bench_core::calibration::CalSettings::default()
+        },
+        config.max_steering_angle,
+    );
     #[cfg(feature = "wifi-status")]
     wifi::start(
         spawner,
@@ -665,8 +686,51 @@ async fn main(spawner: Spawner) -> ! {
     let mut last_devices = DeviceTargets::default();
     loop {
         timing.tick(Instant::now().duration_since_epoch().as_micros());
+        // wifi-control: the shared bench's command for this tick, before the spine's.
+        #[cfg(feature = "wifi-control")]
+        {
+            let now = now_ms();
+            let (cmd, held) = control::before_tick(now, ticks.is_multiple_of(50));
+            spine.page_estop(cmd.estop);
+            spine.hold_computer(held);
+            if let Some(request) = cmd.test {
+                spine.request_test(request);
+            }
+            #[cfg(feature = "legacy-uart")]
+            if let Some(request) = cmd.cal {
+                spine.link().request_calibration(request, now);
+            }
+        }
         let out = spine.tick();
         let now = now_ms();
+        #[cfg(feature = "wifi-control")]
+        {
+            #[cfg(feature = "legacy-uart")]
+            let (cal_state, position) =
+                spine
+                    .last_report()
+                    .copied()
+                    .map_or((legacy_link::CalState::Off, None), |r| {
+                        (
+                            spine.link().uplink_frame(&r, 0).calibration,
+                            r.positions.steering_counts,
+                        )
+                    });
+            #[cfg(not(feature = "legacy-uart"))]
+            let (cal_state, position) = (legacy_link::CalState::Off, None);
+            let car = bench_core::controls::Car {
+                // No wheel speed on this board, and no stands flag yet (open question 2):
+                // the bench asks no speed and no throttle pulse.
+                speed: f32::NAN,
+                steering_target: out.steering_target,
+                in_test: out.mode == Mode::Test,
+                estop: spine.state().safety == spine_core::Safety::Estop,
+                place: bench_core::controls::Where::OnTheGround,
+                position,
+                cal_state,
+            };
+            control::after_tick(now, car, spine.computer_asked());
+        }
         let board = spine.board();
         board.leds.show(&out, ticks);
         #[cfg(feature = "can")]

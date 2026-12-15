@@ -39,11 +39,10 @@ import os
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import people_measures as pm
+import yaml
 
-import people_measures as pm  # noqa: E402
-import yaml  # noqa: E402
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The worlds whose open simulator rung 7 may use: a crosswalk at rung 7's start
 # (tools/ladder/rungs.yaml start:, tools/proving_ground.py).

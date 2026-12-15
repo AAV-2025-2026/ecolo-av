@@ -26,8 +26,6 @@ struct Paint {
     /// trees (and their shadows) show, 0 to 1; w: 1 for a shadow (blended as the dash
     /// blends it).
     what: vec4<f32>,
-    /// Ben's circle: the car (world); w: the radius in pixels, 0 with no car.
-    car: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> paint: Paint;
@@ -52,7 +50,6 @@ struct Pixel {
     @builtin(position) position: vec4<f32>,
     @location(0) colour: vec4<f32>,
     @location(1) cell: vec2<f32>,
-    @location(2) world: vec3<f32>,
 }
 
 @vertex
@@ -102,7 +99,6 @@ fn vertex(in: Corner) -> Pixel {
         at = vec3<f32>(0.0);
     }
     let world = mesh_functions::mesh_position_local_to_world(model, vec4<f32>(at, 1.0));
-    out.world = world.xyz;
     var clip = position_world_to_clip(world.xyz);
     clip = vec4<f32>(clip.xy + nudge / half_view * clip.w, clip.zw);
     if (shape == SOLID || shape == INK || shape == TREE) {
@@ -132,23 +128,6 @@ fn band(at: f32, low: f32, high: f32, soft: f32) -> f32 {
 @fragment
 fn fragment(in: Pixel) -> @location(0) vec4<f32> {
     let w = max(fwidth(in.cell), vec2<f32>(1e-4));
-    if (paint.car.w > 0.0) {
-        // The car on the screen, in the framebuffer's pixels (as in.position).
-        let clip = view.clip_from_world * vec4<f32>(paint.car.xyz, 1.0);
-        let px = view.viewport.xy
-            + (clip.xy / clip.w * vec2<f32>(0.5, -0.5) + 0.5) * view.viewport.zw;
-        let away = distance(in.position.xy, px);
-        let toward_camera = normalize(view.world_from_view[2].xyz);
-        let in_front = dot(in.world - paint.car.xyz, toward_camera) > 0.5;
-        if (in_front && away < paint.car.w) {
-            let cell = vec2<u32>(in.position.xy) % vec2<u32>(2u);
-            // The inside: one pixel in four kept (a ghost of the walls); the edge: half.
-            let edge = away > paint.car.w * 0.8;
-            if (!select(cell.x == 0u && cell.y == 0u, cell.x == cell.y, edge)) {
-                discard;
-            }
-        }
-    }
     var c = in.colour.rgb;
     if (in.cell.x >= 0.0) {
         // A row of windows on each storey; too small to see, it blurs into a tint.

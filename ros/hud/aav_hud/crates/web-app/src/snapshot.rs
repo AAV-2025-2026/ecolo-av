@@ -63,6 +63,8 @@ pub struct WithDrive {
     pub lab: Option<crate::lab::LabView>,
     /// Its Monitor: the things as pills, what the car would do.
     pub monitor: Option<crate::lab::MonitorView>,
+    /// The Places tab's Hall, Lot and Campus (`--places`), else null.
+    pub places: Option<crate::places::PlacesView>,
 }
 
 /// Which car a snapshot is of.

@@ -16,6 +16,7 @@
   <exec_depend>nmea_navsat_driver</exec_depend>
   <exec_depend>ublox_dgnss_node</exec_depend>
   <exec_depend>ublox_nav_sat_fix_hp_node</exec_depend>
+  <exec_depend>aav_ntrip</exec_depend>
   <exec_depend>rclcpp_components</exec_depend>
   <!-- The cameras (cameras.launch.py): Linux only -->
   <exec_depend>usb_cam</exec_depend>

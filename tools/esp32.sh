@@ -235,6 +235,10 @@ case "${1:-}" in
     AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
       cargo clippy -q --release --locked --features json-log,wifi-update \
       --target-dir target/wifi -- -D warnings
+    # The shared bench's /direct (wifi-control), with the same made-up credentials.
+    AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
+      cargo clippy -q --release --locked --features json-log,wifi-control \
+      --target-dir target/wifi -- -D warnings
     # The 2025-26 C++'s behaviours (docs/esp32-cpp-parity.md): all three on the UART link;
     # the two that aren't the UART's on CAN.
     cargo clippy -q --release --locked --features cpp-parity --target-dir target/cpp -- -D warnings
@@ -245,7 +249,9 @@ case "${1:-}" in
     # ("cannot move location counter backwards") fail here, not on the bench.
     AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
       cargo build -q --release --locked --features json-log,wifi-update --target-dir target/wifi
-    echo "builds: the Motor-Pi UART link (version 2, the default; version 1; with the uplink), CAN, the QEMU builds, the JSON log, the WiFi status and update, and the C++'s behaviours"
+    AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
+      cargo build -q --release --locked --features json-log,wifi-control --target-dir target/wifi
+    echo "builds: the Motor-Pi UART link (version 2, the default; version 1; with the uplink), CAN, the QEMU builds, the JSON log, the WiFi status, update and control, and the C++'s behaviours"
     ;;
   *)
     sed -n '2,22p' "$0" >&2

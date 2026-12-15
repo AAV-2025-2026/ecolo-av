@@ -69,13 +69,14 @@ brakes the wheels for its slew (0.05 rad at 0.6 rad/s: about 80 ms).
 | `feed(bytes)` | the bridge's bytes, any split |
 | `press(Press, now)`, `go(now)`, `let_go(now)`, `alive(now)` | the Drive tab (`bench-core`'s `Press`), GO's heartbeat, the page's |
 | `beat(Beat, now)`, `page_closed(now)` | the drive socket's messages (`go`, `up`, `alive`), and the socket closing: out of the test mode, the asked speed forgotten |
+| `open_page(now)`, `page_text(id, text, now)`, `close_page(id, now)`, `shared()` (14 Dec) | the direct sockets (`/direct`): `bench-core`'s shared bench, as the board's `wifi-control`; each tick's `TickOut::direct` holds the echoes and who is connected, for every socket. While a page sends, the bridge's frames wait (`SpineBoard::hold_computer`) |
 | `cal_press(CalPress, now)`, `leave(now)` | the Calibration tab; the page let go |
 | `measure_reset()`, `set_tape(metres)` | the Measure tab |
 | `start_test(test, now)`, `test_heartbeat(now)`, `stop_test()` | a hardware test (`BenchTest`), held like a button; `Err(TestRefused)` off stands or busy |
 | `tick(now, Measured) -> TickOut` | one 10 ms tick: `outputs` (the spine's), `drive` (the devices'), `uplink` bytes, `lines` (JSON status lines) |
 | `Measured { speed, steering, brake, on_stands }` | what the simulator measured |
 | `controls`, `live`, `measure`, `position`, `estop`, `running`, `outcome`, `last`, `trace`, `step_responses(Actuator)`, `max_steering`, `metres_per_count` | for the page |
-| `page::Page::route` | the routes (`page.rs`'s table): `/bench`, `/bench.json`, `/live.json` (each point's speed, steering and brake, asked and measured, and the throttle), `/trace.json`; the drive socket `GET /drive` (`Reply::Drive`); `POST /press`, `/go`, `/go/stop`, `/alive`, `/cal`, `/leave`, `/measure/*`, `/test/*` (the GO and heartbeat posts kept for curl and the tests) |
+| `page::Page::route` | the routes (`page.rs`'s table): `/bench`, `/bench.json`, `/live.json` (each point's speed, steering and brake, asked and measured, and the throttle), `/trace.json`; the drive socket `GET /drive` (`Reply::Drive`); the direct socket `GET /direct` (`Reply::Direct`, from any port on this computer: the Orin's page); `POST /press`, `/go`, `/go/stop`, `/alive`, `/cal`, `/leave`, `/measure/*`, `/test/*` (the GO and heartbeat posts kept for curl and the tests) |
 | `page::bench_page`, `with_look` | the page as served: the AAV pages' shared look put in (`AAV_CSS`, `RAVEN`, `AAV_JS`) |
 | `bridge_line::BridgeLine`, `Taken` | the bridge's TCP line: one connection heard, the newest winning (as `sim_esp32`'s `esp32_link`, 6 Dec) |
 | `ws::read_frame`, `pong_frame`, `CLOSE_FRAME` | the browser's masked frames read back (125 bytes at most, never split), the answers |

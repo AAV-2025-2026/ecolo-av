@@ -1,8 +1,10 @@
-//! The Lab page's ROS (`--lab DIR`): a node of its own, `web_lab`, on a thread of its own.
-//! It only listens: the lidar's cubes (to record the room), the things and the car's pose
-//! (the Monitor), and the behaviour's state (the "doing" line). It publishes nothing: the
-//! Lab's writes (the pedals, the steering calibration) go out through panel-feed's node
-//! `web`, under its heartbeat.
+//! The Places tab's ROS (`--lab DIR`, `--places REPO`): a node of its own, `web_lab`, on a
+//! thread of its own. It listens: the lidar's cubes (to record the room), the things and the
+//! car's pose (the Monitor), the behaviour's state (the "doing" line), and for the Hall
+//! NDT's status and AMCL's pose. It publishes one thing, and only with `--places`: AMCL's
+//! start from NDT's pose when a person presses AMCL FROM NDT. The pages' other writes (the
+//! pedals, the hall's held moves, the steering calibration) go out through panel-feed's
+//! node `web`, under its heartbeat.
 //!
 //! | Direction | Topic | Type |
 //! |---|---|---|
@@ -10,15 +12,18 @@
 //! | sub | `/world/things` (odom) | aav_interfaces/Things |
 //! | sub | `/localization/odom/local` | nav_msgs/Odometry |
 //! | sub | `/world/road_ahead` (its state and reason only) | aav_interfaces/RoadAhead |
+//! | sub | `/localization/ndt/status` (the Hall: level, message, score_per_point, x, y, yaw, stamp) | diagnostic_msgs/DiagnosticStatus |
+//! | sub | `/localization/amcl/pose` (the Hall's check) | geometry_msgs/PoseWithCovarianceStamped |
+//! | pub | `/localization/amcl/initial_pose` (`--places` only: AMCL FROM NDT) | geometry_msgs/PoseWithCovarianceStamped |
 
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::SyncSender,
+        mpsc::{Receiver, SyncSender},
         Arc, Mutex, PoisonError,
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -26,11 +31,38 @@ use cloud_view::{CloudView, Field};
 use rclrs::*;
 use ros_env::{
     aav_interfaces::msg::{RoadAhead, Things},
+    diagnostic_msgs::msg::DiagnosticStatus,
+    geometry_msgs::msg::PoseWithCovarianceStamped,
     nav_msgs::msg::Odometry,
     sensor_msgs::msg::PointCloud2,
 };
 
-use crate::lab::{Monitor, MonitorThing};
+use crate::{
+    lab::{Monitor, MonitorThing},
+    places::{self, Ndt, Pose},
+};
+
+/// NDT's status, as the Hall reads it: level OK and TRACKING is a good fit.
+fn ndt_of(m: &DiagnosticStatus) -> Ndt {
+    let value = |key: &str| {
+        m.values
+            .iter()
+            .find(|kv| kv.key == key)
+            .and_then(|kv| kv.value.trim().parse::<f64>().ok())
+    };
+    // diagnostic_msgs' OK is 0.
+    let good = m.level == 0 && m.message.starts_with("TRACKING");
+    let pose = match (value("x"), value("y"), value("yaw"), value("stamp")) {
+        (Some(x), Some(y), Some(yaw), Some(stamp)) => Some(Pose { x, y, yaw, stamp }),
+        _ => None,
+    };
+    Ndt {
+        good,
+        message: m.message.clone(),
+        score_per_point: value("score_per_point"),
+        pose,
+    }
+}
 
 /// How long one spin waits before looking at the stop flag.
 const SPIN: Duration = Duration::from_millis(100);
@@ -71,16 +103,23 @@ fn xyz(m: &PointCloud2) -> Vec<[f64; 3]> {
 pub fn start(
     clouds: SyncSender<Cloud>,
     monitor: Arc<Mutex<Monitor>>,
+    news: Arc<Mutex<places::News>>,
+    amcl_starts: Option<Receiver<Pose>>,
     stop: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
     // No command-line arguments: the launch's remaps (__node:=web) are the other node's.
     let context = Context::new(Vec::<String>::new(), InitOptions::new())?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("web_lab")?;
+    let seen = Arc::clone(&monitor);
     let cubes = node.create_subscription(
         "/perception/voxels/cubes".qos(QoSProfile::topics_default().reliable().keep_last(1)),
         move |m: PointCloud2| {
-            let _ = clouds.try_send((m.header.frame_id.clone(), xyz(&m)));
+            let points = xyz(&m);
+            if let Ok(mut s) = seen.lock() {
+                s.cubes = crate::lab::cubes_from_above(&points);
+            }
+            let _ = clouds.try_send((m.header.frame_id.clone(), points));
         },
     )?;
     let m = Arc::clone(&monitor);
@@ -105,14 +144,50 @@ pub fn start(
         },
     )?;
     let m = Arc::clone(&monitor);
+    let n = Arc::clone(&news);
     let odom = node.create_subscription(
         "/localization/odom/local".qos(QoSProfile::topics_default().keep_last(1)),
         move |msg: Odometry| {
             let p = &msg.pose.pose;
             m.lock().unwrap_or_else(PoisonError::into_inner).car =
                 Some((p.position.x, p.position.y, yaw(&p.orientation)));
+            n.lock().unwrap_or_else(PoisonError::into_inner).odom_speed =
+                Some((msg.twist.twist.linear.x, Instant::now()));
         },
     )?;
+    let n = Arc::clone(&news);
+    let ndt = node.create_subscription(
+        "/localization/ndt/status".qos(QoSProfile::topics_default().keep_last(5)),
+        move |msg: DiagnosticStatus| {
+            n.lock().unwrap_or_else(PoisonError::into_inner).ndt =
+                Some((ndt_of(&msg), Instant::now()));
+        },
+    )?;
+    let n = Arc::clone(&news);
+    let amcl = node.create_subscription(
+        "/localization/amcl/pose".qos(QoSProfile::topics_default().keep_last(1)),
+        move |msg: PoseWithCovarianceStamped| {
+            let p = &msg.pose.pose;
+            let stamp =
+                f64::from(msg.header.stamp.sec) + f64::from(msg.header.stamp.nanosec) * 1e-9;
+            n.lock().unwrap_or_else(PoisonError::into_inner).amcl = Some((
+                Pose {
+                    x: p.position.x,
+                    y: p.position.y,
+                    yaw: yaw(&p.orientation),
+                    stamp,
+                },
+                Instant::now(),
+            ));
+        },
+    )?;
+    // Only with --places: AMCL's start, from NDT's pose, when a person asks.
+    let amcl_start = match &amcl_starts {
+        Some(_) => Some(node.create_publisher::<PoseWithCovarianceStamped>(
+            "/localization/amcl/initial_pose".qos(QoSProfile::topics_default().reliable()),
+        )?),
+        None => None,
+    };
     let m = Arc::clone(&monitor);
     let road = node.create_subscription(
         "/world/road_ahead".qos(QoSProfile::topics_default().keep_last(1)),
@@ -122,9 +197,25 @@ pub fn start(
         },
     )?;
     Ok(thread::Builder::new().name("lab".into()).spawn(move || {
-        let _keep = (cubes, things, odom, road);
+        let _keep = (cubes, things, odom, road, ndt, amcl);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
+            let (Some(rx), Some(publisher)) = (&amcl_starts, &amcl_start) else {
+                continue;
+            };
+            for p in rx.try_iter() {
+                let mut msg = PoseWithCovarianceStamped::default();
+                msg.header.frame_id = "map".into();
+                msg.pose.pose.position.x = p.x;
+                msg.pose.pose.position.y = p.y;
+                msg.pose.pose.orientation.z = (p.yaw / 2.0).sin();
+                msg.pose.pose.orientation.w = (p.yaw / 2.0).cos();
+                // x, y and yaw: 0.25 m and 0.1 rad, as a pose tool's.
+                msg.pose.covariance[0] = 0.0625;
+                msg.pose.covariance[7] = 0.0625;
+                msg.pose.covariance[35] = 0.01;
+                let _ = publisher.publish(&msg);
+            }
         }
     })?)
 }

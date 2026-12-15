@@ -108,8 +108,14 @@ use serde_json::Value;
 
 /// How long the odometry is kept, s: a scan is placed at its own stamp.
 const ODOM_KEPT: f64 = 2.0;
-/// Messages kept per sensor topic: enough for the radar's 0.2 s persistence.
+/// Messages kept per sensor topic, at least: the newest few, whatever their age.
 const KEPT_PER_TOPIC: usize = 8;
+/// s: older messages go once there are more than `KEPT_PER_TOPIC`. As long as the longest
+/// `observation_persistence` (the lidar's memory, 3 s; the planner's copy, 1 s): with only
+/// 8 kept, a 10 Hz lidar's memory was cut to 0.8 s whatever the setting (14 Dec).
+const KEPT_FOR: f64 = 3.5;
+/// Messages kept per topic at most, whatever their age (memory).
+const KEPT_MOST: usize = 64;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -1297,7 +1303,11 @@ impl Core {
     fn keep_raw(&mut self, topic: &str, raw: Raw) {
         let list = self.raw.entry(topic.to_owned()).or_default();
         list.push_back(raw);
-        while list.len() > KEPT_PER_TOPIC {
+        let newest = list.back().map_or(0.0, |r| r.stamp);
+        while list.len() > KEPT_MOST
+            || (list.len() > KEPT_PER_TOPIC
+                && list.front().is_some_and(|r| newest - r.stamp > KEPT_FOR))
+        {
             list.pop_front();
         }
     }

@@ -28,7 +28,7 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 |---|---|---:|---:|---|
 | 1 | Integration and platform | 55% | 5% | the Orin and Pis not upgraded; the sensor and output muxes not yet run on the car |
 | 2 | Simulation and testing | 63% | 0% | sensor noise from guesses; no sim-versus-real report; the nightly Gazebo job on trial |
-| 3 | Vehicle hardware and actuation | 33% | 5% | the car isn't measured; the Rust spine never flashed |
+| 3 | Vehicle hardware and actuation | 33% | 5% | the car isn't measured; the Rust ESP32 spine on the car since 28 Nov (#52), its tests there not yet written down |
 | 4 | Power and electrical | 4% | 0% | not started: needs the car and the parts |
 | 5 | Ego and vehicle control | 50% | 0% | stop-at-distance lives in the A-to-B driver |
 | 6 | Localization and calibration | 18% | 0% | no calibration yet; the real gyro's bias measured from one drive (4 Dec), not yet over time; no wheel odometry on the car, so no GPS heading there (T6.8) |
@@ -81,7 +81,7 @@ the next concrete step.
 | T1.3 | Orin backup and upgrade to JetPack 7.2.1 | 27 Nov | 🔧 | 10 | full disk image, then test the restore (irreplaceable files already copied off) |
 | T1.4 | Raspberry Pis to Ubuntu 24.04 | 27 Nov | 🔧 | 10 | one imaging script; the car kit is ready (`pixi run car-kit`) |
 | T1.5 | One launch, `target:=` and `source:=`; the sensor mux and output mux | 4 Dec | 🧪 | 80 | built 23 Oct (`aav_io_mux`, `stack.launch.py target:=`; [sources and targets](sources-and-targets.md)): every profile runs both muxes; `sim-check` and `bench-check` pass with them. Next: on the car, `/safety/output_mux/state` says OPEN with only the car's own nodes; the team agrees D3 |
-| T1.6 | Contract test | 4 Dec | ✅ | 80 | add topic rates to the nightly check |
+| T1.6 | Contract test | 4 Dec | ✅ | 90 | **Done when** a renamed or retyped topic fails CI on the pull request: since 14 Dec the `linux` job runs `sim-check --no-cameras --contract-only` (Ravensim headless, our whole stack, `check_graph.py --profile road`) on every pull request; a renamed radar topic failed it (14 Dec, Mac, 16 s a run). Next: add topic rates to the check |
 | T1.7 | Measure the computers and the network | 18 Dec | 🔧 | 35 | the load report on the Mac (22 Oct, below); the bandwidth budget (23 Oct, [bandwidth](bandwidth.md)): only raw cameras overflow a link, CAN 8.5% busy; `pixi run measure bandwidth` measured Gazebo (33-35 MB/s). Next: run it on the car, then the Orin's CPU |
 | T1.8 | Port to Rust, one module at a time | Jan-Mar | 🔧 | 65 | IMU, radar and the CAN bridge done (`aav_spine`, the default since 23 Oct; the Python one goes once the Rust has run on the car); next the battery monitor |
 | T1.9 | Second Orin (stretch) | Feb-Mar | 🎯 | 0 | KEFC decision, 2 Nov |

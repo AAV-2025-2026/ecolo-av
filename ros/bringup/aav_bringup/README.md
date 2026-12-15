@@ -39,7 +39,7 @@ Each launch file's docstring lists all its arguments. The common ones:
 | `max_speed`; `sim_speed` | car; sim, carla | the top speed, m/s |
 | `start_y` (m), `start_yaw` (rad); the car and sim also `start_x` | car, sim, bench | where the car starts in the map frame. `world:=campus` starts in lot P4 unless told otherwise |
 | `arm` | sim (`spine:=true`), bench | `arm_when_open` arms the spine after 12 s |
-| `pose`, `path`, `steer`, `lanes` | sim | one level's option by its name in `stacks.yaml` (`path:=hybrid_rs`), over `stack:=`'s pick; a single switch given by hand still wins (`docs/league.md`) |
+| `pose`, `path`, `steer`, `lanes` | sim | one level's option by its name in `stacks.yaml` (`path:=hybrid`), over `stack:=`'s pick; a single switch given by hand still wins (`docs/league.md`) |
 | `safety_filter` | sim | `shadow`: the safety filter (`aav_safety_filter`) beside navigation, publishing only what it would send (`/safety/filter/shadow/<driver>/cmd_vel`, `/safety/filter/status`); it never drives. `off` (the default): not started |
 | `keeper` | sim | `true`: the parts keeper (`aav_parts`) starts the gps and follower parts and swaps them on `/system/swap_part`, a virtual car only (the digital twin, step 3); `web_parts`, `web_port`: the web page's Parts tab buttons and port |
 | `stands_twin` | car, sim | the stands model (`aav_stands`, twin step 7), off by default. car: the car on its stands drives a twin on the campus (target stands; the IMU and GPS drivers off; the lidar through `lidar_merge`; NDT off). sim: the virtual check, Ravensim's car on its stands playing the real one (`tools/stands_check.py`), with `stands_publisher:=` |

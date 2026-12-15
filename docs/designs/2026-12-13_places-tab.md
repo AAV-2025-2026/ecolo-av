@@ -43,6 +43,22 @@ Software first, then the bench, then point to point, then a course. Record all a
 same cones and the same tests; Virtual runs them in Ravensim. This is Ben's fifth
 section, the virtual course.
 
+## Ben 14 Dec: the layout
+
+Two tabs, by what you do:
+
+| Tab | Pages | What each does |
+|---|---|---|
+| **Places**: map a place | Lab, Hall, Campus | Lab: record the room 2-3 times, bake. Hall: LEARN passes both ways, bake. Campus: RECORD THE DRIVE, a live view of what the lidar sees, and the campus split into **areas** (each road between two junctions, each parking lot), ✓ mapped or ✗ not yet |
+| **Tests**: run a test there | Bench, Hall, Lot | Bench (the Lab, on stands): steering, pedals, the Monitor. Hall: where am I, straight, speed up/hold/slow down. Lot: pick P1..P15, a test, Real or Virtual; the test ladder sits here as the virtual lot's tests |
+
+- A test is greyed out, with the reason, until its place is mapped: Bench needs the baked
+  Lab, Hall the baked hall, a lot's **Real** test that lot ✓ on the Campus page. A
+  **Virtual** test always runs (Ravensim builds the lot from OpenStreetMap).
+- An area is mapped when the recorded campus drives passed within 12 m of 70 % of it
+  (the lidar's useful reach; `tools/campus_areas.py`, the drives' GPS).
+- The sections below are the first design; where they differ, this table wins.
+
 ## The pages
 
 ### 1. Lab (on stands)

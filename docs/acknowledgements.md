@@ -73,6 +73,10 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | **Distance transform**: P. Felzenszwalb, D. Huttenlocher, "Distance Transforms of Sampled Functions", Theory of Computing, 2012 | paper | idea | `aav_amcl`: the likelihood field's distances to the walls |
 | **Lane markings against a map**: Autoware's YabLoc (camera road markings matched to a vector map); D. Schreiber, B. Switkes, C. Stiller, "LaneLoc: Lane marking based localization using highly accurate maps", IEEE IV 2013 | Apache-2.0; paper | idea | the lane finder as a pose sensor (`aav_lane_pose_py`, TODO 155): the painted lines and the lane map give the car's place across the lane, a pose sure only sideways for `ekf_global`. Much simpler than either: one offset, no particle filter |
 | imu_tools (Madgwick filter) | BSD / GPL-3 | runs | the IMU's orientation |
+| **NTRIP**: RTCM 10410.1, *Networked Transport of RTCM via Internet Protocol*, version 2.0 (and 1.0, 2004); **RTCM 3**: RTCM 10403.x, its frame and CRC-24Q, and its example message 1005 | standard | idea | `aav_ntrip` (TODO 11): the request, the `ICY 200 OK` and HTTP replies, the frames; the example frame is a test vector. No code read or copied |
+| The 2025-26 team's GNSS node (`AAV-2025-2026/GNSS`): RTKLIB's `str2str` beside the driver, restarted when the network drops | none stated | idea | `aav_ntrip`: corrections in their own process that reconnects by itself; ours is Rust, in ROS, with backoff |
+| **ublox_dgnss** (Aussie Robots): `rtcm_msgs/Message` on `/ntrip_client/rtcm` | Apache-2.0 | runs (car, apt) | the topic `aav_ntrip` feeds (remapped to `/sensors/gps/rtcm`); **rtcm_msgs** (BSD-3-Clause), the message type, runs |
+| The CRC catalogue (G. Cook, `reveng.sourceforge.io`): CRC-24/LTE-A's check value | reference | data | `ntrip-core`'s CRC-24Q test |
 
 ## Seeing
 
@@ -122,6 +126,7 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | **Apollo** (Baidu) | Apache-2.0 | idea | routing on a lane graph, then planning along the road ahead; its HD map cut into fixed tiles (`map-chunks`) |
 | **roxmltree** (Y. Kladov and contributors) | MIT or Apache-2.0 | dependency | reading Lanelet2's `.osm` XML in `lanelet-map`; cutting it into map tiles in `map-tiles` |
 | **OctoMap** (A. Hornung et al., *Autonomous Robots*, 2013) | paper | idea | 3D occupancy; why our chunks hold a flat hash of voxels instead of a tree (TODO 175) |
+| **OctoMap** again, **Voxblox** (H. Oleynikova et al., IROS 2017; BSD-3-Clause) and **VDBFusion** (I. Vizzo et al., *Sensors* 2022; MIT) | papers, code read | idea | the one voxel map (`aav_voxel_map`, TODO 22): OctoMap's hit and miss log-odds and clamp, Voxblox's hashed 8³ blocks and merged per-voxel insertion, VDBFusion's sparse levels; none linked or copied |
 | **Quadtrees** (R. Finkel, J. Bentley, *Acta Informatica*, 1974) | paper | idea | splitting a chunk only where it pays, the fallback in the three-levels design |
 
 ## Looked at for the league (16 Nov)

@@ -37,7 +37,9 @@
 //! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size; the
 //!             tracker's (gate ... small_slack); radar, rate, background, background_slack,
 //!             background_chunks, background_min_z, background_below, background_scene; names, name_min_iou,
-//!             name_hold, name_min_side, name_ceiling, name_min_score, camera_info_topics.
+//!             name_hold, name_min_side, name_ceiling, name_min_score,
+//!             name_still_vehicle_score (0.3: a vehicle box names a still thing from
+//!             this score; the detector must send that low), camera_info_topics.
 //!
 //! A cloud newer than /tf waits for it (things_core::tf_wait), never blocking. No serving,
 //! no calls. The maths is the `things-core` crate, with no ROS.

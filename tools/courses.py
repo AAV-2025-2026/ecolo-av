@@ -13,8 +13,11 @@ against (docs/designs/2026-12-10_test-courses.md).
 | `problems` | gates and cones inside the area, the area inside the lot, the car fits |
 | `score` | a drive's poses: each gate in order, cones touched, the area left, the closest |
 | `lots_from_osm` | every named surface lot on the campus, from OpenStreetMap, for `lots.yaml` |
+| `Walker` | a person of `people:`: a path, a speed, a delay, then back, loop or stop |
+| `page` | every lot and course for the web page's Places tab (`--page`: as JSON) |
 
-`python3 tools/courses.py --lots-from-osm` writes `courses/lots.yaml` again from
+`python3 tools/courses.py --page` prints the lots and courses as the web page's Lot page
+reads them. `python3 tools/courses.py --lots-from-osm` writes `courses/lots.yaml` again from
 `maps/carla/carleton.osm` (pixi run get carla-osm), so a course can stand on any of them.
 
 A cone is touched when any part of it is under the car's outline (`vehicle.yaml`'s body),
@@ -25,11 +28,13 @@ Tested in `tests/test_courses.py`.
 
 import argparse
 from dataclasses import dataclass, field
+import json
 import math
 from pathlib import Path
 import re
 import sys
 
+from _source_tree import ROOT
 from aav_description import vehicle
 import yaml
 
@@ -38,6 +43,8 @@ LOTS = FOLDER / 'lots.yaml'
 CONE_HALF = 0.15    # m: half a cone's square foot (aav_sim_models/models/cone)
 ROOM = 0.5          # m a course leaves at least between a cone and the car at a gate
 FASTEST = 2.5       # m/s: no course asks for more; the car's own limits are lower still
+WALK_FASTEST = 3.0  # m/s: a person running; no walker in a course goes faster
+WALK_THEN = ('back', 'loop', 'stop')
 
 
 class BadCourse(ValueError):
@@ -74,6 +81,57 @@ class Gate:
 
 
 @dataclass(frozen=True)
+class Walker:
+    """
+    A person of a course's `people:` list, in the map frame (its `id` is `name` here).
+
+    The file's shape (docs/designs/2026-12-14_p2p-world.md, section 5, which the crowd peer
+    walks too): `id`, `path` (two or more [x, y], the course's own frame), `speed` (m/s),
+    `start_after` (s after GO) and `then`: back (to and fro), loop (round to the first point
+    and on) or stop (at the last point).
+    """
+
+    name: str
+    path: tuple     # (x, y) each, map frame
+    speed: float
+    start_after: float = 0.0
+    then: str = 'back'
+
+    def legs(self):
+        """Return the path's pieces in walking order, one lap: ((a, b), ...)."""
+        points = list(self.path)
+        if self.then == 'back':
+            points += points[-2::-1]
+        elif self.then == 'loop':
+            points.append(points[0])
+        return list(zip(points, points[1:]))
+
+    def at(self, t):
+        """Return (x, y, vx, vy) t s after GO: still at the start before start_after."""
+        legs = [(a, b, math.dist(a, b)) for a, b in self.legs() if math.dist(a, b) > 0.0]
+        x0, y0 = self.path[0]
+        if not legs or t <= self.start_after:
+            return x0, y0, 0.0, 0.0
+        walked = (t - self.start_after) * self.speed
+        lap = sum(long for _, _, long in legs)
+        if self.then == 'stop':
+            if walked >= lap:
+                x, y = self.path[-1]
+                return x, y, 0.0, 0.0
+        else:
+            walked %= lap
+        for (ax, ay), (bx, by), long in legs:
+            if walked <= long:
+                share = walked / long
+                ux, uy = (bx - ax) / long, (by - ay) / long
+                return (ax + share * (bx - ax), ay + share * (by - ay),
+                        ux * self.speed, uy * self.speed)
+            walked -= long
+        x, y = legs[-1][1]
+        return x, y, 0.0, 0.0
+
+
+@dataclass(frozen=True)
 class Course:
     """One course, its places in the map frame."""
 
@@ -86,6 +144,7 @@ class Course:
     gates: tuple
     cones: tuple    # (x, y) each
     speed: float
+    people: tuple = ()   # Walker each
 
     def ring(self):
         """Return the area's four corners."""
@@ -187,8 +246,7 @@ def lots_yaml(found):
 
 def body():
     """Return the car's outline in base_link: (rear, front, right, left), m."""
-    path = (Path(__file__).resolve().parents[1]
-            / 'ros/bringup/aav_description/config/vehicle.yaml')
+    path = ROOT / 'ros/bringup/aav_description/config/vehicle.yaml'
     (front, left), _, (rear, right), _ = vehicle.footprint_points(
         vehicle.load(path)['vehicle'])
     return rear, front, right, left
@@ -241,10 +299,15 @@ def read(data):
                   for i, g in enumerate(data['gates'], 1))
     cones = tuple((p.x, p.y) for p in (corner.put(float(x), float(y))
                                        for x, y in data.get('cones') or []))
+    people = tuple(
+        Walker(str(p.get('id', f'walker-{i}')),
+               tuple((q.x, q.y) for q in (corner.put(float(x), float(y)) for x, y in p['path'])),
+               float(p['speed']), float(p.get('start_after', 0.0)), str(p.get('then', 'back')))
+        for i, p in enumerate(data.get('people') or [], 1))
     long, wide = data['area']
     return Course(str(data['name']), str(data.get('about', '')), str(data['lot']), corner,
                   (float(long), float(wide)), placed(data['start']), gates, cones,
-                  float(data['speed']))
+                  float(data['speed']), people)
 
 
 def problems(course, known_lots, outline):
@@ -277,6 +340,20 @@ def problems(course, known_lots, outline):
         x, y = course.corner.seen(*cone)
         if not (0.0 <= x <= long and 0.0 <= y <= wide):
             wrong.append(f'cone {i} is outside the area')
+    for p in course.people:
+        if len(p.path) < 2:
+            wrong.append(f'{p.name}: a path needs two points or more')
+        if not 0.0 < p.speed <= WALK_FASTEST:
+            wrong.append(f'{p.name}: speed {p.speed:g} m/s: over 0, at most {WALK_FASTEST:g}')
+        if p.start_after < 0.0:
+            wrong.append(f'{p.name}: start_after {p.start_after:g} s: 0 or more')
+        if p.then not in WALK_THEN:
+            wrong.append(f'{p.name}: then {p.then}: one of {", ".join(WALK_THEN)}')
+        own = [course.corner.seen(*q) for q in p.path]
+        if not all(0.0 <= x <= long and 0.0 <= y <= wide for x, y in own):
+            wrong.append(f'{p.name}: its path leaves the area')
+    if len({p.name for p in course.people}) < len(course.people):
+        wrong.append('two people with the same id')
     return wrong
 
 
@@ -365,17 +442,54 @@ def through(gate, a, b):
     return abs(side_a + share * (side_b - side_a)) <= gate.width / 2
 
 
+def page(folder=FOLDER, lots_file=LOTS):
+    """
+    Return every lot and course as the web page's Lot page draws them (map frame, m, rad).
+
+    A course that can't be driven is still listed, with what is wrong (`wrong`), so the page
+    says why it has no RUN.
+    """
+    def r(v):
+        return round(v, 2)
+
+    out = {'lots': {name: [[r(x), r(y)] for x, y in ring]
+                    for name, ring in lots(lots_file).items()},
+           'courses': []}
+    for name in names(folder):
+        path = Path(folder) / f'{name}.yaml'
+        try:
+            course = read(yaml.safe_load(path.read_text()))
+        except (KeyError, TypeError, ValueError, yaml.YAMLError) as e:
+            out['courses'].append({'name': name, 'file': str(path), 'wrong': [str(e)]})
+            continue
+        out['courses'].append({
+            'name': course.name, 'about': course.about, 'lot': course.lot, 'file': str(path),
+            'speed': course.speed, 'area': [[r(x), r(y)] for x, y in course.ring()],
+            'start': [r(course.start.x), r(course.start.y), r(course.start.yaw)],
+            'gates': [{'at': g.at, 'x': r(g.pose.x), 'y': r(g.pose.y), 'yaw': r(g.pose.yaw),
+                       'width': g.width} for g in course.gates],
+            'cones': [[r(x), r(y)] for x, y in course.cones],
+            'people': [{'id': p.name, 'path': [[r(x), r(y)] for x, y in p.path],
+                        'speed': p.speed, 'start_after': p.start_after, 'then': p.then}
+                       for p in course.people],
+            'wrong': problems(course, lots(lots_file), body())})
+    return out
+
+
 def main(argv=None):
-    """Write lots.yaml from OpenStreetMap (--lots-from-osm)."""
+    """Write lots.yaml from OpenStreetMap (--lots-from-osm), or print the page's (--page)."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     parser.add_argument('--lots-from-osm', action='store_true',
                         help='write courses/lots.yaml from maps/carla/carleton.osm')
+    parser.add_argument('--page', action='store_true',
+                        help="print the lots and courses as JSON, for the web page's Lot page")
     args = parser.parse_args(argv)
+    if args.page:
+        print(json.dumps(page()))
+        return 0
     if not args.lots_from_osm:
         parser.print_help()
         return 2
-    root = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(root / 'ros/sim/aav_carla'))
     import campus_world as cw
     from aav_carla.frames import geodetic_to_enu
     datum = yaml.safe_load(cw.NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']

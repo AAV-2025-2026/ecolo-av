@@ -10,7 +10,13 @@
 //! | `/ws` | a WebSocket: every status line (`firmware/status`), as text messages |
 //! | `/log` | a WebSocket: the text log, line by line, as the cable has it (the C++'s port 81 log); nothing in a `json-log` build, whose text lines are off |
 //!
-//! **Read only.** No path takes a command, a setting or an update, and nothing here can
+//! **Read only**, but for one path with `wifi-control` (off by default):
+//!
+//! | Path | Gives |
+//! |---|---|
+//! | `/direct` | `wifi-control` only: a WebSocket that takes the shared bench's text commands (`hello`, `go`, `up`, `alive`, `press <name>`, `cal <name>`, `throttle`, `stop`: bench-core's `shared`) and sends back the echoes and who is connected, as JSON lines (`control`) |
+//!
+//! Otherwise no path takes a command, a setting or an update, and nothing here can
 //! reach the spine's inputs: the tick hands lines out ([`publish`]) and reads one flag
 //! ([`take_scan_request`]). What a WebSocket client sends is read and thrown away.
 //!
@@ -72,7 +78,11 @@ pub(crate) mod secrets {
 const HEAP_BYTES: usize = 72 * 1024;
 
 /// Clients at once: HTTP connections, each with its own task; a WebSocket holds one.
+/// `wifi-control` adds one for each `/direct` page.
+#[cfg(not(feature = "wifi-control"))]
 const WEB_TASKS: usize = 3;
+#[cfg(feature = "wifi-control")]
+const WEB_TASKS: usize = 3 + crate::control::DIRECT_PAGES;
 /// Lines a slow WebSocket client can fall behind before it loses the oldest.
 const QUEUE: usize = 8;
 /// WebSocket clients at once: each holds one of the web tasks.
@@ -291,6 +301,71 @@ fn router() -> picoserve::Router<impl picoserve::routing::PathRouter> {
             "/log",
             get(async |upgrade: WebSocketUpgrade| upgrade.on_upgrade(Stream(&LOG_LINES))),
         )
+        .route(
+            "/direct",
+            get(async |upgrade: WebSocketUpgrade| upgrade.on_upgrade(Direct)),
+        )
+}
+
+/// `/direct` (`wifi-control`): one page of the shared bench. Without the feature, the
+/// path is there but closes at once: "read only".
+struct Direct;
+
+impl WebSocketCallback for Direct {
+    async fn run<R: picoserve::io::Read, W: picoserve::io::Write<Error = R::Error>>(
+        self,
+        #[cfg_attr(not(feature = "wifi-control"), allow(unused_mut, unused_variables))]
+        mut rx: SocketRx<R>,
+        #[cfg_attr(not(feature = "wifi-control"), allow(unused_mut))] mut tx: SocketTx<W>,
+    ) -> Result<(), W::Error> {
+        #[cfg(not(feature = "wifi-control"))]
+        {
+            tx.close(Some((1008, "read only: built without wifi-control")))
+                .await
+        }
+        #[cfg(feature = "wifi-control")]
+        {
+            use crate::control;
+            let now = || embassy_time::Instant::now().as_millis() as u32;
+            let Ok(mut lines) = control::OUTBOX.subscriber() else {
+                return tx.close(Some((1013, "busy: two pages already"))).await;
+            };
+            let Some(id) = control::open(now()) else {
+                return tx.close(Some((1013, "busy: every page slot taken"))).await;
+            };
+            let mut buf = [0; 128];
+            let end = loop {
+                if !control::is_open(id) {
+                    // A second's silence: the bench let this page go.
+                    break Ok(());
+                }
+                match rx.next_message(&mut buf, lines.next_message()).await {
+                    Err(e) => break Err(e),
+                    Ok(picoserve::futures::Either::First(Ok(Message::Text(text)))) => {
+                        control::message(id, text, now());
+                    }
+                    Ok(picoserve::futures::Either::First(Ok(Message::Ping(data)))) => {
+                        if let Err(e) = tx.send_pong(data).await {
+                            break Err(e);
+                        }
+                    }
+                    Ok(picoserve::futures::Either::First(Ok(Message::Close(_))))
+                    | Ok(picoserve::futures::Either::First(Err(_))) => break Ok(()),
+                    Ok(picoserve::futures::Either::First(Ok(_))) => {}
+                    Ok(picoserve::futures::Either::Second(WaitResult::Message(line))) => {
+                        if let Err(e) = tx.send_text(line.as_str()).await {
+                            break Err(e);
+                        }
+                    }
+                    Ok(picoserve::futures::Either::Second(WaitResult::Lagged(_))) => {}
+                }
+            };
+            // However it ended: every press ends.
+            control::close(id, now());
+            end?;
+            tx.close(None).await
+        }
+    }
 }
 
 /// The latest line of a kind, as a reply; before the first, an empty object.

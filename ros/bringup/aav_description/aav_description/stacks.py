@@ -14,7 +14,7 @@ hand is never mistaken for "not given": `tracker:=mpc` wins over `stack:=ours` t
 
 One switch per level (one shape, "From 36 switches to 8"): `pose:=`, `path:=`, `steer:=`
 and `lanes:=` (LEVEL_SWITCHES) each pick that level's option by its league name, over the
-stack's pick for it: `path:=hybrid_rs` sets planner and planner_search, and puts back the
+stack's pick for it: `path:=hybrid` sets planner and planner_search, and puts back the
 fallback of every other switch the level's options set (plan_smoothing, planner_search).
 A switch given by hand still wins over both. The old switches keep working.
 Ours is the simulator's default (DEFAULT, Ben, 14 Nov: "Ours default now, then delete").
@@ -102,7 +102,7 @@ def picked(league: Mapping, stack: str,
     """
     Return each level's option: the stack's (none without one), then `levels`' own.
 
-    levels: a level's switch (`path:=hybrid_rs`), empty where not given.
+    levels: a level's switch (`path:=hybrid`), empty where not given.
     """
     out = choices(league, stack) if stack else {}
     for level, option in (levels or {}).items():

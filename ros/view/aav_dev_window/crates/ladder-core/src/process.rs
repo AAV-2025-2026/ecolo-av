@@ -49,6 +49,9 @@ pub fn ask(mut process: Command) -> Receiver<Result<Answer, String>> {
 /// How hard to stop a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
+    /// Ctrl-C, as a person at the terminal would: what the recorders
+    /// (`tools/record.sh`, `record_drive.py`) wait for to close their bag.
+    Interrupt,
     /// Ask: the child and everything it started may tidy up.
     Terminate,
     /// Do not ask.
@@ -122,6 +125,7 @@ impl Running {
         #[cfg(unix)]
         {
             let name = match signal {
+                Signal::Interrupt => "-INT",
                 Signal::Terminate => "-TERM",
                 Signal::Kill => "-KILL",
             };
@@ -278,6 +282,27 @@ mod tests {
             "a signal ended it"
         );
         assert!(wait_for(|| !alive(&grandchild)), "the grandchild went too");
+    }
+
+    #[test]
+    fn an_interrupt_is_a_ctrl_c_the_child_can_answer() {
+        // Like the recorders: tidy up on Ctrl-C, say so, end with a code of its own.
+        let mut run = Running::start(sh(
+            "trap 'echo tidied; exit 3' INT; echo ready; while :; do sleep 0.1; done",
+        ))
+        .expect("sh starts");
+        assert!(wait_for(|| run.new_lines().any(|l| l == "ready")));
+        run.stop(Signal::Interrupt).expect("the group is there");
+        let mut status = None;
+        assert!(wait_for(|| {
+            status = run.ended().ok().flatten();
+            status.is_some()
+        }));
+        assert_eq!(
+            status.and_then(|s| s.code()),
+            Some(3),
+            "its own exit, not a kill"
+        );
     }
 
     #[test]

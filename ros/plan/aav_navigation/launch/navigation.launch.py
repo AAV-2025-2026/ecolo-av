@@ -35,6 +35,11 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
   stop_zone         the stop zone (aav_stop_zone, a safety lock): /control/cmd_vel_smoothed
                     -> /drivers/nav/cmd_vel, zero for points in the box ahead (behind,
                     reversing) or a silent sensor; its state on /safety/stop_zone/state
+  filter_live:=true (false; 14 Dec): the safety filter (aav_safety_filter) drives:
+                    navigation's command goes to /drivers/nav/cmd_vel_raw, and the filter,
+                    started by the caller (sim.launch.py safety_filter:=live), sends on
+                    /drivers/nav/cmd_vel. Not with car_command (its steering angle would
+                    pass the filter)
   car_command:=true (false; 1 Dec, the trajectories design's option C, a challenger):
                     the follower (mppi, mpc) also sends its steering angle
                     (/drivers/nav/follower/car_cmd) beside each twist with its stamp; the
@@ -404,12 +409,18 @@ def nodes(context):
         ego = yaml.safe_load(f)['ego']['ros__parameters']
     max_speed = float(speed) if speed else None
 
-    smoothed = '/control/cmd_vel_smoothed' if stop_zone else '/drivers/nav/cmd_vel'
+    # filter_live:=true (14 Dec): the safety filter sits between navigation and twist_mux.
+    filter_live = flag(context, 'filter_live')
+    nav_out = '/drivers/nav/cmd_vel_raw' if filter_live else '/drivers/nav/cmd_vel'
+    smoothed = '/control/cmd_vel_smoothed' if stop_zone else nav_out
     # car_command:=true (1 Dec; the trajectories design, option C): the follower's steering
     # angle travels beside each twist, the same stamp, to ego through twist_mux's pick.
     car_command = vehicle.check_car_command(
         LaunchConfiguration('car_command').perform(context), tracker)
     smoothed_car = '/control/car_cmd_smoothed' if stop_zone else '/drivers/nav/car_cmd'
+    if filter_live and car_command:
+        raise ValueError('filter_live:=true with car_command:=true: the steering angle '
+                         'would pass the safety filter')
     car_topic = {'car_topic': '/drivers/nav/follower/car_cmd' if car_command else ''}
     # lane_costs:=<lanes.yaml>: the lanes layer in our global costmap (TODO 148).
     lane_costs = LaunchConfiguration('lane_costs').perform(context).strip()
@@ -469,7 +480,7 @@ def nodes(context):
             output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
             parameters=[{'settings': json.dumps(vehicle.stop_zone_params(tuned, cfg)),
                          'cmd_in': '/control/cmd_vel_smoothed',
-                         'cmd_out': '/drivers/nav/cmd_vel',
+                         'cmd_out': nav_out,
                          'state': '/safety/stop_zone/state',
                          'status': '/safety/stop_zone/status',
                          'box': '/safety/stop_zone/box',
@@ -693,6 +704,9 @@ def generate_launch_description():
                               description='Insert the stop zone (aav_stop_zone; needs the '
                                           'radar, the lidar, the ghost or the camera guard); '
                                           'empty: wherever one runs'),
+        DeclareLaunchArgument('filter_live', default_value='false',
+                              description='true: navigation sends to /drivers/nav/cmd_vel_raw '
+                                          'for the safety filter, which the caller starts'),
         DeclareLaunchArgument('camera_obstacles', default_value='false',
                               description="true: the local costmap's camera layer reads "
                                           '/perception/camera_obstacles'),

@@ -77,6 +77,8 @@ if command -v cargo >/dev/null; then
   (cd ros/perception/aav_lidar && cargo test -q --locked -p lidar-scan)
   section "ros/perception/aav_things: the things in Rust, the Python modules' answers"
   (cd ros/perception/aav_things && cargo test -q --locked -p things-core -p scene-core)
+  section "ros/perception/aav_voxel_map: the one voxel map's sums, levels and rings"
+  (cd ros/perception/aav_voxel_map && cargo test -q --locked -p voxel-map-core)
   section "ros/perception/aav_lidar_group: the lidar group's wiring (which nodes, who reads the cloud, the newest-only slot)"
   (cd ros/perception/aav_lidar_group && cargo test -q --locked -p lidar-group-core)
   section "ros/perception/aav_lane_finder: the lane finder in Rust, the Python's lanes on the same pictures"
@@ -119,6 +121,8 @@ if command -v cargo >/dev/null; then
   (cd ros/pose/aav_lane_pose && cargo test -q --locked -p lane-fix)
   section "ros/pose/aav_gps_guard: navsat's placeholder held back from the EKF"
   (cd ros/pose/aav_gps_guard && cargo test -q --locked -p gps-guard-core)
+  section "ros/sensors/aav_ntrip: the NTRIP client and RTCM framer, against a pretend caster"
+  (cd ros/sensors/aav_ntrip && cargo test -q --locked -p ntrip-core)
   section "ros/safety/aav_mux_state: who is driving, by twist_mux's rule and files"
   (cd ros/safety/aav_mux_state && cargo test -q --locked -p mux-state-core)
   section "ros/bringup/aav_parts: who a car is, from its car file"
@@ -237,6 +241,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/pose/aav_gps_heading -p gps-heading-core
   rust_style ros/pose/aav_lane_pose -p lane-fix
   rust_style ros/pose/aav_gps_guard -p gps-guard-core
+  rust_style ros/sensors/aav_ntrip -p ntrip-core
   rust_style ros/safety/aav_mux_state -p mux-state-core
   rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/sim/aav_stands -p stands-core

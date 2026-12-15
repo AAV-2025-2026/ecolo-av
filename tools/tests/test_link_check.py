@@ -3,14 +3,12 @@
 import json
 import math
 from pathlib import Path
-import sys
+
+from aav_legacy_py.legacy_protocol import pack_frame_v2
+import link_check as lc
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(ROOT / 'ros/spine/aav_legacy_py'))
-from aav_legacy_py.legacy_protocol import pack_frame_v2  # noqa: E402
-import link_check as lc  # noqa: E402
-import pytest  # noqa: E402
 
 try:
     from aav_interfaces.msg import LinkFrame, UplinkHealth  # our messages: tools/ros.sh

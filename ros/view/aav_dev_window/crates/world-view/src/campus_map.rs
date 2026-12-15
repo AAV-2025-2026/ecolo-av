@@ -612,12 +612,14 @@ pub fn way_arrows(campus: &Campus, look: &Illustrated, view: &View, u: f32) -> B
     out
 }
 
-/// Between two arrows, reference pixels (the dash's, far out).
-const ARROWS_APART: f32 = 80.0;
+/// Between two arrows, reference pixels: far out, and close in (the map window's,
+/// `map-app`'s `ARROWS_APART`).
+const ARROWS_APART: (f32, f32) = (80.0, 110.0);
 
-/// The trajectory line as triangles on the ground, in the colours of the HUD's campus face:
-/// blue, a white edge, white arrows. `k`: pixels a metre; `u`: the window's scale (1 at
-/// 1600 x 900); `covered`: whether a building is in front of a point.
+/// The route as triangles on the ground, as the map window draws it (Ben's Fresh look,
+/// 9 Dec): bold blue with a navy edge, white arrows evenly apart, faint through the
+/// buildings over it. `k`: pixels a metre; `u`: the window's scale (1 at 1600 x 900);
+/// `covered`: whether a building is in front of a point.
 #[must_use]
 pub fn route(
     plan: &[[f64; 2]],
@@ -639,12 +641,13 @@ pub fn route(
     let lay = |batch: &mut Batch, path: &[[f32; 2]], px: f32, colour: Rgba| {
         stroke(path, Pen::new(px, k), |p| corner(batch, p, colour));
     };
-    lay(&mut out.edge, &points, line * 1.45, look.face.halo);
-    lay(&mut out.line, &points, line, look.face.line);
-    let faint = look.face.line.alpha(115);
-    lay(&mut out.faint, &points, line * 0.42, faint);
+    lay(&mut out.edge, &points, line * 1.38, look.route_edge);
+    lay(&mut out.line, &points, line, look.route);
+    lay(&mut out.faint, &points, line * 0.42, look.route.alpha(115));
     let z = line / 12.0 * 1.3 / k;
-    for (at, way) in mesh::along(&points, ARROWS_APART * u / k) {
+    let t = ((line / u - 11.0) / 9.0).clamp(0.0, 1.0);
+    let apart = ARROWS_APART.0 + (ARROWS_APART.1 - ARROWS_APART.0) * t;
+    for (at, way) in mesh::along(&points, apart * u / k) {
         if covered(at) {
             continue;
         }
@@ -906,12 +909,13 @@ mod tests {
     }
 
     #[test]
-    fn the_route_is_the_campus_faces_line_with_arrows_along_it() {
+    fn the_route_is_the_map_windows_fresh_line_with_arrows_along_it() {
         let plan: Vec<[f64; 2]> = (0..=2000).map(|i| [f64::from(i) * 0.1, 5.0]).collect();
         let look = Illustrated::FRESH;
         let r = route(&plan, &look, 3.0, 1.0, |_| false);
         let one = |b: &Batch, c: Rgba| b.colour.iter().all(|x| *x == [c.r, c.g, c.b, c.a]);
-        assert!(one(&r.line, look.face.line) && one(&r.edge, look.face.halo));
+        // Blue with a navy edge, as the map window (never the HUD face's white edge).
+        assert!(one(&r.line, look.route) && one(&r.edge, look.route_edge));
         let half = |b: &Batch| b.at.iter().map(|p| (p[1] - 5.0).abs()).fold(0.0, f32::max);
         assert!((half(&r.line) - 14.4 / 3.0 / 2.0).abs() < 0.05, "14.4 px");
         assert!(half(&r.edge) > half(&r.line) && half(&r.arrows) < half(&r.line));

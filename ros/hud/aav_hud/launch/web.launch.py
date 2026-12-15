@@ -7,6 +7,7 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
   ros2 launch aav_hud web.launch.py lab:=maps/scenes/lab stands:=true   the Places tab's Lab
+  ros2 launch aav_hud web.launch.py places:=~/aav hall:=true   the Places tab's Hall, Lot, Campus
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views maps:=~/aav/maps   chunks streamed
   ros2 launch aav_hud web.launch.py domains:=42,61-80             the car picker: these too
@@ -32,6 +33,13 @@ lab: the Places tab's Lab page (the car on stands), off by default (empty): the 
 folder (maps/scenes/lab). It writes the steering calibration request (limp, jog), the pedal
 pulses (the buttons slot, held, 0.3 m/s for at most 2 s) and the room's scene.yaml there.
 stands:=true: a person says the wheels are off the ground (the pedals may send on REAL).
+
+places: the Places tab's Hall, Lot and Campus pages, off by default (empty): the repository's
+folder, where their tools run (tools/record.sh, tools/map_area.py, tools/course_run.py), one at
+a time, each in its own process group. The hall's scene is places/maps/scenes/<hall_scene>
+(hall). It writes the hall's held moves (the buttons slot, held: 0.3 m/s straight, or up to
+0.5 m/s and down) and AMCL's start (/localization/amcl/initial_pose). hall:=true: the car is in
+the hall, on the ground, spotters out (the held moves may send on REAL).
 
 ladder: the Tests tab, off by default (empty): the repository's folder, for the test
 ladder's results (tools/ladder.py). Read only here: no launch file can turn its Run on.
@@ -85,6 +93,11 @@ def web_node(context):
         arguments += ['--lab', os.path.abspath(os.path.expanduser(arg('lab')))]
         if arg('stands').lower() == 'true':
             arguments.append('--stands')
+    if arg('places'):
+        arguments += ['--places', os.path.abspath(os.path.expanduser(arg('places'))),
+                      '--hall-scene', arg('hall_scene')]
+        if arg('hall').lower() == 'true':
+            arguments.append('--hall')
     if arg('ladder'):
         # Read only, always: --ladder-run is for a laptop (pixi run tests-page).
         arguments += ['--ladder', os.path.expanduser(arg('ladder'))]
@@ -143,6 +156,15 @@ def generate_launch_description():
         DeclareLaunchArgument('stands', default_value='false',
                               description='true: the wheels are off the ground (the Lab '
                                           "page's pedals may send on the real car)"),
+        DeclareLaunchArgument('places', default_value='',
+                              description="The Places tab's Hall, Lot and Campus: the "
+                                          "repository's folder, where their tools run. Empty: "
+                                          'off'),
+        DeclareLaunchArgument('hall', default_value='false',
+                              description='true: the car is in the hall, on the ground (the '
+                                          "Hall's held moves may send on the real car)"),
+        DeclareLaunchArgument('hall_scene', default_value='hall',
+                              description="The hall's scene: maps/scenes/<this>"),
         DeclareLaunchArgument('ladder', default_value='',
                               description="The Tests tab, read only: the repository's folder, "
                                           'whose tools/ladder.py gives the results. Empty: off'),

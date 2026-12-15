@@ -5,9 +5,9 @@
 //! | Part | How |
 //! |---|---|
 //! | the ground, the roads, the buildings, the trees | one mesh a [`Kind`] a tile, all on the map camera's own layer ([`CAMPUS`]); `campus.wesl` pushes the corners, as the dash's `card.rs` does |
-//! | Ben's circle | `campus.wesl`: a building's pixels in front of the car within 40 px of it dithered away |
-//! | the route | the HUD's campus face's line: blue, a white edge, white arrows; faint through the buildings over it |
-//! | the cars | the dash's arrow: red (grey once its position is a second old); the other virtual cars in their colours |
+//! | the buildings | solid, sorted by the depth buffer (Ben's Fresh look, 9-10 Dec: no see-through circle) |
+//! | the route | the map window's: bold blue, a navy edge, white arrows evenly apart; faint through the buildings over it |
+//! | the cars | the dash's arrow over everything: red (grey once its position is a second old), a thin dark edge, no halo; the other virtual cars in their colours |
 //! | the pins (ME), the lots' tags (P5), the street names, the compass, the scale, the buttons, the credit | egui, where map-core puts them |
 //!
 //! Without a street map on that computer the plain map (`map.rs`) is drawn, and the status
@@ -45,13 +45,12 @@ use map_core::{
 };
 use world_view::{
     campus_map::{self, Piece},
-    map_look,
     map_marks::{self, MarkColours},
 };
 
 use crate::{
     map::{self, MapNow},
-    turned, Model, View, CAMPUS, MAP, SHARED, TURN,
+    turned, Model, View, CAMPUS, MAP, SHARED,
 };
 
 const SHADER: &str = "embedded://aav_web_views/campus.wesl";
@@ -171,8 +170,6 @@ pub struct CampusPaint {
     glass: Vec4,
     #[uniform(0)]
     what: Vec4,
-    #[uniform(0)]
-    car: Vec4,
     kind: Kind,
 }
 
@@ -198,7 +195,6 @@ impl CampusPaint {
             tint: Vec4::ZERO,
             glass: Vec4::ZERO,
             what: Vec4::ZERO,
-            car: Vec4::ZERO,
             kind,
         }
     }
@@ -549,12 +545,11 @@ fn pieces(
     }
 }
 
-/// Each kind's material for this view: the scale, the circle round the car, the colours;
-/// and how tall a metre stands.
+/// Each kind's material for this view: the scale, the colours; and how tall a metre
+/// stands.
 fn paints(
     model: Res<Model>,
     now: Res<MapNow>,
-    time: Res<Time<Real>>,
     the_map: TheMap,
     drawn: Res<Drawn>,
     mut paints: ResMut<Assets<CampusPaint>>,
@@ -565,10 +560,6 @@ fn paints(
     };
     let per_point = the_map.0.scale_factor();
     let look = *model.0.campus_map.look();
-    let car = model.0.car_now(time.elapsed_secs_f64()).map(|c| {
-        (TURN * Vec3::new(c.x as f32, c.y as f32, 0.5))
-            .extend(map_look::SEE_THROUGH_PX as f32 * per_point)
-    });
     for (&kind, handle) in &drawn.materials {
         let px = f.u * per_point;
         let grow = match kind {
@@ -593,9 +584,6 @@ fn paints(
             share(kind, f.k),
             shadow,
         );
-        if kind.stands() {
-            wanted.car = car.unwrap_or(Vec4::ZERO);
-        }
         if paints.get(handle).is_some_and(|p| *p != wanted) {
             if let Some(mut paint) = paints.get_mut(handle) {
                 *paint = wanted;

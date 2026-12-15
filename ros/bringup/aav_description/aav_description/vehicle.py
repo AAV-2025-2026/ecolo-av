@@ -224,6 +224,10 @@ GROUND_CLEARANCE = 0.3  # m
 # and the plan each once a second), too late for a gentle pass (16 Nov). Not further: the
 # ground at 20 m is 0.6 m up with the car pitched 1.7 degrees.
 PLANNER_SEES = 18.0
+# s: how long the planner's copy of the lidar keeps each marking scan (14 Dec). With only
+# the newest, a car parked 17 m off came and went between the global costmap's updates (a
+# far face hit by a few beams), so IsPathValid sometimes found the old path clear for 9 s.
+PLANNER_REMEMBERS = 2.0
 OVERHEAD_MARGIN = 0.5   # m above the body's height
 
 
@@ -1258,8 +1262,8 @@ LATTICE_HEADINGS = (16, 32)
 
 
 # Our planner's search (planner_search:=, with planner:=own; docs/own-planner.md): lattice,
-# Nav2's State Lattice ported (the default, the league's lattice_rs); hybrid, Nav2's
-# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid_rs), on nav2.yaml's GridBased
+# Nav2's State Lattice ported (the default, the league's lattice); hybrid, Nav2's
+# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid), on nav2.yaml's GridBased
 # block. Both in aav_planner, sharing the search, the checks, the estimates and the smoother.
 PLANNER_SEARCHES = ('lattice', 'hybrid')
 
@@ -1955,14 +1959,14 @@ def mpc_corridor_params(cfg, lane_map):
 # safety_filter:= (13 Dec): aav_safety_filter beside navigation, in shadow only. It reads
 # the drivers' commands and publishes what it would send on /safety/filter/shadow/<d>/cmd_vel
 # and /safety/filter/status; nothing reads those to drive. Live (K1) is not a choice here.
-SAFETY_FILTER_MODES = ('off', 'shadow')
+SAFETY_FILTER_MODES = ('off', 'shadow', 'live')
 
 
 def check_safety_filter(value):
-    """Return safety_filter:= checked: off (the default, also empty) or shadow."""
+    """Return safety_filter:= checked: off (the default, also empty), shadow or live."""
     text = str(value).strip().lower() or 'off'
     if text not in SAFETY_FILTER_MODES:
-        raise ValueError(f'safety_filter:={value}: off or shadow (it never drives)')
+        raise ValueError(f'safety_filter:={value}: off, shadow or live (the simulator only)')
     return text
 
 
@@ -2149,8 +2153,8 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       ghost_layer: it only adds a pretend obstacle, never clears the real sensors' marks;
     - with `radar` or `lidar` and `plan_around`, the same sensor layers in the planner's
       costmap too, so it plans round what they see, the kerb_layer with `kerbs` too (the
-      ghost stays out: the car must stop for it). Without plan_around the planner sees only the map, and the car stops for
-      what's in its way: the stop zone's tests;
+      ghost stays out: the car must stop for it). Without plan_around the planner sees
+      only the map, and the car stops for what's in its way: the stop zone's tests;
     - the planner (PLANNERS; hybrid when none is named, as it needs no `lattice_file`;
       the launch files always name one, as default_planner(reversing) picks): its
       block (PLANNER_BLOCKS) becomes GridBased, the name the behaviour trees ask for, and
@@ -2233,6 +2237,9 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                                   PLANNER_SEES)
                 block['raytrace_max_range'] = max(float(block.get('raytrace_max_range', 0.0)),
                                                   PLANNER_SEES + 3.0)
+                if block.get('marking', True):
+                    block['observation_persistence'] = max(
+                        float(block.get('observation_persistence', 0.0)), PLANNER_REMEMBERS)
     if seen:
         at = planner['plugins'].index('inflation_layer')
         planner['plugins'] = planner['plugins'][:at] + seen + planner['plugins'][at:]

@@ -1,0 +1,12 @@
+[package]
+name = "voxel-map-core"
+description = "The one voxel map: hashed 8x8x8 blocks, seven levels from 0.125 m to 8 m, each voxel's sums (points, mean, covariance, hits, misses) folding exactly into its parent. No ROS."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "TODO"
+
+[dependencies]
+
+[lints]
+workspace = true

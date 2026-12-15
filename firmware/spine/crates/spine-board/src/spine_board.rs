@@ -27,6 +27,18 @@ use ibus::{Channels, RcMap, Receiver};
 use spine_core::protocol::{VEHICLE_FEEDBACK_ID, VEHICLE_STATUS_ID};
 use spine_core::{faults, Inputs, Outputs, Spine, SpineConfig, TestRequest};
 
+/// Whether this tick's drive frame asks the car to move: `None` with no frame.
+fn computer_asks_to_move(inputs: &Inputs) -> Option<bool> {
+    let speed = inputs.drive_cmd.map(|c| c.armed && c.target_speed != 0.0);
+    let direct = inputs
+        .direct_cmd
+        .map(|c| !c.stop && c.brake <= 0.0 && !c.throttle.is_off());
+    match (speed, direct) {
+        (None, None) => None,
+        (a, b) => Some(a.unwrap_or(false) || b.unwrap_or(false)),
+    }
+}
+
 /// VEHICLE_FEEDBACK at 50 Hz, and VEHICLE_STATUS at 10 Hz (`docs/firmware.md`).
 pub const FEEDBACK_PERIOD_MS: u32 = 20;
 /// VEHICLE_STATUS's period (ms).
@@ -63,6 +75,11 @@ pub struct SpineBoard<B, I2C, U, L = CanLink> {
     page_test: Option<TestRequest>,
     /// A page's e-stop ([`SpineBoard::page_estop`]): ORed into the e-stop input.
     page_estop: bool,
+    /// While a page sends ([`SpineBoard::hold_computer`]): the computer's drive frames
+    /// are dropped before the spine.
+    computer_held: bool,
+    /// The computer's last drive frame this tick: `Some(true)` if it asked to move.
+    computer_asked: Option<bool>,
 }
 
 impl<B: Board, I2C: I2c, U: Read + ReadReady> SpineBoard<B, I2C, U, CanLink> {
@@ -112,6 +129,8 @@ impl<B: Board, I2C: I2c, U: Read + ReadReady, L: CommandLink> SpineBoard<B, I2C,
             last_channels: None,
             page_test: None,
             page_estop: false,
+            computer_held: false,
+            computer_asked: None,
         }
     }
 
@@ -140,6 +159,25 @@ impl<B: Board, I2C: I2c, U: Read + ReadReady, L: CommandLink> SpineBoard<B, I2C,
         self.page_estop = on;
     }
 
+    /// While on, the computer's drive frames (`drive_cmd`, `direct_cmd`) are dropped
+    /// before the spine: a page is sending (`bench-core`'s `Shared::computer_held`), so
+    /// ROS's throttle and steering wait. The spine then sees no command: its 100 ms
+    /// watchdog stops and latches, as for a lost link, so the computer must disarm and arm
+    /// again to drive. Its e-stop frames always pass. It only ever removes a command.
+    /// Never called, nothing changes.
+    pub fn hold_computer(&mut self, on: bool) {
+        self.computer_held = on;
+    }
+
+    /// The computer's last drive frame in the latest tick, held or not: `Some(true)` if it
+    /// asked to move (a throttle, or a speed, armed), `Some(false)` for a stop (speed 0,
+    /// a brake, disarmed, a stop), `None` with no frame. For `Shared::computer`: a stop
+    /// that follows a move ends every page's press.
+    #[must_use]
+    pub fn computer_asked(&self) -> Option<bool> {
+        self.computer_asked
+    }
+
     /// One pass of the loop. Returns what the spine decided.
     pub fn tick(&mut self) -> Outputs {
         let now = self.board.now_ms();
@@ -148,6 +186,11 @@ impl<B: Board, I2C: I2c, U: Read + ReadReady, L: CommandLink> SpineBoard<B, I2C,
             ..Inputs::default()
         };
         self.link.receive(&mut self.board, &mut inputs);
+        self.computer_asked = computer_asks_to_move(&inputs);
+        if self.computer_held {
+            inputs.drive_cmd = None;
+            inputs.direct_cmd = None;
+        }
         inputs.test_cmd = self.page_test.take();
         self.read_rc(now);
         self.last_channels = self.rc.channels(now);
@@ -516,6 +559,35 @@ mod loop_tests {
         let out = rig.tick();
         assert_ne!(out.faults & faults::BRAKE_DRIVER, 0);
         assert_eq!((out.throttle.get(), out.brake), (0.0, 1.0));
+    }
+
+    #[test]
+    fn a_held_computer_is_dropped_and_its_stops_still_seen() {
+        let mut rig = driving();
+        rig.drive(1.0, true);
+        rig.tick();
+        assert_eq!(rig.sb.computer_asked(), Some(true));
+        // A page sends: the computer's frames never reach the spine, so its watchdog
+        // stops the car (throttle 0, brake on) within 100 ms.
+        rig.sb.hold_computer(true);
+        let mut out = rig.tick();
+        for _ in 0..15 {
+            rig.drive(1.0, true);
+            out = rig.tick();
+            assert_eq!(rig.sb.computer_asked(), Some(true));
+        }
+        assert_eq!((out.throttle.get(), out.brake), (0.0, 1.0));
+        // Its stop is still seen, for bench-core to end the presses.
+        rig.drive(0.0, true);
+        rig.tick();
+        assert_eq!(rig.sb.computer_asked(), Some(false));
+        rig.tick();
+        assert_eq!(rig.sb.computer_asked(), None);
+        // Released, the computer must disarm and arm again: still stopped.
+        rig.sb.hold_computer(false);
+        rig.drive(1.0, true);
+        let out = rig.tick();
+        assert_eq!(out.throttle.get(), 0.0);
     }
 
     /// The page's way in (bench-core): Exit, then Enter, then a move, one a tick.

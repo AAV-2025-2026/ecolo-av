@@ -528,7 +528,7 @@ straight to it (below); if it's free, done.
 |---|---|
 | smooth paths in open space, parking lots; reversing | slower than a grid; knows no lanes: on roads it took the wrong side (74 % over the centre line) |
 
-**In our car:** `path:=hybrid_rs` (ported from Nav2's Smac Hybrid), **challenger**.
+**In our car:** `path:=hybrid` (ported from Nav2's Smac Hybrid), **challenger**.
 From: D. Dolgov, S. Thrun, M. Montemerlo, J. Diebel, IJRR 2010.
 
 #### State lattices
@@ -546,7 +546,7 @@ joins them round the costmap's obstacles, and a smoother rounds off the joins.
 |---|---|
 | fast (3-5 ms a plan in ours); every path drivable, reversing too | only as good as its list of moves; knows no lanes on its own |
 
-**In our car:** `aav_planner`, `path:=lattice_rs`, **car champion**; the default joins
+**In our car:** `aav_planner`, `path:=lattice`, **car champion**; the default joins
 it to the lane's centre. Our moves: [Controllers](controllers.md).
 From: M. Pivtoraiko, R. Knepper, A. Kelly, J. Field Robotics 2009.
 

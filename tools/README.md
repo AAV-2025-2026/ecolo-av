@@ -43,7 +43,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `release_charts/` | the 0.4 guide's charts (`charts.py <out dir>`) and its screenshot crops (`crop.py`); run by hand with matplotlib and Pillow | by hand |
 | `check_graph.py` | the running graph against `docs/interfaces.yaml`; then `/localization/health`'s line (warn only) | `check <profile>` |
 | `bench_check.py` | starts bench mode, tests the whole graph: contract, drive, e-stops | `bench-check` |
-| `sim_check.py` | Ravensim's road world headless, the whole graph, a drive (`--voxels`: the costmap on the lidar's cubes; `--tight-turn`: ego slows for a tight turn, T5.4) | `sim-check` |
+| `sim_check.py` | Ravensim's road world headless, the whole graph, a drive (`--voxels`: the costmap on the lidar's cubes; `--tight-turn`: ego slows for a tight turn, T5.4; `--contract-only`: start-up and the contract, no drive, CI's per-PR check) | `sim-check` |
 | `drop_in_check.py`, `drop_in.py` | is what's running a true drop-in: each stream's rate and frame against the contract's `drop_in` rules (`drop_in.py`: the logic, no ROS) | `drop-in` |
 | `ci_annotate.py` | a failed test log into GitHub annotations | (CI) |
 | `ci_docs_only.py` | does a pull request change the docs only (Markdown, `docs/img/`; `docs/html/` is built, never a doc)? Then CI skips the build and the tests | (CI) |
@@ -136,6 +136,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `heading_check.py` | the global EKF's heading against Ravensim's truth | - (ros.sh --local) |
 | `proving_ground.py` | the test ladder's world (29 Nov): one road, a station per rung, posts every 5 m, trees, parked cars, buildings, rung 5's painted cars and kerbs (for the cameras only, `painted.yaml`'s), into `aav_sim_models/worlds/proving_ground.sdf` and `worlds/proving_ground/` (kept in git; `--check`: current?); `STATIONS` holds each rung's start (no ROS, tested) | - |
 | `campus_world.py`, `campus_buildings.yaml` | Carleton from OpenStreetMap: a Ravensim world (SDF, a stop sign at each OSM stop; 49 buildings as photos show them: material, colour, storeys, roof, windows, from the facts file), its RavenTiles, one map of the whole campus (Nav2's PGM format), the lane map with its stop lines, the street lamps (`lamps.yaml` and the `lamps/` layer: OpenStreetMap's, drawn only by the views), and NDT's guessed map (tested without ROS) | `campus` |
+| `campus_areas.py` | the campus in areas (each road between junctions, each lot) and which the recorded campus drives (`bags/*_campus*`, their GPS) have mapped; `--page` for the web page's Campus page, what each drive saw kept in `maps/campus/coverage.json` (its maths tested without ROS) | - (ros.sh: it reads the bags) |
 | `ndt_map.py` | NDT's map of the test lot: drive the mapping route, or build from a bag, placed by a topic or a TUM file (`--poses-file`) (its maths without ROS) | `ndt-map` |
 | `map_drive.py` | a map from a recorded drive, no ROS (the slam env): KISS-SLAM, the GPS fit, NDT's map, a 2D map, chunks, scores in Ravensim; `--merge` two drives or more, their 2D maps too (`docs/maps-from-drives.md`). The maths: `slam_map.py` | `map-drive` |
 | `map_area.py` | one area's map from several drives, no ROS (the slam env): `map-drive` each, ICP onto the first, occupancy across passes (parked cars out, what one drive saw labelled `seen_in`), chunks, one report (TODO 259, 260). The maths: `passes.py` | `map-area` |
@@ -246,6 +247,10 @@ Each lands outside git, checksum pinned where the script says.
   type a word first. `actuator_test` caps its own speed (1 m/s; 0.3 m/s on `--stands`);
   `drive_to_point.sh` has no cap of its own and relies on ego's `max_speed` (1 m/s by default).
 - **Portable for Macs**: bash 3.2, no GNU-only flags, no Linux-only serial speeds.
+- **Our ROS packages from source.** A tool that imports one (`aav_description`...) with
+  no build imports `_source_tree` first (`from _source_tree import ROOT`): its list says
+  which packages. A tool needs no path line for its neighbours in `tools/`, and a test
+  none at all: `tests/conftest.py` sets the path once.
 - **Logic without ROS** (`topic_load.py`, `stalls.py`, `drive_metrics.py`, `scorecard.py`, `mcp_parts.py`)
   has its own tests in `tools/tests/`.
 - **`mcp_server.py` only reads**: no call that writes to ROS, no file outside git
