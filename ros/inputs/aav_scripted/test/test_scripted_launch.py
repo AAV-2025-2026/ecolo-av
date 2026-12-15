@@ -5,6 +5,7 @@ import os
 import pytest
 
 try:
+    from ament_index_python.resources import has_resource
     from launch import LaunchContext
     from launch.launch_description_sources import PythonLaunchDescriptionSource
     from launch_ros.actions import Node
@@ -12,7 +13,10 @@ try:
 except ImportError:
     LaunchContext = None
 
-pytestmark = pytest.mark.skipif(LaunchContext is None, reason='needs ROS sourced: colcon test')
+# Pixi's Jazzy alone (bare tools/test.sh) has no aav_scripted: it needs the workspace sourced.
+pytestmark = pytest.mark.skipif(
+    LaunchContext is None or not has_resource('packages', 'aav_scripted'),
+    reason='needs the workspace sourced: colcon test')
 
 LAUNCH = os.path.join(os.path.dirname(__file__), '..', 'launch', 'scripted.launch.py')
 

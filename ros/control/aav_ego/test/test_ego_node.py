@@ -20,6 +20,7 @@ import time
 import pytest
 
 try:
+    from ament_index_python.resources import has_resource
     from ackermann_msgs.msg import AckermannDriveStamped
     from ament_index_python.packages import get_package_prefix, get_package_share_directory
     from diagnostic_msgs.msg import DiagnosticStatus
@@ -30,7 +31,10 @@ try:
 except ImportError:
     rclpy = None
 
-pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
+# Pixi's Jazzy alone (bare tools/test.sh) has no aav_ego: it needs the workspace sourced.
+pytestmark = pytest.mark.skipif(
+    rclpy is None or not has_resource('packages', 'aav_ego'),
+    reason='needs the workspace sourced: colcon test')
 
 KEYS = ['gap_m', 'plan', 'stop_m', 'goal_m', 'obstacle_m', 'room_m', 'front_m', 'rear_m',
         'half_width_m', 'road_mps', 'road_m', 'road_why']

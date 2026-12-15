@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 try:
+    from ament_index_python.resources import has_resource
     from aav_lidar.scan import flatten, ScanShape, to_base
     from ament_index_python.packages import get_package_prefix
     import rclpy
@@ -30,7 +31,10 @@ try:
 except ImportError:
     rclpy = None
 
-pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
+# Pixi's Jazzy alone (bare tools/test.sh) has no aav_lidar: it needs the workspace sourced.
+pytestmark = pytest.mark.skipif(
+    rclpy is None or not has_resource('packages', 'aav_lidar'),
+    reason='needs the workspace sourced: colcon test')
 
 # aav_voxels_py's made-up lidar turn, from the source tree (its tests aren't installed).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'aav_voxels_py' / 'test'))

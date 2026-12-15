@@ -56,10 +56,11 @@ def parameters(args, course=None):
     place = world.parent / 'place.yaml'
     lat, lon = world_map.datum(str(NAVSAT), str(place))
     name = world.stem
+    world_file = str(world) if world.is_file() else None
     return [f'peer:={socket.gethostname().split(".")[0]}/{args.name}',
             # Quoted, so ROS reads the JSON as a string, not as a YAML list.
             f"walkers:='{json.dumps(walkers)}'", f"cones:='{json.dumps(cones)}'",
-            f'map_id:={world_map.map_id(name, world_file=str(world) if world.is_file() else None)}',
+            f'map_id:={world_map.map_id(name, world_file=world_file)}',
             f'datum_lat:={lat}', f'datum_lon:={lon}',
             f'world_range:={args.world}', f"world_peers:='{','.join(args.world_peers)}'",
             f'world_domain:={args.world_domain}']
@@ -74,8 +75,8 @@ def main(argv=None):
     parser.add_argument('--name', default='crowd', help="the peer's name (computer/NAME)")
     parser.add_argument('--world', default='LOCALHOST', choices=['LOCALHOST', 'SUBNET'],
                         help='the world domain on this computer only, or the network')
-    parser.add_argument('--world-peers', default='', type=lambda s: [p for p in s.split(',')
-                                                                      if p],
+    parser.add_argument('--world-peers', default='',
+                        type=lambda s: [p for p in s.split(',') if p],
                         help='static peers for the world domain (where multicast is blocked)')
     parser.add_argument('--world-domain', type=int, default=101)
     parser.add_argument('--world-file', default=str(CAMPUS),

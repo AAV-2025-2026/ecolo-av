@@ -1462,7 +1462,7 @@ def test_the_safety_filter_is_off_in_shadow_or_live_and_reads_the_car():
     for bad in ('on', 'true'):
         with pytest.raises(ValueError, match='safety_filter'):
             vehicle.check_safety_filter(bad)
-    cfg = vehicle.load()
+    cfg = vehicle.load(CONFIG)
     v = cfg['vehicle']
     params = vehicle.safety_filter_params(cfg)
     assert params == {'wheelbase': v['wheelbase'], 'max_steer': v['max_steering_angle'],

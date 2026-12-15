@@ -18,6 +18,7 @@ import time
 import pytest
 
 try:
+    from ament_index_python.resources import has_resource
     from action_msgs.srv import CancelGoal
     from ament_index_python.packages import get_package_prefix
     from geometry_msgs.msg import PolygonStamped
@@ -30,7 +31,10 @@ try:
 except ImportError:
     rclpy = None
 
-pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
+# Pixi's Jazzy alone (bare tools/test.sh) has no aav_safety: it needs the workspace sourced.
+pytestmark = pytest.mark.skipif(
+    rclpy is None or not has_resource('packages', 'aav_safety'),
+    reason='needs the workspace sourced: colcon test')
 
 FIX = '/test/fix'
 MOTION = ['reaction_time:=0.5', 'braking:=1.5', 'max_accel:=1.0', 'max_speed:=2.0',
