@@ -1,0 +1,99 @@
+"""
+The car's door to the peer-to-peer world (docs/designs/2026-12-14_p2p-world.md).
+
+  ros2 launch aav_peer world_peer.launch.py car_kind:=virtual|real [car_name:=]
+      [colour:=] [world:=<world file>] [world_peers:=a,b] [accept:=c/d]
+      [world_range:=SUBNET] [world_domain:=101] [sim_bodies:=true]
+
+sim.launch.py and car.launch.py include this with world_peer:=true (off by default).
+
+  world_link   the car's own body -> /world/bodies (domain 101); others' -> /world/virtual/bodies
+  sim_bodies   /world/virtual/bodies -> this car's Ravensim (a virtual car only)
+
+The peer's name is '<computer>/<car_name>'. The body's size is vehicle.yaml's. The map's
+datum is maps/campus/place.yaml's where it exists, else navsat.yaml's; its id is the world
+file's name @ its hash (aav_description world_map.py).
+"""
+
+import os
+import socket
+
+from aav_description import vehicle, world_map
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+ARGS = {
+    'car_kind': ('virtual', 'virtual (pose from /vehicle/sim/truth, sim time) or real '
+                 '(/localization/odom/global, wall time)'),
+    'car_name': ('sim', "the car's name: the second half of the peer's name"),
+    'colour': ('#3cb44b', 'the body colour on the screens'),
+    'world': ('', 'the world file: its name and hash are the map id'),
+    'world_peers': ('', "static peers for the world domain, comma-separated (the car file's "
+                    'world.peers)'),
+    'accept': ('', "who may add virtual things (the real car's world.accept)"),
+    'world_range': ('SUBNET', "the world domain's discovery: SUBNET, or LOCALHOST for a test"),
+    'world_domain': ('101', 'the world domain (a test may move it)'),
+    'sim_bodies': ('true', 'place the others in this Ravensim (a virtual car only)'),
+    'use_sim_time': ('true', 'sim_bodies on the simulated clock'),
+}
+
+
+def computer():
+    """Return this computer's short name."""
+    return socket.gethostname().split('.')[0] or 'computer'
+
+
+def datum_of(world):
+    """Return (lat, lon) of the map's (0, 0): the campus place, else navsat.yaml's."""
+    navsat = os.path.join(get_package_share_directory('aav_localization'), 'config',
+                          'navsat.yaml')
+    place = os.path.join(os.path.dirname(world), 'place.yaml') if world else None
+    return world_map.datum(navsat, place)
+
+
+def setup(context):
+    def arg(name):
+        return LaunchConfiguration(name).perform(context)
+
+    kind = arg('car_kind')
+    if kind not in ('virtual', 'real'):
+        raise ValueError(f'car_kind:={kind}: virtual or real')
+    real = kind == 'real'
+    world = arg('world')
+    name = os.path.splitext(os.path.basename(world))[0] if world else 'world'
+    lat, lon = datum_of(world)
+    body = vehicle.load()['vehicle']['body']
+    shape = {k: float(body[k]) for k in ('length', 'width', 'height', 'rear_overhang')}
+    nodes = [Node(
+        package='aav_peer', executable='world_link', name='world_link', output='screen',
+        parameters=[{
+            'peer': f"{computer()}/{arg('car_name')}",
+            'car_kind': kind,
+            'pose_topic': '/localization/odom/global' if real else '/vehicle/sim/truth',
+            'sim_time': not real,
+            'colour': arg('colour'),
+            'map_id': world_map.map_id(name, world_file=world or None),
+            'datum_lat': lat,
+            'datum_lon': lon,
+            'world_domain': int(arg('world_domain')),
+            'world_range': arg('world_range'),
+            'world_peers': arg('world_peers'),
+            'accept': arg('accept') if real else '',
+            **shape,
+        }])]
+    if not real and arg('sim_bodies').lower() == 'true':
+        nodes.append(Node(package='aav_peer', executable='sim_bodies', name='sim_bodies',
+                          output='screen',
+                          parameters=[{**shape,
+                                       'use_sim_time': arg('use_sim_time') == 'true'}]))
+    return nodes
+
+
+def generate_launch_description():
+    return LaunchDescription(
+        [DeclareLaunchArgument(n, default_value=d, description=h)
+         for n, (d, h) in ARGS.items()]
+        + [OpaqueFunction(function=setup)])

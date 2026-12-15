@@ -49,6 +49,9 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            0.3 s of silence or a second publisher: STOP, latched. Untested
                            on the car. car: exactly as before)
       [stands_publisher:=] (target:=stands only: the node publishing /safety/stands)
+      [world_peer:=false] (true: the peer-to-peer world, aav_peer world_link: the car's
+                           body goes to the world domain 101; nothing comes into its stack.
+                           Off by default; never yet run on the car)
       [stands_twin:=false] (true: the stands model, the digital twin, step 7 (aav_stands):
                            the car on its stands thinks it drives on the campus. target:=
                            stands; the lidar driver's cloud moves to
@@ -1279,6 +1282,19 @@ def launch_setup(context):
             self_test_locks='watchdog,geofence,output_gate' + (',stop_zone' if stop_zone
                                                                else ''),
             self_test_clocks='imu,odom' + (',gps' if flag('gps') else '')))
+    if on('navigation') and flag('world_peer'):
+        # The peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md), off by
+        # default and never yet run on the car: world_link sends the car's body to the
+        # world domain 101. It takes nothing into the stack (virtual_things is its own
+        # switch). Its peers and allow-list come from the car file's world: block.
+        world_car = the_car or car_files.load(car_files.default_path('real'))
+        actions.append(include(
+            'aav_peer', 'world_peer.launch.py', car_kind='real', car_name=world_car['name'],
+            colour=world_car['colour'], world='',
+            world_peers=','.join(world_car['world']['peers']),
+            accept=','.join(world_car['world']['accept']),
+            world_range='SUBNET', world_domain='101', sim_bodies='false',
+            use_sim_time='false'))
     return actions
 
 
@@ -1294,6 +1310,10 @@ def generate_launch_description():
                               description="the output mux's target: car, or stands (the real "
                                           'car on its stands: STANDS on the stands slots of '
                                           'the car file, and the /safety/stands interlock)'),
+        DeclareLaunchArgument('world_peer', default_value='false',
+                              description='true: the peer-to-peer world (aav_peer world_link): '
+                                          "send the car's body to the world domain 101; "
+                                          'untested on the car'),
         DeclareLaunchArgument('stands_twin', default_value='false',
                               description='true: the stands model (aav_stands): the car on '
                                           'its stands drives the campus; target stands, the '

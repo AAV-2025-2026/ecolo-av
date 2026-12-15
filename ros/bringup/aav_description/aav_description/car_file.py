@@ -232,7 +232,7 @@ def check_world(spec, kind: str, where: str = 'the car file') -> Dict[str, List[
         if not PEER_ADDRESS.fullmatch(peer):
             raise ValueError(f'{where}: world.peers: {peer!r} is not a computer name or address')
     if 'accept' in spec and kind != cars.REAL:
-        raise ValueError(f'{where}: world.accept is the real car\'s: a virtual car accepts '
+        raise ValueError(f"{where}: world.accept is the real car's: a virtual car accepts "
                          'every peer')
     accept = _text_list(spec['accept'], 'world.accept') if spec.get('accept') else []
     for peer in accept:

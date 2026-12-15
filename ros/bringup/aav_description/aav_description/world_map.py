@@ -55,8 +55,10 @@ def file_hash(path: str) -> str:
 
 def map_id(name: str, tiles: Optional[str] = None, world_file: Optional[str] = None) -> str:
     """
-    Return 'name@hash8': the tiles' hash when the folder has a chunks.yaml, else the world
-    file's, else 'name@' (no hash: every other peer's hash differs, a warning only).
+    Return 'name@hash8', the map's id.
+
+    The hash is the tiles' when the folder has a chunks.yaml, else the world file's, else
+    none: 'name@' (every other peer's hash differs, a warning only).
     """
     if tiles and os.path.isfile(os.path.join(tiles, 'chunks.yaml')):
         full = tiles_hash(tiles)
@@ -69,8 +71,10 @@ def map_id(name: str, tiles: Optional[str] = None, world_file: Optional[str] = N
 
 def datum(navsat_yaml: str, place_yaml: Optional[str] = None) -> Tuple[float, float]:
     """
-    Return (lat, lon) of map (0, 0): the place's datum (maps/<place>/place.yaml) when given
-    and present, else navsat.yaml's (navsat_transform's `datum`).
+    Return the latitude and longitude of the map's (0, 0).
+
+    The place's datum (maps/<place>/place.yaml) when given and present, else
+    navsat.yaml's (navsat_transform's `datum`).
     """
     if place_yaml and os.path.isfile(place_yaml):
         with open(place_yaml) as f:
