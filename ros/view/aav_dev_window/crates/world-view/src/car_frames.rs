@@ -102,6 +102,10 @@ impl CarFrames {
 
 /// `vehicle.yaml`'s sensor mounts (`sensors:`), by name: the only place car
 /// measurements live.
+///
+/// # Errors
+///
+/// Why, in words, when `vehicle.yaml` cannot be found, read or parsed.
 pub fn vehicle_mounts() -> Result<Vec<Mount>, String> {
     #[derive(Deserialize)]
     struct File {

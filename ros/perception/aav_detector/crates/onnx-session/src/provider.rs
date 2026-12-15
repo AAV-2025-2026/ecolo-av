@@ -54,6 +54,10 @@ impl Provider {
     /// build has), `cpu`, `coreml` (or `mps`, PyTorch's name for a Mac's GPU), `cuda` (or
     /// `cuda:N`: device N isn't picked yet, it runs on the first), `tensorrt`, or ONNX
     /// Runtime's names (`CoreMLExecutionProvider`...).
+    ///
+    /// # Errors
+    ///
+    /// An error when the name is not a provider we know.
     pub fn from_device(device: &str) -> Result<Self> {
         let name = device.trim().to_ascii_lowercase();
         match name.as_str() {

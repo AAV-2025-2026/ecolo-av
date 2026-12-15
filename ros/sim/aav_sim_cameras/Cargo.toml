@@ -65,6 +65,7 @@ opt-level = 3
 cast_lossless = "warn"
 implicit_clone = "warn"
 manual_assert_eq = "warn"
+missing_errors_doc = "warn"
 ref_option = "warn"
 trivially_copy_pass_by_ref = "warn"
 unused_self = "warn"

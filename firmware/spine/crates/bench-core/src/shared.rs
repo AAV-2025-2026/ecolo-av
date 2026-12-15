@@ -283,6 +283,10 @@ impl Shared {
     }
 
     /// A page connected at `now_ms`.
+    ///
+    /// # Errors
+    ///
+    /// [`Full`] when every page slot is taken.
     pub fn open(&mut self, now_ms: u32) -> Result<PageId, Full> {
         let i = self.pages.iter().position(Option::is_none).ok_or(Full)?;
         let id = PageId(u8::try_from(i).map_err(|_| Full)?);
@@ -495,6 +499,10 @@ fn write_name(out: &mut impl Write, name: &Name) -> fmt::Result {
 
 /// The echo as one JSON line (no newline):
 /// `{"echo":7,"from":"orin","did":"throttle","at_ms":1234,"refused":null}`.
+///
+/// # Errors
+///
+/// An error when `out` refuses a write.
 pub fn write_echo_json(out: &mut impl Write, e: &Echo) -> fmt::Result {
     write!(out, "{{\"echo\":{},\"from\":", e.seq)?;
     write_name(out, &e.from)?;
@@ -511,6 +519,10 @@ pub fn write_echo_json(out: &mut impl Write, e: &Echo) -> fmt::Result {
 }
 
 /// Who is connected, as one JSON line: `{"pages":2,"last":"orin","sending":true}`.
+///
+/// # Errors
+///
+/// An error when `out` refuses a write.
 pub fn write_pages_json(out: &mut impl Write, shared: &Shared, now_ms: u32) -> fmt::Result {
     write!(out, "{{\"pages\":{},\"last\":", shared.pages())?;
     match shared.last_sender() {

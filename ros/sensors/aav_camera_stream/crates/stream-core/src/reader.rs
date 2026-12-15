@@ -74,6 +74,10 @@ impl Default for Retry {
 impl Reader {
     /// Start reading: `make_source` makes a new decoder for each start; `log` says what
     /// happens.
+    ///
+    /// # Errors
+    ///
+    /// An error when the reading thread cannot be started.
     pub fn start(
         make_source: impl Fn() -> PipeSource + Send + 'static,
         latest: Arc<Latest<Arrival>>,

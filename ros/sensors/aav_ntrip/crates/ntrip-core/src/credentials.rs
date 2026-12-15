@@ -70,6 +70,11 @@ impl Credentials {
     }
 
     /// From a file's text. `Ok(None)`: the file has neither key.
+    ///
+    /// # Errors
+    ///
+    /// A [`CredentialsError`] for a line that is not `key=value`, an unknown key, or only one of
+    /// the two keys.
     pub fn parse(text: &str) -> Result<Option<Self>, CredentialsError> {
         let mut user = None;
         let mut password = None;

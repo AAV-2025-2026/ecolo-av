@@ -157,6 +157,10 @@ impl fmt::Display for GuardError {
 
 /// `42,61-80` as domains, each once, in order; each must be watched (42, 61-80): the
 /// world sim's `--domains` and `aav_web`'s.
+///
+/// # Errors
+///
+/// Why, in words, for a domain that is not a number or not watched, or an empty list.
 pub fn parse_domains(text: &str) -> Result<Vec<u8>, String> {
     let mut domains = Vec::new();
     for piece in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -186,6 +190,10 @@ pub fn parse_domains(text: &str) -> Result<Vec<u8>, String> {
 
 /// The plan for a watched domain: 42 is the real car's, 61-80 virtual cars', 101 the
 /// world's (with no static peers: [`Plan::world`] gives them).
+///
+/// # Errors
+///
+/// [`GuardError::NotWatched`] when the domain is not watched, or an error from [`Plan::check`].
 pub fn plan(domain: u8) -> Result<Plan, GuardError> {
     if domain == WORLD_DOMAIN {
         return Plan::world(Discovery::Subnet, Vec::new());
@@ -251,6 +259,10 @@ impl Plan {
     /// published and read, nothing else; rosout and parameter services off. `discovery`:
     /// SUBNET (with `peers`, the car file's `world.peers`, where multicast is blocked), or
     /// LOCALHOST for a test on one computer, which takes no peers.
+    ///
+    /// # Errors
+    ///
+    /// An error from [`Plan::check`].
     pub fn world(discovery: Discovery, peers: Vec<String>) -> Result<Self, GuardError> {
         let plan = Self::world_on(WORLD_DOMAIN, discovery, peers);
         plan.check()?;
@@ -290,6 +302,10 @@ impl Plan {
     /// a virtual car's bodies), no truth, rosout and parameter services off; best-effort
     /// streams; the latched topics as [`Plan::for_kind`] has them. 42 SUBNET, 61-80
     /// LOCALHOST; any other domain refused.
+    ///
+    /// # Errors
+    ///
+    /// [`GuardError::NotWatched`] when the domain is not watched, or an error from [`Plan::check`].
     pub fn watch_only(domain: u8) -> Result<Self, GuardError> {
         let kind = Kind::of_domain(domain).ok_or(GuardError::NotWatched(domain))?;
         let discovery = match kind {
@@ -373,6 +389,11 @@ impl Plan {
 
     /// The real car's rules: nothing written into its domain, nothing that can hold it back.
     /// The world's: only its two topics, no services, and static peers only there.
+    ///
+    /// # Errors
+    ///
+    /// A [`GuardError`] when the plan breaks the world's rules or could write into the real car's
+    /// domain.
     pub fn check(&self) -> Result<(), GuardError> {
         if self.kind == Kind::World {
             return self.check_world();

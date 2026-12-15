@@ -223,15 +223,31 @@ pub trait Feed: Send + Sync {
     fn drain(&mut self, now: Instant) -> Vec<Update>;
 
     /// Whether this run may command anything at all: `Err` says why not.
+    ///
+    /// # Errors
+    ///
+    /// Why this run may not command.
     fn may_command(&self) -> Result<(), String>;
 
     /// Asks Nav2 to go there. The caller has passed [`command_allowed`].
+    ///
+    /// # Errors
+    ///
+    /// Why, in words, when the goal cannot be sent.
     fn send_goal(&mut self, goal: Pose) -> Result<(), String>;
 
     /// Sets the e-stop. Only ever sets it: clearing is `pixi run clear estop`.
+    ///
+    /// # Errors
+    ///
+    /// Why, in words, when the e-stop cannot be sent.
     fn press_estop(&mut self) -> Result<(), String>;
 
     /// Cancels the navigator's goal (TODO 114): Nav2's, or ours under the same action name.
+    ///
+    /// # Errors
+    ///
+    /// Why, in words, when the goal cannot be cancelled; by default, always (this feed can't).
     fn cancel_goal(&mut self) -> Result<(), String> {
         Err("this feed can't cancel a goal".to_owned())
     }
@@ -242,6 +258,10 @@ pub trait Feed: Send + Sync {
 
 /// The last gate before a goal or e-stop leaves the window: this run may command, and every
 /// sensor says SIM (`debug_core::sim_only`: also refuses BENCH, a real car and "not heard yet").
+///
+/// # Errors
+///
+/// Why, in words, when this run may not command or a sensor is not SIM.
 pub fn command_allowed(may_command: Result<(), String>, origins: &Origins) -> Result<(), String> {
     may_command?;
     sim_only::allowed(origins).map_err(|refused| refused.to_string())
@@ -423,6 +443,10 @@ impl MapIndex {
 }
 
 /// The lidar's place on the car, from `vehicle.yaml`: the only place car measurements live.
+///
+/// # Errors
+///
+/// Why, in words, when `vehicle.yaml` cannot be found, read or parsed.
 pub fn lidar_mount() -> Result<[f32; 3], String> {
     #[derive(Deserialize)]
     struct File {
@@ -443,6 +467,10 @@ pub fn lidar_mount() -> Result<[f32; 3], String> {
 }
 
 /// The car's body, from `vehicle.yaml`: the only place car measurements live.
+///
+/// # Errors
+///
+/// Why, in words, when `vehicle.yaml` cannot be found, read or parsed.
 pub fn body() -> Result<Body, String> {
     #[derive(Deserialize)]
     struct File {
@@ -486,6 +514,10 @@ pub struct CarShape {
 }
 
 /// The whole car's measurements, from `vehicle.yaml`: the only place they live.
+///
+/// # Errors
+///
+/// Why, in words, when `vehicle.yaml` cannot be found, read or parsed.
 pub fn car_shape() -> Result<CarShape, String> {
     #[derive(Deserialize)]
     struct File {

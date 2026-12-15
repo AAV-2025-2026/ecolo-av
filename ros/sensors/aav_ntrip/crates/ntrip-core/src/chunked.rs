@@ -59,6 +59,10 @@ impl Dechunker {
     }
 
     /// Feeds `input`; the body's bytes are added to `out`.
+    ///
+    /// # Errors
+    ///
+    /// A [`ChunkError`] when a chunk's size is not hex, or a chunk does not end with CRLF.
     pub fn feed(&mut self, mut input: &[u8], out: &mut Vec<u8>) -> Result<(), ChunkError> {
         while let Some((&byte, rest)) = input.split_first() {
             match self.state {

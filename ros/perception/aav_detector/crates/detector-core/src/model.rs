@@ -37,12 +37,22 @@ impl fmt::Debug for Detector {
 
 impl Detector {
     /// Load the ONNX model at `path` onto `provider`.
+    ///
+    /// # Errors
+    ///
+    /// An error when the model cannot be loaded, or its input or outputs are not the detector's
+    /// shape.
     pub fn open(path: impl AsRef<Path>, provider: Provider) -> Result<Self> {
         Self::open_with(path, provider, None)
     }
 
     /// As [`Detector::open`], writing ONNX Runtime's profile (a JSON trace: each node, its
     /// provider and time) to `profile`'s prefix; [`Detector::end_profiling`] finishes it.
+    ///
+    /// # Errors
+    ///
+    /// An error when the model cannot be loaded, or its input or outputs are not the detector's
+    /// shape.
     pub fn open_with(
         path: impl AsRef<Path>,
         provider: Provider,
@@ -118,6 +128,10 @@ impl Detector {
     }
 
     /// Find things in `picture`: those scoring over `threshold`, best first.
+    ///
+    /// # Errors
+    ///
+    /// An error when ONNX Runtime fails to run the model or its outputs cannot be read.
     pub fn detect(&mut self, picture: &Picture<'_>, threshold: f32) -> Result<Vec<Detection>> {
         let input = preprocess(picture, self.size);
         let shape = [1, 3, self.size.height, self.size.width];
@@ -143,6 +157,10 @@ impl Detector {
     }
 
     /// Finish the profile started by [`Detector::open_with`]; return its file's name.
+    ///
+    /// # Errors
+    ///
+    /// An error when ONNX Runtime cannot finish the profile.
     pub fn end_profiling(&mut self) -> Result<String> {
         Ok(self.session.end_profiling()?)
     }

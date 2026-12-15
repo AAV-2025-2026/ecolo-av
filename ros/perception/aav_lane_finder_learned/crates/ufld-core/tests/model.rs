@@ -46,7 +46,7 @@ fn rgb(path: &str) -> (Vec<u8>, usize, usize) {
 
 fn lane_of(model: &mut Model, data: &[u8], w: usize, h: usize) -> lane_core::Lane {
     let picture = Picture::packed(data, w, h, Encoding::Rgb8).unwrap();
-    let a = model.run(&input(&picture, model.meta()).unwrap()).unwrap();
+    let a = model.run(&input(&picture, model.meta())).unwrap();
     let lines = decode(&a.loc, &a.exist, model.meta(), 0.5).unwrap();
     let paints = a
         .colour

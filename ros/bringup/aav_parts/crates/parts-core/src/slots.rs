@@ -140,6 +140,10 @@ impl fmt::Display for Slot {
 
 /// Reads the slots of a car file's text, in the file's order. A file with no `slots:` has
 /// none.
+///
+/// # Errors
+///
+/// A [`CarError`] when the text is not YAML or not a map, or a slot is not written as a slot.
 pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
     let doc: Value = serde_saphyr::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
     let map = doc.as_object().ok_or(CarError::NotAMap)?;
@@ -286,6 +290,10 @@ fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
 
 /// The launch's own arguments for each slot it left to the keeper, from the keeper's
 /// `arguments` parameter: one entry per argument, `"<slot> <name>:=<value>"`.
+///
+/// # Errors
+///
+/// [`CarError::Slot`] when an entry is not `<slot> <name>:=<value>`.
 pub fn slot_arguments(
     entries: &[String],
 ) -> Result<BTreeMap<String, Vec<(String, String)>>, CarError> {

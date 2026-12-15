@@ -30,6 +30,10 @@ pub struct BridgeLine {
 
 impl BridgeLine {
     /// Listens on `listener` without waiting.
+    ///
+    /// # Errors
+    ///
+    /// An error when the listener cannot be made non-blocking.
     pub fn new(listener: TcpListener) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
         Ok(Self {

@@ -34,6 +34,11 @@ impl Distortion {
     ///
     /// `plumb_bob` and `rational_polynomial` are the models OpenCV's `projectPoints`
     /// knows; 4, 5, 8 or 12 coefficients, as it takes them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DistortionModel`] for a model other than `plumb_bob` or `rational_polynomial`, or
+    /// an error from [`Distortion::from_coefficients`].
     pub fn from_camera_info(model: &str, d: &[f64]) -> Result<Option<Self>> {
         if d.iter().all(|&v| v == 0.0) {
             return Ok(None);
@@ -45,6 +50,10 @@ impl Distortion {
     }
 
     /// OpenCV's distortion from its coefficients (4, 5, 8 or 12 of them).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DistortionLength`] when there are not 4, 5, 8 or 12 coefficients.
     pub fn from_coefficients(d: &[f64]) -> Result<Self> {
         if !matches!(d.len(), 4 | 5 | 8 | 12) {
             return Err(Error::DistortionLength(d.len()));
@@ -313,6 +322,10 @@ impl BirdsEye {
 
     /// The bird's-eye view of one picture: OpenCV's `remap`, `INTER_LINEAR`, a black
     /// border, in fixed point, so the same grey levels.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::WrongSize`] when the picture is not the lens's size.
     pub fn warp(&self, picture: &Picture<'_>) -> Result<Bev> {
         let (w, h) = (picture.width(), picture.height());
         if (w, h) != (self.lens.width, self.lens.height) {

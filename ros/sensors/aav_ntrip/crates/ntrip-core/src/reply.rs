@@ -47,6 +47,10 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 /// Reads the reply at the start of `buf`. `Ok(None)`: not all of it has come yet.
 /// `Ok(Some((reply, n)))`: the reply, and where the body starts (`buf[n..]`).
+///
+/// # Errors
+///
+/// [`ReplyError::TooLong`] when the reply is longer than we accept.
 pub fn parse_reply(buf: &[u8]) -> Result<Option<(Reply, usize)>, ReplyError> {
     let Some(line_end) = find(buf, b"\r\n") else {
         return if buf.len() > MAX_HEAD {

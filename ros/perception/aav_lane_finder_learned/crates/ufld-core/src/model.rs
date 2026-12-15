@@ -40,6 +40,11 @@ impl fmt::Debug for Model {
 
 impl Model {
     /// Load the model and the JSON beside it; check its input and outputs agree with it.
+    ///
+    /// # Errors
+    ///
+    /// An error when the model or its JSON cannot be loaded, or the model's input or outputs do not
+    /// match the JSON.
     pub fn open(path: impl AsRef<Path>, provider: Provider) -> Result<Self> {
         let path = path.as_ref();
         let meta = Meta::beside(path)?;
@@ -90,6 +95,11 @@ impl Model {
     }
 
     /// The answers for one picture ([`crate::input`]'s numbers).
+    ///
+    /// # Errors
+    ///
+    /// An error when `input` is not the model's size, or ONNX Runtime fails to run it or read its
+    /// outputs.
     pub fn run(&mut self, input: &[f32]) -> Result<Answers> {
         let colour = self.has_colour();
         let (h, w) = (self.meta.input_h, self.meta.input_w);

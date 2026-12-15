@@ -78,6 +78,11 @@ fn numbers<'a>(lines: impl Iterator<Item = &'a str>) -> Result<Vec<f64>> {
 }
 
 /// A camera_calibration INI: width, height, camera matrix, distortion.
+///
+/// # Errors
+///
+/// [`Error::Calibration`] when the text is not a camera_calibration INI, or a block is missing or
+/// short.
 pub fn parse_ini(text: &str) -> Result<Lens> {
     let lines: Vec<&str> = text
         .lines()
@@ -113,6 +118,10 @@ pub fn parse_ini(text: &str) -> Result<Lens> {
 }
 
 /// camera_info_manager's YAML: image_width, image_height, camera_matrix.data...
+///
+/// # Errors
+///
+/// [`Error::Calibration`] when the text is not YAML, or a key or number is missing.
 pub fn parse_yaml(text: &str) -> Result<Lens> {
     use serde_json::Value;
     let data: Value = serde_saphyr::from_str(text)
@@ -157,6 +166,11 @@ pub fn parse_yaml(text: &str) -> Result<Lens> {
 }
 
 /// A calibration file, INI or YAML by its ending.
+///
+/// # Errors
+///
+/// [`Error::Calibration`] when the file cannot be read, ends in neither `.ini` nor `.yaml`, or
+/// fails to parse.
 pub fn load(path: &Path) -> Result<Lens> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| Error::Calibration(format!("{}: {e}", path.display())))?;
@@ -176,6 +190,11 @@ pub fn load(path: &Path) -> Result<Lens> {
 }
 
 /// The same lens for the picture scaled to width x height (the same shape).
+///
+/// # Errors
+///
+/// [`Error::Calibration`] when the new size is not the same shape, or the lens has no full camera
+/// matrix.
 pub fn scaled(lens: &Lens, width: u32, height: u32) -> Result<Lens> {
     let sx = f64::from(width) / f64::from(lens.width);
     let sy = f64::from(height) / f64::from(lens.height);
@@ -293,6 +312,11 @@ fn undistort_point(k: &[f64; 9], d: &[f64; 12], u: f64, v: f64) -> (f64, f64) {
 /// OpenCV's `getOptimalNewCameraMatrix` (the principal point not centred): K with its
 /// focal lengths and centre between those of the rectangle inside every undistorted pixel
 /// (alpha 0) and the one around them all (alpha 1).
+///
+/// # Errors
+///
+/// An error when the lens has no full camera matrix or its distortion has the wrong number of
+/// coefficients.
 pub fn optimal_new_camera_matrix(lens: &Lens, alpha: f64) -> Result<[f64; 9]> {
     let k = k9(lens)?;
     let d = coefficients(&lens.d)?;
@@ -370,6 +394,11 @@ fn invert3(m: &[f64; 9]) -> Result<[f64; 9]> {
 
 /// OpenCV's `initUndistortRectifyMap` with no rectification: for each pixel of the
 /// undistorted picture (row by row), where it comes from in the camera's (px).
+///
+/// # Errors
+///
+/// An error when the lens has no full camera matrix, its distortion has the wrong number of
+/// coefficients, or `new_k` cannot be inverted.
 pub fn undistort_map(lens: &Lens, new_k: &[f64; 9]) -> Result<Vec<(f64, f64)>> {
     let k = k9(lens)?;
     let d = coefficients(&lens.d)?;
@@ -449,6 +478,9 @@ pub struct Undistorter {
 }
 
 impl Undistorter {
+    /// # Errors
+    ///
+    /// An error when the lens has no size, or its matrix or distortion is not usable.
     pub fn new(lens: &Lens, alpha: f64) -> Result<Self> {
         if let Model::Other(name) = &lens.model {
             return Err(Error::Calibration(format!(
@@ -473,6 +505,10 @@ impl Undistorter {
 
     /// The undistorted picture of a packed BGR one of the lens's size: rows shared
     /// between up to 4 threads, each pixel the same either way.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `bgr` is not the lens's size.
     pub fn apply(&self, bgr: &[u8]) -> Result<Vec<u8>> {
         let (w, h) = (self.out.width as usize, self.out.height as usize);
         if bgr.len() != w * h * 3 {

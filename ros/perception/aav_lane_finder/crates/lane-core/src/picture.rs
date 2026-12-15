@@ -14,6 +14,10 @@ pub enum Encoding {
 
 impl Encoding {
     /// The encoding of a ROS name (`rgb8`...), or an error naming it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Encoding`] for an encoding we don't read.
     pub fn from_ros(name: &str) -> Result<Self> {
         match name {
             "rgb8" => Ok(Self::Rgb8),
@@ -56,6 +60,10 @@ pub struct Picture<'a> {
 
 impl<'a> Picture<'a> {
     /// Wrap `data` as `sensor_msgs/Image` has it (`step` is the stride).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooFewBytes`] when `data` is too short for `height` rows of `stride` bytes.
     pub fn new(
         data: &'a [u8],
         width: usize,
@@ -84,6 +92,10 @@ impl<'a> Picture<'a> {
     }
 
     /// Wrap tightly packed pixels.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooFewBytes`] when `data` is too short for the picture.
     pub fn packed(data: &'a [u8], width: usize, height: usize, encoding: Encoding) -> Result<Self> {
         Self::new(data, width, height, encoding.bytes() * width, encoding)
     }

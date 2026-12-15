@@ -85,6 +85,10 @@ fn sigmoid(logit: f32) -> f32 {
 /// `width` and `height` are the original picture's, in pixels. As RF-DETR's PostProcess:
 /// a sigmoid on every score, the best `num_select` (query, class) pairs of all (one query
 /// can be two classes), those over the threshold, their boxes clamped inside the picture.
+///
+/// # Errors
+///
+/// [`Error::Shape`] when `boxes` or `logits` is not the length `classes` asks for.
 pub fn decode(
     boxes: &[f32],
     logits: &[f32],

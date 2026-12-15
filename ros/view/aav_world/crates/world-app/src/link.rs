@@ -45,6 +45,10 @@ pub trait Watch: Send + Sync {
     fn drain(&mut self) -> Vec<(u8, News)>;
 
     /// Attaches to one car's domain (its lidar and voxels start), or to none.
+    ///
+    /// # Errors
+    ///
+    /// Why, in words, when the domain cannot be attached.
     fn attach(&mut self, domain: Option<u8>) -> Result<(), String>;
 }
 

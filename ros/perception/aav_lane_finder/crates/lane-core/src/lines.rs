@@ -498,6 +498,10 @@ impl LaneFinder {
     }
 
     /// The lane in one picture (the lens's size).
+    ///
+    /// # Errors
+    ///
+    /// An error when the picture is not the lens's size.
     pub fn find(&mut self, picture: &Picture<'_>) -> Result<Lane> {
         let grid = *self.view.grid();
         let s = self.settings;

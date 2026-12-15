@@ -95,6 +95,10 @@ struct SizesFile {
 
 /// Each file's size on the wire, from [`SIZES_FILE`] (JSON, read as YAML: the same reader as
 /// the other files).
+///
+/// # Errors
+///
+/// Why, in words, when the text is not the sizes file.
 pub fn read_sizes(text: &str) -> Result<BTreeMap<String, u64>, String> {
     serde_saphyr::from_str::<SizesFile>(text)
         .map(|s| s.files)

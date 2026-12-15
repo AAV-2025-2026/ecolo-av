@@ -286,6 +286,11 @@ impl Keeper {
     }
 
     /// A swap asked for (`/system/swap_part`): refused with why, or begun.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`] when the car is the real one, or the slot is unknown, not held, busy, already
+    /// that part, or the part is not allowed there.
     pub fn request(
         &mut self,
         slot: &str,

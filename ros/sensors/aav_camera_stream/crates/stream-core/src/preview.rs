@@ -33,6 +33,10 @@ fn shares(from: usize, to: usize) -> Vec<Vec<(usize, f64)>> {
 }
 
 /// A packed BGR picture shrunk by area averaging.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when `bgr` is not `width` x `height` x 3 bytes, or a size is 0.
 pub fn shrink(
     bgr: &[u8],
     width: u32,
@@ -72,6 +76,11 @@ pub fn shrink(
 }
 
 /// The preview's JPEG: the picture `to_width` wide, quality 70.
+///
+/// # Errors
+///
+/// An error when the picture cannot be shrunk, the preview is too big, or the JPEG cannot be
+/// written.
 pub fn jpeg(bgr: &[u8], width: u32, height: u32, to_width: u32) -> Result<Vec<u8>> {
     let to_height = preview_height(width, height, to_width).max(1);
     let small = shrink(bgr, width, height, to_width, to_height)?;

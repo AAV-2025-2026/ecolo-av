@@ -62,6 +62,10 @@ fn fits(width: usize, height: usize) -> bool {
 }
 
 /// Draw the time `ms` into a packed picture.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when the picture is too small for the time, or `data` is not its size.
 pub fn stamp(data: &mut [u8], width: usize, height: usize, channels: usize, ms: u64) -> Result<()> {
     if !fits(width, height) {
         return Err(Error::Invalid(format!(

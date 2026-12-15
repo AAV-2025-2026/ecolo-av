@@ -220,6 +220,10 @@ pub struct Frame<'a> {
 
 impl Card {
     /// Loads the program. Needs the window open. An error when the card refuses it.
+    ///
+    /// # Errors
+    ///
+    /// An error when the graphics card refuses the map's program.
     pub fn new(rl: &mut RaylibHandle, thread: &RaylibThread) -> Result<Self> {
         let shader = rl.load_shader_from_memory(thread, Some(VS), Some(FS));
         let default = rl_state::default_shader_id(rl);

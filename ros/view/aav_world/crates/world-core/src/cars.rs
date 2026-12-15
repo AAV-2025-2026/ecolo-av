@@ -156,6 +156,11 @@ pub struct Registry {
 impl Registry {
     /// A `/system/car` heard on `heard_on`. The first car on a domain stays; another name
     /// there marks a clash.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`] when the domain is not watched, the kind is unknown, or the car is on the
+    /// wrong domain for its kind.
     pub fn hear_car(&mut self, heard_on: u8, said: Announcement) -> Result<&Car, Refusal> {
         let allowed = Kind::of_domain(heard_on).ok_or(Refusal::NotWatched(heard_on))?;
         let kind = Kind::from_code(said.kind).ok_or(Refusal::UnknownKind(said.kind))?;
@@ -178,6 +183,10 @@ impl Registry {
     /// `ROS_DOMAIN_ID`, the screens in the browser, R7): on 42 or 61-80 the domain rule as
     /// [`Registry::hear_car`]; on any other (a test run's: 94, 117, 140...) either kind,
     /// as long as it says the domain it was heard on.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`] when the kind is unknown or the car is on the wrong domain for its kind.
     pub fn hear_own_car(&mut self, heard_on: u8, said: Announcement) -> Result<&Car, Refusal> {
         if Kind::of_domain(heard_on).is_some() {
             return self.hear_car(heard_on, said);

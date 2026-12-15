@@ -19,6 +19,10 @@ pub struct Anchor {
 /// `loc`: cells x rows x lanes logits (which column); `exist`: 2 x rows x lanes logits (is the
 /// line in that row). A row counts when its chance is above `threshold`; its column is the
 /// softmax's mean over the best cell and the one either side (UFLD v2's local expectation).
+///
+/// # Errors
+///
+/// [`Error::Shape`] when `loc` or `exist` is not the length `meta` asks for.
 pub fn decode(loc: &[f32], exist: &[f32], meta: &Meta, threshold: f64) -> Result<Vec<Vec<Anchor>>> {
     let (cells, rows, lanes) = (meta.cells, meta.rows.len(), meta.lanes.len());
     let (n_loc, n_exist) = meta.sizes();
@@ -62,6 +66,10 @@ pub fn decode(loc: &[f32], exist: &[f32], meta: &Meta, threshold: f64) -> Result
 /// Each line's paint, in the model's order, from its colour head: 2 x lanes logits, white
 /// (`tools/lane_data.py`'s 0) then yellow (1). The head answers for every line; a line not
 /// found is left Unknown by [`crate::Learned::lane`].
+///
+/// # Errors
+///
+/// [`Error::Shape`] when `colour` is not 2 x lanes long.
 pub fn paints(colour: &[f32], meta: &Meta) -> Result<Vec<Paint>> {
     let lanes = meta.lanes.len();
     if colour.len() != 2 * lanes {

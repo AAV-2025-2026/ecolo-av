@@ -274,6 +274,10 @@ struct ObjectRow {
 
 /// The buildings in one RavenTiles objects file (`chunks/objects/<i>_<j>.yaml`); trees,
 /// fences and the rest left out.
+///
+/// # Errors
+///
+/// Why, in words, when the text is not an objects file.
 pub fn buildings_from_yaml(text: &str) -> Result<Vec<Building>, String> {
     let file: ObjectsFile = serde_saphyr::from_str(text).map_err(|e| e.to_string())?;
     Ok(file

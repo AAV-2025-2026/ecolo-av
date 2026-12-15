@@ -37,6 +37,10 @@ static ENVIRONMENT: Mutex<()> = Mutex::new(());
 /// gets exactly the plan's ([`Plan::peers`], from the car file), never the shell's
 /// (`tools/ros.sh --local` unsets them anyway); a LOCALHOST context gets none; a SUBNET car
 /// context keeps the shell's, as before.
+///
+/// # Errors
+///
+/// An error when rcl cannot start the context.
 pub fn open_context(plan: &Plan) -> Result<Context, RclrsError> {
     let _one = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
     let range = std::env::var_os(RANGE);
@@ -70,6 +74,10 @@ pub fn static_peers(plan: &Plan) -> Option<String> {
 
 /// A node named `name`, as the plan allows: rosout and parameter services as it says (off),
 /// and none of the process's own `--ros-args` (a launch's remaps are its own node's).
+///
+/// # Errors
+///
+/// An error when rcl cannot make the node.
 pub fn plan_node(executor: &Executor, plan: &Plan, name: &str) -> Result<Node, RclrsError> {
     executor.create_node(node_options(plan, name))
 }

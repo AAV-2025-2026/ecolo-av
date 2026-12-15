@@ -801,6 +801,10 @@ const ALGORITHMS: [(&str, &[&str]); 5] = [
 ];
 
 /// The whole window, once a frame.
+///
+/// # Errors
+///
+/// An error when egui has no context for the window.
 pub fn draw(
     mut contexts: EguiContexts,
     mut source: ResMut<Source>,

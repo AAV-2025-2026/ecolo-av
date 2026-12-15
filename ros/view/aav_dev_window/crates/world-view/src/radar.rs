@@ -45,6 +45,10 @@ impl Mount {
 }
 
 /// The radar's mount, from `vehicle.yaml`: the only place car measurements live.
+///
+/// # Errors
+///
+/// Why, in words, when `vehicle.yaml` cannot be found, read or parsed.
 pub fn mount() -> Result<Mount, String> {
     #[derive(Deserialize)]
     struct File {

@@ -222,11 +222,21 @@ pub struct BevyRenderer {
 impl BevyRenderer {
     /// Starts Bevy with no window, adds one offscreen camera per rig camera and the world,
     /// and draws until every shader is ready. Any adapter: a GPU if there is one.
+    ///
+    /// # Errors
+    ///
+    /// A [`RenderError`] when Bevy finds no adapter, cannot draw the world, or the shaders are not
+    /// ready in time.
     pub fn new(rig: &Rig, world: &SimWorld) -> Result<Self, RenderError> {
         Self::with_adapter(rig, world, Adapter::Any)
     }
 
     /// As [`BevyRenderer::new`], on the adapter asked for.
+    ///
+    /// # Errors
+    ///
+    /// A [`RenderError`] when Bevy finds no adapter, cannot draw the world, or the shaders are not
+    /// ready in time.
     pub fn with_adapter(
         rig: &Rig,
         world: &SimWorld,
@@ -238,6 +248,11 @@ impl BevyRenderer {
     /// As [`BevyRenderer::with_adapter`], drawing `graphics`; `None` chooses by the adapter
     /// it gets ([`Graphics::for_adapter`]: pretty on a GPU, simple in software). No blades,
     /// no season ([`Looks::PLAIN`]).
+    ///
+    /// # Errors
+    ///
+    /// A [`RenderError`] when Bevy finds no adapter, cannot draw the world, or the shaders are not
+    /// ready in time.
     pub fn with_graphics(
         rig: &Rig,
         world: &SimWorld,
@@ -249,6 +264,11 @@ impl BevyRenderer {
 
     /// As [`BevyRenderer::with_graphics`], with grass blades ([`grass`]) and the season
     /// ([`christmas`]) when it draws pretty; simple draws neither.
+    ///
+    /// # Errors
+    ///
+    /// A [`RenderError`] when Bevy finds no adapter, cannot draw the world, or the shaders are not
+    /// ready in time.
     pub fn with_looks(
         rig: &Rig,
         world: &SimWorld,

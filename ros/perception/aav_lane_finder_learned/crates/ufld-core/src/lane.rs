@@ -94,6 +94,10 @@ impl Learned {
     ///
     /// `paints`: each line's paint (`paints`' answer, the model's order); empty for a model
     /// without the colour head. A line not kept stays Unknown, as in the classic finder.
+    ///
+    /// # Errors
+    ///
+    /// An error when `meta` has no `left` or `right` line.
     pub fn lane(
         &mut self,
         lines: &[Vec<Anchor>],

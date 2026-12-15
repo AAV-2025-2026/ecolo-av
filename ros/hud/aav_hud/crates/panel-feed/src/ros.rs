@@ -166,6 +166,11 @@ type Ready = Result<(PanelConfig, Arc<ExecutorCommands>)>;
 impl RosSource {
     /// Starts the node on its own thread and waits until it's up. `args` is the whole
     /// command line: ROS reads what follows `--ros-args`.
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn start(args: Vec<String>, config: PanelConfig) -> Result<(Self, PanelConfig)> {
         Self::start_as(args, config, Role::Panel)
     }
@@ -173,6 +178,11 @@ impl RosSource {
     /// A listener named `name`: the panel's subscriptions, no publisher at all, and the
     /// graph's topics once a second; `watch`: more topics, only timed. Read only: the
     /// buttons and the e-stop it is handed go nowhere.
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn listen(
         args: Vec<String>,
         config: PanelConfig,
@@ -190,6 +200,11 @@ impl RosSource {
     /// twin, under the same beat).
     ///
     /// [`DataSource::frame_drawn`]: crate::source::DataSource::frame_drawn
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn listen_and_drive(
         args: Vec<String>,
         config: PanelConfig,
@@ -211,6 +226,11 @@ impl RosSource {
     /// from before it joined), else best-effort too (the real car's: nothing that can hold
     /// it back). No publisher, no client, no timer that sends. It installs no Ctrl-C handler:
     /// its owner stops it by dropping it.
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn watch_only(
         context: Context,
         config: PanelConfig,

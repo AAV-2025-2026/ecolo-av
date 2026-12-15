@@ -74,6 +74,11 @@ pub struct Car {
 impl Car {
     /// Reads who the car is from a car file's text. Other keys (its slots) are left for
     /// later steps.
+    ///
+    /// # Errors
+    ///
+    /// A [`CarError`] when the text is not YAML or not a map, or `name`, `colour` or `kind` is
+    /// missing or not one we know.
     pub fn from_yaml(text: &str) -> Result<Self, CarError> {
         let doc: Value = serde_saphyr::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
         let map = doc.as_object().ok_or(CarError::NotAMap)?;
@@ -113,6 +118,10 @@ fn is_colour(text: &str) -> bool {
 }
 
 /// The domain from `ROS_DOMAIN_ID`'s value: ROS's default, 0, when unset or empty.
+///
+/// # Errors
+///
+/// [`CarError::Domain`] when the value is not a number from 0 to 232.
 pub fn domain_from_env(value: Option<&str>) -> Result<u8, CarError> {
     match value.map(str::trim) {
         None | Some("") => Ok(0),

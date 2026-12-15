@@ -183,6 +183,10 @@ pub const PIXI_ONLY: [&str; 12] = [
 ];
 
 /// The decoder and transport, or what to pick.
+///
+/// # Errors
+///
+/// An error when the decoder or the transport is not a name we know.
 pub fn check(decoder: &str, transport: &str) -> Result<(Decoder, Transport)> {
     Ok((decoder.parse()?, transport.parse()?))
 }
@@ -252,6 +256,10 @@ pub fn ffmpeg_command(stream: &Stream, program: &str, hwaccel: &str) -> Vec<Stri
 
 /// Python's `str.format` for the four names a pipeline may hold: `{url}`, `{width}`,
 /// `{height}`, `{protocols}`; `{{` and `}}` are braces.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a name other than the four, or a brace left open or unmatched.
 pub fn fill(pipeline: &str, stream: &Stream) -> Result<String> {
     let mut out = String::with_capacity(pipeline.len() + 64);
     let mut chars = pipeline.chars().peekable();
@@ -293,6 +301,10 @@ pub fn fill(pipeline: &str, stream: &Stream) -> Result<String> {
 
 /// Python's `shlex.split`: words split at spaces, quotes and backslashes as a POSIX
 /// shell has them.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a quote left open or a backslash at the end.
 pub fn shlex_split(text: &str) -> Result<Vec<String>> {
     #[derive(PartialEq)]
     enum In {
@@ -359,6 +371,10 @@ pub fn shlex_split(text: &str) -> Result<Vec<String>> {
 
 /// The argv of a quiet gst-launch-1.0 running this pipeline, filled in. `-q`: its progress
 /// goes to stdout, where the pictures go.
+///
+/// # Errors
+///
+/// An error when the pipeline cannot be filled in or split into words.
 pub fn gst_command(pipeline: &str, stream: &Stream, program: &str) -> Result<Vec<String>> {
     let program = if program.is_empty() {
         "gst-launch-1.0"
@@ -372,6 +388,10 @@ pub fn gst_command(pipeline: &str, stream: &Stream, program: &str) -> Result<Vec
 
 /// The child program's argv for a pipe decoder (every one but opencv; auto is chosen
 /// first).
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for `opencv` or `auto`, which have no child program.
 pub fn command(
     decoder: Decoder,
     stream: &Stream,
@@ -521,6 +541,9 @@ pub fn choose(
 
 /// Runs a program to its end; Ok(true) if it exited with 0.
 pub trait Runner {
+    /// # Errors
+    ///
+    /// An error when the program cannot be started.
     fn run(&mut self, argv: &[String], env: &Env) -> std::io::Result<bool>;
 }
 
@@ -532,6 +555,11 @@ pub type Env = BTreeMap<String, String>;
 /// Every element must exist (gst-inspect-1.0 --exists, beside the program); for gst-mac,
 /// vtdec must also decode VTDEC_TEST's pictures, at the first or the second try (once on
 /// 24 Oct the first try failed and the next passed).
+///
+/// # Errors
+///
+/// Why not, in words: an element is missing, the test picture does not decode, or the program
+/// cannot be run.
 pub fn gst_works(
     program: &str,
     decoder: Decoder,

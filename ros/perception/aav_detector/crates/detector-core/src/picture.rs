@@ -24,6 +24,11 @@ pub struct Picture<'a> {
 impl<'a> Picture<'a> {
     /// Wrap `data`: `height` rows of `stride` bytes (at least 3 x `width`), as ROS's
     /// `sensor_msgs/Image` has them (`step` is the stride).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Picture`] when `stride` is under 3 x `width`, or `data` holds fewer than `height`
+    /// rows.
     pub fn new(
         data: &'a [u8],
         width: usize,
@@ -52,6 +57,10 @@ impl<'a> Picture<'a> {
     }
 
     /// Wrap tightly packed pixels: `width` x `height` x 3 bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Picture`] when `data` holds fewer than `width` x `height` x 3 bytes.
     pub fn packed(data: &'a [u8], width: usize, height: usize, order: PixelOrder) -> Result<Self> {
         Self::new(data, width, height, 3 * width, order)
     }

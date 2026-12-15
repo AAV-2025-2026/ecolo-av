@@ -94,6 +94,11 @@ pub fn cache_dir(model: &Path) -> PathBuf {
 }
 
 /// Load the ONNX model at `path` onto `provider` (and the CPU for what it can't take).
+///
+/// # Errors
+///
+/// An error when ONNX Runtime cannot start, the provider cannot be set up, or the model cannot be
+/// loaded.
 pub fn open(path: impl AsRef<Path>, provider: Provider, options: &Options) -> Result<Opened> {
     let path = path.as_ref();
     let env = environment()?;

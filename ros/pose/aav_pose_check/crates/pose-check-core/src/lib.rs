@@ -341,6 +341,11 @@ pub enum SettingsError {
 
 impl Settings {
     /// Every number above 0, and agreement below disagreement.
+    ///
+    /// # Errors
+    ///
+    /// A [`SettingsError`] when a number is not above 0, agreement is not below disagreement, or
+    /// there are no pairs.
     pub fn check(&self) -> Result<(), SettingsError> {
         let positive = [
             ("ndt_max_age", self.ndt_max_age),
@@ -437,6 +442,10 @@ pub struct Checker {
 
 impl Checker {
     /// A checker with these settings; they must pass [`Settings::check`].
+    ///
+    /// # Errors
+    ///
+    /// A [`SettingsError`] when the settings fail [`Settings::check`].
     pub fn new(s: Settings) -> Result<Self, SettingsError> {
         s.check()?;
         Ok(Self {

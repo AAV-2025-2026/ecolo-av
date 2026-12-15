@@ -80,6 +80,10 @@ impl PipeSource {
     }
 
     /// Start the program, in its own process group, stdin from /dev/null.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when there is no command or the program cannot be started.
     pub fn start(&mut self) -> Result<()> {
         let (program, args) = self
             .argv
@@ -109,6 +113,10 @@ impl PipeSource {
     }
 
     /// The next picture (height x width x 3 bytes), or None at the end of the stream.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the pipe fails other than at its end.
     pub fn read(&mut self) -> Result<Option<Vec<u8>>> {
         let Some(stdout) = self.stdout.as_mut() else {
             return Ok(None);

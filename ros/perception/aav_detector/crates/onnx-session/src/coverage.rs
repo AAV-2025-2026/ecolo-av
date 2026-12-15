@@ -79,6 +79,10 @@ pub struct Placements {
 }
 
 /// Read ONNX Runtime's profile (its JSON trace, `Session::end_profiling`'s file).
+///
+/// # Errors
+///
+/// An error when `trace` is not JSON.
 pub fn placements(trace: &str) -> Result<Placements> {
     let events: Vec<serde_json::Value> = serde_json::from_str(trace)?;
     let mut nodes: BTreeMap<String, (String, String)> = BTreeMap::new();
