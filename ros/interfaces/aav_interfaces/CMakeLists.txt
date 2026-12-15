@@ -5,6 +5,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(builtin_interfaces REQUIRED)
+find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/VehicleStatus.msg"
@@ -29,10 +30,14 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/CarInfo.msg"
   "msg/PartSlot.msg"
   "msg/Parts.msg"
+  "msg/Body.msg"
+  "msg/WorldBodies.msg"
+  "msg/PeerInfo.msg"
+  "msg/Bodies.msg"
   "srv/SwapPart.srv"
   "action/ScriptedDrive.action"
   "action/DriveToPoint.action"
-  DEPENDENCIES std_msgs builtin_interfaces
+  DEPENDENCIES std_msgs builtin_interfaces geometry_msgs
 )
 
 ament_export_dependencies(rosidl_default_runtime)

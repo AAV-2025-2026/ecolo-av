@@ -12,6 +12,9 @@ use crate::{
 
 /// The real car's domain.
 pub const REAL_DOMAIN: u8 = 42;
+/// The world domain: every peer's bodies (`/world/bodies`, `/world/peers`), across
+/// computers (`docs/designs/2026-12-14_p2p-world.md`, DQ2).
+pub const WORLD_DOMAIN: u8 = 101;
 /// The virtual cars' domains.
 pub const VIRTUAL_DOMAINS: RangeInclusive<u8> = 61..=80;
 /// `SensorSource.REAL`: a part on real data. Any other source (SIM, BENCH, REPLAY,
@@ -25,6 +28,10 @@ pub enum Kind {
     Real,
     /// A virtual car on a laptop, only on [`VIRTUAL_DOMAINS`].
     Virtual,
+    /// The world domain ([`WORLD_DOMAIN`], the peer-to-peer world): bodies and peer notes
+    /// only, no car's stack. Never a car's kind: [`Kind::of_domain`] and
+    /// [`Kind::from_code`] never give it.
+    World,
 }
 
 impl Kind {
@@ -53,6 +60,7 @@ impl Kind {
         match self {
             Kind::Real => "real",
             Kind::Virtual => "virtual",
+            Kind::World => "world",
         }
     }
 }
