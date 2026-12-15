@@ -112,8 +112,9 @@ def test_one_turn_gives_the_pythons_cubes():
         assert int(values['ground_cubes']) == len(expected['ground'])
         assert int(values['points']) == expected['points']
         assert values['fitted'] == 'true'
-        assert values['roll_deg'] == f'{np.degrees(expected['roll']):.2f}'
-        assert values['pitch_deg'] == f'{np.degrees(expected['pitch']):.2f}'
+        roll, pitch = np.degrees(expected['roll']), np.degrees(expected['pitch'])
+        assert values['roll_deg'] == f'{roll:.2f}'
+        assert values['pitch_deg'] == f'{pitch:.2f}'
         assert float(values['ms']) >= 0.0
         me.destroy_node()
     finally:

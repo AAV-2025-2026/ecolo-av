@@ -32,7 +32,7 @@ def rc_params(cfg):
 
 
 def driver(context):
-    """Return rc_driver (aav_rc)."""
+    """Return the rc_driver node, from aav_rc."""
     car = vehicle.rc_car_command_params(
         'rust', context.launch_configurations.get('car_command', 'false'))
     return [Node(

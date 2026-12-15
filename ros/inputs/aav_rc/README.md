@@ -3,8 +3,8 @@
 ## Overview
 
 `rc_driver` in Rust (rclrs): the **default** since 17 Nov, with the Rust UART bridge, in
-place of `aav_rc_py`'s Python one. The same node name, topic, QoS and parameters.
-`rc_impl:=python` falls back.
+place of `aav_rc_py`'s Python one (which went on 15 Dec). The same node name, topic,
+QoS and parameters.
 
 ```
 legacy_uart_bridge ─/vehicle/rc─> rc_driver ─/drivers/rc/cmd_vel─> twist_mux (95)
@@ -24,7 +24,7 @@ speed and the steering stick's angle itself (stick x `max_steering_angle`). Ego
 | leaving RC via ROS (one zero), `/vehicle/rc` quiet (zeros) | `(0, 0)` | `(0, the last angle)`: a stop, the wheels left where they are |
 
 `rc.launch.py car_command:=true` and `legacy.launch.py car_command:=true` set it
-(`car.launch.py car_command:=true` passes it on); both refuse it with `rc_impl:=python`.
+(`car.launch.py car_command:=true` passes it on).
 
 ## Interface
 
@@ -33,8 +33,8 @@ speed and the steering stick's angle itself (stick x `max_steering_angle`). Ego
 | `crates/rc-core` | the rules: `Switch` (an enum), `Limits`, `Sticks`, `twist`, `command` (the twist and the angle), `RcDrive` | no: `cargo test` |
 | `crates/rc-node` | the node, binary `rc_driver` | yes (rclrs 0.8) |
 
-The node, its parameters and rules: `aav_rc_py`'s README. `rc.launch.py` and
-`legacy.launch.py` start it (`rc_impl:=rust`, the default).
+The node, its parameters and rules: the module docstring of `rc-node`'s `main.rs`.
+`rc.launch.py` (here) and `legacy.launch.py` start it.
 
 ## Invariants
 

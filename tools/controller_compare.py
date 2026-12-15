@@ -65,7 +65,8 @@ The trials (docs/trials.md):
                     graph's GPS waypoints, as street_router makes them, sent to the
                     navigator's follow_gps_waypoints, which passes them as one
                     through-poses goal. own is ours as it was until 15 Nov; own_calm the
-                    sim's ours stack now (plan_smoothing:=strong, map_correction:=slow); own_slow and own_strong(_slow) each step.
+                    sim's ours stack now (plan_smoothing:=strong, map_correction:=slow);
+                    own_slow and own_strong(_slow) each step.
                     --series keeps each leg's raw series
     pixi run measure controllers --stacks own_calm own_calm_chunks --tours lot campus
             university --runs 2 --reversing --launch behaviour:=true lane_route:=true
@@ -264,33 +265,36 @@ STACKS = {
     # route (costmap_chunks:=auto, TODO 175): the campus's; elsewhere the whole map.
     'own_calm_chunks': ('tracker', 'mpc',
                         ['planner:=own', 'costmap:=own', 'navigator:=own',
-                         'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto']),
+                         'plan_smoothing:=strong', 'map_correction:=slow',
+                         'costmap_chunks:=auto']),
     # own_calm_chunks with the kerbs (kerbs:=true, TODO 119): the step finder's kerbs in
     # the local costmap. Against own_calm_chunks: no phantom stops?
     'own_calm_chunks_kerbs': ('tracker', 'mpc',
                               ['planner:=own', 'costmap:=own', 'navigator:=own',
-                               'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
-                               'kerbs:=true']),
+                               'plan_smoothing:=strong', 'map_correction:=slow',
+                               'costmap_chunks:=auto', 'kerbs:=true']),
     # own_calm_chunks routed on the campus's Lanelet2 map (lane_graph:=lanelet2); and that
     # with the local costmap from the chunks too (local_chunks:=true): TODO 175.
     'own_calm_chunks_ll2': ('tracker', 'mpc',
                             ['planner:=own', 'costmap:=own', 'navigator:=own',
-                             'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
-                             'lane_graph:=lanelet2']),
+                             'plan_smoothing:=strong', 'map_correction:=slow',
+                             'costmap_chunks:=auto', 'lane_graph:=lanelet2']),
     # own_calm_chunks_ll2 with the planner's lanes from the map tiles round the car
     # (lanes_from:=tiles, 2 Dec, a challenger): the same routes, the lanes loaded as it goes.
     'own_calm_chunks_ll2_tiles': ('tracker', 'mpc',
                                   ['planner:=own', 'costmap:=own', 'navigator:=own',
-                                   'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
-                                   'lane_graph:=lanelet2', 'lanes_from:=tiles']),
+                                   'plan_smoothing:=strong', 'map_correction:=slow',
+                                   'costmap_chunks:=auto', 'lane_graph:=lanelet2',
+                                   'lanes_from:=tiles']),
     'own_calm_chunks_maps': ('tracker', 'mpc',
                              ['planner:=own', 'costmap:=own', 'navigator:=own',
-                              'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
-                              'lane_graph:=lanelet2', 'local_chunks:=true']),
+                              'plan_smoothing:=strong', 'map_correction:=slow',
+                              'costmap_chunks:=auto', 'lane_graph:=lanelet2',
+                              'local_chunks:=true']),
     'own_calm_chunks_local': ('tracker', 'mpc',
                               ['planner:=own', 'costmap:=own', 'navigator:=own',
-                               'plan_smoothing:=strong', 'map_correction:=slow', 'costmap_chunks:=auto',
-                               'local_chunks:=true']),
+                               'plan_smoothing:=strong', 'map_correction:=slow',
+                               'costmap_chunks:=auto', 'local_chunks:=true']),
 }
 STACK_LABELS = {'own': 'all-ours', 'own32': 'all-ours-32',
                 'own_slow': 'all-ours-slow', 'own_strong': 'all-ours-strong',
@@ -1110,8 +1114,8 @@ def followers(args):
 
     --stacks: [('stack', 'own'..., None, 'all-ours'...)] instead.
 
-    The trackers; none of them: the MPC alone. Without --planners, planner is None (the launch's own default) and the
-    label is the follower's name, as before.
+    The trackers; none of them: the MPC alone. Without --planners, planner is None (the
+    launch's own default) and the label is the follower's name, as before.
     """
     if args.smoothers:
         # Each follower behind each smoother: a fifth item, and the label says which.
