@@ -158,7 +158,7 @@ d = c − c′, is exact algebra (the parallel-axis rule):
 ```text
  s'  = s + n·d
  ss' = ss + d·sᵀ + s·dᵀ + n·d·dᵀ
- mean = c' + s'/n          covariance = ss'/n − (s'/n)(s'/n)ᵀ
+ mean = c' + s'/n          covariance = (ss' − n·m·mᵀ)/(n − 1),  m = s'/n   (ndt-core's n − 1; review V1)
 ```
 
 Sums are kept **relative to the voxel's centre**, so `f32` stays precise at the fine
@@ -187,12 +187,14 @@ Counts sum; clamped log-odds don't. "Is anything here?" at a parent uses OctoMap
    ─▶ one ray per voxel, cast at level 1, out to 15 m:
         passes an existing voxel → misses += 1;  sets `seen`
    ─▶ mark changed blocks dirty
- once per cloud: dirty blocks fold up into levels 3-6 (8 children → 1 parent)
+ then this cloud's own level-2 sums are ADDED to levels 3-6 (each moved to its parent's centre)
 ```
 
 * A ray only touches voxels **that already exist**; free space is the `seen` bit. No
   record is made for air (Q4).
-* Levels 0-2 are filled from the points directly, by ring; levels 3-6 only by folding up.
+* A point goes into its ring's level **and every level up to 2**; levels 3-6 get each
+  cloud's level-2 sums **added**, never recomputed from children, so dropping a fine block
+  never touches a parent and nothing is counted twice (review V2).
 
 ### 3.5 Finer near the car
 
@@ -273,6 +275,10 @@ The voxel map **never** feeds a safety lock. These stay exactly as they are:
 | `safety_filter` (`aav_safety_filter`) | no lidar: `/world/road_ahead`, the odometry |
 | geofence, stop hold, goal leash (`aav_safety`) | no lidar |
 
+Behaviour's person and obstacle stops reach ego's speed cap, so they too keep reading
+things built from the raw cloud's cubes: things from the map may only **add** a thing,
+never remove one (review V3).
+
 Strictly, the stop zone reads products of **one cloud** (the scan, this cloud's cubes)
 plus the kerb memory, not the raw `PointCloud2`. So **`lidar_scan` and `voxels` stay**
 even after the map wins: they are the safety path's.
@@ -321,7 +327,7 @@ topics first.
 |---|---|---|
 | `voxel_map:=true` | false | start the node |
 | `lidar_source:=voxel_map` | `scan` / `voxels` | the local costmap's lidar layer reads `voxel_map/cubes` |
-| `ndt_map:=voxels` | `pcd` | NDT builds its cubes from the `voxels/` layer |
+| `ndt_cubes:=voxels` | `pcd` | NDT builds its cubes from the `voxels/` layer (`ndt_map:=` is already the map's path: review V6) |
 | `things_source:=voxel_map` | `voxels` | things takes the map's new voxels |
 
 In `stacks.yaml`: a `costmap` challenger `voxel_map`, and a `pose` challenger
