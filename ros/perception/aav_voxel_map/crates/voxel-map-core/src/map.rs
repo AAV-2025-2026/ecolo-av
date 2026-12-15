@@ -2,18 +2,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::block::Block;
 use crate::grid::{BlockKey, Grid, Level, VoxelKey};
 use crate::hash::Fx;
 use crate::stats::Stats;
 use crate::Vec3;
-
-/// A block's voxels that hold something: index (x + 8 y + 64 z) to sums. Most of a block
-/// is air, so it is sparse; sorted, so a block reads the same every time.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Block {
-    /// Index to sums.
-    pub voxels: BTreeMap<u16, Stats>,
-}
 
 /// m from `base_link`: a point this near goes into level 0, then 1, then 2; past the
 /// last, not at all.
@@ -145,11 +138,7 @@ impl VoxelMap {
         let mut key = self.grid.voxel_at(p, level);
         while let Some(k) = key {
             let (block, index) = k.split();
-            if let Some(stats) = self
-                .blocks
-                .get_mut(&block)
-                .and_then(|b| b.voxels.get_mut(&index))
-            {
+            if let Some(stats) = self.blocks.get_mut(&block).and_then(|b| b.get_mut(index)) {
                 stats.add_miss(k.level <= TOP_RING);
             }
             key = k.parent();
@@ -160,7 +149,7 @@ impl VoxelMap {
     #[must_use]
     pub fn stats(&self, key: VoxelKey) -> Option<&Stats> {
         let (block, index) = key.split();
-        self.blocks.get(&block)?.voxels.get(&index)
+        self.blocks.get(&block)?.get(index)
     }
 
     /// Every voxel holding something at `level`, in no set order: cheaper than
@@ -169,17 +158,12 @@ impl VoxelMap {
         self.blocks
             .iter()
             .filter(move |(b, _)| b.level == level)
-            .flat_map(|(b, block)| {
-                block
-                    .voxels
-                    .iter()
-                    .map(move |(&i, s)| (VoxelKey::join(*b, i), s))
-            })
+            .flat_map(|(b, block)| block.iter().map(move |(i, s)| (VoxelKey::join(*b, i), s)))
     }
 
-    /// Whether a block is held.
-    pub(crate) fn has_block(&self, key: BlockKey) -> bool {
-        self.blocks.contains_key(&key)
+    /// The block at `key`, if held.
+    pub(crate) fn block(&self, key: BlockKey) -> Option<&Block> {
+        self.blocks.get(&key)
     }
 
     /// Every voxel holding something at `level`, in key order.
@@ -189,12 +173,7 @@ impl VoxelMap {
             .blocks
             .iter()
             .filter(|(b, _)| b.level == level)
-            .flat_map(|(b, block)| {
-                block
-                    .voxels
-                    .iter()
-                    .map(move |(&i, s)| (VoxelKey::join(*b, i), *s))
-            })
+            .flat_map(|(b, block)| block.iter().map(move |(i, s)| (VoxelKey::join(*b, i), *s)))
             .collect();
         out.sort_by_key(|(k, _)| *k);
         out
@@ -226,8 +205,8 @@ impl VoxelMap {
             if gap(0).hypot(gap(1)) > reach {
                 return false;
             }
-            block.voxels.retain(|_, s| s.last_seen >= forget_before);
-            !block.voxels.is_empty()
+            block.retain(|s| s.last_seen >= forget_before);
+            !block.is_empty()
         });
         before - self.blocks.len()
     }
@@ -236,23 +215,17 @@ impl VoxelMap {
     /// map's): `n`, `s` and `ss` scale together, so means and covariances stay.
     pub fn halve(&mut self) {
         for block in self.blocks.values_mut() {
-            block.voxels.values_mut().for_each(Stats::halve);
-            block.voxels.retain(|_, s| s.n > 0);
+            block.for_each_mut(Stats::halve);
+            block.retain(|s| s.n > 0);
         }
-        self.blocks.retain(|_, b| !b.voxels.is_empty());
+        self.blocks.retain(|_, b| !b.is_empty());
     }
 
     /// Add `stats` (about `key`'s centre) into the map.
     /// At the ring levels the counts stay inside OctoMap's clamp ([`Stats::clamp_counts`]).
     fn add(&mut self, key: VoxelKey, stats: &Stats) {
         let (block, index) = key.split();
-        let held = self
-            .blocks
-            .entry(block)
-            .or_default()
-            .voxels
-            .entry(index)
-            .or_default();
+        let held = self.blocks.entry(block).or_default().entry(index);
         held.merge(stats);
         if key.level <= TOP_RING {
             held.clamp_counts();
