@@ -2129,7 +2129,8 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
 
 def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False,
                ghost=False, controller=DEFAULT_CONTROLLER, plan_around=True, camera=False,
-               planner='own', lattice_file=None, voxels=False, kerbs=False):
+               planner='own', lattice_file=None, voxels=False, kerbs=False,
+               virtual_things=False):
     """
     Return a copy of nav2.yaml's settings (`nav2`, loaded) with what RewrittenYaml can't write.
 
@@ -2151,6 +2152,10 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       disabled still subscribes to its topic;
     - with `ghost` (aav_ghost), the ghost as one more source, and its own layer,
       ghost_layer: it only adds a pretend obstacle, never clears the real sensors' marks;
+    - with `virtual_things` (aav_peer, the peer-to-peer world), the virtual things' scan as
+      one more source (`virtual`) and its own layer, virtual_layer, in the local costmap
+      and, with `plan_around`, the planner's: they only add. Without it, the sources and
+      layers are exactly as before;
     - with `radar` or `lidar` and `plan_around`, the same sensor layers in the planner's
       costmap too, so it plans round what they see, the kerb_layer with `kerbs` too (the
       ghost stays out: the car must stop for it). Without plan_around the planner sees
@@ -2203,11 +2208,13 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     monitor['observation_sources'] = [name for name, on in (('radar', radar),
                                                             (lidar_source, lidar),
                                                             ('steps', kerbs and lidar),
-                                                            ('camera', camera), ('ghost', ghost))
+                                                            ('camera', camera), ('ghost', ghost),
+                                                            ('virtual', virtual_things))
                                       if on]
     local = out['local_costmap']['local_costmap']['ros__parameters']
     gone = {layer for layer, on in (('lidar_layer', lidar), ('ghost_layer', ghost),
-                                    ('kerb_layer', kerbs and lidar)) if not on}
+                                    ('kerb_layer', kerbs and lidar),
+                                    ('virtual_layer', virtual_things)) if not on}
     local['plugins'] = [p for p in local['plugins'] if p not in gone]
     if cubes:
         # The cubes stand up to the roof plus its margin: the layer, which bounds every
@@ -2225,7 +2232,8 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
     # clears: a kerb doesn't move.
     planner = out['global_costmap']['global_costmap']['ros__parameters']
     seen = [layer for layer, on in (('obstacle_layer', radar), ('lidar_layer', lidar),
-                                    ('kerb_layer', kerbs and lidar))
+                                    ('kerb_layer', kerbs and lidar),
+                                    ('virtual_layer', virtual_things))
             if on and plan_around]
     for layer in seen:
         planner[layer] = copy.deepcopy(local[layer])

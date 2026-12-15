@@ -112,3 +112,17 @@ def test_the_muxes_are_rust_and_the_python_is_refused():
         started(IO_MUX, target='car', source='', io_mux_impl='python')
     with pytest.raises(ValueError, match='io_mux_impl:=c'):
         started(IO_MUX, target='car', source='', io_mux_impl='c')
+
+
+def test_a_replay_remakes_the_virtual_things_only_when_asked():
+    # The peer-to-peer world, step 7: the bag's /world/virtual/bodies into virtual_things.
+    replay = load('aav_bringup', 'replay.launch.py')
+
+    def virtual(actions):
+        return [a for a in actions
+                if isinstance(a, Node) and a.node_executable == 'virtual_things']
+
+    assert virtual(started(replay)) == []
+    assert len(virtual(started(replay, virtual_things='true'))) == 1
+    nav = included(started(replay, virtual_things='true', nav='true'))
+    assert nav['navigation.launch.py']['virtual_things'] == 'true'

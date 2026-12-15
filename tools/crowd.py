@@ -55,12 +55,11 @@ def parameters(args, course=None):
     cones = [list(c) for c in course.cones] if course and args.cones else []
     place = world.parent / 'place.yaml'
     lat, lon = world_map.datum(str(NAVSAT), str(place))
-    name = world.stem
-    world_file = str(world) if world.is_file() else None
+    map_id = world_map.map_id(world.stem, world_file=str(world) if world.is_file() else None)
     return [f'peer:={socket.gethostname().split(".")[0]}/{args.name}',
             # Quoted, so ROS reads the JSON as a string, not as a YAML list.
             f"walkers:='{json.dumps(walkers)}'", f"cones:='{json.dumps(cones)}'",
-            f'map_id:={world_map.map_id(name, world_file=world_file)}',
+            f'map_id:={map_id}',
             f'datum_lat:={lat}', f'datum_lon:={lon}',
             f'world_range:={args.world}', f"world_peers:='{','.join(args.world_peers)}'",
             f'world_domain:={args.world_domain}']

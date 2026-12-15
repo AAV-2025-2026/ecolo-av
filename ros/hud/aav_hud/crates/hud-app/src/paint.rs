@@ -135,6 +135,19 @@ pub fn faint_car(
     }
 }
 
+/// The purple VIRTUAL bar along the top of the window, on every face, while virtual
+/// things may add caution (amber: the world link is lost and the car holds).
+pub fn virtual_bar(d: &mut RaylibDrawHandle, width: i32, line: Option<&str>) {
+    let Some((words, fill)) = hud_core::virtual_bar::bar(line) else {
+        return;
+    };
+    let h = 34;
+    d.draw_rectangle(0, 0, width, h, fill.rl());
+    let size = 24;
+    let w = d.measure_text(&words, size);
+    d.draw_text(&words, (width - w) / 2, 5, size, Rgba::WHITE.rl());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

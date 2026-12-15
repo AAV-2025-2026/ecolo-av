@@ -71,4 +71,6 @@ fi
   /drivers/point/plan /drivers/nav/track/status /drivers/nav/navigator/status /drivers/nav/planner/status \
   /drivers/nav/costmap/status /drivers/nav/route/path /drivers/nav/route/status \
   /ego/trace /ego/stop_point /ego/ahead /localization/ndt/pose /localization/ndt/status \
-  /localization/health /system/algorithms /system/sensor_mux/state ${lidar[@]+"${lidar[@]}"}
+  /localization/health /system/algorithms /system/sensor_mux/state \
+  /world/virtual/bodies /system/world_link /system/virtual_things /safety/virtual/scan /world/virtual/things \
+  /world/virtual/markers ${lidar[@]+"${lidar[@]}"}

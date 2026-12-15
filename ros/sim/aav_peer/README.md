@@ -51,6 +51,23 @@ ros2 launch aav_bringup sim.launch.py world_peer:=true world_range:=LOCALHOST
 | `world_peer` | `false` | start `world_link` (and `sim_bodies` on a virtual car) |
 | `world_range` | `SUBNET` | the world domain's discovery; `LOCALHOST` keeps it on this computer |
 | `world_domain` | `101` | the world domain; a test may move it |
+| `virtual_things` | `false` | start `virtual_things` and join its outputs: the stop zone's `virtual` source, the costmap's `virtual_layer`, behaviour's own tracker (only final stops and holds OR'd), at most 8 MPC circles. Needs `world_peer:=true`; then `sim_bodies` stays off (the bodies are virtual, not in Ravensim) |
+
+## Virtual things: only more caution
+
+```bash
+ros2 launch aav_bringup sim.launch.py world_peer:=true virtual_things:=true world_range:=LOCALHOST
+pixi run crowd --person 8,0 --world LOCALHOST                # a person 8 m along x (map)
+ros2 service call /world/virtual/switch std_srvs/srv/SetBool "{data: true}"   # or the web page's Lot button
+```
+
+| Rule | How |
+|---|---|
+| on and off | `/world/virtual/switch` (SetBool), off by default; on only while the car stands (< 0.1 m/s); every answer on `/system/virtual_things` (latched, recorded) |
+| a new body | in only beyond the stopping distance + 2 m, or while the car stands; one on the car (0.3 m) is refused |
+| the scan | `/safety/virtual/scan`, 1440 rays, `base_link`, stamped with the car's own now; silent if the car's pose is over 0.5 s old |
+| silent | behaviour holds (`virtual silent`) when the list goes quiet past `virtual_things_timeout` while on; it lets go by itself once heard again |
+| the screens | a purple VIRTUAL bar on the HUD (both faces) and on every tab of the web page (amber: link lost) |
 
 The car file's `world:` block gives `peers` (static peers where multicast is blocked) and,
 on the real car only, `accept` (who may add virtual things; empty is nobody).
@@ -62,4 +79,7 @@ on the real car only, `accept` (who may add virtual things; empty is nobody).
 | Two links see each other; a stopped one goes in under 2.5 s | `test/test_world_link.py` | passes |
 | Two virtual cars place each other in their own Ravensim, no `aav_world` | `pixi run virtualcars mppi mpc --no-cameras --world test_lot` | each Ravensim had the other's `peer_..._car` (15 Dec) |
 | A crowd's walker on the world domain | `pixi run crowd s-course-walker`, `ros2 topic echo /world/bodies` | `walker-1` there after its 5 s (15 Dec) |
+| A crowd's person makes a virtual car go round it | road world, `virtual_things:=true`, `crowd --person 36,0.1`, a goal at x 48 | the car swung 2.3 m out round it (15 Dec) |
+| A crowd's line of six people stops a virtual car | the same, six across the road at x 84, a goal at x 96 | stopped at x 80.2, 3.8 m short; backed up, then went round the line's end (15 Dec) |
+| `virtual_things` killed: the car holds | `kill -INT` its pid | behaviour said `WAIT: virtual silent` within 3 s (15 Dec) |
 | Two computers; the real car | - | **untested** |

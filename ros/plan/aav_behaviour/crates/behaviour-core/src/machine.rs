@@ -260,6 +260,8 @@ pub enum Reason {
     Moving,
     /// A pass into the oncoming lane waits for the gap (`oncoming lane`).
     Oncoming,
+    /// The virtual things went silent (`virtual silent`): held until they speak.
+    VirtualSilent,
     /// Words: the locks on, the e-stop, an aborted goal, a long hold.
     Said(String),
 }
@@ -268,7 +270,10 @@ impl Reason {
     /// A hold: something moving near, or the oncoming lane (the road ends at the car).
     #[must_use]
     pub fn is_hold(&self) -> bool {
-        matches!(self, Reason::Moving | Reason::Oncoming)
+        matches!(
+            self,
+            Reason::Moving | Reason::Oncoming | Reason::VirtualSilent
+        )
     }
 
     fn stop(&self) -> Option<StopReason> {
@@ -283,7 +288,7 @@ impl Reason {
     pub fn is_empty(&self) -> bool {
         match self {
             Reason::Nothing => true,
-            Reason::Stop(_) | Reason::Moving | Reason::Oncoming => false,
+            Reason::Stop(_) | Reason::Moving | Reason::Oncoming | Reason::VirtualSilent => false,
             Reason::Said(s) => s.is_empty(),
         }
     }
@@ -296,6 +301,7 @@ impl fmt::Display for Reason {
             Reason::Stop(r) => f.write_str(r.as_str()),
             Reason::Moving => f.write_str(StopReason::Moving.as_str()),
             Reason::Oncoming => f.write_str("oncoming lane"),
+            Reason::VirtualSilent => f.write_str("virtual silent"),
             Reason::Said(s) => f.write_str(s),
         }
     }
@@ -407,6 +413,8 @@ pub struct World {
     /// A pass ahead that something in the oncoming lane would meet
     /// (`paths::oncoming_near`): hold before it.
     pub oncoming: bool,
+    /// The virtual things are on but silent (`virtual_things::join`): hold.
+    pub virtual_silent: bool,
 }
 
 impl World {
@@ -424,6 +432,7 @@ impl World {
             goal_active: false,
             goal_aborted: false,
             moving: false,
+            virtual_silent: false,
             oncoming: false,
         }
     }
@@ -616,16 +625,19 @@ impl Behaviour {
         let stop = self.binding(&stops).copied();
         let mut left = stop.map_or(f64::INFINITY, |x| x.left);
         // Something moving near, or gone or still for under release_hold s: hold.
-        if w.moving || w.oncoming {
+        if w.moving || w.oncoming || w.virtual_silent {
             self.moving_seen = w.now;
             // Something moving near outranks the gap: it is the nearer.
             self.hold_why = if w.moving {
                 Reason::Moving
+            } else if w.virtual_silent {
+                Reason::VirtualSilent
             } else {
                 Reason::Oncoming
             };
         }
-        let held = w.moving || w.oncoming || w.now - self.moving_seen < s.release_hold;
+        let held =
+            w.moving || w.oncoming || w.virtual_silent || w.now - self.moving_seen < s.release_hold;
         let why = self.hold_why.clone();
 
         // Any state: the e-stop and an aborted goal.

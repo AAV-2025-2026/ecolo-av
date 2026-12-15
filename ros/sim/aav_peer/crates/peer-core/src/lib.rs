@@ -8,6 +8,7 @@
 //! | [`table`] | every other peer's bodies: accept, refuse, move to now, hold, drop, the limits |
 //! | [`link`] | the world link's own side: the car's body from its pose, a virtual car's wall stamp, its pace |
 //! | [`placing`] | others' bodies into a virtual car's Ravensim: spawn, place (with the twist), delete |
+//! | [`things`] | virtual things into a car: on/off, who is let in, the scan; they only add caution |
 //! | [`physics`] | one body's physics: the `BodyPhysics` trait, `Walker`, `Still` |
 
 pub mod body;
@@ -17,3 +18,4 @@ pub mod map_id;
 pub mod physics;
 pub mod placing;
 pub mod table;
+pub mod things;
