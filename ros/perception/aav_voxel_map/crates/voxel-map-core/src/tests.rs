@@ -421,7 +421,11 @@ fn the_screens_see_fine_cubes_near_and_coarse_ones_far() {
         live.add(&posts, [0.0; 3], [0.0, 0.0, 1.8], f64::from(t) * 0.1);
     }
     let rings = screen_rings();
-    let shown: Vec<(Vec3, Level)> = live.map.lod([0.0; 3], &rings).collect();
+    let shown: Vec<(Vec3, Level)> = live
+        .map
+        .lod([0.0; 3], &rings)
+        .map(|v| (v.centre, v.level))
+        .collect();
     for (c, level) in &shown {
         let d = c[0].hypot(c[1]);
         let ring = rings
@@ -441,4 +445,58 @@ fn the_screens_see_fine_cubes_near_and_coarse_ones_far() {
         .iter()
         .any(|(c, l)| l.number() == 1 && (c[0] - 6.0).abs() < 0.5));
     assert!(shown.iter().all(|(c, l)| c[0] < 32.0 || l.number() == 4));
+}
+
+#[test]
+fn the_screens_know_the_road_from_what_stands_on_it() {
+    // A flat road 2 to 6 m ahead (points 0 to 4 cm up) and a post at 4 m, 0.3 to 1.2 m up.
+    let mut live = LiveMap::new(LiveRules::default());
+    let road: Vec<Vec3> = (0..40)
+        .flat_map(|i| {
+            (0..8).map(move |j| {
+                let x = 2.0 + f64::from(i) * 0.1;
+                [x, -0.4 + f64::from(j) * 0.1, 0.01 * f64::from((i + j) % 5)]
+            })
+        })
+        .collect();
+    let post: Vec<Vec3> = (0..10)
+        .map(|k| [4.0, 2.1, 0.3 + f64::from(k) * 0.1])
+        .collect();
+    let cloud: Vec<Vec3> = road.iter().chain(&post).copied().collect();
+    for t in 0..3 {
+        live.add(&cloud, [0.0; 3], [0.0, 0.0, 1.8], f64::from(t) * 0.1);
+    }
+    let fine: Vec<LodVoxel> = live
+        .map
+        .lod([0.0; 3], &screen_rings())
+        .filter(|v| v.level.number() == 1)
+        .collect();
+    let (ground, standing): (Vec<&LodVoxel>, Vec<&LodVoxel>) = fine.iter().partition(|v| v.ground);
+    assert!(!ground.is_empty(), "the road's voxels are ground");
+    assert!(
+        ground.iter().all(|v| (v.centre[1]).abs() < 1.0),
+        "{ground:?}"
+    );
+    assert!(
+        standing.iter().any(|v| (v.centre[1] - 2.1).abs() < 0.3),
+        "the post stands: {standing:?}"
+    );
+    assert!(standing.iter().all(|v| v.centre[2] > 0.0), "{standing:?}");
+}
+
+#[test]
+fn a_voxel_lies_flat_by_its_points_mean_and_spread() {
+    let c = [0.0, 0.0, 0.125];
+    let mut low = Stats::default();
+    for z in [0.0, 0.02, 0.04] {
+        low.add_point([0.0, 0.0, z], c);
+    }
+    assert!(lies_flat(&low, c));
+    let mut tall = low;
+    tall.add_point([0.0, 0.0, 0.24], c);
+    assert!(
+        !lies_flat(&tall, c),
+        "a point at 0.24 m lifts it off the road"
+    );
+    assert!(!lies_flat(&Stats::default(), c), "no points: not the road");
 }

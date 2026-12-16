@@ -34,7 +34,7 @@ pub use block::Block;
 pub use feed::{Far, Feed, FAR_LEVEL};
 pub use grid::{BlockKey, Grid, Level, VoxelKey, BLOCK, LEVELS};
 pub use live::{Added, LiveMap, LiveRules, Times, COSTMAP_LEVEL};
-pub use lod::{screen_rings, LodRing};
+pub use lod::{lies_flat, screen_rings, LodRing, LodVoxel, GROUND_TOP};
 pub use map::{Rings, VoxelMap};
 pub use project::Band;
 pub use rays::Reach;

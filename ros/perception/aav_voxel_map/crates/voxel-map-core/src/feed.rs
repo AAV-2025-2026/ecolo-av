@@ -10,7 +10,7 @@ use voxels::{counts, fit_ground, ground_squares, CubeShape, Mount, Point, Pose2}
 
 use crate::grid::Level;
 use crate::live::{Added, LiveMap, LiveRules};
-use crate::lod::LodRing;
+use crate::lod::{LodRing, LodVoxel};
 use crate::project::Band;
 use crate::Vec3;
 
@@ -138,17 +138,21 @@ impl Feed {
     }
 
     /// The map to look at, round the car at `pose`: each ring's occupied voxels
-    /// ([`crate::screen_rings`]), their centres in `base_link`, and their level.
+    /// ([`crate::screen_rings`]), their centres in `base_link` (z above the road), their
+    /// level, and whether they are the road.
     pub fn lod<'a>(
         &'a self,
         pose: Pose2,
         rings: &'a [LodRing],
-    ) -> impl Iterator<Item = (Vec3, Level)> + 'a {
+    ) -> impl Iterator<Item = LodVoxel> + 'a {
         let turn = Turn::of(pose);
         self.live
             .map
             .lod([pose.x, pose.y, 0.0], rings)
-            .map(move |(c, level)| (turn.to_base(c), level))
+            .map(move |v| LodVoxel {
+                centre: turn.to_base(v.centre),
+                ..v
+            })
     }
 
     /// The last cloud's cubes: each occupied 0.25 m voxel in the band, in `base_link`.
