@@ -170,6 +170,8 @@ def test_the_planner_sees_fine_near_and_coarse_far_on_the_voxel_map():
     assert planner['voxel_far']['topic'] == '/perception/voxel_map/far'
     assert planner['voxel_far']['obstacle_max_range'] == vehicle.VOXEL_FAR_TO
     assert planner['voxels']['topic'] == '/perception/voxel_map/cubes'
+    # The road clears as far as the far cubes mark.
+    assert planner['voxels_ground']['raytrace_max_range'] >= vehicle.VOXEL_FAR_TO
     # The follower's costmap keeps the fine cubes only; the scan's planner sees no far ones.
     assert 'voxel_far' not in local['observation_sources']
     scan = vehicle.nav2_tuned(nav2, v, lidar=True)
