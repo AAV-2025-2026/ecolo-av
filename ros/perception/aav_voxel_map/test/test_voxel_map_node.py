@@ -133,7 +133,7 @@ def test_the_map_keeps_the_wall_and_lets_the_person_go(tmp_path):
         values = {kv.key: kv.value for kv in status.values}
         # The map to look at: the person 6 m ahead in 0.25 m cubes, the wall in 0.5 m ones.
         lod = got['lod'][-1]
-        assert [f.name for f in lod.fields] == ['x', 'y', 'z', 'size', 'level']
+        assert [f.name for f in lod.fields] == ['x', 'y', 'z', 'size', 'level', 'ground']
         shown = np.asarray(point_cloud2.read_points_numpy(
             lod, field_names=('x', 'size'))).reshape(-1, 2)
         assert ((shown[:, 0] > 5.5) & (shown[:, 0] < 6.5) & (shown[:, 1] == 0.25)).any()

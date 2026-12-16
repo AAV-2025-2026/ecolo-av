@@ -19,8 +19,9 @@
 //!                                            QoS, every lod_every clouds (5: 2 Hz): the map
 //!                                            to look at, fine near and coarse far: each
 //!                                            occupied voxel's centre, x y z size level
-//!                                            float32 (0.25 m to 8 m, 0.5 m to 16 m, 1 m to
-//!                                            32 m, 2 m to 64 m)
+//!                                            ground float32 (z above the road; ground 1
+//!                                            for the road itself; 0.25 m to 8 m, 0.5 m to
+//!                                            16 m, 1 m to 32 m, 2 m to 64 m)
 //!             /perception/voxel_map/far      sensor_msgs/PointCloud2, the same QoS, with
 //!                                            far_to set: the planner's view, coarse far:
 //!                                            each occupied 0.5 m voxel (level 2) in the band,

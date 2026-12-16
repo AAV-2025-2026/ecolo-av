@@ -294,6 +294,45 @@ the scan (`voxel_map:=false`): MPC, the same build, one after another at load un
 * One contract check (voxel map 2's parked car) missed `/control/command_mux/state`'s
   publisher at the start: the stack starting, not the map.
 
+### The ring of road after gate 2: "no path (208)" (15 Dec, evening)
+
+After gate 2 the planner said `no path (208) ... lattice (off_map)` for the leg between
+the rows. `off_map` only says there is no lane map on the lot, so the lattice plans the
+whole leg; 208 says its search ran out of places to go.
+
+| What | Found |
+|---|---|
+| The planner's costmap | arcs of lethal cells 15 to 30 m round where the car had been; the goal inside one |
+| Where they came from | a few clouds' far cubes standing on bare road (z = 0), thousands of them |
+| Why | the body leaned for a moment (braking, reversing at gate 2); that cloud's fitted road leaned with it, and the map's road voxels, laid down level by earlier clouds, stood more than 0.3 m above it far out (1 degree is 0.3 m at 18 m) |
+| Why they stayed | the planner's costmap keeps a mark until a ray crosses it; the road's rays cleared only to 21 m, the far cubes mark to 30 m |
+
+**The fix** (two small steps):
+
+1. `voxel-map-core` `feed.rs`: each cloud's points go into the map as heights above that
+   cloud's own fitted road, so a lean is no obstacle. Test:
+   `cargo test -p voxel-map-core a_pitched_body` (2 degrees put 14,667 cubes on the road before).
+2. `vehicle.py`: with the far cubes, the planner's road clears out to 33 m too.
+
+**Before** (this evening, the far cubes, `05b1d86e1`): 10 s-course runs (MPC), **3 passed**,
+**all 10 with 208s** (4 to 11 a run); the 3 league runs above passed with 208s too.
+
+**After**, one after another at load under 6:
+
+| Run | Gates | Closest cone | Time | Distance | 208s |
+|---|---|---|---|---|---|
+| voxel map 1 | 5 of 5 | 3.53 m | 115 s | 143 m | 0 |
+| voxel map 2 | 5 of 5 | 3.41 m | 113 s | 143 m | 0 |
+| voxel map 3 | 5 of 5 | 3.35 m | 113 s | 143 m | 0 |
+| scan 1 | 5 of 5 | 3.17 m | 113 s | 144 m | 0 |
+
+Two more voxel runs with a recorder beside them also passed with no 208; one of them had
+a single `207` (the costmap 2.0 s old, at the 2.0 s limit) at the same goal, retried at once.
+
+* **Verdict: the voxel map now drives the s-course as the scan does** (the same time,
+  slightly further from the cones). The 30 s and the 1 m it lost in the table above were
+  this ring: the planner went round old marks.
+
 ## The room baked in voxels (15 Dec)
 
 The Lab's BAKE and a hall's BAKE also write the voxel map's `voxels/` layer beside

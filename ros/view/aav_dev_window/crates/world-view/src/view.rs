@@ -1910,6 +1910,7 @@ mod tests {
             at: [1.0, 2.0, 0.5],
             size: 0.5,
             level: 2,
+            ground: false,
         };
         model.apply(ViewNews::Frame(Frame::VoxelMap(vec![cube])), 0.0);
         assert_eq!(model.voxel_map, vec![cube]);

@@ -15,7 +15,7 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
 use voxel_map_core::{
-    screen_rings, Far, Feed, Grid, Level, LiveRules, LodRing, Still, Times, Vec3, COSTMAP_LEVEL,
+    screen_rings, Far, Feed, Grid, LiveRules, LodRing, LodVoxel, Still, Times, Vec3, COSTMAP_LEVEL,
 };
 use voxels::{
     cloud::{self, CloudView, Field},
@@ -275,7 +275,7 @@ impl VoxelMapNode {
         self.publish(&self.ground, xyz32(&header, self.feed.ground()), "ground");
         self.clouds += 1;
         if self.clouds.is_multiple_of(self.lod_every) {
-            let shown: Vec<(Vec3, Level)> = self.feed.lod(pose, &self.rings).collect();
+            let shown: Vec<LodVoxel> = self.feed.lod(pose, &self.rings).collect();
             self.publish(&self.lod, lod_cloud(&header, &shown), "lod");
         }
         let ms = start.elapsed().as_secs_f64() * 1e3;
@@ -399,11 +399,11 @@ fn xyz32(header: &Header, points: &[Point]) -> PointCloud2 {
     }
 }
 
-/// The map to look at as a cloud: x y z (each voxel's centre), size (its edge, m) and
-/// level (0 to 6), float32 each.
-fn lod_cloud(header: &Header, shown: &[(Vec3, Level)]) -> PointCloud2 {
-    const FIELDS: [&str; 5] = ["x", "y", "z", "size", "level"];
-    const STEP: u32 = 20;
+/// The map to look at as a cloud: x y z (each voxel's centre, z above the road), size (its
+/// edge, m), level (0 to 6) and ground (1 the road, 0 a thing), float32 each.
+fn lod_cloud(header: &Header, shown: &[LodVoxel]) -> PointCloud2 {
+    const FIELDS: [&str; 6] = ["x", "y", "z", "size", "level", "ground"];
+    const STEP: u32 = 24;
     let width = u32::try_from(shown.len()).unwrap_or(u32::MAX);
     #[expect(
         clippy::cast_possible_truncation,
@@ -411,8 +411,17 @@ fn lod_cloud(header: &Header, shown: &[(Vec3, Level)]) -> PointCloud2 {
     )]
     let data = shown
         .iter()
-        .flat_map(|(c, level)| {
-            [c[0], c[1], c[2], level.voxel(), f64::from(level.number())].map(|v| v as f32)
+        .flat_map(|v| {
+            let c = v.centre;
+            [
+                c[0],
+                c[1],
+                c[2],
+                v.level.voxel(),
+                f64::from(v.level.number()),
+                f64::from(u8::from(v.ground)),
+            ]
+            .map(|x| x as f32)
         })
         .flat_map(f32::to_le_bytes)
         .collect();

@@ -11,7 +11,7 @@
 //! | [`faces`] | one chunk's cubes as triangles: only the faces no neighbour hides, each coloured by its height (dark blue low, light high) and its side |
 //! | [`dynamic`] | the lidar's cubes the map doesn't explain: the orange ones |
 //! | [`wire_cubes`] | cubes as line pieces (a wireframe) |
-//! | [`lod_faces`] | the voxel map's cubes (`/perception/voxel_map/lod`), each its own size, coloured by its level |
+//! | [`lod_shell`] | the voxel map's cubes (`/perception/voxel_map/lod`), each its own size, see-through with an outline, coloured by its height above the road ([`voxel_colour`]); the road's own fainter, or left out |
 //!
 //! A lidar cube is the map's when a static cell is within one cell of it, any way: the
 //! guessed map is a third of a metre coarse and the lidar's cubes are a quarter of one.
@@ -233,24 +233,59 @@ pub fn faces(cells: &StaticCells, chunk: &CellChunk) -> Faces {
     (p, n, c)
 }
 
-/// The voxel map's level colours (linear RGB), as the web page's Monitor: 1 (0.25 m) blue,
-/// 2 (0.5 m) green, 3 (1 m) orange, 4 (2 m) purple; any other level grey.
+/// The voxel map's heights above the road its colours span, m: the darkest at the road,
+/// the palest from here up.
+pub const VOXEL_HIGH: f32 = 4.0;
+/// A voxel-map cube's look: its fill's and its edges' opacity. The fill is faint so the
+/// cubes behind show through; the edges make a wall of same-coloured cubes read as cubes.
+pub const VOXEL_FILL: f32 = 0.15;
+pub const VOXEL_EDGE: f32 = 0.9;
+/// The road's own cubes (the node's `ground` field): the same look, fainter.
+pub const GROUND_FILL: f32 = 0.05;
+pub const GROUND_EDGE: f32 = 0.3;
+
+/// A voxel-map cube's colour (linear RGB) by its height above the road: the map's cells'
+/// blues (Ben, 5 Dec: "blue cubes ... with lighter colours being higher"), over 0 to
+/// [`VOXEL_HIGH`] m instead of the map's 14, and from a quarter up that ramp, so a cube on
+/// the road still shows over the view's dark ground.
 #[must_use]
-pub fn level_colour(level: u8) -> [f32; 3] {
-    match level {
-        1 => [0.03, 0.16, 0.67],
-        2 => [0.01, 0.37, 0.19],
-        3 => [0.75, 0.25, 0.01],
-        4 => [0.33, 0.08, 0.58],
-        _ => [0.18, 0.18, 0.18],
-    }
+pub fn voxel_colour(height: f32) -> [f32; 3] {
+    let t = 0.25 + 0.75 * (height / VOXEL_HIGH).clamp(0.0, 1.0);
+    height_colour(LOW + t * (HIGH - LOW))
 }
 
-/// The voxel map's cubes as triangles: each `(centre, size, level)` a whole cube of its own
-/// size (a little smaller, [`FILL`], so neighbours show apart), coloured by its level and
-/// shaded by its side. Positions in the cubes' frame (map), normals, colours (linear RGBA).
+/// One cube of the voxel map to draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LodCube {
+    /// Its centre (m, map frame; z its height above the road).
+    pub at: [f32; 3],
+    /// Its edge, m.
+    pub size: f32,
+    /// The road itself, not a thing on it.
+    pub ground: bool,
+}
+
+/// The voxel map as two meshes: see-through faces and their outlines.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shell {
+    /// The faces (triangles): positions, normals, colours (linear RGBA, [`VOXEL_FILL`]).
+    pub fill: Faces,
+    /// The edges (line pieces, two corners each) and each corner's colour.
+    pub edges: Vec<[f32; 3]>,
+    pub edge_colours: Vec<[f32; 4]>,
+    /// Cubes drawn: things on the road, and the road's own.
+    pub things: usize,
+    pub ground: usize,
+    /// The road's cubes left out (SHOW GROUND off).
+    pub ground_hidden: usize,
+}
+
+/// The voxel map's cubes (`/perception/voxel_map/lod`) as a [`Shell`]: each cube its own
+/// size (a little smaller, [`FILL`], so neighbours show apart), coloured by its height
+/// above the road ([`voxel_colour`]); a faint fill shaded by its side and a firmer
+/// outline, the road's cubes fainter still, or left out with `show_ground` off.
 #[must_use]
-pub fn lod_faces(cubes: impl IntoIterator<Item = ([f32; 3], f32, u8)>) -> Faces {
+pub fn lod_shell(cubes: impl IntoIterator<Item = LodCube>, show_ground: bool) -> Shell {
     const SIDES: [([f32; 3], f32); 6] = [
         ([0.0, 0.0, 1.0], 1.0),
         ([0.0, 0.0, -1.0], 0.45),
@@ -259,19 +294,44 @@ pub fn lod_faces(cubes: impl IntoIterator<Item = ([f32; 3], f32, u8)>) -> Faces 
         ([0.0, 1.0, 0.0], 0.75),
         ([0.0, -1.0, 0.0], 0.65),
     ];
-    let (mut p, mut n, mut c) = (Vec::new(), Vec::new(), Vec::new());
-    for (at, size, level) in cubes {
-        let half = size * FILL / 2.0;
-        let colour = level_colour(level);
+    let mut shell = Shell::default();
+    for cube in cubes {
+        if cube.ground && !show_ground {
+            shell.ground_hidden += 1;
+            continue;
+        }
+        let (fill, edge) = if cube.ground {
+            shell.ground += 1;
+            (GROUND_FILL, GROUND_EDGE)
+        } else {
+            shell.things += 1;
+            (VOXEL_FILL, VOXEL_EDGE)
+        };
+        let colour = voxel_colour(cube.at[2]);
+        let half = cube.size * FILL / 2.0;
+        let (p, n, c) = &mut shell.fill;
         for (normal, shade) in SIDES {
             for corner in face_corners(normal) {
-                p.push([0, 1, 2].map(|k| at[k] + corner[k] * half));
+                p.push([0, 1, 2].map(|k| cube.at[k] + corner[k] * half));
                 n.push(normal);
-                c.push([colour[0] * shade, colour[1] * shade, colour[2] * shade, 1.0]);
+                c.push([
+                    colour[0] * shade,
+                    colour[1] * shade,
+                    colour[2] * shade,
+                    fill,
+                ]);
             }
         }
+        // The outline a little paler than the fill, so it reads over its own faces.
+        let line = colour.map(|v| v + (1.0 - v) * 0.3);
+        let edges = wire_cubes([cube.at], cube.size * FILL);
+        shell.edge_colours.extend(std::iter::repeat_n(
+            [line[0], line[1], line[2], edge],
+            edges.len(),
+        ));
+        shell.edges.extend(edges);
     }
-    (p, n, c)
+    shell
 }
 
 /// A unit cube's face facing `normal`: two triangles, counter-clockwise seen from outside.
@@ -483,28 +543,90 @@ mod tests {
     }
 
     #[test]
-    fn the_voxel_maps_cubes_are_whole_their_own_size_and_coloured_by_level() {
-        let (p, n, c) = lod_faces([([0.0, 0.0, 1.0], 2.0, 4), ([5.0, 0.0, 0.0], 0.25, 1)]);
-        assert_eq!(
-            p.len(),
-            2 * 36,
-            "six faces of two triangles each, nothing hidden"
-        );
+    fn the_voxel_maps_cubes_are_whole_their_own_size_outlined_and_see_through() {
+        let big = LodCube {
+            at: [0.0, 0.0, 1.0],
+            size: 2.0,
+            ground: false,
+        };
+        let small = LodCube {
+            at: [5.0, 0.0, 0.0],
+            size: 0.25,
+            ground: false,
+        };
+        let shell = lod_shell([big, small], true);
+        let (p, n, c) = &shell.fill;
+        assert_eq!(p.len(), 2 * 36, "six faces of two triangles each");
         assert_eq!(n.len(), p.len());
-        let big = &p[..36];
-        let reach = big.iter().map(|q| q[0].abs()).fold(0.0f32, f32::max);
+        let reach = p[..36].iter().map(|q| q[0].abs()).fold(0.0f32, f32::max);
         assert!((reach - 0.9).abs() < 1e-6, "2 m with FILL: {reach}");
-        let top = big.iter().map(|q| q[2]).fold(f32::MIN, f32::max);
+        let top = p[..36].iter().map(|q| q[2]).fold(f32::MIN, f32::max);
         assert!((top - 1.9).abs() < 1e-6);
-        // The top face is unshaded: its colour is the level's.
-        let [r, g, b] = level_colour(4);
-        assert_eq!(c[0], [r, g, b, 1.0]);
-        let small = p[36..]
+        let small_reach = p[36..]
             .iter()
             .map(|q| (q[0] - 5.0).abs())
             .fold(0.0f32, f32::max);
-        assert!((small - 0.1125).abs() < 1e-6);
-        assert_ne!(level_colour(1), level_colour(2));
-        assert_eq!(level_colour(0), level_colour(9), "an unknown level is grey");
+        assert!((small_reach - 0.1125).abs() < 1e-6);
+        // The top face unshaded: the height's colour, see-through.
+        let [r, g, b] = voxel_colour(1.0);
+        assert_eq!(c[0], [r, g, b, VOXEL_FILL]);
+        // Twelve edges a cube, two corners each, firm.
+        assert_eq!(shell.edges.len(), 2 * 24);
+        assert_eq!(shell.edge_colours.len(), shell.edges.len());
+        assert!(shell.edge_colours.iter().all(|c| c[3] == VOXEL_EDGE));
+        assert_eq!((shell.things, shell.ground, shell.ground_hidden), (2, 0, 0));
+    }
+
+    #[test]
+    fn the_voxel_maps_colour_is_blue_and_lighter_the_higher() {
+        let ramp: Vec<[f32; 3]> = [0.0, 0.5, 1.0, 2.0, 4.0]
+            .into_iter()
+            .map(voxel_colour)
+            .collect();
+        for pair in ramp.windows(2) {
+            assert!(
+                pair[1].iter().sum::<f32>() > pair[0].iter().sum::<f32>(),
+                "lighter higher: {pair:?}"
+            );
+        }
+        assert!(
+            ramp.iter().all(|[r, g, b]| b >= g && g >= r),
+            "blue: {ramp:?}"
+        );
+        assert_eq!(
+            voxel_colour(-1.0),
+            voxel_colour(0.0),
+            "under the road: the road's"
+        );
+        assert_eq!(voxel_colour(9.0), voxel_colour(VOXEL_HIGH));
+        // The road's colour still shows over the dark ground, the high end is the map's.
+        assert!(voxel_colour(0.0)[2] > height_colour(0.0)[2]);
+        assert_eq!(voxel_colour(VOXEL_HIGH), height_colour(HIGH));
+    }
+
+    #[test]
+    fn the_road_is_fainter_and_show_ground_leaves_it_out() {
+        let road = LodCube {
+            at: [1.0, 0.0, 0.125],
+            size: 0.25,
+            ground: true,
+        };
+        let post = LodCube {
+            at: [2.0, 0.0, 0.625],
+            size: 0.25,
+            ground: false,
+        };
+        let shown = lod_shell([road, post], true);
+        assert_eq!((shown.things, shown.ground, shown.ground_hidden), (1, 1, 0));
+        assert_eq!(shown.fill.2[0][3], GROUND_FILL);
+        assert_eq!(shown.edge_colours[0][3], GROUND_EDGE);
+        const { assert!(GROUND_FILL < VOXEL_FILL && GROUND_EDGE < VOXEL_EDGE) };
+        let hidden = lod_shell([road, post], false);
+        assert_eq!(
+            (hidden.things, hidden.ground, hidden.ground_hidden),
+            (1, 0, 1)
+        );
+        assert_eq!(hidden.fill.0.len(), 36, "the post only");
+        assert!(hidden.edge_colours.iter().all(|c| c[3] == VOXEL_EDGE));
     }
 }

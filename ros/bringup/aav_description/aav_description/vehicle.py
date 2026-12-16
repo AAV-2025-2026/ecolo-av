@@ -2071,6 +2071,9 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                    obstacle_max_range=VOXEL_FAR_TO, raytrace_max_range=VOXEL_FAR_TO + 3.0)
         layer['voxel_far'] = far
         layer['observation_sources'] += ' voxel_far'
+        # The road seen clears as far as the far cubes mark: past it a far cube's mark
+        # stayed until a ray to another far cube crossed it (15 Dec, the s-course's 208).
+        layer['voxels_ground']['raytrace_max_range'] = VOXEL_FAR_TO + 3.0
     if seen:
         at = planner['plugins'].index('inflation_layer')
         planner['plugins'] = planner['plugins'][:at] + seen + planner['plugins'][at:]

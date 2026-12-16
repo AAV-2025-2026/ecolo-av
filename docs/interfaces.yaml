@@ -653,7 +653,7 @@ topics:
     type: sensor_msgs/msg/PointCloud2
     pub: [voxel_map]
     sub: [web_lab, web_views]
-    note: The voxel map to look at (15 Dec), base_link, reliable, depth 1, every lod_every clouds (5 - 2 Hz) - fine near the car, coarse far - each occupied voxel's centre with fields x y z size level (float32 each - size its edge in m, level 0 to 6) - 0.25 m to 8 m, 0.5 m to 16 m, 1 m to 32 m, 2 m to 64 m. For the screens only; nothing drives from it. The web page draws it - web_lab on the Places tab's Monitors (squares from above), web_views in the Views' CUBES while a browser is attached.
+    note: The voxel map to look at (15 Dec), base_link, reliable, depth 1, every lod_every clouds (5 - 2 Hz) - fine near the car, coarse far - each occupied voxel's centre with fields x y z size level ground (float32 each - z its height above the fitted road, size its edge in m, level 0 to 6, ground 1 where the voxel's points lie flat on the road (their mean plus one spread under 0.15 m), else 0) - 0.25 m to 8 m, 0.5 m to 16 m, 1 m to 32 m, 2 m to 64 m. For the screens only; nothing drives from it. The web page draws it - web_lab on the Places tab's Monitors (squares from above), web_views in the Views' CUBES while a browser is attached (outlined, see-through cubes, lighter higher; the ground fainter, SHOW GROUND turns it off).
   /perception/voxel_map/far:
     type: sensor_msgs/msg/PointCloud2
     pub: [voxel_map]
