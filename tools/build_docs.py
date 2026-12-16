@@ -36,13 +36,15 @@ STYLE = DOCS / 'style.css'
 # The published site's links to code go to the file on GitHub, on main (--site).
 GITHUB_REPO = 'https://github.com/AAV-2025-2026/ecolo-av'
 WPM = 150          # an unhurried reading speed, so the times are a promise
-READ_FIRST = 23    # PAGES[:23] are the reading list: the core pages
-LEARN_END = 39    # PAGES[23:39] are the learn pages; the rest are reference
+READ_FIRST = 24    # PAGES[:24] are the reading list: the core pages
+LEARN_END = 40    # PAGES[24:40] are the learn pages; the rest are reference
 
 # (file in docs/, menu title, what it's for). A name in ROOT_PAGES is a page kept at the
 # repository's root instead, built the same way (none since 25 Oct: every page is in docs/).
 PAGES = [
     ('index.md', 'Start here', 'The picture, and where to go next'),
+    ('team-tasks.md', 'Team tasks',
+     'Tracks to own and task cards: how to test, what is untested, the steps'),
     ('how-it-fits.md', 'How it fits', 'What each box does, and the safety layers'),
     ('arch-perception.md', 'RavenPerception',
      'What is around the car: the lidar group, cameras, radar, things'),

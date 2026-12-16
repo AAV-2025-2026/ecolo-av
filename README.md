@@ -69,6 +69,7 @@ Every page is in [`docs/`](docs/). The ones people ask for most:
 
 | Page | What it's for |
 |---|---|
+| [Team tasks](docs/team-tasks.md) | tracks to own and task cards for everyone: what hasn't been tested yet, how to test it, the exact steps |
 | [Release 0.5](docs/release-0.5.md) | the current release: what's new since 0.4-rc1, how to run it, what has run on the car, what's left ([0.4-rc1](docs/history/release-0.4-rc1.md), the last one) |
 | [Status](docs/status.md) | what works, where and when it last ran, and what's next |
 | [The plan](docs/plan.md) | what's left to build, in order, by the gates |
@@ -126,6 +127,8 @@ pixi run keyboard --local                     #    terminal 2: hold i to drive, 
 
 When something fails: [Your first day](docs/first-day.md#when-something-doesnt-work).
 
+Then pick a track and a card: [Team tasks](docs/team-tasks.md).
+
 ## Set things up (once)
 
 After [Your first day](#your-first-day), add only the parts you need:
@@ -150,6 +153,7 @@ After [Your first day](#your-first-day), add only the parts you need:
 
 ## Every command
 
+New here? [Team tasks](docs/team-tasks.md) walks you through the commands a job needs.
 Each one is `pixi run <command>`, from this folder. "This computer only" means it never
 reaches a real car on the same network. A family is one command and a word after it
 (`pixi run get models`): run it with no word and it lists its choices. The full list:
