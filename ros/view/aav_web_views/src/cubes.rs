@@ -6,7 +6,7 @@
 //! |---|---|---|
 //! | the map's static cells near where the views look | the map's `cells/` layer (`world_view::cells`), streamed with the chunks | blue cubes, lighter the higher; one mesh a chunk, the faces no neighbour hides |
 //! | the lidar's cubes the map doesn't explain | the `voxels` frame (attached), each checked against the cells (`cells::dynamic`) | orange wireframes, one mesh |
-//! | the voxel map: fine near the car, coarse far | the `voxel_map` frame (attached; `/perception/voxel_map/lod`), placed with the global pose | solid cubes, each its own size (0.25, 0.5, 1, 2 m), coloured by level: blue, green, orange, purple; one mesh; the ATTACH panel's SHOW VOXEL MAP hides it |
+//! | the voxel map: fine near the car, coarse far | the `voxel_map` frame (attached; `/perception/voxel_map/lod`), placed with the global pose | see-through cubes with outlines (`cells::lod_shell`; two meshes: the faces and the edges), each its own size (0.25, 0.5, 1, 2 m), blue, lighter the higher above the road; the road's own cubes fainter (SHOW GROUND hides them); SHOW VOXEL MAP hides it all |
 //! | the things whose middle the map doesn't explain | the `things` frame | a box in its kind's colour (people yellow) |
 //! | the road: its paint, every lane's centre and its way | `lanes.yaml` (`camera_core::paint`), as the world view's paint | light lines and paint over the dark ground; a chevron every 25 m along each lane |
 //! | the lanes, the plan, the cars | shared with the world and the map | |
@@ -37,12 +37,23 @@ impl Default for ShowVoxelMap {
     }
 }
 
-/// What the cubes view has drawn of the voxel map: its entity, and the changes and switch
-/// it was built for.
+/// The ATTACH panel's SHOW GROUND: the voxel map's cubes on the road itself, faint; on by
+/// default (Ben, 15 Dec: the ground is part of the mapping).
+#[derive(Resource)]
+pub struct ShowGround(pub bool);
+
+impl Default for ShowGround {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+/// What the cubes view has drawn of the voxel map: its entities (the faces, the edges),
+/// the changes and switches they were built for, and their see-through material.
 #[derive(Resource, Default)]
 struct DrawnVoxelMap {
-    entity: Option<Entity>,
-    built: Option<(u64, bool)>,
+    entities: Vec<Entity>,
+    built: Option<(u64, bool, bool)>,
     look: Option<Handle<StandardMaterial>>,
 }
 
@@ -79,6 +90,7 @@ impl Plugin for CubesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Drawn>()
             .init_resource::<ShowVoxelMap>()
+            .init_resource::<ShowGround>()
             .init_resource::<DrawnVoxelMap>()
             .init_gizmo_group::<CubesGizmos>()
             .add_systems(Startup, setup)
@@ -222,57 +234,83 @@ fn sync_wires(
     );
 }
 
-/// The voxel map's cubes, each its own size and its level's colour: rebuilt when a new
-/// `voxel_map` frame comes or the switch turns; none while SHOW VOXEL MAP is off.
+/// The voxel map's cubes, each its own size, see-through and outlined, blue by its height
+/// above the road (`cells::lod_shell`): rebuilt when a new `voxel_map` frame comes or a
+/// switch turns; none while SHOW VOXEL MAP is off, the road's own none while SHOW GROUND is.
+///
+/// TODO: what the baked map doesn't explain (`/perception/voxel_map/new`, with a baked
+/// background) orange, as the lidar's cubes: the `voxel_map` frame doesn't carry it yet.
 fn sync_voxel_map(
     mut commands: Commands,
     model: Res<Model>,
     show: Res<ShowVoxelMap>,
+    ground: Res<ShowGround>,
     mut drawn: ResMut<DrawnVoxelMap>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let now = (model.0.changes.voxel_map, show.0);
+    let now = (model.0.changes.voxel_map, show.0, ground.0);
     if drawn.built == Some(now) {
         return;
     }
     drawn.built = Some(now);
-    if let Some(old) = drawn.entity.take() {
+    for old in std::mem::take(&mut drawn.entities) {
         commands.entity(old).despawn();
     }
     let cubes = &model.0.voxel_map;
     if !show.0 || cubes.is_empty() {
         return;
     }
-    let (positions, normals, colours) =
-        cells::lod_faces(cubes.iter().map(|v| (v.at, v.size, v.level)));
-    let mesh = Mesh::new(
+    let shell = cells::lod_shell(
+        cubes.iter().map(|v| cells::LodCube {
+            at: v.at,
+            size: v.size,
+            ground: v.ground,
+        }),
+        ground.0,
+    );
+    crate::set_page(
+        "aavVoxelMap",
+        &format!(
+            "{{\"things\":{},\"ground\":{},\"ground_hidden\":{}}}",
+            shell.things, shell.ground, shell.ground_hidden
+        ),
+    );
+    let (positions, normals, colours) = shell.fill;
+    let faces = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours);
+    let edges = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, shell.edges)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, shell.edge_colours);
+    // See-through: the vertex colours' alpha, blended; no depth written, so the cubes
+    // behind show through the ones in front.
     let look = drawn
         .look
         .get_or_insert_with(|| {
             materials.add(StandardMaterial {
                 base_color: Color::WHITE,
                 unlit: true,
+                alpha_mode: AlphaMode::Blend,
                 ..default()
             })
         })
         .clone();
-    drawn.entity = Some(
-        commands
+    for mesh in [faces, edges] {
+        let e = commands
             .spawn((
                 Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(look),
+                MeshMaterial3d(look.clone()),
                 Transform::from_rotation(TURN),
                 RenderLayers::layer(CUBES),
             ))
-            .id(),
-    );
+            .id();
+        drawn.entities.push(e);
+    }
 }
 
 /// A thing's colour by its kind, as the HUD's (`hud_core::things`).

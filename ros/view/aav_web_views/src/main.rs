@@ -478,6 +478,7 @@ fn sync_lidar(
 /// The ATTACH panel: attach or detach this car, and which cameras. However it was let go
 /// (the button, or the page's `{"attach": false}`), the lidar and the pictures go with it,
 /// and an unticked camera's picture.
+#[expect(clippy::too_many_arguments, reason = "a Bevy system's resources")]
 fn attach_panel(
     mut contexts: bevy_egui::EguiContexts,
     switch: NonSend<AttachSwitch>,
@@ -485,9 +486,20 @@ fn attach_panel(
     mut was_attached: Local<bool>,
     alone: Res<ThisPanel>,
     mut show_map: ResMut<cubes::ShowVoxelMap>,
+    mut show_ground: ResMut<cubes::ShowGround>,
+    mut attached_for: Local<Option<String>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     let mut wanted = switch.0.borrow_mut();
+    // The debug view attaches by itself, once a car, to a virtual one: DETACH stays.
+    if let Some(car) = &model.0.selected {
+        if attached_for.as_deref() != Some(car.id.as_str()) {
+            *attached_for = Some(car.id.clone());
+            if alone.0.attaches_by_itself(&car.kind) {
+                wanted.attach = true;
+            }
+        }
+    }
     if std::mem::replace(&mut *was_attached, wanted.attach) && !wanted.attach {
         model.0.detached();
     }
@@ -498,9 +510,12 @@ fn attach_panel(
             bevy_egui::egui::Align2::LEFT_BOTTOM,
             [8.0, if alone.0 == Panel::All { -104.0 } else { -32.0 }],
         )
-        .default_open(alone.0 == Panel::All || wanted.attach)
+        .default_open(alone.0.attach_panel_open() || wanted.attach)
         .resizable(false)
         .show(ctx, |ui| {
+            if !wanted.attach && alone.0 == Panel::Debug {
+                ui.label("ATTACH for the lidar and the voxel map (a real car: its WiFi)");
+            }
             let word = if wanted.attach { "DETACH" } else { "ATTACH" };
             if ui
                 .button(word)
@@ -522,14 +537,18 @@ fn attach_panel(
             }
             ui.checkbox(&mut show_map.0, "SHOW VOXEL MAP")
                 .on_hover_text(
-                    "the voxel map's cubes: 0.25 m blue, 0.5 m green, 1 m orange, 2 m purple",
+                    "the voxel map's cubes, each its size (0.25 to 2 m), blue, lighter the higher",
                 );
+            ui.checkbox(&mut show_ground.0, "SHOW GROUND")
+                .on_hover_text("the voxel map's cubes on the road itself, drawn fainter");
             let a = &model.0.attached;
             if wanted.attach {
+                let ground = model.0.voxel_map.iter().filter(|v| v.ground).count();
                 ui.label(format!(
-                    "lidar {} points · voxel map {} cubes · {} pages' rows",
+                    "lidar {} points · voxel map {} cubes ({} road) · {} pages' rows",
                     a.lidar.len(),
                     model.0.voxel_map.len(),
+                    ground,
                     a.update_count()
                 ));
             }
@@ -1313,11 +1332,12 @@ fn status(
     set_page(
         "aavAttach",
         &format!(
-            "{{\"lidar_frames\":{},\"lidar_points\":{},\"voxels\":{},\"voxel_map\":{},\"cameras\":{{{}}},\"updates\":{},\"update_kinds\":{},\"parts\":{}}}",
+            "{{\"lidar_frames\":{},\"lidar_points\":{},\"voxels\":{},\"voxel_map\":{},\"voxel_map_ground\":{},\"cameras\":{{{}}},\"updates\":{},\"update_kinds\":{},\"parts\":{}}}",
             a.lidar_frames,
             a.lidar.len(),
             m.voxels.len(),
             m.voxel_map.len(),
+            m.voxel_map.iter().filter(|v| v.ground).count(),
             cams.join(","),
             a.update_count(),
             a.updates.len(),

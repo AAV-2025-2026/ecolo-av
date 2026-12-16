@@ -72,6 +72,21 @@ impl Panel {
         matches!(self, Self::All | Self::Debug)
     }
 
+    /// Whether this panel, alone, attaches to a car of `kind` (`real` or `virtual`) by
+    /// itself: the debug view to a virtual car (Ben, 15 Dec, couldn't find the folded
+    /// ATTACH panel); a real car's attach costs its WiFi, so a person asks for it.
+    #[must_use]
+    pub fn attaches_by_itself(self, kind: &str) -> bool {
+        self == Self::Debug && kind == "virtual"
+    }
+
+    /// Whether the ATTACH panel opens unfolded: on the three views, and on the debug view
+    /// alone (with a hint when not attached); folded on the world and the map.
+    #[must_use]
+    pub fn attach_panel_open(self) -> bool {
+        matches!(self, Self::All | Self::Debug)
+    }
+
     /// Whether it draws the map.
     #[must_use]
     pub fn draws_map(self) -> bool {
@@ -165,6 +180,21 @@ impl fmt::Display for Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_debug_view_attaches_by_itself_to_a_virtual_car_only() {
+        assert!(Panel::Debug.attaches_by_itself("virtual"));
+        assert!(
+            !Panel::Debug.attaches_by_itself("real"),
+            "a real car's WiFi: asked for"
+        );
+        assert!(!Panel::Debug.attaches_by_itself(""));
+        for p in [Panel::All, Panel::World, Panel::Map] {
+            assert!(!p.attaches_by_itself("virtual"), "{p:?}");
+        }
+        assert!(Panel::Debug.attach_panel_open() && Panel::All.attach_panel_open());
+        assert!(!Panel::World.attach_panel_open() && !Panel::Map.attach_panel_open());
+    }
 
     #[test]
     fn the_address_names_the_panel() {
