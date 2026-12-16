@@ -49,8 +49,8 @@ is in `docs/model-comparison.md`. Its Rust twin, which runs where it is built an
 
 - `launch/detector.launch.py` (`pixi run detect`): the detector as a process; `picture:=<file>`
   adds an `image_publisher` test camera. Arguments: `detector`, `model`, `device`,
-  `confidence`, `labels`, `extra_images`, `compressed`, plus `image`, `picture`,
-  `node_name`, `use_sim_time`. Not `image_size` or `publish_image`: set those as node parameters.
+  `confidence`, `labels`, `extra_images`, `compressed`, `publish_image`, plus `image`, `picture`,
+  `node_name`, `use_sim_time`. Not `image_size`: set it as a node parameter.
 - `config/camera_obstacles.yaml`: camera_obstacles' settings.
 
 | Module | No ROS? | Holds |

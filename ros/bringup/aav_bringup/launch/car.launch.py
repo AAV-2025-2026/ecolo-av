@@ -3,7 +3,7 @@ The real car. One launch file for every machine; a machine file picks the parts.
 
   ros2 launch aav_bringup car.launch.py machine:=orin
       [gps:=true] [gps_driver:=ublox] [map:=<map yaml>] [start_x:=0] [start_y:=0]
-      [start_yaw:=0] [max_speed:=0.3]
+      [start_yaw:=0] [start_yaw_sigma:=] [max_speed:=0.3]
       [reversing:=true]   (on since 1 Nov: the car may back up, at 0.5 m/s at most, where
                            the machine runs something that sees behind: the lidar, or
                            camera_obstacles with a detector on the rear camera that keeps
@@ -1152,6 +1152,7 @@ def launch_setup(context):
                                lane_pose_impl=impls['lane_pose_impl'],
                                start_x=arg('start_x'),
                                start_y=arg('start_y'), start_yaw=arg('start_yaw'),
+                               start_yaw_sigma=arg('start_yaw_sigma'),
                                localization_health_impl=impls['localization_health_impl']))
     if on('navigation'):
         # Always pass a map: an empty `map` here would override navigation's own default,
@@ -1535,6 +1536,10 @@ def generate_launch_description():
         DeclareLaunchArgument('start_y', default_value='0.0'),
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='Heading at start, rad counter-clockwise from east'),
+        DeclareLaunchArgument('start_yaw_sigma', default_value='',
+                              description="the start heading's doubt, rad (1 sigma): empty, "
+                                          "ekf_global.yaml's 0.32; 0.05 when start_yaw was "
+                                          'measured (on stands, in the lab)'),
         # On again since 1 Nov (Ben: "reverse and uturn should be in"; off 26 Oct-1 Nov,
         # design review F2). Until the wheel sensors tell direction (H5), the speed's sign
         # is the last command's: wrong only if the car is pushed or rolls back (tests.md

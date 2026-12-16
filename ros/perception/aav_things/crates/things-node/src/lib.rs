@@ -34,7 +34,7 @@ use things_core::{
     naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing, STILL},
     radar::{clusters, RadarPoint},
     tf_wait::{Look, Step, Waiting},
-    to_frame, yaw_of, GroupShape, Pose2, Track, Tracker, TrackerShape,
+    to_frame, whole, yaw_of, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
 };
 use voxel_map_core::{Grid, Level, Still};
 
@@ -765,15 +765,16 @@ impl ThingsNode {
                 .tracker
                 .at(t)
                 .iter()
-                .map(|track| Thing {
+                .map(|track| (track, published_box(track, self.car)))
+                .map(|(track, out)| Thing {
                     id: track.id,
                     kind: track.kind.clone(),
-                    x: track.x[0] as f32,
-                    y: track.x[1] as f32,
+                    x: out.x as f32,
+                    y: out.y as f32,
                     vx: track.x[2] as f32,
                     vy: track.x[3] as f32,
-                    length: track.length as f32,
-                    width: track.width as f32,
+                    length: out.length as f32,
+                    width: out.width as f32,
                     height: track.height as f32,
                     position_sigma: track.position_sigma() as f32,
                     confidence: track.confidence(t, &shape) as f32,
@@ -807,6 +808,23 @@ impl ThingsNode {
             );
         }
     }
+}
+
+/// The box a thing goes out with: a named vehicle's grown to a car's length on the side
+/// the lidar can't see (`things_core::whole`); the tracker keeps what it saw.
+fn published_box(track: &Track, car: [f64; 2]) -> Outline {
+    whole(
+        &track.kind,
+        Outline {
+            x: track.x[0],
+            y: track.x[1],
+            length: track.length,
+            width: track.width,
+            vx: track.x[2],
+            vy: track.x[3],
+        },
+        car,
+    )
 }
 
 /// A cloud's layout and bytes, for things_core::cloud.

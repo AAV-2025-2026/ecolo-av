@@ -1428,13 +1428,11 @@ const markHtml = ([word, kind]) => `<span class="mark ${kind}">${esc(word)}</spa
 async function ladderNow() {
   clearTimeout(ladderTimer);
   if (tab !== "tests") return;
-  if (!document.hidden) {
-    try {
-      const r = await fetch("/api/ladder", {cache: "no-store"});
-      if (r.status === 404) $("t-problem").textContent = "Not on here: start aav_web with --ladder and the repository's folder (pixi run twin-demo does).";
-      else ladderDraw(await r.json());
-    } catch (e) { $("t-problem").textContent = "No news from aav_web: these are the last results it gave."; }
-  }
+  try {
+    const r = await fetch("/api/ladder", {cache: "no-store"});
+    if (r.status === 404) $("t-problem").textContent = "Not on here: start aav_web with --ladder and the repository's folder (pixi run twin-demo does).";
+    else ladderDraw(await r.json());
+  } catch (e) { $("t-problem").textContent = "No news from aav_web: these are the last results it gave."; }
   ladderTimer = setTimeout(ladderNow, ladder && ladder.running ? 1000 : 4000);
 }
 function ladderDraw(s) {
@@ -1542,8 +1540,11 @@ async function ladderPost(what) {
 $("t-stop").onclick = () => ladderPost("stop");
 
 // The picked car's tabs, 4 a second; none while the browser's tab is hidden (it costs nothing).
+// Hidden (another tab, or a window Safari or WebKit counts as hidden: covered, or drawn
+// off screen), it still polls and draws, once a second: a page that stopped reading looked
+// dead in Safari (15 Dec). Held buttons let go on hidden all the same (visibilitychange).
 async function poll() {
-  if (document.hidden) { lastOk = Date.now(); setTimeout(poll, 1000); return; }
+  const hidden = document.hidden;
   try {
     const asked = carId;
     const r = await fetch("/api/snapshot" + (asked ? "?car=" + encodeURIComponent(asked) : ""), {cache: "no-store"});
@@ -1552,10 +1553,10 @@ async function poll() {
     else if (s.rows && (!s.car || !asked || s.car.id === asked)) { last = s; lastOk = Date.now(); draw(s); }
     else if (s.waiting || s.error) { lastOk = Date.now(); aav.st("h-ros", s.waiting ? "STARTING" : "NO SUCH CAR", "wait"); }
   } catch (e) { /* shown by the banner below */ }
-  const gone = Date.now() - lastOk > 2000;
+  const gone = Date.now() - lastOk > (hidden ? 4000 : 2000);
   $("gone").style.display = gone ? "block" : "none";
   if (gone) { stopGo(); pedalUp(); }
-  setTimeout(poll, 250);
+  setTimeout(poll, hidden ? 1000 : 250);
 }
 poll();
 </script>

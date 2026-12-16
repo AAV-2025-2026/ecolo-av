@@ -45,6 +45,7 @@ reader, `behaviour-core`'s TF buffer, `voxels`' point type.
 | `background` | `Background`, `new_only`, `ChunkBackground` | `background.py` |
 | `tf_wait` | `Waiting`, `Step` (an enum), `decide` | `tf_wait.py` |
 | `naming` | `Namer`, `Lens`, `CameraMount`, `Axes` (an enum), `Standing`, `thing_box`, `iou` | `naming.py`, `aav_detector_py`'s `ground.py` |
+| `whole` | `whole`, `Outline`, `is_vehicle`: a thing the camera named a vehicle goes out with a car's length (4.5 m), grown on the side the lidar can't see; the tracker keeps the face it saw (15 Dec, the parked-car runs: the box was only the near face) | new |
 | `looks` | `colour`, `caption` | `looks.py` |
 | `cloud` | named columns of a `PointCloud2`, any number type | new |
 
@@ -155,7 +156,7 @@ So ours: about 300 lines of numpy, with tests.
 | in | `/perception/radar/clusters` | `PointCloud2`, the radar's frame (with `radar:=true`) |
 | in | `/localization/odom/local` | `Odometry`: the car's speed, for the radar |
 | in | TF | `odom ← base_link` at each cloud's stamp; `odom ← radar_link`. A cloud newer than /tf waits for it (below) |
-| out | `/world/things` | `aav_interfaces/Things`, odom, 10 Hz; each thing's `ahead` (`ThingAhead[]`) since 29 Nov: its place 0.5, 1, 2, 3 s on and the growing doubt (`sigma`) |
+| out | `/world/things` | `aav_interfaces/Things`, odom, 10 Hz; a named vehicle's box at least a car long (`whole`); each thing's `ahead` (`ThingAhead[]`) since 29 Nov: its place 0.5, 1, 2, 3 s on and the growing doubt (`sigma`) |
 | out | `/world/things/markers` | `MarkerArray`, odom: a box coloured by kind, a speed arrow, the name and id ("person 3 1.2 m/s") |
 
 #### Parameters (`config/things.yaml`)

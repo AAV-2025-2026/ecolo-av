@@ -201,6 +201,8 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `sim-cameras` | Ravensim's cameras (Bevy, offscreen) on their own: the timing check; `--ros` publishes the car's camera topics. `sim` starts them itself |
 | `turtle` | turtlesim plays the car |
 | `bench` | the real car's software, with stand-ins for the hardware |
+| `cam-check` | the camera and the detector live: boxes, names, pictures a second and ms on <http://localhost:8791>; `--camera 1` a USB camera; the camera closes when it stops ([The Lab on the Mac](docs/lab-on-the-mac.md#the-camera-alone-pixi-run-cam-check)) |
+| `lab-mac` | the Lab on a Mac, no Orin: the real lidar on the Ethernet, a USB camera (`camera:=1`), the Lab page (record, bake, Monitor) and the Bench on <http://localhost:8780>; nothing drives ([The Lab on the Mac](docs/lab-on-the-mac.md)) |
 | `carla-car` | CARLA plays the car: `carla-car host:=<the CARLA computer>` |
 | `rc-pad` | the RC's rules without the car: a PS4 gamepad as the FS-i6X (left stick the pedal, right stick stop, give and steering, R1 the mode switch, L1 held the radio lost), through the firmware's own RC logic, driving `spine_sim`'s model car. `mode_start:=low` starts in normal |
 | `pick` | a menu of the sim's switches (who steers, where-am-I, speed loop): prints the command, saves it, runs it; `pick last` runs it again ([Switches](docs/switches.md)) |

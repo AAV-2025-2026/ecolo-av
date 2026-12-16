@@ -15,6 +15,7 @@
 //! |---|---|---|
 //! | [`ahead`] | [`ahead()`], [`Ahead`], [`Seconds`], [`HORIZONS`]: where each thing will be, its doubt growing (rung 7) | new |
 //! | [`groups`] | [`Group`], [`GroupShape`], [`group`], [`to_frame`] | `groups.py` |
+//! | [`whole`] | [`whole()`], [`Outline`]: a named vehicle's box grown from the face the lidar sees to a car's length, on the far side | new (15 Dec) |
 //! | [`tracker`] | [`Tracker`], [`Track`], [`TrackerShape`], [`RadarCluster`], [`predict`], [`ground_radial_speed`] | `tracker.py` |
 //! | [`radar`] | [`radar::clusters`]: a cluster cloud's rows to [`RadarCluster`]s | `things_node.py` `use_clusters` |
 //! | [`background`] | [`Background`], [`ChunkBackground`], [`new_only`] | `background.py` |
@@ -37,6 +38,7 @@ pub mod naming;
 pub mod radar;
 pub mod tf_wait;
 pub mod tracker;
+pub mod whole;
 
 pub use ahead::{ahead, Ahead, Seconds, HORIZONS};
 pub use background::{new_only, Background, ChunkBackground};
@@ -44,6 +46,7 @@ pub use groups::{group, to_frame, Group, GroupShape};
 pub use naming::{iou, thing_box, CameraMount, Lens, Namer, Standing};
 pub use tf_wait::{decide, Step, WaitShape, Waiting};
 pub use tracker::{ground_radial_speed, predict, RadarCluster, Track, Tracker, TrackerShape};
+pub use whole::{whole, Outline};
 
 /// A thing no camera has named.
 pub const UNKNOWN: &str = "unknown";

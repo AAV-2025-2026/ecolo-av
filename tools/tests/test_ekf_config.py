@@ -25,11 +25,13 @@ def sigmas(distance, filter_variance, fix_variance=GPS_NOISE ** 2):
     return distance / math.sqrt(filter_variance + fix_variance)
 
 
-def test_only_the_gps_input_is_gated():
+def test_only_the_gps_inputs_are_gated():
     p = params('ekf_global')
     assert p['odom1'] == '/localization/gps/odom'
-    gated = [k for k in p if k.endswith('rejection_threshold')]
-    assert gated == ['odom1_pose_rejection_threshold']
+    assert p['imu1'] == '/localization/gps/heading'
+    gated = sorted(k for k in p if k.endswith('rejection_threshold'))
+    # The GPS's position, and its heading since 15 Dec (5 sigma, as NDT's poses).
+    assert gated == ['imu1_pose_rejection_threshold', 'odom1_pose_rejection_threshold']
     # ekf_local has no GPS, and gates nothing.
     assert not [k for k in params('ekf_local') if k.endswith('rejection_threshold')]
 

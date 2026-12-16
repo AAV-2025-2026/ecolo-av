@@ -42,6 +42,7 @@ start pose).
 | `health` | true | false leaves out `localization_health` |
 | `localization_health_impl` | rust | [aav_localization_health](../aav_localization_health/README.md) (Ben, 16 Nov); the only one since the Python went on 20 Nov |
 | `start_x`, `start_y`, `start_yaw` | 0, 0, 0 | where the car starts: m east and north of the datum, rad counter-clockwise from east |
+| `start_yaw_sigma` | empty | the start heading's doubt, rad: empty, `ekf_global.yaml`'s 0.32 (18°); 0.05 when `start_yaw` was measured (`car.launch.py` passes it on) |
 | `use_sim_time` | false | |
 
 ### Topics
@@ -64,7 +65,7 @@ start pose).
 | File | Key settings |
 |---|---|
 | `config/ekf_local.yaml` | 30 Hz, `two_d_mode`, `world_frame: odom` |
-| `config/ekf_global.yaml` | 30 Hz, `world_frame: map`; GPS fixes refused past 10 sigma (`odom1_pose_rejection_threshold`); yaw process noise 0.01; x, y start 100 m unsure, so the first fix decides them |
+| `config/ekf_global.yaml` | 30 Hz, `world_frame: map`; GPS fixes refused past 10 sigma (`odom1_pose_rejection_threshold`), GPS headings past 5 (`imu1_pose_rejection_threshold`, 15 Dec); yaw process noise 0.01; x, y start 100 m unsure, so the first fix decides them |
 | `config/ekf_global_ndt.yaml` | only with `ndt_ekf:=true`: `pose0` = NDT's pose, x, y, yaw; refused past 5 sigma; `smooth_lagged_data` with 1 s of history (NDT's poses carry the cloud's stamp, so they come late) |
 | `config/ekf_global_ndt_leads.yaml` | only with `pose_source:=ndt`: `pose0` = `/localization/pose_check/ndt_pose`, `odom1` = `/localization/pose_check/gps_odom`: the two never reach the filter together |
 | `config/ekf_global_ndt_wide.yaml` | only with `ndt_gate:=wide` and NDT on: NDT's fits refused past 20 sigma, not 5 |

@@ -212,6 +212,9 @@ def generate_launch_description():
         DeclareLaunchArgument('start_x', default_value='0.0'),
         DeclareLaunchArgument('start_y', default_value='0.0'),
         DeclareLaunchArgument('start_yaw', default_value='0.0'),
+        DeclareLaunchArgument('start_yaw_sigma', default_value='',
+                              description="the start heading's doubt, rad: empty, "
+                                          "ekf_global.yaml's"),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('gps_cov_scale', default_value='1.0',
                               description="gps_guard's cov_scale: each GPS pose's sigma "
@@ -226,7 +229,8 @@ def generate_launch_description():
                                   'part_localization.launch.py']),
             launch_arguments={name: LaunchConfiguration(name) for name in (
                 'gps', 'global_ekf', 'ndt_ekf', 'pose_source', 'ndt_gate', 'lane_pose',
-                'start_x', 'start_y', 'start_yaw', 'use_sim_time')}.items()),
+                'start_x', 'start_y', 'start_yaw', 'start_yaw_sigma',
+                'use_sim_time')}.items()),
         OpaqueFunction(function=lane_pose_node),
         OpaqueFunction(function=pose_check_node),
         Node(
