@@ -189,10 +189,11 @@ fn voxels_on_map(points: &[[f32; 3]], car: Planar, moving: &[MovingBox]) -> Vec<
     views_wire::nearest_first(voxels, [car.x, car.y], views_wire::MAX_VOXELS)
 }
 
-/// The voxel map's cubes (base_link rows: x, y, z, size, level) onto the map, the
-/// [`views_wire::MAX_VOXEL_MAP`] nearest the car first. A row that isn't a cube (not
-/// finite, no size, a level past 255) is left out.
-fn voxel_map_on_map(rows: &[[f32; 5]], car: Planar) -> Vec<MapVoxel> {
+/// The voxel map's cubes (base_link rows: x, y, z, size, level, ground) onto the map, the
+/// [`views_wire::MAX_VOXEL_MAP`] sent: what stands on the road, then the road, each
+/// nearest the car first. A row that isn't a cube (not finite, no size, a level past 255)
+/// is left out.
+fn voxel_map_on_map(rows: &[[f32; 6]], car: Planar) -> Vec<MapVoxel> {
     let cubes = rows
         .iter()
         .filter(|r| r.iter().all(|v| v.is_finite()) && r[3] > 0.0 && (0.0..=255.0).contains(&r[4]))
@@ -202,6 +203,7 @@ fn voxel_map_on_map(rows: &[[f32; 5]], car: Planar) -> Vec<MapVoxel> {
                 at: [x as f32, y as f32, r[2]],
                 size: r[3],
                 level: r[4].round() as u8,
+                ground: r[5] > 0.5,
             }
         })
         .collect();
@@ -356,8 +358,9 @@ pub enum Heard {
     VirtualThings(Vec<HeardThing>),
     /// `/perception/voxels/cubes`: base_link points.
     Voxels(Vec<[f32; 3]>),
-    /// `/perception/voxel_map/lod`: base_link rows x, y, z, size, level.
-    VoxelMap(Vec<[f32; 5]>),
+    /// `/perception/voxel_map/lod`: base_link rows x, y, z, size, level, ground (0 when
+    /// the node sends no ground field).
+    VoxelMap(Vec<[f32; 6]>),
     /// The other virtual cars placed in this car's Ravensim (map): each its name and pose.
     Others(Vec<(String, Planar)>),
     /// `/sensors/lidar/points`, moved into base_link: its points and stamp.
@@ -1157,10 +1160,11 @@ mod tests {
         let mut v = Views::new();
         let t0 = Instant::now();
         let rows = vec![
-            [30.0, 0.0, 1.0, 2.0, 4.0],
-            [1.0, 0.0, 0.5, 0.25, 1.0],
-            [f32::NAN, 0.0, 0.5, 0.25, 1.0],
-            [2.0, 0.0, 0.5, 0.0, 1.0],
+            [30.0, 0.0, 1.0, 2.0, 4.0, 0.0],
+            [1.0, 0.0, 0.5, 0.25, 1.0, 0.0],
+            [0.5, 0.0, 0.125, 0.25, 1.0, 1.0],
+            [f32::NAN, 0.0, 0.5, 0.25, 1.0, 0.0],
+            [2.0, 0.0, 0.5, 0.0, 1.0, 0.0],
         ];
         assert!(
             v.hear(Heard::VoxelMap(rows.clone()), t0).is_none(),
@@ -1171,10 +1175,14 @@ mod tests {
         let Some(Frame::VoxelMap(cubes)) = v.hear(Heard::VoxelMap(rows.clone()), t0) else {
             panic!("the voxel map");
         };
-        assert_eq!(cubes.len(), 2, "the cubes only");
+        assert_eq!(cubes.len(), 3, "the cubes only");
         assert!((cubes[0].at[0] - 10.0).abs() < 1e-4 && (cubes[0].at[1] - 6.0).abs() < 1e-4);
         assert_eq!((cubes[0].size, cubes[0].level), (0.25, 1));
         assert_eq!((cubes[1].size, cubes[1].level), (2.0, 4));
+        assert!(
+            cubes[2].ground && !cubes[0].ground && !cubes[1].ground,
+            "the road kept, after what stands on it"
+        );
         assert!(
             v.hear(Heard::VoxelMap(rows), t0 + Duration::from_millis(100))
                 .is_none(),

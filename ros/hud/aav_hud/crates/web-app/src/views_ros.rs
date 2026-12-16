@@ -13,7 +13,7 @@
 //! | selected | sub | `/ego/ahead`, `/drivers/nav/behaviour/state` (best-effort, keep last 1): its stop and its colour | diagnostic_msgs/DiagnosticStatus |
 //! | selected | sub | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (reliable, transient local; a virtual car's Ravensim: the other cars' bodies) | MarkerArray, PoseArray |
 //! | attached | sub | `/perception/voxels/cubes` (base_link) | sensor_msgs/PointCloud2 |
-//! | attached | sub | `/perception/voxel_map/lod` (reliable, depth 1, base_link: x y z size level) | sensor_msgs/PointCloud2 |
+//! | attached | sub | `/perception/voxel_map/lod` (reliable, depth 1, base_link: x y z size level ground) | sensor_msgs/PointCloud2 |
 //! | attached | sub | `/sensors/lidar/points` (best-effort, keep last 1; `lidar_link`, moved to base_link by `vehicle.yaml`'s mount) | sensor_msgs/PointCloud2 |
 //! | attached, asked | sub | a real car's `/perception/camera/<c>/preview/compressed` (best-effort, keep last 1), or a virtual car's `/sensors/camera/<c>/image_raw` (reliable, keep last 1, on this computer: the contract's note) | CompressedImage, Image |
 //! | attached | sub | the info pages' topics: feed-ros's `Which::Wire`, watch only (`config/dev_window.yaml`'s names but the cubes, the road, the picture, the grids and the truth) | (many) |
@@ -101,12 +101,24 @@ fn view_of(m: &PointCloud2) -> CloudView<'_> {
     }
 }
 
-/// The voxel map's rows: x, y, z, size, level (none if a field is missing).
-fn lod_rows(m: &PointCloud2) -> Vec<[f32; 5]> {
-    cloud_view::read_columns(&view_of(m), &["x", "y", "z", "size", "level"])
-        .unwrap_or_default()
+/// The voxel map's rows: x, y, z, size, level, ground (none if one of the first five is
+/// missing; ground 0 from a node that sends no ground field).
+fn lod_rows(m: &PointCloud2) -> Vec<[f32; 6]> {
+    let view = view_of(m);
+    let six = cloud_view::read_columns(&view, &["x", "y", "z", "size", "level", "ground"]);
+    let rows = six.or_else(|_| {
+        cloud_view::read_columns(&view, &["x", "y", "z", "size", "level"]).map(|rows| {
+            rows.into_iter()
+                .map(|mut r| {
+                    r.push(0.0);
+                    r
+                })
+                .collect()
+        })
+    });
+    rows.unwrap_or_default()
         .into_iter()
-        .filter_map(|r| <[f64; 5]>::try_from(r).ok())
+        .filter_map(|r| <[f64; 6]>::try_from(r).ok())
         .map(|r| r.map(|v| v as f32))
         .collect()
 }

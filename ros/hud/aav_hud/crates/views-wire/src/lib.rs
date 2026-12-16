@@ -46,8 +46,8 @@ const VOXEL_BYTES: usize = 13;
 pub const MAX_VOXEL_MAP: usize = 5_000;
 /// The binary frames' first byte for the voxel map.
 pub const VOXEL_MAP_KIND: u8 = 4;
-/// Bytes one voxel-map cube takes on the wire.
-const MAP_VOXEL_BYTES: usize = 17;
+/// Bytes one voxel-map cube takes on the wire: x y z size (f32), level, ground (0 or 1).
+const MAP_VOXEL_BYTES: usize = 18;
 /// The binary frames' first byte for the lidar.
 pub const LIDAR_KIND: u8 = 2;
 /// The binary frames' first byte for a camera's picture.
@@ -213,6 +213,9 @@ pub struct MapVoxel {
     pub size: f32,
     /// Its level of detail: 1 the finest (0.25 m), 4 the coarsest (2 m).
     pub level: u8,
+    /// The road itself (the node's `ground` field: its points lie flat on the road), not a
+    /// thing on it: drawn fainter, or hidden by SHOW GROUND.
+    pub ground: bool,
 }
 
 /// One car `aav_web` lists (`/api/cars`, and the `car` frame): the screens in the browser,
@@ -628,6 +631,7 @@ fn voxel_map_to_bytes(voxels: &[MapVoxel]) -> Vec<u8> {
             .chain(std::iter::once(&v.size))
             .for_each(|c| out.extend_from_slice(&c.to_le_bytes()));
         out.push(v.level);
+        out.push(u8::from(v.ground));
     }
     out
 }
@@ -655,6 +659,7 @@ fn voxel_map_from_bytes(bytes: &[u8]) -> Result<Vec<MapVoxel>, WireError> {
                 at: [f(0), f(4), f(8)],
                 size: f(12),
                 level: v[16],
+                ground: v[17] != 0,
             }
         })
         .collect())
@@ -848,14 +853,16 @@ pub fn nearest_first(mut voxels: Vec<Voxel>, car: [f64; 2], max: usize) -> Vec<V
     voxels
 }
 
-/// The `max` voxel-map cubes nearest the car (in the plane), nearest first.
+/// The `max` voxel-map cubes to send: what stands on the road first, then the road, each
+/// nearest the car (in the plane) first.
 #[must_use]
 pub fn nearest_map_first(mut voxels: Vec<MapVoxel>, car: [f64; 2], max: usize) -> Vec<MapVoxel> {
     let d = |v: &MapVoxel| {
         let (dx, dy) = (f64::from(v.at[0]) - car[0], f64::from(v.at[1]) - car[1]);
         dx * dx + dy * dy
     };
-    voxels.sort_by(|a, b| d(a).total_cmp(&d(b)));
+    // What stands on the road first, then the road: the cap goes to real things.
+    voxels.sort_by(|a, b| a.ground.cmp(&b.ground).then(d(a).total_cmp(&d(b))));
     voxels.truncate(max);
     voxels
 }
@@ -871,11 +878,13 @@ mod tests {
                 at: [1.0, 2.0, 0.5],
                 size: 0.25,
                 level: 1,
+                ground: false,
             },
             MapVoxel {
                 at: [-30.0, 4.0, 1.0],
                 size: 2.0,
                 level: 4,
+                ground: true,
             },
         ];
         let frame = Frame::VoxelMap(cubes.clone());
@@ -884,12 +893,12 @@ mod tests {
         let Wire::Binary(bytes) = frame.to_wire() else {
             panic!("the voxel map is binary");
         };
-        assert_eq!(bytes.len(), 5 + 2 * 17);
+        assert_eq!(bytes.len(), 5 + 2 * 18);
         assert_eq!(bytes[0], VOXEL_MAP_KIND);
         assert_eq!(&bytes[1..5], &2u32.to_le_bytes());
         assert_eq!(&bytes[17..21], &0.25f32.to_le_bytes());
-        assert_eq!(bytes[21], 1);
-        assert_eq!(bytes[38], 4);
+        assert_eq!((bytes[21], bytes[22]), (1, 0));
+        assert_eq!((bytes[39], bytes[40]), (4, 1));
         assert_eq!(Frame::from_binary(&bytes), Ok(Frame::VoxelMap(cubes)));
         assert!(matches!(
             Frame::from_binary(&bytes[..20]),
@@ -907,14 +916,24 @@ mod tests {
             at: [x, 0.0, 0.0],
             size: 1.0,
             level: 3,
+            ground: false,
         };
         let got = nearest_map_first(vec![at(30.0), at(-2.0), at(10.0)], [0.0, 0.0], 2);
         assert_eq!(got, vec![at(-2.0), at(10.0)]);
+        // The road waits behind what stands on it, however near.
+        let road = MapVoxel {
+            ground: true,
+            ..at(0.5)
+        };
+        let got = nearest_map_first(vec![road, at(30.0), at(10.0)], [0.0, 0.0], 2);
+        assert_eq!(got, vec![at(10.0), at(30.0)]);
+        let got = nearest_map_first(vec![road, at(30.0)], [0.0, 0.0], 5);
+        assert_eq!(got, vec![at(30.0), road], "kept while there is room");
         let many = vec![at(1.0); MAX_VOXEL_MAP + 10];
         let Wire::Binary(bytes) = Frame::VoxelMap(many).to_wire() else {
             panic!("binary");
         };
-        assert_eq!(bytes.len(), 5 + MAX_VOXEL_MAP * 17);
+        assert_eq!(bytes.len(), 5 + MAX_VOXEL_MAP * 18);
     }
 
     #[test]
