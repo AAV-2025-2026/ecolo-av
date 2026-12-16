@@ -478,7 +478,6 @@ fn sync_lidar(
 /// The ATTACH panel: attach or detach this car, and which cameras. However it was let go
 /// (the button, or the page's `{"attach": false}`), the lidar and the pictures go with it,
 /// and an unticked camera's picture.
-#[expect(clippy::too_many_arguments, reason = "a Bevy system's resources")]
 fn attach_panel(
     mut contexts: bevy_egui::EguiContexts,
     switch: NonSend<AttachSwitch>,
@@ -486,7 +485,6 @@ fn attach_panel(
     mut was_attached: Local<bool>,
     alone: Res<ThisPanel>,
     mut show_map: ResMut<cubes::ShowVoxelMap>,
-    mut show_ground: ResMut<cubes::ShowGround>,
     mut attached_for: Local<Option<String>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -535,12 +533,10 @@ fn attach_panel(
                     }
                 }
             }
-            ui.checkbox(&mut show_map.0, "SHOW VOXEL MAP")
+            ui.checkbox(&mut show_map.0, "SHOW VOXEL MAP (V)")
                 .on_hover_text(
-                    "the voxel map's cubes, each its size (0.25 to 2 m), blue, lighter the higher",
+                    "the voxel map's cubes, each its size (0.25 to 2 m), blue, lighter the higher; off by default; key V; #voxels",
                 );
-            ui.checkbox(&mut show_ground.0, "SHOW GROUND")
-                .on_hover_text("the voxel map's cubes on the road itself, drawn fainter");
             let a = &model.0.attached;
             if wanted.attach {
                 let ground = model.0.voxel_map.iter().filter(|v| v.ground).count();

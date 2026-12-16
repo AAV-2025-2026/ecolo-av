@@ -27,24 +27,40 @@ use crate::{Model, CUBES, TURN};
 /// A lidar cube's side, m (aav_voxels_py').
 const VOXEL: f32 = 0.25;
 
-/// The ATTACH panel's SHOW VOXEL MAP: on by default (the cubes show as soon as they come).
+/// SHOW VOXEL MAP (the ATTACH panel's box, key V, or `#voxels` in the address): off by
+/// default (Ben, 16 Dec: "I didn't see at any point where that was useful. Maybe when we
+/// are driving the real car but not now").
 #[derive(Resource)]
 pub struct ShowVoxelMap(pub bool);
 
 impl Default for ShowVoxelMap {
     fn default() -> Self {
-        Self(true)
+        Self(crate::overlay::page_value("voxels").is_some())
     }
 }
 
-/// The ATTACH panel's SHOW GROUND: the voxel map's cubes on the road itself, faint; on by
-/// default (Ben, 15 Dec: the ground is part of the mapping).
+/// The voxel map's cubes on the road itself: hidden (Ben, 16 Dec: "not all the ground
+/// stuff"); `#voxels=ground` in the address draws them, fainter.
 #[derive(Resource)]
 pub struct ShowGround(pub bool);
 
 impl Default for ShowGround {
     fn default() -> Self {
-        Self(true)
+        Self(crate::overlay::page_value("voxels").as_deref() == Some("ground"))
+    }
+}
+
+/// Key V turns the voxel map on and off (Safari's clicks don't always reach the panel).
+fn toggle_voxel_map(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut contexts: bevy_egui::EguiContexts,
+    mut show: ResMut<ShowVoxelMap>,
+) {
+    let typing = contexts
+        .ctx_mut()
+        .is_ok_and(|ctx| ctx.egui_wants_keyboard_input());
+    if !typing && keys.just_pressed(KeyCode::KeyV) {
+        show.0 = !show.0;
     }
 }
 
@@ -99,6 +115,7 @@ impl Plugin for CubesPlugin {
                 (
                     sync_cells,
                     sync_wires,
+                    toggle_voxel_map,
                     sync_voxel_map,
                     draw_things,
                     sync_road,
