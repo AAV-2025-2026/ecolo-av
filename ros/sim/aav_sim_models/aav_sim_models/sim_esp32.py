@@ -23,11 +23,14 @@ Parameters  port (47000), max_steering_angle (rad), steering_sign: the bridge's,
             back the angle it meant; status_port (8766).
 """
 
+import signal
+
 from aav_interfaces.msg import SpineOutputs
 from aav_sim_models import esp32_page
 from aav_sim_models.esp32_firmware import Esp32Firmware
 from aav_sim_models.esp32_link import BridgeLink
-from aav_sim_models.relay import run
+import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
 
@@ -79,7 +82,20 @@ class SimEsp32(Node):
 
 
 def main(args=None):
-    run(SimEsp32, args)
+    rclpy.init(args=args)
+    node = SimEsp32()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    except Exception:
+        # Ctrl-C reaches a launched node twice: only a live context means a real error.
+        if rclpy.ok():
+            raise
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        node.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

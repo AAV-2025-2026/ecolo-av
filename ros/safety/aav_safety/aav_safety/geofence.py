@@ -32,7 +32,7 @@ LATCHED = (OUTSIDE, JUMP)
 # spine-core's own command watchdog (firmware/spine, cmd_timeout_ms): it brakes this long
 # after the last DRIVE_CMD, on top of spine_bridge's cmd_timeout (spine.yaml).
 SPINE_WATCHDOG = 0.1    # s
-# sim_adapter's cmd_timeout default (aav_sim_models sim_adapter.py): Ravensim's car.
+# sim_adapter's cmd_timeout default (aav_sim_nodes sim_adapter): Ravensim's car.
 SIM_TIMEOUT = 0.2    # s
 BACKENDS = ('spine', 'uart', 'sim', 'sim_esp32')
 # vehicle.yaml's actuators key for how each legacy speed_loop.mode was measured to stop.

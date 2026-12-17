@@ -279,7 +279,7 @@ and y near 11.
 | The datum, navsat_transform | `ros/pose/aav_localization/config/navsat.yaml` |
 | The antenna's spot on the car | `ros/bringup/aav_description/config/vehicle.yaml` (`gps_link`) |
 | Ravensim's GPS and its noise | `ros/sim/aav_simulator/crates/sim-core/src/sim.rs` (`navsat`, `gps_horizontal_deg`) |
-| The simulator → our topic name | `ros/sim/aav_sim_models/aav_sim_models/sim_gps.py` |
+| The simulator → our topic name | `ros/sim/aav_sim_nodes/crates/sim-node/src/bin/sim_gps.rs` |
 | The bench's pretend GPS | `ros/sim/aav_bench/aav_bench/sensors.py` (`MockGps`) |
 | The device name `/dev/aav/gps` | `tools/udev/99-aav.rules` |
 | The contract | `docs/interfaces.yaml`: `/sensors/gps/fix`, `/localization/gps/*` |

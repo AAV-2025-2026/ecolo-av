@@ -124,7 +124,7 @@ been on stands with this software yet.**
 | The task is `--local` | it can't reach a car's network |
 
 The car is not raised: its height stays the ground's. The code: `aav_simulator`'s
-`sim-core/src/jacks.rs` (the rule, which wheels spin), `aav_sim_models/jacks.py` (free
+`sim-core/src/jacks.rs` (the rule, which wheels spin), `aav_sim_nodes`' `sim-parts/src/car.rs` (free
 wheels), `tools/jacks.py`.
 
 ### The speed loop on stands

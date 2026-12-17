@@ -85,7 +85,7 @@ def test_the_virtual_car_file_starts_the_same_nodes(monkeypatch, nobody_there, s
     without = started(SIM, stack=stack)
     with_file = started(SIM, stack=stack, car_file=car_file.default_path('virtual'))
     assert ('aav_mpc', 'mpc', 'mpc') in without      # the default follower since 13 Dec
-    assert ('aav_sim_models', 'sim_gps', 'sim_gps') in without
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') in without
     assert ('robot_localization', 'ekf_node', 'ekf_global') in without
     assert with_file - without == {ANNOUNCER}
     assert without - with_file == set()
@@ -147,8 +147,8 @@ def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
     launch: aav_sim_models/part_gps.launch.py
     topics: [/sensors/gps/fix]
 """)
-    assert ('aav_sim_models', 'sim_gps', 'sim_gps') not in started(SIM, car_file=path)
-    assert ('aav_sim_models', 'sim_gps', 'sim_gps') in started(SIM, car_file=path,
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') not in started(SIM, car_file=path)
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') in started(SIM, car_file=path,
                                                                gps_part='real')
 
 
@@ -245,8 +245,8 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     # keeper:=true (step 3): the swappable slots are left to the keeper; the rest stays.
     without = started(SIM)
     with_keeper = started(SIM, keeper='true')
-    assert without - with_keeper == {('aav_sim_models', 'sim_gps', 'sim_gps'),
-                                     ('aav_sim_models', 'sim_imu', 'sim_imu'),
+    assert without - with_keeper == {('aav_sim_nodes', 'sim_gps', 'sim_gps'),
+                                     ('aav_sim_nodes', 'sim_imu', 'sim_imu'),
                                      ('aav_mpc', 'mpc', 'mpc')}
     assert with_keeper - without == {KEEPER}
     params = keeper_parameters(SIM, keeper='true')
@@ -373,8 +373,8 @@ def test_the_imu_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
     launch: aav_sim_models/part_imu.launch.py
     topics: [/sensors/imu/data_raw]
 """)
-    assert ('aav_sim_models', 'sim_imu', 'sim_imu') not in started(SIM, car_file=path)
-    assert ('aav_sim_models', 'sim_imu', 'sim_imu') in started(SIM, car_file=path,
+    assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') not in started(SIM, car_file=path)
+    assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') in started(SIM, car_file=path,
                                                                imu_part='sim')
 
 

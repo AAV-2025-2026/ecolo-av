@@ -104,7 +104,7 @@ current): after adding, moving or removing a package, run
 | [aav_joy_teleop](../ros/inputs/aav_joy_teleop/README.md) | Rust | The joystick as an Ackermann driver in Rust (rclrs), a challenger to stock teleop_twist_joy | `crates/joy-teleop-core` | `crates/joy-teleop-node` | - | - |
 | [aav_language](../ros/inputs/aav_language/README.md) | Python | Plain-English driving | `aav_language/(9 modules)` | `aav_language/agent.py`, `aav_language/drive_server.py`, `aav_language/run_eval.py` | `test/` | - |
 | [aav_rc](../ros/inputs/aav_rc/README.md) | Rust | rc_driver in Rust (rclrs), and its launch file (rc.launch.py | `crates/rc-core` | `crates/rc-node` | - | `launch/` |
-| [aav_scripted](../ros/inputs/aav_scripted/README.md) | Python | Scripted driver | `aav_scripted/speed_profile.py` | `aav_scripted/scripted_driver.py` | `test/` | `config/`, `launch/` |
+| [aav_scripted](../ros/inputs/aav_scripted/README.md) | Rust | Scripted driver in Rust (rclrs) | `crates/scripted-core`, `aav_scripted/speed_profile.py` | `crates/scripted-node` | `test/` | `config/`, `launch/` |
 | [aav_teleop](../ros/inputs/aav_teleop/README.md) | launch, config | Human drivers | - | - | `test/` | `config/`, `launch/` |
 
 ## ros/sim
@@ -115,7 +115,8 @@ current): after adding, moving or removing a package, run
 | [aav_ghost](../ros/sim/aav_ghost/README.md) | Python | Ghost obstacles | `aav_ghost/ghost.py` | `aav_ghost/ghost_cli.py`, `aav_ghost/ghost_obstacle.py` | `test/` | `config/` |
 | [aav_peer](../ros/sim/aav_peer/README.md) | Rust | The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md | `crates/peer-core` | `crates/peer-node` | `test/` | `launch/` |
 | [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |
-| [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(13 modules)` | `aav_sim_models/esp32_page.py`, `aav_sim_models/sim_adapter.py`, `aav_sim_models/sim_camera_relay.py`, `aav_sim_models/sim_esp32.py`, `aav_sim_models/sim_gps.py`, `aav_sim_models/sim_imu.py`, `aav_sim_models/sim_lidar_relay.py`, `aav_sim_models/sim_radar.py`, `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
+| [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(6 modules)` | `aav_sim_models/esp32_page.py`, `aav_sim_models/sim_esp32.py`, `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
+| [aav_sim_nodes](../ros/sim/aav_sim_nodes/README.md) | Rust | Ravensim's car and sensor nodes in Rust (rclrs), one process each, as on the car | `crates/sim-parts` | `crates/sim-node` | `test/` | - |
 | [aav_simulator](../ros/sim/aav_simulator/README.md) | Rust | Ravensim, our own simulator, in Rust (rclrs) | `crates/sim-core` | `crates/sim-node` | - | - |
 | [aav_spine_sim](../ros/sim/aav_spine_sim/README.md) | Rust | spine_sim, for bench mode | `crates/bench-car`, `crates/spine-sim`, `crates/virtual-esp32` | - | - | `launch/` |
 | [aav_stands](../ros/sim/aav_stands/README.md) | Rust | The stands model (the digital twin, step 7, G5 | `crates/stands-core` | `crates/stands-node` | `test/` | `config/`, `launch/` |

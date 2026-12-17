@@ -1159,7 +1159,9 @@ def launch_setup(context):
             include(context, 'aav_self_test', 'self_test.launch.py', use_sim_time='true',
                     self_test_actuators='link', self_test_locks=','.join(locks),
                     self_test_clocks='imu,odom,gps'),
-            Node(package='aav_bench', executable='mock_battery', name='mock_battery',
+            # Rust (aav_sim_nodes): the namespace lets this dict win over bench.yaml.
+            Node(package='aav_sim_nodes', executable='mock_battery', name='mock_battery',
+                 namespace='/',
                  parameters=[os.path.join(get_package_share_directory('aav_bench'),
                                           'config', 'bench.yaml'),
                              {'use_sim_time': True, 'source': 'sim'}]),

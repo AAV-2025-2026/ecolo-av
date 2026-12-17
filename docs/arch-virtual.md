@@ -52,7 +52,8 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 |---|---|---|
 | `aav_simulator` | Rust | Ravensim: the worlds, the car, lidar, radar, IMU, GPS, wheels ([Our simulator](own-simulator.md)) |
 | `aav_sim_cameras` | Rust (Bevy) | the cameras, on the GPU ([Its cameras](own-simulator-cameras.md)) |
-| `aav_sim_models` | Python | `sim_adapter`, `sim_gps`, `sim_imu`, `sim_radar`, the relays, the ESP32 stand-in |
+| `aav_sim_nodes` | Rust | `sim_adapter` (the car), `sim_gps`, `sim_imu`, `sim_radar`, the relays (17 Dec) |
+| `aav_sim_models` | Python | the worlds, `ravensim.launch.py`, the ESP32 stand-in |
 | `aav_spine_sim` | Rust | `spine_sim` and the virtual ESP32: the spine's logic without the board |
 | `aav_bench`, `aav_stands` | Python, Rust | bench mode's pretend sensors; the stands model |
 | `aav_ghost` | Python | ghost obstacles ([Ghost obstacles](ghost-obstacles.md)) |

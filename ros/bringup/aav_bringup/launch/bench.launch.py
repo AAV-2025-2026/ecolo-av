@@ -136,7 +136,8 @@ def launch_setup(context):
              parameters=[bench_config]),
         Node(package='aav_bench', executable='mock_gps', name='mock_gps',
              parameters=[bench_config, {'datum': [float(d) for d in datum]}]),
-        Node(package='aav_bench', executable='mock_battery', name='mock_battery',
+        # The battery is Rust (aav_sim_nodes, 17 Dec); bench.yaml still holds its numbers.
+        Node(package='aav_sim_nodes', executable='mock_battery', name='mock_battery',
              parameters=[bench_config]),
         Node(package='aav_bench', executable='mock_camera', name='mock_camera',
              parameters=[bench_config] + road),

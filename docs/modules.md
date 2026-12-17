@@ -336,8 +336,8 @@ Exactly one runs at a time. Each reads ego's commands from the output mux, on it
 | **Origin** | ours; first written for Gazebo Harmonic (until 16 Nov), now beside Ravensim (`aav_simulator`) |
 | **Status** | [[works]] headless on a Mac; on Linux with software GL [[untested]] (TODO 240) |
 | **Run alone** | `pixi run virtualcar`; `pixi run ravensim` with the developer window |
-| **Test** | `test/test_turn_rate.py`, `test_radar.py`, `test_worlds.py` (`colcon test` only); `pixi run check sim`, `pixi run sim-check` |
-| **Read first** | `aav_sim_models/sim_adapter.py` |
+| **Test** | `test_worlds.py`; the car's and the sensor nodes' in `aav_sim_nodes` (`cargo test -p sim-parts`, and the processes under `colcon test`); `pixi run check sim`, `pixi run sim-check` |
+| **Read first** | `aav_sim_nodes/crates/sim-node/src/bin/sim_adapter.rs` |
 
 ## Perception
 

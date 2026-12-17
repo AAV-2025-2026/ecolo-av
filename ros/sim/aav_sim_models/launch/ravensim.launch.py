@@ -395,7 +395,10 @@ def launch_setup(context):
                          'description.launch.py'),
             launch_arguments={'use_sim_time': 'true',
                               'joint_state_publisher': 'false'}.items()),
-        Node(package='aav_sim_models', executable='sim_adapter', name='sim_adapter',
+        # Rust (aav_sim_nodes, 17 Dec). namespace='/': rclrs takes the second parameter
+        # dict only for a node with a namespace (tools/tests/test_rust_launch_params.py).
+        Node(package='aav_sim_nodes', executable='sim_adapter', name='sim_adapter',
+             namespace='/',
              parameters=[{'wheelbase': float(v['wheelbase']), 'rendered': sensors,
                           'cameras': cameras,
                           'radar': radar, 'lidar': lidar,
@@ -426,13 +429,13 @@ def launch_setup(context):
             gps_part(context, share),
         ]
     if radar:
-        actions.append(Node(package='aav_sim_models', executable='sim_radar',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_radar',
                             name='sim_radar', parameters=[sim_time]))
     if relay:
-        actions.append(Node(package='aav_sim_models', executable='sim_camera_relay',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_camera_relay',
                             name='sim_camera_relay', parameters=[sim_time]))
     if lidar_relay:
-        actions.append(Node(package='aav_sim_models', executable='sim_lidar_relay',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_lidar_relay',
                             name='sim_lidar_relay', parameters=[sim_time]))
     if spine:
         actions += spine_in_the_loop(context, v, sim_time)

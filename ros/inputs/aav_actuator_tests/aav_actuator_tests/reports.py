@@ -1125,7 +1125,7 @@ def shaping(announcers: Sequence[str], params: Mapping[str, Mapping[str, object]
             backend, firmware = 'ravensim-ideal', 'Ravensim, no actuator model'
             loop = 'none: Ravensim follows the speed within its limits'
         else:
-            backend, firmware = 'ravensim', "Ravensim's actuator model (actuator_model.py)"
+            backend, firmware = 'ravensim', "Ravensim's actuator model (sim_adapter)"
             loop = adapter.get('speed_loop', UNKNOWN)
     elif 'spine_sim' in names or sim:
         backend, firmware = 'bench', "spine_sim (spine-core's Rust), bench mode"

@@ -29,7 +29,8 @@ Ctrl-C, or closing the window, stops both. RViz went on 28 Nov.
 |---|---|---|
 | the world, the car, the rays, the IMU, GPS, wheels, clock | `aav_simulator` (`sim-core`, `sim-node`) | Rust |
 | the cameras | `aav_sim_cameras` (Bevy, offscreen) | Rust |
-| the worlds, models, `ravensim.launch.py`, the car's nodes (`sim_adapter`, `sim_imu`...) and the shared sim models | `aav_sim_models` | Python |
+| the car's nodes (`sim_adapter`, `sim_imu`...) and their rules | `aav_sim_nodes` | Rust |
+| the worlds, models, `ravensim.launch.py`, the ESP32 stand-in | `aav_sim_models` | Python |
 | big maps in 64 m chunks: **RavenTiles** | `maps/<place>/chunks/` (`pixi run campus`) | data |
 
 **Our only simulator** (`simulator:=ravensim`). Built 7-8 Nov beside Gazebo, it passed every

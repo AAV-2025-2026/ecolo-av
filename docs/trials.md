@@ -418,6 +418,42 @@ three times, one at a time, on Ben's MacBook (16 cores), with the computer's loa
 No goal failed on an old costmap or pose in the six course runs. The runs:
 `/tmp/aav-timing/` on Ben's MacBook (not kept).
 
+## The simulator's nodes in Rust (17 Dec)
+
+`sim_adapter` (the car), `sim_imu`, `sim_gps`, `sim_radar`, `sim_lidar_relay`,
+`sim_camera_relay`, `scripted_driver` and the bench's `mock_battery` went from Python to
+Rust (`aav_sim_nodes`, `aav_scripted`), as drop-ins. Then every driving test again, one at
+a time, on Ben's MacBook, with the load under 6 before each.
+
+### Scores: does the sim still drive the same?
+
+| Test | Python (17 Dec, timing fixes) | Rust (17 Dec) | Notes |
+|---|---|---|---|
+| `car-test --stands --sim` | 3 of 3, 217 s | **2 of 2**, 219-229 s | no step failed; 5f and 5g car only (SKIPPED), as before |
+| `car-test --hallway --sim` | 3 of 3, 350 s | **2 of 2**, 353 s | 12 of 12 passes; the fit finds `vehicle.yaml`'s car (max_accel 1.50, throttle_lag 0.10, steer_lag 0.10) |
+| `course s-course --follower mpc` | 3 of 3, 112-113 s, 142-143 m | **3 of 3**, 112-113 s, 142-143 m | first straight 19 s each; closest cone 2.75-3.33 m |
+| `course s-course-walker` | 3 of 3, 138-148 s | **3 of 3**: 225, 152, 147 s | the 225 s run: the walker kept the first straight's path blocked (the navigator planned again 25 times; 132 s, 178 m); the other two as before (first straight 55-60 s) |
+
+The plain course is the same to the second and the metre. The walker's long run is the
+walker in the way, not the car: the car's numbers (the hallway fit) are unchanged.
+
+### CPU and memory (`ps`, every 5 s, over the s-course runs)
+
+| Node | Python: CPU, memory | Rust: CPU, memory |
+|---|---|---|
+| `sim_adapter` | 10.2 %, 66 MB | 3.1 %, 28 MB |
+| `sim_lidar_relay` | 9.1 %, 149 MB | 6.5 %, 49 MB |
+| `sim_imu` | 5.5 %, 65 MB | 1.3 %, 27 MB |
+| `sim_radar` | 5.3 %, 66 MB | 1.3 %, 26 MB |
+| `sim_gps` | 5.1 %, 65 MB | 1.2 %, 27 MB |
+| `scripted_driver` | 5.0 %, 64 MB | 1.1 %, 27 MB |
+| `mock_battery` | 4.0 %, 122 MB | 1.0 %, 26 MB |
+| **The seven** | **44 %, 597 MB** | **16 %, 210 MB** |
+| `sim_esp32` (still Python) | 4.6 %, 65 MB | 4.0 %, 66 MB |
+| `simulator` (Rust, unchanged) | 15.3 %, 177 MB | 16.2 %, 184 MB |
+
+CPU is % of one core. The runs: `/tmp/aav-port/` on Ben's MacBook (not kept).
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.

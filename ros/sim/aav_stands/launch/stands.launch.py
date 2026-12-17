@@ -118,10 +118,10 @@ def stands_nodes(context):
              parameters=[merge, sim_time]),
         # The IMU and GPS stand-ins, as in Ravensim, on the twin's readings. Both say
         # they are STANDS.
-        Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
+        Node(package='aav_sim_nodes', executable='sim_imu', name='sim_imu', namespace='/',
              parameters=[{'imu_x': mount('imu_link', 'xyz')[0], 'source': 'stands'},
                          sim_time]),
-        Node(package='aav_sim_models', executable='sim_gps', name='sim_gps',
+        Node(package='aav_sim_nodes', executable='sim_gps', name='sim_gps', namespace='/',
              parameters=[{'antenna_x': gps[0], 'antenna_y': gps[1], 'source': 'stands'},
                          sim_time]),
     ]
