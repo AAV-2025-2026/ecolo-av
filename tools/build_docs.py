@@ -113,6 +113,8 @@ PAGES = [
     ('drive-and-record.md', 'Drive by hand and record',
      'The laptop as the Orin: joystick, screen, RC; record everything'),
     ('car-setup.md', 'Car setup', 'One car computer: back up, upgrade, install, start at boot'),
+    ('first-drive-checklist.md', 'First-drive checklist',
+     'Every stop proved on stands and signed, before the car drives itself'),
     ('car-computer-upgrade.md', 'Car-computer upgrade',
      'The Orin to JetPack 7.2, the Pis to 24.04: back up, order, kit, checks, roll back'),
     ('tests.md', 'Every test', 'Every test, in order: sim, bench, stands, lot, the drive'),

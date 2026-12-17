@@ -24,7 +24,7 @@ One 0.6 PR, after #83 merges (Ben: not smaller PRs).
 | 6 | **Safari**: clicks don't reach the egui panels in the views | ⬜ |
 | 7 | **Camera + lidar box match** (the parked car named in 3 of 4 runs), then score P5's car boxes | ⬜ |
 | 8 | **Voxels**: `/perception/voxel_map/new` cubes drawn orange, and one reader of them | ⬜ |
-| 9 | **First-drive safety checklist**: e-stop, RC override, speed cap, the watchdogs on stands; signed off ([test card](docs/test-card.md)) | ⬜ |
+| 9 | **First-drive safety checklist**: e-stop, RC override, speed cap, the watchdogs on stands; signed off ([test card](docs/test-card.md)) | 🟡 17 Dec: written, [first-drive checklist](docs/first-drive-checklist.md); signed on stands at rung 2a |
 | 10 | **Nightly driving scores**: s-course, parked car, walker, 3 runs each on the Mac; a score graph; scores, not gates | ⬜ |
 | 11 | **Status in pictures**: one page | ⬜ |
 | 12 | Profiling: see [Profiling (down the road)](#profiling-down-the-road), 0.7 | - |
@@ -38,7 +38,8 @@ Each rung on the virtual car first, then the real one ([try the car](docs/try-th
 | Rung | Where | What | Status |
 |---|---|---|---|
 | 1 | **The Lab, on a Mac** | the real lidar and a USB camera on a Mac, no Orin: record, bake the room, walk in front ([Lab on the Mac](docs/lab-on-the-mac.md)) | 🟡 tried 16 Dec |
-| 2 | **The car on stands** | wheels off the ground: the pedals, the steering's ends, every stop, the watchdogs; the first-drive checklist (0.6 row 9) signed | ⬜ |
+| 2a | **The first-drive checklist, on stands** | every stop proved and signed before the car drives itself: e-stops, RC and joystick, speed cap, watchdogs, one backend, link loss ([first-drive checklist](docs/first-drive-checklist.md)) | ⬜ |
+| 2b | **The car on stands** | wheels off the ground: the pedals, the steering's ends, every stop, the watchdogs; needs 2a signed | ⬜ |
 | 3 | **The Hall** | point to point indoors, no GPS: learn the hall, NDT with AMCL as a check, slow | ⬜ |
 | 4 | **The Lot** | a test course (`pixi run course s-course`) on a closed parking lot; the stop at B | ⬜ |
 | 5 | **The campus** | record a drive with the lidar and cameras; the campus map in time | ⬜ |

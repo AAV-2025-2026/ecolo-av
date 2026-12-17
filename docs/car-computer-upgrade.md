@@ -131,7 +131,7 @@ The full list: [After the install](after-install.md), parts 2 and 3. The short v
 | ☐ | a laptop on the car's network | `pixi run doctor` | OK lines; it finds the car on domain 42 |
 | ☐ | the same laptop | `pixi run check car` | every topic in the contract, at its rate |
 
-Then the car goes on stands (rung 2 of the testing ladder, `TODO.md`).
+Then the car goes on stands: the [first-drive checklist](first-drive-checklist.md).
 
 ---
 
