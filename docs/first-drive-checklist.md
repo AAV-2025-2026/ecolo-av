@@ -60,6 +60,7 @@ Drive the wheels slowly from the keyboard or joystick, then press each stop in t
 
 | # | Prove | How to test | Pass | Name | Date |
 |---|---|---|---|---|---|
+| 3.0 | **Which way is left** (do this first) | on stands, send steering count 3500 to the steering actuator (the ESP32 page or `pixi run actuator-test`) | the wheels' direction written down; `legacy.yaml`'s `steering_sign` and the firmware's `Calibration::TODAY` changed to agree (they disagree today, 18 Dec: [trials](trials.md)); then the ESP32 page's left arrow turns the wheels left | | |
 | 3.1 | ego's cap | full stick forward with `max_speed:=0.3` | `/ego/actuator_cmd` never asks over 0.3 m/s | | |
 | 3.2 | The wheels obey it | the same; a tachometer app on a **rear** wheel (nothing measures the driven rear wheels yet: TODO 49b) | the rear wheels' speed at most 0.3 m/s (+10 %) | | |
 | 3.3 | The throttle's ceiling | the ESP32's log at full stick | the DAC never above 700 forward, 622 back | | |
