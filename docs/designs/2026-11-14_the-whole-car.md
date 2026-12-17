@@ -46,8 +46,8 @@ Each of these designs draws its own line round the car, with its own numbers:
 | [One shape](2026-11-13_one-shape.md): lanes | a cost ramp in a mask | costs on the global costmap |
 | [Behaviour and speed](2026-11-05_behaviour-and-speed.md) | a stop point ahead | a speed cap on Nav2 only |
 | [How the car stops](2026-11-05_how-the-car-stops.md): the filter | room to an edge | a trimmed command |
-| [Weak links](2026-11-04_weak-links.md) 4.5: the keep-in polygon | the site's edge | a keepout mask, and the fence |
-| [Tracks and memory](2026-11-05_tracks-and-memory.md): the person rule | a box ahead of the car | a lock |
+| Weak links 4.5: the keep-in polygon | the site's edge | a keepout mask, and the fence |
+| Tracks and memory: the person rule | a box ahead of the car | a lock |
 | The lane driver (`aav_lane_geometry`) | the painted lines | its own commands, as a rival driver |
 
 They are all the same question: **where may the car be, how fast, and where must it stop?**
@@ -289,12 +289,12 @@ One shape's D1-D7 stand, except D2 (W3 replaces it).
 | Design | Now |
 |---|---|
 | [One shape](2026-11-13_one-shape.md) | the frame: levels, league, switches. Its lane layer becomes the road ahead |
-| [One car](2026-11-04_one-car.md), [weak links](2026-11-04_weak-links.md) | still the list of blockers and options; the order above replaces their schedule |
-| [How the car stops](2026-11-05_how-the-car-stops.md), [knows itself](2026-11-05_knows-itself.md) | the one car model and the one sum |
+| One car, weak links | still the list of blockers and options; the order above replaces their schedule |
+| [How the car stops](2026-11-05_how-the-car-stops.md), knows itself | the one car model and the one sum |
 | [Behaviour and speed](2026-11-05_behaviour-and-speed.md) | the boss; its output grows from a cap to the road ahead |
-| [Tracks and memory](2026-11-05_tracks-and-memory.md) | the things; Part B's memory folds into the list |
+| Tracks and memory | the things; Part B's memory folds into the list |
 | [Shadow mode](2026-11-05_shadow-mode.md) | part of the scorecard; stage 1 goes with step 2 |
-| [Research ideas](2026-11-04_research-ideas.md) | the backlog; ideas 1, 3, 12 and C are placed above |
+| Research ideas | the backlog; ideas 1, 3, 12 and C are placed above |
 
 ## Papers and sources
 
@@ -305,7 +305,7 @@ One shape's D1-D7 stand, except D2 (W3 replaces it).
 | Poggenhans et al., *Lanelet2*, ITSC 2018 | the lane map |
 | Weng et al., *AB3DMOT: 3D Multi-Object Tracking: A Baseline and New Evaluation Metrics*, IROS 2020 | the simple tracker |
 | Qi et al., *Frustum PointNets*, CVPR 2018 | naming a group of points by its camera box |
-| Zhang, Kaess, Singh, ICRA 2016; Sha 2001; Ames et al. 2017 | as in [weak links](2026-11-04_weak-links.md) |
+| Zhang, Kaess, Singh, ICRA 2016; Sha 2001; Ames et al. 2017 | as in weak links |
 | The railway's movement authority (ERTMS/ETCS) | the strip that ends |
 | [Alpamayo 2 Edge's model card](https://huggingface.co/nvidia/Alpamayo2-Edge), read 14 Nov | "Not doing" |
 | [RoboStack's `ros-jazzy-lanelet2`](https://anaconda.org/robostack-jazzy/ros-jazzy-lanelet2), read 14 Nov | W5 |

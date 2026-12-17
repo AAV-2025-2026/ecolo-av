@@ -838,7 +838,7 @@ With no model (`diffusion_nomodel`): 156 of 156 plans the lattice's, every leg, 
 ## Diffusion, 7-8 Nov: the U-turn, the Orin, the car
 
 Ben, 7 Nov: "We want diffusion." What changed and why: the design's
-[As built, 0.3](../designs/2026-11-02_diffusion-planner.md#as-built-03-7-8-nov). The guard's
+As built, 0.3. The guard's
 checks did not change.
 
 ```bash

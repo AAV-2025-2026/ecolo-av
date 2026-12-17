@@ -396,7 +396,7 @@ version of it all"), in Rust where it pays off.
 | Feed-forward + PI for speed and brake | **our own plan**, 27 Oct ([control plan](designs/2026-10-27_control-plan.md)), before we read Autoware. Autoware's `pid_longitudinal_controller` does the same |
 | The smooth stop | read in Autoware's design (`pid_longitudinal_controller`, their docs; Apache-2.0). Our code and numbers, in `speed_control.py` |
 | MPC for steering | read in Autoware's design (`mpc_lateral_controller`, their docs) |
-| Autoware | the Autoware Foundation's stack, Apache-2.0. We borrow designs, not code: it's large, C++, and on ROS 2 Humble ([research picks](designs/2026-10-28_research-picks.md)) |
+| Autoware | the Autoware Foundation's stack, Apache-2.0. We borrow designs, not code: it's large, C++, and on ROS 2 Humble (research picks) |
 
 ## 7. Trials: a challenger runs beside the default
 
@@ -422,8 +422,8 @@ the main ones if they work." A new follower doesn't replace the default. It runs
 | 3 runs per tour; loop time and missed 20 Hz ticks recorded | MPPI is random; a slow MPC mustn't look like bad maths |
 
 Scored by `measure controllers` and `measure atob`; the areas, leaders and challengers:
-[The league](league.md). The first design:
-[`designs/2026-10-29_trials.md`](designs/2026-10-29_trials.md).
+[The league](league.md). The first design,
+`designs/2026-10-29_trials.md`, was removed 17 Dec (tag `save/designs-2026-12-17`).
 
 ## Which rides best: sway
 

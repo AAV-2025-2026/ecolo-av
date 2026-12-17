@@ -182,7 +182,7 @@ Short; the words are in `docs/history/messages-*.md`, the work in `TODO.md`.
 | 2 Nov | Initial D red and black on all four screens; the diffusion planner in 0.2 as a trial, off by default, behind its guard | Ben |
 | 3 Nov | **No default switched for 0.2:** NDT-EKF was closer (0.018 m against 0.174 m) but needs the lot's map; the cubes were slower and once drove into a post ([Switches](switches.md)) | from the Gazebo runs |
 | 3 Nov | One screen per concept: **Drive** and **Hardware** ("just the stuff we control"); the HUD and the map stay in the car | Ben |
-| 4 Nov | Picked from the [weak links](designs/2026-11-04_weak-links.md): the clocks, the fence and the site file (TODO 100); the brake follows a wish (101); a behaviour state machine (102); research A, the car identifies itself (104). The tracker (103) paused 5 Nov; shadow mode (108) not picked | Ben |
+| 4 Nov | Picked from the weak links: the clocks, the fence and the site file (TODO 100); the brake follows a wish (101); a behaviour state machine (102); research A, the car identifies itself (104). The tracker (103) paused 5 Nov; shadow mode (108) not picked | Ben |
 | 5 Nov | **Our own algorithms:** for each area a new best hybrid from papers, known algorithms and current code, how the car stops first. Stock stays the default until ours wins; every algorithm stays. "One car" is for down the road | Ben |
 | 5 Nov | **Everything is a drop-in:** Gazebo, our simulator and the real sensors give the same topics; `pixi run drop-in` checks | Ben: "just swap out and test" |
 | 5 Nov | **Screens by computer:** the HUD and the street map stay raylib, on the Pi; laptop screens can be Bevy; the Orin runs no graphics and no simulator | Ben |

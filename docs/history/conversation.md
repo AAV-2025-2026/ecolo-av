@@ -1464,7 +1464,7 @@ Ben: "All the perception stack maybe, what part does what. When sitting at the c
 ### "Are we doing too much, and in the right order?" Too much: a small 0.2, and car day in two.
 
 - **The review:** three reviewers (scope, design, "could a student run car day alone?")
-  read [the road to 0.2](../designs/2026-11-01_road-to-0.2.md) against the repo.
+  read the road to 0.2 against the repo.
 - **Ben's answers:** split car day; a small 0.2; keep every idea for 0.3 and later.
 
 | What changed | Where |
@@ -1563,11 +1563,11 @@ filter goes beside the locks, never instead). Everything in one place:
 ### "please continue writing everything"
 
 Five designs, for the EGM review: [one window](../designs/2026-11-05_one-window.md)
-(Gazebo headless, one Rust Drive window; TODO 107), [the car that knows itself](../designs/2026-11-05_knows-itself.md)
+(Gazebo headless, one Rust Drive window; TODO 107), the car that knows itself
 (research A: measured numbers with error bars, a brake-health monitor, the safety filter in
 ego beside the locks, speed only first; TODO 104), [the behaviour layer and one speed profile](../designs/2026-11-05_behaviour-and-speed.md)
 (stop at X through Nav2's stock `speed_limit` topic; the lock stays as the guard; TODO 102),
-[tracks and memory](../designs/2026-11-05_tracks-and-memory.md) (the radar's own tracking
+tracks and memory (the radar's own tracking
 mode, a person lock, the blind-zone memory in the cubes node; TODO 103, 93) and
 [shadow mode](../designs/2026-11-05_shadow-mode.md) (a SHADOW lock, the bag, a scorer; TODO 108).
 

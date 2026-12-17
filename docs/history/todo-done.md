@@ -374,7 +374,7 @@ Ben, 7 Nov: "We want diffusion." His choice: on the car in 0.3, a trial, low spe
 
 | # | Task | Status |
 |---|---|---|
-| 133 | **Diffusion for 0.3** ([design, As built 0.3](../designs/2026-11-02_diffusion-planner.md#as-built-03-7-8-nov), [trials](trials-log.md#diffusion-7-8-nov-the-u-turn-the-orin-the-car)): why the guard refused (G5 turns, G6 at the U-turn's cusp); each gear smoothed on its own, a wider second try for G5/G6 only, U-turn data, the map encoded once; record and replay plans offline; TensorRT/CUDA/CPU with fallbacks, FP16 export, `pixi run measure diffusion`; the car gate `diffusion_trial:=true`, 0.5 m/s ([car day A12](../car-day.md#a12-the-diffusion-planners-trial), test 4.27) | ✅ 8 Nov, branch `worktree-agent-a0cbc7e904c345e4d`: offline 77 → 87 % of plans with a passing sample, G5 2,197 → 850. Simulator, 3 runs each: 77 → **88 %** of plans from the model (84, 89, 92 %; 92 % after the merge), the U-turn 40 → 72 %, 12 of 12 legs, 171-175 s against the lattice's 180-185 s. ⬜ the Orin's timing (TensorRT), the car trial (A12) |
+| 133 | **Diffusion for 0.3** (design, As built 0.3, [trials](trials-log.md#diffusion-7-8-nov-the-u-turn-the-orin-the-car)): why the guard refused (G5 turns, G6 at the U-turn's cusp); each gear smoothed on its own, a wider second try for G5/G6 only, U-turn data, the map encoded once; record and replay plans offline; TensorRT/CUDA/CPU with fallbacks, FP16 export, `pixi run measure diffusion`; the car gate `diffusion_trial:=true`, 0.5 m/s ([car day A12](../car-day.md#a12-the-diffusion-planners-trial), test 4.27) | ✅ 8 Nov, branch `worktree-agent-a0cbc7e904c345e4d`: offline 77 → 87 % of plans with a passing sample, G5 2,197 → 850. Simulator, 3 runs each: 77 → **88 %** of plans from the model (84, 89, 92 %; 92 % after the merge), the U-turn 40 → 72 %, 12 of 12 legs, 171-175 s against the lattice's 180-185 s. ⬜ the Orin's timing (TensorRT), the car trial (A12) |
 
 ## 0.3: directions on the campus (7 Nov)
 
@@ -434,14 +434,14 @@ Ben, 7 Nov: "have the algorithms know about lag". MPPI out of Nav2 into our own 
 
 ## Wednesday 4 November: the weak links, for Thursday's pick
 
-Ben, 4 Nov: "think about the areas of this car and what is the weakest ... ideas on how to improve each section of the driving experience", then "save this full list". The list: [the weak links](../designs/2026-11-04_weak-links.md) (every area, the evidence, the ideas, the papers). Words: `docs/history/messages-2026-11-04.md`.
+Ben, 4 Nov: "think about the areas of this car and what is the weakest ... ideas on how to improve each section of the driving experience", then "save this full list". The list: the weak links (every area, the evidence, the ideas, the papers). Words: `docs/history/messages-2026-11-04.md`.
 
 | # | Task | Status |
 |---|---|---|
 | 99 | **The weak-links list**: every area, what's weakest, ideas tagged eng / res; the three research proposals (A: identification + a CBF safety filter; B: the lidar teaches the camera; C: degeneracy-aware NDT); the site file; the Nav2 verdict; the Drive screen | ✅ 4 Nov: `docs/designs/2026-11-04_weak-links.md`. ⬜ Thursday: Ben picks |
 | 105 | **Every research idea judged, and the new ones** (Ben, 4 Nov: "look at all the research ideas we have ... what improvements or edge can we bring"): the 20 ideas we had, each kept, folded or dropped; 12 new ones (shadow mode, the winter lot, the blind-zone memory, the radar's own tracker, the tuner on the harness, the VLM that may only say STOP, the brake-health monitor, speed by trust, shielded learning, pole landmarks, the truth rig, stop-and-stare); three threads (knows itself, the winter lot, learns safely) and a month-by-month plan | ✅ 4 Nov, corrected 5 Nov after the EGM review: a backlog, not a plan; "drop" is now "not pursued; stays available". ⬜ Ben: its proposals |
-| 106 | **One great car** (Ben, 4 Nov: "taking the best of everything we know ... Simplify down to the best parts of each algorithm and put them all together into the best of all worlds"): the direction after 0.3; a convergence table, one winner per area, in [one car](../designs/2026-11-04_one-car.md) | ✅ 4 Nov written (one car, section 4). **Corrected by Ben, 5 Nov:** one design is for down the road; now we build new algorithms of our own from papers, known algorithms and current implementations. Ben, 5 Nov: keep every algorithm, a new best hybrid per area, **how the car stops first**, stock stays the default until ours wins. ⬜ the stopping design, after the EGM stages |
-| 109 | **The EGM review of the 4-5 Nov designs** ([report](../designs/2026-11-05_egm-review.md)): none passed; all eight corrected after it, and all but `one-car` are now far too long for "short pages" | ✅ 5 Nov, uncommitted. ⬜ cut them down: the stopping design takes Part 3 of `knows-itself` and the requirements in `behaviour-and-speed`; `one-window` can split off SWAP |
+| 106 | **One great car** (Ben, 4 Nov: "taking the best of everything we know ... Simplify down to the best parts of each algorithm and put them all together into the best of all worlds"): the direction after 0.3; a convergence table, one winner per area, in one car | ✅ 4 Nov written (one car, section 4). **Corrected by Ben, 5 Nov:** one design is for down the road; now we build new algorithms of our own from papers, known algorithms and current implementations. Ben, 5 Nov: keep every algorithm, a new best hybrid per area, **how the car stops first**, stock stays the default until ours wins. ⬜ the stopping design, after the EGM stages |
+| 109 | **The EGM review of the 4-5 Nov designs** (report): none passed; all eight corrected after it, and all but `one-car` are now far too long for "short pages" | ✅ 5 Nov, uncommitted. ⬜ cut them down: the stopping design takes Part 3 of `knows-itself` and the requirements in `behaviour-and-speed`; `one-window` can split off SWAP |
 | 110 | **How the car stops** ([design](../designs/2026-11-05_how-the-car-stops.md)): Ben's first hybrid, one stopping law from `approach.py`, `dynamics.py`, `speed.py` and `geofence.py` | ✅ 7 Nov `stop_law.py` (row 137), with the speed loop's lag in ρ; the trackers use it, the point driver with `stop_law:=hybrid`. ⬜ the point driver in Gazebo, 10 runs against `approach`; the CBF filter |
 | 117 | **One RViz** (Ben, 5 Nov: "two nav screens"): `demo_all.sh` says `rviz:=false` | ✅ edited 5 Nov; not launched yet |
 | 118 | **Everything is a drop-in** (Ben, 5 Nov: "just swap out and test"): one conformance check against `docs/interfaces.yaml` for any sensor source or algorithm, and find what still depends on Gazebo by name | ✅ 5 Nov: `pixi run drop-in`, the contract's `drop_in` rules, `/vehicle/sim/` and `/control/sim/`, target `sim`. Against real sensors: not yet |
@@ -449,7 +449,7 @@ Ben, 4 Nov: "think about the areas of this car and what is the weakest ... ideas
 
 ## Tuesday 3 November: 0.2 polished for the meeting (4 Nov), then the car
 
-Ben, 3 Nov: "Tomorrow is meeting day and we want to have 0.2 fully polished and documented ready to go." The plan: [the brief](../designs/2026-11-03_release-0.2-brief.md), "Recommendations for today". Words: `docs/history/messages-2026-11-03.md`.
+Ben, 3 Nov: "Tomorrow is meeting day and we want to have 0.2 fully polished and documented ready to go." The plan: the brief, "Recommendations for today". Words: `docs/history/messages-2026-11-03.md`.
 
 | # | Task | Status |
 |---|---|---|
@@ -954,19 +954,19 @@ Ben, 7 Nov: the Rust replaces the C++, WiFi pages too, with JSON instead of stre
 
 | # | Task | Status |
 |---|---|---|
-| 126 | **The hardware debug plan** ([brief](../designs/2026-11-07_esp32-debug-link_brief.md), "The plan now"; [second review](../designs/2026-11-07_esp32-debug-link_review-2.md)). Steps: today's log; USB cable and Pololu's tools; two small fixes and paper sheets; the Pi ready; Rust with no radio; record the joystick path, PASS or FAIL; return wire and graphs in `hw_panel`; the steering page; timing test and WiFi pages. Replaces the 6 Nov [bench link](../designs/2026-11-06_bench-link.md) | ⬜ proposed, order chosen by Ben. Nothing built. 🔒 the hardware people: a USB cable, the current limits, the return wire, where the steering and brake sensors connect |
+| 126 | **The hardware debug plan** ([brief](../designs/2026-11-07_esp32-debug-link_brief.md), "The plan now"; [second review](../designs/2026-11-07_esp32-debug-link_review-2.md)). Steps: today's log; USB cable and Pololu's tools; two small fixes and paper sheets; the Pi ready; Rust with no radio; record the joystick path, PASS or FAIL; return wire and graphs in `hw_panel`; the steering page; timing test and WiFi pages. Replaces the 6 Nov bench link | ⬜ proposed, order chosen by Ben. Nothing built. 🔒 the hardware people: a USB cable, the current limits, the return wire, where the steering and brake sensors connect |
 
 ### Wednesday 4 November: the weak links, for Thursday's pick
 
-Ben, 4 Nov: "think about the areas of this car and what is the weakest ... ideas on how to improve each section of the driving experience", then "save this full list". The list: [the weak links](../designs/2026-11-04_weak-links.md) (every area, the evidence, the ideas, the papers). Words: `docs/history/messages-2026-11-04.md`.
+Ben, 4 Nov: "think about the areas of this car and what is the weakest ... ideas on how to improve each section of the driving experience", then "save this full list". The list: the weak links (every area, the evidence, the ideas, the papers). Words: `docs/history/messages-2026-11-04.md`.
 
 | # | Task | Status |
 |---|---|---|
 | 100 | **The clocks, walk the fence, the site file** (keep-in, keep-out, speed zones, named places, missions; stock Nav2 filters) | ⬜ **picked** 4 Nov (Ben: "The clock yes"); the fence and the site file go with the first lot visit |
 | 101 | **The brake follows a wish** (control plan step 1: feed-forward + PI for throttle and brake) | ⬜ **picked** 4 Nov. Needs a driven-wheel speed (TODO 49b), then `pi` and test 4.3 **on the ground**: never `pi` on stands without that speed. 5 Nov: the geofence holds programs in every mode until that mode's stop is measured (`pi_loop_decel`) |
 | 102 | **A behaviour state machine + a speed profile on the path** ([design](../designs/2026-11-05_behaviour-and-speed.md)) (DRIVE → APPROACH → STOPPED → WAIT → GO; PERSON_AHEAD; "stop at X" for the sign, the fence and the goal; jerk-limited speed along the path) | ⬜ **picked** 4 Nov; corrected 5 Nov: a speed cap on Nav2, not one profile for everything; a small node (proposed); no radar targets. The stopping law moves to [how the car stops](../designs/2026-11-05_how-the-car-stops.md), which comes first |
-| 103 | **The tracker** ([design](../designs/2026-11-05_tracks-and-memory.md)): an ID, a speed and a class for each radar cluster and cube group; a person means stop and wait | ⏸ **paused** (Ben, 5 Nov): after the stopping design, and once the radar is on the car. What must be true to resume is in the design; the radar's mode is not a switch |
-| 104 | **Research A** ([design](../designs/2026-11-05_knows-itself.md)): the car identifies itself (delay, lag, braking, with error bars) and a CBF safety filter in ego, fed by the site file's fence | ⬜ **picked** 4 Nov. Staged: the measured numbers (TODO 52b), the closed loop, the monitor, then the filter beside the locks. Where it goes: proposed before twist_mux, not in ego (K1, Ben's) |
+| 103 | **The tracker** (design): an ID, a speed and a class for each radar cluster and cube group; a person means stop and wait | ⏸ **paused** (Ben, 5 Nov): after the stopping design, and once the radar is on the car. What must be true to resume is in the design; the radar's mode is not a switch |
+| 104 | **Research A** (design): the car identifies itself (delay, lag, braking, with error bars) and a CBF safety filter in ego, fed by the site file's fence | ⬜ **picked** 4 Nov. Staged: the measured numbers (TODO 52b), the closed loop, the monitor, then the filter beside the locks. Where it goes: proposed before twist_mux, not in ego (K1, Ben's) |
 | 107 | **One developer window** ([design](../designs/2026-11-05_one-window.md)) (Ben, 5 Nov: "a single screen just for the developers and a list of algo so you can swap"): `demo` opens Gazebo headless and **one** Rust window: 3D, the Nav2 map you click on, NDT and ICP, the algorithm list with SWAP. RViz off unless `--rviz`. The street map and the HUD stay in the car. Not Gazebo's renderer compiled into Rust | ⬜ 0.3; the design corrected after the EGM review. Proposed: raylib, with Gazebo's real picture as a panel; Bevy only on a written test (D1, Ben's). Replaces TODO 73's merge into the cockpit |
 | 108 | **Shadow mode** (research thread 3, step 1): while a person drives, Nav2 and the other automatic drivers keep publishing under a SHADOW lock (twist_mux 60), the bag records what each would have done, `shadow_score.py` scores the disagreement | ⬜ **not picked**: proposed, in stages ([design](../designs/2026-11-05_shadow-mode.md)): recording and a score on real bags first; a live lock only if that shows a need (S1, Ben's) |
 | 111 | **The radar driver can die on a short frame**, in today's default mode too: `unpack` returns `None`, the generator raises, and the publisher reuses the dead generator (`TI.py:117, 125`; `pc_publisher.py:110, 143`). Read, not run | ⬜ |
@@ -984,7 +984,7 @@ Ben, 4 Nov: "think about the areas of this car and what is the weakest ... ideas
 
 ### Tuesday 3 November: 0.2 polished for the meeting (4 Nov), then the car
 
-Ben, 3 Nov: "Tomorrow is meeting day and we want to have 0.2 fully polished and documented ready to go." The plan: [the brief](../designs/2026-11-03_release-0.2-brief.md), "Recommendations for today". Words: `docs/history/messages-2026-11-03.md`.
+Ben, 3 Nov: "Tomorrow is meeting day and we want to have 0.2 fully polished and documented ready to go." The plan: the brief, "Recommendations for today". Words: `docs/history/messages-2026-11-03.md`.
 
 | # | Task | Status |
 |---|---|---|
@@ -1002,7 +1002,7 @@ Ben, 3 Nov: "Tomorrow is meeting day and we want to have 0.2 fully polished and 
 
 Ben, 1 Nov: "Lets maybe aim at this being 0.2 version ... I think we are trying to get to 0.2 so maybe we merge in all the code. Do some testing and then extend the whats new document to include everyhting?"
 
-**0.2 = sim-complete, car-ready. 0.3 = it drove.** After the review ([the road to 0.2](../designs/2026-11-01_road-to-0.2.md)), Ben, 1 Nov: split car day; a **small** 0.2; keep every idea for 0.3 and later.
+**0.2 = sim-complete, car-ready. 0.3 = it drove.** After the review (the road to 0.2), Ben, 1 Nov: split car day; a **small** 0.2; keep every idea for 0.3 and later.
 
 #### Done in 0.2
 

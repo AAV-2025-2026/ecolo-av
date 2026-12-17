@@ -217,7 +217,7 @@ Ben, 13 Dec: "strip that never won". Each went on the
 | The code (no ROS) | `aav_description.stacks`: `load`, `switches`, `resolve`, `describe` |
 | Its tests | `ros/bringup/aav_description/test/test_stacks.py`: every switch real, `ours` reverses, a hand-set switch wins; `aav_bringup/test/test_sim_launch.py`: ours by default, `best` is the champions, `stock` refused, a hand-set switch wins |
 | The launch | `sim.launch.py stack:=` |
-| The designs | [one shape](designs/2026-11-13_one-shape.md), "The league"; [the whole car](designs/2026-11-14_the-whole-car.md), step 7; [the first trials](designs/2026-10-29_trials.md) |
+| The designs | [one shape](designs/2026-11-13_one-shape.md), "The league"; [the whole car](designs/2026-11-14_the-whole-car.md), step 7; the first trials |
 
 Not yet: `stack:=` on `car.launch.py`, and `pixi run measure league` (re-score every
 challenger and propose a swap).

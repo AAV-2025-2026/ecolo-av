@@ -431,7 +431,7 @@ Also [Q1-Q34](docs/decisions.md) and its "Also waiting on the team".
 | "Two drive paths": the bridge refuses a second mux or heartbeat | later |
 | A stop sign seen stays on the map | needs two rules first |
 | The little robot's eyes on the HUD | later |
-| The research backlog ([research ideas](docs/designs/2026-11-04_research-ideas.md)) | paused |
+| The research backlog (research ideas) | paused |
 
 ## 12. For the 2027-28 team
 

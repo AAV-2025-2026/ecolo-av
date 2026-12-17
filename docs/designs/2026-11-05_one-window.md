@@ -535,7 +535,7 @@ Read from their GitHub pages only; not built or run.
 
 ## Related
 
-[One car](2026-11-04_one-car.md), [the weak links](2026-11-04_weak-links.md),
-[the EGM review](2026-11-05_egm-review.md), [the debug HUD's design](2026-10-29_debug-hud.md),
+One car, the weak links,
+the EGM review, [the debug HUD's design](2026-10-29_debug-hud.md),
 `docs/hud.md`, `docs/switches.md`, `docs/foxglove.md`, `tools/demo_all.sh`, `tools/pick.py`,
 TODO 73, 87, 90, 107.

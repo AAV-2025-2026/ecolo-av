@@ -126,8 +126,8 @@ speed](2026-11-05_behaviour-and-speed.md), as are long waits and every state.
 
 ## The filter: the same curve as a bumper
 
-**Later:** it needs the closed loop and measured numbers. Part 3 of the old [knows
-itself](2026-11-05_knows-itself.md) is now here. The monitor's `r` and the σ come from there.
+**Later:** it needs the closed loop and measured numbers. Part 3 of the old knows
+itself is now here. The monitor's `r` and the σ come from there.
 
 ```text
    ρ̂ = ρ + k·σ_ρ      b̂ = r·a − k·σ_b      k = 2      S uses ρ̂ and b̂
@@ -252,6 +252,6 @@ Ten runs, as three clean runs can pass by luck. `measure atob` has a jerk column
 
 ## Related
 
-[One car](2026-11-04_one-car.md), [behaviour and speed](2026-11-05_behaviour-and-speed.md),
-[knows itself](2026-11-05_knows-itself.md), [the EGM review](2026-11-05_egm-review.md),
+One car, [behaviour and speed](2026-11-05_behaviour-and-speed.md),
+knows itself, the EGM review,
 `docs/geofence.md`, TODO 101, 102, 104, 110.

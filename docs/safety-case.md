@@ -2,7 +2,7 @@
 
 One section per hazard: **what stops it**, **the number** that shows it works, and **who
 measured it**. TODO 159, from [the whole car](designs/2026-11-14_the-whole-car.md)
-("What is missing", row 8) and [weak links](designs/2026-11-04_weak-links.md) 4.7.
+("What is missing", row 8) and weak links 4.7.
 
 !!! warning "Nothing here has been measured on the car"
     Every number below comes from Ravensim (Gazebo before 16 Nov), bench mode, QEMU or unit tests.

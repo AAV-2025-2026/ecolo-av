@@ -449,7 +449,7 @@ on the team Drive. Python with `mcap`,
 
 ## 8. Next: matching the lidar to a map (NDT and ICP)
 
-Built as a trial on 29 Oct (`aav_ndt`, research [pick 2](designs/2026-10-28_research-picks.md)). GPS gets the car to within a metre or two. To get to centimetres without RTK,
+Built as a trial on 29 Oct (`aav_ndt`, research pick 2). GPS gets the car to within a metre or two. To get to centimetres without RTK,
 match what the lidar sees now against a map of the lot.
 
 ### NDT: blobs

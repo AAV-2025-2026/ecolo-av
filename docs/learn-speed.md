@@ -123,7 +123,7 @@ signals: good to about **0.05 m/s**. Our driver (`ublox_gps`) publishes it on
 
 ## 5. Lidar localization: planned
 
-Planned (research pick 2, [research picks](designs/2026-10-28_research-picks.md)).
+Planned (research pick 2, research picks).
 NDT matches each lidar scan against a saved map of the lot, to a few centimetres
 ([Learn: localization §8](learn-localization.md#8-next-matching-the-lidar-to-a-map-ndt-and-icp)).
 

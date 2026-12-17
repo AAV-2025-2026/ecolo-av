@@ -242,7 +242,7 @@ inside a box, it gets the box's name, and the cubes give its distance.
 ## 7. Where are we? NDT on a saved map
 
 GPS is good to 1-3 m. A lidar matched to a **saved map** of the lot is good to centimetres
-([research picks](designs/2026-10-28_research-picks.md), pick 2; built 29 Oct as `aav_ndt`,
+(research picks, pick 2; built 29 Oct as `aav_ndt`,
 in Rust: `ndt:=true` scores it, `ndt_ekf:=true` feeds it to `ekf_global`, a challenger).
 
 **NDT** (Normal Distributions Transform) keeps the map as cubes too, but each cube holds a

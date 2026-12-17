@@ -315,6 +315,6 @@ are taken above. Neither reviewer questioned the direction.
 
 ## Related
 
-[One developer window](2026-11-05_one-window.md), [one car](2026-11-04_one-car.md),
+[One developer window](2026-11-05_one-window.md), one car,
 [how the car stops](2026-11-05_how-the-car-stops.md), `ros/hud/aav_dev_window`, `docs/simulation.md`,
 TODO 93, 114-118. [Its reviews](#the-egm-reviews-5-nov).

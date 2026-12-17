@@ -788,7 +788,7 @@ impl Default for UiState {
     }
 }
 
-/// The ALGORITHMS tab's rows: the choices, each made at launch (`docs/designs/2026-11-04_one-car.md`).
+/// The ALGORITHMS tab's rows: the choices, each made at launch (`docs/league.md`).
 const ALGORITHMS: [(&str, &[&str]); 5] = [
     (
         "Planner",
