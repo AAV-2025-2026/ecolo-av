@@ -40,6 +40,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `colcon_test.sh` | `colcon test` several packages at a time, each pytest run on a ROS domain of its own (`pytest_plugins/aav_ros_domain.py`), then the few tools tests that need ROS (`test_atob_score.py`, `test_link_check.py`), then the results | inside `test` |
 | `lint.sh` | ament_flake8 and ament_pep257 on our Python | `lint` |
 | `rust_lint.sh` | Clippy (hints about likely mistakes) and rustfmt on every Rust program, the ROS nodes too | `rust-lint` |
+| `benchmark.sh` | criterion on the hot paths (0.7, P4): `voxel-map-core` (one cloud), `ndt-core`, `costmap`, `lattice-planner`, `mpc-core` (a tick, a post beside it too); each run against the last, in `target/bench/criterion`; `benchmark mpc`: one | `benchmark` |
 | `release_charts/` | the 0.4 guide's charts (`charts.py <out dir>`) and its screenshot crops (`crop.py`); run by hand with matplotlib and Pillow | by hand |
 | `check_graph.py` | the running graph against `docs/interfaces.yaml`; then `/localization/health`'s line (warn only) | `check <profile>` |
 | `bench_check.py` | starts bench mode, tests the whole graph: contract, drive, e-stops | `bench-check` |
@@ -99,6 +100,10 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `score_drive.py` | one scorecard for any recorded drive, sim or car: time, distance, top speed, time over the road ahead's limit, passes beyond its end, metres off the plan, holds, locks, a person driving (`--json`) | - (ros.sh) |
 | `nightly.py` | the nightly driving scores: s-course, s-course-walker and the parked car 3x each, one at a time on a quiet computer (load under 6), each in its own process group; a row a run into `~/aav-tests/nightly/scores.csv`, the graph `scores.png`; never fails a build ([nightly](../docs/nightly.md)) | `nightly` |
 | `nightly_scores.py` | its numbers: a course's `result.yaml` and the parked car's line read, the CSV, the nights, the graph (matplotlib; no ROS, tested) | - |
+| `profile_run.py` | which programs are overdoing it: one test course (`course_run.py`, its own process group), every program's CPU seconds and memory each second (psutil); `profile.md` (the heaviest first), `samples.csv`, into `~/aav-tests/profile/` (0.7, P1) | `profile` |
+| `profile_usage.py` | its numbers: a program's name from its command line, CPU % from CPU seconds, the table (no ROS, tested) | - |
+| `latency_chain.py` | the latency chain (0.7, P2): one virtual car at the s-course's start (`course_run.car_on`), a post placed 8 m ahead on its plan once it rolls; when each stage first shows it: lidar, cubes, costmap, plan, steering, the car (sim time); `latency.md` into `~/aav-tests/latency/` | `latency` |
+| `latency.py` | its numbers: the post in a cloud, in a grid, round a plan; each stage's time and the gaps (no ROS, tested) | - |
 | `replay_commands.sh` | plays a bag's commands into `/drivers/replay/cmd_vel` (no flags, never local) | - |
 | `build_engine.py` | the Orin's TensorRT model, on the Orin (JetPack's Python) | - |
 | `cam_check.py` | the camera and the detector live (`lab.launch.py` with a camera, in its own process group): boxes and names on its own page, port 8791; the numbers by `cam_stats.py` (no ROS, tested). Saves no picture | `cam-check` |
@@ -245,7 +250,7 @@ Each lands outside git, checksum pinned where the script says.
 
 ## Invariants
 
-- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly and their checks run through
+- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly, profile, latency and their checks run through
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
   **Named exceptions:** `crowd --world SUBNET` and `world-record --subnet` reach the network, but only the world

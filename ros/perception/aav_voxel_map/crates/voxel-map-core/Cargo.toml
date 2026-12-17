@@ -11,5 +11,13 @@ license = "TODO"
 # golden check (tests/golden.rs) takes today's cubes on the recorded clouds as its yardstick.
 voxels = { path = "../../../aav_voxels/crates/voxels" }
 
+[dev-dependencies]
+# Benchmarks only (benches/feed.rs, 0.7 P4), as costmap's and ndt-core's.
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "feed"
+harness = false
+
 [lints]
 workspace = true

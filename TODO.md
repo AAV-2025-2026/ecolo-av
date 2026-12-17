@@ -82,10 +82,10 @@ Goal (Ben): find the parts that are overdoing it, for a quality release.
 
 | # | What | Status |
 |---|---|---|
-| P1 | `pixi run profile`: drive a fixed route in the sim, sample every node's CPU % and memory each second, write one table (the top 3 heaviest programs) | ⬜ |
-| P2 | Latency chain: one lidar sweep's stamp through cubes → costmap → plan → command; where the delay builds up | ⬜ |
+| P1 | `pixi run profile`: drive a fixed route in the sim, sample every node's CPU % and memory each second, write one table (the top 3 heaviest programs) | ✅ 17 Dec: `pixi run profile`. The s-course: the simulator 45 % of a core, nav_group 11 %, aav_web 7 %; all 42 programs 132 %, 2.2 GB |
+| P2 | Latency chain: one lidar sweep's stamp through cubes → costmap → plan → command; where the delay builds up | ✅ 17 Dec: `pixi run latency`: a post 8 m ahead of the rolling car; lidar, cubes, costmap, plan, steering, the car, in sim time |
 | P3 | Flame graphs of the heaviest Rust programs: samply (Mac and Linux), perf on the Orin, Apple Instruments on a Mac | ⬜ |
-| P4 | criterion benchmarks on the no-ROS cores (voxel-map-core, ndt-core, the MPC), so a slowdown shows the day it lands | ⬜ |
+| P4 | criterion benchmarks on the no-ROS cores (voxel-map-core, ndt-core, the MPC), so a slowdown shows the day it lands | ✅ 17 Dec: `pixi run benchmark` (all five; new: a voxel-map cloud 1.5 ms, an MPC tick 0.4 ms, 1.9 ms with a post beside it) |
 | P5 | ros2_tracing (LTTng, Linux and the Orin only): every callback's and message's real timing | ⬜ |
 | P6 | The Orin: tegrastats and jtop for CPU, GPU, memory and power during a drive; Nsight Systems for the detector on the GPU (TensorRT) | ⬜ |
 | P7 | Perception quality: in the sim, precision and recall per kind of object against the truth; on the real car, a few hundred hand-labelled recorded frames | ⬜ |

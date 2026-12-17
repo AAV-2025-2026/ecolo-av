@@ -24,6 +24,12 @@ serde_json = "1"
 # The trajectory's speed reference (step 3), for the closed-loop test: the node builds it
 # with the same module (follow-core's `trajectory`).
 follow-core = { path = "../follow-core" }
+# Benchmarks only (benches/tick.rs, 0.7 P4), as costmap's and ndt-core's.
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "tick"
+harness = false
 
 [lints]
 workspace = true

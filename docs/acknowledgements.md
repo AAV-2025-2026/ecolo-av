@@ -262,7 +262,7 @@ Used by `aav_mpc_data` only, which was removed on 13 Dec (Ben); its code is in t
 | **mcap**, **mcap-ros2-support** (Foxglove, Python) | MIT | runs, laptops only | `map-drive` reads a recording without ROS (TODO 250) |
 | **rosbag2** (its MCAP storage, `zstd_fast` preset); image_transport's `republish` | Apache-2.0; BSD | runs | the mapping drive's recorder and its JPEG copies of the cameras (`pixi run record-drive`, TODO 249) |
 | **chrony** (`chronyc tracking`) | GPL-2.0 | runs, a separate program | the recording kit's clock check on each car computer (TODO 249) |
-| **criterion** (Brook Heisler, Jorge Aparicio) | MIT / Apache-2.0 | benchmarks only | MPPI's tick, the planner's legs, the costmap's updates and an NDT match timed with statistics (`benches/`, TODO 203) |
+| **criterion** (Brook Heisler, Jorge Aparicio) | MIT / Apache-2.0 | benchmarks only | the planner's legs, the costmap's updates, an NDT match, a voxel-map cloud and an MPC tick timed with statistics (`benches/`, `pixi run benchmark`; MPPI's tick until 15 Dec) |
 | **tracing**, **tracing-subscriber** (tokio-rs) | MIT | runs, only when built in | the MPPI tick's stages as spans, timed on stderr (`aav_mppi` feature `trace`, TODO 196; went with MPPI, 15 Dec) |
 | **axum**, **tokio** (tokio-rs) | MIT | runs | the Orin's web page: its HTTP server (`aav_web`, aav_hud's `web-app`) |
 | **axum-server** (programatik29, [github.com/programatik29/axum-server](https://github.com/programatik29/axum-server), 0.9, from crates.io) | MIT | runs | `aav_web --tls-cert`: HTTPS (and HTTP/2) beside the plain page, where browsers give the views WebGPU (screens in the browser, step 1) |

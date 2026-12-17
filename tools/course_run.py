@@ -38,6 +38,7 @@ Calls       /vehicle/sim/spawn_entity (simulation_interfaces/SpawnEntity),
 """
 
 import argparse
+import contextlib
 import csv
 import dataclasses
 import math
@@ -295,8 +296,14 @@ def read_truth(path):
         return [tuple(float(r[k]) for k in ('s', 'x', 'y', 'yaw')) for r in csv.DictReader(f)]
 
 
-def run(course, follower, cameras, out, fenced=True, launch=()):
-    """Start the car, drive the course, stop the car; return (score or None, why not)."""
+@contextlib.contextmanager
+def car_on(course, follower, cameras, out, launch=()):
+    """
+    Start one virtual car at the course's start, on a free domain of 61-80; stop it after.
+
+    Yields None once its launch has started its nodes (this process is then on its
+    domain), else why not (a str). `tools/latency_chain.py` starts its car the same way.
+    """
     from aav_io_mux.domains import free_domain
     template = virtual_cars.CAR_FILE.read_text()
     allowed = yaml.safe_load(template)['slots']['follower']['allowed']
@@ -325,16 +332,26 @@ def run(course, follower, cameras, out, fenced=True, launch=()):
     try:
         # A node on the domain before the launch's own check makes it refuse the domain.
         end = time.monotonic() + START_TIME
+        started = None
         while not virtual_cars.launched(log.read_text(errors='replace')):
             if launch.poll() is not None or time.monotonic() > end:
-                return None, f'the car did not start: {log}'
+                started = f'the car did not start: {log}'
+                break
             time.sleep(1.0)
+        yield started
+    finally:
+        virtual_cars.stop([launch])
+
+
+def run(course, follower, cameras, out, fenced=True, launch=()):
+    """Start the car, drive the course, stop the car; return (score or None, why not)."""
+    with car_on(course, follower, cameras, out, launch) as why_not:
+        if why_not:
+            return None, why_not
         arrived, why = drive(course, out / 'truth.csv', fenced)
         if arrived is None:
             return None, why
         return courses.score(course, read_truth(out / 'truth.csv'), arrived), why
-    finally:
-        virtual_cars.stop([launch])
 
 
 def main(argv=None):
