@@ -2,6 +2,7 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed (15 Dec). A build plan for the accepted design, not a new design.
+  Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes are in.
 * **Date:** 2026-12-15
 * **Request:** TODO row 14: "Lane layer in RavenTiles (lane-map design)". Our own lane layer;
   Lanelet2 only as an `.osm` importer; who reads it; how drives fix lanes.
@@ -37,7 +38,8 @@ This page adds only what changed since 3 Dec, and the order to build it in.
 |---|---|
 | **lane layer** | the tiles' `lanemap/` layer: our own YAML lanes, lines and stop lines |
 | **importer** | a tool that reads a Lanelet2 `.osm` once and writes a lane layer |
-| **measured kerb** | a kerb line in the joiner's `kerbs/` layer, seen by 2 drives or more |
+| **measured kerb** | a kerb line in the joiner's `kerbs/` layer, seen by 2 drives or more (the joiner's step 9, later) |
+| **the linked folder** | the tiles folder `maps/campus/chunks` points at (the joiner's §6) |
 | **road ahead** | `/world/road_ahead`: behaviour's line and stops for the next 40 m |
 
 ---
@@ -46,11 +48,11 @@ This page adds only what changed since 3 Dec, and the order to build it in.
 
 | # | Then (3 Dec) | Now (15 Dec) | Change to the plan |
 |---|---|---|---|
-| C1 | `lanemap/` comes with **manifest version 3** | version 3 already went to the `scene` layer (5 Dec); since then a reader skips a layer it doesn't know (`Manifest::skipped`) | **no new version**: `lanemap/` is a new layer name, as `cells/` was |
+| C1 | `lanemap/` comes with **manifest version 3** | version 3 already went to the `scene` layer (5 Dec); since then a reader skips a layer it doesn't know (`Manifest::skipped`) | **no new version**: `lanemap/` is a new layer name, as `cells/` was. But an old **writer** drops skipped layers and unknown keys (`manifest.rs:146`): every writer must keep them (the joiner's step 1) before step 2 lands. The loader refuses a folder whose `layers.lanemap` is missing or 0, not one "under version 3" |
 | C2 | step 10 removes the XML reader (`from_osm`, `roxmltree`) | Ben, 14 Dec: Lanelet2 stays **as an `.osm` importer only** | keep `from_osm` behind a bin, `lanemap-import`; no node reads `.osm` at run time |
-| C3 | "fixing the map by driving" is a later design (§12) | the [map joiner](2026-12-15_map-joiner.md) writes measured **`kerbs/`** | the validator and the editor use them (below) |
-| C4 | the trajectory line not mentioned | the trajectory line is built (TODO 16): `look_ahead` reads `/world/road_ahead` | no new reader: it gets stop lines through behaviour (below) |
-| C5 | `next_id` in `chunks.yaml` | the joiner's kerbs share the same id space | `next_id` comes in step 2, before the joiner's `kerb-bake` |
+| C3 | "fixing the map by driving" is a later design (§12) | the [map joiner](2026-12-15_map-joiner.md) writes measured **`kerbs/`** (its step 9, later) | the validator and the editor use them (below) |
+| C4 | the trajectory line not mentioned | the trajectory line is built (TODO 16): `look_ahead` reads `/world/road_ahead` | no new reader: it gets stop lines through behaviour, which **already** sends `stop_line` stops (from the planner's route stops and `lanes.yaml`). `/ego/ahead`'s note "No stop lines yet" is stale now: fixed in `docs/interfaces.yaml` in step 1 |
+| C5 | MPPI and `aav_lane_pose` (Python) read lanes | MPPI went on 15 Dec (`save/mppi-2026-12-15`); lane pose is Rust (`aav_lane_pose/crates/lane-fix`); `mpc_lag` is `aav_mpc` (13 Dec) | MPPI out; lane pose reads `lanelet-map` directly; `lanemap-json` only for the Python tools |
 
 ---
 
@@ -58,11 +60,13 @@ This page adds only what changed since 3 Dec, and the order to build it in.
 
 ```text
  lanemap/*.yaml ──▶ lanelet-map: load all, validate ──┬─▶ planner (route on lanes, lane centre, pass)
-                                                      ├─▶ behaviour ──▶ /world/road_ahead ──┬─▶ ego, MPC, MPPI
+                                                      ├─▶ behaviour ──▶ /world/road_ahead ──┬─▶ ego
                                                       │   (stop lines, lane bounds)          └─▶ look_ahead ─▶ the trajectory line
                                                       ├─▶ costmap (lane bounds)
+                                                      ├─▶ the MPC's corridor (mpc-core corridor.rs)
+                                                      ├─▶ lane pose (lane-fix, Rust)
                                                       ├─▶ map editor, web views (draw)
-                                                      └─▶ lanemap-json ─▶ Python (lane pose, tools)
+                                                      └─▶ lanemap-json ─▶ Python tools
 ```
 
 | Reader | Reads it how | Notes |
@@ -70,9 +74,11 @@ This page adds only what changed since 3 Dec, and the order to build it in.
 | **Route** (which roads) | `street_router` (`router: campus`) keeps OpenStreetMap's **road** graph | a road route is enough for "which roads"; lanes start at the planner |
 | **Planner** (which lane, its centre) | `LaneRouter::from_lanemap`, `lane_graph:=lanemap` | the design's step 3 |
 | **Behaviour** (stops, lane bounds) | the same loader, a `lanemap:=` folder parameter | the design's step 4; its stops go out on `/world/road_ahead` |
-| **The trajectory line** | **not directly**: `look_ahead` already reads `/world/road_ahead`, whose stops include `stop_line` | once behaviour reads the lane layer, `road_why` can say `stop_line`; `/ego/ahead`'s note "no stop lines yet" is updated in that step |
+| **The trajectory line** | **not directly**: `look_ahead` already reads `/world/road_ahead`, whose stops include `stop_line` | `road_why` can already say `stop_line`; the lane layer only changes where behaviour gets them |
+| **The MPC's corridor** | `mpc-core`'s `corridor.rs` loads `lanemap/` through `lanelet-map` | not from `/world/road_ahead`: `aav_mpc`'s README says why (no `behaviour:=true` needed, no frame lag) |
+| **Lane pose** | `lane-fix` (Rust) reads `lanelet-map` directly | no JSON hop |
 | **Costmap** | lane bounds: soft (`solid`, `dashed`, `none`), hard (`kerb`) | the design's step 4 |
-| **Screens** | the web views and the map editor draw lanes from the tiles | the views read `lanes/` today; `lanemap/` after step 2 |
+| **Screens** | the web views and the map editor draw lanes from the tiles | the views read `lanes/` today; `lanemap/` in step 8 (with the editor) |
 | **Safety locks** | **never** | they read the raw sensors, not maps |
 
 ---
@@ -81,10 +87,14 @@ This page adds only what changed since 3 Dec, and the order to build it in.
 
 Three ways, smallest first. None changes a lane without a person.
 
+**One history.** Every writer of a campus folder (the editor's lane save, `tile-join`) starts
+from the linked folder and writes `chunks-<n+1>/`; only Approve moves the link, and a save is
+refused if the link moved after the folder was opened. So a lane edit and a join never fork.
+
 | Way | What | When |
 |---|---|---|
-| 1. Draw over the drive | the editor draws the joined NDT points and the measured kerbs under the lanes; a person drags the lines | the design's step 8 + the joiner's step 5 |
-| 2. Kerb check | the validator warns when a lane's `kerb` line is over **0.3 m** from a measured kerb in the same tile, or a measured kerb crosses a lane | after the joiner's step 3 |
+| 1. Draw over the drive | the editor draws the joined NDT points (and the measured kerbs, once there) under the lanes; a person drags the lines | the design's step 8 + the joiner's step 5 |
+| 2. Kerb check | a warning when a lane's `kerb` line has no measured kerb within **0.3 m** (from any tile: the layer is loaded whole), or a measured kerb crosses a lane. It lives in `map-tiles` (which depends on `lanelet-map`, not the other way), or takes the kerb lines as an argument. No `kerbs/`: the check does nothing, and the car still starts | after the joiner's step 9 |
 | 3. Snap | in the editor, pick a lane line and a measured kerb: the line's points move onto it (one edit, undoable) | with way 2 |
 | later | a paint picture from lidar intensity; lines snapped to paint | the design's §12; our NDT points keep x, y, z only |
 
@@ -97,25 +107,40 @@ Three ways, smallest first. None changes a lane without a person.
 
 ## The build order
 
-The design's steps, with this page's changes. Each merges alone.
+The design's steps, with this page's changes. Each merges alone. Run `tools/test.sh`; steps
+3, 4, 5 and 9 change launch files: `pixi run test` too.
 
 | # | Step (lane-map design) | Change here | Needs |
 |---|---|---|---|
-| 1 | Format and reader, validator, `lanemap-json` | none | - |
-| 2 | Generator: `tile-layers --lanemap`, `next_id` | no version bump (C1) | 1 |
-| 2b | `lanemap-import --osm F`: any Lanelet2 map to a lane layer | **new** (C2): `campus_lanelet.py`'s `.osm` goes through it | 1 |
+| 1 | Format and reader, validator, `lanemap-json` | + `/ego/ahead`'s stale note fixed in `docs/interfaces.yaml`, then `interfaces.md` (C4) | - |
+| 2 | Generator: `campus_lanelet.py`'s `.osm` through **`lanemap-import`** into `lanemap/`; `next_id` (lanes only) | no version bump (C1); one generation path, so gate 1's "same lanes" holds by construction (was 2 and 2b) | 1, the joiner's step 1 (writers keep layers) |
 | 3 | Planner challenger `lane_graph:=lanemap` | none | 2 |
-| 4 | Behaviour and costmap | + `/ego/ahead`'s note (C4) | 2 |
-| 5 | `mpc_lag`'s corridor from `/world/road_ahead` | none | - |
-| 6 | Python tools, the road world | none | 1 |
+| 4 | Behaviour and costmap | none | 2 |
+| 5 | The MPC's corridor loads `lanemap/` through `lanelet-map` (`aav_mpc`, not `mpc_lag`) | the corridor stays on the lane map, not `/world/road_ahead` (C5) | 2 |
+| 6 | Python tools, the road world; lane pose (`lane-fix`) on `lanelet-map` | lane pose direct (C5) | 1 |
 | 7 | League, gate 1 | none | 3, 4 |
-| 8 | The editor edits lanes | + draw measured kerbs; snap (C3) | 2, joiner step 3 |
-| 8b | Kerb check in the validator | **new** (C3) | joiner step 3 |
+| 8 | The editor edits lanes; the web views draw `lanemap/` | + draw measured kerbs and snap, once the joiner's step 9 is built; saves follow "one history" | 2, the joiner's step 5 |
+| 8b | Kerb check | **new** (C3), in `map-tiles` | 1, the joiner's step 9 |
 | 9 | The default | none | gate 2 |
-| 10 | Clean-up 1 | keep `from_osm` in `lanemap-import` only (C2); remove `lanes/`, `lanes_from:=`, the run-time `.osm` reads | gate 1 |
+| 10 | Clean-up 1 | keep `from_osm` in `lanemap-import` only (C2); remove `lanes/`, `lanes_from:=`, `Graph::Tiled` (`lattice-planner/src/tiled.rs`, `examples/lanelets.rs --tiles=`), the run-time `.osm` reads | gate 1 |
 | 11 | Clean-up 2 | none | gate 2 |
 
-Steps 1, 5 and 6 can start now; nothing waits on the car.
+Steps 1 and 6 can start now; 5 after 2. Nothing waits on the car.
+
+### Files and done-when for the changed steps
+
+The lane-map design's table still holds for the others; where it says `version: 3`,
+`mpc-lag` or `aav_lane_pose` (Python), read this page.
+
+| # | Files | Done when |
+|---|---|---|
+| 1 | `lanelet-map/src/yaml.rs`, `validate.rs`, `bin/lanemap-json.rs`; `docs/interfaces.yaml` | tests: a lane layer round-trips; the validator's cases; `interfaces.md` in sync |
+| 2 | `lanelet-map/src/bin/lanemap-import.rs`, `map-tiles/src/bin/tile-layers.rs` (`--lanemap`), `tools/campus_lanelet.py`; a small `.osm` fixture | tests: the fixture imports; the campus layer's lanes match `lanes.yaml`'s (gate 1's check); an old writer's folder is refused with a clear message. If `lanemap-import` becomes a pixi task: a README "Every command" row and a `docs/features.md` row |
+| 5 | `aav_mpc/crates/mpc-core/src/corridor.rs`, the launch's `vehicle.mpc_corridor_params` | a test: the corridor from `lanemap/` equals the one from `lanes.yaml` on University Drive |
+| 6 | `aav_lane_pose/crates/lane-fix`, `tools/lane_score.py`, `tools/lane_data.py` | their tests on `lanemap/` |
+| 8 | `map-edit/src/tiles.rs`, the web views' lane drawing | the editor saves a moved line into `chunks-<n+1>/`; the views draw `lanemap/` |
+| 8b | `map-tiles/src/kerb_check.rs` | tests: a line 0.6 m off warns; a kerb crossing a lane warns; no `kerbs/`, no warning |
+| 10 | the files above, after a `save/` tag | `lanes_from:=` gone; `pixi run test` green |
 
 ---
 
@@ -125,10 +150,24 @@ Steps 1, 5 and 6 can start now; nothing waits on the car.
 |---|---|---|---|
 | DQ1 | A new manifest version for `lanemap/`? | a) bump to 4; b) **no: a new layer name** | **b**: readers since 5 Dec skip it; the lane map's own file has `version: 1` |
 | DQ2 | Keep the Lanelet2 reader after step 10? | a) delete it; b) **keep it as `lanemap-import` only** | **b**: Ben's "importer only"; other teams' maps come as `.osm` |
-| DQ3 | Should the route level (`street_router`) read lanes? | a) yes; b) **no: roads for the route, lanes from the planner down** | **b**: one change at a time; revisit when one-way lanes on a two-way road matter |
+| DQ3 | Should the route level (`street_router`) read lanes? | a) yes; b) **no: roads for the route, lanes from the planner down**, with a failure row (below) | **b**: one change at a time; revisit when one-way lanes on a two-way road matter |
 | DQ4 | Does the trajectory line read the lane layer itself? | a) yes; b) **no: through `/world/road_ahead`** | **b**: one writer of "where the car must stop" (behaviour) |
-| DQ5 | The kerb check's distance | a) 0.15 m; b) **0.3 m**; c) 0.5 m | **b**: about the joiner's fit (0.3 m) |
+| DQ5 | The kerb check's distance | a) 0.15 m; b) **0.3 m**, a warning; c) 0.5 m | **b**: the joiner's kerbs agree within 0.2 m, plus a margin; revisit with RTK |
+| DQ7 | Do kerbs share the lane id space? | a) yes; b) **no: kerbs have their own ids** | **b**: kerbs are remade on every join; nothing refers to one by id (review) |
+| DQ8 | One folder history for lane edits and joins? | a) separate; b) **one: every writer from the linked folder, only Approve moves it** | **b**: no forks, no clashing ids |
 | DQ6 | May a drive change a lane by itself? | a) yes, snap automatically; b) **no: a warning, then a person snaps** | **b**: lanes carry rules; a person owns them (the joiner's DQ3) |
+
+---
+
+## When the road route and the lanes disagree
+
+`street_router` routes on OpenStreetMap's roads; lanes come from the edited layer. If the
+editor closes or one-ways a lane, the road route can ask for a way no lane gives.
+
+| Failure | What happens | Test |
+|---|---|---|
+| a road edge with no lanes | the validator warns at load | step 1's cases |
+| the planner finds no lane path for the road route | it says "no lane path for road route"; behaviour stops (no goal is driven half-way) | step 3: a closed lane on the route |
 
 ---
 
@@ -137,5 +176,5 @@ Steps 1, 5 and 6 can start now; nothing waits on the car.
 | Check | Result |
 |---|---|
 | Overlap with the lane-map design | none repeated: this page lists changes and the order |
-| Paths and names checked | `lanelet-map/src/` contents; `map-tiles/src/manifest.rs` version 3 = scene; `/world/road_ahead` (pub behaviour, sub ego, look_ahead, mppi, mpc...); `/ego/ahead`'s "No stop lines yet"; `street_router` `router: campus` |
-| New names, marked new | `lanemap-import`, step 2b, step 8b |
+| Paths and names checked | `lanelet-map/src/` contents; `map-tiles/src/manifest.rs` version 3 = scene; `/world/road_ahead` (pub behaviour, sub ego, look_ahead); `/ego/ahead`'s "No stop lines yet"; `street_router` `router: campus` |
+| New names, marked new | `lanemap-import`, step 8b (2b joined into 2 on review) |

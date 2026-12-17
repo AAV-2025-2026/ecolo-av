@@ -1,9 +1,10 @@
 # RavenBody: a virtual vehicle's body kit
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Not reviewed yet. Nothing new built.
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_raven-body_review.md)); its fixes are in.
+  Nothing new built, except step 0 in part (how-it-fits and `ros/README.md` say RavenBody).
 * **Date:** 2026-12-15
-* **Name:** RavenVirtual until 17 Dec (Ben: now RavenBody). Built in 0.7.
+* **Name:** RavenVirtual, then RavenBody (Ben, 14 Dec; how-it-fits since then). Built in 0.7.
 * **Request:** TODO row 15 (Ben, 14 Dec): "RavenVirtual (was 'RavenSim'): a virtual vehicle's
   body kit under its own `ego`: physics (the car model now, Rapier later, drones), sensors as
   components, URDF vehicle files. The design follows the P2P design; first step the IMU's
@@ -40,7 +41,7 @@ its actuators, its physics, its sensors. Everything **above** is the same stack 
 runs, on the same topics (`docs/interfaces.yaml`). This is the drop-in rule, drawn.
 
 It is today's Ravensim (`aav_simulator`, `aav_sim_models`) under its new name, plus three
-things this page settles: **one physics plugin interface**, **every sensor a component**, and
+things this page settles: **where physics plugs in**, **every sensor a component**, and
 **a vehicle file and contract** so other teams can bring their own vehicle.
 
 ---
@@ -68,7 +69,7 @@ Acronyms: URDF (ROS's robot description file), SDF (Gazebo's), P2P (peer to peer
 | Today | Why it hurts |
 |---|---|
 | "RavenSim" in the docs means the simulator, the world and sometimes the twin | the 9 Raven parts get muddled: the world is RavenWorld, the screens RavenView |
-| Two ways to move a thing: `sim-core`'s car step, and `peer-core`'s `BodyPhysics` (walkers, cones) | a drone or Rapier would need a third |
+| Two ways to move a thing: `sim-core`'s `CarModel` trait (`car.rs`), and `peer-core`'s `BodyPhysics` (walkers, cones) | fine for now; a drone or a partner's robot would need a way to plug in |
 | The actuator model is Python (`sim_adapter.py`), the car model Rust (`car-model`, `sim-core` feature `shared`) | two languages for one job; Rust first (16 Nov) |
 | The IMU and GPS are components (`sensor_noise:=measured`, 6 Dec); the lidar, wheels, radar and cameras are not | a vehicle can't say "my lidar is noisier" |
 | A partner's vehicle has no file and no written contract (physics PQ6 open) | another team can't join without reading our code |
@@ -80,14 +81,14 @@ Acronyms: URDF (ROS's robot description file), SDF (Gazebo's), P2P (peer to peer
 
 | # | Goal | Done when |
 |---|---|---|
-| G1 | **One cut** | every virtual vehicle's stack talks to RavenBody only through the topics the real car's stack uses; `pixi run check virtual` and `pixi run check car` list the same topics |
-| G2 | **One physics interface** | the car model, a walker, a still body and (later) Rapier and a drone all plug in behind it |
-| G3 | **Gravity at rest** | a vehicle standing still reads +9.81 m/s² up on its IMU, within noise, in both noise profiles |
-| G4 | **Every sensor a component** | IMU, GPS, lidar, wheels, radar, cameras: each a slot with model, mount error, rate, noise, seed |
+| G1 | **One cut** | every topic the stack above ego subscribes is published under both `check virtual` and `check car`, with the same type (checked from `interfaces.yaml`); `pixi run check virtual` passes |
+| G2 | **One physics interface per kind** | vehicles behind `sim-core`'s existing `CarModel` trait; bodies (walkers, cones) behind `peer-core`'s `BodyPhysics`; a second vehicle kind joins when it has a user |
+| G3 | **Gravity at rest** | a vehicle standing still reads +g up on its IMU (g per DQ4): within three standard errors under `measured`, within 1e-6 m/s² under `plain` |
+| G4 | **Every sensor a component** | IMU, GPS, lidar, wheels, radar: each a slot with model, mount error, rate, noise, seed; cameras later (mount and rate only) |
 | G5 | **Seeded** | the same seed gives the same noise (physics design G8, kept) |
 | G6 | **Vehicle files** | our car and a URDF robot each start from one vehicle file |
 | G7 | **A contract others can read** | `docs/join-the-world.md` (new) says what a vehicle must speak, at two levels |
-| G8 | **The real car unchanged** | the stands model and every node on the Orin give today's output (physics design G9, kept) |
+| G8 | **The real car unchanged** | the stands model and every node on the Orin give today's output (physics design G9, kept). The stands model keeps its own gravity value, so step 1 doesn't change it |
 
 ## Non-Goals
 
@@ -106,8 +107,8 @@ Acronyms: URDF (ROS's robot description file), SDF (Gazebo's), P2P (peer to peer
 ### CUJ 1: A newcomer asks "what is a virtual car?"
 
 They read the architecture page: "the real car = ego + spine; a virtual car = ego + RavenBody".
-The picture above. They run `pixi run virtualcar` and `pixi run check virtual`: the same topic list
-as the car's check.
+The picture above. They run `pixi run virtualcar` and `pixi run check virtual`: it passes, and every topic the
+stack reads is the same as on the car.
 
 ### CUJ 2: A noisier lidar
 
@@ -117,8 +118,10 @@ The league scores it beside the plain car.
 
 ### CUJ 3: The IMU at rest
 
-`cargo test -p sim-core gravity_at_rest`: the car stands on flat ground for 10 s; the mean of
-its IMU's z reading is 9.81 within three standard errors, under `plain` and `measured`.
+`cargo test -p sim-core --test measured_imu`: the car stands on flat ground for 10 s; the mean
+of its IMU's z reading is g within three standard errors under `measured` (today's
+`at_rest_it_reads_g_up_within_its_noise`), and within 1e-6 m/s² under `plain` (new:
+`at_rest_plain_reads_g_up`).
 
 ### CUJ 4: A partner team's delivery robot (after PQ6)
 
@@ -129,7 +132,8 @@ speaks the contract's level B topics. Their robot appears in our cars' lidar thr
 ### CUJ 5: A drone (after P2P DQ8)
 
 A `drone` physics plugin (a point mass, path or twist in x, y, z). It joins as a P2P body of
-kind `DRONE`; our cars' Ravensims draw it.
+kind `DRONE`; our cars' Ravensims draw it. A URDF with two sensors of one kind is refused at
+import, with a clear message (`Settings` holds one of each).
 
 ---
 
@@ -156,48 +160,58 @@ kind `DRONE`; our cars' Ravensims draw it.
 So the cut can sit at ego (plain) or lower, with our own spine code above it. Each level
 is the same RavenBody underneath.
 
-### 2. One physics interface
+### 2. One physics interface per kind: the ones we have
 
-P2P's trait (`peer-core` `physics.rs`) moves a body that takes **no** command. A vehicle takes
-one. So two traits, one built on the other:
+Two traits already exist, and they stay apart (review, 17 Dec):
 
-```rust
-/// peer-core (exists): a body its owner moves. Walker, Still.
-pub trait BodyPhysics {
-    fn step(&mut self, dt: Seconds) -> Option<State>;
-}
+| Trait | Where | Moves | Implemented by |
+|---|---|---|---|
+| `CarModel` (exists) | `sim-core/src/car.rs` | a vehicle, from `sim_core::car::Command` (`Twist` or `Drive`); also `state`, `reset`, `hold`, `pin`, `actuators` (the stands and walls need them) | `TwistFollower`, `ActuatorCar` (`sim-core`), `SharedCar` (`car-model`, feature `shared`) |
+| `BodyPhysics` (exists) | `peer-core/src/physics.rs` | a body with **no** command: `step(dt) -> Option<State>` | `Walker`, `Still` |
 
-/// peer-core (new): a vehicle, moved by its command.
-pub trait VehiclePhysics {
-    type Command;                         // CarCommand (speed, steering, accel) or Twist3
-    fn command(&mut self, cmd: Self::Command);  // the newest; held until the next
-    fn step(&mut self, dt: Seconds, ground: &dyn Ground) -> Truth;  // pose, twist, accel, contacts
-}
-// every VehiclePhysics is a BodyPhysics too (a blanket impl): it steps on its held command,
-// so P2P sends a vehicle's body like any other.
-```
+* **No new trait now.** A trait with one user earns nothing. When a second vehicle kind has a
+  named user (`DiffDrive` with PQ6, `Drone` with P2P DQ8), it joins as a `Vehicle` enum
+  (`Car(…)`, `DiffDrive(…)`, `Drone(…)`) read from the car file's `physics:`, not an
+  associated `Command` type (which can't be used as `dyn`).
+* **Physics stays in `sim-core`.** `peer-core` has no dependencies and is about sharing bodies;
+  ground, contacts and commands are the simulator's.
+* **No vehicle is a `BodyPhysics`.** Ravensim owns the car's body and sends its pose to P2P
+  (`world_link`), as it does today; nothing steps it twice.
+* `Ground` is `sim-core`'s `ground.rs` struct (wheel heights cast against the scene; `settle`
+  returns `Blocked` at a kerb). It stays as it is.
+* The IMU's acceleration: the car's own state gives the body's acceleration; `sim.rs` still
+  works out the lever arm at the mount (a + α×r + ω×(ω×r)).
+* Gravity is `World::gravity`: one value, read by every plugin and every IMU (built 6 Dec).
 
 | Plugin | Moves | Command | Where | When |
 |---|---|---|---|---|
-| `CarModel` | our car in the plane (the MPC's model: speed loop, dead times, steering motor, bicycle) | `CarCommand` | `sim-core`, from `car-model` | today (`TwistFollower`, `shared_car.rs`), behind the trait in step 2 |
+| car model | our car in the plane (the MPC's model: speed loop, dead times, steering motor, bicycle) | `sim_core::car::Command` | `sim-core` (`TwistFollower`, `ActuatorCar`), `car-model` (`SharedCar`) | today |
 | `Walker`, `Still` | people, cones | none | `peer-core` | built (P2P step 4) |
-| `CarModel + Rapier` | + z, roll, pitch, bumps, pushes | `CarCommand` | `sim-core` feature `physics` | physics step 5 |
-| `DiffDrive` | a partner's robot (CUJ 4) | `Twist3` | `sim-core` | with PQ6 |
-| `Drone` | a point mass in x, y, z | `Twist3` | `sim-core` | with P2P DQ8 |
-
-* `Ground` is `sim-core`'s `ground.rs` behind a small trait: the height and the normal under a point.
-* `Truth` carries the acceleration, so the IMU component reads it, not a difference of poses.
-* Gravity is `World::gravity`: one value, read by every plugin and every IMU (built 6 Dec).
+| car model + Rapier | + z, roll, pitch, bumps, pushes | the same | `sim-core` feature `physics` | physics step 5 |
+| `DiffDrive` | a partner's robot (CUJ 4) | a twist | `sim-core`, the `Vehicle` enum | with PQ6 |
+| `Drone` | a point mass in x, y, z | a twist | `sim-core`, the `Vehicle` enum | with P2P DQ8 |
 
 ### 3. The actuators in Rust
 
 Today `sim_adapter.py` (Python) turns ego's command into a twist for `simulator`. The
-`car-model` crate already holds the same maths in Rust (`sim-core` feature `shared`).
+`car-model` crate already holds the same maths in Rust (`SharedCar`, the MPC's own model:
+the one to use).
+
+**Everything `sim_adapter` does**, all of which the Rust side must do:
+
+| Duty | Topic or rule |
+|---|---|
+| ego's command in | `/control/sim/actuator_cmd` |
+| odometry and status out | `/vehicle/odom`, `/vehicle/status`, `/vehicle/steering` |
+| the actuators out | `/vehicle/throttle`, `/vehicle/brake`, `/vehicle/wheels` |
+| what this car is | `/system/source` = SIM, latched (the output mux's check depends on it, §7) |
+| a stale command stops | no command for 0.2 s: brake to a stop |
+| the jacks and joint states | as today |
 
 | Step | What |
 |---|---|
-| a | `simulator` subscribes `/control/sim/actuator_cmd` itself, behind `actuators:=rust` (a challenger) |
-| b | its `/vehicle/odom`, `/vehicle/status`, `/vehicle/steering` checked equal to `sim_adapter`'s on the same commands (recorded) |
+| a | `simulator` subscribes `/control/sim/actuator_cmd` itself, behind `actuators:=rust` (a challenger). With `actuators:=rust` the launch **never** starts `sim_adapter` too: two `/vehicle/odom` publishers would break the one-backend rule |
+| b | every topic above checked against `sim_adapter`'s on the same recorded commands (a fixture in `sim-node/tests/fixtures/`, the test `actuators_match_python`): within 1e-3 (spine-core's f32 speed loop matches Python's `SpeedLoop` to 1e-3, `car-model/gen_vectors.py`); `/system/source` exact |
 | c | the league, one run a leg, both; then the default; `sim_adapter` kept as `actuators:=python` until a `save/` tag strips it |
 
 `spine:=true` and `esp32:=true` keep `sim_adapter`'s other inputs until step c.
@@ -211,15 +225,19 @@ The physics design's §5 and §6 stand. What is built and what is left:
 | IMU | `imu` | white, bias once, walk, Gauss-Markov, mount error, gravity | ✅ step 1 (6 Dec), `sensor_noise:=measured` |
 | GPS | `gps` (`neo_m9n.yaml`, `zed_f9r.yaml`) | drift, sky rays, multipath, dropout | ✅ step 2 (6 Dec) |
 | lidar | **new** `lidar` | range white + dropout by range and angle | ⬜ physics step 3 |
-| wheels | **new** `wheels` | encoder steps + slip by acceleration | ⬜ physics step 3 |
-| radar | **new** `radar` | today's white noise, as a component | ⬜ step 4 here |
-| cameras | **new** `cameras` | none yet (`aav_sim_cameras` draws them); mount and rate only | ⬜ step 4 here |
+| wheels | **new** `wheels` (replaces the node's `wheel_noise`, `wheel_slip` parameters) | encoder steps + slip by acceleration | ⬜ physics step 3; waits on the real encoder's count, as physics step 3 says |
+| radar | **new** `radar` | today's white noise (Python, `sim_radar.py`), as a component | ⬜ step 4 here |
+| cameras | **later** | none yet (`aav_sim_cameras`, a separate Cargo workspace, draws them) | ⬜ after step 4: needs a parameter path from the slot to `aav_sim_cameras` |
+
+Every slot needs `allowed`, `switch`, `launch` and `topics` (`car_file.py`, `parts-core`
+`slots.rs`): physics step 3 gives them for lidar and wheels; step 4 here writes radar's.
 
 **Gravity, Ben's step 1.** Built already: `World::gravity` (9.8, `sim-core` `world.rs`), and
 `sim-core` `tests/measured_imu.rs` checks +g up at rest under `measured`. Left: Ben's **9.81**
-(DQ4), and the same at-rest test under `plain`. Changing the value changes `plain`'s saved
-streams (`tests/plain_streams.rs`, `stands-core`'s), so they are saved again in that one commit,
-which says why.
+(DQ4), and the at-rest test under `plain`. Changing the value changes `sim-core`'s saved
+`plain` streams (`tests/plain_streams.rs`), so they are saved again in that one commit, which
+says why. The **stands model keeps 9.8** (it sets its own value), so its streams and the Orin's
+output don't change (G8).
 
 ### 5. Vehicle files
 
@@ -238,7 +256,7 @@ slots:
 | Rule | Why |
 |---|---|
 | `real.yaml` may not carry `body:`, `physics:` or `component:` | the real car's body is the car (built: `component:` already refused) |
-| a URDF's `<sensor>` blocks become slots; Gazebo's `<noise>` maps to our keys (physics §9) | partners bring what they have |
+| a URDF's `<sensor>` blocks become slots; Gazebo's `<noise>` maps to our keys (physics §9); a second sensor of one kind is refused, with a message | partners bring what they have; `Settings` holds one of each |
 | a mount is a link in the body (ours: `vehicle.yaml`); `mount_error` moves the sensor, not the belief (physics PQ3) | tests a mis-measured mount |
 
 ### 6. The vehicle contract: two levels
@@ -249,10 +267,11 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 | Level | A vehicle does | Speaks | Written in |
 |---|---|---|---|
 | **A: join the world** | brings its own physics (or is real); shows its body to others | `WorldBodies` on domain 101 (P2P contract 1); the same datum | P2P §1 |
-| **B: drive in RavenBody** | runs its stack on our body kit, in its own private domain | the same names our car uses: `/sensors/<sensor>/...`, `/vehicle/odom`, `/clock`, TF `odom → base_link`; command in on `/control/sim/actuator_cmd` (Ackermann) or `/vehicle/sim/cmd_vel` (a twist, for `diff_drive` and `drone`) | `docs/join-the-world.md` (new) |
+| **B: drive in RavenBody** | runs its stack on our body kit, in its own private domain | the same names our car uses: `/sensors/<sensor>/...`, `/vehicle/odom`, `/clock`, TF `odom → base_link`; command in on `/control/sim/actuator_cmd` (Ackermann, the car model only) or **`/control/sim/cmd_vel`** (new: `TwistStamped`, reliable, depth 1, stale after 0.2 s = stop; only `diff_drive` and `drone` read it) | `docs/join-the-world.md` (new) |
 
 * Level B uses **our** topic names in **their** domain, so no `/robots/` area is needed
   (`tools/tests/test_topic_areas.py` unchanged). The physics design's §9 is replaced by this.
+* `/vehicle/sim/cmd_vel` stays **internal** (a plain `Twist` from `sim_adapter` to `simulator`); it is not part of the contract and goes with `sim_adapter`.
 * `contract: 1` stays on the P2P body; a change bumps it.
 * Never domain 42; level B runs through `tools/ros.sh --local`.
 
@@ -261,7 +280,7 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 | Rule | How |
 |---|---|
 | The safety locks are never part of RavenBody | they sit in the stack above ego's output, the same on both cars |
-| The real car never runs RavenBody | `car.launch.py` starts none of it; the stands model (`stands_twin`) keeps naming `NoiseProfile::Plain` |
+| The real car never runs RavenBody | `car.launch.py` starts none of it; the stands model (`stands_twin`) keeps naming `NoiseProfile::Plain` and its own gravity |
 | `/system/source` says SIM | every RavenBody sensor announces SIM; the real car's `aav_io_mux` refuses it |
 | G8 | each step's tests compare the stands model's streams to the saved ones |
 
@@ -272,6 +291,7 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 | Alternative | Why not |
 |---|---|
 | One trait for bodies and vehicles (a command for everyone, `()` for walkers) | walkers would carry a fake command; two small traits read better |
+| A new `VehiclePhysics` trait now, with a blanket `BodyPhysics` impl (this design before review) | one user only; it can't be `dyn` with an associated command; the blanket impl has no ground to pass and could step the car twice |
 | Rapier moves our car too | the car model is measured and is the MPC's model (physics non-goal) |
 | Keep `sim_adapter` in Python | Rust first (16 Nov); the maths already exists in `car-model` |
 | A new vehicle file beside the car file | two files to keep in step; the car file already holds slots |
@@ -284,7 +304,7 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 
 | Risk | Mitigation |
 |---|---|
-| 9.81 breaks saved streams | saved again in one commit, with the reason; the stands model's too |
+| 9.81 breaks saved streams | `sim-core`'s saved again in one commit, with the reason; the stands model keeps 9.8 |
 | The Rust actuators drive differently | step 3b compares them on recorded commands before the league |
 | A partner's URDF is huge | shapes over 500 triangles become boxes (physics §3) |
 | "RavenBody" and "Ravensim" both in docs for a while | TODO 21's sweep renames the part; "Ravensim" stays as the program's name until DQ1 changes |
@@ -294,18 +314,20 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 
 ## Open questions
 
-Numbered DQ1-DQ9, apart from the design doc's Q1-Q34. Each has a recommended answer.
+Numbered DQ1-DQ11, apart from the design doc's Q1-Q34. Each has a recommended answer.
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
 | DQ1 | Rename packages to match RavenBody? | a) now; b) **docs now, packages later if ever** | **b**: the program keeps the name Ravensim; the part is RavenBody |
-| DQ2 | Where does `VehiclePhysics` live? | a) **`peer-core`, beside `BodyPhysics`**; b) `sim-core`; c) a new crate | **a**: P2P already sends bodies from there; `sim-core` implements it |
-| DQ3 | One trait or two? | a) one; b) **two: `VehiclePhysics` takes a command and is also a `BodyPhysics`** | **b** |
-| DQ4 | Gravity: 9.8 or 9.81? | a) 9.8 (SDF's default); b) **9.81 (Ben)**; c) 9.806 (Ottawa) | **b**: Ben's number; the gap to Ottawa's is far under the IMU's noise |
+| DQ2 | Where does vehicle physics live? | a) `peer-core`; b) **`sim-core`, the `CarModel` trait that exists**; c) a new crate | **b** (changed on review): `peer-core` stays about sharing bodies |
+| DQ3 | A new vehicle trait now? | a) yes, `VehiclePhysics`; b) **no: the existing `CarModel`; a `Vehicle` enum when a second kind has a user** | **b** (changed on review) |
+| DQ4 | Gravity: 9.8, 9.81 or 9.80665? | a) 9.8 (SDF's default); b) **9.81 (Ben)**; c) 9.80665 (standard; robot_localization removes this from the IMU); d) 9.806 (Ottawa) | **b**: Ben's number; every gap is far under the IMU's noise. c) would match the EKF exactly: Ben's call |
 | DQ5 | When does `measured` become the default? | keep physics PQ4 | **after the real IMU's 10 minutes (physics step 0) and a league run with every leg reached** |
 | DQ6 | The actuators in Rust | a) keep Python; b) **`simulator` reads ego's command, a challenger first** | **b** |
 | DQ7 | Vehicle file | a) **the car file grows `body:` and `physics:`**; b) a new file | **a** |
-| DQ8 | The contract for partners | a) physics §9's `/robots/<name>/`; b) **two levels: P2P bodies (A), our names in their own domain (B)** | **b**; write `docs/join-the-world.md` now, build URDF import when a team is named (PQ6) |
+| DQ8 | The contract for partners | a) physics §9's `/robots/<name>/`; b) **two levels: P2P bodies (A), our names in their own domain (B)** | **b**; write level A of `docs/join-the-world.md` now; level B and URDF import when a team is named (PQ6) |
+| DQ10 | Does the stands model follow the new gravity? | a) yes, its streams saved again; b) **no: it keeps 9.8** | **b**: G8 holds with no exception |
+| DQ11 | Level B's twist input | a) `/vehicle/sim/cmd_vel` as is; b) **a new `/control/sim/cmd_vel`, `TwistStamped`** | **b**: stamped, a stale rule, and `/vehicle/sim/*` stays internal |
 | DQ9 | RavenState: a package or topic? | a) a `/state` topic; b) **a word only** | **b**: the belief is already the stack's topics; a word for the architecture pages (TODO 21) |
 
 ---
@@ -317,15 +339,16 @@ steps that touch launch files: `pixi run test`.
 
 | Step | What | Files | Done when |
 |---|---|---|---|
-| 0 | The name in the docs: RavenSim → RavenBody; RavenState in the glossary | `docs/how-it-fits.md`, `docs/naming.md`, `docs/features.md` | TODO 21 picks up the rest |
-| 1 | **Gravity 9.81**; at-rest test under `plain` and `measured`; saved streams again | `sim-core/src/world.rs`, `tests/measured_imu.rs`, `tests/plain_streams.rs`, `stands-core` tests | CUJ 3 passes |
-| 2 | `VehiclePhysics` + `Ground`; `TwistFollower` and the shared car behind it | `peer-core/src/physics.rs`, `sim-core/src/car.rs`, `shared_car.rs`, `ground.rs` | `plain_streams.rs` equal, bit for bit |
-| 3 | Actuators in Rust, `actuators:=rust` (§3) | `sim-node/src/main.rs`, `ravensim.launch.py`, `docs/interfaces.yaml` | 3b's comparison; league, then the default |
-| 4 | Lidar, wheels (physics step 3), radar and cameras as slots | `sim-core/src/sensors/`, `config/cars/virtual.yaml`, `car_file.py`, `config/sensors/` | CUJ 2 |
-| 5 | `body:` and `physics:` in the car file | `car_file.py`, `parts-core` `slots.rs` | `real.yaml` refuses them; our car starts from `body: {vehicle: vehicle.yaml}` |
-| 6 | `docs/join-the-world.md`: levels A and B | the page; `docs/interfaces.yaml` notes | a reader can list what to speak without our code |
-| 7 | URDF import, `diff_drive` (after PQ6) | `sim-core/src/world.rs` (`urdf-rs`, licence checked), `docs/acknowledgements.md` | CUJ 4 with the partner's robot |
+| 0 | The name in the docs: RavenSim → RavenBody; RavenState in the glossary. **Partly done** (how-it-fits, `ros/README.md`) | `docs/naming.md`, `docs/features.md` | TODO 21 picks up the rest |
+| 1 | **Gravity 9.81** (DQ4); the at-rest test under `plain`; `sim-core`'s saved streams again; the stands model keeps 9.8 | `sim-core/src/world.rs`, `sim.rs` (comment), `tests/measured_imu.rs` (`at_rest_plain_reads_g_up`), `tests/plain_streams.rs`, `sim-node/src/main.rs` (docstring), `aav_simulator/README.md`, `stands-core/src/sim_settings.rs` (pins 9.8) | CUJ 3 passes; `stands-core/tests/plain_streams.rs` unchanged |
+| 2 | **Deferred**: a `Vehicle` enum when `DiffDrive` or `Drone` has a user (DQ3) | `sim-core/src/car.rs` | `plain_streams.rs` equal, bit for bit |
+| 3 | Actuators in Rust, `actuators:=rust` (§3), on `SharedCar` | `sim-node/src/main.rs`, `sim-node/Cargo.toml` (`car-model`, feature `shared`), `Cargo.lock`, `sim-core/src/node.rs` (parameters), `ravensim.launch.py`, `docs/interfaces.yaml` | `actuators_match_python` (3b); league, then the default |
+| 4 | Lidar, wheels (physics step 3) and radar as slots | `sim-core/src/sensors/`, `config/cars/virtual.yaml`, `config/sensors/vlp16.yaml` (new), `car_file.py`, `parts-core/src/slots.rs` (+ its test's slot list), `sim_radar.py`, `test_car_file.py` | tests: a glancing wall loses more rays; `plain` unchanged; radar's noise from its slot |
+| 5 | `body:` and `physics:` in the car file | `car_file.py`, `parts-core` `slots.rs` | tests in `test_car_file.py` and `slots.rs`: `real.yaml` refuses them; our car starts from `body: {vehicle: vehicle.yaml}` |
+| 6 | `docs/join-the-world.md`: level A now; level B with PQ6 | the page; `docs/interfaces.yaml` notes (`/control/sim/cmd_vel` with level B) | a reader can list what to speak without our code |
+| 7 | URDF import, `diff_drive` (after PQ6) | `sim-core/src/urdf.rs` (new, not the SDF loader `world.rs`; `urdf-rs`, licence checked), `docs/acknowledgements.md` | CUJ 4 with the partner's robot |
 | 8 | Rapier (physics step 5), `drone` (P2P DQ8) | as their designs say | their gates |
+| 9 | Cameras as a slot (mount and rate) | a parameter path from the slot to `aav_sim_cameras` | a camera's mount moved by the slot shows in its picture |
 
 `docs/features.md` updates its Ravensim row (now RavenBody) in step 0, and each feature's
 row in its own step.
@@ -340,5 +363,5 @@ row in its own step.
 | Paths checked | `peer-core/src/physics.rs` (`BodyPhysics`, `Walker`, `Still`); `sim-core/src/{world.rs (GRAVITY 9.8), car.rs, shared_car.rs, ground.rs, sensors/}`; `sim-core/tests/{measured_imu,plain_streams}.rs`; `sim_adapter.py`, `sim_esp32.py`; `config/cars/{real,virtual}.yaml`; `config/sensors/{imu_yahboom,neo_m9n,zed_f9r}.yaml`; `car_file.py`; `car-model` |
 | Topics checked in `docs/interfaces.yaml` | `/ego/actuator_cmd`, `/control/sim/actuator_cmd` (sub `sim_adapter`), `/control/car/actuator_cmd` (sub `spine_bridge`), `/vehicle/sim/cmd_vel`, `/vehicle/sim/imu`, `/vehicle/odom` |
 | Honest about what's built | gravity at rest and IMU/GPS components are built (6 Dec); step 1 here is only 9.81 and the `plain` test |
-| New, marked new | `VehiclePhysics`, `Ground`, `actuators:=`, `body:`, `physics:` keys, `docs/join-the-world.md`, the lidar/wheels/radar/cameras slots |
+| New, marked new | `actuators:=`, `body:`, `physics:` keys, `/control/sim/cmd_vel`, `docs/join-the-world.md`, the lidar/wheels/radar slots (after review: no new trait) |
 | Replaces | the physics design's §9 `/robots/<name>/` contract (says so in §6) |

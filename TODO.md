@@ -18,7 +18,7 @@ One 0.6 PR, after #83 merges (Ben: not smaller PRs).
 | 2 | **Python off the real car**: `street_router`, the Victron battery, the radar's `pcl_pub`, `camera_stream`, the legacy bridge; the detector after the Rust detector runs on the Orin | 🟡 17 Dec: battery, radar, `street_router`, the encoder over UDP and `steering_limits` in Rust, their Python removed (tags `save/*-py-2026-12-17`). Left: 2a, 2b |
 | 2a | **`aav_camera_stream_py` off the car**: on the car it hosts the Python detector in the same process (`orin.yaml`: `detector: rfdetr`), so it goes with the detector. Then delete it, with `vehicle.camera_stream_runs`' Python branch, `car.launch.py`'s decoders, `tools/calibrate_camera.py` and `stream_check` moved to the Rust one. About half a day, after the Rust detector runs on the Orin | ⬜ |
 | 2b | **`aav_legacy_py` into `aav_legacy`**: `legacy.launch.py`, `legacy.yaml` and the Python bridge modules (the Rust's yardstick in `gen_vectors.py` and the chain tests; the library `tools/esp32_qemu` uses). No Python node of it runs on the car now. About a day: many tools and tests import it, and the HUD reads `legacy.yaml` (`include_str!`). `aav_spine_py`'s CAN codec contract and launch files stay where they are | ⬜ |
-| 3 | **EGM reviews** of the three designs ([map joiner](docs/designs/2026-12-15_map-joiner.md), [lane layer](docs/designs/2026-12-15_lane-layer-plan.md), [RavenBody](docs/designs/2026-12-15_raven-body.md)), and the **car-computer upgrade runbook** (Orin JetPack 7.2, the Pis) | ⬜ |
+| 3 | **EGM reviews** of the three designs ([map joiner](docs/designs/2026-12-15_map-joiner.md), [lane layer](docs/designs/2026-12-15_lane-layer-plan.md), [RavenBody](docs/designs/2026-12-15_raven-body.md)), and the **car-computer upgrade runbook** (Orin JetPack 7.2, the Pis) | 🔧 17 Dec: the three reviews done, fixes in the designs, questions for Ben in each `_review.md`. Left: the runbook |
 | 4 | **Core ML direct** in the Rust detector on Macs (ort's Core ML route costs 3-5x the CPU: [detector test](docs/detector-test.md)) | ⬜ |
 | 5 | **The simulator's Python to Rust** | ⬜ |
 | 6 | **Safari**: clicks don't reach the egui panels in the views | ⬜ |
@@ -68,9 +68,9 @@ Hardware choices are the hardware lead's ([hardware layer](docs/hardware-layer.m
 
 | Design | What | Status |
 |---|---|---|
-| [RavenBody](docs/designs/2026-12-15_raven-body.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; Rapier physics; a first drone last | ⬜ design |
-| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | ⬜ design |
-| [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md) | the lane layer in RavenTiles | ⬜ design |
+| [RavenBody](docs/designs/2026-12-15_raven-body.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; Rapier physics; a first drone last | ⬜ design, reviewed 17 Dec |
+| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | ⬜ design, reviewed 17 Dec |
+| [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md) | the lane layer in RavenTiles | ⬜ design, reviewed 17 Dec |
 
 ### Profiling (down the road)
 
