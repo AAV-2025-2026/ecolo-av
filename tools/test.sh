@@ -124,6 +124,8 @@ if command -v cargo >/dev/null; then
   (cd ros/sensors/aav_battery_victron && cargo test -q --locked -p vedirect)
   section "ros/sensors/aav_radar_ti: the TI radar's cfg and frames in Rust, the Python's cases"
   (cd ros/sensors/aav_radar_ti && cargo test -q --locked -p ti-mmwave)
+  section "ros/plan/aav_routes: street routes and the campus graph in Rust, the Python's answers"
+  (cd ros/plan/aav_routes && cargo test -q --locked -p route-core)
   section "ros/sensors/aav_ntrip: the NTRIP client and RTCM framer, against a pretend caster"
   (cd ros/sensors/aav_ntrip && cargo test -q --locked -p ntrip-core)
   section "ros/safety/aav_mux_state: who is driving, by twist_mux's rule and files"
@@ -244,6 +246,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/sensors/aav_ntrip -p ntrip-core
   rust_style ros/sensors/aav_battery_victron -p vedirect
   rust_style ros/sensors/aav_radar_ti -p ti-mmwave
+  rust_style ros/plan/aav_routes -p route-core
   rust_style ros/safety/aav_mux_state -p mux-state-core
   rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/sim/aav_stands -p stands-core

@@ -63,7 +63,7 @@ current): after adding, moving or removing a package, run
 | [aav_navigation](../ros/plan/aav_navigation/README.md) | launch, config | Navigation as a driver | - | - | `test/` | `config/`, `launch/` |
 | [aav_navigator](../ros/plan/aav_navigator/README.md) | Rust | Our own navigator in Rust (rclrs) | `crates/navigator` | `crates/navigator-node` | - | - |
 | [aav_planner](../ros/plan/aav_planner/README.md) | Rust | Our own path planner in Rust (rclrs) | `crates/lattice-planner` | `crates/planner-node` | - | - |
-| [aav_routes](../ros/plan/aav_routes/README.md) | Python | Street routes, for real streets later (the lot first) | `aav_routes/(3 modules)` | `aav_routes/street_router.py` | `test/` | `config/`, `launch/` |
+| [aav_routes](../ros/plan/aav_routes/README.md) | Rust | Street routes, for real streets later (the lot first) | `crates/route-core`, `aav_routes/(3 modules)` | `crates/router-node` | `test/` | `config/`, `launch/` |
 
 ## ros/control
 

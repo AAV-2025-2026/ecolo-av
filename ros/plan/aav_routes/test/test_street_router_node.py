@@ -1,8 +1,9 @@
 """
-Test street_router in one process, with a fake router, navsat_transform and Nav2.
+Test the Rust street_router process, with a fake router, navsat_transform and navigator.
 
-A destination in, the route out, then sent to Nav2 only when asked. The router is a
-fake over HTTP.
+A destination in, the route out, then sent to the navigator only when asked. The router
+is a fake over HTTP. (The Python node's test, 17 Dec: the same cases, now against the
+Rust process; the Python node is at the tag save/street-router-py-2026-12-17.)
 
 Needs ROS sourced: `colcon test` runs it. It stays on this computer, on a domain of its
 own (it uses absolute names). Before, on GitHub's Macs it reached the network and never
@@ -15,6 +16,8 @@ import json
 import os
 from pathlib import Path
 import random
+import signal
+import subprocess
 import threading
 import time
 
@@ -22,7 +25,8 @@ import pytest
 
 # Not pytest.importorskip: ROS's launch_testing plugin then skips the whole folder.
 try:
-    from aav_routes.street_router import StreetRouter
+    from ament_index_python.packages import get_package_prefix
+    from ament_index_python.resources import has_resource
     from geographic_msgs.msg import GeoPath, GeoPointStamped
     from nav2_msgs.action import FollowGPSWaypoints
     from nav_msgs.msg import Path as PathMsg
@@ -30,17 +34,20 @@ try:
     from rclpy.action import ActionServer
     from rclpy.callback_groups import ReentrantCallbackGroup
     from rclpy.executors import SingleThreadedExecutor
-    from rclpy.parameter import Parameter
     from rclpy.qos import DurabilityPolicy, QoSProfile
     from robot_localization.srv import FromLL
     from sensor_msgs.msg import NavSatFix
     from std_msgs.msg import String
     from std_srvs.srv import Trigger
 except ImportError:
-    StreetRouter = None
+    rclpy = None
+from aav_routes import campus_graph as cg  # noqa: I100
 from test_campus_graph import ll, write_osm  # noqa: I100 (this folder's own test)
 
-pytestmark = pytest.mark.skipif(StreetRouter is None, reason='needs ROS sourced: colcon test')
+# Pixi's Jazzy alone (bare tools/test.sh) has no aav_routes: it needs the workspace sourced.
+pytestmark = pytest.mark.skipif(
+    rclpy is None or not has_resource('packages', 'aav_routes'),
+    reason='needs the workspace sourced: colcon test')
 
 ANSWER = (Path(__file__).resolve().parent / 'fixtures'
           / 'valhalla_carleton_lansdowne.json').read_bytes()
@@ -74,18 +81,19 @@ def router():
 
 
 class Ros:
-    """
-    street_router, and a fake car (fix, /fromLL, Nav2), each spun in a thread of its own.
-
-    street_router gets one thread, as in main(): a service call inside its callbacks
-    must not wait on a second thread to take the answer.
-    """
+    """The Rust street_router as a process, and a fake car (fix, /fromLL, navigator) here."""
 
     def __init__(self, **params):
-        os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
-        rclpy.init(domain_id=int(os.environ.get('AAV_TEST_DOMAIN') or random.randint(150, 230)))
-        self.node = StreetRouter(parameter_overrides=[Parameter(k, value=v)
-                                                      for k, v in params.items()])
+        domain = os.environ.get('AAV_TEST_DOMAIN') or str(random.randint(150, 230))
+        os.environ.update(ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST', ROS_DOMAIN_ID=domain)
+        exe = os.path.join(get_package_prefix('aav_routes'), 'lib', 'aav_routes',
+                           'street_router')
+        args = [exe, '--ros-args']
+        for k, v in params.items():
+            args += ['-p', f'{k}:={v}']
+        self.process = subprocess.Popen(args, env=dict(os.environ), start_new_session=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        rclpy.init(domain_id=int(domain))
         self.car = rclpy.create_node('fake_car')
         group = ReentrantCallbackGroup()
         self.car.create_service(FromLL, '/fromLL', self.from_ll, callback_group=group)
@@ -105,12 +113,9 @@ class Ros:
             self.car.create_subscription(kind, f'/drivers/nav/route/{name}',
                                          self.got[name].append, latched)
         self.follow = self.car.create_client(Trigger, '/drivers/nav/route/follow')
-        self.executors = []
-        for node in (self.node, self.car):
-            executor = SingleThreadedExecutor()
-            executor.add_node(node)
-            threading.Thread(target=executor.spin, daemon=True).start()
-            self.executors.append(executor)
+        self.executor = SingleThreadedExecutor()
+        self.executor.add_node(self.car)
+        threading.Thread(target=self.executor.spin, daemon=True).start()
 
     def from_ll(self, request, response):
         # A pretend map: 1 m per micro-degree, enough to see the order kept.
@@ -146,11 +151,18 @@ class Ros:
         return False
 
     def close(self):
-        for executor in self.executors:
-            executor.shutdown()
-        self.node.destroy_node()
+        self.executor.shutdown()
         self.car.destroy_node()
         rclpy.try_shutdown()
+        if self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGINT)
+            try:
+                self.process.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait()
+        log = self.process.stdout.read().decode(errors='replace')
+        assert self.process.returncode in (0, -signal.SIGINT), log
 
 
 def test_a_destination_becomes_a_route_and_goes_to_nav2_only_when_asked(router):
@@ -233,6 +245,7 @@ def test_campus_a_place_by_name(tmp_path):
     (tmp_path / 'site.yaml').write_text('datum: [45.386, -75.696]\nosm: tiny.osm\n')
     ros = Ros(router='campus', site_file=str(tmp_path / 'site.yaml'), root=str(tmp_path),
               speed=2.0)
+    campus = cg.Campus(tmp_path / 'site.yaml', tmp_path)     # the Python's, the yardstick
     try:
         assert ros.wait(lambda: ros.fix.get_subscription_count() > 0
                         and ros.place.get_subscription_count() > 0)
@@ -248,8 +261,8 @@ def test_campus_a_place_by_name(tmp_path):
                                     and 'this car at 2 m/s' in m.data
                                     for m in ros.got['status']))
         # It ends on the road nearest Minto Hall's middle.
-        minto = ros.node.campus.find('Minto Hall')
-        snap = ros.node.campus.graph.snap((minto.lat, minto.lon))
+        minto = campus.find('Minto Hall')
+        snap = campus.graph.snap((minto.lat, minto.lon))
         end = ros.got['waypoints'][-1].poses[-1].pose.position
         assert (end.latitude, end.longitude) == pytest.approx((snap.lat, snap.lon), abs=1e-6)
         assert ros.goals == []

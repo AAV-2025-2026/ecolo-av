@@ -1,0 +1,21 @@
+[package]
+name = "route-core"
+description = "Street routes as GPS waypoints, no ROS: street_router's logic (router answers, polylines, the campus graph)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The .osm map (the lanelet-map crate reads Lanelet2's OSM with it too).
+roxmltree = "0.20"
+# The site file (YAML), as panel-core reads its files.
+serde-saphyr = "3"
+# The router's JSON answers and requests.
+serde_json = "1"
+
+[dev-dependencies]
+# The Python modules' answers, exactly as written (gen_vectors.py).
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

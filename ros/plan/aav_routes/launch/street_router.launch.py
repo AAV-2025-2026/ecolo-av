@@ -1,5 +1,5 @@
 """
-street_router: routes as Nav2 GPS waypoints (docs/routes.md).
+street_router (Rust): routes as GPS waypoints for the navigator (docs/routes.md).
 
 Streets, from an offline router:
 
@@ -36,6 +36,7 @@ def generate_launch_description():
             package='aav_routes',
             executable='street_router',
             name='street_router',
+            namespace='/',      # a Rust node: rclrs needs the namespace given
             output='screen',
             parameters=[
                 PathJoinSubstitution(

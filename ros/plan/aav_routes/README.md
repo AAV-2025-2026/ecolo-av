@@ -1,11 +1,12 @@
 # aav_routes
 
-Street routes for our navigator (`docs/routes.md`). `street_router` asks an offline router
+Street routes for our navigator (`docs/routes.md`). `street_router` (Rust, rclrs, since
+17 Dec 2026; the Python node is in git at the tag `save/street-router-py-2026-12-17`) asks an offline router
 (Valhalla on this computer, or an OSRM server) for the way along the streets from the
 car's GPS fix to a destination. It cuts the route into GPS waypoints spaced for the navigator,
 and publishes them. For real streets later; the test lot first.
 
-**On the campus** (`router: campus`): no server. `campus_graph.py` builds a road graph from
+**On the campus** (`router: campus`): no server. `route-core` (and `campus_graph.py`) builds a road graph from
 the campus's OpenStreetMap file (the one `pixi run campus` builds the campus world from) and
 routes on it here, to a lat/lon, a map point or a **place's name** (`config/campus_site.yaml`
 and OpenStreetMap's named buildings and lots). `pixi run campus-route` does the same
@@ -63,14 +64,14 @@ Parameters (`config/street_router.yaml`):
 | `root` | `.` | `campus`: the site file's `osm` path starts here (the repo's root) |
 | `speed` | 1.0 m/s | `campus`: the car's speed, for the time in the status line |
 
-Modules:
+Code:
 
-| Module | Holds |
-|---|---|
-| `osrm_route.py` | no ROS: `request()`, `parse_response()`, `decode_polyline()`, `waypoints()`, `fill_in()`, `summary()`; `StreetRoute`, `Request`, `RouteError`, `ROUTERS`. Uses `route.py` for the geometry |
-| `route.py` | no ROS: `parse_route()`, `simplify()`, `space_out()`, `headings()`, `to_waypoints()`, `remaining()`, `distance()`, `bearing()`, `quaternion()`; `Waypoint`. Moved here from the 2025-26 HUD's back end (`aav_hud`) when that went to `archive/` (25 Oct) |
-| `campus_graph.py` | no ROS: `read_osm()`, `places_from_osm()`, `find_place()`, `read_site()`, `target()`; `CampusGraph` (`from_osm()`, `snap()`, `route()`, `parts()`), `Campus` (the graph and the places from a site file); `Place`, `Site`, `Snap` |
-| `street_router.py` | the ROS node `StreetRouter` |
+| Where | Holds | ROS? |
+|---|---|---|
+| `crates/route-core` | Rust: `geo` (distance, simplify, space out, headings), `osrm` (request, polylines, answers, waypoints, summary), `campus` (the OSM file, places, the road graph, snapping, the shortest way, the site file) | no |
+| `crates/router-node` | Rust: `street_router`, the ROS process | yes |
+| `aav_routes/osrm_route.py`, `route.py`, `campus_graph.py` | Python: the same maths, kept as the Rust's yardstick and for the tools (`tools/campus_route.py`, `campus_lanelet.py`, `controller_compare.py`). `route.py` came from the 2025-26 HUD's back end (25 Oct) | no |
+| `gen_vectors.py` | runs the Python on test cases and writes `crates/route-core/tests/vectors.json` (and `tiny.osm`, `tiny_site.yaml`), which the Rust replays | no |
 
 The site file, `config/campus_site.yaml`: the datum (must be `navsat.yaml`'s), the `.osm`, the
 road kinds the car may use, one-way on or off, `max_snap`, and the named places. The first
@@ -78,7 +79,9 @@ piece of TODO 100's site file: the fence and zones join it later.
 
 ## Invariants
 
-- `osrm_route.py`, `route.py` and `campus_graph.py` have no ROS imports.
+- `route-core`, `osrm_route.py`, `route.py` and `campus_graph.py` have no ROS.
+- The Rust gives the Python's answers: after a change to either, run `gen_vectors.py`
+  and `cargo test -p route-core`.
 - The campus graph uses only road kinds `tools/campus_world.py` draws free on the map;
   never footways, paths, cycleways, tunnels or `access=no`. One-way roads one way.
 - One router answer format: OSRM's JSON (Valhalla asked for `"format": "osrm"`).
@@ -89,9 +92,9 @@ piece of TODO 100's site file: the fence and zones join it later.
 - Positions are (lat, lon) in degrees; yaw is ENU (0 = east), REP-103.
 - One route at a time. Never a paid or public routing server.
 - Nothing reaches the navigator without the follow call, unless `follow_at_once`.
-- One thread (`rclpy.spin`): a `MultiThreadedExecutor` spins a whole core (`docs/mac.md`).
-  The service calls inside callbacks are awaited, so they never block it; the router's
-  HTTP request does, for up to `timeout`.
+- The executor's thread never waits on the network: one worker thread makes the route
+  (the router's HTTP request, up to `timeout`; `/fromLL`, `/toLL`, up to 1 s each). A
+  destination that comes while a route is being made is refused (the status says so).
 
 ## Side Effects
 
@@ -105,11 +108,12 @@ piece of TODO 100's site file: the fence and zones join it later.
 pixi run build && colcon test --packages-select aav_routes && colcon test-result --verbose
 ```
 
-Quick, without ROS: `cd ros/plan/aav_routes && python3 -m pytest -q` (`tools/test.sh`
-runs it). `pixi run test` runs everything.
+Quick, without ROS: `cd ros/plan/aav_routes && cargo test -p route-core` and
+`python3 -m pytest -q` (`tools/test.sh` runs both).
 
 | Test | Covers |
 |---|---|
-| `test_osrm_route.py` | parsing, polylines, waypoint spacing, against saved router answers in `test/fixtures/` |
-| `test_campus_graph.py` | the campus graph on a made-up map: road kinds, snapping, shortest way, one-way roads, places, the site file; every site place reachable from P4 on the real map (when `pixi run campus` has fetched it) |
-| `test_street_router.py` | the node on one thread, with a fake router, navsat_transform and navigator: route out, sent to the navigator only when asked; a place by name on the campus (needs ROS) |
+| `crates/route-core/tests/vectors.rs` | the Rust against the Python's answers: geometry, polylines, router answers, the campus graph, places, the site file |
+| `test_osrm_route.py`, `test_route.py` | the Python: parsing, polylines, waypoint spacing, against saved router answers in `test/fixtures/` |
+| `test_campus_graph.py` | the Python campus graph on a made-up map: road kinds, snapping, shortest way, one-way roads, places, the site file; every site place reachable from P4 on the real map (when `pixi run campus` has fetched it) |
+| `test_street_router_node.py` | the Rust process, with a fake router, navsat_transform and navigator: route out, sent to the navigator only when asked; no fix; no router; too long; a place by name on the campus (needs the workspace built) |

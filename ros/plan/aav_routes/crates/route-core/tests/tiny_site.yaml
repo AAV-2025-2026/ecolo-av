@@ -1,0 +1,16 @@
+datum:
+- 45.386
+- -75.696
+max_snap: 30
+osm: tiny.osm
+places:
+- kind: building
+  lat: 45.38640469445569
+  lon: -75.69510365869836
+  name: Minto
+  osm: Minto Hall
+  stop:
+  - 45.386
+  - -75.69510365869836
+roads:
+- service

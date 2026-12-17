@@ -151,7 +151,8 @@ end. The campus map lets the planner go either way on a one-way road; the route 
 | What | Result |
 |---|---|
 | `test_campus_graph.py`: a made-up map, 19 tests; every site place reached from P4 on the real map | all pass |
-| `test_street_router.py`: a place by name, with a fake car and Nav2 (`colcon test`) | passes |
+| `test_street_router_node.py`: the Rust node (since 17 Dec), a place by name, with a fake car and navigator (`colcon test`) | passes |
+| `route-core`'s `vectors.rs`: the Rust gives the Python's answers | passes |
 | Gazebo, `world:=campus`, headless: P4 to **Fieldhouse** (route 453 m, 18 waypoints) | **did not arrive** (below). With our navigator, 8 Nov: 1 of 2 |
 
 The route, the waypoints and the follow call all worked. Nav2 (then) did not finish the drive:
@@ -177,10 +178,10 @@ NDT was off in these runs (its campus floor is still TODO 121); the EKF used GPS
 
 | Part | File | Does |
 |---|---|---|
-| The logic, no ROS | `ros/plan/aav_routes/aav_routes/osrm_route.py` | the request (Valhalla or OSRM), the answer (GeoJSON or an encoded polyline), the waypoints |
-| The node | `aav_routes/street_router.py` | the fix, the destination, the router over HTTP, `/fromLL`, `/toLL`, the follow service |
+| The logic, no ROS | `ros/plan/aav_routes/crates/route-core` (Rust); `aav_routes/osrm_route.py` (Python, the yardstick) | the request (Valhalla or OSRM), the answer (GeoJSON or an encoded polyline), the waypoints |
+| The node | `crates/router-node` (Rust, 17 Dec; the Python: tag `save/street-router-py-2026-12-17`) | the fix, the destination, the router over HTTP, `/fromLL`, `/toLL`, the follow service |
 | Its settings | `config/street_router.yaml` | router URL, spacing, `max_length` |
-| The campus graph, no ROS | `aav_routes/campus_graph.py` | roads from the `.osm`, places, snapping, Dijkstra |
+| The campus graph, no ROS | `route-core`'s `campus.rs`; `aav_routes/campus_graph.py` (the yardstick) | roads from the `.osm`, places, snapping, Dijkstra |
 | The campus's site file | `config/campus_site.yaml` | roads the car may use, named places |
 | Directions without ROS | `tools/campus_route.py` | `pixi run campus-route` |
 | The map window | `aav_hud` (Rust) | draws `/drivers/nav/route/path` in violet, under the blue plan |
