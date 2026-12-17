@@ -78,3 +78,5 @@ the three places they differ.
 **15 Dec 2026 (TODO 23, the navigation group):** the node crate's `src/main.rs` moved into `src/lib.rs` as `run(executor)`, so `aav_nav_group` can run the same node in one program; `main.rs` keeps the docstring and starts it. No change in behaviour.
 
 **15 Dec 2026 (a far goal's failure, said):** `lane.rs` `LaneRouter::plan_explained` (the plan, or the error with how it was planned), `steps.rs` `FarStep::word` and `describe` (where the goal is against the costmap), and the node logs them when a plan to a pose fails. `examples/steps.rs` plans one more leg: University Drive from the virtual car's start. No change in any plan.
+
+**17 Dec 2026 (0.6 timing fixes):** a goal waits up to 1 s (`INPUT_WAIT`, the node's clock; 5 s of wall time at most) for a current costmap and `map -> odom -> base_link` before it fails, asking again every 50 ms (`current_inputs`, `costmap::Patience`), as Nav2's planner waits its `costmap_update_timeout`. Before, one late costmap ("2.0 s old, limit 2.0 s", 207) or one slow transform (1.2 s against 1.0, 202: the navigator drops the goal) failed it at once. A goal in the wrong frame still fails at once.

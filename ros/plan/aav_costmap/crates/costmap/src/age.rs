@@ -94,6 +94,31 @@ impl Arrival {
     }
 }
 
+/// A job that waits for current inputs before giving up: Nav2's planner waits its
+/// `costmap_update_timeout` for a current costmap instead of failing at once. Asked again
+/// each try; it says to keep waiting until `limit` s after the job began.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Patience {
+    began: f64,
+    limit: f64,
+}
+
+impl Patience {
+    /// A job that began at `began` and may wait `limit` s.
+    #[must_use]
+    pub const fn new(began: f64, limit: f64) -> Self {
+        Self { began, limit }
+    }
+
+    /// Still worth waiting at `now`. A clock that went back (a sim restarted) or one
+    /// that is not a number ends the wait: the job fails with what it last saw.
+    #[must_use]
+    pub fn waiting(&self, now: f64) -> bool {
+        let waited = now - self.began;
+        waited >= 0.0 && waited < self.limit
+    }
+}
+
 /// A pose by stamp (base_link in odom), kept for a while, to place each scan where the
 /// car was when it was taken.
 #[derive(Debug, Clone, Default)]
@@ -166,6 +191,19 @@ impl PoseHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patience_waits_its_limit_then_gives_up() {
+        let p = Patience::new(100.0, 1.0);
+        assert!(p.waiting(100.0));
+        assert!(p.waiting(100.99));
+        assert!(!p.waiting(101.0));
+        // A clock that went back, or no number: stop waiting.
+        assert!(!p.waiting(99.0));
+        assert!(!p.waiting(f64::NAN));
+        // No patience: the first try is the only one.
+        assert!(!Patience::new(5.0, 0.0).waiting(5.0));
+    }
 
     #[test]
     fn arrival_ages_and_freshness() {

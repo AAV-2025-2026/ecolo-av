@@ -36,7 +36,7 @@ pub mod painted;
 pub mod static_layer;
 pub mod transform;
 
-pub use age::{Arrival, PoseHistory, Stale};
+pub use age::{Arrival, Patience, PoseHistory, Stale};
 pub use camera_lanes::{CameraLanes, CameraSettings, Paint, Seen, SeenLine};
 pub use chunked::{ChunkError, ChunkSource, Window};
 pub use grid::{Bounds, Grid};

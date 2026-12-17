@@ -16,11 +16,13 @@
 //!                                         (latched, with costmap_updates_topic's
 //!                                         nav2_msgs/CostmapUpdate patches), or ours,
 //!                                         /drivers/nav/costmap/global_raw (costmap:=own).
-//!                                         Older than costmap_timeout: goals fail, TIMEOUT
+//!                                         Older than costmap_timeout: a goal waits up to
+//!                                         1 s for a new one, then fails, TIMEOUT
 //!             /tf                         tf2_msgs/TFMessage: map -> odom -> base_link, the
 //!                                         car's pose in map (when use_start is false).
-//!                                         Either older than TRANSFORM_TIMEOUT: goals
-//!                                         fail, TF_ERROR (the EKFs send at 30 Hz)
+//!                                         Either older than TRANSFORM_TIMEOUT: a goal
+//!                                         waits up to 1 s, then fails, TF_ERROR (the EKFs
+//!                                         send at 30 Hz)
 //! Publishes   /plan                       nav_msgs/Path: each path found
 //!             drivers/nav/planner/status  diagnostic_msgs/DiagnosticStatus, one a plan: the
 //!                                         times, iterations, length, cusps, error; with

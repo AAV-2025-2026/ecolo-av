@@ -5,10 +5,10 @@
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context as _, Result};
-use costmap::{Arrival, Grid};
+use costmap::{Arrival, Grid, Patience};
 use futures::channel::oneshot;
 use lanelet_map::{LaneletMap, Origin};
 use lattice_planner::jerk_pass::JerkSettings;
@@ -36,6 +36,15 @@ use serde_json::Value;
 
 /// s: a /tf transform older than this is no pose (robot_localization sends at 30 Hz).
 const TRANSFORM_TIMEOUT: f64 = 1.0;
+/// s a goal waits for a current costmap and pose before it fails (node clock): Nav2's
+/// planner waits its `costmap_update_timeout` (1 s) instead of failing at once. Without the
+/// wait, one late costmap (2.0x s against 2.0) or one slow transform (1.2 s against 1.0)
+/// failed the goal, and a TF error is one the navigator drops the goal on (17 Dec).
+const INPUT_WAIT: f64 = 1.0;
+/// The same wait at most in wall time, whatever the node's clock does (a paused sim).
+const INPUT_WAIT_WALL: Duration = Duration::from_secs(5);
+/// Between tries.
+const INPUT_RETRY: Duration = Duration::from_millis(50);
 
 const ACTION: &str = "/drivers/nav/planner/compute_path_to_pose";
 const THROUGH_ACTION: &str = "/drivers/nav/planner/compute_path_through_poses";
@@ -225,16 +234,13 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                 let goal = requested.accept().execute();
                 let asked = goal.goal().clone();
                 // The newest costmap and the car's pose, from the worker.
-                let inputs = worker
-                    .run(move |s: &mut Core| {
-                        s.inputs(
-                            std::slice::from_ref(&asked.goal),
-                            asked.use_start,
-                            &asked.start,
-                        )
-                    })
-                    .await
-                    .unwrap_or_else(|_| Err((Answer::UNKNOWN, "the node is stopping".into())));
+                let inputs = current_inputs(
+                    &worker,
+                    vec![asked.goal.clone()],
+                    asked.use_start,
+                    asked.start.clone(),
+                )
+                .await;
                 let (grid, start, goal_poses, stamp) = match inputs {
                     Ok(i) => i,
                     Err((code, why)) => {
@@ -307,10 +313,13 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                         "no goals given",
                     ));
                 }
-                let inputs = worker
-                    .run(move |s: &mut Core| s.inputs(&asked.goals, asked.use_start, &asked.start))
-                    .await
-                    .unwrap_or_else(|_| Err((Answer::UNKNOWN, "the node is stopping".into())));
+                let inputs = current_inputs(
+                    &worker,
+                    asked.goals.clone(),
+                    asked.use_start,
+                    asked.start.clone(),
+                )
+                .await;
                 let (grid, start, goal_poses, stamp) = match inputs {
                     Ok(i) => i,
                     Err((code, why)) => {
@@ -493,6 +502,60 @@ fn compose(a: &Pose, b: &Pose) -> Pose {
 
 type Inputs = (Arc<Grid>, Pose, Vec<Pose>, Time);
 
+/// Why a goal can't be planned now: an error code and the words for the status.
+enum Refusal {
+    /// The costmap or the car's pose is old, or not here yet: worth a short wait.
+    NotCurrent(u16, String),
+    /// Wrong whatever the wait: a goal or a start in another frame.
+    Wrong(u16, String),
+}
+
+/// The goal's inputs once they are current: asked again every [`INPUT_RETRY`] while the
+/// costmap or the pose is too old, for [`INPUT_WAIT`] s of the node's clock (at most
+/// [`INPUT_WAIT_WALL`]); then the last refusal, as before.
+async fn current_inputs(
+    worker: &Worker<Core>,
+    goals: Vec<PoseStamped>,
+    use_start: bool,
+    start: PoseStamped,
+) -> Result<Inputs, (u16, String)> {
+    let stopping = || (Answer::UNKNOWN, "the node is stopping".to_string());
+    let began_wall = Instant::now();
+    let began = worker
+        .run(|s: &mut Core| s.now())
+        .await
+        .map_err(|_| stopping())?;
+    let patience = Patience::new(began, INPUT_WAIT);
+    loop {
+        let (goals, start) = (goals.clone(), start.clone());
+        let (answer, now) = worker
+            .run(move |s: &mut Core| (s.inputs(&goals, use_start, &start), s.now()))
+            .await
+            .map_err(|_| stopping())?;
+        match answer {
+            Ok(inputs) => return Ok(inputs),
+            Err(Refusal::NotCurrent(..))
+                if patience.waiting(now) && began_wall.elapsed() < INPUT_WAIT_WALL =>
+            {
+                pause(INPUT_RETRY).await;
+            }
+            Err(Refusal::NotCurrent(code, why) | Refusal::Wrong(code, why)) => {
+                return Err((code, why))
+            }
+        }
+    }
+}
+
+/// Wait without holding the executor: a thread sleeps, then wakes the task.
+async fn pause(how_long: Duration) {
+    let (wake, woken) = oneshot::channel();
+    std::thread::spawn(move || {
+        std::thread::sleep(how_long);
+        let _ = wake.send(());
+    });
+    let _ = woken.await;
+}
+
 impl Core {
     fn on_costmap(&mut self, msg: &CostmapMsg) {
         let m = &msg.metadata;
@@ -615,20 +678,20 @@ impl Core {
         goals: &[PoseStamped],
         use_start: bool,
         start: &PoseStamped,
-    ) -> Result<Inputs, (u16, String)> {
+    ) -> Result<Inputs, Refusal> {
         let grid = self
             .grid
             .clone()
-            .ok_or((Answer::UNKNOWN, "no costmap yet".to_string()))?;
+            .ok_or_else(|| Refusal::NotCurrent(Answer::UNKNOWN, "no costmap yet".to_string()))?;
         // Nav2's planner waits costmap_update_timeout for a current costmap, then fails
         // with TIMEOUT (207; 307 through poses). Ours doesn't plan on a stale one.
         let now = self.now();
         if !self.costmap_heard.fresh(now, self.costmap_timeout) {
             let age = self.costmap_heard.age(now).unwrap_or(f64::INFINITY);
-            return Err((
+            return Err(Refusal::NotCurrent(
                 Answer::TIMEOUT,
                 format!(
-                    "the costmap is {age:.1} s old (limit {:.1} s)",
+                    "the costmap is {age:.2} s old (limit {:.1} s)",
                     self.costmap_timeout
                 ),
             ));
@@ -638,7 +701,7 @@ impl Core {
             f.is_empty() || f == self.frames.map
         };
         if let Some(wrong) = goals.iter().find(|g| !frame_ok(&g.header.frame_id)) {
-            return Err((
+            return Err(Refusal::Wrong(
                 Answer::TF_ERROR,
                 format!(
                     "a goal is in {}, not {}",
@@ -648,7 +711,10 @@ impl Core {
         }
         let start = if use_start {
             if !frame_ok(&start.header.frame_id) {
-                return Err((Answer::TF_ERROR, "the start is not in the map frame".into()));
+                return Err(Refusal::Wrong(
+                    Answer::TF_ERROR,
+                    "the start is not in the map frame".into(),
+                ));
             }
             pose_of(&start.pose)
         } else {
@@ -656,10 +722,10 @@ impl Core {
                 (Some((a, a_at)), Some((b, b_at))) => {
                     let age = now - a_at.min(*b_at);
                     if age > TRANSFORM_TIMEOUT {
-                        return Err((
+                        return Err(Refusal::NotCurrent(
                             Answer::TF_ERROR,
                             format!(
-                                "map -> odom -> base_link is {age:.1} s old \
+                                "map -> odom -> base_link is {age:.2} s old \
                                  (limit {TRANSFORM_TIMEOUT:.1} s)"
                             ),
                         ));
@@ -667,7 +733,7 @@ impl Core {
                     compose(a, b)
                 }
                 _ => {
-                    return Err((
+                    return Err(Refusal::NotCurrent(
                         Answer::TF_ERROR,
                         "no map -> odom -> base_link on /tf yet".into(),
                     ))
