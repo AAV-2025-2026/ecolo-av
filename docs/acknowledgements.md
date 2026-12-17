@@ -84,6 +84,7 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 |---|---|---|---|
 | **RF-DETR** (Roboflow) | Apache-2.0 | runs, data | the object and stop-sign detector |
 | **Ultralytics YOLO** | AGPL-3.0 | runs | the earlier detector, compared and kept as an option |
+| **D-FINE** (Peng et al., [Peterande/D-FINE](https://github.com/Peterande/D-FINE), its COCO N and S weights) | Apache-2.0 | runs | the detector test on a Mac and the Orin (`tools/export_dfine.py`, [detector-test](detector-test.md)) |
 | **DBSCAN**: M. Ester et al., KDD 1996 | paper | idea, ported | the radar's clusters (`aav_radar_clusters`) |
 | **AB3DMOT**: X. Weng, J. Wang, D. Held, K. Kitani, "3D Multi-Object Tracking: A Baseline and New Evaluation Metrics", IROS 2020 | paper | idea | the things' tracker: a constant-velocity Kalman filter per thing, greedy association (`aav_things`, and its Rust twin `aav_things`) |
 | **Responsibility-Sensitive Safety (RSS)**: S. Shalev-Shwartz, S. Shammah, A. Shashua (Mobileye), "On a Formal Model of Safe and Scalable Self-driving Cars", arXiv:1708.06374, 2017 | paper | idea | the stop for people: a person's reachable circle (their top speed, any way) against the car's path until it could stop, and its proper response, slowing to the fastest safe speed (`aav_behaviour` `people.rs`, 29 Nov) |
