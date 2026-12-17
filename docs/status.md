@@ -1,5 +1,7 @@
 # Status: what works and what doesn't yet
 
+The one-page version, with pictures: [Status in pictures](status-pictures.md).
+
 Where things stand on 15 December 2026: release 0.5, [what's in it](release-0.5.md) (the
 next car day: [Before the live car test](before-the-car.md)). Read [How it fits](how-it-fits.md)
 and the parts first; this page says how far each part has got. Each row carries the date
