@@ -34,7 +34,7 @@ use things_core::{
     naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing, STILL},
     radar::{clusters, RadarPoint},
     tf_wait::{Look, Step, Waiting},
-    to_frame, whole, yaw_of, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
+    to_frame, whole, yaw_of, CubesFrom, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
 };
 use voxel_map_core::{Grid, Level, Still};
 
@@ -57,6 +57,7 @@ struct Settings {
     namer: Namer,
     min_score: f64,
     camera_topics: Vec<String>,
+    cubes_from: CubesFrom,
 }
 
 fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
@@ -99,6 +100,9 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
     let below = d.number("background_below", 0.0)?;
     // A baked scene (the Lab page): its still cells taken out first; empty: none.
     let scene = d.text("background_scene", "")?;
+    // voxels (the live cloud's cubes) or voxel_map (only those not on the baked map).
+    let cubes_from =
+        CubesFrom::parse(&d.text("cubes_from", "voxels")?).map_err(anyhow::Error::msg)?;
     let names = d.flag("names", false)?;
     let mut namer = Namer::default();
     namer.min_iou = d.number("name_min_iou", namer.min_iou)?;
@@ -134,6 +138,7 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
         namer,
         min_score,
         camera_topics,
+        cubes_from,
     })
 }
 
@@ -174,6 +179,9 @@ pub struct Running {
     pub worker: Worker<ThingsNode>,
     /// Whether the radar's speeds are used (radar:=true).
     pub radar: bool,
+    /// Whether it takes the cubes handed over in memory ([`Source::InMemory`] and
+    /// `cubes_from:=voxels`); with `voxel_map` it reads its topic whatever it was given.
+    pub cubes_in_memory: bool,
     _keep: Vec<Box<dyn Any>>,
 }
 
@@ -204,12 +212,13 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
     log_info!(
         &logger,
         "things (Rust): cubes within {:.2} m make a thing; kept {:.0} s unseen ({:.0} s within \
-         {:.1} m); radar {}; the saved map as background {background_says}",
+         {:.1} m); radar {}; the saved map as background {background_says}; cubes from {}",
         s.groups.gap,
         s.tracker.keep,
         s.tracker.keep_blind,
         s.tracker.blind_range,
-        if s.radar { "on" } else { "off" }
+        if s.radar { "on" } else { "off" },
+        s.cubes_from.topic()
     );
     let use_map = s.background && chunks.is_none();
     let state = ThingsNode {
@@ -239,9 +248,10 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
     };
     let worker = node.create_worker(state);
     let mut keep: Vec<Box<dyn Any>> = Vec::new();
-    if sources.cubes == Source::Topic {
+    let cubes_in_memory = sources.cubes == Source::InMemory && s.cubes_from.in_memory();
+    if !cubes_in_memory {
         keep.push(Box::new(worker.create_subscription(
-            "/perception/voxels/cubes".keep_last(1).reliable(),
+            s.cubes_from.topic().keep_last(1).reliable(),
             |n: &mut ThingsNode, msg: PointCloud2| n.add_cubes(msg),
         )?));
     }
@@ -290,6 +300,7 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
     Ok(Running {
         worker,
         radar: s.radar,
+        cubes_in_memory,
         _keep: keep,
     })
 }
@@ -679,7 +690,7 @@ impl ThingsNode {
             Err(e) => {
                 log_warn!(
                     self.logger.throttle(Duration::from_secs(5)),
-                    "/perception/voxels/cubes: {e}"
+                    "the cubes: {e}"
                 );
                 return;
             }

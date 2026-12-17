@@ -1907,6 +1907,7 @@ mod tests {
     fn the_voxel_map_is_kept_until_detached() {
         let mut model = ViewModel::default();
         let cube = views_wire::MapVoxel {
+            new: false,
             at: [1.0, 2.0, 0.5],
             size: 0.5,
             level: 2,

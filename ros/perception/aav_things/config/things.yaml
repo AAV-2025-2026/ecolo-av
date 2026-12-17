@@ -2,6 +2,9 @@
 things:
   ros__parameters:
     rate: 10.0              # Hz: /world/things
+    # voxels: the live cloud's cubes; voxel_map: only those not on the baked map
+    # (/perception/voxel_map/new; the Lab with a bake: lab.launch.py sets it)
+    cubes_from: voxels
     # Grouping (groups.py GroupShape)
     size: 0.25              # m: aav_voxels_py's cube (nav2.yaml voxels.size)
     gap: 0.6                # m: cubes this close make one thing

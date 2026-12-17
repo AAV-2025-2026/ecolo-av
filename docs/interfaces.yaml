@@ -652,8 +652,8 @@ topics:
   /perception/voxel_map/new:
     type: sensor_msgs/msg/PointCloud2
     pub: [voxel_map]
-    sub: []
-    note: The voxel map's cubes not on the baked place (15 Dec; map subtraction), base_link, x y z float32, reliable, depth 1, only with background:= a voxels/ folder (the Lab's BAKE writes DIR/voxels, a hall's too) - what came since the bake, such as people. background_frame:= base_link (the Lab's room, the car still) or map (placed with /localization/odom/global). Nothing drives from it yet.
+    sub: [things, web_views]
+    note: The voxel map's cubes not on the baked place (15 Dec; map subtraction), base_link, x y z float32, reliable, depth 1, only with background:= a voxels/ folder (the Lab's BAKE writes DIR/voxels, a hall's too) - what came since the bake, such as people. background_frame:= base_link (the Lab's room, the car still) or map (placed with /localization/odom/global). Since 17 Dec things groups these instead of /perception/voxels/cubes with cubes_from:=voxel_map (the Lab sets it when a bake is there; a screen and trial reader, no safety lock - the stop zone keeps the raw cloud's cubes), and web_views draws the voxel map's cubes holding one orange.
   /perception/voxel_map/status:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [voxel_map]

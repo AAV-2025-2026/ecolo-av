@@ -22,6 +22,7 @@
 //! | [`tf_wait`] | [`Waiting`], [`Step`], [`decide`] | `tf_wait.py` |
 //! | [`naming`] | [`Namer`], [`Lens`], [`CameraMount`], [`Standing`], [`thing_box`], [`iou`] | `naming.py`, `aav_detector_py`'s `ground.py` (the pinhole) |
 //! | [`looks`] | [`looks::colour`], [`looks::caption`] | `looks.py` |
+//! | [`cubes_from`] | [`CubesFrom`]: the live cloud's cubes, or only those not on the baked map (`/perception/voxel_map/new`) | new (17 Dec) |
 //! | [`cloud`] | named columns of a `PointCloud2`'s bytes, any number type | new |
 //! | [`pairwise_sum`] | numpy's sum, so a mean has numpy's last bit | new |
 //!
@@ -32,6 +33,7 @@
 pub mod ahead;
 pub mod background;
 pub mod cloud;
+pub mod cubes_from;
 pub mod groups;
 pub mod looks;
 pub mod naming;
@@ -42,6 +44,7 @@ pub mod whole;
 
 pub use ahead::{ahead, Ahead, Seconds, HORIZONS};
 pub use background::{new_only, Background, ChunkBackground};
+pub use cubes_from::CubesFrom;
 pub use groups::{group, to_frame, Group, GroupShape};
 pub use naming::{iou, thing_box, CameraMount, Lens, Namer, Standing};
 pub use tf_wait::{decide, Step, WaitShape, Waiting};

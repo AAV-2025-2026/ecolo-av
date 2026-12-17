@@ -103,18 +103,21 @@ def camera_parameters(camera, fov):
             'publish_rate': 10.0, 'field_of_view': float(fov)}
 
 
-def group_blocks(cfg, scene, names):
+def group_blocks(cfg, scene, names, baked=False):
     """
     Return the lidar group's parameter file's blocks: voxels and things, as navigation has them.
 
-    cfg: vehicle.load(); scene: the baked scene file; names: the camera names the things.
+    cfg: vehicle.load(); scene: the baked scene file; names: the camera names the things;
+    baked: the voxel map has the room's baked voxels as background, so things takes only
+    the cubes not on them (/perception/voxel_map/new: the one voxel map's design).
     """
     low, high = vehicle.obstacle_heights(cfg['vehicle'])
     lidar = cfg['sensors']['lidar_link']
     with open(os.path.join(share('aav_things'), 'config', 'things.yaml')) as f:
         things = dict((yaml.safe_load(f).get('things') or {}).get('ros__parameters') or {})
     things.update({'radar': False, 'background': False, 'names': names,
-                   'background_scene': scene, 'use_sim_time': False})
+                   'background_scene': scene, 'use_sim_time': False,
+                   'cubes_from': 'voxel_map' if baked else 'voxels'})
     voxels = {'size': 0.25, 'min_height': float(low), 'max_height': float(high),
               'range_max': 30.0, 'use_sim_time': False,
               'lidar_xyz': [float(x) for x in lidar['xyz']],
@@ -168,15 +171,17 @@ def parts(context):
                     detector_impl=arg('detector_impl', 'rust'), model=arg('model', ''),
                     labels='', confidence='0.5', publish_image='false'),
         ]
+    baked = False
     if installed('aav_voxel_map'):
         # The one voxel map, for the Monitor's SHOW VOXEL MAP (/perception/voxel_map/lod).
         # With a room baked before this start, what is not on its voxels also goes to
         # /perception/voxel_map/new (the node reads them once: start again after a bake).
         voxels = os.path.join(lab, 'voxels')
+        baked = os.path.isdir(voxels)
         actions.append(include('aav_voxel_map', 'voxel_map.launch.py',
                                background=voxels if os.path.isdir(voxels) else '',
                                background_frame='base_link'))
-    out = group_file(group_blocks(vehicle.load(), scene, with_camera))
+    out = group_file(group_blocks(vehicle.load(), scene, with_camera, baked))
     actions.append(Node(package='aav_lidar_group', executable='lidar_group', namespace='/',
                         output='screen', parameters=[out],
                         arguments=['--nodes', 'voxels,things']))

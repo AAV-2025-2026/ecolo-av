@@ -175,6 +175,7 @@ So ours: about 300 lines of numpy, with tests.
 | `radar` | false | the launch file sets it to `radar:=` |
 | `background` | false | the launch file sets it to `things_background:=` (never in `things.yaml`: a node's own block there outranks the launch's) |
 | `background_scene` | empty | the launch's `things_scene:=` (`car.launch.py lab:=`): a baked scene's file (`scene-core`, the web page's Lab: BAKE). With a `voxels/` folder beside the file (a BAKE since 15 Dec writes it: the room's 0.25 m voxels, `voxel-map-core` `room.rs`), cubes on a voxel, or one beside it, are dropped (they keep the height: a person under a table stays); without one, cubes on its still cells, or a cell beside one, are dropped first, in the cubes' own frame (`base_link`: the car on stands); read again within 2 s of a new bake. Safety never relies on it |
+| `cubes_from` | `voxels` | `voxels`: `/perception/voxels/cubes` (in memory in the lidar group); `voxel_map`: `/perception/voxel_map/new`, only the cubes not on the baked map (the one voxel map with a background; `lab.launch.py` sets it when a bake is there; 17 Dec). Its topic always, never in memory (`things-core` `cubes_from.rs`) |
 | `background_chunks` | empty | the launch's `things_background_chunks:=`: a folder of NDT chunks, `chunks.yaml` beside it |
 | `background_slack`, `background_min_z` | 0.25 m, 0.3 m | walls grown for pose error; NDT points lower are the ground |
 
