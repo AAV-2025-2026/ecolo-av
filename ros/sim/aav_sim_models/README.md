@@ -115,7 +115,6 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 
 | Module | Holds | ROS? |
 |---|---|---|
-| `actuator_model.py` | re-exports `aav_description.car_model` (moved there 7 Nov: one car model for ego and the sims): `SpeedLoop` (spine-core's gains), `Actuators`, `Ideal`, `ActuatorConfig`, `speed_loop_profile` | no |
 | `esp32_firmware.py` | `Esp32Firmware`: the 2025-26 C++ ESP32's frame handling, throttle ramp and brake | no |
 | `esp32_link.py` | `BridgeLink`: `sim_esp32`'s TCP end; the newest connection wins (6 Dec: a reconnect at start-up left the old, half-open one held and the new one unread, so the car never moved) | no |
 | `faults.py` | the sensors' fault modes, `Fault`; the actuators', `ActuatorFaults` | no |
