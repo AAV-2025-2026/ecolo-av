@@ -97,6 +97,8 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `record_video.sh` | the front cameras' H.264 from the camera Pi, undecoded, into `<folder>/<camera>.ts` with its start time (`record.sh --video`); `--print` the streams. ffmpeg, through pixi | - |
 | `record_drive.py` | a mapping drive (`record.sh --mapping`): every raw sensor at full rate, MCAP + zstd in split files; checks first (disk, rates, stamps, clocks, frames), a summary after; `--sim` in Ravensim, then its NDT map (`--sim-box X Y`: a parked car for that drive only) (`docs/recording.md`). The maths: `recording.py` (no ROS) | `record-drive` |
 | `score_drive.py` | one scorecard for any recorded drive, sim or car: time, distance, top speed, time over the road ahead's limit, passes beyond its end, metres off the plan, holds, locks, a person driving (`--json`) | - (ros.sh) |
+| `nightly.py` | the nightly driving scores: s-course, s-course-walker and the parked car 3x each, one at a time on a quiet computer (load under 6), each in its own process group; a row a run into `~/aav-tests/nightly/scores.csv`, the graph `scores.png`; never fails a build ([nightly](../docs/nightly.md)) | `nightly` |
+| `nightly_scores.py` | its numbers: a course's `result.yaml` and the parked car's line read, the CSV, the nights, the graph (matplotlib; no ROS, tested) | - |
 | `replay_commands.sh` | plays a bag's commands into `/drivers/replay/cmd_vel` (no flags, never local) | - |
 | `build_engine.py` | the Orin's TensorRT model, on the Orin (JetPack's Python) | - |
 | `cam_check.py` | the camera and the detector live (`lab.launch.py` with a camera, in its own process group): boxes and names on its own page, port 8791; the numbers by `cam_stats.py` (no ROS, tested). Saves no picture | `cam-check` |
@@ -243,7 +245,7 @@ Each lands outside git, checksum pinned where the script says.
 
 ## Invariants
 
-- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch and their checks run through
+- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly and their checks run through
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
   **Named exceptions:** `crowd --world SUBNET` and `world-record --subnet` reach the network, but only the world
