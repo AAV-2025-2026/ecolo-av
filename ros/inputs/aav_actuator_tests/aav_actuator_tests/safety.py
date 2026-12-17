@@ -12,6 +12,7 @@ one says no. Every rule errs towards "this is the real car".
 | Speed, distance and time limits per test, checked every tick | Envelope.breach |
 | Someone else is driving (the joystick outranks the tests) | taken_over |
 | The hallway: its top speed, room, checklist (phase B) | hallway_limits, HALLWAY_CHECKLIST |
+| Why the speed is unknown: no /vehicle/odom, on both clocks | odom_stale_words |
 """
 
 from __future__ import annotations
@@ -419,3 +420,17 @@ HALLWAY_CHECKLIST = (
     "the geofence can't fence: this test's own fence, by the wheels, stops it)",
     'The car points straight down the hallway, its rear axle on the start line',
 )
+
+
+def odom_stale_words(stale, clock_age, wall_age):
+    """
+    Say why a test stopped for want of /vehicle/odom, with its age on both clocks.
+
+    The rule is on the node's clock (sim time in a simulator); the wall time beside it
+    says which stalled (17 Dec): the simulator's odometry (both old), or this program or
+    its clock (one old). An age is None when nothing came yet.
+    """
+    def age(seconds):
+        return 'never' if seconds is None else f'{seconds:.2f} s'
+    return (f'no /vehicle/odom for {stale} s: the speed is unknown (the last: '
+            f'{age(clock_age)} ago on the clock, {age(wall_age)} of wall time)')

@@ -594,7 +594,7 @@ class CarTest:
         if node.estop and not estop_ok:
             raise Aborted('/safety/estop is true')
         if not fresh and not stale_ok:
-            raise Aborted(f'no /vehicle/odom for {ODOM_STALE} s: the speed is unknown')
+            raise Aborted(node.odom_stale())
         recent = [m for m in node.mux if time.monotonic() - m[0] < 0.2]
         if speed > 0 and recent and safety.taken_over(node.sent, recent[-1][1:]):
             raise Aborted('someone else is driving (the joystick or the keyboard)')

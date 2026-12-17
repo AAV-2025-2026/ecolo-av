@@ -184,3 +184,10 @@ def test_stands_is_off_the_ground_and_gets_the_real_preflight_checks():
     assert not safety.on_the_ground(Kind.STANDS, False)
     assert safety.preflight_refusal(Kind.STANDS, True, None, None, None)
     assert safety.preflight_refusal(Kind.STANDS, False, None, None, None) is None
+
+
+def test_a_stop_for_odometry_says_its_age_on_both_clocks():
+    words = safety.odom_stale_words(0.5, 0.61, 0.02)
+    assert words.startswith('no /vehicle/odom for 0.5 s: the speed is unknown')
+    assert '0.61 s ago on the clock, 0.02 s of wall time' in words
+    assert 'never ago on the clock, never of wall time' in safety.odom_stale_words(0.5, None, None)

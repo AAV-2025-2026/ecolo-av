@@ -118,6 +118,7 @@ class ActuatorTest(Node):
         self.v = dict.fromkeys(reports.COLUMNS, NAN)   # the latest of everything
         self.arrived = {}                              # t_* column -> arrival (s, clock)
         self.odom_time = None
+        self.odom_wall = None          # time.monotonic() at its arrival
         self.estop = False
         self.geofence = None          # (arrival s on the steady clock, the state's line)
         self.sources = {}
@@ -150,6 +151,12 @@ class ActuatorTest(Node):
     def seconds(self):
         return self.get_clock().now().nanoseconds * 1e-9
 
+    def odom_stale(self):
+        """Why the speed is unknown: the last /vehicle/odom's age on both clocks."""
+        clock = None if self.odom_time is None else self.seconds() - self.odom_time
+        wall = None if self.odom_wall is None else time.monotonic() - self.odom_wall
+        return safety.odom_stale_words(ODOM_STALE, clock, wall)
+
     def arrive(self, column):
         """Note when a message arrived, for its t_* column (true times for the fits)."""
         self.arrived[column] = self.seconds()
@@ -157,6 +164,7 @@ class ActuatorTest(Node):
     def on_odom(self, msg):
         self.v['speed'] = msg.twist.twist.linear.x
         self.odom_time = self.seconds()
+        self.odom_wall = time.monotonic()
         self.arrive('t_speed')
 
     def on_actuator(self, name, msg):
@@ -490,7 +498,7 @@ class Run:
         if why:
             raise Aborted(why)
         if not grace and not self.fresh_odom():
-            raise Aborted(f'no /vehicle/odom for {ODOM_STALE} s: the speed is unknown')
+            raise Aborted(self.node.odom_stale())
         why = self.envelope.breach(speed, last['distance'], elapsed)
         if why:
             raise Aborted(why)
