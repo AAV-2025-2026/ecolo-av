@@ -1,0 +1,18 @@
+[package]
+name = "sim-parts"
+description = "Ravensim's car and sensor nodes' logic, with no ROS: faults on purpose, the radar, GPS and IMU readings, the battery, the sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The IMU's sensor model file (aav_description config/sensors/*.yaml), as car-model reads
+# vehicle.yaml.
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "3"
+# Noise that repeats from a seed (SplitMix64 and Box-Muller): the simulator's own.
+sim-core = { path = "../../../aav_simulator/crates/sim-core" }
+
+[lints]
+workspace = true

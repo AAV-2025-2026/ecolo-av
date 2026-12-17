@@ -8,7 +8,7 @@ and frame, so nothing downstream changes.
                 /sensors/imu/mag (MagneticField)                                imu_link
   mock_gps      /vehicle/bench/truth -> /sensors/gps/fix (NavSatFix), 5 Hz       gps_link
                 with a receiver's error: a slow drift and a little jitter (GpsError)
-  mock_battery  /vehicle/battery (BatteryState), 1 Hz
+  mock_battery  /vehicle/battery: in Rust since 17 Dec (aav_sim_nodes), bench.yaml's numbers
   mock_camera   /vehicle/bench/truth -> /sensors/camera/front_left/image_raw (Image),
                 /sensors/camera/front_left/camera_info,
                 /sensors/camera/front_left/image_raw/compressed (JPEG, only while
@@ -49,7 +49,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import BatteryState, CameraInfo, CompressedImage, Image, Imu
+from sensor_msgs.msg import CameraInfo, CompressedImage, Image, Imu
 from sensor_msgs.msg import MagneticField, NavSatFix
 from sensor_msgs.msg import NavSatStatus, PointCloud2, PointField
 from sensor_msgs_py import point_cloud2
@@ -148,33 +148,6 @@ class MockGps(Node):
                                    0.0, 0.0, (2.0 * self.sd) ** 2]
         fix.position_covariance_type = NavSatFix.COVARIANCE_TYPE_DIAGONAL_KNOWN
         self.pub.publish(fix)
-
-
-class MockBattery(Node):
-
-    ANNOUNCE = ('battery', '/vehicle/battery')   # for /system/source
-
-    def __init__(self):
-        super().__init__('mock_battery')
-        self.full = self.declare_parameter('full_voltage', 50.9).value
-        self.empty = self.declare_parameter('empty_voltage', 46.0).value
-        self.hours = self.declare_parameter('hours', 2.0).value
-        self.pub = self.create_publisher(BatteryState, '/vehicle/battery', 10)
-        self.start = self.get_clock().now()
-        self.create_timer(1.0, self.tick)
-
-    def tick(self):
-        hours = (self.get_clock().now() - self.start).nanoseconds / 3.6e12
-        msg = BatteryState()
-        msg.header.stamp = self.get_clock().now().to_msg()
-        msg.header.frame_id = 'base_link'
-        msg.voltage = models.battery_voltage(hours, self.full, self.empty, self.hours)
-        msg.percentage = (msg.voltage - self.empty) / (self.full - self.empty)
-        msg.current = math.nan
-        msg.charge = msg.capacity = msg.design_capacity = math.nan
-        msg.power_supply_status = BatteryState.POWER_SUPPLY_STATUS_DISCHARGING
-        msg.present = True
-        self.pub.publish(msg)
 
 
 class MockCamera(Node):
@@ -401,10 +374,6 @@ def imu():
 
 def gps():
     run(MockGps)
-
-
-def battery():
-    run(MockBattery)
 
 
 def camera():

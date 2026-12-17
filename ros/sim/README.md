@@ -15,6 +15,7 @@ topics as the real car, so everything upstream runs unchanged.
 | [aav_sim_models](./aav_sim_models/README.md) | ravensim | Ravensim's Python half (was `aav_gazebo`): worlds, models, `ravensim.launch.py`, an actuator model and one node per sensor, with faults to set on purpose |
 | [aav_spine_sim](./aav_spine_sim/README.md) | bench | the real `spine-core` logic (Rust) on the CAN frames, driving a car model or Ravensim's car |
 | [aav_bench](./aav_bench/README.md) | bench | pretend sensors that match the real drivers' topics, types, frames and QoS |
+| [aav_sim_nodes](./aav_sim_nodes/README.md) | ravensim, bench | Ravensim's car and sensor nodes in Rust, one process each (`sim_*`), and the bench's battery (`mock_battery`): drop-ins for the Python ones (17 Dec) |
 | [aav_sim_cameras](./aav_sim_cameras/README.md) | ravensim | Ravensim's cameras: Bevy draws each car camera offscreen, on the car's camera topics; in lockstep with the clock when drawn in software. Its own Cargo workspace, not a colcon package |
 | [aav_ghost](./aav_ghost/README.md) | any | ghost obstacles: a pretend person only navigation sees, to test stopping (`/safety/ghost/scan`) |
 | [aav_peer](./aav_peer/README.md) | any | the peer-to-peer world: cars, crowds and watchers share their bodies on domain 101, nobody in the middle; virtual things that only add caution (all off by default) |
