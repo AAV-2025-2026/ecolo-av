@@ -1,7 +1,7 @@
 # ONNX models from Rust
 
 Train in PyTorch; run the model as **ONNX**, from Rust, with ONNX Runtime (Ben, 16 Nov,
-TODO 243). First on a Mac through Core ML; on the Orin later through TensorRT.
+TODO 243). First on a Mac through Core ML; on the Orin later through TensorRT. Since 17 Dec the Rust detector on a Mac skips ONNX Runtime and runs its `.mlpackage` through Core ML itself ([detector test](detector-test.md#the-rust-detector-on-core-ml-itself-17-dec)).
 
 Two models, end to end, each beside the Python one:
 

@@ -122,3 +122,14 @@ def test_the_voxel_map_takes_a_baked_room_only_once_there(tmp_path):
     _, files, _ = setup(tmp_path)
     assert files['voxel_map.launch.py']['background'] == str(tmp_path / 'lab' / 'voxels')
     assert files['voxel_map.launch.py']['background_frame'] == 'base_link'
+
+
+def test_things_take_the_cubes_not_on_the_bake_only_once_there(tmp_path):
+    """With the room's voxels baked, things groups /perception/voxel_map/new (the design)."""
+    if not LAB.installed('aav_voxel_map'):
+        pytest.skip('aav_voxel_map is not on this path')
+    _, _, actions = setup(tmp_path)
+    assert group_file(actions)['/things']['ros__parameters']['cubes_from'] == 'voxels'
+    (tmp_path / 'lab' / 'voxels').mkdir()
+    _, _, actions = setup(tmp_path)
+    assert group_file(actions)['/things']['ros__parameters']['cubes_from'] == 'voxel_map'

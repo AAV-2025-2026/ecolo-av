@@ -2,9 +2,11 @@
 //! drop-in for aav_things' Python node: the same name, topics, QoS, frames, parameters
 //! and answers.
 //!
-//! Subscribes  /perception/voxels/cubes    sensor_msgs/PointCloud2 (aav_voxels_py), base_link:
+//! Subscribes  /perception/voxels/cubes    sensor_msgs/PointCloud2 (aav_voxels), base_link:
 //!                                         every 0.25 m cube over the road; reliable, the
-//!                                         newest only
+//!                                         newest only. With cubes_from:=voxel_map instead
+//!                                         /perception/voxel_map/new: the cubes not on the
+//!                                         baked map (aav_voxel_map with a background)
 //!             /perception/radar/clusters  sensor_msgs/PointCloud2 (aav_radar_clusters), the
 //!                                         radar's frame: x y velocity cluster; each
 //!                                         cluster's mean radial speed, the car's own taken
@@ -36,7 +38,8 @@
 //!                                         kind's colour, a speed arrow, and its words
 //! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size; the
 //!             tracker's (gate ... small_slack); radar, rate, background, background_slack,
-//!             background_chunks, background_min_z, background_below, background_scene; names, name_min_iou,
+//!             background_chunks, background_min_z, background_below, background_scene;
+//!             cubes_from (voxels or voxel_map); names, name_min_iou,
 //!             name_hold, name_min_side, name_ceiling, name_min_score,
 //!             name_still_vehicle_score (0.3: a vehicle box names a still thing from
 //!             this score; the detector must send that low), camera_info_topics.

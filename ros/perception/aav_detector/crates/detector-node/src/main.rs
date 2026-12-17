@@ -1,5 +1,5 @@
-//! detector: RF-DETR's ONNX model finds objects, such as stop signs, in camera images, in
-//! Rust. A drop-in for aav_detector_py's Python node (detector.launch.py detector_impl:=rust):
+//! detector: RF-DETR finds objects, such as stop signs, in camera images, in Rust: on a Mac
+//! through Core ML itself (a .mlpackage), elsewhere through ONNX Runtime (an .onnx). A drop-in for aav_detector_py's Python node (detector.launch.py detector_impl:=rust):
 //! the same name, topics, QoS, parameters and messages. A challenger, not the default.
 //!
 //! Subscribes  image              sensor_msgs/Image, rgb8 or bgr8 (the launch file maps it
@@ -12,9 +12,13 @@
 //!             detections/image   sensor_msgs/Image, the picture with each box outlined in
 //!                                red (no text, unlike the Python's), its own encoding;
 //!                                reliable, depth 3
-//! Parameters  detector (rfdetr only), model (an .onnx; empty = models/rf-detr-nano.onnx,
-//!             from $PIXI_PROJECT_ROOT or here), device (auto, cpu, coreml or mps, cuda,
-//!             tensorrt: ONNX Runtime's provider), confidence (0.5), labels (empty keeps
+//! Parameters  detector (rfdetr only), backend (auto, coreml, ort: detector-core's
+//!             backend.rs; auto = Core ML itself on a Mac, ONNX Runtime elsewhere; this
+//!             node's only, not the Python's), model (empty = models/rf-detr-nano.mlpackage
+//!             on Core ML, models/rf-detr-nano.onnx on ONNX Runtime, from $PIXI_PROJECT_ROOT
+//!             or here), device (auto, cpu, coreml or mps, cuda, tensorrt: ONNX Runtime's
+//!             provider; Core ML: auto, coreml or mps = all compute units, cpu = the CPU
+//!             alone), confidence (0.5), labels (empty keeps
 //!             all), image_size (unused: RF-DETR's is fixed), publish_image (true),
 //!             compressed (false only: JPEG needs the Python), extra_images (empty).
 //!
@@ -32,6 +36,7 @@ use std::{
 };
 
 use anyhow::{bail, Context as _, Result};
+use detector_core::backend::{self, Backend};
 use detector_core::{normal_label, parse_labels, Canvas, Detector, Picture, PixelOrder, Provider};
 use rclrs::*;
 use ros_env::sensor_msgs::msg::Image;
@@ -43,7 +48,8 @@ use ros_env::vision_msgs::msg::{
 /// How often the frame rate is logged, and a repeated warning may be.
 const EVERY: Duration = Duration::from_secs(10);
 const WARN_EVERY: Duration = Duration::from_secs(5);
-const DEFAULT_MODEL: &str = "models/rf-detr-nano.onnx";
+/// This build runs Core ML itself: every Mac (Cargo.toml's macOS dependency has it).
+const CORE_ML_BUILT: bool = cfg!(target_os = "macos");
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -57,11 +63,35 @@ fn main() -> Result<()> {
     if params.compressed.get() {
         bail!("compressed:=true: the Rust detector reads raw pictures only; use the Python's");
     }
-    let model = model_path(&params.model.get())?;
-    let provider = Provider::from_device(&params.device.get())?;
+    let device = params.device.get();
+    let chosen = backend::choose(
+        &params.backend.get(),
+        &device,
+        &params.model.get(),
+        CORE_ML_BUILT,
+    )
+    .map_err(anyhow::Error::msg)?;
+    // backend:=auto on a Mac without the Core ML package yet: ONNX Runtime, as before it.
+    let auto = matches!(params.backend.get().trim(), "" | "auto");
+    let chosen = if auto
+        && chosen == Backend::CoreMl
+        && params.model.get().trim().is_empty()
+        && !from_root(Backend::CoreMl.default_model())?.exists()
+    {
+        log_warn!(
+            node.logger(),
+            "{} is missing (tools/export_model.py --format coreml): ONNX Runtime instead",
+            Backend::CoreMl.default_model()
+        );
+        Backend::Ort
+    } else {
+        chosen
+    };
+    let model = model_path(&params.model.get(), chosen)?;
     let start = Instant::now();
-    let detector = Detector::open(&model, provider)
-        .with_context(|| format!("{}: the ONNX model", model.display()))?;
+    let detector = open(&model, chosen, &device)
+        .with_context(|| format!("{}: the model ({chosen})", model.display()))?;
+    let runtime = detector.runtime();
     let labels = parse_labels(&params.labels.get());
     let confidence = params.confidence.get() as f32;
     let extra: Vec<String> = params
@@ -74,7 +104,7 @@ fn main() -> Result<()> {
         .collect();
     log_info!(
         node.logger(),
-        "rfdetr (Rust, ONNX Runtime): {} on {provider}, loaded in {:.1} s; reading image{}; \
+        "rfdetr (Rust): {} on {runtime}, loaded in {:.1} s; reading image{}; \
          keeping {}, at confidence {confidence} or more",
         model.display(),
         start.elapsed().as_secs_f64(),
@@ -122,14 +152,9 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// The model file: an absolute path, or one from the repository's root ($PIXI_PROJECT_ROOT,
-/// else the working folder), as the Python finds its models.
-fn model_path(model: &str) -> Result<PathBuf> {
-    let model = if model.trim().is_empty() {
-        DEFAULT_MODEL
-    } else {
-        model.trim()
-    };
+/// A model's path: absolute, from home (`~/`), or from the repository's root
+/// ($PIXI_PROJECT_ROOT, else the working folder).
+fn from_root(model: &str) -> Result<PathBuf> {
     let path = match model.strip_prefix("~/") {
         Some(rest) => PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest),
         None => PathBuf::from(model),
@@ -137,18 +162,46 @@ fn model_path(model: &str) -> Result<PathBuf> {
     let root = std::env::var_os("PIXI_PROJECT_ROOT")
         .map(PathBuf::from)
         .map_or_else(std::env::current_dir, Ok)?;
-    let path = root.join(path);
-    if path.extension().is_none_or(|x| x != "onnx") {
-        bail!(
-            "model:={model}: the Rust detector reads ONNX (.onnx): \
-             tools/export_model.py --format onnx makes it from the .pth"
-        );
+    Ok(root.join(path))
+}
+
+/// Open the model on the chosen runtime.
+fn open(model: &std::path::Path, chosen: Backend, device: &str) -> Result<Detector> {
+    match chosen {
+        Backend::Ort => Ok(Detector::open(model, Provider::from_device(device)?)?),
+        #[cfg(target_os = "macos")]
+        Backend::CoreMl => {
+            use detector_core::ComputeUnits;
+            let units = if device.trim().eq_ignore_ascii_case("cpu") {
+                ComputeUnits::CpuOnly
+            } else {
+                ComputeUnits::All
+            };
+            Ok(Detector::open_coreml(model, units)?)
+        }
+        #[cfg(not(target_os = "macos"))]
+        Backend::CoreMl => bail!("this build has no Core ML"),
     }
+}
+
+/// The model file: an absolute path, or one from the repository's root ($PIXI_PROJECT_ROOT,
+/// else the working folder), as the Python finds its models; empty: the backend's own.
+fn model_path(model: &str, chosen: Backend) -> Result<PathBuf> {
+    let model = if model.trim().is_empty() {
+        chosen.default_model()
+    } else {
+        model.trim()
+    };
+    let path = from_root(model)?;
     if !path.exists() {
         bail!(
             "{} is missing: pixi run get models, then pixi run -e ml python3 \
-             tools/export_model.py --format onnx (docs/onnx.md)",
-            path.display()
+             tools/export_model.py --format {} (docs/onnx.md)",
+            path.display(),
+            match chosen {
+                Backend::Ort => "onnx",
+                Backend::CoreMl => "coreml",
+            }
         );
     }
     Ok(path)
@@ -262,9 +315,10 @@ impl State {
     }
 }
 
-/// The Python node's parameters, the same names and defaults.
+/// The Python node's parameters, the same names and defaults; and `backend`, this node's own.
 struct Params {
     detector: ReadOnlyParameter<Arc<str>>,
+    backend: ReadOnlyParameter<Arc<str>>,
     model: ReadOnlyParameter<Arc<str>>,
     device: ReadOnlyParameter<Arc<str>>,
     confidence: ReadOnlyParameter<f64>,
@@ -285,6 +339,7 @@ impl Params {
         };
         Ok(Self {
             detector: text("detector", "rfdetr")?,
+            backend: text("backend", "auto")?,
             model: text("model", "")?,
             device: text("device", "auto")?,
             confidence: node

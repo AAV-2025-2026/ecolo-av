@@ -17,6 +17,8 @@ pub enum Error {
     Shape(String),
     /// The execution provider asked for isn't in this build, or failed to start.
     Provider(String),
+    /// Core ML failed (a Mac, feature `coreml-native`): its own message.
+    CoreMl(String),
     /// ONNX Runtime failed.
     #[cfg(feature = "ort")]
     Runtime(ort::Error),
@@ -30,6 +32,7 @@ impl fmt::Display for Error {
             }
             Self::Shape(what) => write!(f, "not an RF-DETR model: {what}"),
             Self::Provider(what) => write!(f, "execution provider {what}"),
+            Self::CoreMl(what) => write!(f, "Core ML: {what}"),
             #[cfg(feature = "ort")]
             Self::Runtime(e) => write!(f, "ONNX Runtime: {e}"),
         }

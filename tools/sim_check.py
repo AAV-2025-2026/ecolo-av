@@ -64,7 +64,7 @@ docs/history/league-results-2026-11-16.md).
     pixi run sim-check --esp32 pi|open     (every run with today's car in the loop instead,
                                             esp32:=true: the car's legacy_uart_bridge, its
                                             speed_loop.mode pi or open, and sim_esp32,
-                                            the 2025-26 C++ firmware standing in;
+                                            the Rust firmware standing in;
                                             the Rust bridge, --python-legacy the Python)
     pixi run sim-check --speed-steps       (the speed loop's steps, TODO 27: reverse 0.5,
                                             then 1.0 and 2.0 m/s, in the empty world: one

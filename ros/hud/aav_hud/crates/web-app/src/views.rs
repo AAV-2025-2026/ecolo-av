@@ -12,7 +12,7 @@
 //! | ahead | the trajectory line's news (TODO 16): `/drivers/nav/behaviour/state` read by map-core's `trajectory::planner` (the HUD's rule), `/ego/ahead`'s stop, `/ego/trace` moved onto the map | at most 10 Hz | selected |
 //! | others | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (map): the other virtual cars | at most 10 Hz | selected |
 //! | voxels | `/perception/voxels/cubes` (base_link), placed with the global pose | at most 5 Hz, 3,000 nearest | attached |
-//! | voxel_map | `/perception/voxel_map/lod` (base_link: x y z size level), placed with the global pose: each cube its own size and level | at most 5 Hz (it comes at 2), 5,000 nearest | attached |
+//! | voxel_map | `/perception/voxel_map/lod` (base_link: x y z size level), placed with the global pose: each cube its own size and level; new (orange) when it holds one of the last second's `/perception/voxel_map/new` cubes | at most 5 Hz (it comes at 2), 5,000 nearest | attached |
 //! | lidar | `/sensors/lidar/points`, moved into base_link by `vehicle.yaml`'s mount ([`thin_lidar`]) | at most 5 Hz (a cloud sooner is dropped before it is thinned), one point per 0.2 m cell, 20,000 nearest | attached |
 //! | camera | the real car's preview passed through; a virtual car's picture made a 320 px JPEG ([`preview`]) | at most 5 Hz a camera | attached, and asked for |
 //! | update | feed-ros's `Update`s (the info pages' rows) as JSON | each kind at most 10 Hz; the logs in a batch every 0.5 s (at most 50) | attached |
@@ -192,8 +192,9 @@ fn voxels_on_map(points: &[[f32; 3]], car: Planar, moving: &[MovingBox]) -> Vec<
 /// The voxel map's cubes (base_link rows: x, y, z, size, level, ground) onto the map, the
 /// [`views_wire::MAX_VOXEL_MAP`] sent: what stands on the road, then the road, each
 /// nearest the car first. A row that isn't a cube (not finite, no size, a level past 255)
-/// is left out.
-fn voxel_map_on_map(rows: &[[f32; 6]], car: Planar) -> Vec<MapVoxel> {
+/// is left out. A cube holding one of `new` (base_link, as the rows) is new: not on the
+/// baked map.
+fn voxel_map_on_map(rows: &[[f32; 6]], new: &[[f32; 3]], car: Planar) -> Vec<MapVoxel> {
     let cubes = rows
         .iter()
         .filter(|r| r.iter().all(|v| v.is_finite()) && r[3] > 0.0 && (0.0..=255.0).contains(&r[4]))
@@ -204,10 +205,20 @@ fn voxel_map_on_map(rows: &[[f32; 6]], car: Planar) -> Vec<MapVoxel> {
                 size: r[3],
                 level: r[4].round() as u8,
                 ground: r[5] > 0.5,
+                new: holds_any(r, new),
             }
         })
         .collect();
     views_wire::nearest_map_first(cubes, [car.x, car.y], views_wire::MAX_VOXEL_MAP)
+}
+
+/// Does the cube `row` (x, y, z, size: its centre and edge) hold any of `points`? Its
+/// edge counts as in.
+fn holds_any(row: &[f32; 6], points: &[[f32; 3]]) -> bool {
+    let half = row[3] / 2.0;
+    points
+        .iter()
+        .any(|p| (0..3).all(|k| (p[k] - row[k]).abs() <= half))
 }
 
 /// The lidar's cloud (base_link) as its frame: one point in each [`LIDAR_CELL`] cube, the
@@ -361,6 +372,9 @@ pub enum Heard {
     /// `/perception/voxel_map/lod`: base_link rows x, y, z, size, level, ground (0 when
     /// the node sends no ground field).
     VoxelMap(Vec<[f32; 6]>),
+    /// `/perception/voxel_map/new`: base_link cubes (z above the road, as the lod's) the
+    /// baked map doesn't hold; only with a baked background.
+    VoxelMapNew(Vec<[f32; 3]>),
     /// The other virtual cars placed in this car's Ravensim (map): each its name and pose.
     Others(Vec<(String, Planar)>),
     /// `/sensors/lidar/points`, moved into base_link: its points and stamp.
@@ -475,7 +489,14 @@ pub struct Views {
     logs_dropped: usize,
     logs_sent: Option<Instant>,
     news: AheadNews,
+    /// The last `/perception/voxel_map/new` cubes and when they came: the voxel map's
+    /// cubes holding one go out orange ([`NEW_FRESH`]).
+    voxel_new: Option<(Vec<[f32; 3]>, Instant)>,
 }
+
+/// How long the last `/perception/voxel_map/new` marks the voxel map's cubes (it comes
+/// with every cloud, 10 Hz; the map at 2 Hz).
+const NEW_FRESH: Duration = Duration::from_secs(1);
 
 /// What the trajectory line's frame is made of (TODO 16).
 #[derive(Default)]
@@ -565,6 +586,7 @@ impl Views {
             logs_dropped: 0,
             logs_sent: None,
             news: AheadNews::default(),
+            voxel_new: None,
         }
     }
 
@@ -724,9 +746,19 @@ impl Views {
                 if !self.due("voxel_map", VOXELS_EVERY, now) {
                     return None;
                 }
-                let frame = Frame::VoxelMap(voxel_map_on_map(&rows, car));
+                let new = match &self.voxel_new {
+                    Some((cubes, at)) if now.saturating_duration_since(*at) <= NEW_FRESH => {
+                        cubes.as_slice()
+                    }
+                    _ => &[],
+                };
+                let frame = Frame::VoxelMap(voxel_map_on_map(&rows, new, car));
                 self.to_attached(&frame, Some("voxel_map".into()), None);
                 return Some(frame);
+            }
+            Heard::VoxelMapNew(cubes) => {
+                self.voxel_new = Some((cubes, now));
+                return None;
             }
             Heard::Lidar { points, stamp } => {
                 let car = self.odoms.map?;
@@ -1153,6 +1185,42 @@ mod tests {
         assert!(v
             .hear(global(0.0, 0.0, 0.0), t0 + Duration::from_millis(50))
             .is_none());
+    }
+
+    #[test]
+    fn the_voxel_maps_cubes_holding_a_new_cube_go_out_new() {
+        let mut v = Views::new();
+        let t0 = Instant::now();
+        v.hear(global(0.0, 0.0, 0.0), t0);
+        let rows = vec![
+            [4.0, 0.0, 0.5, 2.0, 4.0, 0.0], // 3 to 5 m: holds the new cube at 4.9
+            [10.0, 0.0, 0.5, 0.25, 1.0, 0.0], // the baked map's
+        ];
+        assert!(v
+            .hear(Heard::VoxelMapNew(vec![[4.9, 0.9, 1.4]]), t0)
+            .is_none());
+        let Some(Frame::VoxelMap(cubes)) = v.hear(Heard::VoxelMap(rows.clone()), t0) else {
+            panic!("the voxel map");
+        };
+        let new: Vec<(f32, bool)> = cubes.iter().map(|c| (c.at[0], c.new)).collect();
+        assert!(
+            new.contains(&(4.0, true)) && new.contains(&(10.0, false)),
+            "{new:?}"
+        );
+        // Once the new cubes are old, nothing is new.
+        let later = t0 + NEW_FRESH + Duration::from_millis(500);
+        let Some(Frame::VoxelMap(cubes)) = v.hear(Heard::VoxelMap(rows), later) else {
+            panic!("the voxel map");
+        };
+        assert!(cubes.iter().all(|c| !c.new));
+    }
+
+    #[test]
+    fn a_point_on_a_cubes_edge_is_in_it_and_one_past_is_not() {
+        let row = [0.0, 0.0, 0.0, 1.0, 3.0, 0.0];
+        assert!(holds_any(&row, &[[0.5, -0.5, 0.5]]));
+        assert!(!holds_any(&row, &[[0.51, 0.0, 0.0]]));
+        assert!(!holds_any(&row, &[]));
     }
 
     #[test]

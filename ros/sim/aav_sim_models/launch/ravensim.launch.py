@@ -9,7 +9,7 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
       [imu_model.<key>:=] [gps_model.<key>:=]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
-      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp|rust] [esp32_status_port:=8766]
+      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=rust] [esp32_status_port:=8766]
       [bridge:=rust|python]
       [legacy_impl:=rust|python]
 
@@ -54,19 +54,18 @@ rc_pad_mode:= is where its mode switch starts: high (manual, RC direct) or low (
 right stick up hands the car to the computer, which the 12 s arm_when_open has armed).
 
 esp32:=true puts today's car in the loop instead: the car's own legacy_uart_bridge takes
-ego's commands, and sim_esp32 stands in for the 2025-26 C++ ESP32 firmware (its
-throttle ramp, its brake, no command timeout), over a local TCP socket in place of the
-serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi (feed-forward plus PI on
-the wheel speed, the default here) or open (the 2025-26 mapping):
+ego's commands, and sim_esp32 stands in for the ESP32: aav_spine_sim's virtual_esp32,
+the Rust firmware's own logic (the spine's 100 ms watchdog, LIMP), over a local TCP socket
+in place of the serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi
+(feed-forward plus PI on the wheel speed, the default here) or open (the 2025-26 mapping):
 
   /control/sim/actuator_cmd ──> legacy_uart_bridge ──TCP──> sim_esp32 (the firmware)
   sim_esp32 ──> /vehicle/sim/esp32_outputs ──> sim_adapter (the actuator model)
   sim_adapter ──> /vehicle/odom (the wheel speed, as the car's wheel sensors) ──> the bridge
 
-esp32_impl:= picks the stand-in, both the node sim_esp32 on the same port, topic and page:
-cpp (the default: aav_sim_models' sim_esp32, the 2025-26 C++ in Python) or rust
-(aav_spine_sim's virtual_esp32: the Rust firmware's own logic, whose page at
-http://127.0.0.1:8766/bench has Controls, Measure and Tests; web screens step 4).
+Its page at http://127.0.0.1:8766/bench has Controls, Measure and Tests (web screens
+step 4). esp32_impl:= takes only rust (17 Dec: the 2025-26 C++ in Python went, kept at
+save/sim-esp32-py-2026-12-17); it stays as the hook for another stand-in.
 
 In the sim the bridge's no-timeout lock is lifted (allow_programs_without_timeout), so
 programs drive as on a supervised stand: there is no car to run away.
@@ -138,9 +137,10 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 import yaml
 
-# esp32_impl:= with esp32:=true: the 2025-26 C++ in Python (the default until the Rust one
-# matches it on pixi run check virtual and the ladder's rung 1), or the Rust firmware.
-ESP32_IMPLS = ('cpp', 'rust')
+# esp32_impl:= with esp32:=true: the Rust firmware (aav_spine_sim's virtual_esp32), the only
+# stand-in since 17 Dec (Ben: "Rust ESP32 default"; the C++ in Python at
+# save/sim-esp32-py-2026-12-17).
+ESP32_IMPLS = ('rust',)
 
 
 def flag(context, name):
@@ -192,7 +192,7 @@ def spine_in_the_loop(context, v, sim_time):
 
 
 def esp32_in_the_loop(context, car, sim_time):
-    """legacy_uart_bridge and sim_esp32: today's UART path, and the C++ firmware's logic."""
+    """legacy_uart_bridge and sim_esp32: today's UART path, and the Rust firmware's logic."""
     legacy_share = FindPackageShare('aav_legacy_py').perform(context)
     config = os.path.join(legacy_share, 'config', 'legacy.yaml')
     with open(config) as f:
@@ -205,21 +205,15 @@ def esp32_in_the_loop(context, car, sim_time):
     # The speed loop's car model (speed_loop.mode: pi): vehicle.yaml's actuators:, and the
     # free wheels' on stands (speed_loop.stands_gain = mass / free_wheel_mass).
     model = vehicle.speed_loop_model(car)
-    impl = LaunchConfiguration('esp32_impl').perform(context)
     # Its page and /ws: 8766, as the board's stand-in always was; another for a second run
     # on one computer.
     status_port = int(LaunchConfiguration('esp32_status_port').perform(context))
-    if impl == 'rust':
-        # The Rust firmware's logic (aav_spine_sim): the same node name, port, topic and
-        # page. The frames the bridge sends (1 here, below), and Ravensim's measurements.
-        # One dict (a Rust node's launch values in one source: docs/languages.md).
-        esp32 = Node(package='aav_spine_sim', executable='virtual_esp32', name='sim_esp32',
-                     parameters=[{'port': port, 'status_port': status_port,
-                                  'frame_version': 1, **sim_time}])
-    else:
-        esp32 = Node(package='aav_sim_models', executable='sim_esp32', name='sim_esp32',
-                     parameters=[{'port': port, 'status_port': status_port}, steering,
-                                 sim_time])
+    # The Rust firmware's logic (aav_spine_sim), as node sim_esp32. The frames the bridge
+    # sends (1 here, below), and Ravensim's measurements. One dict (a Rust node's launch
+    # values in one source: docs/languages.md).
+    esp32 = Node(package='aav_spine_sim', executable='virtual_esp32', name='sim_esp32',
+                 parameters=[{'port': port, 'status_port': status_port,
+                              'frame_version': 1, **sim_time}])
     return [
         esp32,
         # One dict, legacy.yaml's values first: a parameter file's node-specific values
@@ -377,8 +371,8 @@ def launch_setup(context):
     if LaunchConfiguration('esp32_loop').perform(context) not in ('pi', 'open'):
         raise ValueError('esp32_loop: pi or open')
     if LaunchConfiguration('esp32_impl').perform(context) not in ESP32_IMPLS:
-        raise ValueError('esp32_impl: cpp (the 2025-26 C++, in Python) or rust (the Rust '
-                         'firmware)')
+        raise ValueError('esp32_impl: rust (the Rust firmware; the 2025-26 C++ in Python '
+                         'went on 17 Dec)')
     stands = flag(context, 'stands_twin')
     if stands and (spine or esp32 or flag(context, 'faults')):
         raise ValueError('stands_twin:=true: the actuator model plays the car on its stands '
@@ -623,12 +617,11 @@ def generate_launch_description():
                                           'of the actuator model'),
         DeclareLaunchArgument('esp32', default_value='false',
                               description="today's car in the loop: legacy_uart_bridge and "
-                                          'sim_esp32, the C++ firmware standing in'),
-        DeclareLaunchArgument('esp32_impl', default_value='cpp',
-                              description='with esp32:=true: which ESP32 stands in: cpp '
-                                          "(sim_esp32, the 2025-26 C++ firmware's logic in "
-                                          "Python) or rust (virtual_esp32, the Rust firmware's "
-                                          'own, with the bench on its page)'),
+                                          'sim_esp32, the Rust firmware standing in'),
+        DeclareLaunchArgument('esp32_impl', default_value='rust',
+                              description='with esp32:=true: which ESP32 stands in: rust '
+                                          "only (virtual_esp32, the Rust firmware's own, with "
+                                          'the bench on its page)'),
         DeclareLaunchArgument('esp32_status_port', default_value='8766',
                               description="with esp32:=true: the ESP32 stand-in's page and "
                                           '/ws on 127.0.0.1 (0: off); another for a second '

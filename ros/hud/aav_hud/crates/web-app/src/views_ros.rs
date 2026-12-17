@@ -14,6 +14,7 @@
 //! | selected | sub | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (reliable, transient local; a virtual car's Ravensim: the other cars' bodies) | MarkerArray, PoseArray |
 //! | attached | sub | `/perception/voxels/cubes` (base_link) | sensor_msgs/PointCloud2 |
 //! | attached | sub | `/perception/voxel_map/lod` (reliable, depth 1, base_link: x y z size level ground) | sensor_msgs/PointCloud2 |
+//! | attached | sub | `/perception/voxel_map/new` (reliable, depth 1, base_link: x y z; only with a baked background): the lod's cubes holding one go out new, orange | sensor_msgs/PointCloud2 |
 //! | attached | sub | `/sensors/lidar/points` (best-effort, keep last 1; `lidar_link`, moved to base_link by `vehicle.yaml`'s mount) | sensor_msgs/PointCloud2 |
 //! | attached, asked | sub | a real car's `/perception/camera/<c>/preview/compressed` (best-effort, keep last 1), or a virtual car's `/sensors/camera/<c>/image_raw` (reliable, keep last 1, on this computer: the contract's note) | CompressedImage, Image |
 //! | attached | sub | the info pages' topics: feed-ros's `Which::Wire`, watch only (`config/dev_window.yaml`'s names but the cubes, the road, the picture, the grids and the truth) | (many) |
@@ -425,6 +426,15 @@ impl Attached {
                     .hear(Heard::VoxelMap(lod_rows(&m)), Instant::now());
             },
         )?;
+        let v = Arc::clone(hub);
+        let voxel_map_new = node.create_subscription(
+            "/perception/voxel_map/new".qos(self.voxels_qos),
+            move |m: PointCloud2| {
+                v.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .hear(Heard::VoxelMapNew(xyz(&m)), Instant::now());
+            },
+        )?;
         let (v, mount) = (Arc::clone(hub), self.mount);
         let lidar = node.create_subscription(
             world_core::guard::LIDAR.qos(QoSProfile::topics_default().best_effort().keep_last(1)),
@@ -455,7 +465,12 @@ impl Attached {
                     .hear(Heard::Lidar { points, stamp }, now);
             },
         )?;
-        Ok(vec![Box::new(voxels), Box::new(voxel_map), Box::new(lidar)])
+        Ok(vec![
+            Box::new(voxels),
+            Box::new(voxel_map),
+            Box::new(voxel_map_new),
+            Box::new(lidar),
+        ])
     }
 
     /// One camera's subscription.

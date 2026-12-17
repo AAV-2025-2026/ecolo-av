@@ -216,7 +216,14 @@ pub struct MapVoxel {
     /// The road itself (the node's `ground` field: its points lie flat on the road), not a
     /// thing on it: drawn fainter, or hidden by SHOW GROUND.
     pub ground: bool,
+    /// Not on the baked map: a `/perception/voxel_map/new` cube lies in it (only with a
+    /// baked background: the Lab, a hall, the campus). Drawn orange.
+    pub new: bool,
 }
+
+/// The last byte of a voxel-map cube on the wire: its flags.
+const GROUND_FLAG: u8 = 1;
+const NEW_FLAG: u8 = 2;
 
 /// One car `aav_web` lists (`/api/cars`, and the `car` frame): the screens in the browser,
 /// section 7 (`docs/designs/2026-12-05_screens-in-the-browser.md`).
@@ -631,7 +638,7 @@ fn voxel_map_to_bytes(voxels: &[MapVoxel]) -> Vec<u8> {
             .chain(std::iter::once(&v.size))
             .for_each(|c| out.extend_from_slice(&c.to_le_bytes()));
         out.push(v.level);
-        out.push(u8::from(v.ground));
+        out.push(if v.ground { GROUND_FLAG } else { 0 } | if v.new { NEW_FLAG } else { 0 });
     }
     out
 }
@@ -659,7 +666,8 @@ fn voxel_map_from_bytes(bytes: &[u8]) -> Result<Vec<MapVoxel>, WireError> {
                 at: [f(0), f(4), f(8)],
                 size: f(12),
                 level: v[16],
-                ground: v[17] != 0,
+                ground: v[17] & GROUND_FLAG != 0,
+                new: v[17] & NEW_FLAG != 0,
             }
         })
         .collect())
@@ -879,12 +887,14 @@ mod tests {
                 size: 0.25,
                 level: 1,
                 ground: false,
+                new: true,
             },
             MapVoxel {
                 at: [-30.0, 4.0, 1.0],
                 size: 2.0,
                 level: 4,
                 ground: true,
+                new: false,
             },
         ];
         let frame = Frame::VoxelMap(cubes.clone());
@@ -897,7 +907,7 @@ mod tests {
         assert_eq!(bytes[0], VOXEL_MAP_KIND);
         assert_eq!(&bytes[1..5], &2u32.to_le_bytes());
         assert_eq!(&bytes[17..21], &0.25f32.to_le_bytes());
-        assert_eq!((bytes[21], bytes[22]), (1, 0));
+        assert_eq!((bytes[21], bytes[22]), (1, NEW_FLAG));
         assert_eq!((bytes[39], bytes[40]), (4, 1));
         assert_eq!(Frame::from_binary(&bytes), Ok(Frame::VoxelMap(cubes)));
         assert!(matches!(
@@ -917,6 +927,7 @@ mod tests {
             size: 1.0,
             level: 3,
             ground: false,
+            new: false,
         };
         let got = nearest_map_first(vec![at(30.0), at(-2.0), at(10.0)], [0.0, 0.0], 2);
         assert_eq!(got, vec![at(-2.0), at(10.0)]);

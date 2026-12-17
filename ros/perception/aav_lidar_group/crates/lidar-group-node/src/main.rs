@@ -97,7 +97,11 @@ fn main() -> Result<()> {
             add,
         })
     };
-    let cubes_to_things = if plan.cubes_in_memory {
+    // things with cubes_from:=voxel_map reads /perception/voxel_map/new itself.
+    let things_takes_cubes = things
+        .as_ref()
+        .is_some_and(|(_, running)| running.cubes_in_memory);
+    let cubes_to_things = if plan.cubes_in_memory && things_takes_cubes {
         hand_over(ThingsNode::add_cubes)
     } else {
         None

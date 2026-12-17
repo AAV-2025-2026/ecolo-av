@@ -86,8 +86,8 @@ In Ravensim: `pixi run virtualcar spine:=true rc_pad:=true [rc_pad_mode:=low]`.
 ### Node: `virtual_esp32` (28 Nov; node name `sim_esp32`)
 
 The virtual car's ESP32, running the Rust firmware's own logic (`crates/virtual-esp32`):
-a drop-in for `aav_sim_models`' `sim_esp32` (the 2025-26 C++ in Python), chosen by
-`sim.launch.py esp32_impl:=rust`. The same node name (`sim_esp32`), TCP port, output topic and `/ws` status lines,
+the only ESP32 stand-in since 17 Dec (`sim.launch.py esp32:=true`; the 2025-26 C++ in Python it replaced is at
+`save/sim-esp32-py-2026-12-17`). The same node name (`sim_esp32`), TCP port, output topic and `/ws` status lines,
 so `legacy_uart_bridge` and the Orin's page can't tell which runs; and its page gets
 the hardware panel's features: **Drive, Calibration, Graphs, Measure and Tests** (`bench-core`; the table: [virtual-esp32](./crates/virtual-esp32/README.md)). Design: `docs/designs/2026-11-27_web-screens.md`, step 4.
 

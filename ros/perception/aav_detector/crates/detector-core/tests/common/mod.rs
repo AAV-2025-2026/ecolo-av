@@ -15,6 +15,15 @@ pub fn model() -> PathBuf {
         .unwrap_or_else(|| here().join("../../../../../models/rf-detr-nano.onnx"))
 }
 
+/// The Core ML package: $DETECTOR_MLPACKAGE, else the ONNX model's name with .mlpackage
+/// (tools/export_model.py --format coreml; not in git).
+#[allow(dead_code)]
+pub fn package() -> PathBuf {
+    std::env::var_os("DETECTOR_MLPACKAGE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| model().with_extension("mlpackage"))
+}
+
 /// The test pictures, by file name, sorted: RGB bytes, width, height.
 pub fn pictures() -> Vec<(String, Vec<u8>, usize, usize)> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(here().join("tests/pictures"))

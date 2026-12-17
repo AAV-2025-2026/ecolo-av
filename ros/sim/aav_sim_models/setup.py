@@ -33,7 +33,6 @@ setup(
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
-            'sim_esp32 = aav_sim_models.sim_esp32:main',
             'truth_localizer = aav_sim_models.truth_localizer:main',
         ],
     },

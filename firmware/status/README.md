@@ -78,7 +78,7 @@ Each reader's and writer's own tests read `golden.jsonl`. `tools/test.sh` runs t
 | Who | Side | Test |
 |---|---|---|
 | `firmware/spine/crates/status-lines` | writes (the ESP32) | `cargo test -p status-lines`: each line, byte for byte |
-| `tools/esp32_status_sim.py` | writes (a pretend board, for the page and readers) | `tools/tests/test_esp32_status_sim.py`: the golden lines' fields, `/health`, `/config` |
+| `aav_spine_sim`'s `virtual-esp32` | writes (the virtual car's ESP32, for the page and readers) | `cargo test -p virtual-esp32` |
 | `ros/hud/aav_hud/crates/panel-core` | reads (`hw_panel --esp32`) | `cargo test -p panel-core`: each golden line; `health`, `config`, `devices` read as kinds it doesn't know yet |
 | `tools/esp32_first_check.py` | reads (the cable, after a flash) | `tools/tests/test_esp32_first_check.py`: the golden lines as a log |
 | `firmware/spine/boards/esp32-umod/page.html` | reads (the WebSocket) | none yet: tried by hand against the sim |

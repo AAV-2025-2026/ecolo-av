@@ -702,14 +702,15 @@ def pick_detector_impl(impl, built, has_model, detector='rfdetr', model='', comp
     """
     Return rust or python: what was asked, or for auto whichever can run here.
 
-    built: aav_detector's detector is installed. has_model: its own rf-detr-nano.onnx is
-    here. The Rust one reads only RF-DETR, from an .onnx file, off raw pictures.
+    built: aav_detector's detector is installed. has_model: its own rf-detr-nano.onnx (or,
+    for Core ML itself on a Mac, rf-detr-nano.mlpackage) is here. The Rust one reads only
+    RF-DETR, from an .onnx file or a Core ML package, off raw pictures.
     """
     impl = check_detector_impl(impl)
     if impl != 'auto':
         return impl
     model = str(model).strip()
-    readable = model.endswith('.onnx') if model else has_model
+    readable = model.endswith(('.onnx', '.mlpackage', '.mlmodelc')) if model else has_model
     plain = (str(detector).strip().lower() == 'rfdetr'
              and str(compressed).strip().lower() != 'true')
     return 'rust' if built and readable and plain else 'python'

@@ -6,7 +6,7 @@
 //! |---|---|---|
 //! | the map's static cells near where the views look | the map's `cells/` layer (`world_view::cells`), streamed with the chunks | blue cubes, lighter the higher; one mesh a chunk, the faces no neighbour hides |
 //! | the lidar's cubes the map doesn't explain | the `voxels` frame (attached), each checked against the cells (`cells::dynamic`) | orange wireframes, one mesh |
-//! | the voxel map: fine near the car, coarse far | the `voxel_map` frame (attached; `/perception/voxel_map/lod`), placed with the global pose | see-through cubes with outlines (`cells::lod_shell`; two meshes: the faces and the edges), each its own size (0.25, 0.5, 1, 2 m), blue, lighter the higher above the road; the road's own cubes fainter (SHOW GROUND hides them); SHOW VOXEL MAP hides it all |
+//! | the voxel map: fine near the car, coarse far | the `voxel_map` frame (attached; `/perception/voxel_map/lod`), placed with the global pose | see-through cubes with outlines (`cells::lod_shell`; two meshes: the faces and the edges), each its own size (0.25, 0.5, 1, 2 m), blue, lighter the higher above the road, orange where not on the baked map (`/perception/voxel_map/new`); the road's own cubes fainter (SHOW GROUND hides them); SHOW VOXEL MAP hides it all |
 //! | the things whose middle the map doesn't explain | the `things` frame | a box in its kind's colour (people yellow) |
 //! | the road: its paint, every lane's centre and its way | `lanes.yaml` (`camera_core::paint`), as the world view's paint | light lines and paint over the dark ground; a chevron every 25 m along each lane |
 //! | the lanes, the plan, the cars | shared with the world and the map | |
@@ -254,9 +254,8 @@ fn sync_wires(
 /// The voxel map's cubes, each its own size, see-through and outlined, blue by its height
 /// above the road (`cells::lod_shell`): rebuilt when a new `voxel_map` frame comes or a
 /// switch turns; none while SHOW VOXEL MAP is off, the road's own none while SHOW GROUND is.
-///
-/// TODO: what the baked map doesn't explain (`/perception/voxel_map/new`, with a baked
-/// background) orange, as the lidar's cubes: the `voxel_map` frame doesn't carry it yet.
+/// What the baked map doesn't explain (the frame's `new`: `/perception/voxel_map/new`, with
+/// a baked background) orange, as the lidar's cubes.
 fn sync_voxel_map(
     mut commands: Commands,
     model: Res<Model>,
@@ -283,14 +282,15 @@ fn sync_voxel_map(
             at: v.at,
             size: v.size,
             ground: v.ground,
+            new: v.new,
         }),
         ground.0,
     );
     crate::set_page(
         "aavVoxelMap",
         &format!(
-            "{{\"things\":{},\"ground\":{},\"ground_hidden\":{}}}",
-            shell.things, shell.ground, shell.ground_hidden
+            "{{\"things\":{},\"new\":{},\"ground\":{},\"ground_hidden\":{}}}",
+            shell.things, shell.new, shell.ground, shell.ground_hidden
         ),
     );
     let (positions, normals, colours) = shell.fill;

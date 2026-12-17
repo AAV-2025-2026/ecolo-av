@@ -1,7 +1,7 @@
 //! virtual_esp32 (node name sim_esp32): the virtual car's ESP32, running the Rust firmware's own logic.
 //!
-//! A drop-in for sim_esp32 (aav_sim_models, the 2025-26 C++ in Python), chosen by
-//! sim.launch.py esp32_impl:=rust. The same TCP port for legacy_uart_bridge, the same
+//! The only ESP32 stand-in since 17 Dec (sim.launch.py esp32:=true; the 2025-26 C++ in
+//! Python it replaced: save/sim-esp32-py-2026-12-17). The same TCP port for legacy_uart_bridge, the same
 //! output topic, the same status lines on the same /ws: the bridge and the Orin's page
 //! (aav_web --esp32 ws://127.0.0.1:8766/ws) can't tell which runs. Its logic is the
 //! virtual-esp32 crate (no ROS): spine-board's SpineBoard, spine-core, legacy-link's

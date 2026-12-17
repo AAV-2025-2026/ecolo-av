@@ -16,6 +16,7 @@ code is 1 on a FAIL (docs/designs/2026-12-05_screens-in-the-browser.md, step 1).
   pixi run web-views-check --serve --assets maps/campus --only-serve --port 8790   for Safari
   pixi run web-views-check --url http://127.0.0.1:8790/views/ --switch-car   (twin-demo running)
   pixi run web-views-check --serve --assets maps/campus --panel debug   (one window)
+  pixi run web-views-check --serve --assets maps/campus --browser webkit --click-attach
 
 --expect webgpu|webgl2: FAIL unless the loader picked that one. --gl forces a build
 (?gl=). --seconds N: how long to watch after it starts (default 15; 40 for the app's own
@@ -25,13 +26,17 @@ page, never the desktop. --angle metal (a Mac, the default there) or swiftshader
 unless the app draws that one. --switch-car (a page with two cars or more, `twin-demo`): the
 views opened alone pick another car themselves (the view panel's Ride with, by its
 message); FAIL unless they then follow it (Ben, 5 Dec: "We lost the ability to actually
-switch cars").
+switch cars"). --browser chromium|webkit: Chromium (the default) or WebKit, Safari's
+engine. --click-attach: once the loading has gone, nothing on the page covers the ATTACH
+panel and a click on its SHOW VOXEL MAP box turns it on (window.aavAttachPanel); FAIL
+unless it does (17 Dec: the loading card, gone but not hidden, took Safari's clicks).
 
 Console errors are FAILs, except the ones a page with no car feed gives (the WebSocket,
 the campus model's files): listed as expected. Warnings are counted, not failed.
 
 Playwright comes from pixi's webviews environment; its Chromium, once per computer:
-pixi run -e webviews playwright install chromium (on CI with --with-deps).
+pixi run -e webviews playwright install chromium (on CI with --with-deps); WebKit's,
+pixi run -e webviews playwright install webkit.
 """
 
 import argparse
@@ -89,6 +94,12 @@ def verdict(result, expect, min_fps, panel=None):
         fails.append(f'{len(result["unexpected"])} console error(s)')
     if min_fps and result.get('fps', 0.0) < min_fps:
         fails.append(f'{result.get("fps", 0.0):.1f} fps, under {min_fps}')
+    click = result.get('click')
+    if click is not None:
+        if click.get('covered'):
+            fails.append(f'the ATTACH panel is under {click["covered"]}: clicks never reach it')
+        elif not click.get('toggled'):
+            fails.append('a click on the ATTACH panel did nothing')
     switch = result.get('switch')
     if switch is not None:
         if len(switch.get('cars') or []) < 2:
@@ -156,6 +167,32 @@ def serve(directory, assets=None, port=0):
     return server, f'http://localhost:{server.server_address[1]}/'
 
 
+# Where the ATTACH panel sits: its last row (SHOW VOXEL MAP, before attaching) this many
+# CSS pixels above the canvas's bottom (main.rs attach_panel: anchored 104 px up with every
+# window, 32 px alone), and a row's half height.
+ATTACH_UP = {'all': 104, None: 104}
+ATTACH_UP_ALONE = 32
+ROW = 10
+
+
+def click_attach(page, panel):
+    """Click the ATTACH panel's SHOW VOXEL MAP box; return what was on top and what changed."""
+    box = page.evaluate('(() => { const r = document.getElementById("views")'
+                        '.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()')
+    up = ATTACH_UP.get(panel, ATTACH_UP_ALONE)
+    x, y = box[0] + 40, box[1] + box[3] - up - ROW
+    top = page.evaluate(f'(() => {{ const e = document.elementFromPoint({x}, {y}); '
+                        'return e ? (e.id || e.className || e.tagName) : null; })()')
+    before = json.loads(read_page(page, 'window.aavAttachPanel || "{}"') or '{}')
+    page.mouse.click(x, y)
+    time.sleep(1.0)
+    after = json.loads(read_page(page, 'window.aavAttachPanel || "{}"') or '{}')
+    return {'at': [x, y], 'covered': None if top == 'views' else top,
+            'before': before, 'after': after,
+            'toggled': before.get('voxel_map') is not None
+            and before.get('voxel_map') != after.get('voxel_map')}
+
+
 def read_page(page, key):
     """One value from the page, or None while it reloads."""
     try:
@@ -178,8 +215,11 @@ def run(args):
     errors, warnings = [], []
     result = {'url': url, 'started': False}
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True,
-                                    args=chrome_args(args.angle, not args.no_webgpu))
+        if args.browser == 'webkit':
+            browser = p.webkit.launch(headless=True)
+        else:
+            browser = p.chromium.launch(headless=True,
+                                        args=chrome_args(args.angle, not args.no_webgpu))
         context = browser.new_context(viewport={'width': 1440, 'height': 900},
                                       ignore_https_errors=args.insecure)
         if args.no_webgpu:
@@ -227,6 +267,14 @@ def run(args):
                 except (TypeError, ValueError):
                     pass
             result['status'] = read_page(page, 'document.getElementById("status").textContent')
+            if args.click_attach:
+                # After the loading screen has gone (its card held the clicks before).
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline and 'gone' not in (read_page(
+                        page, 'document.getElementById("loading").className') or ''):
+                    time.sleep(0.5)
+                time.sleep(1.0)
+                result['click'] = click_attach(page, args.panel)
             if args.switch_car:
                 result['switch'] = switch_car(page)
                 result['status'] = read_page(
@@ -291,6 +339,10 @@ def main():
     parser.add_argument('--shot-gap', type=float, default=0.05, help='seconds between shots')
     parser.add_argument('--switch-car', action='store_true',
                         help='pick another car from inside the views; FAIL unless followed')
+    parser.add_argument('--browser', choices=('chromium', 'webkit'), default='chromium',
+                        help="the engine: Chromium, or WebKit (Safari's)")
+    parser.add_argument('--click-attach', action='store_true',
+                        help='FAIL unless a click reaches the ATTACH panel')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--only-serve', action='store_true',
                         help='with --serve: no check, serve until Ctrl-C (open it in Safari)')
@@ -323,6 +375,11 @@ def main():
         if result.get('why'):
             print(f'  why WebGL2: {result["why"]}')
         print(f'  status line: {result.get("status")}')
+        if result.get('click') is not None:
+            c = result['click']
+            print(f'  ATTACH panel at {c["at"]}: on top {c["covered"] or "the canvas"}, '
+                  f'SHOW VOXEL MAP {c["before"].get("voxel_map")} -> '
+                  f'{c["after"].get("voxel_map")}')
         print(f'  console: {len(result["unexpected"])} error(s), '
               f'{len(result["expected_errors"])} expected (no car feed), '
               f'{result["warnings"]} warning(s)')

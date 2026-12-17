@@ -307,7 +307,7 @@ pytest = "*"
 [feature.webviews.tasks]
 web-views = { cmd = "tools/web_views.sh", description = "Build the views in a browser twice (WebGPU, the pretty one, and WebGL2, the fallback) into ros/view/aav_web_views/dist/ (not in git): hashed folders, manifest.json, .br and .gz; served by aav_web --views. --gpu webgl2 builds only the fallback; --to-orin [HOST] copies dist/ to the Orin's ~/aav/web-views/ (Bevy is never compiled on the car)" }
 tls = { cmd = "tools/tls.sh", description = "The team's HTTPS certificate (mkcert) for aav_web --tls-cert: makes ~/.config/aav/tls/aav.pem and aav-key.pem for aav-orin, localhost and this computer; --install trusts the team root on this Mac; --to-orin [HOST] copies them to the Orin. Never in git" }
-web-views-check = { cmd = "python3 tools/web_views_check.py", description = "Open the built views in headless Chromium (Playwright): which build the loader picks, the frame rate, the console's errors. --url URL (a running aav_web) or --serve (dist/ on localhost); --gl webgl2 forces the fallback" }
+web-views-check = { cmd = "python3 tools/web_views_check.py", description = "Open the built views in headless Chromium, or WebKit with --browser webkit (Playwright): which build the loader picks, the frame rate, the console's errors; --click-attach: a click reaches the ATTACH panel. --url URL (a running aav_web) or --serve (dist/ on localhost); --gl webgl2 forces the fallback" }
 
 # KISS-SLAM (MIT, PRBonn): a map from a recorded drive, offline (TODO 250,
 # docs/maps-from-drives.md). KISS-ICP's odometry, MapClosures' loop closures (MIT), g2o's

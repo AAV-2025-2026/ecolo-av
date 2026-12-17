@@ -234,6 +234,15 @@ for 75 s, no shader errors but the loader's own probe; `?gl=webgpu` the same. He
 Chrome: WebGPU at 60 fps, shaders untouched, no console errors; `--no-webgpu` still WebGL2.
 Safari on screen: Ben's eyes. Pictures: `~/aav-tests/2026-12-safari-webgpu/`.
 
+Seen 17 Dec (Safari's clicks), `web-views-check --serve --assets maps/campus --browser
+webkit --click-attach` with `--panel debug` and `all`, WebKit (Safari's engine, Playwright's)
+and Chromium: once the campus had loaded, the loading card, gone (see-through) but not
+hidden, lay over the ATTACH panel's boxes and its folded header in both, so no click
+reached them. Now `gone` hides it and the small card lets clicks through but for its
+buttons: on top the canvas, SHOW VOXEL MAP off to on, PASS in both, both layouts. The page
+says the panel's state in `window.aavAttachPanel` (open, attach, voxel_map, cameras).
+Safari on screen: Ben's eyes.
+
 Seen 5 Dec (Ben's feedback), `twin-demo --cars 2` on an M4 Max, headless Chrome:
 WebGPU 60 fps and WebGL2 57.7 fps attached (p95 17.7 and 17.9 ms); the views alone
 switched from car 61 to 62 themselves (`web-views-check --switch-car`) and the page's

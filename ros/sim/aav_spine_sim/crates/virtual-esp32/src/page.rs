@@ -1,5 +1,5 @@
 //! The virtual ESP32's page, as plain request in, reply out (no sockets here): the
-//! board's own status page and its routes, as `esp32_page.py` serves them, and the
+//! board's own status page and its routes, as the old `esp32_page.py` served them, and the
 //! bench's Controls, Measure and Tests (`bench.html`).
 //!
 //! | Path | Gives |

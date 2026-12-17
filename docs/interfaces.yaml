@@ -652,8 +652,8 @@ topics:
   /perception/voxel_map/new:
     type: sensor_msgs/msg/PointCloud2
     pub: [voxel_map]
-    sub: []
-    note: The voxel map's cubes not on the baked place (15 Dec; map subtraction), base_link, x y z float32, reliable, depth 1, only with background:= a voxels/ folder (the Lab's BAKE writes DIR/voxels, a hall's too) - what came since the bake, such as people. background_frame:= base_link (the Lab's room, the car still) or map (placed with /localization/odom/global). Nothing drives from it yet.
+    sub: [things, web_views]
+    note: The voxel map's cubes not on the baked place (15 Dec; map subtraction), base_link, x y z float32, reliable, depth 1, only with background:= a voxels/ folder (the Lab's BAKE writes DIR/voxels, a hall's too) - what came since the bake, such as people. background_frame:= base_link (the Lab's room, the car still) or map (placed with /localization/odom/global). Since 17 Dec things groups these instead of /perception/voxels/cubes with cubes_from:=voxel_map (the Lab sets it when a bake is there; a screen and trial reader, no safety lock - the stop zone keeps the raw cloud's cubes), and web_views draws the voxel map's cubes holding one orange.
   /perception/voxel_map/status:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [voxel_map]
@@ -871,7 +871,7 @@ topics:
     pub: [sim_esp32]
     sub: [sim_adapter]
     live: []
-    note: Ravensim with today's car in the loop only (sim.launch.py esp32:=true). What sim_esp32 - the 2025-26 C++ ESP32 firmware's logic, standing in behind the real legacy_uart_bridge - drives, 50 Hz - throttle (its DAC over 700, ramped 6 up and 12 down per frame), brake (the Jrk's travel past 400), reverse, the steering target (rad). sim_adapter's actuator model turns them into what Ravensim's car does, and still publishes /vehicle/odom itself, as the wheel sensors on today's car. Like the C++, no command timeout - the outputs stay when frames stop. With esp32_impl:=rust the same node name is aav_spine_sim's virtual_esp32 - the Rust firmware's own logic (spine-board's SpineBoard on the bridge's bytes) - publishing what its stand-in devices were told, the same fields, 50 Hz; it has the spine's 100 ms watchdog, and while limp (the page's LIMP) the steering is where the wheels are.
+    note: Ravensim with today's car in the loop only (sim.launch.py esp32:=true). What sim_esp32 - aav_spine_sim's virtual_esp32, the Rust firmware's own logic (spine-board's SpineBoard on the bridge's bytes), standing in behind the real legacy_uart_bridge - told its stand-in devices, 50 Hz - throttle, brake, reverse, the steering target (rad). sim_adapter's actuator model turns them into what Ravensim's car does, and still publishes /vehicle/odom itself, as the wheel sensors on today's car. It has the spine's 100 ms watchdog, and while limp (the page's LIMP) the steering is where the wheels are. (The 2025-26 C++ in Python, with no command timeout, went on 17 Dec.)
   /vehicle/sim/wheels:
     type: aav_interfaces/msg/WheelSpeeds
     pub: [sim_adapter]

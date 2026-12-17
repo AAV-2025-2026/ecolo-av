@@ -148,8 +148,8 @@ the car-day steps (A6-A11) [Car day's](car-day.md#the-order).
 | Break a sensor | `pixi run sim-fault gps stop`, then `sim-fault gps ok` | the watchdog says STALE, the car stops |
 | Every test | `pixi run ladder all --sim` | one report |
 
-It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ one:
-`pixi run virtualcar esp32_impl:=rust`. No GPU: `tools/software_gl.sh pixi run virtualcar`.
+It never reaches a real car on the same WiFi. Its ESP32 is the Rust firmware's own logic
+(the C++ stand-in went on 17 Dec). No GPU: `tools/software_gl.sh pixi run virtualcar`.
 
 | Proves | Gate to step 2 | Watch |
 |---|---|---|
@@ -207,7 +207,7 @@ seen). Stands rules and the session order: [Car day A6-A9](car-day.md#a9b-the-jo
 | Part | Real | Pretend |
 |---|---|---|
 | The car's body | on stands | `spine_sim`'s model car (`bench`), Ravensim (`virtualcar`), `jacks up --sim` |
-| The ESP32 | the board, on its USB | `sim_esp32` (C++ rules) or `esp32_impl:=rust`; QEMU (`esp qemu-check`) |
+| The ESP32 | the board, on its USB | `sim_esp32` (the Rust firmware's logic); QEMU (`esp qemu-check`) |
 | The RC | the FS-i6X | a PS4 pad (`rc-pad`) |
 | Sensors | the drivers | Ravensim; `sim-fault` breaks one |
 | A drive | a bag (replay) | Ravensim |

@@ -40,7 +40,12 @@ html,body{margin:0;height:100%;background:#0a0a0d;color:#ddd;font:14px/1.35 syst
 /* The loading screen: a card in the middle; small in the world view's corner once the roads show. */
 #loading{position:absolute;inset:0 0 24px 0;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity .6s}
 #loading.mini{inset:auto auto 32px 10px;display:block}
-#loading.gone{opacity:0}
+/* Gone is gone: hidden, so its invisible card no longer takes the clicks meant for the
+   panels under it (the ATTACH panel's boxes and its folded header, 17 Dec). Small in the
+   corner it lets them through too, but for its buttons. */
+#loading.gone{opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+#loading.mini .card{pointer-events:none}
+#loading.mini button{pointer-events:auto}
 .card{pointer-events:auto;width:min(520px,88vw);background:rgba(16,18,24,.92);border:1px solid #333a46;border-radius:10px;padding:18px 22px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
 #loading.mini .card{width:340px;padding:10px 14px}
 #loading.mini h1,#loading.mini ol{display:none}

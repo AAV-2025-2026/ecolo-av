@@ -263,7 +263,13 @@ pub struct LodCube {
     pub size: f32,
     /// The road itself, not a thing on it.
     pub ground: bool,
+    /// Not on the baked map (`/perception/voxel_map/new`): orange, [`NEW_COLOUR`].
+    pub new: bool,
 }
+
+/// A new cube's colour (linear RGB): the lidar's orange (sRGB 1.0, 0.55, 0.1), as the
+/// cubes the map doesn't explain.
+pub const NEW_COLOUR: [f32; 3] = [1.0, 0.262, 0.010];
 
 /// The voxel map as two meshes: see-through faces and their outlines.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -273,8 +279,10 @@ pub struct Shell {
     /// The edges (line pieces, two corners each) and each corner's colour.
     pub edges: Vec<[f32; 3]>,
     pub edge_colours: Vec<[f32; 4]>,
-    /// Cubes drawn: things on the road, and the road's own.
+    /// Cubes drawn: things on the road, and the road's own; of the things, those not on the
+    /// baked map (orange).
     pub things: usize,
+    pub new: usize,
     pub ground: usize,
     /// The road's cubes left out (SHOW GROUND off).
     pub ground_hidden: usize,
@@ -282,8 +290,9 @@ pub struct Shell {
 
 /// The voxel map's cubes (`/perception/voxel_map/lod`) as a [`Shell`]: each cube its own
 /// size (a little smaller, [`FILL`], so neighbours show apart), coloured by its height
-/// above the road ([`voxel_colour`]); a faint fill shaded by its side and a firmer
-/// outline, the road's cubes fainter still, or left out with `show_ground` off.
+/// above the road ([`voxel_colour`]), or orange when new ([`NEW_COLOUR`]: not on the baked
+/// map; the road is never new); a faint fill shaded by its side and a firmer outline, the
+/// road's cubes fainter still, or left out with `show_ground` off.
 #[must_use]
 pub fn lod_shell(cubes: impl IntoIterator<Item = LodCube>, show_ground: bool) -> Shell {
     const SIDES: [([f32; 3], f32); 6] = [
@@ -307,7 +316,12 @@ pub fn lod_shell(cubes: impl IntoIterator<Item = LodCube>, show_ground: bool) ->
             shell.things += 1;
             (VOXEL_FILL, VOXEL_EDGE)
         };
-        let colour = voxel_colour(cube.at[2]);
+        let colour = if cube.new && !cube.ground {
+            shell.new += 1;
+            NEW_COLOUR
+        } else {
+            voxel_colour(cube.at[2])
+        };
         let half = cube.size * FILL / 2.0;
         let (p, n, c) = &mut shell.fill;
         for (normal, shade) in SIDES {
@@ -548,11 +562,13 @@ mod tests {
             at: [0.0, 0.0, 1.0],
             size: 2.0,
             ground: false,
+            new: false,
         };
         let small = LodCube {
             at: [5.0, 0.0, 0.0],
             size: 0.25,
             ground: false,
+            new: false,
         };
         let shell = lod_shell([big, small], true);
         let (p, n, c) = &shell.fill;
@@ -605,16 +621,46 @@ mod tests {
     }
 
     #[test]
+    fn a_cube_not_on_the_baked_map_is_orange_and_the_road_never_is() {
+        let post = LodCube {
+            at: [2.0, 0.0, 0.625],
+            size: 0.25,
+            ground: false,
+            new: true,
+        };
+        let road = LodCube {
+            at: [1.0, 0.0, 0.125],
+            ground: true,
+            ..post
+        };
+        let shell = lod_shell([post, road], true);
+        assert_eq!((shell.things, shell.new, shell.ground), (1, 1, 1));
+        let [r, g, b] = NEW_COLOUR;
+        assert_eq!(
+            shell.fill.2[0],
+            [r, g, b, VOXEL_FILL],
+            "the top face, orange"
+        );
+        let old = lod_shell([LodCube { new: false, ..post }], true);
+        assert_eq!(old.new, 0);
+        assert_ne!(old.fill.2[0][..3], NEW_COLOUR);
+        // The road's faces after the post's 36: blue, though marked new.
+        assert_ne!(shell.fill.2[36][..3], NEW_COLOUR);
+    }
+
+    #[test]
     fn the_road_is_fainter_and_show_ground_leaves_it_out() {
         let road = LodCube {
             at: [1.0, 0.0, 0.125],
             size: 0.25,
             ground: true,
+            new: false,
         };
         let post = LodCube {
             at: [2.0, 0.0, 0.625],
             size: 0.25,
             ground: false,
+            new: false,
         };
         let shown = lod_shell([road, post], true);
         assert_eq!((shown.things, shown.ground, shown.ground_hidden), (1, 1, 0));
