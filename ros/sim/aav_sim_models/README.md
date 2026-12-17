@@ -1,10 +1,10 @@
 # aav_sim_models
 
 Ravensim's Python half: the car behind the same topics as the real one. It holds the
-worlds and their models, `ravensim.launch.py` and `sim_adapter` (the car itself). The
-node per sensor, as on the car (`sim_imu`, `sim_gps`, `sim_radar`, `sim_camera_relay`,
-`sim_lidar_relay`), is Rust since 17 Dec: [`aav_sim_nodes`](../aav_sim_nodes/README.md),
-the same names, parameters and topics. Ravensim's Rust half is `aav_simulator` (the world, the
+worlds and their models, `ravensim.launch.py` and `sim_esp32`. The car itself
+(`sim_adapter`) and the node per sensor, as on the car (`sim_imu`, `sim_gps`,
+`sim_radar`, `sim_camera_relay`, `sim_lidar_relay`), are Rust since 17 Dec:
+[`aav_sim_nodes`](../aav_sim_nodes/README.md), the same names, parameters and topics. Ravensim's Rust half is `aav_simulator` (the world, the
 rays, the clock) and `aav_sim_cameras` (the cameras).
 
 Until 16 Nov this package was `aav_gazebo`, and its nodes were `gazebo_*`: Gazebo was
@@ -75,7 +75,7 @@ The IMU alone, a car file's imu slot (physics and sensor parts, step 1); `ravens
 
 ### Nodes
 
-The sensor nodes run from `aav_sim_nodes` (Rust); their parameters are below as before.
+`sim_adapter` and the sensor nodes run from `aav_sim_nodes` (Rust); their parameters are below as before.
 
 | Node | Subscribes | Publishes |
 |---|---|---|
@@ -119,12 +119,10 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 | `esp32_firmware.py` | `Esp32Firmware`: the 2025-26 C++ ESP32's frame handling, throttle ramp and brake | no |
 | `esp32_link.py` | `BridgeLink`: `sim_esp32`'s TCP end; the newest connection wins (6 Dec: a reconnect at start-up left the old, half-open one held and the new one unread, so the car never moved) | no |
 | `faults.py` | the sensors' fault modes, `Fault`; the actuators', `ActuatorFaults` | no |
-| `wheels.py` | each wheel's speed from joint states | no |
-| `jacks.py` | the car on stands: the car model with free wheels (`free_wheels`: the motor moves `FREE_WHEEL_MASS`, 20 kg, a guess, not the car); `sim_adapter` switches on `/vehicle/sim/jacks` | no |
 | `sources.py` | what `/system/source` announces | no |
 | `worlds.py` | which world renders which sensors (`has_sensors`); each world's lane map (`lane_map_file`); the simulator's name (`check_simulator`; the old name `own` went on 20 Nov) and `camera_lockstep` | no |
 | `pose_frames.py` | `map_to_odom`: the `map → odom` that puts the car on the truth (`truth_localizer`) | no |
-| `sim_*.py` | the nodes still in Python (`sim_adapter`, `sim_esp32`); the sensor nodes' rules are `aav_sim_nodes`' `sim-parts` | yes |
+| `sim_*.py` | the node still in Python (`sim_esp32`); the car's and the sensor nodes' rules are `aav_sim_nodes`' `sim-parts` (each wheel's speed, the car on stands, the actuator overrides: `car.rs`) | yes |
 
 Models (`models/`): `obstacle` (the bench's 1 m box), `post` (person-sized, for the
 lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`,

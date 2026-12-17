@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_sim_models</name>
   <version>0.1.0</version>
-  <description>Ravensim's Python side (Ravensim: our own simulator, aav_simulator): the worlds (empty, test_lot, road) and their models, ravensim.launch.py, and the nodes that put the simulated car behind the same topics as the real one: sim_adapter (/control/sim/actuator_cmd in, from the output mux; /vehicle/odom, status, steering, wheels out), sim_imu, sim_gps, sim_radar, sim_camera_relay, sim_esp32, truth_localizer. And the shared sim models: the actuator model, faults, wheels, the GPS, IMU and radar models, which tools and tests import too.</description>
+  <description>Ravensim's Python side (Ravensim: our own simulator, aav_simulator): the worlds (empty, test_lot, road) and their models, ravensim.launch.py, sim_esp32 and truth_localizer (sim_adapter and the sensor nodes are Rust: aav_sim_nodes). And the shared sim models: faults, sources, worlds, which tools and tests import too.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 

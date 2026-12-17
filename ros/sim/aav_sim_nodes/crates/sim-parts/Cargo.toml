@@ -7,6 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The adaptive brake (the spine's own crate, no_std) between the speed loop and the brake.
+adaptive-brake = { path = "../../../../../firmware/spine/crates/adaptive-brake" }
+# The car model (aav_description's): the actuators' step; spine-core's speed loop with it.
+car-model = { path = "../../../../bringup/aav_description/car-model" }
 # The IMU's sensor model file (aav_description config/sensors/*.yaml), as car-model reads
 # vehicle.yaml.
 serde = { version = "1", features = ["derive"] }

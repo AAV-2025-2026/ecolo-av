@@ -11,16 +11,20 @@
 //! | [`gps`] | the receiver's velocity, its covariance, its fix | `gps.py` |
 //! | [`imu`] | `sim_imu`'s covariances (a sensor model file's too), the acceleration from the odometry | `imu.py`, `aav_description/sensor_models.py` (the IMU's half) |
 //! | [`sources`] | what `/system/source` announces | `sources.py` |
+//! | [`car`] | `sim_adapter`'s car: the actuator model (`Actuators`, `Ideal`), the overrides, free wheels, the wheels, the odometry's covariance | `sim_adapter.py`, `jacks.py`, `wheels.py`, `actuator_overrides.py`, `car_model.py`'s `Actuators` |
 //! | [`battery`] | the bench's battery: a steady drain | `aav_bench/models.py` `battery_voltage` |
 //!
 //! Units: m, m/s, rad, s.
 #![warn(missing_docs, clippy::must_use_candidate)]
 
 pub mod battery;
+pub mod car;
 pub mod fault;
 pub mod gps;
 pub mod imu;
 pub mod radar;
 pub mod sources;
 
+pub use adaptive_brake;
+pub use car_model;
 pub use sim_core::noise::Noise;

@@ -12,15 +12,18 @@ these nodes.
 
 | Crate | What | ROS? |
 |---|---|---|
-| `crates/sim-parts` | the rules: faults on purpose, the radar, GPS and IMU readings, the sources, the battery | no |
+| `crates/sim-parts` | the rules: the car (the actuator model, free wheels on stands, the overrides, the wheels), faults on purpose, the radar, GPS and IMU readings, the sources, the battery | no |
 | `crates/sim-node` | one binary per node (`src/bin/`), and what they share (`src/lib.rs`) | yes |
 
 | Node | Was (Python) | Since |
 |---|---|---|
 | `mock_battery` | `aav_bench` `sensors.py` | 17 Dec |
 | `sim_radar`, `sim_lidar_relay`, `sim_camera_relay`, `sim_gps`, `sim_imu` | `aav_sim_models` `sim_*.py` | 17 Dec |
+| `sim_adapter` | `aav_sim_models` `sim_adapter.py`, `jacks.py`, `wheels.py`, `actuator_overrides.py` | 17 Dec |
 
 ```text
+ego ─/control/sim/actuator_cmd─▶ sim_adapter ─/vehicle/sim/cmd_vel─▶ simulator
+simulator ─/vehicle/sim/odom, /joint_states─▶ sim_adapter ─▶ /vehicle/odom, status, wheels...
 simulator ─/vehicle/sim/imu, odom──▶ sim_imu ──▶ /sensors/imu/data_raw
           ─/vehicle/sim/navsat, truth▶ sim_gps ──▶ /sensors/gps/fix, fix_velocity
           ─/vehicle/sim/radar/points─▶ sim_radar ▶ /sensors/radar/points (the TI radar's)
@@ -45,6 +48,29 @@ The bench's battery; Ravensim borrows it (`sim.launch.py esp32:=true`, `source: 
 
 Parameters: `full_voltage` (50.9 V), `empty_voltage` (46.0 V), `hours` (2.0): the
 numbers are `aav_bench`'s `config/bench.yaml`; `source` (bench or sim; never real).
+
+### `sim_adapter`: the car
+
+Ego's command (or a firmware's outputs, `spine:=true` or `esp32:=true`) goes through the
+actuator model (`sim-parts` `car.rs`: spine-core's speed loop, the adaptive brake when on,
+the actuators' faults, then `car-model`'s step with `vehicle.yaml`'s numbers) to Ravensim
+as a speed and turn rate, 50 Hz on the simulator's clock. Ravensim's odometry and wheel
+spin come back as the car's.
+
+| Direction | Topic | Type | Notes |
+|---|---|---|---|
+| Subscribes | `control/sim/actuator_cmd` | `ackermann_msgs/AckermannDriveStamped` | ego's, not with spine or esp32; stale after `cmd_timeout`: speed 0 |
+| Subscribes | `vehicle/sim/spine_outputs`, `vehicle/sim/esp32_outputs` | `aav_interfaces/SpineOutputs` | only with spine, esp32; stale: full brake |
+| Subscribes | `vehicle/sim/odom`, `joint_states`, `vehicle/sim/jacks` (latched) | | the car's speed, the wheels' spin, on stands |
+| Publishes | `vehicle/sim/cmd_vel` | `geometry_msgs/Twist` | the model's speed and turn rate |
+| Publishes | `vehicle/odom`, `vehicle/status` | `nav_msgs/Odometry`, `aav_interfaces/VehicleStatus` | not with spine |
+| Publishes | `vehicle/steering`, `vehicle/throttle`, `vehicle/brake` | `aav_interfaces/ActuatorState` | asked, and what the car did; with spine only the steering, on `vehicle/sim/steering` |
+| Publishes | `vehicle/wheels` | `aav_interfaces/WheelSpeeds` | with spine on `vehicle/sim/wheels` |
+| Publishes | `system/source` | `aav_interfaces/DataSource` | latched: SIM (STANDS with `source: stands`) |
+
+Parameters: as the Python's (`aav_sim_models`' README). Live: `payload` (kg, whole or
+not), `adaptive_brake`, `fault.odom` (both streams), `fault.steer`, `fault.throttle`,
+`fault.brake`; each checked when set, and applied at the next tick.
 
 ### The sensor nodes
 

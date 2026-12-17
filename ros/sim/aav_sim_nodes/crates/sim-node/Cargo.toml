@@ -11,6 +11,10 @@ name = "mock_battery"
 path = "src/bin/mock_battery.rs"
 
 [[bin]]
+name = "sim_adapter"
+path = "src/bin/sim_adapter.rs"
+
+[[bin]]
 name = "sim_camera_relay"
 path = "src/bin/sim_camera_relay.rs"
 

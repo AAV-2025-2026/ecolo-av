@@ -282,3 +282,78 @@ def test_sim_imu_reads_like_the_cars(ros):
                           each=lambda: imu.publish(raw))
     ros.destroy_subscription(sub)
     ros.destroy_publisher(imu)
+
+
+def test_sim_adapter_drives_the_model_and_reports_the_wheels(ros):
+    from ackermann_msgs.msg import AckermannDriveStamped
+    from aav_interfaces.msg import ActuatorState, VehicleStatus, WheelSpeeds
+    from geometry_msgs.msg import Twist
+    from sensor_msgs.msg import JointState
+    seen = {k: [] for k in ('cmd', 'odom', 'status', 'steer', 'brake', 'wheels')}
+    subs = [ros.create_subscription(t, n, seen[k].append, 10) for k, t, n in (
+        ('cmd', Twist, '/vehicle/sim/cmd_vel'), ('odom', Odometry, '/vehicle/odom'),
+        ('status', VehicleStatus, '/vehicle/status'),
+        ('steer', ActuatorState, '/vehicle/steering'),
+        ('brake', ActuatorState, '/vehicle/brake'),
+        ('wheels', WheelSpeeds, '/vehicle/wheels'))]
+    drive = ros.create_publisher(AckermannDriveStamped, '/control/sim/actuator_cmd', 10)
+    sim_odom = ros.create_publisher(Odometry, '/vehicle/sim/odom', 10)
+    joints = ros.create_publisher(JointState, '/joint_states', 10)
+    ask = AckermannDriveStamped()
+    ask.drive.speed = 1.0
+    ask.drive.steering_angle = 0.2
+    spin = JointState(name=['front_left_wheel_joint', 'rear_right_wheel_joint'],
+                      velocity=[2.0, 4.0])
+
+    def feed():
+        drive.publish(ask)
+        sim_odom.publish(odometry(0.0, turn=0.1))
+        joints.publish(spin)
+
+    with Running('sim_adapter', wheel_radius=0.15, radar='true') as node:
+        # The speed loop pushes; the steering motor turns toward 0.2 rad.
+        assert spin_until(ros, lambda: seen['cmd'] and seen['cmd'][-1].linear.x > 0.05,
+                          seconds=15.0, each=feed), node.stop()
+        assert seen['steer'][-1].command == pytest.approx(0.2)
+        assert 0.0 < seen['steer'][-1].measured <= 0.2 + 1e-6
+        assert seen['brake'][-1].header.frame_id == 'base_link'
+        odom = seen['odom'][-1]
+        assert (odom.header.frame_id, odom.child_frame_id) == ('odom', 'base_link')
+        # Standing still: nearly certain in x and yaw.
+        assert odom.twist.covariance[0] == 1e-6 and odom.twist.covariance[14] == 1e3
+        assert odom.pose.covariance[0] == 1e3 and odom.pose.covariance[1] == 0.0
+        status = seen['status'][-1]
+        assert status.mode == VehicleStatus.MODE_COMPUTER and status.armed
+        w = seen['wheels'][-1]
+        assert (w.front_left, w.rear_right) == (pytest.approx(0.3), pytest.approx(0.6))
+        assert math.isnan(w.front_right) and w.direction_measured
+        said = sources_from(ros, 'sim_adapter')
+        names = [s.name for s in said.sensors]
+        assert 'odometry' in names or 'wheels' in names, names
+        assert all(s.source == SensorSource.SIM for s in said.sensors)
+        # The wheels' fault: both streams.
+        assert 'successful' in param_set('sim_adapter', 'fault.odom', 'nan')
+        seen['odom'].clear()
+        seen['wheels'].clear()
+        assert spin_until(ros, lambda: seen['odom'] and seen['wheels']
+                          and math.isnan(seen['odom'][-1].twist.twist.linear.x)
+                          and math.isnan(seen['wheels'][-1].rear_right), each=feed)
+        # Checked when set.
+        assert 'successful' not in param_set('sim_adapter', 'fault.steer', 'weak')
+        assert 'successful' not in param_set('sim_adapter', 'payload', '2000.0')
+        assert 'successful' in param_set('sim_adapter', 'payload', '90')
+        # Stale commands: the speed loop brakes to 0.
+        seen['brake'].clear()
+        assert spin_until(ros, lambda: seen['brake'] and seen['brake'][-1].command > 0.0,
+                          seconds=5.0, each=lambda: sim_odom.publish(odometry(0.5)))
+    for s in subs:
+        ros.destroy_subscription(s)
+    for p in (drive, sim_odom, joints):
+        ros.destroy_publisher(p)
+
+
+def test_sim_adapter_refuses_two_backends():
+    with Running('sim_adapter', spine='true', esp32='true') as node:
+        node.proc.wait(10)
+        assert node.proc.returncode not in (0, None)
+        assert 'pick one' in node.stop()

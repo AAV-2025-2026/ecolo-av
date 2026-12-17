@@ -395,7 +395,10 @@ def launch_setup(context):
                          'description.launch.py'),
             launch_arguments={'use_sim_time': 'true',
                               'joint_state_publisher': 'false'}.items()),
-        Node(package='aav_sim_models', executable='sim_adapter', name='sim_adapter',
+        # Rust (aav_sim_nodes, 17 Dec). namespace='/': rclrs takes the second parameter
+        # dict only for a node with a namespace (tools/tests/test_rust_launch_params.py).
+        Node(package='aav_sim_nodes', executable='sim_adapter', name='sim_adapter',
+             namespace='/',
              parameters=[{'wheelbase': float(v['wheelbase']), 'rendered': sensors,
                           'cameras': cameras,
                           'radar': radar, 'lidar': lidar,

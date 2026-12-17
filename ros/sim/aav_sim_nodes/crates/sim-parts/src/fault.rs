@@ -359,6 +359,19 @@ pub enum ActuatorMode {
     Dead,
 }
 
+impl ActuatorMode {
+    /// Its name, as `fault.<actuator>` takes it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            ActuatorMode::Ok => "ok",
+            ActuatorMode::Stuck => "stuck",
+            ActuatorMode::Weak => "weak",
+            ActuatorMode::Dead => "dead",
+        }
+    }
+}
+
 /// What a speed loop or a firmware asks of the pedals.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Pedals {
