@@ -65,7 +65,7 @@ brakes the wheels for its slew (0.05 rad at 0.6 rad/s: about 80 ms).
 | Item | Does |
 |---|---|
 | `VirtualEsp32::new(Settings, boot_id)` | boots it: the devices checked, `init()` |
-| `Settings { frame_version, wheel_speed }` | `FrameVersion::V1` (today's car) or `V2` (2, 3, 4); the spine measures the speed (`true`, default) or not, as today's board |
+| `Settings { frame_version, wheel_speed, steering_sign }` | `FrameVersion::V1` (today's car) or `V2` (2, 3, 4); the spine measures the speed (`true`, default) or not, as today's board; which way the frame's +1 turns the wheels (`1.0`: left, as `Calibration::TODAY`; the node passes the bridge's `steering_sign`, -1: right) |
 | `feed(bytes)` | the bridge's bytes, any split |
 | `press(Press, now)`, `go(now)`, `let_go(now)`, `alive(now)` | the Drive tab (`bench-core`'s `Press`), GO's heartbeat, the page's |
 | `beat(Beat, now)`, `page_closed(now)` | the drive socket's messages (`go`, `up`, `alive`), and the socket closing: out of the test mode, the asked speed forgotten |
@@ -124,5 +124,9 @@ None: it decides and formats. The node moves Ravensim's car.
 ```sh
 cd ros/sim/aav_spine_sim && cargo test -p virtual-esp32
 ```
+
+`cpp_vectors.txt` pins it to the Python stand-in the courses passed with (TODO 10a, 17 Dec):
+the same frames, the same steering, brake, direction and throttle at the end of each hold.
+`gen_cpp_vectors.py` wrote it once, from tag `save/sim-esp32-py-2026-12-17`.
 
 `colcon test --packages-select aav_spine_sim` runs it too (CMake test `virtual_esp32`).

@@ -106,7 +106,8 @@ legacy_uart_bridge ─TCP 127.0.0.1:port─> virtual_esp32 (SpineBoard, 100 Hz) 
 | Serves | `http://127.0.0.1:status_port/` | HTTP, WebSocket | the board's page and `/status.json`, `/health`, `/config`, `/scan`, `/ws`; the bench: `/bench`, `/bench.json`, `/live.json`, `/trace.json`, the drive socket `/drive` (GO and the page's heartbeat, 29 Nov: closed or a second quiet, out of the test mode), and the writes (`POST /press?button=`, `/go`, `/go/stop`, `/alive`, `/cal?press=`, `/leave`, `/measure/reset`, `/measure/tape?m=`, `/test/start?name=`, `/test/heartbeat`, `/test/stop`) |
 
 Parameters: `port` (47000), `status_port` (8766; 0 off), `frame_version` (1; 2 for 2-4),
-`wheel_speed` (true), `uplink` (false), `wheels_topic`, `steering_topic`, `brake_topic`,
+`wheel_speed` (true), `uplink` (false), `steering_sign` (-1: the bridge's, from legacy.yaml:
+which way the frame's +1 turns Ravensim's wheels), `wheels_topic`, `steering_topic`, `brake_topic`,
 `jacks_topic`.
 
 The writes and the drive socket work **only from this computer** (127.0.0.1 only; the `Host`, and any `Origin`,

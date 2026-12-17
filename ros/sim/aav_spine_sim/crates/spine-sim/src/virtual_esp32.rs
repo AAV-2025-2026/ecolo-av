@@ -45,7 +45,9 @@
 //! Parameters  port (47000), status_port (8766), frame_version (1: today's 13-byte frames;
 //!             2: versions 2-4), wheel_speed (true: the spine counts the wheels; false: as
 //!             today's board, so the test mode's throttle is refused), uplink (false: as
-//!             legacy.yaml), wheels_topic, steering_topic, brake_topic, jacks_topic
+//!             legacy.yaml), steering_sign (-1: the bridge's, legacy.yaml; which way the
+//!             frame's +1 turns the simulated wheels), wheels_topic, steering_topic,
+//!             brake_topic, jacks_topic
 
 use std::{
     io::{ErrorKind, Read, Write},
@@ -122,6 +124,13 @@ fn main() -> Result<()> {
             .read_only()?
             .get())
     };
+    let number = |name: &str, default: f64| -> Result<f64> {
+        Ok(node
+            .declare_parameter(name)
+            .default(default)
+            .read_only()?
+            .get())
+    };
     let text = |name: &str, default: &str| -> Result<String> {
         let v: Arc<str> = node
             .declare_parameter(name)
@@ -141,6 +150,12 @@ fn main() -> Result<()> {
     let settings = Settings {
         frame_version,
         wheel_speed: flag("wheel_speed", true)?,
+        // The bridge's (legacy.yaml): which way the frame's +1 turns the wheels.
+        steering_sign: if number("steering_sign", -1.0)? < 0.0 {
+            -1.0
+        } else {
+            1.0
+        },
     };
     let uplink = flag("uplink", false)?;
     let topics = [

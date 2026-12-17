@@ -210,10 +210,12 @@ def esp32_in_the_loop(context, car, sim_time):
     status_port = int(LaunchConfiguration('esp32_status_port').perform(context))
     # The Rust firmware's logic (aav_spine_sim), as node sim_esp32. The frames the bridge
     # sends (1 here, below), and Ravensim's measurements. One dict (a Rust node's launch
-    # values in one source: docs/languages.md).
+    # values in one source: docs/languages.md). The bridge's steering_sign, so the car
+    # turns the way the bridge means (TODO 10a: without it every course went in loops).
     esp32 = Node(package='aav_spine_sim', executable='virtual_esp32', name='sim_esp32',
                  parameters=[{'port': port, 'status_port': status_port,
-                              'frame_version': 1, **sim_time}])
+                              'frame_version': 1,
+                              'steering_sign': steering['steering_sign'], **sim_time}])
     return [
         esp32,
         # One dict, legacy.yaml's values first: a parameter file's node-specific values

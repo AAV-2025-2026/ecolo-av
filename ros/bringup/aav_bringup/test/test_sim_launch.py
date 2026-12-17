@@ -610,6 +610,8 @@ def test_esp32_stand_in_is_the_rust_firmware_on_the_same_port_and_name():
     assert parameters(rust)['use_sim_time'] is True
     # The bridge sends version 1 frames: the Rust one reads the same.
     assert parameters(rust)['frame_version'] == 1
+    # The bridge's steering sign, so the car turns the way it means (TODO 10a).
+    assert parameters(rust)['steering_sign'] == -1.0
     other = node(started(RAVENSIM, esp32='true', esp32_status_port='8796'), 'sim_esp32')
     assert parameters(other)['status_port'] == 8796
     for gone in ('cpp', 'python'):

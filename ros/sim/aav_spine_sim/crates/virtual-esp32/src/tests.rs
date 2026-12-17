@@ -696,3 +696,52 @@ fn a_pulse_off_the_stands_is_refused_in_the_echo() {
                 && l.contains("\"refused\":\"not_on_stands\""))
     );
 }
+
+/// The Python stand-in's outputs at the end of each hold (`cpp_vectors.txt`, written from
+/// tag `save/sim-esp32-py-2026-12-17` by `gen_cpp_vectors.py`): the bridge's frames for
+/// legacy.yaml's `steering_sign` -1, at its 50 a second. The courses passed with it.
+/// TODO 10a: the Rust one read the same counts as a turn the other way, and every course
+/// went round in loops.
+#[test]
+fn it_drives_as_the_cpp_stand_in_did() {
+    let mut car = Car::new(FrameVersion::V1);
+    car.esp = VirtualEsp32::new(
+        Settings {
+            steering_sign: -1.0,
+            ..Settings::default()
+        },
+        0x1234_5678,
+    );
+    let rows = include_str!("../cpp_vectors.txt")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty());
+    for row in rows {
+        let mut parts = row.split('|');
+        let (frame, want, what) = (
+            parts.next().expect("frame"),
+            parts.next().expect("outputs"),
+            parts.next().expect("what").trim(),
+        );
+        let num = |s: &str| s.parse::<f32>().expect("a number");
+        let frame: Vec<f32> = frame.split_whitespace().map(num).collect();
+        let want: Vec<f32> = want.split_whitespace().map(num).collect();
+        let n = frame[0] as usize;
+        let out = car.v1s(n, frame[1], frame[2], frame[3]);
+        let d = out.drive;
+        // The steering: a Jrk count is 1/3100 rad, and the spine's slew has had its time.
+        assert!(
+            (d.steering - want[0]).abs() < 2e-3,
+            "{what}: steering {d:?}"
+        );
+        assert!((d.brake - want[1]).abs() < 2e-3, "{what}: brake {d:?}");
+        // The direction pin changes only with throttle: at a standstill it doesn't count.
+        if want[3] > 0.0 {
+            assert_eq!(d.reverse, want[2] > 0.5, "{what}: direction {d:?}");
+        }
+        // The throttle: the same effort; a DAC code is 1/225 of it.
+        assert!(
+            (d.throttle - want[3]).abs() < 0.01,
+            "{what}: throttle {d:?}"
+        );
+    }
+}

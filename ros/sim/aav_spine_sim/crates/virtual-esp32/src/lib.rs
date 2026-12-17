@@ -73,6 +73,12 @@ pub struct Settings {
     /// The spine measures the speed from its wheel counter (true), or not, as today's
     /// board (false: the test mode's throttle is then refused, as on the board).
     pub wheel_speed: bool,
+    /// Which way a frame's +1 (the steering Jrk's 3500) turns the wheels: +1 left, as
+    /// `Calibration::TODAY` takes it, or -1 right, as `legacy_uart_bridge`'s
+    /// `steering_sign` (legacy.yaml: -1) says. The simulated car turns its wheels the way
+    /// the bridge means, as the Python stand-in did (TODO 10a, 17 Dec: with +1 the
+    /// Rust one steered every course the wrong way). Which is true on the car is Q2.
+    pub steering_sign: f32,
 }
 
 impl Default for Settings {
@@ -80,6 +86,7 @@ impl Default for Settings {
         Settings {
             frame_version: FrameVersion::V1,
             wheel_speed: true,
+            steering_sign: 1.0,
         }
     }
 }
@@ -215,7 +222,11 @@ impl VirtualEsp32 {
     pub fn new(settings: Settings, boot_id: u32) -> Self {
         // Today's numbers. (The board program also scales the RC's right turns; with no
         // receiver here, that changes nothing.)
-        let cal = Calibration::TODAY;
+        let mut cal = Calibration::TODAY;
+        // The bridge's sign: the same counts, read as a turn the other way when -1.
+        if settings.steering_sign < 0.0 {
+            cal.steering.counts_per_rad = -cal.steering.counts_per_rad;
+        }
         let config = SpineConfig {
             speed_feedback: if settings.wheel_speed {
                 SpeedFeedback::Wheel
