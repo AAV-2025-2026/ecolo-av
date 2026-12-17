@@ -391,6 +391,33 @@ nodes, both costmaps, the plan and 119 follower and 118 smoother commands match.
 * Left: the car (the Orin) is still to run it; the design's step 5 (the grids in memory)
   only if the numbers ask for it.
 
+## The 0.6 timing fixes (17 Dec)
+
+Five timing faults from the 15-16 Dec runs, each fixed or measured, then every test run
+three times, one at a time, on Ben's MacBook (16 cores), with the computer's load under 6.
+
+### What changed
+
+| Fault (15-16 Dec) | Measured on 17 Dec | Fix |
+|---|---|---|
+| `car-test --sim` stopped on "no /vehicle/odom for 0.5 s" (stands 1 of 3, hallway 0 of 3, cold) | `/vehicle/odom` (Ravensim's `sim_adapter`) **never paused**: at most 0.12 s of wall time, 0.06 s of its stamps, over 9 runs, one with 14 busy processes during the start. Not reproduced | Not a cause found, so **the rule is unchanged**. Its words now give the last message's age on both clocks, to tell next time which side stalled |
+| The navigator dropped a goal: the pose 1.2 s old against the planner's 1.0 s | the planner failed at once (202), and the navigator never retries a TF error | the planner waits up to 1 s for a current pose and costmap (Nav2's `costmap_update_timeout`) |
+| "the costmap is 2.0 s old (limit 2.0 s)" (207) once | not an off-by-one: the comparison is `<=`; the age was just over 2 s (one late 1 Hz costmap) | the same wait: the next costmap comes within 1 s |
+| The car waited 50-110 s (once over 5 min) behind a pacing walker | holds of 5-7 s, released 1-2 s, again and again (37 s on the first straight) | after 10 s of holds, only a walker on the road's first 8 m within 1 s holds the car |
+| `course_run`'s cone spawn reply lost (1 run in 17) | - | each cone and person asked up to 3 times |
+
+### Scores, after (3 runs each)
+
+| Test | Before (15-16 Dec) | After (17 Dec) | Notes |
+|---|---|---|---|
+| `car-test --stands --sim` | 1 of 3 cold | **3 of 3** | 217 s each; 5f and 5g are car only (SKIPPED) |
+| `car-test --hallway --sim` | 0 of 3 cold | **3 of 3** | 350 s each |
+| `course s-course` | 5 of 5 | **3 of 3** | 112-113 s, 142-143 m; first straight 19-20 s |
+| `course s-course-walker` | 3 of 5; waits 50-110 s | **3 of 3** | 138-148 s; first straight 45-56 s (62 s on 17 Dec before the fix, 154 s in all) |
+
+No goal failed on an old costmap or pose in the six course runs. The runs:
+`/tmp/aav-timing/` on Ben's MacBook (not kept).
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.

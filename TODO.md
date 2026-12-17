@@ -14,7 +14,7 @@ One 0.6 PR, after #83 merges (Ben: not smaller PRs).
 
 | # | What | Status |
 |---|---|---|
-| 1 | **Timing fixes**: the start-up race (`car-test --sim`'s "no /vehicle/odom for 0.5 s"); the navigator drops a goal on a 1.2 s old pose; waits behind a pacing walker; `course_run`'s cone spawn reply lost; the costmap's "2.0 s old (limit 2.0 s)" | 🔧 |
+| 1 | **Timing fixes**: the start-up race (`car-test --sim`'s "no /vehicle/odom for 0.5 s"); the navigator drops a goal on a 1.2 s old pose; waits behind a pacing walker; `course_run`'s cone spawn reply lost; the costmap's "2.0 s old (limit 2.0 s)" | ✅ 17 Dec, 12 of 12 runs ([scores](docs/trials.md#the-06-timing-fixes-17-dec)); the odometry stop not reproduced: its words now say which clock stalled |
 | 2 | **Python off the real car**: `street_router`, the Victron battery, the radar's `pcl_pub`, `camera_stream`, the legacy bridge; the detector after the Rust detector runs on the Orin | ⬜ |
 | 3 | **EGM reviews** of the three designs ([map joiner](docs/designs/2026-12-15_map-joiner.md), [lane layer](docs/designs/2026-12-15_lane-layer-plan.md), [RavenBody](docs/designs/2026-12-15_raven-body.md)), and the **car-computer upgrade runbook** (Orin JetPack 7.2, the Pis) | ⬜ |
 | 4 | **Core ML direct** in the Rust detector on Macs (ort's Core ML route costs 3-5x the CPU: [detector test](docs/detector-test.md)) | ⬜ |
