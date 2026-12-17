@@ -109,3 +109,33 @@ Kept, because something uses them: `pcl_pub` (`pc_publisher.py`), `TI.py`, `cfg/
   prints the error now, and the points go on. `test/test_ti_read.py` covers it.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/sources/aav_radar_ti` to `ros/sensors/aav_radar_ti` (the folders by the car's parts). No code changed.
+
+## Ported to Rust (2026-12-17)
+
+Ben, 15 Dec: Rust everywhere, Python off the car (0.6, item 3). The Python is in git at
+the tag `save/radar-ti-py-2026-12-17`. Every Python file was removed (`aav_radar_ti/`,
+`setup.py`, `setup.cfg`, `resource/`, `test/`); `cfg/` stays as it was.
+
+| Rust | From the Python |
+|---|---|
+| `crates/ti-mmwave` | `TI.py`: the cfg (lines sent, the mode, the frame period), the frames between magic words, both parsers, the ROI; `pc_publisher.py`'s cloud layout; `mock_radar_publisher.py`'s clusters |
+| `crates/radar-node` `pcl_pub` | `pc_publisher.py`: the node name, parameters, topics, fields and QoS (best effort, one per CPU) |
+| `crates/radar-node` `mock_radar_publisher` | `mock_radar_publisher.py`, the same |
+| `ti-mmwave`'s tests, `test/test_radar_nodes.py` | `test/test_ti_read.py`'s two cases, and more |
+
+Where it differs, on purpose:
+
+| What | The Python | The Rust |
+|---|---|---|
+| Heat maps, debug timing (`output_RA_heatmap`, `output_RD_heatmap`, `debug_mode`) | a matplotlib window, a JSON file | gone: the parameters stay, and warn if set. `benchmark.py` and `plotheatmap.py` went too |
+| A frame with no points | dropped | an empty cloud (`docs/interfaces.yaml`: "an empty cloud when it sees nothing") |
+| A read that holds the next frame's start | the buffer emptied: every other frame could be lost | the rest kept |
+| Tracking mode's targets | read 56 bytes of each 112: from the second target on, garbage | each target 112 bytes apart |
+| A tracking frame with no target TLV | dropped, points too | its points, no targets |
+| A short point list | its missing points published as zeros | the frame dropped |
+| A bad `roi` | warned (wrong count) or crashed (bad number) | an error at start |
+| Ports | 115200 and 921600, fixed | `command_baud`, `data_baud` (the same defaults); 0 leaves the speed alone, for a pseudo-terminal |
+
+Kept as it was: the mode test (`'tracking'` before the path's first `.`), tracking mode's
+TI axes (x right, y forward), stopping after 5 s with no frame or more than 20 bad frames
+in a row, and `sensorStop` on the way out.

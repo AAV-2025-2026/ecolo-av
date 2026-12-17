@@ -15,7 +15,7 @@ from typing import Optional
 
 import numpy as np
 
-# The TI driver's fields, in its order (aav_radar_ti pc_publisher.py), all float32.
+# The TI driver's fields, in its order (aav_radar_ti ti-mmwave POINT_FIELDS), all float32.
 FIELDS = ('x', 'y', 'z', 'intensity', 'velocity')
 
 

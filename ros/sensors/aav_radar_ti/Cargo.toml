@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+# ti-mmwave: the radar's cfg and frames. Needs no ROS: `cargo test -p ti-mmwave`.
+# radar-node: the ROS processes (rclrs), pcl_pub and mock_radar_publisher.
+members = ["crates/ti-mmwave", "crates/radar-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Clippy's pedantic lints we keep, as in every Rust package (aav_imu_yahboom's Cargo.toml).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

@@ -20,7 +20,7 @@ Sensor drivers: each publishes raw data in its own frame; nothing here fuses any
           remapped there); ublox_gps 2.3.0 can't, so ntrip_client's serial_port writes them
           to the receiver's UART instead. Off by default: the NEO-M9N on the car since
           3 Dec is no RTK receiver (aav_ntrip's README)
-  radar   aav_radar_ti pcl_pub -> /sensors/radar/points (PointCloud2, frame radar_link)
+  radar   aav_radar_ti pcl_pub (Rust) -> /sensors/radar/points (PointCloud2, frame radar_link)
   lidar   the stock velodyne driver, for the roof's Velodyne VLP-16 (found at the 16 Oct
           audit: 192.168.1.201, sending UDP to the Jetson only):
             lidar_driver (velodyne_driver)   UDP packets -> /sensors/lidar/packets
@@ -192,7 +192,7 @@ def launch_setup(context):
     if on('radar'):
         # Perception, later: the out-of-box cfg, which publishes x forward, y left.
         actions.append(Node(
-            package='aav_radar_ti', executable='pcl_pub', name='radar',
+            package='aav_radar_ti', executable='pcl_pub', name='radar', namespace='/',
             parameters=[{
                 'cfg_path': os.path.join(get_package_share_directory('aav_radar_ti'),
                                          'cfg', 'base.cfg'),

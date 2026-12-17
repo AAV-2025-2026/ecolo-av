@@ -242,7 +242,7 @@ class MockCamera(Node):
             self.jpeg_pub.publish(jpeg)
 
 
-# The fields the TI radar driver publishes (aav_radar_ti pc_publisher.py).
+# The fields the TI radar driver publishes (aav_radar_ti ti-mmwave POINT_FIELDS).
 RADAR_FIELDS = [PointField(name=n, offset=4 * i, datatype=PointField.FLOAT32, count=1)
                 for i, n in enumerate(('x', 'y', 'z', 'intensity', 'velocity'))]
 

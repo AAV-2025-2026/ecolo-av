@@ -1,0 +1,11 @@
+[package]
+name = "ti-mmwave"
+description = "The TI IWR6843AOP radar's cfg and UART frames, in plain Rust (no ROS, no I/O)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

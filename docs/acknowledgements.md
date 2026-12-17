@@ -17,7 +17,7 @@ a `PROVENANCE.md` beside it, with the repository, the commit and every change si
 
 | Who | What we took | Kind |
 |---|---|---|
-| The 2025-26 team (`AAV-2025-2026`) | the ESP32 actuator firmware, the wheel encoder and sentinel Picos, the IMU driver, the radar driver and its clustering, lane keeping, the HUD app, the steering geometry | copied, ported |
+| The 2025-26 team (`AAV-2025-2026`) | the ESP32 actuator firmware, the wheel encoder and sentinel Picos, the IMU driver, the radar driver (ported to Rust, 17 Dec) and its clustering, lane keeping, the HUD app, the steering geometry | copied, ported |
 | The 2024-25 team (`Carleton-AAV-Capstone`) | the battery monitor (ported to Rust, 17 Dec), the camera calibrations, the first YOLO stop-sign detector | copied |
 
 Each package's `PROVENANCE.md` says which repository and commit; `docs/older-code.md` has the whole list.

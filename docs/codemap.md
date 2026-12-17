@@ -20,7 +20,7 @@ current): after adding, moving or removing a package, run
 | [aav_camera_stream_py](../ros/sensors/aav_camera_stream_py/README.md) | Python | One node per camera | `aav_camera_stream_py/(7 modules)` | `aav_camera_stream_py/camera_stream.py` | `test/` | `config/`, `launch/` |
 | [aav_imu_yahboom](../ros/sensors/aav_imu_yahboom/README.md) | Rust | imu_node in Rust (rclrs) | `crates/yahboom-protocol` | `crates/imu-node` | - | - |
 | [aav_ntrip](../ros/sensors/aav_ntrip/README.md) | Rust | ntrip_client in Rust (rclrs) | `crates/ntrip-core` | `crates/ntrip-node` | `test/` | `config/` |
-| [aav_radar_ti](../ros/sensors/aav_radar_ti/README.md) | Python | Read uart data from ti iwr6843aopevm mmwave sensor and publish the data in ros2 env | `aav_radar_ti/(3 modules)` | `aav_radar_ti/mock_radar_publisher.py`, `aav_radar_ti/pc_publisher.py` | `test/` | - |
+| [aav_radar_ti](../ros/sensors/aav_radar_ti/README.md) | Rust | pcl_pub in Rust (rclrs) | `crates/ti-mmwave` | `crates/radar-node` | `test/` | - |
 | [aav_sensors](../ros/sensors/aav_sensors/README.md) | launch, config | Sensor configuration and launch | - | - | - | `config/`, `launch/` |
 
 ## ros/perception
