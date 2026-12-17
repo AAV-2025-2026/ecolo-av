@@ -16,6 +16,7 @@ against (docs/designs/2026-12-10_test-courses.md).
 | `lots_from_osm` | every named surface lot on the campus, from OpenStreetMap, for `lots.yaml` |
 | `Walker` | a person of `people:`: a path, a speed, a delay, then back, loop or stop |
 | `page` | every lot and course for the web page's Places tab (`--page`: as JSON) |
+| `spawn_answer` | placing a cone or a person: placed, ask again (a lost reply), or failed |
 
 `python3 tools/courses.py --page` prints the lots and courses as the web page's Lot page
 reads them. `python3 tools/courses.py --lots-from-osm` writes `courses/lots.yaml` again from
@@ -50,6 +51,9 @@ WALK_THEN = ('back', 'loop', 'stop')
 FENCE_BAND = 2.0    # m of lethal cells round the area: wider than the planner's footprint
 FENCE_RESOLUTION = 0.1   # m a cell, the costmaps' own
 LETHAL = 254        # nav2_msgs/Costmap's lethal cost
+SPAWN_TRIES = 3     # asks to place one cone or person: a reply was lost 1 run in 17 (15 Dec)
+SPAWN_OK = 1        # simulation_interfaces/Result RESULT_OK
+SPAWN_NAME_TAKEN = 101   # SpawnEntity's NAME_NOT_UNIQUE
 
 
 class BadCourse(ValueError):
@@ -413,6 +417,19 @@ class Score:
             ('Stayed in the area?', not self.left_area, 'yes' if not self.left_area else 'no'),
             ('Stopped at the end?', self.arrived, 'yes' if self.arrived else 'no'),
         ]
+
+
+def spawn_answer(attempt, code):
+    """
+    Return 'placed', 'again' or 'failed' for one try at placing a cone or a person.
+
+    attempt: 1, 2... ; code: the simulator's result code, None when no reply came in time.
+    A name already taken on a later try means an earlier try placed it and only its reply
+    was lost: placed. After SPAWN_TRIES tries without it: failed.
+    """
+    if code == SPAWN_OK or (code == SPAWN_NAME_TAKEN and attempt > 1):
+        return 'placed'
+    return 'again' if attempt < SPAWN_TRIES else 'failed'
 
 
 def score(course, poses, arrived, outline=None):

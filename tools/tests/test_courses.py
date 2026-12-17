@@ -272,3 +272,13 @@ def test_the_fence_is_lethal_just_outside_the_area_and_free_inside():
         i = int((p.x - g.origin[0]) / g.resolution)
         j = int((p.y - g.origin[1]) / g.resolution)
         assert g.costs[j * g.width + i] == 0
+
+
+def test_a_lost_spawn_reply_is_asked_again():
+    answer = courses.spawn_answer
+    assert answer(1, courses.SPAWN_OK) == 'placed'
+    assert answer(1, None) == 'again'                    # no reply in time
+    assert answer(2, courses.SPAWN_NAME_TAKEN) == 'placed'   # the first try landed
+    assert answer(1, courses.SPAWN_NAME_TAKEN) == 'again'    # an old run's: ask again...
+    assert answer(courses.SPAWN_TRIES, None) == 'failed'     # ...but only so often
+    assert answer(courses.SPAWN_TRIES, 5) == 'failed'

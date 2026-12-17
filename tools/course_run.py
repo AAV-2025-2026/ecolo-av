@@ -138,6 +138,18 @@ def picture(course, poses, score, path):
     plt.close(fig)
 
 
+def place(node, spawn, request, wait=10.0):
+    """Ask the simulator to place one thing, again if its reply is lost; True once placed."""
+    attempt = 0
+    while True:
+        attempt += 1
+        placed = spawn.call_async(request)
+        code = placed.result().result.result if node.spin_until(placed.done, wait) else None
+        answer = courses.spawn_answer(attempt, code)
+        if answer != 'again':
+            return answer == 'placed'
+
+
 class People:
     """The course's walkers in Ravensim: placed once, then moved along their paths."""
 
@@ -158,9 +170,8 @@ class People:
             request.initial_pose.pose.position.x, request.initial_pose.pose.position.y = \
                 w.path[0]
             request.initial_pose.pose.orientation.w = 1.0
-            placed = spawn.call_async(request)
-            if not node.spin_until(placed.done, 10.0) or placed.result().result.result != 1:
-                return f'the simulator did not place {w.name}'
+            if not place(node, spawn, request):
+                return f'the simulator did not place {w.name} ({courses.SPAWN_TRIES} tries)'
         return ''
 
     def go(self, now):
@@ -247,9 +258,9 @@ def drive(course, truth_file, fenced=True):
             request.initial_pose.pose.position.x = x
             request.initial_pose.pose.position.y = y
             request.initial_pose.pose.orientation.w = 1.0
-            placed = spawn.call_async(request)
-            if not node.spin_until(placed.done, 10.0) or placed.result().result.result != 1:
-                return None, f'the simulator did not place cone {i}'
+            if not place(node, spawn, request):
+                return None, (f'the simulator did not place cone {i} '
+                              f'({courses.SPAWN_TRIES} tries)')
         why = people.place(node, spawn)
         if why:
             return None, why
