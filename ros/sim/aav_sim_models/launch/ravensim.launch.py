@@ -56,8 +56,8 @@ right stick up hands the car to the computer, which the 12 s arm_when_open has a
 esp32:=true puts today's car in the loop instead: the car's own legacy_uart_bridge takes
 ego's commands, and sim_esp32 stands in for the ESP32: aav_spine_sim's virtual_esp32,
 the Rust firmware's own logic (the spine's 100 ms watchdog, LIMP), over a local TCP socket
-in place of the serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi (feed-forward plus PI on
-the wheel speed, the default here) or open (the 2025-26 mapping):
+in place of the serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi
+(feed-forward plus PI on the wheel speed, the default here) or open (the 2025-26 mapping):
 
   /control/sim/actuator_cmd ──> legacy_uart_bridge ──TCP──> sim_esp32 (the firmware)
   sim_esp32 ──> /vehicle/sim/esp32_outputs ──> sim_adapter (the actuator model)
