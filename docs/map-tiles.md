@@ -64,6 +64,7 @@ size: 64.0                 # a chunk's side (m)
 layers: {fine: 625, coarse: 625, ndt: 699, lanes: 415, stops: 48, objects: 1422, scene: 6226}
 datum: [45.386, -75.696]   # where the map frame is on the Earth
 road_graph: ../campus.osm  # the whole Lanelet2 map, for routing
+joined: [...]              # each area the map joiner put in (below)
 ```
 
 | Field | Why |
@@ -71,6 +72,10 @@ road_graph: ../campus.osm  # the whole Lanelet2 map, for routing
 | `version` | a reader knows what it may find; an old folder still loads. A newer version than the reader's is refused, and said |
 | `layers` | which layers are there: "not there" is different from "nothing here" |
 | `road_graph` | routing needs the whole road graph. It is small, so it stays one file |
+| `joined` | each area the map joiner put in, oldest first: [Joining a driven area](#joining-a-driven-area-tile-join) |
+
+A rewrite keeps what the writer doesn't know: the layers it skips (`cells`, `lamps`,
+`voxels`) with their counts, and every key it has no field for (17 Dec).
 
 **Versions** (R3 of the screens in the browser, settled 5 Dec):
 
@@ -176,6 +181,70 @@ On the campus `tile-layers` takes 2.5 s with the scene (0.8 s without).
 browser (`aav_web --maps` sends them as they are). All 2,901 lanelets read back the same, with the
 same followers.
 
+## Joining a driven area (`tile-join`)
+
+The [map joiner](designs/2026-12-15_map-joiner.md) (step 1 built, 17 Dec) puts one
+area's map from drives into a **new copy** of the tiles, inside the area's footprint only.
+
+```text
+ maps/campus/chunks/  ──hard links──▶  maps/campus/chunks-1/      a NEW folder
+ maps/P4/ (map-area)  ──inside P4's footprint──▶  ndt/, fine/, coarse/, objects/
+```
+
+### How to run it
+
+```sh
+pixi run map-area P4 bags/<drive1> bags/<drive2> bags/<drive3>      # the area's map: maps/P4/
+cargo run --release --manifest-path ros/bringup/aav_description/map-tiles/Cargo.toml \
+    --bin tile-join -- maps/P4 --footprint maps/P4/footprint.yaml --tiles maps/campus/chunks
+python3 tools/map_cells.py maps/campus --out maps/campus/chunks-1 --chunks 1_0,2_0   # it prints this line
+```
+
+The footprint file: the area's id and its shape (map metres).
+
+```yaml
+area: lot:P4
+ring: [[-708.0, -768.0], [-660.0, -768.0], [-660.0, -730.0], [-708.0, -730.0]]   # a lot
+# a road instead:  line: [[x, y], ...]  and  half_width_m: 4.0
+widen_m: 12.0        # optional: 12 m, the lidar's useful reach
+```
+
+### What changes
+
+| Layer | Inside the footprint | Outside |
+|---|---|---|
+| `ndt/` | the drives' points; a guessed point goes only where the drives **saw** | the same file |
+| `fine/`, `coarse/` | the drives' 2D map, where it is known | the same file |
+| `objects/` | labels with `source: person` (drawn or relabelled in the editor) added as `source: passes` | the same file |
+| `cells/` | the changed chunks' files removed: `map_cells.py --chunks` makes them again | the same file |
+| `voxels/` | **stale** until step 3 (the guess's) | the same file |
+| lanes, stops, scene, lamps | untouched | the same file |
+
+| Rule | Exactly |
+|---|---|
+| **saw** | the area's 2D map cell under the point is known (free or taken), or one of the drives' points stands in the same 1 m column |
+| the seam | the fit under 0.1 m: both maps kept 1 m each side of the outline; else a hard cut |
+| a second join | replaces the first one's points where its drives saw, and its `source: passes` objects |
+| the files | every file a hard link to the folder joined from; a changed one is unlinked first, its `.gz` and `.br` removed |
+| the folder | `chunks-<n+1>` (n the highest beside it), written as `.chunks-<n+1>.part`, then renamed; never written over |
+| `approval.yaml` | never copied: a new join is not approved |
+
+### The record
+
+```yaml
+joined:
+- area: lot:P4
+  drives: [2026-12-20_campus_1, 2026-12-20_campus_2]
+  footprint: {ring: [[...]], widen_m: 12.0}   # where it changed: later joins line up on it
+  moved: {x_m: 0.41, y_m: -0.22, yaw_deg: 0.3, about: [-684.0, -749.0]}   # turned about `about`
+  fit_m: 0.12
+  baked: 2026-12-21T15:02Z
+  from: chunks-6
+```
+
+Not yet: `voxels/` remade (step 3), `map-current` and the link (step 4), the editor's
+Approve (step 5).
+
 ## What reads it today
 
 | Reader | Uses |
@@ -225,7 +294,7 @@ reads `campus.osm` whole; behaviour reads its stops from `lanes.yaml`.
 
 | Where | What |
 |---|---|
-| `ros/bringup/aav_description/map-tiles/` | the format, the reader, the writer, `tile-layers` |
+| `ros/bringup/aav_description/map-tiles/` | the format, the reader, the writer, `tile-layers`, `tile-join` (`src/join.rs`) |
 | `ros/bringup/aav_description/map-edit/src/tiles.rs` | labels to objects; a tiles folder opened as a map; what the window draws |
 | `ros/view/aav_dev_window/src/map_edit/main.rs` | the window's new layers |
 | `tools/campus_world.py` (`tile_layers`) | `pixi run campus` runs `tile-layers` (`--scene campus.sdf`) |

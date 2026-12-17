@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Nothing built.
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Step 1 built 17 Dec (`tile-join`).
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -365,6 +365,20 @@ Run `tools/test.sh`; steps 6-7 touch launch files and the web page: `pixi run te
 
 `docs/features.md` gets a row (World: the map joiner) in step 1's commit; `docs/map-tiles.md`
 gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
+
+### Built 17 Dec: step 1, what the code decided
+
+| Point | The design said | Built |
+|---|---|---|
+| How the footprint is given | "an area footprint" | a small YAML file, `--footprint` (`area:`, `ring:` for a lot or `line:` + `half_width_m:` for a road, `widen_m:` 12). `campus_areas.py` can write it later (step 7) |
+| Widening by 12 m | an outline widened | no outline is offset: a point's **reach** is its distance from the shape less 12 m (and a road's half width). Exact, and the seam and the 30 m ring are the same test |
+| "Where the drives saw" | points, or free space seen through | the area's 2D map cell under the point is known (free or taken), or a drive point stands in its 1 m column |
+| The record | `area`, `drives`, `moved`, `fit_m`, `baked`, `from` | also `footprint:` (step 2 lines up only on points inside earlier joins' footprints, so it must know them) and `moved.about` (the turn is about the area's middle, not the map's origin, 1 km away) |
+| `cells/` | remade by `map_cells.py --points --out` | `tile-join` removes the changed chunks' `cells/` files and prints the `map_cells.py <map> --out <folder> --chunks i_j,...` line; `--points` isn't needed (`--out`'s `ndt/` is read) |
+| `voxels/` | step 3 | left the guess's (hard links) until step 3 |
+| 2D cells | chunk-map's rule | chunk-map's (the worst of the area cells whose middles fall in a chunk cell); a chunk cell none fell in (area cells bigger than 0.25 m, or turned) takes the area cell under its middle |
+| The first join's `from:` | `chunks-0` after the move | `chunks` (the folder as it is): moving it to `chunks-0` and the link are step 4's |
+| `docs/features.md`'s "World" | a type | there is no World type: the row sits under Navigation, beside the map tiles |
 
 ---
 

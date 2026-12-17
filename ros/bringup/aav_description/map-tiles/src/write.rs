@@ -102,7 +102,7 @@ pub fn write_layers(dir: &Path, sources: &Sources<'_>) -> Result<Manifest, TileE
 }
 
 /// A small YAML file with a comment on top.
-fn yaml(about: &str, value: &impl Serialize) -> Result<String, String> {
+pub(crate) fn yaml(about: &str, value: &impl Serialize) -> Result<String, String> {
     serde_saphyr::to_string(value)
         .map(|body| format!("# {about} (map-tiles; docs/map-tiles.md).\n{body}"))
         .map_err(|e| e.to_string())

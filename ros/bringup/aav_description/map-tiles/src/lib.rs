@@ -20,6 +20,8 @@
 //!   joined by id into one [`lanelet_map::LaneletMap`].
 //! - [`write`]: the lanes, stops, objects and scene layers written beside the costmap and NDT.
 //! - [`scene`]: the world's meshes cut into chunks (`map_chunks::scene`'s files).
+//! - [`join`]: the map joiner (`tile-join`): one area's map from drives into a new copy
+//!   of the tiles, inside the area's footprint only.
 //!
 //! Units: metres and radians, in the map frame (REP-103).
 // The Rust API Guidelines, kept (TODO 176): every public item documented, its errors
@@ -39,6 +41,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod geom;
 pub mod items;
+pub mod join;
 pub mod lanes;
 pub mod manifest;
 pub mod scene;

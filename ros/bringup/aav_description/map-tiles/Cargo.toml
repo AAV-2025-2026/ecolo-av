@@ -13,13 +13,16 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = "3"
+# MIT or Apache-2.0: the manifest's keys this reader doesn't know, kept as read and written
+# back (any YAML value; serde-saphyr has no value type of its own).
+serde_json = "1"
 # MIT or Apache-2.0: a small read-only XML tree; each lanelet's text is copied as written.
 roxmltree = "0.20"
 # Ours: the 64 m chunks and the costmap's .pgm files.
 map-chunks = { path = "../map-chunks" }
 # Ours: Lanelet2's .osm read; the lanes joined back into one routing graph.
 lanelet-map = { path = "../lanelet-map" }
-# Ours: NDT's PCD files.
+# Ours: NDT's PCD files; tile-join's lining up (the NDT matcher).
 ndt-core = { path = "../../../pose/aav_ndt/crates/ndt-core" }
 # Ours, feature `sdf` (tile-layers' --scene): Ravensim's world reader, SDF and OBJ, so the
 # scene layer cuts the same shapes Ravensim and the browser draw. No Bevy, no ROS.
@@ -32,6 +35,10 @@ sdf = ["dep:camera-core"]
 [[bin]]
 name = "tile-layers"
 required-features = ["sdf"]
+
+# The map joiner: one area's map from drives into a new copy of the tiles (docs/map-tiles.md).
+[[bin]]
+name = "tile-join"
 
 # Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
 # each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy

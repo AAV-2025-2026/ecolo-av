@@ -999,6 +999,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde-saphyr",
+ "serde_json",
 ]
 
 [[package]]

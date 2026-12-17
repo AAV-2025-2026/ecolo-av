@@ -75,3 +75,33 @@ def test_build_writes_the_layer_and_the_manifest(tmp_path):
     assert yaml.safe_load(manifest)['layers'] == {'ndt': 1, 'cells': 1}
     _, cells = map_cells.decode((chunks / 'cells' / '0_0.bin').read_bytes())
     assert [3, 4, 5] in cells.tolist()
+
+
+def test_only_the_chunks_asked_are_remade_and_a_hard_link_is_never_written_through(tmp_path):
+    source, out = tmp_path / 'chunks', tmp_path / 'chunks-1'
+    for folder in (source, out):
+        (folder / 'ndt').mkdir(parents=True)
+        (folder / 'cells').mkdir()
+    (source / 'cells' / '0_0.bin').write_bytes(b'old 0_0')
+    (source / 'cells' / '1_0.bin').write_bytes(b'old 1_0')
+    (source / 'cells' / '2_0.bin').write_bytes(b'old 2_0, gone now')
+    for name in ('0_0.bin', '1_0.bin', '2_0.bin'):
+        (out / 'cells' / name).hardlink_to(source / 'cells' / name)
+    (out / 'cells' / '1_0.bin.gz').write_bytes(b'stale')
+    (out / 'ndt' / '0_0.pcd').write_bytes(pcd([[3.0, 4.0, 5.0]]))
+    (out / 'ndt' / '1_0.pcd').write_bytes(pcd([[70.0, 4.0, 1.0]]))
+    (out / 'chunks.yaml').write_text(
+        'version: 3\norigin: [0.0, 0.0]\nsize: 64.0\nlayers: {ndt: 2, cells: 3}\n'
+        'joined:\n- {area: lot:P4, from: chunks}\n')
+    n, _ = map_cells.build(tmp_path, out=out, only=map_cells.parse_chunks('1_0,2_0'))
+    assert n == 1
+    assert (out / 'cells' / '0_0.bin').read_bytes() == b'old 0_0', 'not asked: left'
+    _, cells = map_cells.decode((out / 'cells' / '1_0.bin').read_bytes())
+    assert cells.tolist() == [[6, 4, 1]]
+    assert not (out / 'cells' / '2_0.bin').exists(), 'no points left there'
+    assert not (out / 'cells' / '1_0.bin.gz').exists()
+    assert (source / 'cells' / '1_0.bin').read_bytes() == b'old 1_0', 'the source kept'
+    assert (source / 'cells' / '2_0.bin').exists()
+    data = yaml.safe_load((out / 'chunks.yaml').read_text())
+    assert data['layers'] == {'ndt': 2, 'cells': 2}
+    assert data['joined'] == [{'area': 'lot:P4', 'from': 'chunks'}]

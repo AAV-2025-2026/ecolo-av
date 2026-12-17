@@ -307,7 +307,7 @@ fn a_layer_this_reader_doesnt_know_is_skipped_and_a_newer_version_refused() {
     .expect("written");
     let m = Manifest::read(&dir).expect("reads");
     assert_eq!(m.layers[&Layer::Scene], 2);
-    assert_eq!(m.skipped, ["weather"]);
+    assert_eq!(m.skipped, BTreeMap::from([("weather".to_owned(), 7)]));
     assert!(!m.layers.keys().any(|l| l.dir() == "weather"));
     // A newer version is refused before its layers are read, and says so.
     std::fs::write(
@@ -317,5 +317,42 @@ fn a_layer_this_reader_doesnt_know_is_skipped_and_a_newer_version_refused() {
     .expect("written");
     let err = Manifest::read(&dir).expect_err("refused");
     assert!(err.to_string().contains("version 4"), "{err}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_write_keeps_the_layers_it_skipped_the_joins_and_the_keys_it_doesnt_know() {
+    let dir = std::env::temp_dir().join(format!("map-tiles-keep-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    std::fs::write(
+        dir.join("chunks.yaml"),
+        "version: 3\norigin: [0.0, 0.0]\nsize: 64.0\n\
+         layers: {fine: 4, ndt: 3, cells: 3, lamps: 1, voxels: 2}\n\
+         joined:\n- area: lot:P4\n  drives: [d1, d2]\n  \
+         footprint: {ring: [[0, 0], [10, 0], [10, 10]], widen_m: 12.0}\n  \
+         moved: {x_m: 0.41, y_m: -0.22, yaw_deg: 0.3, about: [5.0, 5.0]}\n  \
+         fit_m: 0.12\n  baked: 2026-12-21T15:02Z\n  from: chunks-6\n\
+         made_by: {tool: campus_world, runs: [1, 2]}\nnote: kept\n",
+    )
+    .expect("written");
+    let read = Manifest::read(&dir).expect("reads");
+    assert_eq!(read.skipped.len(), 3);
+    assert_eq!(read.joined.len(), 1);
+    assert_eq!(read.joined[0].fit_m, Some(0.12));
+    assert_eq!(read.extra.len(), 2);
+    read.write(&dir).expect("writes");
+    let again = Manifest::read(&dir).expect("reads again");
+    assert_eq!(again, read);
+    let text = std::fs::read_to_string(dir.join("chunks.yaml")).expect("reads");
+    for word in [
+        "cells: 3",
+        "lamps: 1",
+        "voxels: 2",
+        "area: lot:P4",
+        "made_by",
+        "note: kept",
+    ] {
+        assert!(text.contains(word), "{word} lost:\n{text}");
+    }
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -10,9 +10,14 @@
 //! layers: {fine: 625, coarse: 625, ndt: 412, lanes: 98, stops: 21, objects: 377, scene: 240}
 //! datum: [45.386, -75.696]      # optional: where the map frame sits on the Earth
 //! road_graph: ../campus.osm     # optional: the whole Lanelet2 map, for routing
+//! joined: [...]                 # optional: each area the map joiner put in (tile-join)
 //! ```
 //!
 //! A version 1 file (no `version`, no `layers`) reads as the layers whose folders exist.
+//!
+//! The writer keeps what the reader didn't know: the skipped layers with their counts
+//! (`cells`, `lamps`, `voxels`, which Python writes) and every top-level key it has no
+//! field for ([`Manifest::extra`]). A rewrite never loses a layer or a record.
 //!
 //! The version is checked first: a newer one is refused, and says so. A layer name this
 //! doesn't know is skipped ([`Manifest::skipped`]), so the next new layer needs no new
@@ -27,6 +32,7 @@ use std::path::{Path, PathBuf};
 use map_chunks::{Grid, Point};
 use serde::{Deserialize, Serialize};
 
+use crate::join::Joined;
 use crate::{Layer, TileError};
 
 /// The manifest's file name in a tiles folder.
@@ -45,8 +51,13 @@ pub struct Manifest {
     pub datum: Option<[f64; 2]>,
     /// The whole Lanelet2 map, for routing: relative to the folder, or absolute.
     pub road_graph: Option<PathBuf>,
-    /// The layer names the file lists that this reader doesn't know: skipped, not refused.
-    pub skipped: Vec<String>,
+    /// The layers the file lists that this reader doesn't know, each with its count:
+    /// skipped when read, not refused, and written back as they were.
+    pub skipped: BTreeMap<String, usize>,
+    /// Each area the map joiner put in, oldest first (`tile-join`, `docs/map-tiles.md`).
+    pub joined: Vec<Joined>,
+    /// The top-level keys this reader has no field for, kept as read and written back.
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 /// The version alone, read before the rest.
@@ -73,6 +84,10 @@ struct Raw {
     datum: Option<[f64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     road_graph: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    joined: Vec<Joined>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Manifest {
@@ -88,7 +103,9 @@ impl Manifest {
             layers: BTreeMap::new(),
             datum: None,
             road_graph: None,
-            skipped: Vec::new(),
+            skipped: BTreeMap::new(),
+            joined: Vec::new(),
+            extra: BTreeMap::new(),
         }
     }
 
@@ -114,14 +131,14 @@ impl Manifest {
         let raw: Raw = serde_saphyr::from_str(&text).map_err(bad)?;
         let grid = Grid::new(Point::new(raw.origin[0], raw.origin[1]), raw.size)
             .map_err(|e| TileError::Bad(path, e.to_string()))?;
-        let mut skipped = Vec::new();
+        let mut skipped = BTreeMap::new();
         let layers = match raw.layers {
             Some(listed) => listed
                 .into_iter()
                 .filter_map(|(name, n)| match Layer::named(&name) {
                     Some(layer) => Some((layer, n)),
                     None => {
-                        skipped.push(name);
+                        skipped.insert(name, n);
                         None
                     }
                 })
@@ -139,11 +156,13 @@ impl Manifest {
             datum: raw.datum,
             road_graph: raw.road_graph,
             skipped,
+            joined: raw.joined,
+            extra: raw.extra,
         })
     }
 
     /// Write `<dir>/chunks.yaml`, as version 3 (`fine` and `coarse` kept for version 1's
-    /// readers). A layer skipped when read is left out: this writer can't vouch for it.
+    /// readers). The layers skipped when read and the keys it didn't know go back as read.
     ///
     /// # Errors
     ///
@@ -160,17 +179,21 @@ impl Manifest {
                 self.layers
                     .iter()
                     .map(|(layer, n)| (layer.dir().to_owned(), *n))
+                    .chain(self.skipped.iter().map(|(name, n)| (name.clone(), *n)))
                     .collect(),
             ),
             datum: self.datum,
             road_graph: self.road_graph.clone(),
+            joined: self.joined.clone(),
+            extra: self.extra.clone(),
         };
         let body = serde_saphyr::to_string(&raw)
             .map_err(|e| TileError::Bad(dir.join(FILE), e.to_string()))?;
         let text = format!(
             "# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j\n\
              # (map-tiles; docs/map-tiles.md). fine/ coarse/ .pgm, ndt/ .pcd, lanes/ .osm,\n\
-             # stops/ and objects/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.\n{body}"
+             # stops/ and objects/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.\n\
+             # joined: the areas the map joiner put in (tile-join).\n{body}"
         );
         let path = dir.join(FILE);
         fs::write(&path, text).map_err(|e| TileError::Io(path, e))
