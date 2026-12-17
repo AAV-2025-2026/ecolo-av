@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+# scripted-core: the speed profile, the goal's checks, the stop reasons, a takeover. No ROS:
+#   cargo test -p scripted-core
+# scripted-node: the ROS process (rclrs), binary scripted_driver. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/scripted-core", "crates/scripted-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Clippy's pedantic lints we keep, as in every Rust package (aav_imu_yahboom's Cargo.toml).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

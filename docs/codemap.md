@@ -104,7 +104,7 @@ current): after adding, moving or removing a package, run
 | [aav_joy_teleop](../ros/inputs/aav_joy_teleop/README.md) | Rust | The joystick as an Ackermann driver in Rust (rclrs), a challenger to stock teleop_twist_joy | `crates/joy-teleop-core` | `crates/joy-teleop-node` | - | - |
 | [aav_language](../ros/inputs/aav_language/README.md) | Python | Plain-English driving | `aav_language/(9 modules)` | `aav_language/agent.py`, `aav_language/drive_server.py`, `aav_language/run_eval.py` | `test/` | - |
 | [aav_rc](../ros/inputs/aav_rc/README.md) | Rust | rc_driver in Rust (rclrs), and its launch file (rc.launch.py | `crates/rc-core` | `crates/rc-node` | - | `launch/` |
-| [aav_scripted](../ros/inputs/aav_scripted/README.md) | Python | Scripted driver | `aav_scripted/speed_profile.py` | `aav_scripted/scripted_driver.py` | `test/` | `config/`, `launch/` |
+| [aav_scripted](../ros/inputs/aav_scripted/README.md) | Rust | Scripted driver in Rust (rclrs) | `crates/scripted-core`, `aav_scripted/speed_profile.py` | `crates/scripted-node` | `test/` | `config/`, `launch/` |
 | [aav_teleop](../ros/inputs/aav_teleop/README.md) | launch, config | Human drivers | - | - | `test/` | `config/`, `launch/` |
 
 ## ros/sim

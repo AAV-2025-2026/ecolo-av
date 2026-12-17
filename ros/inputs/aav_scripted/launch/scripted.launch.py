@@ -29,6 +29,8 @@ def generate_launch_description():
             package='aav_scripted',
             executable='scripted_driver',
             name='scripted_driver',
+            # Rust (17 Dec): with a namespace launch's dict wins over scripted.yaml in rclrs.
+            namespace='/',
             parameters=[
                 PathJoinSubstitution(
                     [FindPackageShare('aav_scripted'), 'config', 'scripted.yaml']),

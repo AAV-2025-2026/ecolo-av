@@ -15,7 +15,7 @@ ego. A person always outranks the computer. Navigation, the automatic driver, is
 | [aav_rc](./aav_rc/README.md) | `rc_driver` in Rust (the default since 17 Nov; the Python went 15 Dec); with `car_command` its car command too (1 Dec, off) | `/drivers/rc/cmd_vel`, `/drivers/rc/car_cmd` | 95 |
 | [aav_joy_teleop](./aav_joy_teleop/README.md) | a challenger to stock teleop_twist_joy (1 Dec, off: `joy_teleop:=ackermann`): the stick the wheels' angle, and a car command beside each twist | `/drivers/joy/cmd_vel`, `/drivers/joy/car_cmd` | 100 |
 | [aav_actuator_tests](./aav_actuator_tests/README.md) | stage-3 and stage-4 actuator tests | `/drivers/tests/cmd_vel` | 60 |
-| [aav_scripted](./aav_scripted/README.md) | `/scripted_drive`: one speed profile | `/drivers/scripted/cmd_vel` | 50 |
+| [aav_scripted](./aav_scripted/README.md) | `/scripted_drive`: one speed profile; `scripted_driver` in Rust (17 Dec) | `/drivers/scripted/cmd_vel` | 50 |
 | [aav_drive_to_point](./aav_drive_to_point/README.md) | `/drive_to_point`: drive to one GPS or map point and stop; `point_driver` and its `drive_to_point` client in Rust; the launch file, config and Python maths (the Rust's yardstick) | `/drivers/point/cmd_vel` | 25 |
 | [aav_language](./aav_language/README.md) | plain-English driving: MCP drive tools and a local-model agent | uses the actions above | — |
 
