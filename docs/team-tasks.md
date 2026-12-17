@@ -557,7 +557,7 @@ that was unclear or wrong; an issue for anything broken.
    | Lot tour and campus routes, the MPC | `pixi run measure controllers --trackers mpc --tours lot campus --runs 3` | 3 each |
    | The test ladder | `pixi run ladder all --sim --headless` | 2 |
    | The oncoming lane (pass a parked car, a car coming) | `pixi run sim-check --pass-oncoming` | 3 |
-   | The crowd: people walking, two cars sharing a world | `pixi run virtualcars mppi mpc --no-cameras`, then `pixi run crowd s-course-walker` in another terminal | 3 |
+   | The crowd: people walking, two cars sharing a world | `pixi run virtualcars mpc mpc --no-cameras`, then `pixi run crowd s-course-walker` in another terminal | 3 |
 
 3. A run that fails: keep its folder, and write the last lines it printed.
 4. The same course from the web page: `pixi run virtualcar places:=true`, **Tests**, **Lot**,
