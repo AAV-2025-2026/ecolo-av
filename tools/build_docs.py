@@ -245,7 +245,8 @@ PAGES = [
     ('results-0.5.md', 'Results 0.5, 15 Dec',
      'The full virtual run: tests, ladder, courses, lot tour, Places, cost, ready for the car'),
     ('driving-tests-2026-12-15.md', 'Driving tests, 15 Dec',
-     'How often the virtual car gets round the test courses: pass rates over repeated runs'),    ('nightly.md', 'Nightly driving scores',
+     'How often the virtual car gets round the test courses: pass rates over repeated runs'),
+    ('nightly.md', 'Nightly driving scores',
      'The same drives every night, a row a run, a graph: pixi run nightly, and launchd'),
 ]
 BUILT = {name for name, _, _ in PAGES}

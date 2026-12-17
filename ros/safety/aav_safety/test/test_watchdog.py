@@ -690,8 +690,10 @@ def test_only_a_speed_input_has_an_overspeed_check():
 
 def stuck_throttle_run(stuck=None):
     """
-    The car model speeding up to 1 m/s, its throttle stuck from 1 s on: at what it was then,
-    or at `stuck`. Return (when OVERSPEED latched or None, the top speed).
+    Run the car model up to 1 m/s with its throttle stuck from 1 s on.
+
+    Stuck at what it was then, or at `stuck`. Return (when OVERSPEED latched or None,
+    the top speed).
     """
     car_model = pytest.importorskip('aav_description.car_model')
     dog = Watchdog([SPEED])

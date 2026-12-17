@@ -8,8 +8,9 @@ Run once, from the repo root (it reads the Python from the tag; no ROS):
 
 The Python stand-in (aav_sim_models' esp32_firmware, until 17 Dec) is kept at tag
 save/sim-esp32-py-2026-12-17. The courses passed with it. src/tests.rs
-(it_drives_as_the_cpp_stand_in_did) feeds the same frames to the Rust stand-in and checks that each hold ends on the same steering (rad, + left),
-brake, direction and throttle (TODO 10a: the Rust one steered the other way).
+(it_drives_as_the_cpp_stand_in_did) feeds the same frames to the Rust stand-in and
+checks that each hold ends on the same steering (rad, + left), brake, direction and
+throttle (TODO 10a: the Rust one steered the other way).
 
 The frames are the bridge's (legacy_protocol.to_legacy), for legacy.yaml's steering_sign
 (-1) and vehicle.yaml's max_steering_angle (0.5), at its 50 frames a second.
@@ -37,7 +38,7 @@ def firmware_module():
 
 
 def frame(angle, speed, accel=0.0):
-    """The bridge's open mapping: the angle (rad, + left) and the speed (m/s)."""
+    """Return the bridge's open mapping of the angle (rad, + left) and the speed (m/s)."""
     s = max(-1.0, min(1.0, STEERING_SIGN * angle / MAX_STEERING))
     s = s * NEGATIVE_STEERING_GAIN if s < 0 else s
     return [s, max(-1.0, min(1.0, speed / FULL_THROTTLE_SPEED)), accel]

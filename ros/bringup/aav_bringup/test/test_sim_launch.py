@@ -1276,7 +1276,7 @@ def test_stands_twin_plays_the_real_car_on_its_stands():
 
 
 def declared(module):
-    """The launch arguments a launch file declares."""
+    """Return the launch arguments a launch file declares."""
     from launch.actions import DeclareLaunchArgument
     return {a.name for a in module.generate_launch_description().entities
             if isinstance(a, DeclareLaunchArgument)}
