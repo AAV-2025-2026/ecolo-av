@@ -1130,6 +1130,8 @@ ends the 2025-26 software on that computer, and the backup is the only way back.
 
 ## B3 · The Orin: its image, then the reflash
 
+The hardware lead's guide, start to end: [Car-computer upgrade](car-computer-upgrade.md).
+
 1. The checks first, with the hardware lead's OK: [Car setup, step 6](car-setup.md#step-6-the-orin-to-jetpack-72)
    (JetPack 7.2 supports the AGX Orin? which module? the host's Ubuntu?).
 2. The full disk image: [session 11b](#11b-in-the-lab-the-orins-full-image), on the lab desktop;

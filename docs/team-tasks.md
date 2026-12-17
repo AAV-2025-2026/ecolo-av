@@ -390,7 +390,7 @@ who has it.
 | **Suits** | some Linux (ssh, a terminal) |
 | **Time** | 1-2 days, with the hardware lead |
 | **Needs** | the Orin, the lab desktop (the flashing host), a USB-C data cable, a USB stick, a laptop. **The reflash is the hardware lead's call**: it wipes the Orin |
-| **Read** | [Car setup, step 6](car-setup.md#step-6-the-orin-to-jetpack-72), [Car install](car-install.md), [After the install](after-install.md), [Car day](car-day.md) |
+| **Read** | [Car-computer upgrade](car-computer-upgrade.md) (the runbook), [Car setup, step 6](car-setup.md#step-6-the-orin-to-jetpack-72), [Car install](car-install.md), [After the install](after-install.md), [Car day](car-day.md) |
 
 1. **Check first** (no hardware): fill the blanks in [Car setup, step 6](car-setup.md#step-6-the-orin-to-jetpack-72):
    does NVIDIA's JetPack 7.2 support our AGX Orin and its memory size? Which Ubuntu does

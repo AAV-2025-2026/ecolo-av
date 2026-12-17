@@ -163,6 +163,9 @@ and, after the RC's give, `mode=Computer armed=true`.
 
 ## Step 6: the Orin, to JetPack 7.2
 
+The whole upgrade in one order, for the hardware lead, with NVIDIA's 7.2 facts and the way
+back: [Car-computer upgrade](car-computer-upgrade.md).
+
 A **reflash**, not an upgrade: `do-release-upgrade` must never run on a Jetson (the
 script refuses). Everything on the Orin is wiped. **Day B, after the hardware lead's OK**
 ([B3](car-day.md#b3-the-orin-its-image-then-the-reflash)).
