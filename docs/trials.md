@@ -511,6 +511,55 @@ For a **still** thing (moving things keep the old rules):
 * `sim-check --parked-car` now prints "within 6 m of it, named N of M looks, a car long K"
   and writes the trace for any miss.
 
+## The Rust ESP32 stand-in, and OVERSPEED at the stop line (17 Dec)
+
+Two faults the first nightly run found (TODO 10a, 7a). Each cause found, fixed and pinned by
+a test, then `pixi run nightly` once and `car-test` three times, one run at a time, on
+Ben's MacBook with the load under 6.
+
+### 10a: the courses went in loops
+
+| | |
+|---|---|
+| Seen | since `virtual_esp32` became the only ESP32 stand-in, `course s-course` (`esp32:=true`) went round in loops: 0 of 5 gates, 6 of 6 runs |
+| How it was found | the same bridge frames fed to both stand-ins: the Python one at tag `save/sim-esp32-py-2026-12-17` and the Rust one. Throttle, brake and direction the same; **the steering the other way** |
+| Cause | the bridge sends with `legacy.yaml`'s `steering_sign` -1 (the frame's +1 is a right turn). The Rust firmware's `Calibration::TODAY` reads the Jrk's 3500 (the frame's +1) as left. The Python stand-in undid the bridge's sign; the Rust one didn't |
+| Fix | `virtual_esp32` takes `steering_sign` (the launch passes the bridge's), and the virtual car's calibration reads the counts that way |
+| Test | `cpp_vectors.txt`: the Python stand-in's outputs for 13 holds of the bridge's frames, written once from the tag (`gen_cpp_vectors.py`); the Rust must end each hold on the same steering, brake, direction and throttle. With the old sign it fails at the first turn |
+| The real car | **drives as before**: the Rust firmware sends the C++'s Jrk counts, byte for byte. But the two configs disagree on which way is left. With the uplink on, the board's steering in radians (`/vehicle/steering`) comes back the wrong sign, and the ESP32 page's ◀ ▶ arrows turn the wheels the wrong way. Settle Q2 on stands: which way does 3500 turn the wheels? Then make `Calibration::TODAY` and `legacy.yaml` agree |
+
+### 7a: OVERSPEED at the stop line
+
+| | |
+|---|---|
+| Seen | one parked-car run: the sensor watchdog latched OVERSPEED at the stop line (asked 0.23 m/s, did 0.46 for 2 s). Its rule: over 0.2 m/s too fast while not slowing at 0.3 m/s² |
+| How it was found | a bag of a passing run: at every slow-down the car stayed 0.3-0.4 m/s over the command, braking 3-11 %, for up to 2.1 s; an OVER warning once |
+| Cause | the speed loop (spine-core's PI, which Ravensim's car runs) braked only on what was **past** its 0.2 m/s coast band: 0.23 over gave 1.5 % brake. So a car 0.2-0.3 m/s too fast slowed at 0.1-0.25 m/s². On the car model, every gentle slow-down (0.1-0.3 m/s²) latched OVERSPEED with `default` and `smooth` |
+| Fix | past the band, the brake takes **the whole overspeed** (0.23 over: 11.5 %, about 0.35 m/s²). The band still says when to brake. **The watchdog is unchanged.** spine-core, `car_model.py` and the MPC's model alike |
+| Tests | `test_a_gentle_slow_down_never_latches` (3 profiles, 84 slow-downs each); spine-core's `past_the_coast_band_it_brakes_on_the_whole_overspeed` |
+| Side effects | the car model's stops are 4-13 % shorter (1 m/s at 1 m/s²: 1.15 m, now 1.00 m). A throttle stuck low (0.14) is now held by the brake at 1.20 m/s, inside the margin, so it no longer latches; one stuck half open still does (tested) |
+| Left | the LQI profile (a comparison only) is its own law and still latches on a gentle slow-down |
+| The real car | today it drives through `legacy_uart_bridge`'s own loop and the ESP32's direct commands: neither runs this law. The future CAN spine does |
+
+### Scores
+
+| Test | Before | After (17 Dec) | Notes |
+|---|---|---|---|
+| `course s-course` (nightly) | 0 of 3 | **3 of 3** | 176-186 s, closest cone 3.0-3.1 m |
+| `course s-course-walker` (nightly) | 0 of 3 | **3 of 3** | 234-237 s, closest 1.1-1.4 m |
+| parked car (nightly) | 3 of 3 (one OVERSPEED in 5, on 17 Dec) | **3 of 3** | clear 0.96-1.23 m; no OVER warnings |
+| parked car, a bag of each | over the margin up to 2.1 s; an OVER warning | over the margin at most 0.9 s; none | 1 run before, 2 after |
+| `car-test --stands --sim` | | **2 of 2** | about 219 s each; 5f and 5g are car only (SKIPPED) |
+| `car-test --hallway --sim` | | **1 of 1** | about 350 s; the fitted model matches 12 of 12 passes |
+
+* **The courses are slower than with the Python stand-in** (176-186 s against 112-113 s).
+  The course asks 1.5 m/s, and the Rust firmware's overspeed rule (1.0 m/s and a 0.25 m/s
+  trip) cuts the throttle near 1.25: the drive's top was 1.33 m/s. The Python stand-in had
+  no cap. The real ESP32 has the same rule once it gets a wheel speed (frame version 4).
+* One OVER warning (asked 0.21 m/s, did 0.53 for 1.1 s, no latch) in one s-course run, as a
+  gate was reached. That chain is the bridge's own pi loop, not the law changed here: to watch.
+* The runs: `/tmp/aav-10a/`, `/tmp/aav-7a/` and `~/aav-tests/nightly/2026-12-17/` on Ben's MacBook.
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.
