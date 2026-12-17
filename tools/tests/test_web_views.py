@@ -213,3 +213,20 @@ def test_the_browser_checks_verdict():
     assert '--enable-unsafe-webgpu' not in web_views_check.chrome_args('default', False)
     assert 'gpu' in web_views_check.NO_WEBGPU
     assert '--enable-unsafe-webgpu' in web_views_check.chrome_args('metal', True)
+
+
+def test_a_click_that_never_reaches_the_attach_panel_fails():
+    ok = {'started': True, 'gl': 'webgpu', 'fps': 60.0, 'unexpected': []}
+    reached = {**ok, 'click': {'covered': None, 'toggled': True}}
+    assert web_views_check.verdict(reached, None, 0) == []
+    covered = {**ok, 'click': {'covered': 'card', 'toggled': False}}
+    assert 'under card' in web_views_check.verdict(covered, None, 0)[0]
+    deaf = {**ok, 'click': {'covered': None, 'toggled': False}}
+    assert 'did nothing' in web_views_check.verdict(deaf, None, 0)[0]
+
+
+def test_the_loading_screen_once_gone_takes_no_clicks():
+    """17 Dec: gone was only see-through, so its card took the ATTACH panel's clicks."""
+    page = (APP / 'index.html').read_text()
+    assert re.search(r'#loading\.gone\{[^}]*visibility:hidden', page)
+    assert re.search(r'#loading\.mini \.card\{pointer-events:none\}', page)

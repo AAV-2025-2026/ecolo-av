@@ -475,6 +475,17 @@ fn sync_lidar(
     }
 }
 
+/// What the ATTACH panel keeps between frames.
+#[derive(Default)]
+struct PanelMemory {
+    /// Attached last frame.
+    was_attached: bool,
+    /// The car it last attached by itself (the debug view).
+    attached_for: Option<String>,
+    /// What it last told the page (`aavAttachPanel`).
+    said: String,
+}
+
 /// The ATTACH panel: attach or detach this car, and which cameras. However it was let go
 /// (the button, or the page's `{"attach": false}`), the lidar and the pictures go with it,
 /// and an unticked camera's picture.
@@ -482,11 +493,15 @@ fn attach_panel(
     mut contexts: bevy_egui::EguiContexts,
     switch: NonSend<AttachSwitch>,
     mut model: ResMut<Model>,
-    mut was_attached: Local<bool>,
     alone: Res<ThisPanel>,
     mut show_map: ResMut<cubes::ShowVoxelMap>,
-    mut attached_for: Local<Option<String>>,
+    mut memory: Local<PanelMemory>,
 ) -> Result {
+    let PanelMemory {
+        was_attached,
+        attached_for,
+        said,
+    } = &mut *memory;
     let ctx = contexts.ctx_mut()?;
     let mut wanted = switch.0.borrow_mut();
     // The debug view attaches by itself, once a car, to a virtual one: DETACH stays.
@@ -498,10 +513,10 @@ fn attach_panel(
             }
         }
     }
-    if std::mem::replace(&mut *was_attached, wanted.attach) && !wanted.attach {
+    if std::mem::replace(was_attached, wanted.attach) && !wanted.attach {
         model.0.detached();
     }
-    bevy_egui::egui::Window::new("attach")
+    let shown = bevy_egui::egui::Window::new("attach")
         // Above the night notice (index.html's #night, 32 px up, two lines); a window
         // alone (the debug view) has no notice: lower, and folded at first.
         .anchor(
@@ -549,6 +564,20 @@ fn attach_panel(
                 ));
             }
         });
+    // For the checks (and Safari's: the clicks reach the panel, 17 Dec): whether it is
+    // open, and what it asks.
+    let open = shown.is_some_and(|r| r.inner.is_some());
+    let cameras: Vec<String> = wanted.cameras.iter().map(|c| format!("\"{c}\"")).collect();
+    let now = format!(
+        "{{\"open\":{open},\"attach\":{},\"voxel_map\":{},\"cameras\":[{}]}}",
+        wanted.attach,
+        show_map.0,
+        cameras.join(",")
+    );
+    if *said != now {
+        set_page("aavAttachPanel", &now);
+        *said = now;
+    }
     Ok(())
 }
 
