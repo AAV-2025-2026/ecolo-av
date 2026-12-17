@@ -28,8 +28,8 @@ little when a fix arrives. Why two: [Learn: localization](learn-localization.md)
 
 | In | From |
 |---|---|
-| `/vehicle/odom` | [RavenSpine](arch-spine.md) on the car, [RavenVirtual](arch-virtual.md) in the sim |
-| `/sensors/imu/data`, `/sensors/gps/fix`, `/sensors/gps/fix_velocity` | the sensor drivers, or RavenVirtual |
+| `/vehicle/odom` | [RavenSpine](arch-spine.md) on the car, [RavenBody](arch-virtual.md) in the sim |
+| `/sensors/imu/data`, `/sensors/gps/fix`, `/sensors/gps/fix_velocity` | the sensor drivers, or RavenBody |
 | `/sensors/lidar/points` | for NDT |
 | `/perception/lane/geometry` | [RavenPerception](arch-perception.md), for the lane pose |
 

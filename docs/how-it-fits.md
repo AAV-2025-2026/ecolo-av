@@ -10,7 +10,7 @@ touching the others.
 
 ## The parts by name
 
-Seven parts on the car, two around it (Ben, 9 Dec; RavenSim became RavenVirtual on 14 Dec).
+Seven parts on the car, two around it (Ben, 9 Dec; RavenSim became RavenBody on 14 Dec).
 A Raven name marks a part you could swap out whole; anything smaller has a plain name
 inside its part. Each part has its own page: its job, a picture, its topics, its packages,
 its defaults and challengers, and what is tested. The folders under `ros/` follow the
@@ -21,7 +21,7 @@ and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
 ```text
  sensors ─▶ RavenPerception ─┐
          ─▶ RavenPose ───────┼─▶ RavenPlan ─▶ RavenControl (ego) ─▶ RavenSpine   (the real car)
-            RavenWorld ──────┘                    ▲    │        └▶ RavenVirtual (a virtual car)
+            RavenWorld ──────┘                    ▲    │        └▶ RavenBody (a virtual car)
                                        RavenSafety: the locks round it all
  RavenView watches every part, from outside
 ```
@@ -35,11 +35,11 @@ and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
 | [RavenControl](arch-control.md) | how to move | the MPC (the one follower), the command limiter; then `ego`, the command point; the car model |
 | [RavenSafety](arch-safety.md) | keeps it safe; **never swapped** | the command mux and its locks, the sensor and output muxes, the watchdog, the e-stop, the stop zone |
 | [RavenSpine](arch-spine.md) | the hardware | the ESP32 firmware, the spine bridge, `aav.dbc` |
-| [RavenVirtual](arch-virtual.md) *(around the car)* | a virtual car's body | physics, virtual sensors (the program: Ravensim) |
+| [RavenBody](arch-virtual.md) *(around the car)* | a virtual car's body | physics, virtual sensors (the program: Ravensim) |
 | [RavenView](arch-view.md) *(around the car)* | every screen | the HUD, the web page, the developer window, the world sim |
 
 Two more pages tie them together: [The real car = the virtual car](arch-real-and-virtual.md)
-(ego + RavenSpine against ego + RavenVirtual; RavenState) and
+(ego + RavenSpine against ego + RavenBody; RavenState) and
 [One world: peers and maps](arch-one-world.md).
 
 ## Many cars, one world: seen from outside, never inside

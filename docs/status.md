@@ -9,7 +9,7 @@ of its last run.
 |---|---|
 | "Works" | it ran under ROS 2 Jazzy through Pixi, on Linux or a Mac |
 | "On the bench" | [Bench mode](bench.md): the car's own software, with stand-ins for the hardware |
-| "In Ravensim" | `pixi run virtualcar`, our simulator ([RavenVirtual](arch-virtual.md)) |
+| "In Ravensim" | `pixi run virtualcar`, our simulator ([RavenBody](arch-virtual.md)) |
 | "Untested" | the code and its config exist, but it hasn't run there yet |
 
 The work left is in `TODO.md` and [The plan](plan.md). The older box-by-box tables (October
@@ -27,7 +27,7 @@ and November, many of them run in Gazebo before it went on 16 Nov) are in
 | [RavenControl](arch-control.md) | the MPC, the default since 13 Dec: 30 of 30 legs; the only follower (MPPI removed 15 Dec, git tag `save/mppi-2026-12-15`); ego on the bench | the MPC on the car at walking pace |
 | [RavenSafety](arch-safety.md) | every lock in its tests, in Ravensim (`sim-check --faults`) and on the bench | the whole chain timed on stands |
 | [RavenSpine](arch-spine.md) | the Rust ESP32 drives the car (28 Nov); the firmware's tests; QEMU brakes in 111-120 ms | the ESP32's stop timed on stands; the CAN spine board |
-| [RavenVirtual](arch-virtual.md) | the virtual car, every topic the car has; up to 4 cars; the contract check in CI | sensors as components, the IMU's gravity (design) |
+| [RavenBody](arch-virtual.md) | the virtual car, every topic the car has; up to 4 cars; the contract check in CI | sensors as components, the IMU's gravity (design) |
 | [RavenView](arch-view.md) | the web page, the developer window, the world sim, the trajectory line on the web views | the screens in the car since the 0.5 changes |
 | [One world](arch-one-world.md) | the world link, the crowd and virtual things on virtual cars | the real car on domain 101 (step 6) |
 

@@ -30,9 +30,9 @@ From [`interfaces.yaml`](interfaces.md), the main ones:
 
 | In | From |
 |---|---|
-| `/sensors/lidar/points` | the VLP-16 driver, or RavenVirtual |
-| `/sensors/radar/points` | the radar driver, or RavenVirtual |
-| `/sensors/camera/<camera>/image_raw`, `camera_info` | the cameras, or RavenVirtual |
+| `/sensors/lidar/points` | the VLP-16 driver, or RavenBody |
+| `/sensors/radar/points` | the radar driver, or RavenBody |
+| `/sensors/camera/<camera>/image_raw`, `camera_info` | the cameras, or RavenBody |
 | `/localization/odom/local` | [RavenPose](arch-pose.md): to place the cubes and things |
 
 | Out | Read by |

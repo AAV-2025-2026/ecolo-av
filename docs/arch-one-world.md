@@ -105,6 +105,6 @@ cones. Memory first, then three runs each ([Trials](trials.md#the-one-voxel-map-
 
 ## Read more
 
-[RavenWorld](arch-world.md) · [RavenVirtual](arch-virtual.md) ·
+[RavenWorld](arch-world.md) · [RavenBody](arch-virtual.md) ·
 [The real car = the virtual car](arch-real-and-virtual.md) · [Map tiles](map-tiles.md) ·
 [Routes](routes.md)

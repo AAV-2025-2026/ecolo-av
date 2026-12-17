@@ -1,8 +1,9 @@
-# RavenVirtual: a virtual vehicle's body kit
+# RavenBody: a virtual vehicle's body kit
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed (15 Dec). Not reviewed yet. Nothing new built.
 * **Date:** 2026-12-15
+* **Name:** RavenVirtual until 17 Dec (Ben: now RavenBody). Built in 0.7.
 * **Request:** TODO row 15 (Ben, 14 Dec): "RavenVirtual (was 'RavenSim'): a virtual vehicle's
   body kit under its own `ego`: physics (the car model now, Rapier later, drones), sensors as
   components, URDF vehicle files. The design follows the P2P design; first step the IMU's
@@ -26,15 +27,15 @@
         │ /control/car/ │ /sensors/*              │ /control/sim/ │ /sensors/*
         │ actuator_cmd  │ /vehicle/odom           │ actuator_cmd  │ /vehicle/odom
  ┌──────▼───────────────┴───────┐          ┌──────▼───────────────┴───────┐
- │ RavenSpine + real sensors    │          │ RavenVirtual: the body kit   │
+ │ RavenSpine + real sensors    │          │ RavenBody: the body kit   │
  │ spine bridge, ESP32, CAN,    │          │ actuators (car model),       │
  │ the motors; the world itself │          │ physics plugin, sensor       │
  │ is the physics               │          │ components, the world's map  │
  └──────────────────────────────┘          └──────────────────────────────┘
-       real car = ego + spine               virtual car = ego + RavenVirtual
+       real car = ego + spine               virtual car = ego + RavenBody
 ```
 
-**RavenVirtual** is everything **below** ego that a virtual vehicle needs to be a vehicle:
+**RavenBody** is everything **below** ego that a virtual vehicle needs to be a vehicle:
 its actuators, its physics, its sensors. Everything **above** is the same stack the real car
 runs, on the same topics (`docs/interfaces.yaml`). This is the drop-in rule, drawn.
 
@@ -48,9 +49,9 @@ things this page settles: **one physics plugin interface**, **every sensor a com
 
 | Word | Means | Not |
 |---|---|---|
-| **RavenVirtual** | one virtual vehicle's body kit: actuators, physics, sensors | the world (RavenWorld), the screens (RavenView) |
-| **RavenState** | one vehicle's **belief**: its pose, speed, the things it sees, its plan. A word, not a part: no package, no topic | the truth (what RavenVirtual knows) |
-| **truth** | where a virtual vehicle really is; only RavenVirtual and the scorers read it | RavenState |
+| **RavenBody** | one virtual vehicle's body kit: actuators, physics, sensors | the world (RavenWorld), the screens (RavenView) |
+| **RavenState** | one vehicle's **belief**: its pose, speed, the things it sees, its plan. A word, not a part: no package, no topic | the truth (what RavenBody knows) |
+| **truth** | where a virtual vehicle really is; only RavenBody and the scorers read it | RavenState |
 | **body kit** | what replaces RavenSpine and the real sensors for a virtual car | |
 | **physics plugin** | the code that moves one vehicle each step from its command | the whole loop |
 | **sensor component** | one sensor on one vehicle: model, mount, rate, noise, seed | the sensor's driver on the real car |
@@ -79,7 +80,7 @@ Acronyms: URDF (ROS's robot description file), SDF (Gazebo's), P2P (peer to peer
 
 | # | Goal | Done when |
 |---|---|---|
-| G1 | **One cut** | every virtual vehicle's stack talks to RavenVirtual only through the topics the real car's stack uses; `pixi run check virtual` and `pixi run check car` list the same topics |
+| G1 | **One cut** | every virtual vehicle's stack talks to RavenBody only through the topics the real car's stack uses; `pixi run check virtual` and `pixi run check car` list the same topics |
 | G2 | **One physics interface** | the car model, a walker, a still body and (later) Rapier and a drone all plug in behind it |
 | G3 | **Gravity at rest** | a vehicle standing still reads +9.81 m/s² up on its IMU, within noise, in both noise profiles |
 | G4 | **Every sensor a component** | IMU, GPS, lidar, wheels, radar, cameras: each a slot with model, mount error, rate, noise, seed |
@@ -104,7 +105,7 @@ Acronyms: URDF (ROS's robot description file), SDF (Gazebo's), P2P (peer to peer
 
 ### CUJ 1: A newcomer asks "what is a virtual car?"
 
-They read the architecture page: "the real car = ego + spine; a virtual car = ego + RavenVirtual".
+They read the architecture page: "the real car = ego + spine; a virtual car = ego + RavenBody".
 The picture above. They run `pixi run virtualcar` and `pixi run check virtual`: the same topic list
 as the car's check.
 
@@ -137,7 +138,7 @@ kind `DRONE`; our cars' Ravensims draw it.
 ### 1. Where the cut is
 
 ```text
- ego ──/ego/actuator_cmd──▶ output_mux ──/control/sim/actuator_cmd──▶ ┌ RavenVirtual ────────────┐
+ ego ──/ego/actuator_cmd──▶ output_mux ──/control/sim/actuator_cmd──▶ ┌ RavenBody ────────────┐
                                                                      │ actuators (car model)    │
                                                                      │   ▼                      │
                                                                      │ physics plugin           │
@@ -148,12 +149,12 @@ kind `DRONE`; our cars' Ravensims draw it.
 
 | Test level | What stands in for the car | Exists |
 |---|---|---|
-| plain | RavenVirtual takes `/control/sim/actuator_cmd` | yes: `sim_adapter` |
+| plain | RavenBody takes `/control/sim/actuator_cmd` | yes: `sim_adapter` |
 | with the spine | `spine_sim` stands in for the spine's boards (`spine:=true`) | yes |
 | with the ESP32 | the real `legacy_uart_bridge` talks to `sim_esp32` (`esp32:=true`) | yes |
 
 So the cut can sit at ego (plain) or lower, with our own spine code above it. Each level
-is the same RavenVirtual underneath.
+is the same RavenBody underneath.
 
 ### 2. One physics interface
 
@@ -248,7 +249,7 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 | Level | A vehicle does | Speaks | Written in |
 |---|---|---|---|
 | **A: join the world** | brings its own physics (or is real); shows its body to others | `WorldBodies` on domain 101 (P2P contract 1); the same datum | P2P §1 |
-| **B: drive in RavenVirtual** | runs its stack on our body kit, in its own private domain | the same names our car uses: `/sensors/<sensor>/...`, `/vehicle/odom`, `/clock`, TF `odom → base_link`; command in on `/control/sim/actuator_cmd` (Ackermann) or `/vehicle/sim/cmd_vel` (a twist, for `diff_drive` and `drone`) | `docs/join-the-world.md` (new) |
+| **B: drive in RavenBody** | runs its stack on our body kit, in its own private domain | the same names our car uses: `/sensors/<sensor>/...`, `/vehicle/odom`, `/clock`, TF `odom → base_link`; command in on `/control/sim/actuator_cmd` (Ackermann) or `/vehicle/sim/cmd_vel` (a twist, for `diff_drive` and `drone`) | `docs/join-the-world.md` (new) |
 
 * Level B uses **our** topic names in **their** domain, so no `/robots/` area is needed
   (`tools/tests/test_topic_areas.py` unchanged). The physics design's §9 is replaced by this.
@@ -259,9 +260,9 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 
 | Rule | How |
 |---|---|
-| The safety locks are never part of RavenVirtual | they sit in the stack above ego's output, the same on both cars |
-| The real car never runs RavenVirtual | `car.launch.py` starts none of it; the stands model (`stands_twin`) keeps naming `NoiseProfile::Plain` |
-| `/system/source` says SIM | every RavenVirtual sensor announces SIM; the real car's `aav_io_mux` refuses it |
+| The safety locks are never part of RavenBody | they sit in the stack above ego's output, the same on both cars |
+| The real car never runs RavenBody | `car.launch.py` starts none of it; the stands model (`stands_twin`) keeps naming `NoiseProfile::Plain` |
+| `/system/source` says SIM | every RavenBody sensor announces SIM; the real car's `aav_io_mux` refuses it |
 | G8 | each step's tests compare the stands model's streams to the saved ones |
 
 ---
@@ -286,7 +287,7 @@ Since P2P, each vehicle owns its body kit in its **own** domain, so the contract
 | 9.81 breaks saved streams | saved again in one commit, with the reason; the stands model's too |
 | The Rust actuators drive differently | step 3b compares them on recorded commands before the league |
 | A partner's URDF is huge | shapes over 500 triangles become boxes (physics §3) |
-| "RavenVirtual" and "Ravensim" both in docs for a while | TODO 21's sweep renames the part; "Ravensim" stays as the program's name until DQ1 changes |
+| "RavenBody" and "Ravensim" both in docs for a while | TODO 21's sweep renames the part; "Ravensim" stays as the program's name until DQ1 changes |
 | Cameras as components promise noise we don't have | their slot holds mount and rate only; noise is Future |
 
 ---
@@ -297,7 +298,7 @@ Numbered DQ1-DQ9, apart from the design doc's Q1-Q34. Each has a recommended ans
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
-| DQ1 | Rename packages to match RavenVirtual? | a) now; b) **docs now, packages later if ever** | **b**: the program keeps the name Ravensim; the part is RavenVirtual |
+| DQ1 | Rename packages to match RavenBody? | a) now; b) **docs now, packages later if ever** | **b**: the program keeps the name Ravensim; the part is RavenBody |
 | DQ2 | Where does `VehiclePhysics` live? | a) **`peer-core`, beside `BodyPhysics`**; b) `sim-core`; c) a new crate | **a**: P2P already sends bodies from there; `sim-core` implements it |
 | DQ3 | One trait or two? | a) one; b) **two: `VehiclePhysics` takes a command and is also a `BodyPhysics`** | **b** |
 | DQ4 | Gravity: 9.8 or 9.81? | a) 9.8 (SDF's default); b) **9.81 (Ben)**; c) 9.806 (Ottawa) | **b**: Ben's number; the gap to Ottawa's is far under the IMU's noise |
@@ -316,7 +317,7 @@ steps that touch launch files: `pixi run test`.
 
 | Step | What | Files | Done when |
 |---|---|---|---|
-| 0 | The name in the docs: RavenSim → RavenVirtual; RavenState in the glossary | `docs/how-it-fits.md`, `docs/naming.md`, `docs/features.md` | TODO 21 picks up the rest |
+| 0 | The name in the docs: RavenSim → RavenBody; RavenState in the glossary | `docs/how-it-fits.md`, `docs/naming.md`, `docs/features.md` | TODO 21 picks up the rest |
 | 1 | **Gravity 9.81**; at-rest test under `plain` and `measured`; saved streams again | `sim-core/src/world.rs`, `tests/measured_imu.rs`, `tests/plain_streams.rs`, `stands-core` tests | CUJ 3 passes |
 | 2 | `VehiclePhysics` + `Ground`; `TwistFollower` and the shared car behind it | `peer-core/src/physics.rs`, `sim-core/src/car.rs`, `shared_car.rs`, `ground.rs` | `plain_streams.rs` equal, bit for bit |
 | 3 | Actuators in Rust, `actuators:=rust` (§3) | `sim-node/src/main.rs`, `ravensim.launch.py`, `docs/interfaces.yaml` | 3b's comparison; league, then the default |
@@ -326,7 +327,7 @@ steps that touch launch files: `pixi run test`.
 | 7 | URDF import, `diff_drive` (after PQ6) | `sim-core/src/world.rs` (`urdf-rs`, licence checked), `docs/acknowledgements.md` | CUJ 4 with the partner's robot |
 | 8 | Rapier (physics step 5), `drone` (P2P DQ8) | as their designs say | their gates |
 
-`docs/features.md` updates its Ravensim row (now RavenVirtual) in step 0, and each feature's
+`docs/features.md` updates its Ravensim row (now RavenBody) in step 0, and each feature's
 row in its own step.
 
 ---

@@ -16,18 +16,18 @@ the same topics**. Only what sits below `ego` changes.
          │ /control/car/ │ /sensors/*                 │ /control/sim/ │ /sensors/*
          │ actuator_cmd  │ /vehicle/odom              │ actuator_cmd  │ /vehicle/odom
  ┌───────▼───────────────┴───────┐            ┌───────▼───────────────┴───────┐
- │ RavenSpine + the real sensors │            │ RavenVirtual: the body kit    │
+ │ RavenSpine + the real sensors │            │ RavenBody: the body kit    │
  │ bridge, ESP32, CAN, motors;   │            │ car model, physics, virtual   │
  │ the world itself is physics   │            │ sensors, the world's map      │
  └───────────────────────────────┘            └───────────────────────────────┘
-     real car = ego + RavenSpine                virtual car = ego + RavenVirtual
+     real car = ego + RavenSpine                virtual car = ego + RavenBody
 ```
 
 ## The two bodies, side by side
 
 | | The real car | A virtual car |
 |---|---|---|
-| Below ego | [RavenSpine](arch-spine.md) and the real sensors | [RavenVirtual](arch-virtual.md) |
+| Below ego | [RavenSpine](arch-spine.md) and the real sensors | [RavenBody](arch-virtual.md) |
 | ego's command goes to | `/control/car/actuator_cmd` | `/control/sim/actuator_cmd` |
 | The sensors | VLP-16, radar, NEO-M9N GPS, Yahboom IMU, cameras | the same topics, from Ravensim |
 | `/system/source` says | REAL | SIM |
@@ -49,7 +49,7 @@ it sees, the map near it, what it has decided, and its health.
 |---|---|
 | a word for what one car believes | a package, a node or a topic |
 | private: it stays in that car's domain | shared: other cars see only its body |
-| what the screens show when you open one car | the truth (only RavenVirtual and the scorers know that) |
+| what the screens show when you open one car | the truth (only RavenBody and the scorers know that) |
 
 ## The drop-in rule
 
@@ -66,4 +66,4 @@ Everything is a drop-in replacement (Ben, 5 Nov: "just swap out and test"):
 ## Read more
 
 [How it fits](how-it-fits.md) · [One world: peers and maps](arch-one-world.md) ·
-[The RavenVirtual design](designs/2026-12-15_raven-virtual.md) · [Interfaces](interfaces.md)
+[The RavenBody design](designs/2026-12-15_raven-body.md) · [Interfaces](interfaces.md)

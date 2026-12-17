@@ -2032,9 +2032,22 @@ other?
 
 **A:** **RavenVirtual**: one virtual vehicle's body (its physics and virtual sensors), one per
 virtual car or drone, never on the real car
-([design](../designs/2026-12-15_raven-virtual.md)). **RavenState** is a word, not a part: one
+([design](../designs/2026-12-15_raven-body.md)). **RavenState** is a word, not a part: one
 vehicle's own belief (pose, things, the map near it, its decision, its health), private to
 its domain. `ego` stays in RavenControl. ego + RavenVirtual = a virtual car. Still nine parts.
+
+### RavenBody, and what goes for good (17 Dec)
+
+**Q (17 Dec):** What is RavenVirtual called now, and what do we drop?
+
+**A (Ben):**
+
+| # | Decision |
+|---|---|
+| 1 | RavenVirtual is now **RavenBody**: the virtual vehicle's body kit (physics, sensors as parts, a vehicle file). Real car = ego + RavenSpine; virtual car = ego + RavenBody |
+| 2 | RavenBody is built in **0.7**, with the map joiner, the lane layer and profiling. 0.6 = feature complete, or close to it |
+| 3 | Dropped for good, each with a `save/<name>-2026-12-17` tag: CARLA, the data-driven MPC, the diffusion planner, Foxglove and Lichtblick ([lessons learned](lessons-learned.md)) |
+| 4 | `TODO.md` keeps only what is left; designs for removed work are deleted (`save/designs-2026-12-17`) |
 
 ### Places and Tests
 
@@ -2080,11 +2093,11 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 - **The P2P world (13-15 Dec):** steps 0-5 and 7 built; two virtual cars see each other on
   one laptop. Open: two computers, the real car (step 6, switches off), the HUD's VIRTUAL bar on
   screen, clocks and latency between peers, discovery over Mac WiFi.
-- **RavenVirtual (15 Dec):** designed, not built, not yet reviewed.
+- **RavenBody (15 Dec; was RavenVirtual until 17 Dec):** designed, not built, not yet reviewed; 0.7.
+- **The safety filter (14 Dec):** **Closed 15 Dec:** stripped (`save/safety-filter-2026-12-15`).
 - **Places and Tests (14 Dec):** the Lab page is built; Hall, Lot and Campus areas in progress.
   Open: the Lab page on the real car (steering and accelerate need the Rust ESP32 flashed).
 - **One voxel map (14-15 Dec):** built as a challenger; no win yet. Open: memory, cones too close.
-- **The safety filter (14 Dec):** off by default. Open: keep or strip.
 - **RTK:** open until the hardware lead chooses a receiver.
 
 - **Physics and sensor parts (5-6 Dec):** designed, not built
@@ -2170,7 +2183,7 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 - **2024–25 repos:** cloning and surveying `emergency-stop`, `Simulation`, `camera_Yolo_detection`, `Braking` and `Power-Management-Documentation-2024-25` was offered, not done. Only `GNSS` has been read in depth. **Dead:** the repos are in `archive/` for reference; no survey is planned.
 - **`ros2-rust/`:** keep or delete is undecided; the recommendation is keep. **Closed 10 Oct:** kept, in `vendor/`.
 - **The claude.ai chat (fe09d020…):** Ben to paste the key parts. **Dead:** never pasted; the design moved on.
-- **CARLA:** parked this year (10-10). It comes back on the NVIDIA Linux machine if it ever supports Jazzy (Q31). **Folded** into the CARLA thread of 15 Oct, above.
+- **CARLA:** parked this year (10-10). It comes back on the NVIDIA Linux machine if it ever supports Jazzy (Q31). **Folded** into the CARLA thread of 15 Oct, above. **Dead 17 Dec:** dropped for good (Ben; `save/carla-2026-12-17`).
 - **The NVIDIA Linux machine:** which one, and access to it, to find `best.pt`. **Update, 1 Nov:** it is the lab's Ubuntu desktop. `best.pt` is still not found.
 - **The board:** a photo of the ESP32 board, and a spare Pico 2 with a 3.3 V MCP2515 module, to test the spine on a desk. **Closed** for the photo (14 Oct). The spare Pico 2 is **dead**: the spine stays on the ESP32, tested in QEMU.
 - **Team decisions:**

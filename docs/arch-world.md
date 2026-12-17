@@ -23,7 +23,7 @@ kept in git). How maps and the shared world fit together:
                   └────────────────────────────────────────────────┘
                      │            │            │             │
                  costmap        NDT      lanes and route   Ravensim, screens
-              (RavenPlan)  (RavenPose)   (RavenPlan)     (RavenVirtual, RavenView)
+              (RavenPlan)  (RavenPose)   (RavenPlan)     (RavenBody, RavenView)
 ```
 
 ## Topics in and out

@@ -54,10 +54,10 @@ New here? Read [How it fits](docs/how-it-fits.md), then the parts, then [Status]
 | [RavenControl](docs/arch-control.md) | how to move: the MPC, then `ego`, the command point, turns it into steering, throttle and brake |
 | [RavenSafety](docs/arch-safety.md) | keeps it safe, never swapped: the command mux and its locks, the sensor and output muxes, the watchdog, the stop zone |
 | [RavenSpine](docs/arch-spine.md) | the hardware: the ESP32 firmware, the spine bridge, `aav.dbc` |
-| [RavenVirtual](docs/arch-virtual.md) *(around the car)* | a virtual car's body kit: physics, virtual sensors (the program: Ravensim) |
+| [RavenBody](docs/arch-virtual.md) *(around the car)* | a virtual car's body kit: physics, virtual sensors (the program: Ravensim) |
 | [RavenView](docs/arch-view.md) *(around the car)* | every screen: the web page, the HUD, the map |
 
-The real car is ego + RavenSpine; a virtual car is ego + RavenVirtual, with the same stack
+The real car is ego + RavenSpine; a virtual car is ego + RavenBody, with the same stack
 above ([The real car = the virtual car](docs/arch-real-and-virtual.md)). Many cars can
 share one world, real and virtual, each on its own ROS network: a car sees the others only
 through its own sensors ([One world: peers and maps](docs/arch-one-world.md)). The ideas

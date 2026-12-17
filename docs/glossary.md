@@ -131,7 +131,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | Ravensim | our own simulator, in Rust, in Gazebo's place: the same worlds and topics; the default since 8 Nov, the only one since 16 Nov. With no GPU, `tools/software_gl.sh` draws its cameras (lockstep) | `ros/sim/aav_simulator`, [its page](own-simulator.md) |
 | Raven parts | the nine parts you can swap out whole: Perception, Pose, World, Plan, Control, Safety, Spine on the car; Virtual and View around it | [How it fits](how-it-fits.md#the-parts-by-name) |
 | RavenState | one vehicle's belief: its pose, speed, the things it sees, the map near it, its decision, its health. A word, not a part: no package, no topic | [The real car = the virtual car](arch-real-and-virtual.md) |
-| RavenVirtual | a virtual vehicle's body kit: actuators, physics, sensors, under its own ego (was RavenSim; the program is Ravensim) | [RavenVirtual](arch-virtual.md) |
+| RavenBody | a virtual vehicle's body kit: actuators, physics, sensors, under its own ego (was RavenSim, then RavenVirtual until 17 Dec; the program is Ravensim) | [RavenBody](arch-virtual.md) |
 | OSM | OpenStreetMap: a free map of the world | the map window, street routes, the campus world |
 | OSRM | a road router that uses OSM | the 2025-26 HUD's route (archived 25 Oct); `street_router` can ask one too |
 | part | the nodes that fill one slot: a sensor driver, a fake sensor, an algorithm. Not `PARTS` in `car.launch.py` (the nodes on one computer) | the [digital twin](designs/2026-12-03_digital-twin.md) |

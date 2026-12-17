@@ -21,7 +21,7 @@ One of the nine parts ([How it fits](how-it-fits.md#the-parts-by-name)). Folder:
  ego: THE COMMAND POINT ──▶ /ego/actuator_cmd (AckermannDriveStamped)
         │   bicycle model, limits, 0.3 s timeout, the car's lags
         ▼
- output mux (RavenSafety) ──▶ the one backend: RavenSpine or RavenVirtual
+ output mux (RavenSafety) ──▶ the one backend: RavenSpine or RavenBody
 ```
 
 **ego is the command point.** Every command goes into ego, and only ego's command goes out

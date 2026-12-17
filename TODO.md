@@ -16,7 +16,7 @@ One 0.6 PR, after #83 merges (Ben: not smaller PRs).
 |---|---|---|
 | 1 | **Timing fixes**: the start-up race (`car-test --sim`'s "no /vehicle/odom for 0.5 s"); the navigator drops a goal on a 1.2 s old pose; waits behind a pacing walker; `course_run`'s cone spawn reply lost; the costmap's "2.0 s old (limit 2.0 s)" | 🔧 |
 | 2 | **Python off the real car**: `street_router`, the Victron battery, the radar's `pcl_pub`, `camera_stream`, the legacy bridge; the detector after the Rust detector runs on the Orin | ⬜ |
-| 3 | **EGM reviews** of the three designs ([map joiner](docs/designs/2026-12-15_map-joiner.md), [lane layer](docs/designs/2026-12-15_lane-layer-plan.md), [RavenVirtual](docs/designs/2026-12-15_raven-virtual.md)), and the **car-computer upgrade runbook** (Orin JetPack 7.2, the Pis) | ⬜ |
+| 3 | **EGM reviews** of the three designs ([map joiner](docs/designs/2026-12-15_map-joiner.md), [lane layer](docs/designs/2026-12-15_lane-layer-plan.md), [RavenBody](docs/designs/2026-12-15_raven-body.md)), and the **car-computer upgrade runbook** (Orin JetPack 7.2, the Pis) | ⬜ |
 | 4 | **Core ML direct** in the Rust detector on Macs (ort's Core ML route costs 3-5x the CPU: [detector test](docs/detector-test.md)) | ⬜ |
 | 5 | **The simulator's Python to Rust** | ⬜ |
 | 6 | **Safari**: clicks don't reach the egui panels in the views | ⬜ |
@@ -66,7 +66,7 @@ Hardware choices are the hardware lead's ([hardware layer](docs/hardware-layer.m
 
 | Design | What | Status |
 |---|---|---|
-| [RavenVirtual](docs/designs/2026-12-15_raven-virtual.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; Rapier physics; a first drone last | ⬜ design |
+| [RavenBody](docs/designs/2026-12-15_raven-body.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; Rapier physics; a first drone last | ⬜ design |
 | [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | ⬜ design |
 | [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md) | the lane layer in RavenTiles | ⬜ design |
 

@@ -1,11 +1,11 @@
-# RavenVirtual: a virtual vehicle's body kit
+# RavenBody: a virtual vehicle's body kit
 
 **Its job:** be the body of a virtual car: its actuators, its physics and its sensors,
 under its own `ego`, on the real car's topics. It never runs on the real car.
 
 Around the car, one of the nine parts ([How it fits](how-it-fits.md#the-parts-by-name)).
 Folder: `ros/sim/`. It was called RavenSim until 14 Dec; the program keeps its name,
-**Ravensim**. The design: [RavenVirtual](designs/2026-12-15_raven-virtual.md).
+**Ravensim**. The design: [RavenBody](designs/2026-12-15_raven-body.md).
 
 ## The picture
 
@@ -15,14 +15,14 @@ Folder: `ros/sim/`. It was called RavenSim until 14 Dec; the program keeps its n
                      ▼
  /control/sim/actuator_cmd                        /sensors/*, /vehicle/odom (SIM)
                      │                                        ▲
- ┌───────────────── RavenVirtual: the body kit ───────────────┴─────┐
+ ┌───────────────── RavenBody: the body kit ───────────────┴─────┐
  │ sim_adapter ─▶ the actuators (the car model: lags, dead times)    │
  │             ─▶ physics (Ravensim, aav_simulator)                  │
  │             ─▶ virtual sensors: IMU, GPS, wheels, lidar, radar,   │
  │                cameras (on the GPU)                               │
  │ the world's map (RavenWorld tiles) · others' bodies (sim_bodies)  │
  └───────────────────────────────────────────────────────────────────┘
-          /vehicle/sim/truth: only RavenVirtual and the scorers read it
+          /vehicle/sim/truth: only RavenBody and the scorers read it
 ```
 
 One body kit per virtual car or drone. With the shared world there is no central

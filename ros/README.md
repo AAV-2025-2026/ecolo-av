@@ -24,7 +24,7 @@ sensors ─▶ pose, perception ─▶ plan ─▶ control (follower) ─▶ saf
 | [safety](./safety/README.md) | RavenSafety | twist_mux and its locks, the sensor and output muxes (exactly one backend, the real car only on real data), the watchdogs, the stop zone |
 | [spine](./spine/README.md) | RavenSpine (ROS side) | the real car's backend: CAN to the spine, or UART to the 2025-26 ESP32 |
 | [inputs](./inputs/README.md) | people and scripted drivers | joystick, keyboard, RC, actuator tests, scripted, drive to point, language |
-| [sim](./sim/README.md) | RavenVirtual | a virtual car's body kit and the other stand-ins: turtlesim, Ravensim, bench mode, the stands model; `spine_sim`; ghost obstacles |
+| [sim](./sim/README.md) | RavenBody | a virtual car's body kit and the other stand-ins: turtlesim, Ravensim, bench mode, the stands model; `spine_sim`; ghost obstacles |
 | [hud](./hud/README.md) | the car's own screens | the HUD, the map window, the debug and hardware screens, the Orin's web page (Rust, raylib) |
 | [view](./view/README.md) | RavenView | watching from outside, on laptops: the developer window, the world sim, the views in a browser (Bevy) |
 | [bringup](./bringup/README.md) | starting it all | the launch profiles, and `vehicle.yaml`: the only place car measurements live |
