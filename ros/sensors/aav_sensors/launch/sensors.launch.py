@@ -29,7 +29,7 @@ Sensor drivers: each publishes raw data in its own frame; nothing here fuses any
           lidar_ip and lidar_port pick the sender: the lidar, or tools/fake_vlp16.py
           lidar_points moves the cloud: car.launch.py stands_twin:=true sends it to
           /sensors/lidar/points_raw, which the stands model's lidar_merge reads
-  battery aav_battery_victron battery_monitor -> /vehicle/battery (BatteryState)
+  battery aav_battery_victron battery_monitor (Rust) -> /vehicle/battery (BatteryState)
 
 Frames (imu_link, gps_link, radar_link, lidar_link) come from aav_description; run its
 description.launch.py too, or nothing can place these readings on the car.

@@ -120,6 +120,8 @@ if command -v cargo >/dev/null; then
   (cd ros/pose/aav_lane_pose && cargo test -q --locked -p lane-fix)
   section "ros/pose/aav_gps_guard: navsat's placeholder held back from the EKF"
   (cd ros/pose/aav_gps_guard && cargo test -q --locked -p gps-guard-core)
+  section "ros/sensors/aav_battery_victron: the VE.Direct parser in Rust, the Python's cases"
+  (cd ros/sensors/aav_battery_victron && cargo test -q --locked -p vedirect)
   section "ros/sensors/aav_ntrip: the NTRIP client and RTCM framer, against a pretend caster"
   (cd ros/sensors/aav_ntrip && cargo test -q --locked -p ntrip-core)
   section "ros/safety/aav_mux_state: who is driving, by twist_mux's rule and files"
@@ -238,6 +240,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/pose/aav_lane_pose -p lane-fix
   rust_style ros/pose/aav_gps_guard -p gps-guard-core
   rust_style ros/sensors/aav_ntrip -p ntrip-core
+  rust_style ros/sensors/aav_battery_victron -p vedirect
   rust_style ros/safety/aav_mux_state -p mux-state-core
   rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/sim/aav_stands -p stands-core

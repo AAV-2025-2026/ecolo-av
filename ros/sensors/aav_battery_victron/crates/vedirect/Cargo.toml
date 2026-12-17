@@ -1,0 +1,11 @@
+[package]
+name = "vedirect"
+description = "The Victron VE.Direct text protocol and the battery reading, in plain Rust (no ROS)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

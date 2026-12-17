@@ -15,7 +15,7 @@ current): after adding, moving or removing a package, run
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
-| [aav_battery_victron](../ros/sensors/aav_battery_victron/README.md) | Python | Reads the Victron battery monitor's VE.Direct serial text and publishes it as sensor_msgs/BatteryState on /... | `aav_battery_victron/(3 modules)` | `aav_battery_victron/battery_monitor.py` | `test/` | - |
+| [aav_battery_victron](../ros/sensors/aav_battery_victron/README.md) | Rust | battery_monitor in Rust (rclrs) | `crates/vedirect` | `crates/battery-node` | `test/` | - |
 | [aav_camera_stream](../ros/sensors/aav_camera_stream/README.md) | Rust | camera_stream in Rust (rclrs) | `crates/stream-core` | `crates/stream-node` | `test/` | - |
 | [aav_camera_stream_py](../ros/sensors/aav_camera_stream_py/README.md) | Python | One node per camera | `aav_camera_stream_py/(7 modules)` | `aav_camera_stream_py/camera_stream.py` | `test/` | `config/`, `launch/` |
 | [aav_imu_yahboom](../ros/sensors/aav_imu_yahboom/README.md) | Rust | imu_node in Rust (rclrs) | `crates/yahboom-protocol` | `crates/imu-node` | - | - |
@@ -90,7 +90,7 @@ current): after adding, moving or removing a package, run
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
-| [aav_legacy](../ros/spine/aav_legacy/README.md) | Rust | legacy_uart_bridge in Rust (rclrs) | `crates/legacy-bridge` | `crates/legacy-node` | - | - |
+| [aav_legacy](../ros/spine/aav_legacy/README.md) | Rust | legacy_uart_bridge in Rust (rclrs) | `crates/legacy-bridge` | `crates/legacy-node` | `test/` | - |
 | [aav_legacy_py](../ros/spine/aav_legacy_py/README.md) | Python | Interim backend for the 2025-26 hardware | `aav_legacy_py/(5 modules)` | `aav_legacy_py/encoder_udp.py`, `aav_legacy_py/legacy_uart_bridge.py`, `aav_legacy_py/steering_limits.py` | `test/` | `config/`, `launch/` |
 | [aav_spine](../ros/spine/aav_spine/README.md) | Rust | spine_bridge in Rust (rclrs) | `crates/spine-bridge` | `crates/bridge-node` | - | - |
 | [aav_spine_py](../ros/spine/aav_spine_py/README.md) | Python | Backend for the real car on the CAN spine | `aav_spine_py/(4 modules)` | `aav_spine_py/spine_bridge.py` | `test/` | `config/`, `launch/` |

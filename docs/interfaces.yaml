@@ -545,7 +545,7 @@ topics:
     pub: [battery_state_publisher, mock_battery]
     sub: [hud, actuator_test, hw_panel, web, web_watch]
     live: [bench, virtual]
-    note: aav_battery_victron's node is battery_state_publisher (the Victron VE.Direct cable).
+    note: aav_battery_victron's node is battery_state_publisher (Rust; the Victron VE.Direct cable).
   /vehicle/battery/heartbeat:
     type: std_msgs/msg/String
     pub: [heartbeat_publisher]

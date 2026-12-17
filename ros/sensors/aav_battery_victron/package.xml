@@ -2,22 +2,23 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>aav_battery_victron</name>
-  <version>0.0.0</version>
-  <description>Reads the Victron battery monitor's VE.Direct serial text and publishes it as sensor_msgs/BatteryState on /vehicle/battery, with a heartbeat on /vehicle/battery/heartbeat. Inherited from the 2024-25 team (Battery-Monitor-ROS).</description>
-  <maintainer email="batmon@todo.todo">batmon</maintainer>
+  <version>0.1.0</version>
+  <description>battery_monitor in Rust (rclrs): reads the Victron battery monitor's VE.Direct serial text and publishes it as sensor_msgs/BatteryState on /vehicle/battery, with a heartbeat on /vehicle/battery/heartbeat. Ported on 17 Dec 2026 from the 2024-25 team's Python (Battery-Monitor-ROS), with its node names, parameters, topics and fields.</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>Apache-2.0</license>
 
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>python3-serial</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <test_depend>ament_copyright</test_depend>
-  <test_depend>ament_flake8</test_depend>
-  <test_depend>ament_pep257</test_depend>
-  <test_depend>python3-pytest</test_depend>
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

@@ -59,3 +59,18 @@ change, never the logic:
   (`battery_state_publisher`, `heartbeat_publisher`) and the topics stay.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/sources/aav_battery_victron` to `ros/sensors/aav_battery_victron` (the folders by the car's parts). No code changed.
+
+## Ported to Rust (2026-12-17)
+
+Ben, 15 Dec: Rust everywhere, Python off the car (0.6, item 3). The Python node is in git
+at the tag `save/battery-victron-py-2026-12-17`; its files listed above were removed.
+
+| Rust | From the Python |
+|---|---|
+| `crates/vedirect` | `VEDirect.py` (the parser, the checksum, `last_block`) and `battery_monitor.py`'s rules (when to publish, the units) |
+| `crates/battery-node` | `battery_monitor.py`, `BatteryStatePublisher.py`, `HeartbeatPublisher.py`: the two node names, `port` and `baud`, the topics and every field |
+| `crates/vedirect` tests, `test/test_battery_monitor_node.py` | `test/test_vedirect.py`'s two cases, and more |
+
+Where it differs, on purpose: the nodes spin (`ros2 param` answers); a field that isn't a
+whole number drops the reading with a warning (the Python crashed); a lost port ends the
+process with an error; `baud:=0` leaves the speed alone, for a pseudo-terminal.

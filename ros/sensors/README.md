@@ -14,7 +14,7 @@
 | [aav_camera_stream_py](./aav_camera_stream_py/README.md) | camera Pis' RTSP streams, decoded, undistorted, detector in-process | `/perception/detections`, `camera_info` |
 | [aav_camera_stream](./aav_camera_stream/README.md) | the same `camera_stream` in Rust, no model: the default with `detector:=none` | the same |
 | [aav_radar_ti](./aav_radar_ti/README.md) | TI IWR6843AOP radar (2025-26 team) | `/sensors/radar/points` |
-| [aav_battery_victron](./aav_battery_victron/README.md) | Victron VE.Direct battery monitor (2024-25 team) | `/vehicle/battery` |
+| [aav_battery_victron](./aav_battery_victron/README.md) | Victron VE.Direct battery monitor, in Rust (ported from the 2024-25 team's Python) | `/vehicle/battery` |
 | [aav_ntrip](./aav_ntrip/README.md) | RTK corrections from an NTRIP caster, in Rust (off by default: needs an RTK receiver) | `/sensors/gps/rtcm` |
 
 ## Invariants
@@ -31,4 +31,4 @@
 
 ## Verification
 
-- Run: `pixi run test` (also runs `cargo test -p yahboom-protocol`, `-p stream-core` and `-p ntrip-core`).
+- Run: `pixi run test` (also runs `cargo test -p yahboom-protocol`, `-p stream-core`, `-p ntrip-core` and `-p vedirect`).
