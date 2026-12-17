@@ -201,7 +201,7 @@ brake does with no power ([ESP32 safety](esp32-safety.md), row 7; tests 3.5, 3.8
 | the spine in the loop: full brake 195-209 ms; 202-205 ms | sim (Gazebo), 15 Oct; 3 Nov | Ben |
 | test 3.9, the serial cable pulled | **not measured**: fails with today's C++ | |
 
-**Gap:** the Rust firmware has never been flashed. This is blocker 1 (TODO 158).
+**Gap:** the Rust firmware has run on the car's ESP32 since 28 Nov; its on-car safety tests are not signed off yet (see the [first-drive checklist](first-drive-checklist.md)).
 
 ## 7. Steering stuck, or the wrong centre
 

@@ -136,7 +136,7 @@ on the branch `testbed`, not yet merged), [TODO.md](../TODO.md) and each `arch-*
 | **Reverse and back-up on the real car** | Ravensim only; forward-only has no back-up yet | 17 |
 | **The stop zone with real sensors** | Ravensim and the bench | 17, 20 |
 | The MPC at walking pace, goals on the lot | Ravensim only | 17 |
-| Driving tests not run yet: the walker course with MPPI, the parked car, the lot tour, campus routes, the ladder, the oncoming lane, the crowd | not run (15 Dec) | 9 |
+| Driving tests not run yet: the walker course, the parked car, the lot tour, campus routes, the ladder, the oncoming lane, the crowd | not run (15 Dec) | 9 |
 | The walker course with the MPC | 3 of 5: a goal lost to the planner's pose-age limit | 9 (more runs), then a fix (some coding) |
 | A map of a real place | nobody has driven one yet | 12 |
 | Lot tests, Real; the Lab's Bench cards; the Hall's STRAIGHT and profile | built; never on the car | 20 |
@@ -157,7 +157,7 @@ the hardware lead for anything on the car's hardware; Arsh for GitHub, CI and pu
 |---|---|---|---|---|---|
 | **Perception** | cameras, the detector, the lidar, voxels, things | the detector (Rust, Core ML), the lidar group, things, the voxel map (challenger) | the real lidar, the car's cameras, TensorRT on the Orin, voxels on real data | 1, 2, 15 | [RavenPerception](arch-perception.md), [Learn: lidar](learn-lidar.md) |
 | **Localization** | the IMU, the GPS, the two EKFs, NDT, AMCL | all of it, in Ravensim; NDT in the EKF | the real IMU and GPS on our stack; NDT on a real map | 4, 3, 10 | [RavenPose](arch-pose.md), [Learn: GPS](learn-gps.md), [Learn: localization](learn-localization.md) |
-| **Planning and control** | the MPC, MPPI, behaviour, the courses | the navigation group, the MPC (default), courses | anything on the real car; the walker course's lost goals | 9, 21, 17 | [RavenPlan](arch-plan.md), [RavenControl](arch-control.md), [Control, explained](control-explained.md) |
+| **Planning and control** | the MPC, behaviour, the courses | the navigation group, the MPC (default), courses | anything on the real car; the walker course's lost goals | 9, 21, 17 | [RavenPlan](arch-plan.md), [RavenControl](arch-control.md), [Control, explained](control-explained.md) |
 | **Safety and firmware** (with the hardware lead) | the ESP32, the RC, the stop zone, the watchdog, the e-stops | the Rust ESP32, the RC rules, the locks | the stop timed on the car; the RC taking over; the stop zone with real sensors | 18, 19, 22 | [RavenSafety](arch-safety.md), [The ESP32's safety rules](esp32-safety.md), [Firmware](firmware.md) |
 | **Car and computers** | the Orin's upgrade, the car kit, the Pis, the network | the car kit (2.2 GB), the setup script | every install on the car | 5, 7, 26 | [Car setup](car-setup.md), [Car install](car-install.md), [After the install](after-install.md) |
 | **Maps and world** | the bakes, the map editor, campus areas, the map joiner | Lab, Hall and Campus pages; the editor; RavenTiles | every bake on real data; the editor by a person; the map joiner (designed, not built) | 2, 16, 11 | [RavenWorld](arch-world.md), [One world](arch-one-world.md), [Maps from drives](maps-from-drives.md) |
@@ -552,11 +552,9 @@ that was unclear or wrong; an issue for anything broken.
 
    | Test | Command | Runs |
    |---|---|---|
-   | Walker course, MPPI | `pixi run course s-course-walker --follower mppi` | 3 |
-   | s-course, MPPI | `pixi run course s-course --follower mppi` | 4 more |
    | Walker course, MPC | `pixi run course s-course-walker --follower mpc` | 5 more |
    | Parked car (the cameras name it?) | `pixi run sim-check --parked-car` | 5 |
-   | Lot tour and campus routes, MPC against MPPI | `pixi run measure controllers --trackers mppi mpc --tours lot campus --runs 3` | 3 each |
+   | Lot tour and campus routes, the MPC | `pixi run measure controllers --trackers mpc --tours lot campus --runs 3` | 3 each |
    | The test ladder | `pixi run ladder all --sim --headless` | 2 |
    | The oncoming lane (pass a parked car, a car coming) | `pixi run sim-check --pass-oncoming` | 3 |
    | The crowd: people walking, two cars sharing a world | `pixi run virtualcars mppi mpc --no-cameras`, then `pixi run crowd s-course-walker` in another terminal | 3 |
