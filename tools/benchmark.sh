@@ -5,7 +5,14 @@
 # ("change: ... Performance has regressed" or "improved"). Run it on a quiet computer,
 # alone: two at once time each other. No ROS.
 #
-# usage: pixi run benchmark [voxel|ndt|costmap|planner|mpc]...   (none: all five)
+# --flame (0.7, P3): each one's flame graph instead: its benchmarks run 10 s under samply,
+# the sampling profiler (cargo install --locked samply), into ~/aav-tests/flame/; open one
+# with `samply load FILE` (the Firefox Profiler, in the browser, from this computer only).
+# On a Mac samply can't attach to a running node (macOS refuses it the task port), so the
+# hot paths are profiled here, through their benchmarks; a running node on Linux or the
+# Orin with `perf record -g -p PID`.
+#
+# usage: pixi run benchmark [--flame] [voxel|ndt|costmap|planner|mpc]...   (none: all five)
 #        pixi run benchmark mpc -- --save-baseline before         (criterion's own flags after --)
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -20,6 +27,14 @@ planner ros/plan/aav_planner lattice-planner
 mpc ros/control/aav_mpc mpc-core
 "
 
+flame=false
+if [[ ${1:-} == --flame ]]; then
+  flame=true; shift
+  if ! command -v samply >/dev/null; then
+    echo "benchmark --flame: needs samply: cargo install --locked samply" >&2
+    exit 2
+  fi
+fi
 names=()
 while [[ $# -gt 0 && $1 != -- ]]; do
   if ! grep -q "^$1 " <<<"$BENCHES"; then
@@ -32,11 +47,30 @@ done
 [[ ${#names[@]} -eq 0 ]] && names=(voxel ndt costmap planner mpc)
 
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$root/target/bench}
+flames=$HOME/aav-tests/flame
 failed=()
+
+# One package's benchmarks under samply, 10 s each, into $flames/<name>-<time>.json.gz.
+flame() {
+  local name=$1 dir=$2 package=$3 exe out
+  shift 3
+  exe=$(cd "$dir" && cargo bench --locked -q -p "$package" --no-run --message-format=json |
+    grep '"kind":\["bench"\]' | grep -o '"executable":"[^"]*"' | tail -1 | cut -d'"' -f4)
+  [[ -x $exe ]] || return 1
+  mkdir -p "$flames"
+  out=$flames/$name-$(date +%Y%m%d-%H%M%S).json.gz
+  samply record --save-only -o "$out" -- "$exe" --bench --profile-time 10 "$@" || return 1
+  echo "the flame graph: samply load $out"
+}
+
 for name in "${names[@]}"; do
   read -r _ dir package <<<"$(grep "^$name " <<<"$BENCHES")"
   echo "== $name ($package)"
-  (cd "$dir" && cargo bench --locked -q -p "$package" -- "$@") || failed+=("$name")
+  if $flame; then
+    flame "$name" "$dir" "$package" "$@" || failed+=("$name")
+  else
+    (cd "$dir" && cargo bench --locked -q -p "$package" -- "$@") || failed+=("$name")
+  fi
 done
 if [[ ${#failed[@]} -gt 0 ]]; then
   echo "benchmark: failed: ${failed[*]}" >&2

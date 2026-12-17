@@ -40,7 +40,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `colcon_test.sh` | `colcon test` several packages at a time, each pytest run on a ROS domain of its own (`pytest_plugins/aav_ros_domain.py`), then the few tools tests that need ROS (`test_atob_score.py`, `test_link_check.py`), then the results | inside `test` |
 | `lint.sh` | ament_flake8 and ament_pep257 on our Python | `lint` |
 | `rust_lint.sh` | Clippy (hints about likely mistakes) and rustfmt on every Rust program, the ROS nodes too | `rust-lint` |
-| `benchmark.sh` | criterion on the hot paths (0.7, P4): `voxel-map-core` (one cloud), `ndt-core`, `costmap`, `lattice-planner`, `mpc-core` (a tick, a post beside it too); each run against the last, in `target/bench/criterion`; `benchmark mpc`: one | `benchmark` |
+| `benchmark.sh` | criterion on the hot paths (0.7, P4): `voxel-map-core` (one cloud), `ndt-core`, `costmap`, `lattice-planner`, `mpc-core` (a tick, a post beside it too); each run against the last, in `target/bench/criterion`; `benchmark mpc`: one; `--flame`: each one's benchmarks 10 s under samply, a flame graph into `~/aav-tests/flame/` (`samply load FILE`; 0.7, P3) | `benchmark` |
 | `release_charts/` | the 0.4 guide's charts (`charts.py <out dir>`) and its screenshot crops (`crop.py`); run by hand with matplotlib and Pillow | by hand |
 | `check_graph.py` | the running graph against `docs/interfaces.yaml`; then `/localization/health`'s line (warn only) | `check <profile>` |
 | `bench_check.py` | starts bench mode, tests the whole graph: contract, drive, e-stops | `bench-check` |
