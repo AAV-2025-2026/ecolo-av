@@ -32,3 +32,5 @@ its `sum()` is below). The Python stays, as the default.
 - 2026-12-03 (Ben, 2 Dec: "lets get that working"): the `trajectory` parameter's default true, as the launches' `trajectory:=true`; `trajectory:=false` the fallback.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_behaviour_rs` to `ros/plan/aav_behaviour` (the folders by the car's parts), and renamed `aav_behaviour_rs` → `aav_behaviour` (the Rust node takes the plain name). No code changed.
+
+**17 Dec 2026 (0.6 timing fixes):** ours, new: `paths.rs` `HoldPatience`: after `moving_patience` s of holds by something moving, only a gap on the road's first `moving_gap_ahead` m within `moving_gap_within` s holds the car (a pacing walker held it 50-110 s on `s-course-walker`); the node's four `moving_*` parameters.

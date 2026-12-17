@@ -120,6 +120,7 @@ stop."
 | near | 10 m from the car (its centre, less half its narrow side) | `moving_radius` |
 | on the road ahead | within half the lane + half its narrow side of `/world/road_ahead`'s line, checked every 0.25 s for 3 s at its speed | `moving_within` |
 | go again | 1 s after the last one has gone or stood still | `release_hold` |
+| a long wait | after 10 s of holds, only what will be on the road's first 8 m within 1 s holds the car (a person pacing held it 50-110 s, 15 Dec); the full rule again after 10 s with no hold | `moving_patience`, `moving_gap_ahead`, `moving_gap_within`, `moving_forget` |
 | off | `moving_hold:=false` (the node's parameter) | `moving_hold` |
 
 - **Only a still thing is passed** (the planner's lane pass, `pass.rs`). Anything moving is

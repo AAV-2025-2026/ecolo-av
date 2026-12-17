@@ -413,6 +413,69 @@ impl Default for Nearby {
     }
 }
 
+/// A moving thing that keeps the car waiting: a person pacing across the road ahead held
+/// it 50-110 s, once over 5 min (s-course-walker, 15 Dec). After `patience` s of an episode
+/// of holds, only the tighter gap rule ([`HoldPatience::gap_rule`]) holds the car: the
+/// planner and the person stop take the rest. The episode ends once nothing has held the
+/// car for `forget` s; the next starts with the full rule again.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HoldPatience {
+    /// s of an episode of holds before the gap rule; infinity: never.
+    pub patience: f64,
+    /// s with nothing holding that ends an episode.
+    pub forget: f64,
+    /// s: the gap rule looks this far ahead in time ([`Nearby::within`]).
+    pub within: f64,
+    /// m: and only on the road's first this much ([`Nearby::ahead`]).
+    pub ahead: f64,
+    began: Option<f64>,
+    clear_since: Option<f64>,
+}
+
+impl HoldPatience {
+    /// No episode yet.
+    #[must_use]
+    pub const fn new(patience: f64, forget: f64, within: f64, ahead: f64) -> Self {
+        Self {
+            patience,
+            forget,
+            within,
+            ahead,
+            began: None,
+            clear_since: None,
+        }
+    }
+
+    /// At `now` (s), `held`: the full rule holds the car. Whether the gap rule applies.
+    pub fn update(&mut self, now: f64, held: bool) -> bool {
+        if held {
+            self.clear_since = None;
+            if self.began.is_none_or(|t| now < t) {
+                self.began = Some(now);
+            }
+        } else if let Some(began) = self.began {
+            let clear = *self.clear_since.get_or_insert(now);
+            if now - clear >= self.forget || now < began {
+                self.began = None;
+                self.clear_since = None;
+            }
+        }
+        self.began.is_some_and(|t| now - t >= self.patience)
+    }
+
+    /// The tighter rule: nothing near holds the car for being near (radius 0); only
+    /// what will be on the road's first `ahead` m within `within` s.
+    #[must_use]
+    pub fn gap_rule(&self, nearby: Nearby) -> Nearby {
+        Nearby {
+            radius: 0.0,
+            within: py_min(self.within, nearby.within),
+            ahead: py_min(self.ahead, nearby.ahead),
+            ..nearby
+        }
+    }
+}
+
 /// The metres from the car to the nearest moving thing that holds it, or infinity
 /// (`moving_near`).
 ///
@@ -581,6 +644,38 @@ pub fn oncoming_near(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_hold_by_something_moving_turns_into_a_gap_rule() {
+        let mut p = HoldPatience::new(10.0, 10.0, 1.0, 8.0);
+        assert!(!p.update(0.0, true));
+        // Held on and off (a person pacing): one episode.
+        assert!(!p.update(5.0, false));
+        assert!(!p.update(9.0, true));
+        assert!(p.update(10.0, true));
+        // The car goes on with the gap rule; a short clear keeps it.
+        assert!(p.update(15.0, false));
+        assert!(p.update(19.0, true));
+        // Clear for `forget` s: the episode ends, the full rule is back.
+        assert!(p.update(20.0, false));
+        assert!(!p.update(30.0, false));
+        assert!(!p.update(31.0, true));
+        // A clock that went back starts again.
+        assert!(!p.update(5.0, true));
+        let rule = p.gap_rule(Nearby::default());
+        assert!(close(rule.radius, 0.0) && close(rule.within, 1.0) && close(rule.ahead, 8.0));
+        // Never tighter than asked: a shorter look stays.
+        let short = Nearby {
+            within: 0.5,
+            ahead: 4.0,
+            ..Nearby::default()
+        };
+        let rule = p.gap_rule(short);
+        assert!(close(rule.within, 0.5) && close(rule.ahead, 4.0));
+        // Infinite patience: never.
+        let mut never = HoldPatience::new(f64::INFINITY, 10.0, 1.0, 8.0);
+        assert!(!never.update(0.0, true) && !never.update(1e6, true));
+    }
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9

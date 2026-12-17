@@ -99,7 +99,8 @@ use behaviour_core::machine::{
 };
 use behaviour_core::paths::{
     active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, oncoming_near,
-    path_left, Car, Crossing, Lane, MovingFor, Nearby, Oncoming, Point, Seen, Whose, MOVING, REACH,
+    path_left, Car, Crossing, HoldPatience, Lane, MovingFor, Nearby, Oncoming, Point, Seen, Whose,
+    MOVING, REACH,
 };
 use behaviour_core::people::{self, Braking, Person, Reach, SafeSpeed, Seconds, Speed, Who};
 use behaviour_core::py_min;
@@ -197,6 +198,10 @@ struct BehaviourNode {
     person: f64,
     /// The things that have moved long enough to count.
     moving_for: MovingFor,
+    /// An episode of holds by something moving: the gap rule once it has lasted.
+    hold_patience: HoldPatience,
+    /// The gap rule applied last tick (said once each time it starts).
+    gap_rule: bool,
     /// The virtual things' own tracker (never the real one's; `virtual_things`).
     virtual_tracker: VirtualTracker,
     /// The nearest scan point in the lane, x in base_link (m).
@@ -328,6 +333,21 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         ..Nearby::default()
     };
     let moving_settle = d.number("moving_settle", 1.5)?;
+    // A long hold by something moving (a person pacing across the road): after
+    // moving_patience s, only what will be on the road's first moving_gap_ahead m within
+    // moving_gap_within s holds the car; back to the full rule once nothing has held it for
+    // moving_forget s (17 Dec). 0: never.
+    let patience = d.number("moving_patience", 10.0)?;
+    let hold_patience = HoldPatience::new(
+        if patience > 0.0 {
+            patience
+        } else {
+            f64::INFINITY
+        },
+        d.number("moving_forget", 10.0)?,
+        d.number("moving_gap_within", 1.0)?,
+        d.number("moving_gap_ahead", 8.0)?,
+    );
     // With things: the stop for people (Ben, 29 Nov: "a max distance they can travel ...
     // make sure we stop"): Mobileye RSS's reachable set, behaviour_core::people.
     let people_on = d.flag("people", true)?;
@@ -513,6 +533,8 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         near_oncoming: f64::INFINITY,
         person: f64::INFINITY,
         moving_for: MovingFor::new(moving_settle, nearby.moving),
+        hold_patience,
+        gap_rule: false,
         virtual_tracker: VirtualTracker::new(moving_settle),
         ahead: f64::INFINITY,
         kerb: f64::INFINITY,
@@ -845,17 +867,33 @@ impl BehaviourNode {
             let near = |things: &[Seen], nearby: Nearby| {
                 moving_near(things, car, self.p.front, &road, self.p.half_width, nearby)
             };
-            py_min(
-                near(&others, self.p.nearby),
-                near(
-                    &persons,
-                    Nearby {
-                        radius: 0.0,
-                        ahead: self.p.person_hold_ahead,
-                        ..self.p.nearby
-                    },
-                ),
-            )
+            let person_rule = Nearby {
+                radius: 0.0,
+                ahead: self.p.person_hold_ahead,
+                ..self.p.nearby
+            };
+            let full = py_min(near(&others, self.p.nearby), near(&persons, person_rule));
+            let gap = self.hold_patience.update(now, full.is_finite());
+            if gap && !self.gap_rule {
+                log_info!(
+                    &self.logger,
+                    "held {} s by something moving: now only what will be on the road's first \
+                     {} m within {} s holds the car",
+                    fmt_g(self.hold_patience.patience),
+                    fmt_g(self.hold_patience.ahead),
+                    fmt_g(self.hold_patience.within)
+                );
+            }
+            self.gap_rule = gap;
+            if gap {
+                let rule = &self.hold_patience;
+                py_min(
+                    near(&others, rule.gap_rule(self.p.nearby)),
+                    near(&persons, rule.gap_rule(person_rule)),
+                )
+            } else {
+                full
+            }
         } else {
             f64::INFINITY
         };
