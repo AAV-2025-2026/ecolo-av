@@ -12,6 +12,7 @@
 //! | What is seen (its long side) | The car's length goes along |
 //! |---|---|
 //! | moving, 0.5 m/s or more | the axis it moves along most |
+//! | [`END_FACE`] m or less, near square ([`SQUARE`]) | the line of sight, from the viewer |
 //! | [`END_FACE`] m or less: an end, a car's width | the seen box's short side (the depth) |
 //! | longer, under [`CAR_LENGTH`]: part of a side | the seen box's long side |
 //! | [`CAR_LENGTH`] or more | nothing changes |
@@ -22,6 +23,10 @@ pub const CAR_LENGTH: f64 = 4.5;
 pub const END_FACE: f64 = 2.2;
 /// m/s: faster, the way it moves is its length's.
 pub const MOVING: f64 = 0.5;
+/// A seen end whose short side is more than this share of its long one is near square:
+/// which side is the depth can't be told, so the line of sight decides (17 Dec: the
+/// parked car's grown box flipped across the road as an angled end grew).
+pub const SQUARE: f64 = 0.6;
 
 /// An upright box along the frame's axes: its middle, its size, its speed.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,6 +68,10 @@ pub fn whole(kind: &str, seen: Outline, viewer: [f64; 2]) -> Outline {
     // Along x (true) or y: where the car's length goes.
     let along_x = if seen.vx.hypot(seen.vy) >= MOVING {
         seen.vx.abs() >= seen.vy.abs()
+    } else if long <= END_FACE && seen.length.min(seen.width) > SQUARE * long {
+        // Near square (an end and a little of a side, seen from an angle): its length
+        // goes along the line of sight, away from the viewer.
+        (seen.x - viewer[0]).abs() >= (seen.y - viewer[1]).abs()
     } else if long <= END_FACE {
         seen.length <= seen.width
     } else {
@@ -143,6 +152,17 @@ mod tests {
         let bus = seen(10.0, 0.0, 9.0, 2.5);
         assert_eq!(whole("bus", bus, [0.0, 0.0]), bus);
         assert!(is_vehicle(" Car ") && !is_vehicle("cup"));
+    }
+
+    #[test]
+    fn a_near_square_end_grows_along_the_line_of_sight() {
+        // The parked car 8 m ahead, a little left, seen at an angle: 1.6 x 1.4.
+        let out = whole("truck", seen(8.0, 1.0, 1.6, 1.4), [0.0, 0.0]);
+        assert!((out.length - CAR_LENGTH).abs() < 1e-12 && (out.width - 1.4).abs() < 1e-12);
+        assert!(out.x > 8.0);
+        // Beside the viewer: across.
+        let out = whole("truck", seen(1.0, -6.0, 1.4, 1.6), [0.0, 0.0]);
+        assert!((out.width - CAR_LENGTH).abs() < 1e-12 && out.y < -6.0);
     }
 
     #[test]

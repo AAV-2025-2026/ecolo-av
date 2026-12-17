@@ -244,6 +244,7 @@ fn the_same_names_as_the_python() {
             length: t[2],
             width: t[3],
             height: t[4],
+            yaw: 0.0,
         };
         let area = thing_box(&lens, &mount, &thing);
         match (&area, case["box"].is_null()) {

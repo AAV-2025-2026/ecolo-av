@@ -46,7 +46,7 @@ pub use ahead::{ahead, Ahead, Seconds, HORIZONS};
 pub use background::{new_only, Background, ChunkBackground};
 pub use cubes_from::CubesFrom;
 pub use groups::{group, to_frame, Group, GroupShape};
-pub use naming::{iou, thing_box, CameraMount, Lens, Namer, Standing};
+pub use naming::{iou, thing_box, CameraMount, Lens, Namer, Place, Standing};
 pub use tf_wait::{decide, Step, WaitShape, Waiting};
 pub use tracker::{ground_radial_speed, predict, RadarCluster, Track, Tracker, TrackerShape};
 pub use whole::{whole, Outline};

@@ -157,7 +157,9 @@ docs/history/league-results-2026-11-16.md).
                                             the car keeps 0.3 m clear, round it or
                                             stopped; needs
                                             models/rf-detr-nano.onnx; --parked-car-only
-                                            skips the road world's run)
+                                            skips the road world's run; also how often
+                                            it was named within 6 m, its box's length,
+                                            and a trace: /tmp/aav-sim-parked-car.json)
     pixi run sim-check --low-box          (TODO 188: a 0.5 m box the roof lidar loses near
                                             the bumper, the radar off; the car must go round
                                             it clear. Two runs: lidar_memory:=0, then 3 s;
@@ -3361,6 +3363,10 @@ def box_gap(a, b, step=0.1):
 DETECTOR_READY = 120.0   # s for the detector's first answer (its first start builds)
 
 
+BESIDE = 6.0   # m: our car's middle this near the parked car's is beside it
+PARKED_TRACE = os.environ.get('AAV_PARKED_TRACE', '/tmp/aav-sim-parked-car.json')
+
+
 def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     """
     Another virtual car parked in the lane `ahead` m past the bumper (Ben, 12 Dec).
@@ -3400,9 +3406,24 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                     for q in m.poses])), 10)]
     # The detector builds its model on its first start (CoreML: 30 s and more): wait for
     # its first answer, or the car is past the parked one before it can name it.
-    boxes = []
+    boxes, trace = [], {'detections': [], 'things': [], 'camera_info': None}
+
+    def heard_boxes(m):
+        boxes.append(True)
+        trace['detections'].append({
+            't': time.monotonic(), 'frame': m.header.frame_id,
+            'boxes': [[max(d.results, key=lambda r: r.hypothesis.score).hypothesis.class_id,
+                       round(max(r.hypothesis.score for r in d.results), 3),
+                       round(d.bbox.center.position.x, 1), round(d.bbox.center.position.y, 1),
+                       round(d.bbox.size_x, 1), round(d.bbox.size_y, 1)]
+                      for d in m.detections if d.results]})
     subs.append(probe.create_subscription(Detection2DArray, '/perception/detections',
-                                          lambda m: boxes.append(True), 10))
+                                          heard_boxes, 10))
+    subs.append(probe.create_subscription(
+        CameraInfo, '/sensors/camera/front_left/camera_info',
+        lambda m: trace.update(camera_info={'k': list(m.k), 'width': m.width,
+                                            'height': m.height, 'frame': m.header.frame_id}),
+        qos_profile_sensor_data))
     if not probe.spin_for(DETECTOR_READY, until=lambda: boxes):
         result('parked car', False, f'the detector gave no answer in {DETECTOR_READY:.0f} s '
                '(models/rf-detr-nano.onnx, the Rust detector): not driven')
@@ -3417,6 +3438,14 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
         10))
     start = len(probe.track)
     seen_at, named_at, kinds, seen_time = None, None, set(), None
+    # P5 (15 Dec): a thing named a vehicle goes out a car long (things-core's `whole`).
+    # The longest box side heard on it, and the least gap from that box's middle to
+    # the parked car's middle: is the grown box over the car, not beside it?
+    longest, named_long, named_off = 0.0, 0.0, math.inf
+    # Beside it (our car's middle within BESIDE m of its middle), each look: was it named
+    # a vehicle, and was its box a car long? (17 Dec: the name was lost as the car came
+    # near, so the 4.5 m box never showed while passing.)
+    near_it = collections.Counter()
     try:
         done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
         if done is None:
@@ -3432,6 +3461,7 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
             tx, ty = probe.xy(probe.truth)
             th = yaw_of(probe.truth)
             gap_now = math.hypot(mx - tx, my - ty)
+            look = set()
             for thing in newest['things'].things:
                 dx, dy = thing.x - ox, thing.y - oy
                 ax = dx * math.cos(oh) + dy * math.sin(oh)
@@ -3439,20 +3469,41 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
                 wx = tx + ax * math.cos(th) - ay * math.sin(th)
                 wy = ty + ax * math.sin(th) + ay * math.cos(th)
                 off = math.hypot(wx - mx, wy - my)
+                if off < 2.0 * near:
+                    trace['things'].append({
+                        't': time.monotonic(), 'id': thing.id, 'kind': thing.kind,
+                        'ahead': round(ax, 2), 'left': round(ay, 2), 'off': round(off, 2),
+                        'gap': round(gap_now, 2), 'length': round(thing.length, 2),
+                        'width': round(thing.width, 2), 'height': round(thing.height, 2),
+                        'odom_yaw': round(oh, 3),
+                        'speed': round(math.hypot(thing.vx, thing.vy), 2)})
                 if off > near:
                     continue
                 kinds.add(thing.kind)
+                long_side = max(thing.length, thing.width)
+                longest = max(longest, long_side)
+                if thing.kind.replace('_', ' ').strip().lower() in VEHICLES:
+                    named_long = max(named_long, long_side)
+                    named_off = min(named_off, off)
+                    look.add('named')
+                    if long_side >= 4.4:
+                        look.add('long')
                 if seen_at is None:
                     seen_at = (gap_now, off)
                     seen_time = time.monotonic()
                 if thing.kind.replace('_', ' ').strip().lower() in VEHICLES and named_at is None:
                     named_at = (gap_now, off)
+            if gap_now < BESIDE:
+                near_it.update(['look'] + sorted(look))
         if not done.done():
             probe.goal.cancel_goal_async()
     finally:
         for sub in subs:
             probe.destroy_subscription(sub)
         remove_model('parked car')
+    # What the camera and the lidar had, for a miss to be looked at after.
+    with open(PARKED_TRACE, 'w') as f:
+        json.dump(trace, f)
     drive = probe.track[start:]
     gaps = [box_gap(box_corners(x, y, yaw, body), parked) for _, x, y, yaw, _ in drive[::5]]
     closest = min(gaps) if gaps else float('nan')
@@ -3469,6 +3520,11 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     named = (f'the camera named it a vehicle {named_at[0]:.1f} m away'
              if named_at else f'never named a vehicle (its names: {sorted(kinds) or "none"})')
     slowest = f', {min(beside):.2f} m/s at the slowest beside it' if beside else ''
+    box = (f'its box {longest:.1f} m long at most, {named_long:.1f} m once named '
+           f"(its middle {named_off:.2f} m off the car's at the closest)"
+           if named_long else f'its box {longest:.1f} m long at most, never named')
+    box += (f"; within {BESIDE:g} m of it, named {near_it['named']} of {near_it['look']} "
+            f"looks, a car long {near_it['long']}" if near_it['look'] else '')
     # The planner's room: each plan's body, at its poses beside the parked car (map frame;
     # the sim's map is its world), against the parked car's.
     rooms = [(t, min((box_gap(box_corners(x, y, yaw, body), parked) for x, y, yaw in plan
@@ -3492,7 +3548,7 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
     barrier = (f"; the follower's barriers asked a stop {follower['barrier_stop']} of "
                f"{follower['tick']} ticks, {follower['solved']} unsolved"
                if follower['tick'] else '')
-    result('parked car', ok, f'{seen}; {named}; {how}; {closest:.2f} m clear at the '
+    result('parked car', ok, f'{seen}; {named}; {box}; {how}; {closest:.2f} m clear at the '
            f'closest{slowest}; {room} ({len(plans)} plans); the stop zone fired: '
            f'{stop_zone}{barrier}')
 

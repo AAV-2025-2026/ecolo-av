@@ -454,6 +454,63 @@ walker in the way, not the car: the car's numbers (the hallway fit) are unchange
 
 CPU is % of one core. The runs: `/tmp/aav-port/` on Ben's MacBook (not kept).
 
+## The parked car keeps its name (17 Dec)
+
+`pixi run sim-check --parked-car-only`: a virtual car (our own body: 2.12 m long, 1.0 m
+wide) parked in the lane 15 m ahead. 5 runs before, 5 after, one at a time, the load
+under 6 before each (Ben's MacBook).
+
+### What was wrong
+
+From each run's trace (`/tmp/aav-sim-parked-car.json`: every camera box, every thing
+near the parked car):
+
+| Seen | Why |
+|---|---|
+| named a truck 17.8 m away in 5 of 5 runs | far off, the lidar's box (its back) and the camera's box match well: IoU 0.8-0.9 |
+| **never named within 6 m of it** (0 of 466 looks) | the detector stops boxing it about 10 m away, at an angle; the name was held only 3 s |
+| the name lost as the car came near | the box's middle seems to move as more of the car comes into view (0.3-0.8 m/s), so the thing was no longer "still"; or the tracker started a new thing |
+| so the 4.5 m box (P5, 15 Dec) never showed while passing | it goes out only with a vehicle's name |
+| the 4.5 m box flipped across the road | an end seen at an angle is near square: which side is its depth was a guess |
+
+### What changed (`things-core`'s `naming` and `whole`)
+
+For a **still** thing (moving things keep the old rules):
+
+| Change | |
+|---|---|
+| its name is kept 30 s unseen, not 3 (`name_still_hold`) | still when the camera named it, whatever its box does after |
+| a new car-sized still thing where a named one was takes its name (`name_place_slack`, 0.5 m, in odom) | not a person's size: one beside a parked car keeps its own name |
+| a vehicle box names a car-sized one (0.9 m across or more) on its bearing too | the camera's box is the whole car, the lidar's only what it sees |
+| the tracker's boxes, along odom's axes, are turned into base_link before they are drawn into a picture (`Standing.yaw`) | at a 0.3 rad heading the drawn box was too wide |
+| a near-square end grows along the line of sight (`whole`'s `SQUARE`) | the 4.5 m box stays along the road |
+
+### Scores
+
+| | Before | After |
+|---|---|---|
+| named a vehicle | 5 of 5, 17.8 m away | 5 of 5, 17.8 m away |
+| **named within 6 m of it** (looks) | **0 %** (0 of 466) | **100 %** in runs 1-4 (392 of 392); run 5 15 % (121 of 796: it stood beside it 2.5 min, below) |
+| **the 4.5 m box beside it** | **never** | whenever named |
+| the grown box's middle off the car's, at the closest | 0.63-0.70 m | 0.31-0.66 m |
+| went round it | 5 of 5 | 5 of 5 |
+| reached the goal | 5 of 5 | 4 of 5 |
+| clear at the closest | 1.26, 1.32, 1.01, 1.20, 1.15 m (mean 1.19) | 1.13, 0.94, 1.31, 1.19, 1.19 m (mean 1.15) |
+| slowest beside it | 0.00, 0.78, 0.73, 0.83, 0.79 m/s | 0.00, 0.00, 0.71, 0.71, 0.75 m/s |
+| the MPC's barriers asked a stop (ticks) | 2, 43, 0, 0, 2 | 36, 13, 8, 6, 6 |
+
+* **The name now holds all the way past the car**, and with it the 4.5 m box: the MPC's
+  pill covers the whole car while it passes (P5 scored for the first time).
+* After run 5 went round the car, the sensor watchdog latched OVERSPEED at the stop line
+  (asked 0.23 m/s, did 0.46 for 2 s: a latch only a person clears), so it never reached
+  the goal and stood near the car until the check ended. Not the names: a speed-loop
+  matter at the stop line, left for the timing list.
+* The parked car here is 2.12 m long, so the 4.5 m box is 2.4 m too long for it: the
+  barriers ask a stop a little more often (a few ticks), and the clearance is about the
+  same. For a real car (4.5 m) it is right.
+* `sim-check --parked-car` now prints "within 6 m of it, named N of M looks, a car long K"
+  and writes the trace for any miss.
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.

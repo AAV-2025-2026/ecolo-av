@@ -31,7 +31,7 @@ use things_core::{
     background::{new_only, Background, ChunkBackground},
     cloud::{read_columns, CloudView, Field},
     group, looks,
-    naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing, STILL},
+    naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Place, Seen, Standing, STILL},
     radar::{clusters, RadarPoint},
     tf_wait::{Look, Step, Waiting},
     to_frame, whole, yaw_of, CubesFrom, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
@@ -107,6 +107,9 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
     let mut namer = Namer::default();
     namer.min_iou = d.number("name_min_iou", namer.min_iou)?;
     namer.hold = d.number("name_hold", namer.hold)?;
+    // A still thing's name: kept longer, and taken by a new thing in its place (17 Dec).
+    namer.still_hold = d.number("name_still_hold", namer.still_hold)?;
+    namer.place_slack = d.number("name_place_slack", namer.place_slack)?;
     namer.min_side = d.number("name_min_side", namer.min_side)?;
     // The voxels' max_height: a thing reaching it has an unseen top.
     namer.ceiling = d.number("name_ceiling", namer.ceiling)?;
@@ -724,9 +727,17 @@ impl ThingsNode {
                 length: track.length,
                 width: track.width,
                 height: track.height,
+                // Its box lies along odom's axes.
+                yaw: -car.yaw,
+            };
+            let place = Place {
+                x: track.x[0],
+                y: track.x[1],
+                length: track.length,
+                width: track.width,
             };
             let still = track.x[2].hypot(track.x[3]) < STILL;
-            namer.name(track.id, &thing, now, still)
+            namer.name_at(track.id, &thing, Some(place), now, still)
         });
     }
 

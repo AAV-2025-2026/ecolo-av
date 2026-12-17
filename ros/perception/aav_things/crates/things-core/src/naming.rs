@@ -15,6 +15,19 @@
 //! keeps the strict IoU. A thing no camera sees keeps its last name for `hold` s, then
 //! goes back to unknown: never guessed.
 //!
+//! A parked car (17 Dec, the parked-car runs): the lidar's box is the face it sees, the
+//! camera's the whole car, and the detector stops boxing it once the car is near and
+//! beside it. So, for a **still** thing:
+//!
+//! | Rule | Why |
+//! |---|---|
+//! | a vehicle box names a car-sized thing ([`CAR_SIZED`] or more across) on its bearing too | the box round the whole car overlaps the seen face too little at an angle |
+//! | its name is kept `still_hold` s unseen (30, as the tracker keeps a thing near the car), not `hold` (3) | a parked car stays a car while the car goes past it, unboxed, however slowly |
+//! | a new thing where a named still thing was takes its name (`name_at`'s place, odom) | the tracker starts a new thing when more of the car comes into view |
+//!
+//! A moving thing keeps the strict rules. The tracker's boxes lie along odom's axes:
+//! [`Standing`]'s `yaw` turns them into base_link before they are drawn.
+//!
 //! The pinhole is `aav_detector_py`'s `ground.py` (`Lens`, `Mount`), ported here.
 
 use std::collections::HashMap;
@@ -24,6 +37,10 @@ use crate::UNKNOWN;
 
 /// m/s: a thing slower than this is still: a vehicle box under `min_score` may name it.
 pub const STILL: f64 = 0.3;
+
+/// m: a still thing this long or wide is a vehicle's size: a vehicle box may name it on
+/// its bearing (a person is 0.5-0.8 m across, a car's end 1.0-2.0 m).
+pub const CAR_SIZED: f64 = 0.9;
 
 /// Pixels: left, top, right, bottom.
 pub type PixelBox = [f64; 4];
@@ -153,6 +170,31 @@ pub struct Standing {
     pub width: f64,
     /// m from the road to its top.
     pub height: f64,
+    /// rad: the way its length lies, from base_link's x (the tracker's boxes lie along
+    /// odom's axes: minus the car's yaw).
+    pub yaw: f64,
+}
+
+/// Where a thing is in odom: its middle and its size along odom's axes (the tracker's).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// m.
+    pub x: f64,
+    /// m.
+    pub y: f64,
+    /// m along x.
+    pub length: f64,
+    /// m along y.
+    pub width: f64,
+}
+
+impl Place {
+    /// Whether the two footprints overlap, each grown by `slack` m all round.
+    #[must_use]
+    pub fn overlaps(&self, other: &Place, slack: f64) -> bool {
+        (self.x - other.x).abs() <= (self.length + other.length) / 2.0 + slack
+            && (self.y - other.y).abs() <= (self.width + other.width) / 2.0 + slack
+    }
 }
 
 /// The picture's box round a `thing` standing in base_link. Its corners in front of the
@@ -166,12 +208,16 @@ pub fn thing_box(lens: &Lens, mount: &CameraMount, thing: &Standing) -> Option<P
         length,
         width,
         height,
+        yaw,
     } = *thing;
+    let (c, s) = (yaw.cos(), yaw.sin());
     let mut pixels = Vec::with_capacity(8);
     for sx in [-1.0, 1.0] {
         for sy in [-1.0, 1.0] {
+            let (dx, dy) = (sx * length / 2.0, sy * width / 2.0);
+            let (cx, cy) = (x + c * dx - s * dy, y + s * dx + c * dy);
             for z in [0.0, height] {
-                let corner = [x + sx * length / 2.0, y + sy * width / 2.0, z];
+                let corner = [cx, cy, z];
                 pixels.extend(project(lens, mount, corner));
             }
         }
@@ -245,11 +291,22 @@ pub fn best_label<'a>(
     min_iou: f64,
     min_side: Option<f64>,
 ) -> Option<&'a str> {
+    best_label_by(area, seen, min_iou, |_| min_side)
+}
+
+/// [`best_label`] with the bearing's rule per box: `min_side(box)` is its least overlap
+/// left to right, or `None`: the IoU only.
+pub fn best_label_by<'a>(
+    area: &PixelBox,
+    seen: &'a [Seen],
+    min_iou: f64,
+    min_side: impl Fn(&Seen) -> Option<f64>,
+) -> Option<&'a str> {
     let mut best: Option<&str> = None;
     let mut best_score = -1.0;
     for s in seen {
         let overlap = iou(area, &s.area);
-        let tall = min_side.is_some_and(|side| {
+        let tall = min_side(s).is_some_and(|side| {
             side_overlap(area, &s.area) >= side && area[3].min(s.area[3]) > area[1].max(s.area[1])
         });
         if (overlap >= min_iou || tall) && overlap > best_score {
@@ -284,6 +341,11 @@ pub struct Namer {
     pub ceiling: f64,
     /// s: a name kept unseen.
     pub hold: f64,
+    /// s: a still thing's name kept unseen; a new still thing in its place takes it as
+    /// long (17 Dec).
+    pub still_hold: f64,
+    /// m: a new still thing this near a named one's footprint is in its place.
+    pub place_slack: f64,
     /// s: older boxes don't count.
     pub max_age: f64,
     /// 0..1: the least score of a box that names a thing.
@@ -295,7 +357,17 @@ pub struct Namer {
     pub still_vehicle_score: f64,
     /// Each camera by its frame, in the order they first came.
     pub cameras: Vec<(String, Camera)>,
-    named: HashMap<u32, (String, f64)>,
+    named: HashMap<u32, Named>,
+}
+
+/// A name given: by which camera time, where, and whether the thing was still.
+#[derive(Clone, Debug, PartialEq)]
+struct Named {
+    label: String,
+    /// s: when a camera last gave it (a name taken over keeps its time).
+    when: f64,
+    place: Option<Place>,
+    still: bool,
 }
 
 impl Default for Namer {
@@ -305,6 +377,8 @@ impl Default for Namer {
             min_side: 0.5,
             ceiling: 2.0,
             hold: 3.0,
+            still_hold: 30.0,
+            place_slack: 0.5,
             max_age: 0.5,
             min_score: 0.5,
             still_vehicle_score: 0.3,
@@ -324,9 +398,23 @@ impl Namer {
     }
 
     /// The name of thing `id`, standing in base_link, `now` (s); `still`: it moves under
-    /// [`STILL`].
+    /// [`STILL`]. As [`Namer::name_at`] with no place: no name taken over.
     pub fn name(&mut self, id: u32, thing: &Standing, now: f64, still: bool) -> String {
+        self.name_at(id, thing, None, now, still)
+    }
+
+    /// The name of thing `id`, standing in base_link and at `place` in odom, `now` (s);
+    /// `still`: it moves under [`STILL`].
+    pub fn name_at(
+        &mut self,
+        id: u32,
+        thing: &Standing,
+        place: Option<Place>,
+        now: f64,
+        still: bool,
+    ) -> String {
         let open_top = thing.height >= self.ceiling;
+        let car_sized = still && thing.length.max(thing.width) >= CAR_SIZED;
         for (_, camera) in &self.cameras {
             if now - camera.stamp > self.max_age {
                 continue;
@@ -343,24 +431,57 @@ impl Namer {
                 .cloned()
                 .collect();
             let label = thing_box(&camera.lens, &camera.mount, thing).and_then(|area| {
-                best_label(
-                    &area,
-                    &counted,
-                    self.min_iou,
-                    open_top.then_some(self.min_side),
-                )
+                best_label_by(&area, &counted, self.min_iou, |s| {
+                    (open_top || (car_sized && VEHICLES.contains(&s.label.as_str())))
+                        .then_some(self.min_side)
+                })
             });
             if let Some(label) = label {
-                self.named.insert(id, (label.to_string(), now));
-                return label.to_string();
+                let label = label.to_string();
+                self.named.insert(
+                    id,
+                    Named {
+                        label: label.clone(),
+                        when: now,
+                        place,
+                        still,
+                    },
+                );
+                return label;
             }
         }
-        match self.named.get(&id) {
-            Some((name, when)) if now - when <= self.hold => name.clone(),
-            _ => {
-                self.named.remove(&id);
-                UNKNOWN.to_string()
+        let (hold, still_hold) = (self.hold, self.still_hold);
+        // Still when named: a parked thing's box grows as more of it comes into view, so
+        // its middle seems to move a little (0.3-0.8 m/s in the parked-car runs).
+        let kept = |n: &Named| now - n.when <= if n.still { still_hold } else { hold };
+        if let Some(named) = self.named.get_mut(&id) {
+            if kept(named) {
+                named.place = place.or(named.place);
+                return named.label.clone();
             }
+            self.named.remove(&id);
+        }
+        // A still, car-sized thing where a named still thing was: the same thing, seen
+        // anew (a person beside a parked car is too small to take its name).
+        let slack = self.place_slack;
+        let before = place.filter(|_| car_sized).and_then(|here| {
+            self.named
+                .values()
+                .filter(|n| n.still && now - n.when <= still_hold)
+                .filter(|n| n.place.is_some_and(|p| p.overlaps(&here, slack)))
+                .max_by(|a, b| a.when.total_cmp(&b.when))
+                .cloned()
+        });
+        // Names nobody can keep any more.
+        let longest = hold.max(still_hold);
+        self.named.retain(|_, n| now - n.when <= longest);
+        match before {
+            Some(n) => {
+                let label = n.label.clone();
+                self.named.insert(id, Named { place, ..n });
+                label
+            }
+            None => UNKNOWN.to_string(),
         }
     }
 }

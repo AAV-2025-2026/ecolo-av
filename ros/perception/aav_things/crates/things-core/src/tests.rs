@@ -9,7 +9,8 @@ use crate::{
     groups::{group, to_frame, Group, GroupShape},
     looks,
     naming::{
-        best_label, iou, project, thing_box, Axes, Camera, CameraMount, Lens, Namer, Seen, Standing,
+        best_label, iou, project, side_overlap, thing_box, Axes, Camera, CameraMount, Lens, Namer,
+        Place, Seen, Standing, CAR_SIZED,
     },
     pairwise_sum,
     radar::{clusters, RadarPoint},
@@ -26,6 +27,7 @@ fn standing(x: f64, y: f64, length: f64, width: f64, height: f64) -> Standing {
         length,
         width,
         height,
+        yaw: 0.0,
     }
 }
 use nalgebra::{Matrix4, Vector4};
@@ -901,4 +903,155 @@ fn a_weak_vehicle_box_names_a_still_thing_but_never_a_moving_one() {
     // Strong boxes name anything, still or not.
     at(&mut namer, vec![weak("person", 0.6)]);
     assert_eq!(namer.name(4, &thing, 10.1, false), "person");
+}
+
+// --- a parked car's name, 17 Dec ------------------------------------------------------
+
+/// The front camera's newest boxes, at 10 s.
+fn boxes_at(namer: &mut Namer, seen: Vec<Seen>) {
+    namer.set_camera(
+        "front",
+        Camera {
+            lens: LENS,
+            mount: FRONT,
+            seen,
+            stamp: 10.0,
+        },
+    );
+}
+
+fn truck(area: [f64; 4]) -> Seen {
+    Seen {
+        label: "truck".to_string(),
+        score: 0.4,
+        area,
+    }
+}
+
+fn place(x: f64, y: f64, length: f64, width: f64) -> Option<Place> {
+    Some(Place {
+        x,
+        y,
+        length,
+        width,
+    })
+}
+
+#[test]
+fn a_box_along_odom_is_turned_into_base_link() {
+    // A 4 x 1 box turned a quarter is a 1 x 4 box.
+    let mut turned = standing(10.0, 0.0, 4.0, 1.0, 1.5);
+    turned.yaw = PI / 2.0;
+    let a = thing_box(&LENS, &FRONT, &turned).unwrap();
+    let b = thing_box(&LENS, &FRONT, &standing(10.0, 0.0, 1.0, 4.0, 1.5)).unwrap();
+    for (p, q) in a.iter().zip(&b) {
+        assert!(close(*p, *q, 1e-9), "{a:?} {b:?}");
+    }
+}
+
+#[test]
+fn a_vehicle_box_names_a_still_car_sized_thing_on_its_bearing() {
+    // The parked car 9 m ahead, 3 m right: the lidar has its near corner, the camera's box
+    // is the whole car, wider and lower than it, the IoU under 0.3.
+    let face = standing(9.0, -3.0, 2.6, 1.8, 1.8);
+    let area = thing_box(&LENS, &FRONT, &face).unwrap();
+    let (w, h) = (area[2] - area[0], area[3] - area[1]);
+    let whole = [area[0], area[1] + 0.4 * h, area[2] + 2.0 * w, area[3]];
+    assert!(iou(&area, &whole) < 0.3);
+    assert!(side_overlap(&area, &whole) >= 0.5);
+    let mut namer = Namer::default();
+    boxes_at(&mut namer, vec![truck(whole)]);
+    assert_eq!(namer.name(1, &face, 10.1, true), "truck");
+    // Moving: the strict IoU only.
+    assert_eq!(namer.name(2, &face, 10.1, false), UNKNOWN);
+    // A person's size, still: the strict IoU only.
+    let post = standing(9.0, -3.0, 0.5, 0.5, 1.8);
+    let small = thing_box(&LENS, &FRONT, &post).unwrap();
+    boxes_at(
+        &mut namer,
+        vec![truck([
+            small[0],
+            small[1] + 0.4 * (small[3] - small[1]),
+            small[2] + 2.0 * (small[2] - small[0]),
+            small[3],
+        ])],
+    );
+    assert_eq!(namer.name(3, &post, 10.1, true), UNKNOWN);
+    assert!(post.length.max(post.width) < CAR_SIZED);
+}
+
+#[test]
+fn a_still_things_name_is_kept_longer_than_a_moving_ones() {
+    let thing = standing(12.0, 0.0, 0.5, 1.8, 1.5);
+    let area = thing_box(&LENS, &FRONT, &thing).unwrap();
+    let mut namer = Namer::default();
+    boxes_at(&mut namer, vec![truck(area)]);
+    assert_eq!(namer.name(1, &thing, 10.1, true), "truck");
+    boxes_at(&mut namer, vec![]);
+    // Unseen: a still thing keeps it `still_hold` s, a moving one `hold`.
+    assert_eq!(namer.name(1, &thing, 39.0, true), "truck");
+    // Still when named: its box growing (a seeming speed) does not shorten the hold.
+    assert_eq!(namer.name(1, &thing, 39.5, false), "truck");
+    assert_eq!(namer.name(1, &thing, 40.2, true), UNKNOWN);
+    boxes_at(
+        &mut namer,
+        vec![Seen {
+            label: "car".to_string(),
+            score: 0.8,
+            area,
+        }],
+    );
+    assert_eq!(namer.name(2, &thing, 10.1, false), "car");
+    boxes_at(&mut namer, vec![]);
+    assert_eq!(namer.name(2, &thing, 13.0, false), "car");
+    assert_eq!(namer.name(2, &thing, 13.2, false), UNKNOWN);
+}
+
+#[test]
+fn a_new_thing_where_a_named_parked_car_was_takes_its_name() {
+    // The tracker's thing 3 was the car's back (0.4 x 1.1 in odom); near it, the lidar
+    // sees its side too and the tracker starts thing 6 (2.6 x 1.8): no camera box now.
+    let back = standing(15.0, 0.0, 0.4, 1.1, 1.4);
+    let area = thing_box(&LENS, &FRONT, &back).unwrap();
+    let mut namer = Namer::default();
+    boxes_at(&mut namer, vec![truck(area)]);
+    assert_eq!(
+        namer.name_at(3, &back, place(115.0, 0.0, 0.4, 1.1), 10.1, true),
+        "truck"
+    );
+    boxes_at(&mut namer, vec![]);
+    let side = standing(7.0, -1.0, 2.6, 1.8, 1.8);
+    assert_eq!(
+        namer.name_at(6, &side, place(116.0, -0.3, 2.6, 1.8), 18.0, true),
+        "truck"
+    );
+    // It keeps the camera's time: gone `still_hold` s after the last box.
+    assert_eq!(
+        namer.name_at(6, &side, place(116.0, -0.3, 2.6, 1.8), 39.0, true),
+        "truck"
+    );
+    assert_eq!(
+        namer.name_at(6, &side, place(116.0, -0.3, 2.6, 1.8), 40.2, true),
+        UNKNOWN
+    );
+    // Not elsewhere, not a moving thing, not a person's size.
+    let mut namer = Namer::default();
+    boxes_at(&mut namer, vec![truck(area)]);
+    namer.name_at(3, &back, place(115.0, 0.0, 0.4, 1.1), 10.1, true);
+    boxes_at(&mut namer, vec![]);
+    assert_eq!(
+        namer.name_at(7, &side, place(120.0, 0.0, 2.6, 1.8), 12.0, true),
+        UNKNOWN
+    );
+    assert_eq!(
+        namer.name_at(8, &side, place(116.0, 0.0, 2.6, 1.8), 12.0, false),
+        UNKNOWN
+    );
+    let person = standing(7.0, -1.0, 0.5, 0.5, 1.8);
+    assert_eq!(
+        namer.name_at(9, &person, place(115.5, 0.8, 0.5, 0.5), 12.0, true),
+        UNKNOWN
+    );
+    // No place given (`name`): never taken over.
+    assert_eq!(namer.name(10, &side, 12.0, true), UNKNOWN);
 }
