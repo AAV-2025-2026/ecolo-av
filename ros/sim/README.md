@@ -12,7 +12,7 @@ topics as the real car, so everything upstream runs unchanged.
 |---|---|---|
 | [aav_turtlesim](./aav_turtlesim/README.md) | turtle | turtlesim driven like a car: the quickest whole-loop test |
 | [aav_simulator](./aav_simulator/README.md) | ravensim | **Ravensim**, our own simulator in Rust: SDF worlds, the car, the lidar, radar, IMU, GPS and clock on `/vehicle/sim/*`; the cameras through `aav_sim_cameras` |
-| [aav_sim_models](./aav_sim_models/README.md) | ravensim | Ravensim's Python half (was `aav_gazebo`): worlds, models, `ravensim.launch.py`, the ESP32 stand-in and the faults' modes |
+| [aav_sim_models](./aav_sim_models/README.md) | ravensim | Ravensim's Python half (was `aav_gazebo`): worlds, models, `ravensim.launch.py` and the faults' modes |
 | [aav_spine_sim](./aav_spine_sim/README.md) | bench | the real `spine-core` logic (Rust) on the CAN frames, driving a car model or Ravensim's car |
 | [aav_bench](./aav_bench/README.md) | bench | pretend sensors that match the real drivers' topics, types, frames and QoS |
 | [aav_sim_nodes](./aav_sim_nodes/README.md) | ravensim, bench | Ravensim's car and sensor nodes in Rust, one process each (`sim_*`), and the bench's battery (`mock_battery`): drop-ins for the Python ones (17 Dec) |

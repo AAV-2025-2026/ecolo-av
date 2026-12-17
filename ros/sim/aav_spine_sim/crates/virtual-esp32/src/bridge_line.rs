@@ -5,7 +5,7 @@
 //! stand-in may still hold the old one with no word that it closed (half-open). Held
 //! until that closed, the new one would wait in the backlog for ever and the car never
 //! move (6 Dec, `sim_esp32`). So each poll takes any waiting connection first and drops
-//! the one before: the Python stand-in's rule too (`aav_sim_models.esp32_link`).
+//! the one before: the old Python stand-in's rule too.
 
 use std::io::{self, ErrorKind};
 use std::net::{TcpListener, TcpStream};

@@ -1,7 +1,7 @@
 # aav_sim_models
 
 Ravensim's Python half: the car behind the same topics as the real one. It holds the
-worlds and their models, `ravensim.launch.py` and `sim_esp32`. The car itself
+worlds and their models and `ravensim.launch.py`. The car itself
 (`sim_adapter`) and the node per sensor, as on the car (`sim_imu`, `sim_gps`,
 `sim_radar`, `sim_camera_relay`, `sim_lidar_relay`), are Rust since 17 Dec:
 [`aav_sim_nodes`](../aav_sim_nodes/README.md), the same names, parameters and topics. Ravensim's Rust half is `aav_simulator` (the world, the
@@ -45,12 +45,11 @@ With `spine:=true` the spine is in the loop: `spine_bridge` takes ego's commands
 actuator model.
 
 With `esp32:=true` today's car is in the loop instead: the car's own `legacy_uart_bridge`
-takes ego's commands and writes its 13-byte frames over local TCP to `sim_esp32`, which
-runs the 2025-26 C++ firmware's logic (`esp32_firmware.py`: the throttle ramp, the brake,
-no command timeout). `esp32_loop:=pi|open` is the bridge's `speed_loop.mode`.
-`esp32_impl:=rust` runs `aav_spine_sim`'s `virtual_esp32` in its place, under the same
-name, port, topic and page: the Rust firmware's own logic, with Controls, Measure and
-Tests at `http://127.0.0.1:8766/bench` (web screens step 4). `cpp` stays the default.
+takes ego's commands and writes its 13-byte frames over local TCP to `sim_esp32`:
+`aav_spine_sim`'s `virtual_esp32`, the Rust firmware's own logic, with Controls, Measure
+and Tests at `http://127.0.0.1:8766/bench` (web screens step 4). `esp32_loop:=pi|open` is
+the bridge's `speed_loop.mode`. The 2025-26 C++ in Python it replaced went on 17 Dec
+(`save/sim-esp32-py-2026-12-17`); `esp32_impl:=` takes only `rust`.
 
 ## Interface
 
@@ -62,7 +61,7 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 `payload` (kg aboard), `adaptive_brake`, `lag_scale`, `on_stands` (the car starts on stands),
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`
 (rust or python), `rc_pad` (with `spine`: an RC receiver on the spine and a PS4 gamepad as
-the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (cpp or rust), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
+the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (rust only), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
 `wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
 
 ### Launch: `launch/part_gps.launch.py`
@@ -83,7 +82,7 @@ The IMU alone, a car file's imu slot (physics and sensor parts, step 1); `ravens
 | `sim_imu` | `/vehicle/sim/imu`, `/vehicle/sim/odom` | `/sensors/imu/data_raw` (Imu, `imu_link`, no orientation) |
 | `sim_gps` | `/vehicle/sim/navsat`, `/vehicle/sim/truth` | `/sensors/gps/fix` (NavSatFix, `gps_link`), `/sensors/gps/fix_velocity` (TwistWithCovarianceStamped) |
 | `sim_radar` | `/vehicle/sim/radar/points` (best effort), `/vehicle/sim/odom` | `/sensors/radar/points` (best effort, `radar_link`, the TI driver's fields); only with `radar:=true` (the default) in a world that renders sensors |
-| `sim_esp32` | TCP 127.0.0.1:47000 + the ROS domain: `legacy_uart_bridge`'s frames; only with `esp32:=true` (`esp32_impl:=rust`: `aav_spine_sim`'s `virtual_esp32`, which also reads `/vehicle/wheels`, `/vehicle/steering`, `/vehicle/brake`, `/vehicle/sim/jacks`) | `/vehicle/sim/esp32_outputs` (SpineOutputs, 50 Hz) |
+| `sim_esp32` | TCP 127.0.0.1:47000 + the ROS domain: `legacy_uart_bridge`'s frames; only with `esp32:=true` (`aav_spine_sim`'s `virtual_esp32`, which also reads `/vehicle/wheels`, `/vehicle/steering`, `/vehicle/brake`, `/vehicle/sim/jacks`) | `/vehicle/sim/esp32_outputs` (SpineOutputs, 50 Hz) |
 | `sim_camera_relay` | `/vehicle/sim/camera/front_left/image_raw` | `/sensors/camera/front_left/image_raw`; only with `faults:=true` in a world that renders sensors |
 | `sim_lidar_relay` | `/vehicle/sim/lidar/points` (the simulator's lidar, remapped there) | `/sensors/lidar/points`, as it came; only with `faults:=true` and the lidar (TODO 246) |
 | `truth_localizer` | `/vehicle/sim/truth`, TF `odom → base_link`; only with `sim.launch.py truth_pose:=true` (a test: the wiggle, TODO 149) | `/localization/odom/global` (the truth), TF `map → odom` so that `map → base_link` is the truth; `ekf_global` doesn't run |
@@ -115,13 +114,11 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 
 | Module | Holds | ROS? |
 |---|---|---|
-| `esp32_firmware.py` | `Esp32Firmware`: the 2025-26 C++ ESP32's frame handling, throttle ramp and brake | no |
-| `esp32_link.py` | `BridgeLink`: `sim_esp32`'s TCP end; the newest connection wins (6 Dec: a reconnect at start-up left the old, half-open one held and the new one unread, so the car never moved) | no |
 | `faults.py` | the sensors' fault modes, `Fault`; the actuators', `ActuatorFaults` | no |
 | `sources.py` | what `/system/source` announces | no |
 | `worlds.py` | which world renders which sensors (`has_sensors`); each world's lane map (`lane_map_file`); the simulator's name (`check_simulator`; the old name `own` went on 20 Nov) and `camera_lockstep` | no |
 | `pose_frames.py` | `map_to_odom`: the `map → odom` that puts the car on the truth (`truth_localizer`) | no |
-| `sim_*.py` | the node still in Python (`sim_esp32`); the car's and the sensor nodes' rules are `aav_sim_nodes`' `sim-parts` (each wheel's speed, the car on stands, the actuator overrides: `car.rs`) | yes |
+| `truth_localizer.py` | the node still in Python (a test's truth pose); the car's and the sensor nodes' rules are `aav_sim_nodes`' `sim-parts` (each wheel's speed, the car on stands, the actuator overrides: `car.rs`) | yes |
 
 Models (`models/`): `obstacle` (the bench's 1 m box), `post` (person-sized, for the
 lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`,

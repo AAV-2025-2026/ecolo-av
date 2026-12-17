@@ -26,7 +26,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [plan_around:=true] [things:=false]
       [watchdog:=true] [geofence:=true] [geofence_radius:=]
       [watch_hud:=false] [faults:=false] [spine:=false] [arm:=true]
-      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp] [esp32_status_port:=8766]
+      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=rust] [esp32_status_port:=8766]
       [legacy_impl:=rust]
       [bridge:=rust|python]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
@@ -359,17 +359,15 @@ bench's argument names:
                       Ravensim's car. rc_pad_mode:=high (manual, the default) or low
                       (normal: the right stick up gives the car to the computer)
   esp32:=true         today's car in the loop: ego -> legacy_uart_bridge (the car's own)
-                      -> 13-byte frames over local TCP -> sim_esp32 (the 2025-26 C++
-                      firmware's logic: its throttle ramp, brake, no timeout) -> the
+                      -> 13-byte frames over local TCP -> sim_esp32 (the Rust
+                      firmware's own logic, aav_spine_sim's virtual_esp32) -> the
                       actuator model -> Ravensim. esp32_loop:= is the bridge's
                       speed_loop.mode: pi (the default here) or open (the 2025-26 mapping)
                       legacy_impl:=rust (the default, aav_legacy) or python picks the
                       bridge's language. Like the car, it also runs the boot self-test
                       (actuators: the bridge's frames) and a battery stand-in (mock_battery)
-                      esp32_impl:=cpp (the default: sim_esp32, the C++ in Python) or
-                      rust (aav_spine_sim's virtual_esp32: the Rust firmware's own logic,
-                      the same port, topic and page, plus Controls, Measure and Tests at
-                      http://127.0.0.1:8766/bench; web screens step 4)
+                      esp32_impl:=rust only (17 Dec: the C++ in Python went); its page
+                      has Controls, Measure and Tests at http://127.0.0.1:8766/bench
   ghost:=true        a pretend person only navigation sees (aav_ghost), for stopping tests
                       with nothing in the world: pixi run ghost ahead 10, pixi run ghost off.
                       Its own costmap layer and stop zone source: it only adds
@@ -1521,16 +1519,15 @@ def generate_launch_description():
                                           'keeps it off'),
         DeclareLaunchArgument('esp32', default_value=setups.CHOSEN,
                               description="today's car in the loop: legacy_uart_bridge and "
-                                          'sim_esp32, the C++ firmware standing in. Empty: '
+                                          'sim_esp32, the Rust firmware standing in. Empty: '
                                           "the set-up's choice, else false"),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='with esp32:=true: legacy_uart_bridge in rust '
                                           '(aav_legacy) or python (aav_legacy_py)'),
-        DeclareLaunchArgument('esp32_impl', default_value='cpp',
-                              description='with esp32:=true: which ESP32 stands in: cpp '
-                                          "(sim_esp32, the 2025-26 C++ firmware's logic in "
-                                          "Python) or rust (virtual_esp32, the Rust firmware's "
-                                          'own, with Controls, Measure and Tests on its page)'),
+        DeclareLaunchArgument('esp32_impl', default_value='rust',
+                              description='with esp32:=true: which ESP32 stands in: rust '
+                                          "only (virtual_esp32, the Rust firmware's own, with "
+                                          'Controls, Measure and Tests on its page)'),
         DeclareLaunchArgument('esp32_status_port', default_value='8766',
                               description="with esp32:=true: the ESP32 stand-in's page and "
                                           '/ws on 127.0.0.1, which the web page reads; another '

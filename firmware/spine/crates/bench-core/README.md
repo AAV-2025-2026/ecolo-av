@@ -110,4 +110,4 @@ hardware lead's call: W1) or the virtual car's ESP32 carries the requests out.
 cd firmware/spine && cargo test -p bench-core
 ```
 
-The virtual car's ESP32 (`virtual-esp32`, `esp32_impl:=rust`) runs it; no board program yet.
+The virtual car's ESP32 (`virtual-esp32`, `sim.launch.py esp32:=true`) runs it; no board program yet.

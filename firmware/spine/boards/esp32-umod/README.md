@@ -221,8 +221,8 @@ Read only, off by default, **never flashed yet**. The plan's step 8
    that file. Without it the build stops with a `compile_error!` that says this.
 3. `pixi run esp build --features wifi-status` (add `json-log` to see the lines on the cable
    too). Never share that ELF: it holds the password.
-4. Try the page first without a board: `python3 tools/esp32_status_sim.py`, then open
-   <http://127.0.0.1:8765/>. On the board: `http://<its address>/` (its log says it).
+4. Try the page first without a board: `pixi run virtualcar`, then open
+   <http://127.0.0.1:8766/> (the virtual car's ESP32 serves it). On the board: `http://<its address>/` (its log says it).
 
 ### Sizes (7 Nov, built, not flashed)
 
