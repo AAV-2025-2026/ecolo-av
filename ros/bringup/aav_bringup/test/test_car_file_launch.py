@@ -148,8 +148,8 @@ def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
     topics: [/sensors/gps/fix]
 """)
     assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') not in started(SIM, car_file=path)
-    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') in started(SIM, car_file=path,
-                                                               gps_part='real')
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') in started(
+        SIM, car_file=path, gps_part='real')
 
 
 def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobody_there):
@@ -374,8 +374,8 @@ def test_the_imu_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
     topics: [/sensors/imu/data_raw]
 """)
     assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') not in started(SIM, car_file=path)
-    assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') in started(SIM, car_file=path,
-                                                               imu_part='sim')
+    assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') in started(
+        SIM, car_file=path, imu_part='sim')
 
 
 def test_the_real_car_file_refuses_a_component(monkeypatch, tmp_path, nobody_there):

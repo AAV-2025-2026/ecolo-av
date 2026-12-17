@@ -87,7 +87,7 @@ def spin_until(ros, done, seconds=10.0, each=None):
 
 
 def sources_from(ros, announcer, seconds=10.0):
-    """The announcer's latched /system/source message."""
+    """Return the announcer's latched /system/source message."""
     got = []
     sub = ros.create_subscription(
         DataSource, '/system/source',
