@@ -48,7 +48,7 @@ ways, is in on a Mac). The first build downloads ONNX Runtime (pyke's build, for
 | Parameter | Default | Means |
 |---|---|---|
 | `detector` | `rfdetr` | `rfdetr` only (YOLO is the Python's) |
-| `backend` | `auto` | this node's own: `auto` (Core ML itself on a Mac, unless `device` or `model` asks for ONNX Runtime, or the `.mlpackage` is missing; else ONNX Runtime), `coreml`, `ort` |
+| `backend` | `auto` | this node's own: `auto` (Core ML itself on a Mac, unless `device` or `model` asks for ONNX Runtime, or the `.mlpackage` is missing; else ONNX Runtime), `coreml`, `ort`. Its launch argument is `detector_backend` (17 Dec): a plain `backend` took the geofence's (`sim`) in sim.launch.py, and the node stopped |
 | `model` | empty | an `.onnx` or a `.mlpackage`; empty = `models/rf-detr-nano.mlpackage` (Core ML) or `.onnx`, from the repo's root |
 | `device` | `auto` | ONNX Runtime: `auto`, `cpu`, `coreml` (or `mps`), `cuda`, `tensorrt`. Core ML: `auto`, `coreml`, `mps` (all compute units) or `cpu` |
 | `confidence`, `labels`, `publish_image`, `extra_images` | 0.5, empty, true, empty | as the Python's |

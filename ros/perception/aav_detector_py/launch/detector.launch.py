@@ -30,7 +30,7 @@ What you can set:
               (models/rf-detr-nano.mlpackage) or ONNX Runtime (models/rf-detr-nano.onnx;
               device: auto, cpu, coreml, tensorrt); raw pictures only (docs/onnx.md; not
               built on Linux yet). python: aav_detector_py, PyTorch
-  backend     the Rust detector's runtime: auto (the default: Core ML itself on a Mac,
+  detector_backend  the Rust detector's runtime: auto (the default: Core ML itself on a Mac,
               when its .mlpackage is here; else ONNX Runtime), coreml or ort
 
 The detector runs as `python3 -m aav_detector_py.detector`: the python3 of the environment that
@@ -91,7 +91,7 @@ def detector(context):
             '-r', 'detections/image:=/perception/detections/image']
     if impl == 'rust':
         # The Rust node's own: which runtime (the Python has none).
-        args += ['-p', ['backend:=', arg('backend')]]
+        args += ['-p', ['backend:=', arg('detector_backend')]]
     print(f'[detector.launch.py] the detector: {impl}', flush=True)
     return [ExecuteProcess(name=arg('node_name'), output='screen', emulate_tty=True,
                            cmd=program + args)]
@@ -107,7 +107,7 @@ def generate_launch_description():
         DeclareLaunchArgument('model', default_value='',
                               description="the model file; empty = the detector's own"),
         DeclareLaunchArgument('device', default_value='auto'),
-        DeclareLaunchArgument('backend', default_value='auto',
+        DeclareLaunchArgument('detector_backend', default_value='auto',
                               description="the Rust detector's runtime: auto (Core ML itself "
                                           'on a Mac, else ONNX Runtime), coreml or ort'),
         DeclareLaunchArgument('confidence', default_value='0.5'),

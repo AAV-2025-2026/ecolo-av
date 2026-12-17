@@ -1271,3 +1271,23 @@ def test_stands_twin_plays_the_real_car_on_its_stands():
         'control/sim/actuator_cmd': 'control/car/actuator_cmd'}
     with pytest.raises(ValueError, match='stands_twin'):
         started(RAVENSIM, stands_twin='true', esp32='true')
+
+
+def declared(module):
+    """The launch arguments a launch file declares."""
+    from launch.actions import DeclareLaunchArgument
+    return {a.name for a in module.generate_launch_description().entities
+            if isinstance(a, DeclareLaunchArgument)}
+
+
+def test_the_detectors_runtime_is_not_the_backend_argument():
+    """
+    An included launch file's arguments can reach the next one included (17 Dec).
+
+    The detector's runtime was `backend`: the geofence's `backend` (`sim`, from
+    sim.launch.py) reached the Rust detector, which stopped ("backend:=sim: auto, coreml
+    or ort").
+    """
+    detector = declared(load('aav_detector_py', 'detector.launch.py'))
+    assert 'detector_backend' in detector
+    assert 'backend' not in detector
