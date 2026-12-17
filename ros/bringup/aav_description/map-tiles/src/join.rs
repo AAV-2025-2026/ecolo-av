@@ -15,6 +15,7 @@
 //!
 //! | Rule | Why |
 //! |---|---|
+//! | first lined up on the areas already joined round it ([`lineup`]); refused over 2 m, 3° or a 0.3 m fit | GPS can be metres off; the guess is no reference |
 //! | every file is a hard link to the folder joined from; a changed file is unlinked first | the folder it came from is never written; a join costs megabytes |
 //! | a guessed point inside the footprint goes only where the drives **saw** ([`AreaMap::saw`]) | no hole where a parked van hid a wall |
 //! | the seam: both kept 1 m each side of the outline when the fit is under 0.1 m, else a hard cut | no hole in NDT, and no doubled wall |
@@ -38,8 +39,10 @@ use crate::write::yaml;
 use crate::{Layer, Manifest, Object, ObjectClass, ObjectSource, TileError};
 
 pub mod footprint;
+pub mod lineup;
 
 pub use footprint::{Footprint, Shape, WIDEN_M};
+pub use lineup::{line_up, LineUp, LinedUp, OnGuess};
 
 /// The seam's half width (m): with a good fit, both maps are kept this far each side of
 /// the footprint's outline.
@@ -65,6 +68,8 @@ pub enum JoinError {
     Bad(PathBuf, String),
     /// The folder to write is already there: a join never writes over one.
     Exists(PathBuf),
+    /// The area map doesn't line up on the joined areas round it: nothing written.
+    Refused(String),
 }
 
 impl fmt::Display for JoinError {
@@ -78,6 +83,7 @@ impl fmt::Display for JoinError {
                 "{} is there already: a join never writes over a folder",
                 path.display()
             ),
+            Self::Refused(why) => write!(f, "refused, nothing written: {why}"),
         }
     }
 }
@@ -178,12 +184,19 @@ pub struct Joined {
     pub drives: Vec<String>,
     /// Its footprint: where this join changed the map (a later join lines up on it).
     pub footprint: Footprint,
-    /// The move applied to the area's map before the cut.
+    /// What it was lined up on: the joined areas round it, or GPS alone.
+    #[serde(default)]
+    pub lined_up: LinedUp,
+    /// The move applied to the area's map before the cut (none with GPS alone).
     pub moved: Moved,
     /// The mean distance (m) from the moved points to the joined areas' round it, when
     /// it was lined up on them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_m: Option<f64>,
+    /// With GPS alone: NDT's match onto the OpenStreetMap guess, recorded, **not applied**
+    /// (the join view's yellow warning).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_guess: Option<OnGuess>,
     /// When it was joined (UTC, `2026-12-21T15:02Z`).
     pub baked: String,
     /// The folder it was joined into (its name).
@@ -456,17 +469,28 @@ pub fn utc_stamp(seconds: u64) -> String {
 ///
 /// [`JoinError`]: the folder is there already, or a file can't be read or written.
 pub fn join(job: &Join<'_>) -> Result<Report, JoinError> {
-    let about = job.footprint.middle();
-    join_moved(job, Moved::none(about), None)
-}
-
-/// The join with the area's map moved by `moved`, its fit `fit` (none: not lined up).
-fn join_moved(job: &Join<'_>, moved: Moved, fit: Option<f64>) -> Result<Report, JoinError> {
     if job.out.exists() {
         return Err(JoinError::Exists(job.out.to_path_buf()));
     }
     let source = job.source.canonicalize().map_err(io_at(job.source))?;
     let mut manifest = Manifest::read(&source)?;
+    // Line up first: a refusal writes nothing.
+    let earlier: Vec<&Footprint> = manifest.joined.iter().map(|j| &j.footprint).collect();
+    let round = ring_points(&source, &manifest.grid, job.footprint)?;
+    let lined =
+        line_up(job.footprint, &earlier, &round, &job.map.points).map_err(JoinError::Refused)?;
+    let (moved, fit, lined_up, on_guess) = match lined {
+        LineUp::Joined { moved, fit_m } => (moved, Some(fit_m), LinedUp::JoinedAreas, None),
+        LineUp::Gps { on_guess } => (
+            Moved::none(job.footprint.middle()),
+            None,
+            LinedUp::Gps,
+            on_guess.map(|g| OnGuess {
+                moved: g.moved.rounded(),
+                fit_m: (g.fit_m * 1e3).round() / 1e3,
+            }),
+        ),
+    };
     let name = job
         .out
         .file_name()
@@ -513,8 +537,10 @@ fn join_moved(job: &Join<'_>, moved: Moved, fit: Option<f64>) -> Result<Report, 
             area: job.area.to_owned(),
             drives: job.map.drives.clone(),
             footprint: job.footprint.clone(),
+            lined_up,
             moved: moved.rounded(),
             fit_m: fit.map(|f| (f * 1e3).round() / 1e3),
+            on_guess,
             baked: job.baked.clone(),
             from: source
                 .file_name()
@@ -540,6 +566,27 @@ fn join_moved(job: &Join<'_>, moved: Moved, fit: Option<f64>) -> Result<Report, 
             Err(e)
         }
     }
+}
+
+/// The tiles' NDT points in the chunks the ring round the footprint reaches.
+fn ring_points(
+    dir: &Path,
+    grid: &Grid,
+    footprint: &Footprint,
+) -> Result<Vec<ndt_core::Point>, JoinError> {
+    let mut points = Vec::new();
+    for key in footprint.chunks_within(grid, lineup::RING_M) {
+        let path = Layer::Ndt.path(dir, key);
+        match File::open(&path) {
+            Ok(file) => points.extend(
+                ndt_core::pcd::read(io::BufReader::new(file))
+                    .map_err(|e| JoinError::Bad(path.clone(), e.to_string()))?,
+            ),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(JoinError::Io(path, e)),
+        }
+    }
+    Ok(points)
 }
 
 fn layer_of(detail: Detail) -> Layer {

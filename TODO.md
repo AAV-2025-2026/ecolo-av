@@ -73,7 +73,7 @@ Hardware choices are the hardware lead's ([hardware layer](docs/hardware-layer.m
 | Design | What | Status |
 |---|---|---|
 | [RavenBody](docs/designs/2026-12-15_raven-body.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; Rapier physics; a first drone last | ⬜ design, reviewed 17 Dec |
-| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | 🟡 step 1 built 17 Dec (`tile-join`, [how](docs/map-tiles.md#joining-a-driven-area-tile-join)); steps 2-7 left |
+| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | 🟡 steps 1-2 built 17 Dec (`tile-join`, lining up; [how](docs/map-tiles.md#joining-a-driven-area-tile-join)); steps 3-7 left |
 | [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md) | the lane layer in RavenTiles | ⬜ design, reviewed 17 Dec |
 
 ### Profiling (down the road)

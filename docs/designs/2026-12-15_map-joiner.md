@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Step 1 built 17 Dec (`tile-join`).
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up).
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -379,6 +379,17 @@ gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
 | 2D cells | chunk-map's rule | chunk-map's (the worst of the area cells whose middles fall in a chunk cell); a chunk cell none fell in (area cells bigger than 0.25 m, or turned) takes the area cell under its middle |
 | The first join's `from:` | `chunks-0` after the move | `chunks` (the folder as it is): moving it to `chunks-0` and the link are step 4's |
 | `docs/features.md`'s "World" | a type | there is no World type: the row sits under Navigation, beside the map tiles |
+
+### Built 17 Dec: step 2, lining up
+
+| Point | The design said | Built |
+|---|---|---|
+| The match | `ndt-core`'s `align` | NDT's basin is narrow on crisp walls (a wall's curve is centimetres thin): from 1 m off it moved 0.06 m. So the best slide is found first (out to 3.5 m: a 0.5 m grid, then 0.1 m, scored by the fit), then `align` from there; NDT's answer kept when it fits no worse |
+| "Joined areas in the ring" | the joined areas' `ndt/` points | the tiles' points in the ring that lie inside an earlier `joined:` record's footprint |
+| "Nothing joined" | none | under 50 such points |
+| The fit | mean nearest distance | over the moved points in the joined part of the ring; each distance at most 2 m |
+| The record | `moved`, `fit_m` | also `lined_up: joined_areas` or `gps`, and with `gps` an `on_guess:` (the match onto the guess and its fit, not applied) |
+| ndt-core | a new dependency | already one (the PCD files); no change |
 
 ---
 

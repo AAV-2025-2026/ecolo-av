@@ -36,6 +36,7 @@ go"). A Rust crate with no ROS. The page: [docs/map-tiles.md](../../../../docs/m
 | `write::write_layers(dir, &Sources)` | the lanes, stops, objects and scene layers into a folder with a `chunks.yaml`, then the manifest as version 3 |
 | `geom::line_chunks`, `ring_chunks`, `segment_touches` | which chunks a line or an outline touches |
 | `join::join(&Join)`, `join::AreaMap::read`, `join::Footprint` (`read_area`, `reach`, `chunks_within`), `join::next_folder`, `join::Joined` | the map joiner: one area's map (`map-area`'s `ndt.pcd`, `map2d.yaml`, `labels.yaml`) into a new copy of the tiles, inside the area's footprint (its outline widened 12 m); unchanged files hard-linked; the record in `joined:` |
+| `join::line_up` (`join::lineup`) | before the cut: the area map lined up on the joined areas in a 30 m ring (a slide search, then `ndt-core`'s matcher); over 2 m, 3° or a 0.3 m fit refused; nothing joined: GPS alone, the match onto the guess recorded only |
 | `tile-join <area map> --footprint F --tiles DIR [--out DIR]` (a binary) | the same from the command line: writes `chunks-<n+1>/` beside the tiles, then prints the `map_cells.py --chunks` line for `cells/` |
 | `tile-layers <tiles> [--osm F] [--datum LAT,LON] [--stops F] [--objects F] [--scene WORLD.sdf]` (a binary, feature `sdf`) | the same from the command line; `pixi run campus` runs it (the campus: 2.5 s, 0.8 s without the scene) |
 

@@ -183,7 +183,7 @@ same followers.
 
 ## Joining a driven area (`tile-join`)
 
-The [map joiner](designs/2026-12-15_map-joiner.md) (step 1 built, 17 Dec) puts one
+The [map joiner](designs/2026-12-15_map-joiner.md) (steps 1-2 built, 17 Dec) puts one
 area's map from drives into a **new copy** of the tiles, inside the area's footprint only.
 
 ```text
@@ -208,6 +208,17 @@ ring: [[-708.0, -768.0], [-660.0, -768.0], [-660.0, -730.0], [-708.0, -730.0]]  
 # a road instead:  line: [[x, y], ...]  and  half_width_m: 4.0
 widen_m: 12.0        # optional: 12 m, the lidar's useful reach
 ```
+
+### Lining up first
+
+GPS can be metres off, so the area's map is first lined up on the areas **already joined**
+in a 30 m ring round its footprint (never on the OpenStreetMap guess).
+
+| Check | Rule | If it fails |
+|---|---|---|
+| move | the best slide out to 3.5 m (a 0.5 m grid, then 0.1 m), then `ndt-core`'s NDT matcher from there; turned about the area's middle | over **2 m** or **3°**: refused, nothing written |
+| fit | the mean distance from each moved point to the nearest joined point (2 m at most each) | over **0.3 m**: refused |
+| nothing joined in the ring (under 50 points) | GPS alone; the match onto the guess recorded in `on_guess:`, **not applied**; `tile-join` prints a WARNING | - |
 
 ### What changes
 
@@ -236,8 +247,10 @@ joined:
 - area: lot:P4
   drives: [2026-12-20_campus_1, 2026-12-20_campus_2]
   footprint: {ring: [[...]], widen_m: 12.0}   # where it changed: later joins line up on it
-  moved: {x_m: 0.41, y_m: -0.22, yaw_deg: 0.3, about: [-684.0, -749.0]}   # turned about `about`
+  lined_up: joined_areas                       # or gps: nothing joined round it
+  moved: {x_m: 0.41, y_m: -0.22, yaw_deg: 0.3, about: [-684.0, -749.0]}   # applied; turned about `about`
   fit_m: 0.12
+  # with gps:  on_guess: {moved: {...}, fit_m: 0.6}   the match onto the guess, NOT applied
   baked: 2026-12-21T15:02Z
   from: chunks-6
 ```

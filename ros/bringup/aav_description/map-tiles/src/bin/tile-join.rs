@@ -9,14 +9,16 @@
 //! `--footprint`: a small YAML file, the area's id and its outline (`area:`, `ring:` or
 //! `line:` with `half_width_m:`; `widen_m:` 12 if left out). `--tiles`: the tiles joined
 //! from (`maps/campus/chunks`). `--out`: the new folder; `chunks-<n+1>` beside the tiles
-//! if left out. Nothing is written over; the tiles joined from are never changed.
+//! if left out. Nothing is written over; the tiles joined from are never changed. The area
+//! map is lined up first on the areas already joined round it; over 2 m or 3°, or a fit over
+//! 0.3 m, the join is refused and nothing is written.
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use map_tiles::join::{join, next_folder, utc_stamp, AreaMap, Footprint, Join};
+use map_tiles::join::{join, next_folder, utc_stamp, AreaMap, Footprint, Join, LinedUp};
 
 const USAGE: &str = "usage: tile-join <area map> --footprint FILE --tiles DIR [--out DIR]";
 
@@ -86,6 +88,26 @@ fn run(args: &Args) -> Result<(), String> {
         },
         started.elapsed().as_secs_f64()
     );
+    let r = &report.record;
+    match r.lined_up {
+        LinedUp::JoinedAreas => println!(
+            "tile-join: lined up on the joined areas round it: moved {:.2} m, {:.2} m, {:.2}°; fit {:.2} m",
+            r.moved.x_m,
+            r.moved.y_m,
+            r.moved.yaw_deg,
+            r.fit_m.unwrap_or_default()
+        ),
+        LinedUp::Gps => match r.on_guess {
+            Some(g) => println!(
+                "tile-join: WARNING nothing joined round it: GPS alone. The match onto the \
+                 OpenStreetMap guess ({:.2} m, {:.2} m, {:.2}°; fit {:.2} m) is recorded, not applied",
+                g.moved.x_m, g.moved.y_m, g.moved.yaw_deg, g.fit_m
+            ),
+            None => println!(
+                "tile-join: WARNING nothing joined round it: GPS alone (no match onto the guess either)"
+            ),
+        },
+    }
     if !report.cells_to_remake.is_empty() {
         let keys: Vec<String> = report
             .cells_to_remake
