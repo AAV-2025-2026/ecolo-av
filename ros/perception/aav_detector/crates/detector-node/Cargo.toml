@@ -18,9 +18,10 @@ rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"
 
-# A Mac: Core ML too (its GPU).
+# A Mac: Core ML itself (the default there, backend:=auto) and ONNX Runtime's Core ML
+# provider (backend:=ort device:=coreml).
 [target.'cfg(target_os = "macos")'.dependencies]
-detector-core = { path = "../detector-core", features = ["ort", "coreml"] }
+detector-core = { path = "../detector-core", features = ["ort", "coreml", "coreml-native"] }
 
 [features]
 # The Orin: cargo build --features tensorrt (CMake: -DDETECTOR_FEATURES=tensorrt). Untested.

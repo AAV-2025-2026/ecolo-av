@@ -61,6 +61,35 @@ The same scene each run, a threshold of 0.5. No false person anywhere.
   its postprocessor, so `cam_direct.py` decodes the boxes as it does RF-DETR's.
 - YOLO11n's `.mlpackage` runs through Ultralytics (its own NMS on the CPU).
 
+## The Rust detector on Core ML itself (17 Dec)
+
+`aav_detector` now runs the `.mlpackage` through Core ML directly on a Mac
+(`backend:=auto`, the default there), not ONNX Runtime's Core ML provider. Same boxes:
+`cargo test --features ort,coreml,coreml-native --test parity` finds every one of the
+Python's (ONNX Runtime's) boxes on the four saved pictures, worst IoU 0.9999, scores
+within 0.0001.
+
+RF-DETR Nano, the Rust detector alone (`examples/timing.rs`, one runtime a process),
+60 passes over the two 640 x 360 pictures, back to back (not paced to a camera); the
+Mac's 1-minute load 5-7 (a full test ran beside it):
+
+| Runtime | Load (s) | ms median | ms 90 % | CPU % | Peak MB |
+|---|---|---|---|---|---|
+| ONNX Runtime, CPU | 0.1 | 32.8 | 39.8 | 502 | 255 |
+| ONNX Runtime + Core ML provider (before) | 6.1 (29 s uncached) | 9.0 | 12.8 | 77 | 1705 |
+| **Core ML itself (now)** | **0.1** (0.5 compiling) | **6.7-7.9** | **6.9-8.7** | **46-53** | **251-278** |
+
+- About **15 % faster**, **a third less CPU**, and **one seventh of the memory** (1.7 GB
+  to 0.26 GB). Back to back, the CPU gap is smaller than at the camera's 30 a second
+  (above: 202 % against 58 %), where ONNX Runtime's fixed cost per picture shows more.
+- Core ML compiles the package once (0.5 s) into `models/rf-detr-nano.cache/coreml-native/`.
+
+```sh
+cd ros/perception/aav_detector
+DETECTOR_ONNX=$PWD/../../../models/rf-detr-nano.onnx cargo run --release -p detector-core \
+    --features ort,coreml,coreml-native --example timing -- 60 native   # or cpu, coreml
+```
+
 ## Licences
 
 | Model | Code and weights | For our public repo |

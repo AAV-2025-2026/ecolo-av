@@ -30,3 +30,9 @@ def test_what_is_asked_for_by_name_is_what_runs():
     assert pick_detector_impl('python', built=True, has_model=True) == 'python'
     with pytest.raises(ValueError, match='pick one of auto, python, rust'):
         pick_detector_impl('cpp', True, True)
+
+
+def test_a_core_ml_package_named_by_hand_is_rusts():
+    """The Rust detector runs Core ML itself on a Mac (backend:=auto or coreml)."""
+    assert pick_detector_impl('auto', True, False, model='models/mine.mlpackage') == 'rust'
+    assert pick_detector_impl('auto', False, False, model='models/mine.mlpackage') == 'python'
