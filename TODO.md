@@ -28,7 +28,7 @@ One 0.6 PR, after #83 merges (Ben: not smaller PRs).
 | 10 | **Nightly driving scores**: s-course, parked car, walker, 3 runs each on the Mac; a score graph; scores, not gates | ⬜ |
 | 11 | **Status in pictures**: one page | ⬜ |
 | 12 | Profiling: see [Profiling (down the road)](#profiling-down-the-road), 0.7 | - |
-| 13 | **Reword the "error bars under 20 %" card** in [team tasks](docs/team-tasks.md): the localizer's stated uncertainty within 20 % of its real error | ⬜ |
+| 13 | **Reword the "error bars under 20 %" card** in [team tasks](docs/team-tasks.md): the localizer's stated uncertainty within 20 % of its real error | ✅ 17 Dec: the localizer target on card 10 (NEES 2.1 to 4.7); card 21's error bars, which are the car's fitted numbers, said plainly; a "Pick a card" note at the top |
 
 ## The real-car testing ladder
 

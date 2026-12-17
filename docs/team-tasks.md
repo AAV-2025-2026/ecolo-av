@@ -1,5 +1,10 @@
 # Team tasks: pick a track, then a card
 
+> **Pick a card.** Want to help? Choose one card below that fits your time and kit
+> (the **Suits**, **Time** and **Needs** rows say). Open an issue named after the card,
+> say "I'm on it", and do the card's steps. Stuck for more than an hour? Ask on the issue.
+> One card at a time; no card needs the whole stack.
+
 Jobs anyone on the team can pick up. Each card walks you through it: what to install,
 where the code is, the exact commands, what "done" looks like, and how to tell the team.
 No card needs you to know the whole stack.
@@ -582,7 +587,10 @@ that was unclear or wrong; an issue for anything broken.
 **How we test it.** In a hall there is no GPS, so the car must find itself by matching the
 lidar against a baked map (NDT). It goes wrong if the map has too few passes (NDT's fit stays
 near its floor, 2.3, and the page refuses to move) or if NDT and AMCL disagree. Pass: NDT
-TRACKING, a fit well above 2.3, AMCL within 0.5 m of NDT.
+TRACKING, a fit well above 2.3, AMCL within 0.5 m of NDT; and (a target) **the localizer's
+stated uncertainty is within 20 % of its real error** (in the sim: against the truth).
+`pixi run measure controllers --ndt` writes it in `results.md`, under "NDT: its spread
+against its errors", as the NEES: 3 is honest, **2.1 to 4.7** is within 20 %.
 
 1. `pixi run virtualcar places:=true`, then <http://localhost:8780/#places>, **Hall**.
 2. **LEARN**, drive slowly 8 m along a road and back (`pixi run keyboard --sim` in another
@@ -947,8 +955,8 @@ IMU and the wheels measure the same move, so they check each other.
 4. Read `report.md`; copy only the **trusted** lines from `vehicle-yaml.txt` into
    `ros/bringup/aav_description/config/vehicle.yaml`, by hand, in a PR.
 
-**Pass:** each number with an error bar under 20 % of itself (a target), the same both ways
-down the hall. **Report:** the PR, with the report folder named in it.
+**Pass:** each number's error bar (how far the passes disagree) is under 20 % of the
+number itself (a target), and the number is the same both ways down the hall. **Report:** the PR, with the report folder named in it.
 
 ---
 
