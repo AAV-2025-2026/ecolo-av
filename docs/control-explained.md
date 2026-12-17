@@ -210,7 +210,7 @@ The P part reacts less to a new set speed, but still fully to the car's own spee
 | The loop | `firmware/spine/crates/spine-core/src/speed_loop.rs`, every 10 ms on the ESP32 |
 | Profiles | `default`, `smooth`, `lqi` (`speed_loop:=`) |
 | Anti-windup | clamping: no integrating while the throttle is pinned |
-| Brake | a separate P loop past a 0.2 m/s coast band |
+| Brake | a separate P loop on the whole overspeed, once past a 0.2 m/s coast band (17 Dec) |
 
 ### Better
 

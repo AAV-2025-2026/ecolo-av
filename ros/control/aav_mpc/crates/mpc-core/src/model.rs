@@ -87,7 +87,7 @@ pub struct PiLoop {
     pub setpoint_weight: f64,
     /// How the integral is kept from winding up.
     pub anti_windup: AntiWindup,
-    /// Brake (0..1) per m/s of overspeed beyond `coast_band`.
+    /// Brake (0..1) per m/s of overspeed, once it is past `coast_band`.
     pub brake_gain: f64,
     /// Overspeed (m/s) handled by coasting before the brake is used.
     pub coast_band: f64,
@@ -169,9 +169,9 @@ impl PiLoop {
                 }
             }
         };
-        let overspeed = -error - self.coast_band;
-        if overspeed > 0.0 {
-            (0.0, clip(self.brake_gain * overspeed, 0.0, 1.0), 0.0)
+        // Past the coast band, the brake on the whole overspeed (spine-core, TODO 7a).
+        if -error > self.coast_band {
+            (0.0, clip(self.brake_gain * -error, 0.0, 1.0), 0.0)
         } else {
             (clip(prop + integral, 0.0, 1.0), 0.0, integral)
         }

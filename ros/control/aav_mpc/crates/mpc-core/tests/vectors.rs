@@ -1,6 +1,8 @@
 //! The model held to the Python's own numbers, step for step (vectors.json, made by the
 //! Python `lag_model.py` before it went on 3 Dec: git tag `save/mpc-variants`). Frozen: the
-//! model must not drift from them. The tracker no longer matches the Python's commands (the
+//! model must not drift from them. 17 Dec (TODO 7a): the 12 cases past the coast band
+//! recomputed with that `lag_model.py`, its PI brake changed as spine-core's (the whole
+//! overspeed); every other case came out the same, to the bit. The tracker no longer matches the Python's commands (the
 //! one MPC smooths its line, costs the sideways jerk and plans the steering's deadband).
 
 use car_model::ActuatorConfig;

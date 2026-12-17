@@ -164,7 +164,7 @@ class SpeedLoopConfig:
     integral_limit: float = 0.3  # the most throttle the integral may add (beyond its share)
     setpoint_weight: float = 1.0  # b: the share of the target the P term sees (1: plain PI)
     anti_windup: str = 'bounds'  # 'bounds' (0..limit only) or 'clamp' (and not while pinned)
-    brake_gain: float = 0.5      # brake per m/s of overspeed past coast_band
+    brake_gain: float = 0.5      # brake per m/s of overspeed, once past coast_band
     coast_band: float = 0.2      # m/s too fast that coasting handles
     stopped_speed: float = 0.05  # m/s: slower counts as stopped; a slower target is a stop
     hold_brake: float = 0.3      # brake held while stopped with a zero target
@@ -291,10 +291,10 @@ class SpeedLoop:
                                                or (demand < 0.0 and error < 0.0))
         if not pinned:
             self.integral = integral
-        overspeed = -error - c.coast_band
-        if overspeed > 0.0:
+        # Past the coast band, the brake on the whole overspeed (spine-core, TODO 7a, 17 Dec).
+        if -error > c.coast_band:
             self.integral = 0.0
-            return Demand(0.0, clamp(c.brake_gain * overspeed, 0.0, 1.0), self.reverse)
+            return Demand(0.0, clamp(c.brake_gain * -error, 0.0, 1.0), self.reverse)
         return Demand(clamp(proportional + self.integral, 0.0, 1.0), 0.0, self.reverse)
 
     def _lqi(self, q, t, m, stopped, dt):

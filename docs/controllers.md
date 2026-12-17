@@ -93,7 +93,7 @@ the error added up over time (I). No D.
 | ✅ Benefits | simple; tiny on a chip; no model needed; the I term cancels a hill or drag |
 | ❌ Weaknesses | waits for an error before it acts, so it's always a little late; today's gains overshoot 15-18 % and take about 13 s to settle; the brake is P only (no I) |
 | Needs | wheel speed. No model, no solver |
-| On our car | `firmware/spine/crates/spine-core/src/speed_loop.rs`: kp 0.3, ki 0.1, brake 0.5 per m/s beyond a 0.2 m/s coast band, hold 0.3 when stopped. A set speed under 0.05 m/s is a stop (3 Dec); only after a hold at 0 does it let the brake go |
+| On our car | `firmware/spine/crates/spine-core/src/speed_loop.rs`: kp 0.3, ki 0.1, brake 0.5 per m/s too fast once past a 0.2 m/s coast band (on the whole overspeed since 17 Dec, TODO 7a), hold 0.3 when stopped. A set speed under 0.05 m/s is a stop (3 Dec); only after a hold at 0 does it let the brake go |
 | Status | **in use** in Ravensim and the bench. Not on today's car: its ESP32 has no wheel speed, so it runs open loop (speed ÷ 3.0 m/s) |
 
 Numbers from the model ([vehicle-model.md](vehicle-model.md#tuning-the-speed-loop)):

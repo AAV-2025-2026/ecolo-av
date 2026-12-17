@@ -175,7 +175,7 @@ s = −0.275 ± 0.273j          ωn = 0.39 rad/s,   ζ = 0.71
 |---|---|---|
 | throttle 0 to 1 | `clamp01` | big errors saturate: the car speeds up at a_max at most |
 | the integral 0 to 0.3 | `integral_limit` | anti-windup; holds up to 0.3 × K = 4.5 m/s on the flat. **But** if K is really 3 (a 5x weaker throttle), only about 1.4 m/s: 2 m/s needs 0.67 of throttle |
-| the brake | a P loop beyond the 0.2 m/s coast band | slowing down is a different, P-only loop: B(s) = −b_max / ((s + d)(τb s + 1)) |
+| the brake | a P loop on the whole overspeed, once past the 0.2 m/s coast band (17 Dec, TODO 7a) | slowing down is a different, P-only loop: B(s) = −b_max / ((s + d)(τb s + 1)) |
 | the set speed's ramp | 1.5 m/s² | steps become ramps (the table above) |
 | the throttle's deadband | `throttle_deadband` | 0 today; a real one adds a dead zone at low speed |
 

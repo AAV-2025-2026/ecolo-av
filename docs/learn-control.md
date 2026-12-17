@@ -50,7 +50,7 @@ I term, so it can't grow huge while the car is stuck.
 | `ki` | 0.1 | +10 % throttle per second of being 1 m/s too slow |
 | `integral_limit` | 0.3 | the I term never gives more than 30 % (anti-windup) |
 | `coast_band` | 0.2 m/s | up to this much too fast: just less throttle, no brake |
-| `brake_gain` | 0.5 | 50 % brake per 1 m/s too fast, beyond the coast band |
+| `brake_gain` | 0.5 | 50 % brake per 1 m/s too fast, once past the coast band (on the whole of it, since 17 Dec) |
 | `hold_brake` | 0.3 | 30 % brake when stopped, so the car can't roll |
 
 **Example: target 1.5 m/s, measured 1.0 m/s.**
@@ -61,8 +61,10 @@ I term, so it can't grow huge while the car is stuck.
 | I, after 1 s of that | 0.1 × 0.5 × 1 s | + 5 % |
 | Total | | **20 %**, and rising until the speed is right |
 
-**Example: target 1.0 m/s, measured 1.5 m/s (downhill).** 0.5 m/s too fast, minus the
-0.2 coast band = 0.3. Brake = 0.5 × 0.3 = **15 %**. Throttle and brake are never on together.
+**Example: target 1.0 m/s, measured 1.5 m/s (downhill).** 0.5 m/s too fast: past the 0.2
+coast band, so the brake, on all of it. Brake = 0.5 × 0.5 = **25 %**. Throttle and brake are
+never on together. (Until 17 Dec the brake took only what was past the band, 0.3, so 15 %:
+too weak to slow a car 0.2-0.3 m/s too fast, and the sensor watchdog latched OVERSPEED, TODO 7a.)
 
 ## 3. Where each loop closes on our car
 

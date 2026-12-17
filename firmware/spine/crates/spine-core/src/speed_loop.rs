@@ -151,7 +151,8 @@ pub struct SpeedLoopConfig {
     pub setpoint_weight: f32,
     /// How the integral is kept from winding up.
     pub anti_windup: AntiWindup,
-    /// Brake (0..1) per m/s of overspeed beyond `coast_band`.
+    /// Brake (0..1) per m/s of overspeed, once it is past `coast_band` (7a, 17 Dec: the
+    /// whole overspeed, not only what is past the band).
     pub brake_gain: f32,
     /// Overspeed (m/s) handled by coasting before the brake is used.
     pub coast_band: f32,
@@ -444,12 +445,16 @@ impl SpeedLoop {
         if !pinned {
             self.integral = integral;
         }
-        let overspeed = -error - c.coast_band;
-        if overspeed > 0.0 {
+        // Past the coast band, the brake on the whole overspeed, not on what is past the
+        // band (TODO 7a, 17 Dec): a car 0.2-0.3 m/s too fast then slowed at 0.1-0.25 m/s²,
+        // so a gentle slow-down kept it just over the sensor watchdog's 0.2 m/s margin
+        // without slowing at its 0.3 m/s², and OVERSPEED latched. The band still says when
+        // to brake; inside it the car coasts, as before.
+        if -error > c.coast_band {
             self.integral = 0.0;
             return Drive {
                 throttle: Effort::OFF,
-                brake: clamp01(c.brake_gain * overspeed),
+                brake: clamp01(c.brake_gain * -error),
                 reverse: self.reverse,
             };
         }
@@ -658,6 +663,19 @@ mod tests {
     fn coasts_when_slightly_fast() {
         let d = lp().update(1.0, 1.1, 0.02);
         assert_eq!(d.brake, 0.0);
+    }
+
+    #[test]
+    fn past_the_coast_band_it_brakes_on_the_whole_overspeed() {
+        // TODO 7a: asked 0.23, doing 0.46. The brake on 0.23 m/s, not on the 0.03 past the
+        // band: 0.115, about 0.35 m/s² on today's car (max_brake 3), so the sensor
+        // watchdog sees it slowing.
+        let c = SpeedLoopConfig::default();
+        let d = lp().update(0.23, 0.46, 0.02);
+        assert_eq!(d.throttle, 0.0);
+        assert!((d.brake - c.brake_gain * 0.23).abs() < 1e-6, "{d:?}");
+        // Inside the band it still coasts.
+        assert_eq!(lp().update(0.23, 0.42, 0.02).brake, 0.0);
     }
 
     #[test]
