@@ -173,7 +173,7 @@ ego's angle ──────────────────────�
   brake or turn (it reads only gravity, noise and contact bumps). `sim_imu` puts
   the car's forward and sideways acceleration at `imu_link` in its place (worked out from
   Gazebo's odometry, which follows the model), with the configured noise
-  (`aav_sim_models/imu.py`). The EKFs use only the yaw rate, so nothing
+  (`aav_sim_nodes` `sim-parts` `imu.rs`). The EKFs use only the yaw rate, so nothing
   else changes.
 
 How the simulated car connects:

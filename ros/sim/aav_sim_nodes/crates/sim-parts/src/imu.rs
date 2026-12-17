@@ -131,8 +131,9 @@ struct GaussMarkov {
 #[serde(deny_unknown_fields)]
 struct ImuModel {
     kind: Option<String>,
-    #[allow(dead_code)] // where the numbers came from: words, read by people
-    source: Option<String>,
+    /// Where the numbers came from: words, read by people.
+    #[serde(rename = "source")]
+    _source: Option<String>,
     gyro_white: Option<f64>,
     gyro_bias_walk: Option<f64>,
     gyro_bias_start: Option<f64>,

@@ -1,6 +1,6 @@
 [package]
 name = "sim-node"
-description = "Ravensim's car and sensor nodes as ROS 2 processes (rclrs): sim_gps, sim_imu, sim_radar, sim_lidar_relay, mock_battery"
+description = "Ravensim's car and sensor nodes as ROS 2 processes (rclrs), one binary each"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,26 @@ publish.workspace = true
 [[bin]]
 name = "mock_battery"
 path = "src/bin/mock_battery.rs"
+
+[[bin]]
+name = "sim_camera_relay"
+path = "src/bin/sim_camera_relay.rs"
+
+[[bin]]
+name = "sim_gps"
+path = "src/bin/sim_gps.rs"
+
+[[bin]]
+name = "sim_imu"
+path = "src/bin/sim_imu.rs"
+
+[[bin]]
+name = "sim_lidar_relay"
+path = "src/bin/sim_lidar_relay.rs"
+
+[[bin]]
+name = "sim_radar"
+path = "src/bin/sim_radar.rs"
 
 [dependencies]
 anyhow = "1"

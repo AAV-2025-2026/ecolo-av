@@ -189,3 +189,61 @@ pub type Shared<T> = Arc<Mutex<T>>;
 pub fn shared<T>(value: T) -> Shared<T> {
     Arc::new(Mutex::new(value))
 }
+
+/// A `PointCloud2`'s layout and bytes, for `cloud-view` to read.
+#[must_use]
+pub fn view(msg: &ros_env::sensor_msgs::msg::PointCloud2) -> cloud_view::CloudView<'_> {
+    cloud_view::CloudView {
+        fields: msg
+            .fields
+            .iter()
+            .map(|f| cloud_view::Field {
+                name: f.name.as_str(),
+                offset: f.offset,
+                datatype: f.datatype,
+                count: f.count,
+            })
+            .collect(),
+        width: msg.width,
+        height: msg.height,
+        point_step: msg.point_step,
+        row_step: msg.row_step,
+        is_bigendian: msg.is_bigendian,
+        data: &msg.data,
+    }
+}
+
+/// A flat cloud of float32 fields, little-endian, as `sensor_msgs_py`'s `create_cloud`
+/// writes it (`is_dense` false).
+#[must_use]
+pub fn float_cloud<const N: usize>(
+    header: ros_env::std_msgs::msg::Header,
+    names: [&str; N],
+    points: &[[f32; N]],
+) -> ros_env::sensor_msgs::msg::PointCloud2 {
+    use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
+    let step = 4 * u32::try_from(N).unwrap_or(0);
+    let width = u32::try_from(points.len()).unwrap_or(u32::MAX);
+    PointCloud2 {
+        header,
+        height: 1,
+        width,
+        fields: (0u32..)
+            .zip(names)
+            .map(|(i, name)| PointField {
+                name: name.into(),
+                offset: 4 * i,
+                datatype: PointField::FLOAT32,
+                count: 1,
+            })
+            .collect(),
+        is_bigendian: false,
+        point_step: step,
+        row_step: step * width,
+        data: points
+            .iter()
+            .flat_map(|p| p.iter().flat_map(|v| v.to_le_bytes()))
+            .collect(),
+        is_dense: false,
+    }
+}

@@ -23,6 +23,7 @@
   <!-- stands.launch.py: vehicle.yaml's mounts; sim_imu and sim_gps; the campus's models. -->
   <exec_depend>aav_description</exec_depend>
   <exec_depend>aav_sim_models</exec_depend>
+  <exec_depend>aav_sim_nodes</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 

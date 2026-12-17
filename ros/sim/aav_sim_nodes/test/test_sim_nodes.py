@@ -20,7 +20,12 @@ try:
     import rclpy
     from rclpy.qos import (DurabilityPolicy, qos_profile_sensor_data, QoSProfile,
                            ReliabilityPolicy)
-    from sensor_msgs.msg import BatteryState
+    from nav_msgs.msg import Odometry
+    from sensor_msgs.msg import BatteryState, Imu, NavSatFix, NavSatStatus, PointCloud2
+    from sensor_msgs.msg import PointField
+    from sensor_msgs_py import point_cloud2
+    from std_msgs.msg import Header
+    from geometry_msgs.msg import TwistWithCovarianceStamped
 except ImportError:
     rclpy = None
 
@@ -115,3 +120,165 @@ def test_a_stand_in_never_says_real():
         node.proc.wait(10)
         assert node.proc.returncode not in (0, None)
         assert 'bench or sim' in node.stop()
+
+
+def param_set(node, name, value):
+    """`ros2 param set`: its output (Set parameter successful, or why not)."""
+    out = subprocess.run(['ros2', 'param', 'set', f'/{node}', name, value],
+                         capture_output=True, text=True, timeout=30)
+    return out.stdout + out.stderr
+
+
+def cloud(fields, points, stamp=None):
+    header = Header(frame_id='lidar_link')
+    if stamp is not None:
+        header.stamp = stamp
+    pf = [PointField(name=n, offset=4 * i, datatype=PointField.FLOAT32, count=1)
+          for i, n in enumerate(fields)]
+    return point_cloud2.create_cloud(header, pf, points)
+
+
+def odometry(speed, yaw=0.0, turn=0.0):
+    msg = Odometry()
+    msg.twist.twist.linear.x = speed
+    msg.twist.twist.angular.z = turn
+    msg.pose.pose.orientation.z = math.sin(yaw / 2)
+    msg.pose.pose.orientation.w = math.cos(yaw / 2)
+    return msg
+
+
+def test_sim_radar_keeps_the_hits_as_the_ti_radar(ros):
+    got = []
+    sub = ros.create_subscription(PointCloud2, '/sensors/radar/points', got.append, SENSOR_DATA)
+    radar = ros.create_publisher(PointCloud2, '/vehicle/sim/radar/points', SENSOR_DATA)
+    odom = ros.create_publisher(Odometry, '/vehicle/sim/odom', 10)
+    inf = math.inf
+    rays = cloud(('x', 'y', 'z', 'intensity', 'ring', 'speed'),
+                 [(4.0, 0.0, 0.0, 9.0, 0.0, -0.5), (inf, inf, inf, 0.0, 0.0, 0.0),
+                  (3.0, 4.0, 0.0, 9.0, 0.0, 0.0), (9.0, 0.0, 0.0, 9.0, 0.0, 0.0)])
+    with Running('sim_radar'):
+        def feed():
+            odom.publish(odometry(1.0))
+            radar.publish(rays)
+        assert spin_until(ros, lambda: got, each=feed), 'no radar'
+        spin_until(ros, lambda: False, 0.3, each=feed)
+        msg = got[-1]
+        assert msg.header.frame_id == 'radar_link'
+        assert [f.name for f in msg.fields] == ['x', 'y', 'z', 'intensity', 'velocity']
+        points = list(point_cloud2.read_points(msg))
+        assert len(points) == 2
+        assert [round(float(p[4]), 4) for p in points] == [-1.5, -0.6]
+        assert all(p[3] == 1.0 for p in points)
+        assert 'Set parameter successful' in param_set('sim_radar', 'fault.radar', 'stop')
+        assert 'nan' in param_set('sim_radar', 'fault.radar', 'nan')
+        spin_until(ros, lambda: False, 0.5, each=feed)
+        count = len(got)
+        spin_until(ros, lambda: False, 1.0, each=feed)
+        assert len(got) == count, 'a stopped radar still sends'
+    ros.destroy_subscription(sub)
+    ros.destroy_publisher(radar)
+    ros.destroy_publisher(odom)
+
+
+def test_sim_lidar_relay_passes_on_and_freezes_with_fresh_stamps(ros):
+    got = []
+    sub = ros.create_subscription(PointCloud2, '/sensors/lidar/points', got.append, 10)
+    lidar = ros.create_publisher(PointCloud2, '/vehicle/sim/lidar/points', 10)
+    first = cloud(('x', 'y', 'z'), [(1.0, 2.0, 3.0)])
+    with Running('sim_lidar_relay'):
+        assert spin_until(ros, lambda: got, each=lambda: lidar.publish(first)), 'no lidar'
+        assert list(point_cloud2.read_points(got[-1]))[0][0] == 1.0
+        assert 'successful' in param_set('sim_lidar_relay', 'fault.lidar', 'freeze')
+        later = cloud(('x', 'y', 'z'), [(7.0, 0.0, 0.0)])
+        later.header.stamp.sec = 42
+        got.clear()
+        assert spin_until(ros, lambda: got, each=lambda: lidar.publish(later))
+        frozen = got[-1]
+        assert list(point_cloud2.read_points(frozen))[0][0] == 1.0
+        assert frozen.header.stamp.sec == 42
+    ros.destroy_subscription(sub)
+    ros.destroy_publisher(lidar)
+
+
+def navsat_fix(latitude=45.0, covariance_type=0, status=-1):
+    msg = NavSatFix()
+    msg.header.stamp.sec = 100
+    msg.latitude, msg.longitude, msg.altitude = latitude, -75.0, 70.0
+    msg.status.status = status
+    msg.position_covariance_type = covariance_type
+    return msg
+
+
+def test_sim_gps_says_fix_with_its_covariance_and_a_velocity(ros):
+    fixes, speeds = [], []
+    subs = [ros.create_subscription(NavSatFix, '/sensors/gps/fix', fixes.append, 10),
+            ros.create_subscription(TwistWithCovarianceStamped, '/sensors/gps/fix_velocity',
+                                    speeds.append, 10)]
+    navsat = ros.create_publisher(NavSatFix, '/vehicle/sim/navsat', 10)
+    truth = ros.create_publisher(Odometry, '/vehicle/sim/truth', 10)
+    with Running('sim_gps', gps_speed_stddev=0.0, antenna_x=0.8):
+        def feed():
+            truth.publish(odometry(1.0, yaw=0.0, turn=0.5))
+            navsat.publish(navsat_fix())
+        assert spin_until(ros, lambda: fixes and speeds, each=feed), 'no fix or velocity'
+        fix = fixes[-1]
+        assert fix.header.frame_id == 'gps_link' and fix.status.status == NavSatStatus.STATUS_FIX
+        assert list(fix.position_covariance) == [0.25, 0, 0, 0, 0.25, 0, 0, 0, 1.0]
+        assert fix.position_covariance_type == NavSatFix.COVARIANCE_TYPE_DIAGONAL_KNOWN
+        v = speeds[-1].twist
+        assert (round(v.twist.linear.x, 6), round(v.twist.linear.y, 6)) == (1.0, 0.4)
+        assert v.covariance[21] == -1.0
+        said = sources_from(ros, 'sim_gps')
+        assert [(s.name, s.topic, s.source) for s in said.sensors] == [
+            ('gps', '/sensors/gps/fix', SensorSource.SIM)]
+
+        assert 'successful' in param_set('sim_gps', 'fault.gps', 'jump')
+        fixes.clear()
+        spin_until(ros, lambda: False, 0.5, each=feed)
+        speeds.clear()
+        assert spin_until(ros, lambda: len(fixes) > 3, each=feed)
+        assert math.isclose((fixes[-1].latitude - 45.0) * 111195.0, 20.0, rel_tol=1e-6)
+        assert not speeds, 'a jumping GPS still sends a velocity'
+        # A measured fix keeps its own status and covariance.
+        assert 'successful' in param_set('sim_gps', 'fault.gps', 'ok')
+        fixes.clear()
+        assert spin_until(ros, lambda: fixes and fixes[-1].status.status == -1,
+                          each=lambda: navsat.publish(navsat_fix(covariance_type=2)))
+    for sub in subs:
+        ros.destroy_subscription(sub)
+    ros.destroy_publisher(navsat)
+    ros.destroy_publisher(truth)
+
+
+def test_sim_imu_reads_like_the_cars(ros):
+    got = []
+    sub = ros.create_subscription(Imu, '/sensors/imu/data_raw', got.append, 10)
+    imu = ros.create_publisher(Imu, '/vehicle/sim/imu', 10)
+    raw = Imu()
+    raw.angular_velocity.z = 0.1
+    raw.linear_acceleration.x = 0.5
+    raw.orientation.w = 0.7
+    raw.orientation.z = 0.7
+    with Running('sim_imu', model_file='imu_yahboom', source='stands'):
+        assert spin_until(ros, lambda: got, each=lambda: imu.publish(raw)), 'no IMU'
+        msg = got[-1]
+        assert msg.header.frame_id == 'imu_link'
+        assert (msg.orientation.z, msg.orientation.w) == (0.0, 1.0)
+        assert msg.orientation_covariance[0] == -1.0
+        assert math.isclose(msg.angular_velocity_covariance[4],
+                            0.0003 ** 2 * 200 + 0.002 ** 2, rel_tol=1e-9)
+        assert math.isclose(msg.linear_acceleration_covariance[8],
+                            0.003 ** 2 * 200 + 0.05 ** 2, rel_tol=1e-9)
+        assert msg.linear_acceleration.x == 0.5
+        assert 'successful' in param_set('sim_imu', 'gyro_bias', '0.25')
+        got.clear()
+        assert spin_until(ros, lambda: got and math.isclose(got[-1].angular_velocity.z, 0.35),
+                          each=lambda: imu.publish(raw))
+        said = sources_from(ros, 'sim_imu')
+        assert [(s.name, s.source) for s in said.sensors] == [('imu', SensorSource.STANDS)]
+        assert 'successful' in param_set('sim_imu', 'fault.imu', 'nan')
+        got.clear()
+        assert spin_until(ros, lambda: got and math.isnan(got[-1].angular_velocity.z),
+                          each=lambda: imu.publish(raw))
+    ros.destroy_subscription(sub)
+    ros.destroy_publisher(imu)

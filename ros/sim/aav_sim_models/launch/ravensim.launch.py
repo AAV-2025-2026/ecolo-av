@@ -426,13 +426,13 @@ def launch_setup(context):
             gps_part(context, share),
         ]
     if radar:
-        actions.append(Node(package='aav_sim_models', executable='sim_radar',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_radar',
                             name='sim_radar', parameters=[sim_time]))
     if relay:
-        actions.append(Node(package='aav_sim_models', executable='sim_camera_relay',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_camera_relay',
                             name='sim_camera_relay', parameters=[sim_time]))
     if lidar_relay:
-        actions.append(Node(package='aav_sim_models', executable='sim_lidar_relay',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_lidar_relay',
                             name='sim_lidar_relay', parameters=[sim_time]))
     if spine:
         actions += spine_in_the_loop(context, v, sim_time)

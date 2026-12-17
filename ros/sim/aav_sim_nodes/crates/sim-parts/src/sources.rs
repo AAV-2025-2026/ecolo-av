@@ -33,7 +33,6 @@ pub const LIDAR: (&str, &str) = ("lidar", "/sensors/lidar/points");
 
 /// What this world has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)] // five switches, as the launch file's
 pub struct World {
     /// The world renders sensors.
     pub rendered: bool,

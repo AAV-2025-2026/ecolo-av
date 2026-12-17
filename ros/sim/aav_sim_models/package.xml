@@ -18,6 +18,8 @@
   <exec_depend>aav_description</exec_depend>
   <!-- Ravensim itself: the Rust simulator. -->
   <exec_depend>aav_simulator</exec_depend>
+  <!-- The sensor nodes, in Rust since 17 Dec. -->
+  <exec_depend>aav_sim_nodes</exec_depend>
   <exec_depend>image_transport</exec_depend>
   <exec_depend>compressed_image_transport</exec_depend>
   <!-- spine:=true: the car's spine_bridge, and spine_sim (the spine's own logic). -->

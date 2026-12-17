@@ -18,6 +18,19 @@ these nodes.
 | Node | Was (Python) | Since |
 |---|---|---|
 | `mock_battery` | `aav_bench` `sensors.py` | 17 Dec |
+| `sim_radar`, `sim_lidar_relay`, `sim_camera_relay`, `sim_gps`, `sim_imu` | `aav_sim_models` `sim_*.py` | 17 Dec |
+
+```text
+simulator ─/vehicle/sim/imu, odom──▶ sim_imu ──▶ /sensors/imu/data_raw
+          ─/vehicle/sim/navsat, truth▶ sim_gps ──▶ /sensors/gps/fix, fix_velocity
+          ─/vehicle/sim/radar/points─▶ sim_radar ▶ /sensors/radar/points (the TI radar's)
+          ─/vehicle/sim/lidar/points─▶ sim_lidar_relay ▶ /sensors/lidar/points  (faults:=true)
+cameras   ─/vehicle/sim/camera/...───▶ sim_camera_relay ▶ /sensors/camera/front_left/...
+```
+
+Each sensor node passes its sensor on through `fault.<sensor>` (`pixi run sim-fault gps
+stop`), checked when set: ok, stop, freeze; nan for the IMU; nan, jump and drift for the
+GPS. A frozen sensor sends its last good message with the new stamp.
 
 ## Interface
 
@@ -32,6 +45,23 @@ The bench's battery; Ravensim borrows it (`sim.launch.py esp32:=true`, `source: 
 
 Parameters: `full_voltage` (50.9 V), `empty_voltage` (46.0 V), `hours` (2.0): the
 numbers are `aav_bench`'s `config/bench.yaml`; `source` (bench or sim; never real).
+
+### The sensor nodes
+
+Each binary's doc comment lists all it subscribes, publishes and takes; in short:
+
+| Node | Subscribes | Publishes | Parameters |
+|---|---|---|---|
+| `sim_imu` | `vehicle/sim/imu`, `vehicle/sim/odom` | `sensors/imu/data_raw` (`imu_link`, no orientation, covariances), `system/source` | `gyro_stddev`, `accel_stddev`, `model_file`, `model_rate`, `model_noise`, `imu_x`, `gyro_bias` (live), `accel_from`, `seed`, `fault.imu`, `source` |
+| `sim_gps` | `vehicle/sim/navsat`, `/vehicle/sim/truth` | `sensors/gps/fix` (`gps_link`), `sensors/gps/fix_velocity`, `system/source` | `gps_stddev`, `gps_speed_stddev`, `antenna_x`, `antenna_y`, `every` (live), `seed`, `announce_delay`, `fault.gps`, `source` |
+| `sim_radar` | `vehicle/sim/radar/points` (best effort), `vehicle/sim/odom` | `sensors/radar/points` (best effort, `radar_link`: x, y, z, intensity, velocity) | `radar_range`, `fault.radar` |
+| `sim_lidar_relay` | `vehicle/sim/lidar/points` | `sensors/lidar/points`, as it came | `fault.lidar` |
+| `sim_camera_relay` | `vehicle/sim/camera/front_left/image_raw` (reliable, last 1) | `sensors/camera/front_left/image_raw` | `fault.camera` |
+
+`source` is sim or stands (`aav_stands` runs `sim_imu` and `sim_gps` on the real car on
+its stands). The noise is seeded (`seed`): `sim-core`'s SplitMix64 and Box-Muller, not
+Python's Mersenne Twister, so a seed gives other numbers than the Python did, with the
+same spread.
 
 ## Invariants
 
