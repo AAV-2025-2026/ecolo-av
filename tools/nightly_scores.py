@@ -214,6 +214,11 @@ def draw(rows, path):
                             color=MARK, markerfacecolor=MARK if ok else 'white')
             if key == 'passed':
                 ax.set_ylim(0, max(int(r['run']) for r in rows) + 1)
+                ax.yaxis.get_major_locator().set_params(integer=True)
+            elif not ax.lines:
+                ax.text(0.5, 0.5, 'not measured for this test', transform=ax.transAxes,
+                        ha='center', va='center', fontsize=8, color=SOFT)
+                ax.set_yticks([])
             ax.set_xticks(range(len(days)))
             ax.set_xticklabels([d[5:] for d in days], fontsize=8)
             ax.set_xlim(-0.6, len(days) - 0.4)

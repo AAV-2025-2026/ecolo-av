@@ -100,6 +100,22 @@ launchctl unload ~/Library/LaunchAgents/ca.carleton.aav.nightly.plist   # stop
 | it runs the checkout as it is | `git pull` first if you want main's scores; the commit is in each row |
 | one helper at a time | don't run it beside a full `pixi run test` or a league |
 
+## The first night (17 Dec, by hand)
+
+On `61a62d2eb`, Ben's MacBook, nothing else running:
+
+| Test | Passed | Numbers |
+|---|---|---|
+| `s-course` | **0 of 3** | 0 of 5 gates each, 395-491 s: the car wandered in loops, then "the car doesn't fit at the start" |
+| `s-course-walker` | **0 of 3** | 0 of 5 gates, 600 s each (no end) |
+| `parked-car` | 3 of 3 | named, round it, 0.79, 1.25, 1.16 m clear |
+
+**It found a regression on its first night.** The courses run the virtual car with the
+ESP32 in the loop (`setup:=car`, `esp32:=true`); since 17 Dec that stand-in is the Rust
+one (`virtual_esp32`). The same course with `--launch esp32:=false` passed at once (5 of
+5 gates, 119 s, 3.11 m from the cones), as all the courses did on 17 Dec with the
+Python stand-in. So the Rust ESP32 stand-in, not the courses: TODO 10a.
+
 ## Read it
 
 - A **pass rate** that falls, night to night: something broke. Look at that night's
