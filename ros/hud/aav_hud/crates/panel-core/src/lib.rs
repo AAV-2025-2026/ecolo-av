@@ -16,7 +16,7 @@
 //! | [`buttons`] | what a press asks for, and what goes to twist_mux each frame |
 //! | [`state`] | every sensor's and actuator's number, OK / STALE / NEVER, the command path |
 //! | [`calibration`] | the steering calibration page: allowed or why not, limp, hold, steps, the marks, what to send |
-//! | [`steering_limits`] | equal limits from the marks: `aav_legacy_py`'s `steering_limits.py`, on shared vectors |
+//! | [`steering_limits`] | equal limits from the marks (the Python `steering_limits.py`'s rules and vectors), and the `steering_limits` command |
 //! | [`sweep`] | the lock-to-lock check: a state machine that stops and holds on resistance |
 //! | [`graphs`] | the GRAPHS page: 60 s of what the Pi wrote and the ESP32 got, now / avg / low / high, each hop's verdict, FREEZE |
 //! | [`measure`] | the MEASURE page: speed and distance since RESET, a tape run typed in, the wheel diameter's check |

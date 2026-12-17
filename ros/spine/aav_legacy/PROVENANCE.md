@@ -30,3 +30,17 @@ Changed in `legacy-link` for this: `DriveMode::to_byte` and `ModeSwitch::to_byte
 | a pseudo-terminal on macOS | pyserial sets its speed | serialport can't: opened with its speed left alone |
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/can_bridge/aav_legacy_rs` to `ros/spine/aav_legacy` (the folders by the car's parts), and renamed `aav_legacy_rs` → `aav_legacy` (the Rust node takes the plain name). No code changed.
+
+## encoder_udp (2026-12-17)
+
+Ben, 15 Dec: Python off the car (0.6, item 3). `aav_legacy_py`'s `encoder_udp.py` and the
+encoder parts of `legacy_protocol.py` (`encoder_counts`, `metres_per_count`,
+`EncoderSpeed`) were ported and then removed (tag `save/legacy-py-2026-12-17`).
+
+| Part | From the Python |
+|---|---|
+| `crates/legacy-bridge/src/encoder.rs` | the three encoder helpers, and `encoder_udp.py`'s covariances with `aav_description`'s `standstill_covariance`; `test_legacy_protocol.py`'s encoder cases |
+| `crates/legacy-node/src/bin/encoder_udp.rs` | `encoder_udp.py`: the node name, parameters, topic, QoS and timers (20 ms read, 100 ms publish) |
+| `test/test_encoder_udp_node.py` | new: the process, UDP in, `/vehicle/odom` out |
+
+The same answers; a packet error is logged at most every 5 s, as before.

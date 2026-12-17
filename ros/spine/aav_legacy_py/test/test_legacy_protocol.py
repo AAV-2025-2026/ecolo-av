@@ -5,15 +5,13 @@ import struct
 
 from aav_legacy_py import legacy_protocol as lp
 from aav_legacy_py.legacy_protocol import (
-    crc8, encoder_counts, EncoderSpeed, FRAME_V2_LEN, FrameV2, LegacyMapping, metres_per_count,
+    crc8, FRAME_V2_LEN, FrameV2, LegacyMapping,
     MODE_COMPUTER, MODE_STOPPED, pack_frame, pack_frame_v2, pack_uplink, stop_command,
     SWITCH_NONE, SWITCH_RC_VIA_ROS, to_legacy, unpack_frame, unpack_frame_v2, unpack_uplink,
     Uplink, UPLINK_LEN, UPLINK_V2_LEN, UplinkParser)
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
-# The wheel encoder's packet, as the Pico 2's Rust (crate wheel-encoder) checks it too.
-ENCODER_VECTORS = ROOT / 'firmware/udp/wheel_encoder_vectors.txt'
 
 M = LegacyMapping(max_steering_angle=0.5, full_throttle_speed=3.0)
 
@@ -56,24 +54,6 @@ def test_stale_stop_brakes_fully():
     assert v == 0.0 and a == -1.0
 
 
-def test_encoder_packet():
-    assert encoder_counts((-3).to_bytes(4, 'big', signed=True)) == -3
-    with pytest.raises(ValueError):
-        encoder_counts(b'\x00\x01')
-
-
-def test_encoder_packet_matches_the_rust_firmware():
-    lines = [line.split() for line in ENCODER_VECTORS.read_text().splitlines()
-             if line.strip() and not line.startswith('#')]
-    assert len(lines) >= 10
-    for spokes, packet in lines:
-        assert encoder_counts(bytes.fromhex(packet)) == int(spokes)
-
-
-def test_metres_per_count():
-    assert metres_per_count(0.30, 8) == pytest.approx(0.1178, abs=1e-4)
-
-
 def jrk_target(s):
     """Return the ESP32's steering Jrk target for a frame value (ros2_handler.cpp:35-38)."""
     return 1950 + s * 1950 if s <= 0 else 1950 + s * (3500 - 1950)
@@ -87,37 +67,6 @@ def test_steering_has_the_same_gain_both_ways():
         assert 1950 - left == pytest.approx(right - 1950)
     assert jrk_target(to_legacy(1.0, 0.5, m)[0]) == pytest.approx(400)
     assert jrk_target(to_legacy(1.0, -0.5, m)[0]) == pytest.approx(3500)
-
-
-def feed(enc, start, end, counts=1):
-    """Send one packet every 0.1 s from `start` up to `end`, like the Pico."""
-    t = start
-    while t < end - 1e-9:
-        enc.add(t, counts)
-        t += 0.1
-
-
-def test_encoder_speed_from_steady_packets():
-    enc = EncoderSpeed(metres_per_count=0.1, window=0.5, timeout=0.3)
-    feed(enc, 0.0, 2.0, counts=2)
-    assert enc.speed(1.95) == pytest.approx(2.0, rel=0.25)   # 2 counts * 0.1 m / 0.1 s
-
-
-def test_parked_car_reads_zero():
-    enc = EncoderSpeed(metres_per_count=0.1)
-    feed(enc, 0.0, 1.0, counts=0)
-    assert enc.speed(0.95) == 0.0
-
-
-def test_silent_encoder_reads_nothing():
-    enc = EncoderSpeed(metres_per_count=0.1, window=0.5, timeout=0.3)
-    assert enc.speed(0.0) is None
-    feed(enc, 0.0, 1.0, counts=2)
-    assert enc.speed(1.5) is None           # 0.6 s since the last packet
-    feed(enc, 2.0, 2.3, counts=2)
-    assert enc.speed(2.25) is None          # back, but not a full window yet
-    feed(enc, 2.3, 2.6, counts=2)
-    assert enc.speed(2.55) == pytest.approx(2.0, rel=0.25)
 
 
 # --- The Rust board's vectors (firmware/spine/crates/legacy-link) ---

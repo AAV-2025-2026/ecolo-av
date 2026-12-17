@@ -2,7 +2,7 @@
 //! W5500 Ethernet chip: the Rust version of the 2025-26 `Wheel_Encoders` Pico 2.
 //!
 //! It counts the wheel's spokes and sends the count to the Motor Pi over UDP, every 100 ms,
-//! byte for byte as before, so `aav_legacy_py`'s `encoder_udp` reads it unchanged. The pin
+//! byte for byte as before, so `aav_legacy`'s `encoder_udp` reads it unchanged. The pin
 //! map is one table in `docs/rust-firmware.md`; `main` assigns the pins in the same order.
 //!
 //! | Part | How |

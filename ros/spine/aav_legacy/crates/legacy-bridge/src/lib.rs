@@ -1,6 +1,6 @@
 //! `legacy_uart_bridge`'s logic, with no ROS: the Rust twin of `aav_legacy_py`'s
 //! `legacy_protocol.py` (the mapping), `uart_relay.py`, `speed_control.py`,
-//! `uplink_reader.py` and `link_report.py`.
+//! `uplink_reader.py` and `link_report.py`; and `encoder_udp`'s wheel speed (`encoder`).
 //!
 //! ```text
 //!   ego's command, the Orin's counter, /safety/estop ──> Relay ──> one frame a tick
@@ -14,6 +14,7 @@
 //! answer against the Python's (`gen_vectors.py` writes `tests/vectors.json`).
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
+pub mod encoder;
 pub mod link;
 pub mod mapping;
 pub mod relay;
@@ -21,6 +22,7 @@ pub mod speed;
 pub mod uplink;
 
 pub use adaptive_brake::{AdaptiveBrake, BrakeLimits, BrakeOut, CarModel, Tuning};
+pub use encoder::{encoder_counts, metres_per_count, EncoderSpeed, PacketError};
 pub use link::{frame_fields, LinkError, LinkFields, LinkReport};
 pub use mapping::{Mapping, Values};
 pub use relay::{

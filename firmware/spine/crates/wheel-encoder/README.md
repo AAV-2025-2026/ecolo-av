@@ -25,7 +25,7 @@ and the stand-alone wheel encoder Pico 2 (`boards/wheel-encoder-pico2`).
 
 ## The packet
 
-Byte for byte the 2025-26 one. The Motor Pi's `encoder_udp` (`aav_legacy_py`) reads it with
+Byte for byte the 2025-26 one. The Motor Pi's `encoder_udp` (`aav_legacy`, Rust) reads it with
 `encoder_counts()`. Both sides check the same examples, in
 `firmware/udp/wheel_encoder_vectors.txt`:
 

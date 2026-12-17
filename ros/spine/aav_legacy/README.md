@@ -27,7 +27,7 @@ firmware's own crate, `firmware/spine/crates/legacy-link`, the code the Rust ESP
 | Crate | Is | ROS? |
 |---|---|---|
 | `crates/legacy-bridge` | the logic: the mapping, the relay (counter, stale stop, e-stop, the steering calibration's rules, the lock), the `pi` speed loop and after it the adaptive brake (`firmware/spine/crates/adaptive-brake`, TODO 258; why here: `aav_legacy_py`'s README), the uplink reader, the link report | no: `cargo test` on any laptop |
-| `crates/legacy-node` | the node, binary `legacy_uart_bridge`; the serial port (`serialport`, no libudev) or `socket://host:port` (Ravensim's `sim_esp32`) | yes (rclrs 0.8, `ros-env` 0.3) |
+| `crates/legacy-node` | the nodes: binary `legacy_uart_bridge`, and `encoder_udp` (`src/bin`); the serial port (`serialport`, no libudev) or `socket://host:port` (Ravensim's `sim_esp32`) | yes (rclrs 0.8, `ros-env` 0.3) |
 
 colcon builds it through `CMakeLists.txt` (`cargo build --release --locked`), installed as
 `lib/aav_legacy/legacy_uart_bridge`. `aav_legacy_py`'s `legacy.launch.py` starts it with
@@ -36,6 +36,24 @@ colcon builds it through `CMakeLists.txt` (`cargo build --release --locked`), in
 ### Node `legacy_uart_bridge`
 
 The same as the Python's (`aav_legacy_py`'s README): every topic, QoS, parameter and default.
+
+### Node `encoder_udp` (since 17 Dec; the Python went then)
+
+The 2025-26 wheel encoder (a Pico 2 with a W5500) on UDP, as `/vehicle/odom`. Run it on
+the Motor Pi: the encoder sends only there. `legacy.launch.py encoder:=true` starts it.
+
+| Receives | Publishes |
+|---|---|
+| UDP on `port`: a big-endian `i32` spoke count a packet, about every 0.1 s | `/vehicle/odom` (nav_msgs/Odometry, 10 Hz, reliable, depth 10): forward speed only, `odom` → `base_link` |
+
+| Parameter (`config/legacy.yaml`) | Default |
+|---|---|
+| `port`, `bind_address` | 10111, 0.0.0.0 |
+| `wheel_diameter`, `counts_per_rev` | from `vehicle.yaml` (launch) |
+| `window_s`, `timeout_s` | 0.5, 0.3: the speed averaged over the window; nothing published after `timeout_s` of silence, rather than 0 m/s |
+| `speed_variance` | 0.05; standing still the twist is nearly certain (1e-6, TODO 191) |
+
+Never run it where the `spine` part runs: two `/vehicle/odom` publishers stop the output mux.
 
 ### `legacy-bridge`
 
@@ -46,6 +64,7 @@ The same as the Python's (`aav_legacy_py`'s README): every topic, QoS, parameter
 | `speed` | `SpeedControl`, `SpeedConfig`, `Pedals`, `Stance` (on the ground, or on stands: the free wheels' model) | `speed_control.py` |
 | `uplink` | `UplinkParser`, `UplinkReader`, `status`, `rc`, `raw`, `calibration_line`, `Health` | `legacy_protocol.py`, `uplink_reader.py` |
 | `link` | `LinkReport`, `frame_fields` | `link_report.py` |
+| `encoder` | `encoder_counts`, `metres_per_count`, `EncoderSpeed`, `twist_covariance` (checked with `firmware/udp/wheel_encoder_vectors.txt`) | `legacy_protocol.py`, `encoder_udp.py` (removed 17 Dec) |
 
 ## Invariants
 
@@ -71,6 +90,7 @@ The same as the Python's (`aav_legacy_py`'s README): every topic, QoS, parameter
 cd ros/spine/aav_legacy && cargo test -p legacy-bridge   # tools/test.sh runs it
 ```
 
-The process itself: `aav_legacy_py`'s chain tests run each test with both bridges
+`encoder_udp`'s process: `test/test_encoder_udp_node.py` (`colcon test`). The bridge's
+process: `aav_legacy_py`'s chain tests run each test with both bridges
 (`test_heartbeat_chain.py` with the Rust muxes too, `test_uplink_chain.py` with the Rust
 `rc_driver`, `test_no_timeout_lock.py`, `test_steering_calibration_chain.py`, `test_wheel_speed_chain.py`).

@@ -24,8 +24,6 @@ setup(
     entry_points={
         'console_scripts': [
             'legacy_uart_bridge = aav_legacy_py.legacy_uart_bridge:main',
-            'encoder_udp = aav_legacy_py.encoder_udp:main',
-            'steering_limits = aav_legacy_py.steering_limits:main',
         ],
     },
 )

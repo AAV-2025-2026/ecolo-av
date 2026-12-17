@@ -10,6 +10,10 @@ publish.workspace = true
 name = "legacy_uart_bridge"
 path = "src/main.rs"
 
+[[bin]]
+name = "encoder_udp"
+path = "src/bin/encoder_udp.rs"
+
 [dependencies]
 anyhow = "1"
 # SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.

@@ -7,6 +7,13 @@ The interim backend for the 2025-26 hardware, until the CAN spine drives the car
 turns the 2025-26 UDP wheel encoder into `/vehicle/odom`. `car.launch.py` starts the
 bridge with `actuators:=uart` (today's wiring), on the Motor Pi.
 
+**What runs on the car is Rust** (`aav_legacy`): the bridge since 17 Nov, `encoder_udp`
+since 17 Dec. This package keeps `legacy.launch.py`, `config/legacy.yaml`, and the Python
+modules as the Rust's yardstick (`aav_legacy`'s `gen_vectors.py`, the chain tests) and the
+tools' library (`tools/esp32_qemu.py`). Moving those into `aav_legacy` is a TODO row.
+The Python `encoder_udp` and `steering_limits` went on 17 Dec (tag
+`save/legacy-py-2026-12-17`).
+
 **Read docs/firmware.md before driving.** `frame_version: 2` is the default (12 Dec):
 the Rust ESP32 firmware brakes 100 ms after the Orin's counter stops. The 2025-26 C++
 firmware has no command timeout: if the bridge dies, the last throttle stays on. So with
@@ -126,12 +133,12 @@ and its fill-in sheet: `docs/actuator-tests.md`.
 Meanwhile its frames stand the car still: no speed, the brake full, not armed. The
 firmware checks again and holds the throttle at 0 (`legacy-link`'s `SteerCal`).
 
-`steering_limits` (no ROS) turns the marked left end, centre and right end into equal
-limits each side of the centre (the smaller side less 5 %), the gain and the steering
-limit, with warnings:
+`steering_limits` (no ROS; Rust, in `aav_hud`'s panel-core since 17 Dec) turns the marked
+left end, centre and right end into equal limits each side of the centre (the smaller side
+less 5 %), the gain and the steering limit, with warnings:
 
 ```sh
-ros2 run aav_legacy_py steering_limits --left 3420 --centre 1890 --right 480 --left-deg 31 --right-deg 29
+ros2 run aav_hud steering_limits --left 3420 --centre 1890 --right 480 --left-deg 31 --right-deg 29
 ```
 
 ## Interface
@@ -140,9 +147,11 @@ ros2 run aav_legacy_py steering_limits --left 3420 --centre 1890 --right 480 --l
 
 | Executable | Runs on | Does |
 |---|---|---|
-| `legacy_uart_bridge` | the Pi wired to the ESP32 (`/dev/ttyAMA0`) | commands to serial frames; with `uplink`, the ESP32's frames back |
-| `steering_limits` | any laptop | the steering actuator's limits from its marked ends and centre (no ROS) |
-| `encoder_udp` | the Motor Pi (the encoder sends only there) | UDP spoke counts to speed. Off since 23 Oct: the wheels are on CAN |
+| `legacy_uart_bridge` | the chain tests only (on the car, `aav_legacy`'s Rust one, on the Pi wired to the ESP32, `/dev/ttyAMA0`) | commands to serial frames; with `uplink`, the ESP32's frames back |
+
+`legacy.launch.py` also starts `aav_legacy`'s Rust `encoder_udp` (`encoder:=true`), on
+the Motor Pi (the encoder sends only there): UDP spoke counts to speed. Off since 23 Oct:
+the wheels are on CAN.
 
 ### `legacy_uart_bridge` topics
 
@@ -220,13 +229,12 @@ frame byte for byte. The chain tests (`test_heartbeat_chain.py`, `test_uplink_ch
 
 | Module | ROS? | Holds |
 |---|---|---|
-| `legacy_uart_bridge.py`, `encoder_udp.py` | yes | the nodes (the bridge's Rust twin, the default: `aav_legacy`) |
-| `legacy_protocol.py` | no | the frames: `pack_frame` (v1, 13 bytes), `pack_frame_v2` (17 bytes), `pack_frame_v3` (20 bytes), `pack_frame_v4` (24 bytes), `unpack_uplink` (35 or 40 bytes), `UplinkParser`, `to_legacy`, `from_pedals`, `stop_command`, `EncoderSpeed` |
+| `legacy_uart_bridge.py` | yes | the node (its Rust twin, the default: `aav_legacy`) |
+| `legacy_protocol.py` | no | the frames: `pack_frame` (v1, 13 bytes), `pack_frame_v2` (17 bytes), `pack_frame_v3` (20 bytes), `pack_frame_v4` (24 bytes), `unpack_uplink` (35 or 40 bytes), `UplinkParser`, `to_legacy`, `from_pedals`, `stop_command` |
 | `uart_relay.py` | no | `Relay`: what to write each tick; `programs_locked`: the no-timeout lock |
 | `speed_control.py` | no | `SpeedControl`: feed-forward from ego's speed profile plus PI on the wheel speed, out as throttle or brake; the smooth stop |
 | `uplink_reader.py` | no | `UplinkReader`, `status_fields`, `steering_state`, `throttle_state`, `brake_state`, `rc_fields`, `raw_fields`, `calibration_line`, `health_fields` |
 | `link_report.py` | no | `LinkReport`: counts every frame written, and when a sample is due; `frame_fields`: a written frame's values, decoded from its bytes |
-| `steering_limits.py` | no | `compute`: the steering actuator's limits from its marked ends and centre; the `steering_limits` command. The hardware panel has a Rust twin (panel-core); both test against `test/steering_limits_vectors.json` |
 
 ## Invariants
 

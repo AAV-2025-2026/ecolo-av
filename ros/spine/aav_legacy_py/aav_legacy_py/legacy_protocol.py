@@ -75,17 +75,12 @@ lead's to confirm). Version 2, 35 bytes:
   bytes 1..38. The steering in radians is converted with the firmware's calibration,
   the very one being measured; the counts are not. unpack_uplink reads both versions.
 
-UDP from the wheel encoder (Wheel_Encoders, wiznet.ino:9-19,110-131):
-  a 4-byte big-endian int32: signed spoke count since the previous packet,
-  about every 100 ms, to port 10111. 8 spokes per wheel revolution. It sends
-  only to the Motor Pi's address, 192.168.1.193 (wiznet.ino:19). Its Rust
-  version (firmware/spine/boards/wheel-encoder-pico2) sends the same bytes:
-  both sides check firmware/udp/wheel_encoder_vectors.txt.
+The wheel encoder's UDP packet is read by aav_legacy's Rust encoder_udp (legacy-bridge
+encoder.rs) since 17 Dec; its Python went then (tag save/legacy-py-2026-12-17).
 """
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 import math
 import struct
@@ -493,46 +488,3 @@ class UplinkParser:
                 at = rest.find(SYNC)
                 self.buf = rest[at:] if at >= 0 else bytearray()
         return out
-
-
-def encoder_counts(packet: bytes) -> int:
-    """Decode one wheel-encoder UDP packet: a big-endian int32 spoke count."""
-    if len(packet) != 4:
-        raise ValueError(f'expected 4 bytes, got {len(packet)}')
-    return struct.unpack('>i', packet)[0]
-
-
-def metres_per_count(wheel_diameter: float, counts_per_rev: int) -> float:
-    return math.pi * wheel_diameter / counts_per_rev
-
-
-class EncoderSpeed:
-    """
-    Wheel speed from encoder packets, averaged over `window` seconds.
-
-    speed() returns None, not 0 m/s, when packets stop for longer than `timeout`,
-    and until a full window has arrived since they came back. A parked car still
-    sends packets, with a count of 0.
-    """
-
-    def __init__(self, metres_per_count: float, window: float = 0.5, timeout: float = 0.3):
-        self.mpc = metres_per_count
-        self.window = window
-        self.timeout = timeout
-        self.samples = deque()   # (time in s, counts)
-        self.last = None         # when the latest packet arrived
-        self.since = None        # when packets last started arriving
-
-    def add(self, t: float, counts: int) -> None:
-        if self.last is None or t - self.last > self.timeout:
-            self.samples.clear()
-            self.since = t
-        self.last = t
-        self.samples.append((t, counts))
-
-    def speed(self, t: float) -> Optional[float]:
-        if self.last is None or t - self.last > self.timeout or t - self.since < self.window:
-            return None
-        while self.samples and self.samples[0][0] < t - self.window:
-            self.samples.popleft()
-        return sum(c for _, c in self.samples) * self.mpc / self.window

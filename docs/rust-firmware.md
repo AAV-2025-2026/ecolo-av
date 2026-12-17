@@ -531,7 +531,7 @@ Everything is in Pixi; nothing to install by hand.
 |---|---|
 | The spokes | `wheel-encoder`'s `SpokeSensors`, the spine's own rule: a count on A's rising edge, backwards if B rose in the last 20 ms; read every 1 ms by a task that interrupts the rest |
 | The packet | every 100 ms: the spokes since the last one, a big-endian int32, byte for byte the 2025-26 one |
-| Proof of the format | `firmware/udp/wheel_encoder_vectors.txt`: the Rust crate and `aav_legacy_py`'s `encoder_counts()` both check the same 13 examples |
+| Proof of the format | `firmware/udp/wheel_encoder_vectors.txt`: the Pico 2's Rust crate and `aav_legacy`'s `encoder_counts()` (legacy-bridge) both check the same 13 examples |
 | Ethernet | the W5500 through `embassy-net-wiznet` 0.3 and `embassy-net` 0.9 (Embassy's IP stack); an address from DHCP |
 | The chip's watchdog | 1 s, fed after each packet |
 

@@ -10,7 +10,7 @@ Today's car (2025-26 hardware) as a backend, until the CAN spine exists.
   ESP32 ──uplink (legacy.yaml uplink: true)──> legacy_uart_bridge ──> /vehicle/status,
       /vehicle/steering, /vehicle/brake, /vehicle/rc ──> rc_driver (aav_rc_py, with rc:=true)
       ──> /drivers/rc/cmd_vel, only while the RC's mode switch is on RC via ROS (TODO 48)
-  Pico 2 wheel encoder ──UDP:10111──> encoder_udp ──> /vehicle/odom (speed only)
+  Pico 2 wheel encoder ──UDP:10111──> encoder_udp (aav_legacy, Rust) ──> /vehicle/odom (speed only)
 
 legacy_impl (rust): legacy_uart_bridge in Rust (aav_legacy), the default since Ben
 decided, 17 Nov: "Rust tomorrow". python: this package's own, the same node name, topics,
@@ -168,10 +168,11 @@ def generate_launch_description():
                                           "the stick's angle (Rust only)"),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=nodes),
+        # encoder_udp in Rust (aav_legacy, since 17 Dec; the Python went then).
         Node(
-            package='aav_legacy_py',
+            package='aav_legacy',
             executable='encoder_udp',
-            name='encoder_udp',
+            name='encoder_udp', namespace='/',
             parameters=[config, {'wheel_diameter': float(v['wheel_diameter']),
                                  'counts_per_rev': int(v['encoder_counts_per_rev'])},
                         use_sim_time],

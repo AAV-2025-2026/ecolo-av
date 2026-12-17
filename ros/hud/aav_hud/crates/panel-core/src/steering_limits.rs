@@ -14,8 +14,8 @@
 //! | 6 | with both wheel angles: counts a radian = sign × the mean of the two sides' gains; `max_steering_angle` = half ÷ that |
 //! | 7 | warnings: the centre off the middle, a lopsided travel, an end at 0 or 4095, gains that differ |
 //!
-//! Both sides test against one file of vectors,
-//! `ros/spine/aav_legacy_py/test/steering_limits_vectors.json`: change the two together.
+//! The vectors, `tests/steering_limits_vectors.json`, came with the rules from the Python
+//! (`steering_limits.py`, removed 17 Dec); bench-core's `calibration::limits` follows them too.
 //! Writing the result into the firmware or vehicle.yaml is a person's job, in a pull
 //! request: the steering actuator's own (Jrk) limits are the hardware lead's.
 
@@ -355,6 +355,77 @@ pub fn report(r: &Limits) -> String {
     lines.join("\n")
 }
 
+/// The `steering_limits` command, without its process: the arguments (no program name)
+/// to what it prints and its exit code. `aav_legacy_py`'s `steering_limits.py` `main`,
+/// which it replaced on 17 Dec (`ros2 run aav_hud steering_limits`).
+///
+/// `--left`, `--centre`, `--right` (counts, needed); `--left-deg`, `--right-deg` (the
+/// wheel angle at each end, degrees); `--margin` (off the smaller side, [`MARGIN`]).
+#[must_use]
+pub fn command_line(args: &[String]) -> (String, i32) {
+    const USAGE: &str = "usage: steering_limits --left COUNTS --centre COUNTS --right COUNTS \
+                         [--left-deg DEG] [--right-deg DEG] [--margin SHARE]";
+    let mut counts: [Option<i64>; 3] = [None; 3];
+    let (mut left_deg, mut right_deg, mut margin) = (None, None, MARGIN);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let (flag, inline) = match flag.split_once('=') {
+            Some((f, v)) => (f, Some(v.to_owned())),
+            None => (flag.as_str(), None),
+        };
+        if matches!(flag, "-h" | "--help") {
+            return (
+                format!(
+                    "{USAGE}\nThe steering actuator's limits from its marked ends and centre (counts)."
+                ),
+                0,
+            );
+        }
+        let Some(value) = inline.or_else(|| it.next().cloned()) else {
+            return (format!("{USAGE}\nERROR: {flag} needs a value"), 2);
+        };
+        let int = |v: &str| v.trim().parse::<i64>().ok();
+        let float = |v: &str| v.trim().parse::<f64>().ok();
+        let ok = match flag {
+            "--left" => int(&value).map(|v| counts[0] = Some(v)),
+            "--centre" => int(&value).map(|v| counts[1] = Some(v)),
+            "--right" => int(&value).map(|v| counts[2] = Some(v)),
+            "--left-deg" => float(&value).map(|v| left_deg = Some(v)),
+            "--right-deg" => float(&value).map(|v| right_deg = Some(v)),
+            "--margin" => float(&value).map(|v| margin = v),
+            _ => return (format!("{USAGE}\nERROR: unknown argument {flag}"), 2),
+        };
+        if ok.is_none() {
+            return (
+                format!("{USAGE}\nERROR: {flag} {value:?} is not a number"),
+                2,
+            );
+        }
+    }
+    let [Some(left), Some(centre), Some(right)] = counts else {
+        return (
+            format!("{USAGE}\nERROR: --left, --centre and --right are needed"),
+            2,
+        );
+    };
+    // A count below 0 or above a u16 is out of range, as one above 4095 is.
+    let mark =
+        |m: Mark, v: i64| u16::try_from(v).map_err(|_| MeasurementError::OutOfRange(m, u16::MAX));
+    let marks = mark(Mark::Left, left).and_then(|left| {
+        Ok(Marks {
+            left,
+            centre: mark(Mark::Centre, centre)?,
+            right: mark(Mark::Right, right)?,
+            left_deg,
+            right_deg,
+        })
+    });
+    match marks.and_then(|m| compute_with_margin(&m, margin)) {
+        Ok(r) => (report(&r), 0),
+        Err(e) => (format!("ERROR: {e}"), 1),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,7 +465,41 @@ mod tests {
         assert!(vehicle_yaml(&r).starts_with("max_steering_angle: 0.4"));
     }
 
-    // --- the vectors shared with steering_limits.py ---
+    /// steering_limits.py's test_the_command_line.
+    #[test]
+    fn the_command_line() {
+        let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let (out, code) = command_line(&args(&[
+            "--left",
+            "3500",
+            "--centre",
+            "1950",
+            "--right",
+            "500",
+            "--left-deg",
+            "31",
+            "--right-deg=29",
+        ]));
+        assert_eq!(code, 0);
+        assert!(
+            out.contains("limits 573 to 3327") && out.contains("min: 573"),
+            "{out}"
+        );
+        assert!(out.contains("max_steering_angle:") && out.contains("hardware lead's"));
+        let (out, code) = command_line(&args(&[
+            "--left", "2000", "--centre", "2000", "--right", "2010",
+        ]));
+        assert_eq!(code, 1);
+        assert!(out.starts_with("ERROR"));
+        assert_eq!(
+            command_line(&args(&["--left", "-5", "--centre", "1", "--right", "9"])).1,
+            1
+        );
+        assert_eq!(command_line(&args(&["--left", "x"])).1, 2);
+        assert_eq!(command_line(&args(&["--centre", "1"])).1, 2);
+    }
+
+    // --- the vectors from steering_limits.py ---
 
     #[derive(Deserialize)]
     struct Vectors {
@@ -445,12 +550,12 @@ mod tests {
         }
     }
 
-    /// The same vectors as aav_legacy_py's test_steering_limits.py: the two give the same.
+    /// The vectors the Python gave (steering_limits.py, until 17 Dec).
     #[test]
     fn the_shared_vectors() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../../spine/aav_legacy_py/test/steering_limits_vectors.json"
+            "/tests/steering_limits_vectors.json"
         );
         let text = std::fs::read_to_string(path).expect("the shared vectors file");
         let v: Vectors = serde_saphyr::from_str(&text).expect("JSON is YAML");

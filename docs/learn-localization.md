@@ -550,6 +550,6 @@ That's the GPS soaking up the drift.
 | The heading from the GPS velocity | `ros/pose/aav_gps_heading` (`gps-heading-core`: the sums, no ROS) |
 | Measure the heading in Ravensim | `pixi run tools/ros.sh --local python3 tools/heading_check.py` (`tools/heading_check.py`) |
 | Sensor positions on the car | `ros/bringup/aav_description/config/vehicle.yaml` |
-| Wheel speed into `/vehicle/odom` | `aav_spine_py/spine_bridge.py`, `aav_legacy_py` `encoder_udp.py`, `aav_sim_models/sim_adapter.py` |
+| Wheel speed into `/vehicle/odom` | `aav_spine_py/spine_bridge.py`, `aav_legacy` `encoder_udp` (Rust), `aav_sim_models/sim_adapter.py` |
 | Why the EKFs meet in TF, not on a topic | [Topic areas](naming.md) |
 | Frames in the contract | `docs/interfaces.yaml`, `frames:` |
