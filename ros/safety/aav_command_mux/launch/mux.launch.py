@@ -18,8 +18,8 @@ lock's timeout to 0, so a lock that nobody publishes stays open, as before.
 geofence_lock (no default: say it) does the same for aav_safety's geofence. true: every
 program is held unless the geofence says "false" at least once a second; start it wherever
 this runs with it (car, bench, sim). false (config/no_geofence_lock.yaml, loaded after
-twist_mux.yaml and no_sensor_lock.yaml) is for profiles that run no geofence (the turtle,
-CARLA). No default, so a new user of this file can't silently get a lock that never opens.
+twist_mux.yaml and no_sensor_lock.yaml) is for profiles that run no geofence (the turtle).
+No default, so a new user of this file can't silently get a lock that never opens.
 """
 
 from launch import LaunchDescription
@@ -75,7 +75,7 @@ def generate_launch_description():
                                           'heartbeat; false: no watchdog runs (the turtle)'),
         DeclareLaunchArgument('geofence_lock',
                               description="true: every program needs the geofence's "
-                                          'heartbeat; false: no geofence runs (the turtle, '
-                                          'CARLA). No default'),
+                                          'heartbeat; false: no geofence runs (the turtle). '
+                                          'No default'),
         OpaqueFunction(function=mux),
     ])

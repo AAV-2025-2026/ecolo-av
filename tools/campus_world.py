@@ -3,7 +3,7 @@
 Carleton's campus for Ravensim, our costmap and NDT, from OpenStreetMap.
 
     pixi run campus              download the map if it's missing, then build maps/campus/
-    pixi run campus --osm FILE   build from another .osm (tools/get_carla_osm.sh makes one)
+    pixi run campus --osm FILE   build from another .osm (tools/get_campus_osm.sh makes one)
     pixi run virtualcar world:=campus   drive on it
     pixi run campus --to-orin [HOST]   copy the world to the Orin's ~/aav/maps/campus/
                                  (the stands model, aav_stands; the car's lane map,
@@ -66,9 +66,8 @@ import sys
 from xml.etree import ElementTree
 
 from _source_tree import ROOT
-from aav_carla.frames import geodetic_to_enu
-from aav_carla.georef import CARLETON
 import campus_lanelet
+from campus_osm import CARLETON, geodetic_to_enu
 import cv2
 from ndt_map import write_pcd
 import numpy as np
@@ -76,9 +75,9 @@ from PIL import Image
 import yaml
 
 NAVSAT = ROOT / 'ros' / 'pose' / 'aav_localization' / 'config' / 'navsat.yaml'
-OSM = ROOT / 'maps' / 'carla' / 'carleton.osm'
-# The water round the campus, each shape whole (tools/get_carla_osm.sh --water).
-WATER_OSM = ROOT / 'maps' / 'carla' / 'carleton-water.osm'
+OSM = ROOT / 'maps' / 'osm' / 'carleton.osm'
+# The water round the campus, each shape whole (tools/get_campus_osm.sh --water).
+WATER_OSM = ROOT / 'maps' / 'osm' / 'carleton-water.osm'
 OUT = ROOT / 'maps' / 'campus'
 NDT_OUT = ROOT / 'maps' / 'ndt' / 'campus'
 
@@ -2250,7 +2249,7 @@ ORIN_HOST = 'aav-orin'
 ORIN_FOLDER = 'aav/maps/campus'
 ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures', 'lanes.yaml')
 ORIN_VIEWS = ('chunks', 'lanes.yaml.gz', 'lamps.yaml', 'lamps.yaml.gz')
-ORIN_STREETS = ('streets/ottawa.pmtiles', 'carla/carleton.osm')
+ORIN_STREETS = ('streets/ottawa.pmtiles', 'osm/carleton.osm')
 
 
 def orin_copy(out: Path, host: str):
@@ -2303,13 +2302,13 @@ def add_whole_water(campus, path, project):
     Put the water's whole shapes in place of the map's pieces of them.
 
     The map's box brings only the ways inside it, so the Rideau River (one shape of 123
-    ways) never closes. tools/get_carla_osm.sh --water downloads each water shape whole;
+    ways) never closes. tools/get_campus_osm.sh --water downloads each water shape whole;
     without it (offline), the campus has the canal and the ponds but no river.
     """
     if not path.exists() and path == WATER_OSM:
-        subprocess.run([str(ROOT / 'tools' / 'get_carla_osm.sh'), '--water'], check=False)
+        subprocess.run([str(ROOT / 'tools' / 'get_campus_osm.sh'), '--water'], check=False)
     if not path.exists():
-        print(f'{path}: none, so no river (tools/get_carla_osm.sh --water)')
+        print(f'{path}: none, so no river (tools/get_campus_osm.sh --water)')
         return
     whole = [a for a in read_osm(path, project).areas if kind_of_area(a.tags) == 'water']
     shapes = {a.key.split('.')[0] for a in whole}
@@ -2319,7 +2318,7 @@ def add_whole_water(campus, path, project):
 def build_world(args):
     """Build maps/campus/ (or --out) from the OpenStreetMap file."""
     if not args.osm.exists():
-        subprocess.run([str(ROOT / 'tools' / 'get_carla_osm.sh')], check=True)
+        subprocess.run([str(ROOT / 'tools' / 'get_campus_osm.sh')], check=True)
     datum_list = yaml.safe_load(NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']
     lat0, lon0 = datum_list[0], datum_list[1]
 

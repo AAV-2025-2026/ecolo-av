@@ -40,7 +40,7 @@ colcon builds it through `CMakeLists.txt` (`cargo build --release --locked`), in
 
 `io_mux.launch.py io_mux_impl:=rust` (`vehicle.DEFAULT_IO_MUX_IMPL`; the only value, a hook).
 `car.launch.py` and `sim.launch.py` declare it and pass it on; the other profiles (bench,
-turtle, carla, replay) take it from the command line the same way.
+turtle, replay) take it from the command line the same way.
 
 ### Nodes
 
@@ -85,7 +85,7 @@ default, and the clear service. Nothing added. The parameters are read only.
 | screens | waiting, beats, a quiet screen; refused for the car |
 | every limit exactly | `settle`, `stale_after`, `hold`, `grace`, the announcers' 10 s, the screens' 1 s, at the boundary |
 | the heartbeat | +1 per command passed on, wrapping 255 → 0 |
-| each target and the refusals | car, sim, turtle, carla, bench; `target:=gazebo`, `source:=gazebo`, empty |
+| each target and the refusals | car, sim, turtle, bench; `target:=gazebo`, `source:=gazebo`, empty |
 | target stands (step 6; after all the runs above, which stay as they were) | STANDS on and off `stands_topics`; the interlock before it is heard, beating, false, silent, a second publisher, none named; SIM on stands; the car target with the stands parameters; 40 random runs |
 
 | Compared | Steps | Different |
@@ -160,14 +160,14 @@ ego -> /ego/actuator_cmd -> output_mux -> /control/<target>/actuator_cmd -> one 
 
 ### Overview
 
-Each profile's launch file (turtle, sim, bench, car, carla) includes `io_mux.launch.py`
+Each profile's launch file (turtle, sim, bench, car) includes `io_mux.launch.py`
 with its own target. The sensor mux moves no data: it checks the graph. So the heavy
 topics (pictures, point clouds) cost nothing extra.
 
 | Target | Its source | Command topic |
 |---|---|---|
 | `car` | REAL | `/control/car/actuator_cmd` |
-| `sim` (Ravensim), `turtle`, `carla` | SIM | `/control/<target>/actuator_cmd` |
+| `sim` (Ravensim), `turtle` | SIM | `/control/<target>/actuator_cmd` |
 | `bench` | BENCH | `/control/bench/actuator_cmd` |
 | `stands` (the real car on its stands; `car.launch.py target:=stands`, off by default) | REAL, and STANDS on its `stands_topics` only; the `/safety/stands` interlock | `/control/car/actuator_cmd` |
 
@@ -176,7 +176,7 @@ STANDS = 4 is the real car on its stands, fed a pose on the campus: never REAL.
 
 ### Interface
 
-Launch: `ros2 launch aav_io_mux io_mux.launch.py target:=car|sim|bench|turtle|carla|stands [source:=real|sim|bench|replay] [io_mux_impl:=rust] [stands_topics:=] [stands_publisher:=]`
+Launch: `ros2 launch aav_io_mux io_mux.launch.py target:=car|sim|bench|turtle|stands [source:=real|sim|bench|replay] [io_mux_impl:=rust] [stands_topics:=] [stands_publisher:=]`
 (the last two for `target:=stands` only).
 An empty `target` starts no output mux (a replay drives nothing). An empty `source`
 takes the target's. A source the target can't take is refused before anything starts.

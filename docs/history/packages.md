@@ -151,7 +151,7 @@ Only one runs at a time.
 | `aav_legacy` | UART frames to today's ESP32 (`/dev/ttyAMA0`): 13 bytes today, or version 2 (17 bytes) with the output mux's heartbeat | `encoder_udp`: the 2025-26 wheel encoder's UDP packets into `/vehicle/odom` (off on the car since 23 Oct: the wheels are on CAN) |
 | `aav_turtlesim` | `/turtle1/cmd_vel` | |
 | `aav_sim_models` | `/vehicle/sim/cmd_vel` | turns Ravensim's IMU and GPS into `/sensors/imu/data_raw` and `/sensors/gps/fix` |
-| `aav_carla` | CARLA's Python client (TCP to the server) | the same sensor topics as Ravensim; untested ([CARLA](../carla.md)) |
+| `aav_carla` | CARLA's Python client (TCP to the server) | the same sensor topics as Ravensim; untested ([CARLA](lessons-learned.md)) |
 
 ## Bench mode
 

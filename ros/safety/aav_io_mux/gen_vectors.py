@@ -44,7 +44,7 @@ IMU, GPS, ODOM = '/sensors/imu/data_raw', '/sensors/gps/fix', '/vehicle/odom'
 LIDAR = '/sensors/lidar/points'
 # The targets the first random runs draw from: the ones there were before stands, so
 # those runs (and their answers) stay exactly as they were.
-FIRST_TARGETS = ['car', 'sim', 'turtle', 'carla', 'bench']
+FIRST_TARGETS = ['car', 'sim', 'turtle', 'bench']
 # The real car file's stands: true slots (config/cars/real.yaml).
 STANDS_TOPICS = [IMU, GPS, LIDAR]
 
@@ -364,7 +364,7 @@ def stories():
     runs.append(OutputRun('car', screens='dev_window'))
     runs.append(OutputRun('gazebo'))
     runs.append(OutputRun(''))
-    for target, kind in (('turtle', SIM), ('carla', SIM), ('bench', BENCH)):
+    for target, kind in (('turtle', SIM), ('bench', BENCH)):
         r = OutputRun(target, settle=0.0)
         r.timer(0.0, [])
         r.check(0.5, [], kind, True)

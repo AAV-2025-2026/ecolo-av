@@ -17,7 +17,7 @@ moves the car.**
 | 2. Propose | Each driver proposes a speed and a turn rate: joystick, keyboard, script or navigation (a route, a plan, a path follower). |
 | 3. Pick | `twist_mux` passes on the highest-priority driver. `/safety/estop` blocks them all. |
 | 4. Convert | **ego**, the command point, turns that into a speed and steering angle the car can do. |
-| 5. Move | One backend moves something: the real car, Ravensim (our simulator), CARLA, or a turtle on the screen. |
+| 5. Move | One backend moves something: the real car, Ravensim (our simulator) or a turtle on the screen. |
 
 ## New here?
 

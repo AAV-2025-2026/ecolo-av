@@ -3,7 +3,7 @@
 The campus in areas, and which ones the recorded drives have mapped (Ben, 14 Dec).
 
 The Places tab's Campus page shows the campus split into areas: each road stretch between
-two junctions (OpenStreetMap's roads, `maps/carla/carleton.osm`) and each parking lot
+two junctions (OpenStreetMap's roads, `maps/osm/carleton.osm`) and each parking lot
 (`tools/courses/lots.yaml`). An area is **mapped** once the recorded campus drives
 (`bags/*_campus*`, the page's RECORD THE DRIVE) have passed close enough to most of it
 for the lidar to have seen it, so the team sees where to drive next.
@@ -201,7 +201,7 @@ def page_of(found, seen):
 def project_from_datum():
     """Return project(lat, lon) to the map frame (navsat.yaml's datum, as pixi run campus)."""
     import campus_world as cw
-    from aav_carla.frames import geodetic_to_enu
+    from campus_osm import geodetic_to_enu
     import yaml
     datum = yaml.safe_load(cw.NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']
     return lambda lat, lon: tuple(geodetic_to_enu(datum[0], datum[1], 0.0, lat, lon, 0.0)[:2])

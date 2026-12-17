@@ -1000,7 +1000,7 @@ def campus_route(start, end):
     """
     Return (waypoints, the last one): the campus graph's route between two places.
 
-    Cut into GPS waypoints as street_router does (aav_routes; maps/carla/carleton.osm).
+    Cut into GPS waypoints as street_router does (aav_routes; maps/osm/carleton.osm).
     """
     from aav_routes import campus_graph, osrm_route
     site = os.path.join(ROOT, 'ros', 'plan', 'aav_routes', 'config', 'campus_site.yaml')

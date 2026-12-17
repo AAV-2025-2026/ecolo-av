@@ -28,7 +28,7 @@ through the Python helper `aav_description.vehicle`.
 | Section | Holds |
 |---|---|
 | `vehicle` | wheelbase, track, wheel size (m), `max_steering_angle` (rad), `max_reverse_speed` (m/s), body outline, mass (kg), centre of mass, tyre grip, encoder counts, `speed_wheels` (which wheels `/vehicle/odom` measures: front today, TODO 49b) |
-| `actuators` | the actuator model for Ravensim's `sim_adapter`: accel, brake, lags, steering rate. Also read by ego (`max_accel`, `max_brake`, via `ego_params`), `aav_drive_to_point`'s launch (`max_brake`) and `carla_adapter` (`max_accel`). **Every value is a guess** |
+| `actuators` | the actuator model for Ravensim's `sim_adapter`: accel, brake, lags, steering rate. Also read by ego (`max_accel`, `max_brake`, via `ego_params`), and `aav_drive_to_point`'s launch (`max_brake`). **Every value is a guess** |
 | `brake` | the brake actuator's travel and limits, like the steering's ends: `released`, `touch`, `full`, `safe_max` (targets) and `max_hold_time` (s). **Placeholders** until car day A7 rows 6-8; `released` and `full` match the firmware's `calibration.rs` (`test_vehicle.py` checks). Read by the adaptive brake |
 | `sensors` | each sensor's mount (`xyz` m, `rpy` rad) from `base_link`: IMU, GPS, radar, three cameras, lidar |
 

@@ -15,7 +15,6 @@ topics as the real car, so everything upstream runs unchanged.
 | [aav_sim_models](./aav_sim_models/README.md) | ravensim | Ravensim's Python half (was `aav_gazebo`): worlds, models, `ravensim.launch.py`, an actuator model and one node per sensor, with faults to set on purpose |
 | [aav_spine_sim](./aav_spine_sim/README.md) | bench | the real `spine-core` logic (Rust) on the CAN frames, driving a car model or Ravensim's car |
 | [aav_bench](./aav_bench/README.md) | bench | pretend sensors that match the real drivers' topics, types, frames and QoS |
-| [aav_carla](./aav_carla/README.md) | carla | a CARLA car behind the real car's topics (never yet run against a real server) |
 | [aav_sim_cameras](./aav_sim_cameras/README.md) | ravensim | Ravensim's cameras: Bevy draws each car camera offscreen, on the car's camera topics; in lockstep with the clock when drawn in software. Its own Cargo workspace, not a colcon package |
 | [aav_ghost](./aav_ghost/README.md) | any | ghost obstacles: a pretend person only navigation sees, to test stopping (`/safety/ghost/scan`) |
 | [aav_peer](./aav_peer/README.md) | any | the peer-to-peer world: cars, crowds and watchers share their bodies on domain 101, nobody in the middle; virtual things that only add caution (all off by default) |
@@ -24,7 +23,7 @@ topics as the real car, so everything upstream runs unchanged.
 ## Invariants
 
 - Exactly one backend takes ego's commands at a time.
-- A stale command means speed 0: after 0.2 s in turtlesim, Ravensim and CARLA, and after
+- A stale command means speed 0: after 0.2 s in turtlesim and Ravensim, and after
   0.1 s on the bench (spine-core's own watchdog).
 - Every stand-in announces SIM or BENCH on `/system/source`, never REAL; the stands model, STANDS.
 - Stand-ins run through `tools/ros.sh --local`, so they never reach a real car.
@@ -37,7 +36,7 @@ topics as the real car, so everything upstream runs unchanged.
 ## Side Effects
 
 - Starts simulators (Ravensim, turtlesim) and publishes `/clock` where sim time is used.
-- `aav_carla` talks TCP to the CARLA server; `mock_lidar` sends UDP to localhost.
+- `mock_lidar` sends UDP to localhost.
 
 ## Verification
 

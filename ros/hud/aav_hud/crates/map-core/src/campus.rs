@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `tools/campus_buildings.yaml` (built in) | the code (ME), the name, the wall's colour, the storeys, the windows: the one source, shared with the campus world |
 //! | `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; optional) | the lane map: each road's centre line, its real width, its way if it is one way; and the box it covers |
-//! | `maps/carla/carleton.osm` (`pixi run get carla-osm`; optional) | the other buildings' storeys, and the surface parking lots with their names (P5) |
+//! | `maps/osm/carleton.osm` (`pixi run get campus-osm`; optional) | the other buildings' storeys, and the surface parking lots with their names (P5) |
 //!
 //! Buildings are matched by their OpenStreetMap way, which the tiles carry too
 //! ([`way_of`]).
@@ -718,13 +718,13 @@ mod tests {
         assert!(brief.contains("OpenStreetMap contributors"), "the credit");
         assert!(!brief.contains("natural") && !brief.contains("underground"));
         assert_eq!(brief_osm(&brief), brief, "nothing more to leave out");
-        // The real export, when `pixi run get carla-osm` has downloaded it.
+        // The real export, when `pixi run get campus-osm` has downloaded it.
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../../../maps/carla/carleton.osm"
+            "/../../../../../maps/osm/carleton.osm"
         );
         let Ok(whole) = std::fs::read_to_string(path) else {
-            eprintln!("skipped: no {path} (pixi run get carla-osm)");
+            eprintln!("skipped: no {path} (pixi run get campus-osm)");
             return;
         };
         let brief = brief_osm(&whole);

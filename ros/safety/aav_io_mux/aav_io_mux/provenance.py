@@ -41,11 +41,10 @@ SOURCES = {'real': REAL, 'sim': SIM, 'bench': BENCH, 'replay': REPLAY}
 # target:= on the output mux: who plays the car, and the set of sources it accepts.
 # STANDS counts only on the stands_topics (the per-topic rule, `accepts`).
 TARGETS = {'car': frozenset({REAL}), 'sim': frozenset({SIM}), 'turtle': frozenset({SIM}),
-           'carla': frozenset({SIM}), 'bench': frozenset({BENCH}),
-           'stands': frozenset({REAL, STANDS})}
+           'bench': frozenset({BENCH}), 'stands': frozenset({REAL, STANDS})}
 # The targets an unknown target:= is told about: the everyday ones. target:=stands is
 # left out of that line so the launch-time refusals stay word for word (vectors.json).
-LISTED_TARGETS = ('car', 'sim', 'turtle', 'carla', 'bench')
+LISTED_TARGETS = ('car', 'sim', 'turtle', 'bench')
 # Where a target's commands go when it isn't its own backend: the car on its stands is
 # still the real car, read by spine_bridge on /control/car/actuator_cmd.
 BACKENDS = {'stands': 'car'}
@@ -142,7 +141,7 @@ def choose(target: str, source: str) -> Tuple[str, str]:
     take: the output mux would refuse every command, so say so before anything starts.
     """
     if not target and not source:
-        raise ValueError('give target:= (car, sim, bench, turtle, carla) or source:=')
+        raise ValueError('give target:= (car, sim, bench, turtle) or source:=')
     if target:
         needs = target_of(target)
         if not source:

@@ -55,7 +55,7 @@ Launch arguments:
 
 | Name | Default | Meaning |
 |---|---|---|
-| `geofence_lock` | **required** | `true`: every program needs the geofence's heartbeat. `false` (no geofence: the turtle, CARLA): loads `config/no_geofence_lock.yaml` after the others, geofence timeout 0 |
+| `geofence_lock` | **required** | `true`: every program needs the geofence's heartbeat. `false` (no geofence: the turtle): loads `config/no_geofence_lock.yaml` after the others, geofence timeout 0 |
 | `sensor_lock` | `true` | `true`: navigation, the point driver and AI need the watchdog's heartbeat. `false` (no watchdog, the turtle): loads `config/no_sensor_lock.yaml`, sensors timeout 0 |
 | `use_sim_time` | `false` | the simulator's clock |
 

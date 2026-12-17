@@ -60,7 +60,7 @@ repo yet: fill them in from the vault.
 | `.211`, a Pi: the voltage meter's? (Ben, 21 Nov) | .211 | none | ☐ | ☐ | Ubuntu 22.04; one ROS program in domain 0 (21 Nov). No login known | ask the hardware lead first |
 | the ESP32 | .132 (WiFi) | none | none | none | the 2025-26 C++ firmware (seen 6 Nov; no record of a flash since): **no command timeout** | the Rust firmware (Day A, A8) |
 | the Velodyne | .201 | none | none | none | sends to the Orin | |
-| **the lab's Ubuntu desktop** (x86, NVIDIA; stays in the lab) | ☐ | `lab_desktop` | ☐ | ☐ | CARLA (☐ which version) | **frozen** until the Orin's reflash is done (Day B) |
+| **the lab's Ubuntu desktop** (x86, NVIDIA; stays in the lab) | ☐ | `lab_desktop` | ☐ | ☐ | - | **frozen** until the Orin's reflash is done (Day B) |
 
 Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 
@@ -87,7 +87,7 @@ Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 | A13, A14, A15 ✍ | Sim only so far: the 3-6 Dec work; the 12 Dec checks; **car = ours** (13 Dec) | [A13](#a13-sim-only-so-far), [A14](#a14-sim-only-12-dec), [A15](#a15-car-equals-ours) | safety driver, e-stop person, laptop person | A10 |
 | Lab | **The Lab page**, on stands (14-16 Dec): pedals, the room recorded and baked, the Monitor | [Lab](#lab-the-lab-page-on-stands) | laptop person, e-stop person, hardware lead | A5 |
 | A12 | Removed 13 Dec: the diffusion planner trial ([A12](#a12-the-diffusion-planners-trial)) | - | - | - |
-| any | The camera Pi; CAN, read-only; Foxglove | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
+| any | The camera Pi; CAN, read-only; watch from a laptop | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
 | all day | What to record | [session 10](#session-10-what-to-record) | laptop person | |
 | B1-B4 | Day B | [Day B](#day-b-upgrades-and-the-reflash) | laptop person, hardware lead, approver | Day A done; a restore proven |
 
@@ -838,7 +838,7 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 
 | # | Check | Do | Pass | If not |
 |---|---|---|---|---|
-| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin, with `maps/streets/` and `maps/carla/` for the MAP view (the campus is about 1 GB: use the cable) | — |
+| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin, with `maps/streets/` and `maps/osm/` for the MAP view (the campus is about 1 GB: use the cable) | — |
 | 10 | Open them | `car.launch.py` as usual; on a MacBook on the car's wired network, `https://192.168.1.140:8781/#views` | the campus; the car picker shows the real car first | plain `http://192.168.1.140:8780` |
 | 11 | Watch only | the Drive tab with another car picked | refused (403), with the banner | stop: report it |
 | 12 | Attach | Views, ATTACH | the lidar and the camera pictures, about 5 a second | write down the Orin's CPU (`top`, aav_web) |
@@ -1144,13 +1144,11 @@ or `l4t_backup_restore.sh` working. Then: [Car setup, step 7](car-setup.md#step-
 
 ## Session 11: the lab's Ubuntu desktop
 
-The team's x86 Ubuntu desktop with the NVIDIA card **stays in the lab**: it runs CARLA, and
-is the one computer that can take a **full disk image of the Orin**. At the drive, Ben's
+The team's x86 Ubuntu desktop with the NVIDIA card **stays in the lab**: it is the one computer that can take a **full disk image of the Orin**. At the drive, Ben's
 MacBook is the ground station. Its OS stays frozen ([B4](#b4-the-lab-desktop-stays-frozen)).
 
 | Job | Where | When |
 |---|---|---|
-| **Rehearse car day in CARLA** | the lab | the week before (11a) |
 | **The Orin's full disk image** (`l4t_backup_restore.sh`) | the lab, the Orin beside the desktop | Day B, before the reflash (11b) |
 | Reflash the Orin with SDK Manager (Q24) | the lab | Day B, [B3](#b3-the-orin-its-image-then-the-reflash): after the image, with the hardware lead's OK |
 | Record, replay, build NDT's map at the drive | Ben's MacBook | the day (11c) |
@@ -1159,10 +1157,8 @@ MacBook is the ground station. Its OS stays frozen ([B4](#b4-the-lab-desktop-sta
 
 | # | Do | You should see | If not |
 |---|---|---|---|
-| 1 | Which CARLA: `docker images \| grep carla`, or the folder's name (`CarlaUE4` = 0.9.x, `CarlaUnreal` = 0.10); `lsb_release -d; nvidia-smi` | the version, Ubuntu's, the GPU and its memory: write them in the machines table | 0.10 needs 16 GB of video memory; Carleton's map needs 0.9.16 ([CARLA](carla.md)) |
+| 1 | `lsb_release -d; nvidia-smi` | Ubuntu's version, the GPU and its memory: write them in the machines table | |
 | 2 | Clone ecolo-av, then `pixi run build` and `pixi run test` | all green | as on any laptop ([Your first day](first-day.md)) |
-| 3 | CARLA's server, headless ([CARLA](carla.md), steps 1-2), its Python client the same version | the server listens on 2000 | the client must match the server |
-| 4 | **The rehearsal:** `pixi run carla-car host:=127.0.0.1`, then the car day's own steps: the keyboard, a scripted drive, a goal, a goal behind (the U-turn) | the car drives each, in CARLA | write down what failed: fix it before the day |
 
 ### 11b. In the lab: the Orin's full image
 
@@ -1184,7 +1180,7 @@ reboots into recovery mode and is off for the whole copy. Not possible at the dr
 |---|---|---|
 | 1 | Copy each recording off the Orin as it ends (session 10's `rsync`) | the recordings in two places |
 | 2 | After the lot's recording (tests.md 4.19): `pixi run ndt-map build ... --poses /localization/odom/global` | **NDT's map before leaving**: if it blurs, record again while the car is there |
-| 3 | Back in the lab: play the recordings on the desktop too | its screen, and CARLA beside it |
+| 3 | Back in the lab: play the recordings on the desktop too | its screen |
 
 ## Before you leave the car
 

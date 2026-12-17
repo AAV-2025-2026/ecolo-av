@@ -112,7 +112,6 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_bench](../ros/sim/aav_bench/README.md) | Python | Bench mode's pretend sensors | `aav_bench/(4 modules)` | - | `test/` | `config/` |
-| [aav_carla](../ros/sim/aav_carla/README.md) | Python | CARLA (0.10 on Unreal Engine 5, or 0.9.16) as the car, behind the same topics as the real one, through CARL... | `aav_carla/(5 modules)` | `aav_carla/carla_adapter.py`, `aav_carla/georef.py` | `test/` | `launch/` |
 | [aav_ghost](../ros/sim/aav_ghost/README.md) | Python | Ghost obstacles | `aav_ghost/ghost.py` | `aav_ghost/ghost_cli.py`, `aav_ghost/ghost_obstacle.py` | `test/` | `config/` |
 | [aav_peer](../ros/sim/aav_peer/README.md) | Rust | The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md | `crates/peer-core` | `crates/peer-node` | `test/` | `launch/` |
 | [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |

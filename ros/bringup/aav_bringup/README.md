@@ -3,7 +3,7 @@
 ## Overview
 
 Starts the whole stack. One launch file per **profile**: who plays the car (turtlesim,
-Ravensim, the bench's stand-ins, CARLA or the real car). Above the backend, every profile
+Ravensim, the bench's stand-ins or the real car). Above the backend, every profile
 runs the car's own nodes and configs. This package holds only launch files, machine
 files and their settings: no nodes of its own.
 
@@ -17,26 +17,25 @@ files and their settings: no nodes of its own.
 | sim | `sim.launch.py` | `pixi run virtualcar` (`setup:=car`: the campus, the ESP32 and the stop-sign detector, the virtual car; `pixi run virtualcar` its old name; the launch file alone: `world:=empty`) | Ravensim (`aav_simulator`, `aav_sim_cameras` and `aav_sim_models`; `simulator:=ravensim`, the only one since Gazebo went, 16 Nov); with `spine:=true`, `spine_bridge` + `spine_sim` in the loop | SIM | simulated |
 | bench | `bench.launch.py` | `pixi run bench` | `spine_sim` and mock sensors (`aav_bench`, `aav_spine_sim`) | BENCH | wall |
 | car | `car.launch.py machine:=<m>` | `pixi run car orin` | the real car: `legacy_uart_bridge` (`actuators:=uart`, today) or `spine_bridge` (`actuators:=can`) | REAL | wall |
-| carla | `carla.launch.py host:=<ip>` | `pixi run carla-car host:=...` | CARLA (`aav_carla`'s `carla_adapter`) | SIM | CARLA's |
 | replay | `replay.launch.py` | `ros2 launch aav_bringup replay.launch.py` + `ros2 bag play` | nobody: it drives nothing | REPLAY | the bag's |
 
 Two helpers:
 
 | File | Does |
 |---|---|
-| `stack.launch.py target:=turtle\|ravensim\|bench\|car\|carla [source:=]` | one launch for every target; refuses a `source:=` that isn't the target's own |
+| `stack.launch.py target:=turtle\|ravensim\|bench\|car [source:=]` | one launch for every target; refuses a `source:=` that isn't the target's own |
 
 Each launch file's docstring lists all its arguments. The common ones:
 
 | Argument | Profiles | Does |
 |---|---|---|
-| `nav`, `teleop` | sim, bench, carla | navigation (our stack), the joystick |
+| `nav`, `teleop` | sim, bench | navigation (our stack), the joystick |
 | `perception`, `lane`, `camera_obstacles` | sim, bench | the object detector and the stop-sign watcher; lane keeping; boxes into the costmap |
 | `hud` | sim, bench | the HUD window (`aav_hud`, raylib); needs a screen |
 | `bridge:=rust\|python` | sim, bench, car | which `spine_bridge` (`aav_spine_py.bridges`) |
 | `io_mux_impl:=rust` | sim, car (the others pass it through) | which sensor mux and output mux: `aav_io_mux` (the default since 17 Nov; the Python, `aav_io_mux`'s, removed 22 Nov) |
-| `reversing` | car, sim, bench, carla | may navigation back up (at 0.5 m/s at most). `true` everywhere; on the car only where the lidar watches behind. Until the wheels tell direction (H5), the sign is the last command's |
-| `max_speed`; `sim_speed` | car; sim, carla | the top speed, m/s |
+| `reversing` | car, sim, bench | may navigation back up (at 0.5 m/s at most). `true` everywhere; on the car only where the lidar watches behind. Until the wheels tell direction (H5), the sign is the last command's |
+| `max_speed`; `sim_speed` | car; sim | the top speed, m/s |
 | `start_y` (m), `start_yaw` (rad); the car and sim also `start_x` | car, sim, bench | where the car starts in the map frame. `world:=campus` starts in lot P4 unless told otherwise |
 | `arm` | sim (`spine:=true`), bench | `arm_when_open` arms the spine after 12 s |
 | `pose`, `path`, `steer`, `lanes` | sim | one level's option by its name in `stacks.yaml` (`path:=hybrid`), over `stack:=`'s pick; a single switch given by hand still wins (`docs/league.md`) |
@@ -73,7 +72,7 @@ The parts are listed in `PARTS` in `car.launch.py` and its docstring.
   the target (`aav_io_mux.provenance.choose`); the sensor and output muxes check again
   while it runs.
 - The real car runs only on REAL data; a simulator never drives on real sensors.
-- Stand-ins (`turtle`, `sim`, `bench`, `carla-car`) run through `tools/ros.sh --local`,
+- Stand-ins (`turtle`, `sim`, `bench`) run through `tools/ros.sh --local`,
   so they never reach a real car on the network. `pixi run car` does not.
 - Car measurements come from `aav_description`'s `vehicle.load()`. Never copy a number
   into a launch file.

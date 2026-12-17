@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Download Carleton's OpenStreetMap data into maps/carla/, for a CARLA map of the campus
-# lined up with our datum (docs/carla.md, "A digital twin of Carleton"). It stays out of
-# git: a download, made again by this script.
+# Download Carleton's OpenStreetMap data into maps/osm/, lined up with our datum: the
+# campus world (campus_world.py), the lane map, the street map's lots and storeys, the
+# campus routes. It stays out of git: a download, made again by this script.
 #
-# usage: tools/get_carla_osm.sh            (or: pixi run get carla-osm)
-#        tools/get_carla_osm.sh --roads    the roads alone: all carla_adapter's osm:= reads
-#        tools/get_carla_osm.sh --water    the water round the campus, whole (campus_world.py):
-#                                          the Rideau River and Canal, Dow's Lake, the ponds
-#        CARLA_OSM_AROUND=1500,1500,1500,1500 tools/get_carla_osm.sh   a bigger box (m
-#                                          west,south,east,north of the datum)
+# usage: tools/get_campus_osm.sh            (or: pixi run get campus-osm)
+#        tools/get_campus_osm.sh --roads    the roads alone (much smaller)
+#        tools/get_campus_osm.sh --water    the water round the campus, whole (campus_world.py):
+#                                           the Rideau River and Canal, Dow's Lake, the ponds
+#        CAMPUS_OSM_AROUND=1500,1500,1500,1500 tools/get_campus_osm.sh   a bigger box (m
+#                                           west,south,east,north of the datum)
 #
 # The box: round navsat.yaml's datum (aav_localization), 900 m west and south, 700 m
-# east and north by default: the campus and its streets (aav_carla georef.CARLETON).
-# The whole map (roads, buildings, paths) is for CARLA's Digital Twin Tool; --roads is
-# enough for carla_adapter osm:=, which builds the roads alone (carla.Osm2Odr).
+# east and north by default: the campus and its streets (campus_osm.CARLETON).
+# Until 17 Dec the folder was maps/carla/ (the CARLA backend, dropped): an old download
+# there is moved here.
 #
 # The data is © OpenStreetMap contributors, under the ODbL: whatever shows it must say
 # so. Overpass API (overpass-api.de) is a free public server: one download now and then
@@ -28,23 +28,27 @@ if [[ "${1:-}" == "--roads" ]]; then
 elif [[ "${1:-}" == "--water" ]]; then
   water=true
 fi
-around=${CARLA_OSM_AROUND:-900,900,700,700}
+around=${CAMPUS_OSM_AROUND:-900,900,700,700}
 # The water reaches 800 m past the box (campus_world.WATER_REACH): the rest of the V the
 # river and the canal make round the campus, Hog's Back to Dow's Lake.
 if [[ $water == true ]]; then
-  around=${CARLA_OSM_AROUND:-1700,1700,1500,1500}
+  around=${CAMPUS_OSM_AROUND:-1700,1700,1500,1500}
 fi
 server=${OVERPASS_SERVER:-https://overpass-api.de/api}
 # Overpass refuses curl's own name (HTTP 406, found 15 Oct): say who we are. A busy server
 # answers 502 or 504: wait and try again.
-fetch=(curl -fsS --retry 2 --retry-delay 10 -A "aav-capstone-get_carla_osm/1.0 (github.com/AAV-2025-2026/ecolo-av)")
+fetch=(curl -fsS --retry 2 --retry-delay 10 -A "aav-capstone-get_campus_osm/1.0 (github.com/AAV-2025-2026/ecolo-av)")
 
-# The datum and the box round it, from the same code carla_adapter uses (no ROS needed).
-read -r lat lon west south east north < <(PYTHONPATH=ros/sim/aav_carla python3 -m \
-  aav_carla.georef ros/pose/aav_localization/config/navsat.yaml --around "$around")
+# The datum and the box round it (no ROS needed).
+read -r lat lon west south east north < <(python3 tools/campus_osm.py \
+  ros/pose/aav_localization/config/navsat.yaml --around "$around")
 echo "datum $lat, $lon; box west $west, south $south, east $east, north $north"
 
-dir=maps/carla
+dir=maps/osm
+if [[ -d maps/carla && ! -e $dir ]]; then
+  mv maps/carla "$dir"
+  echo "moved maps/carla/ to $dir/ (the folder's new name, 17 Dec)"
+fi
 mkdir -p "$dir"
 if [[ $water == true ]]; then
   file=$dir/carleton-water.osm
@@ -62,7 +66,7 @@ elif [[ $roads == true ]]; then
   query="[out:xml][timeout:90];(way[\"highway\"]($south,$west,$north,$east);>;);out body;"
   if ! "${fetch[@]}" -o "$file.part" --data-urlencode "data=$query" "$server/interpreter"; then
     echo "Overpass is busy: try again later, or take the whole map (no --roads), which" >&2
-    echo "falls back on the OpenStreetMap API; carla_adapter reads its roads just the same" >&2
+    echo "falls back on the OpenStreetMap API" >&2
     exit 1
   fi
 else
@@ -87,7 +91,3 @@ if ! grep -q '<way ' "$file.part"; then
 fi
 mv "$file.part" "$file"
 echo "$file: $(grep -c '<way ' "$file") ways, $(du -h "$file" | cut -f1 | tr -d ' ')"
-if [[ $water == true ]]; then
-  exit 0
-fi
-echo "next: pixi run carla-car host:=<the CARLA computer> osm:=$file   (CARLA 0.9.16)"

@@ -57,13 +57,13 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 | `aav_bench`, `aav_stands` | Python, Rust | bench mode's pretend sensors; the stands model |
 | `aav_ghost` | Python | ghost obstacles ([Ghost obstacles](ghost-obstacles.md)) |
 | `aav_peer` | Rust | the world link, `sim_bodies`, `crowd`, virtual things |
-| `aav_turtlesim`, `aav_carla` | Python | the other stand-ins: turtlesim; CARLA (untested) |
+| `aav_turtlesim` | Python | the other stand-in: turtlesim |
 
 ## Defaults and challengers
 
 | Level | Default | Other choices |
 |---|---|---|
-| Simulator | Ravensim (`pixi run virtualcar`) | turtlesim (`pixi run turtle`), bench mode, CARLA |
+| Simulator | Ravensim (`pixi run virtualcar`) | turtlesim (`pixi run turtle`), bench mode |
 | GPS noise | `sensor_noise:=measured` (a slow drift) | plain |
 | Cameras | on the GPU; with none, `tools/software_gl.sh` in front | `--no-cameras` |
 | Physics | the car model | Rapier, drones: in the design, not built |
@@ -80,5 +80,4 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 ## Read more
 
 [Simulation](simulation.md) · [Our simulator](own-simulator.md) ·
-[The real car = the virtual car](arch-real-and-virtual.md) · [Bench mode](bench.md) ·
-[CARLA](carla.md)
+[The real car = the virtual car](arch-real-and-virtual.md) · [Bench mode](bench.md)

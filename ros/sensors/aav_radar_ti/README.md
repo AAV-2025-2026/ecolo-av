@@ -85,8 +85,8 @@ No launch file of its own: `aav_sensors`' `sensors.launch.py radar:=true` starts
 - Only out-of-box mode gives REP-103 axes. Use it (`base.cfg`) for anything that feeds a
   costmap.
 - The cloud is best effort: subscribers must match it.
-- The radar's fields (x, y, z, intensity, velocity) are what `aav_bench`'s `mock_radar`,
-  `aav_sim_models`'s `sim_radar` and `aav_carla` copy.
+- The radar's fields (x, y, z, intensity, velocity) are what `aav_bench`'s `mock_radar`
+  and `aav_sim_models`'s `sim_radar` copy.
 
 ## Side Effects
 

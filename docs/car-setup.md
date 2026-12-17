@@ -189,9 +189,8 @@ script refuses). Everything on the Orin is wiped. **Day B, after the hardware le
 
 | # | Do | You should see |
 |---|---|---|
-| 1 | `bash car_setup.sh lab_desktop backup upgrade --apply` | updated. A release upgrade only if CARLA's version supports 24.04 ([CARLA](carla.md)) |
+| 1 | `bash car_setup.sh lab_desktop backup upgrade --apply` | updated |
 | 2 | `bash car_setup.sh lab_desktop install --apply` | `~/ecolo-av` cloned and built (Pixi first, if missing) |
-| 3 | CARLA running, and the rehearsal: car day's [session 11a](car-day.md#11a-in-the-lab-the-week-before) | the car drives in CARLA |
 
 ## This computer's checklist
 

@@ -30,9 +30,9 @@ map:
     street_map: maps/streets/ottawa.pmtiles
     # Carleton's campus, drawn better than the tiles: the lane map's roads at their real
     # width (pixi run campus; place.yaml beside it says what it covers), and the parking
-    # lots (pixi run get carla-osm). Missing = the street map's own roads, no lots.
+    # lots (pixi run get campus-osm). Missing = the street map's own roads, no lots.
     campus_lanes: maps/campus/lanes.yaml
-    campus_osm: maps/carla/carleton.osm
+    campus_osm: maps/osm/carleton.osm
     # The place search's database (pixi run get places): OpenStreetMap's names and
     # addresses, SQLite, read-only. Found the same way as street_map; missing = no search.
     places: maps/places/ottawa.db

@@ -60,7 +60,7 @@ ahead stop it, and the stop hold keeps it stopped until the box stays clear for 
 | Out | Read by |
 |---|---|
 | `/control/cmd_vel` | ego |
-| `/control/<target>/actuator_cmd` (`car`, `sim`, `bench`, `turtle`, `carla`) | the one backend |
+| `/control/<target>/actuator_cmd` (`car`, `sim`, `bench`, `turtle`) | the one backend |
 | `/safety/*/lock` | twist_mux, behaviour, the screens |
 | `/safety/sensor_watchdog/state`, `/safety/output_mux/state`, `/system/sensor_mux/state` | screens, the spine bridge |
 | `/safety/stop_zone/state`, `/safety/stop_zone/box` | the stop hold, the navigator, screens |

@@ -173,7 +173,7 @@ Each lands outside git, checksum pinned where the script says.
 | `get_mediamtx.sh` | MediaMTX into `vendor/mediamtx` | `get mediamtx` |
 | `get_places.sh` | `ottawa.db` (places) into `maps/places/`, for the map window's search | `get places` |
 | `get_street_map.sh` | Ottawa's vector tiles into `maps/streets/` | `get street-map` |
-| `get_carla_osm.sh` | Carleton's OpenStreetMap data into `maps/carla/` | `get carla-osm` |
+| `get_campus_osm.sh` | Carleton's OpenStreetMap data into `maps/osm/` | `get campus-osm` |
 | `get_routes.sh` | Ottawa's OSM and Valhalla's graph into `maps/routes/` | `get routes` |
 | `router.sh` | starts Valhalla on 127.0.0.1:8002 | `-e routes router` |
 

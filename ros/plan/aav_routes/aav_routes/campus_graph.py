@@ -9,7 +9,7 @@ builds Gazebo's world and Nav2's map from, with the same road kinds, so a route 
 what Nav2's map marks free. Valhalla's car profile also avoids parking aisles and
 private service roads, which is most of a campus.
 
-    graph = CampusGraph.from_osm('maps/carla/carleton.osm', site['roads'])
+    graph = CampusGraph.from_osm('maps/osm/carleton.osm', site['roads'])
     route = graph.route((45.3849, -75.6955), (45.3866, -75.6974))   # a StreetRoute
 
 1. Read: every `highway=*` way whose kind the site file lets the car use, not in a tunnel,

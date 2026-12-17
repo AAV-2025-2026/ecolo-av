@@ -121,7 +121,7 @@ Already installed? Just the screens: `bash ~/aav-jazzy/aav/tools/car_screens_ins
 |---|---|---|
 | `streets/ottawa.pmtiles` | `pixi run get street-map` | grass only |
 | `campus/lanes.yaml`, `campus/place.yaml` | `pixi run campus` | the street map's own roads, not at their real width |
-| `carla/carleton.osm` | `pixi run get carla-osm` | no parking lots, fewer real building heights |
+| `osm/carleton.osm` | `pixi run get campus-osm` | no parking lots, fewer real building heights |
 | `places/ottawa.db` | `pixi run get places` | no place search |
 
 ## Day to day

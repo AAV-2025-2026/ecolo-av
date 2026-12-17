@@ -195,7 +195,7 @@ tested against a pretend server only: **it has never met a real one.**
 
 | # | Left | Who | Size |
 |---|---|---|---|
-| 1 | **Which CARLA** is on the desktop: `CarlaUE4` = 0.9.x, `CarlaUnreal` = 0.10. Its Python client, the same version, in our environment ([CARLA](../carla.md), step 2) | the lab | 30 min |
+| 1 | **Which CARLA** is on the desktop: `CarlaUE4` = 0.9.x, `CarlaUnreal` = 0.10. Its Python client, the same version, in our environment ([CARLA](lessons-learned.md), step 2) | the lab | 30 min |
 | 2 | **The first real run:** `pixi run carla-car host:=127.0.0.1` with the server up; drive with the keyboard, then a Nav2 goal | the lab | 1 h |
 | 3 | **A `carla` profile in the graph check** (`pixi run check carla`): the contract doesn't list which topics must be live in CARLA yet | Claude, now | small |
 | 4 | **The new switches in `carla.launch.py`:** it passes reversing, but not `planner`, `tracker`, `voxels`, `kiss_icp`, `kiss_ekf` (it gets Nav2's defaults) | Claude, now | small |
@@ -205,7 +205,7 @@ tested against a pretend server only: **it has never met a real one.**
 | 8 | **NDT in CARLA:** needs a lidar map of the CARLA town (`ndt-map` drives Gazebo only today) | Claude | half a day |
 
 Not on the list, on purpose: CARLA's own ROS 2 (`--ros2`) stalls on Jazzy, so our adapter
-talks to CARLA through its Python client instead ([CARLA](../carla.md), "Other ways").
+talks to CARLA through its Python client instead ([CARLA](lessons-learned.md), "Other ways").
 
 ## The computers: which Ubuntu
 

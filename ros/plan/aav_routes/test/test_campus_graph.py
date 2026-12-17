@@ -10,7 +10,7 @@ A tiny made-up map, drawn in metres from a corner and written as an .osm file:
                  |                 J-K: a road on its own, 1 km east
                  E
 
-The real campus (config/campus_site.yaml and maps/carla/carleton.osm) is checked last, when
+The real campus (config/campus_site.yaml and maps/osm/carleton.osm) is checked last, when
 pixi run campus has downloaded the map.
 """
 

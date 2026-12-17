@@ -58,7 +58,7 @@ These are the conventions decided so far. They apply to people and to Claude ses
 - **We run our own stack** (Ben, 14 Nov: "remove nav2 and gazeboo ... We want to run
   everythign ourselves in rust and/or python"). Ours (`stack:=ours`, on Ravensim, our
   simulator) is the default. Nav2 went on 17 Nov, Gazebo on 16 Nov
-  (`docs/history/gazebo-as-it-was.md`); CARLA stays. Stock packages are a reference to learn from (read `vendor/`), not the
+  (`docs/history/gazebo-as-it-was.md`); CARLA went on 17 Dec (Ben: dropped). Stock packages are a reference to learn from (read `vendor/`), not the
   default. Kept for now, as small and proven: robot_localization, twist_mux,
   teleop_twist_* (replace one only when it hits a real limit). Still look for better open
   source to learn from, and check its licence (Ben, 15 Oct).
@@ -67,8 +67,8 @@ These are the conventions decided so far. They apply to people and to Claude ses
   as the challenger until it wins on the same routes and bags. Don't delete one too early;
   once we know it isn't the path for us, strip it out (Ben, 19 Nov: "We can strip down when
   we know stuff isn't going ot work for us"): its scores stay in the docs, a `save/` tag in git.
-- **Everything is a drop-in replacement** (Ben, 5 Nov: "just swap out and test"). Ravensim,
-  CARLA and the real sensors all produce the same topics; so does every algorithm for its
+- **Everything is a drop-in replacement** (Ben, 5 Nov: "just swap out and test"). Ravensim
+  and the real sensors all produce the same topics; so does every algorithm for its
   job. `docs/interfaces.yaml` is what they must match. Nothing downstream may care which one
   is running, and tests score them the same way. The safety locks are never swapped out.
 - **Languages:**

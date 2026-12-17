@@ -129,7 +129,7 @@ class StreetRouter(Node):
             self.say(f'no route yet: waiting for a destination ({self.router} at '
                      f'{self.router_url})')
         elif self.campus is None:
-            self.say('no campus graph: is maps/carla/carleton.osm there (pixi run campus)?',
+            self.say('no campus graph: is maps/osm/carleton.osm there (pixi run campus)?',
                      error=True)
         else:
             self.say(f'no route yet: waiting for a destination (the campus: '

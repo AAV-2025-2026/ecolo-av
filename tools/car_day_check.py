@@ -167,7 +167,7 @@ KIT_MAPS = {'streets/ottawa.pmtiles': 'pixi run get street-map',
             'places/ottawa.db': 'pixi run get places',
             'campus/lanes.yaml': 'pixi run campus',
             'campus/place.yaml': 'pixi run campus',
-            'carla/carleton.osm': 'pixi run get carla-osm'}
+            'osm/carleton.osm': 'pixi run get campus-osm'}
 
 
 def kit_line(kit_txt, head, lock_hash, kit_models, kit_maps=tuple(KIT_MAPS)):

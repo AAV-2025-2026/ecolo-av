@@ -62,7 +62,7 @@ def included(actions):
 
 @pytest.mark.parametrize('target, profile', [
     ('turtle', 'turtle.launch.py'), ('ravensim', 'sim.launch.py'),
-    ('bench', 'bench.launch.py'), ('car', 'car.launch.py'), ('carla', 'carla.launch.py')])
+    ('bench', 'bench.launch.py'), ('car', 'car.launch.py')])
 def test_the_target_picks_the_profile(target, profile):
     assert list(included(started(STACK, target=target))) == [profile]
 
@@ -81,7 +81,7 @@ def test_an_unknown_target_is_refused():
 
 @pytest.mark.parametrize('profile, target, source', [
     ('turtle.launch.py', 'turtle', 'sim'), ('bench.launch.py', 'bench', 'bench'),
-    ('carla.launch.py', 'carla', 'sim'), ('replay.launch.py', '', 'replay')])
+    ('replay.launch.py', '', 'replay')])
 def test_each_profile_runs_the_two_muxes_with_its_own_target(profile, target, source):
     module = load('aav_bringup', profile)
     if hasattr(module, 'launch_setup'):

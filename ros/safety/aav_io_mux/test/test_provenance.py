@@ -17,7 +17,7 @@ def gazebo(*topics, kind=SIM):
 
 def test_each_target_needs_its_own_source_and_topic():
     assert p.target_of('car') == REAL
-    assert p.target_of('sim') == p.target_of('turtle') == p.target_of('carla') == SIM
+    assert p.target_of('sim') == p.target_of('turtle') == SIM
     assert p.target_of('bench') == BENCH
     assert p.command_topic('car') == '/control/car/actuator_cmd'
     assert p.command_topic('sim') == '/control/sim/actuator_cmd'

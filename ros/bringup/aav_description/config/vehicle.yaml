@@ -57,7 +57,7 @@ vehicle:
   # No ground_clearance field is currently consumed by this schema.
 
   mass: 181.0               # kg: Ben's estimate, about 400 lb (15 Oct). UNMEASURED (T5.5 v2): weigh.
-                            # Was 272, a CARLA stand-in; the 2025-26 braking model used 60
+                            # Was 272, a stand-in; the 2025-26 braking model used 60
   free_wheel_mass: 20.0     # kg the motor moves with the car on stands: the rear wheels, the
                             # axle and the motor through its gearing, as if on the tyres.
                             # UNMEASURED (T5.5 v2): TODO 285, time the free wheels 0 to a speed at one

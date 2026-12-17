@@ -98,7 +98,7 @@ the next concrete step.
 | T2.6 | Integration tests in CI, nightly | mid-Jan | 🔧 | 70 | the nightly job `sim` runs `sim-check --obstacle` headless (22 Oct), on trial: passed 21, 22 and 24 Oct; a Gazebo crash at start is now retried once (TODO 26). Once it passes a few nights in a row, let a failure count |
 | T2.7 | Sim-versus-real report | Gates 3, 4 | ⬜ | 0 | needs the car |
 | T2.8 | Ghost obstacles | 5 Feb | 🧪 | 80 | on stands, then the lot |
-| T2.9 | CARLA target (stretch) | Mar | 🎯 | 40 | adapter built; needs the NVIDIA machine |
+| T2.9 | CARLA target (stretch) | - | - | 40 | **dropped 17 Dec** (Ben): never run; tag `save/carla-2026-12-17` |
 
 ### 3 · Vehicle hardware and actuation
 

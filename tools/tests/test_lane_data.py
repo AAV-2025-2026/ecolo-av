@@ -101,7 +101,7 @@ def test_fit_finds_a_parabola_and_refuses_too_little():
 
 
 def test_offset_line_matches_the_campus_worlds():
-    cw = pytest.importorskip('campus_world', reason='campus_world needs cv2 and aav_carla')
+    cw = pytest.importorskip('campus_world', reason='campus_world needs cv2')
     pts = [(0.0, 0.0), (10.0, 0.0), (20.0, 5.0), (25.0, 15.0)]
     assert np.allclose(L.offset_line(pts, 1.75), cw.offset_line(pts, 1.75))
 

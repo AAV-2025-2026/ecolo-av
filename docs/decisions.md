@@ -21,7 +21,7 @@ answer.
 | # | Decision | Why |
 |---|---|---|
 | 1 | Commands follow one path: each driver → `twist_mux` → `ego` → one backend | Only ego talks to a backend; no driver reaches the actuators. Teleop (keyboard, remote, joystick) is a driver too (Ben, 9 Oct) |
-| 2 | ego outputs Ackermann: `AckermannDriveStamped` | The real car, Gazebo, turtlesim and CARLA all take the same message, so a driver can't tell which one is running |
+| 2 | ego outputs Ackermann: `AckermannDriveStamped` | The real car, Ravensim and turtlesim all take the same message, so a driver can't tell which one is running |
 | 3 | Stock ROS packages: robot_localization (two EKFs), Nav2, nav2_costmap_2d, twist_mux (Nav2 and its costmaps replaced by our Rust ports, 17 Nov: below) | They replace the previous team's own estimator, planner, costmaps and command picking, where most of its bugs were |
 | 4 | The joystick can drive the car with no autonomy running | Done with launch profiles |
 | 5 | A CAN spine replaces the serial link from the Motor Pi to the ESP32 (today's car drives over UART: see 23 Oct) | Which signals cross the bus is still open: Q12 |
@@ -73,7 +73,7 @@ Rules for people and Claude sessions alike. They live in `CLAUDE.md`.
 | Git | `main` lives on GitHub, in `AAV-2025-2026/ecolo-av` (public), and CI tests every push; small commits, each passing the tests, with messages that give the intention |
 | Docs | short pages, sections, tables and pictures; Ben is dyslexic |
 | Port first | move everything to Jazzy as it is, then consider rewriting parts in Rust |
-| Simulators | our own simulator (the default since 8 Nov) and bench mode every day; Gazebo until 16 Nov; CARLA for the cameras, once the NVIDIA computer runs it (Q31, reopened 15 Oct) |
+| Simulators | our own simulator (the default since 8 Nov) and bench mode every day; Gazebo until 16 Nov; CARLA dropped 17 Dec (Q31) |
 | Trials | a new idea is its own package beside the default, chosen by a switch, scored on the same routes; it becomes the default only once it wins (Ben, 29 Oct, 5 Nov) |
 
 ## Decided on 10 October, on the Mac
@@ -99,7 +99,7 @@ Rules for people and Claude sessions alike. They live in `CLAUDE.md`.
 | Inference: TensorRT on the Orin (a `.engine` built there), Core ML on the MacBook Pro (a `.mlpackage`), both in our `aav_detector_py` node. Isaac ROS's TensorRT detectors are the Orin's upgrade path | Ben, 10 Oct: "TensorRT on the Orin and CoreML ... on the macbook pro" |
 | A read-only MCP server lets Claude or another AI app read the docs, the contracts and the live graph. It never writes to ROS, reads only files in git, and has its own `mcp` environment | Ben: "Yes, read-only": see [AI apps (MCP)](mcp.md) |
 | Today's C++ boards build with PlatformIO, in a `firmware` environment. Its downloads go into `vendor/platformio/` | Ben: "We want everybody to be able to build this out of the box" |
-| CARLA next to Gazebo, through our own adapter (CARLA's Python client), not its ROS 2 link | reopened by Ben 15 Oct ("I think we want carla 5 not 4"): see Q31 and [CARLA](carla.md) |
+| CARLA next to Gazebo, through our own adapter (CARLA's Python client), not its ROS 2 link | **dropped 17 Dec** (Ben): never run, no Mac version; tag `save/carla-2026-12-17` |
 | The team's Linux machine with an NVIDIA card trains models. The 2024-25 `best.pt` is probably on it | Ben |
 
 ## Decided on 11 October
@@ -345,7 +345,7 @@ The design doc's next steps take Q1–Q9, Q18, Q20 and Q22 to the car with a tap
 | Q28 | Joystick handover | When the hold-to-drive button is released, go back to the autonomous driver, or stay stopped? |
 | Q29 | HUD | Keep the Flutter app? Which screen runs it? Does it send GPS destinations this year? **Answered:** the raylib HUD replaced the app (Ben, 15 Oct); the app and its back end were archived on 25 Oct (Ben). Destinations: the map window's place search. Still open: which computer drives the screens ([Team to-do](history/team-todo.md)) |
 | Q30 | Remote driving | In scope this year? Over which link, with what latency limit? |
-| Q31 | CARLA | **Reopened by Ben 15 Oct: research done, adapter ready, needs the NVIDIA machine.** `carla_adapter` uses CARLA's Python client, so it runs with CARLA 0.10 (Unreal Engine 5) and 0.9.16 alike, without the ROS 2 link that stalls on Jazzy. Town10 on 0.10 for the cameras; Carleton's streets (from OpenStreetMap) only on 0.9.16 for now, as 0.10 can't import maps yet. Never run against a server: no Mac version ([CARLA](carla.md)). Was: parked, 10 Oct |
+| Q31 | CARLA | **Closed 17 Dec: dropped** (Ben; tag `save/carla-2026-12-17`, [Lessons learned](history/lessons-learned.md)). Before: `carla_adapter` uses CARLA's Python client, so it runs with CARLA 0.10 (Unreal Engine 5) and 0.9.16 alike, without the ROS 2 link that stalls on Jazzy. Town10 on 0.10 for the cameras; Carleton's streets (from OpenStreetMap) only on 0.9.16 for now, as 0.10 can't import maps yet. Never run against a server: no Mac version ([CARLA](history/lessons-learned.md)). Was: parked, 10 Oct |
 | **Q32** | Test rules | Who is the safety driver, what's the speed cap, what's on the pre-drive checklist, who signs it off? |
 | **Q33** | Owners | Who owns each package? |
 | **Q34** | Secrets | Have the leaked GitHub token, Firebase keys and WiFi password been revoked or changed? Who controls those accounts? |

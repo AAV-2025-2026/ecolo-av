@@ -1,7 +1,7 @@
 """
 One launch for every target: target:= picks who plays the car, and so the profile.
 
-  ros2 launch aav_bringup stack.launch.py target:=turtle|ravensim|bench|car|carla
+  ros2 launch aav_bringup stack.launch.py target:=turtle|ravensim|bench|car
       [source:=]  [any argument of that target's own file, such as world:=road, machine:=orin]
 
   target   starts             source (where the sensor data comes from)
@@ -9,7 +9,6 @@ One launch for every target: target:= picks who plays the car, and so the profil
   ravensim sim.launch.py      sim
   bench    bench.launch.py    bench
   car      car.launch.py      real
-  carla    carla.launch.py    sim
 
 source:= may only say the target's own: the real car only ever runs on real data, and a
 simulator never drives on real sensors. The sensor mux and the output mux (aav_io_mux)
@@ -28,7 +27,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
 PROFILES = {'turtle': 'turtle.launch.py', 'ravensim': 'sim.launch.py',
-            'bench': 'bench.launch.py', 'car': 'car.launch.py', 'carla': 'carla.launch.py'}
+            'bench': 'bench.launch.py', 'car': 'car.launch.py'}
 # target:= here names the program; the output mux only knows the job: any simulator is `sim`.
 MUX_TARGET = {'ravensim': 'sim'}
 
@@ -47,7 +46,7 @@ def launch_setup(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('target', description='turtle, ravensim, bench, car or carla'),
+        DeclareLaunchArgument('target', description='turtle, ravensim, bench or car'),
         DeclareLaunchArgument('source', default_value='',
                               description="real, sim, bench: only the target's own (empty: "
                                           'that one)'),

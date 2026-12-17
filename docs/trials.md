@@ -387,7 +387,7 @@ nodes, both costmaps, the plan and 119 follower and 118 smoother commands match.
   cones), the same CPU (11.0 % against 10.9 % of a core on average), **four fewer
   processes** and **120 MB less memory** (205 to 84 MB, -59 %).
 * Ben, 14 Dec: fewer processes. So `sim.launch.py` and `car.launch.py` default to
-  `nav_group:=true` (`navigation.launch.py` alone, and the bench and CARLA, keep `false`).
+  `nav_group:=true` (`navigation.launch.py` alone, and the bench, keep `false`).
 * Left: the car (the Orin) is still to run it; the design's step 5 (the grids in memory)
   only if the numbers ask for it.
 

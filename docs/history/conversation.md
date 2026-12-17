@@ -879,7 +879,7 @@ Ben's brief, over several messages:
 - **How it connects:** our own `carla_adapter`, through CARLA's Python client (TCP), not CARLA's ROS 2 link, which stalls on Jazzy (issue 9551), and not carla-ros-bridge (no Jazzy release; last commit 2022). The same adapter runs 0.10 and 0.9.16.
 - **What UE5 lacks today:** only Town10 and Mine01, daylight only, no OpenDRIVE or OpenStreetMap import, no Digital Twin Tool.
 - **Ottawa:** no ready-made map. We build Carleton's from OpenStreetMap, round our navsat datum, so CARLA's GPS lines up with Nav2 and the map window (`pixi run get-carla-osm`, then `osm:=`). That needs CARLA 0.9.16 (Unreal Engine 4) until UE5 imports maps.
-- **State:** built and tested without a server; never run. [CARLA](../carla.md).
+- **State:** built and tested without a server; never run. [CARLA](lessons-learned.md).
 
 ## Documentation requests and the hardware list
 
@@ -2140,7 +2140,7 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 - **D3, the muxes (23 Oct):** built and tested in every profile; for the team: agree
   "check, not copy", and whether a bench with a real spine board and pretend sensors needs
   a deliberate exception (today the output mux refuses it). On the car next.
-- **CARLA (15 Oct, Q31 reopened):** the adapter and Carleton's map download are ready and tested without a server. Left: run it on the NVIDIA computer (0.10 for Town10, 0.9.16 for Carleton's streets), and check the IMU's roll and pitch signs, the radar's speed sign and the GPS line-up ([CARLA](../carla.md)). **Update, 1 Nov:** Ben: the lab's Ubuntu desktop already runs CARLA; its version is unknown. Still never run with our adapter.
+- **CARLA (15 Oct, Q31 reopened):** the adapter and Carleton's map download are ready and tested without a server. Left: run it on the NVIDIA computer (0.10 for Town10, 0.9.16 for Carleton's streets), and check the IMU's roll and pitch signs, the radar's speed sign and the GPS line-up ([CARLA](lessons-learned.md)). **Update, 1 Nov:** Ben: the lab's Ubuntu desktop already runs CARLA; its version is unknown. Still never run with our adapter.
 - **Plain English (15 Oct):** works in Gazebo and the turtle; untested on the bench and
   the car. Before the car: the scripted driver on stands, steering feedback, a safety
   driver on the joystick.

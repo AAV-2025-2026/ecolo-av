@@ -15,7 +15,7 @@
 #   models/                         the YOLO model files in models/, if any
 #   maps/                           what the HUD and the map window draw, if made here: the
 #                                   street map, the places, the campus's roads and its lots
-#                                   (pixi run get street-map, get places, get carla-osm;
+#                                   (pixi run get street-map, get places, get campus-osm;
 #                                   pixi run campus)
 #   car_install.sh, car_setup.sh, README.md, KIT.txt, SHA256SUMS
 #
@@ -125,7 +125,7 @@ done
 
 step "The HUD's and the map window's offline files (docs/car-screens.md)"
 for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db \
-         maps/campus/lanes.yaml maps/campus/place.yaml maps/carla/carleton.osm; do
+         maps/campus/lanes.yaml maps/campus/place.yaml maps/osm/carleton.osm; do
   if [[ -f "$m" ]]; then
     mkdir -p "$OUT/$(dirname "$m")"
     cp "$m" "$OUT/$m"
@@ -135,7 +135,7 @@ for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db \
       maps/streets/*) how="pixi run get street-map" ;;
       maps/places/*) how="pixi run get places" ;;
       maps/campus/*) how="pixi run campus" ;;
-      *) how="pixi run get carla-osm" ;;
+      *) how="pixi run get campus-osm" ;;
     esac
     echo "  NOTE: no $m ($how): the screens start without it, and show less"
   fi

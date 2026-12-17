@@ -15,7 +15,7 @@ keyboard -> teleop_twist_keyboard -> /drivers/keyboard/cmd_vel -> twist_mux
 ## Overview
 
 It replaces the 2025-26 team's `joy_teleop_ackerman`, which drove the wheels directly.
-The bringup profiles (`aav_bringup`: turtle, sim, bench, car, carla) start
+The bringup profiles (`aav_bringup`: turtle, sim, bench, car) start
 `teleop.launch.py`. Run it on the computer the joystick's USB receiver is plugged into
 (any computer on the same `ROS_DOMAIN_ID`).
 

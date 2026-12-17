@@ -19,7 +19,7 @@ against (docs/designs/2026-12-10_test-courses.md).
 
 `python3 tools/courses.py --page` prints the lots and courses as the web page's Lot page
 reads them. `python3 tools/courses.py --lots-from-osm` writes `courses/lots.yaml` again from
-`maps/carla/carleton.osm` (pixi run get carla-osm), so a course can stand on any of them.
+`maps/osm/carleton.osm` (pixi run get campus-osm), so a course can stand on any of them.
 
 A cone is touched when any part of it is under the car's outline (`vehicle.yaml`'s body),
 not when the car's middle is near it.
@@ -504,7 +504,7 @@ def main(argv=None):
     """Write lots.yaml from OpenStreetMap (--lots-from-osm), or print the page's (--page)."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     parser.add_argument('--lots-from-osm', action='store_true',
-                        help='write courses/lots.yaml from maps/carla/carleton.osm')
+                        help='write courses/lots.yaml from maps/osm/carleton.osm')
     parser.add_argument('--page', action='store_true',
                         help="print the lots and courses as JSON, for the web page's Lot page")
     args = parser.parse_args(argv)
@@ -515,7 +515,7 @@ def main(argv=None):
         parser.print_help()
         return 2
     import campus_world as cw
-    from aav_carla.frames import geodetic_to_enu
+    from campus_osm import geodetic_to_enu
     datum = yaml.safe_load(cw.NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']
 
     def project(lat, lon):

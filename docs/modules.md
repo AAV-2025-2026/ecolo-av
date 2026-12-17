@@ -35,7 +35,7 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 | [bringup, pose](#description-and-localization) | `aav_description`, `aav_localization`, `aav_gps_heading`; `aav_localization_health`, `aav_ndt`, `aav_run_info` ([one line](#more-packages-see-their-readmes)) |
 | [inputs, plan, control](#drivers) | `aav_teleop`, `aav_actuator_tests`, `aav_scripted`, `aav_drive_to_point`, `aav_language`, `aav_navigation`; `aav_rc`, `aav_joy_teleop`, `aav_routes`, `aav_costmap`, `aav_planner`, `aav_navigator`, `aav_smoother`, `aav_behaviour` ([one line](#more-packages-see-their-readmes)) |
 | [safety, control](#mux-and-ego) | `aav_command_mux`, `aav_io_mux`, `aav_ego` |
-| [spine, sim](#backends) | `aav_spine_py`, `aav_legacy_py`, `aav_turtlesim`, `aav_sim_models`, `aav_carla`; `aav_spine`, `aav_legacy`, `aav_simulator`, `aav_sim_cameras` ([one line](#more-packages-see-their-readmes)) |
+| [spine, sim](#backends) | `aav_spine_py`, `aav_legacy_py`, `aav_turtlesim`, `aav_sim_models`; `aav_spine`, `aav_legacy`, `aav_simulator`, `aav_sim_cameras` ([one line](#more-packages-see-their-readmes)) |
 | [perception](#perception) | `aav_detector_py`, `aav_radar_clusters`, `aav_lane_finder`, `aav_lane_geometry`; `aav_lidar`, `aav_voxels` ([one line](#more-packages-see-their-readmes)) |
 | [hud, view](#hud) | `aav_hud`; `aav_dev_window` ([one line](#more-packages-see-their-readmes)) |
 | [sim: bench mode](#bench) | `aav_spine_sim`, `aav_bench` |
@@ -339,20 +339,6 @@ Exactly one runs at a time. Each reads ego's commands from the output mux, on it
 | **Test** | `test/test_turn_rate.py`, `test_radar.py`, `test_worlds.py` (`colcon test` only); `pixi run check sim`, `pixi run sim-check` |
 | **Read first** | `aav_sim_models/sim_adapter.py` |
 
-### aav_carla
-
-| | |
-|---|---|
-| **Does** | a CARLA car as the car: the same topics as Ravensim's, from CARLA's Python client |
-| **Why** | photo-real towns and cameras; Carleton's streets from OpenStreetMap ([CARLA](carla.md)) |
-| **Runs on** | a Linux x86_64 computer that can reach a CARLA server (TCP 2000-2001); not a Mac |
-| **In → out** | `/control/carla/actuator_cmd`, `/safety/estop` → odom, status, IMU, GPS, cameras, radar, lidar, `/clock`, `/vehicle/carla/truth` |
-| **Origin** | ours (15 Oct); the axis rules follow carla-ros-bridge (MIT) |
-| **Status** | [[untested]] built and tested without a server; never run against CARLA (Q31) |
-| **Run alone** | `ros2 launch aav_carla carla.launch.py host:=<server>`; the whole stack: `pixi run carla-car host:=<server>` |
-| **Test** | `test/` (78, no CARLA needed: a pretend `carla` module); `aav_bringup` `test_carla_launch.py` |
-| **Read first** | `aav_carla/carla_adapter.py`, then `frames.py` and `link.py` |
-
 ## Perception
 
 [Perception](perception.md) has the details.
@@ -483,7 +469,7 @@ Exactly one runs at a time. Each reads ego's commands from the output mux, on it
 
 | | |
 |---|---|
-| **Does** | the six profiles (`turtle`, `sim`, `bench`, `car`, `carla`, `replay`), `stack.launch.py target:=`, the machine files |
+| **Does** | the five profiles (`turtle`, `sim`, `bench`, `car`, `replay`), `stack.launch.py target:=`, the machine files |
 | **Why** | one command starts the right parts on each computer |
 | **Runs on** | every computer: `pixi run car <machine>` |
 | **In → out** | starts everything else |

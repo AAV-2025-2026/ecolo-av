@@ -20,7 +20,7 @@
 //!                                       WAIT or STOP, the target, and why
 //! Serves      safety/output_mux/clear   std_srvs/Trigger: a person reopens a latched stop
 //!
-//! Parameters  target (car; sim, turtle, carla, bench or stands), settle (2.0 s),
+//! Parameters  target (car; sim, turtle, bench or stands), settle (2.0 s),
 //!             stale_after (3.0 s), screens (comma-separated names, empty: none; refused
 //!             for car and stands), stands_topics (comma-separated: where STANDS counts,
 //!             target stands only; empty: nowhere), stands_publisher (the one node trusted

@@ -222,7 +222,7 @@ removing the python fall back after being tested enough times"; git tag
 
 ```
 twist_mux -> /control/cmd_vel -> ego -> /ego/actuator_cmd (50 Hz, always)
-          -> output mux (aav_io_mux) -> one backend: spine, legacy serial, Ravensim, turtlesim, CARLA
+          -> output mux (aav_io_mux) -> one backend: spine, legacy serial, Ravensim, turtlesim
 ```
 
 ### Overview

@@ -21,7 +21,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | actuator | a motor that moves something: the steering, the brake | the moving parts |
 | area | the first part of a topic name: `/sensors/`, `/drivers/`, `/control/`... | [Topic areas](naming.md) |
 | arm | to tell the spine it may drive; it ignores drive frames until armed | the service `/spine/arm` |
-| backend | the one program that plays the car: the real car, Ravensim, CARLA or the turtle | `ros/spine/` and `ros/sim/` |
+| backend | the one program that plays the car: the real car, Ravensim or the turtle | `ros/spine/` and `ros/sim/` |
 | bag | a recording of ROS topics, to play back later | `tools/record.sh`, `bags/` |
 | `base_link` | the car's own frame: on the ground, under the middle of the rear axle | TF |
 | behaviour planner | a trial (`behaviour:=true`, off by default): decides DRIVE, APPROACH, STOPPED, WAIT, GO or ASK, and caps navigation's speed for a stop sign, an obstacle, the fence and the goal | `ros/drivers/aav_behaviour`, [How the car stops](stopping.md) |
@@ -37,7 +37,6 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | `candump` | a Linux command that prints every frame on a CAN bus | `candump can0` |
 | car | one stack in one ROS domain: the real car (domain 42) or a virtual car (61-80). It says who it is on `/system/car` | `car_file:=`, `aav_parts` |
 | car file | `config/cars/<name>.yaml`: a car's name, colour, kind (real or virtual), slots and parts. Not `stack:=` or `setup:=`, which it feeds | `car_file:=` in `car.launch.py` and `sim.launch.py` |
-| CARLA | a photo-real driving simulator, on Unreal Engine; beside Ravensim, for photo-real cameras (Q31, [CARLA](carla.md)) | `ros/sim/aav_carla` |
 | command limiter | the third smoother: `aav_smoother` caps the speed, the acceleration and the steering's rate after the follower | [RavenControl](arch-control.md) |
 | checksum, CRC | a few bits worked out from a message, so a garbled one is caught | every CAN frame (CRC-8) |
 | CI | Continuous Integration: GitHub runs the tests on every pull request and push to `main` | `.github/workflows/test.yml` |
@@ -133,13 +132,13 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | Raven parts | the nine parts you can swap out whole: Perception, Pose, World, Plan, Control, Safety, Spine on the car; Virtual and View around it | [How it fits](how-it-fits.md#the-parts-by-name) |
 | RavenState | one vehicle's belief: its pose, speed, the things it sees, the map near it, its decision, its health. A word, not a part: no package, no topic | [The real car = the virtual car](arch-real-and-virtual.md) |
 | RavenVirtual | a virtual vehicle's body kit: actuators, physics, sensors, under its own ego (was RavenSim; the program is Ravensim) | [RavenVirtual](arch-virtual.md) |
-| OSM | OpenStreetMap: a free map of the world | the map window, street routes, CARLA's campus |
+| OSM | OpenStreetMap: a free map of the world | the map window, street routes, the campus world |
 | OSRM | a road router that uses OSM | the 2025-26 HUD's route (archived 25 Oct); `street_router` can ask one too |
 | part | the nodes that fill one slot: a sensor driver, a fake sensor, an algorithm. Not `PARTS` in `car.launch.py` (the nodes on one computer) | the [digital twin](designs/2026-12-03_digital-twin.md) |
 | path rounding | the first smoother: the planner rounds the path's corners (plan smoothing, `plan_smoothing:=`) | [RavenPlan](arch-plan.md) |
 | Pico 2 | a Raspberry Pi microcontroller board (RP2350) | the wheel encoder; a spine program |
 | Pixi | installs ROS 2 and every tool without admin rights | `pixi run ...` |
-| profile | a set of nodes to start: turtle, sim, bench, car, replay, carla | `ros/bringup/aav_bringup/launch/` |
+| profile | a set of nodes to start: turtle, sim, bench, car, replay | `ros/bringup/aav_bringup/launch/` |
 | `PROVENANCE.md` | a file that says where inherited code came from | each inherited package |
 | Q1–Q34 | the team's numbered open questions | [Decisions](decisions.md) |
 | QNX | a real-time operating system the 2025-26 team used; replaced by twist_mux | the QNX-Pi |

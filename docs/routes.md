@@ -109,7 +109,7 @@ map frame, latched): the map window, the developer window.
 | | Campus graph (picked) | Valhalla on a campus extract |
 |---|---|---|
 | Server | none: in `street_router` | `valhalla_service`, tiles built first |
-| Its map | `maps/carla/carleton.osm`, the one the campus world and its map come from | a `.pbf`: a second download or a conversion |
+| Its map | `maps/osm/carleton.osm`, the one the campus world and its map come from | a `.pbf`: a second download or a conversion |
 | Roads | exactly the kinds `campus_world.py` draws free on the campus map | its car profile avoids parking aisles and private service roads: most of a campus |
 | Size | 1,665 corners, 1,749 road pieces; a route in about 2 ms | built for a city |
 | Licence | ours | MIT |

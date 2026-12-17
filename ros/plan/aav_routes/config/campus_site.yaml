@@ -19,7 +19,7 @@ site: campus
 # would put every place in the wrong spot.
 datum: [45.3860, -75.6960]
 # The same file `pixi run campus` builds Gazebo's world and Nav2's map from.
-osm: maps/carla/carleton.osm
+osm: maps/osm/carleton.osm
 
 # Road kinds the car may use (OpenStreetMap's highway=*). A subset of what campus_world.py
 # draws as free on Nav2's map. Left out: trunk and primary (Bronson Avenue, the Airport

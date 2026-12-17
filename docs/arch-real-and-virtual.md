@@ -57,7 +57,7 @@ Everything is a drop-in replacement (Ben, 5 Nov: "just swap out and test"):
 
 | Rule | So that |
 |---|---|
-| Ravensim, CARLA and the real sensors publish the same topics | nothing downstream can tell which one runs |
+| Ravensim and the real sensors publish the same topics | nothing downstream can tell which one runs |
 | Every algorithm for a job publishes the same topics | a challenger swaps in at launch |
 | `docs/interfaces.yaml` is what they all must match | `pixi run check`, `pixi run drop-in` measure it |
 | Tests score every one the same way | a win is a win on the same routes |

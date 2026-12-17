@@ -12,7 +12,7 @@ sensor failures on purpose, replay. The other simulation pages:
 | [Sim and the car](history/sim-and-car.md) | what is simulated, what is real, which nodes swap |
 | [Full simulation](history/full-simulation.md) | the 15 Oct plan (options A-C) and what was built from it |
 | [Ravensim](own-simulator.md), [its cameras](own-simulator-cameras.md) | Ravensim, in Rust and Bevy: the only one since 16 Nov |
-| [Bench mode](bench.md), [CARLA](carla.md) | the car's own graph on stand-ins; photo-real towns |
+| [Bench mode](bench.md) | the car's own graph on stand-ins |
 
 `pixi run virtualcar` and `pixi run turtle` stay on this computer: other terminals here see them,
 other computers don't. So a simulated car never meets the real one. To share one on
@@ -654,18 +654,12 @@ the car.
 `tools/replay_commands.sh bags/<the bag>` plays the recorded commands back into the mux
 as `replay` (priority 40). It's open loop, so the car drifts from the original path.
 
-## CARLA: reopened
+## CARLA: dropped
 
-- **What it is:** a full self-driving simulator, with towns, traffic and photo-real
-  cameras: the right tool for testing the cameras.
-- **Reopened by Ben (15 Oct):** "I think we want carla 5 not 4". The research, the two
-  versions side by side, and a digital twin of Carleton: [CARLA](carla.md).
-- **Ours:** `aav_carla`'s `carla_adapter` talks to CARLA through its Python client, so it
-  doesn't need CARLA's ROS 2 link, which stalls on Jazzy
-  ([issue 9551](https://github.com/carla-simulator/carla/issues/9551)).
-  `pixi run carla-car host:=<the CARLA computer>`.
-- **Not yet run** (13 Nov): CARLA has no Mac version. It needs the team's NVIDIA Linux computer
-  (16 GB of video memory for the Unreal Engine 5 version) or a cloud GPU.
+CARLA (photo-real towns on Unreal Engine) had an adapter built and tested without a
+server, but never ran: it has no Mac version and needs an NVIDIA computer. **Dropped
+17 Dec** (Ben): Ravensim draws the cameras. Git tag `save/carla-2026-12-17`;
+[Lessons learned](history/lessons-learned.md).
 
 ## When nothing moves
 

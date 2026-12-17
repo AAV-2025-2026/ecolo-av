@@ -31,7 +31,7 @@ use ego_core::fmt_g;
 pub enum Kind {
     /// A real device on the real car (0).
     Real,
-    /// A simulator: Ravensim, turtlesim, CARLA (1).
+    /// A simulator: Ravensim, turtlesim (1).
     Sim,
     /// The bench's stand-ins (2).
     Bench,
@@ -143,8 +143,6 @@ pub enum Target {
     Sim,
     /// turtlesim.
     Turtle,
-    /// CARLA.
-    Carla,
     /// The bench's spine_sim.
     Bench,
     /// The real car on its stands: REAL, and STANDS on its stands topics.
@@ -153,24 +151,17 @@ pub enum Target {
 
 impl Target {
     /// Every target, in the Python's order (`provenance.TARGETS`).
-    pub const ALL: [Target; 6] = [
+    pub const ALL: [Target; 5] = [
         Target::Car,
         Target::Sim,
         Target::Turtle,
-        Target::Carla,
         Target::Bench,
         Target::Stands,
     ];
 
     /// The targets an unknown `target:=` is told about (`provenance.LISTED_TARGETS`): the
     /// everyday ones, so the refusals stay word for word.
-    pub const LISTED: [Target; 5] = [
-        Target::Car,
-        Target::Sim,
-        Target::Turtle,
-        Target::Carla,
-        Target::Bench,
-    ];
+    pub const LISTED: [Target; 4] = [Target::Car, Target::Sim, Target::Turtle, Target::Bench];
 
     /// Its name, as `target:=` takes it.
     #[must_use]
@@ -179,7 +170,6 @@ impl Target {
             Self::Car => "car",
             Self::Sim => "sim",
             Self::Turtle => "turtle",
-            Self::Carla => "carla",
             Self::Bench => "bench",
             Self::Stands => "stands",
         }
@@ -190,7 +180,7 @@ impl Target {
     pub fn source(self) -> Kind {
         match self {
             Self::Car | Self::Stands => Kind::Real,
-            Self::Sim | Self::Turtle | Self::Carla => Kind::Sim,
+            Self::Sim | Self::Turtle => Kind::Sim,
             Self::Bench => Kind::Bench,
         }
     }
@@ -200,7 +190,7 @@ impl Target {
     pub fn accepted(self) -> &'static [Kind] {
         match self {
             Self::Car => &[Kind::Real],
-            Self::Sim | Self::Turtle | Self::Carla => &[Kind::Sim],
+            Self::Sim | Self::Turtle => &[Kind::Sim],
             Self::Bench => &[Kind::Bench],
             Self::Stands => &[Kind::Real, Kind::Stands],
         }
@@ -250,7 +240,7 @@ impl FromStr for Target {
 pub enum ChoiceError {
     /// `source:=` isn't real, sim, bench or replay.
     Source(String),
-    /// `target:=` isn't car, sim, turtle, carla, bench or stands.
+    /// `target:=` isn't car, sim, turtle, bench or stands.
     Target(String),
     /// Screens for the real car: a test-only rule.
     ScreensForCar(Target),

@@ -184,7 +184,7 @@ if [[ -d "$KIT/models" ]]; then
     fi
   done
 fi
-# What the HUD and the map window draw (maps/streets, places, campus, carla). A newer kit's
+# What the HUD and the map window draw (maps/streets, places, campus, osm). A newer kit's
 # file replaces the old one: nobody edits these on the car.
 for m in "$KIT"/maps/*/*; do
   [[ -f "$m" ]] || continue

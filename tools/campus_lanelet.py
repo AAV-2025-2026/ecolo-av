@@ -51,9 +51,9 @@ from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
 
 from _source_tree import ROOT
-from aav_carla.frames import enu_to_geodetic, geodetic_to_enu
 from aav_description import vehicle
 from aav_routes import campus_graph
+from campus_osm import enu_to_geodetic, geodetic_to_enu
 
 SITE = ROOT / 'ros' / 'plan' / 'aav_routes' / 'config' / 'campus_site.yaml'
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'

@@ -47,7 +47,7 @@ if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 && ${AAV_PYTEST_LOOP:-0} != 1 ]]; then
   section "ros/*: the packages' Python tests (in colcon test, next)"
 fi
 for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py ros/spine/aav_legacy_py \
-           ros/sim/aav_sim_models ros/sim/aav_carla \
+           ros/sim/aav_sim_models \
            ros/inputs/aav_scripted ros/inputs/aav_language ros/plan/aav_navigation \
            ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes \
            ros/bringup/aav_description \
@@ -312,7 +312,7 @@ import re
 import sys
 tasks = dict(re.findall(r'^([\w-]+) = \{ cmd = "([^"]*)"', open('pixi.toml').read(), re.M))
 bad = [t for t in ('turtle', 'virtualcar', 'virtualcars', 'bench', 'bench-check', 'sim-check', 'sim-fault',
-                   'demo', 'ravensim', 'ndt-map', 'carla-car', 'laptop-bench',
+                   'demo', 'ravensim', 'ndt-map', 'laptop-bench',
                    'barrier-watch', 'dry-run', 'jacks', 'tests-page')
        if not tasks.get(t, '').startswith('tools/ros.sh --local ')]
 # The families that start Ravensim or drive it: each choice's line in its script.

@@ -38,12 +38,12 @@ ecolo-av/
     spine/              the real car: the spine bridge (CAN) and today's ESP32 link
     inputs/             people and scripts: teleop, RC, actuator tests, scripted, drive to point,
                         plain English
-    sim/                whatever plays the car instead: Ravensim, turtlesim, CARLA,
+    sim/                whatever plays the car instead: Ravensim, turtlesim,
                         bench mode, the stands model; ghost obstacles
     hud/                the in-car screens: the raylib HUD, the map window, the web page
     view/               screens from outside, for laptops (Bevy): the developer window,
                         the world sim, the views in a browser
-    bringup/            aav_bringup (the profiles: turtle, sim, bench, car, carla, replay)
+    bringup/            aav_bringup (the profiles: turtle, sim, bench, car, replay)
                         and aav_description (the URDF and vehicle.yaml, the car's measurements)
     interfaces/         aav_interfaces: our own messages and actions
   firmware/           microcontroller code (colcon ignores it)
@@ -155,7 +155,6 @@ changes.
 | `turtle` | `pixi run turtle` | the turtlesim turtle | mux, ego, scripted driver, the car's model, `ekf_local` |
 | `sim` | `pixi run virtualcar` | Ravensim, our own simulator (with no GPU: `tools/software_gl.sh` in front, the cameras in lockstep) | the whole stack: both EKFs, `navsat_transform`, our navigation |
 | `car` | `pixi run car <machine>` | the real car | the parts its machine file switches on |
-| `carla` | `pixi run carla-car host:=<the CARLA computer>` | a CARLA car (untested against a server) | the same as `sim` ([CARLA](carla.md)) |
 | `replay` | `ros2 launch aav_bringup replay.launch.py`, with a bag playing | a recorded drive | localization (and navigation) on real sensor data |
 | `bench` | `pixi run bench` | a model car, driven by the spine's own firmware logic | the car's whole graph: the spine bridge, both EKFs with GPS, navigation, and pretend sensors |
 

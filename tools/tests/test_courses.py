@@ -59,9 +59,9 @@ def test_a_place_in_the_course_lands_on_the_lot(course):
 
 
 def test_the_lots_outlines_are_openstreetmaps():
-    path = ROOT / 'maps/carla/carleton.osm'
+    path = ROOT / 'maps/osm/carleton.osm'
     if not path.is_file():
-        pytest.skip('no maps/carla/carleton.osm on this computer')
+        pytest.skip('no maps/osm/carleton.osm on this computer')
     text = path.read_text()
     for name, lot in yaml.safe_load(courses.LOTS.read_text())['lots'].items():
         way = text.split(f'<way id="{lot["osm_way"]}"', 1)[1].split('</way>', 1)[0]

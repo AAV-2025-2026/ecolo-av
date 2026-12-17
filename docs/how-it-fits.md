@@ -187,7 +187,6 @@ margins with the delays): [The car as a linear model](vehicle-model.md).
 | The CAN spine, later (`actuators:=can`) | `aav_spine` | `spine_bridge` on the Orin: CAN frames for the spine firmware |
 | turtlesim | `aav_turtlesim` | the stock turtlesim, steered with the bicycle model |
 | Ravensim (`pixi run virtualcar`, the default since 8 Nov) | `aav_simulator`, `aav_sim_cameras` | Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels and cameras, on the real car's topics ([page](own-simulator.md)) |
-| CARLA | `aav_carla` | adapter ready, untested: needs the NVIDIA computer ([CARLA](carla.md)) |
 
 Each backend reports the car's speed back on `/vehicle/odom`. That closes the loop into
 the EKFs. On today's car the UART link sends nothing back, so the wheel sensors on the

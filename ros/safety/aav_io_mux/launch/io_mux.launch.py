@@ -1,7 +1,7 @@
 """
 The sensor mux and the output mux: where the data comes from, and where the commands go.
 
-  ros2 launch aav_io_mux io_mux.launch.py target:=car|sim|bench|turtle|carla|stands
+  ros2 launch aav_io_mux io_mux.launch.py target:=car|sim|bench|turtle|stands
       [source:=real|sim|bench|replay] [io_mux_impl:=rust]
       [stands_topics:=<topic>,<topic>] [stands_publisher:=<node>]
 
@@ -9,7 +9,7 @@ The sensor mux and the output mux: where the data comes from, and where the comm
                /control/<target>/actuator_cmd. Empty: no output mux (a replay drives
                nothing)
   source       where the sensor data must come from; empty: the target's own (car: real;
-               sim, turtle, carla: sim; bench: bench). A source the target can't take is
+               sim, turtle: sim; bench: bench). A source the target can't take is
                refused here: the real car only ever runs on real data
   io_mux_impl  rust (aav_io_mux, the default since Ben, 17 Nov: "Rust tomorrow"). This
                package's Python nodes went on 22 Nov (tag save/python-fallbacks-1); its
@@ -20,8 +20,8 @@ The sensor mux and the output mux: where the data comes from, and where the comm
   stands_publisher  target stands only: the one node trusted on /safety/stands (the
                     interlock). Empty, the default: none, so the gate stays at WAIT
 
-Every profile launch file includes this with its own target (turtle, sim, bench, car,
-carla), so `pixi run virtualcar` and the rest start both muxes as before.
+Every profile launch file includes this with its own target (turtle, sim, bench, car),
+so `pixi run virtualcar` and the rest start both muxes as before.
 """
 
 from aav_description import vehicle
@@ -57,7 +57,7 @@ def launch_setup(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('target', default_value='',
-                              description='car, sim, bench, turtle, carla or stands: who '
+                              description='car, sim, bench, turtle or stands: who '
                                           'plays the car (empty: no output mux)'),
         DeclareLaunchArgument('source', default_value='',
                               description="real, sim, bench or replay (empty: the target's)"),

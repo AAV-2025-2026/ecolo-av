@@ -29,7 +29,6 @@ PACKAGES = (
     'safety/aav_safety',
     'sensors/aav_camera_stream_py',
     'sim/aav_bench',
-    'sim/aav_carla',
     'sim/aav_sim_models',
     'spine/aav_legacy_py',
 )

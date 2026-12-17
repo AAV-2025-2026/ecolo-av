@@ -84,7 +84,7 @@ twist_mux:
                                 # a person (100, 95, 90) or the actuator tests (60: a person
                                 # runs them, at their own cap). Fail-safe: the node sends 10
                                 # a second, so 1 s of silence holds them too. Profiles with
-                                # no geofence (the turtle, CARLA) start the mux with
+                                # no geofence (the turtle) start the mux with
                                 # geofence_lock:=false: no_geofence_lock.yaml, timeout 0.
                                 # docs/geofence.md
       stop_sign:                # aav_stop_sign's stop_sign_watcher: true while the car stops for a

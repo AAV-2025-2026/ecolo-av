@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `/api/streets` | where the two below are, with their revision; `null` without a street map: the browser draws the plain map |
 //! | `/maps/streets/ottawa.pmtiles?rev=` | the street map as it is (41 MB), by the `/maps/` route: the browser asks only for parts of it (HTTP ranges, about 35 KB a tile) |
-//! | `/api/streets/lots.osm?rev=` | `DIR/carla/carleton.osm` with only its parking lots, fields and storeys (6 MB to 50 KB): made once, then kept |
+//! | `/api/streets/lots.osm?rev=` | `DIR/osm/carleton.osm` with only its parking lots, fields and storeys (6 MB to 50 KB): made once, then kept |
 //!
 //! These two files only: no path comes from the browser.
 
@@ -19,8 +19,8 @@ use serde::Serialize;
 
 /// The street map, under `--maps DIR` (`pixi run get street-map`).
 const STREET_MAP: &str = "streets/ottawa.pmtiles";
-/// OpenStreetMap's export of the campus (`pixi run get carla-osm`).
-const CAMPUS_OSM: &str = "carla/carleton.osm";
+/// OpenStreetMap's export of the campus (`pixi run get campus-osm`).
+const CAMPUS_OSM: &str = "osm/carleton.osm";
 /// Where the browser gets the trimmed export.
 pub const LOTS: &str = "/api/streets/lots.osm";
 
@@ -99,7 +99,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("aav-web-streets-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("streets")).unwrap();
-        fs::create_dir_all(dir.join("carla")).unwrap();
+        fs::create_dir_all(dir.join("osm")).unwrap();
         let streets = Streets::new(&dir);
         assert!(streets.listed().is_none() && streets.lots().is_none());
         fs::write(dir.join(STREET_MAP), b"PMTiles").unwrap();

@@ -39,7 +39,7 @@ new algorithm).
  sensors ──▶ where am I ──▶ drivers propose ──▶ the mux picks one ──▶ ego ──▶ one backend
  lidar, GPS,  IMU, wheels,   navigation (ours,   locks: e-stop,        the car's   the real car (ESP32)
  IMU, wheels, GPS, NDT,      Rust), joystick,    watchdog, geofence    limits,     or Ravensim,
- cameras      two EKFs       RC, keyboard...                           Ackermann   CARLA, a turtle
+ cameras      two EKFs       RC, keyboard...                           Ackermann   a turtle
 ```
 
 The parts by name (Ben, 9 Dec): seven on the car, two around it. Each has its own page.
@@ -140,7 +140,7 @@ After [Your first day](#your-first-day), add only the parts you need:
 | Street routes (Valhalla) | `pixi run get routes` | [Street routes](docs/routes.md) |
 | Maps from recorded drives (KISS-SLAM, `map-drive`, `map-area`) | `pixi install --locked -e slam` (x86_64 Linux, Apple-silicon Macs: not the car) | [Maps from drives](docs/maps-from-drives.md) |
 | The camera stream check | `pixi run get mediamtx` | [Camera pipeline](docs/camera-pipeline.md) |
-| CARLA on Carleton's streets | `pixi run get carla-osm` | [CARLA](docs/carla.md) |
+| The campus world, from OpenStreetMap | `pixi run get campus-osm` | [Campus](docs/campus.md) |
 | Flashing a Pico 2 with a debug probe | `pixi run pico spine tools` | [Rust firmware](docs/rust-firmware.md) |
 | The Rust ESP32 firmware | `pixi run esp tools`, and `pixi run esp qemu-tools` for the QEMU check | [ESP32 first flash](docs/esp32-bench.md) |
 | ROS 2 and rclrs source, to look things up | `pixi run get vendor` (560 MB) | `vendor/README.md` |
@@ -207,7 +207,6 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `bench` | the real car's software, with stand-ins for the hardware |
 | `cam-check` | the camera and the detector live: boxes, names, pictures a second and ms on <http://localhost:8791>; `--camera 1` a USB camera; the camera closes when it stops ([The Lab on the Mac](docs/lab-on-the-mac.md#the-camera-alone-pixi-run-cam-check)) |
 | `lab-mac` | the Lab on a Mac, no Orin: the real lidar on the Ethernet, a USB camera (`camera:=1`), the Lab page (record, bake, Monitor) and the Bench on <http://localhost:8780>; nothing drives ([The Lab on the Mac](docs/lab-on-the-mac.md)) |
-| `carla-car` | CARLA plays the car: `carla-car host:=<the CARLA computer>` |
 | `rc-pad` | the RC's rules without the car: a PS4 gamepad as the FS-i6X (left stick the pedal, right stick stop, give and steering, R1 the mode switch, L1 held the radio lost), through the firmware's own RC logic, driving `spine_sim`'s model car. `mode_start:=low` starts in normal |
 | `pick` | a menu of the sim's switches (who steers, where-am-I, speed loop): prints the command, saves it, runs it; `pick last` runs it again ([Switches](docs/switches.md)) |
 | `keyboard` | drive from the keyboard, in a second terminal: `keyboard --local` with `turtle` or `bench`, `keyboard --sim` with `sim`. With no flag it drives whatever shares the ROS domain: on the car's network, the car |
@@ -281,7 +280,7 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | `car-day-check` | is this laptop ready? Run it until it says 0 missing |
 | `car-day-build` | builds what the laptop takes to the car (the ESP32 firmware, the C++ way back...) |
 | `car-kit` | makes `car-kit/`, to install our Jazzy on the car's computers from a USB stick |
-| `get` | downloads what git doesn't keep: `get vendor`, `models`, `mediamtx`, `places`, `street-map`, `carla-osm`, `routes`, or `all` |
+| `get` | downloads what git doesn't keep: `get vendor`, `models`, `mediamtx`, `places`, `street-map`, `campus-osm`, `routes`, or `all` |
 
 ### Firmware
 

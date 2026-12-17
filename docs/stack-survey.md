@@ -712,13 +712,13 @@ The full story: [How it fits, section 7](how-it-fits.md#7-safety-layers),
 
 ## 8. Simulators
 
-The full story: [Ravensim](own-simulator.md), [CARLA](carla.md),
+The full story: [Ravensim](own-simulator.md),
 [Gazebo, as it was](history/gazebo-as-it-was.md).
 
 | Simulator | What it is | From, licence | What we found | Status |
 |---|---|---|---|---|
 | **Gazebo** | Open Robotics' 3D simulator | Apache-2.0 | ran our trials until Ravensim took over (8 Nov); on a loaded Mac its sensors went stale | **Retired** 16 Nov; its sensor numbers live on in Ravensim |
-| **CARLA** | photo-real towns on Unreal Engine | MIT | the adapter is built and tested without a server; never run against one (no Mac version) | **Kept**, untested: needs the NVIDIA computer |
+| **CARLA** | photo-real towns on Unreal Engine | MIT | the adapter is built and tested without a server; never run against one (no Mac version) | **Dropped** 17 Dec: never run |
 | **Ravensim** | our own, in Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels, cameras (Bevy) | ours | the default since 8 Nov; a seed repeats every sensor; the shared car model inside; runs on a Mac or Linux | **Default**, the only simulator |
 | Turtlesim, bench mode | stand-ins for the whole command path and the hardware | ROS's turtlesim; ours | the first check on any laptop | **In use** |
 

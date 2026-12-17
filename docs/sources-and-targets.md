@@ -8,7 +8,7 @@ everything is real. Package `aav_io_mux`, built 23 Oct.
 !!! note "The short version"
     - **Source:** where the sensor data comes from: `real`, `sim`, `bench` or `replay`.
     - **Target:** who plays the car: `car`, `sim` (any simulator: Ravensim), `bench`,
-      `turtle` or `carla`. (`stack.launch.py` spells the sim profile `target:=ravensim` (the mux's target: `sim`); the old `target:=gazebo` works until after 0.4-rc1, TODO 241.)
+      or `turtle`. (`stack.launch.py` spells the sim profile `target:=ravensim` (the mux's target: `sim`); the old `target:=gazebo` works until after 0.4-rc1, TODO 241.)
     - Every backend reads only its own target's topic, `/control/<target>/actuator_cmd`.
       Nothing reads `/ego/actuator_cmd` directly any more.
     - The real car's topic carries commands only while **every** source is REAL. One SIM
@@ -156,7 +156,6 @@ ros2 launch aav_bringup stack.launch.py target:=ravensim world:=road
 | `ravensim` (`gazebo`, its old name, until after 0.4-rc1) | `sim.launch.py` (our simulator by default; the mux's target is `sim`) | sim |
 | `bench` | `bench.launch.py` | bench |
 | `car` | `car.launch.py` (with `machine:=`) | real |
-| `carla` | `carla.launch.py` | sim |
 
 `source:=` may only say the target's own: `target:=car source:=sim` stops before anything
 starts. The `pixi run` tasks start the same files directly, each with its two muxes. On

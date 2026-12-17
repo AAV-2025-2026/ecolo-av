@@ -320,7 +320,7 @@ in `aav_safety` `watchdog.py`, with tests. The HUD shows it: **AUTO STOP, HUD LO
 |---|---|
 | Car | yes: `car.launch.py watch_hud:=true`, the default. `watch_hud:=false` for a session with no HUD screen |
 | Ravensim | with `hud:=true` (the window), or `watch_hud:=true` (something else beats) |
-| Bench, turtle, CARLA | no: no HUD window there |
+| Bench, turtle | no: no HUD window there |
 
 - People, the joystick and the e-stop are never held by it: only navigation and the AI slot.
 - The e-stop button doesn't depend on it. It's the same timer, so a beat also proves the
@@ -554,7 +554,7 @@ Where each thing comes from:
 | Carleton's buildings: colour, storeys, windows | `tools/campus_buildings.yaml`, built in | |
 | Other buildings' heights | the street map's, else OpenStreetMap's storeys, else **two storeys** | |
 | Campus roads at their **real width**, and which are one way (arrows) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
-| Parking lots | `maps/carla/carleton.osm` (`pixi run get carla-osm`; `campus_osm`) | no lots |
+| Parking lots | `maps/osm/carleton.osm` (`pixi run get campus-osm`; `campus_osm`) | no lots |
 | Everything else: grass, water, trees, the city's roads | the street map below | |
 
 The colours are one block of plain data, `Illustrated::FRESH` in `hud_core::theme`: ground,
@@ -659,9 +659,9 @@ The signs of Carleton's campus map, drawn by our code where our own data puts th
 | Sign | Is | From |
 |---|---|---|
 | Red pin, ME | a campus building, by Carleton's code. Tap it: its full name, and GO | `tools/campus_buildings.yaml`, placed on the street map's own outline of that building |
-| Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/carla/carleton.osm` |
+| Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/osm/carleton.osm` |
 | Grey arrow on the road | a one-way road, pointing the way it is driven (the road is white as the others: Ben, 10 Dec) | the lane map |
-| White raven | a field the Ravens play on: MNP Park, and the soccer pitch by the Ice House. Our own raven, not the university's logo | `maps/carla/carleton.osm` |
+| White raven | a field the Ravens play on: MNP Park, and the soccer pitch by the Ice House. Our own raven, not the university's logo | `maps/osm/carleton.osm` |
 
 - Far out the pins thin out: the biggest buildings keep theirs, no two signs touch, and
   below 0.4 pixels a metre they are gone. Street names keep clear of them.
