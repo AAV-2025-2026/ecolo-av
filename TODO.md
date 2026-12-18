@@ -68,6 +68,22 @@ Hardware choices are the hardware lead's ([hardware layer](docs/hardware-layer.m
 
 ## 0.7
 
+### The order (Ben, 17 Dec)
+
+All the work first, then one round of tests, then into the one pull request (#84).
+Each step still runs its own unit tests as it goes.
+
+| # | Work | Status |
+|---|---|---|
+| 1 | Perception: the things tracker's fixes (ghost pieces off parked cars, a car's box turned 90°, naming); then the Rust detector on the Orin (2a above) | 🔧 |
+| 2 | `aav_legacy_py` into `aav_legacy` (2b above) | ⬜ |
+| 3 | [RavenBody](docs/designs/2026-12-15_raven-body.md), with the [physics and sensor parts](docs/designs/2026-12-06_physics-and-sensor-parts.md) steps left | ⬜ |
+| 4 | [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md): steps 1-8b and 10 (9 and 11 once its scores win) | ⬜ |
+| 5 | [The map joiner](docs/designs/2026-12-15_map-joiner.md): steps 3-7 (8 needs real drives; 9, kerbs, later) | ⬜ |
+| 6 | The tests: `pixi run rust-lint` (Clippy), `lint`, `test`, `profile`, `latency`, `nightly`, `perception`; the `aav_io_mux` domain tests that fail beside others (pass alone); the one OVER warning in an s-course run (the bridge's own speed loop) | ⬜ |
+| 7 | The car kit again (0.6's last item): the Rust detector and a Jetson ONNX Runtime in it; `maps/osm` | ⬜ |
+| 8 | Into #84; its description says what 0.7 adds | ⬜ |
+
 ### Designs to build
 
 | Design | What | Status |
