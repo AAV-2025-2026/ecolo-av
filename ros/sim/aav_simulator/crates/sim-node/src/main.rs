@@ -14,7 +14,7 @@
 //!             vehicle/sim/truth       nav_msgs/Odometry, 50 Hz, map -> base_link: where the
 //!                                     car really is (for checks only)
 //!             vehicle/sim/imu              sensor_msgs/Imu, 50 Hz, imu_link: orientation, turn
-//!                                     rates and specific force (gravity +9.8 up), each
+//!                                     rates and specific force (gravity +9.81 up), each
 //!                                     averaged since the last reading as a real IMU's
 //!                                     (sim-core sim.rs), with Gazebo's old noise; with
 //!                                     sensor_noise measured, at imu_rate (200) with the

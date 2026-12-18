@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use car_model::ActuatorConfig;
 use sim_core::sim::{Output, Settings, Simulator};
 use sim_core::world::World;
-use stands_core::sim_settings::TwinSettings;
+use stands_core::sim_settings::{stands_world, TwinSettings};
 use stands_core::twin::{Twin, TwinCar};
 
 const SAVED_ON: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -78,7 +78,7 @@ fn the_stands_imu_and_gps_are_todays() {
     let twin = Twin::new(ActuatorConfig::default(), 0.001).expect("a twin");
     let sim = Simulator::new(
         twin_settings(),
-        World::flat(500.0),
+        stands_world(World::flat(500.0)),
         Box::new(TwinCar::new(twin.wheelbase())),
         (10.0, 5.0, -0.3),
     );

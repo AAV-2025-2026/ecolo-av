@@ -224,7 +224,7 @@ pub struct ImuReading {
     pub orientation: [f64; 4],
     /// rad/s.
     pub angular_velocity: Vec3,
-    /// m/s²: what an accelerometer reads, gravity included (+9.8 up at rest).
+    /// m/s²: what an accelerometer reads, gravity included (+g up at rest, `World::gravity`).
     pub linear_acceleration: Vec3,
 }
 

@@ -5,6 +5,11 @@
 //! this test with `AAV_SAVE_STREAMS=1` on a Mac (aarch64). On that machine type the streams
 //! must match bit-for-bit. Elsewhere the platform's own `ln` and `sin_cos` may differ in the
 //! last bit, so there they must match to 1e-9.
+//!
+//! `ravensim_seed7.hex` was saved again on 17 Dec 2026, in the commit that made the world's
+//! gravity 9.81 (RavenBody step 1, DQ4): the IMU's up axis reads 0.01 m/s² more, nothing
+//! else moved. `noise_seed7.hex` is the 6 Dec file, unchanged. The stands model kept 9.8
+//! (`stands-core`'s own `plain_streams.rs`, unchanged).
 
 use std::path::{Path, PathBuf};
 

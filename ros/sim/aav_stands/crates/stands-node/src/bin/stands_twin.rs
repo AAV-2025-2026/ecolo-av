@@ -48,7 +48,7 @@ use ros_env::sensor_msgs::msg::{Imu, NavSatFix, NavSatStatus};
 use sim_core::math::Rot3;
 use sim_core::sim::{ImuReading, Odometry, Output, Simulator};
 use sim_core::world::{Surfaces, World};
-use stands_core::sim_settings::{TwinSettings, STEP};
+use stands_core::sim_settings::{stands_world, TwinSettings, STEP};
 use stands_core::twin::{Twin, TwinCar, Wheels};
 use stands_node::{announce_stands, header, now_ns, three};
 
@@ -71,12 +71,15 @@ fn main() -> Result<()> {
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .collect();
-    let world = World::load(&world_file, &models, Surfaces::Visual).with_context(|| {
-        format!(
-            "world:={} (pixi run campus --to-orin)",
-            world_file.display()
-        )
-    })?;
+    // The stands model's own gravity (9.8, RavenBody DQ10), not Ravensim's.
+    let world = World::load(&world_file, &models, Surfaces::Visual)
+        .map(stands_world)
+        .with_context(|| {
+            format!(
+                "world:={} (pixi run campus --to-orin)",
+                world_file.display()
+            )
+        })?;
     let vehicle = p.vehicle_yaml.get();
     let config = if vehicle.is_empty() {
         ActuatorConfig::default()

@@ -373,3 +373,4 @@ row in its own step.
 | Step | Status | What and where |
 |---|---|---|
 | 0 | ✅ | the names: how-it-fits, `ros/README.md`, `docs/arch-virtual.md`, the glossary (RavenBody; RavenState a word; the nine parts "Body and View around it"), the Ravensim row of `docs/features.md`. The program keeps the name Ravensim (DQ1) |
+| 1 | ✅ | gravity 9.81 (`sim-core` `world.rs` `GRAVITY`); `tests/measured_imu.rs` `at_rest_plain_reads_g_up` (every reading within 1e-6 of g, plain's code path, noise off); `tests/data/ravensim_seed7.hex` saved again in the same commit (only the IMU's up axis moved). The stands model keeps 9.8: `stands-core` `sim_settings.rs` `GRAVITY`, `stands_world`, used by `stands_twin` and its test; `stands-core` `tests/plain_streams.rs` unchanged, passes bit for bit |
