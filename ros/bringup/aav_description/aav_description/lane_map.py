@@ -261,8 +261,9 @@ def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE) -> dict:
 
 
 # The route level's map for the lane-centre planner (lane_graph:=, TODO 175): lanes.yaml's
-# roads, or the Lanelet2 map beside it (lanelet-map in Rust: lanes, neighbours, stop lines).
-LANE_GRAPHS = ('lanes_yaml', 'lanelet2')
+# roads, the Lanelet2 map beside it (lanelet-map in Rust: lanes, neighbours, stop lines),
+# or the lane layer in a tiles folder (lanemap/, the lane layer plan's step 3: a challenger).
+LANE_GRAPHS = ('lanes_yaml', 'lanelet2', 'lanemap')
 DEFAULT_LANE_GRAPH = 'lanes_yaml'
 
 
@@ -272,6 +273,39 @@ def check_lane_graph(name: str) -> str:
     if name not in LANE_GRAPHS:
         raise ValueError(f'lane_graph:={name}: one of {", ".join(LANE_GRAPHS)}')
     return name
+
+
+def lanemap_files(folder: str) -> int:
+    """Return how many lane layer files a tiles folder's chunks.yaml lists (0: none)."""
+    import os
+    import yaml
+    path = os.path.join(folder, 'chunks.yaml')
+    if not os.path.isfile(path):
+        return 0
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    return int((data.get('layers') or {}).get('lanemap', 0) or 0)
+
+
+def lanemap_folder(given: str, lanes_yaml: str = '') -> str:
+    """
+    Return the tiles folder whose lane layer the stack reads (lanemap:=), checked.
+
+    given: a tiles folder; empty: the tiles beside the lane map (`<its folder>/chunks`,
+    as pixi run campus writes them). A folder whose chunks.yaml lists no lane layer is
+    refused, with what to do (ValueError): the readers would refuse it too.
+    """
+    import os
+    folder = (given or '').strip()
+    if not folder and lanes_yaml:
+        folder = os.path.join(os.path.dirname(os.path.abspath(lanes_yaml)), 'chunks')
+    if not folder:
+        raise ValueError('lanemap: no tiles folder (lanemap:=) and no lane map to find one beside')
+    if lanemap_files(folder) <= 0:
+        raise ValueError(f'lanemap:={folder}: no lane layer there (layers.lanemap in its '
+                         'chunks.yaml): make it with pixi run campus, or name a tiles folder '
+                         'that has one (lanemap:=<folder>)')
+    return os.path.abspath(folder)
 
 
 def lanelet2_beside(lanes_yaml: str) -> Optional[str]:
@@ -321,14 +355,19 @@ def with_tiles(block: dict) -> dict:
     return dict(block, tiles=tiles)
 
 
-def planner_block(lanes_yaml: str, graph: str = DEFAULT_LANE_GRAPH) -> dict:
+def planner_block(lanes_yaml: str, graph: str = DEFAULT_LANE_GRAPH, lanemap: str = '') -> dict:
     """
     Return the lane-centre planner's lanes block (aav_planner's settings 'lanes').
 
     lanes_yaml: graph's roads ({'roads': [...]}, as costmap_block); lanelet2: {'lanelet2':
-    the map beside it}, or, with none there, lanes.yaml's roads (a warning printed).
+    the map beside it}, or, with none there, lanes.yaml's roads (a warning printed);
+    lanemap: {'lanemap': the tiles folder} (lanemap:=, else the tiles beside the lane map;
+    refused without a lane layer, as lanemap_folder).
     """
-    if check_lane_graph(graph) == 'lanelet2':
+    graph = check_lane_graph(graph)
+    if graph == 'lanemap':
+        return {'lanemap': lanemap_folder(lanemap, lanes_yaml)}
+    if graph == 'lanelet2':
         osm = lanelet2_beside(lanes_yaml)
         if osm:
             return {'lanelet2': osm}

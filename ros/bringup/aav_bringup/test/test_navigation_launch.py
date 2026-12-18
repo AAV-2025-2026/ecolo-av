@@ -511,6 +511,30 @@ def test_lanes_from_tiles_gives_our_planner_the_tiles_beside_the_lanelet2_map(tm
         block(lane_graph='lanelet2', lanes_from='cloud')
 
 
+def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
+    # The lane layer plan, step 3: lane_graph:=lanemap, a challenger: the planner reads a
+    # tiles folder's lanemap/ (lanemap:=, else the tiles beside the lane map); a folder
+    # without a lane layer is refused at the start, as the planner itself would.
+    folder = tmp_path / 'campus'
+    (folder / 'chunks').mkdir(parents=True)
+    (folder / 'chunks-1').mkdir()
+    lanes = folder / 'lanes.yaml'
+    lanes.write_text('roads:\n- name: road\n  width: 4.5\n  points: [[0, 0], [50, 0]]\n')
+    (folder / 'chunks' / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\n')
+    (folder / 'chunks-1' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+
+    def block(**args):
+        return json.loads(given(nav_nodes(planner='own', lane_route=str(lanes), **args)[
+            'planner'])['settings'])['lanes']
+    assert block(lane_graph='lanemap', lanemap=str(folder / 'chunks-1'))['lanemap'] == str(
+        folder / 'chunks-1')
+    with pytest.raises(ValueError, match='no lane layer there'):
+        block(lane_graph='lanemap')
+    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
+        block(lane_graph='lanemap', lanemap=str(folder / 'chunks-1'), lanes_from='tiles')
+
+
 def test_planner_search_hybrid_gives_our_planner_the_hybrid_a_star_block():
     # planner_search:=hybrid (TODO 178): ours runs Hybrid-A* on nav2.yaml's GridBased block.
     for reversing, model in (('false', 'DUBIN'), ('true', 'REEDS_SHEPP')):

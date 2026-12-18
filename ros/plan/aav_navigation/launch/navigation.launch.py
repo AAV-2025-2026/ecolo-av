@@ -110,7 +110,8 @@ Switches:
                           whose stops (the map's stop lines) it stops at too
   lane_costs:=, lane_source:=, costmap_chunks:=, local_chunks:=true, lane_route:=,
   lane_pass:=, lane_corners:=, lane_pass_shape:=jerk,
-  lane_graph:=, lanes_from:=  our costmap's lanes and chunks, our planner's lane-centre route
+  lane_graph:=, lanes_from:=, lanemap:=
+                          our costmap's lanes and chunks, our planner's lane-centre route
                           (TODO 148, 175; docs/own-costmap.md, docs/own-planner.md)
   things:=true            (with lidar:=true) aav_things: the cubes as tracked things on
                           /world/things; things_background*, things_names: theirs
@@ -659,7 +660,8 @@ def nodes(context):
         goal_snap=vehicle.check_goal_snap(LaunchConfiguration('goal_snap').perform(context)))
     if lane_route:
         lane_graph = LaunchConfiguration('lane_graph').perform(context)
-        settings['lanes'] = lane_map.planner_block(lane_route, lane_graph)
+        settings['lanes'] = lane_map.planner_block(
+            lane_route, lane_graph, LaunchConfiguration('lanemap').perform(context))
         # 2 Dec: the Lanelet2 lanes from the map tiles round the car (a challenger).
         if vehicle.check_lanes_from(LaunchConfiguration('lanes_from').perform(context),
                                     lane_graph) == 'tiles':
@@ -973,8 +975,16 @@ def generate_launch_description():
                                           'arc (circle arcs, the default) or clothoid '
                                           '(continuous curvature, TODO 211, a challenger)'),
         DeclareLaunchArgument('lane_graph', default_value=lane_map.DEFAULT_LANE_GRAPH,
-                              description='with lane_route: lanes_yaml (its roads) or '
-                                          'lanelet2 (the Lanelet2 map beside it; TODO 175)'),
+                              description='with lane_route: lanes_yaml (its roads), '
+                                          'lanelet2 (the Lanelet2 map beside it; TODO 175) or '
+                                          'lanemap (the lane layer in lanemap:=, a '
+                                          'challenger)'),
+        DeclareLaunchArgument('lanemap', default_value='',
+                              description='a tiles folder whose lane layer (lanemap/) the '
+                                          'lane parts read: the planner with '
+                                          'lane_graph:=lanemap (a challenger, the lane '
+                                          'layer plan); empty: the tiles beside the lane map '
+                                          '(<its folder>/chunks). Refused without a lane layer'),
         DeclareLaunchArgument('lanes_from', default_value=vehicle.DEFAULT_LANES_FROM,
                               description='with lane_route and lane_graph:=lanelet2: osm '
                                           '(the whole map, read at the start) or tiles, the '

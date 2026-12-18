@@ -1,7 +1,7 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (17 Dec): steps 1-2 built. A build plan for the accepted design, not a
+* **Status:** Building (17 Dec): steps 1-3 built. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -199,6 +199,15 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | L3 | the campus under 1 s | **0.17 s** (read, the model built, validated; M-series laptop, release). The Orin: when it is up |
 | An old writer's folder | refused, clearly | `NoLayer`: "layers.lanemap is missing or 0 ... rewritten by an old writer; make it again" (a test) |
 | The campus's tiles | `pixi run campus` | made into **`maps/campus/chunks-1/`** (clones of `chunks/` plus `lanemap/`), so the folder every reader opens today is untouched until gate 2; `lanemap:=` names it (steps 3-6) |
+
+### Step 3 (17 Dec): the planner challenger
+
+| Point | The plan said | Built |
+|---|---|---|
+| The router | `LaneRouter::from_lanemap` | that: the lane layer loaded whole and validated, routed by the same code as `lanelet2` (one model) |
+| The switch | `lane_graph:=lanemap` | that, and **`lanemap:=`** (a tiles folder; empty: `<the lane map's folder>/chunks`), checked at launch (`lane_map.lanemap_folder`): a folder without the layer refused there, and by the planner. `lanes_from:=tiles` with it: refused. The league's option: `path:=lane_lanemap` |
+| "No lane path for road route" | the planner says it; behaviour stops | both ends on lanes and no lane path: **no plan** (`Fallback::NoLanePath`, the status says "no lane path for road route"), so the navigator fails the goal and the car stays; nothing in behaviour needed. Ends off the lanes (a lot): the lattice, as before |
+| Gate 1's check | the six legs route as `lanelet2` | `lattice-planner/tests/lanemap.rs`: the six campus legs' lane lines **0.000 m** apart from Lanelet2's (legs 0 and 3 start in lot P4: no line for either) |
 
 ## Self-review (15 Dec)
 

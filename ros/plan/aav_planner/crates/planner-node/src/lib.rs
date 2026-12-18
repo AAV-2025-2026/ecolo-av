@@ -144,8 +144,15 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                     })
                     .ok()
             });
+            // lane_graph:=lanemap: {"lanemap": "<tiles folder>"}, the lane layer loaded
+            // whole; a folder without it, a missing tile or a validator error: no start.
             // lane_graph:=lanelet2: {"lanelet2": "<map.osm>"}; else lanes.yaml's roads.
             Some(Arc::new(match (tiled, block["lanelet2"].as_str()) {
+                _ if block["lanemap"].is_string() => {
+                    let dir = block["lanemap"].as_str().unwrap_or_default();
+                    LaneRouter::from_lanemap(std::path::Path::new(dir), settings)
+                        .map_err(|e| anyhow!("lanes: lane_graph:=lanemap: {e}"))?
+                }
                 (Some(tiles), _) => LaneRouter::from_tiles(tiles, settings),
                 (None, Some(osm)) => {
                     let text =

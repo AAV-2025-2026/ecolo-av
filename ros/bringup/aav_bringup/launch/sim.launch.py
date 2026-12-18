@@ -183,6 +183,10 @@ bench's argument names:
                       lanes, their neighbours, the stop lines on the way. lanes_yaml: the
                       lane map's roads; a world with no Lanelet2 map uses them too.
                       Empty: the stack's choice (TODO 175, step 6)
+  lane_graph:=lanemap  with lane_route: route on the lane layer (a challenger, the lane
+                      layer plan): a tiles folder's lanemap/, lanemap:=<folder> (empty: the
+                      tiles beside the lane map, maps/campus/chunks); a folder without one
+                      is refused at the start
   lanes_from:=tiles   with lane_route and lane_graph:=lanelet2: the planner's lanes from
                       the map tiles (maps/campus/chunks/lanes/) round the car and along the
                       route, loaded as it goes, routed on the whole road graph (a
@@ -1078,6 +1082,7 @@ def launch_setup(context):
                                lane_graph=check_lane_graph(arg('lane_graph')),
                                lanes_from=vehicle.check_lanes_from(
                                    arg('lanes_from'), check_lane_graph(arg('lane_graph'))),
+                               lanemap=arg('lanemap'),
                                local_chunks=arg('local_chunks')))
     if ndt:
         # Scored only (measure controllers --ndt), unless ndt_ekf is on (auto with a map,
@@ -1752,9 +1757,15 @@ def generate_launch_description():
                                           "the stack's choice (on in ours)"),
         DeclareLaunchArgument('lane_graph', default_value=stacks.CHOSEN,
                               description="with lane_route: lanes_yaml (the lane map's "
-                                          'roads) or lanelet2 (the Lanelet2 map beside it, '
-                                          'maps/campus/campus.osm; TODO 175). Empty: the '
-                                          "stack's choice"),
+                                          'roads), lanelet2 (the Lanelet2 map beside it, '
+                                          'maps/campus/campus.osm; TODO 175) or lanemap '
+                                          "(the lane layer, lanemap:=). Empty: the stack's "
+                                          'choice'),
+        DeclareLaunchArgument('lanemap', default_value='',
+                              description='a tiles folder whose lane layer (lanemap/) the '
+                                          'lane parts read (lane_graph:=lanemap, a '
+                                          'challenger: the lane layer plan); empty: the '
+                                          'tiles beside the lane map (maps/campus/chunks)'),
         DeclareLaunchArgument('local_chunks', default_value=stacks.CHOSEN,
                               description="true, with costmap_chunks: the local costmap's "
                                           'static layer from the chunks round the car too, '

@@ -133,9 +133,10 @@ Which lane the car drives in, so the road ahead's line is the lane's centre (W3,
 | `LaneMap.lane_at(x, y, heading)` | the car's lane there: the rightmost for the way it drives, its centre and edges; None off every road |
 | `LaneMap.roads_at(x, y)` | every road whose tarmac holds the point, either way: two or more is a junction (the lane pose trial's gate) |
 | `lane_line(lanes, route, car)` | the route ahead moved onto its lane's centre; off every road it stays; eased over 3 m where roads change |
-| `LANE_GRAPHS`, `DEFAULT_LANE_GRAPH`, `check_lane_graph(name)` | the route level's map for `lane_graph:=`: `lanes_yaml` (the default) or `lanelet2` (TODO 175) |
+| `LANE_GRAPHS`, `DEFAULT_LANE_GRAPH`, `check_lane_graph(name)` | the route level's map for `lane_graph:=`: `lanes_yaml` (the default), `lanelet2` (TODO 175) or `lanemap` (the lane layer, a challenger) |
+| `lanemap_files(folder)`, `lanemap_folder(given, lanes_yaml)` | a tiles folder's lane layer: how many files `chunks.yaml` lists; the folder `lanemap:=` names (empty: `<the lane map's folder>/chunks`), refused without a lane layer |
 | `tiles_beside(osm)`, `with_tiles(block)` | the map tiles beside a Lanelet2 map (`chunks/`, with a `chunks.yaml`); our planner's lanes block with `tiles` added (`lanes_from:=tiles`), or as it was, with a warning, if there are none |
-| `lanelet2_beside(lanes_yaml)`, `planner_block(lanes_yaml, graph)` | the Lanelet2 map in the same folder (`<folder>.osm`, else its only `.osm`); our planner's `lanes` block: the roads, or `{"lanelet2": path}` (the roads, with a warning, if there is no map) |
+| `lanelet2_beside(lanes_yaml)`, `planner_block(lanes_yaml, graph, lanemap)` | the Lanelet2 map in the same folder (`<folder>.osm`, else its only `.osm`); our planner's `lanes` block: the roads, `{"lanelet2": path}` (the roads, with a warning, if there is no map), or `{"lanemap": folder}` |
 | `with_edges(strip, lanes)` | a `Strip` with its four edges from the map (NaN off every road) |
 
 | Lane map | Where | Covers |

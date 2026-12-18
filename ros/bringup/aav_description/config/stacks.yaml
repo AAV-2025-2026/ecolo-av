@@ -74,6 +74,10 @@ levels:
       # (TODO 214). A challenger (19 Nov), scored in stage 2.
       lane_jerk: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml,
                   lane_pass_shape: jerk}
+      # The lane-centre planner on our own lane layer (the tiles' lanemap/, the lane layer
+      # plan's step 3): the same lanes as Lanelet2's, in our format, one reader. A
+      # challenger (17 Dec); gate 1 in docs/trials.md, the default waits for gate 2.
+      lane_lanemap: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanemap}
     score: ''
   steer:
     what: follow the path and avoid (the path follower)

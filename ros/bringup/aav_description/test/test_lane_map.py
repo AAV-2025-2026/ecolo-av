@@ -224,3 +224,22 @@ def test_the_lanes_from_the_tiles_beside_the_lanelet2_map(tmp_path, capsys):
     assert tiles_beside(str(osm)) == str(tmp_path / 'chunks')
     assert with_tiles(block) == {'lanelet2': str(osm), 'tiles': str(tmp_path / 'chunks')}
     assert block == {'lanelet2': str(osm)}, 'not changed in place'
+
+
+def test_the_lane_layer_is_a_lane_graph_found_in_the_tiles_beside_the_lane_map(tmp_path):
+    # The lane layer plan, step 3: lane_graph:=lanemap reads a tiles folder's lanemap/.
+    from aav_description.lane_map import lanemap_files, lanemap_folder
+    assert check_lane_graph('lanemap') == 'lanemap'
+    (tmp_path / 'chunks').mkdir()
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\n')
+    assert lanemap_files(str(tmp_path / 'chunks')) == 0
+    with pytest.raises(ValueError, match='no lane layer'):
+        lanemap_folder('', str(lanes))
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 2, ndt: 1}\n')
+    assert lanemap_folder('', str(lanes)) == str(tmp_path / 'chunks')
+    assert planner_block(str(lanes), 'lanemap') == {'lanemap': str(tmp_path / 'chunks')}
+    with pytest.raises(ValueError, match='no tiles folder'):
+        lanemap_folder('')

@@ -38,10 +38,11 @@
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use costmap::{Grid, Road};
-use lanelet_map::{LaneletMap, Place, Route as LaneRoute};
+use lanelet_map::{Checks, LaneLayer, LaneletMap, LayerError, Place, Route as LaneRoute};
 
 use crate::jerk_pass::{self, JerkAt, JerkSettings};
 use crate::join::{Join, SmoothJoin};
@@ -157,6 +158,10 @@ pub enum Fallback {
     JoinFailed,
     /// The lane route loops far round to a goal close by ([`LaneSettings::detour`]).
     Detour,
+    /// The lane layer (`lane_graph:=lanemap`): the start and the goal are both on lanes,
+    /// but no lane path joins them (a lane closed or made one way in the editor). No plan:
+    /// a goal is never driven half-way on the lattice (the lane layer plan's failure rows).
+    NoLanePath,
 }
 
 impl Fallback {
@@ -169,6 +174,7 @@ impl Fallback {
             Self::Blocked => "blocked",
             Self::JoinFailed => "join_failed",
             Self::Detour => "detour",
+            Self::NoLanePath => "no lane path for road route",
         }
     }
 }
@@ -256,6 +262,8 @@ struct Edge {
 pub struct LaneRouter {
     settings: LaneSettings,
     graph: Graph,
+    /// The tiles folder the lanes came from, with `lane_graph:=lanemap` (the lane layer).
+    lanemap: Option<PathBuf>,
 }
 
 /// The route level's map (`lane_graph:=`).
@@ -380,6 +388,7 @@ impl LaneRouter {
         }
         Self {
             settings,
+            lanemap: None,
             graph: Graph::Roads(RoadGraph {
                 roads,
                 nodes,
@@ -398,7 +407,31 @@ impl LaneRouter {
         Self {
             settings,
             graph: Graph::Lanelets(Box::new(map)),
+            lanemap: None,
         }
+    }
+
+    /// The route level on the lane layer (`lane_graph:=lanemap`, the lane layer plan's step
+    /// 3, a challenger): a tiles folder's `lanemap/`, loaded whole and validated, routed as
+    /// [`LaneRouter::from_lanelets`] (the same model). A start and a goal both on lanes with
+    /// no lane path between them give no plan ([`Fallback::NoLanePath`]).
+    ///
+    /// # Errors
+    ///
+    /// [`LayerError`]: no lane layer in the folder, a tile missing or bad, a validator error.
+    pub fn from_lanemap(dir: &Path, settings: LaneSettings) -> Result<Self, LayerError> {
+        let (layer, _) = LaneLayer::load_checked(dir, &Checks::default())?;
+        Ok(Self {
+            settings,
+            graph: Graph::Lanelets(Box::new(layer.map())),
+            lanemap: Some(dir.to_path_buf()),
+        })
+    }
+
+    /// The tiles folder of the lane layer it routes on (`lane_graph:=lanemap`), if so.
+    #[must_use]
+    pub fn lanemap(&self) -> Option<&Path> {
+        self.lanemap.as_deref()
     }
 
     /// The route level on the map tiles' lanes (`lanes_from:=tiles`, a challenger, 2 Dec):
@@ -410,7 +443,19 @@ impl LaneRouter {
         Self {
             settings,
             graph: Graph::Tiled(Arc::new(tiles)),
+            lanemap: None,
         }
+    }
+
+    /// On the lane layer: both ends on lanes, and no lane path between them.
+    fn no_lane_path(&self, start: &Pose, goal: &Pose) -> bool {
+        let (Some(_), Graph::Lanelets(m)) = (&self.lanemap, &self.graph) else {
+            return false;
+        };
+        let reach = self.settings.reach;
+        !lanelet_places(m, start, reach).is_empty()
+            && !lanelet_places(m, goal, reach).is_empty()
+            && lanelet_route(m, start, goal, reach).is_none()
     }
 
     /// The tiles, with `lanes_from:=tiles`.
@@ -436,7 +481,14 @@ impl LaneRouter {
     pub fn describe(&self) -> String {
         let graph = match &self.graph {
             Graph::Roads(g) => format!("{} roads (lanes.yaml)", g.roads.len()),
-            Graph::Lanelets(m) => format!("{} lanelets (Lanelet2)", m.lanelets().count()),
+            Graph::Lanelets(m) => match &self.lanemap {
+                Some(dir) => format!(
+                    "{} lanes (the lane layer in {})",
+                    m.lanelets().count(),
+                    dir.display()
+                ),
+                None => format!("{} lanelets (Lanelet2)", m.lanelets().count()),
+            },
             Graph::Tiled(t) => format!(
                 "{} lanelets (Lanelet2), the lane line from the tiles in {}",
                 t.whole().lanelets().count(),
@@ -1037,6 +1089,9 @@ impl LaneRouter {
         };
         let radius = planner.turning_radius();
         let Some((mut line, stops)) = self.line_and_stops(start, goal, radius) else {
+            if self.no_lane_path(start, goal) {
+                return Err((PlanError::NoValidPath, How::Lattice(Fallback::NoLanePath)));
+            }
             return lattice(Fallback::OffMap, vec![*start, *goal]);
         };
         let route = line.clone();

@@ -63,6 +63,10 @@
 //!             "lanes"."join_speed": the car and the goal eased onto the lane line over
 //!             about 3 s at this many m/s (lattice_planner::join; the only join since 3
 //!             Dec), the lattice only where the ease can't.
+//!             "lanes"."lanemap": a tiles folder (lane_graph:=lanemap, a challenger,
+//!             the lane layer plan's step 3): its lane layer loaded whole and validated
+//!             at the start (refused: no start); both ends on lanes and no lane path
+//!             between them: no plan, "no lane path for road route" in the status.
 //!             "lanes"."tiles": a tiles folder beside "lanelet2" (lanes_from:=tiles, a
 //!             challenger, 2 Dec): routed on the tiles' whole road graph, the lane line
 //!             from the lanes/ chunks round the car and along the route, loaded as it
