@@ -9,8 +9,9 @@
 //! **One history** (the map joiner's design, §6): every writer starts from what the link
 //! (`maps/campus/chunks`) names and writes `chunks-<n+1>/`; only Approve moves the link. So
 //! a save is refused if the link names another folder than when the editor opened, and
-//! never writes over a folder. Until the joiner's link is built `chunks` is a real folder:
-//! the check is then that it is still the same one.
+//! never writes over a folder. Until the first join `chunks` is a real folder: the check is
+//! then that it is still the same one. Approve (`tiles::JoinView::approve`, the joiner's
+//! step 5) is shared with the joins.
 //!
 //! The new folder shares every other layer's files with the one opened (hard links, a copy
 //! where the disk can't); only `lanemap/`, `chunks.yaml` and `edits.yaml` are its own.
@@ -261,7 +262,11 @@ impl LaneEditor {
         )
         .map_err(|e| write(e.to_string()))?;
         let record = json!({
-            "from": self.folder.file_name().map(|n| n.to_string_lossy().into_owned()),
+            // The folder's real name: opened through the link, the folder it names.
+            "from": fs::canonicalize(&self.folder)
+                .unwrap_or_else(|_| self.folder.clone())
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned()),
             "at_unix_s": std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
@@ -332,13 +337,14 @@ pub fn next_number(parent: &Path) -> u32 {
 }
 
 /// Make `to` hold `from`'s files, hard-linked (copied where the disk can't), but for the
-/// lane layer (written afresh) and the manifest (copied: it is written again).
+/// lane layer (written afresh), the manifest (copied: it is written again), and the last
+/// save's record and approval (a new folder is not approved).
 fn share_tree(from: &Path, to: &Path) -> Result<(), String> {
     fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
-        if name == lanelet_map::yaml::FOLDER || name == EDITS {
+        if name == lanelet_map::yaml::FOLDER || name == EDITS || name == map_tiles::link::APPROVAL {
             continue;
         }
         let (src, dst) = (entry.path(), to.join(&name));

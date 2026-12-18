@@ -16,6 +16,12 @@
 //! tool, L): Save lanes writes `chunks-<n+1>/` beside it, never over it (map-edit's
 //! `lanes.rs`: one history, refused if the link moved since the folder was opened).
 //!
+//! The join view (the map joiner, step 5): a `chunks-<n>` folder made by `tile-join` or a
+//! lane save shows what it changed against the folder it was made from (the footprint
+//! outlined, NDT points added in blue, removed in red, the move and its warning) and an
+//! **Approve** with a name: `approval.yaml`, then the link `chunks` moved to it. Refused
+//! if it was made from another folder than the link names now (map-edit's `JoinView`).
+//!
 //! `--streets`: OpenStreetMap's tiles (default `maps/streets/ottawa.pmtiles`). `--select`
 //! starts with a box drawn (map metres). `--seconds` exits after S seconds; `--screenshot`
 //! saves one picture halfway through: the window seen without a person.
@@ -40,8 +46,8 @@ use map_core::{
 use map_edit::map_tiles::{ObjectClass, Tiles};
 use map_edit::{
     chunk_outlines, grid_rgba, keys_to_open, next_free, Align, CellFill, Edit, Editor, HeightBand,
-    HeightImage, LabelClass, LaneEdit, LaneEditor, MapFolder, Point, Region, Stroke, TileView,
-    CHUNK_SIZE,
+    HeightImage, JoinView, LabelClass, LaneEdit, LaneEditor, Made, MapFolder, Point, Region,
+    Stroke, TileView, CHUNK_SIZE,
 };
 
 use crate::tool::{Nudge, Tool};
@@ -144,6 +150,7 @@ struct Layers {
     lanes: bool,
     stops: bool,
     objects: bool,
+    join: bool,
 }
 
 /// A picture of one layer, and the editor's version it was made from.
@@ -188,6 +195,10 @@ struct EditorUi {
     lanes: Option<LaneEditor>,
     /// The lane line's point being dragged, and where the pointer is.
     lane_drag: Option<((i64, usize), Point)>,
+    /// The tiles folder's join (or lane save) to check and approve, if it is one.
+    join: Option<JoinView>,
+    /// Who approves (typed).
+    approver: String,
 }
 
 impl EditorUi {
@@ -295,6 +306,21 @@ impl EditorUi {
         }
     }
 
+    fn approve(&mut self) {
+        let Some(join) = self.join.as_mut() else {
+            return;
+        };
+        let by = self.approver.clone();
+        let line = match join.approve(&by) {
+            Ok(()) => format!(
+                "approved by {by}: maps/campus/chunks now names {}",
+                join.folder.display()
+            ),
+            Err(why) => format!("not approved: {why}"),
+        };
+        self.note(line);
+    }
+
     fn save(&mut self) {
         self.commit_draft();
         let out = PathBuf::from(self.out_dir.trim());
@@ -351,7 +377,7 @@ fn main() -> AppExit {
             return AppExit::from_code(2);
         }
     };
-    let (map, tile_view, tiles_own, tiles_note, lanes) = match open_map(&options) {
+    let (map, tile_view, tiles_own, tiles_note, lanes, join) = match open_map(&options) {
         Ok(opened) => opened,
         Err(why) => {
             eprintln!("map_edit: {why}");
@@ -413,6 +439,7 @@ fn main() -> AppExit {
             lanes: true,
             stops: true,
             objects: true,
+            join: true,
         },
         draft: Align::IDENTITY,
         selection,
@@ -432,6 +459,8 @@ fn main() -> AppExit {
         tiles_own,
         lanes,
         lane_drag: None,
+        join,
+        approver: String::new(),
     };
 
     App::new()
@@ -460,8 +489,16 @@ fn main() -> AppExit {
 }
 
 /// What `open_map` opens: the map, the tiles' layers drawn over it, its own chunks?, a
-/// note, and the tiles' lane layer to edit if they have one.
-type Opened = (MapFolder, TileView, bool, String, Option<LaneEditor>);
+/// note, the tiles' lane layer to edit if they have one, and the join view of a
+/// `chunks-<n>` folder (or the link).
+type Opened = (
+    MapFolder,
+    TileView,
+    bool,
+    String,
+    Option<LaneEditor>,
+    Option<JoinView>,
+);
 
 /// The map, and the tiles' layers to draw over it.
 fn open_map(options: &Options) -> Result<Opened, String> {
@@ -482,7 +519,16 @@ fn open_map(options: &Options) -> Result<Opened, String> {
         Some(dir) => (dir.clone(), false),
         None if tiles_only => (options.map.clone(), true),
         None if is_tiles(&own) => (own, true),
-        None => return Ok((map, TileView::default(), true, "no tiles".into(), None)),
+        None => {
+            return Ok((
+                map,
+                TileView::default(),
+                true,
+                "no tiles".into(),
+                None,
+                None,
+            ))
+        }
     };
     let tiles = Tiles::open(&dir).map_err(|e| e.to_string())?;
     let keys = match opened_keys {
@@ -519,7 +565,18 @@ fn open_map(options: &Options) -> Result<Opened, String> {
     } else {
         note
     };
-    Ok((map, view, is_own, note, lanes))
+    // A joiner's folder (chunks-<n>) or the link: the join view and Approve.
+    let join = std::fs::canonicalize(&dir)
+        .ok()
+        .and_then(|real| {
+            let name = real.file_name()?.to_str()?.to_owned();
+            (name == map_edit::map_tiles::link::LINK
+                || map_edit::map_tiles::link::number_of(&name).is_some())
+            .then_some(real)
+        })
+        .map(|real| JoinView::load(&real))
+        .transpose()?;
+    Ok((map, view, is_own, note, lanes, join))
 }
 
 /// `--seconds` and `--screenshot`.
@@ -676,6 +733,7 @@ fn side_panel(ui: &mut egui::Ui, state: &mut EditorUi) {
         ui.toggle_value(&mut l.lanes, "Lanes");
         ui.toggle_value(&mut l.stops, "Stop lines");
         ui.toggle_value(&mut l.objects, "Objects");
+        ui.toggle_value(&mut l.join, "The join's change");
     });
     ui.separator();
 
@@ -707,6 +765,8 @@ fn side_panel(ui: &mut egui::Ui, state: &mut EditorUi) {
         });
         ui.separator();
     }
+
+    join_panel(ui, state);
 
     ui.strong("Align our map on the street map");
     let committed = state.editor.align();
@@ -994,8 +1054,10 @@ fn map_panel(ui: &mut egui::Ui, state: &mut EditorUi) {
     }
     if state.tiles_own {
         paint_tiles(&painter, state, &moved);
+        paint_join(&painter, state, &moved);
     } else {
         paint_tiles(&painter, state, &to);
+        paint_join(&painter, state, &to);
     }
     let source = state.editor.source();
     if state.layers.chunks {
@@ -1228,6 +1290,111 @@ fn paint_tiles(painter: &egui::Painter, state: &EditorUi, place: &impl Fn(Point)
                 egui::Stroke::new(3.0, egui::Color32::from_rgb(235, 60, 60)),
             ));
         }
+    }
+}
+
+/// The join view's panel: what made the folder, what it changed, and Approve.
+fn join_panel(ui: &mut egui::Ui, state: &mut EditorUi) {
+    let Some(join) = &state.join else {
+        return;
+    };
+    ui.strong("Join: check and approve");
+    let name = join
+        .folder
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    match &join.made {
+        Made::Join(record) => {
+            ui.label(format!(
+                "{name}: {} joined from {} drives",
+                record.area,
+                record.drives.len()
+            ));
+            ui.label(format!(
+                "moved {:.2} m, {:.2} m, {:.2}°{}",
+                record.moved.x_m,
+                record.moved.y_m,
+                record.moved.yaw_deg,
+                record
+                    .fit_m
+                    .map_or_else(String::new, |f| format!("; fit {f:.2} m"))
+            ));
+            ui.label(format!(
+                "NDT points: {} added (blue), {} removed (red)",
+                join.added.len(),
+                join.removed.len()
+            ));
+        }
+        Made::LaneSave(edits) => {
+            ui.label(format!("{name}: a lane save, {edits} lane edits"));
+        }
+        Made::Unknown => {
+            ui.label(format!("{name}: no record of a join or a lane save"));
+        }
+    }
+    if let Some(warning) = join.warning() {
+        ui.colored_label(egui::Color32::from_rgb(240, 200, 40), warning);
+    }
+    ui.label(format!(
+        "made from {}; the link names {}",
+        join.from.as_deref().unwrap_or("?"),
+        join.linked.as_deref().unwrap_or("nothing")
+    ));
+    let blocked = join.blocked();
+    match &blocked {
+        Some(why) if join.approval.is_some() => {
+            ui.colored_label(egui::Color32::from_rgb(110, 200, 120), why);
+        }
+        Some(why) => {
+            ui.colored_label(egui::Color32::from_rgb(235, 90, 80), why);
+        }
+        None => {
+            ui.horizontal(|ui| {
+                ui.label("Your name");
+                ui.text_edit_singleline(&mut state.approver);
+            });
+            let named = !state.approver.trim().is_empty();
+            if ui
+                .add_enabled(named, egui::Button::new("Approve"))
+                .on_hover_text(
+                    "Writes approval.yaml with your name and the time, then points \
+                     maps/campus/chunks at this folder: the car reads it from its next start",
+                )
+                .clicked()
+            {
+                state.approve();
+            }
+        }
+    }
+    ui.separator();
+}
+
+/// The join's change: the footprint outlined, NDT points added (blue), removed (red).
+fn paint_join(painter: &egui::Painter, state: &EditorUi, place: &impl Fn(Point) -> egui::Pos2) {
+    let Some(join) = state.join.as_ref().filter(|_| state.layers.join) else {
+        return;
+    };
+    for (points, colour) in [
+        (&join.removed, egui::Color32::from_rgb(235, 70, 60)),
+        (&join.added, egui::Color32::from_rgb(70, 140, 255)),
+    ] {
+        for &p in points {
+            painter.circle_filled(place(p), 1.5, colour);
+        }
+    }
+    let outline: Vec<egui::Pos2> = join.outline().into_iter().map(place).collect();
+    if outline.len() > 1 {
+        let pen = egui::Stroke::new(2.0, egui::Color32::from_rgb(240, 200, 40));
+        if let Made::Join(record) = &join.made {
+            if matches!(
+                record.footprint.shape(),
+                map_edit::map_tiles::join::Shape::Ring(_)
+            ) {
+                painter.add(egui::Shape::closed_line(outline, pen));
+                return;
+            }
+        }
+        painter.add(egui::Shape::line(outline, pen));
     }
 }
 

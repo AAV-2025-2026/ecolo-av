@@ -332,7 +332,7 @@ pixi run map-current chunks-6        # point the link (an approved folder)
 pixi run map-current --prune 5
 ```
 
-Not yet: the editor's Approve (step 5).
+Approve is the map editor's (step 5, 18 Dec): [Checking a join](map-editor.md#checking-a-join-and-approve).
 
 ## What reads it today
 

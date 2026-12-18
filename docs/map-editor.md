@@ -103,7 +103,35 @@ opened (`chunks-1` → `chunks-2`), never over it. One history (the map joiner's
 | `edits.yaml` says `from:` and every edit | the record |
 | the kerb check runs first: a drawn kerb more than 0.3 m from a measured one, or a measured kerb across a lane, is a note | warnings only; no `kerbs/` yet, so none today |
 
-Only Approve (the joiner's step 5, not built yet) points the link at the new folder.
+Only **Approve** (below) points the link at the new folder.
+
+### Checking a join, and Approve
+
+A new `chunks-<n>` folder (from `tile-join`, or a lane save) is read by nothing until a
+person checks it here and presses **Approve** (the map joiner, step 5).
+
+```sh
+pixi run map-edit maps/campus/chunks-8 --around -684,-749     # near the area joined
+```
+
+| Drawn | Means |
+|---|---|
+| yellow outline | the area's footprint (a lot's ring, or a road's centre line) |
+| blue dots | NDT points the join added |
+| red dots | guessed points it removed |
+| yellow text | "GPS alone": nothing joined round it, the move onto the guess only recorded |
+
+The panel **Join: check and approve** says what made the folder, the move and the fit, what
+it was made from and what the link names now. Type your name, press **Approve**:
+
+| Approve does | Rule |
+|---|---|
+| writes `approval.yaml` (`approved_by`, `at`, UTC) into the folder | a named person (DQ7) |
+| points `maps/campus/chunks` at the folder | readers open it from their next start |
+| **refuses** if the folder was made from another folder than the link names now | "re-join on the current map": two joins from one folder would drop one |
+| the first time, moves the real `chunks/` to `chunks-0/` | the link's one shape |
+
+Joins and lane saves share this one Approve. Undo: `pixi run map-current chunks-7`.
 
 **Lining up never moves points silently.** The map in memory stays as read. The move is
 one edit in the log. On save, the points, the 2D map, the path and the labels move
@@ -194,4 +222,4 @@ Room is left for the camera's labels, and the editor reads their fields already:
 |---|---|
 | `ros/bringup/aav_description/map-edit/` | the logic, no ROS, no window: load, the edits, undo, save, the layers' pictures; `map-edit-batch` |
 | `ros/view/aav_dev_window/src/map_edit/` | the window (Bevy and egui, the developer window's setup), the binary `map_edit` |
-| `map-edit/src/tiles.rs`, `map-tiles/` | the tiles: labels saved as objects, a tiles folder opened as a map, the lanes, stops and objects drawn ([Map tiles](map-tiles.md)) |
+| `map-edit/src/tiles.rs`, `map-tiles/` | the tiles: labels saved as objects, a tiles folder opened as a map, the lanes, stops and objects drawn ([Map tiles](map-tiles.md)); `JoinView`: a join's change and Approve (`map_tiles::link::approve`) |

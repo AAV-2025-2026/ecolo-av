@@ -15,6 +15,7 @@
 //! | `Delete` | a box (turned or not) and a height band: NDT's points go, the 2D cells become unknown, free or stay |
 //! | `Label`, `Relabel`, `Unlabel` | a box with a class: tree, building, parked car, pole, other |
 //! | `LaneEdit` (`lanes`) | a tiles folder's lane layer: a line moved, a point dragged, a paint; saved into `chunks-<n+1>/` |
+//! | Approve (`tiles::JoinView`) | a new `chunks-<n>` (a join or a lane save) checked: `approval.yaml`, the link moved to it; refused if it was made from another folder than the link names |
 //!
 //! Points never move silently: the map in memory stays as read, the move is one logged
 //! edit, and the saved YAML says it (`placed: aligned_by_hand`, `edited:`).
@@ -37,4 +38,4 @@ pub use layers::{chunk_outlines, grid_rgba, height_rgb, HeightImage};
 /// The tiles crate, for the window (`map_tiles::Tiles`).
 pub use map_tiles;
 pub use save::{next_free, EditLog, SaveError, Saved, CHUNK_SIZE};
-pub use tiles::{keys_to_open, stop_bar, Stroke, TileView};
+pub use tiles::{keys_to_open, stop_bar, JoinView, Made, Stroke, TileView};

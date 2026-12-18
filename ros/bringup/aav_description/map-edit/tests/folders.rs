@@ -304,3 +304,159 @@ fn a_missing_map_says_which_file() {
     assert!(err.to_string().contains("ndt.pcd"));
     let _ = fs::remove_dir_all(&root);
 }
+
+// ---- The join view and Approve (the map joiner, step 5): a join and a lane save share
+// the one Approve, and the one link. Each test makes its own small campus in a temp
+// folder, never the real one.
+
+/// A tiles folder: a manifest (with `joined` records as given) and NDT chunk 0_0.
+fn tiles_folder(dir: &Path, joined: &str, points: &[Point3]) {
+    fs::create_dir_all(dir.join("ndt")).expect("ndt/");
+    fs::write(
+        dir.join("chunks.yaml"),
+        format!("version: 3\norigin: [0.0, 0.0]\nsize: 64.0\nlayers: {{ndt: 1}}\n{joined}"),
+    )
+    .expect("manifest");
+    let file = fs::File::create(dir.join("ndt/0_0.pcd")).expect("pcd");
+    ndt_core::pcd::write(std::io::BufWriter::new(file), points).expect("written");
+}
+
+/// A `joined:` record of lot P4 (x 10-20, y 10-20), made from `from`.
+fn joined_from(from: &str, lined_up: &str) -> String {
+    format!(
+        "joined:\n- area: lot:P4\n  drives: [d1, d2]\n  footprint: {{ring: [[10, 10], [20, 10], \
+         [20, 20], [10, 20]], widen_m: 2.0}}\n  lined_up: {lined_up}\n  moved: {{x_m: 0.0, \
+         y_m: 0.0, yaw_deg: 0.0, about: [15, 15]}}\n  baked: 2026-12-21T15:02Z\n  from: {from}\n"
+    )
+}
+
+/// The guess: a row of points along y = 15; the join: half of them gone, a wall added.
+fn guess_points() -> Vec<Point3> {
+    (0..60)
+        .map(|i| Point3::new(f64::from(i), 15.0, 1.0))
+        .collect()
+}
+
+fn joined_points() -> Vec<Point3> {
+    let mut points: Vec<Point3> = guess_points()
+        .into_iter()
+        .filter(|p| !(12.0..18.0).contains(&p.x))
+        .collect();
+    points.extend((0..20).map(|i| Point3::new(14.0, 10.0 + 0.5 * f64::from(i), 1.5)));
+    points
+}
+
+#[test]
+fn approve_writes_the_approval_and_moves_the_link() {
+    let root = scratch("approve");
+    tiles_folder(&root.join("chunks"), "", &guess_points());
+    // A join baked from the real chunks/ (before the first move).
+    tiles_folder(
+        &root.join("chunks-1"),
+        &joined_from("chunks", "gps"),
+        &joined_points(),
+    );
+    let mut view = map_edit::JoinView::load(&root.join("chunks-1")).expect("the view");
+    assert!(matches!(view.made, map_edit::Made::Join(_)));
+    assert_eq!(view.from.as_deref(), Some("chunks-0"));
+    assert_eq!(view.linked.as_deref(), Some("chunks-0"), "chunks-0 to be");
+    assert!(view.current() && view.blocked().is_none());
+    // What changed, drawn: 6 guessed points gone (red), the wall's 20 added (blue).
+    assert_eq!(view.removed.len(), 6);
+    assert_eq!(view.added.len(), 20);
+    assert_eq!(view.outline().len(), 4);
+    assert!(view.warning().is_some_and(|w| w.contains("GPS alone")));
+    assert!(view.approve("  ").is_err(), "a named person (DQ7)");
+    view.approve("Ben").expect("approved");
+    let text = fs::read_to_string(root.join("chunks-1/approval.yaml")).expect("written");
+    assert!(
+        text.contains("approved_by: Ben") && text.contains("at: "),
+        "{text}"
+    );
+    assert_eq!(
+        fs::read_link(root.join("chunks")).expect("the link"),
+        PathBuf::from("chunks-1")
+    );
+    assert!(
+        root.join("chunks-0/ndt/0_0.pcd").is_file(),
+        "the first move"
+    );
+    assert!(view
+        .blocked()
+        .is_some_and(|b| b.contains("approved by Ben")));
+    // Opened again through the link: the same folder, approved.
+    let again = map_edit::JoinView::load(&root.join("chunks")).expect("the view");
+    assert!(again.folder.ends_with("chunks-1") && again.approval.is_some());
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn approve_refuses_a_stale_from() {
+    let root = scratch("stale");
+    tiles_folder(&root.join("chunks"), "", &guess_points());
+    // Two joins from the same folder; the first approved, the second is stale.
+    tiles_folder(
+        &root.join("chunks-1"),
+        &joined_from("chunks", "joined_areas"),
+        &joined_points(),
+    );
+    tiles_folder(
+        &root.join("chunks-2"),
+        &joined_from("chunks", "joined_areas"),
+        &joined_points(),
+    );
+    map_edit::JoinView::load(&root.join("chunks-1"))
+        .expect("the view")
+        .approve("Ben")
+        .expect("approved");
+    let mut second = map_edit::JoinView::load(&root.join("chunks-2")).expect("the view");
+    assert!(!second.current());
+    assert!(second
+        .blocked()
+        .is_some_and(|b| b.contains("re-join") && b.contains("chunks-1")));
+    let err = second.approve("Ben").expect_err("stale");
+    assert!(err.contains("re-join"), "{err}");
+    assert!(!root.join("chunks-2/approval.yaml").exists());
+    assert_eq!(
+        fs::read_link(root.join("chunks")).expect("the link"),
+        PathBuf::from("chunks-1"),
+        "the link stays"
+    );
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_lane_save_shares_the_approve_and_the_link() {
+    let root = scratch("lane-approve");
+    tiles_folder(&root.join("chunks"), "", &guess_points());
+    tiles_folder(
+        &root.join("chunks-1"),
+        &joined_from("chunks", "gps"),
+        &joined_points(),
+    );
+    map_edit::JoinView::load(&root.join("chunks-1"))
+        .expect("the view")
+        .approve("Ben")
+        .expect("approved");
+    // A lane save made from what the link names (chunks-1): it carries chunks-1's
+    // joined: record, but its own edits.yaml says what it was made from; no approval copied.
+    tiles_folder(
+        &root.join("chunks-2"),
+        &joined_from("chunks", "gps"),
+        &joined_points(),
+    );
+    fs::write(
+        root.join("chunks-2/edits.yaml"),
+        "from: chunks-1\nedits: [moved line 2]\n",
+    )
+    .expect("w");
+    let mut view = map_edit::JoinView::load(&root.join("chunks-2")).expect("the view");
+    assert_eq!(view.made, map_edit::Made::LaneSave(1));
+    assert!(view.added.is_empty() && view.removed.is_empty() && view.outline().is_empty());
+    view.approve("Arsh").expect("approved");
+    assert_eq!(
+        fs::read_link(root.join("chunks")).expect("the link"),
+        PathBuf::from("chunks-2")
+    );
+    let _ = fs::remove_dir_all(root);
+}

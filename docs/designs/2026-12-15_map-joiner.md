@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-4 18 Dec (`voxels/`, the link and `map-current`).
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-5 18 Dec (`voxels/`, the link and `map-current`, Approve).
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -412,6 +412,17 @@ gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
 | Pointing | `map-current chunks-6` | only at a `chunks-<n>` with `approval.yaml`; a new link renamed over the old, so a reader starting then sees one or the other |
 | Prune | the newest 5 and the linked one | `--prune N`; `--remove NAME`, refused for the linked one |
 | Where the rules live | | Python `aav_description.tiles_link` (map-current, the launches, the Campus page); Rust `map_tiles::link` (tile-join, the editor). Both tested on the same cases |
+
+### Built 18 Dec: step 5, the join view and Approve
+
+| Point | The design said | Built |
+|---|---|---|
+| Where | `map-edit/src/tiles.rs`, the window | `JoinView` (no window): what made the folder (`Made::Join`, `Made::LaneSave`), from, the link now, its approval, NDT points added and removed in the footprint (the files not hard-linked compared point by point, thinned to 0.25 m); the window's panel **Join: check and approve** and its drawing |
+| Approve | its own action | `map_tiles::link::approve`: a name (DQ7), `approval.yaml` (`approved_by`, `at`), then the link moved; the first move made if not yet |
+| A stale `from:` | refused | refused, with "re-join (or save the lanes again) on the current map"; nothing written |
+| Lane saves | one history | the same Approve. A lane save now writes `from:` as the folder's real name (opened through the link, the folder it names) and copies no `approval.yaml` |
+| Tests | `map-edit/tests/folders.rs` | Approve writes the approval and moves the link (the first move too); a stale `from:` refused, the link kept; a lane save approved the same way. `tests/lanes.rs`: a save through the link names the real folder and is not approved |
+| Tried by a person | | no: built and tested, the window not yet used on a real join |
 
 ---
 

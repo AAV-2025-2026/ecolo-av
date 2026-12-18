@@ -29,6 +29,7 @@ crate with no ROS and no window. The window is `map_edit` in
 | `HeightImage`, `grid_rgba`, `chunk_outlines` | the layers as pictures and outlines |
 | `LaneEditor::open(tiles)`, `apply(LaneEdit)`, `undo()`, `layer()`, `kerb_warnings()`, `save(checks)` | the lane layer's edits (lane layer plan step 8): `LaneEdit::MoveLine`, `MovePoint`, `Paint` on a tiles folder's `lanemap/`; the validator runs on each edit; a save writes `chunks-<n+1>/` beside the folder (the other layers hard-linked, the lane layer written whole), refused on a validator error or a moved line the other layers' links name |
 | `TileView::with_lane_layer` | the lane layer's lines drawn with the other layers |
+| `JoinView::load(folder)`, `approve(name)`, `blocked()`, `outline()`, `warning()` | the join view (the map joiner, step 5): what made a `chunks-<n>` (a join or a lane save), NDT points it added and removed in the footprint, and Approve: `approval.yaml`, then the link moved (`map_tiles::link::approve`), refused for a stale `from:` |
 | `map-edit-batch` (a binary) | the same edits from the command line, for scripts |
 
 ```sh

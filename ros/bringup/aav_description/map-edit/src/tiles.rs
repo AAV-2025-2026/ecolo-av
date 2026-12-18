@@ -320,6 +320,241 @@ pub fn keys_to_open(tiles: &Tiles, around: Point, reach: i32, most: usize) -> BT
     centre.around(reach).filter(|k| all.contains(k)).collect()
 }
 
+/// What made a tiles folder `chunks-<n>`: a join, or a lane save.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Made {
+    /// `tile-join`: its newest `joined:` record.
+    Join(Box<map_tiles::join::Joined>),
+    /// The editor's lane save: how many lane edits (`edits.yaml`).
+    LaneSave(usize),
+    /// Neither says so (`pixi run campus`'s own folder, or an old one).
+    Unknown,
+}
+
+/// The join view (the map joiner, step 5): what a new `chunks-<n>` folder changed against
+/// the folder it was made from, and whether it may be approved. Joins and lane saves
+/// share it, and the one Approve (one history).
+#[derive(Debug, Clone)]
+pub struct JoinView {
+    /// The folder, resolved.
+    pub folder: PathBuf,
+    /// What made it.
+    pub made: Made,
+    /// The folder it was made from (its name), if it says.
+    pub from: Option<String>,
+    /// The folder the link names now (its name).
+    pub linked: Option<String>,
+    /// Its approval, if it has one.
+    pub approval: Option<map_tiles::link::Approval>,
+    /// NDT points the join added inside its footprint (blue), thinned to [`SHOWN_CELL_M`].
+    pub added: Vec<Point>,
+    /// NDT points it removed there (red), thinned the same.
+    pub removed: Vec<Point>,
+}
+
+/// The join view's points: one a cell of this side (m), so the picture stays light.
+pub const SHOWN_CELL_M: f64 = 0.25;
+
+impl JoinView {
+    /// Read a tiles folder's join (or lane save) and compare its NDT points with the
+    /// folder it was made from, chunk by chunk in the footprint (a hard-linked chunk is
+    /// the same file: skipped).
+    ///
+    /// # Errors
+    ///
+    /// Why the folder or its record couldn't be read, in words.
+    pub fn load(folder: &Path) -> Result<Self, String> {
+        let folder = fs::canonicalize(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let parent = folder.parent().unwrap_or_else(|| Path::new("."));
+        let manifest = map_tiles::Manifest::read(&folder).map_err(|e| e.to_string())?;
+        let edits = folder.join(map_tiles::link::EDITS);
+        let made = if edits.is_file() {
+            let text =
+                fs::read_to_string(&edits).map_err(|e| format!("{}: {e}", edits.display()))?;
+            let value: Value =
+                serde_saphyr::from_str(&text).map_err(|e| format!("{}: {e}", edits.display()))?;
+            Made::LaneSave(value["edits"].as_array().map_or(0, Vec::len))
+        } else {
+            manifest
+                .joined
+                .last()
+                .map_or(Made::Unknown, |j| Made::Join(Box::new(j.clone())))
+        };
+        let from = map_tiles::link::made_from(&folder).map_err(|e| e.to_string())?;
+        let linked = if map_tiles::link::is_link(parent) {
+            map_tiles::link::linked(parent)
+                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        } else {
+            parent
+                .join(map_tiles::link::LINK)
+                .is_dir()
+                .then(|| map_tiles::link::FIRST.to_owned())
+        };
+        let approval = map_tiles::link::approval(&folder).map_err(|e| e.to_string())?;
+        let mut view = Self {
+            folder: folder.clone(),
+            made,
+            from,
+            linked,
+            approval,
+            added: Vec::new(),
+            removed: Vec::new(),
+        };
+        if let (Made::Join(record), Some(from)) = (&view.made, &view.from) {
+            let mut source = parent.join(from);
+            if !source.is_dir() && from == map_tiles::link::FIRST {
+                // Joined before the first move: chunks-0 is still the real chunks/.
+                source = parent.join(map_tiles::link::LINK);
+            }
+            let (added, removed) =
+                ndt_changes(&source, &folder, &manifest.grid, &record.footprint)?;
+            view.added = added;
+            view.removed = removed;
+        }
+        Ok(view)
+    }
+
+    /// Is it made from the folder the link names now? Approve needs it (one history).
+    #[must_use]
+    pub fn current(&self) -> bool {
+        self.from.is_some() && self.from == self.linked
+    }
+
+    /// Why Approve can't be pressed, in words; `None` if it can.
+    #[must_use]
+    pub fn blocked(&self) -> Option<String> {
+        if let Some(a) = &self.approval {
+            return Some(format!("approved by {} ({})", a.approved_by, a.at));
+        }
+        match (&self.from, &self.linked) {
+            (None, _) => Some("no record of what it was made from: nothing to approve".into()),
+            (Some(from), Some(now)) if from != now => Some(format!(
+                "made from {from}, but the link names {now}: re-join (or save the lanes again) on the current map"
+            )),
+            (Some(_), None) => Some("no maps/campus/chunks beside it".into()),
+            _ => None,
+        }
+    }
+
+    /// The footprint's outline to draw: a lot's ring, or a road's centre line.
+    #[must_use]
+    pub fn outline(&self) -> Vec<Point> {
+        match &self.made {
+            Made::Join(record) => match record.footprint.shape() {
+                map_tiles::join::Shape::Ring(ring) => ring.clone(),
+                map_tiles::join::Shape::Line { points, .. } => points.clone(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
+    /// The yellow warning: lined up on GPS alone (nothing joined round it).
+    #[must_use]
+    pub fn warning(&self) -> Option<String> {
+        let Made::Join(record) = &self.made else {
+            return None;
+        };
+        (record.lined_up == map_tiles::join::LinedUp::Gps).then(|| match record.on_guess {
+            Some(g) => format!(
+                "GPS alone: nothing joined round it. The match onto the OpenStreetMap guess \
+                 ({:.2} m, {:.2} m, {:.2}°; fit {:.2} m) is recorded, not applied",
+                g.moved.x_m, g.moved.y_m, g.moved.yaw_deg, g.fit_m
+            ),
+            None => "GPS alone: nothing joined round it".into(),
+        })
+    }
+
+    /// Approve: `approval.yaml` with `approved_by` and now (UTC), then the link moved to
+    /// this folder (map-tiles' `link::approve`: refused for a stale `from:`).
+    ///
+    /// # Errors
+    ///
+    /// Why not, in words: stale, approved already, no name, a file that failed.
+    pub fn approve(&mut self, approved_by: &str) -> Result<(), String> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let record =
+            map_tiles::link::approve(&self.folder, approved_by, &map_tiles::join::utc_stamp(now))
+                .map_err(|e| e.to_string())?;
+        self.approval = Some(record);
+        self.linked = self
+            .folder
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned());
+        Ok(())
+    }
+}
+
+/// NDT's points added and removed inside the footprint (with the seam), `from` → `to`.
+fn ndt_changes(
+    from: &Path,
+    to: &Path,
+    grid: &map_chunks::Grid,
+    footprint: &map_tiles::join::Footprint,
+) -> Result<(Vec<Point>, Vec<Point>), String> {
+    let read = |dir: &Path, key: ChunkKey| -> Result<Vec<ndt_core::Point>, String> {
+        let path = Layer::Ndt.path(dir, key);
+        match fs::File::open(&path) {
+            Ok(file) => ndt_core::pcd::read(std::io::BufReader::new(file))
+                .map_err(|e| format!("{}: {e}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
+    };
+    // Millimetres, as bits: the join copies points as read, so equal points are equal here.
+    let mm = |p: &ndt_core::Point| [p.x, p.y, p.z].map(|v| (v * 1e3).round().to_bits());
+    let (mut added, mut removed) = (Thin::default(), Thin::default());
+    for key in footprint.chunks_within(grid, map_tiles::join::SEAM_M) {
+        let (a, b) = (Layer::Ndt.path(from, key), Layer::Ndt.path(to, key));
+        if same_file(&a, &b) {
+            continue;
+        }
+        let (old, new) = (read(from, key)?, read(to, key)?);
+        let old_set: BTreeSet<[u64; 3]> = old.iter().map(mm).collect();
+        let new_set: BTreeSet<[u64; 3]> = new.iter().map(mm).collect();
+        new.iter()
+            .filter(|p| !old_set.contains(&mm(p)))
+            .for_each(|p| added.push(p));
+        old.iter()
+            .filter(|p| !new_set.contains(&mm(p)))
+            .for_each(|p| removed.push(p));
+    }
+    Ok((added.points, removed.points))
+}
+
+/// Points kept one a [`SHOWN_CELL_M`] cell.
+#[derive(Default)]
+struct Thin {
+    seen: BTreeSet<(u64, u64)>,
+    points: Vec<Point>,
+}
+
+impl Thin {
+    fn push(&mut self, p: &ndt_core::Point) {
+        let cell = |v: f64| (v / SHOWN_CELL_M).floor().to_bits();
+        let key = (cell(p.x), cell(p.y));
+        if self.seen.insert(key) {
+            self.points.push(Point::new(p.x, p.y));
+        }
+    }
+}
+
+/// Are two paths one file (a hard link), or both missing?
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::metadata(a), fs::metadata(b)) {
+        #[cfg(unix)]
+        (Ok(x), Ok(y)) => {
+            use std::os::unix::fs::MetadataExt;
+            x.dev() == y.dev() && x.ino() == y.ino()
+        }
+        #[cfg(not(unix))]
+        (Ok(_), Ok(_)) => false,
+        (Err(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

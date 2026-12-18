@@ -167,3 +167,27 @@ fn a_save_after_the_link_moved_or_with_a_validator_error_is_refused() {
     );
     assert!(refused.unwrap_err().to_string().contains("open it again"));
 }
+
+#[test]
+fn a_save_through_the_link_names_the_real_folder_and_is_not_approved() {
+    let dir = campus("through-link");
+    map_tiles::link::write_approval(&dir.join("chunks-1"), "Ben", "2026-12-21T15:02Z").unwrap();
+    map_tiles::link::point(&dir, "chunks-1").unwrap();
+    let mut editor = LaneEditor::open(&dir.join("chunks")).expect("through the link");
+    editor
+        .apply(LaneEdit::MovePoint {
+            line: 2,
+            index: 1,
+            to: [25.0, 1.9],
+        })
+        .unwrap();
+    let out = editor.save(&Checks::default()).expect("saved");
+    assert!(out.ends_with("chunks-2"));
+    assert_eq!(saved_from(&out).as_deref(), Some("chunks-1"));
+    assert!(
+        !out.join("approval.yaml").exists(),
+        "a new folder is not approved"
+    );
+    assert!(dir.join("chunks-1/approval.yaml").exists());
+    let _ = fs::remove_dir_all(dir);
+}
