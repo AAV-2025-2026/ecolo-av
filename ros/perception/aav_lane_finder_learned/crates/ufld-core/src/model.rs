@@ -3,10 +3,10 @@
 use std::fmt;
 use std::path::Path;
 
+use onnx_session::ort::session::Session;
+use onnx_session::ort::value::TensorRef;
 pub use onnx_session::Provider;
 use onnx_session::{Coverage, Options};
-use ort::session::Session;
-use ort::value::TensorRef;
 
 use crate::{Error, Meta, Result};
 
@@ -109,7 +109,7 @@ impl Model {
                 input.len()
             )));
         }
-        let outputs = self.session.run(ort::inputs![
+        let outputs = self.session.run(onnx_session::ort::inputs![
             "image" => TensorRef::from_array_view(([1, 3, h, w], input))?,
         ])?;
         let (_, loc) = outputs["loc"].try_extract_tensor::<f32>()?;

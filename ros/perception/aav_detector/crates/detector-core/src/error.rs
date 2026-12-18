@@ -21,7 +21,10 @@ pub enum Error {
     CoreMl(String),
     /// ONNX Runtime failed.
     #[cfg(feature = "ort")]
-    Runtime(ort::Error),
+    Runtime(onnx_session::ort::Error),
+    /// ONNX Runtime couldn't start: its library missing (Linux), or no provider opened.
+    #[cfg(feature = "ort")]
+    NoRuntime(String),
 }
 
 impl fmt::Display for Error {
@@ -35,6 +38,8 @@ impl fmt::Display for Error {
             Self::CoreMl(what) => write!(f, "Core ML: {what}"),
             #[cfg(feature = "ort")]
             Self::Runtime(e) => write!(f, "ONNX Runtime: {e}"),
+            #[cfg(feature = "ort")]
+            Self::NoRuntime(what) => write!(f, "{what}"),
         }
     }
 }
@@ -54,14 +59,17 @@ impl From<onnx_session::Error> for Error {
     fn from(e: onnx_session::Error) -> Self {
         match e {
             onnx_session::Error::Runtime(e) => Self::Runtime(e),
+            e @ (onnx_session::Error::Load(_) | onnx_session::Error::NoProvider(_)) => {
+                Self::NoRuntime(e.to_string())
+            }
             other => Self::Provider(other.to_string()),
         }
     }
 }
 
 #[cfg(feature = "ort")]
-impl From<ort::Error> for Error {
-    fn from(e: ort::Error) -> Self {
+impl From<onnx_session::ort::Error> for Error {
+    fn from(e: onnx_session::ort::Error) -> Self {
         Self::Runtime(e)
     }
 }

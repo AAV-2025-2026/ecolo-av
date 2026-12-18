@@ -85,6 +85,41 @@ impl Provider {
         }
     }
 
+    /// The providers `device` names, in the order to try them, each until one opens
+    /// ([`crate::open_first`]): `auto` or empty, every provider this build has, best first
+    /// and the CPU last ([`Provider::ranked`]); a named one, that one alone (asked for by
+    /// name, it is that or nothing: no quiet fall back to something slower).
+    ///
+    /// # Errors
+    ///
+    /// An error when the name is not a provider we know.
+    pub fn candidates(device: &str) -> Result<Vec<Self>> {
+        match device.trim().to_ascii_lowercase().as_str() {
+            "" | "auto" => Ok(Self::ranked(&Self::built())),
+            _ => Self::from_device(device).map(|p| vec![p]),
+        }
+    }
+
+    /// `built` in the order `auto` tries them: Core ML (a Mac), TensorRT, CUDA, then the
+    /// CPU, which runs anywhere and so always comes last, even when `built` lacks it.
+    pub fn ranked(built: &[Self]) -> Vec<Self> {
+        let mut out: Vec<Self> = built.iter().copied().filter(|&p| p != Self::Cpu).collect();
+        out.sort_by_key(|p| p.rank());
+        out.dedup();
+        out.push(Self::Cpu);
+        out
+    }
+
+    /// Lower first: how `auto` orders the providers.
+    fn rank(self) -> u8 {
+        match self {
+            Self::CoreMl => 0,
+            Self::TensorRt => 1,
+            Self::Cuda => 2,
+            Self::Cpu => 3,
+        }
+    }
+
     /// Every provider this build has, the CPU first.
     pub fn built() -> Vec<Self> {
         let mut out = vec![Self::Cpu];
@@ -135,6 +170,41 @@ mod tests {
         );
         let err = Provider::from_device("tpu").unwrap_err().to_string();
         assert!(err.contains("pick auto, cpu"), "{err}");
+    }
+
+    #[test]
+    fn auto_tries_tensorrt_then_cuda_then_the_cpu() {
+        use Provider::*;
+        // The Orin's build (Linux: CUDA and TensorRT always in), as built() lists them.
+        assert_eq!(
+            Provider::ranked(&[Cpu, Cuda, TensorRt]),
+            [TensorRt, Cuda, Cpu]
+        );
+        // A Mac's.
+        assert_eq!(Provider::ranked(&[Cpu, CoreMl]), [CoreMl, Cpu]);
+        // The CPU last, even if not listed; nothing twice.
+        assert_eq!(Provider::ranked(&[Cuda, Cuda]), [Cuda, Cpu]);
+        assert_eq!(Provider::ranked(&[]), [Cpu]);
+    }
+
+    #[test]
+    fn candidates_auto_is_this_builds_ranking_a_name_is_itself_alone() {
+        assert_eq!(
+            Provider::candidates("auto").ok(),
+            Some(Provider::ranked(&Provider::built()))
+        );
+        assert_eq!(
+            Provider::candidates("")
+                .ok()
+                .and_then(|c| c.last().copied()),
+            Some(Provider::Cpu)
+        );
+        assert_eq!(
+            Provider::candidates("tensorrt").ok(),
+            Some(vec![Provider::TensorRt])
+        );
+        assert_eq!(Provider::candidates("cpu").ok(), Some(vec![Provider::Cpu]));
+        assert!(Provider::candidates("tpu").is_err());
     }
 
     #[test]

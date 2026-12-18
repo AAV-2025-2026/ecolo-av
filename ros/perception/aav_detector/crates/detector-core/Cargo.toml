@@ -6,12 +6,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-# ONNX Runtime (MIT) through pyke's ort (MIT OR Apache-2.0). Pinned: 2.0 is still a release
-# candidate, and its API moves between them. download-binaries fetches pyke's prebuilt
-# ONNX Runtime at build time (CPU and, on macOS, Core ML).
-ort = { version = "=2.0.0-rc.15", optional = true }
 # Our session builder on ort, for every model: the provider by name, its cache, its
-# share of the graph.
+# share of the graph. ONNX Runtime (MIT) through pyke's ort (MIT OR Apache-2.0) comes
+# through it (onnx_session::ort): linked in on a Mac, opened at start on Linux.
 onnx-session = { path = "../onnx-session", optional = true }
 
 # Native Core ML on a Mac (Apple's own framework, no ONNX Runtime): madsmtm's objc2
@@ -27,9 +24,9 @@ default = []
 # The model as a Core ML package (.mlpackage), run by Core ML itself: a Mac's GPU and Neural
 # Engine, about a quarter of the CPU of ort's Core ML provider (docs/detector-test.md).
 coreml-native = ["dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-core-ml"]
-ort = ["dep:ort", "dep:onnx-session"]
-# Execution providers. coreml: a Mac's GPU and Neural Engine. cuda, tensorrt: the Orin;
-# they need an ONNX Runtime built with them (ORT_DYLIB_PATH or ORT_LIB_LOCATION): untested.
+ort = ["dep:onnx-session"]
+# Execution providers. coreml: a Mac's GPU and Neural Engine. cuda, tensorrt: the Orin
+# (always in on Linux: onnx-session's Cargo.toml).
 coreml = ["ort", "onnx-session/coreml"]
 cuda = ["ort", "onnx-session/cuda"]
 tensorrt = ["ort", "onnx-session/tensorrt"]

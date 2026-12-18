@@ -13,9 +13,9 @@ lane-core = { path = "../../../aav_lane_finder/crates/lane-core" }
 # The model's JSON beside the .onnx (MIT OR Apache-2.0).
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# ONNX Runtime (MIT) through pyke's ort (MIT OR Apache-2.0), pinned as the detector's, and
-# the detector's session builder (the provider by name, its cache, its coverage).
-ort = { version = "=2.0.0-rc.15", optional = true }
+# The detector's session builder (the provider by name, its cache, its coverage), and
+# through it ONNX Runtime (MIT) by pyke's ort (MIT OR Apache-2.0): onnx_session::ort, linked
+# on a Mac, opened at start on Linux (ORT_DYLIB_PATH).
 onnx-session = { path = "../../../aav_detector/crates/onnx-session", optional = true }
 
 [dev-dependencies]
@@ -23,7 +23,7 @@ png = "0.18"
 
 [features]
 default = []
-ort = ["dep:ort", "dep:onnx-session"]
+ort = ["dep:onnx-session"]
 # Execution providers: coreml (a Mac), cuda and tensorrt (the Orin: untested).
 coreml = ["ort", "onnx-session/coreml"]
 cuda = ["ort", "onnx-session/cuda"]

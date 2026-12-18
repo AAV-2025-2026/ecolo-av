@@ -54,8 +54,8 @@ impl From<onnx_session::Error> for Error {
 }
 
 #[cfg(feature = "ort")]
-impl From<ort::Error> for Error {
-    fn from(e: ort::Error) -> Self {
+impl From<onnx_session::ort::Error> for Error {
+    fn from(e: onnx_session::ort::Error) -> Self {
         Self::Runtime(e.into())
     }
 }

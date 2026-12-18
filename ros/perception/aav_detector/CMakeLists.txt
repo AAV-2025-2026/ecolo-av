@@ -11,27 +11,23 @@ if(NOT CARGO)
     "or newer with rustup (Ubuntu's apt cargo is too old for rclrs)")
 endif()
 
-# The Orin: colcon build --cmake-args -DDETECTOR_FEATURES=tensorrt (untested: docs/onnx.md).
-set(DETECTOR_FEATURES "" CACHE STRING "cargo features for the detector: tensorrt, cuda")
+# Built everywhere. On a Mac ONNX Runtime (pyke's build, with Core ML) is downloaded and
+# linked in. On Linux (CI, the car kit, the Orin) nothing is linked: the node opens
+# libonnxruntime.so when it starts (ORT_DYLIB_PATH, set by launch/detector.launch.py:
+# the Jetson build with TensorRT and CUDA, docs/onnx.md), so the offline ARM build needs
+# no ONNX Runtime at all, and a computer without one skips the detector at launch.
+# -DDETECTOR_RS=OFF leaves the node out.
+option(DETECTOR_RS "build the Rust detector node" ON)
+# Old command lines' -DDETECTOR_FEATURES=tensorrt: on Linux TensorRT and CUDA are always in.
+set(DETECTOR_FEATURES "" CACHE STRING "extra cargo features for the detector")
 set(FEATURE_ARGS "")
 if(DETECTOR_FEATURES)
   set(FEATURE_ARGS --features ${DETECTOR_FEATURES})
 endif()
 
-# Built on macOS by default (ONNX Runtime + Core ML). On Linux (CI, the car kit, the Orin)
-# only with -DDETECTOR_RS=ON: ort's downloaded ONNX Runtime didn't link with conda's gcc
-# there (17 Nov CI), and the car kit installs offline. Until then the Python detector runs
-# on Linux; detector_impl:=auto, the default, picks that (docs/onnx.md).
-if(APPLE)
-  set(DETECTOR_RS_DEFAULT ON)
-else()
-  set(DETECTOR_RS_DEFAULT OFF)
-endif()
-option(DETECTOR_RS "build the Rust detector node (needs ONNX Runtime)" ${DETECTOR_RS_DEFAULT})
-
 # Build in colcon's build folder, not in src/. cargo itself decides what's out of date.
 # make's jobserver flags are dropped: cargo can't reach the jobserver from here, and says so.
-# The first build downloads ONNX Runtime (pyke's build, for this computer) into its cache.
+# A Mac's first build downloads ONNX Runtime (pyke's build) into its cache.
 set(CARGO_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/target)
 if(DETECTOR_RS)
 add_custom_target(cargo_build ALL
@@ -53,7 +49,9 @@ if(BUILD_TESTING)
   # model in models/, the same boxes as the Python on the saved pictures.
   find_package(ament_cmake_test REQUIRED)
   # Without ONNX Runtime, the maths alone (resize, normalise, decode, labels, outlines).
-  if(DETECTOR_RS)
+  # With it (a Mac: linked in), the model too. Linux: the maths alone, as CI has no
+  # libonnxruntime.so to open.
+  if(DETECTOR_RS AND APPLE)
     set(DETECTOR_TEST_FEATURES --features ort)
   else()
     set(DETECTOR_TEST_FEATURES "")

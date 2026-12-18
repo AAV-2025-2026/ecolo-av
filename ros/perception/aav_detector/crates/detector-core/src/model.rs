@@ -9,14 +9,12 @@ use std::fmt;
 use std::path::Path;
 
 #[cfg(feature = "ort")]
-use onnx_session::{Coverage, Options};
+use onnx_session::ort::{self, session::Session, value::TensorRef};
 #[cfg(feature = "ort")]
-use ort::session::Session;
-#[cfg(feature = "ort")]
-use ort::value::TensorRef;
+use onnx_session::{Coverage, Opened, Options};
 
 #[cfg(feature = "ort")]
-pub use onnx_session::{cache_dir, Provider};
+pub use onnx_session::{cache_dir, Provider, Refusal};
 
 #[cfg(all(feature = "coreml-native", target_os = "macos"))]
 use crate::coreml::{ComputeUnits, CoreMlModel};
@@ -46,6 +44,7 @@ struct OrtEngine {
     boxes: String,
     logits: String,
     provider: Provider,
+    refused: Vec<Refusal>,
     coverage: Option<Coverage>,
     notes: Vec<String>,
 }
@@ -176,7 +175,27 @@ impl Detector {
             profile: profile.map(Path::to_path_buf),
             ..Options::default()
         };
-        let opened = onnx_session::open(path, provider, &options)?;
+        Self::from_opened(onnx_session::open(path, provider, &options)?)
+    }
+
+    /// Load the ONNX model at `path` onto the first of `candidates` that opens
+    /// ([`Provider::candidates`]: `auto` is TensorRT, CUDA, then the CPU on the Orin);
+    /// [`Detector::refused`] says why the ones before it didn't.
+    ///
+    /// # Errors
+    ///
+    /// An error when ONNX Runtime's library can't be opened, no candidate opens (each
+    /// one's reason), or the model's input or outputs are not the detector's shape.
+    pub fn open_first(path: impl AsRef<Path>, candidates: &[Provider]) -> Result<Self> {
+        Self::from_opened(onnx_session::open_first(
+            path,
+            candidates,
+            &Options::default(),
+        )?)
+    }
+
+    fn from_opened(opened: Opened) -> Result<Self> {
+        let provider = opened.provider;
         let session = opened.session;
         let input = session
             .inputs()
@@ -215,6 +234,7 @@ impl Detector {
                 boxes: "dets".into(),
                 logits: "labels".into(),
                 provider,
+                refused: opened.refused,
                 coverage: opened.coverage,
                 notes: opened.notes,
             }),
@@ -234,6 +254,12 @@ impl Detector {
     /// any node it couldn't take: [`Detector::coverage`] says how many.
     pub fn provider(&self) -> Option<Provider> {
         self.ort().map(|e| e.provider)
+    }
+
+    /// The providers tried before the one that opened ([`Detector::open_first`]), and why
+    /// each didn't.
+    pub fn refused(&self) -> &[Refusal] {
+        self.ort().map_or(&[], |e| &e.refused)
     }
 
     /// The provider's share of the graph, as ONNX Runtime logged it (Core ML: 802 of 808).

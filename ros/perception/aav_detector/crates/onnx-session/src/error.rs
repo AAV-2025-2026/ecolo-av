@@ -8,6 +8,10 @@ use std::fmt;
 pub enum Error {
     /// The execution provider asked for isn't in this build, or its name is unknown.
     Provider(String),
+    /// ONNX Runtime's library couldn't be opened (Linux: `ORT_DYLIB_PATH`).
+    Load(String),
+    /// None of the providers tried opened: each one's reason, in order.
+    NoProvider(Vec<crate::Refusal>),
     /// ONNX Runtime failed.
     Runtime(ort::Error),
     /// ONNX Runtime's profile isn't the JSON trace expected.
@@ -18,6 +22,12 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Provider(what) => write!(f, "execution provider {what}"),
+            Self::Load(what) => write!(f, "ONNX Runtime's library: {what}"),
+            Self::NoProvider(refused) => write!(
+                f,
+                "no execution provider opened: {}",
+                crate::refusals_line(refused)
+            ),
             Self::Runtime(e) => write!(f, "ONNX Runtime: {e}"),
             Self::Profile(e) => write!(f, "ONNX Runtime's profile: {e}"),
         }
@@ -29,7 +39,7 @@ impl std::error::Error for Error {
         match self {
             Self::Runtime(e) => Some(e),
             Self::Profile(e) => Some(e),
-            Self::Provider(_) => None,
+            Self::Provider(_) | Self::Load(_) | Self::NoProvider(_) => None,
         }
     }
 }

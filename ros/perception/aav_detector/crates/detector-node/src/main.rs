@@ -1,6 +1,8 @@
 //! detector: RF-DETR finds objects, such as stop signs, in camera images, in Rust: on a Mac
-//! through Core ML itself (a .mlpackage), elsewhere through ONNX Runtime (an .onnx). A drop-in for aav_detector_py's Python node (detector.launch.py detector_impl:=rust):
-//! the same name, topics, QoS, parameters and messages. A challenger, not the default.
+//! through Core ML itself (a .mlpackage), elsewhere through ONNX Runtime (an .onnx): on
+//! the Orin TensorRT, else CUDA, else the CPU, the first that opens (logged once, with why
+//! the others didn't). The only detector since 17 Dec (the Python's: tag
+//! save/camera-stream-detector-py-2026-12-17); aav_detector's detector.launch.py starts it.
 //!
 //! Subscribes  image              sensor_msgs/Image, rgb8 or bgr8 (the launch file maps it
 //!                                to /sensors/camera/front_left/image_raw), reliable,
@@ -16,11 +18,13 @@
 //!             backend.rs; auto = Core ML itself on a Mac, ONNX Runtime elsewhere; this
 //!             node's only, not the Python's), model (empty = models/rf-detr-nano.mlpackage
 //!             on Core ML, models/rf-detr-nano.onnx on ONNX Runtime, from $PIXI_PROJECT_ROOT
-//!             or here), device (auto, cpu, coreml or mps, cuda, tensorrt: ONNX Runtime's
-//!             provider; Core ML: auto, coreml or mps = all compute units, cpu = the CPU
+//!             or here), device (auto: every provider built, best first, the
+//!             first that opens; or one by name, that one alone: cpu, coreml or mps, cuda,
+//!             tensorrt: ONNX Runtime's provider; Core ML: auto, coreml or mps = all compute units, cpu = the CPU
 //!             alone), confidence (0.5), labels (empty keeps
 //!             all), image_size (unused: RF-DETR's is fixed), publish_image (true),
-//!             compressed (false only: JPEG needs the Python), extra_images (empty).
+//!             compressed (false only: raw pictures), extra_images (empty).
+//! Environment ORT_DYLIB_PATH (Linux): the libonnxruntime.so to open; the launch file sets it.
 //!
 //! No serving, no calls, never TF. The model and its maths are detector-core, with no ROS.
 //! Logs the frame rate every 10 s, as the Python does.
@@ -58,10 +62,10 @@ fn main() -> Result<()> {
     let params = Params::declare(&node)?;
     let detector = params.detector.get();
     if detector.trim().to_lowercase() != "rfdetr" {
-        bail!("detector:={detector}: the Rust detector runs RF-DETR only; YOLO is the Python's");
+        bail!("detector:={detector}: the detector runs RF-DETR only");
     }
     if params.compressed.get() {
-        bail!("compressed:=true: the Rust detector reads raw pictures only; use the Python's");
+        bail!("compressed:=true: the detector reads raw pictures only (sensor_msgs/Image)");
     }
     let device = params.device.get();
     let chosen = backend::choose(
@@ -92,6 +96,16 @@ fn main() -> Result<()> {
     let detector = open(&model, chosen, &device)
         .with_context(|| format!("{}: the model ({chosen})", model.display()))?;
     let runtime = detector.runtime();
+    // Once, at the start: the providers passed over, and why (TensorRT's libraries
+    // missing, an ONNX Runtime built without CUDA...).
+    for refused in detector.refused() {
+        log_warn!(
+            node.logger(),
+            "{} didn't open, so not on it: {}",
+            refused.provider,
+            refused.why
+        );
+    }
     let labels = parse_labels(&params.labels.get());
     let confidence = params.confidence.get() as f32;
     let extra: Vec<String> = params
@@ -168,7 +182,9 @@ fn from_root(model: &str) -> Result<PathBuf> {
 /// Open the model on the chosen runtime.
 fn open(model: &std::path::Path, chosen: Backend, device: &str) -> Result<Detector> {
     match chosen {
-        Backend::Ort => Ok(Detector::open(model, Provider::from_device(device)?)?),
+        // device:=auto: every provider this build has, best first (the Orin: TensorRT,
+        // CUDA, the CPU), the first that opens; a named one alone.
+        Backend::Ort => Ok(Detector::open_first(model, &Provider::candidates(device)?)?),
         #[cfg(target_os = "macos")]
         Backend::CoreMl => {
             use detector_core::ComputeUnits;

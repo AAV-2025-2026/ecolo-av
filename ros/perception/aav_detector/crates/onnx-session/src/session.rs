@@ -8,10 +8,15 @@ use ort::logging::LogLevel;
 use ort::session::builder::AutoDevicePolicy;
 use ort::session::Session;
 
-use crate::{Coverage, Error, Provider, Result};
+use crate::{first_that_opens, Coverage, Error, Provider, Refusal, Result};
 
 /// Set (to anything) to see every line ONNX Runtime logs, and Core ML's compute plan.
 pub const LOG_ENV: &str = "AAV_ONNX_LOG";
+
+/// Linux: the path of the ONNX Runtime library to open (`libonnxruntime.so`, the Jetson
+/// build with TensorRT and CUDA: the detector's launch file sets it). Unset or empty: the
+/// system's `libonnxruntime.so`, wherever the loader finds it. Elsewhere it is linked in.
+pub const DYLIB_ENV: &str = "ORT_DYLIB_PATH";
 
 /// ONNX Runtime's lines while a session is built, kept for its [`Opened::notes`].
 static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -26,7 +31,7 @@ fn environment() -> Result<&'static Environment> {
         return Ok(env);
     }
     let echo = std::env::var_os(LOG_ENV).is_some();
-    let env = ort::init()
+    let env = init()?
         .with_name("aav-onnx")
         .with_telemetry(false)
         .with_logger(Arc::new(
@@ -54,6 +59,26 @@ fn environment() -> Result<&'static Environment> {
     Ok(ENVIRONMENT.get_or_init(|| env))
 }
 
+/// ONNX Runtime's environment builder. Linux: its library opened first, from
+/// [`DYLIB_ENV`], an error (not ort's panic) if it isn't there.
+#[cfg(target_os = "linux")]
+fn init() -> Result<ort::environment::EnvironmentBuilder> {
+    let path = std::env::var_os(DYLIB_ENV)
+        .filter(|p| !p.is_empty())
+        .map_or_else(|| PathBuf::from("libonnxruntime.so"), PathBuf::from);
+    ort::init_from(&path).map_err(|e| {
+        Error::Load(format!(
+            "{e} (set {DYLIB_ENV} to the Jetson build's libonnxruntime.so: docs/onnx.md)"
+        ))
+    })
+}
+
+/// ONNX Runtime's environment builder: linked in here.
+#[cfg(not(target_os = "linux"))]
+fn init() -> Result<ort::environment::EnvironmentBuilder> {
+    Ok(ort::init())
+}
+
 /// How to open a model, beyond its provider.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -68,8 +93,10 @@ pub struct Options {
 pub struct Opened {
     /// The session, ready to run.
     pub session: Session,
-    /// The provider asked for.
+    /// The provider it opened on.
     pub provider: Provider,
+    /// The providers tried before it ([`open_first`]), and why each didn't open.
+    pub refused: Vec<Refusal>,
     /// Its share of the graph, if it logged one (Core ML does; the CPU takes all).
     pub coverage: Option<Coverage>,
     /// ONNX Runtime's lines on the split, as it logged them.
@@ -81,6 +108,7 @@ impl std::fmt::Debug for Opened {
         f.debug_struct("Opened")
             .field("provider", &self.provider)
             .field("coverage", &self.coverage)
+            .field("refused", &self.refused)
             .finish_non_exhaustive()
     }
 }
@@ -121,8 +149,32 @@ pub fn open(path: impl AsRef<Path>, provider: Provider, options: &Options) -> Re
     Ok(Opened {
         session,
         provider,
+        refused: Vec::new(),
         coverage: Coverage::from_log(&notes),
         notes,
+    })
+}
+
+/// Load the ONNX model at `path` onto the first of `candidates` that opens
+/// ([`Provider::candidates`]: `auto` is TensorRT, CUDA, then the CPU on the Orin); the
+/// ones before it, and why, are in [`Opened::refused`].
+///
+/// # Errors
+///
+/// [`Error::Load`] when ONNX Runtime's library can't be opened (no provider can run then);
+/// [`Error::NoProvider`], with each one's reason, when none opens.
+pub fn open_first(
+    path: impl AsRef<Path>,
+    candidates: &[Provider],
+    options: &Options,
+) -> Result<Opened> {
+    let path = path.as_ref();
+    environment()?;
+    let found =
+        first_that_opens(candidates, |p| open(path, p, options)).map_err(Error::NoProvider)?;
+    Ok(Opened {
+        refused: found.refused,
+        ..found.opened
     })
 }
 
