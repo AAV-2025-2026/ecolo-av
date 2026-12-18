@@ -129,7 +129,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | odometry | how far and how fast the car moved, from its own sensors | `/vehicle/odom` |
 | open loop | sending a command with no measurement back | today's throttle |
 | Ravensim | our own simulator, in Rust, in Gazebo's place: the same worlds and topics; the default since 8 Nov, the only one since 16 Nov. With no GPU, `tools/software_gl.sh` draws its cameras (lockstep) | `ros/sim/aav_simulator`, [its page](own-simulator.md) |
-| Raven parts | the nine parts you can swap out whole: Perception, Pose, World, Plan, Control, Safety, Spine on the car; Virtual and View around it | [How it fits](how-it-fits.md#the-parts-by-name) |
+| Raven parts | the nine parts you can swap out whole: Perception, Pose, World, Plan, Control, Safety, Spine on the car; Body and View around it | [How it fits](how-it-fits.md#the-parts-by-name) |
 | RavenState | one vehicle's belief: its pose, speed, the things it sees, the map near it, its decision, its health. A word, not a part: no package, no topic | [The real car = the virtual car](arch-real-and-virtual.md) |
 | RavenBody | a virtual vehicle's body kit: actuators, physics, sensors, under its own ego (was RavenSim, then RavenVirtual until 17 Dec; the program is Ravensim) | [RavenBody](arch-virtual.md) |
 | OSM | OpenStreetMap: a free map of the world | the map window, street routes, the campus world |

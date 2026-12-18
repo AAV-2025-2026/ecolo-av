@@ -2,7 +2,7 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_raven-body_review.md)); its fixes are in.
-  Nothing new built, except step 0 in part (how-it-fits and `ros/README.md` say RavenBody).
+  **Being built in 0.7 (17 Dec):** what each step built is in [Built](#built-17-dec) at the end.
 * **Date:** 2026-12-15
 * **Name:** RavenVirtual, then RavenBody (Ben, 14 Dec; how-it-fits since then). Built in 0.7.
 * **Request:** TODO row 15 (Ben, 14 Dec): "RavenVirtual (was 'RavenSim'): a virtual vehicle's
@@ -365,3 +365,11 @@ row in its own step.
 | Honest about what's built | gravity at rest and IMU/GPS components are built (6 Dec); step 1 here is only 9.81 and the `plain` test |
 | New, marked new | `actuators:=`, `body:`, `physics:` keys, `/control/sim/cmd_vel`, `docs/join-the-world.md`, the lidar/wheels/radar slots (after review: no new trait) |
 | Replaces | the physics design's §9 `/robots/<name>/` contract (says so in §6) |
+
+---
+
+## Built (17 Dec)
+
+| Step | Status | What and where |
+|---|---|---|
+| 0 | ✅ | the names: how-it-fits, `ros/README.md`, `docs/arch-virtual.md`, the glossary (RavenBody; RavenState a word; the nine parts "Body and View around it"), the Ravensim row of `docs/features.md`. The program keeps the name Ravensim (DQ1) |
