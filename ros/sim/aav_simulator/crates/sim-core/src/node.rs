@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::car::Command;
+use crate::drone::Fly;
 use crate::lidar::Dropout;
 use crate::math::{Pose, Rot3, Vec3};
 use crate::sensors::gps::{GpsModel, Hysteresis, Multipath, Sky};
@@ -559,13 +560,45 @@ pub fn twist_now(heard: Option<HeardTwist>, now_ns: u64) -> HeardTwist {
     }
 }
 
-/// The command a robot follows for a twist (its forward speed and turn rate).
+/// The command a vehicle of `flies` follows for a twist on `/control/sim/cmd_vel`: a
+/// robot its forward speed and turn rate; a drone all three speeds (forward, left, up).
 #[must_use]
-pub fn twist_command(twist: HeardTwist) -> Command {
-    Command::Twist {
-        speed: twist.linear.x,
-        yaw_rate: twist.yaw_rate,
+pub fn twist_command(twist: HeardTwist, flies: bool) -> Command {
+    if flies {
+        Command::Fly(Fly {
+            velocity: twist.linear,
+            yaw_rate: twist.yaw_rate,
+        })
+    } else {
+        Command::Twist {
+            speed: twist.linear.x,
+            yaw_rate: twist.yaw_rate,
+        }
     }
+}
+
+/// kg: the mass of a model the vehicle can push (`rapier:=true`): an SDF model with
+/// `<static>false</static>` and an `<inertial><mass>` (the cone's 1 kg). None: it stands
+/// still, as every model does without physics.
+#[must_use]
+pub fn pushable_mass(sdf: &str) -> Option<f64> {
+    let doc = roxmltree::Document::parse(sdf).ok()?;
+    let model = doc.descendants().find(|n| n.has_tag_name("model"))?;
+    let is_static = model
+        .children()
+        .find(|n| n.has_tag_name("static"))
+        .and_then(|n| n.text())
+        .is_none_or(|t| t.trim() != "false");
+    if is_static {
+        return None;
+    }
+    model
+        .descendants()
+        .filter(|n| n.has_tag_name("inertial"))
+        .flat_map(|i| i.children().filter(|n| n.has_tag_name("mass")))
+        .filter_map(|m| m.text()?.trim().parse::<f64>().ok())
+        .filter(|m| m.is_finite() && *m > 0.0)
+        .reduce(|a, b| a + b)
 }
 
 /// A sensor's mount from vehicle.yaml's xyz (m) and rpy (rad).
@@ -906,6 +939,42 @@ impl Pace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_loose_model_with_a_mass_is_pushable() {
+        let loose = "<sdf><model name='c'><static>false</static><link name='l'>\
+            <inertial><mass>1.0</mass></inertial></link></model></sdf>";
+        assert_eq!(pushable_mass(loose), Some(1.0));
+        let fixed = loose.replace("false", "true");
+        assert_eq!(pushable_mass(&fixed), None);
+        let no_mass = "<sdf><model name='c'><static>false</static></model></sdf>";
+        assert_eq!(pushable_mass(no_mass), None);
+        assert_eq!(pushable_mass("<sdf><model name='c'/></sdf>"), None);
+        assert_eq!(pushable_mass("not xml"), None);
+    }
+
+    #[test]
+    fn a_drone_takes_the_twists_up_and_a_robot_only_ahead() {
+        let heard = HeardTwist {
+            linear: Vec3::new(1.0, 0.5, 2.0),
+            yaw_rate: 0.3,
+            at_ns: 0,
+        };
+        assert_eq!(
+            twist_command(heard, false),
+            Command::Twist {
+                speed: 1.0,
+                yaw_rate: 0.3
+            }
+        );
+        assert_eq!(
+            twist_command(heard, true),
+            Command::Fly(Fly {
+                velocity: Vec3::new(1.0, 0.5, 2.0),
+                yaw_rate: 0.3
+            })
+        );
+    }
 
     #[test]
     fn a_stale_twist_stops_the_robot() {

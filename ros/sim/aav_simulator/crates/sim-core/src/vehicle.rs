@@ -5,6 +5,7 @@
 //! |---|---|---|---|
 //! | [`Vehicle::Car`] | `car_model` | our car in the plane: the car model (the MPC's), behind [`CarModel`] | a twist from `sim_adapter`, or the actuators' demands |
 //! | [`Vehicle::DiffDrive`] | `diff_drive` | a two-wheeled robot from a URDF ([`crate::diff_drive`]) | a twist (`/control/sim/cmd_vel`) |
+//! | [`Vehicle::Drone`] | `drone` | a multirotor from a URDF ([`crate::drone`]): thrust and attitude, in the air | a twist with an up (`/control/sim/cmd_vel`), or its mission |
 //!
 //! No new trait: the car model's [`CarModel`] stays the vehicle interface, and each kind is a
 //! variant here (an enum, not an associated command type, so the loop holds any of them).
@@ -15,6 +16,7 @@ use std::str::FromStr;
 
 use crate::car::CarModel;
 use crate::diff_drive::DiffDrive;
+use crate::drone::Drone;
 
 /// The car file's `physics:`: which kind of vehicle a Ravensim moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -24,6 +26,8 @@ pub enum Physics {
     CarModel,
     /// A two-wheeled robot (a URDF's body).
     DiffDrive,
+    /// A multirotor (`drone`).
+    Drone,
 }
 
 impl Physics {
@@ -33,6 +37,7 @@ impl Physics {
         match self {
             Physics::CarModel => "car_model",
             Physics::DiffDrive => "diff_drive",
+            Physics::Drone => "drone",
         }
     }
 }
@@ -49,7 +54,7 @@ pub struct UnknownPhysics(pub String);
 
 impl fmt::Display for UnknownPhysics {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "physics: {}: car_model or diff_drive", self.0)
+        write!(f, "physics: {}: car_model, diff_drive or drone", self.0)
     }
 }
 
@@ -62,6 +67,7 @@ impl FromStr for Physics {
         match s.trim() {
             "car_model" | "" => Ok(Physics::CarModel),
             "diff_drive" => Ok(Physics::DiffDrive),
+            "drone" => Ok(Physics::Drone),
             other => Err(UnknownPhysics(other.to_owned())),
         }
     }
@@ -73,6 +79,8 @@ pub enum Vehicle {
     Car(Box<dyn CarModel>),
     /// A two-wheeled robot.
     DiffDrive(DiffDrive),
+    /// A multirotor.
+    Drone(Drone),
 }
 
 impl Vehicle {
@@ -82,6 +90,7 @@ impl Vehicle {
         match self {
             Vehicle::Car(_) => Physics::CarModel,
             Vehicle::DiffDrive(_) => Physics::DiffDrive,
+            Vehicle::Drone(_) => Physics::Drone,
         }
     }
 
@@ -91,6 +100,7 @@ impl Vehicle {
         match self {
             Vehicle::Car(car) => car.as_ref(),
             Vehicle::DiffDrive(robot) => robot,
+            Vehicle::Drone(drone) => drone,
         }
     }
 
@@ -99,6 +109,16 @@ impl Vehicle {
         match self {
             Vehicle::Car(car) => car.as_mut(),
             Vehicle::DiffDrive(robot) => robot,
+            Vehicle::Drone(drone) => drone,
+        }
+    }
+
+    /// A drone's full state, height and tilt too; None for a vehicle on the ground.
+    #[must_use]
+    pub fn drone(&self) -> Option<&Drone> {
+        match self {
+            Vehicle::Drone(drone) => Some(drone),
+            _ => None,
         }
     }
 }

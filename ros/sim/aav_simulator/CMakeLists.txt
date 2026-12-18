@@ -31,7 +31,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_test REQUIRED)
   ament_add_test(sim_core
     COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
-      ${CARGO} test --release --locked --quiet -p sim-core
+      ${CARGO} test --release --locked --quiet -p sim-core -p sim-rapier
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)

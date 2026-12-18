@@ -10,6 +10,10 @@
 //!
 //! Private context, node `world_link`:
 //!
+//! `car_kind`: real, virtual, drone or robot (`peer-core` `OwnKind`; the last two from
+//! `aav_sim_models` `vehicle.launch.py world_peer:=true`, RavenBody): the peer's kind and its
+//! body's, `<peer>/car`, `<peer>/drone` or `<peer>/robot`; a drone's height comes with it.
+//!
 //! Subscribes  `pose_topic` (nav_msgs/Odometry): the car's own pose. A virtual car:
 //!             /vehicle/sim/truth (sim time); the real car: /localization/odom/global
 //!             /clock (rosgraph_msgs/Clock), with `sim_time`: the sim's now, for the wall stamp
@@ -37,7 +41,7 @@ use std::{
 
 use anyhow::{anyhow, Result};
 use peer_core::body::{Body, Message, Seconds, Size};
-use peer_core::link::{car_body, wall_stamp, CarPose, CarShape, Pace};
+use peer_core::link::{car_body, wall_stamp, CarPose, CarShape, OwnKind, Pace};
 use peer_core::map_id::{Datum, MapId};
 use peer_core::table::{Accept, Note, PeerKind, Refusal, Rules, Table};
 use peer_node::{
@@ -166,7 +170,8 @@ fn main() -> Result<()> {
             "peer:={peer:?}: '<computer>/<name>', e.g. 'ben-mbp/twin-1'"
         ));
     }
-    let real = p.car_kind.get().as_ref() == "real";
+    let own: OwnKind = p.car_kind.get().parse()?;
+    let real = own.is_real();
     let datum = Datum {
         lat: p.datum_lat.get(),
         lon: p.datum_lon.get(),
@@ -181,11 +186,7 @@ fn main() -> Result<()> {
     let me = Me {
         peer: peer.clone(),
         boot: boot(),
-        kind: if real {
-            PeerKind::RealCar
-        } else {
-            PeerKind::VirtualCar
-        },
+        kind: own.peer(),
         map_id: map_id.clone(),
         datum,
         physics: if real { "world" } else { "ravensim" }.into(),
@@ -229,7 +230,7 @@ fn main() -> Result<()> {
     // Private side.
     let _own_body = {
         let shared = Arc::clone(&shared);
-        let id = format!("{peer}/car");
+        let id = format!("{peer}/{}", own.body_name());
         let sim_time = me.sim_time;
         node.create_subscription(
             p.pose_topic.get().as_ref().best_effort(),
@@ -256,6 +257,7 @@ fn main() -> Result<()> {
                 };
                 let mut body = car_body(id.clone(), pose, shape, colour.clone());
                 body.state.z = m.pose.pose.position.z;
+                body.kind = own.body();
                 s.own = Some((body, when));
             },
         )?
@@ -308,10 +310,10 @@ fn main() -> Result<()> {
     };
     log_info!(
         node.logger(),
-        "world_link: {peer} on the world domain {domain} ({:?}, peers {:?}); {} car",
+        "world_link: {peer} on the world domain {domain} ({:?}, peers {:?}); {:?}",
         plan.discovery,
         plan.peers,
-        if real { "the real" } else { "a virtual" }
+        own
     );
 
     let stop = Arc::new(AtomicBool::new(false));

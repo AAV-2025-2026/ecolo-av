@@ -12,7 +12,7 @@
 //! | person, cyclist | `model://post` (0.5 x 0.5 x 1.8 m, `sim_check`'s stand-in person) |
 //! | cone | `model://cone` |
 //! | other | `model://obstacle` |
-//! | drone | none yet (after DQ8) |
+//! | drone | `model://drone` (the sample quad's outline), at its height (RavenBody step 8) |
 
 use std::collections::BTreeSet;
 
@@ -27,7 +27,7 @@ pub fn model(kind: BodyKind) -> Option<&'static str> {
         BodyKind::Person | BodyKind::Cyclist => Some("model://post"),
         BodyKind::Cone => Some("model://cone"),
         BodyKind::Other => Some("model://obstacle"),
-        BodyKind::Drone => None,
+        BodyKind::Drone => Some("model://drone"),
     }
 }
 
@@ -215,15 +215,23 @@ mod tests {
     }
 
     #[test]
-    fn a_car_goes_in_at_its_rear_axle_and_a_drone_not_at_all() {
+    fn a_car_goes_in_at_its_rear_axle_and_a_drone_at_its_height() {
         let mut p = Placing::new(CAR);
-        let bodies = [
-            body("laptop/mpc-2/car", BodyKind::Car, 10.0),
-            body("team/drone-1", BodyKind::Drone, 0.0),
-        ];
+        let mut drone = body("team/drone-1", BodyKind::Drone, 0.0);
+        drone.state.z = 3.0;
+        let bodies = [body("laptop/mpc-2/car", BodyKind::Car, 10.0), drone];
         match &p.orders(&bodies)[..] {
-            [Order::Spawn { state, .. }] => {
-                assert!((state.x - (10.0 - CAR.centre_ahead())).abs() < 1e-9);
+            [Order::Spawn {
+                model: "model://car",
+                state: car,
+                ..
+            }, Order::Spawn {
+                model: "model://drone",
+                state: flying,
+                ..
+            }] => {
+                assert!((car.x - (10.0 - CAR.centre_ahead())).abs() < 1e-9);
+                assert!((flying.z - 3.0).abs() < 1e-9);
             }
             other => panic!("{other:?}"),
         }

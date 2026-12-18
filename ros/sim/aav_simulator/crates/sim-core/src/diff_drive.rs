@@ -84,7 +84,7 @@ impl CarModel for DiffDrive {
         let (speed, yaw_rate) = match *command {
             Command::Twist { speed, yaw_rate } => (speed, yaw_rate),
             // Not its kind of command: it stops.
-            Command::Drive(_) => (0.0, 0.0),
+            Command::Drive(_) | Command::Fly(_) => (0.0, 0.0),
         };
         let s = &mut self.state;
         let before = s.speed;

@@ -9,8 +9,9 @@
 //!                                     sim_adapter's actuator model gives (Gazebo's
 //!                                     AckermannSteering system's input), kept until the next
 //!             /control/sim/cmd_vel    geometry_msgs/TwistStamped, only with physics
-//!                                     diff_drive (a robot from its urdf, RavenBody level B),
-//!                                     instead: stopped 0.2 s after the last one
+//!                                     diff_drive or drone (from its urdf, RavenBody level B),
+//!                                     instead: stopped 0.2 s after the last one (a drone
+//!                                     hovers; its mission, if any, flies first)
 //! Publishes   /clock                  rosgraph_msgs/Clock, clock_hz (1000, as Gazebo), the simulated time
 //!             vehicle/sim/odom             nav_msgs/Odometry, 50 Hz, odom -> base_link: the
 //!                                     wheels' odometry from where the car started
@@ -74,8 +75,12 @@
 //!                                     virtual car's body, placed by the world sim)
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
+//!             rapier (false; true: Rapier's physics beside the vehicle, physics step 5:
+//!             a loose SDF model with a mass, the cone, is pushed, not a wall),
 //!             physics (car_model, our car; diff_drive: a robot from urdf, a URDF file,
-//!             whose size, wheels and sensors replace the car's: RavenBody step 7),
+//!             whose size, wheels and sensors replace the car's: RavenBody step 7; drone:
+//!             a multirotor from urdf, flying mission first if given, as
+//!             'takeoff 3; hold 2; goto 10 5; land': step 8),
 //!             start_x, start_y, start_yaw, wheelbase, track, wheel_radius, max_steering,
 //!             imu_xyz, imu_rpy, gps_xyz, lidar_xyz, lidar_rpy, radar_xyz, radar_rpy
 //!             (vehicle.yaml's), lidar, radar (true: that sensor runs), obstacle (the bench's
@@ -148,6 +153,7 @@ use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
 use sim_core::diff_drive::{DiffDrive, DiffDriveLimits};
+use sim_core::drone::{Airframe, Drone, Mission};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
 use sim_core::lifeline;
@@ -165,6 +171,7 @@ use sim_core::sim::{
 use sim_core::urdf::{Robot, Urdf};
 use sim_core::vehicle::{Physics, Vehicle};
 use sim_core::world::{Surfaces, World};
+use sim_rapier::Rapier;
 
 fn main() -> Result<()> {
     // Before anything slow: a parent that dies while this starts must still be seen.
@@ -394,13 +401,43 @@ fn main() -> Result<()> {
                 Vehicle::DiffDrive(DiffDrive::new(DiffDriveLimits::for_track(track))),
             )
         }
+        Physics::Drone => {
+            let robot = read_robot(&params.urdf.get())?;
+            let mut drone = Drone::new(Airframe::quad(robot.mass));
+            let mission = params.mission.get();
+            if !mission.trim().is_empty() {
+                drone = drone.with_mission(mission.parse::<Mission>()?);
+            }
+            log_info!(
+                node.logger(),
+                "a drone from {}: {} ({:.2} x {:.2} m, {:.1} kg), mission {:?}",
+                params.urdf.get(),
+                robot.name,
+                robot.body.length,
+                robot.body.width,
+                robot.mass,
+                mission.as_ref()
+            );
+            (
+                robot.settings(&settings, params.imu_seed.get() as u64),
+                Vehicle::Drone(drone),
+            )
+        }
     };
     let start = (
         params.start_x.get(),
         params.start_y.get(),
         params.start_yaw.get(),
     );
+    let body = settings.body;
     let mut sim = Simulator::with_vehicle(settings, world, vehicle, start);
+    if params.rapier.get() {
+        // Rapier beside the car model (physics step 5): what the vehicle pushes moves.
+        let body =
+            body.ok_or_else(|| anyhow!("rapier:=true needs the body's size (body_length)"))?;
+        sim.set_physics(Box::new(Rapier::new(sim.world().gravity, body)));
+        log_info!(node.logger(), "physics: Rapier, g {}", sim.world().gravity);
+    }
     let speed_wheels: SpeedWheels = params.speed_wheels.get().parse()?;
     sim.set_speed_wheels(speed_wheels);
     let stance = Stance::from_on_stands(params.on_stands.get());
@@ -445,6 +482,7 @@ fn main() -> Result<()> {
         heard: None,
         sim_ns: 0,
         level_b: physics != Physics::CarModel,
+        flies: physics == Physics::Drone,
         changes: Vec::new(),
         placed: Placed::default(),
         entities: node.create_publisher("vehicle/sim/entities".reliable().transient_local())?,
@@ -586,7 +624,7 @@ fn main() -> Result<()> {
 /// A robot's URDF file, read into its body, wheels and sensors.
 fn read_robot(path: &str) -> Result<Robot> {
     if path.is_empty() {
-        return Err(anyhow!("physics diff_drive needs a urdf file"));
+        return Err(anyhow!("physics diff_drive and drone need a urdf file"));
     }
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
     let urdf = Urdf::parse(&text).with_context(|| format!("reading {path}"))?;
@@ -619,7 +657,7 @@ fn run(
             s.wheel_speed = sim.wheel_speed();
             s.sim_ns = sim.time_ns();
             if s.level_b {
-                s.command = node::twist_command(node::twist_now(s.heard, sim.time_ns()));
+                s.command = node::twist_command(node::twist_now(s.heard, sim.time_ns()), s.flies);
             }
             (s.command, std::mem::take(&mut s.changes))
         };
@@ -629,7 +667,15 @@ fn run(
                     name,
                     mesh,
                     pose,
+                    pushable: Some(mass),
+                    ..
+                } if sim.has_physics() => sim.place_pushable(&name, mesh, &pose, mass),
+                Change::Place {
+                    name,
+                    mesh,
+                    pose,
                     velocity,
+                    ..
                 } => sim.place_model(&name, mesh, &pose, velocity),
                 Change::PlaceCar(x, y, yaw) => sim.place_car(x, y, yaw),
                 Change::Jacks(stance) => sim.set_stance(stance),
@@ -690,6 +736,8 @@ struct Shared {
     sim_ns: u64,
     /// A robot or a drone: the command is the heard twist, stale after 0.2 s.
     level_b: bool,
+    /// A drone: the twist's up counts too.
+    flies: bool,
     changes: Vec<Change>,
     /// What is placed so far, by name: its SDF file, pose and shape (read once). A delete
     /// says whether there was one; the cameras hear the list on vehicle/sim/entities (on a
@@ -782,6 +830,8 @@ enum Change {
         pose: Pose,
         /// Still, or walking on at this velocity (set_entity_state's twist).
         velocity: Velocity,
+        /// kg: a body the vehicle may push (`rapier:=true`, a loose SDF model with a mass).
+        pushable: Option<f64>,
     },
     Remove(String),
 }
@@ -829,6 +879,9 @@ fn spawn(
             format!("{name} is there already"),
         );
     }
+    let pushable = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|sdf| node::pushable_mass(&sdf));
     let tell = s.placed.spawn(&name, file, pose, mesh.clone());
     s.announce(tell);
     s.changes.push(Change::Place {
@@ -836,6 +889,7 @@ fn spawn(
         mesh,
         pose,
         velocity: Velocity::default(),
+        pushable,
     });
     SpawnEntity_Response {
         result: sim_result(SimResult::RESULT_OK, ""),
@@ -971,6 +1025,7 @@ fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEnt
                 mesh,
                 pose,
                 velocity,
+                pushable: None,
             });
         }
     }
@@ -1165,6 +1220,8 @@ struct Params {
     world: ReadOnlyParameter<Arc<str>>,
     physics: ReadOnlyParameter<Arc<str>>,
     urdf: ReadOnlyParameter<Arc<str>>,
+    mission: ReadOnlyParameter<Arc<str>>,
+    rapier: ReadOnlyParameter<bool>,
     models: ReadOnlyParameter<Arc<str>>,
     start_x: ReadOnlyParameter<f64>,
     start_y: ReadOnlyParameter<f64>,
@@ -1265,6 +1322,8 @@ impl Params {
             world: text("world", "")?,
             physics: text("physics", "car_model")?,
             urdf: text("urdf", "")?,
+            mission: text("mission", "")?,
+            rapier: flag("rapier", false)?,
             models: text("models", "")?,
             start_x: number("start_x", 0.0)?,
             start_y: number("start_y", 0.0)?,

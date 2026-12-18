@@ -600,7 +600,26 @@ fn draw_cars(world: Res<World>, lidar: Res<Lidar>, state: Res<UiState>, mut gizm
         let at = Vec3::new(x, y, 0.04);
         let [length, width, height] = b.size.map(|v| v as f32);
         match b.kind {
-            BodyKind::Person | BodyKind::Cyclist | BodyKind::Cone | BodyKind::Drone => {
+            BodyKind::Drone => {
+                // In the air at its height: an X of rotor arms, a ring, and a line down to
+                // its shadow on the ground (RavenBody step 8).
+                let up = Vec3::new(x, y, b.z as f32 + height / 2.0);
+                let turn = Quat::from_rotation_z(yaw);
+                let half = length.max(width) / 2.0;
+                for arm in [0.25_f32, 0.75] {
+                    let (s, c) = (arm * std::f32::consts::PI).sin_cos();
+                    let reach = turn * Vec3::new(c, s, 0.0) * half;
+                    gizmos.line(up - reach, up + reach, shade);
+                }
+                gizmos.circle(Isometry3d::from_translation(up), half, shade);
+                gizmos.line(at, up, shade.with_alpha(0.4));
+                gizmos.circle(
+                    Isometry3d::from_translation(at),
+                    half / 2.0,
+                    shade.with_alpha(0.4),
+                );
+            }
+            BodyKind::Person | BodyKind::Cyclist | BodyKind::Cone => {
                 gizmos.circle(Isometry3d::from_translation(at), length / 2.0, shade);
                 gizmos.line(at, at + Vec3::Z * height, shade);
             }

@@ -119,6 +119,13 @@ Ravensim's own streams: `/vehicle/sim/odom`, `/vehicle/sim/truth`, `/vehicle/sim
 `/vehicle/sim/navsat`, `/sensors/lidar/points` (from its URDF's lidar) and `/clock`. The
 car's sensor nodes (`/sensors/imu/data_raw`, `/vehicle/odom`) and TF are not started for it yet.
 
+**A drone (17 Dec):** `pixi run drone` starts our sample quad
+(`ros/sim/aav_sim_models/robots/quad/`), which flies its mission (take off to 3 m, hold, fly
+15 m, land) and shares its body on level A's `/world/bodies` as `DRONE`, height in `pose.z`.
+`pixi run drone --watch` opens the world sim beside it. A drone reads all of a twist on
+`/control/sim/cmd_vel`: `linear.x` forward, `linear.y` left, `linear.z` up, `angular.z` turn;
+with no twist for 0.2 s it hovers.
+
 | Direction | Topic | Type |
 |---|---|---|
 | you send | `/control/sim/cmd_vel` | `geometry_msgs/TwistStamped`, reliable, depth 1; base_link frame; no message for 0.2 s = stop. Read by `diff_drive` and `drone` vehicles |

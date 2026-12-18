@@ -312,6 +312,8 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                                  LaunchConfiguration('wheel_noise').perform(context)),
                              'wheel_slip': float(
                                  LaunchConfiguration('wheel_slip').perform(context)),
+                             # Rapier beside the car model (RavenBody step 8): off by default.
+                             'rapier': flag(context, 'physics'),
                              # The car on stands (TODO 272): from the start, or by
                              # /vehicle/sim/set_jacks while it runs.
                              'on_stands': flag(context, 'on_stands') or stands,
@@ -668,6 +670,10 @@ def generate_launch_description():
         DeclareLaunchArgument('wheel_slip', default_value='0',
                               description='the wheels read this fraction more '
                                           'than the ground moved (0.02: 2 % too far; 0: off)'),
+        DeclareLaunchArgument('physics', default_value='false',
+                              description='Rapier beside the car model (RavenBody step 8, '
+                                          'off by default): the car pushes a cone, not stops '
+                                          'at it'),
         DeclareLaunchArgument('clock_hz', default_value='1000',
                               description='/clock a second (1000). '
                                           'Every node on sim time wakes for each one: 250 '

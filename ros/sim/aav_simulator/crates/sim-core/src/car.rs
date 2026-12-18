@@ -51,6 +51,8 @@ pub enum Command {
     },
     /// What a speed loop or firmware decided.
     Drive(Drive),
+    /// A drone's velocity and turn rate (RavenBody step 8; [`crate::drone`]).
+    Fly(crate::drone::Fly),
 }
 
 impl Command {
@@ -61,6 +63,7 @@ impl Command {
         match *self {
             Command::Twist { speed, .. } => speed,
             Command::Drive(d) => d.throttle,
+            Command::Fly(f) => f.velocity.x,
         }
     }
 }
@@ -175,7 +178,7 @@ impl CarModel for TwistFollower {
         let (speed, yaw_rate) = match *command {
             Command::Twist { speed, yaw_rate } => (speed, yaw_rate),
             // Not its kind of command: hold still, as Gazebo's car would with none.
-            Command::Drive(_) => (0.0, 0.0),
+            Command::Drive(_) | Command::Fly(_) => (0.0, 0.0),
         };
         let s = &mut self.state;
         let target = clamp(speed, self.max_speed);
@@ -416,7 +419,7 @@ impl CarModel for ActuatorCar {
         let drive = match *command {
             Command::Drive(d) => d,
             // A twist isn't a demand: hold the car, as a silent spine does.
-            Command::Twist { .. } => Drive::SILENT,
+            Command::Twist { .. } | Command::Fly(_) => Drive::SILENT,
         };
         debug_assert!((dt - self.dt).abs() < 1e-9 || self.throttle_delay.steps == 0);
         self.drive(&drive, dt)

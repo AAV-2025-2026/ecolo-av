@@ -29,6 +29,7 @@
 
 pub mod car;
 pub mod diff_drive;
+pub mod drone;
 pub mod geo;
 pub mod ground;
 pub mod jacks;

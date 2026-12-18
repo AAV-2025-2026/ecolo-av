@@ -3,7 +3,9 @@ resolver = "2"
 # sim-core: the simulator with no ROS and no Bevy: the world, the car, the sensors.
 #   cargo test -p sim-core
 # sim-node: the ROS node (rclrs), binary `simulator`. colcon builds it through CMakeLists.txt.
-members = ["crates/sim-core", "crates/sim-node"]
+# sim-rapier: Rapier's physics beside the car model (rapier:=true, off by default); only
+#   sim-node uses it, so sim-core and its users (aav_stands, aav_sim_nodes) never build Rapier.
+members = ["crates/sim-core", "crates/sim-node", "crates/sim-rapier"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +18,13 @@ publish = false
 opt-level = 3
 
 [profile.test.package.sim-core]
+opt-level = 3
+
+# Rapier steps every 1 ms: optimised in a test build too.
+[profile.dev.package.rapier3d-f64]
+opt-level = 3
+
+[profile.dev.package.parry3d-f64]
 opt-level = 3
 
 # Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:

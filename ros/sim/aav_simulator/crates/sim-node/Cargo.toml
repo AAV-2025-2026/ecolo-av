@@ -18,6 +18,8 @@ rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"
 sim-core = { path = "../sim-core" }
+# Rapier, only with rapier:=true (off by default).
+sim-rapier = { path = "../sim-rapier" }
 
 [lints]
 workspace = true

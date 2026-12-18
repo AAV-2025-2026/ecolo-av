@@ -7,10 +7,15 @@
 //! | [`base_of`] | back from a car body's centre to its `base_link` (to place `model://car`) |
 //! | [`wall_stamp`] | wall now − (sim now − truth stamp), worked out on every truth message |
 //! | [`Pace`] | a sim under 0.9 of real time for 5 s is `slow` |
+//! | [`OwnKind`] | what the link carries (`car_kind`): the real car, a virtual car, a drone or a robot (RavenBody) |
 
 use std::collections::VecDeque;
 
+use std::fmt;
+use std::str::FromStr;
+
 use crate::body::{Body, BodyKind, Seconds, Shape, Size, State};
+use crate::table::PeerKind;
 
 /// A sim slower than this share of real time is slow...
 pub const SLOW_PACE: f64 = 0.9;
@@ -123,9 +128,109 @@ impl Pace {
     }
 }
 
+/// What a world link carries: its `car_kind` parameter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnKind {
+    /// The car itself, its pose from localization.
+    RealCar,
+    /// A virtual car in Ravensim.
+    VirtualCar,
+    /// A drone in Ravensim (RavenBody step 8): in the air, its height carried.
+    Drone,
+    /// A robot that is not a car in Ravensim (RavenBody step 7).
+    Robot,
+}
+
+/// A `car_kind` that is none of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownKind(pub String);
+
+impl fmt::Display for UnknownKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "car_kind:={}: real, virtual, drone or robot", self.0)
+    }
+}
+
+impl std::error::Error for UnknownKind {}
+
+impl FromStr for OwnKind {
+    type Err = UnknownKind;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "real" => Ok(Self::RealCar),
+            "virtual" => Ok(Self::VirtualCar),
+            "drone" => Ok(Self::Drone),
+            "robot" => Ok(Self::Robot),
+            other => Err(UnknownKind(other.to_owned())),
+        }
+    }
+}
+
+impl OwnKind {
+    /// Only the real car is real: everything else is Ravensim's.
+    #[must_use]
+    pub fn is_real(self) -> bool {
+        self == Self::RealCar
+    }
+
+    /// The peer's kind in its notes.
+    #[must_use]
+    pub fn peer(self) -> PeerKind {
+        match self {
+            Self::RealCar => PeerKind::RealCar,
+            Self::VirtualCar => PeerKind::VirtualCar,
+            Self::Drone => PeerKind::Drone,
+            Self::Robot => PeerKind::Other,
+        }
+    }
+
+    /// Its body's kind.
+    #[must_use]
+    pub fn body(self) -> BodyKind {
+        match self {
+            Self::RealCar | Self::VirtualCar => BodyKind::Car,
+            Self::Drone => BodyKind::Drone,
+            Self::Robot => BodyKind::Other,
+        }
+    }
+
+    /// Its body's last name: `<peer>/car`, `<peer>/drone`, `<peer>/robot`.
+    #[must_use]
+    pub fn body_name(self) -> &'static str {
+        match self {
+            Self::RealCar | Self::VirtualCar => "car",
+            Self::Drone => "drone",
+            Self::Robot => "robot",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_kind_names_its_peer_and_body() {
+        assert_eq!("real".parse(), Ok(OwnKind::RealCar));
+        assert!("real".parse::<OwnKind>().is_ok_and(OwnKind::is_real));
+        let drone: OwnKind = "drone".parse().expect("a kind");
+        assert_eq!(
+            (drone.peer(), drone.body(), drone.body_name()),
+            (PeerKind::Drone, BodyKind::Drone, "drone")
+        );
+        let robot: OwnKind = "robot".parse().expect("a kind");
+        assert_eq!(
+            (robot.body(), robot.body_name()),
+            (BodyKind::Other, "robot")
+        );
+        assert!(!robot.is_real());
+        assert_eq!(
+            "virtual".parse::<OwnKind>().map(OwnKind::body),
+            Ok(BodyKind::Car)
+        );
+        assert!("boat".parse::<OwnKind>().is_err());
+    }
 
     const SHAPE: CarShape = CarShape {
         size: Size {

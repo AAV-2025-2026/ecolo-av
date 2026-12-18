@@ -10,6 +10,7 @@
 use std::path::PathBuf;
 
 use crate::car::{CarModel, CarState, Command};
+use crate::drone::Drone;
 use crate::geo::Geodetic;
 use crate::ground::Ground;
 use crate::jacks::{FreeWheels, SpeedWheels, Stance};
@@ -73,6 +74,25 @@ impl Body {
     /// Cheap (18 short rays a step), and enough to stop at a wall.
     #[must_use]
     pub fn touches(&self, scene: &crate::scene::Scene, base: &Pose) -> bool {
+        self.feels(base, |ray, length| scene.cast(ray, length).is_some())
+    }
+
+    /// The same, but what `skip` names (a body the physics engine pushes) isn't felt.
+    #[must_use]
+    pub fn touches_except(
+        &self,
+        scene: &crate::scene::Scene,
+        base: &Pose,
+        skip: &dyn Fn(&str) -> bool,
+    ) -> bool {
+        self.feels(base, |ray, length| {
+            scene
+                .cast_hit(ray, length)
+                .is_some_and(|hit| !hit.name.is_some_and(skip))
+        })
+    }
+
+    fn feels(&self, base: &Pose, hit: impl Fn(&crate::scene::Ray, f64) -> bool) -> bool {
         let c = self.corners();
         const LINES: [(usize, usize); 6] = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)];
         // A body lower than every feeler (a small robot, RavenBody step 7) is felt at half
@@ -93,7 +113,7 @@ impl Body {
                     origin: a,
                     direction: line * (1.0 / length),
                 };
-                scene.cast(&ray, length).is_some()
+                hit(&ray, length)
             })
         })
     }
@@ -389,7 +409,30 @@ pub struct Simulator {
     stance: Stance,
     /// Which wheels the odometry reads: on stands only the driven rear ones turn.
     speed_wheels: SpeedWheels,
+    /// A physics engine beside the vehicle (`rapier:=true`), and the bodies it pushes:
+    /// each one's mesh, to put it back in the scene where the engine moved it.
+    physics: Option<Box<dyn PhysicsPlugin>>,
+    pushables: Vec<(String, Mesh)>,
 }
+
+/// A physics engine beside the car model (RavenBody step 8, the physics design's step 5,
+/// `sim-rapier`): bodies the vehicle pushes. The car model still moves the vehicle in the
+/// plane; the engine moves only what it pushes. Units: m, kg, s.
+pub trait PhysicsPlugin: Send {
+    /// A body that can be pushed: its box `size` (m) centred `centre` above its origin,
+    /// at `pose`, of `mass` kg.
+    fn add_pushable(&mut self, name: &str, size: Vec3, centre: Vec3, pose: &Pose, mass: f64);
+
+    /// Take a body away; false if there was none of that name.
+    fn remove(&mut self, name: &str) -> bool;
+
+    /// One step of `dt` s with the vehicle's body at `carrier` (its `base_link`): every
+    /// pushed body and where it is now.
+    fn step(&mut self, carrier: &Pose, dt: f64) -> Vec<(String, Pose)>;
+}
+
+/// Steps between putting pushed bodies back in the scene: 50 Hz, as the truth.
+const PUSHED_EVERY: u64 = 20;
 
 /// What the IMU remembers from its last reading.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -534,6 +577,8 @@ impl Simulator {
             world,
             vehicle,
             plugins: Vec::new(),
+            physics: None,
+            pushables: Vec::new(),
             time_ns: 0,
             start: state,
             odom: Odometry {
@@ -652,6 +697,10 @@ impl Simulator {
     /// (flat at z = 0 without `ground_step`).
     #[must_use]
     pub fn base_link(&self) -> Pose {
+        if let Some(drone) = self.vehicle.drone() {
+            // In the air: its own height and tilt, over flat ground.
+            return drone.pose();
+        }
         let s = self.vehicle.model().state();
         match self.ground() {
             Some(g) => g.pose(s.x, s.y, s.yaw, self.wheel_heights),
@@ -671,6 +720,13 @@ impl Simulator {
     /// Put a model in the world at `pose` (x, y, z and yaw used), moving at `velocity` from
     /// now on (still: it stands there). Replaces any model of the same name.
     pub fn place_model(&mut self, name: &str, mesh: Mesh, pose: &Pose, velocity: Velocity) {
+        if self.pushables.iter().any(|(n, _)| n == name) {
+            // Put somewhere by hand: no longer the physics engine's to push.
+            self.pushables.retain(|(n, _)| n != name);
+            if let Some(physics) = self.physics.as_mut() {
+                physics.remove(name);
+            }
+        }
         self.movers.retain(|m| m.name != name);
         self.world.scene.place(name, &mesh, pose);
         if !velocity.is_still() {
@@ -688,8 +744,46 @@ impl Simulator {
         }
     }
 
+    /// Run a physics engine beside the vehicle from now on (`rapier:=true`).
+    pub fn set_physics(&mut self, physics: Box<dyn PhysicsPlugin>) {
+        self.physics = Some(physics);
+    }
+
+    /// Is a physics engine running?
+    #[must_use]
+    pub fn has_physics(&self) -> bool {
+        self.physics.is_some()
+    }
+
+    /// Put a body the vehicle can push in the world, `mass` kg: in the scene for the
+    /// sensors, and in the physics engine. Without one it is placed as any model, still.
+    pub fn place_pushable(&mut self, name: &str, mesh: Mesh, pose: &Pose, mass: f64) {
+        let Some(physics) = self.physics.as_mut() else {
+            self.place_model(name, mesh, pose, Velocity::default());
+            return;
+        };
+        let (low, high) = mesh.triangles.iter().fold(
+            (
+                Vec3::new(f64::MAX, f64::MAX, f64::MAX),
+                Vec3::new(f64::MIN, f64::MIN, f64::MIN),
+            ),
+            |(lo, hi), t| (lo.min(t.a).min(t.b).min(t.c), hi.max(t.a).max(t.b).max(t.c)),
+        );
+        if low.x > high.x {
+            return;
+        }
+        physics.add_pushable(name, high - low, (high + low) * 0.5, pose, mass);
+        self.world.scene.place(name, &mesh, pose);
+        self.pushables.retain(|(n, _)| n != name);
+        self.pushables.push((name.to_string(), mesh));
+    }
+
     /// Take a placed model away; false if there was none of that name.
     pub fn remove_model(&mut self, name: &str) -> bool {
+        self.pushables.retain(|(n, _)| n != name);
+        if let Some(physics) = self.physics.as_mut() {
+            physics.remove(name);
+        }
         self.movers.retain(|m| m.name != name);
         self.world.scene.remove(name)
     }
@@ -760,18 +854,27 @@ impl Simulator {
         let mut out = Vec::new();
         let mut heights = self.wheel_heights;
         let mut blocked = false;
-        if let Some(g) = self.ground() {
+        let flying = self.vehicle.drone().map(Drone::pose);
+        if let (Some(g), None) = (self.ground(), flying) {
             match g.settle(&self.world.scene, s.x, s.y, s.yaw, self.wheel_heights) {
                 Ok(h) => heights = h,
                 Err(_) => blocked = true,
             }
         }
         if let Some(body) = self.settings.body {
-            let at = match self.ground() {
-                Some(g) => g.pose(s.x, s.y, s.yaw, heights),
-                None => Pose::new(Vec3::new(s.x, s.y, 0.0), Rot3::from_yaw(s.yaw)),
+            let at = match (flying, self.ground()) {
+                (Some(pose), _) => pose,
+                (None, Some(g)) => g.pose(s.x, s.y, s.yaw, heights),
+                (None, None) => Pose::new(Vec3::new(s.x, s.y, 0.0), Rot3::from_yaw(s.yaw)),
             };
-            blocked = blocked || body.touches(&self.world.scene, &at);
+            blocked = blocked
+                || if self.pushables.is_empty() {
+                    body.touches(&self.world.scene, &at)
+                } else {
+                    // What the engine pushes doesn't stop the vehicle: it moves out of the way.
+                    let pushed = |name: &str| self.pushables.iter().any(|(n, _)| n == name);
+                    body.touches_except(&self.world.scene, &at, &pushed)
+                };
         }
         if !blocked {
             self.wheel_heights = heights;
@@ -791,8 +894,27 @@ impl Simulator {
             }
         }
         self.integrate(&s, dt);
+        self.push(dt);
         self.speak(&mut out, false);
         out
+    }
+
+    /// The physics engine's step, the vehicle's body where it now is; pushed bodies back
+    /// in the scene at 50 Hz.
+    fn push(&mut self, dt: f64) {
+        let carrier = self.base_link();
+        let Some(physics) = self.physics.as_mut() else {
+            return;
+        };
+        let moved = physics.step(&carrier, dt);
+        if !(self.time_ns / self.settings.step_ns.max(1)).is_multiple_of(PUSHED_EVERY) {
+            return;
+        }
+        for (name, pose) in moved {
+            if let Some((_, mesh)) = self.pushables.iter().find(|(n, _)| *n == name) {
+                self.world.scene.place(&name, mesh, &pose);
+            }
+        }
     }
 
     /// One step on stands: the car model answers the command as ever (the wheels' speed,
@@ -1061,13 +1183,19 @@ impl Simulator {
             .rotation
             .transpose()
             .apply(Vec3::new(0.0, 0.0, self.world.gravity));
-        let accel = sensor_acceleration(
-            motion.accel,
-            s.speed,
-            s.yaw_rate,
-            motion.yaw_accel,
-            mount.position,
-        ) + up;
+        let accel = match self.vehicle.drone() {
+            // A drone feels its rotors' push (thrust less drag), not the ground's.
+            Some(drone) => base.rotation.transpose().apply(drone.specific_force()),
+            None => {
+                sensor_acceleration(
+                    motion.accel,
+                    s.speed,
+                    s.yaw_rate,
+                    motion.yaw_accel,
+                    mount.position,
+                ) + up
+            }
+        };
         let rate = into_imu.apply(motion.rate);
         let accel = into_imu.apply(accel);
         if let Some(measured) = self.imu_measured.as_mut() {

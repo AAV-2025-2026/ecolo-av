@@ -54,7 +54,7 @@ impl CarModel for SharedCar {
         let d = match *command {
             Command::Drive(d) => d,
             // A twist isn't a demand: hold the car, as a silent spine does.
-            Command::Twist { .. } => Drive::SILENT,
+            Command::Twist { .. } | Command::Fly(_) => Drive::SILENT,
         };
         let asked = car_model::Command {
             drive: car_model::Drive::Pedals {

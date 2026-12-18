@@ -85,7 +85,7 @@ others into its Ravensim; the world sim only watches the world domain 101:
 
 | Reads | Draws |
 |---|---|
-| `/world/bodies` | every peer's bodies in their colour: people and cones as a ring and a pole, cars as a box |
+| `/world/bodies` | every peer's bodies in their colour: people and cones as a ring and a pole, cars as a box, a drone in the air at its height (an X of rotor arms, a ring, a faint line down to its shadow; RavenBody step 8, `pixi run drone --watch`) |
 | `/world/peers` | who is there; it sends its own note (kind WATCHER, no bodies) |
 
 `--world LOCALHOST` (default: this computer's peers), `--world SUBNET --world-peers a,b`, or

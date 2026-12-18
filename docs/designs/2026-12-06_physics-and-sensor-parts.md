@@ -5,7 +5,10 @@
   [review](2026-12-06_physics-and-sensor-parts_review.md). **Steps 1 and 2 built** (6 Dec,
   [step 1](#built-in-step-1-6-dec), [step 2](#built-in-step-2-6-dec)); **step 3 built 17 Dec** as
   [RavenBody](2026-12-15_raven-body.md#built-17-dec)'s step 4 (the radar too); steps 5 and 6 as its
-  steps 8 and 7. Steps 0, 1b and 4 not yet.
+  steps 8 and 7 (17 Dec): **step 5's first part** (Rapier behind `physics:=true`, off by default:
+  a free body falls at g, the car's carrier pushes a cone, the same run twice the same; in its own
+  crate, `sim-rapier`); the chassis' ride on springs, the world's walls as colliders, people as
+  kinematic bodies and contact events not yet. Steps 0, 1b and 4 not yet.
   Choices marked **Decided-by-recommendation** were made while Ben was away; each is flagged for Ben.
 * **Date:** 2026-12-06
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (car files, slots, parts),
