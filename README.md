@@ -270,6 +270,7 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | Command | What it does |
 |---|---|
 | `campus` | Carleton for the simulators, navigation and NDT, from OpenStreetMap, into `maps/campus/`, with a stop sign at each of OpenStreetMap's: the virtual car's world ([docs](docs/campus.md)) |
+| `map-current` | which campus tiles folder the car reads: list `maps/campus/chunks-<n>/`, point the link at an approved one (undo a join), `--prune N`, `--remove` ([docs](docs/map-tiles.md#the-link-and-map-current)) |
 | `campus-route` | directions on the campus, without ROS: `campus-route "Mackenzie Building"` (from P4), `--from`, `--waypoints`, `--list` ([docs](docs/routes.md#on-the-campus)) |
 | `ndt-map` | NDT's map of the simulator's test lot: `drive` the mapping route headless, or `build` from a bag; into `maps/ndt/` |
 | `record-drive` | record a mapping drive: every raw sensor at full rate, checked before, summarised after; `--sim` tests it in Ravensim ([docs](docs/recording.md)) |

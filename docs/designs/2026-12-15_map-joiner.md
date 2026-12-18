@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); step 3 18 Dec (`voxels/`).
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-4 18 Dec (`voxels/`, the link and `map-current`).
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -400,6 +400,18 @@ gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
 | Which levels | not said | the finest level the layer already keeps (`kept_level`: the campus's is 3, 1 m); none there: `BAKE_LEVEL` |
 | Hard links | | each old file and its `.gz`/`.br` removed **before** the new one is written: the folder joined from keeps its voxels (a test) |
 | The test | a joined chunk's voxels match its `ndt/` | `tests/join.rs`: the joined folder's whole `voxels/` the same bytes as a fresh bake of its `ndt/`; every file not remade the guess's |
+
+### Built 18 Dec: step 4, the link and `map-current`
+
+| Point | The design said | Built |
+|---|---|---|
+| The first move | the first join moves `chunks/` to `chunks-0/` and makes the link | `tile-join` does it when `--tiles` is a real `chunks/` (`map_tiles::link::adopt`); `map-current --adopt` too. The link is relative (`chunks -> chunks-0`) |
+| `chunks-0`'s approval | not said | it gets an `approval.yaml` (`approved_by: in use before the map joiner`): it was the map in use, and only approved folders may be linked |
+| A record written before the move | `from: chunks` | read as `chunks-0` (`made_from`) |
+| What a folder was made from | the join's `from:` | a lane save's `edits.yaml`, else the newest `joined:` record. So `tile-join` no longer hard-links `edits.yaml`, nor the lane save `approval.yaml` (step 5) |
+| Pointing | `map-current chunks-6` | only at a `chunks-<n>` with `approval.yaml`; a new link renamed over the old, so a reader starting then sees one or the other |
+| Prune | the newest 5 and the linked one | `--prune N`; `--remove NAME`, refused for the linked one |
+| Where the rules live | | Python `aav_description.tiles_link` (map-current, the launches, the Campus page); Rust `map_tiles::link` (tile-join, the editor). Both tested on the same cases |
 
 ---
 

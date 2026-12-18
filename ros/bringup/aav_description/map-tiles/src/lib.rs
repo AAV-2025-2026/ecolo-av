@@ -26,6 +26,7 @@
 //! - [`scene`]: the world's meshes cut into chunks (`map_chunks::scene`'s files).
 //! - [`join`]: the map joiner (`tile-join`): one area's map from drives into a new copy
 //!   of the tiles, inside the area's footprint only.
+//! - [`link`]: `maps/campus/chunks`, the link to the approved folder; Approve, the first move.
 //!
 //! Units: metres and radians, in the map frame (REP-103).
 // The Rust API Guidelines, kept (TODO 176): every public item documented, its errors
@@ -47,6 +48,7 @@ pub mod geom;
 pub mod items;
 pub mod join;
 pub mod kerb_check;
+pub mod link;
 pub mod manifest;
 pub mod scene;
 pub mod write;

@@ -147,6 +147,20 @@ Which lane the car drives in, so the road ahead's line is the lane's centre (W3,
 Lanelet2 was tried first (14 Nov): its Python modules don't import on a Mac, so this format
 for now (`docs/decisions.md`).
 
+### `aav_description.tiles_link` (no ROS): the campus tiles' link
+
+`maps/campus/chunks` is a link to the approved `chunks-<n>/` (the map joiner, §6; Rust's
+twin: `map-tiles` `link.rs`). `tools/map_current.py` and the launch files use it.
+
+| Item | What |
+|---|---|
+| `adopt(parent)` | the first move: a real `chunks/` to `chunks-0/` (approved: it was in use), the link made |
+| `point(parent, name)` | the link at an approved `chunks-<n>`, swapped in one step |
+| `linked(parent)`, `is_link`, `folders`, `listing` | what the link names; the numbered folders and what each holds |
+| `approval(folder)`, `write_approval`, `is_approved`, `made_from(folder)` | `approval.yaml`; what a folder was made from (`edits.yaml`, else its newest `joined:`) |
+| `prune(parent, keep)`, `remove(parent, name)` | never the linked folder |
+| `resolve_for_readers(path)` | the link resolved once for a launch; an unapproved `chunks-<n>` refused (`LinkError`) |
+
 ### `aav_description.stacks` (no ROS): the league
 
 `config/stacks.yaml`: each level's champion and challengers, and the stacks `best`, `ours`

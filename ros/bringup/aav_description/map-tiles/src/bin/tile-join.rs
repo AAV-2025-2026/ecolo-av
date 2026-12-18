@@ -12,7 +12,9 @@
 //! if left out. Nothing is written over; the tiles joined from are never changed. The area
 //! map is lined up first on the areas already joined round it; over 2 m or 3°, or a fit over
 //! 0.3 m, the join is refused and nothing is written. The changed chunks' `voxels/` are
-//! made again from their new `ndt/` (voxel-bake's library).
+//! made again from their new `ndt/` (voxel-bake's library). The first join moves a real
+//! `chunks/` to `chunks-0/` and makes `chunks` a link to it (`map_tiles::link`); the new
+//! folder is not read by default until the map editor's Approve moves the link to it.
 
 use std::fs;
 use std::path::PathBuf;
@@ -20,6 +22,7 @@ use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use map_tiles::join::{join, next_folder, utc_stamp, AreaMap, Footprint, Join, LinedUp};
+use map_tiles::link;
 
 const USAGE: &str = "usage: tile-join <area map> --footprint FILE --tiles DIR [--out DIR]";
 
@@ -57,6 +60,21 @@ fn run(args: &Args) -> Result<(), String> {
     let (area, footprint) =
         Footprint::read_area(&text).map_err(|e| format!("{}: {e}", args.footprint.display()))?;
     let map = AreaMap::read(&args.area_map).map_err(|e| e.to_string())?;
+    // The first join: a real chunks/ moves to chunks-0/ and becomes the link's target.
+    let parent = args
+        .tiles
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    if args.tiles.file_name().is_some_and(|n| n == link::LINK)
+        && link::adopt(parent).map_err(|e| e.to_string())?
+    {
+        println!(
+            "tile-join: the first join: {} moved to {}, and {} is now a link to it",
+            args.tiles.display(),
+            parent.join(link::FIRST).display(),
+            args.tiles.display()
+        );
+    }
     let out = match &args.out {
         Some(out) => out.clone(),
         None => next_folder(&args.tiles).map_err(|e| e.to_string())?,
@@ -79,7 +97,8 @@ fn run(args: &Args) -> Result<(), String> {
         .map(|(layer, n)| format!("{layer} {n}"))
         .collect();
     println!(
-        "tile-join: {area} into {} (from {}): files changed: {}; {:.1} s",
+        "tile-join: {area} into {} (from {}): files changed: {}; {:.1} s. Not approved \
+         yet: check it in the map editor (pixi run map-edit <folder>) and press Approve",
         out.display(),
         report.record.from,
         if changed.is_empty() {

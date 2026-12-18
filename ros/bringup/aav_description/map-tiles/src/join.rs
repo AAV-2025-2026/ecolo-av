@@ -57,7 +57,7 @@ pub const SEAM_FIT_M: f64 = 0.1;
 pub const SEEN_COLUMN_M: f64 = 1.0;
 
 /// The approval file a join's folder gets later (the editor's Approve): never copied.
-pub const APPROVAL: &str = "approval.yaml";
+pub use crate::link::APPROVAL;
 
 /// Why a join couldn't be made.
 #[derive(Debug)]
@@ -670,13 +670,14 @@ fn layer_of(detail: Detail) -> Layer {
 }
 
 /// Every file of `from` hard-linked into `to`, folder by folder; at the top, not the
-/// manifest (written afresh) nor an approval (a new join is not approved).
+/// manifest (written afresh), an approval (a new join is not approved) nor a lane save's
+/// `edits.yaml` (the join's own record says what it was made from).
 fn link_tree(from: &Path, to: &Path, top: bool) -> Result<(), JoinError> {
     fs::create_dir_all(to).map_err(io_at(to))?;
     for entry in fs::read_dir(from).map_err(io_at(from))? {
         let entry = entry.map_err(io_at(from))?;
         let name = entry.file_name();
-        if top && (name == FILE || name == APPROVAL) {
+        if top && (name == FILE || name == APPROVAL || name == crate::link::EDITS) {
             continue;
         }
         let (src, dst) = (entry.path(), to.join(&name));

@@ -304,7 +304,35 @@ joined:
   from: chunks-6
 ```
 
-Not yet: `map-current` and the link (step 4), the editor's Approve (step 5).
+### The link and `map-current`
+
+Every reader opens `maps/campus/chunks`. After the first join it is a **link** to the
+approved folder (step 4, 18 Dec).
+
+```text
+ maps/campus/
+ ├── chunks -> chunks-7      what every reader opens
+ ├── chunks-0/               the tiles before the first join (approved: they were in use)
+ ├── chunks-6/  approval.yaml
+ ├── chunks-7/  approval.yaml
+ └── chunks-8/               a new join: NOT read until Approve
+```
+
+| Rule | Exactly |
+|---|---|
+| the first join | `tile-join --tiles maps/campus/chunks` moves the real `chunks/` to `chunks-0/`, writes its `approval.yaml` and makes `chunks` a link to it (`map-current --adopt` does the same) |
+| a writer | `tile-join` and the editor's lane save write `chunks-<n+1>/`, never over a folder; neither copies `approval.yaml` or the other's record |
+| the link moves | only on Approve (the editor) or `map-current <folder>`, and only to a folder with `approval.yaml` |
+| undo | `pixi run map-current chunks-6` |
+| pruning | `pixi run map-current --prune 5`: the newest 5 and the linked one stay |
+
+```sh
+pixi run map-current                 # list: * marks the linked one
+pixi run map-current chunks-6        # point the link (an approved folder)
+pixi run map-current --prune 5
+```
+
+Not yet: the editor's Approve (step 5).
 
 ## What reads it today
 

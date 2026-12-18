@@ -508,3 +508,47 @@ fn a_joined_chunks_voxels_match_its_ndt() {
     }
     let _ = fs::remove_dir_all(m.root);
 }
+
+#[test]
+fn the_first_join_moves_chunks_to_chunks_0_and_joins_through_the_link() {
+    // As tile-join does with --tiles <map>/chunks, on a copy (never the real campus).
+    let root = scratch("first-join");
+    let source = root.join("chunks");
+    guess(&source);
+    let before = snapshot(&source);
+    assert!(map_tiles::link::adopt(&root).expect("the first move"));
+    assert_eq!(
+        snapshot(&root.join("chunks-0")).len(),
+        before.len() + 1,
+        "+ approval.yaml"
+    );
+    let drive = root.join("lot");
+    fs::create_dir_all(&drive).expect("a folder");
+    area(&drive, 2.0, 110.0);
+    let (id, footprint) = lot();
+    let map = AreaMap::read(&drive).expect("reads");
+    let out = next_folder(&source).expect("a name");
+    assert_eq!(
+        out,
+        root.join("chunks-1").canonicalize().unwrap_or(out.clone())
+    );
+    let report = join(&Join {
+        source: &source,
+        out: &out,
+        area: &id,
+        footprint: &footprint,
+        map: &map,
+        baked: "2026-12-21T15:02Z".into(),
+    })
+    .expect("joins");
+    assert_eq!(report.record.from, "chunks-0", "the link resolved");
+    assert!(
+        !out.join("approval.yaml").exists(),
+        "a join is not approved"
+    );
+    assert!(
+        map_tiles::link::linked(&root).is_some_and(|p| p.ends_with("chunks-0")),
+        "the link moves only on Approve"
+    );
+    let _ = fs::remove_dir_all(root);
+}
