@@ -194,6 +194,7 @@ PAGES = [
     ('naming.md', 'Topic areas', 'Topic names by area (Decided), and why the EKFs meet in TF'),
     ('interfaces.md', 'Topics', 'Every topic, service, action and frame'),
     ('car_measurements.md', 'Car numbers', 'vehicle.yaml, and how to measure the car'),
+    ('imu-noise.md', 'IMU noise', 'T6.5: the IMU measured still for hours, by Allan deviation'),
     ('hud.md', 'HUD', 'The in-car screen and the map window: Rust and raylib'),
     ('league-results-2026-12-02.md', 'League scores, 2 Dec',
      'Every algorithm, one swap at a time, with comfort; the trajectory and its jerk limit'),

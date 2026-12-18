@@ -79,6 +79,20 @@ All are read-only once the node starts.
 - The IMU should send 200 sets a second. If `ros2 topic hz /sensors/imu/data_raw` shows
   less, set its rate with Yahboom's Windows tool, `MiniMU.exe` (see PROVENANCE.md).
 
+## What the module itself does (T6.5, 17 Dec)
+
+Measured on the car from the raw serial stream, so none of it is this driver
+([IMU noise](../../../docs/imu-noise.md)):
+
+| You see | Why |
+|---|---|
+| 200 messages a second, but each value 4 times in a row (about 50 new a second) | the module (WitMotion JY901B firmware, 20 Hz low-pass) repeats them in its frames |
+| Gyro z exactly 0 while parked | its automatic gyro calibration: below 0.3 °/s for 500 ms it sends 0 (registers 0x6F, 0x6E) |
+| Gyro x and y about 0 on average while parked | the same calibration takes their bias out too (with it off: 0.0041 and 0.0087 rad/s) |
+| A steady 10 Hz line on every axis | not our software, and not the IMU's own clock; its source is unknown |
+
+The driver passes every frame on, repeats included: a repeat is not dropped.
+
 ## Verification
 
 ```sh
