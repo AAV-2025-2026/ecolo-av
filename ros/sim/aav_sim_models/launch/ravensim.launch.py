@@ -543,7 +543,7 @@ def generate_launch_description():
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='rad: start the car turned this far left of east'),
         DeclareLaunchArgument('wheels_part', default_value='sim',
-                              description="the wheels (RavenBody step 4): sim (under "
+                              description='the wheels (RavenBody step 4): sim (under '
                                           "sensor_noise:=measured the car file's encoder "
                                           'and slip) or ideal (perfect wheels)'),
         DeclareLaunchArgument('lidar', default_value='true',

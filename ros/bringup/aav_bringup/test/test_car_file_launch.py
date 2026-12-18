@@ -354,8 +354,8 @@ def test_measured_gives_the_virtual_cars_gps_component(monkeypatch, nobody_there
         node_parameters(SIM, 'sim_gps'))
 
 
-def test_measured_gives_the_lidar_radar_and_wheels_their_components(monkeypatch,
-                                                                   nobody_there):
+def test_measured_gives_the_lidar_radar_and_wheels_their_components(
+        monkeypatch, nobody_there):
     # RavenBody step 4: plain gives none of them; measured each from its slot.
     plain = node_parameters(SIM, 'simulator', world='road')
     assert not any(k.startswith(('lidar_model', 'radar_model', 'wheels_', 'lidar_comp',

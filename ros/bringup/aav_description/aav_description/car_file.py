@@ -269,7 +269,7 @@ def check_body(spec, physics: str, where: str = 'the car file') -> Dict[str, str
     value = value.strip()
     if key == 'vehicle':
         if value != OUR_BODY['vehicle']:
-            raise ValueError(f"{where}: body vehicle: {value!r}: vehicle.yaml, the only place "
+            raise ValueError(f'{where}: body vehicle: {value!r}: vehicle.yaml, the only place '
                              "our car's measurements live")
         if physics != 'car_model':
             raise ValueError(f'{where}: physics {physics} moves a robot from a URDF, not our '
@@ -572,7 +572,7 @@ def body_sensor_params(car: Mapping, counts_per_rev: int) -> Dict:
         numbers = sensor_models.wheels_numbers(sensor_models.load(wheels['model']),
                                                wheels['noise'], where)
         if not isinstance(counts_per_rev, int) or counts_per_rev < 1:
-            raise ValueError(f"vehicle.yaml encoder_counts_per_rev {counts_per_rev!r}: "
+            raise ValueError(f'vehicle.yaml encoder_counts_per_rev {counts_per_rev!r}: '
                              'a whole number, 1 or more')
         params.update({'wheels_component': True,
                        'wheels_model.counts_per_rev': float(counts_per_rev),

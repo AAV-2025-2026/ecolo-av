@@ -424,7 +424,7 @@ def test_a_noisier_lidar_and_ideal_wheels():
     # CUJ 2: a copy of virtual.yaml with the lidar's noise: {range_white: 0.06}.
     with open(car_file.default_path(cars.VIRTUAL)) as f:
         text = f.read()
-    noisy = text.replace("noise: {}                    # e.g. {range_white: 0.06}",
+    noisy = text.replace('noise: {}                    # e.g. {range_white: 0.06}',
                          'noise: {range_white: 0.06}   # e.g.')
     assert noisy != text
     car = car_file.parse(noisy)
@@ -432,8 +432,8 @@ def test_a_noisier_lidar_and_ideal_wheels():
     assert params['lidar_model.range_white'] == 0.06
     ideal = car_file.parse(text.replace('part: sim                      # encoder steps',
                                         'part: ideal                    # encoder steps'))
-    assert 'wheels_component' not in car_file.sensor_params(ideal, 'measured',
-                                                             counts_per_rev=8)
+    ideal_params = car_file.sensor_params(ideal, 'measured', counts_per_rev=8)
+    assert 'wheels_component' not in ideal_params
     off = car_file.parse(text.replace("part: sim                      # Ravensim's roof",
                                       "part: 'off'                    # Ravensim's roof"))
     assert 'lidar_component' not in car_file.sensor_params(off, 'measured', counts_per_rev=8)
