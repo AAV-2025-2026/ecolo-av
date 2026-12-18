@@ -315,7 +315,7 @@ def sim_cameras_env(environ, system: str) -> dict:
 
 def sim_cameras_command(root: str, world: str, models, chase: bool = True,
                         relay: str = '', looks: str = 'auto', time_of_year: str = 'auto',
-                        sun: str = '') -> list:
+                        sun: str = '', extra=()) -> list:
     """
     Return the command that runs Ravensim's cameras beside it.
 
@@ -324,7 +324,8 @@ def sim_cameras_command(root: str, world: str, models, chase: bool = True,
     the first time). chase=False leaves out the chase camera. relay: the front left
     picture's topic instead of its own (its camera_info stays), for sim_camera_relay's faults.
     looks: graphics:= (auto, simple or pretty); time_of_year: season:= (auto, christmas, none);
-    sun: sun_time:= (an Ottawa local time, or '' for the world's own sun).
+    sun: sun_time:= (an Ottawa local time, or '' for the world's own sun). extra: more
+    arguments (a car file's camera slot: --camera-rate, --camera-mount-error).
     """
     cmd = ['cargo', 'run', '--release', '-q', '--features', sim_cameras_features(os.environ),
            '--manifest-path', os.path.join(root, SIM_CAMERAS), '--',
@@ -335,7 +336,7 @@ def sim_cameras_command(root: str, world: str, models, chase: bool = True,
         cmd += ['--image-topic', 'front_left=' + relay]
     if sun_time(sun):
         cmd += ['--sun-time', sun_time(sun)]
-    return cmd + ['--season', season(time_of_year), '--graphics', graphics(looks)]
+    return cmd + list(extra) + ['--season', season(time_of_year), '--graphics', graphics(looks)]
 
 
 def has_sensors(path: str) -> bool:

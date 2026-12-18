@@ -645,7 +645,9 @@ STACK_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER,
 # declared empty so one typed by hand wins; with neither, this fallback.
 PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim',
                  # RavenBody step 4: the lidar, radar and wheels slots.
-                 'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim'}
+                 'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim',
+                 # RavenBody step 9: the cameras' slot.
+                 'cameras': 'true'}
 # Every switch a car file may set (car_file.check_switches).
 CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
 
@@ -1411,9 +1413,10 @@ def generate_launch_description():
         DeclareLaunchArgument('chase_camera', default_value='true',
                               description='a camera behind and above the car, for the '
                                           "developer window's scene"),
-        DeclareLaunchArgument('cameras', default_value='true',
+        DeclareLaunchArgument('cameras', default_value=car_files.CHOSEN,
                               description='false: no cameras, so Ravensim runs on a '
-                              'computer with no GPU (the parts that read them are refused)'),
+                              'computer with no GPU (the parts that read them are refused); '
+                              "empty: the car file's cameras slot, else true"),
         DeclareLaunchArgument('lidar', default_value=car_files.CHOSEN,
                               description='a simulated 16-beam roof lidar, on '
                                           '/sensors/lidar/points, read by the costmap '

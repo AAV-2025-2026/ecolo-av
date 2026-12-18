@@ -154,15 +154,16 @@ def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
 
 def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
-    # The radar's switch is a slot's since RavenBody step 4; the cameras' is not.
-    path = a_car_file(tmp_path, 'virtual', """  cameras:
+    # The radar's and the cameras' switches are slots' since RavenBody steps 4 and 9; the
+    # chase camera's is not.
+    path = a_car_file(tmp_path, 'virtual', """  chase:
     part: 'on'
     allowed: ['on']
-    switch: cameras
+    switch: chase_camera
     launch: aav_sim_models/part_gps.launch.py
-    topics: [/sensors/camera/front_left/image_raw]
+    topics: [/vehicle/sim/chase_camera/image_raw]
 """)
-    with pytest.raises(ValueError, match='cameras:=, which sim.launch.py does not take'):
+    with pytest.raises(ValueError, match='chase_camera:=, which sim.launch.py does not take'):
         started(SIM, car_file=path)
 
 

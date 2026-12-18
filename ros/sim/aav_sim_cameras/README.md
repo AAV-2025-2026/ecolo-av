@@ -85,7 +85,11 @@ How they look: [Grass blades](../../../docs/own-simulator.md#grass-blades-29-nov
 entity, and `/vehicle/sim/entity_poses`, which moves them (one transform each, no rebuild:
 the other virtual cars' bodies move at 10 Hz). With `faults:=true` the
 front left picture goes elsewhere: `--image-topic front_left=/vehicle/sim/camera/front_left/image_raw`
-(its camera_info stays). A computer with no GPU draws in software: put
+(its camera_info stays). A virtual car file's `cameras` slot (RavenBody step 9, under
+`sensor_noise:=measured`) adds `--camera-rate rear=5` (Hz) and
+`--camera-mount-error front_left=x,y,z,roll,pitch,yaw` (where the camera really sits off
+vehicle.yaml's mount: its picture moves, its frame and camera_info stay; `camera-core`
+`Rig::set_rate`, `Rig::move_mount`). A computer with no GPU draws in software: put
 `tools/software_gl.sh` in front (Mesa's lavapipe); `--software` asks for it beside a GPU.
 The log's first line says which adapter draws.
 

@@ -253,12 +253,17 @@ def model_paths(share):
         p for p in os.environ.get('GZ_SIM_RESOURCE_PATH', '').split(os.pathsep) if p]
 
 
-def cameras_process(share, world, chase, relay, looks, time_of_year, sun):
-    """Ravensim's cameras (aav_sim_cameras): the world file, drawn where the car is."""
+def cameras_process(share, world, chase, relay, looks, time_of_year, sun, slot=()):
+    """
+    Ravensim's cameras (aav_sim_cameras): the world file, drawn where the car is.
+
+    slot: the car file's camera slot's arguments (car_file.camera_args; measured only).
+    """
     cmd = worlds.sim_cameras_command(worlds.repo_root(__file__), world, model_paths(share),
                                      chase=chase,
                                      relay=faults.CAMERA_RELAYED if relay else '',
-                                     looks=looks, time_of_year=time_of_year, sun=sun)
+                                     looks=looks, time_of_year=time_of_year, sun=sun,
+                                     extra=slot)
     env = worlds.sim_cameras_env(os.environ, platform.system())
     return ExecuteProcess(cmd=cmd, name='sim_cameras', output='screen',
                           additional_env=env or None)
@@ -385,7 +390,7 @@ def launch_setup(context):
     car = vehicle.load()
     v = car['vehicle']
     sim_time = {'use_sim_time': True}
-    noise, imu_model = sensor_components(context)
+    noise, imu_model, camera_slot = sensor_components(context)
     actions = [
         simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay,
                        stands, noise),
@@ -444,7 +449,7 @@ def launch_setup(context):
         # The pictures straight onto the camera topics (the radar's rays are the
         # simulator's own).
         actions.append(cameras_process(share, world, chase, relay, looks, time_of_year,
-                                       sun))
+                                       sun, camera_slot))
     if chase:
         # The cameras publish the chase picture: only its JPEG for the developer window here.
         actions += chase_jpeg(sim_time)
@@ -453,15 +458,15 @@ def launch_setup(context):
 
 def sensor_components(context):
     """
-    Return simulator's sensor parameters and sim_imu's model arguments (step 1).
+    Return simulator's sensor parameters, sim_imu's model arguments (step 1) and sim_cameras'.
 
-    sensor_noise:=plain: ({'sensor_noise': 'plain'}, {}), and no car file read: today's.
+    sensor_noise:=plain: ({'sensor_noise': 'plain'}, {}, []), and no car file read: today's.
     measured: from car_file:= (empty: the default virtual car's) and imu_model.<key>:=,
-    gps_model.<key>:= typed by hand (car_file.sensor_params, imu_relay_params).
+    gps_model.<key>:= typed by hand (car_file.sensor_params, imu_relay_params, camera_args).
     """
     profile = car_file.check_profile(LaunchConfiguration('sensor_noise').perform(context))
     if profile == 'plain':
-        return car_file.sensor_params({}, profile), {}
+        return car_file.sensor_params({}, profile), {}, []
     path = LaunchConfiguration('car_file').perform(context).strip()
     the_car = car_file.load(path or car_file.default_path(cars.VIRTUAL))
     typed = car_file.typed_imu_model(context.launch_configurations)
@@ -473,7 +478,9 @@ def sensor_components(context):
     if LaunchConfiguration('wheels_part').perform(context).strip() == car_file.WHEELS_IDEAL:
         sensors = {k: v for k, v in sensors.items() if not k.startswith('wheels_')}
     print(f'[ravensim.launch.py] sensor_noise:=measured: {sensors}', flush=True)
-    return sensors, car_file.imu_relay_params(the_car, profile, typed)
+    # RavenBody step 9: the cameras' rates and mount errors, for sim_cameras.
+    slot = car_file.camera_args(the_car)
+    return sensors, car_file.imu_relay_params(the_car, profile, typed), slot
 
 
 def imu_part(context, share, model):

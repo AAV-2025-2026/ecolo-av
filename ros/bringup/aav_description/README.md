@@ -186,6 +186,7 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 | imu (virtual) | `imu_part` (sim, off), with a `component:` | `aav_sim_models` `part_imu.launch.py` |
 | lidar, radar (virtual) | `lidar`, `radar` (sim = true, off = false), with a `component:` | none: inside Ravensim (`INSIDE_RAVENSIM`) |
 | wheels (virtual) | `wheels_part` (sim, ideal), with a `component:` | none: inside Ravensim |
+| cameras (virtual) | `cameras` (sim = true, off = false), with a `component:` of `rate` (Hz, every camera) and `mount_error` by camera (RavenBody step 9; `check_camera_component`, `camera_args`: `sim_cameras`' `--camera-rate`, `--camera-mount-error`, under `sensor_noise:=measured`) | none: inside Ravensim |
 | imu, gps, lidar (real) | `imu`, `gps`, `lidar` (real = true), `stands: true` | the car's drivers |
 
 ### `aav_description.sensor_models` (no ROS): sensor model files

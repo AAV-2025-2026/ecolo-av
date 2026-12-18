@@ -125,11 +125,14 @@ pub enum RigError {
     Lens(String, LensError),
     /// A rate (Hz) that isn't a positive number.
     BadRate(f64),
+    /// No camera of this name (a car file's camera slot).
+    NoCamera(String),
 }
 
 impl fmt::Display for RigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NoCamera(c) => write!(f, "no camera called {c}"),
             Self::Yaml(which, e) => write!(f, "{which}: {e}"),
             Self::NoMount { camera, frame } => {
                 write!(f, "camera {camera}: vehicle.yaml has no sensors.{frame}")
@@ -258,6 +261,36 @@ impl Rig {
         self.cameras.retain(|c| names.contains(&c.name.as_str()));
         self
     }
+
+    /// A car file's camera slot (RavenBody step 9): camera `name` draws at `rate`.
+    ///
+    /// # Errors
+    ///
+    /// [`RigError::NoCamera`] if the rig has no camera of that name.
+    pub fn set_rate(&mut self, name: &str, rate: Hz) -> Result<(), RigError> {
+        self.camera_mut(name)?.rate = rate;
+        Ok(())
+    }
+
+    /// A car file's camera slot: camera `name` really sits `error` off its mount
+    /// (vehicle.yaml's), unknown to the stack: its pictures are drawn from there, while
+    /// its frame and camera_info stay vehicle.yaml's.
+    ///
+    /// # Errors
+    ///
+    /// [`RigError::NoCamera`] if the rig has no camera of that name.
+    pub fn move_mount(&mut self, name: &str, error: &Pose) -> Result<(), RigError> {
+        let camera = self.camera_mut(name)?;
+        camera.mount = camera.mount.then(error);
+        Ok(())
+    }
+
+    fn camera_mut(&mut self, name: &str) -> Result<&mut CameraSpec, RigError> {
+        self.cameras
+            .iter_mut()
+            .find(|c| c.name == name)
+            .ok_or_else(|| RigError::NoCamera(name.to_owned()))
+    }
 }
 
 #[cfg(test)]
@@ -294,6 +327,28 @@ mod tests {
         assert_eq!(rear.mount.translation, Vec3::new(-0.40, 0.017, 1.03));
         // Turned round: its x looks back.
         assert!(rear.mount.rotation.axis(0).x < -0.99);
+    }
+
+    /// A car file's camera slot: a mount error moves the picture; a rate is the rate.
+    #[test]
+    fn the_slot_moves_a_mount_and_sets_a_rate() {
+        let mut rig = rig();
+        let car = Pose::planar(0.0, 0.0, 0.0);
+        let before = rig.cameras[0].clone();
+        let ahead = car.then(&before.mount).apply(Vec3::new(10.0, 0.0, 0.0));
+        // Turned 0.05 rad left (yaw): the same point lands right of centre.
+        rig.move_mount(
+            "front_left",
+            &Pose::from_xyz_rpy([0.0; 3], [0.0, 0.0, 0.05]),
+        )
+        .unwrap();
+        let moved = rig.cameras[0].project(&car, ahead).unwrap();
+        let was = before.project(&car, ahead).unwrap();
+        assert!(moved.u > was.u + 10.0, "{} vs {}", moved.u, was.u);
+        assert_eq!(rig.cameras[0].frame_id, before.frame_id);
+        rig.set_rate("rear", Hz::new(5.0).unwrap()).unwrap();
+        assert_eq!(rig.cameras[2].rate.period(), Duration::from_millis(200));
+        assert!(rig.set_rate("roof", Hz::new(5.0).unwrap()).is_err());
     }
 
     /// The projection test: a point straight ahead of the front left camera, at its own

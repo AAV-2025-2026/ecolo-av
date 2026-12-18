@@ -109,3 +109,17 @@ slots:
       rate: 50
       seed: 14
       noise: {}
+  # RavenBody step 9: the cameras as a slot, mount and rate only (no camera noise yet).
+  # Under sensor_noise:=measured: each camera's rate (rate: every camera, Hz; none:
+  # aav_sim_cameras' cameras.yaml, 10) and where it really sits (mount_error by camera,
+  # unknown to the stack: its frame and camera_info stay vehicle.yaml's). off: no cameras.
+  cameras:
+    part: sim
+    allowed: [sim, 'off']
+    switch: cameras
+    values: {sim: 'true', 'off': 'false'}
+    topics: [/sensors/camera/front_left/image_raw, /sensors/camera/front_right/image_raw,
+             /sensors/camera/rear/image_raw]
+    component:
+      rate: 10                     # Hz: today's
+      mount_error: {}              # e.g. {front_left: {xyz: [0, 0, 0], rpy: [0, 0, 0.05]}}

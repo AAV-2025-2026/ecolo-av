@@ -731,8 +731,8 @@ mod tests {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let views = SlotView::from_car_file(&slots, Kind::Virtual);
         // follower, gps, imu, lidar, localization, radar, wheels (RavenBody step 4).
-        assert_eq!(views.len(), 7);
-        assert_eq!(views[2].component, "imu_yahboom, imu_link, 200 Hz, seed 11");
+        assert_eq!(views.len(), 8);
+        assert_eq!(views[3].component, "imu_yahboom, imu_link, 200 Hz, seed 11");
         assert!(views
             .iter()
             .all(|v| v.state == State::Live && v.allowed.is_empty() && v.source == SIM));

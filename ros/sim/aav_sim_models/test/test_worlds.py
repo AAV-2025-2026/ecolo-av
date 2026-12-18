@@ -140,6 +140,11 @@ def test_our_cameras_run_from_the_repository_on_the_world_file():
     assert tail[-4:-2] == ['--season', 'auto']
     snowy = worlds.sim_cameras_command(root, 'w', [], time_of_year='christmas')
     assert snowy[-4:-2] == ['--season', 'christmas']
+    # A car file's camera slot (RavenBody step 9): its arguments go through as they are.
+    slot = ['--camera-rate', 'rear=5', '--camera-mount-error', 'front_left=0,0,0,0,0,0.05']
+    with_slot = worlds.sim_cameras_command(root, 'w', [], extra=slot)
+    at = with_slot.index('--camera-rate')
+    assert with_slot[at:at + 4] == slot
 
 
 def test_the_sun_time_goes_to_the_cameras_only_when_said():

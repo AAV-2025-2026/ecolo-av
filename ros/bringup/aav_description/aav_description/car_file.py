@@ -66,7 +66,13 @@ SENSOR_LINKS = {'imu': 'imu_link', 'gps': 'gps_link', 'lidar': 'lidar_link',
 # Slots whose part runs inside Ravensim itself (RavenBody step 4): their switch turns a
 # piece of simulator on or off, so they have no part launch file of their own, and the
 # parts keeper never swaps them while the car drives.
-INSIDE_RAVENSIM = ('lidar', 'radar', 'wheels')
+INSIDE_RAVENSIM = ('lidar', 'radar', 'wheels', 'cameras')
+# The cameras' slot (RavenBody step 9): mount and rate only, no noise; each camera by its
+# name in aav_sim_cameras' config/cameras.yaml, its mount vehicle.yaml's.
+CAMERAS = ('front_left', 'front_right', 'rear')
+CAMERA_KEYS = ('rate', 'mount_error')
+# Hz: the cameras' rates a car file may ask for (the real ones send 10 to 30).
+CAMERA_RATES = (1.0, 60.0)
 # The most a mount error may be, each axis: m and rad (sim-core node.rs MOST_MOUNT_ERROR).
 MOST_MOUNT_ERROR = 0.5
 # sensor_noise:= (sim-core sensors/mod.rs NoiseProfile).
@@ -144,7 +150,9 @@ def check_slot(name: str, spec, kind: str, where: str = 'the car file') -> Dict:
         if kind == cars.REAL:
             raise ValueError(f"{what}: component: is a virtual sensor's; a real car's "
                              'part has its own noise')
-        checked['component'] = check_component(name, spec['component'], what)
+        checked['component'] = (check_camera_component(spec['component'], what)
+                                if name == 'cameras'
+                                else check_component(name, spec['component'], what))
     return checked
 
 
@@ -197,10 +205,78 @@ def check_component(slot: str, spec, what: str = 'a slot') -> Dict:
             'rate': float(rate), 'seed': seed, 'noise': dict(noise)}
 
 
+def _mount_error(error, what: str) -> Dict[str, List[float]]:
+    if not isinstance(error, dict) or set(error) - {'xyz', 'rpy'}:
+        raise ValueError(f'{what}: mount_error is {{xyz: [m, m, m], rpy: [rad, rad, rad]}}')
+    return {'xyz': _three(error.get('xyz', [0.0] * 3), f'{what}: mount_error xyz',
+                          MOST_MOUNT_ERROR),
+            'rpy': _three(error.get('rpy', [0.0] * 3), f'{what}: mount_error rpy',
+                          MOST_MOUNT_ERROR)}
+
+
+def check_camera_component(spec, what: str = 'slot cameras') -> Dict:
+    """
+    Return the cameras' component checked (RavenBody step 9); ValueError says what's wrong.
+
+    `rate` (Hz, every camera; none: cameras.yaml's), and `mount_error`, by camera
+    (`front_left: {xyz: [...], rpy: [...]}`): where each really sits, unknown to the stack.
+    """
+    what = f'{what}: component'
+    if not isinstance(spec, dict):
+        raise ValueError(f'{what}: a map ({", ".join(CAMERA_KEYS)})')
+    unknown = sorted(set(spec) - set(CAMERA_KEYS))
+    if unknown:
+        raise ValueError(f'{what}: unknown {", ".join(unknown)} (the cameras\' slot has '
+                         f'{", ".join(CAMERA_KEYS)}: mount and rate, no noise)')
+    rate = spec.get('rate')
+    low, high = CAMERA_RATES
+    if rate is not None and (isinstance(rate, bool) or not isinstance(rate, (int, float))
+                             or not low <= float(rate) <= high):
+        raise ValueError(f'{what}: rate {rate!r}: between {low:g} and {high:g} Hz')
+    errors = spec.get('mount_error') or {}
+    if not isinstance(errors, dict):
+        raise ValueError(f'{what}: mount_error is a map by camera ({", ".join(CAMERAS)})')
+    wrong = sorted(set(errors) - set(CAMERAS))
+    if wrong:
+        raise ValueError(f'{what}: mount_error: no camera called {", ".join(wrong)} '
+                         f'(use {", ".join(CAMERAS)})')
+    return {'rate': None if rate is None else float(rate),
+            'mount_error': {name: _mount_error(error, f'{what}: {name}')
+                            for name, error in errors.items()}}
+
+
+def camera_args(car: Mapping) -> List[str]:
+    """
+    Return sim_cameras' arguments for the car file's camera slot (RavenBody step 9).
+
+    `--camera-rate <camera>=<Hz>` for each camera with a rate, and `--camera-mount-error
+    <camera>=x,y,z,roll,pitch,yaw` for each that is off its mount; [] for none, or with
+    the cameras off.
+    """
+    spec = car.get('slots', {}).get('cameras')
+    if not spec or spec['part'] == 'off' or not spec.get('component'):
+        return []
+    component = spec['component']
+    args = []
+    if component['rate'] is not None:
+        for name in CAMERAS:
+            args += ['--camera-rate', f"{name}={component['rate']:g}"]
+    for name, error in component['mount_error'].items():
+        six = error['xyz'] + error['rpy']
+        if any(six):
+            args += ['--camera-mount-error', f"{name}={','.join(f'{v:g}' for v in six)}"]
+    return args
+
+
 def component_summary(component: Optional[Mapping]) -> str:
     """Return a component in one line ('imu_yahboom, imu_link, 200 Hz, seed 11'); '' for none."""
     if not component:
         return ''
+    if 'model' not in component:
+        # The cameras' (step 9): mount and rate only.
+        line = 'cameras' + (f", {component['rate']:g} Hz" if component['rate'] else '')
+        moved = [n for n, e in component['mount_error'].items() if any(e['xyz'] + e['rpy'])]
+        return line + (f", mount error {', '.join(moved)}" if moved else '')
     line = (f"{component['model']}, {component['mount']}, {component['rate']:g} Hz, "
             f"seed {component['seed']}")
     if any(component['mount_error']['xyz'] + component['mount_error']['rpy']):

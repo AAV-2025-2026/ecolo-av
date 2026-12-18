@@ -16,6 +16,11 @@ SIM_FALLBACK = {**{switch: '' for level in stacks.load()['levels'].values()
                 'tracker': vehicle.DEFAULT_TRACKER, 'ndt_ekf': vehicle.DEFAULT_NDT_EKF}
 
 
+def car_file_text():
+    with open(car_file.default_path(cars.VIRTUAL)) as f:
+        return f.read()
+
+
 def file_with(slots, kind='virtual'):
     return f"name: test-1\ncolour: '#e6194b'\nkind: {kind}\nslots:\n{slots}"
 
@@ -37,7 +42,8 @@ def test_the_default_files_give_todays_defaults():
     assert virtual == {'tracker': ours['tracker'], 'gps_part': 'real', 'imu_part': 'sim',
                        'ndt_ekf': ours['ndt_ekf'],
                        # RavenBody step 4: sim.launch.py's PART_FALLBACK, today's.
-                       'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim'}
+                       'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim',
+                       'cameras': 'true'}
     # The car: car.launch.py's fallbacks (CAR_FALLBACK).
     assert car_file.arguments(REAL) == {'tracker': vehicle.DEFAULT_TRACKER,
                                         'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
@@ -170,7 +176,7 @@ def test_a_switch_a_launch_doesnt_leave_to_the_file_is_refused():
 def test_the_log_line_names_each_part():
     assert car_file.describe(VIRTUAL) == ("car 'mpc-1' (virtual): follower mpc, "
                                           'gps real, imu sim, localization auto, lidar sim, '
-                                          'radar sim, wheels sim')
+                                          'radar sim, wheels sim, cameras sim')
 
 
 # Physics and sensor parts, step 1: sensor components.
@@ -504,3 +510,27 @@ def test_a_robot_names_its_urdf_from_its_own_folder():
     assert robot['physics'] == 'diff_drive'
     assert car_file.body_path(robot, '/home/me/cars/rover.yaml') == \
         '/home/me/cars/robots/rover.urdf'
+
+
+def test_the_cameras_slot_gives_sim_cameras_their_rates_and_mount_errors():
+    # RavenBody step 9: mount and rate only. Today's file: every camera at 10 Hz, none moved.
+    car = car_file.parse(car_file_text())
+    assert car_file.camera_args(car) == ['--camera-rate', 'front_left=10',
+                                         '--camera-rate', 'front_right=10',
+                                         '--camera-rate', 'rear=10']
+    moved = car_file_text().replace(
+        'mount_error: {}              # e.g.',
+        'mount_error: {front_left: {rpy: [0, 0, 0.05]}}   # e.g.')
+    car = car_file.parse(moved)
+    assert car_file.camera_args(car)[-2:] == ['--camera-mount-error',
+                                              'front_left=0,0,0,0,0,0.05']
+    assert car_file.component_summary(car['slots']['cameras']['component']) == \
+        'cameras, 10 Hz, mount error front_left'
+    off = car_file.parse(car_file_text().replace(
+        "    part: sim\n    allowed: [sim, 'off']\n    switch: cameras",
+        "    part: 'off'\n    allowed: [sim, 'off']\n    switch: cameras"))
+    assert car_file.camera_args(off) == []
+    for bad in ({'rate': 500}, {'noise': {}}, {'mount_error': {'roof': {}}},
+                {'mount_error': {'rear': {'xyz': [0, 0, 2]}}}):
+        with pytest.raises(ValueError):
+            car_file.check_camera_component(bad)
