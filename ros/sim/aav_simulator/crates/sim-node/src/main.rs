@@ -94,7 +94,12 @@
 //!             .multipath_size_min, _max, .multipath_hold_min, _max, .multipath_settle,
 //!             .dropout_enter, .dropout_leave, .cov_gain (sim-core node.rs GPS_MODEL_KEYS;
 //!             unset: a perfect GPS), gps_mount_error_xyz (m), gps_rate (Hz, 5), gps_seed
-//!             (12; aav_description car_file.py sensor_params writes them all), gps_noise
+//!             (12; aav_description car_file.py sensor_params writes them all); RavenBody
+//!             step 4's, each only with <which>_component true: lidar_model.range_white,
+//!             .dropout_base, .dropout_range_k, .dropout_glancing, .dropout_glancing_angle
+//!             (rad), lidar_rate (10), lidar_seed (13), lidar_mount_error_xyz, _rpy; the
+//!             same for radar_* (seed 15); wheels_model.counts_per_rev, .window,
+//!             .speed_white, .slip, .slip_per_accel, wheels_seed (14), gps_noise
 //!             (true; false: no GPS noise at all, plain or measured: gps_part:=world), step (s),
 //!             clock_hz, real_time_factor (1.0; 0: as fast as it can), threads, camera_lockstep
 //!             (false; true: wait for the cameras, above), camera_timeout (s, wall: 10)
@@ -237,7 +242,44 @@ fn main() -> Result<()> {
         seed: params.gps_seed.get() as u64,
         mount_error: node::gps_mount_error(&params.gps_mount_error_xyz.get())?,
     };
+    // RavenBody step 4: each from its car file's slot under measured; none: today's.
+    let mut rays = [None, None];
+    for (slot, (which, p)) in rays.iter_mut().zip(&params.ray) {
+        if p.component.get() {
+            *slot = Some(node::ray_component(
+                which,
+                |name| params.sensor_model(name),
+                p.rate.get(),
+                p.seed.get() as u64,
+                node::mount_error(&p.mount_error_xyz.get(), &p.mount_error_rpy.get())?,
+            )?);
+        }
+    }
+    let [lidar_component, radar_component] = rays;
+    let wheels = if params.wheels_component.get() {
+        Some(node::wheels_component(
+            |name| params.sensor_model(name),
+            params.wheel_radius.get(),
+            params.wheels_seed.get() as u64,
+        )?)
+    } else {
+        None
+    };
     if profile == NoiseProfile::Measured {
+        for (which, c) in [("lidar", &lidar_component), ("radar", &radar_component)] {
+            if let Some(c) = c {
+                log_info!(
+                    node.logger(),
+                    "sensor_noise measured: the {which} at {} Hz, seed {}, {:?}",
+                    c.rate,
+                    c.seed,
+                    c
+                );
+            }
+        }
+        if let Some(w) = &wheels {
+            log_info!(node.logger(), "sensor_noise measured: the wheels, {w:?}");
+        }
         log_info!(
             node.logger(),
             "sensor_noise measured: the IMU at {} Hz, seed {}, {:?}",
@@ -292,7 +334,13 @@ fn main() -> Result<()> {
             ..plain_gps
         },
         profile,
-        components: Components { imu, gps },
+        components: Components {
+            imu,
+            gps,
+            lidar: lidar_component,
+            radar: radar_component,
+            wheels,
+        },
         lidar: params.lidar.get().then_some(LidarSpec::ROOF),
         radar: params.radar.get().then_some(LidarSpec::RADAR),
         seed: params.seed.get() as u64,
@@ -1073,6 +1121,12 @@ struct Params {
     gps_rate: ReadOnlyParameter<f64>,
     gps_seed: ReadOnlyParameter<i64>,
     gps_noise: ReadOnlyParameter<bool>,
+    /// RavenBody step 4: the lidar's, the radar's and the wheels' components, each with
+    /// `<which>_component` true; `<which>_model.<key>` by full name.
+    ray: Vec<(&'static str, RayParams)>,
+    sensor_model: Vec<(String, ReadOnlyParameter<f64>)>,
+    wheels_component: ReadOnlyParameter<bool>,
+    wheels_seed: ReadOnlyParameter<i64>,
     on_stands: ReadOnlyParameter<bool>,
     speed_wheels: ReadOnlyParameter<Arc<str>>,
     step: ReadOnlyParameter<f64>,
@@ -1083,7 +1137,24 @@ struct Params {
     camera_timeout: ReadOnlyParameter<f64>,
 }
 
+/// A lidar's or the radar's component parameters (`lidar_*`, `radar_*`).
+struct RayParams {
+    component: ReadOnlyParameter<bool>,
+    rate: ReadOnlyParameter<f64>,
+    seed: ReadOnlyParameter<i64>,
+    mount_error_xyz: ReadOnlyParameter<Arc<[f64]>>,
+    mount_error_rpy: ReadOnlyParameter<Arc<[f64]>>,
+}
+
 impl Params {
+    /// A `<which>_model.<key>` number by its full name (0 when not declared).
+    fn sensor_model(&self, name: &str) -> f64 {
+        self.sensor_model
+            .iter()
+            .find(|(key, _)| key == name)
+            .map_or(0.0, |(_, p)| p.get())
+    }
+
     fn declare(node: &Node) -> Result<Self> {
         let number = |name: &str, default: f64| -> Result<ReadOnlyParameter<f64>> {
             Ok(node.declare_parameter(name).default(default).read_only()?)
@@ -1160,6 +1231,43 @@ impl Params {
             gps_rate: number("gps_rate", 5.0)?,
             gps_seed: node.declare_parameter("gps_seed").default(12).read_only()?,
             gps_noise: flag("gps_noise", true)?,
+            ray: [("lidar", 13), ("radar", 15)]
+                .into_iter()
+                .map(|(which, seed)| {
+                    Ok((
+                        which,
+                        RayParams {
+                            component: flag(&format!("{which}_component"), false)?,
+                            rate: number(&format!("{which}_rate"), 10.0)?,
+                            seed: node
+                                .declare_parameter(format!("{which}_seed"))
+                                .default(seed)
+                                .read_only()?,
+                            mount_error_xyz: xyz(&format!("{which}_mount_error_xyz"), [0.0; 3])?,
+                            mount_error_rpy: xyz(&format!("{which}_mount_error_rpy"), [0.0; 3])?,
+                        },
+                    ))
+                })
+                .collect::<Result<_>>()?,
+            sensor_model: ["lidar_model", "radar_model"]
+                .iter()
+                .flat_map(|prefix| {
+                    node::RAY_MODEL_KEYS
+                        .iter()
+                        .map(move |(key, _)| format!("{prefix}.{key}"))
+                })
+                .chain(
+                    node::WHEEL_MODEL_KEYS
+                        .iter()
+                        .map(|(key, _)| format!("wheels_model.{key}")),
+                )
+                .map(|name| Ok((name.clone(), number(&name, 0.0)?)))
+                .collect::<Result<_>>()?,
+            wheels_component: flag("wheels_component", false)?,
+            wheels_seed: node
+                .declare_parameter("wheels_seed")
+                .default(14)
+                .read_only()?,
             on_stands: flag("on_stands", false)?,
             speed_wheels: text("speed_wheels", "rear")?,
             step: number("step", 0.001)?,

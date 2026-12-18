@@ -1,0 +1,22 @@
+# The roof lidar's noise (a Velodyne VLP-16, as Ravensim draws it): a sensor model file.
+#
+# docs/designs/2026-12-06_physics-and-sensor-parts.md, sections 5 and 6 (step 3); RavenBody
+# step 4. Read by aav_description car_file.py sensor_params() when a virtual car's lidar
+# component names `model: vlp16` and the run says sensor_noise:=measured. Ravensim adds it
+# (sim-core lidar.rs Dropout); plain, the default, ignores it.
+#
+# EVERY NUMBER HERE IS A GUESS until the lidar is measured on the car (a still wall at a
+# few ranges and angles). Each is tagged GUESS with where it came from.
+#
+# Each hit is lost with chance base + range_k (r / 100 m)^2 + glancing (only where the ray
+# meets the surface more than glancing_angle_deg from its normal), at most 1.
+
+kind: lidar
+source: GUESS
+
+range_white: 0.03            # m, a ray. GUESS: Velodyne's +-3 cm, Ravensim's plain number
+dropout:
+  base: 0.01                 # GUESS: 1 % of hits lost anywhere
+  range_k: 0.2               # GUESS: 20 % more at 100 m (the VLP-16's rated range)
+  glancing: 0.5              # GUESS: half the rays lost on a surface met edge-on
+  glancing_angle_deg: 75     # degrees from the normal. GUESS (the design's)

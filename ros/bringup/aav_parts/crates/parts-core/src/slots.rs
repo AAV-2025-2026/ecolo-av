@@ -330,7 +330,32 @@ mod tests {
     fn the_default_virtual_car_file_reads() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let names: Vec<&str> = slots.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["follower", "gps", "imu", "localization"]);
+        // By name (RavenBody step 4 added lidar, radar and wheels).
+        assert_eq!(
+            names,
+            [
+                "follower",
+                "gps",
+                "imu",
+                "lidar",
+                "localization",
+                "radar",
+                "wheels"
+            ]
+        );
+        // Parts inside Ravensim name no launch file; each has a component.
+        for slot in slots
+            .iter()
+            .filter(|s| ["lidar", "radar", "wheels"].contains(&s.name.as_str()))
+        {
+            assert_eq!(slot.launch, None, "{}", slot.name);
+            assert!(slot.component.is_some(), "{}", slot.name);
+        }
+        assert_eq!(
+            slots[3].component.as_deref(),
+            Some("vlp16, lidar_link, 10 Hz, seed 13")
+        );
+        assert_eq!(slots[3].value("off"), "false");
         let gps = &slots[1];
         assert_eq!(gps.part, "real");
         assert_eq!(gps.allowed, ["real", "world", "off"]);
@@ -339,9 +364,9 @@ mod tests {
             Some(("aav_sim_models".into(), "part_gps.launch.py".into()))
         );
         assert!(gps.is_sensor() && !slots[0].is_sensor());
-        assert_eq!(slots[3].value("gps_ekf"), "false");
-        assert_eq!(slots[3].part_for_value("false"), Some("gps_ekf"));
-        assert_eq!(slots[3].part_for_value("true"), None);
+        assert_eq!(slots[4].value("gps_ekf"), "false");
+        assert_eq!(slots[4].part_for_value("false"), Some("gps_ekf"));
+        assert_eq!(slots[4].part_for_value("true"), None);
         // Physics and sensor parts, step 1: the IMU slot and its component.
         let imu = &slots[2];
         assert_eq!(

@@ -19,6 +19,7 @@ use crate::noise::{component_seed, Noise};
 use crate::scene::Mesh;
 use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
 use crate::sensors::imu::ImuNoise;
+use crate::sensors::wheels::WheelEncoder;
 use crate::sensors::{Components, NoiseProfile};
 use crate::vehicle::Vehicle;
 use crate::world::World;
@@ -364,6 +365,8 @@ pub struct Simulator {
     lidar_noise: Noise,
     radar_noise: Noise,
     wheel_noise: Noise,
+    /// The wheels' encoder under `sensor_noise:=measured` with a wheels component.
+    wheels_measured: Option<WheelEncoder>,
     /// m, m, rad: how far the wheels' odometry has drifted from the truth's (noisy
     /// wheels only), in the odometry's frame.
     drift: [f64; 3],
@@ -456,7 +459,7 @@ impl Simulator {
     /// A simulator moving any kind of [`Vehicle`], at (x, y, yaw) in the world.
     #[must_use]
     pub fn with_vehicle(
-        settings: Settings,
+        mut settings: Settings,
         world: World,
         mut vehicle: Vehicle,
         start: (f64, f64, f64),
@@ -480,15 +483,45 @@ impl Simulator {
                 Noise::portable(component_seed(settings.seed, "gps", gps.seed)),
             )
         });
+        let imu_noise = seed.fork();
+        let gps_noise = seed.fork();
+        let mut lidar_noise = seed.fork();
+        let mut radar_noise = seed.fork();
+        // Forked last: the other sensors' noise stays as it was.
+        let wheel_noise = seed.fork();
+        let mut wheels_measured = None;
+        if settings.profile == NoiseProfile::Measured {
+            // RavenBody step 4: the lidar's, the radar's and the wheels' components, each
+            // on its own stream; a sensor without one stays today's.
+            let run = settings.seed;
+            let c = settings.components.clone();
+            if let Some(lidar) = c.lidar {
+                settings.lidar = settings.lidar.map(|spec| lidar.spec(spec));
+                // Where it really sits: the stack still believes vehicle.yaml's mount.
+                settings.mounts.lidar = settings.mounts.lidar.then(&lidar.mount_error);
+                lidar_noise = Noise::portable(component_seed(run, "lidar", lidar.seed));
+            }
+            if let Some(radar) = c.radar {
+                settings.radar = settings.radar.map(|spec| radar.spec(spec));
+                settings.mounts.radar = settings.mounts.radar.then(&radar.mount_error);
+                radar_noise = Noise::portable(component_seed(run, "radar", radar.seed));
+            }
+            wheels_measured = c.wheels.map(|w| {
+                WheelEncoder::new(
+                    w.model,
+                    Noise::portable(component_seed(run, "wheels", w.seed)),
+                )
+            });
+        }
         Self {
-            imu_noise: seed.fork(),
+            imu_noise,
             imu_measured,
-            gps_noise: seed.fork(),
+            gps_noise,
             gps_measured,
-            lidar_noise: seed.fork(),
-            radar_noise: seed.fork(),
-            // Forked last: the other sensors' noise stays as it was.
-            wheel_noise: seed.fork(),
+            lidar_noise,
+            radar_noise,
+            wheel_noise,
+            wheels_measured,
             drift: [0.0; 3],
             movers: Vec::new(),
             imu_last: None,
@@ -884,7 +917,16 @@ impl Simulator {
         let g = self.settings.geometry;
         let tyres = match self.stance {
             Stance::OnGround => {
-                if self.settings.noise.wheels_noisy() {
+                if let Some(encoder) = self.wheels_measured.as_mut() {
+                    // Measured: whole edges and slip with acceleration (RavenBody step 4).
+                    let read = encoder.read(s.speed, s.accel, dt);
+                    let yaw_rate = if s.speed.abs() > 0.01 {
+                        s.yaw_rate * read / s.speed
+                    } else {
+                        0.0
+                    };
+                    self.read(read, yaw_rate, &body, dt);
+                } else if self.settings.noise.wheels_noisy() {
                     self.read_wheels(s.speed, s.yaw_rate, &body, dt);
                 } else if self.drift != [0.0; 3] {
                     // What the wheels counted on stands stays counted.

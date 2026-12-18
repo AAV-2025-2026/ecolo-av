@@ -549,8 +549,8 @@ mod tests {
             })
         );
         assert_eq!(
-            k.request("wheels", "x", "web", 2.0, &none),
-            Err(Refusal::NoSlot("wheels".into()))
+            k.request("wings", "x", "web", 2.0, &none),
+            Err(Refusal::NoSlot("wings".into()))
         );
         assert_eq!(
             k.request("localization", "gps_ekf", "web", 2.0, &none),
@@ -730,7 +730,8 @@ mod tests {
     fn the_announcer_shows_the_car_file_read_only() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let views = SlotView::from_car_file(&slots, Kind::Virtual);
-        assert_eq!(views.len(), 4);
+        // follower, gps, imu, lidar, localization, radar, wheels (RavenBody step 4).
+        assert_eq!(views.len(), 7);
         assert_eq!(views[2].component, "imu_yahboom, imu_link, 200 Hz, seed 11");
         assert!(views
             .iter()

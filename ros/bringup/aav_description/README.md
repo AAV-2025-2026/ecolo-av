@@ -183,12 +183,16 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 | gps (virtual) | `gps_part` (real, world, off) | `aav_sim_models` `part_gps.launch.py` |
 | localization | `ndt_ekf` (auto, gps_ekf = false) | `aav_localization` `part_localization.launch.py` |
 | imu (virtual) | `imu_part` (sim, off), with a `component:` | `aav_sim_models` `part_imu.launch.py` |
+| lidar, radar (virtual) | `lidar`, `radar` (sim = true, off = false), with a `component:` | none: inside Ravensim (`INSIDE_RAVENSIM`) |
+| wheels (virtual) | `wheels_part` (sim, ideal), with a `component:` | none: inside Ravensim |
 | imu, gps, lidar (real) | `imu`, `gps`, `lidar` (real = true), `stands: true` | the car's drivers |
 
 ### `aav_description.sensor_models` (no ROS): sensor model files
 
 `config/sensors/<name>.yaml`: one sensor type's noise, as densities (physics and sensor
-parts, step 1). `imu_yahboom.yaml` (densities), `zed_f9r.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout) and `neo_m9n.yaml` (the car's receiver since 3 Dec; the virtual car's, at 10 Hz: its white noise and drift from the 4 Dec drive, its dropout off); **every other number in them is a GUESS**
+parts, step 1). Since 17 Dec (RavenBody step 4) also `vlp16.yaml` (the lidar: range noise and
+lost rays), `ti_iwr6843.yaml` (the radar: today's noise) and `wheel_encoder.yaml` (the counting
+window and slip; the count is `vehicle.yaml`'s): `ray_numbers`, `wheels_numbers`, every number GUESS. `imu_yahboom.yaml` (densities), `zed_f9r.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout) and `neo_m9n.yaml` (the car's receiver since 3 Dec; the virtual car's, at 10 Hz: its white noise and drift from the 4 Dec drive, its dropout off); **every other number in them is a GUESS**
 until the stand recording (step 0) and an RTK drive, tagged so in the files.
 
 | Item | What |

@@ -62,7 +62,11 @@ SLOT_KEYS = ('part', 'allowed', 'switch', 'values', 'launch', 'topics', 'ready_t
 COMPONENT_KEYS = ('model', 'mount', 'mount_error', 'rate', 'seed', 'noise')
 # Each sensor slot's mount: vehicle.yaml's link, always (PQ3).
 SENSOR_LINKS = {'imu': 'imu_link', 'gps': 'gps_link', 'lidar': 'lidar_link',
-                'radar': 'radar_link'}
+                'radar': 'radar_link', 'wheels': 'base_link'}
+# Slots whose part runs inside Ravensim itself (RavenBody step 4): their switch turns a
+# piece of simulator on or off, so they have no part launch file of their own, and the
+# parts keeper never swaps them while the car drives.
+INSIDE_RAVENSIM = ('lidar', 'radar', 'wheels')
 # The most a mount error may be, each axis: m and rad (sim-core node.rs MOST_MOUNT_ERROR).
 MOST_MOUNT_ERROR = 0.5
 # sensor_noise:= (sim-core sensors/mod.rs NoiseProfile).
@@ -118,7 +122,7 @@ def check_slot(name: str, spec, kind: str, where: str = 'the car file') -> Dict:
     launch = spec.get('launch')
     if launch is not None and not (isinstance(launch, str) and LAUNCH.fullmatch(launch)):
         raise ValueError(f"{what}: launch '{launch}' is not <package>/<file>.launch.py")
-    if launch is None and kind == cars.VIRTUAL:
+    if launch is None and kind == cars.VIRTUAL and name not in INSIDE_RAVENSIM:
         raise ValueError(f'{what}: a virtual car names its part launch file (launch:)')
     topics = _text_list(spec.get('topics'), f'{what}: topics')
     if not all(t.startswith('/') for t in topics):
@@ -172,6 +176,8 @@ def check_component(slot: str, spec, what: str = 'a slot') -> Dict:
     if mount != link:
         raise ValueError(f"{what}: mount {mount!r}: vehicle.yaml's {link}, always (a "
                          'virtual car may add a mount_error)')
+    if slot == 'wheels' and spec.get('mount_error'):
+        raise ValueError(f'{what}: the wheels have no mount_error (they are the car)')
     error = spec.get('mount_error') or {}
     if not isinstance(error, dict) or set(error) - {'xyz', 'rpy'}:
         raise ValueError(f'{what}: mount_error is {{xyz: [m, m, m], rpy: [rad, rad, rad]}}')
@@ -368,6 +374,9 @@ def keeper_entries(slot: str, text: str) -> List[str]:
 # gives today's numbers and today's code path.
 IMU_PREFIX = 'imu_model.'
 GPS_PREFIX = 'gps_model.'
+# RavenBody step 4: the lidar's, the radar's and the wheels' (`<slot>_model.<key>`).
+RAY_SLOTS = ('lidar', 'radar')
+WHEELS_IDEAL = 'ideal'      # wheels_part:=ideal: perfect wheels, no component
 
 
 def check_profile(name: str) -> str:
@@ -459,9 +468,63 @@ def imu_numbers(car: Mapping, typed: Optional[Mapping[str, float]] = None) -> Di
     return sensor_models.imu_numbers({'kind': 'imu', **numbers}, typed, 'imu_model.*:=')
 
 
+def ray_component(car: Mapping, slot: str) -> Optional[Mapping]:
+    """Return a lidar's or the radar's component (`slot`), or None: off, or none given."""
+    spec = car.get('slots', {}).get(slot)
+    if not spec or spec['part'] == 'off':
+        return None
+    return spec.get('component')
+
+
+def wheels_component(car: Mapping) -> Optional[Mapping]:
+    """Return the wheels' component, or None: wheels_part ideal, or none given."""
+    spec = car.get('slots', {}).get('wheels')
+    if not spec or spec['part'] == WHEELS_IDEAL:
+        return None
+    return spec.get('component')
+
+
+def body_sensor_params(car: Mapping, counts_per_rev: int) -> Dict:
+    """
+    Return simulator's lidar_*, radar_* and wheels_* parameters (RavenBody step 4).
+
+    Only for a slot with a component: `<slot>_component: True`, its model's numbers
+    (`<slot>_model.<key>`: the file, then the component's noise:), rate, seed and mount
+    error; the wheels' count is vehicle.yaml's `counts_per_rev`. A slot without one stays
+    today's, even under measured.
+    """
+    params = {}
+    for slot in RAY_SLOTS:
+        component = ray_component(car, slot)
+        if component is None:
+            continue
+        where = f"config/sensors/{component['model']}.yaml"
+        numbers = sensor_models.ray_numbers(sensor_models.load(component['model']),
+                                            component['noise'], where)
+        params.update({f'{slot}_component': True,
+                       **{f'{slot}_model.{k}': v for k, v in numbers.items()},
+                       f'{slot}_rate': component['rate'], f'{slot}_seed': component['seed'],
+                       f'{slot}_mount_error_xyz': component['mount_error']['xyz'],
+                       f'{slot}_mount_error_rpy': component['mount_error']['rpy']})
+    wheels = wheels_component(car)
+    if wheels is not None:
+        where = f"config/sensors/{wheels['model']}.yaml"
+        numbers = sensor_models.wheels_numbers(sensor_models.load(wheels['model']),
+                                               wheels['noise'], where)
+        if not isinstance(counts_per_rev, int) or counts_per_rev < 1:
+            raise ValueError(f"vehicle.yaml encoder_counts_per_rev {counts_per_rev!r}: "
+                             'a whole number, 1 or more')
+        params.update({'wheels_component': True,
+                       'wheels_model.counts_per_rev': float(counts_per_rev),
+                       **{f'wheels_model.{k}': v for k, v in numbers.items()},
+                       'wheels_seed': wheels['seed']})
+    return params
+
+
 def sensor_params(car: Mapping, profile: str,
                   typed: Optional[Mapping[str, float]] = None,
-                  typed_gps: Optional[Mapping[str, float]] = None) -> Dict:
+                  typed_gps: Optional[Mapping[str, float]] = None,
+                  counts_per_rev: Optional[int] = None) -> Dict:
     """
     Return simulator's sensor parameters for this car file and sensor_noise:=`profile`.
 
@@ -469,7 +532,9 @@ def sensor_params(car: Mapping, profile: str,
     the IMU component's model (imu_model.<key>), mount error, rate and seed; the GPS
     component's (gps_model.<key>, gps_model.sky_elevations in rad, gps_mount_error_xyz,
     gps_rate, gps_seed). `typed`, `typed_gps`: the imu_model.<key>:= and gps_model.<key>:=
-    switches typed by hand (typed_imu_model, typed_gps_model).
+    switches typed by hand (typed_imu_model, typed_gps_model). With `counts_per_rev`
+    (vehicle.yaml's encoder_counts_per_rev): the lidar's, radar's and wheels' too
+    (body_sensor_params).
     """
     profile = check_profile(profile)
     if profile == 'plain':
@@ -486,6 +551,8 @@ def sensor_params(car: Mapping, profile: str,
         params.update({f'{GPS_PREFIX}{k}': v for k, v in gps_numbers(car, typed_gps).items()})
         params.update({'gps_mount_error_xyz': gps['mount_error']['xyz'],
                        'gps_rate': gps['rate'], 'gps_seed': gps['seed']})
+    if counts_per_rev is not None:
+        params.update(body_sensor_params(car, counts_per_rev))
     return params
 
 

@@ -211,3 +211,86 @@ def gps_numbers(model: Mapping, overrides: Optional[Mapping] = None,
         raise ValueError(f'{where}: sky elevations_deg: a list of degrees, 0 to 90')
     numbers['sky_elevations'] = [math.radians(float(e)) for e in elevations]
     return numbers
+
+
+# A lidar's or the radar's model file (RavenBody step 4; physics and sensor parts, step 3):
+# its numbers, flat, as simulator's lidar_model.<key> and radar_model.<key> take them, and
+# the most each may be (sim-core node.rs RAY_MODEL_KEYS). The file nests the dropout and
+# gives its angle in degrees; flat, it is in radians.
+RAY_KEYS = {'range_white': 1.0, 'dropout_base': 1.0, 'dropout_range_k': 1.0,
+            'dropout_glancing': 1.0, 'dropout_glancing_angle': math.pi / 2}
+RAY_KINDS = ('lidar', 'radar')
+DROPOUT_PARTS = {'base': 'dropout_base', 'range_k': 'dropout_range_k',
+                 'glancing': 'dropout_glancing', 'glancing_angle_deg': 'dropout_glancing_angle'}
+
+
+def _flat_rays(source: Mapping, where: str) -> Dict:
+    flat = {}
+    for key, value in source.items():
+        if key in ('kind', 'source'):
+            continue
+        if key == 'dropout':
+            if not isinstance(value, dict) or set(value) - set(DROPOUT_PARTS):
+                raise ValueError(f'{where}: dropout is {{{", ".join(DROPOUT_PARTS)}}}')
+            for part, v in value.items():
+                if part == 'glancing_angle_deg':
+                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+                        raise ValueError(f'{where}: dropout.glancing_angle_deg: a number')
+                    v = math.radians(float(v))
+                flat[DROPOUT_PARTS[part]] = v
+            continue
+        if key not in RAY_KEYS:
+            raise ValueError(f'{where}: unknown {key} (use {", ".join(RAY_KEYS)}, or dropout)')
+        flat[key] = value
+    return flat
+
+
+def ray_numbers(model: Mapping, overrides: Optional[Mapping] = None,
+                where: str = 'the lidar model') -> Dict[str, float]:
+    """
+    Return a lidar's or the radar's numbers, flat (RAY_KEYS), checked; `overrides` win.
+
+    The file: `range_white` (m, a ray) and `dropout: {base, range_k, glancing,
+    glancing_angle_deg}`; an override may nest the same way or use the flat names. A key
+    not given is 0: no noise, no ray lost.
+    """
+    if model.get('kind') not in RAY_KINDS:
+        raise ValueError(f"{where}: kind {model.get('kind')!r}, not lidar or radar")
+    flat = {**_flat_rays(model, where), **_flat_rays(overrides or {}, where)}
+    numbers = {}
+    for key, most in RAY_KEYS.items():
+        value = flat.get(key, 0.0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f'{where}: {key}: a number, not {value!r}')
+        if not 0.0 <= float(value) <= most:
+            raise ValueError(f'{where}: {key}: {value} is not between 0 and {most:g}')
+        numbers[key] = float(value)
+    return numbers
+
+
+# The wheels' encoder model file: what simulator's wheels_model.<key> take (sim-core node.rs
+# WHEEL_MODEL_KEYS), but the count, which is vehicle.yaml's encoder_counts_per_rev.
+WHEEL_KEYS = {'window': 1.0, 'speed_white': 1.0, 'slip': 0.5, 'slip_per_accel': 0.5}
+
+
+def wheels_numbers(model: Mapping, overrides: Optional[Mapping] = None,
+                   where: str = 'the wheels model') -> Dict[str, float]:
+    """Return a wheel encoder's numbers (WHEEL_KEYS), checked; `overrides` win; window > 0."""
+    if model.get('kind') != 'wheels':
+        raise ValueError(f"{where}: kind {model.get('kind')!r}, not wheels")
+    flat = {k: v for k, v in {**model, **(overrides or {})}.items()
+            if k not in ('kind', 'source')}
+    unknown = sorted(set(flat) - set(WHEEL_KEYS))
+    if unknown:
+        raise ValueError(f'{where}: unknown {", ".join(unknown)} (use {", ".join(WHEEL_KEYS)})')
+    numbers = {}
+    for key, most in WHEEL_KEYS.items():
+        value = flat.get(key, 0.0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f'{where}: {key}: a number, not {value!r}')
+        if not 0.0 <= float(value) <= most:
+            raise ValueError(f'{where}: {key}: {value} is not between 0 and {most:g}')
+        numbers[key] = float(value)
+    if numbers['window'] <= 0.0:
+        raise ValueError(f'{where}: window: above 0 s (how long the wheel node counts)')
+    return numbers

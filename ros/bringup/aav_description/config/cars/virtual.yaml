@@ -62,3 +62,45 @@ slots:
     launch: aav_localization/part_localization.launch.py
     topics: [/localization/odom/global]
     ready_topic: /localization/odom/global
+  # RavenBody step 4: the lidar, the radar and the wheels as components (physics and
+  # sensor parts, step 3). Their parts run inside Ravensim itself, so they name no part
+  # launch file and the parts keeper never swaps them. plain, the default, ignores their
+  # components; under sensor_noise:=measured each is its model file, its rate, its own seed
+  # and where it really sits (mount_error, unknown to the stack).
+  lidar:
+    part: sim                      # Ravensim's roof lidar; off: none (lidar:=false)
+    allowed: [sim, 'off']
+    switch: lidar
+    values: {sim: 'true', 'off': 'false'}
+    topics: [/sensors/lidar/points]
+    component:
+      model: vlp16                 # config/sensors/vlp16.yaml: range noise, lost rays
+      mount: lidar_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
+      rate: 10
+      seed: 13
+      noise: {}                    # e.g. {range_white: 0.06}: a noisier lidar
+  radar:
+    part: sim                      # Ravensim's radar stand-in; off: none (radar:=false)
+    allowed: [sim, 'off']
+    switch: radar
+    values: {sim: 'true', 'off': 'false'}
+    topics: [/sensors/radar/points]
+    component:
+      model: ti_iwr6843            # config/sensors/ti_iwr6843.yaml: today's noise
+      mount: radar_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
+      rate: 10
+      seed: 15
+      noise: {}
+  wheels:
+    part: sim                      # encoder steps and slip under measured; ideal: perfect
+    allowed: [sim, ideal]
+    switch: wheels_part
+    topics: [/vehicle/odom, /vehicle/wheels]
+    component:
+      model: wheel_encoder         # config/sensors/wheel_encoder.yaml; the count: vehicle.yaml
+      mount: base_link
+      rate: 50
+      seed: 14
+      noise: {}

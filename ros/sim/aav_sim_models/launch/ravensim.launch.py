@@ -6,6 +6,7 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
       [radar:=true] [cameras:=true] [chase_camera:=true] [camera_lockstep:=auto]
       [graphics:=auto] [season:=auto] [sun_time:=] [gps_part:=real] [imu_part:=sim]
       [keeper_slots:=] [gps_announce_delay:=0.0] [sensor_noise:=plain] [car_file:=]
+      [wheels_part:=sim]
       [imu_model.<key>:=] [gps_model.<key>:=]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
@@ -463,7 +464,12 @@ def sensor_components(context):
     the_car = car_file.load(path or car_file.default_path(cars.VIRTUAL))
     typed = car_file.typed_imu_model(context.launch_configurations)
     typed_gps = car_file.typed_gps_model(context.launch_configurations)
-    sensors = car_file.sensor_params(the_car, profile, typed, typed_gps)
+    # RavenBody step 4: the lidar's, radar's and wheels' components too; the wheels' count
+    # is vehicle.yaml's. wheels_part:=ideal (typed, or the car file's): perfect wheels.
+    counts = int(vehicle.load()['vehicle']['encoder_counts_per_rev'])
+    sensors = car_file.sensor_params(the_car, profile, typed, typed_gps, counts)
+    if LaunchConfiguration('wheels_part').perform(context).strip() == car_file.WHEELS_IDEAL:
+        sensors = {k: v for k, v in sensors.items() if not k.startswith('wheels_')}
     print(f'[ravensim.launch.py] sensor_noise:=measured: {sensors}', flush=True)
     return sensors, car_file.imu_relay_params(the_car, profile, typed)
 
@@ -536,6 +542,10 @@ def generate_launch_description():
                                           "world's origin"),
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='rad: start the car turned this far left of east'),
+        DeclareLaunchArgument('wheels_part', default_value='sim',
+                              description="the wheels (RavenBody step 4): sim (under "
+                                          "sensor_noise:=measured the car file's encoder "
+                                          'and slip) or ideal (perfect wheels)'),
         DeclareLaunchArgument('lidar', default_value='true',
                               description='a simulated 16-beam roof lidar, on '
                                           '/sensors/lidar/points (world:=road)'),

@@ -154,14 +154,15 @@ def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
 
 def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
-    path = a_car_file(tmp_path, 'virtual', """  radar:
+    # The radar's switch is a slot's since RavenBody step 4; the cameras' is not.
+    path = a_car_file(tmp_path, 'virtual', """  cameras:
     part: 'on'
     allowed: ['on']
-    switch: radar
+    switch: cameras
     launch: aav_sim_models/part_gps.launch.py
-    topics: [/sensors/radar/points]
+    topics: [/sensors/camera/front_left/image_raw]
 """)
-    with pytest.raises(ValueError, match='radar:=, which sim.launch.py does not take'):
+    with pytest.raises(ValueError, match='cameras:=, which sim.launch.py does not take'):
         started(SIM, car_file=path)
 
 
@@ -351,6 +352,24 @@ def test_measured_gives_the_virtual_cars_gps_component(monkeypatch, nobody_there
     # sim_gps passes the simulator's covariance on: it takes no new parameter.
     assert set(node_parameters(SIM, 'sim_gps', sensor_noise='measured')) == set(
         node_parameters(SIM, 'sim_gps'))
+
+
+def test_measured_gives_the_lidar_radar_and_wheels_their_components(monkeypatch,
+                                                                   nobody_there):
+    # RavenBody step 4: plain gives none of them; measured each from its slot.
+    plain = node_parameters(SIM, 'simulator', world='road')
+    assert not any(k.startswith(('lidar_model', 'radar_model', 'wheels_', 'lidar_comp',
+                                 'radar_comp')) for k in plain)
+    assert (plain['lidar'], plain['radar']) == (True, True), 'today: both on'
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    simulator = node_parameters(SIM, 'simulator', sensor_noise='measured', world='road')
+    assert simulator['lidar_component'] and simulator['radar_component']
+    assert simulator['lidar_model.dropout_base'] == 0.01        # vlp16.yaml's
+    assert simulator['wheels_model.counts_per_rev'] == 8.0      # vehicle.yaml's
+    ideal = node_parameters(SIM, 'simulator', sensor_noise='measured', world='road',
+                            wheels_part='ideal')
+    assert not any(k.startswith('wheels_') for k in ideal)
+    assert node_parameters(SIM, 'simulator', world='road', lidar='false')['lidar'] is False
 
 
 def test_a_typed_imu_model_number_wins(monkeypatch, nobody_there):

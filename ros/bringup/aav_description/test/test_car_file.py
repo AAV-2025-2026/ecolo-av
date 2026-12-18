@@ -35,7 +35,9 @@ def test_the_default_files_give_todays_defaults():
     ours = stacks.resolve(league, stacks.DEFAULT, {}, SIM_FALLBACK)
     virtual = car_file.arguments(VIRTUAL)
     assert virtual == {'tracker': ours['tracker'], 'gps_part': 'real', 'imu_part': 'sim',
-                       'ndt_ekf': ours['ndt_ekf']}
+                       'ndt_ekf': ours['ndt_ekf'],
+                       # RavenBody step 4: sim.launch.py's PART_FALLBACK, today's.
+                       'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim'}
     # The car: car.launch.py's fallbacks (CAR_FALLBACK).
     assert car_file.arguments(REAL) == {'tracker': vehicle.DEFAULT_TRACKER,
                                         'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
@@ -57,7 +59,9 @@ def test_every_slot_has_its_switch_and_topics():
         for slot in car['slots'].values():
             assert slot['switch'] and slot['topics']
             assert car_file.value(slot) is not None
-    assert all(s['launch'] for s in VIRTUAL['slots'].values())
+    assert all(s['launch'] for name, s in VIRTUAL['slots'].items()
+               if name not in car_file.INSIDE_RAVENSIM)
+    assert not any(VIRTUAL['slots'][name]['launch'] for name in car_file.INSIDE_RAVENSIM)
     assert car_file.stands_topics(REAL) == ['/sensors/imu/data_raw', '/sensors/gps/fix',
                                             '/sensors/lidar/points']
     assert car_file.stands_topics(VIRTUAL) == []
@@ -165,7 +169,8 @@ def test_a_switch_a_launch_doesnt_leave_to_the_file_is_refused():
 
 def test_the_log_line_names_each_part():
     assert car_file.describe(VIRTUAL) == ("car 'mpc-1' (virtual): follower mpc, "
-                                          'gps real, imu sim, localization auto')
+                                          'gps real, imu sim, localization auto, lidar sim, '
+                                          'radar sim, wheels sim')
 
 
 # Physics and sensor parts, step 1: sensor components.
@@ -386,3 +391,78 @@ def test_the_imu_model_file_is_marked_guess_and_reads():
     with pytest.raises(ValueError, match='not imu'):
         sensor_models.imu_numbers({'kind': 'gps'})
     assert sensor_models.per_reading(0.01, 100.0) == pytest.approx(0.1)
+
+
+def test_the_lidar_radar_and_wheels_are_slots_with_components():
+    # RavenBody step 4: each a slot; none of them a keeper's.
+    for name, model in (('lidar', 'vlp16'), ('radar', 'ti_iwr6843'),
+                        ('wheels', 'wheel_encoder')):
+        assert VIRTUAL['slots'][name]['component']['model'] == model
+        assert name not in car_file.KEEPER_SLOTS
+    assert car_file.value(VIRTUAL['slots']['lidar'], 'off') == 'false'
+    # plain ignores them: the same one parameter as before.
+    assert car_file.sensor_params(VIRTUAL, 'plain', counts_per_rev=8) == {
+        'sensor_noise': 'plain'}
+
+
+def test_measured_gives_the_lidar_radar_and_wheels_their_models():
+    params = car_file.sensor_params(VIRTUAL, 'measured', counts_per_rev=8)
+    assert params['lidar_component'] and params['radar_component']
+    assert params['lidar_model.range_white'] == 0.03
+    assert params['lidar_model.dropout_glancing_angle'] == pytest.approx(math.radians(75))
+    assert params['radar_model.range_white'] == 0.05
+    assert params['radar_model.dropout_base'] == 0.0
+    assert (params['lidar_seed'], params['radar_seed'], params['wheels_seed']) == (13, 15, 14)
+    assert params['wheels_model.counts_per_rev'] == 8.0
+    assert params['wheels_model.window'] == 0.5
+    # Without the count (a caller from before step 4): no body sensors at all.
+    assert not any(k.startswith(('lidar_', 'radar_', 'wheels_'))
+                   for k in car_file.sensor_params(VIRTUAL, 'measured'))
+
+
+def test_a_noisier_lidar_and_ideal_wheels():
+    # CUJ 2: a copy of virtual.yaml with the lidar's noise: {range_white: 0.06}.
+    with open(car_file.default_path(cars.VIRTUAL)) as f:
+        text = f.read()
+    noisy = text.replace("noise: {}                    # e.g. {range_white: 0.06}",
+                         'noise: {range_white: 0.06}   # e.g.')
+    assert noisy != text
+    car = car_file.parse(noisy)
+    params = car_file.sensor_params(car, 'measured', counts_per_rev=8)
+    assert params['lidar_model.range_white'] == 0.06
+    ideal = car_file.parse(text.replace('part: sim                      # encoder steps',
+                                        'part: ideal                    # encoder steps'))
+    assert 'wheels_component' not in car_file.sensor_params(ideal, 'measured',
+                                                             counts_per_rev=8)
+    off = car_file.parse(text.replace("part: sim                      # Ravensim's roof",
+                                      "part: 'off'                    # Ravensim's roof"))
+    assert 'lidar_component' not in car_file.sensor_params(off, 'measured', counts_per_rev=8)
+
+
+@pytest.mark.parametrize('broken, why', [
+    ({'range_white': 2.0}, 'range_white'),
+    ({'dropout': {'base': -0.1}}, 'dropout_base'),
+    ({'dropout': {'colour': 1}}, 'dropout is'),
+    ({'beams': 32}, 'unknown beams'),
+])
+def test_a_bad_lidar_model_is_refused(broken, why):
+    model = sensor_models.load('vlp16')
+    with pytest.raises(ValueError, match=why):
+        sensor_models.ray_numbers(model, broken)
+
+
+def test_the_new_model_files_are_marked_guess():
+    for name in ('vlp16', 'ti_iwr6843', 'wheel_encoder'):
+        assert sensor_models.load(name)['source'] == 'GUESS'
+    with pytest.raises(ValueError, match='window'):
+        sensor_models.wheels_numbers(sensor_models.load('wheel_encoder'), {'window': 0})
+    with pytest.raises(ValueError, match='not wheels'):
+        sensor_models.wheels_numbers(sensor_models.load('vlp16'))
+
+
+def test_the_wheels_have_no_mount_error():
+    with pytest.raises(ValueError, match='no mount_error'):
+        car_file.check_component('wheels', {'model': 'wheel_encoder', 'mount': 'base_link',
+                                            'rate': 50,
+                                            'mount_error': {'xyz': [0.1, 0, 0]}})
+

@@ -641,7 +641,9 @@ STACK_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER,
 
 # The parts' switches a car file may set that are neither a stack's nor a set-up's,
 # declared empty so one typed by hand wins; with neither, this fallback.
-PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim'}
+PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim',
+                 # RavenBody step 4: the lidar, radar and wheels slots.
+                 'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim'}
 # Every switch a car file may set (car_file.check_switches).
 CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
 
@@ -888,6 +890,7 @@ def launch_setup(context):
                    car_files.typed_gps_model(context.launch_configurations).items()},
                 start_x=start_x, start_y=start_y, start_yaw=start_yaw,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
+                wheels_part=arg('wheels_part'),
                 cameras=str(cameras).lower(),
                 actuator_model=arg('actuator_model'), speed_loop=speed_loop,
                 payload=arg('payload'), adaptive_brake=arg('adaptive_brake'),
@@ -1408,13 +1411,19 @@ def generate_launch_description():
         DeclareLaunchArgument('cameras', default_value='true',
                               description='false: no cameras, so Ravensim runs on a '
                               'computer with no GPU (the parts that read them are refused)'),
-        DeclareLaunchArgument('lidar', default_value='true',
+        DeclareLaunchArgument('lidar', default_value=car_files.CHOSEN,
                               description='a simulated 16-beam roof lidar, on '
                                           '/sensors/lidar/points, read by the costmap '
-                                          '(world:=road or test_lot)'),
-        DeclareLaunchArgument('radar', default_value='true',
+                                          "(world:=road or test_lot); empty: the car file's "
+                                          'lidar slot, else true'),
+        DeclareLaunchArgument('radar', default_value=car_files.CHOSEN,
                               description='the radar stand-in (world:=road or test_lot); '
-                                          'false: the lidar alone guards the car'),
+                                          'false: the lidar alone guards the car; empty: '
+                                          "the car file's radar slot, else true"),
+        DeclareLaunchArgument('wheels_part', default_value=car_files.CHOSEN,
+                              description="the wheels: sim (empty: the car file's; under "
+                                          'sensor_noise:=measured its encoder steps and '
+                                          'slip) or ideal (perfect wheels)'),
         DeclareLaunchArgument('actuator_model', default_value='true',
                               description="the actuators as vehicle.yaml's actuators: say; "
                                           'false: the old instant car'),

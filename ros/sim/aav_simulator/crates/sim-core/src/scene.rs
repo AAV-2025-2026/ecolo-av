@@ -36,6 +36,18 @@ impl Triangle {
         }
     }
 
+    /// Its unit normal (either side: the ray's side doesn't matter to an angle's cosine).
+    #[must_use]
+    pub fn normal(&self) -> Vec3 {
+        let n = (self.b - self.a).cross(self.c - self.a);
+        let length = n.length();
+        if length > 0.0 {
+            n * (1.0 / length)
+        } else {
+            Vec3::new(0.0, 0.0, 1.0)
+        }
+    }
+
     fn centroid(&self) -> Vec3 {
         (self.a + self.b + self.c) * (1.0 / 3.0)
     }
@@ -355,6 +367,11 @@ impl Bvh {
     /// The nearest hit closer than `limit`, along the ray.
     #[must_use]
     pub fn cast(&self, ray: &Ray, limit: f64) -> Option<f64> {
+        self.nearest(ray, limit).map(|(d, _)| d)
+    }
+
+    /// The nearest hit closer than `limit`: its distance and its triangle.
+    fn nearest(&self, ray: &Ray, limit: f64) -> Option<(f64, &Triangle)> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -364,7 +381,7 @@ impl Bvh {
             1.0 / ray.direction.z,
         );
         let mut best = limit;
-        let mut found = false;
+        let mut found = None;
         let mut stack = [0usize; 64];
         let mut top = 1;
         while top > 0 {
@@ -380,7 +397,7 @@ impl Bvh {
                     if let Some(d) = t.hit(ray) {
                         if d < best {
                             best = d;
-                            found = true;
+                            found = Some(t);
                         }
                     }
                 }
@@ -391,8 +408,20 @@ impl Bvh {
                 top += 2;
             }
         }
-        found.then_some(best)
+        found.map(|t| (best, t))
     }
+}
+
+/// What a ray hit: how far, the surface's normal, and the placed object's name (`None`:
+/// the fixed world).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hit<'a> {
+    /// m along the ray.
+    pub distance: f64,
+    /// The surface's unit normal, in the world (either side).
+    pub normal: Vec3,
+    /// The placed object hit, if one was.
+    pub name: Option<&'a str>,
 }
 
 /// An object placed while the world runs, by name.
@@ -456,6 +485,40 @@ impl Scene {
     #[must_use]
     pub fn cast(&self, ray: &Ray, limit: f64) -> Option<f64> {
         self.cast_named(ray, limit).map(|(d, _)| d)
+    }
+
+    /// As [`Scene::cast`], with the surface's normal too: for a lidar's glancing rays
+    /// (physics and sensor parts, step 3).
+    #[must_use]
+    pub fn cast_hit(&self, ray: &Ray, limit: f64) -> Option<Hit<'_>> {
+        let mut best = self.fixed.nearest(ray, limit).map(|(d, t)| Hit {
+            distance: d,
+            normal: t.normal(),
+            name: None,
+        });
+        let inverse = Vec3::new(
+            1.0 / ray.direction.x,
+            1.0 / ray.direction.y,
+            1.0 / ray.direction.z,
+        );
+        for p in &self.placed {
+            let reach = best.map_or(limit, |h| h.distance);
+            if p.bounds.entry(ray.origin, inverse, reach).is_none() {
+                continue;
+            }
+            for t in &p.triangles {
+                if let Some(d) = t.hit(ray) {
+                    if d < best.map_or(limit, |h| h.distance) {
+                        best = Some(Hit {
+                            distance: d,
+                            normal: t.normal(),
+                            name: Some(p.name.as_str()),
+                        });
+                    }
+                }
+            }
+        }
+        best
     }
 
     /// As [`Scene::cast`], with the placed object's name if the ray hit one (`None`: the
