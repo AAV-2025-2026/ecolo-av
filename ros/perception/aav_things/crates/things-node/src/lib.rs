@@ -34,7 +34,9 @@ use things_core::{
     naming::{rotation, Axes, Camera, CameraMount, Lens, Namer, Place, Seen, Standing, STILL},
     radar::{clusters, RadarPoint},
     tf_wait::{Look, Step, Waiting},
-    to_frame, whole, yaw_of, CubesFrom, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
+    to_frame,
+    whole::Wholes,
+    yaw_of, CubesFrom, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
 };
 use voxel_map_core::{Grid, Level, Still};
 
@@ -244,6 +246,7 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
         scene: (!s.scene.is_empty()).then(|| SceneFile::new(PathBuf::from(&s.scene))),
         names: s.names,
         namer: s.namer,
+        wholes: Wholes::default(),
         min_score: s.min_score,
         lenses: Vec::new(),
         things: node.create_publisher("/world/things".keep_last(10))?,
@@ -334,6 +337,8 @@ pub struct ThingsNode {
     scene: Option<SceneFile>,
     names: bool,
     namer: Namer,
+    /// Each named vehicle's box, grown the way first chosen while it stays still.
+    wholes: Wholes,
     min_score: f64,
     /// Each camera's lens by its frame.
     lenses: Vec<(String, Lens)>,
@@ -783,13 +788,21 @@ impl ThingsNode {
             },
             frame_id: ODOM.into(),
         };
+        let listed = self.tracker.at(t);
+        let ids: Vec<u32> = listed.iter().map(|track| track.id).collect();
+        self.wholes.keep_only(&ids);
+        let boxes: Vec<Outline> = listed
+            .iter()
+            .map(|track| {
+                self.wholes
+                    .outline(track.id, &track.kind, seen_box(track), self.car, t)
+            })
+            .collect();
         let out = Things {
             header,
-            things: self
-                .tracker
-                .at(t)
+            things: listed
                 .iter()
-                .map(|track| (track, published_box(track, self.car)))
+                .zip(&boxes)
                 .map(|(track, out)| Thing {
                     id: track.id,
                     kind: track.kind.clone(),
@@ -834,21 +847,17 @@ impl ThingsNode {
     }
 }
 
-/// The box a thing goes out with: a named vehicle's grown to a car's length on the side
-/// the lidar can't see (`things_core::whole`); the tracker keeps what it saw.
-fn published_box(track: &Track, car: [f64; 2]) -> Outline {
-    whole(
-        &track.kind,
-        Outline {
-            x: track.x[0],
-            y: track.x[1],
-            length: track.length,
-            width: track.width,
-            vx: track.x[2],
-            vy: track.x[3],
-        },
-        car,
-    )
+/// The box the tracker saw. A named vehicle's goes out grown to a car's length on the
+/// side the lidar can't see (`things_core::whole::Wholes`); the tracker keeps what it saw.
+fn seen_box(track: &Track) -> Outline {
+    Outline {
+        x: track.x[0],
+        y: track.x[1],
+        length: track.length,
+        width: track.width,
+        vx: track.x[2],
+        vy: track.x[3],
+    }
 }
 
 /// A cloud's layout and bytes, for things_core::cloud.

@@ -45,7 +45,7 @@ reader, `behaviour-core`'s TF buffer, `voxels`' point type.
 | `background` | `Background`, `new_only`, `ChunkBackground` | `background.py` |
 | `tf_wait` | `Waiting`, `Step` (an enum), `decide` | `tf_wait.py` |
 | `naming` | `Namer` (`name`, `name_at`), `Lens`, `CameraMount`, `Axes` (an enum), `Standing` (with its `yaw`), `Place`, `thing_box`, `iou`, `best_label_by`, `CAR_SIZED` | `naming.py`, `aav_detector_py`'s `ground.py`; the parked car's rules, 17 Dec |
-| `whole` | `whole`, `Outline`, `is_vehicle`: a thing the camera named a vehicle goes out with a car's length (4.5 m), grown on the side the lidar can't see; the tracker keeps the face it saw (15 Dec, the parked-car runs: the box was only the near face). A near-square end (`SQUARE`) grows along the line of sight (17 Dec: it flipped across the road) | new |
+| `whole` | `whole`, `Outline`, `is_vehicle`: a thing the camera named a vehicle goes out with a car's length (4.5 m), grown on the side the lidar can't see; the tracker keeps the face it saw (15 Dec, the parked-car runs: the box was only the near face). A near-square end (`SQUARE`) grows along the line of sight (17 Dec: it flipped across the road). `Wholes` holds each thing's way while it stays still (17 Dec, below) | new |
 | `looks` | `colour`, `caption` | `looks.py` |
 | `cloud` | named columns of a `PointCloud2`, any number type | new |
 
@@ -208,6 +208,25 @@ slid along the car (0.25 m a look) as the lidar's rings swept it; after 3-5 look
 the car's own group and went unseen, and coasted at its 2-2.5 m/s for 3 s. Run 3's after
 count is mostly map → odom jumps late in the run (every thing moved 1-2 m at once), not the
 tracker. `vectors.rs` plays the Python's rules (`moving_chi2: 0`, `mover_keep_ratio: inf`).
+
+### A parked car's box held still (17 Dec)
+
+`whole` chose the way a named vehicle's box grows again in every message. Passing the
+parked car, two things went wrong (the same runs, recorded):
+
+| What | Why |
+|---|---|
+| the box jumped 2.15 m back | the car passed the seen side's middle, so "away from the viewer" changed sides |
+| the box turned across the road (2.36 x 4.5 m, its middle 1.67 m off) | the seen side's middle slid 0.7 m/s for half a second as the view changed: taken as moving sideways |
+
+Now `Wholes` keeps the way first chosen while the thing stays still; only a thing moving
+0.5 m/s or more for `MOVING_FOR` (1 s) on end goes by its speed. `pixi run perception`,
+3 runs each, the named cars' messages:
+
+| | Turned | Jumps over 1 m | Mean off (m) |
+|---|---:|---:|---:|
+| before (6 runs) | 3-34 a run | 3-7 a run | 0.67-0.81 |
+| after | 0 | 0 | 0.34-0.65 |
 
 ## Invariants
 
