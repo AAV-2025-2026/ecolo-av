@@ -629,6 +629,12 @@ def nodes(context):
                             parameters=[config, {'use_sim_time': use_sim_time}]))
     # aav_costmap (Rust): our local and global costmaps, Nav2's layers ported, from the
     # tuned file's blocks (the same layers and sources). Not a lifecycle node.
+    if not costmap_chunks:
+        # The whole map, not its chunks: nav2.yaml's 4 Hz only pays for itself on the chunks
+        # round the car (1280 x 1280 cells). The campus whole is 6400 x 6400, 41 MB a message,
+        # so it publishes at 1 Hz, as until 17 Dec (vehicle.WHOLE_MAP_HZ); the planner's
+        # costmap timeout follows (both read `tuned`).
+        vehicle.with_global_rate(tuned, vehicle.WHOLE_MAP_HZ)
     blocks = vehicle.costmap_params(tuned, v, radar, camera)
     if lane_costs or lane_source != 'map':
         blocks['global']['lanes'] = lane_map.lanes_block(

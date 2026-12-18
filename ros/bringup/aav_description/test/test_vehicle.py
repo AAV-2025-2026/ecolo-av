@@ -818,8 +818,9 @@ def test_our_planner_reads_the_lattice_block_the_car_and_the_inflation():
             'inflation_layer']
         assert p['inflation'] == {'radius': inflation['inflation_radius'],
                                   'scaling': inflation['cost_scaling_factor']}
-        # planner_server's 1 s wait for a current costmap, plus the global one's 1 Hz.
-        assert p['costmap_timeout'] == pytest.approx(2.0)
+        # planner_server's 1 s wait for a current costmap, plus one of the global one's
+        # publish periods (4 Hz since 17 Dec).
+        assert p['costmap_timeout'] == pytest.approx(1.25)
     assert set(vehicle.GLOBAL_COSTMAP_TOPICS) == set(vehicle.COSTMAPS)
 
 
@@ -916,6 +917,21 @@ def test_a_still_car_sends_a_nearly_certain_zero_and_a_moving_one_unchanged():
     assert vehicle.standstill_covariance(0.5, cov) == cov
     assert vehicle.standstill_covariance(math.nan, cov) == cov
     assert cov[35] == 1e3                  # the caller's list is left alone
+
+
+def test_the_whole_map_keeps_the_global_costmap_at_1_hz_and_the_planner_waits_for_it():
+    """17 Dec: 4 Hz on the chunks round the car; the whole map (41 MB) stays at 1 Hz."""
+    cfg = {'global_costmap': {'global_costmap': {'ros__parameters': {
+        'update_frequency': 4.0, 'publish_frequency': 4.0}}}}
+    block = vehicle.with_global_rate(cfg, vehicle.WHOLE_MAP_HZ)['global_costmap'][
+        'global_costmap']['ros__parameters']
+    assert block == {'update_frequency': 1.0, 'publish_frequency': 1.0}
+    assert vehicle.costmap_timeout({'costmap_update_timeout': 1.0}, block) == 2.0
+    with open(Path(__file__).resolve().parents[3] /
+              'plan/aav_navigation/config/nav2.yaml') as f:
+        nav2 = yaml.safe_load(f)
+    tuned = nav2['global_costmap']['global_costmap']['ros__parameters']
+    assert (tuned['update_frequency'], tuned['publish_frequency']) == (4.0, 4.0)
 
 
 def test_a_global_window_rolls_the_global_costmap_and_0_leaves_it():

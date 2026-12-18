@@ -779,9 +779,11 @@ impl One {
     }
 
     fn due(&self) -> bool {
-        self.last_publish.is_none_or(|t| {
-            t.elapsed().as_secs_f64() >= 1.0 / self.spec.publish_hz.max(0.01) - 1e-3
-        })
+        publish_due(
+            self.last_publish.map(|t| t.elapsed().as_secs_f64()),
+            self.spec.publish_hz,
+            self.spec.update_hz,
+        )
     }
 
     /// One update, and its publish when due.
@@ -1448,5 +1450,41 @@ fn kv(key: &str, value: &str) -> KeyValue {
     KeyValue {
         key: key.to_owned(),
         value: value.to_owned(),
+    }
+}
+
+/// Is a publish due, `elapsed` s (wall clock) after the last one (None: never published)?
+///
+/// The updates come on a timer at `update_hz`; a tick may come a little early or late, so
+/// a publish a quarter of a tick early still counts (more would move a slower publish onto
+/// an earlier tick: the local costmap's 2 Hz from every third 5 Hz tick to every second).
+/// Until 17 Dec the slack was 1 ms: with the global costmap's update and publish both at
+/// 4 Hz, every early tick was skipped and it published at about 2 Hz.
+fn publish_due(elapsed: Option<f64>, publish_hz: f64, update_hz: f64) -> bool {
+    elapsed.is_none_or(|e| e >= 1.0 / publish_hz.max(0.01) - 0.25 / update_hz.max(0.1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::publish_due;
+
+    #[test]
+    fn the_first_update_publishes() {
+        assert!(publish_due(None, 4.0, 4.0));
+    }
+
+    #[test]
+    fn the_same_rates_publish_every_tick_even_an_early_one() {
+        assert!(publish_due(Some(0.24), 4.0, 4.0));
+        assert!(publish_due(Some(0.26), 4.0, 4.0));
+        assert!(!publish_due(Some(0.1), 4.0, 4.0));
+    }
+
+    #[test]
+    fn a_slower_publish_waits_for_its_period() {
+        // The local costmap: updates at 5 Hz, publishes at 2 Hz.
+        assert!(!publish_due(Some(0.2), 2.0, 5.0));
+        assert!(!publish_due(Some(0.4), 2.0, 5.0));
+        assert!(publish_due(Some(0.59), 2.0, 5.0));
     }
 }

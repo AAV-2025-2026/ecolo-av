@@ -55,10 +55,10 @@ const STOP_ZONE_TOPIC: &str = "/safety/stop_zone/state";
 /// s between ticks, and between feedback and status messages.
 const TICK: f64 = 0.1;
 const REPORT_EVERY: u32 = 5;
-/// Ticks between IsPathValid calls on a kept path: twice a second (the trees: once), so a
-/// car parked in the lane is planned round within about half a second of the global
-/// costmap's (1 Hz) marking it (14 Dec).
-const CHECK_EVERY: u32 = 5;
+/// Ticks between IsPathValid calls on a kept path: five times a second (the trees: once),
+/// so a thing in the way is planned round within about 0.2 s of the global costmap's
+/// (4 Hz since 17 Dec) marking it (14 Dec: twice a second; `pixi run latency`, 17 Dec).
+const CHECK_EVERY: u32 = 2;
 
 /// Builds the node `navigator` on `executor` and spins it until the executor is halted
 /// (Ctrl-C in its own program; the group halts every part's).

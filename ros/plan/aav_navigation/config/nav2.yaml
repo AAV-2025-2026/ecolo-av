@@ -341,8 +341,12 @@ voxels:
 global_costmap:
   global_costmap:
     ros__parameters:
-      update_frequency: 1.0
-      publish_frequency: 1.0
+      # 4 Hz (1 until 17 Dec): the planner plans on what this publishes, so at 1 Hz a
+      # thing in the way waited up to a second to reach it (pixi run latency: the plan
+      # 1.0 s after the local costmap). An update of the lidar's area is 0.24 ms
+      # (pixi run benchmark); with chunks the grid is only the chunks round the car.
+      update_frequency: 4.0
+      publish_frequency: 4.0
       global_frame: map
       robot_base_frame: base_link
       # Not rolling: the size and resolution come from the map that map_server loads.

@@ -1720,6 +1720,20 @@ def costmap_chunks_block(folder, ahead=CHUNKS_AHEAD, margin=CHUNKS_MARGIN):
     return {'dir': path, 'ahead': float(ahead), 'margin': int(margin)}
 
 
+# Hz: the global costmap's update and publish rate when it holds the whole map, not its
+# chunks (navigation.launch.py without costmap_chunks:=): 1, as until 17 Dec. nav2.yaml's
+# 4 Hz is for the chunks round the car; the campus whole is 41 MB a message.
+WHOLE_MAP_HZ = 1.0
+
+
+def with_global_rate(cfg, hz):
+    """Set the tuned nav2.yaml's global costmap to update and publish at `hz`; return cfg."""
+    block = cfg['global_costmap']['global_costmap']['ros__parameters']
+    block['update_frequency'] = float(hz)
+    block['publish_frequency'] = float(hz)
+    return cfg
+
+
 def with_global_window(cfg, metres):
     """
     Return nav2.yaml's dict with the global costmap a `metres` square rolling with the car.

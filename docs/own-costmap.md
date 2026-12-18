@@ -32,7 +32,7 @@ on 17 Nov ([Nav2, as it was](history/nav2-as-it-was.md)).
 odometry, /tf ────┤
                   ▼
               costmap ──▶ /drivers/nav/costmap/local   (+ _raw)  odom, 20 m window, 5 Hz
-                      ──▶ /drivers/nav/costmap/global  (+ _raw)  map, the map's size, 1 Hz
+                      ──▶ /drivers/nav/costmap/global  (+ _raw)  map, the map's size, 4 Hz
                       ──▶ /drivers/nav/costmap/status
    local_raw ──▶ (nobody since MPPI went, 15 Dec)
 ```
@@ -231,7 +231,7 @@ map each second. While it did, the local one waited.
 
 ```
 ROS worker: messages, timers ──▶ local thread:  update + publish (5 Hz, 0.4 ms)
-                             └─▶ global thread: map once (0.5 s) + publish (1 Hz)
+                             └─▶ global thread: map once (0.5 s) + publish (4 Hz)
 ```
 
 **Before and after**, without ROS (`examples/timing.rs`, campus size, this Mac with the

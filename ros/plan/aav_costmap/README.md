@@ -7,7 +7,7 @@ The page: [docs/own-costmap.md](../../../docs/own-costmap.md).
 ```
 /map, the scan (and radar, cubes, cameras where they run), odometry, /tf_static
   -> costmap -> /drivers/nav/costmap/local (+ _raw)   odom, 20 m window, 5 Hz
-             -> /drivers/nav/costmap/global (+ _raw)  map, the map's size, 1 Hz
+             -> /drivers/nav/costmap/global (+ _raw)  map, the map's size, 4 Hz
 lane_costs:= a lanes.yaml, and /plan -> the lanes layer on the global one (a challenger)
 lane_source:=camera|both, and /perception/lane/geometry -> the same costs from the camera's lines
 costmap_chunks:= a chunks folder, and /drivers/nav/planner/route -> the global one holds
