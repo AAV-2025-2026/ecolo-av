@@ -50,6 +50,7 @@ What it holds (sizes from a fresh clone on Ben's Mac, 17 Nov; 2.3 GB in all):
 | `aav-src.tar.gz` | the same code, for a computer with no git | 177 MB |
 | `rust-crates.tar.gz` | every crate our Rust packages use (each `Cargo.lock` in `ros/`, among them the car's default ego, behaviour, sensor watchdog and localization_health since 16 Nov), so `cargo` needs no internet | 161 MB |
 | `models/` | the model files from `models/`, if you have them (`pixi run get models`; the Orin's ONNX: [Car day](car-day.md#session-0-before-leaving-at-home) A0 step 3). Never training data or a Mac's compiled models | 355 MB (RF-DETR's `.pth` and YOLO11n); more with the trials' models |
+| `onnxruntime/` | the detector's Jetson ONNX Runtime (TensorRT, CUDA), if its tarball is in `vendor/car-kit-cache/onnxruntime-jetson/`; `car_install.sh` puts it in `~/aav-jazzy/onnxruntime/lib`. Built on the Orin once: no download exists for JetPack 7.2 ([ONNX](onnx.md#the-jetson-build-jetpack-72-no-download-yet)). Without it the Orin's detector is skipped | about 300 MB |
 | `maps/` | what the HUD and the map window draw: the street map, the places, the campus's roads and lots, if you have them ([which, and how](car-screens.md#install-on-the-car-computer-with-the-screens)) | about 100 MB |
 | `car_install.sh`, `README.md`, `KIT.txt`, `SHA256SUMS` | the installer, a short how-to, the commit, the checksums | small |
 

@@ -12,7 +12,10 @@
 #                                   pixi.lock, packed by pixi-pack (every package, offline)
 #   bin/pixi-unpack, bin/pixi       their linux-aarch64 programs, pinned and checksummed
 #   rust-crates.tar.gz              every crate our Rust packages use (cargo vendor)
-#   models/                         the YOLO model files in models/, if any
+#   models/                         the model files in models/, if any (rf-detr-nano.onnx)
+#   onnxruntime/                    the Jetson ONNX Runtime (TensorRT and CUDA), if built:
+#                                   onnxruntime-*.tar.gz from vendor/car-kit-cache/
+#                                   onnxruntime-jetson/ (docs/onnx.md says how to build it)
 #   maps/                           what the HUD and the map window draw, if made here: the
 #                                   street map, the places, the campus's roads and its lots
 #                                   (pixi run get street-map, get places, get campus-osm;
@@ -122,6 +125,24 @@ for m in models/*; do
   n=$((n + 1))
 done
 [[ $n -gt 0 ]] || echo "  none in models/ (pixi run get models downloads the stock one)"
+
+step "The detector's ONNX Runtime for the Orin (TensorRT, CUDA; docs/onnx.md)"
+# No downloadable build for JetPack 7.2 yet (17 Dec): it is built on the Orin once, and
+# its tarball (lib/libonnxruntime.so and its provider libraries) kept here. Without it
+# the Orin's detector is skipped at launch, with a warning; the rest of the car runs.
+ort=$(ls "$CACHE"/onnxruntime-jetson/onnxruntime-*.tar.gz 2>/dev/null | tail -n 1 || true)
+if [[ -n "$ort" ]]; then
+  if tar -tzf "$ort" | grep -q '^\(\./\)\{0,1\}lib/libonnxruntime\.so'; then
+    mkdir -p "$OUT/onnxruntime"
+    cp "$ort" "$OUT/onnxruntime/"
+    echo "  $(basename "$ort")"
+  else
+    echo "  WARNING: $ort has no lib/libonnxruntime.so: left out" >&2
+  fi
+else
+  echo "  NOTE: none in $CACHE/onnxruntime-jetson/: the Orin's detector won't start"
+  echo "        (build it on the Orin: docs/onnx.md, \"ONNX Runtime on the Orin\")"
+fi
 
 step "The HUD's and the map window's offline files (docs/car-screens.md)"
 for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db \
