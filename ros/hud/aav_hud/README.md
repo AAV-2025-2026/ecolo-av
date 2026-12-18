@@ -246,7 +246,7 @@ disagreement, a runaway (0.25 m/s over), 8 m, an e-stop or another driver; PASS 
 lots, the courses, their cones, gates and `people:`); Virtual RUN starts
 `tools/course_run.py` (refused on the real car's page), Real RECORD starts
 `tools/record.sh lot-<course>`. **Campus**: RECORD THE DRIVE (`tools/record.sh --mapping
---name campus`). One tool at a time, each in its own process group, stopped by it;
+--name campus`); each area ✗ (no drive), ◐ n (n drives), ⏳ (baked, waiting for Approve in the map editor) or ✓ (joined), and BAKE per area (`do=campus_bake&area=`: `tools/campus_areas.py --bake`, the map joiner), on a laptop's page only: on the real car's (`real_car`) it is refused and the page says "bake on a laptop"; a lot's Real test waits for ✓. One tool at a time, each in its own process group, stopped by it;
 `POST /api/places?do=` (403 without `--places`, or from another site's page), `GET
 /api/places/scene`. Presses and results go to the hall's `session.log`. **The layout (Ben, 14 Dec):** the Places tab maps a place (Lab, Hall, Campus: the campus's areas from `GET /api/places/campus`, `tools/campus_areas.py --page`, and a live view of the lidar's cubes, `web_lab`'s, one per 0.25 m cell within 16 m); the Tests tab runs a test there (Bench: the Lab's steering, pedals and Monitor; Hall; Lot, with the ladder), each greyed out with why until its place is mapped. In the simulator (`sim.launch.py places:=true`) the Lab is on too (`maps/scenes/lab`), AMCL starts from NDT by itself while it is silent, and each page shows only its own tool's box.
 

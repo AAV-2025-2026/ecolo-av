@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-6 18 Dec (`voxels/`, the link and `map-current`, Approve, the readers).
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-7 18 Dec (`voxels/`, the link and `map-current`, Approve, the readers, the Campus page). Steps 8 (real drives) and 9 (kerbs) are left.
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -435,6 +435,16 @@ gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
 | `pixi run campus` once the link is there | writes `chunks-<n+1>/` and asks for Approve | that, with `edits.yaml` (`from:` the linked folder, and that its joins are not in it) |
 | The whole-campus files | their readers listed | [map-tiles.md](../map-tiles.md#who-reads-the-link-step-6-18-dec): they stay the guess |
 | Not done | | the web page (`aav_web --maps`) follows the link file by file (it only shows); `voxel_map`'s `background:=` (a room's bake, not the campus) is not resolved |
+
+### Built 18 Dec: step 7, the Campus page
+
+| Point | The design said | Built |
+|---|---|---|
+| The marks | ✗ ◐ ⏳ ✓ | `campus_areas.py --page`: each area's `state` (`none`, `driven`, `waiting`, `joined`), `mark` and `drives`; ⏳ = a `chunks-<n>` newer than the linked one, not approved, whose `joined:` names the area; ✓ = in the linked folder's `joined:` (`join_states`) |
+| Drives per area | count them | `coverage.json` keeps which drives saw each area (`by_area`); an old file is read again once |
+| BAKE | per area, a laptop's page only | `campus_areas.py --bake AREA` (the slam env): `map-area` on its drives (2 at least, DQ4 asked 3) into `maps/areas/<area>/`, its footprint (`--footprint`: a lot's ring, a road's line and half width), `tile-join` into a new folder, then `map_cells.py --out --chunks`. The page's BAKE button (`do=campus_bake&area=`); `aav_web` refuses it on the real car's page ("Bake on a laptop"), and the page says so there |
+| The lot's Real test | opens once mapped | opens once the lot is ✓ (joined and approved), no longer on "driven" alone |
+| Tests | the page's | `tools/tests/test_campus_areas.py` (states, page, footprint, bake commands on a temp folder); `web-app` `places.rs` (the area's id checked, refused on the car) |
 
 ---
 

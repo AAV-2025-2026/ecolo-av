@@ -300,7 +300,7 @@ details.why code{white-space:pre-wrap}
   <div>
   <div class="card step"><h2><span class="n">1</span>Drive, and record the drive</h2>
     <p class="note">The map, a target, drive: as the Drive tab and the map window do. RECORD THE DRIVE keeps every raw sensor (a
-    mapping drive), so the campus map grows with each one (<code>pixi run map-area</code> later).</p>
+    mapping drive). Two drives of an area or more (three asked for), then BAKE it on a laptop (step 3).</p>
     <div class="row"><button data-pl="campus_record" class="go">RECORD THE DRIVE</button><button data-pl="stop" class="stop">STOP</button></div></div>
   <div class="card step"><h2><span class="n">2</span>What the lidar sees now</h2>
     <p class="say" id="pl-campus-doing"></p>
@@ -312,8 +312,10 @@ details.why code{white-space:pre-wrap}
   <div>
   <div class="card step"><h2><span class="n">3</span>The campus, area by area <span class="st" id="pl-areas-st">-</span></h2>
     <canvas id="pl-areas" style="width:100%;height:420px"></canvas>
-    <p class="note" id="pl-areas-say">Each road between two junctions, and each parking lot: <b style="color:#2a8a3a">green ✓</b> mapped
-    (the recorded drives passed close enough to most of it for the lidar), <b style="color:#c0392b">red ✗</b> not yet: drive there next.</p>
+    <p class="note" id="pl-areas-say">Each road between two junctions, and each parking lot:
+    <b style="color:#c0392b">✗</b> no drive yet · <b style="color:#c78a00">◐ n</b> n drives, not joined ·
+    <b style="color:#2f6fb0">⏳</b> baked, waiting for Approve (the map editor) · <b style="color:#2a8a3a">✓</b> joined and approved.</p>
+    <p class="note" id="pl-bake-where"></p>
     <div id="pl-areas-list" class="chips"></div></div>
   </div>
   </div>
@@ -1225,6 +1227,11 @@ const plAct = (name, more) => fetch("/api/places?do=" + name + (more || "") + ow
 const courseQuery = () => "&course=" + encodeURIComponent(coursePick) + "&follower=" + encodeURIComponent($("pl-follower").value);
 document.querySelectorAll("[data-pl]").forEach(b => b.onclick = () =>
   plAct(b.dataset.pl, b.dataset.pl.startsWith("lot_") ? courseQuery() : ""));
+// BAKE per area (the map joiner, step 7): its id, percent-encoded.
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("button[data-bake]");
+  if (b && !b.disabled) plAct("campus_bake", "&area=" + encodeURIComponent(b.dataset.bake));
+});
 document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { place = b.dataset.place; if (last) placesTab(last); });
 document.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { side = b.dataset.side; if (last) placesTab(last); });
 let holdTimer = null, holdBtn = null;
@@ -1379,16 +1386,17 @@ function placesTab(s) {
   if (!p.baked) document.querySelectorAll("#tg-hall button[data-plhold], #tg-hall button[data-pl='amcl_from_ndt']").forEach(b => b.disabled = true);
   $("pl-virtual").hidden = side !== "virtual"; $("pl-real").hidden = side !== "real";
   coursesNow(); campusNow();
-  // A lot's Real test opens once the Campus page shows the lot mapped; Virtual always (Ravensim builds it).
+  // A lot's Real test opens once the Campus page shows the lot ✓ (joined and approved: the
+  // map joiner); Virtual always (Ravensim builds it).
   const lotArea = areas && (areas.areas || []).find(a => a.id === "lot:" + lotPick);
-  const lotMapped = !!(lotArea && lotArea.mapped);
-  $("tg-lot-why").textContent = side === "real" && !lotMapped ? `Greyed out: ${lotPick || "this lot"} is not mapped yet (Places tab, Campus: drive it and RECORD).` : "";
+  const lotMapped = !!(lotArea && lotArea.state === "joined");
+  $("tg-lot-why").textContent = side === "real" && !lotMapped ? `Greyed out: ${lotPick || "this lot"} is not ✓ yet (Places tab, Campus: drive it, BAKE it on a laptop, Approve it in the map editor).` : "";
   if (side === "real" && !lotMapped) document.querySelectorAll("#pl-real button[data-pl='lot_record']").forEach(b => b.disabled = true);
   if (place === "campus") {
     const m = s.monitor || {pills: [], doing: "", cubes: []};
     $("pl-campus-doing").textContent = `${(m.cubes || []).length} cubes, ${m.pills.length} things` + (m.doing ? " · " + m.doing : "");
     drawMonitor(m, "pl-campus-view", null);
-    drawAreas();
+    drawAreas(p.real_car, own);
   }
 }
 let areas = null, areasAsked = 0;
@@ -1398,7 +1406,10 @@ async function campusNow() {
   areasAsked = Date.now();
   try { areas = await (await fetch("/api/places/campus", {cache: "no-store"})).json(); } catch (e) { /* keep the last */ }
 }
-function drawAreas() {
+const AREA_COLOUR = {none: "#c0392b", driven: "#c78a00", waiting: "#2f6fb0", joined: "#2a8a3a"};
+const AREA_FILL = {none: "rgba(192,57,43,0.25)", driven: "rgba(199,138,0,0.3)", waiting: "rgba(47,111,176,0.3)", joined: "rgba(42,138,58,0.35)"};
+const areaMark = a => (a.mark || (a.mapped ? "✓" : "✗")) + (a.state === "driven" ? " " + a.drives : "");
+function drawAreas(realCar, own) {
   const cv = $("pl-areas"); if (!cv || !areas || !areas.areas) { $("pl-areas-st").textContent = areas && areas.error ? "error" : "-"; return; }
   const [g, w, h] = fitCanvas(cv);
   const all = areas.areas.flatMap(a => a.points);
@@ -1407,16 +1418,24 @@ function drawAreas() {
   const k = Math.min((w - 10) / (x1 - x0 || 1), (h - 10) / (y1 - y0 || 1));
   const at = p => [5 + (p[0] - x0) * k, h - 5 - (p[1] - y0) * k];
   for (const a of areas.areas) {
-    const colour = a.mapped ? "#2a8a3a" : "#c0392b";
+    const colour = AREA_COLOUR[a.state] || "#c0392b";
     g.beginPath(); a.points.forEach((p, i) => { const [u, v] = at(p); if (i) g.lineTo(u, v); else g.moveTo(u, v); });
-    if (a.kind === "lot") { g.closePath(); g.fillStyle = a.mapped ? "rgba(42,138,58,0.35)" : "rgba(192,57,43,0.25)"; g.fill();
+    if (a.kind === "lot") { g.closePath(); g.fillStyle = AREA_FILL[a.state] || AREA_FILL.none; g.fill();
       g.strokeStyle = colour; g.lineWidth = 1; g.stroke();
-      const [u, v] = at(a.points[0]); g.fillStyle = cssVar("--ink"); g.font = "11px system-ui"; g.fillText(`${a.name} ${a.mapped ? "✓" : "✗"}`, u, v); }
+      const [u, v] = at(a.points[0]); g.fillStyle = cssVar("--ink"); g.font = "11px system-ui"; g.fillText(`${a.name} ${areaMark(a)}`, u, v); }
     else { g.strokeStyle = colour; g.lineWidth = 3; g.stroke(); }
   }
-  $("pl-areas-st").textContent = `${areas.mapped} of ${areas.of} mapped`;
-  $("pl-areas-list").innerHTML = areas.areas.filter(a => a.kind === "lot")
-    .map(a => `<span class="${a.mapped ? "ok" : "bad"}">${esc(a.name)} ${a.mapped ? "✓" : "✗"} ${Math.round(a.seen * 100)} %</span>`).join("");
+  $("pl-areas-st").textContent = `${areas.joined || 0} ✓, ${areas.waiting || 0} ⏳, ${areas.mapped} of ${areas.of} driven`;
+  // BAKE per area: a laptop's page only (the bake needs the slam environment; DQ8).
+  $("pl-bake-where").textContent = realCar
+    ? "Bake on a laptop: copy the bags there and press BAKE on its page (this is the car's page)."
+    : `BAKE: map-area on the area's drives (${areas.bake_drives || 2} at least), then tile-join into a new tiles folder; then Approve it in the map editor.`;
+  const shown = areas.areas.filter(a => a.kind === "lot" || a.state !== "none");
+  $("pl-areas-list").innerHTML = shown.map(a => {
+    const cls = a.state === "joined" ? "ok" : a.state === "none" ? "bad" : "";
+    const bake = !realCar && a.bake ? ` <button data-bake="${esc(a.id)}"${own ? "" : " disabled"}>BAKE</button>` : "";
+    return `<span class="${cls}">${esc(a.name)} ${areaMark(a)} ${Math.round(a.seen * 100)} %${bake}</span>`;
+  }).join("");
 }
 
 // ---- The Tests tab (aav_web --ladder): the test ladder's results, asked only while it shows ----

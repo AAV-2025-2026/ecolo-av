@@ -320,6 +320,9 @@ pub enum Job {
     LotRecord(String),
     /// A mapping drive of the campus.
     CampusRecord,
+    /// One campus area baked into a new tiles folder (the map joiner, step 7): `map-area`
+    /// on its drives, then `tile-join`; on a laptop's page only (DQ8).
+    CampusBake(String),
 }
 
 impl Job {
@@ -329,7 +332,7 @@ impl Job {
         match self {
             Self::Learn(_) | Self::Bake => "hall",
             Self::LotRun(..) | Self::LotRecord(_) => "lot",
-            Self::CampusRecord => "campus",
+            Self::CampusRecord | Self::CampusBake(_) => "campus",
         }
     }
 
@@ -342,6 +345,7 @@ impl Job {
             Self::LotRun(c, f) => format!("{c} in Ravensim ({f})"),
             Self::LotRecord(c) => format!("{c}, recorded"),
             Self::CampusRecord => "the campus drive, recorded".into(),
+            Self::CampusBake(area) => format!("{area} baked into the campus tiles"),
         }
     }
 
@@ -352,7 +356,7 @@ impl Job {
             Self::Learn(n) => Some(format!("{scene}-pass-{n}")),
             Self::LotRecord(c) => Some(format!("lot-{c}")),
             Self::CampusRecord => Some("campus".into()),
-            Self::Bake | Self::LotRun(..) => None,
+            Self::Bake | Self::LotRun(..) | Self::CampusBake(_) => None,
         }
     }
 }
@@ -388,6 +392,18 @@ pub fn command_for(job: &Job, scene: &Path, passes: &[String]) -> (String, Vec<S
             ("tools/ros.sh".into(), w)
         }
         Job::LotRecord(course) => ("tools/record.sh".into(), vec![format!("lot-{course}")]),
+        Job::CampusBake(area) => {
+            let mut w = words(&[
+                "run",
+                "-e",
+                "slam",
+                "python3",
+                "tools/campus_areas.py",
+                "--bake",
+            ]);
+            w.push(area.clone());
+            ("pixi".into(), w)
+        }
         Job::CampusRecord => (
             "tools/record.sh".into(),
             words(&[
@@ -419,6 +435,39 @@ pub fn plain(name: &str) -> Option<&str> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
     .then_some(name)
+}
+
+/// An area's id the page may pass on (`lot:P4`, `road:University Drive:2`), from the
+/// query's percent-encoded value: letters, digits, spaces and `:-_.'` only.
+#[must_use]
+pub fn area_id(encoded: &str) -> Option<String> {
+    let bytes = encoded.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+                out.push(u8::from_str_radix(hex, 16).ok()?);
+                i += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    let id = String::from_utf8(out).ok()?;
+    (!id.is_empty()
+        && id.len() <= 120
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || " :-_.'".contains(c)))
+    .then_some(id)
 }
 
 /// One thing the page asks for.
@@ -465,6 +514,7 @@ impl Input {
             )),
             "lot_record" => Self::Start(Job::LotRecord(course()?)),
             "campus_record" => Self::Start(Job::CampusRecord),
+            "campus_bake" => Self::Start(Job::CampusBake(area_id(value("area")?)?)),
             "stop" => Self::Stop,
             "amcl_from_ndt" => Self::AmclFromNdt,
             "again" => Self::Again,
@@ -637,6 +687,9 @@ pub struct PlacesView {
     pub baked: Option<String>,
     pub job: Option<JobView>,
     pub said: Option<String>,
+    /// The real car's page (the Orin's; on the ground or its stands): no BAKE there, it
+    /// says "bake on a laptop".
+    pub real_car: bool,
 }
 
 /// The Hall, Lot and Campus pages.
@@ -895,6 +948,14 @@ impl Places {
             Job::LotRun(..) if seen.kind == Kind::Real => {
                 self.said = Some(
                     "Virtual runs start a virtual car: from a laptop's page, not the car's".into(),
+                );
+                return;
+            }
+            Job::CampusBake(_) if matches!(seen.kind, Kind::Real | Kind::Stands) => {
+                self.said = Some(
+                    "Bake on a laptop: the bake needs the slam environment (the map joiner, \
+                     DQ8). Copy the bags to a laptop and press BAKE on its page"
+                        .into(),
                 );
                 return;
             }
@@ -1234,6 +1295,7 @@ impl Places {
             baked: self.baked.clone(),
             job: job.or_else(|| self.last_job.clone()),
             said: self.said.clone(),
+            real_car: matches!(seen.kind, Kind::Real | Kind::Stands),
         }
     }
 }
@@ -1673,6 +1735,56 @@ mod tests {
         let (program, words) = command_for(&Job::Learn(2), Path::new("/s/hall"), &[]);
         assert_eq!(program, "tools/record.sh");
         assert!(words.join(" ").contains("--name hall-pass-2"));
+    }
+
+    #[test]
+    fn a_campus_bake_names_its_area_and_runs_on_a_laptop_only() {
+        // The map joiner, step 7: BAKE per area; the id percent-encoded by the page.
+        assert_eq!(
+            Input::from_query("do=campus_bake&area=road%3AUniversity%20Drive%3A2"),
+            Some(Input::Start(Job::CampusBake(
+                "road:University Drive:2".into()
+            )))
+        );
+        assert_eq!(
+            Input::from_query("do=campus_bake&area=lot:P4"),
+            Some(Input::Start(Job::CampusBake("lot:P4".into())))
+        );
+        for bad in ["", "lot%3BP4", "..%2Fetc", "a%2", "%FF"] {
+            assert_eq!(
+                Input::from_query(&format!("do=campus_bake&area={bad}")),
+                None,
+                "{bad}"
+            );
+        }
+        let (program, words) = command_for(&Job::CampusBake("lot:P4".into()), Path::new("/s"), &[]);
+        assert_eq!(program, "pixi");
+        assert_eq!(
+            words,
+            [
+                "run",
+                "-e",
+                "slam",
+                "python3",
+                "tools/campus_areas.py",
+                "--bake",
+                "lot:P4"
+            ]
+        );
+        // The Orin's page: no bake (DQ8), and says where.
+        let now = Instant::now();
+        let mut p = places(true);
+        p.input(
+            Input::Start(Job::CampusBake("lot:P4".into())),
+            now,
+            &seen(Kind::Real),
+            &News::default(),
+            "t",
+        );
+        assert!(p.said.as_deref().unwrap_or("").contains("Bake on a laptop"));
+        assert!(p.running.is_none());
+        assert!(p.view(now, &seen(Kind::Real), &News::default()).real_car);
+        assert!(!p.view(now, &seen(Kind::Sim), &News::default()).real_car);
     }
 
     #[test]

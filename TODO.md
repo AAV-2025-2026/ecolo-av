@@ -79,7 +79,7 @@ Each step still runs its own unit tests as it goes.
 | 2 | `aav_legacy_py` into `aav_legacy` (2b above) | ✅ 17 Dec |
 | 3 | [RavenBody](docs/designs/2026-12-15_raven-body.md), with the [physics and sensor parts](docs/designs/2026-12-06_physics-and-sensor-parts.md) steps left | 🟡 17 Dec: steps 0-9 built on `next-07` ([what](docs/designs/2026-12-15_raven-body.md#built-17-dec)): gravity 9.81, the `Vehicle` enum, the lidar, radar, wheels and cameras as slots, `body:` and `physics:`, [join the world](docs/join-the-world.md), a URDF robot (`pixi run robot`), a drone (`pixi run drone`), Rapier's first part (`physics:=true`, off). Left: Rapier's ride on springs, walls as colliders, people, contact events and its cost budget (then the default may flip); a robot's sensor nodes and TF; PQ6 (a partner team) |
 | 4 | [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md): steps 1-8b and 10 (9 and 11 once its scores win) | ✅ 18 Dec: steps 1-8b and 10; gate 1 passed ([Trials](docs/trials.md#the-lane-layer-gate-1-18-dec)). Left: gate 2 (3 runs a leg; 2 runs sway 12-15 % over `lanes.yaml`), then steps 9 and 11 |
-| 5 | [The map joiner](docs/designs/2026-12-15_map-joiner.md): steps 3-7 (8 needs real drives; 9, kerbs, later) | ⬜ |
+| 5 | [The map joiner](docs/designs/2026-12-15_map-joiner.md): steps 3-7 (8 needs real drives; 9, kerbs, later) | ✅ 18 Dec: `voxels/`, the link and `map-current`, Approve in the map editor, the readers resolve the link, the Campus page's ✗ ◐ ⏳ ✓ and BAKE; tested on made-up tiles, not yet on real drives |
 | 6 | The tests: `pixi run rust-lint` (Clippy), `lint`, `test`, `profile`, `latency`, `nightly`, `perception`; the `aav_io_mux` domain tests that fail beside others (pass alone); the one OVER warning in an s-course run (the bridge's own speed loop) | ⬜ |
 | 7 | The car kit again (0.6's last item): the Rust detector and a Jetson ONNX Runtime in it; `maps/osm` | 🔧 17 Dec: `car_kit.sh` carries a Jetson ONNX Runtime tarball from `vendor/car-kit-cache/onnxruntime-jetson/` and `car_install.sh` puts it in `~/aav-jazzy/onnxruntime/lib`; the tarball itself is built on the Orin ([steps](docs/onnx.md#the-jetson-build-jetpack-72-no-download-yet)) |
 | 8 | Into #84; its description says what 0.7 adds | ⬜ |
@@ -89,7 +89,7 @@ Each step still runs its own unit tests as it goes.
 | Design | What | Status |
 |---|---|---|
 | [RavenBody](docs/designs/2026-12-15_raven-body.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; Rapier physics; a first drone last | 🟡 steps 0-9 built 17 Dec; Rapier's later parts left |
-| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | 🟡 steps 1-2 built 17 Dec (`tile-join`, lining up; [how](docs/map-tiles.md#joining-a-driven-area-tile-join)); steps 3-7 left |
+| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | 🟡 steps 1-7 built 17-18 Dec ([how](docs/map-tiles.md#joining-a-driven-area-tile-join)); 8 (real drives) and 9 (kerbs) left |
 | [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md) | the lane layer in RavenTiles | steps 1-8b and 10 built 18 Dec; 9 and 11 wait for gate 2 |
 
 ### Profiling (down the road)

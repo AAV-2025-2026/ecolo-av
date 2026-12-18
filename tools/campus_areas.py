@@ -19,16 +19,34 @@ Each drive is read once (its GPS fixes, `/sensors/gps/fix`, in the map frame by
 navsat.yaml's datum); what it saw is kept in `maps/campus/coverage.json`, so the page's
 answer stays quick.
 
+Each area's mark (the map joiner, step 7):
+
+| Mark | State | Means |
+|---|---|---|
+| ✗ | `none` | no drive saw it |
+| ◐ n | `driven` | n drives saw it, not joined |
+| ⏳ | `waiting` | baked into a new tiles folder (`tile-join`), waiting for Approve |
+| ✓ | `joined` | joined and approved: in the folder `maps/campus/chunks` names |
+
     python3 tools/campus_areas.py --page     # the areas and their coverage, JSON, for aav_web
+    python3 tools/campus_areas.py --footprint lot:P4      # the area's footprint, for tile-join
+    pixi run -e slam python3 tools/campus_areas.py --bake lot:P4   # map-area, then tile-join
+
+`--bake` (a laptop, the slam environment: the web page's BAKE): `map-area` on the drives
+that saw the area (2 at least, DQ4) into `maps/areas/<area>/`, then `tile-join` into a new
+`maps/campus/chunks-<n+1>/` and its `cells/` made again. Nothing reads it until Approve.
 """
 
 import argparse
 import json
 import math
 from pathlib import Path
+import re
+import subprocess
 import sys
 
 from _source_tree import ROOT
+from aav_description import tiles_link
 import courses
 
 ROAD_KINDS = {'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service'}
@@ -39,8 +57,13 @@ SEEN_WITHIN = 12.0  # m: a sample this near a drive's path was in the lidar's vi
 MAPPED = 0.7        # share of an area's samples seen for it to count as mapped
 SHORTEST = 10.0     # m: shorter stretches (a junction's stub) are left out
 COVERAGE = ROOT / 'maps' / 'campus' / 'coverage.json'
+CAMPUS = ROOT / 'maps' / 'campus'
+AREAS = ROOT / 'maps' / 'areas'
 BAGS = ROOT / 'bags'
 GPS = '/sensors/gps/fix'
+BAKE_DRIVES = 2         # drives at least before an area may be baked (DQ4: 3 asked for)
+ROAD_HALF_WIDTH = 3.5   # m: a road's half width when its footprint is written
+MARKS = {'none': '✗', 'driven': '◐', 'waiting': '⏳', 'joined': '✓'}
 
 
 def length(points):
@@ -167,7 +190,11 @@ def coverage(found, drives, path_of, store):
 
     store: {'drives': [...], 'seen': {id: [...]}}, updated in place.
     """
+    if 'by_area' not in store:
+        # A store from before the drives were counted by area: read every drive again.
+        store.clear()
     seen = {k: set(v) for k, v in store.get('seen', {}).items()}
+    by_area = {k: set(v) for k, v in store.get('by_area', {}).items()}
     done = set(store.get('drives', []))
     for drive in drives:
         if drive in done:
@@ -181,21 +208,115 @@ def coverage(found, drives, path_of, store):
             got = seen_by(area['samples'], path)
             if got:
                 seen.setdefault(area['id'], set()).update(got)
+                by_area.setdefault(area['id'], set()).add(drive)
         done.add(drive)
     store['drives'] = sorted(done)
     store['seen'] = {k: sorted(v) for k, v in seen.items()}
+    store['by_area'] = {k: sorted(v) for k, v in by_area.items()}
     return seen
 
 
-def page_of(found, seen):
-    """Return the page's JSON: each area with its share seen and whether it is mapped."""
+def join_states(campus):
+    """
+    Return {area id: 'joined' or 'waiting'} from the campus's tiles folders.
+
+    joined: in the `joined:` records of the folder the link names (approved). waiting: in
+    a newer `chunks-<n>` that has no approval yet, and not in the linked one.
+    """
+    now = tiles_link.linked(campus)
+    if now is None:
+        return {}
+    states = {}
+    for record in tiles_link.manifest(now).get('joined') or []:
+        states[record.get('area')] = 'joined'
+    linked_n = tiles_link.number_of(now.name)
+    for n, folder in tiles_link.folders(campus):
+        if (linked_n is not None and n <= linked_n) or tiles_link.approval(folder):
+            continue
+        for record in tiles_link.manifest(folder).get('joined') or []:
+            states.setdefault(record.get('area'), 'waiting')
+    return states
+
+
+def footprint_of(area, half_width=ROAD_HALF_WIDTH):
+    """Return the footprint file tile-join reads for an area (`--footprint`), as text."""
+    points = '[' + ', '.join(f'[{x:.2f}, {y:.2f}]' for x, y in area['points']) + ']'
+    if area['kind'] == 'lot':
+        shape = f'ring: {points}\n'
+    else:
+        shape = f'line: {points}\nhalf_width_m: {half_width}\n'
+    return (f'# {area["name"]}: written by tools/campus_areas.py --footprint\n'
+            f'area: "{area["id"]}"\n{shape}widen_m: 12.0\n')
+
+
+def state_of(drives, joined):
+    """Return an area's state: joined or waiting (the tiles' say), else driven or none."""
+    return joined or ('driven' if drives else 'none')
+
+
+def page_of(found, seen, by_area=None, joins=None):
+    """
+    Return the page's JSON: each area and its marks.
+
+    Its share seen, whether it is mapped, how many drives saw it, its state and mark
+    (✗ ◐ ⏳ ✓), and whether BAKE may run (2 drives).
+    """
+    by_area, joins = by_area or {}, joins or {}
     out = []
     for a in found:
         share = len(seen.get(a['id'], ())) / len(a['samples'])
+        drives = len(by_area.get(a['id'], ()))
+        state = state_of(drives, joins.get(a['id']))
         out.append({'id': a['id'], 'kind': a['kind'], 'name': a['name'], 'points': a['points'],
-                    'seen': round(share, 2), 'mapped': share >= MAPPED})
+                    'seen': round(share, 2), 'mapped': share >= MAPPED, 'drives': drives,
+                    'state': state, 'mark': MARKS[state],
+                    'bake': drives >= BAKE_DRIVES and state != 'waiting'})
     return {'areas': out, 'mapped': sum(a['mapped'] for a in out), 'of': len(out),
-            'needs': MAPPED, 'within_m': SEEN_WITHIN}
+            'joined': sum(a['state'] == 'joined' for a in out),
+            'waiting': sum(a['state'] == 'waiting' for a in out),
+            'needs': MAPPED, 'within_m': SEEN_WITHIN, 'bake_drives': BAKE_DRIVES}
+
+
+def bake_commands(area, drives, campus=CAMPUS, out_root=AREAS, python=sys.executable):
+    """
+    Return the bake's steps for one area: (its map's folder, the new tiles, the commands).
+
+    map-area on its drives, then tile-join into `chunks-<n+1>/`.
+
+    Refused (ValueError) with fewer than BAKE_DRIVES drives, or no campus tiles.
+    """
+    if len(drives) < BAKE_DRIVES:
+        raise ValueError(f'{area["id"]}: {len(drives)} drive(s) saw it; {BAKE_DRIVES} at least '
+                         '(3 asked for): drive it again, RECORD THE DRIVE')
+    if tiles_link.linked(campus) is None:
+        raise ValueError(f'{campus}/chunks: none: pixi run campus first')
+    folder = out_root / re.sub(r'[^A-Za-z0-9_-]+', '_', area['id']).strip('_')
+    tiles = tiles_link.next_folder(campus)
+    crate = ROOT / 'ros' / 'bringup' / 'aav_description' / 'map-tiles' / 'Cargo.toml'
+    return folder, tiles, [
+        [python, str(ROOT / 'tools' / 'map_area.py'), folder.name,
+         *[str(BAGS / d) for d in drives], '--out', str(folder)],
+        ['cargo', 'run', '-q', '--release', '--locked', '--manifest-path', str(crate),
+         '--bin', 'tile-join', '--', str(folder), '--footprint', str(folder / 'footprint.yaml'),
+         '--tiles', str(campus / tiles_link.LINK), '--out', str(tiles)],
+    ]
+
+
+def bake(area, drives, campus=CAMPUS, run=subprocess.run, out_root=AREAS):
+    """Bake one area into a new tiles folder (map-area, tile-join, cells/); return it."""
+    folder, tiles, commands = bake_commands(area, drives, campus, out_root)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'footprint.yaml').write_text(footprint_of(area))
+    run(commands[0], check=True)
+    joined = run(commands[1], check=True, capture_output=True, text=True)
+    print(joined.stdout, end='')
+    chunks = re.search(r'--chunks (\S+)', joined.stdout or '')
+    if chunks:
+        run([sys.executable, str(ROOT / 'tools' / 'map_cells.py'), str(campus),
+             '--out', str(tiles), '--chunks', chunks[1]], check=True)
+    print(f'campus_areas: {area["id"]} baked into {tiles}: check it in the map editor '
+          f'(pixi run map-edit {tiles}) and press Approve')
+    return tiles
 
 
 def project_from_datum():
@@ -208,11 +329,14 @@ def project_from_datum():
 
 
 def main(argv=None):
-    """Print the page's JSON (--page)."""
+    """Print the page's JSON (--page), an area's footprint, or bake one area."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--page', action='store_true', help="print the Campus page's JSON")
+    parser.add_argument('--footprint', metavar='AREA', help="print an area's footprint file")
+    parser.add_argument('--bake', metavar='AREA',
+                        help='map-area on its drives, then tile-join (a laptop, slam env)')
     args = parser.parse_args(argv)
-    if not args.page:
+    if not (args.page or args.footprint or args.bake):
         parser.print_help()
         return 2
     import campus_world as cw
@@ -226,10 +350,27 @@ def main(argv=None):
     found = areas(roads, lots)
     store = json.loads(COVERAGE.read_text()) if COVERAGE.exists() else {}
     drives = sorted(p.name for p in BAGS.glob('*_campus*') if p.is_dir()) if BAGS.is_dir() else []
+    wanted = args.footprint or args.bake
+    if wanted:
+        area = next((a for a in found if a['id'] == wanted), None)
+        if area is None:
+            print(f'campus_areas: no area {wanted!r}', file=sys.stderr)
+            return 2
+        if args.footprint:
+            print(footprint_of(area), end='')
+            return 0
     seen = coverage(found, drives, lambda d: drive_path(BAGS / d, project), store)
     COVERAGE.parent.mkdir(parents=True, exist_ok=True)
     COVERAGE.write_text(json.dumps(store))
-    print(json.dumps(page_of(found, seen)))
+    by_area = {k: set(v) for k, v in store.get('by_area', {}).items()}
+    if args.bake:
+        try:
+            bake(area, sorted(by_area.get(area['id'], ())))
+        except (ValueError, subprocess.CalledProcessError) as e:
+            print(f'campus_areas: not baked: {e}', file=sys.stderr)
+            return 1
+        return 0
+    print(json.dumps(page_of(found, seen, by_area, join_states(CAMPUS))))
     return 0
 
 
