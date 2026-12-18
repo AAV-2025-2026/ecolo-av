@@ -578,7 +578,7 @@ def stream_labels(obstacles):
     """
     labels = ['stop sign']
     if obstacles:
-        path = os.path.join(get_package_share_directory('aav_detector_py'), 'config',
+        path = os.path.join(get_package_share_directory('aav_camera_obstacles'), 'config',
                             'camera_obstacles.yaml')
         with open(path) as f:
             classes = yaml.safe_load(f)['camera_obstacles']['ros__parameters']['classes']
@@ -1118,8 +1118,8 @@ def launch_setup(context):
         actions.append(include('aav_radar_clusters', 'radar_clusters.launch.py',
                                mock=False, eps=0.8, minimum_points=15))
     if on('camera_obstacles'):
-        config_file = os.path.join(get_package_share_directory('aav_detector_py'), 'config',
-                                   'camera_obstacles.yaml')
+        config_file = os.path.join(get_package_share_directory('aav_camera_obstacles'),
+                                   'config', 'camera_obstacles.yaml')
         parameters = [config_file]
         if streaming:
             # Each stream's lens too: camera_stream publishes it with its detections, once
@@ -1136,8 +1136,8 @@ def launch_setup(context):
                     f'camera_obstacles: {", ".join(blind)}: no calibration '
                     '(aav_camera_stream_py config/cameras.yaml), so no lens: those boxes '
                     "won't reach the costmap")
-        actions.append(Node(package='aav_detector_py', executable='camera_obstacles',
-                            name='camera_obstacles', parameters=parameters))
+        actions.append(Node(package='aav_camera_obstacles', executable='camera_obstacles',
+                            name='camera_obstacles', namespace='/', parameters=parameters))
     if lane_part:
         actions += [include('aav_lane_finder', 'lane_finder.launch.py', debug_image=False,
                             lane_finder_impl=impls['lane_finder_impl'])]

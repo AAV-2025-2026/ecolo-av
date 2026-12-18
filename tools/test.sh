@@ -140,6 +140,8 @@ if command -v cargo >/dev/null; then
   (cd ros/sim/aav_peer && cargo test -q --locked -p peer-core)
   section "ros/perception/aav_stop_sign: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
   (cd ros/perception/aav_stop_sign && cargo test -q --locked -p stop-sign-core)
+  section "ros/perception/aav_camera_obstacles: boxes to points on the road, in Rust"
+  (cd ros/perception/aav_camera_obstacles && cargo test -q --locked -p ground-core)
   section "ros/inputs/aav_scripted: the scripted drive in Rust, speed_profile.py's cases"
   (cd ros/inputs/aav_scripted && cargo test -q --locked -p scripted-core)
   section "ros/inputs/aav_drive_to_point: the point driver in Rust, the Python modules' answers"
@@ -257,6 +259,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/sim/aav_sim_nodes -p sim-parts
   rust_style ros/sim/aav_peer -p peer-core
   rust_style ros/perception/aav_stop_sign -p stop-sign-core
+  rust_style ros/perception/aav_camera_obstacles -p ground-core
   rust_style ros/inputs/aav_scripted -p scripted-core
   rust_style ros/inputs/aav_drive_to_point -p point-core
   rust_style ros/bringup/aav_description/car-model

@@ -1,0 +1,10 @@
+[package]
+name = "ground-core"
+description = "camera_obstacles' maths, no ROS: a detection's box to points on a flat road, and each camera's newest points kept together (the Rust port of aav_detector_py's ground.py and recent.py)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

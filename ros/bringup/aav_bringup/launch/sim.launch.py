@@ -556,8 +556,8 @@ def detector_labels(context, road_users):
     """
     labels = ['stop sign']
     if road_users:
-        path = os.path.join(FindPackageShare('aav_detector_py').perform(context), 'config',
-                            'camera_obstacles.yaml')
+        path = os.path.join(FindPackageShare('aav_camera_obstacles').perform(context),
+                            'config', 'camera_obstacles.yaml')
         with open(path) as f:
             classes = yaml.safe_load(f)['camera_obstacles']['ros__parameters']['classes']
         labels += [c for c in classes if c not in labels]
@@ -1222,9 +1222,9 @@ def launch_setup(context):
                               and arg('things_names').lower() == 'true'}]),
         ]
     if flag['camera_obstacles']:
-        actions.append(Node(package='aav_detector_py', executable='camera_obstacles',
-                            name='camera_obstacles',
-                            parameters=[os.path.join(FindPackageShare('aav_detector_py')
+        actions.append(Node(package='aav_camera_obstacles', executable='camera_obstacles',
+                            name='camera_obstacles', namespace='/',
+                            parameters=[os.path.join(FindPackageShare('aav_camera_obstacles')
                                                      .perform(context), 'config',
                                                      'camera_obstacles.yaml'),
                                         {'use_sim_time': True}]))

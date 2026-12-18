@@ -1,5 +1,5 @@
-# camera_obstacles (aav_detector_py): the detectors' boxes as points on the road, for Nav2's
-# local costmap. Off by default until the cameras are calibrated (Q22).
+# camera_obstacles (aav_camera_obstacles, Rust): the detectors' boxes as points on the
+# road, for our local costmap. Off by default until the cameras are calibrated (Q22).
 camera_obstacles:
   ros__parameters:
     # COCO classes that count, by the stock model's names. Stop signs never count, even

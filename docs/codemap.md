@@ -27,8 +27,9 @@ current): after adding, moving or removing a package, run
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
+| [aav_camera_obstacles](../ros/perception/aav_camera_obstacles/README.md) | Rust | camera_obstacles in Rust (rclrs) | `crates/ground-core` | `crates/camera-obstacles-node` | `test/` | `config/` |
 | [aav_detector](../ros/perception/aav_detector/README.md) | Rust | The object detector in Rust (rclrs) | `crates/detector-core`, `crates/onnx-session` | `crates/detector-node` | - | - |
-| [aav_detector_py](../ros/perception/aav_detector_py/README.md) | Python | The object detector | `aav_detector_py/(6 modules)` | `aav_detector_py/camera_obstacles.py`, `aav_detector_py/detector.py` | `test/` | `config/`, `launch/` |
+| [aav_detector_py](../ros/perception/aav_detector_py/README.md) | Python | The object detector | `aav_detector_py/(6 modules)` | `aav_detector_py/detector.py` | `test/` | `config/`, `launch/` |
 | [aav_lane_finder](../ros/perception/aav_lane_finder/README.md) | Rust | lane_finder in Rust (rclrs) | `crates/lane-core`, `aav_lane_finder/(2 modules)` | `crates/lane-node` | `test/` | `config/`, `launch/` |
 | [aav_lane_finder_learned](../ros/perception/aav_lane_finder_learned/README.md) | Rust | The learned lane_finder (TODO 262b), a challenger (lane_finder_impl:=learned) | `crates/ufld-core` | `crates/ufld-node` | `test/` | - |
 | [aav_lane_geometry](../ros/perception/aav_lane_geometry/README.md) | messages | The LaneGeometry message | - | - | - | - |

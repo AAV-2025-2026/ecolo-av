@@ -32,6 +32,7 @@
   <exec_depend>aav_sim_nodes</exec_depend>
   <exec_depend>aav_spine_sim</exec_depend>
   <exec_depend>aav_radar_clusters</exec_depend>
+  <exec_depend>aav_camera_obstacles</exec_depend>   <!-- camera_obstacles (Rust, 17 Dec) -->
   <exec_depend>aav_detector_py</exec_depend>
   <exec_depend>aav_stop_sign</exec_depend>   <!-- stop_sign_watcher, the default -->
   <exec_depend>aav_camera_stream_py</exec_depend>

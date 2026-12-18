@@ -32,8 +32,8 @@ topics and frames as the real devices:
                             sensors.launch.py lidar:=true, as on the car) reads them, and
                             our costmap and the stop zone read its points
 
-camera_obstacles:=true adds aav_detector_py's camera_obstacles (the detectors' boxes as points on
-the road, from mock_camera's lens) and the local costmap's camera layer. The bench camera
+camera_obstacles:=true adds aav_camera_obstacles' camera_obstacles (the detectors' boxes as points
+on the road, from mock_camera's lens) and the local costmap's camera layer. The bench camera
 draws only stop signs, which never count: publish a detection by hand to see it work.
 
 The model car starts at the map origin (the GPS datum), facing east, on the centre line
@@ -204,9 +204,9 @@ def launch_setup(context):
                 executable='stop_sign_watcher', name='stop_sign_watcher'),
         ]
     if flag['camera_obstacles']:
-        actions.append(Node(package='aav_detector_py', executable='camera_obstacles',
+        actions.append(Node(package='aav_camera_obstacles', executable='camera_obstacles',
                             name='camera_obstacles',
-                            parameters=[os.path.join(share('aav_detector_py'), 'config',
+                            parameters=[os.path.join(share('aav_camera_obstacles'), 'config',
                                                      'camera_obstacles.yaml')]))
     if lane == 'true':
         actions.append(include('aav_lane_finder', 'lane_finder.launch.py',
