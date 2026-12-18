@@ -1932,16 +1932,19 @@ def check_mpc_corridor(value):
     return text == 'true'
 
 
-def mpc_corridor_params(cfg, lane_map):
+def mpc_corridor_params(cfg, lane_map, lanemap=''):
     """
     Return mpc's corridor parameters (Ben, 26 Nov; docs/designs/2026-11-26_corridor.md).
 
-    lane_map: the lanes.yaml whose lines bound the corridor; half_width: half the car's
-    body width, from vehicle.yaml (never copied). The margin is the node's own
+    lane_map: the lanes.yaml whose lines bound the corridor; lanemap: a tiles folder whose
+    lane layer bounds it instead (lanemap:=, the lane layer plan, step 5); half_width: half
+    the car's body width, from vehicle.yaml (never copied). The margin is the node's own
     (config/mpc.yaml, corridor.margin).
     """
-    return {'corridor.lane_map': str(lane_map),
-            'corridor.half_width': float(cfg['vehicle']['body']['width']) / 2.0}
+    half_width = float(cfg['vehicle']['body']['width']) / 2.0
+    if lanemap:
+        return {'corridor.lanemap': str(lanemap), 'corridor.half_width': half_width}
+    return {'corridor.lane_map': str(lane_map), 'corridor.half_width': half_width}
 
 
 def check_plan_smoothing(smoothing):

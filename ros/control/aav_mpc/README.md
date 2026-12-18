@@ -204,8 +204,8 @@ them" ([design](../../../docs/designs/2026-11-26_corridor.md)).
 
 | Switch | What |
 |---|---|
-| `mpc_corridor:=true` | sim.launch.py and navigation.launch.py: the corridor on. Its lane map: `lane_route:=`'s (the sim's `path:=lane`), else `lane_costs:=`'s, else `lane_map:=`'s. None: a warning, the tube only |
-| `corridor.lane_map`, `corridor.half_width` | the node's: set by the launch (`vehicle.mpc_corridor_params`) |
+| `mpc_corridor:=true` | sim.launch.py and navigation.launch.py: the corridor on. Its lane map: `lane_route:=`'s (the sim's `path:=lane`), else `lane_costs:=`'s, else `lane_map:=`'s; with `lanemap:=` (or `lane_graph:=lanemap`) the tiles' lane layer instead (the lane layer plan, step 5). None: a warning, the tube only |
+| `corridor.lane_map`, `corridor.lanemap`, `corridor.half_width` | the node's: set by the launch (`vehicle.mpc_corridor_params`). `corridor.lanemap`, a tiles folder, wins: its lane layer loaded whole and validated (`Lanes::load_lanemap`); a bad one, no start |
 | `corridor.margin` | `config/mpc.yaml`: 0.2 m |
 
 Why the lane map, not `/world/road_ahead`'s edges or the camera's lines: it is there on

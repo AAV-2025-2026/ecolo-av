@@ -423,9 +423,14 @@ def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
         lane = (width / 2.0 if not road['oneway'] else width) / count
         lines = []
         for k in range(count + 1):
-            # The edges (and a two-way road's middle) solid; between lanes, dashed.
-            lines.append(osm.line(trim(offset(started, right_edge + k * lane), 0.0, far),
-                                  subtype='solid' if k in (0, count) else 'dashed'))
+            # The right edge (and a one-way road's left) is the kerb (18 Dec: the line lies
+            # there, so the lane layer's readers keep EDGE_INSET inside it, as lanes.yaml's
+            # edge line); a two-way road's middle solid; between lanes, dashed.
+            points_k = trim(offset(started, right_edge + k * lane), 0.0, far)
+            if k == 0 or (k == count and road['oneway']):
+                lines.append(osm.line(points_k, kind='curbstone', subtype='high'))
+            else:
+                lines.append(osm.line(points_k, subtype='solid' if k == count else 'dashed'))
         # A stop sign where this direction's lanes end: OSM's road end, or its start.
         stop = road.get('stop_at_end' if forward else 'stop_at_start', False)
         stop_back = setback[0] if forward else setback[1]

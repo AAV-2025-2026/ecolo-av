@@ -1,7 +1,7 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (17 Dec): steps 1-4 built. A build plan for the accepted design, not a
+* **Status:** Building (18 Dec): steps 1-5 built. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -218,6 +218,15 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | The switch | one folder | `navigation.launch.py`: `lanemap:=` (or `lane_graph:=lanemap`) gives the planner, behaviour and the costmap's lanes (`lane_costs:=` on) the same folder (`lane_map.lanemap_for`) |
 | Tests | the same as `lanes.yaml` | a hand two-way road: behaviour's lane, its four edges and the stop line the same as `lanes.yaml`'s (1e-9 m); the costmap's grid cell for cell the same, before and after a route. The campus: all 85 `lanes.yaml` stop lines within 1.8 m, the same way; its lanes found at 420 of 420 points, centres 0.25 m apart (median); 2,901 lanes drawn as roads (2,128 two-way) in 0.16 s |
 | Not the same | | `lanes.yaml` also paints the public roads round the campus (Bronson Avenue, Riverside Drive, Prince of Wales Drive, their ramps). The campus's Lanelet2 map, so the lane layer, leaves them out: there the road ahead has no lane |
+
+### Step 5 (18 Dec): the MPC's corridor
+
+| Point | The plan said | Built |
+|---|---|---|
+| Where | `mpc-core/src/corridor.rs`, `vehicle.mpc_corridor_params` | `Lanes::load_lanemap` (through behaviour's reader, one copy); the node's `corridor.lanemap` wins over `corridor.lane_map`; `part_follower.launch.py` passes `lanemap:=` (or `lane_graph:=lanemap`) |
+| The kerb | not said | the campus's Lanelet2 lanes ran to the kerb with a `solid` line there, where `lanes.yaml` paints its edge line 0.5 m in: every room was 0.5 m wider on the kerb side. Now `campus_lanelet.py` draws that line as a kerb (`curbstone`; the same map otherwise, byte for byte), and a lane's soft bound at a kerb is `EDGE_INSET` inside it (`lane_at`); the costmap's road ends at a kerb line |
+| The test | the corridor from `lanemap/` equals `lanes.yaml`'s on University Drive | a hand road: the same to 1e-9 m. University Drive, both ways (its one-way stretches their own way): 3,244 samples, the rooms **0.00 m** apart (median), 0.27 m at 90 % (the junctions, where the lanes end short and the joins curve); 2 samples known in only one |
+| Regenerated | | `maps/campus/campus.osm` and `lanemap.yaml` (the tool's own outputs), and `maps/campus/chunks-1/lanemap/`; `chunks/` untouched |
 
 ## Self-review (15 Dec)
 

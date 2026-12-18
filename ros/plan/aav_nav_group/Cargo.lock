@@ -1101,6 +1101,7 @@ dependencies = [
  "behaviour-core",
  "car-model",
  "ego-core",
+ "lanelet-map",
  "scene-core",
  "spine-core",
 ]

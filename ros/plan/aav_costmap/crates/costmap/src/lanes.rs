@@ -439,7 +439,9 @@ pub fn across(r: &Ramp, road: &Road, s: f64) -> Option<u8> {
 /// its own middle line, so a link alone would miss them).
 /// With no lane going the other way over its left line: a one-way road of one lane on its
 /// centre. The width is the lane's median width (its lines, as `half_widths` measures
-/// them); the kerb [`EDGE_INSET`] beyond its outer line, as `lanes.yaml`'s roads.
+/// them). A lane line that is a kerb is the road's kerb (its edge line [`EDGE_INSET`]
+/// inside, as `lanes.yaml` paints it); a painted outer line has its kerb `EDGE_INSET`
+/// beyond, as `lanes.yaml`'s roads.
 #[must_use]
 pub fn roads_from_lanemap(map: &lanelet_map::LaneletMap) -> Vec<Road> {
     map.lanelets()
@@ -496,21 +498,44 @@ pub fn roads_from_lanemap(map: &lanelet_map::LaneletMap) -> Vec<Road> {
                     0.0,
                 )
                 .is_some_and(|other| other.lanelet != lane.id);
+            // m from each outer line to the kerb: 0 where the line is one.
+            let out = |line| {
+                if map
+                    .line(line)
+                    .is_some_and(|l| l.kind == lanelet_map::LineKind::Curb)
+                {
+                    0.0
+                } else {
+                    EDGE_INSET
+                }
+            };
+            let (out_left, out_right) = (out(lane.left), out(lane.right));
             let name = map.road_name(lane.id);
             Some(if oncoming {
                 Road {
                     name,
                     points: left,
-                    width: 2.0 * width + 2.0 * EDGE_INSET,
+                    width: 2.0 * (width + out_right),
                     lanes: 2,
                     oneway: false,
                     edge_inset: EDGE_INSET,
                 }
             } else {
+                // Kerb to kerb across the lane, centred between them: a side with no kerb
+                // drawn reaches EDGE_INSET past its line.
+                let shift = (out_left - out_right) / 2.0;
                 Road {
                     name,
-                    points: centre.iter().map(|p| (p.x, p.y)).collect(),
-                    width: width + 2.0 * EDGE_INSET,
+                    points: centre
+                        .iter()
+                        .zip(&widths)
+                        .enumerate()
+                        .map(|(i, (p, (l, r)))| {
+                            let (h, d) = (heading(i), (l - r) / 2.0 + shift);
+                            (p.x - d * h.sin(), p.y + d * h.cos())
+                        })
+                        .collect(),
+                    width: width + out_left + out_right,
                     lanes: 1,
                     oneway: true,
                     edge_inset: EDGE_INSET,
@@ -616,9 +641,10 @@ mod tests {
         g
     }
 
-    /// two_way() as a lane layer: edge lines 3 m each side of a dashed middle, east's lane
-    /// and west's (`reversed`) on it; `oneway`: east's lane only.
-    fn two_way_lanemap(oneway: bool) -> lanelet_map::LaneletMap {
+    /// two_way() as a lane layer: edge lines 3 m each side of a dashed middle (`kerbs`:
+    /// kerbs 3.5 m out instead), east's lane and west's (`reversed`) on it; `oneway`:
+    /// east's lane only.
+    fn two_way_lanemap(oneway: bool, kerbs: bool) -> lanelet_map::LaneletMap {
         use lanelet_map::yaml::{LaneItem, LineItem};
         use lanelet_map::{LaneLayer, Paint};
         let line = |id, paint, y: f64| LineItem {
@@ -646,11 +672,19 @@ mod tests {
             ..LaneItem::default()
         };
         LaneLayer {
-            lines: vec![
-                line(1, Paint::Solid, -3.0),
-                line(2, Paint::Dashed, 0.0),
-                line(3, Paint::Solid, 3.0),
-            ],
+            lines: if kerbs {
+                vec![
+                    line(1, Paint::Kerb, -3.5),
+                    line(2, Paint::Dashed, 0.0),
+                    line(3, Paint::Kerb, 3.5),
+                ]
+            } else {
+                vec![
+                    line(1, Paint::Solid, -3.0),
+                    line(2, Paint::Dashed, 0.0),
+                    line(3, Paint::Solid, 3.0),
+                ]
+            },
             lanes: if oneway { vec![east] } else { vec![east, west] },
             stops: Vec::new(),
         }
@@ -659,7 +693,25 @@ mod tests {
 
     #[test]
     fn the_lane_layers_lanes_cost_as_lanes_yamls_road() {
-        let roads = roads_from_lanemap(&two_way_lanemap(false));
+        for kerbs in [false, true] {
+            same_costs_as_two_way(roads_from_lanemap(&two_way_lanemap(false, kerbs)));
+        }
+        // One lane, nothing the other way: a one-way road of one lane on its centre.
+        let one = roads_from_lanemap(&two_way_lanemap(true, false));
+        assert_eq!(one.len(), 1);
+        assert!(one[0].oneway && one[0].lane_count() == 1 && (one[0].width - 4.0).abs() < 1e-9);
+        assert!(one[0].points.iter().all(|p| (p.1 + 1.5).abs() < 1e-9));
+        // Its right line a kerb: the road's right kerb there, its left EDGE_INSET past the
+        // middle line; centred between them.
+        let one = roads_from_lanemap(&two_way_lanemap(true, true));
+        assert!((one[0].width - 4.0).abs() < 1e-9, "{one:?}");
+        assert!(
+            one[0].points.iter().all(|p| (p.1 + 1.5).abs() < 1e-9),
+            "{one:?}"
+        );
+    }
+
+    fn same_costs_as_two_way(roads: Vec<Road>) {
         assert_eq!(roads.len(), 2, "{roads:?}");
         for road in &roads {
             assert!(!road.oneway && road.lane_count() == 2 && (road.width - 7.0).abs() < 1e-9);
@@ -678,11 +730,6 @@ mod tests {
             let (a, b) = (drawn(&want), drawn(&got));
             assert_eq!(a.data, b.data, "routed: {routed}");
         }
-        // One lane, nothing the other way: a one-way road of one lane on its centre.
-        let one = roads_from_lanemap(&two_way_lanemap(true));
-        assert_eq!(one.len(), 1);
-        assert!(one[0].oneway && one[0].lane_count() == 1 && (one[0].width - 4.0).abs() < 1e-9);
-        assert!(one[0].points.iter().all(|p| (p.1 + 1.5).abs() < 1e-9));
     }
 
     /// The most a 0.25 m cell's centre can be from the lane's (0.125 m of 1.5 m: line / 12).

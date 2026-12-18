@@ -335,6 +335,19 @@ def test_the_mpcs_tube_and_barriers_are_its_own():
     assert walls['corridor.half_width'] == width / 2.0
 
 
+def test_the_corridor_reads_the_lane_layer_with_lanemap(tmp_path):
+    # The lane layer plan, step 5: lanemap:= gives mpc's corridor the tiles' lane layer.
+    tiles = tmp_path / 'chunks-1'
+    tiles.mkdir()
+    (tiles / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+    mpc = given(nav_nodes(tracker='mpc', mpc_corridor='true', lane_map='/x/lanes.yaml',
+                          lanemap=str(tiles))['mpc'])
+    assert mpc['corridor.lanemap'] == str(tiles) and 'corridor.lane_map' not in mpc
+    # Without mpc_corridor: no corridor, lane layer or not.
+    off = given(nav_nodes(tracker='mpc', lanemap=str(tiles))['mpc'])
+    assert 'corridor.lanemap' not in off
+
+
 def test_the_one_mpc_is_calm_and_fenced_from_its_own_yaml():
     # 3 Dec: no launch switch picks a variant; the node's yaml holds every part, on.
     plain = given(nav_nodes(tracker='mpc')['mpc'])

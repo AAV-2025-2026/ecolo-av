@@ -328,7 +328,8 @@ RESPAWN_DELAY = 1.0
 # What part_follower.launch.py reads: passed on as this file has them.
 FOLLOWER_ARGUMENTS = ('tracker', 'reversing', 'max_speed', 'speed_loop', 'map_correction',
                       'mpc_corridor', 'car_command', 'reference', 'trajectory',
-                      'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'ghost',
+                      'behaviour', 'lane_map', 'lane_route', 'lane_costs', 'lanemap',
+                      'lane_graph', 'ghost',
                       'virtual_things', 'use_sim_time')
 
 

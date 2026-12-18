@@ -19,7 +19,7 @@ from aav_description import vehicle  # noqa: E402, I100 - from the source tree, 
 
 # What the launch file adds beside vehicle.mpc_params (part_follower.launch.py).
 MPC_EXTRA = {'use_sim_time', 'map_correction', 'car_topic', 'trajectory_topic',
-             'corridor.lane_map', 'corridor.half_width', 'barriers.topic'}
+             'corridor.lane_map', 'corridor.lanemap', 'corridor.half_width', 'barriers.topic'}
 
 
 def flat(params, prefix=''):

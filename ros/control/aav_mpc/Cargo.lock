@@ -811,6 +811,7 @@ dependencies = [
  "criterion",
  "ego-core",
  "follow-core",
+ "lanelet-map",
  "scene-core",
  "serde_json",
  "spine-core",

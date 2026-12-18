@@ -61,15 +61,25 @@ pub fn run(executor: &mut Executor) -> Result<()> {
             format!("'{}' and '{}'", b.topic, b.things_topic)
         })
     );
-    // The corridor (corridor.lane_map set): the lane map's lines, read once.
-    if let Some((file, keep)) = config.corridor.as_ref() {
-        let lanes = Lanes::load(file, *keep)
-            .map_err(|e| anyhow::anyhow!("corridor.lane_map {file}: {e}"))?;
+    // The corridor (corridor.lane_map or corridor.lanemap set): the lines, read once.
+    if let Some((source, keep)) = config.corridor.as_ref() {
+        let (lanes, file) = match source {
+            CorridorSource::LaneMap(file) => (
+                Lanes::load(file, *keep)
+                    .map_err(|e| anyhow::anyhow!("corridor.lane_map {file}: {e}"))?,
+                file,
+            ),
+            CorridorSource::LaneLayer(dir) => (
+                Lanes::load_lanemap(dir, *keep)
+                    .map_err(|e| anyhow::anyhow!("corridor.lanemap {dir}: {e}"))?,
+                dir,
+            ),
+        };
         log_info!(
             node.logger(),
-            "the corridor: {} roads from {file}; {} m kept from each line (half the car {} m, \
+            "the corridor: {} from {file}; {} m kept from each line (half the car {} m, \
              margin {} m); elsewhere the ±{} m tube",
-            lanes.roads(),
+            lanes.describe(),
             keep.half_width + keep.margin,
             keep.half_width,
             keep.margin,
@@ -984,6 +994,15 @@ impl Core {
 }
 
 /// Everything read from the parameters, once.
+/// Where the corridor's lines come from.
+#[derive(Debug, Clone)]
+enum CorridorSource {
+    /// A lanes.yaml (corridor.lane_map).
+    LaneMap(String),
+    /// A tiles folder's lane layer (corridor.lanemap).
+    LaneLayer(String),
+}
+
 #[derive(Debug, Clone)]
 struct Config {
     rate_hz: f64,
@@ -1021,7 +1040,7 @@ struct Config {
     barriers: Option<Barriers>,
     /// The corridor (corridor.lane_map set): the lanes.yaml, and what is kept from its
     /// lines. `None`: the ±tube everywhere.
-    corridor: Option<(String, Keep)>,
+    corridor: Option<(CorridorSource, Keep)>,
 }
 
 /// The barriers' settings (`mpc-core`'s `barrier`).
@@ -1269,17 +1288,28 @@ impl Config {
         // The corridor: off unless corridor.lane_map is set (navigation.launch.py's
         // mpc_corridor:=true sets it, and half_width from vehicle.yaml).
         let lane_map = d.text("corridor.lane_map", "")?;
+        // Or the tiles' lane layer (corridor.lanemap, navigation.launch.py's lanemap:=),
+        // which wins: the lane layer plan, step 5.
+        let lanemap = d.text("corridor.lanemap", "")?;
         let keep = Keep {
             half_width: d.number("corridor.half_width", 0.0)?,
             margin: d.number("corridor.margin", 0.2)?,
         };
-        let corridor = if lane_map.is_empty() {
-            None
+        let source = if !lanemap.is_empty() {
+            Some(CorridorSource::LaneLayer(lanemap))
+        } else if !lane_map.is_empty() {
+            Some(CorridorSource::LaneMap(lane_map))
         } else {
-            if !(keep.valid() && keep.half_width > 0.0) {
-                bail!("corridor: half_width above 0 (half the car), margin 0 or more");
+            None
+        };
+        let corridor = match source {
+            None => None,
+            Some(source) => {
+                if !(keep.valid() && keep.half_width > 0.0) {
+                    bail!("corridor: half_width above 0 (half the car), margin 0 or more");
+                }
+                Some((source, keep))
             }
-            Some((lane_map, keep))
         };
         let config = Self {
             rate_hz,

@@ -5,6 +5,7 @@ Navigation's path follower alone: the follower slot of a car file.
       [reversing:=false] [max_speed:=] [speed_loop:=default] [map_correction:=slow]
       [mpc_corridor:=false] [car_command:=false] [reference:=trajectory]
       [trajectory:=true] [behaviour:=false] [lane_map:=] [lane_route:=] [lane_costs:=]
+      [lanemap:=] [lane_graph:=lanes_yaml]
       [ghost:=false] [virtual_things:=false] [use_sim_time:=false]
 
 The digital twin, step 2 (docs/designs/2026-12-03_digital-twin.md, section 4).
@@ -22,7 +23,7 @@ its steering angle on /drivers/nav/follower/car_cmd; with reference:=trajectory 
 /world/trajectory. Nav2's own numbers (nav2.yaml's speed and checks).
 """
 
-from aav_description import vehicle
+from aav_description import lane_map, vehicle
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -115,11 +116,15 @@ def follower_spec(context):
         # the lane's two lines, from the lane map the planner or the costmap reads.
         if vehicle.check_mpc_corridor(text(context, 'mpc_corridor')):
             lanes_file = lane_route or lane_costs or text(context, 'lane_map').strip()
-            if lanes_file:
-                extra.update(vehicle.mpc_corridor_params(cfg, lanes_file))
+            # lanemap:= (or lane_graph:=lanemap): the lane layer's lines instead (step 5).
+            lanemap = lane_map.lanemap_for(text(context, 'lanemap'),
+                                           text(context, 'lane_graph'), lanes_file)
+            if lanes_file or lanemap:
+                extra.update(vehicle.mpc_corridor_params(cfg, lanes_file, lanemap))
             else:
                 print('[navigation.launch.py] mpc_corridor:=true, but no lane map '
-                      '(lane_route:=, lane_costs:= or lane_map:=): the tube only', flush=True)
+                      '(lane_route:=, lane_costs:=, lane_map:= or lanemap:=): the tube only',
+                      flush=True)
         return ('mpc', 'aav_mpc',
                 [own, vehicle.mpc_params(nav2, cfg, ego, max_speed, speed_loop,
                                          reversing=reversing),
@@ -136,6 +141,7 @@ ARGUMENTS = {
     'mpc_corridor': 'false', 'car_command': 'false',
     'reference': vehicle.DEFAULT_REFERENCE, 'trajectory': vehicle.DEFAULT_TRAJECTORY,
     'behaviour': 'false', 'lane_map': '', 'lane_route': '', 'lane_costs': '',
+    'lanemap': '', 'lane_graph': lane_map.DEFAULT_LANE_GRAPH,
     'ghost': 'false', 'virtual_things': 'false', 'use_sim_time': 'false'}
 
 

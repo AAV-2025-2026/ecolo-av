@@ -15,7 +15,9 @@
 //! Where no lane is known, the old ±tube.
 //!
 //! The lines come from the lane map (`lanes.yaml`, the behaviour planner's reader,
-//! `behaviour-core`'s [`LaneMap`]): the car's own lane, its two painted lines.
+//! `behaviour-core`'s [`LaneMap`]): the car's own lane, its two painted lines. Or from the
+//! tiles' lane layer (`lanemap/`, [`Lanes::load_lanemap`]; the lane layer plan, step 5):
+//! the car's lane's own two lines, through the same reader.
 //!
 //! The idea: Apollo's and Autoware's path optimizers bound the sideways offset by the
 //! drivable area's edges, point by point (`docs/acknowledgements.md`).
@@ -206,6 +208,8 @@ impl Frame {
 pub enum CorridorError {
     /// The lane map's file.
     Lanes(LanesError),
+    /// The lane layer (a tiles folder's `lanemap/`).
+    Layer(lanelet_map::LayerError),
     /// Half the width or the margin below 0, or not a number.
     Keep,
 }
@@ -214,6 +218,7 @@ impl fmt::Display for CorridorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CorridorError::Lanes(e) => e.fmt(f),
+            CorridorError::Layer(e) => e.fmt(f),
             CorridorError::Keep => f.write_str("the corridor: half_width and margin 0 or more"),
         }
     }
@@ -223,6 +228,7 @@ impl std::error::Error for CorridorError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             CorridorError::Lanes(e) => Some(e),
+            CorridorError::Layer(e) => Some(e),
             CorridorError::Keep => None,
         }
     }
@@ -257,10 +263,30 @@ impl Lanes {
         Self::new(lanes::load(file).map_err(CorridorError::Lanes)?, keep)
     }
 
-    /// How many roads the map has.
+    /// The lane layer in a tiles folder (`lanemap:=`): loaded whole and validated, its
+    /// warnings left to the layer's own check (`lanemap-json --check`).
+    ///
+    /// # Errors
+    ///
+    /// [`CorridorError::Layer`] if the folder has no good lane layer; [`CorridorError::Keep`].
+    pub fn load_lanemap(
+        dir: impl AsRef<std::path::Path>,
+        keep: Keep,
+    ) -> Result<Self, CorridorError> {
+        let (map, _, _) = lanes::load_lanemap(dir).map_err(CorridorError::Layer)?;
+        Self::new(map, keep)
+    }
+
+    /// How many roads the map has (0 for a lane layer: see [`Lanes::describe`]).
     #[must_use]
     pub fn roads(&self) -> usize {
         self.map.roads().len()
+    }
+
+    /// What the map holds, for a log line: "N roads (lanes.yaml)" or "N lanes (the lane layer)".
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.map.describe()
     }
 
     /// The corridor along `path`, whose frame is at `frame` in the map.
@@ -425,6 +451,68 @@ mod tests {
             (r.left - 1.05).abs() < 1e-9 && (r.right - 1.05).abs() < 1e-9,
             "{r:?}"
         );
+    }
+
+    #[test]
+    fn the_lane_layer_gives_the_same_corridor_as_lanes_yaml() {
+        use lanelet_map::yaml::{LaneItem, LineItem};
+        use lanelet_map::{LaneLayer, Paint};
+        // The road above as a lane layer: edge lines at y = -3.5 and 3.5, a dashed middle.
+        let line = |id, paint, y: f64| LineItem {
+            id,
+            paint,
+            points: vec![[-20.0, y], [100.0, y]],
+        };
+        let lane = |id, right, reversed, opposite| LaneItem {
+            id,
+            left: 2,
+            right,
+            reversed,
+            opposite: Some(opposite),
+            dead_end: true,
+            ..LaneItem::default()
+        };
+        let layer = LaneLayer {
+            lines: vec![
+                line(1, Paint::Solid, -3.5),
+                line(2, Paint::Dashed, 0.0),
+                line(3, Paint::Solid, 3.5),
+            ],
+            lanes: vec![lane(10, 1, false, 11), lane(11, 3, true, 10)],
+            stops: Vec::new(),
+        };
+        let yaml = lanes::from_yaml(
+            "roads:\n- name: road\n  width: 8.0\n  lanes: 2\n  points: [[-20.0, 0.0], [100.0, 0.0]]\n",
+        )
+        .expect("a map");
+        let want = Lanes::new(yaml, KEEP).expect("lanes");
+        let got = Lanes::new(LaneMap::from_lanemap(layer.map()), KEEP).expect("lanes");
+        assert!(got.describe().starts_with("2 lanes"));
+        for (y, heading) in [(-1.75, 0.0), (-1.0, 0.0), (1.75, std::f64::consts::PI)] {
+            let poses: Vec<_> = (0..=200_i32)
+                .map(|i| {
+                    let x = if heading == 0.0 {
+                        f64::from(i) * 0.1
+                    } else {
+                        20.0 - f64::from(i) * 0.1
+                    };
+                    (x, y, heading)
+                })
+                .collect();
+            let path = Path::new(&poses).expect("a path");
+            let (a, b) = (
+                want.corridor(&path, Frame::default()),
+                got.corridor(&path, Frame::default()),
+            );
+            assert_eq!(a.known(), b.known());
+            for s in [0.0, 5.0, 10.0, 14.0] {
+                let (p, q) = (a.room_at(s).expect("known"), b.room_at(s).expect("known"));
+                assert!(
+                    (p.left - q.left).abs() < 1e-9 && (p.right - q.right).abs() < 1e-9,
+                    "{p:?} {q:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -76,6 +76,8 @@
 //!             lines, less half the car (corridor.half_width, vehicle.yaml's) and
 //!             corridor.margin; e_y is costed only outside it. No lane there, or
 //!             backwards: the ±tube. The status gains corridor_left_m, corridor_right_m.
+//!             corridor.lanemap (a tiles folder; the launch's lanemap:=) instead: the
+//!             lane layer's lanes, loaded whole and validated (the lane layer plan, step 5).
 //!
 //! Calm       always on (config/mpc.yaml): mpc.reference smooth, the path
 //!             smoothed over +-mpc.smooth_window m (2.0) before the MPC follows it, so

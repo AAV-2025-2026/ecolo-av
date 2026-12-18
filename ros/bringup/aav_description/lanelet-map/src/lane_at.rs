@@ -3,6 +3,7 @@
 //! ```text
 //!   ══════════════ kerb ═══════════════   ┐ left_hard: across the lanes beside, to a kerb
 //!   ── ── ── ── ── dashed ── ── ── ── ─   ┤ left_soft: to the lane's own left line
+//!                                          (a kerb: EDGE_INSET inside it, lanes.yaml's edge line)
 //!   ● ──────── the lane's centre ──────►
 //!   ────────────── solid ──────────────   ┤ right_soft
 //!   (no lane beside, no kerb drawn)       ┘ right_hard: the line + EDGE_INSET
@@ -113,13 +114,22 @@ impl LaneletMap {
         let lane = self.lanelet(place.lanelet)?;
         let left_hard = l + self.beyond(place.lanelet, lane.left, place.foot);
         let right_hard = r + self.beyond(place.lanelet, lane.right, place.foot);
+        // A lane whose own line is a kerb: its soft bound EDGE_INSET inside it, where
+        // lanes.yaml paints its edge line.
+        let soft = |line: Id, d: f64| {
+            if self.line(line).is_some_and(|l| l.kind == LineKind::Curb) {
+                (d - EDGE_INSET).max(0.0)
+            } else {
+                d
+            }
+        };
         Some(LaneAt {
             lanelet: place.lanelet,
             x: place.foot.x,
             y: place.foot.y,
             heading: place.heading,
-            left_soft: l,
-            right_soft: r,
+            left_soft: soft(lane.left, l),
+            right_soft: soft(lane.right, r),
             left_hard,
             right_hard,
             road: self.road_name(place.lanelet),

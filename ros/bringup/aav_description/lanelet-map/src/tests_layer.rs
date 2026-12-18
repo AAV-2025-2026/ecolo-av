@@ -364,7 +364,12 @@ fn the_lane_at_a_point_is_the_one_driven_that_way_with_its_bounds() {
     let east = map.lane_at(20.0, 2.0, 0.1, 0.8, 0.5).unwrap();
     assert_eq!(east.lanelet, 10);
     assert!((east.y - 1.75).abs() < 1e-9 && east.heading.abs() < 1e-9);
-    assert!((east.left_soft - 1.75).abs() < 1e-9 && (east.right_soft - 1.75).abs() < 1e-9);
+    // Soft: left the middle line; right EDGE_INSET inside the kerb (lanes.yaml's edge line).
+    assert!((east.left_soft - 1.75).abs() < 1e-9);
+    assert!(
+        (east.right_soft - (1.75 - EDGE_INSET)).abs() < 1e-9,
+        "{east:?}"
+    );
     // Hard: right at the kerb; left across the west lane to its kerb.
     assert!((east.right_hard - 1.75).abs() < 1e-9);
     assert!((east.left_hard - 5.25).abs() < 1e-9, "{east:?}");
@@ -394,6 +399,10 @@ fn a_lane_with_no_kerb_drawn_has_its_kerb_an_edge_inset_beyond() {
     layer.lines[0].paint = Paint::Solid;
     let east = layer.map().lane_at(20.0, 2.0, 0.0, 0.8, 0.5).unwrap();
     assert!((east.right_hard - (1.75 + EDGE_INSET)).abs() < 1e-9);
+    assert!(
+        (east.right_soft - 1.75).abs() < 1e-9,
+        "a painted line is its own soft bound"
+    );
 }
 
 #[test]
