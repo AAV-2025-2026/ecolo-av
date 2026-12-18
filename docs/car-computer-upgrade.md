@@ -131,6 +131,20 @@ The full list: [After the install](after-install.md), parts 2 and 3. The short v
 | ☐ | a laptop on the car's network | `pixi run doctor` | OK lines; it finds the car on domain 42 |
 | ☐ | the same laptop | `pixi run check car` | every topic in the contract, at its rate |
 
+### The last Python off the car (TODO 2a)
+
+The Orin still runs the Python camera stream with the Python RF-DETR inside it. The Rust
+detector (`aav_detector`, ONNX Runtime with TensorRT) has only run on Macs. Once the
+checks above pass:
+
+| ☐ | Where | Do | Pass |
+|---|---|---|---|
+| ☐ | the Orin | `bash tools/detector_test.sh orin` (RF-DETR through ONNX Runtime's TensorRT, FP16; [detector test](detector-test.md)) | its table: ms a picture, CPU, `tegrastats` written down |
+| ☐ | the Orin | in `config/machines/orin.yaml`: the camera streams with `detector: none` (so the Rust stream runs: `vehicle.camera_stream_runs`) and the Rust detector on their pictures (`car.launch.py`'s detector part with `detector_impl:=rust`, as `lab.launch.py` has: TODO 2a, built before this day) | `pixi run check car`: `/perception/detections` at its rate, a stop sign named |
+| ☐ | a laptop | then delete `aav_camera_stream_py` and `aav_detector_py` from the car (TODO 2a's list) | `pixi run test` green |
+
+If the Rust detector is slower or wrong on the Orin, keep the Python one and write down why.
+
 Then the car goes on stands: the [first-drive checklist](first-drive-checklist.md).
 
 ---
