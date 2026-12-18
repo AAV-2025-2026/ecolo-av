@@ -103,7 +103,7 @@ class Detector:
     """One model on one backend: detect(bgr) -> [(name, score, x1, y1, x2, y2)]."""
 
     def __init__(self, model, backend, threshold=0.5):
-        from aav_detector_py.detr import input_size
+        from detection.detr import input_size
         self.kind, self.backend, self.threshold = kind_of(model), backend, threshold
         self.names = coco_names()
         # D-FINE's 80 classes are COCO's ids in order.
@@ -135,7 +135,7 @@ class Detector:
 
     def detect(self, bgr):
         import numpy as np
-        from aav_detector_py.detr import decode, preprocess, split_outputs
+        from detection.detr import decode, preprocess, split_outputs
         if self.backend == 'ultralytics':
             r = self.yolo.predict(bgr, conf=self.threshold, imgsz=640, verbose=False)[0]
             return [(r.names[int(c)], float(s), *map(float, b)) for b, s, c in

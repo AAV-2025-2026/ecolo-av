@@ -22,3 +22,9 @@ With `lidar_distance` (off by default; the simulator turns it on with things nam
 comes from `aav_behaviour`'s buffer, not tf2's: the same lookups at the picture's stamp.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/perception/aav_stop_sign_rs` to `ros/perception/aav_stop_sign` (the folders by the car's parts), and renamed `aav_stop_sign_rs` → `aav_stop_sign` (the Rust node takes the plain name). No code changed.
+
+**17 Dec 2026 (TODO 2a):** `aav_detector_py` was removed (tag
+`save/camera-stream-detector-py-2026-12-17`). Its `stop_sign.py` moved here, to
+`aav_stop_sign/stop_sign.py` (not installed: the Rust's yardstick), with `normal_label` and
+`is_optical` in `aav_stop_sign/labels.py`; its tests to `test/test_stop_sign_rules.py` and
+`test/test_stop_sign_vectors.py`. `vectors.json` written again: only its note changed.

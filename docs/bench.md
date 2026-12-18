@@ -63,7 +63,7 @@ can tell the difference.
 | The spine board and actuators | `spine_sim`: the firmware's own logic on a model car | the spine board, two Jrk G2s, the throttle DAC |
 | IMU | `mock_imu` | `aav_imu_yahboom` |
 | GPS | `mock_gps` | `ublox_gps` (the default), `nmea_navsat_driver` or `ublox_dgnss`: `gps_driver:=ublox`, `nmea` or `ublox_dgnss` picks |
-| Camera | `mock_camera` | the front cameras' streams (`aav_camera_stream_py`), or `usb_cam` for a USB camera |
+| Camera | `mock_camera` | the front cameras' streams (`aav_camera_stream`), or `usb_cam` for a USB camera |
 | Radar | `mock_radar` | `aav_radar_ti` |
 | Lidar (`lidar:=true`) | `mock_lidar`: VLP-16 packets to the stock velodyne driver | the roof VLP-16 itself |
 | Battery | `mock_battery` | `aav_battery_victron` |
@@ -183,7 +183,7 @@ Start the real part, and stop the stand-in: same topic, same type, same frame.
 |---|---|---|
 | `spine_sim` | the spine board, on CAN | `aav_spine_py spine.launch.py` (ros2_socketcan, Linux) |
 | `mock_imu`, `mock_gps`, `mock_battery`, `mock_radar` | the drivers | `aav_sensors sensors.launch.py` |
-| `mock_camera` | the front cameras' streams | `aav_camera_stream_py camera_stream.launch.py` (the `camera_stream` part) |
+| `mock_camera` | the front cameras' streams | `aav_camera_stream camera_stream.launch.py` (the `camera_stream` part) |
 
 ## Limits
 

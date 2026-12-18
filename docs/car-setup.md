@@ -183,7 +183,7 @@ script refuses). Everything on the Orin is wiped. **Day B, after the hardware le
 | 2 | SDK Manager on the desktop: Jetson AGX Orin, JetPack 7.2; flash and install the SDK components | 30-90 min; the Orin boots its first-start setup |
 | 3 | Make the user (as in `hosts.txt`), on the car's network | `ssh` works |
 | 4 | `bash car_setup.sh orin upgrade --apply`, then `install --apply`, `services --apply` (a new hostname: `--host-ok`) | as steps 4-5 |
-| 5 | The TensorRT engine again: [session 4d](car-day.md#4d-rf-detrs-tensorrt-engine) | an engine is tied to its TensorRT version |
+| 5 | The detector on the GPU again: [session 4d](car-day.md#4d-rf-detr-on-the-orins-gpu) | an engine is tied to its TensorRT version: the old cache deleted |
 
 ## Step 7: the lab desktop
 

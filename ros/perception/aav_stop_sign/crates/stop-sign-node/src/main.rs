@@ -1,5 +1,5 @@
 //! stop_sign_watcher, in Rust: stop the car at stop signs, through a lock on twist_mux. The
-//! same node as aav_detector_py's stop_sign_watcher.py, topic for topic.
+//! same node as the Python stop_sign_watcher.py was (removed 22 Nov), topic for topic.
 //!
 //! Subscribes  /perception/detections  vision_msgs/Detection2DArray (from the detector)
 //!             camera_info_topics      sensor_msgs/CameraInfo, one topic per camera (default

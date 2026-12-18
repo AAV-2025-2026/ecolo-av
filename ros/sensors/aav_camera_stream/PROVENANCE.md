@@ -31,3 +31,12 @@ time, which the car kit's offline ARM build can't count on.
   digital twin, step 6), as the Python's `SOURCES`.
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/sources/aav_camera_stream_rs` to `ros/sensors/aav_camera_stream` (the folders by the car's parts), and renamed `aav_camera_stream_rs` → `aav_camera_stream` (the Rust node takes the plain name). No code changed.
+- 2026-12-17 (TODO 2a, Ben: "worth moving to rust now even on the orin"): the Python
+  node and its package `aav_camera_stream_py` removed (tag
+  `save/camera-stream-detector-py-2026-12-17`). Moved in here: its launch file (Rust
+  only), `config/cameras.yaml` and the calibrations folder, `pi/` (the camera Pi's
+  MediaMTX), and its modules (`decoders.py`, `latest.py`, `lens.py`, `models.py`,
+  `reader.py`, `timecode.py`) as the yardstick in `aav_camera_stream/`, never installed;
+  their tests. `calibration.py` went to `tools/camera_calibration_board.py`. The node runs
+  no model (`detector:=none` only, now the default); new `publish_detections` (default
+  true): false where the detector reads every stream's pictures.

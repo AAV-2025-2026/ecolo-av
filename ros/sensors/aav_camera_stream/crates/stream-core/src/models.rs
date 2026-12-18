@@ -1,6 +1,6 @@
-//! The detector choice (`models.py`). The models themselves are `aav_detector_py`'s, in
-//! PyTorch, Core ML or TensorRT: only the Python node loads them. The Rust node runs
-//! `none`: the stream, undistortion and preview, every picture's (empty) detections.
+//! The detector choice (`models.py`). The models ran in the Python node (removed 17 Dec,
+//! with `aav_detector_py`); the streams run `none`, and the detector (`aav_detector`)
+//! reads their pictures. The others stay known, so their error says where they went.
 
 use std::fmt;
 use std::str::FromStr;

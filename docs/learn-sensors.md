@@ -114,8 +114,8 @@ All about it: [Learn: GPS](learn-gps.md).
 | **On the car** | two ribbon cameras on one Pi 5 (no ROS there): MediaMTX streams each as H.264, 15 fps at 1280 × 720 |
 | **Good at** | the only sensor that reads lanes, signs and lights |
 | **Bad at** | no distance by itself; glare, dark; big messages (so the pictures stay inside the Orin) |
-| **Driver** | `aav_camera_stream_py` on the Orin: decodes, undistorts, runs RF-DETR inside each stream ([Camera pipeline](camera-pipeline.md)). Not calibrated yet ([how](camera-calibration.md)). `usb_cam` (`cameras.launch.py`) is only for a USB camera |
-| **Used by** | `aav_detector_py` (stop signs, objects), `aav_lane_finder`, the HUD |
+| **Driver** | `aav_camera_stream` on the Orin: decodes and undistorts each stream; the detector reads its pictures ([Camera pipeline](camera-pipeline.md)). Not calibrated yet ([how](camera-calibration.md)). `usb_cam` (`cameras.launch.py`) is only for a USB camera |
+| **Used by** | `aav_detector` (stop signs, objects), `aav_lane_finder`, the HUD |
 | **Ravensim** | yes, in the road world: 640 x 360, 10 Hz, the bench camera's lens |
 | **Bench** | `mock_camera` draws the bench road |
 | **KEFC** | adds a rear camera (Cam3). The QNX Pi's camera doesn't work today: no rear camera for now |
@@ -156,7 +156,7 @@ All about it: [Learn: GPS](learn-gps.md).
 | Radar driver | `ros/sensors/aav_radar_ti` |
 | Battery | `ros/sensors/aav_battery_victron` |
 | Wheel speed | `ros/spine/aav_spine` (Rust, the default) or `aav_spine_py` (Python): `spine_bridge role:=sensors`; `ros/spine/aav_legacy_py` (the 2025-26 encoder) |
-| The front cameras | `ros/sensors/aav_camera_stream_py` |
+| The front cameras | `ros/sensors/aav_camera_stream` |
 | The lidar's scan for the costmap | `ros/perception/aav_lidar` |
 | Sensor positions | `ros/bringup/aav_description/config/vehicle.yaml` |
 | Ravensim's sensors | `ros/sim/aav_simulator` (`sim-core`), `ros/sim/aav_sim_models` |

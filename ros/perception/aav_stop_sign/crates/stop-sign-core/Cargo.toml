@@ -1,6 +1,6 @@
 [package]
 name = "stop-sign-core"
-description = "When to stop for a stop sign, from the detector's boxes, with no ROS (the Rust twin of aav_detector_py's stop_sign.py)"
+description = "When to stop for a stop sign, from the detector's boxes, with no ROS (the Rust twin of aav_stop_sign/stop_sign.py)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

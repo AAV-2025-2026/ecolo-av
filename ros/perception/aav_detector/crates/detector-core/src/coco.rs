@@ -27,7 +27,7 @@ impl fmt::Display for ClassId {
 }
 
 /// A label as the detector compares them: "Stop_Sign" (the 2024-25 model's) and "stop
-/// sign" (the stock model's) are the same. As aav_detector_py's `boxes.normal_label`.
+/// sign" (the stock model's) are the same. As `tools/detection/boxes.py`'s `normal_label`.
 pub fn normal_label(label: &str) -> String {
     label
         .replace(['_', '-'], " ")
@@ -38,7 +38,7 @@ pub fn normal_label(label: &str) -> String {
 }
 
 /// The labels parameter, "stop sign, person": the labels to keep; `None` (keep them all)
-/// when empty. As aav_detector_py's `boxes.parse_labels`.
+/// when empty. As `tools/detection/boxes.py`'s `parse_labels`.
 pub fn parse_labels(text: &str) -> Option<Vec<String>> {
     let labels: Vec<String> = text
         .split(',')

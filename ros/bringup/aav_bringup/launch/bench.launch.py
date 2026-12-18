@@ -198,7 +198,7 @@ def launch_setup(context):
                                joy_device=str(teleop == 'true').lower()))
     if flag['perception']:
         actions += [
-            include('aav_detector_py', 'detector.launch.py', labels='stop sign'),
+            include('aav_detector', 'detector.launch.py', labels='stop sign'),
             Node(package=vehicle.STOP_SIGN_IMPLS[vehicle.check_stop_sign_impl(
                 LaunchConfiguration('stop_sign_impl').perform(context))],
                 executable='stop_sign_watcher', name='stop_sign_watcher'),

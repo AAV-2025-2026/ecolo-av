@@ -1,6 +1,7 @@
 //! camera_stream: one camera's H.264 stream (RTSP, from MediaMTX) to pictures and their
-//! (empty) detections, in Rust. A drop-in for aav_camera_stream_py's Python node, run with
-//! `detector:=none`: the same name, topics, QoS, parameters and diagnostics.
+//! (empty) detections, in Rust. No model: the detector (aav_detector) reads its image_raw.
+//! The only camera_stream since 17 Dec (the Python one, which ran a model inside: tag
+//! save/camera-stream-detector-py-2026-12-17).
 //!
 //! ```text
 //!   camera Pi: MediaMTX ──RTSP H.264──> decoder ──> undistort ──> detections (none)
@@ -9,9 +10,12 @@
 //!
 //! Subscribes  nothing
 //! Publishes   /perception/detections               vision_msgs/Detection2DArray: one per
-//!                                                  picture, no boxes (detector none); the
-//!                                                  camera's frame. The sensor watchdog
-//!                                                  watches it
+//!                                                  picture, no boxes; the camera's frame.
+//!                                                  The sensor watchdog watches it. Only
+//!                                                  with publish_detections: off where the
+//!                                                  detector reads the pictures, so its
+//!                                                  boxes are the only ones, and a silent
+//!                                                  detector is seen
 //!             /sensors/camera/<camera>/camera_info sensor_msgs/CameraInfo: the undistorted
 //!                                                  picture's lens, with each picture
 //!                                                  (publish_camera_info, with a calibration)
@@ -22,12 +26,12 @@
 //!             /diagnostics                         diagnostic_msgs/DiagnosticArray, 1 Hz:
 //!                                                  rates, drops, times, measured delays
 //!             /system/source                       aav_interfaces/DataSource, latched
-//! Parameters  the Python's: camera, url, frame_id, decoder (auto, ffmpeg, gst-nvidia,
-//!             gst-soft, gst-mac; opencv is the Python's), pipeline, program, hwaccel,
-//!             transport, width, height, fps, calibration, alpha, delay, detector (none
-//!             only: the models are the Python's), model, device, confidence, labels,
-//!             image_size, preview_period, preview_width, publish_image,
-//!             publish_camera_info, time_code, source.
+//! Parameters  camera, url, frame_id, decoder (auto, ffmpeg, gst-nvidia, gst-soft,
+//!             gst-mac), pipeline, program, hwaccel, transport, width, height, fps,
+//!             calibration, alpha, delay, detector (none only, the default: a machine file
+//!             still saying rfdetr here is refused, with where the detector went),
+//!             preview_period, preview_width, publish_image, publish_camera_info,
+//!             publish_detections (true), time_code, source.
 //!
 //! No serving, no calls. Stamp: a picture's arrival minus `delay` (s). The logic is the
 //! `stream-core` crate, with no ROS.
@@ -172,7 +176,7 @@ struct Worker {
     last_preview: Option<Instant>,
     clock: Clock,
     stats: Arc<Stats>,
-    det_pub: Publisher<Detection2DArray>,
+    det_pub: Option<Publisher<Detection2DArray>>,
     info_pub: Option<Publisher<CameraInfo>>,
     preview_pub: Option<Publisher<CompressedImage>>,
     image_pub: Option<Publisher<Image>>,
@@ -226,10 +230,12 @@ impl Worker {
             )),
             frame_id: self.frame_id.clone(),
         };
-        self.det_pub.publish(Detection2DArray {
-            header: header.clone(),
-            detections: Vec::new(),
-        })?;
+        if let Some(publisher) = &self.det_pub {
+            publisher.publish(Detection2DArray {
+                header: header.clone(),
+                detections: Vec::new(),
+            })?;
+        }
         if let Some(sent) = sent {
             lock(&self.stats.done).add(timecode::age_s(sent, wall_ns() as f64 / 1e9));
         }
@@ -353,18 +359,12 @@ fn build(node: &Node) -> Result<Running> {
     let calibration = d.text("calibration", "")?;
     let alpha = d.number("alpha", 0.0)?;
     let delay = d.number("delay", 0.06)?;
-    let detector = d.text("detector", "rfdetr")?;
-    // The model's settings: declared so a launch file can set them; only the Python's
-    // models read them.
-    let _model = d.text("model", "")?;
-    let _device = d.text("device", "auto")?;
-    let _confidence = d.number("confidence", 0.5)?;
-    let _labels = d.text("labels", "")?;
-    let _image_size = d.count("image_size", 640)?;
+    let detector = d.text("detector", "none")?;
     let preview_period = d.number("preview_period", 1.0)?;
     let preview_width = d.count("preview_width", 320)?;
     let publish_image = d.flag("publish_image", false)?;
     let publish_info = d.flag("publish_camera_info", true)?;
+    let publish_detections = d.flag("publish_detections", true)?;
     let time_code = d.flag("time_code", false)?;
     let source = d.text("source", "real")?;
     let source_value = source_of(&source)?;
@@ -372,15 +372,16 @@ fn build(node: &Node) -> Result<Running> {
     let (decoder, transport) = decoders::check(&decoder, &transport).map_err(what)?;
     if decoder == Decoder::OpenCv {
         bail!(
-            "camera_stream {camera}: decoder:=opencv decodes inside the Python node: \
-             camera_stream_impl:=python, or another decoder"
+            "camera_stream {camera}: decoder:=opencv was the Python node's (removed 17 Dec): \
+             pick auto, ffmpeg, gst-nvidia, gst-soft or gst-mac"
         );
     }
     let kind: Detector = detector.parse().map_err(what)?;
     if kind != Detector::None {
         bail!(
-            "camera_stream {camera}: detector:={kind} runs aav_detector_py's model, in the Python \
-             node: camera_stream_impl:=python, or detector:=none"
+            "camera_stream {camera}: detector:={kind}: the streams run no model (17 Dec); \
+             aav_detector's detector reads their image_raw (car.launch.py's detector part, \
+             publish_image:=true): detector:=none here"
         );
     }
     if width == 0 || height == 0 {
@@ -428,8 +429,11 @@ fn build(node: &Node) -> Result<Running> {
     log_info!(&logger, "decoder: {}", argv.join(" "));
 
     let base = format!("/sensors/camera/{camera}");
-    let det_pub =
-        node.create_publisher::<Detection2DArray>("/perception/detections".keep_last(10))?;
+    let det_pub = if publish_detections {
+        Some(node.create_publisher::<Detection2DArray>("/perception/detections".keep_last(10))?)
+    } else {
+        None
+    };
     let info_pub = match (&undistort, publish_info) {
         (Some(_), true) => Some(node.create_publisher::<CameraInfo>(
             format!("{base}/camera_info").as_str().keep_last(10),
@@ -561,8 +565,13 @@ fn build(node: &Node) -> Result<Running> {
     };
     log_info!(
         &logger,
-        "{camera}: {url} by {decoder}, {width}x{height}, {undistorted_by}; detector none \
-         (Rust); stamps = arrival - {delay:.3} s; frame {frame_id}"
+        "{camera}: {url} by {decoder}, {width}x{height}, {undistorted_by}; {} \
+         stamps = arrival - {delay:.3} s; frame {frame_id}",
+        if publish_detections {
+            "empty detections for the watchdog;"
+        } else {
+            "no detections (the detector's);"
+        }
     );
     let mut keep: Vec<Box<dyn std::any::Any>> = vec![Box::new(timer), Box::new(announce)];
     keep.extend(d.finish());

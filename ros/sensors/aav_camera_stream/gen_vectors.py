@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Write stream-core's agreement vectors from aav_camera_stream_py's Python modules (no ROS).
+Write stream-core's agreement vectors from the Python modules in aav_camera_stream/ (no ROS).
 
 The Rust (crates/stream-core, tests/vectors.rs) must give the same answers:
 
@@ -32,10 +32,10 @@ import cv2
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-PYTHON = HERE.parent / 'aav_camera_stream_py'
+PYTHON = HERE   # the yardstick modules: aav_camera_stream/ here, never installed
 sys.path[:0] = [str(PYTHON)]
-from aav_camera_stream_py import decoders, lens as lenses, models, timecode  # noqa: E402, I100
-from aav_camera_stream_py.latest import Delays, Latest, Rate, stamp_ns  # noqa: E402
+from aav_camera_stream import decoders, lens as lenses, models, timecode  # noqa: E402, I100
+from aav_camera_stream.latest import Delays, Latest, Rate, stamp_ns  # noqa: E402
 
 OUT = HERE / 'crates' / 'stream-core' / 'tests' / 'vectors.json'
 CAMERAS = HERE.parent / 'aav_sensors' / 'config' / 'cameras'

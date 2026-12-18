@@ -1,6 +1,6 @@
 [package]
 name = "detector-core"
-description = "RF-DETR from its ONNX file, in plain Rust (no ROS): aav_detector_py's detr.py, ported, and ONNX Runtime through ort"
+description = "RF-DETR from its ONNX file, in plain Rust (no ROS): the Python detr.py (tools/detection), ported, and ONNX Runtime through ort"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

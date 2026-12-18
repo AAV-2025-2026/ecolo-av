@@ -1,7 +1,7 @@
 """
 The stop_sign_watcher process: a close stop sign locks, then lets go.
 
-It starts the built node (the Rust binary; aav_detector_py's Python went on 22 Nov) on its
+It starts the built node (the Rust binary; the Python went on 22 Nov) on its
 own ROS domain, on this computer only, with hold_s 1 s, gives it the front camera's lens
 (CameraInfo) and plays the detector: a stop sign 100 px tall (2.57 m with that lens).
 /perception/stop_sign/distance must say where the sign is (while CLEAR), the lock must go

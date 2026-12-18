@@ -30,9 +30,9 @@ import sys
 import time
 
 from _source_tree import ROOT
-from aav_detector_py.detectors import coco_names, RfdetrTorch, rgb_of
-from aav_detector_py.detr import decode, input_size, preprocess, split_outputs
 import cv2
+from detection.detectors import coco_names, RfdetrTorch, rgb_of
+from detection.detr import decode, input_size, preprocess, split_outputs
 
 CORE = ROOT / 'ros' / 'perception' / 'aav_detector' / 'crates' / 'detector-core'
 PICTURES = CORE / 'tests' / 'pictures'

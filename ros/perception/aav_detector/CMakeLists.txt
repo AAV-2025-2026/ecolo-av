@@ -43,6 +43,9 @@ install(PROGRAMS ${CARGO_TARGET_DIR}/release/detector
 else()
   message(STATUS "aav_detector: the Rust detector is not built here (-DDETECTOR_RS=ON builds it)")
 endif()
+# detector.launch.py (every profile includes it) and the test picture (pixi run detect
+# picture:=..., tools/stream_check.py).
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   # The maths without ROS (resize, normalise, decode, labels, outlines); and, with the

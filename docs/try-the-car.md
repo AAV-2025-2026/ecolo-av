@@ -408,8 +408,8 @@ shows NO CAMERA in red, and the web page's Nodes tab a NO CAMERA row (12 Dec).
 
 | Words after NO CAMERA | Likely cause | Fix |
 |---|---|---|
-| `... has no torch, rfdetr` | this Python has no PyTorch | the Orin: JetPack's PyTorch; a laptop: `pixi run -e ml car <machine>` |
-| `... is missing. Make it with ...` | the model file isn't there | build it: `python3 tools/build_engine.py` on the Orin (docs/perception.md) |
+| `... is missing. Make it with ...` | the model file isn't there | export it on a laptop (`pixi run -e ml python3 tools/export_model.py --format onnx`) and copy it to `models/` (docs/perception.md) |
+| `no ONNX Runtime library` | the car kit's Jetson ONNX Runtime isn't installed | `car_install.sh` with the kit's `onnxruntime/` (docs/onnx.md) |
 | `decoder:=... which this computer lacks` | no decoder program | the Orin's JetPack GStreamer, or `decoder: auto` |
 | `detector: none` | the machine file turns it off on purpose | `detector: rfdetr` in `camera_stream` |
 

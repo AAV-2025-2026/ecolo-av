@@ -44,7 +44,7 @@ reader, `behaviour-core`'s TF buffer, `voxels`' point type.
 | `radar` | `clusters`: a cluster cloud's rows as speeds along rays, in odom | `things_node.py` `use_clusters` |
 | `background` | `Background`, `new_only`, `ChunkBackground` | `background.py` |
 | `tf_wait` | `Waiting`, `Step` (an enum), `decide` | `tf_wait.py` |
-| `naming` | `Namer` (`name`, `name_at`), `Lens`, `CameraMount`, `Axes` (an enum), `Standing` (with its `yaw`), `Place`, `thing_box`, `iou`, `best_label_by`, `CAR_SIZED` | `naming.py`, `aav_detector_py`'s `ground.py`; the parked car's rules, 17 Dec |
+| `naming` | `Namer` (`name`, `name_at`), `Lens`, `CameraMount`, `Axes` (an enum), `Standing` (with its `yaw`), `Place`, `thing_box`, `iou`, `best_label_by`, `CAR_SIZED` | `naming.py`, the Python `ground.py` (now `aav_camera_obstacles`' `ground-core`); the parked car's rules, 17 Dec |
 | `whole` | `whole`, `Outline`, `is_vehicle`: a thing the camera named a vehicle goes out with a car's length (4.5 m), grown on the side the lidar can't see; the tracker keeps the face it saw (15 Dec, the parked-car runs: the box was only the near face). A near-square end (`SQUARE`) grows along the line of sight (17 Dec: it flipped across the road). `Wholes` holds each thing's way while it stays still (17 Dec, below) | new |
 | `looks` | `colour`, `caption` | `looks.py` |
 | `cloud` | named columns of a `PointCloud2`, any number type | new |

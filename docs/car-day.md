@@ -369,37 +369,23 @@ Docker's. Name the right one.
 
 The same on the Motor Pi in 4e (`eth0`, probably), and on any computer with WiFi too.
 
-### 4d. RF-DETR's TensorRT engine
+### 4d. RF-DETR on the Orin's GPU
 
-A TensorRT engine is built **on the Orin itself**, by its own TensorRT. Plain shell, not
-`aav.sh`: this is JetPack's TensorRT, not Pixi's.
+The detector is Rust (17 Dec): it reads `models/rf-detr-nano.onnx` through ONNX Runtime,
+which builds TensorRT's engine itself the first start. No Python, no engine to build by
+hand. It needs the car kit's Jetson ONNX Runtime ([ONNX](onnx.md#onnx-runtime-on-the-orin)).
 
 | # | Do | You should see | If not |
 |---|---|---|---|
-| 1 | `cd ~/aav-jazzy/aav && ls -l models/` | `rf-detr-nano.onnx` (from session 0) | no ONNX: way 2 below |
-| 2 | `/usr/src/tensorrt/bin/trtexec --onnx=models/rf-detr-nano.onnx --fp16 --saveEngine=models/rf-detr-nano.engine` | 2-10 min, then `PASSED`, and `models/rf-detr-nano.engine` | the error's last lines: write them down |
-| 3 | In its output, `GPU Compute Time: ... median = ... ms` | the time per picture: write it down (PLAN T8.3). Guess: under 10 ms | |
+| 1 | `cd ~/aav-jazzy/aav && ls -l models/ ~/aav-jazzy/onnxruntime/lib/` | `rf-detr-nano.onnx` (from session 0) and `libonnxruntime.so` | no library: the detector is skipped, NO CAMERA on the screens; the rest runs |
+| 2 | Only to time the GPU by itself: `/usr/src/tensorrt/bin/trtexec --onnx=models/rf-detr-nano.onnx --fp16` | `PASSED`, and `GPU Compute Time: ... median = ... ms` | the error's last lines: write them down |
+| 3 | `pixi run car orin` (or `~/aav-jazzy/aav.sh`), then the detector's log | `on tensorrt`; the first start minutes (the engine, kept in `models/rf-detr-nano.cache/`), then seconds | `on cuda` or `on cpu`: the log's lines before it say why TensorRT didn't open |
 
-**Way 2, with no ONNX** (needs internet): NVIDIA's PyTorch for JetPack 6 in a venv that
-sees JetPack's TensorRT, then the repo's tool, which checks first and says what's missing:
-
-```bash
-python3 -m venv --system-site-packages ~/trt-venv
-~/trt-venv/bin/pip install torch torchvision --index-url https://pypi.jetson-ai-lab.io/jp6/cu126
-~/trt-venv/bin/pip install rfdetr onnx           # not rfdetr[tensorrt]: that brings PyPI's TensorRT
-cd ~/aav-jazzy/aav && ~/trt-venv/bin/python tools/build_engine.py
-```
-
-The same venv also runs the engine once on the test stop sign, with the score and the time:
-`~/trt-venv/bin/python tools/build_engine.py models/rf-detr-nano.onnx`.
-
-!!! warning "RF-DETR inside the camera stream waits for the reflash"
-    `car.launch.py` runs the detector in the `python3` of our Pixi Jazzy (3.12), and JetPack
-    6's TensorRT is for its own Python (3.10). So on JetPack 6 the `camera_stream` part
-    starts **without** the detector, with a warning. The streams, the previews and the
-    watchdog still run (`detector:=none`, session 5). RF-DETR in the stream: after the
-    reflash to JetPack 7.2 (Q24), and the engine built again there (an engine is tied to
-    its TensorRT version).
+!!! warning "On JetPack 6 the detector waits for the reflash"
+    The car kit's ONNX Runtime is built for JetPack 7.2 (CUDA 13, TensorRT 10.16). On
+    JetPack 6 the `detector` part is skipped with a warning (or runs on the CPU, slowly,
+    with a CPU-only ONNX Runtime). The streams, the previews and the watchdog still run.
+    RF-DETR on the GPU: after the reflash to JetPack 7.2 (Q24).
 
 ### 4e. The Motor Pi
 
@@ -411,19 +397,18 @@ The same venv also runs the engine once on the test stop sign, with the score an
 | 2 | 4b steps 1-4 there | 30-60 min on a Pi 4 | |
 | 3 | 4c there (`eth0`, probably: CORTEX has WiFi too?) | | |
 
-**Stop point:** our stack built on the Orin and the Motor Pi; the engine built (or why not).
+**Stop point:** our stack built on the Orin and the Motor Pi; the detector on TensorRT (or why not).
 
 ### 4f. The Rust nodes are the ones running
 
 Every node runs in **Rust** on the car by default. Most have no Python twin left (removed
-20-22 Nov, tags `save/python-*`); three stay one switch away: the ESP32's bridge
-(`legacy_impl:=python`), `rc_driver` (`rc_impl:=python`) and `camera_stream`
-(`camera_stream_impl:=python`, which runs RF-DETR). Check this each time you start
+20-22 Nov, tags `save/python-*`); the camera stream and the detector went
+Rust-only on 17 Dec (`save/camera-stream-detector-py-2026-12-17`). Check this each time you start
 `car.launch.py`.
 
 | # | Do | You should see | If not |
 |---|---|---|---|
-| 1 | read the first lines of `car.launch.py` (`~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin ...`) | `languages: ego_impl:=rust behaviour_impl:=rust watchdog_impl:=rust localization_health_impl:=rust lidar_impl:=rust things_impl:=rust io_mux_impl:=rust legacy_impl:=rust rc_impl:=rust lane_finder_impl:=rust joy_alive_impl:=rust stop_sign_impl:=rust drive_to_point_impl:=rust camera_stream_impl:=rust geofence_impl:=rust stop_hold_impl:=rust goal_leash_impl:=rust (any of them :=python falls back)` | a word other than `rust`: someone passed `:=python` |
+| 1 | read the first lines of `car.launch.py` (`~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin ...`) | `languages: ego_impl:=rust behaviour_impl:=rust watchdog_impl:=rust localization_health_impl:=rust lidar_impl:=rust things_impl:=rust io_mux_impl:=rust legacy_impl:=rust rc_impl:=rust lane_finder_impl:=rust joy_alive_impl:=rust stop_sign_impl:=rust drive_to_point_impl:=rust camera_stream_impl:=rust detector_impl:=rust geofence_impl:=rust stop_hold_impl:=rust goal_leash_impl:=rust (any of them :=python falls back)` | a word other than `rust`: someone passed `:=python` |
 | 2 | on the Orin: `ps -eo args \| grep -E 'install/aav_[a-z_]+/lib/' \| grep -v -e _py/ -e grep` (the Rust nodes: since 13 Dec they have the plain names, the Python fall-backs `_py`) | `aav_ego/lib/...`, `aav_watchdog/lib/...`, `aav_localization_health/lib/...`, `aav_lidar/lib/...`, `aav_io_mux/lib/...`, `aav_stop_sign/lib/...` (and `aav_lane_finder/lib/...` with the lane part); on the Motor Pi `aav_legacy/lib/...`, `aav_rc/lib/...` (and `aav_joy_alive/lib/...` with teleop there) (and `aav_behaviour`, `aav_things` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
 | 3 | `ros2 node list` | `/ego`, `/look_ahead`, `/sensor_watchdog`, `/localization_health`, `/lidar_scan`, `/sensor_mux`, `/output_mux` (and `/things`): the same names as the Python's | |
 
@@ -1038,13 +1023,13 @@ These three need our stack (A5) and nothing else. One person each, beside the ma
 | 1 | `ssh <user>@192.168.1.108`; `hostname; ip -br addr` | `aav-cam1`; its addresses (.108, .102?) | try .102. Write down which is wired |
 | 2 | Keep theirs: `systemctl status mediamtx`, then `sudo cp /usr/local/etc/mediamtx.yml /usr/local/etc/mediamtx.yml.2025-26` | the service, and its file's place | the file is elsewhere: `status` names it; use that path |
 | 3 | `rpicam-hello --list-cameras` | 2 cameras, 0 and 1 | one: ribbon loose? (N4). USB? `v4l2-ctl --list-devices` |
-| 4 | Ours, from the laptop: `scp ros/sensors/aav_camera_stream_py/pi/mediamtx.yml <user>@192.168.1.108:/tmp/`, then `ssh <user>@192.168.1.108 'sudo cp /tmp/mediamtx.yml /usr/local/etc/mediamtx.yml && sudo systemctl restart mediamtx'` | `systemctl status mediamtx`: active | put theirs back (step 2's copy) |
+| 4 | Ours, from the laptop: `scp ros/sensors/aav_camera_stream/pi/mediamtx.yml <user>@192.168.1.108:/tmp/`, then `ssh <user>@192.168.1.108 'sudo cp /tmp/mediamtx.yml /usr/local/etc/mediamtx.yml && sudo systemctl restart mediamtx'` | `systemctl status mediamtx`: active | put theirs back (step 2's copy) |
 | 5 | Which is left: in a browser, `http://192.168.1.108:8889/front_left`; cover the **left** lens with a hand | the picture goes dark | the right one went dark: swap `rpiCameraCamID` 0 and 1 in the file, step 4 again |
-| 6 | The Orin decodes both: `~/aav-jazzy/aav.sh ros2 launch aav_camera_stream_py camera_stream.launch.py host:=192.168.1.108 decoder:=gst-nvidia detector:=none` | `~/aav-jazzy/aav.sh ros2 topic echo /diagnostics`: `fps_in` 15 for each | no `/usr/bin/gst-launch-1.0`: JetPack's GStreamer is missing, write it down |
+| 6 | The Orin decodes both: `~/aav-jazzy/aav.sh ros2 launch aav_camera_stream camera_stream.launch.py host:=192.168.1.108 decoder:=gst-nvidia` | `~/aav-jazzy/aav.sh ros2 topic echo /diagnostics`: `fps_in` 15 for each | no `/usr/bin/gst-launch-1.0`: JetPack's GStreamer is missing, write it down |
 | 7 | The Pi's CPU, both streams on: `top` on the Pi, then `vcgencmd measure_temp` | under 50% of the Pi; under 80 °C | write down the numbers anyway |
 | 8 | Bitrate: `curl http://127.0.0.1:9997/v3/paths/list` on the Pi, twice, 10 s apart | `bytesSent` up about 2.5 MB each 10 s (2 Mbit/s) | |
 | 9 | **The delay:** a stopwatch on phone 1 in front of the camera, the browser view beside it; phone 2 films both | the difference between the two times: under 150 ms. Do 3 photos | write down what you got |
-| 10 | **Calibration:** the steps below, for `front_left`, then `front_right` | `ros/sensors/aav_camera_stream_py/config/calibrations/front_left.yaml` (and `front_right`) written; commit them at home | no picture: the stream (step 6); save pictures as a backup (below) |
+| 10 | **Calibration:** the steps below, for `front_left`, then `front_right` | `ros/sensors/aav_camera_stream/config/calibrations/front_left.yaml` (and `front_right`) written; commit them at home | no picture: the stream (step 6); save pictures as a backup (below) |
 
 Step 10, calibration, as [Camera calibration](camera-calibration.md) says: measure one square
 of the printed board, then `pixi run calibrate-camera front_left --host 192.168.1.108 --square <measured, in m>`;

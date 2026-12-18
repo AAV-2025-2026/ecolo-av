@@ -63,7 +63,7 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 | Challengers | trial followers; trial planners; a behaviour planner | `ros/plan`, `ros/control`, [Switches](switches.md) |
 | Safety | a sensor watchdog (14 faults, the HUD's heartbeat among them, stop the car in the simulator; frozen wheels 25 of 25 since 24 Oct); the stop zone; the spine's timeout (not flashed) | `ros/safety`, `firmware/spine` |
 | Screens | the raylib HUD and the map window, full screen at boot (ready to install) | `ros/hud` |
-| Perception | RF-DETR Nano by default, YOLO with `detector:=yolo` (Core ML on a Mac; a TensorRT engine for the Orin); the camera streams (`aav_camera_stream_py`); radar clustering; a lidar layer | `ros/perception`, [newer models](model-comparison.md) |
+| Perception | RF-DETR Nano by default, YOLO with `detector:=yolo` (Core ML on a Mac; a TensorRT engine for the Orin); the camera streams (`aav_camera_stream`) and the detector, Rust since 17 Dec; radar clustering; a lidar layer | `ros/perception`, [newer models](model-comparison.md) |
 | The car | two read-only audits: every computer, port and connection; irreplaceable files copied off | `docs/history/` |
 | Docs | about 100 pages for a dyslexic reader, as HTML and PDF | `docs/` |
 
@@ -172,8 +172,8 @@ the next concrete step.
 | # | Task | Due | Status | % | Next |
 |---|---|---|---|---:|---|
 | T8.1 | Record and label 200 frames | 18 Dec | ⬜ | 0 | during the joystick drives |
-| T8.2 | Pipeline: decode, undistort, detect, track, publish | 15 Jan | 🔧 | 65 | the detector node exists, RF-DETR Nano by default, its models loadable without ROS (`aav_detector_py/detectors.py`) for the camera-stream program; the stream itself (`aav_camera_stream_py`, 24 Oct): decode, undistort, detect, publish, measured on a Mac ([camera pipeline](camera-pipeline.md)), untested on the Orin; ByteTrack doesn't exist yet |
-| T8.3 | Detector comparison | 12 Feb | 🔧 | 60 | done on the Mac ([newer models](model-comparison.md)): **RF-DETR Nano chosen** (Ben, 23 Oct). Its Core ML export runs (10 ms on a Mac); its TensorRT engine build is written (`tools/build_engine.py`): run and time it on the Orin |
+| T8.2 | Pipeline: decode, undistort, detect, track, publish | 15 Jan | 🔧 | 65 | the detector node exists, RF-DETR Nano; the stream (24 Oct): decode, undistort, publish, measured on a Mac ([camera pipeline](camera-pipeline.md)); both Rust since 17 Dec (`aav_camera_stream`, `aav_detector` reading its pictures), untested on the Orin; ByteTrack doesn't exist yet |
+| T8.3 | Detector comparison | 12 Feb | 🔧 | 60 | done on the Mac ([newer models](model-comparison.md)): **RF-DETR Nano chosen** (Ben, 23 Oct). Its Core ML export runs (10 ms on a Mac); on the Orin the Rust detector runs it through ONNX Runtime's TensorRT provider (17 Dec): run and time it there |
 | T8.4 | Lidar clustering | 29 Jan | 🔧 | 30 | today a height band (`aav_lidar`); add clustering |
 | T8.5 | Lidar costmap layer | 19 Feb | 🧪 | 100 | in Gazebo Nav2 stops for it, and plans round it (M5, 22 Oct) |
 | T8.6 | Live on the car (stretch) | Mar | 🎯 | 0 | |

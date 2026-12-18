@@ -25,3 +25,11 @@ as the default.
 | `detections/image` | boxes and their labels, as BGR | boxes only, in the picture's own encoding |
 
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/perception/aav_detector_rs` to `ros/perception/aav_detector` (the folders by the car's parts), and renamed `aav_detector_rs` → `aav_detector` (the Rust node takes the plain name). No code changed.
+
+**17 Dec 2026 (TODO 2a):** the Python node (`aav_detector_py`) removed (tag
+`save/camera-stream-detector-py-2026-12-17`); this one is the only detector. On Linux
+ONNX Runtime is opened at start (ort's `load-dynamic`, `ORT_DYLIB_PATH`), and
+`device:=auto` tries TensorRT, then CUDA, then the CPU (`onnx-session`'s `fallback.rs`).
+Moved in: `launch/detector.launch.py` (Rust only) and `test/stop_sign.jpg`. The Python's
+model code (`detr.py`, `boxes.py`, `detectors.py`), still used by the laptop's export and
+check tools, went to `tools/detection/`.

@@ -76,43 +76,60 @@ def test_every_machine_file_loads_and_starts(machine):
     started(CAR, machine=machine)
 
 
-@pytest.mark.parametrize('machine', ['orin', 'laptop', 'all'])
+@pytest.mark.parametrize('machine', ['orin', 'all'])
 def test_every_machine_runs_rfdetr(machine):
-    # RF-DETR is the car's detector since 20 Oct; YOLO stays one line away in each file.
-    # The Orin runs it inside its camera streams, the others in the detector part.
-    section = 'camera_stream' if machine == 'orin' else 'detector'
-    assert CAR.load_machine(machine)[section]['detector'] == 'rfdetr'
-    # The Orin runs it in TensorRT (Ben, 23 Oct); the others its .pth, through PyTorch.
-    model = CAR.load_machine(machine)[section].get('model')
-    assert model == ('models/rf-detr-nano.engine' if machine == 'orin' else None)
+    # RF-DETR is the car's detector since 20 Oct; since 17 Dec the Rust one, from its ONNX
+    # (ONNX Runtime: TensorRT, then CUDA, then the CPU on the Orin).
+    config = CAR.load_machine(machine)
+    assert config['parts']['detector']
+    assert config['detector']['model'] == 'models/rf-detr-nano.onnx'
+    assert 'detector' not in config.get('camera_stream', {})
 
 
-def test_the_detector_needs_its_own_library(monkeypatch, tmp_path):
-    asked = []
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: (asked.append(modules), ('python3', []))[1])
+def ready(monkeypatch, tmp_path, platform='linux'):
+    """Make this computer one where the detector runs: built, its model, ONNX Runtime."""
+    (tmp_path / 'models').mkdir(exist_ok=True)
+    (tmp_path / 'models' / 'rf-detr-nano.onnx').write_text('')
+    monkeypatch.setattr(CAR, 'workspace', lambda: str(tmp_path))
+    monkeypatch.setattr(CAR, 'PLATFORM', platform)
+    monkeypatch.setattr(CAR, 'built', lambda package, program: True)
+    monkeypatch.setattr(CAR, 'onnxruntime', lambda: ('/opt/libonnxruntime.so', 'here'))
+    return tmp_path
+
+
+def test_the_detector_needs_its_program_model_and_runtime(monkeypatch, tmp_path):
+    ready(monkeypatch, tmp_path)
     context = context_for(CAR, machine='orin')
-    rfdetr, yolo = tmp_path / 'rf-detr-nano.pth', tmp_path / 'yolo11n.pt'
-    rfdetr.write_text('')
-    yolo.write_text('')
-    sent = included(CAR.detector(context, 'orin', {'detector': 'rfdetr', 'model': str(rfdetr)}))
-    assert sent['detector.launch.py']['detector'] == 'rfdetr'
-    sent = included(CAR.detector(context, 'orin', {'detector': 'yolo', 'model': str(yolo)}))
-    assert sent['detector.launch.py']['detector'] == 'yolo'
-    assert asked == [['torch', 'rfdetr'], ['torch', 'ultralytics']]
-    # RF-DETR's TensorRT engine needs TensorRT too.
-    engine = tmp_path / 'rf-detr-nano.engine'
-    engine.write_text('')
-    sent = included(CAR.detector(context, 'orin', {'detector': 'rfdetr', 'model': str(engine)}))
-    assert sent['detector.launch.py']['model'] == str(engine)
-    assert asked[-1] == ['torch', 'rfdetr', 'tensorrt']
+    actions, read = CAR.detector(context, 'orin', {}, 'rust')
+    sent = included(actions)['detector.launch.py']
+    assert sent['model'] == str(tmp_path / 'models' / 'rf-detr-nano.onnx')
+    assert (sent['detector'], sent['detector_impl']) == ('rfdetr', 'rust')
+    assert read == ['/sensors/camera/front_left/image_raw']
+    # Each missing piece skips it, saying why; the launch goes on.
+    monkeypatch.setattr(CAR, 'onnxruntime', lambda: ('', 'no ONNX Runtime library'))
+    assert CAR.detector(context, 'orin', {}, 'rust') == ([], [])
+    assert CAR.SKIPPED['detector'] == 'no ONNX Runtime library'
+    monkeypatch.setattr(CAR, 'PLATFORM', 'darwin')            # a Mac has it linked in
+    assert CAR.detector(context, 'orin', {'model': 'models/rf-detr-nano.onnx'}, 'rust')[0]
+    (tmp_path / 'models' / 'rf-detr-nano.onnx').unlink()
+    assert CAR.detector(context, 'orin', {'model': 'models/rf-detr-nano.onnx'}, 'rust') == (
+        [], [])
+    assert 'export_model.py' in CAR.SKIPPED['detector']
+    monkeypatch.setattr(CAR, 'built', lambda package, program: False)
+    assert CAR.detector(context, 'orin', {}, 'rust') == ([], [])
+    assert 'not built' in CAR.SKIPPED['detector']
 
 
 def test_a_model_the_detector_cant_load_is_an_error():
     context = context_for(CAR, machine='orin')
-    with pytest.raises(RuntimeError, match='use detector:=yolo'):
-        CAR.detector(context, 'orin', {'detector': 'rfdetr', 'model': 'models/yolo11n.engine'})
-    with pytest.raises(RuntimeError, match='use rfdetr or yolo'):
-        CAR.detector(context, 'orin', {'detector': 'detr'})
+    with pytest.raises(RuntimeError, match='export_model.py --format onnx'):
+        CAR.detector(context, 'orin', {'model': 'models/rf-detr-nano.engine'}, 'rust')
+    with pytest.raises(RuntimeError, match='RF-DETR only'):
+        CAR.detector(context, 'orin', {'detector': 'yolo'}, 'rust')
+    with pytest.raises(RuntimeError, match='raw pictures only'):
+        CAR.detector(context, 'orin', {'compressed': True}, 'rust')
+    with pytest.raises(ValueError, match='save/camera-stream-detector-py'):
+        started(CAR, machine='orin', detector_impl='python')
 
 
 def test_gps_false_turns_the_gps_off_where_the_machine_file_has_it():
@@ -443,30 +460,17 @@ def test_lane_keeping_is_off_until_a_machine_file_turns_it_on(monkeypatch):
 
 
 def test_the_detector_is_named_after_its_machine(monkeypatch, tmp_path):
-    model = tmp_path / 'yolo11n.engine'
-    model.write_text('')
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', []))
+    ready(monkeypatch, tmp_path)
     context = context_for(CAR, machine='orin')
-    sent = included(CAR.detector(context, 'orin', {'detector': 'yolo', 'model': str(model),
-                                                   'confidence': 0.6}))
-    assert sent['detector.launch.py']['node_name'] == 'object_detector_orin'
-    assert sent['detector.launch.py']['model'] == str(model)
-    assert sent['detector.launch.py']['labels'] == 'stop sign'
-    assert sent['detector.launch.py']['picture'] == ''
-    assert sent['detector.launch.py']['confidence'] == '0.6'
+    actions, _ = CAR.detector(context, 'orin', {'confidence': 0.6}, 'rust')
+    sent = included(actions)['detector.launch.py']
+    assert sent['node_name'] == 'object_detector_orin'
+    assert sent['labels'] == 'stop sign'
+    assert sent['picture'] == ''
+    assert sent['confidence'] == '0.6'
     # The rest are passed too, at the detector's own defaults: none can leak in.
-    assert sent['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
-    assert sent['detector.launch.py']['device'] == 'auto'
-
-
-def test_the_detector_is_skipped_without_pytorch_or_its_model(monkeypatch, tmp_path):
-    context = context_for(CAR, machine='orin')
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
-    assert CAR.detector(context, 'orin', {}) == []
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', []))
-    assert CAR.detector(context, 'orin', {'model': str(tmp_path / 'rf-detr-none.pth')}) == []
-    assert CAR.detector(context, 'orin', {'detector': 'yolo',
-                                          'model': str(tmp_path / 'none.engine')}) == []
+    assert sent['image'] == '/sensors/camera/front_left/image_raw'
+    assert sent['device'] == 'auto'
 
 
 def camera_said(actions):
@@ -480,30 +484,35 @@ def camera_said(actions):
     return said
 
 
-def test_a_missing_camera_model_is_said_loudly_and_the_car_still_starts(monkeypatch):
-    # The camera stays optional: no PyTorch, the streams don't start, the rest does; and
-    # NO CAMERA is said, latched, for the HUD and the web page (level 2, ERROR).
+def test_a_missing_camera_model_is_said_loudly_and_the_car_still_starts(monkeypatch, tmp_path):
+    # The camera stays optional: no model here, the detector doesn't start, the rest does;
+    # and NO CAMERA is said, latched, for the HUD and the web page (level 2, ERROR).
+    ready(monkeypatch, tmp_path)
+    (tmp_path / 'models' / 'rf-detr-nano.onnx').unlink()
     monkeypatch.setattr(CAR, 'found', lambda program: True)   # the decoder is here
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
     actions = started(CAR, machine='orin')
     said = camera_said(actions)['camera_status_orin']
     assert said['level'] == bytes([2])
-    assert said['message'].startswith('NO CAMERA - the camera streams did not start')
-    assert 'torch' in said['message'] and said['hardware_id'] == 'orin'
-    assert 'watchdog.launch.py' in included(actions)
+    assert said['message'].startswith('NO CAMERA - the detector did not start')
+    assert 'rf-detr-nano.onnx' in said['message'] and said['hardware_id'] == 'orin'
+    sent = included(actions)
+    assert 'watchdog.launch.py' in sent and 'detector.launch.py' not in sent
+    # The streams still run, with their own (empty) detections for the watchdog.
+    assert sent['camera_stream.launch.py']['publish_detections'] == 'true'
 
 
 def test_the_camera_words():
     # A machine with no camera part says nothing.
-    assert CAR.camera_words([], 'rfdetr', None, False, False, '') is None
-    assert CAR.camera_words(['front_left'], 'rfdetr', None, False, False, '') == (
+    assert CAR.camera_words([], None, False, False, '') is None
+    assert CAR.camera_words(['front_left'], None, True, True, '') == (
         False, 'front_left: looking for stop signs')
-    assert CAR.camera_words([], 'rfdetr', 'no gst', False, False, '')[0]
-    assert CAR.camera_words([], 'rfdetr', None, True, False, 'no model')[0]
-    assert CAR.camera_words([], 'rfdetr', None, True, True, '') == (
+    assert CAR.camera_words([], 'no gst', True, True, '')[0]
+    assert CAR.camera_words(['front_left'], None, True, False, 'no model') == (
+        True, 'the detector did not start: no model')
+    assert CAR.camera_words([], None, True, True, '') == (
         False, 'the detector: looking for stop signs')
     # The streams on purpose without a detector: no stop signs seen either.
-    assert CAR.camera_words(['front_left'], 'none', None, False, False, '')[0]
+    assert CAR.camera_words(['front_left'], None, False, False, '')[0]
 
 
 def test_the_camera_status_message_reads_back_as_ros_sets_it():
@@ -521,12 +530,12 @@ def test_the_camera_status_message_reads_back_as_ros_sets_it():
 
 
 @pytest.mark.parametrize('machine', MACHINES)
-def test_each_machine_files_detector_settings_are_known(machine, monkeypatch):
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
+def test_each_machine_files_detector_settings_are_known(machine, monkeypatch, tmp_path):
+    ready(monkeypatch, tmp_path)
     settings = CAR.load_machine(machine).get('detector') or {}
-    CAR.detector(context_for(CAR, machine=machine), machine, settings)
+    CAR.detector(context_for(CAR, machine=machine), machine, settings, 'rust')
     with pytest.raises(RuntimeError, match='takes no'):
-        CAR.detector(context_for(CAR, machine=machine), machine, {'modle': 'x.pt'})
+        CAR.detector(context_for(CAR, machine=machine), machine, {'modle': 'x.onnx'}, 'rust')
 
 
 def test_the_spine_bridge_is_the_rust_one_unless_asked():
@@ -645,16 +654,13 @@ def test_the_sensors_role_starts_no_can_sender():
         spine.bus(context_for(spine, role='drive'))
 
 
-# The camera streams (aav_camera_stream_py, docs/camera-pipeline.md): the camera Pi's H.264
-# streams to the Orin, one node per front camera, each with its own detector.
+# The camera streams (aav_camera_stream, docs/camera-pipeline.md): the camera Pi's H.264
+# streams to the Orin, one node per front camera; the detector reads their pictures.
 
 @pytest.fixture
 def orin_kit(monkeypatch, tmp_path):
-    """Make this computer the Orin to be: JetPack's GStreamer and TensorRT, the engine built."""
-    (tmp_path / 'models').mkdir()
-    (tmp_path / 'models' / 'rf-detr-nano.engine').write_text('')
-    monkeypatch.setattr(CAR, 'workspace', lambda: str(tmp_path))
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', []))
+    """Make this computer the Orin: JetPack's GStreamer, ONNX Runtime, the model there."""
+    ready(monkeypatch, tmp_path)
     monkeypatch.setattr(CAR, 'found', lambda program: program)
     return tmp_path
 
@@ -667,61 +673,62 @@ def with_parts(monkeypatch, machine='orin', **parts):
     return config
 
 
-def test_the_orin_streams_both_front_cameras_with_rfdetr_inside(orin_kit):
+def test_the_orin_streams_both_front_cameras_and_the_detector_reads_them(orin_kit):
     sent = included(started(CAR, machine='orin'))
     stream = sent['camera_stream.launch.py']
     assert stream['host'] == '192.168.1.108'                     # CAM1-PI
     assert stream['cameras'] == 'front_left,front_right'
     assert stream['decoder'] == 'gst-nvidia'
-    assert (stream['detector'], stream['model']) == (
-        'rfdetr', str(orin_kit / 'models' / 'rf-detr-nano.engine'))
+    assert stream['camera_stream_impl'] == 'rust'
+    assert 'detector' not in stream and 'model' not in stream   # the streams run no model
     assert (stream['source'], stream['time_code'], stream['use_sim_time']) == (
         'real', 'false', 'false')
-    assert stream['labels'] == 'stop sign'
-    assert stream['publish_image'] == 'false'                  # the pictures stay inside
-    # The stream's own detector: no object_detector_orin beside it.
-    assert 'detector.launch.py' not in sent
-    # The watchdog, next to the mux here, watches both through their detections.
+    # The pictures go to the detector; its boxes are the only detections.
+    assert (stream['publish_image'], stream['publish_detections']) == ('true', 'false')
+    detector = sent['detector.launch.py']
+    assert detector['image'] == '/sensors/camera/front_left/image_raw'
+    assert detector['extra_images'] == '/sensors/camera/front_right/image_raw'
+    assert detector['model'] == str(orin_kit / 'models' / 'rf-detr-nano.onnx')
+    assert (detector['detector_impl'], detector['node_name']) == ('rust', 'object_detector_orin')
+    assert detector['labels'] == 'stop sign'
+    # The watchdog, next to the mux here, watches both through the detector's boxes.
     inputs = sent['watchdog.launch.py']['inputs'].split(',')
     assert inputs[-2:] == ['front_left_stream', 'front_right_stream']
     # The stop-sign watcher reads the same /perception/detections.
     assert ('aav_stop_sign', 'stop_sign_watcher') in nodes(started(CAR, machine='orin'))
 
 
-def test_the_orin_today_skips_the_streams_and_says_why(monkeypatch, tmp_path):
-    # No engine yet (it's built on the Orin itself), or no PyTorch here: no streams, so
-    # the watchdog doesn't wait for them, and the old detector part doesn't start instead.
-    monkeypatch.setattr(CAR, 'workspace', lambda: str(tmp_path))
-    monkeypatch.setattr(CAR, 'found', lambda program: program)
-    for lacking in ([], ['tensorrt']):
-        monkeypatch.setattr(CAR, 'lacks', lambda modules, m=lacking: ('python3', m))
-        sent = included(started(CAR, machine='orin'))
-        assert 'camera_stream.launch.py' not in sent
-        assert 'detector.launch.py' not in sent
-        assert '_stream' not in sent['watchdog.launch.py']['inputs']
+def test_without_the_detector_the_streams_send_their_own_detections(orin_kit, monkeypatch):
+    # No ONNX Runtime yet (the car kit's Jetson build): the streams run alone, and their
+    # empty detections keep the watchdog's camera rules fed.
+    monkeypatch.setattr(CAR, 'onnxruntime', lambda: ('', 'no ONNX Runtime library'))
+    sent = included(started(CAR, machine='orin'))
+    assert 'detector.launch.py' not in sent
+    stream = sent['camera_stream.launch.py']
+    assert (stream['publish_image'], stream['publish_detections']) == ('false', 'true')
+    assert 'front_left_stream' in sent['watchdog.launch.py']['inputs']
+    # The same with the detector switched off in the machine file.
+    with_parts(monkeypatch, detector=False)
+    stream = included(started(CAR, machine='orin'))['camera_stream.launch.py']
+    assert (stream['publish_image'], stream['publish_detections']) == ('false', 'true')
 
 
 def test_no_decoder_program_skips_the_streams(orin_kit, monkeypatch):
     asked = []
     monkeypatch.setattr(CAR, 'found', lambda program: asked.append(program))
-    assert 'camera_stream.launch.py' not in included(started(CAR, machine='orin'))
+    actions = started(CAR, machine='orin')
+    assert 'camera_stream.launch.py' not in included(actions)
     assert asked == ['/usr/bin/gst-launch-1.0']                 # JetPack's own
+    said = camera_said(actions)['camera_status_orin']
+    assert said['message'].startswith('NO CAMERA - the camera streams did not start')
 
 
-def test_detector_none_streams_without_pytorch(monkeypatch, tmp_path):
-    monkeypatch.setattr(CAR, 'found', lambda program: program)
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
-    config = with_parts(monkeypatch)
-    config['camera_stream'] = {**config['camera_stream'], 'detector': 'none', 'model': ''}
+def test_the_camera_stream_is_rust_only(orin_kit):
     sent = included(started(CAR, machine='orin'))
-    assert sent['camera_stream.launch.py']['detector'] == 'none'
-    assert 'front_left_stream' in sent['watchdog.launch.py']['inputs']
-    # The Rust camera_stream by default (Ben, 18 Nov); camera_stream_impl:=python falls back.
     assert sent['camera_stream.launch.py']['camera_stream_impl'] == 'rust'
-    back = included(started(CAR, machine='orin', camera_stream_impl='python'))
-    assert back['camera_stream.launch.py']['camera_stream_impl'] == 'python'
-    with pytest.raises(ValueError, match='camera_stream_impl'):
-        started(CAR, machine='orin', camera_stream_impl='c')
+    for impl in ('python', 'c'):
+        with pytest.raises(ValueError, match='camera_stream_impl'):
+            started(CAR, machine='orin', camera_stream_impl=impl)
 
 
 def test_the_stream_settings_are_checked(orin_kit, monkeypatch):
@@ -729,8 +736,11 @@ def test_the_stream_settings_are_checked(orin_kit, monkeypatch):
     streams = dict(config['camera_stream'])
     for bad, match in (({'hots': 'pi'}, 'takes no'),
                        ({'source': 'sim'}, 'takes no'),           # the car's own: real
+                       ({'publish_detections': True}, 'takes no'),  # the car decides
                        ({'decoder': 'nvdec'}, 'decoder:=nvdec'),
-                       ({'model': 'models/yolo11n.engine'}, 'use detector:=yolo'),
+                       ({'decoder': 'opencv'}, 'opencv'),
+                       ({'model': 'models/rf-detr-nano.onnx'}, 'run no model'),
+                       ({'detector': 'rfdetr'}, 'run no model'),
                        ({'cameras': ' , '}, 'no cameras')):
         config['camera_stream'] = {**streams, **bad}
         with pytest.raises(RuntimeError, match=match):
@@ -740,23 +750,26 @@ def test_the_stream_settings_are_checked(orin_kit, monkeypatch):
         started(CAR, machine='orin')
 
 
-def test_the_detector_part_never_reads_a_streamed_camera(orin_kit, monkeypatch):
-    config = with_parts(monkeypatch, detector=True)
-    config['detector'] = {'detector': 'rfdetr'}
-    orin_kit.joinpath('models', 'rf-detr-nano.pth').write_text('')
-    # Its default image is the front left camera's, which the stream keeps inside.
-    assert 'detector.launch.py' not in included(started(CAR, machine='orin'))
-    # A camera that isn't streamed: it runs.
-    config['detector'] = {'detector': 'rfdetr', 'image': '/sensors/camera/rear/image_raw'}
-    assert included(started(CAR, machine='orin'))['detector.launch.py']['image'] == \
-        '/sensors/camera/rear/image_raw'
-    # Both kinds at once: the machine file must choose.
-    config['detector'] = {'detector': 'rfdetr', 'extra_images': '/sensors/camera/rear/image_raw'}
-    with pytest.raises(RuntimeError, match='keeps inside'):
-        started(CAR, machine='orin')
-    # Without the streams the detector part reads front_left as before.
-    with_parts(monkeypatch, detector=True, camera_stream=False)['detector'] = {}
-    assert 'detector.launch.py' in included(started(CAR, machine='orin'))
+def test_the_detector_reads_the_streams_unless_told(orin_kit, monkeypatch):
+    config = with_parts(monkeypatch)
+    # A camera that isn't streamed: the streams keep their own detections, no pictures.
+    config['detector'] = {'image': '/sensors/camera/rear/image_raw'}
+    sent = included(started(CAR, machine='orin'))
+    assert sent['detector.launch.py']['image'] == '/sensors/camera/rear/image_raw'
+    assert (sent['camera_stream.launch.py']['publish_image'],
+            sent['camera_stream.launch.py']['publish_detections']) == ('false', 'true')
+    # One streamed camera read: the pictures go out, and the streams' detections stay on
+    # (the other camera's watchdog rule needs them).
+    config['detector'] = {'extra_images': '/sensors/camera/rear/image_raw'}
+    sent = included(started(CAR, machine='orin'))
+    assert sent['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
+    assert (sent['camera_stream.launch.py']['publish_image'],
+            sent['camera_stream.launch.py']['publish_detections']) == ('true', 'true')
+    # Without the streams the detector reads front_left, its own default.
+    with_parts(monkeypatch, camera_stream=False)['detector'] = {}
+    sent = included(started(CAR, machine='orin'))
+    assert sent['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
+    assert sent['detector.launch.py']['extra_images'] == ''
 
 
 def test_usb_cam_and_the_stream_never_both_give_front_left(orin_kit, monkeypatch):
@@ -768,7 +781,7 @@ def test_usb_cam_and_the_stream_never_both_give_front_left(orin_kit, monkeypatch
 def test_camera_obstacles_gets_the_streams_lenses_and_road_users(orin_kit, monkeypatch):
     with_parts(monkeypatch, camera_obstacles=True)
     actions = started(CAR, machine='orin')
-    labels = included(actions)['camera_stream.launch.py']['labels'].split(',')
+    labels = included(actions)['detector.launch.py']['labels'].split(',')
     assert labels[0] == 'stop sign' and 'person' in labels and 'car' in labels
     [node] = [a for a in actions
               if isinstance(a, Node) and a.node_executable == 'camera_obstacles']
@@ -781,7 +794,7 @@ def test_camera_obstacles_gets_the_streams_lenses_and_road_users(orin_kit, monke
 
 
 def test_the_lane_finder_gets_the_front_left_picture_from_the_stream(orin_kit, monkeypatch):
-    with_parts(monkeypatch, lane=True)
+    with_parts(monkeypatch, lane=True, detector=False)
     assert included(started(CAR, machine='orin'))['camera_stream.launch.py'][
         'publish_image'] == 'true'
 
@@ -789,7 +802,7 @@ def test_the_lane_finder_gets_the_front_left_picture_from_the_stream(orin_kit, m
 def test_the_watchdog_has_a_rule_for_every_streamed_camera():
     # car.launch.py asks for <camera>_stream: each must exist, for that camera's frame.
     share = get_package_share_directory
-    with open(os.path.join(share('aav_camera_stream_py'), 'config', 'cameras.yaml')) as f:
+    with open(os.path.join(share('aav_camera_stream'), 'config', 'cameras.yaml')) as f:
         cameras = yaml.safe_load(f)['cameras']
     with open(os.path.join(share('aav_safety'), 'config', 'sensor_watchdog.yaml')) as f:
         rules = yaml.safe_load(f)['sensor_watchdog']['ros__parameters']

@@ -238,7 +238,7 @@ Two more, for the automatic drivers only (navigation and the AI slot; never a pe
 | Layer | Stops navigation when |
 |---|---|
 | The stop zone (`aav_stop_zone`) | radar or lidar points in the box just ahead (behind, reversing); or the radar or lidar goes quiet for 1 s |
-| The stop-sign lock (`aav_detector_py`'s watcher) | a stop sign is close: a 4 s stop, then time to drive past |
+| The stop-sign lock (`aav_stop_sign`'s watcher) | a stop sign is close: a 4 s stop, then time to drive past |
 | The stop hold (`aav_safety`) | the stop zone stopped the car: held until the zone stays clear for 1 s |
 | The sensor watchdog (`aav_safety`) | the wheels, the IMU, the GPS or an EKF go quiet, send NaN or freeze; the GPS jumps; the wheels disagree with the IMU or the GPS; the HUD's screen freezes or dies (its [heartbeat](hud.md#the-heartbeat), on the car); a front camera's stream goes quiet (its detections, on the car); the watchdog itself goes quiet (fail-safe: twist_mux's lock times out). A twist_mux lock, shown on the HUD and the map window ([simulation](simulation.md#sensor-failures-on-purpose)) |
 

@@ -39,6 +39,10 @@ if(BUILD_TESTING)
   # lock, it lets go after hold_s, and the sign's point comes out.
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(stop_sign_node test/test_stop_sign_node.py TIMEOUT 180)
+  # The yardstick (aav_stop_sign/stop_sign.py, not installed): its own rules, and the
+  # vectors still its answers.
+  ament_add_pytest_test(stop_sign_rules test/test_stop_sign_rules.py)
+  ament_add_pytest_test(stop_sign_vectors test/test_stop_sign_vectors.py)
 endif()
 
 ament_package()

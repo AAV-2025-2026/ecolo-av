@@ -1,18 +1,16 @@
 """
-The camera_stream node itself, Rust and Python side by side.
+The camera_stream node itself (Rust).
 
-A test stream in, the same pictures, lens, detections and diagnostics out.
+A test stream in; pictures, lens, detections and diagnostics out.
 
 The stream: GStreamer's test pattern (`videotestsrc`, its colour fields, 15 fps, live) as the
 decoder's `pipeline`, so the node runs its real child program and pipe, with no camera Pi
 and no RTSP server. Each node runs on its own ROS domain (200-219), on this computer
 only, with a parameters file under its own name, as camera_stream.launch.py writes it;
-a 2024-25 calibration (aav_sensors' left.ini) makes it undistort. The Python modules
-(aav_camera_stream_py's lens.py, with OpenCV) give the picture and lens it must publish.
-
-aav_camera_stream_py's modules are read from its source folder beside this one: that package
-depends on this one (its launch file starts either), so colcon doesn't put it in this
-package's test environment. Needs the workspace built and sourced: `colcon test` runs it.
+a 2024-25 calibration (aav_sensors' left.ini) makes it undistort. The yardstick modules
+(aav_camera_stream/lens.py here, with OpenCV) give the picture and lens it must publish:
+read from the source folder, as they are never installed. Needs the workspace built and
+sourced: `colcon test` runs it.
 """
 
 import os
@@ -26,13 +24,12 @@ import time
 import pytest
 
 SOURCES = Path(__file__).resolve().parents[2]
-PYTHON = SOURCES / 'aav_camera_stream_py'
-DETECTOR = SOURCES.parent / 'perception' / 'aav_detector_py'
+PYTHON = SOURCES / 'aav_camera_stream'
 LEFT_INI = SOURCES / 'aav_sensors' / 'config' / 'cameras' / 'left.ini'
 sys.path[:0] = [str(PYTHON)]
 
 try:
-    from aav_camera_stream_py import lens as lenses
+    from aav_camera_stream import lens as lenses
     from aav_interfaces.msg import DataSource
     from ament_index_python.packages import get_package_prefix
     from diagnostic_msgs.msg import DiagnosticArray
@@ -60,17 +57,12 @@ def environment():
     env = dict(os.environ, ROS_DOMAIN_ID=ros_domain,
                ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
     os.environ.update({k: env[k] for k in ('ROS_DOMAIN_ID', 'ROS_AUTOMATIC_DISCOVERY_RANGE')})
-    env['PYTHONPATH'] = os.pathsep.join(
-        [str(PYTHON), str(DETECTOR), env.get('PYTHONPATH', '')])
     return env
 
 
-def command(impl, params):
-    if impl == 'rust':
-        start = [os.path.join(get_package_prefix('aav_camera_stream'), 'lib',
-                              'aav_camera_stream', 'camera_stream')]
-    else:
-        start = [sys.executable, '-m', 'aav_camera_stream_py.camera_stream']
+def command(params):
+    start = [os.path.join(get_package_prefix('aav_camera_stream'), 'lib',
+                          'aav_camera_stream', 'camera_stream')]
     return start + ['--ros-args', '-r', '__node:=camera_stream_front_left',
                     '--params-file', str(params)]
 
@@ -124,10 +116,8 @@ class Watch:
             self.got[topic].append((time.monotonic(), msg))
 
 
-@pytest.mark.parametrize('impl', ['rust', 'python'])
-def test_a_test_stream_comes_out_undistorted(impl, tmp_path):
-    if impl == 'python':
-        pytest.importorskip('cv2')
+def test_a_test_stream_comes_out_undistorted(tmp_path):
+    pytest.importorskip('cv2')       # the yardstick's undistortion
     env = environment()
     params = tmp_path / 'params.yaml'
     params.write_text(
@@ -140,10 +130,10 @@ def test_a_test_stream_comes_out_undistorted(impl, tmp_path):
         '    preview_period: 0.5\n    preview_width: 160\n    publish_image: true\n'
         '    source: bench\n')
     log = open(tmp_path / 'node.log', 'w')
-    node = subprocess.Popen(command(impl, params), env=env, stdout=log,
+    node = subprocess.Popen(command(params), env=env, stdout=log,
                             stderr=subprocess.STDOUT, start_new_session=True)
     rclpy.init()
-    me = rclpy.create_node(f'camera_stream_test_{impl}')
+    me = rclpy.create_node('camera_stream_test')
     watch = Watch(me)
     try:
         start = time.monotonic()
@@ -187,7 +177,7 @@ def test_a_test_stream_comes_out_undistorted(impl, tmp_path):
         assert previews and previews[-1][1].format == 'jpeg'
         assert bytes(previews[-1][1].data[:2]) == b'\xff\xd8'
 
-        # The report and the announcement, as the Python's.
+        # The report and the announcement.
         status = watch.got['/diagnostics'][-1][1].status[0]
         values = {kv.key: kv.value for kv in status.values}
         assert status.name == 'camera_stream: front_left'
@@ -207,11 +197,43 @@ def test_a_test_stream_comes_out_undistorted(impl, tmp_path):
         log.close()
 
 
-def test_a_detector_is_refused_with_the_way_back(tmp_path):
+def test_a_detector_is_refused_saying_where_it_went(tmp_path):
     params = tmp_path / 'params.yaml'
     params.write_text('camera_stream_front_left:\n  ros__parameters:\n'
                       '    detector: rfdetr\n')
-    out = subprocess.run(command('rust', params), env=environment(), capture_output=True,
+    out = subprocess.run(command(params), env=environment(), capture_output=True,
                          text=True, timeout=60)
     assert out.returncode != 0
-    assert 'camera_stream_impl:=python' in out.stdout + out.stderr
+    assert "aav_detector's detector reads their image_raw" in out.stdout + out.stderr
+
+
+def test_no_detections_when_the_detector_reads_the_pictures(tmp_path):
+    """publish_detections false: the detector's boxes are the only ones on the topic."""
+    params = tmp_path / 'params.yaml'
+    params.write_text(
+        'camera_stream_front_left:\n  ros__parameters:\n'
+        '    camera: front_left\n    url: rtsp://127.0.0.1:1/front_left\n'
+        '    frame_id: camera_left_link\n    decoder: gst-soft\n'
+        f'    program: {GST}\n    pipeline: "{PIPELINE}"\n'
+        f'    width: {WIDTH}\n    height: {HEIGHT}\n    publish_image: true\n'
+        '    publish_detections: false\n    preview_period: 0.0\n    source: bench\n')
+    env = environment()
+    log = open(tmp_path / 'node.log', 'w')
+    node = subprocess.Popen(command(params), env=env, stdout=log, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+    rclpy.init()
+    me = rclpy.create_node('camera_stream_test_quiet')
+    watch = Watch(me)
+    try:
+        start = time.monotonic()
+        images = watch.got['/sensors/camera/front_left/image_raw']
+        while time.monotonic() - start < 60 and len(images) < 20:
+            rclpy.spin_once(me, timeout_sec=0.1)
+            assert node.poll() is None, (tmp_path / 'node.log').read_text()
+        assert len(images) >= 20, (tmp_path / 'node.log').read_text()
+        assert watch.got['/perception/detections'] == []
+    finally:
+        me.destroy_node()
+        rclpy.shutdown()
+        stop(node)
+        log.close()

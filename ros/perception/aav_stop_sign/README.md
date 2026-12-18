@@ -5,7 +5,9 @@
 `stop_sign_watcher` in Rust (rclrs): **the default since 17 Nov** (Ben: "I don't think we
 want to do this again later"), in place of `aav_detector_py`'s Python node. The same node
 name, topics, parameters and answers. The only one since 22 Nov, when the Python node was
-removed (tag `save/python-fallbacks-1`); its rules, `stop_sign.py`, stay in `aav_detector_py`.
+removed (tag `save/python-fallbacks-1`). Its rules, `stop_sign.py`, are here in
+`aav_stop_sign/` since 17 Dec (when `aav_detector_py` went): the Rust's yardstick, never
+installed.
 
 ```
 detector ─► /perception/detections ─► stop_sign_watcher ─► /perception/stop_sign  (twist_mux's lock, 30)
@@ -15,7 +17,7 @@ CameraInfo (each lens) ───────────────────
 A sign counts once its box says it is `stop_distance_m` (4.7 m) away or closer
 (`focal_px x sign_height_m / box height`, each camera's own lens). Then the lock holds
 navigation, the point driver and the AI slot for `hold_s`, and the sign is ignored for
-`ignore_s` so the car can drive past. The rules: `aav_detector_py`'s README.
+`ignore_s` so the car can drive past. The rules: `aav_stop_sign/stop_sign.py`.
 
 ## Interface
 
@@ -51,8 +53,8 @@ only; it stays as a challenger's hook.
 - The same answers as `stop_sign.py`: `tests/vectors.rs` reads `vectors.json`, which
   `gen_vectors.py` writes from it (2,400 watcher steps under four rules, 200 sign points,
   150 biggest signs, 150 lidar matches, labels, frames, distances); states and booleans
-  the same, numbers within 1e-12. `aav_detector_py`'s `test_stop_sign_vectors.py` fails if
-  the Python drifts from the file.
+  the same, numbers within 1e-12. `test/test_stop_sign_vectors.py` fails if the Python
+  drifts from the file; `test/test_stop_sign_rules.py` holds the rules' own cases.
 - Only ever stops the car: the lock is twist_mux priority 30, never a person or a test.
   It never expires on silence.
 - `stop-sign-core` has no ROS; no `unwrap` in library code; `cargo fmt` and

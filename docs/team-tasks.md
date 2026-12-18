@@ -221,7 +221,7 @@ card's name, and assign yourself, so two people don't do the same one.
 | **Suits** | no coding |
 | **Time** | 1 hour |
 | **Needs** | a laptop (a Mac runs the model on Core ML); its own camera, or a USB camera |
-| **Code** | the detector: `ros/perception/aav_detector` (Rust), `aav_detector_py` (Python) |
+| **Code** | the detector: `ros/perception/aav_detector` (Rust) |
 
 **How we test it.** A detector can miss a person (a false negative: the worst case), name
 a chair a person (a false positive: the car stops for nothing), or be too slow (the person
@@ -1055,7 +1055,7 @@ the first and fail the third.
 | **Suits** | some Linux |
 | **Time** | 2 hours |
 | **Needs** | the Orin with our stack (card 5) |
-| **Read** | [Load check, 13 Dec](load-check-2026-12-13.md), [Results 0.5](results-0.5.md), [Car day 4d: the TensorRT engine](car-day.md#4d-rf-detrs-tensorrt-engine) |
+| **Read** | [Load check, 13 Dec](load-check-2026-12-13.md), [Results 0.5](results-0.5.md), [Car day 4d: RF-DETR on the GPU](car-day.md#4d-rf-detr-on-the-orins-gpu) |
 
 **How we test it.** A computer that is too busy runs every loop late: the controller, the
 stop zone. We want headroom: under half of every resource, so a busy moment never starves the

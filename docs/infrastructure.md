@@ -137,7 +137,6 @@ Every one, with what it does: README's [Every command](../README.md#every-comman
 | `legacy_firmware.sh` | builds today's ESP32 firmware with PlatformIO | `pixi run -e firmware legacy-esp32` |
 | `tests/` | the tools' own tests: the MCP server's parts and its smoke test, the UF2 converter | inside `pixi run test` |
 | `get_models.sh` | downloads the stock RF-DETR Nano and YOLO models, checksums pinned | `pixi run get models` |
-| `build_engine.py` | builds the Orin's TensorRT model, RF-DETR Nano by default, on the Orin itself (JetPack's Python) | `python3 tools/build_engine.py` on the Orin |
 | `export_model.py` | exports a detector model to Core ML or ONNX (RF-DETR through rfdetr, YOLO through Ultralytics) | `pixi run -e ml python3 tools/export_model.py --format coreml` |
 | `get_places.sh` | downloads the place database into `maps/places/`, for the map window's search, checksum pinned | `pixi run get places` |
 | `get_street_map.sh` | cuts Ottawa out of Protomaps' world street map, checksums pinned | `pixi run get street-map` |

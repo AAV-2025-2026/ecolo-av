@@ -680,40 +680,114 @@ LIDAR_GROUP = {'lidar_scan': 'aav_lidar', 'voxels': 'aav_voxels', 'things': 'aav
                'radar_clusters': 'aav_radar_clusters'}
 
 
-# Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): rust
-# (aav_detector: RF-DETR's ONNX through ONNX Runtime, 8 ms a picture against 14.7,
-# docs/onnx.md) or python (aav_detector_py: PyTorch, Core ML or TensorRT). The same node name
-# and topics. Each one's package. auto, the default: rust where it can run, else python
-# (pick_detector_impl): it isn't built on Linux yet, and it only reads RF-DETR's .onnx.
-DETECTOR_IMPLS = {'python': 'aav_detector_py', 'rust': 'aav_detector'}
-DEFAULT_DETECTOR_IMPL = 'auto'
+# Which object detector runs (aav_detector's detector.launch.py; sim, lab and car
+# detector_impl:=): rust (aav_detector: RF-DETR through Core ML itself on a Mac, ONNX
+# Runtime elsewhere: TensorRT, then CUDA, then the CPU on the Orin). The only one since 17
+# Dec (TODO 2a: the Python detector, aav_detector_py, removed; tag
+# save/camera-stream-detector-py-2026-12-17). auto, the old default, means rust. The
+# switch stays, a hook.
+DETECTOR_IMPLS = {'rust': 'aav_detector'}
+DEFAULT_DETECTOR_IMPL = 'rust'
+PYTHON_DETECTOR_GONE = ('the Python detector (aav_detector_py) was removed on 17 Dec (tag '
+                        'save/camera-stream-detector-py-2026-12-17)')
 
 
 def check_detector_impl(impl):
-    """Return the detector's language (lower case) or auto; else a ValueError: what to pick."""
+    """Return the detector's language: rust (auto and empty mean rust); else a ValueError."""
     name = str(impl).strip().lower()
-    if name not in (*DETECTOR_IMPLS, 'auto'):
-        raise ValueError(
-            f'detector_impl:={impl}: pick one of {", ".join(sorted((*DETECTOR_IMPLS, "auto")))}')
+    if name in ('', 'auto'):
+        return 'rust'
+    if name == 'python':
+        raise ValueError(f'detector_impl:={impl}: {PYTHON_DETECTOR_GONE}: pick rust')
+    if name not in DETECTOR_IMPLS:
+        raise ValueError(f'detector_impl:={impl}: pick rust (or auto)')
     return name
 
 
-def pick_detector_impl(impl, built, has_model, detector='rfdetr', model='', compressed='false'):
-    """
-    Return rust or python: what was asked, or for auto whichever can run here.
+# The detector's model files, from the repository's root: Core ML's package on a Mac
+# (Core ML itself), the ONNX file elsewhere (ONNX Runtime). tools/export_model.py makes both.
+DETECTOR_ONNX = 'models/rf-detr-nano.onnx'
+DETECTOR_PACKAGE = 'models/rf-detr-nano.mlpackage'
+DETECTOR_MODELS = ('.onnx', '.mlpackage', '.mlmodel', '.mlmodelc')
 
-    built: aav_detector's detector is installed. has_model: its own rf-detr-nano.onnx (or,
-    for Core ML itself on a Mac, rf-detr-nano.mlpackage) is here. The Rust one reads only
-    RF-DETR, from an .onnx file or a Core ML package, off raw pictures.
+
+def detector_models(model, platform):
     """
-    impl = check_detector_impl(impl)
-    if impl != 'auto':
-        return impl
+    Return the model files the detector may read, best first.
+
+    model:= if given, else this computer's own (a Mac: the Core ML package, then the ONNX
+    file; elsewhere the ONNX).
+
+    A model it can't read (YOLO's .pt, PyTorch's .pth, a TensorRT .engine: the Python
+    detector's) is a ValueError, saying how to make one it can.
+    """
     model = str(model).strip()
-    readable = model.endswith(('.onnx', '.mlpackage', '.mlmodelc')) if model else has_model
-    plain = (str(detector).strip().lower() == 'rfdetr'
-             and str(compressed).strip().lower() != 'true')
-    return 'rust' if built and readable and plain else 'python'
+    if model:
+        if not model.lower().endswith(DETECTOR_MODELS):
+            raise ValueError(f'model:={model}: the detector reads RF-DETR as an .onnx (or, on a '
+                             'Mac, an .mlpackage): pixi run -e ml python3 '
+                             'tools/export_model.py --format onnx. '
+                             f'{PYTHON_DETECTOR_GONE}, and with it .pth, .pt and .engine')
+        return [model]
+    if platform == 'darwin':
+        return [DETECTOR_PACKAGE, DETECTOR_ONNX]
+    return [DETECTOR_ONNX]
+
+
+# Linux: where the detector's ONNX Runtime library is looked for (aav_detector opens it
+# when it starts, ort's load-dynamic: nothing is linked). ORT_DYLIB_PATH, when set, wins.
+# The car kit's (car_install.sh: the Jetson build, TensorRT and CUDA in) first.
+ORT_DYLIB_ENV = 'ORT_DYLIB_PATH'
+ONNXRUNTIME_LIB = 'libonnxruntime.so'
+
+
+def onnxruntime_places(home, root, conda_prefix=''):
+    """Return where a libonnxruntime.so is looked for, in order (absolute paths)."""
+    places = [os.path.join(home, 'aav-jazzy', 'onnxruntime', 'lib', ONNXRUNTIME_LIB),
+              os.path.join(root, 'vendor', 'onnxruntime', 'lib', ONNXRUNTIME_LIB)]
+    if conda_prefix:
+        places.append(os.path.join(conda_prefix, 'lib', ONNXRUNTIME_LIB))
+    places += [os.path.join(d, ONNXRUNTIME_LIB) for d in (
+        '/usr/local/lib', '/usr/lib/aarch64-linux-gnu', '/usr/lib/x86_64-linux-gnu', '/usr/lib')]
+    return places
+
+
+def onnxruntime_library(environ, home, root, exists=os.path.exists):
+    """
+    Return (the libonnxruntime.so to open, where it came from), or ('', why none).
+
+    ORT_DYLIB_PATH if set (it must exist), else the first of onnxruntime_places.
+    """
+    given = str(environ.get(ORT_DYLIB_ENV, '')).strip()
+    if given:
+        if exists(given):
+            return given, ORT_DYLIB_ENV
+        return '', f'{ORT_DYLIB_ENV}={given}: no such file'
+    for place in onnxruntime_places(home, root, environ.get('CONDA_PREFIX', '')):
+        if exists(place):
+            return place, place
+    return '', (f'no ONNX Runtime library ({ONNXRUNTIME_LIB}): the car kit puts the Jetson '
+                'build in ~/aav-jazzy/onnxruntime (docs/onnx.md); or set '
+                f'{ORT_DYLIB_ENV}')
+
+
+def detector_problem(platform, built, models, exists, runtime_why=''):
+    """
+    Return why the detector can't run here, or ''.
+
+    built: aav_detector's detector is installed. models: detector_models's list, made
+    absolute; the first that exists is the one it reads. runtime_why: off a Mac,
+    onnxruntime_library's reason ('' when found); a Mac has ONNX Runtime linked in.
+    """
+    if not built:
+        return 'aav_detector is not built here (pixi run build)'
+    if not any(exists(m) for m in models):
+        return (f'{" or ".join(models)} is missing. Make it with pixi run -e ml python3 '
+                'tools/export_model.py --format onnx (a Mac: --format coreml), or '
+                'pixi run get models')
+    if platform != 'darwin' and runtime_why:
+        return runtime_why
+    return ''
 
 
 # Which ego runs (ego.launch.py, car.launch.py, sim.launch.py ego_impl:=): rust
@@ -866,40 +940,47 @@ def check_lane_finder_impl(impl):
     return name
 
 
-# Which camera_stream pulls each camera Pi stream (camera_stream.launch.py, the car's
-# camera_stream part; camera_stream_impl:=): rust (aav_camera_stream, the default since
-# Ben, 18 Nov: "lets port them to rust"; the same node name, topics, parameters and
-# diagnostics) or python (aav_camera_stream_py, the fallback). The Rust one runs no model: with
-# a detector (rfdetr, yolo) or decoder:=opencv, the Python one runs (camera_stream_runs).
-CAMERA_STREAM_IMPLS = {'python': 'aav_camera_stream_py', 'rust': 'aav_camera_stream'}
+# Which camera_stream pulls each camera Pi stream (aav_camera_stream's
+# camera_stream.launch.py, the car's camera_stream part; camera_stream_impl:=): rust
+# (aav_camera_stream, Ben, 18 Nov: "lets port them to rust"). It runs no model: the
+# detector (aav_detector) reads its image_raw. The only one since 17 Dec (TODO 2a: the
+# Python one, which ran the detector inside, removed; tag
+# save/camera-stream-detector-py-2026-12-17). The switch stays, a hook.
+CAMERA_STREAM_IMPLS = {'rust': 'aav_camera_stream'}
 DEFAULT_CAMERA_STREAM_IMPL = 'rust'
 
 
 def check_camera_stream_impl(impl):
     """Return camera_stream's language (lower case), or raise ValueError: what to pick."""
     name = str(impl).strip().lower()
+    if name == 'python':
+        raise ValueError(f'camera_stream_impl:={impl}: the Python camera_stream was removed '
+                         'on 17 Dec (tag save/camera-stream-detector-py-2026-12-17): pick rust')
     if name not in CAMERA_STREAM_IMPLS:
         raise ValueError(f'camera_stream_impl:={impl}: pick one of '
                          f'{", ".join(CAMERA_STREAM_IMPLS)}')
     return name
 
 
-def camera_stream_runs(impl, detector, decoder):
-    """
-    Return (the language that runs, why it isn't the one asked for, or '').
+# The camera stream's decoders (aav_camera_stream's stream-core decoders.rs) and the
+# program each runs, for car.launch.py's check that this computer has it. '': the node
+# picks (auto; gst-soft and gst-mac: the gst environment's GStreamer, or the system's).
+STREAM_DECODERS = ('auto', 'ffmpeg', 'gst-nvidia', 'gst-soft', 'gst-mac')
+DECODER_PROGRAMS = {'ffmpeg': 'ffmpeg', 'gst-nvidia': '/usr/bin/gst-launch-1.0'}
 
-    The Rust camera_stream has no model and no in-process OpenCV decoder: with a detector
-    or decoder:=opencv, the Python one runs instead.
-    """
-    name = check_camera_stream_impl(impl)
-    if name == 'python':
-        return name, ''
-    if str(detector).strip().lower() != 'none':
-        return 'python', (f'detector:={detector} runs inside the Python camera_stream '
-                          '(the Rust one has no model)')
-    if str(decoder).strip() == 'opencv':
-        return 'python', 'decoder:=opencv decodes inside the Python camera_stream'
-    return name, ''
+
+def decoder_program(decoder, transport='tcp', program=''):
+    """Return the program a decoder runs ('' when the node picks), or raise ValueError."""
+    decoder = str(decoder).strip()
+    if decoder not in STREAM_DECODERS:
+        gone = (" (opencv was the Python camera_stream's, removed 17 Dec)"
+                if decoder == 'opencv' else '')
+        raise ValueError(f'decoder:={decoder}: use one of {", ".join(STREAM_DECODERS)}{gone}')
+    if str(transport).strip() not in ('tcp', 'udp'):
+        raise ValueError(f'transport:={transport}: use tcp or udp')
+    if decoder == 'auto':
+        return ''
+    return str(program).strip() or DECODER_PROGRAMS.get(decoder, '')
 
 
 # Which joy_alive runs (teleop.launch.py, car.launch.py; joy_alive_impl:=): rust

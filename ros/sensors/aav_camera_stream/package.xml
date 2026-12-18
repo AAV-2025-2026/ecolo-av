@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_camera_stream</name>
   <version>0.1.0</version>
-  <description>camera_stream in Rust (rclrs): a drop-in for aav_camera_stream_py's Python node with detector:=none, the default (camera_stream_impl:=python falls back; a detector or decoder:=opencv takes the Python). The same name, topics, QoS, parameters and diagnostics: the camera Pi's RTSP stream decoded by a child program (ffmpeg or gst-launch-1.0), undistorted, and published. The logic is the stream-core crate, with no ROS and no OpenCV.</description>
+  <description>camera_stream in Rust (rclrs), the only one since 17 Dec 2026 (the Python, aav_camera_stream_py, removed): the camera Pi's RTSP stream decoded by a child program (ffmpeg or gst-launch-1.0), undistorted, and published; no model (the detector, aav_detector, reads its image_raw). Its launch file and config/cameras.yaml. The logic is the stream-core crate, with no ROS and no OpenCV; the Python modules in aav_camera_stream/ are its yardstick, never installed.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
@@ -18,13 +18,16 @@
   <depend>diagnostic_msgs</depend>
   <depend>aav_interfaces</depend>
 
-  <!-- aav_camera_stream_py (its launch file, cameras.yaml and, for the tests, its Python
-       modules) depends on this package, not the other way: no cycle. -->
+  <exec_depend>aav_description</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
 
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>ament_cmake_test</test_depend>
   <test_depend>python3-numpy</test_depend>
   <test_depend>python3-opencv</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

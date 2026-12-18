@@ -106,7 +106,6 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `latency.py` | its numbers: the post in a cloud, in a grid, round a plan; each stage's time and the gaps (no ROS, tested) | - |
 | `perception_score.py` | perception scored against the simulator's truth (0.7, P7): `course_run` drives `courses/perception.yaml` with the cameras, its `things.jsonl` against the course's `things:` and cones: found, kept, first at, off, named, made up (the maths no ROS, tested) | `perception` |
 | `replay_commands.sh` | plays a bag's commands into `/drivers/replay/cmd_vel` (no flags, never local) | - |
-| `build_engine.py` | the Orin's TensorRT model, on the Orin (JetPack's Python) | - |
 | `cam_check.py` | the camera and the detector live (`lab.launch.py` with a camera, in its own process group): boxes and names on its own page, port 8791; the numbers by `cam_stats.py` (no ROS, tested). Saves no picture | `cam-check` |
 | `cam_direct.py` | `cam_check.py --backend`: the camera and one model in this process, no ROS (ONNX Runtime on the CPU, Core ML or TensorRT; a `.mlpackage`; Ultralytics); ms, CPU, memory, the graph's share ([detector-test](../docs/detector-test.md)) | - (`pixi run -e ml python3 tools/cam_check.py --backend ...`) |
 | `detector_test.sh` | the detector test: RF-DETR Nano, D-FINE N and S, YOLO11n, 30 s each on one camera; `mac` (Core ML) or `orin` (TensorRT FP16, tegrastats); one table | - |
@@ -155,7 +154,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `map_area.py` | one area's map from several drives, no ROS (the slam env): `map-drive` each, ICP onto the first, occupancy across passes (parked cars out, what one drive saw labelled `seen_in`), chunks, one report (TODO 259, 260). The maths: `passes.py` | `map-area` |
 | `twin_world.py` | a Ravensim world from a labelled map (TODO 253): buildings, trees, poles, parked cars left out; `campus_world.py`'s meshes (its maths tested without ROS) | `twin-world` |
 | `timing_test.py` | every topic's gaps and late messages, parked and driving | `measure timing` |
-| `stream_check.py` | the camera stream end to end, without the car (`--impl rust\|python`: which node; CPU and memory of each program) | `measure stream` |
+| `stream_check.py` | the camera stream (Rust, no model) end to end, without the car; CPU and memory of each program | `measure stream` |
 | `sim_frames.py` | camera pictures of the sim's stop sign, for the detectors | - |
 | `make_stop_sign.py` | the road world's stop-sign mesh and picture | - |
 | `make_map.py` | a map (PGM + YAML, Nav2's format) from a short spec | - |

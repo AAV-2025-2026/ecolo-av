@@ -146,7 +146,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | radar | radio waves that find objects ahead | the TI radar, `/sensors/radar/points` |
 | raylib | a small graphics library; our Rust HUD uses it | `ros/hud/aav_hud` |
 | RC | Radio Control: a hand-held transmitter | the FlySky override |
-| RF-DETR | a neural network that finds objects in a picture; RF-DETR Nano is our default detector | `aav_detector_py`, `aav_camera_stream_py` |
+| RF-DETR | a neural network that finds objects in a picture; RF-DETR Nano is our detector | `aav_detector` |
 | Regulated Pure Pursuit | a Nav2 controller: steers toward a point ahead on the path. Ours until 22 Oct; gone with Nav2 (17 Nov). Our pure pursuit, `tracker:=pure_pursuit`, removed 26 Nov (Ben), tag `save/trackers-stanley-lqr-pp-2026-11-26` (`aav_drive_to_point` still steers by it) | [path followers](history/path-followers.md) |
 | REP-103, REP-105 | ROS's rules for units and frames | `CLAUDE.md` |
 | RoboStack | ROS 2 packaged for Pixi and conda | `pixi.toml` |
@@ -191,7 +191,7 @@ Can't find a word? Search this page (Ctrl+F or ⌘F). Missing one? Add a row, in
 | watchdog | a timer that acts if a program stops checking in | the spine, the ESP32 |
 | wheel node | a small CAN board that reads one wheel's speed | 0x200 left, 0x201 right (KEFC) |
 | world sim | `aav_world` (`pixi run world`): the laptop program that shows every car on the campus model. Not Ravensim, which is one virtual car's physics | the [digital twin](designs/2026-12-03_digital-twin.md) |
-| YOLO | a fast neural network that finds objects in a picture | `aav_detector_py` with `detector:=yolo` |
+| YOLO | a fast neural network that finds objects in a picture | compared, not on the car ([Model comparison](model-comparison.md)); `tools/detection/` |
 
 ## Try it
 

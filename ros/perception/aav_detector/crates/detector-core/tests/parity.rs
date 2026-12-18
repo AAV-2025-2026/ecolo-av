@@ -1,6 +1,6 @@
 //! The Rust finds the Python's boxes: the same ONNX model, on the same saved pictures.
 //!
-//! tests/python_boxes.json is ONNX Runtime's answer in Python, through aav_detector_py's
+//! tests/python_boxes.json is ONNX Runtime's answer in Python, through tools/detection's
 //! detr.py (tools/onnx_check.py --write-fixtures; that script also checks those boxes
 //! against PyTorch's). Same boxes: every box of either over 0.3 has a twin of the same
 //! class in the other, IoU at least 0.95 and scores within 0.02. A box within 0.05 of

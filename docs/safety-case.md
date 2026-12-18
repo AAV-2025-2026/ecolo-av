@@ -277,7 +277,7 @@ measurement.
 
 | Layer | What | Where |
 |---|---|---|
-| Detector | RF-DETR on the front camera | `aav_detector_py` |
+| Detector | RF-DETR on the front cameras | `aav_detector` |
 | Stop-sign lock | holds the point driver, navigation and the AI slot about 4.7 m before the sign (twist_mux 30); a watcher that dies while true keeps the car stopped | `stop_sign` watcher |
 | A person | the safety driver | |
 

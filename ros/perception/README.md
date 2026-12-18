@@ -10,9 +10,9 @@ commands the car itself, except through the stop-sign lock.
 
 | Package | What it does | Main output |
 |---|---|---|
-| [aav_detector_py](./aav_detector_py/README.md) | object detection (RF-DETR Nano; YOLO as an option), camera obstacles, and the stop-sign watcher's rules in Python (`stop_sign.py`) | `/perception/detections`, `/perception/camera_obstacles` |
 | [aav_stop_sign](./aav_stop_sign/README.md) | `stop_sign_watcher` in Rust, the default since 17 Nov, the only one since 22 Nov (the Python removed): twist_mux's stop-sign lock and the sign's point | `/perception/stop_sign`, `/perception/stop_sign/distance` |
-| [aav_detector](./aav_detector/README.md) | the detector in Rust, a challenger (`detector_impl:=rust`): RF-DETR's ONNX through ONNX Runtime, Core ML on a Mac | the same as `aav_detector_py`'s `detector` |
+| [aav_detector](./aav_detector/README.md) | the object detector in Rust, the only one since 17 Dec (the Python, `aav_detector_py`, removed): RF-DETR, Core ML on a Mac, ONNX Runtime elsewhere (TensorRT, then CUDA, then the CPU on the Orin) | `/perception/detections` |
+| [aav_camera_obstacles](./aav_camera_obstacles/README.md) | `camera_obstacles` in Rust (17 Dec): the detector's boxes as points on the road, for the costmap | `/perception/camera_obstacles`, `/perception/camera_view` |
 | [aav_lane_finder](./aav_lane_finder/README.md) | `lane_finder` in Rust, no OpenCV, the default since 18 Nov: the classic lane finder on the front left camera; its launch file, config and Python maths (classic OpenCV, the Rust's yardstick) | `/perception/lane/geometry` |
 | [aav_lane_finder_learned](./aav_lane_finder_learned/README.md) | the learned lane finder, a challenger (`lane_finder_impl:=learned`): our UFLD-v2-style model, trained on Ravensim's pictures, through ONNX Runtime (Core ML on a Mac) | the same as `aav_lane_finder` |
 | [aav_lane_geometry](./aav_lane_geometry/README.md) | the `LaneGeometry` message (the 2025-26 team's; their lane follower removed 19 Nov, TODO 264) | the message |

@@ -62,7 +62,7 @@ The five not cloned here:
 |---|---|---|
 | GNSS | GNSS code for the car (u-blox, with RTK corrections) | surveyed in depth; replaced by the stock u-blox driver |
 | Battery-Monitor-ROS | battery monitor ROS code | yes: `ros/sensors/aav_battery_victron` |
-| camera_ros2_ws | Python | yes: rewritten as `ros/perception/aav_detector_py` |
+| camera_ros2_ws | Python | yes: rewritten as `ros/perception/aav_detector_py` (since 17 Dec the Rust `aav_detector`) |
 | camera_Yolo_detection | Python, 72 MB | no: its training script and `data.yaml` were in `aav_detector_py/training` until 26 Oct, unused. The trained `best.pt` isn't in it |
 | cameras | publishes camera feeds to ROS 2 | its 4 calibration files: `aav_sensors/config/cameras`, used by `cameras.launch.py` |
 | AutoCtrl_uRos | C++ | Motor-Control is a fork of it |

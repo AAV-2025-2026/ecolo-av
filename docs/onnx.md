@@ -7,7 +7,7 @@ Two models, end to end, each beside the Python one:
 
 | Model | From Rust | Switch |
 |---|---|---|
-| the **RF-DETR Nano detector** (the stop signs) | the node `aav_detector` | `detector_impl:=auto`, the default: Rust where it can run |
+| the **RF-DETR Nano detector** (the stop signs) | the node `aav_detector` | the only detector since 17 Dec (the Python removed) |
 | the **learned lane finder** (TODO 262b, ours, trained here) | the node `aav_lane_finder_learned` | `lane_finder_impl:=learned` |
 
 Ben, 19 Nov: "if it works on a mac it should work there correct?" Mostly: **one `.onnx`
@@ -83,10 +83,10 @@ PyTorch (.pth) ──export──► ONNX (.onnx) ──► ONNX Runtime ──�
 
 ## Why
 
-| Today (Python) | With ONNX from Rust |
+| Before (Python, removed 17 Dec) | With ONNX from Rust |
 |---|---|
 | one export per runtime: `.mlpackage` (Mac), `.engine` (Orin) | one `.onnx`; the runtime picks the hardware |
-| PyTorch and rfdetr in the `ml` environment, 2 GB | one Rust binary; ONNX Runtime linked in |
+| PyTorch and rfdetr in the `ml` environment, 2 GB | one Rust binary; ONNX Runtime linked in on a Mac, opened at start on Linux |
 | a Python node | a Rust node, as the rest of our hot paths (`aav_voxels`, `aav_ego`) |
 
 ## How
@@ -96,7 +96,7 @@ PyTorch (.pth) ──export──► ONNX (.onnx) ──► ONNX Runtime ──�
 | 1. the model | `pixi run get models` (gets `models/rf-detr-nano.pth`) |
 | 2. export | `pixi run -e ml python3 tools/export_model.py --format onnx` |
 | 3. check it | `pixi run -e ml python3 tools/onnx_check.py --time 30` |
-| 4. run it | `pixi run -e ml virtualcar world:=road perception:=true detector_impl:=rust` |
+| 4. run it | `pixi run virtualcar world:=road perception:=true` |
 
 The ONNX file:
 
@@ -172,24 +172,76 @@ with boxes out), while Ravensim draws its cameras on the same GPU:
 
 Its first start there took 34 s (Core ML compiling; a model at a new path compiles again).
 
-## Untested: the Orin
+## ONNX Runtime on the Orin
+
+On Linux the detector links no ONNX Runtime (17 Dec): ort's `load-dynamic` opens
+`libonnxruntime.so` when the node starts, from `ORT_DYLIB_PATH`. `detector.launch.py`
+sets it from the first of these that exists (`vehicle.onnxruntime_places`):
+
+| # | Where | Who puts it there |
+|---|---|---|
+| 0 | `ORT_DYLIB_PATH`, if already set | you |
+| 1 | `~/aav-jazzy/onnxruntime/lib/libonnxruntime.so` | `car_install.sh`, from the car kit |
+| 2 | `vendor/onnxruntime/lib/` in the repo | you, by hand |
+| 3 | the Pixi environment's `lib/` | a conda `onnxruntime` package (none today) |
+| 4 | `/usr/local/lib`, `/usr/lib/aarch64-linux-gnu`, ... | the system |
+
+None: the detector part is skipped with a warning, NO CAMERA on the screens, the car
+starts.
+
+### Which provider: TensorRT, then CUDA, then the CPU
+
+`device:=auto` tries each in turn (`onnx-session`'s `Provider::candidates` and
+`first_that_opens`, tested without ROS), keeps the first that opens, and logs once:
+
+```text
+[object_detector_orin] TensorRT didn't open, so not on it: <why>
+[object_detector_orin] RF-DETR (models/rf-detr-nano.onnx) on cuda (auto) ...
+```
+
+`device:=tensorrt` (or `cuda`, `cpu`) asks for one only: the node stops if it can't open.
+
+### The Jetson build (JetPack 7.2): no download yet
+
+Checked on 17 Dec: **nobody publishes an ONNX Runtime with TensorRT and CUDA for JetPack 7.2**
+(L4T r39.2, CUDA 13.2, TensorRT 10.16, the Orin's sm_87):
+
+| Source | Has |
+|---|---|
+| Jetson AI Lab's index (pypi.jetson-ai-lab.io) | JetPack 6 (CUDA 12.6-12.9) wheels, and `sbsa/cu130` (Thor), not the Orin on CUDA 13 |
+| Microsoft's releases, PyPI's `onnxruntime-gpu` | x86_64 only |
+| pyke's builds (`ort`'s downloads) | not for JetPack |
+| github.com/straga/jetson-jp7-onnxruntime (MIT) | the build script for JetPack 7.2, 1.23.0, sm_87; no files to download |
+
+So it is **built once, on the Orin**, and the tarball kept for the car kit. [[untested]]
+Never run yet; the steps follow ONNX Runtime's own build docs and straga's script.
+
+| # | On the Orin (JetPack 7.2), as your user | Expect |
+|---|---|---|
+| 1 | `sudo apt install -y build-essential git cmake ninja-build python3-dev python3-numpy` (cmake 3.28 or newer: Ubuntu 24.04's) | installed |
+| 2 | 8 GB of swap if it has none: `sudo fallocate -l 8G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile` | `free -h` shows it |
+| 3 | `git clone --recursive --branch v1.23.0 https://github.com/microsoft/onnxruntime ~/onnxruntime-src` | the source |
+| 4 | `cd ~/onnxruntime-src && ./build.sh --config Release --build_shared_lib --parallel 6 --skip_tests --use_cuda --cuda_home /usr/local/cuda --cudnn_home /usr/lib/aarch64-linux-gnu --use_tensorrt --tensorrt_home /usr/lib/aarch64-linux-gnu --cmake_extra_defines CMAKE_CUDA_ARCHITECTURES=87 onnxruntime_BUILD_UNIT_TESTS=OFF` | 2-4 hours; `build/Linux/Release/libonnxruntime.so` and `libonnxruntime_providers_{shared,cuda,tensorrt}.so` |
+| 5 | `mkdir -p ~/ort-kit/lib && cp -P build/Linux/Release/libonnxruntime*.so* ~/ort-kit/lib/ && tar -czf ~/onnxruntime-1.23.0-jp7.2-aarch64.tar.gz -C ~/ort-kit lib` | about 300 MB |
+| 6 | copy that tarball to the computer that makes the kit: `vendor/car-kit-cache/onnxruntime-jetson/` | `pixi run car-kit` says `onnxruntime-1.23.0-jp7.2-aarch64.tar.gz` |
+| 7 | `car_install.sh` on the Orin | `ONNX Runtime: ... into ~/aav-jazzy/onnxruntime/lib` |
+| 8 | `pixi run car orin`; the detector's log | `on tensorrt (auto)`; the first start builds the engine (minutes) into `models/rf-detr-nano.cache/tensorrt/`, the next start reads it |
+
+- Version: 1.23 or newer (the `ort` crate asks for API 22 or newer: `api-22`).
+- A new JetPack (another CUDA or TensorRT) needs a new build, and the engine cache
+  deleted.
+- **TODO (TODO 2a):** run steps 1-8 on the Orin after the reflash (Q24); keep the
+  tarball where the team can reach it (not in git: 300 MB); write the times here.
+- If Jetson AI Lab or NVIDIA publishes a JetPack 7 build for the Orin, use it instead and
+  pin its checksum in `car_kit.sh`.
+
+### Still untested on the Orin
 
 | What | State |
 |---|---|
-| The Rust with `--features tensorrt` (and `cuda`): `onnx-session`, the detector | [[untested]] compiles (`cargo clippy`) on the Mac; never linked or run |
-| An ONNX Runtime with TensorRT for the Orin | [[untested]] `ort` downloads pyke's ARM Linux build with CUDA 13 and TensorRT: it may fit JetPack 7.2 (CUDA 13, Q24), not JetPack 6 (CUDA 12) |
-| The same code picks TensorRT | [[untested]] ready: `device:=tensorrt` (detector); `auto` picks it when the build has it and no Core ML |
-| Its engine cache | [[untested]] ready: FP16 on, the engine and the timing cache kept beside the model: `models/<model>.cache/tensorrt/`. The first start builds them (minutes); a new TensorRT (a JetPack upgrade) builds them again: delete the folder |
+| The Rust detector, Linux aarch64 | [[untested]] builds (`cargo check` and `clippy` for aarch64 Linux); never run on the Orin |
+| TensorRT's engine cache | ready: FP16 on, the engine and the timing cache beside the model: `models/<model>.cache/tensorrt/`. The first start builds them (minutes) |
 | What TensorRT will take | a guess from Core ML: the detector all but 6 shape steps; the lane finder whole |
-
-Steps for a car day (the Orin):
-
-| # | Do | Expect |
-|---|---|---|
-| 1 | copy `models/rf-detr-nano.onnx` to the Orin's `models/` | 108 MB |
-| 2 | JetPack 7: `colcon build --packages-select aav_detector --cmake-args -DDETECTOR_FEATURES=tensorrt` (downloads pyke's CUDA 13 build). JetPack 6: first get an ONNX Runtime with TensorRT for it (Jetson Zoo, or build it), then the same with `ORT_LIB_LOCATION=<its folder>` | builds |
-| 3 | `ros2 launch aav_detector_py detector.launch.py detector_impl:=rust device:=tensorrt picture:=ros/perception/aav_detector_py/test/stop_sign.jpg` | a stop sign on `/perception/detections`; the first start builds the engine (minutes), kept in `models/rf-detr-nano.cache/tensorrt` |
-| 4 | write down the log's "frames in 10 s, ms each" | against the Python's TensorRT ([car day](car-day.md)) |
 
 ## Licences
 
@@ -209,14 +261,14 @@ All in [acknowledgements](acknowledgements.md).
 | the detector's FP16 on Core ML (boxes lost) | if the Neural Engine is wanted on a Mac |
 | the lane finder (once it is a model) | later |
 
-## Where the Rust detector is built (17 Nov)
+## Where the Rust detector is built
 
-| Computer | Built? |
-|---|---|
-| macOS | yes, by default (ONNX Runtime + Core ML) |
-| Linux: CI, the car kit, the Orin | only with `colcon build --cmake-args -DDETECTOR_RS=ON` |
+| Computer | Built? | ONNX Runtime |
+|---|---|---|
+| macOS | yes | linked in (pyke's build, downloaded by `ort` the first build), with Core ML |
+| Linux: CI, the car kit, the Orin | yes, since 17 Dec | none at build time: opened when the node starts (above) |
 
-Why: on 17 Nov ort's downloaded ONNX Runtime didn't link with conda's gcc on GitHub's Linux
-runners (x86 and ARM), and the car kit installs offline. Until it is proven there, Linux runs
-the Python detector: `detector_impl:=auto`, the default since 10 Dec, takes the Rust one only
-where it is built and has its `.onnx` (a Mac today).
+Until 17 Dec Linux didn't build it: on 17 Nov ort's downloaded ONNX Runtime didn't link
+with conda's gcc on GitHub's Linux runners, and the car kit installs offline. Opening the
+library at start removes both problems, so the Python detector could go (tag
+`save/camera-stream-detector-py-2026-12-17`).

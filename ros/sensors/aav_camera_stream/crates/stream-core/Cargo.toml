@@ -1,6 +1,6 @@
 [package]
 name = "stream-core"
-description = "One camera's H.264 stream to pictures, no ROS: aav_camera_stream_py's decoder command lines, pipe, newest frame, rates, lens and time code, ported"
+description = "One camera's H.264 stream to pictures, no ROS: the Python camera_stream's decoder command lines, pipe, newest frame, rates, lens and time code, ported"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

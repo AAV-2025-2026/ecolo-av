@@ -1,6 +1,6 @@
 [package]
 name = "detector-node"
-description = "detector: RF-DETR's ONNX on the camera's pictures, as ROS 2 topics (a drop-in for aav_detector_py's Python node)"
+description = "detector: RF-DETR's ONNX on the camera's pictures, as ROS 2 topics (the only detector since 17 Dec, when the Python node went)"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

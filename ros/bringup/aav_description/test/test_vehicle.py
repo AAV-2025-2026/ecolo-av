@@ -1067,20 +1067,27 @@ def test_lane_finder_impl_is_rust_or_learned():
         vehicle.check_lane_finder_impl('c')
 
 
-def test_camera_stream_impl_is_rust_unless_a_model_runs():
-    # Ben, 18 Nov: camera_stream in Rust, the default; camera_stream_impl:=python falls back.
+def test_camera_stream_impl_is_rust_only():
+    # Ben, 18 Nov: camera_stream in Rust; the Python one removed 17 Dec (TODO 2a).
     assert vehicle.DEFAULT_CAMERA_STREAM_IMPL == 'rust'
-    assert vehicle.CAMERA_STREAM_IMPLS == {'python': 'aav_camera_stream_py',
-                                           'rust': 'aav_camera_stream'}
+    assert vehicle.CAMERA_STREAM_IMPLS == {'rust': 'aav_camera_stream'}
     assert vehicle.check_camera_stream_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='camera_stream_impl:=c'):
         vehicle.check_camera_stream_impl('c')
-    assert vehicle.camera_stream_runs('rust', 'none', 'gst-nvidia') == ('rust', '')
-    assert vehicle.camera_stream_runs('python', 'none', 'ffmpeg') == ('python', '')
-    runs, why = vehicle.camera_stream_runs('rust', 'rfdetr', 'gst-nvidia')
-    assert runs == 'python' and 'detector:=rfdetr' in why
-    runs, why = vehicle.camera_stream_runs('rust', 'None', 'opencv')
-    assert runs == 'python' and 'opencv' in why
+    with pytest.raises(ValueError, match='save/camera-stream-detector-py-2026-12-17'):
+        vehicle.check_camera_stream_impl('python')
+
+
+def test_each_decoders_program():
+    assert vehicle.decoder_program('gst-nvidia') == '/usr/bin/gst-launch-1.0'
+    assert vehicle.decoder_program('ffmpeg') == 'ffmpeg'
+    assert vehicle.decoder_program('ffmpeg', program='/opt/ff') == '/opt/ff'
+    assert vehicle.decoder_program('auto') == ''
+    assert vehicle.decoder_program('gst-soft') == ''
+    with pytest.raises(ValueError, match='opencv was the Python'):
+        vehicle.decoder_program('opencv')
+    with pytest.raises(ValueError, match='transport'):
+        vehicle.decoder_program('ffmpeg', transport='quic')
 
 
 def test_the_car_lane_map_is_found_as_ndts_map(tmp_path):

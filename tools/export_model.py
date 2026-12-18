@@ -19,9 +19,8 @@ detector loads it with model:=models/rf-detr-nano.mlpackage; laptop.yaml says ho
           precision was no faster on an M4 Max)
   onnx    in the ml environment (onnx, onnxscript; 17 Nov): RF-DETR Nano in 5 s, 108 MB,
           opset 17, input (1, 3, 384, 384). ONNX runs anywhere: the Rust detector
-          (aav_detector, docs/onnx.md) reads it, and it is the step before the Orin's
-          TensorRT engine, which tools/build_engine.py makes on the Orin itself (from the
-          .pth, or from this .onnx copied over)
+          (aav_detector, docs/onnx.md) reads it everywhere, the Orin too: there ONNX
+          Runtime's TensorRT provider builds its own engine from it, the first start
 """
 
 import argparse
@@ -42,7 +41,7 @@ def export_rfdetr(pth: Path, fmt: str, out: Path) -> Path:
     """Export an RF-DETR .pth to `fmt`, as the file `out`; return `out`."""
     import rfdetr
 
-    from aav_detector_py.boxes import rfdetr_size
+    from detection.boxes import rfdetr_size
     model = getattr(rfdetr, rfdetr_size(str(pth)))(pretrain_weights=str(pth), device='cpu')
     # rfdetr names its file itself (rfdetr-nano_fp32.mlpackage): make it in a folder of
     # its own, then move it to our name.
@@ -80,7 +79,7 @@ def main(argv=None) -> int:
                'pixi run -e ml python3 tools/export_model.py --format coreml'
                if args.format == 'coreml' else
                'the ml environment: pixi run -e ml python3 tools/export_model.py '
-               '--format onnx; or let tools/build_engine.py do it on the Orin')
+               '--format onnx')
         print(f'--format {args.format} needs {NEEDS[args.format]}: {how}', file=sys.stderr)
         return 2
     if not model.exists():

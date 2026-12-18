@@ -1,4 +1,4 @@
-//! The Python's answers (gen_vectors.py, from aav_camera_stream_py's modules) replayed: the
+//! The Python's answers (gen_vectors.py, from the aav_camera_stream/ modules) replayed: the
 //! same command lines, choices, frames, rates, delays, stamps, time codes, lenses and
 //! undistorted pictures. Floats to 1e-12 (relative), not bit for bit.
 

@@ -7,7 +7,7 @@
 //!  gst-nvidia   gst-launch-1.0 with nvv4l2decoder      the Orin: NVIDIA's video hardware
 //!  gst-soft     gst-launch-1.0 with avdec_h264         any computer with GStreamer's plugins
 //!  gst-mac      gst-launch-1.0 with vtdec              a Mac: VideoToolbox, Apple's hardware
-//!  opencv       OpenCV's VideoCapture, in-process      the Python node only
+//!  opencv       OpenCV's VideoCapture, in-process      the Python node's (removed 17 Dec)
 //! ```
 //!
 //! Every one here is a child program writing raw BGR pictures (width x height x 3 bytes)

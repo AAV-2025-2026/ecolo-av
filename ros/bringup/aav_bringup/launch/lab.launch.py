@@ -167,7 +167,7 @@ def parts(context):
                  parameters=[camera_parameters(camera, arg('camera_fov', '1.2'))],
                  remappings=[('image_raw', image),
                              ('camera_info', f'/sensors/camera/{CAMERA}/camera_info')]),
-            include('aav_detector_py', 'detector.launch.py', image=image,
+            include('aav_detector', 'detector.launch.py', image=image,
                     detector_impl=arg('detector_impl', 'rust'), model=arg('model', ''),
                     labels='', confidence='0.5', publish_image='false'),
         ]
@@ -212,8 +212,8 @@ def generate_launch_description():
         DeclareLaunchArgument('port', default_value='8780',
                               description="the web page's port, on 127.0.0.1"),
         DeclareLaunchArgument('detector_impl', default_value='rust',
-                              description='rust (aav_detector, ONNX; Core ML on a Mac) or '
-                                          'python (aav_detector_py: pixi run -e ml)'),
+                              description='rust (aav_detector: Core ML on a Mac, ONNX '
+                                          'Runtime elsewhere; the Python removed 17 Dec)'),
         DeclareLaunchArgument('model', default_value='',
                               description='the detector model; empty: '
                                           'models/rf-detr-nano.onnx (the Rust one)'),

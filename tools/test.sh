@@ -51,7 +51,6 @@ for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py ros/
            ros/inputs/aav_scripted ros/inputs/aav_language ros/plan/aav_navigation \
            ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes \
            ros/bringup/aav_description \
-           ros/perception/aav_detector_py ros/sensors/aav_camera_stream_py \
            ros/perception/aav_lane_finder ros/perception/aav_lidar \
            ros/safety/aav_safety ros/sim/aav_ghost \
            ros/sim/aav_bench; do
@@ -59,6 +58,15 @@ for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py ros/
   section "$pkg"
   (cd "$pkg" && python3 -m pytest -q -p no:cacheprovider)
 done
+# The Rust packages' Python yardsticks: only the tests with no ROS (the rest: colcon test).
+if [[ $pytest_loop == 1 ]]; then
+  section "ros/sensors/aav_camera_stream, ros/perception/aav_stop_sign: the yardsticks"
+  (cd ros/sensors/aav_camera_stream && python3 -m pytest -q -p no:cacheprovider \
+     test/test_decoders.py test/test_latest.py test/test_lens.py test/test_timecode.py \
+     test/test_mediamtx_config.py)
+  (cd ros/perception/aav_stop_sign && python3 -m pytest -q -p no:cacheprovider \
+     test/test_stop_sign_rules.py test/test_stop_sign_vectors.py)
+fi
 
 section "tools: the MCP server's parts, the Pico 2's UF2 converter, CI's annotations"
 python3 -m pytest -q -p no:cacheprovider tools/tests

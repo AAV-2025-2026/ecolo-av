@@ -47,7 +47,7 @@ Locks (`std_msgs/Bool`; a lock holds every input below its priority):
 | estop | `/safety/estop` | 255 | 0 (never on silence) | the backends also brake on it directly |
 | geofence | `/safety/geofence/lock` | 51 | 1.0 s | `aav_safety`'s `geofence`: holds every program (the buttons too) near the fence's edge or with no trusted pose; silence locks too |
 | no_timeout | `/safety/legacy_uart_bridge/lock` | 60 | 0 | `aav_legacy_py`: true with `frame_version: 1` (firmware with no command timeout); holds every program (the buttons too), not people or the actuator tests |
-| stop_sign | `/perception/stop_sign` | 30 | 0 | `aav_detector_py`; holds point, navigation and AI |
+| stop_sign | `/perception/stop_sign` | 30 | 0 | `aav_stop_sign`; holds point, navigation and AI |
 | sensors | `/safety/sensor_watchdog/lock` | 30 | 1.0 s | `aav_safety`; silence locks too |
 | stop_zone | `/safety/stop_hold/lock` | 21 | 0 | `aav_safety`'s `stop_hold`: holds the stop zone's stops until the zone stays clear 1 s; holds navigation and AI only |
 

@@ -55,7 +55,7 @@ From [`interfaces.yaml`](interfaces.md), the main ones:
 | `aav_voxels` | Rust | the cloud as 0.25 m cubes, ground and steps (kerbs) |
 | `aav_things` | Rust | cubes and clusters as tracked things, with a speed |
 | `aav_radar_clusters` | Rust | the radar's points as clusters |
-| `aav_detector`, `aav_detector_py` | Rust, Python | the object detector (ONNX) |
+| `aav_detector` | Rust | the object detector (ONNX; Core ML on a Mac). The Python one went 17 Dec |
 | `aav_stop_sign` | Rust | the stop-sign watcher: a 4 s stop, then time to pass |
 | `aav_lane_finder` | Rust | lane lines from a camera |
 | `aav_lane_geometry` | messages | the `LaneGeometry` message |

@@ -29,7 +29,7 @@ programs only meet through messages.
 | The GPS heading, `aav_gps_heading` | Rust (`rclrs`) | A port of `aav_gps_heading` (batch 7, 19 Nov): `course.py`'s answers to the bit on 4,000 cases. The default; the Python removed 20 Nov |
 | The lane pose, `aav_lane_pose` | Rust (`rclrs`) | A port of `aav_lane_pose_py` (13 Dec): `lane_fix.py`'s answers on shared vectors, every gate. The default; `lane_pose_impl:=python` falls back |
 | The lane finder, `aav_lane_finder` | Rust (`rclrs`), no OpenCV | A port of `aav_lane_finder` (18 Nov): the Python's lanes on 45 pictures; 3.7 % of a core against 17.4 %. The only classic one: the Python node removed 22 Nov (its maths stays in `aav_lane_finder`, the yardstick) |
-| The camera stream, `aav_camera_stream` | Rust (`rclrs`) | A port of `aav_camera_stream_py` (18 Nov), the default with no detector; with RF-DETR or YOLO the Python runs (the models stay Python). `camera_stream_impl:=python` falls back |
+| The camera stream, `aav_camera_stream` | Rust (`rclrs`) | A port of `aav_camera_stream_py` (18 Nov); the only one since 17 Dec (the Python removed, tag `save/camera-stream-detector-py-2026-12-17`). It runs no model: the detector (`aav_detector`, Rust) reads its pictures |
 | AMCL, `aav_amcl` | Rust (`rclrs`) | A port of Nav2's `nav2_amcl`, its last node (18 Nov, TODO 231): a tie with stock on the lot. The only one; stock `nav2_amcl` removed 20 Nov (TODO 232) |
 | Our older ROS nodes: drivers, bridges, adapters | Python | Glue that runs 50 times a second or less. Ported to Rust where possible (Ben, 16 Nov) |
 | Launch files | Python | That's how ROS 2 launch works |

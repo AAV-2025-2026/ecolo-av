@@ -103,7 +103,7 @@ Jetson (the script refuses). The steps: [Car setup, step 6](car-setup.md#step-6-
 | 3 | SDK Manager: Jetson AGX Orin, JetPack 7.2.x; flash, then the SDK components | 30-90 min; the first-boot setup |
 | 4 | The user and hostname as before; on the car's network | `ssh` works |
 | 5 | Our kit (section 5), with `--host-ok` if the hostname changed | |
-| 6 | The TensorRT engines again: TensorRT 10.16 can't load an old engine ([4d](car-day.md#4d-rf-detrs-tensorrt-engine)) | a new engine; old ones in `models/*.cache/tensorrt/` deleted |
+| 6 | The detector's ONNX Runtime for JetPack 7.2, then the engine again: TensorRT 10.16 can't load an old one ([4d](car-day.md#4d-rf-detr-on-the-orins-gpu), [ONNX](onnx.md#the-jetson-build-jetpack-72-no-download-yet)) | old engines in `models/*.cache/tensorrt/` deleted; the log says `on tensorrt` |
 
 ---
 
@@ -133,17 +133,29 @@ The full list: [After the install](after-install.md), parts 2 and 3. The short v
 
 ### The last Python off the car (TODO 2a)
 
-The Orin still runs the Python camera stream with the Python RF-DETR inside it. The Rust
-detector (`aav_detector`, ONNX Runtime with TensorRT) has only run on Macs. Once the
-checks above pass:
+Built on 17 Dec, before this day: the Orin runs the **Rust** camera streams and the
+**Rust** detector on their pictures (`orin.yaml`: `detector: true`, `detector: {model:
+models/rf-detr-nano.onnx}`). The Python `aav_camera_stream_py` and `aav_detector_py` are
+deleted (tag `save/camera-stream-detector-py-2026-12-17`). [[untested]] on the Orin.
+
+The detector opens ONNX Runtime when it starts. It needs the Jetson build with TensorRT
+and CUDA, which nobody publishes for JetPack 7.2 yet: build it once on the Orin
+([ONNX](onnx.md#the-jetson-build-jetpack-72-no-download-yet)), then the car kit carries it.
 
 | ☐ | Where | Do | Pass |
 |---|---|---|---|
-| ☐ | the Orin | `bash tools/detector_test.sh orin` (RF-DETR through ONNX Runtime's TensorRT, FP16; [detector test](detector-test.md)) | its table: ms a picture, CPU, `tegrastats` written down |
-| ☐ | the Orin | in `config/machines/orin.yaml`: the camera streams with `detector: none` (so the Rust stream runs: `vehicle.camera_stream_runs`) and the Rust detector on their pictures (`car.launch.py`'s detector part with `detector_impl:=rust`, as `lab.launch.py` has: TODO 2a, built before this day) | `pixi run check car`: `/perception/detections` at its rate, a stop sign named |
-| ☐ | a laptop | then delete `aav_camera_stream_py` and `aav_detector_py` from the car (TODO 2a's list) | `pixi run test` green |
+| ☐ | the Orin | build ONNX Runtime 1.23 with TensorRT and CUDA ([steps 1-5](onnx.md#the-jetson-build-jetpack-72-no-download-yet)); copy the tarball to `vendor/car-kit-cache/onnxruntime-jetson/` on the laptop that makes the kit | `lib/libonnxruntime.so` and `libonnxruntime_providers_tensorrt.so` in it |
+| ☐ | a laptop | `pixi run car-kit`, then `car_install.sh` on the Orin | `ONNX Runtime: ... into ~/aav-jazzy/onnxruntime/lib` |
+| ☐ | the Orin | `models/rf-detr-nano.onnx` there (the kit's `models/`, or copied) | `ls -l models/` |
+| ☐ | the Orin | `pixi run car orin`; the detector's first lines | `on tensorrt (auto)`; any provider it skipped, with why; the first start builds the engine (minutes) |
+| ☐ | a laptop | `pixi run check car`; a stop sign held up in front of each camera | `/perception/detections` at 15 a second per camera; `stop sign` named; the watchdog's `front_left_stream`, `front_right_stream` OK |
+| ☐ | the Orin | `tegrastats` while it runs; the detector's "frames in 10 s, ms each" line | written down (PLAN T8.3) |
 
-If the Rust detector is slower or wrong on the Orin, keep the Python one and write down why.
+| If | Then |
+|---|---|
+| no `libonnxruntime.so` | the detector is skipped, NO CAMERA on the screens, the streams still feed the watchdog: the car still starts |
+| `on cuda` or `on cpu` | the lines before say why TensorRT didn't open: write them down |
+| wrong boxes or too slow | the Python is in the save tag; write down why before bringing anything back |
 
 Then the car goes on stands: the [first-drive checklist](first-drive-checklist.md).
 

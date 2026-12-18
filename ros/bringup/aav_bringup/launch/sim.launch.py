@@ -234,9 +234,10 @@ bench's argument names:
                       program, as before 13 Dec; true (the default): one program, the
                       same nodes and topics (aav_lidar_group;
                       docs/designs/2026-12-13_lidar-merge.md)
-  detector_impl:=auto with perception:=true, the Rust detector (aav_detector: RF-DETR's
-                      ONNX through ONNX Runtime, Core ML on a Mac) where it can run, else
-                      the Python one: the same name and topics (docs/onnx.md)
+  detector_impl:=rust with perception:=true, the detector (aav_detector: RF-DETR through
+                      Core ML itself on a Mac, ONNX Runtime elsewhere; docs/onnx.md). The
+                      only one since 17 Dec (the Python, aav_detector_py, removed; tag
+                      save/camera-stream-detector-py-2026-12-17); auto means rust
   ego_impl:=rust      ego and look_ahead in Rust, one process (aav_ego), in the Python
                       nodes' place: the same node names, topics and answers (TODO 185);
                       the default on the car and here since 16 Nov; the only one since
@@ -247,8 +248,8 @@ bench's argument names:
                       answers as the Python's had; the only one since 20 Nov (Ben, 16 Nov:
                       "watchdog in rust sure")
   stop_sign_impl:=rust  with perception:=true, stop_sign_watcher in Rust (aav_stop_sign):
-                      the default since 17 Nov, the only one since 22 Nov (the Python,
-                      aav_detector_py's, removed; tag save/python-fallbacks-1)
+                      the default since 17 Nov, the only one since 22 Nov (the Python
+                      removed; tag save/python-fallbacks-1)
   io_mux_impl:=rust  the sensor mux and the output mux in Rust (aav_io_mux): the same
                       node names, topics and answers; the default on the car and here
                       since 17 Nov (Ben: "Rust tomorrow"); the only ones since 22 Nov
@@ -436,8 +437,8 @@ The empty and test_lot worlds render nothing, so they run headless anywhere, and
 camera's parts need world:=road. Every node runs on simulated time.
 """
 
-import importlib.util
 import os
+import sys
 
 from aav_description import car_file as car_files, cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
@@ -500,25 +501,23 @@ def map_stops_file(share, world, given):
         return ''
 
 
-def detector_or_warning(impl, root, torch=True):
+def detector_or_warning(root, platform=sys.platform, exists=os.path.exists):
     """
     Return why the detector can't run here ('' if it can), as a warning to print.
 
-    The Rust detector reads models/rf-detr-nano.onnx (not in git: pixi run get models,
-    then tools/export_model.py --format onnx). Without it the virtual car still starts:
-    the stop-sign watcher runs, sees nothing, and the map's stop lines still stop the car.
-    auto: detector.launch.py takes the Python one where the Rust one can't run, so it only
-    can't start with neither the model nor PyTorch (torch) here.
+    The detector reads models/rf-detr-nano.onnx (a Mac: the .mlpackage first; not in git:
+    pixi run get models, then tools/export_model.py --format onnx or coreml). Without it
+    the virtual car still starts: the stop-sign watcher runs, sees nothing, and the map's
+    stop lines still stop the car. detector.launch.py also checks ONNX Runtime's library
+    on Linux, and says so if it is missing.
     """
-    if impl == 'python' or (impl == 'auto' and torch):
+    models = [os.path.join(root, m) for m in vehicle.detector_models('', platform)]
+    if any(exists(m) for m in models):
         return ''
-    model = os.path.join(root, 'models', 'rf-detr-nano.onnx')
-    if os.path.isfile(model):
-        return ''
-    return (f'perception:=true: no {model}, so no detector (pixi run get models, then '
-            'pixi run -e ml python3 tools/export_model.py --format onnx; docs/onnx.md). '
-            "The stop-sign watcher runs and sees nothing; the map's stop lines still stop "
-            'the car')
+    return (f'perception:=true: no {" or ".join(models)}, so no detector (pixi run get '
+            'models, then pixi run -e ml python3 tools/export_model.py --format onnx; '
+            "docs/onnx.md). The stop-sign watcher runs and sees nothing; the map's stop "
+            'lines still stop the car')
 
 
 def campus_costmap_chunks(given, world):
@@ -1196,14 +1195,12 @@ def launch_setup(context):
                                joy_teleop=vehicle.check_joy_teleop(arg('joy_teleop'))))
     if flag['perception']:
         detector_impl = vehicle.check_detector_impl(arg('detector_impl'))
-        why = detector_or_warning(detector_impl,
-                                  os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()),
-                                  torch=importlib.util.find_spec('torch') is not None)
+        why = detector_or_warning(os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()))
         if why:
             print(f'[sim.launch.py] WARNING {why}', flush=True)
         else:
             names = flag['things'] and arg('things_names').lower() == 'true'
-            actions.append(include(context, 'aav_detector_py', 'detector.launch.py',
+            actions.append(include(context, 'aav_detector', 'detector.launch.py',
                                    labels=detector_labels(context, names
                                                           or flag['camera_obstacles']),
                                    use_sim_time='true',
@@ -1607,9 +1604,9 @@ def generate_launch_description():
                               description='rust (aav_voxels; the Python went 15 Dec): the '
                                           'voxels node that cuts the cubes'),
         DeclareLaunchArgument('detector_impl', default_value=setups.CHOSEN,
-                              description='python or rust: which object detector runs, '
-                                          'with perception:=true (aav_detector_py, or '
-                                          'aav_detector: ONNX Runtime)'),
+                              description='rust (auto means it too): the object detector, '
+                                          'with perception:=true (aav_detector; the '
+                                          'Python removed 17 Dec)'),
         DeclareLaunchArgument('geofence_impl', default_value=vehicle.DEFAULT_GEOFENCE_IMPL,
                               description='rust (aav_safety; the Python removed 20 Nov): '
                                           'the geofence'),

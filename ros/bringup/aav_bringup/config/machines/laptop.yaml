@@ -1,14 +1,11 @@
 # The safety driver's laptop, joystick plugged in. The screens run here too: pixi run screens --car.
 parts:
   teleop: true
-  detector: true    # RF-DETR on this laptop's GPU, as object_detector_laptop: pixi run -e ml car laptop
-                    # (in the default environment, the part says what's missing and is skipped)
+  detector: false   # off since 17 Dec: the laptop's second opinion read the camera's JPEG
+                    # pictures over WiFi (raw ones are too big), and only the Python detector
+                    # read JPEG (removed, TODO 2a). TODO: JPEG in the Rust detector, then on
 
-# The detector's settings: aav_detector_py detector.launch.py's arguments.
-detector:
-  detector: rfdetr                  # models/rf-detr-nano.pth: a Mac's GPU (Metal), or CUDA.
-  # model: models/rf-detr-nano.mlpackage  # Core ML, on a Mac: 10 ms a picture, not 16.
-                                    # Make it once: pixi run -e ml python3 tools/export_model.py --format coreml
-  # detector: yolo                  # YOLO through Core ML on a Mac instead:
-  # model: models/yolo11n.mlpackage # pixi run -e ml python3 tools/export_model.py --format coreml models/yolo11n.pt
-  compressed: true                  # the camera's JPEG pictures: raw ones are too big for WiFi
+# The detector's settings: aav_detector detector.launch.py's arguments (a Mac: Core ML
+# itself on models/rf-detr-nano.mlpackage, pixi run -e ml python3 tools/export_model.py
+# --format coreml).
+detector: {}

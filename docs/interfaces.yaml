@@ -13,7 +13,7 @@
 #   loop (spine_bridge, the CAN topics, spine_sim on Ravensim's car). Whatever is live in
 #   sim and road must be live there too
 #   virtual = pixi run virtualcar (sim.launch.py setup:=car: world:=campus esp32:=true
-#   perception:=true detector_impl:=auto; until 26 Nov world:=road, no detector): everything
+#   perception:=true detector_impl:=rust; until 26 Nov world:=road, no detector): everything
 #   the car provides, so the screens and tests see the car's own graph (docs/wrap-up.md,
 #   step 1). Whatever is live in sim, road and car must be live there too, except a topic
 #   marked not_virtual: <why>
@@ -557,7 +557,7 @@ topics:
     pub: [camera_left, mock_camera, test_camera, sim_camera_relay, camera_stream_front_left, sim_cameras]
     sub: [object_detector, object_detector_orin, object_detector_laptop, object_detector_all, lane_finder, hud, sensor_watchdog, actuator_test, hw_panel, web, web_watch, web_views, web_cars]
     live: [bench, road]
-    note: The front camera (camera_left_link). Big messages - subscribe reliably, as best effort loses them over UDP. camera_left is usb_cam (car.launch.py's camera part, Linux only); mock_camera draws the bench world; test_camera publishes a file; sim_cameras draws Ravensim's, in the road world (the bench camera's picture and lens). sim_cameras (aav_sim_cameras, Bevy offscreen) draws the same picture, lens, rate and frame for our own simulator (docs/own-simulator-cameras.md); the front right, rear and chase cameras too. With faults:=true, Ravensim's picture goes to sim_camera_relay first (Ravensim's own /vehicle/sim/camera/front_left/image_raw), which passes it on through its fault (freeze, stop). On the car with the camera stream (aav_camera_stream_py), camera_stream_front_left publishes it only with publish_image:=true - every undistorted picture, for another node on the same computer; the pictures otherwise stay inside it.
+    note: The front camera (camera_left_link). Big messages - subscribe reliably, as best effort loses them over UDP. camera_left is usb_cam (car.launch.py's camera part, Linux only); mock_camera draws the bench world; test_camera publishes a file; sim_cameras draws Ravensim's, in the road world (the bench camera's picture and lens). sim_cameras (aav_sim_cameras, Bevy offscreen) draws the same picture, lens, rate and frame for our own simulator (docs/own-simulator-cameras.md); the front right, rear and chase cameras too. With faults:=true, Ravensim's picture goes to sim_camera_relay first (Ravensim's own /vehicle/sim/camera/front_left/image_raw), which passes it on through its fault (freeze, stop). On the car with the camera stream (aav_camera_stream, Rust), camera_stream_front_left publishes it with publish_image:=true - every undistorted picture, for the detector and the lane finder on the same computer (car.launch.py sets it where one reads it).
   /sensors/camera/front_left/image_raw/compressed:
     type: sensor_msgs/msg/CompressedImage
     pub: [camera_left, test_camera, mock_camera]
@@ -568,14 +568,14 @@ topics:
     pub: [camera_left, mock_camera, test_camera, camera_stream_front_left, sim_cameras]
     sub: [lane_finder, camera_obstacles, stop_sign_watcher]
     live: [bench, road]
-    note: The lens. usb_cam reads aav_sensors/config/cameras/left.ini (the 2024-25 calibration). lane_finder takes its focal length and centre from here; camera_obstacles keeps each camera's by its frame_id; stop_sign_watcher its focal length (fy), to turn a stop sign's box height into a distance. camera_stream_front_left publishes the undistorted picture's lens (no distortion) with each picture's detections, once the camera has a calibration (aav_camera_stream_py config/cameras.yaml).
+    note: The lens. usb_cam reads aav_sensors/config/cameras/left.ini (the 2024-25 calibration). lane_finder takes its focal length and centre from here; camera_obstacles keeps each camera's by its frame_id; stop_sign_watcher its focal length (fy), to turn a stop sign's box height into a distance. camera_stream_front_left publishes the undistorted picture's lens (no distortion) with each picture's detections, once the camera has a calibration (aav_camera_stream config/cameras.yaml).
   /sensors/camera/front_right/image_raw:
     type: sensor_msgs/msg/Image
     drop_in: {min_hz: 9, max_hz: 18, frame: camera_right_link}
     pub: [camera_stream_front_right, sim_cameras]
     sub: [web_views, web_cars]
     live: [road]
-    note: The front right camera, beside the left one (camera_right_link). On the car its stream goes to camera_stream_front_right (aav_camera_stream_py), which publishes it only with publish_image:=true. Subscribe reliably, as for the front left one.
+    note: The front right camera, beside the left one (camera_right_link). On the car its stream goes to camera_stream_front_right (aav_camera_stream), which publishes it with publish_image:=true (the detector reads it). Subscribe reliably, as for the front left one.
   /sensors/camera/front_right/camera_info:
     type: sensor_msgs/msg/CameraInfo
     pub: [camera_stream_front_right, sim_cameras]
@@ -697,7 +697,7 @@ topics:
     type: vision_msgs/msg/Detection2DArray
     pub: [object_detector, object_detector_orin, object_detector_laptop, object_detector_all, camera_stream_front_left, camera_stream_front_right]
     sub: [stop_sign_watcher, camera_obstacles, sensor_watchdog]
-    note: The object detector's boxes in pixels (RF-DETR Nano by default, or YOLO); header.frame_id names the camera, results[0].hypothesis is the label (e.g. "stop sign") and score. Needs PyTorch - the ml environment, or JetPack's on the Orin. object_detector (aav_detector_py) in bench mode and pixi run detect; on the car object_detector_<machine>, one per machine with a GPU (car.launch.py's detector part), all on this topic. Not live in car yet - the Orin's waits for JetPack 7.2 (Q24); the laptop's reads the camera's compressed pictures (pixi run -e ml car laptop). With the camera stream (decided 23 Oct; docs/camera-pipeline.md), camera_stream_<camera> runs the same detector (RF-DETR Nano) inside the process that decodes the camera Pi's H.264 stream, one per camera, also on this topic - its boxes in the undistorted picture's pixels, stamped with the picture's arrival minus the stream's measured delay. It sends one for every picture, boxes or none, so the sensor watchdog watches each streamed camera here (kind detections, by its frame_id - front_left_stream, front_right_stream; silent 1 s locks navigation and the AI slot), where car.launch.py starts the streams (its camera_stream part, the Orin), and the car's detector part then doesn't start for those cameras.
+    note: The object detector's boxes in pixels (RF-DETR Nano); header.frame_id names the camera, results[0].hypothesis is the label (e.g. "stop sign") and score. The detector is Rust (aav_detector; the Python one removed 17 Dec) - Core ML on a Mac, ONNX Runtime elsewhere (TensorRT, then CUDA, then the CPU on the Orin). object_detector in the sim, bench mode and pixi run detect; on the car object_detector_<machine> (car.launch.py's detector part), all on this topic. Not live in the car yet - the Orin's needs the car kit's Jetson ONNX Runtime (JetPack 7.2, Q24). With the camera stream (decided 23 Oct; docs/camera-pipeline.md) the Orin's detector reads every streamed camera's image_raw, one message per picture, boxes or none, with the picture's header (the undistorted picture's pixels, stamped with its arrival minus the stream's measured delay). So the sensor watchdog watches each streamed camera here (kind detections, by its frame_id - front_left_stream, front_right_stream; silent 1 s locks navigation and the AI slot). Where no detector reads them, camera_stream_<camera> sends an empty one per picture instead (publish_detections).
   /perception/camera/front_left/preview/compressed:
     type: sensor_msgs/msg/CompressedImage
     pub: [camera_stream_front_left]
@@ -723,7 +723,7 @@ topics:
     type: geometry_msgs/msg/PointStamped
     pub: [stop_sign_watcher]
     sub: [behaviour]
-    note: Where the tallest stop sign a forward camera sees is (sign_point, aav_detector_py stop_sign.py) - in that camera's frame (camera_left_link, or an _optical frame) at the picture's stamp, so a reader moves it with /tf at that stamp. The range along the camera's axis from the box's height and the lens (the same rule as the lock, sign_distance_m), the bearing from the box's centre column and the CameraInfo's fx and cx (straight ahead with no CameraInfo). Published with each detections message, only while the watcher is CLEAR and only for a frame naming front, left or right and not rear (forward_words, backward_words). For aav_behaviour's slowing before the lock; the lock itself is unchanged.
+    note: Where the tallest stop sign a forward camera sees is (sign_point, aav_stop_sign's stop_sign.py) - in that camera's frame (camera_left_link, or an _optical frame) at the picture's stamp, so a reader moves it with /tf at that stamp. The range along the camera's axis from the box's height and the lens (the same rule as the lock, sign_distance_m), the bearing from the box's centre column and the CameraInfo's fx and cx (straight ahead with no CameraInfo). Published with each detections message, only while the watcher is CLEAR and only for a frame naming front, left or right and not rear (forward_words, backward_words). For aav_behaviour's slowing before the lock; the lock itself is unchanged.
   /perception/camera/status:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [camera_status_orin, camera_status_all, camera_status_laptop, camera_status_orin_sensors, camera_status_camera_pi]

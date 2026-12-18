@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_detector</name>
   <version>0.1.0</version>
-  <description>The object detector in Rust (rclrs): a drop-in for aav_detector_py's Python node (detector.launch.py detector_impl:=rust), a challenger, not the default. RF-DETR's ONNX through ONNX Runtime (the ort crate): Core ML on a Mac, the CPU anywhere, TensorRT on the Orin (untested). The same topics: image in; /perception/detections and /perception/detections/image out. The model and its maths are the detector-core crate, with no ROS.</description>
+  <description>The object detector in Rust (rclrs), the only one since 17 Dec 2026 (the Python, aav_detector_py, removed). RF-DETR: on a Mac Core ML itself, elsewhere its ONNX through ONNX Runtime (the ort crate; on Linux opened at start from ORT_DYLIB_PATH: TensorRT, then CUDA, then the CPU on the Orin, untested there). launch/detector.launch.py starts it. The same topics: image in; /perception/detections and /perception/detections/image out. The model and its maths are the detector-core crate, with no ROS.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
@@ -16,6 +16,14 @@
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>vision_msgs</depend>
+
+  <!-- The launch file's aav_description brings aav_interfaces into AMENT_PREFIX_PATH, so
+       ros-env compiles its messages: build after it. -->
+  <build_depend>aav_interfaces</build_depend>
+  <exec_depend>aav_description</exec_depend>
+  <exec_depend>image_publisher</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
 
   <test_depend>ament_cmake_test</test_depend>
 

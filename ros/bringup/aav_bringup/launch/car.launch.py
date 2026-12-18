@@ -102,7 +102,7 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [localization_health_impl:=rust] [lidar_impl:=rust] [things_impl:=rust]
       [io_mux_impl:=rust] [legacy_impl:=rust] [rc_impl:=rust] [lane_finder_impl:=rust]
       [joy_alive_impl:=rust] [stop_sign_impl:=rust] [drive_to_point_impl:=rust]
-      [camera_stream_impl:=rust]
+      [camera_stream_impl:=rust] [detector_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
                           (Rust on the car since Ben, 16 Nov: aav_ego, aav_behaviour,
                            aav_watchdog, aav_localization_health; since 17 Nov
@@ -111,10 +111,10 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            aav_joy_alive (joy_alive) and aav_stop_sign
                            (stop_sign_watcher); since 18 Nov aav_lane_finder
                            (lane_finder, the lane part), aav_drive_to_point
-                           (point_driver) and aav_camera_stream (camera_stream, with
-                           detector: none).
-                           python: the Python node instead, the same names and topics;
-                           one switch each, the fall-back if one misbehaves.
+                           (point_driver) and aav_camera_stream (camera_stream); since
+                           17 Dec aav_detector (the detector part: the Python camera
+                           stream and detector removed, TODO 2a). rust is the only
+                           language each has now: the switches stay as hooks.
                            docs/car-day.md)
       [ghost:=false]      (true: a pretend person only navigation sees, where it runs, for
                            stopping tests with nothing real to hit: pixi run ghost ahead 10)
@@ -200,8 +200,8 @@ machine: config/machines/<machine>.yaml lists which parts run on that computer
 (orin, motor_pi, laptop, all), and the detector's and the camera streams' settings
 there. Every machine uses the same ROS_DOMAIN_ID, so the parts find each other over the
 network; see docs/platforms.md. The arguments win over the machine file: gps:=false starts
-no GPS driver anywhere, and lidar:=false no lidar. A part that can't run here (no
-PyTorch, no model file, no usb_cam, no decoder program) is skipped with a warning.
+no GPS driver anywhere, and lidar:=false no lidar. A part that can't run here (no model
+file, no ONNX Runtime library, no usb_cam, no decoder program) is skipped with a warning.
 
 Parts and what they start:
   description     robot_state_publisher (+ joint_state_publisher): the car's frames
@@ -241,19 +241,27 @@ Parts and what they start:
                   Its car picker lists only the real car: domains '42', the Orin's own,
                   never 61-80 (the virtual cars come by a laptop's relay, step 10)
   camera_stream   the front cameras' H.264 streams from the camera Pi's MediaMTX (RTSP,
-                  port 8554): one camera_stream_<camera> node each (aav_camera_stream_py),
-                  which decodes, undistorts and runs its own detector ->
-                  /perception/detections, with the machine file's host, decoder and model.
-                  Where the mux runs too, the sensor watchdog watches each camera's
-                  detections (<camera>_stream). The pictures stay inside: image_raw only
-                  with the lane part (publish_image). docs/camera-pipeline.md
-  detector        YOLO on /sensors/camera/front_left/image_raw -> /perception/detections, as
-                  object_detector_<machine>, with the machine file's model. Not for a camera
-                  the camera_stream part streams: its own detector replaces this one
+                  port 8554): one camera_stream_<camera> node each (aav_camera_stream,
+                  Rust), which decodes and undistorts, with the machine file's host and
+                  decoder. No model: with the detector part here they publish image_raw
+                  for it, and no detections of their own; without it, image_raw only for
+                  the lane part, and an empty /perception/detections per picture. Where
+                  the mux runs too, the sensor watchdog watches each camera's detections
+                  (<camera>_stream): the detector's, when it reads the streams.
+                  docs/camera-pipeline.md
+  detector        RF-DETR (aav_detector, Rust) -> /perception/detections, as
+                  object_detector_<machine>, with the machine file's settings: on the
+                  streamed cameras' image_raw (front_left, then the others as
+                  extra_images) unless they name an image; else
+                  /sensors/camera/front_left/image_raw. The model: models/rf-detr-nano.onnx
+                  (a Mac: the .mlpackage first). On Linux ONNX Runtime is opened at start
+                  (ORT_DYLIB_PATH, the car kit's ~/aav-jazzy/onnxruntime: TensorRT, then
+                  CUDA, then the CPU)
                   With either part, camera_status_<machine> (ros2 topic pub) says, latched,
                   on /perception/camera/status whether its cameras look for stop signs:
-                  NO CAMERA and why when a model, PyTorch or decoder is missing (the part
-                  is skipped, the car still drives); the HUD and the web page show it red
+                  NO CAMERA and why when a model, the runtime library or the decoder is
+                  missing (the part is skipped, the car still drives); the HUD and the web
+                  page show it red
   stop_signs      stop_sign_watcher -> /perception/stop_sign, twist_mux's stop-sign lock (the
                   lock is in aav_command_mux's config). One per car, next to the mux
   radar_clusters  DBSCAN (aav_radar_clusters, Rust) on /sensors/radar/points ->
@@ -285,20 +293,20 @@ Parts and what they start:
   ndt             NDT (aav_ndt) on ndt_map, only with ndt:=true: on the Orin, where the
                   lidar's packets go
 
-The detector runs as `python3 -m aav_detector_py.detector`, the python3 of the environment that
-starts this file: on a laptop, the ml environment's PyTorch (pixi run -e ml car laptop);
-on the Orin, JetPack's (docs/perception.md).
+The detector is aav_detector's Rust node (detector.launch.py): no Python and no PyTorch on
+the car (TODO 2a, 17 Dec). docs/onnx.md says how the Orin gets its ONNX Runtime.
 """
 
 import os
 import re
 import shutil
-import subprocess
+import sys
 
 from aav_description import car_file as car_files, cars, stacks, vehicle
 from aav_description.lane_map import DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE
 from aav_spine_py import bridges
-from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
+from ament_index_python.packages import (get_package_prefix, get_package_share_directory,
+                                         PackageNotFoundError)
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
                             OpaqueFunction)
@@ -317,18 +325,6 @@ PARTS = ('description', 'mux', 'ego', 'teleop', 'scripted', 'drive_to_point', 'i
          'legacy_encoder', 'ndt', 'hud', 'map', 'web')
 # What a machine file holds: the parts, the detector's settings and the camera streams'.
 SECTIONS = ('parts', 'detector', 'camera_stream', 'geofence')
-# Each model format: what runs it, besides PyTorch and Ultralytics, and how to make it.
-FORMATS = {
-    '.pth': ([], 'pixi run get models'),
-    '.pt': ([], 'pixi run get models'),
-    '.mlpackage': (['coremltools'], 'pixi run -e ml python3 tools/export_model.py '
-                                    '--format coreml [its .pth or .pt] (on a Mac)'),
-    '.engine': (['tensorrt'], 'python3 tools/build_engine.py [its .pth or .pt] (on this '
-                              'computer, with the python3 of JetPack)'),
-}
-# Prints the modules a python3 lacks. find_spec looks without importing: no time at all.
-MISSING = ('import importlib.util as u, sys; '
-           'print(" ".join(m for m in sys.argv[1:] if not u.find_spec(m)))')
 
 
 def launch_file(package, name):
@@ -403,6 +399,8 @@ def web_options(views, views_assets, tls, host, maps='', exists=os.path.exists):
 
 # Why each part was skipped in this launch (the camera's status says it): part -> why.
 SKIPPED = {}
+# This computer's platform: a Mac's detector has its runtime linked in (tests set it).
+PLATFORM = sys.platform
 
 
 def skipped(part, why):
@@ -415,21 +413,20 @@ def skipped(part, why):
 CAMERA_STATUS = '/perception/camera/status'
 
 
-def camera_words(streaming, stream_kind, stream_why, detector_on, detector_started,
-                 detector_why):
+def camera_words(streaming, stream_why, detector_on, detector_started, detector_why):
     """
     Return (missing, words): whether this machine's cameras see no stop signs, and why.
 
     None when this machine runs no camera part. The camera stays optional (not proven on
-    the car): a missing model, library or decoder never stops the launch, but the screens
-    show NO CAMERA in red, so nobody thinks stop signs are being seen.
+    the car): a missing model, runtime library or decoder never stops the launch, but the
+    screens show NO CAMERA in red, so nobody thinks stop signs are being seen.
     """
     if stream_why is not None:
         return True, f'the camera streams did not start: {stream_why}'
     if detector_on and not detector_started:
         return True, f'the detector did not start: {detector_why}'
-    if streaming and stream_kind == 'none':
-        return True, 'detector: none in camera_stream: the streams only, no stop signs'
+    if streaming and not detector_started:
+        return True, 'the streams only, no detector part here: no stop signs'
     if streaming or detector_started:
         what = ', '.join(streaming) if streaming else 'the detector'
         return False, f'{what}: looking for stop signs'
@@ -480,11 +477,18 @@ def load_machine(machine):
     return config
 
 
-def lacks(modules):
-    """Return the python3 on PATH, which the detector runs in, and the modules it lacks."""
-    python = shutil.which('python3') or 'python3'
-    return python, subprocess.run([python, '-c', MISSING, *modules],
-                                  capture_output=True, text=True).stdout.split()
+def built(package, program):
+    """Return whether a package's program is installed here (lib/<package>/<program>)."""
+    try:
+        prefix = get_package_prefix(package)
+    except PackageNotFoundError:
+        return False
+    return os.path.isfile(os.path.join(prefix, 'lib', package, program))
+
+
+def onnxruntime():
+    """Return (the libonnxruntime.so the detector would open here, or '', why not)."""
+    return vehicle.onnxruntime_library(os.environ, os.path.expanduser('~'), workspace())
 
 
 def found(program):
@@ -508,45 +512,62 @@ def arguments(context, machine, package, name, settings, what, fixed=()):
             if a.default_value is not None}
 
 
-def check_model(machine, kind, model):
+def detector_model(machine, model):
     """
-    Return (the model file, made absolute, None), or (None, why it can't run here).
+    Return (the model the detector reads here, absolute, None), or (None, why not).
 
-    A detector and a model file that don't go together is an error: the machine file is
-    wrong, on every computer.
+    Why not: no model, no ONNX Runtime library (Linux), or not built.
+
+    A model it can't read (the Python detector's .pth, .pt, .engine) is an error: the
+    machine file is wrong, on every computer.
     """
-    from aav_detector_py.boxes import check_detector   # only machines with a detector need it
     try:
-        model = check_detector(kind, model)
+        models = vehicle.detector_models(model, PLATFORM)
     except ValueError as e:
-        raise RuntimeError(f'{machine}.yaml: {e}')
-    model = os.path.join(workspace(), os.path.expanduser(model))
-    runtime, make = FORMATS.get(os.path.splitext(model)[1], ([], 'docs/perception.md'))
-    library = 'rfdetr' if kind.strip().lower() == 'rfdetr' else 'ultralytics'
-    python, missing = lacks(['torch', library, *runtime])
-    if missing:
-        return None, (f'{python} has no {", ".join(missing)}. On a laptop: '
-                      f'pixi run -e ml car {machine}. On the Orin: '
-                      "JetPack's PyTorch and TensorRT (docs/perception.md)")
-    if not os.path.exists(model):
-        return None, f'{model} is missing. Make it with {make}'
-    return model, None
+        raise RuntimeError(f'{machine}.yaml: detector: {e}')
+    models = [os.path.join(workspace(), os.path.expanduser(m)) for m in models]
+    runtime_why = ''
+    if PLATFORM != 'darwin':
+        library, where = onnxruntime()
+        runtime_why = '' if library else where
+    why = vehicle.detector_problem(PLATFORM, built('aav_detector', 'detector'), models,
+                                   os.path.exists, runtime_why)
+    if why:
+        return None, why
+    return next(m for m in models if os.path.exists(m)), None
 
 
-def detector(context, machine, settings):
-    """Return the detector part, as object_detector_<machine>, or why it can't start."""
+def detector(context, machine, settings, impl, images=(), labels='stop sign'):
+    """
+    Return (the detector part, and the camera topics it reads); or skip it: ([], []).
+
+    It runs as object_detector_<machine>; a skip says why.
+
+    aav_detector (Rust): RF-DETR, on the Orin through ONNX Runtime (TensorRT, then CUDA,
+    then the CPU). images: the streamed cameras' pictures it reads when the machine file
+    names none (image, then extra_images). labels: what it keeps, unless the file says.
+    """
     if not isinstance(settings, dict):
         raise RuntimeError(f'{machine}.yaml: give the detector settings, such as '
-                           f'"detector: {{detector: rfdetr}}"')
-    defaults = arguments(context, machine, 'aav_detector_py', 'detector.launch.py', settings,
-                         'the detector', fixed=('node_name', 'picture'))
-    args = {**defaults, 'labels': 'stop sign', **settings}
-    model, why = check_model(machine, str(args['detector']), str(args['model']))
+                           f'"detector: {{model: models/rf-detr-nano.onnx}}"')
+    defaults = arguments(context, machine, 'aav_detector', 'detector.launch.py', settings,
+                         'the detector', fixed=('node_name', 'picture', 'detector_impl'))
+    args = {**defaults, 'labels': labels, **settings}
+    if str(args['detector']).strip().lower() != 'rfdetr':
+        raise RuntimeError(f'{machine}.yaml: detector: {args["detector"]}: the detector runs '
+                           f'RF-DETR only ({vehicle.PYTHON_DETECTOR_GONE}, and YOLO with it)')
+    if str(args['compressed']).strip().lower() == 'true':
+        raise RuntimeError(f'{machine}.yaml: detector: compressed: true: the detector reads '
+                           f'raw pictures only ({vehicle.PYTHON_DETECTOR_GONE}, and JPEG '
+                           'with it)')
+    if images and 'image' not in settings and 'extra_images' not in settings:
+        args.update(image=images[0], extra_images=','.join(images[1:]))
+    model, why = detector_model(machine, str(args['model']))
     if why:
-        return skipped('detector', why)
-    args.update(model=model, picture='',
+        return skipped('detector', why), []
+    args.update(model=model, picture='', detector_impl=impl,
                 node_name='object_detector_' + re.sub(r'\W', '_', machine))
-    return [include('aav_detector_py', 'detector.launch.py', **args)]
+    return [include('aav_detector', 'detector.launch.py', **args)], detector_images(args)
 
 
 def image_topic(camera):
@@ -571,10 +592,9 @@ def detector_images(settings):
 
 def stream_labels(obstacles):
     """
-    Return the labels the streams keep: stop signs, and with camera_obstacles its classes.
+    Return the labels the detector keeps: stop signs, and with camera_obstacles its classes.
 
-    The car's detector part keeps stop signs only, for stop_sign_watcher; camera_obstacles
-    needs the road users too.
+    stop_sign_watcher needs only stop signs; camera_obstacles needs the road users too.
     """
     labels = ['stop sign']
     if obstacles:
@@ -587,65 +607,55 @@ def stream_labels(obstacles):
 
 
 # The car decides these: its sources are real, no stream check's time code, no sim clock,
-# and the node's language from its own camera_stream_impl argument.
-STREAM_FIXED = ('source', 'time_code', 'use_sim_time', 'camera_stream_impl')
+# the node's language from its own camera_stream_impl argument, and whether the streams
+# publish their pictures and their own (empty) detections.
+STREAM_FIXED = ('source', 'time_code', 'use_sim_time', 'camera_stream_impl',
+                'publish_detections')
 
 
-def camera_streams(context, machine, settings, labels, publish_image, impl):
+def camera_streams(context, machine, settings, publish_image, publish_detections, impl):
     """
     Return the camera_stream part and the cameras it streams; or skip it, saying why.
 
-    One camera_stream_<camera> node per camera (aav_camera_stream_py camera_stream.launch.py),
-    each pulling rtsp://<host>:8554/<camera> from the camera Pi and running its own
-    detector. Skipped, like the detector part, where the decoder program, PyTorch or the
-    model file is missing: a stream without its detector would look healthy and see no
-    stop signs. detector: none in the machine file runs the streams without, on purpose.
-    impl (camera_stream_impl:=) picks the node's language; with a detector the Python
-    one runs (vehicle.camera_stream_runs).
+    One camera_stream_<camera> node per camera (aav_camera_stream camera_stream.launch.py,
+    Rust), each pulling rtsp://<host>:8554/<camera> from the camera Pi. They run no model:
+    the detector part reads their pictures (publish_image), and then they send no
+    detections of their own (publish_detections false). Skipped where the decoder program
+    is missing.
     """
     if not isinstance(settings, dict) or not settings.get('host'):
         raise RuntimeError(f"{machine}.yaml: give the camera streams' settings, with the "
                            "camera Pi's address, such as "
                            '"camera_stream: {host: 192.168.1.108, decoder: gst-nvidia}"')
-    defaults = arguments(context, machine, 'aav_camera_stream_py', 'camera_stream.launch.py',
+    moved = sorted({'detector', 'model', 'device', 'confidence', 'labels'} & set(settings))
+    if moved:
+        raise RuntimeError(f'{machine}.yaml: camera_stream: {", ".join(moved)}: the streams '
+                           'run no model since 17 Dec; the detector part reads their pictures '
+                           '(parts: detector: true; detector: {model: ...})')
+    defaults = arguments(context, machine, 'aav_camera_stream', 'camera_stream.launch.py',
                          settings, 'camera_stream', fixed=STREAM_FIXED)
-    args = {**defaults, 'labels': labels, 'publish_image': publish_image, **settings,
+    args = {**defaults, 'publish_image': publish_image, **settings,
             'source': 'real', 'time_code': False, 'use_sim_time': False,
-            'camera_stream_impl': impl}
+            'camera_stream_impl': impl, 'publish_detections': publish_detections}
     cameras = streamed(args)
     if not cameras:
         raise RuntimeError(f'{machine}.yaml: camera_stream streams no cameras')
     args['cameras'] = ','.join(cameras)
     decoder = str(args['decoder'])
-    if decoder != 'opencv':
-        from aav_camera_stream_py import decoders   # only machines with the streams need it
-        try:
-            decoders.check(decoder, str(args['transport']))
-            # auto always finds one (at worst Pixi's ffmpeg); the node picks it.
-            program = '' if decoder == 'auto' else decoders.command(
-                decoder, 'rtsp://pi/camera', 2, 2, str(args['transport']),
-                decoders.choose(decoder, str(args['program']), workspace()).program,
-                str(args['pipeline']), str(args['hwaccel']))[0]
-        except ValueError as e:
-            raise RuntimeError(f'{machine}.yaml: camera_stream: {e}')
-        if program and not found(program):
-            return skipped('camera_stream', f'decoder:={decoder} runs {program}, which this '
-                                            "computer lacks (gst-nvidia: the Orin's JetPack "
-                                            'GStreamer)'), []
-    kind = str(args['detector']).strip().lower()
-    if kind != 'none':
-        model, why = check_model(machine, kind, str(args['model']))
-        if why:
-            return skipped('camera_stream', why + '. Or detector: none in camera_stream: '
-                                                  'the streams and previews only, no stop '
-                                                  'signs'), []
-        args['model'] = model
-    return [include('aav_camera_stream_py', 'camera_stream.launch.py', **args)], cameras
+    try:
+        program = vehicle.decoder_program(decoder, str(args['transport']), str(args['program']))
+    except ValueError as e:
+        raise RuntimeError(f'{machine}.yaml: camera_stream: {e}')
+    if program and not found(program):
+        return skipped('camera_stream', f'decoder:={decoder} runs {program}, which this '
+                                        "computer lacks (gst-nvidia: the Orin's JetPack "
+                                        'GStreamer)'), []
+    return [include('aav_camera_stream', 'camera_stream.launch.py', **args)], cameras
 
 
 def uncalibrated(cameras):
-    """Return the streamed cameras with no lens file (aav_camera_stream_py config/cameras.yaml)."""
-    path = os.path.join(get_package_share_directory('aav_camera_stream_py'), 'config',
+    """Return the streamed cameras with no lens file (aav_camera_stream config/cameras.yaml)."""
+    path = os.path.join(get_package_share_directory('aav_camera_stream'), 'config',
                         'cameras.yaml')
     with open(path) as f:
         known = yaml.safe_load(f)['cameras']
@@ -866,13 +876,14 @@ def launch_setup(context):
              'drive_to_point_impl': vehicle.check_drive_to_point_impl(
                  arg('drive_to_point_impl')),
              'camera_stream_impl': vehicle.check_camera_stream_impl(arg('camera_stream_impl')),
+             'detector_impl': vehicle.check_detector_impl(arg('detector_impl')),
              'geofence_impl': vehicle.check_geofence_impl(arg('geofence_impl')),
              'stop_hold_impl': vehicle.check_stop_hold_impl(arg('stop_hold_impl')),
              'goal_leash_impl': vehicle.check_goal_leash_impl(arg('goal_leash_impl')),
              'lane_pose_impl': vehicle.check_lane_pose_impl(arg('lane_pose_impl'))}
     get_logger('car.launch.py').info(
         'languages: ' + ' '.join(f'{k}:={v}' for k, v in impls.items())
-        + ' (any of them :=python falls back)')
+        + ' (rust: the only language each has now)')
 
     # Who's who (the digital twin, step 1): with a car file, a real car only on domain 42.
     # Where ego runs (one announcer per car), also nobody else there, then car_announcer.
@@ -929,33 +940,32 @@ def launch_setup(context):
     lane_part = on('lane') or (lane_pose and on('camera_stream') and 'front_left' in
                                streamed(config.get('camera_stream')))
 
-    # The camera streams first: what they stream decides the detector part and what the
-    # sensor watchdog watches. The detector part reads image_raw, which the streams keep
-    # inside: so for a streamed camera the stream's own detector replaces it.
-    streams, streaming = [], []
+    # The detector part first: whether it runs here decides what the streams publish.
+    # It reads the streamed cameras' pictures (17 Dec, TODO 2a: the Python streams ran
+    # their own detector inside; now the streams publish image_raw, and the Rust detector
+    # reads it), unless the machine file names its own images.
     intended = streamed(config.get('camera_stream')) if on('camera_stream') else []
+    if on('camera') and 'front_left' in intended:
+        raise RuntimeError(f'{machine}.yaml: the camera part (usb_cam) and camera_stream '
+                           'both give front_left: pick one')
+    run_detector = on('detector')
+    started, read = [], []
+    if run_detector:
+        started, read = detector(context, machine, config.get('detector') or {},
+                                 impls['detector_impl'], [image_topic(c) for c in intended],
+                                 stream_labels(on('camera_obstacles')))
+    reads_streams = [c for c in intended if image_topic(c) in read]
+    streams, streaming = [], []
     if on('camera_stream'):
-        if on('camera') and 'front_left' in intended:
-            raise RuntimeError(f'{machine}.yaml: the camera part (usb_cam) and camera_stream '
-                               'both give front_left: pick one')
         streams, streaming = camera_streams(
             context, machine, config.get('camera_stream'),
-            stream_labels(on('camera_obstacles')),
-            # The lane finder reads the front left picture, here: no network in between.
-            publish_image=lane_part and 'front_left' in intended,
+            # The detector, and the lane finder (front left), read the pictures here: no
+            # network in between.
+            publish_image=bool(reads_streams) or (lane_part and 'front_left' in intended),
+            # The detector's boxes only, once it reads every stream: a silent detector is
+            # then seen by the watchdog (<camera>_stream), not hidden by the streams' own.
+            publish_detections=not (intended and len(reads_streams) == len(intended)),
             impl=impls['camera_stream_impl'])
-    run_detector = on('detector')
-    if run_detector and intended:
-        images = detector_images(config.get('detector'))
-        taken = [i for i in images if i in {image_topic(c) for c in intended}]
-        if taken == images:
-            skipped('detector', 'the camera_stream part runs the detector for '
-                                f'{", ".join(intended)}, in its own nodes')
-            run_detector = False
-        elif taken:
-            raise RuntimeError(f'{machine}.yaml: the detector reads {", ".join(taken)}, '
-                               'which camera_stream keeps inside: set its image and '
-                               'extra_images to the other cameras only')
 
     actions = []
     stop_zone = False   # where navigation runs its stop zone: the self-test watches it
@@ -1086,16 +1096,10 @@ def launch_setup(context):
         else:
             actions += skipped('camera', 'usb_cam is not installed here (it is Linux only)')
     actions += streams
-    started = []
-    if run_detector:
-        started = detector(context, machine, config.get('detector') or {})
-        actions += started
-    # The camera's status (NO CAMERA when its model, library or decoder is missing).
-    stream_settings = config.get('camera_stream')
-    stream_kind = (str(stream_settings.get('detector', 'rfdetr'))
-                   if isinstance(stream_settings, dict) else 'rfdetr')
+    actions += started
+    # The camera's status (NO CAMERA when its model, runtime library or decoder is missing).
     said = camera_words(
-        streaming, stream_kind.strip().lower(),
+        streaming,
         SKIPPED.get('camera_stream') if on('camera_stream') and not streaming else None,
         run_detector, bool(started), SKIPPED.get('detector', ''))
     if said is not None:
@@ -1134,7 +1138,7 @@ def launch_setup(context):
             if blind:
                 get_logger('car.launch.py').warning(
                     f'camera_obstacles: {", ".join(blind)}: no calibration '
-                    '(aav_camera_stream_py config/cameras.yaml), so no lens: those boxes '
+                    '(aav_camera_stream config/cameras.yaml), so no lens: those boxes '
                     "won't reach the costmap")
         actions.append(Node(package='aav_camera_obstacles', executable='camera_obstacles',
                             name='camera_obstacles', namespace='/', parameters=parameters))
@@ -1164,7 +1168,7 @@ def launch_setup(context):
         reversing = flag('reversing')
         # The rear camera counts once its detector reads it and keeps people (machine file:
         # detector: {extra_images: /sensors/camera/rear/image_raw, labels: ""}).
-        rear_camera = (on('camera_obstacles') and run_detector
+        rear_camera = (on('camera_obstacles') and bool(started)
                        and watches_behind(config.get('detector')))
         blind = vehicle.blind_behind(reversing, radar=on('radar'), lidar=on('lidar'),
                                      rear_camera=rear_camera)
@@ -1384,9 +1388,15 @@ def generate_launch_description():
                                           'lane_finder finds the lane lines'),
         DeclareLaunchArgument('camera_stream_impl',
                               default_value=vehicle.DEFAULT_CAMERA_STREAM_IMPL,
-                              description='rust or python: which camera_stream pulls each '
-                                          'camera Pi stream (aav_camera_stream, or '
-                                          'aav_camera_stream_py); a detector runs the Python one'),
+                              description='rust (aav_camera_stream; the Python removed 17 '
+                                          'Dec): which camera_stream pulls each camera Pi '
+                                          'stream'),
+        DeclareLaunchArgument('detector_impl',
+                              default_value=vehicle.DEFAULT_DETECTOR_IMPL,
+                              description='rust (aav_detector: Core ML on a Mac; TensorRT, '
+                                          'CUDA, then the CPU on the Orin; the Python '
+                                          'removed 17 Dec; auto means rust): the detector '
+                                          'part'),
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
                               description='rust (aav_things): which things node tracks '
                                           'the cubes (the Python removed 20 Nov)'),

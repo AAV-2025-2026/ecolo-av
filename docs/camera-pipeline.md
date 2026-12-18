@@ -6,8 +6,10 @@ settings and why, what was measured on a Mac, and what to check at the car.
 
 !!! tip "The short version"
     - The camera Pi streams **H.264** (1280x720, 15 fps, 2 Mbit/s) with **MediaMTX**.
-    - On the Orin, **one program per camera** (`camera_stream`) unpacks it, undistorts
-      it and runs **RF-DETR Nano**. Raw pictures never cross the network.
+    - On the Orin, **one program per camera** (`camera_stream`, Rust) unpacks it and
+      undistorts it; **the detector** (Rust, RF-DETR Nano) reads both cameras' pictures
+      on the same computer. Raw pictures never cross the network (17 Dec: until then
+      the Python stream ran the detector inside).
     - On a Mac, the whole chain takes **27 ms** from the picture to its detections:
       GStreamer with VideoToolbox, now the default. Measured with `pixi run measure stream`.
     - Calibrating the cameras at the car: `pixi run calibrate-camera`
@@ -18,34 +20,35 @@ settings and why, what was measured on a Mac, and what to check at the car.
 ```text
  camera Pi (Pi 5, no ROS)                         Orin (ROS)
  ────────────────────────                         ──────────
- ribbon camera 0 ─┐                               camera_stream_front_left
+ ribbon camera 0 ─┐                               camera_stream_front_left (Rust)
  ribbon camera 1 ─┤ MediaMTX        RTSP, TCP     ┌──────────────────────────────┐
                   │ (OpenH264,  ────────────────► │ decoder (child program)      │
                   │  software)      2 Mbit/s each │  GStreamer nvv4l2decoder     │
-                  │ :8554/front_left              │ undistort (OpenCV)           │
-                  │ :8554/front_right             │ RF-DETR Nano (aav_detector_py)      │
-                  │ :8889 WebRTC ──► a browser    └──────┬───────────────────────┘
+                  │ :8554/front_left              │ undistort (stream-core)      │
+                  │ :8554/front_right             └──────┬───────────────────────┘
+                  │ :8889 WebRTC ──► a browser           ▼ /sensors/camera/front_left/image_raw
+                                                  object_detector_orin (Rust, aav_detector):
+                                                  RF-DETR Nano, ONNX Runtime + TensorRT
                                                          ▼
-                        /perception/detections   (~0.5 kB, every picture)
+                        /perception/detections   (~0.5 kB, every picture, both cameras)
                         /perception/camera/front_left/preview/compressed (4 kB, 1 Hz)
                         /sensors/camera/front_left/camera_info (with a calibration)
                         /diagnostics             (its numbers, 1 Hz)
 ```
 
-The same for `front_right`, in a second program.
+The same for `front_right`, in a second stream program; one detector reads both.
 
 ## What is where
 
 | Part | File | Note |
 |---|---|---|
-| The Pi's settings | `ros/sensors/aav_camera_stream_py/pi/mediamtx.yml` | install: `pi/README.md` [[untested]] on the Pi |
-| The node | `aav_camera_stream_py/camera_stream.py` | one per camera |
-| Its Rust twin | `aav_camera_stream` (`camera_stream`) | the default with `detector: none`; [below](#the-rust-node-18-nov) |
-| Its logic, no ROS | `decoders.py`, `reader.py`, `latest.py`, `lens.py`, `timecode.py`, `models.py`, `calibration.py` | 55 tests |
-| The detector | `aav_detector_py.detectors.load_detector` | imported, not copied |
-| Start it, the car | `car.launch.py machine:=orin`: its `camera_stream` part, set in `orin.yaml` | [below](#on-the-car-carlaunchpy) |
-| Start it, by hand | `ros2 launch aav_camera_stream_py camera_stream.launch.py host:=<pi> decoder:=gst-nvidia` | on the Orin |
-| Test it | `pixi run -e ml measure stream` | a Mac, no car |
+| The Pi's settings | `ros/sensors/aav_camera_stream/pi/mediamtx.yml` | install: `pi/README.md` [[untested]] on the Pi |
+| The node | `aav_camera_stream` (`camera_stream`, Rust) | one per camera; [below](#the-rust-node-18-nov) |
+| Its logic, no ROS | `stream-core`; the Python yardstick `decoders.py`, `reader.py`, `latest.py`, `lens.py`, `timecode.py`, `models.py` | vectors and tests |
+| The detector | `aav_detector` (`detector`, Rust) | reads the streams' `image_raw` |
+| Start it, the car | `car.launch.py machine:=orin`: its `camera_stream` and `detector` parts, set in `orin.yaml` | [below](#on-the-car-carlaunchpy) |
+| Start it, by hand | `ros2 launch aav_camera_stream camera_stream.launch.py host:=<pi> decoder:=gst-nvidia` | on the Orin |
+| Test it | `pixi run measure stream` | a Mac, no car |
 | A Mac's decoder | the `gst` environment in `pixi.toml`: `pixi install -e gst` | [below](#decoding-on-a-mac) |
 | Calibrate a camera | `pixi run calibrate-camera front_left` | [camera calibration](camera-calibration.md) |
 
@@ -54,14 +57,14 @@ The same for `front_right`, in a second program.
 ```text
  orin.yaml                          car.launch.py machine:=orin
  ─────────                          ───────────────────────────
- parts:                             camera_stream_front_left  ──┐
+ parts:                             camera_stream_front_left  ──┐ image_raw
    camera_stream: true      ──────► camera_stream_front_right ──┤
-   detector: false                                              │ /perception/detections
- camera_stream:                                                 ├──► stop_sign_watcher
-   host: 192.168.1.108  (CAM1-PI)                               ├──► camera_obstacles (when on)
-   decoder: gst-nvidia                                          └──► sensor_watchdog:
-   model: models/rf-detr-nano.engine                                 front_left_stream,
-                                                                     front_right_stream
+   detector: true           ──────► object_detector_orin  ◄─────┘
+ camera_stream:                        │ /perception/detections
+   host: 192.168.1.108  (CAM1-PI)      ├──► stop_sign_watcher
+   decoder: gst-nvidia                 ├──► camera_obstacles (when on)
+ detector:                             └──► sensor_watchdog:
+   model: models/rf-detr-nano.onnx          front_left_stream, front_right_stream
 ```
 
 The Pi's address is the one the 21 Oct net map found (CAM1-PI; also seen at `.102`).
@@ -71,19 +74,19 @@ Check it at the car, and fix it on the router.
 
 | The Orin has | What starts |
 |---|---|
-| JetPack's GStreamer, PyTorch, TensorRT, the engine built | both streams, RF-DETR inside each; the watchdog watches both |
-| no engine yet (**today**) | no streams; a warning says how to build it (`python3 tools/build_engine.py`) |
-| `detector: none` in `camera_stream` | the streams and previews, **no stop signs**; the watchdog still watches |
+| JetPack's GStreamer, the model, the car kit's ONNX Runtime | both streams; the detector on both pictures (TensorRT, then CUDA, then the CPU); the watchdog watches the detector's boxes |
+| no ONNX Runtime library, or no model (**today**) | both streams, with their own empty detections; **no stop signs**: the screens say NO CAMERA; a warning says what's missing |
+| `detector: false` in `parts` | the same: streams only |
 | no `/usr/bin/gst-launch-1.0` | no streams; a warning |
 
 ### The rules
 
 | Rule | Why |
 |---|---|
-| The detector part doesn't start for a streamed camera | the pictures stay inside the stream's node: its own detector replaces it |
+| The detector reads every streamed camera's `image_raw`, unless its settings name an `image` | one model for both cameras, on the same computer |
+| The streams send no detections of their own once the detector reads them all (`publish_detections:=false`) | a silent detector is then seen by the watchdog, not hidden by the streams' empty lists |
 | Labels: `stop sign`; with `camera_obstacles`, its road users too | the stop-sign watcher, and the costmap's camera layer |
 | `camera_obstacles` gets each stream's `camera_info` | its lens; none until the cameras are calibrated (a warning says so) |
-| `image_raw` only with the `lane` part | the lane finder reads it, on the same computer |
 | `usb_cam` and a stream can't both give `front_left` | two publishers: the output mux would stop |
 
 ### The sensor watchdog
@@ -101,7 +104,8 @@ Check it at the car, and fix it on the router.
 | The Orin, the Pi, the real cameras | [[untested]] |
 
 !!! note "Why the detections, not `/diagnostics`"
-    The node sends detections for **every picture**, boxes or none: 15 a second, so 1 s
+    The detector sends detections for **every picture**, boxes or none (the streams
+    their own empty ones where no detector runs): 15 a second, so 1 s
     of silence is a sure sign, as for a camera's pictures. `/diagnostics` comes once a
     second, and its frame rate is over 5 s. Nothing checks for a frozen picture: an
     empty list repeats on a clear road, and a stuck Pi camera stops the stream instead.
@@ -109,13 +113,10 @@ Check it at the car, and fix it on the router.
 ## The Rust node (18 Nov)
 
 Ben, 18 Nov: "lets port them to rust". `aav_camera_stream` is the same node in Rust:
-same name, topics, parameters and diagnostics. It runs **no model**.
-
-| Asked for | Runs |
-|---|---|
-| `detector: none` (and not `decoder: opencv`) | the Rust node (the default, `camera_stream_impl:=rust`) |
-| `detector: rfdetr` or `yolo` (the car's `orin.yaml` today) | the Python node; the launch log says why |
-| `camera_stream_impl:=python` | the Python node, always |
+same name, topics, parameters and diagnostics. It runs **no model**. The only one since
+17 Dec (Ben: "worth moving to rust now even on the orin"): the Python node went (tag
+`save/camera-stream-detector-py-2026-12-17`), and with it `decoder: opencv` and the
+models inside the stream.
 
 | Same as the Python | How we know |
 |---|---|
@@ -125,7 +126,7 @@ same name, topics, parameters and diagnostics. It runs **no model**.
 | lens files, scaling, the new lens, undistorted pictures | 40 vectors from `lens.py` and OpenCV: the new K to 1e-12, every grey level the same |
 | the published pictures, lens, detections, diagnostics | both nodes on one test stream (`test_camera_stream_node.py`) |
 
-`pixi run measure stream --pattern --detector none --impl rust|python` (a Mac, 18 Nov,
+`pixi run measure stream --pattern` (then with `--impl rust|python`; a Mac, 18 Nov,
 other helpers' work running: load average 5-19; 40 s each, gst-mac, the stream check's
 calibration, so each picture is undistorted): **measured**
 
@@ -240,7 +241,7 @@ OpenH264 at 2 Mbit/s (a test checks).
 | The Pi 5 encoding two streams | its CPU isn't this Mac's | 20-30% of a core each (a Pi 5 core is about 3-4 times slower) |
 | The cable, Pi to Orin | one computer | under 1 ms |
 | The Orin's hardware decoder | no Orin here | a few ms |
-| RF-DETR Nano in TensorRT on the Orin | no Orin here | to time (PLAN T8.3) |
+| RF-DETR Nano in TensorRT on the Orin (ONNX Runtime's provider) | no Orin here | to time (PLAN T8.3) |
 
 So on the car, camera to detections: about **50-100 ms** (a guess).
 
@@ -251,22 +252,22 @@ So on the car, camera to detections: about **50-100 ms** (a guess).
 | Which camera is which | `rpicam-hello --list-cameras` on the Pi | swap `rpiCameraCamID` if left is 1 |
 | The Pi's CPU, two streams | `top` while the Orin reads both | under 50% of the Pi in all; `vcgencmd measure_temp` under 80 °C |
 | Bitrate | `curl http://127.0.0.1:9997/v3/paths/list` on the Pi, twice, 10 s apart | about 2 Mbit/s each |
-| The Orin decodes | `ros2 launch aav_camera_stream_py camera_stream.launch.py host:=<pi> decoder:=gst-nvidia detector:=none`, then `/diagnostics` | `fps_in` 15 |
+| The Orin decodes | `ros2 launch aav_camera_stream camera_stream.launch.py host:=<pi> decoder:=gst-nvidia`, then `/diagnostics` | `fps_in` 15 |
 | Delay, end to end | film a phone's stopwatch next to the Orin's screen, which shows the preview (or the stopwatch itself) | under 150 ms |
 | Stamp error | the same: the stopwatch in the picture vs the detection's stamp | set `delay` to the difference |
 | Clock | `chronyc tracking` on the Pi and the Orin | under 1 ms apart |
-| The car's launch | `pixi run car orin`, after the engine is built; then `ros2 topic echo /safety/sensor_watchdog/state` | no `front_left_stream` or `front_right_stream` in it; pull the Pi's cable: `STALE` within 1-2 s |
+| The car's launch | `pixi run car orin`, with the car kit's ONNX Runtime; then `ros2 topic echo /safety/sensor_watchdog/state` | no `front_left_stream` or `front_right_stream` in it; pull the Pi's cable: `STALE` within 1-2 s |
 | Calibrate each camera | `pixi run calibrate-camera front_left --host <pi>`, then `front_right` ([how](camera-calibration.md)) | the window's numbers green; the files committed |
 | The stop-sign distance | a real stop sign 4.7 m ahead (tape measure); `stop_sign_watcher`'s log | it locks at 4.5-5 m; its log names each camera's focal length |
-| A Mac decoding | on the Mac: `ros2 launch aav_camera_stream_py camera_stream.launch.py host:=<pi> cameras:=front_left detector:=none`; its log | `by gst-mac`, not a warning about ffmpeg |
+| A Mac decoding | on the Mac: `ros2 launch aav_camera_stream camera_stream.launch.py host:=<pi> cameras:=front_left`; its log | `by gst-mac`, not a warning about ffmpeg |
 
 ## Still open
 
 | Item | Note |
 |---|---|
 | Calibrations | the ribbon cameras have none yet: `config/cameras.yaml` leaves them empty (no undistortion). **Ready for the car:** `pixi run calibrate-camera` ([how](camera-calibration.md)). The 2024-25 `left.ini` is another camera's (Q22) |
-| `car.launch.py` | done ([above](#on-the-car-carlaunchpy)): [[untested]] on the Orin. Needs the engine built there first |
-| The sensor watchdog | done: watches each stream's detections. [[untested]] at the car |
+| `car.launch.py` | done ([above](#on-the-car-carlaunchpy)): [[untested]] on the Orin. Needs the car kit's Jetson ONNX Runtime ([ONNX](onnx.md#onnx-runtime-on-the-orin)) |
+| The sensor watchdog | done: watches each camera's detections (the detector's). [[untested]] at the car |
 | The stop sign's size | done (24 Oct): a distance, 4.7 m, from each camera's focal length ([perception](perception.md#how-far-the-boxs-height-and-the-lens-24-oct)). Needs the calibration, then a check with a real sign at the car |
 | A Mac's decoder | done (24 Oct): GStreamer with VideoToolbox by default ([above](#decoding-on-a-mac)) |
 | Lane finder and HUD | read `image_raw` too: `publish_image:=true` on the Orin (no network), or the preview |

@@ -24,6 +24,10 @@ add_custom_target(cargo_build ALL
 
 install(PROGRAMS ${CARGO_TARGET_DIR}/release/camera_stream
   DESTINATION lib/${PROJECT_NAME})
+# The launch file and the cameras (config/cameras.yaml: each one's frame and lens file).
+# The Python modules in aav_camera_stream/ are the Rust's yardstick only: not installed,
+# so no Python goes to the car with the streams.
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   # The logic without ROS, and the Python's answers (gen_vectors.py).
@@ -34,10 +38,19 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
-  # The node itself: a test stream in, pictures, camera_info and diagnostics out, and a
-  # launch file's values reaching it.
+  # The node itself: a test stream in, pictures, camera_info and diagnostics out; and
+  # the launch file's values reaching it.
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(camera_stream_node test/test_camera_stream_node.py TIMEOUT 240)
+  ament_add_pytest_test(camera_stream_launch_reaches_node test/test_launch_reaches_node.py
+    TIMEOUT 180)
+  # The launch file's values, and the yardstick modules' own tests (the Rust's answers).
+  ament_add_pytest_test(camera_stream_launch test/test_launch.py TIMEOUT 120)
+  ament_add_pytest_test(decoders test/test_decoders.py TIMEOUT 120)
+  ament_add_pytest_test(latest test/test_latest.py TIMEOUT 120)
+  ament_add_pytest_test(lens test/test_lens.py TIMEOUT 120)
+  ament_add_pytest_test(timecode test/test_timecode.py TIMEOUT 120)
+  ament_add_pytest_test(mediamtx_config test/test_mediamtx_config.py TIMEOUT 120)
 endif()
 
 ament_package()

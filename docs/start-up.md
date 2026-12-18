@@ -40,7 +40,7 @@ deeper on two parts of this page.
 
 | Device | Wire | Driver (ours or stock) | Topic it makes | Who reads it | Status |
 |---|---|---|---|---|---|
-| Front cameras L and R | ribbon, both on one Pi 5 | MediaMTX on the Pi streams H.264; on the Orin, `aav_camera_stream_py` decodes each, with RF-DETR inside | `/perception/detections` (no raw pictures on the network) | stop-sign watcher, sensor watchdog | ✅ on a Mac; ❌ car |
+| Front cameras L and R | ribbon, both on one Pi 5 | MediaMTX on the Pi streams H.264; on the Orin, `aav_camera_stream` decodes each and the detector (`aav_detector`) reads both | `/perception/detections` (no raw pictures on the network) | stop-sign watcher, sensor watchdog | ✅ on a Mac; ❌ car |
 | mmWave radar (TI) | USB | `aav_radar_ti` (inherited) | `/sensors/radar/points` | radar clusters, the local costmap, the stop zone | ✅ bench, simulator; ❌ car |
 | Lidar (roof Velodyne VLP-16) | Ethernet | the stock `velodyne` driver, on by default on the car | `/sensors/lidar/points` | the costmap, the stop zone | ✅ simulator, bench, a pretend VLP-16; ❌ the real lidar |
 | IMU (Yahboom) | USB | `aav_imu_yahboom` (Rust) + Madgwick filter | `/sensors/imu/data` | both EKFs | ✅ simulator; ❌ car |

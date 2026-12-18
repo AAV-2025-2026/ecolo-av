@@ -1,6 +1,6 @@
 //! RF-DETR from its ONNX file, in plain Rust (no ROS): a picture in, boxes out.
 //!
-//! The steps are aav_detector_py's `detr.py`, ported (the Python's answers are the tests):
+//! The steps are the Python `tools/detection/detr.py`, ported (its answers are the tests):
 //!
 //! | Step | Module | What |
 //! |---|---|---|

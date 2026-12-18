@@ -1,5 +1,5 @@
-//! One camera's H.264 stream to pictures, with no ROS: `aav_camera_stream_py`'s logic modules
-//! in Rust, for the `camera_stream` node in `stream-node`.
+//! One camera's H.264 stream to pictures, with no ROS: the Python camera_stream's logic
+//! modules (their copies in `aav_camera_stream/` are the yardstick) in Rust, for the `camera_stream` node in `stream-node`.
 //!
 //! ```text
 //!  decoders  the decoder's command line (ffmpeg, gst-nvidia, gst-soft, gst-mac), and

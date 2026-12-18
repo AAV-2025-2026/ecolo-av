@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Write stop-sign-core's agreement vectors from aav_detector_py's stop_sign.py.
+Write stop-sign-core's agreement vectors from stop_sign.py (aav_stop_sign/ here).
 
 Runs of the watcher (boxes near and far, other labels, low scores, the 2024-25 model's
 label, lenses or none, quiet ticks) under several rules; and sign_point, biggest_sign,
@@ -21,12 +21,11 @@ import random
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / 'aav_detector_py')]
+sys.path[:0] = [str(HERE)]   # aav_stop_sign/ here: the yardstick, never installed
 
-from aav_detector_py.boxes import normal_label  # noqa: E402
-from aav_detector_py.ground import is_optical  # noqa: E402
-from aav_detector_py.stop_sign import (biggest_sign, lidar_sign, sign_distance_m,  # noqa: E402
-                                       sign_point, StopRule, StopSignWatcher)
+from aav_stop_sign.labels import is_optical, normal_label  # noqa: E402
+from aav_stop_sign.stop_sign import (biggest_sign, lidar_sign, sign_distance_m,  # noqa: E402
+                                     sign_point, StopRule, StopSignWatcher)
 
 OUT = HERE / 'crates' / 'stop-sign-core' / 'tests' / 'vectors.json'
 LABELS = ['stop sign', 'Stop_Sign', 'person', 'stop-sign', 'STOP  sign', 'car', 'stop']
@@ -129,8 +128,8 @@ def words():
 
 
 def build():
-    """Return the vectors (NaN, inf as strings): aav_detector_py's test reruns it."""
-    return enc({'note': ('Written by gen_vectors.py from aav_detector_py stop_sign.py; '
+    """Return the vectors (NaN, inf as strings): test/test_stop_sign_vectors.py reruns it."""
+    return enc({'note': ('Written by gen_vectors.py from aav_stop_sign/stop_sign.py; '
                          'do not edit.'),
                 'runs': runs(), 'points': points(), 'biggest': biggest(), 'lidar': lidar(),
                 'words': words()})

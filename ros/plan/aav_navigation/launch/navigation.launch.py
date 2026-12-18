@@ -132,7 +132,7 @@ Obstacles, from where the sensors are:
                           lidar_layer reads it, and the stop zone too
   stop_zone               empty: wherever the radar, the lidar, the ghost or the camera guard
                           runs. A silent source stops the car too
-  camera_obstacles:=true  the local costmap's camera layer reads aav_detector_py's
+  camera_obstacles:=true  the local costmap's camera layer reads aav_camera_obstacles'
                           camera_obstacles (off until Q22); camera_guard:=true, the stop zone
                           too (car.launch.py, with the rear camera)
   ghost:=true             a pretend person (aav_ghost, docs/ghost-obstacles.md): its own

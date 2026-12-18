@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-# stream-core: one camera's stream without ROS (aav_camera_stream_py's decoders.py, reader.py,
-#   latest.py, lens.py, timecode.py and models.py, ported): the decoder's command line, the
+# stream-core: one camera's stream without ROS (the Python decoders.py, reader.py, latest.py,
+#   lens.py, timecode.py and models.py in aav_camera_stream/, ported: the yardstick): the decoder's command line, the
 #   child program and its pipe, the newest frame, the rates and delays, the lens and its
 #   undistortion, the time code, the preview:
 #   cargo test -p stream-core

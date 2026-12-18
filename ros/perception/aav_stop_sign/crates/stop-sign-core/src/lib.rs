@@ -1,5 +1,5 @@
 //! When to stop for a stop sign, from the detector's boxes. No ROS here. The Rust twin of
-//! `aav_detector_py`'s `stop_sign.py` (and its `normal_label`, `is_optical`).
+//! `stop_sign.py` (`aav_stop_sign/` here, with `labels.py`'s `normal_label`, `is_optical`).
 //!
 //! A sign counts once it is close enough and its score good enough. How close comes from
 //! its box's height and the camera's lens, a pinhole camera:
