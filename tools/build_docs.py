@@ -227,6 +227,8 @@ PAGES = [
     ('car-photos.md', 'Car photos', 'What the car has, from photos (14 Oct), and the audit list'),
     ('conventions.md', 'Conventions', 'Names, package layout and code style'),
     ('naming.md', 'Topic areas', 'Topic names by area (Decided), and why the EKFs meet in TF'),
+    ('join-the-world.md', 'Join the world',
+     "Another team's vehicle in our world: the contract, level A on domain 101"),
     ('interfaces.md', 'Topics', 'Every topic, service, action and frame'),
     ('car_measurements.md', 'Car numbers', 'vehicle.yaml, and how to measure the car'),
     ('hud.md', 'HUD', 'The in-car screen and the map window: Rust and raylib'),

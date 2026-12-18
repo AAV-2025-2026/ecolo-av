@@ -27,6 +27,9 @@ where its body is. This page puts the shared world and the maps on one page.
 | its body: where it is, how fast, its size | its sensors, its costmap, its goal |
 | its name and colour (for people watching) | why it stops, waits or passes |
 
+Another team's vehicle joins by the same two topics: [Join the world](join-the-world.md)
+(the vehicle contract, level A).
+
 Each car decides for itself what it sees, with its own [RavenPerception](arch-perception.md)
 and [RavenPlan](arch-plan.md). So one faulty car can't confuse the others.
 
