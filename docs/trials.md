@@ -560,6 +560,36 @@ Ben's MacBook with the load under 6.
   gate was reached. That chain is the bridge's own pi loop, not the law changed here: to watch.
 * The runs: `/tmp/aav-10a/`, `/tmp/aav-7a/` and `~/aav-tests/nightly/2026-12-17/` on Ben's MacBook.
 
+## The lane layer, gate 1 (18 Dec)
+
+The lane layer plan's step 7: the planner routed on our own lane layer
+(`path:=lane_lanemap`: `lane_graph:=lanemap` on `maps/campus/chunks-1`) against
+`lanes.yaml` (`path:=lane`) and Lanelet2's `.osm` (`lane_graph:=lanelet2`), the MPC
+following, the University Drive and campus tours.
+
+| Map | Runs | University: legs, sway, off path | Campus: legs, sway, off path |
+|---|---|---|---|
+| `lanes.yaml` (the default) | 2 | 6/6, 0.041, 0.13 m | 6/6, 0.112, 0.18 m |
+| **the lane layer** | 2 | **6/6, 0.046, 0.11 m** | **6/6, 0.129, 0.20 m** |
+| Lanelet2's `.osm` | 1 | 3/3, 0.048, 0.12 m | 3/3, 0.123, 0.17 m |
+
+Sway: m/s² RMS, the whole tour. Every leg reached on every map.
+
+| Gate | Must hold | Result |
+|---|---|---|
+| **1, format** | the same lanes as Lanelet2 (centres within 5 cm, the same stop lines: the step 2 and 3 tests); every leg driven; sway within one run's noise of Lanelet2's | **passes**: 12/12 legs; sway 0.046 against 0.048 and 0.129 against 0.123, inside one leg's run-to-run spread (0.11 to 0.15 on the campus's first leg) |
+| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | **not run**. These 2 runs say no yet: 12 % above on University, 15 % on the campus. The lane layer's geometry is Lanelet2's; the editor's fixes come first |
+
+How it ran: `pixi run measure controllers --trackers mpc --tours university campus --runs 2
+--launch path:=lane_lanemap` (and `path:=lane`; `path:=lane lane_graph:=lanelet2 --runs 1`),
+each on its own ROS domain. The lane layer and Lanelet2 ran at the same time on one Mac;
+the first `lanes.yaml` run beside them failed every leg (the sensor watchdog: odometry
+disagreed, a busy computer) and was run again alone: those are its numbers. Gate 2 runs
+each alone.
+
+After gate 1, step 10 removed the Lanelet2 run-time paths (`lane_graph:=lanelet2`,
+`lanes_from:=tiles`, the tiles' `lanes/`): git tag `save/lanes-osm-2026-12-18`.
+
 ## The diffusion planner (gone 13 Dec)
 
 Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.
