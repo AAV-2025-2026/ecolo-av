@@ -33,6 +33,7 @@ tools/tests/test_fit_springs.py.
 import argparse
 import csv
 from dataclasses import asdict, dataclass
+import importlib
 import json
 import math
 import sys
@@ -396,7 +397,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     cg_height, wheelbase = args.cg_height, args.wheelbase
     if cg_height is None or wheelbase is None:
-        from _source_tree import ROOT  # noqa: F401
+        importlib.import_module('_source_tree')   # aav_description from the source tree
         from aav_description import vehicle
         v = vehicle.load()['vehicle']
         cg_height = cg_height if cg_height is not None else v['centre_of_mass']['height']
