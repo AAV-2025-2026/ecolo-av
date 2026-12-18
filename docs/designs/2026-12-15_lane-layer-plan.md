@@ -1,8 +1,9 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). A build plan for the accepted design, not a new design.
-  Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes are in.
+* **Status:** Building (17 Dec): step 1 built. A build plan for the accepted design, not a
+  new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
+  are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
 * **Request:** TODO row 14: "Lane layer in RavenTiles (lane-map design)". Our own lane layer;
   Lanelet2 only as an `.osm` importer; who reads it; how drives fix lanes.
@@ -170,6 +171,21 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | the planner finds no lane path for the road route | it says "no lane path for road route"; behaviour stops (no goal is driven half-way) | step 3: a closed lane on the route |
 
 ---
+
+## Built
+
+### Step 1 (17 Dec): format, reader, validator, `lanemap-json`
+
+| Point | The design said | Built |
+|---|---|---|
+| Where | `lanelet-map/src/yaml.rs`, `validate.rs`, `bin/lanemap-json.rs` | those, and `lane_at.rs` (the lane at a point, for behaviour, the corridor and lane pose) and `import.rs` (the importer's library, for step 2) |
+| The model | "extend `lanelet-map`" | `LaneLayer::map()` builds the same `LaneletMap` the `.osm` gives, so routing, centres, `stops_on` and `half_widths` are one code: a `reversed` lane reads its lines last point to first; a stop line is a stop rule; `next` and `left_lane`/`right_lane` (over a crossable line) are the graph |
+| Writer | exact rules in the README | in `yaml.rs`'s header: lines, lanes, stops by id; flow style for lines and stop lines; 2 decimals; a field at its default left out. A round trip is exact (a test) |
+| Refusal | "under version 3" (C1: missing or 0 `layers.lanemap`) | `LayerError::NoLayer`, `Count`, `Parse` (names the file), `Invalid` (the validator's errors) |
+| Reachable | error both ways | **"no way in" is a warning**: an imported map's roads start at its edge (the campus's box), where a lane is driven only away from it. "No way out" stays an error unless `dead_end` |
+| Margins | from `vehicle.yaml` | through the caller (`Checks`): the crate reads no car file; 0 turns a check off |
+| Hard bounds | soft `solid`/`dashed`/`none`, hard `kerb` | across the lanes beside (`left_lane`, `right_lane`, `opposite`) to a kerb; where none is drawn, `EDGE_INSET` (0.5 m) beyond the last line, as `lanes.yaml` takes its kerbs. Driven the wrong way in a lane: its `opposite` (as a two-way road's lane is the one the car faces) |
+| L3 (load under 1 s) | measured in step 1 | measured in step 2, on the campus's imported layer |
 
 ## Self-review (15 Dec)
 

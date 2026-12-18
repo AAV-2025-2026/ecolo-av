@@ -4024,6 +4024,9 @@ version = "0.1.0"
 dependencies = [
  "roxmltree",
  "rstar",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
 ]
 
 [[package]]

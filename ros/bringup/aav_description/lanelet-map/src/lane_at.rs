@@ -1,0 +1,178 @@
+//! The car's lane at a point: its centre and its bounds, soft and hard.
+//!
+//! ```text
+//!   ══════════════ kerb ═══════════════   ┐ left_hard: across the lanes beside, to a kerb
+//!   ── ── ── ── ── dashed ── ── ── ── ─   ┤ left_soft: to the lane's own left line
+//!   ● ──────── the lane's centre ──────►
+//!   ────────────── solid ──────────────   ┤ right_soft
+//!   (no lane beside, no kerb drawn)       ┘ right_hard: the line + EDGE_INSET
+//! ```
+//!
+//! A **soft** bound (`solid`, `dashed`, `none`) may be crossed to pass; a **hard** one (a
+//! kerb) never. The hard bound walks across the lanes beside (`left_lane`, `right_lane`,
+//! `opposite`, the ones sharing the line) until a kerb; where no lane is beside and no kerb
+//! drawn, the kerb is taken [`EDGE_INSET`] beyond the last line, as `lanes.yaml`'s roads take
+//! theirs (`aav_description/lane_map.py`).
+
+use crate::{Id, LaneletMap, LineKind, Place, Point};
+
+/// m from a lane's outer line to the kerb when no kerb is drawn (`lanes.yaml`'s
+/// `edge_inset`, `tools/campus_world.py`'s `EDGE_INSET`).
+pub const EDGE_INSET: f64 = 0.5;
+/// m: lanes whose centre passes this near are looked at.
+const REACH: f64 = 8.0;
+/// Lanes crossed at most, walking out to a hard bound.
+const MOST_ACROSS: usize = 6;
+
+/// The car's lane at one place: its centre, its way, and its bounds (m, all positive).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaneAt {
+    /// The lane.
+    pub lanelet: Id,
+    /// Its centre line's foot, map frame, m.
+    pub x: f64,
+    /// m.
+    pub y: f64,
+    /// rad: the way the lane is driven there.
+    pub heading: f64,
+    /// m from the centre to the lane's left line.
+    pub left_soft: f64,
+    /// m to its right line.
+    pub right_soft: f64,
+    /// m to the left kerb.
+    pub left_hard: f64,
+    /// m to the right kerb.
+    pub right_hard: f64,
+    /// The street's name, else `lane <id>`.
+    pub road: String,
+}
+
+fn wrap(a: f64) -> f64 {
+    (a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+}
+
+impl LaneletMap {
+    /// m left (+) of `place`'s foot the point (x, y) is, square to the lane.
+    fn left_of(place: &Place, x: f64, y: f64) -> f64 {
+        (x - place.foot.x) * -place.heading.sin() + (y - place.foot.y) * place.heading.cos()
+    }
+
+    /// The lanes holding (x, y) within `margin` m of their bounds, nearest centre first.
+    fn holding(&self, x: f64, y: f64, margin: f64) -> Vec<(Place, f64, f64)> {
+        self.places_near(x, y, REACH + margin)
+            .into_iter()
+            .filter_map(|place| {
+                let (l, r) = self.half_widths(place.lanelet, place.along)?;
+                let left = Self::left_of(&place, x, y);
+                (left <= l + margin && left >= -r - margin).then_some((place, l, r))
+            })
+            .collect()
+    }
+
+    /// The street a lane is on: its `road`, else `lane <id>`.
+    #[must_use]
+    pub fn road_name(&self, id: Id) -> String {
+        self.lanelet(id)
+            .and_then(|l| l.road.clone())
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| format!("lane {id}"))
+    }
+
+    /// The car's lane at (x, y), driving at `heading` (rad): the nearest lane whose bounds
+    /// (plus `margin` m) hold the point and that runs within `max_turn` rad of `heading`.
+    /// `None` off every lane.
+    #[must_use]
+    pub fn lane_at(
+        &self,
+        x: f64,
+        y: f64,
+        heading: f64,
+        max_turn: f64,
+        margin: f64,
+    ) -> Option<LaneAt> {
+        let holding = self.holding(x, y, margin);
+        let along = holding
+            .iter()
+            .find(|(p, _, _)| wrap(heading - p.heading).abs() <= max_turn)
+            .cloned();
+        // Driven the wrong way in a lane: the lane beside going this way (`opposite`), as a
+        // two-way road's lane is the one for the way the car faces.
+        let (place, l, r) = along.or_else(|| {
+            holding.iter().find_map(|(p, _, _)| {
+                if wrap(heading - p.heading).abs() < std::f64::consts::PI - max_turn {
+                    return None;
+                }
+                let other = self.sides(p.lanelet).opposite?;
+                let place = self.place_on(other, x, y)?;
+                let (l, r) = self.half_widths(other, place.along)?;
+                Some((place, l, r))
+            })
+        })?;
+        let lane = self.lanelet(place.lanelet)?;
+        let left_hard = l + self.beyond(place.lanelet, lane.left, place.foot);
+        let right_hard = r + self.beyond(place.lanelet, lane.right, place.foot);
+        Some(LaneAt {
+            lanelet: place.lanelet,
+            x: place.foot.x,
+            y: place.foot.y,
+            heading: place.heading,
+            left_soft: l,
+            right_soft: r,
+            left_hard,
+            right_hard,
+            road: self.road_name(place.lanelet),
+        })
+    }
+
+    /// The streets whose lanes hold (x, y) (within `margin` m), each once: two or more is
+    /// a junction, or lanes drawn over each other.
+    #[must_use]
+    pub fn roads_at(&self, x: f64, y: f64, margin: f64) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (place, _, _) in self.holding(x, y, margin) {
+            let name = self.road_name(place.lanelet);
+            if !out.contains(&name) {
+                out.push(name);
+            }
+        }
+        out
+    }
+
+    /// m from lane `id`'s `line` out to the kerb beyond it, near `at`: 0 at a kerb; each
+    /// lane beside sharing the line, its whole width; else [`EDGE_INSET`].
+    fn beyond(&self, id: Id, line: Id, at: Point) -> f64 {
+        let (mut lane, mut line, mut extra) = (id, line, 0.0);
+        for _ in 0..MOST_ACROSS {
+            if self.line(line).is_some_and(|l| l.kind == LineKind::Curb) {
+                return extra;
+            }
+            let sides = self.sides(lane);
+            let across = [sides.left_lane, sides.right_lane, sides.opposite]
+                .into_iter()
+                .flatten()
+                .filter(|&n| n != lane)
+                .find(|&n| {
+                    self.lanelet(n)
+                        .is_some_and(|other| other.left == line || other.right == line)
+                });
+            let Some(next) = across else {
+                return extra + EDGE_INSET;
+            };
+            let Some(other) = self.lanelet(next) else {
+                return extra + EDGE_INSET;
+            };
+            let width = self
+                .place_on(next, at.x, at.y)
+                .and_then(|p| self.half_widths(next, p.along))
+                .map_or(0.0, |(l, r)| l + r);
+            extra += width;
+            line = if other.left == line {
+                other.right
+            } else {
+                other.left
+            };
+            lane = next;
+        }
+        extra
+    }
+}
