@@ -28,12 +28,11 @@ and fences (violet), over the street map and the 64 m chunks.
 
 ```text
  maps/campus/chunks/
- ├── chunks.yaml        the manifest: version, grid, layers, datum, road graph
+ ├── chunks.yaml        the manifest: version, grid, layers, datum
  ├── fine/3_2.pgm       costmap, 0.25 m cells
  ├── coarse/3_2.pgm     costmap, 1 m cells
  ├── ndt/3_2.pcd        NDT's points
- ├── lanes/3_2.osm      the lanes touching the chunk          ◀ new
- ├── stops/3_2.yaml     the stop lines in it                  ◀ new
+ ├── stops/3_2.yaml     the stop lines in it
  ├── objects/3_2.yaml   the static objects touching it
  ├── scene/3_2.bin      the world's meshes in it (version 3)
  ├── cells/3_2.bin      the static cells: 1 m cubes of what never moves
@@ -47,7 +46,6 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 |---|---|---|---|
 | fine, coarse | `.pgm` | the costmap: free, taken, unknown | `chunk-map` (map-chunks) |
 | ndt | `.pcd` | NDT's points | `ndt-chunks` (ndt-core) |
-| **lanes** | `.osm` | every **lanelet** whose left or right line touches the chunk, **whole**: its lines (solid, dashed, kerb), points, stop signs and stop lines | `tile-layers` (map-tiles) |
 | **stops** | `.yaml` | each stop line whose middle is in the chunk: x, y, heading, road | `tile-layers` |
 | **objects** | `.yaml` | each object whose outline touches the chunk: id, class, outline, height, source | `tile-layers`; the map editor's save |
 | **scene** | `.bin` | the world's meshes (`campus.sdf`'s visuals, the water left whole): each triangle in the chunk that holds its middle; one part per shape | `tile-layers --scene campus.sdf` |
@@ -57,15 +55,21 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 
 A chunk with nothing in a layer has no file there.
 
+**Lanelet2's `lanes/` layer went on 18 Dec** (the lane layer plan's step 10; git tag
+`save/lanes-osm-2026-12-18`): each chunk's lanelets as `.osm`, and the manifest's
+`road_graph` naming the whole `campus.osm`. The lane layer holds the lanes now; only
+`lanemap-import` reads a `.osm`. An older folder's `lanes/` and `road_graph` are skipped
+and kept, never read.
+
 ## The manifest
 
 ```yaml
-version: 3                 # 3: scene; 2: lanes, stops, objects; 1 (or none): costmap and NDT
+version: 3                 # 3: scene; 2: stops, objects; 1 (or none): costmap and NDT
 origin: [-900.0, -900.0]   # chunk 0_0's lower-left corner (m, map frame)
 size: 64.0                 # a chunk's side (m)
-layers: {fine: 625, coarse: 625, ndt: 699, lanes: 415, stops: 48, objects: 1422, scene: 6226}
+layers: {fine: 625, coarse: 625, ndt: 699, stops: 48, objects: 1422, scene: 6226, lanemap: 258}
 datum: [45.386, -75.696]   # where the map frame is on the Earth
-road_graph: ../campus.osm  # the whole Lanelet2 map, for routing
+next_id: 52048             # the lane layer's next new id
 joined: [...]              # each area the map joiner put in (below)
 ```
 
@@ -73,7 +77,7 @@ joined: [...]              # each area the map joiner put in (below)
 |---|---|
 | `version` | a reader knows what it may find; an old folder still loads. A newer version than the reader's is refused, and said |
 | `layers` | which layers are there: "not there" is different from "nothing here" |
-| `road_graph` | routing needs the whole road graph. It is small, so it stays one file |
+| `next_id` | the lane layer's next new id: never given twice, by the importer or the editor |
 | `joined` | each area the map joiner put in, oldest first: [Joining a driven area](#joining-a-driven-area-tile-join) |
 
 A rewrite keeps what the writer doesn't know: the layers it skips (`cells`, `lamps`,
@@ -187,19 +191,16 @@ stops:
 | files | 258 |
 | validator | 0 errors; warnings: 14 lanes coming in from the map's edge, 6 stop lines a short lane runs on past, 97 widths, 544 joins tighter than the planning radius |
 
-## Lanes across a chunk's edge
+**The kerb check** (`kerb_check`, 18 Dec): each `kerb` line against the tiles' mapped
+kerbs (`kerbs/`, which the map joiner will make). Warnings only, printed by `tile-layers
+--lanemap` and the map editor's save:
 
-```text
-        chunk 0_0          │       chunk 1_0
-                           │
-   ══ lanelet A ═══════════╪══════▶══ lanelet B ═══▶
-                           │
-   lanes/0_0.osm: A        │  lanes/1_0.osm: A and B
-```
+| Warning | Means |
+|---|---|
+| a kerb line off every kerb | a `kerb` line more than 0.3 m from every mapped kerb |
+| a kerb across a lane | a mapped kerb crosses a lane between its lines |
 
-A lanelet is written **whole** into every chunk it touches, with its own ids. Loading
-both chunks keeps each id once: A is one lanelet again, and B follows A again.
-Each chunk's file is a real Lanelet2 map: `lanelet-map`, JOSM or Lanelet2 open it alone.
+No `kerbs/` folder (every map today): no warnings.
 
 ## Objects
 
@@ -219,9 +220,9 @@ An object in two chunks has one id, so it loads once.
 
 | From | Command | Writes |
 |---|---|---|
-| the campus (OpenStreetMap) | `pixi run campus` | every layer: lanes from `campus.osm`, stops from `lanes.yaml`, objects from `objects.yaml`, the lane layer from `lanemap.yaml` (`campus.osm` imported once) |
-| a drive, edited | `pixi run map-edit bags/<drive>/map`, then **Approve and save** | the new folder's `chunks/`: costmap, NDT, the labels as objects; lanes if the drive's folder has a `lanes.osm` |
-| any folder with a `chunks.yaml` | `cargo run --release --features sdf --bin tile-layers -- <tiles> --osm F --datum LAT,LON --stops F --objects F --scene WORLD.sdf --lanemap F` (in `ros/bringup/aav_description/map-tiles`) | the layers given |
+| the campus (OpenStreetMap) | `pixi run campus` | every layer: stops from `lanes.yaml`, objects from `objects.yaml`, the lane layer from `lanemap.yaml` (`campus.osm` imported once) |
+| a drive, edited | `pixi run map-edit bags/<drive>/map`, then **Approve and save** | the new folder's `chunks/`: costmap, NDT, the labels as objects; the lane layer if the drive's folder has a `lanes.osm` (imported) |
+| any folder with a `chunks.yaml` | `cargo run --release --features sdf --bin tile-layers -- <tiles> --datum LAT,LON --stops F --objects F --scene WORLD.sdf --lanemap F` (in `ros/bringup/aav_description/map-tiles`) | the layers given |
 | a Lanelet2 `.osm` (ours, another team's) | `cargo run --release --bin lanemap-import -- map.osm lanemap.yaml` (in `.../lanelet-map`) | the lane layer in one file, for `--lanemap` |
 
 On the campus `tile-layers` takes 2.5 s with the scene (0.8 s without).
@@ -313,43 +314,26 @@ Approve (step 5).
 | `map-tiles` (Rust, no ROS) | `Tiles::load(wanted)`: every layer of the chunks `map_chunks::wanted` picks round the car; `Tiles::text`: one chunk's file |
 | the map editor | the Lanes, Stop lines and Objects layers; opens a tiles folder as a map |
 | our costmap, NDT | the costmap and NDT layers, as before |
-| the views in a browser, `aav_web --maps` (5 Dec, off) | coarse, lanes, objects and scene round the camera; fine (and NDT with its key) round the car ([the design](designs/2026-12-05_screens-in-the-browser.md#9-the-chunk-streamer)) |
-| **our planner**, `lanes_from:=tiles` (2 Dec, a challenger, off) | the **lanes**: routed on the whole road graph, the lane line and its stop lines from the chunks along the route ([own planner](own-planner.md#lanes-from-the-map-tiles-lanes_fromtiles-2-dec-a-challenger)) |
+| the views in a browser, `aav_web --maps` (5 Dec, off) | coarse, the lane layer, objects and scene round the camera; fine (and NDT with its key) round the car ([the design](designs/2026-12-05_screens-in-the-browser.md#9-the-chunk-streamer)) |
+| **our planner, behaviour, the costmap, the MPC's corridor, lane pose** (`lanemap:=`, `lane_graph:=lanemap`, challengers) | the **lane layer**, loaded whole and validated at the start ([the lane layer](#the-lane-layer)) |
 
-The first node to read a new layer is the planner, behind its switch. By default it still
-reads `campus.osm` whole; behaviour reads its stops from `lanes.yaml`.
-
-### The planner's lanes, loaded as it goes
-
-```text
- each plan:  route on the whole road graph ──▶ the chunks it crosses + 3 x 3 round the car
-                                               + a ring round each
-             read the new ones, drop the rest ──▶ the lane line from those lanelets
-```
-
-| When | What loads |
-|---|---|
-| the first plan | every lane chunk along the route to the goal, and 5 x 5 round the car |
-| each replan | only the chunks not held yet; the ones behind are dropped |
-| on the campus | at most 29 of the 415 lane chunks held (the six tour legs, 2 Dec) |
-| an old folder (no `lanes/`) | none: the planner logs why and reads the `.osm` whole |
+By default the lane parts still read `lanes.yaml` (until gate 2 of the lane layer plan).
+The planner's Lanelet2 lanes from `lanes/`, loaded as it went (`lanes_from:=tiles`, 2 Dec),
+went on 18 Dec with the layer.
 
 ## Why this format
 
 | Choice | Why |
 |---|---|
-| Lanes as Lanelet2 `.osm`, whole lanelets | our `lanelet-map` reads it with no new code; stitching is "keep each id once"; any Lanelet2 tool opens a chunk |
-| Not lanes cut at the edge | cut lines need new joining code and break the lanelet's own shape |
+| Lanes as our own YAML, each item whole in its home tile | one reader, loaded whole at the start; the editor changes it (Lanelet2's `.osm` until 18 Dec) |
 | Stops and objects as small YAML | the same style as `labels.yaml` and `lanes.yaml` |
-| The road graph whole | routing needs all of it; the campus's is 3 MB |
 | `chunks.yaml` extended, not a new file | one manifest; version 1 readers still read the grid |
 
 ## Not done yet
 
-- Only the planner's lanes load from the tiles (`lanes_from:=tiles`, off). Next: the
-  behaviour planner's stop lines from `stops/` behind the same switch, then the objects.
-- Lanes for a drive's map need a lane map drawn first (`lanes.osm` in its folder).
-- The editor shows lanes, stops and objects; it cannot edit them yet.
+- The lane parts read the lane layer only behind `lanemap:=` (gate 2 makes it the default).
+- Lanes for a drive's map need a lane map drawn first (`lanes.osm` in its folder, imported).
+- The editor edits the lane layer's lines (the Lanes tool); stops and objects it shows only.
 
 ## Code
 

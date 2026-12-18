@@ -21,7 +21,7 @@
 #
 #   | World     | NDT's map (--ndt-map)  | and                                          |
 #   |-----------|------------------------|----------------------------------------------|
-#   | campus    | maps/ndt/campus.pcd    | --chunks maps/campus/chunks, --lanes campus.osm |
+#   | campus    | maps/ndt/campus.pcd    | --chunks maps/campus/chunks, --lanes lanemap.yaml |
 #   | test_lot  | maps/ndt/test_lot.pcd  |                                              |
 #   | road, empty, nothing heard | none  |                                              |
 #
@@ -50,7 +50,7 @@ world_maps() {
     campus)
       [ -f maps/ndt/campus.pcd ] && printf ' --ndt-map maps/ndt/campus.pcd'
       [ -d maps/campus/chunks ] && printf ' --chunks maps/campus/chunks'
-      [ -f maps/campus/campus.osm ] && printf ' --lanes maps/campus/campus.osm'
+      [ -f maps/campus/lanemap.yaml ] && printf ' --lanes maps/campus/lanemap.yaml'
       ;;
     test_lot)
       [ -f maps/ndt/test_lot.pcd ] && printf ' --ndt-map maps/ndt/test_lot.pcd'

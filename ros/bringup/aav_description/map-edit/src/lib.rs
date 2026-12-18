@@ -14,6 +14,7 @@
 //! | `Align` | moves the whole map (x, y, yaw) onto the street map; written into the YAML and the log |
 //! | `Delete` | a box (turned or not) and a height band: NDT's points go, the 2D cells become unknown, free or stay |
 //! | `Label`, `Relabel`, `Unlabel` | a box with a class: tree, building, parked car, pole, other |
+//! | `LaneEdit` (`lanes`) | a tiles folder's lane layer: a line moved, a point dragged, a paint; saved into `chunks-<n+1>/` |
 //!
 //! Points never move silently: the map in memory stays as read, the move is one logged
 //! edit, and the saved YAML says it (`placed: aligned_by_hand`, `edited:`).
@@ -22,6 +23,7 @@ pub mod editor;
 pub mod folder;
 pub mod geom;
 pub mod labels;
+pub mod lanes;
 pub mod layers;
 pub mod save;
 pub mod tiles;
@@ -30,6 +32,7 @@ pub use editor::{CellFill, Edit, EditError, Editor, Effect};
 pub use folder::{Cell, Grid2d, LoadError, MapFolder, Point3, TumPose};
 pub use geom::{Align, HeightBand, Point, Region};
 pub use labels::{Label, LabelClass, LabelSource, LabelsFile};
+pub use lanes::{LaneEdit, LaneEditError, LaneEditor};
 pub use layers::{chunk_outlines, grid_rgba, height_rgb, HeightImage};
 /// The tiles crate, for the window (`map_tiles::Tiles`).
 pub use map_tiles;

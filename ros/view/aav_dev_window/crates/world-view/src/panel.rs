@@ -103,10 +103,10 @@ impl Panel {
             layers.extend([Layer::Scene, Layer::Cells, Layer::Lamps]);
         }
         if self.draws_debug() {
-            layers.extend([Layer::Cells, Layer::Lanes]);
+            layers.extend([Layer::Cells, Layer::Lanemap]);
         }
         if self.draws_map() {
-            layers.extend([Layer::Coarse, Layer::Objects, Layer::Lanes]);
+            layers.extend([Layer::Coarse, Layer::Objects, Layer::Lanemap]);
         }
         layers
     }
@@ -124,7 +124,7 @@ impl Panel {
         self.draws_world() || self.draws_debug()
     }
 
-    /// Whether it wants the lane map whole (`campus.osm`, from `/views/assets/`).
+    /// Whether it wants the lane layer whole (`lanemap.yaml`, from `/views/assets/`).
     #[must_use]
     pub fn wants_lanes(self) -> bool {
         self.draws_debug() || self.draws_map()
@@ -223,11 +223,11 @@ mod tests {
         );
         assert_eq!(
             Panel::Debug.layers(),
-            BTreeSet::from([Layer::Cells, Layer::Lanes])
+            BTreeSet::from([Layer::Cells, Layer::Lanemap])
         );
         assert_eq!(
             Panel::Map.layers(),
-            BTreeSet::from([Layer::Coarse, Layer::Objects, Layer::Lanes])
+            BTreeSet::from([Layer::Coarse, Layer::Objects, Layer::Lanemap])
         );
         let all = Panel::All.layers();
         for p in [Panel::World, Panel::Debug, Panel::Map] {

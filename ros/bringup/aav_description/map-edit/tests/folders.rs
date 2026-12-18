@@ -241,14 +241,19 @@ fn a_save_writes_the_labels_and_lanes_into_the_tiles() {
     .expect("labelled");
     let out = root.join("map-edit-1");
     let saved = ed.save(&out).expect("saved");
-    assert_eq!(saved.layers, [1, 1], "one chunk of objects, one of lanes");
+    assert_eq!(
+        saved.layers,
+        [1, 1],
+        "one chunk of objects, one of the lane layer"
+    );
     assert!(out.join("lanes.osm").exists());
 
     let tiles = map_tiles::Tiles::open(&out.join("chunks")).expect("opens");
     assert_eq!(tiles.manifest().version, 3);
-    assert_eq!(
-        tiles.manifest().road_graph.as_deref(),
-        Some(Path::new("../lanes.osm"))
+    assert!(tiles.manifest().has(map_tiles::Layer::Lanemap));
+    assert!(
+        !out.join("chunks/lanes").exists(),
+        "no Lanelet2 layer since 18 Dec"
     );
     assert_eq!(tiles.manifest().datum, Some([45.386, -75.696]));
     let loaded = tiles
@@ -261,11 +266,8 @@ fn a_save_writes_the_labels_and_lanes_into_the_tiles() {
     assert_eq!(objects.len(), 1);
     assert_eq!(objects[0].class, map_tiles::ObjectClass::ParkedCar);
     assert_eq!(objects[0].band_m, Some([0.0, 2.0]));
-    let lanes = loaded.lanes.expect("lanes");
-    assert_eq!(
-        lanes.lanelets().map(|l| l.id).collect::<Vec<_>>(),
-        vec![100]
-    );
+    let (layer, _) = lanelet_map::LaneLayer::load(&out.join("chunks")).expect("the lane layer");
+    assert_eq!(layer.lanes.len(), 1, "the one lanelet, imported");
     assert!(loaded.costmap.is_some() && loaded.ndt.is_some());
 
     // The tiles open again as a map: the same points, the wall on the 2D map, the datum.
@@ -281,7 +283,7 @@ fn a_save_writes_the_labels_and_lanes_into_the_tiles() {
     let far = std::collections::BTreeSet::from([map_chunks::ChunkKey::new(9, 9)]);
     assert!(MapFolder::from_tiles(&out.join("chunks"), &far).is_err());
 
-    // Without a lane map: objects only, and no road graph.
+    // Without a lane map: objects only, and no lane layer.
     fs::remove_file(source.join("lanes.osm")).expect("removed");
     let mut ed = Editor::new(MapFolder::load(&source).expect("loads"));
     ed.apply(Edit::Align {
@@ -291,8 +293,7 @@ fn a_save_writes_the_labels_and_lanes_into_the_tiles() {
     let out = root.join("map-edit-2");
     assert_eq!(ed.save(&out).expect("saved").layers, [0, 0]);
     let tiles = map_tiles::Tiles::open(&out.join("chunks")).expect("opens");
-    assert!(tiles.manifest().road_graph.is_none());
-    assert!(!tiles.manifest().has(map_tiles::Layer::Lanes));
+    assert!(!tiles.manifest().has(map_tiles::Layer::Lanemap));
     let _ = fs::remove_dir_all(&root);
 }
 

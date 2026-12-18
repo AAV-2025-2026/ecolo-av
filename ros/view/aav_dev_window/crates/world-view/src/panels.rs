@@ -385,7 +385,8 @@ pub struct WorldNews {
     pub plan: Vec<Point>,
     /// The road ahead, on the map (drawn with the plan, key P).
     pub road_ahead: feed::RoadAhead,
-    /// The lane map's painted lines (`--lanes`, a Lanelet2 .osm), drawn with the road.
+    /// The lane layer's painted lines (`--lanes`: a tiles folder or a `lanemap.yaml`), drawn
+    /// with the road.
     pub lanes: Vec<LaneLine>,
     /// The map's chunks (`--chunks`, a folder with chunks.yaml): those loaded for the car
     /// and its route (`chunks::loaded`, as the planner and NDT load them, TODO 175), each

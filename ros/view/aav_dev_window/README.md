@@ -35,8 +35,8 @@ Then PLOTS, EVENTS, DIAGNOSTICS and CAR, what Foxglove and RViz showed
 | `src/ros.rs` | the node `dev_window`, as a `Feed` (the `ros` feature): its writers (goal, e-stop, cancel, heartbeat, only with `--developer`); its subscriptions are feed-ros's |
 | [`crates/feed-ros`](./crates/feed-ros/README.md) | ROS messages to the feed's `Update`, subscriptions only (5 Dec; was `src/ros.rs`): shared with `aav_web`'s `update` frame (the screens in the browser, step 4). Its docstring lists every topic |
 | `config/dev_window.yaml` | every topic's name |
-| `src/map_edit/main.rs` | the map editor (`pixi run map-edit`, TODO 251): its own binary, `map_edit`; no ROS. The edits are the `map-edit` crate's ([docs/map-editor.md](../../../docs/map-editor.md)) |
-| `src/map_edit/tool.rs` | its tools: a drag into a box, an align drag or key: no Bevy, no egui, tested |
+| `src/map_edit/main.rs` | the map editor (`pixi run map-edit`, TODO 251): its own binary, `map_edit`; no ROS. On a tiles folder with a lane layer, the Lanes tool (L) drags a line or one point, and saves `chunks-<n+1>/`. The edits are the `map-edit` crate's ([docs/map-editor.md](../../../docs/map-editor.md)) |
+| `src/map_edit/tool.rs` | its tools: a drag into a box, an align drag or key, the Lanes tool's nearest lane point (`nearest_point`): no Bevy, no egui, tested |
 | `src/map_edit/streets.rs` | its street map: the tiles round the map, read once (`map-core`) |
 | `src/ladder_window/main.rs` | the tests screen (`pixi run ladder-window`, TODO 271, 277): its own binary, `ladder_window`; no ROS ([Proving it](../../../docs/proving-it.md#the-tests-screen-pixi-run-ladder-window)) |
 | `src/ladder_window/draw.rs` | its drawing, in egui, Ben's layout of 29 Nov: at the top **Run all** (or **Stop**) and one status line (the rung running, which of how many, its step, the time, the load); on the left the rungs, 1 at the top, a drawn mark each (tick, cross, amber triangle for a fail on a busy computer, play arrow for running), the not-built ones folded; in the middle the picked rung's steps, numbered 1, 2, 3; on the right the one picked (its graph, 2-3 marked lines, its Run), and small tabs for the rest: BEFORE YOU START (the checks, the simulated car's stands), ON THE CAR, BY HAND, RESEARCH; at the bottom the messages. The one running is ringed and says NOW; the selection follows it until a click |
@@ -61,7 +61,7 @@ pixi run dev-window --watch                        # listens to the network it's
 pixi run dev-window --all-layers --seconds 12      # the speed test: prints the frame rate
 pixi run dev-window --live --map-whole             # the map panel starts on the whole map
 pixi run dev-window --cubes 60000 --seconds 8 --screenshot /tmp/window.png
-pixi run dev-window --live --lanes maps/campus/campus.osm   # the lane map's lines (pixi run campus)
+pixi run dev-window --live --lanes maps/campus/lanemap.yaml # the lane layer's lines (pixi run campus)
 pixi run dev-window --live --chunks maps/campus/chunks     # the chunks loaded, their saved map
 pixi run dev-window --live --chunks maps/campus/chunks --map 2.5d   # the map tilted, the buildings as blocks (--map-up car: the car's way up)
 pixi run dev-window --page where                   # starts on a page: sensors, where, sees or plan
@@ -235,7 +235,7 @@ on the map, with `--chunks` and `--lanes`; key H.
 | zoomed out: the route | thick violet line | `/drivers/nav/route/path` (street_router), latched |
 | middle: the chunks loaded | each chunk's square, labelled `(i, j) fine` (blue; the car's own light blue) or `(i, j) coarse` (amber) | `chunks::loaded`: `map_chunks::wanted` on the car and the route (the plan with no route), 100 m ahead |
 | middle: the saved static map | each loaded chunk's `.pgm`, at its detail (0.25 m or 1 m) | `--chunks` folder (`chunk-map`), read once per chunk |
-| the lanes | white lines, grey dashes, amber kerbs, red stop lines | `--lanes` (a Lanelet2 `.osm`) |
+| the lanes | white lines, grey dashes, amber kerbs, red stop lines | `--lanes` (the lane layer: a tiles folder, or `lanemap.yaml`) |
 
 With `--chunks`, the map fits the chunks loaded until you move it. Pretend data has a
 route out of its lot (`pretend::route`). Seen 16 Nov only off screen (the screen was

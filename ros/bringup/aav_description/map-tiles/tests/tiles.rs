@@ -1,16 +1,15 @@
-//! A tiles folder written and read back: every layer, lanes stitched across a chunk's
-//! edge, an old folder with only the costmap and NDT, a layer missing.
+//! A tiles folder written and read back: every layer, an old folder with only the costmap
+//! and NDT, a folder with the Lanelet2 layer of before 18 Dec, a layer missing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lanelet_map::Origin;
 use map_chunks::files::write_chunks;
 use map_chunks::{wanted, ChunkKey, Detail, Grid, Point, WholeMap};
 use map_tiles::items::{objects_from_world_yaml, stops_from_lanes_yaml};
-use map_tiles::write::{relative_road_graph, write_layers, Sources};
-use map_tiles::{all_at, lanes, Layer, Manifest, Object, ObjectClass, ObjectSource, Stop, Tiles};
+use map_tiles::write::{write_layers, Sources};
+use map_tiles::{all_at, Layer, Manifest, Object, ObjectClass, ObjectSource, Stop, Tiles};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("map-tiles-{name}-{}", std::process::id()));
@@ -22,61 +21,6 @@ fn scratch(name: &str) -> PathBuf {
 /// 64 m chunks from (0, 0).
 fn grid() -> Grid {
     Grid::new(Point::new(0.0, 0.0), 64.0).expect("a grid")
-}
-
-/// Two lanelets in a row along y = 10..13.5: A from x = 40 to 70 (over chunk 0's edge at
-/// 64), B from 70 to 100 (chunk 1 only), with a stop line and a stop sign at B's end.
-fn two_lanelets() -> String {
-    let node = |id: i64, x: f64, y: f64| {
-        format!(
-            "<node id=\"{id}\" lat=\"0\" lon=\"0\"><tag k=\"local_x\" v=\"{x}\"/>\
-             <tag k=\"local_y\" v=\"{y}\"/></node>"
-        )
-    };
-    let way = |id: i64, nodes: &[i64], kind: &str, subtype: &str| {
-        let nds: String = nodes.iter().map(|n| format!("<nd ref=\"{n}\"/>")).collect();
-        format!(
-            "<way id=\"{id}\">{nds}<tag k=\"type\" v=\"{kind}\"/>\
-             <tag k=\"subtype\" v=\"{subtype}\"/></way>"
-        )
-    };
-    let lanelet = |id: i64, left: i64, right: i64, rule: Option<i64>| {
-        let rule = rule.map_or(String::new(), |r| {
-            format!("<member type=\"relation\" role=\"regulatory_element\" ref=\"{r}\"/>")
-        });
-        format!(
-            "<relation id=\"{id}\"><member type=\"way\" role=\"left\" ref=\"{left}\"/>\
-             <member type=\"way\" role=\"right\" ref=\"{right}\"/>{rule}\
-             <tag k=\"type\" v=\"lanelet\"/><tag k=\"subtype\" v=\"road\"/></relation>"
-        )
-    };
-    [
-        node(1, 40.0, 10.0),
-        node(2, 55.0, 10.0),
-        node(3, 70.0, 10.0),
-        node(4, 100.0, 10.0),
-        node(5, 40.0, 13.5),
-        node(6, 55.0, 13.5),
-        node(7, 70.0, 13.5),
-        node(8, 100.0, 13.5),
-        node(9, 120.0, 20.0),
-        way(10, &[5, 6, 7], "line_thin", "dashed"),
-        way(11, &[1, 2, 3], "line_thin", "solid"),
-        way(12, &[7, 8], "line_thin", "dashed"),
-        way(13, &[3, 4], "curbstone", "high"),
-        way(14, &[4, 8], "stop_line", ""),
-        way(15, &[9], "traffic_sign", "stop"),
-        lanelet(100, 10, 11, None),
-        lanelet(101, 12, 13, Some(200)),
-        "<relation id=\"200\"><member type=\"way\" role=\"ref_line\" ref=\"14\"/>\
-         <member type=\"way\" role=\"refers\" ref=\"15\"/>\
-         <tag k=\"type\" v=\"regulatory_element\"/><tag k=\"subtype\" v=\"traffic_sign\"/>\
-         </relation>"
-            .to_string(),
-    ]
-    .iter()
-    .fold(String::from("<osm version=\"0.6\">\n"), |s, e| s + e + "\n")
-        + "</osm>\n"
 }
 
 /// A folder as `chunk-map` and `ndt-chunks` leave it: a costmap free round (0..128,
@@ -132,29 +76,20 @@ fn full_folder(name: &str) -> PathBuf {
     let dir = scratch(name);
     let tiles = dir.join("chunks");
     old_folder(&tiles);
-    let osm = dir.join("lanes.osm");
-    fs::write(&osm, two_lanelets()).expect("the lane map");
-    let text = two_lanelets();
     let stops = stops();
     let objects = objects();
     write_layers(
         &tiles,
         &Sources {
-            lanes: Some((&text, Origin::default())),
             stops: Some(&stops),
             objects: Some(&objects),
             scene: None,
             lanemap: None,
-            road_graph: Some(relative_road_graph(&tiles, &osm)),
             datum: Some([45.386, -75.696]),
         },
     )
     .expect("the layers");
     tiles
-}
-
-fn ids(map: &lanelet_map::LaneletMap) -> BTreeSet<i64> {
-    map.lanelets().map(|l| l.id).collect()
 }
 
 #[test]
@@ -163,11 +98,9 @@ fn every_layer_round_trips() {
     let tiles = Tiles::open(&tiles_dir).expect("opens");
     let m = tiles.manifest();
     assert_eq!(m.version, 3);
-    assert_eq!(m.road_graph.as_deref(), Some(Path::new("../lanes.osm")));
     assert_eq!(m.datum, Some([45.386, -75.696]));
     assert_eq!(m.layers[&Layer::Fine], 2);
     assert_eq!(m.layers[&Layer::Ndt], 2);
-    assert_eq!(m.layers[&Layer::Lanes], 2, "0_0 (A) and 1_0 (A and B)");
     assert_eq!(m.layers[&Layer::Stops], 1);
     assert_eq!(
         tiles.keys(Layer::Objects),
@@ -181,46 +114,9 @@ fn every_layer_round_trips() {
     assert_eq!(ndt[&ChunkKey::new(1, 0)][0].z, 2.0);
     assert_eq!(loaded.stops, Some(stops()));
     assert_eq!(loaded.objects, Some(objects()), "each object once, by id");
-    let lanes = loaded.lanes.expect("lanes");
-    assert_eq!(ids(&lanes), BTreeSet::from([100, 101]));
-    let stop_rule = lanes
-        .rule(200)
-        .expect("the stop sign came with its lanelet");
-    assert!(stop_rule.is_stop());
-    let road_graph = tiles.road_graph().expect("reads").expect("named");
-    assert_eq!(ids(&road_graph), ids(&lanes));
     // The manifest reads back the same after it is written again.
     m.write(&tiles_dir).expect("writes");
     assert_eq!(&Manifest::read(&tiles_dir).expect("reads"), m);
-}
-
-#[test]
-fn lanes_stitch_across_a_chunk_edge() {
-    let tiles = Tiles::open(&full_folder("stitch")).expect("opens");
-    let whole = lanelet_map::LaneletMap::from_osm(&two_lanelets(), Origin::default())
-        .expect("the whole map");
-
-    // Chunk 0_0 alone: A whole, though it runs on into 1_0; B is not there.
-    let left = tiles
-        .load(&all_at([ChunkKey::new(0, 0)], Detail::Fine))
-        .expect("loads");
-    let left = left.lanes.expect("lanes");
-    assert_eq!(ids(&left), BTreeSet::from([100]));
-    assert_eq!(left.lanelet(100), whole.lanelet(100));
-
-    // Both: one A, not two, and B follows it again.
-    let both = tiles
-        .load(&wanted(&grid(), Point::new(60.0, 11.0), &[], 0.0))
-        .expect("loads");
-    let both = both.lanes.expect("lanes");
-    assert_eq!(ids(&both), BTreeSet::from([100, 101]));
-    assert_eq!(both.following(100), &[101]);
-    assert_eq!(both.lanelet(101), whole.lanelet(101));
-    assert_eq!(
-        both.route(100, 101),
-        whole.route(100, 101),
-        "the route across the edge"
-    );
 }
 
 #[test]
@@ -238,8 +134,33 @@ fn an_old_folder_still_loads() {
         .expect("loads");
     assert_eq!(loaded.costmap.map(|c| c.len()), Some(2));
     assert_eq!(loaded.ndt.map(|n| n.len()), Some(2));
-    assert!(loaded.lanes.is_none() && loaded.stops.is_none() && loaded.objects.is_none());
-    assert!(tiles.road_graph().expect("no graph is fine").is_none());
+    assert!(loaded.stops.is_none() && loaded.objects.is_none());
+}
+
+#[test]
+fn a_folder_with_the_lanelet2_layer_reads_and_keeps_it() {
+    // Before 18 Dec (the lane layer plan's step 10) a folder had lanes/ (.osm) and named
+    // the whole Lanelet2 map as its road_graph: both read as things this crate doesn't
+    // know, kept on a rewrite, never read.
+    let tiles_dir = full_folder("lanelet2");
+    fs::write(
+        tiles_dir.join("chunks.yaml"),
+        "version: 3\norigin: [0.0, 0.0]\nsize: 64.0\n\
+         layers: {fine: 2, coarse: 2, ndt: 2, lanes: 2, stops: 1, objects: 2}\n\
+         road_graph: ../campus.osm\n",
+    )
+    .expect("written");
+    let m = Manifest::read(&tiles_dir).expect("reads");
+    assert_eq!(m.skipped, BTreeMap::from([("lanes".to_owned(), 2)]));
+    assert!(m.extra.contains_key("road_graph"));
+    m.write(&tiles_dir).expect("writes");
+    let again = fs::read_to_string(tiles_dir.join("chunks.yaml")).expect("reads");
+    assert!(again.contains("lanes: 2") && again.contains("road_graph: ../campus.osm"));
+    let tiles = Tiles::open(&tiles_dir).expect("opens");
+    let loaded = tiles
+        .load(&all_at(tiles.all_keys(), Detail::Coarse))
+        .expect("loads");
+    assert_eq!(loaded.stops, Some(stops()));
 }
 
 #[test]
@@ -265,17 +186,8 @@ fn a_missing_layer_or_chunk_file() {
     let far = tiles
         .load(&all_at([ChunkKey::new(9, 9)], Detail::Fine))
         .expect("loads");
-    assert_eq!(far.lanes.map(|l| l.lanelets().count()), Some(0));
+    assert_eq!(far.stops.map(|s| s.len()), Some(0));
     assert_eq!(far.costmap.map(|c| c.len()), Some(0));
-}
-
-#[test]
-fn two_maps_in_one_folder_are_refused() {
-    let a = two_lanelets();
-    let b = a.replace("v=\"100\"", "v=\"101\""); // node 4 moved: same id, other text
-    assert_ne!(a, b);
-    let err = lanes::join([a.as_str(), b.as_str()]).expect_err("refused");
-    assert!(err.to_string().contains("node 4"), "{err}");
 }
 
 #[test]

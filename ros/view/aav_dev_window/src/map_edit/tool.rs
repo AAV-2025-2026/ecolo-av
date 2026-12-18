@@ -5,6 +5,7 @@
 //! | Pan (P) | moves the view | |
 //! | Box (B) | draws a box: then Delete, or Label | Delete / Backspace, Esc |
 //! | Align (A) | moves our map over the street map | arrows: 5 cm (shift 50 cm); Q / E: turn 0.1° (shift 1°) |
+//! | Lanes (L) | drags the lane line's point under the pointer (the tiles' lane layer) | |
 //!
 //! Every tool: the wheel or a pinch zooms, a right or middle drag pans, Cmd/Ctrl+Z undoes.
 
@@ -20,11 +21,13 @@ pub enum Tool {
     Box,
     /// Moves our map.
     Align,
+    /// Drags a lane line's point.
+    Lanes,
 }
 
 impl Tool {
     /// Every tool, in the order the panel lists them.
-    pub const ALL: [Self; 3] = [Self::Pan, Self::Box, Self::Align];
+    pub const ALL: [Self; 4] = [Self::Pan, Self::Box, Self::Align, Self::Lanes];
 
     /// The words on its button.
     #[must_use]
@@ -33,6 +36,7 @@ impl Tool {
             Self::Pan => "Pan (P)",
             Self::Box => "Box (B)",
             Self::Align => "Align (A)",
+            Self::Lanes => "Lanes (L)",
         }
     }
 }
@@ -95,9 +99,48 @@ pub fn nudged(align: Align, key: Nudge, big: bool, pivot: Point) -> Align {
     }
 }
 
+/// Pixels from the pointer within which a lane line's point is picked.
+pub const PICK_PX: f64 = 12.0;
+
+/// The lane line's point nearest `at` (map, m), within `within` m: (line id, its index).
+#[must_use]
+pub fn nearest_point<'a>(
+    lines: impl IntoIterator<Item = (i64, &'a [[f64; 2]])>,
+    at: Point,
+    within: f64,
+) -> Option<(i64, usize)> {
+    lines
+        .into_iter()
+        .flat_map(|(id, points)| {
+            points
+                .iter()
+                .enumerate()
+                .map(move |(i, p)| (id, i, (p[0] - at.x).hypot(p[1] - at.y)))
+        })
+        .filter(|&(_, _, d)| d <= within)
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(id, i, _)| (id, i))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nearest_lane_point_within_reach_is_picked() {
+        let a = [[0.0, 0.0], [10.0, 0.0]];
+        let b = [[0.0, 3.5], [10.0, 3.4]];
+        let lines = || [(1, &a[..]), (2, &b[..])];
+        assert_eq!(
+            nearest_point(lines(), Point::new(9.5, 3.0), 1.0),
+            Some((2, 1))
+        );
+        assert_eq!(
+            nearest_point(lines(), Point::new(0.2, 0.1), 1.0),
+            Some((1, 0))
+        );
+        assert_eq!(nearest_point(lines(), Point::new(5.0, 1.7), 1.0), None);
+    }
 
     #[test]
     fn a_click_is_not_a_box() {

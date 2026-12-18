@@ -1,35 +1,35 @@
-//! Write the lanes, stops and objects layers into a tiles folder (map-tiles,
+//! Write the stops, objects, scene and lane layers into a tiles folder (map-tiles,
 //! `docs/map-tiles.md`). `pixi run campus` runs it after `chunk-map` and `ndt-chunks`.
 //!
 //! ```text
-//! tile-layers <tiles> [--osm FILE] [--datum LAT,LON] [--stops LANES_YAML] [--objects OBJECTS_YAML]
+//! tile-layers <tiles> [--datum LAT,LON] [--stops LANES_YAML] [--objects OBJECTS_YAML]
 //!             [--scene WORLD_SDF] [--lanemap LANEMAP_YAML]
 //! ```
 //!
-//! `--osm`: a Lanelet2 map, cut into `lanes/` and named in the manifest as the road graph.
 //! `--stops`: a `lanes.yaml` with `stops:`. `--objects`: a world's `objects.yaml`.
 //! `--scene`: a world's SDF (`campus.sdf`), its meshes cut into `scene/` (the screens in the
 //! browser, step 3). `--lanemap`: a lane layer in one file (`lanemap-import`'s), each item
-//! into its home tile in `lanemap/`, `layers.lanemap` and `next_id` set.
+//! into its home tile in `lanemap/`, `layers.lanemap` and `next_id` set; then the kerb
+//! check against the folder's measured kerbs (`kerbs/`, if any): warnings only.
+//! (`--osm`, the Lanelet2 `lanes/` layer, went on 18 Dec: `lanemap-import` reads a `.osm`.)
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use lanelet_map::{LaneLayer, Origin};
+use lanelet_map::LaneLayer;
 use map_tiles::items::{objects_from_world_yaml, stops_from_lanes_yaml};
 use map_tiles::scene::soups_from_world;
-use map_tiles::write::{relative_road_graph, write_layers, Sources};
+use map_tiles::write::{write_layers, Sources};
 
-const USAGE: &str = "usage: tile-layers <tiles> [--osm FILE] [--datum LAT,LON] \
+const USAGE: &str = "usage: tile-layers <tiles> [--datum LAT,LON] \
                      [--stops LANES_YAML] [--objects OBJECTS_YAML] [--scene WORLD_SDF] \
                      [--lanemap LANEMAP_YAML]";
 
 #[derive(Debug, Default)]
 struct Args {
     tiles: PathBuf,
-    osm: Option<PathBuf>,
     datum: Option<[f64; 2]>,
     stops: Option<PathBuf>,
     objects: Option<PathBuf>,
@@ -43,7 +43,13 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
-            "--osm" => out.osm = Some(value()?.into()),
+            "--osm" => {
+                return Err(
+                    "--osm went on 18 Dec: lanemap-import makes the lane layer from a \
+                            .osm, then --lanemap"
+                        .into(),
+                )
+            }
             "--stops" => out.stops = Some(value()?.into()),
             "--objects" => out.objects = Some(value()?.into()),
             "--scene" => out.scene = Some(value()?.into()),
@@ -74,7 +80,6 @@ fn read(path: &Path) -> Result<String, String> {
 
 fn run(args: &Args) -> Result<(), String> {
     let started = Instant::now();
-    let osm = args.osm.as_deref().map(read).transpose()?;
     let stops = match &args.stops {
         Some(path) => Some(
             stops_from_lanes_yaml(&read(path)?).map_err(|e| format!("{}: {e}", path.display()))?,
@@ -98,19 +103,11 @@ fn run(args: &Args) -> Result<(), String> {
         Some(path) => Some(LaneLayer::from_yaml(&read(path)?, path).map_err(|e| e.to_string())?),
         None => None,
     };
-    let origin = args
-        .datum
-        .map_or_else(Origin::default, |[lat, lon]| Origin { lat, lon });
     let sources = Sources {
-        lanes: osm.as_deref().map(|text| (text, origin)),
         stops: stops.as_deref(),
         objects: objects.as_deref(),
         scene: scene.as_deref(),
         lanemap: lanemap.as_ref(),
-        road_graph: args
-            .osm
-            .as_deref()
-            .map(|graph| relative_road_graph(&args.tiles, graph)),
         datum: args.datum,
     };
     let manifest = write_layers(&args.tiles, &sources).map_err(|e| e.to_string())?;
@@ -126,6 +123,14 @@ fn run(args: &Args) -> Result<(), String> {
         counts.join(", "),
         started.elapsed().as_secs_f64()
     );
+    // The kerb check (warnings only; no kerbs/ in the folder: nothing to say).
+    if let Some(layer) = &lanemap {
+        let warnings =
+            map_tiles::kerb_check::check_folder(&args.tiles, layer).map_err(|e| e.to_string())?;
+        for w in &warnings {
+            println!("tile-layers: warning: {w}");
+        }
+    }
     Ok(())
 }
 

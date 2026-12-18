@@ -54,7 +54,7 @@ The proof's edit, drawn from the saved files (not the window):
 | 64 m chunks | the chunks a save will write | `map-chunks`' grid |
 | Labels | each label's box and class | `labels.yaml` |
 | Path | the drive, red | `poses.tum` |
-| Lanes | lane lines (white; dashed where a lane change is allowed), kerbs (grey), stop lines (red), each lane's middle (faint blue: where routes run) | the tiles' `lanes/` |
+| Lanes | lane lines (white; dashed where a lane change is allowed), kerbs (grey), stop lines (red), each lane's middle (faint blue: where routes run) | the tiles' lane layer (`lanemap/`) where they have one, else `lanes/` |
 | Stop lines | each stop's bar across the road, red | the tiles' `stops/` |
 | Objects | each static object's outline, in its class's colour | the tiles' `objects/` |
 
@@ -70,6 +70,7 @@ The proof's edit, drawn from the saved files (not the window):
 | label the box | pick tree, building, parked car, pole or other, then **Label box** |
 | change or remove a label | its row in **Labels** |
 | line our map up | Align tool (A): drag; arrows 5 cm (shift 50 cm); Q / E turn 0.1° (shift 1°); or type x, y, yaw and **Apply** |
+| move a lane line | Lanes tool (L): drag a line's point (a tiles folder with a lane layer, the map not aligned); **Undo lane edit**; Cmd/Ctrl+Z in the Lanes tool |
 | undo | Cmd/Ctrl+Z, or **Undo** |
 | approve | **Approve and save…**, check the summary, **Approve and save** |
 
@@ -85,9 +86,24 @@ map opened is never written over; a folder already there is refused.
 | `poses.tum` | the path, moved with the map |
 | `labels.yaml` | the labels, in the map frame |
 | `edits.yaml` | every edit, in order, and what each changed |
-| `chunks/` | cut again, by the same code as `map-drive` (`map-chunks`, `ndt-core`); with the labels as objects and, if the folder has a `lanes.osm`, its lanes ([Map tiles](map-tiles.md)) |
+| `chunks/` | cut again, by the same code as `map-drive` (`map-chunks`, `ndt-core`); with the labels as objects and, if the folder has a `lanes.osm`, its lane layer (imported from it; [Map tiles](map-tiles.md)) |
 | `lanes.osm` | the lane map, copied as it is, if the folder has one |
 | `closures.yaml`, `poses_slam.tum` | copied |
+
+### Saving lanes: a new tiles folder
+
+**Save lanes** writes the edited lane layer into a **new** tiles folder beside the one
+opened (`chunks-1` → `chunks-2`), never over it. One history (the map joiner's rule):
+
+| Rule | Why |
+|---|---|
+| the folder opened is only read; the new one shares its other files (hard links) | the old map stays whole; no disk wasted |
+| refused if the link (`maps/campus/chunks`) names another folder than when it opened | two writers from one folder would drop one's work: open again, edit the current map |
+| refused if the edited layer has a validator error (nothing written) | a broken lane layer never reaches a reader |
+| `edits.yaml` says `from:` and every edit | the record |
+| the kerb check runs first: a drawn kerb more than 0.3 m from a measured one, or a measured kerb across a lane, is a note | warnings only; no `kerbs/` yet, so none today |
+
+Only Approve (the joiner's step 5, not built yet) points the link at the new folder.
 
 **Lining up never moves points silently.** The map in memory stays as read. The move is
 one edit in the log. On save, the points, the 2D map, the path and the labels move

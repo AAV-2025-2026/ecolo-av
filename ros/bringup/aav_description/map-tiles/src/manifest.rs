@@ -7,12 +7,14 @@
 //! size: 64                      # one chunk's edge, m
 //! fine: 625                     # kept for version 1's readers
 //! coarse: 625
-//! layers: {fine: 625, coarse: 625, ndt: 412, lanes: 98, stops: 21, objects: 377, scene: 240}
+//! layers: {fine: 625, coarse: 625, ndt: 412, stops: 21, objects: 377, scene: 240, lanemap: 258}
 //! datum: [45.386, -75.696]      # optional: where the map frame sits on the Earth
-//! road_graph: ../campus.osm     # optional: the whole Lanelet2 map, for routing
 //! joined: [...]                 # optional: each area the map joiner put in (tile-join)
 //! next_id: 5121                 # optional: the lane layer's next new id (lanemap/)
 //! ```
+//!
+//! An old folder's `road_graph` (the Lanelet2 map, until 18 Dec) is kept in `extra`, and its
+//! `lanes` layer in `skipped`: neither is read.
 //!
 //! A version 1 file (no `version`, no `layers`) reads as the layers whose folders exist.
 //!
@@ -28,7 +30,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use map_chunks::{Grid, Point};
 use serde::{Deserialize, Serialize};
@@ -50,8 +52,6 @@ pub struct Manifest {
     pub layers: BTreeMap<Layer, usize>,
     /// Where the map frame's origin is on the Earth (latitude, longitude, degrees).
     pub datum: Option<[f64; 2]>,
-    /// The whole Lanelet2 map, for routing: relative to the folder, or absolute.
-    pub road_graph: Option<PathBuf>,
     /// The layers the file lists that this reader doesn't know, each with its count:
     /// skipped when read, not refused, and written back as they were.
     pub skipped: BTreeMap<String, usize>,
@@ -85,8 +85,6 @@ struct Raw {
     layers: Option<BTreeMap<String, usize>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     datum: Option<[f64; 2]>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    road_graph: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     joined: Vec<Joined>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -107,7 +105,6 @@ impl Manifest {
             grid,
             layers: BTreeMap::new(),
             datum: None,
-            road_graph: None,
             skipped: BTreeMap::new(),
             joined: Vec::new(),
             next_id: None,
@@ -160,7 +157,6 @@ impl Manifest {
             grid,
             layers,
             datum: raw.datum,
-            road_graph: raw.road_graph,
             skipped,
             joined: raw.joined,
             next_id: raw.next_id,
@@ -190,7 +186,6 @@ impl Manifest {
                     .collect(),
             ),
             datum: self.datum,
-            road_graph: self.road_graph.clone(),
             joined: self.joined.clone(),
             next_id: self.next_id,
             extra: self.extra.clone(),
@@ -199,7 +194,7 @@ impl Manifest {
             .map_err(|e| TileError::Bad(dir.join(FILE), e.to_string()))?;
         let text = format!(
             "# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j\n\
-             # (map-tiles; docs/map-tiles.md). fine/ coarse/ .pgm, ndt/ .pcd, lanes/ .osm,\n\
+             # (map-tiles; docs/map-tiles.md). fine/ coarse/ .pgm, ndt/ .pcd,\n\
              # stops/, objects/ and lanemap/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.\n\
              # joined: the areas the map joiner put in (tile-join).\n{body}"
         );
@@ -211,12 +206,6 @@ impl Manifest {
     #[must_use]
     pub fn has(&self, layer: Layer) -> bool {
         self.layers.contains_key(&layer)
-    }
-
-    /// The road graph's path, from the folder.
-    #[must_use]
-    pub fn road_graph_in(&self, dir: &Path) -> Option<PathBuf> {
-        self.road_graph.as_ref().map(|p| dir.join(p))
     }
 }
 

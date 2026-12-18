@@ -11,7 +11,10 @@
 //! A tiles folder (`maps/campus/chunks`, with its `chunks.yaml`) opens as a map too: the
 //! chunks within `--reach` (3) of `--around` (0,0, the datum) if it has more than 49.
 //! Its lanes, stop lines and objects are drawn as layers (map-tiles, `docs/map-tiles.md`);
-//! a map-drive folder's own `chunks/` too, or another tiles folder with `--tiles`.
+//! a map-drive folder's own `chunks/` too, or another tiles folder with `--tiles`. A tiles
+//! folder with a lane layer (`lanemap/`) draws it, and its lines can be moved (the Lanes
+//! tool, L): Save lanes writes `chunks-<n+1>/` beside it, never over it (map-edit's
+//! `lanes.rs`: one history, refused if the link moved since the folder was opened).
 //!
 //! `--streets`: OpenStreetMap's tiles (default `maps/streets/ottawa.pmtiles`). `--select`
 //! starts with a box drawn (map metres). `--seconds` exits after S seconds; `--screenshot`
@@ -37,7 +40,8 @@ use map_core::{
 use map_edit::map_tiles::{ObjectClass, Tiles};
 use map_edit::{
     chunk_outlines, grid_rgba, keys_to_open, next_free, Align, CellFill, Edit, Editor, HeightBand,
-    HeightImage, LabelClass, MapFolder, Point, Region, Stroke, TileView, CHUNK_SIZE,
+    HeightImage, LabelClass, LaneEdit, LaneEditor, MapFolder, Point, Region, Stroke, TileView,
+    CHUNK_SIZE,
 };
 
 use crate::tool::{Nudge, Tool};
@@ -180,6 +184,10 @@ struct EditorUi {
     tile_view: TileView,
     /// They are the map's own chunks, so they move with the alignment (not `--tiles`).
     tiles_own: bool,
+    /// The tiles' lane layer, being edited (the Lanes tool), if they have one.
+    lanes: Option<LaneEditor>,
+    /// The lane line's point being dragged, and where the pointer is.
+    lane_drag: Option<((i64, usize), Point)>,
 }
 
 impl EditorUi {
@@ -228,6 +236,62 @@ impl EditorUi {
                 self.note(format!("undone: {}", describe(&edit)));
             }
             None => self.note("nothing to undo"),
+        }
+    }
+
+    /// The tiles' lanes drawn again from the edited lane layer.
+    fn lanes_changed(&mut self) {
+        if let Some(lanes) = &self.lanes {
+            self.tile_view.with_lane_layer(&lanes.layer());
+        }
+    }
+
+    fn lane_edit(&mut self, edit: LaneEdit) {
+        let Some(lanes) = self.lanes.as_mut() else {
+            return;
+        };
+        let words = edit.describe();
+        match lanes.apply(edit) {
+            Ok(()) => {
+                self.note(format!("lane edit: {words}"));
+                self.lanes_changed();
+            }
+            Err(why) => self.note(format!("lane edit refused: {why}")),
+        }
+    }
+
+    fn lane_undo(&mut self) {
+        let undone = self.lanes.as_mut().and_then(LaneEditor::undo);
+        match undone {
+            Some(edit) => {
+                self.note(format!("lane edit undone: {}", edit.describe()));
+                self.lanes_changed();
+            }
+            None => self.note("no lane edit to undo"),
+        }
+    }
+
+    fn lane_save(&mut self) {
+        let Some(lanes) = &self.lanes else {
+            return;
+        };
+        let mut notes = match lanes.kerb_warnings() {
+            Ok(warnings) => warnings
+                .iter()
+                .map(|w| format!("kerb check: {w}"))
+                .collect(),
+            Err(why) => vec![format!("kerb check: {why}")],
+        };
+        notes.push(match lanes.save(&map_edit::lanes::Checks::default()) {
+            Ok(out) => format!(
+                "lanes saved into {} ({} edits); Approve points the link at it",
+                out.display(),
+                lanes.edits().len()
+            ),
+            Err(why) => format!("lanes not saved: {why}"),
+        });
+        for note in notes {
+            self.note(note);
         }
     }
 
@@ -287,7 +351,7 @@ fn main() -> AppExit {
             return AppExit::from_code(2);
         }
     };
-    let (map, tile_view, tiles_own, tiles_note) = match open_map(&options) {
+    let (map, tile_view, tiles_own, tiles_note, lanes) = match open_map(&options) {
         Ok(opened) => opened,
         Err(why) => {
             eprintln!("map_edit: {why}");
@@ -366,6 +430,8 @@ fn main() -> AppExit {
         styled: false,
         tile_view,
         tiles_own,
+        lanes,
+        lane_drag: None,
     };
 
     App::new()
@@ -393,8 +459,12 @@ fn main() -> AppExit {
         .run()
 }
 
-/// The map, and the tiles' layers to draw over it: (map, view, its own chunks?, a note).
-fn open_map(options: &Options) -> Result<(MapFolder, TileView, bool, String), String> {
+/// What `open_map` opens: the map, the tiles' layers drawn over it, its own chunks?, a
+/// note, and the tiles' lane layer to edit if they have one.
+type Opened = (MapFolder, TileView, bool, String, Option<LaneEditor>);
+
+/// The map, and the tiles' layers to draw over it.
+fn open_map(options: &Options) -> Result<Opened, String> {
     let is_tiles = |dir: &std::path::Path| dir.join("chunks.yaml").is_file();
     let tiles_only = !options.map.join("ndt.pcd").exists() && is_tiles(&options.map);
     let mut opened_keys = None;
@@ -412,7 +482,7 @@ fn open_map(options: &Options) -> Result<(MapFolder, TileView, bool, String), St
         Some(dir) => (dir.clone(), false),
         None if tiles_only => (options.map.clone(), true),
         None if is_tiles(&own) => (own, true),
-        None => return Ok((map, TileView::default(), true, "no tiles".into())),
+        None => return Ok((map, TileView::default(), true, "no tiles".into(), None)),
     };
     let tiles = Tiles::open(&dir).map_err(|e| e.to_string())?;
     let keys = match opened_keys {
@@ -426,7 +496,15 @@ fn open_map(options: &Options) -> Result<(MapFolder, TileView, bool, String), St
             keys_to_open(&tiles, middle, reach.max(options.reach), MOST_CHUNKS)
         }
     };
-    let view = TileView::load(&tiles, &keys)?;
+    let mut view = TileView::load(&tiles, &keys)?;
+    // The lane layer, whole (it is loaded whole), drawn in the Lanelet2 lanes' place.
+    let lanes = if tiles.manifest().has(map_edit::map_tiles::Layer::Lanemap) {
+        let editor = LaneEditor::open(&dir).map_err(|e| e.to_string())?;
+        view.with_lane_layer(&editor.layer());
+        Some(editor)
+    } else {
+        None
+    };
     let note = format!(
         "tiles {} (version {}): {} chunks, {} lines, {} stops, {} objects",
         dir.display(),
@@ -436,7 +514,12 @@ fn open_map(options: &Options) -> Result<(MapFolder, TileView, bool, String), St
         view.stops.len(),
         view.objects.len()
     );
-    Ok((map, view, is_own, note))
+    let note = if lanes.is_some() {
+        format!("{note}; the lane layer (Lanes tool, L)")
+    } else {
+        note
+    };
+    Ok((map, view, is_own, note, lanes))
 }
 
 /// `--seconds` and `--screenshot`.
@@ -502,22 +585,32 @@ fn keys(ctx: &egui::Context, state: &mut EditorUi) {
     if ctx.egui_wants_keyboard_input() {
         return;
     }
-    let (undo, pan, boxes, align, delete, escape, shift) = ctx.input(|i| {
+    let (undo, pan, boxes, align, lanes, delete, escape, shift) = ctx.input(|i| {
         (
             i.modifiers.command && i.key_pressed(egui::Key::Z),
             i.key_pressed(egui::Key::P),
             i.key_pressed(egui::Key::B),
             i.key_pressed(egui::Key::A),
+            i.key_pressed(egui::Key::L),
             i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
             i.key_pressed(egui::Key::Escape),
             i.modifiers.shift,
         )
     });
     if undo {
-        state.undo();
+        if state.tool == Tool::Lanes {
+            state.lane_undo();
+        } else {
+            state.undo();
+        }
         return;
     }
-    for (pressed, tool) in [(pan, Tool::Pan), (boxes, Tool::Box), (align, Tool::Align)] {
+    for (pressed, tool) in [
+        (pan, Tool::Pan),
+        (boxes, Tool::Box),
+        (align, Tool::Align),
+        (lanes, Tool::Lanes),
+    ] {
         if pressed {
             state.tool = tool;
         }
@@ -596,6 +689,24 @@ fn side_panel(ui: &mut egui::Ui, state: &mut EditorUi) {
         state.fitted = false;
     }
     ui.separator();
+
+    if let Some(lanes) = &state.lanes {
+        ui.strong("Lanes (the tiles' lane layer)");
+        ui.label(format!(
+            "{}: {} lane edits. Lanes tool: drag a line's point.",
+            lanes.folder().display(),
+            lanes.edits().len()
+        ));
+        ui.horizontal(|ui| {
+            if ui.button("Undo lane edit").clicked() {
+                state.lane_undo();
+            }
+            if ui.button("Save lanes (new folder)").clicked() {
+                state.lane_save();
+            }
+        });
+        ui.separator();
+    }
 
     ui.strong("Align our map on the street map");
     let committed = state.editor.align();
@@ -1003,6 +1114,7 @@ fn gestures(ui: &egui::Ui, response: &egui::Response, vp: &Viewport, state: &mut
                 state.commit_draft();
             }
         }
+        Tool::Lanes => lane_drag(response, pointer, vp, state),
         Tool::Box => {
             let Some(at) = pointer.map(|s| {
                 let p = state.view.to_map(s, vp);
@@ -1019,6 +1131,48 @@ fn gestures(ui: &egui::Ui, response: &egui::Response, vp: &Viewport, state: &mut
             if response.drag_stopped() {
                 state.drag_from = None;
             }
+        }
+    }
+}
+
+/// The Lanes tool's drag: pick the lane line's point under the pointer, move it on release.
+/// Only on the tiles' own frame: with the map aligned, the note says so and nothing moves.
+fn lane_drag(
+    response: &egui::Response,
+    pointer: Option<ScreenPoint>,
+    vp: &Viewport,
+    state: &mut EditorUi,
+) {
+    let Some(at) = pointer.map(|s| {
+        let p = state.view.to_map(s, vp);
+        Point::new(p.x, p.y)
+    }) else {
+        return;
+    };
+    if response.drag_started() {
+        if state.tiles_own && state.editor.align() != Align::IDENTITY {
+            state.note("lane edits need the map unaligned: save the alignment first");
+            return;
+        }
+        let within = tool::PICK_PX / state.view.scale.0.max(1e-9);
+        let picked = state.lanes.as_ref().and_then(|lanes| {
+            let layer = lanes.layer();
+            let lines: Vec<(i64, Vec<[f64; 2]>)> =
+                layer.lines.into_iter().map(|l| (l.id, l.points)).collect();
+            tool::nearest_point(lines.iter().map(|(id, p)| (*id, p.as_slice())), at, within)
+        });
+        state.lane_drag = picked.map(|p| (p, at));
+    }
+    if let Some((picked, _)) = state.lane_drag {
+        state.lane_drag = Some((picked, at));
+        if response.drag_stopped() {
+            state.lane_drag = None;
+            let (line, index) = picked;
+            state.lane_edit(LaneEdit::MovePoint {
+                line,
+                index,
+                to: [at.x, at.y],
+            });
         }
     }
 }
@@ -1059,6 +1213,13 @@ fn paint_tiles(painter: &egui::Painter, state: &EditorUi, place: &impl Fn(Point)
                 painter.add(egui::Shape::line(points, pen));
             }
         }
+    }
+    if let Some((_, at)) = state.lane_drag {
+        painter.circle_stroke(
+            place(at),
+            6.0,
+            egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 200, 40)),
+        );
     }
     if state.layers.stops {
         for [a, b] in &view.stops {

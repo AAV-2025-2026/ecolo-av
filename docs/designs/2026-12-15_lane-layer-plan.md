@@ -1,7 +1,8 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (18 Dec): steps 1-6 built. A build plan for the accepted design, not a
+* **Status:** Building (18 Dec): steps 1-8b and 10 built; gate 1 passed (step 7); steps 9
+  and 11 wait for gate 2. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -238,6 +239,44 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | The road world | `road.lanes.yaml` converted once | `aav_sim_models/worlds/road.lanemap/` (in git, 4 small files): the lane's two lines, east and west over them (`reversed`), split at the stop line (25 m). `sim.launch.py lanemap:=world` (and `lane_graph:=lanemap` with none given) reads each world's own; the campus's is `maps/campus/chunks-1` |
 | Lane pose | `lanelet-map` directly | through behaviour's reader (one copy): the node's `lanemap` parameter; `localization.launch.py lanemap:=` (Rust only). A test: the road world's layer gives the same fixes and refusals as its `lanes.yaml` |
 | Found | | a one-lane road both ways is two lanes over the same lines: walking to the kerb went back and forth between them (hard bounds 22.75 m). The same strip is no longer "beyond" (a test) |
+
+### Step 7 (18 Dec): the league, gate 1
+
+| Point | The plan said | Built |
+|---|---|---|
+| Runs | `lane_graph:=lanemap` against `lanelet2` and `lanes_yaml` | University and the campus tours, MPC: the lane layer 2 runs, `lanes.yaml` 2, Lanelet2 1 ([Trials](../trials.md#the-lane-layer-gate-1-18-dec)) |
+| Gate 1 | the same lanes, the league within one run's noise | **passes**: every leg reached (12/12); sway 0.046 / 0.129 against Lanelet2's 0.048 / 0.123 (University / campus) |
+| Gate 2's look | | not run (3 runs a leg, the lot too). Against `lanes.yaml` (0.041 / 0.112) these 2 runs sway 12 % and 15 % more: over the 10 % bar so far |
+
+### Step 8 (18 Dec): the editor edits lanes; the views draw `lanemap/`
+
+| Point | The plan said | Built |
+|---|---|---|
+| Edits | move a line | `map-edit` `lanes.rs`: `LaneEditor` (`MoveLine`, `MovePoint`, `Paint`; undo), the layer read never changed |
+| The save | `chunks-<n+1>/`, one history | `save`: refused if the link names another folder than at open, or on a validator error; a new `chunks-<n+1>/` sharing the other files (hard links), `edits.yaml` with `from:`. Until the joiner's link (its step 4) `chunks` is a real folder: the check is that it is the same one. Approve (its step 5) is not built: nothing moves the link |
+| The window | | `map_edit` draws a tiles folder's lane layer and has a Lanes tool (L): drag a point; **Undo lane edit**, **Save lanes**. Built, not tried by a person |
+| The views | draw `lanemap/` | world-view's `Layer::Lanemap` streams `lanemap/i_j.yaml` (`lanes::drawn_lanemap`); the whole-file asset is `lanemap.yaml`; the developer window's `--lanes` takes a tiles folder or a `lanemap.yaml` |
+| Not yet | NDT points under the lanes, snap | the joiner's steps 5 and 9 |
+
+### Step 8b (18 Dec): the kerb check
+
+| Point | The plan said | Built |
+|---|---|---|
+| Where | `map-tiles/src/kerb_check.rs` | that: `read_kerbs` (`kerbs/`, the joiner's format), `check`, `check_folder`; `tile-layers --lanemap` prints its warnings, the editor's Save lanes notes them |
+| Rules | 0.3 m (DQ5); a kerb across a lane | a drawn kerb line sampled every 1 m: over 0.3 m from every measured kerb, a warning; a measured kerb crossing a lane's centre, a warning |
+| No `kerbs/` | does nothing, the car starts | no warning (every folder today) |
+| Tests | 0.6 m off warns; across a lane warns; none, none | those, and 0.2 m off is quiet |
+
+### Step 10 (18 Dec): clean-up 1
+
+| Point | The plan said | Built |
+|---|---|---|
+| Tag | `save/` first | `save/lanes-osm-2026-12-18` (pushed) |
+| Planner | `Graph::Tiled`, `tiled.rs`, `--tiles=` | gone; no `.osm` read in the node (`lane_graph:=lanelet2` gone too, `LANE_GRAPHS` = `lanes_yaml`, `lanemap`); `examples/lanelets.rs` compares `lanes.yaml` with the lane layer |
+| `lanes_from:=` | gone | gone from the launches, `vehicle.py`, `lane_map.py` (`with_tiles`, `tiles_beside`, `lanelet2_beside`) |
+| `lanes/` | gone | `map-tiles` `lanes.rs`, `Layer::Lanes`, `road_graph`, `tile-layers --osm`; an old folder's `lanes` and `road_graph` are skipped and kept. The views stream `lanemap/` and fetch `lanemap.yaml`, not `campus.osm` |
+| `from_osm` | in `lanemap-import` only | the importers only: `lanemap-import`, and the map editor's save of a drive's `lanes.osm` (now imported into `lanemap/`); `lanelet-route` reads a tiles folder; tests compare with Lanelet2 |
+| Kept | | `campus.osm` (`lanemap-import`'s input), `campus_lanelet.py`. `maps/campus/chunks` keeps its old `lanes/` until `pixi run campus` runs again (not run here) |
 
 ## Self-review (15 Dec)
 

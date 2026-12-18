@@ -4,11 +4,10 @@
 //!
 //! ```text
 //!  <tiles>/
-//!  ├── chunks.yaml        the manifest: version 3, the grid, the layers, datum, road graph
+//!  ├── chunks.yaml        the manifest: version 3, the grid, the layers, datum
 //!  ├── fine/i_j.pgm       costmap, 0.25 m cells        (map-chunks)
 //!  ├── coarse/i_j.pgm     costmap, 1 m cells           (map-chunks)
 //!  ├── ndt/i_j.pcd        NDT's points                 (ndt-core)
-//!  ├── lanes/i_j.osm      the lanelets touching the chunk, whole: Lanelet2's own format
 //!  ├── stops/i_j.yaml     the stop lines whose middle is in it
 //!  ├── objects/i_j.yaml   the static objects touching it: class, outline, height
 //!  ├── scene/i_j.bin      the world's meshes, cut: each triangle in its centroid's chunk
@@ -17,9 +16,13 @@
 //!
 //! - [`Manifest`]: `chunks.yaml`. A version 1 file (map-chunks' own) still reads: its
 //!   layers are the folders there.
-//! - [`Tiles::load`]: every layer of the chunks wanted ([`map_chunks::wanted`]), the lanes
-//!   joined by id into one [`lanelet_map::LaneletMap`].
-//! - [`write`]: the lanes, stops, objects and scene layers written beside the costmap and NDT.
+//! - [`Tiles::load`]: every layer of the chunks wanted ([`map_chunks::wanted`]); the lane
+//!   layer is read whole by `lanelet_map::LaneLayer::load`.
+//! - [`write`]: the stops, objects, scene and lane layers written beside the costmap and NDT.
+//!
+//! The Lanelet2 layer (`lanes/i_j.osm`) and the manifest's `road_graph` went on 18 Dec (the
+//! lane layer plan's step 10; git tag `save/lanes-osm-2026-12-18`): an old folder's `lanes`
+//! is skipped and kept, as any layer this crate doesn't know.
 //! - [`scene`]: the world's meshes cut into chunks (`map_chunks::scene`'s files).
 //! - [`join`]: the map joiner (`tile-join`): one area's map from drives into a new copy
 //!   of the tiles, inside the area's footprint only.
@@ -35,7 +38,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use lanelet_map::{LaneletMap, Origin};
+use lanelet_map::Origin;
 use map_chunks::files::{read_chunk, FileError};
 use map_chunks::{ChunkKey, Detail, OccupancyChunk};
 use serde::{Deserialize, Serialize};
@@ -43,7 +46,7 @@ use serde::{Deserialize, Serialize};
 pub mod geom;
 pub mod items;
 pub mod join;
-pub mod lanes;
+pub mod kerb_check;
 pub mod manifest;
 pub mod scene;
 pub mod write;
@@ -61,8 +64,6 @@ pub enum Layer {
     Coarse,
     /// NDT's points (`.pcd`).
     Ndt,
-    /// The lanelets touching the chunk: lane lines, their kinds, rules (`.osm`).
-    Lanes,
     /// The stop lines (`.yaml`).
     Stops,
     /// The static objects (`.yaml`).
@@ -76,11 +77,10 @@ pub enum Layer {
 
 impl Layer {
     /// Every layer, in the manifest's order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 7] = [
         Self::Fine,
         Self::Coarse,
         Self::Ndt,
-        Self::Lanes,
         Self::Stops,
         Self::Objects,
         Self::Scene,
@@ -100,7 +100,6 @@ impl Layer {
             Self::Fine => "fine",
             Self::Coarse => "coarse",
             Self::Ndt => "ndt",
-            Self::Lanes => "lanes",
             Self::Stops => "stops",
             Self::Objects => "objects",
             Self::Scene => "scene",
@@ -114,7 +113,6 @@ impl Layer {
         match self {
             Self::Fine | Self::Coarse => "pgm",
             Self::Ndt => "pcd",
-            Self::Lanes => "osm",
             Self::Stops | Self::Objects | Self::Lanemap => "yaml",
             Self::Scene => "bin",
         }
@@ -141,8 +139,6 @@ pub enum TileError {
     Io(PathBuf, io::Error),
     /// A file isn't what it should be.
     Bad(PathBuf, String),
-    /// The lanes: a map that can't be read or two that don't agree.
-    Lanes(String),
     /// A costmap chunk.
     Costmap(FileError),
 }
@@ -152,7 +148,6 @@ impl fmt::Display for TileError {
         match self {
             Self::Io(path, e) => write!(f, "{}: {e}", path.display()),
             Self::Bad(path, why) => write!(f, "{}: {why}", path.display()),
-            Self::Lanes(why) => write!(f, "the lanes: {why}"),
             Self::Costmap(e) => write!(f, "the costmap: {e}"),
         }
     }
@@ -168,8 +163,6 @@ pub struct Loaded {
     pub costmap: Option<BTreeMap<ChunkKey, OccupancyChunk>>,
     /// NDT's points, by chunk.
     pub ndt: Option<BTreeMap<ChunkKey, Vec<ndt_core::Point>>>,
-    /// The lanelets touching the chunks, joined into one map with its routing graph.
-    pub lanes: Option<LaneletMap>,
     /// The stop lines.
     pub stops: Option<Vec<Stop>>,
     /// The static objects, each once.
@@ -208,7 +201,7 @@ impl Tiles {
         &self.manifest
     }
 
-    /// Where Lanelet2 points without `local_x`/`local_y` go: the datum, if there is one.
+    /// The datum as a Lanelet2 origin, if there is one (`lanemap-import`'s points).
     #[must_use]
     pub fn origin(&self) -> Origin {
         self.manifest
@@ -246,19 +239,13 @@ impl Tiles {
     ///
     /// # Errors
     ///
-    /// [`TileError`]: a chunk's file is there but can't be read, or the lanes don't join.
+    /// [`TileError`]: a chunk's file is there but can't be read.
     pub fn load(&self, want: &BTreeMap<ChunkKey, Detail>) -> Result<Loaded, TileError> {
         let has = |layer| self.manifest.has(layer);
         let costmap = (has(Layer::Fine) || has(Layer::Coarse))
             .then(|| self.costmap(want))
             .transpose()?;
         let ndt = has(Layer::Ndt).then(|| self.ndt(want)).transpose()?;
-        let lanes = has(Layer::Lanes)
-            .then(|| {
-                let texts = self.texts(Layer::Lanes, want)?;
-                lanes::read(texts.iter().map(String::as_str), self.origin())
-            })
-            .transpose()?;
         let stops = has(Layer::Stops)
             .then(|| -> Result<Vec<Stop>, TileError> {
                 let mut stops = Vec::new();
@@ -286,25 +273,9 @@ impl Tiles {
         Ok(Loaded {
             costmap,
             ndt,
-            lanes,
             stops,
             objects,
         })
-    }
-
-    /// The whole road graph the manifest names, for routing.
-    ///
-    /// # Errors
-    ///
-    /// [`TileError`] if it is named but can't be read.
-    pub fn road_graph(&self) -> Result<Option<LaneletMap>, TileError> {
-        let Some(path) = self.manifest.road_graph_in(&self.dir) else {
-            return Ok(None);
-        };
-        let text = fs::read_to_string(&path).map_err(|e| TileError::Io(path.clone(), e))?;
-        LaneletMap::from_osm(&text, self.origin())
-            .map(Some)
-            .map_err(|e| TileError::Bad(path, e.to_string()))
     }
 
     fn costmap(
@@ -354,9 +325,8 @@ impl Tiles {
         Ok(out)
     }
 
-    /// One chunk's file in a text layer (lanes, stops, objects), as written; `None` when
-    /// the chunk has nothing in that layer. For a reader that keeps chunks as it goes
-    /// (the planner's `lanes_from:=tiles`) and joins them itself ([`lanes::read`]).
+    /// One chunk's file in a text layer (stops, objects, the lane layer), as written;
+    /// `None` when the chunk has nothing in that layer.
     ///
     /// # Errors
     ///
@@ -383,18 +353,6 @@ impl Tiles {
             }
         }
         Ok(out)
-    }
-
-    fn texts(
-        &self,
-        layer: Layer,
-        want: &BTreeMap<ChunkKey, Detail>,
-    ) -> Result<Vec<String>, TileError> {
-        Ok(self
-            .files(layer, want)?
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect())
     }
 }
 

@@ -1,9 +1,8 @@
-//! Writing the lanes, stops, objects and scene layers beside a folder's costmap and NDT.
+//! Writing the stops, objects, scene and lane layers beside a folder's costmap and NDT.
 //!
 //! ```text
 //!  <tiles>/chunks.yaml (from map-chunks) ─┐
-//!  a Lanelet2 .osm ─▶ lanes::cut ─────────┼─▶ lanes/   ─┐
-//!  stop lines      ─▶ cut_stops  ─────────┼─▶ stops/   ─┼─▶ chunks.yaml, version 3
+//!  stop lines      ─▶ cut_stops  ─────────┼─▶ stops/   ─┬─▶ chunks.yaml, version 3
 //!  objects         ─▶ cut_objects ────────┼─▶ objects/ ─┤
 //!  a world's meshes ─▶ scene::cut ────────┤─▶ scene/   ─┤  (version 3)
 //!  a lane layer     ─▶ each item's home ──┘─▶ lanemap/ ─┘  layers.lanemap, next_id
@@ -13,21 +12,19 @@
 //! write); a layer not given is left as it was.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use lanelet_map::yaml::Grid as LaneGrid;
-use lanelet_map::{LaneLayer, Origin};
+use lanelet_map::LaneLayer;
 use serde::Serialize;
 
 use crate::items::{cut_objects, cut_stops, ObjectsFile, StopsFile, ITEMS_VERSION};
 use crate::scene::{self, Soup};
-use crate::{lanes, Layer, Manifest, Object, Stop, TileError};
+use crate::{Layer, Manifest, Object, Stop, TileError};
 
 /// What to write. Leave a field `None` to keep that layer as it is.
 #[derive(Debug, Clone, Default)]
 pub struct Sources<'a> {
-    /// A Lanelet2 map's text, and where its lat/lon points go if they lack `local_x`.
-    pub lanes: Option<(&'a str, Origin)>,
     /// The stop lines.
     pub stops: Option<&'a [Stop]>,
     /// The static objects.
@@ -36,8 +33,6 @@ pub struct Sources<'a> {
     pub scene: Option<&'a [Soup]>,
     /// The lane layer (`lanemap-import`'s, or the editor's): each item into its home tile.
     pub lanemap: Option<&'a LaneLayer>,
-    /// The whole road graph, for the manifest (relative to the folder, or absolute).
-    pub road_graph: Option<PathBuf>,
     /// The datum, for the manifest.
     pub datum: Option<[f64; 2]>,
 }
@@ -47,19 +42,10 @@ pub struct Sources<'a> {
 ///
 /// # Errors
 ///
-/// [`TileError`]: no manifest, a map that can't be read, or a file that can't be written.
+/// [`TileError`]: no manifest, or a file that can't be written.
 pub fn write_layers(dir: &Path, sources: &Sources<'_>) -> Result<Manifest, TileError> {
     let mut manifest = Manifest::read(dir)?;
     let grid = manifest.grid;
-    if let Some((osm, origin)) = sources.lanes {
-        let files = lanes::cut(osm, origin, &grid)?;
-        let n = replace_layer(
-            dir,
-            Layer::Lanes,
-            files.into_iter().map(|(k, t)| (k, Ok(t))),
-        )?;
-        manifest.layers.insert(Layer::Lanes, n);
-    }
     if let Some(stops) = sources.stops {
         let files = cut_stops(&grid, stops).into_iter().map(|(key, stops)| {
             let file = StopsFile {
@@ -102,14 +88,11 @@ pub fn write_layers(dir: &Path, sources: &Sources<'_>) -> Result<Manifest, TileE
         };
         let n = layer
             .write_folder(dir, &lane_grid)
-            .map_err(|e| TileError::Lanes(e.to_string()))?;
+            .map_err(|e| TileError::Bad(dir.join(Layer::Lanemap.dir()), e.to_string()))?;
         manifest.layers.insert(Layer::Lanemap, n);
         // Never lowered: ids once given are never given again.
         let next = layer.next_free_id();
         manifest.next_id = Some(manifest.next_id.map_or(next, |old| old.max(next)));
-    }
-    if sources.road_graph.is_some() {
-        manifest.road_graph.clone_from(&sources.road_graph);
     }
     if sources.datum.is_some() {
         manifest.datum = sources.datum;
@@ -145,20 +128,4 @@ fn replace_layer<B: AsRef<[u8]>>(
         n += 1;
     }
     Ok(n)
-}
-
-/// The road graph's path as the manifest in `dir` should name it: relative when it sits
-/// in the folder or beside it (`../campus.osm`), so the two move together.
-#[must_use]
-pub fn relative_road_graph(dir: &Path, graph: &Path) -> PathBuf {
-    let (Ok(dir), Ok(graph)) = (dir.canonicalize(), graph.canonicalize()) else {
-        return graph.to_path_buf();
-    };
-    if let Ok(inside) = graph.strip_prefix(&dir) {
-        return inside.to_path_buf();
-    }
-    match dir.parent().and_then(|up| graph.strip_prefix(up).ok()) {
-        Some(beside) => Path::new("..").join(beside),
-        None => graph,
-    }
 }

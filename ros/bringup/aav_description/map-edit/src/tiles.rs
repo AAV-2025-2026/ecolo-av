@@ -1,13 +1,16 @@
 //! A save's chunks get every layer (map-tiles, `docs/map-tiles.md`): the labels as the
-//! `objects` layer and, when the folder has a lane map, its `lanes` layer.
+//! `objects` layer and, when the folder has a lane map, the lane layer.
 //!
 //! ```text
 //!  labels (map frame) ─▶ object_of ─▶ chunks/objects/i_j.yaml
-//!  <map>/lanes.osm    ─▶ copied    ─▶ <out>/lanes.osm ─▶ chunks/lanes/i_j.osm, road_graph
+//!  <map>/lanes.osm    ─▶ copied    ─▶ <out>/lanes.osm
+//!                     ─▶ imported (LaneLayer::import, as lanemap-import) ─▶ chunks/lanemap/
 //! ```
 //!
 //! The lane map is copied as it is: it is in the map frame, placed by its datum (from
-//! OpenStreetMap or drawn on the street map), not moved with the drive.
+//! OpenStreetMap or drawn on the street map), not moved with the drive. Lanelet2 only as
+//! an importer (the lane layer plan's step 10, 18 Dec): the chunks hold the lane layer,
+//! never `lanes/` (`.osm`).
 //!
 //! And the other way: [`MapFolder::from_tiles`] opens some chunks of a tiles folder (the
 //! campus's) as a map to look at and edit, their costmap as the 2D map and their NDT
@@ -17,7 +20,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lanelet_map::Origin;
+use lanelet_map::{LaneLayer, LaneletMap, Origin};
 use map_chunks::{ChunkKey, Detail};
 use map_tiles::write::{write_layers, Sources};
 use map_tiles::{all_at, Layer, Object, ObjectClass, ObjectSource, Tiles};
@@ -154,10 +157,10 @@ pub fn lane_map_in(dir: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Write the objects (and the lanes, with a lane map) into `<dir>/chunks/`, which must
-/// already have its `chunks.yaml`. The lane map is copied into `dir` as `lanes.osm` and
-/// named in the manifest as the road graph. Returns how many chunk files each wrote
-/// (objects, lanes).
+/// Write the objects (and the lane layer, with a lane map) into `<dir>/chunks/`, which
+/// must already have its `chunks.yaml`. The lane map is copied into `dir` as `lanes.osm`
+/// and imported into the lane layer. Returns how many chunk files each wrote (objects,
+/// lane layer).
 ///
 /// # Errors
 ///
@@ -169,24 +172,25 @@ pub fn write_tile_layers(
     datum: Option<[f64; 2]>,
 ) -> Result<(usize, usize), String> {
     let objects: Vec<Object> = labels.iter().map(object_of).collect();
-    let lanes = match lane_map {
+    let origin = datum.map_or_else(Origin::default, |[lat, lon]| Origin { lat, lon });
+    let lanemap = match lane_map {
         Some(from) => {
             let to = dir.join(LANE_MAP);
             fs::copy(from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
-            Some(fs::read_to_string(&to).map_err(|e| format!("{}: {e}", to.display()))?)
+            let text = fs::read_to_string(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            let map = LaneletMap::from_osm(&text, origin)
+                .map_err(|e| format!("{}: {e}", to.display()))?;
+            Some(LaneLayer::import(&map).0)
         }
         None => None,
     };
-    let origin = datum.map_or_else(Origin::default, |[lat, lon]| Origin { lat, lon });
     let manifest = write_layers(
         &dir.join("chunks"),
         &Sources {
-            lanes: lanes.as_deref().map(|text| (text, origin)),
             stops: None,
             objects: Some(&objects),
             scene: None,
-            lanemap: None,
-            road_graph: lanes.is_some().then(|| Path::new("..").join(LANE_MAP)),
+            lanemap: lanemap.as_ref(),
             datum,
         },
     )
@@ -194,7 +198,7 @@ pub fn write_tile_layers(
     let count = |layer| manifest.layers.get(&layer).copied().unwrap_or(0);
     Ok((
         count(map_tiles::Layer::Objects),
-        count(map_tiles::Layer::Lanes),
+        count(map_tiles::Layer::Lanemap),
     ))
 }
 
@@ -247,25 +251,46 @@ impl TileView {
                 .collect(),
             lines: Vec::new(),
         };
-        if let Some(map) = loaded.lanes {
-            let to = |p: &lanelet_map::Point| Point::new(p.x, p.y);
-            view.lines
-                .extend(map.drawn_lines().into_iter().filter_map(|line| {
-                    let stroke = match line.kind {
-                        lanelet_map::LineKind::Paint { dashed: true } => Stroke::Dashed,
-                        lanelet_map::LineKind::Paint { dashed: false } => Stroke::Solid,
-                        lanelet_map::LineKind::Curb => Stroke::Curb,
-                        lanelet_map::LineKind::StopLine => Stroke::StopLine,
-                        _ => return None,
-                    };
-                    Some((stroke, line.points.iter().map(to).collect()))
-                }));
-            view.lines.extend(
-                map.lanelets()
-                    .map(|l| (Stroke::Centre, l.centre.iter().map(to).collect())),
-            );
+        if tiles.manifest().has(Layer::Lanemap) {
+            let (layer, _) = LaneLayer::load(tiles.dir()).map_err(|e| e.to_string())?;
+            view.with_lane_layer(&layer);
         }
         Ok(view)
+    }
+}
+
+impl TileView {
+    /// Draw a lane layer's lines (each by its paint; `none`, a junction's join, not drawn),
+    /// its stop lines and its lanes' centres, in place of any drawn before (the lane layer
+    /// plan, step 8: the editor draws what it edits).
+    pub fn with_lane_layer(&mut self, layer: &lanelet_map::LaneLayer) {
+        let map = layer.map();
+        let to = |p: &[f64; 2]| Point::new(p[0], p[1]);
+        self.lines = layer
+            .lines
+            .iter()
+            .filter_map(|line| {
+                let stroke = match line.paint {
+                    lanelet_map::Paint::Solid => Stroke::Solid,
+                    lanelet_map::Paint::Dashed => Stroke::Dashed,
+                    lanelet_map::Paint::Kerb => Stroke::Curb,
+                    lanelet_map::Paint::None => return None,
+                };
+                Some((stroke, line.points.iter().map(to).collect()))
+            })
+            .chain(
+                layer
+                    .stops
+                    .iter()
+                    .map(|s| (Stroke::StopLine, s.points.iter().map(to).collect())),
+            )
+            .chain(map.lanelets().map(|l| {
+                (
+                    Stroke::Centre,
+                    l.centre.iter().map(|p| Point::new(p.x, p.y)).collect(),
+                )
+            }))
+            .collect();
     }
 }
 
@@ -299,6 +324,33 @@ pub fn keys_to_open(tiles: &Tiles, around: Point, reach: i32, most: usize) -> BT
 mod tests {
     use super::*;
     use crate::geom::{HeightBand, Region};
+
+    #[test]
+    fn a_lane_layer_is_drawn_by_its_paint_with_its_centres() {
+        let layer = lanelet_map::LaneLayer::from_yaml(
+            "version: 1\nlines:\n\
+             - {id: 1, paint: kerb, points: [[0.0, -1.75], [50.0, -1.75]]}\n\
+             - {id: 2, paint: dashed, points: [[0.0, 1.75], [50.0, 1.75]]}\n\
+             - {id: 3, paint: none, points: [[50.0, 0.0], [60.0, 5.0]]}\n\
+             lanes:\n- {id: 10, left: 2, right: 1, dead_end: true, stop: 9}\n\
+             stops:\n- {id: 9, lanes: [10], points: [[50.0, -1.75], [50.0, 1.75]]}\n",
+            Path::new("t.yaml"),
+        )
+        .expect("a layer");
+        let mut view = TileView::default();
+        view.with_lane_layer(&layer);
+        let strokes: Vec<Stroke> = view.lines.iter().map(|(s, _)| *s).collect();
+        assert_eq!(
+            strokes,
+            [
+                Stroke::Curb,
+                Stroke::Dashed,
+                Stroke::StopLine,
+                Stroke::Centre
+            ]
+        );
+        assert!(view.lines[3].1.iter().all(|p| p.y.abs() < 1e-9));
+    }
 
     #[test]
     fn a_stop_bar_lies_across_the_road() {

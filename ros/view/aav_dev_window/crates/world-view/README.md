@@ -16,7 +16,7 @@ Two programs draw with it:
 |---|---|---|
 | `desktop` (the default) | every module but `view` | Bevy, egui, files, `rayon` |
 | both | `map_look` (2D or 2.5D, north or car up, the tilted camera, the buildings' blocks, Ben's painter's order and circle; no egui) and `map_marks` (the north arrow, the scale bar, the buttons, the painter's blocks: plain egui 0.36, the one bevy_egui uses) | egui only |
-| `web` | `view`: the `ViewFeed` trait, `ViewModel` (what the browser's views draw), `Recorded` (a recorded feed), the chunk grid and `.pgm` reader; `lanes::drawn`; `stream` (the chunk streamer); `map-chunks` without `rayon` | no Bevy, no rclrs, no file reads, no `rayon`: it builds for wasm32 |
+| `web` | `view`: the `ViewFeed` trait, `ViewModel` (what the browser's views draw), `Recorded` (a recorded feed), the chunk grid and `.pgm` reader; `lanes::drawn`, `lanes::drawn_lanemap` (the lane layer's tiles); `stream` (the chunk streamer); `map-chunks` without `rayon` | no Bevy, no rclrs, no file reads, no `rayon`: it builds for wasm32 |
 
 ```text
 a Feed (pretend data, or a program's ROS) ──▶ Update ──▶ UiState ──▶ ScenePlugin: the 3D scene

@@ -24,10 +24,11 @@ It makes, in maps/campus/ (not in git; this tool makes it again):
     lamps.yaml            its street lamps (OpenStreetMap's highway=street_lamp): drawn by the
                           views only, no body (the lidar and NDT never see them); also
                           chunks/lamps/, one file a chunk
-    campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py)
+    campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py), read only
+                          by lanemap-import
     lanemap.yaml          the same lanes in our own format, one file (lanemap-import)
-    chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, lanes, stop
-                          lines and objects (docs/map-tiles.md); lanemap/, the lane layer
+    chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, stop lines
+                          and objects (docs/map-tiles.md); lanemap/, the lane layer
                           by home tile; cells/, the static 1 m cubes the views draw
                           (tools/map_cells.py)
 
@@ -2436,12 +2437,13 @@ def chunk_map(map_yaml: Path, out: Path):
 
 def tile_layers(out: Path, datum):
     """
-    Add the lanes, stop lines, objects, scene and lane layer to the chunks (tile-layers).
+    Add the stop lines, objects, scene and lane layer to the chunks (tile-layers).
 
-    Each chunk then carries every layer (docs/map-tiles.md): the Lanelet2 lanelets
-    touching it, the stop lines of lanes.yaml, the objects of objects.yaml, the
-    campus.sdf's meshes cut by chunk (scene/, for the browser's views: the screens in the
-    browser, step 3), and the lane layer (lanemap/, from lanemap.yaml, when it is there).
+    Each chunk then carries every layer (docs/map-tiles.md): the stop lines of lanes.yaml,
+    the objects of objects.yaml, the campus.sdf's meshes cut by chunk (scene/, for the
+    browser's views: the screens in the browser, step 3), and the lane layer (lanemap/,
+    from lanemap.yaml, when it is there). The Lanelet2 lanes/ layer went on 18 Dec (the
+    lane layer plan's step 10).
     """
     crate = ROOT / 'ros' / 'bringup' / 'aav_description' / 'map-tiles'
     if shutil.which('cargo') is None or not (out / 'chunks' / 'chunks.yaml').exists():
@@ -2452,7 +2454,7 @@ def tile_layers(out: Path, datum):
                else [])
     subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--features', 'sdf',
                     '--bin', 'tile-layers', '--',
-                    str(out / 'chunks'), '--osm', str(out / 'campus.osm'),
+                    str(out / 'chunks'),
                     '--datum', f'{datum[0]},{datum[1]}',
                     '--stops', str(out / 'lanes.yaml'), '--objects', str(out / 'objects.yaml'),
                     *scene, *lanemap],

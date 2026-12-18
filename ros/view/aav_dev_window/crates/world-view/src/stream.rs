@@ -52,8 +52,6 @@ pub enum Layer {
     Coarse,
     /// NDT's points (`.pcd`).
     Ndt,
-    /// The lanelets touching the chunk (`.osm`).
-    Lanes,
     /// The stop lines (`.yaml`).
     Stops,
     /// The static objects (`.yaml`): the map's buildings.
@@ -64,6 +62,9 @@ pub enum Layer {
     Cells,
     /// The street lamps (`.yaml`, `tools/campus_world.py`): drawn by the world view.
     Lamps,
+    /// The lane layer (`.yaml`, lanelet-map's; the lane layer plan): the lane lines drawn.
+    /// (Lanelet2's `lanes/` went on 18 Dec, the plan's step 10: a map's `lanes` is skipped.)
+    Lanemap,
 }
 
 impl Layer {
@@ -72,12 +73,12 @@ impl Layer {
         Self::Fine,
         Self::Coarse,
         Self::Ndt,
-        Self::Lanes,
         Self::Stops,
         Self::Objects,
         Self::Scene,
         Self::Cells,
         Self::Lamps,
+        Self::Lanemap,
     ];
 
     /// Its folder.
@@ -87,12 +88,12 @@ impl Layer {
             Self::Fine => "fine",
             Self::Coarse => "coarse",
             Self::Ndt => "ndt",
-            Self::Lanes => "lanes",
             Self::Stops => "stops",
             Self::Objects => "objects",
             Self::Scene => "scene",
             Self::Cells => "cells",
             Self::Lamps => "lamps",
+            Self::Lanemap => "lanemap",
         }
     }
 
@@ -102,8 +103,7 @@ impl Layer {
         match self {
             Self::Fine | Self::Coarse => "pgm",
             Self::Ndt => "pcd",
-            Self::Lanes => "osm",
-            Self::Stops | Self::Objects | Self::Lamps => "yaml",
+            Self::Stops | Self::Objects | Self::Lamps | Self::Lanemap => "yaml",
             Self::Scene | Self::Cells => "bin",
         }
     }
@@ -122,12 +122,12 @@ impl Layer {
             Self::Fine => 67_000,
             Self::Coarse => 4_000,
             Self::Ndt => 200_000,
-            Self::Lanes => 30_000,
             Self::Stops => 1_000,
             Self::Objects => 8_000,
             Self::Scene => 200_000,
             Self::Cells => 7_000,
             Self::Lamps => 1_500,
+            Self::Lanemap => 10_000,
         }
     }
 
@@ -137,7 +137,7 @@ impl Layer {
             Self::Coarse => 0,
             Self::Scene => 1,
             Self::Objects => 2,
-            Self::Lanes => 3,
+            Self::Lanemap => 3,
             Self::Stops => 4,
             Self::Fine => 5,
             Self::Ndt => 6,
@@ -200,7 +200,7 @@ pub struct Want {
 /// The far layers: every ring has them.
 const OUTER: [Layer; 7] = [
     Layer::Coarse,
-    Layer::Lanes,
+    Layer::Lanemap,
     Layer::Stops,
     Layer::Objects,
     Layer::Scene,

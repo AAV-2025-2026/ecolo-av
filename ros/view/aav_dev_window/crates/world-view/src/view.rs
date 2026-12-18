@@ -16,7 +16,7 @@
 //! | `chunks/chunks.yaml` | the chunks' grid: `origin`, `size` |
 //! | `chunks/coarse/<i>_<j>.pgm` | each coarse chunk's saved map (1 m cells), those within [`CHUNK_REACH`] of the car |
 //! | `chunks/objects/<i>_<j>.yaml` | each chunk's static objects, the same chunks: the buildings, the MAP view's blocks ([`map_look`]) |
-//! | `campus.osm` | the lane map (Lanelet2) |
+//! | `lanemap.yaml` | the lane layer, one file (`lanemap-import`'s; Lanelet2's `campus.osm` until 18 Dec) |
 //! | `campus.sdf` | the campus world, as Ravensim reads it ([`SCENE_FILE`]): its shapes, looks and light |
 //! | `meshes/<name>.obj`, `textures/<name>.png` | each shape's mesh and picture, as `campus.sdf` names them (its bumps, `textures/<name>_n.png`, only with [`ViewModel::bumps`]: else made from the picture) |
 //! | `lanes.yaml` | the painted roads and stop lines: the road paint ([`PAINT_FILE`]) |
@@ -89,7 +89,7 @@ pub fn read_cars(bytes: &[u8]) -> Vec<ListedCar> {
 pub const DRAWN_LAYERS: [stream::Layer; 6] = [
     stream::Layer::Coarse,
     stream::Layer::Objects,
-    stream::Layer::Lanes,
+    stream::Layer::Lanemap,
     stream::Layer::Scene,
     stream::Layer::Cells,
     stream::Layer::Lamps,
@@ -147,8 +147,8 @@ struct ListedMap {
 
 /// The chunks' grid file.
 pub const GRID_FILE: &str = "chunks/chunks.yaml";
-/// The lane map.
-pub const LANES_FILE: &str = "campus.osm";
+/// The lane layer, one file.
+pub const LANES_FILE: &str = "lanemap.yaml";
 /// The campus world, as Ravensim draws it: the views draw its shapes with Ravensim's look
 /// (`world-look`). Its meshes are about 14 MB gzipped and its pictures 11 MB, the trees
 /// and the grass included (Ben, 5 Dec: "look like Ravensim with snow and grass").
@@ -786,10 +786,12 @@ impl ViewModel {
                     self.changes.buildings += 1;
                 })
             }
-            stream::Layer::Lanes => lanes::drawn(&String::from_utf8_lossy(&bytes)).map(|l| {
-                self.lanes_by_chunk.insert(k, l);
-                self.join_lanes();
-            }),
+            stream::Layer::Lanemap => {
+                lanes::drawn_lanemap(&String::from_utf8_lossy(&bytes)).map(|l| {
+                    self.lanes_by_chunk.insert(k, l);
+                    self.join_lanes();
+                })
+            }
             stream::Layer::Scene => SceneChunk::from_bytes(&bytes)
                 .map(|c| {
                     self.scene_chunks.insert(k, c);
@@ -854,7 +856,9 @@ impl ViewModel {
                     self.scene_gone.push(k);
                 }
             }
-            stream::Layer::Lanes if self.lanes_by_chunk.remove(&k).is_some() => self.join_lanes(),
+            stream::Layer::Lanemap if self.lanes_by_chunk.remove(&k).is_some() => {
+                self.join_lanes();
+            }
             stream::Layer::Cells if self.cells.let_go(k) => {
                 self.cells_gone.push(k);
                 self.changes.cells += 1;
@@ -1065,7 +1069,7 @@ impl ViewModel {
         } else if path == GRID_FILE {
             ChunkGrid::from_yaml(&text()).map(|g| self.grid = Some(g))
         } else if path == LANES_FILE {
-            lanes::drawn(&text()).map(|l| {
+            lanes::drawn_lanemap(&text()).map(|l| {
                 self.lanes = l;
                 self.changes.lanes += 1;
             })
@@ -1526,7 +1530,7 @@ impl ViewModel {
                 own.remove(&stream::Layer::Coarse);
                 own.remove(&stream::Layer::Objects);
                 if !panel.draws_debug() {
-                    own.remove(&stream::Layer::Lanes);
+                    own.remove(&stream::Layer::Lanemap);
                 }
             }
             let layers: BTreeSet<stream::Layer> = DRAWN_LAYERS
@@ -1823,17 +1827,10 @@ mod tests {
         })
     }
 
-    const LANES: &str = r#"<?xml version='1.0' encoding='UTF-8'?>
-<osm version='0.6'>
-  <node id='1' lat='0' lon='0'><tag k='local_x' v='0'/><tag k='local_y' v='0'/></node>
-  <node id='2' lat='0' lon='0'><tag k='local_x' v='10'/><tag k='local_y' v='0'/></node>
-  <node id='3' lat='0' lon='0'><tag k='local_x' v='0'/><tag k='local_y' v='3'/></node>
-  <node id='4' lat='0' lon='0'><tag k='local_x' v='10'/><tag k='local_y' v='3'/></node>
-  <way id='10'><nd ref='1'/><nd ref='2'/><tag k='type' v='line_thin'/><tag k='subtype' v='solid'/></way>
-  <way id='11'><nd ref='3'/><nd ref='4'/><tag k='type' v='line_thin'/><tag k='subtype' v='dashed'/></way>
-  <relation id='20'><member type='way' ref='10' role='right'/><member type='way' ref='11' role='left'/>
-    <tag k='type' v='lanelet'/><tag k='subtype' v='road'/></relation>
-</osm>"#;
+    const LANES: &str = "version: 1\nlines:\n\
+        - {id: 10, paint: solid, points: [[0.0, 0.0], [10.0, 0.0]]}\n\
+        - {id: 11, paint: dashed, points: [[0.0, 3.0], [10.0, 3.0]]}\n\
+        lanes:\n- {id: 20, left: 11, right: 10}\nstops: []\n";
 
     const OBJ: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 
