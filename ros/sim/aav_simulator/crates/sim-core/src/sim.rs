@@ -20,6 +20,7 @@ use crate::scene::Mesh;
 use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
 use crate::sensors::imu::ImuNoise;
 use crate::sensors::{Components, NoiseProfile};
+use crate::vehicle::Vehicle;
 use crate::world::World;
 
 /// The car's size, for the wheels.
@@ -344,11 +345,11 @@ fn period_ns(hz: f64, step_ns: u64) -> u64 {
 }
 
 /// The loop's state.
-// Debug by hand: the car model and the plug-ins are trait objects, shown by name.
+// Debug by hand: the vehicle and the plug-ins are trait objects, shown by name.
 pub struct Simulator {
     settings: Settings,
     world: World,
-    car: Box<dyn CarModel>,
+    vehicle: Vehicle,
     plugins: Vec<Box<dyn SensorPlugin>>,
     time_ns: u64,
     start: CarState,
@@ -446,12 +447,23 @@ impl Simulator {
     pub fn new(
         settings: Settings,
         world: World,
-        mut car: Box<dyn CarModel>,
+        car: Box<dyn CarModel>,
         start: (f64, f64, f64),
     ) -> Self {
-        car.reset(start.0, start.1, start.2);
+        Self::with_vehicle(settings, world, Vehicle::Car(car), start)
+    }
+
+    /// A simulator moving any kind of [`Vehicle`], at (x, y, yaw) in the world.
+    #[must_use]
+    pub fn with_vehicle(
+        settings: Settings,
+        world: World,
+        mut vehicle: Vehicle,
+        start: (f64, f64, f64),
+    ) -> Self {
+        vehicle.model_mut().reset(start.0, start.1, start.2);
         let mut seed = Noise::new(settings.seed);
-        let state = car.state();
+        let state = vehicle.model().state();
         // Measured: the IMU's own stream, from its slot and seed; the forks below stay in
         // today's order, so the other sensors' noise is as it was.
         let imu_measured = (settings.profile == NoiseProfile::Measured).then(|| {
@@ -482,7 +494,7 @@ impl Simulator {
             imu_last: None,
             settings,
             world,
-            car,
+            vehicle,
             plugins: Vec::new(),
             time_ns: 0,
             start: state,
@@ -518,8 +530,8 @@ impl Simulator {
             return;
         }
         self.stance = stance;
-        let here = self.car.state();
-        self.car.hold(&here);
+        let here = self.vehicle.model().state();
+        self.vehicle.model_mut().hold(&here);
         // Not a motion: the IMU starts afresh.
         self.imu_last = None;
     }
@@ -533,14 +545,14 @@ impl Simulator {
     /// driven wheels', while the car stands.
     #[must_use]
     pub fn wheel_speed(&self) -> f64 {
-        self.car.state().speed
+        self.vehicle.model().state().speed
     }
 
     /// The body's motion: the car model's on the ground; on stands it stands still where
     /// it is, whatever the wheels do. The steering is the wheels' own either way.
     #[must_use]
     pub fn body(&self) -> CarState {
-        let s = self.car.state();
+        let s = self.vehicle.model().state();
         match self.stance {
             Stance::OnGround => s,
             Stance::OnStands => CarState {
@@ -566,13 +578,19 @@ impl Simulator {
     /// Where the car is and what it's doing.
     #[must_use]
     pub fn car(&self) -> CarState {
-        self.car.state()
+        self.vehicle.model().state()
     }
 
-    /// The car model it drives.
+    /// The car model it drives (any vehicle's motion in the plane).
     #[must_use]
     pub fn car_model(&self) -> &dyn CarModel {
-        self.car.as_ref()
+        self.vehicle.model()
+    }
+
+    /// The vehicle it moves.
+    #[must_use]
+    pub fn vehicle(&self) -> &Vehicle {
+        &self.vehicle
     }
 
     /// The world, as it is now.
@@ -596,7 +614,7 @@ impl Simulator {
     /// (flat at z = 0 without `ground_step`).
     #[must_use]
     pub fn base_link(&self) -> Pose {
-        let s = self.car.state();
+        let s = self.vehicle.model().state();
         match self.ground() {
             Some(g) => g.pose(s.x, s.y, s.yaw, self.wheel_heights),
             None => Pose::new(Vec3::new(s.x, s.y, 0.0), Rot3::from_yaw(s.yaw)),
@@ -662,7 +680,7 @@ impl Simulator {
     /// `set_pose`; the node's SetEntityState). The truth and wheel odometry jump with it,
     /// as in Gazebo; on a ground with steps the wheels settle again.
     pub fn place_car(&mut self, x: f64, y: f64, yaw: f64) {
-        self.car.reset(x, y, yaw);
+        self.vehicle.model_mut().reset(x, y, yaw);
         self.settle();
         // A jump, not a motion: the IMU starts afresh.
         self.imu_last = None;
@@ -671,7 +689,7 @@ impl Simulator {
     /// The wheels' heights where the car stands, found from a little up.
     fn settle(&mut self) {
         if let Some(g) = self.ground() {
-            let s = self.car.state();
+            let s = self.vehicle.model().state();
             let anywhere = Ground {
                 max_step: f64::INFINITY,
                 ..g
@@ -698,8 +716,8 @@ impl Simulator {
         if self.stance.is_on_stands() {
             return self.step_on_stands(command, dt);
         }
-        let before = self.car.state();
-        let mut s = self.car.step(command, dt);
+        let before = self.vehicle.model().state();
+        let mut s = self.vehicle.model_mut().step(command, dt);
         self.time_ns += self.settings.step_ns;
         let mut out = Vec::new();
         let mut heights = self.wheel_heights;
@@ -723,8 +741,8 @@ impl Simulator {
         {
             if blocked {
                 // Back to where it was, standing: a wall stops the car, as Gazebo's physics.
-                self.car.hold(&before);
-                s = self.car.state();
+                self.vehicle.model_mut().hold(&before);
+                s = self.vehicle.model().state();
                 let new = self
                     .last_contact_ns
                     .is_none_or(|t| self.time_ns - t > 1_000_000_000);
@@ -743,11 +761,12 @@ impl Simulator {
     /// the steering, through the same limits), and the body is put back where it stood.
     /// Nothing can be hit and no ground is felt: the car doesn't move.
     fn step_on_stands(&mut self, command: &Command, dt: f64) -> Vec<Output> {
-        let stood = self.car.state();
-        self.car.step(command, dt);
-        self.car.pin(stood.x, stood.y, stood.yaw);
+        let stood = self.vehicle.model().state();
+        let car = self.vehicle.model_mut();
+        car.step(command, dt);
+        car.pin(stood.x, stood.y, stood.yaw);
         self.time_ns += self.settings.step_ns;
-        let s = self.car.state();
+        let s = self.vehicle.model().state();
         self.integrate(&s, dt);
         let mut out = Vec::new();
         self.speak(&mut out, false);
