@@ -33,7 +33,6 @@ pub mod smoother;
 pub mod snap;
 pub mod spec;
 pub mod steps;
-pub mod tiled;
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;

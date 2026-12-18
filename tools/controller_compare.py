@@ -273,23 +273,12 @@ STACKS = {
                               ['planner:=own', 'costmap:=own', 'navigator:=own',
                                'plan_smoothing:=strong', 'map_correction:=slow',
                                'costmap_chunks:=auto', 'kerbs:=true']),
-    # own_calm_chunks routed on the campus's Lanelet2 map (lane_graph:=lanelet2); and that
-    # with the local costmap from the chunks too (local_chunks:=true): TODO 175.
-    'own_calm_chunks_ll2': ('tracker', 'mpc',
-                            ['planner:=own', 'costmap:=own', 'navigator:=own',
-                             'plan_smoothing:=strong', 'map_correction:=slow',
-                             'costmap_chunks:=auto', 'lane_graph:=lanelet2']),
-    # own_calm_chunks_ll2 with the planner's lanes from the map tiles round the car
-    # (lanes_from:=tiles, 2 Dec, a challenger): the same routes, the lanes loaded as it goes.
-    'own_calm_chunks_ll2_tiles': ('tracker', 'mpc',
-                                  ['planner:=own', 'costmap:=own', 'navigator:=own',
-                                   'plan_smoothing:=strong', 'map_correction:=slow',
-                                   'costmap_chunks:=auto', 'lane_graph:=lanelet2',
-                                   'lanes_from:=tiles']),
+    # own_calm_chunks with the local costmap from the chunks too (local_chunks:=true), routed
+    # on the lane layer (lane_graph:=lanemap; Lanelet2's .osm until 18 Dec): TODO 175.
     'own_calm_chunks_maps': ('tracker', 'mpc',
                              ['planner:=own', 'costmap:=own', 'navigator:=own',
                               'plan_smoothing:=strong', 'map_correction:=slow',
-                              'costmap_chunks:=auto', 'lane_graph:=lanelet2',
+                              'costmap_chunks:=auto', 'lane_graph:=lanemap',
                               'local_chunks:=true']),
     'own_calm_chunks_local': ('tracker', 'mpc',
                               ['planner:=own', 'costmap:=own', 'navigator:=own',
@@ -301,8 +290,6 @@ STACK_LABELS = {'own': 'all-ours', 'own32': 'all-ours-32',
                 'own_strong_slow': 'all-ours-strong-slow', 'own_calm': 'all-ours-calm',
                 'own_calm_chunks': 'all-ours-calm-chunks',
                 'own_calm_chunks_kerbs': 'all-ours-calm-kerbs',
-                'own_calm_chunks_ll2': 'all-ours-calm-chunks-ll2',
-                'own_calm_chunks_ll2_tiles': 'all-ours-calm-chunks-ll2-tiles',
                 'own_calm_chunks_maps': 'all-ours-calm-chunks-maps',
                 'own_calm_chunks_local': 'all-ours-calm-chunks-local'}
 BOX = 1.0               # m: the bench's obstacle, a cube (aav_sim_models models/obstacle)
@@ -326,7 +313,7 @@ COLOURS = {'rpp': '#1f6fb4', 'mpc': '#2f9e44',
            'all-ours-32': '#5f3dc4', 'all-ours-slow': '#e67700',
            'all-ours-strong': '#c92a2a', 'all-ours-strong-slow': '#e8590c',
            'all-ours-calm': '#2f9e44', 'all-ours-calm-chunks': '#e67700',
-           'all-ours-calm-chunks-ll2': '#1f6fb4', 'all-ours-calm-chunks-maps': '#862e9c',
+           'all-ours-calm-chunks-maps': '#862e9c',
            'all-ours-calm-chunks-local': '#c92a2a'}
 # --smoothers: ours is red.
 COLOURS.update({f'{k}+{w}-smoother': '#c92a2a'

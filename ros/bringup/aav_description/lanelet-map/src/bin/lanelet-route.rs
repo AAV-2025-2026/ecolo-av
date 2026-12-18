@@ -1,10 +1,11 @@
-//! lanelet-route: read a Lanelet2 map and route by lanes between two map points.
+//! lanelet-route: read a tiles folder's lane layer and route by lanes between two map points.
 //!
 //! ```text
-//! cargo run --release --bin lanelet-route -- maps/campus/campus.osm 49 -71 400 30
+//! cargo run --release --bin lanelet-route -- maps/campus/chunks-1 49 -71 400 30
 //! ```
 //!
-//! Points from the map's `local_x`, `local_y` (as `tools/campus_lanelet.py` writes them).
+//! Points in the map frame. (It read Lanelet2's `.osm` until 18 Dec, the lane layer plan's
+//! step 10: only `lanemap-import` reads one now.)
 //! Each point is placed on its nearest lanelet and the route runs between the two places
 //! (`route_between`, as the planner routes): the metres driven count only the part of the
 //! first and last lanelets the car drives. Until 1 Dec it routed whole lanelets (`route`)
@@ -13,21 +14,18 @@
 use std::process::ExitCode;
 use std::time::Instant;
 
-use lanelet_map::{LaneletMap, Origin};
+use lanelet_map::LaneLayer;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let numbers: Vec<f64> = args.iter().skip(1).filter_map(|s| s.parse().ok()).collect();
     let (Some(path), [x0, y0, x1, y1]) = (args.first(), &numbers[..]) else {
-        eprintln!("usage: lanelet-route <map.osm> <from x> <from y> <to x> <to y>");
+        eprintln!("usage: lanelet-route <tiles folder> <from x> <from y> <to x> <to y>");
         return ExitCode::from(2);
     };
     let started = Instant::now();
-    let map = match std::fs::read_to_string(path)
-        .map_err(|e| e.to_string())
-        .and_then(|text| LaneletMap::from_osm(&text, Origin::default()).map_err(|e| e.to_string()))
-    {
-        Ok(map) => map,
+    let map = match LaneLayer::load(std::path::Path::new(path)) {
+        Ok((layer, _)) => layer.map(),
         Err(e) => {
             eprintln!("lanelet-route: {path}: {e}");
             return ExitCode::FAILURE;

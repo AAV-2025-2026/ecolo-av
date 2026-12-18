@@ -67,11 +67,6 @@
 //!             the lane layer plan's step 3): its lane layer loaded whole and validated
 //!             at the start (refused: no start); both ends on lanes and no lane path
 //!             between them: no plan, "no lane path for road route" in the status.
-//!             "lanes"."tiles": a tiles folder beside "lanelet2" (lanes_from:=tiles, a
-//!             challenger, 2 Dec): routed on the tiles' whole road graph, the lane line
-//!             from the lanes/ chunks round the car and along the route, loaded as it
-//!             goes (lattice_planner::tiled). A folder without lanes/ or a road graph:
-//!             the .osm, whole, and a warning saying why.
 //!
 //! A goal off the costmap (a global costmap made of the chunks round the car): the path
 //! goes as far as the way there stays on it (lattice_planner::steps), and the navigator's

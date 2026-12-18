@@ -1037,7 +1037,7 @@ topics:
     type: geometry_msgs/msg/PoseArray
     pub: [planner]
     sub: [behaviour]
-    note: Only with lane_route - one with each plan, in map. The stop lines the route meets, in order, each line's middle as a position (no heading); empty on lanes.yaml (it has none) or with none on the way. With lane_graph:=lanelet2 (TODO 175, step 6) they come from the Lanelet2 map's traffic_sign rules (the campus - OpenStreetMap's stop signs). The behaviour planner (TODO 220, 17 Nov) makes each one on the plan a stop in the road ahead (reason stop_line, WAIT, the front bumper on the line) - stand there 2 s, then go, as at a seen stop sign; one passed or stood at is served until the car is 30 m from it.
+    note: Only with lane_route - one with each plan, in map. The stop lines the route meets, in order, each line's middle as a position (no heading); empty on lanes.yaml (it has none) or with none on the way. With lane_graph:=lanemap they come from the lane layer's stop lines (the campus - OpenStreetMap's stop signs, through lanemap-import; lane_graph:=lanelet2 until 18 Dec). The behaviour planner (TODO 220, 17 Nov) makes each one on the plan a stop in the road ahead (reason stop_line, WAIT, the front bumper on the line) - stand there 2 s, then go, as at a seen stop sign; one passed or stood at is served until the car is 30 m from it.
 
   /cmd_vel_nav:
     type: geometry_msgs/msg/TwistStamped

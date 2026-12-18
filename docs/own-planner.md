@@ -615,6 +615,10 @@ too: there the leg ended first.
 
 ## Routing on Lanelet2 (`lane_graph:=lanelet2`, 16 Nov, TODO 175)
 
+**Gone 18 Dec** (the lane layer plan's step 10, git tag `save/lanes-osm-2026-12-18`): the
+planner routes the same way on our own lane layer (`lane_graph:=lanemap`), made from this
+`.osm` once by `lanemap-import`. What follows is how it was.
+
 The route level of the [three levels](designs/2026-11-15_three-levels.md), step 6. The
 lane-centre planner can route on the campus's **Lanelet2** map instead of `lanes.yaml`.
 The output is the same (`/plan`, `/drivers/nav/planner/route`): a drop-in.
@@ -792,6 +796,9 @@ sharply near their ends (OpenStreetMap's own corners). Still to do: remake the m
 (`pixi run campus`) and score both stacks in Ravensim (above).
 
 ### Lanes from the map tiles (`lanes_from:=tiles`, 2 Dec): a challenger
+
+**Gone 18 Dec** with the tiles' `lanes/` layer (the lane layer plan's step 10, tag
+`save/lanes-osm-2026-12-18`): the lane layer is loaded whole at the start instead.
 
 Ben, 1 Dec: "chunked and loaded as we go". The planner can take its Lanelet2 lanes from
 the [map tiles](map-tiles.md) round the car, not the whole `.osm`.

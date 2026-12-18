@@ -185,13 +185,8 @@ def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
     # 3 Dec: the smooth join is the only one; no lane_join:= (Ben, 2 Dec).
     assert 'lane_join' not in included(started(SIM, world='road'))['navigation.launch.py']
 
-    # 2 Dec: lanes_from:=tiles, a challenger, with lane_graph:=lanelet2; the .osm by default.
-    def lanes_from(**args):
-        return included(started(SIM, **args))['navigation.launch.py']['lanes_from']
-    assert lanes_from(world='road') == 'osm'
-    assert lanes_from(world='road', lane_graph='lanelet2', lanes_from='tiles') == 'tiles'
-    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
-        lanes_from(world='road', lane_graph='lanes_yaml', lanes_from='tiles')
+    # lanes_from:= (the tiles' Lanelet2 lanes) went on 18 Dec, the lane layer plan's step 10.
+    assert 'lanes_from' not in included(started(SIM, world='road'))['navigation.launch.py']
 
     # The lane layer plan, step 6: lanemap:=world is the world's own lane layer (the road
     # world's, in git); lane_graph:=lanemap with none given takes it too; none: empty.

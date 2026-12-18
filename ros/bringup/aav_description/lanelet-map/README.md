@@ -49,7 +49,7 @@ Python asks `lanemap-json`.
 
 | Item | What |
 |---|---|
-| `LaneletMap::from_osm(text, Origin)` | read a map; points from `local_x`/`local_y`, or lat/lon east and north of the origin (WGS-84) |
+| `LaneletMap::from_osm(text, Origin)` | read a map, for the importer only (`lanemap-import`, the map editor's save of a drive's `lanes.osm`; tests): no node reads a `.osm` at run time since 18 Dec; points from `local_x`/`local_y`, or lat/lon east and north of the origin (WGS-84) |
 | `lanelets()`, `lanelet(id)`, `line(id)`, `rule(id)` | the parts |
 | `Lanelet::centre` | the lane's middle: lines drawn in pairs across the lane (as many points, each pair square to it within 11°, as `tools/campus_lanelet.py` draws them), the middle of each pair; else both lines resampled by length, a point every 1 m (2 Dec: by length, on a curve the middle wandered inside the lane, and the campus joins turned tighter than drawn) |
 | `following(id)`, `beside(id)` | the routing graph |
@@ -63,7 +63,7 @@ Python asks `lanemap-json`.
 | `route_line(route, to)` | its line: the centre lines joined, a change eased across over `LANE_CHANGE_LENGTH` (20 m) |
 | `stops_between(route, to)` | the stop lines met between the two places |
 | `MapError` | why a file couldn't be read |
-| `lanelet-route <map.osm> x0 y0 x1 y1` (a binary) | route between two map points, placed on their nearest lanelets (`route_between`, as the planner does), timed: the metres driven, the whole lanelets' metres, turn-rounds, stop lines. The campus map: `tools/campus_lanelet.py` (run by `pixi run campus`). Before 1 Dec it counted whole lanelets: the "15-18 % longer" than `campus-route` |
+| `lanelet-route <tiles> x0 y0 x1 y1` (a binary) | route on a tiles folder's lane layer (a Lanelet2 `.osm` until 18 Dec) between two map points, placed on their nearest lanelets (`route_between`, as the planner does), timed: the metres driven, the whole lanelets' metres, turn-rounds, stop lines. Before 1 Dec it counted whole lanelets: the "15-18 % longer" than `campus-route` |
 
 Not yet: right of way and all-way stops in the route (read, not used; the lane layer's
 `gives_way_to` is stored, not used), areas, Lanelet2's traffic rules by country.

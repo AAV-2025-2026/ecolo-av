@@ -187,7 +187,6 @@ Each is off by default, and a drop-in: the same topics as the champion.
 | Switch (league option) | In plain words | TODO |
 |---|---|---|
 | `lane_pass_shape:=jerk` (`path:=lane_jerk`) | a parked obstacle passed within a lateral-jerk limit (a QP) | 214 |
-| `lanes_from:=tiles` (with `lane_route`, `lane_graph:=lanelet2`; built 2 Dec; `--stacks own_calm_chunks_ll2_tiles`) | the planner's lanes from the map tiles round the car, loaded as it goes; the same routes ([map tiles](map-tiles.md)) | (2 Dec) |
 
 ## The defaults: what runs if you say nothing
 

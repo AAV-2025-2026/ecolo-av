@@ -500,30 +500,6 @@ def test_our_planner_always_joins_the_lane_smoothly(tmp_path):
         a.name for a in NAV.generate_launch_description().get_launch_arguments()]
 
 
-def test_lanes_from_tiles_gives_our_planner_the_tiles_beside_the_lanelet2_map(tmp_path):
-    # 2 Dec: lanes_from:=tiles, a challenger: the planner's lanes from the map tiles round
-    # the car; the .osm whole by default.
-    folder = tmp_path / 'campus'
-    (folder / 'chunks').mkdir(parents=True)
-    lanes = folder / 'lanes.yaml'
-    lanes.write_text('roads:\n- name: road\n  width: 4.5\n  points: [[0, 0], [50, 0]]\n')
-    (folder / 'campus.osm').write_text('<osm/>')
-    (folder / 'chunks' / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\n')
-
-    def block(**args):
-        return json.loads(given(nav_nodes(planner='own', lane_route=str(lanes), **args)[
-            'planner'])['settings'])['lanes']
-    osm = str(folder / 'campus.osm')
-    assert 'tiles' not in block(lane_graph='lanelet2')
-    assert block(lane_graph='lanelet2')['lanelet2'] == osm
-    tiled = block(lane_graph='lanelet2', lanes_from='tiles')
-    assert tiled['lanelet2'] == osm and tiled['tiles'] == str(folder / 'chunks')
-    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
-        block(lanes_from='tiles')
-    with pytest.raises(ValueError, match='lanes_from:='):
-        block(lane_graph='lanelet2', lanes_from='cloud')
-
-
 def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
     # The lane layer plan, step 3: lane_graph:=lanemap, a challenger: the planner reads a
     # tiles folder's lanemap/ (lanemap:=, else the tiles beside the lane map); a folder
@@ -544,8 +520,11 @@ def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
         folder / 'chunks-1')
     with pytest.raises(ValueError, match='no lane layer there'):
         block(lane_graph='lanemap')
-    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
-        block(lane_graph='lanemap', lanemap=str(folder / 'chunks-1'), lanes_from='tiles')
+    # Lanelet2's .osm at run time went on 18 Dec (the lane layer plan's step 10).
+    with pytest.raises(ValueError, match='lane_graph:=lanelet2: one of lanes_yaml, lanemap'):
+        block(lane_graph='lanelet2')
+    assert 'lanes_from' not in [
+        a.name for a in NAV.generate_launch_description().get_launch_arguments()]
 
 
 def test_the_lane_layer_reaches_behaviour_and_the_costmap_with_the_planner(tmp_path):

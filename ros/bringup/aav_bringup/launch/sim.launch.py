@@ -178,22 +178,16 @@ bench's argument names:
                       centre, the lattice joining the car and the goal to it; off the map,
                       or a world with none (the test lot), the lattice alone.
                       Empty: the stack's choice (on in stack:=ours, else off)
-  lane_graph:=lanelet2  with lane_route: route on the Lanelet2 map beside the lane map
-                      (pixi run campus: maps/campus/campus.osm; lanelet-map in Rust): its
-                      lanes, their neighbours, the stop lines on the way. lanes_yaml: the
-                      lane map's roads; a world with no Lanelet2 map uses them too.
-                      Empty: the stack's choice (TODO 175, step 6)
   lane_graph:=lanemap  with lane_route: route on the lane layer (a challenger, the lane
-                      layer plan): a tiles folder's lanemap/, lanemap:=<folder> (empty: the
-                      world's own, as lanemap:=world); a folder without one is refused at
-                      the start
+                      layer plan; lanelet-map in Rust): its lanes, their neighbours, the
+                      stop lines on the way; a tiles folder's lanemap/, lanemap:=<folder>
+                      (empty: the world's own, as lanemap:=world); a folder without one is
+                      refused at the start. lanes_yaml: the lane map's roads. Empty: the
+                      stack's choice. (lanelet2, Lanelet2's .osm, and lanes_from:= went on
+                      18 Dec: the lane layer plan's step 10.)
   lanemap:=world      every lane part (planner, behaviour, costmap, corridor, lane pose)
                       on this world's lane layer: worlds/road.lanemap (in git), the
                       campus's maps/campus/chunks-1 (pixi run campus); or a tiles folder
-  lanes_from:=tiles   with lane_route and lane_graph:=lanelet2: the planner's lanes from
-                      the map tiles (maps/campus/chunks/lanes/) round the car and along the
-                      route, loaded as it goes, routed on the whole road graph (a
-                      challenger, 2 Dec); osm (the default): the .osm, whole
   local_chunks:=true  with costmap_chunks: the local costmap's static layer from the 3 x 3
                       chunks round the car too, so no costmap reads /map (TODO 175).
                       Empty: the stack's choice (true in ours since 16 Nov)
@@ -1090,8 +1084,6 @@ def launch_setup(context):
                                lane_corners=arg('lane_corners'),
                                lane_pass_shape=arg('lane_pass_shape'),
                                lane_graph=check_lane_graph(arg('lane_graph')),
-                               lanes_from=vehicle.check_lanes_from(
-                                   arg('lanes_from'), check_lane_graph(arg('lane_graph'))),
                                lanemap=lanemap,
                                local_chunks=arg('local_chunks')))
     if ndt:
@@ -1767,10 +1759,8 @@ def generate_launch_description():
                                           "the stack's choice (on in ours)"),
         DeclareLaunchArgument('lane_graph', default_value=stacks.CHOSEN,
                               description="with lane_route: lanes_yaml (the lane map's "
-                                          'roads), lanelet2 (the Lanelet2 map beside it, '
-                                          'maps/campus/campus.osm; TODO 175) or lanemap '
-                                          "(the lane layer, lanemap:=). Empty: the stack's "
-                                          'choice'),
+                                          'roads) or lanemap (the lane layer, lanemap:=). '
+                                          "Empty: the stack's choice"),
         DeclareLaunchArgument('lanemap', default_value='',
                               description='a tiles folder whose lane layer (lanemap/) every '
                                           'lane part reads (the planner with '
@@ -1796,11 +1786,6 @@ def generate_launch_description():
                               description="with lane_route: the lane line's corners, "
                                           'arc (circle arcs, the default) or clothoid '
                                           '(continuous curvature, TODO 211, a challenger)'),
-        DeclareLaunchArgument('lanes_from', default_value=vehicle.DEFAULT_LANES_FROM,
-                              description='with lane_route and lane_graph:=lanelet2: osm '
-                                          '(the whole map) or tiles, the lanes from the map '
-                                          "tiles' chunks round the car and along the route "
-                                          '(a challenger, 2 Dec)'),
         DeclareLaunchArgument('navigator', default_value=stacks.CHOSEN,
                               description="own (aav_navigator, in bt_navigator's place; "
                                           'docs/own-navigator.md), the only one since Nav2 '

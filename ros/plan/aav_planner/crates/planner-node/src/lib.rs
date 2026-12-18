@@ -10,14 +10,12 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Context as _, Result};
 use costmap::{Arrival, Grid, Patience};
 use futures::channel::oneshot;
-use lanelet_map::{LaneletMap, Origin};
 use lattice_planner::jerk_pass::JerkSettings;
 use lattice_planner::join::SmoothJoin;
 use lattice_planner::lane::{
     roads_from_json, How, JoinedBy, LaneRouter, LaneSettings, CLOTHOID_TRANSITION,
 };
 use lattice_planner::steps;
-use lattice_planner::tiled::TiledLanes;
 use lattice_planner::{cusps, length, planner_from_json, Plan, PlanError, Pose};
 use rclrs::*;
 use ros_env::builtin_interfaces::msg::{Duration as DurationMsg, Time};
@@ -132,36 +130,14 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                 },
                 ..LaneSettings::default()
             };
-            // lanes_from:=tiles: {"lanelet2": ..., "tiles": "<folder>"}; the .osm if the
-            // folder can't give lanes (an older one: no lanes/), with why.
-            let tiled = block["tiles"].as_str().and_then(|dir| {
-                TiledLanes::open(std::path::Path::new(dir))
-                    .map_err(|e| {
-                        log_warn!(
-                            node.logger(),
-                            "lanes_from:=tiles: {e}; the lanes from the .osm, whole, instead"
-                        );
-                    })
-                    .ok()
-            });
             // lane_graph:=lanemap: {"lanemap": "<tiles folder>"}, the lane layer loaded
             // whole; a folder without it, a missing tile or a validator error: no start.
-            // lane_graph:=lanelet2: {"lanelet2": "<map.osm>"}; else lanes.yaml's roads.
-            Some(Arc::new(match (tiled, block["lanelet2"].as_str()) {
-                _ if block["lanemap"].is_string() => {
-                    let dir = block["lanemap"].as_str().unwrap_or_default();
-                    LaneRouter::from_lanemap(std::path::Path::new(dir), settings)
-                        .map_err(|e| anyhow!("lanes: lane_graph:=lanemap: {e}"))?
-                }
-                (Some(tiles), _) => LaneRouter::from_tiles(tiles, settings),
-                (None, Some(osm)) => {
-                    let text =
-                        std::fs::read_to_string(osm).with_context(|| format!("lanes: {osm}"))?;
-                    let map = LaneletMap::from_osm(&text, Origin::default())
-                        .map_err(|e| anyhow!("lanes: {osm}: {e}"))?;
-                    LaneRouter::from_lanelets(map, settings)
-                }
-                (None, None) => LaneRouter::new(
+            // Else lanes.yaml's roads. A Lanelet2 .osm is never read here: lanemap-import
+            // makes the lane layer from one (the lane layer plan's step 10).
+            Some(Arc::new(match block["lanemap"].as_str() {
+                Some(dir) => LaneRouter::from_lanemap(std::path::Path::new(dir), settings)
+                    .map_err(|e| anyhow!("lanes: lane_graph:=lanemap: {e}"))?,
+                None => LaneRouter::new(
                     roads_from_json(block).map_err(|e| anyhow!("lanes: {e}"))?,
                     settings,
                 ),

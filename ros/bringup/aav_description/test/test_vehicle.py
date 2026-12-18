@@ -861,15 +861,10 @@ def test_the_lane_join_has_no_switch():
     assert not hasattr(vehicle, 'LANE_JOINS')
 
 
-def test_the_lanes_come_from_the_osm_unless_tiles_are_asked_for():
-    # 2 Dec: lanes_from:=tiles is a challenger, off by default, with Lanelet2 only.
-    assert vehicle.DEFAULT_LANES_FROM == 'osm' == vehicle.check_lanes_from('')
-    assert vehicle.check_lanes_from(' Tiles ', 'lanelet2') == 'tiles'
-    assert vehicle.check_lanes_from('osm', 'lanes_yaml') == 'osm'
-    with pytest.raises(ValueError, match='lanes_from:=map: one of osm, tiles'):
-        vehicle.check_lanes_from('map')
-    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
-        vehicle.check_lanes_from('tiles', 'lanes_yaml')
+def test_lanes_from_went_with_the_tiles_lanelet2_layer():
+    # 18 Dec, the lane layer plan's step 10: the lane layer is loaded whole instead.
+    assert not hasattr(vehicle, 'check_lanes_from')
+    assert not hasattr(vehicle, 'LANES_FROM')
 
 
 def test_lattice_takes_its_file_and_reverses_only_with_reversing():

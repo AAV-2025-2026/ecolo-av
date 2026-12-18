@@ -1,5 +1,6 @@
-//! The route level on the campus, Lanelet2 against `lanes.yaml` (Ben, 1 Dec: "lanelet2 can
-//! we optimize, why is it slower"), no ROS. For each leg of the campus and University Drive
+//! The route level on the campus, the lane layer against `lanes.yaml` (Ben, 1 Dec: "lanelet2 can
+//! we optimize, why is it slower"; Lanelet2's `.osm` until the lane layer plan's step 10,
+//! 18 Dec), no ROS. For each leg of the campus and University Drive
 //! tours (`tools/controller_compare.py`'s TOURS):
 //!
 //! - the first plan: the lane line's length on each map and how the planner makes the path;
@@ -10,23 +11,19 @@
 //!   turning more than [`KINK`]), the stop lines passed; and the lane line alone (the map's
 //!   own part, before any lattice): from the first pose of the drive on the lanes to the
 //!   goal, its metres, the metres tighter than the car, its kinks. With `--spots`, where
-//!   each tight stretch of the Lanelet2 drive is (x, y, m, its tightest radius; 2 Dec,
+//!   each tight stretch of the lane layer's drive is (x, y, m, its tightest radius; 2 Dec,
 //!   the joins).
-//! - with `--tiles=DIR` (a tiles folder with `lanes/`, `lanes_from:=tiles`, 2 Dec): each
-//!   drive again on the tiles' lanes, loaded as it goes; whether every plan's path, route and
-//!   stop lines are the `.osm`'s, and the most chunks held.
 //!
 //! ```sh
 //! cargo run --release -p lattice-planner --example lanelets -- \
-//!   maps/campus/campus.osm maps/campus/lanes.yaml [--spots] [--tiles=maps/campus/chunks]
+//!   maps/campus/chunks-1 maps/campus/lanes.yaml [--spots]
 //! ```
 
 use costmap::Grid;
-use lanelet_map::{LaneletMap, Origin};
 use lattice_planner::curves::wrap;
 use lattice_planner::lane::{roads_from_json, How, LaneRouter, LaneSettings};
-use lattice_planner::tiled::TiledLanes;
 use lattice_planner::{length, scenes, Planner, Pose};
+use std::path::Path;
 
 /// (name, x, y, heading degrees): the legs, each from the last goal (the first and the
 /// fourth from P4).
@@ -171,12 +168,12 @@ fn main() -> Result<(), String> {
     let (flags, files): (Vec<String>, Vec<String>) =
         std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let spots = flags.iter().any(|f| f == "--spots");
-    let [osm, lanes] = files.as_slice() else {
-        return Err("usage: lanelets <campus.osm> <lanes.yaml> [--spots] [--tiles=DIR]".into());
+    let [tiles, lanes] = files.as_slice() else {
+        return Err("usage: lanelets <tiles folder> <lanes.yaml> [--spots]".into());
     };
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
-    let map = LaneletMap::from_osm(&read(osm)?, Origin::default()).map_err(|e| e.to_string())?;
-    let lanelets = LaneRouter::from_lanelets(map, LaneSettings::default());
+    let lanelets = LaneRouter::from_lanemap(Path::new(tiles), LaneSettings::default())
+        .map_err(|e| format!("{tiles}: {e}"))?;
     let yaml: serde_json::Value =
         serde_saphyr::from_str(&read(lanes)?).map_err(|e| e.to_string())?;
     let roads = LaneRouter::new(roads_from_json(&yaml)?, LaneSettings::default());
@@ -196,7 +193,7 @@ fn main() -> Result<(), String> {
     println!("The first plan: the lane line (m, degrees turned), and the path");
     println!(
         "{:34} {:>16} {:>16}  {:18} {:18}",
-        "leg", "lanes.yaml", "Lanelet2", "lanes.yaml", "Lanelet2"
+        "leg", "lanes.yaml", "lane layer", "lanes.yaml", "lane layer"
     );
     for (name, from, goal) in legs() {
         println!(
@@ -213,7 +210,7 @@ fn main() -> Result<(), String> {
          the car, kinks, stop lines, the plans"
     );
     for (name, from, goal) in legs() {
-        for (map, router) in [("lanes.yaml", &roads), ("Lanelet2", &lanelets)] {
+        for (map, router) in [("lanes.yaml", &roads), ("lane layer", &lanelets)] {
             let d = drive(router, &planner, &grid, &from, &goal);
             println!(
                 "{name:34} {map:10} {:5.0} m {:5.0} deg {:4.1} m {:3} kinks {} stops  {}",
@@ -230,7 +227,7 @@ fn main() -> Result<(), String> {
                 "{:34} {:10} {:5.0} m of lane line, {:4.1} m tighter, {} kinks",
                 "", "", line.metres, line.tight, line.kinks
             );
-            if spots && map == "Lanelet2" {
+            if spots && map == "lane layer" {
                 for (what, b) in [("path", &d.path), ("line", line)] {
                     for (x, y, m, r) in &b.spots {
                         println!(
@@ -242,53 +239,5 @@ fn main() -> Result<(), String> {
             }
         }
     }
-    if let Some(dir) = flags.iter().find_map(|f| f.strip_prefix("--tiles=")) {
-        same_on_tiles(&lanelets, dir, &planner, &grid)?;
-    }
     Ok(())
-}
-
-/// Each leg's drive on the tiles' lanes against the `.osm`'s: every plan the same?
-fn same_on_tiles(
-    osm: &LaneRouter,
-    dir: &str,
-    planner: &Planner,
-    grid: &Grid,
-) -> Result<(), String> {
-    let tiles = TiledLanes::open(std::path::Path::new(dir)).map_err(|e| e.to_string())?;
-    let tiled = LaneRouter::from_tiles(tiles, LaneSettings::default());
-    println!();
-    println!("The same drives on the tiles' lanes ({dir}), loaded as they go");
-    for (name, from, goal) in legs() {
-        let (mut at, mut plans, mut same, mut most) = (from, 0, 0, 0);
-        for _ in 0..200 {
-            let a = osm.plan(planner, grid, &at, &goal, &|| false);
-            let b = tiled.plan(planner, grid, &at, &goal, &|| false);
-            most = most.max(tiled.tiles().map_or(0, |t| t.held().len()));
-            plans += 1;
-            let (Ok(a), Ok(b)) = (a, b) else { break };
-            if a.how == b.how
-                && a.plan.poses == b.plan.poses
-                && a.route == b.route
-                && a.stops == b.stops
-            {
-                same += 1;
-            }
-            let Some(next) = ahead(&a.plan.poses, REPLAN_EVERY) else {
-                break;
-            };
-            at = next;
-        }
-        println!("{name:34} {same}/{plans} plans the same, at most {most} chunks held");
-    }
-    Ok(())
-}
-
-/// The pose `metres` along a path; None if it is shorter.
-fn ahead(path: &[Pose], metres: f64) -> Option<Pose> {
-    let mut walked = 0.0;
-    path.windows(2).find_map(|w| {
-        walked += (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
-        (walked >= metres).then_some(w[1])
-    })
 }
