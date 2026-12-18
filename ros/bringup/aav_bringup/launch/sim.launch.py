@@ -388,8 +388,6 @@ bench's argument names:
                       car for the hallway fits to find (car-test --hallway --sim, TODO 248)
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
-  physics:=true       Rapier beside the car model (RavenBody step 8; off by default): a
-                      cone the car drives into is pushed, not a wall
   places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
                       this repository); hall_scene:=hall; the Lab too, in maps/scenes/lab
                       unless lab:= names another folder
@@ -908,7 +906,6 @@ def launch_setup(context):
                 payload=arg('payload'), adaptive_brake=arg('adaptive_brake'),
                 lag_scale=arg('lag_scale'), actuators=arg('actuators'),
                 wheel_noise=arg('wheel_noise'), wheel_slip=arg('wheel_slip'),
-                physics=arg('physics'),
                 on_stands=arg('on_stands'), speed_wheels=arg('speed_wheels'),
                 stands_twin=str(stands_twin).lower(),
                 free_wheel_mass=arg('free_wheel_mass'),
@@ -1450,9 +1447,6 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
-        DeclareLaunchArgument('physics', default_value='false',
-                              description="Ravensim's Rapier physics (RavenBody step 8; off "
-                                          'by default): the car pushes a cone'),
         DeclareLaunchArgument('world_peer', default_value='false',
                               description='true: the peer-to-peer world (aav_peer world_link '
                                           'and sim_bodies): share bodies on the world domain'),

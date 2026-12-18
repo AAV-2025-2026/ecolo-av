@@ -177,9 +177,8 @@ if command -v cargo >/dev/null; then
   (cd ros/pose/aav_pose_check && cargo test -q --locked -p pose-check-core)
   section "ros/pose/aav_amcl: AMCL's filter: a near guess, a kidnap, KLD's bounds"
   (cd ros/pose/aav_amcl && cargo test -q --locked -p amcl-core)
-  section "ros/sim/aav_simulator: Ravensim's core: the car, the rays, the worlds, the camera lockstep; Rapier's pushes"
-  (cd ros/sim/aav_simulator && cargo test -q --locked -p sim-core --features shared \
-     && cargo test -q --locked -p sim-rapier)
+  section "ros/sim/aav_simulator: Ravensim's core: the car, the rays, the worlds, the camera lockstep"
+  (cd ros/sim/aav_simulator && cargo test -q --locked -p sim-core --features shared)
   section "ros/sim/aav_spine_sim: bench mode's car: the spine's real logic on a model car"
   (cd ros/sim/aav_spine_sim && cargo test -q --locked -p bench-car)
   section "ros/sim/aav_spine_sim: the virtual car's ESP32 (the Rust firmware's logic on a laptop)"
@@ -283,7 +282,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/safety/aav_stop_zone -p stop-zone
   rust_style ros/pose/aav_ndt -p ndt-core
   rust_style ros/pose/aav_pose_check -p pose-check-core
-  rust_style ros/sim/aav_simulator -p sim-core -p sim-rapier --features sim-core/shared
+  rust_style ros/sim/aav_simulator -p sim-core --features shared
   rust_style ros/sim/aav_spine_sim -p bench-car -p virtual-esp32
   rust_style ros/control/aav_mpc -p mpc-core
   rust_style ros/control/aav_mpc -p follow-core

@@ -62,7 +62,7 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`
 (rust or python), `rc_pad` (with `spine`: an RC receiver on the spine and a PS4 gamepad as
 the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (rust only), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
-`wheel_slip`, `physics` (false; true: Rapier beside the car model, RavenBody step 8: the car pushes a loose cone), `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
+`wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
 
 ### Launch: `launch/vehicle.launch.py`
 
@@ -141,8 +141,7 @@ lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check 
 virtual car's Ravensim, the digital twin's step 5. The rays meet the measured box; the
 cameras draw the chassis, wheels, seat and sensor mast inside it. `test_car_model.py`),
 `drone` (another peer's drone, the quad's 0.5 x 0.5 x 0.25 m outline: a virtual car's
-Ravensim places it at the drone's height). The `cone` is loose (`<static>false</static>`, 1 kg):
-with `physics:=true` (Rapier, off by default) the car pushes it; without, it stands as any model.
+Ravensim places it at the drone's height).
 
 Robots (`robots/`, RavenBody): `rover` (step 7, `diff_drive`) and `quad` (step 8, `drone`), each a
 URDF of our own and its vehicle file; `bodies.py` reads a URDF's outline for the world link

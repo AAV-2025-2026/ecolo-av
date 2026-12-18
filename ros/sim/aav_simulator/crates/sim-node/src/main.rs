@@ -75,8 +75,6 @@
 //!                                     virtual car's body, placed by the world sim)
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
-//!             rapier (false; true: Rapier's physics beside the vehicle, physics step 5:
-//!             a loose SDF model with a mass, the cone, is pushed, not a wall),
 //!             physics (car_model, our car; diff_drive: a robot from urdf, a URDF file,
 //!             whose size, wheels and sensors replace the car's: RavenBody step 7; drone:
 //!             a multirotor from urdf, flying mission first if given, as
@@ -171,7 +169,6 @@ use sim_core::sim::{
 use sim_core::urdf::{Robot, Urdf};
 use sim_core::vehicle::{Physics, Vehicle};
 use sim_core::world::{Surfaces, World};
-use sim_rapier::Rapier;
 
 fn main() -> Result<()> {
     // Before anything slow: a parent that dies while this starts must still be seen.
@@ -429,15 +426,7 @@ fn main() -> Result<()> {
         params.start_y.get(),
         params.start_yaw.get(),
     );
-    let body = settings.body;
     let mut sim = Simulator::with_vehicle(settings, world, vehicle, start);
-    if params.rapier.get() {
-        // Rapier beside the car model (physics step 5): what the vehicle pushes moves.
-        let body =
-            body.ok_or_else(|| anyhow!("rapier:=true needs the body's size (body_length)"))?;
-        sim.set_physics(Box::new(Rapier::new(sim.world().gravity, body)));
-        log_info!(node.logger(), "physics: Rapier, g {}", sim.world().gravity);
-    }
     let speed_wheels: SpeedWheels = params.speed_wheels.get().parse()?;
     sim.set_speed_wheels(speed_wheels);
     let stance = Stance::from_on_stands(params.on_stands.get());
@@ -667,15 +656,7 @@ fn run(
                     name,
                     mesh,
                     pose,
-                    pushable: Some(mass),
-                    ..
-                } if sim.has_physics() => sim.place_pushable(&name, mesh, &pose, mass),
-                Change::Place {
-                    name,
-                    mesh,
-                    pose,
                     velocity,
-                    ..
                 } => sim.place_model(&name, mesh, &pose, velocity),
                 Change::PlaceCar(x, y, yaw) => sim.place_car(x, y, yaw),
                 Change::Jacks(stance) => sim.set_stance(stance),
@@ -830,8 +811,6 @@ enum Change {
         pose: Pose,
         /// Still, or walking on at this velocity (set_entity_state's twist).
         velocity: Velocity,
-        /// kg: a body the vehicle may push (`rapier:=true`, a loose SDF model with a mass).
-        pushable: Option<f64>,
     },
     Remove(String),
 }
@@ -879,9 +858,6 @@ fn spawn(
             format!("{name} is there already"),
         );
     }
-    let pushable = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|sdf| node::pushable_mass(&sdf));
     let tell = s.placed.spawn(&name, file, pose, mesh.clone());
     s.announce(tell);
     s.changes.push(Change::Place {
@@ -889,7 +865,6 @@ fn spawn(
         mesh,
         pose,
         velocity: Velocity::default(),
-        pushable,
     });
     SpawnEntity_Response {
         result: sim_result(SimResult::RESULT_OK, ""),
@@ -1025,7 +1000,6 @@ fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEnt
                 mesh,
                 pose,
                 velocity,
-                pushable: None,
             });
         }
     }
@@ -1221,7 +1195,6 @@ struct Params {
     physics: ReadOnlyParameter<Arc<str>>,
     urdf: ReadOnlyParameter<Arc<str>>,
     mission: ReadOnlyParameter<Arc<str>>,
-    rapier: ReadOnlyParameter<bool>,
     models: ReadOnlyParameter<Arc<str>>,
     start_x: ReadOnlyParameter<f64>,
     start_y: ReadOnlyParameter<f64>,
@@ -1323,7 +1296,6 @@ impl Params {
             physics: text("physics", "car_model")?,
             urdf: text("urdf", "")?,
             mission: text("mission", "")?,
-            rapier: flag("rapier", false)?,
             models: text("models", "")?,
             start_x: number("start_x", 0.0)?,
             start_y: number("start_y", 0.0)?,

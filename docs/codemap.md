@@ -115,7 +115,7 @@ current): after adding, moving or removing a package, run
 | [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |
 | [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(5 modules)` | `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
 | [aav_sim_nodes](../ros/sim/aav_sim_nodes/README.md) | Rust | Ravensim's car and sensor nodes in Rust (rclrs), one process each, as on the car | `crates/sim-parts` | `crates/sim-node` | `test/` | - |
-| [aav_simulator](../ros/sim/aav_simulator/README.md) | Rust | Ravensim, our own simulator, in Rust (rclrs) | `crates/sim-core`, `crates/sim-rapier` | `crates/sim-node` | - | - |
+| [aav_simulator](../ros/sim/aav_simulator/README.md) | Rust | Ravensim, our own simulator, in Rust (rclrs) | `crates/sim-core` | `crates/sim-node` | - | - |
 | [aav_spine_sim](../ros/sim/aav_spine_sim/README.md) | Rust | spine_sim, for bench mode | `crates/bench-car`, `crates/spine-sim`, `crates/virtual-esp32` | - | - | `launch/` |
 | [aav_stands](../ros/sim/aav_stands/README.md) | Rust | The stands model (the digital twin, step 7, G5 | `crates/stands-core` | `crates/stands-node` | `test/` | `config/`, `launch/` |
 | [aav_turtlesim](../ros/sim/aav_turtlesim/README.md) | Python | Backend that drives turtlesim like a car (bicycle model) and reports its speed as /vehicle/odom | - | `aav_turtlesim/turtlesim_adapter.py` | - | `launch/` |

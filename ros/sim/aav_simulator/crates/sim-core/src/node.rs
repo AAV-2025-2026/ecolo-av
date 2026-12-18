@@ -577,30 +577,6 @@ pub fn twist_command(twist: HeardTwist, flies: bool) -> Command {
     }
 }
 
-/// kg: the mass of a model the vehicle can push (`rapier:=true`): an SDF model with
-/// `<static>false</static>` and an `<inertial><mass>` (the cone's 1 kg). None: it stands
-/// still, as every model does without physics.
-#[must_use]
-pub fn pushable_mass(sdf: &str) -> Option<f64> {
-    let doc = roxmltree::Document::parse(sdf).ok()?;
-    let model = doc.descendants().find(|n| n.has_tag_name("model"))?;
-    let is_static = model
-        .children()
-        .find(|n| n.has_tag_name("static"))
-        .and_then(|n| n.text())
-        .is_none_or(|t| t.trim() != "false");
-    if is_static {
-        return None;
-    }
-    model
-        .descendants()
-        .filter(|n| n.has_tag_name("inertial"))
-        .flat_map(|i| i.children().filter(|n| n.has_tag_name("mass")))
-        .filter_map(|m| m.text()?.trim().parse::<f64>().ok())
-        .filter(|m| m.is_finite() && *m > 0.0)
-        .reduce(|a, b| a + b)
-}
-
 /// A sensor's mount from vehicle.yaml's xyz (m) and rpy (rad).
 ///
 /// # Errors
@@ -939,19 +915,6 @@ impl Pace {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_loose_model_with_a_mass_is_pushable() {
-        let loose = "<sdf><model name='c'><static>false</static><link name='l'>\
-            <inertial><mass>1.0</mass></inertial></link></model></sdf>";
-        assert_eq!(pushable_mass(loose), Some(1.0));
-        let fixed = loose.replace("false", "true");
-        assert_eq!(pushable_mass(&fixed), None);
-        let no_mass = "<sdf><model name='c'><static>false</static></model></sdf>";
-        assert_eq!(pushable_mass(no_mass), None);
-        assert_eq!(pushable_mass("<sdf><model name='c'/></sdf>"), None);
-        assert_eq!(pushable_mass("not xml"), None);
-    }
 
     #[test]
     fn a_drone_takes_the_twists_up_and_a_robot_only_ahead() {

@@ -23,6 +23,7 @@ Sway is m/s² RMS (lower is calmer). "Lot" and "Univ." are the league's tours.
 | **CARLA** (a photo-real simulator, `aav_carla`) | 15 Oct | 17 Dec | built and tested without a server; never run against one | no Mac version, needs an NVIDIA computer; Ravensim draws the cameras | `save/carla-2026-12-17` |
 | **The Python camera stream and detector** (`aav_camera_stream_py`, `aav_detector_py`: RF-DETR or YOLO through PyTorch, Core ML or a TensorRT `.engine`, inside each stream on the Orin; JPEG input for a laptop; `build_engine.py`) | 20-24 Oct | 17 Dec | the Rust detector gave the same boxes (IoU 0.9999 on 7 pictures; 7 ms a picture on Core ML, half a core); the Rust stream 6 % of a core against 17 % | Rust first, no PyTorch on the car (Ben, 17 Dec: "worth moving to rust now even on the orin"); the Rust detector reads the streams' pictures. Lost: YOLO and JPEG input (the laptop's detector is off until the Rust one reads JPEG) | `save/camera-stream-detector-py-2026-12-17` |
 | **The Python UART bridge** (`aav_legacy_py`'s `legacy_uart_bridge.py`) | 9 Oct | 17 Dec | the Rust bridge gave its answers frame for frame (`legacy-bridge`'s vectors), and both passed the same chain tests | Rust first (Ben, 15 Dec: one path); it ran only in the chain tests after 15 Dec. Lost: the chain tests' second run, with the Python node in the test's own process. Kept: its modules, as the Rust's yardstick in `aav_legacy` | `save/legacy-py-2026-12-17b` |
+| **Rapier** (a physics library, `sim-rapier`, `physics:=true`, off; Dimforge's `rapier3d-f64`, Apache-2.0) | 17 Dec | 18 Dec | a live `simulator` with it: no hit at a cone (without: hit); its cost budget never measured; never on by default | do the work ourselves (Ben, 18 Dec): the body's ride becomes our own spring-damper in `car-model`; pushing cones was its only other job. A drone may bring it back from the tag | `save/rapier-2026-12-18` |
 
 The trials stripped on 13 Dec (the calm and smooth MPPI, `lattice_rs_strong`,
 `lattice_rs_smooth`, `lane_lanelet2`, `kiss_ekf`, `kinematic_ekf`, `patchwork`,
@@ -37,5 +38,5 @@ The trials stripped on 13 Dec (the calm and smooth MPPI, `lattice_rs_strong`,
 | A tie is not a win: keep the simpler one | Nav2's navigator, `on_per_kind` |
 | Calm (low sway) matters as much as reaching the goal | Stanley, pure pursuit, MPPI |
 | A safety layer that costs legs needs a fix before it goes on | the safety filter |
-| A part that never runs on our computers is a cost, not a feature | CARLA |
+| A part that never runs on our computers is a cost, not a feature | CARLA, Rapier |
 | Port first, match the old answers, then delete | Nav2, the Python fall-backs |

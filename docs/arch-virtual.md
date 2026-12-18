@@ -67,7 +67,7 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 | Simulator | Ravensim (`pixi run virtualcar`) | turtlesim (`pixi run turtle`), bench mode |
 | GPS noise | `sensor_noise:=measured` (a slow drift) | plain |
 | Cameras | on the GPU; with none, `tools/software_gl.sh` in front | `--no-cameras` |
-| Physics | the car model | a URDF robot (`diff_drive`, `pixi run robot`), a drone (`drone`, `pixi run drone`), Rapier beside the car model (`physics:=true`, off: the car pushes a cone) |
+| Physics | the car model | a URDF robot (`diff_drive`, `pixi run robot`), a drone (`drone`, `pixi run drone`) |
 
 ## What is tested
 

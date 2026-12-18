@@ -3,14 +3,12 @@
   A traffic cone, for the test courses (tools/courses.py): 0.7 m tall with a 0.3 m foot, the
   size of the proving ground's cones. To the sensors it is a 0.3 m square post; the roof
   lidar's lowest beam passes over it nearer than about 4 m, so the car has to remember it.
-  Its origin is the centre of its foot, on the ground. 1 kg and not static: with Ravensim's
-  physics on (physics:=true, Rapier) the car pushes it; without, it stands as any model.
+  Its origin is the centre of its foot, on the ground.
 -->
 <sdf version="1.9">
   <model name="cone">
-    <static>false</static>
+    <static>true</static>
     <link name="link">
-      <inertial><mass>1.0</mass></inertial>
       <visual name="cone">
         <pose>0 0 0.35 0 0 0</pose>
         <geometry><box><size>0.3 0.3 0.7</size></box></geometry>
