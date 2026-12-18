@@ -274,6 +274,17 @@ def test_measured_without_an_imu_or_its_component():
         car_file.sensor_params(bad_key, 'measured')
 
 
+def test_the_measured_record_is_kept_but_not_simulated():
+    # T6.5: the file carries each axis's Allan numbers; the simulator takes IMU_KEYS only.
+    model = sensor_models.load('imu_yahboom')
+    record = model['measured']
+    for part in ('noise_density', 'bias_instability', 'bias_walk'):
+        assert set(record['intrinsic'][part]) == {'gx', 'gy', 'gz', 'ax', 'ay', 'az'}
+    assert set(sensor_models.imu_numbers(model)) == set(sensor_models.IMU_KEYS)
+    with pytest.raises(ValueError, match='unknown measured_x'):
+        sensor_models.imu_numbers({'kind': 'imu', 'measured_x': 1.0})
+
+
 def test_typed_imu_model_switches():
     assert car_file.typed_imu_model({'imu_model.gyro_white': '0.01', 'world': 'road',
                                      'imu_model.accel_white': ''}) == {'gyro_white': 0.01}
@@ -370,14 +381,14 @@ def test_the_gps_model_file_is_marked_guess_and_reads():
         sensor_models.gps_numbers({'kind': 'imu'})
 
 
-def test_the_imu_model_file_is_marked_guess_and_reads():
+def test_the_imu_model_file_names_its_recording_and_reads():
     model = sensor_models.load('imu_yahboom')
-    assert model['kind'] == 'imu' and model['source'] == 'GUESS'
+    assert model['kind'] == 'imu' and 'nofilter-2h' in model['source']   # T6.5, 17 Dec
     numbers = sensor_models.imu_numbers(model)
     assert set(numbers) == set(sensor_models.IMU_KEYS)
     assert all(0.0 <= v <= sensor_models.MOST_IMU_NOISE for v in numbers.values())
     v = sensor_models.imu_variances(numbers, 200.0)
-    assert v['gyro'] == pytest.approx(0.0003 ** 2 * 200 + 0.002 ** 2)
+    assert v['gyro'] == pytest.approx(6.6e-05 ** 2 * 200 + 0.002 ** 2)
     with pytest.raises(ValueError, match='between 0 and'):
         sensor_models.imu_numbers(model, {'gyro_white': -1})
     with pytest.raises(ValueError, match='not imu'):

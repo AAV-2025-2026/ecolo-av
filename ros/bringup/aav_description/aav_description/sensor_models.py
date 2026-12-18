@@ -13,6 +13,10 @@ docs/designs/2026-12-06_physics-and-sensor-parts.md, sections 5 and 6.
 
 Units: densities, as a datasheet or an Allan deviation gives them (rad/s/sqrt(Hz) for a
 gyro's white noise). A reading at `rate` Hz spreads by white * sqrt(rate).
+
+An IMU file may also hold `measured:`, the record behind its numbers (each axis's noise
+density, bias instability and walk from tools/allan.py, T6.5): read by people and tests,
+never passed to the simulator.
 """
 
 from __future__ import annotations
@@ -88,8 +92,8 @@ def imu_numbers(model: Mapping, overrides: Optional[Mapping] = None,
     flat = {}
     for source in (model, overrides or {}):
         for key, value in source.items():
-            if key in ('kind', 'source'):
-                continue
+            if key in ('kind', 'source', 'measured'):
+                continue                    # measured: the record behind the numbers (T6.5)
             if key in ('gyro_bias_gm', 'accel_bias_gm'):
                 if not isinstance(value, dict) or set(value) - {'sigma', 'tau'}:
                     raise ValueError(f'{where}: {key} is {{sigma, tau}}')

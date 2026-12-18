@@ -5,26 +5,53 @@
 # `model: imu_yahboom` and the run says sensor_noise:=measured. Ravensim (sim-core
 # sensors/imu.rs) adds it; sim_imu's covariances come from it too (model_file).
 #
-# EVERY NUMBER HERE IS A GUESS until step 0's stand recording (10 minutes still on the
-# stand, `pixi run allan <bag>`, docs/car-day.md). Each is tagged GUESS with where it came
-# from, the way vehicle.yaml tags its unmeasured values. Step 0 replaces this file and
-# names its bag in `source:`.
+# MEASURED (T6.5, Betsi, 17 Dec 2026; docs/imu-noise.md): the real car parked in the lab,
+# motors off, two hours still, `pixi run allan`. The white noise and walk below are the
+# sensor's own (intrinsic: the Allan curve at whole periods of a 10 Hz disturbance, so
+# the disturbance adds nothing), from the run with the module's still filter off: with it
+# on, gyro z reads exactly 0 when still and can't be measured. Each is the worst of the
+# axes with a clean stretch. The bias_start and gm keys are still GUESSES: an Allan curve
+# of one power-up can't give them.
 #
 # Units: densities, as a datasheet or an Allan deviation gives them. A reading's spread is
-# white / sqrt(dt): at 200 Hz, gyro_white 0.0003 is 0.0042 rad/s a reading.
+# white / sqrt(dt): at 200 Hz, gyro_white 6.6e-5 is 0.00093 rad/s a reading. The car's
+# readings spread more (the 10 Hz line; driving's vibration): the EKFs' imu.yaml keeps
+# its own, larger numbers.
 
 kind: imu
-source: GUESS                # step 0: "10 min on the stand, <date>, bag <name>"
+source: "nofilter-2h: 2 h still, the module's still filter off, 17 Dec 2026 (T6.5)"
 
-gyro_white: 0.0003           # rad/s/sqrt(Hz). GUESS: a hobby MEMS gyro's datasheet
-                             # (about 0.01 deg/s/sqrt(Hz) = 0.000175), not quite doubled
-gyro_bias_walk: 0.00002      # rad/s^2/sqrt(Hz). GUESS: Kalibr's usual figure for a
-                             # MEMS IMU of this class
-gyro_bias_start: 0.002       # rad/s, 1 sigma, drawn once a run. GUESS: what is left after
-                             # the driver's start-up still calibration (0.1 deg/s)
+gyro_white: 6.6e-05          # rad/s/sqrt(Hz): gy's, the worst axis (gx 6.5e-5, gz 6.3e-5)
+gyro_bias_walk: 2.0e-06      # rad/s^2/sqrt(Hz): gy's (gx 1.1e-6; gz under 7.7e-7, a bound)
+gyro_bias_start: 0.002       # rad/s, 1 sigma, drawn once a run. GUESS: one power-up was
+                             # measured (filter off: 0.0041, 0.0087, 0.0056 rad/s), not the
+                             # spread from one power-up to the next
 gyro_bias_gm: {sigma: 0.0, tau: 0.0}    # rad/s, s: off (for URDF imports, step 6)
 
-accel_white: 0.003           # m/s^2/sqrt(Hz). GUESS: about 300 ug/sqrt(Hz), a datasheet's
-accel_bias_walk: 0.0003      # m/s^3/sqrt(Hz). GUESS: Kalibr's usual figure, doubled
+accel_white: 5.0e-04         # m/s^2/sqrt(Hz): ay's, the worst axis (ax 4.6e-4, az 4.7e-4)
+accel_bias_walk: 6.4e-05     # m/s^3/sqrt(Hz): ax's (ay 6.3e-5; az under 8.6e-6, a bound)
 accel_bias_start: 0.05       # m/s^2, 1 sigma, drawn once a run. GUESS: 5 mg of offset
 accel_bias_gm: {sigma: 0.0, tau: 0.0}   # m/s^2, s: off
+
+# The record behind the numbers: every axis, as `tools/allan.py` wrote it. Kept for
+# people; the simulator reads only the keys above (sensor_models.imu_numbers skips it).
+measured:
+  seconds: 7255
+  samples: 1456945
+  new_values_per_s: 50.3     # the module sends each value about 4 times at 200 Hz
+  intrinsic:                 # the sensor alone: whole periods of the 10 Hz line
+    noise_density: {gx: 6.46e-05, gy: 6.59e-05, gz: 6.27e-05, ax: 0.000455, ay: 0.000499, az: 0.000472}
+    bias_instability: {gx: 1.63e-05, gy: 2.65e-05, gz: 1.54e-05, ax: 0.000229, ay: 0.000282, az: 0.000212}
+    bias_walk: {gx: 1.11e-06, gy: 2.02e-06, gz: 7.66e-07, ax: 6.43e-05, ay: 6.34e-05, az: 8.6e-06}
+  operational:               # the plain curve: the sensor and the 10 Hz line together
+    noise_density: {gx: 6.95e-05, gy: 7.06e-05, gz: 6.27e-05, ax: 0.000574, ay: 0.000564, az: 0.000491}
+    bias_instability: {gx: 1.63e-05, gy: 2.65e-05, gz: 1.54e-05, ax: 0.000236, ay: 0.000286, az: 0.000212}
+    bias_walk: {gx: 1.11e-06, gy: 2.01e-06, gz: 7.66e-07, ax: 6.42e-05, ay: 6.31e-05, az: 8.6e-06}
+  bounds_only: {bias_walk: [gz, az], bias_instability: [az]}   # not reached in 2 h: upper bounds
+  tone:                      # a steady 10.000 Hz line, source unknown: reported, never subtracted
+    freq: 10.0000
+    amplitude: {gx: 0.00254, gy: 0.00306, gz: 0.000312, ax: 0.0543, ay: 0.0471, az: 0.00576}
+  as_found:                  # still-2h: the module's still filter on, as the car runs
+    gz: held at exactly 0 when still (100 % of 1456924 readings)
+    intrinsic_noise_density: {gy: 6.94e-05, ax: 0.000453, ay: 0.000493, az: 0.00046}
+    note: gx has no clean white stretch with the filter on (a slow hump from 1 to 100 s)

@@ -190,8 +190,7 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 ### `aav_description.sensor_models` (no ROS): sensor model files
 
 `config/sensors/<name>.yaml`: one sensor type's noise, as densities (physics and sensor
-parts, step 1). `imu_yahboom.yaml` (densities) and `gps_ublox.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout); **every number in them is a GUESS**
-until the stand recording (step 0) and an RTK drive, tagged so in the files.
+parts, step 1). `imu_yahboom.yaml` (densities: **measured** on the parked car, T6.5, 17 Dec, its `measured:` block every axis's Allan numbers; its start biases still GUESSES; [IMU noise](../../../docs/imu-noise.md)) and `gps_ublox.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout; **every number a GUESS** until an RTK drive), tagged so in the files.
 
 | Item | What |
 |---|---|
