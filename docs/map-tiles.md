@@ -232,7 +232,7 @@ same followers.
 
 ## Joining a driven area (`tile-join`)
 
-The [map joiner](designs/2026-12-15_map-joiner.md) (steps 1-2 built, 17 Dec) puts one
+The [map joiner](designs/2026-12-15_map-joiner.md) (steps 1-2 built 17 Dec, step 3 18 Dec) puts one
 area's map from drives into a **new copy** of the tiles, inside the area's footprint only.
 
 ```text
@@ -277,7 +277,7 @@ in a 30 m ring round its footprint (never on the OpenStreetMap guess).
 | `fine/`, `coarse/` | the drives' 2D map, where it is known | the same file |
 | `objects/` | labels with `source: person` (drawn or relabelled in the editor) added as `source: passes` | the same file |
 | `cells/` | the changed chunks' files removed: `map_cells.py --chunks` makes them again | the same file |
-| `voxels/` | **stale** until step 3 (the guess's) | the same file |
+| `voxels/` | the voxel map's chunks the changed NDT chunks touch, made again from the new `ndt/` (`voxel-place`'s `rebake_chunks`, voxel-bake's library), at the finest level the layer keeps (the campus: 3, 1 m) | the same file |
 | lanes, stops, scene, lamps | untouched | the same file |
 
 | Rule | Exactly |
@@ -304,8 +304,7 @@ joined:
   from: chunks-6
 ```
 
-Not yet: `voxels/` remade (step 3), `map-current` and the link (step 4), the editor's
-Approve (step 5).
+Not yet: `map-current` and the link (step 4), the editor's Approve (step 5).
 
 ## What reads it today
 

@@ -11,7 +11,8 @@
 //! from (`maps/campus/chunks`). `--out`: the new folder; `chunks-<n+1>` beside the tiles
 //! if left out. Nothing is written over; the tiles joined from are never changed. The area
 //! map is lined up first on the areas already joined round it; over 2 m or 3°, or a fit over
-//! 0.3 m, the join is refused and nothing is written.
+//! 0.3 m, the join is refused and nothing is written. The changed chunks' `voxels/` are
+//! made again from their new `ndt/` (voxel-bake's library).
 
 use std::fs;
 use std::path::PathBuf;
@@ -107,6 +108,12 @@ fn run(args: &Args) -> Result<(), String> {
                 "tile-join: WARNING nothing joined round it: GPS alone (no match onto the guess either)"
             ),
         },
+    }
+    if !report.voxels_remade.is_empty() {
+        println!(
+            "tile-join: voxels/ made again from the new ndt/: {} files",
+            report.voxels_remade.len()
+        );
     }
     if !report.cells_to_remake.is_empty() {
         let keys: Vec<String> = report

@@ -4295,6 +4295,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
+ "voxel-place",
 ]
 
 [[package]]
@@ -6609,6 +6610,30 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "voxel-map-core"
+version = "0.1.0"
+dependencies = [
+ "voxels",
+]
+
+[[package]]
+name = "voxel-place"
+version = "0.1.0"
+dependencies = [
+ "map-chunks",
+ "nalgebra",
+ "ndt-core",
+ "voxel-map-core",
+]
+
+[[package]]
+name = "voxels"
+version = "0.1.0"
+dependencies = [
+ "cloud-view",
 ]
 
 [[package]]

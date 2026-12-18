@@ -1,6 +1,7 @@
 //! The map joiner on a small made-up campus: chunks outside the footprint stay the same
 //! files, the guess stays where the drives saw nothing, a second join replaces the
-//! first, and the manifest keeps every layer and record (the design's step 1, "Done when").
+//! first, and the manifest keeps every layer and record (the design's step 1, "Done when");
+//! a joined chunk's `voxels/` match its new `ndt/` (step 3).
 //!
 //! ```text
 //!  y
@@ -47,8 +48,30 @@ fn read_pcd(path: &Path) -> Vec<P3> {
     ndt_core::pcd::read(fs::File::open(path).expect("there")).expect("a pcd")
 }
 
+/// Every NDT point of a folder.
+fn all_ndt(dir: &Path) -> Vec<[f64; 3]> {
+    let mut points = Vec::new();
+    for entry in fs::read_dir(dir.join("ndt")).expect("ndt/") {
+        let path = entry.expect("an entry").path();
+        if path.extension().is_some_and(|x| x == "pcd") {
+            points.extend(read_pcd(&path).iter().map(|p| [p.x, p.y, p.z]));
+        }
+    }
+    points
+}
+
+/// The voxels/ layer of `points`, written into `dir` from scratch, 1 m and up as the
+/// campus's (`voxel-bake ... 3`): how many files.
+fn bake_voxels(points: &[[f64; 3]], dir: &Path) -> usize {
+    let map = voxel_place::bake(points, voxel_place::BAKE_LEVEL);
+    let keep = voxel_place::level_for(1.0).expect("a level");
+    voxel_place::write_layer(&map, dir, keep)
+        .expect("written")
+        .chunks
+}
+
 /// The guess: a point every 2 m at z = 1 in chunks 0_0 to 3_0, free costmap everywhere,
-/// two objects from OpenStreetMap, and the layers Python writes.
+/// two objects from OpenStreetMap, and the layers Python writes (`voxels/` baked from it).
 fn guess(dir: &Path) {
     let grid = grid();
     for i in 0..4 {
@@ -88,8 +111,6 @@ fn guess(dir: &Path) {
     .expect("w");
     for (path, bytes) in [
         ("lamps/1_0.yaml", "version: 1\nlamps: []\n"),
-        ("voxels/0_0.bin", "voxels"),
-        ("voxels/1_0.bin", "voxels"),
         ("ndt/1_0.pcd.gz", "old gzip"),
         ("ndt/1_0.pcd.br", "old brotli"),
         ("ndt/0_0.pcd.gz", "gzip"),
@@ -98,11 +119,14 @@ fn guess(dir: &Path) {
         fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
         fs::write(path, bytes).expect("w");
     }
+    let voxels = bake_voxels(&all_ndt(dir), &dir.join("voxels"));
     fs::write(
         dir.join("chunks.yaml"),
-        "version: 3\norigin: [0.0, 0.0]\nsize: 64.0\nfine: 4\ncoarse: 4\n\
-         layers: {fine: 4, coarse: 4, ndt: 4, objects: 2, cells: 4, lamps: 1, voxels: 2}\n\
-         datum: [45.386, -75.696]\nmade_by: {tool: campus_world, osm: carleton.osm}\n",
+        format!(
+            "version: 3\norigin: [0.0, 0.0]\nsize: 64.0\nfine: 4\ncoarse: 4\n\
+             layers: {{fine: 4, coarse: 4, ndt: 4, objects: 2, cells: 4, lamps: 1, voxels: {voxels}}}\n\
+             datum: [45.386, -75.696]\nmade_by: {{tool: campus_world, osm: carleton.osm}}\n"
+        ),
     )
     .expect("w");
 }
@@ -353,7 +377,12 @@ fn the_labels_a_person_checked_are_added_and_the_record_written() {
     assert_eq!(file.objects[1].class, ObjectClass::ParkedCar);
     let manifest = Manifest::read(&m.first).expect("reads");
     assert_eq!(manifest.skipped.get("lamps"), Some(&1));
-    assert_eq!(manifest.skipped.get("voxels"), Some(&2));
+    let voxel_files = fs::read_dir(m.first.join("voxels"))
+        .expect("voxels/")
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x == "bin"))
+        .count();
+    assert_eq!(manifest.skipped.get("voxels"), Some(&voxel_files));
     assert_eq!(
         manifest.skipped.get("cells"),
         Some(&2),
@@ -436,5 +465,46 @@ fn a_join_never_writes_over_a_folder() {
     })
     .expect_err("refused");
     assert!(matches!(err, JoinError::Exists(_)), "{err}");
+    let _ = fs::remove_dir_all(m.root);
+}
+
+#[test]
+fn a_joined_chunks_voxels_match_its_ndt() {
+    let (m, report) = made("voxels");
+    assert!(!report.voxels_remade.is_empty());
+    // The whole layer baked afresh from the joined folder's ndt/: every file the same.
+    let fresh = m.root.join("fresh");
+    bake_voxels(&all_ndt(&m.first), &fresh);
+    let joined = snapshot(&m.first.join("voxels"));
+    let want = snapshot(&fresh);
+    let bins: BTreeMap<_, _> = joined
+        .iter()
+        .filter(|(p, _)| p.extension().is_some_and(|x| x == "bin"))
+        .collect();
+    assert_eq!(bins.len(), want.len(), "the same files");
+    for (rel, bytes) in &want {
+        assert_eq!(bins.get(rel), Some(&bytes), "{} differs", rel.display());
+    }
+    // The folder joined from keeps the guess's voxels: a remade file never went through
+    // a hard link.
+    let guess_voxels = snapshot(&m.source.join("voxels"));
+    let mut differ = 0;
+    for key in &report.voxels_remade {
+        let rel = PathBuf::from(format!("{}_{}.bin", key.0, key.1));
+        if guess_voxels.get(&rel) != joined.get(&rel) {
+            differ += 1;
+        }
+    }
+    assert!(differ > 0, "the remade chunks hold the drives");
+    for (rel, bytes) in &guess_voxels {
+        let key = rel.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        let remade = report
+            .voxels_remade
+            .iter()
+            .any(|k| key.trim_end_matches(".bin") == format!("{}_{}", k.0, k.1));
+        if !remade {
+            assert_eq!(joined.get(rel), Some(bytes), "{} kept", rel.display());
+        }
+    }
     let _ = fs::remove_dir_all(m.root);
 }

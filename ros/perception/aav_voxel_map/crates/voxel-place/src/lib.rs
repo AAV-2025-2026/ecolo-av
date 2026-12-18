@@ -126,6 +126,118 @@ pub fn bake_ndt(chunks: &Path, level: Level, keep: Level) -> Result<Baked, Place
     Ok(done)
 }
 
+/// The finest level a `voxels/` layer keeps: the lowest level in its first file (`voxel-bake`'s
+/// `keep`: the campus's is 3). `None` with no file.
+///
+/// # Errors
+///
+/// [`PlaceError`] for a folder or file that can't be read.
+pub fn kept_level(dir: &Path) -> Result<Option<Level>, PlaceError> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(PlaceError::Io(dir.to_path_buf(), e)),
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "bin"))
+        .collect();
+    files.sort();
+    for path in files {
+        let file = File::open(&path).map_err(|e| PlaceError::Io(path.clone(), e))?;
+        let voxels = file::read(&mut BufReader::new(file))
+            .map_err(|e| PlaceError::Voxels(path.clone(), e))?;
+        if let Some(level) = voxels.iter().map(|(k, _)| k.level).min() {
+            return Ok(Some(level));
+        }
+    }
+    Ok(None)
+}
+
+/// The `voxels/` files (their chunks, `voxels/i_j.bin`) a box of the map frame touches:
+/// the voxel map's own 64 m chunks, on its grid ([`voxel_map_core::Grid::default`]), which
+/// is the campus's tiles grid; a folder on another grid is cut differently.
+#[must_use]
+pub fn chunks_over(min: [f64; 2], max: [f64; 2]) -> Vec<file::ChunkKey> {
+    let grid = voxel_map_core::Grid::default();
+    let chunk = |p: [f64; 2]| {
+        grid.voxel_at([p[0], p[1], 0.0], Level::COARSEST)
+            .map(file::chunk_of)
+    };
+    let (Some((i0, j0)), Some((i1, j1))) = (chunk(min), chunk(max)) else {
+        return Vec::new();
+    };
+    (i0..=i1)
+        .flat_map(|i| (j0..=j1).map(move |j| (i, j)))
+        .collect()
+}
+
+/// A `voxels/` chunk's box in the map frame: (min, max).
+#[must_use]
+pub fn chunk_box(key: file::ChunkKey) -> ([f64; 2], [f64; 2]) {
+    let origin = voxel_map_core::Grid::default().origin;
+    let side = Level::COARSEST.block();
+    let min = [
+        origin[0] + f64::from(key.0) * side,
+        origin[1] + f64::from(key.1) * side,
+    ];
+    (min, [min[0] + side, min[1] + side])
+}
+
+/// Make `voxels/i_j.bin` again for each chunk of `keys` from `points` (every NDT point of
+/// those chunks, more is fine): the map joiner's step 3 (DQ11). `dir` is the `voxels/`
+/// folder; every other chunk's file is left as it is. Each old file (and its `.gz`, `.br`)
+/// is **removed before** the new one is written, so a file hard-linked to another folder
+/// is never written through. A chunk left with no voxels loses its file. `chunks.yaml` is
+/// not touched: the caller counts the layer.
+///
+/// # Errors
+///
+/// [`PlaceError::Io`] for a file that can't be removed or written.
+pub fn rebake_chunks(
+    dir: &Path,
+    keys: &[file::ChunkKey],
+    points: &[[f64; 3]],
+    level: Level,
+    keep: Level,
+) -> Result<Baked, PlaceError> {
+    fs::create_dir_all(dir).map_err(|e| PlaceError::Io(dir.to_path_buf(), e))?;
+    let mut by = by_chunk(&bake(points, level), keep);
+    let mut done = Baked {
+        points: points.len(),
+        ..Baked::default()
+    };
+    for &key in keys {
+        let out = dir.join(format!("{}_{}.bin", key.0, key.1));
+        for path in [out.clone(), packed(&out, "gz"), packed(&out, "br")] {
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(PlaceError::Io(path, e)),
+            }
+        }
+        // Only this chunk's voxels: a neighbour's file is never replaced from here.
+        let Some(voxels) = by.remove(&key) else {
+            continue;
+        };
+        let mut w = BufWriter::new(File::create(&out).map_err(|e| PlaceError::Io(out.clone(), e))?);
+        file::write(&mut w, voxels.iter().map(|(k, s)| (*k, s)))
+            .and_then(|()| w.flush())
+            .map_err(|e| PlaceError::Io(out.clone(), e))?;
+        done.voxels += voxels.len();
+        done.bytes += fs::metadata(&out).map_or(0, |m| m.len());
+        done.chunks += 1;
+    }
+    Ok(done)
+}
+
+fn packed(path: &Path, ext: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".{ext}"));
+    PathBuf::from(name)
+}
+
 /// Write `map`'s voxels from level `keep` up into `dir` (a `voxels/` layer), one
 /// `i_j.bin` a chunk; a chunk's file is replaced whole. `points` stays 0.
 ///
@@ -391,5 +503,85 @@ mod tests {
             }
         }
         assert!(matches!(level_for(3.0), Err(PlaceError::NoLevel(_))));
+    }
+
+    /// A fresh folder under the system's temp folder.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("voxel-place-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("a temp folder");
+        dir
+    }
+
+    fn write_pcd(path: &Path, points: &[[f64; 3]]) {
+        let points: Vec<Point> = points
+            .iter()
+            .map(|p| Point::new(p[0], p[1], p[2]))
+            .collect();
+        let mut bytes = Vec::new();
+        pcd::write(&mut bytes, &points).expect("pcd");
+        fs::create_dir_all(path.parent().expect("a folder")).expect("ndt/");
+        fs::write(path, bytes).expect("written");
+    }
+
+    #[test]
+    fn a_chunk_baked_again_alone_never_through_a_hard_link() {
+        // Chunk (0, 0) starts at the campus origin, -900 m.
+        let at = |p: [f64; 3]| [p[0] - 880.0, p[1] - 880.0, p[2]];
+        let room: Vec<[f64; 3]> = room().into_iter().map(at).collect();
+        assert_eq!(chunks_over([-880.0, -880.0], [-870.0, -870.0]), [(0, 0)]);
+        assert_eq!(
+            chunks_over([-840.0, -880.0], [-830.0, -870.0]),
+            [(0, 0), (1, 0)]
+        );
+        assert_eq!(chunk_box((1, 0)), ([-836.0, -900.0], [-772.0, -836.0]));
+        let dir = scratch("rebake");
+        let (old, new) = (dir.join("old"), dir.join("new"));
+        write_pcd(&old.join("ndt/0_0.pcd"), &room);
+        write_pcd(&old.join("ndt/1_0.pcd"), &[[-820.0, -880.0, 1.0]]);
+        let keep = Level::new(3).expect("level 3");
+        bake_ndt(&old, BAKE_LEVEL, keep).expect("baked");
+        assert_eq!(kept_level(&old.join(LAYER)).expect("read"), Some(keep));
+        // The new folder: hard links, then its chunk (0, 0) changed.
+        for sub in ["ndt", LAYER] {
+            fs::create_dir_all(new.join(sub)).expect("folder");
+            for e in fs::read_dir(old.join(sub))
+                .expect("listed")
+                .filter_map(Result::ok)
+            {
+                fs::hard_link(e.path(), new.join(sub).join(e.file_name())).expect("linked");
+            }
+        }
+        let before = fs::read(old.join(LAYER).join("0_0.bin")).expect("old voxels");
+        let half: Vec<[f64; 3]> = room.iter().copied().step_by(2).collect();
+        // Given the points of both chunks, only (0, 0) is written.
+        let mut given = half.clone();
+        given.push([-820.0, -880.0, 1.0]);
+        let done =
+            rebake_chunks(&new.join(LAYER), &[(0, 0)], &given, BAKE_LEVEL, keep).expect("rebaked");
+        assert_eq!(done.chunks, 1);
+        // The old folder's file is as it was; the new one is the half's own bake.
+        assert_eq!(
+            fs::read(old.join(LAYER).join("0_0.bin")).expect("old"),
+            before
+        );
+        let mut fresh = Vec::new();
+        let by = by_chunk(&bake(&half, BAKE_LEVEL), keep);
+        let mine = by.get(&(0, 0)).expect("voxels");
+        file::write(&mut fresh, mine.iter().map(|(k, s)| (*k, s))).expect("bytes");
+        assert_eq!(
+            fs::read(new.join(LAYER).join("0_0.bin")).expect("new"),
+            fresh
+        );
+        // The chunk beside is still the same file.
+        assert_eq!(
+            fs::read(new.join(LAYER).join("1_0.bin")).expect("beside"),
+            fs::read(old.join(LAYER).join("1_0.bin")).expect("beside")
+        );
+        // A chunk with no points left loses its voxels.
+        rebake_chunks(&new.join(LAYER), &[(1, 0)], &half, BAKE_LEVEL, keep).expect("rebaked");
+        assert!(!new.join(LAYER).join("1_0.bin").exists());
+        assert!(old.join(LAYER).join("1_0.bin").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -24,6 +24,9 @@ map-chunks = { path = "../map-chunks" }
 lanelet-map = { path = "../lanelet-map" }
 # Ours: NDT's PCD files; tile-join's lining up (the NDT matcher).
 ndt-core = { path = "../../../pose/aav_ndt/crates/ndt-core" }
+# Ours: the one voxel map's place map; a join makes the changed chunks' voxels/ again from
+# their new ndt/ (voxel-bake's library; the joiner's step 3, DQ11).
+voxel-place = { path = "../../../perception/aav_voxel_map/crates/voxel-place" }
 # Ours, feature `sdf` (tile-layers' --scene): Ravensim's world reader, SDF and OBJ, so the
 # scene layer cuts the same shapes Ravensim and the browser draw. No Bevy, no ROS.
 camera-core = { path = "../../../sim/aav_sim_cameras/crates/camera-core", optional = true }

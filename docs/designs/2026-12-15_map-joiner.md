@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up).
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); step 3 18 Dec (`voxels/`).
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -390,6 +390,16 @@ gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
 | The fit | mean nearest distance | over the moved points in the joined part of the ring; each distance at most 2 m |
 | The record | `moved`, `fit_m` | also `lined_up: joined_areas` or `gps`, and with `gps` an `on_guess:` (the match onto the guess and its fit, not applied) |
 | ndt-core | a new dependency | already one (the PCD files); no change |
+
+### Built 18 Dec: step 3, `voxels/`
+
+| Point | The design said | Built |
+|---|---|---|
+| Where | `tile-join` calls `voxel-bake`'s library | `map-tiles` depends on `voxel-place`; `join` calls `rebake_chunks` after the cut, only when the folder has a `voxels/` |
+| Which files | the footprint's chunks | the voxel map's chunks (its own grid, the campus's) that a changed `ndt/` chunk touches; their points from every tile under them (on another grid a voxel chunk straddles two tiles) |
+| Which levels | not said | the finest level the layer already keeps (`kept_level`: the campus's is 3, 1 m); none there: `BAKE_LEVEL` |
+| Hard links | | each old file and its `.gz`/`.br` removed **before** the new one is written: the folder joined from keeps its voxels (a test) |
+| The test | a joined chunk's voxels match its `ndt/` | `tests/join.rs`: the joined folder's whole `voxels/` the same bytes as a fresh bake of its `ndt/`; every file not remade the guess's |
 
 ---
 

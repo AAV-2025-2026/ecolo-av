@@ -10,6 +10,8 @@
 //!    labels.yaml (source: person) ──────────▶  ├── objects/  added, source: passes
 //!                                              ├── cells/    the changed chunks' removed:
 //!                                              │             remade by map_cells.py --chunks
+//!                                              ├── voxels/   the changed chunks' made again
+//!                                              │             from the new ndt/ (voxel-place)
 //!                                              └── chunks.yaml   a joined: record added
 //! ```
 //!
@@ -414,6 +416,9 @@ pub struct Report {
     pub changed: BTreeMap<String, usize>,
     /// The chunks whose `cells/` file was removed: `map_cells.py --chunks` remakes them.
     pub cells_to_remake: BTreeSet<ChunkKey>,
+    /// The `voxels/` files made again from the new `ndt/` (or removed, left empty): the
+    /// voxel map's own chunks (`voxels/i_j.bin`).
+    pub voxels_remade: BTreeSet<(i32, i32)>,
 }
 
 /// The folder a join writes, beside the tiles: `chunks-<n+1>`, `n` the highest already
@@ -532,6 +537,11 @@ pub fn join(job: &Join<'_>) -> Result<Report, JoinError> {
                 }
             }
         }
+        let voxels_remade = if part.join(voxel_place::LAYER).is_dir() {
+            remake_voxels(&part, &manifest.grid, &ndt_changed, &mut out)?
+        } else {
+            BTreeSet::new()
+        };
         recount(&mut manifest, &part, &out.changed);
         let record = Joined {
             area: job.area.to_owned(),
@@ -554,6 +564,7 @@ pub fn join(job: &Join<'_>) -> Result<Report, JoinError> {
             record,
             changed: out.changed,
             cells_to_remake,
+            voxels_remade,
         })
     })();
     match made {
@@ -587,6 +598,68 @@ fn ring_points(
         }
     }
     Ok(points)
+}
+
+/// `voxels/` (DQ11): the voxel map's chunks the changed NDT chunks touch, made again from
+/// every NDT point of the new folder over them (voxel-bake's library, at the finest level
+/// the layer keeps). Its chunks are the voxel map's own (the campus's grid); on another
+/// grid one may straddle two of the tiles' chunks, so the points come from each tile under it.
+fn remake_voxels(
+    dir: &Path,
+    grid: &Grid,
+    ndt_changed: &BTreeSet<ChunkKey>,
+    out: &mut Out,
+) -> Result<BTreeSet<(i32, i32)>, JoinError> {
+    // A hair inside a chunk's far edge: on the same grid, a chunk touches only its own.
+    const INSIDE_M: f64 = 1e-6;
+    let layer = dir.join(voxel_place::LAYER);
+    let bad = |e: voxel_place::PlaceError| JoinError::Bad(layer.clone(), e.to_string());
+    let keep = voxel_place::kept_level(&layer)
+        .map_err(bad)?
+        .unwrap_or(voxel_place::BAKE_LEVEL);
+    let size = grid.size();
+    let targets: BTreeSet<(i32, i32)> = ndt_changed
+        .iter()
+        .flat_map(|&key| {
+            let c = grid.corner(key);
+            voxel_place::chunks_over([c.x, c.y], [c.x + size - INSIDE_M, c.y + size - INSIDE_M])
+        })
+        .collect();
+    if targets.is_empty() {
+        return Ok(targets);
+    }
+    let sources: BTreeSet<ChunkKey> = targets
+        .iter()
+        .flat_map(|&key| {
+            let (min, max) = voxel_place::chunk_box(key);
+            let (a, b) = (
+                grid.key_at(Point::new(min[0], min[1])),
+                grid.key_at(Point::new(max[0] - INSIDE_M, max[1] - INSIDE_M)),
+            );
+            (a.i..=b.i).flat_map(move |i| (a.j..=b.j).map(move |j| ChunkKey::new(i, j)))
+        })
+        .collect();
+    let mut points = Vec::new();
+    for key in sources {
+        let path = Layer::Ndt.path(dir, key);
+        match File::open(&path) {
+            Ok(file) => points.extend(
+                ndt_core::pcd::read(io::BufReader::new(file))
+                    .map_err(|e| JoinError::Bad(path.clone(), e.to_string()))?
+                    .iter()
+                    .map(|p| [p.x, p.y, p.z]),
+            ),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(JoinError::Io(path, e)),
+        }
+    }
+    let keys: Vec<(i32, i32)> = targets.iter().copied().collect();
+    voxel_place::rebake_chunks(&layer, &keys, &points, voxel_place::BAKE_LEVEL, keep)
+        .map_err(bad)?;
+    for _ in &keys {
+        out.count(voxel_place::LAYER);
+    }
+    Ok(targets)
 }
 
 fn layer_of(detail: Detail) -> Layer {
