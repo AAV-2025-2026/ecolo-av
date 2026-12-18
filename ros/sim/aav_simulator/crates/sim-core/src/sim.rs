@@ -75,22 +75,27 @@ impl Body {
     pub fn touches(&self, scene: &crate::scene::Scene, base: &Pose) -> bool {
         let c = self.corners();
         const LINES: [(usize, usize); 6] = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)];
-        Self::FEELERS
-            .iter()
-            .filter(|&&z| z < self.height)
-            .any(|&z| {
-                LINES.iter().any(|&(i, j)| {
-                    let a = base.apply(Vec3::new(c[i].x, c[i].y, z));
-                    let b = base.apply(Vec3::new(c[j].x, c[j].y, z));
-                    let line = b - a;
-                    let length = line.length();
-                    let ray = crate::scene::Ray {
-                        origin: a,
-                        direction: line * (1.0 / length),
-                    };
-                    scene.cast(&ray, length).is_some()
-                })
+        // A body lower than every feeler (a small robot, RavenBody step 7) is felt at half
+        // its height; our car's feelers stay as they were.
+        let low = [self.height / 2.0];
+        let feelers: &[f64] = if self.height > Self::FEELERS[0] {
+            &Self::FEELERS
+        } else {
+            &low
+        };
+        feelers.iter().filter(|&&z| z < self.height).any(|&z| {
+            LINES.iter().any(|&(i, j)| {
+                let a = base.apply(Vec3::new(c[i].x, c[i].y, z));
+                let b = base.apply(Vec3::new(c[j].x, c[j].y, z));
+                let line = b - a;
+                let length = line.length();
+                let ray = crate::scene::Ray {
+                    origin: a,
+                    direction: line * (1.0 / length),
+                };
+                scene.cast(&ray, length).is_some()
             })
+        })
     }
 }
 

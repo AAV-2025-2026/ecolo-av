@@ -219,6 +219,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `ghost` | a pretend person only navigation sees, to test stopping: `ghost ahead 10` |
 | `sim-fault` | make a simulated sensor fail on purpose: `sim-fault gps stop`, then `sim-fault gps ok` |
 | `jacks` | put Ravensim's car on stands or back on the ground, next to `pixi run virtualcar`: `jacks up --sim`, `jacks down --sim` (refused while the wheels spin), `jacks status --sim` ([docs](docs/actuator-tests.md#the-simulated-car-on-stands-pixi-run-jacks)) |
+| `robot` | RavenBody's sample robot (a URDF, a differential drive) alone in Ravensim from its vehicle file: drives a square, PASS or FAIL; `--hold` then drive it yourself on `/control/sim/cmd_vel`; `--car-file F` another vehicle file ([join the world](docs/join-the-world.md)) |
 | `barrier-watch` | watch the MPC's barriers in Ravensim: one drive past a ghost with the barrier; `--speed 3`, `--offset 0.4`, `--headless` ([Barriers](ros/control/aav_mpc/README.md#barriers)) |
 
 ### Open the screens: one at a time

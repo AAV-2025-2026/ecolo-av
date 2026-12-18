@@ -7,6 +7,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::car::Command;
 use crate::lidar::Dropout;
 use crate::math::{Pose, Rot3, Vec3};
 use crate::sensors::gps::{GpsModel, Hysteresis, Multipath, Sky};
@@ -523,6 +524,50 @@ pub fn wheels_component(
     })
 }
 
+/// ns after which a twist on `/control/sim/cmd_vel` is stale and the vehicle stops (level B,
+/// RavenBody DQ11): 0.2 s on the simulated clock, as our car's `sim_adapter`.
+pub const TWIST_STALE_NS: u64 = 200_000_000;
+
+/// A twist heard on `/control/sim/cmd_vel` (`TwistStamped`, base_link), and when (sim ns).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HeardTwist {
+    /// m/s, forward, left, up.
+    pub linear: Vec3,
+    /// rad/s, + left.
+    pub yaw_rate: f64,
+    /// When it was heard, on the simulated clock.
+    pub at_ns: u64,
+}
+
+/// What a robot or a drone follows now: the last twist, or stop once it is stale (or none
+/// was heard). A twist with a NaN in it is no twist.
+#[must_use]
+pub fn twist_now(heard: Option<HeardTwist>, now_ns: u64) -> HeardTwist {
+    match heard {
+        Some(h)
+            if now_ns.saturating_sub(h.at_ns) <= TWIST_STALE_NS
+                && [h.linear.x, h.linear.y, h.linear.z, h.yaw_rate]
+                    .iter()
+                    .all(|v| v.is_finite()) =>
+        {
+            h
+        }
+        _ => HeardTwist {
+            at_ns: now_ns,
+            ..HeardTwist::default()
+        },
+    }
+}
+
+/// The command a robot follows for a twist (its forward speed and turn rate).
+#[must_use]
+pub fn twist_command(twist: HeardTwist) -> Command {
+    Command::Twist {
+        speed: twist.linear.x,
+        yaw_rate: twist.yaw_rate,
+    }
+}
+
 /// A sensor's mount from vehicle.yaml's xyz (m) and rpy (rad).
 ///
 /// # Errors
@@ -861,6 +906,28 @@ impl Pace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stale_twist_stops_the_robot() {
+        let go = HeardTwist {
+            linear: Vec3::new(0.5, 0.0, 0.0),
+            yaw_rate: 0.2,
+            at_ns: 1_000_000_000,
+        };
+        assert_eq!(twist_now(Some(go), 1_200_000_000), go, "0.2 s: still fresh");
+        let stopped = twist_now(Some(go), 1_200_000_001);
+        assert_eq!((stopped.linear, stopped.yaw_rate), (Vec3::ZERO, 0.0));
+        assert_eq!(
+            twist_now(None, 5).linear,
+            Vec3::ZERO,
+            "nothing heard: stand still"
+        );
+        let nan = HeardTwist {
+            yaw_rate: f64::NAN,
+            ..go
+        };
+        assert_eq!(twist_now(Some(nan), 1_000_000_000).yaw_rate, 0.0);
+    }
 
     #[test]
     fn a_ray_component_reads_its_numbers_and_refuses_bad_ones() {

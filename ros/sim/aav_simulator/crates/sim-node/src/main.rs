@@ -8,6 +8,9 @@
 //! Subscribes  vehicle/sim/cmd_vel          geometry_msgs/Twist: the speed and turn rate
 //!                                     sim_adapter's actuator model gives (Gazebo's
 //!                                     AckermannSteering system's input), kept until the next
+//!             /control/sim/cmd_vel    geometry_msgs/TwistStamped, only with physics
+//!                                     diff_drive (a robot from its urdf, RavenBody level B),
+//!                                     instead: stopped 0.2 s after the last one
 //! Publishes   /clock                  rosgraph_msgs/Clock, clock_hz (1000, as Gazebo), the simulated time
 //!             vehicle/sim/odom             nav_msgs/Odometry, 50 Hz, odom -> base_link: the
 //!                                     wheels' odometry from where the car started
@@ -71,6 +74,8 @@
 //!                                     virtual car's body, placed by the world sim)
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
+//!             physics (car_model, our car; diff_drive: a robot from urdf, a URDF file,
+//!             whose size, wheels and sensors replace the car's: RavenBody step 7),
 //!             start_x, start_y, start_yaw, wheelbase, track, wheel_radius, max_steering,
 //!             imu_xyz, imu_rpy, gps_xyz, lidar_xyz, lidar_rpy, radar_xyz, radar_rpy
 //!             (vehicle.yaml's), lidar, radar (true: that sensor runs), obstacle (the bench's
@@ -124,8 +129,8 @@ use anyhow::{anyhow, Context as _, Result};
 use rclrs::*;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{
-    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistWithCovariance,
-    Vector3,
+    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistStamped,
+    TwistWithCovariance, Vector3,
 };
 use ros_env::nav_msgs::msg::Odometry as OdometryMsg;
 use ros_env::rosgraph_msgs::msg::Clock;
@@ -142,12 +147,13 @@ use ros_env::std_msgs::msg::{Bool, Header};
 use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
+use sim_core::diff_drive::{DiffDrive, DiffDriveLimits};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
 use sim_core::lifeline;
 use sim_core::lockstep::{CameraGate, Waited};
-use sim_core::math::{Pose, Rot3};
-use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
+use sim_core::math::{Pose, Rot3, Vec3};
+use sim_core::node::{self, HeardTwist, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
 use sim_core::scene::Mesh;
 use sim_core::sensors::gps::{FixStatus, GpsComponent, GpsFix, GpsModel};
 use sim_core::sensors::imu::ImuComponent;
@@ -156,6 +162,8 @@ use sim_core::sim::{
     Body, Geometry, ImuReading, Joints, Mounts, Odometry, Output, Rates, SensorNoise, Settings,
     Simulator, Velocity,
 };
+use sim_core::urdf::{Robot, Urdf};
+use sim_core::vehicle::{Physics, Vehicle};
 use sim_core::world::{Surfaces, World};
 
 fn main() -> Result<()> {
@@ -354,16 +362,45 @@ fn main() -> Result<()> {
         }),
         ground_step: (params.ground_step.get() > 0.0).then(|| params.ground_step.get()),
     };
-    let car = Box::new(TwistFollower::new(
-        params.wheelbase.get(),
-        params.max_steering.get(),
-    ));
+    // RavenBody: our car (car_model), or a robot from its URDF (diff_drive, level B).
+    let physics: Physics = params.physics.get().parse()?;
+    let (settings, vehicle) = match physics {
+        Physics::CarModel => (
+            settings,
+            Vehicle::Car(Box::new(TwistFollower::new(
+                params.wheelbase.get(),
+                params.max_steering.get(),
+            ))),
+        ),
+        Physics::DiffDrive => {
+            let robot = read_robot(&params.urdf.get())?;
+            let track = robot.wheels.map_or(robot.body.width, |w| w.track);
+            log_info!(
+                node.logger(),
+                "a robot from {}: {} ({:.2} x {:.2} m, {:.1} kg), sensors {:?}",
+                params.urdf.get(),
+                robot.name,
+                robot.body.length,
+                robot.body.width,
+                robot.mass,
+                robot
+                    .sensors
+                    .iter()
+                    .map(|(s, _)| s.kind)
+                    .collect::<Vec<_>>()
+            );
+            (
+                robot.settings(&settings, params.imu_seed.get() as u64),
+                Vehicle::DiffDrive(DiffDrive::new(DiffDriveLimits::for_track(track))),
+            )
+        }
+    };
     let start = (
         params.start_x.get(),
         params.start_y.get(),
         params.start_yaw.get(),
     );
-    let mut sim = Simulator::new(settings, world, car, start);
+    let mut sim = Simulator::with_vehicle(settings, world, vehicle, start);
     let speed_wheels: SpeedWheels = params.speed_wheels.get().parse()?;
     sim.set_speed_wheels(speed_wheels);
     let stance = Stance::from_on_stands(params.on_stands.get());
@@ -386,12 +423,12 @@ fn main() -> Result<()> {
         joints: node.create_publisher("joint_states")?,
         // Only the sensors this run has: a publisher with nothing behind it still shows in
         // the graph, and the sensor mux would doubt a lidar nobody announces.
-        lidar: if params.lidar.get() {
+        lidar: if sim.settings().lidar.is_some() {
             Some(node.create_publisher("sensors/lidar/points")?)
         } else {
             None
         },
-        radar: if params.radar.get() {
+        radar: if sim.settings().radar.is_some() {
             Some(node.create_publisher("vehicle/sim/radar/points".best_effort().keep_last(5))?)
         } else {
             None
@@ -405,6 +442,9 @@ fn main() -> Result<()> {
             speed: 0.0,
             yaw_rate: 0.0,
         },
+        heard: None,
+        sim_ns: 0,
+        level_b: physics != Physics::CarModel,
         changes: Vec::new(),
         placed: Placed::default(),
         entities: node.create_publisher("vehicle/sim/entities".reliable().transient_local())?,
@@ -430,14 +470,39 @@ fn main() -> Result<()> {
         move |request: SetBool_Request| set_jacks(&lifting, &jacks_logger, &request),
     )?;
     let latest = Arc::clone(&shared);
-    let _cmd = node.create_subscription("vehicle/sim/cmd_vel", move |msg: Twist| {
-        if let Ok(mut s) = latest.lock() {
-            s.command = Command::Twist {
-                speed: msg.linear.x,
-                yaw_rate: msg.angular.z,
-            };
-        }
-    })?;
+    // Our car: sim_adapter's twist. A robot: level B's /control/sim/cmd_vel, stale after 0.2 s.
+    let _cmd = if physics == Physics::CarModel {
+        Some(
+            node.create_subscription("vehicle/sim/cmd_vel", move |msg: Twist| {
+                if let Ok(mut s) = latest.lock() {
+                    s.command = Command::Twist {
+                        speed: msg.linear.x,
+                        yaw_rate: msg.angular.z,
+                    };
+                }
+            })?,
+        )
+    } else {
+        None
+    };
+    let heard = Arc::clone(&shared);
+    let _level_b = if physics == Physics::CarModel {
+        None
+    } else {
+        Some(node.create_subscription(
+            "/control/sim/cmd_vel".reliable().keep_last(1),
+            move |msg: TwistStamped| {
+                if let Ok(mut s) = heard.lock() {
+                    let t = &msg.twist;
+                    s.heard = Some(HeardTwist {
+                        linear: Vec3::new(t.linear.x, t.linear.y, t.linear.z),
+                        yaw_rate: t.angular.z,
+                        at_ns: s.sim_ns,
+                    });
+                }
+            },
+        )?)
+    };
     let spawning = Arc::clone(&shared);
     let search = models.clone();
     let _spawn = node.create_service::<SpawnEntity, _>(
@@ -518,6 +583,16 @@ fn main() -> Result<()> {
     looped
 }
 
+/// A robot's URDF file, read into its body, wheels and sensors.
+fn read_robot(path: &str) -> Result<Robot> {
+    if path.is_empty() {
+        return Err(anyhow!("physics diff_drive needs a urdf file"));
+    }
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
+    let urdf = Urdf::parse(&text).with_context(|| format!("reading {path}"))?;
+    Robot::from_urdf(&urdf).with_context(|| format!("reading {path}"))
+}
+
 /// The loop: step, publish what's due, and keep the simulated time with the wall's.
 fn run(
     mut sim: Simulator,
@@ -542,6 +617,10 @@ fn run(
                 .map_err(|_| anyhow!("the command's lock is poisoned"))?;
             // What the jacks' service decides on: the wheels' speed after the last step.
             s.wheel_speed = sim.wheel_speed();
+            s.sim_ns = sim.time_ns();
+            if s.level_b {
+                s.command = node::twist_command(node::twist_now(s.heard, sim.time_ns()));
+            }
             (s.command, std::mem::take(&mut s.changes))
         };
         for change in changes {
@@ -605,6 +684,12 @@ fn run(
 /// What the services and the command's subscription hand to the loop.
 struct Shared {
     command: Command,
+    /// A robot's last twist on /control/sim/cmd_vel (level B).
+    heard: Option<HeardTwist>,
+    /// ns: the simulated time after the last step, to stamp what's heard.
+    sim_ns: u64,
+    /// A robot or a drone: the command is the heard twist, stale after 0.2 s.
+    level_b: bool,
     changes: Vec<Change>,
     /// What is placed so far, by name: its SDF file, pose and shape (read once). A delete
     /// says whether there was one; the cameras hear the list on vehicle/sim/entities (on a
@@ -1078,6 +1163,8 @@ fn cloud(ns: u64, frame: &str, scan: &Scan) -> PointCloud2 {
 /// parameter when its handle is dropped.
 struct Params {
     world: ReadOnlyParameter<Arc<str>>,
+    physics: ReadOnlyParameter<Arc<str>>,
+    urdf: ReadOnlyParameter<Arc<str>>,
     models: ReadOnlyParameter<Arc<str>>,
     start_x: ReadOnlyParameter<f64>,
     start_y: ReadOnlyParameter<f64>,
@@ -1176,6 +1263,8 @@ impl Params {
         };
         Ok(Self {
             world: text("world", "")?,
+            physics: text("physics", "car_model")?,
+            urdf: text("urdf", "")?,
             models: text("models", "")?,
             start_x: number("start_x", 0.0)?,
             start_y: number("start_y", 0.0)?,

@@ -106,10 +106,18 @@ Our peers are the examples: `crowd` (`ros/sim/aav_peer`, `crowd.rs`) and the wor
 
 ---
 
-## Level B: drive in RavenBody (outline; waits on PQ6)
+## Level B: drive in RavenBody (a first robot; the rest waits on PQ6)
 
 Your stack drives our body kit, in **your own** ROS domain (never 42), through
 `tools/ros.sh --local`. You speak **our names**, so no new topic area is needed.
+
+**Try it (17 Dec):** `pixi run robot` starts our sample robot, the rover
+(`ros/sim/aav_sim_models/robots/rover/`: our own URDF and its vehicle file), alone in
+Ravensim, drives a square on `/control/sim/cmd_vel`, and says PASS or FAIL.
+`pixi run robot --hold` keeps it running so your stack can drive it. Today a robot gets
+Ravensim's own streams: `/vehicle/sim/odom`, `/vehicle/sim/truth`, `/vehicle/sim/imu`,
+`/vehicle/sim/navsat`, `/sensors/lidar/points` (from its URDF's lidar) and `/clock`. The
+car's sensor nodes (`/sensors/imu/data_raw`, `/vehicle/odom`) and TF are not started for it yet.
 
 | Direction | Topic | Type |
 |---|---|---|

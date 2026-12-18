@@ -64,6 +64,17 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (rust only), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
 `wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
 
+### Launch: `launch/vehicle.launch.py`
+
+One virtual vehicle that is not our car, from its vehicle file (RavenBody step 7, level B of
+`docs/join-the-world.md`): `car_file` (default: the sample rover's), `world` (road),
+`start_x`, `start_y`, `start_yaw`, `real_time_factor`. It starts only `simulator`, with the
+file's `physics` (`diff_drive`) and its URDF; the vehicle takes `/control/sim/cmd_vel`.
+Our car's file (`physics: car_model`) is refused: that is `sim.launch.py`'s. `pixi run robot`.
+
+Robots (`robots/`): `rover` (our own sample: a 0.6 x 0.4 m box on two drive wheels and a
+caster, a 2D lidar, an IMU and a GPS; `rover.urdf` and its vehicle file `rover.yaml`).
+
 ### Launch: `launch/part_gps.launch.py`
 
 The GPS alone, a car file's gps slot (the digital twin, step 2); `ravensim.launch.py` includes it. `gps_part:=real` is `sim_gps` as always; `world` is `sim_gps` with `gps_stddev` and `gps_speed_stddev` 0, and `ravensim.launch.py` turns the simulator's GPS noise off too (`gps_noise:=false`, set at start: a keeper's swap to `world` later changes only `sim_gps`); `off` starts nothing.

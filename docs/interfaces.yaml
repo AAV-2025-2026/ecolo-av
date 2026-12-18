@@ -325,6 +325,11 @@ topics:
     sub: [sim_adapter, spine_bridge, legacy_uart_bridge, hw_panel, web, web_watch]
     live: [sim]
     note: Ravensim's commands, from output_mux target:=sim, while every source is SIM. Exactly one backend reads it - sim_adapter, or in the spine profile (spine:=true) spine_bridge with source sim, or with today's car in the loop (esp32:=true) legacy_uart_bridge, remapped from /control/car/actuator_cmd, with source sim.
+  /control/sim/cmd_vel:
+    type: geometry_msgs/msg/TwistStamped
+    pub: [body_run]
+    sub: [simulator]
+    note: A virtual vehicle that is not our car (RavenBody, level B - docs/join-the-world.md) - its forward, sideways and up speed and its turn rate, for Ravensim's simulator started with physics diff_drive (vehicle.launch.py, a vehicle file's URDF body). Ravensim stops it 0.2 s after the last one (sim-core node.rs twist_now). Sent by a partner team's own controller, or by pixi run robot (tools/body_run.py, the node body_run). Our car never reads it - its command is /control/sim/actuator_cmd. Sim only.
   /control/sim/heartbeat:
     type: aav_interfaces/msg/Heartbeat
     pub: [output_mux]

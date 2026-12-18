@@ -135,6 +135,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `barrier_watch.py` | the MPC's barriers (always on): one drive past a ghost in Ravensim with the barrier; our navigation view from above, one line of result, a CSV in `/tmp/aav-barrier-watch/`; `--headless` ([Barriers](../ros/control/aav_mpc/README.md#barriers)). The maths: `barrier_run.py` (no ROS, tested) | `barrier-watch` |
 | `dry_run.py` | the dry run (TODO 273): Ravensim (`world:=proving_ground nav:=true faults:=true sim_speed:=3 esp32:=true esp32_loop:=pi start_x:=-180`), its picture (the developer window), the hardware panel and the test ladder's window, each in its own process group: the three screens; `--nav`, `--debug`, `--no-panel`, `--no-picture`; Ctrl-C stops them all. The ladder's runs attach to it; `ladder all --sim` opens its simulator and picture when none is open (`session_parts`, `open_parts`, `close`). Its notes go to `/tmp/aav-dry-run/domain-<id>/` | `dry-run` |
 | `stands_check.py` | the virtual CUJ 4 (twin step 7): Ravensim's car on its stands plays the real one (`sim.launch.py stands_twin:=true`), this tool beats `/safety/stands` as `stands_beat`; checks the gate opens, the twin moves on the campus, near and far points merge, a post placed 3 m ahead is seen and the car stops, a silent heartbeat latches STOP; PASS or FAIL each, the exit code the fails | - (ros.sh --local) |
+| `body_run.py` | a virtual vehicle that is not our car (RavenBody): `vehicle.launch.py` on a free domain in its own process group, a square on `/control/sim/cmd_vel`, PASS or FAIL from the truth; `--hold`, `--car-file` (its plan and verdict tested without ROS) | `robot` |
 | `sim_place.py` | the open Ravensim's car at a rung's start (`rungs.yaml` `start:`, by world), before the ladder runs it: the jacks, `set_entity_state`, the global EKF's pose, then the watchdog's and geofence's latches the move itself set; `--ready S` first waits for the gate OPEN; `--sim` only, SIM only (`jacks.py`'s rule) | (`ladder run`, `ladder all --sim`; - (ros.sh --local)) |
 | `demo_all.sh` | Ravensim, the nav screen (ours, `nav-view`), the HUD and the map window in one go (`--debug`: the debug HUD too) | `demo` |
 | `pick.py` | a plain-words menu of the sim's switches (route, follower, where-am-I, speed loop): prints, saves and runs the command (`docs/switches.md`) | `pick` |
@@ -250,7 +251,7 @@ Each lands outside git, checksum pinned where the script says.
 
 ## Invariants
 
-- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly, profile, latency, perception and their checks run through
+- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly, profile, latency, perception, robot and their checks run through
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
   **Named exceptions:** `crowd --world SUBNET` and `world-record --subnet` reach the network, but only the world

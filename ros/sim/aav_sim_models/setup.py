@@ -23,6 +23,7 @@ setup(
         ('share/' + package_name + '/worlds', glob('worlds/*.sdf') + glob('worlds/*.lanes.yaml')),
         *tree('worlds/proving_ground'),
         *tree('models'),
+        *tree('robots'),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
