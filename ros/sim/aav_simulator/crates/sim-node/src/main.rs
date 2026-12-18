@@ -17,6 +17,9 @@
 //!                                     wheels' odometry from where the car started
 //!             vehicle/sim/truth       nav_msgs/Odometry, 50 Hz, map -> base_link: where the
 //!                                     car really is (for checks only)
+//!             vehicle/sim/sprung      nav_msgs/Odometry, 50 Hz, map -> base_link as the
+//!                                     sprung body carries it (moved by its pitch, roll
+//!                                     and heave), only with body_springs: the cameras' pose
 //!             vehicle/sim/imu              sensor_msgs/Imu, 50 Hz, imu_link: orientation, turn
 //!                                     rates and specific force (gravity +9.81 up), each
 //!                                     averaged since the last reading as a real IMU's
@@ -79,6 +82,9 @@
 //!             whose size, wheels and sensors replace the car's: RavenBody step 7; drone:
 //!             a multirotor from urdf, flying mission first if given, as
 //!             'takeoff 3; hold 2; goto 10 5; land': step 8),
+//!             body_springs (empty, the default: a flat body; a vehicle.yaml: its
+//!             body_springs: section, the lidar, radar, IMU and GPS ride the sprung body,
+//!             car_model only; aav_description car-model springs.rs),
 //!             start_x, start_y, start_yaw, wheelbase, track, wheel_radius, max_steering,
 //!             imu_xyz, imu_rpy, gps_xyz, lidar_xyz, lidar_rpy, radar_xyz, radar_rpy
 //!             (vehicle.yaml's), lidar, radar (true: that sensor runs), obstacle (the bench's
@@ -166,6 +172,7 @@ use sim_core::sim::{
     Body, Geometry, ImuReading, Joints, Mounts, Odometry, Output, Rates, SensorNoise, Settings,
     Simulator, Velocity,
 };
+use sim_core::springs::CarSprings;
 use sim_core::urdf::{Robot, Urdf};
 use sim_core::vehicle::{Physics, Vehicle};
 use sim_core::world::{Surfaces, World};
@@ -427,6 +434,26 @@ fn main() -> Result<()> {
         params.start_yaw.get(),
     );
     let mut sim = Simulator::with_vehicle(settings, world, vehicle, start);
+    let springs = params.body_springs.get();
+    if !springs.trim().is_empty() {
+        if physics != Physics::CarModel {
+            return Err(anyhow!(
+                "body_springs is our car's (physics car_model) only"
+            ));
+        }
+        let springs = CarSprings::from_vehicle_yaml(springs.as_ref())
+            .map_err(|e| anyhow!("body_springs {springs}: {e}"))?;
+        let c = springs.0.config();
+        log_info!(
+            node.logger(),
+            "the body on springs: pitch {} Hz, roll {} Hz, heave {} Hz, {} mast(s)",
+            c.pitch.frequency,
+            c.roll.frequency,
+            c.heave.frequency,
+            c.mounts.len()
+        );
+        sim.set_springs(Box::new(springs));
+    }
     let speed_wheels: SpeedWheels = params.speed_wheels.get().parse()?;
     sim.set_speed_wheels(speed_wheels);
     let stance = Stance::from_on_stands(params.on_stands.get());
@@ -444,6 +471,11 @@ fn main() -> Result<()> {
         clock: node.create_publisher("/clock")?,
         odom: node.create_publisher("vehicle/sim/odom")?,
         truth: node.create_publisher("vehicle/sim/truth")?,
+        body: if sim.springs().is_some() {
+            Some(node.create_publisher("vehicle/sim/sprung")?)
+        } else {
+            None
+        },
         imu: node.create_publisher("vehicle/sim/imu")?,
         navsat: node.create_publisher("vehicle/sim/navsat")?,
         joints: node.create_publisher("joint_states")?,
@@ -1053,6 +1085,8 @@ struct Outputs {
     clock: Publisher<Clock>,
     odom: Publisher<OdometryMsg>,
     truth: Publisher<OdometryMsg>,
+    /// The sprung body, only with body_springs.
+    body: Option<Publisher<OdometryMsg>>,
     imu: Publisher<Imu>,
     navsat: Publisher<NavSatFix>,
     joints: Publisher<JointState>,
@@ -1069,6 +1103,11 @@ impl Outputs {
                 Output::Clock => self.clock.publish(Clock { clock: stamp(ns) })?,
                 Output::Odom(odom) => self.odom.publish(odometry(ns, "odom", &odom))?,
                 Output::Truth(truth) => self.truth.publish(odometry(ns, "map", &truth))?,
+                Output::Body(body) => {
+                    if let Some(publisher) = &self.body {
+                        publisher.publish(odometry(ns, "map", &body))?;
+                    }
+                }
                 Output::Imu(reading) => self.imu.publish(imu(ns, &reading))?,
                 Output::NavSat(fix) => self.navsat.publish(NavSatFix {
                     header: header(ns, "gps_link"),
@@ -1195,6 +1234,7 @@ struct Params {
     physics: ReadOnlyParameter<Arc<str>>,
     urdf: ReadOnlyParameter<Arc<str>>,
     mission: ReadOnlyParameter<Arc<str>>,
+    body_springs: ReadOnlyParameter<Arc<str>>,
     models: ReadOnlyParameter<Arc<str>>,
     start_x: ReadOnlyParameter<f64>,
     start_y: ReadOnlyParameter<f64>,
@@ -1296,6 +1336,7 @@ impl Params {
             physics: text("physics", "car_model")?,
             urdf: text("urdf", "")?,
             mission: text("mission", "")?,
+            body_springs: text("body_springs", "")?,
             models: text("models", "")?,
             start_x: number("start_x", 0.0)?,
             start_y: number("start_y", 0.0)?,

@@ -388,6 +388,8 @@ bench's argument names:
                       car for the hallway fits to find (car-test --hallway --sim, TODO 248)
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
+  body_springs:=true  the body on springs (vehicle.yaml's body_springs:): braking, speeding
+                      up and turning pitch and roll the sensors; off by default, a flat body
   places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
                       this repository); hall_scene:=hall; the Lab too, in maps/scenes/lab
                       unless lab:= names another folder
@@ -906,6 +908,7 @@ def launch_setup(context):
                 payload=arg('payload'), adaptive_brake=arg('adaptive_brake'),
                 lag_scale=arg('lag_scale'), actuators=arg('actuators'),
                 wheel_noise=arg('wheel_noise'), wheel_slip=arg('wheel_slip'),
+                body_springs=arg('body_springs'),
                 on_stands=arg('on_stands'), speed_wheels=arg('speed_wheels'),
                 stands_twin=str(stands_twin).lower(),
                 free_wheel_mass=arg('free_wheel_mass'),
@@ -1447,6 +1450,9 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
+        DeclareLaunchArgument('body_springs', default_value='false',
+                              description='true: the body on springs (vehicle.yaml '
+                                          'body_springs:), the sensors pitch and roll with it'),
         DeclareLaunchArgument('world_peer', default_value='false',
                               description='true: the peer-to-peer world (aav_peer world_link '
                                           'and sim_bodies): share bodies on the world domain'),

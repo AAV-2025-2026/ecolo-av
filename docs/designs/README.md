@@ -19,8 +19,8 @@ The deleted designs themselves: tag `save/designs-2026-12-17`.
 
 | Design | What | When |
 |---|---|---|
-| [RavenBody](2026-12-15_raven-body.md) ([review](2026-12-15_raven-body_review.md)) | a virtual vehicle's body kit: physics plug-in, sensors as parts, vehicle files; steps 0-9 built 17 Dec (a robot, a drone); Rapier removed 18 Dec ("do the work ourselves": its ride becomes our own body on springs; tag `save/rapier-2026-12-18`) | 0.7 |
-| [Physics and sensor parts](2026-12-06_physics-and-sensor-parts.md) ([review](2026-12-06_physics-and-sensor-parts_review.md)) | Ravensim as our own Gazebo; steps 1-3 and 6 built (with RavenBody); step 5's Rapier removed 18 Dec (tag `save/rapier-2026-12-18`), its ride to be our own body on springs; 0, 1b, 4, walls and pushed cones left | 0.7 |
+| [RavenBody](2026-12-15_raven-body.md) ([review](2026-12-15_raven-body_review.md)) | a virtual vehicle's body kit: physics plug-in, sensors as parts, vehicle files; steps 0-9 built 17 Dec (a robot, a drone); Rapier removed 18 Dec ("do the work ourselves": its ride is our own body on springs, 18 Dec; tag `save/rapier-2026-12-18`) | 0.7 |
+| [Physics and sensor parts](2026-12-06_physics-and-sensor-parts.md) ([review](2026-12-06_physics-and-sensor-parts_review.md)) | Ravensim as our own Gazebo; steps 1-3 and 6 built (with RavenBody); step 5's Rapier removed 18 Dec (tag `save/rapier-2026-12-18`), its ride built as our own body on springs (18 Dec); 0, 1b, 4, walls and pushed cones left | 0.7 |
 | [The map joiner](2026-12-15_map-joiner.md) ([review](2026-12-15_map-joiner_review.md)) | drives baked into the campus tiles; steps 1-7 built 17-18 Dec | 0.7 |
 | [The lane layer plan](2026-12-15_lane-layer-plan.md) ([review](2026-12-15_lane-layer-plan_review.md)) | the lane layer in RavenTiles, step by step; steps 1-8b and 10 built 18 Dec (gate 1 passed); 9 and 11 wait for gate 2 | 0.7 |
 | [Shadow mode](2026-11-05_shadow-mode.md) | manual drives as tests of the automatic drivers | not planned |

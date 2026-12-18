@@ -8,7 +8,8 @@
   steps 8 and 7 (17 Dec). **Step 5:** Rapier's first part was built 17 Dec (`sim-rapier`,
   `physics:=true`, off) and **removed 18 Dec** (Ben: "do the work ourselves"; tag
   `save/rapier-2026-12-18`, [lessons learned](../history/lessons-learned.md)). The chassis' ride
-  becomes our own spring-damper in `car-model` (0.7, 5b); walls as colliders, people and
+  is our own spring-damper in `car-model` (18 Dec: pitch, roll, heave, a mast's swing;
+  `body_springs:=true`, off; [the body on springs](../vehicle-model.md#the-body-on-springs)); walls as colliders, people and
   pushed cones not yet. Steps 0, 1b and 4 not yet.
   Choices marked **Decided-by-recommendation** were made while Ben was away; each is flagged for Ben.
 * **Date:** 2026-12-06
@@ -658,7 +659,8 @@ fixture); `real.yaml` refused; an existing name refused. **Proves:** G5. **Check
 ### Step 5: Rapier: ride and pushes (switch `physics:=false`, default off)
 
 **Changed 18 Dec:** Rapier was taken out again (tag `save/rapier-2026-12-18`). The ride below
-becomes our own body on springs in `car-model` (0.7, 5b); the rest of
+is our own [body on springs](../vehicle-model.md#the-body-on-springs) in `car-model`
+(`body_springs:=true`, off by default; `tools/fit_springs.py` fits it from a drive); the rest of
 this step (pushed cones, walls, contacts) waits.
 
 **Changed 12 Dec** ([world systems](2026-12-12_world-systems.md#changes-to-the-6-dec-design)):

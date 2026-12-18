@@ -382,6 +382,81 @@ Ravensim runs the same car model (`car_model.py`, [One car model](car-model.md))
 its wheels to the model's angle itself: no extra lag. (Gazebo's car, until 16 Nov, had
 0.11 s of its own, fixed to 22 ms on 25 Oct: [the log](history/vehicle-model-log.md).)
 
+## The body on springs
+
+The car model moves `base_link` on the ground. Over it, the **body** sits on springs:
+braking dips the nose, a turn leans the body out, a kerb lifts it. The lidar and cameras
+ride the body, so they tilt too. On 16 Dec a "false ground ring" came from just this:
+the lidar pitched on braking and saw the road as an obstacle.
+
+```text
+          mast (its own spring)  ◄─ the lidar and the IMU, on the top disc
+            │
+   ┌────────┴─────────┐  ◄─ the body: pitch, roll, heave
+   │        ● cg      │     (about the centre of mass, h above the ground)
+   └──o────────────o──┘
+     ═╧════════════╧═  ◄─ base_link, on the ground (the truth)
+```
+
+### The three springs, and the mast
+
+Each is one spring-damper, `x'' + 2ζω x' + ω² x = f`, with ω = 2π × frequency.
+
+| Motion | Pushed by `f` | Settles at |
+|---|---|---|
+| pitch θ (+ nose down) | `-(h / r²) a`, a = forward acceleration | `-h a / (r² ω²)` |
+| roll φ (+ left side up) | `(h / r²) a_y`, a_y = speed × yaw rate | `h a_y / (r² ω²)` |
+| heave z (+ up) | `-a_z`, the ground's own up acceleration | 0: it only lags |
+| a mast's swing δ | `-θ'' - a / L` (roll: `-φ'' + a_y / L`) | `a / (L ω²)` |
+
+`h` is the centre of mass's height (`vehicle: centre_of_mass: height`), `r` the body's
+radius of gyration about that axis, `L` the mast's length (foot to sensor). The body turns
+about the centre of mass; a mast swings about its foot. Braking at 3 m/s² with the
+guesses below: the nose dips about 1.4°.
+
+### The numbers
+
+`vehicle.yaml`'s `body_springs:`. **Every number is a guess** (`UNMEASURED`, TODO measure).
+
+| Spring | Frequency | Damping ζ | Other |
+|---|---|---|---|
+| pitch | 1.8 Hz | 0.4 | gyration 0.6 m |
+| roll | 2.2 Hz | 0.3 | gyration 0.4 m |
+| heave | 2.0 Hz | 0.4 | - |
+| the lidar's and IMU's mast | 8 Hz | 0.08 | length 0.30 m (IMU 0.22 m) |
+
+A frequency of 0 is rigid: that motion never moves.
+
+### In the simulator
+
+| Switch | What it does |
+|---|---|
+| `body_springs:=false` (the default) | a flat body, as before: today's streams exactly, bit for bit |
+| `body_springs:=true` | the lidar, radar, IMU and GPS ride the sprung body inside Ravensim; the cameras draw from `/vehicle/sim/sprung`. The truth stays `base_link` |
+
+```bash
+pixi run virtualcar body_springs:=true
+pixi run course s-course --launch body_springs:=true
+```
+
+The code: `car-model` `src/springs.rs` (the maths, its tests), `sim-core` `springs.rs`
+(the poses), `sim.rs` (the sensors on the body).
+
+### Fitting the springs from a drive
+
+`tools/fit_springs.py` reads a drive's CSV (the IMU's roll and pitch rates, the speed, and
+the yaw rate or the steering). It finds each step in the push (a hard stop, a step steer),
+then fits each spring by least squares on those step responses. It prints the lines for
+`vehicle.yaml`.
+
+```bash
+pixi run python3 tools/fit_springs.py drive.csv
+```
+
+What to drive: three hard stops from 3 m/s on the Lot, and a step steer each way at
+2 m/s (rung 4, [the ladder](../TODO.md#the-real-car-testing-ladder)). Start parked.
+Heave needs a kerb of known height: not fitted yet.
+
 ## 7. Which numbers are guesses
 
 | Number | Today | Measured by | Changes |
@@ -397,6 +472,7 @@ its wheels to the model's angle itself: no extra lag. (Gazebo's car, until 16 No
 | the wheel speed's age | 50 ms | the Arduino's pulse rate (H-list) | the speed loop's delay |
 | `throttle_dead_time`, `brake_dead_time`, `steer_dead_time` | 0 (not set) | 4.1, 4.3, 3.11: only if the data resolves them | each loop's delay |
 | delays on the Orin | the Mac's 26 ms | car day 4d, 5 | the lateral margins |
+| `body_springs:` (pitch, roll, heave, the mast) | guesses: [the body on springs](#the-body-on-springs) | hard stops and step steers on the Lot, `tools/fit_springs.py` | how the lidar and cameras tilt in the simulator |
 
 At the car, the actuator tests print the numbers; then:
 

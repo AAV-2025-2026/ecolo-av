@@ -35,6 +35,8 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::path::Path;
 
+pub mod springs;
+
 use serde::Deserialize;
 pub use spine_core::speed_loop::{SpeedLoop, SpeedLoopConfig, SpeedLoopProfile};
 

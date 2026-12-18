@@ -1883,6 +1883,15 @@ or virtual part. URDF import and a written contract for partner teams. Order: IM
 gravity, GPS noise, the car editor (the browser's Parts tab), Rapier, URDF
 ([the design, 6 Dec](../designs/2026-12-06_physics-and-sensor-parts.md)).
 
+**Q (Ben, 18 Dec):** Rapier out: "do the work ourselves".
+
+**A:** Rapier (built 17 Dec, only pushing a cone, never on) went: tag
+`save/rapier-2026-12-18`, [lessons learned](lessons-learned.md). Its planned job, the
+ride, is our own [body on springs](../vehicle-model.md#the-body-on-springs): pitch, roll
+and heave as spring-dampers in `car-model`, a mast's swing on top, the simulator's
+sensors on the moving body (`body_springs:=true`, off by default), and
+`tools/fit_springs.py` to read the numbers off a drive.
+
 ## 2-7 December: the real gyro's bias (T6.3)
 
 Betsi's questions, in a Claude Code session; the numbers and their limits are in

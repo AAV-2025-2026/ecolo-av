@@ -44,6 +44,7 @@ pub mod sensors;
 #[cfg(feature = "shared")]
 pub mod shared_car;
 pub mod sim;
+pub mod springs;
 pub mod urdf;
 pub mod vehicle;
 pub mod world;

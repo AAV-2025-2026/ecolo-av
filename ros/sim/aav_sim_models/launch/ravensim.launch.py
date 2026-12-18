@@ -88,6 +88,12 @@ the car, for the developer window's scene (pixi run ravensim), and its JPEG:
 
 lidar:=false drops the roof lidar; radar:=false leaves out /sensors/radar/points.
 
+body_springs:=true puts the body on springs (vehicle.yaml's body_springs:, every number
+GUESS): braking dips the nose, a turn leans the body out, a kerb lifts it, and the lidar's
+and IMU's mast swings on it. The lidar, radar, IMU and GPS ride the sprung body; the
+cameras draw from /vehicle/sim/sprung. The truth stays base_link on the ground. Off by
+default: a flat body, today's streams exactly (docs/vehicle-model.md, "The body on springs").
+
 sensor_noise:=plain (the default) is today's sensor noise, exactly. sensor_noise:=measured
 gives each sensor its car file's component (physics and sensor parts, step 1;
 docs/designs/2026-12-06_physics-and-sensor-parts.md): today the IMU's model
@@ -253,17 +259,19 @@ def model_paths(share):
         p for p in os.environ.get('GZ_SIM_RESOURCE_PATH', '').split(os.pathsep) if p]
 
 
-def cameras_process(share, world, chase, relay, looks, time_of_year, sun, slot=()):
+def cameras_process(share, world, chase, relay, looks, time_of_year, sun, slot=(),
+                    sprung=False):
     """
     Ravensim's cameras (aav_sim_cameras): the world file, drawn where the car is.
 
     slot: the car file's camera slot's arguments (car_file.camera_args; measured only).
+    sprung: drawn from the sprung body (body_springs:=true), not base_link.
     """
     cmd = worlds.sim_cameras_command(worlds.repo_root(__file__), world, model_paths(share),
                                      chase=chase,
                                      relay=faults.CAMERA_RELAYED if relay else '',
                                      looks=looks, time_of_year=time_of_year, sun=sun,
-                                     extra=slot)
+                                     extra=slot, sprung=sprung)
     env = worlds.sim_cameras_env(os.environ, platform.system())
     return ExecuteProcess(cmd=cmd, name='sim_cameras', output='screen',
                           additional_env=env or None)
@@ -280,6 +288,13 @@ STANDS_BODY = [('vehicle/sim/truth', 'vehicle/sim/body/truth'),
 def simulator_gps(gps_part):
     """Return simulator's GPS switch for gps_part:= ({} for real and off: today's)."""
     return {'gps_noise': False} if gps_part == 'world' else {}
+
+
+def body_springs(context, stands=False):
+    """Return simulator's body_springs: vehicle.yaml's path with body_springs:=true, else ''."""
+    if stands or not flag(context, 'body_springs'):
+        return ''
+    return vehicle.config_path()
 
 
 def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False,
@@ -320,6 +335,9 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                              # The car on stands (TODO 272): from the start, or by
                              # /vehicle/sim/set_jacks while it runs.
                              'on_stands': flag(context, 'on_stands') or stands,
+                             # The body on springs: vehicle.yaml's body_springs: (off by
+                             # default: a flat body, today's streams exactly).
+                             'body_springs': body_springs(context, stands),
                              'speed_wheels': LaunchConfiguration('speed_wheels').perform(
                                  context),
                              'wheelbase': float(v['wheelbase']), 'track': float(v['track']),
@@ -447,7 +465,8 @@ def launch_setup(context):
         # The pictures straight onto the camera topics (the radar's rays are the
         # simulator's own).
         actions.append(cameras_process(share, world, chase, relay, looks, time_of_year,
-                                       sun, camera_slot))
+                                       sun, camera_slot,
+                                       sprung=bool(body_springs(context, stands))))
     if chase:
         # The cameras publish the chase picture: only its JPEG for the developer window here.
         actions += chase_jpeg(sim_time)
@@ -675,6 +694,11 @@ def generate_launch_description():
         DeclareLaunchArgument('wheel_slip', default_value='0',
                               description='the wheels read this fraction more '
                                           'than the ground moved (0.02: 2 % too far; 0: off)'),
+        DeclareLaunchArgument('body_springs', default_value='false',
+                              description='true: the body on springs (vehicle.yaml '
+                                          'body_springs:): braking, speeding up and turning '
+                                          'pitch and roll the lidar, radar, IMU, GPS and '
+                                          'cameras; false: a flat body, as before'),
         DeclareLaunchArgument('clock_hz', default_value='1000',
                               description='/clock a second (1000). '
                                           'Every node on sim time wakes for each one: 250 '

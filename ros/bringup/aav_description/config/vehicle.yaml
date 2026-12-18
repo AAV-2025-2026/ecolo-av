@@ -114,6 +114,37 @@ actuators:
   # pi_loop_decel: 0.0        # m/s^2, the same in pi. TODO test 4.3
 
 
+# The body on springs (docs/vehicle-model.md, "The body on springs"): how the sprung body
+# pitches, rolls and heaves over base_link, and how a sensor's mast swings on it. Read by
+# car-model's springs.rs; Ravensim moves its lidar, radar, IMU, GPS and cameras with it
+# only with body_springs:=true (off by default: the body stays flat, as before).
+# frequency (Hz, 0 = rigid), damping (ratio), gyration (m, the body's radius of gyration
+# about that axis); a mast's length (m, foot to sensor). Pitch + nose down, roll + left
+# side up. The centre of mass is vehicle: centre_of_mass above.
+# EVERY VALUE IS A GUESS (TODO measure): tools/fit_springs.py fits them from a drive's IMU.
+
+body_springs:
+  pitch:
+    frequency: 1.8        # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py, hard stops)
+    damping: 0.4          # UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)
+    gyration: 0.6         # m. UNMEASURED (T5.5 v2): GUESS, about 0.4 x the wheelbase
+  roll:
+    frequency: 2.2        # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py, a step steer)
+    damping: 0.3          # UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)
+    gyration: 0.4         # m. UNMEASURED (T5.5 v2): GUESS, about half the track
+  heave:
+    frequency: 2.0        # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (a kerb, fit_springs.py)
+    damping: 0.4          # UNMEASURED (T5.5 v2): GUESS, TODO measure
+  mounts:                 # the lidar's top disc carries the IMU: one mast, the same numbers
+    lidar_link:
+      frequency: 8.0      # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)
+      damping: 0.08       # UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)
+      length: 0.30        # m. UNMEASURED (T5.5 v2): GUESS, the roof bars to the top disc
+    imu_link:
+      frequency: 8.0      # Hz. UNMEASURED (T5.5 v2): GUESS, as lidar_link (the same disc)
+      damping: 0.08       # UNMEASURED (T5.5 v2): GUESS, as lidar_link
+      length: 0.22        # m. UNMEASURED (T5.5 v2): GUESS, as lidar_link, 8 cm lower
+
 # The brake actuator's limits, like the steering's ends: the brake command 0..1 maps onto
 # released..full (the firmware's calibration.rs `Brake`; test_vehicle.py checks it keeps
 # the same released and full). Read by the adaptive brake (aav_description

@@ -58,6 +58,21 @@ enum PoseSource {
     Script,
     /// /vehicle/sim/truth, on the simulator's clock.
     Truth,
+    /// /vehicle/sim/sprung, the sprung body (the simulator's `body_springs`), on its clock.
+    Sprung,
+}
+
+impl PoseSource {
+    /// The simulator's topic it reads, if any.
+    fn topic(self) -> Option<&'static str> {
+        match self {
+            PoseSource::Script => None,
+            // base_link, on the ground.
+            PoseSource::Truth => Some("/vehicle/sim/truth"),
+            // The sprung body (body_springs:=true): the cameras ride it.
+            PoseSource::Sprung => Some("/vehicle/sim/sprung"),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -128,7 +143,8 @@ impl Options {
                     o.pose = match value("--pose")?.as_str() {
                         "script" => PoseSource::Script,
                         "truth" => PoseSource::Truth,
-                        other => return Err(format!("--pose {other}: script or truth")),
+                        "sprung" => PoseSource::Sprung,
+                        other => return Err(format!("--pose {other}: script, truth or sprung")),
                     }
                 }
                 "--ros" => o.ros = true,
@@ -215,14 +231,14 @@ impl Options {
         if o.poses.is_some() && (o.ros || o.save.is_none()) {
             return Err("--poses needs --save DIR, and no --ros".into());
         }
-        if o.pose == PoseSource::Truth && !o.ros {
-            return Err("--pose truth needs --ros".into());
+        if o.pose.topic().is_some() && !o.ros {
+            return Err("--pose truth and sprung need --ros".into());
         }
         Ok(o)
     }
 }
 
-const USAGE: &str = "sim_cameras [--ros] [--pose script|truth] [--seconds S] \
+const USAGE: &str = "sim_cameras [--ros] [--pose script|truth|sprung] [--seconds S] \
 [--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--camera-rate camera=HZ] [--camera-mount-error camera=x,y,z,roll,pitch,yaw] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none] [--sun-time YYYY-MM-DDTHH:MM|HH:MM]";
 
 fn number(s: &str) -> Result<f64, String> {
@@ -428,8 +444,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
 
     #[cfg(feature = "ros")]
     let (out, truth, entities, entity_poses) = if o.ros {
-        let (out, (rx, placed, poses)) =
-            ros::RosOut::start(cameras.rig(), o.pose == PoseSource::Truth)?;
+        let (out, (rx, placed, poses)) = ros::RosOut::start(cameras.rig(), o.pose.topic())?;
         (Some(out), Some(rx), Some(placed), Some(poses))
     } else {
         (None, None, None, None)
@@ -473,7 +488,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
                 };
                 (wall, car)
             }
-            PoseSource::Truth => {
+            PoseSource::Truth | PoseSource::Sprung => {
                 #[cfg(feature = "ros")]
                 {
                     let rx = truth.as_ref().ok_or("no truth subscription")?;
@@ -486,7 +501,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
                     }
                 }
                 #[cfg(not(feature = "ros"))]
-                unreachable!("--pose truth needs --ros")
+                unreachable!("--pose truth and sprung need --ros")
             }
         };
         #[cfg(feature = "ros")]

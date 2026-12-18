@@ -22,6 +22,7 @@ use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
 use crate::sensors::imu::ImuNoise;
 use crate::sensors::wheels::WheelEncoder;
 use crate::sensors::{Components, NoiseProfile};
+use crate::springs::{Ride, Suspension};
 use crate::vehicle::Vehicle;
 use crate::world::World;
 
@@ -290,6 +291,9 @@ pub enum Output {
     Odom(Odometry),
     /// Where the car really is, in the map (`/vehicle/sim/truth`).
     Truth(Odometry),
+    /// Where the sprung body is, in the map, beside each truth: `base_link` moved by the
+    /// springs (`/vehicle/sim/sprung`, the cameras' pose). Only with a [`Suspension`].
+    Body(Odometry),
     /// An IMU reading.
     Imu(ImuReading),
     /// A GPS fix (`sensor_noise:=plain`: today's, always a fix, no covariance).
@@ -390,6 +394,12 @@ pub struct Simulator {
     stance: Stance,
     /// Which wheels the odometry reads: on stands only the driven rear ones turn.
     speed_wheels: SpeedWheels,
+    /// The body on springs (`body_springs:=true`): the sensors ride it. None: the body is
+    /// `base_link`, flat, as before.
+    springs: Option<Box<dyn Suspension>>,
+    /// `base_link`'s height and up speed at the last step, for the ground's push on the
+    /// springs (None after a jump).
+    ground_z: Option<(f64, f64)>,
 }
 
 /// What the IMU remembers from its last reading.
@@ -552,6 +562,54 @@ impl Simulator {
             wheel_heights: [0.0; 4],
             stance: Stance::OnGround,
             speed_wheels: SpeedWheels::default(),
+            springs: None,
+            ground_z: None,
+        }
+    }
+
+    /// Put the body on springs from now on (`body_springs:=true`): the lidar, radar, IMU
+    /// and GPS ride it, and [`Output::Body`] says where it is for the cameras.
+    pub fn set_springs(&mut self, springs: Box<dyn Suspension>) {
+        self.springs = Some(springs);
+    }
+
+    /// The body on springs, if any.
+    #[must_use]
+    pub fn springs(&self) -> Option<&dyn Suspension> {
+        self.springs.as_deref()
+    }
+
+    /// Where a sensor's mount is bolted, in the world: `base` itself without springs (no
+    /// sum at all, so the streams stay bit for bit), else the sprung body and the mast.
+    fn carrier(&self, base: &Pose, link: &str, mount: &Pose) -> Pose {
+        match &self.springs {
+            None => *base,
+            Some(springs) => base.then(&springs.carrier(link, mount)),
+        }
+    }
+
+    /// The springs' step: pushed by the body's motion and the ground's rise.
+    fn sway(&mut self, dt: f64) {
+        if self.springs.is_none() {
+            return;
+        }
+        let s = self.body();
+        let z = self.base_link().position.z;
+        let (rise, vertical) = match self.ground_z {
+            Some((z0, rise0)) => {
+                let rise = (z - z0) / dt;
+                (rise, (rise - rise0) / dt)
+            }
+            None => (0.0, 0.0),
+        };
+        self.ground_z = Some((z, rise));
+        let ride = Ride {
+            accel: s.accel,
+            lateral: s.speed * s.yaw_rate,
+            vertical,
+        };
+        if let Some(springs) = self.springs.as_mut() {
+            springs.step(ride, dt);
         }
     }
 
@@ -725,8 +783,9 @@ impl Simulator {
     pub fn place_car(&mut self, x: f64, y: f64, yaw: f64) {
         self.vehicle.model_mut().reset(x, y, yaw);
         self.settle();
-        // A jump, not a motion: the IMU starts afresh.
+        // A jump, not a motion: the IMU and the springs' ground start afresh.
         self.imu_last = None;
+        self.ground_z = None;
     }
 
     /// The wheels' heights where the car stands, found from a little up.
@@ -798,6 +857,7 @@ impl Simulator {
             }
         }
         self.integrate(&s, dt);
+        self.sway(dt);
         self.speak(&mut out, false);
         out
     }
@@ -813,6 +873,7 @@ impl Simulator {
         self.time_ns += self.settings.step_ns;
         let s = self.vehicle.model().state();
         self.integrate(&s, dt);
+        self.sway(dt);
         let mut out = Vec::new();
         self.speak(&mut out, false);
         out
@@ -845,6 +906,20 @@ impl Simulator {
                 roll,
                 pitch,
             }));
+            if let Some(springs) = &self.springs {
+                let body = base.then(&springs.body());
+                let (roll, pitch, yaw) = body.rotation.rpy();
+                out.push(Output::Body(Odometry {
+                    x: body.position.x,
+                    y: body.position.y,
+                    yaw,
+                    speed: s.speed,
+                    yaw_rate: s.yaw_rate,
+                    z: body.position.z,
+                    roll,
+                    pitch,
+                }));
+            }
         }
         if self.due(self.imu_rate()) {
             out.push(Output::Imu(self.imu()));
@@ -870,7 +945,8 @@ impl Simulator {
         };
         if let Some(spec) = self.settings.lidar {
             if self.due(spec.rate) {
-                let pose = base.then(&self.settings.mounts.lidar);
+                let mount = self.settings.mounts.lidar;
+                let pose = self.carrier(&base, "lidar_link", &mount).then(&mount);
                 out.push(Output::Lidar(Scan::cast_moving(
                     &spec,
                     &self.world.scene,
@@ -883,7 +959,8 @@ impl Simulator {
         }
         if let Some(spec) = self.settings.radar {
             if self.due(spec.rate) {
-                let pose = base.then(&self.settings.mounts.radar);
+                let mount = self.settings.mounts.radar;
+                let pose = self.carrier(&base, "radar_link", &mount).then(&mount);
                 out.push(Output::Radar(Scan::cast_moving(
                     &spec,
                     &self.world.scene,
@@ -1043,7 +1120,8 @@ impl Simulator {
             Some(ref m) => self.settings.mounts.imu.then(&m.model().mount_error),
             None => self.settings.mounts.imu,
         };
-        let base = self.base_link();
+        // Where it is bolted: base_link, or the sprung body and its mast.
+        let base = self.carrier(&self.base_link(), "imu_link", &mount);
         let world = base.then(&mount);
         let into_imu = mount.rotation.transpose();
         let now = ImuMemory {
@@ -1119,7 +1197,10 @@ impl Simulator {
     }
 
     fn navsat(&mut self) -> Geodetic {
-        let antenna = self.base_link().apply(self.settings.mounts.gps.position);
+        let mount = self.settings.mounts.gps;
+        let antenna = self
+            .carrier(&self.base_link(), "gps_link", &mount)
+            .apply(mount.position);
         let mut fix = self.world.datum.to_geodetic(antenna);
         let n = self.settings.noise;
         let g = &mut self.gps_noise;
@@ -1134,9 +1215,10 @@ impl Simulator {
     /// the component's drift, multipath, dropout and white noise (`sensors/gps.rs`).
     fn gps_fix(&mut self) -> GpsFix {
         let gps = &self.settings.components.gps;
+        let mount = self.settings.mounts.gps;
         let antenna = self
-            .base_link()
-            .apply(self.settings.mounts.gps.position + gps.mount_error);
+            .carrier(&self.base_link(), "gps_link", &mount)
+            .apply(mount.position + gps.mount_error);
         let dt = period_ns(gps.rate, self.settings.step_ns) as f64 * 1e-9;
         let datum = self.world.datum;
         match self.gps_measured.as_mut() {
@@ -1515,6 +1597,7 @@ mod tests {
                     Output::Clock => "clock",
                     Output::Odom(_) => "odom",
                     Output::Truth(_) => "truth",
+                    Output::Body(_) => "body",
                     Output::Imu(_) => "imu",
                     Output::NavSat(_) | Output::GpsFix(_) => "navsat",
                     Output::Joints(_) => "joints",

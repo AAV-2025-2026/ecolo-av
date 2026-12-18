@@ -48,6 +48,8 @@ pixi run sim-cameras --from 18 --speed 0     # parked 7 m from the stop sign
 pixi run sim-cameras --bench 300             # as fast as it can
 pixi run sim-cameras --ros                   # publish, a scripted drive, wall-clock stamps
 pixi run sim-cameras --ros --pose truth      # draw where /vehicle/sim/truth says, its stamps
+pixi run sim-cameras --ros --pose sprung     # where /vehicle/sim/sprung says: the sprung
+                                             # body (the simulator's body_springs)
 pixi run sim-cameras --world maps/campus/campus.sdf --at 49,-71,0 --save /tmp/pics
                                              # an SDF world, parked there (x, y, yaw)
 pixi run sim-cameras --world W --cameras front_left --poses p.csv --save DIR

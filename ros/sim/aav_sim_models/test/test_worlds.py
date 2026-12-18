@@ -128,6 +128,9 @@ def test_our_cameras_run_from_the_repository_on_the_world_file():
     assert cmd[:2] == ['cargo', 'run'] and '--features' in cmd
     tail = cmd[cmd.index('--') + 1:]
     assert tail[:3] == ['--ros', '--pose', 'truth']
+    # The body on springs (body_springs:=true): the cameras ride the sprung body.
+    sprung = worlds.sim_cameras_command(root, 'w', [], sprung=True)
+    assert sprung[sprung.index('--pose') + 1] == 'sprung'
     assert tail[tail.index('--world') + 1] == '/w/road.sdf'
     assert tail[tail.index('--models') + 1] == '/m1:/m2'
     assert tail[tail.index('--cameras') + 1] == 'front_left,front_right,rear'
