@@ -9,6 +9,11 @@
 name: mpc-1
 colour: '#3cb44b'
 kind: virtual
+# RavenBody (docs/designs/2026-12-15_raven-body.md, section 5): the vehicle's body and the
+# physics that moves it. Ours: vehicle.yaml and the measured car model (the MPC's own).
+# A robot: body: {urdf: <file, from this folder>}, physics: diff_drive or drone.
+body: {vehicle: vehicle.yaml}
+physics: car_model
 slots:
   follower:
     part: mpc                  # the only follower since 15 Dec (stacks.yaml's steer level)

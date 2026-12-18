@@ -154,6 +154,17 @@ pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
         .as_object()
         .ok_or_else(|| CarError::Slot("slots is not a map of slot names".into()))?;
     let real = map.get("kind").and_then(Value::as_str) == Some("real");
+    // RavenBody step 5: a virtual vehicle's body and physics; the real car's is the car.
+    if real {
+        if let Some(key) = ["body", "physics"]
+            .into_iter()
+            .find(|k| map.contains_key(*k))
+        {
+            return Err(CarError::Slot(format!(
+                "{key}: a virtual vehicle's; the real car's body is the car"
+            )));
+        }
+    }
     slots
         .iter()
         .map(|(name, spec)| {
@@ -400,6 +411,16 @@ mod tests {
         assert!(matches!(slots_from_yaml(&real), Err(CarError::Slot(_))));
         let no_rate = slot.replace("rate: 100, ", "");
         assert!(matches!(slots_from_yaml(&no_rate), Err(CarError::Slot(_))));
+    }
+
+    #[test]
+    fn a_real_car_refuses_a_body_or_physics_and_a_virtual_one_keeps_them() {
+        for extra in ["body: {vehicle: vehicle.yaml}\n", "physics: car_model\n"] {
+            let real = format!("{REAL}{extra}");
+            assert!(matches!(slots_from_yaml(&real), Err(CarError::Slot(_))));
+        }
+        assert!(VIRTUAL.contains("physics: car_model"));
+        assert!(slots_from_yaml(VIRTUAL).is_ok());
     }
 
     #[test]

@@ -466,3 +466,41 @@ def test_the_wheels_have_no_mount_error():
                                             'rate': 50,
                                             'mount_error': {'xyz': [0.1, 0, 0]}})
 
+
+def test_our_virtual_car_starts_from_its_vehicle_file():
+    # RavenBody step 5: body and physics, the defaults when not given.
+    assert VIRTUAL['body'] == {'vehicle': 'vehicle.yaml'}
+    assert VIRTUAL['physics'] == 'car_model'
+    bare = car_file.parse(file_with(''))
+    assert (bare['body'], bare['physics']) == (VIRTUAL['body'], 'car_model')
+    assert car_file.body_path(VIRTUAL, '/cars/virtual.yaml') is None
+
+
+def test_the_real_car_refuses_a_body_and_physics():
+    with open(car_file.default_path(cars.REAL)) as f:
+        text = f.read()
+    for extra in ('body: {vehicle: vehicle.yaml}\n', 'physics: car_model\n'):
+        with pytest.raises(ValueError, match="a virtual vehicle's"):
+            car_file.parse(text + extra)
+    assert 'body' not in REAL and 'physics' not in REAL
+
+
+@pytest.mark.parametrize('extra, why', [
+    ('physics: rocket\n', 'physics'),
+    ('physics: drone\n', 'body {urdf'),
+    ('body: {urdf: robot.urdf}\n', 'car_model is our'),
+    ('body: {urdf: robot.sdf}\nphysics: diff_drive\n', 'not a .urdf'),
+    ('body: {vehicle: other.yaml}\n', 'only place'),
+    ('body: {vehicle: vehicle.yaml, urdf: a.urdf}\n', 'body is'),
+])
+def test_a_wrong_body_or_physics_is_refused(extra, why):
+    with pytest.raises(ValueError, match=why):
+        car_file.parse(file_with('').replace('slots:\n', extra + 'slots:\n'))
+
+
+def test_a_robot_names_its_urdf_from_its_own_folder():
+    robot = car_file.parse(file_with('').replace(
+        'slots:\n', 'body: {urdf: robots/rover.urdf}\nphysics: diff_drive\nslots:\n'))
+    assert robot['physics'] == 'diff_drive'
+    assert car_file.body_path(robot, '/home/me/cars/rover.yaml') == \
+        '/home/me/cars/robots/rover.urdf'

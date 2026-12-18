@@ -247,6 +247,58 @@ def check_world(spec, kind: str, where: str = 'the car file') -> Dict[str, List[
     return {'peers': peers, 'accept': accept}
 
 
+# RavenBody step 5 (docs/designs/2026-12-15_raven-body.md, section 5): a virtual vehicle's
+# body and physics. Ours: body {vehicle: vehicle.yaml} (the only place our car's
+# measurements live), physics car_model. A robot from a URDF: body {urdf: <file>}, physics
+# diff_drive or drone. The real car's body is the car: real.yaml may carry neither.
+PHYSICS = ('car_model', 'diff_drive', 'drone')
+OUR_BODY = {'vehicle': 'vehicle.yaml'}
+BODY_KEYS = ('vehicle', 'urdf')
+
+
+def check_body(spec, physics: str, where: str = 'the car file') -> Dict[str, str]:
+    """Return a virtual car file's `body:` checked against its `physics:`."""
+    if spec is None:
+        spec = dict(OUR_BODY)
+    if not isinstance(spec, dict) or len(spec) != 1 or set(spec) - set(BODY_KEYS):
+        raise ValueError(f'{where}: body is {{vehicle: vehicle.yaml}} (our car) or '
+                         '{urdf: <file>} (a robot)')
+    (key, value), = spec.items()
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'{where}: body {key}: a file name')
+    value = value.strip()
+    if key == 'vehicle':
+        if value != OUR_BODY['vehicle']:
+            raise ValueError(f"{where}: body vehicle: {value!r}: vehicle.yaml, the only place "
+                             "our car's measurements live")
+        if physics != 'car_model':
+            raise ValueError(f'{where}: physics {physics} moves a robot from a URDF, not our '
+                             'car: body {urdf: <file>}')
+    elif physics == 'car_model':
+        raise ValueError(f"{where}: physics car_model is our measured car's: a URDF robot "
+                         'takes diff_drive or drone')
+    elif not value.endswith('.urdf'):
+        raise ValueError(f'{where}: body urdf: {value!r} is not a .urdf file')
+    return {key: value}
+
+
+def check_physics(name, where: str = 'the car file') -> str:
+    """Return a virtual car file's `physics:` checked (car_model when not given)."""
+    name = PHYSICS[0] if name is None else name
+    if not isinstance(name, str) or name.strip() not in PHYSICS:
+        raise ValueError(f"{where}: physics {name!r}: one of {', '.join(PHYSICS)}")
+    return name.strip()
+
+
+def body_path(car: Mapping, car_path: str) -> Optional[str]:
+    """Return the URDF a car file's body names, from its own folder; None for our car."""
+    urdf = car.get('body', {}).get('urdf')
+    if urdf is None:
+        return None
+    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(car_path)),
+                                         os.path.expanduser(urdf)))
+
+
 def parse(text: str, where: str = 'the car file') -> Dict:
     """
     Return the car file: who the car is (cars.parse), its checked slots and its world block.
@@ -256,6 +308,14 @@ def parse(text: str, where: str = 'the car file') -> Dict:
     car = dict(cars.parse(text, where))
     data = yaml.safe_load(text) or {}
     car['world'] = check_world(data.get('world'), car['kind'], where)
+    if car['kind'] == cars.REAL:
+        given = [key for key in ('body', 'physics') if key in data]
+        if given:
+            raise ValueError(f"{where}: {' and '.join(given)}: a virtual vehicle's; the real "
+                             "car's body is the car, its physics the world")
+    else:
+        car['physics'] = check_physics(data.get('physics'), where)
+        car['body'] = check_body(data.get('body'), car['physics'], where)
     slots = data.get('slots') or {}
     if not isinstance(slots, dict):
         raise ValueError(f'{where}: slots is a map of slot names')
