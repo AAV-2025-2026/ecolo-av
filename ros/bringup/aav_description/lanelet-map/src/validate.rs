@@ -9,7 +9,8 @@
 //! | opposite | error | `opposite` lanes share neither line |
 //! | no gaps | error | a lane's end more than 5 cm from a `next` lane's start (both lines) |
 //! | lines | error | a lane's left and right lines cross |
-//! | stops | error | a stop line more than 5 cm from its lanes' ends; a lane's `stop` not listing that lane |
+//! | stops | error | a stop line more than 5 cm from its lanes' ends and not across them; a lane's `stop` not listing that lane |
+//! | stops | warning | a stop line across its lane, the lane running on past it (a short road) |
 //! | reachable | error | a lane with no way out, unless `dead_end` |
 //! | no way in | warning | a lane nothing leads into: a road coming in from beyond the map's edge |
 //! | width | warning | narrower than the car with its side margins, or wider than 6 m |
@@ -147,7 +148,11 @@ fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
     d1 * d2 < -1e-12 && d3 * d4 < -1e-12
 }
 
-fn lines_cross(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
+fn lines_of(p: &[Point]) -> Vec<[f64; 2]> {
+    p.iter().map(|q| [q.x, q.y]).collect()
+}
+
+pub(crate) fn lines_cross(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
     a.windows(2).any(|s| {
         b.windows(2)
             .any(|t| segments_cross(pt(s[0]), pt(s[1]), pt(t[0]), pt(t[1])))
@@ -429,14 +434,27 @@ pub fn validate(layer: &LaneLayer, checks: &Checks) -> Report {
                 _ => continue,
             };
             let off = crate::distance_to_line(end, &bar);
-            if off > MEET {
-                found.add(
-                    Level::Error,
-                    "stops",
-                    vec![s.id, n],
-                    format!("stop line {} is {off:.2} m from lane {n}'s end", s.id),
-                );
+            if off <= MEET {
+                continue;
             }
+            // Across the lane, but the lane runs on past it (a short road: the lane can't
+            // end before its join): a warning; the car still stops at the bar.
+            let centre = crate::centre_line(left, right);
+            let across = lines_cross(&s.points, &lines_of(&centre));
+            let (level, words) = if across {
+                (Level::Warning, "runs on past it")
+            } else {
+                (Level::Error, "is not across it")
+            };
+            found.add(
+                level,
+                "stops",
+                vec![s.id, n],
+                format!(
+                    "stop line {} is {off:.2} m from lane {n}'s end and {words}",
+                    s.id
+                ),
+            );
         }
     }
 

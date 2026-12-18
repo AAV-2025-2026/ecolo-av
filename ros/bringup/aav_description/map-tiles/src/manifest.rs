@@ -11,6 +11,7 @@
 //! datum: [45.386, -75.696]      # optional: where the map frame sits on the Earth
 //! road_graph: ../campus.osm     # optional: the whole Lanelet2 map, for routing
 //! joined: [...]                 # optional: each area the map joiner put in (tile-join)
+//! next_id: 5121                 # optional: the lane layer's next new id (lanemap/)
 //! ```
 //!
 //! A version 1 file (no `version`, no `layers`) reads as the layers whose folders exist.
@@ -56,6 +57,8 @@ pub struct Manifest {
     pub skipped: BTreeMap<String, usize>,
     /// Each area the map joiner put in, oldest first (`tile-join`, `docs/map-tiles.md`).
     pub joined: Vec<Joined>,
+    /// The lane layer's next new id, for any kind (its writer and the editor's save raise it).
+    pub next_id: Option<i64>,
     /// The top-level keys this reader has no field for, kept as read and written back.
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -86,6 +89,8 @@ struct Raw {
     road_graph: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     joined: Vec<Joined>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next_id: Option<i64>,
     #[serde(flatten)]
     extra: BTreeMap<String, serde_json::Value>,
 }
@@ -105,6 +110,7 @@ impl Manifest {
             road_graph: None,
             skipped: BTreeMap::new(),
             joined: Vec::new(),
+            next_id: None,
             extra: BTreeMap::new(),
         }
     }
@@ -157,6 +163,7 @@ impl Manifest {
             road_graph: raw.road_graph,
             skipped,
             joined: raw.joined,
+            next_id: raw.next_id,
             extra: raw.extra,
         })
     }
@@ -185,6 +192,7 @@ impl Manifest {
             datum: self.datum,
             road_graph: self.road_graph.clone(),
             joined: self.joined.clone(),
+            next_id: self.next_id,
             extra: self.extra.clone(),
         };
         let body = serde_saphyr::to_string(&raw)
@@ -192,7 +200,7 @@ impl Manifest {
         let text = format!(
             "# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j\n\
              # (map-tiles; docs/map-tiles.md). fine/ coarse/ .pgm, ndt/ .pcd, lanes/ .osm,\n\
-             # stops/ and objects/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.\n\
+             # stops/, objects/ and lanemap/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.\n\
              # joined: the areas the map joiner put in (tile-join).\n{body}"
         );
         let path = dir.join(FILE);

@@ -144,6 +144,7 @@ fn full_folder(name: &str) -> PathBuf {
             stops: Some(&stops),
             objects: Some(&objects),
             scene: None,
+            lanemap: None,
             road_graph: Some(relative_road_graph(&tiles, &osm)),
             datum: Some([45.386, -75.696]),
         },

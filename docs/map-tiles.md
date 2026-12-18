@@ -36,8 +36,9 @@ and fences (violet), over the street map and the 64 m chunks.
  ├── stops/3_2.yaml     the stop lines in it                  ◀ new
  ├── objects/3_2.yaml   the static objects touching it
  ├── scene/3_2.bin      the world's meshes in it (version 3)
- ├── cells/3_2.bin      the static cells: 1 m cubes of what never moves   ◀ new
- └── lamps/3_2.yaml     the street lamps standing in it                   ◀ new
+ ├── cells/3_2.bin      the static cells: 1 m cubes of what never moves
+ ├── lamps/3_2.yaml     the street lamps standing in it
+ └── lanemap/3_2.yaml   the lane layer: our own lines, lanes, stop lines  ◀ new
 ```
 
 Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
@@ -52,6 +53,7 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 | **scene** | `.bin` | the world's meshes (`campus.sdf`'s visuals, the water left whole): each triangle in the chunk that holds its middle; one part per shape | `tile-layers --scene campus.sdf` |
 | **cells** | `.bin` | the 1 m cubes (NDT's finest) that hold anything that never moves: NDT's points, and the world's bodies NDT's map lacks (the stop signs) | `tools/map_cells.py` |
 | **lamps** | `.yaml` | each street lamp whose foot is in the chunk: foot, height, arm, the ground under its head ([campus.md](campus.md#the-street-lamps-6-dec)); drawn only, no body | `tools/campus_world.py` |
+| **lanemap** | `.yaml` | the lane layer: each line, lane and stop line whose first point is in the chunk, whole ([below](#the-lane-layer)) | `tile-layers --lanemap` (from `lanemap-import`) |
 
 A chunk with nothing in a layer has no file there.
 
@@ -140,6 +142,51 @@ browser's CUBES view draws them blue, lighter the higher, and calls a lidar cube
 The code: `tools/map_cells.py` (writes; tested), `world_view::cells` (reads, draws, and
 says which lidar cubes the map explains; builds for the browser).
 
+## The lane layer
+
+Our own lane map (Ben, 2 Dec: "We don't want xml and JOSM"): Lanelet2's model in our own
+YAML, one file a tile ([the design](designs/2026-12-03_lane-map.md), [the build plan](designs/2026-12-15_lane-layer-plan.md)).
+
+```text
+ campus.osm ──lanemap-import──▶ lanemap.yaml ──tile-layers --lanemap──▶ chunks/lanemap/i_j.yaml
+                                                                        chunks.yaml: layers.lanemap, next_id
+```
+
+| Rule | Why |
+|---|---|
+| each item in **one** file, its home tile: its first point's (a lane's: its `left` line's first) | an edit changes one file |
+| never cut at a tile's edge | no joining code |
+| every reader loads the **whole** layer at start-up (`lanelet-map`'s `LaneLayer::load_checked`) | routing sees the whole map; the campus loads and validates in 0.17 s |
+| no `layers.lanemap` (or 0), a tile missing, a bad file, a validator error: the reader **refuses to start** | a stop line is never silently missing |
+| `next_id`: the next new id, any kind; writers raise it, never lower it | ids are never reused |
+| no new manifest version | readers since 5 Dec skip a layer they don't know |
+
+One tile's file:
+
+```yaml
+version: 1
+lines:
+- {id: 12, paint: kerb, points: [[-708.0, -768.2], [-660.0, -768.2]]}
+- {id: 13, paint: solid, points: [[-708.0, -764.7], [-660.0, -764.7]]}
+lanes:
+- id: 40
+  left: 13
+  right: 12
+  next: [41]
+  opposite: 43
+  stop: 90
+  road: "Library Road"
+stops:
+- {id: 90, lanes: [40], points: [[-660.0, -768.2], [-660.0, -764.7]]}
+```
+
+| The campus (17 Dec, from `campus.osm`) | |
+|---|---|
+| lanes, lines, stop lines | 2,901, 5,679, 98 (Lanelet2's 98; each of `lanes.yaml`'s 85 stops has one within half a lane) |
+| two-way middles drawn once a way, made one | 69 (the rest end at different places each way: each keeps its own line) |
+| files | 258 |
+| validator | 0 errors; warnings: 14 lanes coming in from the map's edge, 6 stop lines a short lane runs on past, 97 widths, 544 joins tighter than the planning radius |
+
 ## Lanes across a chunk's edge
 
 ```text
@@ -172,9 +219,10 @@ An object in two chunks has one id, so it loads once.
 
 | From | Command | Writes |
 |---|---|---|
-| the campus (OpenStreetMap) | `pixi run campus` | every layer: lanes from `campus.osm`, stops from `lanes.yaml`, objects from `objects.yaml` |
+| the campus (OpenStreetMap) | `pixi run campus` | every layer: lanes from `campus.osm`, stops from `lanes.yaml`, objects from `objects.yaml`, the lane layer from `lanemap.yaml` (`campus.osm` imported once) |
 | a drive, edited | `pixi run map-edit bags/<drive>/map`, then **Approve and save** | the new folder's `chunks/`: costmap, NDT, the labels as objects; lanes if the drive's folder has a `lanes.osm` |
-| any folder with a `chunks.yaml` | `cargo run --release --features sdf --bin tile-layers -- <tiles> --osm F --datum LAT,LON --stops F --objects F --scene WORLD.sdf` (in `ros/bringup/aav_description/map-tiles`) | the layers given |
+| any folder with a `chunks.yaml` | `cargo run --release --features sdf --bin tile-layers -- <tiles> --osm F --datum LAT,LON --stops F --objects F --scene WORLD.sdf --lanemap F` (in `ros/bringup/aav_description/map-tiles`) | the layers given |
+| a Lanelet2 `.osm` (ours, another team's) | `cargo run --release --bin lanemap-import -- map.osm lanemap.yaml` (in `.../lanelet-map`) | the lane layer in one file, for `--lanemap` |
 
 On the campus `tile-layers` takes 2.5 s with the scene (0.8 s without).
 `tools/views_assets.py` then writes a `.gz` and a `.br` beside every chunk file, for the

@@ -282,7 +282,7 @@ fn a_gap_crossed_lines_or_no_way_out_are_errors() {
 #[test]
 fn a_stop_line_off_its_lanes_end_or_not_listing_its_lane_is_an_error() {
     let mut off = two_way();
-    off.stops[0].points = vec![[99.0, 0.0], [99.0, 3.5]];
+    off.stops[0].points = vec![[99.0, 10.0], [99.0, 12.0]];
     assert_eq!(errors(&off, "stops"), 1);
     let mut unlisted = two_way();
     unlisted.stops[0].lanes = vec![];
@@ -469,4 +469,46 @@ fn a_two_way_middle_drawn_once_a_way_becomes_one_line_and_opposite_lanes() {
         );
     }
     assert!(validate::validate(&layer, &Checks::default()).ok());
+}
+
+#[test]
+fn a_lane_beside_with_no_link_is_found_where_its_line_lies_on_ours() {
+    // The two ways each with its own middle, not joined (their ends differ): no opposite.
+    let layer = LaneLayer {
+        lines: vec![
+            line(1, Paint::Kerb, &[[0.0, 0.0], [50.0, 0.0]]),
+            line(2, Paint::Solid, &[[0.0, 3.5], [50.0, 3.5]]),
+            line(3, Paint::Solid, &[[48.0, 3.5], [2.0, 3.5]]),
+            line(4, Paint::Kerb, &[[48.0, 7.0], [2.0, 7.0]]),
+        ],
+        lanes: vec![
+            LaneItem {
+                id: 10,
+                left: 2,
+                right: 1,
+                dead_end: true,
+                ..LaneItem::default()
+            },
+            LaneItem {
+                id: 11,
+                left: 3,
+                right: 4,
+                dead_end: true,
+                ..LaneItem::default()
+            },
+        ],
+        stops: vec![],
+    };
+    let east = layer.map().lane_at(20.0, 1.0, 0.0, 0.8, 0.5).unwrap();
+    assert!((east.left_hard - 5.25).abs() < 1e-9, "{east:?}");
+    assert!((east.right_hard - 1.75).abs() < 1e-9);
+}
+
+#[test]
+fn a_stop_line_across_a_lane_that_runs_on_past_it_is_a_warning() {
+    let mut past = two_way();
+    past.stops[0].points = vec![[99.0, -0.5], [99.0, 3.4]];
+    let report = validate::validate(&past, &Checks::default());
+    assert!(report.ok(), "{:?}", report.problems);
+    assert_eq!(report.of("stops").count(), 1);
 }

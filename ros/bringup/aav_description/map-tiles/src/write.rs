@@ -5,7 +5,8 @@
 //!  a Lanelet2 .osm ─▶ lanes::cut ─────────┼─▶ lanes/   ─┐
 //!  stop lines      ─▶ cut_stops  ─────────┼─▶ stops/   ─┼─▶ chunks.yaml, version 3
 //!  objects         ─▶ cut_objects ────────┼─▶ objects/ ─┤
-//!  a world's meshes ─▶ scene::cut ────────┘─▶ scene/   ─┘  (version 3)
+//!  a world's meshes ─▶ scene::cut ────────┤─▶ scene/   ─┤  (version 3)
+//!  a lane layer     ─▶ each item's home ──┘─▶ lanemap/ ─┘  layers.lanemap, next_id
 //! ```
 //!
 //! Each layer given replaces its folder whole (no stale chunk is left from an older
@@ -14,7 +15,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lanelet_map::Origin;
+use lanelet_map::yaml::Grid as LaneGrid;
+use lanelet_map::{LaneLayer, Origin};
 use serde::Serialize;
 
 use crate::items::{cut_objects, cut_stops, ObjectsFile, StopsFile, ITEMS_VERSION};
@@ -32,6 +34,8 @@ pub struct Sources<'a> {
     pub objects: Option<&'a [Object]>,
     /// The world's meshes, as soups in map ([`scene::soups_from_world`]).
     pub scene: Option<&'a [Soup]>,
+    /// The lane layer (`lanemap-import`'s, or the editor's): each item into its home tile.
+    pub lanemap: Option<&'a LaneLayer>,
     /// The whole road graph, for the manifest (relative to the folder, or absolute).
     pub road_graph: Option<PathBuf>,
     /// The datum, for the manifest.
@@ -89,6 +93,20 @@ pub fn write_layers(dir: &Path, sources: &Sources<'_>) -> Result<Manifest, TileE
             .map(|(key, chunk)| (key, chunk.to_bytes().map_err(|e| e.to_string())));
         let n = replace_layer(dir, Layer::Scene, files)?;
         manifest.layers.insert(Layer::Scene, n);
+    }
+    if let Some(layer) = sources.lanemap {
+        let origin = grid.origin();
+        let lane_grid = LaneGrid {
+            origin: [origin.x, origin.y],
+            size: grid.size(),
+        };
+        let n = layer
+            .write_folder(dir, &lane_grid)
+            .map_err(|e| TileError::Lanes(e.to_string()))?;
+        manifest.layers.insert(Layer::Lanemap, n);
+        // Never lowered: ids once given are never given again.
+        let next = layer.next_free_id();
+        manifest.next_id = Some(manifest.next_id.map_or(next, |old| old.max(next)));
     }
     if sources.road_graph.is_some() {
         manifest.road_graph.clone_from(&sources.road_graph);

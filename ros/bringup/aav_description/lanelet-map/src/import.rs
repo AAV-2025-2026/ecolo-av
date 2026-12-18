@@ -32,6 +32,9 @@ pub struct Import {
     pub middles: usize,
     /// Lanes made `reversed` for that.
     pub reversed: usize,
+    /// Stop lines standing before their lane (a lane too short to reach its line, on a
+    /// short road), given to the lane leading in that they lie across.
+    pub stops_moved: usize,
 }
 
 /// A line's points to the centimetre, as a key.
@@ -43,7 +46,7 @@ fn key(points: &[[f64; 2]]) -> Vec<(i64, i64)> {
 }
 
 fn round(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
+    (v * 1000.0).round() / 1000.0
 }
 
 impl LaneLayer {
@@ -119,6 +122,7 @@ impl LaneLayer {
             }
         }
         layer.stops = stops.into_values().collect();
+        let stops_moved = layer.stops_onto_lanes_in(map);
         let (middles, reversed) = layer.join_middles();
         layer.sort();
         let report = Import {
@@ -127,8 +131,64 @@ impl LaneLayer {
             stops: layer.stops.len(),
             middles,
             reversed,
+            stops_moved,
         };
         (layer, report)
+    }
+
+    /// A stop line neither on its lane's end nor across the lane (it stands before the
+    /// lane's start: the lane too short to reach it) goes to the lane leading in that it
+    /// lies across, the bar where it is. Returns how many moved.
+    fn stops_onto_lanes_in(&mut self, map: &LaneletMap) -> usize {
+        let centre = |id: Id| -> Vec<[f64; 2]> {
+            map.lanelet(id)
+                .map(|l| l.centre.iter().map(|p| [p.x, p.y]).collect())
+                .unwrap_or_default()
+        };
+        let mut moves: Vec<(usize, Id, Id)> = Vec::new();
+        for (k, stop) in self.stops.iter().enumerate() {
+            for &lane in &stop.lanes {
+                let line = centre(lane);
+                let Some(end) = line.last() else {
+                    continue;
+                };
+                let bar: Vec<crate::Point> = stop
+                    .points
+                    .iter()
+                    .map(|p| crate::Point::new(p[0], p[1]))
+                    .collect();
+                let at_end = crate::distance_to_line(crate::Point::new(end[0], end[1]), &bar)
+                    <= crate::validate::MEET;
+                if at_end || crate::validate::lines_cross(&stop.points, &line) {
+                    continue;
+                }
+                let before = self
+                    .lanes
+                    .iter()
+                    .filter(|l| l.next.contains(&lane))
+                    .find(|l| crate::validate::lines_cross(&stop.points, &centre(l.id)));
+                if let Some(before) = before {
+                    moves.push((k, lane, before.id));
+                }
+            }
+        }
+        for &(k, from, to) in &moves {
+            for id in &mut self.stops[k].lanes {
+                if *id == from {
+                    *id = to;
+                }
+            }
+            let stop = self.stops[k].id;
+            for l in &mut self.lanes {
+                if l.id == from && l.stop == Some(stop) {
+                    l.stop = None;
+                }
+                if l.id == to {
+                    l.stop = Some(stop);
+                }
+            }
+        }
+        moves.len()
     }
 
     /// Two-way roads' middles drawn twice (one line a way, the same points the other way

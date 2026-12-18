@@ -185,6 +185,7 @@ pub fn write_tile_layers(
             stops: None,
             objects: Some(&objects),
             scene: None,
+            lanemap: None,
             road_graph: lanes.is_some().then(|| Path::new("..").join(LANE_MAP)),
             datum,
         },

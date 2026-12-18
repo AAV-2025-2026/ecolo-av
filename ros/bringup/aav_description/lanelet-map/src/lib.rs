@@ -908,6 +908,28 @@ fn resample(line: &[Point], n: usize) -> Vec<Point> {
     out
 }
 
+/// The point of a line nearest `p`; `None` for an empty line.
+fn nearest_on(line: &[Point], p: Point) -> Option<Point> {
+    match line {
+        [] => None,
+        [only] => Some(*only),
+        _ => line
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let span = dx * dx + dy * dy;
+                let t = if span > 0.0 {
+                    (((p.x - a.x) * dx + (p.y - a.y) * dy) / span).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                Point::new(a.x + t * dx, a.y + t * dy)
+            })
+            .min_by(|a, b| p.distance(*a).total_cmp(&p.distance(*b))),
+    }
+}
+
 /// The shortest distance from `p` to a line.
 fn distance_to_line(p: Point, line: &[Point]) -> f64 {
     match line {

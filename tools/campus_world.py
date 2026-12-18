@@ -25,9 +25,11 @@ It makes, in maps/campus/ (not in git; this tool makes it again):
                           views only, no body (the lidar and NDT never see them); also
                           chunks/lamps/, one file a chunk
     campus.osm            the roads as a Lanelet2 map (tools/campus_lanelet.py)
+    lanemap.yaml          the same lanes in our own format, one file (lanemap-import)
     chunks/               RavenTiles: each 64 m chunk's costmap, NDT points, lanes, stop
-                          lines and objects (docs/map-tiles.md); cells/, the static 1 m
-                          cubes the views draw (tools/map_cells.py)
+                          lines and objects (docs/map-tiles.md); lanemap/, the lane layer
+                          by home tile; cells/, the static 1 m cubes the views draw
+                          (tools/map_cells.py)
 
 and maps/ndt/campus.pcd: NDT's map, **a guess** sampled from the same shapes. A real drive
 replaces it (pixi run ndt-map build); a drive suggests changes and a person accepts them.
@@ -2387,6 +2389,9 @@ def build_world(args):
     chunk_map(args.out / 'campus.yaml', args.out / 'chunks')
     lanelets = campus_lanelet.write(args.out / 'campus.osm', (lat0, lon0))
     print(f'lanelets: {lanelets} in {args.out / "campus.osm"}')
+    # The lane layer: the .osm imported once into our own format (lanemap.yaml), then
+    # tiled into chunks/lanemap/ by tile_layers.
+    campus_lanelet.write_lanemap(args.out / 'campus.osm', args.out / 'lanemap.yaml')
     tile_layers(args.out, (lat0, lon0))
     # The map's static cells (chunks/cells/): NDT's 1 m cubes and the stop signs' bodies,
     # for the views' blue cubes; a drive's NDT map swaps in later (map_cells.py --points).
@@ -2431,24 +2436,26 @@ def chunk_map(map_yaml: Path, out: Path):
 
 def tile_layers(out: Path, datum):
     """
-    Add the lanes, stop lines, objects and scene to the chunks (map-tiles' tile-layers).
+    Add the lanes, stop lines, objects, scene and lane layer to the chunks (tile-layers).
 
     Each chunk then carries every layer (docs/map-tiles.md): the Lanelet2 lanelets
-    touching it, the stop lines of lanes.yaml, the objects of objects.yaml, and the
+    touching it, the stop lines of lanes.yaml, the objects of objects.yaml, the
     campus.sdf's meshes cut by chunk (scene/, for the browser's views: the screens in the
-    browser, step 3).
+    browser, step 3), and the lane layer (lanemap/, from lanemap.yaml, when it is there).
     """
     crate = ROOT / 'ros' / 'bringup' / 'aav_description' / 'map-tiles'
     if shutil.which('cargo') is None or not (out / 'chunks' / 'chunks.yaml').exists():
         print('tile layers: skipped (no cargo, or no chunks)')
         return
     scene = ['--scene', str(out / 'campus.sdf')] if (out / 'campus.sdf').exists() else []
+    lanemap = (['--lanemap', str(out / 'lanemap.yaml')] if (out / 'lanemap.yaml').exists()
+               else [])
     subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--features', 'sdf',
                     '--bin', 'tile-layers', '--',
                     str(out / 'chunks'), '--osm', str(out / 'campus.osm'),
                     '--datum', f'{datum[0]},{datum[1]}',
                     '--stops', str(out / 'lanes.yaml'), '--objects', str(out / 'objects.yaml'),
-                    *scene],
+                    *scene, *lanemap],
                    cwd=crate, check=True)
 
 

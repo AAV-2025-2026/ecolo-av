@@ -11,7 +11,8 @@
 //!  ├── lanes/i_j.osm      the lanelets touching the chunk, whole: Lanelet2's own format
 //!  ├── stops/i_j.yaml     the stop lines whose middle is in it
 //!  ├── objects/i_j.yaml   the static objects touching it: class, outline, height
-//!  └── scene/i_j.bin      the world's meshes, cut: each triangle in its centroid's chunk
+//!  ├── scene/i_j.bin      the world's meshes, cut: each triangle in its centroid's chunk
+//!  └── lanemap/i_j.yaml   the lane layer: lines, lanes, stop lines (lanelet-map's)
 //! ```
 //!
 //! - [`Manifest`]: `chunks.yaml`. A version 1 file (map-chunks' own) still reads: its
@@ -68,11 +69,14 @@ pub enum Layer {
     Objects,
     /// The world's meshes (`.bin`, `map_chunks::scene`): what a screen draws.
     Scene,
+    /// The lane layer (`.yaml`, `lanelet_map::LaneLayer`): our own lines, lanes and stop
+    /// lines, each item whole in its home tile; read whole by `LaneLayer::load`.
+    Lanemap,
 }
 
 impl Layer {
     /// Every layer, in the manifest's order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Fine,
         Self::Coarse,
         Self::Ndt,
@@ -80,6 +84,7 @@ impl Layer {
         Self::Stops,
         Self::Objects,
         Self::Scene,
+        Self::Lanemap,
     ];
 
     /// The layer a manifest names (its folder's name); `None` for one this doesn't know.
@@ -99,6 +104,7 @@ impl Layer {
             Self::Stops => "stops",
             Self::Objects => "objects",
             Self::Scene => "scene",
+            Self::Lanemap => lanelet_map::yaml::FOLDER,
         }
     }
 
@@ -109,7 +115,7 @@ impl Layer {
             Self::Fine | Self::Coarse => "pgm",
             Self::Ndt => "pcd",
             Self::Lanes => "osm",
-            Self::Stops | Self::Objects => "yaml",
+            Self::Stops | Self::Objects | Self::Lanemap => "yaml",
             Self::Scene => "bin",
         }
     }

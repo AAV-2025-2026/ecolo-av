@@ -1,7 +1,7 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (17 Dec): step 1 built. A build plan for the accepted design, not a
+* **Status:** Building (17 Dec): steps 1-2 built. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -186,6 +186,19 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | Margins | from `vehicle.yaml` | through the caller (`Checks`): the crate reads no car file; 0 turns a check off |
 | Hard bounds | soft `solid`/`dashed`/`none`, hard `kerb` | across the lanes beside (`left_lane`, `right_lane`, `opposite`) to a kerb; where none is drawn, `EDGE_INSET` (0.5 m) beyond the last line, as `lanes.yaml` takes its kerbs. Driven the wrong way in a lane: its `opposite` (as a two-way road's lane is the one the car faces) |
 | L3 (load under 1 s) | measured in step 1 | measured in step 2, on the campus's imported layer |
+
+### Step 2 (17 Dec): the generator
+
+| Point | The plan said | Built |
+|---|---|---|
+| One path | `campus_lanelet.py`'s `.osm` through `lanemap-import` | `campus_lanelet.write_lanemap` runs `lanemap-import` into `maps/campus/lanemap.yaml`; `campus_world.py` passes it to `tile-layers --lanemap`. `pixi run campus` does both; no new pixi task |
+| Points | 2 decimals | **3 (1 mm)**: at 1 cm three campus joins lost their pairing across the lane (the 11° test) and their centres moved 6-12 cm |
+| Two-way middles | not said | `campus_lanelet.py` draws a middle once a way: where both lie on each other (69 places) they become one line, the second way's lanes `reversed`, the two `opposite`. Elsewhere the two ways end at different places: each keeps its own line, and the lane at a point finds the lane beside by its line lying on ours (no link) |
+| Stop lines | the count matches | 98, Lanelet2's; each of `lanes.yaml`'s 85 (one a sign, across all its lanes) within half a lane of one. On short roads 6 lanes run on past their line (a warning), and 2 lines stood before their too-short lane: given to the lane leading in that they lie across, the bar where it was |
+| Gate 1's check | the six legs' lanes, centres within 5 cm | `map-tiles/tests/lanemap.rs` (with the campus there): every one of the 2,901 lanes, centres within 5 cm both ways, the same followers; the legs are routed in step 3 and driven in step 7 |
+| L3 | the campus under 1 s | **0.17 s** (read, the model built, validated; M-series laptop, release). The Orin: when it is up |
+| An old writer's folder | refused, clearly | `NoLayer`: "layers.lanemap is missing or 0 ... rewritten by an old writer; make it again" (a test) |
+| The campus's tiles | `pixi run campus` | made into **`maps/campus/chunks-1/`** (clones of `chunks/` plus `lanemap/`), so the folder every reader opens today is untouched until gate 2; `lanemap:=` names it (steps 3-6) |
 
 ## Self-review (15 Dec)
 

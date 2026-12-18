@@ -23,7 +23,7 @@
 //! | order | lines, lanes, stops; each by id |
 //! | keys | in the order of the design's table; a field at its default is left out |
 //! | lines and stop lines | flow style, one a line |
-//! | numbers | points to 2 decimals (1 cm), always with a decimal point |
+//! | numbers | 3 decimals (1 mm), always a decimal point: at 1 cm three campus joins lost their pairing across the lane, their centre moved 6-12 cm |
 //! | text | `road` and `kind` in double quotes (JSON's escapes) |
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -641,9 +641,9 @@ pub fn read_manifest(dir: &Path) -> Result<(Grid, usize, Option<Id>), LayerError
     ))
 }
 
-/// A number as the writer writes it: 2 decimals, always a decimal point, no `-0.0`.
+/// A number as the writer writes it: 3 decimals, always a decimal point, no `-0.0`.
 fn number(v: f64) -> String {
-    let r = (v * 100.0).round() / 100.0;
+    let r = (v * 1000.0).round() / 1000.0;
     let r = if r == 0.0 { 0.0 } else { r };
     if r.fract() == 0.0 {
         format!("{r:.1}")

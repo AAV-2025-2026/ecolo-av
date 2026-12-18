@@ -21,6 +21,8 @@ use crate::{Id, LaneletMap, LineKind, Place, Point};
 pub const EDGE_INSET: f64 = 0.5;
 /// m: lanes whose centre passes this near are looked at.
 const REACH: f64 = 8.0;
+/// m: a lane's bound this near another's line lies on it.
+const ON_LINE: f64 = 0.05;
 /// Lanes crossed at most, walking out to a hard bound.
 const MOST_ACROSS: usize = 6;
 
@@ -138,6 +140,45 @@ impl LaneletMap {
         out
     }
 
+    /// The lane beside `lane` over `line` with no link: one whose bound lies on `line`
+    /// (within [`ON_LINE`] m) near `at` (an imported map's two ways, each its own middle).
+    fn lying_on(&self, lane: Id, line: Id, at: Point) -> Option<Id> {
+        let points = &self.line(line)?.points;
+        let on = crate::nearest_on(points, at)?;
+        self.places_near(on.x, on.y, REACH)
+            .into_iter()
+            .filter(|p| p.lanelet != lane)
+            .find(|p| {
+                self.lanelet(p.lanelet).is_some_and(|o| {
+                    [o.left, o.right].into_iter().any(|b| {
+                        self.line(b)
+                            .is_some_and(|b| crate::distance_to_line(on, &b.points) <= ON_LINE)
+                    })
+                })
+            })
+            .map(|p| p.lanelet)
+    }
+
+    /// The bound of `other` away from `line`: the one that isn't it, or, when neither is
+    /// it (lying on it), the one further from `at`.
+    fn far_line(&self, other: &crate::Lanelet, line: Id, at: Point) -> Id {
+        if other.left == line {
+            return other.right;
+        }
+        if other.right == line {
+            return other.left;
+        }
+        let far = |b: Id| {
+            self.line(b)
+                .map_or(0.0, |l| crate::distance_to_line(at, &l.points))
+        };
+        if far(other.left) >= far(other.right) {
+            other.left
+        } else {
+            other.right
+        }
+    }
+
     /// m from lane `id`'s `line` out to the kerb beyond it, near `at`: 0 at a kerb; each
     /// lane beside sharing the line, its whole width; else [`EDGE_INSET`].
     fn beyond(&self, id: Id, line: Id, at: Point) -> f64 {
@@ -155,7 +196,7 @@ impl LaneletMap {
                     self.lanelet(n)
                         .is_some_and(|other| other.left == line || other.right == line)
                 });
-            let Some(next) = across else {
+            let Some(next) = across.or_else(|| self.lying_on(lane, line, at)) else {
                 return extra + EDGE_INSET;
             };
             let Some(other) = self.lanelet(next) else {
@@ -166,11 +207,7 @@ impl LaneletMap {
                 .and_then(|p| self.half_widths(next, p.along))
                 .map_or(0.0, |(l, r)| l + r);
             extra += width;
-            line = if other.left == line {
-                other.right
-            } else {
-                other.left
-            };
+            line = self.far_line(other, line, at);
             lane = next;
         }
         extra

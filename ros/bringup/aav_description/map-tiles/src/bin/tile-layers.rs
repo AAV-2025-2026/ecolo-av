@@ -3,26 +3,28 @@
 //!
 //! ```text
 //! tile-layers <tiles> [--osm FILE] [--datum LAT,LON] [--stops LANES_YAML] [--objects OBJECTS_YAML]
-//!             [--scene WORLD_SDF]
+//!             [--scene WORLD_SDF] [--lanemap LANEMAP_YAML]
 //! ```
 //!
 //! `--osm`: a Lanelet2 map, cut into `lanes/` and named in the manifest as the road graph.
 //! `--stops`: a `lanes.yaml` with `stops:`. `--objects`: a world's `objects.yaml`.
 //! `--scene`: a world's SDF (`campus.sdf`), its meshes cut into `scene/` (the screens in the
-//! browser, step 3).
+//! browser, step 3). `--lanemap`: a lane layer in one file (`lanemap-import`'s), each item
+//! into its home tile in `lanemap/`, `layers.lanemap` and `next_id` set.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use lanelet_map::Origin;
+use lanelet_map::{LaneLayer, Origin};
 use map_tiles::items::{objects_from_world_yaml, stops_from_lanes_yaml};
 use map_tiles::scene::soups_from_world;
 use map_tiles::write::{relative_road_graph, write_layers, Sources};
 
 const USAGE: &str = "usage: tile-layers <tiles> [--osm FILE] [--datum LAT,LON] \
-                     [--stops LANES_YAML] [--objects OBJECTS_YAML] [--scene WORLD_SDF]";
+                     [--stops LANES_YAML] [--objects OBJECTS_YAML] [--scene WORLD_SDF] \
+                     [--lanemap LANEMAP_YAML]";
 
 #[derive(Debug, Default)]
 struct Args {
@@ -32,6 +34,7 @@ struct Args {
     stops: Option<PathBuf>,
     objects: Option<PathBuf>,
     scene: Option<PathBuf>,
+    lanemap: Option<PathBuf>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -44,6 +47,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--stops" => out.stops = Some(value()?.into()),
             "--objects" => out.objects = Some(value()?.into()),
             "--scene" => out.scene = Some(value()?.into()),
+            "--lanemap" => out.lanemap = Some(value()?.into()),
             "--datum" => {
                 let text = value()?;
                 let v: Vec<f64> = text
@@ -90,6 +94,10 @@ fn run(args: &Args) -> Result<(), String> {
         .map(soups_from_world)
         .transpose()
         .map_err(|e| e.to_string())?;
+    let lanemap = match &args.lanemap {
+        Some(path) => Some(LaneLayer::from_yaml(&read(path)?, path).map_err(|e| e.to_string())?),
+        None => None,
+    };
     let origin = args
         .datum
         .map_or_else(Origin::default, |[lat, lon]| Origin { lat, lon });
@@ -98,6 +106,7 @@ fn run(args: &Args) -> Result<(), String> {
         stops: stops.as_deref(),
         objects: objects.as_deref(),
         scene: scene.as_deref(),
+        lanemap: lanemap.as_ref(),
         road_graph: args
             .osm
             .as_deref()

@@ -38,6 +38,12 @@ never more than a third of its road (`set_back`). So
 Points carry local_x, local_y (lanelet-map reads them) and lat/lon
 (other Lanelet2 readers).
 
+The lane layer (the lane layer plan, step 2): the .osm is read once by lanelet-map's
+`lanemap-import` into `lanemap.yaml` beside it (`write_lanemap`), our own format; then
+`tile-layers --lanemap` puts each item into its home tile (`campus_world.py`). One
+generation path: the lane layer's lanes are the .osm's, so gate 1's "same lanes" holds by
+construction. No node reads the .osm at run time.
+
     pixi run python3 tools/campus_lanelet.py [maps/campus/campus.osm]
 
 pixi run campus calls it. (c) OpenStreetMap contributors, ODbL.
@@ -46,6 +52,8 @@ pixi run campus calls it. (c) OpenStreetMap contributors, ODbL.
 from dataclasses import dataclass, field
 import math
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
@@ -791,9 +799,28 @@ def write(out: Path, datum, site: Path = SITE) -> dict:
     return report
 
 
+LANELET_MAP = ROOT / 'ros' / 'bringup' / 'aav_description' / 'lanelet-map'
+
+
+def write_lanemap(osm: Path, out: Path) -> bool:
+    """
+    Import a Lanelet2 map into the lane layer's one-file form (lanelet-map's lanemap-import).
+
+    Returns False (and says so) with no cargo here; raises if the import fails, or the map
+    it made has a validator error.
+    """
+    if shutil.which('cargo') is None:
+        print('lane layer: skipped (no cargo here)')
+        return False
+    subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--bin', 'lanemap-import',
+                    '--', str(osm), str(out)], cwd=LANELET_MAP, check=True)
+    return True
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'maps/campus/campus.osm'
     print(f'{out}: {write(out, campus_graph.read_site(SITE).datum)}')
+    write_lanemap(out, out.with_name('lanemap.yaml'))
 
 
 if __name__ == '__main__':
