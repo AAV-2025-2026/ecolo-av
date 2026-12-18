@@ -104,7 +104,13 @@ fn the_same_things_as_the_python() {
     let (mut clouds, mut listed) = (0, 0);
     for run in runs {
         let name = run["name"].as_str().expect("name");
-        let mut tracker = Tracker::new(TrackerShape::default());
+        // The Python's rules: an unseen thing always kept its speed, and a mover was kept
+        // as long as a parked thing (moving_chi2 and mover_keep_ratio, 17 Dec).
+        let mut tracker = Tracker::new(TrackerShape {
+            moving_chi2: 0.0,
+            mover_keep_ratio: f64::INFINITY,
+            ..TrackerShape::default()
+        });
         let bg = run.get("map").filter(|m| !m.is_null()).map(background);
         let below = run.get("below").and_then(Value::as_f64);
         let frames = run["frames"].as_array().expect("frames");

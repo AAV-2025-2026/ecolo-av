@@ -255,6 +255,55 @@ fn a_coasting_mover_keeps_moving() {
 }
 
 #[test]
+fn a_speed_from_a_few_looks_is_not_kept_unseen() {
+    // 17 Dec, pixi run perception: a piece of a parked car's roof, 2 cubes, slid 0.1 m a
+    // look as more of the car came into view, then joined the car's own group. Its speed
+    // (about 1 m/s, doubt 1 m/s) is not told apart from standing still: unseen, it stops.
+    let mut tracker = Tracker::default();
+    for k in 0..3 {
+        tracker.step(
+            0.1 * f64::from(k),
+            &[seen(10.0 - 0.1 * f64::from(k), 0.0)],
+            HERE,
+        );
+    }
+    let piece = &tracker.tracks[0];
+    assert!(piece.x[2] < -0.5 && !piece.speed_sure, "{:?}", piece.x);
+    tracker.step(0.3, &[], HERE);
+    let missed = tracker.tracks[0].x[0];
+    tracker.step(1.0, &[], HERE);
+    let piece = &tracker.at(3.0)[0];
+    assert!(piece.coasting && piece.x[2] == 0.0 && piece.x[3] == 0.0);
+    assert!(close(piece.x[0], missed, 1e-12) && close(missed, 9.8, 0.1));
+}
+
+#[test]
+fn a_mover_followed_briefly_is_forgotten_soon() {
+    // The same piece, sliding 0.25 m a look (2.5 m/s, sure after 4 looks over 0.3 s):
+    // before, it went on 3 s unseen, 7 m through the lot. Now 0.3 s at most.
+    let mut tracker = Tracker::default();
+    for k in 0..4 {
+        tracker.step(
+            0.1 * f64::from(k),
+            &[seen(10.0 - 0.25 * f64::from(k), 0.0)],
+            HERE,
+        );
+    }
+    assert!(tracker.tracks[0].speed_sure, "{:?}", tracker.tracks[0].x);
+    tracker.step(0.5, &[], HERE);
+    assert_eq!(tracker.at(0.5).len(), 1);
+    tracker.step(0.7, &[], HERE);
+    assert!(tracker.tracks.is_empty());
+    // A parked thing seen as briefly keeps the whole `keep`.
+    let mut tracker = Tracker::default();
+    for k in 0..4 {
+        tracker.step(0.1 * f64::from(k), &[seen(10.0, 0.0)], HERE);
+    }
+    tracker.step(3.2, &[], HERE);
+    assert_eq!(tracker.at(3.2).len(), 1);
+}
+
+#[test]
 fn an_older_cloud_is_dropped() {
     let mut tracker = Tracker::default();
     tracker.step(1.0, &[seen(5.0, 0.0)], HERE);

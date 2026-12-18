@@ -31,6 +31,11 @@ things:
     small_size: 0.8         # m: a thing no wider is small (a post, a person) ...
     small_speed: 3.5        # m/s: ... and never faster than this
     small_slack: 0.3        # m: a small thing's middle may wander this much a look
+    # 17 Dec (pixi run perception): pieces of a parked car slid as more of it came into
+    # view, then coasted away at 1.5-3 m/s for 3 s. Unseen, a thing keeps its speed only
+    # when the speed is sure, and a mover is kept no longer than it was followed.
+    moving_chi2: 9.21       # speed against its doubt (Mahalanobis distance²), over: sure
+    mover_keep_ratio: 1.0   # a mover unseen is kept this many times its followed time (keep at most)
     # The saved map as background (background.py, TODO 175 step 5): cubes under 0.7 m on
     # /map's walls, grown by the slack for pose error, are not things. Its switches,
     # `background` and `background_below`, are the launch's things_background:= (true) and

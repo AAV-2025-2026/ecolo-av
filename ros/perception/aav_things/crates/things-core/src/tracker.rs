@@ -26,6 +26,14 @@
 //! than `still_speed`), for `keep` s after it was last seen; `keep_blind` s inside
 //! `blind_range` m of the car, where the lidar can't see it. A thing seen fewer times is
 //! dropped after `keep_tentative` s.
+//!
+//! A speed is foretold only on evidence (17 Dec, `pixi run perception`: pieces of a parked
+//! car slid as more of it came into view, then coasted away at 1.5-3 m/s for 3 s):
+//!
+//! | Unseen, a thing | When |
+//! |---|---|
+//! | stops (taken as parked) | at its last sighting its speed was not told apart from 0: vᵀ P_v⁻¹ v under `moving_chi2` |
+//! | moving is dropped | unseen longer than `mover_keep_ratio` × the time it was followed (`keep` at most), outside the blind zone |
 
 use std::cmp::Ordering;
 
@@ -73,6 +81,14 @@ pub struct TrackerShape {
     pub small_speed: f64,
     /// m: a small thing's middle may wander this much a look.
     pub small_slack: f64,
+    /// An unseen thing keeps its speed only when the speed is this sure: its
+    /// Mahalanobis distance² from standing still (vx, vy against their covariance) is
+    /// over this (9.21: 99 %, 2 dof). Under it, the speed may be only the middle of a
+    /// half-seen thing sliding as more of it comes into view.
+    pub moving_chi2: f64,
+    /// A thing moving unseen is kept no longer than this many times as long as it was
+    /// followed (and `keep` at most): a speed from a few looks is not foretold for 3 s.
+    pub mover_keep_ratio: f64,
 }
 
 impl Default for TrackerShape {
@@ -96,6 +112,8 @@ impl Default for TrackerShape {
             small_size: 0.8,
             small_speed: 3.5,
             small_slack: 0.3,
+            moving_chi2: 9.21,
+            mover_keep_ratio: 1.0,
         }
     }
 }
@@ -115,6 +133,8 @@ pub struct Track {
     pub width: f64,
     /// m.
     pub height: f64,
+    /// s: when it was first in a cloud.
+    pub first_seen: f64,
     /// s: when it was last in a cloud.
     pub last_seen: f64,
     /// Times seen.
@@ -123,6 +143,9 @@ pub struct Track {
     pub radar: bool,
     /// Not in the last cloud: moved on its speed.
     pub coasting: bool,
+    /// At its last sighting its speed was told apart from standing still
+    /// ([`TrackerShape::moving_chi2`]): only then does it keep moving unseen.
+    pub speed_sure: bool,
     /// Its name from the cameras, or [`UNKNOWN`].
     pub kind: String,
 }
@@ -288,12 +311,13 @@ impl Tracker {
             t.last_seen = now;
             t.seen += 1;
             t.coasting = false;
+            t.speed_sure = speed_known(t, sh.moving_chi2);
         }
         for (t, _) in self.tracks.iter_mut().zip(&used_t).filter(|(_, &u)| !u) {
             t.coasting = true;
             // The lidar's view of a parked thing shifts as the car moves, which reads as a
             // little speed; coasting on it would walk the thing away.
-            if hypot(t.x[2], t.x[3]) < sh.still_speed {
+            if hypot(t.x[2], t.x[3]) < sh.still_speed || !t.speed_sure {
                 t.x[2] = 0.0;
                 t.x[3] = 0.0;
                 // Parked, its speed known to be about 0 (TODO 222): otherwise the
@@ -398,6 +422,9 @@ impl Tracker {
             let at = t.moved(dt);
             if hypot(at[0] - car[0], at[1] - car[1]) <= sh.blind_range {
                 unseen <= sh.keep_blind
+            } else if hypot(t.x[2], t.x[3]) >= sh.still_speed {
+                let followed = (t.last_seen - t.first_seen) * sh.mover_keep_ratio;
+                unseen <= sh.keep.min(followed.max(sh.keep_tentative))
             } else {
                 unseen <= sh.keep
             }
@@ -458,10 +485,12 @@ impl Tracker {
             length: g.length,
             width: g.width,
             height: g.height,
+            first_seen: now,
             last_seen: now,
             seen: 1,
             radar: false,
             coasting: false,
+            speed_sure: false,
             kind: UNKNOWN.to_string(),
         };
         self.next_id += 1;
@@ -474,6 +503,13 @@ impl Default for Tracker {
     fn default() -> Self {
         Self::new(TrackerShape::default())
     }
+}
+
+/// Whether `t`'s speed is told apart from standing still: vᵀ P_v⁻¹ v over `chi2`.
+fn speed_known(t: &Track, chi2: f64) -> bool {
+    let v = Vector2::new(t.x[2], t.x[3]);
+    let p = t.p.fixed_view::<2, 2>(2, 2).into_owned();
+    p.lu().solve(&v).is_some_and(|solved| v.dot(&solved) > chi2)
 }
 
 /// The lidar's measurement: x and y of the state.

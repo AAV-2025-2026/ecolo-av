@@ -88,6 +88,8 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
         small_size: d.number("small_size", t.small_size)?,
         small_speed: d.number("small_speed", t.small_speed)?,
         small_slack: d.number("small_slack", t.small_slack)?,
+        moving_chi2: d.number("moving_chi2", t.moving_chi2)?,
+        mover_keep_ratio: d.number("mover_keep_ratio", t.mover_keep_ratio)?,
     };
     let radar = d.flag("radar", false)?;
     let rate = d.number("rate", 10.0)?;

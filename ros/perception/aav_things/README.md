@@ -122,7 +122,7 @@ a speed or a memory. `things` turns the lidar's cubes into one list:
 | Group | cubes closer than `gap` (0.6 m, flat) are one thing; fewer than 2 cubes is noise; longer than 8 m is a wall (the map's job) |
 | Track | one constant-velocity Kalman filter per thing (x, y, vx, vy in odom); greedy nearest association inside a 2 m gate. AB3DMOT (Weng 2020): the simple tracker is a strong baseline. Since 17 Nov (TODO 222) a pair must also pass three checks: inside the thing's own uncertainty (Mahalanobis distance² under 9.21), a like footprint (not 2.5 times larger or smaller and 0.6 m apart), and a small thing (0.8 m or less: a post, a person) no faster than 3.5 m/s since it was last seen; a parked thing unseen keeps a small speed doubt. Before, a row of thin posts hopped post to post at up to 13 m/s. The motion model per kind (TODO 217) went on 13 Dec (tag `save/things-per-kind-2026-12-13`) |
 | Radar | where `radar:=true`, each cluster's mean radial speed, the car's own speed taken off, updates the nearest thing's speed along the ray |
-| Memory | a thing seen 3 times stays listed 3 s after it leaves view, moving on its speed (slower than 0.5 m/s: parked). Within 4 m of the car, 30 s: the roof lidar can't see a low box there, so not seeing it says nothing |
+| Memory | a thing seen 3 times stays listed 3 s after it leaves view, moving on its speed (slower than 0.5 m/s: parked). Within 4 m of the car, 30 s: the roof lidar can't see a low box there, so not seeing it says nothing. 17 Dec, only a sure speed is foretold: unseen, a thing whose speed was not told apart from standing still at its last sighting stops (`moving_chi2`), and a mover is kept no longer than it was followed (`mover_keep_ratio`). Before, pieces of a parked car slid as more of it came into view, and coasted off at 1.5-3 m/s for 3 s (below) |
 | Background | `things_background:=true` (off by default): cubes on the saved map are dropped before grouping, so a wall seen again is not a new thing (`background.py`, TODO 175). Two saved maps, below. Safety never relies on it: the stop zone and the costmaps read the lidar's own topics, never `/world/things` |
 | Names | `names: true` (off by default, `things_names:=true`): each thing's box is drawn into every camera's picture; the detector's box overlapping it most (IoU ≥ 0.3, score ≥ 0.5) gives its `kind` (person, car, stop sign), held 3 s unseen (`naming.py`, TODO 192). A thing reaching the cubes' 2 m ceiling (`name_ceiling`) has an unseen top, such as a stop sign's pole under its plate: it is matched on its bearing instead (`name_min_side`, 0.5). Passed in the sim: `pixi run -e ml sim-check --thing-names`. The lidar says where, the camera says what. On the car it needs the cameras' mounts calibrated (Q22). 14 Dec: a **still** thing may take a vehicle name from a weaker box, score ≥ 0.3 (`name_still_vehicle_score`): the detector scores Ravensim's parked car 0.3-0.5 as a truck most of the time, so it went unnamed in about half the `--parked-car` runs. A still thing is passed whatever its name, so this adds no risk; a moving thing keeps 0.5. The simulator's detector sends boxes from 0.3 with things named (the stop sign watcher and camera_obstacles keep their own 0.5); on the car the detector stays at 0.5. 17 Dec, a parked car keeps its name while the car goes past it (before: named 17.8 m away in 5 of 5 runs, but 0 % of the looks within 6 m of it): the detector stops boxing it near and at an angle, and the tracker starts a new thing as more of it comes into view. So for a **still** thing: a vehicle box names a car-sized one (0.9 m or more across) on its bearing too (`name_min_side`); its name is kept 30 s unseen (`name_still_hold`); and a new car-sized still thing within 0.5 m (`name_place_slack`) of a named still one's footprint in odom takes its name. The tracker's boxes lie along odom's axes: they are turned into base_link (`Standing.yaw`) before they are drawn into a picture. Scores: `docs/trials.md` |
 
@@ -172,6 +172,8 @@ So ours: about 300 lines of numpy, with tests.
 | `gate_chi2` | 9.21 | a group further than this (Mahalanobis distance²) from a thing's own uncertainty is another thing |
 | `shape_ratio`, `shape_slack` | 2.5, 0.6 m | a footprint that many times larger or smaller, and that much, is another thing |
 | `small_size`, `small_speed`, `small_slack` | 0.8 m, 3.5 m/s, 0.3 m | a thing no wider never moves faster, give or take the slack |
+| `moving_chi2` | 9.21 | unseen, a thing keeps its speed only if, at its last sighting, its speed against its doubt (Mahalanobis distance²) was over this; else it stops |
+| `mover_keep_ratio` | 1.0 | a moving thing unseen is kept this many times as long as it was followed (`keep` at most) |
 | `radar` | false | the launch file sets it to `radar:=` |
 | `background` | false | the launch file sets it to `things_background:=` (never in `things.yaml`: a node's own block there outranks the launch's) |
 | `background_scene` | empty | the launch's `things_scene:=` (`car.launch.py lab:=`): a baked scene's file (`scene-core`, the web page's Lab: BAKE). With a `voxels/` folder beside the file (a BAKE since 15 Dec writes it: the room's 0.25 m voxels, `voxel-map-core` `room.rs`), cubes on a voxel, or one beside it, are dropped (they keep the height: a person under a table stays); without one, cubes on its still cells, or a cell beside one, are dropped first, in the cubes' own frame (`base_link`: the car on stands); read again within 2 s of a new bake. Safety never relies on it |
@@ -189,6 +191,23 @@ So ours: about 300 lines of numpy, with tests.
 | `background.py` | yes | `Background` (`from_grid`, `from_points`, `on_map`), `new_only`, `ChunkBackground`, `read_pcd`, `read_grid` |
 | `tf_wait.py` | yes | `Waiting`, `decide`, `Step`, `WaitShape`: clouds waiting for their transform (tf2's MessageFilter, in short) |
 | `things_node.py` | no | the node |
+
+### Ghosts from a parked car (17 Dec)
+
+`pixi run perception` (`tools/courses/perception.yaml`) drives past two parked cars, two
+people and two cones. Things "made up": 1 m or more from all of them.
+
+| | Run 1 | Run 2 | Run 3 | Made up, moved 3 m or more |
+|---|---:|---:|---:|---:|
+| before | 4 | 8 | 6 | 7 things |
+| after (`moving_chi2`, `mover_keep_ratio`) | 1 | 3 | 6 | 0 |
+
+The cause, from the cubes recorded and played through `things-core`: far off, a parked
+car's roof came out as 1-2 cubes apart from its near face. Each look, the piece's middle
+slid along the car (0.25 m a look) as the lidar's rings swept it; after 3-5 looks it joined
+the car's own group and went unseen, and coasted at its 2-2.5 m/s for 3 s. Run 3's after
+count is mostly map → odom jumps late in the run (every thing moved 1-2 m at once), not the
+tracker. `vectors.rs` plays the Python's rules (`moving_chi2: 0`, `mover_keep_ratio: inf`).
 
 ## Invariants
 
