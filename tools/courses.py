@@ -15,6 +15,7 @@ against (docs/designs/2026-12-10_test-courses.md).
 | `fence` | the area's edge as a painted costmap: lethal outside, so the planner keeps the car in |
 | `lots_from_osm` | every named surface lot on the campus, from OpenStreetMap, for `lots.yaml` |
 | `Walker` | a person of `people:`: a path, a speed, a delay, then back, loop or stop |
+| `Thing` | a standing thing of `things:` (a car, a person, a cone): perception's truth |
 | `page` | every lot and course for the web page's Places tab (`--page`: as JSON) |
 | `spawn_answer` | placing a cone or a person: placed, ask again (a lost reply), or failed |
 
@@ -140,6 +141,25 @@ class Walker:
         return x, y, 0.0, 0.0
 
 
+# What a course's `things:` may place: each kind's model and its middle from the model's
+# origin (m forward). The car's origin is its rear axle (models/car/model.sdf).
+THING_KINDS = {'car': ('car', 0.66), 'person': ('post', 0.0), 'cone': ('cone', 0.0)}
+
+
+@dataclass(frozen=True)
+class Thing:
+    """One standing thing of `things:`: its kind, and where its model's origin is (map)."""
+
+    kind: str
+    pose: Pose
+
+    def middle(self):
+        """Return its middle, (x, y) in the map frame."""
+        ahead = THING_KINDS[self.kind][1] if self.kind in THING_KINDS else 0.0
+        p = self.pose.put(ahead, 0.0)
+        return p.x, p.y
+
+
 @dataclass(frozen=True)
 class Course:
     """One course, its places in the map frame."""
@@ -154,6 +174,7 @@ class Course:
     cones: tuple    # (x, y) each
     speed: float
     people: tuple = ()   # Walker each
+    things: tuple = ()   # Thing each
 
     def ring(self):
         """Return the area's four corners."""
@@ -332,10 +353,11 @@ def read(data):
                tuple((q.x, q.y) for q in (corner.put(float(x), float(y)) for x, y in p['path'])),
                float(p['speed']), float(p.get('start_after', 0.0)), str(p.get('then', 'back')))
         for i, p in enumerate(data.get('people') or [], 1))
+    things = tuple(Thing(str(t['kind']), placed(t)) for t in data.get('things') or [])
     long, wide = data['area']
     return Course(str(data['name']), str(data.get('about', '')), str(data['lot']), corner,
                   (float(long), float(wide)), placed(data['start']), gates, cones,
-                  float(data['speed']), people)
+                  float(data['speed']), people, things)
 
 
 def problems(course, known_lots, outline):
@@ -368,6 +390,12 @@ def problems(course, known_lots, outline):
         x, y = course.corner.seen(*cone)
         if not (0.0 <= x <= long and 0.0 <= y <= wide):
             wrong.append(f'cone {i} is outside the area')
+    for i, t in enumerate(course.things, 1):
+        if t.kind not in THING_KINDS:
+            wrong.append(f'thing {i}: kind {t.kind}: one of {", ".join(THING_KINDS)}')
+        x, y = course.corner.seen(t.pose.x, t.pose.y)
+        if not (0.0 <= x <= long and 0.0 <= y <= wide):
+            wrong.append(f'thing {i} ({t.kind}) is outside the area')
     for p in course.people:
         if len(p.path) < 2:
             wrong.append(f'{p.name}: a path needs two points or more')

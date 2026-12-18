@@ -104,6 +104,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `profile_usage.py` | its numbers: a program's name from its command line, CPU % from CPU seconds, the table (no ROS, tested) | - |
 | `latency_chain.py` | the latency chain (0.7, P2): one virtual car at the s-course's start (`course_run.car_on`), a post placed 8 m ahead on its plan once it rolls; when each stage first shows it: lidar, cubes, costmap, plan, steering, the car (sim time); `latency.md` into `~/aav-tests/latency/` | `latency` |
 | `latency.py` | its numbers: the post in a cloud, in a grid, round a plan; each stage's time and the gaps (no ROS, tested) | - |
+| `perception_score.py` | perception scored against the simulator's truth (0.7, P7): `course_run` drives `courses/perception.yaml` with the cameras, its `things.jsonl` against the course's `things:` and cones: found, kept, first at, off, named, made up (the maths no ROS, tested) | `perception` |
 | `replay_commands.sh` | plays a bag's commands into `/drivers/replay/cmd_vel` (no flags, never local) | - |
 | `build_engine.py` | the Orin's TensorRT model, on the Orin (JetPack's Python) | - |
 | `cam_check.py` | the camera and the detector live (`lab.launch.py` with a camera, in its own process group): boxes and names on its own page, port 8791; the numbers by `cam_stats.py` (no ROS, tested). Saves no picture | `cam-check` |
@@ -250,7 +251,7 @@ Each lands outside git, checksum pinned where the script says.
 
 ## Invariants
 
-- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly, profile, latency and their checks run through
+- **Stand-ins stay local.** turtle, sim, virtualcar, virtualcars, bench, view, demo, ravensim, dry-run, jacks, barrier-watch, nightly, profile, latency, perception and their checks run through
   `tools/ros.sh --local`; so do `hw-panel`, `sim-cameras --ros` and the simulator measurements, inside `screen.sh`
   and `measure.sh`. `test.sh` checks the list; give any new stand-in task the same.
   **Named exceptions:** `crowd --world SUBNET` and `world-record --subnet` reach the network, but only the world

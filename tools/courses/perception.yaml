@@ -1,0 +1,22 @@
+# Perception's course (0.7, P7; pixi run perception): one straight on lot P5, the s-course's
+# corner, past things of known kinds on both sides. The car drives it; perception_score.py
+# asks how well /world/things found, followed and named each. x, y: m from the course's own
+# corner, x along it; deg: the way a thing faces, 0 along x.
+name: perception
+about: a straight past parked cars, people and cones, to score what the car sees
+lot: P5
+corner: {x: 199.3, y: 121.7, deg: 22.6}
+area: [60, 36]
+start: {x: 5, y: 6, deg: 0}
+gates:
+  - {at: half way, x: 28, y: 6, deg: 0, width: 6}
+  - {at: the end, x: 52, y: 6, deg: 0, width: 6}
+things:
+  - {kind: car, x: 14, y: 9.5, deg: 0}       # parked on the left, facing the way
+  - {kind: person, x: 21, y: 2.5}            # standing on the right
+  - {kind: car, x: 38, y: 2.5, deg: 180}     # parked on the right, facing back
+  - {kind: person, x: 44, y: 9.5}            # standing on the left
+cones:
+  - [17, 2.5]
+  - [33, 9.5]
+speed: 1.5

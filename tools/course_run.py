@@ -24,6 +24,7 @@ The car's locks and limits are as in every simulated drive; the course's
 Never the real car: it refuses any domain outside 61-80.
 
 The run's folder (`--out`, ~/aav-tests/courses/<time>-<name>): `truth.csv` (s, x, y, yaw),
+`things.jsonl` (what /world/things said, in the map frame: `pixi run perception` scores it),
 `result.yaml` (the score), `path.png` (the drive from above), `course.log` (the car's).
 Ends 0: passed, 1: not, 2: can't run.
 
@@ -41,6 +42,7 @@ import argparse
 import contextlib
 import csv
 import dataclasses
+import json
 import math
 import os
 from pathlib import Path
@@ -56,6 +58,7 @@ import yaml
 ROOT = virtual_cars.ROOT
 CONE = ROOT / 'ros/sim/aav_sim_models/models/cone/model.sdf'
 PERSON = ROOT / 'ros/sim/aav_sim_models/models/post/model.sdf'   # 0.5 x 0.5 x 1.8 m
+MODELS = ROOT / 'ros/sim/aav_sim_models/models'
 WALK_EVERY = 0.2      # s between the people's new poses and velocities (sim time)
 RESULTS = Path.home() / 'aav-tests/courses'
 START_TIME = 120.0    # s of wall time for the launch to start its nodes
@@ -210,12 +213,15 @@ class People:
                 + (f', refused: {self.refused}' if self.refused else ''))
 
 
-def drive(course, truth_file, fenced=True):
+def drive(course, truth_file, fenced=True, things_file=None):
     """
-    Place the cones and drive the gates, on this process's own ROS domain.
+    Place the cones and things, and drive the gates, on this process's own ROS domain.
 
     Return (arrived, why not). Every true pose goes into `truth_file` from the first goal on.
     `fenced`: the area's edge is painted into the costmaps first (courses.fence).
+    `things_file`: each /world/things message from the first goal on, as one JSON line in
+    the map frame (by the map -> odom tf): [t, [[id, kind, x, y, length, width], ...]];
+    `pixi run perception` scores it (perception_score.py).
     """
     from nav_msgs.msg import Odometry
     import rclpy
@@ -233,6 +239,9 @@ def drive(course, truth_file, fenced=True):
                          2.0 * math.atan2(q.z, q.w)))
 
     node.create_subscription(Odometry, '/vehicle/sim/truth', truth, 50)
+    seen_things = []
+    if things_file is not None:
+        seen_things = watch_things(node, on)
     if fenced:
         # The area's edge, as a painting both costmaps keep (latched): the planner keeps
         # the car inside it, as the score does (courses.fence).
@@ -265,8 +274,19 @@ def drive(course, truth_file, fenced=True):
         why = people.place(node, spawn)
         if why:
             return None, why
-        say(f'{len(course.cones)} cones and {len(course.people)} people placed; '
-            'waiting for the car')
+        for i, t in enumerate(course.things, 1):
+            model, _ = courses.THING_KINDS[t.kind]
+            request = SpawnEntity.Request(name=f'course_{t.kind}_{i}',
+                                          uri=str(MODELS / model / 'model.sdf'))
+            request.initial_pose.header.frame_id = 'map'
+            request.initial_pose.pose.position.x = t.pose.x
+            request.initial_pose.pose.position.y = t.pose.y
+            request.initial_pose.pose.orientation.z = math.sin(t.pose.yaw / 2.0)
+            request.initial_pose.pose.orientation.w = math.cos(t.pose.yaw / 2.0)
+            if not place(node, spawn, request):
+                return None, f'the simulator did not place thing {i} ({t.kind})'
+        say(f'{len(course.cones)} cones, {len(course.things)} things and '
+            f'{len(course.people)} people placed; waiting for the car')
         if virtual_goal.wait_ready(node) is not True:
             return None, 'the car never got ready'
         on[0] = True
@@ -286,8 +306,44 @@ def drive(course, truth_file, fenced=True):
             out = csv.writer(f)
             out.writerow(('s', 'x', 'y', 'yaw'))
             out.writerows(rows)
+        if things_file is not None:
+            with open(things_file, 'w') as f:
+                f.writelines(json.dumps(line) + '\n' for line in seen_things)
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def watch_things(node, on):
+    """
+    Keep each /world/things message, in the map frame, while `on[0]`; return the list.
+
+    Each kept: [t, [[id, kind, x, y, length, width], ...]] (t: the message's stamp, s).
+    """
+    from aav_interfaces.msg import Things
+    from rclpy.time import Time
+    import tf2_ros
+    import virtual_goal
+
+    buffer = tf2_ros.Buffer()
+    node._course_tf = tf2_ros.TransformListener(buffer, node)   # kept alive with the node
+    kept = []
+
+    def heard(msg):
+        if not on[0]:
+            return
+        try:
+            tf = buffer.lookup_transform('map', msg.header.frame_id, Time())
+        except tf2_ros.TransformException:
+            return
+        tr, q = tf.transform.translation, tf.transform.rotation
+        yaw = 2.0 * math.atan2(q.z, q.w)
+        c, s = math.cos(yaw), math.sin(yaw)
+        kept.append([virtual_goal.seconds(msg.header.stamp), [
+            [t.id, t.kind, round(tr.x + c * t.x - s * t.y, 3), round(tr.y + s * t.x + c * t.y, 3),
+             round(t.length, 2), round(t.width, 2)] for t in msg.things]])
+
+    node.create_subscription(Things, '/world/things', heard, 10)
+    return kept
 
 
 def read_truth(path):
@@ -348,7 +404,7 @@ def run(course, follower, cameras, out, fenced=True, launch=()):
     with car_on(course, follower, cameras, out, launch) as why_not:
         if why_not:
             return None, why_not
-        arrived, why = drive(course, out / 'truth.csv', fenced)
+        arrived, why = drive(course, out / 'truth.csv', fenced, out / 'things.jsonl')
         if arrived is None:
             return None, why
         return courses.score(course, read_truth(out / 'truth.csv'), arrived), why

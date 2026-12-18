@@ -83,10 +83,10 @@ Goal (Ben): find the parts that are overdoing it, for a quality release.
 | # | What | Status |
 |---|---|---|
 | P1 | `pixi run profile`: drive a fixed route in the sim, sample every node's CPU % and memory each second, write one table (the top 3 heaviest programs) | ✅ 17 Dec: `pixi run profile`. The s-course: the simulator 45 % of a core, nav_group 11 %, aav_web 7 %; all 42 programs 132 %, 2.2 GB |
-| P2 | Latency chain: one lidar sweep's stamp through cubes → costmap → plan → command; where the delay builds up | ✅ 17 Dec: `pixi run latency`: a post 8 m ahead of the rolling car; lidar, cubes, costmap, plan, steering, the car, in sim time |
+| P2 | Latency chain: one lidar sweep's stamp through cubes → costmap → plan → command; where the delay builds up | ✅ 17 Dec: `pixi run latency`: a post 8 m ahead of the rolling car; lidar, cubes, costmap, plan, steering, the car, in sim time; 17 Dec, global costmap 4 Hz: plan 1.25 → 0.50, the car turning 2.29 → 1.41 s |
 | P3 | Flame graphs of the heaviest Rust programs: samply (Mac and Linux), perf on the Orin, Apple Instruments on a Mac | 🟡 17 Dec: `pixi run benchmark --flame` on the Mac (samply, the five hot paths); a running node: `perf record -g -p PID` on Linux and the Orin, still to try (macOS won't let samply attach) |
 | P4 | criterion benchmarks on the no-ROS cores (voxel-map-core, ndt-core, the MPC), so a slowdown shows the day it lands | ✅ 17 Dec: `pixi run benchmark` (all five; new: a voxel-map cloud 1.5 ms, an MPC tick 0.4 ms, 1.9 ms with a post beside it) |
 | P5 | ros2_tracing (LTTng, Linux and the Orin only): every callback's and message's real timing | ⬜ |
 | P6 | The Orin: tegrastats and jtop for CPU, GPU, memory and power during a drive; Nsight Systems for the detector on the GPU (TensorRT) | ⬜ |
-| P7 | Perception quality: in the sim, precision and recall per kind of object against the truth; on the real car, a few hundred hand-labelled recorded frames | ⬜ |
+| P7 | Perception quality: in the sim, precision and recall per kind of object against the truth; on the real car, a few hundred hand-labelled recorded frames | 🟡 17 Dec, the sim half: `pixi run perception`. First run: 2 of 2 cars, people and cones found, kept 99-100 %, 0.1-0.6 m off; cars named 51 % (one as a truck, the other from behind never); 3 made up (bits split off the parked cars, coasting 3 s). The car's half (labelled frames) later |
 | P8 | The car's own performance: step tests on stands (steering delay and rate, braking), then tracking error and stopping distance on the Lot | ⬜ |
