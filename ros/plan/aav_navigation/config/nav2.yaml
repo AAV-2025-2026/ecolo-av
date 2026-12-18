@@ -108,7 +108,9 @@ local_costmap:
   local_costmap:
     ros__parameters:
       update_frequency: 5.0
-      publish_frequency: 2.0
+      # Every update (2 until 17 Dec): 200 x 200 cells, 40 KB; at 2 Hz it was the slowest
+      # step of pixi run latency once the global costmap went to 4 Hz.
+      publish_frequency: 5.0
       global_frame: odom
       robot_base_frame: base_link
       rolling_window: true        # a square that moves with the car
