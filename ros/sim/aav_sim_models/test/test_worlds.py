@@ -261,6 +261,39 @@ def test_the_road_worlds_lane_map_matches_its_tarmac_and_lines():
     assert road['lanes'] == 1
 
 
+def test_the_road_worlds_lane_layer_is_its_lanes_yaml(tmp_path, monkeypatch):
+    # The lane layer plan, step 6: worlds/road.lanemap, a tiles folder of its own, holds
+    # road.lanes.yaml's lane: its lines EDGE_INSET in from the tarmac's edges, end to end,
+    # both ways, and its stop line where lanes.yaml's stop is.
+    folder = PACKAGE / 'worlds' / 'road.lanemap'
+    road = yaml.safe_load((PACKAGE / 'worlds' / 'road.lanes.yaml').read_text())
+    lanes = road['roads'][0]
+    half = lanes['width'] / 2 - lanes['edge_inset']
+    manifest = yaml.safe_load((folder / 'chunks.yaml').read_text())
+    files = sorted((folder / 'lanemap').glob('*.yaml'))
+    assert manifest['layers']['lanemap'] == len(files)
+    layer = {'lines': [], 'lanes': [], 'stops': []}
+    for f in files:
+        part = yaml.safe_load(f.read_text())
+        for key in layer:
+            layer[key] += part.get(key) or []
+    ys = sorted({p[1] for line in layer['lines'] for p in line['points']})
+    assert ys == [-half, half]
+    xs = sorted({p[0] for line in layer['lines'] for p in line['points']})
+    assert (xs[0], xs[-1]) == tuple(p[0] for p in lanes['points'])
+    assert sum(1 for lane in layer['lanes'] if lane.get('reversed')) == 2
+    stop = road['stops'][0]
+    (bar,) = layer['stops']
+    assert {p[0] for p in bar['points']} == {stop['x']}
+    assert worlds.lanemap_folder(str(PACKAGE), 'road', 'world') == str(folder)
+    assert worlds.lanemap_folder(str(PACKAGE), 'road', '') == ''
+    with pytest.raises(ValueError, match='no lane layer'):
+        worlds.lanemap_folder(str(PACKAGE), 'test_lot', 'world')
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match='pixi run campus'):
+        worlds.lanemap_folder(str(PACKAGE), worlds.CAMPUS, 'world')
+
+
 def test_the_lane_map_by_world(tmp_path, monkeypatch):
     assert worlds.lane_map_file(str(PACKAGE), 'road', '') == ''
     assert worlds.lane_map_file(str(PACKAGE), 'road', 'world').endswith('road.lanes.yaml')

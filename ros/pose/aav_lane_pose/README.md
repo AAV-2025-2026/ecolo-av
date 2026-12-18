@@ -36,7 +36,7 @@ copied.
 | in | `/tf`, `/tf_static` | where the filter has the car (`map → base_link`) at the picture's stamp, else the newest |
 | out | `/localization/lane/pose` | `geometry_msgs/PoseWithCovarianceStamped`, map frame, the picture's stamp |
 
-Parameters: `lane_map` (needed: a `lanes.yaml`) and the gates and covariance, by the same
+Parameters: `lane_map` (a `lanes.yaml`) or `lanemap` (a tiles folder: its lane layer, loaded whole and validated; the lane layer plan, step 6; one of the two needed) and the gates and covariance, by the same
 names and defaults as the Python's (`aav_lane_pose_py`'s README). Every 10 s it logs how many
 pictures each gate refused (`junction 14, ok 120, ...`).
 

@@ -1,7 +1,7 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (18 Dec): steps 1-5 built. A build plan for the accepted design, not a
+* **Status:** Building (18 Dec): steps 1-6 built. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -227,6 +227,17 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | The kerb | not said | the campus's Lanelet2 lanes ran to the kerb with a `solid` line there, where `lanes.yaml` paints its edge line 0.5 m in: every room was 0.5 m wider on the kerb side. Now `campus_lanelet.py` draws that line as a kerb (`curbstone`; the same map otherwise, byte for byte), and a lane's soft bound at a kerb is `EDGE_INSET` inside it (`lane_at`); the costmap's road ends at a kerb line |
 | The test | the corridor from `lanemap/` equals `lanes.yaml`'s on University Drive | a hand road: the same to 1e-9 m. University Drive, both ways (its one-way stretches their own way): 3,244 samples, the rooms **0.00 m** apart (median), 0.27 m at 90 % (the junctions, where the lanes end short and the joins curve); 2 samples known in only one |
 | Regenerated | | `maps/campus/campus.osm` and `lanemap.yaml` (the tool's own outputs), and `maps/campus/chunks-1/lanemap/`; `chunks/` untouched |
+
+### Step 6 (18 Dec): the Python tools, the road world, lane pose
+
+| Point | The plan said | Built |
+|---|---|---|
+| Python | `lanemap-json` | `lanemap-json --lane-at` answers `lane_at` a line at a time; `aav_description` `lane_map.LaneLayerLanes` keeps one running and is asked as a `LaneMap` is. Each answer and each lane in the JSON carries `two_way` (`oncoming_beside`) |
+| `lane_score.py` | on `lanemap/` | `--lanemap <tiles>`; a test: a 7 m two-way road scores the same both ways (keep right, the pass). Not the same: a lane ends 0.5 m past its own line, `lanes.yaml`'s road 0.5 m past its kerb |
+| `lane_data.py` | on `lanemap/` | `--lanemap`, `painted_layer`: a kerb's white edge line 0.5 m in, a two-way lane's left line yellow, joins unpainted, a middle drawn once a way painted once. The road world's labels the same as from `road.lanes.yaml` (a test); the campus, 1,763 painted lines in 11 s |
+| The road world | `road.lanes.yaml` converted once | `aav_sim_models/worlds/road.lanemap/` (in git, 4 small files): the lane's two lines, east and west over them (`reversed`), split at the stop line (25 m). `sim.launch.py lanemap:=world` (and `lane_graph:=lanemap` with none given) reads each world's own; the campus's is `maps/campus/chunks-1` |
+| Lane pose | `lanelet-map` directly | through behaviour's reader (one copy): the node's `lanemap` parameter; `localization.launch.py lanemap:=` (Rust only). A test: the road world's layer gives the same fixes and refusals as its `lanes.yaml` |
+| Found | | a one-lane road both ways is two lanes over the same lines: walking to the kerb went back and forth between them (hard bounds 22.75 m). The same strip is no longer "beyond" (a test) |
 
 ## Self-review (15 Dec)
 

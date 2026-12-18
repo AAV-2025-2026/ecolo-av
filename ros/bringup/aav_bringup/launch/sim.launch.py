@@ -185,8 +185,11 @@ bench's argument names:
                       Empty: the stack's choice (TODO 175, step 6)
   lane_graph:=lanemap  with lane_route: route on the lane layer (a challenger, the lane
                       layer plan): a tiles folder's lanemap/, lanemap:=<folder> (empty: the
-                      tiles beside the lane map, maps/campus/chunks); a folder without one
-                      is refused at the start
+                      world's own, as lanemap:=world); a folder without one is refused at
+                      the start
+  lanemap:=world      every lane part (planner, behaviour, costmap, corridor, lane pose)
+                      on this world's lane layer: worlds/road.lanemap (in git), the
+                      campus's maps/campus/chunks-1 (pixi run campus); or a tiles folder
   lanes_from:=tiles   with lane_route and lane_graph:=lanelet2: the planner's lanes from
                       the map tiles (maps/campus/chunks/lanes/) round the car and along the
                       route, loaded as it goes, routed on the whole road graph (a
@@ -793,6 +796,13 @@ def launch_setup(context):
     simulator = worlds.check_simulator(arg('simulator'))
     world_path = worlds.world_file(models_share, world)
     lane_map = worlds.lane_map_file(models_share, world, arg('lane_map').strip())
+    # The lane layer (the lane layer plan): lanemap:= a tiles folder, or world (this
+    # world's own: the road world's in git, the campus's chunks-1); with
+    # lane_graph:=lanemap and none given, the world's. Every lane part reads it.
+    lanemap_arg = arg('lanemap').strip()
+    if not lanemap_arg and check_lane_graph(arg('lane_graph')) == 'lanemap':
+        lanemap_arg = 'world'
+    lanemap = worlds.lanemap_folder(models_share, world, lanemap_arg)
     # The map's stop lines (lanes.yaml's stops; the campus's from OpenStreetMap): the
     # behaviour planner stands 2 s at each on its way. world: this world's lane map, if
     # it has one; false (or empty): none.
@@ -964,7 +974,7 @@ def launch_setup(context):
                                   if pose_ndt and world == worlds.CAMPUS else ''),
                 global_ekf=str(not truth_pose).lower(),
                 gps_cov_scale=arg('gps_cov_scale'),
-                lane_pose=str(lane_pose).lower(), lane_map=pose_map,
+                lane_pose=str(lane_pose).lower(), lane_map=pose_map, lanemap=lanemap,
                 lane_pose_impl=vehicle.check_lane_pose_impl(arg('lane_pose_impl')),
                 localization_health_impl=vehicle.check_localization_health_impl(
                     arg('localization_health_impl'))),
@@ -1082,7 +1092,7 @@ def launch_setup(context):
                                lane_graph=check_lane_graph(arg('lane_graph')),
                                lanes_from=vehicle.check_lanes_from(
                                    arg('lanes_from'), check_lane_graph(arg('lane_graph'))),
-                               lanemap=arg('lanemap'),
+                               lanemap=lanemap,
                                local_chunks=arg('local_chunks')))
     if ndt:
         # Scored only (measure controllers --ndt), unless ndt_ekf is on (auto with a map,
@@ -1762,10 +1772,13 @@ def generate_launch_description():
                                           "(the lane layer, lanemap:=). Empty: the stack's "
                                           'choice'),
         DeclareLaunchArgument('lanemap', default_value='',
-                              description='a tiles folder whose lane layer (lanemap/) the '
-                                          'lane parts read (lane_graph:=lanemap, a '
-                                          'challenger: the lane layer plan); empty: the '
-                                          'tiles beside the lane map (maps/campus/chunks)'),
+                              description='a tiles folder whose lane layer (lanemap/) every '
+                                          'lane part reads (the planner with '
+                                          'lane_graph:=lanemap, behaviour, the costmap, the '
+                                          "corridor, lane pose); world: this world's own "
+                                          '(worlds/road.lanemap, maps/campus/chunks-1); '
+                                          'empty: none, or with lane_graph:=lanemap the '
+                                          "world's (a challenger: the lane layer plan)"),
         DeclareLaunchArgument('local_chunks', default_value=stacks.CHOSEN,
                               description="true, with costmap_chunks: the local costmap's "
                                           'static layer from the chunks round the car too, '

@@ -10,7 +10,7 @@ slot's part (the digital twin, step 2), so it can also start alone.
       [health:=true] [localization_health_impl:=rust] [gps_heading_impl:=rust]
       [ndt_ekf:=false]
       [pose_source:=gps] [pose_trust_score:=] [gps_cov_scale:=1.0]
-      [lane_pose:=false] [lane_map:=] [lane_pose_impl:=rust]
+      [lane_pose:=false] [lane_map:=] [lanemap:=] [lane_pose_impl:=rust]
       [start_x:=0.0] [start_y:=0.0]
       [start_yaw:=0.0] [use_sim_time:=false]
 
@@ -52,8 +52,9 @@ disagreement (empty: pose_check.yaml's, the lot's).
           /localization/ndt/initial_pose (a seed for a lost NDT)
 
 lane_pose:=true (TODO 155): lane_pose (aav_lane_pose) turns the lane finder's
-lines and lane_map:= (a lanes.yaml) into the car's place across its lane, and ekf_global
-takes its x and y (config/ekf_global_lane.yaml on top; pose1 after NDT's with ndt_ekf).
+lines and lane_map:= (a lanes.yaml; or lanemap:=, a tiles folder's lane layer) into the
+car's place across its lane, and ekf_global takes its x and y
+(config/ekf_global_lane.yaml on top; pose1 after NDT's with ndt_ekf).
 The lane finder itself is the caller's: sim.launch.py lane_pose:=true starts it.
 
   /perception/lane/geometry, TF map -> base_link ──> lane_pose ──> /localization/lane/pose
@@ -163,13 +164,20 @@ def lane_pose_node(context):
     if LaunchConfiguration('lane_pose').perform(context).lower() != 'true':
         return []
     lane_map = LaunchConfiguration('lane_map').perform(context)
-    if not lane_map:
-        raise ValueError('lane_pose:=true needs lane_map:= (a lanes.yaml)')
+    # lanemap:= (a tiles folder): its lane layer instead (the lane layer plan, step 6).
+    lanemap = LaunchConfiguration('lanemap').perform(context).strip()
+    if not (lane_map or lanemap):
+        raise ValueError('lane_pose:=true needs lane_map:= (a lanes.yaml) or lanemap:= '
+                         '(a tiles folder)')
     impl = vehicle.check_lane_pose_impl(LaunchConfiguration('lane_pose_impl').perform(context))
+    params = {'lane_map': lane_map, 'use_sim_time': LaunchConfiguration('use_sim_time')}
+    if lanemap:
+        if impl != 'rust':
+            raise ValueError('lanemap:= needs lane_pose_impl:=rust: the Python reads '
+                             'lanes.yaml only')
+        params['lanemap'] = lanemap
     return [Node(package=vehicle.LANE_POSE_IMPLS[impl], executable='lane_pose',
-                 name='lane_pose',
-                 parameters=[{'lane_map': lane_map,
-                              'use_sim_time': LaunchConfiguration('use_sim_time')}])]
+                 name='lane_pose', parameters=[params])]
 
 
 def generate_launch_description():
@@ -203,6 +211,9 @@ def generate_launch_description():
                                           "finder's offset against lane_map (a trial)"),
         DeclareLaunchArgument('lane_map', default_value='',
                               description='the lanes.yaml lane_pose reads (lane_pose:=true)'),
+        DeclareLaunchArgument('lanemap', default_value='',
+                              description='a tiles folder whose lane layer lane_pose reads '
+                                          'instead (the lane layer plan)'),
         DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
                               description='lane_pose in rust (aav_lane_pose; the Python went '
                                           '15 Dec)'),

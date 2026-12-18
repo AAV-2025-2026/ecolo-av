@@ -410,7 +410,7 @@ impl LanePose {
 
     /// Whether exactly this road, and no other's tarmac, is at the lane's point.
     fn only_road(&self, at: &Lane, road: &str) -> bool {
-        matches!(self.lanes.roads_at(at.x, at.y).as_slice(), [r] if r.name == road)
+        matches!(self.lanes.road_names_at(at.x, at.y).as_slice(), [r] if r == road)
     }
 
     /// The lane's curvature ahead (1/m, + = left), or `None` near a junction.

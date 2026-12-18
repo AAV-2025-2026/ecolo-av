@@ -193,6 +193,14 @@ def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
     with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
         lanes_from(world='road', lane_graph='lanes_yaml', lanes_from='tiles')
 
+    # The lane layer plan, step 6: lanemap:=world is the world's own lane layer (the road
+    # world's, in git); lane_graph:=lanemap with none given takes it too; none: empty.
+    def lanemap(**args):
+        return included(started(SIM, **args))['navigation.launch.py']['lanemap']
+    assert lanemap(world='road', lanemap='world').endswith('road.lanemap')
+    assert lanemap(world='road', lane_graph='lanemap').endswith('road.lanemap')
+    assert lanemap(world='road') == ''
+
     # 3 Dec: the one MPC is calm and fenced from its own yaml; no switch passes on.
     plain = included(started(SIM, world='road', tracker='mpc'))['navigation.launch.py']
     for gone in ('mpc_reference', 'mpc_lateral_jerk', 'mpc_barriers', 'live_swap'):

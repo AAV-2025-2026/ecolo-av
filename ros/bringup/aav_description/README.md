@@ -138,6 +138,8 @@ Which lane the car drives in, so the road ahead's line is the lane's centre (W3,
 | `tiles_beside(osm)`, `with_tiles(block)` | the map tiles beside a Lanelet2 map (`chunks/`, with a `chunks.yaml`); our planner's lanes block with `tiles` added (`lanes_from:=tiles`), or as it was, with a warning, if there are none |
 | `lanelet2_beside(lanes_yaml)`, `planner_block(lanes_yaml, graph, lanemap)` | the Lanelet2 map in the same folder (`<folder>.osm`, else its only `.osm`); our planner's `lanes` block: the roads, `{"lanelet2": path}` (the roads, with a warning, if there is no map), or `{"lanemap": folder}` |
 | `with_edges(strip, lanes)` | a `Strip` with its four edges from the map (NaN off every road) |
+| `lanemap_for(given, graph, lanes_yaml)` | the tiles folder every lane part reads (`lanemap:=`, or `lane_graph:=lanemap`), or '' for `lanes.yaml` |
+| `LaneLayerLanes(folder)`, `read_lanemap(folder)`, `lanemap_json_command(folder, ...)` | the lane layer for Python, through lanelet-map's `lanemap-json` (cargo): `lane_at(x, y, heading)` as a `LaneMap`'s, each `Lane` with `two_way`; the whole layer as JSON |
 
 | Lane map | Where | Covers |
 |---|---|---|

@@ -42,7 +42,8 @@ Python asks `lanemap-json`.
 | `LaneletMap::lane_at(x, y, heading, max_turn, margin)` (`LaneAt`) | the lane driven that way at a point: its centre, heading, soft bounds (its lines; a kerb: `EDGE_INSET` inside it, where `lanes.yaml` paints its edge line), hard bounds (across the lanes beside to a kerb; no kerb drawn: `EDGE_INSET`, 0.5 m, beyond); driven the wrong way, its `opposite` |
 | `LaneletMap::roads_at(x, y, margin)`, `road_name(id)` | the streets whose lanes hold a point (two or more: a junction); a lane's street (`lane <id>` with no name) |
 | `lanemap-import <map.osm> <lanemap.yaml> [--datum LAT,LON]` (a binary) | the importer: the `.osm` read once into the layer's one-file form (`tile-layers --lanemap` tiles it); prints the counts and the validator's summary, exit 1 on an error. `pixi run campus` runs it (`tools/campus_lanelet.py`'s `write_lanemap`): the campus, 0.1 s |
-| `lanemap-json <tiles or file> [--near X,Y,R] [--check]` (a binary) | the layer as JSON for the Python tools: lanes with `centre` and `widths`, lines, stop lines, problems; `--check`: the validator's counts and errors (exit 1) |
+| `lanemap-json <tiles or file> [--near X,Y,R] [--check] [--lane-at]` (a binary) | the layer as JSON for the Python tools: lanes with `centre`, `widths` and `two_way`, lines, stop lines, problems; `--check`: the validator's counts and errors (exit 1); `--lane-at`: `X Y HEADING` lines on stdin, the lane there (`lane_at`, with `two_way`) a JSON line each (`aav_description` `lane_map.LaneLayerLanes`) |
+| `LaneletMap::oncoming_beside(lane, x, y, heading, left)` | a lane the other way beyond a lane's left line there: a two-way road (the costmap's roads, `lanemap-json`'s `two_way`) |
 
 ### Lanelet2 and routing
 

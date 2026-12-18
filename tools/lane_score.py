@@ -11,6 +11,9 @@ Did each run of `measure controllers` keep right (the lanes scorecard: off-centr
 lane, over the left line and how often, past the kerb), from its results.json:
 
     pixi run python3 tools/lane_score.py log/controller-compare/<time>/results.json
+    pixi run python3 tools/lane_score.py --lanemap maps/campus/chunks-1 <results.json>
+
+(`--lanemap`: by the tiles' lane layer, asked through lanelet-map's `lanemap-json`.)
 
 A lane's centre:
 
@@ -311,9 +314,20 @@ class KeepRight:
                 f'{100 * self.over_kerb:.0f} %')
 
 
+def on_two_way(lanes, lane, x: float, y: float) -> bool:
+    """Is the car's lane on a two-way road: the lane layer says (`two_way`), else its road."""
+    if getattr(lane, 'two_way', None) is not None:
+        return lane.two_way
+    return any(not r.oneway and r.lane_count() > 1 for r in lanes.roads_at(x, y)
+               if r.name == lane.road)
+
+
 def keep_right(lanes, track: Sequence[Tuple[float, ...]]) -> KeepRight:
     """
-    Score a track (t, x, y, yaw, ...) against a lane map (aav_description lane_map.LaneMap).
+    Score a track (t, x, y, yaw, ...) against a lane map.
+
+    The lane map: aav_description lane_map.LaneMap, or the lane layer's
+    lane_map.LaneLayerLanes.
 
     Each sample's lane is lane_at's: the rightmost lane for the way the car faces. Its
     offset (+ left) against that lane's lines and kerbs. On a two-way road the lane's left
@@ -333,8 +347,7 @@ def keep_right(lanes, track: Sequence[Tuple[float, ...]]) -> KeepRight:
         left = (x - lane.x) * -math.sin(lane.heading) + (y - lane.y) * math.cos(lane.heading)
         road_s += dt
         offs += abs(left) * dt
-        two_way = any(not r.oneway and r.lane_count() > 1 for r in lanes.roads_at(x, y)
-                      if r.name == lane.road)
+        two_way = on_two_way(lanes, lane, x, y)
         if -lane.left_soft <= -left <= lane.right_soft:
             in_lane += dt
         now_over = two_way and left > lane.left_soft
@@ -400,8 +413,7 @@ def pass_score(lanes, track: Sequence[Tuple[float, ...]], box: Tuple[float, floa
         c, s = math.cos(lane.heading), math.sin(lane.heading)
         left = (x - lane.x) * -s + (y - lane.y) * c
         along = (x - bx) * c + (y - by) * s          # base_link past the box's centre
-        two_way = any(not r.oneway and r.lane_count() > 1 for r in lanes.roads_at(x, y)
-                      if r.name == lane.road)
+        two_way = on_two_way(lanes, lane, x, y)
         over = left + width / 2.0 - lane.left_soft if two_way else -math.inf
         end_off = abs(left)
         if over > 0.0:
@@ -433,10 +445,13 @@ def main(argv=None):
     parser.add_argument('results', nargs='+', help="measure controllers' results.json files")
     parser.add_argument('--lanes', default=os.path.join('maps', 'campus', 'lanes.yaml'),
                         help='the lane map (default: the campus)')
+    parser.add_argument('--lanemap', default='',
+                        help='a tiles folder: score by its lane layer instead (lanemap-json; '
+                             'the lane layer plan), as maps/campus/chunks-1')
     parser.add_argument('--box', nargs=2, type=float, metavar=('X', 'Y'),
                         help='a parked 1 m box there: how each run passed it (pass_score)')
     args = parser.parse_args(argv)
-    lanes = lane_map.load(args.lanes)
+    lanes = lane_map.LaneLayerLanes(args.lanemap) if args.lanemap else lane_map.load(args.lanes)
     print('| results | follower | run | leg | reached | road s | off centre (m) | in lane | '
           'two-way s | over the centre line | crossings | past the kerb |')
     print('|---|---|---|---|---|---|---|---|---|---|---|---|')
@@ -458,6 +473,8 @@ def main(argv=None):
                 p = pass_score(lanes, row['track'], tuple(args.box), 1.0, body['width'],
                                body['length'] - body['rear_overhang'])
                 print(f'|  | run {row.get("run", 1)}, the box | {p.line()} |')
+    if args.lanemap:
+        lanes.close()
 
 
 if __name__ == '__main__':

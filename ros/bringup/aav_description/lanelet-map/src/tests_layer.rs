@@ -394,6 +394,62 @@ fn the_lane_at_a_point_is_the_one_driven_that_way_with_its_bounds() {
 }
 
 #[test]
+fn a_lane_with_one_the_other_way_beyond_its_left_line_is_on_a_two_way_road() {
+    let map = two_way().map();
+    assert!(map.oncoming_beside(10, 20.0, 1.75, 0.0, 1.75));
+    assert!(map.oncoming_beside(11, 20.0, 5.25, std::f64::consts::PI, 1.75));
+    let mut one_way = two_way();
+    one_way.lanes.retain(|l| l.id == 10 || l.id == 20);
+    for l in &mut one_way.lanes {
+        l.opposite = None;
+    }
+    assert!(!one_way.map().oncoming_beside(10, 20.0, 1.75, 0.0, 1.75));
+}
+
+#[test]
+fn a_one_lane_road_both_ways_has_its_kerbs_an_edge_inset_beyond_its_lines() {
+    // The road world: two lanes over the same two lines, one reversed.
+    let layer = LaneLayer {
+        lines: vec![
+            line(1, Paint::Solid, &[[0.0, -1.75], [50.0, -1.75]]),
+            line(2, Paint::Solid, &[[0.0, 1.75], [50.0, 1.75]]),
+        ],
+        lanes: vec![
+            LaneItem {
+                id: 10,
+                left: 2,
+                right: 1,
+                opposite: Some(11),
+                dead_end: true,
+                ..LaneItem::default()
+            },
+            LaneItem {
+                id: 11,
+                left: 1,
+                right: 2,
+                reversed: true,
+                opposite: Some(10),
+                dead_end: true,
+                ..LaneItem::default()
+            },
+        ],
+        stops: Vec::new(),
+    };
+    let map = layer.map();
+    for heading in [0.0, std::f64::consts::PI] {
+        let lane = map.lane_at(20.0, 0.3, heading, 0.8, 0.5).unwrap();
+        assert!(
+            (lane.left_hard - (1.75 + EDGE_INSET)).abs() < 1e-9,
+            "{lane:?}"
+        );
+        assert!(
+            (lane.right_hard - (1.75 + EDGE_INSET)).abs() < 1e-9,
+            "{lane:?}"
+        );
+    }
+}
+
+#[test]
 fn a_lane_with_no_kerb_drawn_has_its_kerb_an_edge_inset_beyond() {
     let mut layer = two_way();
     layer.lines[0].paint = Paint::Solid;

@@ -10,8 +10,10 @@
 //!                                         frame, the picture's stamp: the car's place
 //!                                         across its lane (sure), along it the filter's
 //!                                         own (50 m unsure)
-//! Parameters  lane_map (a lanes.yaml; needed), and every field of lane_fix::Settings by
-//!             the same name: the gates and the covariance.
+//! Parameters  lane_map (a lanes.yaml), or lanemap (a tiles folder whose lane layer it
+//!             reads instead, loaded whole and validated; one of the two needed), and
+//!             every field of lane_fix::Settings by the same name: the gates and the
+//!             covariance.
 //!
 //! Every 10 s (the node's clock) it logs how many pictures each gate refused.
 
@@ -202,16 +204,27 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         other => bail!("lane_map:={other:?}: not a path"),
     };
     keep.push(Box::new(p));
-    if path.is_empty() {
-        bail!("lane_pose needs lane_map:= (a lanes.yaml)");
+    // Or a tiles folder whose lane layer it reads instead (the lane layer plan, step 6).
+    let p = node
+        .declare_parameter::<ParameterValue>("lanemap")
+        .default(ParameterValue::String("".into()))
+        .read_only()?;
+    let lanemap = match p.get() {
+        ParameterValue::String(s) => s.to_string(),
+        other => bail!("lanemap:={other:?}: not a path"),
+    };
+    keep.push(Box::new(p));
+    if path.is_empty() && lanemap.is_empty() {
+        bail!("lane_pose needs lane_map:= (a lanes.yaml) or lanemap:= (a tiles folder)");
     }
     let settings = settings(node, &mut keep)?;
-    let map = lanes::load(&path).with_context(|| path.clone())?;
-    log_info!(
-        node.logger(),
-        "lane_pose: the lane map {path}, {} roads",
-        map.roads().len()
-    );
+    let (map, from) = if lanemap.is_empty() {
+        (lanes::load(&path).with_context(|| path.clone())?, path)
+    } else {
+        let (map, _, _) = lanes::load_lanemap(&lanemap).with_context(|| lanemap.clone())?;
+        (map, lanemap)
+    };
+    log_info!(node.logger(), "lane_pose: {} from {from}", map.describe());
     let me = Arc::new(Mutex::new(LanePoseNode {
         gates: LanePose::new(map, settings),
         tf: Buffer::new(),

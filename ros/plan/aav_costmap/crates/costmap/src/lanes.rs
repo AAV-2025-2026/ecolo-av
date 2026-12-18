@@ -434,9 +434,8 @@ pub fn across(r: &Ramp, road: &Road, s: f64) -> Option<u8> {
 ///   ─── its right line ──────  ┘ two-way roads
 /// ```
 ///
-/// The other way's lane is the one holding the point mirrored across the left line, driven
-/// the other way (`LaneletMap::lane_at`; the campus's two ways are often two OSM ways, each
-/// its own middle line, so a link alone would miss them).
+/// The other way's lane: `LaneletMap::oncoming_beside`, the one holding the point mirrored
+/// across the left line, driven the other way.
 /// With no lane going the other way over its left line: a one-way road of one lane on its
 /// centre. The width is the lane's median width (its lines, as `half_widths` measures
 /// them). A lane line that is a kerb is the road's kerb (its edge line [`EDGE_INSET`]
@@ -481,23 +480,10 @@ pub fn roads_from_lanemap(map: &lanelet_map::LaneletMap) -> Vec<Road> {
                     (p.x - l * h.sin(), p.y + l * h.cos())
                 })
                 .collect();
-            // A lane going the other way over the left line: one holding the point as far
-            // beyond that line as this lane's centre is inside it, driven the other way.
+            // A lane going the other way over the left line (LaneletMap::oncoming_beside).
             let i = centre.len() / 2;
-            let (h, (l, _)) = (heading(i), widths[i]);
-            let (x, y) = (
-                centre[i].x - 2.0 * l * h.sin(),
-                centre[i].y + 2.0 * l * h.cos(),
-            );
-            let oncoming = map
-                .lane_at(
-                    x,
-                    y,
-                    h + std::f64::consts::PI,
-                    std::f64::consts::FRAC_PI_4,
-                    0.0,
-                )
-                .is_some_and(|other| other.lanelet != lane.id);
+            let oncoming =
+                map.oncoming_beside(lane.id, centre[i].x, centre[i].y, heading(i), widths[i].0);
             // m from each outer line to the kerb: 0 where the line is one.
             let out = |line| {
                 if map

@@ -136,6 +136,27 @@ impl LaneletMap {
         })
     }
 
+    /// Whether a lane going the other way lies beyond `lane`'s left line at (x, y), the
+    /// lane's centre there, driven `heading`, its left line `left` m away: one holding the
+    /// point as far beyond that line, driven the other way (a two-way road). The campus's
+    /// two ways are often two OSM ways, each its own middle line, so a link alone would
+    /// miss them.
+    #[must_use]
+    pub fn oncoming_beside(&self, lane: Id, x: f64, y: f64, heading: f64, left: f64) -> bool {
+        let (px, py) = (
+            x - 2.0 * left * heading.sin(),
+            y + 2.0 * left * heading.cos(),
+        );
+        self.lane_at(
+            px,
+            py,
+            heading + std::f64::consts::PI,
+            std::f64::consts::FRAC_PI_4,
+            0.0,
+        )
+        .is_some_and(|other| other.lanelet != lane)
+    }
+
     /// The streets whose lanes hold (x, y) (within `margin` m), each once: two or more is
     /// a junction, or lanes drawn over each other.
     #[must_use]
@@ -220,6 +241,14 @@ impl LaneletMap {
             let Some(other) = self.lanelet(next) else {
                 return extra + EDGE_INSET;
             };
+            // The same strip driven the other way (a one-lane road both ways: two lanes
+            // over the same two lines) is not beyond the line.
+            let here = self
+                .lanelet(lane)
+                .map(|l| (l.left.min(l.right), l.left.max(l.right)));
+            if here == Some((other.left.min(other.right), other.left.max(other.right))) {
+                return extra + EDGE_INSET;
+            }
             let width = self
                 .place_on(next, at.x, at.y)
                 .and_then(|p| self.half_widths(next, p.along))

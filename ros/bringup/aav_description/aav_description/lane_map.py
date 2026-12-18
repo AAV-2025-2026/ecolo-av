@@ -40,13 +40,20 @@ Lanelet2 (W5) was tried first, 14 Nov: RoboStack's 1.2.3 installs, but on a Mac 
 modules are `.dylib` files Python can't import, and loading them by hand hangs (they link a
 second libpython). So this simple file, until it does.
 
+The lane layer (the tiles' `lanemap/`, the lane layer plan): its lanes asked through
+lanelet-map's `lanemap-json` (`LaneLayerLanes`, `read_lanemap`); Python keeps no parser
+or `lane_at` of its own.
+
 Units: m, rad. The map frame, x east, y north.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import json
 import math
+import os
+import subprocess
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from aav_description.road_ahead import resample, Strip
@@ -91,6 +98,7 @@ class Lane:
     left_hard: float
     right_hard: float
     road: str
+    two_way: Optional[bool] = None   # the lane layer's: a lane the other way beyond the left line
 
 
 def lane_offset(road: Road) -> Tuple[float, float]:
@@ -468,3 +476,63 @@ def with_edges(strip: Strip, lanes: LaneMap, passing: bool = False) -> Strip:
             value = getattr(lane, edge) + (-left if name.startswith('left') else left)
             edges[name].append(max(0.0, value))
     return replace(strip, **{k: tuple(v) for k, v in edges.items()})
+
+
+# The lane layer's reader (Rust): lanelet-map beside this package's module folder.
+LANELET_MAP = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                           'lanelet-map')
+
+
+def lanemap_json_command(folder: str, *options: str) -> List[str]:
+    """Return the command that runs `lanemap-json` on a tiles folder (cargo, release)."""
+    return ['cargo', 'run', '-q', '--release', '--locked', '--manifest-path',
+            os.path.join(LANELET_MAP, 'Cargo.toml'), '--bin', 'lanemap-json', '--',
+            os.path.abspath(folder), *options]
+
+
+def read_lanemap(folder: str) -> dict:
+    """Return a tiles folder's lane layer as `lanemap-json` prints it: lines, lanes, stops."""
+    out = subprocess.run(lanemap_json_command(folder), check=True, capture_output=True,
+                         text=True)
+    return json.loads(out.stdout)
+
+
+class LaneLayerLanes:
+    """
+    The lane layer's lanes, asked as a LaneMap is: `lane_at(x, y, heading)`.
+
+    One `lanemap-json --lane-at` kept running, a question a line (behaviour's lane_at:
+    within MAX_TURN and MARGIN). Each Lane carries `two_way`. Close it when done (or use
+    `with`).
+    """
+
+    def __init__(self, folder: str, command: Optional[List[str]] = None):
+        self.folder = folder
+        self._process = subprocess.Popen(
+            command or lanemap_json_command(folder, '--lane-at'),
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def lane_at(self, x: float, y: float, heading: float) -> Optional[Lane]:
+        """Return the car's lane at (x, y) driving `heading`, or None off every lane."""
+        self._process.stdin.write(f'{x!r} {y!r} {heading!r}\n')
+        self._process.stdin.flush()
+        line = self._process.stdout.readline()
+        if not line:
+            raise RuntimeError(f'lanemap-json stopped: {self.folder}')
+        found = json.loads(line)
+        if found is None:
+            return None
+        return Lane(found['x'], found['y'], found['heading'], found['left_soft'],
+                    found['right_soft'], found['left_hard'], found['right_hard'],
+                    found['road'], bool(found['two_way']))
+
+    def close(self):
+        if self._process.poll() is None:
+            self._process.stdin.close()
+            self._process.wait(timeout=10)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
