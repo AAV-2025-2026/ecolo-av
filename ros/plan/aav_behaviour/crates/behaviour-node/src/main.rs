@@ -72,6 +72,9 @@
 //!             aav_description's vehicle.yaml, found on AMENT_PREFIX_PATH. map_stops '':
 //!             a lanes.yaml whose `stops` (the map's stop lines, each with its way) are
 //!             stops on the plan too, as the route's are (the campus's OpenStreetMap signs).
+//!             lanemap '': a tiles folder whose lane layer gives the lane line, its edges
+//!             and the map's stop lines instead of lane_map and map_stops (the lane layer
+//!             plan's step 4); loaded whole and validated at the start, a bad one: no start.
 //!
 //! Serves nothing; calls nothing. It only ever asks Nav2 to go slower; it never clears a
 //! lock. A clean exit sends nothing (0.0 mid-approach would jump to cruise). Stops cleanly
@@ -314,6 +317,9 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     let lane_map = d.text("lane_map", "")?;
     // A lanes.yaml whose stops (the map's stop lines) are stops too. Empty: none.
     let map_stops = d.text("map_stops", "")?;
+    // A tiles folder whose lane layer (lanemap/) gives both instead: the road ahead's
+    // line and edges from its lanes, its stop lines as stops. Empty: lane_map, map_stops.
+    let lanemap = d.text("lanemap", "")?;
     // /world/things: wait only for what moves, leave a parked thing to the planner.
     let things = d.flag("things", false)?;
     let things_timeout = d.number("things_timeout", 1.0)?;
@@ -456,7 +462,22 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     } else {
         None
     };
-    let lanes = if lane_map.is_empty() {
+    let mut stop_lines = StopLines::new(StopLineSettings::default());
+    let lanes = if !lanemap.is_empty() {
+        // The lane layer, whole and validated: a bad one stops the node from starting.
+        let (map, stops, report) =
+            lanes::load_lanemap(&lanemap).with_context(|| format!("lanemap {lanemap}"))?;
+        log_info!(
+            &logger,
+            "lane layer {lanemap}: {}, {} stop lines ({}); the road ahead follows the lane \
+             centre, each stop line on the plan, its own way, is a stop",
+            map.describe(),
+            stops.len(),
+            report.summary()
+        );
+        stop_lines.set_map_stops(stops);
+        Some(map)
+    } else if lane_map.is_empty() {
         None
     } else {
         let map = lanes::load(&lane_map).with_context(|| format!("lane_map {lane_map}"))?;
@@ -467,8 +488,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         );
         Some(map)
     };
-    let mut stop_lines = StopLines::new(StopLineSettings::default());
-    if !map_stops.is_empty() {
+    if lanemap.is_empty() && !map_stops.is_empty() {
         let stops =
             lanes::load_stops(&map_stops).with_context(|| format!("map_stops {map_stops}"))?;
         log_info!(

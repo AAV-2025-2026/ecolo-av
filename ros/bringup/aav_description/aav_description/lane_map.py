@@ -242,7 +242,21 @@ def check_lane_source(name: str) -> str:
     return name
 
 
-def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE) -> dict:
+def lanemap_for(given: str, graph: str, lanes_yaml: str = '') -> str:
+    """
+    Return the tiles folder whose lane layer every lane part reads, or '' for lanes.yaml.
+
+    The lane parts (the planner, behaviour, the costmap's lanes, the MPC's corridor, lane
+    pose) read the lane layer together: with lane_graph:=lanemap (the league's
+    path:=lane_lanemap), or a folder given by hand (lanemap:=). The folder as
+    lanemap_folder finds and checks it.
+    """
+    if not (given or '').strip() and check_lane_graph(graph) != 'lanemap':
+        return ''
+    return lanemap_folder(given, lanes_yaml)
+
+
+def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE, lanemap: str = '') -> dict:
     """
     Return the global costmap's lanes block for a lane source (TODO 264).
 
@@ -250,8 +264,13 @@ def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE) -> dict:
     finder's lines (`camera`: its topic; the costmap's defaults for the rest: lines at 0.3
     confidence and up, forgotten after 0.5 s, drawn from 2 m behind to 16 m ahead); both:
     the two, the map winning where it has a road (no lane map: the camera alone).
+    lanemap: a tiles folder: its lane layer in place of `lanes` ({'lanemap': folder}).
     """
     source = check_lane_source(source)
+    if lanemap:
+        # The lane layer (lanemap:=): the costmap loads it, each lane drawn as a road.
+        block = {'lanemap': lanemap, 'source': source}
+        return block if source == 'map' else dict(block, camera={'topic': LANE_GEOMETRY_TOPIC})
     if source == 'map':
         if lanes is None:
             raise ValueError('lane_source:=map needs a lane map')

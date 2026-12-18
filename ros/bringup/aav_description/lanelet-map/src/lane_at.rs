@@ -140,6 +140,23 @@ impl LaneletMap {
         out
     }
 
+    /// The lane beside `lane` over its bound `line`, near `at`: a linked one
+    /// (`left_lane`, `right_lane`, `opposite`) sharing the line, else one whose bound lies
+    /// on it there. `None`: nothing beyond the line.
+    #[must_use]
+    pub fn lane_over(&self, lane: Id, line: Id, at: Point) -> Option<Id> {
+        let sides = self.sides(lane);
+        [sides.left_lane, sides.right_lane, sides.opposite]
+            .into_iter()
+            .flatten()
+            .filter(|&n| n != lane)
+            .find(|&n| {
+                self.lanelet(n)
+                    .is_some_and(|other| other.left == line || other.right == line)
+            })
+            .or_else(|| self.lying_on(lane, line, at))
+    }
+
     /// The lane beside `lane` over `line` with no link: one whose bound lies on `line`
     /// (within [`ON_LINE`] m) near `at` (an imported map's two ways, each its own middle).
     fn lying_on(&self, lane: Id, line: Id, at: Point) -> Option<Id> {
@@ -187,16 +204,7 @@ impl LaneletMap {
             if self.line(line).is_some_and(|l| l.kind == LineKind::Curb) {
                 return extra;
             }
-            let sides = self.sides(lane);
-            let across = [sides.left_lane, sides.right_lane, sides.opposite]
-                .into_iter()
-                .flatten()
-                .filter(|&n| n != lane)
-                .find(|&n| {
-                    self.lanelet(n)
-                        .is_some_and(|other| other.left == line || other.right == line)
-                });
-            let Some(next) = across.or_else(|| self.lying_on(lane, line, at)) else {
+            let Some(next) = self.lane_over(lane, line, at) else {
                 return extra + EDGE_INSET;
             };
             let Some(other) = self.lanelet(next) else {

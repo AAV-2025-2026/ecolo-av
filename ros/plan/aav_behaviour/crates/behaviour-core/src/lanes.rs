@@ -20,6 +20,7 @@ use std::f64::consts::PI;
 use std::fmt;
 use std::path::Path;
 
+use lanelet_map::{LaneLayer, LaneletMap, LayerError};
 use serde_json::Value;
 
 use crate::paths::Point;
@@ -130,12 +131,15 @@ fn cell(v: f64) -> i64 {
     (v / CELL).floor() as i64
 }
 
-/// The roads, with a grid index so a lookup reads only the segments near a point.
+/// The roads, with a grid index so a lookup reads only the segments near a point; or the
+/// lane layer's lanes (`lanemap:=`, [`LaneMap::from_lanemap`]): each lane its own bounds.
 #[derive(Debug, Clone, Default)]
 pub struct LaneMap {
     roads: Vec<Road>,
     /// (i, j) -> (road, segment), in the order they were added.
     cells: HashMap<(i64, i64), Vec<(usize, usize)>>,
+    /// The lane layer's lanes, when it came from one (then `roads` is empty).
+    lanes: Option<Box<LaneletMap>>,
 }
 
 impl LaneMap {
@@ -160,7 +164,52 @@ impl LaneMap {
                 }
             }
         }
-        LaneMap { roads, cells }
+        LaneMap {
+            roads,
+            cells,
+            lanes: None,
+        }
+    }
+
+    /// The map of a lane layer's lanes (`lanelet_map::LaneLayer::map`): the car's lane is
+    /// the lane it is in driven its way (`LaneletMap::lane_at`), its soft edges its own
+    /// lines, its hard ones across the lanes beside to a kerb (the lane layer plan, step 4).
+    #[must_use]
+    pub fn from_lanemap(map: LaneletMap) -> Self {
+        LaneMap {
+            roads: Vec::new(),
+            cells: HashMap::new(),
+            lanes: Some(Box::new(map)),
+        }
+    }
+
+    /// The lane layer's lanes, if it came from one.
+    #[must_use]
+    pub fn lanemap(&self) -> Option<&LaneletMap> {
+        self.lanes.as_deref()
+    }
+
+    /// What it holds, for a log line: "N roads (lanes.yaml)" or "N lanes (the lane layer)".
+    #[must_use]
+    pub fn describe(&self) -> String {
+        match &self.lanes {
+            Some(m) => format!("{} lanes (the lane layer)", m.lanelets().count()),
+            None => format!("{} roads (lanes.yaml)", self.roads.len()),
+        }
+    }
+
+    /// The names of the roads whose tarmac holds (x, y) ([`LaneMap::roads_at`]'s), or of
+    /// the streets whose lanes hold it (the lane layer): two or more is a junction.
+    #[must_use]
+    pub fn road_names_at(&self, x: f64, y: f64) -> Vec<String> {
+        match &self.lanes {
+            Some(m) => m.roads_at(x, y, MARGIN),
+            None => self
+                .roads_at(x, y)
+                .into_iter()
+                .map(|r| r.name.clone())
+                .collect(),
+        }
     }
 
     /// The roads.
@@ -205,6 +254,18 @@ impl LaneMap {
     /// within MAX_TURN of `heading`, either way along it.
     #[must_use]
     pub fn lane_at(&self, x: f64, y: f64, heading: f64) -> Option<Lane> {
+        if let Some(m) = &self.lanes {
+            return m.lane_at(x, y, heading, MAX_TURN, MARGIN).map(|l| Lane {
+                x: l.x,
+                y: l.y,
+                heading: l.heading,
+                left_soft: l.left_soft,
+                right_soft: l.right_soft,
+                left_hard: l.left_hard,
+                right_hard: l.right_hard,
+                road: l.road,
+            });
+        }
         let mut best: Option<(f64, &Road, f64, f64, f64)> = None;
         for &(ri, si) in self.cells.get(&(cell(x), cell(y)))? {
             let road = &self.roads[ri];
@@ -369,6 +430,38 @@ pub fn from_yaml(text: &str) -> Result<LaneMap, LanesError> {
         });
     }
     Ok(LaneMap::new(roads))
+}
+
+/// The lane layer in a tiles folder (`lanemap:=`): its lanes as a [`LaneMap`], and its
+/// stop lines as map stops (each line's middle, the way its first lane runs at its end).
+/// Loaded whole and validated: a folder without the layer, a tile missing or bad, or a
+/// validator error is an error (the node refuses to start); the warnings come back.
+///
+/// # Errors
+///
+/// [`LayerError`], as `lanelet_map::LaneLayer::load_checked`.
+pub fn load_lanemap(
+    dir: impl AsRef<Path>,
+) -> Result<(LaneMap, Vec<MapStop>, lanelet_map::Report), LayerError> {
+    let (layer, report) = LaneLayer::load_checked(dir.as_ref(), &lanelet_map::Checks::default())?;
+    let map = layer.map();
+    let stops = layer
+        .stops
+        .iter()
+        .filter_map(|s| {
+            let (a, b) = (s.points.first()?, s.points.last()?);
+            let lane = map.lanelet(*s.lanes.first()?)?;
+            let heading = match lane.centre.as_slice() {
+                [.., p, q] => (q.y - p.y).atan2(q.x - p.x),
+                _ => return None,
+            };
+            Some(MapStop {
+                at: ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0),
+                heading,
+            })
+        })
+        .collect();
+    Ok((LaneMap::from_lanemap(map), stops, report))
 }
 
 /// The stop lines in a lanes.yaml (`stops`: x, y in m, heading in rad, the way the
@@ -590,6 +683,111 @@ mod tests {
 
     const TWO_WAY: &str =
         "roads:\n- name: road\n  width: 8.0\n  lanes: 2\n  points: [[-20.0, 0.0], [100.0, 0.0]]\n";
+
+    /// TWO_WAY as a lane layer in a tiles folder: edge lines 3.5 m each side of a dashed
+    /// middle, no kerbs drawn (so the hard edges sit EDGE_INSET past the edge lines, as
+    /// lanes.yaml's kerbs do); east's lane stops at a line at x = 90.
+    fn two_way_lanemap(name: &str) -> std::path::PathBuf {
+        use lanelet_map::yaml::{Grid, LaneItem, LineItem, StopItem};
+        use lanelet_map::Paint;
+        let dir = std::env::temp_dir().join(format!("behaviour-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = |id, paint, y: f64| LineItem {
+            id,
+            paint,
+            points: vec![[-20.0, y], [100.0, y]],
+        };
+        let layer = LaneLayer {
+            lines: vec![
+                line(1, Paint::Solid, -3.5),
+                line(2, Paint::Dashed, 0.0),
+                line(3, Paint::Solid, 3.5),
+            ],
+            lanes: vec![
+                LaneItem {
+                    id: 10,
+                    left: 2,
+                    right: 1,
+                    opposite: Some(11),
+                    dead_end: true,
+                    stop: Some(90),
+                    road: Some("road".into()),
+                    ..LaneItem::default()
+                },
+                LaneItem {
+                    id: 11,
+                    left: 2,
+                    right: 3,
+                    reversed: true,
+                    opposite: Some(10),
+                    dead_end: true,
+                    road: Some("road".into()),
+                    ..LaneItem::default()
+                },
+            ],
+            stops: vec![StopItem {
+                id: 90,
+                lanes: vec![10],
+                points: vec![[90.0, -3.5], [90.0, 0.0]],
+            }],
+        };
+        let grid = Grid {
+            origin: [-64.0, -64.0],
+            size: 64.0,
+        };
+        let files = layer.write_folder(&dir, &grid).unwrap();
+        std::fs::write(
+            dir.join("chunks.yaml"),
+            format!("version: 3\norigin: [-64.0, -64.0]\nsize: 64.0\nlayers: {{lanemap: {files}}}\nnext_id: 100\njoined: []\n"),
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_lane_layer_gives_the_same_lane_edges_and_stops_as_lanes_yaml() {
+        let yaml = from_yaml(TWO_WAY).unwrap();
+        let dir = two_way_lanemap("same");
+        let (layer, stops, report) = load_lanemap(&dir).expect("the lane layer loads");
+        assert!(report.ok(), "{:?}", report.problems);
+        assert!(layer.lanemap().is_some() && layer.describe().starts_with("2 lanes"));
+        for (x, y, heading) in [
+            (10.0, -1.0, 0.0),
+            (50.0, -2.5, 0.2),
+            (10.0, 1.0, PI),
+            (60.0, 2.0, -3.0),
+        ] {
+            let (a, b) = (
+                yaml.lane_at(x, y, heading).unwrap(),
+                layer.lane_at(x, y, heading).unwrap(),
+            );
+            let close = |p: f64, q: f64| (p - q).abs() < 1e-9;
+            assert!(close(a.x, b.x) && close(a.y, b.y), "{a:?} {b:?}");
+            assert!(close(a.heading, b.heading), "{a:?} {b:?}");
+            for (p, q) in [
+                (a.left_soft, b.left_soft),
+                (a.right_soft, b.right_soft),
+                (a.left_hard, b.left_hard),
+                (a.right_hard, b.right_hard),
+            ] {
+                assert!(close(p, q), "{a:?} {b:?}");
+            }
+            assert_eq!(b.road, "road");
+        }
+        assert!(layer.lane_at(10.0, 9.0, 0.0).is_none());
+        assert_eq!(layer.road_names_at(10.0, -1.0), vec!["road".to_string()]);
+        // The stop line's middle, the way east's lane runs.
+        assert_eq!(stops.len(), 1);
+        assert!((stops[0].at.0 - 90.0).abs() < 1e-9 && (stops[0].at.1 + 1.75).abs() < 1e-9);
+        assert!(stops[0].heading.abs() < 1e-9);
+        let empty = std::env::temp_dir().join(format!("behaviour-none-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(
+            load_lanemap(&empty).is_err(),
+            "a folder without the layer is refused"
+        );
+    }
 
     #[test]
     fn the_car_drives_in_the_right_lane_whichever_way_it_goes() {

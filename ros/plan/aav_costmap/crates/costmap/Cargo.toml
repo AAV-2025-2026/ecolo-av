@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 # Ours (aav_description): the map's 64 m chunks, for a global costmap made of them (TODO 175).
 map-chunks = { path = "../../../../bringup/aav_description/map-chunks" }
+# Ours (aav_description): the lane layer (lanemap/), its lanes drawn as roads (lanes.rs).
+lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }
 # MIT/Apache-2.0 (TODO 195): a fixed costmap's tiles and chunks each on its own core.
 rayon = "1"
 

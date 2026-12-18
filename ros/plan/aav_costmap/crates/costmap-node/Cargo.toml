@@ -22,6 +22,8 @@ ctrlc = { version = "3", features = ["termination"] }
 costmap = { path = "../costmap" }
 # The map server reads the map as Nav2's did (read_map: trinary).
 map-chunks = { path = "../../../../bringup/aav_description/map-chunks" }
+# Ours: the lane layer (lanemap:=), loaded and validated at the start.
+lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }
 rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"

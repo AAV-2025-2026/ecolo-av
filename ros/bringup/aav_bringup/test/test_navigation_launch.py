@@ -535,6 +535,28 @@ def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
         block(lane_graph='lanemap', lanemap=str(folder / 'chunks-1'), lanes_from='tiles')
 
 
+def test_the_lane_layer_reaches_behaviour_and_the_costmap_with_the_planner(tmp_path):
+    # The lane layer plan, step 4: with lanemap:= (or lane_graph:=lanemap) behaviour's road
+    # ahead and stop lines and the costmap's lanes come from the same tiles folder.
+    folder = tmp_path / 'campus'
+    (folder / 'chunks-1').mkdir(parents=True)
+    lanes = folder / 'lanes.yaml'
+    lanes.write_text('roads:\n- name: road\n  width: 4.5\n  points: [[0, 0], [50, 0]]\n')
+    (folder / 'chunks-1' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+    tiles = str(folder / 'chunks-1')
+    nodes = nav_nodes(planner='own', nav_group='false', behaviour='true', lane_route=str(lanes),
+                      lane_costs=str(lanes), lane_graph='lanemap', lanemap=tiles)
+    assert given(nodes['behaviour'])['lanemap'] == tiles
+    assert json.loads(given(nodes['costmap'])['global'])['lanes'] == {
+        'lanemap': tiles, 'source': 'map'}
+    assert json.loads(given(nodes['planner'])['settings'])['lanes']['lanemap'] == tiles
+    # Without it: lanes.yaml, as before.
+    plain = nav_nodes(planner='own', nav_group='false', behaviour='true', lane_costs=str(lanes))
+    assert given(plain['behaviour'])['lanemap'] == ''
+    assert 'roads' in json.loads(given(plain['costmap'])['global'])['lanes']
+
+
 def test_planner_search_hybrid_gives_our_planner_the_hybrid_a_star_block():
     # planner_search:=hybrid (TODO 178): ours runs Hybrid-A* on nav2.yaml's GridBased block.
     for reversing, model in (('false', 'DUBIN'), ('true', 'REEDS_SHEPP')):

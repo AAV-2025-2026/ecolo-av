@@ -1,7 +1,7 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (17 Dec): steps 1-3 built. A build plan for the accepted design, not a
+* **Status:** Building (17 Dec): steps 1-4 built. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -208,6 +208,16 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | The switch | `lane_graph:=lanemap` | that, and **`lanemap:=`** (a tiles folder; empty: `<the lane map's folder>/chunks`), checked at launch (`lane_map.lanemap_folder`): a folder without the layer refused there, and by the planner. `lanes_from:=tiles` with it: refused. The league's option: `path:=lane_lanemap` |
 | "No lane path for road route" | the planner says it; behaviour stops | both ends on lanes and no lane path: **no plan** (`Fallback::NoLanePath`, the status says "no lane path for road route"), so the navigator fails the goal and the car stays; nothing in behaviour needed. Ends off the lanes (a lot): the lattice, as before |
 | Gate 1's check | the six legs route as `lanelet2` | `lattice-planner/tests/lanemap.rs`: the six campus legs' lane lines **0.000 m** apart from Lanelet2's (legs 0 and 3 start in lot P4: no line for either) |
+
+### Step 4 (17 Dec): behaviour and the costmap
+
+| Point | The plan said | Built |
+|---|---|---|
+| Behaviour | the same loader, a `lanemap:=` folder parameter | `behaviour-core`'s `LaneMap::from_lanemap` and `lanes::load_lanemap`: the car's lane from `LaneletMap::lane_at` (soft bounds its lines, hard ones across the lanes beside to a kerb); the stop lines as map stops (each bar's middle, the way its first lane runs). The node's `lanemap` parameter wins over `lane_map` and `map_stops` |
+| Costmap | soft and hard bounds | `costmap::lanes::roads_from_lanemap`: each lane a road of its own for the one cost shape. A lane with one going the other way over its left line: a two-way road on that line (so the oncoming lane costs `wrong_lane`); else a one-way road of one lane. The block `{"lanemap": folder}` |
+| The switch | one folder | `navigation.launch.py`: `lanemap:=` (or `lane_graph:=lanemap`) gives the planner, behaviour and the costmap's lanes (`lane_costs:=` on) the same folder (`lane_map.lanemap_for`) |
+| Tests | the same as `lanes.yaml` | a hand two-way road: behaviour's lane, its four edges and the stop line the same as `lanes.yaml`'s (1e-9 m); the costmap's grid cell for cell the same, before and after a route. The campus: all 85 `lanes.yaml` stop lines within 1.8 m, the same way; its lanes found at 420 of 420 points, centres 0.25 m apart (median); 2,901 lanes drawn as roads (2,128 two-way) in 0.16 s |
+| Not the same | | `lanes.yaml` also paints the public roads round the campus (Bronson Avenue, Riverside Drive, Prince of Wales Drive, their ramps). The campus's Lanelet2 map, so the lane layer, leaves them out: there the road ahead has no lane |
 
 ## Self-review (15 Dec)
 

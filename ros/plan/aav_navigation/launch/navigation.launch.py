@@ -489,6 +489,12 @@ def nodes(context):
     # lane_route:=<lanes.yaml>: the lane-centre planner, inside ours (TODO 148, path:=lane).
     lane_route = LaunchConfiguration('lane_route').perform(context).strip()
     behaviour = flag(context, 'behaviour')
+    # lanemap:= or lane_graph:=lanemap: every lane part reads the lane layer (the lane layer
+    # plan, steps 3-6); '' for lanes.yaml. Checked here: a folder without one is refused.
+    lanemap = lane_map.lanemap_for(
+        LaunchConfiguration('lanemap').perform(context),
+        LaunchConfiguration('lane_graph').perform(context),
+        lane_route or lane_costs or LaunchConfiguration('lane_map').perform(context).strip())
 
     # The map, latched on /map (aav_costmap's map_server, in Nav2's map_server's place).
     actions = [Node(package='aav_costmap', executable='map_server', name='map_server',
@@ -510,6 +516,9 @@ def nodes(context):
                          'lane_map': LaunchConfiguration('lane_map').perform(context),
                          # The map's stop lines (lanes.yaml's stops): stand 2 s at each.
                          'map_stops': LaunchConfiguration('map_stops').perform(context),
+                         # The lane layer (lanemap:=): the lane line, its edges and the
+                         # map's stop lines from it instead of the two above.
+                         'lanemap': lanemap,
                          # The things: wait only for what moves, a parked thing is the
                          # planner's to go round (behaviour.py moving_ahead).
                          'things': things,
@@ -639,7 +648,8 @@ def nodes(context):
     blocks = vehicle.costmap_params(tuned, v, radar, camera)
     if lane_costs or lane_source != 'map':
         blocks['global']['lanes'] = lane_map.lanes_block(
-            lane_map.load(lane_costs) if lane_costs else None, lane_source)
+            lane_map.load(lane_costs) if lane_costs and not lanemap else None, lane_source,
+            lanemap=lanemap if lane_costs else '')
     if costmap_chunks:
         blocks['global']['chunks'] = vehicle.costmap_chunks_block(costmap_chunks)
         if LaunchConfiguration('local_chunks').perform(context).strip().lower() == 'true':
@@ -660,8 +670,7 @@ def nodes(context):
         goal_snap=vehicle.check_goal_snap(LaunchConfiguration('goal_snap').perform(context)))
     if lane_route:
         lane_graph = LaunchConfiguration('lane_graph').perform(context)
-        settings['lanes'] = lane_map.planner_block(
-            lane_route, lane_graph, LaunchConfiguration('lanemap').perform(context))
+        settings['lanes'] = lane_map.planner_block(lane_route, lane_graph, lanemap)
         # 2 Dec: the Lanelet2 lanes from the map tiles round the car (a challenger).
         if vehicle.check_lanes_from(LaunchConfiguration('lanes_from').perform(context),
                                     lane_graph) == 'tiles':
@@ -980,11 +989,12 @@ def generate_launch_description():
                                           'lanemap (the lane layer in lanemap:=, a '
                                           'challenger)'),
         DeclareLaunchArgument('lanemap', default_value='',
-                              description='a tiles folder whose lane layer (lanemap/) the '
-                                          'lane parts read: the planner with '
-                                          'lane_graph:=lanemap (a challenger, the lane '
-                                          'layer plan); empty: the tiles beside the lane map '
-                                          '(<its folder>/chunks). Refused without a lane layer'),
+                              description='a tiles folder whose lane layer (lanemap/) every '
+                                          'lane part reads (the planner, behaviour, the '
+                                          "costmap's lanes): given, or with "
+                                          'lane_graph:=lanemap (a challenger, the lane layer '
+                                          'plan; empty: the tiles beside the lane map, '
+                                          '<its folder>/chunks). Refused without a lane layer'),
         DeclareLaunchArgument('lanes_from', default_value=vehicle.DEFAULT_LANES_FROM,
                               description='with lane_route and lane_graph:=lanelet2: osm '
                                           '(the whole map, read at the start) or tiles, the '

@@ -423,6 +423,103 @@ pub fn across(r: &Ramp, road: &Road, s: f64) -> Option<u8> {
     Some(cost)
 }
 
+/// The lane layer's lanes as roads this layer draws (the lane layer plan, step 4): each
+/// lane is the car's lane of a road of its own.
+///
+/// ```text
+///   ═══ kerb ═══════════════   ┐ EDGE_INSET
+///   ─── the oncoming lane ───  │ a lane beside going the other way, over its left line:
+///   ─── its left line ───────  ┼ a two-way road on that line, one lane each way: the
+///   ●── this lane ──────►      │ oncoming lane costs `wrong_lane`, as on lanes.yaml's
+///   ─── its right line ──────  ┘ two-way roads
+/// ```
+///
+/// The other way's lane is the one holding the point mirrored across the left line, driven
+/// the other way (`LaneletMap::lane_at`; the campus's two ways are often two OSM ways, each
+/// its own middle line, so a link alone would miss them).
+/// With no lane going the other way over its left line: a one-way road of one lane on its
+/// centre. The width is the lane's median width (its lines, as `half_widths` measures
+/// them); the kerb [`EDGE_INSET`] beyond its outer line, as `lanes.yaml`'s roads.
+#[must_use]
+pub fn roads_from_lanemap(map: &lanelet_map::LaneletMap) -> Vec<Road> {
+    map.lanelets()
+        .filter_map(|lane| {
+            let centre = &lane.centre;
+            if centre.len() < 2 {
+                return None;
+            }
+            let mut walked = 0.0;
+            let mut widths: Vec<(f64, f64)> = Vec::with_capacity(centre.len());
+            for (i, p) in centre.iter().enumerate() {
+                if i > 0 {
+                    walked += centre[i - 1].distance(*p);
+                }
+                widths.push(map.half_widths(lane.id, walked)?);
+            }
+            let mut sums: Vec<f64> = widths.iter().map(|(l, r)| l + r).collect();
+            sums.sort_by(f64::total_cmp);
+            let width = sums[sums.len() / 2];
+            if width <= 0.0 {
+                return None;
+            }
+            // Each centre point's way, and the point on the left line beside it.
+            let heading = |i: usize| {
+                let (a, b) = (
+                    centre[i.saturating_sub(1)],
+                    centre[(i + 1).min(centre.len() - 1)],
+                );
+                (b.y - a.y).atan2(b.x - a.x)
+            };
+            let left: Vec<(f64, f64)> = centre
+                .iter()
+                .zip(&widths)
+                .enumerate()
+                .map(|(i, (p, (l, _)))| {
+                    let h = heading(i);
+                    (p.x - l * h.sin(), p.y + l * h.cos())
+                })
+                .collect();
+            // A lane going the other way over the left line: one holding the point as far
+            // beyond that line as this lane's centre is inside it, driven the other way.
+            let i = centre.len() / 2;
+            let (h, (l, _)) = (heading(i), widths[i]);
+            let (x, y) = (
+                centre[i].x - 2.0 * l * h.sin(),
+                centre[i].y + 2.0 * l * h.cos(),
+            );
+            let oncoming = map
+                .lane_at(
+                    x,
+                    y,
+                    h + std::f64::consts::PI,
+                    std::f64::consts::FRAC_PI_4,
+                    0.0,
+                )
+                .is_some_and(|other| other.lanelet != lane.id);
+            let name = map.road_name(lane.id);
+            Some(if oncoming {
+                Road {
+                    name,
+                    points: left,
+                    width: 2.0 * width + 2.0 * EDGE_INSET,
+                    lanes: 2,
+                    oneway: false,
+                    edge_inset: EDGE_INSET,
+                }
+            } else {
+                Road {
+                    name,
+                    points: centre.iter().map(|p| (p.x, p.y)).collect(),
+                    width: width + 2.0 * EDGE_INSET,
+                    lanes: 1,
+                    oneway: true,
+                    edge_inset: EDGE_INSET,
+                }
+            })
+        })
+        .collect()
+}
+
 /// The most the lanes and the inflation make together: one below inscribed, so a lane
 /// never becomes a wall.
 pub const MAX_SUM: u8 = INSCRIBED - 1;
@@ -517,6 +614,75 @@ mod tests {
         };
         l.draw(&mut g, all);
         g
+    }
+
+    /// two_way() as a lane layer: edge lines 3 m each side of a dashed middle, east's lane
+    /// and west's (`reversed`) on it; `oneway`: east's lane only.
+    fn two_way_lanemap(oneway: bool) -> lanelet_map::LaneletMap {
+        use lanelet_map::yaml::{LaneItem, LineItem};
+        use lanelet_map::{LaneLayer, Paint};
+        let line = |id, paint, y: f64| LineItem {
+            id,
+            paint,
+            points: vec![[0.0, y], [20.0, y], [40.0, y]],
+        };
+        let east = LaneItem {
+            id: 10,
+            left: 2,
+            right: 1,
+            opposite: (!oneway).then_some(11),
+            dead_end: true,
+            road: Some("two-way".into()),
+            ..LaneItem::default()
+        };
+        let west = LaneItem {
+            id: 11,
+            left: 2,
+            right: 3,
+            reversed: true,
+            opposite: Some(10),
+            dead_end: true,
+            road: Some("two-way".into()),
+            ..LaneItem::default()
+        };
+        LaneLayer {
+            lines: vec![
+                line(1, Paint::Solid, -3.0),
+                line(2, Paint::Dashed, 0.0),
+                line(3, Paint::Solid, 3.0),
+            ],
+            lanes: if oneway { vec![east] } else { vec![east, west] },
+            stops: Vec::new(),
+        }
+        .map()
+    }
+
+    #[test]
+    fn the_lane_layers_lanes_cost_as_lanes_yamls_road() {
+        let roads = roads_from_lanemap(&two_way_lanemap(false));
+        assert_eq!(roads.len(), 2, "{roads:?}");
+        for road in &roads {
+            assert!(!road.oneway && road.lane_count() == 2 && (road.width - 7.0).abs() < 1e-9);
+            assert_eq!(road.name, "two-way");
+        }
+        let want = lanes(two_way());
+        let mut got = Lanes::new(roads, Ramp::default()).expect("good roads");
+        // Before a route, both lanes' centres low; then the route east keeps right.
+        for routed in [false, true] {
+            let mut want = want.clone();
+            if routed {
+                let route = [(1.0, -1.5), (39.0, -1.5)];
+                want.set_route(&route);
+                got.set_route(&route);
+            }
+            let (a, b) = (drawn(&want), drawn(&got));
+            assert_eq!(a.data, b.data, "routed: {routed}");
+        }
+        // One lane, nothing the other way: a one-way road of one lane on its centre.
+        let one = roads_from_lanemap(&two_way_lanemap(true));
+        assert_eq!(one.len(), 1);
+        assert!(one[0].oneway && one[0].lane_count() == 1 && (one[0].width - 4.0).abs() < 1e-9);
+        assert!(one[0].points.iter().all(|p| (p.1 + 1.5).abs() < 1e-9));
     }
 
     /// The most a 0.25 m cell's centre can be from the lane's (0.125 m of 1.5 m: line / 12).

@@ -9,6 +9,7 @@ The page: [docs/own-costmap.md](../../../docs/own-costmap.md).
   -> costmap -> /drivers/nav/costmap/local (+ _raw)   odom, 20 m window, 5 Hz
              -> /drivers/nav/costmap/global (+ _raw)  map, the map's size, 4 Hz
 lane_costs:= a lanes.yaml, and /plan -> the lanes layer on the global one (a challenger)
+  with lanemap:= the tiles' lane layer instead: each lane a road of its own (the lane layer plan)
 lane_source:=camera|both, and /perception/lane/geometry -> the same costs from the camera's lines
 costmap_chunks:= a chunks folder, and /drivers/nav/planner/route -> the global one holds
   only the 64 m chunks round the car and along the route ahead, not /map (TODO 175)
@@ -60,6 +61,12 @@ Each road of the lane map as a soft cost over the inflation, global costmap only
 | over the centre line (two-way) | 150 (`wrong_lane`) |
 | the kerb | 200 (`kerb`), rising from the edge line |
 | 1 m past the kerb | 200 (`off_road`), then nothing |
+
+Or the lane layer (`{"lanemap": folder}`, `navigation.launch.py lanemap:=`): loaded whole
+and validated (a bad one: no start), each lane a road of its own
+(`lanes::roads_from_lanemap`): two-way on its left line where a lane goes the other way
+beyond it, else one-way on its centre. On a plain two-way road, cell for cell the same
+costs as the `lanes.yaml` road (a test).
 
 The block's `source` (`lane_source:=`): `map` (the default, its `roads`), `camera` (the
 lane finder's lines, `camera_lanes.rs`: the same ramp; the left line is the centre line

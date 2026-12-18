@@ -329,8 +329,23 @@ fn text(v: &Value, key: &str) -> Result<String> {
 /// The lanes block: {"roads": [{name, points: [[x, y]...], width, lanes, oneway,
 /// edge_inset}], "ramp": {line, wrong_lane, kerb, off_road, off_road_band}} (the ramp and
 /// each of its keys optional: costmap::Ramp's defaults).
+///
+/// Or {"lanemap": "<tiles folder>", "ramp": ...} (`lanemap:=`, the lane layer plan's step
+/// 4): the folder's lane layer, loaded whole and validated (a bad one: no start), each
+/// lane drawn as a road of its own (`costmap::lanes::roads_from_lanemap`).
 fn lanes_from(v: &Value) -> Result<Lanes> {
-    Ok(Lanes::new(roads_from(v)?, ramp_from(v)?)?)
+    let roads = match v["lanemap"].as_str() {
+        Some(dir) => {
+            let (layer, _) = lanelet_map::LaneLayer::load_checked(
+                std::path::Path::new(dir),
+                &Default::default(),
+            )
+            .map_err(|e| anyhow!("lanemap {dir}: {e}"))?;
+            costmap::lanes::roads_from_lanemap(&layer.map())
+        }
+        None => roads_from(v)?,
+    };
+    Ok(Lanes::new(roads, ramp_from(v)?)?)
 }
 
 /// The block's roads.
