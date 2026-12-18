@@ -59,4 +59,4 @@ The node, its parameters and rules: the module docstring of `rc-node`'s `main.rs
 cd ros/inputs/aav_rc && cargo test -p rc-core   # tools/test.sh runs it
 ```
 
-The process: `aav_legacy_py`'s `test_uplink_chain.py` runs it beside the Rust bridge.
+The process: `aav_legacy`'s `test_uplink_chain.py` runs it beside the Rust bridge.

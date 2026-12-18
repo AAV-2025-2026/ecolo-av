@@ -31,7 +31,7 @@ be private (an org's private repos don't show to non-members), or not on GitHub.
 
 | Repo | What it is | Language, hardware | State | In `aav`? | Pull in next? |
 |---|---|---|---|---|---|
-| AAV_cortex | the ESP32 actuator firmware (RC override, the Pi's UART), a Pico 2 status display, a Pi serial bridge | C++ (PlatformIO, Pico SDK), Python ROS 2; ESP32, Pico 2 | working, on branch `6-pico2-aav-firmware` | partly: `firmware/legacy/`, and its UART protocol in `aav_legacy_py` | the Pi-side display script, if the status display stays |
+| AAV_cortex | the ESP32 actuator firmware (RC override, the Pi's UART), a Pico 2 status display, a Pi serial bridge | C++ (PlatformIO, Pico SDK), Python ROS 2; ESP32, Pico 2 | working, on branch `6-pico2-aav-firmware` | partly: `firmware/legacy/`, and its UART protocol in `aav_legacy` | the Pi-side display script, if the status display stays |
 | Motor-Control | the 2024-25 micro-ROS motor firmware: a fork | C++, micro-ROS; ESP32 | inactive since 2025 | no | no. What it taught us: branch `FinalRev` (4166ec0) reads the steering's position from the **steering Jrk G2's own feedback**, `jrk_steer.getScaledFeedback()`, 0-4095 mapped to -1..+1 (`src/esp32_ros_pcb/uRos_fns/uRos_fns.cpp:187`). So the Jrk may already have a position sensor wired (team-todo.md B6, audit D6, D7) |
 | Motor_Steering | a Pi speed controller and UART bridge, an ESP32 add-on, sims, MATLAB steering geometry | Python ROS 2, C++, MATLAB; Pi 5, ESP32 | prototype | partly: its geometry in `docs/reference/` and `vehicle.yaml` | its 250 ms link timeout idea, for today's ESP32 (but braking, not releasing) |
 | Navigation-BehaviorPlanning | a README title | none | empty | no | no |
@@ -42,7 +42,7 @@ be private (an org's private repos don't show to non-members), or not on GitHub.
 | Odometry | merges a SLAM pose and the IMU into `/odom` | Python ROS 2 | prototype; nothing publishes its input | no | no: robot_localization does this |
 | Real-Time-OS | a QNX layer: command picking, a SQLite logger, body control, a QNX image for a Pi 4 | C, C++; Pi 4 on QNX 8 | prototype: its own README lists the watchdog, e-stop and CAN as not done | no | no: twist_mux, the spine's watchdog and `ros2 bag` cover it ("No QNX" is Tentative, Q23) |
 | User-Interface | the in-car HUD: a Flutter app, a Flask ROS node, offline routing and place search | Dart/Flutter, Python ROS 2; the UI Pi | a working demo, on mock data | partly: ported, then archived 25 Oct to `archive/2026-27-flutter-hud/` (the app; `maincar` as `aav_hud`); its route maths lives on in `aav_routes/route.py` | **its place database `ottawa.db` (51 MB)**: the map window's place search reads it |
-| Wheel_Encoders | a Pico 2 that counts wheel spokes and sends them over Ethernet | Arduino C++; Pico 2, W5500 | working demo | yes: rewritten in Rust (`firmware/spine/boards/wheel-encoder-pico2`, 15 Oct), and `aav_legacy_py` | its 3D-printed case files |
+| Wheel_Encoders | a Pico 2 that counts wheel spokes and sends them over Ethernet | Arduino C++; Pico 2, W5500 | working demo | yes: rewritten in Rust (`firmware/spine/boards/wheel-encoder-pico2`, 15 Oct), and `aav_legacy` | its 3D-printed case files |
 | joy_teleop_ackerman | joystick to Ackermann commands, with deadman buttons | Python ROS 2 | working | no: stock teleop replaced it; its button map lives on in `aav_teleop` | no |
 | yahboom-IMU | the Yahboom IMU driver | C++ ROS 2; Pi 4 | working | yes, rewritten in Rust: `ros/sensors/aav_imu_yahboom` (the C++ copy went on 11 Oct) | no |
 

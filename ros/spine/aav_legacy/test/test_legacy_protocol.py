@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 import struct
 
-from aav_legacy_py import legacy_protocol as lp
-from aav_legacy_py.legacy_protocol import (
+from aav_legacy import legacy_protocol as lp
+from aav_legacy.legacy_protocol import (
     crc8, FRAME_V2_LEN, FrameV2, LegacyMapping,
     MODE_COMPUTER, MODE_STOPPED, pack_frame, pack_frame_v2, pack_uplink, stop_command,
     SWITCH_NONE, SWITCH_RC_VIA_ROS, to_legacy, unpack_frame, unpack_frame_v2, unpack_uplink,
@@ -354,7 +354,7 @@ def test_rust_uplink_vectors_are_what_this_module_packs_and_reads():
 
 
 def test_from_pedals_any_brake_lands_past_the_firmwares_dead_band():
-    from aav_legacy_py.legacy_protocol import BRAKE_FULL, BRAKE_RELEASED, from_pedals
+    from aav_legacy.legacy_protocol import BRAKE_FULL, BRAKE_RELEASED, from_pedals
     m = LegacyMapping()
     _, speed, accel = from_pedals(0.0, 0.0, 0.01, m)
     assert speed == 0.0
@@ -365,7 +365,7 @@ def test_from_pedals_any_brake_lands_past_the_firmwares_dead_band():
 
 
 def test_from_pedals_throttle_is_the_speed_number_and_never_with_the_brake():
-    from aav_legacy_py.legacy_protocol import from_pedals
+    from aav_legacy.legacy_protocol import from_pedals
     m = LegacyMapping()
     assert from_pedals(0.0, 0.4, 0.0, m)[1:] == (0.4, 0.0)
     # The firmware would ignore 0.02: a creep instead (TODO 285)
@@ -375,7 +375,7 @@ def test_from_pedals_throttle_is_the_speed_number_and_never_with_the_brake():
 
 
 def test_from_pedals_steers_as_to_legacy():
-    from aav_legacy_py.legacy_protocol import from_pedals
+    from aav_legacy.legacy_protocol import from_pedals
     m = LegacyMapping(max_steering_angle=0.5)
     for angle in (-0.5, -0.1, 0.0, 0.2, 0.5):
         assert from_pedals(angle, 0.3, 0.0, m)[0] == to_legacy(1.0, angle, m)[0]

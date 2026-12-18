@@ -1,8 +1,8 @@
 """What the bridge reports it wrote (/control/car/link_frame): the bookkeeping. No ROS."""
 
-from aav_legacy_py.legacy_protocol import (CAL_MODE_JOG, crc8, pack_frame, pack_frame_v2,
-                                           pack_frame_v3, pack_frame_v4)
-from aav_legacy_py.link_report import frame_fields, LinkReport
+from aav_legacy.legacy_protocol import (CAL_MODE_JOG, crc8, pack_frame, pack_frame_v2,
+                                        pack_frame_v3, pack_frame_v4)
+from aav_legacy.link_report import frame_fields, LinkReport
 import pytest
 
 

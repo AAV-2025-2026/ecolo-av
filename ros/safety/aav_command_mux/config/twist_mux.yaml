@@ -66,7 +66,7 @@ twist_mux:
         topic: /safety/estop           # brake directly on /safety/estop, so this is the second layer.
         timeout: 0.0
         priority: 255
-      no_timeout:               # aav_legacy_py's legacy_uart_bridge: true while it drives the 2025-26
+      no_timeout:               # aav_legacy's legacy_uart_bridge: true while it drives the 2025-26
         topic: /safety/legacy_uart_bridge/lock  # C++ ESP32 (frame_version 1), which has NO
         timeout: 0.0            # command timeout: if the bridge or the Orin dies, the last
         priority: 60            # throttle stays on. 60 holds every program (scripted 50, the

@@ -89,8 +89,7 @@ current): after adding, moving or removing a package, run
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
-| [aav_legacy](../ros/spine/aav_legacy/README.md) | Rust | legacy_uart_bridge in Rust (rclrs) | `crates/legacy-bridge` | `crates/legacy-node` | `test/` | - |
-| [aav_legacy_py](../ros/spine/aav_legacy_py/README.md) | Python | Interim backend for the 2025-26 hardware | `aav_legacy_py/(5 modules)` | `aav_legacy_py/legacy_uart_bridge.py` | `test/` | `config/`, `launch/` |
+| [aav_legacy](../ros/spine/aav_legacy/README.md) | Rust | legacy_uart_bridge in Rust (rclrs) | `crates/legacy-bridge`, `aav_legacy/(5 modules)` | `crates/legacy-node` | `test/` | `config/`, `launch/` |
 | [aav_spine](../ros/spine/aav_spine/README.md) | Rust | spine_bridge in Rust (rclrs) | `crates/spine-bridge` | `crates/bridge-node` | - | - |
 | [aav_spine_py](../ros/spine/aav_spine_py/README.md) | Python | Backend for the real car on the CAN spine | `aav_spine_py/(4 modules)` | `aav_spine_py/spine_bridge.py` | `test/` | `config/`, `launch/` |
 

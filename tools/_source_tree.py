@@ -29,7 +29,7 @@ PACKAGES = (
     'sensors/aav_camera_stream',
     'sim/aav_bench',
     'sim/aav_sim_models',
-    'spine/aav_legacy_py',
+    'spine/aav_legacy',
 )
 
 sys.path[1:1] = [folder for folder in (str(ROOT / 'ros' / p) for p in PACKAGES)

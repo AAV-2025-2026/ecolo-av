@@ -1,4 +1,4 @@
-//! `legacy_uart_bridge`'s logic, with no ROS: the Rust twin of `aav_legacy_py`'s
+//! `legacy_uart_bridge`'s logic, with no ROS: the Rust twin of the Python yardstick's
 //! `legacy_protocol.py` (the mapping), `uart_relay.py`, `speed_control.py`,
 //! `uplink_reader.py` and `link_report.py`; and `encoder_udp`'s wheel speed (`encoder`).
 //!

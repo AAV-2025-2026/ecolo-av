@@ -145,7 +145,7 @@ def test_the_measured_stop_limits_the_braking():
     ego = load('control', 'aav_ego', 'config', 'ego.yaml')['ego']['ros__parameters']
     car = load('bringup', 'aav_description', 'config', 'vehicle.yaml')
     car['actuators']['pi_loop_decel'] = 0.5
-    legacy = dict(load('spine', 'aav_legacy_py', 'config', 'legacy.yaml')[
+    legacy = dict(load('spine', 'aav_legacy', 'config', 'legacy.yaml')[
         'legacy_uart_bridge']['ros__parameters'])
     legacy['speed_loop.mode'] = 'pi'
     motion, coasting = motion_from(ego, car, 'uart', 10.0, 0.1, legacy=legacy)
@@ -158,7 +158,7 @@ def test_motion_from_the_real_configs():
     car = load('bringup', 'aav_description', 'config', 'vehicle.yaml')
     spine = load('spine', 'aav_spine_py', 'config', 'spine.yaml')['spine_bridge'][
         'ros__parameters']
-    legacy = load('spine', 'aav_legacy_py', 'config', 'legacy.yaml')['legacy_uart_bridge'][
+    legacy = load('spine', 'aav_legacy', 'config', 'legacy.yaml')['legacy_uart_bridge'][
         'ros__parameters']
     motion, coasting = motion_from(ego, car, 'spine', 10.0, 0.1, spine=spine)
     assert not coasting
@@ -190,7 +190,7 @@ def test_the_lock_counts_on_more_room_than_the_car_model_needs():
     car = load('bringup', 'aav_description', 'config', 'vehicle.yaml')
     spine = load('spine', 'aav_spine_py', 'config', 'spine.yaml')['spine_bridge'][
         'ros__parameters']
-    legacy = load('spine', 'aav_legacy_py', 'config', 'legacy.yaml')['legacy_uart_bridge'][
+    legacy = load('spine', 'aav_legacy', 'config', 'legacy.yaml')['legacy_uart_bridge'][
         'ros__parameters']
     cfg = ActuatorConfig.from_vehicle(car)
     speeds = [0.1 * i for i in range(1, int(ego['max_speed'] / 0.1 + 0.5) + 1)]

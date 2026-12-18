@@ -18,7 +18,7 @@ flashed and proven on the car.
 
 | Input | How |
 |---|---|
-| The Motor-Pi | UART1 on GPIO16 (RX) / 17 (TX), 115200 8N1: 13-byte frames from `aav_legacy_py`'s `legacy_uart_bridge` |
+| The Motor-Pi | UART1 on GPIO16 (RX) / 17 (TX), 115200 8N1: 13-byte frames from `aav_legacy`'s `legacy_uart_bridge` |
 | The RC receiver | iBUS on UART2, GPIO32, 115200 (IBusBM library) |
 | A browser | WiFi: a status page and a log, below |
 

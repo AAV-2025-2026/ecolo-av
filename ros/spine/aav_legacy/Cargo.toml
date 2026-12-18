@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-# legacy-bridge: the bridge's logic without ROS (aav_legacy_py's legacy_protocol.py,
+# legacy-bridge: the bridge's logic without ROS (the Python yardstick's legacy_protocol.py,
 #   uart_relay.py, speed_control.py, uplink_reader.py and link_report.py, ported), on the
 #   firmware's own frames (legacy-link): cargo test -p legacy-bridge
 # legacy-node: the ROS node (rclrs), binary `legacy_uart_bridge`. colcon builds it through

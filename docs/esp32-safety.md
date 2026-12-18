@@ -41,9 +41,8 @@ against the code; the proofs are in the last table.
 | iBUS | the RC sticks and switches | the RC receiver |
 
 **Rust by default** (Ben, 17 Nov: "Rust tomorrow"): the output mux (`aav_io_mux`),
-the bridge (`aav_legacy`) and `rc_driver` (`aav_rc`) run in Rust. The bridge and
-`rc_driver` fall back (`legacy_impl:=python`, `rc_impl:=python`); the Python muxes were
-removed on 22 Nov. The bridge packs its frames with the firmware's own
+the bridge (`aav_legacy`) and `rc_driver` (`aav_rc`) run in Rust, with no Python
+fall-back: the muxes' went on 22 Nov, `rc_driver`'s on 15 Dec, the bridge's on 17 Dec. The bridge packs its frames with the firmware's own
 `legacy-link`, so the Pi and the ESP32 share one copy of the bytes.
 
 **The heartbeat is the output mux's counter.** Wherever the output mux runs (the Orin,
@@ -288,9 +287,9 @@ joystick is for stands only.
 
 `spine.rs`, `fsm.rs`: `firmware/spine/crates/spine-core/src/`. `link.rs`, `health.rs`,
 `actuators.rs`, `spine_board.rs`, `calibration.rs`: `firmware/spine/crates/spine-board/src/`.
-`legacy_uart_bridge.py`, `legacy_protocol.py`: `ros/spine/aav_legacy_py/aav_legacy_py/` (the Python
-fall-back). `relay.rs`: `ros/spine/aav_legacy/crates/legacy-bridge/src/`; `main.rs`:
-`ros/spine/aav_legacy/crates/legacy-node/src/` (the Rust bridge, the default). The
+`uart_relay.py`, `legacy_protocol.py`: `ros/spine/aav_legacy/aav_legacy/` (the Python
+yardstick; its node went on 17 Dec). `relay.rs`: `ros/spine/aav_legacy/crates/legacy-bridge/src/`; `main.rs`:
+`ros/spine/aav_legacy/crates/legacy-node/src/` (the Rust bridge, the only one). The
 two give the same frames, byte for byte: `legacy-bridge`'s `tests/vectors.rs`.
 
 | Statement | Code | Test |
@@ -320,7 +319,7 @@ two give the same frames, byte for byte: `legacy-bridge`'s `tests/vectors.rs`.
 | The counter: +1 per command, only while OPEN | `ros/safety/aav_io_mux/aav_io_mux/output_mux.py:109-112` | `test_heartbeat.py`: `test_it_counts_each_command_and_wraps_in_a_byte`, `test_it_never_moves_by_itself` |
 | The bridge leaves 5 stop frames as it ends | `main.rs` (`leave_braked`); `legacy_uart_bridge.py:350-358` | |
 | The joystick's SILENT 0.5 s, FROZEN 2 s | `ros/inputs/aav_teleop/config/joy_alive.yaml:10-15`, `ros/safety/aav_safety/aav_safety/joy_alive.py` | `test_joy_alive.py`: `test_frozen_values_while_driving_stop_after_frozen_after` |
-| The bridge copies, never makes, the counter | `relay.rs` (`heartbeat`, `frame`); `ros/spine/aav_legacy_py/aav_legacy_py/uart_relay.py:93`, `:164-185` | `the_counter_is_relayed_never_made_up`; `test_the_counter_moves_only_when_the_orin_sends_one`; `test_when_ego_goes_quiet_it_sends_stops_with_the_last_counter` |
+| The bridge copies, never makes, the counter | `relay.rs` (`heartbeat`, `frame`); `ros/spine/aav_legacy/aav_legacy/uart_relay.py:93`, `:164-185` | `the_counter_is_relayed_never_made_up`; `test_the_counter_moves_only_when_the_orin_sends_one`; `test_when_ego_goes_quiet_it_sends_stops_with_the_last_counter` |
 | The bridge reads only `/control/car/heartbeat` | `main.rs` (`control/car/heartbeat`); `legacy_uart_bridge.py:150` | `test_heartbeat_chain.py` (both bridges; the Rust one with the Rust muxes) |
 | The car refuses `screens:=` | `ros/safety/aav_io_mux/aav_io_mux/provenance.py:278-281` | `test_the_real_car_refuses_the_screens_rule` |
 | ego sends at 50 Hz and stops on 0.3 s of quiet | `ros/control/aav_ego/crates/ego-node/src/ego.rs` (`cmd_timeout`), `ego.yaml:19` | |
@@ -329,7 +328,7 @@ two give the same frames, byte for byte: `legacy-bridge`'s `tests/vectors.rs`.
 | hw_panel speed buttons off on the real car | `ros/hud/aav_hud/crates/panel-core/src/gate.rs:1-8` | `the_preflight_refuses_the_real_car_without_a_driven_wheel_speed` |
 | `motor_pi_alone`: mux, ego, joystick, bridge on the Pi | `ros/bringup/aav_bringup/config/machines/motor_pi_alone.yaml` | `test_every_machine_file_loads_and_starts` (launch only) |
 | `laptop.yaml`: joystick and detector only | `ros/bringup/aav_bringup/config/machines/laptop.yaml` | |
-| The car's file says version 1, uplink off | `ros/spine/aav_legacy_py/config/legacy.yaml` | |
+| The car's file says version 1, uplink off | `ros/spine/aav_legacy/config/legacy.yaml` | |
 | C++: no timeout, holds the last values | `firmware/legacy/aav_umod_esp32/src/main.cpp:162-186`, `modules/ros2_handler/ros2_handler.cpp` | `tools/tests/test_legacy_cpp.py` (the frame only) |
 | C++: OTA update page | `firmware/legacy/aav_umod_esp32/src/main.cpp:64` | |
 | No e-stop input on the ESP32 yet | `boards/esp32-umod/src/main.rs:200-210` | |

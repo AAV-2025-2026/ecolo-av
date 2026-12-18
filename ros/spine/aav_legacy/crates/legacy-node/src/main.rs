@@ -1,5 +1,5 @@
 //! legacy_uart_bridge, in Rust: drive the ESP32 from ego's commands, and relay the Orin's
-//! heartbeat. The same node as aav_legacy_py's legacy_uart_bridge.py, topic for topic.
+//! heartbeat. The Python node it was ported from went on 17 Dec (tag save/legacy-py-2026-12-17b).
 //!
 //! Subscribes  control/car/actuator_cmd  ackermann_msgs/AckermannDriveStamped: ego's command,
 //!                               from the output mux (target car). Never /ego/actuator_cmd
@@ -27,7 +27,7 @@
 //!             3 (20) or 4 (24: version 3 and the wheel speed), packed by the firmware's
 //!             own legacy-link
 //! Reads       uplink frames on the same port, with uplink true
-//! Parameters  every one of the Python's (aav_legacy_py's config/legacy.yaml); adaptive_brake
+//! Parameters  every one of config/legacy.yaml's; adaptive_brake
 //!             (false; true needs speed_loop.mode pi), adaptive_brake.* (the car model) and
 //!             brake.* (the brake's limits), from vehicle.yaml through legacy.launch.py;
 //!             speed_loop.on_stands (false), the only live one: a person says the wheels

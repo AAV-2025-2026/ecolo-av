@@ -49,11 +49,11 @@ from __future__ import annotations
 import math
 from typing import Optional, Tuple, TYPE_CHECKING
 
-from aav_legacy_py.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF,
-                                           from_pedals, LegacyMapping, pack_frame, pack_frame_v2,
-                                           pack_frame_v3, pack_frame_v4, stop_command,
-                                           to_legacy)
-from aav_legacy_py.speed_control import Pedals, SpeedControl
+from aav_legacy.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF,
+                                        from_pedals, LegacyMapping, pack_frame, pack_frame_v2,
+                                        pack_frame_v3, pack_frame_v4, stop_command,
+                                        to_legacy)
+from aav_legacy.speed_control import Pedals, SpeedControl
 
 if TYPE_CHECKING:   # the bridge passes one in; the relay only calls it
     from aav_description.adaptive_brake import AdaptiveBrake, BrakeOut

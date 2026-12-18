@@ -15,9 +15,9 @@ The frames are the real protocol, made by the bridge's own relay (version 2, TOD
 the bridge's 50 Hz, from ego's command and the Orin's counter, which moves by one a frame
 while the Orin is alive. `--bridge rust` (the default with `tools/esp32.sh qemu-check`,
 as on the car since 17 Nov): aav_legacy's Relay, through its `relay_frames` example
-(`--relay-bin`); `--bridge python`: aav_legacy_py's `uart_relay.Relay`. Both write the same
-bytes (aav_legacy's vectors check it). The firmware logs four kinds of line
-(src/main.rs):
+(`--relay-bin`); `--bridge python`: its Python yardstick, `aav_legacy/uart_relay.py`'s
+`Relay`. Both write the same bytes (aav_legacy's vectors check it). The firmware logs four
+kinds of line (src/main.rs):
 
   EVENT   t=<ms> mode=.. armed=.. estop=.. throttle=.. brake=.. ... faults=..  on a change
   STATUS  the same, every 200 ms
@@ -76,12 +76,12 @@ import time
 from typing import Callable, Iterable, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros/spine/aav_legacy_py'))
-from aav_legacy_py.legacy_protocol import (  # noqa: E402
+sys.path.insert(0, str(ROOT / 'ros/spine/aav_legacy'))
+from aav_legacy.legacy_protocol import (  # noqa: E402
     LegacyMapping, MODE_COMPUTER, MODE_RC_DIRECT, MODE_STOPPED, pack_frame, pack_frame_v2,
     stop_command, SWITCH_NONE, SWITCH_RC_DIRECT, SWITCH_RC_VIA_ROS, to_legacy, Uplink,
     UplinkParser)
-from aav_legacy_py.uart_relay import Relay  # noqa: E402,I100
+from aav_legacy.uart_relay import Relay  # noqa: E402,I100
 STOP_COMMAND = stop_command  # the bridge's stale stop, for the tests
 
 # The firmware's numbers (spine-core's SpineConfig, spine-board's Calibration::TODAY).
@@ -690,7 +690,7 @@ class Firmware:
 
 
 def python_relay() -> Callable[[float, float, int], bytes]:
-    """aav_legacy_py's relay (frame_version 2): ego's command, fresh, and the counter."""
+    """aav_legacy's Python yardstick relay (frame_version 2): ego's command and the counter."""
     relay = Relay(LegacyMapping(), 0.3, 2)
 
     def frame(speed, steering, counter):
@@ -1020,7 +1020,7 @@ def main(argv=None) -> int:
                     '(--log): for the first check')
     ap.add_argument('--bridge', choices=('rust', 'python'), default='python',
                     help="whose relay makes the frames: aav_legacy's (needs --relay-bin) "
-                    "or aav_legacy_py's")
+                    'or its Python yardstick (aav_legacy/uart_relay.py)')
     ap.add_argument('--relay-bin', type=Path,
                     help="aav_legacy's relay_frames example, for --bridge rust")
     ap.add_argument('--no-retry', action='store_true',

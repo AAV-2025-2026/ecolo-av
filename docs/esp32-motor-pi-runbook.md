@@ -96,15 +96,15 @@ session 6 anyway. `services` refuses while the 2025-26 `aav_serial_bridge` is en
 
 ## If the Rust nodes misbehave
 
-Since 17 Nov the Motor Pi's nodes run in Rust by default. The bridge and the RC driver
-have the Python as a fall-back, one switch away; the others have none since 20 and 22 Nov
-([0.4 on the car](history/release-0.4-rc1.md)):
+Since 17 Nov the Motor Pi's nodes run in Rust by default. None has a Python fall-back
+now: the others went on 20 and 22 Nov ([0.4 on the car](history/release-0.4-rc1.md)), the
+RC driver on 15 Dec and the bridge on 17 Dec:
 
 | Node | Fall-back |
 |---|---|
 | The muxes (output and sensor) | none since 22 Nov: the Python was removed (`save/python-fallbacks-1`) |
-| The ESP32's UART bridge | `~/aav-jazzy/aav.sh car motor_pi_alone -- legacy_impl:=python` |
-| The RC driver | `~/aav-jazzy/aav.sh car motor_pi_alone -- rc_impl:=python` |
+| The ESP32's UART bridge | none since 17 Dec: the Python was removed (`save/legacy-py-2026-12-17b`) |
+| The RC driver | none since 15 Dec: the Python was removed (`save/python-fallbacks-2026-12-15`) |
 | The joystick's check (joy_alive) | none since 20 Nov: the Python was removed (`save/python-safety-nodes`) |
 | The stop-sign watcher | none since 22 Nov: the Python was removed (`save/python-fallbacks-1`) |
 | The point driver (on the Orin, not the Motor Pi) | none since 22 Nov: the Python was removed (`save/python-fallbacks-1`) |

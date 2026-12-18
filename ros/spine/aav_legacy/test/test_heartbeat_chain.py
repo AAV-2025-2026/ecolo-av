@@ -9,10 +9,8 @@ pseudo-terminal this test reads, byte for byte what the ESP32 would get.
   ego stops                    -> frames still come at 50 Hz: stops, the counter frozen
   Gazebo announces SIM as well -> the gate shuts: not one heartbeat, the counter never moves
 
-Each test runs twice (conftest's impl): the Python bridge in this process, and the Rust one
-(aav_legacy, the car's default since 17 Nov) as a process. The muxes are aav_io_mux's
-both times, as processes (the Python muxes went on 22 Nov): with the Rust bridge, the
-Rust-to-Rust heartbeat chain.
+The bridge (aav_legacy's, the only one since the Python went on 17 Dec) and the muxes
+(aav_io_mux's) are Rust, each a process: the Rust-to-Rust heartbeat chain.
 """
 
 import fcntl
@@ -25,8 +23,7 @@ import pytest
 
 try:
     from aav_interfaces.msg import DataSource, Heartbeat, SensorSource
-    from aav_legacy_py.legacy_protocol import FRAME_V2_LEN, SYNC, unpack_frame_v2
-    from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
+    from aav_legacy.legacy_protocol import FRAME_V2_LEN, SYNC, unpack_frame_v2
     from ackermann_msgs.msg import AckermannDriveStamped
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
@@ -59,7 +56,7 @@ def frames_in(data):
 class Run:
     """The muxes, the bridge on a pseudo-terminal, and a test node, spun together."""
 
-    def __init__(self, gazebo=False, impl='python'):
+    def __init__(self, gazebo=False):
         os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
         self.master, slave = os.openpty()
         port = os.ttyname(slave)
@@ -74,11 +71,8 @@ class Run:
         rclpy.init(args=args, domain_id=domain)
         self.executor = SingleThreadedExecutor()
         self.nodes = [RustNode('aav_io_mux', 'sensor_mux', args, domain),
-                      RustNode('aav_io_mux', 'output_mux', args, domain)]
-        if impl == 'rust':
-            self.nodes.append(RustNode('aav_legacy', 'legacy_uart_bridge', args, domain))
-        else:
-            self.nodes.append(LegacyUartBridge())
+                      RustNode('aav_io_mux', 'output_mux', args, domain),
+                      RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)]
         self.test = rclpy.create_node('heartbeat_test')
         self.nodes.append(self.test)
         self.heartbeats = []
@@ -141,8 +135,8 @@ class Run:
 
 
 @pytest.fixture
-def run(request, impl):
-    r = Run(**getattr(request, 'param', {}), impl=impl)
+def run(request):
+    r = Run(**getattr(request, 'param', {}))
     yield r
     r.close()
 

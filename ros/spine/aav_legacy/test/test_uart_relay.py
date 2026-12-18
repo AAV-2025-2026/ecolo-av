@@ -3,10 +3,10 @@
 import math
 import os
 
-from aav_legacy_py.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF,
-                                           LegacyMapping, unpack_frame, unpack_frame_v2,
-                                           unpack_frame_v3, unpack_frame_v4)
-from aav_legacy_py.uart_relay import programs_locked, Relay, within
+from aav_legacy.legacy_protocol import (CAL_MODE_JOG, CAL_MODE_LIMP, CAL_MODE_OFF,
+                                        LegacyMapping, unpack_frame, unpack_frame_v2,
+                                        unpack_frame_v3, unpack_frame_v4)
+from aav_legacy.uart_relay import programs_locked, Relay, within
 import pytest
 import yaml
 
@@ -122,7 +122,7 @@ def test_programs_are_locked_out_of_the_firmware_with_no_timeout():
 
 
 def looped():
-    from aav_legacy_py.speed_control import SpeedControl
+    from aav_legacy.speed_control import SpeedControl
     return Relay(M, cmd_timeout=0.3, version=2, speed_loop=SpeedControl(), odom_timeout=0.3)
 
 
@@ -309,7 +309,7 @@ def test_calibration_ends_when_the_panel_stops_asking():
 # The adaptive brake on the car (TODO 258): the sim's adaptive_brake.py, after the pi loop.
 def pi_relay(adaptive):
     from aav_description.adaptive_brake import AdaptiveBrake
-    from aav_legacy_py.speed_control import SpeedControl
+    from aav_legacy.speed_control import SpeedControl
     return Relay(M, cmd_timeout=0.3, version=1, speed_loop=SpeedControl(),
                  adaptive_brake=AdaptiveBrake() if adaptive else None)
 

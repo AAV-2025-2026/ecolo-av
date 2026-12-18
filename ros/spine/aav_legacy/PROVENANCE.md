@@ -6,7 +6,8 @@ Ported for `ecolo-av` on 2026-11-17: a Rust rewrite of our own Python node and m
 `uplink_reader.py` and `link_report.py`, at commit `3cd39dc8`. No outside code: nothing new
 for `docs/acknowledgements.md` (the smooth stop's idea is Autoware's, already credited
 there for `speed_control.py`). The frames are `firmware/spine/crates/legacy-link`'s
-(ours), reused, not copied. The Python stays, as the fall-back (`legacy_impl:=python`).
+(ours), reused, not copied. The Python stayed as the fall-back (`legacy_impl:=python`)
+until 15 Dec, and the node itself until 17 Dec (below).
 
 | Part | From the Python |
 |---|---|
@@ -44,3 +45,17 @@ encoder parts of `legacy_protocol.py` (`encoder_counts`, `metres_per_count`,
 | `test/test_encoder_udp_node.py` | new: the process, UDP in, `/vehicle/odom` out |
 
 The same answers; a packet error is logged at most every 5 s, as before.
+
+## aav_legacy_py folded in (2026-12-17, TODO 2b)
+
+Ben, 15 Dec: one path, Python out of the stack. `aav_legacy_py` (ours, Ben's code) was
+folded into this package; its Python `legacy_uart_bridge.py` node, `setup.py` and package
+files were removed (tag `save/legacy-py-2026-12-17b`).
+
+| Here now | Was | Changed |
+|---|---|---|
+| `launch/legacy.launch.py` | `aav_legacy_py/launch/` | its package name; the `*_impl` help says rust only |
+| `config/legacy.yaml` | `aav_legacy_py/config/` | nothing (`steering_sign` as it was) |
+| `aav_legacy/*.py` (the yardstick, not installed) | `aav_legacy_py/aav_legacy_py/` | the import name `aav_legacy_py` → `aav_legacy` |
+| `test/` (the yardstick's tests, the chain tests) | `aav_legacy_py/test/` | the chain tests run the Rust bridge only |
+| `gen_vectors.py` | here | reads the modules beside it; `vectors.json`'s note only |

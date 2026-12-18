@@ -83,7 +83,7 @@ longer read, and the right stick pulled down is the RC's hard stop (`docs/firmwa
 - Pins, I2C addresses and calibration live here, in the firmware, never in ROS.
 - The CAN frames are `firmware/can/aav.dbc`'s. `spine-core`'s `protocol` and
   `can_codec.py` share generated test vectors; so do `legacy-link` and
-  `legacy_protocol.py`, and `wheel-encoder` and `aav_legacy_py`.
+  `legacy_protocol.py`, and `wheel-encoder` and `aav_legacy`.
 - A board crate is not a workspace member: each under `boards/` is its own workspace.
 
 ## Side Effects

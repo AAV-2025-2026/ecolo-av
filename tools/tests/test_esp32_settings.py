@@ -16,7 +16,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FRAME_RS = ROOT / 'firmware/spine/crates/legacy-link/src/frame.rs'
-LEGACY_YAML = ROOT / 'ros/spine/aav_legacy_py/config/legacy.yaml'
+LEGACY_YAML = ROOT / 'ros/spine/aav_legacy/config/legacy.yaml'
 GOLDEN = ROOT / 'firmware/status/golden.jsonl'
 CAR_DAY = ROOT / 'tools/car_day_build.sh'
 

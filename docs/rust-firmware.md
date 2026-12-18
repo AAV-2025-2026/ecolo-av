@@ -78,7 +78,7 @@ RC receiver ── iBUS, GPIO32 ────────────────
 
 | Feature | Link | For |
 |---|---|---|
-| `legacy-uart` (default) | the Motor-Pi's frames on GPIO16: **version 2**, with the Orin's heartbeat (below) | `aav_legacy_py`'s bridge with `frame_version: 2` |
+| `legacy-uart` (default) | the Motor-Pi's frames on GPIO16: **version 2**, with the Orin's heartbeat (below) | `aav_legacy`'s bridge with `frame_version: 2` |
 | `legacy-uart` + `link-v1` | the 2025-26 13-byte frames | the fallback: a drop-in for the C++ (`frame_version: 1`), no heartbeat |
 | `can` | `firmware/can/aav.dbc` v0.2.0 on the ESP32's TWAI controller, 500 kbit/s | the KEFC plan: `spine_bridge` on the Orin. Its pins are unknown (below) |
 | `uplink` (on) | the status frame back on TX1 (GPIO17), and the RC's three-position mode switch | on by default (T3.6): TX1's wire is assumed (H9; [the uplink](#the-uplink-the-esp32s-status-back-to-the-pi-24-oct)); off with `--no-default-features --features legacy-uart` |
@@ -159,7 +159,7 @@ Three witnesses agree on 21 frames and a noisy byte stream
 
 | Witness | Checked by |
 |---|---|
-| `legacy_protocol.py` made the bytes (what the Motor-Pi sends) | `gen_vectors.py`; aav_legacy_py's tests check the file is current |
+| `legacy_protocol.py` made the bytes (what the Motor-Pi sends) | `gen_vectors.py`; aav_legacy's tests check the file is current |
 | the 2025-26 C++ itself: `ros2_handler.cpp` and `jrk_g2.cpp`, compiled on the laptop with stand-in Arduino headers | `tools/tests/test_legacy_cpp.py`, with and without fused multiply-adds |
 | the Rust `legacy-link` crate | `cargo test -p legacy-link` (`tests/vectors.rs`) |
 
@@ -186,7 +186,7 @@ right?" Then: "yes build it".
 | Where | Does | Code |
 |---|---|---|
 | **Orin**: the output mux | +1 for each command it passes on, so only while its gate is OPEN; `/control/car/heartbeat` (`aav_interfaces/Heartbeat`: the command's header, `uint8 counter`) | `aav_io_mux/heartbeat.py`, `output_mux.py` |
-| **Motor Pi**: the bridge | copies the last counter into every frame, 50 Hz. Ego or the mux quiet: its stale-stop frames, the counter unchanged | `aav_legacy_py/uart_relay.py` |
+| **Motor Pi**: the bridge | copies the last counter into every frame, 50 Hz. Ego or the mux quiet: its stale-stop frames, the counter unchanged | `aav_legacy/uart_relay.py` |
 | **ESP32** | a frame is a command only when its counter changed. Unchanged for 100 ms: the spine's watchdog trips: brake full, throttle 0, **latched**, fault bit 1 (`CMD_TIMEOUT`, the same as a lost link) | `legacy-link::Heartbeat`, `spine-board::LegacyLink` |
 
 #### The frame, 17 bytes
@@ -229,7 +229,7 @@ can't re-arm it.
 | `legacy_uart_bridge` | `frame_version: 2` in the code | the same |
 | the car's `legacy.yaml` | **`frame_version: 2`** (since 12 Dec) | the Rust has been on the car's ESP32 since 28 Nov (Ben, 12 Dec: "We should go to version 2 of the frame"). Software only, no new wire; the hardware lead confirms it on [the bench](esp32-bench.md). Back to 1 only with the C++ (a roll-back): it reads only version 1 |
 
-Tests: `cargo test -p legacy-link -p spine-board`; aav_legacy_py's `test_uart_relay.py`,
+Tests: `cargo test -p legacy-link -p spine-board`; aav_legacy's `test_uart_relay.py`,
 `test_legacy_protocol.py` (the shared vectors: 14 version 2 cases and a noisy stream, in
 `legacy-link/vectors.json`) and `test_heartbeat_chain.py` (the muxes and the bridge on a
 pseudo-terminal); `pixi run esp qemu-check` (a frozen counter, bad CRCs, silence).
@@ -342,7 +342,7 @@ gives computer and RC direct with both maps.
 
 Tests: `cargo test -p legacy-link -p spine-board -p spine-core -p ibus -p jrk-g2`; the
 shared vectors (12 uplink cases in `legacy-link/vectors.json`, checked by
-`test_legacy_protocol.py`); aav_legacy_py's `test_uplink_reader.py` and
+`test_legacy_protocol.py`); aav_legacy's `test_uplink_reader.py` and
 `test_uplink_chain.py` (the bridge and `rc_driver` on ROS); `pixi run esp qemu-check` (the
 uplink at 50 Hz, its echo, the three modes: [the emulator](esp32-bench.md#before-the-board-the-emulator)).
 
@@ -754,7 +754,7 @@ Rust. The wheel encoder's Pico wasn't seen on the car's network on 21 Oct (`moto
 | `legacy-link` (15 Oct) | the 2025-26 UART link: the Motor-Pi's 13-byte frames, the C++'s resync, and the Jrk and DAC targets the C++ set, checked against the C++ itself. Since 24 Oct, version 2: the Orin's counter, flags, a CRC-8 (TODO 50). Since 1 Nov, version 3 (the steering calibration); since 6 Nov, version 4 (the wheel speed) | 121 |
 | `spine-board` (10 Oct) | the glue: throttle off before the brake, the direction only at zero throttle, I2C errors as fault bits. The `Board` trait. Since 11 Oct, two spoke sensors counted the 2025-26 way (moved to `wheel-encoder` on 15 Oct). Since 15 Oct, the `CommandLink` trait: `CanLink` or `LegacyLink`; since 24 Oct, `LegacyLink` reads version 2 frames and their heartbeat | 119 |
 | `wheel-core` (15 Oct) | the front wheel nodes' logic: Hall sensor pulses and their times to a speed, the zero-speed timeout, the WHEEL_SPEED frame. No board: the Arduino sends the frames (23 Oct) | 9 |
-| `wheel-encoder` (15 Oct) | the two spoke sensors, shared by the spine and the wheel encoder; the wheel encoder's UDP packet, checked against examples `aav_legacy_py` checks too | 12 |
+| `wheel-encoder` (15 Oct) | the two spoke sensors, shared by the spine and the wheel encoder; the wheel encoder's UDP packet, checked against examples `aav_legacy` checks too | 12 |
 | `sentinel` (15 Oct) | the status display: its I2C packet, 13 LCD pages, the knob, the beeps, the matrix, the link's watchdog | 40 |
 | `hd44780` (15 Oct) | the display's 16x2 LCD, 4-bit on GPIO pins | 5 |
 | `status-lines` (7 Nov) | the ESP32's JSON status lines (`firmware/status`), byte for byte as `golden.jsonl` | 20 |

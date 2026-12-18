@@ -4,7 +4,7 @@
 pub const BAUD: u32 = 115_200;
 
 /// How many frames a second the Motor-Pi sends: `legacy_uart_bridge`'s `rate_hz`
-/// (`ros/spine/aav_legacy_py/config/legacy.yaml`; `tools/tests/test_esp32_settings.py`
+/// (`ros/spine/aav_legacy/config/legacy.yaml`; `tools/tests/test_esp32_settings.py`
 /// checks the two match). The board only reports it: what it acts on is the 100 ms
 /// command timeout, which lets four frames in a row go missing.
 pub const FRAME_HZ: u32 = 50;

@@ -856,8 +856,8 @@ def check_io_mux_impl(impl):
 # Which legacy_uart_bridge runs (legacy.launch.py, car.launch.py, sim.launch.py esp32:=true;
 # legacy_impl:=): rust (aav_legacy, the default since Ben decided, 17 Nov: "Rust
 # tomorrow ... I don't think we want to do this again later"). legacy_impl:=python went on
-# 15 Dec (Ben: one path); aav_legacy_py keeps its Python bridge only as the chain tests'
-# yardstick, beside encoder_udp and legacy.launch.py, until they move (TODO). A hook.
+# 15 Dec (Ben: one path); the Python bridge itself on 17 Dec, its package (aav_legacy_py)
+# folded into aav_legacy (tag save/legacy-py-2026-12-17b). A hook.
 LEGACY_IMPLS = {'rust': 'aav_legacy'}
 DEFAULT_LEGACY_IMPL = 'rust'
 

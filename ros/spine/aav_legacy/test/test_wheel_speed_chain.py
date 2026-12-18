@@ -8,8 +8,7 @@ ESP32 would get. A test node publishes /vehicle/odom.
   odom at 20 Hz, 0.4 m/s   -> the frames carry 0.4 m/s
   odom stops (> 0.3 s)     -> the frames carry unknown (NaN): the firmware's lost-speed rule
 
-Each test runs twice (conftest's impl): the Python bridge in this process, and the Rust one
-(aav_legacy) as a process.
+The bridge is aav_legacy's Rust one, as a process.
 """
 
 import fcntl
@@ -21,8 +20,7 @@ from conftest import ros_nodes, RustNode
 import pytest
 
 try:
-    from aav_legacy_py.legacy_protocol import FRAME_V4_LEN, SYNC, unpack_frame_v4
-    from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
+    from aav_legacy.legacy_protocol import FRAME_V4_LEN, SYNC, unpack_frame_v4
     from nav_msgs.msg import Odometry
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
@@ -50,7 +48,7 @@ def frames_in(data):
 class Run:
     """The bridge on a pseudo-terminal and a test node, spun together."""
 
-    def __init__(self, impl):
+    def __init__(self):
         os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
         self.master, slave = os.openpty()
         self.slave = slave
@@ -61,10 +59,7 @@ class Run:
         domain = int(os.environ.get('AAV_TEST_DOMAIN') or random.randint(150, 230))
         rclpy.init(args=args, domain_id=domain)
         self.executor = SingleThreadedExecutor()
-        if impl == 'rust':
-            self.nodes = [RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)]
-        else:
-            self.nodes = [LegacyUartBridge()]
+        self.nodes = [RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)]
         self.test = rclpy.create_node('wheel_speed_test')
         self.nodes.append(self.test)
         self.odom = self.test.create_publisher(Odometry, '/vehicle/odom', 10)
@@ -110,8 +105,8 @@ class Run:
 
 
 @pytest.fixture
-def run(impl):
-    r = Run(impl)
+def run():
+    r = Run()
     yield r
     r.close()
 

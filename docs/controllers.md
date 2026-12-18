@@ -48,7 +48,7 @@ The basics (feedback, PID, Ackermann) are in [Learn: control](learn-control.md).
         │ speed + acceleration + steering angle
         ▼
  SPEED AND BRAKE: feed-forward + PI               wheel speed (+ the IMU)
-   now:   the ROS bridge (aav_legacy_py)   50 Hz
+   now:   the ROS bridge (aav_legacy)   50 Hz
    later: the ESP32, spine-core        100 Hz
         │ throttle (DAC)      │ brake target    │ steering target
         ▼                     ▼                 ▼
@@ -126,7 +126,7 @@ with `hold_brake` once stopped.
 | ✅ Benefits | acts before the error appears: no lag on a speed change; throttle **and** brake follow what ego wants (today the brake only comes on below 0.05 m/s); the PI stays small and calm; ego already sends the acceleration |
 | ❌ Weaknesses | only as good as the throttle and brake map: on the model, with a throttle 2x stronger than guessed, today's PI plus a feed-forward overshoots 88 % ([vehicle-model.md](vehicle-model.md#the-candidates-on-the-model)); needs the car measured first |
 | Needs | wheel speed (without it: feed-forward alone); the car's numbers (`max_accel`, `drag`, `max_brake` in `vehicle.yaml`); the IMU's acceleration helps while braking |
-| On our car | step 1: the ROS bridge, `aav_legacy_py/speed_control.py` (no ROS), 50 Hz, chosen by `speed_loop.mode: pi` in `legacy.yaml`. Step 3: `spine-core` on the ESP32, 100 Hz (the hardware lead's call) |
+| On our car | step 1: the ROS bridge, `aav_legacy/speed_control.py` (no ROS), 50 Hz, chosen by `speed_loop.mode: pi` in `legacy.yaml`. Step 3: `spine-core` on the ESP32, 100 Hz (the hardware lead's call) |
 | Status | **the choice.** Step 1 is written (on `main`), checked against a model car and Gazebo; the car stays on `mode: open` until it's tried on stands. The smooth stop is written (29 Oct): [section 2b](history/controllers-log.md#2b-the-smooth-stop-results-29-oct) |
 
 On the ESP32 this loop runs inside the spine's state machine
@@ -384,7 +384,7 @@ version of it all"), in Rust where it pays off.
 | Follow a path | **the one MPC** (MPPI with lag until 13 Dec, removed 15 Dec) | the MPC knows the steering's limits, sees the curve, and its barriers keep out of what the lidar sees |
 | A to B (`aav_drive_to_point`) | pure pursuit | the simplest follower for one point |
 | Speed and brake | **feed-forward + PI** | acts at once on ego's acceleration; the PI only cleans up; small enough for the ESP32 |
-| Where | the bridge first (`aav_legacy_py` `speed_control.py`, no firmware change), then `spine-core` on the ESP32 | start where we can test today; end next to the actuators |
+| Where | the bridge first (`aav_legacy` `speed_control.py`, no firmware change), then `spine-core` on the ESP32 | start where we can test today; end next to the actuators |
 | Steering motor | the Jrk G2's PID | already there; tune it, don't replace it |
 | LQR, Stanley | removed 26 Nov | cheap, but blind to limits; their scores stay in the log |
 | Speed MPC, LQI | not chosen / comparison | nothing they give that feed-forward + PI doesn't |
@@ -629,7 +629,7 @@ today's ESP32 has no wheel speed, so the 0.5 m/s exit can't fire there (TODO 0b)
 | The speed loop (PI, `smooth`) | `firmware/spine/crates/spine-core/src/speed_loop.rs` |
 | The spine's state machine | `firmware/spine/crates/spine-core/src/fsm.rs` (Arsh, PR #15) |
 | The speed LQI, its gains | `speed_loop.rs` (`SpeedLaw::Lqi`, `LqiConfig::MODEL`); `vehicle_model.py` (`speed_lqi`), `pixi run python3 tools/vehicle_model.py --lqi` |
-| The bridge's feed-forward + PI, the smooth stop | `ros/spine/aav_legacy_py/aav_legacy_py/speed_control.py` |
+| The bridge's feed-forward + PI, the smooth stop | `ros/spine/aav_legacy/aav_legacy/speed_control.py` |
 | The follower | `ros/control/aav_mpc/` (the one MPC; MPPI: git tag `save/mppi-2026-12-15`) |
 | ego (bicycle model, limits) | `ros/control/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
 | The model (speed, steering, lateral state space) | `ros/control/aav_ego/aav_ego/vehicle_model.py` |

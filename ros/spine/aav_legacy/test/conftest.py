@@ -1,11 +1,12 @@
 """
-The chain tests' bridge (and rc_driver) in either language, and the Rust muxes.
+The yardstick modules from source, and the chain tests' Rust nodes.
 
-Python (aav_legacy_py, aav_rc_py): the node in the test's own process, spun with it.
-Rust (aav_legacy, aav_rc, the defaults since 17 Nov; aav_io_mux, the only muxes
-since 22 Nov): the built binary in its own process group, on the test's ROS domain and this
-computer only, stopped by its process group. The `impl` fixture runs a test once with each;
-Rust is skipped where its packages aren't built.
+The Python modules in aav_legacy/ beside test/ are the Rust's yardstick (gen_vectors.py,
+the frames these tests read and write) and tools/esp32_qemu.py's library: never installed,
+so they are imported from the source tree. The chain tests run the built Rust nodes
+(aav_legacy's bridge, aav_rc's rc_driver, aav_io_mux's muxes), each in its own process
+group, on the test's ROS domain and this computer only, stopped by its process group; a
+test is skipped where its packages aren't built.
 """
 
 import os
@@ -16,9 +17,12 @@ import sys
 
 import pytest
 
+HERE = Path(__file__).resolve().parents[1]
 # The adaptive brake's tests (test_uart_relay.py) import aav_description from the source
 # tree, so tools/test.sh runs them without a built workspace.
-DESCRIPTION = Path(__file__).resolve().parents[3] / 'bringup' / 'aav_description'
+DESCRIPTION = HERE.parents[1] / 'bringup' / 'aav_description'
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 if str(DESCRIPTION) not in sys.path:
     sys.path.append(str(DESCRIPTION))
 
@@ -64,11 +68,3 @@ class RustNode:
 def ros_nodes(nodes):
     """Return the nodes that run in this process (to add to the executor)."""
     return [n for n in nodes if not isinstance(n, RustNode)]
-
-
-@pytest.fixture(params=['python', 'rust'])
-def impl(request):
-    """Each chain test once with the Python nodes, once with the Rust ones."""
-    if request.param == 'rust' and rust_binary('aav_legacy', 'legacy_uart_bridge') is None:
-        pytest.skip('aav_legacy is not built here')
-    return request.param

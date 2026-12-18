@@ -8,7 +8,7 @@
 //!
 //! | Feature | Link | Use |
 //! |---|---|---|
-//! | `legacy-uart` (default) | the Motor-Pi's version 2 frames on UART1, with the Orin's heartbeat | `aav_legacy_py`'s `legacy_uart_bridge` with `frame_version: 2` |
+//! | `legacy-uart` (default) | the Motor-Pi's version 2 frames on UART1, with the Orin's heartbeat | `aav_legacy`'s `legacy_uart_bridge` with `frame_version: 2` |
 //! | `legacy-uart` + `link-v1` | the Motor-Pi's 2025-26 13-byte frames | a drop-in for the C++: `frame_version: 1`, no heartbeat |
 //! | `can` | `firmware/can/aav.dbc` on the TWAI controller | the KEFC plan: the Orin's `spine_bridge` |
 //!

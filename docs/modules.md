@@ -35,7 +35,7 @@ The cards themselves were not checked again after 25 Oct, apart from the lines c
 | [bringup, pose](#description-and-localization) | `aav_description`, `aav_localization`, `aav_gps_heading`; `aav_localization_health`, `aav_ndt`, `aav_run_info` ([one line](#more-packages-see-their-readmes)) |
 | [inputs, plan, control](#drivers) | `aav_teleop`, `aav_actuator_tests`, `aav_scripted`, `aav_drive_to_point`, `aav_language`, `aav_navigation`; `aav_rc`, `aav_joy_teleop`, `aav_routes`, `aav_costmap`, `aav_planner`, `aav_navigator`, `aav_smoother`, `aav_behaviour` ([one line](#more-packages-see-their-readmes)) |
 | [safety, control](#mux-and-ego) | `aav_command_mux`, `aav_io_mux`, `aav_ego` |
-| [spine, sim](#backends) | `aav_spine_py`, `aav_legacy_py`, `aav_turtlesim`, `aav_sim_models`; `aav_spine`, `aav_legacy`, `aav_simulator`, `aav_sim_cameras` ([one line](#more-packages-see-their-readmes)) |
+| [spine, sim](#backends) | `aav_spine_py`, `aav_legacy`, `aav_turtlesim`, `aav_sim_models`; `aav_spine`, `aav_simulator`, `aav_sim_cameras` ([one line](#more-packages-see-their-readmes)) |
 | [perception](#perception) | `aav_detector`, `aav_radar_clusters`, `aav_lane_finder`, `aav_lane_geometry`; `aav_lidar`, `aav_voxels` ([one line](#more-packages-see-their-readmes)) |
 | [hud, view](#hud) | `aav_hud`; `aav_dev_window` ([one line](#more-packages-see-their-readmes)) |
 | [sim: bench mode](#bench) | `aav_spine_sim`, `aav_bench` |
@@ -297,19 +297,20 @@ Exactly one runs at a time. Each reads ego's commands from the output mux, on it
 | **Test** | `test/test_can_codec.py`, `test_spine_bridge.py`; the Rust: `cargo test -p spine-bridge` (the same cases, and the shared vectors); both: `aav_io_mux`'s `test_real_backend_guard.py`, `pixi run bench-check [--python-bridge]` |
 | **Read first** | `aav_spine_py/can_codec.py`, then `firmware/can/aav.dbc` |
 
-### aav_legacy_py
+### aav_legacy
 
 | | |
 |---|---|
-| **Does** | drives today's ESP32 with UART frames (13 bytes, or version 2 with the output mux's heartbeat); can also turn the 2025-26 wheel encoder's UDP packets into speed (off on the car since 23 Oct: the wheels are on CAN) |
+| **Does** | drives today's ESP32 with UART frames (version 2 with the output mux's heartbeat, the default; 1, 3 and 4 too); can also turn the 2025-26 wheel encoder's UDP packets into speed (off on the car since 23 Oct: the wheels are on CAN) |
 | **Why** | it lets our stack drive the car as it is today (`actuators:=uart`, the default), before the spine exists |
 | **Runs on** | the Motor Pi (`motor_pi.yaml`: `legacy_uart` only): the ESP32 is wired to it |
 | **In → out** | `/control/car/actuator_cmd`, `/control/car/heartbeat`, `/safety/estop` → serial `/dev/ttyAMA0` (use `/dev/serial0`); UDP port 10111 → `/vehicle/odom` (only with `legacy_encoder`) |
 | **Origin** | ours, written for the 2025-26 protocols (`AAV_cortex`, `Wheel_Encoders`) |
+| **Language** | Rust (rclrs), the only one: `legacy_uart_bridge` since 17 Nov, `encoder_udp` since 17 Dec. The Python modules beside it are the yardstick, never installed (`aav_legacy_py` folded in, 17 Dec) |
 | **Status** | [[untested]] on the car. The ESP32 has no command timeout: wheels off the ground first |
-| **Run alone** | `ros2 launch aav_legacy_py legacy.launch.py` (on the Motor Pi; the Rust bridge, `aav_legacy`, by default since 17 Nov; `legacy_impl:=python` for this one) |
-| **Test** | `test/test_legacy_protocol.py` (in `tools/test.sh`) |
-| **Read first** | `aav_legacy_py/legacy_protocol.py` |
+| **Run alone** | `ros2 launch aav_legacy legacy.launch.py` (on the Motor Pi) |
+| **Test** | `cargo test -p legacy-bridge` and the yardstick's tests (in `tools/test.sh`); the chain tests (`colcon test`) |
+| **Read first** | `aav_legacy/legacy_protocol.py`, then `crates/legacy-bridge` |
 
 ### aav_turtlesim
 
@@ -485,8 +486,7 @@ These have no card here yet. Each package's README answers the same questions.
 
 | Package | Does | Read first |
 |---|---|---|
-| `aav_rc` | `rc_driver` in Rust, the default (`rc_impl:=python` falls back) | `ros/inputs/aav_rc/README.md` |
-| `aav_legacy` | `legacy_uart_bridge` in Rust, the default (`legacy_impl:=python` falls back) | `ros/spine/aav_legacy/README.md` |
+| `aav_rc` | `rc_driver` in Rust, the only one (the Python removed 15 Dec) | `ros/inputs/aav_rc/README.md` |
 | `aav_routes` | street routes (Valhalla) as GPS waypoints for the navigator | `ros/plan/aav_routes/README.md`, then [Routes](routes.md) |
 | `aav_spine` | `spine_bridge` in Rust, the default; the same node as `aav_spine_py`'s Python one | `ros/spine/aav_spine/README.md` |
 | `aav_lidar` | the flat scan's maths in Python (`scan.py`, `ground.py`); its node removed 22 Nov | `ros/perception/aav_lidar/README.md` |
@@ -508,8 +508,7 @@ These have no card here yet. Each package's README answers the same questions.
 | `aav_ego` | `ego` and `look_ahead` in Rust, the default (the Python removed 22 Nov) | `ros/control/aav_ego/README.md` |
 | `aav_watchdog` | the sensor watchdog in Rust, the default (the Python removed 20 Nov) | `ros/safety/aav_watchdog/README.md` |
 | `aav_io_mux` | the sensor mux and the output mux in Rust, the default (the Python removed 22 Nov) | `ros/safety/aav_io_mux/README.md`, then [Sources and targets](sources-and-targets.md) |
-| `aav_legacy` | `legacy_uart_bridge` in Rust, the default (`legacy_impl:=python` falls back) | `ros/spine/aav_legacy/README.md` |
-| `aav_rc` | `rc_driver` in Rust, the default (`rc_impl:=python` falls back) | `ros/inputs/aav_rc/README.md` |
+| `aav_rc` | `rc_driver` in Rust, the only one (the Python removed 15 Dec) | `ros/inputs/aav_rc/README.md` |
 | `aav_joy_teleop` | the joystick as an Ackermann driver, a challenger (`joy_teleop:=ackermann`) | `ros/inputs/aav_joy_teleop/README.md` |
 | `aav_joy_alive` | `joy_alive` in Rust, the default (the Python removed 20 Nov) | `ros/safety/aav_joy_alive/README.md` |
 | `aav_safety` | `geofence`, `stop_hold`, `goal_leash` in Rust, the defaults (the Python removed 20 Nov) | `ros/safety/aav_safety/README.md` |
@@ -569,7 +568,7 @@ was deleted from this repo then and stays on GitHub. Same crates workspace as th
 | **Origin** | ours, rewritten from the 2025-26 `Wheel_Encoders`; `PROVENANCE.md` |
 | **Status** | [[untested]] builds, never flashed. The car's Pico 2 still runs the C++. One count is about 0.12 m |
 | **Run alone** | `pixi run pico wheel build`, then drag the file on; `cargo test -p wheel-encoder` |
-| **Test** | `wheel-encoder`: 12 tests, with examples `aav_legacy_py` checks too (`firmware/udp/wheel_encoder_vectors.txt`) |
+| **Test** | `wheel-encoder`: 12 tests, with examples `aav_legacy` checks too (`firmware/udp/wheel_encoder_vectors.txt`) |
 | **Read first** | `crates/wheel-encoder/src/packet.rs`, then `boards/wheel-encoder-pico2/src/main.rs` |
 
 ### boards/sentinel-pico2 (and the crates sentinel, hd44780)

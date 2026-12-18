@@ -70,7 +70,7 @@ What ego does:
 
 ## 2. Today: to the wheels through the Motor-Pi
 
-Today's car would drive through the 2025-26 hardware, with our `aav_legacy_py` backend.
+Today's car would drive through the 2025-26 hardware, with our `aav_legacy` backend.
 [[untested]] on the car.
 
 | # | Who | Topic or wire | Message | Rate | What can go wrong | Watch it |

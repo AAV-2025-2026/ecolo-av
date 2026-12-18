@@ -807,7 +807,7 @@ def steering_measured(role):
     if role == 'spine':
         return True
     try:
-        share = get_package_share_directory('aav_legacy_py')
+        share = get_package_share_directory('aav_legacy')
     except PackageNotFoundError:
         return False
     with open(os.path.join(share, 'config', 'legacy.yaml')) as f:
@@ -1275,7 +1275,7 @@ def launch_setup(context):
     if uart or encoder:
         # This car's port and frame (empty: legacy.yaml's), from the machine's own
         # car.env: a fact about one Motor Pi's wiring, or the firmware on its ESP32.
-        actions.append(include('aav_legacy_py', 'legacy.launch.py', uart=uart, encoder=encoder,
+        actions.append(include('aav_legacy', 'legacy.launch.py', uart=uart, encoder=encoder,
                                legacy_impl=impls['legacy_impl'], rc_impl=impls['rc_impl'],
                                adaptive_brake=flag('adaptive_brake'),
                                port=arg('legacy_port'),
@@ -1428,7 +1428,7 @@ def generate_launch_description():
                                           'the sensor mux and the output mux'),
         # Ben, 17 Nov ("Rust tomorrow"): the ESP32's UART bridge and rc_driver too.
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
-                              description='rust (aav_legacy) or python (aav_legacy_py): '
+                              description='rust (aav_legacy; the Python went 17 Dec): '
                                           'legacy_uart_bridge, actuators:=uart'),
         DeclareLaunchArgument('rc_impl', default_value=vehicle.DEFAULT_RC_IMPL,
                               description='rust (aav_rc; the Python went 15 Dec): rc_driver, '

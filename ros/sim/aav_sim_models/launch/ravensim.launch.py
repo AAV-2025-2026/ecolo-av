@@ -11,7 +11,7 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=rust] [esp32_status_port:=8766]
       [bridge:=rust|python]
-      [legacy_impl:=rust|python]
+      [legacy_impl:=rust]
 
 Ravensim is our own simulator (aav_simulator, Rust; docs/own-simulator.md). It reads the
 world file (worlds/*.sdf, model:// from models/), moves the car, casts the lidar's and
@@ -193,7 +193,7 @@ def spine_in_the_loop(context, v, sim_time):
 
 def esp32_in_the_loop(context, car, sim_time):
     """legacy_uart_bridge and sim_esp32: today's UART path, and the Rust firmware's logic."""
-    legacy_share = FindPackageShare('aav_legacy_py').perform(context)
+    legacy_share = FindPackageShare('aav_legacy').perform(context)
     config = os.path.join(legacy_share, 'config', 'legacy.yaml')
     with open(config) as f:
         legacy = yaml.safe_load(f)['legacy_uart_bridge']['ros__parameters']
@@ -645,7 +645,7 @@ def generate_launch_description():
                                           'high (manual) or low (normal)'),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='with esp32:=true: legacy_uart_bridge in rust '
-                                          '(aav_legacy) or python (aav_legacy_py)'),
+                                          '(aav_legacy, the only one)'),
         DeclareLaunchArgument('bridge', default_value=bridges.DEFAULT,
                               description='with spine:=true: spine_bridge in rust '
                                           '(aav_spine) or python (aav_spine_py)'),

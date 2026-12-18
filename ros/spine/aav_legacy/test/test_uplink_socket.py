@@ -4,9 +4,8 @@ The uplink over socket:// keeps up (17 Nov rehearsal).
 The bridge on `port: socket://127.0.0.1:<port>`, as Ravensim's sim_esp32 and the QEMU
 rehearsal wire it, with this test as the ESP32: an uplink frame every 20 ms for 1.5 s. Every
 frame must come out on /vehicle/rc. pyserial's in_waiting says 0 or 1 on socket://, and the
-Python bridge once read only that much each 10 ms: it fell behind and the uplink went stale.
-
-Each test runs twice (conftest's impl): the Python bridge in this process, the Rust as a process.
+Python bridge (gone since 17 Dec) once read only that much each 10 ms: it fell behind and the
+uplink went stale. The Rust bridge runs as a process.
 """
 
 import os
@@ -19,8 +18,7 @@ import pytest
 
 try:
     from aav_interfaces.msg import RcSticks
-    from aav_legacy_py.legacy_protocol import MODE_COMPUTER, pack_uplink, SWITCH_RC_VIA_ROS, Uplink
-    from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
+    from aav_legacy.legacy_protocol import MODE_COMPUTER, pack_uplink, SWITCH_RC_VIA_ROS, Uplink
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
     HAVE_ROS = True
@@ -38,7 +36,7 @@ def frame(sequence):
                               rc_brake=False))
 
 
-def test_every_uplink_frame_comes_through_on_socket(impl):
+def test_every_uplink_frame_comes_through_on_socket():
     server = socket.socket()
     server.bind(('127.0.0.1', 0))
     server.listen(1)
@@ -50,8 +48,7 @@ def test_every_uplink_frame_comes_through_on_socket(impl):
     domain = int(os.environ.get('AAV_TEST_DOMAIN') or random.randint(150, 230))
     rclpy.init(args=args, domain_id=domain)
     executor = SingleThreadedExecutor()
-    nodes = ([RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)]
-             if impl == 'rust' else [LegacyUartBridge()])
+    nodes = [RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)]
     test = rclpy.create_node('uplink_socket_test')
     nodes.append(test)
     got = []

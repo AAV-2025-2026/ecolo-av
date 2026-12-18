@@ -4,7 +4,7 @@ import json
 import math
 from pathlib import Path
 
-from aav_legacy_py.legacy_protocol import pack_frame_v2
+from aav_legacy.legacy_protocol import pack_frame_v2
 import link_check as lc
 import pytest
 

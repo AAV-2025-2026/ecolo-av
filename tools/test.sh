@@ -46,7 +46,7 @@ if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 && ${AAV_PYTEST_LOOP:-0} != 1 ]]; then
   pytest_loop=0
   section "ros/*: the packages' Python tests (in colcon test, next)"
 fi
-for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py ros/spine/aav_legacy_py \
+for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py \
            ros/sim/aav_sim_models \
            ros/inputs/aav_scripted ros/inputs/aav_language ros/plan/aav_navigation \
            ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes \
@@ -60,12 +60,15 @@ for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py ros/
 done
 # The Rust packages' Python yardsticks: only the tests with no ROS (the rest: colcon test).
 if [[ $pytest_loop == 1 ]]; then
-  section "ros/sensors/aav_camera_stream, ros/perception/aav_stop_sign: the yardsticks"
+  section "ros/sensors/aav_camera_stream, ros/perception/aav_stop_sign, ros/spine/aav_legacy: the yardsticks"
   (cd ros/sensors/aav_camera_stream && python3 -m pytest -q -p no:cacheprovider \
      test/test_decoders.py test/test_latest.py test/test_lens.py test/test_timecode.py \
      test/test_mediamtx_config.py)
   (cd ros/perception/aav_stop_sign && python3 -m pytest -q -p no:cacheprovider \
      test/test_stop_sign_rules.py test/test_stop_sign_vectors.py)
+  (cd ros/spine/aav_legacy && python3 -m pytest -q -p no:cacheprovider \
+     test/test_legacy_protocol.py test/test_uart_relay.py test/test_speed_control.py \
+     test/test_uplink_reader.py test/test_link_report.py)
 fi
 
 section "tools: the MCP server's parts, the Pico 2's UF2 converter, CI's annotations"

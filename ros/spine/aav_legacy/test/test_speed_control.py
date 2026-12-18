@@ -2,7 +2,7 @@
 
 import math
 
-from aav_legacy_py.speed_control import SpeedControl, SpeedControlConfig
+from aav_legacy.speed_control import SpeedControl, SpeedControlConfig
 import pytest
 
 C = SpeedControlConfig()

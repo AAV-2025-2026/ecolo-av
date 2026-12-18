@@ -5,7 +5,7 @@
 The wheel encoder's board program, for a Raspberry Pi Pico 2 (RP2350) with a WIZnet
 W5500 Ethernet chip. It is the Rust version of the 2025-26 `Wheel_Encoders` Pico 2: it
 counts the wheel's spokes, and sends the count to the Motor Pi over UDP every 100 ms,
-byte for byte as before. `aav_legacy_py`'s `encoder_udp` reads it unchanged.
+byte for byte as before. `aav_legacy`'s `encoder_udp` reads it unchanged.
 
 **Builds; never flashed.** The pin map, how to build and flash, and what is still
 untested are in `docs/rust-firmware.md`.

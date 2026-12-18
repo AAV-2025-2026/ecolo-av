@@ -916,7 +916,7 @@ def test_ndt_leads_only_with_ndt_and_its_map(lot_map):
     assert 'gps' in inputs and 'pose_check' not in inputs
 
 
-LEGACY = load('aav_legacy_py', 'legacy.launch.py')
+LEGACY = load('aav_legacy', 'legacy.launch.py')
 
 
 def test_the_adaptive_brake_is_off_on_the_car_unless_asked():

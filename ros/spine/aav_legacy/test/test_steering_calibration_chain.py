@@ -23,10 +23,9 @@ import pytest
 
 try:
     from aav_interfaces.msg import ActuatorRaw, SteeringCalibration
-    from aav_legacy_py.legacy_protocol import (CAL_LIMP, CAL_MODE_LIMP, CAL_MODE_OFF,
-                                               FRAME_V3_LEN, MODE_STOPPED, pack_uplink,
-                                               SWITCH_COMPUTER, SYNC, unpack_frame_v3, Uplink)
-    from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
+    from aav_legacy.legacy_protocol import (CAL_LIMP, CAL_MODE_LIMP, CAL_MODE_OFF,
+                                            FRAME_V3_LEN, MODE_STOPPED, pack_uplink,
+                                            SWITCH_COMPUTER, SYNC, unpack_frame_v3, Uplink)
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
     from std_msgs.msg import String
@@ -48,7 +47,7 @@ def uplink(sequence, counts, calibration):
 class Run:
     """The bridge on a pseudo-terminal, and a test node playing the panel."""
 
-    def __init__(self, where='stands', impl='python'):
+    def __init__(self, where='stands'):
         os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
         self.master, self.slave = os.openpty()
         port = os.ttyname(self.slave)
@@ -61,8 +60,7 @@ class Run:
         domain = int(os.environ.get('AAV_TEST_DOMAIN') or random.randint(150, 230))
         rclpy.init(args=args, domain_id=domain)
         self.executor = SingleThreadedExecutor()
-        self.bridge = (RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)
-                       if impl == 'rust' else LegacyUartBridge())
+        self.bridge = RustNode('aav_legacy', 'legacy_uart_bridge', args, domain)
         self.test = rclpy.create_node('steering_calibration_test')
         self.ask = self.test.create_publisher(SteeringCalibration,
                                               '/drivers/buttons/steering_calibration', 10)
@@ -126,8 +124,8 @@ class Run:
 
 
 @pytest.fixture
-def run(request, impl):
-    r = Run(**getattr(request, 'param', {}), impl=impl)
+def run(request):
+    r = Run(**getattr(request, 'param', {}))
     yield r
     r.close()
 

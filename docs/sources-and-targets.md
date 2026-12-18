@@ -228,4 +228,4 @@ own. The frame: [the heartbeat](rust-firmware.md#the-heartbeat-version-2-of-the-
 | `aav_bringup/test/test_stack_launch.py` | `target:=` picks the profile; a wrong `source:=` is refused; every profile runs the two muxes with its own target |
 | `pixi run sim-check`, `pixi run bench-check` | the whole graph with both muxes: contract, drive, e-stops. Passed 23 Oct |
 | the turtle (`pixi run turtle`) | OPEN; a scripted drive moved the turtle at 0.86 m/s |
-| `aav_io_mux/test/test_heartbeat.py`, `aav_legacy_py/test/test_heartbeat_chain.py` | the counter: +1 a command, wraps in a byte; the muxes and `legacy_uart_bridge` on a pseudo-terminal: the frames carry the mux's counter, frozen when ego stops; a shut gate sends **no** heartbeat |
+| `aav_io_mux/test/test_heartbeat.py`, `aav_legacy/test/test_heartbeat_chain.py` | the counter: +1 a command, wraps in a byte; the muxes and `legacy_uart_bridge` on a pseudo-terminal: the frames carry the mux's counter, frozen when ego stops; a shut gate sends **no** heartbeat |

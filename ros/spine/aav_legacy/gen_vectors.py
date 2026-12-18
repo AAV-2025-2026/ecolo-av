@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Write legacy-bridge's agreement vectors from aav_legacy_py's Python modules.
+Write legacy-bridge's agreement vectors from the Python modules beside it (aav_legacy/).
 
 The modules: legacy_protocol.py (the mapping, the uplink parser), uart_relay.py (what is
 written each tick), speed_control.py (the pi loop), uplink_reader.py and link_report.py,
@@ -21,13 +21,13 @@ import random
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / 'aav_legacy_py')]
+sys.path[:0] = [str(HERE)]
 
-from aav_legacy_py import legacy_protocol as lp  # noqa: E402
-from aav_legacy_py import uplink_reader as ur  # noqa: E402
-from aav_legacy_py.link_report import frame_fields, LinkReport  # noqa: E402
-from aav_legacy_py.speed_control import SpeedControl, SpeedControlConfig  # noqa: E402
-from aav_legacy_py.uart_relay import programs_locked, Relay  # noqa: E402
+from aav_legacy import legacy_protocol as lp  # noqa: E402
+from aav_legacy import uplink_reader as ur  # noqa: E402
+from aav_legacy.link_report import frame_fields, LinkReport  # noqa: E402
+from aav_legacy.speed_control import SpeedControl, SpeedControlConfig  # noqa: E402
+from aav_legacy.uart_relay import programs_locked, Relay  # noqa: E402
 
 OUT = HERE / 'crates' / 'legacy-bridge' / 'tests' / 'vectors.json'
 MAPPING = lp.LegacyMapping(max_steering_angle=0.45, steering_sign=-1.0,
@@ -277,7 +277,7 @@ def link_runs():
 
 def build():
     """Return what vectors.json holds (tools/tests/test_vectors_fresh.py checks it)."""
-    data = {'note': 'Written by gen_vectors.py from aav_legacy_py; do not edit.',
+    data = {'note': 'Written by gen_vectors.py from aav_legacy/; do not edit.',
             'mapping': vars(MAPPING), 'mapping_cases': mapping_cases(),
             'speed_runs': speed_runs(), 'relay_runs': relay_runs(),
             'uplink': uplink_runs(), 'link': link_runs()}

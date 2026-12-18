@@ -23,7 +23,6 @@ from conftest import ros_nodes, RustNode
 import pytest
 
 try:
-    from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
     from ament_index_python.packages import get_package_prefix, get_package_share_directory
     from geometry_msgs.msg import TwistStamped
     import rclpy
@@ -39,9 +38,9 @@ SPEED = {'joy': 0.1, 'tests': 0.2, 'scripted': 0.3, 'nav': 0.5}
 
 
 class Run:
-    """The bridge in this process, twist_mux in its own process group, and a test node."""
+    """The bridge and twist_mux, each in its own process group, and a test node."""
 
-    def __init__(self, version, allow=False, impl='python'):
+    def __init__(self, version, allow=False):
         os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
         self.domain = int(os.environ.get('AAV_TEST_DOMAIN') or random.randint(150, 230))
         self.master, self.slave = os.openpty()
@@ -52,8 +51,7 @@ class Run:
                 '-p', f'legacy_uart_bridge:allow_programs_without_timeout:={allow}']
         rclpy.init(args=args, domain_id=self.domain)
         self.executor = SingleThreadedExecutor()
-        self.bridge = (RustNode('aav_legacy', 'legacy_uart_bridge', args, self.domain)
-                       if impl == 'rust' else LegacyUartBridge())
+        self.bridge = RustNode('aav_legacy', 'legacy_uart_bridge', args, self.domain)
         self.test = rclpy.create_node('no_timeout_lock_test')
         self.pubs = {name: self.test.create_publisher(TwistStamped, f'/drivers/{name}/cmd_vel',
                                                       10) for name in SPEED}
@@ -120,8 +118,8 @@ class Run:
         os.close(self.slave)
 
 
-def started(version, allow=False, impl='python'):
-    r = Run(version, allow, impl)
+def started(version, allow=False):
+    r = Run(version, allow)
     r.spin(1.0)          # the bridge's latched lock goes out before the mux exists
     r.start_mux()
     # The joystick shows the mux is up: then a silence below is the lock, not a slow start.
@@ -131,8 +129,8 @@ def started(version, allow=False, impl='python'):
 
 
 @pytest.fixture
-def run(request, impl):
-    r = started(**request.param, impl=impl)
+def run(request):
+    r = started(**request.param)
     yield r
     r.close()
 

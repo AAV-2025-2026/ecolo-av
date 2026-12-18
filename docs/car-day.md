@@ -417,8 +417,7 @@ you saw.
 
 | The node | Then |
 |---|---|
-| has a fall-back (the bridge, `rc_driver`, `camera_stream`) | start again with its switch added, such as `... car.launch.py machine:=motor_pi ... legacy_impl:=python`. Short form, with `--` before the switch: `~/aav-jazzy/aav.sh car motor_pi -- legacy_impl:=python` (without `--`, Pixi stops: "received more arguments than expected") |
-| has none (the rest, since 20 and 22 Nov) | no switch: the car stays stopped until the Rust is fixed. The Python as it was is in git at the `save/python-*` tags |
+| any of them (none has a Python fall-back: the last, the bridge, `rc_driver` and `camera_stream`, went 15-17 Dec) | no switch: the car stays stopped until the Rust is fixed. The Python as it was is in git at the `save/` tags (the bridge: `save/legacy-py-2026-12-17b`) |
 
 ## A6 · The steering actuator's ends, Way A
 
@@ -496,7 +495,7 @@ ESP32 as noise. And theirs (`aav_serial_bridge`) only stopped comes back at the 
 | 3 | **No login prompt on it:** `sudo systemctl disable --now serial-getty@ttyAMA0.service` (the name from L3; skip if none) | L3 shows none | `sudo systemctl enable --now serial-getty@ttyAMA0.service` |
 | 4 | **Theirs off at boot:** `sudo systemctl disable --now aav_serial_bridge` | L4: `disabled`; L5: nobody | `sudo systemctl enable --now aav_serial_bridge` |
 | 5 | `sudo reboot`, then L1-L5 again | no serial console, no prompt, theirs disabled, nobody on the port | the way back of 2-4, then reboot |
-| 6 | **Ours on:** `~/aav-jazzy/aav.sh car motor_pi` | `serial port /dev/ttyAMA0 open`; L5 shows **one** process: `legacy_uart_bridge` (the Rust bridge, the default since 17 Nov), or `python3` with `-- legacy_impl:=python` | Ctrl-C |
+| 6 | **Ours on:** `~/aav-jazzy/aav.sh car motor_pi` | `serial port /dev/ttyAMA0 open`; L5 shows **one** process: `legacy_uart_bridge` (the Rust bridge, the only one since 17 Dec) | Ctrl-C |
 | 7 | A second terminal: `~/aav-jazzy/aav.sh ros2 topic hz /control/car/link_frame` | about 10 Hz: the bridge reports what it writes | |
 
 !!! warning "The boot line is one line"
@@ -560,7 +559,7 @@ The flash overwrites the C++: only with 6a's file checked (4194304 bytes).
 |---|---|---|---|
 | 1 | On the Motor Pi: theirs off (A7b step 4); check `systemctl status aav_serial_bridge` | inactive, and disabled | never two drive paths: do A7b first |
 | 2 | `vendor/cargo-tools/bin/espflash flash --chip esp32 --monitor car-day/esp32/spine-esp32-umod-v2.elf` | `spine-esp32-umod 0.1.0, link: Motor-Pi UART, version 2 frames (the Orin's heartbeat)` | roll back (6d) |
-| 3 | On the Motor Pi: check `legacy.yaml` says version 2 (the default since 12 Dec): `frame_version: 2` in `~/aav-jazzy/aav/ros/spine/aav_legacy_py/config/legacy.yaml`, and no `frame_version:=1` in `car.env`; after a change, `~/aav-jazzy/aav.sh build` | | |
+| 3 | On the Motor Pi: check `legacy.yaml` says version 2 (the default since 12 Dec): `frame_version: 2` in `~/aav-jazzy/aav/ros/spine/aav_legacy/config/legacy.yaml`, and no `frame_version:=1` in `car.env`; after a change, `~/aav-jazzy/aav.sh build` | | |
 | 4 | Start the Orin: `~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.3 gps:=false lidar:=false stands:=true` | the output mux makes the heartbeat. | |
 | 5 | Start the Motor Pi: `~/aav-jazzy/aav.sh car motor_pi` | the ESP32's log: `LINK frames=` rising, `bad=0` | `bad=` rising: the speed or the wire (H1) |
 

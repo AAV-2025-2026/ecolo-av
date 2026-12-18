@@ -3,15 +3,15 @@ The uplink on ROS (TODO 50, 48): the ESP32's frames in, the car's state and the 
 
 The real nodes, on a private ROS domain on this computer: legacy_uart_bridge (uplink true),
 whose serial port is a pseudo-terminal this test writes the ESP32's uplink frames into,
-and rc_driver (aav_rc_py).
+and rc_driver (aav_rc).
 
   uplink frames, switch on RC via ROS -> /vehicle/status, /vehicle/rc, /vehicle/steering,
                                          and rc_driver's /drivers/rc/cmd_vel from the sticks
   the switch back on computer         -> one zero, then nothing
   uplink false (the default)          -> none of it: the bridge reads nothing back
 
-Each test runs twice (conftest's impl): the Python bridge and rc_driver in this process, and
-the Rust ones (aav_legacy, aav_rc, the defaults since 17 Nov) as processes.
+The bridge and rc_driver are Rust (aav_legacy, aav_rc; the Python ones went on 15 and 17 Dec),
+each a process.
 """
 
 import fcntl
@@ -26,9 +26,8 @@ import pytest
 try:
     from aav_interfaces.msg import (ActuatorState, LinkFrame, RcSticks, UplinkHealth,
                                     VehicleStatus)
-    from aav_legacy_py.legacy_protocol import (MODE_COMPUTER, pack_uplink, SWITCH_COMPUTER,
-                                               SWITCH_RC_VIA_ROS, Uplink)
-    from aav_legacy_py.legacy_uart_bridge import LegacyUartBridge
+    from aav_legacy.legacy_protocol import (MODE_COMPUTER, pack_uplink, SWITCH_COMPUTER,
+                                            SWITCH_RC_VIA_ROS, Uplink)
     from geometry_msgs.msg import TwistStamped
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
@@ -37,9 +36,6 @@ except ImportError:
     HAVE_ROS = False
 
 pytestmark = pytest.mark.skipif(not HAVE_ROS, reason='needs ROS 2 and the built workspace')
-# The Python rc_driver (aav_rc_py) went on 15 Dec (git tag save/python-fallbacks-2026-12-15):
-# the Rust run is the one that counts.
-RcDriver = None
 
 
 def uplink(sequence, switch, throttle=0.5, steering=0.25):
@@ -52,9 +48,7 @@ def uplink(sequence, switch, throttle=0.5, steering=0.25):
 class Run:
     """The bridge on a pseudo-terminal, rc_driver, and a test node, spun together."""
 
-    def __init__(self, uplink_on=True, impl='python'):
-        if impl == 'python' and RcDriver is None:
-            pytest.skip('the Python rc_driver (aav_rc_py) went on 15 Dec')
+    def __init__(self, uplink_on=True):
         os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
         self.master, self.slave = os.openpty()
         port = os.ttyname(self.slave)
@@ -66,11 +60,8 @@ class Run:
         domain = int(os.environ.get('AAV_TEST_DOMAIN') or random.randint(150, 230))
         rclpy.init(args=args, domain_id=domain)
         self.executor = SingleThreadedExecutor()
-        if impl == 'rust':
-            self.nodes = [RustNode('aav_legacy', 'legacy_uart_bridge', args, domain),
-                          RustNode('aav_rc', 'rc_driver', args, domain)]
-        else:
-            self.nodes = [LegacyUartBridge(), RcDriver()]
+        self.nodes = [RustNode('aav_legacy', 'legacy_uart_bridge', args, domain),
+                      RustNode('aav_rc', 'rc_driver', args, domain)]
         self.test = rclpy.create_node('uplink_test')
         self.nodes.append(self.test)
         self.got = {'status': [], 'rc': [], 'steering': [], 'cmd': [], 'link': [],
@@ -88,8 +79,7 @@ class Run:
             self.executor.add_node(n)
         self.sequence = 0
         self.wrote = b''                            # every byte the bridge wrote
-        if impl == 'rust':
-            self.drain(0.5)     # the processes start: the 1 Hz health in step with Python's
+        self.drain(0.5)         # the processes start: the 1 Hz health in step with the test
 
     def spin(self, seconds, switch=None, **sticks):
         """Spin for this long; the ESP32 sends an uplink frame every 20 ms if `switch`."""
@@ -135,8 +125,8 @@ class Run:
 
 
 @pytest.fixture
-def run(request, impl):
-    r = Run(**getattr(request, 'param', {}), impl=impl)
+def run(request):
+    r = Run(**getattr(request, 'param', {}))
     yield r
     r.close()
 

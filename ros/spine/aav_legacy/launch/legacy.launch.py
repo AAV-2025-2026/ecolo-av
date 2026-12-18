@@ -1,28 +1,28 @@
 """
 Today's car (2025-26 hardware) as a backend, until the CAN spine exists.
 
-  ros2 launch aav_legacy_py legacy.launch.py [uart:=true] [encoder:=true] [rc:=true]
+  ros2 launch aav_legacy legacy.launch.py [uart:=true] [encoder:=true] [rc:=true]
       [legacy_impl:=rust] [rc_impl:=rust] [port:=] [frame_version:=]
       [full_throttle_speed:=]
       [adaptive_brake:=false] [car_command:=false]
 
   /control/car/actuator_cmd, /safety/estop ──> legacy_uart_bridge ──> frames ──> ESP32
   ESP32 ──uplink (legacy.yaml uplink: true)──> legacy_uart_bridge ──> /vehicle/status,
-      /vehicle/steering, /vehicle/brake, /vehicle/rc ──> rc_driver (aav_rc_py, with rc:=true)
+      /vehicle/steering, /vehicle/brake, /vehicle/rc ──> rc_driver (aav_rc, with rc:=true)
       ──> /drivers/rc/cmd_vel, only while the RC's mode switch is on RC via ROS (TODO 48)
   Pico 2 wheel encoder ──UDP:10111──> encoder_udp (aav_legacy, Rust) ──> /vehicle/odom (speed only)
 
-legacy_impl (rust): legacy_uart_bridge in Rust (aav_legacy), the default since Ben
-decided, 17 Nov: "Rust tomorrow". python: this package's own, the same node name, topics,
-parameters and frames. rc_impl (rust): rc_driver in Rust (aav_rc); python: aav_rc_py's.
+legacy_impl (rust): legacy_uart_bridge in Rust (this package), the only one since Ben
+decided, 17 Nov: "Rust tomorrow" (the Python went on 17 Dec). rc_impl (rust): rc_driver in
+Rust (aav_rc), the only one. Both switches stay, hooks.
 
 car_command (false): true has rc_driver send its car command too, /drivers/rc/car_cmd
-(the stick's angle beside each twist; Rust only: aav_rc_py's rc.launch.py, 1 Dec).
+(the stick's angle beside each twist, 1 Dec).
 
 port, frame_version (empty: legacy.yaml's): the bridge's serial port and frame, for one
 run (a bench ESP32 on /dev/ttyUSB0, the Rust firmware's frame_version 2) without editing
 legacy.yaml. The bridge has namespace '/', so these and vehicle.yaml's numbers are written
-under its own name and beat legacy.yaml in both languages (rclrs lets a file's node name
+under its own name and beat legacy.yaml (rclrs lets a file's node name
 beat launch's /**: docs/languages.md, "Launch overrides").
 
 full_throttle_speed (empty: legacy.yaml's): the open mode's scale, m/s at speed 1.0, for a
@@ -63,7 +63,7 @@ def adaptive_brake(context, car):
     """Return the bridge's adaptive brake parameters (off: just adaptive_brake false)."""
     if not on(context, 'adaptive_brake', 'false'):
         return {'adaptive_brake': False}
-    path = os.path.join(get_package_share_directory('aav_legacy_py'), 'config', 'legacy.yaml')
+    path = os.path.join(get_package_share_directory('aav_legacy'), 'config', 'legacy.yaml')
     with open(path) as f:
         mode = yaml.safe_load(f)['legacy_uart_bridge']['ros__parameters']['speed_loop.mode']
     if mode != 'pi':
@@ -84,7 +84,7 @@ def on(context, name, default='true'):
 
 def nodes(context):
     """Return the bridge and rc_driver, each in the language its *_impl picks."""
-    config = PathJoinSubstitution([FindPackageShare('aav_legacy_py'), 'config', 'legacy.yaml'])
+    config = PathJoinSubstitution([FindPackageShare('aav_legacy'), 'config', 'legacy.yaml'])
     car = vehicle.load()
     v = car['vehicle']
     # The speed loop's car model (speed_loop.mode: pi): vehicle.yaml's actuators:, and the
@@ -136,7 +136,7 @@ def nodes(context):
 
 
 def generate_launch_description():
-    config = PathJoinSubstitution([FindPackageShare('aav_legacy_py'), 'config', 'legacy.yaml'])
+    config = PathJoinSubstitution([FindPackageShare('aav_legacy'), 'config', 'legacy.yaml'])
     v = vehicle.load()['vehicle']
     use_sim_time = {'use_sim_time': LaunchConfiguration('use_sim_time')}
     return LaunchDescription([
@@ -147,10 +147,9 @@ def generate_launch_description():
                                           'via ROS, with the uplink on'),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='legacy_uart_bridge in rust (aav_legacy, the '
-                                          'default) or python (aav_legacy_py)'),
+                                          'only one)'),
         DeclareLaunchArgument('rc_impl', default_value=vehicle.DEFAULT_RC_IMPL,
-                              description='rc_driver in rust (aav_rc, the default) or '
-                                          'python (aav_rc_py)'),
+                              description='rc_driver in rust (aav_rc, the only one)'),
         DeclareLaunchArgument('port', default_value='',
                               description="the bridge's serial port (empty: legacy.yaml's)"),
         DeclareLaunchArgument('frame_version', default_value='',
@@ -165,7 +164,7 @@ def generate_launch_description():
                                           "vehicle.yaml's brake: safe_max"),
         DeclareLaunchArgument('car_command', default_value='false',
                               description='true: rc_driver also sends /drivers/rc/car_cmd, '
-                                          "the stick's angle (Rust only)"),
+                                          "the stick's angle"),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=nodes),
         # encoder_udp in Rust (aav_legacy, since 17 Dec; the Python went then).

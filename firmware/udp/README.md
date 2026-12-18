@@ -8,7 +8,7 @@ both sides must agree on. No code lives here.
 | Side | Who |
 |---|---|
 | Sends | the wheel encoder's Pico 2 (`firmware/spine/boards/wheel-encoder-pico2`, logic in the crate `wheel-encoder`) |
-| Receives | `aav_legacy_py`'s `encoder_udp`, on the Motor Pi (`legacy_protocol.py`) |
+| Receives | `aav_legacy`'s `encoder_udp`, on the Motor Pi (`legacy-bridge`'s `encoder.rs`) |
 
 ## Interface
 
@@ -37,7 +37,7 @@ None: it is data.
 
 ```sh
 cd firmware/spine && cargo test -p wheel-encoder                      # tests/vectors.rs
-cd ros/spine/aav_legacy_py && python3 -m pytest -q test/test_legacy_protocol.py
+cd ros/spine/aav_legacy && cargo test -p legacy-bridge encoder        # src/encoder.rs
 ```
 
 `tools/test.sh` runs both.

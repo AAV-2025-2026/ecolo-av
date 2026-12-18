@@ -47,7 +47,7 @@ Phase 0 on the hardware we have now, before the spine exists.
 | Read first | [Firmware](firmware.md) (the legacy section and its warnings), [Platforms](platforms.md) |
 | Run first | `pixi run test`, then `pixi run car all` on a laptop: it comes up without hardware |
 | First tasks | 1. Run Jazzy on the car's computers (Pixi, no reflash). 2. `pixi run car motor_pi` and `pixi run car orin`, with the wheels off the ground and the e-stop in hand. 3. The steering calibrations disagree (Q2): measure them |
-| Files | `ros/spine/aav_legacy_py/`, `firmware/legacy/`, `ros/bringup/aav_bringup/config/machines/` |
+| Files | `ros/spine/aav_legacy/`, `firmware/legacy/`, `ros/bringup/aav_bringup/config/machines/` |
 | Open questions | Q2, Q5, Q8, Q11 |
 
 !!! warning "Today's ESP32 has no command timeout"

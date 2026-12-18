@@ -172,7 +172,7 @@ files hand them to every part that needs them.
 | URDF (`robot_state_publisher`) | where each sensor sits |
 | Navigation (costmaps, planner, mpc, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
 | `turtlesim_adapter`, `sim_adapter` | the wheelbase, so the turtle and the simulated car turn like the car |
-| `aav_spine_py`, `aav_legacy_py` | the wheelbase, track and wheel size |
+| `aav_spine_py`, `aav_legacy` | the wheelbase, track and wheel size |
 | The car model (`car_model.py`, and its Rust twin) | the actuators' lags and dead times, the mass: shared by ego, the simulators and the lag-aware followers |
 
 The wheelbase and track are measured (1 Nov); most other numbers are still guesses: see [Car numbers](car_measurements.md).
@@ -183,7 +183,7 @@ margins with the delays): [The car as a linear model](vehicle-model.md).
 
 | Backend | Package | Does |
 |---|---|---|
-| The car, today (`actuators:=uart`) | `aav_legacy_py` | `legacy_uart_bridge` on the Motor Pi: UART frames for the ESP32 |
+| The car, today (`actuators:=uart`) | `aav_legacy` | `legacy_uart_bridge` on the Motor Pi: UART frames for the ESP32 |
 | The CAN spine, later (`actuators:=can`) | `aav_spine` | `spine_bridge` on the Orin: CAN frames for the spine firmware |
 | turtlesim | `aav_turtlesim` | the stock turtlesim, steered with the bicycle model |
 | Ravensim (`pixi run virtualcar`, the default since 8 Nov) | `aav_simulator`, `aav_sim_cameras` | Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels and cameras, on the real car's topics ([page](own-simulator.md)) |

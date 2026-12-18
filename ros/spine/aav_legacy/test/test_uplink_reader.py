@@ -2,10 +2,10 @@
 
 import math
 
-from aav_legacy_py.legacy_protocol import (MODE_COMPUTER, MODE_STOPPED, pack_uplink,
-                                           SWITCH_RC_VIA_ROS, Uplink)
-from aav_legacy_py.uplink_reader import (brake_state, rc_fields, status_fields, steering_state,
-                                         UplinkReader)
+from aav_legacy.legacy_protocol import (MODE_COMPUTER, MODE_STOPPED, pack_uplink,
+                                        SWITCH_RC_VIA_ROS, Uplink)
+from aav_legacy.uplink_reader import (brake_state, rc_fields, status_fields, steering_state,
+                                      UplinkReader)
 
 
 def up(**changes):
@@ -58,8 +58,8 @@ def test_steering_brake_and_sticks():
 
 
 def test_raw_fields_and_the_calibration_line():
-    from aav_legacy_py.legacy_protocol import CAL_LIMP, CAL_REFUSED_NO_FEEDBACK
-    from aav_legacy_py.uplink_reader import calibration_line, raw_fields
+    from aav_legacy.legacy_protocol import CAL_LIMP, CAL_REFUSED_NO_FEEDBACK
+    from aav_legacy.uplink_reader import calibration_line, raw_fields
     assert raw_fields(2048, CAL_LIMP) == {'valid': True, 'position': 2048, 'calibration': 1}
     assert raw_fields(None) == {'valid': False, 'position': 0, 'calibration': 0}
     limp = up(steering_counts=3010, calibration=CAL_LIMP)
@@ -81,13 +81,13 @@ def test_a_version_3_uplink_carries_the_counts():
 
 
 def test_throttle_is_the_command_before_the_ramp_and_never_measured():
-    from aav_legacy_py.uplink_reader import throttle_state
+    from aav_legacy.uplink_reader import throttle_state
     command, measured = throttle_state(up(throttle_out=0.4))
     assert command == 0.4 and math.isnan(measured)
 
 
 def test_health_counts_the_frames_lost_and_bad():
-    from aav_legacy_py.uplink_reader import health_fields
+    from aav_legacy.uplink_reader import health_fields
     r = UplinkReader(timeout=0.2)
     assert health_fields(r, 0.0) == {'fresh': False, 'frames': 0, 'lost': 0, 'bad': 0}
     bad = bytearray(pack_uplink(up(sequence=3)))

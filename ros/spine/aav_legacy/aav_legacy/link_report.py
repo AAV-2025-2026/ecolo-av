@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from aav_legacy_py.legacy_protocol import (CAL_MODE_OFF, FRAME_LEN, FRAME_V2_LEN, FRAME_V3_LEN,
-                                           FRAME_V4_LEN, unpack_frame, unpack_frame_v2,
-                                           unpack_frame_v3, unpack_frame_v4)
+from aav_legacy.legacy_protocol import (CAL_MODE_OFF, FRAME_LEN, FRAME_V2_LEN, FRAME_V3_LEN,
+                                        FRAME_V4_LEN, unpack_frame, unpack_frame_v2,
+                                        unpack_frame_v3, unpack_frame_v4)
 
 UINT32 = 0xFFFFFFFF
 

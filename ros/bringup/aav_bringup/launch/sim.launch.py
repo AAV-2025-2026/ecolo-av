@@ -1520,7 +1520,7 @@ def generate_launch_description():
                                           "the set-up's choice, else false"),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='with esp32:=true: legacy_uart_bridge in rust '
-                                          '(aav_legacy) or python (aav_legacy_py)'),
+                                          '(aav_legacy, the only one)'),
         DeclareLaunchArgument('esp32_impl', default_value='rust',
                               description='with esp32:=true: which ESP32 stands in: rust '
                                           "only (virtual_esp32, the Rust firmware's own, with "

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from aav_legacy_py.legacy_protocol import unpack_frame_v2
+from aav_legacy.legacy_protocol import unpack_frame_v2
 import esp32_qemu as q
 import pytest
 

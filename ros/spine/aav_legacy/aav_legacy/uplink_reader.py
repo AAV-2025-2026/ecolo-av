@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
-from aav_legacy_py.legacy_protocol import CAL_LIMP, CAL_OFF, CAL_STATES, Uplink, UplinkParser
-from aav_legacy_py.uart_relay import within
+from aav_legacy.legacy_protocol import CAL_LIMP, CAL_OFF, CAL_STATES, Uplink, UplinkParser
+from aav_legacy.uart_relay import within
 
 NAN = float('nan')
 
