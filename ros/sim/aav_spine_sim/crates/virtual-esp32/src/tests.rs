@@ -132,6 +132,56 @@ fn version_1_frames_drive_it_once_armed() {
     assert!(out.drive.steering > 0.2, "{:?}", out.drive);
 }
 
+/// Armed, the frames at full throttle (a v1 frame's 1.0), the wheels saying `speed`: the
+/// spine's last tick.
+fn asked_fast_at(sim_max_speed: Option<f32>, speed: f32) -> TickOut {
+    let mut car = Car::new(FrameVersion::V1);
+    car.esp = VirtualEsp32::new(
+        Settings {
+            sim_max_speed,
+            ..Settings::default()
+        },
+        0x1234_5678,
+    );
+    car.v1s(5, 0.0, 0.0, -1.0);
+    car.speed = speed;
+    car.v1s(20, 0.0, 1.0, 0.0)
+}
+
+/// The spine's overspeed fault bit is up.
+fn overspeed(out: &TickOut) -> bool {
+    out.outputs.faults & spine_core::faults::OVERSPEED != 0
+}
+
+#[test]
+fn the_firmwares_overspeed_rule_trips_past_its_own_cap() {
+    let out = asked_fast_at(None, 1.3);
+    assert!(overspeed(&out), "{:?}", out.outputs);
+    assert!(out.outputs.throttle.is_off(), "{:?}", out.outputs);
+    assert!(out.outputs.brake >= 0.5, "{:?}", out.outputs);
+    // Under it, the car drives.
+    let out = asked_fast_at(None, 0.9);
+    assert!(!overspeed(&out), "{:?}", out.outputs);
+    assert!(!out.outputs.throttle.is_off(), "{:?}", out.outputs);
+}
+
+#[test]
+fn a_simulators_top_speed_moves_the_cap_and_the_rule_still_trips_past_it() {
+    // sim_speed:=1.5: 1.3 m/s is under the cap, so the car drives on.
+    let out = asked_fast_at(Some(1.5), 1.3);
+    assert!(!overspeed(&out), "{:?}", out.outputs);
+    assert!(!out.outputs.throttle.is_off(), "{:?}", out.outputs);
+    assert_eq!(out.outputs.brake, 0.0);
+    // Past 1.5 + the margin (0.25), the same rule.
+    let out = asked_fast_at(Some(1.5), 1.8);
+    assert!(overspeed(&out), "{:?}", out.outputs);
+    assert!(out.outputs.throttle.is_off(), "{:?}", out.outputs);
+    assert!(out.outputs.brake >= 0.5, "{:?}", out.outputs);
+    // It never lowers the firmware's own cap.
+    let out = asked_fast_at(Some(0.5), 1.3);
+    assert!(overspeed(&out), "{:?}", out.outputs);
+}
+
 #[test]
 fn version_2_frames_drive_it_and_the_uplink_echoes_the_counter() {
     let mut car = Car::new(FrameVersion::V2);

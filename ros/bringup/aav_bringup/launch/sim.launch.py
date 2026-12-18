@@ -901,6 +901,8 @@ def launch_setup(context):
                 **{f'{car_files.GPS_PREFIX}{k}': v for k, v in
                    car_files.typed_gps_model(context.launch_configurations).items()},
                 start_x=start_x, start_y=start_y, start_yaw=start_yaw,
+                # The ESP32 stand-in's cap follows ego's top speed (sim_speed:=).
+                esp32_sim_speed=sim_speed,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 wheels_part=arg('wheels_part'),
                 cameras=str(cameras).lower(),

@@ -42,7 +42,7 @@ use legacy_link::CalState;
 use spine_board::{
     Calibration, DeviceCheck, Devices, LegacyLink, LinkHealth, SpineBoard, StandInBus,
 };
-use spine_core::{Outputs, SpeedFeedback, SpineConfig, TestRequest};
+use spine_core::{Outputs, SpeedFeedback, SpineConfig, TestRequest, MAX_SPEED};
 use std::sync::{Arc, Mutex};
 
 /// Which frames the bridge sends (`spine-board`'s).
@@ -79,6 +79,13 @@ pub struct Settings {
     /// the bridge means, as the Python stand-in did (TODO 10a, 17 Dec: with +1 the
     /// Rust one steered every course the wrong way). Which is true on the car is Q2.
     pub steering_sign: f32,
+    /// The simulator's own top speed (m/s, `sim.launch.py sim_speed:=`), or `None`: the
+    /// firmware's (`MAX_SPEED`, 1.0). ego drives up to `sim_speed:=` in a simulator; with
+    /// the firmware's 1.0 here its overspeed rule tripped at 1.25 m/s and braked to under
+    /// 1.0, again and again: the s-course (1.5 m/s) drove a saw tooth of 0.5 to 1.3 m/s
+    /// and the sensor watchdog warned "speed OVER" (18 Dec). Only ever raises the cap, as
+    /// ego's `sim_max_speed`; the rule itself and its margin stay the firmware's.
+    pub sim_max_speed: Option<f32>,
 }
 
 impl Default for Settings {
@@ -87,6 +94,7 @@ impl Default for Settings {
             frame_version: FrameVersion::V1,
             wheel_speed: true,
             steering_sign: 1.0,
+            sim_max_speed: None,
         }
     }
 }
@@ -239,6 +247,9 @@ impl VirtualEsp32 {
             },
             idle_brake: IDLE_BRAKE,
             rc_fitted: false,
+            max_speed: settings
+                .sim_max_speed
+                .map_or(MAX_SPEED, |sim| sim.max(MAX_SPEED)),
             ..SpineConfig::default()
         };
         let bus = Arc::new(Mutex::new(StandInBus::new(&cal)));

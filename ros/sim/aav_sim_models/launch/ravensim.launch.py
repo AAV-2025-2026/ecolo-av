@@ -64,6 +64,10 @@ in place of the serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi
   sim_esp32 ──> /vehicle/sim/esp32_outputs ──> sim_adapter (the actuator model)
   sim_adapter ──> /vehicle/odom (the wheel speed, as the car's wheel sensors) ──> the bridge
 
+esp32_sim_speed:= (sim.launch.py's sim_speed:=, which ego drives up to) moves the
+firmware's 1.0 m/s cap, the one its overspeed rule trips 0.25 past, to that speed: with
+the firmware's own cap, a course at 1.5 m/s braked at 1.25 again and again (18 Dec).
+
 Its page at http://127.0.0.1:8766/bench has Controls, Measure and Tests (web screens
 step 4). esp32_impl:= takes only rust (17 Dec: the 2025-26 C++ in Python went, kept at
 save/sim-esp32-py-2026-12-17); it stays as the hook for another stand-in.
@@ -222,7 +226,12 @@ def esp32_in_the_loop(context, car, sim_time):
     esp32 = Node(package='aav_spine_sim', executable='virtual_esp32', name='sim_esp32',
                  parameters=[{'port': port, 'status_port': status_port,
                               'frame_version': 1,
-                              'steering_sign': steering['steering_sign'], **sim_time}])
+                              'steering_sign': steering['steering_sign'],
+                              # ego's top speed here (sim_speed:=): the firmware's cap
+                              # follows it, or its overspeed rule brakes the car at 1.25.
+                              'sim_max_speed': float(LaunchConfiguration(
+                                  'esp32_sim_speed').perform(context) or 0.0),
+                              **sim_time}])
     return [
         esp32,
         # One dict, legacy.yaml's values first: a parameter file's node-specific values
@@ -664,6 +673,11 @@ def generate_launch_description():
                               description="with esp32:=true: the ESP32 stand-in's page and "
                                           '/ws on 127.0.0.1 (0: off); another for a second '
                                           'run on this computer'),
+        DeclareLaunchArgument('esp32_sim_speed', default_value='',
+                              description="with esp32:=true: the simulator's top speed "
+                                          "(m/s, sim.launch.py's sim_speed:=); the "
+                                          "firmware's cap follows it. Empty: its own, "
+                                          '1.0 m/s'),
         DeclareLaunchArgument('esp32_loop', default_value='pi',
                               description="with esp32:=true: the bridge's speed_loop.mode, "
                                           'pi or open'),

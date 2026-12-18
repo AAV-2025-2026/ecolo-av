@@ -107,7 +107,9 @@ legacy_uart_bridge ─TCP 127.0.0.1:port─> virtual_esp32 (SpineBoard, 100 Hz) 
 
 Parameters: `port` (47000), `status_port` (8766; 0 off), `frame_version` (1; 2 for 2-4),
 `wheel_speed` (true), `uplink` (false), `steering_sign` (-1: the bridge's, from legacy.yaml:
-which way the frame's +1 turns Ravensim's wheels), `wheels_topic`, `steering_topic`, `brake_topic`,
+which way the frame's +1 turns Ravensim's wheels), `sim_max_speed` (0: the firmware's 1.0 m/s;
+above it, `sim.launch.py sim_speed:=`, so the overspeed rule trips 0.25 past ego's own top
+speed, not at 1.25 m/s, 18 Dec; at most 5), `wheels_topic`, `steering_topic`, `brake_topic`,
 `jacks_topic`.
 
 The writes and the drive socket work **only from this computer** (127.0.0.1 only; the `Host`, and any `Origin`,

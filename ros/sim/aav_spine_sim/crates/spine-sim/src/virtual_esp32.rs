@@ -46,8 +46,10 @@
 //!             2: versions 2-4), wheel_speed (true: the spine counts the wheels; false: as
 //!             today's board, so the test mode's throttle is refused), uplink (false: as
 //!             legacy.yaml), steering_sign (-1: the bridge's, legacy.yaml; which way the
-//!             frame's +1 turns the simulated wheels), wheels_topic, steering_topic,
-//!             brake_topic, jacks_topic
+//!             frame's +1 turns the simulated wheels), sim_max_speed (0: the firmware's
+//!             1.0 m/s; above it, sim.launch.py's sim_speed:=, the cap the overspeed rule
+//!             trips past; at most 5), wheels_topic, steering_topic, brake_topic,
+//!             jacks_topic
 
 use std::{
     io::{ErrorKind, Read, Write},
@@ -147,6 +149,11 @@ fn main() -> Result<()> {
         2..=4 => FrameVersion::V2,
         v => bail!("frame_version:={v}: 1, or 2 (2, 3 and 4 alike)"),
     };
+    // sim.launch.py's sim_speed:= (ego's sim_max_speed): 0, the firmware's own cap.
+    let sim_max_speed = number("sim_max_speed", 0.0)?;
+    if !(0.0..=5.0).contains(&sim_max_speed) {
+        bail!("sim_max_speed:={sim_max_speed}: 0 (the firmware's cap) or up to 5 m/s");
+    }
     let settings = Settings {
         frame_version,
         wheel_speed: flag("wheel_speed", true)?,
@@ -156,6 +163,7 @@ fn main() -> Result<()> {
         } else {
             1.0
         },
+        sim_max_speed: (sim_max_speed > 0.0).then_some(sim_max_speed as f32),
     };
     let uplink = flag("uplink", false)?;
     let topics = [
