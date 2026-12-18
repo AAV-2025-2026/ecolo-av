@@ -35,7 +35,7 @@ and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
 | [RavenControl](arch-control.md) | how to move | the MPC (the one follower), the command limiter; then `ego`, the command point; the car model |
 | [RavenSafety](arch-safety.md) | keeps it safe; **never swapped** | the command mux and its locks, the sensor and output muxes, the watchdog, the e-stop, the stop zone |
 | [RavenSpine](arch-spine.md) | the hardware | the ESP32 firmware, the spine bridge, `aav.dbc` |
-| [RavenBody](arch-virtual.md) *(around the car)* | a virtual car's body | physics, virtual sensors (the program: Ravensim) |
+| [RavenBody](arch-virtual.md) *(around the car)* | a virtual car's body, or a robot's or a drone's (17 Dec) | physics, virtual sensors (the program: Ravensim) |
 | [RavenView](arch-view.md) *(around the car)* | every screen | the HUD, the web page, the developer window, the world sim |
 
 Two more pages tie them together: [The real car = the virtual car](arch-real-and-virtual.md)

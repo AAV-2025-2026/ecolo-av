@@ -1,7 +1,7 @@
 # RavenBody: a virtual vehicle's body kit
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_raven-body_review.md)); its fixes are in.
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_raven-body_review.md)); its fixes are in. **Steps 0-9 built 17 Dec** ([what was built](#built-17-dec)); Rapier's later parts left.
   **Being built in 0.7 (17 Dec):** what each step built is in [Built](#built-17-dec) at the end.
 * **Date:** 2026-12-15
 * **Name:** RavenVirtual, then RavenBody (Ben, 14 Dec; how-it-fits since then). Built in 0.7.
@@ -224,10 +224,10 @@ The physics design's §5 and §6 stand. What is built and what is left:
 |---|---|---|---|
 | IMU | `imu` | white, bias once, walk, Gauss-Markov, mount error, gravity | ✅ step 1 (6 Dec), `sensor_noise:=measured` |
 | GPS | `gps` (`neo_m9n.yaml`, `zed_f9r.yaml`) | drift, sky rays, multipath, dropout | ✅ step 2 (6 Dec) |
-| lidar | **new** `lidar` | range white + dropout by range and angle | ⬜ physics step 3 |
-| wheels | **new** `wheels` (replaces the node's `wheel_noise`, `wheel_slip` parameters) | encoder steps + slip by acceleration | ⬜ physics step 3; waits on the real encoder's count, as physics step 3 says |
-| radar | **new** `radar` | today's white noise (Python, `sim_radar.py`), as a component | ⬜ step 4 here |
-| cameras | **later** | none yet (`aav_sim_cameras`, a separate Cargo workspace, draws them) | ⬜ after step 4: needs a parameter path from the slot to `aav_sim_cameras` |
+| lidar | **new** `lidar` | range white + dropout by range and angle | ✅ step 4 (17 Dec) |
+| wheels | **new** `wheels` (replaces the node's `wheel_noise`, `wheel_slip` parameters) | encoder steps + slip by acceleration | ✅ step 4 (17 Dec); the count and window wait on the real encoder |
+| radar | **new** `radar` | today's white noise (Python, `sim_radar.py`), as a component | ✅ step 4 (17 Dec) |
+| cameras | **later** | none yet (`aav_sim_cameras`, a separate Cargo workspace, draws them) | ✅ step 9 (17 Dec): mount and rate, `sim_cameras --camera-rate`, `--camera-mount-error` |
 
 Every slot needs `allowed`, `switch`, `launch` and `topics` (`car_file.py`, `parts-core`
 `slots.rs`): physics step 3 gives them for lidar and wheels; step 4 here writes radar's.

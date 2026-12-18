@@ -67,7 +67,7 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 | Simulator | Ravensim (`pixi run virtualcar`) | turtlesim (`pixi run turtle`), bench mode |
 | GPS noise | `sensor_noise:=measured` (a slow drift) | plain |
 | Cameras | on the GPU; with none, `tools/software_gl.sh` in front | `--no-cameras` |
-| Physics | the car model | Rapier, drones: in the design, not built |
+| Physics | the car model | a URDF robot (`diff_drive`, `pixi run robot`), a drone (`drone`, `pixi run drone`), Rapier beside the car model (`physics:=true`, off: the car pushes a cone) |
 
 ## What is tested
 
@@ -76,7 +76,8 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 | The car's whole graph in Ravensim | `pixi run check virtual`, `pixi run sim-check` | [[works]]; in CI as a contract check |
 | Same topics as the real sensors | `pixi run drop-in` | [[works]] |
 | Several virtual cars at once | `pixi run virtualcars mpc mpc` | [[works]], up to 4 |
-| The IMU's gravity, sensors as components | the design's first steps | [[later]] |
+| The IMU's gravity (9.81), sensors as components (IMU, GPS, lidar, radar, wheels, cameras) | `sim-core`'s tests; `tools/test.sh` | [[works]] (17 Dec) |
+| A robot and a drone from their vehicle files | `pixi run robot`, `pixi run drone` | [[works]] (17 Dec) |
 
 ## Read more
 
