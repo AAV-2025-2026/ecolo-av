@@ -340,6 +340,23 @@ def test_to_orin_copies_what_the_stands_model_and_the_car_read(tmp_path):
                                                  'textures', 'lanes.yaml']
 
 
+def test_to_orin_copies_the_linked_folder_and_refuses_an_unapproved_one(tmp_path):
+    from aav_description import tiles_link
+    campus = tmp_path / 'campus'
+    for folder in ('meshes', 'textures', 'chunks-0', 'chunks-1'):
+        (campus / folder).mkdir(parents=True)
+    for name in ('campus.sdf', 'place.yaml', 'lanes.yaml'):
+        (campus / name).write_text('')
+    tiles_link.write_approval(campus / 'chunks-0', 'Ben')
+    (campus / 'chunks').symlink_to('chunks-1')
+    with pytest.raises(tiles_link.LinkError, match='not approved'):
+        c.orin_copy(campus, 'orin')
+    tiles_link.write_approval(campus / 'chunks-1', 'Ben')
+    rsync = c.orin_copy(campus, 'orin')[-1]
+    assert rsync[3] == f'{(campus / "chunks-1").resolve()}/'
+    assert rsync[4] == 'orin:aav/maps/campus/chunks/'
+
+
 def test_to_orin_takes_what_the_web_page_draws_too(tmp_path):
     campus = tmp_path / 'campus'
     for folder in ('meshes', 'textures', 'chunks'):
@@ -348,10 +365,13 @@ def test_to_orin_takes_what_the_web_page_draws_too(tmp_path):
         (campus / name).write_text('')
     (tmp_path / 'streets').mkdir()
     (tmp_path / 'streets' / 'ottawa.pmtiles').write_text('')
-    _, world, mkdir, streets = c.orin_copy(campus, 'orin')
+    _, world, chunks, mkdir, streets = c.orin_copy(campus, 'orin')
     names = [Path(p).name for p in world]
-    # The car's lane map is a part (car.launch.py lane_map:=); the chunks a view, if there.
-    assert 'lanes.yaml' in names and names[-2] == 'chunks'
+    # The car's lane map is a part (car.launch.py lane_map:=); the chunks a view, if there:
+    # the folder itself, a real one named chunks on the Orin.
+    assert 'lanes.yaml' in names and 'chunks' not in names
+    assert chunks == ['rsync', '-a', '--delete', f'{(campus / "chunks").resolve()}/',
+                      'orin:aav/maps/campus/chunks/']
     # Where aav_web --maps ~/aav/maps looks for it.
     assert mkdir == ['ssh', 'orin', 'mkdir -p aav/maps/streets']
     assert streets == ['scp', '-q', str(tmp_path / 'streets' / 'ottawa.pmtiles'),
@@ -617,3 +637,15 @@ def test_lamps_go_in_the_chunk_their_foot_stands_in(tmp_path):
     assert manifest.startswith('# a comment') and 'lamps: 2' in manifest
     assert (out / 'chunks' / 'lamps' / '1_-1.yaml').exists()
     assert 'lamps:' in (out / 'lamps.yaml').read_text()
+
+
+def test_campus_never_writes_through_the_link(tmp_path):
+    from aav_description import tiles_link
+    campus = tmp_path / 'campus'
+    (campus / 'chunks').mkdir(parents=True)
+    # Before the first join: chunks/, as always.
+    assert c.tiles_to_write(campus) == (campus / 'chunks', '')
+    tiles_link.adopt(campus)
+    (campus / 'chunks-3').mkdir()
+    # After: a new folder beside, made from the linked one (Approve takes it then).
+    assert c.tiles_to_write(campus) == (campus / 'chunks-4', 'chunks-0')

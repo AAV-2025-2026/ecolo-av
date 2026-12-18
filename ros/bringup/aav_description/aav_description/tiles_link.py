@@ -255,3 +255,40 @@ def resolve_for_readers(path):
                 f'{path} -> {real}: not approved. Check it in the map editor and press '
                 f'Approve, or point the link back: pixi run map-current <an approved folder>')
     return real
+
+
+def resolve_tiles_path(path, strict=True):
+    """
+    Return a tiles path for a reader, the link resolved once.
+
+    The tiles folder, or a layer folder in it (`maps/campus/chunks/ndt`), as its real path.
+
+    strict: refuse an unapproved `chunks-<n>` named by hand too (resolve_for_readers);
+    not strict: refuse only the link pointing at an unapproved folder (the lane layer's
+    own `chunks-1`, named by hand until its gate 2, passes).
+    """
+    path = Path(os.path.expanduser(str(path)))
+    if (path / MANIFEST).is_file() or not (path.parent / MANIFEST).is_file():
+        tiles, layer = path, None
+    else:
+        tiles, layer = path.parent, path.name
+    if strict:
+        real = resolve_for_readers(tiles)
+    else:
+        real = tiles.resolve() if tiles.exists() else tiles
+        if tiles.name == LINK and tiles.is_symlink() and approval(real) is None:
+            resolve_for_readers(tiles)   # raises, saying what to do
+    return real / layer if layer else real
+
+
+def next_folder(parent):
+    """Return the next `chunks-<n+1>` beside the link (n the highest there; none: 1)."""
+    numbers = [n for n, _ in folders(parent)]
+    return Path(parent) / f'chunks-{max(numbers) + 1 if numbers else 1}'
+
+
+def write_made_from(folder, source, what):
+    """Write a writer's record into a new folder: `edits.yaml` with `from:` and what it did."""
+    (Path(folder) / EDITS).write_text(
+        '# What made this folder, and from which (aav_description.tiles_link).\n'
+        + yaml.safe_dump({'from': source, 'edits': [what]}, sort_keys=False))

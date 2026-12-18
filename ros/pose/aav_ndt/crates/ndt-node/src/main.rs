@@ -96,7 +96,11 @@ fn main() -> Result<()> {
     } else {
         // The map in 64 m chunks (ndt-chunks writes them; the grid is chunks.yaml beside
         // the folder): only the 3 x 3 round the car is held, rebuilt as it drives.
-        let dir = std::path::Path::new(&*chunk_dir);
+        // Resolved once (a link such as maps/campus/chunks): the chunks read as the car
+        // drives all come from one folder, even if the link moves (the map joiner).
+        let real = std::fs::canonicalize(&*chunk_dir)
+            .with_context(|| format!("map_chunks:={chunk_dir}"))?;
+        let dir = real.as_path();
         let grid = map_chunks::files::read_grid(dir.parent().unwrap_or(dir))
             .with_context(|| format!("map_chunks:={chunk_dir}"))?;
         let mut chunks = match &*params.cubes_from.get() {

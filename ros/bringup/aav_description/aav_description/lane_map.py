@@ -321,9 +321,14 @@ def lanemap_folder(given: str, lanes_yaml: str = '') -> str:
 
     given: a tiles folder; empty: the tiles beside the lane map (`<its folder>/chunks`,
     as pixi run campus writes them). A folder whose chunks.yaml lists no lane layer is
-    refused, with what to do (ValueError): the readers would refuse it too.
+    refused, with what to do (ValueError): the readers would refuse it too. The link
+    maps/campus/chunks is resolved once, and refused if it names an unapproved folder
+    (the map joiner); a chunks-<n> named by hand passes (the lane layer's own, until its
+    gate 2).
     """
     import os
+
+    from aav_description import tiles_link
     folder = (given or '').strip()
     if not folder and lanes_yaml:
         folder = os.path.join(os.path.dirname(os.path.abspath(lanes_yaml)), 'chunks')
@@ -333,7 +338,7 @@ def lanemap_folder(given: str, lanes_yaml: str = '') -> str:
         raise ValueError(f'lanemap:={folder}: no lane layer there (layers.lanemap in its '
                          'chunks.yaml): make it with pixi run campus, or name a tiles folder '
                          'that has one (lanemap:=<folder>)')
-    return os.path.abspath(folder)
+    return str(tiles_link.resolve_tiles_path(os.path.abspath(folder), strict=False))
 
 
 def planner_block(lanes_yaml: str, graph: str = DEFAULT_LANE_GRAPH, lanemap: str = '') -> dict:

@@ -16,7 +16,10 @@ ndt_x, ndt_y, ndt_yaw  where it starts, map frame (m, rad); sim.launch.py ndt:=t
 ndt_from_global  take ekf_global's pose instead (the car)
 ndt_chunks  a folder of the map in 64 m chunks (ndt-chunks writes it; chunks.yaml beside
             it): only the 3 x 3 round the car is held, rebuilt as it drives (TODO 175).
-            Empty (the default): the whole ndt_map, built once
+            Empty (the default): the whole ndt_map, built once. The link
+            maps/campus/chunks is resolved here, once (the map joiner): the node keeps
+            the real folder, and a folder that is not approved is refused. With
+            ndt_chunks, ndt_map may be empty
 ndt_cubes   where the cubes come from: pcd (the default: the chunks' points) or voxels (a
             challenger, 15 Dec: the one voxel map's voxels/ layer beside the chunks, its
             levels 3-5, made by voxel-bake; docs/trials.md). voxels needs ndt_chunks
@@ -28,7 +31,7 @@ vehicle.yaml; the rest from config/ndt.yaml. Topics: docs/interfaces.yaml
 
 import os
 
-from aav_description import vehicle
+from aav_description import tiles_link, vehicle
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -56,8 +59,10 @@ def car_parameters(v):
     }
 
 
-def map_path(given):
-    """Return the map file's absolute path; refuse one that isn't there."""
+def map_path(given, chunks=''):
+    """Return the map file's absolute path; refuse one that isn't there ('' with chunks)."""
+    if chunks and not given.strip():
+        return ''
     path = os.path.abspath(os.path.expanduser(given))
     if not os.path.isfile(path):
         raise ValueError(f"ndt_map:={given}: no such file. Make the test lot's with "
@@ -73,7 +78,8 @@ def chunks_path(given):
     if not os.path.isfile(os.path.join(os.path.dirname(path), 'chunks.yaml')):
         raise ValueError(f'ndt_chunks:={given}: no chunks.yaml beside it. Make the chunks '
                          'with pixi run campus')
-    return path
+    # The link resolved once (the map joiner): refused if it names an unapproved folder.
+    return str(tiles_link.resolve_tiles_path(path))
 
 
 NDT_CUBES = ('pcd', 'voxels')
@@ -114,7 +120,7 @@ def nodes(context):
     return [Node(package='aav_ndt', executable='ndt', name='ndt', namespace='/', output='screen',
                  parameters=[settings,
                              car_parameters(vehicle.load()), start,
-                             {'map': map_path(arg('ndt_map')),
+                             {'map': map_path(arg('ndt_map'), arg('ndt_chunks')),
                               'map_chunks': chunks_path(arg('ndt_chunks')),
                               'cubes_from': cubes_from(arg('ndt_cubes'),
                                                        chunks_path(arg('ndt_chunks'))),

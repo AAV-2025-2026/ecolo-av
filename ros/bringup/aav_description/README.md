@@ -53,7 +53,7 @@ Many values are still `TODO measure` (docs/car_measurements.md).
 | `ego_params(cfg)`, `spine_params(v)` | ego's and `spine_bridge`'s parameters |
 | `check_planner(name, real)`, `lattice_problems(meta, v, resolution)` | a planner's name, checked (only `CAR_PLANNERS` with `real`); what's wrong with a lattice primitives file for this car and map |
 | `lattice_file_name(headings)` | the primitives file for 16 headings (the default) or 32 (`LATTICE_HEADINGS`, `lattice_headings:=`) |
-| `costmap_chunks_block(folder, ahead, margin)` | our global costmap's `chunks` block (`costmap_chunks:=`, TODO 175): the folder (checked for `chunks.yaml`), `CHUNKS_AHEAD` (100 m of route) and `CHUNKS_MARGIN` (1 chunk more round them) |
+| `costmap_chunks_block(folder, ahead, margin)` | our global costmap's `chunks` block (`costmap_chunks:=`, TODO 175): the folder (checked for `chunks.yaml`; the link resolved, an unapproved folder refused: `tiles_link`), `CHUNKS_AHEAD` (100 m of route) and `CHUNKS_MARGIN` (1 chunk more round them) |
 | `check_plan_smoothing(s)`, `with_plan_smoothing(cfg, s)` | `plan_smoothing:=` (`PLAN_SMOOTHINGS`: `nav2`, or `strong`'s smoother weights into GridBased's `smoother`) |
 | `check_planner_search(search, planner)`, `planner_params(tuned, v, costmap, search, nav2, goal_snap)`, `check_goal_snap(name)` | our planner's search (`PLANNER_SEARCHES`, `planner_search:=`: `lattice` or `hybrid`, with `planner:=own` only); its settings: the tuned Lattice block, or with `hybrid` nav2.yaml's own Hybrid-A* block, the planning radius, the motion model and the global costmap's cells; `goal_snap:=` (`GOAL_SNAPS`: `off`, the default, or `line`: a goal less than one cell beside the car's line planned to the line) |
 | `check_ndt_ekf(value, ndt_map, present, where, blocked)` | `ndt_ekf:=` (`NDT_EKF_CHOICES`: `auto`, the default `DEFAULT_NDT_EKF` since 3 Dec, `true`, `false`): whether `ekf_global` takes NDT's pose, and the launch's one log line (`NDT on: <map>` / `NDT off: no NDT map for <world>`); `auto` is on only with the map there and nothing blocking NDT (no lidar) |
@@ -159,7 +159,9 @@ twin: `map-tiles` `link.rs`). `tools/map_current.py` and the launch files use it
 | `linked(parent)`, `is_link`, `folders`, `listing` | what the link names; the numbered folders and what each holds |
 | `approval(folder)`, `write_approval`, `is_approved`, `made_from(folder)` | `approval.yaml`; what a folder was made from (`edits.yaml`, else its newest `joined:`) |
 | `prune(parent, keep)`, `remove(parent, name)` | never the linked folder |
-| `resolve_for_readers(path)` | the link resolved once for a launch; an unapproved `chunks-<n>` refused (`LinkError`) |
+| `resolve_for_readers(path)`, `resolve_tiles_path(path, strict)` | the link resolved once for a launch (a tiles folder or a layer in it: `.../chunks/ndt`); an unapproved `chunks-<n>` refused (`LinkError`; not `strict`: only the link) |
+| `next_folder(parent)`, `write_made_from(folder, source, what)` | a writer's new `chunks-<n+1>` and its `edits.yaml` (`pixi run campus` once the link is there) |
+| `vehicle.car_ndt_chunks(given, ndt_map)`, `CAR_TILES` | the car's `ndt_chunks:=`: empty and no `ndt_map:=`, the campus tiles' `ndt/` (`~/aav/maps/campus/chunks`), resolved; `off`: none |
 
 ### `aav_description.stacks` (no ROS): the league
 

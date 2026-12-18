@@ -38,6 +38,7 @@ MACHINES = sorted(f[:-len('.yaml')] for f in os.listdir(
 def no_car_lane_map_here(monkeypatch, tmp_path):
     """Put the car's lane map nowhere, unless a test gives one: the same on every computer."""
     monkeypatch.setattr(vehicle, 'CAR_LANE_MAP', str(tmp_path / 'nowhere' / 'lanes.yaml'))
+    monkeypatch.setattr(vehicle, 'CAR_TILES', str(tmp_path / 'nowhere' / 'chunks'))
 
 
 def context_for(launch_file, **args):
@@ -864,6 +865,41 @@ def test_ndt_runs_on_the_orin_only_when_asked_with_its_map(lot_map):
     voxels = included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map,
                               ndt_cubes='voxels'))
     assert voxels['ndt.launch.py']['ndt_cubes'] == 'voxels'
+
+
+def campus_tiles(root, approved=True):
+    """Make a small campus on the car: the link to chunks-1 (approved or not), NDT chunks."""
+    from aav_description import tiles_link
+    for name in ('chunks-0', 'chunks-1'):
+        (root / name / 'ndt').mkdir(parents=True)
+        (root / name / 'chunks.yaml').write_text('version: 3\norigin: [0, 0]\nsize: 64\n')
+    tiles_link.write_approval(root / 'chunks-0', 'Ben')
+    if approved:
+        tiles_link.write_approval(root / 'chunks-1', 'Ben')
+    os.symlink('chunks-1', root / 'chunks')
+    return root / 'chunks'
+
+
+def test_ndt_chunks_default_to_the_campus_tiles_resolved_once(monkeypatch, tmp_path, lot_map):
+    # The map joiner's G1 and step 6: one tiles folder on the car, the link resolved once.
+    link = campus_tiles(tmp_path / 'campus')
+    monkeypatch.setattr(vehicle, 'CAR_TILES', str(link))
+    sent = included(started(CAR, machine='orin', ndt='true'))
+    real = str((tmp_path / 'campus' / 'chunks-1' / 'ndt').resolve())
+    assert sent['ndt.launch.py']['ndt_chunks'] == real
+    assert sent['ndt.launch.py']['ndt_map'] == ''
+    # A map given by hand is its whole map, as before.
+    assert included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map))[
+        'ndt.launch.py']['ndt_chunks'] == ''
+    # NDT never turns on by itself for the tiles (ndt_ekf:=auto waits for ndt_map:=).
+    assert 'ndt.launch.py' not in included(started(CAR, machine='orin'))
+
+
+def test_an_unapproved_folder_behind_the_link_is_refused(monkeypatch, tmp_path):
+    link = campus_tiles(tmp_path / 'campus', approved=False)
+    monkeypatch.setattr(vehicle, 'CAR_TILES', str(link))
+    with pytest.raises(ValueError, match='not approved'):
+        started(CAR, machine='orin', ndt='true')
 
 
 def test_ndt_ekf_is_on_with_a_map_and_never_needs_one(lot_map):

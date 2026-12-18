@@ -334,6 +334,35 @@ pixi run map-current --prune 5
 
 Approve is the map editor's (step 5, 18 Dec): [Checking a join](map-editor.md#checking-a-join-and-approve).
 
+### Who reads the link (step 6, 18 Dec)
+
+Each reader resolves the link **once**, at start-up, and keeps the real folder: Approve
+moving the link while the car drives never mixes two folders. A link that names a folder
+with no `approval.yaml` is refused at launch, saying what to do.
+
+| Reader | Where it resolves | Refuses an unapproved folder |
+|---|---|---|
+| NDT on chunks (`ndt_chunks:=`) | `ndt.launch.py`; the node again (`canonicalize`) | yes |
+| our costmap (`costmap_chunks:=`) | `vehicle.costmap_chunks_block` | yes |
+| the things' background (`things_background_chunks:=`) | `navigation.launch.py`; `things-core` `ChunkBackground::open` | yes |
+| the lane layer (`lanemap:=`) | `lane_map.lanemap_folder` | the link only (a `chunks-<n>` named by hand passes: the lane layer's own `chunks-1`, until its gate 2) |
+| the car's NDT | `car.launch.py ndt:=true` with no `ndt_map:=`: `ndt_chunks` defaults to `~/aav/maps/campus/chunks/ndt` | yes |
+| the Orin's copy | `pixi run campus --to-orin`: the linked folder, `rsync --delete` into a real `chunks/` (the Orin needs no link) | yes |
+| `pixi run campus` | never writes through the link: once it is one, it writes `chunks-<n+1>/` with `edits.yaml` saying `from:` the linked folder, for Approve | - |
+| the web page (`aav_web --maps`) | follows the link file by file; its `rev` changes when the link moves, so browsers fetch again | no (it only shows) |
+
+NDT does not turn on by itself for the tiles on the car: `ndt_ekf:=auto` still waits for
+`ndt_map:=`; `ndt:=true` alone now runs NDT on the campus tiles.
+
+**The whole-campus files stay the guess.** A join changes only the tiles. These read the
+whole files, so they never see a join:
+
+| File | Read by |
+|---|---|
+| `maps/campus/campus.yaml`, `campus.pgm` | `sim.launch.py world:=campus`'s `/map` (map_server): AMCL, our costmap with `costmap_chunks:=off`, the things' background without `things_background_chunks`, the map window and the developer window |
+| `maps/ndt/campus.pcd` | NDT with `ndt_chunks:=off` (`sim.launch.py`), `measure controllers --ndt`, the developer window's NDT map (`--live`) |
+| `maps/campus/lanes.yaml` | the lane parts with `lane_graph:=lanes_yaml` (the default), the car's lane map (`--to-orin`) |
+
 ## What reads it today
 
 | Reader | Uses |

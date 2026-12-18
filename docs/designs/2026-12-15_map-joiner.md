@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-5 18 Dec (`voxels/`, the link and `map-current`, Approve).
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-6 18 Dec (`voxels/`, the link and `map-current`, Approve, the readers).
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -423,6 +423,18 @@ gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
 | Lane saves | one history | the same Approve. A lane save now writes `from:` as the folder's real name (opened through the link, the folder it names) and copies no `approval.yaml` |
 | Tests | `map-edit/tests/folders.rs` | Approve writes the approval and moves the link (the first move too); a stale `from:` refused, the link kept; a lane save approved the same way. `tests/lanes.rs`: a save through the link names the real folder and is not approved |
 | Tried by a person | | no: built and tested, the window not yet used on a real join |
+
+### Built 18 Dec: step 6, the readers
+
+| Point | The design said | Built |
+|---|---|---|
+| Resolve once | `canonicalize` at start-up | the launches pass the real folder (`tiles_link.resolve_tiles_path`: NDT, the costmap, the things' background, the lane layer); NDT's node and `things-core` `ChunkBackground::open` resolve again themselves (a test: the link moved mid-run, the next chunk still from the folder opened) |
+| Refuse unapproved | a test of the defaults | every reader above refuses the link naming a folder without `approval.yaml`, and NDT, the costmap and the things also a `chunks-<n>` named by hand without one. The lane layer refuses only the link: its own `chunks-1` (the lane layer plan's, named by `sim.launch.py lanemap:=world`) has no approval until its gate 2 |
+| `ndt_chunks` on the car | defaults to the link | with `ndt:=true` and no `ndt_map:=`: `~/aav/maps/campus/chunks/ndt`. Not with `ndt_ekf:=auto` alone: NDT never turns on by itself on a guessed map |
+| `--to-orin` | the linked folder as a real `chunks` | `rsync -a --delete <the linked folder>/ orin:aav/maps/campus/chunks/`, refused if not approved |
+| `pixi run campus` once the link is there | writes `chunks-<n+1>/` and asks for Approve | that, with `edits.yaml` (`from:` the linked folder, and that its joins are not in it) |
+| The whole-campus files | their readers listed | [map-tiles.md](../map-tiles.md#who-reads-the-link-step-6-18-dec): they stay the guess |
+| Not done | | the web page (`aav_web --maps`) follows the link file by file (it only shows); `voxel_map`'s `background:=` (a room's bake, not the campus) is not resolved |
 
 ---
 

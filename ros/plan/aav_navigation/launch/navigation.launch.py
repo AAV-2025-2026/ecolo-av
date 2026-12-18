@@ -160,7 +160,7 @@ import json
 import os
 import tempfile
 
-from aav_description import car_file, lane_map, vehicle
+from aav_description import car_file, lane_map, tiles_link, vehicle
 from aav_lidar.scan import body_box
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
@@ -175,6 +175,17 @@ import yaml
 # The local costmap's parameters, as a whole path for vehicle.rewrite: a leaf key such as
 # `enabled` would change every key of that name in nav2.yaml.
 LOCAL = 'local_costmap.local_costmap.ros__parameters.'
+
+
+def things_chunks(given):
+    """
+    Return things_background_chunks:= with the link resolved once ('' for none).
+
+    maps/campus/chunks/ndt names the link (the map joiner): the node keeps the real folder,
+    and a folder that is not approved is refused (tiles_link.LinkError).
+    """
+    given = (given or '').strip()
+    return str(tiles_link.resolve_tiles_path(given)) if given else ''
 
 
 def flag(context, name):
@@ -613,8 +624,8 @@ def nodes(context):
         perception.append(('things', vehicle.THINGS_IMPLS[things_impl], [config],
                            {'radar': radar,
                             'background': flag(context, 'things_background'),
-                            'background_chunks': LaunchConfiguration(
-                                'things_background_chunks').perform(context),
+                            'background_chunks': things_chunks(LaunchConfiguration(
+                                'things_background_chunks').perform(context)),
                             'background_below': float(
                                 LaunchConfiguration('things_background_below'
                                                     ).perform(context) or 0.0),

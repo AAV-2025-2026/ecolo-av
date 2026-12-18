@@ -69,6 +69,7 @@ import sys
 from xml.etree import ElementTree
 
 from _source_tree import ROOT
+from aav_description import tiles_link
 import campus_lanelet
 from campus_osm import CARLETON, geodetic_to_enu
 import cv2
@@ -2197,11 +2198,11 @@ LAMPS_NOTE = ('# The street lamps (tools/campus_world.py): x, y, z, its foot (m,
               '# (c) OpenStreetMap contributors, ODbL.\n')
 
 
-def write_lamps(out: Path, lamps):
+def write_lamps(out: Path, lamps, chunks: Path = None):
     """Write lamps.yaml and RavenTiles' lamps/ layer (one YAML a chunk, listed in chunks.yaml)."""
     (out / 'lamps.yaml').write_text(LAMPS_NOTE + yaml.safe_dump(
         {'version': 1, 'lamps': lamps}, default_flow_style=None, sort_keys=False))
-    chunks = out / 'chunks'
+    chunks = chunks or out / 'chunks'
     if not (chunks / 'chunks.yaml').exists():
         return 0
     from map_cells import set_layer
@@ -2251,8 +2252,21 @@ def box_round(around=CARLETON):
 ORIN_HOST = 'aav-orin'
 ORIN_FOLDER = 'aav/maps/campus'
 ORIN_PARTS = ('campus.sdf', 'place.yaml', 'meshes', 'textures', 'lanes.yaml')
-ORIN_VIEWS = ('chunks', 'lanes.yaml.gz', 'lamps.yaml', 'lamps.yaml.gz')
+ORIN_VIEWS = ('lanes.yaml.gz', 'lamps.yaml', 'lamps.yaml.gz')
 ORIN_STREETS = ('streets/ottawa.pmtiles', 'osm/carleton.osm')
+
+
+def tiles_to_write(out: Path):
+    """
+    Return the tiles folder `pixi run campus` writes, and the folder it replaces ('' if none).
+
+    Before the first join: `out`/chunks, as always. Once `chunks` is the link (the map
+    joiner), never through it: a new `chunks-<n+1>/`, whose record says it was made from
+    the linked folder, so the map editor's Approve takes it (the joins there are not in it).
+    """
+    if not tiles_link.is_link(out):
+        return out / tiles_link.LINK, ''
+    return tiles_link.next_folder(out), tiles_link.linked(out).name
 
 
 def orin_copy(out: Path, host: str):
@@ -2265,6 +2279,13 @@ def orin_copy(out: Path, host: str):
     commands = [['ssh', host, f'mkdir -p {ORIN_FOLDER}'],
                 ['scp', '-q', '-r', *[str(out / part) for part in parts],
                  f'{host}:{ORIN_FOLDER}/']]
+    # The tiles: the folder the link names (the map joiner), resolved once and refused if
+    # not approved, copied as a real folder named chunks; --delete, so no file of an older
+    # folder stays behind. The Orin needs no link.
+    if (out / tiles_link.LINK).exists():
+        tiles = tiles_link.resolve_for_readers(out / tiles_link.LINK)
+        commands.append(['rsync', '-a', '--delete', f'{tiles}/',
+                         f'{host}:{ORIN_FOLDER}/{tiles_link.LINK}/'])
     # The street map and the lots: beside the campus, as in this repo's maps/.
     maps = str(Path(ORIN_FOLDER).parent)
     for name in ORIN_STREETS:
@@ -2387,18 +2408,19 @@ def build_world(args):
                          default_flow_style=None))
     print(f'{args.out}: {report}')
     print(f'start at {start}')
-    chunk_map(args.out / 'campus.yaml', args.out / 'chunks')
+    tiles, replaces = tiles_to_write(args.out)
+    chunk_map(args.out / 'campus.yaml', tiles)
     lanelets = campus_lanelet.write(args.out / 'campus.osm', (lat0, lon0))
     print(f'lanelets: {lanelets} in {args.out / "campus.osm"}')
     # The lane layer: the .osm imported once into our own format (lanemap.yaml), then
     # tiled into chunks/lanemap/ by tile_layers.
     campus_lanelet.write_lanemap(args.out / 'campus.osm', args.out / 'lanemap.yaml')
-    tile_layers(args.out, (lat0, lon0))
+    tile_layers(args.out, (lat0, lon0), tiles)
     # The map's static cells (chunks/cells/): NDT's 1 m cubes and the stop signs' bodies,
     # for the views' blue cubes; a drive's NDT map swaps in later (map_cells.py --points).
-    if (args.out / 'chunks' / 'chunks.yaml').exists():
-        subprocess.run([sys.executable, str(ROOT / 'tools' / 'map_cells.py'), str(args.out)],
-                       check=True)
+    if (tiles / 'chunks.yaml').exists():
+        subprocess.run([sys.executable, str(ROOT / 'tools' / 'map_cells.py'), str(args.out),
+                        '--out', str(tiles)], check=True)
     # The street lamps (lamps.yaml and chunks/lamps/): OpenStreetMap's, else guessed.
     roads = [line for line in campus.lines if line.tags.get('highway') in ROAD_WIDTHS]
     lamps = street_lamps(campus.lamps, [r.points for r in roads], grid, box)
@@ -2406,13 +2428,20 @@ def build_world(args):
         lamps = [lamp for lamp in spaced_lamps([r.points for r in roads],
                                                [road_width(r.tags) for r in roads])
                  if in_box((lamp['x'], lamp['y']), box)]
-    lamp_chunk_count = write_lamps(args.out, lamps)
+    lamp_chunk_count = write_lamps(args.out, lamps, tiles)
     print(f'lamps: {len(lamps)} ({sum(1 for lamp in lamps if lamp.get("guessed"))} guessed in '
           f'part or whole) in {lamp_chunk_count} chunks')
     # The browser views' files gzipped once beside themselves (aav_web sends them as they
     # are, and the loading screen knows their sizes).
     subprocess.run([sys.executable, str(ROOT / 'tools' / 'views_assets.py'), str(args.out)],
                    check=False)
+    if replaces and (tiles / 'chunks.yaml').exists():
+        tiles_link.write_made_from(
+            tiles, replaces, f'pixi run campus: the tiles made again from OpenStreetMap; the '
+            f'joins in {replaces} are not in them')
+        print(f'campus: the tiles went into {tiles}, not through the link (it names '
+              f"{replaces}); nothing reads them until the map editor's Approve: "
+              f'pixi run map-edit {tiles}')
 
 
 def chunk_map(map_yaml: Path, out: Path):
@@ -2435,7 +2464,7 @@ def chunk_map(map_yaml: Path, out: Path):
                        cwd=ROOT / 'ros' / 'perception' / 'aav_voxel_map', check=True)
 
 
-def tile_layers(out: Path, datum):
+def tile_layers(out: Path, datum, tiles: Path = None):
     """
     Add the stop lines, objects, scene and lane layer to the chunks (tile-layers).
 
@@ -2446,7 +2475,8 @@ def tile_layers(out: Path, datum):
     lane layer plan's step 10).
     """
     crate = ROOT / 'ros' / 'bringup' / 'aav_description' / 'map-tiles'
-    if shutil.which('cargo') is None or not (out / 'chunks' / 'chunks.yaml').exists():
+    tiles = tiles or out / 'chunks'
+    if shutil.which('cargo') is None or not (tiles / 'chunks.yaml').exists():
         print('tile layers: skipped (no cargo, or no chunks)')
         return
     scene = ['--scene', str(out / 'campus.sdf')] if (out / 'campus.sdf').exists() else []
@@ -2454,7 +2484,7 @@ def tile_layers(out: Path, datum):
                else [])
     subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--features', 'sdf',
                     '--bin', 'tile-layers', '--',
-                    str(out / 'chunks'),
+                    str(tiles),
                     '--datum', f'{datum[0]},{datum[1]}',
                     '--stops', str(out / 'lanes.yaml'), '--objects', str(out / 'objects.yaml'),
                     *scene, *lanemap],

@@ -480,6 +480,36 @@ def car_lane_map(given, exists=os.path.isfile):
     return '', f'no lane map at {path} (pixi run campus --to-orin)'
 
 
+# The car's campus tiles: the link pixi run campus --to-orin copies as a real folder.
+CAR_TILES = '~/aav/maps/campus/chunks'
+NO_CHUNKS = ('off', 'false', 'none')
+
+
+def car_ndt_chunks(given, ndt_map='', tiles=None):
+    """
+    Return ndt_chunks:= for the car's NDT: '' for none, else the NDT layer's real folder.
+
+    given: ndt_chunks:= (off, false or none: none; a folder: it). Empty, with no ndt_map:=
+    given: the campus tiles' ndt/ (`CAR_TILES`, the map joiner's G1: one tiles folder on
+    the car) when they are there, else none; with ndt_map:= given, its whole map. The
+    link is resolved once, and a folder that is not approved is refused
+    (tiles_link.LinkError, a ValueError). It turns NDT on by itself only with
+    ndt:=true (or ndt_ekf:=true): ndt_ekf:=auto still waits for ndt_map:=.
+    """
+    from aav_description import tiles_link
+    given = str(given or '').strip()
+    if given.lower() in NO_CHUNKS:
+        return ''
+    if given:
+        return str(tiles_link.resolve_tiles_path(given))
+    if str(ndt_map or '').strip():
+        return ''
+    folder = os.path.expanduser(tiles or CAR_TILES)
+    if not os.path.isfile(os.path.join(folder, 'chunks.yaml')):
+        return ''
+    return str(tiles_link.resolve_tiles_path(os.path.join(folder, 'ndt')))
+
+
 def car_lane_parts(picks, lane_map, why=''):
     """
     Return (the lane parts' launch values, one line for the log) for the car.
@@ -1769,13 +1799,17 @@ def costmap_chunks_block(folder, ahead=CHUNKS_AHEAD, margin=CHUNKS_MARGIN):
     """
     Return the global costmap's `chunks` block for aav_costmap: {dir, ahead, margin}.
 
-    folder: what map-chunks' chunk-map wrote (chunks.yaml, fine/i_j.pgm); made absolute.
-    Raises ValueError without its chunks.yaml, or with a negative ahead or margin.
+    folder: what map-chunks' chunk-map wrote (chunks.yaml, fine/i_j.pgm); made absolute,
+    the link maps/campus/chunks resolved once (the map joiner: the costmap keeps the real
+    folder). Raises ValueError without its chunks.yaml, for an unapproved folder
+    (tiles_link.LinkError), or with a negative ahead or margin.
     """
+    from aav_description import tiles_link
     path = os.path.abspath(folder)
     if not os.path.isfile(os.path.join(path, 'chunks.yaml')):
         raise ValueError(f'costmap_chunks:={folder}: no chunks.yaml there. Make the chunks '
                          'with pixi run campus (or map-chunks chunk-map)')
+    path = str(tiles_link.resolve_tiles_path(path))
     if not (math.isfinite(ahead) and ahead >= 0.0) or int(margin) < 0:
         raise ValueError(f'chunks: ahead {ahead} m and margin {margin} must be 0 or more')
     return {'dir': path, 'ahead': float(ahead), 'margin': int(margin)}

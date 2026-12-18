@@ -131,7 +131,7 @@ a speed or a memory. `things` turns the lidar's cubes into one list:
 | `things_background_chunks:=` | The background | Taken |
 |---|---|---|
 | empty | `/map`, the occupancy grid (`Background.from_grid`) | every wall cell, grown 0.25 m. On the campus that is all that isn't road or lot: a person on a path or the grass is dropped too |
-| `maps/campus/chunks/ndt` | the NDT map's 3 x 3 chunks round the car (`ChunkBackground`), read again in each new chunk | only where the saved 3D map has points over `background_min_z` (0.3 m): buildings and poles. 3 % of the cells round the campus start |
+| `maps/campus/chunks/ndt` | the NDT map's 3 x 3 chunks round the car (`ChunkBackground`), read again in each new chunk; the link `maps/campus/chunks` resolved once at start (the map joiner), so a link moved mid-run never mixes two folders | only where the saved 3D map has points over `background_min_z` (0.3 m): buildings and poles. 3 % of the cells round the campus start |
 
 The scores (16 Nov, our simulator): TODO 175 in `TODO.md`.
 

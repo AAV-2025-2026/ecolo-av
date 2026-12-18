@@ -119,3 +119,54 @@ def test_a_second_approval_is_refused(tmp_path):
         tiles_link.write_approval(folder, 'Arsh')
     with pytest.raises(tiles_link.LinkError, match='a name'):
         tiles_link.write_approval(tiles(tmp_path / 'chunks-2'), ' ')
+
+
+def test_a_layer_folder_resolves_through_the_link(tmp_path):
+    tiles(tmp_path / 'chunks')
+    assert tiles_link.resolve_tiles_path(tmp_path / 'chunks' / 'ndt') == (
+        tmp_path / 'chunks' / 'ndt').resolve()
+    tiles_link.adopt(tmp_path)
+    assert tiles_link.resolve_tiles_path(tmp_path / 'chunks' / 'ndt') == (
+        tmp_path / 'chunks-0' / 'ndt').resolve()
+    tiles(tmp_path / 'chunks-1', joined=[('lot:P4', 'chunks-0')])
+    with pytest.raises(tiles_link.LinkError):
+        tiles_link.resolve_tiles_path(tmp_path / 'chunks-1' / 'ndt')
+    # Not strict (the lane layer's folder named by hand): passes; the link, never.
+    assert tiles_link.resolve_tiles_path(tmp_path / 'chunks-1', strict=False).name == 'chunks-1'
+    os.remove(tmp_path / 'chunks')
+    os.symlink('chunks-1', tmp_path / 'chunks')
+    with pytest.raises(tiles_link.LinkError):
+        tiles_link.resolve_tiles_path(tmp_path / 'chunks', strict=False)
+    assert tiles_link.next_folder(tmp_path).name == 'chunks-2'
+
+
+def test_a_writers_record_says_where_it_came_from(tmp_path):
+    folder = tiles(tmp_path / 'chunks-3')
+    tiles_link.write_made_from(folder, 'chunks-2', 'pixi run campus')
+    assert tiles_link.made_from(folder) == 'chunks-2'
+
+
+def test_the_launch_helpers_resolve_the_link_once(tmp_path):
+    from aav_description import lane_map, vehicle
+    tiles(tmp_path / 'chunks')
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text(
+        'version: 3\norigin: [0.0, 0.0]\nsize: 64.0\nlayers: {ndt: 1, lanemap: 1}\n')
+    tiles_link.adopt(tmp_path)
+    real = str((tmp_path / 'chunks-0').resolve())
+    # The costmap's chunks, NDT's on the car, the lane layer: each the real folder.
+    assert vehicle.costmap_chunks_block(str(tmp_path / 'chunks'))['dir'] == real
+    assert vehicle.car_ndt_chunks('', tiles=str(tmp_path / 'chunks')) == real + '/ndt'
+    assert vehicle.car_ndt_chunks('', ndt_map='lot.pcd', tiles=str(tmp_path / 'chunks')) == ''
+    assert vehicle.car_ndt_chunks('off', tiles=str(tmp_path / 'chunks')) == ''
+    assert lane_map.lanemap_folder(str(tmp_path / 'chunks')) == real
+    # The link moved by hand to a folder nobody approved: every one refuses.
+    tiles(tmp_path / 'chunks-1', joined=[('lot:P4', 'chunks-0')])
+    (tmp_path / 'chunks-1' / 'chunks.yaml').write_text(
+        'version: 3\norigin: [0.0, 0.0]\nsize: 64.0\nlayers: {ndt: 1, lanemap: 1}\n')
+    os.remove(tmp_path / 'chunks')
+    os.symlink('chunks-1', tmp_path / 'chunks')
+    for call in (lambda: vehicle.costmap_chunks_block(str(tmp_path / 'chunks')),
+                 lambda: vehicle.car_ndt_chunks('', tiles=str(tmp_path / 'chunks')),
+                 lambda: lane_map.lanemap_folder(str(tmp_path / 'chunks'))):
+        with pytest.raises(ValueError, match='not approved'):
+            call()

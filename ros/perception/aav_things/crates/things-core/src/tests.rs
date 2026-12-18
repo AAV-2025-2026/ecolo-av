@@ -630,6 +630,45 @@ fn chunks_load_round_the_car_and_again_in_a_new_chunk() {
     let _ = fs::remove_dir_all(&top);
 }
 
+#[cfg(unix)]
+#[test]
+fn chunks_through_the_link_keep_the_folder_they_opened() {
+    // maps/campus/chunks is a link to the approved tiles (the map joiner): resolved once.
+    let top: PathBuf =
+        std::env::temp_dir().join(format!("things-chunks-link-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&top);
+    for (name, x) in [("chunks-1", 10.0_f32), ("chunks-2", 30.0)] {
+        fs::create_dir_all(top.join(name).join("ndt")).unwrap();
+        fs::write(
+            top.join(name).join("chunks.yaml"),
+            "origin: [-64, -64]\nsize: 64\n",
+        )
+        .unwrap();
+        let wall: Vec<[f32; 3]> = (0..20).map(|y| [x, y as f32, 1.0]).collect();
+        write_pcd(&top.join(name).join("ndt/1_1.pcd"), &wall);
+        write_pcd(
+            &top.join(name).join("ndt/3_1.pcd"),
+            &[[x + 128.0, 5.0, 1.0]],
+        );
+    }
+    std::os::unix::fs::symlink("chunks-1", top.join("chunks")).unwrap();
+    let mut chunks = ChunkBackground::open(&top.join("chunks/ndt"), 0.25, 0.3).unwrap();
+    assert!(chunks.folder().ends_with("chunks-1/ndt"));
+    chunks.update(5.0, 5.0).unwrap();
+    // Approve moves the link while it runs; the next chunk still comes from chunks-1.
+    fs::remove_file(top.join("chunks")).unwrap();
+    std::os::unix::fs::symlink("chunks-2", top.join("chunks")).unwrap();
+    let bg = chunks.update(170.0, 5.0).unwrap();
+    let points = [[138.0, 5.0, 1.0], [158.0, 5.0, 1.0]];
+    let kept = new_only(&points, AT_ZERO, bg, None);
+    assert_eq!(
+        kept,
+        vec![[158.0, 5.0, 1.0]],
+        "chunks-1's wall, not chunks-2's"
+    );
+    let _ = fs::remove_dir_all(&top);
+}
+
 // --- names ------------------------------------------------------------------------------
 
 const LENS: Lens = Lens {

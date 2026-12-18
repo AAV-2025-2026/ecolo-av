@@ -227,19 +227,29 @@ pub struct ChunkBackground {
 
 impl ChunkBackground {
     /// The chunks in `folder` (such as `maps/campus/chunks/ndt`), on the grid in the
-    /// `chunks.yaml` beside it (`maps/campus/chunks/chunks.yaml`).
+    /// `chunks.yaml` beside it (`maps/campus/chunks/chunks.yaml`). The folder is resolved
+    /// **once**, here: `maps/campus/chunks` is a link to the approved tiles (the map
+    /// joiner), and the chunks read as the car drives must all come from one folder, even
+    /// if the link moves while it runs.
     ///
     /// # Errors
     ///
     /// [`ChunkError::Grid`]: no `chunks.yaml`, or a bad one.
     pub fn open(folder: &Path, slack: f64, min_z: f64) -> Result<Self, ChunkError> {
-        let parent = folder
+        let real = folder
             .canonicalize()
-            .ok()
-            .and_then(|f| f.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| folder.join(".."));
+            .unwrap_or_else(|_| folder.to_path_buf());
+        let parent = real
+            .parent()
+            .map_or_else(|| folder.join(".."), Path::to_path_buf);
         let grid = map_chunks::files::read_grid(&parent).map_err(ChunkError::Grid)?;
-        Ok(Self::new(folder, grid, 0.25, slack, min_z))
+        Ok(Self::new(&real, grid, 0.25, slack, min_z))
+    }
+
+    /// The folder its chunks are read from (the link resolved).
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
     /// The chunks in `folder`, cut on `grid`, as `resolution` m cells.

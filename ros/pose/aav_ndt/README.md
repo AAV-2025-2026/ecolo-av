@@ -31,7 +31,10 @@ cube the same as the whole map. `cargo run --release --bin ndt-chunks -- map.pcd
 
 The chunks follow where the next match starts (`Localizer::guess`), so a restart from
 `ekf_global` after LOST finds its map. `sim.launch.py` uses the campus's chunks by default
-once `pixi run campus` made them; `ndt_chunks:=off` for the whole map.
+once `pixi run campus` made them; `ndt_chunks:=off` for the whole map. `maps/campus/chunks`
+is a link to the approved tiles (the map joiner): the launch and the node resolve it once,
+and an unapproved folder is refused; on the car `ndt:=true` with no `ndt_map:=` runs on
+`~/aav/maps/campus/chunks/ndt`.
 
 ## Interface
 

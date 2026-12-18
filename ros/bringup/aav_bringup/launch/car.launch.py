@@ -156,11 +156,13 @@ The real car. One launch file for every machine; a machine file picks the parts.
                           (ndt:=true: NDT on the lot's saved lidar map (aav_ndt, Rust), where
                            the machine file has the ndt part (the Orin, beside the lidar), as
                            sim.launch.py runs it: from the start pose, the same parameters,
-                           ndt_chunks:= for the map in chunks; ndt_cubes:=voxels its cubes
+                           ndt_chunks:= for the map in chunks (empty: the campus tiles,
+                           ~/aav/maps/campus/chunks/ndt, when pixi run campus --to-orin put
+                           them there; off: none); ndt_cubes:=voxels its cubes
                            from the voxel map's baked levels (the voxels/ layer beside the
                            chunks; the simulator's default), pcd (the car's) the chunks'
                            points. Needs ndt_map:= (pixi run
-                           map-drive makes it) and the lidar. Never TF.
+                           map-drive makes it) or the tiles, and the lidar. Never TF.
                            ndt_ekf:=auto (the default since 3 Dec): with ndt_map:= given and
                            there, and the lidar, NDT runs and ekf_global takes its pose beside
                            the GPS; with no map, the GPS and the EKF alone, as before. No map
@@ -740,8 +742,8 @@ def check_ndt(ndt, ndt_map, pose_source, lidar):
                          'pose_source:=gps, the default (TODO 210, 261)')
     if ndt and not ndt_map:
         raise ValueError("ndt:=true (or ndt_ekf:=true): give NDT the lot's lidar map, "
-                         'ndt_map:=<its .pcd> '
-                         '(pixi run map-drive makes it)')
+                         'ndt_map:=<its .pcd> (pixi run map-drive makes it), or the campus '
+                         'tiles (pixi run campus --to-orin: ndt_chunks finds them)')
     if ndt and not lidar:
         raise ValueError('ndt:=true reads the lidar: lidar:=false leaves it nothing')
 
@@ -908,7 +910,12 @@ def launch_setup(context):
         '' if flag('lidar') else 'lidar:=false')
     get_logger('car.launch.py').info(ndt_line)
     ndt = flag('ndt') or ndt_ekf
-    check_ndt(ndt, ndt_map, pose_source, flag('lidar'))
+    # NDT's chunks: the campus tiles' link by default, resolved once here (the map
+    # joiner); an unapproved folder is refused.
+    ndt_chunks = vehicle.car_ndt_chunks(arg('ndt_chunks'), ndt_map) if ndt else ''
+    if ndt_chunks:
+        get_logger('car.launch.py').info(f'NDT on the tiles: {ndt_chunks}')
+    check_ndt(ndt, ndt_map or ndt_chunks, pose_source, flag('lidar'))
 
     def on(name):
         # A launch argument can switch a part off, wherever the machine file has it.
@@ -1248,7 +1255,7 @@ def launch_setup(context):
         # leading with pose_source:=ndt; scored only with ndt_ekf:=false.
         actions.append(include('aav_ndt', 'ndt.launch.py', use_sim_time='false',
                                ndt_map=arg('ndt_map').strip(),
-                               ndt_chunks=arg('ndt_chunks').strip(),
+                               ndt_chunks=ndt_chunks,
                                ndt_cubes=arg('ndt_cubes').strip().lower() or 'pcd',
                                ndt_x=arg('start_x'), ndt_y=arg('start_y'),
                                ndt_yaw=arg('start_yaw'), ndt_from_global='false',
@@ -1525,7 +1532,10 @@ def generate_launch_description():
                                           'with ndt:=true'),
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: a folder of the map in 64 m '
-                                          'chunks (empty: the whole ndt_map)'),
+                                          'chunks. Empty: the campus tiles ' +
+                                          f'({vehicle.CAR_TILES}/ndt, the approved folder, '
+                                          'when there), else the whole ndt_map; off: '
+                                          'the whole ndt_map'),
         DeclareLaunchArgument('ndt_cubes', default_value='pcd',
                               description="with ndt_chunks: NDT's cubes from the chunks' "
                                           "points (pcd, the car's default) or the voxel "
