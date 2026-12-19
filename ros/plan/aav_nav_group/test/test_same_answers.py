@@ -238,6 +238,18 @@ def play(rig, nav_group):
     return params, rig.grids, rig.plans, rig.cmds
 
 
+def same(x, y):
+    """Two commands equal to 1e-6 in every part."""
+    return all(abs(p - q) <= 1e-6 for p, q in zip(x, y))
+
+
+def shifted(stamp, both, a, g):
+    """One run's command at `stamp` is the other's a tick before or after."""
+    i = both.index(stamp)
+    near = [both[j] for j in (i - 1, i + 1) if 0 <= j < len(both)]
+    return any(same(a[stamp], g[n]) or same(g[stamp], a[n]) for n in near)
+
+
 def test_the_group_answers_as_the_five_programs():
     domain = os.environ.get('AAV_TEST_DOMAIN') or str(160 + os.getpid() % 40)
     os.environ.update(ROS_DOMAIN_ID=domain, ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
@@ -268,7 +280,15 @@ def test_the_group_answers_as_the_five_programs():
         print(f'{which}: {len(a)} alone, {len(g)} in the group, {len(both)} both')
         assert len(both) >= 0.8 * min(len(a), len(g)) > 0, f'{which}: few common ticks'
         assert any(abs(a[s][0]) > 0.05 for s in both), f'{which}: the car never moves'
-        differ = [s for s in both
-                  if any(abs(x - y) > 1e-6 for x, y in zip(a[s], g[s]))]
+        differ = [s for s in both if not same(a[s], g[s])]
+        if which == 'smoother':
+            # The smoother runs on its own timer, not the test's tick, so on a slow
+            # computer (CI's ARM, 19 Dec) one of its ticks may fall either side of a new
+            # command: a tick's answer then equals the other run's answer a tick before
+            # or after. Only that is let through, and only now and then.
+            moved = [s for s in differ if shifted(s, both, a, g)]
+            assert len(moved) <= 0.05 * len(both), (
+                f'smoother: {len(moved)} of {len(both)} ticks a tick apart')
+            differ = [s for s in differ if s not in moved]
         assert not differ, (f'{which}: {len(differ)} of {len(both)} commands differ, '
                             f'first {a[differ[0]]} vs {g[differ[0]]}')
