@@ -34,6 +34,17 @@
 //! |---|---|
 //! | stops (taken as parked) | at its last sighting its speed was not told apart from 0: vᵀ P_v⁻¹ v under `moving_chi2` |
 //! | moving is dropped | unseen longer than `mover_keep_ratio` × the time it was followed (`keep` at most), outside the blind zone |
+//!
+//! A thing coming into view is no motion (19 Dec, TODO 0.8 row 5: a long wall's middle
+//! slid along itself as more of it was seen, and its filter learnt a speed). Where a
+//! group is more than `grow_slack` longer or shorter (or wider, narrower) than its thing,
+//! the edge that moved least holds the thing: its middle shifts by half what the outline
+//! grew or lost, without a speed, and the filter measures the place that edge says.
+//!
+//! ```text
+//! thing   |=====|            the near end holds: what grew is more of it in view
+//! group   |=========|  ──►   measured: the near end + half the new length, not the middle
+//! ```
 
 use std::cmp::Ordering;
 
@@ -89,6 +100,10 @@ pub struct TrackerShape {
     /// A thing moving unseen is kept no longer than this many times as long as it was
     /// followed (and `keep` at most): a speed from a few looks is not foretold for 3 s.
     pub mover_keep_ratio: f64,
+    /// m: a group this much longer or shorter (or wider, narrower) than its thing came
+    /// into view or went out of it: the edge that moved least holds the thing, and only
+    /// that edge's move is measured (infinity: the group's middle, always).
+    pub grow_slack: f64,
 }
 
 impl Default for TrackerShape {
@@ -114,6 +129,7 @@ impl Default for TrackerShape {
             small_slack: 0.3,
             moving_chi2: 9.21,
             mover_keep_ratio: 1.0,
+            grow_slack: 0.3,
         }
     }
 }
@@ -301,12 +317,18 @@ impl Tracker {
             used_t[ti] = true;
             used_g[gi] = true;
             let (t, g) = (&mut self.tracks[ti], &groups[gi]);
-            if let Some((x, p)) = update(&t.x, &t.p, &Vector2::new(g.x, g.y), &h, &r) {
+            // The outline: a little of each new look, so a half-seen side doesn't jump it.
+            let length = t.length + 0.3 * (g.length - t.length);
+            let width = t.width + 0.3 * (g.width - t.width);
+            let along_x = Edges::of(t.x[0], t.length, g.x, g.length).held(length, sh.grow_slack);
+            let along_y = Edges::of(t.x[1], t.width, g.y, g.width).held(width, sh.grow_slack);
+            t.x[0] += along_x.shift;
+            t.x[1] += along_y.shift;
+            let z = Vector2::new(along_x.measured, along_y.measured);
+            if let Some((x, p)) = update(&t.x, &t.p, &z, &h, &r) {
                 (t.x, t.p) = (x, p);
             }
-            // The outline: a little of each new look, so a half-seen side doesn't jump it.
-            t.length += 0.3 * (g.length - t.length);
-            t.width += 0.3 * (g.width - t.width);
+            (t.length, t.width) = (length, width);
             t.height = g.height.max(0.7 * t.height + 0.3 * g.height);
             t.last_seen = now;
             t.seen += 1;
@@ -502,6 +524,60 @@ impl Default for Tracker {
     /// No things, the default settings.
     fn default() -> Self {
         Self::new(TrackerShape::default())
+    }
+}
+
+/// One axis of a thing's outline and of the group matched to it: middles and sizes (m).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Edges {
+    middle: f64,
+    size: f64,
+    seen_middle: f64,
+    seen_size: f64,
+}
+
+/// What one axis of a look does to its thing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Held {
+    /// m: the thing's middle moved by this before the filter sees the look (no speed).
+    shift: f64,
+    /// m: the place the filter measures.
+    measured: f64,
+}
+
+impl Edges {
+    fn of(middle: f64, size: f64, seen_middle: f64, seen_size: f64) -> Self {
+        Self {
+            middle,
+            size,
+            seen_middle,
+            seen_size,
+        }
+    }
+
+    /// The look on this axis, the thing's size becoming `size`: grown or shrunk by more
+    /// than `slack`, the edge that moved least holds it; else the group's middle as it is.
+    fn held(self, size: f64, slack: f64) -> Held {
+        if (self.seen_size - self.size).abs() <= slack {
+            return Held {
+                shift: 0.0,
+                measured: self.seen_middle,
+            };
+        }
+        let low = (self.seen_middle - self.seen_size / 2.0) - (self.middle - self.size / 2.0);
+        let high = (self.seen_middle + self.seen_size / 2.0) - (self.middle + self.size / 2.0);
+        let half = (size - self.size) / 2.0;
+        if low.abs() <= high.abs() {
+            Held {
+                shift: half,
+                measured: self.seen_middle - self.seen_size / 2.0 + size / 2.0,
+            }
+        } else {
+            Held {
+                shift: -half,
+                measured: self.seen_middle + self.seen_size / 2.0 - size / 2.0,
+            }
+        }
     }
 }
 

@@ -486,6 +486,81 @@ fn a_walker_and_a_car_still_get_their_speed() {
     assert!(close(speeds[0], 1.4, 0.3) && close(speeds[1], 8.0, 0.3));
 }
 
+/// A wall along x seen from a car driving beside it at 1.5 m/s: its near end held at
+/// x = 0, the far end coming into view a little more each look (a cube now and then).
+fn wall_coming_into_view() -> Vec<(f64, Vec<Group>, [f64; 2])> {
+    (0..40)
+        .map(|k| {
+            let now = 0.1 * f64::from(k);
+            let length = 1.0 + 0.25 * (0.6 * f64::from(k)).floor();
+            let wall = Group {
+                x: length / 2.0,
+                y: 4.0,
+                length,
+                width: 0.5,
+                height: 2.0,
+                cubes: 8 + k as usize,
+            };
+            (now, vec![wall], [1.5 * now, 0.0])
+        })
+        .collect()
+}
+
+#[test]
+fn a_wall_coming_into_view_gets_no_speed() {
+    // 19 Dec: a long wall's thing moved along itself as more of it was seen.
+    let frames = wall_coming_into_view();
+    let mut tracker = Tracker::default();
+    held_tracks(&mut tracker, &frames);
+    let wall = &tracker.at(3.9)[0];
+    assert!(wall.x[2].hypot(wall.x[3]) < 0.1, "speed {:?}", wall.x);
+    // Its box still covers what was seen, from the end that held.
+    assert!(close(wall.x[0] - wall.length / 2.0, 0.0, 0.15));
+    assert!(wall.length > 5.0);
+    // The group's middle measured instead: the middle slides 0.75 m/s and is learnt.
+    let mut before = Tracker::new(TrackerShape {
+        grow_slack: f64::INFINITY,
+        ..TrackerShape::default()
+    });
+    held_tracks(&mut before, &frames);
+    let slid = &before.at(3.9)[0];
+    assert!(slid.x[2] > 0.5, "speed {:?}", slid.x);
+    // Driven the other way, the far end going out of view: no speed either.
+    let mut leaving: Vec<_> = frames.iter().rev().cloned().collect();
+    for (k, frame) in leaving.iter_mut().enumerate() {
+        frame.0 = 0.1 * k as f64;
+    }
+    let mut tracker = Tracker::default();
+    held_tracks(&mut tracker, &leaving);
+    let wall = &tracker.at(3.9)[0];
+    assert!(wall.x[2].hypot(wall.x[3]) < 0.1, "speed {:?}", wall.x);
+}
+
+#[test]
+fn a_mover_growing_into_view_keeps_its_speed() {
+    // A car driving off at 4 m/s along x, more of its side seen as it goes: 1.5 to 4.5 m.
+    let frames: Vec<_> = (0..40)
+        .map(|k| {
+            let now = 0.1 * f64::from(k);
+            let length = (1.5 + 0.25 * f64::from(k / 2)).min(4.5);
+            let back = 4.0 * now;
+            let car = Group {
+                x: back + length / 2.0,
+                y: 6.0,
+                length,
+                width: 1.8,
+                height: 1.5,
+                cubes: 30,
+            };
+            (now, vec![car], HERE)
+        })
+        .collect();
+    let mut tracker = Tracker::default();
+    held_tracks(&mut tracker, &frames);
+    let car = &tracker.at(3.9)[0];
+    assert!(close(car.x[2], 4.0, 0.4), "speed {:?}", car.x);
+}
+
 // --- the background ---------------------------------------------------------------------
 
 /// A 20 × 20 m map at 0.25 m from (-10, -10): free, with a wall along x = 5.

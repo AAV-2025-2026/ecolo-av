@@ -105,10 +105,12 @@ fn the_same_things_as_the_python() {
     for run in runs {
         let name = run["name"].as_str().expect("name");
         // The Python's rules: an unseen thing always kept its speed, and a mover was kept
-        // as long as a parked thing (moving_chi2 and mover_keep_ratio, 17 Dec).
+        // as long as a parked thing (moving_chi2 and mover_keep_ratio, 17 Dec), and a
+        // group's middle was always measured (grow_slack, 19 Dec).
         let mut tracker = Tracker::new(TrackerShape {
             moving_chi2: 0.0,
             mover_keep_ratio: f64::INFINITY,
+            grow_slack: f64::INFINITY,
             ..TrackerShape::default()
         });
         let bg = run.get("map").filter(|m| !m.is_null()).map(background);

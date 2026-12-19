@@ -37,7 +37,8 @@
 //!             /world/things/markers       visualization_msgs/MarkerArray, odom: a box in its
 //!                                         kind's colour, a speed arrow, and its words
 //! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size; the
-//!             tracker's (gate ... small_slack, moving_chi2, mover_keep_ratio); radar,
+//!             tracker's (gate ... small_slack, moving_chi2, mover_keep_ratio,
+//!             grow_slack); radar,
 //!             rate, background, background_slack,
 //!             background_chunks, background_min_z, background_below, background_scene;
 //!             cubes_from (voxels or voxel_map); names, name_min_iou,

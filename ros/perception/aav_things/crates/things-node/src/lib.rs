@@ -92,6 +92,7 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
         small_slack: d.number("small_slack", t.small_slack)?,
         moving_chi2: d.number("moving_chi2", t.moving_chi2)?,
         mover_keep_ratio: d.number("mover_keep_ratio", t.mover_keep_ratio)?,
+        grow_slack: d.number("grow_slack", t.grow_slack)?,
     };
     let radar = d.flag("radar", false)?;
     let rate = d.number("rate", 10.0)?;
