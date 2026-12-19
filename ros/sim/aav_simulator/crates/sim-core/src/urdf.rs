@@ -576,6 +576,10 @@ pub struct Robot {
     pub sensors: Vec<(Sensor, Pose)>,
     /// m: from the root link down to the ground (the lowest shape's bottom).
     pub root_height: f64,
+    /// The root link's name: the TF tree's top, `root_height` over `base_link`'s ground.
+    pub root: String,
+    /// The drive wheels' joint names, left then right (two wheels only).
+    pub wheel_joints: Option<[String; 2]>,
 }
 
 impl Robot {
@@ -631,16 +635,22 @@ impl Robot {
                         Shape::Cylinder { radius, .. } | Shape::Sphere(radius) => Some(radius),
                         Shape::Box(_) => None,
                     })?;
-                Some((at.position, radius))
+                Some((at.position, radius, j.name.clone()))
             })
             .collect::<Vec<_>>();
-        let wheels = match wheels.as_slice() {
-            [(a, r), (b, _)] => Some(Wheels {
-                track: (a.y - b.y).abs(),
-                radius: *r,
-                axle_x: (a.x + b.x) / 2.0,
-            }),
-            _ => None,
+        let (wheels, wheel_joints) = match wheels.as_slice() {
+            [(a, r, na), (b, _, nb)] => {
+                let (left, right) = if a.y >= b.y { (na, nb) } else { (nb, na) };
+                (
+                    Some(Wheels {
+                        track: (a.y - b.y).abs(),
+                        radius: *r,
+                        axle_x: (a.x + b.x) / 2.0,
+                    }),
+                    Some([left.clone(), right.clone()]),
+                )
+            }
+            _ => (None, None),
         };
         let sensors = urdf
             .sensors
@@ -662,6 +672,8 @@ impl Robot {
             mass: urdf.links.iter().filter_map(|l| l.mass).sum(),
             sensors,
             root_height: -low.z,
+            root: urdf.root()?.to_owned(),
+            wheel_joints,
         })
     }
 

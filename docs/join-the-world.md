@@ -114,10 +114,21 @@ Your stack drives our body kit, in **your own** ROS domain (never 42), through
 **Try it (17 Dec):** `pixi run robot` starts our sample robot, the rover
 (`ros/sim/aav_sim_models/robots/rover/`: our own URDF and its vehicle file), alone in
 Ravensim, drives a square on `/control/sim/cmd_vel`, and says PASS or FAIL.
-`pixi run robot --hold` keeps it running so your stack can drive it. Today a robot gets
-Ravensim's own streams: `/vehicle/sim/odom`, `/vehicle/sim/truth`, `/vehicle/sim/imu`,
-`/vehicle/sim/navsat`, `/sensors/lidar/points` (from its URDF's lidar) and `/clock`. The
-car's sensor nodes (`/sensors/imu/data_raw`, `/vehicle/odom`) and TF are not started for it yet.
+`pixi run robot --hold` keeps it running so your stack can drive it.
+
+**Its own namespace (19 Dec):** each vehicle runs under its name (`rover-1` -> `/rover_1`),
+so two can share a domain. A robot gets the car's sensor nodes and a TF tree from its URDF:
+
+| Topic | What |
+|---|---|
+| `/rover_1/sensors/lidar/points` | its URDF's lidar, `lidar_link`, as the car's |
+| `/rover_1/sensors/imu/data_raw` | its IMU through `sim_imu`, `imu_link`, as the car's |
+| `/rover_1/tf`, `/rover_1/tf_static` | its own tree: odom -> its root link (from its wheels' odometry), then every URDF link (`robot_state_publisher`; the wheels turn) |
+| `/rover_1/vehicle/sim/odom`, `truth`, `imu`, `navsat`, `joint_states` | Ravensim's own streams |
+| `/clock`, `/control/sim/cmd_vel` | as before: one clock; the command is not namespaced yet |
+
+`pixi run robot` checks it: PASS only if the IMU and the lidar speak and all 7 of the
+rover's links are in its tree. Not yet: the GPS's node, `/vehicle/odom`, a namespaced command.
 
 **A drone (17 Dec):** `pixi run drone` starts our sample quad
 (`ros/sim/aav_sim_models/robots/quad/`), which flies its mission (take off to 3 m, hold, fly
@@ -131,7 +142,7 @@ with no twist for 0.2 s it hovers.
 | you send | `/control/sim/cmd_vel` | `geometry_msgs/TwistStamped`, reliable, depth 1; base_link frame; no message for 0.2 s = stop. Read by `diff_drive` and `drone` vehicles |
 | you send (our car's model only) | `/control/sim/actuator_cmd` | `ackermann_msgs/AckermannDriveStamped` |
 | you get | `/sensors/<sensor>/...`, `/vehicle/odom`, `/vehicle/sim/truth` | as on our car ([interfaces](interfaces.md)) |
-| you get | `/clock`, TF `odom → base_link` | sim time: run with `use_sim_time` |
+| you get | `/clock`; TF `odom → <your root>` and your URDF's links on `/<name>/tf` | sim time: run with `use_sim_time` |
 
 Your vehicle is a **vehicle file** (a car file): `body: {urdf: your.urdf}`,
 `physics: diff_drive` or `drone`, and its sensor slots. The rest is written with the first

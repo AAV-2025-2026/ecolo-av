@@ -68,8 +68,13 @@ the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `
 
 One virtual vehicle that is not our car, from its vehicle file (RavenBody step 7, level B of
 `docs/join-the-world.md`): `car_file` (default: the sample rover's), `world` (road),
-`start_x`, `start_y`, `start_yaw`, `real_time_factor`. It starts only `simulator`, with the
-file's `physics` (`diff_drive`) and its URDF; the vehicle takes `/control/sim/cmd_vel`.
+`start_x`, `start_y`, `start_yaw`, `real_time_factor`, `name`. It starts `simulator`, with
+the file's `physics` (`diff_drive`) and its URDF, in the vehicle's own namespace (its name's:
+`rover-1` -> `/rover_1`; `bodies.namespace`); the vehicle takes `/control/sim/cmd_vel`. A
+robot also gets its sensor nodes and TF tree, as our car (0.8): its lidar on
+`/rover_1/sensors/lidar/points`, `sim_imu` on `/rover_1/sensors/imu/data_raw`, and on
+`/rover_1/tf`, `/rover_1/tf_static` odom -> its root (Ravensim's `publish_tf`) and its URDF's
+links (`robot_state_publisher`, the wheels from Ravensim's `/rover_1/joint_states`).
 Our car's file (`physics: car_model`) is refused: that is `sim.launch.py`'s. `pixi run robot`.
 
 Robots (`robots/`): `rover` (our own sample: a 0.6 x 0.4 m box on two drive wheels and a
@@ -101,7 +106,7 @@ The IMU alone, a car file's imu slot (physics and sensor parts, step 1); `ravens
 | `sim_camera_relay` | `/vehicle/sim/camera/front_left/image_raw` | `/sensors/camera/front_left/image_raw`; only with `faults:=true` in a world that renders sensors |
 | `sim_lidar_relay` | `/vehicle/sim/lidar/points` (the simulator's lidar, remapped there) | `/sensors/lidar/points`, as it came; only with `faults:=true` and the lidar (TODO 246) |
 | `truth_localizer` | `/vehicle/sim/truth`, TF `odom → base_link`; only with `sim.launch.py truth_pose:=true` (a test: the wiggle, TODO 149) | `/localization/odom/global` (the truth), TF `map → odom` so that `map → base_link` is the truth; `ekf_global` doesn't run |
-| `simulator` (`aav_simulator`, Rust) | `/vehicle/sim/cmd_vel`, `/vehicle/sim/cameras/free_until` | `/clock`, `/joint_states`, `/vehicle/sim/truth`, `odom`, `imu`, `navsat`, `radar/points`, `/sensors/lidar/points` |
+| `simulator` (`aav_simulator`, Rust) | `/vehicle/sim/cmd_vel`, `/vehicle/sim/cameras/free_until` | `/clock`, `/joint_states`, `/vehicle/sim/truth`, `odom`, `imu`, `navsat`, `radar/points`, `/sensors/lidar/points`, `/vehicle/sim/contacts` (what the car touched: a wall, a person, a pushed cone) |
 | `sim_cameras` (`aav_sim_cameras`, Rust, a process) | `/vehicle/sim/truth` | the cameras, `/vehicle/sim/cameras/free_until` |
 
 ### Parameters
@@ -135,7 +140,7 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 | `pose_frames.py` | `map_to_odom`: the `map → odom` that puts the car on the truth (`truth_localizer`) | no |
 | `truth_localizer.py` | the node still in Python (a test's truth pose); the car's and the sensor nodes' rules are `aav_sim_nodes`' `sim-parts` (each wheel's speed, the car on stands, the actuator overrides: `car.rs`) | yes |
 
-Models (`models/`): `obstacle` (the bench's 1 m box), `post` (person-sized, for the
+Models (`models/`): `cone` (a course's cone: 1 kg and not static, so a car that touches it pushes it, 19 Dec), `obstacle` (the bench's 1 m box), `post` (person-sized, for the
 lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`,
 `car` (another car, from `vehicle.yaml`'s numbers: the world sim places it in every other
 virtual car's Ravensim, the digital twin's step 5. The rays meet the measured box; the

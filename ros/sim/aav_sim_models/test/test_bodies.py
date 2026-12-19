@@ -35,3 +35,10 @@ def test_not_a_urdf_is_refused():
         bodies.outline('<sdf/>')
     with pytest.raises(ValueError):
         bodies.outline('<robot name="x"><link name="base_link"/></robot>')
+
+
+def test_a_vehicles_name_becomes_its_namespace():
+    assert bodies.namespace('rover-1') == 'rover_1'
+    assert bodies.namespace('drone-1') == 'drone_1'
+    assert bodies.namespace('2nd bot') == 'v_2nd_bot'
+    assert bodies.namespace('') == 'vehicle'

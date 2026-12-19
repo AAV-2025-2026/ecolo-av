@@ -15,10 +15,15 @@ domain of 150-230 (this computer only: `tools/ros.sh --local`). The robot gets t
 below on `/control/sim/cmd_vel` at 20 Hz: ahead, a quarter turn on the spot, ahead again,
 stop. The drone flies its own mission (`mission:=`, Ravensim's autopilot) and shares its
 body on the world domain 101, this computer only (`world_peer:=true`), where the world sim
-draws it at its height. Ravensim's truth says where the body went. Ends 0: passed, 1: not,
-2: can't run.
+draws it at its height. Ravensim's truth says where the body went. Each vehicle runs in
+its own namespace, its name's (`rover-1` -> `/rover_1`). A robot passes only if its sensor
+nodes and TF tree came too (0.8): its IMU on `/rover_1/sensors/imu/data_raw`, its lidar on
+`/rover_1/sensors/lidar/points`, and every link of its URDF on `/rover_1/tf` or
+`/rover_1/tf_static`, odom -> its root among them. Ends 0: passed, 1: not, 2: can't run.
 
-Subscribes  /vehicle/sim/truth (nav_msgs/Odometry)
+Subscribes  /<ns>/vehicle/sim/truth (nav_msgs/Odometry); a robot's /<ns>/sensors/imu/data_raw
+            (sensor_msgs/Imu), /<ns>/sensors/lidar/points (sensor_msgs/PointCloud2),
+            /<ns>/tf and /<ns>/tf_static (tf2_msgs/TFMessage)
 Publishes   /control/sim/cmd_vel (geometry_msgs/TwistStamped, 20 Hz; the robot only)
 """
 
@@ -30,8 +35,11 @@ import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 from _source_tree import ROOT
+from aav_description import car_file as car_files
+from aav_sim_models import bodies
 
 ROBOTS = ROOT / 'ros/sim/aav_sim_models/robots'
 ROVER = ROBOTS / 'rover/rover.yaml'
@@ -93,6 +101,32 @@ def judge_drone(poses, height=HEIGHT, goal=GOAL):
     return abs(top - height) <= 0.1 * height and off <= 0.5 and z < 0.05, why
 
 
+def urdf_links(car_file):
+    """Return (the vehicle's namespace, every link of its URDF) from its vehicle file."""
+    car = car_files.load(car_file)
+    urdf = car_files.body_path(car, car_file)
+    links = {link.get('name') for link in ET.parse(urdf).getroot().iter('link')}
+    return bodies.namespace(car['name']), links
+
+
+def judge_parts(heard, links):
+    """
+    Return (passed, why) for a robot's sensor nodes and TF tree, from what was heard.
+
+    `heard`: {'imu': messages, 'lidar': clouds, 'frames': {(parent, child)}}; `links`: its
+    URDF's. Each sensor heard at least once, every link a frame of the tree, odom among the
+    parents (Ravensim's odom -> its root).
+    """
+    children = {child for _, child in heard['frames']}
+    missing = sorted(links - children)
+    odom = any(parent == 'odom' for parent, _ in heard['frames'])
+    why = (f"IMU {heard['imu']} readings, lidar {heard['lidar']} clouds, "
+           f'{len(children & links)} of {len(links)} links in its TF tree'
+           + (f" (missing {', '.join(missing)})" if missing else '')
+           + ('' if odom else ', no odom'))
+    return heard['imu'] > 0 and heard['lidar'] > 0 and not missing and odom, why
+
+
 def landed_at_goal(poses, goal=GOAL):
     """Return whether the drone has come down near the goal (its mission done)."""
     if not poses:
@@ -101,23 +135,48 @@ def landed_at_goal(poses, goal=GOAL):
     return z < 0.02 and math.hypot(x - goal[0], y - goal[1]) < 0.5
 
 
-def run(drone, hold):
-    """Fly the drone's mission or drive the robot's plan; return [(t, x, y, z, yaw)]."""
+def run(drone, hold, space, heard=None):
+    """
+    Fly the drone's mission or drive the robot's plan; return [(t, x, y, z, yaw)].
+
+    `space`: the vehicle's namespace. `heard` (a robot's): filled with what its sensor nodes
+    and TF tree sent, as `judge_parts` reads it.
+    """
     import rclpy
     from rclpy.executors import ExternalShutdownException
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
     from geometry_msgs.msg import TwistStamped
     from nav_msgs.msg import Odometry
+    from sensor_msgs.msg import Imu, PointCloud2
+    from tf2_msgs.msg import TFMessage
 
     rclpy.init()
     node = rclpy.create_node('body_run')
     poses = []
+    if heard is not None:
+        heard.update(imu=0, lidar=0, frames=set())
 
-    def heard(msg):
+        def count(key):
+            return lambda _: heard.__setitem__(key, heard[key] + 1)
+
+        def frames(msg):
+            heard['frames'].update((t.header.frame_id, t.child_frame_id)
+                                   for t in msg.transforms)
+
+        latched = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE,
+                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        node.create_subscription(Imu, f'/{space}/sensors/imu/data_raw', count('imu'), 10)
+        node.create_subscription(PointCloud2, f'/{space}/sensors/lidar/points',
+                                 count('lidar'), 10)
+        node.create_subscription(TFMessage, f'/{space}/tf', frames, 50)
+        node.create_subscription(TFMessage, f'/{space}/tf_static', frames, latched)
+
+    def truth(msg):
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
         poses.append((time.monotonic(), p.x, p.y, p.z, yaw))
 
-    node.create_subscription(Odometry, '/vehicle/sim/truth', heard, 10)
+    node.create_subscription(Odometry, f'/{space}/vehicle/sim/truth', truth, 10)
     twist = node.create_publisher(TwistStamped, '/control/sim/cmd_vel', 1)
 
     def spin_for(seconds):
@@ -191,6 +250,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     drone = args.kind == 'drone'
     car_file = args.car_file or str(QUAD if drone else ROVER)
+    space, links = urdf_links(car_file)
     from aav_io_mux.domains import free_domain
     try:
         os.environ['ROS_DOMAIN_ID'] = str(free_domain(150, 230))
@@ -198,7 +258,8 @@ def main(argv=None):
         print(f"can't run: {e}")
         return 2
     print(f'{Path(car_file).name} on the {args.world} world, domain '
-          f"{os.environ['ROS_DOMAIN_ID']}; the simulator's log in {args.log}")
+          f"{os.environ['ROS_DOMAIN_ID']}, namespace /{space}; the simulator's log in "
+          f'{args.log}')
     command = ['ros2', 'launch', 'aav_sim_models', 'vehicle.launch.py',
                f'car_file:={car_file}', f'world:={args.world}']
     if drone:
@@ -213,7 +274,8 @@ def main(argv=None):
         with open(args.log, 'w') as f:
             started.append(subprocess.Popen(command, start_new_session=True, stdout=f,
                                             stderr=subprocess.STDOUT))
-        poses = run(drone, args.hold)
+        parts = None if drone else {}
+        poses = run(drone, args.hold, space, parts)
     finally:
         for process in reversed(started):
             stop(process)
@@ -223,6 +285,10 @@ def main(argv=None):
         return 2
     passed, why = (judge_drone if drone else judge_robot)(poses)
     print(f"{'PASS' if passed else 'FAIL'}: {why}")
+    if parts is not None:
+        found, said = judge_parts(parts, links)
+        print(f"{'PASS' if found else 'FAIL'}: its sensors and TF: {said}")
+        passed = passed and found
     return 0 if passed else 1
 
 

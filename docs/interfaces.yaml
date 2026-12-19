@@ -329,7 +329,7 @@ topics:
     type: geometry_msgs/msg/TwistStamped
     pub: [body_run]
     sub: [simulator]
-    note: A virtual vehicle that is not our car (RavenBody, level B - docs/join-the-world.md) - its forward, sideways and up speed and its turn rate, for Ravensim's simulator started with physics diff_drive or drone (vehicle.launch.py, a vehicle file's URDF body); a drone reads linear x, y and z and hovers without one. Ravensim stops it 0.2 s after the last one (sim-core node.rs twist_now). Sent by a partner team's own controller, or by pixi run robot (tools/body_run.py, the node body_run). Our car never reads it - its command is /control/sim/actuator_cmd. Sim only.
+    note: A virtual vehicle that is not our car (RavenBody, level B - docs/join-the-world.md) - its forward, sideways and up speed and its turn rate, for Ravensim's simulator started with physics diff_drive or drone (vehicle.launch.py, a vehicle file's URDF body); a drone reads linear x, y and z and hovers without one. Ravensim stops it 0.2 s after the last one (sim-core node.rs twist_now). Sent by a partner team's own controller, or by pixi run robot (tools/body_run.py, the node body_run). Not namespaced - the vehicle's own streams, sensor nodes and TF tree are under its name (/rover_1/...; vehicle.launch.py, 19 Dec), this command is not yet. Our car never reads it - its command is /control/sim/actuator_cmd. Sim only.
   /control/sim/heartbeat:
     type: aav_interfaces/msg/Heartbeat
     pub: [output_mux]

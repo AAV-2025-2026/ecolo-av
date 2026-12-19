@@ -42,6 +42,12 @@
 //!                                     effort: the radar stand-in's 61 x 3 rays (radar).
 //!                                     Both clouds add `speed` (float32, at 20): what each
 //!                                     ray hit moves along it, for the radar's Doppler
+//!             tf                      tf2_msgs/TFMessage, only with publish_tf (a robot,
+//!                                     physics diff_drive): odom -> the URDF's root link,
+//!                                     50 Hz, from the wheels' odometry; joint_states then
+//!                                     carries the robot's own wheel joints, so
+//!                                     robot_state_publisher draws its tree (vehicle.launch.py
+//!                                     runs both in the robot's namespace, tf remapped there)
 //!             vehicle/sim/contacts    aav_interfaces/Contact, reliable, depth 10: each
 //!                                     contact as it starts (sim-core contact.rs): a wall or
 //!                                     a fixed model (WALL: the vehicle stopped at it), a
@@ -89,7 +95,8 @@
 //!             physics (car_model, our car; diff_drive: a robot from urdf, a URDF file,
 //!             whose size, wheels and sensors replace the car's: RavenBody step 7; drone:
 //!             a multirotor from urdf, flying mission first if given, as
-//!             'takeoff 3; hold 2; goto 10 5; land': step 8),
+//!             'takeoff 3; hold 2; goto 10 5; land': step 8), publish_tf (false; true, a
+//!             robot only: its own TF on tf and its wheels on joint_states, 0.8),
 //!             body_springs (empty, the default: a flat body; a vehicle.yaml: its
 //!             body_springs: section, the lidar, radar, IMU and GPS ride the sprung body,
 //!             car_model only; aav_description car-model springs.rs),
@@ -147,8 +154,8 @@ use rclrs::*;
 use ros_env::aav_interfaces::msg::Contact as ContactMsg;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{
-    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistStamped,
-    TwistWithCovariance, Vector3,
+    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Transform, TransformStamped,
+    Twist, TwistStamped, TwistWithCovariance, Vector3,
 };
 use ros_env::nav_msgs::msg::Odometry as OdometryMsg;
 use ros_env::rosgraph_msgs::msg::Clock;
@@ -163,10 +170,11 @@ use ros_env::simulation_interfaces::srv::{
 };
 use ros_env::std_msgs::msg::{Bool, Header};
 use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
+use ros_env::tf2_msgs::msg::TFMessage;
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
 use sim_core::contact::{Contact, ContactKind, ModelKind};
-use sim_core::diff_drive::{DiffDrive, DiffDriveLimits};
+use sim_core::diff_drive::{DiffDrive, DiffDriveLimits, WheelTurns};
 use sim_core::drone::{Airframe, Drone, Mission};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
@@ -385,6 +393,7 @@ fn main() -> Result<()> {
     };
     // RavenBody: our car (car_model), or a robot from its URDF (diff_drive, level B).
     let physics: Physics = params.physics.get().parse()?;
+    let mut robot_frames = None;
     let (settings, vehicle) = match physics {
         Physics::CarModel => (
             settings,
@@ -396,6 +405,17 @@ fn main() -> Result<()> {
         Physics::DiffDrive => {
             let robot = read_robot(&params.urdf.get())?;
             let track = robot.wheels.map_or(robot.body.width, |w| w.track);
+            if params.publish_tf.get() {
+                robot_frames = Some(RobotFrames {
+                    root: robot.root.clone(),
+                    root_height: robot.root_height,
+                    wheel_joints: robot.wheel_joints.clone(),
+                    track,
+                    radius: robot.wheels.map_or(0.1, |w| w.radius),
+                    turns: std::cell::Cell::new((WheelTurns::default(), None)),
+                    tf: node.create_publisher("tf")?,
+                });
+            }
             log_info!(
                 node.logger(),
                 "a robot from {}: {} ({:.2} x {:.2} m, {:.1} kg), sensors {:?}",
@@ -438,6 +458,11 @@ fn main() -> Result<()> {
             )
         }
     };
+    if params.publish_tf.get() && robot_frames.is_none() {
+        return Err(anyhow!(
+            "publish_tf: only a robot's (physics diff_drive): our car's TF comes from its EKFs"
+        ));
+    }
     let start = (
         params.start_x.get(),
         params.start_y.get(),
@@ -502,6 +527,7 @@ fn main() -> Result<()> {
             None
         },
         contacts: node.create_publisher("vehicle/sim/contacts".reliable().keep_last(10))?,
+        robot: robot_frames,
         logger: node.logger().clone(),
     };
 
@@ -1163,7 +1189,59 @@ struct Outputs {
     radar: Option<Publisher<PointCloud2>>,
     /// vehicle/sim/contacts: each contact as it starts.
     contacts: Publisher<ContactMsg>,
+    /// A robot's own frames (publish_tf): its wheels' joints and odom -> its root on tf.
+    robot: Option<RobotFrames>,
     logger: Logger,
+}
+
+/// A robot's frames for its TF tree (robot_state_publisher draws the rest from its URDF).
+struct RobotFrames {
+    /// The URDF's root link, `root_height` m over the ground under it.
+    root: String,
+    root_height: f64,
+    /// Its drive wheels' joints, left then right.
+    wheel_joints: Option<[String; 2]>,
+    track: f64,
+    radius: f64,
+    /// The wheels' angles, and when they were last turned (ns).
+    turns: std::cell::Cell<(WheelTurns, Option<u64>)>,
+    tf: Publisher<TFMessage>,
+}
+
+impl RobotFrames {
+    /// Its wheels' joint states now, turned on since the last ones.
+    fn joints(&self, ns: u64, speed: f64, yaw_rate: f64) -> Option<JointState> {
+        let names = self.wheel_joints.as_ref()?;
+        let (mut turns, last) = self.turns.get();
+        let dt = last.map_or(0.0, |t| ns.saturating_sub(t) as f64 * 1e-9);
+        turns.turn(speed, yaw_rate, self.track, self.radius, dt);
+        self.turns.set((turns, Some(ns)));
+        Some(JointState {
+            header: header(ns, ""),
+            name: names.to_vec(),
+            position: turns.angles.to_vec(),
+            velocity: turns.rates.to_vec(),
+            effort: Vec::new(),
+        })
+    }
+
+    /// odom -> its root link, from the wheels' odometry, lifted to where the root sits.
+    fn odom_tf(&self, ns: u64, o: &Odometry) -> TFMessage {
+        TFMessage {
+            transforms: vec![TransformStamped {
+                header: header(ns, "odom"),
+                child_frame_id: self.root.clone(),
+                transform: Transform {
+                    translation: Vector3 {
+                        x: o.x,
+                        y: o.y,
+                        z: o.z + self.root_height,
+                    },
+                    rotation: quaternion(Rot3::from_rpy(o.roll, o.pitch, o.yaw).quaternion()),
+                },
+            }],
+        }
+    }
 }
 
 impl Outputs {
@@ -1172,7 +1250,12 @@ impl Outputs {
         for o in outputs {
             match o {
                 Output::Clock => self.clock.publish(Clock { clock: stamp(ns) })?,
-                Output::Odom(odom) => self.odom.publish(odometry(ns, "odom", &odom))?,
+                Output::Odom(odom) => {
+                    self.odom.publish(odometry(ns, "odom", &odom))?;
+                    if let Some(robot) = &self.robot {
+                        robot.tf.publish(robot.odom_tf(ns, &odom))?;
+                    }
+                }
                 Output::Truth(truth) => self.truth.publish(odometry(ns, "map", &truth))?,
                 Output::Body(body) => {
                     if let Some(publisher) = &self.body {
@@ -1192,7 +1275,15 @@ impl Outputs {
                     ..Default::default()
                 })?,
                 Output::GpsFix(fix) => self.navsat.publish(gps_fix(ns, &fix))?,
-                Output::Joints(j) => self.joints.publish(joints(ns, &j))?,
+                Output::Joints(j) => match &self.robot {
+                    Some(robot) => {
+                        let s = sim.car();
+                        if let Some(states) = robot.joints(ns, s.speed, s.yaw_rate) {
+                            self.joints.publish(states)?;
+                        }
+                    }
+                    None => self.joints.publish(joints(ns, &j))?,
+                },
                 Output::Lidar(scan) => {
                     if let Some(lidar) = &self.lidar {
                         lidar.publish(cloud(ns, "lidar_link", &scan))?;
@@ -1340,6 +1431,8 @@ struct Params {
     physics: ReadOnlyParameter<Arc<str>>,
     urdf: ReadOnlyParameter<Arc<str>>,
     mission: ReadOnlyParameter<Arc<str>>,
+    /// A robot's own TF: odom -> its root link on `tf`, its wheels on `joint_states`.
+    publish_tf: ReadOnlyParameter<bool>,
     body_springs: ReadOnlyParameter<Arc<str>>,
     models: ReadOnlyParameter<Arc<str>>,
     start_x: ReadOnlyParameter<f64>,
@@ -1442,6 +1535,7 @@ impl Params {
             physics: text("physics", "car_model")?,
             urdf: text("urdf", "")?,
             mission: text("mission", "")?,
+            publish_tf: flag("publish_tf", false)?,
             body_springs: text("body_springs", "")?,
             models: text("models", "")?,
             start_x: number("start_x", 0.0)?,

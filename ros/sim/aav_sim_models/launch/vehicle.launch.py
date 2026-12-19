@@ -13,17 +13,30 @@ TwistStamped on `/control/sim/cmd_vel` (`docs/join-the-world.md`, level B), stop
 after the last one (a drone hovers). A drone flies its `mission` first, if given. Our own
 car (`physics: car_model`) is `sim.launch.py`'s, with the whole stack; this file refuses it.
 
+The vehicle runs in its own namespace, its name's (`rover-1` -> `/rover_1`, `bodies.namespace`;
+`name:=` another): Ravensim's streams as `/rover_1/vehicle/sim/truth`, `odom`, `imu`... A
+robot (`diff_drive`) also gets the car's sensor nodes and its TF tree (0.8, PQ6's first
+part): its lidar on `/rover_1/sensors/lidar/points` (`lidar_link`), its IMU through
+`sim_imu` on `/rover_1/sensors/imu/data_raw` (`imu_link`), and on `/rover_1/tf` and
+`/rover_1/tf_static` (remapped from `/tf`, so each vehicle has a tree of its own) odom ->
+its URDF's root (Ravensim, from the wheels' odometry) and every link below it
+(`robot_state_publisher`, its wheels by `/rover_1/joint_states`). The command stays
+`/control/sim/cmd_vel` (level B) and the clock `/clock`.
+
 With `world_peer:=true` the vehicle joins the peer-to-peer world (domain 101, this computer
 only): `aav_peer` `world_link` with `car_kind` drone or robot shares its body, height too,
 so the world sim (`pixi run world`) and every virtual car see it.
 
-Starts      aav_simulator simulator (physics, urdf, mission, world, start);
+Starts      in the vehicle's namespace: aav_simulator simulator (physics, urdf, mission,
+            world, start; publish_tf for a robot); a robot's robot_state_publisher (its
+            URDF) and aav_sim_nodes sim_imu (if its URDF has an IMU);
             aav_peer world_link (world_peer:=true)
 Run it only through `tools/ros.sh --local`: it publishes /clock.
 """
 
 import os
 import socket
+import xml.etree.ElementTree as ET
 
 from aav_description import car_file, world_map
 from aav_sim_models import bodies, worlds
@@ -38,7 +51,7 @@ ROVER = os.path.join('robots', 'rover', 'rover.yaml')
 PEER_KIND = {'diff_drive': 'robot', 'drone': 'drone'}
 
 
-def peer_node(context, car, urdf, physics, world):
+def peer_node(context, car, urdf, physics, world, space):
     """aav_peer's world_link: this vehicle's body on the world domain, this computer only."""
     with open(urdf) as f:
         shape = bodies.outline(f.read())
@@ -52,7 +65,7 @@ def peer_node(context, car, urdf, physics, world):
     return Node(package='aav_peer', executable='world_link', name='world_link',
                 output='screen',
                 parameters=[{'peer': f'{computer}/{name}', 'car_kind': PEER_KIND[physics],
-                             'pose_topic': '/vehicle/sim/truth', 'sim_time': True,
+                             'pose_topic': f'/{space}/vehicle/sim/truth', 'sim_time': True,
                              'colour': car.get('colour', '#911eb4'),
                              'map_id': world_map.map_id(world_name, world_file=world),
                              'datum_lat': lat, 'datum_lon': lon,
@@ -77,14 +90,40 @@ def nodes(context):
         p for p in os.environ.get('GZ_SIM_RESOURCE_PATH', '').split(os.pathsep) if p]
     number = {k: float(LaunchConfiguration(k).perform(context))
               for k in ('start_x', 'start_y', 'start_yaw', 'real_time_factor')}
+    space = bodies.namespace(LaunchConfiguration('name').perform(context) or car['name'])
+    robot = physics == 'diff_drive'
     started = [Node(package='aav_simulator', executable='simulator', name='simulator',
-                    output='screen',
+                    namespace=space, output='screen',
                     parameters=[{'world': world, 'models': ':'.join(models),
                                  'physics': physics, 'urdf': urdf, 'mission': mission,
-                                 **number}])]
+                                 'publish_tf': robot, **number}])]
+    if robot:
+        started += robot_parts(urdf, space)
     if LaunchConfiguration('world_peer').perform(context).lower() == 'true':
-        started.append(peer_node(context, car, urdf, physics, world))
+        started.append(peer_node(context, car, urdf, physics, world, space))
     return started
+
+
+def robot_parts(urdf, space):
+    """
+    Return a robot's sensor nodes and TF tree, in its namespace, as our car's (0.8).
+
+    robot_state_publisher draws its URDF's links on its own tf (the wheels from Ravensim's
+    joint_states); sim_imu turns Ravensim's IMU into the car's `sensors/imu/data_raw`. Its
+    lidar needs no node: Ravensim publishes `sensors/lidar/points` itself, as for the car.
+    """
+    with open(urdf) as f:
+        description = f.read()
+    own_tree = [('/tf', 'tf'), ('/tf_static', 'tf_static')]
+    parts = [Node(package='robot_state_publisher', executable='robot_state_publisher',
+                  name='robot_state_publisher', namespace=space, output='screen',
+                  remappings=own_tree,
+                  parameters=[{'robot_description': description, 'use_sim_time': True}])]
+    if any(sensor.get('type') == 'imu' for sensor in ET.fromstring(description).iter('sensor')):
+        parts.append(Node(package='aav_sim_nodes', executable='sim_imu', name='sim_imu',
+                          namespace=space, output='screen',
+                          parameters=[{'use_sim_time': True}]))
+    return parts
 
 
 def generate_launch_description():

@@ -143,3 +143,21 @@ fn its_own_lidar_sees_a_wall_and_the_wall_stops_it() {
         sim.car()
     );
 }
+
+#[test]
+fn its_tf_tree_starts_at_its_root_and_its_wheels_are_named() {
+    let robot = rover();
+    assert_eq!(robot.root, "base_link");
+    assert!(
+        (robot.root_height - 0.1).abs() < 1e-9,
+        "{}",
+        robot.root_height
+    );
+    assert_eq!(
+        robot.wheel_joints,
+        Some([
+            "left_wheel_joint".to_string(),
+            "right_wheel_joint".to_string()
+        ])
+    );
+}

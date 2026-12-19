@@ -6,10 +6,23 @@ box that holds every collision shape, from `base_link`: length, width, height an
 it reaches behind `base_link` (`rear_overhang`). Joints add their xyz; rotations are left
 out (a wheel's cylinder lying on its side counts as standing), so the box is a little
 generous. Units: m.
+
+`namespace`: the ROS namespace a vehicle's own topics and TF tree go under (0.8).
 """
 
+import re
 from typing import Dict, Tuple
 import xml.etree.ElementTree as ET
+
+
+def namespace(name):
+    """
+    Return the ROS namespace for a vehicle's name: `rover-1` -> `rover_1`.
+
+    A ROS name holds letters, digits and underscores, and starts with a letter.
+    """
+    plain = re.sub(r'[^A-Za-z0-9_]', '_', name.strip()) or 'vehicle'
+    return plain if plain[0].isalpha() else f'v_{plain}'
 
 
 def _numbers(text, default):

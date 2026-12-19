@@ -136,6 +136,37 @@ impl CarModel for DiffDrive {
     }
 }
 
+/// rad/s each drive wheel turns (left, right) as the robot goes at `speed` (m/s, forward)
+/// and turns at `yaw_rate` (rad/s, left): the wheels `track` apart, `radius` m each.
+#[must_use]
+pub fn wheel_rates(speed: f64, yaw_rate: f64, track: f64, radius: f64) -> [f64; 2] {
+    let half = track / 2.0;
+    [
+        (speed - yaw_rate * half) / radius,
+        (speed + yaw_rate * half) / radius,
+    ]
+}
+
+/// The drive wheels' angles as the robot drives: its joint states (left, right), for its
+/// TF tree (robot_state_publisher).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct WheelTurns {
+    /// rad, each wrapped to (-pi, pi].
+    pub angles: [f64; 2],
+    /// rad/s, at the last turn.
+    pub rates: [f64; 2],
+}
+
+impl WheelTurns {
+    /// Turn the wheels on for `dt` s of the robot going at `speed` and `yaw_rate`.
+    pub fn turn(&mut self, speed: f64, yaw_rate: f64, track: f64, radius: f64, dt: f64) {
+        self.rates = wheel_rates(speed, yaw_rate, track, radius);
+        for (angle, rate) in self.angles.iter_mut().zip(self.rates) {
+            *angle = crate::math::wrap(*angle + rate * dt);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,5 +218,20 @@ mod tests {
         r.state.yaw_rate = 0.5;
         let s = run(&mut r, arc, 2.0 * std::f64::consts::TAU);
         assert!(s.x.hypot(s.y + 1.0) < 1e-3, "back at the start: {s:?}");
+    }
+
+    #[test]
+    fn the_wheels_turn_with_the_robot() {
+        // 1 m/s ahead on 0.1 m wheels: 10 rad/s each.
+        assert_eq!(wheel_rates(1.0, 0.0, 0.45, 0.1), [10.0, 10.0]);
+        // Turning left on the spot: the left wheel back, the right ahead.
+        let [l, r] = wheel_rates(0.0, 1.0, 0.4, 0.1);
+        assert!((l + 2.0).abs() < 1e-12 && (r - 2.0).abs() < 1e-12);
+        let mut turns = WheelTurns::default();
+        for _ in 0..10 {
+            turns.turn(0.1, 0.0, 0.45, 0.1, 0.1);
+        }
+        assert!((turns.angles[0] - 1.0).abs() < 1e-12, "{turns:?}");
+        assert_eq!(turns.rates, [1.0, 1.0]);
     }
 }

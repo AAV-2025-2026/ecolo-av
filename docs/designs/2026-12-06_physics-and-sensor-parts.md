@@ -660,8 +660,11 @@ fixture); `real.yaml` refused; an existing name refused. **Proves:** G5. **Check
 
 **Changed 18 Dec:** Rapier was taken out again (tag `save/rapier-2026-12-18`). The ride below
 is our own [body on springs](../vehicle-model.md#the-body-on-springs) in `car-model`
-(`body_springs:=true`, off by default; `tools/fit_springs.py` fits it from a drive); the rest of
-this step (pushed cones, walls, contacts) waits.
+(`body_springs:=true`, off by default; `tools/fit_springs.py` fits it from a drive). The rest of
+this step, and step 1b's contacts, were built 19 Dec, our own way (no engine): walls, people
+and pushed cones in `sim-core` `contact.rs`, `/vehicle/sim/contacts` (one `Contact` a message,
+not a `Contacts` list), scored by the test courses
+([RavenBody, built in 0.8](2026-12-15_raven-body.md#built-in-08-19-dec)).
 
 **Changed 12 Dec** ([world systems](2026-12-12_world-systems.md#changes-to-the-6-dec-design)):
 Rapier comes in behind `sim-core`'s feature `physics`, **off by default**; only `sim-node`
