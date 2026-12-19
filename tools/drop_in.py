@@ -34,7 +34,10 @@ SIM_READERS = {'sim_adapter', 'sim_gps', 'spine_sim', 'chase_jpeg', 'debug_hud',
                # the stands model (the digital twin, step 7): lidar_merge casts the campus
                # from the twin's own truth, which stands_twin makes; it is the twin's
                # sensor, as sim_gps is Ravensim's.
-               'lidar_merge'}
+               'lidar_merge',
+               # the test courses' judge (tools/course_run.py): it scores Ravensim's
+               # contacts (a person hit, a cone pushed); it drives nothing.
+               'course_run'}
 
 
 def rules(spec):

@@ -269,3 +269,17 @@ fn a_world_drawn_from_its_text_reads_no_other_file() {
     // The box is still a shape for rays; the mesh gives none (not read).
     assert_eq!(world.scene.triangle_count(), 12);
 }
+
+#[test]
+fn the_models_kinds_for_touching() {
+    use sim_core::contact::ModelKind;
+    let kind = |name: &str| {
+        World::model_kind(&gazebo().join(format!("models/{name}/model.sdf"))).expect("a model")
+    };
+    assert_eq!(kind("cone"), ModelKind::Pushed { mass: 1.0 });
+    assert_eq!(kind("person_walking"), ModelKind::Person);
+    assert_eq!(kind("person"), ModelKind::Person);
+    assert_eq!(kind("post"), ModelKind::Person);
+    assert_eq!(kind("obstacle"), ModelKind::Fixed);
+    assert_eq!(kind("car"), ModelKind::Fixed);
+}

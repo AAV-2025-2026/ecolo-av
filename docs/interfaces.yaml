@@ -799,6 +799,12 @@ topics:
     sub: [sim_cameras]
     live: []  # only with body_springs:=true (off by default): no profile starts it
     note: Only with body_springs:=true (off by default) - where Ravensim's sprung body is (map frame, 50 Hz, beside each /vehicle/sim/truth) - base_link as the body carries it, moved by its pitch, roll and heave on the springs (vehicle.yaml body_springs:, car-model springs.rs). sim_cameras draws from it (--pose sprung), so the cameras pitch and roll with the body; the lidar, radar, IMU and GPS ride it inside Ravensim. The truth stays base_link on the ground (docs/vehicle-model.md, "The body on springs").
+  /vehicle/sim/contacts:
+    type: aav_interfaces/msg/Contact
+    pub: [simulator]
+    sub: [course_run]
+    live: [sim]
+    note: Ravensim's (RavenBody, 0.8 - our own simple physics, sim-core contact.rs). Each contact as it starts - the same pair again within 1 s is the same one - reliable, depth 10, map frame. WALL - the world (a wall, a kerb too high) or a fixed model; the vehicle stopped at it, its speed into it gone, never through. PERSON - a person (models person, person_walking, post - the course's walkers, the crowd's people); the vehicle stopped, the person stops where they were touched and stays (set_entity_state refuses to move them) - a hit. PUSHED - a light model (not static, 50 kg or less - the 1 kg cone); it slid away by an impulse and friction, the vehicle drove on; its new place goes out on /vehicle/sim/entity_poses. Only the tools read it - tools/course_run.py scores a person hit as a FAIL and the cones touched from it. Nothing in the stack is ever told; the stack must see for itself.
   /vehicle/sim/jacks:
     type: std_msgs/msg/Bool
     pub: [simulator]

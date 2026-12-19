@@ -150,7 +150,7 @@ fn a_wall_in_its_way_stops_it() {
         hit |= sim
             .step(&STILL)
             .iter()
-            .any(|o| matches!(o, Output::Hit { .. }));
+            .any(|o| matches!(o, Output::Contact(_)));
     }
     assert!(hit);
     let x = sim

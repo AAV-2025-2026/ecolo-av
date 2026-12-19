@@ -109,7 +109,7 @@ def test_round_the_s_passes(course):
 
 def test_a_drive_that_stops_early_fails_only_the_gates_and_the_end(course):
     score = courses.score(course, along(course, ROUND[:3]), arrived=False, outline=CAR)
-    assert [ok for _, ok, _ in score.answers()] == [False, True, True, False]
+    assert [ok for _, ok, _ in score.answers()] == [True, False, True, True, False]
     assert len(score.passed) == 2
 
 
@@ -282,3 +282,61 @@ def test_a_lost_spawn_reply_is_asked_again():
     assert answer(1, courses.SPAWN_NAME_TAKEN) == 'again'    # an old run's: ask again...
     assert answer(courses.SPAWN_TRIES, None) == 'failed'     # ...but only so often
     assert answer(courses.SPAWN_TRIES, 5) == 'failed'
+
+
+def test_a_person_hit_fails_the_run_in_a_big_red_line(course, tmp_path):
+    poses = along(course, ROUND)
+    hit = courses.Hit('walker-1', 'person', poses[40][0], 1.4, poses[40][1], poses[40][2])
+    score = courses.score(course, poses, arrived=True, outline=CAR, contacts=[hit])
+    assert not score.ok, 'every gate passed, and still a fail'
+    assert score.answers()[0] == ('No person hit?', False, 'HIT walker-1')
+    assert score.hit_line() == 'A PERSON WAS HIT: walker-1 at 1.4 m/s, 4.0 s in'
+    lines = course_run.table(score, colour=True)
+    assert lines[0].startswith(course_run.RED) and 'A PERSON WAS HIT' in lines[0]
+    assert 'A PERSON WAS HIT' in course_run.table(score)[0]
+    kept = course_run.result(course, score, 'mpc', '')
+    assert kept['HIT'] == score.hit_line() and kept['people_hit'][0]['name'] == 'walker-1'
+    assert list(kept)[:5] == ['course', 'where', 'follower', 'passed', 'why']
+    course_run.picture(course, poses, score, tmp_path / 'path.png')
+    assert (tmp_path / 'path.png').stat().st_size > 5000
+
+
+def test_no_contact_scores_as_before(course):
+    poses = along(course, ROUND)
+    before = courses.score(course, poses, arrived=True, outline=CAR)
+    after = courses.score(course, poses, arrived=True, outline=CAR, contacts=[],
+                          cones_now={f'course_cone_{i}': c
+                                     for i, c in enumerate(course.cones, 1)})
+    assert after == before and after.ok
+
+
+def test_a_cone_the_car_pushed_is_touched_and_says_how_far(course):
+    poses = along(course, ROUND)
+    x, y = course.cones[2]
+    pushed = courses.Hit('course_cone_3', 'pushed', poses[10][0], 1.0, x, y)
+    score = courses.score(course, poses, arrived=True, outline=CAR, contacts=[pushed],
+                          cones_now={'course_cone_3': (x + 0.6, y + 0.8), 'walker-1': (0, 0)})
+    assert score.touched == [3] and not score.ok
+    assert score.pushed == {3: pytest.approx(1.0)}
+    assert any('cone 3 1.00 m' in line for line in course_run.table(score))
+    assert course_run.result(course, score, 'mpc', '')['cones_pushed_m'] == {3: 1.0}
+
+
+def test_a_wall_stopped_at_is_listed_not_failed(course):
+    poses = along(course, ROUND)
+    wall = courses.Hit('world', 'wall', poses[5][0], 0.8)
+    score = courses.score(course, poses, arrived=True, outline=CAR, contacts=[wall])
+    assert score.ok and score.walls == [wall]
+    assert course_run.result(course, score, 'mpc', '')['stopped_against'] == ['world']
+
+
+def test_the_contacts_kept_read_back(tmp_path):
+    (tmp_path / 'contacts.jsonl').write_text(
+        '{"t": 3.0, "other": "walker-1", "kind": "person", "speed": 1.2, "x": 1.0, '
+        '"y": 2.0, "impulse": 0.0}\n')
+    (tmp_path / 'cones.json').write_text('{"course_cone_1": [1.0, 2.0]}')
+    assert course_run.read_contacts(tmp_path / 'contacts.jsonl') == [
+        courses.Hit('walker-1', 'person', 3.0, 1.2, 1.0, 2.0)]
+    assert course_run.read_cones(tmp_path / 'cones.json') == {'course_cone_1': (1.0, 2.0)}
+    assert course_run.read_contacts(tmp_path / 'none.jsonl') == []
+    assert course_run.read_cones(tmp_path / 'none.json') == {}

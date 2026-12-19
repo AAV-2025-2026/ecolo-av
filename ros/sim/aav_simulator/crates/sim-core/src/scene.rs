@@ -525,13 +525,25 @@ impl Scene {
     /// fixed world).
     #[must_use]
     pub fn cast_named(&self, ray: &Ray, limit: f64) -> Option<(f64, Option<&str>)> {
+        self.cast_named_but(ray, limit, |_| false)
+    }
+
+    /// As [`Scene::cast_named`], passing through the placed objects `skip` names: the
+    /// vehicle's outline feels a pushed cone apart from the walls (`contact.rs`).
+    #[must_use]
+    pub fn cast_named_but(
+        &self,
+        ray: &Ray,
+        limit: f64,
+        skip: impl Fn(&str) -> bool,
+    ) -> Option<(f64, Option<&str>)> {
         let mut best = self.fixed.cast(ray, limit).map(|d| (d, None));
         let inverse = Vec3::new(
             1.0 / ray.direction.x,
             1.0 / ray.direction.y,
             1.0 / ray.direction.z,
         );
-        for p in &self.placed {
+        for p in self.placed.iter().filter(|p| !skip(&p.name)) {
             let reach = best.map_or(limit, |(d, _)| d);
             if p.bounds.entry(ray.origin, inverse, reach).is_none() {
                 continue;

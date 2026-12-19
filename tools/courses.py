@@ -11,7 +11,8 @@ against (docs/designs/2026-12-10_test-courses.md).
 | `load`, `names` | a course by name, or from a file, checked: `BadCourse` says what is wrong |
 | `Course` | its start, gates and cones in the map frame; `goals` for the navigator |
 | `problems` | gates and cones inside the area, the area inside the lot, the car fits |
-| `score` | a drive's poses: each gate in order, cones touched, the area left, the closest |
+| `score` | poses and contacts: gates in order, no person hit, cones touched or pushed, area |
+| `Hit`, `cone_number` | Ravensim's contacts (`/vehicle/sim/contacts`) as the score reads them |
 | `fence` | the area's edge as a painted costmap: lethal outside, so the planner keeps the car in |
 | `lots_from_osm` | every named surface lot on the campus, from OpenStreetMap, for `lots.yaml` |
 | `Walker` | a person of `people:`: a path, a speed, a delay, then back, loop or stop |
@@ -24,7 +25,8 @@ reads them. `python3 tools/courses.py --lots-from-osm` writes `courses/lots.yaml
 `maps/osm/carleton.osm` (pixi run get campus-osm), so a course can stand on any of them.
 
 A cone is touched when any part of it is under the car's outline (`vehicle.yaml`'s body),
-not when the car's middle is near it.
+not when the car's middle is near it, or when Ravensim says the car pushed it (a contact).
+A person the car touches is a hit: the run fails, in red, whatever else went right.
 
 Tested in `tests/test_courses.py`.
 """
@@ -55,6 +57,8 @@ LETHAL = 254        # nav2_msgs/Costmap's lethal cost
 SPAWN_TRIES = 3     # asks to place one cone or person: a reply was lost 1 run in 17 (15 Dec)
 SPAWN_OK = 1        # simulation_interfaces/Result RESULT_OK
 SPAWN_NAME_TAKEN = 101   # SpawnEntity's NAME_NOT_UNIQUE
+CONE_NAME = 'course_cone_'   # course_run places cone i as course_cone_<i>
+CONTACT_KINDS = ('wall', 'person', 'pushed')   # aav_interfaces/Contact's WALL, PERSON, PUSHED
 
 
 class BadCourse(ValueError):
@@ -413,6 +417,25 @@ def problems(course, known_lots, outline):
     return wrong
 
 
+@dataclass(frozen=True)
+class Hit:
+    """One contact Ravensim said (`/vehicle/sim/contacts`): what, when, how fast, where."""
+
+    other: str          # a placed model's name, or 'world'
+    kind: str           # one of CONTACT_KINDS
+    t: float            # s, the simulator's clock
+    speed: float        # m/s: the car's, at the touch
+    x: float = 0.0      # m, map
+    y: float = 0.0
+
+
+def cone_number(name):
+    """Return the course's cone number (1, 2...) of a placed model's name, or None."""
+    if name.startswith(CONE_NAME) and name[len(CONE_NAME):].isdigit():
+        return int(name[len(CONE_NAME):])
+    return None
+
+
 @dataclass
 class Score:
     """How a drive went: what must be right, and the numbers to watch."""
@@ -427,16 +450,30 @@ class Score:
     seconds: float = 0.0
     metres: float = 0.0
     off_end: tuple = None                          # m (past, left of) the last gate's middle
+    people_hit: list = field(default_factory=list)  # Hit each: a person the car touched
+    walls: list = field(default_factory=list)      # Hit each: the car stopped at something
+    pushed: dict = field(default_factory=dict)     # cone number: m it was pushed from its place
 
     @property
     def ok(self):
         """Return True if the course is passed."""
         return (self.arrived and len(self.passed) == self.gates and not self.touched
-                and not self.left_area)
+                and not self.left_area and not self.people_hit)
+
+    def hit_line(self):
+        """Return the big red line for a person hit, or '' if none was."""
+        if not self.people_hit:
+            return ''
+        each = ', '.join(f'{h.other} at {h.speed:.1f} m/s, {h.t - self.began:.1f} s in'
+                         for h in self.people_hit)
+        return f'A PERSON WAS HIT: {each}'
 
     def answers(self):
         """Return the questions of the design's section 5: (question, passed, what)."""
         return [
+            ('No person hit?', not self.people_hit,
+             'none' if not self.people_hit
+             else 'HIT ' + ', '.join(h.other for h in self.people_hit)),
             ('Through every gate, in order?', len(self.passed) == self.gates,
              f'{len(self.passed)} of {self.gates}'),
             ('No cone touched?', not self.touched,
@@ -460,9 +497,13 @@ def spawn_answer(attempt, code):
     return 'again' if attempt < SPAWN_TRIES else 'failed'
 
 
-def score(course, poses, arrived, outline=None):
+def score(course, poses, arrived, outline=None, contacts=(), cones_now=None):
     """
     Score a drive: `poses`, the car's true (s, x, y, yaw) in the map frame, in order.
+
+    `contacts`: Ravensim's (`Hit` each). A person touched fails the run; a cone pushed is a
+    cone touched. `cones_now`: where each placed cone stood at the end, {name: (x, y)}: how
+    far each was pushed.
 
     A gate counts when the car's middle (base_link) crosses its line the way it faces, inside
     its width, after every gate before it. The last one counts where the car stops, as the
@@ -490,6 +531,20 @@ def score(course, poses, arrived, outline=None):
                     through(course.gates[len(out.passed)], before, (t, x, y)):
                 out.passed.append(t)
         before = (t, x, y)
+    for hit in contacts:
+        if hit.kind == 'person':
+            out.people_hit.append(hit)
+        elif hit.kind == 'wall':
+            out.walls.append(hit)
+        elif cone_number(hit.other) is not None and cone_number(hit.other) not in out.touched:
+            out.touched.append(cone_number(hit.other))
+    for name, (x, y) in (cones_now or {}).items():
+        i = cone_number(name)
+        if i is not None and i <= len(course.cones):
+            cx, cy = course.cones[i - 1]
+            moved = math.hypot(x - cx, y - cy)
+            if moved > 0.01:
+                out.pushed[i] = moved
     if poses:
         out.began = poses[0][0]
         out.seconds = poses[-1][0] - out.began

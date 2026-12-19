@@ -42,6 +42,13 @@
 //!                                     effort: the radar stand-in's 61 x 3 rays (radar).
 //!                                     Both clouds add `speed` (float32, at 20): what each
 //!                                     ray hit moves along it, for the radar's Doppler
+//!             vehicle/sim/contacts    aav_interfaces/Contact, reliable, depth 10: each
+//!                                     contact as it starts (sim-core contact.rs): a wall or
+//!                                     a fixed model (WALL: the vehicle stopped at it), a
+//!                                     person (PERSON: a hit; the person stops and stays,
+//!                                     a move for them refused), a light model such as the
+//!                                     cone (PUSHED: it slid away, its new place on
+//!                                     entity_poses). Only the tools read it
 //! Subscribes  vehicle/sim/cameras/free_until  rosgraph_msgs/Clock: with camera_lockstep, the
 //!                                     cameras' next picture's sim time; at a truth stamped
 //!                                     that late the clock holds until they say a later one
@@ -75,7 +82,8 @@
 //!                                     then moving at state.twist (map frame: linear x,
 //!                                     y, angular z), as a person walking (TODO 170). A
 //!                                     zero twist holds it where it was put (another
-//!                                     virtual car's body, placed by the world sim)
+//!                                     virtual car's body, placed by the world sim). A
+//!                                     person the vehicle touched is refused: they stay
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
 //!             physics (car_model, our car; diff_drive: a robot from urdf, a URDF file,
@@ -136,6 +144,7 @@ use std::{
 
 use anyhow::{anyhow, Context as _, Result};
 use rclrs::*;
+use ros_env::aav_interfaces::msg::Contact as ContactMsg;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{
     Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistStamped,
@@ -156,6 +165,7 @@ use ros_env::std_msgs::msg::{Bool, Header};
 use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
+use sim_core::contact::{Contact, ContactKind, ModelKind};
 use sim_core::diff_drive::{DiffDrive, DiffDriveLimits};
 use sim_core::drone::{Airframe, Drone, Mission};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
@@ -491,6 +501,7 @@ fn main() -> Result<()> {
         } else {
             None
         },
+        contacts: node.create_publisher("vehicle/sim/contacts".reliable().keep_last(10))?,
         logger: node.logger().clone(),
     };
 
@@ -512,6 +523,7 @@ fn main() -> Result<()> {
         stance,
         wheel_speed: 0.0,
         jacks: node.create_publisher("vehicle/sim/jacks".reliable().transient_local())?,
+        struck: std::collections::BTreeSet::new(),
     }));
     if let Ok(mut s) = shared.lock() {
         if let Some((file, at, mesh)) = obstacle {
@@ -689,7 +701,13 @@ fn run(
                     mesh,
                     pose,
                     velocity,
-                } => sim.place_model(&name, mesh, &pose, velocity),
+                    kind,
+                } => {
+                    if let Some(kind) = kind {
+                        sim.set_model_kind(&name, kind);
+                    }
+                    sim.place_model(&name, mesh, &pose, velocity);
+                }
                 Change::PlaceCar(x, y, yaw) => sim.place_car(x, y, yaw),
                 Change::Jacks(stance) => sim.set_stance(stance),
                 Change::Remove(name) => {
@@ -698,6 +716,7 @@ fn run(
             }
         }
         let outputs = sim.step(&now_command);
+        tell_moved(&shared, &outputs);
         let pose_out = outputs.iter().any(|o| matches!(o, Output::Truth(_)));
         out.publish(&sim, outputs)?;
         if let (Some(gate), true) = (&gate, pose_out) {
@@ -740,6 +759,41 @@ fn run(
     Ok(())
 }
 
+/// What the loop itself moved (a pushed cone, a person stopped where touched): where each
+/// is now, for the cameras (vehicle/sim/entity_poses), and the people struck, whose moves
+/// are refused from now on.
+fn tell_moved(shared: &Mutex<Shared>, outputs: &[Output]) {
+    let moved = outputs.iter().any(|o| {
+        matches!(
+            o,
+            Output::Moved { .. }
+                | Output::Contact(Contact {
+                    kind: ContactKind::Person,
+                    ..
+                })
+        )
+    });
+    if !moved {
+        return;
+    }
+    let Ok(mut s) = shared.lock() else {
+        return;
+    };
+    let mut poses = false;
+    for o in outputs {
+        match o {
+            Output::Contact(c) if c.kind == ContactKind::Person => {
+                s.struck.insert(c.other.clone());
+            }
+            Output::Moved { name, pose } => poses |= s.placed.place(name, *pose).is_ok(),
+            _ => {}
+        }
+    }
+    if poses {
+        s.announce(Tell::Poses);
+    }
+}
+
 /// What the services and the command's subscription hand to the loop.
 struct Shared {
     command: Command,
@@ -763,6 +817,9 @@ struct Shared {
     /// m/s at the tyre, after the loop's last step.
     wheel_speed: f64,
     jacks: Publisher<Bool>,
+    /// The people the vehicle touched: they stand where they were hit, so a move for one
+    /// is refused.
+    struck: std::collections::BTreeSet<String>,
 }
 
 impl Shared {
@@ -843,6 +900,8 @@ enum Change {
         pose: Pose,
         /// Still, or walking on at this velocity (set_entity_state's twist).
         velocity: Velocity,
+        /// What it is, for touching: read from its SDF at spawn; `None`: as before.
+        kind: Option<ModelKind>,
     },
     Remove(String),
 }
@@ -878,6 +937,8 @@ fn spawn(
         Ok(mesh) => mesh,
         Err(e) => return refuse(SpawnEntity_Response::RESOURCE_PARSE_ERROR, e.to_string()),
     };
+    // A file with no model was refused above; a kind it can't say is a fixed model.
+    let kind = World::model_kind(&file).unwrap_or_default();
     let name = node::model_name(&request.name, &file);
     let pose = node::spawn_pose(&placement(&request.initial_pose.pose));
     let Ok(mut s) = shared.lock() else {
@@ -892,11 +953,13 @@ fn spawn(
     }
     let tell = s.placed.spawn(&name, file, pose, mesh.clone());
     s.announce(tell);
+    s.struck.remove(&name);
     s.changes.push(Change::Place {
         name: name.clone(),
         mesh,
         pose,
         velocity: Velocity::default(),
+        kind: Some(kind),
     });
     SpawnEntity_Response {
         result: sim_result(SimResult::RESULT_OK, ""),
@@ -909,6 +972,7 @@ fn delete(shared: &Mutex<Shared>, request: &DeleteEntity_Request) -> DeleteEntit
     let result = match shared.lock() {
         Ok(mut s) => {
             if let Some(tell) = s.placed.delete(&request.entity) {
+                s.struck.remove(&request.entity);
                 s.announce(tell);
                 s.changes.push(Change::Remove(request.entity.clone()));
                 sim_result(SimResult::RESULT_OK, "")
@@ -1020,6 +1084,10 @@ fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEnt
             pose,
             velocity,
         } => {
+            if s.struck.contains(&name) {
+                let why = format!("{name} was touched by the vehicle: it stands where it was hit");
+                return answer(SimResult::RESULT_OPERATION_FAILED, why);
+            }
             // The shape read at spawn: a move at 10 Hz never reads the file again, and only
             // the poses go out (the list only on spawn and delete).
             let (mesh, tell) = match s.placed.place(&name, pose) {
@@ -1032,6 +1100,7 @@ fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEnt
                 mesh,
                 pose,
                 velocity,
+                kind: None,
             });
         }
     }
@@ -1092,6 +1161,8 @@ struct Outputs {
     joints: Publisher<JointState>,
     lidar: Option<Publisher<PointCloud2>>,
     radar: Option<Publisher<PointCloud2>>,
+    /// vehicle/sim/contacts: each contact as it starts.
+    contacts: Publisher<ContactMsg>,
     logger: Logger,
 }
 
@@ -1132,13 +1203,48 @@ impl Outputs {
                         radar.publish(cloud(ns, "radar_link", &scan))?;
                     }
                 }
-                Output::Hit { x, y } => log_warn!(
-                    &self.logger,
-                    "the car hit something at ({x:.2}, {y:.2}) and stopped"
-                ),
+                Output::Contact(c) => {
+                    let what = match c.kind {
+                        ContactKind::Wall => "stopped at",
+                        ContactKind::Person => "HIT A PERSON:",
+                        ContactKind::Pushed => "pushed",
+                    };
+                    log_warn!(
+                        &self.logger,
+                        "the vehicle {what} {} at ({:.2}, {:.2}), {:.2} m/s",
+                        c.other,
+                        c.x,
+                        c.y,
+                        c.speed
+                    );
+                    self.contacts.publish(contact(ns, &c))?;
+                }
+                // The loop tells the services' side first (`run`).
+                Output::Moved { .. } => {}
             }
         }
         Ok(())
+    }
+}
+
+/// A contact as aav_interfaces' message.
+fn contact(ns: u64, c: &Contact) -> ContactMsg {
+    ContactMsg {
+        header: header(ns, "map"),
+        a: "aav".into(),
+        b: c.other.clone(),
+        kind: match c.kind {
+            ContactKind::Wall => ContactMsg::WALL,
+            ContactKind::Person => ContactMsg::PERSON,
+            ContactKind::Pushed => ContactMsg::PUSHED,
+        },
+        where_: Point {
+            x: c.x,
+            y: c.y,
+            z: 0.0,
+        },
+        speed: c.speed,
+        impulse: c.impulse,
     }
 }
 

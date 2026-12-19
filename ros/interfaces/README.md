@@ -8,7 +8,7 @@ The team's own ROS message, service and action types. Everything else uses stock
 
 | Package | What it holds |
 |---|---|
-| [aav_interfaces](./aav_interfaces/README.md) 22 messages (`VehicleStatus`, `ActuatorState`, `WheelSpeeds`, `SpineOutputs`, `Heartbeat`, `RcSticks`, `ActuatorRaw`, `SteeringCalibration`, `LinkFrame`, `UplinkHealth`, `SensorSource`, `DataSource`, `SourceCheck`, `RoadAhead`, `Trajectory`, `StopPoint`, `Things`, `Thing`, `ThingAhead`, `CarInfo`, `Parts`, `PartSlot`), 1 service (`SwapPart`) and 2 actions (`ScriptedDrive`, `DriveToPoint`) |
+| [aav_interfaces](./aav_interfaces/README.md) the messages (`VehicleStatus`, `ActuatorState`, `WheelSpeeds`, `SpineOutputs`, `Heartbeat`, `RcSticks`, `ActuatorRaw`, `SteeringCalibration`, `LinkFrame`, `UplinkHealth`, `SensorSource`, `DataSource`, `SourceCheck`, `RoadAhead`, `Trajectory`, `StopPoint`, `Things`, `Thing`, `ThingAhead`, `CarInfo`, `Parts`, `PartSlot`, `Body`, `Bodies`, `WorldBodies`, `PeerInfo`, `Contact`), 1 service (`SwapPart`) and 2 actions (`ScriptedDrive`, `DriveToPoint`) |
 
 ## Invariants
 

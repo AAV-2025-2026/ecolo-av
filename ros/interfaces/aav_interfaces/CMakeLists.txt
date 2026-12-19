@@ -34,6 +34,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/WorldBodies.msg"
   "msg/PeerInfo.msg"
   "msg/Bodies.msg"
+  "msg/Contact.msg"
   "srv/SwapPart.srv"
   "action/ScriptedDrive.action"
   "action/DriveToPoint.action"

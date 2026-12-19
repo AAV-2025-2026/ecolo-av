@@ -136,7 +136,7 @@ fn its_own_lidar_sees_a_wall_and_the_wall_stops_it() {
     let ahead = scan.ranges[360];
     assert!((ahead - 2.75).abs() < 0.05, "{ahead}");
     let out = drive(&mut sim, 1.0, 0.0, 6.0);
-    assert!(out.iter().any(|o| matches!(o, Output::Hit { .. })));
+    assert!(out.iter().any(|o| matches!(o, Output::Contact(_))));
     assert!(
         sim.car().x < 2.9 - 0.3 + 0.01,
         "its front stops at the wall: {:?}",

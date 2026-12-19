@@ -26,7 +26,9 @@ Never the real car: it refuses any domain outside 61-80.
 
 The run's folder (`--out`, ~/aav-tests/courses/<time>-<name>): `truth.csv` (s, x, y, yaw),
 `things.jsonl` (what /world/things said, in the map frame: `pixi run perception` scores it),
-`detections.jsonl` (the detector's boxes, beside it),
+`detections.jsonl` (the detector's boxes, beside it), `contacts.jsonl` (what Ravensim said
+the car touched: a wall, a person - a hit, the run fails in red - or a cone it pushed),
+`cones.json` (where each cone stood at the end: a pushed one moved),
 `result.yaml` (the score), `path.png` (the drive from above), `course.log` (the car's).
 Ends 0: passed, 1: not, 2: can't run.
 
@@ -34,6 +36,9 @@ The course's area goes to both costmaps first, as a fence (`courses.fence`, leth
 the planner keeps the car inside, as the score wants (`--no-fence`: not).
 
 Subscribes  /vehicle/sim/truth (nav_msgs/Odometry), /world/things (aav_interfaces/Things),
+            /vehicle/sim/contacts (aav_interfaces/Contact), /vehicle/sim/entities
+            (visualization_msgs/MarkerArray) and /vehicle/sim/entity_poses
+            (geometry_msgs/PoseArray): where the cones ended,
             /perception/detections (vision_msgs/Detection2DArray), TF, and what
             `virtual_goal.GoalSender` does
 Publishes   /drivers/nav/costmap/painted (nav2_msgs/Costmap, latched: the fence)
@@ -74,15 +79,29 @@ def say(what):
     print(f'course ({time.strftime("%H:%M:%S")}): {what}', flush=True)
 
 
-def table(score):
-    """Return the score as lines to read."""
-    lines = [f'  {"PASS" if ok else "FAIL"}  {question:34s} {what}'
-             for question, ok, what in score.answers()]
+RED, PLAIN = '\033[1;41;97m', '\033[0m'
+
+
+def table(score, colour=False):
+    """Return the score as lines to read; a person hit first, as a big red line."""
+    hit = score.hit_line()
+    banner = []
+    if hit:
+        line = f'  !!!  {hit}  !!!'
+        banner = [RED + line + PLAIN if colour else line]
+    lines = banner + [f'  {"PASS" if ok else "FAIL"}  {question:34s} {what}'
+                      for question, ok, what in score.answers()]
     closest = 'no cones' if math.isinf(score.closest) else f'{score.closest:.2f} m'
     if score.off_end is not None:
         past, left = score.off_end
         lines.append(f'        {"Stopped, from the last gate":34s} {abs(past):.2f} m '
                      f'{"past" if past > 0 else "short"}, {abs(left):.2f} m to the side')
+    if score.pushed:
+        lines.append(f'        {"Cones pushed":34s} ' + ', '.join(
+            f'cone {i} {m:.2f} m' for i, m in sorted(score.pushed.items())))
+    if score.walls:
+        lines.append(f'        {"Stopped against":34s} ' + ', '.join(
+            sorted({h.other for h in score.walls})))
     return lines + [f'        {"Closest to a cone":34s} {closest}',
                     f'        {"Time, distance":34s} {score.seconds:.0f} s, '
                     f'{score.metres:.0f} m']
@@ -93,11 +112,17 @@ def result(course, score, follower, why):
     return {
         'course': course.name, 'where': 'simulator', 'follower': follower,
         'passed': score.ok, 'why': why,
+        **({'HIT': score.hit_line()} if score.people_hit else {}),
         'answers': [{'question': q, 'passed': ok, 'what': w} for q, ok, w in score.answers()],
         'gates_at_s': [round(t - score.began, 1) for t in score.passed],
         'closest_m': None if math.isinf(score.closest) else round(score.closest, 3),
         'off_end_m': None if score.off_end is None else [round(v, 3) for v in score.off_end],
-        'seconds': round(score.seconds, 1), 'metres': round(score.metres, 1)}
+        'seconds': round(score.seconds, 1), 'metres': round(score.metres, 1),
+        'people_hit': [{'name': h.other, 'speed_mps': round(h.speed, 2),
+                        'at_s': round(h.t - score.began, 1),
+                        'x': round(h.x, 2), 'y': round(h.y, 2)} for h in score.people_hit],
+        'cones_pushed_m': {i: round(m, 3) for i, m in sorted(score.pushed.items())},
+        'stopped_against': sorted({h.other for h in score.walls})}
 
 
 def with_cones(course, more):
@@ -139,8 +164,14 @@ def picture(course, poses, score, path):
                 color='#b5121b' if i in score.touched else '#f28c0d')
     if own:
         ax.plot([x for x, _ in own], [y for _, y in own], color='#1e6fe0', lw=2.5)
-    ax.set(aspect='equal', xlim=(-1, long + 1), ylim=(-1, wide + 1), xlabel='m', ylabel='m',
-           title=f'{course.name}: {"passed" if score.ok else "not passed"}')
+    for h in score.people_hit:
+        ax.plot(*course.corner.seen(h.x, h.y), marker='X', ms=28, color='#d00000',
+                mec='white', mew=2)
+    ax.set(aspect='equal', xlim=(-1, long + 1), ylim=(-1, wide + 1), xlabel='m', ylabel='m')
+    ax.set_title(score.hit_line() if score.people_hit else
+                 f'{course.name}: {"passed" if score.ok else "not passed"}',
+                 color='#d00000' if score.people_hit else 'black',
+                 fontweight='bold' if score.people_hit else 'normal')
     fig.tight_layout()
     fig.savefig(path, dpi=110)
     plt.close(fig)
@@ -244,6 +275,8 @@ def drive(course, truth_file, fenced=True, things_file=None):
                          2.0 * math.atan2(q.z, q.w)))
 
     node.create_subscription(Odometry, '/vehicle/sim/truth', truth, 50)
+    contacts = watch_contacts(node, on)
+    cones_now = watch_cones(node)
     seen_things, boxes = [], []
     if things_file is not None:
         seen_things = watch_things(node, on)
@@ -312,6 +345,10 @@ def drive(course, truth_file, fenced=True, things_file=None):
             out = csv.writer(f)
             out.writerow(('s', 'x', 'y', 'yaw'))
             out.writerows(rows)
+        with open(truth_file.with_name('contacts.jsonl'), 'w') as f:
+            f.writelines(json.dumps(line) + '\n' for line in contacts)
+        truth_file.with_name('cones.json').write_text(json.dumps(
+            {k: v for k, v in cones_now().items() if courses.cone_number(k) is not None}))
         if things_file is not None:
             with open(things_file, 'w') as f:
                 f.writelines(json.dumps(line) + '\n' for line in seen_things)
@@ -319,6 +356,63 @@ def drive(course, truth_file, fenced=True, things_file=None):
                 f.writelines(json.dumps(line) + '\n' for line in boxes)
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def watch_contacts(node, on):
+    """
+    Keep each /vehicle/sim/contacts message while `on[0]`; return the list.
+
+    Each kept: {'t', 'other', 'kind' (wall, person, pushed), 'speed', 'x', 'y', 'impulse'}.
+    """
+    from aav_interfaces.msg import Contact
+    import virtual_goal
+    kept = []
+
+    def heard(msg):
+        if not on[0] or msg.kind >= len(courses.CONTACT_KINDS):
+            return
+        kept.append({'t': virtual_goal.seconds(msg.header.stamp), 'other': msg.b,
+                     'kind': courses.CONTACT_KINDS[msg.kind], 'speed': msg.speed,
+                     'x': msg.where.x, 'y': msg.where.y, 'impulse': msg.impulse})
+        if msg.kind == Contact.PERSON:
+            say(f'A PERSON WAS HIT: {msg.b} at {msg.speed:.1f} m/s')
+
+    node.create_subscription(Contact, '/vehicle/sim/contacts', heard, 10)
+    return kept
+
+
+def watch_cones(node):
+    """Follow where each placed model stands (latched lists); return a getter {name: (x, y)}."""
+    from geometry_msgs.msg import PoseArray
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from visualization_msgs.msg import Marker, MarkerArray
+    latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                         durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    names, poses = [], []
+
+    def listed(msg):
+        names[:] = [m.ns for m in msg.markers if m.action != Marker.DELETEALL]
+
+    def placed(msg):
+        poses[:] = [(p.position.x, p.position.y) for p in msg.poses]
+
+    node.create_subscription(MarkerArray, '/vehicle/sim/entities', listed, latched)
+    node.create_subscription(PoseArray, '/vehicle/sim/entity_poses', placed, latched)
+    return lambda: dict(zip(names, poses)) if len(names) == len(poses) else {}
+
+
+def read_contacts(path):
+    """Return the contacts `drive` kept, as courses.Hit each (none: no file)."""
+    if not path.is_file():
+        return []
+    return [courses.Hit(c['other'], c['kind'], c['t'], c['speed'], c['x'], c['y'])
+            for c in map(json.loads, path.read_text().splitlines()) if c]
+
+
+def read_cones(path):
+    """Return where each cone stood at the end, {name: (x, y)} (none: no file)."""
+    return {k: tuple(v) for k, v in json.loads(path.read_text()).items()} \
+        if path.is_file() else {}
 
 
 def watch_boxes(node, on):
@@ -452,7 +546,9 @@ def run(course, follower, cameras, out, fenced=True, launch=()):
         arrived, why = drive(course, out / 'truth.csv', fenced, out / 'things.jsonl')
         if arrived is None:
             return None, why
-        return courses.score(course, read_truth(out / 'truth.csv'), arrived), why
+        return courses.score(course, read_truth(out / 'truth.csv'), arrived,
+                             contacts=read_contacts(out / 'contacts.jsonl'),
+                             cones_now=read_cones(out / 'cones.json')), why
 
 
 def main(argv=None):
@@ -513,7 +609,7 @@ def main(argv=None):
         yaml.safe_dump(result(course, score, args.follower, why), sort_keys=False))
     picture(course, read_truth(out / 'truth.csv'), score, out / 'path.png')
     say(f'{course.name}: {"PASSED" if score.ok else "NOT PASSED"}{": " + why if why else ""}')
-    print('\n'.join(table(score)))
+    print('\n'.join(table(score, colour=sys.stdout.isatty())))
     return 0 if score.ok else 1
 
 
