@@ -14,7 +14,9 @@
 
   What the lidar meets is the measured box (the "outline" visual, visibility_flags 1: the
   rays only), the true outline. What the cameras draw (visibility_flags 2: the cameras only)
-  is a plainer car inside it: the chassis, four wheels, the seat box and the sensor mast.
+  is a plainer car inside it: the body, its glass cabin and roof, four wheels, bumpers,
+  lights and a plate, and the sensor mast (19 Dec: a slab and a seat box before, which the
+  camera's detector took for a bench from behind).
   The collision is the same measured box.
 -->
 <sdf version="1.9">
@@ -31,19 +33,94 @@
         <pose>0.6605 0 0.86 0 0 0</pose>
         <geometry><box><size>2.121 1.015 1.72</size></box></geometry>
       </collision>
-      <!-- The chassis: the full length and width, from the 0.22 m ground clearance up. -->
+      <!-- The body: a car's lower half, from the 0.25 m ground clearance to 0.85 m (19 Dec:
+           the flat slab and seat box before it read as a bench from behind; the detector
+           never named it). The cabin, lights and plate make it read as a car. -->
       <visual name="chassis">
         <visibility_flags>2</visibility_flags>
-        <pose>0.6605 0 0.42 0 0 0</pose>
-        <geometry><box><size>2.121 1.015 0.4</size></box></geometry>
+        <pose>0.66 0 0.55 0 0 0</pose>
+        <geometry><box><size>2.08 1.0 0.6</size></box></geometry>
         <material><diffuse>0.15 0.35 0.75 1</diffuse><ambient>0.15 0.35 0.75 1</ambient></material>
       </visual>
-      <!-- The seat box, over the rear axle and ahead of it. -->
-      <visual name="seat">
+      <!-- The cabin over the front seats, a boot behind it; its windows are dark glass, its pillars the body's colour. -->
+      <visual name="cabin">
         <visibility_flags>2</visibility_flags>
-        <pose>0.45 0 0.92 0 0 0</pose>
-        <geometry><box><size>0.9 0.9 0.6</size></box></geometry>
-        <material><diffuse>0.2 0.2 0.22 1</diffuse><ambient>0.2 0.2 0.22 1</ambient></material>
+        <pose>0.675 0 1.085 0 0 0</pose>
+        <geometry><box><size>1.05 0.88 0.47</size></box></geometry>
+        <material><diffuse>0.15 0.35 0.75 1</diffuse><ambient>0.15 0.35 0.75 1</ambient></material>
+      </visual>
+      <visual name="window_rear">
+        <visibility_flags>2</visibility_flags>
+        <pose>0.14 0 1.09 0 0 0</pose>
+        <geometry><box><size>0.02 0.74 0.34</size></box></geometry>
+        <material><diffuse>0.08 0.1 0.13 1</diffuse><ambient>0.08 0.1 0.13 1</ambient></material>
+      </visual>
+      <visual name="windscreen">
+        <visibility_flags>2</visibility_flags>
+        <pose>1.21 0 1.09 0 0 0</pose>
+        <geometry><box><size>0.02 0.74 0.34</size></box></geometry>
+        <material><diffuse>0.08 0.1 0.13 1</diffuse><ambient>0.08 0.1 0.13 1</ambient></material>
+      </visual>
+      <visual name="window_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>0.675 0.445 1.09 0 0 0</pose>
+        <geometry><box><size>0.85 0.02 0.32</size></box></geometry>
+        <material><diffuse>0.08 0.1 0.13 1</diffuse><ambient>0.08 0.1 0.13 1</ambient></material>
+      </visual>
+      <visual name="window_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>0.675 -0.445 1.09 0 0 0</pose>
+        <geometry><box><size>0.85 0.02 0.32</size></box></geometry>
+        <material><diffuse>0.08 0.1 0.13 1</diffuse><ambient>0.08 0.1 0.13 1</ambient></material>
+      </visual>
+      <visual name="roof">
+        <visibility_flags>2</visibility_flags>
+        <pose>0.675 0 1.345 0 0 0</pose>
+        <geometry><box><size>1.12 0.92 0.05</size></box></geometry>
+        <material><diffuse>0.15 0.35 0.75 1</diffuse><ambient>0.15 0.35 0.75 1</ambient></material>
+      </visual>
+      <!-- Bumpers, lights and the plate: what a car shows from behind and ahead. -->
+      <visual name="bumper_rear">
+        <visibility_flags>2</visibility_flags>
+        <pose>-0.38 0 0.32 0 0 0</pose>
+        <geometry><box><size>0.04 1.0 0.14</size></box></geometry>
+        <material><diffuse>0.1 0.1 0.11 1</diffuse><ambient>0.1 0.1 0.11 1</ambient></material>
+      </visual>
+      <visual name="bumper_front">
+        <visibility_flags>2</visibility_flags>
+        <pose>1.70 0 0.32 0 0 0</pose>
+        <geometry><box><size>0.04 1.0 0.14</size></box></geometry>
+        <material><diffuse>0.1 0.1 0.11 1</diffuse><ambient>0.1 0.1 0.11 1</ambient></material>
+      </visual>
+      <visual name="tail_light_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>-0.395 0.36 0.72 0 0 0</pose>
+        <geometry><box><size>0.02 0.2 0.1</size></box></geometry>
+        <material><diffuse>0.85 0.05 0.05 1</diffuse><ambient>0.85 0.05 0.05 1</ambient></material>
+      </visual>
+      <visual name="tail_light_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>-0.395 -0.36 0.72 0 0 0</pose>
+        <geometry><box><size>0.02 0.2 0.1</size></box></geometry>
+        <material><diffuse>0.85 0.05 0.05 1</diffuse><ambient>0.85 0.05 0.05 1</ambient></material>
+      </visual>
+      <visual name="head_light_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>1.715 0.36 0.7 0 0 0</pose>
+        <geometry><box><size>0.02 0.2 0.1</size></box></geometry>
+        <material><diffuse>0.95 0.95 0.8 1</diffuse><ambient>0.95 0.95 0.8 1</ambient></material>
+      </visual>
+      <visual name="head_light_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>1.715 -0.36 0.7 0 0 0</pose>
+        <geometry><box><size>0.02 0.2 0.1</size></box></geometry>
+        <material><diffuse>0.95 0.95 0.8 1</diffuse><ambient>0.95 0.95 0.8 1</ambient></material>
+      </visual>
+      <visual name="plate_rear">
+        <visibility_flags>2</visibility_flags>
+        <pose>-0.395 0 0.5 0 0 0</pose>
+        <geometry><box><size>0.02 0.32 0.1</size></box></geometry>
+        <material><diffuse>0.95 0.95 0.95 1</diffuse><ambient>0.95 0.95 0.95 1</ambient></material>
       </visual>
       <!-- The wheels: rear on the axle (x 0), front at the wheelbase; y = track / 2. -->
       <visual name="wheel_rear_left">
@@ -70,7 +147,7 @@
         <geometry><cylinder><radius>0.2275</radius><length>0.091</length></cylinder></geometry>
         <material><diffuse>0.05 0.05 0.05 1</diffuse><ambient>0.05 0.05 0.05 1</ambient></material>
       </visual>
-      <!-- The sensor mast: a pole at the lidar's x from the seat box up, the lidar on top
+      <!-- The sensor mast: a pole at the lidar's x through the roof, the lidar on top
            (its centre at lidar_link's height), the GPS antenna over the rear axle. -->
       <visual name="mast">
         <visibility_flags>2</visibility_flags>

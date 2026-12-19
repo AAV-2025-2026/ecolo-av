@@ -139,7 +139,7 @@ Models (`models/`): `obstacle` (the bench's 1 m box), `post` (person-sized, for 
 lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`,
 `car` (another car, from `vehicle.yaml`'s numbers: the world sim places it in every other
 virtual car's Ravensim, the digital twin's step 5. The rays meet the measured box; the
-cameras draw the chassis, wheels, seat and sensor mast inside it. `test_car_model.py`),
+cameras draw a car inside it: the body, a glass cabin and roof, wheels, bumpers, lights, a plate and the sensor mast (19 Dec: a slab and a seat box before, a bench to the detector from behind). `test_car_model.py`),
 `person` and `person_walking` (19 Dec: a figure, standing or mid-step, for the cameras' detector to name; the rays meet the post's box: a course's `things:` person and its walkers, `tools/course_run.py`; `test_worlds.py`),
 `drone` (another peer's drone, the quad's 0.5 x 0.5 x 0.25 m outline: a virtual car's
 Ravensim places it at the drone's height).
