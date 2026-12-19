@@ -28,6 +28,13 @@ The safety locks never read it: they keep the raw cloud's scan and cubes.
 | `crates/voxel-place` | the place map: `voxel-bake` (a map's `ndt/` PCD chunks into RavenTiles' `voxels/` layer, `voxels/i_j.bin`: `voxel-map-core` `file.rs`); `rebake_chunks`, `chunks_over`, `kept_level` (a few chunks made again, never through a hard link: the map joiner's `tile-join`), the chunks round the car (`ChunkedVoxels`), NDT's cubes from levels 3-5 (`aav_ndt` `cubes_from:=voxels`), `bake_room` (the Lab's passes into `voxels/`; `tests/room.rs` scores it against scene-core's cells), `ndt-replay` (NDT on a recorded drive, PCD against voxels) | no |
 | `crates/voxel-map-node` | the node `voxel_map` (rclrs, its own program): the live map in `odom`, from `/sensors/lidar/points` and `/localization/odom/local`; out `/perception/voxel_map/cubes`, `ground`, `lod` (the map to look at: fine near, coarse far, x y z size level ground; z above the road, ground 1 where a voxel's points lie flat on it, `lod.rs`'s `lies_flat`, 15 Dec), `far` (the planner's coarse far view: 0.5 m cubes from 12 to 30 m, read by the global costmap), `new` (with `background:=` a baked `voxels/` folder: the cubes not on it, map subtraction), `status`; `launch/voxel_map.launch.py`: the node alone (a bench, the Lab) | yes |
 
+Two switches, off by default (TODO 5c, [the level body](../../../docs/designs/2026-12-18_level-body.md)):
+
+| Switch | Does | Status key |
+|---|---|---|
+| `level_body:=true` | reads `/tf`'s `base_link → body` and `body → body_lidar` (`aav_level_body`), keeps 1 s, and puts the lidar's mount on them at each cloud's stamp (`level.rs`); no frame within 0.5 s: the mount at rest | `level_body` (off, waiting, on), `lidar_roll`, `lidar_pitch` |
+| `deskew:=true` | each point moved to the cloud's stamp by its own time (`time`, float s, or `t`, integer ns, after the stamp) and the car's motion from the odometry; no time field (Ravensim's lidar): as it is, said once a minute | `deskew` (off, no time field, on) |
+
 `navigation.launch.py voxel_map:=true` (and `sim.launch.py`, `sim-check --voxel-map`)
 starts it and points the local costmap's lidar layer at its cubes. The stop zone keeps
 the scan or `voxels`' cubes.

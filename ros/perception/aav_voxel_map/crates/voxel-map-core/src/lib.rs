@@ -22,6 +22,7 @@ pub mod file;
 mod fresh;
 mod grid;
 mod hash;
+pub mod level;
 mod live;
 mod lod;
 mod map;

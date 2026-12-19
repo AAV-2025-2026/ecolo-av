@@ -20,12 +20,14 @@ import pytest
 try:
     from ament_index_python.packages import get_package_prefix
     from diagnostic_msgs.msg import DiagnosticStatus
+    from geometry_msgs.msg import TransformStamped
     from nav_msgs.msg import Odometry
     import rclpy
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     from sensor_msgs.msg import PointCloud2
     from sensor_msgs_py import point_cloud2
     from std_msgs.msg import Header
+    from tf2_msgs.msg import TFMessage
 except ImportError:
     rclpy = None
 
@@ -34,8 +36,9 @@ pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon
 LIDAR = (0.0, 0.0, 1.8)
 BODY = (-0.5, 1.9, 0.8)
 KEYS = ['ms', 'cubes', 'points', 'rays', 'blocks', 'blocks_dropped', 'voxels_level_1',
-        'odometry', 'clouds_dropped', 'background_voxels', 'new_cubes', 'ms_in', 'ms_insert',
-        'ms_rays', 'ms_upkeep', 'ms_band']
+        'odometry', 'clouds_dropped', 'background_voxels', 'new_cubes', 'level_body',
+        'lidar_roll', 'lidar_pitch', 'deskew', 'ms_in', 'ms_insert', 'ms_rays', 'ms_upkeep',
+        'ms_band']
 
 
 def scene(person):
@@ -150,6 +153,79 @@ def test_the_map_keeps_the_wall_and_lets_the_person_go(tmp_path):
         gone = xs()
         assert not ((gone > 5.9) & (gone < 6.3)).any(), 'the person left: no cubes there'
         assert ((gone > 11.9) & (gone < 12.3)).any(), 'the wall stays'
+        me.destroy_node()
+    finally:
+        rclpy.try_shutdown()
+        if node.poll() is None:
+            os.killpg(node.pid, signal.SIGINT)
+            try:
+                node.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(node.pid, signal.SIGKILL)
+    assert node.returncode == 0, 'the node did not stop cleanly on Ctrl-C'
+
+
+def test_the_lidar_rides_the_level_bodys_frames():
+    """level_body:=true: the mount on base_link -> body -> body_lidar at each cloud's stamp."""
+    ros_domain = os.environ.get('AAV_TEST_DOMAIN') or str(150 + os.getpid() % 20)
+    env = dict(os.environ, ROS_DOMAIN_ID=ros_domain,
+               ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
+    os.environ.update({k: env[k] for k in ('ROS_DOMAIN_ID', 'ROS_AUTOMATIC_DISCOVERY_RANGE')})
+    binary = os.path.join(get_package_prefix('aav_voxel_map'), 'lib', 'aav_voxel_map',
+                          'voxel_map')
+    node = subprocess.Popen(
+        [binary, '--ros-args', '-p', f'lidar_xyz:={list(LIDAR)}',
+         '-p', 'lidar_rpy:=[0.0, 0.0, 0.0]', '-p', f'body:={list(BODY)}',
+         '-p', 'level_body:=true', '-p', 'deskew:=true'],
+        env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # The body 2 degrees nose down (REP-103: + pitch) about base_link's origin.
+    pitch = np.radians(2.0)
+    c, s_ = np.cos(pitch), np.sin(pitch)
+    turn = np.array([[c, 0.0, s_], [0.0, 1.0, 0.0], [-s_, 0.0, c]])
+    # What the tilted lidar sees: the scene in base_link, turned back by the body's pitch.
+    seen = ((scene(person=False) + np.asarray(LIDAR)) @ turn - np.asarray(LIDAR)).astype(
+        np.float32)
+    rclpy.init()
+    try:
+        me = rclpy.create_node('voxel_map_level_test')
+        newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+        status = []
+        me.create_subscription(DiagnosticStatus, '/perception/voxel_map/status',
+                               status.append, 10)
+        out = me.create_publisher(PointCloud2, '/sensors/lidar/points', newest)
+        odom = me.create_publisher(Odometry, '/localization/odom/local', 10)
+        tf = me.create_publisher(TFMessage, '/tf', 100)
+        stamp = 100.0
+
+        def frame(parent, child, header, q):
+            t = TransformStamped(header=Header(stamp=header.stamp, frame_id=parent),
+                                 child_frame_id=child)
+            t.transform.rotation.y, t.transform.rotation.w = q
+            return t
+
+        def values():
+            return {kv.key: kv.value for kv in status[-1].values} if status else {}
+
+        end = time.monotonic() + 60.0
+        while (values().get('level_body') != 'on' and time.monotonic() < end
+               and node.poll() is None):
+            header = Header(frame_id='lidar_link')
+            header.stamp.sec = int(stamp)
+            header.stamp.nanosec = int(round((stamp % 1) * 1e9)) % 1_000_000_000
+            tf.publish(TFMessage(transforms=[
+                frame('base_link', 'body', header, (np.sin(pitch / 2), np.cos(pitch / 2))),
+                frame('body', 'body_lidar', header, (0.0, 1.0))]))
+            odom.publish(Odometry())
+            out.publish(point_cloud2.create_cloud_xyz32(header, seen))
+            stamp += 0.1
+            for _ in range(4):
+                rclpy.spin_once(me, timeout_sec=0.05)
+        got = values()
+        assert got.get('level_body') == 'on', (
+            node.stdout.read().decode() if node.poll() is not None else str(got))
+        assert abs(float(got['lidar_pitch']) - pitch) < 1e-3
+        assert abs(float(got['lidar_roll'])) < 1e-6
+        assert got['deskew'] == 'no time field'
         me.destroy_node()
     finally:
         rclpy.try_shutdown()

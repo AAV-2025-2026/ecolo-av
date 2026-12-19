@@ -17,6 +17,8 @@ ctrlc = { version = "3", features = ["termination"] }
 rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"
+# A cloud's per-point time field (deskew:=true), read as voxels reads x, y and z.
+cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
 voxel-map-core = { path = "../voxel-map-core" }
 # Today's cubes' road fit, the lidar's mount and PointCloud2's bytes: the same as voxels'.
 voxels = { path = "../../../aav_voxels/crates/voxels" }

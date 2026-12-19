@@ -8,6 +8,10 @@
 //!                                            its stamp (until it comes, taken as still)
 //!             /localization/odom/global      nav_msgs/Odometry: base_link in map, the
 //!                                            newest: a place baked in map placed round it
+//!             /tf                            tf2_msgs/TFMessage, with level_body only:
+//!                                            base_link -> body, body -> body_lidar (the
+//!                                            level body's, aav_level_body), kept 1 s: the
+//!                                            lidar's mount rides them at each cloud's stamp
 //! Publishes   /perception/voxel_map/cubes    sensor_msgs/PointCloud2, base_link, x y z
 //!                                            float32, reliable, depth 1: the mean of every
 //!                                            occupied 0.25 m voxel (level 1) between
@@ -32,7 +36,10 @@
 //!             /perception/voxel_map/status   diagnostic_msgs/DiagnosticStatus, every cloud:
 //!                                            ms, cubes, points, rays, blocks, blocks_dropped,
 //!                                            voxels_level_1, odometry, clouds_dropped,
-//!                                            background_voxels, new_cubes, and
+//!                                            background_voxels, new_cubes, level_body
+//!                                            (off, waiting, on), lidar_roll, lidar_pitch
+//!                                            (rad off its rest), deskew (off, no time
+//!                                            field, on), and
 //!                                            each part's ms: ms_in, ms_insert, ms_rays,
 //!                                            ms_upkeep, ms_band
 //! Parameters  min_height, max_height (m above the road), range_max (m): as voxels';
@@ -43,7 +50,10 @@
 //!             voxels/ folder: the Lab's, a hall's, the campus's; empty: none),
 //!             background_frame (map, or base_link for the Lab's room);
 //!             lidar_xyz (m), lidar_rpy (rad), body ([x from, x to, half width], m):
-//!             mandatory, from vehicle.yaml through navigation.launch.py.
+//!             mandatory, from vehicle.yaml through navigation.launch.py;
+//!             level_body (false): the mount on the level body's frames (TODO 5c);
+//!             deskew (false): each point moved to the cloud's stamp by its time field
+//!             (time, float s, or t, integer ns, after the stamp) and the odometry.
 //!
 //! No serving, no calls, never TF. The maths is voxel-map-core, with no ROS.
 
@@ -53,13 +63,16 @@ use anyhow::Result;
 use rclrs::*;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
-use voxel_map_node::{cloud_options, global_options, odom_options, VoxelMapNode};
+use ros_env::tf2_msgs::msg::TFMessage;
+use voxel_map_node::{cloud_options, global_options, odom_options, tf_options, VoxelMapNode};
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("voxel_map")?;
-    let worker = node.create_worker(VoxelMapNode::new(&node)?);
+    let map = VoxelMapNode::new(&node)?;
+    let level_body = map.level_body();
+    let worker = node.create_worker(map);
     let _cloud = worker
         .create_subscription(cloud_options(), |s: &mut VoxelMapNode, msg: PointCloud2| {
             s.on_cloud(&msg)
@@ -72,6 +85,14 @@ fn main() -> Result<()> {
         .create_subscription(global_options(), |s: &mut VoxelMapNode, msg: Odometry| {
             s.on_global(&msg)
         })?;
+    // The level body's frames, only when asked: /tf is busy.
+    let _tf = level_body
+        .then(|| {
+            worker.create_subscription(tf_options(), |s: &mut VoxelMapNode, msg: TFMessage| {
+                s.on_tf(&msg)
+            })
+        })
+        .transpose()?;
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
     let commands = Arc::clone(executor.commands());
     ctrlc::set_handler(move || commands.halt_spinning())?;

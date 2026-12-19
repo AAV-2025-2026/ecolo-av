@@ -9,12 +9,15 @@ use std::{
 };
 
 use anyhow::{bail, Context as _, Result};
+use cloud_view::Datatype;
 use rclrs::*;
 use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::{PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
+use ros_env::tf2_msgs::msg::TFMessage;
 use voxel_map_core::{
+    level::{self, Lean, Leans, Motion, Rigid},
     screen_rings, Far, Feed, Grid, LiveRules, LodRing, LodVoxel, Still, Times, Vec3, COSTMAP_LEVEL,
 };
 use voxels::{
@@ -32,6 +35,12 @@ pub fn cloud_options() -> PrimitiveOptions<'static> {
 #[must_use]
 pub fn odom_options() -> PrimitiveOptions<'static> {
     "/localization/odom/local".keep_last(1)
+}
+
+/// The level body's frames (`level_body:=true`): `base_link → body`, `body → body_lidar`.
+#[must_use]
+pub fn tf_options() -> PrimitiveOptions<'static> {
+    "/tf".keep_last(100).reliable()
 }
 
 /// The car in the map frame, for a place baked in `map` (`background_frame`).
@@ -76,7 +85,26 @@ pub struct VoxelMapNode {
     new: Publisher<PointCloud2>,
     /// The planner's coarse far cubes (`far_from` to `far_to`).
     far: Publisher<PointCloud2>,
+    /// The lidar's mount at rest, in `base_link`.
+    rest: Rigid,
+    /// `level_body`: the mount rides `body_lidar` at each cloud's stamp.
+    level_body: bool,
+    /// `base_link → body` and `body → body_lidar`, the last second.
+    body: Leans,
+    mast: Leans,
+    /// `deskew`: each point moved to the cloud's stamp by its own time.
+    deskew: bool,
     _params: Params,
+}
+
+/// What the level body and the deskew did to a cloud, for the status.
+struct Moved {
+    /// off, waiting (no frame for this stamp), on.
+    level: &'static str,
+    /// The lidar's roll and pitch off its rest (rad).
+    lean: [f64; 2],
+    /// off, no time field, on.
+    deskew: &'static str,
 }
 
 /// The frame a place was baked in.
@@ -96,7 +124,17 @@ impl VoxelMapNode {
     /// A missing or bad parameter, or a publisher that can't be made.
     pub fn new(node: &Node) -> Result<Self> {
         let params = Params::declare(node)?;
-        let (shape, mount) = params.read()?;
+        let (shape, xyz, rpy) = params.read()?;
+        let mount = Mount::new(xyz, rpy);
+        let (level_body, deskew) = (params.level_body.get(), params.deskew.get());
+        if level_body || deskew {
+            log_info!(
+                node.logger(),
+                "level_body {level_body}: the lidar's mount on body_lidar at each cloud's stamp; \
+                 deskew {deskew}: each point moved to the stamp by its time field (time, s; \
+                 or t, ns) and the odometry"
+            );
+        }
         let rules = LiveRules {
             ray_reach: params.ray_reach.get(),
             fine_rays: params.fine_rays.get(),
@@ -145,11 +183,22 @@ impl VoxelMapNode {
             status: node
                 .create_publisher("/perception/voxel_map/status".keep_last(10).reliable())?,
             lod: node.create_publisher("/perception/voxel_map/lod".keep_last(1).reliable())?,
+            rest: Rigid::from_xyz_rpy(xyz, rpy),
+            level_body,
+            body: Leans::new(),
+            mast: Leans::new(),
+            deskew,
             rings: screen_rings(),
             lod_every: u64::try_from(params.lod_every.get()).unwrap_or(5).max(1),
             clouds: 0,
             _params: params,
         })
+    }
+
+    /// Whether the mount rides the level body's frames (`level_body`).
+    #[must_use]
+    pub fn level_body(&self) -> bool {
+        self.level_body
     }
 
     /// Where the car is in the map (for a place baked in `map`).
@@ -184,6 +233,80 @@ impl VoxelMapNode {
             .is_some_and(|(t, _)| stamp - t > POSE_KEPT)
         {
             self.poses.pop_front();
+        }
+    }
+
+    /// The level body's frames, from `/tf`: the others there are not ours to read.
+    pub fn on_tf(&mut self, msg: &TFMessage) {
+        for t in &msg.transforms {
+            let leans = match (
+                t.header.frame_id.trim_start_matches('/'),
+                t.child_frame_id.trim_start_matches('/'),
+            ) {
+                ("base_link", "body") => &mut self.body,
+                ("body", "body_lidar") => &mut self.mast,
+                _ => continue,
+            };
+            let (r, v) = (&t.transform.rotation, &t.transform.translation);
+            leans.push(
+                f64::from(t.header.stamp.sec) + f64::from(t.header.stamp.nanosec) * 1e-9,
+                Lean {
+                    q: [r.x, r.y, r.z, r.w],
+                    t: [v.x, v.y, v.z],
+                },
+            );
+        }
+    }
+
+    /// The lidar's mount for a cloud at `stamp` (on `body_lidar` with `level_body`), and
+    /// its points moved to the stamp (with `deskew` and a time field).
+    fn level_and_deskew(&mut self, msg: &PointCloud2, points: &mut [Point], stamp: f64) -> Moved {
+        let (mount, level) = if self.level_body {
+            match (self.body.at(stamp), self.mast.at(stamp)) {
+                (Some(body), Some(mast)) => (
+                    self.rest
+                        .mount(&Rigid::from_lean(&body), &Rigid::from_lean(&mast)),
+                    "on",
+                ),
+                _ => (self.rest, "waiting"),
+            }
+        } else {
+            (self.rest, "off")
+        };
+        let [roll, pitch, _] = mount.rpy();
+        let [rest_roll, rest_pitch, _] = self.rest.rpy();
+        self.feed.mount = Mount::new(mount.translation, mount.rpy());
+        let deskew = if self.deskew {
+            match offsets(msg) {
+                Some(offsets) => {
+                    level::deskew(points, &offsets, &mount, &self.motion_at(stamp));
+                    "on"
+                }
+                None => {
+                    log_warn!(
+                        self.logger.throttle(Duration::from_secs(60)),
+                        "deskew: the cloud has no per-point time field (time or t): as it is"
+                    );
+                    "no time field"
+                }
+            }
+        } else {
+            "off"
+        };
+        Moved {
+            level,
+            lean: [roll - rest_roll, pitch - rest_pitch],
+            deskew,
+        }
+    }
+
+    /// The car's motion round `stamp`: from the odometry 0.05 s each side (the sweep's
+    /// half), or still without it.
+    fn motion_at(&self, stamp: f64) -> Motion {
+        const HALF: f64 = 0.05;
+        match (self.pose_at(stamp - HALF), self.pose_at(stamp + HALF)) {
+            (Some(a), Some(b)) => Motion::between([a.x, a.y, a.yaw], [b.x, b.y, b.yaw], 2.0 * HALF),
+            _ => Motion::default(),
         }
     }
 
@@ -226,7 +349,7 @@ impl VoxelMapNode {
             self.dropped += gap.saturating_sub(1);
         }
         self.last_stamp = Some(stamp);
-        let points = match read(msg) {
+        let mut points = match read(msg) {
             Ok(points) => points,
             Err(e) => {
                 log_warn!(
@@ -236,6 +359,7 @@ impl VoxelMapNode {
                 return;
             }
         };
+        let moved = self.level_and_deskew(msg, &mut points, stamp);
         let pose = self.pose_at(stamp).unwrap_or(Pose2 {
             x: 0.0,
             y: 0.0,
@@ -303,6 +427,10 @@ impl VoxelMapNode {
                 "new_cubes",
                 new.map_or_else(|| "-".into(), |n| n.to_string()),
             ),
+            ("level_body", moved.level.to_string()),
+            ("lidar_roll", format!("{:.5}", moved.lean[0])),
+            ("lidar_pitch", format!("{:.5}", moved.lean[1])),
+            ("deskew", moved.deskew.to_string()),
         ]
         .into_iter()
         .chain(parts(added.times));
@@ -373,6 +501,42 @@ fn read(msg: &PointCloud2) -> Result<Vec<Point>, cloud::CloudError> {
         data: &msg.data,
     };
     cloud::read_xyz(&view)
+}
+
+/// Each point's time after the cloud's stamp (s): its `time` field (s, a float), or its
+/// `t` field (ns, an integer). None without either, or with too few bytes.
+fn offsets(msg: &PointCloud2) -> Option<Vec<f64>> {
+    let view = CloudView {
+        fields: msg
+            .fields
+            .iter()
+            .map(|f| Field {
+                name: &f.name,
+                offset: f.offset,
+                datatype: f.datatype,
+                count: f.count,
+            })
+            .collect(),
+        width: msg.width,
+        height: msg.height,
+        point_step: msg.point_step,
+        row_step: msg.row_step,
+        is_bigendian: msg.is_bigendian,
+        data: &msg.data,
+    };
+    let (column, scale) = if let Ok(Some(c)) = view.optional_column("time", &Datatype::FLOATS) {
+        (c, 1.0)
+    } else if let Ok(Some(c)) = view.optional_column("t", &[Datatype::Uint32, Datatype::Int32]) {
+        (c, 1e-9)
+    } else {
+        return None;
+    };
+    Some(
+        view.points()
+            .ok()?
+            .map(|p| column.read(p) * scale)
+            .collect(),
+    )
 }
 
 /// The points as an x y z float32 cloud, one row.
@@ -492,6 +656,8 @@ struct Params {
     lidar_xyz: MandatoryParameter<Arc<[f64]>>,
     lidar_rpy: MandatoryParameter<Arc<[f64]>>,
     body: MandatoryParameter<Arc<[f64]>>,
+    level_body: ReadOnlyParameter<bool>,
+    deskew: ReadOnlyParameter<bool>,
 }
 
 impl Params {
@@ -537,11 +703,22 @@ impl Params {
             lidar_xyz: list("lidar_xyz")?,
             lidar_rpy: list("lidar_rpy")?,
             body: list("body")?,
+            level_body: node
+                .declare_parameter("level_body")
+                .default(false)
+                .read_only()
+                .context("parameter level_body")?,
+            deskew: node
+                .declare_parameter("deskew")
+                .default(false)
+                .read_only()
+                .context("parameter deskew")?,
         })
     }
 
-    /// The band's shape (0.25 m, the map's level 1) and the lidar's mount.
-    fn read(&self) -> Result<(CubeShape, Mount)> {
+    /// The band's shape (0.25 m, the map's level 1) and the lidar's mount: xyz (m), rpy
+    /// (rad).
+    fn read(&self) -> Result<(CubeShape, Vec3, Vec3)> {
         let [back, front, half_width] = three("body", self.body.get())?;
         let shape = CubeShape {
             min_height: self.min_height.get(),
@@ -557,7 +734,7 @@ impl Params {
         .checked()?;
         let xyz = three("lidar_xyz", self.lidar_xyz.get())?;
         let rpy = three("lidar_rpy", self.lidar_rpy.get())?;
-        Ok((shape, Mount::new(xyz, rpy)))
+        Ok((shape, xyz, rpy))
     }
 }
 

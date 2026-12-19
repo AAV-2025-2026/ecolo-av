@@ -620,6 +620,8 @@ def nodes(context):
                if flag(context, 'plan_around') else {})
         perception.append(('voxel_map', 'aav_voxel_map', [], {
             'use_sim_time': use_sim_time, **voxels_car(cfg), **far,
+            # The level body's frames and the deskew (TODO 5c), both off by default.
+            'level_body': flag(context, 'level_body'), 'deskew': flag(context, 'deskew'),
             **{k: float(band[k]) for k in ('min_height', 'max_height', 'range_max')
                if k in band}}))
     if things:

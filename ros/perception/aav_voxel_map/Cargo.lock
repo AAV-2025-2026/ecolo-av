@@ -1383,6 +1383,7 @@ name = "voxel-map-node"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "cloud-view",
  "ctrlc",
  "rclrs",
  "ros-env",

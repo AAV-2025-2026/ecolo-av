@@ -16,6 +16,7 @@
   <depend>sensor_msgs</depend>
   <depend>diagnostic_msgs</depend>
   <depend>nav_msgs</depend>
+  <depend>tf2_msgs</depend>
   <!-- launch/voxel_map.launch.py also imports aav_description and aav_lidar (Python):
        not listed, or ros-env would compile their messages into the node too. -->
   <exec_depend>launch_ros</exec_depend>
@@ -24,6 +25,7 @@
   <test_depend>ament_cmake_test</test_depend>
   <test_depend>python3-numpy</test_depend>
   <test_depend>sensor_msgs_py</test_depend>
+  <test_depend>geometry_msgs</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
