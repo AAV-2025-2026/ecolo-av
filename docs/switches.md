@@ -140,6 +140,7 @@ doesn't model `lqi` yet: the launch refuses it as its model.
 | `camera_lockstep:=true` | Ravensim's clock waits for each picture (`auto`, the default: under `tools/software_gl.sh`, no GPU). `simulator:=ravensim` is the only simulator since Gazebo went (16 Nov); `own` still works for one release |
 | `reversing:=false` | navigation drives forward only |
 | `sim_speed:=3` | a top speed above the car's 1 m/s (up to 5), in the simulator only; `world:=campus` sets 2.5 |
+| `nav_speed:=1` | the follower's top speed alone, under `sim_speed:=` (RUN ALL repositions at 1 m/s while its tests go faster); empty: `sim_speed`'s |
 | `lag_scale:=2` | the car's throttle, brake and steering lags twice what `vehicle.yaml` says; every driver still reads `vehicle.yaml` (a robustness test, in `sim_adapter`) |
 | `geofence:=false` | no geofence (it's on by default) |
 | `lidar:=false`, `radar:=false` | sensors off |

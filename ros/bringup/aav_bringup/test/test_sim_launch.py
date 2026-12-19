@@ -470,6 +470,11 @@ def test_the_geofence_runs_with_its_lock_and_a_sim_sized_circle():
     assert sent['mux.launch.py']['geofence_lock'] == 'true'
     # The scripted driver may be asked for ego's simulator cap too; never less than its 2.0.
     assert sent['scripted.launch.py']['scripted_max_speed'] == '3.0'
+    # nav_speed:= slows navigation alone (RUN ALL's repositioning), ego keeps sim_speed's.
+    fast = included(started(SIM, sim_speed='3', nav_speed='1'))
+    assert fast['navigation.launch.py']['max_speed'] == '1'
+    assert fast['ego.launch.py']['sim_max_speed'] == '3'
+    assert sent['navigation.launch.py']['max_speed'] == '3'
     slow = included(started(SIM, sim_speed='1'))['scripted.launch.py']
     assert slow['scripted_max_speed'] == '2.0'
     assert 'scripted_max_speed' not in included(started(SIM))['scripted.launch.py']

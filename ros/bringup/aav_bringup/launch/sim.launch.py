@@ -130,6 +130,9 @@ bench's argument names:
   sim_speed:=3        a higher top speed (m/s, up to 5), for ego and the follower, simulators only:
                       the car's 1.0 m/s cap (ego.yaml, nav2.yaml) is for its first drives.
                       ego refuses it outside a simulator
+  nav_speed:=1        the follower's top speed alone (m/s), under sim_speed:=: navigation slow
+                      while a test's driver may go faster (RUN ALL repositions at 1 m/s);
+                      empty: sim_speed's
   planner:=own        (the default) our planner (aav_planner: Nav2's lattice in
                       Rust; docs/own-planner.md). Nav2's planners went on 17 Nov.
                       lattice_headings:=32: the lattice's trial file, 32 headings
@@ -1050,7 +1053,7 @@ def launch_setup(context):
                                stop_zone=(radar or lidar or flag['ghost']
                                           or flag['virtual_things']),
                                camera_obstacles=flag['camera_obstacles'],
-                               max_speed=sim_speed,
+                               max_speed=arg('nav_speed') or sim_speed,
                                reversing=str(flag['reversing']).lower(),
                                tracker=tracker, planner=planner,
                                costmap=vehicle.check_costmap(arg('costmap')),
@@ -1709,6 +1712,9 @@ def generate_launch_description():
         DeclareLaunchArgument('sim_speed', default_value='',
                               description='m/s, up to 5: a higher top speed for ego and the '
                                           "follower than the car's 1.0, simulators only"),
+        DeclareLaunchArgument('nav_speed', default_value='',
+                              description="m/s: the follower's top speed alone, under "
+                                          "sim_speed's (empty: sim_speed's)"),
         DeclareLaunchArgument('reversing', default_value='true',
                               description='the car may drive backwards, at up to '
                                           "vehicle.yaml's max_reverse_speed "
