@@ -323,8 +323,12 @@ pub enum Job {
     /// One campus area baked into a new tiles folder (the map joiner, step 7): `map-area`
     /// on its drives, then `tile-join`; on a laptop's page only (DQ8).
     CampusBake(String),
-    /// RUN ALL on a virtual car with hidden numbers (step 5b): `tools/run_all.py`.
+    /// RUN ALL on a virtual car with hidden numbers (step 5b): `tools/run_all.py`, in a
+    /// 60 x 36 m lot.
     RunAll,
+    /// The same in a course's area (the Test track's Virtual side; its name): the tests
+    /// planned to fit, shortened or skipped, the car driving itself between them.
+    LotRunAll(String),
 }
 
 impl Job {
@@ -333,7 +337,7 @@ impl Job {
     pub fn page(&self) -> &'static str {
         match self {
             Self::Learn(_) | Self::Bake | Self::RunAll => "hall",
-            Self::LotRun(..) | Self::LotRecord(_) => "lot",
+            Self::LotRun(..) | Self::LotRecord(_) | Self::LotRunAll(_) => "lot",
             Self::CampusRecord | Self::CampusBake(_) => "campus",
         }
     }
@@ -349,6 +353,7 @@ impl Job {
             Self::CampusRecord => "the campus drive, recorded".into(),
             Self::CampusBake(area) => format!("{area} baked into the campus tiles"),
             Self::RunAll => "RUN ALL on a virtual car with hidden numbers".into(),
+            Self::LotRunAll(c) => format!("RUN ALL in {c}'s area, a virtual car"),
         }
     }
 
@@ -359,7 +364,11 @@ impl Job {
             Self::Learn(n) => Some(format!("{scene}-pass-{n}")),
             Self::LotRecord(c) => Some(format!("lot-{c}")),
             Self::CampusRecord => Some("campus".into()),
-            Self::Bake | Self::LotRun(..) | Self::CampusBake(_) | Self::RunAll => None,
+            Self::Bake
+            | Self::LotRun(..)
+            | Self::CampusBake(_)
+            | Self::RunAll
+            | Self::LotRunAll(_) => None,
         }
     }
 }
@@ -411,6 +420,11 @@ pub fn command_for(job: &Job, scene: &Path, passes: &[String]) -> (String, Vec<S
             "tools/ros.sh".into(),
             words(&["--local", "python3", "tools/run_all.py"]),
         ),
+        Job::LotRunAll(course) => {
+            let mut w = words(&["--local", "python3", "tools/run_all.py", "--course"]);
+            w.push(course.clone());
+            ("tools/ros.sh".into(), w)
+        }
         Job::CampusRecord => (
             "tools/record.sh".into(),
             words(&[
@@ -573,6 +587,7 @@ impl Input {
             "lot_record" => Self::Start(Job::LotRecord(course()?)),
             "campus_record" => Self::Start(Job::CampusRecord),
             "run_all" => Self::Start(Job::RunAll),
+            "lot_run_all" => Self::Start(Job::LotRunAll(course()?)),
             "campus_bake" => Self::Start(Job::CampusBake(area_id(value("area")?)?)),
             "stop" => Self::Stop,
             "amcl_from_ndt" => Self::AmclFromNdt,
@@ -1084,10 +1099,11 @@ impl Places {
                 );
                 return;
             }
-            Job::RunAll if matches!(seen.kind, Kind::Real | Kind::Stands) => {
+            Job::RunAll | Job::LotRunAll(_) if matches!(seen.kind, Kind::Real | Kind::Stands) => {
                 self.said = Some(
-                    "RUN ALL on the real car waits for a person's NEXT before each test (not \
-                     built yet): here it runs a virtual car, from a laptop's page"
+                    "RUN ALL here starts a virtual car, from a laptop's page. The real car's \
+                     runs straight through the same way (planned in the lot's area, driving \
+                     itself between tests): not wired to this page yet"
                         .into(),
                 );
                 return;
@@ -1935,6 +1951,27 @@ mod tests {
         let (program, words) = command_for(&Job::Learn(2), Path::new("/s/hall"), &[]);
         assert_eq!(program, "tools/record.sh");
         assert!(words.join(" ").contains("--name hall-pass-2"));
+    }
+
+    #[test]
+    fn run_all_in_a_courses_area_runs_on_a_laptop_only() {
+        assert_eq!(
+            Input::from_query("do=lot_run_all&course=s-course&follower=mpc"),
+            Some(Input::Start(Job::LotRunAll("s-course".into())))
+        );
+        assert_eq!(Input::from_query("do=lot_run_all"), None);
+        assert_eq!(Input::from_query("do=lot_run_all&course=../x"), None);
+        let (program, w) = command_for(
+            &Job::LotRunAll("s-course".into()),
+            Path::new("maps/hall"),
+            &[],
+        );
+        assert_eq!(program, "tools/ros.sh");
+        assert_eq!(
+            w.join(" "),
+            "--local python3 tools/run_all.py --course s-course"
+        );
+        assert_eq!(Job::LotRunAll("s-course".into()).page(), "lot");
     }
 
     #[test]

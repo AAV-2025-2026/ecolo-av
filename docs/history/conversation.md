@@ -2070,6 +2070,24 @@ its domain. `ego` stays in RavenControl. ego + RavenVirtual = a virtual car. Sti
 | **Places** | Lab, Hall, Campus. Campus has areas: the road between two junctions, and every lot; each mapped or not yet, with Record and a live lidar view |
 | **Tests** | Bench, Hall, Lot (P1-P15, Real or Virtual). A test runs only where its place is mapped. The simulator's ladder lives under Lot |
 
+**Q (19 Dec, the Places design's review):** On the real car, should RUN ALL wait for a
+person's NEXT before each test?
+
+**A (Ben, 19 Dec):** No, straight through: "The car may need to turn around and stuff before
+it does the next step. So I guess we need to know the size of the parking lot and make that
+part of the test." Built: the lot's area is RUN ALL's input; every run is planned to fit
+(start, drive, stopping room from the stopping law, a margin), a test shortened or skipped
+when it doesn't, the report says which; between runs the car drives itself to the next start
+(our planner, slowly, inside the fence), then stands 3 s. Any safety event ends it.
+
+**Q (19 Dec):** The stop check refuses a fitted brake quicker than the stopping law assumes.
+Keep it?
+
+**A (Ben, 19 Dec):** "I assume the rule is there because thats all the brakes can handle. so
+set that to the max. It still gives us what that force is." Built: a quicker brake is taken
+at the stopping law's numbers (the cap: what the locks plan around); the measured ones are
+always saved and shown (what the brakes did).
+
 ### One voxel map
 
 **Q (Ben, 14 Dec):** One map for the costmap, NDT, the bakes and the things?
@@ -2152,6 +2170,8 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 - **The safety filter (14 Dec):** **Closed 15 Dec:** stripped (`save/safety-filter-2026-12-15`).
 - **Places and Tests (14 Dec):** the Lab page is built; Hall, Lot and Campus areas in progress.
   Open: the Lab page on the real car (steering and accelerate need the Rust ESP32 flashed).
+  RUN ALL straight through in a lot's area (19 Dec) is proven in Ravensim; open: the real
+  car's RUN ALL, once the Test track place (step 7) gives its mapped area.
 - **One voxel map (14-15 Dec):** built as a challenger; no win yet. Open: memory, cones too close.
 - **RTK:** open until the hardware lead chooses a receiver.
 

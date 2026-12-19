@@ -295,7 +295,9 @@ details.why code{white-space:pre-wrap}
     <div class="row"><button data-pl="run_all" class="go">RUN ALL (virtual car, hidden numbers)</button><button data-pl="stop" class="stop">STOP</button></div>
     <p class="note">RUN ALL: Ravensim plays the real car with numbers it keeps to itself; the scripted driver runs the steering test 3 times, each recorded;
     car-fit's checks (3 runs agree, the residual small, a held-out run closer than the old numbers, the stop check) must find them. Taken only into a copy of
-    vehicle.yaml in the run's folder. On the real car RUN ALL will wait for a person's NEXT before each test (not built yet). The place's own tests: the Tests tab.</p></div>
+    vehicle.yaml in the run's folder. It runs straight through, as on the real car (Ben, 19 Dec): every test planned inside a 60 x 36 m lot
+    with room to stop, the car driving itself to each start. A brake quicker than the stopping law assumes is taken at the law's numbers, the measured ones shown.
+    The place's own tests: the Tests tab.</p></div>
   <div class="card" id="pl-process" hidden><h2>⑤ Process <span class="st" id="pr-parked">-</span></h2>
     <p class="say" id="pr-say"></p>
     <table class="jobs"><thead><tr><th>Recording</th><th>Place, step</th><th>Marks</th><th>What its data allows</th><th>Fits written</th></tr></thead><tbody id="pr-rows"></tbody></table>
@@ -510,9 +512,11 @@ details.why code{white-space:pre-wrap}
   <div>
   <div class="card step" id="pl-virtual"><h2><span class="n">2</span>Run it in Ravensim</h2>
     <div class="row"><label>Follower <select id="pl-follower"><option>mpc</option></select></label>
-      <button data-pl="lot_run" class="go">RUN</button><button data-pl="stop" class="stop">STOP</button></div>
+      <button data-pl="lot_run" class="go">RUN</button><button data-pl="lot_run_all" class="go">RUN ALL</button><button data-pl="stop" class="stop">STOP</button></div>
     <p class="note">Its own virtual car on a free domain (61-80), the course's cones and people placed, the gates driven one by one,
-    then the score. Only from a laptop's page (it starts a simulator).</p></div>
+    then the score. Only from a laptop's page (it starts a simulator).
+    RUN ALL: the car's tests (steering, springs and brake) planned inside the course's area with room to stop, shortened or skipped
+    when they don't fit (the report says which), the car driving itself to each start; a virtual car with hidden numbers, the fit must find them.</p></div>
   <div class="card step" id="pl-real" hidden><h2><span class="n">2</span>Set it out, then drive it</h2>
     <p class="note">Put the cones where the list says (metres from the start, ahead and to the left, the car facing ahead). Tell the
     car where it is: the GPS (the Car tab's fix), on the start, facing the first gate.</p>
