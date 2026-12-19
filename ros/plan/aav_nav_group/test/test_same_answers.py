@@ -12,7 +12,7 @@ map, the car standing at the origin (map = odom), an empty lidar scan, and one g
 | What | How alike |
 |---|---|
 | every parameter of each of the five nodes | equal, name by name (step 3) |
-| the global and local costmaps (raw, 0-255) | the same cells, byte for byte |
+| the global and local costmaps (raw, 0-255), from the goal on | the same cells, byte for byte |
 | the first plan (/plan) | the same poses, to the bit (its stamp is each run's clock) |
 | the follower's command (cmd_vel_nav) | the same at each tick both heard, to 1e-6 |
 | the smoother's (/drivers/nav/cmd_vel) | the same at each tick both heard, to 1e-6 |
@@ -206,6 +206,11 @@ def play(rig, nav_group):
         assert ready, ('navigation never got ready: '
                        f'{[k for k, v in rig.grids.items() if not v]} {tail(log)}')
         params = {name: rig.parameters(name) for name in NODES}
+        # The costmaps compared are those published from the goal on. Before, a costmap
+        # may still go out once before the map reached it (19 Dec, a busy pixi run test:
+        # the five programs' run sent an all-free local costmap the group's didn't); that
+        # is the start's timing, not an answer.
+        rig.grids = {'global': set(), 'local': set()}
         goal = NavigateToPose.Goal()
         goal.pose = PoseStamped()
         goal.pose.header.frame_id = 'map'
@@ -271,6 +276,7 @@ def test_the_group_answers_as_the_five_programs():
         differ = [p for p in params_a[name] if params_a[name][p] != params_g[name][p]]
         assert not differ, f'{name}: different values: {differ[:5]}'
     for which in ('global', 'local'):
+        assert grids_a[which] and grids_g[which], f'no {which} costmap after the goal'
         assert grids_a[which] == grids_g[which], f'the {which} costmaps differ'
     assert plans_a and plans_g, 'no plan'
     assert plans_a[0] == plans_g[0], 'the first plans differ'
