@@ -1,6 +1,6 @@
 # Places as the home (0.8)
 
-**Status: Later (0.8).** Ben, 18 Dec: "I pick the place like lab and then it has all the
+**Status: Later (0.8).** [Review](2026-12-18_places-home_review.md) folded in (18 Dec). Ben, 18 Dec: "I pick the place like lab and then it has all the
 needed options. or I pick the hall and that is a different set of sensible recording and
 tests. Then maybe a testing track (pilon course) and finally driving around."
 
@@ -31,7 +31,7 @@ Pick the place first. Every place has the same five steps, each filled in for th
 
 | | Lab | Hall | Test track | Campus |
 |---|---|---|---|---|
-| ① Map | the room ×2-3, BAKE (today's Lab RECORD) | the hall ×2+, LEARN (today's) | in any parking lot (Ben, 18 Dec): drive round it first to find what is in the way, then lay out the cones | an area, then the map joiner's BAKE and Approve |
+| ① Map | the room ×2-3, still passes (the car is on stands; people moved between them), BAKE (today's Lab RECORD) | the hall ×2+, LEARN (today's) | in any parking lot (Ben, 18 Dec): drive round it first to find what is in the way, then lay out the cones; ③ stays grey until it is mapped (its area is the geofence). A **Real / Virtual** switch keeps the Lot's virtual runs (Ravensim's car on the course) | an area, then the map joiner's BAKE and Approve |
 | ② Watch | walk in front: an orange pill; the camera names it; a stop sign named; the IMU's noise and its lines | the body and the IMU, pushed or slow; perception on the hall's map | speed, braking and turning on one screen, with pitch and roll | sensors, body, plan, things: the short list |
 | ③ Test | steering, pedals, brake (today's Lab steps); "walk in front", "stop sign at 3 m" | steering steps, speed steps, slow stops | the s-course, the walker, hard stops, sharp turns | point to point, a route |
 | ④ Record | a still stretch, the room | each test, marked by itself | each run, marked by itself | the whole drive |
@@ -109,23 +109,37 @@ Each place picks its own (Ben, 18 Dec: "we want to see different things on each 
 | Part | How |
 |---|---|
 | Where | on the Orin: it has the sensors (`tools/record.sh`, MCAP) |
+| How the 60 s is kept | two `ros2 bag record --snapshot-mode` recorders the page starts with `--places`: the small topics (64 MB cap, about 60 s) and the lidar with the **compressed** cameras (256 MB cap, about 10 s). REC asks both for their snapshot and moves the files into the bag's `before/`. If the page restarts, the 60 s starts again (the strip says "keeping since") |
 | The strip | on every step: ● REC, time, size, free disk; MARK; STOP |
 | Before REC | kept in memory and saved with it (PH2, Ben, 18 Dec): 60 s of the small topics (IMU, odometry, commands, the car's state), 10 s of the raw lidar and cameras. Press REC after a good hard stop and it is in the bag |
-| Tags | each recording knows its place, step and marks (`recording.yaml` beside the bag) |
-| Disk | REC refuses below a floor; the strip shows what is left |
+| Tags | each recording knows its place, step and marks (`recording.yaml` beside the bag). MARK is `/system/record/mark` (`std_msgs/String`, in the contract): in the bag and in `recording.yaml` |
+| Disk | REC refuses below 20 GB free; the strip shows what is left |
+| STOP | SIGINT to the recorder's process group (the recorders ignore TERM) |
 | Safety | recording only listens; REC and MARK send no command |
 
 ## ⑤ Process
 
 | Part | How |
 |---|---|
-| Where | on the Orin **while parked** (no driver, standing), low priority; it stops itself when anyone starts driving. Or a laptop, on a copied bag |
+| Where | on the Orin **while [parked](#parked)**, `nice` 19, one job at a time; the page stops it the moment the car is no longer parked. Or a laptop, on a copied bag |
 | What it offers | the jobs the recording's data allows (springs only with hard stops; noise only with still stops of 30 s+) |
-| The jobs | `car-fit` (Allan, springs, lags), the joiner's BAKE, the room's bake, the course's score, perception's score |
+| The jobs | `car-fit` (Allan, springs, lags; it reads the MCAP bag itself, in Rust), the joiner's BAKE, the room's bake, the course's score, perception's score |
 | Results | beside the bag; the car's numbers are taken by the data's own checks, not a person's view ([The car is what it is](#the-car-is-what-it-is)); the map still through the joiner's Approve |
 | Older drives | one list, under Tests |
 
-This changes one choice: the joiner's BAKE was "on a laptop only". Parked, the Orin may bake too.
+The joiner's BAKE stays "on a laptop only" until it has been tried on the Orin (KISS-SLAM's memory there is unknown; review M11). `car-fit` runs on the Orin while parked.
+
+### Parked
+
+All of these, read by the page every loop:
+
+| Check | Value |
+|---|---|
+| the source | REAL (on the car), or any (a laptop's copied bag) |
+| standing | the speed under 0.05 m/s for 10 s |
+| no driver | nothing on `/control/cmd_vel` but zeros for 10 s; the Drive tab's GO, the Lab's pedals, the hall's moves and RUN ALL all idle |
+
+The moment one breaks, the page sends SIGINT to the job's process group (the result is left unfinished). While a job runs, GO, the pedals, the held moves and RUN ALL refuse, saying why.
 
 ## The car is what it is
 
@@ -151,8 +165,51 @@ the numbers come from the data.
 | Sim against real | each real test's commands played into Ravensim's car with the fitted numbers; the gap in speed, steering, path, pitch and roll, per test, as a score |
 | The numbers are taken when | the data says they're good, not when someone likes them: each test repeated (3 runs), the fits agree with each other, the fit explains the data (its residual), and the sim with the new numbers is closer to the real runs than with the old |
 | They are not taken when | a check fails: the report says which (a bump in the hall read as a spring shows as runs that disagree) and the old numbers stay |
-| History | each taken set is a new version of `vehicle.yaml`'s measured block and the IMU file, with its bag, date and scores; any version can be put back |
+| History | each taken set is a new version of `vehicle.yaml`'s measured block and the IMU file, with its bag, date and scores; any version can be put back ([Versions](#versions)) |
 | A person | runs the tests safely (E-STOP, RC; never removed), says the area is clear, and reads the report if they want to. No opinion on how the car moves |
+
+### RUN ALL
+
+| | Ravensim | The real car |
+|---|---|---|
+| start | RUN ALL | RUN ALL, then GO held for each test, as today |
+| between tests | straight on | **NEXT**: the person says the area is clear (today's rule that a car test waits for a person) |
+| each test | the scripted driver's run (`aav_scripted`), marked in the recording | the same |
+| E-STOP, RC | always there | always there; either ends RUN ALL |
+
+The scripted driver gains what the place's tests need: speed steps, hard stops, steering
+steps (a held curvature), each from a test list per place.
+
+### Sim against real
+
+In **one process, with no ROS**: the Rust car model (`car-model`, Ravensim's own) is fed
+the bag's actuator commands (`/ego/actuator_cmd`) from the recorded start. Nothing is sent
+to any car. Scored over time, per test: speed, steering, pitch and roll (RMS of the gap);
+the path only over 5 s windows (open-loop paths drift).
+
+### The checks
+
+The numbers are taken only when all pass:
+
+| # | Check | Pass |
+|---|---|---|
+| 1 | repeats | 3 runs of the test |
+| 2 | they agree | each number's spread (max − min) under 15 % of its mean, fitted on each run alone |
+| 3 | the fit explains the data | its residual under 30 % of the signal's own spread (RMS) |
+| 4 | **closer than the old**, on a held-out run | fit on runs 1-2, replay run 3: the gap with the new numbers smaller than with the old |
+| 5 | **the stop check** | the same loaded stop in the model stops no later with the new numbers than with the old (or the change is only more careful). A data check that keeps the stopping law's margin (review H1) |
+
+### Versions
+
+`vehicle.yaml` stays the one place the numbers live. Taking a set:
+
+1. copies the old blocks (`actuators:`, `body_springs:`) and the IMU file to
+   `config/versions/<stamp>/`, with `scores.yaml` (the bag, the date, the checks);
+2. writes the new numbers into `vehicle.yaml`, each line `MEASURED <date> (car-fit, <bag>)`;
+3. the page says: **from the next launch** (the stack reads them at launch).
+
+Putting a version back is the same, the other way. The change reaches git as any other
+does: a pull request.
 
 ## The page's tabs after
 
@@ -178,8 +235,8 @@ the numbers come from the data.
 | 2 | the record strip: REC, MARK, STOP, the 60 s before, tags, the disk floor | `web-app` tests; a record on the bench |
 | 3 | ① Map live: passes, static against moved, gaps | `scene-core` tests; the Lab in Ravensim |
 | 4 | ② Watch: the chosen layouts; the Body panel (the level body's topics) | `web-app` tests; walk in front in Ravensim (`aav_ghost`) |
-| 5 | ⑤ Process: the jobs list, `car-fit` from the page, the data's checks, the versions; parked-only on the Orin | tests; a recorded hard stop |
-| 5b | RUN ALL per place (the scripted driver's test lists) and sim against real (replay a real test's commands in Ravensim, score the gap) | Ravensim playing the real car: a virtual car with other numbers is the "real" one, and the fit must find them |
+| 5 | ⑤ Process: the jobs list, `car-fit` from the page reading the bag (MCAP, Rust); parked-only on the Orin | tests; a recorded hard stop |
+| 5b | RUN ALL per place (the scripted driver's test lists), sim against real (the bag's commands into `car-model`, the gap scored), the checks and the versions | Ravensim playing the real car: a virtual car with other numbers is the "real" one, and the fit must find them |
 | 6 | the regrouping: Places home, Inside | `web-app` tests |
 | 7 | the Test track place (cones from the course file) | the s-course from the page |
 
