@@ -335,6 +335,333 @@ pub fn fit(
     }
 }
 
+/// s: the speed (and the rate) averaged over this, centred, for each axis: pitch's push is
+/// the speed's derivative, so it needs the longer average; roll's only multiplies it.
+pub const SPEED_SMOOTH: [f64; 2] = [0.4, 0.2];
+/// m/s: slower is standing (the IMU's bias is its mean then, once [`SETTLED`]).
+pub const STANDING: f64 = 0.05;
+/// s standing before the body has stopped swinging.
+pub const SETTLED: f64 = 1.5;
+
+/// s: the body's delays tried, 0 to this, every [`DELAY_STEP`]; then the best refined
+/// between its neighbours.
+pub const MOST_DELAY: f64 = 0.25;
+/// s.
+pub const DELAY_STEP: f64 = 0.01;
+
+/// Which way the body moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    /// Nose up and down: the IMU's y rate, pushed by the forward acceleration.
+    Pitch,
+    /// Side to side: the IMU's x rate, pushed by speed × yaw rate.
+    Roll,
+}
+
+impl Axis {
+    /// Its name in `vehicle.yaml`'s `body_springs:`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Pitch => "pitch",
+            Self::Roll => "roll",
+        }
+    }
+
+    /// From its name.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Pitch, Self::Roll]
+            .into_iter()
+            .find(|a| a.name() == s)
+    }
+
+    /// The push's sign in the spring's equation (`car-model`: pitch −, roll +).
+    #[must_use]
+    pub fn sign(self) -> f64 {
+        match self {
+            Self::Pitch => -1.0,
+            Self::Roll => 1.0,
+        }
+    }
+
+    /// The IMU's rate about this axis and its push, from a drive. The rate less its bias
+    /// (its mean while the car stands, under [`STANDING`], [`SETTLED`]); the speed and the rate both
+    /// averaged over [`SPEED_SMOOTH`], centred: a wheel encoder counts whole edges, so its
+    /// speed jumps a step at a time (Ravensim's measured wheels, 0.09 m/s and more at
+    /// 2.5 m/s), and its derivative would be spikes, not the push.
+    #[must_use]
+    pub fn signals(self, d: &Drive) -> (Vec<f64>, Vec<f64>) {
+        let dt = if d.t.len() > 1 {
+            (d.t[d.t.len() - 1] - d.t[0]) / (d.t.len() - 1) as f64
+        } else {
+            0.0
+        };
+        let window = match self {
+            Self::Pitch => SPEED_SMOOTH[0],
+            Self::Roll => SPEED_SMOOTH[1],
+        };
+        let n = if dt > 0.0 {
+            ((window / dt).round_ties_even().max(1.0)) as usize
+        } else {
+            1
+        };
+        let speed = smooth(&d.speed, n);
+        let raw = match self {
+            Self::Pitch => &d.gyro_y,
+            Self::Roll => &d.gyro_x,
+        };
+        // Standing, and settled: the body rings on for a while after a stop.
+        let mut since: Option<f64> = None;
+        let still: Vec<f64> = raw
+            .iter()
+            .zip(&d.speed)
+            .zip(&d.t)
+            .filter_map(|((r, v), t)| {
+                if v.abs() >= STANDING {
+                    since = None;
+                    return None;
+                }
+                let from = *since.get_or_insert(*t);
+                (t - from >= SETTLED).then_some(*r)
+            })
+            .collect();
+        let bias = if still.is_empty() {
+            0.0
+        } else {
+            still.iter().sum::<f64>() / still.len() as f64
+        };
+        // The rate through the same average as the speed: the body and its mast are
+        // linear, so the averaged push still gives exactly the averaged rate.
+        let rate = smooth(&raw.iter().map(|r| r - bias).collect::<Vec<_>>(), n);
+        match self {
+            Self::Pitch => (rate, derivative(&d.t, &speed)),
+            // The product averaged, as the rate is: the same filter on both sides.
+            Self::Roll => (
+                rate,
+                smooth(
+                    &d.speed
+                        .iter()
+                        .zip(&d.yaw_rate)
+                        .map(|(v, r)| v * r)
+                        .collect::<Vec<_>>(),
+                    n,
+                ),
+            ),
+        }
+    }
+}
+
+/// One motion fitted with its delay: the body, its mast, the delay, and how well.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    /// The body's spring (`gain` h / r²).
+    pub body: Spring,
+    /// The mast's (frequency 0: none seen).
+    pub mast: Spring,
+    /// s: from the push to the body.
+    pub delay: f64,
+    /// rad/s: the RMS of the IMU's rate round the steps, what the fit had to explain.
+    pub spread: f64,
+}
+
+impl Motion {
+    /// The model's parameters.
+    #[must_use]
+    pub fn params(&self) -> Params {
+        [
+            self.body.frequency,
+            self.body.damping,
+            self.body.gain,
+            self.mast.frequency,
+            self.mast.damping,
+            self.mast.gain,
+        ]
+    }
+
+    /// The residual over the signal's spread: 0 explains everything.
+    #[must_use]
+    pub fn residual(&self) -> f64 {
+        if self.spread > 0.0 {
+            self.body.rms / self.spread
+        } else {
+            f64::INFINITY
+        }
+    }
+}
+
+/// The RMS of `rate` round the steps (about zero: the body at rest reads zero).
+fn spread_of(rate: &[f64], spans: &[std::ops::Range<usize>]) -> f64 {
+    let seen: Vec<f64> = spans
+        .iter()
+        .flat_map(|s| rate[s.clone()].to_vec())
+        .collect();
+    let n = seen.len().max(1) as f64;
+    (seen.iter().map(|v| v * v).sum::<f64>() / n).sqrt()
+}
+
+/// The RMS gap round the push's steps between the IMU's `rate` and the model with `p`
+/// and `delay` replaying the push (sim against real for the body). None without steps.
+#[must_use]
+pub fn gap(
+    t: &[f64],
+    rate: &[f64],
+    push: &[f64],
+    axis: Axis,
+    p: &Params,
+    delay: f64,
+) -> Option<f64> {
+    let spans = windows(t, push);
+    if spans.is_empty() || t.len() < 2 {
+        return None;
+    }
+    let model = response_delayed(t, push, axis.sign(), p, delay);
+    let seen: Vec<usize> = spans.iter().flat_map(Clone::clone).collect();
+    let n = seen.len().max(1) as f64;
+    Some(
+        (seen
+            .iter()
+            .map(|&i| (rate[i] - model[i]).powi(2))
+            .sum::<f64>()
+            / n)
+            .sqrt(),
+    )
+}
+
+/// The body at `frequency`, `damping` and `delay` on its `mast` (Hz, ζ, 1 / L; held), its
+/// gain the least-squares one (the IMU's rate is the gain times one response plus the
+/// mast's own answer to the push): (the cost, the gain).
+fn body_on_mast(
+    t: &[f64],
+    rate: &[f64],
+    push: &[f64],
+    sign: f64,
+    seen: &[usize],
+    guess: (f64, f64, f64),
+    mast: [f64; 3],
+) -> (f64, f64) {
+    let (frequency, damping, delay) = guess;
+    let [fm, zm, inv_l] = mast;
+    let with = |gain: f64| {
+        response_delayed(
+            t,
+            push,
+            sign,
+            &[frequency, damping, gain, fm, zm, inv_l],
+            delay,
+        )
+    };
+    let (one, none) = (with(1.0), with(0.0));
+    let (uy, uu) = seen.iter().fold((0.0, 0.0), |(a, b), &i| {
+        let u = one[i] - none[i];
+        (a + u * (rate[i] - none[i]), b + u * u)
+    });
+    if uu <= 0.0 {
+        return (f64::INFINITY, 0.0);
+    }
+    let gain = uy / uu;
+    let cost = seen
+        .iter()
+        .map(|&i| (rate[i] - none[i] - gain * (one[i] - none[i])).powi(2))
+        .sum();
+    (if gain > 0.0 { cost } else { f64::INFINITY }, gain)
+}
+
+/// One motion from one drive, its delay too, the IMU's `mast` held (Hz, ζ, 1 / L: the
+/// vehicle file's; zeros: none). The averages the push needs (`Axis::signals`) leave too
+/// little of a mast's 8 Hz to fit it. The body on a grid of frequencies, dampings and
+/// delays (its gain by least squares at each), then Nelder-Mead from the best, at it and
+/// the delays beside it, and the best between them. None with no step in its push, or no
+/// spring (no grid point whose gain pulls the right way).
+#[must_use]
+pub fn fit_motion(d: &Drive, axis: Axis, mast: [f64; 3]) -> Option<Motion> {
+    let t = &d.t;
+    if t.len() < 3 || t[t.len() - 1] <= t[0] {
+        return None;
+    }
+    let (rate, push) = axis.signals(d);
+    let spans = windows(t, &push);
+    let mut seen: Vec<usize> = spans.iter().flat_map(Clone::clone).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    if seen.is_empty() {
+        return None;
+    }
+    let sign = axis.sign();
+    let delays: Vec<f64> = (0..)
+        .map(|k: u32| DELAY_STEP * f64::from(k))
+        .take_while(|x| *x <= MOST_DELAY + 1e-9)
+        .collect();
+    let mut best: Option<(f64, f64, f64, f64)> = None;
+    for &delay in &delays {
+        for f in (3..=20).map(|k| 0.2 * f64::from(k)) {
+            for z in (1..=9).map(|k| 0.1 * f64::from(k)) {
+                let (cost, _) = body_on_mast(t, &rate, &push, sign, &seen, (f, z, delay), mast);
+                if best.is_none_or(|b| cost < b.0) {
+                    best = Some((cost, f, z, delay));
+                }
+            }
+        }
+    }
+    let (cost, f0, z0, start_delay) = best?;
+    if !cost.is_finite() {
+        return None;
+    }
+    let count = seen.len() as f64;
+    let at = |delay: f64| {
+        let delay = delay.max(0.0);
+        let cost = |p: &[f64]| -> f64 {
+            if p[0] <= 0.05 || !(0.0 < p[1] && p[1] < 3.0) {
+                return f64::INFINITY;
+            }
+            body_on_mast(t, &rate, &push, sign, &seen, (p[0], p[1], delay), mast).0
+        };
+        let p = nelder_mead(&cost, &[f0, z0], 400, 1e-10);
+        let (c, gain) = body_on_mast(t, &rate, &push, sign, &seen, (p[0], p[1], delay), mast);
+        ((c / count).sqrt(), p[0], p[1], gain, delay)
+    };
+    let tried: Vec<(f64, f64, f64, f64, f64)> = (-2..=2)
+        .map(|k| at(start_delay + DELAY_STEP * f64::from(k)))
+        .collect();
+    let i = (0..tried.len()).min_by(|a, b| tried[*a].0.total_cmp(&tried[*b].0))?;
+    let mut found = tried[i];
+    // Between the grid's points: the parabola through the best and its neighbours.
+    if i > 0 && i + 1 < tried.len() {
+        let (lo, mid, hi) = (tried[i - 1].0, tried[i].0, tried[i + 1].0);
+        let (lo, mid, hi) = (lo * lo, mid * mid, hi * hi);
+        let bend = lo - 2.0 * mid + hi;
+        if bend > 0.0 {
+            let shift = 0.5 * (lo - hi) / bend;
+            let refined = at(found.4 + shift.clamp(-1.0, 1.0) * DELAY_STEP);
+            if refined.0 < found.0 {
+                found = refined;
+            }
+        }
+    }
+    let (rms, frequency, damping, gain, delay) = found;
+    let n = spans.len();
+    Some(Motion {
+        body: Spring {
+            frequency,
+            damping,
+            gain,
+            steps: n,
+            rms,
+            doubt: None,
+        },
+        mast: Spring {
+            frequency: mast[0],
+            damping: mast[1],
+            gain: mast[2],
+            steps: n,
+            rms,
+            doubt: None,
+        },
+        delay,
+        spread: spread_of(&rate, &spans),
+    })
+}
+
 /// e^m for a small square matrix (Taylor series after scaling, then squaring).
 #[must_use]
 pub fn expm(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
@@ -397,12 +724,43 @@ pub fn held(frequency: f64, damping: f64, h: f64) -> ([f64; 4], [f64; 2]) {
 }
 
 /// The model's parameters: body Hz, ζ, h / r²; mast Hz, ζ, 1 / L.
-type Params = [f64; 6];
+pub type Params = [f64; 6];
 
 /// The IMU's rate the model gives: the body's rate and its mast's, from rest.
 #[must_use]
 pub fn response(t: &[f64], push: &[f64], sign: f64, p: &Params) -> Vec<f64> {
+    response_delayed(t, push, sign, p, 0.0)
+}
+
+/// `push` as it was `delay` s ago, between samples; before the start, its first value.
+#[must_use]
+pub fn delayed(t: &[f64], push: &[f64], delay: f64) -> Vec<f64> {
+    if delay <= 0.0 {
+        return push.to_vec();
+    }
+    let first = push.first().copied().unwrap_or(0.0);
+    t.iter()
+        .map(|&x| {
+            let at = x - delay;
+            let k = t.partition_point(|v| *v <= at);
+            match (k.checked_sub(1), t.get(k)) {
+                (None, _) => first,
+                (Some(i), None) => push[i],
+                (Some(i), Some(&t1)) if t1 > t[i] => {
+                    push[i] + (push[k] - push[i]) * (at - t[i]) / (t1 - t[i])
+                }
+                (Some(i), Some(_)) => push[i],
+            }
+        })
+        .collect()
+}
+
+/// [`response`] with the body's push `delay` s late (the tyres, the bushings: `car-model`'s
+/// `Delays`). The mast feels the push itself at once, as `car-model` steps it.
+#[must_use]
+pub fn response_delayed(t: &[f64], push: &[f64], sign: f64, p: &Params, delay: f64) -> Vec<f64> {
     let [fb, zb, gain, fm, zm, inv_l] = *p;
+    let late = delayed(t, push, delay);
     let h = (t[t.len() - 1] - t[0]) / (t.len() - 1).max(1) as f64;
     let ([b00, b01, b10, b11], [bg0, bg1]) = held(fb, zb, h);
     let wb = 2.0 * PI * fb;
@@ -414,8 +772,9 @@ pub fn response(t: &[f64], push: &[f64], sign: f64, p: &Params) -> Vec<f64> {
     };
     let (mut x, mut v, mut mx, mut mv) = (0.0, 0.0, 0.0, 0.0);
     push.iter()
-        .map(|u| {
-            let f = sign * gain * u;
+        .zip(&late)
+        .map(|(u, l)| {
+            let f = sign * gain * l;
             let body_accel = f - 2.0 * zb * wb * v - wb * wb * x;
             if mast {
                 let g = -body_accel + sign * inv_l * u;
@@ -443,6 +802,20 @@ pub fn refine(
     spans: &[std::ops::Range<usize>],
     first: &Spring,
 ) -> (Spring, Spring) {
+    refine_delayed(t, rate, push, sign, spans, first, 0.0)
+}
+
+/// [`refine`] with the body's push `delay` s late ([`response_delayed`]).
+#[must_use]
+pub fn refine_delayed(
+    t: &[f64],
+    rate: &[f64],
+    push: &[f64],
+    sign: f64,
+    spans: &[std::ops::Range<usize>],
+    first: &Spring,
+    delay: f64,
+) -> (Spring, Spring) {
     let mut seen: Vec<usize> = spans.iter().flat_map(Clone::clone).collect();
     seen.sort_unstable();
     seen.dedup();
@@ -456,7 +829,7 @@ pub fn refine(
         {
             return f64::INFINITY;
         }
-        let model = response(t, push, sign, &[p[0], p[1], p[2], p[3], p[4], p[5]]);
+        let model = response_delayed(t, push, sign, &[p[0], p[1], p[2], p[3], p[4], p[5]], delay);
         seen.iter().map(|&i| (rate[i] - model[i]).powi(2)).sum()
     };
     let with_none = |q: &[f64]| [q[0], q[1], q[2], 0.0, 0.0, 0.0];
@@ -607,6 +980,34 @@ pub fn nelder_mead(
         )
         .0;
     simplex[i].clone()
+}
+
+impl Drive {
+    /// The drive with the IMU's rates turned from its mount into `base_link`: `rpy` its
+    /// mount's roll, pitch and yaw (`vehicle.yaml`'s `sensors: imu_link: rpy`). Tilted
+    /// 0.033 rad, the car's IMU reads 3 % of the yaw rate on its x axis, as big as the
+    /// body's roll in a turn.
+    #[must_use]
+    pub fn levelled(&self, rpy: [f64; 3]) -> Drive {
+        let (sr, cr) = rpy[0].sin_cos();
+        let (sp, cp) = rpy[1].sin_cos();
+        let (sy, cy) = rpy[2].sin_cos();
+        // R = Rz(yaw) Ry(pitch) Rx(roll): the mount's axes in base_link.
+        let r = [
+            [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+            [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+            [-sp, cp * sr, cp * cr],
+        ];
+        let mut out = self.clone();
+        for i in 0..self.t.len() {
+            let w = [self.gyro_x[i], self.gyro_y[i], self.yaw_rate[i]];
+            let turn = |row: &[f64; 3]| row[0] * w[0] + row[1] * w[1] + row[2] * w[2];
+            out.gyro_x[i] = turn(&r[0]);
+            out.gyro_y[i] = turn(&r[1]);
+            out.yaw_rate[i] = turn(&r[2]);
+        }
+        out
+    }
 }
 
 /// A drive read from a CSV.

@@ -190,8 +190,24 @@ to any car. Scored over time, per test: speed, steering, pitch and roll (RMS of 
 the path only over 5 s windows (open-loop paths drift).
 
 **Built 19 Dec (5b):** the steering's lag and dead time, replayed through the lag model
-(`car-fit` `lag`), checked and taken (`car-fit check`, `pixi run run-all`). The whole
-`car-model` replay, the springs and the brake come next.
+(`car-fit` `lag`), checked and taken (`car-fit check`, `pixi run run-all`).
+
+**Built 19 Dec (0.8):** the brake's lag and dead time, and the body's springs (pitch and
+roll: Hz, damping, gyration, delay), each through the same five checks. RUN ALL's hidden
+car, three runs each (Ravensim, the IMU measured, the wheels exact):
+
+| Number | Hidden | Found |
+|---|---|---|
+| steer lag, dead time (s) | 0.300, 0.060 | 0.304, 0.070 |
+| brake lag, dead time (s) | 0.350, 0.050 | 0.352, 0.030 (0.05 s is on a 50 Hz step's edge: 0.04 or 0.06) |
+| pitch Hz, damping, gyration (m), delay (s) | 1.40, 0.50, 0.70, 0.080 | 1.41, 0.51, 0.69, 0.074 |
+| roll Hz, damping, gyration (m), delay (s) | 2.60, 0.25, 0.45, 0.030 | 2.57, 0.27, 0.45, 0.029 |
+
+All five checks pass for each. Not fitted: the IMU's mast (8 Hz, under the averages the
+push needs: held at the file's) and the pivots (the gyro can't see them; the accelerometer's
+lever arm swings with the mast). The pitch needs a wheel speed better than Ravensim's
+measured-wheels guess (8 spokes over 0.5 s: 0.25 s late, in 0.36 m/s steps): a question for
+the wheel node's window. The whole `car-model` replay is next.
 
 ### The checks
 
@@ -203,7 +219,7 @@ The numbers are taken only when all pass:
 | 2 | they agree | each number's spread (max − min) under 15 % of its mean, fitted on each run alone |
 | 3 | the fit explains the data | its residual under 30 % of the signal's own spread (RMS) |
 | 4 | **closer than the old**, on a held-out run | fit on runs 1-2, replay run 3: the gap with the new numbers smaller than with the old |
-| 5 | **the stop check** | the same loaded stop in the model stops no later with the new numbers than with the old (or the change is only more careful). A data check that keeps the stopping law's margin (review H1) |
+| 5 | **the stop check** | the new numbers never shorten the planned stop: a brake quicker than the stopping law assumes is not taken by the data alone (its margin would shrink, review H1); a slower one is, the plans only more careful. The steering, the throttle and the springs don't change a stop. (19 Dec: the first build had it the other way round, refusing a slower brake) |
 
 ### Versions
 

@@ -695,6 +695,20 @@ def test_ravensim_obstacle_and_start_pose():
     assert parameters(node(started(RAVENSIM, world='road'), 'simulator'))['obstacle'] is False
 
 
+def test_ravensim_body_springs_from_vehicle_yaml_or_a_hidden_car(tmp_path):
+    def springs(value):
+        return parameters(node(started(RAVENSIM, world='empty', body_springs=value),
+                               'simulator'))['body_springs']
+    assert springs('false') == ''
+    assert springs('true').endswith(os.path.join('config', 'vehicle.yaml'))
+    # RUN ALL's hidden car (tools/run_all.py): another file's springs, the drivers' unchanged.
+    hidden = tmp_path / 'hidden-vehicle.yaml'
+    hidden.write_text('vehicle: {}\n')
+    assert springs(str(hidden)) == str(hidden)
+    with pytest.raises(RuntimeError, match='true, false or a vehicle file'):
+        springs(str(tmp_path / 'none.yaml'))
+
+
 def test_the_cameras_lockstep_under_software_rendering(monkeypatch):
     monkeypatch.delenv('AAV_SOFTWARE_GL', raising=False)
     assert parameters(node(started(RAVENSIM, world='road'), 'simulator'))[

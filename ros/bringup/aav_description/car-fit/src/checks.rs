@@ -8,12 +8,13 @@
 //! | 2 | they agree | each number's spread (max − min) under [`AGREE`] of its mean, each run fitted alone |
 //! | 3 | the fit explains the data | the residual under [`RESIDUAL`] of the signal's spread, each run |
 //! | 4 | closer than the old, held out | fitted on all runs but the last; the last replayed through the model: the gap with the new numbers smaller than with the old |
-//! | 5 | the stop check | a number that lengthens the stop (a brake's lag or dead time) may not grow: the stopping law's margin kept. Steering's and the throttle's don't change a stop |
+//! | 5 | the stop check | a number that shortens the planned stop (a brake's lag or dead time) may not shrink: the stopping law's margin kept (review H1); a slower brake is taken (more careful). Steering's, the throttle's and the springs don't change a stop |
 //!
-//! Today's job: an actuator's lag and dead time (`lag`). The springs and the IMU's noise
-//! join with their own replay.
+//! The jobs: an actuator's lag and dead time ([`check`], `lag`); the body's springs, pitch
+//! or roll, with their delay ([`check_springs`], `springs`).
 
 use crate::lag::{self, LagFit};
+use crate::springs::{self, Axis, Drive, Motion, Params};
 
 /// Runs needed.
 pub const RUNS: usize = 3;
@@ -217,17 +218,22 @@ pub fn check(actuator: Actuator, runs: &[Run], old: (f64, f64)) -> Report {
             |(n, o)| format!("the last run's gap: new {n:.4}, old {o:.4} (RMS)"),
         ),
     });
-    let longer = actuator == Actuator::Brake
-        && new.is_some_and(|(tau, dead)| tau > old.0 + 1e-9 || dead > old.1 + 1e-9);
+    // The stopping law plans with these numbers: a quicker brake than it assumes would
+    // shorten every planned stop, its margin spent by the data alone (review H1). A slower
+    // one only makes the plans more careful, and is the car as it is.
+    let shorter = actuator == Actuator::Brake
+        && new.is_some_and(|(tau, dead)| tau < old.0 - 1e-9 || dead < old.1 - 1e-9);
     checks.push(Check {
         number: 5,
         name: "the stop check",
-        pass: !longer,
+        pass: !shorter,
         found: if actuator == Actuator::Brake {
-            if longer {
-                "the brake would be slower than the stopping law assumes: not taken".into()
+            if shorter {
+                "the brake would be quicker than the stopping law assumes: its stops would \
+                 shorten, so not taken by the data alone"
+                    .into()
             } else {
-                "the brake no slower than assumed".into()
+                "the brake no quicker than assumed: the stops planned no shorter".into()
             }
         } else {
             format!("the {} doesn't lengthen a stop", actuator.name())
@@ -322,6 +328,390 @@ pub fn old_numbers(text: &str, actuator: Actuator) -> Option<(f64, f64)> {
         }
     }
     lag.map(|l| (l, dead))
+}
+
+/// A number in `vehicle.yaml`'s text at `path` (`["body_springs", "pitch", "frequency"]`):
+/// block YAML read by its indents, `key: number # comment`.
+#[must_use]
+pub fn yaml_number(text: &str, path: &[&str]) -> Option<f64> {
+    let mut stack: Vec<(usize, &str)> = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - trimmed.len();
+        let Some((key, rest)) = trimmed.split_once(':') else {
+            continue;
+        };
+        while stack.last().is_some_and(|(i, _)| *i >= indent) {
+            stack.pop();
+        }
+        stack.push((indent, key.trim()));
+        if stack.len() == path.len() && stack.iter().zip(path).all(|((_, k), p)| k == p) {
+            return rest.split('#').next()?.trim().parse().ok();
+        }
+    }
+    None
+}
+
+/// `text` with the number at `path` set to `value`, its comment `note`; `None` when the
+/// key is not there.
+#[must_use]
+pub fn set_yaml_number(text: &str, path: &[&str], value: f64, note: &str) -> Option<String> {
+    let mut stack: Vec<(usize, String)> = Vec::new();
+    let mut done = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        let key = (!trimmed.is_empty() && !trimmed.starts_with('#'))
+            .then(|| trimmed.split_once(':').map(|(k, _)| k.trim().to_owned()))
+            .flatten();
+        if let Some(key) = key {
+            while stack.last().is_some_and(|(i, _)| *i >= indent) {
+                stack.pop();
+            }
+            stack.push((indent, key));
+            if !done
+                && stack.len() == path.len()
+                && stack.iter().zip(path).all(|((_, k), p)| k == p)
+            {
+                out.push(format!(
+                    "{}{}: {value:.3}   # {note}",
+                    " ".repeat(indent),
+                    path[path.len() - 1]
+                ));
+                done = true;
+                continue;
+            }
+        }
+        out.push(line.to_owned());
+    }
+    done.then(|| {
+        let mut t = out.join("\n");
+        if text.ends_with('\n') {
+            t.push('\n');
+        }
+        t
+    })
+}
+
+/// The springs `vehicle.yaml` holds for `axis`: the model's parameters (the IMU's mast,
+/// `mounts: imu_link`, as its mast) and the delay the IMU sees, the body's `delay` plus the
+/// IMU's own `imu_lag` (what a fit finds: the two add). `None` without the body's spring or
+/// the centre of mass's height.
+#[must_use]
+pub fn old_springs(text: &str, axis: Axis) -> Option<(Params, f64)> {
+    let a = axis.name();
+    let get = |path: &[&str]| yaml_number(text, path);
+    let h = get(&["vehicle", "centre_of_mass", "height"])?;
+    let r = get(&["body_springs", a, "gyration"])?;
+    let length = get(&["body_springs", "mounts", "imu_link", "length"]).unwrap_or(0.0);
+    Some((
+        [
+            get(&["body_springs", a, "frequency"])?,
+            get(&["body_springs", a, "damping"])?,
+            if r > 0.0 { h / (r * r) } else { 0.0 },
+            get(&["body_springs", "mounts", "imu_link", "frequency"]).unwrap_or(0.0),
+            get(&["body_springs", "mounts", "imu_link", "damping"]).unwrap_or(0.0),
+            if length > 0.0 { 1.0 / length } else { 0.0 },
+        ],
+        get(&["body_springs", a, "delay"]).unwrap_or(0.0) + imu_lag(text),
+    ))
+}
+
+/// rad: `vehicle.yaml`'s `sensors: imu_link: rpy: [roll, pitch, yaw]`, the IMU's mount;
+/// zeros when not there.
+#[must_use]
+pub fn imu_mount(text: &str) -> [f64; 3] {
+    let mut stack: Vec<(usize, &str)> = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - trimmed.len();
+        let Some((key, rest)) = trimmed.split_once(':') else {
+            continue;
+        };
+        while stack.last().is_some_and(|(i, _)| *i >= indent) {
+            stack.pop();
+        }
+        stack.push((indent, key.trim()));
+        let keys: Vec<&str> = stack.iter().map(|(_, k)| *k).collect();
+        if keys == ["sensors", "imu_link", "rpy"] {
+            let inside = rest
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']');
+            let v: Vec<f64> = inside
+                .split(',')
+                .filter_map(|x| x.trim().parse().ok())
+                .collect();
+            if let [r, p, y] = v[..] {
+                return [r, p, y];
+            }
+        }
+    }
+    [0.0; 3]
+}
+
+/// s: `vehicle.yaml`'s `body_springs: imu_lag`, 0 when not set.
+#[must_use]
+pub fn imu_lag(text: &str) -> f64 {
+    yaml_number(text, &["body_springs", "imu_lag"]).unwrap_or(0.0)
+}
+
+/// The springs' checks' report for one axis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpringReport {
+    /// Pitch or roll.
+    pub axis: Axis,
+    /// Each run's fit (`None`: no step in its push).
+    pub fits: Vec<Option<Motion>>,
+    /// Fitted on all runs but the held-out one: the parameters and the delay.
+    pub new: Option<(Params, f64)>,
+    /// The old ones.
+    pub old: (Params, f64),
+    /// Every check.
+    pub checks: Vec<Check>,
+}
+
+impl SpringReport {
+    /// Every check passed: the numbers may be taken.
+    #[must_use]
+    pub fn take(&self) -> bool {
+        self.new.is_some() && self.checks.iter().all(|c| c.pass)
+    }
+}
+
+/// Several runs' motions as one: each number weighed by its run's steps; the mast's only
+/// over the runs that saw one.
+fn joint_motion(fits: &[Motion]) -> Option<(Params, f64)> {
+    let w = |m: &Motion| f64::from(u32::try_from(m.body.steps).unwrap_or(u32::MAX));
+    let total: f64 = fits.iter().map(w).sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let mut p = [0.0; 6];
+    for m in fits {
+        for (k, v) in m.params().iter().enumerate().take(3) {
+            p[k] += v * w(m) / total;
+        }
+    }
+    let masts: Vec<&Motion> = fits.iter().filter(|m| m.mast.frequency > 0.0).collect();
+    let mast_total: f64 = masts.iter().map(|m| w(m)).sum();
+    if mast_total > 0.0 {
+        for m in masts {
+            for (k, v) in m.params().iter().enumerate().skip(3) {
+                p[k] += v * w(m) / mast_total;
+            }
+        }
+    }
+    let delay = fits.iter().map(|m| m.delay * w(m)).sum::<f64>() / total;
+    Some((p, delay))
+}
+
+fn spread_share(v: &[f64]) -> f64 {
+    if v.is_empty() {
+        return f64::INFINITY;
+    }
+    let (lo, hi) = v
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| {
+            (a.min(*x), b.max(*x))
+        });
+    (hi - lo) / mean(v).abs().max(1e-12)
+}
+
+/// The five checks on `drives` (each run's drive) for the body's `axis`, against the `old`
+/// parameters and delay ([`old_springs`]).
+#[must_use]
+pub fn check_springs(axis: Axis, drives: &[Drive], old: (Params, f64)) -> SpringReport {
+    let fits: Vec<Option<Motion>> = drives
+        .iter()
+        .map(|d| springs::fit_motion(d, axis, [old.0[3], old.0[4], old.0[5]]))
+        .collect();
+    let good: Vec<Motion> = fits.iter().flatten().copied().collect();
+    let mut checks = vec![Check {
+        number: 1,
+        name: "repeats",
+        pass: good.len() >= RUNS,
+        found: format!(
+            "{} runs fitted of {} ({RUNS} needed)",
+            good.len(),
+            drives.len()
+        ),
+    }];
+    let list = |f: &dyn Fn(&Motion) -> f64, digits: usize| {
+        good.iter()
+            .map(|m| format!("{:.*}", digits, f(m)))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let shares = [
+        spread_share(&good.iter().map(|m| m.body.frequency).collect::<Vec<_>>()),
+        spread_share(&good.iter().map(|m| m.body.damping).collect::<Vec<_>>()),
+        spread_share(&good.iter().map(|m| m.body.gain).collect::<Vec<_>>()),
+    ];
+    let delays: Vec<f64> = good.iter().map(|m| m.delay).collect();
+    let delay_spread = if delays.is_empty() {
+        f64::INFINITY
+    } else {
+        spread_share(&delays) * mean(&delays)
+    };
+    let delay_ok = delay_spread <= DEAD_SLACK.max(AGREE * mean(&delays));
+    checks.push(Check {
+        number: 2,
+        name: "they agree",
+        pass: shares.iter().all(|s| *s <= AGREE) && delay_ok,
+        found: format!(
+            "Hz {} ({:.0} %), damping {} ({:.0} %), h/r² {} ({:.0} %), delay {} (spread {:.3} s)",
+            list(&|m| m.body.frequency, 2),
+            100.0 * shares[0],
+            list(&|m| m.body.damping, 2),
+            100.0 * shares[1],
+            list(&|m| m.body.gain, 2),
+            100.0 * shares[2],
+            list(&|m| m.delay, 3),
+            delay_spread
+        ),
+    });
+    let worst = good.iter().map(Motion::residual).fold(0.0, f64::max);
+    checks.push(Check {
+        number: 3,
+        name: "the fit explains the data",
+        pass: !good.is_empty() && worst <= RESIDUAL,
+        found: format!("worst residual {:.0} % of the rate's RMS", 100.0 * worst),
+    });
+    let (held, fitted) = match (fits.split_last(), good.len() >= 2) {
+        (Some((Some(_), rest)), true) => (
+            drives.last(),
+            rest.iter().flatten().copied().collect::<Vec<_>>(),
+        ),
+        _ => (None, Vec::new()),
+    };
+    let new = joint_motion(&fitted);
+    let closer = match (held, new) {
+        (Some(d), Some((p, delay))) => {
+            let (rate, push) = axis.signals(d);
+            match (
+                springs::gap(&d.t, &rate, &push, axis, &p, delay),
+                springs::gap(&d.t, &rate, &push, axis, &old.0, old.1),
+            ) {
+                (Some(n), Some(o)) => Some((n, o)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    checks.push(Check {
+        number: 4,
+        name: "closer than the old, held out",
+        pass: closer.is_some_and(|(n, o)| n < o),
+        found: closer.map_or_else(
+            || "no held-out run to replay".to_owned(),
+            |(n, o)| format!("the last run's gap: new {n:.4}, old {o:.4} rad/s (RMS)"),
+        ),
+    });
+    checks.push(Check {
+        number: 5,
+        name: "the stop check",
+        pass: true,
+        found: format!("the body's {} doesn't change a stop", axis.name()),
+    });
+    SpringReport {
+        axis,
+        fits,
+        new,
+        old,
+        checks,
+    }
+}
+
+/// The springs' report in words, and the lines to take (or not). `cg_height` turns the
+/// gain into the radius of gyration.
+#[must_use]
+pub fn spring_words(r: &SpringReport, cg_height: f64, imu_lag: f64) -> Vec<String> {
+    let a = r.axis.name();
+    let gyration = |gain: f64| {
+        if gain > 0.0 {
+            (cg_height / gain).sqrt()
+        } else {
+            f64::NAN
+        }
+    };
+    let (op, od) = r.old;
+    let mut out = vec![format!(
+        "# {a}: old {:.2} Hz, damping {:.2}, gyration {:.2} m, delay {:.3} s (the IMU's lag {imu_lag:.3} s on top)",
+        op[0],
+        op[1],
+        gyration(op[2]),
+        od - imu_lag
+    )];
+    for c in &r.checks {
+        out.push(format!(
+            "# {} {} {}: {}",
+            if c.pass { "PASS" } else { "FAIL" },
+            c.number,
+            c.name,
+            c.found
+        ));
+    }
+    if op[3] > 0.0 {
+        out.push(format!(
+            "# the IMU's mast held at the file's {:.2} Hz, damping {:.2}, length {:.2} m (too fast to fit after the averages)",
+            op[3],
+            op[4],
+            if op[5] > 0.0 { 1.0 / op[5] } else { f64::NAN }
+        ));
+    }
+    match (r.take(), r.new) {
+        (true, Some((p, delay))) => {
+            out.push(format!("{a}_frequency: {:.3}", p[0]));
+            out.push(format!("{a}_damping: {:.3}", p[1]));
+            out.push(format!("{a}_gyration: {:.3}", gyration(p[2])));
+            out.push(format!("{a}_delay: {:.3}", (delay - imu_lag).max(0.0)));
+        }
+        _ => out.push("# NOT TAKEN: the old numbers stay".into()),
+    }
+    out
+}
+
+/// `vehicle.yaml`'s text with the fitted `axis` written into `body_springs:` (frequency,
+/// damping, gyration, and the body's delay: the `delay` the IMU saw less the file's
+/// `imu_lag`), each line tagged; `None` when a key is missing.
+#[must_use]
+pub fn set_springs(
+    text: &str,
+    axis: Axis,
+    p: &Params,
+    delay: f64,
+    cg_height: f64,
+    tag: &str,
+) -> Option<String> {
+    let a = axis.name();
+    let delay = (delay - imu_lag(text)).max(0.0);
+    let gyration = (p[2] > 0.0).then(|| (cg_height / p[2]).sqrt())?;
+    [
+        ("frequency", p[0], "Hz"),
+        ("damping", p[1], "ratio"),
+        ("gyration", gyration, "m"),
+        ("delay", delay, "s"),
+    ]
+    .iter()
+    .try_fold(text.to_owned(), |t, (key, value, unit)| {
+        set_yaml_number(
+            &t,
+            &["body_springs", a, key],
+            *value,
+            &format!("{unit}. MEASURED {tag}"),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -429,13 +819,131 @@ mod tests {
     }
 
     #[test]
-    fn a_slower_brake_fails_the_stop_check() {
+    fn a_quicker_brake_fails_the_stop_check() {
+        // Assumed 0.6 s and 0.1 s, found 0.4 and 0.06: every planned stop would shorten.
         let runs: Vec<Run> = (0..3).map(|k| run(0.4, 0.06, 30 + k, 0.002)).collect();
-        let r = check(Actuator::Brake, &runs, (0.2, 0.0));
+        let r = check(Actuator::Brake, &runs, (0.6, 0.1));
         assert!(!r.checks[4].pass);
         assert!(!r.take());
-        // A quicker brake than assumed passes it.
-        let r = check(Actuator::Brake, &runs, (0.6, 0.1));
-        assert!(r.checks[4].pass);
+        // A slower brake than assumed passes it: the plans only get more careful.
+        let r = check(Actuator::Brake, &runs, (0.2, 0.0));
+        assert!(r.checks[4].pass, "{:#?}", words(&r));
+        assert!(r.take(), "{:#?}", words(&r));
+    }
+
+    /// `test_fit_springs.py`'s drive, its IMU's rates made by the model itself with `p`
+    /// and `delay` for both axes, plus noise.
+    fn sprung(p: &Params, delay: f64, seed: u64) -> Drive {
+        let [t, _, _, speed, yaw_rate] = crate::signals::drive(40.0, 0.0, false, seed);
+        // 3 s standing first, as a recording starts (REC, then drive).
+        let dt = t[1] - t[0];
+        let still = (3.0 / dt).round() as usize;
+        let t: Vec<f64> = (0..t.len() + still).map(|k| k as f64 * dt).collect();
+        let speed: Vec<f64> = std::iter::repeat_n(0.0, still).chain(speed).collect();
+        let yaw_rate: Vec<f64> = std::iter::repeat_n(0.0, still).chain(yaw_rate).collect();
+        let mut g = Gauss::new(seed + 100);
+        let mut d = Drive {
+            t,
+            gyro_x: Vec::new(),
+            gyro_y: Vec::new(),
+            speed,
+            yaw_rate,
+        };
+        for axis in [Axis::Pitch, Axis::Roll] {
+            // The push itself, not averaged: the fit averages the rate as it does the push.
+            let push: Vec<f64> = match axis {
+                Axis::Pitch => springs::derivative(&d.t, &d.speed),
+                Axis::Roll => d
+                    .speed
+                    .iter()
+                    .zip(&d.yaw_rate)
+                    .map(|(v, r)| v * r)
+                    .collect(),
+            };
+            let rate: Vec<f64> = springs::response_delayed(&d.t, &push, axis.sign(), p, delay)
+                .into_iter()
+                .map(|v| v + 0.002 * g.normal())
+                .collect();
+            match axis {
+                Axis::Pitch => d.gyro_y = rate,
+                Axis::Roll => d.gyro_x = rate,
+            }
+        }
+        d
+    }
+
+    #[test]
+    fn hidden_springs_and_their_delay_are_found_and_taken() {
+        let text = include_str!("../../config/vehicle.yaml");
+        let old = old_springs(text, Axis::Pitch).expect("old");
+        let h = yaml_number(text, &["vehicle", "centre_of_mass", "height"]).expect("h");
+        // The hidden body: 1.4 Hz, 0.5, r 0.7 m (h / r²), 80 ms late to the IMU (65 ms the
+        // body's, 15 ms the IMU's own lag); vehicle.yaml's mast.
+        let hidden = [1.4, 0.5, h / 0.49, old.0[3], old.0[4], old.0[5]];
+        let drives: Vec<Drive> = (0..3).map(|k| sprung(&hidden, 0.08, 40 + k)).collect();
+        let r = check_springs(Axis::Pitch, &drives, old);
+        let w = spring_words(&r, h, imu_lag(text));
+        assert!(r.take(), "{w:#?}");
+        let (p, delay) = r.new.expect("new");
+        assert!((p[0] - 1.4).abs() < 0.05, "{w:#?}");
+        assert!((p[1] - 0.5).abs() < 0.05, "{w:#?}");
+        assert!(((h / p[2]).sqrt() - 0.7).abs() < 0.03, "{w:#?}");
+        assert!((delay - 0.08).abs() < 0.015, "{w:#?}");
+        let taken = set_springs(text, Axis::Pitch, &p, delay, h, "19 Dec (test)").expect("set");
+        let back = old_springs(&taken, Axis::Pitch).expect("back");
+        assert!((back.0[0] - p[0]).abs() < 1e-3 && (back.1 - delay).abs() < 1e-3);
+        let body = yaml_number(&taken, &["body_springs", "pitch", "delay"]).expect("delay");
+        assert!((body - 0.065).abs() < 0.015, "{body}");
+        let changed = text
+            .lines()
+            .zip(taken.lines())
+            .filter(|(a, b)| a != b)
+            .count();
+        assert_eq!(changed, 4);
+        assert_eq!(text.lines().count(), taken.lines().count());
+        // The roll block is untouched.
+        assert_eq!(
+            old_springs(&taken, Axis::Roll),
+            old_springs(text, Axis::Roll)
+        );
+    }
+
+    #[test]
+    fn springs_that_disagree_or_a_drive_with_no_push_are_not_taken() {
+        let text = include_str!("../../config/vehicle.yaml");
+        let old = old_springs(text, Axis::Pitch).expect("old");
+        let a = [1.4, 0.5, 1.1, 0.0, 0.0, 0.0];
+        let b = [2.4, 0.5, 1.1, 0.0, 0.0, 0.0];
+        let drives = vec![
+            sprung(&a, 0.05, 1),
+            sprung(&a, 0.05, 2),
+            sprung(&b, 0.05, 3),
+        ];
+        let r = check_springs(Axis::Pitch, &drives, old);
+        assert!(!r.take());
+        assert!(!r.checks[1].pass, "{:?}", r.checks[1]);
+        let mut still = sprung(&a, 0.05, 4);
+        still.speed.iter_mut().for_each(|v| *v = 0.0);
+        let r = check_springs(Axis::Pitch, &[still.clone(), still.clone(), still], old);
+        assert!(!r.take());
+        assert!(r.fits.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn yaml_numbers_by_their_path() {
+        let text = "a:\n  b:\n    c: 1.5   # x\n  d: 2\nb:\n  c: 3\n";
+        assert_eq!(yaml_number(text, &["a", "b", "c"]), Some(1.5));
+        assert_eq!(yaml_number(text, &["b", "c"]), Some(3.0));
+        assert_eq!(yaml_number(text, &["a", "c"]), None);
+        let set = set_yaml_number(text, &["a", "b", "c"], 2.25, "y").expect("set");
+        assert_eq!(yaml_number(&set, &["a", "b", "c"]), Some(2.25));
+        assert!(set.contains("    c: 2.250   # y"));
+        assert!(set_yaml_number(text, &["a", "z"], 1.0, "y").is_none());
+        let car = include_str!("../../config/vehicle.yaml");
+        assert_eq!(imu_mount(car), [0.012, 0.033, 0.0]);
+        assert_eq!(
+            imu_mount("sensors:\n  imu_link:\n    xyz: [1, 2, 3]\n"),
+            [0.0; 3]
+        );
     }
 }

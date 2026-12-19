@@ -5,7 +5,8 @@
 //! car-fit allan <bag|still.csv> [--rate HZ] [--tau-min S] [--from S --to S]
 //! car-fit lag <bag> [--what steer|throttle|brake]             the actuator's lag and dead time
 //! car-fit jobs <bag>                                           what the drive allows (JSON)
-//! car-fit check <bag> <bag> <bag> --what steer --vehicle F [--take STAMP]   the data's checks; taken
+//! car-fit csv <bag>                                            the drive the springs read, as CSV
+//! car-fit check <bag> <bag> <bag> --what steer|throttle|brake|pitch|roll --vehicle F [--take STAMP]
 //! ```
 //!
 //! A bag is a recording's folder (its `.mcap` files and `before/`) or one `.mcap` file,
@@ -196,17 +197,35 @@ fn run(args: &[String]) -> Result<(), String> {
             );
             Ok(())
         }
+        "csv" => {
+            // The drive the springs' fit reads, as `springs` reads a CSV: to look at, or
+            // to fit again by hand.
+            let d = series(path)?
+                .drive()
+                .ok_or(format!("{path}: needs {} and a speed", drive::IMU))?;
+            println!("t,gyro_x,gyro_y,speed,gyro_z");
+            for i in 0..d.t.len() {
+                println!(
+                    "{:.4},{:.6},{:.6},{:.4},{:.6}",
+                    d.t[i], d.gyro_x[i], d.gyro_y[i], d.speed[i], d.yaw_rate[i]
+                );
+            }
+            Ok(())
+        }
         "check" => check_and_take(args),
         other => Err(format!("car-fit: {other}? {USAGE}")),
     }
 }
 
-const USAGE: &str = "usage: car-fit springs|allan|lag|jobs <bag folder, .mcap or .csv> [options]; car-fit check <bag> <bag> <bag> --what steer --vehicle vehicle.yaml [--take STAMP]";
+const USAGE: &str = "usage: car-fit springs|allan|lag|jobs|csv <bag folder, .mcap or .csv> [options]; car-fit check <bag> <bag> <bag> --what steer|throttle|brake|pitch|roll --vehicle vehicle.yaml [--take STAMP]";
 
 /// The data's checks on 3 runs; with `--take STAMP` and every check passed, the numbers into
 /// the vehicle file, the old file kept in `versions/STAMP/` beside it with the scores.
 fn check_and_take(args: &[String]) -> Result<(), String> {
     let which = word(args, "--what").unwrap_or("steer");
+    if let Some(axis) = springs::Axis::parse(which) {
+        return check_springs(args, axis);
+    }
     let actuator = checks::Actuator::parse(which).ok_or(format!("--what {which}?"))?;
     let vehicle = word(args, "--vehicle").ok_or("--vehicle vehicle.yaml is needed")?;
     let text = std::fs::read_to_string(vehicle).map_err(|e| format!("{vehicle}: {e}"))?;
@@ -252,22 +271,86 @@ fn check_and_take(args: &[String]) -> Result<(), String> {
     let new = checks::set_actuator(&text, &format!("{which}_lag"), tau, &tag)
         .and_then(|t| checks::set_actuator(&t, &format!("{which}_dead_time"), dead, &tag))
         .ok_or(format!("{vehicle}: {which}'s lines not found"))?;
+    let dir = keep_old(vehicle, stamp, &text, &bags, &words)?;
+    std::fs::write(vehicle, new).map_err(|e| format!("{vehicle}: {e}"))?;
+    println!(
+        "# TAKEN into {vehicle}; the old one in {}; from the next launch",
+        dir.display()
+    );
+    Ok(())
+}
+
+/// Where `--take STAMP` keeps the old vehicle file: `versions/STAMP/` beside it, with the
+/// bags and the report (`scores-<what>.yaml`).
+fn keep_old(
+    vehicle: &str,
+    stamp: &str,
+    text: &str,
+    bags: &[&String],
+    words: &[String],
+) -> Result<std::path::PathBuf, String> {
     let dir = Path::new(vehicle)
         .parent()
         .unwrap_or(Path::new("."))
         .join("versions")
         .join(stamp);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    std::fs::write(dir.join("vehicle.yaml"), &text).map_err(|e| e.to_string())?;
+    // A second set taken under the same stamp: the file before the first one stays.
+    let old = dir.join("vehicle.yaml");
+    if !old.exists() {
+        std::fs::write(&old, text).map_err(|e| e.to_string())?;
+    }
     let mut scores = format!("# the numbers before {stamp}, and why they were replaced\nbags:\n");
-    for b in &bags {
+    for b in bags {
         scores.push_str(&format!("  - {b:?}\n"));
     }
     scores.push_str("report: |\n");
-    for w in &words {
+    for w in words {
         scores.push_str(&format!("  {w}\n"));
     }
-    std::fs::write(dir.join("scores.yaml"), scores).map_err(|e| e.to_string())?;
+    let what = words
+        .first()
+        .and_then(|w| w.trim_start_matches('#').split(':').next())
+        .map_or("set", str::trim);
+    std::fs::write(dir.join(format!("scores-{what}.yaml")), scores).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// The springs' checks on 3 runs for one axis; with `--take STAMP`, into the vehicle file.
+fn check_springs(args: &[String], axis: springs::Axis) -> Result<(), String> {
+    let vehicle = word(args, "--vehicle").ok_or("--vehicle vehicle.yaml is needed")?;
+    let text = std::fs::read_to_string(vehicle).map_err(|e| format!("{vehicle}: {e}"))?;
+    let old = checks::old_springs(&text, axis).ok_or(format!(
+        "{vehicle}: no body_springs: {} with its gyration, or no centre of mass height",
+        axis.name()
+    ))?;
+    let h = checks::yaml_number(&text, &["vehicle", "centre_of_mass", "height"])
+        .ok_or(format!("{vehicle}: no centre of mass height"))?;
+    let bags: Vec<&String> = args.iter().skip(1).filter(|a| is_bag(a)).collect();
+    let drives = bags
+        .iter()
+        .map(|b| {
+            series(b)?
+                .drive()
+                .map(|d| d.levelled(checks::imu_mount(&text)))
+                .ok_or(format!("{b}: needs {} and a speed", drive::IMU))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let report = checks::check_springs(axis, &drives, old);
+    let words = checks::spring_words(&report, h, checks::imu_lag(&text));
+    println!("{}", words.join("\n"));
+    let Some(stamp) = word(args, "--take") else {
+        return Ok(());
+    };
+    let (true, Some((p, delay))) = (report.take(), report.new) else {
+        return Err("the checks did not pass: nothing taken, the old numbers stay".into());
+    };
+    let tag = format!("{stamp} (car-fit check, {} runs)", bags.len());
+    let new = checks::set_springs(&text, axis, &p, delay, h, &tag).ok_or(format!(
+        "{vehicle}: body_springs: {}'s lines not found",
+        axis.name()
+    ))?;
+    let dir = keep_old(vehicle, stamp, &text, &bags, &words)?;
     std::fs::write(vehicle, new).map_err(|e| format!("{vehicle}: {e}"))?;
     println!(
         "# TAKEN into {vehicle}; the old one in {}; from the next launch",

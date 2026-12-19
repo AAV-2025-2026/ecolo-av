@@ -94,9 +94,11 @@ lidar:=false drops the roof lidar; radar:=false leaves out /sensors/radar/points
 
 body_springs:=true puts the body on springs (vehicle.yaml's body_springs:, every number
 GUESS): braking dips the nose, a turn leans the body out, a kerb lifts it, and the lidar's
-and IMU's mast swings on it. The lidar, radar, IMU and GPS ride the sprung body; the
-cameras draw from /vehicle/sim/sprung. The truth stays base_link on the ground. Off by
-default: a flat body, today's streams exactly (docs/vehicle-model.md, "The body on springs").
+and IMU's mast swings on it. body_springs:=<a vehicle file> rides that file's springs
+instead, while every driver still reads vehicle.yaml (RUN ALL's hidden car). The lidar,
+radar, IMU and GPS ride the sprung body; the cameras draw from /vehicle/sim/sprung. The
+truth stays base_link on the ground. Off by default: a flat body, today's streams exactly
+(docs/vehicle-model.md, "The body on springs").
 
 sensor_noise:=plain (the default) is today's sensor noise, exactly. sensor_noise:=measured
 gives each sensor its car file's component (physics and sensor parts, step 1;
@@ -301,10 +303,20 @@ def simulator_gps(gps_part):
 
 
 def body_springs(context, stands=False):
-    """Return simulator's body_springs: vehicle.yaml's path with body_springs:=true, else ''."""
-    if stands or not flag(context, 'body_springs'):
+    """
+    Return simulator's body_springs: the vehicle file whose body_springs: it rides, or ''.
+
+    true: vehicle.yaml's. A path to a file: that file's, a car with other springs than the
+    one every driver reads (RUN ALL's hidden car, tools/run_all.py). false: none.
+    """
+    value = LaunchConfiguration('body_springs').perform(context).strip()
+    if stands or value.lower() in ('', 'false'):
         return ''
-    return vehicle.config_path()
+    if value.lower() == 'true':
+        return vehicle.config_path()
+    if not os.path.isfile(value):
+        raise RuntimeError(f'body_springs:={value}: true, false or a vehicle file')
+    return value
 
 
 def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False,
@@ -713,7 +725,8 @@ def generate_launch_description():
                               description='true: the body on springs (vehicle.yaml '
                                           'body_springs:): braking, speeding up and turning '
                                           'pitch and roll the lidar, radar, IMU, GPS and '
-                                          'cameras; false: a flat body, as before'),
+                                          'cameras; a vehicle file: its springs instead '
+                                          '(a hidden car); false: a flat body, as before'),
         DeclareLaunchArgument('clock_hz', default_value='1000',
                               description='/clock a second (1000). '
                                           'Every node on sim time wakes for each one: 250 '

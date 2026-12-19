@@ -389,7 +389,9 @@ bench's argument names:
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
   body_springs:=true  the body on springs (vehicle.yaml's body_springs:): braking, speeding
-                      up and turning pitch and roll the sensors; off by default, a flat body
+                      up and turning pitch and roll the sensors; off by default, a flat body.
+                      A vehicle file's path: its springs, every driver still reading
+                      vehicle.yaml (RUN ALL's hidden car, tools/run_all.py)
   level_body:=true    the level body (aav_level_body, TODO 5c): the IMU's tilt as
                       base_link -> body -> body_lidar, voxel_map's cloud levelled with it;
                       the IMU's self-check on the watchdog (warn only). Off by default
