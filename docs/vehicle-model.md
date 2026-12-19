@@ -458,6 +458,26 @@ pixi run course s-course --launch body_springs:=true
 The code: `car-model` `src/springs.rs` (the maths, its tests), `sim-core` `springs.rs`
 (the poses), `sim.rs` (the sensors on the body).
 
+### The false ground ring, measured (18 Dec)
+
+The road world, `body_springs:=true`, 3 m/s held, then the e-stop (a hard stop, about
+2.4 s to still). `voxel_map`'s cubes 2 to 30 m ahead, within 4 m to each side, each
+cloud. A by-hand run, not a tool yet.
+
+| `level_body:=` | Cubes ahead, steady | Cubes ahead, stopping | Off the stop sign's post | Body pitch seen |
+|---|---|---|---|---|
+| false | 15 to 28 | 0 to 19 | **0** | - |
+| true | up to 25 | up to 20 | **0** | up to 1.8° |
+
+- Every cube ahead was the road world's stop sign post (x 9.4 m, y −1.9 m, 0.3 to 2.1 m
+  up), passing by. **No ground ring either way**: since 15 Dec `voxel_map` measures
+  heights from each cloud's own fitted road, which takes out a lean the same over the
+  whole road.
+- The level body against the simulator's truth (`/vehicle/sim/sprung`) over the stop:
+  the true sway peaked at 1.26°, the level body's at 1.83°, 0.32° RMS apart. The right
+  sign and shape, about 45 % high at the peak: the push taken out, or the mast, to look
+  at before it is trusted for more than levelling.
+
 ### Fitting the springs from a drive
 
 `tools/fit_springs.py` reads a drive's CSV (the IMU's roll and pitch rates, the speed, and

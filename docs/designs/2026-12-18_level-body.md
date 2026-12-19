@@ -223,6 +223,16 @@ p, q, f: the reading turned into `base_link`'s axes by the IMU's mount (`vehicle
 | nightly | `pixi run nightly` | no worse (scores, not gates) |
 | Deskew | synthetic sweeps in `voxel_map`'s tests; a real bag later | a wall seen straight while turning |
 
+**The scores, 18 Dec** (step 8):
+
+| Score | Result |
+|---|---|
+| The false ground ring | **no ring either way**: 0 cubes off the road world's stop-sign post, with and without `level_body` ([the numbers](../vehicle-model.md#the-false-ground-ring-measured-18-dec)). `voxel_map`'s per-cloud road fit (15 Dec) already takes out an even lean, so this score cannot be won in the sim; the level body measured the stop's pitch (1.83° against the truth's 1.26°, 0.32° RMS apart) |
+| s-course, defaults | PASS: 5 of 5 gates, no cone, 110 s, 142 m |
+| s-course, `body_springs:=true level_body:=true` | PASS: 5 of 5 gates, no cone, 110 s, 143 m |
+| nightly | not run |
+| Deskew | the wall test in `level.rs` passes; no real bag yet |
+
 ---
 
 ## Steps, each testable
