@@ -38,10 +38,11 @@ MSG_1005 = bytes([
 
 class Caster(threading.Thread):
     """
-    One client: reads its request, streams two frames, then collects what it sends.
+    One client: reads its request, then streams frames and collects what it sends.
 
-    The frames wait for `go`: the test sets it once its subscriber hears the node, so
-    they can't all be published before anyone listens (CI, 19 Dec: "no RTCM published").
+    Like a real caster, it keeps streaming (a frame and some noise every 0.2 s) until the
+    test is done, so frames published before the test's subscriber matched don't matter
+    (CI, 19 Dec: "no RTCM published" on a slow runner, even after waiting for discovery).
     """
 
     def __init__(self):
@@ -53,7 +54,6 @@ class Caster(threading.Thread):
         self.request = b''
         self.sent_back = b''
         self.done = threading.Event()
-        self.go = threading.Event()
 
     def run(self):
         conn, _ = self.server.accept()
@@ -65,13 +65,15 @@ class Caster(threading.Thread):
                 pass
         head, _, rest = self.request.partition(b'\r\n\r\n')
         self.request, self.sent_back = head, rest
-        self.go.wait(15)
-        conn.sendall(b'ICY 200 OK\r\n' + MSG_1005 + b'noise' + MSG_1005)
+        conn.sendall(b'ICY 200 OK\r\n')
         while not self.done.is_set():
             try:
+                conn.sendall(MSG_1005 + b'noise')
                 data = conn.recv(1024)
             except socket.timeout:
                 continue
+            except OSError:
+                break
             if not data:
                 break
             self.sent_back += data
@@ -107,13 +109,9 @@ def test_frames_out_login_and_position_back():
 
         ros.create_timer(0.1, send_fix)
         end = time.monotonic() + 20
-        # The caster streams once the node's RTCM publisher and this subscriber have met.
-        while ros.count_publishers('/sensors/gps/rtcm') == 0 and time.monotonic() < end:
-            rclpy.spin_once(ros, timeout_sec=0.1)
-        caster.go.set()
         while (len(seen) < 2 or b'$GPGGA' not in caster.sent_back) and time.monotonic() < end:
             rclpy.spin_once(ros, timeout_sec=0.1)
-        assert len(seen) == 2, f'{len(seen)} RTCM frames published, not 2'
+        assert len(seen) >= 2, f'{len(seen)} RTCM frames published, not 2 or more'
         assert all(bytes(m.message) == MSG_1005 for m in seen)
         assert seen[0].header.frame_id == 'gps_link'
         head = caster.request.decode()
