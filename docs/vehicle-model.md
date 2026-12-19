@@ -410,8 +410,23 @@ Each is one spring-damper, `x'' + 2ζω x' + ω² x = f`, with ω = 2π × frequ
 | a mast's swing δ | `-θ'' - a / L` (roll: `-φ'' + a_y / L`) | `a / (L ω²)` |
 
 `h` is the centre of mass's height (`vehicle: centre_of_mass: height`), `r` the body's
-radius of gyration about that axis, `L` the mast's length (foot to sensor). The body turns
-about the centre of mass; a mast swings about its foot. Braking at 3 m/s² with the
+radius of gyration about that axis, `L` the mast's length (foot to sensor). A mast swings
+about its foot.
+
+Each motion is a **second-order system with a delay**, as a transfer function from its
+push to its angle: `gain ω² / (s² + 2ζω s + ω²) · e^(−τ s)`, τ its `delay`.
+
+### Where the body turns
+
+| Motion | Turns about | `body_springs:` | Today |
+|---|---|---|---|
+| pitch | the **pitch centre**, roughly between the axles | `pitch_centre: {x, z}` | 0.78, 0.30 m: GUESS |
+| roll | the **roll axis**, along x | `roll_axis: {z}` | 0.25 m: GUESS |
+
+A turn about another point is the same turn about `base_link` plus a shift
+(`car-model` `Pivots::transform`). Without them in the file: the centre of mass. The
+IMU's own lag (`imu_lag`, 15 ms: its 20 Hz filter and the serial link, GUESS) is for the
+[level body](designs/2026-12-18_level-body.md). Braking at 3 m/s² with the
 guesses below: the nose dips about 1.4°.
 
 ### The numbers
@@ -424,6 +439,7 @@ guesses below: the nose dips about 1.4°.
 | roll | 2.2 Hz | 0.3 | gyration 0.4 m |
 | heave | 2.0 Hz | 0.4 | - |
 | the lidar's and IMU's mast | 8 Hz | 0.08 | length 0.30 m (IMU 0.22 m) |
+| delays (pitch, roll) | | | 0.05 s each |
 
 A frequency of 0 is rigid: that motion never moves.
 
@@ -432,7 +448,7 @@ A frequency of 0 is rigid: that motion never moves.
 | Switch | What it does |
 |---|---|
 | `body_springs:=false` (the default) | a flat body, as before: today's streams exactly, bit for bit |
-| `body_springs:=true` | the lidar, radar, IMU and GPS ride the sprung body inside Ravensim; the cameras draw from `/vehicle/sim/sprung`. The truth stays `base_link` |
+| `body_springs:=true` | the lidar, radar, IMU and GPS ride the sprung body inside Ravensim; the cameras draw from `/vehicle/sim/sprung`. The truth stays `base_link`. The IMU also feels its point's own acceleration as the body turns and lifts (the lever arm, 18 Dec) |
 
 ```bash
 pixi run virtualcar body_springs:=true

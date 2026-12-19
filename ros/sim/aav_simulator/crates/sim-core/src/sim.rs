@@ -412,6 +412,10 @@ struct ImuMemory {
     yaw_rate: f64,
     /// `base_link`'s rotation in the world.
     rotation: Rot3,
+    /// m, in the world: where the springs have moved the IMU off where a flat body holds
+    /// it, and that point's speed (m/s) from the reading before. Zero without springs.
+    sway: Vec3,
+    sway_rate: Vec3,
 }
 
 impl std::fmt::Debug for Simulator {
@@ -1121,15 +1125,34 @@ impl Simulator {
             None => self.settings.mounts.imu,
         };
         // Where it is bolted: base_link, or the sprung body and its mast.
-        let base = self.carrier(&self.base_link(), "imu_link", &mount);
+        let flat = self.base_link();
+        let base = self.carrier(&flat, "imu_link", &mount);
         let world = base.then(&mount);
         let into_imu = mount.rotation.transpose();
-        let now = ImuMemory {
+        // The springs move the IMU's point off the flat body's: its acceleration from that
+        // (the body's own turn and lift, the mast's swing) is felt too. Zero without
+        // springs, so today's streams stay bit for bit.
+        let sway = if self.springs.is_some() {
+            world.position - flat.then(&mount).position
+        } else {
+            Vec3::ZERO
+        };
+        let mut now = ImuMemory {
             time_ns: self.time_ns,
             speed: s.speed,
             yaw_rate: s.yaw_rate,
             rotation: base.rotation,
+            sway,
+            sway_rate: Vec3::ZERO,
         };
+        let mut sway_accel = Vec3::ZERO;
+        if let Some(before) = self.imu_last {
+            if now.time_ns > before.time_ns && self.springs.is_some() {
+                let dt = (now.time_ns - before.time_ns) as f64 * 1e-9;
+                now.sway_rate = (sway - before.sway) * (1.0 / dt);
+                sway_accel = (now.sway_rate - before.sway_rate) * (1.0 / dt);
+            }
+        }
         let last = self.imu_last.replace(now);
         let motion = match last {
             Some(before) if now.time_ns > before.time_ns => {
@@ -1150,13 +1173,18 @@ impl Simulator {
             // A drone feels its rotors' push (thrust less drag), not the ground's.
             Some(drone) => base.rotation.transpose().apply(drone.specific_force()),
             None => {
-                sensor_acceleration(
+                let felt = sensor_acceleration(
                     motion.accel,
                     s.speed,
                     s.yaw_rate,
                     motion.yaw_accel,
                     mount.position,
-                ) + up
+                ) + up;
+                if self.springs.is_some() {
+                    felt + base.rotation.transpose().apply(sway_accel)
+                } else {
+                    felt
+                }
             }
         };
         let rate = into_imu.apply(motion.rate);

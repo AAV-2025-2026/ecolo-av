@@ -128,13 +128,21 @@ body_springs:
     frequency: 1.8        # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py, hard stops)
     damping: 0.4          # UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)
     gyration: 0.6         # m. UNMEASURED (T5.5 v2): GUESS, about 0.4 x the wheelbase
+    delay: 0.05           # s, from the push to the body. UNMEASURED (T5.5 v2): GUESS, TODO measure (car-fit, a hard stop)
   roll:
     frequency: 2.2        # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py, a step steer)
     damping: 0.3          # UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)
     gyration: 0.4         # m. UNMEASURED (T5.5 v2): GUESS, about half the track
+    delay: 0.05           # s. UNMEASURED (T5.5 v2): GUESS, TODO measure (car-fit, a step steer)
   heave:
     frequency: 2.0        # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (a kerb, fit_springs.py)
     damping: 0.4          # UNMEASURED (T5.5 v2): GUESS, TODO measure
+  pitch_centre:           # where the body pitches, not base_link (docs/designs/2026-12-18_level-body.md)
+    x: 0.78               # m ahead of the rear axle. UNMEASURED (T5.5 v2): GUESS, half the wheelbase
+    z: 0.30               # m above the ground. UNMEASURED (T5.5 v2): GUESS, TODO measure (a hard stop's lever arm)
+  roll_axis:
+    z: 0.25               # m above the ground. UNMEASURED (T5.5 v2): GUESS, TODO measure (a step steer)
+  imu_lag: 0.015          # s, what the IMU feels to its stamp (its 20 Hz filter, the serial link). UNMEASURED (T5.5 v2): GUESS
   mounts:                 # the lidar's top disc carries the IMU: one mast, the same numbers
     lidar_link:
       frequency: 8.0      # Hz. UNMEASURED (T5.5 v2): GUESS, TODO measure (fit_springs.py)

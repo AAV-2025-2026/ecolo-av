@@ -55,8 +55,8 @@ pub fn tilt_about(pivot: crate::math::Vec3, roll: f64, pitch: f64, heave: f64) -
     to.then(&turn).then(&back)
 }
 
-/// `car-model`'s body on springs as the loop's [`Suspension`]: the body pitches and rolls
-/// about the centre of mass; a mast swings about its foot, `length` m under its sensor.
+/// `car-model`'s body on springs as the loop's [`Suspension`]: the body pitches about its
+/// pitch centre and rolls about its roll axis (`vehicle.yaml`; else the centre of mass); a mast swings about its foot, `length` m under its sensor.
 #[cfg(feature = "shared")]
 #[derive(Debug, Clone)]
 pub struct CarSprings(pub car_model::springs::BodySprings);
@@ -75,9 +75,14 @@ impl CarSprings {
         Ok(CarSprings(car_model::springs::BodySprings::new(config)))
     }
 
-    fn pivot(&self) -> crate::math::Vec3 {
-        let c = self.0.config();
-        crate::math::Vec3::new(c.cg_x, 0.0, c.cg_height)
+    /// The pitch centre and a point on the roll axis (`vehicle.yaml`'s pivots, else the
+    /// centre of mass).
+    fn pivots(&self) -> (crate::math::Vec3, crate::math::Vec3) {
+        let p = self.0.config().pivots();
+        (
+            crate::math::Vec3::new(p.pitch_x, 0.0, p.pitch_z),
+            crate::math::Vec3::new(0.0, 0.0, p.roll_z),
+        )
     }
 }
 
@@ -96,7 +101,10 @@ impl Suspension for CarSprings {
 
     fn body(&self) -> Pose {
         let s = self.0.body();
-        tilt_about(self.pivot(), s.roll, s.pitch, s.heave)
+        let (pitch_centre, roll_axis) = self.pivots();
+        // Roll about the roll axis first, then pitch about the pitch centre, then lift.
+        tilt_about(pitch_centre, 0.0, s.pitch, s.heave)
+            .then(&tilt_about(roll_axis, s.roll, 0.0, 0.0))
     }
 
     fn carrier(&self, link: &str, mount: &Pose) -> Pose {

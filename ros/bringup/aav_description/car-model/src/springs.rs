@@ -17,6 +17,13 @@
 //! own turn and by the acceleration over the mast's `length`:
 //! `δ'' + 2 ζ ω δ' + ω² δ = -θ'' - a / L` (pitch), `-φ'' + a_y / L` (roll).
 //!
+//! Each motion is a second-order system with a delay: `G(s) = gain ω² / (s² + 2ζω s + ω²)
+//! e^(−τ s)`, τ its [`Delays`] (the push reaches the body late: the tyres, the bushings).
+//!
+//! The body turns about its [`Pivots`]: roll about the roll axis, then pitch about the
+//! pitch centre. A turn about another point is the same turn about `base_link` plus a
+//! shift ([`Pivots::transform`]). Without pivots in the file, both are the centre of mass.
+//!
 //! A motion with `frequency` 0 is rigid: it never moves. [`BodySpringsConfig::default`]
 //! is all rigid, so the body stays flat until a file sets the springs.
 //!
@@ -113,6 +120,90 @@ pub struct BodySpringsConfig {
     pub cg_x: f64,
     /// The masts.
     pub mounts: Vec<MountSpring>,
+    /// Where the body turns; None: about the centre of mass.
+    pub pivots: Option<Pivots>,
+    /// s: each motion's delay from its push.
+    pub delays: Delays,
+    /// s: the IMU's own lag (its low-pass and its link) from what it feels to its stamp.
+    pub imu_lag: f64,
+}
+
+/// Where the body turns (m, in `base_link`).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Pivots {
+    /// The pitch centre: ahead of the rear axle.
+    pub pitch_x: f64,
+    /// The pitch centre: above the ground.
+    pub pitch_z: f64,
+    /// The roll axis (along x): above the ground.
+    pub roll_z: f64,
+}
+
+/// A rigid motion: `p → rotation p + translation`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rigid {
+    /// Row by row.
+    pub rotation: [[f64; 3]; 3],
+    /// m.
+    pub translation: [f64; 3],
+}
+
+impl Rigid {
+    /// Where `p` goes.
+    #[must_use]
+    pub fn apply(&self, p: [f64; 3]) -> [f64; 3] {
+        let r = &self.rotation;
+        std::array::from_fn(|i| {
+            r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + self.translation[i]
+        })
+    }
+}
+
+impl Pivots {
+    /// The body's sway as one rigid motion in `base_link`: roll (rad, + left side up) about
+    /// the roll axis, then pitch (rad, + nose down) about the pitch centre, then lifted
+    /// `heave` (m). The same turn as about `base_link`, plus the shift `c − R c`.
+    #[must_use]
+    pub fn transform(&self, roll: f64, pitch: f64, heave: f64) -> Rigid {
+        let (sr, cr) = roll.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let rx = [[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]];
+        let ry = [[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]];
+        let mul = |a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]| -> [[f64; 3]; 3] {
+            std::array::from_fn(|i| {
+                std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum())
+            })
+        };
+        let turn = |m: &[[f64; 3]; 3], v: [f64; 3]| -> [f64; 3] {
+            std::array::from_fn(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2])
+        };
+        let cr_ = [0.0, 0.0, self.roll_z];
+        let cp_ = [self.pitch_x, 0.0, self.pitch_z];
+        // Roll about c_r: p1 = Rx (p − c_r) + c_r. Then pitch about c_p: Ry (p1 − c_p) + c_p.
+        let rolled = turn(&rx, cr_);
+        let inner: [f64; 3] = std::array::from_fn(|i| cr_[i] - rolled[i] - cp_[i]);
+        let shifted = turn(&ry, inner);
+        Rigid {
+            rotation: mul(&ry, &rx),
+            translation: [
+                shifted[0] + cp_[0],
+                shifted[1] + cp_[1],
+                shifted[2] + cp_[2] + heave,
+            ],
+        }
+    }
+}
+
+/// Each motion's delay (s) from its push to the body: the `e^(−τ s)` of its transfer
+/// function. 0: none.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Delays {
+    /// s.
+    pub pitch: f64,
+    /// s.
+    pub roll: f64,
+    /// s.
+    pub heave: f64,
 }
 
 #[derive(Deserialize)]
@@ -137,10 +228,46 @@ struct CentreOfMass {
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct SpringsSection {
-    pitch: Mode,
-    roll: Mode,
-    heave: Mode,
+    pitch: ModeNumbers,
+    roll: ModeNumbers,
+    heave: ModeNumbers,
     mounts: std::collections::BTreeMap<String, MountNumbers>,
+    pitch_centre: Option<Centre>,
+    roll_axis: Option<Axis>,
+    imu_lag: f64,
+}
+
+/// A motion's numbers in the file: its spring and its delay.
+#[derive(Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+struct ModeNumbers {
+    frequency: f64,
+    damping: f64,
+    gyration: f64,
+    delay: f64,
+}
+
+impl ModeNumbers {
+    fn mode(&self) -> Mode {
+        Mode {
+            frequency: self.frequency,
+            damping: self.damping,
+            gyration: self.gyration,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Centre {
+    x: f64,
+    z: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Axis {
+    z: f64,
 }
 
 #[derive(Deserialize)]
@@ -175,12 +302,27 @@ impl BodySpringsConfig {
             .vehicle
             .centre_of_mass
             .map_or((0.0, 0.0), |c| (c.x, c.height));
+        let pivots = match (&section.pitch_centre, &section.roll_axis) {
+            (None, None) => None,
+            (p, r) => Some(Pivots {
+                pitch_x: p.as_ref().map_or(cg_x, |c| c.x),
+                pitch_z: p.as_ref().map_or(cg_height, |c| c.z),
+                roll_z: r.as_ref().map_or(cg_height, |a| a.z),
+            }),
+        };
         Ok(BodySpringsConfig {
-            pitch: section.pitch,
-            roll: section.roll,
-            heave: section.heave,
+            pitch: section.pitch.mode(),
+            roll: section.roll.mode(),
+            heave: section.heave.mode(),
             cg_height,
             cg_x,
+            pivots,
+            delays: Delays {
+                pitch: section.pitch.delay,
+                roll: section.roll.delay,
+                heave: section.heave.delay,
+            },
+            imu_lag: section.imu_lag,
             mounts: section
                 .mounts
                 .into_iter()
@@ -191,6 +333,16 @@ impl BodySpringsConfig {
                     length: m.length,
                 })
                 .collect(),
+        })
+    }
+
+    /// Where the body turns: the file's pivots, else the centre of mass.
+    #[must_use]
+    pub fn pivots(&self) -> Pivots {
+        self.pivots.unwrap_or(Pivots {
+            pitch_x: self.cg_x,
+            pitch_z: self.cg_height,
+            roll_z: self.cg_height,
         })
     }
 
@@ -303,6 +455,9 @@ pub struct BodySprings {
     heave: Oscillator,
     /// Each mast's pitch and roll, in `config.mounts`' order.
     masts: Vec<(Oscillator, Oscillator)>,
+    /// s since the start, and the pushes of the longest delay, oldest first.
+    clock: f64,
+    pushes: std::collections::VecDeque<(f64, Ride)>,
 }
 
 impl BodySprings {
@@ -316,7 +471,22 @@ impl BodySprings {
             roll: Oscillator::default(),
             heave: Oscillator::default(),
             masts,
+            clock: 0.0,
+            pushes: std::collections::VecDeque::new(),
         }
+    }
+
+    /// The push `delay` s ago (step-held; none before the start).
+    fn pushed(&self, delay: f64, now: Ride) -> Ride {
+        if delay <= 0.0 {
+            return now;
+        }
+        let at = self.clock - delay;
+        self.pushes
+            .iter()
+            .rev()
+            .find(|(t, _)| *t <= at + 1e-12)
+            .map_or(Ride::default(), |(_, r)| *r)
     }
 
     /// Its numbers.
@@ -327,11 +497,25 @@ impl BodySprings {
 
     /// One step of `dt` s under `ride`.
     pub fn step(&mut self, ride: Ride, dt: f64) {
+        let d = self.config.delays;
+        let longest = d.pitch.max(d.roll).max(d.heave);
+        if longest > 0.0 {
+            self.pushes.push_back((self.clock, ride));
+            // Keep one push older than the longest delay: it holds until the next.
+            while self.pushes.len() > 1 && self.pushes[1].0 <= self.clock - longest {
+                self.pushes.pop_front();
+            }
+        }
+        let (p, r, h) = (
+            self.pushed(d.pitch, ride),
+            self.pushed(d.roll, ride),
+            self.pushed(d.heave, ride),
+        );
+        self.clock += dt.max(0.0);
         let c = &self.config;
-        self.pitch
-            .step(&c.pitch, -c.push(&c.pitch) * ride.accel, dt);
-        self.roll.step(&c.roll, c.push(&c.roll) * ride.lateral, dt);
-        self.heave.step(&c.heave, -ride.vertical, dt);
+        self.pitch.step(&c.pitch, -c.push(&c.pitch) * p.accel, dt);
+        self.roll.step(&c.roll, c.push(&c.roll) * r.lateral, dt);
+        self.heave.step(&c.heave, -h.vertical, dt);
         for (mount, (pitch, roll)) in c.mounts.iter().zip(self.masts.iter_mut()) {
             let mode = mount.mode();
             if mode.is_rigid() {
@@ -410,7 +594,60 @@ mod tests {
                 damping: 0.1,
                 length: 0.5,
             }],
+            ..BodySpringsConfig::default()
         }
+    }
+
+    #[test]
+    fn a_turn_about_a_pivot_is_a_turn_about_base_link_plus_a_shift() {
+        let pv = Pivots {
+            pitch_x: 0.78,
+            pitch_z: 0.3,
+            roll_z: 0.25,
+        };
+        // The pitch centre stays put under pitch; the roll axis under roll.
+        let t = pv.transform(0.0, 0.05, 0.0);
+        let c = t.apply([0.78, 0.0, 0.3]);
+        assert!((c[0] - 0.78).abs() < 1e-12 && (c[2] - 0.3).abs() < 1e-12);
+        let t = pv.transform(0.04, 0.0, 0.0);
+        let c = t.apply([5.0, 0.0, 0.25]);
+        assert!((c[1]).abs() < 1e-12 && (c[2] - 0.25).abs() < 1e-12);
+        // + pitch is nose down: a point ahead of the centre goes down.
+        assert!(pv.transform(0.0, 0.05, 0.0).apply([2.0, 0.0, 0.3])[2] < 0.3);
+        // + roll is left side up.
+        assert!(pv.transform(0.05, 0.0, 0.0).apply([0.0, 1.0, 0.25])[2] > 0.25);
+        // Heave lifts all.
+        assert!((pv.transform(0.0, 0.0, 0.02).apply([1.0, 2.0, 3.0])[2] - 3.02).abs() < 1e-12);
+        // At 1.4 degrees of pitch the lidar (0.49, 1.52) moves about 3 cm forward: the
+        // shift is kept.
+        let lidar = pv
+            .transform(0.0, 1.4f64.to_radians(), 0.0)
+            .apply([0.49, 0.0, 1.52]);
+        assert!((lidar[0] - 0.49 - 1.22 * 1.4f64.to_radians().sin()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_delay_holds_the_push_back() {
+        let mut cfg = pitchy();
+        cfg.mounts.clear();
+        cfg.delays.pitch = 0.1;
+        let mut late = BodySprings::new(cfg.clone());
+        cfg.delays.pitch = 0.0;
+        let mut now = BodySprings::new(cfg);
+        let ride = Ride {
+            accel: -3.0,
+            ..Ride::default()
+        };
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        for _ in 0..2000 {
+            late.step(ride, 0.001);
+            now.step(ride, 0.001);
+            a.push(late.body().pitch);
+            b.push(now.body().pitch);
+        }
+        assert!(a[..100].iter().all(|v| *v == 0.0), "nothing for 0.1 s");
+        // Then the same answer, 100 steps later.
+        assert!((a[1500] - b[1400]).abs() < 1e-9, "{} {}", a[1500], b[1400]);
     }
 
     fn run(body: &mut BodySprings, ride: Ride, seconds: f64) -> Vec<Sway> {
@@ -428,6 +665,14 @@ mod tests {
             cg_height: 0.55,
             ..BodySpringsConfig::default()
         });
+        assert_eq!(
+            body.config().pivots(),
+            Pivots {
+                pitch_x: 0.0,
+                pitch_z: 0.55,
+                roll_z: 0.55
+            }
+        );
         assert!(body.config().is_rigid());
         let trace = run(
             &mut body,
@@ -584,6 +829,23 @@ mod tests {
         assert_eq!(cfg.pitch.frequency, 2.0);
         assert!(cfg.roll.is_rigid());
         assert_eq!(cfg.mounts[0].link, "lidar_link");
+        assert_eq!(cfg.pivots, None);
+        assert_eq!(cfg.pivots().pitch_x, 0.7);
+        let with = BodySpringsConfig::from_vehicle_yaml_str(
+            "vehicle:\n  centre_of_mass: {x: 0.7, height: 0.55}\nbody_springs:\n  \
+             pitch: {frequency: 2.0, damping: 0.4, gyration: 0.6, delay: 0.05}\n  \
+             pitch_centre: {x: 0.78, z: 0.3}\n  imu_lag: 0.015\n",
+        )
+        .unwrap();
+        assert_eq!(
+            with.pivots(),
+            Pivots {
+                pitch_x: 0.78,
+                pitch_z: 0.3,
+                roll_z: 0.55
+            }
+        );
+        assert_eq!((with.delays.pitch, with.imu_lag), (0.05, 0.015));
         let none = BodySpringsConfig::from_vehicle_yaml_str("vehicle: {}\n").unwrap();
         assert!(none.is_rigid());
         assert!(BodySpringsConfig::from_vehicle_yaml_str(

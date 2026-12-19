@@ -77,6 +77,7 @@ fn springy() -> BodySpringsConfig {
             damping: 0.08,
             length: 0.22,
         }],
+        ..BodySpringsConfig::default()
     }
 }
 
@@ -212,4 +213,56 @@ fn rigid_springs_give_todays_streams_exactly() {
         assert_eq!(a, b, "at {t} s");
     }
     assert!(bodies > 0);
+}
+
+/// The IMU's forward reading against the plane's acceleration and gravity's tilt alone:
+/// what is left is the body's own turn and the mast, felt at the IMU (level body, D16).
+fn lever_residuals(springs: Option<BodySpringsConfig>) -> Vec<(f64, f64)> {
+    let mut sim = sim(springs, false);
+    let mut out = Vec::new();
+    let mut speed = (0.0, 0.0); // (t, v) of the newest truth
+    let mut accel = 0.0;
+    for i in 0..6000usize {
+        let t = i as f64 * 1e-3;
+        for o in sim.step(&braking(t)) {
+            match o {
+                Output::Truth(odom) => {
+                    if t > speed.0 {
+                        accel = (odom.speed - speed.1) / (t - speed.0);
+                    }
+                    speed = (t, odom.speed);
+                }
+                Output::Imu(r) => {
+                    let [x, y, z, w] = r.orientation;
+                    let pitch = pitch_of(x, y, z, w);
+                    let felt = r.linear_acceleration.x;
+                    let plane_and_gravity = accel * pitch.cos() - 9.80665 * pitch.sin();
+                    out.push((t, felt - plane_and_gravity));
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_imu_feels_the_body_turning_on_its_springs() {
+    let worst = |r: &[(f64, f64)], from: f64, to: f64| {
+        r.iter()
+            .filter(|(t, _)| (from..to).contains(t))
+            .map(|(_, v)| v.abs())
+            .fold(0.0, f64::max)
+    };
+    let flat = lever_residuals(None);
+    let sprung = lever_residuals(Some(springy()));
+    // A flat body: the plane and gravity explain the reading (the 50 Hz differences aside).
+    assert!(worst(&flat, 3.05, 3.5) < 0.2, "{}", worst(&flat, 3.05, 3.5));
+    // On springs, as the stop starts the body turns nose down fast: the IMU, high above
+    // its pivot, feels that too.
+    assert!(
+        worst(&sprung, 3.0, 3.5) > 0.5,
+        "{}",
+        worst(&sprung, 3.0, 3.5)
+    );
 }
