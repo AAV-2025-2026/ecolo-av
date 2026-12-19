@@ -127,6 +127,8 @@ Each place picks its own (Ben, 18 Dec: "we want to see different things on each 
 | Results | beside the bag; the car's numbers are taken by the data's own checks, not a person's view ([The car is what it is](#the-car-is-what-it-is)); the map still through the joiner's Approve |
 | Older drives | one list, under Tests |
 
+**Built 19 Dec:** `car-fit` reads zstd chunks too (a mapping drive's, `ruzstd`, pure Rust), so every recording here can be processed.
+
 The joiner's BAKE stays "on a laptop only" until it has been tried on the Orin (KISS-SLAM's memory there is unknown; review M11). `car-fit` runs on the Orin while parked.
 
 ### Parked

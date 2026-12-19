@@ -100,7 +100,7 @@ fn series(path: &str) -> Result<drive::Series, String> {
     let s = drive::read(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     if s.skipped > 0 {
         eprintln!(
-            "car-fit: {path}: {} compressed chunks skipped (a mapping drive's zstd): record with the strip's REC",
+            "car-fit: {path}: {} chunks skipped, compressed other than zstd (lz4?): record with zstd or none",
             s.skipped
         );
     }

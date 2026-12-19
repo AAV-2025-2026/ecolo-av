@@ -7,10 +7,13 @@ license = "TODO"
 publish = false
 
 # Its own workspace: a std crate beside car-model, used by aav_level_body's node and by
-# the command line below. No dependencies: the FFT and the solvers are small and ours.
+# the command line below. The FFT, the solvers and the MCAP reader are small and ours.
 [workspace]
 
 [dependencies]
+# A mapping drive's MCAP chunks are zstd (rosbag2's zstd_fast): ruzstd decodes them in pure
+# Rust (MIT), no C library to build on the Orin. Its encoder makes the tests' small bags.
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # Reads the shared vectors, tests/vectors.json (gen_vectors.py, from the Python tools).

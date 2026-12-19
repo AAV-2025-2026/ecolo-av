@@ -3,7 +3,7 @@
 //!
 //! | Part | Reads |
 //! |---|---|
-//! | MCAP | the records (the spec: <https://mcap.dev/spec>): Channel and Message, inside uncompressed Chunks too. A zstd or lz4 chunk is counted and skipped: `tools/record.sh` and the record strip write uncompressed; a mapping drive (`--mapping`, zstd) is said so |
+//! | MCAP | the records (the spec: <https://mcap.dev/spec>): Channel and Message, inside Chunks too: uncompressed (`tools/record.sh`, the record strip) or zstd (a mapping drive, `--mapping`: rosbag2's `zstd_fast`), unpacked by `ruzstd` (pure Rust). Another compression (lz4) is counted and skipped |
 //! | CDR | ROS 2's little-endian XCDR1: `sensor_msgs/Imu`, `nav_msgs/Odometry`, `ackermann_msgs/AckermannDriveStamped`, `aav_interfaces/ActuatorState`, `geometry_msgs/TwistStamped` |
 //!
 //! Every reader returns `Result`, never panics on a short or odd message.
@@ -157,16 +157,45 @@ fn read_records(
                 let inner = body
                     .get(at + 8..at + 8 + n)
                     .ok_or(BagError::Short("chunk"))?;
-                if compression.is_empty() {
-                    read_records(&records(inner)?, wanted, channels, bag)?;
-                } else {
-                    bag.skipped.push(compression);
+                match compression.as_str() {
+                    "" => read_records(&records(inner)?, wanted, channels, bag)?,
+                    "zstd" => {
+                        let size = u64_at(body, 16)
+                            .and_then(usize_of)
+                            .ok_or(BagError::Short("chunk"))?;
+                        let plain = unzstd(inner, size)?;
+                        read_records(&records(&plain)?, wanted, channels, bag)?;
+                    }
+                    _ => bag.skipped.push(compression),
                 }
             }
             _ => {}
         }
     }
     Ok(())
+}
+
+/// Bytes: the most one chunk may hold once unpacked (rosbag2 writes 4 MB chunks by
+/// default; a broken size field must not ask for the whole memory).
+const MOST_CHUNK: usize = 1 << 30;
+
+/// A zstd chunk's records, `size` bytes once unpacked (the chunk says so).
+fn unzstd(packed: &[u8], size: usize) -> Result<Vec<u8>, BagError> {
+    if size > MOST_CHUNK {
+        return Err(BagError::Format(format!("a zstd chunk of {size} bytes")));
+    }
+    let mut out = Vec::with_capacity(size);
+    ruzstd::decoding::FrameDecoder::new()
+        .decode_all_to_vec(packed, &mut out)
+        .map_err(|e| BagError::Format(format!("a zstd chunk: {e}")))?;
+    if out.len() == size {
+        Ok(out)
+    } else {
+        Err(BagError::Format(format!(
+            "a zstd chunk gave {} bytes, not {size}",
+            out.len()
+        )))
+    }
 }
 
 /// The `.mcap` files of a bag folder (and its `before/` pre-roll), or one file.
@@ -517,6 +546,31 @@ pub mod write {
     /// one uncompressed chunk when `chunked`.
     #[must_use]
     pub fn mcap(topics: &[&str], messages: &[(usize, f64, Vec<u8>)], chunked: bool) -> Vec<u8> {
+        mcap_packed(
+            topics,
+            messages,
+            if chunked { Chunks::Plain } else { Chunks::None },
+        )
+    }
+
+    /// How [`mcap_packed`] writes its records.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Chunks {
+        /// Loose, no chunk.
+        None,
+        /// One uncompressed chunk.
+        Plain,
+        /// One zstd chunk (ruzstd's fastest level), as a mapping drive's.
+        Zstd,
+    }
+
+    /// The same as [`mcap`], its chunk written as `chunks` says.
+    #[must_use]
+    pub fn mcap_packed(
+        topics: &[&str],
+        messages: &[(usize, f64, Vec<u8>)],
+        chunks: Chunks,
+    ) -> Vec<u8> {
         let mut recs = Vec::new();
         for (k, t) in topics.iter().enumerate() {
             let mut b = Vec::new();
@@ -539,18 +593,30 @@ pub mod write {
         }
         let mut out = super::MAGIC.to_vec();
         record(&mut out, 0x01, &[0, 0, 0, 0, 0, 0, 0, 0]);
-        if chunked {
-            let mut b = Vec::new();
-            b.extend(0u64.to_le_bytes());
-            b.extend(0u64.to_le_bytes());
-            b.extend((recs.len() as u64).to_le_bytes());
-            b.extend(0u32.to_le_bytes());
-            string(&mut b, "");
-            b.extend((recs.len() as u64).to_le_bytes());
-            b.extend(&recs);
-            record(&mut out, 0x06, &b);
-        } else {
-            out.extend(&recs);
+        let packed = match chunks {
+            Chunks::None => None,
+            Chunks::Plain => Some(("", recs.clone())),
+            Chunks::Zstd => Some((
+                "zstd",
+                ruzstd::encoding::compress_to_vec(
+                    recs.as_slice(),
+                    ruzstd::encoding::CompressionLevel::Fastest,
+                ),
+            )),
+        };
+        match packed {
+            Some((compression, inner)) => {
+                let mut b = Vec::new();
+                b.extend(0u64.to_le_bytes());
+                b.extend(0u64.to_le_bytes());
+                b.extend((recs.len() as u64).to_le_bytes());
+                b.extend(0u32.to_le_bytes());
+                string(&mut b, compression);
+                b.extend((inner.len() as u64).to_le_bytes());
+                b.extend(&inner);
+                record(&mut out, 0x06, &b);
+            }
+            None => out.extend(&recs),
         }
         record(&mut out, 0x02, &[0; 20]);
         out.extend(super::MAGIC);
@@ -613,6 +679,66 @@ mod tests {
         let f = std::env::temp_dir().join(format!("car-fit-bad-{}.mcap", std::process::id()));
         std::fs::write(&f, bad).expect("write");
         assert!(read(&f, &["/imu"]).is_err());
+        let _ = std::fs::remove_file(&f);
+    }
+
+    #[test]
+    fn a_zstd_chunk_reads_as_a_plain_one() {
+        // A mapping drive's bag (rosbag2's zstd_fast): made here, small, compressed.
+        let msgs: Vec<(usize, f64, Vec<u8>)> = (0..400)
+            .map(|k| {
+                let t = 1.0 + f64::from(k) * 0.005;
+                if k % 4 == 0 {
+                    (1, t, write::odometry(t, (t, 0.0, 0.0), 1.0, 0.1))
+                } else {
+                    (0, t, write::imu(t, [0.01, -0.02, 0.1], [0.3, 0.0, 9.81]))
+                }
+            })
+            .collect();
+        let topics = ["/sensors/imu/data_raw", "/vehicle/odom"];
+        let plain = write::mcap_packed(&topics, &msgs, write::Chunks::Plain);
+        let packed = write::mcap_packed(&topics, &msgs, write::Chunks::Zstd);
+        assert!(
+            packed.len() < plain.len() / 2,
+            "{} {}",
+            packed.len(),
+            plain.len()
+        );
+        let dir = std::env::temp_dir().join(format!("car-fit-zstd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("plain.mcap"), &plain).expect("write");
+        std::fs::write(dir.join("zstd.mcap"), &packed).expect("write");
+        let a = read(&dir.join("plain.mcap"), &topics).expect("plain");
+        let b = read(&dir.join("zstd.mcap"), &topics).expect("zstd");
+        assert!(b.skipped.is_empty());
+        assert_eq!(b.messages.len(), 400);
+        assert_eq!(a.topics, b.topics);
+        assert!(a.messages == b.messages, "the messages differ");
+        // A chunk whose bytes were spoilt is an error, not a panic.
+        let mut broken = packed.clone();
+        let at = broken.len() - 60;
+        broken[at..at + 8].copy_from_slice(&[0xff; 8]);
+        std::fs::write(dir.join("zstd.mcap"), &broken).expect("write");
+        assert!(read(&dir.join("zstd.mcap"), &topics).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn another_compression_is_skipped_and_said() {
+        let msgs = vec![(0, 1.0, write::imu(1.0, [0.0; 3], [0.0; 3]))];
+        let mut file = write::mcap_packed(&["/imu"], &msgs, write::Chunks::Zstd);
+        // The same length of name, one we don't read (lz4 and the like).
+        let at = file
+            .windows(4)
+            .position(|w| w == b"zstd")
+            .expect("the chunk's compression");
+        file[at..at + 4].copy_from_slice(b"lz4x");
+        let f = std::env::temp_dir().join(format!("car-fit-lz4-{}.mcap", std::process::id()));
+        std::fs::write(&f, file).expect("write");
+        let bag = read(&f, &["/imu"]).expect("bag");
+        assert_eq!(bag.skipped, vec!["lz4x".to_owned()]);
+        assert!(bag.messages.is_empty());
         let _ = std::fs::remove_file(&f);
     }
 }
