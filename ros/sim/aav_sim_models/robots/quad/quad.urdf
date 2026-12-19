@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<!--
+  Quad: our own small sample drone for RavenBody step 8 (the P2P world's DQ8), written for
+  this repository (17 Dec), not copied. A 0.3 x 0.3 m body on four legs, four rotors on arms
+  0.5 m tip to tip, 1.5 kg in all; an IMU inside and a GPS on top. Ravensim reads it
+  (sim-core urdf.rs): its outline (the legs put the ground under it), its mass (the
+  airframe's, physics: drone), and each Gazebo sensor block with its noise. Started from its
+  vehicle file, quad.yaml, beside it: pixi run drone.
+  Units: m, kg, rad; x forward, y left, z up (REP-103).
+-->
+<robot name="quad">
+  <link name="base_link">
+    <inertial><mass value="1.1"/><inertia ixx="0.01" iyy="0.01" izz="0.02" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0.15"/><geometry><box size="0.3 0.3 0.1"/></geometry></visual>
+    <collision><origin xyz="0 0 0.15"/><geometry><box size="0.3 0.3 0.1"/></geometry></collision>
+  </link>
+  <link name="legs">
+    <collision><origin xyz="0 0 0.05"/><geometry><box size="0.25 0.25 0.1"/></geometry></collision>
+  </link>
+  <link name="rotor_fl">
+    <inertial><mass value="0.1"/><inertia ixx="0.0001" iyy="0.0001" izz="0.0002" ixy="0" ixz="0" iyz="0"/></inertial>
+    <collision><geometry><cylinder radius="0.08" length="0.02"/></geometry></collision>
+  </link>
+  <link name="rotor_fr">
+    <inertial><mass value="0.1"/><inertia ixx="0.0001" iyy="0.0001" izz="0.0002" ixy="0" ixz="0" iyz="0"/></inertial>
+    <collision><geometry><cylinder radius="0.08" length="0.02"/></geometry></collision>
+  </link>
+  <link name="rotor_rl">
+    <inertial><mass value="0.1"/><inertia ixx="0.0001" iyy="0.0001" izz="0.0002" ixy="0" ixz="0" iyz="0"/></inertial>
+    <collision><geometry><cylinder radius="0.08" length="0.02"/></geometry></collision>
+  </link>
+  <link name="rotor_rr">
+    <inertial><mass value="0.1"/><inertia ixx="0.0001" iyy="0.0001" izz="0.0002" ixy="0" ixz="0" iyz="0"/></inertial>
+    <collision><geometry><cylinder radius="0.08" length="0.02"/></geometry></collision>
+  </link>
+  <link name="imu_link"/>
+  <link name="gps_link"/>
+
+  <joint name="legs_joint" type="fixed">
+    <parent link="base_link"/><child link="legs"/>
+  </joint>
+  <joint name="rotor_fl_joint" type="continuous">
+    <parent link="base_link"/><child link="rotor_fl"/><origin xyz="0.17 0.17 0.21"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="rotor_fr_joint" type="continuous">
+    <parent link="base_link"/><child link="rotor_fr"/><origin xyz="0.17 -0.17 0.21"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="rotor_rl_joint" type="continuous">
+    <parent link="base_link"/><child link="rotor_rl"/><origin xyz="-0.17 0.17 0.21"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="rotor_rr_joint" type="continuous">
+    <parent link="base_link"/><child link="rotor_rr"/><origin xyz="-0.17 -0.17 0.21"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/><child link="imu_link"/><origin xyz="0 0 0.15"/>
+  </joint>
+  <joint name="gps_joint" type="fixed">
+    <parent link="base_link"/><child link="gps_link"/><origin xyz="0 0 0.21"/>
+  </joint>
+
+  <gazebo reference="imu_link">
+    <sensor type="imu" name="imu">
+      <update_rate>200</update_rate>
+      <imu>
+        <angular_velocity><z><noise type="gaussian"><stddev>0.003</stddev><bias_stddev>0.001</bias_stddev></noise></z></angular_velocity>
+        <linear_acceleration><z><noise type="gaussian"><stddev>0.05</stddev><bias_stddev>0.02</bias_stddev></noise></z></linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+  <gazebo reference="gps_link">
+    <sensor type="navsat" name="gps">
+      <update_rate>5</update_rate>
+    </sensor>
+  </gazebo>
+</robot>

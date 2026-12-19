@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde_yaml_ng::Value;
+use serde_json::Value;
 
 use crate::car::CarError;
 
@@ -140,22 +140,34 @@ impl fmt::Display for Slot {
 
 /// Reads the slots of a car file's text, in the file's order. A file with no `slots:` has
 /// none.
+///
+/// # Errors
+///
+/// A [`CarError`] when the text is not YAML or not a map, or a slot is not written as a slot.
 pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
-    let doc: Value = serde_yaml_ng::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
-    let map = doc.as_mapping().ok_or(CarError::NotAMap)?;
+    let doc: Value = serde_saphyr::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
+    let map = doc.as_object().ok_or(CarError::NotAMap)?;
     let Some(slots) = map.get("slots") else {
         return Ok(Vec::new());
     };
     let slots = slots
-        .as_mapping()
+        .as_object()
         .ok_or_else(|| CarError::Slot("slots is not a map of slot names".into()))?;
     let real = map.get("kind").and_then(Value::as_str) == Some("real");
+    // RavenBody step 5: a virtual vehicle's body and physics; the real car's is the car.
+    if real {
+        if let Some(key) = ["body", "physics"]
+            .into_iter()
+            .find(|k| map.contains_key(*k))
+        {
+            return Err(CarError::Slot(format!(
+                "{key}: a virtual vehicle's; the real car's body is the car"
+            )));
+        }
+    }
     slots
         .iter()
         .map(|(name, spec)| {
-            let name = name
-                .as_str()
-                .ok_or_else(|| CarError::Slot("a slot's name is not text".into()))?;
             let slot = slot(name, spec)?;
             if real && slot.component.is_some() {
                 return Err(CarError::Slot(format!(
@@ -172,7 +184,10 @@ pub fn slots_from_yaml(text: &str) -> Result<Vec<Slot>, CarError> {
 /// its noise overrides. As `car_file.py`'s `component_summary`.
 fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
     let bad = |why: &str| CarError::Slot(format!("slot {name}: component: {why}"));
-    let map = spec.as_mapping().ok_or_else(|| bad("not a map"))?;
+    let map = spec.as_object().ok_or_else(|| bad("not a map"))?;
+    if name == "cameras" {
+        return Ok(camera_line(map));
+    }
     let field = |key: &str| {
         map.get(key)
             .and_then(text)
@@ -188,10 +203,10 @@ fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
     );
     let has_error = map
         .get("mount_error")
-        .and_then(Value::as_mapping)
+        .and_then(Value::as_object)
         .is_some_and(|e| {
             e.values()
-                .filter_map(Value::as_sequence)
+                .filter_map(Value::as_array)
                 .flatten()
                 .filter_map(Value::as_f64)
                 .any(|v| v != 0.0)
@@ -199,16 +214,53 @@ fn component_line(name: &str, spec: &Value) -> Result<String, CarError> {
     if has_error {
         line.push_str(", mount error");
     }
-    if let Some(noise) = map.get("noise").and_then(Value::as_mapping) {
+    if let Some(noise) = map.get("noise").and_then(Value::as_object) {
         let pairs: Vec<String> = noise
             .iter()
-            .filter_map(|(k, v)| Some(format!("{} {}", text(k)?, text(v)?)))
+            .filter_map(|(k, v)| Some(format!("{} {}", key_text(k)?, text(v)?)))
             .collect();
         if !pairs.is_empty() {
             line.push_str(&format!(", noise {}", pairs.join(", ")));
         }
     }
     Ok(line)
+}
+
+/// The cameras' component in one line (RavenBody step 9: mount and rate only), as
+/// `car_file.py`'s `component_summary`: "cameras, 10 Hz, mount error front_left".
+fn camera_line(map: &serde_json::Map<String, Value>) -> String {
+    let mut line = String::from("cameras");
+    if let Some(rate) = map.get("rate").and_then(Value::as_f64) {
+        line.push_str(&format!(", {rate} Hz"));
+    }
+    let moved: Vec<&str> = map
+        .get("mount_error")
+        .and_then(Value::as_object)
+        .map(|errors| {
+            errors
+                .iter()
+                .filter(|(_, e)| {
+                    e.as_object().is_some_and(|e| {
+                        e.values()
+                            .filter_map(Value::as_array)
+                            .flatten()
+                            .filter_map(Value::as_f64)
+                            .any(|v| v != 0.0)
+                    })
+                })
+                .map(|(n, _)| n.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    if !moved.is_empty() {
+        line.push_str(&format!(", mount error {}", moved.join(", ")));
+    }
+    line
+}
+
+/// A map key, trimmed; `None` when blank (YAML keys arrive as text).
+fn key_text(key: &str) -> Option<String> {
+    Some(key.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -223,11 +275,11 @@ fn text(value: &Value) -> Option<String> {
 
 fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
     let bad = |why: &str| CarError::Slot(format!("slot {name}: {why}"));
-    let spec = spec.as_mapping().ok_or_else(|| bad("not a map"))?;
+    let spec = spec.as_object().ok_or_else(|| bad("not a map"))?;
     let field = |key: &str| spec.get(key).and_then(text);
     let list = |key: &str| -> Result<Vec<String>, CarError> {
         spec.get(key)
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(text).collect::<Vec<_>>())
             .filter(|items| !items.is_empty())
             .ok_or_else(|| bad(&format!("no {key}")))
@@ -243,10 +295,10 @@ fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
     let switch = field("switch").ok_or_else(|| bad("no switch"))?;
     let values = spec
         .get("values")
-        .and_then(Value::as_mapping)
+        .and_then(Value::as_object)
         .map(|m| {
             m.iter()
-                .filter_map(|(k, v)| Some((text(k)?, text(v)?)))
+                .filter_map(|(k, v)| Some((key_text(k)?, text(v)?)))
                 .collect()
         })
         .unwrap_or_default();
@@ -284,6 +336,10 @@ fn slot(name: &str, spec: &Value) -> Result<Slot, CarError> {
 
 /// The launch's own arguments for each slot it left to the keeper, from the keeper's
 /// `arguments` parameter: one entry per argument, `"<slot> <name>:=<value>"`.
+///
+/// # Errors
+///
+/// [`CarError::Slot`] when an entry is not `<slot> <name>:=<value>`.
 pub fn slot_arguments(
     entries: &[String],
 ) -> Result<BTreeMap<String, Vec<(String, String)>>, CarError> {
@@ -316,24 +372,60 @@ mod tests {
         include_str!("../../../../aav_description/config/cars/virtual.yaml");
     const REAL: &str = include_str!("../../../../aav_description/config/cars/real.yaml");
 
+    fn named<'a>(slots: &'a [Slot], name: &str) -> &'a Slot {
+        slots
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("no slot {name}"))
+    }
+
     #[test]
     fn the_default_virtual_car_file_reads() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let names: Vec<&str> = slots.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["follower", "gps", "imu", "localization"]);
-        let gps = &slots[1];
+        // By name (RavenBody step 4 added lidar, radar and wheels; step 9 the cameras).
+        assert_eq!(
+            names,
+            [
+                "cameras",
+                "follower",
+                "gps",
+                "imu",
+                "lidar",
+                "localization",
+                "radar",
+                "wheels"
+            ]
+        );
+        // Parts inside Ravensim name no launch file; each has a component.
+        for slot in slots
+            .iter()
+            .filter(|s| ["lidar", "radar", "wheels", "cameras"].contains(&s.name.as_str()))
+        {
+            assert_eq!(slot.launch, None, "{}", slot.name);
+            assert!(slot.component.is_some(), "{}", slot.name);
+        }
+        assert_eq!(
+            named(&slots, "lidar").component.as_deref(),
+            Some("vlp16, lidar_link, 10 Hz, seed 13")
+        );
+        assert_eq!(named(&slots, "lidar").value("off"), "false");
+        let gps = &named(&slots, "gps");
         assert_eq!(gps.part, "real");
         assert_eq!(gps.allowed, ["real", "world", "off"]);
         assert_eq!(
             gps.launch,
             Some(("aav_sim_models".into(), "part_gps.launch.py".into()))
         );
-        assert!(gps.is_sensor() && !slots[0].is_sensor());
-        assert_eq!(slots[3].value("gps_ekf"), "false");
-        assert_eq!(slots[3].part_for_value("false"), Some("gps_ekf"));
-        assert_eq!(slots[3].part_for_value("true"), None);
+        assert!(gps.is_sensor() && !named(&slots, "follower").is_sensor());
+        assert_eq!(named(&slots, "localization").value("gps_ekf"), "false");
+        assert_eq!(
+            named(&slots, "localization").part_for_value("false"),
+            Some("gps_ekf")
+        );
+        assert_eq!(named(&slots, "localization").part_for_value("true"), None);
         // Physics and sensor parts, step 1: the IMU slot and its component.
-        let imu = &slots[2];
+        let imu = &named(&slots, "imu");
         assert_eq!(
             (imu.part.as_str(), imu.switch.as_str()),
             ("sim", "imu_part")
@@ -345,9 +437,13 @@ mod tests {
         );
         assert_eq!(
             gps.component.as_deref(),
-            Some("gps_ublox, gps_link, 5 Hz, seed 12")
+            Some("neo_m9n, gps_link, 10 Hz, seed 12")
         );
-        assert_eq!(slots[0].component, None);
+        assert_eq!(named(&slots, "follower").component, None);
+        assert_eq!(
+            named(&slots, "cameras").component.as_deref(),
+            Some("cameras, 10 Hz")
+        );
     }
 
     #[test]
@@ -368,6 +464,16 @@ mod tests {
     }
 
     #[test]
+    fn a_real_car_refuses_a_body_or_physics_and_a_virtual_one_keeps_them() {
+        for extra in ["body: {vehicle: vehicle.yaml}\n", "physics: car_model\n"] {
+            let real = format!("{REAL}{extra}");
+            assert!(matches!(slots_from_yaml(&real), Err(CarError::Slot(_))));
+        }
+        assert!(VIRTUAL.contains("physics: car_model"));
+        assert!(slots_from_yaml(VIRTUAL).is_ok());
+    }
+
+    #[test]
     fn the_real_car_file_reads_too() {
         let slots = slots_from_yaml(REAL).expect("reads");
         assert_eq!(slots.len(), 5);
@@ -378,15 +484,15 @@ mod tests {
     fn a_sensor_waits_for_its_announcement_and_a_follower_for_its_publisher() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         assert_eq!(
-            slots[1].needs("world"),
+            named(&slots, "gps").needs("world"),
             Needs {
                 announcement: true,
                 ready: Ready::Message("/sensors/gps/fix".into())
             }
         );
-        assert_eq!(slots[1].needs(OFF), Needs::NOTHING);
+        assert_eq!(named(&slots, "gps").needs(OFF), Needs::NOTHING);
         assert_eq!(
-            slots[0].needs("mpc_lag_rs"),
+            named(&slots, "follower").needs("mpc"),
             Needs {
                 announcement: false,
                 ready: Ready::Publisher
@@ -403,7 +509,7 @@ mod tests {
             ("lane_map".to_owned(), String::new()),
         ];
         assert_eq!(
-            slots[1].command("world", &given),
+            named(&slots, "gps").command("world", &given),
             Some(
                 [
                     "launch",
@@ -447,7 +553,7 @@ mod tests {
         let entries = [
             "gps use_sim_time:=true",
             "follower lane_map:=",
-            "follower tracker:=mppi_lag",
+            "follower tracker:=mpc",
             "  ",
         ]
         .map(str::to_owned);

@@ -1,0 +1,19 @@
+# Yahboom 10-axis IMU (ros/sensors/aav_imu_yahboom, in Rust).
+# Publishes /sensors/imu/data_raw (sensor_msgs/Imu: gyro + accel, no orientation) and /sensors/imu/mag
+# (raw counts, not tesla, so unused). Frame imu_link: its mount is in
+# aav_description/config/vehicle.yaml.
+imu_node:
+  ros__parameters:
+    port: /dev/aav/imu          # udev name (tools/udev/99-aav.rules); was /dev/ttyUSB0
+    baud_rate: 115200
+    frame_id: imu_link
+    # Operational noise a reading: what the EKFs are told. Kept (T6.5, 17 Dec, Betsi):
+    # parked for 2 h the spread was smaller (gyro x/y 0.0015-0.0019 rad/s, accel x/y
+    # 0.036-0.042, z 0.006 m/s^2, most of it a 10 Hz disturbance of unknown source),
+    # but driving it was 0.027 rad/s (4 Dec), so a parked number can't lower these.
+    # Gyro z reads exactly 0 when still: the module's own filter (its Z-axis static
+    # threshold, 0.3 deg/s), not a transient. The sensor's own noise, by Allan deviation:
+    # aav_description config/sensors/imu_yahboom.yaml (docs/imu-noise.md).
+    gyro_stddev: 0.0025         # rad/s. MEASURED 2026-11-06, stationary ~2 min, 24k samples @200Hz (max of x/y)
+    accel_stddev: 0.061         # m/s^2. MEASURED 2026-11-06, stationary ~2 min, 24k samples @200Hz
+

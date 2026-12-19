@@ -27,7 +27,7 @@ the three marks ──► steering_limits ──► the lines to copy;  CHECK �
 | `buttons` | `Buttons`: `press(Press)`, `set_go`, `observe_mux`, `zero(Zeroed)`, `command()` -> `Option<Command>`; `Command::from_steering` (ω = v tan δ / L) |
 | `state` | `PanelState`, `Update`, `Row`: each sensor's number, OK / STALE / NEVER, rates for the big topics, `kind()`, `estop_on()`, `speed()` (`Speed`: measured, or `SpeedUnknown`: never, stale, NaN), `geofence_holds()`, `fresh_raw()`, `calibration_situation()`; `wheels_note` ("front, not driven") |
 | `calibration` | the steering calibration page: `readiness(&Situation)` -> every `NotReady`; `allowance` -> `SoftwareAllows` (on a measured speed, or a person's word) or `NotAllowed`; `CalPage`: `press(CalPress)`, `tick()` -> `Option<Request>` (`Limp`, `Jog(counts)`, `Off`), the marks, `limits()`; `FirmwareState` (ActuatorRaw's byte); `result_file` (the lines a person copies) |
-| `steering_limits` | `compute(&Marks)` -> `Limits` (equal limits, sign, gain, warnings) or `MeasurementError`; `firmware_steering`, `vehicle_yaml`, `report`: `aav_legacy`'s `steering_limits.py`, ported |
+| `steering_limits` | `compute(&Marks)` -> `Limits` (equal limits, sign, gain, warnings) or `MeasurementError`; `firmware_steering`, `vehicle_yaml`, `report`; `command_line`, the `steering_limits` command (`src/bin`, `ros2 run aav_hud steering_limits`): the Python `steering_limits.py`, ported |
 | `easter_egg` | the little robot (hud-core's `robot`): `watch(...)` -> `Watch` (still? an e-stop or a warning? the screen's fingerprint); `PassWatch::just_passed` (a check just PASSED: it drives across) |
 | `graphs` | the GRAPHS page: `Graphs` (60 s of ego's and the mux's commands, the Pi's frames, the ESP32's `rx`, the uplink's counts, the IMU's yaw), `line()` -> `Point`s (gaps at lost lines and restarts), `Stats` (now, avg, low, high), `hops()` -> a `HopReport` per `Hop` (`Verdict`: OK, DIFFERENT, STALE, NO DATA, NOT TESTED), `counts()` (the status strip), `Freezer` (FREEZE, and at an e-stop) |
 | `measure` | the MEASURE page (TODO 71): `Odometer` (`update(speed, now)`: \|speed\| x time by the trapezoid rule, gaps over 0.5 s or an unknown speed not counted but told; `distance`, `top`, `mean()`, `reset()`), `Entry` (a number typed in), `wheel_check` -> `WheelCheck` (not yet and why, or the error, the suggested diameter, PASS within 1 %), `report` (SAVE's lines) |
@@ -52,8 +52,8 @@ It builds on [`hud-core`](../hud-core/README.md) (`health`, `origin`, `vehicle`,
 - Every rule errs towards "this is the real car": nothing announced is REAL, and so is a
   source number this crate doesn't know (where `safety.py` would say SIM).
 - `rules`' tests are `test_safety.py`'s vectors; change both together.
-- `steering_limits` and `steering_limits.py` test against one file,
-  `ros/can_bridge/aav_legacy/test/steering_limits_vectors.json`; change all three together.
+- `steering_limits` tests against `tests/steering_limits_vectors.json` (the Python's
+  answers, kept when `steering_limits.py` went, 17 Dec); bench-core's limits follow it too.
 - The calibration page asks for nothing while it isn't allowed (an e-stop, the car moving,
   the speed unknown without a person's ON STANDS, STILL, the position unseen), and ends
   what runs when that happens. It says SOFTWARE ALLOWS, never "safe".

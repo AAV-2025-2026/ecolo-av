@@ -29,7 +29,7 @@ Phases F and G of the [testing plan](testing-plan.md) (TODO 252, 253).
 | `pixi run map-edit bags/<drive>/map` | a person keeps, fixes or deletes them |
 | `pixi run label-train <map> [<map>...]` | our small model: `models/label-seg.onnx` and its scores |
 | `pixi run twin-world <map>` | a Ravensim world in `maps/twins/<name>/` |
-| `pixi run sim world:=maps/twins/<name>/twin.sdf` | drive in it |
+| `pixi run virtualcar world:=maps/twins/<name>/twin.sdf` | drive in it |
 
 `label-drive` and `label-train` run in the `ml` environment (PyTorch on the Mac's GPU).
 

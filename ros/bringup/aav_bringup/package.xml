@@ -3,7 +3,7 @@
 <package format="3">
   <name>aav_bringup</name>
   <version>0.1.0</version>
-  <description>Start the whole stack: car.launch.py (real car, per-machine parts from config/machines), sim.launch.py (Gazebo), turtle.launch.py (turtlesim, phase 0), replay.launch.py (re-run localization on a bag). Also the RViz config.</description>
+  <description>Start the whole stack: car.launch.py (real car, per-machine parts from config/machines), sim.launch.py (Ravensim), turtle.launch.py (turtlesim, phase 0), replay.launch.py (re-run localization on a bag). Also the RViz config.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
@@ -12,7 +12,7 @@
   <exec_depend>aav_description</exec_depend>
   <!-- web.launch.py: the Orin's web page (sim.launch.py web:=, the car's set-up) -->
   <exec_depend>aav_command_mux</exec_depend>
-  <exec_depend>aav_self_test_rs</exec_depend>
+  <exec_depend>aav_self_test</exec_depend>
   <exec_depend>aav_io_mux</exec_depend>
   <exec_depend>aav_parts</exec_depend>   <!-- car_announcer, with car_file:=; parts_keeper, keeper:= -->
   <exec_depend>aav_run_info</exec_depend>   <!-- run_info, which sim.launch.py always starts -->
@@ -24,24 +24,24 @@
   <exec_depend>aav_localization</exec_depend>
   <exec_depend>aav_navigation</exec_depend>
   <exec_depend>aav_ndt</exec_depend>
-  <exec_depend>aav_kiss_icp</exec_depend>
-  <exec_depend>aav_kinematic_icp</exec_depend>
-  <exec_depend>aav_spine</exec_depend>
+  <exec_depend>aav_spine_py</exec_depend>
   <exec_depend>aav_legacy</exec_depend>
   <exec_depend>aav_turtlesim</exec_depend>
   <exec_depend>aav_sim_models</exec_depend>
-  <exec_depend>aav_carla</exec_depend>
   <exec_depend>aav_bench</exec_depend>
+  <exec_depend>aav_sim_nodes</exec_depend>
   <exec_depend>aav_spine_sim</exec_depend>
   <exec_depend>aav_radar_clusters</exec_depend>
-  <exec_depend>aav_detector</exec_depend>
-  <exec_depend>aav_stop_sign_rs</exec_depend>   <!-- stop_sign_watcher, the default -->
+  <exec_depend>aav_camera_obstacles</exec_depend>   <!-- camera_obstacles (Rust, 17 Dec) -->
+  <exec_depend>aav_detector</exec_depend>   <!-- detector (Rust; the only one since 17 Dec) -->
+  <exec_depend>aav_stop_sign</exec_depend>   <!-- stop_sign_watcher, the default -->
   <exec_depend>aav_camera_stream</exec_depend>
   <exec_depend>aav_lane_geometry</exec_depend>
   <exec_depend>aav_lane_finder</exec_depend>
   <exec_depend>aav_safety</exec_depend>
-  <exec_depend>aav_watchdog_rs</exec_depend>   <!-- sensor_watchdog, the default (watchdog_impl:=rust) -->
+  <exec_depend>aav_watchdog</exec_depend>   <!-- sensor_watchdog, the default (watchdog_impl:=rust) -->
   <exec_depend>aav_stands</exec_depend>   <!-- the stands model (car.launch.py stands_twin:=true) -->
+  <exec_depend>aav_peer</exec_depend>   <!-- the peer-to-peer world (world_peer:=true, virtual_things:=true) -->
   <exec_depend>imu_filter_madgwick</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>launch</exec_depend>

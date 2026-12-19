@@ -20,7 +20,7 @@ Task:
 <!--
 The exact commands you ran and what happened. Say what you did NOT test.
   tools/test.sh: all passed
-  pixi run sim, drove the route: stops within 1 m
+  pixi run virtualcar, drove the route: stops within 1 m
   Not tested on the car.
 -->
 

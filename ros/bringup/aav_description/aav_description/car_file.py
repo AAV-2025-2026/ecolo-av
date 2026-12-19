@@ -4,7 +4,7 @@ The car file: a car's name, colour, kind, and its slots, each with the part in i
 No ROS (only config_path() asks ament_index where the installed files are). The design:
 docs/designs/2026-12-03_digital-twin.md, section 4 and step 2.
 
-    config/cars/virtual.yaml ──▶ load ──▶ arguments() ──▶ {'tracker': 'mppi_lag',
+    config/cars/virtual.yaml ──▶ load ──▶ arguments() ──▶ {'tracker': 'mpc',
                                                             'gps_part': 'real', ...}
                                                               │
     typed by hand ───────────────────────────────────────────┤ which wins, highest first:
@@ -62,7 +62,17 @@ SLOT_KEYS = ('part', 'allowed', 'switch', 'values', 'launch', 'topics', 'ready_t
 COMPONENT_KEYS = ('model', 'mount', 'mount_error', 'rate', 'seed', 'noise')
 # Each sensor slot's mount: vehicle.yaml's link, always (PQ3).
 SENSOR_LINKS = {'imu': 'imu_link', 'gps': 'gps_link', 'lidar': 'lidar_link',
-                'radar': 'radar_link'}
+                'radar': 'radar_link', 'wheels': 'base_link'}
+# Slots whose part runs inside Ravensim itself (RavenBody step 4): their switch turns a
+# piece of simulator on or off, so they have no part launch file of their own, and the
+# parts keeper never swaps them while the car drives.
+INSIDE_RAVENSIM = ('lidar', 'radar', 'wheels', 'cameras')
+# The cameras' slot (RavenBody step 9): mount and rate only, no noise; each camera by its
+# name in aav_sim_cameras' config/cameras.yaml, its mount vehicle.yaml's.
+CAMERAS = ('front_left', 'front_right', 'rear')
+CAMERA_KEYS = ('rate', 'mount_error')
+# Hz: the cameras' rates a car file may ask for (the real ones send 10 to 30).
+CAMERA_RATES = (1.0, 60.0)
 # The most a mount error may be, each axis: m and rad (sim-core node.rs MOST_MOUNT_ERROR).
 MOST_MOUNT_ERROR = 0.5
 # sensor_noise:= (sim-core sensors/mod.rs NoiseProfile).
@@ -118,7 +128,7 @@ def check_slot(name: str, spec, kind: str, where: str = 'the car file') -> Dict:
     launch = spec.get('launch')
     if launch is not None and not (isinstance(launch, str) and LAUNCH.fullmatch(launch)):
         raise ValueError(f"{what}: launch '{launch}' is not <package>/<file>.launch.py")
-    if launch is None and kind == cars.VIRTUAL:
+    if launch is None and kind == cars.VIRTUAL and name not in INSIDE_RAVENSIM:
         raise ValueError(f'{what}: a virtual car names its part launch file (launch:)')
     topics = _text_list(spec.get('topics'), f'{what}: topics')
     if not all(t.startswith('/') for t in topics):
@@ -140,7 +150,9 @@ def check_slot(name: str, spec, kind: str, where: str = 'the car file') -> Dict:
         if kind == cars.REAL:
             raise ValueError(f"{what}: component: is a virtual sensor's; a real car's "
                              'part has its own noise')
-        checked['component'] = check_component(name, spec['component'], what)
+        checked['component'] = (check_camera_component(spec['component'], what)
+                                if name == 'cameras'
+                                else check_component(name, spec['component'], what))
     return checked
 
 
@@ -172,6 +184,8 @@ def check_component(slot: str, spec, what: str = 'a slot') -> Dict:
     if mount != link:
         raise ValueError(f"{what}: mount {mount!r}: vehicle.yaml's {link}, always (a "
                          'virtual car may add a mount_error)')
+    if slot == 'wheels' and spec.get('mount_error'):
+        raise ValueError(f'{what}: the wheels have no mount_error (they are the car)')
     error = spec.get('mount_error') or {}
     if not isinstance(error, dict) or set(error) - {'xyz', 'rpy'}:
         raise ValueError(f'{what}: mount_error is {{xyz: [m, m, m], rpy: [rad, rad, rad]}}')
@@ -191,10 +205,78 @@ def check_component(slot: str, spec, what: str = 'a slot') -> Dict:
             'rate': float(rate), 'seed': seed, 'noise': dict(noise)}
 
 
+def _mount_error(error, what: str) -> Dict[str, List[float]]:
+    if not isinstance(error, dict) or set(error) - {'xyz', 'rpy'}:
+        raise ValueError(f'{what}: mount_error is {{xyz: [m, m, m], rpy: [rad, rad, rad]}}')
+    return {'xyz': _three(error.get('xyz', [0.0] * 3), f'{what}: mount_error xyz',
+                          MOST_MOUNT_ERROR),
+            'rpy': _three(error.get('rpy', [0.0] * 3), f'{what}: mount_error rpy',
+                          MOST_MOUNT_ERROR)}
+
+
+def check_camera_component(spec, what: str = 'slot cameras') -> Dict:
+    """
+    Return the cameras' component checked (RavenBody step 9); ValueError says what's wrong.
+
+    `rate` (Hz, every camera; none: cameras.yaml's), and `mount_error`, by camera
+    (`front_left: {xyz: [...], rpy: [...]}`): where each really sits, unknown to the stack.
+    """
+    what = f'{what}: component'
+    if not isinstance(spec, dict):
+        raise ValueError(f'{what}: a map ({", ".join(CAMERA_KEYS)})')
+    unknown = sorted(set(spec) - set(CAMERA_KEYS))
+    if unknown:
+        raise ValueError(f'{what}: unknown {", ".join(unknown)} (the cameras\' slot has '
+                         f'{", ".join(CAMERA_KEYS)}: mount and rate, no noise)')
+    rate = spec.get('rate')
+    low, high = CAMERA_RATES
+    if rate is not None and (isinstance(rate, bool) or not isinstance(rate, (int, float))
+                             or not low <= float(rate) <= high):
+        raise ValueError(f'{what}: rate {rate!r}: between {low:g} and {high:g} Hz')
+    errors = spec.get('mount_error') or {}
+    if not isinstance(errors, dict):
+        raise ValueError(f'{what}: mount_error is a map by camera ({", ".join(CAMERAS)})')
+    wrong = sorted(set(errors) - set(CAMERAS))
+    if wrong:
+        raise ValueError(f'{what}: mount_error: no camera called {", ".join(wrong)} '
+                         f'(use {", ".join(CAMERAS)})')
+    return {'rate': None if rate is None else float(rate),
+            'mount_error': {name: _mount_error(error, f'{what}: {name}')
+                            for name, error in errors.items()}}
+
+
+def camera_args(car: Mapping) -> List[str]:
+    """
+    Return sim_cameras' arguments for the car file's camera slot (RavenBody step 9).
+
+    `--camera-rate <camera>=<Hz>` for each camera with a rate, and `--camera-mount-error
+    <camera>=x,y,z,roll,pitch,yaw` for each that is off its mount; [] for none, or with
+    the cameras off.
+    """
+    spec = car.get('slots', {}).get('cameras')
+    if not spec or spec['part'] == 'off' or not spec.get('component'):
+        return []
+    component = spec['component']
+    args = []
+    if component['rate'] is not None:
+        for name in CAMERAS:
+            args += ['--camera-rate', f"{name}={component['rate']:g}"]
+    for name, error in component['mount_error'].items():
+        six = error['xyz'] + error['rpy']
+        if any(six):
+            args += ['--camera-mount-error', f"{name}={','.join(f'{v:g}' for v in six)}"]
+    return args
+
+
 def component_summary(component: Optional[Mapping]) -> str:
     """Return a component in one line ('imu_yahboom, imu_link, 200 Hz, seed 11'); '' for none."""
     if not component:
         return ''
+    if 'model' not in component:
+        # The cameras' (step 9): mount and rate only.
+        line = 'cameras' + (f", {component['rate']:g} Hz" if component['rate'] else '')
+        moved = [n for n, e in component['mount_error'].items() if any(e['xyz'] + e['rpy'])]
+        return line + (f", mount error {', '.join(moved)}" if moved else '')
     line = (f"{component['model']}, {component['mount']}, {component['rate']:g} Hz, "
             f"seed {component['seed']}")
     if any(component['mount_error']['xyz'] + component['mount_error']['rpy']):
@@ -204,14 +286,112 @@ def component_summary(component: Optional[Mapping]) -> str:
     return line
 
 
+# A world peer's name or address: no spaces, no ';' (ROS_STATIC_PEERS's separator).
+PEER_ADDRESS = re.compile(r'[A-Za-z0-9._:-]+')
+# A peer's name in the world (PeerInfo.peer): '<computer>/<name>'.
+PEER_NAME = re.compile(r'[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+')
+WORLD_KEYS = ('peers', 'accept')
+
+
+def check_world(spec, kind: str, where: str = 'the car file') -> Dict[str, List[str]]:
+    """
+    Return the car file's `world:` block, checked (docs/designs/2026-12-14_p2p-world.md).
+
+    peers: the static peers for the world domain 101 (computer names or addresses), set for
+    the world link's own context alone (DQ1). accept: who may add virtual things to the real
+    car (DQ3); empty, or no block, is nobody. A virtual car accepts every peer, so its file
+    may not carry `accept:`.
+    """
+    spec = spec or {}
+    if not isinstance(spec, dict):
+        raise ValueError(f'{where}: world is a map (peers, accept)')
+    unknown = sorted(set(map(str, spec)) - set(WORLD_KEYS))
+    if unknown:
+        raise ValueError(f"{where}: world: unknown {', '.join(unknown)} "
+                         f"(only {', '.join(WORLD_KEYS)})")
+    peers = _text_list(spec['peers'], 'world.peers') if spec.get('peers') else []
+    for peer in peers:
+        if not PEER_ADDRESS.fullmatch(peer):
+            raise ValueError(f'{where}: world.peers: {peer!r} is not a computer name or address')
+    if 'accept' in spec and kind != cars.REAL:
+        raise ValueError(f"{where}: world.accept is the real car's: a virtual car accepts "
+                         'every peer')
+    accept = _text_list(spec['accept'], 'world.accept') if spec.get('accept') else []
+    for peer in accept:
+        if not PEER_NAME.fullmatch(peer):
+            raise ValueError(f"{where}: world.accept: {peer!r} is not a peer ('computer/name')")
+    return {'peers': peers, 'accept': accept}
+
+
+# RavenBody step 5 (docs/designs/2026-12-15_raven-body.md, section 5): a virtual vehicle's
+# body and physics. Ours: body {vehicle: vehicle.yaml} (the only place our car's
+# measurements live), physics car_model. A robot from a URDF: body {urdf: <file>}, physics
+# diff_drive or drone. The real car's body is the car: real.yaml may carry neither.
+PHYSICS = ('car_model', 'diff_drive', 'drone')
+OUR_BODY = {'vehicle': 'vehicle.yaml'}
+BODY_KEYS = ('vehicle', 'urdf')
+
+
+def check_body(spec, physics: str, where: str = 'the car file') -> Dict[str, str]:
+    """Return a virtual car file's `body:` checked against its `physics:`."""
+    if spec is None:
+        spec = dict(OUR_BODY)
+    if not isinstance(spec, dict) or len(spec) != 1 or set(spec) - set(BODY_KEYS):
+        raise ValueError(f'{where}: body is {{vehicle: vehicle.yaml}} (our car) or '
+                         '{urdf: <file>} (a robot)')
+    (key, value), = spec.items()
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'{where}: body {key}: a file name')
+    value = value.strip()
+    if key == 'vehicle':
+        if value != OUR_BODY['vehicle']:
+            raise ValueError(f'{where}: body vehicle: {value!r}: vehicle.yaml, the only place '
+                             "our car's measurements live")
+        if physics != 'car_model':
+            raise ValueError(f'{where}: physics {physics} moves a robot from a URDF, not our '
+                             'car: body {urdf: <file>}')
+    elif physics == 'car_model':
+        raise ValueError(f"{where}: physics car_model is our measured car's: a URDF robot "
+                         'takes diff_drive or drone')
+    elif not value.endswith('.urdf'):
+        raise ValueError(f'{where}: body urdf: {value!r} is not a .urdf file')
+    return {key: value}
+
+
+def check_physics(name, where: str = 'the car file') -> str:
+    """Return a virtual car file's `physics:` checked (car_model when not given)."""
+    name = PHYSICS[0] if name is None else name
+    if not isinstance(name, str) or name.strip() not in PHYSICS:
+        raise ValueError(f"{where}: physics {name!r}: one of {', '.join(PHYSICS)}")
+    return name.strip()
+
+
+def body_path(car: Mapping, car_path: str) -> Optional[str]:
+    """Return the URDF a car file's body names, from its own folder; None for our car."""
+    urdf = car.get('body', {}).get('urdf')
+    if urdf is None:
+        return None
+    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(car_path)),
+                                         os.path.expanduser(urdf)))
+
+
 def parse(text: str, where: str = 'the car file') -> Dict:
     """
-    Return the car file: who the car is (cars.parse) and its checked slots.
+    Return the car file: who the car is (cars.parse), its checked slots and its world block.
 
     A file with no slots (step 1's) is a car with none: it sets no switch.
     """
     car = dict(cars.parse(text, where))
     data = yaml.safe_load(text) or {}
+    car['world'] = check_world(data.get('world'), car['kind'], where)
+    if car['kind'] == cars.REAL:
+        given = [key for key in ('body', 'physics') if key in data]
+        if given:
+            raise ValueError(f"{where}: {' and '.join(given)}: a virtual vehicle's; the real "
+                             "car's body is the car, its physics the world")
+    else:
+        car['physics'] = check_physics(data.get('physics'), where)
+        car['body'] = check_body(data.get('body'), car['physics'], where)
     slots = data.get('slots') or {}
     if not isinstance(slots, dict):
         raise ValueError(f'{where}: slots is a map of slot names')
@@ -281,7 +461,7 @@ def resolve(typed: Mapping[str, str], car: Mapping[str, str],
 
 
 def describe(car: Mapping) -> str:
-    """Return one line for the log: "car 'mppi-1': follower mppi_lag, gps real..."."""
+    """Return one line for the log: "car 'mpc-1': follower mpc, gps real..."."""
     slots = ', '.join(f"{name} {slot['part']}" for name, slot in car['slots'].items())
     return f"car '{car['name']}' ({car['kind']}): {slots or 'no slots'}"
 
@@ -330,6 +510,9 @@ def keeper_entries(slot: str, text: str) -> List[str]:
 # gives today's numbers and today's code path.
 IMU_PREFIX = 'imu_model.'
 GPS_PREFIX = 'gps_model.'
+# RavenBody step 4: the lidar's, the radar's and the wheels' (`<slot>_model.<key>`).
+RAY_SLOTS = ('lidar', 'radar')
+WHEELS_IDEAL = 'ideal'      # wheels_part:=ideal: perfect wheels, no component
 
 
 def check_profile(name: str) -> str:
@@ -421,9 +604,63 @@ def imu_numbers(car: Mapping, typed: Optional[Mapping[str, float]] = None) -> Di
     return sensor_models.imu_numbers({'kind': 'imu', **numbers}, typed, 'imu_model.*:=')
 
 
+def ray_component(car: Mapping, slot: str) -> Optional[Mapping]:
+    """Return a lidar's or the radar's component (`slot`), or None: off, or none given."""
+    spec = car.get('slots', {}).get(slot)
+    if not spec or spec['part'] == 'off':
+        return None
+    return spec.get('component')
+
+
+def wheels_component(car: Mapping) -> Optional[Mapping]:
+    """Return the wheels' component, or None: wheels_part ideal, or none given."""
+    spec = car.get('slots', {}).get('wheels')
+    if not spec or spec['part'] == WHEELS_IDEAL:
+        return None
+    return spec.get('component')
+
+
+def body_sensor_params(car: Mapping, counts_per_rev: int) -> Dict:
+    """
+    Return simulator's lidar_*, radar_* and wheels_* parameters (RavenBody step 4).
+
+    Only for a slot with a component: `<slot>_component: True`, its model's numbers
+    (`<slot>_model.<key>`: the file, then the component's noise:), rate, seed and mount
+    error; the wheels' count is vehicle.yaml's `counts_per_rev`. A slot without one stays
+    today's, even under measured.
+    """
+    params = {}
+    for slot in RAY_SLOTS:
+        component = ray_component(car, slot)
+        if component is None:
+            continue
+        where = f"config/sensors/{component['model']}.yaml"
+        numbers = sensor_models.ray_numbers(sensor_models.load(component['model']),
+                                            component['noise'], where)
+        params.update({f'{slot}_component': True,
+                       **{f'{slot}_model.{k}': v for k, v in numbers.items()},
+                       f'{slot}_rate': component['rate'], f'{slot}_seed': component['seed'],
+                       f'{slot}_mount_error_xyz': component['mount_error']['xyz'],
+                       f'{slot}_mount_error_rpy': component['mount_error']['rpy']})
+    wheels = wheels_component(car)
+    if wheels is not None:
+        where = f"config/sensors/{wheels['model']}.yaml"
+        numbers = sensor_models.wheels_numbers(sensor_models.load(wheels['model']),
+                                               wheels['noise'], where)
+        if not isinstance(counts_per_rev, int) or counts_per_rev < 1:
+            raise ValueError(f'vehicle.yaml encoder_counts_per_rev {counts_per_rev!r}: '
+                             'a whole number, 1 or more')
+        params.update({'wheels_component': True,
+                       'wheels_model.counts_per_rev': float(counts_per_rev),
+                       **{f'wheels_model.{k}': v for k, v in numbers.items()},
+                       'wheels_seed': wheels['seed']})
+    return params
+
+
 def sensor_params(car: Mapping, profile: str,
                   typed: Optional[Mapping[str, float]] = None,
-                  typed_gps: Optional[Mapping[str, float]] = None) -> Dict:
+                  typed_gps: Optional[Mapping[str, float]] = None,
+                  counts_per_rev: Optional[int] = None) -> Dict:
     """
     Return simulator's sensor parameters for this car file and sensor_noise:=`profile`.
 
@@ -431,7 +668,9 @@ def sensor_params(car: Mapping, profile: str,
     the IMU component's model (imu_model.<key>), mount error, rate and seed; the GPS
     component's (gps_model.<key>, gps_model.sky_elevations in rad, gps_mount_error_xyz,
     gps_rate, gps_seed). `typed`, `typed_gps`: the imu_model.<key>:= and gps_model.<key>:=
-    switches typed by hand (typed_imu_model, typed_gps_model).
+    switches typed by hand (typed_imu_model, typed_gps_model). With `counts_per_rev`
+    (vehicle.yaml's encoder_counts_per_rev): the lidar's, radar's and wheels' too
+    (body_sensor_params).
     """
     profile = check_profile(profile)
     if profile == 'plain':
@@ -448,6 +687,8 @@ def sensor_params(car: Mapping, profile: str,
         params.update({f'{GPS_PREFIX}{k}': v for k, v in gps_numbers(car, typed_gps).items()})
         params.update({'gps_mount_error_xyz': gps['mount_error']['xyz'],
                        'gps_rate': gps['rate'], 'gps_seed': gps['seed']})
+    if counts_per_rev is not None:
+        params.update(body_sensor_params(car, counts_per_rev))
     return params
 
 

@@ -59,6 +59,12 @@ pub struct WithDrive {
     pub parts: crate::parts::PartsView,
     /// Which car this is (the car picker; the screens in the browser, step 2).
     pub car: PageCar,
+    /// The Places tab's Lab page (`--lab`), else null.
+    pub lab: Option<crate::lab::LabView>,
+    /// Its Monitor: the things as pills, what the car would do.
+    pub monitor: Option<crate::lab::MonitorView>,
+    /// The Places tab's Hall, Lot and Campus (`--places`), else null.
+    pub places: Option<crate::places::PlacesView>,
 }
 
 /// Which car a snapshot is of.
@@ -271,6 +277,7 @@ pub fn facts(
                 rate_hz: state.rate(row, now),
                 fix,
                 link: None,
+                no_camera: false,
             };
             (config.topic(topic).to_owned(), facts)
         })
@@ -293,6 +300,17 @@ pub fn facts(
             ..TopicFacts::default()
         },
     );
+    // The cameras' latched status, once heard: NO CAMERA makes a red row in NODES.
+    if state.cameras.heard() {
+        out.insert(
+            config.topic(Topic::CameraStatus).to_owned(),
+            TopicFacts {
+                heard: Some(Heard::Ok),
+                no_camera: state.cameras.missing().is_some(),
+                ..TopicFacts::default()
+            },
+        );
+    }
     for (topic, latched) in watched {
         let times = arrivals.get(topic).map_or(&[][..], Vec::as_slice);
         out.insert(topic.clone(), nodes::timed(times, *latched, now));

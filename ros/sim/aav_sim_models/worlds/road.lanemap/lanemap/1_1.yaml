@@ -1,0 +1,12 @@
+# The lane layer (lanelet-map; docs/map-tiles.md): lines, lanes, stop lines.
+version: 1
+lines:
+- {id: 4, paint: solid, points: [[25.0, 1.75], [100.0, 1.75]]}
+lanes:
+- id: 20
+  left: 4
+  right: 3
+  opposite: 21
+  dead_end: true
+  road: "road"
+stops: []

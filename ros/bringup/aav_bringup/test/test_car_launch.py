@@ -8,10 +8,10 @@ some arguments, and looks at what it would start. Nothing starts: no ROS, no dev
 import importlib.util
 import os
 
-from aav_description import vehicle
+from aav_description import stacks, vehicle
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext
-from launch.actions import IncludeLaunchDescription
+from launch.actions import ExecuteProcess, IncludeLaunchDescription
 from launch.conditions import InvalidConditionExpressionError
 from launch.utilities import perform_substitutions
 from launch_ros.actions import Node
@@ -32,6 +32,13 @@ CAR = load('aav_bringup', 'car.launch.py')
 SENSORS = load('aav_sensors', 'sensors.launch.py')
 MACHINES = sorted(f[:-len('.yaml')] for f in os.listdir(
     os.path.join(get_package_share_directory('aav_bringup'), 'config', 'machines')))
+
+
+@pytest.fixture(autouse=True)
+def no_car_lane_map_here(monkeypatch, tmp_path):
+    """Put the car's lane map nowhere, unless a test gives one: the same on every computer."""
+    monkeypatch.setattr(vehicle, 'CAR_LANE_MAP', str(tmp_path / 'nowhere' / 'lanes.yaml'))
+    monkeypatch.setattr(vehicle, 'CAR_TILES', str(tmp_path / 'nowhere' / 'chunks'))
 
 
 def context_for(launch_file, **args):
@@ -70,43 +77,60 @@ def test_every_machine_file_loads_and_starts(machine):
     started(CAR, machine=machine)
 
 
-@pytest.mark.parametrize('machine', ['orin', 'laptop', 'all'])
+@pytest.mark.parametrize('machine', ['orin', 'all'])
 def test_every_machine_runs_rfdetr(machine):
-    # RF-DETR is the car's detector since 20 Oct; YOLO stays one line away in each file.
-    # The Orin runs it inside its camera streams, the others in the detector part.
-    section = 'camera_stream' if machine == 'orin' else 'detector'
-    assert CAR.load_machine(machine)[section]['detector'] == 'rfdetr'
-    # The Orin runs it in TensorRT (Ben, 23 Oct); the others its .pth, through PyTorch.
-    model = CAR.load_machine(machine)[section].get('model')
-    assert model == ('models/rf-detr-nano.engine' if machine == 'orin' else None)
+    # RF-DETR is the car's detector since 20 Oct; since 17 Dec the Rust one, from its ONNX
+    # (ONNX Runtime: TensorRT, then CUDA, then the CPU on the Orin).
+    config = CAR.load_machine(machine)
+    assert config['parts']['detector']
+    assert config['detector']['model'] == 'models/rf-detr-nano.onnx'
+    assert 'detector' not in config.get('camera_stream', {})
 
 
-def test_the_detector_needs_its_own_library(monkeypatch, tmp_path):
-    asked = []
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: (asked.append(modules), ('python3', []))[1])
+def ready(monkeypatch, tmp_path, platform='linux'):
+    """Make this computer one where the detector runs: built, its model, ONNX Runtime."""
+    (tmp_path / 'models').mkdir(exist_ok=True)
+    (tmp_path / 'models' / 'rf-detr-nano.onnx').write_text('')
+    monkeypatch.setattr(CAR, 'workspace', lambda: str(tmp_path))
+    monkeypatch.setattr(CAR, 'PLATFORM', platform)
+    monkeypatch.setattr(CAR, 'built', lambda package, program: True)
+    monkeypatch.setattr(CAR, 'onnxruntime', lambda: ('/opt/libonnxruntime.so', 'here'))
+    return tmp_path
+
+
+def test_the_detector_needs_its_program_model_and_runtime(monkeypatch, tmp_path):
+    ready(monkeypatch, tmp_path)
     context = context_for(CAR, machine='orin')
-    rfdetr, yolo = tmp_path / 'rf-detr-nano.pth', tmp_path / 'yolo11n.pt'
-    rfdetr.write_text('')
-    yolo.write_text('')
-    sent = included(CAR.detector(context, 'orin', {'detector': 'rfdetr', 'model': str(rfdetr)}))
-    assert sent['detector.launch.py']['detector'] == 'rfdetr'
-    sent = included(CAR.detector(context, 'orin', {'detector': 'yolo', 'model': str(yolo)}))
-    assert sent['detector.launch.py']['detector'] == 'yolo'
-    assert asked == [['torch', 'rfdetr'], ['torch', 'ultralytics']]
-    # RF-DETR's TensorRT engine needs TensorRT too.
-    engine = tmp_path / 'rf-detr-nano.engine'
-    engine.write_text('')
-    sent = included(CAR.detector(context, 'orin', {'detector': 'rfdetr', 'model': str(engine)}))
-    assert sent['detector.launch.py']['model'] == str(engine)
-    assert asked[-1] == ['torch', 'rfdetr', 'tensorrt']
+    actions, read = CAR.detector(context, 'orin', {}, 'rust')
+    sent = included(actions)['detector.launch.py']
+    assert sent['model'] == str(tmp_path / 'models' / 'rf-detr-nano.onnx')
+    assert (sent['detector'], sent['detector_impl']) == ('rfdetr', 'rust')
+    assert read == ['/sensors/camera/front_left/image_raw']
+    # Each missing piece skips it, saying why; the launch goes on.
+    monkeypatch.setattr(CAR, 'onnxruntime', lambda: ('', 'no ONNX Runtime library'))
+    assert CAR.detector(context, 'orin', {}, 'rust') == ([], [])
+    assert CAR.SKIPPED['detector'] == 'no ONNX Runtime library'
+    monkeypatch.setattr(CAR, 'PLATFORM', 'darwin')            # a Mac has it linked in
+    assert CAR.detector(context, 'orin', {'model': 'models/rf-detr-nano.onnx'}, 'rust')[0]
+    (tmp_path / 'models' / 'rf-detr-nano.onnx').unlink()
+    assert CAR.detector(context, 'orin', {'model': 'models/rf-detr-nano.onnx'}, 'rust') == (
+        [], [])
+    assert 'export_model.py' in CAR.SKIPPED['detector']
+    monkeypatch.setattr(CAR, 'built', lambda package, program: False)
+    assert CAR.detector(context, 'orin', {}, 'rust') == ([], [])
+    assert 'not built' in CAR.SKIPPED['detector']
 
 
 def test_a_model_the_detector_cant_load_is_an_error():
     context = context_for(CAR, machine='orin')
-    with pytest.raises(RuntimeError, match='use detector:=yolo'):
-        CAR.detector(context, 'orin', {'detector': 'rfdetr', 'model': 'models/yolo11n.engine'})
-    with pytest.raises(RuntimeError, match='use rfdetr or yolo'):
-        CAR.detector(context, 'orin', {'detector': 'detr'})
+    with pytest.raises(RuntimeError, match='export_model.py --format onnx'):
+        CAR.detector(context, 'orin', {'model': 'models/rf-detr-nano.engine'}, 'rust')
+    with pytest.raises(RuntimeError, match='RF-DETR only'):
+        CAR.detector(context, 'orin', {'detector': 'yolo'}, 'rust')
+    with pytest.raises(RuntimeError, match='raw pictures only'):
+        CAR.detector(context, 'orin', {'compressed': True}, 'rust')
+    with pytest.raises(ValueError, match='save/camera-stream-detector-py'):
+        started(CAR, machine='orin', detector_impl='python')
 
 
 def test_gps_false_turns_the_gps_off_where_the_machine_file_has_it():
@@ -161,6 +185,25 @@ def test_the_radar_clusters_are_the_rust_node(monkeypatch):
                      for a in clusters.generate_launch_description().entities
                      if isinstance(a, Node)}
     assert ('aav_radar_clusters', 'radar_clusters') in started_nodes
+    # With navigation on the same computer: in the lidar group, through navigation.
+    monkeypatch.setattr(CAR, 'load_machine', lambda machine: {
+        'parts': {'radar_clusters': True, 'navigation': True}})
+    sent = included(started(CAR, machine='orin'))
+    assert 'radar_clusters.launch.py' not in sent
+    nav = sent['navigation.launch.py']
+    assert (nav['lidar_group'], nav['radar_clusters'], nav['radar_eps'],
+            nav['radar_minimum_points']) == ('true', 'true', '0.8', '15')
+    sent = included(started(CAR, machine='orin', lidar_group='false'))
+    assert sent['radar_clusters.launch.py']['minimum_points'] == '15'
+    assert sent['navigation.launch.py']['radar_clusters'] == 'false'
+
+
+def test_the_navigation_group_is_a_switch():
+    # TODO 23: on by default since 15 Dec; nav_group:=false reaches navigation.
+    assert included(started(CAR, machine='all'))['navigation.launch.py'][
+        'nav_group'] == 'true'
+    assert included(started(CAR, machine='all', nav_group='false'))[
+        'navigation.launch.py']['nav_group'] == 'false'
 
 
 def test_the_map_and_the_start_pose_reach_their_launch_files():
@@ -215,7 +258,11 @@ def test_the_rear_camera_sees_behind_only_when_its_detector_reads_it_for_people(
 
 def test_the_watchdog_guards_navigation():
     sent = included(started(CAR, machine='all'))
-    assert sent['watchdog.launch.py']['inputs'] == 'odom,imu,local,global,gps,hud,lidar'
+    assert sent['watchdog.launch.py']['inputs'] == 'odom,imu,local,global,gps,speed,hud,lidar'
+    # The speed always (a runaway throttle); the steering only where it is measured: the
+    # CAN spine, not today's UART with legacy.yaml's uplink off (audit #1).
+    can = included(started(CAR, machine='all', actuators='can'))
+    assert {'speed', 'steering'} <= set(can['watchdog.launch.py']['inputs'].split(','))
     # The lidar where this machine runs it (TODO 246's step 5e); lidar:=false, none.
     no_lidar = included(started(CAR, machine='all', lidar='false'))
     assert 'lidar' not in no_lidar['watchdog.launch.py']['inputs'].split(',')
@@ -240,7 +287,7 @@ def test_bad_values_stop_the_launch():
 def test_one_stop_sign_watcher_next_to_the_mux():
     for machine in MACHINES:
         parts = CAR.load_machine(machine)['parts']
-        watcher = ('aav_stop_sign_rs', 'stop_sign_watcher') in nodes(started(CAR, machine=machine))
+        watcher = ('aav_stop_sign', 'stop_sign_watcher') in nodes(started(CAR, machine=machine))
         assert watcher == bool(parts.get('mux')), machine
 
 
@@ -267,10 +314,10 @@ def test_the_geofence_runs_wherever_the_mux_does():
 
 def test_the_safety_nodes_are_rust():
     # Ben, 16 Nov: "lets remove python were possible". The geofence, stop_hold and the
-    # goal leash in Rust (aav_safety_rs); the Python nodes went on 20 Nov.
+    # goal leash in Rust (aav_safety); the Python nodes went on 20 Nov.
     sent = started(CAR, machine='all')
     assert included(sent)['geofence.launch.py']['geofence_impl'] == 'rust'
-    assert ('aav_safety_rs', 'goal_leash') in nodes(sent)
+    assert ('aav_safety', 'goal_leash') in nodes(sent)
     if 'navigation.launch.py' in included(sent):
         assert included(sent)['navigation.launch.py']['stop_hold_impl'] == 'rust'
     for name in ('geofence_impl', 'stop_hold_impl', 'goal_leash_impl'):
@@ -309,8 +356,9 @@ def test_the_rust_nodes_are_the_cars_and_only_the_esp32s_python_is_a_switch_away
             started(CAR, machine='all', **{gone: 'python'})
     for impl in legacy:
         assert included(started(CAR, machine='motor_pi'))['legacy.launch.py'][impl] == 'rust'
-        assert included(started(CAR, machine='motor_pi', **{impl: 'python'}))[
-            'legacy.launch.py'][impl] == 'python'
+        # The Python fall-backs went on 15 Dec (git tag save/python-fallbacks-2026-12-15).
+        with pytest.raises(ValueError, match=impl):
+            started(CAR, machine='motor_pi', **{impl: 'python'})
     with pytest.raises(ValueError, match='legacy_impl'):
         started(CAR, machine='motor_pi', legacy_impl='c')
     with pytest.raises(ValueError, match='watchdog_impl'):
@@ -348,8 +396,8 @@ def test_stop_sign_watcher_is_rust_and_the_python_is_refused():
         assert len(found) == 1, args
         return found[0]
 
-    assert watcher() == 'aav_stop_sign_rs'
-    assert watcher(stop_sign_impl='Rust') == 'aav_stop_sign_rs'
+    assert watcher() == 'aav_stop_sign'
+    assert watcher(stop_sign_impl='Rust') == 'aav_stop_sign'
     with pytest.raises(ValueError, match='stop_sign_impl:=python'):   # removed 22 Nov
         started(CAR, machine='motor_pi_alone', stop_sign_impl='python')
     with pytest.raises(ValueError, match='stop_sign_impl'):
@@ -413,50 +461,92 @@ def test_lane_keeping_is_off_until_a_machine_file_turns_it_on(monkeypatch):
 
 
 def test_the_detector_is_named_after_its_machine(monkeypatch, tmp_path):
-    model = tmp_path / 'yolo11n.engine'
-    model.write_text('')
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', []))
+    ready(monkeypatch, tmp_path)
     context = context_for(CAR, machine='orin')
-    sent = included(CAR.detector(context, 'orin', {'detector': 'yolo', 'model': str(model),
-                                                   'confidence': 0.6}))
-    assert sent['detector.launch.py']['node_name'] == 'object_detector_orin'
-    assert sent['detector.launch.py']['model'] == str(model)
-    assert sent['detector.launch.py']['labels'] == 'stop sign'
-    assert sent['detector.launch.py']['picture'] == ''
-    assert sent['detector.launch.py']['confidence'] == '0.6'
+    actions, _ = CAR.detector(context, 'orin', {'confidence': 0.6}, 'rust')
+    sent = included(actions)['detector.launch.py']
+    assert sent['node_name'] == 'object_detector_orin'
+    assert sent['labels'] == 'stop sign'
+    assert sent['picture'] == ''
+    assert sent['confidence'] == '0.6'
     # The rest are passed too, at the detector's own defaults: none can leak in.
-    assert sent['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
-    assert sent['detector.launch.py']['device'] == 'auto'
+    assert sent['image'] == '/sensors/camera/front_left/image_raw'
+    assert sent['device'] == 'auto'
 
 
-def test_the_detector_is_skipped_without_pytorch_or_its_model(monkeypatch, tmp_path):
-    context = context_for(CAR, machine='orin')
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
-    assert CAR.detector(context, 'orin', {}) == []
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', []))
-    assert CAR.detector(context, 'orin', {'model': str(tmp_path / 'rf-detr-none.pth')}) == []
-    assert CAR.detector(context, 'orin', {'detector': 'yolo',
-                                          'model': str(tmp_path / 'none.engine')}) == []
+def camera_said(actions):
+    """Return the camera status each machine says (its ros2 topic pub's message), by node."""
+    said = {}
+    for a in actions:
+        if isinstance(a, ExecuteProcess) and not isinstance(a, Node):
+            cmd = [''.join(part.perform(LaunchContext()) for part in arg) for arg in a.cmd]
+            if CAR.CAMERA_STATUS in cmd:
+                said[cmd[cmd.index('-n') + 1]] = yaml.safe_load(cmd[-1])
+    return said
+
+
+def test_a_missing_camera_model_is_said_loudly_and_the_car_still_starts(monkeypatch, tmp_path):
+    # The camera stays optional: no model here, the detector doesn't start, the rest does;
+    # and NO CAMERA is said, latched, for the HUD and the web page (level 2, ERROR).
+    ready(monkeypatch, tmp_path)
+    (tmp_path / 'models' / 'rf-detr-nano.onnx').unlink()
+    monkeypatch.setattr(CAR, 'found', lambda program: True)   # the decoder is here
+    actions = started(CAR, machine='orin')
+    said = camera_said(actions)['camera_status_orin']
+    assert said['level'] == bytes([2])
+    assert said['message'].startswith('NO CAMERA - the detector did not start')
+    assert 'rf-detr-nano.onnx' in said['message'] and said['hardware_id'] == 'orin'
+    sent = included(actions)
+    assert 'watchdog.launch.py' in sent and 'detector.launch.py' not in sent
+    # The streams still run, with their own (empty) detections for the watchdog.
+    assert sent['camera_stream.launch.py']['publish_detections'] == 'true'
+
+
+def test_the_camera_words():
+    # A machine with no camera part says nothing.
+    assert CAR.camera_words([], None, False, False, '') is None
+    assert CAR.camera_words(['front_left'], None, True, True, '') == (
+        False, 'front_left: looking for stop signs')
+    assert CAR.camera_words([], 'no gst', True, True, '')[0]
+    assert CAR.camera_words(['front_left'], None, True, False, 'no model') == (
+        True, 'the detector did not start: no model')
+    assert CAR.camera_words([], None, True, True, '') == (
+        False, 'the detector: looking for stop signs')
+    # The streams on purpose without a detector: no stop signs seen either.
+    assert CAR.camera_words(['front_left'], None, False, False, '')[0]
+
+
+def test_the_camera_status_message_reads_back_as_ros_sets_it():
+    # DiagnosticStatus.level is a byte: ros2 topic pub needs it as YAML's !!binary.
+    from diagnostic_msgs.msg import DiagnosticStatus
+    from rosidl_runtime_py.set_message import set_message_fields
+    action = CAR.camera_status('all', True, "it's: missing")
+    cmd = [''.join(part.perform(LaunchContext()) for part in arg) for arg in action.cmd]
+    message = DiagnosticStatus()
+    set_message_fields(message, yaml.safe_load(cmd[-1]))
+    assert message.level == DiagnosticStatus.ERROR
+    assert message.message == "NO CAMERA - it's: missing"
+    assert (message.name, message.hardware_id) == ('camera', 'all')
+    assert cmd[cmd.index('--qos-durability') + 1] == 'transient_local'
 
 
 @pytest.mark.parametrize('machine', MACHINES)
-def test_each_machine_files_detector_settings_are_known(machine, monkeypatch):
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
+def test_each_machine_files_detector_settings_are_known(machine, monkeypatch, tmp_path):
+    ready(monkeypatch, tmp_path)
     settings = CAR.load_machine(machine).get('detector') or {}
-    CAR.detector(context_for(CAR, machine=machine), machine, settings)
+    CAR.detector(context_for(CAR, machine=machine), machine, settings, 'rust')
     with pytest.raises(RuntimeError, match='takes no'):
-        CAR.detector(context_for(CAR, machine=machine), machine, {'modle': 'x.pt'})
+        CAR.detector(context_for(CAR, machine=machine), machine, {'modle': 'x.onnx'}, 'rust')
 
 
 def test_the_spine_bridge_is_the_rust_one_unless_asked():
-    # aav_spine_bridge (Rust) took over from aav_spine's Python node, which stays for now.
-    spine = load('aav_spine', 'spine.launch.py')
-    assert nodes(spine.bridge(context_for(spine))) == {('aav_spine_bridge', 'spine_bridge')}
-    assert nodes(spine.bridge(context_for(spine, bridge='python'))) == {
-        ('aav_spine', 'spine_bridge')}
+    # aav_spine (Rust) took over from aav_spine_py's Python node; bridge:=python went 15 Dec.
+    spine = load('aav_spine_py', 'spine.launch.py')
+    assert nodes(spine.bridge(context_for(spine))) == {('aav_spine', 'spine_bridge')}
+    with pytest.raises(ValueError, match='bridge:=python'):
+        spine.bridge(context_for(spine, bridge='python'))
     bench = load('aav_bringup', 'bench.launch.py')
-    assert ('aav_spine_bridge', 'spine_bridge') in nodes(started(bench))
-    assert ('aav_spine', 'spine_bridge') in nodes(started(bench, bridge='python'))
+    assert ('aav_spine', 'spine_bridge') in nodes(started(bench))
 
 
 @pytest.fixture
@@ -469,8 +559,8 @@ def socketcan(monkeypatch):
 def test_the_car_passes_its_bridge_choice_to_the_spine(monkeypatch, socketcan):
     monkeypatch.setattr(CAR, 'load_machine', lambda machine: {'parts': {'spine': True}})
     assert included(started(CAR, machine='orin'))['spine.launch.py']['bridge'] == 'rust'
-    sent = included(started(CAR, machine='orin', bridge='python'))['spine.launch.py']
-    assert sent['bridge'] == 'python'
+    with pytest.raises(ValueError, match='bridge:=python'):
+        started(CAR, machine='orin', bridge='python')
     with pytest.raises(ValueError, match='bridge:=cpp'):
         started(CAR, machine='orin', bridge='cpp')
 
@@ -545,7 +635,7 @@ def test_no_socketcan_skips_the_can_bus(monkeypatch):
 
 
 def test_the_sensors_role_starts_no_can_sender():
-    spine = load('aav_spine', 'spine.launch.py')
+    spine = load('aav_spine_py', 'spine.launch.py')
 
     def socketcan_parts(**args):
         # The path as written: ros2_socketcan is Linux only, so it may not resolve here.
@@ -566,15 +656,12 @@ def test_the_sensors_role_starts_no_can_sender():
 
 
 # The camera streams (aav_camera_stream, docs/camera-pipeline.md): the camera Pi's H.264
-# streams to the Orin, one node per front camera, each with its own detector.
+# streams to the Orin, one node per front camera; the detector reads their pictures.
 
 @pytest.fixture
 def orin_kit(monkeypatch, tmp_path):
-    """Make this computer the Orin to be: JetPack's GStreamer and TensorRT, the engine built."""
-    (tmp_path / 'models').mkdir()
-    (tmp_path / 'models' / 'rf-detr-nano.engine').write_text('')
-    monkeypatch.setattr(CAR, 'workspace', lambda: str(tmp_path))
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', []))
+    """Make this computer the Orin: JetPack's GStreamer, ONNX Runtime, the model there."""
+    ready(monkeypatch, tmp_path)
     monkeypatch.setattr(CAR, 'found', lambda program: program)
     return tmp_path
 
@@ -587,61 +674,62 @@ def with_parts(monkeypatch, machine='orin', **parts):
     return config
 
 
-def test_the_orin_streams_both_front_cameras_with_rfdetr_inside(orin_kit):
+def test_the_orin_streams_both_front_cameras_and_the_detector_reads_them(orin_kit):
     sent = included(started(CAR, machine='orin'))
     stream = sent['camera_stream.launch.py']
     assert stream['host'] == '192.168.1.108'                     # CAM1-PI
     assert stream['cameras'] == 'front_left,front_right'
     assert stream['decoder'] == 'gst-nvidia'
-    assert (stream['detector'], stream['model']) == (
-        'rfdetr', str(orin_kit / 'models' / 'rf-detr-nano.engine'))
+    assert stream['camera_stream_impl'] == 'rust'
+    assert 'detector' not in stream and 'model' not in stream   # the streams run no model
     assert (stream['source'], stream['time_code'], stream['use_sim_time']) == (
         'real', 'false', 'false')
-    assert stream['labels'] == 'stop sign'
-    assert stream['publish_image'] == 'false'                  # the pictures stay inside
-    # The stream's own detector: no object_detector_orin beside it.
-    assert 'detector.launch.py' not in sent
-    # The watchdog, next to the mux here, watches both through their detections.
+    # The pictures go to the detector; its boxes are the only detections.
+    assert (stream['publish_image'], stream['publish_detections']) == ('true', 'false')
+    detector = sent['detector.launch.py']
+    assert detector['image'] == '/sensors/camera/front_left/image_raw'
+    assert detector['extra_images'] == '/sensors/camera/front_right/image_raw'
+    assert detector['model'] == str(orin_kit / 'models' / 'rf-detr-nano.onnx')
+    assert (detector['detector_impl'], detector['node_name']) == ('rust', 'object_detector_orin')
+    assert detector['labels'] == 'stop sign'
+    # The watchdog, next to the mux here, watches both through the detector's boxes.
     inputs = sent['watchdog.launch.py']['inputs'].split(',')
     assert inputs[-2:] == ['front_left_stream', 'front_right_stream']
     # The stop-sign watcher reads the same /perception/detections.
-    assert ('aav_stop_sign_rs', 'stop_sign_watcher') in nodes(started(CAR, machine='orin'))
+    assert ('aav_stop_sign', 'stop_sign_watcher') in nodes(started(CAR, machine='orin'))
 
 
-def test_the_orin_today_skips_the_streams_and_says_why(monkeypatch, tmp_path):
-    # No engine yet (it's built on the Orin itself), or no PyTorch here: no streams, so
-    # the watchdog doesn't wait for them, and the old detector part doesn't start instead.
-    monkeypatch.setattr(CAR, 'workspace', lambda: str(tmp_path))
-    monkeypatch.setattr(CAR, 'found', lambda program: program)
-    for lacking in ([], ['tensorrt']):
-        monkeypatch.setattr(CAR, 'lacks', lambda modules, m=lacking: ('python3', m))
-        sent = included(started(CAR, machine='orin'))
-        assert 'camera_stream.launch.py' not in sent
-        assert 'detector.launch.py' not in sent
-        assert '_stream' not in sent['watchdog.launch.py']['inputs']
+def test_without_the_detector_the_streams_send_their_own_detections(orin_kit, monkeypatch):
+    # No ONNX Runtime yet (the car kit's Jetson build): the streams run alone, and their
+    # empty detections keep the watchdog's camera rules fed.
+    monkeypatch.setattr(CAR, 'onnxruntime', lambda: ('', 'no ONNX Runtime library'))
+    sent = included(started(CAR, machine='orin'))
+    assert 'detector.launch.py' not in sent
+    stream = sent['camera_stream.launch.py']
+    assert (stream['publish_image'], stream['publish_detections']) == ('false', 'true')
+    assert 'front_left_stream' in sent['watchdog.launch.py']['inputs']
+    # The same with the detector switched off in the machine file.
+    with_parts(monkeypatch, detector=False)
+    stream = included(started(CAR, machine='orin'))['camera_stream.launch.py']
+    assert (stream['publish_image'], stream['publish_detections']) == ('false', 'true')
 
 
 def test_no_decoder_program_skips_the_streams(orin_kit, monkeypatch):
     asked = []
     monkeypatch.setattr(CAR, 'found', lambda program: asked.append(program))
-    assert 'camera_stream.launch.py' not in included(started(CAR, machine='orin'))
+    actions = started(CAR, machine='orin')
+    assert 'camera_stream.launch.py' not in included(actions)
     assert asked == ['/usr/bin/gst-launch-1.0']                 # JetPack's own
+    said = camera_said(actions)['camera_status_orin']
+    assert said['message'].startswith('NO CAMERA - the camera streams did not start')
 
 
-def test_detector_none_streams_without_pytorch(monkeypatch, tmp_path):
-    monkeypatch.setattr(CAR, 'found', lambda program: program)
-    monkeypatch.setattr(CAR, 'lacks', lambda modules: ('python3', ['torch']))
-    config = with_parts(monkeypatch)
-    config['camera_stream'] = {**config['camera_stream'], 'detector': 'none', 'model': ''}
+def test_the_camera_stream_is_rust_only(orin_kit):
     sent = included(started(CAR, machine='orin'))
-    assert sent['camera_stream.launch.py']['detector'] == 'none'
-    assert 'front_left_stream' in sent['watchdog.launch.py']['inputs']
-    # The Rust camera_stream by default (Ben, 18 Nov); camera_stream_impl:=python falls back.
     assert sent['camera_stream.launch.py']['camera_stream_impl'] == 'rust'
-    back = included(started(CAR, machine='orin', camera_stream_impl='python'))
-    assert back['camera_stream.launch.py']['camera_stream_impl'] == 'python'
-    with pytest.raises(ValueError, match='camera_stream_impl'):
-        started(CAR, machine='orin', camera_stream_impl='c')
+    for impl in ('python', 'c'):
+        with pytest.raises(ValueError, match='camera_stream_impl'):
+            started(CAR, machine='orin', camera_stream_impl=impl)
 
 
 def test_the_stream_settings_are_checked(orin_kit, monkeypatch):
@@ -649,8 +737,11 @@ def test_the_stream_settings_are_checked(orin_kit, monkeypatch):
     streams = dict(config['camera_stream'])
     for bad, match in (({'hots': 'pi'}, 'takes no'),
                        ({'source': 'sim'}, 'takes no'),           # the car's own: real
+                       ({'publish_detections': True}, 'takes no'),  # the car decides
                        ({'decoder': 'nvdec'}, 'decoder:=nvdec'),
-                       ({'model': 'models/yolo11n.engine'}, 'use detector:=yolo'),
+                       ({'decoder': 'opencv'}, 'opencv'),
+                       ({'model': 'models/rf-detr-nano.onnx'}, 'run no model'),
+                       ({'detector': 'rfdetr'}, 'run no model'),
                        ({'cameras': ' , '}, 'no cameras')):
         config['camera_stream'] = {**streams, **bad}
         with pytest.raises(RuntimeError, match=match):
@@ -660,23 +751,26 @@ def test_the_stream_settings_are_checked(orin_kit, monkeypatch):
         started(CAR, machine='orin')
 
 
-def test_the_detector_part_never_reads_a_streamed_camera(orin_kit, monkeypatch):
-    config = with_parts(monkeypatch, detector=True)
-    config['detector'] = {'detector': 'rfdetr'}
-    orin_kit.joinpath('models', 'rf-detr-nano.pth').write_text('')
-    # Its default image is the front left camera's, which the stream keeps inside.
-    assert 'detector.launch.py' not in included(started(CAR, machine='orin'))
-    # A camera that isn't streamed: it runs.
-    config['detector'] = {'detector': 'rfdetr', 'image': '/sensors/camera/rear/image_raw'}
-    assert included(started(CAR, machine='orin'))['detector.launch.py']['image'] == \
-        '/sensors/camera/rear/image_raw'
-    # Both kinds at once: the machine file must choose.
-    config['detector'] = {'detector': 'rfdetr', 'extra_images': '/sensors/camera/rear/image_raw'}
-    with pytest.raises(RuntimeError, match='keeps inside'):
-        started(CAR, machine='orin')
-    # Without the streams the detector part reads front_left as before.
-    with_parts(monkeypatch, detector=True, camera_stream=False)['detector'] = {}
-    assert 'detector.launch.py' in included(started(CAR, machine='orin'))
+def test_the_detector_reads_the_streams_unless_told(orin_kit, monkeypatch):
+    config = with_parts(monkeypatch)
+    # A camera that isn't streamed: the streams keep their own detections, no pictures.
+    config['detector'] = {'image': '/sensors/camera/rear/image_raw'}
+    sent = included(started(CAR, machine='orin'))
+    assert sent['detector.launch.py']['image'] == '/sensors/camera/rear/image_raw'
+    assert (sent['camera_stream.launch.py']['publish_image'],
+            sent['camera_stream.launch.py']['publish_detections']) == ('false', 'true')
+    # One streamed camera read: the pictures go out, and the streams' detections stay on
+    # (the other camera's watchdog rule needs them).
+    config['detector'] = {'extra_images': '/sensors/camera/rear/image_raw'}
+    sent = included(started(CAR, machine='orin'))
+    assert sent['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
+    assert (sent['camera_stream.launch.py']['publish_image'],
+            sent['camera_stream.launch.py']['publish_detections']) == ('true', 'true')
+    # Without the streams the detector reads front_left, its own default.
+    with_parts(monkeypatch, camera_stream=False)['detector'] = {}
+    sent = included(started(CAR, machine='orin'))
+    assert sent['detector.launch.py']['image'] == '/sensors/camera/front_left/image_raw'
+    assert sent['detector.launch.py']['extra_images'] == ''
 
 
 def test_usb_cam_and_the_stream_never_both_give_front_left(orin_kit, monkeypatch):
@@ -688,7 +782,7 @@ def test_usb_cam_and_the_stream_never_both_give_front_left(orin_kit, monkeypatch
 def test_camera_obstacles_gets_the_streams_lenses_and_road_users(orin_kit, monkeypatch):
     with_parts(monkeypatch, camera_obstacles=True)
     actions = started(CAR, machine='orin')
-    labels = included(actions)['camera_stream.launch.py']['labels'].split(',')
+    labels = included(actions)['detector.launch.py']['labels'].split(',')
     assert labels[0] == 'stop sign' and 'person' in labels and 'car' in labels
     [node] = [a for a in actions
               if isinstance(a, Node) and a.node_executable == 'camera_obstacles']
@@ -701,7 +795,7 @@ def test_camera_obstacles_gets_the_streams_lenses_and_road_users(orin_kit, monke
 
 
 def test_the_lane_finder_gets_the_front_left_picture_from_the_stream(orin_kit, monkeypatch):
-    with_parts(monkeypatch, lane=True)
+    with_parts(monkeypatch, lane=True, detector=False)
     assert included(started(CAR, machine='orin'))['camera_stream.launch.py'][
         'publish_image'] == 'true'
 
@@ -727,12 +821,11 @@ def test_the_car_day_stack_is_the_defaults():
     assert nav['planner'] == 'own'               # ours since Nav2 went (17 Nov)
     assert nav['reversing'] == 'true'
     assert nav['voxels'] == 'false'
-    assert nav.get('controller', 'mppi') == 'mppi'
-    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mppi_lag'
+    assert nav.get('tracker', vehicle.DEFAULT_TRACKER) == 'mpc'   # the MPC, the only one
     assert (nav['navigator'], nav['costmap'], nav['smoother']) == ('own', 'own', 'own')
     assert nav.get('amcl', 'false') == 'false'
     loc = included(started(CAR, machine='orin'))['localization.launch.py']
-    assert loc.get('ndt_ekf', 'false') == 'false' and loc.get('kiss_ekf', 'false') == 'false'
+    assert loc.get('ndt_ekf', 'false') == 'false'
     # NDT leading (TODO 210) is the sim's challenger: the car refuses it without NDT and
     # the lot's map (TODO 261), and NDT is off.
     assert loc['pose_source'] == 'gps'
@@ -753,7 +846,8 @@ def test_ndt_runs_on_the_orin_only_when_asked_with_its_map(lot_map):
     sent = included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map, start_x='4',
                             start_y='-2', start_yaw='0.5'))
     assert sent['ndt.launch.py'] == {
-        'use_sim_time': 'false', 'ndt_map': lot_map, 'ndt_chunks': '', 'ndt_x': '4',
+        'use_sim_time': 'false', 'ndt_map': lot_map, 'ndt_chunks': '', 'ndt_cubes': 'pcd',
+        'ndt_x': '4',
         'ndt_y': '-2', 'ndt_yaw': '0.5', 'ndt_from_global': 'false', 'ndt_min_score': '',
         'ndt_min_height': ''}
     # Into the global EKF (ndt_ekf:=auto, with its map, 3 Dec); the GPS still leads the
@@ -767,6 +861,45 @@ def test_ndt_runs_on_the_orin_only_when_asked_with_its_map(lot_map):
                                                     ndt_map=lot_map))
         assert found == bool(parts.get('ndt')), machine
     assert CAR.load_machine('orin')['parts']['ndt']
+    # The voxel map's baked levels, a switch on the car (the simulator's default).
+    voxels = included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map,
+                              ndt_cubes='voxels'))
+    assert voxels['ndt.launch.py']['ndt_cubes'] == 'voxels'
+
+
+def campus_tiles(root, approved=True):
+    """Make a small campus on the car: the link to chunks-1 (approved or not), NDT chunks."""
+    from aav_description import tiles_link
+    for name in ('chunks-0', 'chunks-1'):
+        (root / name / 'ndt').mkdir(parents=True)
+        (root / name / 'chunks.yaml').write_text('version: 3\norigin: [0, 0]\nsize: 64\n')
+    tiles_link.write_approval(root / 'chunks-0', 'Ben')
+    if approved:
+        tiles_link.write_approval(root / 'chunks-1', 'Ben')
+    os.symlink('chunks-1', root / 'chunks')
+    return root / 'chunks'
+
+
+def test_ndt_chunks_default_to_the_campus_tiles_resolved_once(monkeypatch, tmp_path, lot_map):
+    # The map joiner's G1 and step 6: one tiles folder on the car, the link resolved once.
+    link = campus_tiles(tmp_path / 'campus')
+    monkeypatch.setattr(vehicle, 'CAR_TILES', str(link))
+    sent = included(started(CAR, machine='orin', ndt='true'))
+    real = str((tmp_path / 'campus' / 'chunks-1' / 'ndt').resolve())
+    assert sent['ndt.launch.py']['ndt_chunks'] == real
+    assert sent['ndt.launch.py']['ndt_map'] == ''
+    # A map given by hand is its whole map, as before.
+    assert included(started(CAR, machine='orin', ndt='true', ndt_map=lot_map))[
+        'ndt.launch.py']['ndt_chunks'] == ''
+    # NDT never turns on by itself for the tiles (ndt_ekf:=auto waits for ndt_map:=).
+    assert 'ndt.launch.py' not in included(started(CAR, machine='orin'))
+
+
+def test_an_unapproved_folder_behind_the_link_is_refused(monkeypatch, tmp_path):
+    link = campus_tiles(tmp_path / 'campus', approved=False)
+    monkeypatch.setattr(vehicle, 'CAR_TILES', str(link))
+    with pytest.raises(ValueError, match='not approved'):
+        started(CAR, machine='orin', ndt='true')
 
 
 def test_ndt_ekf_is_on_with_a_map_and_never_needs_one(lot_map):
@@ -817,13 +950,6 @@ def test_ndt_leads_only_with_ndt_and_its_map(lot_map):
     # The default stays the GPS's.
     inputs = included(started(CAR, machine='orin'))['watchdog.launch.py']['inputs'].split(',')
     assert 'gps' in inputs and 'pose_check' not in inputs
-
-
-def test_the_diffusion_trial_speed_is_below_egos_own_cap():
-    ego = os.path.join(get_package_share_directory('aav_ego'), 'config', 'ego.yaml')
-    with open(ego) as f:
-        cap = float(yaml.safe_load(f)['ego']['ros__parameters']['max_speed'])
-    assert 0.0 < vehicle.DIFFUSION_TRIAL_SPEED <= cap
 
 
 LEGACY = load('aav_legacy', 'legacy.launch.py')
@@ -883,9 +1009,9 @@ def test_the_boot_self_test_runs_wherever_the_mux_does(socketcan):
 
 
 def test_the_self_test_launch_checks_its_names():
-    test = load('aav_self_test_rs', 'self_test.launch.py')
+    test = load('aav_self_test', 'self_test.launch.py')
     node = test.node(context_for(test, self_test_clocks='imu,gps'))[0]
-    assert (node.node_package, node.node_executable) == ('aav_self_test_rs', 'boot_self_test')
+    assert (node.node_package, node.node_executable) == ('aav_self_test', 'boot_self_test')
     with pytest.raises(ValueError, match='self_test_locks'):
         test.node(context_for(test, self_test_locks='watchdog,fence'))
     with pytest.raises(ValueError, match='self_test_actuators'):
@@ -994,17 +1120,18 @@ def test_goal_snap_reaches_navigation_off_by_default():
     assert sent['navigation.launch.py']['goal_snap'] == 'line'
 
 
-def test_the_behaviour_planner_is_off_unless_asked_and_ego_waits_only_for_one_that_runs():
+def test_the_behaviour_planner_is_on_by_default_and_ego_waits_only_for_one_that_runs():
+    # Ben, 13 Dec: "Car = ours": the behaviour planner and the things run on the car.
     def sent(**arguments):
         files = included(started(CAR, **arguments))
         nav = files.get('navigation.launch.py', {})
         return nav.get('behaviour'), nav.get('things'), files['ego.launch.py']['road_ahead']
 
-    assert sent(machine='orin') == ('false', 'false', 'false')
-    assert sent(machine='orin', behaviour='true') == ('true', 'true', 'true')
-    # Nothing to look through, or no navigation here: no planner, and ego waits for none.
-    assert sent(machine='orin', behaviour='true', lidar='false') == ('false',) * 3
-    assert sent(machine='motor_pi_alone', behaviour='true') == (None, None, 'false')
+    assert sent(machine='orin') == ('true', 'true', 'true')
+    # Off by hand: no planner, and ego waits for none.
+    assert sent(machine='orin', behaviour='false')[0::2] == ('false', 'false')
+    # No navigation here: no planner, and ego waits for none.
+    assert sent(machine='motor_pi_alone') == (None, None, 'false')
 
 
 def test_the_trajectory_reaches_navigation_on_by_default():
@@ -1069,7 +1196,7 @@ def test_a_car_file_refuses_a_wrong_domain_or_a_virtual_car(tmp_path, monkeypatc
         started(CAR, machine='orin', car_file=a_car_file(tmp_path))
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
     with pytest.raises(ValueError, match='this launch starts a real car'):
-        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'virtual', 'mppi-1'))
+        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'virtual', 'mpc-1'))
     assert nobody_there == []
 
 
@@ -1211,8 +1338,8 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path,
     started_nodes = stands.stands_nodes(context_for(stands, world=world))
     assert nodes(started_nodes) == {('aav_stands', 'stands_twin'),
                                     ('aav_stands', 'lidar_merge'),
-                                    ('aav_sim_models', 'sim_imu'),
-                                    ('aav_sim_models', 'sim_gps')}
+                                    ('aav_sim_nodes', 'sim_imu'),
+                                    ('aav_sim_nodes', 'sim_gps')}
     # Physics and sensor parts (G9): the real car's sim_imu and sim_gps get no model file,
     # so their covariances stay today's.
     context = context_for(stands, world=world)
@@ -1229,3 +1356,120 @@ def test_the_stands_launch_starts_the_twin_the_merge_and_the_stand_ins(tmp_path,
     assert stands.flat_boxes([[0, 1, 2, 3, 4, 5]]) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
     with pytest.raises(ValueError, match='six'):
         stands.flat_boxes([[0, 1]])
+
+
+# The car runs ours' picks (Ben, 13 Dec: "Car = ours"): stacks.yaml's car stack.
+OURS_ON_THE_ROAD = {'behaviour': 'true', 'things': 'true', 'kerbs': 'true',
+                    'plan_smoothing': 'strong', 'local_chunks': 'true',
+                    'map_correction': 'slow', 'tracker': 'mpc', 'planner': 'own'}
+
+
+def test_the_cars_defaults_are_ours_picks():
+    # One source: car.launch.py reads stacks.yaml's car stack, which is ours' picks. If
+    # either changes alone, this fails (and test_stacks.py's test_the_car_runs_ours_picks).
+    context = context_for(CAR, machine='all')
+    nav = included(CAR.launch_setup(context))['navigation.launch.py']
+    league = stacks.load()
+    for switch, value in stacks.switches(league, 'ours').items():
+        assert context.launch_configurations[switch] == value, switch
+    for switch, value in OURS_ON_THE_ROAD.items():
+        assert nav[switch] == value, switch
+
+
+def test_every_pick_can_be_undone_by_hand_or_by_stack_best():
+    nav = included(started(CAR, machine='all', behaviour='false', things='false',
+                           kerbs='false', plan_smoothing='nav2',
+                           local_chunks='false'))['navigation.launch.py']
+    assert (nav['behaviour'], nav['things'], nav['kerbs']) == ('false', 'false', 'false')
+    assert (nav['plan_smoothing'], nav['local_chunks']) == ('nav2', 'false')
+    # stack:=best: every champion, the car as it was before 13 Dec.
+    best = included(started(CAR, machine='all', stack='best'))
+    nav = best['navigation.launch.py']
+    assert (nav['behaviour'], nav['things'], nav['kerbs'], nav['plan_smoothing'],
+            nav['lane_route'], nav['costmap_chunks']) == ('false', 'false', 'false', 'nav2',
+                                                          '', '')
+    assert best['localization.launch.py']['lane_pose'] == 'false'
+    with pytest.raises(ValueError, match='stack:=teleport'):
+        started(CAR, machine='all', stack='teleport')
+
+
+def test_without_its_lane_map_the_car_still_starts_and_the_lane_parts_step_back():
+    sent = included(started(CAR, machine='all'))
+    nav, loc = sent['navigation.launch.py'], sent['localization.launch.py']
+    assert (nav['lane_route'], nav['lane_map'], nav['map_stops']) == ('', '', '')
+    assert (loc['lane_pose'], loc['lane_map']) == ('false', '')
+    # Even typed by hand: never refused for a missing lane map.
+    sent = included(started(CAR, machine='all', lane_pose='true', lane_route='true'))
+    assert sent['localization.launch.py']['lane_pose'] == 'false'
+    assert sent['navigation.launch.py']['lane_route'] == ''
+
+
+def test_with_its_lane_map_the_lane_parts_run(tmp_path, monkeypatch):
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
+    sent = included(started(CAR, machine='all', lane_map=str(lanes)))
+    nav, loc = sent['navigation.launch.py'], sent['localization.launch.py']
+    assert (nav['lane_route'], nav['lane_map'], nav['map_stops']) == (str(lanes),) * 3
+    assert nav['lane_graph'] == 'lanes_yaml' and nav['lane_costs'] == ''
+    assert (loc['lane_pose'], loc['lane_map'], loc['lane_pose_impl']) == (
+        'true', str(lanes), 'rust')
+    with pytest.raises(ValueError, match='lane_pose_impl'):     # the Python went 15 Dec
+        started(CAR, machine='all', lane_map=str(lanes), lane_pose_impl='python')
+    # The default place: where pixi run campus --to-orin copies it.
+    monkeypatch.setattr(vehicle, 'CAR_LANE_MAP', str(lanes))
+    assert included(started(CAR, machine='all'))['localization.launch.py'][
+        'lane_pose'] == 'true'
+    assert included(started(CAR, machine='all', lane_map='none'))['localization.launch.py'][
+        'lane_pose'] == 'false'
+
+
+def test_the_orin_runs_the_lane_finder_for_the_lane_pose(orin_kit, tmp_path):
+    # The Orin streams the front cameras and runs localization: the lane pose's lines
+    # come from the lane part there, which its machine file leaves off.
+    assert not CAR.load_machine('orin')['parts'].get('lane')
+    assert 'lane_finder.launch.py' not in included(started(CAR, machine='orin'))
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
+    sent = included(started(CAR, machine='orin', lane_map=str(lanes)))
+    assert sent['lane_finder.launch.py']['lane_finder_impl'] == 'rust'
+    assert sent['camera_stream.launch.py']['publish_image'] == 'true'
+    off = included(started(CAR, machine='orin', lane_map=str(lanes), lane_pose='false'))
+    assert 'lane_finder.launch.py' not in off
+
+
+def test_the_things_wait_for_a_lidar_where_navigation_runs():
+    nav = included(started(CAR, machine='all', lidar='false'))['navigation.launch.py']
+    assert nav['things'] == 'false' and nav['behaviour'] == 'true'
+
+
+def test_the_car_runs_only_its_one_way_of_each_level():
+    # The follower: the MPC, the only one since 15 Dec (MPPI went).
+    nav = included(started(CAR, machine='all'))['navigation.launch.py']
+    assert nav['tracker'] == 'mpc'
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(CAR, machine='all', tracker='mppi')
+    with pytest.raises(ValueError, match='tracker:=stanley'):
+        started(CAR, machine='all', tracker='stanley')
+
+
+def test_the_peer_world_is_off_by_default_and_needs_its_link():
+    # The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md, step 6): nothing of it
+    # starts on the car by default, and navigation gets virtual_things false.
+    sent = included(started(CAR, machine='orin'))
+    assert 'world_peer.launch.py' not in sent
+    assert sent['navigation.launch.py']['virtual_things'] == 'false'
+    with pytest.raises(ValueError, match='world_peer'):
+        started(CAR, machine='orin', virtual_things='true')
+    on = included(started(CAR, machine='orin', world_peer='true'))
+    assert on['world_peer.launch.py']['car_kind'] == 'real'
+    assert on['world_peer.launch.py']['virtual_things'] == 'false'
+
+
+def test_the_level_body_runs_on_the_car_only_when_asked():
+    level = ('aav_level_body', 'level_body')
+    plain = started(CAR, machine='all')
+    assert level not in nodes(plain)
+    assert 'status_level_body' not in included(plain)['watchdog.launch.py']['inputs'].split(',')
+    on = started(CAR, machine='all', level_body='true')
+    assert level in nodes(on)
+    assert 'status_level_body' in included(on)['watchdog.launch.py']['inputs'].split(',')

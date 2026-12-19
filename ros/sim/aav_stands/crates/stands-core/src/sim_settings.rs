@@ -11,6 +11,20 @@ use std::path::PathBuf;
 use sim_core::math::Pose;
 use sim_core::sensors::{Components, NoiseProfile};
 use sim_core::sim::{Geometry, Mounts, Rates, SensorNoise, Settings};
+use sim_core::world::World;
+
+/// m/s²: the stands model's gravity. Ravensim's became 9.81 on 17 Dec (RavenBody DQ4);
+/// the stands model keeps the 9.8 it had (DQ10), so the real car's stands data is today's.
+pub const GRAVITY: f64 = 9.8;
+
+/// The world as the stands model runs it: `world` with the stands model's own gravity.
+#[must_use]
+pub fn stands_world(world: World) -> World {
+    World {
+        gravity: GRAVITY,
+        ..world
+    }
+}
 
 /// The twin's step, s: Ravensim's own.
 pub const STEP: f64 = 0.001;
@@ -110,5 +124,15 @@ mod tests {
             ..twin
         };
         assert_eq!(flat.settings().ground_step, None);
+    }
+
+    #[test]
+    fn the_stands_keep_their_own_gravity() {
+        assert_eq!(stands_world(World::flat(10.0)).gravity, 9.8);
+        assert_ne!(
+            sim_core::world::GRAVITY,
+            GRAVITY,
+            "Ravensim's moved on (DQ4)"
+        );
     }
 }

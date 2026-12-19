@@ -22,7 +22,7 @@ GPS is in [Maps and position](maps-and-position.md).
 
 ```text
 goal ─► navigator ─► planner ─► path follower ─► smoother ─► stop zone ─► /drivers/nav/cmd_vel
-        (replan,     (lattice)   (mppi_lag)                  (radar,        ─► twist_mux ─► ego
+        (replan,     (lattice)   (mppi)                  (radar,        ─► twist_mux ─► ego
          recover)        └── costmaps ──┘                     lidar)
 ```
 
@@ -31,7 +31,7 @@ goal ─► navigator ─► planner ─► path follower ─► smoother ─►
 | **Goal** | where to go: a pose in the `map` frame | a click on the developer window's map, an action call, or GPS waypoints from `street_router` or the language tools |
 | **Navigator** | the boss: plan, follow, replan, recover | `aav_navigator` ([page](own-navigator.md)) |
 | **Planner** | finds a path from here to the goal | `aav_planner`: the State Lattice; Hybrid-A* with `planner_search:=hybrid` ([page](own-planner.md)) |
-| **Path follower** | steers along that path, 20 Hz | `aav_mppi_lag`: MPPI that knows the actuators' lag ([page](mppi-lag.md)); the one MPC, `tracker:=mpc_lag_rs`, is its challenger ([The league](league.md)) |
+| **Path follower** | steers along that path, 20 Hz | the one MPC (`aav_mpc`, the default since 13 Dec): it plans the steering and speed through the actuators' lag and keeps out of circles round things; `aav_mppi`, MPPI that knows the lag ([page](mppi.md)), is its challenger ([The league](league.md)) |
 | **Costmaps** | what is in the way | `aav_costmap` ([page](own-costmap.md)) |
 | **Smoother** | caps speed, acceleration and the steering's rate | `aav_smoother` ([page](own-smoother.md)) |
 | **Stop zone** | last-moment stop for radar or lidar points ahead | `aav_stop_zone`, a safety lock |
@@ -63,7 +63,7 @@ it searches.
 ## 2. The path follower
 
 Our follower is **MPPI**: it tries 2000 futures through a model of the car, and picks a
-blend of the best ([MPPI with lag](mppi-lag.md)). **Pure pursuit** is the easiest way in,
+blend of the best ([MPPI with lag](mppi.md)). **Pure pursuit** is the easiest way in,
 and `aav_drive_to_point` steers by it (as a follower it went on 26 Nov: [Trials](trials.md)).
 
 **Pure pursuit** is how you steer a bike: look at a point on the path a little ahead (the
@@ -195,7 +195,7 @@ street route (lat/lon points) ─► follow_gps_waypoints ─► each to map x, 
 
 | You want to | Run |
 |---|---|
-| Start Ravensim with our stack, then watch it | `pixi run sim`, then `pixi run ravensim` |
+| Start Ravensim with our stack, then watch it | `pixi run virtualcar`, then `pixi run ravensim` |
 | Send a goal by clicking | in the developer window (`pixi run ravensim`): click on its map |
 | Send a goal by command, 8 m ahead | `pixi run tools/ros.sh ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose "{pose: {header: {frame_id: map}, pose: {position: {x: 8.0, y: 0.0}, orientation: {w: 1.0}}}}"` |
 | Send one GPS waypoint (about 8 m east, 11 m north) | `pixi run tools/ros.sh ros2 action send_goal /follow_gps_waypoints nav2_msgs/action/FollowGPSWaypoints "{gps_poses: [{position: {latitude: 45.3861, longitude: -75.6959}, orientation: {w: 1.0}}]}"` |
@@ -207,9 +207,9 @@ street route (lat/lon points) ─► follow_gps_waypoints ─► each to map x, 
 
 | What | Where |
 |---|---|
-| The settings our nodes read (in Nav2's layout) | `ros/drivers/aav_navigation/config/nav2.yaml` |
-| Which nodes start; radar and lidar switches | `ros/drivers/aav_navigation/launch/navigation.launch.py` |
-| Maps | `ros/drivers/aav_navigation/maps/` (`empty`, `example_lot`) |
+| The settings our nodes read (in Nav2's layout) | `ros/plan/aav_navigation/config/nav2.yaml` |
+| Which nodes start; radar and lidar switches | `ros/plan/aav_navigation/launch/navigation.launch.py` |
+| Maps | `ros/plan/aav_navigation/maps/` (`empty`, `example_lot`) |
 | Footprint, turning radius, stop zone from the car's size | `ros/bringup/aav_description/aav_description/vehicle.py` |
-| Navigation's place among the drivers | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
+| Navigation's place among the drivers | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
 | Costmaps in detail; draw a map | [Costmaps](costmaps.md) |

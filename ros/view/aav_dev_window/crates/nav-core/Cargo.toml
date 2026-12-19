@@ -1,0 +1,18 @@
+[package]
+name = "nav-core"
+description = "The top-down navigation view, without the window: the car's trail, a marker's outline, the stop zone, the body, the scale bar and grid"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+map-core = { path = "../../../../hud/aav_hud/crates/map-core", default-features = false }  # Point, Pose
+serde = { version = "1", features = ["derive"], optional = true }
+
+[features]
+# wire: serde on the outline and the stop zone's action (aav_web's `update` frame; the
+#   screens in the browser, step 4).
+wire = ["dep:serde", "map-core/wire"]
+
+[lints]
+workspace = true

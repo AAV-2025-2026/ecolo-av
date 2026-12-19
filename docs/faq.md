@@ -112,8 +112,9 @@ The highest priority that spoke in the last 0.5 s.
 A lock holds every driver below its priority. A stop sign (30) and the sensor watchdog
 (30) hold go-to, navigation and the AI, never a person or a test. The no-timeout lock (60)
 holds every program while the car's ESP32 runs firmware with no command timeout
-(`frame_version: 1`): only people and the actuator tests drive then. The e-stop (255)
-holds everyone. The table lives in `ros/command_mux/aav_command_mux/config/twist_mux.yaml`.
+(`frame_version: 1`, the C++; the default is 2 since 12 Dec): only people and the actuator
+tests drive then. The e-stop (255)
+holds everyone. The table lives in `ros/safety/aav_command_mux/config/twist_mux.yaml`.
 
 ### What happens when I let go of the joystick?
 
@@ -150,7 +151,7 @@ slow camera frame then can't delay a brake command. See [The car, box by box](le
 Yes: a Velodyne VLP-16 on the roof (the 16 Oct audit). We run the stock ROS `velodyne`
 driver for it, no code of our own: `pixi run car orin` starts it on the Jetson, where the
 lidar sends its data ([Perception](perception.md#the-roof-lidar)). Ravensim has a generic
-one too: `pixi run sim world:=road` ([Simulation](simulation.md#the-lidar-the-sim-only)).
+one too: `pixi run virtualcar world:=road` ([Simulation](simulation.md#the-lidar-the-sim-only)).
 
 ### How does the car know where it is?
 
@@ -180,7 +181,7 @@ No. Almost everything runs on one laptop:
 | Run | You get |
 |---|---|
 | `pixi run turtle` | the command path, on a turtle |
-| `pixi run sim` | Ravensim: the car, its IMU, GPS and wheel speed; `world:=road` adds its camera and radar |
+| `pixi run virtualcar` | Ravensim: the car, its IMU, GPS and wheel speed; `world:=road` adds its camera and radar |
 | `pixi run bench` | the car's real software, with pretend boards |
 
 ### Can I use a Mac?
@@ -248,8 +249,8 @@ pixi run clear estop         #             and drives again
 |---|---|
 | What works | `docs/status.md` |
 | Decisions, Q1–Q34 | `docs/decisions.md` |
-| Driver priorities | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
-| ego's limits and timeout | `ros/ego/aav_ego/config/` |
+| Driver priorities | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
+| ego's limits and timeout | `ros/control/aav_ego/config/` |
 | Every topic | `docs/interfaces.yaml` |
 | The CAN frames | `firmware/can/aav.dbc` |
 | The car's measurements | `ros/bringup/aav_description/config/vehicle.yaml` |

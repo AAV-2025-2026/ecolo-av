@@ -15,6 +15,7 @@ when and why it went, and where its code and scores are kept.
 
 | Feature | Why | Who | Date | Status |
 |---|---|---|---|---|
+| CARLA adapter (`aav_carla`, `pixi run carla-car`) | Realistic camera pictures, once the NVIDIA computer runs CARLA. Built and tested without a server; never run against one (no Mac version). **Dropped 17 Dec** (Ben): Ravensim draws the cameras; the campus OpenStreetMap download moved to `maps/osm/` (`pixi run get campus-osm`). Git tag `save/carla-2026-12-17`; [Lessons learned](lessons-learned.md) | Ben | 2026-10-15 | built |
 | Gazebo backend (`aav_gazebo`) | The car in 3D with Ackermann steering, an IMU and GPS, to test Nav2 before the car. **Removed 16 Nov** (Ben: "lets do it"): Ravensim took its place; its nodes, worlds and sim models live on in `aav_sim_models` ([Gazebo, as it was](gazebo-as-it-was.md)) | Ben | 2026-10-09 | sim |
 
 ## HUD
@@ -28,6 +29,12 @@ when and why it went, and where its code and scores are kept.
 
 | Feature | Why | Who | Date | Status |
 |---|---|---|---|---|
-| [Watch from a laptop](foxglove-as-it-was.md) (Foxglove and Lichtblick) | One bridge and four layouts to watch any profile from a laptop. **Removed 28 Nov** (Ben: "Remove it"; the developer window took its plots and timeline) | Ben | 2026-10-24 | sim |
+| [Watch from a laptop](foxglove-as-it-was.md) (Foxglove and Lichtblick) | One bridge and four layouts to watch any profile from a laptop. **Removed 28 Nov** (Ben: "Remove it"; the developer window took its plots and timeline; tag `save/rviz-foxglove-2026-11-28`); **dropped for good 17 Dec** (Ben), tag `save/foxglove-2026-12-17`; [Lessons learned](lessons-learned.md) | Ben | 2026-10-24 | sim |
 | [Cockpit layout](foxglove-as-it-was.md#cockpit) and Gazebo's chase camera | Every driving detail on one screen, like Foxglove's nuScenes demo, so one window replaces Gazebo's, RViz and the HUD while we try the algorithms. **Removed 28 Nov** (Ben: "Remove it"; the developer window took its plots and timeline) | Ben | 2026-11-01 | sim |
 | [Drive screen](foxglove-as-it-was.md#cockpit): the cockpit with the localizers and the algorithms table (`aav_run_info`, `/system/algorithms`) | Ben, 3 Nov: one screen for driving (Gazebo, Nav2, the cubes), one for the hardware, "just the stuff we control"; the cockpit now also shows each localizer and which algorithms the run uses. **Removed 28 Nov** (Ben: "Remove it"; the developer window took its plots and timeline) | Ben | 2026-11-03 | sim |
+
+## Navigation
+
+| Feature | Why | Who | Date | Status |
+|---|---|---|---|---|
+| [Diffusion planner](trials-log.md#diffusion-2-nov-a-model-draws-the-lattice-guards) (`planner:=diffusion`, `aav_diffusion_planner`; the `diffusion` Pixi task's `data`, `train`) | Ben, 1-2 Nov: "Is this using a model to make this happen. Can we do it", then "I want that in" (in 0.2). A small flow-matching model, trained on the lattice's and Hybrid-A*'s paths, draws 16 routes; a guard (G1-G8: collisions, turns, heading, reversing, length) checks them, and the lattice's route is the fallback when none passes or the model is late (simplex). Off by default. Ben, 7 Nov: "We want diffusion": on the car in 0.3 only as a trial, `diffusion_trial:=true`, at 0.5 m/s at most (refused without the switch or faster), the guard and every lock as always; each gear's run smoothed on its own (the U-turn); TensorRT, FP16 and `measure diffusion` for the Orin. Gazebo, 2 Nov: every leg, 63 % of routes from the model. Ben, 19 Nov (TODO 243): its model from Rust, `diffusion_impl:=rust` (`aav_diffusion_rs`), Core ML whole, 9.7 ms a plan; the node read no costmap from ours (QoS), fixed. 2 Dec league: every leg, sway 0.020 lot / 0.081 University against the base's 0.021 / 0.057: it never beat the base. Removed 13 Dec, tag `save/diffusion-2026-12-13`; **dropped for good 17 Dec** (Ben), tag `save/diffusion-2026-12-17`; [Lessons learned](lessons-learned.md) | Ben | 2026-11-19 | built |

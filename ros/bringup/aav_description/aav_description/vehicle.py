@@ -5,7 +5,7 @@ The launch files use this so the car's measurements live in one file:
 
     from aav_description import vehicle
     v = vehicle.load()['vehicle']
-    vehicle.min_turning_radius(v)    # Nav2 SmacPlannerHybrid, MPPI Ackermann
+    vehicle.min_turning_radius(v)    # the car's tightest turn (base_link)
     vehicle.footprint(v)             # Nav2 costmaps
     vehicle.stop_zone_points(v)      # Nav2 collision_monitor: ahead, going forward
     vehicle.rear_stop_zone_points(v) # ... and behind, reversing
@@ -14,12 +14,11 @@ The launch files use this so the car's measurements live in one file:
     vehicle.nav2_rewrites(v, reversing, planner)  # Nav2's file: forward only, or reversing too
     vehicle.check_planner(name, real)  # planner:=, only the car-shaped ones on the car
     vehicle.check_ndt_ekf(value, ndt_map, present, where)  # ndt_ekf:=auto: on with a map
-    vehicle.nav2_tuned(nav2, v, reversing, max_speed, radar, lidar, ghost,  # what
-                       controller)                              # RewrittenYaml can't write
+    vehicle.nav2_tuned(nav2, v, reversing, max_speed, radar, lidar, ghost)  # what
+                                                                # RewrittenYaml can't write
     vehicle.ego_params(vehicle.load())          # ego: the whole file (the actuators too)
-    vehicle.track_params(nav2, cfg, ego, max_speed)  # what the MPCs share (tracker:=)
-    vehicle.mppi_lag_params(nav2, cfg, ego, max_speed, reversing, lane)  # aav_mppi_lag's
-    vehicle.mpc_lag_rs_params(nav2, cfg, ego, max_speed)  # aav_mpc_lag's (tracker:=mpc_lag_rs)
+    vehicle.track_params(nav2, cfg, ego, max_speed)  # the follower's speed and checks
+    vehicle.mpc_params(nav2, cfg, ego, max_speed)  # aav_mpc's (tracker:=mpc)
     vehicle.check_speed_loop(name, tracker)  # speed_loop:=, the profile every car model assumes
     vehicle.check_speed_loop_model(name, car_loop, tracker)  # speed_loop_model:=, '' = car's
     vehicle.centre_of_mass(v, front, rear, front_lifted, lift)   # from the scales (M7, M7b)
@@ -224,6 +223,17 @@ GROUND_CLEARANCE = 0.3  # m
 # and the plan each once a second), too late for a gentle pass (16 Nov). Not further: the
 # ground at 20 m is 0.6 m up with the car pitched 1.7 degrees.
 PLANNER_SEES = 18.0
+# s: how long the planner's copy of the lidar keeps each marking scan (14 Dec). With only
+# the newest, a car parked 17 m off came and went between the global costmap's updates (a
+# far face hit by a few beams), so IsPathValid sometimes found the old path clear for 9 s.
+PLANNER_REMEMBERS = 2.0
+# m: with the one voxel map (voxel_map), how far the planner sees: past PLANNER_SEES the map's
+# coarse 0.5 m cubes (/perception/voxel_map/far, from VOXEL_FAR_FROM), fine near and coarse
+# far (TODO 22). The band is cut over the fitted road, not base_link's height, so the
+# ground rising at 20 m isn't an obstacle. The live map holds points out to the band's
+# range_max (30 m).
+VOXEL_FAR_FROM = 12.0
+VOXEL_FAR_TO = 30.0
 OVERHEAD_MARGIN = 0.5   # m above the body's height
 
 
@@ -445,35 +455,128 @@ def check_ndt_ekf(value, ndt_map, present, where, blocked=''):
     return True, f'NDT on: {ndt_map}'
 
 
-# The follower's tuning block in nav2.yaml (controller_server's FollowPath): mppi, Nav2's
-# MPPI block, which mppi_lag and the trackers read. Nav2's controller_server, and with it
-# Regulated Pure Pursuit (rpp), went with Nav2 on 17 Nov (TODO 184): its scores are in
-# docs/history/league-results-2026-11-16.md and docs/history/nav2-as-it-was.md.
-CONTROLLERS = ('mppi',)
-DEFAULT_CONTROLLER = 'mppi'
-# nav2_tuned's layouts of FollowPath: mppi, the MPPI block copied there (what the launch
-# always picks); rpp, the file's own FollowPath kept (Regulated Pure Pursuit's numbers; and
-# a part of nav2.yaml with no MPPI block, as tests give).
-TUNED_CONTROLLERS = ('rpp', 'mppi')
+# The car's lane map (car.launch.py lane_map:=, 13 Dec): the lanes.yaml its lane parts read,
+# found as NDT's map is (ndt_ekf:=auto): with the file, the stack's lane parts run (the lane
+# pose, the lane-centre route, the road ahead on the lane, the map's stop lines); without
+# it each falls back to its champion's way, said in one line. Never required. Empty: where
+# pixi run campus --to-orin copies the campus's; none (or false, off): no lane map.
+CAR_LANE_MAP = '~/aav/maps/campus/lanes.yaml'
+NO_LANE_MAP = ('none', 'false', 'off')
 
 
-# The path followers (tracker:=, docs/trials.md): each serves follow_path. mppi_lag, the
-# default since Nav2 went (17 Nov), is aav_mppi_lag's node (Rust): Nav2's MPPI ported, on a
-# car model with the actuators' lag (docs/mppi-lag.md). mpc_lag_rs is aav_mpc_lag's node
-# (Rust): the one MPC (3 Dec, docs/designs/2026-12-03_one-mpc.md), a challenger. 'none'
-# (Nav2's controller_server) went with Nav2; pure_pursuit, stanley and lqr on 26 Nov (Ben:
+def car_lane_map(given, exists=os.path.isfile):
+    """
+    Return (the car's lanes.yaml, why there is none): one of the two is ''.
+
+    given: lane_map:= (empty: CAR_LANE_MAP; none, false or off: no lane map). A path that
+    isn't there is no lane map, not an error: the car still starts.
+    """
+    given = str(given or '').strip()
+    if given.lower() in NO_LANE_MAP:
+        return '', f'lane_map:={given}'
+    path = os.path.expanduser(given or CAR_LANE_MAP)
+    if exists(path):
+        return path, ''
+    return '', f'no lane map at {path} (pixi run campus --to-orin)'
+
+
+# The car's campus tiles: the link pixi run campus --to-orin copies as a real folder.
+CAR_TILES = '~/aav/maps/campus/chunks'
+NO_CHUNKS = ('off', 'false', 'none')
+
+
+def car_ndt_chunks(given, ndt_map='', tiles=None):
+    """
+    Return ndt_chunks:= for the car's NDT: '' for none, else the NDT layer's real folder.
+
+    given: ndt_chunks:= (off, false or none: none; a folder: it). Empty, with no ndt_map:=
+    given: the campus tiles' ndt/ (`CAR_TILES`, the map joiner's G1: one tiles folder on
+    the car) when they are there, else none; with ndt_map:= given, its whole map. The
+    link is resolved once, and a folder that is not approved is refused
+    (tiles_link.LinkError, a ValueError). It turns NDT on by itself only with
+    ndt:=true (or ndt_ekf:=true): ndt_ekf:=auto still waits for ndt_map:=.
+    """
+    from aav_description import tiles_link
+    given = str(given or '').strip()
+    if given.lower() in NO_CHUNKS:
+        return ''
+    if given:
+        return str(tiles_link.resolve_tiles_path(given))
+    if str(ndt_map or '').strip():
+        return ''
+    folder = os.path.expanduser(tiles or CAR_TILES)
+    if not os.path.isfile(os.path.join(folder, 'chunks.yaml')):
+        return ''
+    return str(tiles_link.resolve_tiles_path(os.path.join(folder, 'ndt')))
+
+
+def car_lane_parts(picks, lane_map, why=''):
+    """
+    Return (the lane parts' launch values, one line for the log) for the car.
+
+    picks: the resolved switches (lane_pose, lane_route, behaviour, lane_costs,
+    lane_source: 'true'/'false' and a source name). lane_map: the lanes.yaml ('' for
+    none); why: why there is none. The values: lane_pose (bool), and the lanes.yaml each
+    of lane_route, lane_map (the road ahead's line), map_stops and lane_costs reads, ''
+    where it is off. Without the map each part picked falls back to the champion's way.
+    """
+    def on(name):
+        return str(picks.get(name, 'false')).strip().lower() == 'true'
+
+    wanted = {'lane_pose': on('lane_pose'), 'lane_route': on('lane_route'),
+              'road ahead': on('behaviour'),
+              'lane_costs': on('lane_costs') and picks.get('lane_source', 'map') != 'camera'}
+    have = bool(lane_map)
+    values = {'lane_pose': wanted['lane_pose'] and have,
+              'lane_route': lane_map if wanted['lane_route'] else '',
+              'lane_map': lane_map if wanted['road ahead'] else '',
+              'map_stops': lane_map if wanted['road ahead'] else '',
+              'lane_costs': lane_map if wanted['lane_costs'] else ''}
+    picked = [name for name, want in wanted.items() if want]
+    if not picked:
+        return values, f'lane map: {lane_map or "none"}, no lane part picked'
+    if have:
+        return values, f'lane map: {lane_map}: {", ".join(picked)} on it'
+    fallback = {'lane_pose': 'lane_pose off (the EKF without it)',
+                'lane_route': 'lane_route off (the lattice alone)',
+                'road ahead': "the road ahead on /plan's line, no map stop lines",
+                'lane_costs': 'no lane costs from the map'}
+    return values, f'lane map: none ({why}): ' + ', '.join(fallback[p] for p in picked)
+
+
+def car_costmap_chunks(given, map_yaml):
+    """
+    Return costmap_chunks:= for the car's navigation: '' for the whole map, else a folder.
+
+    off (false, empty): the whole map. auto (true): the chunks/ folder beside map:= when
+    it has a chunks.yaml (pixi run campus makes the campus's), else the whole map: the
+    car's default map is empty, so there it is the whole (empty) map, as before 13 Dec.
+    Anything else: that folder.
+    """
+    given = str(given or '').strip()
+    if given.lower() in ('', 'off', 'false'):
+        return ''
+    if given.lower() in ('auto', 'true'):
+        folder = os.path.join(os.path.dirname(os.path.abspath(map_yaml)), 'chunks')
+        return folder if os.path.isfile(os.path.join(folder, 'chunks.yaml')) else ''
+    return given
+
+
+# The path follower (tracker:=): it serves follow_path. mpc, the only one since 15 Dec
+# (Ben: "commit to the path"), is aav_mpc's node (Rust): the one MPC with its barriers
+# (3 Dec, docs/designs/2026-12-03_one-mpc.md). The switch stays so a new one can join it.
+# MPPI (aav_mppi, Nav2's MPPI ported, the champion from 17 Nov to 13 Dec) went on 15 Dec
+# (git tag save/mppi-2026-12-15; its scores in docs/league-results-2026-12-13.md).
+# Nav2's controller_server went with Nav2 (17 Nov), Regulated Pure Pursuit with it;
+# pure_pursuit, stanley and lqr on 26 Nov (Ben:
 # "aren't used really at all"; git tag save/trackers-stanley-lqr-pp-2026-11-26); the
-# Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants).
-# mpc_data is aav_mpc_data's node (Rust): a
-# data-driven MPC (DeePC), not used by the stack, never a
-# default: only tracker:=mpc_data starts it.
-TRACKERS = ('mppi_lag', 'mpc_lag_rs', 'mpc_data')
-DEFAULT_TRACKER = 'mppi_lag'
-# The trackers that drive forwards only: refused with reversing:=true. None since 20 Nov:
-# mppi_lag reverses as Nav2's MPPI does (Ben, 14 Nov: "The car can reverse"); mpc_lag_rs
-# since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc_lag's gears.rs).
-# mpc_data (off by default) drives forward only.
-FORWARD_ONLY_TRACKERS = ('mpc_data',)
+# Python MPCs (aav_track's mpc, mpc_full, mpc_lag) on 3 Dec (git tag save/mpc-variants);
+# the data-driven MPC (aav_mpc_data) on 13 Dec (Ben; git tag save/mpc-data).
+TRACKERS = ('mpc',)
+DEFAULT_TRACKER = 'mpc'
+# The trackers that drive forwards only: refused with reversing:=true. None: mpc reverses
+# since 20 Nov (TODO 213: each backwards stretch mirrored, aav_mpc's gears.rs).
+FORWARD_ONLY_TRACKERS = ()
 
 
 def check_tracker(tracker, reversing=False):
@@ -489,7 +592,7 @@ def check_tracker(tracker, reversing=False):
 
 # Whose costmaps (costmap:=, docs/own-costmap.md): own (aav_costmap), the only one since
 # Nav2's went (17 Nov, TODO 184); the switch stays so a challenger can join it. Its raw
-# local costmap, for aav_mppi_lag; its local costmap, for the screens' look ahead.
+# local costmap; its local costmap, for the screens' look ahead.
 COSTMAPS = ('own',)
 DEFAULT_COSTMAP = 'own'
 COSTMAP_RAW_TOPICS = {'own': '/drivers/nav/costmap/local_raw'}
@@ -538,9 +641,10 @@ def check_smoother(smoother):
 
 
 # Which voxels node cuts the lidar into cubes (voxels:= or screen_cubes:=, voxels_impl:=):
-# rust (aav_voxels_rs, the default since 9 Dec: the same node name, topics and answers as
-# the Python, about 8 times faster) or python (aav_voxels, the fallback). Each one's package.
-VOXELS_IMPLS = {'python': 'aav_voxels', 'rust': 'aav_voxels_rs'}
+# rust (aav_voxels, the default since 9 Dec: the same node name, topics and answers as
+# the Python, about 8 times faster). The Python (aav_voxels_py) went on 15 Dec (git tag
+# save/python-fallbacks-2026-12-15). The switch stays, a hook.
+VOXELS_IMPLS = {'rust': 'aav_voxels'}
 DEFAULT_VOXELS_IMPL = 'rust'
 
 
@@ -552,11 +656,11 @@ def check_voxels_impl(impl):
     return name
 
 
-# Which lidar_scan flattens the lidar (lidar:=true, lidar_impl:=): rust (aav_lidar_rs, the
+# Which lidar_scan flattens the lidar (lidar:=true, lidar_impl:=): rust (aav_lidar, the
 # default since 17 Nov: the same node name, topics and ranges, 2 % of a core against 5 %).
 # The Python node (aav_lidar's) went on 22 Nov (tag save/python-fallbacks-1); aav_lidar
 # keeps scan.py and ground.py, which other code imports. The switch stays, a hook.
-LIDAR_IMPLS = {'rust': 'aav_lidar_rs'}
+LIDAR_IMPLS = {'rust': 'aav_lidar'}
 DEFAULT_LIDAR_IMPL = 'rust'
 
 
@@ -568,10 +672,10 @@ def check_lidar_impl(impl):
     return name
 
 
-# Which AMCL runs (amcl:=true, amcl_impl:=): rust (aav_amcl_rs, the default since 18 Nov,
+# Which AMCL runs (amcl:=true, amcl_impl:=): rust (aav_amcl, the default since 18 Nov,
 # TODO 231: stock's topics, parameters and frames, a plain node). Stock nav2_amcl, the last
 # of Nav2, went on 20 Nov (TODO 232, tag save/nav2-amcl); the switch stays, a hook.
-AMCL_IMPLS = {'rust': 'aav_amcl_rs'}
+AMCL_IMPLS = {'rust': 'aav_amcl'}
 DEFAULT_AMCL_IMPL = 'rust'
 
 
@@ -583,11 +687,11 @@ def check_amcl_impl(impl):
     return name
 
 
-# Which things node tracks the cubes (things:=true, things_impl:=): rust (aav_things_rs,
+# Which things node tracks the cubes (things:=true, things_impl:=): rust (aav_things,
 # the default since 17 Nov: the same node name, topics, parameters and things, 1.5 % of a
 # core against 7.5 %). The Python went on 20 Nov (tag save/python-things); the switch
 # stays, a challenger's hook.
-THINGS_IMPLS = {'rust': 'aav_things_rs'}
+THINGS_IMPLS = {'rust': 'aav_things'}
 DEFAULT_THINGS_IMPL = 'rust'
 
 
@@ -599,63 +703,129 @@ def check_things_impl(impl):
     return name
 
 
-# Which object detector runs (detector.launch.py, sim.launch.py detector_impl:=): rust
-# (aav_detector_rs: RF-DETR's ONNX through ONNX Runtime, 8 ms a picture against 14.7,
-# docs/onnx.md) or python (aav_detector: PyTorch, Core ML or TensorRT). The same node name
-# and topics. Each one's package. auto, the default: rust where it can run, else python
-# (pick_detector_impl): it isn't built on Linux yet, and it only reads RF-DETR's .onnx.
-DETECTOR_IMPLS = {'python': 'aav_detector', 'rust': 'aav_detector_rs'}
-DEFAULT_DETECTOR_IMPL = 'auto'
+# The lidar group (aav_lidar_group's lidar_group; navigation.launch.py lidar_group:=true,
+# the default since 13 Dec, docs/designs/2026-12-13_lidar-merge.md): the nodes it can run
+# in one program, by name, each with the package whose node it is.
+LIDAR_GROUP = {'lidar_scan': 'aav_lidar', 'voxels': 'aav_voxels', 'things': 'aav_things',
+               'radar_clusters': 'aav_radar_clusters'}
 
 
-# Which model worker the diffusion planner runs (navigation.launch.py, sim.launch.py
-# diffusion_impl:=): python (worker.py in the learn environment; the default) or rust
-# (aav_diffusion_rs's diffusion_worker: the same pipe, ONNX Runtime from Rust, a
-# challenger, docs/onnx.md). The node, its guard and the lattice's fallback are the same.
-DIFFUSION_IMPLS = ('python', 'rust')
-DEFAULT_DIFFUSION_IMPL = 'python'
-
-
-def check_diffusion_impl(impl):
-    """Return the diffusion worker's language (lower case), or raise ValueError: what to pick."""
-    name = str(impl).strip().lower()
-    if name not in DIFFUSION_IMPLS:
-        raise ValueError(f'diffusion_impl:={impl}: pick one of {", ".join(DIFFUSION_IMPLS)}')
-    return name
+# Which object detector runs (aav_detector's detector.launch.py; sim, lab and car
+# detector_impl:=): rust (aav_detector: RF-DETR through Core ML itself on a Mac, ONNX
+# Runtime elsewhere: TensorRT, then CUDA, then the CPU on the Orin). The only one since 17
+# Dec (TODO 2a: the Python detector, aav_detector_py, removed; tag
+# save/camera-stream-detector-py-2026-12-17). auto, the old default, means rust. The
+# switch stays, a hook.
+DETECTOR_IMPLS = {'rust': 'aav_detector'}
+DEFAULT_DETECTOR_IMPL = 'rust'
+PYTHON_DETECTOR_GONE = ('the Python detector (aav_detector_py) was removed on 17 Dec (tag '
+                        'save/camera-stream-detector-py-2026-12-17)')
 
 
 def check_detector_impl(impl):
-    """Return the detector's language (lower case) or auto; else a ValueError: what to pick."""
+    """Return the detector's language: rust (auto and empty mean rust); else a ValueError."""
     name = str(impl).strip().lower()
-    if name not in (*DETECTOR_IMPLS, 'auto'):
-        raise ValueError(
-            f'detector_impl:={impl}: pick one of {", ".join(sorted((*DETECTOR_IMPLS, "auto")))}')
+    if name in ('', 'auto'):
+        return 'rust'
+    if name == 'python':
+        raise ValueError(f'detector_impl:={impl}: {PYTHON_DETECTOR_GONE}: pick rust')
+    if name not in DETECTOR_IMPLS:
+        raise ValueError(f'detector_impl:={impl}: pick rust (or auto)')
     return name
 
 
-def pick_detector_impl(impl, built, has_model, detector='rfdetr', model='', compressed='false'):
-    """
-    Return rust or python: what was asked, or for auto whichever can run here.
+# The detector's model files, from the repository's root: Core ML's package on a Mac
+# (Core ML itself), the ONNX file elsewhere (ONNX Runtime). tools/export_model.py makes both.
+DETECTOR_ONNX = 'models/rf-detr-nano.onnx'
+DETECTOR_PACKAGE = 'models/rf-detr-nano.mlpackage'
+DETECTOR_MODELS = ('.onnx', '.mlpackage', '.mlmodel', '.mlmodelc')
 
-    built: aav_detector_rs's detector is installed. has_model: its own rf-detr-nano.onnx is
-    here. The Rust one reads only RF-DETR, from an .onnx file, off raw pictures.
+
+def detector_models(model, platform):
     """
-    impl = check_detector_impl(impl)
-    if impl != 'auto':
-        return impl
+    Return the model files the detector may read, best first.
+
+    model:= if given, else this computer's own (a Mac: the Core ML package, then the ONNX
+    file; elsewhere the ONNX).
+
+    A model it can't read (YOLO's .pt, PyTorch's .pth, a TensorRT .engine: the Python
+    detector's) is a ValueError, saying how to make one it can.
+    """
     model = str(model).strip()
-    readable = model.endswith('.onnx') if model else has_model
-    plain = (str(detector).strip().lower() == 'rfdetr'
-             and str(compressed).strip().lower() != 'true')
-    return 'rust' if built and readable and plain else 'python'
+    if model:
+        if not model.lower().endswith(DETECTOR_MODELS):
+            raise ValueError(f'model:={model}: the detector reads RF-DETR as an .onnx (or, on a '
+                             'Mac, an .mlpackage): pixi run -e ml python3 '
+                             'tools/export_model.py --format onnx. '
+                             f'{PYTHON_DETECTOR_GONE}, and with it .pth, .pt and .engine')
+        return [model]
+    if platform == 'darwin':
+        return [DETECTOR_PACKAGE, DETECTOR_ONNX]
+    return [DETECTOR_ONNX]
+
+
+# Linux: where the detector's ONNX Runtime library is looked for (aav_detector opens it
+# when it starts, ort's load-dynamic: nothing is linked). ORT_DYLIB_PATH, when set, wins.
+# The car kit's (car_install.sh: the Jetson build, TensorRT and CUDA in) first.
+ORT_DYLIB_ENV = 'ORT_DYLIB_PATH'
+ONNXRUNTIME_LIB = 'libonnxruntime.so'
+
+
+def onnxruntime_places(home, root, conda_prefix=''):
+    """Return where a libonnxruntime.so is looked for, in order (absolute paths)."""
+    places = [os.path.join(home, 'aav-jazzy', 'onnxruntime', 'lib', ONNXRUNTIME_LIB),
+              os.path.join(root, 'vendor', 'onnxruntime', 'lib', ONNXRUNTIME_LIB)]
+    if conda_prefix:
+        places.append(os.path.join(conda_prefix, 'lib', ONNXRUNTIME_LIB))
+    places += [os.path.join(d, ONNXRUNTIME_LIB) for d in (
+        '/usr/local/lib', '/usr/lib/aarch64-linux-gnu', '/usr/lib/x86_64-linux-gnu', '/usr/lib')]
+    return places
+
+
+def onnxruntime_library(environ, home, root, exists=os.path.exists):
+    """
+    Return (the libonnxruntime.so to open, where it came from), or ('', why none).
+
+    ORT_DYLIB_PATH if set (it must exist), else the first of onnxruntime_places.
+    """
+    given = str(environ.get(ORT_DYLIB_ENV, '')).strip()
+    if given:
+        if exists(given):
+            return given, ORT_DYLIB_ENV
+        return '', f'{ORT_DYLIB_ENV}={given}: no such file'
+    for place in onnxruntime_places(home, root, environ.get('CONDA_PREFIX', '')):
+        if exists(place):
+            return place, place
+    return '', (f'no ONNX Runtime library ({ONNXRUNTIME_LIB}): the car kit puts the Jetson '
+                'build in ~/aav-jazzy/onnxruntime (docs/onnx.md); or set '
+                f'{ORT_DYLIB_ENV}')
+
+
+def detector_problem(platform, built, models, exists, runtime_why=''):
+    """
+    Return why the detector can't run here, or ''.
+
+    built: aav_detector's detector is installed. models: detector_models's list, made
+    absolute; the first that exists is the one it reads. runtime_why: off a Mac,
+    onnxruntime_library's reason ('' when found); a Mac has ONNX Runtime linked in.
+    """
+    if not built:
+        return 'aav_detector is not built here (pixi run build)'
+    if not any(exists(m) for m in models):
+        return (f'{" or ".join(models)} is missing. Make it with pixi run -e ml python3 '
+                'tools/export_model.py --format onnx (a Mac: --format coreml), or '
+                'pixi run get models')
+    if platform != 'darwin' and runtime_why:
+        return runtime_why
+    return ''
 
 
 # Which ego runs (ego.launch.py, car.launch.py, sim.launch.py ego_impl:=): rust
-# (aav_ego_rs: ego and look_ahead in one process; the default on the car and in the
+# (aav_ego: ego and look_ahead in one process; the default on the car and in the
 # simulator, Ben, 16 Nov). The Python nodes (aav_ego's two) went on 22 Nov (tag
 # save/python-fallbacks-1); aav_ego keeps the launch file, the config and the maths.
 # The switch stays, a hook.
-EGO_IMPLS = {'rust': 'aav_ego_rs'}
+EGO_IMPLS = {'rust': 'aav_ego'}
 DEFAULT_EGO_IMPL = 'rust'
 # The simulator's default: the car's since 16 Nov (the name stays for sim.launch.py).
 SIM_DEFAULT_EGO_IMPL = DEFAULT_EGO_IMPL
@@ -670,20 +840,20 @@ def check_ego_impl(impl):
 
 
 # Which behaviour node runs, with behaviour:=true (navigation.launch.py, car.launch.py,
-# sim.launch.py behaviour_impl:=): rust (aav_behaviour_rs, the default on the car and in
+# sim.launch.py behaviour_impl:=): rust (aav_behaviour, the default on the car and in
 # the simulator, Ben, 16 Nov). The Python went on 20 Nov (tag save/python-behaviour); the
 # switch stays, a challenger's hook.
-BEHAVIOUR_IMPLS = {'rust': 'aav_behaviour_rs'}
+BEHAVIOUR_IMPLS = {'rust': 'aav_behaviour'}
 DEFAULT_BEHAVIOUR_IMPL = 'rust'
 # The simulator's default: the car's since 16 Nov (the name stays for sim.launch.py).
 SIM_DEFAULT_BEHAVIOUR_IMPL = DEFAULT_BEHAVIOUR_IMPL
 
 
 # Which sensor watchdog runs (watchdog.launch.py, car.launch.py, sim.launch.py
-# watchdog_impl:=): rust (aav_watchdog_rs, the default since Ben decided, 16 Nov:
+# watchdog_impl:=): rust (aav_watchdog, the default since Ben decided, 16 Nov:
 # "watchdog in rust sure"). The Python went on 20 Nov (tag save/python-safety-nodes); the
 # switch stays, a challenger's hook.
-WATCHDOG_IMPLS = {'rust': 'aav_watchdog_rs'}
+WATCHDOG_IMPLS = {'rust': 'aav_watchdog'}
 DEFAULT_WATCHDOG_IMPL = 'rust'
 
 
@@ -696,12 +866,12 @@ def check_watchdog_impl(impl):
 
 
 # Which sensor mux and output mux run (io_mux.launch.py, car.launch.py, sim.launch.py
-# io_mux_impl:=): rust (aav_io_mux_rs, the default on the car and in the simulator since
+# io_mux_impl:=): rust (aav_io_mux, the default on the car and in the simulator since
 # Ben decided, 17 Nov: "Rust tomorrow ... I don't think we want to do this again later").
 # The Python nodes (aav_io_mux's) went on 22 Nov (tag save/python-fallbacks-1); that
 # package keeps the launch file and the rules. Both muxes switch together; the switch
 # stays, a hook.
-IO_MUX_IMPLS = {'rust': 'aav_io_mux_rs'}
+IO_MUX_IMPLS = {'rust': 'aav_io_mux'}
 DEFAULT_IO_MUX_IMPL = 'rust'
 
 
@@ -714,10 +884,11 @@ def check_io_mux_impl(impl):
 
 
 # Which legacy_uart_bridge runs (legacy.launch.py, car.launch.py, sim.launch.py esp32:=true;
-# legacy_impl:=): rust (aav_legacy_rs, the default since Ben decided, 17 Nov: "Rust
-# tomorrow ... I don't think we want to do this again later") or python (aav_legacy: the
-# same node name, topics, parameters and frames; kept until a car day proves the Rust).
-LEGACY_IMPLS = {'python': 'aav_legacy', 'rust': 'aav_legacy_rs'}
+# legacy_impl:=): rust (aav_legacy, the default since Ben decided, 17 Nov: "Rust
+# tomorrow ... I don't think we want to do this again later"). legacy_impl:=python went on
+# 15 Dec (Ben: one path); the Python bridge itself on 17 Dec, its package (aav_legacy_py)
+# folded into aav_legacy (tag save/legacy-py-2026-12-17b). A hook.
+LEGACY_IMPLS = {'rust': 'aav_legacy'}
 DEFAULT_LEGACY_IMPL = 'rust'
 
 
@@ -730,8 +901,9 @@ def check_legacy_impl(impl):
 
 
 # Which rc_driver runs (rc.launch.py, legacy.launch.py, car.launch.py; rc_impl:=): rust
-# (aav_rc_rs, the default since 17 Nov, with the bridge) or python (aav_rc).
-RC_IMPLS = {'python': 'aav_rc', 'rust': 'aav_rc_rs'}
+# (aav_rc, the default since 17 Nov, with the bridge). The Python (aav_rc_py) went on
+# 15 Dec (git tag save/python-fallbacks-2026-12-15). The switch stays, a hook.
+RC_IMPLS = {'rust': 'aav_rc'}
 DEFAULT_RC_IMPL = 'rust'
 
 
@@ -744,11 +916,11 @@ def check_rc_impl(impl):
 
 
 # Which point_driver drives to one point (drive_to_point.launch.py, and the sim, bench and car
-# profiles that start it; drive_to_point_impl:=): rust (aav_drive_to_point_rs, the default
+# profiles that start it; drive_to_point_impl:=): rust (aav_drive_to_point, the default
 # since 18 Nov). The Python node and client (aav_drive_to_point's) went on 22 Nov (tag
 # save/python-fallbacks-1); that package keeps the launch file, the config and the maths.
 # The switch stays, a hook.
-DRIVE_TO_POINT_IMPLS = {'rust': 'aav_drive_to_point_rs'}
+DRIVE_TO_POINT_IMPLS = {'rust': 'aav_drive_to_point'}
 DEFAULT_DRIVE_TO_POINT_IMPL = 'rust'
 
 
@@ -762,10 +934,10 @@ def check_drive_to_point_impl(impl):
 
 
 # Which arm_when_open arms the stand-ins' spine (bench.launch.py arm:=true, ravensim.launch.py
-# spine:=true; arm_when_open_impl:=): rust (aav_spine_bridge's, beside the Rust bridge, the
-# default since 18 Nov). The Python (aav_spine's) went on 22 Nov (tag
+# spine:=true; arm_when_open_impl:=): rust (aav_spine's, beside the Rust bridge, the
+# default since 18 Nov). The Python (aav_spine_py's) went on 22 Nov (tag
 # save/python-fallbacks-1); the switch stays, a hook.
-ARM_WHEN_OPEN_IMPLS = {'rust': 'aav_spine_bridge'}
+ARM_WHEN_OPEN_IMPLS = {'rust': 'aav_spine'}
 DEFAULT_ARM_WHEN_OPEN_IMPL = 'rust'
 
 
@@ -780,12 +952,12 @@ def check_arm_when_open_impl(impl):
 
 # Which lane_finder finds the lane lines (lane_finder.launch.py, and every profile that starts
 # it: lane:=true, lane_pose:=true, the car's lane part; lane_finder_impl:=): rust
-# (aav_lane_finder_rs, the default since Ben, 18 Nov: "it helps the car stay on the correct
+# (aav_lane_finder, the default since Ben, 18 Nov: "it helps the car stay on the correct
 # side"; no OpenCV) or learned (aav_lane_finder_learned, a challenger, TODO 262b: our
 # UFLD-v2-style model through ONNX Runtime, the same message; needs models/lane-ufld.onnx).
 # Each one's package. The Python node (aav_lane_finder's) went on 22 Nov (tag
 # save/python-fallbacks-1); that package keeps the launch file, the config and the maths.
-LANE_FINDER_IMPLS = {'rust': 'aav_lane_finder_rs', 'learned': 'aav_lane_finder_learned'}
+LANE_FINDER_IMPLS = {'rust': 'aav_lane_finder', 'learned': 'aav_lane_finder_learned'}
 DEFAULT_LANE_FINDER_IMPL = 'rust'
 
 
@@ -798,57 +970,64 @@ def check_lane_finder_impl(impl):
     return name
 
 
-# Which camera_stream pulls each camera Pi stream (camera_stream.launch.py, the car's
-# camera_stream part; camera_stream_impl:=): rust (aav_camera_stream_rs, the default since
-# Ben, 18 Nov: "lets port them to rust"; the same node name, topics, parameters and
-# diagnostics) or python (aav_camera_stream, the fallback). The Rust one runs no model: with
-# a detector (rfdetr, yolo) or decoder:=opencv, the Python one runs (camera_stream_runs).
-CAMERA_STREAM_IMPLS = {'python': 'aav_camera_stream', 'rust': 'aav_camera_stream_rs'}
+# Which camera_stream pulls each camera Pi stream (aav_camera_stream's
+# camera_stream.launch.py, the car's camera_stream part; camera_stream_impl:=): rust
+# (aav_camera_stream, Ben, 18 Nov: "lets port them to rust"). It runs no model: the
+# detector (aav_detector) reads its image_raw. The only one since 17 Dec (TODO 2a: the
+# Python one, which ran the detector inside, removed; tag
+# save/camera-stream-detector-py-2026-12-17). The switch stays, a hook.
+CAMERA_STREAM_IMPLS = {'rust': 'aav_camera_stream'}
 DEFAULT_CAMERA_STREAM_IMPL = 'rust'
 
 
 def check_camera_stream_impl(impl):
     """Return camera_stream's language (lower case), or raise ValueError: what to pick."""
     name = str(impl).strip().lower()
+    if name == 'python':
+        raise ValueError(f'camera_stream_impl:={impl}: the Python camera_stream was removed '
+                         'on 17 Dec (tag save/camera-stream-detector-py-2026-12-17): pick rust')
     if name not in CAMERA_STREAM_IMPLS:
         raise ValueError(f'camera_stream_impl:={impl}: pick one of '
                          f'{", ".join(CAMERA_STREAM_IMPLS)}')
     return name
 
 
-def camera_stream_runs(impl, detector, decoder):
-    """
-    Return (the language that runs, why it isn't the one asked for, or '').
+# The camera stream's decoders (aav_camera_stream's stream-core decoders.rs) and the
+# program each runs, for car.launch.py's check that this computer has it. '': the node
+# picks (auto; gst-soft and gst-mac: the gst environment's GStreamer, or the system's).
+STREAM_DECODERS = ('auto', 'ffmpeg', 'gst-nvidia', 'gst-soft', 'gst-mac')
+DECODER_PROGRAMS = {'ffmpeg': 'ffmpeg', 'gst-nvidia': '/usr/bin/gst-launch-1.0'}
 
-    The Rust camera_stream has no model and no in-process OpenCV decoder: with a detector
-    or decoder:=opencv, the Python one runs instead.
-    """
-    name = check_camera_stream_impl(impl)
-    if name == 'python':
-        return name, ''
-    if str(detector).strip().lower() != 'none':
-        return 'python', (f'detector:={detector} runs inside the Python camera_stream '
-                          '(the Rust one has no model)')
-    if str(decoder).strip() == 'opencv':
-        return 'python', 'decoder:=opencv decodes inside the Python camera_stream'
-    return name, ''
+
+def decoder_program(decoder, transport='tcp', program=''):
+    """Return the program a decoder runs ('' when the node picks), or raise ValueError."""
+    decoder = str(decoder).strip()
+    if decoder not in STREAM_DECODERS:
+        gone = (" (opencv was the Python camera_stream's, removed 17 Dec)"
+                if decoder == 'opencv' else '')
+        raise ValueError(f'decoder:={decoder}: use one of {", ".join(STREAM_DECODERS)}{gone}')
+    if str(transport).strip() not in ('tcp', 'udp'):
+        raise ValueError(f'transport:={transport}: use tcp or udp')
+    if decoder == 'auto':
+        return ''
+    return str(program).strip() or DECODER_PROGRAMS.get(decoder, '')
 
 
 # Which joy_alive runs (teleop.launch.py, car.launch.py; joy_alive_impl:=): rust
-# (aav_joy_alive_rs, the default since Ben, 17 Nov: "I don't think we want to do this again
+# (aav_joy_alive, the default since Ben, 17 Nov: "I don't think we want to do this again
 # later"). The Python went on 20 Nov (tag save/python-safety-nodes).
-JOY_ALIVE_IMPLS = {'rust': 'aav_joy_alive_rs'}
+JOY_ALIVE_IMPLS = {'rust': 'aav_joy_alive'}
 DEFAULT_JOY_ALIVE_IMPL = 'rust'
 
 # Which joystick driver runs (teleop.launch.py, sim.launch.py, car.launch.py; joy_teleop:=):
 # stock (teleop_twist_joy, the default: the steering stick is a turn rate) or ackermann
-# (aav_joy_teleop_rs, a challenger since 1 Dec: the stick is the wheels' angle, and a car
+# (aav_joy_teleop, a challenger since 1 Dec: the stick is the wheels' angle, and a car
 # command on /drivers/joy/car_cmd beside each twist). Both read teleop_twist_joy.yaml and
 # run as teleop_twist_joy_node.
-JOY_TELEOPS = {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop_rs'}
+JOY_TELEOPS = {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop'}
 JOY_TELEOP_EXECUTABLES = {'stock': 'teleop_node', 'ackermann': 'teleop_ackermann'}
 DEFAULT_JOY_TELEOP = 'stock'
-# teleop_twist_joy.yaml's settings aav_joy_teleop_rs reads (the others are stock's only).
+# teleop_twist_joy.yaml's settings aav_joy_teleop reads (the others are stock's only).
 JOY_TELEOP_KEYS = ('publish_stamped_twist', 'frame', 'require_enable_button', 'enable_button',
                    'enable_turbo_button', 'axis_linear.x', 'scale_linear.x',
                    'scale_linear_turbo.x', 'axis_angular.yaw', 'scale_angular.yaw',
@@ -877,7 +1056,7 @@ def _flat(params, prefix=''):
 
 def joy_teleop_params(teleop_yaml, cfg):
     """
-    Return aav_joy_teleop_rs's parameters: teleop_twist_joy.yaml's, and the car's.
+    Return aav_joy_teleop's parameters: teleop_twist_joy.yaml's, and the car's.
 
     teleop_yaml: the whole of teleop_twist_joy.yaml. Its section is named /**/... for any
     namespace, which an rclrs node never matches (joy_alive, 18 Nov), so the launch file
@@ -905,11 +1084,11 @@ def check_joy_alive_impl(impl):
 
 
 # Which geofence, stop_hold and goal_leash run (geofence_impl:=, stop_hold_impl:=,
-# goal_leash_impl:=): rust (aav_safety_rs, the defaults since 19 Nov: Ben, 16 Nov, "lets
+# goal_leash_impl:=): rust (aav_safety, the defaults since 19 Nov: Ben, 16 Nov, "lets
 # remove python were possible"; the Python's answers event by event and bit by bit). The
 # Python nodes went on 20 Nov (tag save/python-safety-nodes); the switches stay, hooks.
 # geofence.launch.py, navigation.launch.py, car, sim and bench pass them on.
-SAFETY_IMPLS = {'rust': 'aav_safety_rs'}
+SAFETY_IMPLS = {'rust': 'aav_safety'}
 GEOFENCE_IMPLS = STOP_HOLD_IMPLS = GOAL_LEASH_IMPLS = SAFETY_IMPLS
 DEFAULT_GEOFENCE_IMPL = 'rust'
 DEFAULT_STOP_HOLD_IMPL = 'rust'
@@ -939,9 +1118,9 @@ def check_goal_leash_impl(impl):
 
 
 # Which gps_heading runs (localization.launch.py, gps_heading_impl:=): rust
-# (aav_gps_heading_rs, the default since 19 Nov: course.py's answers to the bit). The
+# (aav_gps_heading, the default since 19 Nov: course.py's answers to the bit). The
 # Python went on 20 Nov (tag save/python-gps-heading); the switch stays, a challenger's hook.
-GPS_HEADING_IMPLS = {'rust': 'aav_gps_heading_rs'}
+GPS_HEADING_IMPLS = {'rust': 'aav_gps_heading'}
 DEFAULT_GPS_HEADING_IMPL = 'rust'
 
 
@@ -953,12 +1132,29 @@ def check_gps_heading_impl(impl):
     return name
 
 
+# Which lane_pose runs (localization.launch.py with lane_pose:=true, car and sim pass it on;
+# lane_pose_impl:=): rust (aav_lane_pose, the default since Ben, 13 Dec: "Lets try to
+# update everything to the modern versions all in rust"; lane_fix.py's answers on shared
+# vectors). The Python (aav_lane_pose_py) went on 15 Dec (git tag
+# save/python-fallbacks-2026-12-15). The switch stays, a hook.
+LANE_POSE_IMPLS = {'rust': 'aav_lane_pose'}
+DEFAULT_LANE_POSE_IMPL = 'rust'
+
+
+def check_lane_pose_impl(impl):
+    """Return lane_pose's language (lower case), or raise ValueError: what to pick."""
+    name = str(impl).strip().lower()
+    if name not in LANE_POSE_IMPLS:
+        raise ValueError(f'lane_pose_impl:={impl}: pick one of {", ".join(LANE_POSE_IMPLS)}')
+    return name
+
+
 # Which stop_sign_watcher runs (car.launch.py's stop_signs, sim.launch.py and
-# bench.launch.py with perception; stop_sign_impl:=): rust (aav_stop_sign_rs, the default
-# since Ben, 17 Nov). The Python node (aav_detector's) went on 22 Nov (tag
+# bench.launch.py with perception; stop_sign_impl:=): rust (aav_stop_sign, the default
+# since Ben, 17 Nov). The Python node (aav_detector_py's) went on 22 Nov (tag
 # save/python-fallbacks-1); its rules, stop_sign.py, stay there as the Rust's yardstick.
 # The switch stays, a hook.
-STOP_SIGN_IMPLS = {'rust': 'aav_stop_sign_rs'}
+STOP_SIGN_IMPLS = {'rust': 'aav_stop_sign'}
 DEFAULT_STOP_SIGN_IMPL = 'rust'
 
 
@@ -971,11 +1167,11 @@ def check_stop_sign_impl(impl):
 
 
 # Which localization_health runs (localization.launch.py, car.launch.py, sim.launch.py
-# localization_health_impl:=): rust (aav_localization_health_rs, the default on the car and
+# localization_health_impl:=): rust (aav_localization_health, the default on the car and
 # in the simulator, Ben, 16 Nov: the same answers at 1.5 % of a core against 9.4 %). The
 # Python went on 20 Nov (tag save/python-localization-health); the switch stays, a hook.
 # Warn only, so no safety lock.
-LOCALIZATION_HEALTH_IMPLS = {'rust': 'aav_localization_health_rs'}
+LOCALIZATION_HEALTH_IMPLS = {'rust': 'aav_localization_health'}
 DEFAULT_LOCALIZATION_HEALTH_IMPL = 'rust'
 # The simulator's default: the car's since 16 Nov (the name stays for sim.launch.py).
 SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL = DEFAULT_LOCALIZATION_HEALTH_IMPL
@@ -1002,17 +1198,17 @@ def check_behaviour_impl(impl):
 # speed_loop:=): spine-core's SpeedLoopProfile, car_model.SPEED_LOOP_PROFILES. Every node
 # with a model of the car predicts with the one the simulated car runs (TODO 163): ego's
 # trace (trace_speed_loop), the behaviour planner's stopping law,
-# aav_mpc_lag (mpc_lag.speed_loop), mppi_lag (speed_loop). The car's spine runs default.
+# aav_mpc (mpc.speed_loop). The car's spine runs default.
 DEFAULT_SPEED_LOOP = 'default'
 # Trackers whose model has only the PI's law: they can't predict the LQI.
-PI_ONLY_TRACKERS = ('mpc_lag_rs',)
+PI_ONLY_TRACKERS = ('mpc',)
 
 
 def check_speed_loop(name, tracker=None):
     """
     Return a speed loop profile's name (lower case), or raise ValueError saying what to pick.
 
-    tracker: the path follower that will predict it; mpc_lag_rs refuses the LQI.
+    tracker: the path follower that will predict it; mpc refuses the LQI.
     """
     profile = str(name).strip().lower()
     if profile not in SPEED_LOOP_PROFILES:
@@ -1067,7 +1263,7 @@ def navigator_action(action):
 
 # The navigator's BackUp recovery (TODO 319, Ben 30 Nov: "back up and look"). The roof
 # lidar's lowest beam (15 degrees down) meets the road lidar height / tan 15 deg out
-# (5.67 m): nearer, nothing is seen, and aav_voxels_rs keeps a kerb there for as long as
+# (5.67 m): nearer, nothing is seen, and aav_voxels keeps a kerb there for as long as
 # it stays (TODO 219). A car held before something there must back up until the spot
 # is in view again: then the lidar sees a real kerb once more, or sees through the spot
 # and forgets it. Without a lidar place, Nav2's own 1 m.
@@ -1144,15 +1340,13 @@ def navigator_params(v, reversing, waypoints='pass_through', replan_hz=None,
 
 # The planners (planner:=, docs/own-planner.md). own (aav_planner): Nav2's State Lattice
 # (and its Hybrid-A*, planner_search:=hybrid) ported to Rust, on the same primitives file
-# and penalties: the only one on the car. diffusion (aav_diffusion_planner, a trial:
-# docs/designs/2026-11-02_diffusion-planner.md): a model draws the path and a guard checks
-# it, our planner behind it as the fallback (TRIAL_PLANNERS: the block each plans from).
-# Nav2's planner_server and its planners (SmacPlannerHybrid, SmacPlannerLattice, Smac2D,
+# and penalties: the only one (TRIAL_PLANNERS: the block it plans from). Nav2's
+# planner_server and its planners (SmacPlannerHybrid, SmacPlannerLattice, Smac2D,
 # NavFn, Theta*) went with Nav2 on 17 Nov (TODO 184).
-PLANNERS = ('own', 'diffusion')
+PLANNERS = ('own',)
 CAR_PLANNERS = ('own',)
-TRIAL_PLANNERS = {'diffusion': 'lattice', 'own': 'lattice'}
-# Our planner's action; the navigator's (and the diffusion planner's fallback) calls it.
+TRIAL_PLANNERS = {'own': 'lattice'}
+# Our planner's action; the navigator calls it.
 OWN_PLANNER_ACTION = '/drivers/nav/planner/compute_path_to_pose'
 # ... and its through-poses action (the navigator's).
 OWN_PLANNER_THROUGH_ACTION = '/drivers/nav/planner/compute_path_through_poses'
@@ -1161,8 +1355,7 @@ DEFAULT_PLANNER = 'own'
 FORWARD_ONLY_PLANNER = 'own'
 # Each planner's block in nav2.yaml's planner_server (GridBased is hybrid's own): the
 # file keeps Nav2's layout, so our ports read the blocks they were tuned with.
-PLANNER_BLOCKS = {'hybrid': 'GridBased', 'lattice': 'Lattice', 'diffusion': 'Lattice',
-                  'own': 'Lattice'}
+PLANNER_BLOCKS = {'hybrid': 'GridBased', 'lattice': 'Lattice', 'own': 'Lattice'}
 
 
 def server_planner(planner):
@@ -1175,16 +1368,11 @@ LATTICE_TOLERANCE = 0.005
 # The lattice primitives files (lattice_headings:=): 16 headings, the default, and 32, a
 # trial (finer headings, more moves; tools/lattice_primitives.py --headings 32).
 LATTICE_HEADINGS = (16, 32)
-# The lattice's moves (lattice_moves:=): nav2, Nav2's generator's (straights and arcs, the
-# default); smooth and smooth_fast, trials: curvature that changes no faster than the
-# steering can turn at 1 m/s (ego's top speed) and at 2.5 m/s (the campus tours'), each
-# move straight at both ends (tools/lattice_smooth.py; 16 headings only).
-LATTICE_MOVES = ('nav2', 'smooth', 'smooth_fast')
 
 
 # Our planner's search (planner_search:=, with planner:=own; docs/own-planner.md): lattice,
-# Nav2's State Lattice ported (the default, the league's lattice_rs); hybrid, Nav2's
-# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid_rs), on nav2.yaml's GridBased
+# Nav2's State Lattice ported (the default, the league's lattice); hybrid, Nav2's
+# Hybrid-A* ported (SmacPlannerHybrid, a challenger: hybrid), on nav2.yaml's GridBased
 # block. Both in aav_planner, sharing the search, the checks, the estimates and the smoother.
 PLANNER_SEARCHES = ('lattice', 'hybrid')
 
@@ -1200,51 +1388,12 @@ def check_planner_search(search, planner='own'):
     return name
 
 
-# Where the lane planner's Lanelet2 lanes come from (lanes_from:=, with lane_route and
-# lane_graph:=lanelet2; Ben, 1 Dec: "chunked and loaded as we go"): osm, the whole map
-# read at the start (the default); tiles, a challenger (2 Dec): routed on the tiles' whole
-# road graph, the lane line from the map tiles' lanes/ chunks round the car and along the
-# route (aav_planner's tiled.rs; docs/map-tiles.md). Not lane_source:=, the costmap's.
-LANES_FROM = ('osm', 'tiles')
-DEFAULT_LANES_FROM = 'osm'
-
-
-def check_lanes_from(name, lane_graph='lanelet2'):
-    """Return lanes_from:= checked: osm or tiles (tiles with lane_graph:=lanelet2 only)."""
-    name = (name or DEFAULT_LANES_FROM).strip().lower()
-    if name not in LANES_FROM:
-        raise ValueError(f'lanes_from:={name}: one of {", ".join(LANES_FROM)}')
-    if name == 'tiles' and (lane_graph or '').strip() != 'lanelet2':
-        raise ValueError('lanes_from:=tiles needs lane_graph:=lanelet2 (the tiles hold '
-                         f'Lanelet2 lanes), not lane_graph:={lane_graph}')
-    return name
-
-
-def check_lattice_moves(moves):
-    """Return lattice_moves:= checked (empty: nav2), or raise ValueError saying what to pick."""
-    name = str(moves).strip().lower() or LATTICE_MOVES[0]
-    if name not in LATTICE_MOVES:
-        raise ValueError(f'lattice_moves:={moves}: pick one of {", ".join(LATTICE_MOVES)}')
-    return name
-
-
-def smooth_moves(moves):
-    """Return whether lattice_moves:= is one of the smooth trials (not Nav2's moves)."""
-    return check_lattice_moves(moves) != LATTICE_MOVES[0]
-
-
-def lattice_file_name(headings=LATTICE_HEADINGS[0], moves=LATTICE_MOVES[0]):
-    """Return the primitives file's name in aav_navigation's config/: headings, moves."""
+def lattice_file_name(headings=LATTICE_HEADINGS[0]):
+    """Return the primitives file's name in aav_navigation's config/, for its headings."""
     headings = int(headings)
     if headings not in LATTICE_HEADINGS:
         raise ValueError(f'lattice_headings:={headings}: pick one of '
                          f'{", ".join(str(h) for h in LATTICE_HEADINGS)}')
-    moves = check_lattice_moves(moves)
-    if smooth_moves(moves):
-        if headings != LATTICE_HEADINGS[0]:
-            raise ValueError(f'lattice_moves:={moves} has {LATTICE_HEADINGS[0]} headings only, '
-                             f'not lattice_headings:={headings}')
-        return f'lattice_ackermann_{moves}.json'
     tail = '' if headings == LATTICE_HEADINGS[0] else f'_{headings}'
     return f'lattice_ackermann{tail}.json'
 
@@ -1254,61 +1403,18 @@ def default_planner(reversing):
     return DEFAULT_PLANNER if reversing else FORWARD_ONLY_PLANNER
 
 
-# The diffusion planner's car trial (Ben, 7 Nov: "We want diffusion", in 0.3, low speed,
-# behind the guard and the locks). Only with car.launch.py diffusion_trial:=true, and then
-# ego and Nav2 are held to DIFFUSION_TRIAL_SPEED at most. 0.5 m/s: walking pace, the car's
-# own reverse limit (max_reverse_speed), so forwards and backwards are alike; at ego's
-# 2 m/s^2 the car stops in 0.06 m, plus 0.15 m for a 0.3 s stale command. Half of ego's
-# 1.0 m/s; never above it. The planner only draws the path: the guard (G1-G8) checks each,
-# the lattice is the fallback, and MPPI, collision_monitor, twist_mux's locks, ego, the
-# geofence and the spine's watchdog are the same as for the lattice.
-TRIAL_CAR_PLANNERS = ('diffusion',)
-DIFFUSION_TRIAL_SPEED = 0.5
-
-
-def diffusion_trial_speed(max_speed):
-    """
-    Return the diffusion car trial's top speed (m/s) from car.launch.py's max_speed:=.
-
-    Empty: DIFFUSION_TRIAL_SPEED. Above it, at or under 0, or not a number: ValueError.
-    """
-    text = str(max_speed).strip()
-    if not text:
-        return DIFFUSION_TRIAL_SPEED
-    try:
-        speed = float(text)
-    except ValueError:
-        raise ValueError(f'max_speed:={text}: a number of m/s, at most '
-                         f'{DIFFUSION_TRIAL_SPEED}') from None
-    if not 0.0 < speed <= DIFFUSION_TRIAL_SPEED:
-        raise ValueError(f'max_speed:={text}: the diffusion trial drives at most '
-                         f'{DIFFUSION_TRIAL_SPEED} m/s on the car (above 0); leave it empty '
-                         f'for {DIFFUSION_TRIAL_SPEED}')
-    return speed
-
-
-def check_planner(planner, real=False, trial=False):
+def check_planner(planner, real=False):
     """
     Return the planner's name (lower case), or raise ValueError saying what to pick.
 
     real: the launch drives the real car (data source REAL, car.launch.py). There only
     CAR_PLANNERS, whose paths keep to the turning radius: a corner from a grid planner is
     a path the car can't drive, and the safest answer is not to offer it at all.
-    trial: car.launch.py diffusion_trial:=true, which lets TRIAL_CAR_PLANNERS (the
-    diffusion planner, with the guard and the lattice behind it) on the car too, and only
-    those; car.launch.py then holds the speed to DIFFUSION_TRIAL_SPEED.
     """
     name = str(planner).strip().lower()
     if name not in PLANNERS:
         raise ValueError(f'planner:={planner}: pick one of {", ".join(PLANNERS)}')
-    if trial and name not in TRIAL_CAR_PLANNERS:
-        raise ValueError(f'diffusion_trial:=true is for planner:=diffusion only, not '
-                         f'planner:={name}')
-    if real and name in TRIAL_CAR_PLANNERS and not trial:
-        raise ValueError(f'planner:={name} is a trial: on the car only with '
-                         f'diffusion_trial:=true (and at most {DIFFUSION_TRIAL_SPEED} m/s). '
-                         f'Otherwise: {", ".join(CAR_PLANNERS)}')
-    if real and name not in CAR_PLANNERS + (TRIAL_CAR_PLANNERS if trial else ()):
+    if real and name not in CAR_PLANNERS:
         raise ValueError(f"planner:={name} ignores the car's turning radius: a trial for "
                          f'sim and bench only. On the car: {", ".join(CAR_PLANNERS)}')
     return name
@@ -1340,11 +1446,11 @@ def track_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_L
     """
     Return the MPCs' shared parameters: the same speed and "done" as Nav2's controllers.
 
-    nav2: nav2.yaml as loaded (not tuned: nav2_tuned puts MPPI's block under FollowPath);
+    nav2: nav2.yaml as loaded;
     cfg: vehicle.yaml (load()); ego: ego.yaml's ros__parameters, for its steering rate.
     The cruise speed is RPP's desired_linear_vel, or `max_speed` (sim_speed:=); the goal
     and progress checks are controller_server's; speeding up and slowing down are the
-    velocity smoother's. `speed_loop`: the profile mpc_lag_rs predicts (check_speed_loop).
+    velocity smoother's. `speed_loop`: the profile mpc predicts (check_speed_loop).
     `reversing`: it may back up, at vehicle.yaml's max_reverse_speed (0: forward only).
     """
     server = nav2['controller_server']['ros__parameters']
@@ -1374,75 +1480,37 @@ def track_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_L
         'max_steering_angle': float(v['max_steering_angle']),
         'max_steering_rate': rate,
         'stamped': bool(server.get('enable_stamped_cmd_vel', False)),
-        'mpc_lag.speed_loop': check_speed_loop(speed_loop),
+        'mpc.speed_loop': check_speed_loop(speed_loop),
         'max_reverse_speed': -reverse_limit(v, reversing),
     }
 
 
-# vehicle.yaml's actuator keys aav_mppi_lag's lag model takes (as actuators.<key>). The dead
+# vehicle.yaml's actuator keys the MPC's lag model takes (as actuators.<key>). The dead
 # times are optional there: 0 when unset.
-MPPI_LAG_ACTUATORS = ('max_accel', 'throttle_deadband', 'throttle_lag', 'max_brake',
-                      'brake_lag', 'drag', 'steer_rate', 'steer_lag', 'steer_offset',
-                      'steer_deadband', 'throttle_dead_time', 'brake_dead_time',
-                      'steer_dead_time')
+ACTUATOR_KEYS = ('max_accel', 'throttle_deadband', 'throttle_lag', 'max_brake',
+                 'brake_lag', 'drag', 'steer_rate', 'steer_lag', 'steer_offset',
+                 'steer_deadband', 'throttle_dead_time', 'brake_dead_time',
+                 'steer_dead_time')
 
 
-def mpc_lag_rs_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_LOOP,
-                      reversing=False):
+def mpc_params(nav2, cfg, ego=None, max_speed=None, speed_loop=DEFAULT_SPEED_LOOP,
+               reversing=False):
     """
-    Return aav_mpc_lag's parameters: track_params, and the car's actuators.
+    Return aav_mpc's parameters: track_params, and the car's actuators.
 
-    vehicle.yaml's actuators as actuators.<key> (MPPI_LAG_ACTUATORS, the same numbers
-    mppi_lag's lag model takes; the dead times 0 when unset). `reversing`: it may
+    vehicle.yaml's actuators as actuators.<key> (ACTUATOR_KEYS; the dead times 0 when
+    unset). `reversing`: it may
     back up, at vehicle.yaml's max_reverse_speed (0: forward only; TODO 213).
     """
     params = dict(track_params(nav2, cfg, ego, max_speed, speed_loop, reversing=reversing))
     act = cfg['actuators']
-    params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in MPPI_LAG_ACTUATORS})
+    params.update({f'actuators.{k}': float(act.get(k, 0.0)) for k in ACTUATOR_KEYS})
     return params
 
 
-# The keys of track_params that aav_mpc_data's node (mpc_data) declares.
-MPC_DATA_KEYS = ('odom_topic', 'cruise_speed', 'acceleration', 'deceleration',
-                 'transform_tolerance', 'xy_goal_tolerance', 'yaw_goal_tolerance',
-                 'progress_radius', 'progress_angle', 'progress_time', 'wheelbase',
-                 'max_steering_angle', 'max_steering_rate', 'stamped')
-
-
-def mpc_data_params(nav2, cfg, ego=None, max_speed=None):
-    """
-    Return aav_mpc_data's parameters (tracker:=mpc_data): track_params' MPC_DATA_KEYS.
-
-    Off by default, not used by the stack. The same speed,
-    ramps, checks and steering limits as the other followers get, so they race on the
-    same terms; the data-driven MPC's own settings are in its config/mpc_data.yaml.
-    """
-    params = track_params(nav2, cfg, ego, max_speed)
-    return {key: params[key] for key in MPC_DATA_KEYS}
-
-
-# nav2.yaml's MPPI settings it takes under the same name, and their types.
-MPPI_LAG_SAME = {'time_steps': int, 'model_dt': float, 'batch_size': int,
-                 'iteration_count': int, 'temperature': float, 'gamma': float,
-                 'vx_std': float, 'transform_tolerance': float, 'retry_attempt_limit': int}
-# The road ahead (aav_interfaces/RoadAhead, the behaviour planner's), which mppi_lag reads
-# for its LaneCritic when the lane map gives it edges.
+# The road ahead (aav_interfaces/RoadAhead, the behaviour planner's), which the MPC
+# reads for the behaviour's holds.
 ROAD_AHEAD_TOPIC = '/world/road_ahead'
-# LaneCritic's settings (ours; aav_mppi_lag critics.rs, docs/mppi-lag.md): per m² past a
-# lane line, per pose past a kerb (plus per m), every 2nd pose checked.
-LANE_CRITIC = {'soft_weight': 100.0, 'hard_weight': 1000.0, 'cost_power': 1,
-               'trajectory_point_step': 2}
-# ego.yaml's limits it models in front of the car (as ego.<key>).
-MPPI_LAG_EGO = ('max_acceleration', 'max_deceleration', 'max_steering_rate',
-                'min_speed_for_steering')
-
-
-def critic_value(key, value):
-    """Return a critic setting as its node declares it: cost_power whole, other numbers float."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return value
-    return int(value) if key in ('cost_power', 'offset_from_furthest',
-                                 'trajectory_point_step', 'mode') else float(value)
 
 
 def costmap_timeout(server, costmap):
@@ -1455,86 +1523,6 @@ def costmap_timeout(server, costmap):
     """
     wait = float(server.get('costmap_update_timeout', 0.3))
     return round(wait + 1.0 / float(costmap.get('publish_frequency', 1.0)), 3)
-
-
-def mppi_lag_params(nav2, cfg, ego=None, max_speed=None, reversing=False, lane=False,
-                    speed_loop=DEFAULT_SPEED_LOOP):
-    """
-    Return aav_mppi_lag's parameters: Nav2's MPPI block, its checks, and the car's lag.
-
-    nav2: nav2.yaml as loaded; cfg: vehicle.yaml (load()); ego: ego.yaml's
-    ros__parameters. MPPI's settings and critics are nav2.yaml's own (the MPPI block, as
-    controller:=mppi runs it), the goal and progress checks controller_server's, the
-    outline and inflation the local costmap's, the actuators vehicle.yaml's, the ramps
-    ego's. `max_speed` (sim_speed:=) sets vx_max and stretches prune_distance as
-    nav2_tuned does for Nav2's MPPI. `reversing` sets it up as nav2_tuned sets Nav2's
-    MPPI: vx_min -max_reverse_speed (else 0), the path followed stretch by stretch at its
-    cusps (enforce_path_inversion, nav2.yaml's tolerances), PathAngleCritic in mode 2,
-    and no PreferForwardCritic.
-    `lane` (behaviour:=true with a lane map: the road ahead has edges) reads
-    `ROAD_AHEAD_TOPIC` and adds our LaneCritic (`LANE_CRITIC`) to the critics; without it
-    the topic is empty and the critics are Nav2's, as before.
-    `speed_loop`: the spine's profile its model predicts (check_speed_loop).
-    """
-    server = nav2['controller_server']['ros__parameters']
-    mppi = server['MPPI']
-    goal = server[server['goal_checker_plugins'][0]]
-    progress = server[server['progress_checker_plugins'][0]]
-    local = nav2['local_costmap']['local_costmap']['ros__parameters']
-    v, act = cfg['vehicle'], cfg['actuators']
-    speed = float(max_speed) if max_speed else float(mppi['vx_max'])
-    ahead = float(mppi['time_steps']) * float(mppi['model_dt']) * speed
-    out = {name: kind(mppi[name]) for name, kind in MPPI_LAG_SAME.items() if name in mppi}
-    critics = list(mppi['critics'])
-    if reversing:
-        # As nav2_tuned's: the planner decides when to reverse (reverse_penalty).
-        critics = [c for c in critics if c != 'PreferForwardCritic']
-    if lane:
-        critics.append('LaneCritic')
-    out.update({
-        'rate_hz': float(server['controller_frequency']),
-        'odom_topic': server['odom_topic'],
-        'vx_max': speed,
-        'vx_min': reverse_limit(v, reversing),
-        'enforce_path_inversion': bool(reversing),
-        'inversion_xy_tolerance': float(mppi.get('inversion_xy_tolerance', 0.2)),
-        'inversion_yaw_tolerance': float(mppi.get('inversion_yaw_tolerance', 0.4)),
-        'prune_distance': max(float(mppi.get('prune_distance', 1.5)), ahead * 1.2),
-        'critics': critics,
-        'road_ahead_topic': ROAD_AHEAD_TOPIC if lane else '',
-        'xy_goal_tolerance': float(goal['xy_goal_tolerance']),
-        'yaw_goal_tolerance': float(goal['yaw_goal_tolerance']),
-        'progress_radius': float(progress['required_movement_radius']),
-        'progress_angle': float(progress.get('required_movement_angle', math.inf)),
-        'progress_time': float(progress['movement_time_allowance']),
-        'wheelbase': float(v['wheelbase']),
-        'max_steering_angle': float(v['max_steering_angle']),
-        'footprint': [float(c) for xy in footprint_points(v) for c in xy],
-        'footprint_padding': float(local.get('footprint_padding', 0.0)),
-        'inflation_radius': float(local['inflation_layer']['inflation_radius']),
-        'cost_scaling_factor': float(local['inflation_layer']['cost_scaling_factor']),
-        'track_unknown_space': bool(local.get('track_unknown_space', False)),
-        # s: a costmap older than this stops the car and fails the path. Nav2's
-        # controller waits costmap_update_timeout for a current one; ours sees the
-        # costmap only when it is published, so one publish period more.
-        'costmap_timeout': costmap_timeout(server, local),
-        'speed_loop': check_speed_loop(speed_loop),
-    })
-    for key in MPPI_LAG_ACTUATORS:
-        out[f'actuators.{key}'] = float(act.get(key, 0.0))
-    for key in MPPI_LAG_EGO:
-        if ego and key in ego:
-            out[f'ego.{key}'] = float(ego[key])
-    # Each critic's own settings, under its name, as Nav2 reads them.
-    for critic in critics:
-        for key, value in (mppi.get(critic) or {}).items():
-            out[f'{critic}.{key}'] = critic_value(key, value)
-    if lane:
-        out.update({f'LaneCritic.{k}': v for k, v in LANE_CRITIC.items()})
-    if reversing and 'PathAngleCritic' in critics:
-        # Mode 2, as nav2_tuned's: follow the path the way it faces, backwards too.
-        out['PathAngleCritic.mode'] = 2
-    return out
 
 
 # Nav2's own defaults for what nav2.yaml leaves out (costmap_2d's ObstacleLayer and
@@ -1681,13 +1669,13 @@ def costmap_params(tuned, v, radar=False, camera=False):
     return out
 
 
-def behaviour_params(nav2, cfg, ego=None, max_speed=None, controller=DEFAULT_CONTROLLER,
+def behaviour_params(nav2, cfg, ego=None, max_speed=None,
                      speed_loop=DEFAULT_SPEED_LOOP):
     """
-    Return aav_behaviour_rs's parameters: the cap's top, the lane ahead, ego's limits.
+    Return aav_behaviour's parameters: the cap's top, the lane ahead, ego's limits.
 
-    base_speed is the controller's own top speed (MPPI's vx_max, RPP's desired_linear_vel,
-    or `max_speed`, sim_speed:=): a higher cap would raise MPPI's envelope. front and
+    base_speed is the follower's own top speed (FollowPath's desired_linear_vel, the
+    MPC's cruise speed, or `max_speed`, sim_speed:=). front and
     half_width are the body's front bumper and half its width plus the stop zone's margin;
     stop_gap is the stop zone's reach (STOP_ZONE_AHEAD): the obstacle's final stop.
     speed_loop: the spine's profile the stopping law's lag comes from (check_speed_loop).
@@ -1698,8 +1686,6 @@ def behaviour_params(nav2, cfg, ego=None, max_speed=None, controller=DEFAULT_CON
     server = nav2['controller_server']['ros__parameters']
     if max_speed:
         base = float(max_speed)
-    elif controller == 'mppi':
-        base = float(server['MPPI']['vx_max'])
     else:
         base = float(server['FollowPath']['desired_linear_vel'])
     v = cfg['vehicle']
@@ -1813,16 +1799,34 @@ def costmap_chunks_block(folder, ahead=CHUNKS_AHEAD, margin=CHUNKS_MARGIN):
     """
     Return the global costmap's `chunks` block for aav_costmap: {dir, ahead, margin}.
 
-    folder: what map-chunks' chunk-map wrote (chunks.yaml, fine/i_j.pgm); made absolute.
-    Raises ValueError without its chunks.yaml, or with a negative ahead or margin.
+    folder: what map-chunks' chunk-map wrote (chunks.yaml, fine/i_j.pgm); made absolute,
+    the link maps/campus/chunks resolved once (the map joiner: the costmap keeps the real
+    folder). Raises ValueError without its chunks.yaml, for an unapproved folder
+    (tiles_link.LinkError), or with a negative ahead or margin.
     """
+    from aav_description import tiles_link
     path = os.path.abspath(folder)
     if not os.path.isfile(os.path.join(path, 'chunks.yaml')):
         raise ValueError(f'costmap_chunks:={folder}: no chunks.yaml there. Make the chunks '
                          'with pixi run campus (or map-chunks chunk-map)')
+    path = str(tiles_link.resolve_tiles_path(path))
     if not (math.isfinite(ahead) and ahead >= 0.0) or int(margin) < 0:
         raise ValueError(f'chunks: ahead {ahead} m and margin {margin} must be 0 or more')
     return {'dir': path, 'ahead': float(ahead), 'margin': int(margin)}
+
+
+# Hz: the global costmap's update and publish rate when it holds the whole map, not its
+# chunks (navigation.launch.py without costmap_chunks:=): 1, as until 17 Dec. nav2.yaml's
+# 4 Hz is for the chunks round the car; the campus whole is 41 MB a message.
+WHOLE_MAP_HZ = 1.0
+
+
+def with_global_rate(cfg, hz):
+    """Set the tuned nav2.yaml's global costmap to update and publish at `hz`; return cfg."""
+    block = cfg['global_costmap']['global_costmap']['ros__parameters']
+    block['update_frequency'] = float(hz)
+    block['publish_frequency'] = float(hz)
+    return cfg
 
 
 def with_global_window(cfg, metres):
@@ -1854,35 +1858,10 @@ def with_global_window(cfg, metres):
 PLAN_SMOOTHINGS = {'nav2': None, 'strong': {'w_data': 0.02, 'w_smooth': 0.3}}
 
 
-THINGS_TRACKERS = ('constant_velocity', 'per_kind')
-
-
-def check_things_tracker(value):
-    """Return things_tracker:= checked: constant_velocity (empty too) or per_kind (217)."""
-    value = str(value).strip().lower() or THINGS_TRACKERS[0]
-    if value not in THINGS_TRACKERS:
-        raise ValueError(f'things_tracker:={value}: one of {", ".join(THINGS_TRACKERS)}')
-    return value
-
-
-GROUNDS = ('plane', 'patchwork')
-
-
-def check_ground(value):
-    """Return ground:= checked: plane (empty too) or patchwork (TODO 215)."""
-    value = str(value).strip().lower() or GROUNDS[0]
-    if value not in GROUNDS:
-        raise ValueError(f'ground:={value}: one of {", ".join(GROUNDS)}')
-    return value
-
-
-MPPI_LAG_SAMPLINGS = ('correlated', 'smooth')
-
-
 # The followers that send a car command beside each twist (car_topic): the steering angle
 # itself, so the smoother and ego need no atan, and turn the wheels at a standstill (1 Dec,
 # docs/designs/2026-11-30_trajectories.md, option C).
-CAR_COMMAND_TRACKERS = ('mppi_lag', 'mpc_lag_rs')
+CAR_COMMAND_TRACKERS = ('mpc',)
 # The drivers whose car command ego listens for (car_cmd_drivers, /drivers/<d>/car_cmd):
 # navigation, and people too (Ben, 1 Dec: "ackermann all the way down"): the joystick
 # (joy_teleop:=ackermann) and the RC (rc_driver's car_command). A driver that sends none
@@ -1894,7 +1873,7 @@ def rc_car_command_params(rc_impl, value):
     """
     Return rc_driver's car_command parameter for car_command:= ({} when off).
 
-    Only the Rust rc_driver (aav_rc_rs) sends a car command: with rc_impl python, true is
+    Only the Rust rc_driver (aav_rc) sends a car command: with rc_impl python, true is
     refused, as ego would then listen for one that never comes.
     """
     if not check_car_command(value):
@@ -1935,7 +1914,7 @@ DEFAULT_TRAJECTORY = 'true'
 REFERENCES = ('path', 'trajectory')
 DEFAULT_REFERENCE = 'trajectory'
 # The followers that read /world/trajectory (trajectory_topic).
-REFERENCE_TRACKERS = ('mppi_lag', 'mpc_lag_rs')
+REFERENCE_TRACKERS = ('mpc',)
 TRAJECTORY_TOPIC = '/world/trajectory'
 
 
@@ -1959,59 +1938,27 @@ def check_reference(value, tracker=None, trajectory=None):
     return text
 
 
-def check_mpc_lag_corridor(value):
-    """Return mpc_lag_corridor:= as a bool: 'true' or 'false' (empty too: off)."""
+def check_mpc_corridor(value):
+    """Return mpc_corridor:= as a bool: 'true' or 'false' (empty too: off)."""
     text = str(value).strip().lower()
     if text not in ('', 'true', 'false'):
-        raise ValueError(f'mpc_lag_corridor:={value}: true or false')
+        raise ValueError(f'mpc_corridor:={value}: true or false')
     return text == 'true'
 
 
-def mpc_lag_corridor_params(cfg, lane_map):
+def mpc_corridor_params(cfg, lane_map, lanemap=''):
     """
-    Return mpc_lag_rs's corridor parameters (Ben, 26 Nov; docs/designs/2026-11-26_corridor.md).
+    Return mpc's corridor parameters (Ben, 26 Nov; docs/designs/2026-11-26_corridor.md).
 
-    lane_map: the lanes.yaml whose lines bound the corridor; half_width: half the car's
-    body width, from vehicle.yaml (never copied). The margin is the node's own
-    (config/mpc_lag_rs.yaml, corridor.margin).
+    lane_map: the lanes.yaml whose lines bound the corridor; lanemap: a tiles folder whose
+    lane layer bounds it instead (lanemap:=, the lane layer plan, step 5); half_width: half
+    the car's body width, from vehicle.yaml (never copied). The margin is the node's own
+    (config/mpc.yaml, corridor.margin).
     """
-    return {'corridor.lane_map': str(lane_map),
-            'corridor.half_width': float(cfg['vehicle']['body']['width']) / 2.0}
-
-
-def check_mppi_lag_sampling(value):
-    """Return mppi_lag_sampling:= checked: correlated or smooth (TODO 212)."""
-    value = str(value).strip() or MPPI_LAG_SAMPLINGS[0]
-    if value not in MPPI_LAG_SAMPLINGS:
-        raise ValueError(f'mppi_lag_sampling:={value}: one of {", ".join(MPPI_LAG_SAMPLINGS)}')
-    return value
-
-
-def check_steer_gamma(gamma):
-    """Return mppi_lag_steer_gamma:= as a float (0 or more), or raise ValueError saying why."""
-    try:
-        value = float(gamma)
-    except (TypeError, ValueError):
-        raise ValueError(f'mppi_lag_steer_gamma:={gamma}: a number, such as 0.05') from None
-    if not (math.isfinite(value) and value >= 0.0):
-        raise ValueError(f'mppi_lag_steer_gamma:={gamma}: 0 or more')
-    return value
-
-
-def check_mppi_batch(batch):
-    """
-    Return mppi_lag_batch:= as a whole number (1 or more), or raise ValueError saying why.
-
-    mppi_lag's samples a tick (its `batch_size`; nav2.yaml's 2000 when not given): 1000,
-    a challenger (TODO 152), half the work a tick on the Orin.
-    """
-    try:
-        value = int(str(batch).strip())
-    except (TypeError, ValueError):
-        raise ValueError(f'mppi_lag_batch:={batch}: a whole number, such as 1000') from None
-    if value < 1:
-        raise ValueError(f'mppi_lag_batch:={batch}: 1 or more')
-    return value
+    half_width = float(cfg['vehicle']['body']['width']) / 2.0
+    if lanemap:
+        return {'corridor.lanemap': str(lanemap), 'corridor.half_width': half_width}
+    return {'corridor.lane_map': str(lane_map), 'corridor.half_width': half_width}
 
 
 def check_plan_smoothing(smoothing):
@@ -2090,14 +2037,13 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
 
     RewrittenYaml takes a leaf key (every key of that name) or a whole dotted path. With
     `reversing`, Nav2 may drive backwards, at up to max_reverse_speed: the planner plans
-    Reeds-Shepp paths (forward and back), the controller follows them backwards, and MPPI
-    may go negative. Without it, the planner plans forward only (Dubins paths). The velocity
-    smoother's limit is a list, which RewrittenYaml can't write: see nav2_tuned.
+    Reeds-Shepp paths (forward and back), and the follower follows them backwards. Without
+    it, the planner plans forward only (Dubins paths). The velocity smoother's limit is a
+    list, which RewrittenYaml can't write: see nav2_tuned.
     A whole path that isn't in the file is added (RewrittenYaml's add_params), so the
     Hybrid planner's search model is written only with planner hybrid; the other planners'
     settings are nav2_tuned's.
     """
-    r = min_turning_radius(v)
     low, high = obstacle_heights(v)
     hybrid = ({'planner_server.ros__parameters.GridBased.motion_model_for_search':
                'REEDS_SHEPP' if reversing else 'DUBIN'} if planner == 'hybrid' else {})
@@ -2109,34 +2055,28 @@ def nav2_rewrites(v, reversing=False, planner='hybrid'):
         'voxels.ros__parameters.min_height': f'{low:.3f}',
         'voxels.ros__parameters.max_height': f'{high:.3f}',
         'minimum_turning_radius': f'{plan_turning_radius(v):.3f}',  # SmacPlannerHybrid
-        'min_turning_r': f'{r:.3f}',            # MPPI AckermannConstraints: the car's own
         'collision_monitor.ros__parameters.StopZone.forward.points':
             polygon(stop_zone_points(v)),
         'collision_monitor.ros__parameters.StopZone.backward.points':
             polygon(rear_stop_zone_points(v)),
         'controller_server.ros__parameters.FollowPath.allow_reversing': str(reversing).lower(),
-        'controller_server.ros__parameters.MPPI.vx_min': f'{reverse_limit(v, reversing):.3f}',
     }
 
 
 def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False,
-               ghost=False, controller=DEFAULT_CONTROLLER, plan_around=True, camera=False,
-               planner='own', lattice_file=None, voxels=False, lattice_moves='nav2',
-               kerbs=False):
+               ghost=False, plan_around=True, camera=False,
+               planner='own', lattice_file=None, voxels=False, kerbs=False,
+               voxel_map=False,
+               virtual_things=False):
     """
     Return a copy of nav2.yaml's settings (`nav2`, loaded) with what RewrittenYaml can't write.
 
     RewrittenYaml writes only strings and numbers: a list comes out as a string, and an
     index into a list (`min_velocity.0`) raises a TypeError. So the launch file writes
     these into a copy of the file instead:
-    - the controller (CONTROLLERS, DEFAULT_CONTROLLER): rpp keeps FollowPath, Regulated
-      Pure Pursuit; mppi
-      puts a copy of the MPPI block under FollowPath, the name the behaviour trees ask
-      for, with the reverse speed (vx_min) and, with `reversing`, enforce_path_inversion
-      (it changes direction where the planner's path does);
     - the velocity smoother's lowest speed, the last stop for a negative speed inside Nav2:
       0, or -max_reverse_speed with `reversing`;
-    - with `max_speed` (m/s, sim.launch.py sim_speed:=), the controller's speed and the
+    - with `max_speed` (m/s, sim.launch.py sim_speed:=), the follower's speed and the
       smoother's top speed;
     - the sensors collision_monitor reads: the radar, the lidar, and with `camera` the
       camera obstacles (each camera's detections on the road: behind too, with the rear one);
@@ -2144,28 +2084,30 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
       disabled still subscribes to its topic;
     - with `ghost` (aav_ghost), the ghost as one more source, and its own layer,
       ghost_layer: it only adds a pretend obstacle, never clears the real sensors' marks;
+    - with `virtual_things` (aav_peer, the peer-to-peer world), the virtual things' scan as
+      one more source (`virtual`) and its own layer, virtual_layer, in the local costmap
+      and, with `plan_around`, the planner's: they only add. Without it, the sources and
+      layers are exactly as before;
     - with `radar` or `lidar` and `plan_around`, the same sensor layers in the planner's
-      costmap too, so it plans round what they see (the ghost stays out: the car must stop
-      for it). Without plan_around the planner sees only the map, and the car stops for
-      what's in its way: the stop zone's tests;
+      costmap too, so it plans round what they see, the kerb_layer with `kerbs` too (the
+      ghost stays out: the car must stop for it). Without plan_around the planner sees
+      only the map, and the car stops for what's in its way: the stop zone's tests;
     - the planner (PLANNERS; hybrid when none is named, as it needs no `lattice_file`;
       the launch files always name one, as default_planner(reversing) picks): its
       block (PLANNER_BLOCKS) becomes GridBased, the name the behaviour trees ask for, and
       the spare blocks go. lattice also takes
-      `lattice_file` (the primitives) and, with `reversing`, may expand backwards; with
-      `lattice_moves` smooth (LATTICE_MOVES), its smoother off (smooth_path): Nav2's
-      smoother joins each stretch's ends with Dubins curves, the curvature jumps the
-      smooth moves leave out (tools/lattice_smooth.py);
+      `lattice_file` (the primitives) and, with `reversing`, may expand backwards;
     - with `voxels` and `lidar` (aav_voxels, a trial): the lidar_layer reads the cubes and
       the road they saw (sources voxels, voxels_ground) instead of the scan, and
       collision_monitor's voxels source takes the lidar's place;
+    - with `voxel_map` and `lidar` (aav_voxel_map, a challenger, TODO 22): the lidar_layer
+      reads the one voxel map's cubes and road (/perception/voxel_map/*) instead; the stop
+      zone keeps what it had;
     - with `kerbs` and `lidar` (TODO 119): the local costmap's kerb_layer (marks only) and
       collision_monitor's steps source, both on /perception/voxels/steps: the step
       finder's kerbs, those of the last 10 s kept by the node (the roof lidar loses a kerb
       about 4 m before the bumper, before it reaches the stop zone).
     """
-    if controller not in TUNED_CONTROLLERS:
-        raise ValueError(f'controller:={controller}: pick one of {", ".join(TUNED_CONTROLLERS)}')
     planner = server_planner(check_planner(planner))
     out = copy.deepcopy(nav2)
     # (A part of nav2.yaml with no planner_server, as some tests give, keeps none.)
@@ -2178,47 +2120,46 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
             # The launch always gives it (navigation.launch.py lattice_for, checked).
             chosen['lattice_filepath'] = lattice_file
             chosen['allow_reverse_expansion'] = bool(reversing)
-            if smooth_moves(lattice_moves):
-                chosen['smooth_path'] = False
         plans['GridBased'] = chosen
     servers = out['controller_server']['ros__parameters']
-    if controller == 'mppi':
-        # A copy, so the MPPI block stays where nav2_rewrites' MPPI.vx_min expects it.
-        mppi = copy.deepcopy(servers['MPPI'])
-        mppi['vx_min'] = reverse_limit(v, reversing)
-        mppi['enforce_path_inversion'] = bool(reversing)
-        if reversing:
-            # Follow the path in the direction the planner asks for, backwards too (mode 2:
-            # Smac's paths carry it). Forward only, mode 0: turn towards the path.
-            mppi.setdefault('PathAngleCritic', {})['mode'] = 2
-            # The planner already decides when to reverse (reverse_penalty); a critic
-            # against all reversing kept MPPI from backing up at all (22 Oct).
-            mppi['critics'] = [c for c in mppi['critics'] if c != 'PreferForwardCritic']
-        servers['FollowPath'] = mppi
     monitor = out['collision_monitor']['ros__parameters']
     cubes = voxels and lidar
     lidar_source = 'voxels' if cubes else 'lidar'
     monitor['observation_sources'] = [name for name, on in (('radar', radar),
                                                             (lidar_source, lidar),
                                                             ('steps', kerbs and lidar),
-                                                            ('camera', camera), ('ghost', ghost))
+                                                            ('camera', camera), ('ghost', ghost),
+                                                            ('virtual', virtual_things))
                                       if on]
     local = out['local_costmap']['local_costmap']['ros__parameters']
     gone = {layer for layer, on in (('lidar_layer', lidar), ('ghost_layer', ghost),
-                                    ('kerb_layer', kerbs and lidar)) if not on}
+                                    ('kerb_layer', kerbs and lidar),
+                                    ('virtual_layer', virtual_things)) if not on}
     local['plugins'] = [p for p in local['plugins'] if p not in gone]
-    if cubes:
+    if cubes or (voxel_map and lidar):
         # The cubes stand up to the roof plus its margin: the layer, which bounds every
         # source's heights too, must let them through.
         layer = local['lidar_layer']
         layer['observation_sources'] = 'voxels voxels_ground'
         for bound in ('min_obstacle_height', 'max_obstacle_height'):
             layer[bound] = float(layer['voxels'][bound])
+        if voxel_map:
+            # The one voxel map's cubes instead (TODO 22, a challenger): the costmap only.
+            # The stop zone (collision_monitor above) keeps the scan or voxels' cubes.
+            for source in ('voxels', 'voxels_ground'):
+                layer[source]['topic'] = layer[source]['topic'].replace(
+                    '/perception/voxels/', '/perception/voxel_map/')
     # The planner sees what the sensors see too, so it plans round an obstacle that isn't on
     # the map (docs/plan.md M5): a copy of each running sensor's layer, before the inflation.
     # Not the ghost: it tests the stop, and the car must stop for it, not steer round it.
+    # The kerbs too (13 Dec): the map's road edges may be metres off (OpenStreetMap), and a
+    # kerb only the local costmap knows the planner would route across, leaving it to
+    # the follower and the stop zone. The node keeps each step 10 s and the layer never
+    # clears: a kerb doesn't move.
     planner = out['global_costmap']['global_costmap']['ros__parameters']
-    seen = [layer for layer, on in (('obstacle_layer', radar), ('lidar_layer', lidar))
+    seen = [layer for layer, on in (('obstacle_layer', radar), ('lidar_layer', lidar),
+                                    ('kerb_layer', kerbs and lidar),
+                                    ('virtual_layer', virtual_things))
             if on and plan_around]
     for layer in seen:
         planner[layer] = copy.deepcopy(local[layer])
@@ -2230,6 +2171,22 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                                   PLANNER_SEES)
                 block['raytrace_max_range'] = max(float(block.get('raytrace_max_range', 0.0)),
                                                   PLANNER_SEES + 3.0)
+                if block.get('marking', True):
+                    block['observation_persistence'] = max(
+                        float(block.get('observation_persistence', 0.0)), PLANNER_REMEMBERS)
+    if voxel_map and lidar and 'lidar_layer' in seen:
+        # Fine near, coarse far: the map's 0.5 m cubes out to VOXEL_FAR_TO for the planner
+        # only (the follower's costmap keeps the 0.25 m ones); they mark, and their rays
+        # clear the way to them.
+        layer = planner['lidar_layer']
+        far = copy.deepcopy(layer['voxels'])
+        far.update(topic='/perception/voxel_map/far', obstacle_min_range=0.0,
+                   obstacle_max_range=VOXEL_FAR_TO, raytrace_max_range=VOXEL_FAR_TO + 3.0)
+        layer['voxel_far'] = far
+        layer['observation_sources'] += ' voxel_far'
+        # The road seen clears as far as the far cubes mark: past it a far cube's mark
+        # stayed until a ray to another far cube crossed it (15 Dec, the s-course's 208).
+        layer['voxels_ground']['raytrace_max_range'] = VOXEL_FAR_TO + 3.0
     if seen:
         at = planner['plugins'].index('inflation_layer')
         planner['plugins'] = planner['plugins'][:at] + seen + planner['plugins'][at:]
@@ -2238,11 +2195,6 @@ def nav2_tuned(nav2, v, reversing=False, max_speed=None, radar=True, lidar=False
                                 [float(x) for x in smoother['min_velocity'][1:]])
     if max_speed is not None:
         follow = servers['FollowPath']
-        follow['vx_max' if controller == 'mppi' else 'desired_linear_vel'] = float(max_speed)
-        if controller == 'mppi':
-            # Its futures must fit on the path it keeps: with 3 m of path and 2.8 s ahead, MPPI
-            # stayed near 1 m/s whatever vx_max said (found on the campus, 5 Nov).
-            ahead = float(follow['time_steps']) * float(follow['model_dt']) * float(max_speed)
-            follow['prune_distance'] = max(float(follow['prune_distance']), ahead * 1.2)
+        follow['desired_linear_vel'] = float(max_speed)
         smoother['max_velocity'][0] = float(max_speed)
     return out

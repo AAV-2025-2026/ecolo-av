@@ -31,15 +31,14 @@ import subprocess
 import sys
 import time
 
+import map_drive as md
+import ndt_map
 import numpy as np
+import passes as ps
+import slam_map as sm
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-import map_drive as md  # noqa: E402, I100
-import ndt_map  # noqa: E402, I100
-import passes as ps  # noqa: E402, I100
-import slam_map as sm  # noqa: E402, I100
 
 STAMP_GAP = 0.005       # s: a cloud and its pose in poses.tum (written to the microsecond)
 
@@ -79,9 +78,9 @@ def trace(drive, car, stamps, poses, grid):
         if best is None or abs(stamps[best] - stamp) > STAMP_GAP:
             continue
         points, _ = md.cloud_of(msg)
-        base = md.od.to_base_link(points, car['xyz'], car['rpy'])
-        base, _ = md.od.crop(base, None, car['body_min'], car['body_max'], 0.5,
-                             ndt_map.MAX_RANGE, car['xyz'])
+        base = sm.to_base_link(points, car['xyz'], car['rpy'])
+        base, _ = sm.crop(base, None, car['body_min'], car['body_max'], 0.5,
+                          ndt_map.MAX_RANGE, car['xyz'])
         grid.add(base, poses[best], sensor=car['xyz'][:2])
         used += 1
     return used

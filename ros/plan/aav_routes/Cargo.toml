@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+# route-core: street_router's logic without ROS (route.py, osrm_route.py and
+#   campus_graph.py, ported; tests/vectors.json from gen_vectors.py): cargo test -p route-core
+# router-node: the ROS node (rclrs), binary `street_router`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/route-core", "crates/router-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Clippy's pedantic lints we keep, as in every Rust package (aav_imu_yahboom's Cargo.toml).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+# gps-heading-core: the heading from the GPS's velocity, without ROS (aav_gps_heading's
+#   course.py, ported): cargo test -p gps-heading-core
+# gps-heading-node: the ROS node (rclrs), binary `gps_heading`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/gps-heading-core", "crates/gps-heading-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

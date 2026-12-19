@@ -21,7 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use map_chunks::{Grid, WholeMap};
 use serde::{Deserialize, Serialize};
-use serde_yaml_ng::{Mapping, Value};
+use serde_json::{Map, Value};
 
 use crate::editor::{Edit, Editor, Effect};
 use crate::folder::{Grid2d, Point3};
@@ -211,7 +211,7 @@ impl Editor {
                 fs::copy(&from, &to).map_err(|e| SaveError::Io(to, e))?;
             }
         }
-        let labels = serde_yaml_ng::to_string(&LabelsFile::new(self.output_labels()))
+        let labels = serde_saphyr::to_string(&LabelsFile::new(self.output_labels()))
             .map_err(|e| SaveError::Yaml(e.to_string()))?;
         write_file(
             &dir.join("labels.yaml"),
@@ -235,7 +235,7 @@ impl Editor {
                 })
                 .collect(),
         };
-        let log = serde_yaml_ng::to_string(&log).map_err(|e| SaveError::Yaml(e.to_string()))?;
+        let log = serde_saphyr::to_string(&log).map_err(|e| SaveError::Yaml(e.to_string()))?;
         write_file(
             &dir.join("edits.yaml"),
             format!(
@@ -263,7 +263,7 @@ impl Editor {
 
     fn edited_block(&self) -> Value {
         let a = self.align();
-        let mut m = Mapping::new();
+        let mut m = Map::new();
         m.insert(
             "from".into(),
             self.source().dir.display().to_string().into(),
@@ -272,17 +272,17 @@ impl Editor {
         m.insert("points_removed".into(), self.points_removed().into());
         m.insert("aligned_by_hand".into(), align_block(&a));
         m.insert("log".into(), "edits.yaml".into());
-        Value::Mapping(m)
+        Value::Object(m)
     }
 }
 
 /// An alignment in the `placed:` block's style: `x_m`, `y_m`, `yaw_deg`.
 fn align_block(a: &Align) -> Value {
-    let mut m = Mapping::new();
+    let mut m = Map::new();
     m.insert("x_m".into(), round(a.x_m, 4).into());
     m.insert("y_m".into(), round(a.y_m, 4).into());
     m.insert("yaw_deg".into(), round(a.yaw_rad.to_degrees(), 4).into());
-    Value::Mapping(m)
+    Value::Object(m)
 }
 
 fn round(v: f64, places: i32) -> f64 {
@@ -293,17 +293,17 @@ fn round(v: f64, places: i32) -> f64 {
 /// The source's `placed:` block after a hand move: `aligned_by_hand` added, and
 /// `slam_to_map` (SLAM's frame to the map) followed by the move.
 fn placed(source: Option<&Value>, align: &Align) -> Option<Value> {
-    let mut placed = source?.as_mapping()?.clone();
+    let mut placed = source?.as_object()?.clone();
     if align.is_identity() {
-        return Some(Value::Mapping(placed));
+        return Some(Value::Object(placed));
     }
-    if let Some(s2m) = placed.get("slam_to_map").and_then(Value::as_mapping) {
+    if let Some(s2m) = placed.get("slam_to_map").and_then(Value::as_object) {
         let get = |k: &str| s2m.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let before = Align::new(get("x_m"), get("y_m"), get("yaw_deg").to_radians());
         placed.insert("slam_to_map".into(), align_block(&before.then(align)));
     }
     placed.insert("aligned_by_hand".into(), align_block(align));
-    Some(Value::Mapping(placed))
+    Some(Value::Object(placed))
 }
 
 fn bounds_m(points: &[Point3]) -> Option<Value> {
@@ -314,17 +314,17 @@ fn bounds_m(points: &[Point3]) -> Option<Value> {
             Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z)),
         )
     });
-    let seq = |p: Point3| Value::Sequence([p.x, p.y, p.z].map(|v| round(v, 2).into()).to_vec());
-    let mut m = Mapping::new();
+    let seq = |p: Point3| Value::Array([p.x, p.y, p.z].map(|v| round(v, 2).into()).to_vec());
+    let mut m = Map::new();
     m.insert("min".into(), seq(lo));
     m.insert("max".into(), seq(hi));
-    Some(Value::Mapping(m))
+    Some(Value::Object(m))
 }
 
 fn write_grid(
     dir: &Path,
     grid: &Grid2d,
-    source: &Mapping,
+    source: &Map<String, Value>,
     placed: Option<&Value>,
     edited: &Value,
 ) -> Result<(), SaveError> {
@@ -339,7 +339,7 @@ fn write_grid(
     yaml.insert("resolution".into(), grid.resolution.into());
     yaml.insert(
         "origin".into(),
-        Value::Sequence(vec![grid.origin.x.into(), grid.origin.y.into(), 0.0.into()]),
+        Value::Array(vec![grid.origin.x.into(), grid.origin.y.into(), 0.0.into()]),
     );
     yaml.insert("negate".into(), 0.into());
     yaml.insert(
@@ -378,8 +378,8 @@ fn write_chunks(dir: &Path, grid: &Grid2d, points: &[Point3]) -> Result<[usize; 
     Ok([fine, coarse, ndt])
 }
 
-fn write_yaml(path: &Path, header: &str, yaml: &Mapping) -> Result<(), SaveError> {
-    let text = serde_yaml_ng::to_string(yaml).map_err(|e| SaveError::Yaml(e.to_string()))?;
+fn write_yaml(path: &Path, header: &str, yaml: &Map<String, Value>) -> Result<(), SaveError> {
+    let text = serde_saphyr::to_string(yaml).map_err(|e| SaveError::Yaml(e.to_string()))?;
     write_file(path, format!("{header}{text}").as_bytes())
 }
 

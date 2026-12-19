@@ -390,6 +390,10 @@ impl Link {
                 domain,
                 own: false,
             },
+            // The Lab is only ever the page's own car's.
+            lab: None,
+            monitor: None,
+            places: None,
         };
         if let Some(json) = feed::tabs_json(tabs, now) {
             feed::publish(&self.latest, json);

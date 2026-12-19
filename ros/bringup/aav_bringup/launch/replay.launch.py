@@ -14,12 +14,19 @@ The bag (tools/record.sh) supplies the raw inputs and the clock; this file runs 
 same IMU filter and EKFs as the car, so a config change can be tried on yesterday's
 drive. To replay a drive's COMMANDS into the car instead, see tools/replay_commands.sh.
 
+With virtual_things:=true (the peer-to-peer world, step 7) it runs aav_peer's
+virtual_things on the bag's /world/virtual/bodies (the others' bodies as the car heard
+them), so the virtual scan, list and markers are made again; with nav:=true navigation
+reads them too. Play the bodies, not the bag's own virtual outputs:
+  ros2 bag play <bag> --clock --topics ... /world/virtual/bodies
+
 It also says, latched, on /system/source, that the sensors are a recording (REPLAY), so
 the HUD shows a REPLAY banner: `ros2 topic pub` as the node replay_source.
 """
 
 import os
 
+from aav_description import vehicle
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
                             OpaqueFunction)
@@ -66,13 +73,31 @@ def launch_setup(context):
             '--qos-depth', '1', '/system/source', 'aav_interfaces/msg/DataSource',
             ANNOUNCEMENT]),
     ]
+    virtual = LaunchConfiguration('virtual_things').perform(context).lower() == 'true'
+    if virtual:
+        actions.append(virtual_things_node())
     if LaunchConfiguration('nav').perform(context).lower() == 'true':
-        actions.append(include('aav_navigation', 'navigation.launch.py'))
+        actions.append(include('aav_navigation', 'navigation.launch.py',
+                               virtual_things=str(virtual).lower()))
     return actions
+
+
+def virtual_things_node():
+    """Return aav_peer's virtual_things on the bag's bodies, on the bag's clock."""
+    cfg = vehicle.load()
+    body = cfg['vehicle']['body']
+    shape = {k: float(body[k]) for k in ('length', 'width', 'height', 'rear_overhang')}
+    return Node(package='aav_peer', executable='virtual_things', name='virtual_things',
+                output='screen',
+                parameters=[{**shape, 'braking': float(cfg['actuators']['max_brake']),
+                             'start_on': True, 'use_sim_time': True}])
 
 
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('nav', default_value='false'),
+        DeclareLaunchArgument('virtual_things', default_value='false',
+                              description="true: virtual_things on the bag's "
+                                          '/world/virtual/bodies (aav_peer)'),
         OpaqueFunction(function=launch_setup),
     ])

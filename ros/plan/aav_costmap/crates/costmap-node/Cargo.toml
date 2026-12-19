@@ -1,0 +1,34 @@
+[package]
+name = "costmap-node"
+description = "costmap: the ROS 2 node around the costmap crate, and the map server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "costmap"
+path = "src/main.rs"
+
+# The map, latched, in Nav2's map_server's place (Nav2 deleted, 17 Nov).
+[[bin]]
+name = "map_server"
+path = "src/map_server.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+costmap = { path = "../costmap" }
+# The map server reads the map as Nav2's did (read_map: trinary).
+map-chunks = { path = "../../../../bringup/aav_description/map-chunks" }
+# Ours: the lane layer (lanemap:=), loaded and validated at the start.
+lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+# The launch file hands each costmap's nav2.yaml block over as one JSON parameter.
+serde_json = "1"
+
+[lints]
+workspace = true

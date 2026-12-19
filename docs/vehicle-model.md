@@ -175,7 +175,7 @@ s = −0.275 ± 0.273j          ωn = 0.39 rad/s,   ζ = 0.71
 |---|---|---|
 | throttle 0 to 1 | `clamp01` | big errors saturate: the car speeds up at a_max at most |
 | the integral 0 to 0.3 | `integral_limit` | anti-windup; holds up to 0.3 × K = 4.5 m/s on the flat. **But** if K is really 3 (a 5x weaker throttle), only about 1.4 m/s: 2 m/s needs 0.67 of throttle |
-| the brake | a P loop beyond the 0.2 m/s coast band | slowing down is a different, P-only loop: B(s) = −b_max / ((s + d)(τb s + 1)) |
+| the brake | a P loop on the whole overspeed, once past the 0.2 m/s coast band (17 Dec, TODO 7a) | slowing down is a different, P-only loop: B(s) = −b_max / ((s + d)(τb s + 1)) |
 | the set speed's ramp | 1.5 m/s² | steps become ramps (the table above) |
 | the throttle's deadband | `throttle_deadband` | 0 today; a real one adds a dead zone at low speed |
 
@@ -382,6 +382,132 @@ Ravensim runs the same car model (`car_model.py`, [One car model](car-model.md))
 its wheels to the model's angle itself: no extra lag. (Gazebo's car, until 16 Nov, had
 0.11 s of its own, fixed to 22 ms on 25 Oct: [the log](history/vehicle-model-log.md).)
 
+## The body on springs
+
+The car model moves `base_link` on the ground. Over it, the **body** sits on springs:
+braking dips the nose, a turn leans the body out, a kerb lifts it. The lidar and cameras
+ride the body, so they tilt too. On 16 Dec a "false ground ring" came from just this:
+the lidar pitched on braking and saw the road as an obstacle.
+
+```text
+          mast (its own spring)  ◄─ the lidar and the IMU, on the top disc
+            │
+   ┌────────┴─────────┐  ◄─ the body: pitch, roll, heave
+   │        ● cg      │     (about the centre of mass, h above the ground)
+   └──o────────────o──┘
+     ═╧════════════╧═  ◄─ base_link, on the ground (the truth)
+```
+
+### The three springs, and the mast
+
+Each is one spring-damper, `x'' + 2ζω x' + ω² x = f`, with ω = 2π × frequency.
+
+| Motion | Pushed by `f` | Settles at |
+|---|---|---|
+| pitch θ (+ nose down) | `-(h / r²) a`, a = forward acceleration | `-h a / (r² ω²)` |
+| roll φ (+ left side up) | `(h / r²) a_y`, a_y = speed × yaw rate | `h a_y / (r² ω²)` |
+| heave z (+ up) | `-a_z`, the ground's own up acceleration | 0: it only lags |
+| a mast's swing δ | `-θ'' - a / L` (roll: `-φ'' + a_y / L`) | `a / (L ω²)` |
+
+`h` is the centre of mass's height (`vehicle: centre_of_mass: height`), `r` the body's
+radius of gyration about that axis, `L` the mast's length (foot to sensor). A mast swings
+about its foot.
+
+Each motion is a **second-order system with a delay**, as a transfer function from its
+push to its angle: `gain ω² / (s² + 2ζω s + ω²) · e^(−τ s)`, τ its `delay`.
+
+### Where the body turns
+
+| Motion | Turns about | `body_springs:` | Today |
+|---|---|---|---|
+| pitch | the **pitch centre**, roughly between the axles | `pitch_centre: {x, z}` | 0.78, 0.30 m: GUESS |
+| roll | the **roll axis**, along x | `roll_axis: {z}` | 0.25 m: GUESS |
+
+A turn about another point is the same turn about `base_link` plus a shift
+(`car-model` `Pivots::transform`). Without them in the file: the centre of mass. The
+IMU's own lag (`imu_lag`, 15 ms: its 20 Hz filter and the serial link, GUESS) is for the
+[level body](designs/2026-12-18_level-body.md). Braking at 3 m/s² with the
+guesses below: the nose dips about 1.4°.
+
+### The numbers
+
+`vehicle.yaml`'s `body_springs:`. **Every number is a guess** (`UNMEASURED`, TODO measure).
+
+| Spring | Frequency | Damping ζ | Other |
+|---|---|---|---|
+| pitch | 1.8 Hz | 0.4 | gyration 0.6 m |
+| roll | 2.2 Hz | 0.3 | gyration 0.4 m |
+| heave | 2.0 Hz | 0.4 | - |
+| the lidar's and IMU's mast | 8 Hz | 0.08 | length 0.30 m (IMU 0.22 m) |
+| delays (pitch, roll) | | | 0.05 s each |
+
+A frequency of 0 is rigid: that motion never moves.
+
+### In the simulator
+
+| Switch | What it does |
+|---|---|
+| `body_springs:=false` (the default) | a flat body, as before: today's streams exactly, bit for bit |
+| `body_springs:=true` | the lidar, radar, IMU and GPS ride the sprung body inside Ravensim; the cameras draw from `/vehicle/sim/sprung`. The truth stays `base_link`. The IMU also feels its point's own acceleration as the body turns and lifts (the lever arm, 18 Dec) |
+
+```bash
+pixi run virtualcar body_springs:=true
+pixi run course s-course --launch body_springs:=true
+```
+
+The code: `car-model` `src/springs.rs` (the maths, its tests), `sim-core` `springs.rs`
+(the poses), `sim.rs` (the sensors on the body).
+
+### The false ground ring, measured (18 Dec)
+
+The road world, `body_springs:=true`, 3 m/s held, then the e-stop (a hard stop, about
+2.4 s to still). `voxel_map`'s cubes 2 to 30 m ahead, within 4 m to each side, each
+cloud. A by-hand run, not a tool yet.
+
+| `level_body:=` | Cubes ahead, steady | Cubes ahead, stopping | Off the stop sign's post | Body pitch seen |
+|---|---|---|---|---|
+| false | 15 to 28 | 0 to 19 | **0** | - |
+| true | up to 25 | up to 20 | **0** | up to 1.8° |
+
+- Every cube ahead was the road world's stop sign post (x 9.4 m, y −1.9 m, 0.3 to 2.1 m
+  up), passing by. **No ground ring either way**: since 15 Dec `voxel_map` measures
+  heights from each cloud's own fitted road, which takes out a lean the same over the
+  whole road.
+- The level body against the simulator's truth (`/vehicle/sim/sprung`) over the stop:
+
+  | Run | Truth's peak | Level body's peak | RMS apart, the stop |
+  |---|---|---|---|
+  | 18 Dec, first | 1.26° | 1.83° (45 % high) | 0.32° |
+  | 18 Dec, the push matched (below) | 1.26° | 1.20° (5 % low) | 0.12° to standing, 0.18° to 3.5 s |
+  | the same, `ring_check` twice (the 5 Hz status) | 1.26° | 1.44°, 1.39° | 0.20°, 0.17° |
+
+- **Why it read high**: the odometry's acceleration, taken out of the accelerometer,
+  came about 0.17 s late: our own 0.1 s low-pass on d(speed)/dt, and the EKF's speed
+  about 0.08 s behind its stamp (measured against the truth). As the brake built up, the
+  force not yet taken out read as nose-down tilt (about 1° of false tilt), and the slow
+  filter kept it through the stop. **The fix** (`level-core`, D5): the IMU's force is held
+  back `odom_lag` (0.08 s) and low-passed alike, and gravity's angle is set against the
+  filter's angle of that same time. `cargo test` reproduces it: a synthetic stop with the
+  odometry 80 ms late read 2.78° against 1.43° before, 1.51° after.
+- **Left**: after the car stands, the level body reads about 0.3° low for a few seconds:
+  Ravensim's gyro integrates the rebound about 0.2° to 0.3° more than its truth turns,
+  and the filter trusts gravity slowly (about 5 s). To look at with the real IMU.
+
+### Fitting the springs from a drive
+
+`tools/fit_springs.py` reads a drive's CSV (the IMU's roll and pitch rates, the speed, and
+the yaw rate or the steering). It finds each step in the push (a hard stop, a step steer),
+then fits each spring by least squares on those step responses. It prints the lines for
+`vehicle.yaml`.
+
+```bash
+pixi run python3 tools/fit_springs.py drive.csv
+```
+
+What to drive: three hard stops from 3 m/s on the Lot, and a step steer each way at
+2 m/s (rung 4, [the ladder](../TODO.md#the-real-car-testing-ladder)). Start parked.
+Heave needs a kerb of known height: not fitted yet.
+
 ## 7. Which numbers are guesses
 
 | Number | Today | Measured by | Changes |
@@ -397,6 +523,7 @@ its wheels to the model's angle itself: no extra lag. (Gazebo's car, until 16 No
 | the wheel speed's age | 50 ms | the Arduino's pulse rate (H-list) | the speed loop's delay |
 | `throttle_dead_time`, `brake_dead_time`, `steer_dead_time` | 0 (not set) | 4.1, 4.3, 3.11: only if the data resolves them | each loop's delay |
 | delays on the Orin | the Mac's 26 ms | car day 4d, 5 | the lateral margins |
+| `body_springs:` (pitch, roll, heave, the mast) | guesses: [the body on springs](#the-body-on-springs) | hard stops and step steers on the Lot, `tools/fit_springs.py` | how the lidar and cameras tilt in the simulator |
 
 At the car, the actuator tests print the numbers; then:
 
@@ -506,7 +633,7 @@ The same runs, `smooth` against today:
 | Where | Default (unchanged) | To try `smooth` |
 |---|---|---|
 | spine-core (`SpeedLoopConfig`) | `default()`: kp 0.3, ki 0.1, b 1, bounds only | `SpeedLoopConfig::smooth()`, or `SpeedLoopProfile::Smooth.config()`, in the board's `SpineConfig` |
-| the simulator's actuator model | `speed_loop:=default` | `pixi run sim speed_loop:=smooth` |
+| the simulator's actuator model | `speed_loop:=default` | `pixi run virtualcar speed_loop:=smooth` |
 | the spine in the simulator, the bench | `speed_loop:=default` (spine_sim) | `... spine:=true speed_loop:=smooth`, `pixi run bench speed_loop:=smooth` |
 | sim-check | today's | `pixi run sim-check --speed-steps --speed-loop smooth` |
 
@@ -564,6 +691,6 @@ pixi run python3 tools/vehicle_model.py --lqi            # TODO 3: the speed LQI
 
 | File | What |
 |---|---|
-| `ros/ego/aav_ego/aav_ego/vehicle_model.py` | the maths: no ROS, numpy and scipy only |
-| `ros/ego/aav_ego/test/test_vehicle_model.py` | 30 test cases (25 functions, 2 of them parametrized): textbook cases, the Jacobian, the final value theorem, discrete vs continuous, the gains against the Rust, the setpoint weight |
+| `ros/control/aav_ego/aav_ego/vehicle_model.py` | the maths: no ROS, numpy and scipy only |
+| `ros/control/aav_ego/test/test_vehicle_model.py` | 30 test cases (25 functions, 2 of them parametrized): textbook cases, the Jacobian, the final value theorem, discrete vs continuous, the gains against the Rust, the setpoint weight |
 | `tools/vehicle_model.py` | the tables and `docs/img/vehicle-model-*.png` |

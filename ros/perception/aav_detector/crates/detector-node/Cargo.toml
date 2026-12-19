@@ -1,0 +1,38 @@
+[package]
+name = "detector-node"
+description = "detector: RF-DETR's ONNX on the camera's pictures, as ROS 2 topics (the only detector since 17 Dec, when the Python node went)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "detector"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+detector-core = { path = "../detector-core", features = ["ort"] }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+
+# A Mac: Core ML itself (the default there, backend:=auto) and ONNX Runtime's Core ML
+# provider (backend:=ort device:=coreml).
+[target.'cfg(target_os = "macos")'.dependencies]
+detector-core = { path = "../detector-core", features = ["ort", "coreml", "coreml-native"] }
+
+# Linux (the Orin): TensorRT's and CUDA's providers always in. ONNX Runtime is opened when
+# the node starts (ORT_DYLIB_PATH), so nothing is linked: device:=auto tries TensorRT, then
+# CUDA, then the CPU, and says which it got.
+[target.'cfg(target_os = "linux")'.dependencies]
+detector-core = { path = "../detector-core", features = ["ort", "cuda", "tensorrt"] }
+
+[features]
+# Kept for old command lines (-DDETECTOR_FEATURES=tensorrt): on Linux both are always in.
+cuda = ["detector-core/cuda"]
+tensorrt = ["detector-core/tensorrt"]
+
+[lints]
+workspace = true

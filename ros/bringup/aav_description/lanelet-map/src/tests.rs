@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-fn road(middle: &str) -> String {
+pub(crate) fn road(middle: &str) -> String {
     let node = |id: i64, x: f64, y: f64| {
         format!(
             r#"<node id="{id}" lat="0" lon="0"><tag k="local_x" v="{x}"/><tag k="local_y" v="{y}"/></node>"#

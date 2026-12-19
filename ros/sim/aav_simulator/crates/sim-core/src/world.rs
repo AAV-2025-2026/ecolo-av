@@ -176,9 +176,11 @@ pub enum Geometry {
     },
 }
 
-/// m/s²: the world's gravity unless a world says otherwise, SDF's default, which our
-/// worlds keep. Ottawa's is about 9.806: 0.006 m/s² is far under any accelerometer's noise.
-pub const GRAVITY: f64 = 9.8;
+/// m/s²: the world's gravity, Ben's number (RavenBody DQ4, 17 Dec; SDF's default, 9.8, until
+/// then). Ottawa's is about 9.806, the standard 9.80665: each gap is far under any
+/// accelerometer's noise. The stands model keeps 9.8 (`stands-core`, DQ10), so the real car's
+/// stands data stays as it was.
+pub const GRAVITY: f64 = 9.81;
 
 /// A world, ready for rays.
 #[derive(Debug, Clone)]

@@ -2,94 +2,102 @@
 
 ## Overview
 
-Finds objects in the camera pictures, and uses what it finds. Two nodes (the third, the
-Python `stop_sign_watcher`, was removed on 22 Nov 2026: Ben, "lets start removing the python
-fall back after being tested enough times"; git tag `save/python-fallbacks-1`):
+The object detector in Rust (rclrs): RF-DETR Nano. **The only one since 17 Dec** (Ben:
+"worth moving to rust now even on the orin"); the Python node, `aav_detector_py`, went
+that day (tag `save/camera-stream-detector-py-2026-12-17`). On a Mac it runs through Core
+ML itself (a `.mlpackage`, objc2's bindings); elsewhere RF-DETR's ONNX through ONNX
+Runtime, by the `ort` crate (Ben, 16 Nov, TODO 243). Why, and the numbers:
+[docs/onnx.md](../../../docs/onnx.md).
 
-| Node | Does | Needs PyTorch? |
+```
+image (the front camera, or each stream) ──► detector ──► /perception/detections
+                                                └───────► /perception/detections/image (boxes outlined)
+```
+
+Start it with `launch/detector.launch.py` (`pixi run detect`); `sim.launch.py` with
+`perception:=true`; `car.launch.py`'s `detector` part (the Orin: on both front streams'
+`image_raw`). It reads `models/rf-detr-nano.mlpackage` on a Mac (`tools/export_model.py
+--format coreml`), else `models/rf-detr-nano.onnx` (`--format onnx`); neither is in git.
+
+### ONNX Runtime on Linux: opened at start
+
+On Linux the program links no ONNX Runtime: it opens `libonnxruntime.so` when it starts
+(ort's `load-dynamic`), from `ORT_DYLIB_PATH`. The launch file sets that from
+`aav_description`'s `vehicle.onnxruntime_library`: the car kit's Jetson build first
+(`~/aav-jazzy/onnxruntime/lib/`), then `vendor/onnxruntime/lib/`, Pixi's, `/usr/local/lib`
+and the system's. No library: the launch file skips the detector with a warning; the car
+still starts.
+
+`device:=auto` tries the providers in turn and keeps the first that opens:
+
+| Order | Provider | Needs |
 |---|---|---|
-| `detector` (runs as `object_detector`) | a model finds boxes in each picture: RF-DETR Nano by default, YOLO as an option | yes (the `ml` environment) |
-| `camera_obstacles` | puts each box on the road as points, for the local costmap | no |
+| 1 | TensorRT | an ONNX Runtime built with it (the Jetson build), JetPack's TensorRT |
+| 2 | CUDA | the same build, JetPack's CUDA and cuDNN |
+| 3 | CPU | nothing: always last |
 
-It began as the 2024-25 team's `yolo_ros2` (see `PROVENANCE.md`). The model comparison
-is in `docs/model-comparison.md`. Its Rust twin, which runs where it is built and has its model, is `aav_detector_rs`
-(`detector_impl:=rust`: the ONNX through ONNX Runtime, [docs/onnx.md](../../../docs/onnx.md)).
+The log says once which one it got, and why each before it failed. On a Mac (ONNX Runtime
+linked in, `backend:=ort`): Core ML's provider, then the CPU. The order is
+`onnx-session`'s `Provider::candidates` and `first_that_opens`, tested without ROS.
+
+| Where | Runs on | Tested |
+|---|---|---|
+| a Mac (`backend:=auto`, the default) | Core ML itself: all compute units, its own split | [[works]] same boxes as the Python; 7 ms, half a core, 0.26 GB ([numbers](../../../docs/detector-test.md#the-rust-detector-on-core-ml-itself-17-dec)); a stop sign from a saved picture through the node |
+| a Mac (`backend:=ort device:=coreml`) | ONNX Runtime's Core ML provider: 802 of 808 nodes | [[works]] same boxes as the Python; Ravensim's stop sign; 1.7 GB |
+| any computer | the CPU provider | [[works]] same boxes as the Python |
+| the Orin | TensorRT, then CUDA, then the CPU (the car kit's Jetson ONNX Runtime) | [[untested]] built (it cross-checks for aarch64 Linux); never run on the Orin |
 
 ## Interface
 
-### Topics
+### Crates
 
-| Node | In / out | Topic | Type |
-|---|---|---|---|
-| detector | in | `image` (launch: `/sensors/camera/front_left/image_raw`) | `sensor_msgs/Image`, reliable, depth 1 |
-| detector | in | `<image>/compressed`, with `compressed:=true` | `sensor_msgs/CompressedImage` |
-| detector | in | each topic in `extra_images` (the rear camera) | `sensor_msgs/Image` |
-| detector | out | `/perception/detections` | `vision_msgs/Detection2DArray`, the picture's header |
-| detector | out | `/perception/detections/image` | `sensor_msgs/Image`, boxes drawn on |
-| camera_obstacles | in | `/perception/detections` | `vision_msgs/Detection2DArray` |
-| camera_obstacles | in | `camera_info_topics` (front_left, rear) | `sensor_msgs/CameraInfo` |
-| camera_obstacles | in | TF `base_link` to each camera frame | |
-| camera_obstacles | out | `/perception/camera_obstacles` | `sensor_msgs/PointCloud2`, `base_link`, z = 0 |
-| camera_obstacles | out | `/perception/camera_view` | `sensor_msgs/PointCloud2`: the far edge the cameras see |
-
-### Parameters
-
-| Node | Parameter | Default | Means |
-|---|---|---|---|
-| detector | `detector` | `rfdetr` | `rfdetr` or `yolo` |
-| detector | `model` | empty | the model file; empty = `models/rf-detr-nano.pth` or `models/yolo11n.pt` |
-| detector | `device` | `auto` | `auto`, `cuda`, `cuda:N`, `mps` or `cpu` (PyTorch only) |
-| detector | `confidence` | 0.5 | lowest score kept, 0 to 1 |
-| detector | `labels` | empty | labels to keep, comma-separated; empty keeps all |
-| detector | `image_size`, `publish_image`, `compressed`, `extra_images` | 640, true, false, empty | |
-| camera_obstacles | `classes`, `min_score` | COCO road users, 0.5 | stop signs never count |
-| camera_obstacles | `max_range`, `view_range`, `step`, `max_age` | 12 m, 12 m, 0.1 m, 1 s | `config/camera_obstacles.yaml` |
-
-### Launch and modules
-
-- `launch/detector.launch.py` (`pixi run detect`): the detector as a process; `picture:=<file>`
-  adds an `image_publisher` test camera. Arguments: `detector`, `model`, `device`,
-  `confidence`, `labels`, `extra_images`, `compressed`, plus `image`, `picture`,
-  `node_name`, `use_sim_time`. Not `image_size` or `publish_image`: set those as node parameters.
-- `config/camera_obstacles.yaml`: camera_obstacles' settings.
-
-| Module | No ROS? | Holds |
+| Crate | Is | ROS? |
 |---|---|---|
-| `boxes.py` | yes | `Box`, `family`, `check_detector`, `parse_labels`, `boxes_from_corners`, `corners`, `pick_device`, `normal_label` |
-| `detectors.py` | yes | `load_detector()`; `Yolo`, `RfdetrTorch`, `RfdetrCoreml`, `RfdetrTensorrt`, each with `detect(bgr, confidence, labels)` |
-| `detr.py` | yes | RF-DETR pre- and post-processing for exported models (NumPy only) |
-| `ground.py` | yes | pinhole camera over a flat road: `Lens`, `Mount`, `box_points`, `view_edge`, `counts` |
-| `recent.py` | yes | `Recent`: each camera's newest points, dropped after `max_age` |
-| `stop_sign.py` | yes | `StopRule`, `StopSignWatcher`: CLEAR, STOPPING, PASSING: the rules of the stop-sign watcher, which runs in Rust ([`aav_stop_sign_rs`](../aav_stop_sign_rs/README.md)). The Rust is checked against its answers: after a change, run `aav_stop_sign_rs/gen_vectors.py` (`test_stop_sign_vectors.py` fails until you do) |
-| `detector.py`, `camera_obstacles.py` | no | the nodes |
+| `crates/detector-core` | resize, normalise, decode, labels, outlines, which runtime (`backend.rs`), Core ML's padded arrays (`strided.rs`); with `--features ort`, the ONNX model; with `coreml-native` (a Mac), the Core ML package (`coreml.rs`) | no: `cargo test` on any laptop |
+| `crates/detector-node` | the node, binary `detector` | yes (rclrs 0.8, `ros-env` 0.3) |
+
+colcon builds it through `CMakeLists.txt` (`cargo build --release --locked`; Core ML, both
+ways, is in on a Mac). On a Mac the first build downloads ONNX Runtime (pyke's build);
+on Linux nothing is downloaded or linked (above).
+
+### Node `detector` (runs as `object_detector`)
+
+| In / out | Topic | Type |
+|---|---|---|
+| in | `image` (launch: `/sensors/camera/front_left/image_raw`) | `sensor_msgs/Image`, rgb8 or bgr8, reliable, depth 1 |
+| in | each topic in `extra_images` | the same |
+| out | `/perception/detections` | `vision_msgs/Detection2DArray`, the picture's header |
+| out | `/perception/detections/image` | `sensor_msgs/Image`: boxes outlined in red, no text |
+
+| Parameter | Default | Means |
+|---|---|---|
+| `detector` | `rfdetr` | `rfdetr` only (YOLO went with the Python node) |
+| `backend` | `auto` | this node's own: `auto` (Core ML itself on a Mac, unless `device` or `model` asks for ONNX Runtime, or the `.mlpackage` is missing; else ONNX Runtime), `coreml`, `ort`. Its launch argument is `detector_backend` (17 Dec): a plain `backend` took the geofence's (`sim`) in sim.launch.py, and the node stopped |
+| `model` | empty | an `.onnx` or a `.mlpackage`; empty = `models/rf-detr-nano.mlpackage` (Core ML) or `.onnx`, from the repo's root |
+| `device` | `auto` | ONNX Runtime: `auto`, `cpu`, `coreml` (or `mps`), `cuda`, `tensorrt`. Core ML: `auto`, `coreml`, `mps` (all compute units) or `cpu` |
+| `confidence`, `labels`, `publish_image`, `extra_images` | 0.5, empty, true, empty | the lowest score kept; the labels kept (empty: all); the outlined picture; more picture topics |
+| `compressed` | false | true stops the node: it reads raw pictures only (JPEG went with the Python) |
 
 ## Invariants
 
-- The logic modules have no ROS imports, and their own tests.
-- The stop sign lock is twist_mux priority 30. It holds the point driver (25), navigation (20) and the AI slot
-  (10), never a person or a test script. It can only stop the car.
-- The stop-sign lock never expires on silence: if `stop_sign_watcher` (`aav_stop_sign_rs`) dies while on, the car stays stopped.
-- Stop rule: distance = `focal_px` x `sign_height_m` / box height. Lock on for `hold_s`,
-  then signs ignored for `ignore_s`.
-- Stop signs never become camera obstacles.
-- camera_obstacles publishes every camera's newest points together, each time; a camera
-  silent longer than `max_age` drops out. Points carry the picture's stamp.
-- Pictures are subscribed reliable, depth 1: best effort loses whole pictures over UDP.
-- camera_obstacles is off by default until the cameras are calibrated (Q22).
+- The same name, topics and messages as the Python node had: nothing downstream changed.
+- A missing model or runtime library never stops a launch: the part is skipped, saying why.
+- The maths lives in `detector-core`, with no ROS, and its own tests.
+- Only the providers asked for run: `ort`'s own default (Core ML on every Mac, even for
+  the CPU) is switched off.
 
 ## Side Effects
 
-- Publishes the topics above.
-- detector: loads a model file from `models/` (relative to the repo root) and runs it on
-  the GPU (CUDA, Metal, Core ML or TensorRT) or CPU.
-- Logs a frame rate every 10 s.
+- Loads `models/rf-detr-nano.mlpackage` or `.onnx`; Core ML and TensorRT keep what they
+  compile in `models/rf-detr-nano.cache/` (outside git; Core ML itself in `coreml-native/`:
+  0.5 s the first time, then 0.1 s; ONNX Runtime's Core ML: about 30 s, then 6 s).
+- Logs the frame rate every 10 s.
 
 ## Verification
 
 ```sh
-cd ros/perception/aav_detector && python3 -m pytest -q     # the logic, no ROS
-pixi run build && colcon test --packages-select aav_detector && colcon test-result --verbose
+cargo test -p detector-core                                   # the maths (tools/test.sh)
+cargo test -p detector-core --features ort,coreml,coreml-native   # + the Python's boxes
+cargo run --release -p detector-core --features ort,coreml,coreml-native --example timing
+pixi run -e ml sim-check --perception --with detector_impl:=rust
 ```
-
-`tools/test.sh` runs the first; `pixi run test` runs everything. To try the model:
-`pixi run get models`, then `pixi run detect picture:=ros/perception/aav_detector/test/stop_sign.jpg`.

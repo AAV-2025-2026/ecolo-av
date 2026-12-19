@@ -8,12 +8,19 @@
 //!             battery_topic         sensor_msgs/BatteryState      the strip's battery
 //!             camera_topic          sensor_msgs/Image             the camera panel
 //!             source_topic          aav_interfaces/DataSource     latched: the SIMULATED banner
+//!             virtual_things_topic  diagnostic_msgs/DiagnosticStatus latched: the purple VIRTUAL bar
 //!             watchdog_topic        std_msgs/String               the sensor watchdog: a banner,
 //!                                                                 and the GO / STOP panel
 //!             output_mux_topic      std_msgs/String               the output mux's gate: the
 //!                                                                 GO / STOP panel (hud_core::gate)
 //!             self_test_topic       diagnostic_msgs/DiagnosticStatus  the boot self-test: a small
 //!                                                                 READY, or a NOT READY banner
+//!             camera_status_topic   diagnostic_msgs/DiagnosticStatus  latched, one per machine:
+//!                                                                 NO CAMERA, red, when a camera
+//!                                                                 part couldn't start
+//!             things_topic          aav_interfaces/Things         odom: drawn in AHEAD
+//!             virtual_thing_list_topic aav_interfaces/Things      odom: the virtual walkers,
+//!                                                                 drawn with them
 //!             and only with the campus face (face: campus, --face campus; face.rs):
 //!             mux_state_topic       diagnostic_msgs/DiagnosticStatus  who drives, the locks
 //!             map_pose_topic        nav_msgs/Odometry             the car on the campus
@@ -48,7 +55,7 @@ use std::{
 };
 
 use anyhow::{bail, Context as _, Result};
-use hud_app::window;
+use hud_app::{paint, window};
 use hud_core::{
     config::{Face, HudConfig},
     screen::Monitor,
@@ -246,8 +253,8 @@ impl Screen {
     /// The e-stop button's place in the window, in window pixels.
     fn estop_button(&self, window_w: i32, window_h: i32) -> Rectangle {
         match self {
-            Self::Classic(ui) => ui.estop_button(window_w, window_h),
-            Self::Campus(face) => face.estop_button(window_w, window_h),
+            Self::Classic(_) => Ui::estop_button(window_w, window_h),
+            Self::Campus(_) => CampusFace::estop_button(window_w, window_h),
         }
     }
 }
@@ -323,6 +330,8 @@ fn run(opts: &Options, mut source: Box<dyn DataSource>, config: HudConfig) -> Re
             Screen::Classic(ui) => ui.draw(&mut d, &state, now, label, hover),
             Screen::Campus(face) => face.draw(&mut d, &state, &map, now, hover),
         }
+        let width = d.get_screen_width();
+        paint::virtual_bar(&mut d, width, state.virtual_things.as_deref());
         drop(d);
         // On the screen now: the heartbeat may say so.
         source.frame_drawn();

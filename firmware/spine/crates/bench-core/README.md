@@ -45,6 +45,9 @@ a **latched e-stop**.
 | `hardware::BenchTest` | `SteeringSteps`, `BrakeTravel`, `ThrottleSpinUp` (on stands): their moves and lengths |
 | `hardware::Run` | `start(test, now, Where)`, `heartbeat(now)` while RUN is held, `tick(now)` → the move's `TestRequest`, `Hold` once done or let go |
 | `hardware::judge` | the verdict from the recording: `Pass`, `Fail { step, why }`, `NotMeasured(why)` |
+| `shared::Shared` (14 Dec) | the bench shared by many pages: `open(now)`, `message(id, Message, now, &Car, max_steering)` → the `Echo`, `close(id, now)`, `tick(now, &Car, on_echo)` → `Command`; `computer_held(now)`, `computer(moving, now)`; `pages()`, `last_sender()` |
+| `shared::Message` | a page's text: `hello <name>`, `go`, `up`, `alive`, `press <name>`, `cal <name>`, `throttle`, `stop` |
+| `shared::write_echo_json`, `write_pages_json` | `{"echo":7,"from":"orin","did":"throttle","at_ms":1234,"refused":null}`; `{"pages":2,"last":"orin","sending":true}` |
 
 | While GO is held | Becomes |
 |---|---|
@@ -58,6 +61,20 @@ a **latched e-stop**.
 | steering steps | centre, +0.2, -0.2, centre rad (1.5 s each) | each step 90 % of the way, ending within 0.03 rad |
 | brake travel | off, on, off (1.5 s each) | each step 90 % of the way, ending within 0.1 |
 | throttle spin-up | creep 8 % effort (493 of 1023 on today's car: over the start) for 3 s, then hold 2 s; on stands | the wheels pass 0.1 m/s and end under 0.05 m/s |
+
+### The shared bench (Ben, 13 Dec)
+
+Any number of pages (up to `MAX_PAGES`, 4) may connect and send; one `Controls` behind
+them, so the newest command wins. No lease.
+
+| Rule | Value |
+|---|---|
+| a page's command or GO this recent: the computer's drive frames wait (`SpineBoard::hold_computer`) | `SENDING_MS` 1 s |
+| a page quiet this long is closed; the last one gone, out of the test mode (the spine holds: throttle 0, brake on) | `PAGE_MS` 1 s |
+| any page's `up` or `stop`, or a page leaving, ends every press | |
+| a stop from the computer that follows a move ends every press (an idle computer's constant stops end nothing) | |
+| the throttle pulse: the creep, on stands, GO held | `PULSE` 8 %, at most `PULSE_MS` 2 s, then `REST_MS` 2 s before the next |
+| GO's own hold stays, stricter than the 1 s | `HOLD_MS` 100 ms |
 
 ## Invariants
 
@@ -77,6 +94,9 @@ a **latched e-stop**.
   calibration press leaves it first; GO ends the calibration.
 - `calibration::limits` follows `steering_limits_vectors.json`'s rules (its first case is a
   test here), without the wheel angles.
+- The shared bench only adds caution to `Controls`: its pulse is under `TEST_MAX_THROTTLE`
+  (a `const` assert), only on stands, only while GO is held; every page's let-go and every
+  computer stop end it.
 - No allocation. `judge` copies up to 640 samples onto the stack (about 7.5 KB).
 
 ## Side Effects
@@ -90,4 +110,4 @@ hardware lead's call: W1) or the virtual car's ESP32 carries the requests out.
 cd firmware/spine && cargo test -p bench-core
 ```
 
-The virtual car's ESP32 (`virtual-esp32`, `esp32_impl:=rust`) runs it; no board program yet.
+The virtual car's ESP32 (`virtual-esp32`, `sim.launch.py esp32:=true`) runs it; no board program yet.

@@ -174,6 +174,8 @@ pub struct Lanelet {
     pub speed_limit: Option<f64>,
     /// The rules that bind on this lanelet (stop signs, right of way).
     pub rules: Vec<Id>,
+    /// The street's name (a lane layer's `road`, Lanelet2's `name` tag), if any.
+    pub road: Option<String>,
 }
 
 impl Lanelet {
@@ -307,6 +309,20 @@ pub struct LaneletMap {
     /// Every centre line's segments, in an R-tree (TODO 201): `nearest` looks at the few
     /// near a point, not every lanelet's whole line.
     index: rstar::RTree<Segment>,
+    /// Lanelet -> the lanes beside it, from a lane layer (`left_lane`, `right_lane`,
+    /// `opposite`); none from an `.osm`.
+    sides: BTreeMap<Id, Sides>,
+}
+
+/// The lanes beside a lane, as a lane layer links them ([`yaml::Lane`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sides {
+    /// The lane on its left going the same way.
+    pub left_lane: Option<Id>,
+    /// The lane on its right going the same way.
+    pub right_lane: Option<Id>,
+    /// The lane beside it going the other way.
+    pub opposite: Option<Id>,
 }
 
 /// One segment of a lanelet's centre line, in the R-tree.
@@ -367,8 +383,16 @@ pub const TURN_ROUND_ANGLE: f64 = 150.0 * std::f64::consts::PI / 180.0;
 /// m: see [`TURN_ROUND_ANGLE`].
 pub const TURN_ROUND_SPAN: f64 = 15.0;
 
+mod import;
+mod lane_at;
 mod routing;
+pub mod validate;
+pub mod yaml;
+pub use import::Import;
+pub use lane_at::{LaneAt, EDGE_INSET};
 pub use routing::{Place, Route, LANE_CHANGE_LENGTH};
+pub use validate::{Checks, Level, Problem, Report};
+pub use yaml::{LaneLayer, LayerError, Paint};
 
 impl LaneletMap {
     /// Read a Lanelet2 `.osm` file's text.
@@ -498,6 +522,7 @@ impl LaneletMap {
                             centre,
                             speed_limit,
                             rules: members("regulatory_element"),
+                            road: t.get("name").filter(|n| !n.is_empty()).cloned(),
                         },
                     );
                 }
@@ -536,6 +561,7 @@ impl LaneletMap {
             next: BTreeMap::new(),
             beside: BTreeMap::new(),
             index: rstar::RTree::new(),
+            sides: BTreeMap::new(),
         };
         map.index = rstar::RTree::bulk_load(Segment::of(&map.lanelets));
         map.link();
@@ -612,6 +638,17 @@ impl LaneletMap {
         self.rules.get(&id)
     }
 
+    /// Every rule.
+    pub fn rules(&self) -> impl Iterator<Item = &Rule> {
+        self.rules.values()
+    }
+
+    /// The lanes beside lanelet `id` (a lane layer's links; none from an `.osm`).
+    #[must_use]
+    pub fn sides(&self, id: Id) -> Sides {
+        self.sides.get(&id).copied().unwrap_or_default()
+    }
+
     /// The lines a screen draws: every lanelet's painted sides and every stop line, each
     /// once, in id order; virtual lines (only on the map) left out.
     #[must_use]
@@ -658,7 +695,7 @@ impl LaneletMap {
     /// lane ends and the next begins), the smaller id.
     #[must_use]
     pub fn nearest(&self, x: f64, y: f64) -> Option<Id> {
-        let mut near = self.index.nearest_neighbor_iter_with_distance_2(&[x, y]);
+        let mut near = self.index.nearest_neighbor_iter_with_distance_2([x, y]);
         let (first, best) = near.next()?;
         let tied = near.take_while(|&(_, d)| d <= best).map(|(s, _)| s.lanelet);
         tied.chain([first.lanelet]).min()
@@ -871,6 +908,28 @@ fn resample(line: &[Point], n: usize) -> Vec<Point> {
     out
 }
 
+/// The point of a line nearest `p`; `None` for an empty line.
+fn nearest_on(line: &[Point], p: Point) -> Option<Point> {
+    match line {
+        [] => None,
+        [only] => Some(*only),
+        _ => line
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let span = dx * dx + dy * dy;
+                let t = if span > 0.0 {
+                    (((p.x - a.x) * dx + (p.y - a.y) * dy) / span).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                Point::new(a.x + t * dx, a.y + t * dy)
+            })
+            .min_by(|a, b| p.distance(*a).total_cmp(&p.distance(*b))),
+    }
+}
+
 /// The shortest distance from `p` to a line.
 fn distance_to_line(p: Point, line: &[Point]) -> f64 {
     match line {
@@ -895,3 +954,5 @@ fn distance_to_line(p: Point, line: &[Point]) -> f64 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_layer;

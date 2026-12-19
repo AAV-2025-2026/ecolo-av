@@ -1,0 +1,17 @@
+# The radar's noise (the TI IWR6843AOP, as Ravensim's stand-in draws it): a sensor model file.
+#
+# RavenBody step 4 (docs/designs/2026-12-15_raven-body.md, section 4): today's radar noise as
+# a component. Read by aav_description car_file.py sensor_params() when a virtual car's
+# radar component names `model: ti_iwr6843` and the run says sensor_noise:=measured.
+#
+# EVERY NUMBER HERE IS A GUESS: today's stand-in's, never measured on the car.
+
+kind: radar
+source: GUESS
+
+range_white: 0.05            # m, a ray. GUESS: the stand-in's plain number (sim-core RADAR)
+dropout:                     # off: the radar's own detection threshold is not modelled
+  base: 0.0
+  range_k: 0.0
+  glancing: 0.0
+  glancing_angle_deg: 75

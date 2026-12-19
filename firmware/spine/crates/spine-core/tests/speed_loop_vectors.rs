@@ -1,4 +1,4 @@
-//! The speed loop against the examples Gazebo's Python port checks too
+//! The speed loop against the examples the simulator's Python port checks too
 //! (`firmware/spine/speed_loop_vectors.txt`, from `gen_speed_loop_vectors.py`). The two
 //! copies must give the same throttle, brake and gear, profile by profile (TODO 27).
 

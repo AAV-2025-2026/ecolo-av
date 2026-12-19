@@ -1,10 +1,10 @@
 """
 Draw the barriers' runs as one HTML page of graphs.
 
-The MPC's barriers, off by default (aav_mpc_lag's README, Barriers).
+The MPC's barriers, off by default (aav_mpc's README, Barriers).
 
-    AAV_BARRIER_OUT=/tmp/barrier-traces cargo test --release -p mpc-lag --test barrier \
-        the_traces -- --ignored          (in ros/drivers/aav_mpc_lag: writes the CSVs)
+    AAV_BARRIER_OUT=/tmp/barrier-traces cargo test --release -p mpc-core --test barrier \
+        the_traces -- --ignored          (in ros/control/aav_mpc: writes the CSVs)
     (the same with the_sweep: 420 runs into sweep.csv, a few minutes on every core)
     python3 tools/barrier_graphs.py /tmp/barrier-traces out.html
 
@@ -60,7 +60,10 @@ def build(folder):
     """Return the page's graphs, from the CSVs in `folder`."""
     left, slow, fast = (load(folder, s) for s in ('left_fast', 'centre_slow', 'centre_fast'))
     step = load(folder, 'step', every=1)
-    near = lambda r: 4.0 <= r['x'] <= 28.0  # noqa: E731
+
+    def near(r):
+        return 4.0 <= r['x'] <= 28.0
+
     head = ['Run', 'Least gap (m)', 'Top speed (m/s)', 'Widest off the path (m)',
             'Ended at x (m)', 'Outcome']
     charts = [

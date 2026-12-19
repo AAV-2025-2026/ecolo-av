@@ -103,7 +103,9 @@ def test_following_recorded_commands_gives_the_ramps_stop_point():
     commands = [(10.0 + 0.02 * i, max(0.0, 1.5 - 0.02 * (i + 1))) for i in range(100)]
     ramp, _ = stop_point(ActuatorConfig(), 1.5, 1.0, dt=0.02)
     followed, _ = stop_law.stop_following(ActuatorConfig(), 1.5, commands, dt=0.02)
-    assert followed == pytest.approx(ramp, abs=0.01)
+    # 2 cm: the recording is a tick ahead of the ramp, and since TODO 7a the loop's brake
+    # starts in one step at its coast band's edge, so that tick shows (1.1 cm).
+    assert followed == pytest.approx(ramp, abs=0.02)
     # A loaded car, told the same, stops further.
     heavy, _ = stop_law.stop_following(ActuatorConfig(payload=150.0), 1.5, commands, dt=0.02)
     assert heavy > followed + 0.1

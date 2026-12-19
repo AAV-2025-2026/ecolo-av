@@ -119,7 +119,7 @@ Not yet run: Ravensim with a fence you can reach, and the real car.
 
 ```sh
 pixi run bench-check --geofence     # a scripted drive at a 12 m fence must stop inside it
-pixi run sim world:=test_lot geofence_radius:=15   # watch /safety/geofence/state
+pixi run virtualcar world:=test_lot geofence_radius:=15   # watch /safety/geofence/state
 pixi run clear geofence             # after OUTSIDE or JUMP, once the car is back in
 ```
 

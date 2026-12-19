@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+# car-smoother: our own velocity smoother, for a car (no ROS):
+#   cargo test -p car-smoother
+# smoother-node: the ROS node (rclrs), binary car_smoother. colcon builds it through
+# CMakeLists.txt.
+members = ["crates/car-smoother", "crates/smoother-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# Nav2's nav2_velocity_smoother, whose behaviour it keeps, is Apache-2.0 (PROVENANCE.md).
+license = "Apache-2.0"
+publish = false
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

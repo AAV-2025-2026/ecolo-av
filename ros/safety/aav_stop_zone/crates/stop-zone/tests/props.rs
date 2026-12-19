@@ -11,6 +11,12 @@ use stop_zone::{
 /// nav2.yaml's boxes: 1 m ahead of the front bumper (x 1.8 to 2.8), 1 m behind the rear
 /// (x -0.2 to -1.2), 1.4 m wide; 3 points stop. One lidar scan at base_link.
 fn zone() -> StopZone {
+    zone_with(false)
+}
+
+/// The same zone; with `virtual_source`, the virtual things' scan as a second source
+/// (the peer-to-peer world, `virtual_things:=true`).
+fn zone_with(virtual_source: bool) -> StopZone {
     let square = |x0: f64, x1: f64| {
         Polygon(vec![
             Point::new(x1, 0.7),
@@ -44,7 +50,16 @@ fn zone() -> StopZone {
         mount: Mount::default(),
         min_range: 0.0,
     };
-    StopZone::new(settings, vec![lidar]).expect("good settings")
+    let mut sources = vec![lidar];
+    if virtual_source {
+        sources.push(Source {
+            name: "virtual".into(),
+            kind: SourceKind::Scan,
+            mount: Mount::default(),
+            min_range: 0.0,
+        });
+    }
+    StopZone::new(settings, sources).expect("good settings")
 }
 
 fn in_forward_box(p: &[f64; 3]) -> bool {
@@ -157,5 +172,121 @@ proptest! {
         prop_assume!(!near_edge);
         let inside = x > 1.8 && x < 2.8 && y > -0.7 && y < 0.7;
         prop_assert_eq!(rect.contains(Point::new(x, y)), inside);
+    }
+}
+
+// Hand-picked cases the random ones can miss (cargo-mutants found them, 11 Dec).
+
+/// A point with any coordinate not a number is dropped, the height too: a scan ignores
+/// height, so only the check can drop it.
+#[test]
+fn a_point_with_only_its_height_not_a_number_is_dropped() {
+    let cmd = Command { x: 1.0, turn: 0.0 };
+    let points = vec![[2.0, 0.0, f64::NAN]; 3];
+    let d = zone().step(
+        10.0,
+        cmd,
+        &[Some(&Reading {
+            stamp: 10.0,
+            points,
+        })],
+    );
+    assert_eq!(d.out, Some(cmd));
+}
+
+/// Zeros go out for stop_pub_timeout (2 s) after the stop, that last instant too; then
+/// nothing.
+#[test]
+fn zeros_go_out_until_the_stop_timeout_and_not_after() {
+    let mut z = zone();
+    let reading = |t: f64| Reading {
+        stamp: t,
+        points: Vec::new(),
+    };
+    let go = Command { x: 1.0, turn: 0.0 };
+    assert_eq!(z.step(9.0, go, &[Some(&reading(9.0))]).out, Some(go));
+    assert_eq!(
+        z.step(10.0, Command::STOP, &[Some(&reading(10.0))]).out,
+        Some(Command::STOP)
+    );
+    assert_eq!(
+        z.step(12.0, Command::STOP, &[Some(&reading(12.0))]).out,
+        Some(Command::STOP)
+    );
+    assert_eq!(
+        z.step(12.1, Command::STOP, &[Some(&reading(12.1))]).out,
+        None
+    );
+}
+
+/// What the zone says, for the logs and the screens.
+#[test]
+fn the_reasons_read_plainly() {
+    let cmd = Command { x: 1.0, turn: 0.0 };
+    let points = vec![[2.0, 0.0, 0.0]; 3];
+    let d = zone().step(
+        10.0,
+        cmd,
+        &[Some(&Reading {
+            stamp: 10.0,
+            points,
+        })],
+    );
+    let why = d.stop.expect("three points in the box stop");
+    assert_eq!(why.to_string(), "3 points in the forward box");
+    let silent = zone()
+        .step(10.0, cmd, &[None])
+        .stop
+        .expect("no reading stops");
+    assert_eq!(silent.to_string(), "lidar is silent");
+    assert_eq!(zone().sources()[0].name, "lidar");
+    let none = Settings {
+        bands: Vec::new(),
+        min_points: 3,
+        source_timeout: 1.0,
+        stop_pub_timeout: 2.0,
+    };
+    let err = StopZone::new(none, Vec::new()).expect_err("no box is refused");
+    assert_eq!(err.to_string(), "the stop zone needs at least one box");
+}
+
+/// One tick of a drive: the lidar's points, the virtual scan's (or silent), the command.
+type Tick = (Vec<[f64; 3]>, Option<Vec<[f64; 3]>>, Command);
+
+fn tick() -> impl Strategy<Value = Tick> {
+    (
+        prop::collection::vec(point(), 0..6),
+        prop::option::weighted(0.95, prop::collection::vec(point(), 0..6)),
+        forward(),
+    )
+}
+
+proptest! {
+    /// G5 on sequences (the peer-to-peer world): the same drive, tick by tick, through the
+    /// zone alone and the zone with the virtual source. Whenever the real zone stops, the
+    /// joined one has stopped too, and its command is never faster.
+    #[test]
+    fn the_virtual_source_never_makes_a_command_faster(
+        ticks in prop::collection::vec(tick(), 1..80),
+    ) {
+        let mut real = zone_with(false);
+        let mut joined = zone_with(true);
+        let mut heard = 0.0;
+        for (k, (lidar, virtual_points, cmd)) in ticks.into_iter().enumerate() {
+            let now = 10.0 + k as f64 * 0.1;
+            let lidar = Reading { stamp: now, points: lidar };
+            let virt = virtual_points.map(|points| {
+                heard = now;
+                Reading { stamp: now, points }
+            });
+            let silent = Reading { stamp: heard, points: Vec::new() };
+            let a = real.step(now, cmd, &[Some(&lidar)]);
+            let b = joined.step(now, cmd, &[Some(&lidar), Some(virt.as_ref().unwrap_or(&silent))]);
+            let speed = |d: &stop_zone::Decision| d.out.map_or(0.0, |c| c.x.abs());
+            prop_assert!(speed(&b) <= speed(&a) + 1e-12, "tick {}: {:?} faster than {:?}", k, b, a);
+            if a.stop.is_some() {
+                prop_assert!(b.stop.is_some(), "tick {}: real stopped, joined went", k);
+            }
+        }
     }
 }

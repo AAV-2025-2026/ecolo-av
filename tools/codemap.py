@@ -23,8 +23,8 @@ PAGE = ROOT / 'docs' / 'codemap.md'
 WIDTH = 110   # the most of a description kept
 
 # The areas in the order a command flows (ros/README.md's picture), then the rest.
-AREAS = ['sources', 'localization', 'perception', 'drivers', 'command_mux', 'ego', 'io_mux',
-         'can_bridge', 'safety', 'sim', 'hud', 'bringup', 'ecolo_msgs']
+AREAS = ['sensors', 'perception', 'pose', 'plan', 'control', 'safety', 'spine', 'inputs',
+         'sim', 'hud', 'view', 'bringup', 'interfaces']
 
 
 def first_sentence(text):
@@ -143,8 +143,8 @@ def render():
         out.append(f'| `{c.name}` | {what} |')
     out += ['', '## Elsewhere', '', '| Folder | Holds |', '|---|---|',
             '| `firmware/can/` | `aav.dbc`, the CAN contract, and its shared test vectors |',
-            '| `firmware/legacy/` | the 2025-26 ESP32 firmware, kept until the Rust one '
-            'is flashed |',
+            '| `firmware/legacy/` | the 2025-26 ESP32 firmware, kept to compare; the Rust '
+            'one is on the car since 28 Nov (#52) |',
             "| `firmware/status/`, `firmware/udp/` | the boards' status lines; the wheel "
             "encoder's UDP vectors |",
             '| `tools/` | scripts and checks (`pixi run ...`); their tests in `tools/tests/` |',

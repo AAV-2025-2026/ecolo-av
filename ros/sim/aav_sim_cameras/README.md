@@ -48,6 +48,8 @@ pixi run sim-cameras --from 18 --speed 0     # parked 7 m from the stop sign
 pixi run sim-cameras --bench 300             # as fast as it can
 pixi run sim-cameras --ros                   # publish, a scripted drive, wall-clock stamps
 pixi run sim-cameras --ros --pose truth      # draw where /vehicle/sim/truth says, its stamps
+pixi run sim-cameras --ros --pose sprung     # where /vehicle/sim/sprung says: the sprung
+                                             # body (the simulator's body_springs)
 pixi run sim-cameras --world maps/campus/campus.sdf --at 49,-71,0 --save /tmp/pics
                                              # an SDF world, parked there (x, y, yaw)
 pixi run sim-cameras --world W --cameras front_left --poses p.csv --save DIR
@@ -79,13 +81,17 @@ paint shapes, a one-way road with no yellow line.
 How they look: [Grass blades](../../../docs/own-simulator.md#grass-blades-29-nov),
 [Christmas](../../../docs/own-simulator.md#christmas-seasonchristmas-29-nov).
 
-`pixi run sim` (ours is the default) starts it with `--ros --pose truth --world <the world>`
+`pixi run virtualcar` (ours is the default) starts it with `--ros --pose truth --world <the world>`
 (`aav_sim_models` `worlds.sim_cameras_command`). With `--ros` it also reads
 `/vehicle/sim/entities` and draws each model placed while running, each under its own
 entity, and `/vehicle/sim/entity_poses`, which moves them (one transform each, no rebuild:
 the other virtual cars' bodies move at 10 Hz). With `faults:=true` the
 front left picture goes elsewhere: `--image-topic front_left=/vehicle/sim/camera/front_left/image_raw`
-(its camera_info stays). A computer with no GPU draws in software: put
+(its camera_info stays). A virtual car file's `cameras` slot (RavenBody step 9, under
+`sensor_noise:=measured`) adds `--camera-rate rear=5` (Hz) and
+`--camera-mount-error front_left=x,y,z,roll,pitch,yaw` (where the camera really sits off
+vehicle.yaml's mount: its picture moves, its frame and camera_info stay; `camera-core`
+`Rig::set_rate`, `Rig::move_mount`). A computer with no GPU draws in software: put
 `tools/software_gl.sh` in front (Mesa's lavapipe); `--software` asks for it beside a GPU.
 The log's first line says which adapter draws.
 

@@ -1,32 +1,62 @@
-"""Which detector runs: what was asked, or for auto whichever can run here."""
+"""Which detector runs, which model it reads, and whether it can run here."""
 
-from aav_description.vehicle import DEFAULT_DETECTOR_IMPL, pick_detector_impl
+from aav_description import vehicle
 import pytest
 
 
-def test_auto_takes_rust_only_where_it_can_run():
-    assert DEFAULT_DETECTOR_IMPL == 'auto'
-    assert pick_detector_impl('auto', built=True, has_model=True) == 'rust'
-    assert pick_detector_impl('auto', built=False, has_model=True) == 'python'   # Linux
-    assert pick_detector_impl('auto', built=True, has_model=False) == 'python'
+def test_rust_is_the_only_detector_and_auto_means_it():
+    assert vehicle.DEFAULT_DETECTOR_IMPL == 'rust'
+    assert vehicle.DETECTOR_IMPLS == {'rust': 'aav_detector'}
+    for asked in ('rust', ' Rust ', 'auto', ''):
+        assert vehicle.check_detector_impl(asked) == 'rust'
 
 
-@pytest.mark.parametrize('settings', [
-    {'detector': 'yolo'},
-    {'model': 'models/rf-detr-nano.engine'},     # the Orin's TensorRT file
-    {'model': 'models/rf-detr-small.pth'},
-    {'compressed': 'true'},
-])
-def test_auto_takes_python_for_what_rust_cannot_read(settings):
-    assert pick_detector_impl('auto', built=True, has_model=True, **settings) == 'python'
+def test_the_python_detector_is_refused_with_where_it_went():
+    with pytest.raises(ValueError, match='save/camera-stream-detector-py-2026-12-17'):
+        vehicle.check_detector_impl('python')
+    with pytest.raises(ValueError, match='pick rust'):
+        vehicle.check_detector_impl('cpp')
 
 
-def test_an_onnx_model_named_by_hand_is_rusts():
-    assert pick_detector_impl('auto', True, False, model='models/mine.onnx') == 'rust'
+def test_the_model_a_mac_and_linux_read():
+    assert vehicle.detector_models('', 'darwin') == [vehicle.DETECTOR_PACKAGE,
+                                                     vehicle.DETECTOR_ONNX]
+    assert vehicle.detector_models('', 'linux') == [vehicle.DETECTOR_ONNX]
+    assert vehicle.detector_models(' models/mine.onnx ', 'linux') == ['models/mine.onnx']
+    assert vehicle.detector_models('m.mlpackage', 'darwin') == ['m.mlpackage']
 
 
-def test_what_is_asked_for_by_name_is_what_runs():
-    assert pick_detector_impl('Rust', built=False, has_model=False) == 'rust'
-    assert pick_detector_impl('python', built=True, has_model=True) == 'python'
-    with pytest.raises(ValueError, match='pick one of auto, python, rust'):
-        pick_detector_impl('cpp', True, True)
+@pytest.mark.parametrize('model', ['models/rf-detr-nano.engine', 'models/yolo11n.pt',
+                                   'models/rf-detr-small.pth'])
+def test_the_python_detectors_models_are_refused_saying_how_to_make_one(model):
+    with pytest.raises(ValueError, match='export_model.py --format onnx'):
+        vehicle.detector_models(model, 'linux')
+
+
+def test_the_runtime_library_is_found_or_said_missing(tmp_path):
+    home, root = str(tmp_path / 'home'), str(tmp_path / 'repo')
+    kit = f'{home}/aav-jazzy/onnxruntime/lib/libonnxruntime.so'
+    assert vehicle.onnxruntime_places(home, root)[0] == kit
+    there = {kit, '/usr/lib/libonnxruntime.so'}
+    assert vehicle.onnxruntime_library({}, home, root, there.__contains__) == (kit, kit)
+    # ORT_DYLIB_PATH wins, and must be there.
+    env = {'ORT_DYLIB_PATH': '/usr/lib/libonnxruntime.so'}
+    assert vehicle.onnxruntime_library(env, home, root, there.__contains__)[0] == env[
+        'ORT_DYLIB_PATH']
+    path, why = vehicle.onnxruntime_library({'ORT_DYLIB_PATH': '/no'}, home, root,
+                                            there.__contains__)
+    assert path == '' and 'no such file' in why
+    path, why = vehicle.onnxruntime_library({}, home, root, lambda p: False)
+    assert path == '' and 'aav-jazzy/onnxruntime' in why
+
+
+def test_the_detector_says_why_it_cannot_run():
+    models = ['/r/models/rf-detr-nano.onnx']
+    there = set(models).__contains__
+    assert vehicle.detector_problem('linux', True, models, there) == ''
+    assert 'not built' in vehicle.detector_problem('linux', False, models, there)
+    assert 'missing' in vehicle.detector_problem('linux', True, models, lambda p: False)
+    assert vehicle.detector_problem('linux', True, models, there, 'no ONNX Runtime') == (
+        'no ONNX Runtime')
+    # A Mac has ONNX Runtime linked in.
+    assert vehicle.detector_problem('darwin', True, models, there, 'no ONNX Runtime') == ''

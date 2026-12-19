@@ -80,10 +80,11 @@ sensor_watchdog:
       max_age: 1.0
       stop: true
       frozen_after: 1.0         # only while the wheels turn: a still car sees a still picture
-    # The car's front cameras, through their camera_stream nodes (aav_camera_stream): the
-    # pictures stay inside each node, which sends its detections for every picture (15 a
-    # second, boxes or none) on one shared topic. Silent 1 s: the camera Pi's stream, the
-    # decoder or the detector stopped. Watched where car.launch.py starts the streams.
+    # The car's front cameras, through the detections of every picture (15 a second, boxes
+    # or none) on one shared topic: the detector's, which reads the camera_stream nodes'
+    # pictures (17 Dec), or the streams' own empty ones where no detector runs. Silent 1 s:
+    # the camera Pi's stream, the decoder or the detector stopped. Watched where
+    # car.launch.py starts the streams.
     front_left_stream:
       topic: /perception/detections
       kind: detections
@@ -149,13 +150,20 @@ sensor_watchdog:
       kind: cloud
       max_age: 1.0
       stop: false
+    status_level_body:      # 5 Hz, only with level_body:=true (TODO 5c); WARN: the IMU's
+      topic: /localization/level_body/status   # self-check, or a stale input. Never stops
+      kind: status
+      status_name: level_body
+      min_level: 1
+      max_age: 2.0
+      stop: false
     # Our own nodes (Ben, 14 Nov: warn only, no lock): kind node, topic = the node's full
     # name, looked for in the ROS graph each tick. Each respawns 1 s after it dies, so 3 s
     # gone is a node that keeps dying or hangs. sim.launch.py adds the ones it starts.
     node_costmap: {topic: /costmap, kind: node, max_age: 3.0, stop: false}
     node_planner: {topic: /planner, kind: node, max_age: 3.0, stop: false}
     node_navigator: {topic: /navigator, kind: node, max_age: 3.0, stop: false}
-    node_mppi_lag: {topic: /mppi_lag, kind: node, max_age: 3.0, stop: false}
+    node_mpc: {topic: /mpc, kind: node, max_age: 3.0, stop: false}
     node_smoother: {topic: /velocity_smoother, kind: node, max_age: 3.0, stop: false}
     node_behaviour: {topic: /behaviour, kind: node, max_age: 3.0, stop: false}
     node_voxels: {topic: /voxels, kind: node, max_age: 3.0, stop: false}
@@ -166,7 +174,7 @@ sensor_watchdog:
     # status, a DiagnosticStatus topic. FAULT while the newest message says min_level or
     # worse (1 WARN, 2 ERROR); STALE when it goes silent for max_age, unless quiet_ok (the
     # node speaks only while it works). stop: true is the switch to hold Nav2 and the AI
-    # slot on one later; false for now, as respawn, mppi_lag's costmap age and twist_mux's
+    # slot on one later; false for now, as respawn, the follower's costmap age and twist_mux's
     # timeout already stop the car. The ages: a few messages at each one's rate. The
     # smoother has no status topic: node_smoother watches it in the graph only.
     status_costmap_local:       # 2 Hz; WARN while it waits for odometry, /tf, a sensor
@@ -196,7 +204,7 @@ sensor_watchdog:
       min_level: 2
       max_age: 2.0
       stop: false
-    status_mppi_lag:            # 20 Hz while it follows a path; WARN: a tick ran late
+    status_mpc:             # 20 Hz while it follows a path; WARN: a tick ran late
       topic: /drivers/nav/track/status
       kind: status
       status_name: track

@@ -2,10 +2,8 @@
 
 from pathlib import Path
 import re
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import car_day_check as cdc  # noqa: E402
+import car_day_check as cdc
 
 ROOT = Path(__file__).resolve().parents[2]
 HEAD = 'f5730bef0123456789abcdef0123456789abcdef'
@@ -92,10 +90,10 @@ def test_an_old_kit_says_what_is_old():
 
 
 def test_a_kit_without_the_campus_says_which_command_makes_it():
-    maps = [name for name in cdc.KIT_MAPS if name != 'carla/carleton.osm']
+    maps = [name for name in cdc.KIT_MAPS if name != 'osm/carleton.osm']
     line = cdc.kit_line(KIT, HEAD, 'ef172a1478b0', ['rf-detr-nano.pth'], maps)
     assert line.status == 'MISSING'
-    assert 'carla/carleton.osm' in line.detail and 'get carla-osm' in line.detail
+    assert 'osm/carleton.osm' in line.detail and 'get campus-osm' in line.detail
     # The kit's script copies the same files this check looks for.
     kit = (Path(cdc.__file__).parent / 'car_kit.sh').read_text()
     assert all(f'maps/{name}' in kit for name in cdc.KIT_MAPS)

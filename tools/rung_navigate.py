@@ -48,7 +48,6 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
 
 import rung_measures as rm  # noqa: E402
@@ -134,7 +133,7 @@ def make_node(own_sigint=False):
     from rclpy.node import Node
     from rclpy.parameter import Parameter
     from std_msgs.msg import Bool
-    sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'))
+    sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'))
     from aav_actuator_tests import car_test as ct
 
     class Recorder(Node):
@@ -267,7 +266,7 @@ def main(argv=None):
     started = now.strftime('%Y-%m-%d %H:%M:%S')
     notes, world, use_open = [], '', False
     if args.attach:
-        sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'))
+        sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'))
         from aav_actuator_tests import car_test as ct
         from aav_actuator_tests.car_test_node import heard_source, simulator_world
         kind = heard_source()

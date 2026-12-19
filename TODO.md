@@ -1,329 +1,125 @@
 # TODO
 
-The current work list, grouped by topic. One line a row; the details live in the linked
-pages. Tick items off as they land; each tick = a commit.
+Only what is left (Ben, 17 Dec). Finished work is in git and in
+[features](docs/features.md); the list as it was before is in
+[todo-done](docs/history/todo-done.md#the-whole-list-as-it-was-on-17-dec-before-only-what-is-left).
+What we tried and removed: [lessons learned](docs/history/lessons-learned.md).
 
 - Ben's messages, word for word: `docs/history/messages-*.md`.
-- What is finished: [todo-done](docs/history/todo-done.md). The whole list as it was before
-  this reorganisation (19 Nov), word for word:
-  [there](docs/history/todo-done.md#the-whole-list-as-it-was-on-19-nov-before-the-reorganisation).
+- Status: ⬜ not started · 🔧 started · 🟡 built, not yet proven · ✅ done (then the row goes).
 
-Status: ⬜ not started · 🔧 started · 🟡 built, a challenger or still being scored ·
-👀 watching · ✅ done (then moved to todo-done).
+## 0.6: feature complete, or close to it
 
-## A clean slate, then one stack
-
-Ben, 2 Dec: "lets not build anything yet. Lets just write everything down and clean up and
-merge all teh todo documents and documentation as a whole so we have a clean slate". His
-decisions: [the conversation](docs/history/conversation.md#2-december-one-mpc-the-trajectory-a-clean-slate).
-The phases in order; each phase one pull request. Nothing is built until Ben says go.
-Ben's answers (2 Dec): Phase 0 first; the research wording out of code comments too; the
-data-driven MPC stays in the repo, off and undocumented; EGM for the two designs.
-
-### Phase 0: a clean slate (docs only)
+One 0.6 PR, after #83 merges (Ben: not smaller PRs).
 
 | # | What | Status |
 |---|---|---|
-| 0.1 | One `TODO.md`: the 18 to-do files merged into 12 sections, one line a row; done and obsolete rows to `todo-done` | ✅ 2 Dec |
-| 0.2 | The research wording out of the docs and the code's comments (CLAUDE.md, 2 Dec); the data-driven MPC kept, off, with no docs | ✅ 2 Dec |
-| 0.3 | About 20 snapshots to `docs/history/`; about 8 pages merged; stub pages where many links point in | ✅ 3 Dec: 27 pages moved, getting-started and run merged into first-day; trials and algorithms-2026-12-01 into [the league](docs/league.md) (trials.md a short pointer page, algorithms-2026-12-01 to history) |
-| 0.4 | `docs/try-the-car.md` for Arsh: the virtual car, the bench, then the real car, with the debugging screens | ✅ 2 Dec |
-| 0.5 | Stale pages fixed: Nav2 and Gazebo wording, status's "Next", decisions | ✅ 3 Dec: status, decisions, two designs, howto-driver; learn-nav2 renamed learn-navigation; own-costmap, own-planner, own-navigator, own-smoother, mppi-lag, simulation, own-simulator, vehicle-model, safety-case, bandwidth and controllers say what runs today; their Nav2 and Gazebo comparisons to `docs/history/*-log.md` |
-| 0.6 | The longest pages cut down, their headings kept | 🔧 hud, actuator-tests, proving-it, own-planner; 3 Dec: testing-plan 662 → 441 lines, how-self-driving-works 1356 → 1055, car-day 1143 → 989 (the diffusion trial to trials.md, dated records to the car-day log). Left: car-day and how-self-driving-works are short of a third; what remains is commands, safety steps and the lessons themselves |
-| 0.7 | The reading order: 15 core pages first (`tools/build_docs.py`) | ✅ 2 Dec |
-| 0.8 | A link check in `tools/tests` | ✅ 2 Dec: `tools/tests/test_doc_links.py` |
-| 0.9 | The flaky `aav_legacy` uplink test (exactly 50 frames) made less strict | ✅ 2 Dec: `>= 45` |
+| 1 | **Timing fixes**: the start-up race (`car-test --sim`'s "no /vehicle/odom for 0.5 s"); the navigator drops a goal on a 1.2 s old pose; waits behind a pacing walker; `course_run`'s cone spawn reply lost; the costmap's "2.0 s old (limit 2.0 s)" | ✅ 17 Dec, 12 of 12 runs ([scores](docs/trials.md#the-06-timing-fixes-17-dec)); the odometry stop not reproduced: its words now say which clock stalled |
+| 2 | **Python off the real car**: `street_router`, the Victron battery, the radar's `pcl_pub`, `camera_stream`, the legacy bridge; the detector after the Rust detector runs on the Orin | 🟡 17 Dec: battery, radar, `street_router`, the encoder over UDP and `steering_limits` in Rust, their Python removed (tags `save/*-py-2026-12-17`). `camera_stream` and the detector (2a). 2b ✅ 17 Dec. Left: 2a on the Orin |
+| 2a | **`aav_camera_stream_py` off the car**: on the car it hosted the Python detector in the same process, so it went with the detector ([the upgrade runbook](docs/car-computer-upgrade.md#the-last-python-off-the-car-todo-2a)) | 🟡 17 Dec: the Orin's `orin.yaml` runs the Rust streams and the Rust detector on their pictures (`detector_impl:=rust`, the only one); on Linux the detector opens ONNX Runtime at start (TensorRT, then CUDA, then the CPU); `aav_camera_stream_py` and `aav_detector_py` deleted (tag `save/camera-stream-detector-py-2026-12-17`). Left: build the Jetson ONNX Runtime on the Orin after the reflash (no download exists for JetPack 7.2: [steps](docs/onnx.md#the-jetson-build-jetpack-72-no-download-yet)), then run it there; the laptop's detector needs JPEG in the Rust detector |
+| 2b | **`aav_legacy_py` into `aav_legacy`**: `legacy.launch.py`, `legacy.yaml` and the Python bridge modules (the Rust's yardstick in `gen_vectors.py` and the chain tests; the library `tools/esp32_qemu` uses). No Python node of it runs on the car now. About a day: many tools and tests import it, and the HUD reads `legacy.yaml` (`include_str!`). `aav_spine_py`'s CAN codec contract and launch files stay where they are | ✅ 17 Dec: `aav_legacy` holds `legacy.launch.py`, `legacy.yaml` and the Python modules as the Rust's yardstick (`aav_legacy/`, never installed) with their tests; the chain tests run the Rust bridge only; `aav_legacy_py` and its Python node deleted (tag `save/legacy-py-2026-12-17b`) |
+| 3 | **EGM reviews** of the three designs ([map joiner](docs/designs/2026-12-15_map-joiner.md), [lane layer](docs/designs/2026-12-15_lane-layer-plan.md), [RavenBody](docs/designs/2026-12-15_raven-body.md)), and the **car-computer upgrade runbook** (Orin JetPack 7.2, the Pis) | ✅ 17 Dec: the three reviews, fixes in the designs, questions for Ben in each `_review.md`; the runbook: [car-computer upgrade](docs/car-computer-upgrade.md) |
+| 4 | **Core ML direct** in the Rust detector on Macs (ort's Core ML route costs 3-5x the CPU: [detector test](docs/detector-test.md)) | ✅ 17 Dec: `backend:=auto` runs the `.mlpackage` through Core ML itself on a Mac (objc2-core-ml); same boxes (parity test); 7 ms, 46-53 % CPU, 0.26 GB against ort's Core ML 9 ms, 77 %, 1.7 GB ([numbers](docs/detector-test.md#the-rust-detector-on-core-ml-itself-17-dec)) |
+| 5 | **The simulator's Python to Rust** | 🟡 17 Dec: `sim_adapter`, `sim_imu`, `sim_gps`, `sim_radar`, `sim_lidar_relay`, `sim_camera_relay`, `scripted_driver` and `mock_battery` in Rust, their Python removed (tags `save/*-py-2026-12-17`); the sim drives the same ([scores](docs/trials.md#the-simulators-nodes-in-rust-17-dec)). Left: 5a. Stays Python: the launch files and what they import (`faults.py`, `sources.py`, `worlds.py`), and `truth_localizer` (a test only, `truth_pose:=true`) |
+| 5a | **`sim_esp32` to Rust**: the 2025-26 C++ ESP32 standing in behind the real `legacy_uart_bridge` (`esp32:=true`): its firmware logic (`esp32_firmware.py`, 120 lines), the TCP link where the newest connection wins (`esp32_link.py`, 75), the node (102) and its status page, HTTP and WebSocket (`esp32_page.py`, 329), with `test_esp32_*` and `test_legacy_chain`. About a day, mostly the page. Or make `esp32_impl:=rust` (`virtual_esp32`, the Rust firmware) the default and drop the C++ stand-in: Ben's call, as it changes which firmware the sim models | ✅ 17 Dec (Ben: "Rust ESP32 default"): `virtual_esp32` is the only stand-in (`esp32_impl:=` takes only rust); the Python `sim_esp32`, its page, `tools/esp32_status_sim.py` and the C++ chain test removed (`save/sim-esp32-py-2026-12-17`) |
+| 6 | **Safari**: clicks don't reach the egui panels in the views | ✅ 17 Dec: not Safari's own: the loading card, once gone, was only see-through and lay over the ATTACH panel (its boxes, its folded header) in every browser; now hidden, and the small card lets clicks through. `web-views-check --browser webkit --click-attach` (and Chromium) PASS, every window and the debug one alone. Safari on screen: Ben's eyes |
+| 7 | **Camera + lidar box match** (the parked car named in 3 of 4 runs), then score P5's car boxes | ✅ 17 Dec: the match far off was fine (5 of 5 named, IoU 0.8-0.9); the name was lost near it (0 % of the looks within 6 m), so the 4.5 m box never showed while passing. A still thing now keeps its name 30 s, a new car-sized thing in its place takes it, vehicle boxes match a car-sized still thing on its bearing, boxes turned into base_link: 100 % within 6 m in 4 of 5 runs ([scores](docs/trials.md#the-parked-car-keeps-its-name-17-dec)). Left: 7a |
+| 7a | **OVERSPEED at the stop line** in one parked-car run: after going round, the sensor watchdog latched (asked 0.23 m/s, did 0.46 for 2 s) at the road world's stop line, so the goal was never reached | ✅ 17 Dec: the speed loop braked only on what was past its 0.2 m/s coast band, so a car 0.2-0.3 m/s too fast slowed under the watchdog's 0.3 m/s². Past the band it now brakes on the whole overspeed (spine-core, the car model, the MPC's model); the watchdog unchanged. Parked car 3 of 3, no OVER warnings ([scores](docs/trials.md#the-rust-esp32-stand-in-and-overspeed-at-the-stop-line-17-dec)) |
+| 8 | **Voxels**: `/perception/voxel_map/new` cubes drawn orange, and one reader of them | ✅ 17 Dec: the voxel map's cubes holding a `/new` cube go out `new` and draw orange in the Views; `things` reads `/new` with `cubes_from:=voxel_map` (the Lab with a bake); unit and launch tests; never seen live (no baked room run) |
+| 9 | **First-drive safety checklist**: e-stop, RC override, speed cap, the watchdogs on stands; signed off ([test card](docs/test-card.md)) | 🟡 17 Dec: written, [first-drive checklist](docs/first-drive-checklist.md); signed on stands at rung 2a |
+| 10 | **Nightly driving scores**: s-course, parked car, walker, 3 runs each on the Mac; a score graph; scores, not gates | ✅ 17 Dec: `pixi run nightly`, a row a run in `~/aav-tests/nightly/scores.csv`, the graph `scores.png`; a launchd example ([nightly](docs/nightly.md)), not installed. First night: the parked car 3 of 3, both courses 0 of 3 (10a) |
+| 10a | **The courses fail with the Rust ESP32 stand-in**: since `virtual_esp32` became the only one (17 Dec), `course s-course` (`setup:=car`, `esp32:=true`) wanders in loops, 0 of 5 gates in 6 of 6 runs; with `--launch esp32:=false` it passes (5 of 5, 119 s). Find what the Rust stand-in does differently from the Python one (`save/sim-esp32-py-2026-12-17`): steering, speed or the wheels' count | ✅ 17 Dec: it steered the other way. The bridge's `steering_sign` -1 against the firmware's calibration (3500 = left); `virtual_esp32` now takes the bridge's sign; golden vectors from the Python. s-course 3 of 3, walker 3 of 3. The real car drives as before, but its two configs disagree on left: Q2 ([scores](docs/trials.md#the-rust-esp32-stand-in-and-overspeed-at-the-stop-line-17-dec)) |
+| 11 | **Status in pictures**: one page | ✅ 17 Dec: [status in pictures](docs/status-pictures.md) |
+| 12 | Profiling: see [Profiling (down the road)](#profiling-down-the-road), 0.7 | - |
+| 13 | **Reword the "error bars under 20 %" card** in [team tasks](docs/team-tasks.md): the localizer's stated uncertainty within 20 % of its real error | ✅ 17 Dec: the localizer target on card 10 (NEES 2.1 to 4.7); card 21's error bars, which are the car's fitted numbers, said plainly; a "Pick a card" note at the top |
 
-### Phase 1: the safety bug
+## The real-car testing ladder
 
-| # | What | Status |
-|---|---|---|
-| 1.1 | **Coasting:** asked 0.00-0.01 m/s, the car rolled on at 0.24-0.52 m/s for 2 s; the watchdog's OVERSPEED lost 2 of 76 league legs ([league](docs/league-results-2026-12-02.md#what-went-wrong)). Almost zero must brake; a test that shows it | 🔧 3 Dec. Fixed: the speed loop took 0.01 m/s as a speed and coasted in its 0.2 m/s coast band; now a set speed under 0.05 m/s brakes and holds (spine-core, the sim's car model, the MPC and MPPI models; tests in spine-core, `test_car_model.py`, `test_watchdog.py`). Left: on the model, a slow-down gentler than about 0.3 m/s² still latches OVERSPEED with the `default`, `smooth` and `lqi` loops (the car follows 0.25-0.3 m/s over its command, slowing under the watchdog's 0.3 m/s²; the coast band equals the watchdog's 0.2 m/s margin); `firm` never does. Pick `firm`, or a watchdog rule that sees the command fall |
+Each rung on the virtual car first, then the real one ([try the car](docs/try-the-car.md),
+[test card](docs/test-card.md)). Record every drive.
 
-### Phase 2: two short designs (EGM: draft, then review)
-
-| # | What | Status |
-|---|---|---|
-| 2.1 | **The one MPC:** `mpc_lag_rs` + calm (smooth reference, sideways jerk) + the barriers + the trajectory's speed + the steering's lag, slack and rate in its model; the lane edges as limits; what is deleted | ✅ 3 Dec: [the design](docs/designs/2026-12-03_one-mpc.md) written and EGM-reviewed ([review](docs/designs/2026-12-03_one-mpc_review.md)); code follow-ups 3.3a-3.3e |
-| 2.2 | **One lane map, ours:** the tiles' lane layer in our own format (each lane's centre and edges, next and neighbour lanes, stop lines, who gives way), a version in `chunks.yaml`; made from OpenStreetMap, fixed in our own map editor by driving; no XML, no JOSM, no Lanelet2 converter. Design reviewed, its settings accepted (Ben, 3 Dec): `lanemap/`, the campus under 1 s, sway at most 10 % worse than `lanes.yaml` ([design](docs/designs/2026-12-03_lane-map.md)) | ⬜ |
-
-### Phase 3: the driving defaults
-
-| # | What | Removed | Status |
+| Rung | Where | What | Status |
 |---|---|---|---|
-| 3.1 | The trajectory (`trajectory:=true reference:=trajectory`) and `replan_from:=path` the defaults | the flat speed | ✅ 3 Dec: the three defaults flipped in `vehicle.py`, navigation, sim and car launches (and behaviour's parameter); `trajectory:=false`, `reference:=path`, `replan_from:=car` the fallback; `reference:=trajectory` gives the path's speed where no trajectory or follower reads it |
-| 3.1a | **MPPI with the trajectory's speed misses long campus legs** (3/6, no progress; `+flat` 6/6; the one MPC 6/6 on the same trajectory): find why in `mppi_lag`'s `trajectory.rs`; until then `reference:=path` for MPPI, or the MPC the default ([league](docs/league-results-2026-12-03.md#the-campus-the-morning-of-3-dec)) | — | ✅ 3 Dec: the stop lines. Behaviour's trajectory stopped at the next point past a line (sliding ahead of a creeping car), MPPI backed off a line it stood at, and its gentle slow-down sat over 2 s in the watchdog's OVERSPEED band; now a point at the stop, never backwards under a trajectory, and `ConstraintCritic` costs that band: campus 6/6 (2 runs, 0 OVER) |
-| 3.2 | The smooth lane join the default | the lattice join (a `save/` tag first) | ✅ 3 Dec: the only join; `lane_join:=` and the lattice's join gone (`save/lattice-join`); the lattice joins only where the ease can't |
-| 3.3 | The one MPC built | the Python `mpc_lag`, `mpc_smooth`, `mpc_calm`, `safe_mpc` and their switches | ✅ 3 Dec: `mpc_lag_rs` with calm, the barriers (the ghost and `/world/things`), the trajectory's speed and the steering's deadband always on; `aav_track` and the variants gone (`save/mpc-variants`). Left: moving things in the barriers, the HUD's and developer window's live swap (nothing to swap), the rename to `mpc` |
-| 3.3a | The one MPC: the tube's 0.3 m into `config/mpc_lag_rs.yaml`; drop `mpc_lag_tube:=` and `mpc_barrier_gamma:=` (design F1) | two tuning switches | ✅ 3 Dec: the tube and gamma (0.05) tuned in the yaml, the node refuses a bad gamma; both switches gone, and `barrier-watch`'s `step` mode and `--gamma` with them |
-| 3.3b | Strip the debug HUD's key 1 and the developer window's SWAP: `aav_track`'s live swap, nothing to swap now (design F2) | dead controls | ✅ 3 Dec: key 1, SWAP, their service clients, `/track/set_parameters` in the contract and their tests gone; `debug-core`'s `swap` is `sim_only` now, the gate the window's goals and e-stop still use |
-| 3.3c | Test the one MPC's `model.rs` against the shared `car-model` crate, not only the frozen `vectors.json` (design F3) | — | ⬜ |
-| 3.3d | The one MPC's worst tick with 8 things on the Orin (50 ms budget); its deadband test at vehicle.yaml's 0.005 rad (design F4) | — | ⬜ |
-| 3.3e | The one MPC's `barriers.topic` empty by default; `ghost:=true` sets it (design F5) | the ghost topic on the car | ✅ 3 Dec: the node's default and the yaml empty; navigation.launch.py names `/safety/ghost/marker` only with `ghost:=true` (a launch test checks both ways) |
-| 3.4 | The league: the one MPC against MPPI, both on the trajectory, 3 runs; the winner the default | — | ✅ 3 Dec: MPPI stays the default, 18/18 legs; the MPC 17/18, 11 % faster on the campus at half the CPU, but more sway there (0.05 m against 0.03) and times vary up to 25 s (`~/aav-tests/2026-12-03-followers-3runs/`) |
-| 3.4a | The one MPC stuck on University's south bend (run 2 of 3): 1.2 m off the path, under 0.5 m in 10 s, then the planner's "the car doesn't fit at the start" (error 205); no OVERSPEED latch | — | ✅ 3 Dec: the MPC's QP, not the planner. Beside a thing (a post by the stop line; walkers), each barrier row was scaled by its inputs' part alone, so a slow car's row was nearly all slack; the QP ran out of iterations and its half-way plan steered (0.45 rad at 0.1 m/s): the car crept into the post, the stop zone held it, and 205 followed. Now each whole row is scaled to length 1 (the same rule); test `at_a_stop_beside_a_thing_the_plan_settles_and_steers_straight` (248 unsolved QPs to under 60). University, 3 runs: 9/9 legs (was 8/9), off the path 0.12 / 0.17 / 0.20 m (was 0.12 / 0.47 / 0.62), bend 75 s (was 74-110), sway 0.039 (was 0.062); campus, 2 runs: 3/3 legs, 0.13 / 0.32 / 0.43 m (was 0.22 / 0.34 / 0.36; the bend 6 cm worse, base also moved to NDT) (`~/aav-tests/2026-12-03-mpc-bend-4..6/`) |
-| 3.4b | MPPI lurches pulling onto University Drive: jerk 5.8 m/s³ RMS (3 runs) against the MPC's 0.3; the first leg only | — | ✅ 3 Dec: no lurch; the score. `drive_metrics.ride()` thinned the true track to 0.2 s but kept its last sample however close: a last step of 0.04 s as the car slowed read as one jerk of 30 m/s³, 2 to 9 RMS over the leg. Now `evenly()`, no short last step (a test). The leg's jerk 6.43 / 9.03 / 2.00 → 0.15 / 0.16 / 0.16 (3 runs, 3/3 reached), its hardest speed change 2.5 / 3.0 / 1.5 → 0.5. MPPI's driving unchanged (`~/aav-tests/2026-12-03-mppi-lurch-3/`). The 3-run league can't be re-scored exactly (its saved tracks are every 0.5 s), but its other high jerks were the same step: the MPC's lot exit 8.11, its University Drive 2.21, MPPI's lot exit 2.46; every other leg 0.2-0.8; on the saved tracks the fix moves only legs that end on a short step. Earlier jerk scores (2-3 Dec league pages) over-read the same way: a note on the 3 Dec page |
-| 3.5 | The trajectory's limits tuned (28 % more time a metre on 2 Dec) | — | ⬜ |
-| 3.6 | An NDT map of the lot (`pixi run ndt-map drive`), then NDT scored there | — | ⬜ |
-| 3.6a | NDT the default where a map exists (Ben, 3 Dec): checked alone | — | ✅ 3 Dec: University, 3 runs each follower, NDT on (`ndt_ekf` auto) against off: 18/18 legs both ways; off the path MPPI 0.19 against 0.28 m, the MPC 0.17 against 0.23 (`~/aav-tests/2026-12-03-ndt-check/`). The misses seen earlier were two sims at once on a full disk |
+| 1 | **The Lab, on a Mac** | the real lidar and a USB camera on a Mac, no Orin: record, bake the room, walk in front ([Lab on the Mac](docs/lab-on-the-mac.md)) | 🟡 tried 16 Dec |
+| 2a | **The first-drive checklist, on stands** | every stop proved and signed before the car drives itself: e-stops, RC and joystick, speed cap, watchdogs, one backend, link loss ([first-drive checklist](docs/first-drive-checklist.md)) | ⬜ |
+| 2b | **The car on stands** | wheels off the ground: the pedals, the steering's ends, every stop, the watchdogs; needs 2a signed | ⬜ |
+| 3 | **The Hall** | point to point indoors, no GPS: learn the hall, NDT with AMCL as a check, slow | ⬜ |
+| 4 | **The Lot** | a test course (`pixi run course s-course`) on a closed parking lot; the stop at B; three hard stops from 3 m/s and a step steer each way, recorded, for the body's springs (`tools/fit_springs.py`) | ⬜ |
+| 5 | **The campus** | record a drive with the lidar and cameras; the campus map in time | ⬜ |
 
-### Phase 4: one map
+## The hardware lead's items
 
-| # | What | Removed | Status |
-|---|---|---|---|
-| 4.1 | Our lane format in the tiles, made from OpenStreetMap | — | ⬜ |
-| 4.2 | The map editor draws and fixes lanes, stop lines and links | — | ⬜ |
-| 4.3 | The planner, behaviour (stop lines), the costmap and NDT read the tiles | `lanes.yaml`, Lanelet2, `lane_graph:=`, `lanes_from:=` | ⬜ |
-| 4.4 | The Pi reads the tiles from its own disk: `/map` (the whole campus, about 41 MB) never over WiFi | — | ⬜ |
+Hardware choices are the hardware lead's ([hardware layer](docs/hardware-layer.md)).
 
-### Phase 5: the car (the team and the hardware lead)
-
-| # | What | Who | Status |
-|---|---|---|---|
-| 5.1 | The Orin on JetPack 7.2, our stack on it | the team, the hardware lead | ⬜ |
-| 5.2 | The GPS: is its driver running on the car's ROS; a fix outside | the team | ⬜ |
-| 5.3 | The ESP32 on a fixed address on the router | the hardware lead | ⬜ |
-| 5.4 | The first drive on our stack, the ladder rung by rung (`try-the-car.md`) | the team | ⬜ |
-| 5.5 | Drive the campus with the lidar and cameras: a point cloud, the lanes fixed in the editor | the team | ⬜ |
-| 5.6 | Later: the cameras' lane lines correct the car's sideways place | — | ⬜ |
-
-### Along the way
-
-| What | When |
+| What | Status |
 |---|---|
-| #64: a teammate's approval, then the merge queue | now (Ben) |
-| The old worktrees removed | after #64 merges |
-| GitHub Pages turned on (Arsh) | after #64 merges |
+| The Orin on JetPack 7.2, after every car computer is backed up and a restore proven ([the runbook](docs/car-computer-upgrade.md)) | ⬜ |
+| The ESP32 on a fixed address on the router | ⬜ |
+| What each stop cuts; the brake on power loss; the e-stop input (B3, B4, Q3, Q6) | ⬜ |
+| CAN: U7 fitted, the actuators' wire counts, the rotors ([CAN plan](docs/can-plan.md)) | ⬜ |
+| Power: 5 V for the Pis, the 12 V rail, the Orin's supply, a wiring diagram, a 1 h soak | ⬜ |
+| A speed sensor on the driven wheels; steering and brake position sensors | ⬜ |
+| Weigh the car; the wheel diameter; the tracks; the sensors' positions on tape ([car numbers](docs/car_measurements.md)) | ⬜ |
+| The steering actuator's ends and centre; then brake and throttle | ⬜ |
+| Cameras on the Orin and the Pi, and their calibration | ⬜ |
+| An RTK receiver (ZED-F9P or F9R), if wanted: the NEO-M9N is not one | ⬜ |
+| A big SSD for recording (87 GB an hour) | ⬜ |
+| The people named for car days: e-stop person, safety driver | ⬜ |
 
+## 0.8
 
-## How the rest is laid out
+Ben, 18 Dec: "lets move some of this to version 0.8".
 
-The open work outside the plan above, in 12 sections. One line a row; the page linked
-in each row has the details. A row keeps its old number where code or docs cite it
-("TODO 175"); a new row has none. Every row as it was before 2 Dec, word for word:
-[todo-done](docs/history/todo-done.md#the-whole-list-as-it-was-on-2-dec-before-the-clean-slate).
-The other to-do lists were merged in here on 2 Dec: [team-todo](docs/history/team-todo.md) (A1-E3),
-[the plan's T-tasks](docs/plan.md), [the testing plan](docs/testing-plan.md),
-[weak points](docs/history/weak-points-2026-11-30.md), [wrap-up](docs/wrap-up.md#6-the-order),
-[status](docs/status.md), [the CAN plan](docs/can-plan.md#still-to-confirm-from-the-pdf) and
-[tests](docs/tests.md).
+| # | Work | Status |
+|---|---|---|
+| 1 | [Places as the home](docs/designs/2026-12-18_places-home.md): pick a place (Lab, Hall, Test track, Campus), each with ① Map ② Watch ③ Test ④ Record ⑤ Process. The record strip (REC, MARK, the last 60 s kept, tags) on the Orin; Map live (passes, gaps); Watch (walk in front: the pill, the camera's name; noise; the body; speed, braking, turning); Process on the Orin while parked, or a laptop, through Approve; the tabs regrouped | ⬜ design drafted (0.7, 5d) |
+| 2 | The level body's fits from a real drive: τ, the pivots, the springs (`car-fit`, rung 4's hard stops) | ⬜ needs the car |
+| 3 | RUN ALL and sim against real ([the car is what it is](docs/designs/2026-12-18_places-home.md#the-car-is-what-it-is)): each place's tests run by the scripted driver, fitted, replayed in Ravensim, the numbers taken by the data's checks; tried first on a virtual car with hidden numbers | ⬜ |
+| 4 | Left from 0.7: the lane layer's gate 2, then its steps 9 and 11; the map joiner's step 8 (real drives) and 9 (kerbs); RavenBody's walls as colliders, people, pushed cones, a robot's sensor nodes (PQ6) | ⬜ |
+| 5 | Perception: a parked car's box turned once (the first direction kept), the car seen from behind never named, long walls drift, a roof piece named truck, map → odom jumps | ⬜ |
+| 5b | Flaky tests: `aav_ntrip` `test_frames_out_login_and_position_back` ("no RTCM published", passes 4 of 6 alone) | ⬜ |
+| 6 | On the Orin, after the JetPack 7.2 reflash: the Jetson ONNX Runtime build, the Rust detector on TensorRT, P3's `perf` flame graphs | ⬜ needs the Orin |
 
-## 1. Weak points in the simulator
+## 0.7
 
-From [weak points, 30 Nov](docs/history/weak-points-2026-11-30.md#what-to-fix-next); each scored before and after.
+### The order (Ben, 17 Dec)
+
+All the work first, then one round of tests, then into the one pull request (#84).
+Each step still runs its own unit tests as it goes.
+
+| # | Work | Status |
+|---|---|---|
+| 1 | Perception: the things tracker's fixes (ghost pieces off parked cars, a car's box turned 90°, naming); then the Rust detector on the Orin (2a above) | 🔧 17 Dec: the Rust detector and streams are the car's, built and untested on the Orin; waits for the Jetson ONNX Runtime build |
+| 2 | `aav_legacy_py` into `aav_legacy` (2b above) | ✅ 17 Dec |
+| 3 | [RavenBody](docs/designs/2026-12-15_raven-body.md), with the [physics and sensor parts](docs/designs/2026-12-06_physics-and-sensor-parts.md) steps left | 🟡 17 Dec: steps 0-9 built on `next-07` ([what](docs/designs/2026-12-15_raven-body.md#built-17-dec)): gravity 9.81, the `Vehicle` enum, the lidar, radar, wheels and cameras as slots, `body:` and `physics:`, [join the world](docs/join-the-world.md), a URDF robot (`pixi run robot`), a drone (`pixi run drone`). Rapier removed 18 Dec (tag `save/rapier-2026-12-18`); the body on springs built (5b). Left: walls as colliders, people, pushed cones; a robot's sensor nodes and TF; PQ6 (a partner team) |
+| 4 | [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md): steps 1-8b and 10 (9 and 11 once its scores win) | ✅ 18 Dec: steps 1-8b and 10; gate 1 passed ([Trials](docs/trials.md#the-lane-layer-gate-1-18-dec)). Left: gate 2 (3 runs a leg; 2 runs sway 12-15 % over `lanes.yaml`), then steps 9 and 11 |
+| 5 | [The map joiner](docs/designs/2026-12-15_map-joiner.md): steps 3-7 (8 needs real drives; 9, kerbs, later) | ✅ 18 Dec: `voxels/`, the link and `map-current`, Approve in the map editor, the readers resolve the link, the Campus page's ✗ ◐ ⏳ ✓ and BAKE; tested on made-up tiles, not yet on real drives |
+| 5b | Rapier out (Ben, 18 Dec: "do the work ourselves"), and the body on springs in its place: pitch, roll and heave as spring-dampers, a mast's swing, the sim's sensors on the moving body (`body_springs:=`), a fitting tool | ✅ 18 Dec: Rapier removed (tag `save/rapier-2026-12-18`, [lessons learned](docs/history/lessons-learned.md)); [the body on springs](docs/vehicle-model.md#the-body-on-springs) (`car-model` `springs.rs`, `body_springs:=true`, off by default; `tools/fit_springs.py`). Left: measure the springs (rung 4's hard stops); heave from a kerb |
+| 5c | The level body (Ben, 18 Dec: "we need to counter too to get flat readings"): a design first (EGM), then: an attitude estimator in Rust (gyro and gravity, weighed by [the IMU's measured noise](docs/imu-noise.md), the springs as its prediction); a `body` frame between `base_link` and the sensors, so every sensor is levelled through tf; lidar deskew; (the Body tab moved to 0.8, 5d: its topics are published here); the IMU self-check while standing (offset, noise, the 10 Hz shake; a warning only); Betsi's Allan maths and `fit_springs` in one Rust crate, `car-fit` (her method and first tool credited) || ✅ 18 Dec: steps 1-6 and 8 ([design](docs/designs/2026-12-18_level-body.md)): `car-fit` (Betsi's Allan maths, the springs fit), `aav_level_body` (`level_body:=`, `deskew:=`, off by default), `voxel_map` levelled; s-course PASS on and off. The 45 % overshoot fixed (e19d3a472: the odometry's acceleration was 0.17 s late): a hard stop 1.20° against the true 1.26°. Left: 0.3° low for a few seconds after standing; deskew untested on a real bag; the fits need a drive (0.8) |
+| 5d | [Places as the home](docs/designs/2026-12-18_places-home.md) (Ben, 18 Dec): the design only in 0.7; its build is 0.8 (below). The level body's Body tab (its step 7) moves into it | 🔧 18 Dec: drafted; PH1-PH3 decided by Ben |
+| 6 | The tests: `pixi run rust-lint` (Clippy), `lint`, `test`, `profile`, `latency`, `nightly`, `perception`; the `aav_io_mux` domain tests that fail beside others (pass alone); the one OVER warning in an s-course run (the bridge's own speed loop) | ✅ 18 Dec: all green (2146 tests); the io_mux flake fixed; OVER fixed. Again after 5c (18 Dec): build, Clippy, lint clean; `pixi run test` 2154, only `aav_ntrip`'s flaky RTCM test failing (4 of 6 alone); nightly all pass; perception all found, kept 100 %; latency: the car turns at 1.15 s (was 1.36) |
+| 7 | The car kit again (0.6's last item): the Rust detector and a Jetson ONNX Runtime in it; `maps/osm` | ✅ 18 Dec: built and checked (2.2 GB, the models in, checksums OK); the Jetson ONNX Runtime still to build on the Orin after the reflash (0.8, 6) |
+| 8 | Into #84; its description says what 0.7 adds | ✅ 18 Dec: next-07 is #84's branch; its title and description say what 0.7 adds |
+
+### Designs to build
+
+| Design | What | Status |
+|---|---|---|
+| [RavenBody](docs/designs/2026-12-15_raven-body.md) | the virtual vehicle's body kit, in this order: the physics plug-in wrapping today's car model; sensors as parts; vehicle files; a first drone last | 🟡 steps 0-9 built 17 Dec; Rapier removed 18 Dec; the body on springs built (5b) |
+| [The map joiner](docs/designs/2026-12-15_map-joiner.md) | drives baked into the campus tiles | 🟡 steps 1-7 built 17-18 Dec ([how](docs/map-tiles.md#joining-a-driven-area-tile-join)); 8 (real drives) and 9 (kerbs) left |
+| [The lane layer](docs/designs/2026-12-15_lane-layer-plan.md) | the lane layer in RavenTiles | steps 1-8b and 10 built 18 Dec; 9 and 11 wait for gate 2 |
+
+### Profiling (down the road)
+
+Goal (Ben): find the parts that are overdoing it, for a quality release.
 
 | # | What | Status |
 |---|---|---|
-| 317 | The speed loop overshoots 10-16 %: score `speed_loop:=smooth` on `--speed-steps` and rung 3, 2 runs each (with 163) | ⬜ |
-| 163 | The sim car against its command: the backing legs end 1 m off | 🔧 |
-| 318 | The heading at set-off: hold `ekf_global`'s yaw until the car has moved 2-3 m, then score the campus starts | ⬜ |
-| 320 | The global costmap is 82 MB/s on the campus: send it once, then updates (or `ours_all_chunks`) | ⬜ |
-| 321 | Frozen-wheel lock takes 9.4 s; Hybrid-A* 2.2 m off on the campus; diffusion inside full lock; idle `run_info` and `scripted_driver` | ⬜ |
-| 306 | Ravensim: the car stays stuck after a hit, even in reverse (`sim-core` `step`) | ⬜ |
-| 307 | Both EKFs' diagnostics say ERROR "No events recorded" while they publish | ⬜ |
-| 274 | Ravensim's cameras have no noise, so the watchdog says FROZEN on jacks | ⬜ |
-| 287 | `pixi run sim` sometimes takes ~240 s to start: time a cold start | ⬜ |
-| 268 | `sim-check --ghost` FAILs with the default `mppi_lag` (the gap reads `nan`) | ⬜ |
-
-## 2. The ladder and the virtual car
-
-The plan: [wrap-up](docs/wrap-up.md#6-the-order) and [Proving it](docs/proving-it.md).
-
-| # | What | Status |
-|---|---|---|
-| 277 | The rungs still to build: 6 (the lidar's costmap), 8 (the cameras), 9 (rules of the road), S (sensors) | 🟡 1-5 and 7 pass in Ravensim |
-| 266 | Two step tests missing: a steering step on the ground, a lane change | 🟡 hold a speed done |
-| 267 | One step-test harness for every path follower: a sideways step and a speed step, one table | ⬜ |
-| 269 | A run log: every test run's commit, command, settings and result in one place | ⬜ |
-| 270 | The car's scores beside the simulator's, same route (also T2.5, T2.7) | ⬜ after the car drives |
-| 253 | The campus twin's pass test: a replayed drive scores within NDT's error of the real one | 🟡 built |
-| 271 | The tests window's buttons pressed by a person beside a simulator; Linux | 🟡 |
-| 273 | The lot twin fails and lacks the 10 % / 0.2 m rule; the route twin is unscored; cards 1, 3, 7, 8 have no rung | 🟡 |
-| 278 | Screens step 6; the LADDER tab runs rung 1, Record, Open; old command names removed | 🟡 steps 1-5 |
-| 309 | Rungs 1, 2, 4 fail under load beside three windows: lighter rungs or screens, or say so | 🟡 |
-| 301 | Phase A on the virtual car: re-run after 285's fix, C++ and Rust ESP32 (303) | 🟡 |
-| 272 | The jacks: free-wheel mass (20 kg) and drag are guesses; rear-wheel odometry; the panels don't show "on stands" | 🟡 |
-| 313 | Rung 7: the prediction's doubt is loose; a 1 s WAIT beside a walker; the dev window draws the circle | 🟡 |
-| 315 | The proving ground: traffic moving when no test runs; a cyclist | 🟡 |
-| 23 | The nightly sim job: drop `continue-on-error` after green nights | 👀 |
-| — | `pixi run replay <bag>`: a recorded drive into `replay.launch.py` in one command (today two: [try the car](docs/try-the-car.md#recording-and-the-work-at-home)) | ⬜ |
-
-## 3. Position and maps
-
-Phase 4 above holds the one lane map. Pages: [map tiles](docs/map-tiles.md), [maps from drives](docs/maps-from-drives.md).
-
-| # | What | Status |
-|---|---|---|
-| 210 | NDT leads (`pose_source:=ndt`): the car refuses it until 261 and a real map | 🟡 challenger |
-| 231 | AMCL in Rust: the campus (no 2D map yet), more runs | 🟡 |
-| 121 | NDT's score floor on the campus: how high does a wrong pose score? | ⬜ |
-| 175 | Three levels: a route level that hands the planner one 64 m chunk at a time, then score | 🔧 |
-| 191 | Stops reset the drift: the parked yaw creep, before and after (the car) | 🔧 |
-| 312 | `label-drive` and `map-area` read `video/*.ts`; movable things out of NDT's map | 🟡 video recorded |
-| 322 | The map's kerbs inside the lidar's blind circle, when NDT is sure (a challenger) | ⬜ |
-| 259 | Occupancy across passes, and 260 the offline pipeline, on real drives | 🟡 built |
-| 216 | Kinematic-ICP: no gain in the sim; keep for the car or strip | 🟡 |
-
-## 4. Planning and following
-
-The one MPC and the trajectory are Phases 2-3 above. Folded into them: 213, 284, 326 (2.1),
-324 (3.1), the smooth lane join (3.2), the map tiles and Lanelet2 rows (4.1-4.3).
-
-| # | What | Status |
-|---|---|---|
-| 178 | Hybrid-A*: score again with `--runs 2` after the `far_step` fix | 🟡 |
-| 177 | Steering-rate-aware lattice moves: worse on the box, cut inside the radius; keep or strip | 🟡 |
-| 212 | Smooth MPPI: calmest, further off the path; keep or strip | 🟡 |
-| 214 | Passing with a jerk limit: calmer, further off; keep or strip | 🟡 |
-| 169 | Followers on the road ahead's line: `mpc_lag`, the campus live | 🔧 |
-| 152 | The planner's and `mppi_lag`'s times on the Orin, then `stack:=car` (also M6) | 🔧 |
-| 206 | The pedal: a joystick drive in the sim, tune `pedal_let_off` | 🔧 |
-| 171 | No switch leaves a gap: respawn, age checks | 🔧 |
-| 159 | The safety case: a throttle stuck wide open; the spine in the loop | 🔧 |
-
-## 5. Behaviour and perception
-
-| # | What | Status |
-|---|---|---|
-| 288 | Stop signs: the detector fires on a sign's back; a far sign holds APPROACH ~55 s; global EKF at (0, 0) still READY | 🟡 |
-| 219 | Kerbs at speed: a 0.10 m kerb is never seen | 🔧 |
-| 217 | A tracker with a motion model per kind: keep or strip | 🟡 |
-| 215 | Patchwork++ ground for kerbs: real kerbs are its test | 🟡 |
-| 262b | The learned lane finder: driven and scored; the car's pictures; neighbour lines wrong | 🟡 |
-| 243 | Our models from Rust on the Orin (TensorRT); diffusion on the campus (also D3, T8.3) | 🟡 |
-| 264 | The camera's lanes where they miss lines | 🟡 |
-| — | Lidar clustering beyond a height band (T8.4); 200 labelled frames from the car (T8.1) | ⬜ |
-
-## 6. Screens and the web pages
-
-Pages: [hud](docs/hud.md), [car screens](docs/car-screens.md), [web screens](docs/designs/2026-11-27_web-screens.md).
-
-| # | What | Status |
-|---|---|---|
-| 289 | The web pages: not the default yet (needs rung 1 on it); steps 5-6 | 🟡 steps 1-4 |
-| 311 | The website: the official raven (University Communications, D2); steps 3, 5, 6 | 🟡 |
-| 276 | The navigation view: the stop zone's box and local costmap seen live; Linux | 🟡 |
-| 326 | Every debug screen in the browser (WebGPU, WebGL2 fallback), a car picker on every screen (the real car first), chunks streamed in ([design](docs/designs/2026-12-05_screens-in-the-browser.md), reviewed and re-audited). Step 0 measured; step 1 built 5 Dec (two builds, the loader, HTTPS, `pixi run tls`, `web-views-check`); step 2 (the car picker), step 3 (the chunk streamer) and step 4 (attach: the lidar, the cameras, the info pages' rows) built 5 Dec; left: Safari and the Orin by hand, steps 5-10 | 🔧 steps 1-4 of 10 built |
-| 328 | The **Tests** tab: the test ladder in the browser (`pixi run tests-page`; read only on `twin-demo`'s page). Built 10 Dec; left: a full Run watched from the page, on the Orin by hand | 🟡 built |
-| 329 | The **HUD's new face**, to match the map (Ben, 10 Dec): speed; DRIVING or SLOWING and why; the trajectory line blue, orange when the car reacts to something; E-STOP. Light by default, dark as an option | ✅ built 10 Dec, the default the same day (Ben; [docs/hud.md](docs/hud.md#the-campus-face)); the gauge is `hud_face:=classic`. Left: try it on the dash's Pi and touchscreen; `car.launch.py behaviour:=true` on stands, which green needs (car day A13, rows 3a and 3b) |
-| 330 | The web page's **MAP** in the bright campus style too; a dark option for the map | ✅ built 10 Dec: the same map on every screen ([docs/hud.md](docs/hud.md#the-web-pages-map)); dark only with `#map-theme=campus_dark`. Left: see it in Safari, from the Orin (`pixi run web-views --to-orin`, `pixi run campus --to-orin`), and with a live car |
-| 331 | **The 3D world: switch between "Real" and "Map style"** (Ben, 10 Dec), for the January or April presentation: flat bright colours, black outlines, the blue line, the orange capsules. The cars' own cameras always stay realistic. First a test picture of a few buildings | ⬜ later |
-| 332 | **Test courses on campus parking lots** (Ben, 10 Dec: "use parking lots and draw our own plan on top"): a course is a file (a lot, its outline, cones or parked cars, the points to pass), drawn on the street map over the real lot; the simulator puts the same cones there; the real planner drives it and the Tests tab scores it, first virtual, then on the empty lot. Start with one S-course on P5, the map demo's shape. Beside `tools/campus_routes.yaml` | ⬜ next, in the simulator: [the design](docs/designs/2026-12-10_test-courses.md), decided 10 Dec |
-| 323 | Tint the 3D ground by cost in the developer window | ⬜ |
-| 114 | The developer window on a slower laptop | ⬜ |
-| 197 | Rerun (`view-bag`): Ben keeps or drops | 🔧 |
-| — | Screens readable in daylight and at night (test F.8); the screens on the Pi 5 itself, boot and crash tests (T9.2, T9.6) | ⬜ |
-
-## 7. Firmware and the last Python
-
-| # | What | Status |
-|---|---|---|
-| 300 | The spine's test mode can't start while the Pi's frames stream: the team's choice | ⬜ |
-| 327 | ESP32 timing diagrams: each control loop's period and missed deadlines, with and without a page watching its WiFi debug stream (Ben, 5 Dec) | ⬜ |
-| 176 | The last spine-core API items (a reviewed safety change) | 🔧 |
-| 0b | The spine's state machine follow-up (Arsh) | ⬜ |
-| 265 | Python left: `lane_pose`, `street_router`, the battery and radar drivers, `legacy_uart_bridge`, `rc_driver`, `camera_stream`, voxels | 🔧 |
-| — | The RC's right stick: nine choices to check, then flash ([design](docs/designs/2026-11-22_rc-right-stick.md)) | 🟡 built |
-| — | Flash the Rust Picos (wheel, sentinel); a spare Pico 2 and a 3.3 V CAN module | ⬜ |
-
-## 8. Needs the car or the hardware lead
-
-The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car setup](docs/car-setup.md).
-
-| # | What | Status |
-|---|---|---|
-| 173 | Ours on the car: the seven blockers (158), then driven, recorded and scored (157) | ⬜ |
-| — | The upgrade: the Orin to JetPack 7.2 (A2, A3, T1.3), the Pis to Ubuntu 24.04 (A4, T1.4), after a proven restore | 🔧 |
-| 297 | Back up every car computer before any reflash (A1); find `best.pt` | ⬜ |
-| 310 | The Orin's web page on the Orin | 🟡 built |
-| 246 | Phases 0, A-E on the real car (247-251, 254, 255, 258, 261, 275): built, untested there | 🟡 |
-| 304 | A laptop beside the real car, on its network | 🟡 |
-| 325 | The wheel speed on the ESP32's page while the car rolls (Rust firmware) | 🟡 |
-| 316 | The stop at B on the real car: test 4.3, then 10 point drives to a tape mark (T7.7) | ⬜ |
-| 49b, 101 | A speed sensor on the driven wheels; then the brake follows a wish (C7, T3.5, T3.9) | ⬜ |
-| 46, 49 | Steering and brake position sensors; 22o both front wheels' angles (B6, Q2, 207) | ⬜ |
-| 14, 60, 61 | Weigh the car; the wheel diameter; the tracks; sensor positions (D1, T3.2, T6.1) | ⬜ |
-| — | T6.1's final tape: the GPS antenna's x (0 or 25 cm?), the lidar's optical centre z, the IMU's and lidar's angles; two people, a readings file each; then `tools/measure_map.py --check` and `tf2_echo` (docs/car_measurements.md) | ⬜ |
-| — | T6.1: the team accepts the wheel frames' 5.3 cm (one average track, 0.75 m) or asks for a track per axle | ⬜ team |
-| 67, 79 | The steering actuator's ends and centre; then brake and throttle (B5, T3.3) | ⬜ |
-| 52b, 27 | Refit the car model; the `smooth` loop on the car; 104 phase B; 257 with a person aboard | ⬜ |
-| 285 | The free wheels' spin-up on the real stands (`free_wheel_mass`); the preflight and `speed_loop.mode pi` | ⬜ |
-| 37c, 25, 156 | Cameras on the Orin and the Pi, their calibration and the lidar's (C3, C4 freezes, T6.6, T6.7) | ⬜ |
-| — | GPS: its driver on the car's ROS (C1, T6.4); `ekf_global` tuned for it (N7, Q18) | ⬜ |
-| — | IMU Allan variance (T6.5): measured 17 Dec ([IMU noise](docs/imu-noise.md)); tests and the simulated EKF replay passed 18 Dec. Left: the team's yes on the parameter file. On the car later: the bias over power-ups and temperature, the 10 Hz disturbance's source | 🔧 |
-| — | The GPS receiver to 5 Hz: the contract expects 4.5 Hz, the car gave ~1 Hz (Ben, 3 Dec). Done at 10 Hz on the new NEO-M9N, saved on the receiver ([Learn: GPS](docs/learn-gps.md)) | ✅ 3 Dec |
-| — | A parked GPS report: fix rate, status, spread over 2 min, one verdict (today `ros2 topic echo`: [try the car](docs/try-the-car.md#when-the-gps-or-the-lidar-isnt-working)) | ⬜ |
-| 218 | Kerbs on the car: record by a real 0.15 m kerb, then `kerbs:=true`; 120 the campus map against a drive | ⬜ |
-| 299 | What each stop cuts; the brake on power loss; the e-stop input (B3, B4, Q3, Q6) | ⬜ hardware lead |
-| — | CAN: U7 fitted, the actuators' wire counts, the rotors ([CAN plan](docs/can-plan.md#still-to-confirm-from-the-pdf), B7) | ⬜ hardware lead |
-| — | Power: 5 V for the Pis, the 12 V rail, the Orin's supply, a wiring diagram, a 1 h soak (E1-E3, T4.1-T4.7) | ⬜ hardware lead |
-| — | The network map, chrony, our stack at boot, stable device names (A6-A8, C8, T6.2) | ⬜ |
-| 64, 100 | The first lot visit: datum, clocks, the fence, the site file; written permission (S-2, S-3) | ⬜ |
-| 68, 74 | The car-ready checklist, a test card per session (S-1: the template is in [The test card](docs/test-card.md)); the first moves | 🔧 |
-| 92, 126 | The people named (e-stop person, safety driver); the hardware debug plan | ⬜ |
-| 75, 76 | The localization Pi's machine file; Python's speed on the Orin | ⬜ |
-| 71 | The hardware panel's actuator pages (the two-way ESP32 link) | ⬜ |
-| #53 | The Rust ESP32's USB log on the car (Arsh) ([budget](docs/firmware.md#the-usb-logs-budget-2-dec-issue-53)) | ⬜ |
-| — | Bring in what lived only on the car (D2); the battery reader or drop it (C9, T4.4) | ⬜ |
-| — | The Mac as the operator station: measure the car's WiFi; a read-only network audit, the photo list | ⬜ |
-| 65, 125 | The 2024-25 / 2025-26 teams' recordings: find them; rename their topics | ⬜ |
-| 296 | CARLA once, on the lab's NVIDIA PC (Q31) | ⬜ |
-| — | The car tests still ⬜ in [tests](docs/tests.md): 2.3, 3.9, 3.13, 4.8-4.18, 5.4, 5.5, F.8 | ⬜ |
-
-## 9. The team decides
-
-Also [Q1-Q34](docs/decisions.md) and its "Also waiting on the team".
-
-| Question | Today |
-|---|---|
-| Reversing on long drives: cost more, or stay short? (122) | ours reverses where the plan says |
-| The brake after boot, the steering on an e-stop | one constant each in `spine-core` |
-| The RC's right stick, the left stick as one pedal, the failsafe on CH6 and CH2 | built, not flashed |
-| The runaway rule trips on 0.05 m/s wheel noise (248) | unchanged: a safety lock |
-| The indoor geofence with `stands:=true` (hallway tests) | the hallway tests use their own fence |
-| `ROS_DOMAIN_ID` for the car and every laptop | 0-101 safe; never above 232 |
-| The spine's arming rules: boot latched, arm on a 0 → 1 edge | Proposed |
-| The GPS driver | `ublox_gps`, Tentative |
-| N3: `respawn` on device nodes? | none today |
-| 249: 87 GB an hour of recording: a big SSD (tell the hardware lead) | open |
-| Owners for each area (Q33) | open |
-| Rotate the leaked secrets (Q34, A5) | open |
-
-## 10. Docs and process
-
-| # | What | Status |
-|---|---|---|
-| 298 | The longest pages cut down (Phase 0.6): car-day, how-self-driving-works, testing-plan left | 🔧 |
-| #50 | GitHub Pages: Arsh turns it on, then checks the site | 🟡 built |
-| 292b | CI faster (file times, the car kit only when it changes): fork branch `cleanup-wip`, not wired in | ⬜ |
-| — | The final report from the rungs ([wrap-up](docs/wrap-up.md#5-the-final-report)) | ⬜ |
-| — | The language model's plan on screen (T9.7) | 🔧 |
-
-## 11. Ideas kept, not picked
-
-| Idea | When |
-|---|---|
-| 279 Ravensim's views for the job (`view:=drive`, `algo`, `where`, `sensors`) | after `pixi run screens` is used |
-| 281 Better trees: kinds and sizes from OpenStreetMap and NDT's points | later |
-| 282 Weather and light for perception tests: sun, night, rain, snow | after the learned lane finder is scored |
-| 283 A lived-in campus: parked cars, people, cyclists, faded paint, signs | down the road |
-| 108 Shadow mode: the drivers score themselves while a person drives | after real recordings |
-| 96 A model builds our own algorithms from our recordings | after the car's data |
-| 78 The talking model: explains, never drives | design first |
-| Burn (pure-Rust inference) as a challenger to `ort`; candle and tract noted | after the Orin's TensorRT numbers |
-| Learned scan models for AMCL, Transformer MCL, Scan Context | after real maps |
-| zenoh (`rmw_zenoh`), if Fast DDS gives trouble on the car's WiFi (205); kiddo (200) | if needed |
-| Learned state-space models of what the linear model misses | after hours of car logs |
-| micro-ROS again | once the hardware is known |
-| numpy above 2.3.5 in the `ml` environment | when coremltools passes 9.0 |
-| "Two drive paths": the bridge refuses a second mux or heartbeat | later |
-| A stop sign seen stays on the map | needs two rules first |
-| The little robot's eyes on the HUD | later |
-| The research backlog ([research ideas](docs/designs/2026-11-04_research-ideas.md)) | paused |
-
-## 12. For the 2027-28 team
-
-Learned models: each needs training data and GPUs we don't have this year (Ben, 28 Oct):
-learned BEV (BEVFusion, BEVFormer); one network for perception, prediction and planning
-(UniAD); world models (GAIA-1) and vision-language driving (EMMA); predicting others' paths
-(MTR, Wayformer); state-space models (Mamba).
+| P1 | `pixi run profile`: drive a fixed route in the sim, sample every node's CPU % and memory each second, write one table (the top 3 heaviest programs) | ✅ 17 Dec: `pixi run profile`. The s-course: the simulator 45 % of a core, nav_group 11 %, aav_web 7 %; all 42 programs 132 %, 2.2 GB |
+| P2 | Latency chain: one lidar sweep's stamp through cubes → costmap → plan → command; where the delay builds up | ✅ 17 Dec: `pixi run latency`: a post 8 m ahead of the rolling car; lidar, cubes, costmap, plan, steering, the car, in sim time; 17 Dec, global costmap 4 Hz: plan 1.25 → 0.50, the car turning 2.29 → 1.41 s |
+| P3 | Flame graphs of the heaviest Rust programs: samply (Mac and Linux), perf on the Orin, Apple Instruments on a Mac | 🟡 17 Dec: `pixi run benchmark --flame` on the Mac (samply, the five hot paths); a running node: `perf record -g -p PID` on Linux and the Orin, still to try (macOS won't let samply attach) |
+| P4 | criterion benchmarks on the no-ROS cores (voxel-map-core, ndt-core, the MPC), so a slowdown shows the day it lands | ✅ 17 Dec: `pixi run benchmark` (all five; new: a voxel-map cloud 1.5 ms, an MPC tick 0.4 ms, 1.9 ms with a post beside it) |
+| P5 | ros2_tracing (LTTng, Linux and the Orin only): every callback's and message's real timing | ⬜ |
+| P6 | The Orin: tegrastats and jtop for CPU, GPU, memory and power during a drive; Nsight Systems for the detector on the GPU (TensorRT) | ⬜ |
+| P7 | Perception quality: in the sim, precision and recall per kind of object against the truth; on the real car, a few hundred hand-labelled recorded frames | 🟡 17 Dec, the sim half: `pixi run perception`. First run: 2 of 2 cars, people and cones found, kept 99-100 %, 0.1-0.6 m off; cars named 51 % (one as a truck, the other from behind never); 3 made up (bits split off the parked cars, coasting 3 s). The car's half (labelled frames) later |
+| P8 | The car's own performance: step tests on stands (steering delay and rate, braking), then tracking error and stopping distance on the Lot | ⬜ |

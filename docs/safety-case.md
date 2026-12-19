@@ -2,7 +2,7 @@
 
 One section per hazard: **what stops it**, **the number** that shows it works, and **who
 measured it**. TODO 159, from [the whole car](designs/2026-11-14_the-whole-car.md)
-("What is missing", row 8) and [weak links](designs/2026-11-04_weak-links.md) 4.7.
+("What is missing", row 8) and weak links 4.7.
 
 !!! warning "Nothing here has been measured on the car"
     Every number below comes from Ravensim (Gazebo before 16 Nov), bench mode, QEMU or unit tests.
@@ -37,7 +37,7 @@ Who: the person who ran or recorded it (`docs/features.md`, the git log, the pag
  the planner   the stop zone (aav_stop_zone), the costmap, the behaviour planner
 ```
 
-The locks are in `ros/command_mux/aav_command_mux/config/twist_mux.yaml`.
+The locks are in `ros/safety/aav_command_mux/config/twist_mux.yaml`.
 
 ## All hazards at a glance
 
@@ -64,8 +64,8 @@ The locks are in `ros/command_mux/aav_command_mux/config/twist_mux.yaml`.
 |---|---|---|
 | Stop zone | `aav_stop_zone` zeroes `/drivers/nav/cmd_vel` when the radar or lidar sees 3 points in front of the bumper, or a sensor goes silent. A port of Nav2's `collision_monitor`, checked against it in a shadow run ([the swap](#the-stop-zones-swap-17-nov)) | `aav_stop_zone` |
 | Stop hold | holds the stop until the zone stays clear 1 s, so it can't flicker (twist_mux 21) | `aav_safety` `stop_hold.py` |
-| Costmap | the follower's own collision check can stop first | `aav_costmap`, `aav_mppi_lag` |
-| Behaviour planner | slows before the stop zone (a trial, off) | `aav_behaviour_rs` |
+| Costmap | the follower's own collision check can stop first | `aav_costmap` (the follower's own check went with `aav_mppi`, 15 Dec; the MPC's barriers keep out of what the lidar sees) |
+| Behaviour planner | slows before the stop zone (a trial, off) | `aav_behaviour` |
 
 | Number | Where, when | Who |
 |---|---|---|
@@ -120,7 +120,7 @@ command's.
 | Spine overspeed | over 1.25 m/s: throttle 0, brake 0.5; still over after 2 s: full brake, latched | `spine-core` (Arsh's stop rules) |
 | ESP32 throttle cap | DAC at most 700 of 1023; open-loop cap 1.0 / 3.0 (3.0 a guess) | `esp32-umod` |
 | Actuator tests | stop on a speed rising while the command falls (`runaway`) | `aav_actuator_tests` |
-| Watchdog (OVERSPEED) | the wheels over ego's speed by 0.2 m/s while not slowing (under 0.3 m/s²): OVER (a warning) after 1 s, OVERSPEED after 2 s, latched, holds the programs (TODO 207). Only fresh numbers count: a wheel speed older than the input's `max_age` (1 s), or a command after a gap longer than that, is no check; quiet wheels are odometry's own fault, STALE (16 Nov) | `aav_safety` `watchdog.py`, input `speed`; the sim only |
+| Watchdog (OVERSPEED) | the wheels over ego's speed by 0.2 m/s while not slowing (under 0.3 m/s²): OVER (a warning) after 1 s, OVERSPEED after 2 s, latched, holds the programs (TODO 207). Only fresh numbers count: a wheel speed older than the input's `max_age` (1 s), or a command after a gap longer than that, is no check; quiet wheels are odometry's own fault, STALE (16 Nov) | `aav_safety` `watchdog.py`, input `speed`; the sim, and the car's launch since 12 Dec (untested on the car) |
 
 | Number | Where, when | Who |
 |---|---|---|
@@ -169,7 +169,7 @@ brake does with no power ([ESP32 safety](esp32-safety.md), row 7; tests 3.5, 3.8
 | ego | stops on 0.3 s of quiet | `aav_ego` |
 | Joystick alive | `SILENT` after 0.5 s, `FROZEN` after 2 s of the same values | `aav_safety` `joy_alive.py` |
 | Respawn | our navigation nodes restart 1 s after they die (14 Nov) | `navigation.launch.py`, `test_respawn.py` |
-| Age checks | `mppi_lag` and our planner refuse a stale costmap; our costmap stops on stale odometry; a `/tf` over 1 s old is no pose (14 Nov) | `aav_mppi_lag`, `aav_planner`, `aav_costmap`, `aav_navigator` |
+| Age checks | Our planner refuses a stale costmap; our costmap stops on stale odometry; a `/tf` over 1 s old is no pose (14 Nov) | `aav_planner`, `aav_costmap`, `aav_navigator` |
 
 | Number | Where, when | Who |
 |---|---|---|
@@ -201,7 +201,7 @@ brake does with no power ([ESP32 safety](esp32-safety.md), row 7; tests 3.5, 3.8
 | the spine in the loop: full brake 195-209 ms; 202-205 ms | sim (Gazebo), 15 Oct; 3 Nov | Ben |
 | test 3.9, the serial cable pulled | **not measured**: fails with today's C++ | |
 
-**Gap:** the Rust firmware has never been flashed. This is blocker 1 (TODO 158).
+**Gap:** the Rust firmware has run on the car's ESP32 since 28 Nov; its on-car safety tests are not signed off yet (see the [first-drive checklist](first-drive-checklist.md)).
 
 ## 7. Steering stuck, or the wrong centre
 
@@ -210,12 +210,12 @@ brake does with no power ([ESP32 safety](esp32-safety.md), row 7; tests 3.5, 3.8
 | Boot self-test | nothing arms until both Jrks and the DAC answer | `spine-core` (Arsh) |
 | Driver fault | a Jrk error: full brake, latched | `esp32-umod`, `spine-core` |
 | Calibration | the steering actuator's ends and centre, `steering_limits` | [actuator tests](actuator-tests.md#find-the-steering-actuators-ends-and-centre) |
-| Watchdog (STUCK) | the steering asked against measured: over 0.15 rad apart for 1 s latches STUCK and holds the programs (TODO 207) | `aav_safety` `watchdog.py`, input `steering` |
+| Watchdog (STUCK) | the steering asked against measured: over 0.15 rad apart for 1 s latches STUCK and holds the programs (TODO 207) | `aav_safety` `watchdog.py`, input `steering`; the sim, and the car's launch since 12 Dec where the steering is measured (`actuators:=can`, or the UART bridge's uplink on); untested on the car |
 
 | Number | Where, when | Who |
 |---|---|---|
 | the centre (test 3.12: under 1°) | **not measured**: the car pulls right (TODO 67) | |
-| stuck in a bend (`--actuator-faults`): mppi_lag backed and turned 3 times, drove 19.3 m, up to 3.1 m off the straight to the goal, stood after 16 s; **nothing reported a fault**, the goal kept running | sim (ours), 15 Nov, 1 run | Ben |
+| stuck in a bend (`--actuator-faults`): mppi backed and turned 3 times, drove 19.3 m, up to 3.1 m off the straight to the goal, stood after 16 s; **nothing reported a fault**, the goal kept running | sim (ours), 15 Nov, 1 run | Ben |
 | the same with the watchdog's STUCK (TODO 207): **noticed 3.6 s after**, the car stood 5 s after; drove 3.9 m, up to 1.3 m off | sim (ours), 15 Nov, 1 run | Ben |
 
 **Gap:** on the car today the measured side is NaN (the 2025-26 uplink has no steering
@@ -264,7 +264,7 @@ measurement.
 |---|---|---|
 | Sensor watchdog | GPS lost, NaN or jumped: holds the point driver, navigation and the AI slot | `aav_safety` |
 | Geofence | `LOST` (no pose 1 s, spread over 3 m, no GPS into the EKF 2 s), `JUMP` (latched) | `aav_safety` `geofence.py` |
-| Localization health | warns only: gyro bias, GPS quality, clock skew, runaway EKFs | `aav_localization_health_rs` (Betsi) |
+| Localization health | warns only: gyro bias, GPS quality, clock skew, runaway EKFs | `aav_localization_health` (Betsi) |
 
 | Number | Where, when | Who |
 |---|---|---|
@@ -277,7 +277,7 @@ measurement.
 
 | Layer | What | Where |
 |---|---|---|
-| Detector | RF-DETR on the front camera | `aav_detector` |
+| Detector | RF-DETR on the front cameras | `aav_detector` |
 | Stop-sign lock | holds the point driver, navigation and the AI slot about 4.7 m before the sign (twist_mux 30); a watcher that dies while true keeps the car stopped | `stop_sign` watcher |
 | A person | the safety driver | |
 
@@ -311,7 +311,7 @@ Ben, 15 Nov: "we don't want to hit a curb" (TODO 119; [kerbs](kerbs.md)).
 | Layer | What | Where |
 |---|---|---|
 | The map | every road edge on the campus is a lethal kerb line | `campus.pgm` and its chunks |
-| Step finder | a point 0.10-0.5 m above another within 0.3 m, kept 10 s in odom (the lidar loses a kerb 3-4 m before the bumper) | `aav_voxels_rs`, `kerbs:=true` |
+| Step finder | a point 0.10-0.5 m above another within 0.3 m, kept 10 s in odom (the lidar loses a kerb 3-4 m before the bumper) | `aav_voxels`, `kerbs:=true` |
 | Costmap | the local costmap's `kerb_layer` marks it, and nothing clears it | `aav_costmap` |
 | Stop zone | the stop zone's `steps` source | `aav_stop_zone` |
 
@@ -334,9 +334,9 @@ stop." ([stopping](stopping.md#anything-moving-near-stop-and-wait-17-nov))
 
 | Layer | What | Where |
 |---|---|---|
-| The things | the lidar's cubes grouped and followed: each one's place and speed | `aav_things_rs`, `things:=true` (on in `stack:=ours`) |
-| Behaviour planner | anything moving 0.3 m/s or more within 10 m, or onto the road ahead within 3 s: WAIT (moving), the road ahead ends at the car; GO 1 s after it has gone or stood still | `aav_behaviour_rs` (`aav_behaviour_rs`) |
-| Ego | holds the automatic drivers to the road ahead's limit: 0 at its end | `aav_ego_rs` |
+| The things | the lidar's cubes grouped and followed: each one's place and speed | `aav_things`, `things:=true` (on in `stack:=ours`) |
+| Behaviour planner | anything moving 0.3 m/s or more within 10 m, or onto the road ahead within 3 s: WAIT (moving), the road ahead ends at the car; GO 1 s after it has gone or stood still | `aav_behaviour` (`aav_behaviour`) |
+| Ego | holds the automatic drivers to the road ahead's limit: 0 at its end | `aav_ego` |
 | Stop zone | still stops the car for anything in front of the bumper, moving or not | `aav_navigation` |
 
 | Number | Where, when | Who |

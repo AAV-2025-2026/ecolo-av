@@ -1,14 +1,11 @@
 """The test ladder's rules (tools/ladder.py): the ten rungs, what opens one, what is kept."""
 import json
 import os
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-
-import ladder  # noqa: E402
-import load_watch  # noqa: E402
-import pytest  # noqa: E402
-import yaml  # noqa: E402
+import ladder
+import load_watch
+import pytest
+import yaml
 
 REAL_WATCH = load_watch.Watch
 
@@ -200,7 +197,7 @@ def test_the_table_has_both_places_and_says_what_blocks(progress):
 
 def test_the_json_keeps_the_shape_the_window_reads(progress, capsys):
     """The window (ladder-core) parses --json: a field renamed here breaks it there."""
-    fixture = os.path.join(ladder.ROOT, 'ros', 'hud', 'aav_dev_window', 'crates',
+    fixture = os.path.join(ladder.ROOT, 'ros', 'view', 'aav_dev_window', 'crates',
                            'ladder-core', 'tests', 'ladder.json')
     with open(fixture) as f:
         want = json.load(f)
@@ -529,9 +526,27 @@ def test_all_releases_the_sim_estop_after_each_rung(progress):
         commands.append(command)
         return 0
 
-    ladder.all_in_sim(two, run=run, run_one=ran)
+    ladder.all_in_sim(two, run=run, run_one=ran, place=lambda rung: (True, 'placed'))
     assert commands == ['stands', ladder.CLEAR_ESTOP, 'stands2', ladder.CLEAR_ESTOP]
     assert '--sim' in ladder.CLEAR_ESTOP
+
+
+def test_headless_rungs_clear_no_estop(progress):
+    """Headless: each rung's simulator has stopped, so a clear would wait forever."""
+    rungs = ladder.load_rungs()
+    two = [dict(rungs[0]), dict(rungs[0], id='stands2', number='1b', needs=[])]
+    commands = []
+
+    def ran(rung, run):
+        commands.append(rung['id'])
+        return 0, {'result': 'pass'}, ''
+
+    def run(command, **_):
+        commands.append(command)
+        return 0
+
+    ladder.all_in_sim(two, run=run, run_one=ran)
+    assert commands == ['stands', 'stands2']
 
 
 def test_run_waiting_waits_for_the_command_after_ctrl_c(monkeypatch):

@@ -35,8 +35,9 @@ const KEEP: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_secs(20);
 /// The run's last lines that are kept for the page.
 const LINES: usize = 200;
-/// How long a stopped run may tidy up before it is killed.
-const TIDY: Duration = Duration::from_secs(10);
+/// How long a stopped run may tidy up before it is killed: longer than `tools/ladder.py`
+/// gives its simulator (`STOP_WAIT`, 60 s), or a slow stop would leave the simulator open.
+const TIDY: Duration = Duration::from_secs(70);
 /// How long an ended run's last lines may take to arrive (a busy computer).
 const LAST_LINES: Duration = Duration::from_millis(500);
 
@@ -503,7 +504,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("tools")).expect("a folder");
         let kept = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../aav_dev_window/crates/ladder-core/tests");
+            .join("../../../../view/aav_dev_window/crates/ladder-core/tests");
         let script = format!(
             "import sys, time, pathlib\n\
              kept = pathlib.Path({kept:?})\n\

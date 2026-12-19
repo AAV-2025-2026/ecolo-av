@@ -1,13 +1,10 @@
 """The campus's roads as a Lanelet2 map (tools/campus_lanelet.py)."""
 
 import math
-from pathlib import Path
-import sys
 from xml.etree import ElementTree
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 campus_lanelet = pytest.importorskip('campus_lanelet')
 
 
@@ -189,7 +186,7 @@ def test_a_lane_reaches_its_stop_line():
     lines = [[where[n] for n in ways[w]] for w in ways if kind[w] == 'stop_line']
     assert len(lines) == 2
     ends = {tuple(round(c, 6) for c in where[nodes[-1]])
-            for w, nodes in ways.items() if kind[w] == 'line_thin'}
+            for w, nodes in ways.items() if kind[w] in ('line_thin', 'curbstone')}
     for line in lines:
         for p in line:
             assert tuple(round(c, 6) for c in p) in ends
@@ -358,7 +355,7 @@ def test_at_a_crossroads_the_stop_lines_stay_on_the_lane_ends():
     kind = {w: tags['type'] for w, _, tags in osm.ways}
     ways = {w: nodes for w, nodes, _ in osm.ways}
     ends = {tuple(round(c, 6) for c in where[nodes[-1]])
-            for w, nodes in ways.items() if kind[w] == 'line_thin'}
+            for w, nodes in ways.items() if kind[w] in ('line_thin', 'curbstone')}
     lines = [[where[n] for n in ways[w]] for w in ways if kind[w] == 'stop_line']
     assert len(lines) == 4
     for line in lines:
@@ -375,3 +372,15 @@ def test_with_no_room_on_a_short_road_a_join_turns_tighter_but_still_lands():
     t[3]['points'] = [[0, -6], [0, 0]]        # the south arm 6 m: a third, 2 m, cut
     _, report = campus_lanelet.build(t, R)
     assert report['tighter'] > 0 and report['bezier'] == 0
+
+
+def test_each_lanes_right_line_is_the_kerb():
+    """The right edge lies at the kerb: drawn as one (18 Dec), so readers keep inside it."""
+    osm, _ = campus_lanelet.build(crossroads(), R)
+    kind = {w: tags['type'] for w, _, tags in osm.ways}
+    lanes = [{role: ref for _, role, ref in members}
+             for _, members, tags in osm.relations if tags.get('type') == 'lanelet']
+    lanes = [lane for lane in lanes if kind[lane['left']] != 'virtual']
+    assert lanes
+    assert all(kind[lane['right']] == 'curbstone' for lane in lanes)
+    assert all(kind[lane['left']] == 'line_thin' for lane in lanes)

@@ -12,6 +12,9 @@
 //! | [`geo`] | the datum, and world positions as latitude and longitude |
 //! | [`sim`] | the loop: step the car, and which stream speaks when; the camera plug-in |
 //! | [`lockstep`] | the cameras' gate: the simulated time waits for a slow picture (software rendering) |
+//! | [`vehicle`] | the vehicle a Ravensim moves, by the car file's `physics:`: our car (the car model), a two-wheeled robot |
+//! | [`diff_drive`] | a two-wheeled robot: a twist, within its limits, as a unicycle |
+//! | [`urdf`] | a robot's URDF: its body, wheels and Gazebo sensors, with their noise |
 //! | [`noise`] | seeded noise, so the same seed gives the same sensor streams; random walks and Gauss-Markov biases |
 //! | [`sensors`] | sensor components (`sensor_noise:=plain\|measured`): the IMU's and the GPS's measured noise, rate, mount error and seed (the GPS's sky rays find the world's buildings) |
 //! | [`node`] | the `simulator` node's decisions without ROS: parameter checks, its services' answers, stamps, its pace |
@@ -25,6 +28,8 @@
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
 pub mod car;
+pub mod diff_drive;
+pub mod drone;
 pub mod geo;
 pub mod ground;
 pub mod jacks;
@@ -39,4 +44,7 @@ pub mod sensors;
 #[cfg(feature = "shared")]
 pub mod shared_car;
 pub mod sim;
+pub mod springs;
+pub mod urdf;
+pub mod vehicle;
 pub mod world;

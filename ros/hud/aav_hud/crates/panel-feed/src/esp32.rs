@@ -46,6 +46,9 @@ pub struct Esp32Reader {
 }
 
 impl Esp32Reader {
+    /// # Errors
+    ///
+    /// An error when the reader's thread cannot be started.
     pub fn start(url: Url) -> Result<Self> {
         let (tx, news) = mpsc::sync_channel(QUEUE);
         let stop = Arc::new(AtomicBool::new(false));

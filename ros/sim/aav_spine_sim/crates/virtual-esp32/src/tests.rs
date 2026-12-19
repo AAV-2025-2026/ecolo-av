@@ -132,6 +132,56 @@ fn version_1_frames_drive_it_once_armed() {
     assert!(out.drive.steering > 0.2, "{:?}", out.drive);
 }
 
+/// Armed, the frames at full throttle (a v1 frame's 1.0), the wheels saying `speed`: the
+/// spine's last tick.
+fn asked_fast_at(sim_max_speed: Option<f32>, speed: f32) -> TickOut {
+    let mut car = Car::new(FrameVersion::V1);
+    car.esp = VirtualEsp32::new(
+        Settings {
+            sim_max_speed,
+            ..Settings::default()
+        },
+        0x1234_5678,
+    );
+    car.v1s(5, 0.0, 0.0, -1.0);
+    car.speed = speed;
+    car.v1s(20, 0.0, 1.0, 0.0)
+}
+
+/// The spine's overspeed fault bit is up.
+fn overspeed(out: &TickOut) -> bool {
+    out.outputs.faults & spine_core::faults::OVERSPEED != 0
+}
+
+#[test]
+fn the_firmwares_overspeed_rule_trips_past_its_own_cap() {
+    let out = asked_fast_at(None, 1.3);
+    assert!(overspeed(&out), "{:?}", out.outputs);
+    assert!(out.outputs.throttle.is_off(), "{:?}", out.outputs);
+    assert!(out.outputs.brake >= 0.5, "{:?}", out.outputs);
+    // Under it, the car drives.
+    let out = asked_fast_at(None, 0.9);
+    assert!(!overspeed(&out), "{:?}", out.outputs);
+    assert!(!out.outputs.throttle.is_off(), "{:?}", out.outputs);
+}
+
+#[test]
+fn a_simulators_top_speed_moves_the_cap_and_the_rule_still_trips_past_it() {
+    // sim_speed:=1.5: 1.3 m/s is under the cap, so the car drives on.
+    let out = asked_fast_at(Some(1.5), 1.3);
+    assert!(!overspeed(&out), "{:?}", out.outputs);
+    assert!(!out.outputs.throttle.is_off(), "{:?}", out.outputs);
+    assert_eq!(out.outputs.brake, 0.0);
+    // Past 1.5 + the margin (0.25), the same rule.
+    let out = asked_fast_at(Some(1.5), 1.8);
+    assert!(overspeed(&out), "{:?}", out.outputs);
+    assert!(out.outputs.throttle.is_off(), "{:?}", out.outputs);
+    assert!(out.outputs.brake >= 0.5, "{:?}", out.outputs);
+    // It never lowers the firmware's own cap.
+    let out = asked_fast_at(Some(0.5), 1.3);
+    assert!(overspeed(&out), "{:?}", out.outputs);
+}
+
 #[test]
 fn version_2_frames_drive_it_and_the_uplink_echoes_the_counter() {
     let mut car = Car::new(FrameVersion::V2);
@@ -492,26 +542,28 @@ fn it_writes_the_status_lines() {
 }
 
 #[test]
-fn the_test_mode_waits_for_the_computer_to_stop_driving_then_enters() {
+fn while_a_page_sends_the_computers_frames_wait_and_the_test_mode_enters() {
+    // Ben, 13 Dec: while any page sends, the ESP32 ignores ROS's throttle and steering.
+    // Until 14 Dec the spine refused the test mode while the bridge's frames streamed.
     let mut car = Car::new(FrameVersion::V1);
     car.v1s(5, 0.0, 0.0, -1.0);
     car.press(Press::Left, 1);
-    // The bridge's frames keep the computer driving: the spine refuses the test mode.
     for i in 0..30 {
         if i % 2 == 0 {
             car.esp.go(car.now + 10);
         }
         car.v1(0.0, 0.0, -1.0);
     }
-    assert_eq!(
-        car.last.as_ref().map(|o| o.outputs.mode),
-        Some(Mode::Computer)
-    );
-    assert_eq!(car.esp.controls().refused(), Some(Refused::SpineRefused));
-    // The Pi link goes quiet (the bench's "no Pi link"): GO gets in.
-    let out = car.go(1000);
+    let out = car.last.as_ref().expect("ticked");
     assert_eq!(out.outputs.mode, Mode::Test);
     assert!(out.outputs.steering_target > 0.0);
+    // The page goes quiet: a second later the computer's frames reach the spine again,
+    // but it left the test mode latched, so the bridge must disarm and arm to drive.
+    for _ in 0..150 {
+        car.v1(0.0, 0.0, -1.0);
+    }
+    assert_ne!(car.last.as_ref().map(|o| o.outputs.mode), Some(Mode::Test));
+    assert!(!car.esp.shared().computer_held(car.now));
 }
 
 #[test]
@@ -621,4 +673,125 @@ fn a_quiet_socket_holds_at_100_ms_and_leaves_at_a_second() {
     let out = car.ticks(100);
     assert_ne!(out.outputs.mode, Mode::Test);
     assert_eq!(car.esp.controls().asked_speed(), 0.0);
+}
+
+/// Two direct pages (the Orin's and the ESP32's own) share one bench: the echoes reach
+/// both, any page's let-go ends every press, the throttle pulse is capped at 2 s.
+#[test]
+fn two_direct_pages_share_the_bench() {
+    let mut car = Car::new(FrameVersion::V1);
+    car.on_stands = true;
+    car.ticks(10);
+    let orin = car.esp.open_page(car.now).expect("a slot");
+    let phone = car.esp.open_page(car.now).expect("a slot");
+    car.esp.page_text(orin, "hello orin", car.now);
+    car.esp.page_text(phone, "hello phone", car.now);
+    let out = car.tick();
+    assert!(
+        out.direct.iter().any(|l| l.starts_with("{\"pages\":2,")),
+        "{:?}",
+        out.direct
+    );
+    // The Orin's page holds GO and asks a pulse.
+    let mut lines = Vec::new();
+    let mut top = 0.0f32;
+    for i in 0..300 {
+        if i % 5 == 0 {
+            car.esp.page_text(orin, "go", car.now + 10);
+            car.esp.page_text(phone, "alive", car.now + 10);
+        }
+        if i == 20 {
+            car.esp.page_text(orin, "throttle", car.now);
+        }
+        let out = car.tick();
+        top = top.max(out.drive.throttle);
+        lines.extend(out.direct);
+    }
+    assert!(top > 0.0 && top <= TEST_MAX_THROTTLE.get() + 1e-6, "{top}");
+    assert!(car.speed > 0.0, "the free wheels turned");
+    // After 2 s the pulse ends while GO is still held.
+    let out = car.last.as_ref().expect("ticked");
+    assert_eq!(out.drive.throttle, 0.0);
+    assert!(lines
+        .iter()
+        .any(|l| l.contains("\"from\":\"orin\",\"did\":\"throttle\"") && l.ends_with("null}")));
+    // The other page lets go: every press ends, and its echo names it.
+    car.esp.page_text(phone, "up", car.now);
+    let out = car.tick();
+    assert!(out
+        .direct
+        .iter()
+        .any(|l| l.contains("\"from\":\"phone\",\"did\":\"up\"")));
+    assert!(!car.esp.controls().driving(car.now));
+    // Both close: nobody is connected, and a second later the computer may drive.
+    car.esp.close_page(orin, car.now);
+    car.esp.close_page(phone, car.now);
+    car.ticks(110);
+    assert_eq!(car.esp.shared().pages(), 0);
+    assert!(!car.esp.shared().computer_held(car.now));
+}
+
+/// A page off the stands asks a pulse: refused, and said so in the echo.
+#[test]
+fn a_pulse_off_the_stands_is_refused_in_the_echo() {
+    let mut car = Car::new(FrameVersion::V1);
+    car.ticks(10);
+    let page = car.esp.open_page(car.now).expect("a slot");
+    car.esp.page_text(page, "throttle", car.now);
+    let out = car.tick();
+    assert!(
+        out.direct
+            .iter()
+            .any(|l| l.contains("\"did\":\"throttle\"")
+                && l.contains("\"refused\":\"not_on_stands\""))
+    );
+}
+
+/// The Python stand-in's outputs at the end of each hold (`cpp_vectors.txt`, written from
+/// tag `save/sim-esp32-py-2026-12-17` by `gen_cpp_vectors.py`): the bridge's frames for
+/// legacy.yaml's `steering_sign` -1, at its 50 a second. The courses passed with it.
+/// TODO 10a: the Rust one read the same counts as a turn the other way, and every course
+/// went round in loops.
+#[test]
+fn it_drives_as_the_cpp_stand_in_did() {
+    let mut car = Car::new(FrameVersion::V1);
+    car.esp = VirtualEsp32::new(
+        Settings {
+            steering_sign: -1.0,
+            ..Settings::default()
+        },
+        0x1234_5678,
+    );
+    let rows = include_str!("../cpp_vectors.txt")
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty());
+    for row in rows {
+        let mut parts = row.split('|');
+        let (frame, want, what) = (
+            parts.next().expect("frame"),
+            parts.next().expect("outputs"),
+            parts.next().expect("what").trim(),
+        );
+        let num = |s: &str| s.parse::<f32>().expect("a number");
+        let frame: Vec<f32> = frame.split_whitespace().map(num).collect();
+        let want: Vec<f32> = want.split_whitespace().map(num).collect();
+        let n = frame[0] as usize;
+        let out = car.v1s(n, frame[1], frame[2], frame[3]);
+        let d = out.drive;
+        // The steering: a Jrk count is 1/3100 rad, and the spine's slew has had its time.
+        assert!(
+            (d.steering - want[0]).abs() < 2e-3,
+            "{what}: steering {d:?}"
+        );
+        assert!((d.brake - want[1]).abs() < 2e-3, "{what}: brake {d:?}");
+        // The direction pin changes only with throttle: at a standstill it doesn't count.
+        if want[3] > 0.0 {
+            assert_eq!(d.reverse, want[2] > 0.5, "{what}: direction {d:?}");
+        }
+        // The throttle: the same effort; a DAC code is 1/225 of it.
+        assert!(
+            (d.throttle - want[3]).abs() < 0.01,
+            "{what}: throttle {d:?}"
+        );
+    }
 }

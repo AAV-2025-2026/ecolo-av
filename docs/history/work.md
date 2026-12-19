@@ -123,7 +123,7 @@ From the design doc's next steps, in order.
 
 - Look at the developer window (`pixi run ravensim`) on a Mac, and say what they show.
 - Make the bench's model car match the measured car (Q1-Q5), once it's measured.
-- CARLA on the NVIDIA computer: the adapter is ready ([CARLA](../carla.md), Q31).
+- CARLA on the NVIDIA computer: the adapter is ready ([CARLA](lessons-learned.md), Q31).
 
 ## Risks to keep in mind
 

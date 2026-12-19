@@ -1,15 +1,17 @@
 # aav_sim_models
 
 Ravensim's Python half: the car behind the same topics as the real one. It holds the
-worlds and their models, `ravensim.launch.py`, `sim_adapter` (the car itself) and one
-node per sensor, as on the car. Ravensim's Rust half is `aav_simulator` (the world, the
+worlds and their models and `ravensim.launch.py`. The car itself
+(`sim_adapter`) and the node per sensor, as on the car (`sim_imu`, `sim_gps`,
+`sim_radar`, `sim_camera_relay`, `sim_lidar_relay`), are Rust since 17 Dec:
+[`aav_sim_nodes`](../aav_sim_nodes/README.md), the same names, parameters and topics. Ravensim's Rust half is `aav_simulator` (the world, the
 rays, the clock) and `aav_sim_cameras` (the cameras).
 
 Until 16 Nov this package was `aav_gazebo`, and its nodes were `gazebo_*`: Gazebo was
 removed then ([Gazebo, as it was](../../../docs/history/gazebo-as-it-was.md)).
 
 `aav_bringup`'s `sim.launch.py` starts it, with everything else as on the car and
-`use_sim_time:=true`. `pixi run sim` runs that.
+`use_sim_time:=true`. `pixi run virtualcar` runs that.
 
 ## Overview
 
@@ -24,7 +26,7 @@ simulator: /vehicle/sim/odom, /joint_states ─> sim_adapter ─> /vehicle/odom,
 |---|---|
 | `empty.sdf` | flat ground; renders nothing, runs headless anywhere |
 | `test_lot.sdf` | the walls, building and parked cars of `aav_navigation`'s example lot map; renders the sensors too |
-| `road.sdf` | a road with a stop sign; renders the cameras, the radar stand-in and the roof lidar. Its lane map: `road.lanes.yaml` (`sim.launch.py lane_map:=world`) |
+| `road.sdf` | a road with a stop sign; renders the cameras, the radar stand-in and the roof lidar. Its lane map: `road.lanes.yaml` (`sim.launch.py lane_map:=world`); its lane layer: `road.lanemap/` (a tiles folder with `chunks.yaml` and `lanemap/`, converted once from it: the lane's two lines, east and west over them, the stop line at 25 m; `sim.launch.py lanemap:=world`, `worlds.lanemap_folder`) |
 | `proving_ground.sdf` | the test ladder's world (29 Nov): one road, a station per rung (the stands pad, the straight with a post every 5 m, the crosswalk, the lot, rung 5's painted road: its cars and kerbs for the cameras only), trees, parked cars, buildings; the dry run's world. **Made** by `tools/proving_ground.py` with its meshes and pictures in `worlds/proving_ground/`: change the tool, not the file ([Proving it](../../../docs/proving-it.md#the-proving-ground-29-nov)) |
 | `campus` | Carleton, from OpenStreetMap; made by `pixi run campus` into `maps/campus/`, not kept in git (`docs/campus.md`) |
 
@@ -43,12 +45,11 @@ With `spine:=true` the spine is in the loop: `spine_bridge` takes ego's commands
 actuator model.
 
 With `esp32:=true` today's car is in the loop instead: the car's own `legacy_uart_bridge`
-takes ego's commands and writes its 13-byte frames over local TCP to `sim_esp32`, which
-runs the 2025-26 C++ firmware's logic (`esp32_firmware.py`: the throttle ramp, the brake,
-no command timeout). `esp32_loop:=pi|open` is the bridge's `speed_loop.mode`.
-`esp32_impl:=rust` runs `aav_spine_sim`'s `virtual_esp32` in its place, under the same
-name, port, topic and page: the Rust firmware's own logic, with Controls, Measure and
-Tests at `http://127.0.0.1:8766/bench` (web screens step 4). `cpp` stays the default.
+takes ego's commands and writes its 13-byte frames over local TCP to `sim_esp32`:
+`aav_spine_sim`'s `virtual_esp32`, the Rust firmware's own logic, with Controls, Measure
+and Tests at `http://127.0.0.1:8766/bench` (web screens step 4). `esp32_loop:=pi|open` is
+the bridge's `speed_loop.mode`. The 2025-26 C++ in Python it replaced went on 17 Dec
+(`save/sim-esp32-py-2026-12-17`); `esp32_impl:=` takes only `rust`.
 
 ## Interface
 
@@ -60,8 +61,23 @@ under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty o
 `payload` (kg aboard), `adaptive_brake`, `lag_scale`, `on_stands` (the car starts on stands),
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`
 (rust or python), `rc_pad` (with `spine`: an RC receiver on the spine and a PS4 gamepad as
-the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_impl` (cpp or rust), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
-`wheel_slip`, `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
+the FS-i6X, `aav_spine_sim`'s `rc_pad`), `rc_pad_mode` (high or low), `esp32`, `esp32_loop` (pi or open), `esp32_sim_speed` (empty: the firmware's 1.0 m/s cap; `sim.launch.py` passes its `sim_speed`, so the stand-in's overspeed rule trips past ego's own top speed), `esp32_impl` (rust only), `esp32_status_port` (8766), `noise_seed`, `wheel_noise`,
+`wheel_slip`, `body_springs` (false; true: the body on springs, `vehicle.yaml`'s `body_springs:`: the sensors pitch and roll with it, the cameras from `/vehicle/sim/sprung`; docs/vehicle-model.md), `clock_hz`, `real_time_factor` (1.0; 0: as fast as it can), `gps_part` (real, world, off: the GPS part, below), `imu_part` (sim, off: the IMU part, below), `sensor_noise` (plain, the default: today's sensor noise exactly; measured: the car file's sensor components, from `car_file` (empty: the default virtual car's), `imu_model.<key>:=` typed by hand winning; physics and sensor parts, step 1; the GPS's since step 2, `gps_model.<key>:=`), `stands_twin` (the virtual check of the stands model, `aav_stands`: this car on its stands, its body's truth, IMU and GPS on `/vehicle/sim/body/*`, its lidar on `/sensors/lidar/points_raw`, `sim_adapter` on `/control/car/actuator_cmd` and STANDS; no `sim_imu` or `sim_gps` here).
+
+### Launch: `launch/vehicle.launch.py`
+
+One virtual vehicle that is not our car, from its vehicle file (RavenBody step 7, level B of
+`docs/join-the-world.md`): `car_file` (default: the sample rover's), `world` (road),
+`start_x`, `start_y`, `start_yaw`, `real_time_factor`. It starts only `simulator`, with the
+file's `physics` (`diff_drive`) and its URDF; the vehicle takes `/control/sim/cmd_vel`.
+Our car's file (`physics: car_model`) is refused: that is `sim.launch.py`'s. `pixi run robot`.
+
+Robots (`robots/`): `rover` (our own sample: a 0.6 x 0.4 m box on two drive wheels and a
+caster, a 2D lidar, an IMU and a GPS; `rover.urdf` and its vehicle file `rover.yaml`) and `quad`
+(step 8: a 1.5 kg quadrotor, an IMU and a GPS; `quad.urdf`, `quad.yaml`). A drone flies
+`mission:=` first (`'takeoff 3; hold 2; goto 10 5; land'`); `world_peer:=true` shares the
+vehicle's body on the world domain 101, this computer only (`aav_peer` `world_link`,
+`car_kind` drone or robot). `pixi run drone`.
 
 ### Launch: `launch/part_gps.launch.py`
 
@@ -73,13 +89,15 @@ The IMU alone, a car file's imu slot (physics and sensor parts, step 1); `ravens
 
 ### Nodes
 
+`sim_adapter` and the sensor nodes run from `aav_sim_nodes` (Rust); their parameters are below as before.
+
 | Node | Subscribes | Publishes |
 |---|---|---|
 | `sim_adapter` | `/control/sim/actuator_cmd` (AckermannDriveStamped; not with spine), `/vehicle/sim/spine_outputs` (SpineOutputs; only with spine), `/vehicle/sim/esp32_outputs` (SpineOutputs; only with esp32), `/vehicle/sim/odom`, `/joint_states` | `/vehicle/sim/cmd_vel` (Twist), `/vehicle/odom`, `/vehicle/status`, `/vehicle/steering`, `/vehicle/throttle`, `/vehicle/brake`, `/vehicle/wheels` (with spine: `/vehicle/sim/wheels`, `/vehicle/sim/steering`), `/system/source` (latched, all SIM) |
 | `sim_imu` | `/vehicle/sim/imu`, `/vehicle/sim/odom` | `/sensors/imu/data_raw` (Imu, `imu_link`, no orientation) |
 | `sim_gps` | `/vehicle/sim/navsat`, `/vehicle/sim/truth` | `/sensors/gps/fix` (NavSatFix, `gps_link`), `/sensors/gps/fix_velocity` (TwistWithCovarianceStamped) |
 | `sim_radar` | `/vehicle/sim/radar/points` (best effort), `/vehicle/sim/odom` | `/sensors/radar/points` (best effort, `radar_link`, the TI driver's fields); only with `radar:=true` (the default) in a world that renders sensors |
-| `sim_esp32` | TCP 127.0.0.1:47000 + the ROS domain: `legacy_uart_bridge`'s frames; only with `esp32:=true` (`esp32_impl:=rust`: `aav_spine_sim`'s `virtual_esp32`, which also reads `/vehicle/wheels`, `/vehicle/steering`, `/vehicle/brake`, `/vehicle/sim/jacks`) | `/vehicle/sim/esp32_outputs` (SpineOutputs, 50 Hz) |
+| `sim_esp32` | TCP 127.0.0.1:47000 + the ROS domain: `legacy_uart_bridge`'s frames; only with `esp32:=true` (`aav_spine_sim`'s `virtual_esp32`, which also reads `/vehicle/wheels`, `/vehicle/steering`, `/vehicle/brake`, `/vehicle/sim/jacks`) | `/vehicle/sim/esp32_outputs` (SpineOutputs, 50 Hz) |
 | `sim_camera_relay` | `/vehicle/sim/camera/front_left/image_raw` | `/sensors/camera/front_left/image_raw`; only with `faults:=true` in a world that renders sensors |
 | `sim_lidar_relay` | `/vehicle/sim/lidar/points` (the simulator's lidar, remapped there) | `/sensors/lidar/points`, as it came; only with `faults:=true` and the lidar (TODO 246) |
 | `truth_localizer` | `/vehicle/sim/truth`, TF `odom → base_link`; only with `sim.launch.py truth_pose:=true` (a test: the wiggle, TODO 149) | `/localization/odom/global` (the truth), TF `map → odom` so that `map → base_link` is the truth; `ekf_global` doesn't run |
@@ -91,7 +109,7 @@ The IMU alone, a car file's imu slot (physics and sensor parts, step 1); `ravens
 | Node | Parameters |
 |---|---|
 | `sim_adapter` | `source` (sim; stands: `ravensim.launch.py stands_twin:=true`, announced STANDS), `actuator_model` (true), `speed_loop` (default, smooth, lqi or firm), `payload` (0 kg aboard, live), `adaptive_brake` (false, live; not with spine or esp32: `docs/stopping.md`), `spine` (false), `esp32` (false), `rate_hz` (50), `cmd_timeout` (0.2 s), `wheelbase`, `wheel_radius` (m, from `vehicle.yaml` via the launch file), `rendered`, `radar`, `lidar`, `speed_variance`, `fault.odom`; the actuators' `fault.steer` (ok, stuck), `fault.throttle` (ok, stuck), `fault.brake` (ok, weak, dead) |
-| `sim_imu` | `gyro_stddev` (0.02 rad/s), `accel_stddev` (0.2 m/s²), `model_file` (empty: those; a sensor model file: its covariances at `model_rate` Hz, 200, with `model_noise`'s overrides, `imu.py` `covariances`), `imu_x` (m), `gyro_bias` (rad/s), `fault.imu`, `accel_from` (simulator: Ravensim's own reading, the default since 18 Nov; odometry: the way before, `imu.py`), `seed` (3) |
+| `sim_imu` | `gyro_stddev` (0.02 rad/s), `accel_stddev` (0.2 m/s²), `model_file` (empty: those; a sensor model file: its covariances at `model_rate` Hz, 200, with `model_noise`'s overrides, `sim-parts` `imu.rs` `covariances`), `imu_x` (m), `gyro_bias` (rad/s), `fault.imu`, `accel_from` (simulator: Ravensim's own reading, the default since 18 Nov; odometry: the way before, `imu.rs`), `seed` (3) |
 | `sim_gps` | `gps_stddev` (0.5 m; under `sensor_noise:=measured` the simulator's covariance and status instead), `gps_speed_stddev` (0.05 m/s), `antenna_x`, `antenna_y` (m), `every` (1), `fault.gps`, `seed` (5: the velocity noise), `source` (sim; stands: the stands model's GPS, announced STANDS, `aav_stands`) |
 | `sim_radar` | `radar_range` (8.4 m), `fault.radar` |
 | `sim_camera_relay` | `fault.camera` |
@@ -111,26 +129,23 @@ and `brake` still carry what was asked as `command`, and what the car did as `me
 
 | Module | Holds | ROS? |
 |---|---|---|
-| `actuator_model.py` | re-exports `aav_description.car_model` (moved there 7 Nov: one car model for ego and the sims): `SpeedLoop` (spine-core's gains), `Actuators`, `Ideal`, `ActuatorConfig`, `speed_loop_profile` | no |
-| `esp32_firmware.py` | `Esp32Firmware`: the 2025-26 C++ ESP32's frame handling, throttle ramp and brake | no |
-| `esp32_link.py` | `BridgeLink`: `sim_esp32`'s TCP end; the newest connection wins (6 Dec: a reconnect at start-up left the old, half-open one held and the new one unread, so the car never moved) | no |
 | `faults.py` | the sensors' fault modes, `Fault`; the actuators', `ActuatorFaults` | no |
-| `imu.py` | `sim_imu`'s covariances, today's or from a sensor model file (`covariances`); the car's own acceleration from the odometry (`accel_from odometry`: Gazebo's IMU left it out; Ravensim's reads it since 18 Nov) | no |
-| `gps.py` | the receiver's velocity from the truth; `simulator_says` (a measured fix's own status and covariance, passed on) and `has_fix` (no fix, no velocity) | no |
-| `radar.py` | the simulator's radar cloud as the TI radar's; with its `speed` field, a moving thing's own Doppler speed (TODO 194) | no |
-| `wheels.py` | each wheel's speed from joint states | no |
-| `jacks.py` | the car on stands: the car model with free wheels (`free_wheels`: the motor moves `FREE_WHEEL_MASS`, 20 kg, a guess, not the car); `sim_adapter` switches on `/vehicle/sim/jacks` | no |
 | `sources.py` | what `/system/source` announces | no |
 | `worlds.py` | which world renders which sensors (`has_sensors`); each world's lane map (`lane_map_file`); the simulator's name (`check_simulator`; the old name `own` went on 20 Nov) and `camera_lockstep` | no |
 | `pose_frames.py` | `map_to_odom`: the `map → odom` that puts the car on the truth (`truth_localizer`) | no |
-| `relay.py` | what the sensor nodes share: fault parameter, clean start and stop | yes |
-| `sim_*.py` | the seven nodes (`sim_adapter`, `sim_imu`, `sim_gps`, `sim_radar`, `sim_camera_relay`, `sim_lidar_relay`, `sim_esp32`) | yes |
+| `truth_localizer.py` | the node still in Python (a test's truth pose); the car's and the sensor nodes' rules are `aav_sim_nodes`' `sim-parts` (each wheel's speed, the car on stands, the actuator overrides: `car.rs`) | yes |
 
 Models (`models/`): `obstacle` (the bench's 1 m box), `post` (person-sized, for the
 lidar's obstacle check in `tools/sim_check.py`), `kerb` (0.3 m high, `sim-check --kerb`), `stop_sign`,
 `car` (another car, from `vehicle.yaml`'s numbers: the world sim places it in every other
 virtual car's Ravensim, the digital twin's step 5. The rays meet the measured box; the
-cameras draw the chassis, wheels, seat and sensor mast inside it. `test_car_model.py`).
+cameras draw the chassis, wheels, seat and sensor mast inside it. `test_car_model.py`),
+`drone` (another peer's drone, the quad's 0.5 x 0.5 x 0.25 m outline: a virtual car's
+Ravensim places it at the drone's height).
+
+Robots (`robots/`, RavenBody): `rover` (step 7, `diff_drive`) and `quad` (step 8, `drone`), each a
+URDF of our own and its vehicle file; `bodies.py` reads a URDF's outline for the world link
+(`test_bodies.py`).
 
 ## Invariants
 

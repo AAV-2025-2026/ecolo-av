@@ -145,7 +145,7 @@ metres, radians, x forward, y left, z up.
 
 ## 7. Our two EKFs: their real inputs
 
-From `ros/localization/aav_localization/config/`. Both run at 30 Hz, in 2D
+From `ros/pose/aav_localization/config/`. Both run at 30 Hz, in 2D
 (`two_d_mode: true`: no height, roll or pitch).
 
 | Input | What it gives | `ekf_local` uses | `ekf_global` uses |
@@ -199,7 +199,7 @@ three things can:
 ```
 
 The global EKF had only the first. **Now it has the second too**: `gps_heading`
-(`aav_gps_heading_rs`) turns the receiver's velocity (`/sensors/gps/fix_velocity`, from
+(`aav_gps_heading`) turns the receiver's velocity (`/sensors/gps/fix_velocity`, from
 `ublox_gps`) into a heading on `/localization/gps/heading`:
 
 | Step | What it does |
@@ -449,7 +449,7 @@ on the team Drive. Python with `mcap`,
 
 ## 8. Next: matching the lidar to a map (NDT and ICP)
 
-Built as a trial on 29 Oct (`aav_ndt`, research [pick 2](designs/2026-10-28_research-picks.md)). GPS gets the car to within a metre or two. To get to centimetres without RTK,
+Built as a trial on 29 Oct (`aav_ndt`, research pick 2). GPS gets the car to within a metre or two. To get to centimetres without RTK,
 match what the lidar sees now against a map of the lot.
 
 ### NDT: blobs
@@ -496,7 +496,7 @@ pose to `ekf_global` beside GPS.
 
 ### Two ways the lidar can feed the EKFs
 
-| | KISS-ICP into `ekf_local` (`kiss_ekf:=true`, a trial) | NDT into `ekf_global` (`ndt_ekf:=true`, a trial) |
+| | KISS-ICP into `ekf_local` (`kiss_ekf:=true`, removed 13 Dec) | NDT into `ekf_global` (`ndt_ekf:=true`, a trial) |
 |---|---|---|
 | Needs a map? | **No**: each scan is matched to the last few | **Yes**: a saved map of the lot (`pixi run ndt-map drive` in the simulator) |
 | What it says | how far the car moved since the last scan | where the car **is** on the map |
@@ -528,7 +528,7 @@ From the lidar's points to cubes, the costmap and NDT, step by step:
 
 | You want to see | Run |
 |---|---|
-| Start Ravensim, with both EKFs | `pixi run sim` |
+| Start Ravensim, with both EKFs | `pixi run virtualcar` |
 | The frame tree, and who publishes each link | `pixi run tools/ros.sh ros2 run rqt_tf_tree rqt_tf_tree` |
 | The car on the map, live | `pixi run tools/ros.sh ros2 run tf2_ros tf2_echo map base_link` |
 | The GPS correction alone | `pixi run tools/ros.sh ros2 run tf2_ros tf2_echo map odom` |
@@ -543,13 +543,13 @@ That's the GPS soaking up the drift.
 
 | What | Where |
 |---|---|
-| The EKFs' settings | `ros/localization/aav_localization/config/ekf_local.yaml`, `ekf_global.yaml` |
-| GPS to metres | `ros/localization/aav_localization/config/navsat.yaml` |
-| How they start, and topic names | `ros/localization/aav_localization/launch/localization.launch.py` |
-| The IMU filter | `ros/sources/aav_sensors/config/imu_filter.yaml` |
-| The heading from the GPS velocity | `ros/localization/aav_gps_heading_rs` (`gps-heading-core`: the sums, no ROS) |
+| The EKFs' settings | `ros/pose/aav_localization/config/ekf_local.yaml`, `ekf_global.yaml` |
+| GPS to metres | `ros/pose/aav_localization/config/navsat.yaml` |
+| How they start, and topic names | `ros/pose/aav_localization/launch/localization.launch.py` |
+| The IMU filter | `ros/sensors/aav_sensors/config/imu_filter.yaml` |
+| The heading from the GPS velocity | `ros/pose/aav_gps_heading` (`gps-heading-core`: the sums, no ROS) |
 | Measure the heading in Ravensim | `pixi run tools/ros.sh --local python3 tools/heading_check.py` (`tools/heading_check.py`) |
 | Sensor positions on the car | `ros/bringup/aav_description/config/vehicle.yaml` |
-| Wheel speed into `/vehicle/odom` | `aav_spine/spine_bridge.py`, `aav_legacy` `encoder_udp.py`, `aav_sim_models/sim_adapter.py` |
+| Wheel speed into `/vehicle/odom` | `aav_spine_py/spine_bridge.py`, `aav_legacy` `encoder_udp` (Rust), `aav_sim_nodes` `sim_adapter.rs` |
 | Why the EKFs meet in TF, not on a topic | [Topic areas](naming.md) |
 | Frames in the contract | `docs/interfaces.yaml`, `frames:` |

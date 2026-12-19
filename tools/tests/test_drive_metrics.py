@@ -1,13 +1,10 @@
 """drive_metrics: the numbers controller_compare.py reports, on made-up drives."""
 
 import math
-from pathlib import Path
-import sys
 import xml.etree.ElementTree as ET
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import drive_metrics as m  # noqa: E402
-import pytest  # noqa: E402
+import drive_metrics as m
+import pytest
 
 BODY = (2.0, 1.0, 0.2)      # length, width, rear overhang: vehicle.yaml's body
 
@@ -142,7 +139,7 @@ def test_the_table_has_a_column_each_and_leaves_out_numbers_nobody_has():
     assert lines[:4] == ['|  | rpp | mppi |', '|---|---:|---:|',
                          '| Reached the goal | **no** | yes |', '| Time (s) | 10 | 10 |']
     assert 'Closest to the box' not in text and 'Off the path' not in text
-    assert '| follower CPU (%): mppi_lag or mpc_lag_rs | - | 12 |' in lines
+    assert '| follower CPU (%): the MPC | - | 12 |' in lines
 
 
 def test_the_picture_puts_north_up():
@@ -624,11 +621,11 @@ def test_an_odometry_is_lined_up_at_the_start_and_scored_per_100_m():
     # north (its frame), and over-reads the distance by 2 % and turns 1 degree by the end.
     truth = [(t, 5.0 + t, 2.0, 0.0) for t in range(21)]
     odom = [(t, 0.0, 1.02 * t, math.pi / 2 + math.radians(t / 20)) for t in range(21)]
-    row = m.odometry_row('kiss', truth, odom)
-    assert row['kiss_drift_per_100m'] == pytest.approx(2.0)      # 0.4 m over 20 m
-    assert row['kiss_drift_max_m'] == pytest.approx(0.4)
-    assert row['kiss_heading_drift_deg'] == pytest.approx(1.0)
-    assert row['kiss_odom_samples'] == 21
+    row = m.odometry_row('local', truth, odom)
+    assert row['local_drift_per_100m'] == pytest.approx(2.0)      # 0.4 m over 20 m
+    assert row['local_drift_max_m'] == pytest.approx(0.4)
+    assert row['local_heading_drift_deg'] == pytest.approx(1.0)
+    assert row['local_odom_samples'] == 21
 
 
 def test_an_odometry_on_a_short_leg_or_none_says_nan():
@@ -636,7 +633,7 @@ def test_an_odometry_on_a_short_leg_or_none_says_nan():
     row = m.odometry_row('local', truth, [(t, 0.1 * t, 0.0, 0.0) for t in range(11)])
     assert math.isnan(row['local_drift_per_100m'])
     assert row['local_drift_max_m'] == pytest.approx(0.0)
-    assert math.isnan(m.odometry_row('kiss', truth, [])['kiss_drift_max_m'])
+    assert math.isnan(m.odometry_row('local', truth, [])['local_drift_max_m'])
 
 
 def line_track(wobble, seconds=40.0, speed=2.0, hz=20.0):

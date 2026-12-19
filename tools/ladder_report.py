@@ -26,7 +26,7 @@ import sys
 import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'))
+sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'))
 
 GRAPH_POINTS = 300      # at most this many points a line: enough for a screen
 NUMBERS = 12            # at most this many key numbers a step

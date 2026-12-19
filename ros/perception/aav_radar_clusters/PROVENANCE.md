@@ -74,3 +74,4 @@ through ROS.
   into car, bench and sim launch files; `aav_object_detection` removed.
 - 2026-11-15 (TODO 176): the Rust API Guidelines pass: `#[must_use]` on pure functions, doc comments, `Debug`, and the lints that keep them; no change in behaviour.
 - 2026-11-20 (TODO 176): `cloud.rs` reads through the shared `cloud-view` crate (`ros/bringup/aav_description/cloud-view`); its `Datatype` is now that crate's (all eight PointField types); the C++ vectors still pass bit for bit.
+- 2026-12-13 (the lidar group, docs/designs/2026-12-13_lidar-merge.md): the node's logic moved from `crates/clusters-node/src/main.rs` into the same crate's `lib.rs` (`RadarClusters`), its behaviour unchanged (it also hands back what it published, for the group); `main.rs` keeps only the wiring. `aav_lidar_group`'s `lidar_group` builds the node from it too, so the two answer the same (its `test_same_answers.py`, to the bit).

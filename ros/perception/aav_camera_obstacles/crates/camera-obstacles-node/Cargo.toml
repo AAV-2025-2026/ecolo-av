@@ -1,0 +1,26 @@
+[package]
+name = "camera-obstacles-node"
+description = "camera_obstacles: the detectors' boxes as points on the road, for the local costmap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "camera_obstacles"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+ground-core = { path = "../ground-core" }
+# Ours, reused, not copied: ego-core's small TF tree (the newest of each link). The cameras
+# are fixed to the car, so the newest transform is as good as any.
+ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+
+[lints]
+workspace = true

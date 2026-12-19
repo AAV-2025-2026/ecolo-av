@@ -1,0 +1,45 @@
+[package]
+name = "detector-core"
+description = "RF-DETR from its ONNX file, in plain Rust (no ROS): the Python detr.py (tools/detection), ported, and ONNX Runtime through ort"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Our session builder on ort, for every model: the provider by name, its cache, its
+# share of the graph. ONNX Runtime (MIT) through pyke's ort (MIT OR Apache-2.0) comes
+# through it (onnx_session::ort): linked in on a Mac, opened at start on Linux.
+onnx-session = { path = "../onnx-session", optional = true }
+
+# Native Core ML on a Mac (Apple's own framework, no ONNX Runtime): madsmtm's objc2
+# bindings (Zlib OR Apache-2.0 OR MIT). A Mac only: on Linux the feature builds nothing.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+block2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue", "NSObject", "NSFileManager", "block2"] }
+objc2-core-ml = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MLModel", "MLModelConfiguration", "MLModel_MLModelCompilation", "MLMultiArray", "MLFeatureValue", "MLFeatureProvider", "MLDictionaryFeatureProvider", "MLModelDescription", "MLFeatureDescription", "MLMultiArrayConstraint", "MLFeatureType", "block2"] }
+
+[features]
+default = []
+# The model as a Core ML package (.mlpackage), run by Core ML itself: a Mac's GPU and Neural
+# Engine, about a quarter of the CPU of ort's Core ML provider (docs/detector-test.md).
+coreml-native = ["dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-core-ml"]
+ort = ["dep:onnx-session"]
+# Execution providers. coreml: a Mac's GPU and Neural Engine. cuda, tensorrt: the Orin
+# (always in on Linux: onnx-session's Cargo.toml).
+coreml = ["ort", "onnx-session/coreml"]
+cuda = ["ort", "onnx-session/cuda"]
+tensorrt = ["ort", "onnx-session/tensorrt"]
+
+[dev-dependencies]
+# The timing example's CPU time and peak memory (getrusage).
+libc = "0.2"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"
+
+[[example]]
+name = "timing"
+required-features = ["ort"]
+
+[lints]
+workspace = true

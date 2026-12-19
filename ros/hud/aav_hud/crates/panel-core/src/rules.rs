@@ -245,7 +245,7 @@ pub fn taken_over(ours: impl IntoIterator<Item = (f64, f64)>, theirs: (f64, f64)
 
 #[cfg(test)]
 mod tests {
-    //! `ros/drivers/aav_actuator_tests/test/test_safety.py`'s vectors, one for one.
+    //! `ros/inputs/aav_actuator_tests/test/test_safety.py`'s vectors, one for one.
     use super::*;
 
     const REAL: Origin = Origin::Real;

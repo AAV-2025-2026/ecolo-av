@@ -12,11 +12,14 @@ geo-types = "0.7"
 # Shared with the HUD: OK / STALE / NEVER, /system/source's banner, formatting.
 hud-core = { path = "../hud-core" }
 mvt-reader = "2.5"
+# The keep-out pill by kind (the MPC's), for the trajectory line's capsule. No
+# dependencies, so the browser's build keeps it.
+scene-core = { path = "../../../../perception/aav_things/crates/scene-core" }
 # The place search reads ottawa.db (SQLite). "bundled" compiles SQLite itself (public
 # domain), so no system library is needed. rusqlite and libsqlite3-sys: MIT.
-rusqlite = { version = "0.40", features = ["bundled"], optional = true }
+rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 thiserror = "2"
 
 # The place search, tried by hand: SQLite (`places`).
@@ -32,3 +35,6 @@ required-features = ["places"]
 default = ["places"]
 places = ["dep:rusqlite"]
 wire = []
+
+[lints]
+workspace = true

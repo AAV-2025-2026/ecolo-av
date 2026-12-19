@@ -446,7 +446,7 @@ impl DataSource for Demo {
         }
         if now >= self.debug_due {
             if self.debug_due == self.started {
-                out.push(Update::Follower("mppi_lag (aav_mppi_lag)".into()));
+                out.push(Update::Follower("mpc (aav_mpc)".into()));
             }
             self.debug_due = now + DEBUG_PERIOD;
             out.extend(self.debug_news(now));

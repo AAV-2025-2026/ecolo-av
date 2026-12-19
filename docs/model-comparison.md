@@ -32,7 +32,7 @@ plan.md item S6, 16 Oct 2026. Two questions:
 | 16 language models on the 23-request test, through MLX | **yes** | the same Mac |
 | One model through the new OpenAI-compatible backend (`mlx_lm.server`) | **yes** | the same Mac |
 | Anything on the Orin: TensorRT, llama.cpp with CUDA, TensorRT-LLM | **no**: no Orin here | [[untested]] |
-| RF-DETR inside the detector node (`aav_detector`) | **yes**, since 20 Oct, and the default: PyTorch, Core ML (24 Oct) and TensorRT (written, [[untested]]) | Ben's Mac; [Perception](perception.md#models) |
+| RF-DETR inside the detector node (`aav_detector`, Rust since 17 Dec) | **yes**, since 20 Oct: Core ML on a Mac, ONNX Runtime with TensorRT on the Orin ([[untested]]) | Ben's Mac; [Perception](perception.md#models) |
 | The car's own camera pictures | **no**: none recorded yet (C1, C6) | [[needs-you]] |
 | Ollama, llama.cpp on the Mac | **no**: neither is installed here | |
 
@@ -123,7 +123,7 @@ The Gazebo frames: the front left camera (640 x 360) on the road world's centre 
 
 - **Our repo is public**, so sharing the source is easy. But it has **no licence file**
   yet: by default that means "all rights reserved", which doesn't fit with AGPL code in
-  the same program. With YOLO, the team should put the repo, or at least `aav_detector`,
+  the same program. With YOLO, the team should put the repo, or at least `aav_detector_py`,
   under AGPL-3.0 (a team decision; not legal advice).
 - **The network clause**: if the HUD's web page ever shows YOLO's boxes to people over the
   network, that counts as use over a network.
@@ -135,8 +135,8 @@ The Gazebo frames: the front left camera (640 x 360) on the road world's centre 
 
 | | Orin (TensorRT) | Mac (Core ML) |
 |---|---|---|
-| YOLO11, YOLO26 | `yolo export format=engine half=True` on the Orin: `tools/build_engine.py` (written, [[untested]]). YOLO26 needs no NMS step, so the engine is all on the GPU | `yolo export format=coreml`: **ran**, 2 s each, 5-37 MB |
-| RF-DETR | `tools/build_engine.py` on the Orin (24 Oct): `model.export(format="onnx")`, then TensorRT's own builder in FP16 (what `trtexec --fp16` does). Not `rfdetr[tensorrt]`: it brings PyPI's TensorRT, not JetPack's. No NMS step either. [[untested]] | `pixi run -e ml python3 tools/export_model.py --format coreml`: `model.export(format="coreml")`, **ran**, 8 s, 108 MB. The detector node runs it: 10 ms a picture, against 16 on Metal |
+| YOLO11, YOLO26 | `yolo export format=engine half=True` on the Orin (the engine builder went on 17 Dec, with the Python detector; never run). YOLO26 needs no NMS step, so the engine is all on the GPU | `yolo export format=coreml`: **ran**, 2 s each, 5-37 MB |
+| RF-DETR | since 17 Dec the Rust detector on the `.onnx`, through ONNX Runtime's TensorRT provider, which builds its own FP16 engine on the Orin (the Python engine builder of 24 Oct removed). No NMS step either. [[untested]] | `pixi run -e ml python3 tools/export_model.py --format coreml`: `model.export(format="coreml")`, **ran**, 8 s, 108 MB. The detector node runs it: 10 ms a picture, against 16 on Metal |
 
 An engine runs only on the GPU and TensorRT version that built it: build each on the
 Orin itself.
@@ -296,7 +296,7 @@ What our node (`react.py`) could borrow:
 |---|---|
 | `tools/compare_detectors.py` | the detector comparison; tests in `tools/tests/test_compare_detectors.py` |
 | `tools/sim_frames.py` | Gazebo's stop sign from 7 distances |
-| `ros/drivers/aav_language/aav_language/run_eval.py` | the language test: `--models newer`, `--backend openai` |
-| `ros/drivers/aav_language/aav_language/llm_openai.py` | the OpenAI-compatible backend; tests in `test/test_llm_openai.py` |
-| `ros/drivers/aav_language/aav_language/react.py` | reads Gemma 4's and Mistral 3's tool calls |
+| `ros/inputs/aav_language/aav_language/run_eval.py` | the language test: `--models newer`, `--backend openai` |
+| `ros/inputs/aav_language/aav_language/llm_openai.py` | the OpenAI-compatible backend; tests in `test/test_llm_openai.py` |
+| `ros/inputs/aav_language/aav_language/react.py` | reads Gemma 4's and Mistral 3's tool calls |
 | `~/aav-models/` (not in git) | weights, photos, frames, every score as JSON |

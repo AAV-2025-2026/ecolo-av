@@ -38,6 +38,12 @@ never more than a third of its road (`set_back`). So
 Points carry local_x, local_y (lanelet-map reads them) and lat/lon
 (other Lanelet2 readers).
 
+The lane layer (the lane layer plan, step 2): the .osm is read once by lanelet-map's
+`lanemap-import` into `lanemap.yaml` beside it (`write_lanemap`), our own format; then
+`tile-layers --lanemap` puts each item into its home tile (`campus_world.py`). One
+generation path: the lane layer's lanes are the .osm's, so gate 1's "same lanes" holds by
+construction. No node reads the .osm at run time.
+
     pixi run python3 tools/campus_lanelet.py [maps/campus/campus.osm]
 
 pixi run campus calls it. (c) OpenStreetMap contributors, ODbL.
@@ -46,20 +52,18 @@ pixi run campus calls it. (c) OpenStreetMap contributors, ODbL.
 from dataclasses import dataclass, field
 import math
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
 
+from _source_tree import ROOT
+from aav_description import vehicle
+from aav_routes import campus_graph
+from campus_osm import enu_to_geodetic, geodetic_to_enu
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros' / 'sim' / 'aav_carla'))
-sys.path.insert(0, str(ROOT / 'ros' / 'drivers' / 'aav_routes'))
-sys.path.insert(0, str(ROOT / 'ros' / 'bringup' / 'aav_description'))
-from aav_carla.frames import enu_to_geodetic, geodetic_to_enu  # noqa: E402, I100
-from aav_description import vehicle  # noqa: E402, I100
-from aav_routes import campus_graph  # noqa: E402, I100
-
-SITE = ROOT / 'ros' / 'drivers' / 'aav_routes' / 'config' / 'campus_site.yaml'
+SITE = ROOT / 'ros' / 'plan' / 'aav_routes' / 'config' / 'campus_site.yaml'
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'
 
 LANE = 3.5                  # m: one lane's width
@@ -419,9 +423,14 @@ def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
         lane = (width / 2.0 if not road['oneway'] else width) / count
         lines = []
         for k in range(count + 1):
-            # The edges (and a two-way road's middle) solid; between lanes, dashed.
-            lines.append(osm.line(trim(offset(started, right_edge + k * lane), 0.0, far),
-                                  subtype='solid' if k in (0, count) else 'dashed'))
+            # The right edge (and a one-way road's left) is the kerb (18 Dec: the line lies
+            # there, so the lane layer's readers keep EDGE_INSET inside it, as lanes.yaml's
+            # edge line); a two-way road's middle solid; between lanes, dashed.
+            points_k = trim(offset(started, right_edge + k * lane), 0.0, far)
+            if k == 0 or (k == count and road['oneway']):
+                lines.append(osm.line(points_k, kind='curbstone', subtype='high'))
+            else:
+                lines.append(osm.line(points_k, subtype='solid' if k == count else 'dashed'))
         # A stop sign where this direction's lanes end: OSM's road end, or its start.
         stop = road.get('stop_at_end' if forward else 'stop_at_start', False)
         stop_back = setback[0] if forward else setback[1]
@@ -778,11 +787,6 @@ def site_roads(datum, site: Path = SITE) -> list:
                           stop_nodes(ROOT / info.osm))
 
 
-def site_stop_bars(datum, site: Path = SITE) -> list:
-    """Return stop_bars for the site's roads, as write() reads them."""
-    return stop_bars(site_roads(datum, site))
-
-
 def stop_nodes(path: Path) -> frozenset:
     """Return the ids of the stop signs' nodes (highway=stop) in an .osm file."""
     return frozenset(n.get('id') for n in ElementTree.parse(path).getroot().iter('node')
@@ -800,9 +804,28 @@ def write(out: Path, datum, site: Path = SITE) -> dict:
     return report
 
 
+LANELET_MAP = ROOT / 'ros' / 'bringup' / 'aav_description' / 'lanelet-map'
+
+
+def write_lanemap(osm: Path, out: Path) -> bool:
+    """
+    Import a Lanelet2 map into the lane layer's one-file form (lanelet-map's lanemap-import).
+
+    Returns False (and says so) with no cargo here; raises if the import fails, or the map
+    it made has a validator error.
+    """
+    if shutil.which('cargo') is None:
+        print('lane layer: skipped (no cargo here)')
+        return False
+    subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--bin', 'lanemap-import',
+                    '--', str(osm), str(out)], cwd=LANELET_MAP, check=True)
+    return True
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'maps/campus/campus.osm'
     print(f'{out}: {write(out, campus_graph.read_site(SITE).datum)}')
+    write_lanemap(out, out.with_name('lanemap.yaml'))
 
 
 if __name__ == '__main__':

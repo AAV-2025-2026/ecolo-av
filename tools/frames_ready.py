@@ -1,7 +1,7 @@
 """
 Does the car know where it is yet? The transforms a path follower needs, heard on /tf.
 
-A follower (`mppi_lag`, `mpc_lag_rs`) refuses a path in the map frame until it has a
+A follower (`mppi`, `mpc`) refuses a path in the map frame until it has a
 `map -> odom` no older than its `transform_tolerance` + 1 s (0.5 + 1 s), and it needs the
 local odometry. The league's runner (`controller_compare.py`) sent its first goal before
 that (2 Dec: "FollowPath refused: no map -> odom yet", the leg aborted in 0 s); now it

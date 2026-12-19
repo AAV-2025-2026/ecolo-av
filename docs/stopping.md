@@ -64,7 +64,7 @@ Gentler at speed, 5 cm further past B. Not yet run in the simulator.
 
 ## 2. The behaviour planner
 
-`aav_behaviour_rs`: on in the simulator's `stack:=ours`, **off on the car** until it has been
+`aav_behaviour`: on in the simulator's `stack:=ours`, **off on the car** until it has been
 tried there (`car.launch.py behaviour:=true`, since 10 Dec; [car day A13](car-day.md#a13-sim-only-so-far), row 3b).
 It knows why the car should slow, and sends navigation a speed cap. **It can't stop the car**:
 a lock or the navigator's goal check makes every final stop.
@@ -106,7 +106,7 @@ stop."
 
 ```text
  a thing moving 0.3 m/s or more  ──┬── within 10 m of the car ─────────────┐
- (/world/things, aav_things_rs)       └── on the road ahead within 3 s ───────┤
+ (/world/things, aav_things)       └── on the road ahead within 3 s ───────┤
                                                                            ▼
                         WAIT (moving): the road ahead ends at the car, ego holds it at 0
                                                                            │
@@ -120,6 +120,7 @@ stop."
 | near | 10 m from the car (its centre, less half its narrow side) | `moving_radius` |
 | on the road ahead | within half the lane + half its narrow side of `/world/road_ahead`'s line, checked every 0.25 s for 3 s at its speed | `moving_within` |
 | go again | 1 s after the last one has gone or stood still | `release_hold` |
+| a long wait | after 10 s of holds, only what will be on the road's first 8 m within 1 s holds the car (a person pacing held it 50-110 s, 15 Dec); the full rule again after 10 s with no hold | `moving_patience`, `moving_gap_ahead`, `moving_gap_within`, `moving_forget` |
 | off | `moving_hold:=false` (the node's parameter) | `moving_hold` |
 
 - **Only a still thing is passed** (the planner's lane pass, `pass.rs`). Anything moving is
@@ -148,7 +149,7 @@ Since 29 Nov, with the stop for people (below) on, this 10 m hold is for named v
 only; for people the rule below takes its place.
 
 `behaviour.py` `moving_near`, `Nearby`, `MovingFor`; Rust `paths::moving_near`,
-`MovingFor`. `mppi_lag` waits too: while the road ahead says WAIT (moving) its progress
+`MovingFor`. `mppi` waits too: while the road ahead says WAIT (moving) its progress
 check starts again, so a long hold is not "no progress" (it failed the path after 10 s).
 
 **In our simulator** (17 Nov, the road world, 2 runs each, `pixi run sim-check --movers
@@ -165,6 +166,43 @@ check starts again, so a long hold is not "no progress" (it failed the path afte
 Every miss was the computer, not the rule: two simulators at a load of 15-20, the
 odometry or the costmap late ("no costmap yet", the sensor watchdog's lock), the goal
 aborted. Each held every time.
+
+### A pass waits for the oncoming lane (14 Dec)
+
+To pass a parked car, the planner's line goes into the other lane. Something coming the
+other way could meet the car there. So, before the car pulls out, the behaviour checks
+the gap.
+
+| Step | What | Number |
+|---|---|---|
+| 1 | The planner is passing (its status's `how` is `pass`) | |
+| 2 | The road ahead's line goes left of its lane, on a two-way road: the pass stretch | 0.2 m left (`PASS_LEFT`) |
+| 3 | The car is not out yet | under 1 m left of its lane (`PULLED_OUT`) |
+| 4 | Something comes towards the car, beside the line (or straight on past its end) | 1 m/s; 5 m left, 1 m right; 60 m on |
+| 5 | It would reach the pass's end before the car is back in its lane, plus a margin | the car at its speed (at least 1 m/s), + 2 s |
+
+If all five hold: **WAIT, reason `oncoming lane`**. The road ahead ends at the car, as
+for `moving`. It goes 1 s (`release_hold`) after the gap is clear.
+
+- **Once out, the car carries on:** stopping in the other lane is worse. The moving
+  hold still covers anything that comes near.
+- **Something moving near outranks it:** if both, the reason is `moving`.
+- **Off:** `oncoming_hold:=false` (the node's parameter). It needs the lane map
+  (`lane_map:=world`, or a lanes.yaml): without lanes, no pass stretch.
+- **Code:** `lanes::pass_stretch` and `paths::oncoming_near` (no ROS, with tests);
+  `Reason::Oncoming` in `machine.rs`.
+
+**In our simulator** (14 Dec, Ben's MacBook, ROS domain 177,
+`pixi run sim-check --pass-oncoming-only --no-cameras`): a 1 m box parked 15 m ahead, a box
+coming the other way 2.5 m left at 1.5 m/s.
+
+| Run | Hold | Stop zone | Out while it was ahead | Goal |
+|---|---|---|---|---|
+| without the hold (`oncoming_hold` off) | none | **fired twice** | 0.00 m | reached |
+| with it, 5 runs | WAIT(oncoming lane) in 4, WAIT(moving) in 1 | never | 0.00-0.05 m (measured in the last 3) | reached, 5/5 |
+
+The check passes when the goal is reached, the car never pulls out while the other one is
+ahead, and the stop zone never has to fire: the behaviour held it first.
 
 ### The stop for people: could they reach the path? (29 Nov)
 
@@ -232,7 +270,7 @@ What it gives (the car's half width 0.5 m + 0.2 m margin):
 The state says it: `APPROACH: person`, and the road ahead has a `person` stop.
 Rust: `behaviour-core`'s `people.rs` (`meets`, `Reach`, `Who`), with its tests.
 
-**The things' prediction** (`aav_things_rs`'s `ahead.rs`): each thing on `/world/things`
+**The things' prediction** (`aav_things`'s `ahead.rs`): each thing on `/world/things`
 carries `ahead`, where it will be 0.5, 1, 2 and 3 s on: its constant-velocity Kalman filter
 run on with no new sightings, so the doubt (`sigma`) grows with time. For the screens and
 rung 7's answer.
@@ -296,7 +334,7 @@ picture now logs `stop sign dropped: <why>`.
 ### The obstacle leg: a wall across the road (15 Nov, TODO 162)
 
 **Why it failed:** `plan_around:=false` hides the box only from the planner. The path
-follower's own local costmap (`mppi_lag`; Nav2's MPPI then) still sees it, and
+follower's own local costmap (`mppi`; Nav2's MPPI then) still sees it, and
 steers round a 1 m box when there is room. At 1 m/s the stopping law's cap binds only in
 the last 2 m, so by then the car was already beside the box: no APPROACH(obstacle), no stop
 zone. It went round 2 of 4 runs on 8 Nov, and on 14 Nov; it stopped on 15 Nov. A coin toss.
@@ -404,8 +442,8 @@ Like the steering's ends. **Placeholders** until car day A7, rows 6-8
 
 | Command | What |
 |---|---|
-| `pixi run sim payload:=150` | a heavier car, the adaptive brake off |
-| `pixi run sim payload:=150 adaptive_brake:=true` | the same, with it on |
+| `pixi run virtualcar payload:=150` | a heavier car, the adaptive brake off |
+| `pixi run virtualcar payload:=150 adaptive_brake:=true` | the same, with it on |
 | `ros2 param set /sim_adapter payload 90` | change the load while it runs |
 | `pixi run sim-check --loaded-stop-only` | the check below |
 

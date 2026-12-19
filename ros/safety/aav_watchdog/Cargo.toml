@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+# watchdog-core: the sensor watchdog's logic and the wheels' cross check, with no ROS
+#   (aav_safety's watchdog.py and wheel_check.py, ported): cargo test -p watchdog-core
+# watchdog-node: the ROS node (rclrs), binary `sensor_watchdog`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/watchdog-core", "crates/watchdog-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

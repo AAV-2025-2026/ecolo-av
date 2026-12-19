@@ -82,6 +82,8 @@ One row per step, in order. A step not on the card doesn't run today.
 
 ### 5. Before power
 
+The first time the car will drive itself: the [first-drive checklist](first-drive-checklist.md), signed, first.
+
 All ticked, or no power.
 
 | ☐ | Check |

@@ -8,7 +8,7 @@
 #   mediamtx    MediaMTX (MIT, about 30 MB) into vendor/mediamtx, for pixi run measure stream
 #   places      the place database (51 MB) into maps/places/, for the map window's search
 #   street-map  Ottawa's offline street map (40 MB) into maps/streets/, for the map window
-#   carla-osm   Carleton's OpenStreetMap data into maps/carla/ (--roads: roads only; docs/carla.md;
+#   campus-osm  Carleton's OpenStreetMap data into maps/osm/ (--roads: roads only; docs/campus.md;
 #               --water: the water round the campus, each shape whole, for pixi run campus)
 #   routes      Ottawa's OpenStreetMap and Valhalla's street graph into maps/routes/, in the
 #               routes environment (docs/routes.md)
@@ -19,16 +19,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ALL="vendor models mediamtx places street-map carla-osm routes"
+ALL="vendor models mediamtx places street-map campus-osm routes"
 
 usage() {
-  echo "usage: pixi run get <vendor|models|mediamtx|places|street-map|carla-osm|routes|all> [args]" >&2
+  echo "usage: pixi run get <vendor|models|mediamtx|places|street-map|campus-osm|routes|all> [args]" >&2
   echo "  vendor      ROS 2 and ros2-rust source into vendor/ (about 560 MB)" >&2
   echo "  models      RF-DETR Nano and YOLO into models/" >&2
   echo "  mediamtx    MediaMTX into vendor/mediamtx (the camera Pi's RTSP server)" >&2
   echo "  places      the place database into maps/places/ (the map window's search)" >&2
   echo "  street-map  Ottawa's street map into maps/streets/ (the map window)" >&2
-  echo "  carla-osm   Carleton's OpenStreetMap data into maps/carla/ [--roads|--water]" >&2
+  echo "  campus-osm   Carleton's OpenStreetMap data into maps/osm/ [--roads|--water]" >&2
   echo "  routes      Valhalla's street graph of Ottawa into maps/routes/" >&2
   echo "  all         all of these" >&2
   exit 2
@@ -43,7 +43,7 @@ get() {
     mediamtx)   tools/get_mediamtx.sh "$@" ;;
     places)     tools/get_places.sh "$@" ;;
     street-map) tools/get_street_map.sh "$@" ;;
-    carla-osm)  tools/get_carla_osm.sh "$@" ;;
+    campus-osm)  tools/get_campus_osm.sh "$@" ;;
     # Valhalla lives in its own environment, so the default one stays small.
     routes)     pixi run -e routes tools/get_routes.sh "$@" ;;
     *) usage ;;

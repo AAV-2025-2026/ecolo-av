@@ -1,7 +1,7 @@
 # The ESP32: every C++ behaviour, and the Rust's
 
-The 2025-26 team's C++ (`firmware/legacy/aav_umod_esp32/src/`) drives the car today. The
-Rust (`firmware/spine/boards/esp32-umod`) replaces it. Ben, 7 Nov: "we should have all the
+The 2025-26 team's C++ (`firmware/legacy/aav_umod_esp32/src/`) drove the car until the
+Rust (`firmware/spine/boards/esp32-umod`) replaced it: on the car since 28 Nov (#52); Ben, 9 Dec: "The rust code is running on the esp32". Ben, 7 Nov: "we should have all the
 features from c++ version at a minimum … We don't know why they made their choice so it's
 best to assume it was for good reasons."
 

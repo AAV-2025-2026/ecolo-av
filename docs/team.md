@@ -34,8 +34,8 @@ files you'll work in, and the open questions you own. Everyone starts with
 |---|---|
 | Read first | [Firmware](firmware.md), then `firmware/can/aav.dbc` and `firmware/spine/crates/spine-core` |
 | Run first | `pixi run test`: its Rust part includes the spine logic's 84 tests |
-| First tasks | 1. Choose the microcontroller and the board (Q10–Q13). 2. Write the board program: it implements `spine-board`'s `Board` trait; the drivers and glue are written. 3. Bench-test it with a USB-CAN adapter and `candump`: the watchdog, arming, limits. 4. Agree the frame map with ROS (`aav_spine`). Until then, [Bench mode](bench.md) runs `spine-core` on a laptop |
-| Files | `firmware/can/`, `firmware/spine/`, `ros/can_bridge/aav_spine/` |
+| First tasks | 1. Choose the microcontroller and the board (Q10–Q13). 2. Write the board program: it implements `spine-board`'s `Board` trait; the drivers and glue are written. 3. Bench-test it with a USB-CAN adapter and `candump`: the watchdog, arming, limits. 4. Agree the frame map with ROS (`aav_spine_py`). Until then, [Bench mode](bench.md) runs `spine-core` on a laptop |
+| Files | `firmware/can/`, `firmware/spine/`, `ros/spine/aav_spine_py/` |
 | Open questions | Q10–Q17, Q3, Q4, Q6, Q7 |
 
 ## Today's car: the legacy path
@@ -47,7 +47,7 @@ Phase 0 on the hardware we have now, before the spine exists.
 | Read first | [Firmware](firmware.md) (the legacy section and its warnings), [Platforms](platforms.md) |
 | Run first | `pixi run test`, then `pixi run car all` on a laptop: it comes up without hardware |
 | First tasks | 1. Run Jazzy on the car's computers (Pixi, no reflash). 2. `pixi run car motor_pi` and `pixi run car orin`, with the wheels off the ground and the e-stop in hand. 3. The steering calibrations disagree (Q2): measure them |
-| Files | `ros/can_bridge/aav_legacy/`, `firmware/legacy/`, `ros/bringup/aav_bringup/config/machines/` |
+| Files | `ros/spine/aav_legacy/`, `firmware/legacy/`, `ros/bringup/aav_bringup/config/machines/` |
 | Open questions | Q2, Q5, Q8, Q11 |
 
 !!! warning "Today's ESP32 has no command timeout"
@@ -61,7 +61,7 @@ Phase 0 on the hardware we have now, before the spine exists.
 | Read first | [How it fits](how-it-fits.md) (section 4, ego), [Car numbers](car_measurements.md) |
 | Run first | `pixi run turtle` and `pixi run keyboard --local`; then `ros2 topic echo /ego/actuator_cmd` (inside `pixi shell`) prints what ego sends |
 | First tasks | 1. Measure the car (Q1) and replace the guesses in `vehicle.yaml`. 2. Decide steering at standstill (Q27). 3. Agree with the spine owner what ego's output means (Q12): target speed, or raw throttle |
-| Files | `ros/ego/aav_ego/` (`ackermann.py` is the maths), `ros/bringup/aav_description/config/vehicle.yaml` |
+| Files | `ros/control/aav_ego/` (`ackermann.py` is the maths), `ros/bringup/aav_description/config/vehicle.yaml` |
 | Open questions | Q1, Q12, Q27 |
 
 ## Localization and sensors
@@ -69,9 +69,9 @@ Phase 0 on the hardware we have now, before the spine exists.
 | | |
 |---|---|
 | Read first | [How it fits](how-it-fits.md) (sections 1 and 2), [Simulation](simulation.md) (replay) |
-| Run first | `pixi run sim`, then watch `/localization/odom/local` and `/localization/odom/global` in the developer window (`pixi run ravensim`) |
+| Run first | `pixi run virtualcar`, then watch `/localization/odom/local` and `/localization/odom/global` in the developer window (`pixi run ravensim`) |
 | First tasks | 1. Identify the GPS (Q18) and pick its driver. 2. The IMU on the car (Q20); its magnetometer is in raw counts, not tesla. 3. Wheel encoder counts per turn (Q5). 4. Record a drive on the car, then tune the EKFs against it with replay |
-| Files | `ros/localization/aav_localization/config/`, `ros/sources/` |
+| Files | `ros/pose/aav_localization/config/`, `ros/sensors/` |
 | Open questions | Q5, Q18, Q19, Q20, Q22 |
 
 ## Navigation and costmaps
@@ -79,9 +79,9 @@ Phase 0 on the hardware we have now, before the spine exists.
 | | |
 |---|---|
 | Read first | [Costmaps](costmaps.md) |
-| Run first | `pixi run sim world:=test_lot`, then send a goal from the developer window's map |
+| Run first | `pixi run virtualcar world:=test_lot`, then send a goal from the developer window's map |
 | First tasks | 1. Draw your first map: copy `maps/example_lot.spec.yaml`, change a wall, run `tools/make_map.py`, and drive it in Ravensim. 2. The real test site (Q21): survey the datum, measure, draw. 3. The follower's sway: its turn command flips sign about once a second in the sim (N7). 4. GPS waypoints for A→B |
-| Files | `ros/drivers/aav_navigation/` (`config/nav2.yaml`, `maps/`), `aav_planner`, `aav_mppi_lag`, `aav_navigator`, `aav_costmap`, `tools/make_map.py`, `ros/localization/aav_localization/config/navsat.yaml` (the datum) |
+| Files | `ros/plan/aav_navigation/` (`config/nav2.yaml`, `maps/`), `aav_planner`, `aav_mpc`, `aav_navigator`, `aav_costmap`, `tools/make_map.py`, `ros/pose/aav_localization/config/navsat.yaml` (the datum) |
 | Open questions | Q21 |
 
 ## Drivers and teleop
@@ -91,7 +91,7 @@ Phase 0 on the hardware we have now, before the spine exists.
 | Read first | [Build a driver](howto-driver.md), [How it fits](how-it-fits.md) (section 3) |
 | Run first | `pixi run turtle teleop:=true` with a joystick plugged in: hold the trigger and steer |
 | First tasks | 1. The first real joystick test (untested so far). 2. The e-stop button's message reaches the mux only on a good network (N2): make it robust. 3. Joystick handover (Q28). 4. The scripted drive on the car, phase 1a |
-| Files | `ros/drivers/aav_teleop/`, `ros/drivers/aav_scripted/`, `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
+| Files | `ros/inputs/aav_teleop/`, `ros/inputs/aav_scripted/`, `ros/safety/aav_command_mux/config/twist_mux.yaml` |
 | Open questions | Q7, Q27, Q28, Q30 |
 
 ## HUD and UI
@@ -109,7 +109,7 @@ Phase 0 on the hardware we have now, before the spine exists.
 | | |
 |---|---|
 | Read first | [Simulation](simulation.md) |
-| Run first | `pixi run sim`, `pixi run check sim`, and the replay of a recorded drive |
-| First tasks | 1. The developer window (`pixi run ravensim`) on a Mac: confirm what they show. 2. The test lot world against the real site, once Q21 is answered. 3. Recordings from the car, for replay. 4. CARLA on the NVIDIA computer: the adapter, `aav_carla`, is ready ([CARLA](carla.md), Q31) |
+| Run first | `pixi run virtualcar`, `pixi run check sim`, and the replay of a recorded drive |
+| First tasks | 1. The developer window (`pixi run ravensim`) on a Mac: confirm what they show. 2. The test lot world against the real site, once Q21 is answered. 3. Recordings from the car, for replay. |
 | Files | `ros/sim/aav_simulator/`, `ros/sim/aav_sim_models/`, `ros/bringup/aav_bringup/launch/sim.launch.py` and `replay.launch.py`, `tools/check_graph.py` |
 | Open questions | Q31, Q32 |

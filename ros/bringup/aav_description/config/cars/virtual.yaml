@@ -6,13 +6,18 @@
 # value: values:). A switch typed by hand wins over this file; this file wins over
 # setup:= and stack:=. This file's parts are today's defaults (test_car_file.py checks).
 # A safety lock (sensor_mux, output_mux, watchdog, estop, spine_bridge) is never a slot.
-name: mppi-1
+name: mpc-1
 colour: '#3cb44b'
 kind: virtual
+# RavenBody (docs/designs/2026-12-15_raven-body.md, section 5): the vehicle's body and the
+# physics that moves it. Ours: vehicle.yaml and the measured car model (the MPC's own).
+# A robot: body: {urdf: <file, from this folder>}, physics: diff_drive or drone.
+body: {vehicle: vehicle.yaml}
+physics: car_model
 slots:
   follower:
-    part: mppi_lag                 # the default (stacks.yaml's steer level)
-    allowed: [mppi_lag, mpc_lag_rs]
+    part: mpc                  # the only follower since 15 Dec (stacks.yaml's steer level)
+    allowed: [mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]         # the follower's own (Nav2's name), before the smoother
@@ -27,13 +32,13 @@ slots:
     ready_topic: /sensors/gps/fix
     # The virtual GPS, under sensor_noise:=measured (physics and sensor parts, step 2;
     # plain, the default, ignores it): drift, multipath and dropouts near the world's
-    # buildings. Its noise: config/sensors/gps_ublox.yaml (GUESS until an RTK drive).
+    # buildings. Its noise: config/sensors/neo_m9n.yaml (the car's receiver since 3 Dec).
     # world and off read no component. mount_error: xyz only (an antenna has no turn).
     component:
-      model: gps_ublox
+      model: neo_m9n
       mount: gps_link
       mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
-      rate: 5                      # Hz, as today
+      rate: 10                     # Hz: the NEO-M9N's, saved on the receiver
       seed: 12
       noise: {}                    # overrides of the model's keys, e.g. {white: 0.5}
   imu:
@@ -62,3 +67,59 @@ slots:
     launch: aav_localization/part_localization.launch.py
     topics: [/localization/odom/global]
     ready_topic: /localization/odom/global
+  # RavenBody step 4: the lidar, the radar and the wheels as components (physics and
+  # sensor parts, step 3). Their parts run inside Ravensim itself, so they name no part
+  # launch file and the parts keeper never swaps them. plain, the default, ignores their
+  # components; under sensor_noise:=measured each is its model file, its rate, its own seed
+  # and where it really sits (mount_error, unknown to the stack).
+  lidar:
+    part: sim                      # Ravensim's roof lidar; off: none (lidar:=false)
+    allowed: [sim, 'off']
+    switch: lidar
+    values: {sim: 'true', 'off': 'false'}
+    topics: [/sensors/lidar/points]
+    component:
+      model: vlp16                 # config/sensors/vlp16.yaml: range noise, lost rays
+      mount: lidar_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
+      rate: 10
+      seed: 13
+      noise: {}                    # e.g. {range_white: 0.06}: a noisier lidar
+  radar:
+    part: sim                      # Ravensim's radar stand-in; off: none (radar:=false)
+    allowed: [sim, 'off']
+    switch: radar
+    values: {sim: 'true', 'off': 'false'}
+    topics: [/sensors/radar/points]
+    component:
+      model: ti_iwr6843            # config/sensors/ti_iwr6843.yaml: today's noise
+      mount: radar_link
+      mount_error: {xyz: [0, 0, 0], rpy: [0, 0, 0]}
+      rate: 10
+      seed: 15
+      noise: {}
+  wheels:
+    part: sim                      # encoder steps and slip under measured; ideal: perfect
+    allowed: [sim, ideal]
+    switch: wheels_part
+    topics: [/vehicle/odom, /vehicle/wheels]
+    component:
+      model: wheel_encoder         # config/sensors/wheel_encoder.yaml; the count: vehicle.yaml
+      mount: base_link
+      rate: 50
+      seed: 14
+      noise: {}
+  # RavenBody step 9: the cameras as a slot, mount and rate only (no camera noise yet).
+  # Under sensor_noise:=measured: each camera's rate (rate: every camera, Hz; none:
+  # aav_sim_cameras' cameras.yaml, 10) and where it really sits (mount_error by camera,
+  # unknown to the stack: its frame and camera_info stay vehicle.yaml's). off: no cameras.
+  cameras:
+    part: sim
+    allowed: [sim, 'off']
+    switch: cameras
+    values: {sim: 'true', 'off': 'false'}
+    topics: [/sensors/camera/front_left/image_raw, /sensors/camera/front_right/image_raw,
+             /sensors/camera/rear/image_raw]
+    component:
+      rate: 10                     # Hz: today's
+      mount_error: {}              # e.g. {front_left: {xyz: [0, 0, 0], rpy: [0, 0, 0.05]}}

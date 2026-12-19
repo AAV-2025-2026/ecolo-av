@@ -91,12 +91,17 @@ pub enum Topic {
     /// `/system/source`: where the data comes from. Not listed under TOPICS: it's
     /// latched and sent once, so its age means nothing.
     Source,
+    /// `/system/virtual_things`, latched: the purple VIRTUAL bar while virtual things are on.
+    VirtualThings,
     /// The sensor watchdog's verdict (aav_safety): a banner over the camera unless OK.
     Watchdog,
     /// The output mux's gate (aav_io_mux): OPEN, WAIT or STOP, in the GO / STOP panel.
     OutputMux,
-    /// The boot self-test (aav_self_test_rs): READY, or a banner with why not.
+    /// The boot self-test (aav_self_test): READY, or a banner with why not.
     SelfTest,
+    /// Whether the cameras look for stop signs (`/perception/camera/status`, latched):
+    /// NO CAMERA in red when not.
+    CameraStatus,
     /// `/hud/heartbeat`, sent: the screen is alive (hud_core::heartbeat).
     Heartbeat,
     /// The trajectory line (hud_core::ahead): ego's trace, the bold line.
@@ -110,6 +115,9 @@ pub enum Topic {
     /// The things near the car (`/world/things`, odom), named by the camera: drawn in
     /// AHEAD (hud_core::things).
     Things,
+    /// The virtual things (`/world/virtual/things`, odom: the crowd's walkers), drawn
+    /// with the real ones, as the web views do.
+    VirtualThingList,
     /// The car's pose in odom (the local EKF), to place the things in AHEAD.
     Odom,
     /// Who drives, and the locks (`/control/command_mux/state`): the campus face.
@@ -139,18 +147,21 @@ impl Topic {
     /// (latched), the watchdog and the self-test (banners of their own) and the output mux
     /// (its own panel). The trajectory line's four, the things and the car's pose have their
     /// own panel, AHEAD. The last five are only the campus face's ([`Topic::CAMPUS`]).
-    pub const UNLISTED: [Topic; 17] = [
+    pub const UNLISTED: [Topic; 20] = [
         Topic::Estop,
         Topic::Source,
+        Topic::VirtualThings,
         Topic::Watchdog,
         Topic::OutputMux,
         Topic::SelfTest,
+        Topic::CameraStatus,
         Topic::Heartbeat,
         Topic::Trace,
         Topic::PlanAhead,
         Topic::StopPoint,
         Topic::Ahead,
         Topic::Things,
+        Topic::VirtualThingList,
         Topic::Odom,
         Topic::MuxState,
         Topic::MapPose,
@@ -180,15 +191,18 @@ impl Topic {
             Self::Camera => "camera_topic",
             Self::Estop => "estop_topic",
             Self::Source => "source_topic",
+            Self::VirtualThings => "virtual_things_topic",
             Self::Watchdog => "watchdog_topic",
             Self::OutputMux => "output_mux_topic",
             Self::SelfTest => "self_test_topic",
+            Self::CameraStatus => "camera_status_topic",
             Self::Heartbeat => "heartbeat_topic",
             Self::Trace => "trace_topic",
             Self::PlanAhead => "plan_ahead_topic",
             Self::StopPoint => "stop_point_topic",
             Self::Ahead => "ahead_topic",
             Self::Things => "things_topic",
+            Self::VirtualThingList => "virtual_thing_list_topic",
             Self::Odom => "odom_topic",
             Self::MuxState => "mux_state_topic",
             Self::MapPose => "map_pose_topic",
@@ -218,12 +232,16 @@ pub struct HudConfig {
     pub estop_topic: String,
     /// [`Topic::Source`]'s topic.
     pub source_topic: String,
+    /// [`Topic::VirtualThings`]'s topic.
+    pub virtual_things_topic: String,
     /// [`Topic::Watchdog`]'s topic.
     pub watchdog_topic: String,
     /// [`Topic::OutputMux`]'s topic.
     pub output_mux_topic: String,
     /// [`Topic::SelfTest`]'s topic.
     pub self_test_topic: String,
+    /// [`Topic::CameraStatus`]'s topic.
+    pub camera_status_topic: String,
     /// [`Topic::Heartbeat`]'s topic.
     pub heartbeat_topic: String,
     /// [`Topic::Trace`]'s topic.
@@ -236,6 +254,8 @@ pub struct HudConfig {
     pub ahead_topic: String,
     /// [`Topic::Things`]'s topic.
     pub things_topic: String,
+    /// [`Topic::VirtualThingList`]'s topic.
+    pub virtual_thing_list_topic: String,
     /// [`Topic::Odom`]'s topic.
     pub odom_topic: String,
     /// [`Topic::MuxState`]'s topic.
@@ -265,7 +285,7 @@ pub struct HudConfig {
 pub enum ConfigError {
     /// The text isn't a HUD parameters file.
     #[error("not a HUD settings file (it needs hud: ros__parameters: ...): {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] serde_saphyr::Error),
     /// `stale_after` isn't a positive number of seconds.
     #[error("stale_after must be a positive number of seconds, not {0}")]
     StaleAfter(f64),
@@ -292,7 +312,7 @@ impl HudConfig {
     ///
     /// [`ConfigError`] if the text isn't a HUD parameters file, or a number can't work.
     pub fn from_yaml(text: &str) -> Result<Self, ConfigError> {
-        let file: ParamsFile = serde_yaml_ng::from_str(text)?;
+        let file: ParamsFile = serde_saphyr::from_str(text)?;
         let config = file.hud.params;
         config.validate()?;
         Ok(config)
@@ -338,15 +358,18 @@ impl HudConfig {
             Topic::Camera => &self.camera_topic,
             Topic::Estop => &self.estop_topic,
             Topic::Source => &self.source_topic,
+            Topic::VirtualThings => &self.virtual_things_topic,
             Topic::Watchdog => &self.watchdog_topic,
             Topic::OutputMux => &self.output_mux_topic,
             Topic::SelfTest => &self.self_test_topic,
+            Topic::CameraStatus => &self.camera_status_topic,
             Topic::Heartbeat => &self.heartbeat_topic,
             Topic::Trace => &self.trace_topic,
             Topic::PlanAhead => &self.plan_ahead_topic,
             Topic::StopPoint => &self.stop_point_topic,
             Topic::Ahead => &self.ahead_topic,
             Topic::Things => &self.things_topic,
+            Topic::VirtualThingList => &self.virtual_thing_list_topic,
             Topic::Odom => &self.odom_topic,
             Topic::MuxState => &self.mux_state_topic,
             Topic::MapPose => &self.map_pose_topic,
@@ -367,15 +390,18 @@ impl HudConfig {
             Topic::Camera => &mut self.camera_topic,
             Topic::Estop => &mut self.estop_topic,
             Topic::Source => &mut self.source_topic,
+            Topic::VirtualThings => &mut self.virtual_things_topic,
             Topic::Watchdog => &mut self.watchdog_topic,
             Topic::OutputMux => &mut self.output_mux_topic,
             Topic::SelfTest => &mut self.self_test_topic,
+            Topic::CameraStatus => &mut self.camera_status_topic,
             Topic::Heartbeat => &mut self.heartbeat_topic,
             Topic::Trace => &mut self.trace_topic,
             Topic::PlanAhead => &mut self.plan_ahead_topic,
             Topic::StopPoint => &mut self.stop_point_topic,
             Topic::Ahead => &mut self.ahead_topic,
             Topic::Things => &mut self.things_topic,
+            Topic::VirtualThingList => &mut self.virtual_thing_list_topic,
             Topic::Odom => &mut self.odom_topic,
             Topic::MuxState => &mut self.mux_state_topic,
             Topic::MapPose => &mut self.map_pose_topic,

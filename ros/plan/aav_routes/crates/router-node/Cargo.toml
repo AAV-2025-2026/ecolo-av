@@ -1,0 +1,27 @@
+[package]
+name = "router-node"
+description = "street_router: street routes as GPS waypoints for the navigator, as ROS 2 topics (rclrs)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "street_router"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+# Waiting on a service's promise, with a time-out, off the executor's thread.
+futures = "0.3"
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+route-core = { path = "../route-core" }
+serde_json = "1"
+# The street router over HTTP, on this computer: plain http, so no TLS.
+ureq = { version = "3", default-features = false }
+
+[lints]
+workspace = true

@@ -1,0 +1,3 @@
+# ros/pose/
+
+@README.md

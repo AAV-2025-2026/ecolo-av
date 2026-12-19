@@ -45,7 +45,7 @@ impl Grade {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
 pub enum PlanSource {
-    /// The path follower's own future (`/drivers/nav/local_plan`): MPPI's.
+    /// The path follower's own future (`/drivers/nav/local_plan`): the MPC's.
     Local,
     /// Nav2's whole plan (`/plan`), cut ahead of the car.
     Global,
@@ -67,7 +67,7 @@ impl PlanSource {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Local => "MPPI",
+            Self::Local => "MPC",
             Self::Global => "PLAN",
             Self::None => "NO PLAN",
         }

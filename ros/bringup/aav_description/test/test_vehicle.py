@@ -1,6 +1,7 @@
 import copy
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -15,8 +16,8 @@ import yaml
 CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'vehicle.yaml'
 ROOT = Path(__file__).resolve().parents[4]
 SPINE_RS = ROOT / 'firmware/spine/crates/spine-core/src/spine.rs'
-NAV2_YAML = ROOT / 'ros/drivers/aav_navigation/config/nav2.yaml'
-EGO_YAML = ROOT / 'ros/ego/aav_ego/config/ego.yaml'
+NAV2_YAML = ROOT / 'ros/plan/aav_navigation/config/nav2.yaml'
+EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
 def rust_const(path, name):
@@ -159,6 +160,25 @@ def test_the_camera_obstacles_guard_the_stop_zone_too():
     assert 'camera' not in plain['observation_sources']
 
 
+def test_the_planner_sees_fine_near_and_coarse_far_on_the_voxel_map():
+    nav2 = yaml.safe_load(NAV2_YAML.read_text())
+    v = vehicle.load(CONFIG)['vehicle']
+    out = vehicle.nav2_tuned(nav2, v, lidar=True, voxel_map=True)
+    planner = out['global_costmap']['global_costmap']['ros__parameters']['lidar_layer']
+    local = out['local_costmap']['local_costmap']['ros__parameters']['lidar_layer']
+    assert planner['observation_sources'].split() == ['voxels', 'voxels_ground', 'voxel_far']
+    assert planner['voxel_far']['topic'] == '/perception/voxel_map/far'
+    assert planner['voxel_far']['obstacle_max_range'] == vehicle.VOXEL_FAR_TO
+    assert planner['voxels']['topic'] == '/perception/voxel_map/cubes'
+    # The road clears as far as the far cubes mark.
+    assert planner['voxels_ground']['raytrace_max_range'] >= vehicle.VOXEL_FAR_TO
+    # The follower's costmap keeps the fine cubes only; the scan's planner sees no far ones.
+    assert 'voxel_far' not in local['observation_sources']
+    scan = vehicle.nav2_tuned(nav2, v, lidar=True)
+    assert 'voxel_far' not in scan['global_costmap']['global_costmap']['ros__parameters'][
+        'lidar_layer']['observation_sources']
+
+
 def test_the_stop_zone_turns_round_with_the_command():
     # collision_monitor picks the box by the command's speed: ahead going forward (and
     # standing still), behind reversing. Both cover every turn rate.
@@ -175,19 +195,18 @@ def test_the_stop_zone_turns_round_with_the_command():
 def test_nav2_rewrites_keys():
     v = vehicle.load(CONFIG)['vehicle']
     r = vehicle.nav2_rewrites(v)
-    assert set(r) == {'footprint', 'minimum_turning_radius', 'min_turning_r',
+    assert set(r) == {'footprint', 'minimum_turning_radius',
                       'collision_monitor.ros__parameters.StopZone.forward.points',
                       'collision_monitor.ros__parameters.StopZone.backward.points',
                       'planner_server.ros__parameters.GridBased.motion_model_for_search',
                       'controller_server.ros__parameters.FollowPath.allow_reversing',
-                      'controller_server.ros__parameters.MPPI.vx_min',
                       'lidar_scan.ros__parameters.min_height',
                       'lidar_scan.ros__parameters.max_height',
                       'voxels.ros__parameters.min_height',
                       'voxels.ros__parameters.max_height'}
-    # The planner leaves the controller some steering; MPPI knows the car's real lock.
+    # The planner leaves the follower some steering.
     assert float(r['minimum_turning_radius']) == pytest.approx(
-        float(r['min_turning_r']) * vehicle.PLAN_TURN_MARGIN, abs=2e-3)
+        vehicle.min_turning_radius(v) * vehicle.PLAN_TURN_MARGIN, abs=2e-3)
     # RewrittenYaml can't index into a list: none of these may try.
     assert not any(key.split('.')[-1].isdigit() for key in r)
 
@@ -199,9 +218,8 @@ def test_nav2_forward_only_or_reversing():
     back = vehicle.nav2_rewrites(v, reversing=True)
     model = 'planner_server.ros__parameters.GridBased.motion_model_for_search'
     allow = 'controller_server.ros__parameters.FollowPath.allow_reversing'
-    vx_min = 'controller_server.ros__parameters.MPPI.vx_min'
-    assert (forward[model], forward[allow], forward[vx_min]) == ('DUBIN', 'false', '0.000')
-    assert (back[model], back[allow], back[vx_min]) == ('REEDS_SHEPP', 'true', '-0.400')
+    assert (forward[model], forward[allow]) == ('DUBIN', 'false')
+    assert (back[model], back[allow]) == ('REEDS_SHEPP', 'true')
 
 
 NAV2_SMALL = {
@@ -219,8 +237,8 @@ NAV2_SMALL = {
 
 
 def small(v, **args):
-    """nav2_tuned on NAV2_SMALL: it has no MPPI block, so Regulated Pure Pursuit."""
-    return vehicle.nav2_tuned(NAV2_SMALL, v, controller='rpp', **args)
+    """nav2_tuned on NAV2_SMALL: a few blocks of nav2.yaml."""
+    return vehicle.nav2_tuned(NAV2_SMALL, v, **args)
 
 
 def test_the_lidar_feeds_the_costmap_and_the_stop_zone_only_when_it_runs():
@@ -288,35 +306,6 @@ def test_max_speed_raises_the_controller_and_the_smoother_together():
     assert smoother['min_velocity'] == [-0.4, 0.0, -1.0]   # reversing stays as slow
 
 
-def test_mppi_follows_the_path_under_the_name_the_trees_ask_for():
-    # The behaviour trees ask for FollowPath: mppi puts a copy of the MPPI block there.
-    v = {'max_reverse_speed': 0.4}
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    servers = 'controller_server'
-    assert vehicle.DEFAULT_CONTROLLER == 'mppi'
-    rpp = vehicle.nav2_tuned(nav2, v, controller='rpp')[servers]['ros__parameters']
-    assert rpp['FollowPath'] == nav2[servers]['ros__parameters']['FollowPath']
-    assert 'RegulatedPurePursuit' in rpp['FollowPath']['plugin']
-    mppi = vehicle.nav2_tuned(nav2, v, reversing=True, max_speed=3, controller='mppi')
-    follow = mppi[servers]['ros__parameters']['FollowPath']
-    assert follow['plugin'] == 'nav2_mppi_controller::MPPIController'
-    assert follow['motion_model'] == 'Ackermann'
-    assert (follow['vx_min'], follow['vx_max']) == (-0.4, 3.0)
-    assert follow['enforce_path_inversion'] is True     # it reverses where the path does
-    assert follow['PathAngleCritic']['mode'] == 2       # ...in the path's own direction
-    assert 'PreferForwardCritic' not in follow['critics']   # the planner chose to reverse
-    assert 'desired_linear_vel' not in follow
-    forward = vehicle.nav2_tuned(nav2, v, controller='mppi')[servers]['ros__parameters']
-    assert (forward['FollowPath']['vx_min'], forward['FollowPath']['vx_max']) == (0.0, 1.0)
-    assert forward['FollowPath']['enforce_path_inversion'] is False
-    assert 'mode' not in forward['FollowPath'].get('PathAngleCritic', {})
-    assert 'PreferForwardCritic' in forward['FollowPath']['critics']
-    # The MPPI block itself stays as the file has it, where nav2_rewrites expects it.
-    assert mppi[servers]['ros__parameters']['MPPI'] == nav2[servers]['ros__parameters']['MPPI']
-    with pytest.raises(ValueError, match='pick one of rpp, mppi'):  # TUNED_CONTROLLERS
-        vehicle.nav2_tuned(nav2, v, controller='dwb')
-
-
 def test_the_planner_sees_the_sensors_but_not_the_ghost():
     v = {'max_reverse_speed': 0.4}
     nav2 = yaml.safe_load(NAV2_YAML.read_text())
@@ -333,6 +322,9 @@ def test_the_planner_sees_the_sensors_but_not_the_ghost():
     assert cfg['lidar_layer']['lidar']['topic'] == '/sensors/lidar/scan'
     # The planner's copy of the lidar looks further than the follower's (16 Nov).
     assert cfg['lidar_layer']['lidar']['obstacle_max_range'] == vehicle.PLANNER_SEES
+    # And keeps each scan a second, so a far car doesn't flicker (14 Dec); clearing-only
+    # sources keep only the newest.
+    assert cfg['lidar_layer']['lidar']['observation_persistence'] == vehicle.PLANNER_REMEMBERS
     local = vehicle.nav2_tuned(nav2, v, radar=True, lidar=True)['local_costmap'][
         'local_costmap']['ros__parameters']['lidar_layer']['lidar']
     assert local['obstacle_max_range'] < vehicle.PLANNER_SEES
@@ -376,13 +368,26 @@ def test_kerbs_add_a_marking_only_layer_with_the_lidar():
     assert layer['steps']['topic'] == '/perception/voxels/steps'
     assert layer['steps']['marking'] and not layer['steps']['clearing']
     # The stop zone's too (the node keeps them: the lidar loses a kerb before the zone
-    # reaches it); not the planner's.
+    # reaches it).
     assert cfg['collision_monitor']['ros__parameters']['observation_sources'] == [
         'lidar', 'steps']
     assert 'steps' not in plugins(lidar=True)[0]['collision_monitor']['ros__parameters'][
         'observation_sources']
-    assert 'kerb_layer' not in cfg['global_costmap']['global_costmap']['ros__parameters'][
+    # The planner's too (13 Dec), so it routes round a kerb the map doesn't have; never
+    # with plan_around:=false (the kerb check: only seeing it must stop the car).
+    planner = cfg['global_costmap']['global_costmap']['ros__parameters']
+    assert planner['plugins'].index('kerb_layer') < planner['plugins'].index('inflation_layer')
+    assert planner['kerb_layer']['steps']['topic'] == '/perception/voxels/steps'
+    assert not planner['kerb_layer']['steps']['clearing']
+    blind = vehicle.nav2_tuned(nav2, v, radar=False, lidar=True, kerbs=True, plan_around=False)
+    assert 'kerb_layer' not in blind['global_costmap']['global_costmap']['ros__parameters'][
         'plugins']
+    assert 'kerb_layer' not in plugins(lidar=True)[0]['global_costmap']['global_costmap'][
+        'ros__parameters']['plugins']
+    assert 'kerb' not in str(vehicle.costmap_params(blind, vehicle.load(CONFIG)['vehicle'])[
+        'global'])
+    planned = vehicle.costmap_params(cfg, vehicle.load(CONFIG)['vehicle'])['global']
+    assert [layer['name'] for layer in planned['layers']] == ['lidar_layer', 'kerb_layer']
     # Our costmap reads it too, from the same file.
     ours = vehicle.costmap_params(cfg, vehicle.load(CONFIG)['vehicle'])['local']
     kerb = [layer for layer in ours['layers'] if layer['name'] == 'kerb_layer']
@@ -411,7 +416,6 @@ def test_nav2_yaml_is_forward_only_until_the_launch_file_says():
     nav2 = yaml.safe_load(NAV2_YAML.read_text())
     follow = nav2['controller_server']['ros__parameters']['FollowPath']
     assert follow['allow_reversing'] is False
-    assert nav2['controller_server']['ros__parameters']['MPPI']['vx_min'] == 0.0
     assert nav2['velocity_smoother']['ros__parameters']['min_velocity'][0] == 0.0
     grid = nav2['planner_server']['ros__parameters']['GridBased']
     assert grid['motion_model_for_search'] == 'DUBIN'
@@ -581,43 +585,22 @@ def test_the_wheels_sit_on_one_track_and_the_free_radius():
                                     abs=1e-6), name
 
 
-EGO_YAML = ROOT / 'ros/ego/aav_ego/config/ego.yaml'
+EGO_YAML = ROOT / 'ros/control/aav_ego/config/ego.yaml'
 
 
-def test_trackers_sit_beside_the_controllers_and_mppi_lag_is_the_default():
-    # Nav2's controller_server (tracker:=none) went on 17 Nov: mppi_lag is the default.
-    assert vehicle.DEFAULT_TRACKER == 'mppi_lag' and 'none' not in vehicle.TRACKERS
-    # Not in CONTROLLERS: nav2_tuned would take a tracker's name for a block layout.
-    assert not set(vehicle.TRACKERS) & set(vehicle.TUNED_CONTROLLERS)
-    assert vehicle.check_tracker(' MPC_LAG_RS ') == 'mpc_lag_rs'
-    # The Python MPCs went on 3 Dec (the one MPC).
-    for gone in ('mpc', 'mpc_full', 'mpc_lag'):
+def test_the_mpc_is_the_only_follower():
+    # Nav2's controller_server (tracker:=none) went on 17 Nov; the MPC is the default
+    # since 13 Dec (docs/league-results-2026-12-13.md), the only one since 15 Dec.
+    assert vehicle.TRACKERS == ('mpc',) and vehicle.DEFAULT_TRACKER == 'mpc'
+    assert vehicle.check_tracker(' MPC ') == 'mpc'
+    # The Python MPCs went on 3 Dec (the one MPC); the _lag names on 13 Dec; mppi 15 Dec.
+    for gone in ('mpc_full', 'mpc_lag', 'mpc_lag_rs', 'mppi_lag', 'mppi', 'none'):
         with pytest.raises(ValueError, match='pick one of'):
             vehicle.check_tracker(gone)
-    assert vehicle.check_tracker('mppi_lag', reversing=True) == 'mppi_lag'
-    with pytest.raises(ValueError, match='pick one of'):
-        vehicle.check_tracker('none')
-    with pytest.raises(ValueError, match='pick one of'):
-        vehicle.check_tracker('mppi')
-    # mppi_lag reverses (Ben, 14 Nov); mpc_lag_rs since 20 Nov (TODO 213).
-    assert vehicle.check_tracker('mppi_lag', reversing=True) == 'mppi_lag'
-    assert vehicle.check_tracker('mpc_lag_rs', reversing=True) == 'mpc_lag_rs'
-    # mpc_data (off by default) drives forward only.
-    assert set(vehicle.FORWARD_ONLY_TRACKERS) == {'mpc_data'}
-    assert vehicle.check_tracker('mpc_data') == 'mpc_data'
-    with pytest.raises(ValueError, match='forwards only'):
-        vehicle.check_tracker('mpc_data', reversing=True)
-
-
-def test_mpc_data_params_are_the_followers_own_terms():
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    cfg = vehicle.load(CONFIG)
-    ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
-    p = vehicle.mpc_data_params(nav2, cfg, ego, max_speed=2.5)
-    track = vehicle.track_params(nav2, cfg, ego, 2.5)
-    assert set(p) == set(vehicle.MPC_DATA_KEYS)
-    assert all(p[k] == track[k] for k in p)
-    assert p['cruise_speed'] == 2.5 and p['wheelbase'] == cfg['vehicle']['wheelbase']
+    # It reverses since 20 Nov (TODO 213).
+    assert vehicle.check_tracker('mpc', reversing=True) == 'mpc'
+    # Every follower reverses since the data-driven MPC went (13 Dec, save/mpc-data).
+    assert vehicle.FORWARD_ONLY_TRACKERS == ()
 
 
 def test_track_params_are_nav2s_own_checks_and_speeds():
@@ -644,9 +627,9 @@ def test_track_params_are_nav2s_own_checks_and_speeds():
     assert p['max_reverse_speed'] == 0.0
     back = vehicle.track_params(nav2, cfg, ego, reversing=True)['max_reverse_speed']
     assert back == cfg['vehicle']['max_reverse_speed'] > 0
-    # TODO 213: mpc_lag_rs the same.
-    assert vehicle.mpc_lag_rs_params(nav2, cfg, ego)['max_reverse_speed'] == 0.0
-    back = vehicle.mpc_lag_rs_params(nav2, cfg, ego, reversing=True)['max_reverse_speed']
+    # TODO 213: mpc the same.
+    assert vehicle.mpc_params(nav2, cfg, ego)['max_reverse_speed'] == 0.0
+    back = vehicle.mpc_params(nav2, cfg, ego, reversing=True)['max_reverse_speed']
     assert back == cfg['vehicle']['max_reverse_speed']
 
 
@@ -658,12 +641,12 @@ def test_check_speed_loop_takes_spine_cores_names_and_refuses_the_rest():
     assert vehicle.check_speed_loop(' Firm ') == 'firm'
     with pytest.raises(ValueError, match='pick one of'):
         vehicle.check_speed_loop('fast')
-    # The two MPCs model the PI only; mppi_lag and the rest take the LQI too.
+    # The two MPCs model the PI only; mppi and the rest take the LQI too.
     for tracker in vehicle.PI_ONLY_TRACKERS:
         with pytest.raises(ValueError, match='PI'):
             vehicle.check_speed_loop('lqi', tracker)
         assert vehicle.check_speed_loop('firm', tracker) == 'firm'
-    assert vehicle.check_speed_loop('lqi', 'mppi_lag') == 'lqi'
+    assert vehicle.check_speed_loop('lqi', 'mppi') == 'lqi'
 
 
 def test_the_models_loop_is_the_cars_unless_given():
@@ -677,8 +660,8 @@ def test_the_models_loop_is_the_cars_unless_given():
         vehicle.check_speed_loop_model('', 'fast')
     # The MPCs refuse the LQI as a model, even when the car runs it.
     with pytest.raises(ValueError, match='PI'):
-        vehicle.check_speed_loop_model('lqi', 'firm', 'mpc_lag_rs')
-    assert vehicle.check_speed_loop_model('smooth', 'lqi', 'mpc_lag_rs') == 'smooth'
+        vehicle.check_speed_loop_model('lqi', 'firm', 'mpc')
+    assert vehicle.check_speed_loop_model('smooth', 'lqi', 'mpc') == 'smooth'
 
 
 def test_every_model_of_the_car_gets_the_speed_loop_asked_for():
@@ -688,8 +671,8 @@ def test_every_model_of_the_car_gets_the_speed_loop_asked_for():
     cfg = vehicle.load(CONFIG)
     ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
     makers = {
-        'mpc_lag.speed_loop': (vehicle.track_params, vehicle.mpc_lag_rs_params),
-        'speed_loop': (vehicle.mppi_lag_params, vehicle.behaviour_params),
+        'mpc.speed_loop': (vehicle.track_params, vehicle.mpc_params),
+        'speed_loop': (vehicle.behaviour_params,),
     }
     for key, fns in makers.items():
         for fn in fns:
@@ -705,9 +688,7 @@ def test_behaviour_params_from_nav2_the_body_and_ego():
     ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
     server = nav2['controller_server']['ros__parameters']
     p = vehicle.behaviour_params(nav2, cfg, ego)
-    assert p['base_speed'] == server['MPPI']['vx_max']
-    assert vehicle.behaviour_params(nav2, cfg, ego, controller='rpp')['base_speed'] == \
-        server['FollowPath']['desired_linear_vel']
+    assert p['base_speed'] == server['FollowPath']['desired_linear_vel']
     assert vehicle.behaviour_params(nav2, cfg, ego, max_speed=3.0)['base_speed'] == 3.0
     # The stop zone's own front edge, width and reach.
     zone = vehicle.stop_zone_points(cfg['vehicle'])
@@ -722,63 +703,6 @@ def test_behaviour_params_from_nav2_the_body_and_ego():
     assert p['max_reverse_speed'] == cfg['vehicle']['max_reverse_speed']
     body = vehicle.ego_params(cfg)
     assert all(p[k] == body[k] for k in ('track', 'cg_height', 'tyre_grip'))
-
-
-def test_mppi_lag_params_are_nav2s_mppi_and_the_cars_lag():
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    cfg = vehicle.load(CONFIG)
-    ego = yaml.safe_load(EGO_YAML.read_text())['ego']['ros__parameters']
-    p = vehicle.mppi_lag_params(nav2, cfg, ego)
-    server = nav2['controller_server']['ros__parameters']
-    mppi = server['MPPI']
-    assert 'mppi_lag' in vehicle.TRACKERS
-    assert p['critics'] == mppi['critics']
-    for name in ('time_steps', 'batch_size', 'temperature', 'gamma', 'vx_std'):
-        assert p[name] == mppi[name], name
-    assert isinstance(p['time_steps'], int) and isinstance(p['model_dt'], float)
-    assert p['model_dt'] == pytest.approx(1.0 / p['rate_hz'])
-    assert p['vx_max'] == mppi['vx_max'] and p['vx_min'] == 0.0
-    assert p['GoalAngleCritic.threshold_to_consider'] == 2.5
-    assert p['PathAlignCritic.use_path_orientations'] is True
-    assert p['xy_goal_tolerance'] == server['general_goal_checker']['xy_goal_tolerance']
-    # Every actuator number from vehicle.yaml; the unset dead times are 0.
-    for key, value in cfg['actuators'].items():
-        if key in vehicle.MPPI_LAG_ACTUATORS:
-            assert p[f'actuators.{key}'] == value, key
-    assert p['actuators.steer_dead_time'] == cfg['actuators'].get('steer_dead_time', 0.0)
-    assert p['ego.max_steering_rate'] == ego['max_steering_rate']
-    assert len(p['footprint']) == 8
-    # controller_server's 0.3 s wait for a current costmap, plus the local one's 2 Hz.
-    assert p['costmap_timeout'] == pytest.approx(0.8)
-    # sim_speed:= 3: faster, and the path ahead stretched to fit 2.8 s of it.
-    fast = vehicle.mppi_lag_params(nav2, cfg, ego, max_speed=3.0)
-    assert fast['vx_max'] == 3.0
-    assert fast['prune_distance'] >= 3.0 * 2.8
-    # Forward only by default: no cusps to stop at, PathAngle's own mode.
-    assert p['enforce_path_inversion'] is False and 'PathAngleCritic.mode' not in p
-    # Reversing, as nav2_tuned sets Nav2's MPPI up.
-    back = vehicle.mppi_lag_params(nav2, cfg, ego, reversing=True)
-    tuned = vehicle.nav2_tuned(nav2, cfg['vehicle'], reversing=True, controller='mppi')
-    follow = tuned['controller_server']['ros__parameters']['FollowPath']
-    assert back['vx_min'] == pytest.approx(-cfg['vehicle']['max_reverse_speed'])
-    assert back['vx_min'] == pytest.approx(follow['vx_min'])
-    assert back['enforce_path_inversion'] is follow['enforce_path_inversion'] is True
-    assert back['critics'] == follow['critics'] and 'PreferForwardCritic' not in back['critics']
-    assert back['PathAngleCritic.mode'] == follow['PathAngleCritic']['mode'] == 2
-    assert isinstance(back['PathAngleCritic.mode'], int)
-    assert back['inversion_xy_tolerance'] == mppi['inversion_xy_tolerance']
-    assert back['inversion_yaw_tolerance'] == mppi['inversion_yaw_tolerance']
-    # No lane map: Nav2's critics only, the road ahead not read.
-    assert 'LaneCritic' not in p['critics'] and p['road_ahead_topic'] == ''
-    assert not any(k.startswith('LaneCritic.') for k in p)
-    # With one (behaviour:=true lane_map:=...): our LaneCritic too, on the road ahead.
-    lane = vehicle.mppi_lag_params(nav2, cfg, ego, lane=True)
-    assert lane['critics'] == mppi['critics'] + ['LaneCritic']
-    assert lane['road_ahead_topic'] == '/world/road_ahead'
-    assert lane['LaneCritic.hard_weight'] > 5 * lane['LaneCritic.soft_weight']
-    assert isinstance(lane['LaneCritic.cost_power'], int)
-    both = vehicle.mppi_lag_params(nav2, cfg, ego, reversing=True, lane=True)
-    assert both['critics'] == back['critics'] + ['LaneCritic']
 
 
 def test_costmap_params_read_nav2s_costmaps_as_nav2_does():
@@ -831,7 +755,7 @@ def test_the_final_approach_is_two_planned_turning_radii():
     assert vehicle.nav2_rewrites(v)['minimum_turning_radius'] == f'{r:.3f}'
 
 
-LATTICE_JSON = ROOT / 'ros/drivers/aav_navigation/config/lattice_ackermann.json'
+LATTICE_JSON = ROOT / 'ros/plan/aav_navigation/config/lattice_ackermann.json'
 SEARCH_MODEL = 'planner_server.ros__parameters.GridBased.motion_model_for_search'
 
 
@@ -841,15 +765,13 @@ def test_planners_ours_by_default_and_on_the_car():
     assert vehicle.default_planner(reversing=True) == 'own'
     assert vehicle.default_planner(reversing=False) == 'own'
     assert vehicle.CAR_PLANNERS == ('own',)
-    assert set(vehicle.CAR_PLANNERS) < set(vehicle.PLANNERS)
+    assert set(vehicle.CAR_PLANNERS) == set(vehicle.PLANNERS)
     assert set(vehicle.PLANNERS) <= set(vehicle.PLANNER_BLOCKS)
     assert vehicle.check_planner(' Own ') == 'own'
     assert vehicle.check_planner('own', real=True) == 'own'
-    for gone in ('lattice', 'hybrid', 'smac2d', 'navfn', 'theta_star'):
+    for gone in ('lattice', 'hybrid', 'smac2d', 'navfn', 'theta_star', 'diffusion'):
         with pytest.raises(ValueError, match='pick one of'):
             vehicle.check_planner(gone)
-    with pytest.raises(ValueError, match='a trial'):
-        vehicle.check_planner('diffusion', real=True)
 
 
 def test_every_planner_has_its_block_in_nav2_yaml():
@@ -874,18 +796,6 @@ def test_nav2_tuned_puts_the_planner_under_gridbased(planner):
     assert 'Lattice' in nav2['planner_server']['ros__parameters']
 
 
-def test_the_diffusion_trial_stands_on_the_lattice():
-    # planner:=diffusion: our planner runs the lattice beside it, the fallback.
-    assert vehicle.server_planner('diffusion') == 'lattice'
-    assert 'diffusion' not in vehicle.CAR_PLANNERS
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    v = vehicle.load(CONFIG)['vehicle']
-    grid = vehicle.nav2_tuned(nav2, v, reversing=True, planner='diffusion',
-                              lattice_file='/x/l.json')['planner_server'][
-                                  'ros__parameters']['GridBased']
-    assert grid['plugin'].endswith('SmacPlannerLattice') and grid['allow_reverse_expansion']
-
-
 def test_our_planner_reads_the_lattice_block_the_car_and_the_inflation():
     # planner:=own: aav_planner gets Nav2's own Lattice block, so both plan alike.
     assert vehicle.server_planner('own') == 'lattice'
@@ -908,8 +818,9 @@ def test_our_planner_reads_the_lattice_block_the_car_and_the_inflation():
             'inflation_layer']
         assert p['inflation'] == {'radius': inflation['inflation_radius'],
                                   'scaling': inflation['cost_scaling_factor']}
-        # planner_server's 1 s wait for a current costmap, plus the global one's 1 Hz.
-        assert p['costmap_timeout'] == pytest.approx(2.0)
+        # planner_server's 1 s wait for a current costmap, plus one of the global one's
+        # publish periods (4 Hz since 17 Dec).
+        assert p['costmap_timeout'] == pytest.approx(1.25)
     assert set(vehicle.GLOBAL_COSTMAP_TOPICS) == set(vehicle.COSTMAPS)
 
 
@@ -950,15 +861,10 @@ def test_the_lane_join_has_no_switch():
     assert not hasattr(vehicle, 'LANE_JOINS')
 
 
-def test_the_lanes_come_from_the_osm_unless_tiles_are_asked_for():
-    # 2 Dec: lanes_from:=tiles is a challenger, off by default, with Lanelet2 only.
-    assert vehicle.DEFAULT_LANES_FROM == 'osm' == vehicle.check_lanes_from('')
-    assert vehicle.check_lanes_from(' Tiles ', 'lanelet2') == 'tiles'
-    assert vehicle.check_lanes_from('osm', 'lanes_yaml') == 'osm'
-    with pytest.raises(ValueError, match='lanes_from:=map: one of osm, tiles'):
-        vehicle.check_lanes_from('map')
-    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
-        vehicle.check_lanes_from('tiles', 'lanes_yaml')
+def test_lanes_from_went_with_the_tiles_lanelet2_layer():
+    # 18 Dec, the lane layer plan's step 10: the lane layer is loaded whole instead.
+    assert not hasattr(vehicle, 'check_lanes_from')
+    assert not hasattr(vehicle, 'LANES_FROM')
 
 
 def test_lattice_takes_its_file_and_reverses_only_with_reversing():
@@ -972,31 +878,6 @@ def test_lattice_takes_its_file_and_reverses_only_with_reversing():
         assert grid['allow_reverse_expansion'] is reversing
 
 
-def test_smooth_moves_have_their_own_file_and_turn_the_smoother_off():
-    assert vehicle.lattice_file_name(16, 'nav2') == 'lattice_ackermann.json'
-    assert vehicle.lattice_file_name(16, 'smooth') == 'lattice_ackermann_smooth.json'
-    assert vehicle.lattice_file_name(16, '') == 'lattice_ackermann.json'
-    assert vehicle.lattice_file_name(16, 'smooth_fast') == 'lattice_ackermann_smooth_fast.json'
-    with pytest.raises(ValueError, match='16 headings only'):
-        vehicle.lattice_file_name(32, 'smooth')
-    with pytest.raises(ValueError, match='pick one of'):
-        vehicle.lattice_file_name(16, 'wiggly')
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    v = vehicle.load(CONFIG)['vehicle']
-
-    def grid(moves):
-        return vehicle.nav2_tuned(nav2, v, planner='own', lattice_file='/x/l.json',
-                                  lattice_moves=moves)['planner_server'][
-                                      'ros__parameters']['GridBased']
-    # Nav2's moves keep nav2.yaml's smoother; the smooth ones would get its Dubins ends back.
-    assert grid('nav2')['smooth_path'] is True
-    assert grid('smooth')['smooth_path'] is False
-    # Our planner (planner:=own) reads the same block.
-    tuned = vehicle.nav2_tuned(nav2, v, planner='own', lattice_file='/x/l.json',
-                               lattice_moves='smooth')
-    assert vehicle.planner_params(tuned, v)['smooth_path'] is False
-
-
 def test_the_committed_lattice_fits_the_car():
     v = vehicle.load(CONFIG)['vehicle']
     meta = json.loads(LATTICE_JSON.read_text())['lattice_metadata']
@@ -1006,37 +887,9 @@ def test_the_committed_lattice_fits_the_car():
     assert 'cells' in vehicle.lattice_problems(meta, v, 0.05)[0]
 
 
-def test_mppi_keeps_enough_path_for_its_futures_at_a_higher_speed():
-    nav2 = yaml.safe_load(NAV2_YAML.read_text())
-    v = vehicle.load(CONFIG)['vehicle']
-    tuned = vehicle.nav2_tuned(nav2, v, max_speed=2.5, controller='mppi')
-    follow = tuned['controller_server']['ros__parameters']['FollowPath']
-    ahead = follow['time_steps'] * follow['model_dt'] * follow['vx_max']
-    assert follow['vx_max'] == 2.5
-    assert follow['prune_distance'] > ahead
-
-
-def test_the_diffusion_car_trial_needs_its_switch_and_a_low_speed():
-    # Refused on the car without the switch; with it, the diffusion planner and only it.
-    with pytest.raises(ValueError, match='diffusion_trial'):
-        vehicle.check_planner('diffusion', real=True)
-    assert vehicle.check_planner('diffusion', real=True, trial=True) == 'diffusion'
-    with pytest.raises(ValueError, match='planner:=diffusion only'):
-        vehicle.check_planner('own', real=True, trial=True)
-    assert vehicle.check_planner('diffusion') == 'diffusion'        # sim and bench, as before
-    # The speed: walking pace, the reverse limit, below ego's own cap.
-    v = vehicle.load(CONFIG)['vehicle']
-    assert vehicle.DIFFUSION_TRIAL_SPEED <= float(v['max_reverse_speed'])
-    assert vehicle.diffusion_trial_speed('') == vehicle.DIFFUSION_TRIAL_SPEED
-    assert vehicle.diffusion_trial_speed(' 0.3 ') == 0.3
-    for bad in ('0.51', '1.0', '0', '-1', 'fast'):
-        with pytest.raises(ValueError, match='max_speed'):
-            vehicle.diffusion_trial_speed(bad)
-
-
 def test_lidar_memory_sets_the_local_lidar_sources_only():
     # TODO 188: the stock blind-zone memory, on the lidar's marking sources.
-    path = (Path(__file__).resolve().parents[3] / 'drivers' / 'aav_navigation' / 'config'
+    path = (Path(__file__).resolve().parents[3] / 'plan' / 'aav_navigation' / 'config'
             / 'nav2.yaml')
     with open(path) as f:
         cfg = yaml.safe_load(f)
@@ -1059,6 +912,21 @@ def test_a_still_car_sends_a_nearly_certain_zero_and_a_moving_one_unchanged():
     assert vehicle.standstill_covariance(0.5, cov) == cov
     assert vehicle.standstill_covariance(math.nan, cov) == cov
     assert cov[35] == 1e3                  # the caller's list is left alone
+
+
+def test_the_whole_map_keeps_the_global_costmap_at_1_hz_and_the_planner_waits_for_it():
+    """17 Dec: 4 Hz on the chunks round the car; the whole map (41 MB) stays at 1 Hz."""
+    cfg = {'global_costmap': {'global_costmap': {'ros__parameters': {
+        'update_frequency': 4.0, 'publish_frequency': 4.0}}}}
+    block = vehicle.with_global_rate(cfg, vehicle.WHOLE_MAP_HZ)['global_costmap'][
+        'global_costmap']['ros__parameters']
+    assert block == {'update_frequency': 1.0, 'publish_frequency': 1.0}
+    assert vehicle.costmap_timeout({'costmap_update_timeout': 1.0}, block) == 2.0
+    with open(Path(__file__).resolve().parents[3] /
+              'plan/aav_navigation/config/nav2.yaml') as f:
+        nav2 = yaml.safe_load(f)
+    tuned = nav2['global_costmap']['global_costmap']['ros__parameters']
+    assert (tuned['update_frequency'], tuned['publish_frequency']) == (4.0, 4.0)
 
 
 def test_a_global_window_rolls_the_global_costmap_and_0_leaves_it():
@@ -1104,24 +972,9 @@ def test_plan_smoothing_strong_weights_the_smoother_for_both_planners():
         vehicle.check_plan_smoothing('soft')
 
 
-def test_mppi_lag_steer_gamma_is_a_number_0_or_more():
-    assert vehicle.check_steer_gamma('0.05') == pytest.approx(0.05)
-    for bad in ('x', '-1', 'nan'):
-        with pytest.raises(ValueError):
-            vehicle.check_steer_gamma(bad)
-
-
-def test_mppi_lag_batch_is_a_whole_number_1_or_more():
-    # TODO 152: steer:=mppi_lag_1k's 1000 samples a tick.
-    assert vehicle.check_mppi_batch('1000') == 1000
-    for bad in ('x', '0', '-5', '1.5'):
-        with pytest.raises(ValueError, match='mppi_lag_batch'):
-            vehicle.check_mppi_batch(bad)
-
-
 def test_the_stop_zone_reads_the_collision_monitor_block():
     """TODO 182: our stop zone's settings from the tuned nav2.yaml and the car."""
-    share = Path(__file__).resolve().parents[3] / 'drivers' / 'aav_navigation' / 'config'
+    share = Path(__file__).resolve().parents[3] / 'plan' / 'aav_navigation' / 'config'
     car = vehicle.load(CONFIG)
     tuned = vehicle.nav2_tuned(yaml.safe_load((share / 'nav2.yaml').read_text()),
                                car['vehicle'], False, None, True, True)
@@ -1142,7 +995,7 @@ def test_ego_impl_is_rust():
     # Rust on the car and in the simulator (Ben, 16 Nov); the Python went on 22 Nov.
     assert vehicle.DEFAULT_EGO_IMPL == vehicle.SIM_DEFAULT_EGO_IMPL == 'rust'
     assert vehicle.check_ego_impl(' Rust ') == 'rust'
-    assert vehicle.EGO_IMPLS == {'rust': 'aav_ego_rs'}
+    assert vehicle.EGO_IMPLS == {'rust': 'aav_ego'}
     with pytest.raises(ValueError, match='ego_impl:=python'):
         vehicle.check_ego_impl('python')
     with pytest.raises(ValueError, match='ego_impl:=c'):
@@ -1152,7 +1005,7 @@ def test_ego_impl_is_rust():
 def test_behaviour_impl_is_rust():
     assert vehicle.DEFAULT_BEHAVIOUR_IMPL == vehicle.SIM_DEFAULT_BEHAVIOUR_IMPL == 'rust'
     assert vehicle.check_behaviour_impl(' Rust ') == 'rust'
-    assert vehicle.BEHAVIOUR_IMPLS == {'rust': 'aav_behaviour_rs'}
+    assert vehicle.BEHAVIOUR_IMPLS == {'rust': 'aav_behaviour'}
     with pytest.raises(ValueError, match='behaviour_impl:=python'):
         vehicle.check_behaviour_impl('python')
     with pytest.raises(ValueError, match='behaviour_impl:=c'):
@@ -1162,7 +1015,7 @@ def test_behaviour_impl_is_rust():
 def test_watchdog_impl_is_rust():
     assert vehicle.DEFAULT_WATCHDOG_IMPL == 'rust'
     assert vehicle.check_watchdog_impl(' Rust ') == 'rust'
-    assert vehicle.WATCHDOG_IMPLS == {'rust': 'aav_watchdog_rs'}
+    assert vehicle.WATCHDOG_IMPLS == {'rust': 'aav_watchdog'}
     with pytest.raises(ValueError, match='watchdog_impl:=python'):
         vehicle.check_watchdog_impl('python')
     with pytest.raises(ValueError, match='watchdog_impl:=c'):
@@ -1172,20 +1025,24 @@ def test_watchdog_impl_is_rust():
 def test_io_mux_impl_is_rust():
     assert vehicle.DEFAULT_IO_MUX_IMPL == 'rust'
     assert vehicle.check_io_mux_impl(' Rust ') == 'rust'
-    assert vehicle.IO_MUX_IMPLS == {'rust': 'aav_io_mux_rs'}
+    assert vehicle.IO_MUX_IMPLS == {'rust': 'aav_io_mux'}
     with pytest.raises(ValueError, match='io_mux_impl:=python'):
         vehicle.check_io_mux_impl('python')
     with pytest.raises(ValueError, match='io_mux_impl:=c'):
         vehicle.check_io_mux_impl('c')
 
 
-def test_legacy_and_rc_impls_are_python_or_rust():
-    # Ben, 17 Nov: "Rust tomorrow": the UART bridge and rc_driver; *_impl:=python falls back.
+def test_legacy_and_rc_impls_are_rust_only():
+    # Ben, 17 Nov: "Rust tomorrow": the UART bridge and rc_driver; the Python fall-backs
+    # went on 15 Dec (git tag save/python-fallbacks-2026-12-15).
     assert vehicle.DEFAULT_LEGACY_IMPL == vehicle.DEFAULT_RC_IMPL == 'rust'
-    assert vehicle.LEGACY_IMPLS == {'python': 'aav_legacy', 'rust': 'aav_legacy_rs'}
-    assert vehicle.RC_IMPLS == {'python': 'aav_rc', 'rust': 'aav_rc_rs'}
-    assert vehicle.check_legacy_impl(' Python ') == 'python'
+    assert vehicle.LEGACY_IMPLS == {'rust': 'aav_legacy'}
+    assert vehicle.RC_IMPLS == {'rust': 'aav_rc'}
+    assert vehicle.check_legacy_impl(' Rust ') == 'rust'
     assert vehicle.check_rc_impl('rust') == 'rust'
+    for check in (vehicle.check_legacy_impl, vehicle.check_rc_impl):
+        with pytest.raises(ValueError, match='python'):
+            check('python')
     with pytest.raises(ValueError, match='legacy_impl:=c'):
         vehicle.check_legacy_impl('c')
     with pytest.raises(ValueError, match='rc_impl:=c'):
@@ -1195,7 +1052,7 @@ def test_legacy_and_rc_impls_are_python_or_rust():
 def test_lane_finder_impl_is_rust_or_learned():
     # Ben, 18 Nov: the lane finder in Rust, the default; the Python went on 22 Nov.
     assert vehicle.DEFAULT_LANE_FINDER_IMPL == 'rust'
-    assert vehicle.LANE_FINDER_IMPLS == {'rust': 'aav_lane_finder_rs',
+    assert vehicle.LANE_FINDER_IMPLS == {'rust': 'aav_lane_finder',
                                          'learned': 'aav_lane_finder_learned'}
     assert vehicle.check_lane_finder_impl('learned') == 'learned'
     assert vehicle.check_lane_finder_impl(' Rust ') == 'rust'
@@ -1205,27 +1062,86 @@ def test_lane_finder_impl_is_rust_or_learned():
         vehicle.check_lane_finder_impl('c')
 
 
-def test_camera_stream_impl_is_rust_unless_a_model_runs():
-    # Ben, 18 Nov: camera_stream in Rust, the default; camera_stream_impl:=python falls back.
+def test_camera_stream_impl_is_rust_only():
+    # Ben, 18 Nov: camera_stream in Rust; the Python one removed 17 Dec (TODO 2a).
     assert vehicle.DEFAULT_CAMERA_STREAM_IMPL == 'rust'
-    assert vehicle.CAMERA_STREAM_IMPLS == {'python': 'aav_camera_stream',
-                                           'rust': 'aav_camera_stream_rs'}
+    assert vehicle.CAMERA_STREAM_IMPLS == {'rust': 'aav_camera_stream'}
     assert vehicle.check_camera_stream_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='camera_stream_impl:=c'):
         vehicle.check_camera_stream_impl('c')
-    assert vehicle.camera_stream_runs('rust', 'none', 'gst-nvidia') == ('rust', '')
-    assert vehicle.camera_stream_runs('python', 'none', 'ffmpeg') == ('python', '')
-    runs, why = vehicle.camera_stream_runs('rust', 'rfdetr', 'gst-nvidia')
-    assert runs == 'python' and 'detector:=rfdetr' in why
-    runs, why = vehicle.camera_stream_runs('rust', 'None', 'opencv')
-    assert runs == 'python' and 'opencv' in why
+    with pytest.raises(ValueError, match='save/camera-stream-detector-py-2026-12-17'):
+        vehicle.check_camera_stream_impl('python')
+
+
+def test_each_decoders_program():
+    assert vehicle.decoder_program('gst-nvidia') == '/usr/bin/gst-launch-1.0'
+    assert vehicle.decoder_program('ffmpeg') == 'ffmpeg'
+    assert vehicle.decoder_program('ffmpeg', program='/opt/ff') == '/opt/ff'
+    assert vehicle.decoder_program('auto') == ''
+    assert vehicle.decoder_program('gst-soft') == ''
+    with pytest.raises(ValueError, match='opencv was the Python'):
+        vehicle.decoder_program('opencv')
+    with pytest.raises(ValueError, match='transport'):
+        vehicle.decoder_program('ffmpeg', transport='quic')
+
+
+def test_the_car_lane_map_is_found_as_ndts_map(tmp_path):
+    lanes = tmp_path / 'lanes.yaml'
+    assert vehicle.CAR_LANE_MAP == '~/aav/maps/campus/lanes.yaml'
+    path, why = vehicle.car_lane_map(str(lanes))
+    assert path == '' and 'no lane map at' in why and 'campus --to-orin' in why
+    lanes.write_text('roads: []')
+    assert vehicle.car_lane_map(str(lanes)) == (str(lanes), '')
+    assert vehicle.car_lane_map('none') == ('', 'lane_map:=none')
+    # Empty: where pixi run campus --to-orin puts it.
+    seen = []
+    vehicle.car_lane_map('', exists=lambda p: seen.append(p) or False)
+    assert seen == [os.path.expanduser(vehicle.CAR_LANE_MAP)]
+
+
+def test_the_car_lane_parts_run_with_the_map_and_fall_back_without():
+    ours = {'lane_pose': 'true', 'lane_route': 'true', 'behaviour': 'true',
+            'lane_costs': 'false', 'lane_source': 'map'}
+    on, line = vehicle.car_lane_parts(ours, '/m/lanes.yaml')
+    assert on == {'lane_pose': True, 'lane_route': '/m/lanes.yaml',
+                  'lane_map': '/m/lanes.yaml', 'map_stops': '/m/lanes.yaml', 'lane_costs': ''}
+    assert line == 'lane map: /m/lanes.yaml: lane_pose, lane_route, road ahead on it'
+    off, line = vehicle.car_lane_parts(ours, '', 'no lane map at /x')
+    assert off == {'lane_pose': False, 'lane_route': '', 'lane_map': '', 'map_stops': '',
+                   'lane_costs': ''}
+    # One line, each part's fall-back: the champion's way.
+    assert line.startswith('lane map: none (no lane map at /x): lane_pose off')
+    assert 'the lattice alone' in line and "/plan's line" in line and '\n' not in line
+    best = dict(ours, lane_pose='false', lane_route='false', behaviour='false')
+    assert vehicle.car_lane_parts(best, '')[1] == 'lane map: none, no lane part picked'
+
+
+def test_the_car_costmap_chunks_follow_its_map(tmp_path):
+    empty = str(tmp_path / 'empty.yaml')
+    assert vehicle.car_costmap_chunks('auto', empty) == ''
+    assert vehicle.car_costmap_chunks('off', empty) == ''
+    (tmp_path / 'chunks').mkdir()
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text('size: 64')
+    assert vehicle.car_costmap_chunks('auto', empty) == str(tmp_path / 'chunks')
+    assert vehicle.car_costmap_chunks('/a/folder', empty) == '/a/folder'
+
+
+def test_lane_pose_impl_is_rust_only():
+    # The Python (aav_lane_pose_py) went on 15 Dec.
+    assert vehicle.DEFAULT_LANE_POSE_IMPL == 'rust'
+    assert vehicle.check_lane_pose_impl(' Rust ') == 'rust'
+    assert vehicle.LANE_POSE_IMPLS == {'rust': 'aav_lane_pose'}
+    with pytest.raises(ValueError, match='lane_pose_impl:=python'):
+        vehicle.check_lane_pose_impl('python')
+    with pytest.raises(ValueError, match='lane_pose_impl:=c'):
+        vehicle.check_lane_pose_impl('c')
 
 
 def test_localization_health_impl_is_python_or_rust():
     assert vehicle.DEFAULT_LOCALIZATION_HEALTH_IMPL == 'rust'
     assert vehicle.SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL == 'rust'
     assert vehicle.check_localization_health_impl(' Rust ') == 'rust'
-    assert vehicle.LOCALIZATION_HEALTH_IMPLS == {'rust': 'aav_localization_health_rs'}
+    assert vehicle.LOCALIZATION_HEALTH_IMPLS == {'rust': 'aav_localization_health'}
     with pytest.raises(ValueError, match='localization_health_impl:=python'):
         vehicle.check_localization_health_impl('python')
     with pytest.raises(ValueError, match='localization_health_impl:=c'):
@@ -1316,7 +1232,7 @@ def test_gps_heading_impl_is_rust():
     assert vehicle.check_gps_heading_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='gps_heading_impl:=python'):
         vehicle.check_gps_heading_impl('python')
-    assert vehicle.GPS_HEADING_IMPLS['rust'] == 'aav_gps_heading_rs'
+    assert vehicle.GPS_HEADING_IMPLS['rust'] == 'aav_gps_heading'
     with pytest.raises(ValueError, match='gps_heading_impl:=c'):
         vehicle.check_gps_heading_impl('c')
 
@@ -1331,13 +1247,13 @@ def test_safety_impls_are_rust():
         assert check(' Rust ') == 'rust'
         with pytest.raises(ValueError, match=f'{name}:=python'):
             check('python')
-    assert vehicle.GEOFENCE_IMPLS == {'rust': 'aav_safety_rs'}
+    assert vehicle.GEOFENCE_IMPLS == {'rust': 'aav_safety'}
 
 
 def test_joy_alive_impl_is_rust():
     assert vehicle.DEFAULT_JOY_ALIVE_IMPL == 'rust'
     assert vehicle.check_joy_alive_impl(' Rust ') == 'rust'
-    assert vehicle.JOY_ALIVE_IMPLS == {'rust': 'aav_joy_alive_rs'}
+    assert vehicle.JOY_ALIVE_IMPLS == {'rust': 'aav_joy_alive'}
     with pytest.raises(ValueError, match='joy_alive_impl:=python'):
         vehicle.check_joy_alive_impl('python')
     with pytest.raises(ValueError, match='joy_alive_impl:=c'):
@@ -1347,7 +1263,7 @@ def test_joy_alive_impl_is_rust():
 def test_stop_sign_impl_is_rust():
     assert vehicle.DEFAULT_STOP_SIGN_IMPL == 'rust'
     assert vehicle.check_stop_sign_impl(' RUST ') == 'rust'
-    assert vehicle.STOP_SIGN_IMPLS == {'rust': 'aav_stop_sign_rs'}
+    assert vehicle.STOP_SIGN_IMPLS == {'rust': 'aav_stop_sign'}
     with pytest.raises(ValueError, match='stop_sign_impl:=python'):
         vehicle.check_stop_sign_impl('python')
     with pytest.raises(ValueError, match='stop_sign_impl:=c'):
@@ -1356,8 +1272,8 @@ def test_stop_sign_impl_is_rust():
 
 def test_drive_to_point_and_arm_when_open_impls_are_rust():
     assert vehicle.DEFAULT_DRIVE_TO_POINT_IMPL == vehicle.DEFAULT_ARM_WHEN_OPEN_IMPL == 'rust'
-    assert vehicle.DRIVE_TO_POINT_IMPLS == {'rust': 'aav_drive_to_point_rs'}
-    assert vehicle.ARM_WHEN_OPEN_IMPLS == {'rust': 'aav_spine_bridge'}
+    assert vehicle.DRIVE_TO_POINT_IMPLS == {'rust': 'aav_drive_to_point'}
+    assert vehicle.ARM_WHEN_OPEN_IMPLS == {'rust': 'aav_spine'}
     assert vehicle.check_drive_to_point_impl(' Rust ') == 'rust'
     with pytest.raises(ValueError, match='drive_to_point_impl:=python'):
         vehicle.check_drive_to_point_impl('python')
@@ -1377,9 +1293,9 @@ def test_the_car_command_is_off_by_default_and_needs_a_follower_that_sends_it():
     assert vehicle.check_car_command('true') is True
     for tracker in vehicle.CAR_COMMAND_TRACKERS:
         assert vehicle.check_car_command('true', tracker) is True
-    assert vehicle.check_car_command('false', 'mpc_data') is False
+    assert vehicle.check_car_command('false', 'another') is False
     with pytest.raises(ValueError, match='needs tracker'):
-        vehicle.check_car_command('true', 'mpc_data')
+        vehicle.check_car_command('true', 'another')
     with pytest.raises(ValueError, match='true or false'):
         vehicle.check_car_command('on')
 
@@ -1393,7 +1309,7 @@ def test_the_rc_sends_its_car_command_only_when_asked_and_only_in_rust():
     assert vehicle.rc_car_command_params('rust', 'false') == {}
     assert vehicle.rc_car_command_params('python', '') == {}
     assert vehicle.rc_car_command_params('rust', 'true') == {'car_command': True}
-    with pytest.raises(ValueError, match='rc_impl:=rust'):
+    with pytest.raises(ValueError, match='rc_impl:=python'):
         vehicle.rc_car_command_params('python', 'true')
 
 
@@ -1401,7 +1317,7 @@ def test_the_joystick_driver_is_stock_unless_asked():
     assert vehicle.DEFAULT_JOY_TELEOP == 'stock'
     assert vehicle.check_joy_teleop('') == 'stock'
     assert vehicle.check_joy_teleop(' Ackermann ') == 'ackermann'
-    assert vehicle.JOY_TELEOPS == {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop_rs'}
+    assert vehicle.JOY_TELEOPS == {'stock': 'teleop_twist_joy', 'ackermann': 'aav_joy_teleop'}
     with pytest.raises(ValueError, match='joy_teleop:=angle'):
         vehicle.check_joy_teleop('angle')
 
@@ -1431,10 +1347,10 @@ def test_the_trajectory_and_its_speed_are_the_defaults():
     for tracker in vehicle.REFERENCE_TRACKERS:
         assert vehicle.check_reference('', tracker, True) == 'trajectory'
     # The path needs nothing: any tracker, with or without a trajectory.
-    assert vehicle.check_reference('path', 'mpc_data', False) == 'path'
+    assert vehicle.check_reference('path', 'another', False) == 'path'
     # Nothing to read a trajectory, or nothing to write one: the path's speed.
-    assert vehicle.check_reference('trajectory', 'mpc_data', True) == 'path'
-    assert vehicle.check_reference('trajectory', 'mppi_lag', False) == 'path'
+    assert vehicle.check_reference('trajectory', 'another', True) == 'path'
+    assert vehicle.check_reference('trajectory', 'mppi', False) == 'path'
     with pytest.raises(ValueError, match='path or trajectory'):
         vehicle.check_reference('speed')
 

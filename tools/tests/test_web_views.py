@@ -1,7 +1,7 @@
 """
 The views in a browser: two builds, one loader (docs/designs/2026-12-05_screens-in-the-browser.md).
 
-`pixi run web-views` builds ros/hud/aav_web_views/dist/ (not in git): the loader
+`pixi run web-views` builds ros/view/aav_web_views/dist/ (not in git): the loader
 (index.html), manifest.json and a folder per build named by its hash, a .br and a .gz
 beside every file, as aav_web --views sends them. With no dist/ here (CI's main job, a
 fresh clone) the build's checks are skipped; the page and the scripts are checked always.
@@ -15,18 +15,15 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import warnings
 
 import pytest
+import web_views_check
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / 'ros' / 'hud' / 'aav_web_views'
+APP = ROOT / 'ros' / 'view' / 'aav_web_views'
 DIST = APP / 'dist'
 WARN_BYTES = 15 * 1000 * 1000
-
-sys.path.insert(0, str(ROOT / 'tools'))
-import web_views_check  # noqa: E402
 
 
 def built():
@@ -216,3 +213,20 @@ def test_the_browser_checks_verdict():
     assert '--enable-unsafe-webgpu' not in web_views_check.chrome_args('default', False)
     assert 'gpu' in web_views_check.NO_WEBGPU
     assert '--enable-unsafe-webgpu' in web_views_check.chrome_args('metal', True)
+
+
+def test_a_click_that_never_reaches_the_attach_panel_fails():
+    ok = {'started': True, 'gl': 'webgpu', 'fps': 60.0, 'unexpected': []}
+    reached = {**ok, 'click': {'covered': None, 'toggled': True}}
+    assert web_views_check.verdict(reached, None, 0) == []
+    covered = {**ok, 'click': {'covered': 'card', 'toggled': False}}
+    assert 'under card' in web_views_check.verdict(covered, None, 0)[0]
+    deaf = {**ok, 'click': {'covered': None, 'toggled': False}}
+    assert 'did nothing' in web_views_check.verdict(deaf, None, 0)[0]
+
+
+def test_the_loading_screen_once_gone_takes_no_clicks():
+    """17 Dec: gone was only see-through, so its card took the ATTACH panel's clicks."""
+    page = (APP / 'index.html').read_text()
+    assert re.search(r'#loading\.gone\{[^}]*visibility:hidden', page)
+    assert re.search(r'#loading\.mini \.card\{pointer-events:none\}', page)

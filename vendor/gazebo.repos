@@ -1,4 +1,4 @@
-# vendor/gazebo/: Gazebo Harmonic, the simulator `pixi run sim` runs, at the releases
+# vendor/gazebo/: Gazebo Harmonic, the simulator `pixi run virtualcar` runs, at the releases
 # pixi.lock installs (conda-forge, 26 Oct 2026). 18 repositories, each at an exact commit;
 # the comment above each one names its release tag. The library list is Gazebo's own:
 # gazebo-tooling/gazebodistro, collection-harmonic.yaml. Download with pixi run vendor.

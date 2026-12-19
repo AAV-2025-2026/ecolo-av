@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 aav-inputs = { path = "../aav-inputs" }
+
+[lints]
+workspace = true

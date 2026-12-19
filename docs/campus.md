@@ -8,7 +8,7 @@ each chunk also holds its lanes, stop lines and objects ([Map tiles](map-tiles.m
 
 ```sh
 pixi run campus                                       # builds maps/campus/ (about 10 s)
-pixi run sim world:=campus screen_cubes:=true ndt:=true gui:=false
+pixi run virtualcar world:=campus screen_cubes:=true ndt:=true gui:=false
 pixi run dev-window --live --ndt-map maps/ndt/campus.pcd   # in a second terminal
 ```
 
@@ -85,7 +85,7 @@ down between stone banks, and run on 800 m past the map's box, so the whole V sh
 
 | What | How |
 |---|---|
-| the shapes | OpenStreetMap's water; the river is one shape of 123 ways, so it comes whole from `tools/get_carla_osm.sh --water` (`maps/carla/carleton-water.osm`, fetched by `pixi run campus` if missing; without it, no river) |
+| the shapes | OpenStreetMap's water; the river is one shape of 123 ways, so it comes whole from `tools/get_campus_osm.sh --water` (`maps/osm/carleton-water.osm`, fetched by `pixi run campus` if missing; without it, no river) |
 | the surface | one sheet at -1.0 m under all the land (`water.obj`), seen where the land has holes |
 | the banks | upright limestone walls from -1.5 m to the grass (`bank.obj`) |
 | the bridges | a road over the water stays a road: drivable, its kerbs its parapets |

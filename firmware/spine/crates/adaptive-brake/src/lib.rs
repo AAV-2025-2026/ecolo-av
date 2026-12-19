@@ -525,7 +525,7 @@ mod tests {
         b.effectiveness = 0.2; // a very weak brake: gain 3
         let safe = BrakeLimits::default().safe_max_fraction();
         for i in 0..500 {
-            let asked = (i as f64 / 100.0).min(1.0);
+            let asked = (f64::from(i) / 100.0).min(1.0);
             let out = b.update(0.0, asked, Some(2.0), 0.02).unwrap();
             assert!(out.brake <= safe.max(asked) + 1e-12, "{out:?}");
             assert!(

@@ -50,7 +50,7 @@ pub fn announce_stands(
     )?;
     publisher.publish(DataSource {
         header: header(ns, ""),
-        announcer: node.name().to_string(),
+        announcer: node.name().clone(),
         sensors: sensors
             .iter()
             .map(|(name, topic)| SensorSource {

@@ -21,10 +21,10 @@ History: built 8 Nov beside Nav2, the sim's default 14 Nov, the only one since N
 ```
 goal senders ──▶ navigator ──ComputePathToPose──────────────▶ planner
  dev window, map,    │            ──ComputePathThroughPoses────▶
- street_router,      │            ──FollowPath─────────────────▶ the follower (mppi_lag or the MPC)
+ street_router,      │            ──FollowPath─────────────────▶ the follower (the MPC)   
  language_drive,     │            ──ClearEntireCostmap─────────▶ costmaps
  the tools           └──────────── /drivers/nav/navigator/status
-                                   mppi_lag ─▶ velocity smoother ─▶ stop zone ─▶ twist_mux
+                                   mpc  ─▶ velocity smoother ─▶ stop zone ─▶ twist_mux
 ```
 
 The safety locks, the stop zone and twist_mux never change.
@@ -59,13 +59,13 @@ goal ─▶ plan ─▶ follow ─▶ plan again: at most every second, but keep
 | a failed replan, while driving a good path | keep driving; give up after 4 in a row | stops the car at once |
 | through-poses | drop a pose within 1 m, **or once passed along the path** | within 1 m only |
 | waypoints, GPS waypoints | **one through-poses goal**: no stop at each | stop and face each one |
-| recoveries | clear, wait, back up, in turn, 6 at most | the same |
+| recoveries | clear, wait, back up, in turn, 6 at most; a car the stop zone holds backs up first (15 Dec) | the same |
 | lat/lon to the map | navsat_transform's datum (the same UTM steps) | calls `/fromLL` |
 | a new goal | replaces the running one, on any action | refused on the other navigator |
 | a goal in another frame (14 Nov) | `odom` and `base_link` put on the map by the latest /tf; any other refused | any frame tf2 knows, at the goal's stamp |
 | a server that dies mid-goal (14 Nov) | time limits: no plan in 10 s is a timeout (recovered as one); a follower silent for 4 s ends the goal (107); a clear unanswered in 5 s failed | the lifecycle bond (4 s) takes the stack down |
 
-Each change is in `ros/drivers/aav_navigator/PROVENANCE.md`.
+Each change is in `ros/plan/aav_navigator/PROVENANCE.md`.
 
 The other parts around it are ours too: `aav_costmap` (and its map server),
 `aav_planner`, `aav_smoother`, `aav_stop_zone`.
@@ -74,17 +74,17 @@ The other parts around it are ours too: `aav_costmap` (and its map server),
 
 | To | Run |
 |---|---|
-| See it | `pixi run sim` (it reverses; `reversing:=false` for forward only) |
+| See it | `pixi run virtualcar` (it reverses; `reversing:=false` for forward only) |
 | Score it | `pixi run measure controllers --stacks own --tours lot obstacle --runs 3` |
 | The campus route | `pixi run measure controllers --stacks own --tours fieldhouse --speed 2.5` |
 | The graph and a goal | `pixi run sim-check` |
-| Test the maths | `cd ros/drivers/aav_navigator && cargo test -p navigator` |
+| Test the maths | `cd ros/plan/aav_navigator && cargo test -p navigator` |
 
 ## What's missing
 
-- **The goal at speed:** `mppi_lag` passes the campus's first goal at 2.5 m/s.
+- **The goal at speed:** `mppi` passes the campus's first goal at 2.5 m/s.
 - **On the car:** untested; `car.launch.py` runs it.
-- **`IsPathValid`** on the final approach (14 Nov): once a second it asks the planner
+- **`IsPathValid`** on the final approach (14 Nov): twice a second since 14 Dec (once until then) it asks the planner
   (ours, `aav_planner`); a blocked path is planned
   again. Not yet seen in a sim run.
 - **Back up** (reversing only): the navigator backs up through the follower, on a

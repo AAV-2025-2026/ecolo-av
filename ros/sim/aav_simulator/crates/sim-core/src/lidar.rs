@@ -18,6 +18,36 @@ use crate::scene::{Ray, Scene};
 /// A placed model's velocity over the ground (m/s, world frame) by its name; `None`: still.
 pub type Motion<'a> = &'a (dyn Fn(&str) -> Option<Vec3> + Sync);
 
+/// Rays that come back with nothing (physics and sensor parts, section 6): each hit is
+/// lost with chance `base + range_k (r / 100 m)² + glancing`, the last only where the ray
+/// meets the surface more than `glancing_angle` from its normal; capped at 1. The scene has
+/// no reflectivity, so a dark surface is not modelled.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dropout {
+    /// The chance any hit is lost.
+    pub base: f64,
+    /// The chance added at 100 m (grows with the range squared).
+    pub range_k: f64,
+    /// The chance added at a glancing angle.
+    pub glancing: f64,
+    /// rad from the surface's normal past which a ray glances.
+    pub glancing_angle: f64,
+}
+
+impl Dropout {
+    /// The chance a hit at `range` m, `angle` rad from the surface's normal, is lost.
+    #[must_use]
+    pub fn chance(&self, range: f64, angle: f64) -> f64 {
+        let far = self.range_k * (range / 100.0).powi(2);
+        let glancing = if angle > self.glancing_angle {
+            self.glancing
+        } else {
+            0.0
+        };
+        (self.base + far + glancing).clamp(0.0, 1.0)
+    }
+}
+
 /// A lidar's scan pattern and range, as the URDF's `<lidar>` block says.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LidarSpec {
@@ -41,6 +71,10 @@ pub struct LidarSpec {
     pub noise: f64,
     /// Hz.
     pub rate: f64,
+    /// Rays lost (`sensor_noise:=measured`, the lidar's component). `None`: every hit
+    /// returns and no number is drawn for it, so today's scans stay bit for bit (the
+    /// stands model's `lidar_merge` too).
+    pub dropout: Option<Dropout>,
 }
 
 impl LidarSpec {
@@ -57,6 +91,7 @@ impl LidarSpec {
         range_max: 100.0,
         noise: 0.03,
         rate: 10.0,
+        dropout: None,
     };
 
     /// The radar stand-in: the TI IWR6843AOP's view, 61 x 3, ±60°, -1° to +7°, 0.3-8.4 m,
@@ -72,6 +107,7 @@ impl LidarSpec {
         range_max: 8.4,
         noise: 0.05,
         rate: 10.0,
+        dropout: None,
     };
 
     fn step(min: f64, max: f64, n: usize) -> f64 {
@@ -161,17 +197,28 @@ impl Scan {
                         .zip(ring_angles)
                         .zip(ring_noise.iter_mut())
                     {
-                        let (se, ce) = (elevation as f64).sin_cos();
+                        let (se, ce) = f64::from(elevation).sin_cos();
                         for ((cell, speed), &azimuth) in
                             row.iter_mut().zip(speed_row.iter_mut()).zip(steps)
                         {
-                            let (sa, ca) = (azimuth as f64).sin_cos();
+                            let (sa, ca) = f64::from(azimuth).sin_cos();
                             let local = Vec3::new(ce * ca, ce * sa, se);
                             let ray = Ray {
                                 origin: sensor.position,
                                 direction: sensor.rotation.apply(local),
                             };
-                            let hit = scene.cast_named(&ray, spec.range_max);
+                            let hit = match spec.dropout {
+                                // Today's path: no normal needed, nothing more drawn.
+                                None => scene.cast_named(&ray, spec.range_max),
+                                Some(dropout) => {
+                                    scene.cast_hit(&ray, spec.range_max).and_then(|h| {
+                                        let cos = ray.direction.dot(h.normal).abs().min(1.0);
+                                        let lost = h.distance >= spec.range_min
+                                            && n.uniform() < dropout.chance(h.distance, cos.acos());
+                                        (!lost).then_some((h.distance, h.name))
+                                    })
+                                }
+                            };
                             *cell = match hit {
                                 None => f32::INFINITY,
                                 Some((d, _)) if d < spec.range_min => f32::NEG_INFINITY,
@@ -206,9 +253,9 @@ impl Scan {
                 let (ring, step) = (i / width, i % width);
                 let (e, a) = (rings[ring], steps[step]);
                 let p = Vec3::new(
-                    (r * e.cos() * a.cos()) as f64,
-                    (r * e.cos() * a.sin()) as f64,
-                    (r * e.sin()) as f64,
+                    f64::from(r * e.cos() * a.cos()),
+                    f64::from(r * e.cos() * a.sin()),
+                    f64::from(r * e.sin()),
                 );
                 (p, ring as u16)
             })
@@ -370,6 +417,95 @@ mod tests {
         // The level and upward rings see nothing.
         assert!(scan.ranges[15 * 1800..].iter().all(|r| r.is_infinite()));
         assert_eq!(scan.pack().len(), 1800 * 16 * POINT_STEP);
+    }
+
+    /// The share of rays at a wall 10 m ahead that come back, the wall turned `turn` rad.
+    fn wall_returns(turn: f64, dropout: Option<Dropout>) -> f64 {
+        let mut scene = Scene::new(Vec::new());
+        scene.place(
+            "wall",
+            &Mesh::cuboid(Vec3::new(0.2, 60.0, 10.0)),
+            &Pose::new(Vec3::new(10.0, 0.0, 0.0), Rot3::from_yaw(turn)),
+        );
+        let spec = LidarSpec {
+            h_samples: 200,
+            h_min: -0.05,
+            h_max: 0.05,
+            v_samples: 10,
+            v_min: -0.05,
+            v_max: 0.05,
+            dropout,
+            ..LidarSpec::ROOF
+        };
+        let scan = Scan::cast(&spec, &scene, &Pose::IDENTITY, &mut Noise::new(3), 2);
+        scan.ranges.iter().filter(|r| r.is_finite()).count() as f64 / scan.ranges.len() as f64
+    }
+
+    const VLP16_GUESS: Dropout = Dropout {
+        base: 0.01,
+        range_k: 0.2,
+        glancing: 0.5,
+        glancing_angle: 75.0 * std::f64::consts::PI / 180.0,
+    };
+
+    #[test]
+    fn a_glancing_wall_loses_more_rays_than_a_square_one() {
+        let square = wall_returns(0.0, Some(VLP16_GUESS));
+        // Turned 80°: the rays meet it 80° from its normal.
+        let glancing = wall_returns(80f64.to_radians(), Some(VLP16_GUESS));
+        assert!(square > 0.95, "{square}");
+        assert!(
+            glancing < square - 0.3,
+            "square {square}, glancing {glancing}"
+        );
+        // Without dropout every ray at either wall comes back.
+        assert_eq!(wall_returns(0.0, None), 1.0);
+        assert_eq!(wall_returns(80f64.to_radians(), None), 1.0);
+    }
+
+    #[test]
+    fn the_chance_grows_with_range_and_is_capped() {
+        let d = VLP16_GUESS;
+        assert!((d.chance(0.0, 0.0) - 0.01).abs() < 1e-12);
+        assert!((d.chance(100.0, 0.0) - 0.21).abs() < 1e-12);
+        assert!(d.chance(50.0, 0.0) < d.chance(90.0, 0.0));
+        assert_eq!(d.chance(1000.0, 1.5), 1.0);
+    }
+
+    #[test]
+    fn no_dropout_is_todays_scan() {
+        // The cast through cast_hit's path with a zero chance gives the same ranges as
+        // today's path: only the noise's draws differ, so compare without noise.
+        let scene = Scene::new(Mesh::plane(400.0, 400.0).triangles);
+        let lidar = Pose::new(Vec3::new(0.0, 0.0, 1.52), Rot3::IDENTITY);
+        let quiet = LidarSpec {
+            noise: 0.0,
+            ..LidarSpec::ROOF
+        };
+        let none = Dropout {
+            base: 0.0,
+            range_k: 0.0,
+            glancing: 0.0,
+            glancing_angle: 1.5,
+        };
+        let today = Scan::cast(&quiet, &scene, &lidar, &mut Noise::new(9), 4);
+        let zero = Scan::cast(
+            &LidarSpec {
+                dropout: Some(none),
+                ..quiet
+            },
+            &scene,
+            &lidar,
+            &mut Noise::new(9),
+            4,
+        );
+        assert_eq!(
+            today,
+            Scan {
+                spec: quiet,
+                ..zero
+            }
+        );
     }
 
     #[test]

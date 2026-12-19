@@ -1,4 +1,4 @@
-//! The costmap's cubes: what the voxels trial (aav_voxels, `voxels:=true`) tells the costmap
+//! The costmap's cubes: what the voxels trial (aav_voxels_py, `voxels:=true`) tells the costmap
 //! and the stop zone to stop for. The screen's own cubes are its own reading of the
 //! lidar; these are Nav2's, drawn over them as red wireframes (key V).
 //!
@@ -11,7 +11,7 @@
 //! `/perception/voxels/status` is a diagnostic_msgs/DiagnosticStatus: level OK (the
 //! road's slope was fitted) or WARN (taken as flat); values `ms`, `cubes`,
 //! `ground_cubes`, `points`, `fitted`, `roll_deg`, `pitch_deg`, `clouds_dropped`
-//! (aav_voxels' README).
+//! (aav_voxels_py's README).
 
 use crate::{
     cloud::{self, CloudView},
@@ -25,7 +25,7 @@ use map_core::geom::Pose;
 /// What the costmap's cubes need from the settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoxelSettings {
-    /// One cube's edge (aav_voxels' `size`).
+    /// One cube's edge (aav_voxels_py's `size`).
     pub size: Metres,
     /// The most kept; the nearest the car stay.
     pub max_cubes: usize,

@@ -1,0 +1,23 @@
+[package]
+name = "level-node"
+description = "level_body: the body's tilt from the IMU, as two leaf frames on /tf and a status for the watchdog and the screens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "level_body"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+level-core = { path = "../level-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+
+[lints]
+workspace = true

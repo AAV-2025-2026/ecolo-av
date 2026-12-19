@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+# sim-parts: what Ravensim's car and sensor nodes do, with no ROS: the faults on purpose,
+#   the radar's and GPS's and IMU's readings, the battery, what /system/source announces.
+#   cargo test -p sim-parts
+# sim-node: the ROS processes (rclrs), one binary per node. colcon builds them through
+#   CMakeLists.txt.
+members = ["crates/sim-parts", "crates/sim-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Clippy's pedantic lints we keep, as in every Rust package (aav_imu_yahboom's Cargo.toml).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

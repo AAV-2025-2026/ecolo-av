@@ -37,7 +37,7 @@ Good split. Ben's own five levels map onto it cleanly. Four fixes:
 
 ## 2. One world model, one boss
 
-**World model.** A grid has no speed and no meaning. The boss needs "a car 20 m ahead, in my lane, moving", "a stop line in 12 m". Say it as: one world model, **two views**: the grid (for path and steer) and a short list (lanes, tracked things, signs) for the boss. Both from the same sources. [Tracks and memory](2026-11-05_tracks-and-memory.md) is the list.
+**World model.** A grid has no speed and no meaning. The boss needs "a car 20 m ahead, in my lane, moving", "a stop line in 12 m". Say it as: one world model, **two views**: the grid (for path and steer) and a short list (lanes, tracked things, signs) for the boss. Both from the same sources. Tracks and memory is the list.
 
 **Boss (D1).** Sound as a direction. Checked, what exists today:
 

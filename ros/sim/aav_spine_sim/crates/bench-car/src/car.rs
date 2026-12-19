@@ -113,10 +113,10 @@ impl Car for MeasuredCar {
         if dt <= 0.0 {
             return;
         }
-        let dt = dt as f64;
-        self.ticks += (self.speed.abs() * self.ticks_per_metre) as f64 * dt;
+        let dt = f64::from(dt);
+        self.ticks += f64::from(self.speed.abs() * self.ticks_per_metre) * dt;
         for (rolled, speed) in self.front_rolled.iter_mut().zip(self.front) {
-            *rolled += speed.abs() as f64 * dt;
+            *rolled += f64::from(speed.abs()) * dt;
         }
     }
 }
@@ -149,7 +149,7 @@ mod tests {
         }
         assert_eq!(car.speed(), -2.0);
         assert!(
-            (car.wheel_ticks() as i32 - 200).abs() <= 1,
+            (i32::from(car.wheel_ticks()) - 200).abs() <= 1,
             "2 m either way"
         );
         let [l, r] = car.front_rolled();

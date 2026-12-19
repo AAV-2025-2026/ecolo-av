@@ -12,6 +12,7 @@
 //! | [`trace`] | a short recording in RAM, one [`trace::Sample`] a tick, then read out |
 //! | [`step`] | how a measured value followed a step in what was asked: the delay, the 10 to 90 % rise, where it ended (`tools/step_response.py`, ported) |
 //! | [`hardware`] | the hardware tests: fixed moves through the spine's requests, a recording, and a pass rule |
+//! | [`shared`] | the bench shared by many pages (14 Dec): any may send, the newest wins, any let-go ends every press, the throttle pulse's caps, the echo |
 //!
 //! **Nothing here decides what is safe.** A press becomes a [`spine_core::TestRequest`]
 //! (the spine's hardware test mode: throttle at most [`spine_core::TEST_MAX_THROTTLE`],
@@ -34,5 +35,6 @@ pub mod controls;
 pub mod hardware;
 pub mod live;
 pub mod measure;
+pub mod shared;
 pub mod step;
 pub mod trace;

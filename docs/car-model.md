@@ -15,7 +15,6 @@ steering, braking and acceleration ... have the algorithms know about lag".
 | Rust twin | `ros/bringup/aav_description/car-model/` (crate `car-model`) |
 | Shared test vectors | `car-model/vectors.json`, written by `car-model/gen_vectors.py` |
 | Numbers | `vehicle.yaml`: `actuators:`, `wheelbase`, `max_steering_angle` |
-| Old import path | `aav_sim_models.actuator_model` still works: the same objects |
 
 Why `aav_description`: it already holds `vehicle.yaml` and `vehicle.py`, and ego and
 the simulator both depend on it. The model is part of "what the car is".
@@ -104,7 +103,7 @@ spine's speed loop is most of the lag, and the lead can't change that loop.
 
 ## Lag-aware drivers: the contract
 
-A driver that leads for the lag itself (an MPC or MPPI that uses this model) tells ego,
+A driver that leads for the lag itself (the MPC, which uses this model) tells ego,
 so the lag isn't led for twice.
 
 | Step | The driver does |
@@ -119,7 +118,7 @@ it passes the winner's message on **unchanged**. So ego keeps each lag-aware dri
 
 | Slot | Who will publish it |
 |---|---|
-| `nav` | `aav_track`'s lag-aware trackers, the Rust MPPI (both drive through navigation's slot) |
+| `nav` | the MPC (`aav_mpc`, through navigation's slot) |
 | `scripted`, `point`, `ai` | nobody yet |
 
 The slots ego watches are its `lag_aware_drivers` parameter.
@@ -148,7 +147,7 @@ into `odom` with TF at the stamp, then matches it against its plan.
 | `aav_sim_models/test/test_actuator_model.py` | the simulated car is unchanged |
 | `aav_ego/test/test_lag_lead.py` | the lead: when it runs, its limits, ego's limits after it |
 | `aav_ego/test/test_trace_ahead.py` | the trace and the twin |
-| `aav_ego_rs/test/test_ego_rs_node.py` | the node (Rust): a command drives, both nodes answer |
+| `aav_ego/test/test_ego_node.py` | the node (Rust): a command drives, both nodes answer |
 
 After changing either side:
 

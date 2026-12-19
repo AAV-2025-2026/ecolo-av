@@ -21,3 +21,6 @@ serde = { version = "1", features = ["derive"] }
 # The launch file hands the settings over as one JSON parameter (vehicle.stop_zone_params).
 serde_json = "1"
 stop-zone = { path = "../stop-zone" }
+
+[lints]
+workspace = true

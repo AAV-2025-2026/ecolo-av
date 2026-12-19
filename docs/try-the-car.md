@@ -148,8 +148,8 @@ the car-day steps (A6-A11) [Car day's](car-day.md#the-order).
 | Break a sensor | `pixi run sim-fault gps stop`, then `sim-fault gps ok` | the watchdog says STALE, the car stops |
 | Every test | `pixi run ladder all --sim` | one report |
 
-It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ one:
-`pixi run virtualcar esp32_impl:=rust`. No GPU: `tools/software_gl.sh pixi run virtualcar`.
+It never reaches a real car on the same WiFi. Its ESP32 is the Rust firmware's own logic
+(the C++ stand-in went on 17 Dec). No GPU: `tools/software_gl.sh pixi run virtualcar`.
 
 | Proves | Gate to step 2 | Watch |
 |---|---|---|
@@ -159,13 +159,13 @@ It never reaches a real car on the same WiFi. The Rust ESP32 instead of the C++ 
 
 | To | Run | You see |
 |---|---|---|
-| **All of it, in one command** | `pixi run twin-demo` | two cars (MPPI and the MPC) driving round the campus until stopped, the world sim, and one page for every car at <http://127.0.0.1:8790/#views> (pick a car at the top: the browser views and every tab follow it) beside each car's own page (:8781, :8782). Ctrl-C stops all |
+| **All of it, in one command** | `pixi run twin-demo` | two cars (each the MPC) driving round the campus until stopped, the world sim, and one page for every car at <http://127.0.0.1:8790/#views> (pick a car at the top: the browser views and every tab follow it) beside each car's own page (:8781, :8782). Ctrl-C stops all |
 | **Cars round the campus** | `pixi run twin-demo --cars 4` | four cars, started one at a time (about a minute each): two round the ring (University Drive, the roundabout, Campus Avenue), two between lot P4 and the roundabout. They meet on University Drive and wait for each other. Each car's laps and goals in the terminal |
 | One goal each, once | `pixi run twin-demo --once` | as before 5 Dec: two cars from lot P4 to their spots (one waits for the other) |
-| Two algorithms, head to head | `pixi run virtualcars mppi_lag mpc_lag_rs --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4; `--loop` round the routes (`tools/campus_routes.yaml`) |
+| Two cars side by side | `pixi run virtualcars mpc mpc --goal X,Y,YAW` | two whole cars, each on its own domain (61, 62...), at most 4; `--loop` round the routes (`tools/campus_routes.yaml`) |
 | Watch every car | `pixi run world` | each car in its colour, name and domain; **Attach** lights up its lidar, voxels and follow camera |
 | Swap a virtual car's part | its page (`:8780 + n`), **Parts** tab; or `/system/swap_part` | `gps: real → world`: the car pauses about 2 s, then goes on |
-| The views in a browser | `pixi run web-views`, then `aav_web --views` serves them ([aav_web_views](../ros/hud/aav_web_views/README.md)) | the page's **Views** tab: the world, the lidar, the map |
+| The views in a browser | `pixi run web-views`, then `aav_web --views` serves them ([aav_web_views](../ros/view/aav_web_views/README.md)) | the page's **Views** tab: the world, the lidar, the map |
 | A real sky | `sun_time:=2026-12-21T15:30` with `graphics:=pretty` | the sun where it really is over Carleton then |
 
 | Cost of one virtual car (M4 Max, standing) | CPU | Memory |
@@ -207,7 +207,7 @@ seen). Stands rules and the session order: [Car day A6-A9](car-day.md#a9b-the-jo
 | Part | Real | Pretend |
 |---|---|---|
 | The car's body | on stands | `spine_sim`'s model car (`bench`), Ravensim (`virtualcar`), `jacks up --sim` |
-| The ESP32 | the board, on its USB | `sim_esp32` (C++ rules) or `esp32_impl:=rust`; QEMU (`esp qemu-check`) |
+| The ESP32 | the board, on its USB | `sim_esp32` (the Rust firmware's logic); QEMU (`esp qemu-check`) |
 | The RC | the FS-i6X | a PS4 pad (`rc-pad`) |
 | Sensors | the drivers | Ravensim; `sim-fault` breaks one |
 | A drive | a bag (replay) | Ravensim |
@@ -280,11 +280,11 @@ one part at a time [Hardware debug](hardware-debug.md), every test [Tests](tests
             the world sim (pixi run world, on a laptop): every car on one campus
            /  watch only        |                     \
    domain 42                domain 61               domain 62
-   the real car "orin"      virtual car "mppi-1"    virtual car 2
+   the real car "orin"      virtual car "twin-1"    virtual car 2
    car file real.yaml       car file virtual.yaml   its own car file
    ┌──────────────────┐     ┌──────────────────┐
    │ slots → parts    │     │ slots → parts    │◀── swap live: /system/swap_part
-   │ follower mppi_lag│     │ follower mppi_lag│
+   │ follower mpc │     │ follower mpc │
    │ localization auto│     │ gps      real    │
    │ imu, gps, lidar  │     │ localization auto│
    │ safety locks     │     │ safety locks     │
@@ -321,7 +321,7 @@ More: [the design](designs/2026-12-03_digital-twin.md),
 
 | Screen | Command | For | More |
 |---|---|---|---|
-| The world view (Bevy) | virtual: `pixi run ravensim`; the real car: `pixi run screens --car` (listen only) | 3D, the lidar, the map; pages SENSORS, WHERE AM I, WHAT IT SEES, PLAN | [aav_dev_window](../ros/hud/aav_dev_window/README.md) |
+| The world view (Bevy) | virtual: `pixi run ravensim`; the real car: `pixi run screens --car` (listen only) | 3D, the lidar, the map; pages SENSORS, WHERE AM I, WHAT IT SEES, PLAN | [aav_dev_window](../ros/view/aav_dev_window/README.md) |
 | The HUD (raylib) | `pixi run hud` | speed, who drives, READY / NOT READY | [HUD](hud.md#the-hud-in-rust-raylib) |
 | The map window | `pixi run map` | the street map; F2 the hardware page; D who is driving | [map window](hud.md#the-map-window-big-screen) |
 | The hardware panel | `pixi run hw-panel` | every sensor's number; GRAPHS: the hops (this computer only) | [hardware panel](hud.md#the-graphs-page) |
@@ -400,6 +400,20 @@ Not built yet: a parked GPS report (fix rate, status, spread over 2 min, one ver
 | `packets` but no `points` | `ros2 topic hz /sensors/lidar/points` | the cloud node not running: our stack's log |
 | Points, but no screen shows them | `ros2 run tf2_ros tf2_echo base_link lidar_link` | `lidar_link` missing: the description isn't running |
 | Under 10 Hz | `pixi run drop-in` | the network, or the Orin busy (`tegrastats`) |
+
+### When a screen says NO CAMERA
+
+The camera is optional: the car still drives, but **no stop sign is seen**. The HUD
+shows NO CAMERA in red, and the web page's Nodes tab a NO CAMERA row (12 Dec).
+
+| Words after NO CAMERA | Likely cause | Fix |
+|---|---|---|
+| `... is missing. Make it with ...` | the model file isn't there | export it on a laptop (`pixi run -e ml python3 tools/export_model.py --format onnx`) and copy it to `models/` (docs/perception.md) |
+| `no ONNX Runtime library` | the car kit's Jetson ONNX Runtime isn't installed | `car_install.sh` with the kit's `onnxruntime/` (docs/onnx.md) |
+| `decoder:=... which this computer lacks` | no decoder program | the Orin's JetPack GStreamer, or `decoder: auto` |
+| `detector: none` | the machine file turns it off on purpose | `detector: rfdetr` in `camera_stream` |
+
+Read it whole: `ros2 topic echo --once --qos-durability transient_local /perception/camera/status`.
 
 ### Recording, and the work at home
 

@@ -238,7 +238,7 @@ impl FinderNode {
             msg.step as usize,
             Encoding::from_ros(&msg.encoding)?,
         )?;
-        let x = input(&picture, self.model.meta())?;
+        let x = input(&picture, self.model.meta());
         let answers = self.model.run(&x)?;
         let lines = decode(
             &answers.loc,

@@ -1,6 +1,6 @@
 [package]
 name = "lanelet-map"
-description = "Lanelet2 maps in Rust: the standard .osm format read (points, lines, lanelets, stop lines, right of way), the routing graph and A* over lanes. No ROS. Our own code after Lanelet2's format (TODO 175)."
+description = "Our lane layer (lanemap/: lines, lanes, stop lines in YAML, one file a tile) and Lanelet2's .osm read for its importer; the routing graph, A* over lanes, the lane at a point, the validator. No ROS."
 version = "0.1.0"
 edition = "2021"
 license = "TODO"
@@ -14,4 +14,25 @@ publish = false
 # MIT or Apache-2.0: a small read-only XML tree, enough for Lanelet2's .osm files.
 roxmltree = "0.20"
 # MIT or Apache-2.0: an R-tree of the centre lines, for `nearest` (TODO 201).
-rstar = "0.12"
+rstar = "0.14"
+# MIT or Apache-2.0: the lane layer's YAML files read (map-tiles' choice too).
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "3"
+# MIT or Apache-2.0: lanemap-json's output, and quoted names in the lane layer's files.
+serde_json = "1"
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+[lints]
+workspace = true

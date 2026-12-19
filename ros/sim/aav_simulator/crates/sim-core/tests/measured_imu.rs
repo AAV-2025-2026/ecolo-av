@@ -123,6 +123,29 @@ fn at_rest_it_reads_g_up_within_its_noise() {
 }
 
 #[test]
+fn at_rest_plain_reads_g_up() {
+    // RavenBody CUJ 3: plain's code path with its white noise off, 10 s standing still.
+    let mut quiet = settings(ImuModel::default(), false, 1);
+    quiet.profile = NoiseProfile::Plain;
+    quiet.noise = SensorNoise {
+        gyro: 0.0,
+        accel: 0.0,
+        ..SensorNoise::default()
+    };
+    let r = readings(quiet, STILL, 10.0);
+    // 50 Hz: plain's rate.
+    assert_eq!(r.len(), 501);
+    assert_eq!(GRAVITY, 9.81, "Ben's number (DQ4)");
+    for reading in &r {
+        let a = reading.linear_acceleration;
+        assert!(
+            (a.z - GRAVITY).abs() < 1e-6 && a.x.abs() < 1e-6 && a.y.abs() < 1e-6,
+            "{a:?}"
+        );
+    }
+}
+
+#[test]
 fn the_same_seed_gives_the_same_stream_on_1_and_8_threads() {
     let one = readings(settings(guess(), true, 1), AWAY, 2.0);
     let eight = readings(settings(guess(), true, 8), AWAY, 2.0);

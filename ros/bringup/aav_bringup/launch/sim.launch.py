@@ -11,7 +11,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [actuator_model:=true] [speed_loop:=default|smooth|lqi|firm] [speed_loop_model:=]
       [sim_speed:=]
       [payload:=0] [adaptive_brake:=false]
-      [reversing:=true] [controller:=] [planner:=] [tracker:=] [costmap:=] [navigator:=]
+      [reversing:=true] [planner:=] [tracker:=] [costmap:=] [navigator:=]
       [smoother:=] [behaviour:=]
       [amcl:=false] [amcl_impl:=rust] [voxels:=false] [voxels_impl:=rust] [kerbs:=]
       [ego_impl:=rust]
@@ -19,29 +19,30 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [behaviour_impl:=rust] [watchdog_impl:=rust] [localization_health_impl:=rust]
       [io_mux_impl:=rust] [stop_sign_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
-      [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_map:=maps/ndt/test_lot.pcd]
-      [kiss_icp:=false]
-      [kiss_ekf:=false] [lane_pose:=false]
+      [ndt:=false] [ndt_ekf:=auto] [pose_source:=gps] [ndt_gate:=wide]
+      [ndt_map:=maps/ndt/test_lot.pcd]
+      [gps_cov_scale:=1.0]
+      [lane_pose:=false] [lane_pose_impl:=rust]
       [plan_around:=true] [things:=false]
       [watchdog:=true] [geofence:=true] [geofence_radius:=]
       [watch_hud:=false] [faults:=false] [spine:=false] [arm:=true]
-      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp] [esp32_status_port:=8766]
+      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=rust] [esp32_status_port:=8766]
       [legacy_impl:=rust]
       [bridge:=rust|python]
       [ghost:=false] [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
       [season:=auto] [sun_time:=]
-  pixi run sim                                     the virtual car: setup:=car (below)
-  pixi run sim world:=road                         the road: the car's camera and radar
-  pixi run sim world:=campus                       Carleton, every level ours
-  pixi run sim stack:=best                         every level's champion (as the car)
-  pixi run sim path:=hybrid_rs steer:=mpc_lag_rs   one level's league option each (stacks.yaml)
+  pixi run virtualcar                                   the virtual car: setup:=car (below)
+  pixi run virtualcar world:=road                       the road: the car's camera and radar
+  pixi run virtualcar world:=campus                     Carleton, every level ours
+  pixi run virtualcar stack:=best                       every level's champion (as the car)
+  pixi run virtualcar path:=hybrid steer:=mpc one level's league option each
 
 Named set-ups (setup:=, aav_description's setups.py; docs/wrap-up.md section 3): a few
-switches under one name, as stack:= names the algorithms. `pixi run sim` passes
+switches under one name, as stack:= names the algorithms. `pixi run virtualcar` passes
 setup:=car: Ravensim as today's car (world:=road esp32:=true), every topic the car has
 (pixi run check virtual). With no setup:= (every test, dry-run, sim-check, car-test --sim)
 world:= and esp32:= keep their old defaults, empty and false. world:= and esp32:= are
-declared empty ("the set-up's choice"), so one given by hand wins: pixi run sim
+declared empty ("the set-up's choice"), so one given by hand wins: pixi run virtualcar
 world:=test_lot is the car's set-up in the test lot.
 
 Ours is the default (Ben, 14 Nov: "Ours default now, then delete"): stack:=ours sets the
@@ -53,9 +54,10 @@ lanes:= pick that level's option by its name in stacks.yaml (path:=lane), over
 the stack's pick; a single switch given by hand (planner:=) still wins over both.
 stack:= (empty): no stack, each switch as given, else the champions'. The real
 car (car.launch.py) keeps its own choices until ours wins there too.
-  pixi run -e ml sim world:=road perception:=true  adds the detector and the stop-sign watcher
-  pixi run sim world:=test_lot sim_speed:=3 hud:=true   Ravensim, navigation, the HUD
-  pixi run sim world:=test_lot map:=true           ... and the big screen's map window
+  pixi run -e ml virtualcar world:=road perception:=true
+                                          adds the detector and the stop-sign watcher
+  pixi run virtualcar world:=test_lot sim_speed:=3 hud:=true   Ravensim, navigation, the HUD
+  pixi run virtualcar world:=test_lot map:=true           ... and the big screen's map window
 
 world:=empty pairs with the empty map (phase 2); world:=test_lot with
 maps/example_lot.yaml (phase 3); world:=road, the bench's road in 3D, with the empty
@@ -111,7 +113,7 @@ bench's argument names:
                       virtual one): the IMU's model (config/sensors/imu_yahboom.yaml,
                       GUESS until measured on the stand), 200 Hz, its seed, its mount
                       error; imu_model.<key>:=<number> typed by hand wins (physics and
-                      sensor parts, step 1). The GPS's (config/sensors/gps_ublox.yaml,
+                      sensor parts, step 1). The GPS's (config/sensors/zed_f9r.yaml,
                       GUESS): drift, and jumps and no fix near buildings, its covariance
                       growing with them; gps_model.<key>:=<number> wins (step 2)
   run_info            always: which algorithms the run uses, from these arguments, on
@@ -128,44 +130,27 @@ bench's argument names:
   sim_speed:=3        a higher top speed (m/s, up to 5), for ego and the follower, simulators only:
                       the car's 1.0 m/s cap (ego.yaml, nav2.yaml) is for its first drives.
                       ego refuses it outside a simulator
-  planner:=diffusion  a model draws the path, a guard checks it, our planner's path when it
-                      fails (aav_diffusion_planner, a trial: pixi install --locked -e
-                      learn, pixi run diffusion train first); diffusion_model:=<.onnx>
-                      another model; diffusion_record:=<folder> each plan's inputs, to
-                      replay offline; diffusion_smoothing:=average the 2 Nov smoothing;
-                      diffusion_impl:=rust the model from Rust (aav_diffusion_rs), with
-                      diffusion_provider:=auto (Core ML on a Mac; docs/onnx.md).
-                      own (the default): our planner (aav_planner: Nav2's lattice in
+  planner:=own        (the default) our planner (aav_planner: Nav2's lattice in
                       Rust; docs/own-planner.md). Nav2's planners went on 17 Nov.
                       lattice_headings:=32: the lattice's trial file, 32 headings
                       plan_smoothing:=strong: the planner's smoother pulls harder, so a
                       road at an angle is no staircase (a challenger, TODO 168)
-                      mppi_lag_steer_gamma:=0.05: mppi_lag's control cost on its steering
-                      (empty: nav2.yaml's gamma, 0.015), a challenger: less sampling
-                      jitter (TODO 168)
-                      mppi_lag_batch:=1000: mppi_lag's samples a tick (empty: 2000),
-                      a challenger: half the work a tick (TODO 152; steer:=mppi_lag_1k)
-                      mpc_lag_corridor:=true: mpc_lag_rs keeps between its lane's two
+                      mpc_corridor:=true: mpc keeps between its lane's two
                       lines, from the world's lane map (with path:=lane or
                       lane_costs:=true; a challenger, Ben 26 Nov); the tube elsewhere
-                      mppi_lag_sampling:=smooth: mppi_lag samples the steering's
-                      change, so its commands come out smooth (TODO 212, a challenger)
-                      lattice_moves:=smooth|smooth_fast: the lattice's trial moves,
-                      curvature no faster than the steering turns (tools/lattice_smooth.py)
                       planner_search:=hybrid: ours runs Nav2's Hybrid-A* ported instead
-                      of the lattice (a challenger, the league's hybrid_rs)
-  tracker:=mpc_lag_rs another path follower (mppi_lag, ours in Rust, is the default;
-                      mpc_lag_rs: the one MPC), on the same planner, smoother and stop
-                      zone. Both reverse
-  costmap:=own, navigator:=own, smoother:=own, controller:=mppi
+                      of the lattice (a challenger, the league's hybrid)
+  tracker:=mpc        the path follower: the one MPC with its barriers, the only one
+                      since 15 Dec (MPPI went: save/mppi-2026-12-15). It reverses
+  costmap:=own, navigator:=own, smoother:=own
                       each the only option since Nav2 went (17 Nov, TODO 184; its scores:
                       docs/history/league-results-2026-11-16.md)
   behaviour:=false    no behaviour planner (on by default with stack:=ours). On:
                       the behaviour states and a speed cap on the follower from the stopping law
-                      (aav_behaviour_rs, a trial: docs/stopping.md); it also sends the road ahead
+                      (aav_behaviour, a trial: docs/stopping.md); it also sends the road ahead
                       (/world/road_ahead), and ego holds navigation to it (ego road_ahead:=true)
   kerbs:=true         the kerbs (TODO 119), where the lidar runs: the Rust voxels node finds
-                      steps in the ground (aav_voxels_rs steps:=true) and the local
+                      steps in the ground (aav_voxels steps:=true) and the local
                       costmap's kerb_layer and the stop zone read them. Empty: the
                       stack's choice (on in ours since 16 Nov; stacks.yaml's kerbs level)
   lane_map:=world    with behaviour:=true: the road ahead's line is the lane's centre, from
@@ -193,15 +178,16 @@ bench's argument names:
                       centre, the lattice joining the car and the goal to it; off the map,
                       or a world with none (the test lot), the lattice alone.
                       Empty: the stack's choice (on in stack:=ours, else off)
-  lane_graph:=lanelet2  with lane_route: route on the Lanelet2 map beside the lane map
-                      (pixi run campus: maps/campus/campus.osm; lanelet-map in Rust): its
-                      lanes, their neighbours, the stop lines on the way. lanes_yaml: the
-                      lane map's roads; a world with no Lanelet2 map uses them too.
-                      Empty: the stack's choice (TODO 175, step 6)
-  lanes_from:=tiles   with lane_route and lane_graph:=lanelet2: the planner's lanes from
-                      the map tiles (maps/campus/chunks/lanes/) round the car and along the
-                      route, loaded as it goes, routed on the whole road graph (a
-                      challenger, 2 Dec); osm (the default): the .osm, whole
+  lane_graph:=lanemap  with lane_route: route on the lane layer (a challenger, the lane
+                      layer plan; lanelet-map in Rust): its lanes, their neighbours, the
+                      stop lines on the way; a tiles folder's lanemap/, lanemap:=<folder>
+                      (empty: the world's own, as lanemap:=world); a folder without one is
+                      refused at the start. lanes_yaml: the lane map's roads. Empty: the
+                      stack's choice. (lanelet2, Lanelet2's .osm, and lanes_from:= went on
+                      18 Dec: the lane layer plan's step 10.)
+  lanemap:=world      every lane part (planner, behaviour, costmap, corridor, lane pose)
+                      on this world's lane layer: worlds/road.lanemap (in git), the
+                      campus's maps/campus/chunks-1 (pixi run campus); or a tiles folder
   local_chunks:=true  with costmap_chunks: the local costmap's static layer from the 3 x 3
                       chunks round the car too, so no costmap reads /map (TODO 175).
                       Empty: the stack's choice (true in ours since 16 Nov)
@@ -212,7 +198,7 @@ bench's argument names:
                       clothoid, the curvature continuous (TODO 211, a challenger: a tie
                       on University Drive); arc (the default): circle arcs
   things:=true        the lidar's cubes as things with an id, a speed and a memory, on
-                      /world/things (aav_things_rs; voxels runs for it): only with nav:=true
+                      /world/things (aav_things; voxels runs for it): only with nav:=true
                       and the lidar. The behaviour planner waits for what moves (a hold
                       for anything moving near, 17 Nov). Empty: the stack's choice (on in
                       ours, where nav and the lidar run)
@@ -227,39 +213,52 @@ bench's argument names:
                       it drop
   amcl:=true          AMCL beside the global EKF, scored only (docs/trials.md): only
                       in world:=test_lot with nav:=true and the lidar, from the start pose;
-                      (aav_amcl_rs; stock nav2_amcl removed 20 Nov)
+                      (aav_amcl; stock nav2_amcl removed 20 Nov)
   voxels:=true        our local costmap and the stop zone read the lidar as 0.25 m
                       cubes (aav_voxels, a trial: docs/designs/2026-10-30_voxels.md)
                       instead of the flat scan; only with the lidar
-  lidar_impl:=rust    lidar_scan is aav_lidar_rs's (the default since 17 Nov; the Python
+  lidar_impl:=rust    lidar_scan is aav_lidar's (the default since 17 Nov; the Python
                       one went on 22 Nov, tag save/python-fallbacks-1)
   lane_finder_impl:=learned  the learned lane_finder (aav_lane_finder_learned, a
-                      challenger) in the Rust one's place (aav_lane_finder_rs, the default
+                      challenger) in the Rust one's place (aav_lane_finder, the default
                       since 18 Nov; the Python one went on 22 Nov), with lane:=true or
                       lane_pose:=true: the same topics
-  voxels_impl:=rust   the Rust voxels node (aav_voxels_rs) in the Python one's place, for
+  voxels_impl:=rust   the Rust voxels node (aav_voxels) in the Python one's place, for
                       voxels:=true or screen_cubes:=true: the same topics and answers
-  detector_impl:=auto with perception:=true, the Rust detector (aav_detector_rs: RF-DETR's
-                      ONNX through ONNX Runtime, Core ML on a Mac) where it can run, else
-                      the Python one: the same name and topics (docs/onnx.md)
-  ego_impl:=rust      ego and look_ahead in Rust, one process (aav_ego_rs), in the Python
+  nav_group:=false    costmap, planner, navigator, smoother and follower each its own
+                      program; true (the default since 15 Dec, TODO 23): one program,
+                      aav_nav_group, the same nodes and answers, 4 fewer processes
+  voxel_map:=false    the local costmap's lidar layer reads the scan, as before 15 Dec;
+                      empty (the default): the one voxel map (aav_voxel_map, TODO 22)
+                      feeds it wherever the lidar is drawn; the stop zone keeps the scan
+  lidar_group:=false  lidar_scan, voxels, things and radar_clusters each its own
+                      program, as before 13 Dec; true (the default): one program, the
+                      same nodes and topics (aav_lidar_group;
+                      docs/designs/2026-12-13_lidar-merge.md)
+  detector_impl:=rust with perception:=true, the detector (aav_detector: RF-DETR through
+                      Core ML itself on a Mac, ONNX Runtime elsewhere; docs/onnx.md). The
+                      only one since 17 Dec (the Python, aav_detector_py, removed; tag
+                      save/camera-stream-detector-py-2026-12-17); auto means rust
+  ego_impl:=rust      ego and look_ahead in Rust, one process (aav_ego), in the Python
                       nodes' place: the same node names, topics and answers (TODO 185);
                       the default on the car and here since 16 Nov; the only one since
                       22 Nov (aav_ego's two Python nodes removed)
-  behaviour_impl:=rust  the behaviour node in Rust (aav_behaviour_rs), with behaviour on
+  behaviour_impl:=rust  the behaviour node in Rust (aav_behaviour), with behaviour on
                       (TODO 185); the only one since the Python went on 20 Nov
-  watchdog_impl:=rust  the sensor watchdog in Rust (aav_watchdog_rs): the same topics and
+  watchdog_impl:=rust  the sensor watchdog in Rust (aav_watchdog): the same topics and
                       answers as the Python's had; the only one since 20 Nov (Ben, 16 Nov:
                       "watchdog in rust sure")
-  stop_sign_impl:=rust  with perception:=true, stop_sign_watcher in Rust (aav_stop_sign_rs):
-                      the default since 17 Nov, the only one since 22 Nov (the Python,
-                      aav_detector's, removed; tag save/python-fallbacks-1)
-  io_mux_impl:=rust  the sensor mux and the output mux in Rust (aav_io_mux_rs): the same
+  stop_sign_impl:=rust  with perception:=true, stop_sign_watcher in Rust (aav_stop_sign):
+                      the default since 17 Nov, the only one since 22 Nov (the Python
+                      removed; tag save/python-fallbacks-1)
+  io_mux_impl:=rust  the sensor mux and the output mux in Rust (aav_io_mux): the same
                       node names, topics and answers; the default on the car and here
                       since 17 Nov (Ben: "Rust tomorrow"); the only ones since 22 Nov
                       (the Python, aav_io_mux's, removed)
+  lane_pose_impl:=rust  lane_pose in Rust (aav_lane_pose, the default since 13 Dec:
+                      lane_fix.py's answers on shared vectors; the Python went 15 Dec)
   localization_health_impl:=rust  localization_health in Rust
-                      (aav_localization_health_rs): warn only (TODO 185); the only one
+                      (aav_localization_health): warn only (TODO 185); the only one
                       since the Python went on 20 Nov
   ndt:=true          NDT on the saved lidar map (aav_ndt, Rust), scored only, never TF
                       (docs/designs/2026-10-29_ndt.md): only in world:=test_lot with the
@@ -269,6 +268,10 @@ bench's argument names:
                       held (TODO 175). Empty: on the campus, its chunks when pixi run
                       campus made them (scored as good as the whole map, 15 Nov), else the
                       whole map; off: the whole map; a folder: those chunks
+  ndt_cubes:=         with NDT on chunks, where its cubes come from. Empty (the default
+                      since 15 Dec): voxels, the one voxel map's voxels/ layer beside them
+                      (levels 3-5, voxel-bake's; pixi run campus bakes it), where it was
+                      baked, else pcd; pcd: the chunks' points (scores: docs/trials.md)
   ndt_ekf:=auto       NDT as above (ndt:=true is implied), and ekf_global takes its pose
                       (x, y, yaw) beside the GPS (aav_localization config/ekf_global_ndt.yaml).
                       auto, the default since 3 Dec: on where the world has its NDT map
@@ -281,16 +284,13 @@ bench's argument names:
                       says HOLD when neither is. The watchdog watches gps_check (the GPS's
                       checks, warn only) and pose_check (stops on HOLD) in gps's place; the
                       geofence's fix is /localization/pose_check/fix. Default gps: today's
-  kiss_icp:=true      KISS-ICP lidar odometry (aav_kiss_icp), scored only, never TF or an
-                      EKF (docs/designs/2026-10-30_kiss-icp.md): any world with the lidar;
-                      needs the kiss environment once (pixi install --locked -e kiss)
-  kiss_ekf:=true      a trial: KISS-ICP as above (kiss_icp:=true is implied), and ekf_local
-                      takes its twist (vx, vyaw) beside the wheels and the IMU
-                      (aav_localization config/ekf_local_kiss.yaml; docs/trials.md).
-                      Default false: the local EKF on the wheels and the IMU alone
-  odom_lidar:=kinematic_icp  with kiss_icp or kiss_ekf: Kinematic-ICP's idea in Rust
-                      (aav_kinematic_icp, TODO 216, a challenger): one arc a step, the
-                      wheels its prior; the same topics as KISS-ICP
+  ndt_min_score:=     NDT's poor-fit floor (score per point). Empty: the world's (the
+                      campus 1.3 since 14 Dec, else ndt.yaml's 2.3); a number wins
+                      (6 Dec, docs/trials.md)
+  ndt_gate:=wide      the default since 14 Dec (6 Dec's challenger won): ekf_global refuses
+                      NDT's fits only past 20 sigma, not 5, so NDT pulls it back at once
+                      after a stretch on a drifting GPS (aav_localization
+                      config/ekf_global_ndt_wide.yaml; docs/trials.md); narrow: as before
   lane_pose:=true     a trial (TODO 155): the lane finder as a pose sensor. lane_finder runs
                       (as lane:=true, without the lane follower) and lane_pose
                       (aav_lane_pose) turns its lines and the lane map (lane_map:=, else
@@ -313,7 +313,7 @@ bench's argument names:
                       beside the car's line to the point on it, no swerve near the goal;
                       off, the default: the asked goal (navigation.launch.py)
   joy_teleop:=ackermann  a challenger (1 Dec), with teleop:=true: our joystick driver
-                      (aav_joy_teleop_rs), the stick the wheels' angle, and its car command
+                      (aav_joy_teleop), the stick the wheels' angle, and its car command
                       beside each twist (ego steers by it with car_command:=true); stock,
                       the default: teleop_twist_joy (teleop.launch.py)
   car_command:=true   a challenger (1 Dec): Ackermann down the stack - navigation's
@@ -326,7 +326,7 @@ bench's argument names:
                       (navigation.launch.py)
   reference:=path     the fallback: the follower's speed the path's flat one. trajectory,
                       the default since 3 Dec (1 Dec), with trajectory:=true and behaviour:
-                      the follower (mppi_lag, mpc_lag_rs) takes its speed from the
+                      the follower (mpc) takes its speed from the
                       trajectory, the line it follows stays the path's; with another
                       tracker or no trajectory, the path's (navigation.launch.py)
   map_correction:=slow  the default since 29 Nov (Ben: the straight-line wander cut 3 to 4
@@ -355,28 +355,32 @@ bench's argument names:
                       (the spine's own firmware logic: arming, its 100 ms command
                       watchdog, both e-stops, faults, its speed loop) -> the actuator
                       model -> Ravensim; its measurements back as CAN frames ->
-                      spine_bridge -> /vehicle/*. arm:=true arms it after 12 s;
-                      bridge:=python runs aav_spine's Python spine_bridge, not the Rust one
+                      spine_bridge -> /vehicle/*. arm:=true arms it after 12 s
   rc_pad:=true        with spine:=true: an RC receiver on the spine, and a PS4 gamepad as
                       the FS-i6X (aav_spine_sim's rc_pad): the firmware's RC rules drive
                       Ravensim's car. rc_pad_mode:=high (manual, the default) or low
                       (normal: the right stick up gives the car to the computer)
   esp32:=true         today's car in the loop: ego -> legacy_uart_bridge (the car's own)
-                      -> 13-byte frames over local TCP -> sim_esp32 (the 2025-26 C++
-                      firmware's logic: its throttle ramp, brake, no timeout) -> the
+                      -> 13-byte frames over local TCP -> sim_esp32 (the Rust
+                      firmware's own logic, aav_spine_sim's virtual_esp32) -> the
                       actuator model -> Ravensim. esp32_loop:= is the bridge's
                       speed_loop.mode: pi (the default here) or open (the 2025-26 mapping)
-                      legacy_impl:=rust (the default, aav_legacy_rs) or python picks the
+                      legacy_impl:=rust (the default, aav_legacy) or python picks the
                       bridge's language. Like the car, it also runs the boot self-test
                       (actuators: the bridge's frames) and a battery stand-in (mock_battery)
-                      esp32_impl:=cpp (the default: sim_esp32, the C++ in Python) or
-                      rust (aav_spine_sim's virtual_esp32: the Rust firmware's own logic,
-                      the same port, topic and page, plus Controls, Measure and Tests at
-                      http://127.0.0.1:8766/bench; web screens step 4)
+                      esp32_impl:=rust only (17 Dec: the C++ in Python went); its page
+                      has Controls, Measure and Tests at http://127.0.0.1:8766/bench
   ghost:=true        a pretend person only navigation sees (aav_ghost), for stopping tests
                       with nothing in the world: pixi run ghost ahead 10, pixi run ghost off.
                       Its own costmap layer and stop zone source: it only adds
                       (docs/ghost-obstacles.md)
+  world_peer:=true   the peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md):
+                      world_link sends this car's body to the world domain 101 and brings the
+                      others' in; sim_bodies places them in this Ravensim. world_range:=SUBNET
+                      (LOCALHOST for a test on one computer), world_domain:=101. Off by default.
+                      virtual_things:=true (with it): the others as virtual things, into
+                      perception (their own stop zone source and costmap layer, a second
+                      behaviour tracker, the MPC's circles) instead of this Ravensim
   actuator_model:=false  the old instant car instead of the actuator model (sim_adapter;
                       vehicle.yaml's actuators:), to compare the two
   actuators:="throttle_lag=0.3,drag=0.2"  the simulated car's own actuator numbers, over
@@ -384,6 +388,19 @@ bench's argument names:
                       car for the hallway fits to find (car-test --hallway --sim, TODO 248)
   wheel_noise:=0.05 wheel_slip:=0.02 noise_seed:=1  noisy, slipping wheels (Ravensim's;
                       0: off)
+  body_springs:=true  the body on springs (vehicle.yaml's body_springs:): braking, speeding
+                      up and turning pitch and roll the sensors; off by default, a flat body
+  level_body:=true    the level body (aav_level_body, TODO 5c): the IMU's tilt as
+                      base_link -> body -> body_lidar, voxel_map's cloud levelled with it;
+                      the IMU's self-check on the watchdog (warn only). Off by default
+  deskew:=true        voxel_map moves each lidar point to the cloud's stamp (a per-point
+                      time field; Ravensim's lidar has none: no change). Off by default
+  places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
+                      this repository); hall_scene:=hall; the Lab too, in maps/scenes/lab
+                      unless lab:= names another folder
+  lab:=maps/scenes/lab  the web page's Places tab, Lab (with on_stands:=true, as on the car):
+                      steering calibration, pedal pulses, the room recorded and baked into
+                      that folder; things takes the baked room out
   on_stands:=true     Ravensim's car starts on stands (on jacks): the rear wheels spin and
                       steer, the car stays put; pixi run jacks down lowers it (TODO 272).
                       speed_wheels:=front: the odometry reads the front wheels, as today's
@@ -401,7 +418,7 @@ bench's argument names:
                       follower copes with a car slower than it was told (1.0: as written)
   speed_loop:=firm    the spine's speed loop profile the modelled car runs (default,
                       smooth, lqi, firm), and the one every model of the car assumes: the
-                      path follower's (mppi_lag, mpc_lag_rs; the MPC refuses lqi),
+                      path follower's (the MPC refuses lqi),
                       ego's trace and the behaviour planner's stopping
                       law (TODO 163). The real car's spine runs default
   speed_loop_model:=smooth  the loop every model of the car assumes, when it is not the
@@ -428,14 +445,14 @@ The empty and test_lot worlds render nothing, so they run headless anywhere, and
 camera's parts need world:=road. Every node runs on simulated time.
 """
 
-import importlib.util
 import os
+import sys
 
 from aav_description import car_file as car_files, cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
                                       DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE)
 from aav_sim_models import sources, worlds
-from aav_spine import bridges
+from aav_spine_py import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, LogInfo,
@@ -443,6 +460,7 @@ from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, Log
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetParameter
 from launch_ros.substitutions import FindPackageShare
+import yaml
 
 MAPS = {'empty': 'empty.yaml', 'test_lot': 'example_lot.yaml', 'road': 'empty.yaml',
         'proving_ground': 'proving_ground.yaml',   # the empty map, 100 m longer east (rung 5)
@@ -491,25 +509,23 @@ def map_stops_file(share, world, given):
         return ''
 
 
-def detector_or_warning(impl, root, torch=True):
+def detector_or_warning(root, platform=sys.platform, exists=os.path.exists):
     """
     Return why the detector can't run here ('' if it can), as a warning to print.
 
-    The Rust detector reads models/rf-detr-nano.onnx (not in git: pixi run get models,
-    then tools/export_model.py --format onnx). Without it the virtual car still starts:
-    the stop-sign watcher runs, sees nothing, and the map's stop lines still stop the car.
-    auto: detector.launch.py takes the Python one where the Rust one can't run, so it only
-    can't start with neither the model nor PyTorch (torch) here.
+    The detector reads models/rf-detr-nano.onnx (a Mac: the .mlpackage first; not in git:
+    pixi run get models, then tools/export_model.py --format onnx or coreml). Without it
+    the virtual car still starts: the stop-sign watcher runs, sees nothing, and the map's
+    stop lines still stop the car. detector.launch.py also checks ONNX Runtime's library
+    on Linux, and says so if it is missing.
     """
-    if impl == 'python' or (impl == 'auto' and torch):
+    models = [os.path.join(root, m) for m in vehicle.detector_models('', platform)]
+    if any(exists(m) for m in models):
         return ''
-    model = os.path.join(root, 'models', 'rf-detr-nano.onnx')
-    if os.path.isfile(model):
-        return ''
-    return (f'perception:=true: no {model}, so no detector (pixi run get models, then '
-            'pixi run -e ml python3 tools/export_model.py --format onnx; docs/onnx.md). '
-            "The stop-sign watcher runs and sees nothing; the map's stop lines still stop "
-            'the car')
+    return (f'perception:=true: no {" or ".join(models)}, so no detector (pixi run get '
+            'models, then pixi run -e ml python3 tools/export_model.py --format onnx; '
+            "docs/onnx.md). The stop-sign watcher runs and sees nothing; the map's stop "
+            'lines still stop the car')
 
 
 def campus_costmap_chunks(given, world):
@@ -531,8 +547,41 @@ def campus_costmap_chunks(given, world):
     return os.path.abspath(given)
 
 
+# The detector's floor with things named: the things' name_still_vehicle_score (14 Dec).
+NAMES_CONFIDENCE = '0.3'
+
+
 # The parts that read the camera, so need a world that renders it.
+def detector_labels(context, road_users):
+    """
+    Return the labels the detector keeps: stop signs, and the road users when asked.
+
+    stop_sign_watcher needs only the stop sign (it picks it out itself). The things' names
+    (things_names:=true) and camera_obstacles need the road users too: camera_obstacles.yaml's
+    classes, as car.launch.py's stream_labels. Without them a parked car is never named
+    (sim-check --parked-car, 12 Dec).
+    """
+    labels = ['stop sign']
+    if road_users:
+        path = os.path.join(FindPackageShare('aav_camera_obstacles').perform(context),
+                            'config', 'camera_obstacles.yaml')
+        with open(path) as f:
+            classes = yaml.safe_load(f)['camera_obstacles']['ros__parameters']['classes']
+        labels += [c for c in classes if c not in labels]
+    return ','.join(labels)
+
+
 CAMERA_PARTS = ('perception', 'camera_obstacles')
+
+
+def voxel_map_on(word, lidar):
+    """Whether the one voxel map feeds the costmap: empty is on wherever the lidar is drawn."""
+    word = word.strip().lower()
+    if word not in ('', 'true', 'false'):
+        raise ValueError(f'voxel_map:={word}: empty, true or false')
+    if word == 'true' and not lidar:
+        raise ValueError('voxel_map:=true needs the lidar (lidar:=true, a world that draws it)')
+    return lidar if word == '' else word == 'true'
 
 
 def check_pose_source(word):
@@ -565,13 +614,13 @@ def stands_check_topics(real_car):
     return ','.join(dict.fromkeys(topics))
 
 
-def check_stands_twin(ndt, ndt_ekf, pose_ndt, kiss_icp):
-    """Refuse NDT and lidar odometry with the stands model: its near lidar is a garage."""
+def check_stands_twin(ndt, ndt_ekf, pose_ndt):
+    """Refuse NDT with the stands model: its near lidar is a garage."""
     asked = [n for n, on in (('ndt:=true', ndt), ('ndt_ekf:=true', ndt_ekf == 'true'),
-                             ('pose_source:=ndt', pose_ndt), ('kiss_icp', kiss_icp)) if on]
+                             ('pose_source:=ndt', pose_ndt)) if on]
     if asked:
         raise ValueError(f'stands_twin:=true with {", ".join(asked)}: the stands model runs '
-                         'without NDT or lidar odometry')
+                         'without NDT')
 
 
 def include(context, package, launch_file, **args):
@@ -585,15 +634,13 @@ def include(context, package, launch_file, **args):
 # The switches a stack (stack:=, config/stacks.yaml) may set. Each is declared empty
 # (stacks.CHOSEN: "the stack's choice"), so any value given by hand wins; with no stack,
 # an empty one takes its fallback here (the champions': ours since Nav2 went, 17 Nov).
-STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT_TRACKER,
+STACK_FALLBACK = {'tracker': vehicle.DEFAULT_TRACKER,
                   'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
                   'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
-                  'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF, 'kiss_ekf': 'false',
-                  'lattice_moves': vehicle.LATTICE_MOVES[0],
+                  'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
                   'planner_search': vehicle.PLANNER_SEARCHES[0],
                   'plan_smoothing': 'nav2', 'map_correction': 'slow',
-                  'mppi_lag_steer_gamma': '', 'mppi_lag_batch': '', 'mppi_lag_sampling': '',
-                  'lane_pass_shape': '', 'ground': '', 'odom_lidar': '', 'things_tracker': '',
+                  'lane_pass_shape': '',
                   'lane_costs': 'false', 'lane_source': DEFAULT_LANE_SOURCE, 'lane_route': 'false',
                   'costmap_chunks': 'off', 'kerbs': 'false', 'things': 'false',
                   'lane_graph': DEFAULT_LANE_GRAPH,
@@ -602,20 +649,13 @@ STACK_FALLBACK = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.D
 
 # The parts' switches a car file may set that are neither a stack's nor a set-up's,
 # declared empty so one typed by hand wins; with neither, this fallback.
-PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim'}
+PART_FALLBACK = {'gps_part': 'real', 'imu_part': 'sim',
+                 # RavenBody step 4: the lidar, radar and wheels slots.
+                 'lidar': 'true', 'radar': 'true', 'wheels_part': 'sim',
+                 # RavenBody step 9: the cameras' slot.
+                 'cameras': 'true'}
 # Every switch a car file may set (car_file.check_switches).
 CAR_FILE_SWITCHES = (*STACK_FALLBACK, *setups.FALLBACK, *PART_FALLBACK)
-
-ODOM_LIDARS = ('kiss_icp', 'kinematic_icp')
-
-
-def check_odom_lidar(value):
-    """Return odom_lidar:= checked: kiss_icp (empty too) or kinematic_icp (TODO 216)."""
-    value = value.strip().lower() or ODOM_LIDARS[0]
-    if value not in ODOM_LIDARS:
-        raise ValueError(f'odom_lidar:={value}: one of {", ".join(ODOM_LIDARS)}')
-    return value
-
 
 # Each level switch's options, for its help text (config/stacks.yaml).
 LEVEL_OPTIONS = {level: tuple(stacks.load()['levels'][level]['options'])
@@ -675,6 +715,13 @@ def launch_setup(context):
     def arg(name):
         return picked[name] if name in picked else raw(name)
 
+    # The Lab page's folder: lab:=, or with places:=true maps/scenes/lab in this repository,
+    # so every Places page is on in the simulator (14 Dec).
+    root = os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
+    lab_dir = (os.path.abspath(os.path.expanduser(arg('lab'))) if arg('lab')
+               else os.path.join(root, 'maps', 'scenes', 'lab')
+               if arg('places').lower() == 'true' else '')
+
     world = arg('world')
     maps = dict(MAPS)
     start_x, start_y, start_yaw = arg('start_x'), arg('start_y'), arg('start_yaw')
@@ -705,13 +752,14 @@ def launch_setup(context):
             for n in ('nav', 'teleop', 'perception', 'camera_obstacles', 'hud',
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
-                      'screen_cubes', 'behaviour', 'things', 'kerbs')}
+                      'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
+                      'world_peer', 'virtual_things', 'nav_group', 'level_body', 'deskew')}
+    if flag['virtual_things'] and not flag['world_peer']:
+        raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
+                         'brings the virtual things in')
     lane = arg('lane').lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
-    controller = arg('controller').lower()
-    if controller not in vehicle.CONTROLLERS:
-        raise ValueError(f'controller:={controller}: pick one of {", ".join(vehicle.CONTROLLERS)}')
     tracker = vehicle.check_tracker(arg('tracker'), flag['reversing'])
     # The simulated car's speed loop, and the one the followers', ego's and behaviour's
     # models assume: the car's own unless speed_loop_model:= says otherwise (TODO 163).
@@ -737,19 +785,23 @@ def launch_setup(context):
         lane_pose = False
     if truth_pose and lane_pose:
         raise ValueError('truth_pose:=true has no ekf_global for lane_pose:=true to feed')
-    # kiss_ekf: ekf_local takes KISS-ICP's twist, so KISS-ICP runs too.
-    kiss_ekf = arg('kiss_ekf').lower() == 'true'
-    kiss_icp = arg('kiss_icp').lower() == 'true' or kiss_ekf
     # The virtual check of the stands model (the digital twin, step 7): this car on its
     # stands plays the real one, and the stands model drives a twin on the campus.
     stands_twin = arg('stands_twin').lower() == 'true'
     if stands_twin:
-        check_stands_twin(arg('ndt').lower() == 'true', ndt_ekf_given, pose_ndt, kiss_icp)
+        check_stands_twin(arg('ndt').lower() == 'true', ndt_ekf_given, pose_ndt)
         ndt_ekf_given = 'false'
     models_share = FindPackageShare('aav_sim_models').perform(context)
     simulator = worlds.check_simulator(arg('simulator'))
     world_path = worlds.world_file(models_share, world)
     lane_map = worlds.lane_map_file(models_share, world, arg('lane_map').strip())
+    # The lane layer (the lane layer plan): lanemap:= a tiles folder, or world (this
+    # world's own: the road world's in git, the campus's chunks-1); with
+    # lane_graph:=lanemap and none given, the world's. Every lane part reads it.
+    lanemap_arg = arg('lanemap').strip()
+    if not lanemap_arg and check_lane_graph(arg('lane_graph')) == 'lanemap':
+        lanemap_arg = 'world'
+    lanemap = worlds.lanemap_folder(models_share, world, lanemap_arg)
     # The map's stop lines (lanes.yaml's stops; the campus's from OpenStreetMap): the
     # behaviour planner stands 2 s at each on its way. world: this world's lane map, if
     # it has one; false (or empty): none.
@@ -791,6 +843,9 @@ def launch_setup(context):
     # Each only where the world renders it, as ravensim.launch.py decides.
     radar = sensors and arg('radar').lower() == 'true'
     lidar = sensors and arg('lidar').lower() == 'true'
+    # The one voxel map feeds the local costmap wherever the lidar is drawn (the default
+    # since 15 Dec); voxel_map:=false is the scan's, the baseline in docs/trials.md.
+    flag['voxel_map'] = voxel_map_on(arg('voxel_map'), lidar)
     # Picked by the set-up (setup:=car), not by hand: only where a camera is drawn.
     if flag['perception'] and raw('perception').strip() == setups.CHOSEN and not cameras:
         print(f'[sim.launch.py] perception: off here (world:={world} draws no camera)',
@@ -828,10 +883,6 @@ def launch_setup(context):
     if ndt and not os.path.isfile(ndt_map):
         raise ValueError(f'ndt:=true: no map at ndt_map:={ndt_map}. Make it with '
                          '`pixi run ndt-map drive`')
-    if kiss_icp and not lidar:
-        raise ValueError('kiss_icp:=true (and kiss_ekf:=true) needs the lidar: '
-                         f'world:={world} lidar:={arg("lidar")} has none '
-                         '(world:=test_lot or road, lidar:=true)')
     if wanted and not cameras:
         raise ValueError(f'{", ".join(wanted)}: world:={world} has no camera with '
                          f'simulator:={simulator} cameras:={arg("cameras")}. Use '
@@ -855,12 +906,16 @@ def launch_setup(context):
                 **{f'{car_files.GPS_PREFIX}{k}': v for k, v in
                    car_files.typed_gps_model(context.launch_configurations).items()},
                 start_x=start_x, start_y=start_y, start_yaw=start_yaw,
+                # The ESP32 stand-in's cap follows ego's top speed (sim_speed:=).
+                esp32_sim_speed=sim_speed,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
+                wheels_part=arg('wheels_part'),
                 cameras=str(cameras).lower(),
                 actuator_model=arg('actuator_model'), speed_loop=speed_loop,
                 payload=arg('payload'), adaptive_brake=arg('adaptive_brake'),
                 lag_scale=arg('lag_scale'), actuators=arg('actuators'),
                 wheel_noise=arg('wheel_noise'), wheel_slip=arg('wheel_slip'),
+                body_springs=arg('body_springs'),
                 on_stands=arg('on_stands'), speed_wheels=arg('speed_wheels'),
                 stands_twin=str(stands_twin).lower(),
                 free_wheel_mass=arg('free_wheel_mass'),
@@ -914,12 +969,14 @@ def launch_setup(context):
              remappings=[('imu/data_raw', '/sensors/imu/data_raw'),
                          ('imu/data', '/sensors/imu/data')]),
         include(context, 'aav_localization', 'localization.launch.py', use_sim_time='true',
-                ndt_ekf=str(ndt_ekf).lower(), kiss_ekf=str(kiss_ekf).lower(),
-                pose_source='ndt' if pose_ndt else 'gps',
+                ndt_ekf=str(ndt_ekf).lower(),
+                pose_source='ndt' if pose_ndt else 'gps', ndt_gate=arg('ndt_gate'),
                 pose_trust_score=(worlds.CAMPUS_POSE_TRUST
                                   if pose_ndt and world == worlds.CAMPUS else ''),
                 global_ekf=str(not truth_pose).lower(),
-                lane_pose=str(lane_pose).lower(), lane_map=pose_map,
+                gps_cov_scale=arg('gps_cov_scale'),
+                lane_pose=str(lane_pose).lower(), lane_map=pose_map, lanemap=lanemap,
+                lane_pose_impl=vehicle.check_lane_pose_impl(arg('lane_pose_impl')),
                 localization_health_impl=vehicle.check_localization_health_impl(
                     arg('localization_health_impl'))),
     ]
@@ -932,11 +989,11 @@ def launch_setup(context):
     actions.append(Node(package='aav_run_info', executable='run_info', name='run_info',
                         parameters=[{'use_sim_time': True, 'profile': profile,
                                      'nav': flag['nav'], 'planner': planner,
-                                     'controller': controller, 'tracker': tracker,
+                                     'tracker': tracker,
                                      'lidar': lidar, 'radar': radar,
                                      'voxels': flag['voxels'], 'amcl': amcl, 'ndt': ndt,
-                                     'ndt_ekf': ndt_ekf, 'kiss_icp': kiss_icp,
-                                     'kiss_ekf': kiss_ekf}]))
+                                     'ndt_ekf': ndt_ekf,
+                                     'virtual_things': flag['virtual_things']}]))
     if car_file:
         actions.append(Node(package='aav_parts', executable='car_announcer',
                             name='car_announcer',
@@ -944,7 +1001,11 @@ def launch_setup(context):
                                          # One publisher on /system/parts: the keeper's
                                          # when it runs.
                                          'parts': not keeper}]))
-    if radar:
+    # lidar_group:=true (the default): radar_clusters joins the lidar group in navigation
+    # (navigation.launch.py radar_clusters:=true), alone where no lidar node runs.
+    lidar_group = flag['lidar_group']
+    radar_in_nav = radar and flag['nav'] and lidar_group
+    if radar and not radar_in_nav:
         # The radar stand-in, as the bench's: few points per object, so small clusters.
         actions.append(include(context, 'aav_radar_clusters', 'radar_clusters.launch.py',
                                minimum_points='5'))
@@ -957,8 +1018,13 @@ def launch_setup(context):
                                                      if s == 'follower'),
                                map=os.path.join(nav_share, 'maps', maps[world]),
                                radar=radar, lidar=lidar, ghost=flag['ghost'],
+                               virtual_things=flag['virtual_things'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
-                               ground=vehicle.check_ground(arg('ground')),
+                               voxel_map=flag['voxel_map'], nav_group=flag['nav_group'],
+                               level_body=flag['level_body'], deskew=flag['deskew'],
+                               lidar_group=str(lidar_group).lower(),
+                               radar_clusters=str(radar_in_nav).lower(),
+                               radar_minimum_points='5',
                                screen_cubes=flag['screen_cubes'],
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
                                lidar_impl=vehicle.check_lidar_impl(arg('lidar_impl')),
@@ -968,22 +1034,19 @@ def launch_setup(context):
                                cube_floor=(worlds.CAMPUS_CUBE_FLOOR
                                            if world == worlds.CAMPUS and not flag['voxels']
                                            else ''),
-                               stop_zone=radar or lidar or flag['ghost'],
+                               stop_zone=(radar or lidar or flag['ghost']
+                                          or flag['virtual_things']),
                                camera_obstacles=flag['camera_obstacles'],
                                max_speed=sim_speed,
                                reversing=str(flag['reversing']).lower(),
-                               controller=controller, tracker=tracker, planner=planner,
+                               tracker=tracker, planner=planner,
                                costmap=vehicle.check_costmap(arg('costmap')),
                                navigator=vehicle.check_navigator(arg('navigator')),
                                smoother=vehicle.check_smoother(arg('smoother')),
                                lattice_headings=arg('lattice_headings'),
                                plan_smoothing=vehicle.check_plan_smoothing(
                                    arg('plan_smoothing')),
-                               mppi_lag_steer_gamma=arg('mppi_lag_steer_gamma'),
-                               mppi_lag_batch=arg('mppi_lag_batch'),
-                               mppi_lag_sampling=arg('mppi_lag_sampling'),
-                               mpc_lag_corridor=arg('mpc_lag_corridor'),
-                               lattice_moves=arg('lattice_moves'),
+                               mpc_corridor=arg('mpc_corridor'),
                                lidar_memory=arg('lidar_memory'),
                                global_window=arg('global_window'),
                                costmap_chunks=campus_costmap_chunks(arg('costmap_chunks'),
@@ -994,13 +1057,10 @@ def launch_setup(context):
                                    arg('things_background_chunks'))
                                if arg('things_background_chunks') else '',
                                things_names=arg('things_names'),
+                               # The web page's Lab: its baked room is not things.
+                               things_scene=(os.path.join(lab_dir, 'scene.yaml')
+                                             if lab_dir else ''),
                                planner_search=arg('planner_search'),
-                               diffusion_model=arg('diffusion_model'),
-                               diffusion_record=arg('diffusion_record'),
-                               diffusion_smoothing=arg('diffusion_smoothing'),
-                               diffusion_impl=vehicle.check_diffusion_impl(
-                                   arg('diffusion_impl')),
-                               diffusion_provider=arg('diffusion_provider'),
                                amcl=amcl, amcl_x=start_x, amcl_y=start_y,
                                amcl_impl=vehicle.check_amcl_impl(arg('amcl_impl')),
                                amcl_yaw=start_yaw,
@@ -1023,8 +1083,6 @@ def launch_setup(context):
                                    arg('behaviour_impl')),
                                things=str(flag['things']).lower(),
                                people=arg('people'),
-                               things_tracker=vehicle.check_things_tracker(
-                                   arg('things_tracker')),
                                lane_map=lane_map, lane_costs=lane_costs,
                                map_stops=map_stops,
                                lane_source=lane_source,
@@ -1034,8 +1092,7 @@ def launch_setup(context):
                                lane_corners=arg('lane_corners'),
                                lane_pass_shape=arg('lane_pass_shape'),
                                lane_graph=check_lane_graph(arg('lane_graph')),
-                               lanes_from=vehicle.check_lanes_from(
-                                   arg('lanes_from'), check_lane_graph(arg('lane_graph'))),
+                               lanemap=lanemap,
                                local_chunks=arg('local_chunks')))
     if ndt:
         # Scored only (measure controllers --ndt), unless ndt_ekf is on (auto with a map,
@@ -1043,21 +1100,29 @@ def launch_setup(context):
         # the difference).
         here = ({'ndt_min_score': worlds.CAMPUS_NDT_MIN_SCORE,
                  'ndt_min_height': worlds.CAMPUS_NDT_FLOOR} if world == worlds.CAMPUS else {})
+        if arg('ndt_min_score').strip():
+            # Typed by hand: wins over the world's (a challenger's floor, 6 Dec).
+            here['ndt_min_score'] = str(float(arg('ndt_min_score')))
+        # NDT's cubes from the voxels/ layer beside the chunks, where it was baked (the
+        # default since 15 Dec, Ben: "not worried about breaking things"); else, or with
+        # ndt_cubes:=pcd, from the chunks' points. ndt.launch.py checks.
+        cubes = arg('ndt_cubes').strip().lower() or (
+            'voxels' if ndt_chunks and os.path.isdir(
+                os.path.join(os.path.dirname(ndt_chunks), 'voxels')) else '')
+        if cubes:
+            here['ndt_cubes'] = cubes
         actions.append(include(context, 'aav_ndt', 'ndt.launch.py', use_sim_time='true',
                                ndt_map=ndt_map, ndt_chunks=ndt_chunks,
                                ndt_x=start_x, ndt_y=start_y,
                                ndt_yaw=start_yaw, **here))
-    if kiss_icp:
-        # Scored only (measure controllers --kiss-icp), unless kiss_ekf:=true: then
-        # ekf_local reads its twist (measure controllers --kiss-ekf scores the difference).
-        # odom_lidar:=kinematic_icp: Kinematic-ICP's idea in Rust (TODO 216, a challenger),
-        # the same topics, so ekf_local can't tell; else KISS-ICP.
-        if check_odom_lidar(arg('odom_lidar')) == 'kinematic_icp':
-            actions.append(include(context, 'aav_kinematic_icp', 'kinematic_icp.launch.py',
-                                   use_sim_time='true'))
-        else:
-            actions.append(include(context, 'aav_kiss_icp', 'kiss_icp.launch.py',
-                                   use_sim_time='true'))
+    if flag['level_body']:
+        # The level body (TODO 5c): the IMU's tilt as base_link -> body -> body_lidar, for
+        # voxel_map. Ravensim's IMU is no Yahboom (no 10 Hz line, no lag): its self-check
+        # judges the run against itself only, and the frames carry no lag.
+        actions.append(Node(package='aav_level_body', executable='level_body',
+                            name='level_body',
+                            parameters=[{'use_sim_time': True, 'model_checks': False,
+                                         'imu_lag': 0.0}]))
     if flag['watchdog']:
         # What this world has, and the camera only where something reads it: watching it
         # costs one more stream of pictures.
@@ -1076,6 +1141,8 @@ def launch_setup(context):
                   # Ego's speed against the wheels' (TODO 207): a stuck throttle.
                   + ['speed']
                   + (['hud'] if flag['hud'] or flag['watch_hud'] else [])
+                  # The level body's self-check: warn only (TODO 5c).
+                  + (['status_level_body'] if flag['level_body'] else [])
                   + our_nodes(nav=flag['nav'], costmap=vehicle.check_costmap(arg('costmap')),
                               planner=planner, tracker=tracker,
                               navigator=vehicle.check_navigator(arg('navigator')),
@@ -1115,13 +1182,16 @@ def launch_setup(context):
         locks = ([lock for lock, on in (('watchdog', flag['watchdog']),
                                         ('geofence', flag['geofence'])) if on]
                  + ['output_gate']
-                 + (['stop_zone'] if flag['nav'] and (radar or lidar or flag['ghost'])
+                 + (['stop_zone'] if flag['nav'] and (radar or lidar or flag['ghost']
+                                                      or flag['virtual_things'])
                     else []))
         actions += [
-            include(context, 'aav_self_test_rs', 'self_test.launch.py', use_sim_time='true',
+            include(context, 'aav_self_test', 'self_test.launch.py', use_sim_time='true',
                     self_test_actuators='link', self_test_locks=','.join(locks),
                     self_test_clocks='imu,odom,gps'),
-            Node(package='aav_bench', executable='mock_battery', name='mock_battery',
+            # Rust (aav_sim_nodes): the namespace lets this dict win over bench.yaml.
+            Node(package='aav_sim_nodes', executable='mock_battery', name='mock_battery',
+                 namespace='/',
                  parameters=[os.path.join(get_package_share_directory('aav_bench'),
                                           'config', 'bench.yaml'),
                              {'use_sim_time': True, 'source': 'sim'}]),
@@ -1139,6 +1209,13 @@ def launch_setup(context):
             # The Drive tab (D1): on in the simulator, so GO from the page drives Ravensim.
             drive=arg('web_drive'),
             port=arg('web_port'),
+            # The Places tab's Lab page (a virtual car on stands: on_stands:=true).
+            lab=lab_dir,
+            stands=arg('on_stands'),
+            # The Places tab's Hall, Lot and Campus (a simulator: the held moves need no
+            # hall:=, SIM is allowed).
+            places=root if arg('places').lower() == 'true' else '',
+            hall_scene=arg('hall_scene'),
             # No cameras (cameras:=false): the Nodes tab doesn't call them missing.
             cameras=str(cameras).lower(),
             # The Parts tab's swap buttons: with the keeper, unless web_parts says.
@@ -1151,14 +1228,19 @@ def launch_setup(context):
                                joy_teleop=vehicle.check_joy_teleop(arg('joy_teleop'))))
     if flag['perception']:
         detector_impl = vehicle.check_detector_impl(arg('detector_impl'))
-        why = detector_or_warning(detector_impl,
-                                  os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()),
-                                  torch=importlib.util.find_spec('torch') is not None)
+        why = detector_or_warning(os.environ.get('PIXI_PROJECT_ROOT', os.getcwd()))
         if why:
             print(f'[sim.launch.py] WARNING {why}', flush=True)
         else:
+            names = flag['things'] and arg('things_names').lower() == 'true'
             actions.append(include(context, 'aav_detector', 'detector.launch.py',
-                                   labels='stop sign', use_sim_time='true',
+                                   labels=detector_labels(context, names
+                                                          or flag['camera_obstacles']),
+                                   use_sim_time='true',
+                                   # Named things (14 Dec): the weak vehicle boxes too, for
+                                   # a still thing (things' name_still_vehicle_score); the
+                                   # stop sign watcher and camera_obstacles keep 0.5.
+                                   confidence=NAMES_CONFIDENCE if names else '0.5',
                                    detector_impl=detector_impl))
         actions += [
             # With things named (TODO 192), the lidar gives the stop sign's distance.
@@ -1170,9 +1252,9 @@ def launch_setup(context):
                               and arg('things_names').lower() == 'true'}]),
         ]
     if flag['camera_obstacles']:
-        actions.append(Node(package='aav_detector', executable='camera_obstacles',
-                            name='camera_obstacles',
-                            parameters=[os.path.join(FindPackageShare('aav_detector')
+        actions.append(Node(package='aav_camera_obstacles', executable='camera_obstacles',
+                            name='camera_obstacles', namespace='/',
+                            parameters=[os.path.join(FindPackageShare('aav_camera_obstacles')
                                                      .perform(context), 'config',
                                                      'camera_obstacles.yaml'),
                                         {'use_sim_time': True}]))
@@ -1184,6 +1266,20 @@ def launch_setup(context):
         actions.append(include(context, 'aav_hud', 'hud.launch.py'))
     if flag['map']:
         actions.append(include(context, 'aav_hud', 'map.launch.py'))
+    if flag['world_peer']:
+        # The peer-to-peer world: this car's own door to it (aav_peer), off by default.
+        named = car_files.load(car_file) if car_file else None
+        actions.append(include(
+            context, 'aav_peer', 'world_peer.launch.py', car_kind='virtual',
+            car_name=named['name'] if named else 'sim',
+            colour=named['colour'] if named else '#3cb44b',
+            world=world_path,
+            world_peers=','.join(named['world']['peers']) if named else '',
+            world_range=arg('world_range'), world_domain=arg('world_domain'),
+            # virtual_things:=true: the others go into perception instead of this
+            # Ravensim, so the real car's path runs on a laptop.
+            sim_bodies=str(not flag['virtual_things']).lower(),
+            virtual_things=str(flag['virtual_things']).lower(), use_sim_time='true'))
     if stands_twin:
         # The stands model on this car's wheels, on the simulated clock, from where this
         # car stands; its far points from this world.
@@ -1248,14 +1344,15 @@ def our_nodes(nav, costmap, planner, tracker, navigator, smoother, behaviour, cu
     if nav:
         names += [name for name, on in (
             ('node_costmap', costmap == 'own'), ('node_planner', planner == 'own'),
-            ('node_navigator', navigator == 'own'), ('node_mppi_lag', tracker == 'mppi_lag'),
+            ('node_navigator', navigator == 'own'),
+            ('node_mpc', tracker == 'mpc'),
             ('node_smoother', smoother == 'own'), ('node_behaviour', behaviour),
             ('node_voxels', cubes), ('node_things', things),
             ('status_costmap_local', costmap == 'own'),
             ('status_costmap_global', costmap == 'own'),
             ('status_planner', planner == 'own'),
             ('status_navigator', navigator == 'own'),
-            ('status_mppi_lag', tracker == 'mppi_lag')) if on]
+            ('status_mpc', tracker == 'mpc')) if on]
     return names
 
 
@@ -1275,7 +1372,7 @@ def generate_launch_description():
           for level, options in LEVEL_OPTIONS.items()],
         DeclareLaunchArgument('setup', default_value=setups.NONE,
                               description='a named set-up (aav_description setups.py): car '
-                                          "(pixi run sim's: world:=road esp32:=true, the "
+                                          "(pixi run virtualcar's: world:=road esp32:=true, the "
                                           'virtual car). Empty: each switch its own default'),
         DeclareLaunchArgument('keeper', default_value='false',
                               description='true: the parts keeper (aav_parts) starts the '
@@ -1303,7 +1400,7 @@ def generate_launch_description():
                               description='true if a joystick is plugged into this computer'),
         DeclareLaunchArgument('joy_teleop', default_value=vehicle.DEFAULT_JOY_TELEOP,
                               description="the joystick's driver: stock (teleop_twist_joy, "
-                                          'the default) or ackermann (aav_joy_teleop_rs: the '
+                                          'the default) or ackermann (aav_joy_teleop: the '
                                           "stick the wheels' angle, and /drivers/joy/car_cmd)"),
         DeclareLaunchArgument('perception', default_value=setups.CHOSEN,
                               description='the object detector and the stop-sign watcher (the ml '
@@ -1341,16 +1438,23 @@ def generate_launch_description():
         DeclareLaunchArgument('chase_camera', default_value='true',
                               description='a camera behind and above the car, for the '
                                           "developer window's scene"),
-        DeclareLaunchArgument('cameras', default_value='true',
+        DeclareLaunchArgument('cameras', default_value=car_files.CHOSEN,
                               description='false: no cameras, so Ravensim runs on a '
-                              'computer with no GPU (the parts that read them are refused)'),
-        DeclareLaunchArgument('lidar', default_value='true',
+                              'computer with no GPU (the parts that read them are refused); '
+                              "empty: the car file's cameras slot, else true"),
+        DeclareLaunchArgument('lidar', default_value=car_files.CHOSEN,
                               description='a simulated 16-beam roof lidar, on '
                                           '/sensors/lidar/points, read by the costmap '
-                                          '(world:=road or test_lot)'),
-        DeclareLaunchArgument('radar', default_value='true',
+                                          "(world:=road or test_lot); empty: the car file's "
+                                          'lidar slot, else true'),
+        DeclareLaunchArgument('radar', default_value=car_files.CHOSEN,
                               description='the radar stand-in (world:=road or test_lot); '
-                                          'false: the lidar alone guards the car'),
+                                          'false: the lidar alone guards the car; empty: '
+                                          "the car file's radar slot, else true"),
+        DeclareLaunchArgument('wheels_part', default_value=car_files.CHOSEN,
+                              description="the wheels: sim (empty: the car file's; under "
+                                          'sensor_noise:=measured its encoder steps and '
+                                          'slip) or ideal (perfect wheels)'),
         DeclareLaunchArgument('actuator_model', default_value='true',
                               description="the actuators as vehicle.yaml's actuators: say; "
                                           'false: the old instant car'),
@@ -1364,6 +1468,30 @@ def generate_launch_description():
                               description='the wheels read this share too far (0: off)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description="the sensors' noise seed"),
+        DeclareLaunchArgument('body_springs', default_value='false',
+                              description='true: the body on springs (vehicle.yaml '
+                                          'body_springs:), the sensors pitch and roll with it'),
+        DeclareLaunchArgument('level_body', default_value='false',
+                              description='true: the level body (aav_level_body, TODO 5c): '
+                                          "the IMU's tilt as base_link -> body -> body_lidar; "
+                                          "voxel_map levels the lidar's cloud with it"),
+        DeclareLaunchArgument('deskew', default_value='false',
+                              description='true: voxel_map moves each lidar point to the '
+                                          "cloud's stamp (needs a per-point time field)"),
+        DeclareLaunchArgument('world_peer', default_value='false',
+                              description='true: the peer-to-peer world (aav_peer world_link '
+                                          'and sim_bodies): share bodies on the world domain'),
+        DeclareLaunchArgument('virtual_things', default_value='false',
+                              description='world_peer only: the others as virtual things '
+                                          '(aav_peer virtual_things) into perception, not '
+                                          "this Ravensim: the real car's path on a laptop. "
+                                          'They only add caution'),
+        DeclareLaunchArgument('world_range', default_value='SUBNET',
+                              description="world_peer only: the world domain's discovery, "
+                                          'SUBNET or LOCALHOST (a test on one computer)'),
+        DeclareLaunchArgument('world_domain', default_value='101',
+                              description='world_peer only: the world domain (a test may move '
+                                          'it)'),
         DeclareLaunchArgument('stands_twin', default_value='false',
                               description='true: the virtual check of the stands model '
                                           '(aav_stands): this car on its stands plays the real '
@@ -1415,6 +1543,16 @@ def generate_launch_description():
                               description='where the car starts on the campus: p4 (place.yaml, '
                               'the default) or edc (the lot outside the Engineering Design '
                               "Center; setup:=car's); start_x/start_y win"),
+        DeclareLaunchArgument('places', default_value='false',
+                              description="true: the web page's Places tab, Hall, Lot and "
+                                          'Campus'),
+        DeclareLaunchArgument('hall_scene', default_value='hall',
+                              description="The Places tab's hall scene: maps/scenes/<this>"),
+        DeclareLaunchArgument('lab', default_value='',
+                              description="The web page's Places tab, Lab: the scene's "
+                                          'folder (maps/scenes/lab); things takes its baked '
+                                          'room out. Empty: off, or with places:=true '
+                                          'maps/scenes/lab'),
         DeclareLaunchArgument('web', default_value=setups.CHOSEN,
                               description="the Orin's web page (aav_hud aav_web; its Drive "
                                           'tab on, web_drive) '
@@ -1428,16 +1566,15 @@ def generate_launch_description():
                                           'keeps it off'),
         DeclareLaunchArgument('esp32', default_value=setups.CHOSEN,
                               description="today's car in the loop: legacy_uart_bridge and "
-                                          'sim_esp32, the C++ firmware standing in. Empty: '
+                                          'sim_esp32, the Rust firmware standing in. Empty: '
                                           "the set-up's choice, else false"),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='with esp32:=true: legacy_uart_bridge in rust '
-                                          '(aav_legacy_rs) or python (aav_legacy)'),
-        DeclareLaunchArgument('esp32_impl', default_value='cpp',
-                              description='with esp32:=true: which ESP32 stands in: cpp '
-                                          "(sim_esp32, the 2025-26 C++ firmware's logic in "
-                                          "Python) or rust (virtual_esp32, the Rust firmware's "
-                                          'own, with Controls, Measure and Tests on its page)'),
+                                          '(aav_legacy, the only one)'),
+        DeclareLaunchArgument('esp32_impl', default_value='rust',
+                              description='with esp32:=true: which ESP32 stands in: rust '
+                                          "only (virtual_esp32, the Rust firmware's own, with "
+                                          'Controls, Measure and Tests on its page)'),
         DeclareLaunchArgument('esp32_status_port', default_value='8766',
                               description="with esp32:=true: the ESP32 stand-in's page and "
                                           '/ws on 127.0.0.1, which the web page reads; another '
@@ -1447,7 +1584,7 @@ def generate_launch_description():
                                           'pi or open'),
         DeclareLaunchArgument('bridge', default_value=bridges.DEFAULT,
                               description='with spine:=true: spine_bridge in rust '
-                                          '(aav_spine_bridge) or python (aav_spine)'),
+                                          '(aav_spine) or python (aav_spine_py)'),
         DeclareLaunchArgument('watchdog', default_value='true',
                               description='the sensor watchdog: stops navigation and the AI slot '
                                           'when a sensor they need fails (aav_safety)'),
@@ -1474,68 +1611,84 @@ def generate_launch_description():
                                           'the costmap stays on the flat scan'),
         DeclareLaunchArgument('things', default_value=stacks.CHOSEN,
                               description='true: the cubes as tracked things on /world/things '
-                                          '(aav_things_rs; with nav and the lidar). Empty: the '
+                                          '(aav_things; with nav and the lidar). Empty: the '
                                           "stack's choice (on in ours since 17 Nov, where the "
                                           'lidar and nav run)'),
         DeclareLaunchArgument('voxels', default_value='false',
                               description='true: the costmap reads the lidar as 0.25 m cubes '
                                           '(aav_voxels, a trial) instead of the flat scan'),
         DeclareLaunchArgument('lidar_impl', default_value=vehicle.DEFAULT_LIDAR_IMPL,
-                              description='rust (aav_lidar_rs; the Python removed 22 Nov): '
+                              description='rust (aav_lidar; the Python removed 22 Nov): '
                                           'which lidar_scan flattens the lidar'),
         DeclareLaunchArgument('drive_to_point_impl',
                               default_value=vehicle.DEFAULT_DRIVE_TO_POINT_IMPL,
-                              description='rust (aav_drive_to_point_rs; the Python '
+                              description='rust (aav_drive_to_point; the Python '
                                           'removed 22 Nov): which point_driver drives to '
                                           'a point'),
         DeclareLaunchArgument('arm_when_open_impl',
                               default_value=vehicle.DEFAULT_ARM_WHEN_OPEN_IMPL,
                               description='rust: arm_when_open, which arms the spine '
-                                          "(aav_spine_bridge's; the Python removed 22 Nov)"),
+                                          "(aav_spine's; the Python removed 22 Nov)"),
         DeclareLaunchArgument('lane_finder_impl',
                               default_value=vehicle.DEFAULT_LANE_FINDER_IMPL,
-                              description='rust (aav_lane_finder_rs; the Python removed '
+                              description='rust (aav_lane_finder; the Python removed '
                                           '22 Nov) or learned (a challenger): which '
                                           'lane_finder finds the lane lines'),
         DeclareLaunchArgument('things_impl', default_value=vehicle.DEFAULT_THINGS_IMPL,
-                              description='rust (aav_things_rs): which things node tracks '
+                              description='rust (aav_things): which things node tracks '
                                           'the cubes (the Python removed 20 Nov)'),
+        DeclareLaunchArgument('nav_group', default_value='true',
+                              description='true (the default since 15 Dec): the navigation '
+                                          'nodes in one program (aav_nav_group, TODO 23); '
+                                          'false: each its own'),
+        DeclareLaunchArgument('voxel_map', default_value='',
+                              description='empty (the default since 15 Dec): the one voxel '
+                                          'map (aav_voxel_map, TODO 22) feeds the local '
+                                          'costmap wherever the lidar is drawn; true: also '
+                                          'so; false: the scan, as before'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group); '
+                                          'false: each its own, as before'),
         DeclareLaunchArgument('voxels_impl', default_value=vehicle.DEFAULT_VOXELS_IMPL,
-                              description='python or rust: which voxels node cuts the '
-                                          'cubes (aav_voxels, or aav_voxels_rs)'),
+                              description='rust (aav_voxels; the Python went 15 Dec): the '
+                                          'voxels node that cuts the cubes'),
         DeclareLaunchArgument('detector_impl', default_value=setups.CHOSEN,
-                              description='python or rust: which object detector runs, '
-                                          'with perception:=true (aav_detector, or '
-                                          'aav_detector_rs: ONNX Runtime)'),
+                              description='rust (auto means it too): the object detector, '
+                                          'with perception:=true (aav_detector; the '
+                                          'Python removed 17 Dec)'),
         DeclareLaunchArgument('geofence_impl', default_value=vehicle.DEFAULT_GEOFENCE_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov): '
+                              description='rust (aav_safety; the Python removed 20 Nov): '
                                           'the geofence'),
         DeclareLaunchArgument('stop_hold_impl', default_value=vehicle.DEFAULT_STOP_HOLD_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov): '
+                              description='rust (aav_safety; the Python removed 20 Nov): '
                                           'stop_hold, with navigation'),
         DeclareLaunchArgument('goal_leash_impl', default_value=vehicle.DEFAULT_GOAL_LEASH_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov): '
+                              description='rust (aav_safety; the Python removed 20 Nov): '
                                           'the goal leash'),
         DeclareLaunchArgument('watchdog_impl', default_value=vehicle.DEFAULT_WATCHDOG_IMPL,
-                              description='rust (aav_watchdog_rs): which sensor watchdog '
+                              description='rust (aav_watchdog): which sensor watchdog '
                                           'runs (the Python removed 20 Nov)'),
         DeclareLaunchArgument('stop_sign_impl', default_value=vehicle.DEFAULT_STOP_SIGN_IMPL,
-                              description='rust (aav_stop_sign_rs; the Python removed 22 Nov): '
+                              description='rust (aav_stop_sign; the Python removed 22 Nov): '
                                           'which stop_sign_watcher runs, with '
                                           'perception:=true'),
         DeclareLaunchArgument('io_mux_impl', default_value=vehicle.DEFAULT_IO_MUX_IMPL,
-                              description='rust (aav_io_mux_rs; the Python removed 22 Nov): '
+                              description='rust (aav_io_mux; the Python removed 22 Nov): '
                                           'which sensor mux and output mux run'),
+        DeclareLaunchArgument('lane_pose_impl', default_value=vehicle.DEFAULT_LANE_POSE_IMPL,
+                              description='rust (aav_lane_pose; the Python went 15 Dec): '
+                                          'which lane_pose runs, with lane_pose'),
         DeclareLaunchArgument('localization_health_impl',
                               default_value=vehicle.SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL,
-                              description='rust (aav_localization_health_rs): which '
+                              description='rust (aav_localization_health): which '
                                           'localization_health runs'),
         DeclareLaunchArgument('behaviour_impl',
                               default_value=vehicle.SIM_DEFAULT_BEHAVIOUR_IMPL,
-                              description='rust (aav_behaviour_rs): which behaviour node '
+                              description='rust (aav_behaviour): which behaviour node '
                                           'runs, with behaviour on'),
         DeclareLaunchArgument('ego_impl', default_value=vehicle.SIM_DEFAULT_EGO_IMPL,
-                              description='rust: which ego runs (aav_ego_rs: ego and look_ahead '
+                              description='rust: which ego runs (aav_ego: ego and look_ahead '
                                           'in one process; the Python removed 22 Nov)'),
         DeclareLaunchArgument('ghost', default_value='false',
                               description='a pretend person only navigation sees (aav_ghost); '
@@ -1547,52 +1700,16 @@ def generate_launch_description():
                               description='the car may drive backwards, at up to '
                                           "vehicle.yaml's max_reverse_speed "
                                           '(docs/learn-navigation.md, Reversing)'),
-        DeclareLaunchArgument('controller', default_value=stacks.CHOSEN,
-                              description="mppi: nav2.yaml's MPPI block, which mppi_lag "
-                                          "reads (Nav2's controller_server went, 17 Nov). "
-                                          "Empty: the stack's choice"),
         DeclareLaunchArgument('planner', default_value=stacks.CHOSEN,
                               description=', '.join(vehicle.PLANNERS) + ': the planner. '
-                                          "own (ours) keeps to the car's turning radius; "
-                                          'diffusion is a trial (docs/own-planner.md). '
+                                          "own (ours) keeps to the car's turning radius "
+                                          '(docs/own-planner.md). '
                                           "Empty: the stack's choice"),
-        DeclareLaunchArgument('diffusion_model', default_value='',
-                              description='with planner:=diffusion: the model (.onnx); '
-                                          'empty: models/diffusion/planner.onnx. A file '
-                                          "that is not there: every plan the lattice's "
-                                          '(the fallback test)'),
-        DeclareLaunchArgument('diffusion_smoothing', default_value='gear',
-                              description="with planner:=diffusion: gear (each gear's run "
-                                          'smoothed on its own) or average (2 Nov)'),
-        DeclareLaunchArgument('diffusion_record', default_value='',
-                              description="with planner:=diffusion: a folder for each plan's "
-                                          'inputs, to replay offline (training/replay.py)'),
-        DeclareLaunchArgument('diffusion_impl', default_value=vehicle.DEFAULT_DIFFUSION_IMPL,
-                              description="with planner:=diffusion: the model's worker: "
-                                          'python (worker.py) or rust (aav_diffusion_rs, '
-                                          'ONNX Runtime from Rust; docs/onnx.md)'),
-        DeclareLaunchArgument('diffusion_provider', default_value='CPUExecutionProvider',
-                              description="with planner:=diffusion: ONNX Runtime's engine "
-                                          '(CPUExecutionProvider, CoreMLExecutionProvider...; '
-                                          'the Rust worker also auto, coreml, tensorrt)'),
-        DeclareLaunchArgument('mppi_lag_batch', default_value=stacks.CHOSEN,
-                              description='with tracker:=mppi_lag: its samples a tick '
-                                          '(TODO 152): 1000 (steer:=mppi_lag_1k); '
-                                          "nav2.yaml's 2000 when nothing sets it"),
-        DeclareLaunchArgument('mpc_lag_corridor', default_value='false',
-                              description='with tracker:=mpc_lag_rs: true, it keeps between '
+        DeclareLaunchArgument('mpc_corridor', default_value='false',
+                              description='with tracker:=mpc: true, it keeps between '
                                           "its lane's two lines, from the world's lane map "
                                           '(path:=lane or lane_costs:=true; a challenger, '
                                           'Ben 26 Nov)'),
-        DeclareLaunchArgument('mppi_lag_sampling', default_value=stacks.CHOSEN,
-                              description='with tracker:=mppi_lag: correlated (the champion) '
-                                          "or smooth, noise on the steering's change (TODO "
-                                          '212, a challenger: steer:=mppi_lag_smooth)'),
-        DeclareLaunchArgument('mppi_lag_steer_gamma', default_value=stacks.CHOSEN,
-                              description="with tracker:=mppi_lag: its steering's control cost "
-                                          "weight (TODO 168): 0.05; nav2.yaml's gamma when "
-                                          "nothing sets it. Empty: the stack's choice (ours: "
-                                          "0.05; best: nav2.yaml's)"),
         DeclareLaunchArgument('plan_smoothing', default_value=stacks.CHOSEN,
                               description="the planner's smoother: nav2, Nav2's weights; "
                                           "strong, it also takes out the lattice's staircase "
@@ -1623,18 +1740,13 @@ def generate_launch_description():
         DeclareLaunchArgument('things_names', default_value='false',
                               description='with things:=true: things take the camera '
                                           "detector's labels (TODO 192)"),
-        DeclareLaunchArgument('lattice_moves', default_value=stacks.CHOSEN,
-                              description="nav2, the moves Nav2's generator made; "
-                                          'moves; smooth or smooth_fast, a trial '
-                                          "(tools/lattice_smooth.py). Empty: the stack's "
-                                          "choice (nav2's moves)"),
         DeclareLaunchArgument('planner_search', default_value=stacks.CHOSEN,
                               description='lattice, the State Lattice; '
                                           "hybrid, Nav2's Hybrid-A* in Rust (a challenger). "
                                           "Empty: the stack's choice (the lattice)"),
         DeclareLaunchArgument('behaviour', default_value=stacks.CHOSEN,
                               description='true: the behaviour states, the road ahead and '
-                                          'a speed cap (aav_behaviour_rs); false: none. '
+                                          'a speed cap (aav_behaviour); false: none. '
                                           "Empty: the stack's choice (on in ours)"),
         DeclareLaunchArgument('map_stops', default_value='world',
                               description="with behaviour:=true: world (the world's lane "
@@ -1672,9 +1784,16 @@ def generate_launch_description():
                                           "the stack's choice (on in ours)"),
         DeclareLaunchArgument('lane_graph', default_value=stacks.CHOSEN,
                               description="with lane_route: lanes_yaml (the lane map's "
-                                          'roads) or lanelet2 (the Lanelet2 map beside it, '
-                                          'maps/campus/campus.osm; TODO 175). Empty: the '
-                                          "stack's choice"),
+                                          'roads) or lanemap (the lane layer, lanemap:=). '
+                                          "Empty: the stack's choice"),
+        DeclareLaunchArgument('lanemap', default_value='',
+                              description='a tiles folder whose lane layer (lanemap/) every '
+                                          'lane part reads (the planner with '
+                                          'lane_graph:=lanemap, behaviour, the costmap, the '
+                                          "corridor, lane pose); world: this world's own "
+                                          '(worlds/road.lanemap, maps/campus/chunks-1); '
+                                          'empty: none, or with lane_graph:=lanemap the '
+                                          "world's (a challenger: the lane layer plan)"),
         DeclareLaunchArgument('local_chunks', default_value=stacks.CHOSEN,
                               description="true, with costmap_chunks: the local costmap's "
                                           'static layer from the chunks round the car too, '
@@ -1683,11 +1802,6 @@ def generate_launch_description():
                               description='with lane_route: true, a parked obstacle is '
                                           'passed by moving only its stretch left; false: '
                                           "the whole path is the lattice's (before 16 Nov)"),
-        DeclareLaunchArgument('ground', default_value=stacks.CHOSEN,
-                              description='plane (the champion: one road plane a cloud) or '
-                                          'patchwork: a plane a patch, ring by ring, so a lower '
-                                          'kerb is a cube, the costmap on the cubes (TODO 215, '
-                                          'a challenger: kerbs:=patchwork)'),
         DeclareLaunchArgument('lane_pass_shape', default_value=stacks.CHOSEN,
                               description='with lane_route: the pass round a parked obstacle, '
                                           'cosine (the default) or jerk, a QP holding the '
@@ -1697,11 +1811,6 @@ def generate_launch_description():
                               description="with lane_route: the lane line's corners, "
                                           'arc (circle arcs, the default) or clothoid '
                                           '(continuous curvature, TODO 211, a challenger)'),
-        DeclareLaunchArgument('lanes_from', default_value=vehicle.DEFAULT_LANES_FROM,
-                              description='with lane_route and lane_graph:=lanelet2: osm '
-                                          '(the whole map) or tiles, the lanes from the map '
-                                          "tiles' chunks round the car and along the route "
-                                          '(a challenger, 2 Dec)'),
         DeclareLaunchArgument('navigator', default_value=stacks.CHOSEN,
                               description="own (aav_navigator, in bt_navigator's place; "
                                           'docs/own-navigator.md), the only one since Nav2 '
@@ -1722,11 +1831,15 @@ def generate_launch_description():
                               description='AMCL beside the EKF, scored only '
                                           '(world:=test_lot nav:=true lidar:=true)'),
         DeclareLaunchArgument('amcl_impl', default_value=vehicle.DEFAULT_AMCL_IMPL,
-                              description='rust: which AMCL (aav_amcl_rs; stock nav2_amcl '
+                              description='rust: which AMCL (aav_amcl; stock nav2_amcl '
                                           'removed 20 Nov)'),
         DeclareLaunchArgument('ndt', default_value='false',
                               description='NDT on the saved lidar map, scored only '
                                           '(world:=test_lot lidar:=true, ndt_map present)'),
+        DeclareLaunchArgument('gps_cov_scale', default_value='1.0',
+                              description="gps_guard's cov_scale: each GPS pose's "
+                                          'sigma times this for ekf_global (1: as '
+                                          "navsat says; the GPS drift league's C: 3)"),
         DeclareLaunchArgument('ndt_ekf', default_value=stacks.CHOSEN,
                               description='auto, true or false: NDT (ndt:=true implied) and '
                                           'its pose into ekf_global, beside the GPS. Empty: '
@@ -1735,6 +1848,16 @@ def generate_launch_description():
         DeclareLaunchArgument('pose_source', default_value='gps',
                               description="gps (today's) or ndt: NDT leads ekf_global's "
                                           'pose, the GPS checks it (a challenger, TODO 210)'),
+        DeclareLaunchArgument('ndt_min_score', default_value='',
+                              description="NDT's poor-fit floor; empty: the world's"),
+        DeclareLaunchArgument('ndt_gate', default_value='wide',
+                              description='wide (the default since 14 Dec: ekf_global '
+                                          'refuses NDT past 20 sigma) or narrow (5 sigma, '
+                                          'as before; the car keeps narrow)'),
+        DeclareLaunchArgument('ndt_cubes', default_value='',
+                              description='with NDT on chunks: empty, the voxels/ layer '
+                                          'beside them where baked, else pcd; pcd: '
+                                          "the chunks' points; voxels"),
         DeclareLaunchArgument('ndt_chunks', default_value='',
                               description='with ndt:=true: the map in 64 m chunks from this '
                                           "folder (TODO 175). Empty: the campus's chunks "
@@ -1743,26 +1866,10 @@ def generate_launch_description():
         DeclareLaunchArgument('ndt_map', default_value=DEFAULT_NDT_MAP,
                               description="NDT's map (pixi run ndt-map drive); relative to "
                                           'where the launch starts'),
-        DeclareLaunchArgument('kiss_icp', default_value='false',
-                              description='KISS-ICP lidar odometry, scored only (a world '
-                                          'with the lidar; pixi install --locked -e kiss)'),
         DeclareLaunchArgument('people', default_value='true',
                               description='with behaviour and things: the stop for people '
                                           "(a person's reachable circle against the car's "
                                           'path, 29 Nov); false: the 10 m moving hold'),
-        DeclareLaunchArgument('things_tracker', default_value=stacks.CHOSEN,
-                              description='with things:=true: constant_velocity (the champion) '
-                                          'or per_kind, a motion model per kind (TODO 217, a '
-                                          'challenger: behaviour:=on_per_kind)'),
-        DeclareLaunchArgument('odom_lidar', default_value=stacks.CHOSEN,
-                              description='with kiss_icp:=true or kiss_ekf:=true: kiss_icp (the '
-                                          'champion) or kinematic_icp, lidar odometry that '
-                                          "knows the car can't slide sideways, the wheels its "
-                                          'prior (TODO 216, a challenger: pose:=kinematic_ekf)'),
-        DeclareLaunchArgument('kiss_ekf', default_value=stacks.CHOSEN,
-                              description='a trial: KISS-ICP (kiss_icp:=true implied) and its '
-                                          'twist into ekf_local, beside the wheels and IMU. '
-                                          "Empty: the stack's choice (false)"),
         DeclareLaunchArgument('plan_around', default_value='true',
                               description='true: the planner plans round what the radar '
                                           'and lidar see; false: the map only, so the car '
@@ -1786,8 +1893,7 @@ def generate_launch_description():
         DeclareLaunchArgument('car_command', default_value='false',
                               description='true: navigation sends its steering angle beside '
                                           'each twist, and ego steers by it (no atan, the '
-                                          'wheels turn at a standstill); a challenger, 1 Dec, '
-                                          'mppi_lag or mpc_lag_rs only'),
+                                          'wheels turn at a standstill); a challenger, 1 Dec'),
         DeclareLaunchArgument('trajectory', default_value=vehicle.DEFAULT_TRAJECTORY,
                               description='true (the default since 3 Dec), with behaviour: '
                                           '/world/trajectory too, the road ahead with a '
@@ -1796,8 +1902,8 @@ def generate_launch_description():
         DeclareLaunchArgument('reference', default_value=vehicle.DEFAULT_REFERENCE,
                               description="the follower's speed: trajectory (the default "
                                           "since 3 Dec: /world/trajectory's planned speed, "
-                                          'with trajectory:=true, behaviour and mppi_lag or '
-                                          "mpc_lag_rs; else the path's) or path (the "
+                                          'with trajectory:=true and behaviour; '
+                                          "else the path's) or path (the "
                                           'fallback)'),
         DeclareLaunchArgument('goal_snap', default_value=vehicle.DEFAULT_GOAL_SNAP,
                               description="the planner's goal: off, the asked goal (the "

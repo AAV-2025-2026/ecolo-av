@@ -41,7 +41,7 @@ os.environ.setdefault('PYTORCH_ENABLE_MPS_FALLBACK', '1')
 os.environ.setdefault('YOLO_AUTOINSTALL', 'false')   # Ultralytics must never pip-install
 
 CLASSES = ('person', 'stop sign')
-CONFIDENCE = 0.5            # the detector node's (aav_detector detector.py)
+CONFIDENCE = 0.5            # the detector node's (aav_detector)
 LOW = 0.1                   # what the models are asked for: best scores below 0.5 still show
 USER_AGENT = 'aav-capstone-model-comparison/0.1 (Carleton University school project)'
 
@@ -358,7 +358,7 @@ class RfdetrRunner:
             optimise = getattr(self.model, 'inference', None) or self.model.optimize_for_inference
             try:
                 optimise()                      # traced (TorchScript): the fast path
-            except Exception:  # noqa: B902 (a device it can't trace: run it plain)
+            except Exception:  # a device it can't trace: run it plain
                 optimise(compile=False)
 
     def __call__(self, image) -> List[tuple]:
@@ -397,7 +397,7 @@ def size_text(store: Path, name: str, runner) -> str:
             params = sum(p.numel() for p in module.parameters())
         elif hasattr(module, 'model') and hasattr(module.model, 'parameters'):
             params = sum(p.numel() for p in module.model.parameters())
-    except Exception:  # noqa: B902 (a size is a nicety: never fail the run for it)
+    except Exception:  # a size is a nicety: never fail the run for it
         params = None
     return size_words(mb, params)
 
@@ -438,7 +438,7 @@ def run(store: Path, frames: Optional[Path], models: List[str], devices: List[st
             try:
                 runner = make_runner(store, name, device)
                 runner(pictures[0][1])          # warm up: the first call compiles
-            except Exception as e:  # noqa: B902 (record why, and go on with the next)
+            except Exception as e:  # record why, and go on with the next
                 failed.append((name, device, f'{type(e).__name__}: {str(e)[:160]}'))
                 print(f'== {name} on {device}: FAILED {failed[-1][2]}', flush=True)
                 continue

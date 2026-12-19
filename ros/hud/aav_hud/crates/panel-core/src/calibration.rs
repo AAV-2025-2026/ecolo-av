@@ -645,7 +645,7 @@ pub fn result_file(limits: &Limits, marks: (u16, u16, u16), checked: Option<&Out
          # Marked: left {l}, centre {c}, right {r} (counts).\n\
          # Lock-to-lock check: {check}\n\
          # Copy by hand, in a pull request, with this file and the sheet\n\
-         # (docs/actuator-tests.md); the hardware lead reviews it.\n         # With the wheel angles (a protractor, each end), for the gain and\n         # max_steering_angle:\n         #   ros2 run aav_legacy steering_limits --left {l} --centre {c} --right {r} \\\n         #       --left-deg <mean> --right-deg <mean>\n\n{}\n",
+         # (docs/actuator-tests.md); the hardware lead reviews it.\n         # With the wheel angles (a protractor, each end), for the gain and\n         # max_steering_angle:\n         #   ros2 run aav_hud steering_limits --left {l} --centre {c} --right {r} \\\n         #       --left-deg <mean> --right-deg <mean>\n\n{}\n",
         steering_limits::report(limits)
     )
 }

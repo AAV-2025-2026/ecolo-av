@@ -550,7 +550,7 @@ mod tests {
         let grid = campus();
         let car = Point::new(58.0, 4.0);
         let route: Vec<Point> = (0..=100)
-            .map(|n| Point::new(4.0 + 8.0 * n as f64, 4.0))
+            .map(|n| Point::new(4.0 + 8.0 * f64::from(n), 4.0))
             .collect();
         let need = wanted(&grid, car, &route, 100.0);
         let past = grid.key_at(Point::new(150.0, 4.0));
@@ -563,7 +563,9 @@ mod tests {
     #[test]
     fn halfway_along_the_route_it_looks_ahead_from_the_car_not_the_start() {
         let grid = campus();
-        let route: Vec<Point> = (0..=100).map(|n| Point::new(8.0 * n as f64, 4.0)).collect();
+        let route: Vec<Point> = (0..=100)
+            .map(|n| Point::new(8.0 * f64::from(n), 4.0))
+            .collect();
         let car = Point::new(400.0, 4.0);
         let need = wanted(&grid, car, &route, 100.0);
         assert!(!need.contains_key(&grid.key_at(Point::new(0.0, 4.0))));

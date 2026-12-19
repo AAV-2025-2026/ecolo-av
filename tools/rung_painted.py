@@ -53,7 +53,6 @@ import signal
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
 
 import painted as pt  # noqa: E402
@@ -170,7 +169,7 @@ def main(argv=None):
             'goal': list(painting.goal), 'start': None, 'reached': False, 'poses': [],
             'plans': [], 'launch': args.launch, 'notes': notes}
     if args.attach:
-        sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'))
+        sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'))
         from aav_actuator_tests import car_test as ct
         from aav_actuator_tests.car_test_node import heard_source, simulator_world
         choice, why = ct.attach_choice(heard_source().value)

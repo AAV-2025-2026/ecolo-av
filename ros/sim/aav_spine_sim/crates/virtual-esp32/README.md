@@ -65,19 +65,20 @@ brakes the wheels for its slew (0.05 rad at 0.6 rad/s: about 80 ms).
 | Item | Does |
 |---|---|
 | `VirtualEsp32::new(Settings, boot_id)` | boots it: the devices checked, `init()` |
-| `Settings { frame_version, wheel_speed }` | `FrameVersion::V1` (today's car) or `V2` (2, 3, 4); the spine measures the speed (`true`, default) or not, as today's board |
+| `Settings { frame_version, wheel_speed, steering_sign }` | `FrameVersion::V1` (today's car) or `V2` (2, 3, 4); the spine measures the speed (`true`, default) or not, as today's board; which way the frame's +1 turns the wheels (`1.0`: left, as `Calibration::TODAY`; the node passes the bridge's `steering_sign`, -1: right) |
 | `feed(bytes)` | the bridge's bytes, any split |
 | `press(Press, now)`, `go(now)`, `let_go(now)`, `alive(now)` | the Drive tab (`bench-core`'s `Press`), GO's heartbeat, the page's |
 | `beat(Beat, now)`, `page_closed(now)` | the drive socket's messages (`go`, `up`, `alive`), and the socket closing: out of the test mode, the asked speed forgotten |
+| `open_page(now)`, `page_text(id, text, now)`, `close_page(id, now)`, `shared()` (14 Dec) | the direct sockets (`/direct`): `bench-core`'s shared bench, as the board's `wifi-control`; each tick's `TickOut::direct` holds the echoes and who is connected, for every socket. While a page sends, the bridge's frames wait (`SpineBoard::hold_computer`) |
 | `cal_press(CalPress, now)`, `leave(now)` | the Calibration tab; the page let go |
 | `measure_reset()`, `set_tape(metres)` | the Measure tab |
 | `start_test(test, now)`, `test_heartbeat(now)`, `stop_test()` | a hardware test (`BenchTest`), held like a button; `Err(TestRefused)` off stands or busy |
 | `tick(now, Measured) -> TickOut` | one 10 ms tick: `outputs` (the spine's), `drive` (the devices'), `uplink` bytes, `lines` (JSON status lines) |
 | `Measured { speed, steering, brake, on_stands }` | what the simulator measured |
 | `controls`, `live`, `measure`, `position`, `estop`, `running`, `outcome`, `last`, `trace`, `step_responses(Actuator)`, `max_steering`, `metres_per_count` | for the page |
-| `page::Page::route` | the routes (`page.rs`'s table): `/bench`, `/bench.json`, `/live.json` (each point's speed, steering and brake, asked and measured, and the throttle), `/trace.json`; the drive socket `GET /drive` (`Reply::Drive`); `POST /press`, `/go`, `/go/stop`, `/alive`, `/cal`, `/leave`, `/measure/*`, `/test/*` (the GO and heartbeat posts kept for curl and the tests) |
+| `page::Page::route` | the routes (`page.rs`'s table): `/bench`, `/bench.json`, `/live.json` (each point's speed, steering and brake, asked and measured, and the throttle), `/trace.json`; the drive socket `GET /drive` (`Reply::Drive`); the direct socket `GET /direct` (`Reply::Direct`, from any port on this computer: the Orin's page); `POST /press`, `/go`, `/go/stop`, `/alive`, `/cal`, `/leave`, `/measure/*`, `/test/*` (the GO and heartbeat posts kept for curl and the tests) |
 | `page::bench_page`, `with_look` | the page as served: the AAV pages' shared look put in (`AAV_CSS`, `RAVEN`, `AAV_JS`) |
-| `bridge_line::BridgeLine`, `Taken` | the bridge's TCP line: one connection heard, the newest winning (as `sim_esp32`'s `esp32_link`, 6 Dec) |
+| `bridge_line::BridgeLine`, `Taken` | the bridge's TCP line: one connection heard, the newest winning (as the old Python `sim_esp32`, 6 Dec) |
 | `ws::read_frame`, `pong_frame`, `CLOSE_FRAME` | the browser's masked frames read back (125 bytes at most, never split), the answers |
 
 ## The look (29 Nov)
@@ -123,5 +124,9 @@ None: it decides and formats. The node moves Ravensim's car.
 ```sh
 cd ros/sim/aav_spine_sim && cargo test -p virtual-esp32
 ```
+
+`cpp_vectors.txt` pins it to the Python stand-in the courses passed with (TODO 10a, 17 Dec):
+the same frames, the same steering, brake, direction and throttle at the end of each hold.
+`gen_cpp_vectors.py` wrote it once, from tag `save/sim-esp32-py-2026-12-17`.
 
 `colcon test --packages-select aav_spine_sim` runs it too (CMake test `virtual_esp32`).

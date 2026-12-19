@@ -64,7 +64,7 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 | the finish | a Reeds-Shepp curve to the goal when one is clear (within 3 m), wider turns if cheaper | `AnalyticExpansion` |
 | smoothing | pull each piece straighter, then re-join the true start and goal | `Smoother` |
 
-**Small changes from Nav2** (all in `ros/drivers/aav_planner/PROVENANCE.md`):
+**Small changes from Nav2** (all in `ros/plan/aav_planner/PROVENANCE.md`):
 
 - a node's pose changes only when a move makes it cheaper (Nav2 can mix two moves);
 - each move is checked for collisions on its own (Nav2 remembers the first move's
@@ -75,14 +75,12 @@ start ─▶ A* over the moves ─▶ now and then: one curve straight to the go
 
 | To | Run |
 |---|---|
-| See it | `pixi run sim planner:=own`, then send a goal |
+| See it | `pixi run virtualcar planner:=own`, then send a goal |
 | Score it against our Hybrid-A* | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |
 | On our costmap too | add `costmap:=own` (it then plans on `/drivers/nav/costmap/global_raw`) |
-| Test the maths | `cd ros/drivers/aav_planner && cargo test -p lattice-planner` |
+| Test the maths | `cd ros/plan/aav_planner && cargo test -p lattice-planner` |
 | Time the hand-made maps | `cargo run --release -p lattice-planner --example scenes` |
-| Try the smooth moves (a trial) | `pixi run sim planner:=own lattice_moves:=smooth` ([why](controllers.md#smooth-moves-a-trial-14-nov)) |
-| Compare the moves offline | `cargo run --release -p lattice-planner --example moves` (the lot tour on `example_lot`) |
-| Run Hybrid-A* instead | `pixi run sim planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid_rs`) |
+| Run Hybrid-A* instead | `pixi run virtualcar planner:=own planner_search:=hybrid` (or `stack:=ours` with the league's `hybrid`) |
 | Hybrid-A* against the lattice offline | `cargo run --release -p lattice-planner --example hybrid` |
 | ... and in the simulator | `pixi run measure controllers --planners own own_hybrid --reversing --tours lot` |
 
@@ -146,14 +144,14 @@ No special mode: the lattice's backwards moves and the navigator's retry do it.
 | the car stands before the block, no progress | the stop zone holds it | |
 | clear the local costmap, follow again; then clear both and plan again | the navigator's recoveries | `cargo test -p navigator` (`a_blocked_narrow_street_is_left_backwards_on_the_next_plan`) |
 | a path backing out of the street, one cusp | the planner (reversing on) | the scene "blocked narrow street" (`cargo test -p lattice-planner`) |
-| drive it, backwards then forwards | `mppi_lag`; `aav_track`'s trackers too since 19 Nov | `aav_track` `test_gears.py` |
+| drive it, backwards then forwards | `mppi`; `aav_track`'s trackers too since 19 Nov | `aav_track` `test_gears.py` |
 | all of it, in our simulator | | `pixi run sim-check --blocked-street-only` (stage 2) |
 
 ## Hybrid-A*: a second search (14 Nov)
 
 Ben, 14 Nov: "Hybrid-A* in our Rust planner: Now" (TODO 178). Nav2's
 SmacPlannerHybrid (Dolgov et al., 2010), ported into the same crate. **A challenger:**
-the league's champion stays our lattice (`lattice_rs`); this is `hybrid_rs`.
+the league's champion stays our lattice (`lattice`); this is `hybrid`.
 
 > - **Switch:** `planner:=own planner_search:=hybrid`. Nothing else changes: the same
 >   node, actions, topics and costmap.
@@ -282,6 +280,27 @@ line's step: no path), and the whole bend both ways (166 m, 1 ms).
 a failed plan still sends the costmap no route (the lattice's `straight` step can still
 stall the same way with `lane_route:=false`).
 
+### A goal 280 m off, across the campus (15 Dec)
+
+`virtual_goal.py 87.7 -72.6` (University Drive) from the virtual car's own start
+(`setup:=car`, `spot:=edc`): error 207, 1,000,000 iterations, 1.3 s. The planner now
+logs how it planned a goal that failed (`LaneRouter::plan_explained`, `steps::describe`):
+
+> out of time or iterations (planned as: lattice (detour); the goal 284 m away, off the
+> costmap (x -324 to -4, y -260 to 60): a step toward it, far_step straight)
+
+| What | Found |
+|---|---|
+| Which mode | the lane planner gave up: its lane line is **1.8 km** (Library Road does not meet University Drive on the lane map), past its detour limit (2 x 284 m + 40 m), so the lattice planned alone |
+| The lattice | the goal off the chunks: the straight line's step, on the costmap's edge (the 2 Dec failure) |
+| With `far_step: grid` (tried) | it steps 180 m east along Library Road, then "no path" at x = -57: in its 320 m window there is no way by road |
+
+**So:** not a planner bug to fix. The goal is 40 m from lot P4, where the example meant
+the car to start (`spot:=p4`; the twin demo passes it): from there it plans in 5 ms. A
+goal that needs a 1.8 km drive is the route layer's (`pixi run campus-route`,
+`aav_routes`: waypoints the navigator follows). The usage text in `virtual_goal.py` and
+`virtual_cars.py` says so. `examples/steps.rs` keeps the leg, to see the log line.
+
 ## The staircase and the strong smoother (15 Nov)
 
 TODO 168. The lattice has 16 headings. A road at 8° is planned as steps (0°, 17°,
@@ -300,7 +319,7 @@ W_DATA=0.02 cargo run --release -p lattice-planner --example staircase   # no RO
 The plan's own swing on a 6.5 m road at 2.2 m/s: 0.08-0.16 m with Nav2's weights,
 0.02-0.07 m strong. The lot's corners keep to the car (tightest 3.08 m; the car turns at
 2.86 m). In the sim it took a share of the campus's sway off; the rest, and the
-numbers: [mppi-lag.md, The sway that was left](history/mppi-lag-log.md#the-sway-that-was-left).
+numbers: [mppi.md, The sway that was left](history/mppi-lag-log.md#the-sway-that-was-left).
 `tests/scenes.rs` checks the steps go (8°: under half the swing).
 
 ## Re-timed in the sim (16 Nov, TODO 152)
@@ -384,7 +403,7 @@ go round": Autoware's idea). A challenger beside the lanes layer (`lane_costs:=t
 
 | Try it | Run |
 |---|---|
-| See it | `pixi run sim world:=campus path:=lane` (or `lane_route:=true`; needs `planner:=own`) |
+| See it | `pixi run virtualcar world:=campus path:=lane` (or `lane_route:=true`; needs `planner:=own`) |
 | The legs, no ROS | `cargo run --release -p lattice-planner --example lane -- <lanes.json>` (its header says how to make the file) |
 | Score it | `pixi run measure controllers --stacks own_calm --tours university --runs 2 --reversing --launch behaviour:=true lane_route:=true` |
 | Code | `crates/lattice-planner/src/lane.rs` (no ROS; 6 tests, and `tests/lane.rs` with the real lattice: 6) |
@@ -480,7 +499,7 @@ The smooth join eases the car onto the line instead (the only join since 3 Dec; 
 
 | Try it | Run |
 |---|---|
-| See it | `pixi run sim world:=campus path:=lane` |
+| See it | `pixi run virtualcar world:=campus path:=lane` |
 | Score it | `pixi run measure controllers --tours straight lot university --runs 3 --reversing --launch behaviour:=true lane_route:=true` |
 | Code | `crates/lattice-planner/src/join.rs` (no ROS; 9 tests), `tests/lane.rs` (3 more) |
 
@@ -513,14 +532,14 @@ Scores: one lap of the `ring` route each, one car at a time, Ravensim, 2.5 m/s, 
 
 | Spot | Follower | Offset RMS (m) | Offset max (m) | Body over the centre line | Path's curvature sign changes / 10 m |
 |---|---|---|---|---|---|
-| University Drive, y 110-160 | `mppi_lag` | 0.168 → **0.124** | 0.43 → **0.23** | 0 → 0 | 0.45 → 0.38 |
-| | `mpc_lag_rs` | 0.213 → **0.181** | 0.39 → **0.25** | 0 → 0 | 0.46 → 0.39 |
-| The bend, (25..65, -425..-400) | `mppi_lag` | 0.756 → **0.181** | 2.01 → **0.32** | 4.9 s → **0** | 0.45 → 0.30 |
-| | `mpc_lag_rs` | 0.814 → **0.136** | 2.12 → **0.31** | 4.6 s → **0** | 0.47 → 0.36 |
+| University Drive, y 110-160 | `mppi` | 0.168 → **0.124** | 0.43 → **0.23** | 0 → 0 | 0.45 → 0.38 |
+| | `mpc` | 0.213 → **0.181** | 0.39 → **0.25** | 0 → 0 | 0.46 → 0.39 |
+| The bend, (25..65, -425..-400) | `mppi` | 0.756 → **0.181** | 2.01 → **0.32** | 4.9 s → **0** | 0.45 → 0.30 |
+| | `mpc` | 0.814 → **0.136** | 2.12 → **0.31** | 4.6 s → **0** | 0.47 → 0.36 |
 
 | Whole lap | Before | After |
 |---|---|---|
-| Lap time, `mppi_lag` / `mpc_lag_rs` | 814 / 787 s | 816 / 785 s |
+| Lap time, `mppi` / `mpc` | 814 / 787 s | 816 / 785 s |
 | Plans `lattice: short` | 4 / 3 | 0 / 0 |
 | Plans passing something | 7 / 8 | 0 / 1 |
 | Offset RMS, whole lap (m) | 0.324 / 0.356 | 0.282 / 0.300 |
@@ -544,7 +563,7 @@ avoidance." Autoware's idea again: keep the lane line, move only the blocked str
                  ramp in      hold (blocked + 1 m each side)      ramp out
  lane line ═════════╗ ╭────────────────────────────────────────╮ ╔═════════════ ▶
                     ╚═╯                 ▓ the box                 ╚═╝
-           (left by the least shift that fits, plus 0.5 m; never past the left kerb)
+           (left by the least shift that fits, plus 1.0 m; never past the left kerb)
 ```
 
 ### Before: the whole path went to the lattice
@@ -557,7 +576,7 @@ the box, or near the goal.
 
 | Part | What |
 |---|---|
-| `pass.rs` (no ROS, 7 tests) | each lane-line pose where the car's padded outline doesn't fit: a blocked run, 1 m added each side. The shift: the least left step (every 0.25 m) whose whole ramp-hold-ramp fits, plus 0.5 m when that fits too; at most to the left kerb, less half the car and 0.25 m |
+| `pass.rs` (no ROS, 7 tests) | each lane-line pose where the car's padded outline doesn't fit: a blocked run, 1 m added each side. The shift: the least left step (every 0.25 m) whose whole ramp-hold-ramp fits, plus 1.0 m when that fits too (0.5 until 13 Dec: the plans kept 0.24-0.43 m off a parked car's true body, the lidar seeing only its near faces, and the MPC came within 0.02 m, `sim-check --parked-car`); at most to the left kerb, less half the car and 0.25 m |
 | The ramps | half cosines, curving at most half as sharply as the turning radius; shorter only where the car is already close, never sharper than the radius |
 | No room | the other lane taken too, or the goal inside the stretch: the lattice, as before |
 | The status | `how: pass`, `pass_m` (the shift) |
@@ -596,6 +615,10 @@ too: there the leg ended first.
 
 ## Routing on Lanelet2 (`lane_graph:=lanelet2`, 16 Nov, TODO 175)
 
+**Gone 18 Dec** (the lane layer plan's step 10, git tag `save/lanes-osm-2026-12-18`): the
+planner routes the same way on our own lane layer (`lane_graph:=lanemap`), made from this
+`.osm` once by `lanemap-import`. What follows is how it was.
+
 The route level of the [three levels](designs/2026-11-15_three-levels.md), step 6. The
 lane-centre planner can route on the campus's **Lanelet2** map instead of `lanes.yaml`.
 The output is the same (`/plan`, `/drivers/nav/planner/route`): a drop-in.
@@ -614,7 +637,7 @@ The output is the same (`/plan`, `/drivers/nav/planner/route`): a drop-in.
 | The line | the lanes' centres joined; a lane change eased over 20 m; corners rounded as before (circle arcs; `lane_corners:=clothoid` for clothoids, TODO 211) |
 | The stop lines | those on the route, on `/drivers/nav/planner/route_stops` (PoseArray, map) and `stops` in the status. Nothing reads them yet: next, the road ahead |
 | Off the map | as before: the lattice, and why |
-| Pick it | `lane_graph:=lanelet2` (`path:=lane_lanelet2` in `stacks.yaml`); a world with no `.osm` beside its `lanes.yaml` keeps the roads |
+| Pick it | `lane_graph:=lanelet2` (its league option went on 13 Dec); a world with no `.osm` beside its `lanes.yaml` keeps the roads |
 
 **Against `lanes.yaml`** (`cargo test -p lattice-planner --test lanelet2`, the campus's
 6 legs, no ROS):
@@ -773,6 +796,9 @@ sharply near their ends (OpenStreetMap's own corners). Still to do: remake the m
 (`pixi run campus`) and score both stacks in Ravensim (above).
 
 ### Lanes from the map tiles (`lanes_from:=tiles`, 2 Dec): a challenger
+
+**Gone 18 Dec** with the tiles' `lanes/` layer (the lane layer plan's step 10, tag
+`save/lanes-osm-2026-12-18`): the lane layer is loaded whole at the start instead.
 
 Ben, 1 Dec: "chunked and loaded as we go". The planner can take its Lanelet2 lanes from
 the [map tiles](map-tiles.md) round the car, not the whole `.osm`.

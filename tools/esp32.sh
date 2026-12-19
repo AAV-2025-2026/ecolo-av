@@ -189,10 +189,10 @@ case "${1:-}" in
       echo "skipped: needs the Xtensa Rust (pixi run esp tools) and QEMU (pixi run esp qemu-tools)"
       exit 0
     fi
-    # The frames come from the bridge's own relay: the Rust one (aav_legacy_rs, the car's
+    # The frames come from the bridge's own relay: the Rust one (aav_legacy, the car's
     # default since 17 Nov) unless --bridge python is given. Built with the host's Rust,
     # before the Xtensa toolchain goes first on PATH.
-    (cd ros/can_bridge/aav_legacy_rs && cargo build -q --release --locked --example relay_frames)
+    (cd ros/spine/aav_legacy && cargo build -q --release --locked --example relay_frames)
     # With the uplink: the check reads its frames on UART1, and feeds iBUS on UART2.
     build -q --features qemu,uplink --target-dir target/qemu
     image=$BOARD/target/qemu/flash.bin
@@ -201,7 +201,7 @@ case "${1:-}" in
       >/dev/null 2>&1
     qemu_env
     python3 tools/esp32_qemu.py --qemu "$QEMU_BIN" --flash "$image" --bridge rust \
-      --relay-bin ros/can_bridge/aav_legacy_rs/target/release/examples/relay_frames "$@"
+      --relay-bin ros/spine/aav_legacy/target/release/examples/relay_frames "$@"
     ;;
   check)
     if ! have_toolchain; then
@@ -235,6 +235,10 @@ case "${1:-}" in
     AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
       cargo clippy -q --release --locked --features json-log,wifi-update \
       --target-dir target/wifi -- -D warnings
+    # The shared bench's /direct (wifi-control), with the same made-up credentials.
+    AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
+      cargo clippy -q --release --locked --features json-log,wifi-control \
+      --target-dir target/wifi -- -D warnings
     # The 2025-26 C++'s behaviours (docs/esp32-cpp-parity.md): all three on the UART link;
     # the two that aren't the UART's on CAN.
     cargo clippy -q --release --locked --features cpp-parity --target-dir target/cpp -- -D warnings
@@ -245,7 +249,9 @@ case "${1:-}" in
     # ("cannot move location counter backwards") fail here, not on the bench.
     AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
       cargo build -q --release --locked --features json-log,wifi-update --target-dir target/wifi
-    echo "builds: the Motor-Pi UART link (version 2, the default; version 1; with the uplink), CAN, the QEMU builds, the JSON log, the WiFi status and update, and the C++'s behaviours"
+    AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
+      cargo build -q --release --locked --features json-log,wifi-control --target-dir target/wifi
+    echo "builds: the Motor-Pi UART link (version 2, the default; version 1; with the uplink), CAN, the QEMU builds, the JSON log, the WiFi status, update and control, and the C++'s behaviours"
     ;;
   *)
     sed -n '2,22p' "$0" >&2

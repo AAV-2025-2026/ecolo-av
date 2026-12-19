@@ -70,8 +70,8 @@ it has run there.
 
 Ben, 19 Nov: "Make sure we have control over everything with a basic boot self test."
 **One check at start-up covers the whole car and refuses to arm until it passes**
-(`boot_self_test`, `aav_self_test_rs`, TODO 255; built 19 Nov, **untested on the car**;
-[its README](../ros/safety/aav_self_test_rs/README.md)).
+(`boot_self_test`, `aav_self_test`, TODO 255; built 19 Nov, **untested on the car**;
+[its README](../ros/safety/aav_self_test/README.md)).
 
 ```text
  power on ─▶ every computer up ─▶ BOOT SELF-TEST ─┬─ all ✅ ─▶ READY ─▶ a person arms
@@ -322,7 +322,7 @@ and people apart, and a score that shows whether it improved (TODO 252). Built 1
 ### Phase G: the campus twin
 
 **Goal:** Ravensim's campus matches the real one, so every test runs there first (TODO 253).
-`pixi run twin-world <map>`, then `pixi run sim world:=maps/twins/<name>/twin.sdf`
+`pixi run twin-world <map>`, then `pixi run virtualcar world:=maps/twins/<name>/twin.sdf`
 ([the twin](labelling.md#the-twin-todo-253)). Today: flat ground, labelled boxes. **Passes
 when** a drive replayed in the twin scores within NDT's error of the real drive (not yet tried).
 

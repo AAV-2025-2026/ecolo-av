@@ -60,7 +60,7 @@ repo yet: fill them in from the vault.
 | `.211`, a Pi: the voltage meter's? (Ben, 21 Nov) | .211 | none | ☐ | ☐ | Ubuntu 22.04; one ROS program in domain 0 (21 Nov). No login known | ask the hardware lead first |
 | the ESP32 | .132 (WiFi) | none | none | none | the 2025-26 C++ firmware (seen 6 Nov; no record of a flash since): **no command timeout** | the Rust firmware (Day A, A8) |
 | the Velodyne | .201 | none | none | none | sends to the Orin | |
-| **the lab's Ubuntu desktop** (x86, NVIDIA; stays in the lab) | ☐ | `lab_desktop` | ☐ | ☐ | CARLA (☐ which version) | **frozen** until the Orin's reflash is done (Day B) |
+| **the lab's Ubuntu desktop** (x86, NVIDIA; stays in the lab) | ☐ | `lab_desktop` | ☐ | ☐ | - | **frozen** until the Orin's reflash is done (Day B) |
 
 Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 
@@ -84,8 +84,10 @@ Our stack runs in **ROS domain 42**, so it never mixes with theirs (domain 0).
 | A9 | The keyboard, then the **joystick**, on stands | [session 9](#session-9-the-first-drive-on-stands), [A9b](#a9b-the-joystick-on-stands) | safety driver, e-stop person, laptop person | A8 |
 | A10 ✍ | **The ground, at walking pace** | [A10](#a10-the-ground-at-walking-pace) | all five | A6-A9 passed |
 | A11 | The car tests and the lot's map | [Know the car](history/know-the-car.md) | all five | A10 |
-| A12 ✍ | **The diffusion planner's trial** (0.3), its own day; not run yet | [A12](#a12-the-diffusion-planners-trial) | safety driver, e-stop person, laptop person, approver | A11; 4.23-4.26 with the lattice |
-| any | The camera Pi; CAN, read-only; Foxglove | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
+| A13, A14, A15 ✍ | Sim only so far: the 3-6 Dec work; the 12 Dec checks; **car = ours** (13 Dec) | [A13](#a13-sim-only-so-far), [A14](#a14-sim-only-12-dec), [A15](#a15-car-equals-ours) | safety driver, e-stop person, laptop person | A10 |
+| Lab | **The Lab page**, on stands (14-16 Dec): pedals, the room recorded and baked, the Monitor | [Lab](#lab-the-lab-page-on-stands) | laptop person, e-stop person, hardware lead | A5 |
+| A12 | Removed 13 Dec: the diffusion planner trial ([A12](#a12-the-diffusion-planners-trial)) | - | - | - |
+| any | The camera Pi; CAN, read-only; watch from a laptop | sessions [5](#session-5-the-camera-pi), [7](#session-7-can-read-only), [8](#session-8-watch-the-car-from-a-laptop) | 1 each | A5 |
 | all day | What to record | [session 10](#session-10-what-to-record) | laptop person | |
 | B1-B4 | Day B | [Day B](#day-b-upgrades-and-the-reflash) | laptop person, hardware lead, approver | Day A done; a restore proven |
 
@@ -367,37 +369,23 @@ Docker's. Name the right one.
 
 The same on the Motor Pi in 4e (`eth0`, probably), and on any computer with WiFi too.
 
-### 4d. RF-DETR's TensorRT engine
+### 4d. RF-DETR on the Orin's GPU
 
-A TensorRT engine is built **on the Orin itself**, by its own TensorRT. Plain shell, not
-`aav.sh`: this is JetPack's TensorRT, not Pixi's.
+The detector is Rust (17 Dec): it reads `models/rf-detr-nano.onnx` through ONNX Runtime,
+which builds TensorRT's engine itself the first start. No Python, no engine to build by
+hand. It needs the car kit's Jetson ONNX Runtime ([ONNX](onnx.md#onnx-runtime-on-the-orin)).
 
 | # | Do | You should see | If not |
 |---|---|---|---|
-| 1 | `cd ~/aav-jazzy/aav && ls -l models/` | `rf-detr-nano.onnx` (from session 0) | no ONNX: way 2 below |
-| 2 | `/usr/src/tensorrt/bin/trtexec --onnx=models/rf-detr-nano.onnx --fp16 --saveEngine=models/rf-detr-nano.engine` | 2-10 min, then `PASSED`, and `models/rf-detr-nano.engine` | the error's last lines: write them down |
-| 3 | In its output, `GPU Compute Time: ... median = ... ms` | the time per picture: write it down (PLAN T8.3). Guess: under 10 ms | |
+| 1 | `cd ~/aav-jazzy/aav && ls -l models/ ~/aav-jazzy/onnxruntime/lib/` | `rf-detr-nano.onnx` (from session 0) and `libonnxruntime.so` | no library: the detector is skipped, NO CAMERA on the screens; the rest runs |
+| 2 | Only to time the GPU by itself: `/usr/src/tensorrt/bin/trtexec --onnx=models/rf-detr-nano.onnx --fp16` | `PASSED`, and `GPU Compute Time: ... median = ... ms` | the error's last lines: write them down |
+| 3 | `pixi run car orin` (or `~/aav-jazzy/aav.sh`), then the detector's log | `on tensorrt`; the first start minutes (the engine, kept in `models/rf-detr-nano.cache/`), then seconds | `on cuda` or `on cpu`: the log's lines before it say why TensorRT didn't open |
 
-**Way 2, with no ONNX** (needs internet): NVIDIA's PyTorch for JetPack 6 in a venv that
-sees JetPack's TensorRT, then the repo's tool, which checks first and says what's missing:
-
-```bash
-python3 -m venv --system-site-packages ~/trt-venv
-~/trt-venv/bin/pip install torch torchvision --index-url https://pypi.jetson-ai-lab.io/jp6/cu126
-~/trt-venv/bin/pip install rfdetr onnx           # not rfdetr[tensorrt]: that brings PyPI's TensorRT
-cd ~/aav-jazzy/aav && ~/trt-venv/bin/python tools/build_engine.py
-```
-
-The same venv also runs the engine once on the test stop sign, with the score and the time:
-`~/trt-venv/bin/python tools/build_engine.py models/rf-detr-nano.onnx`.
-
-!!! warning "RF-DETR inside the camera stream waits for the reflash"
-    `car.launch.py` runs the detector in the `python3` of our Pixi Jazzy (3.12), and JetPack
-    6's TensorRT is for its own Python (3.10). So on JetPack 6 the `camera_stream` part
-    starts **without** the detector, with a warning. The streams, the previews and the
-    watchdog still run (`detector:=none`, session 5). RF-DETR in the stream: after the
-    reflash to JetPack 7.2 (Q24), and the engine built again there (an engine is tied to
-    its TensorRT version).
+!!! warning "On JetPack 6 the detector waits for the reflash"
+    The car kit's ONNX Runtime is built for JetPack 7.2 (CUDA 13, TensorRT 10.16). On
+    JetPack 6 the `detector` part is skipped with a warning (or runs on the CPU, slowly,
+    with a CPU-only ONNX Runtime). The streams, the previews and the watchdog still run.
+    RF-DETR on the GPU: after the reflash to JetPack 7.2 (Q24).
 
 ### 4e. The Motor Pi
 
@@ -409,20 +397,19 @@ The same venv also runs the engine once on the test stop sign, with the score an
 | 2 | 4b steps 1-4 there | 30-60 min on a Pi 4 | |
 | 3 | 4c there (`eth0`, probably: CORTEX has WiFi too?) | | |
 
-**Stop point:** our stack built on the Orin and the Motor Pi; the engine built (or why not).
+**Stop point:** our stack built on the Orin and the Motor Pi; the detector on TensorRT (or why not).
 
 ### 4f. The Rust nodes are the ones running
 
 Every node runs in **Rust** on the car by default. Most have no Python twin left (removed
-20-22 Nov, tags `save/python-*`); three stay one switch away: the ESP32's bridge
-(`legacy_impl:=python`), `rc_driver` (`rc_impl:=python`) and `camera_stream`
-(`camera_stream_impl:=python`, which runs RF-DETR). Check this each time you start
+20-22 Nov, tags `save/python-*`); the camera stream and the detector went
+Rust-only on 17 Dec (`save/camera-stream-detector-py-2026-12-17`). Check this each time you start
 `car.launch.py`.
 
 | # | Do | You should see | If not |
 |---|---|---|---|
-| 1 | read the first lines of `car.launch.py` (`~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin ...`) | `languages: ego_impl:=rust behaviour_impl:=rust watchdog_impl:=rust localization_health_impl:=rust lidar_impl:=rust things_impl:=rust io_mux_impl:=rust legacy_impl:=rust rc_impl:=rust lane_finder_impl:=rust joy_alive_impl:=rust stop_sign_impl:=rust drive_to_point_impl:=rust camera_stream_impl:=rust geofence_impl:=rust stop_hold_impl:=rust goal_leash_impl:=rust (any of them :=python falls back)` | a word other than `rust`: someone passed `:=python` |
-| 2 | on the Orin: `ps -eo args \| grep '_rs/lib/' \| grep -v grep` | `aav_ego_rs/lib/...`, `aav_watchdog_rs/lib/...`, `aav_localization_health_rs/lib/...`, `aav_lidar_rs/lib/...`, `aav_io_mux_rs/lib/...`, `aav_stop_sign_rs/lib/...` (and `aav_lane_finder_rs/lib/...` with the lane part); on the Motor Pi `aav_legacy_rs/lib/...`, `aav_rc_rs/lib/...` (and `aav_joy_alive_rs/lib/...` with teleop there) (and `aav_behaviour_rs`, `aav_things_rs` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
+| 1 | read the first lines of `car.launch.py` (`~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin ...`) | `languages: ego_impl:=rust behaviour_impl:=rust watchdog_impl:=rust localization_health_impl:=rust lidar_impl:=rust things_impl:=rust io_mux_impl:=rust legacy_impl:=rust rc_impl:=rust lane_finder_impl:=rust joy_alive_impl:=rust stop_sign_impl:=rust drive_to_point_impl:=rust camera_stream_impl:=rust detector_impl:=rust geofence_impl:=rust stop_hold_impl:=rust goal_leash_impl:=rust (any of them :=python falls back)` | a word other than `rust`: someone passed `:=python` |
+| 2 | on the Orin: `ps -eo args \| grep -E 'install/aav_[a-z_]+/lib/' \| grep -v -e _py/ -e grep` (the Rust nodes: since 13 Dec they have the plain names, the Python fall-backs `_py`) | `aav_ego/lib/...`, `aav_watchdog/lib/...`, `aav_localization_health/lib/...`, `aav_lidar/lib/...`, `aav_io_mux/lib/...`, `aav_stop_sign/lib/...` (and `aav_lane_finder/lib/...` with the lane part); on the Motor Pi `aav_legacy/lib/...`, `aav_rc/lib/...` (and `aav_joy_alive/lib/...` with teleop there) (and `aav_behaviour`, `aav_things` with behaviour and things on) | a package missing: its build failed, see `~/aav-jazzy/build.log` |
 | 3 | `ros2 node list` | `/ego`, `/look_ahead`, `/sensor_watchdog`, `/localization_health`, `/lidar_scan`, `/sensor_mux`, `/output_mux` (and `/things`): the same names as the Python's | |
 
 **If a Rust node misbehaves:** stop the car (e-stop) and stop the launch. Write down what
@@ -430,8 +417,7 @@ you saw.
 
 | The node | Then |
 |---|---|
-| has a fall-back (the bridge, `rc_driver`, `camera_stream`) | start again with its switch added, such as `... car.launch.py machine:=motor_pi ... legacy_impl:=python`. Short form, with `--` before the switch: `~/aav-jazzy/aav.sh car motor_pi -- legacy_impl:=python` (without `--`, Pixi stops: "received more arguments than expected") |
-| has none (the rest, since 20 and 22 Nov) | no switch: the car stays stopped until the Rust is fixed. The Python as it was is in git at the `save/python-*` tags |
+| any of them (none has a Python fall-back: the last, the bridge, `rc_driver` and `camera_stream`, went 15-17 Dec) | no switch: the car stays stopped until the Rust is fixed. The Python as it was is in git at the `save/` tags (the bridge: `save/legacy-py-2026-12-17b`) |
 
 ## A6 · The steering actuator's ends, Way A
 
@@ -509,7 +495,7 @@ ESP32 as noise. And theirs (`aav_serial_bridge`) only stopped comes back at the 
 | 3 | **No login prompt on it:** `sudo systemctl disable --now serial-getty@ttyAMA0.service` (the name from L3; skip if none) | L3 shows none | `sudo systemctl enable --now serial-getty@ttyAMA0.service` |
 | 4 | **Theirs off at boot:** `sudo systemctl disable --now aav_serial_bridge` | L4: `disabled`; L5: nobody | `sudo systemctl enable --now aav_serial_bridge` |
 | 5 | `sudo reboot`, then L1-L5 again | no serial console, no prompt, theirs disabled, nobody on the port | the way back of 2-4, then reboot |
-| 6 | **Ours on:** `~/aav-jazzy/aav.sh car motor_pi` | `serial port /dev/ttyAMA0 open`; L5 shows **one** process: `legacy_uart_bridge` (the Rust bridge, the default since 17 Nov), or `python3` with `-- legacy_impl:=python` | Ctrl-C |
+| 6 | **Ours on:** `~/aav-jazzy/aav.sh car motor_pi` | `serial port /dev/ttyAMA0 open`; L5 shows **one** process: `legacy_uart_bridge` (the Rust bridge, the only one since 17 Dec) | Ctrl-C |
 | 7 | A second terminal: `~/aav-jazzy/aav.sh ros2 topic hz /control/car/link_frame` | about 10 Hz: the bridge reports what it writes | |
 
 !!! warning "The boot line is one line"
@@ -545,8 +531,8 @@ agree. **All of Day A: version 2.**
 
 | Firmware on the ESP32 | `legacy.yaml` `frame_version` | When |
 |---|---|---|
-| the 2025-26 C++ | **1** | until 6b; and after a roll-back (6d) |
-| the Rust, `spine-esp32-umod-v2.elf` (or `-v2-uplink`) | **2** | Day A, from 6b |
+| the 2025-26 C++ | **1**, set by hand (the file says 2 since 12 Dec) | until 6b; and after a roll-back (6d) |
+| the Rust, `spine-esp32-umod-v2.elf` (or `-v2-uplink`) | **2**, the default | Day A, from 6b |
 | the Rust with the uplink, for Way B (the hardware panel) | **3**, with `uplink: true` | a later day, once H9 says yes and the hardware lead agrees ([Way B](actuator-tests.md#way-b-the-hardware-panel-rust-firmware)) |
 
 The Rust reads version 2 and 3 alike, so moving to 3 later needs no new flash; only
@@ -573,7 +559,7 @@ The flash overwrites the C++: only with 6a's file checked (4194304 bytes).
 |---|---|---|---|
 | 1 | On the Motor Pi: theirs off (A7b step 4); check `systemctl status aav_serial_bridge` | inactive, and disabled | never two drive paths: do A7b first |
 | 2 | `vendor/cargo-tools/bin/espflash flash --chip esp32 --monitor car-day/esp32/spine-esp32-umod-v2.elf` | `spine-esp32-umod 0.1.0, link: Motor-Pi UART, version 2 frames (the Orin's heartbeat)` | roll back (6d) |
-| 3 | On the Motor Pi: `legacy.yaml` to version 2: in `~/aav-jazzy/aav/ros/can_bridge/aav_legacy/config/legacy.yaml`, `frame_version: 2`, then `~/aav-jazzy/aav.sh build` | | |
+| 3 | On the Motor Pi: check `legacy.yaml` says version 2 (the default since 12 Dec): `frame_version: 2` in `~/aav-jazzy/aav/ros/spine/aav_legacy/config/legacy.yaml`, and no `frame_version:=1` in `car.env`; after a change, `~/aav-jazzy/aav.sh build` | | |
 | 4 | Start the Orin: `~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.3 gps:=false lidar:=false stands:=true` | the output mux makes the heartbeat. | |
 | 5 | Start the Motor Pi: `~/aav-jazzy/aav.sh car motor_pi` | the ESP32's log: `LINK frames=` rising, `bad=0` | `bad=` rising: the speed or the wire (H1) |
 
@@ -802,9 +788,7 @@ Then the car tests and the map: [Know the car](history/know-the-car.md) (A11), b
 
 ## A12 · The diffusion planner's trial (0.3) {#a12-the-diffusion-planners-trial}
 
-Its own day, after A11, and **not run yet**: the Orin's timing, then stands (D.1-D.6), then
-the ground (D.7-D.10), signed. The whole runbook:
-[Trials, the diffusion planner on the car](trials.md#on-the-car-the-diffusion-planners-trial).
+The diffusion planner trial was removed on 13 Dec (it never beat the base); its code is in the tag `save/diffusion-2026-12-13`.
 
 ## A13 · Sim only so far: check on the car (3-6 Dec work) {#a13-sim-only-so-far}
 
@@ -821,7 +805,6 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 | 1 | Steering direction (issue #68) | the keyboard's left key, a little | the front wheels turn **left** (positive steering = left, REP-103) | stop: write it down, no autonomous driving today |
 | 2 | The Motor Pi's speed loop reverses | the keyboard's back key, gently (as A9 3.2b) | the drive wheels turn **backward**, slowly; the HUD's speed reads negative | `reversing:=false` for navigation; tell the hardware lead |
 | 3 | Wheel speed against the tape (PR #69's 0.455 m wheel) | mark the tyre; turn the wheel by hand 5 times | the encoder distance is 5 x pi x 0.455 = 7.15 m, within 3% | write down the counts: `encoder_counts_per_rev` or the diameter is wrong; the watchdog's DISAGREE will latch on the ground |
-
 | 3a | The two screens, new since 9-10 Dec | the dash: `car_screen.sh hud --print`, then both screens ([The two screens](car-screens.md)) | the bright map on both, smooth, buildings and parking lots drawn; a finger on E-STOP stops the wheels | the HUD: `AAV_HUD_FACE=classic`; the map: write down what it shows |
 | 3b | The behaviour planner (off unless asked) | the Orin: `car orin -- max_speed:=0.3 behaviour:=true stands:=true`, the GPS with a fix, a goal from the map; a person walks in front of the lidar | the HUD goes orange: SLOWING or WAITING, and why; it lets go after | leave it off: the stop zone stops the car without it |
 
@@ -831,19 +814,199 @@ Stands first (wheels off the ground), then walking pace in the lot (A10's rules)
 |---|---|---|---|---|
 | 4 | Wheels and IMU agree | drive 10 m straight by the stick, then stop hard | no `odom DISAGREE` latch (`pixi run check car`) | `pixi run clear watchdog`; the wheel numbers (row 3) |
 | 5 | The last metres to a goal (planner, 6 Dec) | a goal 10 m ahead in a lane | the green path is one smooth curve, no S; the car ends in its lane | record it (`record.sh --lidar`) |
-| 6 | A cone in the lane (the costmap and MPPI; the MPC with its keep-out box is sim only: the car runs `mppi_lag` alone) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
-| 7 | MPPI holds on a late costmap (5 Dec) | a goal 30 m away | it arrives; the log has no `107` abort | write down the costmap's age warnings |
+| 6 | A cone in the lane (the costmap and the planner go round it; the MPC, the car's follower since 13 Dec, follows that path and keeps out of a pill round each thing the lidar sees (a cone: a small circle); MPPI reads the costmap itself) | a cone 3 m inside the lane ahead, a goal past it | the car slows and passes or stops; it never touches the cone | the e-stop; record it |
+| 7 | (MPPI removed 15 Dec, git tag `save/mppi-2026-12-15`; the MPC reads no costmap, the planner does) MPPI held on a late costmap (5 Dec) | a goal 30 m away | it arrives; the log has no `107` abort | write down the costmap's age warnings |
 | 8 | GPS guard drops (0, 0) fixes | parked, cover the GPS antenna until it loses fix | `/sensors/gps/fix` stays out of the EKF (no jump to (0, 0) on the map) | stop: the geofence is the backstop |
 
 ### The Orin serves the browser views (watch only)
 
 | # | Check | Do | Pass | If not |
 |---|---|---|---|---|
-| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin, with `maps/streets/` and `maps/carla/` for the MAP view (the campus is about 1 GB: use the cable) | — |
+| 9 | Copy them over (at home) | `pixi run web-views --to-orin`, `pixi run campus --to-orin`, `pixi run tls --to-orin` | the folders in `~/aav/` on the Orin, with `maps/streets/` and `maps/osm/` for the MAP view (the campus is about 1 GB: use the cable) | — |
 | 10 | Open them | `car.launch.py` as usual; on a MacBook on the car's wired network, `https://192.168.1.140:8781/#views` | the campus; the car picker shows the real car first | plain `http://192.168.1.140:8780` |
 | 11 | Watch only | the Drive tab with another car picked | refused (403), with the banner | stop: report it |
 | 12 | Attach | Views, ATTACH | the lidar and the camera pictures, about 5 a second | write down the Orin's CPU (`top`, aav_web) |
 | 13 | Not on WiFi | the same, over the car's WiFi | it works, or it's slow; **the car never needs it to drive** | — |
+
+## A14 · Sim only so far: check on the car (12 Dec work) {#a14-sim-only-12-dec}
+
+Written 12 Dec, after the GPS league and the cone course. Passed in Ravensim only.
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | **NDT feeds the EKF** (TODO 336). In the sim, NDT in the EKF kept the car 0.03 m off; the GPS alone, 0.51 m | the Orin, `car.launch.py` with the campus map; read its log | the line `NDT on: <map>`; then `pixi run check car` passes; parked, the map's car sits on the lot's lines | write down what the log says instead. **Change no EKF setting today**: bring the log home |
+| 2 | **The IMU, 10 minutes still** (TODO 337), on stands, wheels still, nobody touching the car | `~/aav-jazzy/aav.sh tools/record.sh imu-stand` for 10 min (the IMU is in every recording) | `bags/<date>_imu-stand/`, about 30,000 IMU readings at 50 Hz | a shorter bag is still worth keeping |
+| 3 | **Walk the cone course on P5** (TODO 332), in the sim first | at home: `pixi run course s-course` in the sim. On the lot: the cones where the street map shows them, then the course by the stick at walking pace | every gate passed, no cone touched | write down which cones were in a different place from the map |
+
+Row 3 is the stick only: the planner drives the course on its own only after it does so in the sim, row 1 here passes, and A13's row 1 (steering direction) has passed.
+
+## A15 · Car = ours: new on the car (13 Dec) {#a15-car-equals-ours}
+
+Since 13 Dec the car runs **ours' picks**, as the virtual car does (Ben, 13 Dec: "Car = ours";
+`car.launch.py stack:=car`). Each part below passed in Ravensim and the tests, **never on
+the car**. Stands first, then walking pace in the lot (A10's rules, `max_speed:=0.3`).
+
+**Back out:** `stack:=best` runs the car as before 13 Dec. One part alone: its switch
+(`behaviour:=false`, `things:=false`, `kerbs:=false`, `lane_pose:=false`, `lane_route:=false`).
+**If the MPC misbehaves** (sways, stalls, cuts close): stop and write it down. MPPI, the
+fallback until 15 Dec, went (Ben, 15 Dec: one path; git tag `save/mppi-2026-12-15`).
+
+**At home:** `pixi run campus --to-orin` (it copies the lane map). Without it the car still
+starts: the lane parts step back, and the log says so in one line.
+
+### On stands
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | The stack | start the car; read the launch log | `stack:=car - pose ekf_lane, ...` and `lane map: ~/aav/maps/campus/lanes.yaml: lane_pose, lane_route, road ahead on it` | the lane map: `pixi run campus --to-orin`; or `stack:=best` |
+| 2 | The lane pose, in Rust | `ros2 node list` on the Orin | `/lane_pose`; every 10 s a `pictures in 10 s:` line | `lane_pose_impl:=python`; or `lane_pose:=false` |
+| 3 | The lane finder on the Orin | `ros2 topic hz /perception/lane/geometry` | about the camera's rate | `lane_pose:=false` |
+| 4 | The behaviour planner and the things | `ros2 topic hz /drivers/nav/behaviour/state` and `/world/things` | 5 Hz; `/world/things` publishes | `behaviour:=false things:=false` |
+| 5 | The kerbs | `ros2 topic hz /perception/voxels/steps` | it publishes | `kerbs:=false` |
+| 6 | The Orin's load | `top` for 1 min | write down mpc, things, voxels, behaviour, lane_finder, lane_pose | if over 80 % of the CPU: tell Ben |
+
+### Walking pace, in the lot
+
+| # | Check | Do | Pass | If not |
+|---|---|---|---|---|
+| 7 | The lane pose stays out of the lot | drive 10 m in the lot | its log says `off road` or `junction`; the map pose never jumps | `lane_pose:=false` |
+| 8 | The lane pose on a road | drive 20 m along a campus road, in the right lane | `ok` in its log; the pose moves sideways by centimetres, never metres | `lane_pose:=false`; write down where |
+| 9 | The lane route | a goal 30 m along a road | the green path on the right lane's centre | `lane_route:=false` (the lattice alone); the map may be 1-3 m off (OpenStreetMap) |
+| 10 | A map stop line | a goal past a stop line | the car stands about 2 s at the line, then goes | write down where it stopped |
+| 11 | Something moving | a person walks across, 10 m ahead | the car waits (`moving`), then goes once they've gone | `things:=false`; the stop zone still stops it |
+| 12 | A kerb | drive slowly at a kerb | the car stops about 0.8 m before it | `kerbs:=false`; record it |
+| 13 | The trajectory's speed | a goal 20 m ahead | smooth starts and stops (the behaviour planner now writes `/world/trajectory`) | `reference:=path` |
+
+`✍ Signed (approver): ________ at __:__`
+
+## Lab · The Lab page, on stands {#lab-the-lab-page-on-stands}
+
+The Orin's web page has a **Places** tab; its **Lab** page walks the stands tests one
+card at a time (14 Dec, [design](designs/2026-12-13_places-tab.md)). Tested on the
+virtual car only, **never on the car**.
+
+```text
+ 0 sensors ─▶ 1 slacken, save ─▶ 2 car steers ─▶ 3-4 pedals ─▶ 5 record ×2-3 ─▶ 6 bake ─▶ 7 monitor
+```
+
+**Start** (the Orin, ssh + tmux; the car on stands, chocked, the e-stop in a hand):
+
+```bash
+~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.3 \
+    gps:=false stands:=true lab:=~/aav/maps/scenes/lab web_bind:=0.0.0.0
+~/aav-jazzy/aav.sh tools/record.sh --lidar lab        # a second terminal: the bag
+```
+
+Then on a laptop on the car's network: `http://aav-orin:8780/#places`.
+
+| # | Card | Do | Pass | If not |
+|---|---|---|---|---|
+| 0 | Sensors, wheels up | look at the chips; a person checks the wheels are off the ground, then WHEELS IN THE AIR (top of the page; the page's own E-STOP is beside it) | lidar, IMU, vehicle, throttle, brake OK | the Car and Nodes tabs say why |
+| 1 | Slacken, save | ON STANDS, STILL; LIMP; turn the wheels by hand; MARK LEFT, CENTRE, RIGHT; SAVE | the three marks and the limits; `steering-<time>.txt` in the scene's folder | **expected today:** "no steering actuator position": it needs the Rust ESP32 with the uplink (`frame_version: 3`, `uplink: true`, `steering_calibration: stands` in `legacy.yaml`, the hardware lead's say-so; [Way B](actuator-tests.md#way-b-the-hardware-panel-rust-firmware)). Skip to 3 |
+| 2 | Car steers | HOLD, then CHECK | PASSED, or STOPPED and why, holding | as row 1 |
+| 3 | Accelerate | hold ACCELERATE 2-3 s, let go; wait 2 s before the next | the wheels spin up, then stop; the graph shows the throttle and the brake; the line gives the throttle's peak (at most 0.15) and the brake's delay | "no fresh throttle reading": the legacy bridge sends `/vehicle/throttle` only with `uplink: true` (the Rust ESP32). **Expected with the 2025-26 firmware**: then no pulse (the cap can't be checked); use `pixi run actuator-test ... --stands` as before. The page also stops it over 15 % throttle, on an e-stop, or if someone else drives |
+| 4 | Brake, hold brake | hold BRAKE, let go; hold HOLD BRAKE | the brake on while held (the trace) | write down what the brake did |
+| 5 | Record the room | everybody still; RECORD; wait 30 s; people move; RECORD again (2-3 passes) | each pass says its clouds (about 300) and cells | "no cubes came": `things:=true` and the lidar on |
+| 6 | Bake | BAKE | "baked from N passes: ... still cells kept, ... let go; ... still voxels of 0.25 m"; `scene.yaml` and `voxels/` in the folder | START AGAIN if the room changed |
+| 7 | Monitor | people walk round the car | an orange pill per person (short), per car (long), a cone a circle, the room grey; the line says what is ahead | the things log says `background_scene: ... cubes on the baked scene` |
+
+**The rules it keeps:** WHEELS IN THE AIR once a session; a 2 s rest after each pulse;
+not while the Drive tab's GO is held; ACCELERATE sends 0.3 m/s (10 % throttle in the ESP32's open
+mode) for at most 2 s a press, only while held; `stands:=true` is needed on the real car;
+panel-core's speed gate, twist_mux, ego and the output gate are unchanged. Every press,
+trace, pass and bake goes in `session.log` in the scene's folder: copy the folder home.
+
+## Places and Tests (Ben, 14 Dec) {#places-and-tests}
+
+The web page has two tabs for this: **Places** maps a place (Lab, Hall, Campus: record,
+bake), **Tests** runs a test there (Bench, Hall, Lot). A test stays greyed out, saying
+why, until its place is mapped. The Hall and Lot notes below give the steps: LEARN and
+BAKE are on Places, Hall; where am I, STRAIGHT and the profile on Tests, Hall; the lots
+on Tests, Lot. Campus: RECORD THE DRIVE, then watch the areas turn green ✓ on the map
+(within 30 s of STOP).
+
+## Hall · The Hall page, on the ground {#hall-the-hall-page-on-the-ground}
+
+The **Places** tab's second page: the car **on the ground** in a hall, very slow, no GPS
+(14 Dec, [design](designs/2026-12-13_places-tab.md)). The speed is NDT's place on the
+baked hall changing over 1 s; AMCL runs beside it as the check (no wheel speed yet).
+Tested on the virtual car only, **never on the car**.
+
+```text
+ 1 learn ×2+ ─▶ 2 bake (laptop) ─▶ restart with the hall's maps ─▶ 3 where am I ─▶ 4 straight ─▶ 5 speed up, hold, slow down
+```
+
+**Before:** the hall cleared, a spotter at each end, a person on the joystick (it
+outranks the page), another at the e-stop, **8 m of hall clear plus 3 m** past it. Put
+3-4 **tape marks** on the floor, measured from the start line: they are the truth check.
+
+**Start, to learn** (the Orin; then `http://aav-orin:8780/#places`, Hall):
+
+```bash
+~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.5 \
+    gps:=false stands:=true places:=true web_bind:=0.0.0.0
+```
+
+(`stands:=true` only opens the geofence, which can't fence without GPS; the hall's own
+fence is the page's 8 m.)
+
+| # | Card | Do | Pass | If not |
+|---|---|---|---|---|
+| 1 | Learn | LEARN; drive slowly down the hall and back (joystick or RC); STOP. People move. Again (2+) | "pass N kept (bags/...)" | the job's lines say why (`record_drive`'s checks) |
+| 2 | Bake | on a **laptop** with the bags (`pixi install -e slam` once): BAKE | "baked: N still cells in .../scene.yaml" and the restart line | KISS-SLAM's lines; LEARN another pass |
+| — | Restart | with the hall's maps (below) | NDT TRACKING | — |
+| 3 | Where am I | AMCL FROM NDT; nudge the car 0.3 m with the joystick | NDT's score green; AMCL under 0.5 m from NDT; the tape marks agree | AMCL FROM NDT again |
+| 4 | Straight | hold STRAIGHT 0.3 m/s 3-4 s, let go | NDT about 0.3 m/s, AMCL beside it | the page stops it itself (red line says why) |
+| 5 | Profile | hold SPEED UP, HOLD, SLOW DOWN (about 10 s) | **PASS**: NDT within 0.1 m/s of 0.5 over the hold's last 2 s | FAIL: write down the numbers; the throttle's open mode is a guess |
+| 6 | Monitor | people walk | orange pills | — |
+
+**Restart with the hall's maps** (the scene is `~/aav/maps/scenes/hall`):
+
+```bash
+~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.5 \
+    gps:=false stands:=true places:=true hall:=true web_bind:=0.0.0.0 \
+    ndt:=true ndt_map:=~/aav/maps/scenes/hall/ndt/ndt.pcd \
+    amcl:=true amcl_map:=~/aav/maps/scenes/hall/ndt/map2d.yaml
+```
+
+**The rules it keeps:** `hall:=true` on the real car; NDT TRACKING with a good fit and
+AMCL within 0.5 m before a press; mid-run it stops on a poor fit, a disagreement of 1 s,
+NDT's speed 0.25 m/s over the most asked, 8 m from the press's start, an e-stop, someone else
+driving, or the Drive tab or the Lab's pedals sending; held only (0.2 s without the
+page: let go). Behind it, as always: twist_mux, ego, the stop zone, the output gate.
+
+**Seen on the virtual car (14 Dec):**
+
+| Try | What happened |
+|---|---|
+| 2 passes, car parked | NDT's fit 0.7 (floor 2.3): LOST, the page refused to move |
+| 2 passes, 8 m each, one way | fit 2.2-2.35, right at the floor: STRAIGHT stopped itself on a poor fit |
+| LEARN, STOP, BAKE | pass kept, bag closed; bake 49 s on a Mac |
+
+So learn **3 or more passes, the whole hall, both ways**. If the fit still sits near
+2.3, the hall needs its own NDT floor (like the campus's 1.5): ask before changing it.
+
+## Lot · The Lot page: Real or Virtual {#lot-the-lot-page}
+
+Pick a lot (the 12 of `tools/courses/lots.yaml`) and a test on it (`tools/courses/*.yaml`;
+the S-course, and the S-course with a walker). **Virtual** runs it in its own Ravensim;
+**Real** says where to put the cones and records the drive.
+
+| Switch | Do | You get |
+|---|---|---|
+| Virtual (a laptop's page: `pixi run virtualcar places:=true`) | pick the follower; RUN | its own virtual car (domain 61-80), the cones and the course's `people:` walking, the gates one by one; the score in the job's lines and `~/aav-tests/courses/<time>-<course>/` |
+| Real | put the cones out by the table (metres ahead and left of the start); the car on the start, facing the first gate, GPS fix good; RECORD; drive the gates (Drive tab's map, or the joystick); STOP | the bag `bags/<date>_lot-<course>/`, to score later |
+
+People in a course are the P2P design's `people:` list (id, path, speed, start_after,
+then back, loop or stop). Until the crowd peer exists, Virtual places them in Ravensim
+itself (a 0.5 m post that walks).
+
+## Campus · Record the drive {#campus-record-the-drive}
+
+| Do | You get |
+|---|---|
+| RECORD THE DRIVE; drive (the map, a target, as always); STOP | a mapping drive, `bags/<date>_campus/` (every raw sensor): the campus map grows from these (`pixi run map-area`) |
+| a lot's button | that lot opens in Lot |
 
 ## Any time on Day A, after A5
 
@@ -859,13 +1022,13 @@ These three need our stack (A5) and nothing else. One person each, beside the ma
 | 1 | `ssh <user>@192.168.1.108`; `hostname; ip -br addr` | `aav-cam1`; its addresses (.108, .102?) | try .102. Write down which is wired |
 | 2 | Keep theirs: `systemctl status mediamtx`, then `sudo cp /usr/local/etc/mediamtx.yml /usr/local/etc/mediamtx.yml.2025-26` | the service, and its file's place | the file is elsewhere: `status` names it; use that path |
 | 3 | `rpicam-hello --list-cameras` | 2 cameras, 0 and 1 | one: ribbon loose? (N4). USB? `v4l2-ctl --list-devices` |
-| 4 | Ours, from the laptop: `scp ros/sources/aav_camera_stream/pi/mediamtx.yml <user>@192.168.1.108:/tmp/`, then `ssh <user>@192.168.1.108 'sudo cp /tmp/mediamtx.yml /usr/local/etc/mediamtx.yml && sudo systemctl restart mediamtx'` | `systemctl status mediamtx`: active | put theirs back (step 2's copy) |
+| 4 | Ours, from the laptop: `scp ros/sensors/aav_camera_stream/pi/mediamtx.yml <user>@192.168.1.108:/tmp/`, then `ssh <user>@192.168.1.108 'sudo cp /tmp/mediamtx.yml /usr/local/etc/mediamtx.yml && sudo systemctl restart mediamtx'` | `systemctl status mediamtx`: active | put theirs back (step 2's copy) |
 | 5 | Which is left: in a browser, `http://192.168.1.108:8889/front_left`; cover the **left** lens with a hand | the picture goes dark | the right one went dark: swap `rpiCameraCamID` 0 and 1 in the file, step 4 again |
-| 6 | The Orin decodes both: `~/aav-jazzy/aav.sh ros2 launch aav_camera_stream camera_stream.launch.py host:=192.168.1.108 decoder:=gst-nvidia detector:=none` | `~/aav-jazzy/aav.sh ros2 topic echo /diagnostics`: `fps_in` 15 for each | no `/usr/bin/gst-launch-1.0`: JetPack's GStreamer is missing, write it down |
+| 6 | The Orin decodes both: `~/aav-jazzy/aav.sh ros2 launch aav_camera_stream camera_stream.launch.py host:=192.168.1.108 decoder:=gst-nvidia` | `~/aav-jazzy/aav.sh ros2 topic echo /diagnostics`: `fps_in` 15 for each | no `/usr/bin/gst-launch-1.0`: JetPack's GStreamer is missing, write it down |
 | 7 | The Pi's CPU, both streams on: `top` on the Pi, then `vcgencmd measure_temp` | under 50% of the Pi; under 80 °C | write down the numbers anyway |
 | 8 | Bitrate: `curl http://127.0.0.1:9997/v3/paths/list` on the Pi, twice, 10 s apart | `bytesSent` up about 2.5 MB each 10 s (2 Mbit/s) | |
 | 9 | **The delay:** a stopwatch on phone 1 in front of the camera, the browser view beside it; phone 2 films both | the difference between the two times: under 150 ms. Do 3 photos | write down what you got |
-| 10 | **Calibration:** the steps below, for `front_left`, then `front_right` | `ros/sources/aav_camera_stream/config/calibrations/front_left.yaml` (and `front_right`) written; commit them at home | no picture: the stream (step 6); save pictures as a backup (below) |
+| 10 | **Calibration:** the steps below, for `front_left`, then `front_right` | `ros/sensors/aav_camera_stream/config/calibrations/front_left.yaml` (and `front_right`) written; commit them at home | no picture: the stream (step 6); save pictures as a backup (below) |
 
 Step 10, calibration, as [Camera calibration](camera-calibration.md) says: measure one square
 of the printed board, then `pixi run calibrate-camera front_left --host 192.168.1.108 --square <measured, in m>`;
@@ -890,7 +1053,7 @@ rule uses the simulator's lens and the car stops too early.
 | 2 | `ip -br link \| grep -i can` | `can0` (and maybe `can1`) | none: a USB adapter? (H7) |
 | 3 | `sudo ip link set can0 up type can bitrate 500000` | no error; `ip -details link show can0`: `ERROR-ACTIVE` | the bitrate (H7) |
 | 4 | `candump can0` (if can-utils is there) | `can0  200  [8] ...` and `201`, 100 a second each | nothing: the Arduino's power, the wiring, H4 |
-| 5 | Or ours: `~/aav-jazzy/aav.sh ros2 launch aav_spine spine.launch.py interface:=can0 role:=sensors`, then `~/aav-jazzy/aav.sh ros2 topic echo /vehicle/wheels` | spin a front wheel by hand: its speed | `/can/rx` has frames but no wheels: the CRC or counter (H4) |
+| 5 | Or ours: `~/aav-jazzy/aav.sh ros2 launch aav_spine_py spine.launch.py interface:=can0 role:=sensors`, then `~/aav-jazzy/aav.sh ros2 topic echo /vehicle/wheels` | spin a front wheel by hand: its speed | `/can/rx` has frames but no wheels: the CRC or counter (H4) |
 | 6 | `ip -details -statistics link show can0` | errors 0 | write the counts down |
 | 7 | `sudo ip link set can0 down` | | |
 
@@ -951,6 +1114,8 @@ ends the 2025-26 software on that computer, and the backup is the only way back.
 
 ## B3 · The Orin: its image, then the reflash
 
+The hardware lead's guide, start to end: [Car-computer upgrade](car-computer-upgrade.md).
+
 1. The checks first, with the hardware lead's OK: [Car setup, step 6](car-setup.md#step-6-the-orin-to-jetpack-72)
    (JetPack 7.2 supports the AGX Orin? which module? the host's Ubuntu?).
 2. The full disk image: [session 11b](#11b-in-the-lab-the-orins-full-image), on the lab desktop;
@@ -965,13 +1130,11 @@ or `l4t_backup_restore.sh` working. Then: [Car setup, step 7](car-setup.md#step-
 
 ## Session 11: the lab's Ubuntu desktop
 
-The team's x86 Ubuntu desktop with the NVIDIA card **stays in the lab**: it runs CARLA, and
-is the one computer that can take a **full disk image of the Orin**. At the drive, Ben's
+The team's x86 Ubuntu desktop with the NVIDIA card **stays in the lab**: it is the one computer that can take a **full disk image of the Orin**. At the drive, Ben's
 MacBook is the ground station. Its OS stays frozen ([B4](#b4-the-lab-desktop-stays-frozen)).
 
 | Job | Where | When |
 |---|---|---|
-| **Rehearse car day in CARLA** | the lab | the week before (11a) |
 | **The Orin's full disk image** (`l4t_backup_restore.sh`) | the lab, the Orin beside the desktop | Day B, before the reflash (11b) |
 | Reflash the Orin with SDK Manager (Q24) | the lab | Day B, [B3](#b3-the-orin-its-image-then-the-reflash): after the image, with the hardware lead's OK |
 | Record, replay, build NDT's map at the drive | Ben's MacBook | the day (11c) |
@@ -980,10 +1143,8 @@ MacBook is the ground station. Its OS stays frozen ([B4](#b4-the-lab-desktop-sta
 
 | # | Do | You should see | If not |
 |---|---|---|---|
-| 1 | Which CARLA: `docker images \| grep carla`, or the folder's name (`CarlaUE4` = 0.9.x, `CarlaUnreal` = 0.10); `lsb_release -d; nvidia-smi` | the version, Ubuntu's, the GPU and its memory: write them in the machines table | 0.10 needs 16 GB of video memory; Carleton's map needs 0.9.16 ([CARLA](carla.md)) |
+| 1 | `lsb_release -d; nvidia-smi` | Ubuntu's version, the GPU and its memory: write them in the machines table | |
 | 2 | Clone ecolo-av, then `pixi run build` and `pixi run test` | all green | as on any laptop ([Your first day](first-day.md)) |
-| 3 | CARLA's server, headless ([CARLA](carla.md), steps 1-2), its Python client the same version | the server listens on 2000 | the client must match the server |
-| 4 | **The rehearsal:** `pixi run carla-car host:=127.0.0.1`, then the car day's own steps: the keyboard, a scripted drive, a goal, a goal behind (the U-turn) | the car drives each, in CARLA | write down what failed: fix it before the day |
 
 ### 11b. In the lab: the Orin's full image
 
@@ -1005,7 +1166,7 @@ reboots into recovery mode and is off for the whole copy. Not possible at the dr
 |---|---|---|
 | 1 | Copy each recording off the Orin as it ends (session 10's `rsync`) | the recordings in two places |
 | 2 | After the lot's recording (tests.md 4.19): `pixi run ndt-map build ... --poses /localization/odom/global` | **NDT's map before leaving**: if it blurs, record again while the car is there |
-| 3 | Back in the lab: play the recordings on the desktop too | its screen, and CARLA beside it |
+| 3 | Back in the lab: play the recordings on the desktop too | its screen |
 
 ## Before you leave the car
 

@@ -25,7 +25,7 @@ docs/history/league-results-2026-11-16.md).
                                             the car must stop, and say why: 5 more minutes)
     pixi run sim-check --faults --no-watchdog   (the same without the sensor watchdog: a report
                                             of what the stack does on its own, no pass or fail)
-    Every run checks the launch's default stack, ours (stack:=ours: our planner, mppi_lag,
+    Every run checks the launch's default stack, ours (stack:=ours: our planner, the MPC,
     our costmaps and navigator, the behaviour planner), unless a flag below says otherwise.
     pixi run sim-check --stack best        (every run with a named stack from stacks.yaml,
                                             stack:=, docs/league.md: ours, best, car; a
@@ -39,18 +39,24 @@ docs/history/league-results-2026-11-16.md).
     pixi run sim-check --no-lidar         (without the simulated roof lidar: lidar:=false)
     pixi run sim-check --no-cameras       (no cameras drawn, cameras:=false: Ravensim
                                            on a computer with no GPU; the radar checked alone)
+    pixi run sim-check --no-cameras --contract-only
+                                          (start-up and the graph against the contract only:
+                                           no sensor checks, no drive; CI runs it on every
+                                           pull request, so a renamed or retyped topic fails
+                                           there, TODO 19)
+    pixi run sim-check --voxel-map         (every run with the lidar takes voxel_map:=true:
+                                            the local costmap on the one voxel map's cubes,
+                                            TODO 22, the default since 15 Dec anyway; the
+                                            stop zone as without)
+    pixi run sim-check --no-voxel-map      (voxel_map:=false: the scan's costmap, the
+                                            baseline)
     pixi run sim-check --voxels            (every run with the lidar takes voxels:=true: we
-                                            reads the lidar as cubes, aav_voxels, instead of
+                                            reads the lidar as cubes, aav_voxels_py, instead of
                                             the flat scan; with --lidar-obstacle, the trial's
                                             stop test. docs/designs/2026-10-30_voxels.md)
-    pixi run sim-check --kiss-ekf          (every run with the lidar takes kiss_ekf:=true:
-                                            ekf_local takes KISS-ICP's twist, a trial; and
-                                            checks KISS-ICP's odometry came and ekf_local
-                                            kept up. Needs pixi install --locked -e kiss)
     pixi run sim-check --spine             (adds the spine in the loop, spine:=true: its
                                             stops, e-stops and arming, in a second run: 3
-                                            more minutes; --python-bridge runs aav_spine's
-                                            Python spine_bridge there, not the Rust one)
+                                            more minutes)
     pixi run sim-check --drive-to-point    (drives to points and stops there, at 1 and 3 m/s,
                                             in the empty world: two more runs, 8 more minutes;
                                             --drive-to-point-only skips the road world's run;
@@ -58,8 +64,7 @@ docs/history/league-results-2026-11-16.md).
     pixi run sim-check --esp32 pi|open     (every run with today's car in the loop instead,
                                             esp32:=true: the car's legacy_uart_bridge, its
                                             speed_loop.mode pi or open, and sim_esp32,
-                                            the 2025-26 C++ firmware standing in;
-                                            the Rust bridge, --python-legacy the Python)
+                                            the Rust firmware standing in)
     pixi run sim-check --speed-steps       (the speed loop's steps, TODO 27: reverse 0.5,
                                             then 1.0 and 2.0 m/s, in the empty world: one
                                             more run, 3 more minutes; --speed-steps-only
@@ -92,7 +97,7 @@ docs/history/league-results-2026-11-16.md).
                                             0.25 m with the adaptive brake. The empty
                                             world, one more run; --loaded-stop-only skips
                                             the road world's run. docs/stopping.md)
-    pixi run sim-check --things           (the things, things:=true, aav_things_rs: a box
+    pixi run sim-check --things           (the things, things:=true, aav_things: a box
                                             placed 12 m ahead must be listed on
                                             /world/things within 1 m, standing; taken away,
                                             still listed 1.5 s on, gone after 5 s. One more
@@ -120,6 +125,12 @@ docs/history/league-results-2026-11-16.md).
                                             (WAIT(moving)), the car keep clear and reach
                                             its goal after. --movers-only skips the road
                                             world's run)
+    pixi run sim-check --pass-oncoming    (14 Dec, Ravensim: a parked car to pass and a
+                                            car coming the other way; the behaviour must
+                                            wait for the gap (WAIT(oncoming lane)), then
+                                            the car go round and reach its goal.
+                                            lane_map:=world. --pass-oncoming-only skips
+                                            the road world's run)
     pixi run sim-check --people           (29 Nov, rung 7: the stop for people. Three
                                             runs: a parked box beside the lane (never
                                             stopped for), a walker on the sidewalk walking
@@ -139,6 +150,15 @@ docs/history/league-results-2026-11-16.md).
                                             things; the thing at the stop sign must be
                                             named stop sign, nothing else so;
                                             --thing-names-only skips the road world's run)
+    pixi run sim-check --parked-car       (Ben, 12 Dec: another virtual car's body parked
+                                            in the lane 15 m ahead: the lidar finds it,
+                                            the camera names it car, truck or bus,
+                                            the car keeps 0.3 m clear, round it or
+                                            stopped; needs
+                                            models/rf-detr-nano.onnx; --parked-car-only
+                                            skips the road world's run; also how often
+                                            it was named within 6 m, its box's length,
+                                            and a trace: /tmp/aav-sim-parked-car.json)
     pixi run sim-check --low-box          (TODO 188: a 0.5 m box the roof lidar loses near
                                             the bumper, the radar off; the car must go round
                                             it clear. Two runs: lidar_memory:=0, then 3 s;
@@ -252,7 +272,7 @@ this tests it against Ravensim's cameras and radar stand-in, which see the road 
    the sensor watchdog's lock). Each drive's truth goes to /tmp/aav-sim-points/ as an
    measure atob CSV (`pixi run measure atob /tmp/aav-sim-points/1-*.csv --speed 1`).
 
-14. With --things: the road world again with things:=true (aav_things_rs), the car standing.
+14. With --things: the road world again with things:=true (aav_things), the car standing.
    The bench's box 12 m past the bumper must be on /world/things within 1 m of where it
    is (relative to the car: the truth for the box, the local EKF for the thing), at under
    0.3 m/s. Then the box goes: the same id must still be listed 1.5 s later (the memory,
@@ -390,14 +410,14 @@ FAULTS = [('gps', 'stop'), ('watchdog', 'hang'), ('hud', 'stop'), ('imu', 'stop'
 REACT = 6.0             # s of sim time from the fault to standing still
 STILL = 0.05            # m/s: standing still
 DRIVING = 0.5           # m/s: the car drives, so a fault can go on
-# `odom freeze` goes on sooner, while the car still speeds up. mppi_lag plans from the
+# `odom freeze` goes on sooner, while the car still speeds up. mppi plans from the
 # speed the wheels say, so frozen wheels keep the car only a little faster than them:
 # frozen at 0.5 m/s, it drove on at 0.6, under any tolerance the GPS's noise allows; at
 # 0.2, it drives on at about 0.4, which the GPS part sees (24 Oct, docs/simulation.md).
 FROZEN_AT = 0.2         # m/s
 FROZEN_WAIT = 30.0      # s of sim time for frozen wheels to go wrong (the follower slows, turns)
 HELD = 10.0             # s of sim time the car must stay still with no watchdog at all
-with open(os.path.join(ROOT, 'ros', 'command_mux', 'aav_command_mux', 'config',
+with open(os.path.join(ROOT, 'ros', 'safety', 'aav_command_mux', 'config',
                        'twist_mux.yaml')) as f:
     # s of silence from the watchdog before twist_mux's sensors lock holds the navigator itself
     LOCK_TIMEOUT = yaml.safe_load(f)['twist_mux']['ros__parameters']['locks']['sensors'][
@@ -415,7 +435,7 @@ LAUNCH = {}             # the running launch: its process group and log (session
 # ego's last command (spine.yaml), and the spine's watchdog brakes fully 0.1 s after its
 # last DRIVE_CMD (spine-core cmd_timeout_ms). On the direct path sim_adapter's own
 # cmd_timeout (0.2 s) does both. TICKS allows for each one's tick and the frames' trip.
-with open(os.path.join(ROOT, 'ros', 'can_bridge', 'aav_spine', 'config', 'spine.yaml')) as f:
+with open(os.path.join(ROOT, 'ros', 'spine', 'aav_spine_py', 'config', 'spine.yaml')) as f:
     BRIDGE_TIMEOUT = yaml.safe_load(f)['spine_bridge']['ros__parameters']['cmd_timeout']
 SPINE_WATCHDOG = 0.1    # s: spine-core's cmd_timeout_ms
 DIRECT_TIMEOUT = 0.2    # s: sim_adapter's cmd_timeout
@@ -630,14 +650,6 @@ class Probe(Node):
         self.output_mux = ''   # the output mux's state: OPEN, WAIT or STOP (aav_io_mux)
         self.create_subscription(String, '/safety/output_mux/state',
                                  lambda m: setattr(self, 'output_mux', m.data), 10)
-        # (stamp, vx): KISS-ICP's odometry and ekf_local's, for --kiss-ekf.
-        self.kiss, self.local = [], []
-        self.create_subscription(Odometry, '/localization/kiss_icp/odom',
-                                 lambda m: self.kiss.append((seconds(m.header.stamp),
-                                                             m.twist.twist.linear.x)), 10)
-        self.create_subscription(Odometry, '/localization/odom/local',
-                                 lambda m: self.local.append((seconds(m.header.stamp),
-                                                              m.twist.twist.linear.x)), 10)
         self.voxels = []     # the voxels trial's status values, every cloud (--voxels)
         self.create_subscription(DiagnosticStatus, '/perception/voxels/status',
                                  lambda m: self.voxels.append({v.key: v.value for v in m.values}),
@@ -1039,38 +1051,8 @@ def check_stop_sign(probe):
             cv2.imwrite('/tmp/aav-sim-stop-sign.png',
                         CvBridge().imgmsg_to_cv2(probe.stop_picture, 'bgr8'))
             print('The camera as the lock went on: /tmp/aav-sim-stop-sign.png', flush=True)
-        except Exception as e:  # noqa: B902 - the picture is a bonus
+        except Exception as e:  # the picture is a bonus
             print(f'could not save the picture: {e}', flush=True)
-
-
-def check_kiss_ekf(probe):
-    """
-    Check the KISS-ICP trial (--kiss-ekf): its odometry, and ekf_local reading it.
-
-    KISS-ICP's odometry came at the lidar's 10 Hz, and ekf_local, which reads its twist,
-    kept its 30 Hz and the truth's speed.
-    """
-    kiss, local = list(probe.kiss), list(probe.local)
-    if len(kiss) < 10:
-        result('kiss_ekf', False, f'{len(kiss)} KISS-ICP odometries: is the kiss env installed?')
-        return
-    kiss_rate = rate([t for t, _ in kiss])
-    local_rate = rate([t for t, _ in local])
-    result('kiss_ekf', kiss_rate > 5.0 and local_rate > 20.0,
-           f'KISS-ICP {kiss_rate:.1f} Hz, ekf_local {local_rate:.1f} Hz (simulated time)')
-    # ekf_local's speed against the truth's, at each of its stamps.
-    truth = [(t, v) for t, _, _, _, v in probe.track]
-    times = [t for t, _ in truth]
-    gaps = []
-    for t, v in local:
-        i = bisect.bisect_left(times, t)
-        if 0 < i < len(times):
-            gaps.append(abs(v - truth[i][1]))
-    if gaps:
-        gaps.sort()
-        result('kiss_ekf speed', None,
-               f"ekf_local's speed vs the truth: median {gaps[len(gaps) // 2]:.3f} m/s, "
-               f'worst {gaps[-1]:.3f} m/s over {len(gaps)} samples')
 
 
 def check_voxels(probe):
@@ -1078,11 +1060,9 @@ def check_voxels(probe):
     Check the voxels trial (--voxels): its status every cloud, and its cost against the scan.
 
     Over the run so far: the clouds cut, ms a cloud (wall clock, read to publish), cubes a
-    cloud, the road fitted. Then one raw cloud, cut both ways here, 20 times each: the flat
-    scan (aav_lidar scan.flatten) and the cubes (aav_voxels cubes.cubes), on the same points.
+    cloud, the road fitted. (The Python cubes it also timed here went on 15 Dec with
+    aav_voxels_py: the Rust node's own ms is the number.)
     """
-    from aav_lidar.scan import body_box, flatten, ScanShape, to_base
-    from aav_voxels.cubes import cubes, CubeShape
     probe.spin_for(3.0)
     seen = list(probe.voxels)
     if not seen:
@@ -1096,35 +1076,6 @@ def check_voxels(probe):
            f'95th, {ms.max():.1f} ms worst; {count.mean():.0f} cubes a cloud (most '
            f'{count.max()}); road fitted in {fitted} of {len(seen)}; '
            f'{seen[-1]["clouds_dropped"]} clouds dropped')
-    clouds = []
-    sub = probe.create_subscription(PointCloud2, '/sensors/lidar/points', clouds.append, 2)
-    probe.spin_for(3.0)
-    probe.destroy_subscription(sub)
-    if not clouds:
-        return
-    car = vehicle.load()
-    mount = car['sensors']['lidar_link']
-    body = body_box(vehicle.footprint_points(car['vehicle']))
-    low, high = vehicle.obstacle_heights(car['vehicle'])
-
-    def timed(work):
-        start = time.perf_counter()
-        for _ in range(20):
-            work()
-        return (time.perf_counter() - start) / 20 * 1000.0
-
-    xyz = point_cloud2.read_points_numpy(clouds[-1], field_names=('x', 'y', 'z'),
-                                         skip_nans=False)
-    points = to_base(numpy.asarray(xyz, dtype=float).reshape(-1, 3), mount['xyz'], mount['rpy'])
-    scan_ms = timed(lambda: flatten(points, ScanShape(min_height=low, max_height=high,
-                                                      body=body)))
-    shape = CubeShape(min_height=low, max_height=high, body=body)
-    cube_ms = timed(lambda: cubes(points, shape))
-    read_ms = timed(lambda: point_cloud2.read_points_numpy(
-        clouds[-1], field_names=('x', 'y', 'z'), skip_nans=False))
-    result('voxels vs scan', None,
-           f'one cloud ({len(points)} rays), here: reading it {read_ms:.2f} ms, then the flat '
-           f'scan {scan_ms:.2f} ms, the cubes {cube_ms:.2f} ms')
 
 
 def costmap_peak(grid, x, y, radius):
@@ -2666,7 +2617,7 @@ SIMULATOR = None      # --simulator ravensim (the only one); sim.launch.py's def
 COSTMAP = 'own'       # the only one since Nav2's went (17 Nov)
 LOCAL_COSTMAP = {'own': '/drivers/nav/costmap/local'}
 VOXELS = False   # --voxels: every session with the lidar takes voxels:=true
-KISS_EKF = False  # --kiss-ekf: every session with the lidar takes kiss_ekf:=true
+VOXEL_MAP = None    # --voxel-map: True; --no-voxel-map: False (the scan); None: the default
 
 
 # m/s: --stop-point's drives. The spine caps the car at its MAX_SPEED, 1.0 m/s (spine-core
@@ -2707,7 +2658,7 @@ def check_stop_point(probe):
     if not probe.drive.wait_for_server(timeout_sec=20.0):
         result('stop point', False, 'no scripted driver')
         return
-    with open(os.path.join(ROOT, 'ros', 'ego', 'aav_ego', 'config', 'ego.yaml')) as f:
+    with open(os.path.join(ROOT, 'ros', 'control', 'aav_ego', 'config', 'ego.yaml')) as f:
         ego = yaml.safe_load(f)['ego']['ros__parameters']
     law = from_car_model(ActuatorConfig.from_vehicle(vehicle.load()),
                          ego['max_deceleration'], ego['max_jerk'])
@@ -2774,7 +2725,7 @@ def check_stop_point(probe):
             g1 = stop_points.at(glob, end.t + 1.0)
             if g1 is not None:
                 localized = stop_points.along(o, g1)
-        except Exception as e:  # noqa: B902 - no TF: no localization's number
+        except Exception as e:  # no TF: no localization's number
             print(f'no TF at the stamp of the stop point: {e}', flush=True)
         stop = stop_points.Stop(speed=origin.v, predicted=predicted,
                                 truth=stop_points.along(origin, end), localized=localized,
@@ -2977,6 +2928,74 @@ def check_movers(probe, movers=MOVERS, goal=26.0):
                f'{"reached" if reached else "did not reach"} the goal; '
                f'{"held" if held else "never held"} for it; {clear:.2f} m clear ahead of '
                f'the moving car; states {" > ".join(seen) or "none heard"}')
+
+
+def check_pass_oncoming(probe, parked=15.0, ahead=35.0, side=2.5, speed=1.5, goal=40.0):
+    """
+    Check a pass waits for the oncoming lane (Ben, 14 Dec): WAIT(oncoming lane).
+
+    A box parked in the lane `parked` m past the bumper; a box `ahead` m on, `side` m to the
+    left, coming towards the car at `speed` m/s from when the goal is sent. The car must not
+    pull out (`out` m left of its lane) while it is still ahead of the bumper, the behaviour
+    must hold it there before the stop zone has to (no WAIT(stop_zone): without the hold,
+    the stop zone stopped it twice, 14 Dec), then it goes round the parked one and reaches
+    the goal `goal` m on. Which hold kept it in (oncoming lane, or moving once it was near)
+    is reported.
+    """
+    out = 1.0
+    body = vehicle.load()['vehicle']['body']
+    front = body['length'] - body['rear_overhang']
+    x0, y0 = probe.xy(probe.truth)
+    h = yaw_of(probe.truth)
+    c, s = math.cos(h), math.sin(h)
+    bx, by = x0 + (front + parked) * c, y0 + (front + parked) * s
+    ox, oy = x0 + (front + ahead) * c - side * s, y0 + (front + ahead) * s + side * c
+    if not (place_model(OBSTACLE, bx, by, h, name='parked')
+            and place_model(OBSTACLE, ox, oy, h, name='oncoming')):
+        result('pass: oncoming lane', False, f'could not place them: {SERVICE_SAID[0]}')
+        remove_model('parked')
+        return
+    since = probe.now()
+    start = len(probe.track)
+    # The planner's word on how it goes: a pass is what the hold is for.
+    hows = []
+    sub = probe.create_subscription(
+        DiagnosticStatus, '/drivers/nav/planner/status', lambda m: [
+            hows.append(v.value) for v in m.values
+            if v.key == 'how' and (not hows or hows[-1] != v.value)], 10)
+    try:
+        done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+        if done is None:
+            result('pass: oncoming lane', False, 'no navigator, or it refused the goal')
+            return
+        t0 = seconds(probe.truth.header.stamp)
+        if not walk_model('oncoming', ox, oy, h, -speed * c, -speed * s):
+            result('pass: oncoming lane', False, f'the simulator would not move it: '
+                   f'{SERVICE_SAID[0]}')
+            return
+        probe.spin_for(240.0, done.done)
+        if not done.done():
+            probe.goal.cancel_goal_async()
+    finally:
+        probe.destroy_subscription(sub)
+        remove_model('oncoming')
+        remove_model('parked')
+    seen = behaviour_seen(probe, since)
+    reached = done.done() and done.result().status == 4
+    waited = 'WAIT(oncoming lane)' in seen
+    # Out in the other lane while the oncoming one was still ahead of the bumper: the miss.
+    early = [-(x - x0) * s + (y - y0) * c for t, x, y, _, _ in probe.track[start:]
+             if ((ox - speed * c * max(0.0, t - t0) - x) * c
+                 + (oy - speed * s * max(0.0, t - t0) - y) * s) > front]
+    widest = max(early, default=0.0)
+    zone = 'WAIT(stop_zone)' in seen
+    result('pass: oncoming lane', reached and widest < out and not zone,
+           f'{"reached" if reached else "did not reach"} the goal; at most {widest:.2f} m '
+           f'out while it was ahead; {"the stop zone fired" if zone else "no stop zone"}; '
+           f'{"waited" if waited else "never waited"} for the '
+           f'oncoming lane by name; '
+           f'states {" > ".join(seen) or "none heard"}; the planner: '
+           f'{" > ".join(hows) or "no how heard"}')
 
 
 def walk_model(name, x, y, yaw, vx, vy):
@@ -3296,6 +3315,243 @@ def check_thing_names(probe, near=1.5):
             probe.destroy_subscription(sub)
 
 
+CAR = os.path.join(MODELS, 'car', 'model.sdf')             # another virtual car's body
+# What counts as naming it (Ben, 12 Dec: "any vehicle counts"): COCO's road vehicles.
+VEHICLES = ('car', 'truck', 'bus')
+
+
+def box_corners(x, y, yaw, body):
+    """Return the body's four corners from above, base_link at (x, y) facing yaw."""
+    c, sn = math.cos(yaw), math.sin(yaw)
+    back, front = -body['rear_overhang'], body['length'] - body['rear_overhang']
+    half = body['width'] / 2.0
+    return [(x + a * c - b * sn, y + a * sn + b * c)
+            for a, b in ((back, -half), (front, -half), (front, half), (back, half))]
+
+
+def box_gap(a, b, step=0.1):
+    """
+    Metres between two rectangles' outlines (corner lists), 0 if they touch or overlap.
+
+    Each outline sampled every `step` m against the other rectangle: enough to judge a
+    0.3 m clearance.
+    """
+    def inside_distance(point, box):
+        # From the point to the rectangle: 0 inside, else to its nearest edge.
+        (x0, y0), (x1, y1), _, (x3, y3) = box
+        ux, uy, vx, vy = x1 - x0, y1 - y0, x3 - x0, y3 - y0
+        lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+        px, py = point[0] - x0, point[1] - y0
+        a = (px * ux + py * uy) / lu
+        b = (px * vx + py * vy) / lv
+        da = max(0.0, -a, a - lu)
+        db = max(0.0, -b, b - lv)
+        return math.hypot(da, db)
+
+    def outline(box):
+        for i, (x0, y0) in enumerate(box):
+            x1, y1 = box[(i + 1) % 4]
+            n = max(1, int(math.hypot(x1 - x0, y1 - y0) / step))
+            for k in range(n):
+                yield x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n
+
+    return min(min(inside_distance(p, b) for p in outline(a)),
+               min(inside_distance(p, a) for p in outline(b)))
+
+
+DETECTOR_READY = 120.0   # s for the detector's first answer (its first start builds)
+
+
+BESIDE = 6.0   # m: our car's middle this near the parked car's is beside it
+PARKED_TRACE = os.environ.get('AAV_PARKED_TRACE', '/tmp/aav-sim-parked-car.json')
+
+
+def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
+    """
+    Another virtual car parked in the lane `ahead` m past the bumper (Ben, 12 Dec).
+
+    The world sim's own `car` model (what every other virtual car's Ravensim shows): the
+    lidar finds its rays' box, the cameras draw the car inside it. Fixed before any run:
+    the lidar has a thing within `near` m of its middle, the camera's detector names it
+    car (things_names:=true), and our body stays `clear` m off its body, whether the car
+    goes round it to the goal `goal` m on or stops before it. Which one, and how slow it
+    went beside it, is reported, not judged; so are the planner's own room (the least any
+    plan's body kept off the parked car: is a close pass the path's or the follower's?),
+    the plans heard, and whether the stop zone fired.
+    """
+    from aav_interfaces.msg import Things
+    body = vehicle.load()['vehicle']['body']
+    front = body['length'] - body['rear_overhang']
+    x0, y0 = probe.xy(probe.truth)
+    h = yaw_of(probe.truth)
+    c, s = math.cos(h), math.sin(h)
+    along = front + ahead + body['rear_overhang']       # its base_link
+    px, py = x0 + along * c, y0 + along * s
+    mid = body['length'] / 2.0 - body['rear_overhang']
+    mx, my = px + mid * c, py + mid * s
+    parked = box_corners(px, py, h, body)
+    if not place_model(CAR, px, py, h, name='parked car'):
+        result('parked car', False, f'could not place the car: {SERVICE_SAID[0]}')
+        return
+    newest, odom, plans = {}, {}, []
+    subs = [probe.create_subscription(Things, '/world/things',
+                                      lambda m: newest.update(things=m), 10),
+            probe.create_subscription(Odometry, '/localization/odom/local',
+                                      lambda m: odom.update(pose=m), 10),
+            probe.create_subscription(
+                Path, '/plan', lambda m: plans.append((time.monotonic(), [
+                    (q.pose.position.x, q.pose.position.y,
+                     2.0 * math.atan2(q.pose.orientation.z, q.pose.orientation.w))
+                    for q in m.poses])), 10)]
+    # The detector builds its model on its first start (CoreML: 30 s and more): wait for
+    # its first answer, or the car is past the parked one before it can name it.
+    boxes, trace = [], {'detections': [], 'things': [], 'camera_info': None}
+
+    def heard_boxes(m):
+        boxes.append(True)
+        trace['detections'].append({
+            't': time.monotonic(), 'frame': m.header.frame_id,
+            'boxes': [[max(d.results, key=lambda r: r.hypothesis.score).hypothesis.class_id,
+                       round(max(r.hypothesis.score for r in d.results), 3),
+                       round(d.bbox.center.position.x, 1), round(d.bbox.center.position.y, 1),
+                       round(d.bbox.size_x, 1), round(d.bbox.size_y, 1)]
+                      for d in m.detections if d.results]})
+    subs.append(probe.create_subscription(Detection2DArray, '/perception/detections',
+                                          heard_boxes, 10))
+    subs.append(probe.create_subscription(
+        CameraInfo, '/sensors/camera/front_left/camera_info',
+        lambda m: trace.update(camera_info={'k': list(m.k), 'width': m.width,
+                                            'height': m.height, 'frame': m.header.frame_id}),
+        qos_profile_sensor_data))
+    if not probe.spin_for(DETECTOR_READY, until=lambda: boxes):
+        result('parked car', False, f'the detector gave no answer in {DETECTOR_READY:.0f} s '
+               '(models/rf-detr-nano.onnx, the Rust detector): not driven')
+        return
+    seen_monitor = len(probe.monitor)
+    # The follower's own word: how often its barriers asked a stop (mpc's status).
+    follower = collections.Counter()
+    subs.append(probe.create_subscription(
+        DiagnosticStatus, '/drivers/nav/track/status', lambda m: follower.update(
+            ['tick'] + [f'{v.key}' for v in m.values
+                        if (v.key, v.value) in (('barrier_stop', '1'), ('solved', 'false'))]),
+        10))
+    start = len(probe.track)
+    seen_at, named_at, kinds, seen_time = None, None, set(), None
+    # P5 (15 Dec): a thing named a vehicle goes out a car long (things-core's `whole`).
+    # The longest box side heard on it, and the least gap from that box's middle to
+    # the parked car's middle: is the grown box over the car, not beside it?
+    longest, named_long, named_off = 0.0, 0.0, math.inf
+    # Beside it (our car's middle within BESIDE m of its middle), each look: was it named
+    # a vehicle, and was its box a car long? (17 Dec: the name was lost as the car came
+    # near, so the 4.5 m box never showed while passing.)
+    near_it = collections.Counter()
+    try:
+        done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+        if done is None:
+            result('parked car', False, 'no navigator, or it refused the goal')
+            return
+        end = time.monotonic() + 180.0
+        while time.monotonic() < end and not done.done():
+            probe.spin_for(0.2)
+            if 'things' not in newest or 'pose' not in odom:
+                continue
+            p = odom['pose'].pose.pose
+            ox, oy, oh = p.position.x, p.position.y, yaw_of(odom['pose'])
+            tx, ty = probe.xy(probe.truth)
+            th = yaw_of(probe.truth)
+            gap_now = math.hypot(mx - tx, my - ty)
+            look = set()
+            for thing in newest['things'].things:
+                dx, dy = thing.x - ox, thing.y - oy
+                ax = dx * math.cos(oh) + dy * math.sin(oh)
+                ay = -dx * math.sin(oh) + dy * math.cos(oh)
+                wx = tx + ax * math.cos(th) - ay * math.sin(th)
+                wy = ty + ax * math.sin(th) + ay * math.cos(th)
+                off = math.hypot(wx - mx, wy - my)
+                if off < 2.0 * near:
+                    trace['things'].append({
+                        't': time.monotonic(), 'id': thing.id, 'kind': thing.kind,
+                        'ahead': round(ax, 2), 'left': round(ay, 2), 'off': round(off, 2),
+                        'gap': round(gap_now, 2), 'length': round(thing.length, 2),
+                        'width': round(thing.width, 2), 'height': round(thing.height, 2),
+                        'odom_yaw': round(oh, 3),
+                        'speed': round(math.hypot(thing.vx, thing.vy), 2)})
+                if off > near:
+                    continue
+                kinds.add(thing.kind)
+                long_side = max(thing.length, thing.width)
+                longest = max(longest, long_side)
+                if thing.kind.replace('_', ' ').strip().lower() in VEHICLES:
+                    named_long = max(named_long, long_side)
+                    named_off = min(named_off, off)
+                    look.add('named')
+                    if long_side >= 4.4:
+                        look.add('long')
+                if seen_at is None:
+                    seen_at = (gap_now, off)
+                    seen_time = time.monotonic()
+                if thing.kind.replace('_', ' ').strip().lower() in VEHICLES and named_at is None:
+                    named_at = (gap_now, off)
+            if gap_now < BESIDE:
+                near_it.update(['look'] + sorted(look))
+        if not done.done():
+            probe.goal.cancel_goal_async()
+    finally:
+        for sub in subs:
+            probe.destroy_subscription(sub)
+        remove_model('parked car')
+    # What the camera and the lidar had, for a miss to be looked at after.
+    with open(PARKED_TRACE, 'w') as f:
+        json.dump(trace, f)
+    drive = probe.track[start:]
+    gaps = [box_gap(box_corners(x, y, yaw, body), parked) for _, x, y, yaw, _ in drive[::5]]
+    closest = min(gaps) if gaps else float('nan')
+    reached = done.done() and done.result().status == 4
+    x1, y1 = probe.xy(probe.truth)
+    went_by = (x1 - x0) * c + (y1 - y0) * s > along + front
+    beside = [abs(v) for _, x, y, _, v in drive
+              if abs((x - px) * c + (y - py) * s) < body['length']]
+    how = ('went round it and reached the goal' if reached and went_by else
+           'stopped before it' if not went_by else 'passed it but did not reach the goal')
+    ok = seen_at is not None and named_at is not None and closest >= clear
+    seen = (f'the lidar had it {seen_at[0]:.1f} m away ({seen_at[1]:.2f} m off its middle)'
+            if seen_at else 'the lidar never had a thing on it')
+    named = (f'the camera named it a vehicle {named_at[0]:.1f} m away'
+             if named_at else f'never named a vehicle (its names: {sorted(kinds) or "none"})')
+    slowest = f', {min(beside):.2f} m/s at the slowest beside it' if beside else ''
+    box = (f'its box {longest:.1f} m long at most, {named_long:.1f} m once named '
+           f"(its middle {named_off:.2f} m off the car's at the closest)"
+           if named_long else f'its box {longest:.1f} m long at most, never named')
+    box += (f"; within {BESIDE:g} m of it, named {near_it['named']} of {near_it['look']} "
+            f"looks, a car long {near_it['long']}" if near_it['look'] else '')
+    # The planner's room: each plan's body, at its poses beside the parked car (map frame;
+    # the sim's map is its world), against the parked car's.
+    rooms = [(t, min((box_gap(box_corners(x, y, yaw, body), parked) for x, y, yaw in plan
+                      if abs((x - px) * c + (y - py) * s) < body['length'] + 1.0),
+                     default=math.inf)) for t, plan in plans]
+    rooms = [(t, r) for t, r in rooms if math.isfinite(r)]
+    # How soon a plan went round it (clear by `clear`) once the lidar had it. The plan in
+    # force when this check first heard the thing may already go round (the planner's
+    # costmap had it first, 14 Dec): then 0.0 s, not the next plan's time.
+    before = [r for t, r in rooms if seen_time and t <= seen_time]
+    if before and before[-1] >= clear:
+        round_at = seen_time
+    else:
+        round_at = next((t for t, r in rooms if r >= clear and seen_time and t >= seen_time),
+                        None)
+    soon = (f', the first {round_at - seen_time:.1f} s after the lidar had it'
+            if round_at is not None else '')
+    room = (f'the plans beside it kept {", ".join(f"{r:.2f}" for _, r in rooms)} m '
+            f'clear of it{soon}' if rooms else 'no plan passed it')
+    stop_zone = any(a == CollisionMonitorState.STOP for a, _ in probe.monitor[seen_monitor:])
+    barrier = (f"; the follower's barriers asked a stop {follower['barrier_stop']} of "
+               f"{follower['tick']} ticks, {follower['solved']} unsolved"
+               if follower['tick'] else '')
+    result('parked car', ok, f'{seen}; {named}; {box}; {how}; {closest:.2f} m clear at the '
+           f'closest{slowest}; {room} ({len(plans)} plans); the stop zone fired: '
+           f'{stop_zone}{barrier}')
+
+
 def lowest_cap(probe, since):
     caps = [cap for t, _, _, cap, _ in probe.behaviour if t >= since and cap > 0.0]
     return min(caps) if caps else None
@@ -3426,8 +3682,10 @@ def session(launch_args, checks, log_path, label='', ignore=(), radar=True, spin
         # The trial: the cubes instead of the scan, which then has no publisher.
         launch_args = list(launch_args) + ['voxels:=true']
         ignore = tuple(ignore) + ('/sensors/lidar/scan',)
-    if KISS_EKF and 'lidar:=false' not in launch_args:
-        launch_args = list(launch_args) + ['kiss_ekf:=true']
+    if VOXEL_MAP is not None and 'lidar:=false' not in launch_args:
+        # The one voxel map feeds the local costmap (the default anyway since 15 Dec), or
+        # with --no-voxel-map the scan does (the baseline); the stop zone keeps the scan.
+        launch_args = list(launch_args) + [f'voxel_map:={str(VOXEL_MAP).lower()}']
     ignore = (tuple(ignore) + (LIDAR_TOPICS if 'lidar:=false' in launch_args else ())
               + (WATCHDOG_TOPICS if 'watchdog:=false' in launch_args else ())
               + (() if CAMERAS else CAMERA_TOPICS))
@@ -3511,9 +3769,10 @@ def main():
               file=sys.stderr)
         return 2
     lidar = '--no-lidar' not in args
-    global VOXELS, KISS_EKF
+    global VOXELS, VOXEL_MAP
     VOXELS = lidar and '--voxels' in args
-    KISS_EKF = lidar and '--kiss-ekf' in args
+    VOXEL_MAP = (True if lidar and '--voxel-map' in args
+                 else False if '--no-voxel-map' in args else None)
     scan_check = check_voxels if VOXELS else check_lidar_scan
     global CAMERAS
     CAMERAS = '--no-cameras' not in args
@@ -3525,12 +3784,14 @@ def main():
         EVERY_RUN.append('cameras:=false')
     checks = ([check_sensors, check_cameras] if CAMERAS else [check_radar])
     checks += ([check_lidar, scan_check] if lidar else []) + [check_drive]
-    checks += [check_kiss_ekf] if KISS_EKF else []
     if perception:
         checks.append(check_stop_sign)
     if '--obstacle' in args:
         checks.append(check_obstacle)
     checks.append(check_wheels_vs_imu)
+    if '--contract-only' in args:
+        # Start-up and the contract only (session() always checks it): CI's quick look.
+        checks = []
     spine = '--spine' in args
     if spine:
         # The direct path's stop times, to compare with the spine's below.
@@ -3553,9 +3814,6 @@ def main():
             print('--esp32 and --spine are two backends: pick one', file=sys.stderr)
             return 2
         EVERY_RUN.extend(['esp32:=true', f'esp32_loop:={args[at + 1]}'])
-        # --python-legacy: aav_legacy's Python legacy_uart_bridge, not the Rust one.
-        if '--python-legacy' in args:
-            EVERY_RUN.append('legacy_impl:=python')
     global SIMULATOR
     from aav_sim_models import worlds
     SIMULATOR = worlds.DEFAULT_SIMULATOR
@@ -3588,7 +3846,7 @@ def main():
                 return 2
             EVERY_RUN.append(f'{flag_name[2:]}:={args[at + 1]}')
             if flag_name == '--tracker' and args[at + 1] in vehicle.FORWARD_ONLY_TRACKERS:
-                EVERY_RUN.append('reversing:=false')     # mpc_data: forward only
+                EVERY_RUN.append('reversing:=false')     # a forward-only follower
             if flag_name == '--costmap':
                 COSTMAP = args[at + 1]
             chosen[flag_name[2:]] = args[at + 1]
@@ -3627,7 +3885,7 @@ def main():
             '--stop-point-only', '--loaded-stop-only', '--behaviour-only',
             '--things-only', '--behaviour-things-only', '--legs-only', '--movers-only',
             '--three-point-only', '--blocked-street-only', '--moving-only', '--low-box-only',
-            '--thing-names-only', '--people-only',
+            '--thing-names-only', '--people-only', '--parked-car-only', '--pass-oncoming-only',
             '--actuator-faults-only', '--kerb-only', '--tight-turn-only'} & set(args):
         # With --obstacle the planner is blind to the box, so the stop zone must stop the car.
         session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}']
@@ -3781,6 +4039,12 @@ def main():
             session(['behaviour:=true', 'things:=true', 'lidar:=true'],
                     [lambda probe, m=mover: check_movers(probe, [m])], logs[-1],
                     f'mover: {mover[0]}')
+    if {'--pass-oncoming', '--pass-oncoming-only'} & set(args):
+        # Its own run: a pass waits for a gap in the oncoming lane (Ben, 14 Dec).
+        stem, ext = os.path.splitext(log)
+        logs.append(f'{stem}-pass-oncoming{ext}')
+        session(['behaviour:=true', 'things:=true', 'lidar:=true', 'lane_map:=world'],
+                [check_pass_oncoming], logs[-1], 'pass: oncoming lane')
     if {'--people', '--people-only'} & set(args):
         # Rung 7 (29 Nov): one run a case, as the movers (the road world's fence is near
         # past 60 m). The behaviour reads the things; the stop for people is on (people).
@@ -3805,6 +4069,19 @@ def main():
         logs.append(f'{stem}-thing-names{ext}')
         session(['perception:=true', 'lidar:=true', 'things:=true', 'things_names:=true'],
                 [check_thing_names], logs[-1], 'thing names')
+    if {'--parked-car', '--parked-car-only'} & set(args):
+        # Another virtual car's body parked in the lane (Ben, 12 Dec): seen, named, kept
+        # clear of. Its own run, as thing names: the Rust detector, models/rf-detr-nano.onnx.
+        stem, ext = os.path.splitext(log)
+        logs.append(f'{stem}-parked-car{ext}')
+        if not os.path.isfile(os.path.join(ROOT, 'models', 'rf-detr-nano.onnx')):
+            # Without it the camera names nothing: a false FAIL. Models are not in git.
+            result('parked car', False, 'NOT RUN: no models/rf-detr-nano.onnx in this '
+                   "checkout: copy it from another checkout's models/, or export it "
+                   '(docs/perception.md)')
+        else:
+            session(['perception:=true', 'lidar:=true', 'things:=true', 'things_names:=true'],
+                    [check_parked_car], logs[-1], 'parked car')
     if {'--low-box', '--low-box-only'} & set(args):
         # Two runs, the radar off: without the lidar's memory, then with 3 s of it.
         stem, ext = os.path.splitext(log)
@@ -3833,8 +4110,7 @@ def main():
         # Its own run: the spine in the loop (spine:=true). No lidar: a lighter run.
         stem, ext = os.path.splitext(log)
         logs.append(f'{stem}-spine{ext}')
-        # --python-bridge: aav_spine's Python spine_bridge instead of the Rust one.
-        bridge = ['bridge:=python'] if '--python-bridge' in args else []
+        bridge = []    # --python-bridge went with bridge:=python, 15 Dec
         session(['spine:=true', 'lidar:=false'] + bridge,
                 [lambda probe: check_drive(probe, spine=True), armed_first(check_nav_goal),
                  check_wheels_vs_imu,

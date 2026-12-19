@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+# voxel-map-core: the one voxel map's maths (docs/designs/2026-12-14_one-voxel-map.md).
+# No ROS: cargo test -p voxel-map-core. voxel-map-node: the ROS node (rclrs), binary
+# voxel_map; colcon builds it through CMakeLists.txt. voxel-place: the place map (no ROS):
+# the bake into voxels/, the chunks round the car, NDT's cubes from it.
+members = ["crates/voxel-map-core", "crates/voxel-map-node", "crates/voxel-place"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[profile.test]
+opt-level = 3
+
+# As aav_voxels: the pedantic lints we keep (tools/rust_lint.sh runs clippy -D warnings).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

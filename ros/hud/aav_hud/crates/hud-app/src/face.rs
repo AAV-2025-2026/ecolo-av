@@ -64,6 +64,8 @@ const GLYPHS: &str = concat!(
 
 /// Where everything is in the window this frame, in its own pixels.
 struct Layout {
+    /// The window's width and height, px.
+    window: (f32, f32),
     /// Pixels per design unit.
     u: f32,
     bar: Rectangle,
@@ -87,6 +89,7 @@ impl Layout {
         };
         let bar = Rectangle::new(0.0, 0.0, w, 74.0 * u);
         Self {
+            window: (w, h),
             u,
             bar,
             ground: Rectangle::new(0.0, bar.height, w, (h - bar.height).max(1.0)),
@@ -163,7 +166,7 @@ impl CampusFace {
     }
 
     /// The e-stop button's place in the window, in window pixels.
-    pub fn estop_button(&self, window_w: i32, window_h: i32) -> Rectangle {
+    pub fn estop_button(window_w: i32, window_h: i32) -> Rectangle {
         Layout::new(window_w, window_h).estop
     }
 
@@ -213,8 +216,7 @@ impl CampusFace {
                 g.width.ceil() as i32,
                 g.height.ceil() as i32,
             );
-            let window = (window.0 as f32, window.1 as f32);
-            self.ground(&mut s, &layout, window, hud, map, panel.look, now);
+            self.ground(&mut s, &layout, hud, map, panel.look, now);
         }
         let mut p = Painter {
             d,
@@ -243,18 +245,16 @@ impl CampusFace {
     }
 
     /// The campus, the line on the road, what is near, the car.
-    #[allow(clippy::too_many_arguments)]
     fn ground(
         &mut self,
         d: &mut impl RaylibDraw,
         layout: &Layout,
-        window: (f32, f32),
         hud: &HudState,
         map: &MapState,
         look: Look,
         now: Instant,
     ) {
-        let (u, vp) = (layout.u, &layout.viewport());
+        let (u, vp, window) = (layout.u, &layout.viewport(), layout.window);
         grass(d, &self.look, vp);
         let (Some((view, tiles)), Some(car)) = (&self.scene, &map.car) else {
             return;
@@ -314,7 +314,8 @@ fn pill(c: &FaceColours, look: Look) -> Pill {
     }
 }
 
-/// The line on the road, narrower ahead as a road looks, and the red bar at its end.
+/// The trajectory line on the road: faint, the car model's next 2 s; bold over it, where
+/// the car will drive, narrower ahead as a road looks; the red bar at its end.
 fn trajectory(p: &mut Painter<impl RaylibDraw>, line: &Line, view: &View, vp: &Viewport) {
     let c = p.c;
     let colour = match line.look {
@@ -323,6 +324,8 @@ fn trajectory(p: &mut Painter<impl RaylibDraw>, line: &Line, view: &View, vp: &V
         LineLook::Quiet => c.quiet.fill,
     };
     let at = |q: &Point| screen(view, *q, vp);
+    let faint: Vec<Vector2> = line.faint.iter().map(at).collect();
+    ribbon(p.d, &faint, 44.0 * p.u, colour.alpha(70));
     let points: Vec<Vector2> = line.points.iter().map(at).collect();
     ribbon(p.d, &points, 34.0 * p.u, c.halo);
     ribbon(p.d, &points, 27.0 * p.u, colour);
@@ -366,17 +369,32 @@ fn ribbon(d: &mut impl RaylibDraw, points: &[Vector2], half: f32, colour: Rgba) 
     }
 }
 
-/// A named thing near the car: a person as a capsule standing on the ground, anything
-/// else as its box; its name and distance over it. Orange when the car reacts to it.
+/// A thing near the car, its name and distance over it. The one the car controls for: its
+/// orange capsule on the ground (the MPC's keep-out pill). The rest: a person standing on
+/// the ground, anything else its box, grey.
 fn seen(p: &mut Painter<impl RaylibDraw>, thing: &Seen, view: &View, vp: &Viewport) {
     let (c, u) = (p.c, p.u);
-    let colour = if thing.reacting {
+    let colour = if thing.capsule.is_some() {
         c.reacting.fill
     } else {
         c.quiet.fill
     };
     let foot = screen(view, thing.at, vp);
-    let top = if thing.kind == Kind::Person {
+    let top = if let Some(pill) = thing.capsule {
+        let ends = [screen(view, pill.a, vp), screen(view, pill.b, vp)];
+        // Pixels a metre here: the ground's scale at the thing.
+        let side = screen(view, pill.a + Point::new(pill.radius, 0.0), vp);
+        let radius = ends[0].distance(side).max(10.0 * u);
+        for (grow, ink) in [(4.0 * u, c.halo), (0.0, colour)] {
+            let r = radius + grow;
+            p.d.draw_circle_v(ends[0], r, ink.rl());
+            p.d.draw_circle_v(ends[1], r, ink.rl());
+            if ends[0].distance(ends[1]) > 0.5 {
+                path_line(p.d, &ends, 2.0 * r, ink);
+            }
+        }
+        ends[0].y.min(ends[1].y) - radius
+    } else if thing.kind == Kind::Person {
         let (wide, tall) = (34.0 * u, 78.0 * u);
         for (grow, ring) in [(3.0 * u, c.halo), (0.0, colour)] {
             let (rx, ry) = (36.0 * u + grow, 14.0 * u + grow);
@@ -429,8 +447,15 @@ fn notes(
         p.middle(r, size, text, colours.ink);
     };
     // A STOP is the state panel's; a warning holds nothing, so it is only said here.
+    let mut y = layout.speed.y;
     if let Some(Alarm::Warn(why)) = hud.sensor_alarm(now) {
-        line(layout.speed.y, 60.0, 30.0, &why, c.reacting);
+        line(y, 60.0, 30.0, &why, c.reacting);
+        y += 68.0 * u;
+    }
+    // No camera (its model, PyTorch or decoder missing): red, so nobody thinks stop
+    // signs are seen. The car still drives: the camera is optional.
+    if let Some(why) = hud.no_camera() {
+        line(y, 60.0, 30.0, &why, c.held);
     }
     let quiet = Pill {
         fill: c.card,

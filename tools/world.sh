@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The world sim (ros/hud/aav_world; the digital twin, step 4): every car on one campus.
+# The world sim (ros/view/aav_world; the digital twin, step 4): every car on one campus.
 #
 #   pixi run world                     # joins 42 (the real car, over the network, watch
 #                                      # only) and 61-80 (virtual cars, this computer only)
 #   pixi run world --domains 61,62     # only these domains
-#   pixi run world --attach mppi-1     # attached to that car as soon as it is heard
+#   pixi run world --attach twin-1     # attached to that car as soon as it is heard
 #   pixi run world --pretend           # three pretend cars: no ROS, no build
 #
 # Any other arguments go to the program (--seconds S, --screenshot FILE, --cubes N).
@@ -17,9 +17,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-manifest=ros/hud/aav_world/Cargo.toml
+manifest=ros/view/aav_world/Cargo.toml
 
-if [ ! -x ros/hud/aav_world/target/release/aav_world ]; then
+if [ ! -x ros/view/aav_world/target/release/aav_world ]; then
   echo "aav_world: the first time, cargo builds the window (Bevy): about 2-5 min" >&2
 fi
 

@@ -1,13 +1,10 @@
 """lane_score: the car's offset from its lane's centre, and a drive's numbers."""
 
 import math
-from pathlib import Path
-import sys
+import shutil
 
+import lane_score as s
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import lane_score as s  # noqa: E402, I100
 
 TWO_WAY = s.Road('two way', ((0.0, 0.0), (100.0, 0.0)), 8.0)
 ONE_WAY = s.Road('one way', ((0.0, 50.0), (100.0, 50.0)), 8.0, oneway=True)
@@ -98,8 +95,6 @@ def test_pose_error_splits_sideways_and_along_and_finds_the_jitter():
 
 
 def test_keep_right_counts_the_time_over_the_centre_line_and_each_crossing():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'ros' / 'bringup'
-                           / 'aav_description'))
     from aav_description.lane_map import from_dict
     # Two-way, 7 m: the eastbound lane's centre at y = -1.5, its left line y = 0.
     lanes = from_dict({'roads': [{'name': 'r', 'width': 7.0, 'points': [[0, 0], [100, 0]]}]})
@@ -117,8 +112,6 @@ def test_keep_right_counts_the_time_over_the_centre_line_and_each_crossing():
 
 
 def test_pass_score_measures_how_far_over_how_long_and_how_soon_back():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'ros' / 'bringup'
-                           / 'aav_description'))
     from aav_description.lane_map import from_dict
     # Two-way, 7 m: the eastbound lane's centre at y = -1.5, the centre line y = 0. A 1 m
     # box at x = 50 on the lane's centre; a 1 m wide car, 1.8 m from base_link to bumper.
@@ -141,3 +134,36 @@ def test_pass_score_measures_how_far_over_how_long_and_how_soon_back():
     stopped = [(float(i), float(i), -1.5, 0.0) for i in range(45)]
     q = s.pass_score(lanes, stopped, (50.0, -1.5), 1.0, 1.0, 1.8)
     assert not q.passed and q.max_over == 0.0 and q.back_after is None
+
+
+SEVEN_M_LANE_LAYER = """version: 1
+lines:
+- {id: 1, paint: solid, points: [[0.0, -3.0], [100.0, -3.0]]}
+- {id: 2, paint: dashed, points: [[0.0, 0.0], [100.0, 0.0]]}
+- {id: 3, paint: solid, points: [[0.0, 3.0], [100.0, 3.0]]}
+lanes:
+- {id: 10, left: 2, right: 1, opposite: 11, dead_end: true, road: r}
+- {id: 11, left: 2, right: 3, reversed: true, opposite: 10, dead_end: true, road: r}
+stops: []
+"""
+
+
+@pytest.mark.skipif(shutil.which('cargo') is None, reason='lanemap-json needs cargo')
+def test_keep_right_scores_the_same_on_the_lane_layer(tmp_path):
+    # The lane layer plan, step 6: the same 7 m two-way road as a lane layer, asked through
+    # lanemap-json: the same scores as lanes.yaml's.
+    from aav_description.lane_map import from_dict, LaneLayerLanes
+    layer = tmp_path / 'lanemap.yaml'
+    layer.write_text(SEVEN_M_LANE_LAYER)
+    lanes = from_dict({'roads': [{'name': 'r', 'width': 7.0, 'points': [[0, 0], [100, 0]]}]})
+    ys = [-1.5] * 10 + [0.5] * 5 + [-1.5] * 5 + [1.0] * 5 + [-1.5] * 5 + [-3.4] * 3
+    track = [(0.5 * i, 2.0 * i, y, 0.0) for i, y in enumerate(ys)]
+    with LaneLayerLanes(str(layer)) as ours:
+        assert ours.lane_at(20.0, -1.0, 0.0).two_way is True
+        assert ours.lane_at(20.0, 9.0, 0.0) is None
+        assert s.keep_right(ours, track) == s.keep_right(lanes, track)
+        box = s.pass_score(ours, track, (50.0, -1.5), 1.0, 1.0, 1.8)
+        assert box == s.pass_score(lanes, track, (50.0, -1.5), 1.0, 1.0, 1.8)
+        # Not the same: a lane ends MARGIN past its own line, lanes.yaml's road MARGIN past
+        # its kerb, so 0.3 m past this kerb (none drawn) is off the lane layer's lanes.
+        assert ours.lane_at(20.0, -3.8, 0.0) is None and lanes.lane_at(20.0, -3.8, 0.0)

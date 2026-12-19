@@ -4,7 +4,7 @@ The league: config/stacks.yaml's levels and named stacks, as a launch file's swi
 No ROS (only config_path() asks ament_index where the installed file is). The design:
 docs/designs/2026-11-13_one-shape.md, "The league"; the page: docs/league.md.
 
-    stacks.yaml ──▶ load ──▶ switches('ours') ──▶ {'costmap': 'own', 'tracker': 'mppi_lag', ...}
+    stacks.yaml ──▶ load ──▶ switches('ours') ──▶ {'costmap': 'own', 'tracker': 'mpc', ...}
                                     │
     sim.launch.py's arguments ──────┴──▶ resolve ──▶ what the launch uses: a switch given
                                                      on the command line wins over the stack
@@ -14,10 +14,12 @@ hand is never mistaken for "not given": `tracker:=mpc` wins over `stack:=ours` t
 
 One switch per level (one shape, "From 36 switches to 8"): `pose:=`, `path:=`, `steer:=`
 and `lanes:=` (LEVEL_SWITCHES) each pick that level's option by its league name, over the
-stack's pick for it: `path:=hybrid_rs` sets planner and planner_search, and puts back the
-fallback of every other switch the level's options set (plan_smoothing, lattice_moves).
+stack's pick for it: `path:=hybrid` sets planner and planner_search, and puts back the
+fallback of every other switch the level's options set (plan_smoothing, planner_search).
 A switch given by hand still wins over both. The old switches keep working.
 Ours is the simulator's default (DEFAULT, Ben, 14 Nov: "Ours default now, then delete").
+The real car runs the `car` stack (CAR), which stacks.yaml makes ours' picks (Ben, 13 Dec:
+"Car = ours"), so both run one stack; car.launch.py resolves it the same way.
 
 A car file (car_file.py) sits between the hand and the stack: resolve(car=) takes its
 switches under the typed ones, over the stack's. The defaults stay here and in the
@@ -35,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE_FILE = os.path.join(HERE, '..', 'config', 'stacks.yaml')
 NONE = ''          # stack:= empty: no stack, each switch as given, else its fallback
 DEFAULT = 'ours'   # sim.launch.py's stack:= when none is given (Ben, 14 Nov)
+CAR = 'car'        # car.launch.py's stack:= when none is given: ours' picks (Ben, 13 Dec)
 CHOSEN = ''        # a switch's declared default: "the stack's choice"
 # The levels with a switch of their own, named as the level (sim.launch.py declares them).
 # costmap, navigator, smoother and behaviour are switches already, by other values.
@@ -99,7 +102,7 @@ def picked(league: Mapping, stack: str,
     """
     Return each level's option: the stack's (none without one), then `levels`' own.
 
-    levels: a level's switch (`path:=hybrid_rs`), empty where not given.
+    levels: a level's switch (`path:=hybrid`), empty where not given.
     """
     out = choices(league, stack) if stack else {}
     for level, option in (levels or {}).items():

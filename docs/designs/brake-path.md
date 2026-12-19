@@ -80,7 +80,7 @@ the brake full on: `IDLE_BRAKE` 1.0 (`esp32-umod/src/main.rs:114-117`).
 | `accel_limit` only limits speeding up; slowing always uses 2.5 | `spine.rs:480-484`, `:504` |
 | …though `aav.dbc` says it limits "acceleration or deceleration" | `aav.dbc:99` |
 | `accel_limit` is unsigned, 8 bits; DRIVE_CMD has only bits 49-51 free | `aav.dbc:44-51` |
-| Both bridges send \|acceleration\| as `accel_limit` | `spine_bridge.py:228`, `aav_spine_bridge/.../bridge.rs:353` |
+| Both bridges send \|acceleration\| as `accel_limit` | `spine_bridge.py:228`, `aav_spine/.../bridge.rs:353` |
 | E-stop, timeout and driver faults return `stop_brake` 1.0 before any speed loop | `spine.rs:428-435` |
 | Throttle and brake are never both on | `speed_loop.rs:142`, `spine-board/src/actuators.rs:161-165` |
 

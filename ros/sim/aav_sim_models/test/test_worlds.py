@@ -128,6 +128,9 @@ def test_our_cameras_run_from_the_repository_on_the_world_file():
     assert cmd[:2] == ['cargo', 'run'] and '--features' in cmd
     tail = cmd[cmd.index('--') + 1:]
     assert tail[:3] == ['--ros', '--pose', 'truth']
+    # The body on springs (body_springs:=true): the cameras ride the sprung body.
+    sprung = worlds.sim_cameras_command(root, 'w', [], sprung=True)
+    assert sprung[sprung.index('--pose') + 1] == 'sprung'
     assert tail[tail.index('--world') + 1] == '/w/road.sdf'
     assert tail[tail.index('--models') + 1] == '/m1:/m2'
     assert tail[tail.index('--cameras') + 1] == 'front_left,front_right,rear'
@@ -140,6 +143,11 @@ def test_our_cameras_run_from_the_repository_on_the_world_file():
     assert tail[-4:-2] == ['--season', 'auto']
     snowy = worlds.sim_cameras_command(root, 'w', [], time_of_year='christmas')
     assert snowy[-4:-2] == ['--season', 'christmas']
+    # A car file's camera slot (RavenBody step 9): its arguments go through as they are.
+    slot = ['--camera-rate', 'rear=5', '--camera-mount-error', 'front_left=0,0,0,0,0,0.05']
+    with_slot = worlds.sim_cameras_command(root, 'w', [], extra=slot)
+    at = with_slot.index('--camera-rate')
+    assert with_slot[at:at + 4] == slot
 
 
 def test_the_sun_time_goes_to_the_cameras_only_when_said():
@@ -192,7 +200,7 @@ def test_software_rendering_reaches_the_cameras():
 
 
 def test_every_world_is_named_aav_and_sits_on_the_datum():
-    navsat = SRC / 'localization' / 'aav_localization' / 'config' / 'navsat.yaml'
+    navsat = SRC / 'pose' / 'aav_localization' / 'config' / 'navsat.yaml'
     lat, lon, _ = yaml.safe_load(navsat.read_text())['navsat_transform']['ros__parameters'][
         'datum']
     for path in sorted((PACKAGE / 'worlds').glob('*.sdf')):
@@ -254,6 +262,39 @@ def test_the_road_worlds_lane_map_matches_its_tarmac_and_lines():
     assert road['width'] - 2 * road['edge_inset'] == pytest.approx(CAMERA['lane_width'])
     assert road['points'] == [[x - length / 2, y], [x + length / 2, y]]
     assert road['lanes'] == 1
+
+
+def test_the_road_worlds_lane_layer_is_its_lanes_yaml(tmp_path, monkeypatch):
+    # The lane layer plan, step 6: worlds/road.lanemap, a tiles folder of its own, holds
+    # road.lanes.yaml's lane: its lines EDGE_INSET in from the tarmac's edges, end to end,
+    # both ways, and its stop line where lanes.yaml's stop is.
+    folder = PACKAGE / 'worlds' / 'road.lanemap'
+    road = yaml.safe_load((PACKAGE / 'worlds' / 'road.lanes.yaml').read_text())
+    lanes = road['roads'][0]
+    half = lanes['width'] / 2 - lanes['edge_inset']
+    manifest = yaml.safe_load((folder / 'chunks.yaml').read_text())
+    files = sorted((folder / 'lanemap').glob('*.yaml'))
+    assert manifest['layers']['lanemap'] == len(files)
+    layer = {'lines': [], 'lanes': [], 'stops': []}
+    for f in files:
+        part = yaml.safe_load(f.read_text())
+        for key in layer:
+            layer[key] += part.get(key) or []
+    ys = sorted({p[1] for line in layer['lines'] for p in line['points']})
+    assert ys == [-half, half]
+    xs = sorted({p[0] for line in layer['lines'] for p in line['points']})
+    assert (xs[0], xs[-1]) == tuple(p[0] for p in lanes['points'])
+    assert sum(1 for lane in layer['lanes'] if lane.get('reversed')) == 2
+    stop = road['stops'][0]
+    (bar,) = layer['stops']
+    assert {p[0] for p in bar['points']} == {stop['x']}
+    assert worlds.lanemap_folder(str(PACKAGE), 'road', 'world') == str(folder)
+    assert worlds.lanemap_folder(str(PACKAGE), 'road', '') == ''
+    with pytest.raises(ValueError, match='no lane layer'):
+        worlds.lanemap_folder(str(PACKAGE), 'test_lot', 'world')
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match='pixi run campus'):
+        worlds.lanemap_folder(str(PACKAGE), worlds.CAMPUS, 'world')
 
 
 def test_the_lane_map_by_world(tmp_path, monkeypatch):

@@ -10,7 +10,6 @@ Bench check: start bench mode, then test the whole car graph on this computer.
     pixi run bench-check --zone-edge          (adds a box at the stop zone's edge: 1 more minute)
     pixi run bench-check --geofence           (a scripted drive at a 12 m geofence, in a second
                                                bench run: 2 more minutes)
-    pixi run bench-check --python-bridge       (aav_spine's Python spine_bridge, not the Rust one)
 
 1. Starts bench.launch.py on a private ROS domain, local to this computer.
 2. Checks the running graph against docs/interfaces.yaml (check_graph.py --profile bench).
@@ -97,7 +96,7 @@ RESULTS = []
 WEAVE_LIMIT = 0.1       # m RMS: the most the car may swing round its own path (--weave)
 GEOFENCE_RADIUS = 12.0  # m: --geofence's fence round the start, short of the bench's sign
 JOY_THROTTLE = 0.5      # the pad's throttle axis: 0.5 m/s (teleop_twist_joy scale 1.0)
-with open(os.path.join(ROOT, 'ros', 'drivers', 'aav_teleop', 'config', 'joy_alive.yaml')) as f:
+with open(os.path.join(ROOT, 'ros', 'inputs', 'aav_teleop', 'config', 'joy_alive.yaml')) as f:
     JOY_ALIVE = yaml.safe_load(f)['/drivers/joy/joy_alive']['ros__parameters']
 with open(os.path.join(ROOT, 'ros', 'sim', 'aav_bench', 'config', 'bench.yaml')) as f:
     ROAD = yaml.safe_load(f)['mock_camera']['ros__parameters']
@@ -401,7 +400,7 @@ def check_stop_sign(probe):
             age = probe.stop_time - (stamp.sec + stamp.nanosec * 1e-9)
             print(f'The camera at the stop: /tmp/aav-bench-stop-sign.png (taken {age:.1f} s '
                   'before the lock went on)', flush=True)
-        except Exception as e:  # noqa: B902 - the picture is a bonus
+        except Exception as e:  # the picture is a bonus
             print(f'could not save the picture: {e}', flush=True)
 
 
@@ -706,9 +705,9 @@ def geofence_motion():
             return yaml.safe_load(f)[node]['ros__parameters']
     own = params(('safety', 'aav_safety'), 'geofence.yaml', 'geofence')
     motion, _ = geofence.motion_from(
-        params(('ego', 'aav_ego'), 'ego.yaml', 'ego'), vehicle.load(), 'spine',
+        params(('control', 'aav_ego'), 'ego.yaml', 'ego'), vehicle.load(), 'spine',
         float(own['rate_hz']), float(own['pose_lag']),
-        spine=params(('can_bridge', 'aav_spine'), 'spine.yaml', 'spine_bridge'))
+        spine=params(('spine', 'aav_spine_py'), 'spine.yaml', 'spine_bridge'))
     return motion
 
 
@@ -840,7 +839,7 @@ def main():
     logs = [log]
     # With --obstacle the planner is blind to the box (it spans the lane, and the bench's map
     # is empty: it would plan off the road round it), so the stop zone must stop the car.
-    bridge = ['bridge:=python'] if '--python-bridge' in args else []
+    bridge = []    # --python-bridge went with bridge:=python, 15 Dec
     session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}',
              'teleop:=stand_in']
             + (['plan_around:=false'] if {'--obstacle', '--zone-edge'} & set(args) else [])

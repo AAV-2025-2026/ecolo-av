@@ -1,0 +1,58 @@
+# dev_window's topics: every name lives here, never in the code (ros/hud/README.md).
+# Built into the program. The contract is docs/interfaces.yaml.
+cubes: /perception/voxels/cubes                  # PointCloud2, base_link: what the car made
+road: /perception/voxels/ground                  # PointCloud2, base_link: the road it saw
+local_odom: /localization/odom/local             # Odometry, odom: places the cubes
+global_odom: /localization/odom/global           # Odometry, map: the car on the map
+picture: /vehicle/sim/chase_camera/image_raw  # Image: the scene
+ndt_pose: /localization/ndt/pose                 # PoseWithCovarianceStamped, map: NDT's answer
+ndt_status: /localization/ndt/status             # DiagnosticStatus: its fit and numbers
+log: /rosout                                     # rcl_interfaces Log: the console
+plan: /plan                                      # Path: Nav2's plan
+map: /map                                        # OccupancyGrid, latched
+costmap: /drivers/nav/costmap/global                 # OccupancyGrid: the danger halo
+source: /system/source                           # DataSource, latched: SIM or real
+status: /vehicle/status                          # VehicleStatus: the e-stop
+gate: /safety/output_mux/state                   # String: the output gate
+watchdog: /safety/sensor_watchdog/state          # String: the sensor watchdog
+driving: /control/command_mux/state              # DiagnosticStatus: who is driving (aav_mux_state)
+goal: /goal_pose                                 # PoseStamped, out: only in developer mode
+screen_alive: /hud/dev_window/heartbeat         # UInt64, out: only in developer mode, frames drawn
+estop: /safety/estop                             # Bool, out: only ever true, developer mode
+cancel_goal: /navigate_to_pose/_action/cancel_goal   # CancelGoal, called: developer mode, SIM only: the navigator's goals
+trace: /ego/trace                                # Path, base_link: ego's trace, the trajectory line's bold line
+plan_ahead: /ego/plan_ahead                      # Path, base_link: what the planner wants, its faint line
+stop_point: /ego/stop_point                      # PoseStamped, base_link: where a full brake now stops
+road_ahead: /world/road_ahead                    # RoadAhead, map: the road ahead, coloured by its speed limit
+ahead: /ego/ahead                                # DiagnosticStatus: the gap, the stop, the room
+route: /drivers/nav/route/path                   # Path, map, latched: the street route (street_router)
+things: /world/things                            # Things, odom: the things near the car, named by the camera (aav_things)
+local_costmap: /drivers/nav/costmap/local        # OccupancyGrid, odom: the window rolling with the car
+ghost: /safety/ghost/marker                      # Marker, map: the ghost (aav_ghost), DELETE when it goes
+keep_out: /drivers/nav/track/barrier_watch/keep_out   # Marker, map, latched: the barrier's keep-out circle (pixi run barrier-watch, research)
+stop_box: /safety/stop_zone/box                  # PolygonStamped, base_link: the stop zone's box in use
+stop_state: /safety/stop_zone/state              # CollisionMonitorState: what the stop zone does, on each change
+# The world view's pages (wrap-up step 4): what the debug screen read, the same names as
+# aav_hud/config/debug_hud.yaml. All listened to; none is ever published.
+tf: /tf                                          # TFMessage: map -> odom only (WHERE AM I)
+imu: /sensors/imu/data                           # Imu: SENSORS, its yaw rate (at most 10 a second)
+gps: /sensors/gps/fix                            # NavSatFix: SENSORS, the fix's kind and spread
+wheels: /vehicle/wheels                          # WheelSpeeds: SENSORS, the measured wheels' mean
+wheel_odom: /vehicle/odom                        # Odometry: SENSORS, the wheels' odometry
+truth: /vehicle/sim/truth                        # Odometry, map: WHERE AM I, the simulator's truth (white)
+amcl: /localization/amcl/pose                    # PoseWithCovarianceStamped, map: WHERE AM I, AMCL (orange)
+amcl_particles: /localization/amcl/particles     # ParticleCloud, best effort, map: AMCL's particles (key A)
+health: /localization/health                     # String, 1 Hz: WHERE AM I, OK or WARN and each check
+voxels_status: /perception/voxels/status         # DiagnosticStatus: WHAT IT SEES, the road's fit, ms, cubes
+track_status: /drivers/nav/track/status          # DiagnosticStatus: PLAN, the tracker, how far off the path
+# What Foxglove's layouts and `pixi run view` showed (28 Nov): the PLOTS, EVENTS,
+# DIAGNOSTICS and CAR tabs and the map's Radar layer. All listened to; none is published.
+cmd_vel: /control/cmd_vel                        # TwistStamped: PLOTS, the speed asked for
+steering: /vehicle/steering                      # ActuatorState: PLOTS, steering command and measured
+watchdog_lock: /safety/sensor_watchdog/lock      # Bool: EVENTS, the watchdog's lock
+sensor_mux: /system/sensor_mux/state             # SourceCheck: EVENTS, ok or the first problem
+behaviour: /drivers/nav/behaviour/state          # DiagnosticStatus: EVENTS, behaviour's state and reason
+diagnostics: /diagnostics                        # DiagnosticArray: DIAGNOSTICS, every status
+radar_points: /sensors/radar/points              # PointCloud2, radar_link, best effort: the map's Radar layer (key X)
+radar_clusters: /perception/radar/clusters       # PointCloud2, radar_link: the clusters, each in its colour, boxed
+tf_static: /tf_static                            # TFMessage, latched: CAR, every sensor frame under base_link

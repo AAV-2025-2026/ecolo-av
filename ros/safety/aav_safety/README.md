@@ -2,10 +2,106 @@
 
 ## Overview
 
+Three of `aav_safety`'s locks in Rust (rclrs): **the defaults since 19 Nov** (Ben, 16 Nov:
+"lets remove python were possible. I trust rust more then python"). The same node names,
+topics, QoS, parameters and answers as the Python; each is one switch away.
+
+| Node | Lock | Switch |
+|---|---|---|
+| `geofence` | twist_mux's geofence lock (51): every program held before its stopping paths reach the fence | `geofence_impl:=rust` |
+| `stop_hold` | twist_mux's stop_zone lock (21): a stop zone's stop held until the way stays clear | `stop_hold_impl:=rust` |
+| `goal_leash` | a laptop driver's goals cancelled when its beats stop | `goal_leash_impl:=rust` |
+
+What each one does, its states and its rules: `aav_safety`'s README and
+`docs/geofence.md`.
+
+## Interface
+
+### Crates
+
+| Crate | Is | ROS? |
+|---|---|---|
+| `crates/safety-core` | `geofence` (`Geofence`, `State`, `Circle`, `Polygon`, `Fence`, `site_fence`, `Motion`, `Settings`, `Pose`, `Mode`, `stopping_distance`, `along_arc`), `hold` (`StopHold`), `leash` (`Leash`), `pyfmt` (numbers as Python writes and sums them, Python's `hypot`) | no: `cargo test` on any laptop |
+| `crates/safety-node` | the three processes: binaries `geofence`, `stop_hold`, `goal_leash` | yes (rclrs 0.8, `ros-env` 0.3) |
+
+### The nodes
+
+Topics, services and parameters: the Python's, name for name (`aav_safety`'s README).
+One more for the geofence: `vehicle_yaml` (`''`: `aav_description`'s, found on
+`AMENT_PREFIX_PATH`), for the car's corners (`vehicle.footprint_points`).
+
+### Which one runs
+
+| Switch | Where it is read | Default |
+|---|---|---|
+| `geofence_impl` | `aav_safety` `geofence.launch.py`; car, sim and bench pass it on | `rust` |
+| `stop_hold_impl` | `aav_navigation` `navigation.launch.py`; car, sim and bench pass it on | `rust` |
+| `goal_leash_impl` | `car.launch.py`, `sim.launch.py`, `bench.launch.py` | `rust` |
+
+`vehicle.SAFETY_IMPLS` (`GEOFENCE_IMPLS`, `STOP_HOLD_IMPLS`, `GOAL_LEASH_IMPLS`) and
+`DEFAULT_*_IMPL`. The geofence and stop_hold Nodes carry `namespace='/'`, so launch's
+values beat the YAML in Rust too (`docs/languages.md`).
+
+## Invariants
+
+- **The same answers as the Python**, checked by `tests/vectors.rs` against
+  `vectors.json`, which `gen_vectors.py` writes from `geofence.py`, `hold.py` and
+  `leash.py`:
+
+| Vectors | Count | Matched |
+|---|---|---|
+| geofence runs: poses, fixes, checks, clears; 5 fences (a concave one), 3 motions, 2 settings, 4 modes (gps:=false, coasting, stands) | 17 runs, 17,143 events, every state | lock, state and line, letter for letter |
+| its maths: depth, outlines, stopping distances, arcs, the stopping paths' corners, `hypot` (zeros, subnormals, the largest float, inf, NaN) | 600 depths, 400 stops, 400 arcs, 2,292 corners, 469 `hypot`s | **to the bit** |
+| the fences, settings and motions refused | 34 | the Python's error lines |
+| stop hold: 4 `clear_time`s; refusals (NaN, inf, negative) | 8,419 events | every answer |
+| leash: 4 timeouts | 8,982 events | every trip and armed |
+
+  `aav_safety`'s `test_safety_vectors.py` fails if the Python drifts from the file.
+- To match to the bit, `safety-core` writes each sum in the Python's order, sums the
+  polygon's area as Python 3.12's `sum()` does (Neumaier), and uses CPython's own
+  `math.hypot` (`pyfmt::hypot`), which differs from the C library's in the last bit.
+- Only ever stops: none of the three makes a command. The geofence's clear refuses while
+  the car is outside; the leash only cancels.
+- `safety-core` has no ROS; no `unwrap` in library code; `cargo fmt` and
+  `cargo clippy -D warnings` clean. `Cargo.lock` committed; builds use `--locked`.
+
+## Where it differs from the Python
+
+| Python | Rust |
+|---|---|
+| `repr` of a datum in the site's error line: exponent form below 1e-4 | plain decimals (no latitude or longitude reaches it) |
+| the geofence reads the footprint through `aav_description.vehicle` | reads `vehicle.yaml`'s `vehicle.body` itself (`vehicle_yaml`) |
+
+## Side Effects
+
+- Publishes the locks and states; the geofence its fence (transient local), and serves
+  `/safety/geofence/clear`; the leash calls each action's `_action/cancel_goal`. Logs each
+  change of state. Stops cleanly on SIGINT, SIGTERM or SIGHUP.
+
+## Verification
+
+```sh
+cd ros/safety/aav_safety && cargo test --locked -p safety-core   # no ROS; tools/test.sh
+pixi run python ros/safety/aav_safety/gen_vectors.py              # after changing the Python
+pixi run build && colcon test --packages-select aav_safety && colcon test-result --verbose
+```
+
+| Test | Covers |
+|---|---|
+| `safety-core` unit tests | stopping distances, depths, latching, the hold, the leash, Python's numbers |
+| `tests/vectors.rs` | the Python's answers, event by event, bit by bit |
+| `test/test_safety_nodes.py` | the processes: the fence arrives; OK, LOST (fixes on a remapped topic stop), OUTSIDE latched, a clear refused outside and taken inside; a held stop let go after `clear_time`; a quiet laptop's goals cancelled, again while it stays quiet, and no more once it beats |
+
+## The Python half: the launch file, the config and the maths
+
+Until 13 Dec a package of its own (the Python `aav_safety`, beside the Rust `aav_safety_rs`); merged into this one, which installs both. The Python has no node: its modules are the Rust's yardstick in the tests, and other packages import them.
+
+### Overview
+
 **Since 20 Nov this package holds the maths, the configs and the launch files; the nodes
-run in Rust** ([`aav_watchdog_rs`](../aav_watchdog_rs/README.md),
-[`aav_joy_alive_rs`](../aav_joy_alive_rs/README.md),
-[`aav_safety_rs`](../aav_safety_rs/README.md)). The Python nodes were removed (tag
+run in Rust** ([`aav_watchdog`](../aav_watchdog/README.md),
+[`aav_joy_alive`](../aav_joy_alive/README.md),
+[`aav_safety`](../aav_safety/README.md)). The Python nodes were removed (tag
 `save/python-safety-nodes`); the modules stay, as the vectors' source and for the tools
 that import them (`bench_check.py`, `aav_language`, `aav_drive_to_point`).
 
@@ -52,9 +148,9 @@ The watchdog works through a twist_mux lock (priority 30, in `aav_command_mux`).
 A person clears latched faults: `pixi run clear watchdog`. More in
 `docs/simulation.md` ("Sensor failures on purpose").
 
-## Interface
+### Interface
 
-### Node `sensor_watchdog`
+#### Node `sensor_watchdog`
 
 | In / out | Topic | Type |
 |---|---|---|
@@ -65,7 +161,7 @@ A person clears latched faults: `pixi run clear watchdog`. More in
 | out | `/diagnostics`, 1 Hz | `diagnostic_msgs/DiagnosticArray`: one status per input |
 | serves | `/safety/sensor_watchdog/clear` | `std_srvs/Trigger`: forget latched faults |
 
-### Node `stop_hold`
+#### Node `stop_hold`
 
 | In / out | Topic | Type |
 |---|---|---|
@@ -75,7 +171,7 @@ A person clears latched faults: `pixi run clear watchdog`. More in
 Parameters (`config/stop_hold.yaml`): `clear_time` (s, 1.0), `rate_hz` (10).
 `aav_navigation`'s `navigation.launch.py` starts it wherever it starts the stop zone.
 
-### Node `joy_alive`
+#### Node `joy_alive`
 
 In the namespace `/drivers/joy` (aav_teleop `teleop.launch.py`).
 
@@ -95,12 +191,12 @@ In the namespace `/drivers/joy` (aav_teleop `teleop.launch.py`).
 Parameters: aav_teleop `config/joy_alive.yaml`: `enable_button` 0, `motion_axes` [1],
 `motion_threshold` 0.05, `silent_after` 0.5, `frozen_after` 2.0, `rate_hz` 10.
 
-The node is [`aav_joy_alive_rs`](../aav_joy_alive_rs/README.md) (the Python one went on
+The node is [`aav_joy_alive`](../aav_joy_alive/README.md) (the Python one went on
 20 Nov). `test_joy_alive_vectors.py` checks `joy_alive.py` still gives the answers the
-Rust is checked against: after a change here, run `aav_joy_alive_rs/gen_vectors.py` (and
+Rust is checked against: after a change here, run `aav_joy_alive/gen_vectors.py` (and
 port it).
 
-### Node `goal_leash` (TODO 116)
+#### Node `goal_leash` (TODO 116)
 
 The language driver (`aav_language`) runs on a laptop and sends goals to drivers on the
 car; a ROS action carries on when its client vanishes. So the laptop beats, and the leash
@@ -110,13 +206,14 @@ cancels its goals if the beats stop:
 |---|---|
 | no beat yet | nothing (no laptop driver) |
 | beats on `/drivers/language/heartbeat` (`std_msgs/UInt64`, 1, 2, 3...) | armed |
-| quiet over `timeout` (1 s) | cancels every goal on `actions` (`/scripted_drive`, `/follow_gps_waypoints`) once: the car slows to a stop the driver's way, no e-stop |
-| beat 0 (goodbye: closed cleanly, its goals cancelled) | disarmed, nothing cancelled |
+| quiet over `timeout` (1 s) | tripped: cancels every goal on `actions` (`/scripted_drive`, `/follow_gps_waypoints`), and again at every tick (10 Hz), so a second goal can't slip through: the car slows to a stop the driver's way, no e-stop |
+| tripped, then a beat | armed again, no more cancels |
+| beat 0 (goodbye: closed cleanly, its goals cancelled) | disarmed (a trip cleared), nothing cancelled |
 
 Started next to the mux on the car, in the sim and on the bench. Calls each action's
 `_action/cancel_goal` with an empty goal id and a zero stamp (ROS's "every goal").
 
-### Node `geofence`
+#### Node `geofence`
 
 | In / out | Topic | Type |
 |---|---|---|
@@ -146,7 +243,7 @@ config, and passes them. `config/geofence.yaml`: `margin` 1.0, `hysteresis` 0.5,
 0.1, `rate_hz` 10, and `sites.<name>.datum`, `.corners`. car.launch.py starts it wherever
 it starts the mux; the bench always; Ravensim with `geofence:=true` (the default).
 
-### Inputs (`config/sensor_watchdog.yaml`)
+#### Inputs (`config/sensor_watchdog.yaml`)
 
 | Name | Topic | Kind | max_age | Stops? |
 |---|---|---|---|---|
@@ -163,11 +260,11 @@ it starts the mux; the bench always; Ravensim with `geofence:=true` (the default
 | `speed` | `/ego/actuator_cmd`, against `/vehicle/odom`'s speed | speed (0.2 m/s over while not slowing: OVER after 1 s, OVERSPEED after 2 s) | 1.0 s | yes; the sim only so far |
 | `lidar` | `/sensors/lidar/points` | cloud (FROZEN: the same cloud 1 s while moving) | 1.0 s | yes, as the camera (TODO 246). Watched only where a lidar runs |
 | `radar` | `/sensors/radar/points` | cloud | 1.0 s | no (the stop zone stops navigation itself) |
-| `node_costmap`, `node_planner`, `node_navigator`, `node_mppi_lag`, `node_smoother`, `node_behaviour`, `node_voxels`, `node_things`, `node_ego`, `node_look_ahead` | the node's full name (`/planner`...), looked for in the ROS graph | node | 3.0 s | no: warn only (Ben, 14 Nov). The sim watches the ones it starts |
+| `node_costmap`, `node_planner`, `node_navigator`, `node_mpc`, `node_smoother`, `node_behaviour`, `node_voxels`, `node_things`, `node_ego`, `node_look_ahead` | the node's full name (`/planner`...), looked for in the ROS graph | node | 3.0 s | no: warn only (Ben, 14 Nov). The sim watches the ones it starts |
 | `status_costmap_local`, `status_costmap_global` | `/drivers/nav/costmap/status` (by `status_name`) | status, FAULT at WARN | 3.0 s, 5.0 s | no: warn only (Ben, 18 Nov, TODO 171) |
 | `status_planner` | `/drivers/nav/planner/status` | status, FAULT at ERROR, `quiet_ok` | 3.0 s | no |
 | `status_navigator` | `/drivers/nav/navigator/status` | status, FAULT at ERROR | 2.0 s | no |
-| `status_mppi_lag` | `/drivers/nav/track/status` (`track`) | status, FAULT at WARN (a late tick), `quiet_ok` | 1.0 s | no |
+| `status_mpc` | `/drivers/nav/track/status` (`track`) | status, FAULT at WARN (a late tick), `quiet_ok` | 1.0 s | no |
 
 **Why the lidar stops the car (TODO 246).** The stop zone and the costmap see through
 the roof lidar. The stop zone already stops navigation when a source goes silent, but
@@ -177,7 +274,7 @@ true`. Each launch adds it only where a lidar runs (`lidar:=false`, the bench wi
 one, turtle: not watched), as the camera.
 
 **Why the status inputs only warn.** The car already stops when a navigation node it
-needs dies or hangs: each respawns after 1 s, `mppi_lag` stops on a costmap older than
+needs dies or hangs: each respawns after 1 s, the follower stops on a costmap older than
 `costmap_timeout`, and twist_mux holds a driver silent for its timeout. A lock here would
 also hold the point driver and the AI slot for a navigation fault. So they say it on the
 HUD, the dev window, `/diagnostics` and the log. **The switch:** `stop: true` on an
@@ -193,18 +290,18 @@ for odom, `cross_check`, `cross_window` (s), `cross_speed_tolerance` (m/s),
 (only its messages count; empty: all), `min_level` (1 WARN, 2 ERROR, 3 STALE: FAULT),
 `quiet_ok` (silence is OK: a node that speaks only while it works). Global: `inputs`, `rate_hz` (10).
 
-### Launch and modules
+#### Launch and modules
 
 `launch/watchdog.launch.py inputs:=odom,imu,gps,local,global [use_sim_time:=false]
 [watchdog_impl:=rust]`: each profile passes the inputs it has (sim, bench, car).
 `watchdog_impl:=rust`, the default since Ben, 16 Nov ("watchdog in rust sure"), runs
-[`aav_watchdog_rs`](../aav_watchdog_rs/README.md): the same node in Rust, with this one's
+[`aav_watchdog`](../aav_watchdog/README.md): the same node in Rust, with this one's
 answers tick by tick; the only one since the Python node went (20 Nov).
 
 Since 19 Nov `geofence`, `stop_hold` and `goal_leash` run in Rust by default too:
-[`aav_safety_rs`](../aav_safety_rs/README.md); their Python nodes went on 20 Nov. `test_safety_rs_vectors.py` checks `geofence.py`,
+[`aav_safety`](../aav_safety/README.md); their Python nodes went on 20 Nov. `test_safety_vectors.py` checks `geofence.py`,
 `hold.py` and `leash.py` still give the answers the Rust is checked against: after a change
-to one, run `aav_safety_rs/gen_vectors.py` (and port it).
+to one, run `aav_safety/gen_vectors.py` (and port it).
 
 | Module | No ROS? | Holds |
 |---|---|---|
@@ -213,9 +310,9 @@ to one, run `aav_safety_rs/gen_vectors.py` (and port it).
 | `hold.py` | yes | `StopHold`: locked from a stop until `clear_time` s of no stop |
 | `geofence.py` | yes | `Circle`, `Polygon`, `site_fence`; `Motion`, `reaction_time`, `braking`, `backend_stale`, `measured_stop`, `coasts`, `motion_from`, `stopping_distance`, `along_arc`; `Settings`, `Pose`, `Geofence` (the states) |
 | `joy_alive.py` | yes | `JoyAlive`: the joystick's `WAITING`, `SILENT`, `FROZEN` and their latch |
-| `leash.py` | yes | `Leash`: armed by beats, trips once after `timeout` s quiet, disarmed by `GOODBYE` |
+| `leash.py` | yes | `Leash`: armed by beats, trips after `timeout` s quiet and cancels at every check until a beat, disarmed by `GOODBYE` |
 
-## Invariants
+### Invariants
 
 - `watchdog.py`, `wheel_check.py`, `hold.py`, `geofence.py`, `joy_alive.py` and `leash.py` have no ROS imports, and their own tests.
 - `goal_leash` only ever cancels goals: it never drives, and never sets the e-stop.
@@ -246,12 +343,12 @@ to one, run `aav_safety_rs/gen_vectors.py` (and port it).
 - One HUD dropout within `latch_grace` (5 s) of its first beat is forgiven.
 - Each change of state is logged once.
 
-## Side Effects
+### Side Effects
 
 - Publishes the lock, the state and `/diagnostics`; serves `clear`.
 - Logs an error when an input stops the car, a warning when it only warns.
 
-## Verification
+### Verification
 
 ```sh
 cd ros/safety/aav_safety && python3 -m pytest -q        # the logic, no ROS

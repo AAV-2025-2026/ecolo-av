@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 # exp() and floor() for the brake's lag and dead time, without the standard library.
 libm = "0.2"
+
+[lints]
+workspace = true

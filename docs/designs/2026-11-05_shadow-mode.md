@@ -1,7 +1,7 @@
 # Shadow mode: manual drives as tests of the automatic drivers
 
-* **Author:** the 2026-27 team; written up 5 Nov 2026 from idea 1 of [the research ideas](2026-11-04_research-ideas.md)
-* **Date:** 2026-11-05; revised the same day after [the EGM review](2026-11-05_egm-review.md)
+* **Author:** the 2026-27 team; written up 5 Nov 2026 from idea 1 of the research ideas
+* **Date:** 2026-11-05; revised the same day after the EGM review
 * **Status:** **proposed; awaiting Ben.** Nothing here is built.
 * **Who chose this:** Ben has not picked shadow mode. It came from the research page's
   proposals. His only word on writing these pages is "please continue writing everything".
@@ -352,8 +352,8 @@ starts what it lists. These replace it. `tools/tests/test_topic_areas.py` covers
 
 ## Related
 
-[One car](2026-11-04_one-car.md), [the research ideas](2026-11-04_research-ideas.md) (idea 1),
-[behaviour and speed](2026-11-05_behaviour-and-speed.md), [EGM review](2026-11-05_egm-review.md).
+One car, the research ideas (idea 1),
+[behaviour and speed](2026-11-05_behaviour-and-speed.md), EGM review.
 `tools/record.sh`, `tools/atob_score.py`, `tools/drive_metrics.py`,
 `ros/bringup/aav_bringup/launch/replay.launch.py`,
 `ros/command_mux/aav_command_mux/config/twist_mux.yaml`. TODO 100, 108.

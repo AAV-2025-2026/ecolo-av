@@ -58,7 +58,7 @@ These are the conventions decided so far. They apply to people and to Claude ses
 - **We run our own stack** (Ben, 14 Nov: "remove nav2 and gazeboo ... We want to run
   everythign ourselves in rust and/or python"). Ours (`stack:=ours`, on Ravensim, our
   simulator) is the default. Nav2 went on 17 Nov, Gazebo on 16 Nov
-  (`docs/history/gazebo-as-it-was.md`); CARLA stays. Stock packages are a reference to learn from (read `vendor/`), not the
+  (`docs/history/gazebo-as-it-was.md`); CARLA went on 17 Dec (Ben: dropped). Stock packages are a reference to learn from (read `vendor/`), not the
   default. Kept for now, as small and proven: robot_localization, twist_mux,
   teleop_twist_* (replace one only when it hits a real limit). Still look for better open
   source to learn from, and check its licence (Ben, 15 Oct).
@@ -67,8 +67,8 @@ These are the conventions decided so far. They apply to people and to Claude ses
   as the challenger until it wins on the same routes and bags. Don't delete one too early;
   once we know it isn't the path for us, strip it out (Ben, 19 Nov: "We can strip down when
   we know stuff isn't going ot work for us"): its scores stay in the docs, a `save/` tag in git.
-- **Everything is a drop-in replacement** (Ben, 5 Nov: "just swap out and test"). Ravensim,
-  CARLA and the real sensors all produce the same topics; so does every algorithm for its
+- **Everything is a drop-in replacement** (Ben, 5 Nov: "just swap out and test"). Ravensim
+  and the real sensors all produce the same topics; so does every algorithm for its
   job. `docs/interfaces.yaml` is what they must match. Nothing downstream may care which one
   is running, and tests score them the same way. The safety locks are never swapped out.
 - **Languages:**
@@ -93,14 +93,14 @@ These are the conventions decided so far. They apply to people and to Claude ses
     a laptop or desktop can be Bevy. The Orin runs no graphics and no simulator: Ravensim runs
     on a Mac or Linux desktop, for testing only
     (`docs/designs/2026-11-05_own-simulator.md`);
-  - Rust ROS nodes use rclrs from crates.io (such as `aav_imu_yahboom`, `aav_spine_bridge`,
-    `aav_ego_rs`); the HUD is Rust with raylib (Ben, 11 Oct).
+  - Rust ROS nodes use rclrs from crates.io (such as `aav_imu_yahboom`, `aav_spine`,
+    `aav_ego`); the HUD is Rust with raylib (Ben, 11 Oct).
 - **Ben's own research stays out of the docs** (Ben, 2 Dec: "If its related to that then
   leave it out of the documentation"). Its code may come into the stack, defaults too:
   the barriers go into the one MPC (2 Dec), documented as a plain feature of it. Don't
   write about the research in `docs/`, READMEs, TODO or commit messages, and don't label
   anything as it. Proofs, racing, game theory and predicting other cars stay out of the
-  repository. The data-driven MPC (`aav_mpc_data`) is not for this project.
+  repository. The data-driven MPC is not for this project (removed 13 Dec; tag `save/mpc-data`).
 - **Keep the maths out of ROS.** A node's logic lives in a module with no ROS imports
   and has its own tests. Examples: `ackermann.py`, `can_codec.py`, `speed_profile.py`,
   `legacy_protocol.py` and `vehicle.py`; in Rust, `spine-core`.
@@ -154,7 +154,7 @@ EGM artifact directory: docs/designs
 - Keep `pixi run test` all green: it's the first thing a new laptop runs.
 - In a ROS package's tests, don't skip at module level (`pytest.importorskip`): ROS's
   launch_testing plugin then skips the whole folder. Guard the imports and use
-  `pytestmark = pytest.mark.skipif(...)` (see `aav_spine/test/test_spine_bridge.py`).
+  `pytestmark = pytest.mark.skipif(...)` (see `aav_spine_py/test/test_spine_bridge.py`).
 - On a shared machine, give each test run its own `ROS_DOMAIN_ID` and
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, and stop it by its process group. Never
   `pkill` by node name: someone else's run may be live.

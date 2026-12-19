@@ -16,7 +16,7 @@ the end, mapped to these numbers.
 > - **Software, built and tested in simulation: about 43%** of the committed tasks. **Proven on the car: about 5%** (the audits).
 > - **Ahead:** the drivers, ego, the muxes, the simulator, navigation, A to B, the HUD. **Behind:** everything that needs the car or new parts: power, calibration, the closed loop.
 > - **Gate 1, 30 Oct (Know the car): not passed.** The wheelbase and track are measured (1 Nov); the steering limit, the weight and the actuators aren't. Still the most urgent job. **Next gate: 27 Nov (Safe to move).**
-> - **MPPI:** the default since 22 Oct, tuned for the car in Gazebo (Nav2's then; ours, `mppi_lag`, since 14 Nov), and scored by `pixi run measure controllers` ([controllers](history/path-followers.md)). It steers round an obstacle the sensors see.
+> - **MPPI:** the default since 22 Oct, tuned for the car in Gazebo (Nav2's then; ours, `mppi`, since 14 Nov), and scored by `pixi run measure controllers` ([controllers](history/path-followers.md)). It steers round an obstacle the sensors see.
 > - **Status:** ✅ done · 🧪 done in simulation only · 🔧 started · ⬜ not started · 🎯 stretch.
 
 ## How far along, by sub-project
@@ -28,7 +28,7 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 |---|---|---:|---:|---|
 | 1 | Integration and platform | 55% | 5% | the Orin and Pis not upgraded; the sensor and output muxes not yet run on the car |
 | 2 | Simulation and testing | 63% | 0% | sensor noise from guesses; no sim-versus-real report; the nightly Gazebo job on trial |
-| 3 | Vehicle hardware and actuation | 33% | 5% | the car isn't measured; the Rust spine never flashed |
+| 3 | Vehicle hardware and actuation | 33% | 5% | the car isn't measured; the Rust ESP32 spine on the car since 28 Nov (#52), its tests there not yet written down |
 | 4 | Power and electrical | 4% | 0% | not started: needs the car and the parts |
 | 5 | Ego and vehicle control | 50% | 0% | stop-at-distance lives in the A-to-B driver |
 | 6 | Localization and calibration | 18% | 0% | no calibration yet; the real gyro's bias measured from one drive (4 Dec), not yet over time; no wheel odometry on the car, so no GPS heading there (T6.8) |
@@ -54,16 +54,16 @@ work that runs in Gazebo or on the bench; "on the car" counts only what ran on t
 | One repo, one environment | ROS 2 Jazzy through Pixi on Linux and Macs, no admin rights; CI on Linux (x86_64 and 64-bit ARM) on every push, a Mac nightly | `pixi.toml`, `.github/workflows` |
 | The contract | every topic and node in one file, checked against the running graph | `docs/interfaces.yaml`, `pixi run check` |
 | Old code | every 2025-26 and 2024-25 repo surveyed; kept, ported or retired, with reasons | `docs/older-code.md`, each `PROVENANCE.md` |
-| Rust | the spine, the wheel encoder, the status display, the IMU driver, the radar clustering | `firmware/spine`, `ros/sources`, `ros/perception` |
-| Ego and the mux | twist_mux (a person always wins), ego (Ackermann, limits, timeouts), and now the car's weight | `ros/ego`, `ros/command_mux`, `ros/io_mux` |
+| Rust | the spine, the wheel encoder, the status display, the IMU driver, the radar clustering | `firmware/spine`, `ros/sensors`, `ros/perception` |
+| Ego and the mux | twist_mux (a person always wins), ego (Ackermann, limits, timeouts), and now the car's weight | `ros/control`, `ros/safety` |
 | Simulation | TurtleSim; our own simulator in Rust (Ravensim: the default since 8 Nov, the only one since Gazebo went on 16 Nov), with the whole car (cameras, radar, lidar, GPS, IMU, wheel speed, actuator model); the campus world; the bench with the real CAN messages | `pixi run turtle`, `sim`, `bench` |
-| Position | two EKFs and navsat_transform: within 0.15 m of Gazebo's truth; replay within 0.03 m | `ros/localization` |
-| Drivers | joystick, keyboard, scripted, replay, GPS A to B, navigation, plain English (local model), street routes | `ros/drivers` |
-| Navigation | ours in Rust (Nav2 until 17 Nov): the State Lattice planner (Hybrid-A* too), **MPPI with lag**, our costmap, navigator, smoother and stop zone; ghost obstacles | `ros/drivers/aav_navigation` |
-| Challengers | trial followers; a diffusion planner; a behaviour planner | `ros/drivers`, [Switches](switches.md) |
+| Position | two EKFs and navsat_transform: within 0.15 m of Gazebo's truth; replay within 0.03 m | `ros/pose` |
+| Drivers | joystick, keyboard, scripted, replay, GPS A to B, navigation, plain English (local model), street routes | `ros/inputs`, `ros/plan` |
+| Navigation | ours in Rust (Nav2 until 17 Nov): the State Lattice planner (Hybrid-A* too), **MPPI with lag**, our costmap, navigator, smoother and stop zone; ghost obstacles | `ros/plan/aav_navigation` |
+| Challengers | trial followers; trial planners; a behaviour planner | `ros/plan`, `ros/control`, [Switches](switches.md) |
 | Safety | a sensor watchdog (14 faults, the HUD's heartbeat among them, stop the car in the simulator; frozen wheels 25 of 25 since 24 Oct); the stop zone; the spine's timeout (not flashed) | `ros/safety`, `firmware/spine` |
 | Screens | the raylib HUD and the map window, full screen at boot (ready to install) | `ros/hud` |
-| Perception | RF-DETR Nano by default, YOLO with `detector:=yolo` (Core ML on a Mac; a TensorRT engine for the Orin); the camera streams (`aav_camera_stream`); radar clustering; a lidar layer | `ros/perception`, [newer models](model-comparison.md) |
+| Perception | RF-DETR Nano by default, YOLO with `detector:=yolo` (Core ML on a Mac; a TensorRT engine for the Orin); the camera streams (`aav_camera_stream`) and the detector, Rust since 17 Dec; radar clustering; a lidar layer | `ros/perception`, [newer models](model-comparison.md) |
 | The car | two read-only audits: every computer, port and connection; irreplaceable files copied off | `docs/history/` |
 | Docs | about 100 pages for a dyslexic reader, as HTML and PDF | `docs/` |
 
@@ -81,9 +81,9 @@ the next concrete step.
 | T1.3 | Orin backup and upgrade to JetPack 7.2.1 | 27 Nov | 🔧 | 10 | full disk image, then test the restore (irreplaceable files already copied off) |
 | T1.4 | Raspberry Pis to Ubuntu 24.04 | 27 Nov | 🔧 | 10 | one imaging script; the car kit is ready (`pixi run car-kit`) |
 | T1.5 | One launch, `target:=` and `source:=`; the sensor mux and output mux | 4 Dec | 🧪 | 80 | built 23 Oct (`aav_io_mux`, `stack.launch.py target:=`; [sources and targets](sources-and-targets.md)): every profile runs both muxes; `sim-check` and `bench-check` pass with them. Next: on the car, `/safety/output_mux/state` says OPEN with only the car's own nodes; the team agrees D3 |
-| T1.6 | Contract test | 4 Dec | ✅ | 80 | add topic rates to the nightly check |
+| T1.6 | Contract test | 4 Dec | ✅ | 90 | **Done when** a renamed or retyped topic fails CI on the pull request: since 14 Dec the `linux` job runs `sim-check --no-cameras --contract-only` (Ravensim headless, our whole stack, `check_graph.py --profile road`) on every pull request; a renamed radar topic failed it (14 Dec, Mac, 16 s a run). Next: add topic rates to the check |
 | T1.7 | Measure the computers and the network | 18 Dec | 🔧 | 35 | the load report on the Mac (22 Oct, below); the bandwidth budget (23 Oct, [bandwidth](bandwidth.md)): only raw cameras overflow a link, CAN 8.5% busy; `pixi run measure bandwidth` measured Gazebo (33-35 MB/s). Next: run it on the car, then the Orin's CPU |
-| T1.8 | Port to Rust, one module at a time | Jan-Mar | 🔧 | 65 | IMU, radar and the CAN bridge done (`aav_spine_bridge`, the default since 23 Oct; the Python one goes once the Rust has run on the car); next the battery monitor |
+| T1.8 | Port to Rust, one module at a time | Jan-Mar | 🔧 | 65 | IMU, radar and the CAN bridge done (`aav_spine`, the default since 23 Oct; the Python one goes once the Rust has run on the car); next the battery monitor |
 | T1.9 | Second Orin (stretch) | Feb-Mar | 🎯 | 0 | KEFC decision, 2 Nov |
 
 ### 2 · Simulation and testing
@@ -98,7 +98,7 @@ the next concrete step.
 | T2.6 | Integration tests in CI, nightly | mid-Jan | 🔧 | 70 | the nightly job `sim` runs `sim-check --obstacle` headless (22 Oct), on trial: passed 21, 22 and 24 Oct; a Gazebo crash at start is now retried once (TODO 26). Once it passes a few nights in a row, let a failure count |
 | T2.7 | Sim-versus-real report | Gates 3, 4 | ⬜ | 0 | needs the car |
 | T2.8 | Ghost obstacles | 5 Feb | 🧪 | 80 | on stands, then the lot |
-| T2.9 | CARLA target (stretch) | Mar | 🎯 | 40 | adapter built; needs the NVIDIA machine |
+| T2.9 | CARLA target (stretch) | - | - | 40 | **dropped 17 Dec** (Ben): never run; tag `save/carla-2026-12-17` |
 
 ### 3 · Vehicle hardware and actuation
 
@@ -172,8 +172,8 @@ the next concrete step.
 | # | Task | Due | Status | % | Next |
 |---|---|---|---|---:|---|
 | T8.1 | Record and label 200 frames | 18 Dec | ⬜ | 0 | during the joystick drives |
-| T8.2 | Pipeline: decode, undistort, detect, track, publish | 15 Jan | 🔧 | 65 | the detector node exists, RF-DETR Nano by default, its models loadable without ROS (`aav_detector/detectors.py`) for the camera-stream program; the stream itself (`aav_camera_stream`, 24 Oct): decode, undistort, detect, publish, measured on a Mac ([camera pipeline](camera-pipeline.md)), untested on the Orin; ByteTrack doesn't exist yet |
-| T8.3 | Detector comparison | 12 Feb | 🔧 | 60 | done on the Mac ([newer models](model-comparison.md)): **RF-DETR Nano chosen** (Ben, 23 Oct). Its Core ML export runs (10 ms on a Mac); its TensorRT engine build is written (`tools/build_engine.py`): run and time it on the Orin |
+| T8.2 | Pipeline: decode, undistort, detect, track, publish | 15 Jan | 🔧 | 65 | the detector node exists, RF-DETR Nano; the stream (24 Oct): decode, undistort, publish, measured on a Mac ([camera pipeline](camera-pipeline.md)); both Rust since 17 Dec (`aav_camera_stream`, `aav_detector` reading its pictures), untested on the Orin; ByteTrack doesn't exist yet |
+| T8.3 | Detector comparison | 12 Feb | 🔧 | 60 | done on the Mac ([newer models](model-comparison.md)): **RF-DETR Nano chosen** (Ben, 23 Oct). Its Core ML export runs (10 ms on a Mac); on the Orin the Rust detector runs it through ONNX Runtime's TensorRT provider (17 Dec): run and time it there |
 | T8.4 | Lidar clustering | 29 Jan | 🔧 | 30 | today a height band (`aav_lidar`); add clustering |
 | T8.5 | Lidar costmap layer | 19 Feb | 🧪 | 100 | in Gazebo Nav2 stops for it, and plans round it (M5, 22 Oct) |
 | T8.6 | Live on the car (stretch) | Mar | 🎯 | 0 | |

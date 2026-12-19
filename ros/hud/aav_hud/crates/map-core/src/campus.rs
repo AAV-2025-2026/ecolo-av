@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `tools/campus_buildings.yaml` (built in) | the code (ME), the name, the wall's colour, the storeys, the windows: the one source, shared with the campus world |
 //! | `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; optional) | the lane map: each road's centre line, its real width, its way if it is one way; and the box it covers |
-//! | `maps/carla/carleton.osm` (`pixi run get carla-osm`; optional) | the other buildings' storeys, and the surface parking lots with their names (P5) |
+//! | `maps/osm/carleton.osm` (`pixi run get campus-osm`; optional) | the other buildings' storeys, and the surface parking lots with their names (P5) |
 //!
 //! Buildings are matched by their OpenStreetMap way, which the tiles carry too
 //! ([`way_of`]).
@@ -177,7 +177,7 @@ pub struct LaneMap {
 /// Why the lane map can't be read.
 #[derive(Debug, Error)]
 #[error("the lane map: {0}")]
-pub struct LaneMapError(#[from] serde_yaml_ng::Error);
+pub struct LaneMapError(#[from] serde_saphyr::Error);
 
 #[derive(Deserialize)]
 struct LanesFile {
@@ -214,10 +214,10 @@ impl LaneMap {
     ///
     /// [`LaneMapError`] if either isn't what the campus world writes.
     pub fn from_yaml(lanes: &str, place: &str) -> Result<Self, LaneMapError> {
-        let file: LanesFile = serde_yaml_ng::from_str(lanes)?;
+        let file: LanesFile = serde_saphyr::from_str(lanes)?;
         let PlaceFile {
             edges: [w, s, e, n],
-        } = serde_yaml_ng::from_str(place)?;
+        } = serde_saphyr::from_str(place)?;
         let entries: Vec<RoadEntry> = file.sides.into_iter().chain(file.roads).collect();
         let mut roads: Vec<Road> = entries
             .iter()
@@ -324,7 +324,7 @@ pub struct Campus {
 /// Why the buildings' file can't be read.
 #[derive(Debug, Error)]
 #[error("the campus buildings (tools/campus_buildings.yaml): {0}")]
-pub struct CampusError(#[from] serde_yaml_ng::Error);
+pub struct CampusError(#[from] serde_saphyr::Error);
 
 #[derive(Deserialize)]
 struct Entry {
@@ -343,7 +343,7 @@ impl Campus {
     ///
     /// [`CampusError`] if the file isn't a list of buildings by way (a test checks it is).
     pub fn built_in() -> Result<Self, CampusError> {
-        let entries: HashMap<u64, Entry> = serde_yaml_ng::from_str(BUILT_IN_BUILDINGS)?;
+        let entries: HashMap<u64, Entry> = serde_saphyr::from_str(BUILT_IN_BUILDINGS)?;
         let buildings = entries
             .into_iter()
             .map(|(way, e)| {
@@ -718,13 +718,13 @@ mod tests {
         assert!(brief.contains("OpenStreetMap contributors"), "the credit");
         assert!(!brief.contains("natural") && !brief.contains("underground"));
         assert_eq!(brief_osm(&brief), brief, "nothing more to leave out");
-        // The real export, when `pixi run get carla-osm` has downloaded it.
+        // The real export, when `pixi run get campus-osm` has downloaded it.
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../../../maps/carla/carleton.osm"
+            "/../../../../../maps/osm/carleton.osm"
         );
         let Ok(whole) = std::fs::read_to_string(path) else {
-            eprintln!("skipped: no {path} (pixi run get carla-osm)");
+            eprintln!("skipped: no {path} (pixi run get campus-osm)");
             return;
         };
         let brief = brief_osm(&whole);

@@ -15,10 +15,11 @@ parts:
   lidar: true           # the roof Velodyne VLP-16: it sends its UDP packets to the Jetson only
   battery: false
   camera: false         # a USB camera here (usb_cam): the front ones come by camera_stream
-  camera_stream: true   # the two front cameras' H.264 streams from the camera Pi, each with
-                        # RF-DETR inside its node (camera_stream below; docs/camera-pipeline.md)
-  detector: false       # object_detector_orin, on image_raw: camera_stream's own detectors
-                        # replace it. Only for a camera that isn't streamed (its image:)
+  camera_stream: true   # the two front cameras' H.264 streams from the camera Pi (Rust:
+                        # camera_stream below; docs/camera-pipeline.md)
+  detector: true        # object_detector_orin (Rust, aav_detector): RF-DETR on both streams'
+                        # pictures (17 Dec, TODO 2a: no Python on the car). Skipped, and
+                        # NO CAMERA said, until the model and ONNX Runtime are here
   stop_signs: true      # the stop-sign watcher: one per car, next to the mux
   radar_clusters: false # with the radar, later
   camera_obstacles: false # TODO with calibrated cameras (Q22): boxes into Nav2's costmap,
@@ -43,19 +44,24 @@ geofence:
   site: ''
 
 # The camera streams' settings: aav_camera_stream camera_stream.launch.py's arguments
-# (the car sets source, time_code and use_sim_time itself). Untested on the Orin.
+# (the car sets source, time_code, use_sim_time, publish_image and publish_detections
+# itself). Untested on the Orin.
 camera_stream:
   host: 192.168.1.108       # CAM1-PI, the front camera Pi (the 21 Oct net map; it was also
                             # seen at .102, the same card). TODO fix it on the router
   cameras: front_left,front_right   # rtsp://<host>:8554/<camera>, from its MediaMTX
   decoder: gst-nvidia       # NVIDIA's hardware decoder, through JetPack's
                             # /usr/bin/gst-launch-1.0
-  detector: rfdetr                    # RF-DETR Nano, in TensorRT (Ben, 23 Oct).
-  model: models/rf-detr-nano.engine   # built on the Orin itself: python3 tools/build_engine.py.
-                                      # Until then the part is skipped, and says so. Or
-                                      # delete this line: models/rf-detr-nano.pth, PyTorch;
-                                      # or detector: none, the streams with no stop signs.
-  # detector: yolo                    # YOLO instead, also in TensorRT:
-  # model: models/yolo11n.engine      # python3 tools/build_engine.py models/yolo11n.pt
+
+# The detector's settings: aav_detector detector.launch.py's arguments. It reads the
+# streams' pictures (front_left, then front_right), in this computer's memory.
+detector:
+  model: models/rf-detr-nano.onnx   # RF-DETR Nano (Ben, 23 Oct), from the car kit's models/
+                                    # (pixi run -e ml python3 tools/export_model.py --format
+                                    # onnx, on a laptop). ONNX Runtime builds TensorRT's
+                                    # FP16 engine from it the first start (minutes), kept in
+                                    # models/rf-detr-nano.cache/
+  # device: auto            # the default: TensorRT, then CUDA, then the CPU, the first that
+                            # opens; the log says which. Or one by name: tensorrt, cuda, cpu
   # labels: stop sign       # the default: stop signs, and with the camera_obstacles part
                             # its road users too

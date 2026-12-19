@@ -1,0 +1,42 @@
+[package]
+name = "car-fit"
+description = "Fit the car from its data, no ROS: the IMU's Allan deviation (Betsi's allan_core.py, ported) and the body's springs from a drive (fit_springs.py, ported)."
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# Its own workspace: a std crate beside car-model, used by aav_level_body's node and by
+# the command line below. No dependencies: the FFT and the solvers are small and ours.
+[workspace]
+
+[dependencies]
+
+[dev-dependencies]
+# Reads the shared vectors, tests/vectors.json (gen_vectors.py, from the Python tools).
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[[bin]]
+name = "car-fit"
+path = "src/main.rs"
+
+# The tests stream two hours of samples through the Allan maths: optimised, they take
+# seconds, not minutes.
+[profile.dev]
+opt-level = 2
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+[lints]
+workspace = true

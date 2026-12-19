@@ -2,11 +2,17 @@
 
 ## Overview
 
-Lanelet2 maps in Rust, with no ROS: step 6 of the three map levels
-(`docs/designs/2026-11-15_three-levels.md`, TODO 175). Ben, 14 Nov: "convert lanelet2 to
-rust". Our own reader of Lanelet2's standard `.osm` format; no crate for it exists.
-The route level routes on it (`aav_planner` `lane.rs`, `lane_graph:=lanelet2`); next, the
-behaviour planner (the stop lines into the road ahead).
+Our lane map in Rust, with no ROS: the tiles' **lane layer** (`lanemap/`, our own YAML:
+lines, lanes, stop lines; [the lane map](../../../../docs/designs/2026-12-03_lane-map.md),
+[its build plan](../../../../docs/designs/2026-12-15_lane-layer-plan.md)), and Lanelet2's
+`.osm` read once by the importer (`lanemap-import`). One model for both: the routing
+graph, the lane at a point, the validator. Every reader of the lane layer reads it here;
+Python asks `lanemap-json`.
+
+```text
+ lanemap/*.yaml ─▶ LaneLayer::load_checked ─▶ LaneLayer ─▶ map() ─▶ LaneletMap (routing, lane_at)
+ Lanelet2 .osm  ─▶ LaneletMap::from_osm ─▶ LaneLayer::import ─▶ lanemap.yaml ─▶ tile-layers --lanemap
+```
 
 ```text
  map.osm ─▶ from_osm ─▶ lines, lanelets, rules ─▶ the routing graph
@@ -22,9 +28,28 @@ behaviour planner (the stop lines into the road ahead).
 
 ## Interface
 
+### The lane layer
+
 | Item | What |
 |---|---|
-| `LaneletMap::from_osm(text, Origin)` | read a map; points from `local_x`/`local_y`, or lat/lon east and north of the origin (WGS-84) |
+| `LaneLayer` (`lines`, `lanes`, `stops`: `LineItem`, `LaneItem`, `StopItem`) | the layer, items as the files hold them; `Paint` (`solid`, `dashed`, `kerb`, `none`) |
+| `LaneLayer::from_yaml(text, path)`, `to_yaml()` | one file read and written (the writer's rules: `src/yaml.rs`'s table; a round trip is exact) |
+| `LaneLayer::tiles(&Grid)`, `write_folder(dir, &Grid)` | each item into its home tile (its first point's; a lane's: its `left` line's first), whole |
+| `LaneLayer::load(dir)`, `load_checked(dir, &Checks)` | a tiles folder's whole layer, at start-up: refused if `chunks.yaml`'s `layers.lanemap` is missing or 0 (`LayerError::NoLayer`: an old writer's folder), a file is missing or extra, one won't parse (named), or the validator finds an error |
+| `LaneLayer::map()` | the routing model (`LaneletMap`): a `reversed` lane's lines read last point to first; stop lines as stop rules; `next`; `left_lane`/`right_lane` over a crossable line as changes |
+| `LaneLayer::import(&LaneletMap)` | the importer: Lanelet2's model as a lane layer, points to 1 mm; a two-way road's middle drawn once a way made one line, the second way's lanes `reversed`, the two `opposite`; a stop line standing before its (too short) lane given to the lane leading in that it lies across (`Import`, its counts) |
+| `validate::validate(&layer, &Checks)` (`Report`, `Problem`, `Level`) | the design's rules: ids, links both ways, opposite, no gaps, lines crossing, stops, reachable (errors); no way in, width, turning radius (warnings). `Checks` holds the car's numbers (`min_width`, `turning_radius`) from `vehicle.yaml`, through the caller |
+| `LaneletMap::lane_at(x, y, heading, max_turn, margin)` (`LaneAt`) | the lane driven that way at a point: its centre, heading, soft bounds (its lines; a kerb: `EDGE_INSET` inside it, where `lanes.yaml` paints its edge line), hard bounds (across the lanes beside to a kerb; no kerb drawn: `EDGE_INSET`, 0.5 m, beyond); driven the wrong way, its `opposite` |
+| `LaneletMap::roads_at(x, y, margin)`, `road_name(id)` | the streets whose lanes hold a point (two or more: a junction); a lane's street (`lane <id>` with no name) |
+| `lanemap-import <map.osm> <lanemap.yaml> [--datum LAT,LON]` (a binary) | the importer: the `.osm` read once into the layer's one-file form (`tile-layers --lanemap` tiles it); prints the counts and the validator's summary, exit 1 on an error. `pixi run campus` runs it (`tools/campus_lanelet.py`'s `write_lanemap`): the campus, 0.1 s |
+| `lanemap-json <tiles or file> [--near X,Y,R] [--check] [--lane-at]` (a binary) | the layer as JSON for the Python tools: lanes with `centre`, `widths` and `two_way`, lines, stop lines, problems; `--check`: the validator's counts and errors (exit 1); `--lane-at`: `X Y HEADING` lines on stdin, the lane there (`lane_at`, with `two_way`) a JSON line each (`aav_description` `lane_map.LaneLayerLanes`) |
+| `LaneletMap::oncoming_beside(lane, x, y, heading, left)` | a lane the other way beyond a lane's left line there: a two-way road (the costmap's roads, `lanemap-json`'s `two_way`) |
+
+### Lanelet2 and routing
+
+| Item | What |
+|---|---|
+| `LaneletMap::from_osm(text, Origin)` | read a map, for the importer only (`lanemap-import`, the map editor's save of a drive's `lanes.osm`; tests): no node reads a `.osm` at run time since 18 Dec; points from `local_x`/`local_y`, or lat/lon east and north of the origin (WGS-84) |
 | `lanelets()`, `lanelet(id)`, `line(id)`, `rule(id)` | the parts |
 | `Lanelet::centre` | the lane's middle: lines drawn in pairs across the lane (as many points, each pair square to it within 11°, as `tools/campus_lanelet.py` draws them), the middle of each pair; else both lines resampled by length, a point every 1 m (2 Dec: by length, on a curve the middle wandered inside the lane, and the campus joins turned tighter than drawn) |
 | `following(id)`, `beside(id)` | the routing graph |
@@ -38,10 +63,10 @@ behaviour planner (the stop lines into the road ahead).
 | `route_line(route, to)` | its line: the centre lines joined, a change eased across over `LANE_CHANGE_LENGTH` (20 m) |
 | `stops_between(route, to)` | the stop lines met between the two places |
 | `MapError` | why a file couldn't be read |
-| `lanelet-route <map.osm> x0 y0 x1 y1` (a binary) | route between two map points, placed on their nearest lanelets (`route_between`, as the planner does), timed: the metres driven, the whole lanelets' metres, turn-rounds, stop lines. The campus map: `tools/campus_lanelet.py` (run by `pixi run campus`). Before 1 Dec it counted whole lanelets: the "15-18 % longer" than `campus-route` |
+| `lanelet-route <tiles> x0 y0 x1 y1` (a binary) | route on a tiles folder's lane layer (a Lanelet2 `.osm` until 18 Dec) between two map points, placed on their nearest lanelets (`route_between`, as the planner does), timed: the metres driven, the whole lanelets' metres, turn-rounds, stop lines. Before 1 Dec it counted whole lanelets: the "15-18 % longer" than `campus-route` |
 
-Not yet: right of way and all-way stops in the route (read, not used), lanes driven both ways (`one_way=no`), areas, a map writer, Lanelet2's traffic
-rules by country.
+Not yet: right of way and all-way stops in the route (read, not used; the lane layer's
+`gives_way_to` is stored, not used), areas, Lanelet2's traffic rules by country.
 
 ## Testing
 

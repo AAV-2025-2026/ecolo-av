@@ -3,8 +3,8 @@
 from collections import namedtuple
 import math
 
-from aav_description.lane_map import (check_lane_graph, lanelet2_beside, planner_block,
-                                      tiles_beside, with_tiles)
+from aav_description import lane_map
+from aav_description.lane_map import check_lane_graph, planner_block
 from aav_description.lane_map import check_lane_source, LaneMap, lanes_block, Road
 from aav_description.lane_map import costmap_block, from_dict, lane_line, lane_offset
 from aav_description.lane_map import with_edges
@@ -188,39 +188,35 @@ def test_a_pass_keeps_the_routes_line_and_opens_the_left_soft_edge():
     assert opened.right_soft[0] == pytest.approx(shut.right_soft[0])
 
 
-def test_the_route_level_reads_the_lanelet2_map_beside_the_lanes(tmp_path):
-    folder = tmp_path / 'campus'
-    folder.mkdir()
-    lanes = folder / 'lanes.yaml'
+def test_the_route_level_reads_lanes_yaml_or_the_lane_layer_never_an_osm(tmp_path):
+    # Lanelet2's .osm (lane_graph:=lanelet2, lanes_from:=tiles) went on 18 Dec, the lane
+    # layer plan's step 10: lanemap-import reads it once; no launch reads it.
+    lanes = tmp_path / 'lanes.yaml'
     lanes.write_text('roads:\n- {name: r, width: 7.0, points: [[0, 0], [10, 0]]}\n')
+    (tmp_path / 'campus.osm').write_text('<osm/>')
     assert check_lane_graph('') == 'lanes_yaml'
-    with pytest.raises(ValueError):
-        check_lane_graph('osm')
-    # No map beside it: lanes.yaml's roads.
-    assert lanelet2_beside(str(lanes)) is None
-    assert planner_block(str(lanes), 'lanelet2')['roads'][0]['name'] == 'r'
-    # The folder's own name first, else its only .osm.
-    (folder / 'other.osm').write_text('<osm/>')
-    assert lanelet2_beside(str(lanes)) == str(folder / 'other.osm')
-    (folder / 'campus.osm').write_text('<osm/>')
-    assert lanelet2_beside(str(lanes)) == str(folder / 'campus.osm')
-    assert planner_block(str(lanes), 'lanelet2') == {'lanelet2': str(folder / 'campus.osm')}
-    assert 'roads' in planner_block(str(lanes), 'lanes_yaml')
+    for gone in ('lanelet2', 'osm'):
+        with pytest.raises(ValueError):
+            check_lane_graph(gone)
+    assert planner_block(str(lanes), 'lanes_yaml')['roads'][0]['name'] == 'r'
+    for name in ('lanelet2_beside', 'tiles_beside', 'with_tiles'):
+        assert not hasattr(lane_map, name), name
 
 
-def test_the_lanes_from_the_tiles_beside_the_lanelet2_map(tmp_path, capsys):
-    # 2 Dec, lanes_from:=tiles: pixi run campus writes campus.osm and chunks/ side by side.
-    osm = tmp_path / 'campus.osm'
-    osm.write_text('<osm/>')
-    block = {'lanelet2': str(osm)}
-    # No tiles yet: the block as it was, and why.
-    assert tiles_beside(str(osm)) is None
-    assert with_tiles(block) == block
-    assert 'no map tiles' in capsys.readouterr().out
-    # No Lanelet2 map (lanes.yaml's roads): nothing to add.
-    assert with_tiles({'roads': []}) == {'roads': []}
+def test_the_lane_layer_is_a_lane_graph_found_in_the_tiles_beside_the_lane_map(tmp_path):
+    # The lane layer plan, step 3: lane_graph:=lanemap reads a tiles folder's lanemap/.
+    from aav_description.lane_map import lanemap_files, lanemap_folder
+    assert check_lane_graph('lanemap') == 'lanemap'
     (tmp_path / 'chunks').mkdir()
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
     (tmp_path / 'chunks' / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\n')
-    assert tiles_beside(str(osm)) == str(tmp_path / 'chunks')
-    assert with_tiles(block) == {'lanelet2': str(osm), 'tiles': str(tmp_path / 'chunks')}
-    assert block == {'lanelet2': str(osm)}, 'not changed in place'
+    assert lanemap_files(str(tmp_path / 'chunks')) == 0
+    with pytest.raises(ValueError, match='no lane layer'):
+        lanemap_folder('', str(lanes))
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 2, ndt: 1}\n')
+    assert lanemap_folder('', str(lanes)) == str(tmp_path / 'chunks')
+    assert planner_block(str(lanes), 'lanemap') == {'lanemap': str(tmp_path / 'chunks')}
+    with pytest.raises(ValueError, match='no tiles folder'):
+        lanemap_folder('')

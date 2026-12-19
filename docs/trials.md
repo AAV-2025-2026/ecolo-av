@@ -12,34 +12,28 @@ localizers.
 | Which algorithm leads each area, and its challengers | [The league](league.md) |
 | The latest scores (2 Dec) | [League results, 2 Dec](league-results-2026-12-02.md) |
 | Every trial's dated results (29 Oct-15 Nov, most in Gazebo inside Nav2) | [The trials' log](history/trials-log.md) |
-| The followers | [MPPI that knows the lag](mppi-lag.md), [the one MPC](../ros/drivers/aav_mpc_lag/README.md) |
-| The first design | [`designs/2026-10-29_trials.md`](designs/2026-10-29_trials.md) |
+| The followers | [the one MPC](../ros/control/aav_mpc/README.md) ([MPPI](mppi.md): removed 15 Dec, git tag `save/mppi-2026-12-15`) |
+| The first design | `designs/2026-10-29_trials.md` (removed 17 Dec; tag `save/designs-2026-12-17`) |
 
 ## Run it
 
 ```bash
-pixi run sim world:=test_lot tracker:=mpc_lag_rs                # watch the one MPC
-pixi run sim world:=test_lot amcl:=true                         # AMCL beside the EKF
-pixi run measure controllers --trackers mppi_lag mpc_lag_rs --runs 3
+pixi run virtualcar world:=test_lot tracker:=mpc                # watch the one MPC
+pixi run virtualcar world:=test_lot amcl:=true                         # AMCL beside the EKF
+pixi run measure controllers --trackers mpc --runs 3
 pixi run measure controllers --amcl                              # score AMCL too
 pixi run ndt-map drive                                          # NDT's map, once (~6 min)
 pixi run measure controllers --amcl --ndt                        # score NDT beside AMCL
 pixi run measure controllers --ndt-ekf --runs 3 --tours lot      # NDT into the global EKF
 pixi run sim-check --lidar-obstacle --voxels                     # the cubes stop for a post?
 pixi run measure controllers --voxels --tours lot                 # the lot tour on cubes
-pixi install --locked -e kiss                                   # KISS-ICP, once
-pixi run measure controllers --kiss-icp --tours lot --controllers mppi   # its drift vs ekf_local
-pixi run measure controllers --kiss-ekf --tours lot --controllers mppi   # ekf_local with its twist
-pixi run sim-check --kiss-ekf                                   # the road world, kiss_ekf:=true
 ```
 
 | Localizer trial | Scored against | Switch |
 |---|---|---|
-| AMCL (ours in Rust, `aav_amcl_rs`) | the global EKF | `amcl:=true` |
+| AMCL (ours in Rust, `aav_amcl`) | the global EKF | `amcl:=true` |
 | NDT on a saved lidar map | the global EKF, and AMCL | `ndt:=true` (after `pixi run ndt-map drive`) |
 | NDT's pose into the global EKF | the global EKF on GPS alone | `ndt_ekf:=true` (`pose:=ndt_ekf`) |
-| KISS-ICP lidar odometry | `ekf_local` (wheels and IMU) | `kiss_icp:=true` (after `pixi install --locked -e kiss`) |
-| KISS-ICP's twist into the local EKF | `ekf_local` alone | `kiss_ekf:=true` (`pose:=kiss_ekf`) |
 | The lidar as 0.25 m cubes (`aav_voxels`) | the flat scan | `voxels:=true` |
 
 ## Scoring a localizer fairly
@@ -76,86 +70,526 @@ motion.
 - A follower must also pass the obstacle tours: MPPI reads the costmap, the one MPC keeps
   off things by its barriers.
 
-## On the car: the diffusion planner's trial
+## The GPS drifts: NDT's gate in the global EKF (6 Dec)
 
-Car day's step A12 ([the order](car-day.md#the-order)), moved here on 3 Dec.
+**Decided 14 Dec (Ben):** both are Ravensim's default: `ndt_gate:=wide` and the campus's
+floor 1.3 (`worlds.CAMPUS_NDT_MIN_SCORE`). The car keeps the narrow gate until it is
+scored on real drives.
 
-Ben, 7 Nov: "We want diffusion." Allowed on the car in 0.3 as a **trial**: low speed,
-behind the guard and the locks. **Not run yet.** Its own day, after A11 and after
-the lattice has driven the same goals on the ground ([4f](tests.md#4f-reversing-and-the-u-turn)).
+With Ravensim's measured GPS (`sensor_noise:=measured`: a slow drift, about 1 m over
+300 s), `ekf_global` sat 1.4-1.8 m off for about 100 s on the campus's route north, while
+NDT was right to 5 cm. The real GPS drifts too.
 
-**Who:** the safety driver, the e-stop person, the laptop person, the approver.
-**How long:** 90 min. 🔒 A10 passed; 4.23-4.26 passed with the lattice.
+### Why: two steps, from a bag of the run
 
-#### What holds it
-
-| Layer | What | Changed for the trial? |
+| Step | Time | What happened |
 |---|---|---|
-| The switch | `diffusion_trial:=true`; without it `planner:=diffusion` is **refused** on the car | new |
-| The speed | **0.5 m/s at most** for ego, navigation and the geofence; `max_speed:=` above 0.5 is **refused** | new |
-| The guard | G1-G8 on every path the model draws; the lattice's path if none passes, or after 150 ms | no |
-| Below it | `mppi_lag`, the stop zone (front and back), twist_mux's locks, ego, the geofence, the watchdog, the spine | **no** |
-| A person | the joystick or keyboard outranks navigation; the Kar-Tech stop | no |
+| 1. NDT lost | 77 s | Near the roundabout NDT's score per point sits at 1.4-1.5, on the campus floor (1.5). Its fits were still right to 2 cm, but under the floor: LOST, 153 restarts. `ekf_global` had only the GPS, and followed its drift 1.1 m off |
+| 2. NDT refused | 35 s | NDT came back right, 1.1 m from the filter. The filter, on the GPS alone, said it was sure to 0.19 m (it takes the GPS's drift as white noise and averages it away): 6 sigma, so the 5-sigma gate refused every fit (311 of 311) until the GPS drifted back |
 
-Why 0.5 m/s: walking pace, the car's reverse limit; it stops in about 0.2 m.
+The GPS was never refused (its gate is 10 sigma, its own sigma 1.04 m).
+Tool: `gate_check.py` (in the run folder, below) puts each NDT fit and GPS position
+against the filter's output and covariance, as robot_localization's gate does.
 
-#### Before: the Orin's timing (no driving)
+### The challengers
 
-| # | Do (on the Orin) | You should see | If not |
-|---|---|---|---|
-| 1 | Copy `models/diffusion/planner.onnx` (and `planner_fp16.onnx`) from the laptop into `~/aav-jazzy/aav/models/diffusion/` | the files there | `pixi run diffusion train` on the laptop first |
-| 2 | Make the model's Python (below): NVIDIA's ONNX Runtime, which sees JetPack's TensorRT | `~/ort-venv/bin/python -c "import onnxruntime as o; print(o.get_available_providers())"` lists `TensorrtExecutionProvider` | no internet, or it fails: no trial today (the car kit has no ONNX Runtime) |
-| 3 | The CPU: `cd ~/aav-jazzy/aav && ~/ort-venv/bin/python ros/drivers/aav_diffusion_planner/training/measure.py` | a table: crop, model, guard, total against 2, 50, 10, 100 ms | write the table down |
-| 4 | The GPU: the same with `--provider TensorrtExecutionProvider` | the first start builds TensorRT's engine (minutes) into `models/diffusion/engines/`, where the node finds it; then the table, `ran on TensorrtExecutionProvider` | `ran on CPUExecutionProvider`: no GPU in that ONNX Runtime; try `--provider CUDAExecutionProvider` |
-| 5 | Pick: the total's 95th percentile under 100 ms, and the worst under 150 | write down the engine; the Python is `~/ort-venv/bin/python` | over 150 on every engine: **no trial**; every plan would be the lattice's anyway |
+| Switch | Changes | Aims at |
+|---|---|---|
+| `ndt_gate:=wide` | NDT refused only past 20 sigma, not 5 (`ekf_global_ndt_wide.yaml`). NDT's own checks still hold back a poor fit | step 2 |
+| `ndt_min_score:=1.3` | NDT's poor-fit floor on the campus, 1.3, not 1.5 | step 1 |
+| both | | steps 1 and 2 |
+| `pose_source:=ndt` | NDT leads, the GPS checks (TODO 210): the GPS kept out while NDT is trusted | both, in part |
 
-The model's Python, once (needs internet; the index is NVIDIA's Jetson AI Lab, as for
-[car day 4d](car-day.md#4d-rf-detrs-tensorrt-engine)):
+### Scores
 
-```bash
-python3 -m venv --system-site-packages ~/ort-venv
-~/ort-venv/bin/pip install numpy onnxruntime-gpu --index-url https://pypi.jetson-ai-lab.io/jp6/cu126
+On their way (6 Dec): each against the default, on the same seeds, measured and plain.
+
+## The one voxel map feeds the costmap (15 Dec)
+
+`voxel_map:=true` (TODO 22, [the design](designs/2026-12-14_one-voxel-map.md)): the local
+costmap's lidar layer reads the live voxel map's cubes instead of the flat scan. The stop
+zone keeps the scan. Run: `pixi run course s-course --launch voxel_map:=true`.
+
+| What ran | one virtual car (MPPI), the campus's s-course on lot P5, no cameras |
+|---|---|
+| Where | Ben's MacBook, busy (load 8 to 15: other sims running) |
+
+| Run | Gates | Closest cone | Time | `voxel_map` CPU, memory | costmap CPU, memory |
+|---|---|---|---|---|---|
+| scan (today), s-course | **5 of 5** | 2.74 m | 126 s | - | 2.7 %, 66 MB |
+| map, s-course, first try | 0 of 5 | 0.29 m | 79 s | 19 %, 327 MB | 2.9 %, 136 MB |
+| map, s-course | **5 of 5** | 1.50 m | 228 s | 16 %, 323 MB | 2.9 %, 83 MB |
+| scan (today), a cone in the way | **5 of 5** | 1.99 m | 158 s | - | 2.5 %, 66 MB |
+| map, a cone in the way, first try | 4 of 5 | 1.27 m | 121 s | 26 %, 427 MB | 2.6 %, 89 MB |
+| map, a cone in the way | **5 of 5** | 0.46 m | 147 s | 17 %, 360 MB | 2.7 %, 85 MB |
+
+* **First tries:** the band's floor was the screens' 0.12 m (the campus's grass kerb, 0.3 m,
+  became a wall) and each cloud was placed with the newest odometry, not the car at the
+  cloud's stamp. Both fixed: the band is `lidar_scan`'s, poses are interpolated. The
+  second first try's end was the whole stack stalling (every input STALE, the costmap
+  2 s old), not the map.
+* **Verdict: no win.** It drives the course, but slower and nearer the cones, and costs a
+  sixth of a core and 320-430 MB beside the scan's few MB. The scan stays the default.
+* **What to do next:** memory first (a block holds a `BTreeMap`; a dense array, the
+  design's 3.3, or only levels 0-2 live); then 3 runs each and the parked-car check
+  (`pixi run sim-check --voxel-map --parked-car-only`), not yet run.
+* `cargo run --release -p voxel-map-core --example drive`: 5.9 ms a cloud for a
+  28,800-point turn on a MacBook (the design's budget: 2 ms), down from 10.8 ms (a fast
+  hash; one miss per voxel per cloud, as OctoMap).
+
+### The dense blocks (15 Dec)
+
+Each block's voxels were a sorted tree (`BTreeMap`). Now the design's 3.3
+(`voxel-map-core` `block.rs`): a bit a voxel for "anything here?", the sums in a sorted
+list while the block is mostly air, a dense array of all 512 from a quarter full. The rays
+read the bits, so only voxels that hold something are gathered (`rays.rs`). The same voxels
+and sums as before (every test, the 99.8 % golden band).
+
+| `cargo run --release -p voxel-map-core --example drive -- 60`, 3 runs each, load 3 | Before (the tree) | After (dense blocks) |
+|---|---|---|
+| ms a cloud (28,800 points) | 5.13 | **3.07** (-40 %) |
+| the map's heap (every allocation counted) | 10.0 MB | **7.9 MB** (-21 %) |
+| the design's budget | 2 ms | still 1 ms over: the rays (1.7 ms) and the cloud in (1.5 ms) |
+
+The s-course, `--follower mpc`, 3 runs each way, scan then map, each started at load
+under 6 (peaks 5.9 to 9.5), the navigation group on:
+
+| Run | Gates | Closest cone | Time | `voxel_map` CPU | `voxel_map` memory |
+|---|---|---|---|---|---|
+| scan 1 / map 1 | 5 of 5 / 5 of 5 | 3.15 / 1.99 m | 114 / 133 s | - / 13.4 % | - / 381 MB |
+| scan 2 / map 2 | 5 of 5 / 5 of 5 | 3.15 / 1.45 m | 115 / 120 s | - / 13.2 % | - / 428 MB |
+| scan 3 / map 3 | 5 of 5 / 5 of 5 | 2.26 / 3.51 m | 140 / 121 s | - / 13.3 % | - / 411 MB |
+
+* **Verdict: still no win.** The map now drives every gate every time, but no faster and
+  no further from the cones, at 13 % of a core and about 410 MB. The scan stays the default.
+* The node's 410 MB is not the map's sums (8 MB in the drive above): next, find where the
+  process's memory goes (the clouds kept for the rays? the coarse levels, never forgotten?),
+  then the rays at 1.7 ms.
+
+### Memory and time (15 Dec, the evening)
+
+**Where the 410 MB went:** not the map. macOS's `vmmap` on the running node: 335 MB of
+its 390 MB was **freed large blocks** the allocator kept ("Malloc Large (empty)"); each
+cloud handed out 8.8 MB in 14 large pieces (the points copied three times, the cloud's
+sums in a hash that grew, the rays' sorted list, a sorted copy of every level-1 voxel for
+the status line). The map itself: about 23 MB.
+
+**The fix:** `voxel-map-core` `feed.rs` (`Feed`, no ROS) does the node's whole cloud with
+buffers kept from cloud to cloud; the cloud's sums go by block (`fresh.rs`), the rays'
+by block (bits, not a sorted list), and the status counts without copying.
+
+**And the time:** each point into its ring's level only, then every level carried up; a
+ray jumps over an empty block or an empty 8 x 8 layer of one; misses handed up a block at
+a time; past 7.5 m one ray to each 0.5 m voxel (`fine_rays`), not to each 0.25 m one;
+forgetting twice a second; the road fit (today's `voxels`) settles each run of one cell
+before sorting. The same voxels, the same cubes (368 against 367 a cloud).
+
+Recorded: the s-course drive (MPC, 93 s, 931 clouds of 28,800 points, `ros/perception/aav_voxel_map/tools/clouds_from_bag.py`),
+`cargo run --release -p voxel-map-core --example replay -- drive.bin`:
+
+| A cloud, MacBook | Before (load 2) | After (load 5.7) |
+|---|---|---|
+| the cloud in (to `base_link`, the road, to `odom`) | 0.88 ms | 0.35 ms |
+| into the map | 1.59 ms | 0.95 ms |
+| rays | 2.56 ms | 1.02 ms |
+| halve, forget | 0.22 ms | 0.10 ms |
+| the band out | 0.42 ms | 0.30 ms |
+| **all** | **5.41 ms** | **2.71 ms** |
+| handed out a cloud | 8.8 MB, 14.5 large | 2.1 MB, 5.0 large |
+| the made-up drive (`--example drive`) | 3.07 ms | **1.41 ms** |
+
+| The node, on the s-course (`vmmap`) | Before | After |
+|---|---|---|
+| memory (physical footprint) | 390 MB (peak 470) | **56-58 MB** (peak 64) |
+| of which freed blocks kept | 335 MB | 0 |
+
+* **Verdict:** memory fixed (target was under 50 MB: the map's 23 MB, its buffers 7 MB,
+  ROS the rest). The made-up drive is inside the 2 ms budget; the recorded campus drive,
+  with 4 times the voxels near the car, is at 2.7 ms: **still 0.7 ms over**. The rays
+  (1 ms) and the insert (1 ms) are what is left: each now one look-up a block, not a
+  voxel.
+* The node's status now shows each part's ms (`ms_in`, `ms_insert`, `ms_rays`,
+  `ms_upkeep`, `ms_band`).
+* The s-course after it, once: 2 of 5, then the whole stack went STALE (every input,
+  as in the first try above: the load, not the map). To run again.
+* **The simulator's default since 15 Dec** (Ben: once a voxel step works, make it the
+  default; "not worried about breaking things"): `voxel_map:=` empty turns it on wherever
+  the lidar is drawn. The default's first s-course (MPC, load 5, 15 Dec 16:54): **5 of 5**,
+  no cone touched, closest 1.45 m, 136 s, 156 m, stopped 0.99 m short. The scan's runs
+  above are the baseline to beat on time and distance from the cones (`voxel_map:=false`). The car keeps the scan
+  until a car day. The stop zone keeps the scan everywhere.
+
+## NDT's cubes from the voxel map (15 Dec)
+
+`ndt_cubes:=voxels` (TODO 22, the design's steps 3-4): NDT's 4, 2 and 1 m cubes from the
+one voxel map's place map (levels 5, 4, 3: each voxel's count, mean and covariance), not
+from the PCD chunks' points. `voxel-bake` (`aav_voxel_map` `voxel-place`) bakes a map's
+`ndt/i_j.pcd` into `voxels/i_j.bin` (RavenTiles' new layer; `voxels: N` in `chunks.yaml`).
+
+```sh
+cd ros/perception/aav_voxel_map
+cargo run --release -p voxel-place --bin voxel-bake -- ../../../maps/campus/chunks 3
+cargo run --release -p voxel-place --bin ndt-replay -- DRIVE.bin ../../../maps/campus/chunks voxels
 ```
 
-(JetPack 7.2 after the reflash: that index's `jp7` folder, if NVIDIA has one; check first.)
+| The campus's map | PCD chunks (today) | `voxels/`, levels 3-6 |
+|---|---|---|
+| on disk | 142 MB | **107 MB** (levels 1-6: 1.06 GB; 2-6: 389 MB) |
+| the bake | - | 1.7 s for 12.3 M points, 699 chunks |
+| cubes round the start (4, 2, 1 m) | 209, 667, 1,954 | the same |
+| the 3 x 3 chunks loaded | 3 ms | **2 ms** |
 
-#### On stands
+The same recorded s-course drive (931 clouds), `ndt-replay`: the same localizer, the
+same settings (the campus's floor 0.45 m, score 1.3), only the cubes differ:
 
-| ☐ | Before |
+| | Fits | Off, mean | 95 % | Worst | ms a cloud |
+|---|---|---|---|---|---|
+| PCD | 837 (90 %) | 0.014 m | 0.024 m | 0.036 m | 0.60 |
+| voxels | 837 (90 %) | 0.014 m | 0.024 m | 0.036 m | 0.59 |
+
+Live, one s-course each (MPC), `/localization/ndt/pose` against the truth:
+
+| Run | Poses | Off, mean | 95 % | Worst | Course |
+|---|---|---|---|---|---|
+| PCD (93 s recorded) | 837 | 0.014 m | 0.024 m | 0.036 m | 5 of 5 |
+| voxels | 1,098 in 129 s | 0.012 m | 0.030 m | 0.047 m | 5 of 5, 123 s |
+
+* **Verdict: a tie on the pose, a smaller and faster map.** The design's bar ("the same
+  or better off, and a smaller, faster-loading map") is met on one drive. **The default
+  in the simulator since 15 Dec** where `voxels/` was baked (Ben: "not worried about
+  breaking things"; `pixi run campus` bakes it); `ndt_cubes:=pcd` is today's, the
+  baseline above.
+
+## The planner on the voxel map: fine near, coarse far (15 Dec)
+
+With the voxel map (the simulator's default), the planner's costmap reads its 0.25 m
+cubes to 18 m and its 0.5 m cubes (level 2, `/perception/voxel_map/far`) from 12 to 30 m;
+the follower's costmap the 0.25 m cubes; the stop zone the scan. Like for like against
+the scan (`voxel_map:=false`): MPC, the same build, one after another at load under 6.
+
+`pixi run course s-course --follower mpc [--launch voxel_map:=false]`:
+
+| Run | Gates | Closest cone | Time | Distance |
+|---|---|---|---|---|
+| voxel map 1 | 5 of 5 | 2.47 m | 144 s | 150 m |
+| voxel map 2 | 5 of 5 | 1.44 m | 137 s | 155 m |
+| voxel map 3 | 5 of 5 | 1.49 m | 163 s | 170 m |
+| scan 1 | 5 of 5 | 3.18 m | 112 s | 142 m |
+| scan 2 | 5 of 5 | 3.55 m | 113 s | 143 m |
+| scan 3 | 5 of 5 | 2.29 m | 116 s | 147 m |
+
+`pixi run sim-check --parked-car-only [--no-voxel-map]` (a car parked in the lane 15 m on):
+
+| Run | Went round, reached the goal | Clear at the closest | Slowest beside it | Stop zone |
+|---|---|---|---|---|
+| voxel map 1, 2, 3 | yes, yes, yes | 1.21, 1.16, 1.09 m | 0.83, 0.82, 0.00 m/s | never |
+| scan 1, 2, 3 | yes, yes, yes | 1.18, 1.21, 1.36 m | 0.00, 0.83, 0.68 m/s | never |
+
+* **Verdict: the scan still drives the s-course better** (about 30 s faster, 1 m further
+  from the cones); **a tie on the parked car** (both seen 17.8 m away, both round it).
+  The voxel map stays the simulator's default (Ben: make each voxel step the default,
+  "not worried about breaking things"; scores, not gates); these are the numbers to beat.
+  Where to look next: the cubes stand on the cones' full height, so the costmap inflates
+  them wider than the scan's thin ring; and the time is lost in slow sections, not stops.
+* One contract check (voxel map 2's parked car) missed `/control/command_mux/state`'s
+  publisher at the start: the stack starting, not the map.
+
+### The ring of road after gate 2: "no path (208)" (15 Dec, evening)
+
+After gate 2 the planner said `no path (208) ... lattice (off_map)` for the leg between
+the rows. `off_map` only says there is no lane map on the lot, so the lattice plans the
+whole leg; 208 says its search ran out of places to go.
+
+| What | Found |
 |---|---|
-| ☐ | all four wheels off the ground; the e-stop person ready |
-| ☐ | the Orin's timing above done; the engine written down |
+| The planner's costmap | arcs of lethal cells 15 to 30 m round where the car had been; the goal inside one |
+| Where they came from | a few clouds' far cubes standing on bare road (z = 0), thousands of them |
+| Why | the body leaned for a moment (braking, reversing at gate 2); that cloud's fitted road leaned with it, and the map's road voxels, laid down level by earlier clouds, stood more than 0.3 m above it far out (1 degree is 0.3 m at 18 m) |
+| Why they stayed | the planner's costmap keeps a mark until a ray crosses it; the road's rays cleared only to 21 m, the far cubes mark to 30 m |
 
-| Where | Run |
-|---|---|
-| the Orin | `~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin diffusion_trial:=true stands:=true diffusion_provider:=<engine> diffusion_python:=$HOME/ort-venv/bin/python` |
-| the laptop | `pixi run hud`; `ros2 topic echo /drivers/nav/diffusion/status` |
+**The fix** (two small steps):
 
-| # | Test | Expect | If not |
+1. `voxel-map-core` `feed.rs`: each cloud's points go into the map as heights above that
+   cloud's own fitted road, so a lean is no obstacle. Test:
+   `cargo test -p voxel-map-core a_pitched_body` (2 degrees put 14,667 cubes on the road before).
+2. `vehicle.py`: with the far cubes, the planner's road clears out to 33 m too.
+
+**Before** (this evening, the far cubes, `05b1d86e1`): 10 s-course runs (MPC), **3 passed**,
+**all 10 with 208s** (4 to 11 a run); the 3 league runs above passed with 208s too.
+
+**After**, one after another at load under 6:
+
+| Run | Gates | Closest cone | Time | Distance | 208s |
+|---|---|---|---|---|---|
+| voxel map 1 | 5 of 5 | 3.53 m | 115 s | 143 m | 0 |
+| voxel map 2 | 5 of 5 | 3.41 m | 113 s | 143 m | 0 |
+| voxel map 3 | 5 of 5 | 3.35 m | 113 s | 143 m | 0 |
+| scan 1 | 5 of 5 | 3.17 m | 113 s | 144 m | 0 |
+
+Two more voxel runs with a recorder beside them also passed with no 208; one of them had
+a single `207` (the costmap 2.0 s old, at the 2.0 s limit) at the same goal, retried at once.
+
+* **Verdict: the voxel map now drives the s-course as the scan does** (the same time,
+  slightly further from the cones). The 30 s and the 1 m it lost in the table above were
+  this ring: the planner went round old marks.
+
+## The room baked in voxels (15 Dec)
+
+The Lab's BAKE and a hall's BAKE also write the voxel map's `voxels/` layer beside
+`scene.yaml` (TODO 22, the design's step 3): the Lab's passes as 0.25 m voxels (each kept
+if hit in 30 % of a pass's clouds, in every pass; their sums carried up to 8 m), a hall's
+NDT map through `voxel-bake`. The things node drops the cubes on the room's voxels, or one
+beside, when the folder is there; else the cells, as before.
+
+Made-up room, the same three passes (someone in a different place in each), then four
+people: `cargo test -p voxel-place --test room -- --nocapture`.
+
+| Person afterwards | Cubes | Kept by the cells (today, 0.2 m in x, y) | Kept by the voxels (0.25 m in x, y, z) |
 |---|---|---|---|
-| D.1 | The same command **without** `diffusion_trial:=true` but with `planner:=diffusion` | refused at once: "a trial: on the car only with diffusion_trial:=true" | it starts: **stop**, no trial |
-| D.2 | With `max_speed:=0.8` | refused: "at most 0.5 m/s" | it starts: **stop**, no trial |
-| D.3 | The launch log | within a minute: `diffusion_planner: 16 samples, budget 150 ms, ... worker up` | `the lattice plans alone`: every plan the lattice's (the trial proves nothing): fix the model or Python |
-| D.4 | A goal 10 m ahead (a click on the developer window's map) | the wheels turn forward, never over 0.5 m/s (the HUD) | faster: **e-stop** |
-| D.5 | `status` while it plans | `source: model` or `lattice`, and why; `model_and_guard_ms` under 150 | every plan `late`: the engine is too slow |
-| D.6 | The HUD's e-stop, then the joystick's trigger | brakes at once; the person drives | |
+| in the open | 14 | 14 | 14 |
+| 0.25 m from a wall | 14 | 14 | 14 |
+| crouched under the table | 4 | **0** | **2** |
+| 0.25 m from a shelf | 14 | 7 | 7 |
+| the room's own cubes dropped | 4,976 | all | all |
 
-#### On the ground
+* **Verdict: the same on the room, better under a table.** The cells can't see under
+  anything (they have no height). **The default since 15 Dec** wherever the bake wrote
+  `voxels/` (a new BAKE does); a scene without it keeps the cells, the baseline above.
+  Not yet scored on the real room (16 Dec, the Lab).
 
-| ☐ | Before |
+## The navigation group: one program (15 Dec, the default)
+
+`nav_group:=true` (TODO 23, [the design](designs/2026-12-14_navigation-group.md)):
+`costmap`, `planner`, `navigator`, `velocity_smoother` and the follower in one program,
+`aav_nav_group`. **The default in the sim and on the car since 15 Dec**; `nav_group:=false`
+starts the five programs, as before.
+
+**The same answers** (`aav_nav_group`'s `test/test_same_answers.py`): `navigation.launch.py`
+alone and as the group, on the same clock, map, car and goal. Every parameter of the five
+nodes, both costmaps, the plan and 119 follower and 118 smoother commands match.
+
+| What ran | `pixi run course s-course --follower mpc --launch nav_group:=...`, no cameras |
 |---|---|
-| ☐ | the stands passed (D.1-D.6) |
-| ☐ | an empty lot, cones for a 14 m lane; the safety driver in the seat; the e-stop person beside it, the Kar-Tech stop in hand; a person on the joystick |
-| ☐ | recording: `tools/record.sh --lidar diffusion` |
+| Where | Ben's MacBook, each run started at load under 6 (peaks 5.3 to 9.0) |
+| Order | false, true, false, true, false, true |
+| CPU, memory | the navigation processes, a look every 5 s from start to stop |
 
-`✍ Signed (approver): ________ at __:__`
+| Run | Gates | Closest cone | Time | Processes (navigation, all) | CPU (% of a core) | Memory |
+|---|---|---|---|---|---|---|
+| five programs, 1 | **5 of 5** | 2.62 m | 115 s | 5, 47 | 13.0 | 205 MB |
+| five programs, 2 | **5 of 5** | 3.03 m | 113 s | 5, 47 | 10.2 | 207 MB |
+| five programs, 3 | **5 of 5** | 3.65 m | 113 s | 5, 47 | 9.8 | 204 MB |
+| the group, 1 | **5 of 5** | 3.49 m | 113 s | 1, 43 | 11.3 | 85 MB |
+| the group, 2 | **5 of 5** | 3.21 m | 113 s | 1, 43 | 10.5 | 83 MB |
+| the group, 3 | **5 of 5** | 3.65 m | 113 s | 1, 43 | 11.0 | 85 MB |
 
-| # | Test | Expect | If not |
+* **Verdict: the group wins.** The same drives (every gate, the same times, no nearer the
+  cones), the same CPU (11.0 % against 10.9 % of a core on average), **four fewer
+  processes** and **120 MB less memory** (205 to 84 MB, -59 %).
+* Ben, 14 Dec: fewer processes. So `sim.launch.py` and `car.launch.py` default to
+  `nav_group:=true` (`navigation.launch.py` alone, and the bench, keep `false`).
+* Left: the car (the Orin) is still to run it; the design's step 5 (the grids in memory)
+  only if the numbers ask for it.
+
+## The 0.6 timing fixes (17 Dec)
+
+Five timing faults from the 15-16 Dec runs, each fixed or measured, then every test run
+three times, one at a time, on Ben's MacBook (16 cores), with the computer's load under 6.
+
+### What changed
+
+| Fault (15-16 Dec) | Measured on 17 Dec | Fix |
+|---|---|---|
+| `car-test --sim` stopped on "no /vehicle/odom for 0.5 s" (stands 1 of 3, hallway 0 of 3, cold) | `/vehicle/odom` (Ravensim's `sim_adapter`) **never paused**: at most 0.12 s of wall time, 0.06 s of its stamps, over 9 runs, one with 14 busy processes during the start. Not reproduced | Not a cause found, so **the rule is unchanged**. Its words now give the last message's age on both clocks, to tell next time which side stalled |
+| The navigator dropped a goal: the pose 1.2 s old against the planner's 1.0 s | the planner failed at once (202), and the navigator never retries a TF error | the planner waits up to 1 s for a current pose and costmap (Nav2's `costmap_update_timeout`) |
+| "the costmap is 2.0 s old (limit 2.0 s)" (207) once | not an off-by-one: the comparison is `<=`; the age was just over 2 s (one late 1 Hz costmap) | the same wait: the next costmap comes within 1 s |
+| The car waited 50-110 s (once over 5 min) behind a pacing walker | holds of 5-7 s, released 1-2 s, again and again (37 s on the first straight) | after 10 s of holds, only a walker on the road's first 8 m within 1 s holds the car |
+| `course_run`'s cone spawn reply lost (1 run in 17) | - | each cone and person asked up to 3 times |
+
+### Scores, after (3 runs each)
+
+| Test | Before (15-16 Dec) | After (17 Dec) | Notes |
 |---|---|---|---|
-| D.7 | A goal 15 m straight ahead | it drives there at walking pace; `status` says how many plans came from the model | swerves or stops short: Kar-Tech stop, write down `status` |
-| D.8 | A goal round one cone | it drives round it, no cone touched | |
-| D.9 | The U-turn: a goal behind the car in the cone lane (4.26) | forward, back, forward; never over 0.5 m/s; no cone touched | |
-| D.10 | The same goals with the lattice (no `diffusion_trial`) | the times, to compare | |
+| `car-test --stands --sim` | 1 of 3 cold | **3 of 3** | 217 s each; 5f and 5g are car only (SKIPPED) |
+| `car-test --hallway --sim` | 0 of 3 cold | **3 of 3** | 350 s each |
+| `course s-course` | 5 of 5 | **3 of 3** | 112-113 s, 142-143 m; first straight 19-20 s |
+| `course s-course-walker` | 3 of 5; waits 50-110 s | **3 of 3** | 138-148 s; first straight 45-56 s (62 s on 17 Dec before the fix, 154 s in all) |
 
-**Stop point:** D.1-D.3 pass on stands, or no trial. Any cone touched: stop, and the
-record goes to the team before another run.
+No goal failed on an old costmap or pose in the six course runs. The runs:
+`/tmp/aav-timing/` on Ben's MacBook (not kept).
+
+## The simulator's nodes in Rust (17 Dec)
+
+`sim_adapter` (the car), `sim_imu`, `sim_gps`, `sim_radar`, `sim_lidar_relay`,
+`sim_camera_relay`, `scripted_driver` and the bench's `mock_battery` went from Python to
+Rust (`aav_sim_nodes`, `aav_scripted`), as drop-ins. Then every driving test again, one at
+a time, on Ben's MacBook, with the load under 6 before each.
+
+### Scores: does the sim still drive the same?
+
+| Test | Python (17 Dec, timing fixes) | Rust (17 Dec) | Notes |
+|---|---|---|---|
+| `car-test --stands --sim` | 3 of 3, 217 s | **2 of 2**, 219-229 s | no step failed; 5f and 5g car only (SKIPPED), as before |
+| `car-test --hallway --sim` | 3 of 3, 350 s | **2 of 2**, 353 s | 12 of 12 passes; the fit finds `vehicle.yaml`'s car (max_accel 1.50, throttle_lag 0.10, steer_lag 0.10) |
+| `course s-course --follower mpc` | 3 of 3, 112-113 s, 142-143 m | **3 of 3**, 112-113 s, 142-143 m | first straight 19 s each; closest cone 2.75-3.33 m |
+| `course s-course-walker` | 3 of 3, 138-148 s | **3 of 3**: 225, 152, 147 s | the 225 s run: the walker kept the first straight's path blocked (the navigator planned again 25 times; 132 s, 178 m); the other two as before (first straight 55-60 s) |
+
+The plain course is the same to the second and the metre. The walker's long run is the
+walker in the way, not the car: the car's numbers (the hallway fit) are unchanged.
+
+### CPU and memory (`ps`, every 5 s, over the s-course runs)
+
+| Node | Python: CPU, memory | Rust: CPU, memory |
+|---|---|---|
+| `sim_adapter` | 10.2 %, 66 MB | 3.1 %, 28 MB |
+| `sim_lidar_relay` | 9.1 %, 149 MB | 6.5 %, 49 MB |
+| `sim_imu` | 5.5 %, 65 MB | 1.3 %, 27 MB |
+| `sim_radar` | 5.3 %, 66 MB | 1.3 %, 26 MB |
+| `sim_gps` | 5.1 %, 65 MB | 1.2 %, 27 MB |
+| `scripted_driver` | 5.0 %, 64 MB | 1.1 %, 27 MB |
+| `mock_battery` | 4.0 %, 122 MB | 1.0 %, 26 MB |
+| **The seven** | **44 %, 597 MB** | **16 %, 210 MB** |
+| `sim_esp32` (still Python) | 4.6 %, 65 MB | 4.0 %, 66 MB |
+| `simulator` (Rust, unchanged) | 15.3 %, 177 MB | 16.2 %, 184 MB |
+
+CPU is % of one core. The runs: `/tmp/aav-port/` on Ben's MacBook (not kept).
+
+## The parked car keeps its name (17 Dec)
+
+`pixi run sim-check --parked-car-only`: a virtual car (our own body: 2.12 m long, 1.0 m
+wide) parked in the lane 15 m ahead. 5 runs before, 5 after, one at a time, the load
+under 6 before each (Ben's MacBook).
+
+### What was wrong
+
+From each run's trace (`/tmp/aav-sim-parked-car.json`: every camera box, every thing
+near the parked car):
+
+| Seen | Why |
+|---|---|
+| named a truck 17.8 m away in 5 of 5 runs | far off, the lidar's box (its back) and the camera's box match well: IoU 0.8-0.9 |
+| **never named within 6 m of it** (0 of 466 looks) | the detector stops boxing it about 10 m away, at an angle; the name was held only 3 s |
+| the name lost as the car came near | the box's middle seems to move as more of the car comes into view (0.3-0.8 m/s), so the thing was no longer "still"; or the tracker started a new thing |
+| so the 4.5 m box (P5, 15 Dec) never showed while passing | it goes out only with a vehicle's name |
+| the 4.5 m box flipped across the road | an end seen at an angle is near square: which side is its depth was a guess |
+
+### What changed (`things-core`'s `naming` and `whole`)
+
+For a **still** thing (moving things keep the old rules):
+
+| Change | |
+|---|---|
+| its name is kept 30 s unseen, not 3 (`name_still_hold`) | still when the camera named it, whatever its box does after |
+| a new car-sized still thing where a named one was takes its name (`name_place_slack`, 0.5 m, in odom) | not a person's size: one beside a parked car keeps its own name |
+| a vehicle box names a car-sized one (0.9 m across or more) on its bearing too | the camera's box is the whole car, the lidar's only what it sees |
+| the tracker's boxes, along odom's axes, are turned into base_link before they are drawn into a picture (`Standing.yaw`) | at a 0.3 rad heading the drawn box was too wide |
+| a near-square end grows along the line of sight (`whole`'s `SQUARE`) | the 4.5 m box stays along the road |
+
+### Scores
+
+| | Before | After |
+|---|---|---|
+| named a vehicle | 5 of 5, 17.8 m away | 5 of 5, 17.8 m away |
+| **named within 6 m of it** (looks) | **0 %** (0 of 466) | **100 %** in runs 1-4 (392 of 392); run 5 15 % (121 of 796: it stood beside it 2.5 min, below) |
+| **the 4.5 m box beside it** | **never** | whenever named |
+| the grown box's middle off the car's, at the closest | 0.63-0.70 m | 0.31-0.66 m |
+| went round it | 5 of 5 | 5 of 5 |
+| reached the goal | 5 of 5 | 4 of 5 |
+| clear at the closest | 1.26, 1.32, 1.01, 1.20, 1.15 m (mean 1.19) | 1.13, 0.94, 1.31, 1.19, 1.19 m (mean 1.15) |
+| slowest beside it | 0.00, 0.78, 0.73, 0.83, 0.79 m/s | 0.00, 0.00, 0.71, 0.71, 0.75 m/s |
+| the MPC's barriers asked a stop (ticks) | 2, 43, 0, 0, 2 | 36, 13, 8, 6, 6 |
+
+* **The name now holds all the way past the car**, and with it the 4.5 m box: the MPC's
+  pill covers the whole car while it passes (P5 scored for the first time).
+* After run 5 went round the car, the sensor watchdog latched OVERSPEED at the stop line
+  (asked 0.23 m/s, did 0.46 for 2 s: a latch only a person clears), so it never reached
+  the goal and stood near the car until the check ended. Not the names: a speed-loop
+  matter at the stop line, left for the timing list.
+* The parked car here is 2.12 m long, so the 4.5 m box is 2.4 m too long for it: the
+  barriers ask a stop a little more often (a few ticks), and the clearance is about the
+  same. For a real car (4.5 m) it is right.
+* `sim-check --parked-car` now prints "within 6 m of it, named N of M looks, a car long K"
+  and writes the trace for any miss.
+
+## The Rust ESP32 stand-in, and OVERSPEED at the stop line (17 Dec)
+
+Two faults the first nightly run found (TODO 10a, 7a). Each cause found, fixed and pinned by
+a test, then `pixi run nightly` once and `car-test` three times, one run at a time, on
+Ben's MacBook with the load under 6.
+
+### 10a: the courses went in loops
+
+| | |
+|---|---|
+| Seen | since `virtual_esp32` became the only ESP32 stand-in, `course s-course` (`esp32:=true`) went round in loops: 0 of 5 gates, 6 of 6 runs |
+| How it was found | the same bridge frames fed to both stand-ins: the Python one at tag `save/sim-esp32-py-2026-12-17` and the Rust one. Throttle, brake and direction the same; **the steering the other way** |
+| Cause | the bridge sends with `legacy.yaml`'s `steering_sign` -1 (the frame's +1 is a right turn). The Rust firmware's `Calibration::TODAY` reads the Jrk's 3500 (the frame's +1) as left. The Python stand-in undid the bridge's sign; the Rust one didn't |
+| Fix | `virtual_esp32` takes `steering_sign` (the launch passes the bridge's), and the virtual car's calibration reads the counts that way |
+| Test | `cpp_vectors.txt`: the Python stand-in's outputs for 13 holds of the bridge's frames, written once from the tag (`gen_cpp_vectors.py`); the Rust must end each hold on the same steering, brake, direction and throttle. With the old sign it fails at the first turn |
+| The real car | **drives as before**: the Rust firmware sends the C++'s Jrk counts, byte for byte. But the two configs disagree on which way is left. With the uplink on, the board's steering in radians (`/vehicle/steering`) comes back the wrong sign, and the ESP32 page's ◀ ▶ arrows turn the wheels the wrong way. Settle Q2 on stands: which way does 3500 turn the wheels? Then make `Calibration::TODAY` and `legacy.yaml` agree |
+
+### 7a: OVERSPEED at the stop line
+
+| | |
+|---|---|
+| Seen | one parked-car run: the sensor watchdog latched OVERSPEED at the stop line (asked 0.23 m/s, did 0.46 for 2 s). Its rule: over 0.2 m/s too fast while not slowing at 0.3 m/s² |
+| How it was found | a bag of a passing run: at every slow-down the car stayed 0.3-0.4 m/s over the command, braking 3-11 %, for up to 2.1 s; an OVER warning once |
+| Cause | the speed loop (spine-core's PI, which Ravensim's car runs) braked only on what was **past** its 0.2 m/s coast band: 0.23 over gave 1.5 % brake. So a car 0.2-0.3 m/s too fast slowed at 0.1-0.25 m/s². On the car model, every gentle slow-down (0.1-0.3 m/s²) latched OVERSPEED with `default` and `smooth` |
+| Fix | past the band, the brake takes **the whole overspeed** (0.23 over: 11.5 %, about 0.35 m/s²). The band still says when to brake. **The watchdog is unchanged.** spine-core, `car_model.py` and the MPC's model alike |
+| Tests | `test_a_gentle_slow_down_never_latches` (3 profiles, 84 slow-downs each); spine-core's `past_the_coast_band_it_brakes_on_the_whole_overspeed` |
+| Side effects | the car model's stops are 4-13 % shorter (1 m/s at 1 m/s²: 1.15 m, now 1.00 m). A throttle stuck low (0.14) is now held by the brake at 1.20 m/s, inside the margin, so it no longer latches; one stuck half open still does (tested) |
+| Left | the LQI profile (a comparison only) is its own law and still latches on a gentle slow-down |
+| The real car | today it drives through `legacy_uart_bridge`'s own loop and the ESP32's direct commands: neither runs this law. The future CAN spine does |
+
+### Scores
+
+| Test | Before | After (17 Dec) | Notes |
+|---|---|---|---|
+| `course s-course` (nightly) | 0 of 3 | **3 of 3** | 176-186 s, closest cone 3.0-3.1 m |
+| `course s-course-walker` (nightly) | 0 of 3 | **3 of 3** | 234-237 s, closest 1.1-1.4 m |
+| parked car (nightly) | 3 of 3 (one OVERSPEED in 5, on 17 Dec) | **3 of 3** | clear 0.96-1.23 m; no OVER warnings |
+| parked car, a bag of each | over the margin up to 2.1 s; an OVER warning | over the margin at most 0.9 s; none | 1 run before, 2 after |
+| `car-test --stands --sim` | | **2 of 2** | about 219 s each; 5f and 5g are car only (SKIPPED) |
+| `car-test --hallway --sim` | | **1 of 1** | about 350 s; the fitted model matches 12 of 12 passes |
+
+* **The courses are slower than with the Python stand-in** (176-186 s against 112-113 s).
+  The course asks 1.5 m/s, and the Rust firmware's overspeed rule (1.0 m/s and a 0.25 m/s
+  trip) cuts the throttle near 1.25: the drive's top was 1.33 m/s. The Python stand-in had
+  no cap. The real ESP32 has the same rule once it gets a wheel speed (frame version 4).
+* One OVER warning (asked 0.21 m/s, did 0.53 for 1.1 s, no latch) in one s-course run, as a
+  gate was reached. That chain is the bridge's own pi loop, not the law changed here: to watch.
+* The runs: `/tmp/aav-10a/`, `/tmp/aav-7a/` and `~/aav-tests/nightly/2026-12-17/` on Ben's MacBook.
+
+## The lane layer, gate 1 (18 Dec)
+
+The lane layer plan's step 7: the planner routed on our own lane layer
+(`path:=lane_lanemap`: `lane_graph:=lanemap` on `maps/campus/chunks-1`) against
+`lanes.yaml` (`path:=lane`) and Lanelet2's `.osm` (`lane_graph:=lanelet2`), the MPC
+following, the University Drive and campus tours.
+
+| Map | Runs | University: legs, sway, off path | Campus: legs, sway, off path |
+|---|---|---|---|
+| `lanes.yaml` (the default) | 2 | 6/6, 0.041, 0.13 m | 6/6, 0.112, 0.18 m |
+| **the lane layer** | 2 | **6/6, 0.046, 0.11 m** | **6/6, 0.129, 0.20 m** |
+| Lanelet2's `.osm` | 1 | 3/3, 0.048, 0.12 m | 3/3, 0.123, 0.17 m |
+
+Sway: m/s² RMS, the whole tour. Every leg reached on every map.
+
+| Gate | Must hold | Result |
+|---|---|---|
+| **1, format** | the same lanes as Lanelet2 (centres within 5 cm, the same stop lines: the step 2 and 3 tests); every leg driven; sway within one run's noise of Lanelet2's | **passes**: 12/12 legs; sway 0.046 against 0.048 and 0.129 against 0.123, inside one leg's run-to-run spread (0.11 to 0.15 on the campus's first leg) |
+| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | **not run**. These 2 runs say no yet: 12 % above on University, 15 % on the campus. The lane layer's geometry is Lanelet2's; the editor's fixes come first |
+
+How it ran: `pixi run measure controllers --trackers mpc --tours university campus --runs 2
+--launch path:=lane_lanemap` (and `path:=lane`; `path:=lane lane_graph:=lanelet2 --runs 1`),
+each on its own ROS domain. The lane layer and Lanelet2 ran at the same time on one Mac;
+the first `lanes.yaml` run beside them failed every leg (the sensor watchdog: odometry
+disagreed, a busy computer) and was run again alone: those are its numbers. Gate 2 runs
+each alone.
+
+After gate 1, step 10 removed the Lanelet2 run-time paths (`lane_graph:=lanelet2`,
+`lanes_from:=tiles`, the tiles' `lanes/`): git tag `save/lanes-osm-2026-12-18`.
+
+## The diffusion planner (gone 13 Dec)
+
+Its Orin trial is kept with the code in git: tag `save/diffusion-2026-12-13`.

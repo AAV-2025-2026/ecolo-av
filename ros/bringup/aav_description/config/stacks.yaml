@@ -2,7 +2,7 @@
 #
 # One file answers "what is the car?" (docs/league.md; the design:
 # docs/designs/2026-11-13_one-shape.md, "The league"). A launch reads it through
-# aav_description.stacks: `pixi run sim stack:=ours` sets every switch below at once, and
+# aav_description.stacks: `pixi run virtualcar stack:=ours` sets every switch below at once, and
 # a switch given on the command line still wins over the stack.
 #
 # Rules (one shape):
@@ -23,20 +23,14 @@ levels:
       # ndt_ekf 'auto' (the default since 3 Dec; Ben, 3 Dec: "Yes, default with a map"): NDT
       # into the global EKF where the world has its NDT map, the GPS alone where it doesn't
       # (vehicle.check_ndt_ekf). gps_ekf keeps NDT off everywhere; ndt_ekf needs the map.
-      ekf: {ndt_ekf: auto, kiss_ekf: 'false', lane_pose: 'false'}
-      gps_ekf: {ndt_ekf: 'false', kiss_ekf: 'false', lane_pose: 'false'}
-      ndt_ekf: {ndt_ekf: 'true', kiss_ekf: 'false', lane_pose: 'false'}
-      kiss_ekf: {ndt_ekf: auto, kiss_ekf: 'true', lane_pose: 'false'}
-      # The EKF with the lane finder as a sideways pose (TODO 155, aav_lane_pose). Ours'
+      ekf: {ndt_ekf: auto, lane_pose: 'false'}
+      gps_ekf: {ndt_ekf: 'false', lane_pose: 'false'}
+      ndt_ekf: {ndt_ekf: 'true', lane_pose: 'false'}
+      # The EKF with the lane finder as a sideways pose (TODO 155, aav_lane_pose_py). Ours'
       # pick since 17 Nov: our simulator, University Drive, the EKF's sideways error 9.2-9.6
       # -> 6.9-7.8 cm RMS, its box tour 7.1-8.2 -> 1.9-2.1 cm; the campus tour no change
       # (9.1 -> 9.4, little paint on its way); sway and off the lane's centre no worse.
-      ekf_lane: {ndt_ekf: auto, kiss_ekf: 'false', lane_pose: 'true'}
-      # The local EKF with Kinematic-ICP's idea's twist (aav_kinematic_icp, TODO 216): lidar
-      # odometry that knows the car can't slide sideways, the wheels its prior, in KISS-ICP's
-      # place. A challenger (19 Nov), scored in stage 2.
-      kinematic_ekf: {ndt_ekf: auto, kiss_ekf: 'true', lane_pose: 'false',
-                      odom_lidar: kinematic_icp}
+      ekf_lane: {ndt_ekf: auto, lane_pose: 'true'}
     score: ''
   costmap:
     what: what is in the way (aav_costmap, Nav2's layers ported)
@@ -45,14 +39,11 @@ levels:
       ours: {costmap: own, costmap_chunks: 'off'}
       # Ours, the global costmap from the map's 64 m chunks round the car and along the
       # route ahead (costmap_chunks:=auto; the campus's when pixi run campus made them, the
-      # whole map elsewhere), each read and inflated on its own core (TODO 175, 195). Ours'
-      # pick on 16 Nov (no worse on any tour: lot, campus, University Drive; 2 runs each;
-      # a third of the memory and CPU; docs/own-costmap.md, "From map chunks"), until
-      # ours_all_chunks below.
-      ours_chunks: {costmap: own, costmap_chunks: auto, local_chunks: 'false'}
-      # And the local costmap's static layer from the 3 x 3 chunks round the car, not /map
-      # (TODO 175): no costmap then reads the campus's 41 million cells. Ours' pick since
-      # 16 Nov: every leg of the campus and box tours (2 runs each), the same times, half
+      # whole map elsewhere), each read and inflated on its own core (TODO 175, 195; no
+      # worse on any tour, a third of the memory and CPU; docs/own-costmap.md, "From map
+      # chunks"), and the local costmap's static layer from the 3 x 3 chunks round the car,
+      # not /map (TODO 175): no costmap then reads the campus's 41 million cells. Ours'
+      # pick since 16 Nov: every leg of the campus and box tours (2 runs each), the same times, half
       # the costmap node's memory (docs/own-costmap.md, "The local costmap from the chunks").
       ours_all_chunks: {costmap: own, costmap_chunks: auto, local_chunks: 'true'}
     score: ''
@@ -64,65 +55,46 @@ levels:
     score: ''
   path:
     what: the path to the goal (keeps to the turning radius on the car)
-    champion: lattice_rs
+    champion: lattice
     options:
       # Nav2's State Lattice ported (aav_planner): the champion since Nav2's lattice went.
-      lattice_rs: {planner: own}
-      # The smooth moves (tools/lattice_smooth.py): curvature no faster than the steering
-      # turns at 1 m/s, each move straight at both ends, the smoother off. A trial (14 Nov).
-      lattice_rs_smooth: {planner: own, lattice_moves: smooth}
+      lattice: {planner: own}
       # Nav2's Hybrid-A* ported into our planner, beside the lattice it shares the search
       # with (planner_search:=hybrid, docs/own-planner.md). A challenger (14 Nov, TODO 178).
-      hybrid_rs: {planner: own, planner_search: hybrid}
-      # Ours with its smoother pulling harder (plan_smoothing:=strong, w_data 0.02): no
-      # staircase on a road at an angle (TODO 168, 15 Nov; docs/mppi-lag.md, "The sway
-      # that was left"). Ours' pick since 15 Nov, scored with mppi_lag_calm.
-      lattice_rs_strong: {planner: own, plan_smoothing: strong}
+      hybrid: {planner: own, planner_search: hybrid}
       # The lane-centre planner (TODO 148, 169; the Fable review's change 7): on the lane
       # map, the right lane's centre by the road graph, our lattice joining the car and the
-      # goal to it; off it (the lot), the lattice alone (lattice_rs_strong). Ours' pick
+      # goal to it; off it (the lot), the lattice alone, its smoother pulling harder
+      # (plan_smoothing:=strong, w_data 0.02; TODO 168). Ours' pick
       # since 16 Nov: no worse on any column, 3 runs each of the university tour
       # (docs/own-planner.md, "The lane-centre planner").
       lane: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml}
-      # The lane-centre planner routed on the Lanelet2 map beside the lane map (lanelet-map,
-      # Rust: lanes, neighbours, one way, stop lines; TODO 175 step 6). A challenger (16 Nov).
-      lane_lanelet2: {planner: own, plan_smoothing: strong, lane_route: 'true',
-                      lane_graph: lanelet2}
       # The lane-centre planner, a parked obstacle passed by a QP along the lane that holds
       # the lateral jerk (0.5 m/s³) at the car's top speed: Apollo's piecewise-jerk path
       # (TODO 214). A challenger (19 Nov), scored in stage 2.
       lane_jerk: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml,
                   lane_pass_shape: jerk}
-      diffusion: {planner: diffusion}
+      # The lane-centre planner on our own lane layer (the tiles' lanemap/, the lane layer
+      # plan's step 3): the same lanes as Lanelet2's, in our format, one reader. A
+      # challenger (17 Dec); gate 1 in docs/trials.md, the default waits for gate 2.
+      lane_lanemap: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanemap}
     score: ''
   steer:
     what: follow the path and avoid (the path follower)
-    champion: mppi_lag
+    champion: mpc
     options:
-      # Nav2's MPPI ported, its model with the actuators' lag: the champion since Nav2's
-      # controller_server (MPPI, Regulated Pure Pursuit) went.
-      mppi_lag: {controller: mppi, tracker: mppi_lag}
-      # mppi_lag following in odom with the map's corrections taken slowly (TODO 186), its
-      # steering's control cost 0.05 (TODO 168). Ours' pick since 15 Nov: the sway at or
-      # under Nav2's on the lot and the campus (docs/mppi-lag.md, "The sway that was left").
-      mppi_lag_calm: {controller: mppi, tracker: mppi_lag, map_correction: slow,
-                      mppi_lag_steer_gamma: '0.05'}
-      # mppi_lag_calm with 1000 samples a tick, not 2000 (TODO 152): half the work a tick,
-      # for the Orin. Ours' pick since 20 Nov (stage 2, docs/history/league-results-2026-11-20.md):
-      # against mppi_lag_calm, 3 runs each on the lot and the box, no column worse (sway
-      # 0.025 vs 0.025 and 0.095 vs 0.100 m/s^2; off the path worst 0.64 vs 0.91 and 0.60
-      # vs 0.68 m), its tick 1.8 ms against 3.5 on Ben's Mac.
-      mppi_lag_1k: {controller: mppi, tracker: mppi_lag, map_correction: slow,
-                    mppi_lag_steer_gamma: '0.05', mppi_lag_batch: '1000'}
-      # mppi_lag_calm's map correction, its steering's noise drawn on the change a step
-      # (SMPPI's idea, TODO 212): smooth commands without the larger control cost. A
-      # challenger (19 Nov), scored in stage 2.
-      mppi_lag_smooth: {controller: mppi, tracker: mppi_lag, map_correction: slow,
-                        mppi_lag_sampling: smooth}
-      # The one MPC (aav_mpc_lag, 3 Dec): calm, the barriers, the steering's deadband. The
-      # Python mpc_lag went with it (git tag save/mpc-variants).
-      mpc_lag_rs: {controller: mppi, tracker: mpc_lag_rs}
-    score: ''
+      # MPPI (Nav2's ported, with the lag) was the champion from 17 Nov to 13 Dec, then a
+      # challenger; it went on 15 Dec (Ben: "commit to the path"; git tag
+      # save/mppi-2026-12-15). Its last scores, the baseline: sway 0.038 lot / 0.069
+      # University / 0.090 campus (docs/league-results-2026-12-13.md).
+      # The one MPC (aav_mpc, 3 Dec): calm, the barriers, the steering's deadband. The
+      # Python mpc_lag went with it (git tag save/mpc-variants). The champion and ours'
+      # pick since 13 Dec (Ben's rule: its sway on the lot within 10 % of MPPI's and every
+      # leg): the car's stack, 3 runs each, sway 0.021 lot / 0.038 University / 0.093
+      # campus against MPPI's 0.038 / 0.069 / 0.090, 30 of 30 legs
+      # (docs/league-results-2026-12-13.md).
+      mpc: {tracker: mpc}
+    score: '2026-12-13: ~/aav-tests/2026-12-13-mpc/ (baseline, confirm_jerk0.1)'
   smoother:
     what: the velocity smoother after the follower (aav_smoother, which knows it drives a car)
     champion: ours
@@ -150,14 +122,10 @@ levels:
     champion: 'off'
     options:
       'off': {behaviour: 'false', things: 'false'}
-      # With the things (aav_things_rs): the behaviour planner holds the car for anything
+      # With the things (aav_things): the behaviour planner holds the car for anything
       # moving near (Ben, 16 Nov: "if we see a car people or stuff moving around us we
       # should likely just stop"), and passes only what is still.
       'on': {behaviour: 'true', things: 'true'}
-      # And the things tracked with a motion model per kind (TODO 217): a vehicle's noise a
-      # bicycle's, a person's round; a thing found again re-fits its speed from its
-      # sightings (Fast-Poly, OC-SORT). A challenger (19 Nov), scored in stage 2.
-      on_per_kind: {behaviour: 'true', things: 'true', things_tracker: per_kind}
     score: ''
   kerbs:
     what: kerbs the lidar sees (the Rust voxels node's step finder, the local costmap's kerb_layer)
@@ -169,26 +137,28 @@ levels:
       # sim-check --kerb stopped 0.80-0.82 m before a 0.3 m kerb (it drove into it
       # before), and no worse on the lot and University Drive (2 runs each, no new stops).
       'on': {kerbs: 'true'}
-      # And the ground a plane a patch, ring by ring (Patchwork++'s idea, TODO 215): the
-      # cubes start 0.15 m over the ground right under them, not 0.3 m over one plane, so a
-      # kerb is a cube too; the costmap reads the cubes. A challenger (19 Nov), scored in
-      # stage 2.
-      patchwork: {kerbs: 'true', ground: patchwork}
     score: ''
 
 # Each stack names an option per level; a level left out takes its champion.
 stacks:
   best:
     what: every level's champion
-  car:
-    what: the champions approved for the car (car.launch.py runs these today)
-  ours:
+  ours: &ours
     what: every level ours that has one, as `measure controllers --stacks own`, plus the road ahead and the kerbs
     pose: ekf_lane
     costmap: ours_all_chunks
     navigator: ours
     path: lane
-    steer: mppi_lag_1k
+    steer: mpc
     smoother: ours
     behaviour: 'on'
     kerbs: 'on'
+  # The real car (car.launch.py stack:=car, its default). Ben, 13 Dec, "Car = ours": the
+  # car runs every one of ours' picks, so the car and the virtual car run one stack.
+  # `<<: *ours` copies them, so there is one list; a level written here would win over
+  # ours' for the car alone (a person's call; test_stacks.py then says so). Without its
+  # lane map (lane_map:=, pixi run campus --to-orin) the car's lane parts fall back to
+  # the champions' (docs/car-day.md). car.launch.py stack:=best: every champion.
+  car:
+    <<: *ours
+    what: the real car (car.launch.py) - ours' picks (Ben, 13 Dec)

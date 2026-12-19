@@ -66,7 +66,7 @@ use hud_app::window;
 use hud_core::screen::Monitor;
 use panel_app::{
     cal_script::CalScript, open_source, source::DataSource, ui::Page, HardwarePage, Host,
-    SourceOptions,
+    PageSetup, SourceOptions,
 };
 use panel_core::{
     buttons::{Buttons, Press},
@@ -357,17 +357,14 @@ fn run(
         egg.on = true;
         egg.idle_after = ROBOT_NOW_AFTER;
     }
-    let mut page = HardwarePage::new(
-        &mut rl,
-        &thread,
-        source,
+    let setup = PageSetup {
         config,
         vehicle,
-        opts.stands,
-        Host::Standalone,
+        stands: opts.stands,
+        host: Host::Standalone,
         egg,
-        started,
-    );
+    };
+    let mut page = HardwarePage::new(&mut rl, &thread, source, setup, started);
     if let Some(p) = opts
         .page
         .or(opts.cal_self_test.then_some(Page::Calibration))

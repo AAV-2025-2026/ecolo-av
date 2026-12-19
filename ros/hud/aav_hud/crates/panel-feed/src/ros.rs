@@ -27,7 +27,8 @@
 //! QoS (a watcher's: every one best-effort, the latched ones as it is told):
 //! - the lidar, the radar and the camera: best effort, keep last 1 (only counted);
 //! - `/system/source` and the no-timeout lock: reliable, transient local, depth 1
-//!   (latched);
+//!   (latched); `/system/source` keeps 50 and `/perception/camera/status` 10 (one
+//!   latched message per announcer or machine);
 //! - `/safety/estop`, both ways: reliable, depth 10, as the backends;
 //! - the buttons' command and `/control/cmd_vel`: reliable, depth 10 (twist_mux's);
 //! - the calibration request and the bridge's line: reliable, depth 10 (the bridge's);
@@ -50,6 +51,7 @@ use std::{
 
 use anyhow::{anyhow, Context as _, Result};
 use hud_core::{
+    camera::Said,
     estop::EstopButton,
     gps::{Fix, RawFix},
     heartbeat::{Frames, Heartbeat},
@@ -71,6 +73,7 @@ use ros_env::aav_interfaces::msg::{
     VehicleStatus as VehicleStatusMsg, WheelSpeeds,
 };
 use ros_env::ackermann_msgs::msg::AckermannDriveStamped;
+use ros_env::diagnostic_msgs::msg::DiagnosticStatus;
 use ros_env::geometry_msgs::msg::{Twist, TwistStamped, Vector3};
 use ros_env::nav_msgs::msg::{OccupancyGrid, Odometry};
 use ros_env::sensor_msgs::msg::{BatteryState, Image, Imu, NavSatFix, PointCloud2};
@@ -139,7 +142,8 @@ pub struct TopicSeen {
 enum Role {
     Panel,
     Listener(String, Vec<Watch>),
-    WebDriver(String, Vec<Watch>),
+    /// The web page's driver; `true`: its Lab page sends the calibration request too.
+    WebDriver(String, Vec<Watch>, bool),
     /// A listener in another car's domain: the name, the watched topics, and whether the
     /// latched topics may be reliable (a virtual car's; never the real car's).
     Watcher(String, Vec<Watch>, bool),
@@ -162,6 +166,11 @@ type Ready = Result<(PanelConfig, Arc<ExecutorCommands>)>;
 impl RosSource {
     /// Starts the node on its own thread and waits until it's up. `args` is the whole
     /// command line: ROS reads what follows `--ros-args`.
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn start(args: Vec<String>, config: PanelConfig) -> Result<(Self, PanelConfig)> {
         Self::start_as(args, config, Role::Panel)
     }
@@ -169,6 +178,11 @@ impl RosSource {
     /// A listener named `name`: the panel's subscriptions, no publisher at all, and the
     /// graph's topics once a second; `watch`: more topics, only timed. Read only: the
     /// buttons and the e-stop it is handed go nowhere.
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn listen(
         args: Vec<String>,
         config: PanelConfig,
@@ -181,16 +195,28 @@ impl RosSource {
     /// A listener named `name` that also drives (the web page's Drive tab, D1): the
     /// listener's subscriptions and graph, plus the buttons' command (only while
     /// [`DataSource::frame_drawn`] keeps being called, hud-core's heartbeat) and the
-    /// E-STOP's burst. No alive count, no calibration request.
+    /// E-STOP's burst. No alive count; the calibration request only with `calibration`
+    /// (the web page's Lab, `aav_web --lab`: the hardware panel's STEERING CAL page's
+    /// twin, under the same beat).
     ///
     /// [`DataSource::frame_drawn`]: crate::source::DataSource::frame_drawn
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn listen_and_drive(
         args: Vec<String>,
         config: PanelConfig,
         name: &str,
         watch: Vec<Watch>,
+        calibration: bool,
     ) -> Result<(Self, PanelConfig)> {
-        Self::start_as(args, config, Role::WebDriver(name.to_owned(), watch))
+        Self::start_as(
+            args,
+            config,
+            Role::WebDriver(name.to_owned(), watch, calibration),
+        )
     }
 
     /// A watcher named `name` in `context` (another car's domain): the listener's
@@ -200,6 +226,11 @@ impl RosSource {
     /// from before it joined), else best-effort too (the real car's: nothing that can hold
     /// it back). No publisher, no client, no timer that sends. It installs no Ctrl-C handler:
     /// its owner stops it by dropping it.
+    ///
+    /// # Errors
+    ///
+    /// An error when the node's thread cannot be started, or ROS (its context or node) does not
+    /// start.
     pub fn watch_only(
         context: Context,
         config: PanelConfig,
@@ -370,7 +401,7 @@ fn spin(
     let mut executor = context.create_basic_executor();
     let node = match role {
         Role::Panel => executor.create_node(NODE_NAME)?,
-        Role::Listener(name, _) | Role::WebDriver(name, _) => {
+        Role::Listener(name, _) | Role::WebDriver(name, _, _) => {
             executor.create_node(name.as_str())?
         }
         // Watch only: nothing written into the domain, not even a log line or a parameter.
@@ -475,10 +506,27 @@ fn spin(
             send(&tx, Update::Battery(b))
         }
     })?;
-    let _source = node.create_subscription(topic(Topic::Source).as_str().qos(latched), {
+    // Every announcer's latched message; a watcher keeps its reliability choice.
+    let source_qos = latched.keep_last(hud_core::origin::ANNOUNCEMENT_DEPTH);
+    let _source = node.create_subscription(topic(Topic::Source).as_str().qos(source_qos), {
         let tx = tx.clone();
         move |m: DataSource| send(&tx, Update::Source(announcement(&m)))
     })?;
+    // Whether the cameras look for stop signs: one latched status per machine.
+    let _camera_status = node.create_subscription(
+        topic(Topic::CameraStatus)
+            .as_str()
+            .qos(latched.keep_last(10)),
+        {
+            let tx = tx.clone();
+            move |m: DiagnosticStatus| {
+                send(
+                    &tx,
+                    Update::Camera(m.hardware_id, Said::from_status(m.level, &m.message)),
+                )
+            }
+        },
+    )?;
     let _estop_in = node.create_subscription(topic(Topic::Estop).as_str().qos(reliable10), {
         let tx = tx.clone();
         move |m: Bool| send(&tx, Update::Estop(m.data))
@@ -578,7 +626,7 @@ fn spin(
     // A listener's watched topics: only timed.
     let watch = match role {
         Role::Panel => &[][..],
-        Role::Listener(_, w) | Role::WebDriver(_, w) | Role::Watcher(_, w, _) => w.as_slice(),
+        Role::Listener(_, w) | Role::WebDriver(_, w, _) | Role::Watcher(_, w, _) => w.as_slice(),
     };
     let _watched = watch
         .iter()
@@ -586,10 +634,10 @@ fn spin(
         .collect::<Result<Vec<_>>>()?;
 
     let _timers: Vec<Timer> = match role {
-        Role::Panel => vec![sending_timer(&node, shared, &tx, &config, true)?],
+        Role::Panel => vec![sending_timer(&node, shared, &tx, &config, true, true)?],
         Role::Listener(..) | Role::Watcher(..) => vec![graph_timer(&node, shared)?],
-        Role::WebDriver(..) => vec![
-            sending_timer(&node, shared, &tx, &config, false)?,
+        Role::WebDriver(_, _, calibration) => vec![
+            sending_timer(&node, shared, &tx, &config, false, *calibration)?,
             graph_timer(&node, shared)?,
         ],
     };
@@ -633,6 +681,7 @@ fn sending_timer(
     tx: &SyncSender<Update>,
     config: &PanelConfig,
     panel: bool,
+    calibration: bool,
 ) -> Result<Timer> {
     let topic = |t: Topic| config.topic(t).to_owned();
     let reliable10 = QoSProfile::topics_default().reliable().keep_last(10);
@@ -646,7 +695,7 @@ fn sending_timer(
         .transpose()?;
     let buttons_pub: Publisher<TwistStamped> =
         node.create_publisher(topic(Topic::Buttons).as_str().qos(reliable10))?;
-    let calibration_pub: Option<Publisher<SteeringCalibration>> = panel
+    let calibration_pub: Option<Publisher<SteeringCalibration>> = calibration
         .then(|| node.create_publisher(topic(Topic::SteeringCalibration).as_str().qos(reliable10)))
         .transpose()?;
     Ok(node.create_timer_repeating(TICK, {
@@ -1043,7 +1092,7 @@ mod tests {
         config.set_topic(Topic::Buttons, buttons.clone());
         config.set_topic(Topic::Estop, format!("/{name}/estop"));
         let (mut driver, config) =
-            RosSource::listen_and_drive(vec![name.clone()], config, &name, Vec::new())?;
+            RosSource::listen_and_drive(vec![name.clone()], config, &name, Vec::new(), false)?;
 
         let context = Context::default_from_env()?;
         let mut executor = context.create_basic_executor();

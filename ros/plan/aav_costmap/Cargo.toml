@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+# costmap: our own costmap (Nav2's costmap_2d layers, ported). No ROS:
+#   cargo test -p costmap
+#   cargo run --release -p costmap --example timing    (how long an update takes)
+# costmap-node: the ROS node (rclrs), binary costmap. colcon builds it through CMakeLists.txt.
+members = ["crates/costmap", "crates/costmap-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# Nav2's costmap_2d, which costmap ports, is Apache-2.0 (PROVENANCE.md).
+license = "Apache-2.0"
+publish = false
+
+[profile.test]
+opt-level = 3
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

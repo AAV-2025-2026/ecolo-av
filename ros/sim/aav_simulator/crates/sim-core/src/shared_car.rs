@@ -1,5 +1,5 @@
 //! The shared car model (crate `car-model`, `aav_description`'s Rust twin of
-//! `car_model.py`) behind [`CarModel`]: the car ego predicts with, MPPI plans with and
+//! `car_model.py`) behind [`CarModel`]: the car ego predicts with, the MPC plans with and
 //! Gazebo's adapter drives, here as the simulator's car (feature `shared`).
 //!
 //! It takes the actuators' demands ([`Command::Drive`]), as [`ActuatorCar`] does, and
@@ -54,7 +54,7 @@ impl CarModel for SharedCar {
         let d = match *command {
             Command::Drive(d) => d,
             // A twist isn't a demand: hold the car, as a silent spine does.
-            Command::Twist { .. } => Drive::SILENT,
+            Command::Twist { .. } | Command::Fly(_) => Drive::SILENT,
         };
         let asked = car_model::Command {
             drive: car_model::Drive::Pedals {

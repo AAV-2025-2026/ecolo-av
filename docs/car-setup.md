@@ -163,6 +163,9 @@ and, after the RC's give, `mode=Computer armed=true`.
 
 ## Step 6: the Orin, to JetPack 7.2
 
+The whole upgrade in one order, for the hardware lead, with NVIDIA's 7.2 facts and the way
+back: [Car-computer upgrade](car-computer-upgrade.md).
+
 A **reflash**, not an upgrade: `do-release-upgrade` must never run on a Jetson (the
 script refuses). Everything on the Orin is wiped. **Day B, after the hardware lead's OK**
 ([B3](car-day.md#b3-the-orin-its-image-then-the-reflash)).
@@ -180,7 +183,7 @@ script refuses). Everything on the Orin is wiped. **Day B, after the hardware le
 | 2 | SDK Manager on the desktop: Jetson AGX Orin, JetPack 7.2; flash and install the SDK components | 30-90 min; the Orin boots its first-start setup |
 | 3 | Make the user (as in `hosts.txt`), on the car's network | `ssh` works |
 | 4 | `bash car_setup.sh orin upgrade --apply`, then `install --apply`, `services --apply` (a new hostname: `--host-ok`) | as steps 4-5 |
-| 5 | The TensorRT engine again: [session 4d](car-day.md#4d-rf-detrs-tensorrt-engine) | an engine is tied to its TensorRT version |
+| 5 | The detector on the GPU again: [session 4d](car-day.md#4d-rf-detr-on-the-orins-gpu) | an engine is tied to its TensorRT version: the old cache deleted |
 
 ## Step 7: the lab desktop
 
@@ -189,9 +192,8 @@ script refuses). Everything on the Orin is wiped. **Day B, after the hardware le
 
 | # | Do | You should see |
 |---|---|---|
-| 1 | `bash car_setup.sh lab_desktop backup upgrade --apply` | updated. A release upgrade only if CARLA's version supports 24.04 ([CARLA](carla.md)) |
+| 1 | `bash car_setup.sh lab_desktop backup upgrade --apply` | updated |
 | 2 | `bash car_setup.sh lab_desktop install --apply` | `~/ecolo-av` cloned and built (Pixi first, if missing) |
-| 3 | CARLA running, and the rehearsal: car day's [session 11a](car-day.md#11a-in-the-lab-the-week-before) | the car drives in CARLA |
 
 ## This computer's checklist
 

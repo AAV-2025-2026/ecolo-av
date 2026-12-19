@@ -1,0 +1,15 @@
+# ntrip_client (aav_ntrip): where the RTK corrections come from. Started only with
+# sensors.launch.py rtk:=true. No login here: AAV_NTRIP_USER and AAV_NTRIP_PASSWORD, or
+# the untracked file credentials_file names (README: "The login").
+ntrip_client:
+  ros__parameters:
+    host: ''                    # the caster, e.g. a provincial or commercial network: to choose
+    port: 2101                  # NTRIP's usual port
+    mountpoint: ''              # a base station within about 20 km, or the network's VRS one
+    ntrip_version: 2            # 1 for casters that only answer ICY 200 OK
+    gga_interval: 10.0          # s: the car's position to the caster; 0 = never
+    stall_timeout: 10.0         # s: nothing from the caster for this long, reconnect
+    credentials_file: ~/.config/aav/ntrip.env
+    serial_port: ''             # '' = ROS only; a udev name to write RTCM to the receiver's UART
+    serial_baud: 38400
+    frame_id: gps_link

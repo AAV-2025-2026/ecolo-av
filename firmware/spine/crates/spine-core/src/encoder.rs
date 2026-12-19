@@ -21,17 +21,17 @@ impl Quadrature {
     #[must_use]
     pub fn new(a: bool, b: bool) -> Self {
         Quadrature {
-            last: (a as u8) << 1 | b as u8,
+            last: u8::from(a) << 1 | u8::from(b),
             count: 0,
         }
     }
 
     /// Feed the current sensor levels; returns the step taken (-1, 0 or +1).
     pub fn update(&mut self, a: bool, b: bool) -> i8 {
-        let cur = (a as u8) << 1 | b as u8;
+        let cur = u8::from(a) << 1 | u8::from(b);
         let step = STEP[((self.last << 2) | cur) as usize];
         self.last = cur;
-        self.count = self.count.wrapping_add(step as i32);
+        self.count = self.count.wrapping_add(i32::from(step));
         step
     }
 
@@ -92,7 +92,7 @@ impl SpeedEstimator {
         }
         // No count for longer than the last period means we are slower now.
         let dt_us = if since > period { since } else { period };
-        self.direction as f32 * self.metres_per_count * 1_000_000.0 / dt_us as f32
+        f32::from(self.direction) * self.metres_per_count * 1_000_000.0 / dt_us as f32
     }
 }
 

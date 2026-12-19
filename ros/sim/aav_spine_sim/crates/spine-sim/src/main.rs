@@ -347,8 +347,8 @@ where
     let clock = node.get_clock();
     let running = Arc::clone(running);
     Ok(thread::spawn(move || -> Result<()> {
-        let tick_ns = TICK_MS as i64 * 1_000_000;
-        let period = Duration::from_millis(TICK_MS as u64);
+        let tick_ns = i64::from(TICK_MS) * 1_000_000;
+        let period = Duration::from_millis(u64::from(TICK_MS));
         let mut next = Instant::now() + period;
         let mut last_ns: Option<i64> = None;
         let mut tick = |stamp: Time| -> Result<()> {
@@ -404,7 +404,7 @@ fn stamp_of(nsec: i64) -> Time {
 fn frame(id: u16, data: [u8; 8], stamp: Time) -> Frame {
     let mut f = Frame::default();
     f.header.stamp = stamp;
-    f.id = id as u32;
+    f.id = u32::from(id);
     f.dlc = 8;
     f.data = data;
     f
@@ -419,7 +419,7 @@ fn odometry(p: &Pose, stamp: Time) -> Odometry {
     o.pose.pose.position.y = p.y;
     o.pose.pose.orientation.z = (p.yaw / 2.0).sin();
     o.pose.pose.orientation.w = (p.yaw / 2.0).cos();
-    o.twist.twist.linear.x = p.speed as f64;
-    o.twist.twist.angular.z = p.yaw_rate as f64;
+    o.twist.twist.linear.x = f64::from(p.speed);
+    o.twist.twist.angular.z = f64::from(p.yaw_rate);
     o
 }

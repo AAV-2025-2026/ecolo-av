@@ -55,7 +55,8 @@ def gps_nodes(context):
     noise = {'gps_stddev': 0.0, 'gps_speed_stddev': 0.0} if part == 'world' else {}
     delay = float(LaunchConfiguration('gps_announce_delay').perform(context) or 0.0)
     sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
-    return [Node(package='aav_sim_models', executable='sim_gps', name='sim_gps',
+    # Rust (aav_sim_nodes): namespace='/' so these dicts reach it as they reach Python.
+    return [Node(package='aav_sim_nodes', executable='sim_gps', name='sim_gps', namespace='/',
                  parameters=[{'antenna_x': float(mount[0]), 'antenna_y': float(mount[1]),
                               'announce_delay': delay, **noise},
                              {'use_sim_time': sim_time}])]

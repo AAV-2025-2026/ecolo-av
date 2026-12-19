@@ -16,3 +16,6 @@ car-model = { path = "../../../../bringup/aav_description/car-model" }
 [[bench]]
 name = "merge"
 harness = false
+
+[lints]
+workspace = true

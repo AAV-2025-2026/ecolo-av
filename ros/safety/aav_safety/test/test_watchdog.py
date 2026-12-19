@@ -423,7 +423,8 @@ def test_the_configs_status_inputs_are_good_rules_that_only_warn():
         params = yaml.safe_load(f)['sensor_watchdog']['ros__parameters']
     status = {k: v for k, v in params.items() if isinstance(v, dict) and v['kind'] == 'status'}
     assert set(status) == {'status_costmap_local', 'status_costmap_global', 'status_planner',
-                           'status_navigator', 'status_mppi_lag', 'pose_check'}
+                           'status_navigator', 'status_mpc', 'pose_check',
+                           'status_level_body'}
     for name, p in status.items():
         rule = Rule(name, p['topic'], 'status', p['max_age'], stop=p['stop'],
                     status_name=p.get('status_name', ''), min_level=p.get('min_level', 2),
@@ -650,6 +651,36 @@ def test_a_slow_down_that_ends_at_almost_zero_never_latches():
             assert s.speed < 0.05, (profile, end, s.speed)
 
 
+def test_a_gentle_slow_down_never_latches():
+    """
+    TODO 7a (17 Dec): asked 0.23 m/s, did 0.46 for 2 s at a stop line: OVERSPEED latched.
+
+    A set speed falling gently (0.1-0.3 m/s^2, or held at a crawl after a fall) kept the
+    car just over the 0.2 m/s margin: the speed loop braked only on what was past its 0.2
+    m/s coast band, so the car slowed under 0.3 m/s^2. Every PI profile now brakes on the
+    whole overspeed past the band. (The LQI, a comparison only, is its own law.)
+    """
+    car_model = pytest.importorskip('aav_description.car_model')
+    for profile in ('default', 'smooth', 'firm'):
+        for top in (0.8, 1.0, 1.5):
+            for end in (0.0, 0.1, 0.23, 0.4):
+                for ramp in (0.1, 0.15, 0.2, 0.25, 0.3, 0.5, 1.0):
+                    dog = Watchdog([SPEED])
+                    car = car_model.Actuators(loop=car_model.speed_loop_profile(profile))
+                    command, dt = 0.0, 0.02
+                    for i in range(int(25 / dt)):
+                        t = i * dt
+                        target = top if t < 12.0 else end
+                        if target > command:
+                            command = min(target, command + 0.5 * dt)
+                        else:
+                            command = max(target, command - ramp * dt)
+                        s = car.step(command, 0.0, dt)
+                        dog.watches['speed'].arrived(t, (command, s.speed))
+                        assert state(dog, 'speed', t) != watchdog.OVERSPEED, (
+                            profile, top, end, ramp, t)
+
+
 def test_only_a_speed_input_has_an_overspeed_check():
     with pytest.raises(ValueError, match='speed input'):
         Rule('odom', '/vehicle/odom', 'odom', max_age=0.5, over_margin=0.2)
@@ -658,22 +689,47 @@ def test_only_a_speed_input_has_an_overspeed_check():
              over_warn=3.0, over_persist=2.0)
 
 
-def test_the_car_model_with_its_throttle_stuck_while_speeding_up_latches_overspeed():
-    """The throttle stuck 1 s into speeding up to 1 m/s: the car holds 1.25 m/s or more."""
+def stuck_throttle_run(stuck=None):
+    """
+    Run the car model up to 1 m/s with its throttle stuck from 1 s on.
+
+    Stuck at what it was then, or at `stuck`. Return (when OVERSPEED latched or None,
+    the top speed).
+    """
     car_model = pytest.importorskip('aav_description.car_model')
     dog = Watchdog([SPEED])
     car = car_model.Actuators(loop=car_model.speed_loop_profile('default'))
-    command, dt, held, seen = 0.0, 0.02, None, None
+    command, dt, held, seen, top = 0.0, 0.02, None, None, 0.0
     for i in range(int(15 / dt)):
         t = i * dt
         command = min(1.0, command + 0.5 * dt)
         fault = None
         if t >= 1.0:
-            held = car.throttle if held is None else held
+            if held is None:
+                held = car.throttle if stuck is None else stuck
             fault = (lambda h: lambda d, steer: (car_model.Demand(h, d.brake, d.reverse),
                                                  steer))(held)
         s = car.step(command, 0.0, dt, fault)
+        top = max(top, s.speed)
         dog.watches['speed'].arrived(t, (command, s.speed))
         if seen is None and state(dog, 'speed', t) == watchdog.OVERSPEED:
             seen = t
-    assert seen is not None and seen < 15.0
+    return seen, top
+
+
+def test_the_car_model_with_its_throttle_stuck_while_speeding_up_latches_overspeed():
+    """A throttle stuck half open, which the brake can't hold: OVERSPEED latches."""
+    seen, top = stuck_throttle_run(stuck=0.5)
+    assert seen is not None and seen < 15.0, top
+
+
+def test_a_throttle_stuck_low_is_held_by_the_brake_within_the_margin():
+    """
+    Stuck 1 s into speeding up (0.14): the brake holds the car at 1.2 m/s, no faster.
+
+    Until TODO 7a the loop braked only past its coast band, the car held 1.256 m/s and
+    OVERSPEED latched; now it brakes on the whole overspeed, and the car is never more than
+    the margin over. The watchdog's rule is unchanged: nothing here is over it.
+    """
+    seen, top = stuck_throttle_run()
+    assert seen is None and top < 1.0 + SPEED.over_margin + 0.01, (seen, top)

@@ -184,9 +184,35 @@ const WINTER_SUN_GAIN: f32 = 1.3;
 /// Winter's daylight ambient over the summer's: the light the snow throws back.
 const WINTER_BOUNCE: f32 = 1.7;
 
+/// How [`spawn_light`] lights the world: the look the caller chose.
+#[derive(Clone, Copy, Debug)]
+pub struct LightLook<'a> {
+    /// Pretty pictures: a warm sun and a blue-grey ambient; else plain white light.
+    pub pretty: bool,
+    /// Christmas (pretty only): a whiter, stronger sun and the light the snow throws back.
+    pub season: Season,
+    /// What draws the sky.
+    pub sky: Sky,
+    /// The sun's shadows.
+    pub shadows: &'a Shadows,
+}
+
+/// Where [`spawn_light`] puts the light.
+#[derive(Clone, Debug)]
+pub struct LightPlace<'a> {
+    /// The cameras that get the sky (and lose any other).
+    pub cameras: &'a [Entity],
+    /// The scene's axes in Bevy's: turns each camera's sky.
+    pub rotation: Quat,
+    /// The render layers the sun shines on.
+    pub layers: RenderLayers,
+    /// The entity the sun goes under, if any.
+    pub root: Option<Entity>,
+}
+
 /// The world's light: the clear colour, the ambient, the shadows' picture size, each
-/// camera's sky (`sky-look`, turned by `rotation`: the scene's axes in Bevy's) and the sun
-/// (on `layers`, under `root`). Returns what it spawned, to remove with the world.
+/// camera's sky (`sky-look`, turned by `place.rotation`) and the sun (on `place.layers`,
+/// under `place.root`). Returns what it spawned, to remove with the world.
 ///
 /// Ambient: a white surface comes out `world.ambient` grey (Bevy's ambient is in nits,
 /// scaled by the camera's exposure); pretty, a little blue, as light from the sky is; at
@@ -200,19 +226,24 @@ const WINTER_BOUNCE: f32 = 1.7;
 /// little stronger, as a camera balances for snow, and by day the ambient is brighter, the
 /// light the snow throws back: under December's low sun the snow came out the colour of
 /// sand (6 Dec: 172, 158, 143 at noon).
-#[allow(clippy::too_many_arguments)]
 pub fn spawn_light(
     ecs: &mut World,
     world: &SimWorld,
-    pretty: bool,
-    season: Season,
-    sky: Sky,
-    cameras: &[Entity],
-    rotation: Quat,
-    shadows: &Shadows,
-    layers: RenderLayers,
-    root: Option<Entity>,
+    look: LightLook<'_>,
+    place: LightPlace<'_>,
 ) -> Vec<Entity> {
+    let LightLook {
+        pretty,
+        season,
+        sky,
+        shadows,
+    } = look;
+    let LightPlace {
+        cameras,
+        rotation,
+        layers,
+        root,
+    } = place;
     let background = Color::linear_rgb(world.sky.r, world.sky.g, world.sky.b);
     // At night (the sun below the horizon) the ambient is moonlight: cool blue-grey, and
     // the sun's own light goes out (it would light the world from below).

@@ -32,15 +32,15 @@ on 17 Nov ([Nav2, as it was](history/nav2-as-it-was.md)).
 odometry, /tf ────┤
                   ▼
               costmap ──▶ /drivers/nav/costmap/local   (+ _raw)  odom, 20 m window, 5 Hz
-                      ──▶ /drivers/nav/costmap/global  (+ _raw)  map, the map's size, 1 Hz
+                      ──▶ /drivers/nav/costmap/global  (+ _raw)  map, the map's size, 4 Hz
                       ──▶ /drivers/nav/costmap/status
-   local_raw ──▶ the follower (mppi_lag or the MPC)
+   local_raw ──▶ (nobody since MPPI went, 15 Dec)
 ```
 
 | Topic | Type | For |
 |---|---|---|
 | `/drivers/nav/costmap/local` | OccupancyGrid (0-100) | the screens |
-| `/drivers/nav/costmap/local_raw` | nav2_msgs/Costmap (0-255) | `mppi_lag` |
+| `/drivers/nav/costmap/local_raw` | nav2_msgs/Costmap (0-255) | none since 15 Dec (was `mppi`) |
 | `/drivers/nav/costmap/global`, `global_raw` | the same, the whole map | the planner |
 | `/drivers/nav/costmap/status` | DiagnosticStatus | update time, what it waits for |
 | `/drivers/nav/costmap/clear_entirely_local`, `_global` | service, Nav2's ClearEntireCostmap | the recovery: forget every mark |
@@ -106,7 +106,7 @@ Ben, 13 Nov: lane lines "it can cross but only if it needs to and to stay on the
 
 | Part | What |
 |---|---|
-| Turn it on | `pixi run sim lane_costs:=true` (needs `costmap:=own`; ours has it). Off by default |
+| Turn it on | `pixi run virtualcar lane_costs:=true` (needs `costmap:=own`; ours has it). Off by default |
 | The map | `lane_map:=`'s `lanes.yaml`, else the world's own (the campus's, the road world's). The test lot has none: nothing drawn |
 | Which lane is right | the newest `/plan`: each road segment it runs along. Until then a two-way road's two lane centres are both 0 |
 | How it adds | **added** to the inflation, up to 252: never a wall. Obstacles and unknown cells stay |
@@ -123,7 +123,7 @@ the middle. Added, the lane's centre is the cheapest place across the road (a te
 
 `pixi run measure controllers --stacks own --tours campus --runs 2 --launch behaviour:=true`
 with nothing more, `lane_costs:=true`, or `lane_map:=world` (the road ahead on the lane's
-centre and mppi_lag's LaneCritic: today's nearest to `path:=lane`, which isn't built).
+centre and mppi's LaneCritic: today's nearest to `path:=lane`, which isn't built).
 Scored by `tools/lane_score.py` on the one leg every run drove: "along the road".
 
 | Run | Lanes | Reached | Time (s) | Sway (m/s²) | Off the lane's centre (m) | Over the centre line | Crossings |
@@ -189,7 +189,7 @@ lane map's roads: one function, `lanes::across`, prices both.
 
 | Part | What |
 |---|---|
-| Turn it on | `pixi run sim lanes:=camera` (`lane_costs:=true lane_source:=camera`; it starts the lane finder). `lanes:=both`: the lane map wins where it has a road, the camera elsewhere |
+| Turn it on | `pixi run virtualcar lanes:=camera` (`lane_costs:=true lane_source:=camera`; it starts the lane finder). `lanes:=both`: the lane map wins where it has a road, the camera elsewhere |
 | The lines | `/perception/lane/geometry`: each line detected at 0.3 confidence or more, placed on the map by the odometry and map -> odom at the picture's stamp; forgotten after 0.5 s |
 | Which side is right | the car's own lane is the one it is in: its left line is the road's centre line. A **yellow right line** says the car is in the oncoming lane: its lane is then right of that line. One white line alone (the edge line): the centre is a lane to its left |
 | The costs | `lanes.rs`'s ramp: 0 at the lane's centre, 80 at its lines, 150 over the centre line, 200 at the kerb and 1 m past it. Added to the inflation, at most 252: **never a wall**. Cars and people stay walls (the obstacle layers) |
@@ -217,7 +217,7 @@ round ([Proving it](proving-it.md#rung-5-navigate-a-hand-painted-obstacle)). Not
 ## Threads and bounds (14 Nov)
 
 **The problem.** On the campus map (6400 × 6400 cells, 41 million) every leg with
-`costmap:=own tracker:=mppi_lag` failed: "the costmap on .../local_raw: 0.84 s old
+`costmap:=own tracker:=mppi` failed: "the costmap on .../local_raw: 0.84 s old
 (limit 0.80 s)". Both costmaps ran on one thread, and the global one rebuilt the whole
 map each second. While it did, the local one waited.
 
@@ -231,7 +231,7 @@ map each second. While it did, the local one waited.
 
 ```
 ROS worker: messages, timers ──▶ local thread:  update + publish (5 Hz, 0.4 ms)
-                             └─▶ global thread: map once (0.5 s) + publish (1 Hz)
+                             └─▶ global thread: map once (0.5 s) + publish (4 Hz)
 ```
 
 **Before and after**, without ROS (`examples/timing.rs`, campus size, this Mac with the
@@ -324,7 +324,7 @@ The lot has no chunks, so both are the whole map there: its rows show the noise.
 | a third of the memory and CPU | no 41 M-cell grid, and no 41 MB message once a second |
 | the global costmap's moves | 11-12 a tour; each 0.2-14 ms (read, stitch), 5-15 chunks redone |
 
-**On since 16 Nov in `stack:=ours`** (`costmap:=ours_chunks`, `stacks.yaml`). Nav2's
+**On since 16 Nov in `stack:=ours`** (`costmap_chunks:=auto`, `stacks.yaml`). Nav2's
 costmap and `costmap:=ours` keep the whole map.
 
 **Found on the way**, both fixed: a goal near the map's edge (the test lot's) was cut
@@ -368,15 +368,15 @@ the start, no other simulator running.
 | half the node's memory | the 41 M-cell map (and its message) is gone; the 3 x 3 is 0.6 M cells |
 | a chunk change | read in 0.4-1.2 ms, every 10-30 s of driving |
 
-**On since 16 Nov in `stack:=ours`** (`costmap:=ours_all_chunks`). `ours_chunks` (the local
-one from `/map`) stays a challenger.
+**On since 16 Nov in `stack:=ours`** (`costmap:=ours_all_chunks`). The global costmap from chunks
+alone, the local one from `/map`, was a league option until 13 Dec.
 
 **Who still reads `/map` in `ours` on the campus.** Checked while driving (`ros2 topic info
 /map -v`): `map_server` publishes it, **nobody subscribes**. It is still read by:
 
 | Reader | When |
 |---|---|
-| `aav_things_rs` (the background: walls aren't things) | `things:=true` |
+| `aav_things` (the background: walls aren't things) | `things:=true` |
 | the screens: the map window, the dev window | when they run |
 | AMCL | `amcl:=true`, without its own map |
 | `sim_check.py` | its checks |
@@ -387,9 +387,9 @@ Next: give those the chunks too, then `map_server` can stop on the campus.
 
 | To | Run |
 |---|---|
-| See it | `pixi run sim`, then show `/drivers/nav/costmap/local` |
+| See it | `pixi run virtualcar`, then show `/drivers/nav/costmap/local` |
 | Score it | `pixi run sim-check --legs-only --lidar-obstacle --plan-around` |
-| Test the maths | `cd ros/drivers/aav_costmap && cargo test -p costmap` |
+| Test the maths | `cd ros/plan/aav_costmap && cargo test -p costmap` |
 | Time it | `cargo run --release -p costmap --example timing` |
 
 ## Without ROS

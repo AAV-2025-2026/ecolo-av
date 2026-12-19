@@ -28,7 +28,7 @@ tools/ros.sh --local, and every part goes through it again):
   1. the simulator   ros2 launch aav_bringup sim.launch.py + SIM_ARGS (below, with why);
                      its output goes to /tmp/aav-dry-run/domain-<id>/sim-launch.log
   2. the picture     tools/dev_window.sh --live (the developer window on the simulator)
-  3. the ladder      the ladder window (ros/hud/aav_dev_window, ladder_window; no ROS)
+  3. the ladder      the ladder window (ros/view/aav_dev_window, ladder_window; no ROS)
   4. the hardware    the hardware panel (ros2 launch aav_hud hw_panel.launch.py); not with
                      --no-panel
   5. --nav           the navigation view (tools/dev_window.sh --map-only --live)
@@ -137,7 +137,7 @@ def plan(args):
         parts.append(Part("the simulator's picture", ('tools/dev_window.sh', '--live')))
     parts.append(Part('the ladder window',
                       ('cargo', 'run', '--release', '-q', '--manifest-path',
-                       'ros/hud/aav_dev_window/Cargo.toml', '--bin', 'ladder_window'),
+                       'ros/view/aav_dev_window/Cargo.toml', '--bin', 'ladder_window'),
                       needed=True))
     if not args.no_panel:
         parts.append(Part('the hardware panel',

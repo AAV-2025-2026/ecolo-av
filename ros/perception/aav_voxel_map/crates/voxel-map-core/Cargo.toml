@@ -1,0 +1,23 @@
+[package]
+name = "voxel-map-core"
+description = "The one voxel map: hashed 8x8x8 blocks, seven levels from 0.125 m to 8 m, each voxel's sums (points, mean, covariance, hits, misses) folding exactly into its parent. No ROS."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "TODO"
+
+[dependencies]
+# Today's cubes' road fit, the lidar's mount and its point type (`feed.rs`), no ROS; the
+# golden check (tests/golden.rs) takes today's cubes on the recorded clouds as its yardstick.
+voxels = { path = "../../../aav_voxels/crates/voxels" }
+
+[dev-dependencies]
+# Benchmarks only (benches/feed.rs, 0.7 P4), as costmap's and ndt-core's.
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "feed"
+harness = false
+
+[lints]
+workspace = true

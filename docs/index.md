@@ -16,19 +16,19 @@ moves the car.**
 | 1. Sense | Sensors publish raw data. Two filters (EKFs) work out where the car is. |
 | 2. Propose | Each driver proposes a speed and a turn rate: joystick, keyboard, script or navigation (a route, a plan, a path follower). |
 | 3. Pick | `twist_mux` passes on the highest-priority driver. `/safety/estop` blocks them all. |
-| 4. Convert | **ego**, the virtual car, turns that into a speed and steering angle the car can do. |
-| 5. Move | One backend moves something: the real car, Ravensim (our simulator), CARLA, or a turtle on the screen. |
+| 4. Convert | **ego**, the command point, turns that into a speed and steering angle the car can do. |
+| 5. Move | One backend moves something: the real car, Ravensim (our simulator) or a turtle on the screen. |
 
 ## New here?
 
 | You are | Start with |
 |---|---|
+| new to the stack | [How it fits](how-it-fits.md), then the nine parts (from [RavenPerception](arch-perception.md) to [RavenView](arch-view.md)), then [Status](status.md) |
 | after what we built, on one page to share | [What we built](what-we-built.md) |
-| after the release we are working toward | [0.4-rc1: start here](history/release-0.4.md) |
-| after everything on one page | [Overview](history/overview.md) |
-| after what this version does, at a glance | [Release notes](history/release-notes.md) |
+| after the current release: what's new, how to run it, what's left | [Release 0.5](release-0.5.md) |
 | after what works today, and what's next | [Status](status.md); the work list is `TODO.md` |
-| after where it's heading | two designs, proposed, not built: [one shape](designs/2026-11-13_one-shape.md), [the whole car](designs/2026-11-14_the-whole-car.md) |
+| after where it's heading | [the digital twin](designs/2026-12-03_digital-twin.md) (built), [world systems](designs/2026-12-12_world-systems.md) (proposed) |
+| after the older releases | [0.4-rc1](history/release-0.4-rc1.md), [0.2 and 0.3](history/release-notes.md) |
 | new to the team | [Your first day](first-day.md), then [Try the car](try-the-car.md), and your card in [Starting points](team.md) |
 | making a change | [CONTRIBUTING.md](../CONTRIBUTING.md): fork, branch, pull request, merge queue |
 | new to the car, or to ROS | [The car, box by box](learn-car.md), then [A command's journey](learn-journey.md); words in the [Glossary](glossary.md) |

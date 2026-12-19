@@ -11,7 +11,7 @@ what's left to build.
 | Runs on | Linux computers: the Orin, the Pis, laptops | microcontrollers: ESP32, Pico 2 |
 | ROS? | yes | no |
 | Hardware code | only for devices that plug into Linux by USB or serial: the IMU, GPS, radar | pins, I2C actuator drivers, the RC receiver, the e-stop, timing loops |
-| Reaches ROS | directly | through a bridge node: CAN to `spine_bridge` (`aav_spine_bridge`), or today UART to `aav_legacy` |
+| Reaches ROS | directly | through a bridge node: CAN to `spine_bridge` (`aav_spine`), or today UART to `aav_legacy` |
 
 ROS never sees a pin or an I2C address, only device names like `can0` and `/dev/aav/imu`.
 
@@ -37,7 +37,7 @@ publishes the same thing drops in, and nothing downstream changes.
 |---|---|
 | IMU: `sensor_msgs/Imu` on `/sensors/imu/data_raw`, frame `imu_link` | `aav_imu_yahboom`, `sim_imu` |
 | GPS: `sensor_msgs/NavSatFix` on `/sensors/gps/fix`, frame `gps_link` | `ublox_gps`, `nmea_navsat_driver`, `ublox_dgnss`, `sim_gps` |
-| Backend: `/control/<target>/actuator_cmd` in (ego's, through the output mux), `/vehicle/odom` out | `spine_bridge`, `legacy_uart_bridge`, `turtlesim_adapter`, `sim_adapter`, `carla_adapter` |
+| Backend: `/control/<target>/actuator_cmd` in (ego's, through the output mux), `/vehicle/odom` out | `spine_bridge`, `legacy_uart_bridge`, `turtlesim_adapter`, `sim_adapter` |
 
 The firmware applies the same idea one level down. `spine-core` never touches hardware:
 the board code fills an `Inputs` struct, calls `Spine::step`, and writes out the
@@ -244,6 +244,15 @@ Copied unchanged from the 2025-26 team, as the fallback until the spine exists.
     last check of the board (6 Nov, [the audit](history/audit-2026-11-06-car.md)) found
     the C++. The C++ stays here, and on the car, until the Rust one is proven on the car: [Rust firmware](rust-firmware.md),
     [First flash on the bench](esp32-bench.md).
+
+!!! note "The link's frame: version 2 by default (12 Dec)"
+    | Firmware | `legacy.yaml` `frame_version` |
+    |---|---|
+    | the Rust (on the car since 28 Nov) | **2**, the default: the Orin's counter; the ESP32 brakes 100 ms after it stops |
+    | this C++ (the roll-back) | 1, set by hand: it reads only the 13-byte frame |
+
+    Software only: no new wire, the uplink stays off. The hardware lead confirms it on
+    [the bench](esp32-bench.md) before the car drives on it.
 
 | Folder | What | Talks to ROS through |
 |---|---|---|

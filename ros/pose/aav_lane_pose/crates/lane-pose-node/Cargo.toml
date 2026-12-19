@@ -1,0 +1,25 @@
+[package]
+name = "lane-pose-node"
+description = "lane_pose: the lane finder's lines against the lane map, the car's place across its lane, for the global EKF"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "lane_pose"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+lane-fix = { path = "../lane-fix" }
+# The TF buffer with history (the behaviour planner's): map -> base_link at a picture's stamp.
+behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+
+[lints]
+workspace = true

@@ -118,7 +118,7 @@ pub const ESTOP_STEERING: EstopSteering = EstopSteering::Hold;
 pub const IDLE_BRAKE: f32 = 0.0;
 
 /// The fastest the car may go forward (m/s), whoever drives, the RC transmitter too. The
-/// same as `ros/ego/aav_ego/config/ego.yaml`'s `max_speed` (Arsh, 6 Nov, T3.6): raise them
+/// same as `ros/control/aav_ego/config/ego.yaml`'s `max_speed` (Arsh, 6 Nov, T3.6): raise them
 /// together, per the test plan. test_vehicle.py checks they match.
 pub const MAX_SPEED: f32 = 1.0;
 
@@ -2816,7 +2816,9 @@ mod tests {
             measured_speed: 1.3,
             ..Default::default()
         });
-        assert_eq!((out.throttle.get(), out.brake), (0.0, 0.5));
+        // At least the overspeed brake; the loop's own, on 0.8 m/s too fast, is harder.
+        assert_eq!(out.throttle.get(), 0.0);
+        assert!(out.brake >= 0.5, "{out:?}");
     }
 
     #[test]

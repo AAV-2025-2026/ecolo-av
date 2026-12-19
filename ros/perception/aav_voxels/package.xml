@@ -3,23 +3,30 @@
 <package format="3">
   <name>aav_voxels</name>
   <version>0.1.0</version>
-  <description>A trial beside aav_lidar's flat scan: voxels turns /sensors/lidar/points into 0.25 m cubes between the fitted road and just over the roof (/perception/voxels/cubes), and the road it saw (/perception/voxels/ground), for the local costmap and the stop zone.</description>
+  <description>voxels in Rust (rclrs): the only one since 15 Dec (aav_voxels_py's Python node went: save/python-fallbacks-2026-12-15). The same topics, QoS and answers: /sensors/lidar/points in; 0.25 m cubes over the fitted road on /perception/voxels/cubes, the road it saw on /perception/voxels/ground, and /perception/voxels/status out. The maths is the voxels crate, with no ROS.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>sensor_msgs_py</exec_depend>
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>diagnostic_msgs</exec_depend>
-  <exec_depend>python3-numpy</exec_depend>
-  <exec_depend>aav_description</exec_depend>
-  <exec_depend>aav_lidar</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <test_depend>ament_flake8</test_depend>
-  <test_depend>python3-pytest</test_depend>
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>nav_msgs</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>launch_testing_ros</test_depend>
+  <!-- The node test plays the Python node's own lot cloud, and compares with cubes.py. -->
+  <test_depend>aav_lidar</test_depend>
+  <test_depend>python3-numpy</test_depend>
+  <test_depend>sensor_msgs_py</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

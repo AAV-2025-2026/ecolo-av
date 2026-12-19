@@ -19,39 +19,42 @@ sim.launch.py / car.launch.py ──(parameters)──▶ run_info ──▶ /sy
 | out | `/system/algorithms` | `diagnostic_msgs/DiagnosticStatus`, latched, again every 2 s |
 
 The message: `name` algorithms, `level` OK, `message` one short line
-(`own, mppi_lag, voxels, NDT scored`), `hardware_id` the run (`sim world:=road`), and one
+(`own, mpc, voxels, NDT scored`), `hardware_id` the run (`sim world:=road`), and one
 `values` row each:
 
 | Row | Example |
 |---|---|
 | run | `sim world:=test_lot` |
 | planner | `ours in Rust (aav_planner: the lattice, ...)` |
-| path follower | `mppi_lag (aav_mppi_lag)`, or `mpc_lag_rs (aav_mpc_lag, trial)` |
+| path follower | `mpc (aav_mpc)` |
 | obstacles | `lidar scan + radar`, or `voxels: the lidar as 0.25 m cubes (trial)` |
-| local EKF, global EKF | their inputs: `wheels, IMU`, `+ KISS-ICP speed (trial)` |
-| NDT, KISS-ICP, AMCL | `off`, `on, scored only`, or `on, into the global EKF` |
+| local EKF, global EKF | their inputs: `wheels, IMU`, `+ NDT pose (trial)` |
+| NDT, AMCL | `off`, `on, scored only`, or `on, into the global EKF` |
 
 | Parameter | Default | Means |
 |---|---|---|
 | `profile` | `sim` | the run, in words |
-| `nav` | true | Nav2 runs |
-| `planner`, `controller`, `tracker` | lattice, mppi, none | as `vehicle.py` names them |
+| `nav` | true | navigation runs |
+| `planner`, `tracker` | own, mpc | as `vehicle.py` names them |
 | `lidar`, `radar`, `voxels` | false | what navigation sees obstacles with |
-| `amcl`, `ndt`, `ndt_ekf`, `kiss_icp`, `kiss_ekf` | false | the trial localizers |
+| `amcl`, `ndt`, `ndt_ekf` | false | the trial localizers |
 | `period` | 2.0 s | how often it says it again |
 
-### Modules
+### Crates (Rust; the Python went on 15 Dec, git tag `save/python-fallbacks-2026-12-15`)
 
-| Module | No ROS? | Holds |
+| Crate | ROS? | Holds |
 |---|---|---|
-| `algorithms.py` | yes | `Choices` (refuses unknown names), `rows()`, `summary()`, `use()` |
-| `run_info.py` | no | the node |
+| `crates/run-info-core` | no: `cargo test` on any laptop | `Switches` (the parameters), `Choices` (`TryFrom<Switches>`: refuses unknown names and voxels without a lidar), `Planner`, `Tracker`, `Use`, `rows()`, `summary()` |
+| `crates/run-info-node` | yes (rclrs 0.8, `ros-env` 0.3) | the node, binary `run_info` |
+
+colcon builds it through `CMakeLists.txt`: `cargo build --release --locked`.
 
 ## Invariants
 
 - It says what the launch **asked for**, not what is alive. What actually follows shows on
   `/drivers/nav/track/status`.
-- Every planner, controller and tracker `vehicle.py` knows has words here (a test checks).
+- Every planner and tracker `vehicle.py` knows has words here (`run-info-core`'s
+  `it_knows_the_launchs_planners_and_trackers`; change both together).
 - `sim.launch.py` always starts it; `car.launch.py` where Nav2 runs.
 
 ## Side Effects
@@ -61,6 +64,6 @@ The message: `name` algorithms, `level` OK, `message` one short line
 ## Verification
 
 ```sh
-cd ros/bringup/aav_run_info && python3 -m pytest -q   # the words, no ROS (tools/test.sh)
+cd ros/bringup/aav_run_info && cargo test -p run-info-core   # the words, no ROS (tools/test.sh)
 ros2 topic echo --once /system/algorithms             # against a running sim
 ```

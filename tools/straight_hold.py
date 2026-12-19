@@ -3,7 +3,7 @@
 The follower on a held straight line, in Ravensim (Ben, 29 Nov: "stable straight lines").
 
     pixi run tools/ros.sh --local python3 tools/straight_hold.py --speed 3
-    ... --speed 1 --tracker mppi_lag --launch mppi_lag_line:=true --out /tmp/hold
+    ... --speed 1 --tracker mpc --launch map_correction:=slow --out /tmp/hold
 
 No planner, no navigator, no replans: one straight path, along y = LINE_Y on the proving
 ground's road from x = -95 to 10, is sent straight to the follower (`/follow_path`), so
@@ -37,16 +37,15 @@ import os
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
+from aav_interfaces.msg import ActuatorState
+import controller_compare as cc
+from geometry_msgs.msg import PoseStamped
+from nav2_msgs.action import FollowPath
+from nav_msgs.msg import Path
+import rclpy
+from rclpy.action import ActionClient
 
-from aav_interfaces.msg import ActuatorState  # noqa: E402
-import controller_compare as cc  # noqa: E402
-from geometry_msgs.msg import PoseStamped  # noqa: E402
-from nav2_msgs.action import FollowPath  # noqa: E402
-from nav_msgs.msg import Path  # noqa: E402
-import rclpy  # noqa: E402
-from rclpy.action import ActionClient  # noqa: E402
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 START_X, END_X, LINE_Y = -95.0, 10.0, 0.0
 STEP = 0.25          # m between the path's poses, as the lattice's
@@ -174,7 +173,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     parser.add_argument('--speed', type=float, default=3.0, help='m/s, sim_speed:= (3)')
     parser.add_argument('--runs', type=int, default=2)
-    parser.add_argument('--tracker', default='mppi_lag')
+    parser.add_argument('--tracker', default='mpc')
     parser.add_argument('--launch', nargs='*', default=[], help='more name:=value')
     parser.add_argument('--out', default=os.path.join(ROOT, 'log', 'straight-hold'))
     args = parser.parse_args(argv)

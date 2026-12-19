@@ -16,26 +16,23 @@ measured springs turn out softer than about 7400 N/m a corner: then fix it first
 
 import math
 from pathlib import Path
-import sys
 
-ROOT = Path(__file__).resolve().parents[2]
-for path in ('tools', 'ros/ego/aav_ego', 'ros/bringup/aav_description',
-             'ros/perception/aav_lidar'):
-    sys.path.insert(0, str(ROOT / path))
+from aav_description import vehicle
+from aav_ego.ackermann import EgoModel, Limits
+from aav_ego.dynamics import Body
+from aav_lidar.ground import max_safe_roll, worst_ground_height
+import pytest
+import yaml
+
 try:
     import numpy as np
     from scipy import signal
-    import state_space_demo as ss  # noqa: E402
+    import state_space_demo as ss
     HAVE_SCIPY = True
 except ImportError:          # no numpy or scipy here: pixi run test has them
     HAVE_SCIPY = False
 
-from aav_description import vehicle  # noqa: E402
-from aav_ego.ackermann import EgoModel, Limits  # noqa: E402
-from aav_ego.dynamics import Body  # noqa: E402
-from aav_lidar.ground import max_safe_roll, worst_ground_height  # noqa: E402
-import pytest  # noqa: E402
-import yaml  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 pytestmark = pytest.mark.skipif(not HAVE_SCIPY, reason='needs numpy and scipy')
 
@@ -48,8 +45,8 @@ def load(relative):
 
 
 CAR = load('ros/bringup/aav_description/config/vehicle.yaml')
-EGO = load('ros/ego/aav_ego/config/ego.yaml')['ego']['ros__parameters']
-NAV2 = load('ros/drivers/aav_navigation/config/nav2.yaml')
+EGO = load('ros/control/aav_ego/config/ego.yaml')['ego']['ros__parameters']
+NAV2 = load('ros/plan/aav_navigation/config/nav2.yaml')
 LIDAR = CAR['sensors']['lidar_link']['xyz']
 MIN_HEIGHT = vehicle.obstacle_heights(CAR['vehicle'])[0]
 RANGE = (NAV2['local_costmap']['local_costmap']['ros__parameters']['lidar_layer']['lidar']

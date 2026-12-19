@@ -3,7 +3,14 @@
 * **Author:** Ben Woodhead
 * **Status:** Proposed (6 Dec), revised the same day after its
   [review](2026-12-06_physics-and-sensor-parts_review.md). **Steps 1 and 2 built** (6 Dec,
-  [step 1](#built-in-step-1-6-dec), [step 2](#built-in-step-2-6-dec)); steps 0, 1b and 3-6 not yet.
+  [step 1](#built-in-step-1-6-dec), [step 2](#built-in-step-2-6-dec)); **step 3 built 17 Dec** as
+  [RavenBody](2026-12-15_raven-body.md#built-17-dec)'s step 4 (the radar too); steps 5 and 6 as its
+  steps 8 and 7 (17 Dec). **Step 5:** Rapier's first part was built 17 Dec (`sim-rapier`,
+  `physics:=true`, off) and **removed 18 Dec** (Ben: "do the work ourselves"; tag
+  `save/rapier-2026-12-18`, [lessons learned](../history/lessons-learned.md)). The chassis' ride
+  is our own spring-damper in `car-model` (18 Dec: pitch, roll, heave, a mast's swing;
+  `body_springs:=true`, off; [the body on springs](../vehicle-model.md#the-body-on-springs)); walls as colliders, people and
+  pushed cones not yet. Steps 0, 1b and 4 not yet.
   Choices marked **Decided-by-recommendation** were made while Ben was away; each is flagged for Ben.
 * **Date:** 2026-12-06
 * **Builds on:** [the digital twin](2026-12-03_digital-twin.md) (car files, slots, parts),
@@ -650,6 +657,15 @@ at 0.1 m/s the wheel speed reads in steps of one edge; slip grows with accelerat
 fixture); `real.yaml` refused; an existing name refused. **Proves:** G5. **Check:** CUJ 3.
 
 ### Step 5: Rapier: ride and pushes (switch `physics:=false`, default off)
+
+**Changed 18 Dec:** Rapier was taken out again (tag `save/rapier-2026-12-18`). The ride below
+is our own [body on springs](../vehicle-model.md#the-body-on-springs) in `car-model`
+(`body_springs:=true`, off by default; `tools/fit_springs.py` fits it from a drive); the rest of
+this step (pushed cones, walls, contacts) waits.
+
+**Changed 12 Dec** ([world systems](2026-12-12_world-systems.md#changes-to-the-6-dec-design)):
+Rapier comes in behind `sim-core`'s feature `physics`, **off by default**; only `sim-node`
+(laptops) turns it on, and Rapier reads `World::gravity`. `aav_stands` (the Orin) never does.
 
 **Gate before the default flips:** the cost budget (section 3); the flat-ground test; the
 contact-list repeat test; a league run reaches every leg with physics on; hits with physics on

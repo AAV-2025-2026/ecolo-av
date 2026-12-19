@@ -10,7 +10,6 @@ Bench mode: the real car's software on one computer, with stand-ins for the hard
       [stop_sign_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
   pixi run bench                            (the same)
-  pixi run bench bridge:=python             (aav_spine's Python spine_bridge, not the Rust one)
   pixi run -e ml bench perception:=true     (adds YOLO and the stop-sign watcher)
   pixi run bench lane:=true                 (the lane finder on the pretend camera)
   pixi run bench lidar:=true obstacle:=true (the roof lidar, through its real driver)
@@ -33,8 +32,8 @@ topics and frames as the real devices:
                             sensors.launch.py lidar:=true, as on the car) reads them, and
                             our costmap and the stop zone read its points
 
-camera_obstacles:=true adds aav_detector's camera_obstacles (the detectors' boxes as points on
-the road, from mock_camera's lens) and the local costmap's camera layer. The bench camera
+camera_obstacles:=true adds aav_camera_obstacles' camera_obstacles (the detectors' boxes as points
+on the road, from mock_camera's lens) and the local costmap's camera layer. The bench camera
 draws only stop signs, which never count: publish a detection by hand to see it work.
 
 The model car starts at the map origin (the GPS datum), facing east, on the centre line
@@ -42,11 +41,11 @@ of a straight road; start_y and start_yaw move it. A stop sign stands 25 m ahead
 right; obstacle:=true puts a 1 m box in the lane 15 m ahead (aav_bench/config/bench.yaml).
 lane:=true runs the lane finder on the pretend camera: /perception/lane/geometry (the
 lane follower that steered by it went on 19 Nov, TODO 264: the costmap draws the lanes).
-The lane finder is aav_lane_finder_rs's (the Python one went on 22 Nov);
+The lane finder is aav_lane_finder's (the Python one went on 22 Nov);
 lane_finder_impl:=learned runs the learned challenger.
 
 arm:=true arms the spine after 12 s, once navigation is up, the way `ros2 service call
-/spine/arm std_srvs/srv/SetBool "{data: true}"` does: aav_spine_bridge's arm_when_open
+/spine/arm std_srvs/srv/SetBool "{data: true}"` does: aav_spine's arm_when_open
 asks each second until the output mux says OPEN, since spine_bridge refuses to arm while the
 safety gate is shut (Ben, 24 Oct). Arming earlier, while everything starts, risks a gap
 in commands that latches the spine again: its 200 ms watchdog doing its job.
@@ -60,7 +59,7 @@ bench-check --geofence uses 12 m.
 import os
 
 from aav_description import vehicle
-from aav_spine import bridges
+from aav_spine_py import bridges
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
                             TimerAction)
@@ -83,7 +82,8 @@ def include(package, launch_file, **args):
 def launch_setup(context):
     flag = {n: LaunchConfiguration(n).perform(context).lower() == 'true'
             for n in ('nav', 'perception', 'hud', 'arm',
-                      'obstacle', 'camera_obstacles', 'reversing', 'lidar', 'plan_around')}
+                      'obstacle', 'camera_obstacles', 'reversing', 'lidar', 'plan_around',
+                      'lidar_group')}
     lane = LaunchConfiguration('lane').perform(context).lower()
     if lane not in ('false', 'true'):
         raise ValueError(f'lane:={lane}: use true (the lane finder) or false')
@@ -120,7 +120,7 @@ def launch_setup(context):
         include('aav_localization', 'localization.launch.py', gps='true'),
         Node(package=bridges.package(LaunchConfiguration('bridge').perform(context)),
              executable=bridges.EXECUTABLE, name='spine_bridge', namespace='/',
-             parameters=[os.path.join(share('aav_spine'), 'config', 'spine.yaml'),
+             parameters=[os.path.join(share('aav_spine_py'), 'config', 'spine.yaml'),
                          vehicle.spine_params(v),
                          # /system/source: the spine is spine_sim, not the real board.
                          {'source': 'bench'}]),
@@ -136,14 +136,20 @@ def launch_setup(context):
              parameters=[bench_config]),
         Node(package='aav_bench', executable='mock_gps', name='mock_gps',
              parameters=[bench_config, {'datum': [float(d) for d in datum]}]),
-        Node(package='aav_bench', executable='mock_battery', name='mock_battery',
+        # The battery is Rust (aav_sim_nodes, 17 Dec); bench.yaml still holds its numbers.
+        Node(package='aav_sim_nodes', executable='mock_battery', name='mock_battery',
              parameters=[bench_config]),
         Node(package='aav_bench', executable='mock_camera', name='mock_camera',
              parameters=[bench_config] + road),
         Node(package='aav_bench', executable='mock_radar', name='mock_radar',
              parameters=[bench_config, {'obstacle': flag['obstacle']}]),
-        include('aav_radar_clusters', 'radar_clusters.launch.py', minimum_points='5'),
     ]
+    # lidar_group:=true (the default): radar_clusters joins the lidar group in navigation
+    # (navigation.launch.py radar_clusters:=true), alone where no lidar node runs.
+    radar_in_nav = flag['nav'] and flag['lidar_group']
+    if not radar_in_nav:
+        actions.append(include('aav_radar_clusters', 'radar_clusters.launch.py',
+                               minimum_points='5'))
     if flag['lidar']:
         # The pretend lidar sends to 2369, not the real one's 2368: the two never mix.
         actions += [
@@ -157,6 +163,9 @@ def launch_setup(context):
         actions.append(include('aav_navigation', 'navigation.launch.py',
                                map=os.path.join(share('aav_navigation'), 'maps', 'empty.yaml'),
                                radar='true', lidar=str(flag['lidar']).lower(),
+                               lidar_group=str(flag['lidar_group']).lower(),
+                               radar_clusters=str(radar_in_nav).lower(),
+                               radar_minimum_points='5',
                                camera_obstacles=flag['camera_obstacles'],
                                reversing=str(flag['reversing']).lower(),
                                plan_around=str(flag['plan_around']).lower(),
@@ -195,9 +204,9 @@ def launch_setup(context):
                 executable='stop_sign_watcher', name='stop_sign_watcher'),
         ]
     if flag['camera_obstacles']:
-        actions.append(Node(package='aav_detector', executable='camera_obstacles',
+        actions.append(Node(package='aav_camera_obstacles', executable='camera_obstacles',
                             name='camera_obstacles',
-                            parameters=[os.path.join(share('aav_detector'), 'config',
+                            parameters=[os.path.join(share('aav_camera_obstacles'), 'config',
                                                      'camera_obstacles.yaml')]))
     if lane == 'true':
         actions.append(include('aav_lane_finder', 'lane_finder.launch.py',
@@ -225,32 +234,32 @@ def generate_launch_description():
                                           'stand_in: the joystick path, a script plays '
                                           'the pad (no joy_node)'),
         DeclareLaunchArgument('stop_sign_impl', default_value=vehicle.DEFAULT_STOP_SIGN_IMPL,
-                              description='rust (aav_stop_sign_rs; the Python removed 22 Nov): '
+                              description='rust (aav_stop_sign; the Python removed 22 Nov): '
                                           'the stop-sign watcher, with perception'),
         DeclareLaunchArgument('perception', default_value='false',
                               description='the object detector and the stop-sign watcher '
                                           '(the ml environment)'),
         DeclareLaunchArgument('geofence_impl', default_value=vehicle.DEFAULT_GEOFENCE_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov): '
+                              description='rust (aav_safety; the Python removed 20 Nov): '
                                           'the geofence'),
         DeclareLaunchArgument('stop_hold_impl', default_value=vehicle.DEFAULT_STOP_HOLD_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov): '
+                              description='rust (aav_safety; the Python removed 20 Nov): '
                                           'stop_hold, with navigation'),
         DeclareLaunchArgument('goal_leash_impl', default_value=vehicle.DEFAULT_GOAL_LEASH_IMPL,
-                              description='rust (aav_safety_rs; the Python removed 20 Nov): '
+                              description='rust (aav_safety; the Python removed 20 Nov): '
                                           'the goal leash'),
         DeclareLaunchArgument('drive_to_point_impl',
                               default_value=vehicle.DEFAULT_DRIVE_TO_POINT_IMPL,
-                              description='rust (aav_drive_to_point_rs; the Python '
+                              description='rust (aav_drive_to_point; the Python '
                                           'removed 22 Nov): which point_driver drives to '
                                           'a point'),
         DeclareLaunchArgument('arm_when_open_impl',
                               default_value=vehicle.DEFAULT_ARM_WHEN_OPEN_IMPL,
                               description='rust: arm_when_open, which arms the spine '
-                                          "(aav_spine_bridge's; the Python removed 22 Nov)"),
+                                          "(aav_spine's; the Python removed 22 Nov)"),
         DeclareLaunchArgument('lane_finder_impl',
                               default_value=vehicle.DEFAULT_LANE_FINDER_IMPL,
-                              description='rust (aav_lane_finder_rs; the Python removed '
+                              description='rust (aav_lane_finder; the Python removed '
                                           '22 Nov) or learned (a challenger): which '
                                           'lane_finder finds the lane lines'),
         DeclareLaunchArgument('lane', default_value='false',
@@ -275,6 +284,10 @@ def generate_launch_description():
         DeclareLaunchArgument('lidar', default_value='false',
                               description="the roof lidar: mock_lidar's packets through the "
                                           'stock velodyne driver, into the costmap'),
+        DeclareLaunchArgument('lidar_group', default_value='true',
+                              description='true: lidar_scan, voxels, things and '
+                                          'radar_clusters in one program (aav_lidar_group); '
+                                          'false: each its own, as before'),
         DeclareLaunchArgument('camera_obstacles', default_value='false',
                               description="the detectors' boxes into the local costmap"),
         DeclareLaunchArgument('reversing', default_value='true',
@@ -284,8 +297,8 @@ def generate_launch_description():
                                           'and lidar see; false: the map only, so the car '
                                           'stops for it (bench-check --obstacle)'),
         DeclareLaunchArgument('bridge', default_value=bridges.DEFAULT,
-                              description='spine_bridge in rust (aav_spine_bridge) or python '
-                                          '(aav_spine)'),
+                              description='spine_bridge in rust (aav_spine) or python '
+                                          '(aav_spine_py)'),
         DeclareLaunchArgument('speed_loop', default_value='default',
                               description="spine_sim's speed loop profile: default (today's "
                                           'gains), smooth (TODO 27), lqi (TODO 3) or '

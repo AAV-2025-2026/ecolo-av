@@ -168,5 +168,5 @@ avoidance, odometry and QNX layer. [The older code](../older-code.md) has every 
 | Navigation | the real test site's map (Q21); N7 (the EKF's GPS heading jumps); the radar's real mount. Reversing on the car: on by default again since 1 Nov, where the lidar sees behind; until the wheels tell direction (H5) the speed's sign is the last command's | [Costmaps](../costmaps.md) |
 | Drivers | a first real joystick test; an e-stop message that can't get lost (N2) | [Starting points](../team.md) |
 | The HUD | the build for the car's Pi; its tile server and OSRM route data. The map database downloads with `pixi run get places` | [HUD](../hud.md) |
-| Simulation | CARLA: adapter ready, never run (needs the NVIDIA computer). Ravensim's cameras need a GPU. Bench mode works: [Bench mode](../bench.md) | [CARLA](../carla.md) |
+| Simulation | CARLA: adapter ready, never run (needs the NVIDIA computer). Ravensim's cameras need a GPU. Bench mode works: [Bench mode](../bench.md) | [CARLA](lessons-learned.md) |
 | The team | owners (Q33), the leaked secrets changed (Q34), backups before any reflash | [Work](work.md) |

@@ -3,11 +3,14 @@ stream_check: the camera stream end to end on one computer, without the car.
 
   Ravensim's front camera ──ROS──> this check: scaled to 1280x720, time code drawn on
       ──raw──> ffmpeg (H.264, the Pi's settings) ──RTSP──> a local MediaMTX
-      ──RTSP──> camera_stream_front_left (decode, undistort, RF-DETR) ──> detections
-      ──> the sensor watchdog (aav_safety), watching the camera as on the car
+      ──RTSP──> camera_stream_front_left (Rust: decode, undistort) ──> its (empty)
+      detections ──> the sensor watchdog (aav_safety), watching the camera as on the car
 
-  pixi run -e ml measure stream            # RF-DETR Nano, as on the car (needs PyTorch)
-  pixi run measure stream --detector none  # the stream alone, no PyTorch
+  pixi run measure stream
+
+The stream runs no model since 17 Dec (the Python camera_stream, which ran RF-DETR inside,
+was removed; tag save/camera-stream-detector-py-2026-12-17). On the car the Rust detector
+reads the stream's pictures: measure it with pixi run sim-check --perception.
 
 Measures, over the last --seconds (60): the delay from the time code being drawn to the
 picture leaving the decoder, and to its detections being published (median, 95th
@@ -21,16 +24,13 @@ Options:
   --seconds N        how long to measure (60)
   --encoder E        openh264 (the default: what MediaMTX's rpiCamera runs on a Pi 5) or
                      x264 (ultrafast, zerolatency: what ffmpeg runs for a USB camera)
-  --detector D       rfdetr (the default), yolo or none
   --decoder D        the node's decoder: auto (the default, as the node's: GStreamer from
                      the gst environment, with VideoToolbox, vtdec, on a Mac; this check
                      installs it once, pixi install --locked -e gst), ffmpeg (to compare:
                      it holds back about 2 frames, 135 ms), gst-mac, gst-soft...;
                      --hwaccel H, ffmpeg's (videotoolbox); --program P, the decoder program
   --gst              gst-soft: GStreamer's software decoder (avdec_h264), to compare
-  --impl I           the node: rust (aav_camera_stream_rs, the default; with a detector
-                     the Python one runs, as camera_stream.launch.py) or python
-  --pattern          no simulator: aav_detector's stop-sign photo, moving, with noise (the
+  --pattern          no simulator: the detector's stop-sign photo, moving, with noise (the
                      noise makes the encoder work as on a real camera)
   --sign-at X        put a stop sign X m ahead of the car (25)
   --drive V          roll the car towards it at V m/s while measuring (0.3), so the
@@ -57,11 +57,11 @@ import threading
 import time
 import urllib.request
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOMAIN = os.environ.get('AAV_STREAM_DOMAIN', str(random.randint(150, 230)))
 os.environ['ROS_DOMAIN_ID'] = DOMAIN
 os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
 
+from _source_tree import ROOT  # noqa: E402  (our packages from the source tree)
 from aav_camera_stream import timecode  # noqa: E402
 from ackermann_msgs.msg import AckermannDriveStamped  # noqa: E402
 import cv2  # noqa: E402
@@ -77,8 +77,9 @@ from std_msgs.msg import String  # noqa: E402
 from vision_msgs.msg import Detection2DArray  # noqa: E402
 import yaml  # noqa: E402
 
+ROOT = str(ROOT)
 MEDIAMTX = os.path.join(ROOT, 'vendor', 'mediamtx', 'mediamtx')
-PI_CONFIG = os.path.join(ROOT, 'ros', 'sources', 'aav_camera_stream', 'pi', 'mediamtx.yml')
+PI_CONFIG = os.path.join(ROOT, 'ros', 'sensors', 'aav_camera_stream', 'pi', 'mediamtx.yml')
 PHOTO = os.path.join(ROOT, 'ros', 'perception', 'aav_detector', 'test', 'stop_sign.jpg')
 WIDTH, HEIGHT, FPS = 1280, 720, 15              # the Pi's stream (pi/mediamtx.yml)
 BITRATE = 2_000_000                             # bit/s
@@ -158,13 +159,11 @@ def rss_by_group(groups):
     return totals
 
 
-def stream_node(impl):
-    """Return the command that starts camera_stream in this language (before --ros-args)."""
-    if impl == 'rust':
-        from ament_index_python.packages import get_package_prefix
-        return [os.path.join(get_package_prefix('aav_camera_stream_rs'), 'lib',
-                             'aav_camera_stream_rs', 'camera_stream')]
-    return [sys.executable, '-m', 'aav_camera_stream.camera_stream']
+def stream_node():
+    """Return the command that starts camera_stream (Rust; before --ros-args)."""
+    from ament_index_python.packages import get_package_prefix
+    return [os.path.join(get_package_prefix('aav_camera_stream'), 'lib',
+                         'aav_camera_stream', 'camera_stream')]
 
 
 def load_average():
@@ -361,7 +360,10 @@ def main():
         return 0
     seconds = float(option(args, '--seconds', '60'))
     encoder = option(args, '--encoder', 'openh264')
-    detector = option(args, '--detector', 'rfdetr')
+    if option(args, '--detector', 'none') != 'none' or '--impl' in args:
+        print('--detector and --impl went on 17 Dec: the stream (Rust) runs no model. The '
+              'detector: pixi run sim-check --perception', file=sys.stderr)
+        return 2
     decoder = option(args, '--decoder', 'auto')
     hwaccel = option(args, '--hwaccel', '')
     program = option(args, '--program', '')
@@ -375,25 +377,16 @@ def main():
     pattern = '--pattern' in args
     from aav_description import vehicle
     try:
-        impl, why = vehicle.camera_stream_runs(option(args, '--impl', 'rust'), detector, decoder)
+        vehicle.decoder_program(decoder, 'tcp', program)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    if why:
-        print(f'the Python camera_stream: {why}', flush=True)
     if not os.access(MEDIAMTX, os.X_OK):
         print('No MediaMTX here: pixi run get mediamtx (once)', file=sys.stderr)
         return 2
     if shutil.which('ffmpeg') is None:
         print('No ffmpeg: run this through pixi (pixi run measure stream)', file=sys.stderr)
         return 2
-    if detector != 'none':
-        try:
-            import torch  # noqa: F401
-        except ImportError:
-            print(f'--detector {detector} needs PyTorch: pixi run -e ml measure stream, or '
-                  '--detector none', file=sys.stderr)
-            return 2
 
     rtsp_port, api_port = free_port(), free_port()
     url = f'rtsp://127.0.0.1:{rtsp_port}/{CAMERA}'
@@ -444,11 +437,11 @@ def main():
         check.feeder.start()
         programs.start(
             'camera_stream',
-            [*stream_node(impl), '--ros-args',
+            [*stream_node(), '--ros-args',
              '-r', f'__node:=camera_stream_{CAMERA}', '-p', f'camera:={CAMERA}',
              '-p', f'url:={url}', '-p', f'decoder:={decoder}', '-p', f'hwaccel:="{hwaccel}"',
              '-p', f'program:="{program}"',
-             '-p', f'detector:={detector}', '-p', f'calibration:={calibration}',
+             '-p', f'calibration:={calibration}',
              '-p', 'publish_camera_info:=false', '-p', 'time_code:=true',
              '-p', 'source:=sim'], log=True)
         # The sensor watchdog, watching this camera through its detections (car.launch.py).
@@ -523,10 +516,10 @@ def main():
                    f'from its camera (640x360; scaled up to {WIDTH}x{HEIGHT}); the car rolled '
                    f'{moved:.1f} m at {speed:g} m/s')
         fps_out = float(status.get('fps_out', 0))
-        result('frame rate', fps_out >= (0.5 * FPS if detector == 'none' else 3),
+        result('frame rate', fps_out >= 0.5 * FPS,
                f'{fed:.1f} fps sent, {status.get("fps_in")} decoded, {fps_out:.1f} worked '
                f'on; {status.get("dropped")} dropped in all (only the newest is worked on); '
-               f'detector {status.get("detect_ms", "?")} ms, all the work '
+               'all the work '
                f'{status.get("work_ms", "?")} ms a picture (medians)')
         for name, label in (('arrival', 'time code -> out of the decoder'),
                             ('detection', 'time code -> detections published')):
@@ -539,19 +532,9 @@ def main():
         if dets:
             sizes = [s for s, _ in dets]
             labels = sorted({label for _, ls in dets for label in ls})
-            seen = sum(1 for _, ls in dets if 'stop sign' in ls)
             result('detections', len(dets) > 0,
                    f'{len(dets) / span:.1f} messages/s, {min(sizes)}-{max(sizes)} bytes '
                    f'(mean {sum(sizes) / len(sizes):.0f}); labels: {", ".join(labels) or "none"}')
-            if detector != 'none':
-                where = ''
-                if check.sign_seen_at and not pattern:
-                    far = sign_at - min(check.sign_seen_at)
-                    near = sign_at - max(check.sign_seen_at)
-                    where = f'; from {far:.1f} m to {near:.1f} m (the car to the sign)'
-                result('stop sign seen', seen > 0,
-                       f'in {seen} of {len(dets)} pictures ({100 * seen / len(dets):.0f}%)'
-                       f'{where}')
         else:
             result('detections', False, 'no /perception/detections in the measurement')
         if previews:
@@ -564,7 +547,7 @@ def main():
                for name, pid in groups.items()]
         result('memory', None, ', '.join(f'{name} {rss[pid]:.0f} MB'
                                          for name, pid in groups.items())
-               + f' (resident, at the end; camera_stream is the {impl} node)')
+               + ' (resident, at the end)')
         result('CPU', None, ', '.join(cpu) + ' (each with its children: camera_stream with '
                'its decoder, ravensim with its cameras; 100% = one core of this computer); load '
                f'average {", ".join(f"{x:.1f}" for x in load_before)} before, '

@@ -1,14 +1,11 @@
 """tools/lane_data.py: the learned lane finder's labels, decoding and ground maths."""
 
 import math
-from pathlib import Path
-import sys
+import shutil
 
+import lane_data as L
 import numpy as np
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import lane_data as L  # noqa: E402, I100
 
 CAM = L.Camera(343.0, 343.0, 320.0, 180.0, (1.75, 0.29, 1.55), (0.0, 0.0, 0.0))
 ROAD = [L.Paint(L.densify([(-20.0, y), (100.0, y)]), L.WHITE) for y in (1.75, -1.75)]
@@ -105,7 +102,7 @@ def test_fit_finds_a_parabola_and_refuses_too_little():
 
 
 def test_offset_line_matches_the_campus_worlds():
-    cw = pytest.importorskip('campus_world', reason='campus_world needs cv2 and aav_carla')
+    cw = pytest.importorskip('campus_world', reason='campus_world needs cv2')
     pts = [(0.0, 0.0), (10.0, 0.0), (20.0, 5.0), (25.0, 15.0)]
     assert np.allclose(L.offset_line(pts, 1.75), cw.offset_line(pts, 1.75))
 
@@ -125,3 +122,35 @@ def test_grass_ahead_is_not_tarmac():
     grass = tarmac.copy()
     grass[..., 1] = 140
     assert L.on_tarmac(tarmac) and not L.on_tarmac(grass)
+
+
+def test_a_lane_layers_paint_follows_the_worlds_rules():
+    # The lane layer plan, step 6: kerbs give white edge lines EDGE_INSET in; a line
+    # between opposite lanes is the yellow centre; a middle drawn once a way, once.
+    line = {'points': [[0.0, 0.0], [50.0, 0.0]]}
+    layer = {
+        'lines': [dict(line, id=1, paint='kerb', points=[[0.0, -4.0], [50.0, -4.0]]),
+                  dict(line, id=2, paint='solid'), dict(line, id=3, paint='solid'),
+                  dict(line, id=4, paint='kerb', points=[[0.0, 4.0], [50.0, 4.0]]),
+                  dict(line, id=5, paint='none', points=[[50.0, 0.0], [60.0, 5.0]])],
+        'lanes': [
+            {'id': 10, 'left': 2, 'right': 1, 'opposite': 11, 'road': 'r', 'two_way': True,
+             'centre': [[0.0, -2.0], [50.0, -2.0]], 'widths': [[2.0, 2.0], [2.0, 2.0]]},
+            {'id': 11, 'left': 3, 'right': 4, 'opposite': 10, 'road': 'r', 'two_way': True,
+             'centre': [[50.0, 2.0], [0.0, 2.0]], 'widths': [[2.0, 2.0], [2.0, 2.0]]}],
+    }
+    roads, paint = L.painted_layer(layer)
+    assert [r['width'] for r in roads] == [5.0, 5.0]
+    ys = sorted((round(float(p.points[0][1]), 6), p.colour) for p in paint)
+    assert ys == [(-3.5, L.WHITE), (0.0, L.YELLOW), (3.5, L.WHITE)]
+
+
+@pytest.mark.skipif(shutil.which('cargo') is None, reason='lanemap-json needs cargo')
+def test_the_road_worlds_lane_layer_labels_as_its_lanes_yaml():
+    _, ours = L.painted_lanemap(L.ROAD_LANEMAP)
+    _, theirs = L.painted(L.ROAD_LANES, False)
+    for pose in [(0.0, 0.0, 0.0), (10.0, 0.5, 0.1), (60.0, 0.0, math.pi)]:
+        a, b = L.label(ours, pose, CAM), L.label(theirs, pose, CAM)
+        assert np.allclose(a[0], b[0], atol=0.5, equal_nan=True), pose
+        assert list(a[1]) == list(b[1])
+        assert np.allclose(a[2], b[2], atol=1e-6, equal_nan=True), pose

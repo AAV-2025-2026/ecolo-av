@@ -37,7 +37,7 @@ def cmake_packages():
 
 
 def test_the_loop_is_found():
-    assert len(loop_packages()) > 20
+    assert len(loop_packages()) > 15     # 20 since the Python fall-backs went (15 Dec)
 
 
 def test_colcon_tests_every_package_of_the_loop():

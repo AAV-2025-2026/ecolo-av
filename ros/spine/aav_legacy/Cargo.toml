@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+# legacy-bridge: the bridge's logic without ROS (the Python yardstick's legacy_protocol.py,
+#   uart_relay.py, speed_control.py, uplink_reader.py and link_report.py, ported), on the
+#   firmware's own frames (legacy-link): cargo test -p legacy-bridge
+# legacy-node: the ROS node (rclrs), binary `legacy_uart_bridge`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/legacy-bridge", "crates/legacy-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"

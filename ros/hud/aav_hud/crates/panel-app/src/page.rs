@@ -371,6 +371,21 @@ pub struct Step {
     show: Show,
 }
 
+/// What a [`HardwarePage`] is set up with, besides the window and its source.
+pub struct PageSetup<'a> {
+    /// The panel's settings (`hw_panel.yaml`).
+    pub config: PanelConfig,
+    /// The car's measurements.
+    pub vehicle: &'a Vehicle,
+    /// `--stands`: the car is on its stands (the speed buttons' stands rule).
+    pub stands: bool,
+    /// Which window the page is in.
+    pub host: Host,
+    /// The little robot's settings (`config.easter_egg_settings()`, or changed by
+    /// `--robot-now`).
+    pub egg: EggSettings,
+}
+
 /// The whole hardware panel, ready for a window: [`Panel`], its source, its drawing and
 /// the little robot.
 pub struct HardwarePage {
@@ -389,20 +404,21 @@ pub struct HardwarePage {
 }
 
 impl HardwarePage {
-    /// Needs the window open (it loads the font). `egg`: the little robot's settings
-    /// (`config.easter_egg_settings()`, or changed by `--robot-now`).
-    #[allow(clippy::too_many_arguments)]
+    /// Needs the window open (it loads the font).
     pub fn new(
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         source: Box<dyn DataSource>,
-        config: PanelConfig,
-        vehicle: &Vehicle,
-        stands: bool,
-        host: Host,
-        egg: EggSettings,
+        setup: PageSetup<'_>,
         now: Instant,
     ) -> Self {
+        let PageSetup {
+            config,
+            vehicle,
+            stands,
+            host,
+            egg,
+        } = setup;
         let ui = Ui::new(rl, thread, config.theme.theme());
         let mut egg = EasterEgg::new(egg, now);
         // It drives across once at start-up, then peeks when all is quiet.

@@ -3,7 +3,7 @@
 
 use lane_core::Picture;
 
-use crate::{Meta, Result};
+use crate::Meta;
 
 /// Pillow's fixed point for 8-bit pictures: weights in 2^22ths.
 const PRECISION_BITS: u32 = 32 - 8 - 2;
@@ -66,7 +66,7 @@ fn apply(taps: &Taps, sample: impl Fn(usize) -> u8) -> u8 {
 ///
 /// The crop is `meta.crop_top` scaled to this picture's height, so a picture of another size
 /// (the same lens, scaled) still shows the model the same part of the road.
-pub fn input(picture: &Picture<'_>, meta: &Meta) -> Result<Vec<f32>> {
+pub fn input(picture: &Picture<'_>, meta: &Meta) -> Vec<f32> {
     let (w, h) = (picture.width(), picture.height());
     let top = (meta.crop_top as f64 * h as f64 / meta.height as f64).round() as usize;
     let rows_in = h.saturating_sub(top).max(1);
@@ -90,7 +90,7 @@ pub fn input(picture: &Picture<'_>, meta: &Meta) -> Result<Vec<f32>> {
             }
         }
     }
-    Ok(out)
+    out
 }
 
 #[cfg(test)]
@@ -121,7 +121,7 @@ mod tests {
         let meta = crate::meta::example();
         let data: Vec<u8> = (0..640 * 360).flat_map(|_| [200u8, 100, 50]).collect();
         let p = Picture::packed(&data, 640, 360, Encoding::Rgb8).unwrap();
-        let x = input(&p, &meta).unwrap();
+        let x = input(&p, &meta);
         let plane = 480 * 144;
         assert_eq!(x.len(), 3 * plane);
         assert!(x[..plane].iter().all(|&v| v == 200.0 / 255.0));
@@ -130,6 +130,6 @@ mod tests {
         // bgr8: the same picture, read in its own order.
         let bgr: Vec<u8> = (0..640 * 360).flat_map(|_| [50u8, 100, 200]).collect();
         let p = Picture::packed(&bgr, 640, 360, Encoding::Bgr8).unwrap();
-        assert_eq!(input(&p, &meta).unwrap(), x);
+        assert_eq!(input(&p, &meta), x);
     }
 }

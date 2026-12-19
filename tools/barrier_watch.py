@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """
-Watch the barriers in Ravensim: one drive past a ghost, two ways.
+Watch the barriers in Ravensim: one drive past a ghost.
 
-The MPC's barriers, always on (aav_mpc_lag's README, Barriers). This computer only (pixi
+The MPC's barriers, always on (aav_mpc's README, Barriers). This computer only (pixi
 runs it through tools/ros.sh --local, on a ROS domain of its own), so it never reaches a real car.
 
-  pixi run barrier-watch mppi                  the default follower (mppi_lag), no barrier
-  pixi run barrier-watch barrier               the barrier (gamma: mpc_lag_rs.yaml's 0.05)
+  pixi run barrier-watch barrier               the barrier (gamma: mpc.yaml's 0.05)
   pixi run barrier-watch barrier --speed 3 --offset 0.4
-  pixi run barrier-watch --side-by-side        mppi and barrier at once, two simulators
   Ctrl-C                                       stops everything it started
 
 It starts Ravensim's road world with navigation and the ghost, and (without --headless)
@@ -30,7 +28,6 @@ Options:
   --radius M       the ghost's radius (0.25: a person 0.5 m wide)
   --headless       no windows, and stop when the drive ends (tests)
   --dev-window     the whole developer window, live, in place of the navigation view
-  --side-by-side   two runs at once, each its own simulator and domain: mppi and barrier
   --keep S         with windows: stay open this long after the result (default: until Ctrl-C)
   name:=value      any other sim.launch.py switch, last so it wins (cameras:=true ...)
 
@@ -47,9 +44,9 @@ import subprocess
 import sys
 import time
 
+import barrier_run
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import barrier_run  # noqa: E402, I100 - beside this file
 
 OUT = '/tmp/aav-barrier-watch'
 GROUPS = []         # the process groups this run started, to stop
@@ -57,7 +54,8 @@ GROUPS = []         # the process groups this run started, to stop
 
 def options(argv):
     parser = argparse.ArgumentParser(prog='pixi run barrier-watch', add_help=False)
-    parser.add_argument('mode', nargs='?', choices=barrier_run.MODES)
+    # The barrier alone since 15 Dec (mppi, the run without, went: save/mppi-2026-12-15).
+    parser.add_argument('mode', nargs='?', choices=barrier_run.MODES, default='barrier')
     parser.add_argument('--speed', type=float, default=1.0)
     parser.add_argument('--offset', type=float, default=0.0)
     parser.add_argument('--ahead', type=float, default=15.0)
@@ -65,8 +63,6 @@ def options(argv):
     parser.add_argument('--radius', type=float, default=0.25)
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--dev-window', action='store_true')
-    parser.add_argument('--side-by-side', action='store_true')
-    parser.add_argument('--modes', default='mppi,barrier')
     parser.add_argument('--keep', type=float)
     parser.add_argument('--timeout', type=float, default=180.0)
     parser.add_argument('-h', '--help', action='store_true')
@@ -76,7 +72,7 @@ def options(argv):
     if args.help:
         print(__doc__)
         sys.exit(0)
-    if wrong or (args.mode is None and not args.side_by_side):
+    if wrong:
         print(f'usage: pixi run barrier-watch <{"|".join(barrier_run.MODES)}> [--speed V] '
               '[--offset M] [--headless] [name:=value ...]   (--help: all of it)'
               + (f'\nnot understood: {" ".join(wrong)}' if wrong else ''), file=sys.stderr)
@@ -112,28 +108,6 @@ def start(command, log=None, env=None):
                              start_new_session=True)
     GROUPS.append(group)
     return group
-
-
-def side_by_side(args, argv):
-    """Run two modes at once, each a copy of this program on a ROS domain of its own."""
-    modes = args.modes.split(',')
-    if len(modes) != 2 or any(m not in barrier_run.MODES for m in modes):
-        print(f'--modes takes two of {", ".join(barrier_run.MODES)}: mppi,barrier',
-              file=sys.stderr)
-        return 2
-    from aav_io_mux.domains import free_domain
-    passed = [a for a in argv if a != '--side-by-side' and a not in barrier_run.MODES]
-    first = free_domain()
-    # The second: another free one. free_domain looks at what runs now, and the first
-    # simulator isn't up yet: step past it.
-    domains = [first, first + 1 if first < 232 else first - 1]
-    for slot, (mode, domain) in enumerate(zip(modes, domains)):
-        # The slot: where this run's window opens, so the two sit beside each other.
-        env = dict(os.environ, AAV_SIM_DOMAIN=str(domain), AAV_BARRIER_WATCH_SLOT=str(slot))
-        start([sys.executable, os.path.abspath(__file__), mode, *passed], env=env)
-        print(f'{mode}: its own simulator, on ROS domain {domain}', flush=True)
-    codes = [group.wait() for group in list(GROUPS)]
-    return max(codes)
 
 
 def run(args, extra):
@@ -267,7 +241,7 @@ def view_command(args, title, picture, slot=None):
     return command
 
 
-# The barrier's own numbers (aav_mpc_lag's barriers.body_radius and barriers.margin, its
+# The barrier's own numbers (aav_mpc's barriers.body_radius and barriers.margin, its
 # README): the body's point may come this near the object's edge, and no nearer.
 KEEP_OUT = 1.12 + 0.2
 
@@ -319,13 +293,11 @@ def save(path, args, switches, samples, body, centre, result, reached):
 def main():
     argv = sys.argv[1:]
     args, extra = options(argv)
-    # Ctrl-C, or a stop from the parent of a side-by-side pair: the same clean end. Set by
+    # Ctrl-C, or a stop from a parent: the same clean end. Set by
     # hand: a program started in the background of a script has Ctrl-C's signal ignored.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
-        if args.side_by_side:
-            return side_by_side(args, argv)
         return run(args, extra)
     except KeyboardInterrupt:
         print('\nstopping everything this run started...', flush=True)
@@ -334,8 +306,7 @@ def main():
         print(e, file=sys.stderr)
         return 2
     finally:
-        # A pair's two runs each stop their own simulator first: give them the time.
-        stop_groups(75.0 if args.side_by_side else 30.0)
+        stop_groups(30.0)
 
 
 if __name__ == '__main__':

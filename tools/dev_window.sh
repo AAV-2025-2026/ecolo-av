@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The developer window (ros/hud/aav_dev_window): pretend data, or live ROS.
+# The developer window (ros/view/aav_dev_window): pretend data, or live ROS.
 #
 #   pixi run dev-window                # pretend data: no ROS, no car, no build
 #   pixi run dev-window --live         # beside demo or sim on THIS computer: it may send
@@ -21,7 +21,7 @@
 #
 #   | World     | NDT's map (--ndt-map)  | and                                          |
 #   |-----------|------------------------|----------------------------------------------|
-#   | campus    | maps/ndt/campus.pcd    | --chunks maps/campus/chunks, --lanes campus.osm |
+#   | campus    | maps/ndt/campus.pcd    | --chunks maps/campus/chunks, --lanes lanemap.yaml |
 #   | test_lot  | maps/ndt/test_lot.pcd  |                                              |
 #   | road, empty, nothing heard | none  |                                              |
 #
@@ -31,7 +31,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-manifest=ros/hud/aav_dev_window/Cargo.toml
+manifest=ros/view/aav_dev_window/Cargo.toml
 
 # The world the simulator on this computer runs: campus, test_lot, road, empty or a twin's
 # name; empty if no simulator answers.
@@ -50,7 +50,7 @@ world_maps() {
     campus)
       [ -f maps/ndt/campus.pcd ] && printf ' --ndt-map maps/ndt/campus.pcd'
       [ -d maps/campus/chunks ] && printf ' --chunks maps/campus/chunks'
-      [ -f maps/campus/campus.osm ] && printf ' --lanes maps/campus/campus.osm'
+      [ -f maps/campus/lanemap.yaml ] && printf ' --lanes maps/campus/lanemap.yaml'
       ;;
     test_lot)
       [ -f maps/ndt/test_lot.pcd ] && printf ' --ndt-map maps/ndt/test_lot.pcd'
@@ -60,7 +60,7 @@ world_maps() {
 }
 
 # cargo shows its progress (no -q since 26 Nov: a silent rebuild looked like "it did nothing").
-if [ ! -x ros/hud/aav_dev_window/target/release/dev_window ]; then
+if [ ! -x ros/view/aav_dev_window/target/release/dev_window ]; then
   echo "dev_window: the first time, cargo builds the window (Bevy): about 2-5 min" >&2
 fi
 

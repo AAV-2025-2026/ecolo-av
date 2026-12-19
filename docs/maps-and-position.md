@@ -54,7 +54,7 @@ The `map` frame is flat and in metres, but GPS gives latitude and longitude. The
 
 | Setting | Value | File |
 |---|---|---|
-| Datum | 45.3860 N, -75.6960 (near Carleton: a **placeholder**) | `ros/localization/aav_localization/config/navsat.yaml` |
+| Datum | 45.3860 N, -75.6960 (near Carleton: a **placeholder**) | `ros/pose/aav_localization/config/navsat.yaml` |
 | Map (0, 0) | = the datum | |
 | x axis | east | |
 | y axis | north | |
@@ -188,7 +188,7 @@ nobody clears a latch. "EKF off" = where `ekf_global` put the car, against the t
 
 | You want to see | Run |
 |---|---|
-| The two EKFs and the frames | `pixi run sim`, then `pixi run tools/ros.sh ros2 run rqt_tf_tree rqt_tf_tree` |
+| The two EKFs and the frames | `pixi run virtualcar`, then `pixi run tools/ros.sh ros2 run rqt_tf_tree rqt_tf_tree` |
 | The car on the map, live | `pixi run tools/ros.sh ros2 run tf2_ros tf2_echo map base_link` |
 | A GPS point as map x/y | `pixi run tools/ros.sh ros2 service call /fromLL robot_localization/srv/FromLL "{ll_point: {latitude: 45.3861, longitude: -75.6959}}"` |
 | The costmaps | in the developer window (`pixi run ravensim`): its Costmap and Local layers |

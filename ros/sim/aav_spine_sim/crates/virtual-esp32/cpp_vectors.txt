@@ -1,0 +1,16 @@
+# Written by gen_cpp_vectors.py from save/sim-esp32-py-2026-12-17:ros/sim/aav_sim_models/aav_sim_models/esp32_firmware.py
+# steering_sign -1.0, max_steering_angle 0.5
+# frames steering speed accel | steering_rad brake reverse throttle | what
+10 -0 0 -1 | 0.000000 1.000000 0 0.000000 | stopped, braked (arms the Rust spine)
+100 -0 0.2 0 | 0.000000 0.000000 0 0.200000 | straight, 0.6 m/s
+50 -0.1589744 0.2 0 | 0.100000 0.000000 0 0.200000 | left 0.1 rad
+50 -0.4769231 0.2 0 | 0.300000 0.000000 0 0.200000 | left 0.3 rad
+50 -0.7948718 0.2 0 | 0.500000 0.000000 0 0.200000 | left full lock
+50 0.2 0.2 0 | -0.100000 0.000000 0 0.200000 | right 0.1 rad
+50 0.6 0.2 0 | -0.300000 0.000000 0 0.200000 | right 0.3 rad
+50 1 0.2 0 | -0.500000 0.000000 0 0.200000 | right full lock
+100 -0 0.5 0 | 0.000000 0.000000 0 0.500000 | straight, 1.5 m/s
+100 -0 0 0 | 0.000000 0.000000 0 0.000000 | idle: no speed, no brake
+25 -0 0 -0.3 | 0.000000 0.209677 0 0.000000 | hold brake (0.3)
+100 -0.3179487 -0.1 0 | 0.200000 0.000000 1 0.100000 | back 0.3 m/s, left 0.2 rad
+25 -0 0 -1 | 0.000000 1.000000 1 0.000000 | full brake

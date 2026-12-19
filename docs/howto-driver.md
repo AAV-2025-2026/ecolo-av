@@ -7,7 +7,7 @@ empty folder to a turtle driving in circles.
 
 > The example is Python, to keep it short. New nodes for the car are Rust (Ben, 16 Nov:
 > "lets remove python were possible"): for a Rust driver, read
-> [`aav_joy_teleop_rs`](../ros/drivers/aav_joy_teleop_rs/README.md).
+> [`aav_joy_teleop`](../ros/inputs/aav_joy_teleop/README.md).
 
 ## What a driver does, and doesn't
 
@@ -32,7 +32,7 @@ driver is added.
 | RC transmitter, on "RC via ROS" (proposed) | `/drivers/rc/cmd_vel` | 95 |
 | Keyboard or another remote | `/drivers/keyboard/cmd_vel` | 90 |
 | Actuator tests ([Actuator tests](actuator-tests.md)) | `/drivers/tests/cmd_vel` | 60 |
-| No-timeout lock: today's ESP32 firmware (`frame_version: 1`) has no command timeout (blocks everything below) | `/safety/legacy_uart_bridge/lock` | 60 |
+| No-timeout lock: only with the 2025-26 ESP32 firmware (`frame_version: 1`, set by hand; the default is 2), which has no command timeout (blocks everything below) | `/safety/legacy_uart_bridge/lock` | 60 |
 | Scripted | `/drivers/scripted/cmd_vel` | 50 |
 | Replay | `/drivers/replay/cmd_vel` | 40 |
 | Stop-sign and sensor-watchdog locks (block everything below) | `/perception/stop_sign`, `/safety/sensor_watchdog/lock` | 30 |
@@ -50,7 +50,7 @@ ROS makes the skeleton for you:
 
 ```bash
 pixi shell                     # a terminal with ROS in it
-cd ros/drivers
+cd ros/inputs
 ros2 pkg create aav_circle --build-type ament_python \
   --dependencies rclpy geometry_msgs --node-name circle_driver
 ```
@@ -117,7 +117,7 @@ Four files learn about the new driver:
 
 | File | Add |
 |---|---|
-| `ros/command_mux/aav_command_mux/config/twist_mux.yaml` | an input under `topics:`, shown below |
+| `ros/safety/aav_command_mux/config/twist_mux.yaml` | an input under `topics:`, shown below |
 | `docs/interfaces.yaml` | the topic, shown below. Then run `pixi run python tools/gen_interfaces_md.py > docs/interfaces.md` |
 | `ros/bringup/aav_bringup/launch/turtle.launch.py` (and `sim`; on the car, a part in `car.launch.py`'s `PARTS` and the machine files) | a line that starts it, once it has a launch file |
 | `tools/test.sh` | the package's folder, once it has unit tests |
@@ -158,7 +158,7 @@ pixi run graph                                             # terminal 3
 - `pixi run estop` stops everything, and `pixi run clear estop` lets it go again.
 
 Then `pixi run check turtle` should still say `0 failed`, and Ravensim is the next rung:
-`pixi run sim`.
+`pixi run virtualcar`.
 
 ## 5. Before you commit
 

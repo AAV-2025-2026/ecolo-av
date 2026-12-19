@@ -10,7 +10,7 @@ Ben, 14 Oct: "Maybe we need more structure like /localization/<command> and
 ## The rule
 
 The first part of every name is the **area**: the layer of the picture it comes from. Most
-match a folder under `ros/` (the `/sensors/` topics come from `ros/sources/`), plus
+match a folder under `ros/` (the `/sensors/` topics come from `ros/sensors/`), plus
 `/system/` for the whole run.
 
 ```text

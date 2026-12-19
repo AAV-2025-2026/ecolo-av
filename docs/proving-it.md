@@ -695,7 +695,7 @@ Pictures: the window's own screenshots, pretend data (`--pretend`, `--rung`, `--
 | Colour is never the only signal | every mark is its own shape (drawn, not a font's emoji), with its word in the hover and on the right; the graph's lines differ by their dashes, and the legend says which is which |
 | Closing the window stops its run | a simulator it started is not left behind; one that was already open stays, as its owner's |
 
-The code: `ros/hud/aav_dev_window` (`src/ladder_window/`, and the logic in `crates/ladder-core`).
+The code: `ros/view/aav_dev_window` (`src/ladder_window/`, and the logic in `crates/ladder-core`).
 
 **Also on the hardware panel (25 Nov, the test bench, [wrap-up step 3](wrap-up.md#4-the-screens-eight-become-four)).**
 The hardware panel has a **LADDER** tab: the ten rungs, a rung's question, Run in the
@@ -851,7 +851,7 @@ every one takes the same tests.
 | Test | The question | Scored by | Built |
 |---|---|---|---|
 | The league's routes | which drives the route best? | `tools/score_drive.py`: time, metres off the plan, sway, holds; 3 or more runs | ✅ |
-| A sideways step | started 1 m off the path, how does it come back? Overshoot, settling time | the same harness for every follower | ⬜ exists for `mpc_lag_rs` only |
+| A sideways step | started 1 m off the path, how does it come back? Overshoot, settling time | the same harness for every follower | ⬜ exists for `mpc` only |
 | A speed step | asked from 1 to 2 m/s, how does it get there? | the same | ⬜ |
 | A stop at the goal | how far from the mark, how hard the brake? | the scorecard | ✅ |
 | A ghost ahead | does it stop, and how far before? | `sim-check --ghost` | 🟡 runs; it reports FAIL for every follower (it listens for the costmap on an old name) |

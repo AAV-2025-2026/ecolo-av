@@ -39,7 +39,7 @@ each one's README has its topics.
 | `aav_routes` | drivers | street routes (Valhalla) as GPS waypoints for the navigator; directions on the campus (`router:=campus`) | [[works]] in Gazebo | new |
 | `aav_track` | drivers | trial path followers in `mppi_lag`'s place (`tracker:=` mpc, mpc_full, mpc_lag; pure pursuit, Stanley and LQR went on 26 Nov) | built 29 Oct; trials, off by default ([Trials](../trials.md)) | new |
 | `aav_mpc_lag` | drivers | `mpc_lag_rs`: `aav_track`'s lag-aware MPC in Rust, a challenger (`tracker:=mpc_lag_rs`) | built 15 Nov; scored 16 Nov ([league](league-results-2026-11-16.md)) | new: a port of `aav_track`'s `mpc_lag` |
-| `aav_mppi_lag` | drivers | Nav2's MPPI in Rust, on a car model that knows the actuators' lag (`tracker:=mppi_lag`) | built 7 Nov; the default follower ([its page](../mppi-lag.md)) | new: a port of Nav2's MPPI (`PROVENANCE.md`) |
+| `aav_mppi_lag` | drivers | Nav2's MPPI in Rust, on a car model that knows the actuators' lag (`tracker:=mppi_lag`) | built 7 Nov; the default follower ([its page](../mppi.md)) | new: a port of Nav2's MPPI (`PROVENANCE.md`) |
 | `aav_costmap` | drivers | our own costmap in Rust (`costmap:=own`) | built 8 Nov; the only one since 17 Nov ([its page](../own-costmap.md)) | new: a port of Nav2's `costmap_2d` layers |
 | `aav_planner` | drivers | our own path planner in Rust (`planner:=own`): Nav2's Smac State Lattice ported | built 8 Nov; the default ([its page](../own-planner.md)) | new: a port of Nav2's planner |
 | `aav_navigator` | drivers | our own navigator in Rust (`navigator:=own`): what `bt_navigator` and `waypoint_follower` do | built 8 Nov; the only one since 17 Nov ([its page](../own-navigator.md)) | new |
@@ -151,7 +151,7 @@ Only one runs at a time.
 | `aav_legacy` | UART frames to today's ESP32 (`/dev/ttyAMA0`): 13 bytes today, or version 2 (17 bytes) with the output mux's heartbeat | `encoder_udp`: the 2025-26 wheel encoder's UDP packets into `/vehicle/odom` (off on the car since 23 Oct: the wheels are on CAN) |
 | `aav_turtlesim` | `/turtle1/cmd_vel` | |
 | `aav_sim_models` | `/vehicle/sim/cmd_vel` | turns Ravensim's IMU and GPS into `/sensors/imu/data_raw` and `/sensors/gps/fix` |
-| `aav_carla` | CARLA's Python client (TCP to the server) | the same sensor topics as Ravensim; untested ([CARLA](../carla.md)) |
+| `aav_carla` | CARLA's Python client (TCP to the server) | the same sensor topics as Ravensim; untested ([CARLA](lessons-learned.md)) |
 
 ## Bench mode
 

@@ -1,0 +1,77 @@
+# The developer window: Bevy and egui, for laptops only.
+#
+# Its own workspace on purpose, with no package.xml: colcon and the car's builds (the Pi,
+# the Orin) never compile Bevy. It shares only the logic crates that use no engine.
+[workspace]
+
+[package]
+name = "dev-window"
+description = "The developer window, as a test of Bevy: Ben's layout, with pretend data"
+version = "0.1.0"
+edition = "2021"
+publish = false
+# Three programs: the window, the map editor (map_edit) and the test ladder's window
+# (ladder_window); a plain `cargo run` (tools/dev_window.sh) starts the window.
+default-run = "dev_window"
+
+[[bin]]
+name = "dev_window"
+path = "src/main.rs"
+
+# The map editor (TODO 251, docs/map-editor.md): no ROS, the same Bevy and egui.
+[[bin]]
+name = "map_edit"
+path = "src/map_edit/main.rs"
+
+# The test ladder's window (TODO 271, docs/proving-it.md): no ROS. Its logic is the
+# ladder-core crate here (crates/ladder-core), which tools/test.sh tests without Bevy.
+[[bin]]
+name = "ladder_window"
+path = "src/ladder_window/main.rs"
+
+[features]
+# Without ROS by default: pretend data builds on any computer, with nothing sourced.
+# `ros` needs a built workspace sourced (tools/dev_window.sh does it).
+default = []
+ros = ["dep:rclrs", "dep:ros-env", "dep:feed-ros"]
+
+[dependencies]
+# No audio: "3d" and egui's render support are all this window draws with.
+bevy = { version = "0.20", default-features = false, features = ["3d"] }
+bevy_egui = "0.43"
+# The logic the raylib screens use too, with no engine in it.
+debug-core = { path = "../../hud/aav_hud/crates/debug-core" }  # the cubes' bands, the camera
+hud-core = { path = "../../hud/aav_hud/crates/hud-core" }      # a picture message into RGBA
+map-core = { path = "../../hud/aav_hud/crates/map-core" }      # map to screen and back; grids
+map-chunks = { path = "../../bringup/aav_description/map-chunks" }    # the chunks (--chunks)
+map-edit = { path = "../../bringup/aav_description/map-edit" }        # the map editor's edits
+ladder-core = { path = "crates/ladder-core" }                         # the test ladder's window, its logic
+world-view = { path = "crates/world-view" }                           # the scene, the panels, the feed: shared with aav_world
+# ROS messages to the feed's news (subscriptions only), shared with aav_web (5 Dec).
+feed-ros = { path = "crates/feed-ros", optional = true }
+rclrs = { version = "0.8", optional = true }
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = { version = "0.3", optional = true }
+
+# Bevy is far too slow without optimisation, so optimise the libraries even in a dev build.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+[lints]
+workspace = true

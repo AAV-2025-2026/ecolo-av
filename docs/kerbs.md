@@ -83,7 +83,7 @@ One ring alone can't see a step: all its points lie on one cone, so a kerb looks
 like a ramp. It takes **two rings**, one on the road just before the kerb and the
 next on its face or top.
 
-It runs in the Rust voxels node (`aav_voxels_rs`, `steps.rs`): `kerbs:=true`.
+It runs in the Rust voxels node (`aav_voxels`, `steps.rs`): `kerbs:=true`.
 
 ## What it must not see
 
@@ -123,6 +123,7 @@ ones within 12 m with each cloud.
 | Who reads `/perception/voxels/steps` | What it does |
 |---|---|
 | local costmap, `kerb_layer` | marks it; nothing clears it |
+| global costmap, `kerb_layer` (with `plan_around`, the default; 13 Dec) | the same, so the planner routes round a kerb the map doesn't have (OpenStreetMap's edges may be metres off) |
 | stop zone (`collision_monitor`, source `steps`) | stops the car for it |
 | behaviour planner (`kerbs:=true`, TODO 219) | slows for a kerb on the road ahead, as for an obstacle (`kerb_ahead`) |
 
@@ -236,7 +237,7 @@ too (`campus_world.py` reads them).
 ## How to check it
 
 ```sh
-cd ros/perception/aav_voxels_rs && cargo test -p voxels          # the cast clouds
+cd ros/perception/aav_voxels && cargo test -p voxels          # the cast clouds
 cargo test -p voxels --release -- --ignored --nocapture steps_range   # the distances
 pixi run sim-check --kerb-only                                   # the car and a kerb (ours: kerbs on)
 ```

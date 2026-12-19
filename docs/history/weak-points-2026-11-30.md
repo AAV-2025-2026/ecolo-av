@@ -76,7 +76,7 @@ noise), then `measure atob` on its 18 CSVs.
 
 **What the sim can't say:** the car's GPS error (1-3 m, biased, no RTK), how the car
 brakes (`open` coasts), the wheel speed and the steering's pull. Gate 4's blockers 1-7
-in the [weak links](../designs/2026-11-04_weak-links.md) all still stand.
+in the weak links all still stand.
 
 ## 3. Localization: the campus tour
 

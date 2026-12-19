@@ -21,62 +21,48 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 LAST = Path.home() / '.config' / 'aav' / 'last-pick'
 NDT_MAP = 'maps/ndt/test_lot.pcd'
-KISS_PYTHON = '.pixi/envs/kiss/bin/python'
 
 # What to start: the pixi task (and its flag), and what it is.
 PROGRAMS = [
     ('demo --debug',
      'Ravensim, the nav screen, the HUD, the map window and the debug HUD (cubes, NDT)'),
     ('demo', 'Ravensim, the nav screen, the HUD and the map window'),
-    ('sim', 'Ravensim and the car only (add windows yourself)'),
+    ('virtualcar', 'Ravensim and the car only (add windows yourself)'),
 ]
 
-# Who steers along the path: ours (mppi_lag, the champion; Nav2's own controllers went on
-# 17 Nov), or the one MPC (pure pursuit, Stanley and LQR went on 26 Nov; the Python MPCs on
-# 3 Dec).
+# Who steers along the path: the one MPC with its barriers, the only follower since 15 Dec
+# (MPPI went: git tag save/mppi-2026-12-15).
 # (value, plain words, the launch arguments it sets)
 FOLLOWERS = [
-    ('mppi_lag', "ours: Nav2's MPPI in Rust, knowing the steering and pedals lag (default)",
-     ['tracker:=mppi_lag']),
-    ('mpc_lag_rs', "ours: one MPC that plans speed and steering through the car's lags, "
-     'calm, keeping off things (a challenger)',
-     ['tracker:=mpc_lag_rs']),
-    ('mpc_data', "not used by the stack: an MPC from the car's own "
-     'driving data (DeePC), forward only',
-     ['tracker:=mpc_data', 'reversing:=false']),
+    ('mpc', "ours: one MPC that plans speed and steering through the car's lags, "
+     'calm, keeping off things (default)',
+     ['tracker:=mpc']),
 ]
 
-# Who draws the route (planner:=): ours (Nav2's planners went on 17 Nov), or the diffusion
-# trial.
+# Who draws the route (planner:=): ours (Nav2's planners went on 17 Nov).
 PLANNERS = [
     ('own', "our own planner: Nav2's lattice in Rust (default)", ['planner:=own']),
     ('own_hybrid', 'our planner running Hybrid-A* (a challenger)',
      ['planner:=own', 'planner_search:=hybrid']),
-    ('diffusion', 'a model draws it, a guard checks it, the lattice if it fails (a trial)',
-     ['planner:=diffusion']),
 ]
 
 # Where-am-I finders that run beside the EKF and are scored (they never steer yet); with
-# ndt_ekf, the global EKF takes NDT's pose; with kiss_ekf, the local EKF takes KISS-ICP's
-# twist (trials: docs/trials.md).
+# ndt_ekf, the global EKF takes NDT's pose (a trial: docs/trials.md).
 # Every row sets each switch, on or off: demo --debug turns some on, and the last value wins.
-NO_KISS = ['kiss_icp:=false', 'kiss_ekf:=false']
 LOCALIZERS = [
     ('ekf', 'the EKFs only: wheels, IMU and GPS (default)',
-     ['ndt:=false', 'ndt_ekf:=false', 'amcl:=false'] + NO_KISS),
+     ['ndt:=false', 'ndt_ekf:=false', 'amcl:=false']),
     ('ndt', 'add NDT: the lidar matched to a saved map (1-3 cm)',
-     ['ndt:=true', 'ndt_ekf:=false', f'ndt_map:={NDT_MAP}', 'amcl:=false'] + NO_KISS),
+     ['ndt:=true', 'ndt_ekf:=false', f'ndt_map:={NDT_MAP}', 'amcl:=false']),
     ('amcl', 'add AMCL: guesses that match the walls (6-11 cm)',
-     ['ndt:=false', 'ndt_ekf:=false', 'amcl:=true'] + NO_KISS),
+     ['ndt:=false', 'ndt_ekf:=false', 'amcl:=true']),
     ('both', 'add NDT and AMCL',
-     ['ndt:=true', 'ndt_ekf:=false', f'ndt_map:={NDT_MAP}', 'amcl:=true'] + NO_KISS),
+     ['ndt:=true', 'ndt_ekf:=false', f'ndt_map:={NDT_MAP}', 'amcl:=true']),
     ('ndt_ekf', 'NDT, and its pose into the global EKF beside the GPS (a trial)',
-     ['ndt:=true', 'ndt_ekf:=true', f'ndt_map:={NDT_MAP}', 'amcl:=false'] + NO_KISS),
-    ('kiss_ekf', 'KISS-ICP lidar odometry, and its speed into the local EKF (a trial)',
-     ['ndt:=false', 'ndt_ekf:=false', 'amcl:=false', 'kiss_icp:=true', 'kiss_ekf:=true']),
+     ['ndt:=true', 'ndt_ekf:=true', f'ndt_map:={NDT_MAP}', 'amcl:=false']),
 ]
 
-# How the costmap sees obstacles: the flat lidar scan, or the lidar as cubes (aav_voxels).
+# How the costmap sees obstacles: the flat lidar scan, or the lidar as cubes (aav_voxels_py).
 OBSTACLES = [
     ('scan', 'the flat lidar scan (default)', ['voxels:=false']),
     ('cubes', 'the lidar as 0.25 m cubes (trial: stopped 0.44 m before a post, 4 of 4 legs)',
@@ -125,7 +111,7 @@ def questions(read=input, say=print):
     """Ask every question; return the command to run."""
     program = ask('What to start?', PROGRAMS, read, say)[0]
     rows = []
-    if program == 'sim':
+    if program == 'virtualcar':
         rows.append(ask('Which world?', WORLDS, read, say))
     rows.append(ask('Who draws the route?', PLANNERS, read, say))
     rows.append(ask('Who steers along the path?', FOLLOWERS, read, say))
@@ -136,12 +122,7 @@ def questions(read=input, say=print):
     where = ask('Where-am-I finders beside the EKF?', finders, read, say)
     if 'ndt:=true' in where[2] and not (ROOT / NDT_MAP).is_file():
         say(f'  note: no {NDT_MAP} yet: make it once with pixi run ndt-map drive')
-    if 'kiss_icp:=true' in where[2] and not (ROOT / KISS_PYTHON).is_file():
-        say('  note: no kiss environment yet: install it once with pixi install --locked -e kiss')
-    if program == 'sim' and where[0] == 'kiss_ekf' and rows[0][0] == 'empty':
-        say('  note: KISS-ICP needs the lidar; switching the world to the test lot')
-        rows[0] = WORLDS[0]
-    elif program == 'sim' and where[0] not in ('ekf', 'kiss_ekf') and rows[0][0] != 'test_lot':
+    if program == 'virtualcar' and where[0] != 'ekf' and rows[0][0] != 'test_lot':
         say('  note: NDT and AMCL need the test lot; switching the world to it')
         rows[0] = WORLDS[0]
     rows.append(where)
