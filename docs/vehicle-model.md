@@ -483,12 +483,10 @@ cloud. A by-hand run, not a tool yet.
   | 19 Dec, `pixi run hard-stop` four times (the 5 Hz status once, `/tf` once, `/tf` paired by stamp twice) | 1.26-1.27° | 1.44°, 1.45°, 1.61°, 1.47° (**14-27 % high**) | 0.20°, 0.17°, 0.18°, 0.17° |
 
   **Not yet right (19 Dec).** The 5 % low above was one recording, read offline; the tool
-  reads 14-27 % high on every run since. The fix halved the error (it was 45 %), but the
-  peak still reads high: the target is under 10 % (`hard_stop_score.verdict`). The level
-  body is off by default and feeds only the voxel map, never a lock. `pixi run hard-stop`
-  checks the next try (TODO 0.8).
+  read 14-27 % high on four runs. The target is under 10 % (`hard_stop_score.verdict`).
+  The level body is off by default and feeds only the voxel map, never a lock.
 
-- **Why it read high**: the odometry's acceleration, taken out of the accelerometer,
+- **Why it read high (18 Dec)**: the odometry's acceleration, taken out of the accelerometer,
   came about 0.17 s late: our own 0.1 s low-pass on d(speed)/dt, and the EKF's speed
   about 0.08 s behind its stamp (measured against the truth). As the brake built up, the
   force not yet taken out read as nose-down tilt (about 1° of false tilt), and the slow
@@ -496,9 +494,44 @@ cloud. A by-hand run, not a tool yet.
   back `odom_lag` (0.08 s) and low-passed alike, and gravity's angle is set against the
   filter's angle of that same time. `cargo test` reproduces it: a synthetic stop with the
   odometry 80 ms late read 2.78° against 1.43° before, 1.51° after.
-- **Left**: after the car stands, the level body reads about 0.3° low for a few seconds:
-  Ravensim's gyro integrates the rebound about 0.2° to 0.3° more than its truth turns,
-  and the filter trusts gravity slowly (about 5 s). To look at with the real IMU.
+
+#### What was left, found (19 Dec)
+
+`hard_stop.py` now keeps each run's inputs and truth (`raw.json`), and `level-core`'s
+`replay` example plays them through the level body offline. Two causes, and one limit.
+
+| # | Found | Evidence | Done |
+|---|---|---|---|
+| 1 | **The four runs were one.** Every run used `noise_seed:=1` and hit the e-stop at the same sim time (30.7 s): the same stretch of gyro noise each time | the gyro's noise (its reading less the IMU's true turn) matched run to run, correlation 0.9999999; it carried the gyro +0.24° to +0.28° over each stop | each run draws its own seed (`--seed` repeats one) |
+| 2 | **The push still 0.02 s late.** d(speed)/dt over one odometry step stands for the step's middle, and was low-passed at the odometry's rate and held, against a force held back `odom_lag` sample by sample | the odometry's acceleration lags the truth 0.105 s, its speed 0.075 s (every run); while the brake built, the push came 0.07 m/s² short: gravity read 0.4° nose down | each odometry step's push is set against the IMU's **mean force over that same step** (D5); `cargo test`: a rigid body braking at 2.5 m/s³ read 0.15-0.33° of tilt, now 0.000° at 10, 25 and 50 Hz odometry |
+| 3 | **Ravensim's gyro is 43 times noisier than the car's.** `sensor_noise:=plain`: 0.02 rad/s a reading; the filter is weighed by the Yahboom's measured 6.6e-5 rad/s/√Hz, so it trusts the gyro over a stop | over a 1.6 s stop the gyro's own noise carries ±0.2° (one sigma) | a limit of the test, not of the level body: see below |
+
+The peak's error, % (+ high), each run on its own seed:
+
+| Runs | Before (18 Dec code) | After (#2 fixed) |
+|---|---|---|
+| live, final code, 6 seeds | - | +2, +32, +17, −4, −42, −29 |
+| replayed, 14 seeds: mean | +5 % | −3 % |
+| replayed, 14 seeds: RMS | 22 % | 25 % |
+| replayed, the gyro's noise taken out (its true turn put in), 14 seeds: mean | +4 % | −1 % |
+| the same: RMS | 6 % | 6 % |
+| the same: within 10 % | 13 of 14 | 12 of 14 |
+
+- **The level body's own bias is gone**: +4 to +5 % before, about 0 now. The spread
+  is the same.
+- **One run cannot reliably pass under 10 % in plain Ravensim.** Its gyro alone moves the
+  peak ±20 % either way. With the gyro's noise taken out, 12 of 14 seeds pass (6 % RMS).
+- **`sensor_noise:=measured`** (the Yahboom's model, the filter's own numbers) takes the
+  gyro's drift to under 0.1°, but there the EKF's speed lags 0.34 s (RMS 0.04 m/s) against
+  `odom_lag`'s 0.08: the push is wrong and the peak reads +85 to +100 % (+35 to +39 %
+  replayed with a 0.34 s lag). `odom_lag` must be measured for each setup, the car too.
+- Tried, not kept: the slope learnt less the springs' predicted sway (a speed-up's last
+  0.2° of lean is learnt as road; 0.05° in a `cargo test`), lost in the noise of 9 seeds;
+  the IMU's force taken at each odometry message's own time (uneven samples of the gyro's
+  derivative: ±1.5° of noise).
+- **Left**: `odom_lag` measured on the car; the EKF's 0.34 s lag under `measured`; after the
+  car stands, about 0.3° low for a few seconds (the filter trusts gravity slowly, about 5 s).
+  The s-course still passes with the level body on and off (19 Dec).
 
 ### Fitting the springs from a drive
 
