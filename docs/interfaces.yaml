@@ -987,6 +987,12 @@ topics:
     pub: [pose_check]
     sub: [sensor_watchdog]
     note: A challenger (TODO 210, pose_source:=ndt) - who leads ekf_global's pose, 10 Hz. Name pose_check; level OK (NDT, the GPS agrees), WARN (NDT with the GPS in doubt - silent, no fix, unsure, jumped or judged wrong; or the GPS leading while NDT is lost or judged wrong), ERROR (HOLD - neither trusted); message the source, a colon, and why, such as "NDT - GPS 4.8 m off NDT, judged wrong; NDT carries on". Values source, ndt, gps (each "ok" or why not), gap_m and nees (the 5 s window's mean NDT-GPS gap and d'(S_ndt + S_gps)^-1 d), score (NDT's median score per point), handovers, seeds. The sensor watchdog's pose_check input (kind status, FAULT at ERROR, stop) holds navigation on HOLD, and on its silence.
+  /localization/level_body/status:
+    type: diagnostic_msgs/msg/DiagnosticStatus
+    pub: [level_body]
+    sub: [sensor_watchdog]
+    live: []  # only with level_body:=true (off by default)
+    note: The level body (aav_level_body, TODO 5c), 5 Hz. Name level_body; level OK, or WARN for an IMU self-check warning (a gyro offset while still, an axis's spread, the 10 Hz line too big or gone) or a stale input (the frames eased to level). Values state (WAITING, LEVEL, STALE), roll, pitch (the body's sway, rad), tilt_roll, tilt_pitch, pred_roll, pred_pitch (the springs'), slope_roll, slope_pitch, yaw, yaw_rate (the EKF's), gyro_z (the raw gyro), capped, still_s; after a hard stop step_t, step_pitch, step_pred (numbers joined by spaces - measured against the model); after a still window selfcheck, line_10hz, offset_x, offset_y, spread_gx..spread_az, allan_tau, allan_gx, allan_gy, allan_ax, allan_ay. The sensor watchdog's status_level_body input (only with level_body:=true; stop false) shows its WARN and never stops. 0.8's body panel (docs/designs/2026-12-18_places-home.md) draws it.
   /localization/gps/fix:
     type: sensor_msgs/msg/NavSatFix
     pub: [navsat_transform]
@@ -1216,10 +1222,10 @@ topics:
   # --- frames and plumbing ---
   /tf:
     type: tf2_msgs/msg/TFMessage
-    pub: [ekf_local, ekf_global, robot_state_publisher]
-    sub: [debug_hud, dev_window, web_views, web_cars]
+    pub: [ekf_local, ekf_global, robot_state_publisher, level_body]
+    sub: [debug_hud, dev_window, web_views, web_cars, voxel_map]
     live: [turtle, sim, car, replay, bench]
-    note: map -> odom (ekf_global), odom -> base_link (ekf_local), moving joints (robot_state_publisher).
+    note: map -> odom (ekf_global), odom -> base_link (ekf_local), moving joints (robot_state_publisher). With level_body:=true (off by default, TODO 5c, docs/designs/2026-12-18_level-body.md) also two leaf frames from level_body - base_link -> body (the body's sway about its pivots) and body -> body_lidar (the lidar's mast), each new IMU value (about 50 Hz) stamped with its stamp less the IMU's lag, eased to level and stamped now while stale; voxel_map reads them then (level_body:=true) to level its cloud at each cloud's stamp.
   /tf_static:
     type: tf2_msgs/msg/TFMessage
     pub: [robot_state_publisher, map_to_odom_no_gps]

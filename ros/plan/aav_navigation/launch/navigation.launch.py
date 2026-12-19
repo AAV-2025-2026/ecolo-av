@@ -100,6 +100,10 @@ Switches:
   voxel_map:=true         (with lidar:=true) the one voxel map (aav_voxel_map, TODO 22, a
                           challenger): the local costmap's cubes from the live map; the
                           stop zone keeps the scan or voxels' cubes
+  level_body:=true        with voxel_map: its cloud levelled by the level body's frames
+                          (base_link -> body -> body_lidar, aav_level_body, TODO 5c)
+  deskew:=true            with voxel_map: each lidar point moved to the cloud's stamp by
+                          its own time field and the odometry (none: no change)
   kerbs:=true             (with lidar:=true) the Rust voxels node's step finder: the local
                           costmap's kerb_layer and the stop zone's steps source (TODO 119)
   people:=false           with behaviour and things: no stop for people (a person's
@@ -868,6 +872,12 @@ def generate_launch_description():
                               description='true (with lidar:=true): the one voxel map '
                                           '(aav_voxel_map, TODO 22, a challenger): the local '
                                           'costmap reads its cubes; the stop zone does not'),
+        DeclareLaunchArgument('level_body', default_value='false',
+                              description='true (with voxel_map): voxel_map levels the '
+                                          "lidar's cloud by the level body's frames"),
+        DeclareLaunchArgument('deskew', default_value='false',
+                              description='true (with voxel_map): each lidar point moved to '
+                                          "the cloud's stamp (a per-point time field)"),
         DeclareLaunchArgument('lidar_group', default_value='true',
                               description='true: lidar_scan, voxels, things and '
                                           'radar_clusters in one program (aav_lidar_group: '

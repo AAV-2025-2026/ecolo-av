@@ -1300,3 +1300,19 @@ def test_the_detectors_runtime_is_not_the_backend_argument():
     detector = declared(load('aav_detector', 'detector.launch.py'))
     assert 'detector_backend' in detector
     assert 'backend' not in detector
+
+
+def test_the_level_body_is_off_until_asked_and_only_warns():
+    def level(actions):
+        return [a for a in actions if isinstance(a, Node)
+                and (a.node_package, a.node_executable) == ('aav_level_body', 'level_body')]
+
+    plain = started(SIM)
+    assert not level(plain)
+    assert 'status_level_body' not in included(plain)['watchdog.launch.py']['inputs'].split(',')
+    on = started(SIM, level_body='true', deskew='true')
+    assert len(level(on)) == 1
+    sent = included(on)
+    assert 'status_level_body' in sent['watchdog.launch.py']['inputs'].split(',')
+    assert sent['navigation.launch.py']['level_body'] == 'true'
+    assert sent['navigation.launch.py']['deskew'] == 'true'

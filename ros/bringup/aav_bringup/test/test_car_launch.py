@@ -1463,3 +1463,13 @@ def test_the_peer_world_is_off_by_default_and_needs_its_link():
     on = included(started(CAR, machine='orin', world_peer='true'))
     assert on['world_peer.launch.py']['car_kind'] == 'real'
     assert on['world_peer.launch.py']['virtual_things'] == 'false'
+
+
+def test_the_level_body_runs_on_the_car_only_when_asked():
+    level = ('aav_level_body', 'level_body')
+    plain = started(CAR, machine='all')
+    assert level not in nodes(plain)
+    assert 'status_level_body' not in included(plain)['watchdog.launch.py']['inputs'].split(',')
+    on = started(CAR, machine='all', level_body='true')
+    assert level in nodes(on)
+    assert 'status_level_body' in included(on)['watchdog.launch.py']['inputs'].split(',')

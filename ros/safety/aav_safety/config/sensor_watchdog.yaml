@@ -150,6 +150,13 @@ sensor_watchdog:
       kind: cloud
       max_age: 1.0
       stop: false
+    status_level_body:      # 5 Hz, only with level_body:=true (TODO 5c); WARN: the IMU's
+      topic: /localization/level_body/status   # self-check, or a stale input. Never stops
+      kind: status
+      status_name: level_body
+      min_level: 1
+      max_age: 2.0
+      stop: false
     # Our own nodes (Ben, 14 Nov: warn only, no lock): kind node, topic = the node's full
     # name, looked for in the ROS graph each tick. Each respawns 1 s after it dies, so 3 s
     # gone is a node that keeps dying or hangs. sim.launch.py adds the ones it starts.

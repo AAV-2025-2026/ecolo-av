@@ -423,7 +423,8 @@ def test_the_configs_status_inputs_are_good_rules_that_only_warn():
         params = yaml.safe_load(f)['sensor_watchdog']['ros__parameters']
     status = {k: v for k, v in params.items() if isinstance(v, dict) and v['kind'] == 'status'}
     assert set(status) == {'status_costmap_local', 'status_costmap_global', 'status_planner',
-                           'status_navigator', 'status_mpc', 'pose_check'}
+                           'status_navigator', 'status_mpc', 'pose_check',
+                           'status_level_body'}
     for name, p in status.items():
         rule = Rule(name, p['topic'], 'status', p['max_age'], stop=p['stop'],
                     status_name=p.get('status_name', ''), min_level=p.get('min_level', 2),

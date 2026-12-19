@@ -146,6 +146,10 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            lidar's scan; the Hall page gives it its start from NDT)
       [gps_cov_scale:=1.0] (gps_guard's cov_scale: each GPS pose's sigma times this for
                            ekf_global; at least 1. 1, the car's default: as navsat says)
+      [level_body:=false] (true, where the machine runs localization: the level body,
+                           aav_level_body, TODO 5c: the IMU's tilt as base_link -> body ->
+                           body_lidar; its self-check on the watchdog, WARN only. Untested
+                           on the car)
       [watch_hud:=true]   (the safety drivers rely on the HUD: the sensor watchdog stops
                            navigation and the AI slot while its /hud/heartbeat is missing. false:
                            a session with no HUD screen, said in the test card)
@@ -1002,6 +1006,8 @@ def launch_setup(context):
                                + ',speed'
                                + (',steering' if steering_measured(role) else '')
                                + (',hud' if flag('watch_hud') else '')
+                               # The level body's self-check: WARN only (TODO 5c).
+                               + (',status_level_body' if flag('level_body') else '')
                                + (',lidar' if on('lidar') else '')
                                + ''.join(f',{c}_stream' for c in streaming),
                                watchdog_impl=impls['watchdog_impl']))
@@ -1165,6 +1171,11 @@ def launch_setup(context):
                                start_y=arg('start_y'), start_yaw=arg('start_yaw'),
                                start_yaw_sigma=arg('start_yaw_sigma'),
                                localization_health_impl=impls['localization_health_impl']))
+        if flag('level_body'):
+            # The level body (TODO 5c): the IMU's tilt as two leaf frames; its numbers
+            # (the IMU's noise, its lag, the springs) from vehicle.yaml and imu_yahboom.yaml.
+            actions.append(Node(package='aav_level_body', executable='level_body',
+                                name='level_body'))
     if on('navigation'):
         # Always pass a map: an empty `map` here would override navigation's own default,
         # because included launch files share launch arguments.
@@ -1519,6 +1530,10 @@ def generate_launch_description():
                               description='the names the web page answers to beside '
                                           "localhost, the computer's own name and IP "
                                           'addresses (comma-separated)'),
+        DeclareLaunchArgument('level_body', default_value='false',
+                              description='true, where the machine runs localization: the '
+                                          "level body (aav_level_body, TODO 5c): the IMU's "
+                                          'tilt as base_link -> body -> body_lidar'),
         DeclareLaunchArgument('watch_hud', default_value='true',
                               description='true: the sensor watchdog stops navigation and the AI '
                                           "slot while the HUD's /hud/heartbeat is missing; "

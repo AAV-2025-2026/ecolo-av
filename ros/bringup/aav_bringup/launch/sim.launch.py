@@ -390,6 +390,11 @@ bench's argument names:
                       0: off)
   body_springs:=true  the body on springs (vehicle.yaml's body_springs:): braking, speeding
                       up and turning pitch and roll the sensors; off by default, a flat body
+  level_body:=true    the level body (aav_level_body, TODO 5c): the IMU's tilt as
+                      base_link -> body -> body_lidar, voxel_map's cloud levelled with it;
+                      the IMU's self-check on the watchdog (warn only). Off by default
+  deskew:=true        voxel_map moves each lidar point to the cloud's stamp (a per-point
+                      time field; Ravensim's lidar has none: no change). Off by default
   places:=true        the web page's Places tab, Hall, Lot and Campus (their tools run in
                       this repository); hall_scene:=hall; the Lab too, in maps/scenes/lab
                       unless lab:= names another folder
@@ -748,7 +753,7 @@ def launch_setup(context):
                       'map', 'reversing', 'watchdog', 'faults',
                       'ghost', 'plan_around', 'watch_hud', 'geofence', 'voxels',
                       'screen_cubes', 'behaviour', 'things', 'kerbs', 'lidar_group',
-                      'world_peer', 'virtual_things', 'nav_group')}
+                      'world_peer', 'virtual_things', 'nav_group', 'level_body', 'deskew')}
     if flag['virtual_things'] and not flag['world_peer']:
         raise ValueError('virtual_things:=true needs world_peer:=true: the world link '
                          'brings the virtual things in')
@@ -1016,6 +1021,7 @@ def launch_setup(context):
                                virtual_things=flag['virtual_things'],
                                voxels=flag['voxels'], kerbs=flag['kerbs'],
                                voxel_map=flag['voxel_map'], nav_group=flag['nav_group'],
+                               level_body=flag['level_body'], deskew=flag['deskew'],
                                lidar_group=str(lidar_group).lower(),
                                radar_clusters=str(radar_in_nav).lower(),
                                radar_minimum_points='5',
@@ -1109,6 +1115,14 @@ def launch_setup(context):
                                ndt_map=ndt_map, ndt_chunks=ndt_chunks,
                                ndt_x=start_x, ndt_y=start_y,
                                ndt_yaw=start_yaw, **here))
+    if flag['level_body']:
+        # The level body (TODO 5c): the IMU's tilt as base_link -> body -> body_lidar, for
+        # voxel_map. Ravensim's IMU is no Yahboom (no 10 Hz line, no lag): its self-check
+        # judges the run against itself only, and the frames carry no lag.
+        actions.append(Node(package='aav_level_body', executable='level_body',
+                            name='level_body',
+                            parameters=[{'use_sim_time': True, 'model_checks': False,
+                                         'imu_lag': 0.0}]))
     if flag['watchdog']:
         # What this world has, and the camera only where something reads it: watching it
         # costs one more stream of pictures.
@@ -1127,6 +1141,8 @@ def launch_setup(context):
                   # Ego's speed against the wheels' (TODO 207): a stuck throttle.
                   + ['speed']
                   + (['hud'] if flag['hud'] or flag['watch_hud'] else [])
+                  # The level body's self-check: warn only (TODO 5c).
+                  + (['status_level_body'] if flag['level_body'] else [])
                   + our_nodes(nav=flag['nav'], costmap=vehicle.check_costmap(arg('costmap')),
                               planner=planner, tracker=tracker,
                               navigator=vehicle.check_navigator(arg('navigator')),
@@ -1455,6 +1471,13 @@ def generate_launch_description():
         DeclareLaunchArgument('body_springs', default_value='false',
                               description='true: the body on springs (vehicle.yaml '
                                           'body_springs:), the sensors pitch and roll with it'),
+        DeclareLaunchArgument('level_body', default_value='false',
+                              description='true: the level body (aav_level_body, TODO 5c): '
+                                          "the IMU's tilt as base_link -> body -> body_lidar; "
+                                          "voxel_map levels the lidar's cloud with it"),
+        DeclareLaunchArgument('deskew', default_value='false',
+                              description='true: voxel_map moves each lidar point to the '
+                                          "cloud's stamp (needs a per-point time field)"),
         DeclareLaunchArgument('world_peer', default_value='false',
                               description='true: the peer-to-peer world (aav_peer world_link '
                                           'and sim_bodies): share bodies on the world domain'),
