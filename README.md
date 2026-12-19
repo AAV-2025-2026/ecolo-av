@@ -197,6 +197,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `build` | compiles our ROS packages |
 | `test` | every test and the style check, on this computer only |
 | `lint` | checks our Python against ROS's style rules |
+| `hard-stop` | A hard stop in Ravensim, scored: does the level body follow the body's real sway, and does the voxel map put cubes on the empty road while the car pitches? Springs and the level body on; a verdict line and `hard_stop.json` in `~/aav-tests/hard-stop/`. This computer only |
 | `like-ci` | `tools/test.sh` as GitHub's CI sees the repo: a clean checkout of the last commit, no `models/` or `maps/`, so a test that needs a file git doesn't have fails here first. Commit first; about half an hour the first time |
 | `rust-lint` | Clippy, Rust's linter, on every Rust program, the ROS nodes and windows too; after `build`. Half an hour the first time, then about a minute |
 | `docs` | builds the web pages and the PDFs into `docs/html/` (not in git), for reading offline; the published copy is <https://aav-2025-2026.github.io/ecolo-av/> |
