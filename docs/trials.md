@@ -640,7 +640,7 @@ Sway: m/s² RMS, the whole tour. Every leg reached on every map.
 | Gate | Must hold | Result |
 |---|---|---|
 | **1, format** | the same lanes as Lanelet2 (centres within 5 cm, the same stop lines: the step 2 and 3 tests); every leg driven; sway within one run's noise of Lanelet2's | **passes**: 12/12 legs; sway 0.046 against 0.048 and 0.129 against 0.123, inside one leg's run-to-run spread (0.11 to 0.15 on the campus's first leg) |
-| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | not run here: [gate 2](#the-lane-layer-gate-2-19-dec) (19 Dec), 3 runs a leg: not passed (University 29 % over, after three fixes) |
+| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | not run here: [gate 2](#the-lane-layer-gate-2-19-dec) (19 Dec), 3 runs a leg: not passed (University 29 % over, after three fixes); [again](#the-lane-layer-gate-2-again-19-dec-afternoon), lots left to the lattice: not passed (University 29 %, campus 18 % over) |
 
 How it ran: `pixi run measure controllers --trackers mpc --tours university campus --runs 2
 --launch path:=lane_lanemap` (and `path:=lane`; `path:=lane lane_graph:=lanelet2 --runs 1`),
@@ -734,6 +734,104 @@ university campus --runs 3 --launch path:=lane_lanemap` (and `path:=lane`), one 
 time; `tools/lane_score.py` (and `--lanemap maps/campus/chunks-1`) on each
 `results.json`. The runs: `log/controller-compare/20261219-063525` and `-070605`
 (before), `-074017` (fix 1), `-083417` and `-090551` (after).
+
+## The lane layer, gate 2, again (19 Dec, afternoon)
+
+Gate 2 left one cause: lot P4's aisles. The lane layer has them as lanes (OpenStreetMap's
+`service=parking_aisle`); `lanes.yaml` has no lanes in lots, so the lattice drives out.
+
+**Result: still not passed.** The two legs out of P4 got better (one now ties), but
+University Drive is still 29 % over and the campus 18 % over, outside the spread. The
+default stays `lanes.yaml`; steps 9 and 11 wait.
+
+### The choice: lots left to the lattice
+
+| Option | Measured first (`lanelets --spots`, offline) | Chosen? |
+|---|---|---|
+| (a) no join tighter than the car (2.86 m, full lock, `vehicle.yaml`) | the importer already does it in P4: of the campus's 17 joins under 2.86 m, **none** is in P4. The tight bits (1.3-1.8 m, 1.7 m of 95) come from the planner rounding short pieces of line. The real cost is the way: along the aisles 97 m and 424° turned, against 83 m and 272° | no: it cannot remove the extra 150° |
+| **(b) the planner leaves a lot's aisles to the lattice** | 83 m, 327° (University's first leg); 46 m, 231° (the campus's, 58 m and 306° before; `lanes.yaml` 47 m, 285°) | **yes**: the map stays true (an aisle is a lane, for parking later), and it scores best |
+
+How it works:
+
+| Part | What |
+|---|---|
+| `campus_lanelet.py` | each lanelet carries OpenStreetMap's `highway=` tag; an aisle `service=parking_aisle`, and so does a join into or out of one |
+| `lanemap-import` | the lane's `kind`: the `highway` value, or `parking_aisle` (`lanelet_map::PARKING_AISLE`) |
+| the planner | `LaneRouter::from_layer` drops `parking_aisle` lanes from its routing copy: a car in a lot is off the lanes, the lattice drives it out, the lanes start at the lot's exit (as on `lanes.yaml`) |
+| everything else | behaviour, the costmap, the MPC's corridor, lane pose, the views: the aisles are still lanes |
+| tests | `lanelet-map`: an aisle imports as `parking_aisle`, kept through the text and the routing model; `lattice-planner --test lanemap`: an aisle stays in the map, the planner's line takes the road's lane; `test_campus_lanelet.py`: the aisle and its joins tagged |
+
+### Sway (m/s² RMS, the whole tour) and legs
+
+| Map | Lot | University | Campus |
+|---|---|---|---|
+| `lanes.yaml` (this afternoon) | 12/12, **0.021** (0.020-0.023) | 9/9, **0.035** (0.034-0.037) | 9/9, **0.105** (0.100-0.109) |
+| the lane layer, the morning (aisles as lanes) | 12/12, 0.021 (0.019-0.022) | 9/9, 0.049 (0.048-0.051) | 9/9, 0.120 (0.114-0.123) |
+| **the lane layer, aisles to the lattice** | 12/12, **0.019** (0.017-0.021) | 9/9, **0.045** (0.042-0.048) | 9/9, **0.124** (0.118-0.132) |
+| the lane layer against `lanes.yaml` | tie | **+29 %** | **+18 %**, outside the spread |
+
+Brackets: the three runs' lowest and highest. Every leg reached on every run.
+
+### Per leg (mean of 3 runs)
+
+| Leg | `lanes.yaml` | the lane layer, morning | the lane layer, now |
+|---|---|---|---|
+| University: onto University Drive (from P4) | 0.097 | 0.147 | **0.133** |
+| University: down University Drive | 0.009 | 0.008 | 0.009 |
+| University: round the bend south | 0.025 | 0.026 | 0.029 |
+| Campus: out of the lot (from P4) | 0.111 | 0.152 | **0.111** (tie) |
+| Campus: along the road | 0.107 | 0.125 | 0.133 |
+| Campus: round the bend | 0.101 | 0.106 | 0.118 |
+
+`lanes.yaml`'s own legs moved between the morning and now (onto University Drive 0.110 to
+0.097, along the road 0.113 to 0.107): one leg's runs spread by 0.03-0.05.
+
+### Keeping the lane (by `lanes.yaml`'s lanes)
+
+| Map | University: in the lane, over the centre line | Campus: in the lane, over the centre line, crossings |
+|---|---|---|
+| `lanes.yaml` | 100 %, 0 % | 89 %, 11 %, 8 |
+| the lane layer, now | 100 %, 0 % | **98 %, 1 %**, 4 |
+
+The lane layer keeps its lane better; it sways more.
+
+### Tried and dropped: every service road to the lattice
+
+A trial (not kept): the planner also left every unpainted service road to the lattice
+(`lanes.yaml` has lanes on painted roads only). University: 0.046, no better; the campus
+failed 6 of 9 legs ("no path (208)": the car in the lot was too far from any lane left).
+So the service roads are not the cause.
+
+### What is left
+
+The gap is now on the turns: onto University Drive from P4's exit road, and the campus's
+two long legs. Next: compare the two maps' plans turn by turn there (`lanelets --curves
+--dump`), the way the University Drive straight was fixed; then gate 2 again.
+
+### What Ben must run
+
+The new `kind` is only in a lane layer made by this branch's importer. Today's campus
+layers (`maps/campus/lanemap.yaml`, `chunks-1/lanemap/`) have none, so on them the
+planner still routes along the aisles; the car's own tiles (`maps/campus/chunks`) have
+no lane layer at all, and `lane_graph:=lanemap` refuses them, saying so.
+
+| Step | Command (main checkout) | What it does |
+|---|---|---|
+| 1 | `pixi run get campus-osm` | moves the old `maps/carla/` download to `maps/osm/`, where `pixi run campus` reads it |
+| 2 | `pixi run campus` | `campus.osm`, `lanemap.yaml` with kinds, and the lane layer into `maps/campus/chunks` (a real folder today, not the link) |
+| 3 | `cd ros/bringup/aav_description/map-tiles && cargo run --release --features sdf --bin tile-layers -- ../../../../maps/campus/chunks-1 --lanemap ../../../../maps/campus/lanemap.yaml` | the same layer into `chunks-1`, which the simulator's `lanemap:=world` reads |
+
+Until then `lane_graph:=lanemap` behaves as this morning; the default (`lanes.yaml`) is
+untouched.
+
+How it ran: as gate 2, one at a time, alone on this Mac:
+`AAV_SIM_DOMAIN=150 pixi run measure controllers --trackers mpc --tours university campus
+--runs 3 --launch path:=lane_lanemap lanemap:=<tiles>` (a copy of `chunks-1` in `/tmp`
+whose `lanemap/` this branch's importer made: the same lanes, with kinds); `--tours lot
+--launch path:=lane_lanemap` (the lot has no lanes); `--tours lot university campus
+--launch path:=lane`; `tools/lane_score.py` on each `results.json`. The runs:
+`log/controller-compare/20261219-102618` (the lane layer), `-104801` (`lanes.yaml`),
+`-111834` (the lane layer, lot), `-112859` (the service-road trial).
 
 ## The diffusion planner (gone 13 Dec)
 

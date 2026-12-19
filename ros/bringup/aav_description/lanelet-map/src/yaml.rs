@@ -153,9 +153,18 @@ pub struct LaneItem {
     /// The street's name.
     #[serde(default)]
     pub road: Option<String>,
-    /// OpenStreetMap's `highway=` value.
+    /// OpenStreetMap's `highway=` value, or `parking_aisle` for a lot's aisle
+    /// ([`crate::PARKING_AISLE`]).
     #[serde(default)]
     pub kind: Option<String>,
+}
+
+impl LaneItem {
+    /// Is it a lane along a parking lot's aisle ([`crate::PARKING_AISLE`])?
+    #[must_use]
+    pub fn is_parking_aisle(&self) -> bool {
+        self.kind.as_deref() == Some(crate::PARKING_AISLE)
+    }
 }
 
 /// A stop line.
@@ -578,6 +587,7 @@ impl LaneLayer {
                         .map(|s| s.iter().copied().collect())
                         .unwrap_or_default(),
                     road: l.road.clone(),
+                    kind: l.kind.clone(),
                 },
             );
             let known = |id: &Id| lane_ids.contains(id) && *id != l.id;

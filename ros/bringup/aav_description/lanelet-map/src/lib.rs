@@ -176,6 +176,23 @@ pub struct Lanelet {
     pub rules: Vec<Id>,
     /// The street's name (a lane layer's `road`, Lanelet2's `name` tag), if any.
     pub road: Option<String>,
+    /// What kind of way it is (a lane layer's `kind`): OpenStreetMap's `highway=` tag, or
+    /// [`PARKING_AISLE`] for a lot's aisle (`service=parking_aisle`), if any.
+    pub kind: Option<String>,
+}
+
+/// The `kind` of a lane along a parking lot's aisle (OpenStreetMap's
+/// `service=parking_aisle`). It is a lane on the map; the lane-centre planner leaves it to
+/// the lattice and takes the lanes from the lot's exit on (19 Dec, the lane layer's gate 2).
+pub const PARKING_AISLE: &str = "parking_aisle";
+
+/// A lanelet's kind from its tags: [`PARKING_AISLE`] for `service=parking_aisle`, else
+/// the `highway` tag, if any.
+fn kind_of(tags: &HashMap<String, String>) -> Option<String> {
+    if tags.get("service").map(String::as_str) == Some(PARKING_AISLE) {
+        return Some(PARKING_AISLE.to_string());
+    }
+    tags.get("highway").filter(|v| !v.is_empty()).cloned()
 }
 
 impl Lanelet {
@@ -598,6 +615,7 @@ impl LaneletMap {
                             speed_limit,
                             rules: members("regulatory_element"),
                             road: t.get("name").filter(|n| !n.is_empty()).cloned(),
+                            kind: kind_of(&t),
                         },
                     );
                 }

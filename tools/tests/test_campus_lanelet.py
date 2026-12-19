@@ -384,3 +384,21 @@ def test_each_lanes_right_line_is_the_kerb():
     assert lanes
     assert all(kind[lane['right']] == 'curbstone' for lane in lanes)
     assert all(kind[lane['left']] == 'line_thin' for lane in lanes)
+
+
+def test_a_lots_aisle_and_the_joins_into_it_are_tagged_parking_aisle():
+    # The T, its north road a lot's aisle: the lane layer's kind (lanemap-import), so the
+    # planner leaves it to the lattice and takes the lanes from the lot's exit on (19 Dec).
+    t = roads()
+    t[0]['kind'] = 'tertiary'
+    t[1].update(kind='service', service='parking_aisle')
+    osm, _ = campus_lanelet.build(t)
+    lanelets = [tags for _, _, tags in osm.relations if 'turn' not in tags
+                and tags.get('one_way') == 'yes']
+    east = [tags for tags in lanelets if tags['name'] == 'East']
+    north = [tags for tags in lanelets if tags['name'] == 'North']
+    assert east and all(tags['highway'] == 'tertiary' and 'service' not in tags
+                        for tags in east)
+    assert north and all(tags['service'] == 'parking_aisle' for tags in north)
+    joins = [tags for _, _, tags in osm.relations if 'turn' in tags]
+    assert joins and all(tags.get('service') == 'parking_aisle' for tags in joins)

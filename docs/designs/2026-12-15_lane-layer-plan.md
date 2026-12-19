@@ -287,6 +287,7 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | The lot | | `lane_graph:=lanemap` refused to start on a world with no lanes: now the lattice alone, as `lanes_yaml` there |
 | Fixed | | (1) a "detour" route the lattice drove anyway: the lattice's own path decides; (2) a lane at a kerb: its centre between its line and the edge line, as `lanes.yaml`'s (was 0.25 m nearer the kerb); joins eased between; (3) the route line simplified to 5 cm before its corners are rounded. On University Drive the two lines now lie 0.00 m apart (median), bending alike (a test) |
 | Left | | lot P4's aisles are lanes in the layer (none in `lanes.yaml`), with joins at 1.3-1.8 m radius, tighter than the car: the two legs from P4 sway 0.147 / 0.110 and 0.152 / 0.133. Next: those joins no tighter than the car, or lots left to the lattice; gate 2 again |
+| Again (afternoon) | | the importer's joins in P4 were never tighter than the car (the planner's rounding was, 1.7 m of 95); the aisles' way turned 150° more. So the lots go to the lattice: a lane's `kind` is `parking_aisle` (OpenStreetMap's `service=parking_aisle`), kept in the map, left out of the planner's routing. Out of the lot now ties (0.111 / 0.111), onto University Drive 0.133 / 0.097. **Still not passed**: University +29 % (0.045 / 0.035), campus +18 % (0.124 / 0.105), outside the spread ([Trials](../trials.md#the-lane-layer-gate-2-again-19-dec-afternoon)). Steps 9 and 11 wait; next, the turns |
 
 ## Self-review (15 Dec)
 

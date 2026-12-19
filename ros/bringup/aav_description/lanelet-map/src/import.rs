@@ -9,6 +9,7 @@
 //! | beside over a crossable line | `left_lane`, `right_lane` |
 //! | a stop sign's rule and its `ref_line` | a stop line, its `lanes`; each lane's `stop` |
 //! | `speed_limit`, `name` | `speed` (m/s), `road` |
+//! | `highway`; `service=parking_aisle` | `kind`: the `highway` value; `parking_aisle` for a lot's aisle ([`crate::PARKING_AISLE`]) |
 //! | two lanes' lines lying on each other, drawn opposite ways (a two-way road's middle, drawn once a way) | one line, kept as the first lane drew it; the other lane `reversed` with every line of its own, and the two `opposite` |
 //!
 //! Ids are the `.osm`'s (ways' and relations' share one space in maps
@@ -105,6 +106,7 @@ impl LaneLayer {
                 speed: l.speed_limit.map(round),
                 stop,
                 road: l.road.clone(),
+                kind: l.kind.clone(),
                 ..LaneItem::default()
             });
         }

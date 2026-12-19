@@ -131,6 +131,55 @@ fn a_closed_lane_on_the_way_gives_no_plan_and_says_why() {
     assert_ne!(off.how, How::Lattice(Fallback::NoLanePath));
 }
 
+/// [`road`] and a lot's aisle beside it: one lane east along y = -13, 0-40 m.
+fn road_and_aisle(kind: Option<&str>) -> LaneLayer {
+    let mut layer = road(false);
+    layer
+        .lines
+        .push(line(5, Paint::None, &[[0.0, -14.75], [40.0, -14.75]]));
+    layer
+        .lines
+        .push(line(6, Paint::None, &[[0.0, -11.25], [40.0, -11.25]]));
+    layer.lanes.push(LaneItem {
+        id: 40,
+        left: 6,
+        right: 5,
+        dead_end: true,
+        kind: kind.map(str::to_string),
+        ..LaneItem::default()
+    });
+    layer
+}
+
+#[test]
+fn a_lots_aisle_stays_on_the_map_but_the_planner_leaves_it_to_the_lattice() {
+    // 19 Dec, the lane layer's gate 2: out of lot P4 along its aisles the car turned 424
+    // degrees in 97 m, against 272 in 83 m by the lattice.
+    let (start, goal) = (Pose::new(5.0, -13.0, 0.0), Pose::new(35.0, -13.0, 0.0));
+    let service = LaneRouter::from_lanemap(
+        &folder("service", &road_and_aisle(Some("service"))),
+        LaneSettings::default(),
+    )
+    .expect("loads");
+    assert!(service.describe().starts_with("3 lanes"));
+    let along = service
+        .lane_line(&start, &goal, 3.6)
+        .expect("along the lane");
+    assert!(along.iter().all(|p| (p.y + 13.0).abs() < 0.3));
+    let layer = road_and_aisle(Some(lanelet_map::PARKING_AISLE));
+    let dir = folder("aisle", &layer);
+    // Kept in the map, as read.
+    let (read, _) = LaneLayer::load(&dir).expect("reads");
+    assert!(read.lane(40).is_some_and(|l| l.is_parking_aisle()));
+    let aisle = LaneRouter::from_lanemap(&dir, LaneSettings::default()).expect("loads");
+    assert!(aisle.describe().starts_with("2 lanes"));
+    // Off the lanes now: the nearest lane is the road's, 13 m north.
+    let road_line = aisle
+        .lane_line(&start, &goal, 3.6)
+        .expect("the road's lane");
+    assert!(road_line.iter().all(|p| (p.y - 0.25).abs() < 0.05));
+}
+
 #[test]
 fn a_folder_without_the_layer_is_refused() {
     let dir = folder("none", &road(false));

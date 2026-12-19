@@ -414,16 +414,32 @@ impl LaneRouter {
     /// [`LaneRouter::from_lanelets`] (the same model). A start and a goal both on lanes with
     /// no lane path between them give no plan ([`Fallback::NoLanePath`]).
     ///
+    /// A lot's aisles (`kind: parking_aisle`) stay lanes on the map, but the planner
+    /// leaves them to the lattice ([`LaneRouter::from_layer`]).
+    ///
     /// # Errors
     ///
     /// [`LayerError`]: no lane layer in the folder, a tile missing or bad, a validator error.
     pub fn from_lanemap(dir: &Path, settings: LaneSettings) -> Result<Self, LayerError> {
         let (layer, _) = LaneLayer::load_checked(dir, &Checks::default())?;
-        Ok(Self {
+        let mut router = Self::from_layer(layer, settings);
+        router.lanemap = Some(dir.to_path_buf());
+        Ok(router)
+    }
+
+    /// The route level on a lane layer already loaded, its lots' aisles left out: a car in
+    /// a lot drives out by the lattice, and the lanes start at the lot's exit, as on
+    /// `lanes.yaml` (which has no lanes in lots). 19 Dec, the lane layer's gate 2: routed
+    /// along lot P4's aisles the car turned 424 degrees in 97 m (272 in 83 m by the
+    /// lattice), and the two legs out of P4 swayed 14-34 % more than on `lanes.yaml`.
+    #[must_use]
+    pub fn from_layer(mut layer: LaneLayer, settings: LaneSettings) -> Self {
+        layer.lanes.retain(|lane| !lane.is_parking_aisle());
+        Self {
             settings,
             graph: Graph::Lanelets(Box::new(layer.map())),
-            lanemap: Some(dir.to_path_buf()),
-        })
+            lanemap: None,
+        }
     }
 
     /// The tiles folder of the lane layer it routes on (`lane_graph:=lanemap`), if so.

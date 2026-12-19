@@ -580,3 +580,64 @@ fn a_stop_line_across_a_lane_that_runs_on_past_it_is_a_warning() {
     assert!(report.ok(), "{:?}", report.problems);
     assert_eq!(report.of("stops").count(), 1);
 }
+
+#[test]
+fn a_lots_aisle_imports_as_a_parking_aisle_lane_and_a_road_by_its_highway_tag() {
+    // Two lanelets along y = 0: a lot's aisle (OpenStreetMap's service=parking_aisle), then
+    // a tertiary road; and one with no highway tag (another team's Lanelet2 map).
+    let node = |id: i64, x: f64, y: f64| {
+        format!(
+            r#"<node id="{id}" lat="0" lon="0"><tag k="local_x" v="{x}"/><tag k="local_y" v="{y}"/></node>"#
+        )
+    };
+    let way = |id: i64, a: i64, b: i64| {
+        format!(
+            r#"<way id="{id}"><nd ref="{a}"/><nd ref="{b}"/><tag k="type" v="line_thin"/></way>"#
+        )
+    };
+    let lanelet = |id: i64, left: i64, right: i64, tags: &str| {
+        format!(
+            r#"<relation id="{id}"><member type="way" role="left" ref="{left}"/><member type="way" role="right" ref="{right}"/><tag k="type" v="lanelet"/>{tags}</relation>"#
+        )
+    };
+    let parts = [
+        node(1, 0.0, 0.0),
+        node(2, 10.0, 0.0),
+        node(3, 20.0, 0.0),
+        node(4, 30.0, 0.0),
+        node(5, 0.0, 3.5),
+        node(6, 10.0, 3.5),
+        node(7, 20.0, 3.5),
+        node(8, 30.0, 3.5),
+        way(11, 1, 2),
+        way(12, 5, 6),
+        way(13, 2, 3),
+        way(14, 6, 7),
+        way(15, 3, 4),
+        way(16, 7, 8),
+        lanelet(
+            100,
+            12,
+            11,
+            r#"<tag k="highway" v="service"/><tag k="service" v="parking_aisle"/>"#,
+        ),
+        lanelet(200, 14, 13, r#"<tag k="highway" v="tertiary"/>"#),
+        lanelet(300, 16, 15, ""),
+    ];
+    let osm = format!("<osm>{}</osm>", parts.concat());
+    let map = LaneletMap::from_osm(&osm, Origin::default()).unwrap();
+    let (layer, _) = LaneLayer::import(&map);
+    let kind = |id: Id| layer.lane(id).unwrap().kind.clone();
+    assert_eq!(kind(100).as_deref(), Some(PARKING_AISLE));
+    assert_eq!(kind(200).as_deref(), Some("tertiary"));
+    assert_eq!(kind(300), None);
+    assert!(layer.lane(100).unwrap().is_parking_aisle());
+    assert!(!layer.lane(200).unwrap().is_parking_aisle());
+    // Kept through the text and into the routing model.
+    let back = LaneLayer::from_yaml(&layer.to_yaml(), &PathBuf::from("t.yaml")).unwrap();
+    assert!(back.lane(100).unwrap().is_parking_aisle());
+    assert_eq!(
+        back.map().lanelet(200).unwrap().kind.as_deref(),
+        Some("tertiary")
+    );
+}

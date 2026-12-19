@@ -35,6 +35,9 @@ never more than a third of its road (`set_back`). So
   paints the bar and lanes.yaml's stops put it;
 - every lane ends outside the roads it meets (the margin past their edge), so the curved
   join runs forward through the junction, not back from inside it.
+Each lanelet carries OpenStreetMap's highway= tag, and service=parking_aisle along a lot's
+aisle (a join into or out of one too): the lane layer's `kind`, so the planner leaves a
+lot's aisles to the lattice and takes the lanes from the lot's exit on (19 Dec).
 Points carry local_x, local_y (lanelet-map reads them) and lat/lon
 (other Lanelet2 readers).
 
@@ -79,6 +82,7 @@ MIN_JOIN_RADIUS = 1.0       # m: no join turns tighter, even with no room (else 
 MIN_LANE = 1.0              # m: a lane started later to make room for a join keeps this much
 LATER_ROUNDS = 4            # times build moves lanes' starts until every join lands
 LANDED = 0.02               # m: a join landing this little past its lane's start has landed
+PARKING_AISLE = 'parking_aisle'   # OpenStreetMap's service= value for a lot's aisle
 
 
 @dataclass
@@ -401,6 +405,12 @@ def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
     ahead, back = lane_counts(float(road['width']), bool(road['oneway']))
     width = float(road['width'])
     tags = {'one_way': 'yes', 'location': 'urban', 'name': str(road.get('name') or '')}
+    # OpenStreetMap's own tags, for the lane layer's `kind` (lanemap-import): a lot's
+    # aisle stays a lane, and the planner leaves it to the lattice (19 Dec, gate 2).
+    if road.get('kind'):
+        tags['highway'] = str(road['kind'])
+    if road.get('service'):
+        tags['service'] = str(road['service'])
     lanes = []
     for forward, count in ((True, ahead), (False, back)):
         if count == 0:
@@ -593,7 +603,12 @@ def join(osm: Osm, roads: list, lanes: list[Lane], radius: float = None) -> dict
         else:
             left = bezier_bound(a.end[0], a.heading_out, b.start[0], b.heading_in)
             right = bezier_bound(a.end[1], a.heading_out, b.start[1], b.heading_in)
-        osm.lanelet(left, right, {'one_way': 'yes', 'location': 'urban', 'turn': 'yes'})
+        tags = {'one_way': 'yes', 'location': 'urban', 'turn': 'yes'}
+        # A join into or out of a lot's aisle is the aisle's too: the planner leaves
+        # them all to the lattice, and takes the lanes from the lot's exit on.
+        if PARKING_AISLE in (roads[a.road].get('service'), roads[b.road].get('service')):
+            tags['service'] = PARKING_AISLE
+        osm.lanelet(left, right, tags)
     return count
 
 
@@ -699,7 +714,8 @@ def roads_from_osm(osm, kinds, datum, oneway=True, stops=frozenset()) -> list:
                     points = [xy(p) for p in piece]
                     road = {'points': points, 'width': width,
                             'oneway': direction != 0, 'name': tags.get('name', ''),
-                            'kind': tags.get('highway', '')}
+                            'kind': tags.get('highway', ''),
+                            'service': tags.get('service', '')}
                     road.update(stop_ends(points, [k for k, p in enumerate(piece) if p in stops]))
                     roads.append(road)
                 piece = [r]
