@@ -119,7 +119,8 @@ for m in models/*; do
   [[ -e "$m" ]] || continue
   mkdir -p "$OUT/models"
   # A model's folder: its models, not the data that trained them (4 GB on 10 Dec).
-  tar -cf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
+  # -h: a linked model (a worktree's) goes in as the file, not the link.
+  tar -chf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
     | tar -xf - -C "$OUT"
   echo "  $m"
   n=$((n + 1))
