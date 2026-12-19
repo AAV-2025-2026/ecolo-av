@@ -21,6 +21,7 @@ the Lab test himself. The steps: [car day](docs/car-day.md).
 | 4 | The Lab, on stands: pedals, brake, the room recorded, people walking in front ([Lab](docs/car-day.md#lab-the-lab-page-on-stands)) | ⬜ |
 | 5 | A few minutes standing still, recorded: the IMU's noise on the car (`car-fit`, against Betsi's numbers) | ⬜ |
 | 6 | Then from the recordings: the level body's `odom_lag` and fits (0.8 rows 2 and 5c) | ⬜ |
+| 7 | The steering's lag, from the Lab's steering steps. RUN ALL's turn-arounds sweep the steering; a slow steering trails a moving command by about sweep rate × lag, and the sensor watchdog's stuck-steering rule (0.15 rad for 1 s) ends the run (Ravensim, 19 Dec, hidden lag 0.3 s). About 0.1 s (`vehicle.yaml`): nothing to do. 0.2-0.3 s: slower steering sweeps when turning around; the rule stays as it is. Slower: the steering itself (hardware) | ⬜ waits on the Lab |
 
 ## 0.6: feature complete, or close to it
 
