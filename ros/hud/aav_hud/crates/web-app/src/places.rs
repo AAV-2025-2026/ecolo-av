@@ -487,6 +487,45 @@ pub enum Input {
     Again,
     /// E-STOP.
     Estop,
+    /// The record strip's REC, on a place's step.
+    Rec(crate::record::Place, crate::record::Step),
+    /// The record strip's MARK, with its words.
+    Mark(String),
+    /// The record strip's STOP.
+    RecStop,
+}
+
+/// A MARK's words from the query: percent-decoded, printable, at most
+/// [`crate::record::MARK_LEN`] characters.
+fn mark_words(encoded: &str) -> String {
+    let bytes = encoded.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                let byte = bytes
+                    .get(i + 1..i + 3)
+                    .and_then(|h| std::str::from_utf8(h).ok())
+                    .and_then(|h| u8::from_str_radix(h, 16).ok());
+                out.push(byte.unwrap_or(b' '));
+                i += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out)
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(crate::record::MARK_LEN)
+        .collect()
 }
 
 impl Input {
@@ -519,6 +558,12 @@ impl Input {
             "amcl_from_ndt" => Self::AmclFromNdt,
             "again" => Self::Again,
             "estop" => Self::Estop,
+            "rec" => Self::Rec(
+                crate::record::Place::parse(value("place")?)?,
+                crate::record::Step::parse(value("step")?)?,
+            ),
+            "mark" => Self::Mark(value("text").map(mark_words).unwrap_or_default()),
+            "rec_stop" => Self::RecStop,
             _ => return None,
         })
     }
@@ -687,6 +732,8 @@ pub struct PlacesView {
     pub baked: Option<String>,
     pub job: Option<JobView>,
     pub said: Option<String>,
+    /// The record strip (④ Record), on every place's every step.
+    pub strip: crate::record::StripView,
     /// The real car's page (the Orin's; on the ground or its stands): no BAKE there, it
     /// says "bake on a laptop".
     pub real_car: bool,
@@ -720,6 +767,7 @@ pub struct Places {
     /// When AMCL was last started from NDT by itself (the simulator only).
     auto_amcl: Option<Instant>,
     record: VecDeque<String>,
+    strip: crate::record::Strip,
 }
 
 impl Places {
@@ -743,6 +791,7 @@ impl Places {
         Self {
             enabled,
             hall,
+            strip: crate::record::Strip::new(enabled, repo.clone()),
             repo,
             scene,
             ndt_speed: PoseSpeed::default(),
@@ -852,7 +901,25 @@ impl Places {
                 self.stop_move("E-STOP pressed", now);
                 self.note(format!("{stamp} E-STOP pressed on the Places page"));
             }
+            Input::Rec(place, step) => self.strip.rec(place, step, now, stamp),
+            Input::Mark(text) => self.strip.mark(&text, now, stamp),
+            Input::RecStop => self.strip.stop(stamp),
         }
+    }
+
+    /// The record strip's pre-roll (`--preroll`): its two recorders start.
+    pub fn start_preroll(&mut self, now: Instant, stamp: &str) {
+        self.strip.start_preroll(now, stamp);
+    }
+
+    /// The MARKs to publish on `/system/record/mark`.
+    pub fn take_marks(&mut self) -> Vec<String> {
+        self.strip.take_marks()
+    }
+
+    /// The page is closing: every recorder stops (Ctrl-C to its group).
+    pub fn shut(&mut self) {
+        self.strip.shut();
     }
 
     fn note(&mut self, line: String) {
@@ -1032,6 +1099,10 @@ impl Places {
         self.hear(news);
         self.start_amcl_in_sim(now, seen, news, stamp);
         self.watch_job(now, stamp);
+        self.strip.step(now, stamp);
+        for line in self.strip.take_record() {
+            self.note(line);
+        }
         if let Some(h) = self.held {
             if now.duration_since(h.beat) > HOLD {
                 self.let_go(now);
@@ -1295,6 +1366,7 @@ impl Places {
             baked: self.baked.clone(),
             job: job.or_else(|| self.last_job.clone()),
             said: self.said.clone(),
+            strip: self.strip.view(now),
             real_car: matches!(seen.kind, Kind::Real | Kind::Stands),
         }
     }
@@ -1717,6 +1789,24 @@ mod tests {
         assert_eq!(Input::from_query("do=lot_run&course=../etc"), None);
         assert_eq!(Input::from_query("do=lot_run&course=a;rm"), None);
         assert_eq!(Input::from_query("do=fly"), None);
+        // The record strip: a known place and step only; a MARK's words decoded, cut short.
+        use crate::record::{Place, Step};
+        assert_eq!(
+            Input::from_query("do=rec&place=test_track&step=test"),
+            Some(Input::Rec(Place::TestTrack, Step::Test))
+        );
+        assert_eq!(Input::from_query("do=rec&place=moon&step=test"), None);
+        assert_eq!(Input::from_query("do=rec&place=lab"), None);
+        assert_eq!(
+            Input::from_query("do=mark&text=hard+stop%202%0A"),
+            Some(Input::Mark("hard stop 2".into()))
+        );
+        let long = "x".repeat(200);
+        assert_eq!(
+            Input::from_query(&format!("do=mark&text={long}")),
+            Some(Input::Mark("x".repeat(crate::record::MARK_LEN)))
+        );
+        assert_eq!(Input::from_query("do=rec_stop"), Some(Input::RecStop));
         assert_eq!(
             Input::from_query("do=straight"),
             Some(Input::Hold(Move::Straight))

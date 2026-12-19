@@ -31,6 +31,7 @@
 //! | serves | with `--ladder REPO`: `GET /api/ladder`, `GET /api/ladder/session?rung=<id>`, the Tests tab; with `--ladder-run` too (a laptop beside Ravensim, refused with `--profile car`), `POST /api/ladder/run` and `/stop`, from this page's own origin only ([`ladder`]) |
 //! | serves | with `--views DIR --maps DIR` (the screens in the browser, step 3): `GET /api/maps` (each map folder under `DIR`, its `rev` and layers: [`maps`]), `/maps/<map>/...` (its files; a chunk's `.br` or `.gz` as `pixi run campus` made it, never compressed here; `?rev=` cached for good, else `no-cache`), and a `maps` frame on every car's socket, first and when the `rev` changes (looked at every 10 s); `GET /api/streets` and `/api/streets/lots.osm`: the street map for the MAP view ([`streets`]) |
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
+//! | serves | with `--places REPO`: the record strip (Places as the home, step 2; [`record`]): `POST /api/places?do=rec&place=&step=`, `do=mark&text=`, `do=rec_stop`; REC starts `tools/record.sh` in its own process group, STOP is Ctrl-C to it; with `--preroll` two snapshot recorders (`tools/record.sh --preroll`) keep the last minute, asked for it on REC (`ros2 service call /web_preroll_<kind>/snapshot`); MARK publishes `/system/record/mark` (node `web_lab`) |
 //! | serves | with `--lab DIR`: `POST /api/lab?do=<name>`, `GET /api/lab/scene`; `GET /api/lab/esp32` (the Rust ESP32's `/direct`, from `--esp32`, which the page's pedal and steering cards use straight when it answers) and `POST /api/lab/esp32` (one of its echoes, into `DIR/session.log`), from this page's own origin only |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
@@ -54,6 +55,7 @@ mod parts;
 #[cfg(feature = "ros")]
 mod parts_ros;
 mod places;
+mod record;
 mod snapshot;
 mod streets;
 mod views;
@@ -144,6 +146,9 @@ struct Options {
     hall: bool,
     /// `--hall-scene NAME`: the hall's scene, `REPO/maps/scenes/NAME` (`hall`).
     hall_scene: String,
+    /// `--preroll`: with `--places`, the record strip keeps the last minute before REC (two
+    /// snapshot recorders; the car's page, `car.launch.py places:=true`).
+    preroll: bool,
 }
 
 impl Options {
@@ -173,6 +178,7 @@ impl Options {
             places: None,
             hall: false,
             hall_scene: "hall".into(),
+            preroll: false,
         };
         let (mut cert, mut key) = (None, None);
         let mut it = args.iter().skip(1);
@@ -212,6 +218,7 @@ impl Options {
                     o.places = Some(value()?.into()).filter(|p: &PathBuf| !p.as_os_str().is_empty())
                 }
                 "--hall" => o.hall = true,
+                "--preroll" => o.preroll = true,
                 "--hall-scene" => {
                     let name = value()?;
                     o.hall_scene = places::plain(name)
@@ -2081,6 +2088,15 @@ mod feed {
         );
         let places_news: Arc<std::sync::Mutex<places::News>> = Arc::default();
         let (amcl_tx, amcl_rx) = std::sync::mpsc::channel();
+        let (mark_tx, mark_rx) = std::sync::mpsc::channel::<String>();
+        if opts.preroll && places.is_enabled() {
+            let stamp = panel_core::calibration::utc_stamp(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs()),
+            );
+            places.start_preroll(Instant::now(), &stamp);
+        }
         let monitor: Arc<std::sync::Mutex<Monitor>> = Arc::default();
         let (cloud_tx, clouds) = std::sync::mpsc::sync_channel::<lab_ros::Cloud>(2);
         let _lab_thread = if opts.lab.is_some() || opts.places.is_some() {
@@ -2089,6 +2105,7 @@ mod feed {
                 Arc::clone(&monitor),
                 Arc::clone(&places_news),
                 opts.places.is_some().then_some(amcl_rx),
+                opts.places.is_some().then_some(mark_rx),
                 Arc::clone(&stop),
             )?)
         } else {
@@ -2212,6 +2229,9 @@ mod feed {
                     if let Some(p) = places.take_amcl_start() {
                         let _ = amcl_tx.send(p);
                     }
+                    for text in places.take_marks() {
+                        let _ = mark_tx.send(text);
+                    }
                     let lines = places.take_record();
                     if let (false, Some(path)) = (lines.is_empty(), &places_session) {
                         if let Some(dir) = path.parent() {
@@ -2278,7 +2298,9 @@ mod feed {
                 }
                 thread::sleep(DRAIN);
             }
-            // Ctrl-C (the node's handler) or the node failed: the server stops too.
+            // Ctrl-C (the node's handler) or the node failed: the server stops too, and the
+            // record strip's recorders close their bags.
+            places.shut();
             stop.store(true, Ordering::SeqCst);
         })?)
     }
@@ -2379,7 +2401,7 @@ mod tests {
     fn the_lab_is_off_by_default_and_from_its_own_page_only() {
         let o = Options::parse(&args(&[])).expect("ok");
         assert!(o.lab.is_none() && !o.stands);
-        assert!(o.places.is_none() && !o.hall && o.hall_scene == "hall");
+        assert!(o.places.is_none() && !o.hall && o.hall_scene == "hall" && !o.preroll);
         let o = Options::parse(&args(&[
             "--places",
             "/r",

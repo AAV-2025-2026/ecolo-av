@@ -90,6 +90,7 @@ details.why code{white-space:pre-wrap}
 .cargrid .inputs{height:420px}
 /* The Places tab's Lab page */
 .places{display:flex;gap:6px;margin:0 0 10px}.places button.on{border-color:var(--red);color:var(--red)}
+.steps{display:inline-flex;gap:4px}.steps button.on{border-color:var(--red);color:var(--red)}.strip{position:sticky;top:0;z-index:2}
 .step h2 .n{display:inline-block;min-width:30px;color:var(--red)}
 .step .say{font-size:17px;margin:4px 0 8px}
 .held.held{background:var(--red);color:#fff}
@@ -247,6 +248,12 @@ details.why code{white-space:pre-wrap}
 </section>
 <section id="places">
   <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="campus">Campus</button></div>
+  <div class="card strip" id="rec-strip"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
+    <span class="steps"><button data-plstep="map">① Map</button><button data-plstep="watch" class="on">② Watch</button><button data-plstep="test">③ Test</button><button data-plstep="process">⑤ Process</button></span>
+    <b id="rec-dot" class="st">④ REC off</b><span id="rec-time">-</span><span id="rec-size" class="note"></span><span id="rec-free" class="note"></span>
+    <button id="rec-go" class="go">● REC</button><input id="rec-words" placeholder="what happened (MARK)" maxlength="80" style="width:16em"><button id="rec-mark">MARK</button><button id="rec-stop" class="stop">■ STOP</button></div>
+    <p class="note" id="rec-say"></p>
+    <p class="note">④ Record, on every step: REC keeps the last minute from before it too (the IMU, odometry and commands 60 s; the lidar and cameras 10 s), so press it after a good hard stop. MARK puts your words in the bag. Recording only listens: it sends nothing to the car.</p></div>
   <p class="note">Map a place: record it, bake it. The tests that run there are on the <b>Tests</b> tab, each open once its place is mapped.</p>
   <div id="pl-lab">
   <p id="lab-off" class="warn"></p>
@@ -1222,7 +1229,10 @@ function labTab(s) {
 }
 
 // ---- The Places tab's Hall, Lot and Campus (aav_web --places REPO): POST /api/places ----
-let place = "lab", side = "virtual", courses = null, lotPick = "", coursePick = "";
+let place = "lab", side = "virtual", courses = null, lotPick = "", coursePick = "", plStep = "watch";
+// The record strip (④ Record): its place is the page's, its step the step picked.
+const stripPlace = () => place === "lot" ? "test_track" : place;
+document.querySelectorAll("[data-plstep]").forEach(b => b.onclick = () => { plStep = b.dataset.plstep; if (last) placesTab(last); });
 const plAct = (name, more) => fetch("/api/places?do=" + name + (more || "") + ownQuery(), {method: "POST"}).catch(() => null);
 const courseQuery = () => "&course=" + encodeURIComponent(coursePick) + "&follower=" + encodeURIComponent($("pl-follower").value);
 document.querySelectorAll("[data-pl]").forEach(b => b.onclick = () =>
@@ -1233,6 +1243,28 @@ document.addEventListener("click", e => {
   if (b && !b.disabled) plAct("campus_bake", "&area=" + encodeURIComponent(b.dataset.bake));
 });
 document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { place = b.dataset.place; if (last) placesTab(last); });
+$("rec-go").onclick = () => plAct("rec", "&place=" + stripPlace() + "&step=" + plStep);
+$("rec-mark").onclick = () => { plAct("mark", "&text=" + encodeURIComponent($("rec-words").value)); $("rec-words").value = ""; };
+$("rec-stop").onclick = () => plAct("rec_stop");
+const gb = b => b == null ? "?" : (b / 1e9).toFixed(1) + " GB";
+function stripNow(p, own) {
+  document.querySelectorAll("[data-plstep]").forEach(b => b.classList.toggle("on", b.dataset.plstep === plStep));
+  const st = p && p.strip;
+  $("rec-strip").hidden = !st;
+  if (!st) return;
+  for (const id of ["rec-go", "rec-mark", "rec-stop"]) $(id).disabled = !own;
+  $("rec-go").disabled = !own || st.recording;
+  $("rec-mark").disabled = !own || !st.recording; $("rec-stop").disabled = !own || !st.recording;
+  $("rec-dot").textContent = st.recording ? `● REC ${st.place.replace("_", " ")}, ${st.step}` : "④ REC off";
+  $("rec-dot").className = "st " + (st.recording ? "bad" : "");
+  const t = Math.round(st.seconds);
+  $("rec-time").textContent = st.recording ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : "";
+  $("rec-size").textContent = st.recording ? gb(st.bytes) : "";
+  $("rec-free").textContent = `${gb(st.free)} free` + (st.free != null && st.free < st.floor ? " (under the floor: REC refuses)" : "")
+    + (st.keeping != null ? ` · keeping the last ${Math.round(st.keeping)} s` : " · nothing kept from before REC (--preroll off)");
+  const marks = st.marks.map(m => `${m.at.toFixed(0)} s ${m.text}`).join(" · ");
+  $("rec-say").textContent = [st.said, marks, st.last && !st.recording ? "last: " + st.last : ""].filter(Boolean).join(" — ");
+}
 document.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { side = b.dataset.side; if (last) placesTab(last); });
 let holdTimer = null, holdBtn = null;
 function holdDown(b) {
@@ -1354,12 +1386,14 @@ function placesTab(s) {
   $("pl-off").textContent = place === "lab" || p ? "" : off;
   $("tg-hall-on").hidden = !p; $("pl-lot").hidden = !p;
   if (!p) {
+    stripNow(null, false);
     for (const n of ["hall", "campus"]) $("pl-" + n).hidden = true;
     $("tg-hall-why").textContent = off; $("tg-lot-why").textContent = off; $("pl-job").hidden = true; $("tl-job").hidden = true;
     return;
   }
   const own = !!(s.car && s.car.own);
   document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button, #tg-hall button").forEach(b => b.disabled = !own);
+  stripNow(p, own);
   // Each page shows only its own tool's box (one tool runs at a time, from any page).
   jobBox(place === "lab" ? null : p, place, "pl-job", "pl-job-st", "pl-lines");
   $("pl-said").textContent = p.said || "";

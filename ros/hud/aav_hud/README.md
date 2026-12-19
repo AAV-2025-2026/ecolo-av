@@ -250,6 +250,19 @@ lots, the courses, their cones, gates and `people:`); Virtual RUN starts
 `POST /api/places?do=` (403 without `--places`, or from another site's page), `GET
 /api/places/scene`. Presses and results go to the hall's `session.log`. **The layout (Ben, 14 Dec):** the Places tab maps a place (Lab, Hall, Campus: the campus's areas from `GET /api/places/campus`, `tools/campus_areas.py --page`, and a live view of the lidar's cubes, `web_lab`'s, one per 0.25 m cell within 16 m); the Tests tab runs a test there (Bench: the Lab's steering, pedals and Monitor; Hall; Lot, with the ladder), each greyed out with why until its place is mapped. In the simulator (`sim.launch.py places:=true`) the Lab is on too (`maps/scenes/lab`), AMCL starts from NDT by itself while it is silent, and each page shows only its own tool's box.
 
+**The record strip** (18 Dec; Places as the home, step 2; `web-app/src/record.rs`): with
+`--places`, at the top of the Places tab, on every step (① Map, ② Watch, ③ Test, ⑤ Process):
+REC (`do=rec&place=&step=`: `tools/record.sh --lidar <place>-<step>`, or `--mapping` on ① Map;
+refused under 20 GB free), MARK (`do=mark&text=`: the words on `/system/record/mark`, node
+`web_lab`), STOP (`do=rec_stop`: Ctrl-C to the recorder's group); the time, the size, the disk
+left. With `--preroll` (`web.launch.py preroll:=true`; on with `car.launch.py places:=true`)
+two snapshot recorders (`tools/record.sh --preroll small|big`, 64 MB and 256 MB) keep the
+last minute: REC asks each for its snapshot and moves the closed files into the bag's
+`before/`. `recording.yaml` beside the bag: the place, the step, the marks, the files from
+before. Recording only listens. Tried 18 Dec on this Mac (domain 188, a 200 Hz IMU talker):
+REC 25 s after the start, MARK, STOP; the bag held the IMU and the MARK, `before/small` the
+25 s before REC (1.8 MB), `recording.yaml` its tags.
+
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
 the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards

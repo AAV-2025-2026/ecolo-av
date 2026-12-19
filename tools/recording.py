@@ -103,6 +103,8 @@ STREAMS: Tuple[Stream, ...] = (
     Stream('/safety/output_mux/state', 'safety', 2.0, 100),
     Stream('/safety/geofence/state', 'safety', 0.0, 100),
     Stream('/system/source', 'safety', 0.0, 40),
+    # The web page's record strip's MARKs (Places as the home, step 2).
+    Stream('/system/record/mark', 'commands', 0.0, 100),
     # where the car thinks it is (the map's poses on a real drive)
     Stream('/localization/odom/local', 'localization', 30.0, 720),
     Stream('/localization/odom/global', 'localization', 30.0, 720, must=True),

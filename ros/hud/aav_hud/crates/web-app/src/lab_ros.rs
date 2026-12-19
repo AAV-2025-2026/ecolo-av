@@ -2,8 +2,9 @@
 //! thread of its own. It listens: the lidar's cubes (to record the room), the voxel map
 //! (the Monitor's level-of-detail squares), the things and the
 //! car's pose (the Monitor), the behaviour's state (the "doing" line), and for the Hall
-//! NDT's status and AMCL's pose. It publishes one thing, and only with `--places`: AMCL's
-//! start from NDT's pose when a person presses AMCL FROM NDT. The pages' other writes (the
+//! NDT's status and AMCL's pose. It publishes two things, and only with `--places`: AMCL's
+//! start from NDT's pose when a person presses AMCL FROM NDT, and the record strip's MARKs
+//! (words only, never a command). The pages' other writes (the
 //! pedals, the hall's held moves, the steering calibration) go out through panel-feed's
 //! node `web`, under its heartbeat.
 //!
@@ -17,6 +18,7 @@
 //! | sub | `/localization/ndt/status` (the Hall: level, message, score_per_point, x, y, yaw, stamp) | diagnostic_msgs/DiagnosticStatus |
 //! | sub | `/localization/amcl/pose` (the Hall's check) | geometry_msgs/PoseWithCovarianceStamped |
 //! | pub | `/localization/amcl/initial_pose` (`--places` only: AMCL FROM NDT) | geometry_msgs/PoseWithCovarianceStamped |
+//! | pub | `/system/record/mark` (`--places` only: the record strip's MARK, its words) | std_msgs/String |
 
 use std::{
     sync::{
@@ -110,6 +112,7 @@ pub fn start(
     monitor: Arc<Mutex<Monitor>>,
     news: Arc<Mutex<places::News>>,
     amcl_starts: Option<Receiver<Pose>>,
+    marks: Option<Receiver<String>>,
     stop: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
     // No command-line arguments: the launch's remaps (__node:=web) are the other node's.
@@ -207,6 +210,13 @@ pub fn start(
         )?),
         None => None,
     };
+    // Only with --places: the record strip's MARKs, reliable, kept for a late recorder.
+    let mark_out = match &marks {
+        Some(_) => Some(node.create_publisher::<ros_env::std_msgs::msg::String>(
+            "/system/record/mark".qos(QoSProfile::topics_default().reliable().keep_last(10)),
+        )?),
+        None => None,
+    };
     let m = Arc::clone(&monitor);
     let road = node.create_subscription(
         "/world/road_ahead".qos(QoSProfile::topics_default().keep_last(1)),
@@ -219,6 +229,11 @@ pub fn start(
         let _keep = (cubes, voxel_map, things, odom, road, ndt, amcl);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
+            if let (Some(rx), Some(publisher)) = (&marks, &mark_out) {
+                for text in rx.try_iter() {
+                    let _ = publisher.publish(ros_env::std_msgs::msg::String { data: text });
+                }
+            }
             let (Some(rx), Some(publisher)) = (&amcl_starts, &amcl_start) else {
                 continue;
             };

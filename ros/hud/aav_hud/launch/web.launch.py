@@ -8,6 +8,7 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
   ros2 launch aav_hud web.launch.py lab:=maps/scenes/lab stands:=true   the Places tab's Lab
   ros2 launch aav_hud web.launch.py places:=~/aav hall:=true   the Places tab's Hall, Lot, Campus
+      [preroll:=true]   the record strip keeps the last minute before REC
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views maps:=~/aav/maps   chunks streamed
   ros2 launch aav_hud web.launch.py domains:=42,61-80             the car picker: these too
@@ -98,6 +99,8 @@ def web_node(context):
                       '--hall-scene', arg('hall_scene')]
         if arg('hall').lower() == 'true':
             arguments.append('--hall')
+        if arg('preroll').lower() == 'true':
+            arguments.append('--preroll')
     if arg('ladder'):
         # Read only, always: --ladder-run is for a laptop (pixi run tests-page).
         arguments += ['--ladder', os.path.expanduser(arg('ladder'))]
@@ -165,6 +168,10 @@ def generate_launch_description():
                                           "Hall's held moves may send on the real car)"),
         DeclareLaunchArgument('hall_scene', default_value='hall',
                               description="The hall's scene: maps/scenes/<this>"),
+        DeclareLaunchArgument('preroll', default_value='false',
+                              description='true (with places:=): the record strip keeps the '
+                                          'last minute before REC (two snapshot recorders, '
+                                          'about 320 MB of memory)'),
         DeclareLaunchArgument('ladder', default_value='',
                               description="The Tests tab, read only: the repository's folder, "
                                           'whose tools/ladder.py gives the results. Empty: off'),

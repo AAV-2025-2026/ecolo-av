@@ -137,7 +137,8 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            "The Lab page")
       [places:=false] [hall:=false] [hall_scene:=hall]
                           (places:=true: the web page's Places tab, Hall, Lot and Campus: their
-                           tools run in this repository. hall:=true: the car is in the hall, on
+                           tools run in this repository, and the record strip keeps the last
+                           minute before REC. hall:=true: the car is in the hall, on
                            the ground, spotters out: the Hall's held moves may drive it, very
                            slowly (docs/car-day.md, "The Hall page"))
       [amcl:=false] [amcl_map:=]
@@ -1098,7 +1099,10 @@ def launch_setup(context):
                                    stands=flag('stands'),
                                    places=workspace() if flag('places') else '',
                                    hall=str(flag('hall')).lower(),
-                                   hall_scene=arg('hall_scene'), **extra))
+                                   hall_scene=arg('hall_scene'),
+                                   # The record strip's last minute before REC: on the car,
+                                   # where the sensors are (Places as the home, step 2).
+                                   preroll=str(flag('places')).lower(), **extra))
         else:
             actions += skipped('web', 'aav_hud is not built here '
                                       '(car_install.sh builds its web page)')

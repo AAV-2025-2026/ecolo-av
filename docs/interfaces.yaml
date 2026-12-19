@@ -379,6 +379,12 @@ topics:
     sub: [hud, map, actuator_test, point_driver, point_cli, sensor_mux, output_mux, debug_hud, hw_panel, dev_window, web, web_watch, web_views, web_cars]
     live: [turtle, sim, car, replay, bench]
     note: Latched (reliable, transient local) - each announcer publishes depth 1, one message; every subscriber keeps depth 50 (more than the announcers), so a late joiner, handed every announcer's message at once, loses none (the watch-only screens on the real car stay best-effort, so they write nothing into its domain). Where the data comes from - REAL, SIM, BENCH or REPLAY - per sensor, one list per announcer. Ravensim and turtlesim announce SIM (sim_gps its GPS and sim_imu its IMU too - each part's own say, which the parts keeper waits for after a swap); spine_bridge REAL on the car, BENCH on the bench and SIM in Ravensim's spine profile (its source parameter; sim_adapter then announces only the sensors), with each bench stand-in - with role:=sensors (today's wiring, the Orin's CAN bus with only the wheel sensors) only odometry and wheels, never an actuator; legacy_uart_bridge REAL; replay.launch.py REPLAY; each camera_stream_<camera> its camera (camera_front_left...) as its source parameter says, REAL on the car. The HUD shows a banner when anything isn't REAL. The sensor mux and the output mux count an announcement only while its announcer still publishes here, and refuse a run where any announcement differs from the source the run asked for.
+  /system/record/mark:
+    type: std_msgs/msg/String
+    pub: [web_lab]
+    sub: []
+    live: []  # only while the web page's record strip records (aav_web --places)
+    note: "The web page's record strip (docs/designs/2026-12-18_places-home.md, step 2) - a MARK pressed while REC runs, one message, its words prefixed with the place and step (\"test_track test: hard stop 2\"). Recorded in every bag (tools/record.sh, the mapping drive's streams and the pre-roll's small recorder) and copied into the bag's recording.yaml. Words only - never a command; nobody acts on it."
   /system/algorithms:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [run_info]
