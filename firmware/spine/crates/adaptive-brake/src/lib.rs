@@ -296,11 +296,24 @@ impl DelayLine {
     }
 
     /// Push `value`; return what was pushed `steps` pushes ago, or `rest` until the line
-    /// is that long (`car_model.delay`). A shorter `steps` drops the oldest.
+    /// is that long (`car_model.delay`). A shorter `steps` drops the oldest; a longer one
+    /// repeats the oldest (a new line starts full of `rest`), never `rest` again: a dt
+    /// jittering round a step's edge put a released brake in every few ticks (19 Dec).
     fn delay(&mut self, value: f64, steps: usize, rest: f64) -> f64 {
         if steps == 0 {
             self.len = 0;
             return value;
+        }
+        let fill = if self.len == 0 {
+            rest
+        } else {
+            self.values[self.start]
+        };
+        // steps <= MAX_DEAD_STEPS < LINE: the filled line and one more always fit.
+        while self.len < steps {
+            self.start = (self.start + LINE - 1) % LINE;
+            self.values[self.start] = fill;
+            self.len += 1;
         }
         // len <= the last steps <= MAX_DEAD_STEPS, so one more always fits.
         self.values[(self.start + self.len) % LINE] = value;

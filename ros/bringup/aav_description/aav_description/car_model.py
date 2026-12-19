@@ -375,10 +375,15 @@ def delay(line, value, steps, rest):
     Push value into a delay line; return (what comes out now, the new line).
 
     The output is the value pushed `steps` steps ago; `rest` until the line is that long.
-    A line longer than `steps` (dt grew) drops its oldest values.
+    A line longer than `steps` (dt grew) drops its oldest values; a shorter one (dt shrank,
+    so one step more) repeats its oldest, never `rest` again: a dt jittering round a
+    step's edge (0.05 s at 50 Hz, 19 Dec) put `rest`, a released pedal, into the brake.
     """
     if steps <= 0:
         return value, ()
+    # A new line starts full of rest; a short one is filled with its oldest.
+    if len(line) < steps:
+        line = ((line[0] if line else rest),) * (steps - len(line)) + tuple(line)
     queue = line + (value,)
     if len(queue) > steps:
         return queue[-steps - 1], queue[-steps:]
