@@ -13,10 +13,15 @@
 //!   goal, its metres, the metres tighter than the car, its kinks. With `--spots`, where
 //!   each tight stretch of the lane layer's drive is (x, y, m, its tightest radius; 2 Dec,
 //!   the joins).
+//! - with `--curves` (the lane layer's gate 2, 19 Dec): each leg's first lane line and first
+//!   plan on both maps, side by side: the points' spacing, the curvature over a 1 m and a
+//!   4 m window (RMS and worst, 1/m), how fast it changes (RMS, 1/m²), and how far the lane
+//!   layer's line lies from `lanes.yaml`'s (median, 90 %, worst; where both run).
+//!   `--dump=DIR`: each line and plan into DIR as JSON (`[[x, y, yaw], ...]`).
 //!
 //! ```sh
 //! cargo run --release -p lattice-planner --example lanelets -- \
-//!   maps/campus/chunks-1 maps/campus/lanes.yaml [--spots]
+//!   maps/campus/chunks-1 maps/campus/lanes.yaml [--spots] [--curves]
 //! ```
 
 use costmap::Grid;
@@ -164,12 +169,214 @@ fn drive(router: &LaneRouter, planner: &Planner, grid: &Grid, start: &Pose, goal
     d
 }
 
+/// A line's shape: point spacing (m, mean and worst), the curvature over a 1 m and a 4 m
+/// window (RMS, worst; 1/m), and its change along the line over 1 m (RMS, 1/m²).
+#[derive(Debug, Default)]
+struct Shape {
+    metres: f64,
+    spacing: (f64, f64),
+    k1: (f64, f64),
+    k4: (f64, f64),
+    dk: f64,
+}
+
+/// Each pose's arc length along `line`.
+fn along(line: &[Pose]) -> Vec<f64> {
+    let mut s = vec![0.0];
+    for w in line.windows(2) {
+        let last = s.last().copied().unwrap_or(0.0);
+        s.push(last + (w[1].x - w[0].x).hypot(w[1].y - w[0].y));
+    }
+    s
+}
+
+/// The curvature at each pose over a `window` m centred on it (1/m): the heading turned
+/// across the window over its length; None where the window runs off either end.
+fn curvature(line: &[Pose], s: &[f64], window: f64) -> Vec<Option<f64>> {
+    let half = 0.5 * window;
+    // The heading by the points themselves (the poses' yaw agrees, but a resampled line's
+    // last pose may not).
+    let heading: Vec<f64> = line
+        .windows(2)
+        .map(|w| (w[1].y - w[0].y).atan2(w[1].x - w[0].x))
+        .collect();
+    // The total turn from the start up to each segment, unwrapped.
+    let mut turned = vec![0.0];
+    for w in heading.windows(2) {
+        let last = turned.last().copied().unwrap_or(0.0);
+        turned.push(last + wrap(w[1] - w[0]));
+    }
+    (0..line.len())
+        .map(|i| {
+            let (lo, hi) = (s[i] - half, s[i] + half);
+            if lo < 0.0 || hi > *s.last()? || heading.is_empty() {
+                return None;
+            }
+            let a = s.partition_point(|&x| x < lo).min(heading.len() - 1);
+            let b = s
+                .partition_point(|&x| x < hi)
+                .saturating_sub(1)
+                .min(heading.len() - 1);
+            let length = s[b + 1] - s[a];
+            (b > a && length > 1e-6).then(|| (turned[b] - turned[a]) / length)
+        })
+        .collect()
+}
+
+fn rms_worst(values: &[f64]) -> (f64, f64) {
+    if values.is_empty() {
+        return (f64::NAN, f64::NAN);
+    }
+    let rms = (values.iter().map(|v| v * v).sum::<f64>() / values.len() as f64).sqrt();
+    (rms, values.iter().fold(0.0_f64, |m, v| m.max(v.abs())))
+}
+
+impl Shape {
+    fn of(line: &[Pose]) -> Self {
+        let s = along(line);
+        let steps: Vec<f64> = s.windows(2).map(|w| w[1] - w[0]).collect();
+        let spacing = (
+            steps.iter().sum::<f64>() / steps.len().max(1) as f64,
+            steps.iter().fold(0.0_f64, |m, &v| m.max(v)),
+        );
+        let k1: Vec<f64> = curvature(line, &s, 1.0).into_iter().flatten().collect();
+        let k4: Vec<f64> = curvature(line, &s, 4.0).into_iter().flatten().collect();
+        // The change over 1 m: each 1 m window's curvature against the next one's.
+        let k1_at: Vec<(f64, f64)> = curvature(line, &s, 1.0)
+            .into_iter()
+            .zip(&s)
+            .filter_map(|(k, &x)| Some((x, k?)))
+            .collect();
+        let dk: Vec<f64> = k1_at
+            .iter()
+            .filter_map(|&(x, k)| {
+                let j = k1_at.partition_point(|&(y, _)| y < x + 1.0);
+                let &(y, k2) = k1_at.get(j)?;
+                (y - x > 1e-6).then(|| (k2 - k) / (y - x))
+            })
+            .collect();
+        Self {
+            metres: s.last().copied().unwrap_or(0.0),
+            spacing,
+            k1: rms_worst(&k1),
+            k4: rms_worst(&k4),
+            dk: rms_worst(&dk).0,
+        }
+    }
+
+    fn line(&self) -> String {
+        format!(
+            "{:5.0} m, a point every {:.2} m (worst {:.2}), curvature 1 m {:.3} / {:.2}, \
+             4 m {:.3} / {:.2}, change {:.3}",
+            self.metres,
+            self.spacing.0,
+            self.spacing.1,
+            self.k1.0,
+            self.k1.1,
+            self.k4.0,
+            self.k4.1,
+            self.dk
+        )
+    }
+}
+
+/// m from each pose of `a` to the polyline `b`, where the foot falls inside `b` (not off
+/// either end): sorted.
+fn gaps(a: &[Pose], b: &[Pose]) -> Vec<f64> {
+    let mut out: Vec<f64> = a
+        .iter()
+        .filter_map(|p| {
+            b.windows(2)
+                .filter_map(|w| {
+                    let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+                    let l2 = dx * dx + dy * dy;
+                    if l2 < 1e-12 {
+                        return None;
+                    }
+                    let t = ((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / l2;
+                    (0.0..=1.0)
+                        .contains(&t)
+                        .then(|| (p.x - w[0].x - t * dx).hypot(p.y - w[0].y - t * dy))
+                })
+                .min_by(f64::total_cmp)
+        })
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out
+}
+
+/// The value `q` of the way up sorted `values`.
+fn quantile(values: &[f64], q: f64) -> f64 {
+    if values.is_empty() {
+        return f64::NAN;
+    }
+    values[((values.len() - 1) as f64 * q).round() as usize]
+}
+
+/// The lane layer's gate 2: each leg's first lane line and plan on both maps.
+fn curves(
+    lanes: &LaneRouter,
+    layer: &LaneRouter,
+    planner: &Planner,
+    grid: &Grid,
+    dump: Option<&Path>,
+) {
+    let radius = planner.turning_radius();
+    println!(
+        "The lines, each leg's first: m, spacing (m), curvature over 1 m and 4 m (RMS / worst, \
+         1/m), its change (RMS, 1/m^2); the lane layer's line from lanes.yaml's (m)"
+    );
+    for (name, from, goal) in legs() {
+        println!("{name}");
+        let lines = [lanes, layer].map(|r| r.lane_line(&from, &goal, radius));
+        let plans = [lanes, layer].map(|r| {
+            r.plan(planner, grid, &from, &goal, &|| false)
+                .ok()
+                .map(|p| p.plan.poses)
+        });
+        if let Some(dir) = dump {
+            for (what, pair) in [("line", &lines), ("plan", &plans)] {
+                for (map, l) in ["lanes_yaml", "lanemap"].iter().zip(pair) {
+                    let xy: Vec<[f64; 3]> = l.iter().flatten().map(|p| [p.x, p.y, p.yaw]).collect();
+                    let file = dir.join(format!(
+                        "{}-{what}-{map}.json",
+                        name.replace([' ', ':'], "_")
+                    ));
+                    if let Err(e) = std::fs::write(&file, serde_json::json!(xy).to_string()) {
+                        eprintln!("{}: {e}", file.display());
+                    }
+                }
+            }
+        }
+        for (what, pair) in [("line", &lines), ("plan", &plans)] {
+            for (map, l) in ["lanes.yaml", "lane layer"].iter().zip(pair) {
+                match l {
+                    Some(l) if l.len() > 2 => {
+                        println!("  {what} {map:10} {}", Shape::of(l).line());
+                    }
+                    _ => println!("  {what} {map:10} -"),
+                }
+            }
+            if let [Some(a), Some(b)] = pair {
+                let g = gaps(b, a);
+                println!(
+                    "  {what} apart: median {:.2} m, 90 % {:.2} m, worst {:.2} m ({} points)",
+                    quantile(&g, 0.5),
+                    quantile(&g, 0.9),
+                    g.last().copied().unwrap_or(f64::NAN),
+                    g.len()
+                );
+            }
+        }
+    }
+}
+
 fn main() -> Result<(), String> {
     let (flags, files): (Vec<String>, Vec<String>) =
         std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let spots = flags.iter().any(|f| f == "--spots");
     let [tiles, lanes] = files.as_slice() else {
-        return Err("usage: lanelets <tiles folder> <lanes.yaml> [--spots]".into());
+        return Err("usage: lanelets <tiles folder> <lanes.yaml> [--spots] [--curves]".into());
     };
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
     let lanelets = LaneRouter::from_lanemap(Path::new(tiles), LaneSettings::default())
@@ -180,6 +387,14 @@ fn main() -> Result<(), String> {
     let grid = scenes::campus_area((-60.0, -420.0), (260.0, 60.0))?;
     let planner = scenes::planner(true);
     let radius = planner.turning_radius();
+    if flags.iter().any(|f| f == "--curves") {
+        let dump = flags
+            .iter()
+            .find_map(|f| f.strip_prefix("--dump="))
+            .map(Path::new);
+        curves(&roads, &lanelets, &planner, &grid, dump);
+        return Ok(());
+    }
     let line = |r: &LaneRouter, from: &Pose, goal: &Pose| {
         r.lane_line(from, goal, radius).map_or("-".into(), |l| {
             let turned: f64 = l.windows(2).map(|w| wrap(w[1].yaw - w[0].yaw).abs()).sum();

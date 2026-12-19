@@ -395,6 +395,81 @@ pub use validate::{Checks, Level, Problem, Report};
 pub use yaml::{LaneLayer, LayerError, Paint};
 
 impl LaneletMap {
+    /// Each lane's centre between its painted lines, not its kerb: where one of a lane's
+    /// lines is a kerb, its own edge is [`EDGE_INSET`] inside it (where `lanes.yaml` paints
+    /// its edge line and [`LaneletMap::lane_at`] puts the soft bound), so the centre moves
+    /// half that away from the kerb. A lane with no kerb and an unpainted line (a join across
+    /// a junction) moves as the lanes before and after it do, eased from the one to the
+    /// other; a lane between two kerbs, or between painted lines, not at all. Then the index again. 19 Dec, the lane layer's gate 2: the
+    /// campus's lanes ran to the kerb, their centre 0.25 m nearer it than `lanes.yaml`'s,
+    /// and every goal set on `lanes.yaml`'s centre was eased 0.25 m sideways.
+    fn inset_at_kerbs(&mut self) {
+        let kerb = |line: Id| {
+            self.lines
+                .get(&line)
+                .is_some_and(|l| l.kind == LineKind::Curb)
+        };
+        let unpainted = |line: Id| {
+            self.lines
+                .get(&line)
+                .is_some_and(|l| l.kind == LineKind::Virtual)
+        };
+        let own: BTreeMap<Id, Option<f64>> = self
+            .lanelets
+            .values()
+            .map(|l| {
+                let shift = match (kerb(l.left), kerb(l.right)) {
+                    (false, true) => Some(0.5 * EDGE_INSET),
+                    (true, false) => Some(-0.5 * EDGE_INSET),
+                    (false, false) if unpainted(l.left) || unpainted(l.right) => None,
+                    _ => Some(0.0),
+                };
+                (l.id, shift)
+            })
+            .collect();
+        let mut before: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for (&from, tos) in &self.next {
+            for &to in tos {
+                before.entry(to).or_default().push(from);
+            }
+        }
+        let mean = |ids: &[Id]| {
+            let known: Vec<f64> = ids
+                .iter()
+                .filter_map(|i| own.get(i).copied().flatten())
+                .collect();
+            (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64)
+        };
+        let shifts: BTreeMap<Id, (f64, f64)> = own
+            .iter()
+            .map(|(&id, &shift)| {
+                let ends = shift.map_or_else(
+                    || {
+                        let start = mean(before.get(&id).map_or(&[][..], Vec::as_slice));
+                        let end = mean(self.following(id));
+                        match (start, end) {
+                            (Some(a), Some(b)) => (a, b),
+                            (Some(a), None) => (a, a),
+                            (None, Some(b)) => (b, b),
+                            (None, None) => (0.0, 0.0),
+                        }
+                    },
+                    |s| (s, s),
+                );
+                (id, ends)
+            })
+            .collect();
+        for (id, (from, to)) in shifts {
+            if from.abs() < 1e-12 && to.abs() < 1e-12 {
+                continue;
+            }
+            if let Some(l) = self.lanelets.get_mut(&id) {
+                l.centre = shifted(&l.centre, from, to);
+            }
+        }
+        self.index = rstar::RTree::bulk_load(Segment::of(&self.lanelets));
+    }
+
     /// Read a Lanelet2 `.osm` file's text.
     ///
     /// # Errors
@@ -563,8 +638,8 @@ impl LaneletMap {
             index: rstar::RTree::new(),
             sides: BTreeMap::new(),
         };
-        map.index = rstar::RTree::bulk_load(Segment::of(&map.lanelets));
         map.link();
+        map.inset_at_kerbs();
         Ok(map)
     }
 
@@ -820,6 +895,31 @@ impl PartialOrd for Open {
 /// than the outer, so by length a point on one meets one further round on the other, and
 /// the middle wanders off the lane's own (2 Dec: the joins of `tools/campus_lanelet.py`,
 /// drawn in pairs, turn at the car's radius only paired).
+/// `centre` moved left (+) along its normal by `from` m at its start, `to` m at its end,
+/// linearly by length between (the steps before and after each point added: at a corner,
+/// its bisector).
+fn shifted(centre: &[Point], from: f64, to: f64) -> Vec<Point> {
+    let n = centre.len();
+    let total = line_length(centre).max(1e-9);
+    let mut walked = 0.0;
+    (0..n)
+        .map(|k| {
+            if k > 0 {
+                walked += centre[k - 1].distance(centre[k]);
+            }
+            let (a, b) = (centre[k.saturating_sub(1)], centre[(k + 1).min(n - 1)]);
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let l = dx.hypot(dy);
+            let p = centre[k];
+            if l < 1e-9 {
+                return p;
+            }
+            let shift = from + (to - from) * walked / total;
+            Point::new(p.x - shift * dy / l, p.y + shift * dx / l)
+        })
+        .collect()
+}
+
 fn centre_line(left: &[Point], right: &[Point]) -> Vec<Point> {
     let middle = |(a, b): (&Point, &Point)| Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
     if drawn_across(left, right) {

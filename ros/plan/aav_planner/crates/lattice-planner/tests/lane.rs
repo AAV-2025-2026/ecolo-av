@@ -361,6 +361,49 @@ fn a_loop_round_the_block_to_a_goal_close_by_is_the_lattices() {
     assert!(matches!(got.how, How::Lane(_)), "{:?}", got.how);
 }
 
+#[test]
+fn a_loop_the_roads_force_is_the_lanes() {
+    // The same one-way U, a wall between the east and west roads (a building): the lattice
+    // goes round too, so the lane is driven, not the lattice astride the lanes (19 Dec,
+    // the lane layer's gate 2).
+    use costmap::cost::LETHAL;
+    let one_way = |name: &str, points: Vec<(f64, f64)>| Road {
+        name: name.to_owned(),
+        points,
+        width: 7.0,
+        lanes: 0,
+        oneway: true,
+        edge_inset: EDGE_INSET,
+    };
+    let u = LaneRouter::new(
+        vec![
+            one_way("east", vec![(0.0, 0.0), (100.0, 0.0)]),
+            one_way("north", vec![(100.0, 0.0), (100.0, 30.0)]),
+            one_way("west", vec![(100.0, 30.0), (0.0, 30.0)]),
+        ],
+        LaneSettings::default(),
+    );
+    let mut walled = free();
+    // A wall from x = -20 to 92, y = 8 to 22 (grid origin -20, -20; 0.25 m cells).
+    for cx in 0..448 {
+        for cy in 112..168 {
+            walled.set(cx, cy, LETHAL);
+        }
+    }
+    let planner = scenes::planner(true);
+    let start = Pose::new(10.0, 0.0, 0.0);
+    let goal = Pose::new(20.0, 30.0, std::f64::consts::PI);
+    let got = u
+        .plan(&planner, &walled, &start, &goal, &never)
+        .expect("a path");
+    assert!(matches!(got.how, How::Lane(_)), "{:?}", got.how);
+    // Without the wall the lattice's way is 33 m: still the lattice's.
+    let got = u
+        .plan(&planner, &free(), &start, &goal, &never)
+        .expect("a path");
+    assert_eq!(got.how, How::Lattice(Fallback::Detour));
+}
+
 /// The L, its ends joined smoothly at `speed` m/s (the smooth join, 1 Dec).
 fn smooth(speed: f64) -> LaneRouter {
     LaneRouter::new(

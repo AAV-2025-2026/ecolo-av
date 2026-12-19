@@ -345,10 +345,12 @@ fn a_narrow_wide_or_tight_lane_is_a_warning_only() {
 fn a_reversed_lane_runs_its_lines_last_point_to_first() {
     let map = two_way().map();
     let west = map.lanelet(11).unwrap();
-    assert_eq!(west.centre.first().copied(), Some(Point::new(50.0, 5.25)));
-    assert_eq!(west.centre.last().copied(), Some(Point::new(0.0, 5.25)));
+    // Each lane runs to its kerb: its centre half EDGE_INSET off the middle, where
+    // lanes.yaml's lane centre is (between the middle and the edge line).
+    assert_eq!(west.centre.first().copied(), Some(Point::new(50.0, 5.0)));
+    assert_eq!(west.centre.last().copied(), Some(Point::new(0.0, 5.0)));
     let east = map.lanelet(10).unwrap();
-    assert_eq!(east.centre.first().copied(), Some(Point::new(0.0, 1.75)));
+    assert_eq!(east.centre.first().copied(), Some(Point::new(0.0, 2.0)));
     // Routing as from Lanelet2: the followers, the stop line, the road.
     assert_eq!(map.following(21), &[11]);
     assert_eq!(map.following(10), &[20]);
@@ -363,22 +365,23 @@ fn the_lane_at_a_point_is_the_one_driven_that_way_with_its_bounds() {
     let map = two_way().map();
     let east = map.lane_at(20.0, 2.0, 0.1, 0.8, 0.5).unwrap();
     assert_eq!(east.lanelet, 10);
-    assert!((east.y - 1.75).abs() < 1e-9 && east.heading.abs() < 1e-9);
+    // The centre between the middle line and the edge line, as lanes.yaml's (19 Dec).
+    assert!((east.y - 2.0).abs() < 1e-9 && east.heading.abs() < 1e-9);
     // Soft: left the middle line; right EDGE_INSET inside the kerb (lanes.yaml's edge line).
-    assert!((east.left_soft - 1.75).abs() < 1e-9);
+    assert!((east.left_soft - 1.5).abs() < 1e-9);
     assert!(
-        (east.right_soft - (1.75 - EDGE_INSET)).abs() < 1e-9,
+        (east.right_soft - (2.0 - EDGE_INSET)).abs() < 1e-9,
         "{east:?}"
     );
     // Hard: right at the kerb; left across the west lane to its kerb.
-    assert!((east.right_hard - 1.75).abs() < 1e-9);
-    assert!((east.left_hard - 5.25).abs() < 1e-9, "{east:?}");
+    assert!((east.right_hard - 2.0).abs() < 1e-9);
+    assert!((east.left_hard - 5.0).abs() < 1e-9, "{east:?}");
     let west = map.lane_at(20.0, 2.0, 3.1, 0.8, 0.5).unwrap();
     assert_eq!(
         west.lanelet, 11,
         "the same place driven west: the west lane"
     );
-    assert!((west.y - 5.25).abs() < 1e-9);
+    assert!((west.y - 5.0).abs() < 1e-9);
     assert!(map.lane_at(20.0, 20.0, 0.0, 0.8, 0.5).is_none());
     assert!(
         map.lane_at(20.0, 2.0, 1.57, 0.8, 0.5).is_none(),
@@ -565,8 +568,8 @@ fn a_lane_beside_with_no_link_is_found_where_its_line_lies_on_ours() {
         stops: vec![],
     };
     let east = layer.map().lane_at(20.0, 1.0, 0.0, 0.8, 0.5).unwrap();
-    assert!((east.left_hard - 5.25).abs() < 1e-9, "{east:?}");
-    assert!((east.right_hard - 1.75).abs() < 1e-9);
+    assert!((east.left_hard - 5.0).abs() < 1e-9, "{east:?}");
+    assert!((east.right_hard - 2.0).abs() < 1e-9);
 }
 
 #[test]

@@ -608,7 +608,7 @@ impl LaneLayer {
             );
         }
         let index = rstar::RTree::bulk_load(Segment::of(&lanelets));
-        LaneletMap {
+        let mut map = LaneletMap {
             lines,
             lanelets,
             rules,
@@ -616,7 +616,9 @@ impl LaneLayer {
             beside,
             index,
             sides,
-        }
+        };
+        map.inset_at_kerbs();
+        map
     }
 }
 

@@ -584,7 +584,9 @@ mod tests {
                 Stroke::Centre
             ]
         );
-        assert!(view.lines[3].1.iter().all(|p| p.y.abs() < 1e-9));
+        // Its centre between the dashed line and the edge line EDGE_INSET inside the kerb:
+        // 0.25 m left of the lines' middle (19 Dec).
+        assert!(view.lines[3].1.iter().all(|p| (p.y - 0.25).abs() < 1e-9));
     }
 
     #[test]

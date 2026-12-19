@@ -98,7 +98,8 @@ pub struct LaneSettings {
     /// m along the line where a snapped car's path meets it.
     pub ease: f64,
     /// A lane route longer than `detour.0` times the straight distance plus `detour.1` m
-    /// is a loop round the block to reach a goal close by: the lattice's instead.
+    /// is a loop round the block to reach a goal close by: the lattice's instead, unless
+    /// the lattice's own path goes round too (the lanes at most `LOT_DETOUR` longer).
     pub detour: (f64, f64),
     /// The same on a Lanelet2 map, tighter: its lanes run one way each, so a goal across
     /// the road is reached round the block more often than on lanes.yaml's two-way roads.
@@ -154,7 +155,8 @@ pub enum Fallback {
     Blocked,
     /// The lattice found no join, at one end or the other.
     JoinFailed,
-    /// The lane route loops far round to a goal close by ([`LaneSettings::detour`]).
+    /// The lane route loops far round to a goal close by ([`LaneSettings::detour`]), and
+    /// the lattice finds a much shorter way.
     Detour,
     /// The lane layer (`lane_graph:=lanemap`): the start and the goal are both on lanes,
     /// but no lane path joins them (a lane closed or made one way in the editor). No plan:
@@ -499,10 +501,9 @@ impl LaneRouter {
     fn runs_along(&self, p: &Pose) -> bool {
         let on_lanelets = |m: &LaneletMap| {
             lanelet_places(m, p, ONE_LANE).iter().any(|place| {
-                let (left, right) = m
-                    .half_widths(place.lanelet, place.along)
-                    .unwrap_or((ONE_LANE / 2.0, ONE_LANE / 2.0));
-                place.off <= left.max(right) && wrap(p.yaw - place.heading).abs() <= ALONG_ROAD
+                let half = ONE_LANE / 2.0;
+                within(m, place, p.x, p.y, (half, half), 0.0)
+                    && wrap(p.yaw - place.heading).abs() <= ALONG_ROAD
             })
         };
         match &self.graph {
@@ -545,10 +546,7 @@ impl LaneRouter {
 fn lanelet_places(m: &LaneletMap, pose: &Pose, reach: f64) -> Vec<Place> {
     let near = m.places_near(pose.x, pose.y, reach);
     let facing = |p: &Place| wrap(pose.yaw - p.heading).abs() <= std::f64::consts::FRAC_PI_2;
-    let on = |p: &Place| {
-        let (left, right) = m.half_widths(p.lanelet, p.along).unwrap_or((1.75, 1.75));
-        p.off <= left.max(right) + ON_ROAD_MARGIN
-    };
+    let on = |p: &Place| within(m, p, pose.x, pose.y, (1.75, 1.75), ON_ROAD_MARGIN);
     if near.iter().any(on) {
         // On the road: the lanes running the way the pose faces, and those just beside.
         if !near.iter().any(|p| on(p) && facing(p)) {
@@ -564,6 +562,24 @@ fn lanelet_places(m: &LaneletMap, pose: &Pose, reach: f64) -> Vec<Place> {
     near.into_iter().take(12).collect()
 }
 
+/// Is (x, y) within `margin` m of `place`'s lane, its left line and its right one, on
+/// the side it lies (a lane at a kerb has its centre off its lines' middle: the lane layer,
+/// 19 Dec); `fallback` its half widths where none are known.
+fn within(
+    m: &LaneletMap,
+    place: &Place,
+    x: f64,
+    y: f64,
+    fallback: (f64, f64),
+    margin: f64,
+) -> bool {
+    let (left, right) = m
+        .half_widths(place.lanelet, place.along)
+        .unwrap_or(fallback);
+    let side = (x - place.foot.x) * -place.heading.sin() + (y - place.foot.y) * place.heading.cos();
+    side <= left + margin && side >= -right - margin
+}
+
 /// The lanes' centre from `start` to `goal` on a Lanelet2 map, and the stop lines met;
 /// None off the map or with no way by lanes.
 fn lanelet_line(
@@ -576,9 +592,57 @@ fn lanelet_line(
     Some(line_of(m, &route, &to))
 }
 
-/// A route's line on `m`, and the stop lines it meets.
+/// m: a lane layer's route line is simplified to this before its corners are rounded.
+/// Its lanes' centres come a point a metre (lanelet-map's `CENTRE_STEP`), each point a few
+/// millimetres off the road's own line; every one of them was a corner rounded at the
+/// car's tightest turn, so a straight road became tiny full-lock arcs, and the car swayed
+/// 60 % more down University Drive than on `lanes.yaml`, whose corners are OpenStreetMap's
+/// own (19 Dec, the lane layer's gate 2).
+const LINE_TOLERANCE: f64 = 0.05;
+
+/// `points` with every point within `tolerance` m of the line between the ones kept left
+/// out (Ramer-Douglas-Peucker); the ends always kept.
+fn simplify(points: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut spans = vec![(0, points.len() - 1)];
+    while let Some((a, b)) = spans.pop() {
+        let (pa, pb) = (points[a], points[b]);
+        let off = |p: (f64, f64)| {
+            let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+            let l = dx.hypot(dy);
+            if l < 1e-9 {
+                distance(p, pa)
+            } else {
+                ((p.0 - pa.0) * dy - (p.1 - pa.1) * dx).abs() / l
+            }
+        };
+        let farthest = (a + 1..b)
+            .map(|k| (k, off(points[k])))
+            .max_by(|x, y| x.1.total_cmp(&y.1));
+        if let Some((k, d)) = farthest {
+            if d > tolerance {
+                keep[k] = true;
+                spans.push((a, k));
+                spans.push((k, b));
+            }
+        }
+    }
+    points
+        .iter()
+        .zip(keep)
+        .filter_map(|(&p, k)| k.then_some(p))
+        .collect()
+}
+
+/// A route's line on `m` (simplified: [`LINE_TOLERANCE`]), and the stop lines it meets.
 fn line_of(m: &LaneletMap, route: &LaneRoute, to: &Place) -> WithStops<(f64, f64)> {
-    let line = m.route_line(route, to).iter().map(|p| (p.x, p.y)).collect();
+    let raw: Vec<(f64, f64)> = m.route_line(route, to).iter().map(|p| (p.x, p.y)).collect();
+    let line = simplify(&raw, LINE_TOLERANCE);
     let stops = m
         .stops_between(route, to)
         .iter()
@@ -636,9 +700,8 @@ fn lanelet_room_left(m: &LaneletMap, p: &Pose, half_width: f64) -> f64 {
             here.foot.y + ny * (edge + 0.5),
         );
         let beside = m.places_near(x, y, ONE_LANE).into_iter().find(|q| {
-            let (a, b) = m.half_widths(q.lanelet, q.along).unwrap_or((0.0, 0.0));
             q.lanelet != here.lanelet
-                && q.off <= a.max(b) + 0.1
+                && within(m, q, x, y, (0.0, 0.0), 0.1)
                 && wrap(q.heading - here.heading)
                     .abs()
                     .min(std::f64::consts::PI - wrap(q.heading - here.heading).abs())
@@ -1040,8 +1103,22 @@ impl LaneRouter {
             Graph::Lanelets(_) => self.settings.detour_lanelets,
         };
         let straight = (goal.x - start.x).hypot(goal.y - start.y);
-        if arc_lengths(&line).last().copied().unwrap_or(0.0) > times * straight + plus {
-            return lattice(Fallback::Detour, vec![*start, *goal]);
+        let line_m = arc_lengths(&line).last().copied().unwrap_or(0.0);
+        if line_m > times * straight + plus {
+            // Far round, by the straight line. But where the roads go round anyway (a
+            // building or a fence between), the lattice goes the same way: its own path
+            // decides, as from a lot (`LOT_DETOUR`). 19 Dec, the lane layer's gate 2: on
+            // the campus legs the lane line was the way the car drove, yet the lattice
+            // drove it, astride the centre line on University Drive, 24 % more sway.
+            let whole = lattice(Fallback::Detour, vec![*start, *goal]);
+            let lattice_m = whole
+                .as_ref()
+                .ok()
+                .filter(|w| !w.cut)
+                .and_then(|w| arc_lengths(&w.plan.poses).last().copied());
+            if lattice_m.is_none_or(|m| line_m > LOT_DETOUR.0 * m + LOT_DETOUR.1) {
+                return whole;
+            }
         }
         // A goal off the costmap: the line as far as it stays on it, the path ending there.
         let mut cut = false;
@@ -1642,6 +1719,40 @@ mod tests {
             oneway,
             edge_inset: EDGE_INSET,
         }
+    }
+
+    #[test]
+    fn a_lane_layers_line_a_point_a_metre_rounds_as_the_road_it_follows() {
+        // A straight road and a 90 degree bend drawn as OpenStreetMap does (3 points), and
+        // as the lane layer gives it: a point a metre, each a few millimetres off.
+        let wobble = |k: usize| 0.003 * ((k * 7 % 5) as f64 - 2.0) / 2.0;
+        let mut dense: Vec<(f64, f64)> = (0..=60).map(|k| (k as f64, wobble(k))).collect();
+        dense.extend((1..=60).map(|k| (60.0 + wobble(k), k as f64)));
+        let sparse = [(0.0, 0.0), (60.0, 0.0), (60.0, 60.0)];
+        let simple = simplify(&dense, LINE_TOLERANCE);
+        assert_eq!(simple.len(), 3, "{simple:?}");
+        let (radius, spacing) = (4.0, 0.25);
+        let curvature = |line: &[(f64, f64)]| {
+            let line = resample(&round_corners(line, radius, 0.0, spacing), spacing);
+            // The heading turned over each 1 m, over the metre (1/m).
+            line.windows(5)
+                .map(|w| wrap(w[4].yaw - w[0].yaw).abs() / spacing / 4.0)
+                .collect::<Vec<f64>>()
+        };
+        let (road, layer) = (curvature(&sparse), curvature(&simple));
+        let rms = |k: &[f64]| (k.iter().map(|v| v * v).sum::<f64>() / k.len() as f64).sqrt();
+        // The two lines' curvature agrees within 1 %, and the straights stay straight
+        // (before: a tiny full-lock arc at every point, 0.006 1/m RMS on the straight alone,
+        // as the lane layer's line down University Drive measured 0.006 against 0.002).
+        assert!((rms(&road) - rms(&layer)).abs() < 0.01 * rms(&road));
+        let straight = curvature(&dense[..=60]);
+        assert!(
+            rms(&straight) > 0.004,
+            "the unsimplified straight: {}",
+            rms(&straight)
+        );
+        let simple_straight = curvature(&simplify(&dense[..=60], LINE_TOLERANCE));
+        assert!(rms(&simple_straight) < 1e-6);
     }
 
     /// An L: east along y = 0 from x = 0 to 100, then north along x = 100 to y = 100;

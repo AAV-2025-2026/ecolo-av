@@ -89,13 +89,15 @@ fn along_the_lane_layer_and_its_stop_line() {
         .plan(
             &planner,
             &grid,
-            &Pose::new(2.0, 0.0, 0.0),
-            &Pose::new(95.0, 0.0, 0.0),
+            &Pose::new(2.0, 0.25, 0.0),
+            &Pose::new(95.0, 0.25, 0.0),
             &never,
         )
         .expect("a path");
     assert!(matches!(got.how, How::Lane(m) if m > 80.0), "{:?}", got.how);
-    assert!(got.plan.poses.iter().all(|p| p.y.abs() < 0.05));
+    // The kerb on the right: the lane's centre 0.25 m left of its lines' middle, between
+    // the solid line and the edge line EDGE_INSET inside the kerb (19 Dec).
+    assert!(got.plan.poses.iter().all(|p| (p.y - 0.25).abs() < 0.05));
     assert_eq!(got.stops.len(), 1);
 }
 
@@ -206,5 +208,89 @@ fn gate_one_the_campus_legs_route_over_the_same_lanes_as_lanelet2() {
             assert!((a.len() as f64 - b.len() as f64).abs() <= 2.0, "leg {i}");
         }
         from = goal;
+    }
+}
+
+/// Each pose of `a`'s distance to the polyline `b`, where its foot falls inside `b`:
+/// sorted.
+fn gaps(a: &[Pose], b: &[Pose]) -> Vec<f64> {
+    let mut out: Vec<f64> = a
+        .iter()
+        .filter_map(|p| {
+            b.windows(2)
+                .filter_map(|w| {
+                    let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+                    let l2 = dx * dx + dy * dy;
+                    let t = ((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / l2.max(1e-12);
+                    (0.0..=1.0)
+                        .contains(&t)
+                        .then(|| (p.x - w[0].x - t * dx).hypot(p.y - w[0].y - t * dy))
+                })
+                .min_by(f64::total_cmp)
+        })
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out
+}
+
+/// The heading turned over each metre, over the metre (1/m): RMS.
+fn curvature_rms(line: &[Pose]) -> f64 {
+    let k: Vec<f64> = line
+        .windows(5)
+        .map(|w| lattice_planner::curves::wrap(w[4].yaw - w[0].yaw) / 1.0)
+        .collect();
+    (k.iter().map(|v| v * v).sum::<f64>() / k.len().max(1) as f64).sqrt()
+}
+
+#[test]
+fn gate_two_the_lane_layers_line_down_university_drive_is_lanes_yamls() {
+    // 19 Dec, the lane layer's gate 2: its lanes ran to the kerb (the centre 0.25 m nearer
+    // it than lanes.yaml's) and its points a metre apart were each a full-lock corner. Now
+    // the two lines lie within 2 cm (median) and 5 cm (90 %), and bend alike.
+    let Some(osm) = campus_osm() else {
+        eprintln!("no maps/campus/campus.osm (pixi run campus): skipped");
+        return;
+    };
+    let lanes_yaml = osm.with_file_name("lanes.yaml");
+    let map = LaneletMap::from_osm(
+        &fs::read_to_string(&osm).expect("campus.osm"),
+        Origin::default(),
+    )
+    .expect("the campus's Lanelet2 map");
+    let (layer, _) = LaneLayer::import(&map);
+    let dir = folder("campus-gate2", &layer);
+    let ours = LaneRouter::from_lanemap(&dir, LaneSettings::default()).expect("the lane layer");
+    let yaml: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&lanes_yaml).expect("lanes.yaml"))
+            .expect("lanes.yaml parses");
+    let roads = lattice_planner::lane::roads_from_json(&yaml).expect("its roads");
+    let theirs = LaneRouter::new(roads, LaneSettings::default());
+    let radius = scenes::planner(true).turning_radius();
+    // University Drive: down it, and round the bend south (the university tour's legs 2, 3).
+    for i in [4, 5] {
+        let from = {
+            let (x, y, deg) = LEGS[i - 1];
+            Pose::new(x, y, deg.to_radians())
+        };
+        let (x, y, deg) = LEGS[i];
+        let goal = Pose::new(x, y, deg.to_radians());
+        let a = ours
+            .lane_line(&from, &goal, radius)
+            .expect("the lane layer's line");
+        let b = theirs
+            .lane_line(&from, &goal, radius)
+            .expect("lanes.yaml's line");
+        let g = gaps(&a, &b);
+        let (median, ninety) = (g[g.len() / 2], g[g.len() * 9 / 10]);
+        let (ka, kb) = (curvature_rms(&a), curvature_rms(&b));
+        eprintln!("leg {i}: apart {median:.3} m median, {ninety:.3} m 90 %; curvature {ka:.4} against {kb:.4} 1/m");
+        assert!(
+            median <= 0.02 && ninety <= 0.05,
+            "leg {i}: {median:.3}, {ninety:.3} m"
+        );
+        assert!(
+            (ka - kb).abs() <= 0.005,
+            "leg {i}: {ka:.4} against {kb:.4} 1/m"
+        );
     }
 }
