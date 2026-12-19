@@ -91,6 +91,7 @@ details.why code{white-space:pre-wrap}
 /* The Places tab's Lab page */
 .places{display:flex;gap:6px;margin:0 0 10px}.places button.on{border-color:var(--red);color:var(--red)}
 .wgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wgraphs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wgraphs canvas{width:100%;height:130px}.wstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.wstrip canvas{width:100%;height:90px}
+.side .grp{display:block;margin:10px 0 2px 12px;font-weight:700;letter-spacing:.08em;font-size:11px;color:var(--muted)}
 .steps{display:inline-flex;gap:4px}.steps button.on{border-color:var(--red);color:var(--red)}.strip{position:sticky;top:0;z-index:2}
 .step h2 .n{display:inline-block;min-width:30px;color:var(--red)}
 .step .say{font-size:17px;margin:4px 0 8px}
@@ -129,19 +130,20 @@ details.why code{white-space:pre-wrap}
 <div id="watching"></div>
 <div class="layout">
 <nav class="side">
-  <button data-tab="car" class="on">Car</button>
-  <button data-tab="hops">Hops</button>
-  <button data-tab="nodes">Nodes</button>
-  <button data-tab="ros">ROS</button>
+  <small class="grp">HOME</small>
+  <button data-tab="places" class="on">Places</button>
+  <small class="grp">DRIVING</small>
   <button data-tab="drive">Drive</button>
-  <button data-tab="parts">Parts</button>
-  <button data-tab="views">Views</button>
+  <button data-tab="car">Car</button>
+  <small class="grp">AFTER</small>
   <button data-tab="tests">Tests</button>
-  <button data-tab="places">Places</button>
-  <small>The car at the top: every tab follows it. Car: every sensor. Hops: ROS to the ESP32. Nodes: everything running, and what should be but isn't. ROS: the contract. Drive: the buttons slot (this page's own car only). Parts: which algorithm does each job, and swapping one on this page's own virtual car. Tests: what the car can do so far, one test at a time. Places: a page of buttons per place (the Lab: the car on stands).</small>
+  <small class="grp">INSIDE</small>
+  <button data-inside="inside">Inside</button>
+  <small>The car at the top: every tab follows it. Places (home): pick a place, then ① Map ② Watch ③ Test ⑤ Process, with ④ Record on every step. Drive: the buttons slot (this page's own car only). Car: every sensor. Tests: the scores and every recording. Inside: Nodes, ROS, Hops, Parts and Views.</small>
 </nav>
 <main>
-<section id="car" class="on">
+<div class="places" id="inside-bar" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
+<section id="car">
   <div class="cargrid">
   <div class="card"><h2>Sensors and actuators</h2>
   <table><thead><tr><th>Sensor or actuator</th><th>Health</th><th>Rate</th><th>Last heard</th><th>Numbers</th></tr></thead>
@@ -247,7 +249,7 @@ details.why code{white-space:pre-wrap}
       <div class="body"><div class="inputs" id="views-inputs"></div></div></div>
   </div>
 </section>
-<section id="places">
+<section id="places" class="on">
   <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="campus">Campus</button></div>
   <div class="card strip" id="rec-strip"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
     <span class="steps"><button data-plstep="map">① Map</button><button data-plstep="watch" class="on">② Watch</button><button data-plstep="test">③ Test</button><button data-plstep="process">⑤ Process</button></span>
@@ -533,7 +535,10 @@ details.why code{white-space:pre-wrap}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cls = w => "v-" + String(w).replace(/ /g, "_");
-let tab = "car", last = null, lastOk = 0;
+let tab = "places", last = null, lastOk = 0;
+// The tabs under INSIDE (Places as the home, step 6): one side button, a bar of its own.
+const INSIDE = ["nodes", "ros", "hops", "parts", "views"];
+let insideLast = "nodes";
 // The car picker: the car every tab follows (?car=<id>), and the cars aav_web lists.
 let carId = new URLSearchParams(location.search).get("car"), cars = [];
 const picked = () => cars.find(c => c.id === carId);
@@ -620,7 +625,10 @@ function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
   if (tab === "places" && next !== "places") { pedalUp(); holdUp(); }
   tab = next;
-  document.querySelectorAll(".side button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
+  const inside = INSIDE.includes(tab);
+  if (inside) insideLast = tab;
+  $("inside-bar").hidden = !inside;
+  document.querySelectorAll(".side button, #inside-bar button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab || (inside && x.dataset.inside)));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
   // The views load only when their tab opens: a big download, and the car's WiFi is slow.
   placeViews();
@@ -628,7 +636,7 @@ function show(next) {
   setTimeout(ladderNow, 0);
   if (last) draw(last);
 }
-document.querySelectorAll(".side button").forEach(b => b.onclick = () => show(b.dataset.tab));
+document.querySelectorAll(".side button, #inside-bar button").forEach(b => b.onclick = () => show(b.dataset.tab || insideLast));
 // A link to a tab: /#nodes opens the Nodes tab.
 const hashTab = location.hash.slice(1).split("&")[0];
 if (document.getElementById(hashTab)?.tagName === "SECTION") show(hashTab);

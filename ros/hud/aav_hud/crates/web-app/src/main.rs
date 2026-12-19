@@ -2425,6 +2425,27 @@ mod tests {
     }
 
     #[test]
+    fn places_is_the_home_and_the_tabs_are_grouped() {
+        // Places as the home, step 6: Home, Driving, After, Inside, in that order.
+        let page = page();
+        let at = |w: &str| page.find(w).unwrap_or(usize::MAX);
+        let (home, driving, after, inside) =
+            (at(">HOME<"), at(">DRIVING<"), at(">AFTER<"), at(">INSIDE<"));
+        assert!(home < driving && driving < after && after < inside && inside < usize::MAX);
+        assert!(page.contains("<section id=\"places\" class=\"on\">"));
+        assert!(page.contains("let tab = \"places\""));
+        // Every inside tab on its own bar; each section still there.
+        for t in ["nodes", "ros", "hops", "parts", "views"] {
+            assert!(page.contains(&format!("<section id=\"{t}\"")), "{t}");
+            assert!(page.contains(&format!("data-tab=\"{t}\"")), "{t}");
+        }
+        // The steps on every place, and the strip.
+        for id in ["rec-strip", "pl-map", "pl-watch", "pl-test", "pl-process"] {
+            assert!(page.contains(&format!("id=\"{id}\"")), "{id}");
+        }
+    }
+
+    #[test]
     fn the_lab_is_off_by_default_and_from_its_own_page_only() {
         let o = Options::parse(&args(&[])).expect("ok");
         assert!(o.lab.is_none() && !o.stands);

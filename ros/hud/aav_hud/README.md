@@ -294,6 +294,11 @@ then a button per job its data allows (`do=proc_run&bag=&job=allan|springs|steer
 passing anything); the moment that breaks the job gets Ctrl-C through its group, and while
 it runs GO's heartbeat, the Lab's pedals and the held moves are dropped.
 
+**The tabs, grouped** (19 Dec; Places as the home, step 6): the side bar has four groups.
+**HOME**: Places, where the page opens. **DRIVING**: Drive, Car. **AFTER**: Tests.
+**INSIDE**: one button opening a bar of the inner tabs (Nodes, ROS, Hops, Parts, Views),
+the last one picked remembered. Every tab and its address (`/#nodes`...) is as before.
+
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
 the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards
