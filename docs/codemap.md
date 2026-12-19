@@ -47,6 +47,7 @@ current): after adding, moving or removing a package, run
 | [aav_gps_guard](../ros/pose/aav_gps_guard/README.md) | Rust | gps_guard, in Rust (rclrs) | `crates/gps-guard-core` | `crates/gps-guard-node` | `test/` | - |
 | [aav_gps_heading](../ros/pose/aav_gps_heading/README.md) | Rust | gps_heading in Rust (rclrs) | `crates/gps-heading-core` | `crates/gps-heading-node` | `test/` | - |
 | [aav_lane_pose](../ros/pose/aav_lane_pose/README.md) | Rust | lane_pose in Rust (rclrs) | `crates/lane-fix` | `crates/lane-pose-node` | `test/` | - |
+| [aav_level_body](../ros/pose/aav_level_body/README.md) | Rust | level_body in Rust (rclrs), TODO 5c | `crates/level-core` | `crates/level-node` | `test/` | - |
 | [aav_localization](../ros/pose/aav_localization/README.md) | launch, config | robot_localization configuration | - | - | - | `config/`, `launch/` |
 | [aav_localization_health](../ros/pose/aav_localization_health/README.md) | Rust | localization_health in Rust (rclrs) | `crates/health-core` | `crates/health-node` | `test/` | `config/` |
 | [aav_ndt](../ros/pose/aav_ndt/README.md) | Rust | NDT in Rust (rclrs), a trial | `crates/ndt-core` | `crates/ndt-node` | `test/` | `config/`, `launch/` |

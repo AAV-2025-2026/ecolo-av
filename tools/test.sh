@@ -129,6 +129,8 @@ if command -v cargo >/dev/null; then
   (cd ros/pose/aav_gps_heading && cargo test -q --locked -p gps-heading-core)
   section "ros/pose/aav_lane_pose: the lane finder as a pose sensor in Rust, lane_fix.py's answers"
   (cd ros/pose/aav_lane_pose && cargo test -q --locked -p lane-fix)
+  section "ros/pose/aav_level_body: the level body: the filter, the frames, the self-check"
+  (cd ros/pose/aav_level_body && cargo test -q --locked -p level-core)
   section "ros/pose/aav_gps_guard: navsat's placeholder held back from the EKF"
   (cd ros/pose/aav_gps_guard && cargo test -q --locked -p gps-guard-core)
   section "ros/sensors/aav_battery_victron: the VE.Direct parser in Rust, the Python's cases"
@@ -277,6 +279,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/inputs/aav_drive_to_point -p point-core
   rust_style ros/bringup/aav_description/car-model
   rust_style ros/bringup/aav_description/car-fit
+  rust_style ros/pose/aav_level_body -p level-core
   rust_style ros/bringup/aav_description/cloud-view
   rust_style ros/bringup/aav_description/map-chunks
   rust_style ros/bringup/aav_description/map-edit
