@@ -286,7 +286,9 @@ def test_the_group_answers_as_the_five_programs():
             # computer (CI's ARM, 19 Dec) one of its ticks may fall either side of a new
             # command: a tick's answer then equals the other run's answer a tick before
             # or after. Only that is let through, and only now and then.
-            differ = [s for s in differ if not shifted(s, both, a, g)]
-            assert len(set(both) - set(differ)) >= 0.98 * len(both)
+            moved = [s for s in differ if shifted(s, both, a, g)]
+            assert len(moved) <= 0.05 * len(both), (
+                f'smoother: {len(moved)} of {len(both)} ticks a tick apart')
+            differ = [s for s in differ if s not in moved]
         assert not differ, (f'{which}: {len(differ)} of {len(both)} commands differ, '
                             f'first {a[differ[0]]} vs {g[differ[0]]}')
