@@ -122,10 +122,37 @@ Each place picks its own (Ben, 18 Dec: "we want to see different things on each 
 | Where | on the Orin **while parked** (no driver, standing), low priority; it stops itself when anyone starts driving. Or a laptop, on a copied bag |
 | What it offers | the jobs the recording's data allows (springs only with hard stops; noise only with still stops of 30 s+) |
 | The jobs | `car-fit` (Allan, springs, lags), the joiner's BAKE, the room's bake, the course's score, perception's score |
-| Results | beside the bag; a number reaches `vehicle.yaml`, the IMU file or the map only through **Approve** (who, when), as the joiner's |
+| Results | beside the bag; the car's numbers are taken by the data's own checks, not a person's view ([The car is what it is](#the-car-is-what-it-is)); the map still through the joiner's Approve |
 | Older drives | one list, under Tests |
 
 This changes one choice: the joiner's BAKE was "on a laptop only". Parked, the Orin may bake too.
+
+## The car is what it is
+
+Ben, 18 Dec: "I don't want to have an opinion about how the car actually moves. Its what
+it is. The real world is what it is. I just need to model it."
+
+The real car is the truth; the simulator is the model. A person runs the tests safely;
+the numbers come from the data.
+
+```
+ RUN ALL ──▶ the car runs the place's tests ──▶ each recorded, marked
+                                                    │
+ car-fit: springs, lags, noise, the delay, the pivots
+                                                    │
+ Ravensim replays the same commands with the fitted car ──▶ sim against real: the gap
+                                                    │
+ the checks pass ──▶ the numbers are taken (a new version of the file; the old kept)
+```
+
+| Part | How |
+|---|---|
+| ③ Test is **RUN ALL** | the place's test list, run by the scripted driver, one after another; a person only starts it and holds the E-STOP and the RC |
+| Sim against real | each real test's commands played into Ravensim's car with the fitted numbers; the gap in speed, steering, path, pitch and roll, per test, as a score |
+| The numbers are taken when | the data says they're good, not when someone likes them: each test repeated (3 runs), the fits agree with each other, the fit explains the data (its residual), and the sim with the new numbers is closer to the real runs than with the old |
+| They are not taken when | a check fails: the report says which (a bump in the hall read as a spring shows as runs that disagree) and the old numbers stay |
+| History | each taken set is a new version of `vehicle.yaml`'s measured block and the IMU file, with its bag, date and scores; any version can be put back |
+| A person | runs the tests safely (E-STOP, RC; never removed), says the area is clear, and reads the report if they want to. No opinion on how the car moves |
 
 ## The page's tabs after
 
@@ -140,7 +167,7 @@ This changes one choice: the joiner's BAKE was "on a laptop only". Parked, the O
 
 - Watch never drives: a test drives only from ③, with today's rules (the Lab's pedal rules, GO held, E-STOP always there).
 - Process never runs while the car drives.
-- Nothing is written to the car's settings or maps without Approve.
+- The car's numbers change only through the data's checks, each version kept; the maps only through the joiner's Approve.
 - The safety locks don't depend on any of it.
 
 ## Steps
@@ -151,7 +178,8 @@ This changes one choice: the joiner's BAKE was "on a laptop only". Parked, the O
 | 2 | the record strip: REC, MARK, STOP, the 60 s before, tags, the disk floor | `web-app` tests; a record on the bench |
 | 3 | ① Map live: passes, static against moved, gaps | `scene-core` tests; the Lab in Ravensim |
 | 4 | ② Watch: the chosen layouts; the Body panel (the level body's topics) | `web-app` tests; walk in front in Ravensim (`aav_ghost`) |
-| 5 | ⑤ Process: the jobs list, `car-fit` from the page, Approve; parked-only on the Orin | tests; a recorded hard stop |
+| 5 | ⑤ Process: the jobs list, `car-fit` from the page, the data's checks, the versions; parked-only on the Orin | tests; a recorded hard stop |
+| 5b | RUN ALL per place (the scripted driver's test lists) and sim against real (replay a real test's commands in Ravensim, score the gap) | Ravensim playing the real car: a virtual car with other numbers is the "real" one, and the fit must find them |
 | 6 | the regrouping: Places home, Inside | `web-app` tests |
 | 7 | the Test track place (cones from the course file) | the s-course from the page |
 
