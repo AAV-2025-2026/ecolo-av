@@ -1,0 +1,22 @@
+//! Fit the car from its own data, with no ROS.
+//!
+//! | Module | Does | Ported from |
+//! |---|---|---|
+//! | [`allan`] | the IMU's noise from a still recording: the overlapping Allan deviation, white noise, bias instability and walk off its curve, the recording's health, a steady tone | `tools/allan_core.py` (method and first tool: Betsi, T6.5, 17 Dec) |
+//! | [`springs`] | the body's springs from a drive: each step in the push, least squares, then Nelder-Mead on the step responses | `tools/fit_springs.py` |
+//! | [`steps`] | the steps in a signal | `tools/step_response.py` `steps` |
+//! | [`signals`] | seeded test signals: noise streams, sines, a synthetic drive |
+//! | [`gauss`] | a small seeded generator both the Python and these tests use, so the shared vectors need no stored samples | |
+//!
+//! The Python tools stay until a Rust tool reads a bag as they do
+//! (`docs/designs/2026-12-18_level-body.md`, D19). Until then `tests/vectors.json`
+//! (`gen_vectors.py`) holds the Python's answers and the Rust must give the same, to 1e-9.
+// The Rust API Guidelines, kept: every public item documented, its errors too.
+#![warn(missing_docs, clippy::missing_errors_doc)]
+
+pub mod allan;
+pub mod gauss;
+pub mod signals;
+pub mod springs;
+mod stats;
+pub mod steps;

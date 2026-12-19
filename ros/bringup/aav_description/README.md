@@ -256,6 +256,7 @@ and one link per sensor in `vehicle.yaml`. Gazebo's `aav.gazebo.xacro` and
 | Crate | What |
 |---|---|
 | [`car-model/`](./car-model/README.md) | the car model's Rust twin |
+| [`car-fit/`](./car-fit/README.md) | fit the car from its data: Betsi's Allan maths (`tools/allan_core.py`) and `fit_springs`, ported to Rust and matched to the Python's answers |
 | [`map-chunks/`](./map-chunks/README.md) | the map in fixed 64 m chunks |
 | [`lanelet-map/`](./lanelet-map/README.md) | Lanelet2 maps in Rust |
 | [`map-tiles/`](./map-tiles/README.md) | RavenTiles with every layer: costmap, NDT, lanes, stop lines, objects per chunk; one reader (`docs/map-tiles.md`) |

@@ -159,6 +159,8 @@ if command -v cargo >/dev/null; then
   (cd ros/inputs/aav_drive_to_point && cargo test -q --locked -p point-core)
   section "ros/bringup/aav_description/car-model: the car model's Rust twin, the shared vectors"
   (cd ros/bringup/aav_description/car-model && cargo test -q --locked)
+  section "ros/bringup/aav_description/car-fit: Betsi's Allan maths and fit_springs in Rust, the Python's answers"
+  (cd ros/bringup/aav_description/car-fit && cargo test -q --locked)
   section "ros/bringup/aav_description/cloud-view: a PointCloud2's bytes, shared (TODO 176)"
   (cd ros/bringup/aav_description/cloud-view && cargo test -q --locked)
   section "ros/bringup/aav_description/map-chunks: the map's fixed 64 m chunks (TODO 175)"
@@ -274,6 +276,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/inputs/aav_scripted -p scripted-core
   rust_style ros/inputs/aav_drive_to_point -p point-core
   rust_style ros/bringup/aav_description/car-model
+  rust_style ros/bringup/aav_description/car-fit
   rust_style ros/bringup/aav_description/cloud-view
   rust_style ros/bringup/aav_description/map-chunks
   rust_style ros/bringup/aav_description/map-edit
