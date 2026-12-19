@@ -791,7 +791,7 @@ topics:
     type: nav_msgs/msg/Odometry
     pub: [simulator]
     sub: [sim_cameras]
-    live: [sim]
+    live: []  # only with body_springs:=true (off by default): no profile starts it
     note: Only with body_springs:=true (off by default) - where Ravensim's sprung body is (map frame, 50 Hz, beside each /vehicle/sim/truth) - base_link as the body carries it, moved by its pitch, roll and heave on the springs (vehicle.yaml body_springs:, car-model springs.rs). sim_cameras draws from it (--pose sprung), so the cameras pitch and roll with the body; the lidar, radar, IMU and GPS ride it inside Ravensim. The truth stays base_link on the ground (docs/vehicle-model.md, "The body on springs").
   /vehicle/sim/jacks:
     type: std_msgs/msg/Bool
