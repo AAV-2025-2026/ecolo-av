@@ -1,8 +1,9 @@
 # The lane layer in RavenTiles: a build plan
 
 * **Author:** Ben Woodhead
-* **Status:** Building (18 Dec): steps 1-8b and 10 built; gate 1 passed (step 7); steps 9
-  and 11 wait for gate 2. A build plan for the accepted design, not a
+* **Status:** Building: steps 1-8b and 10 built (18 Dec); gate 1 passed (step 7); gate 2
+  run 19 Dec, not passed (University Drive 29 % over `lanes.yaml`, from the lot exit;
+  three causes fixed on the way: [gate 2](#gate-2-19-dec)); steps 9 and 11 wait for it. A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -277,6 +278,15 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | `lanes/` | gone | `map-tiles` `lanes.rs`, `Layer::Lanes`, `road_graph`, `tile-layers --osm`; an old folder's `lanes` and `road_graph` are skipped and kept. The views stream `lanemap/` and fetch `lanemap.yaml`, not `campus.osm` |
 | `from_osm` | in `lanemap-import` only | the importers only: `lanemap-import`, and the map editor's save of a drive's `lanes.osm` (now imported into `lanemap/`); `lanelet-route` reads a tiles folder; tests compare with Lanelet2 |
 | Kept | | `campus.osm` (`lanemap-import`'s input), `campus_lanelet.py`. `maps/campus/chunks` keeps its old `lanes/` until `pixi run campus` runs again (not run here) |
+
+### Gate 2 (19 Dec)
+
+| Point | The plan said | Found |
+|---|---|---|
+| Runs | 3 a leg, the lot, the campus, University; sway at most 10 % above `lanes.yaml`'s | **not passed**: the lot ties (0.021 / 0.020), the campus +9 % inside the spread (0.120 / 0.110), University +29 % (0.049 / 0.038); every leg reached ([Trials](../trials.md#the-lane-layer-gate-2-19-dec)) |
+| The lot | | `lane_graph:=lanemap` refused to start on a world with no lanes: now the lattice alone, as `lanes_yaml` there |
+| Fixed | | (1) a "detour" route the lattice drove anyway: the lattice's own path decides; (2) a lane at a kerb: its centre between its line and the edge line, as `lanes.yaml`'s (was 0.25 m nearer the kerb); joins eased between; (3) the route line simplified to 5 cm before its corners are rounded. On University Drive the two lines now lie 0.00 m apart (median), bending alike (a test) |
+| Left | | lot P4's aisles are lanes in the layer (none in `lanes.yaml`), with joins at 1.3-1.8 m radius, tighter than the car: the two legs from P4 sway 0.147 / 0.110 and 0.152 / 0.133. Next: those joins no tighter than the car, or lots left to the lattice; gate 2 again |
 
 ## Self-review (15 Dec)
 

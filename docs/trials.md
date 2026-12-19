@@ -640,7 +640,7 @@ Sway: m/s² RMS, the whole tour. Every leg reached on every map.
 | Gate | Must hold | Result |
 |---|---|---|
 | **1, format** | the same lanes as Lanelet2 (centres within 5 cm, the same stop lines: the step 2 and 3 tests); every leg driven; sway within one run's noise of Lanelet2's | **passes**: 12/12 legs; sway 0.046 against 0.048 and 0.129 against 0.123, inside one leg's run-to-run spread (0.11 to 0.15 on the campus's first leg) |
-| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | **not run**. These 2 runs say no yet: 12 % above on University, 15 % on the campus. The lane layer's geometry is Lanelet2's; the editor's fixes come first |
+| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | not run here: [gate 2](#the-lane-layer-gate-2-19-dec) (19 Dec), 3 runs a leg: not passed (University 29 % over, after three fixes) |
 
 How it ran: `pixi run measure controllers --trackers mpc --tours university campus --runs 2
 --launch path:=lane_lanemap` (and `path:=lane`; `path:=lane lane_graph:=lanelet2 --runs 1`),
@@ -651,6 +651,89 @@ each alone.
 
 After gate 1, step 10 removed the Lanelet2 run-time paths (`lane_graph:=lanelet2`,
 `lanes_from:=tiles`, the tiles' `lanes/`): git tag `save/lanes-osm-2026-12-18`.
+
+## The lane layer, gate 2 (19 Dec)
+
+The lane layer plan's gate 2: `lane_graph:=lanemap` (`path:=lane_lanemap`, on
+`maps/campus/chunks-1`) against the default `lanes.yaml` (`path:=lane`), the MPC
+following, **3 runs a leg** on the lot, University Drive and the campus tour. Each map ran
+alone on this Mac. The bar: every leg reached, sway at most 10 % above `lanes.yaml`'s.
+
+**Result: not passed.** The lot ties, the campus is within the runs' spread, University
+Drive is 29 % over. The default stays `lanes.yaml`; steps 9 and 11 wait.
+
+### Sway (m/s² RMS, the whole tour) and legs
+
+| Map | Lot | University | Campus |
+|---|---|---|---|
+| `lanes.yaml`, before the fixes | 12/12, 0.023 (0.022-0.023) | 9/9, 0.041 (0.035-0.047) | 9/9, 0.103 (0.097-0.108) |
+| the lane layer, before | 12/12, 0.020 (0.020-0.021) | 9/9, 0.047 (0.046-0.048) | 9/9, 0.128 (0.122-0.136) |
+| the lane layer, fix 1 only (the detour) | 12/12, 0.020 (0.019-0.021) | 9/9, 0.049 (0.048-0.050) | 9/9, 0.121 (0.113-0.130) |
+| **`lanes.yaml`, after** | 12/12, **0.020** (0.017-0.023) | 9/9, **0.038** (0.034-0.041) | 9/9, **0.110** (0.100-0.119) |
+| **the lane layer, after** | 12/12, **0.021** (0.019-0.022) | 9/9, **0.049** (0.048-0.051) | 9/9, **0.120** (0.114-0.123) |
+| the lane layer against `lanes.yaml`, after | tie | **+29 %** | +9 %, inside the spread |
+
+Brackets: the three runs' lowest and highest. Every leg reached on every run. The lot
+has no lanes on either map: the lattice alone (`lane_graph:=lanemap` there started
+nothing before this gate: fixed first).
+
+### Keeping the lane (by `lanes.yaml`'s lanes)
+
+| Map | University: in the lane, over the centre line, past the kerb | Campus: in the lane, over the centre line, crossings, past the kerb |
+|---|---|---|
+| `lanes.yaml`, before | 100 %, 0 %, 0 % | 91 %, 8 %, 5, 0 % |
+| the lane layer, before | 100 %, 0 %, 0 % | **27 %, 71 %**, 6, 0 % |
+| `lanes.yaml`, after | 100 %, 0 %, 0 % | 92 %, 8 %, 6, 0 % |
+| the lane layer, after | 100 %, 0 %, 0 % | **97 %, 2 %**, 5, 0 % |
+
+`tools/lane_score.py` on each `results.json` (seconds on a road, summed over the runs).
+Scored by the lane layer's own lanes (`--lanemap`) the picture is the same: the lane
+layer, after: University 99 %, 1 %; campus 98 %, 3 %, 0.1 % past the kerb.
+
+### Why the lane layer swayed more, and the fixes
+
+`lattice-planner`'s `lanelets --curves` puts each leg's first lane line and plan side by
+side: spacing, curvature over 1 m and 4 m, and how far apart the two maps' lines lie.
+
+| # | Cause | Seen | Fix |
+|---|---|---|---|
+| 1 | A lane route longer than 1.5 x the straight line + 20 m was called a detour, and the whole path was the lattice's: the campus legs' 231 m route to a goal 117 m away. The lattice drove the same loop (the roads go round a building), but astride University Drive's centre line | campus: 71 % of the time over `lanes.yaml`'s centre line, 2.1 m off its lane centre | the lattice's own path decides: the lanes unless they are more than 1.2 x + 10 m longer than it (as from a lot). A test: a wall between the roads, the lanes driven |
+| 2 | The campus's lanes run to the kerb, so a lane's centre lay 0.25 m nearer the kerb than `lanes.yaml`'s (between the middle and the edge line). Every goal, set on `lanes.yaml`'s centre, was eased 0.25 m sideways at each end | University: the two lines 0.25 m apart all the way | a lane with a kerb on one side has its centre half `EDGE_INSET` off it; a join with no kerb eases from the lane before's to the one after's; a run-on step eased over 8 m (`lanelet-map`) |
+| 3 | The lane layer's centres come a point a metre, each a few mm off; the planner rounded every point as a corner at full lock | down University Drive: curvature 0.006 1/m RMS against 0.002 | the route line simplified to 5 cm before the corners are rounded (`lane.rs` `simplify`, a test) |
+
+Down University Drive and round the bend south, the two lines now lie 0.00 m apart
+(median), 0.01-0.03 m at 90 %, curvature 0.0023 against 0.0022 and 0.027 against 0.027
+1/m (`lattice-planner/tests/lanemap.rs`, gate two's test: median under 2 cm, 90 % under
+5 cm, curvature within 0.005). Those legs now sway the same: 0.008 against 0.009, and
+0.026 against 0.025.
+
+### What is left: the lot exit
+
+Per leg, after the fixes (mean of 3 runs):
+
+| Leg | `lanes.yaml` | the lane layer |
+|---|---|---|
+| University: onto University Drive (from lot P4) | 0.110 | **0.147** |
+| University: down University Drive | 0.009 | 0.008 |
+| University: round the bend south | 0.025 | 0.026 |
+| Campus: out of the lot (from lot P4) | 0.133 | 0.152 |
+| Campus: along the road | 0.113 | 0.125 |
+| Campus: round the bend | 0.103 | 0.106 |
+
+The gap is the two legs that start in lot P4. `lanes.yaml` has no lanes there, so the
+lattice drives out of the lot (83 m, 272° turned). The lane layer has P4's aisles as
+lanes (from OpenStreetMap's parking aisles), so the car follows their line: 95 m, 422°
+turned, with corners at 1.3-1.8 m radius, tighter than the car turns (`lanelets
+--spots`: (64.5, -68.4), (65.6, -66.2), (64.9, -41.7), (74.9, -39.9)). That is the
+importer's lot geometry, not a road both maps share. Next: the aisles' joins no tighter
+than the car (as the road joins, 2 Dec), or the lots left to the lattice; then gate 2
+again.
+
+How it ran: `AAV_SIM_DOMAIN=<n> pixi run measure controllers --trackers mpc --tours lot
+university campus --runs 3 --launch path:=lane_lanemap` (and `path:=lane`), one at a
+time; `tools/lane_score.py` (and `--lanemap maps/campus/chunks-1`) on each
+`results.json`. The runs: `log/controller-compare/20261219-063525` and `-070605`
+(before), `-074017` (fix 1), `-083417` and `-090551` (after).
 
 ## The diffusion planner (gone 13 Dec)
 
