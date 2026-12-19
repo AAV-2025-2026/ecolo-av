@@ -31,7 +31,7 @@ Pick the place first. Every place has the same five steps, each filled in for th
 
 | | Lab | Hall | Test track | Campus |
 |---|---|---|---|---|
-| ① Map | the room ×2-3, BAKE (today's Lab RECORD) | the hall ×2+, LEARN (today's) | the cones laid out, one lap | an area, then the map joiner's BAKE and Approve |
+| ① Map | the room ×2-3, BAKE (today's Lab RECORD) | the hall ×2+, LEARN (today's) | in any parking lot (Ben, 18 Dec): drive round it first to find what is in the way, then lay out the cones | an area, then the map joiner's BAKE and Approve |
 | ② Watch | walk in front: an orange pill; the camera names it; a stop sign named; the IMU's noise and its lines | the body and the IMU, pushed or slow; perception on the hall's map | speed, braking and turning on one screen, with pitch and roll | sensors, body, plan, things: the short list |
 | ③ Test | steering, pedals, brake (today's Lab steps); "walk in front", "stop sign at 3 m" | steering steps, speed steps, slow stops | the s-course, the walker, hard stops, sharp turns | point to point, a route |
 | ④ Record | a still stretch, the room | each test, marked by itself | each run, marked by itself | the whole drive |
@@ -95,7 +95,14 @@ Three layouts to choose from (Ben picks).
 └────────────────────────────────┴─────────────────────────────────┘
 ```
 
-A place can pick its own: A for the Lab and the Hall, C for the test track, B for campus.
+Each place picks its own (Ben, 18 Dec: "we want to see different things on each screen"):
+
+| Place | Layout | What it is for (Ben, 18 Dec) |
+|---|---|---|
+| Lab | **A** | the noise, things moving round, naming them |
+| Hall | **C** | steering, acceleration and braking; record the car's characteristics |
+| Test track | **C**, with the model's line over each graph | the characteristics put to the test again: another bag of all the car's dynamics |
+| Campus | **B**, with a controls strip | building the map, still watching the controls, recording |
 
 ## ④ Record
 
@@ -103,7 +110,7 @@ A place can pick its own: A for the Lab and the Hall, C for the test track, B fo
 |---|---|
 | Where | on the Orin: it has the sensors (`tools/record.sh`, MCAP) |
 | The strip | on every step: ● REC, time, size, free disk; MARK; STOP |
-| Before REC | the last 60 s kept in memory, saved with it: press REC after a good hard stop |
+| Before REC | kept in memory and saved with it (PH2, Ben, 18 Dec): 60 s of the small topics (IMU, odometry, commands, the car's state), 10 s of the raw lidar and cameras. Press REC after a good hard stop and it is in the bag |
 | Tags | each recording knows its place, step and marks (`recording.yaml` beside the bag) |
 | Disk | REC refuses below a floor; the strip shows what is left |
 | Safety | recording only listens; REC and MARK send no command |
@@ -152,6 +159,6 @@ This changes one choice: the joiner's BAKE was "on a laptop only". Parked, the O
 
 | # | Question |
 |---|---|
-| PH1 | Which Watch layout for each place (A, B, C)? |
-| PH2 | The 60 s before REC: the Orin's memory for every raw sensor at full rate is large (the lidar mostly). Keep 60 s of all, or 60 s of the small topics and 10 s of the lidar? |
-| PH3 | The test track: its own place, or a page of the Lot? |
+| PH1 | Which Watch layout for each place? **Decided 18 Dec:** Lab A, Hall C, Test track C, Campus B ([Watch](#-watch-what-moves-against-the-map)) |
+| PH2 | How much before REC? **Decided 18 Dec:** 60 s of the small topics, 10 s of the lidar and cameras |
+| PH3 | The test track: its own place? **Decided 18 Dec:** yes, in any parking lot, mapped first |
