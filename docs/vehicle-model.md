@@ -480,6 +480,13 @@ cloud. A by-hand run, not a tool yet.
   | 18 Dec, first | 1.26° | 1.83° (45 % high) | 0.32° |
   | 18 Dec, the push matched (below) | 1.26° | 1.20° (5 % low) | 0.12° to standing, 0.18° to 3.5 s |
   | the same, `ring_check` twice (the 5 Hz status) | 1.26° | 1.44°, 1.39° | 0.20°, 0.17° |
+  | 19 Dec, `pixi run hard-stop` four times (the 5 Hz status once, `/tf` once, `/tf` paired by stamp twice) | 1.26-1.27° | 1.44°, 1.45°, 1.61°, 1.47° (**14-27 % high**) | 0.20°, 0.17°, 0.18°, 0.17° |
+
+  **Not yet right (19 Dec).** The 5 % low above was one recording, read offline; the tool
+  reads 14-27 % high on every run since. The fix halved the error (it was 45 %), but the
+  peak still reads high: the target is under 10 % (`hard_stop_score.verdict`). The level
+  body is off by default and feeds only the voxel map, never a lock. `pixi run hard-stop`
+  checks the next try (TODO 0.8).
 
 - **Why it read high**: the odometry's acceleration, taken out of the accelerometer,
   came about 0.17 s late: our own 0.1 s low-pass on d(speed)/dt, and the EKF's speed
