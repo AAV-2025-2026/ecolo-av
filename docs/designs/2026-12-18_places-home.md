@@ -187,6 +187,6 @@ the numbers come from the data.
 
 | # | Question |
 |---|---|
-| PH1 | Which Watch layout for each place? **Decided 18 Dec:** Lab A, Hall C, Test track C, Campus B ([Watch](#-watch-what-moves-against-the-map)) |
+| PH1 | Which Watch layout for each place? **Decided 18 Dec:** Lab A, Hall C, Test track C, Campus B ([Watch](#②-watch-what-moves-against-the-map)) |
 | PH2 | How much before REC? **Decided 18 Dec:** 60 s of the small topics, 10 s of the lidar and cameras |
 | PH3 | The test track: its own place? **Decided 18 Dec:** yes, in any parking lot, mapped first |
