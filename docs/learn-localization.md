@@ -426,7 +426,7 @@ non-zero readings while stopped agree (−0.10 °/s). In Step 1 this lies betwee
 
 | Assumption | Why it matters |
 |---|---|
-| The bias stays the same through the drive, and from day to day | one recording, one power-up: T6.5 |
+| The bias stays the same through the drive, and from day to day | through 2 parked hours, yes: within 0.011 °/s (T6.5, 17 Dec, [IMU noise](imu-noise.md)); from day to day, not measured |
 | The GPS course is the car's heading | true if the car doesn't slide (it went ≤ 2.1 m/s) and the antenna is over the rear axle: `vehicle.yaml` says so (23 Oct), not re-checked since the receiver was replaced |
 | The receiver's `headAcc` is honest | the baselines' spread suggests it's cautious (closer to 1° than 8°) |
 | The simulator's answer holds on the car | Ravensim's gyro differs: 50 Hz not 200, its bias stays when parked, and its GPS sends 5 Hz not 10 |
@@ -438,8 +438,8 @@ non-zero readings while stopped agree (−0.10 °/s). In Step 1 this lies betwee
 | **No GPS heading on the car.** `gps_heading` returns without publishing until `/vehicle/odom` arrives, and wants the GPS's and the wheels' speeds to agree within 0.3 m/s. The car has no wheel odometry today | **T6.8 blocker** |
 | The local EKF's heading with this bias | T6.9 |
 | Driving without GPS: −0.077 °/s is about 4.6° a minute (arithmetic) | T6.9 |
-| The bias over time, power-ups and temperature | T6.5 |
-| The noise, measured properly (Allan variance), and the driver's covariance | T6.5 |
+| The bias over power-ups and temperature | not measured: T6.5 (17 Dec) had one power-up per setting, one temperature ([IMU noise](imu-noise.md#limits)) |
+| The driver's covariance against driving | T6.5 measured the noise parked (Allan, [IMU noise](imu-noise.md)); `imu.yaml` kept for driving's vibration; check on a drive (T6.9) |
 
 **Rerun it:** the scripts, the 35 runs' raw output and witness logs, and the reports are
 kept outside git (Betsi's `aav-t6.3-results/`: `phase1-2026-12-02/`,

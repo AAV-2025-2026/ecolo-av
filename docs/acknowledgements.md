@@ -77,6 +77,9 @@ Each package's `PROVENANCE.md` says which repository and commit; `docs/older-cod
 | The 2025-26 team's GNSS node (`AAV-2025-2026/GNSS`): RTKLIB's `str2str` beside the driver, restarted when the network drops | none stated | idea | `aav_ntrip`: corrections in their own process that reconnects by itself; ours is Rust, in ROS, with backoff |
 | **ublox_dgnss** (Aussie Robots): `rtcm_msgs/Message` on `/ntrip_client/rtcm` | Apache-2.0 | runs (car, apt) | the topic `aav_ntrip` feeds (remapped to `/sensors/gps/rtcm`); **rtcm_msgs** (BSD-3-Clause), the message type, runs |
 | The CRC catalogue (G. Cook, `reveng.sourceforge.io`): CRC-24/LTE-A's check value | reference | data | `ntrip-core`'s CRC-24Q test |
+| **Allan variance**: IEEE Std 952-1997, "IEEE Standard Specification Format Guide and Test Procedure for Single-Axis Interferometric Fiber Optic Gyros", annex C; D. W. Allan, "Statistics of atomic frequency standards", Proc. IEEE, 1966 | standard, paper | idea | `tools/allan_core.py`: the overlapping Allan deviation, white noise off the −½ slope, bias instability at the floor ÷ 0.664, bias walk off the +½ slope (T6.5, [IMU noise](imu-noise.md)) |
+| **Welch's method**: P. D. Welch, "The use of fast Fourier transform for the estimation of power spectra", IEEE Trans. Audio and Electroacoustics, 1967 | paper | idea | `allan_core.tone`: finding the IMU's steady 10 Hz line (T6.5) |
+| Yahboom's 10-axis IMU guide ([github.com/YahboomTechnology/10-axis_IMU_Module](https://github.com/YahboomTechnology/10-axis_IMU_Module), "Calibrate the IMU module") and WitMotion's standard protocol ([support-73.gitbook.io/witmotion-sdk](https://support-73.gitbook.io/witmotion-sdk/wit-standard-protocol/sdk/wit-standard-protocol)) | not stated (maker's docs) | idea | the register map: reading registers, and the gyro still filter (0x61, 0x63, 0x6E, 0x6F) switched off for one T6.5 run, never saved ([IMU noise](imu-noise.md)) |
 
 ## Seeing
 

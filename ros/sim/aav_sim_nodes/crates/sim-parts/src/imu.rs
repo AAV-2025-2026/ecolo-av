@@ -134,6 +134,10 @@ struct ImuModel {
     /// Where the numbers came from: words, read by people.
     #[serde(rename = "source")]
     _source: Option<String>,
+    /// The record behind the numbers (each axis's Allan numbers, T6.5): read by people
+    /// and tests, never by the simulator, as `sensor_models.imu_numbers` skips it.
+    #[serde(rename = "measured")]
+    _measured: Option<serde::de::IgnoredAny>,
     gyro_white: Option<f64>,
     gyro_bias_walk: Option<f64>,
     gyro_bias_start: Option<f64>,
@@ -342,14 +346,15 @@ mod tests {
     #[test]
     fn a_model_file_gives_its_readings_spread() {
         let (g, a) = covariances(0.02, 0.2, &yahboom(), 200.0, "").unwrap();
-        assert!(near(g, 0.0003f64.powi(2) * 200.0 + 0.002f64.powi(2)));
-        assert!(near(a, 0.003f64.powi(2) * 200.0 + 0.05f64.powi(2)));
+        // T6.5's measured white noise (imu_yahboom.yaml)
+        assert!(near(g, 6.6e-5f64.powi(2) * 200.0 + 0.002f64.powi(2)));
+        assert!(near(a, 5.0e-4f64.powi(2) * 200.0 + 0.05f64.powi(2)));
         let (louder, _) = covariances(0.02, 0.2, &yahboom(), 200.0, "{gyro_white: 0.01}").unwrap();
         assert!(near(louder, 0.01f64.powi(2) * 200.0 + 0.002f64.powi(2)));
         let gm = covariances(0.02, 0.2, &yahboom(), 200.0, "{gyro_bias_gm: {sigma: 0.1}}").unwrap();
         assert!(near(
             gm.0,
-            0.0003f64.powi(2) * 200.0 + 0.002f64.powi(2) + 0.01
+            6.6e-5f64.powi(2) * 200.0 + 0.002f64.powi(2) + 0.01
         ));
         let bad = covariances(0.02, 0.2, &yahboom(), 200.0, "[1]").unwrap_err();
         assert!(bad.to_string().contains("model_noise"));

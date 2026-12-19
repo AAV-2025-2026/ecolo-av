@@ -231,6 +231,7 @@ PAGES = [
      "Another team's vehicle in our world: the contract, level A on domain 101"),
     ('interfaces.md', 'Topics', 'Every topic, service, action and frame'),
     ('car_measurements.md', 'Car numbers', 'vehicle.yaml, and how to measure the car'),
+    ('imu-noise.md', 'IMU noise', 'T6.5: the IMU measured still for hours, by Allan deviation'),
     ('hud.md', 'HUD', 'The in-car screen and the map window: Rust and raylib'),
     ('league-results-2026-12-03.md', 'League scores, 3 Dec',
      'The full stack, both followers, seven options; 196 of 196 legs'),

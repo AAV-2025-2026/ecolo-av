@@ -11,7 +11,8 @@ use sim_core::sim::{
 };
 use sim_core::world::{World, GRAVITY};
 
-/// config/sensors/imu_yahboom.yaml's GUESS numbers, with no start bias.
+/// The GUESS numbers config/sensors/imu_yahboom.yaml held until T6.5 (17 Dec), with no
+/// start bias: a fixed input for these tests, not read from the file.
 fn guess() -> ImuModel {
     ImuModel {
         gyro: AxisNoise {

@@ -101,8 +101,9 @@ default: a flat body, today's streams exactly (docs/vehicle-model.md, "The body 
 sensor_noise:=plain (the default) is today's sensor noise, exactly. sensor_noise:=measured
 gives each sensor its car file's component (physics and sensor parts, step 1;
 docs/designs/2026-12-06_physics-and-sensor-parts.md): today the IMU's model
-(config/sensors/imu_yahboom.yaml, GUESS until step 0), rate (200 Hz), seed and mount
-error, from car_file:= (empty: the default virtual car's, config/cars/virtual.yaml).
+(config/sensors/imu_yahboom.yaml, measured in T6.5; its start biases GUESSES), rate
+(200 Hz), seed and mount error, from car_file:= (empty: the default virtual car's,
+config/cars/virtual.yaml).
 imu_model.<key>:=<number> (gyro_white, accel_bias_walk...) typed by hand wins over the
 car file and the model file (aav_description car_file.py sensor_params). Since step 2 the
 GPS's too (config/sensors/zed_f9r.yaml, GUESS until an RTK drive): a slow drift, and

@@ -322,7 +322,7 @@ def test_measured_gives_the_virtual_cars_imu_component(monkeypatch, nobody_there
         assert simulator['sensor_noise'] == 'measured'
         assert set(IMU_MODEL) <= set(simulator)
         assert (simulator['imu_rate'], simulator['imu_seed']) == (200.0, 11)
-        assert simulator['imu_model.gyro_white'] == 0.0003
+        assert simulator['imu_model.gyro_white'] == 6.6e-05   # measured, T6.5
         sim_imu = node_parameters(SIM, 'sim_imu', sensor_noise='measured', **args)
         assert sim_imu['model_file'].endswith('imu_yahboom.yaml')
         assert sim_imu['model_rate'] == 200.0

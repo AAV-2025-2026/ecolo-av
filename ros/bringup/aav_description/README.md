@@ -212,7 +212,7 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 `config/sensors/<name>.yaml`: one sensor type's noise, as densities (physics and sensor
 parts, step 1). Since 17 Dec (RavenBody step 4) also `vlp16.yaml` (the lidar: range noise and
 lost rays), `ti_iwr6843.yaml` (the radar: today's noise) and `wheel_encoder.yaml` (the counting
-window and slip; the count is `vehicle.yaml`'s): `ray_numbers`, `wheels_numbers`, every number GUESS. `imu_yahboom.yaml` (densities), `zed_f9r.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout) and `neo_m9n.yaml` (the car's receiver since 3 Dec; the virtual car's, at 10 Hz: its white noise and drift from the 4 Dec drive, its dropout off); **every other number in them is a GUESS**
+window and slip; the count is `vehicle.yaml`'s): `ray_numbers`, `wheels_numbers`, every number GUESS. `imu_yahboom.yaml` (densities: **measured** on the parked car, T6.5, 17 Dec, its `measured:` block every axis's Allan numbers; its start biases still GUESSES; [IMU noise](../../../docs/imu-noise.md)), `zed_f9r.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout) and `neo_m9n.yaml` (the car's receiver since 3 Dec; the virtual car's, at 10 Hz: its white noise and drift from the 4 Dec drive, its dropout off); **every other number in them is a GUESS**
 until the stand recording (step 0) and an RTK drive, tagged so in the files.
 
 | Item | What |

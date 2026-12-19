@@ -266,9 +266,9 @@ def test_sim_imu_reads_like_the_cars(ros):
         assert (msg.orientation.z, msg.orientation.w) == (0.0, 1.0)
         assert msg.orientation_covariance[0] == -1.0
         assert math.isclose(msg.angular_velocity_covariance[4],
-                            0.0003 ** 2 * 200 + 0.002 ** 2, rel_tol=1e-9)
+                            6.6e-05 ** 2 * 200 + 0.002 ** 2, rel_tol=1e-9)  # T6.5's measured white
         assert math.isclose(msg.linear_acceleration_covariance[8],
-                            0.003 ** 2 * 200 + 0.05 ** 2, rel_tol=1e-9)
+                            5.0e-04 ** 2 * 200 + 0.05 ** 2, rel_tol=1e-9)
         assert msg.linear_acceleration.x == 0.5
         assert 'successful' in param_set('sim_imu', 'gyro_bias', '0.25')
         got.clear()

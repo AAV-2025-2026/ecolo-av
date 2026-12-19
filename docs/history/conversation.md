@@ -39,6 +39,7 @@ Reading notes:
 - [8-9 December: the sensor frames (T6.1)](#8-9-december-the-sensor-frames-t61)
 - [13 December: how the MPC avoids, and MPPI by hand on the car](#13-december-how-the-mpc-avoids-and-mppi-by-hand-on-the-car)
 - [13-15 December: one world, the parts, Places and Tests](#13-15-december-one-world-the-parts-places-and-tests)
+- [17 December: the IMU's noise (T6.5)](#17-december-the-imus-noise-t65)
 - [Open threads](#open-threads)
 
 ## The inherited repos and what we found
@@ -2094,6 +2095,51 @@ lead's call ([hardware layer](../hardware-layer.md)).
 ### `pixi run sim` becomes `pixi run virtualcar`
 
 **A (Ben, 15 Dec):** Renamed everywhere, and `sim` removed (TODO 32).
+## 17 December: the IMU's noise (T6.5)
+
+Betsi's questions, in a Claude Code session in the lab; the results are in
+[IMU noise](../imu-noise.md).
+
+**Q:** The IMU repeats each value about 4 times, and gyro z reads 0 when still: is that
+our driver, or the module?
+
+**A:** The module. A raw serial capture with our stack stopped shows the same repeats
+(each value 4 frames running) and gz exactly 0. Repeats are counted, never dropped: a real
+reading may repeat by quantization.
+
+**Q:** Can the Allan variance see the gyro at all, if z is held at 0?
+
+**A:** Not with the module as found. Its still filter (registers 0x6F, 0x61) was turned off
+for a second 2-hour run, never saved to its flash, and written back from a backup after;
+every register then read back equal to the backup.
+
+**Q:** Where does the 10 Hz line come from?
+
+**A:** Unknown. Not our software, the IMU's timing, the GPS, the ESP32, the computers' timers
+or the lidar (not spinning). Reported, never subtracted: each axis is read twice,
+intrinsic (whole periods of 10 Hz) and operational (the plain curve).
+
+**Decisions (Betsi, 17 Dec):**
+
+| # | Decision |
+|---|---|
+| 1 | The still filter off for one run only, never saved; restored and checked before releasing the car |
+| 2 | The simulator's IMU model (`imu_yahboom.yaml`) takes the intrinsic numbers, from the filter-off run |
+| 3 | The EKFs' `imu.yaml` keeps its numbers: a parked recording can't lower what driving needs |
+| 4 | The 10 Hz line stays an unresolved finding: it doesn't hold up T6.5 |
+| 5 | The recordings go to the team's Drive with their checksums; nothing raw in git; the originals stay on the Pi |
+| 6 | The full build and the EKF replay wait for disk space; T6.5 stays 🔧 until they pass |
+
+**Q (18 Dec):** Do the measured numbers change the EKF?
+
+**A:** Not measurably, in Ravensim: T6.3's drive, seeds 1-3, guessed against measured IMU,
+0.105/0.100/0.107 m against 0.105/0.099/0.105 m with the GPS's guessed drift off (1.2-1.6 m
+with it on, the same for both IMUs). Simulated only: no claim about the car.
+
+| # | Decision (18 Dec) |
+|---|---|
+| 7 | The EKF check is the simulated replay, both GPS models shown; the drift-on runs are not T6.3's test |
+| 8 | T6.5 stays 🔧 (95 %) until the team says which file is "the IMU's parameter file" |
 
 ## Open threads
 
@@ -2122,6 +2168,11 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 
 - **T6.1 (8-10 Dec):** the checks are built; NOT MET against the 1 Nov tape. Open: the
   final tape session; the team's acceptance of the wheels' 5 cm; the lidar (no raw clouds).
+
+- **T6.5 (17-18 Dec):** measured on the parked car, two 2-hour runs, all six axes; the IMU
+  restored and checked; the build, `pixi run test` and the simulated EKF replay passed.
+  Open: the team's yes on the parameter file, the 10 Hz line's source, the bias from one
+  power-up to the next and with temperature.
 
 - **T6.3 (2-7 Dec):** 🧪 100, the done-test met in Ravensim (RMSE 0.113 m worst of 3;
   replay twice: the same 0.109 m; the contract check 0 failed), pending the team's review.
