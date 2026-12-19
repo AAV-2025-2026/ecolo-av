@@ -493,6 +493,12 @@ pub enum Input {
     Mark(String),
     /// The record strip's STOP.
     RecStop,
+    /// ① Map: START PASS at a place.
+    MapStart(crate::record::Place),
+    /// ① Map: END PASS.
+    MapEnd,
+    /// ① Map: every pass forgotten.
+    MapAgain,
 }
 
 /// A MARK's words from the query: percent-decoded, printable, at most
@@ -564,6 +570,9 @@ impl Input {
             ),
             "mark" => Self::Mark(value("text").map(mark_words).unwrap_or_default()),
             "rec_stop" => Self::RecStop,
+            "map_start" => Self::MapStart(crate::record::Place::parse(value("place")?)?),
+            "map_end" => Self::MapEnd,
+            "map_again" => Self::MapAgain,
             _ => return None,
         })
     }
@@ -734,6 +743,8 @@ pub struct PlacesView {
     pub said: Option<String>,
     /// The record strip (④ Record), on every place's every step.
     pub strip: crate::record::StripView,
+    /// ① Map, live: the passes, static against moved, the gaps.
+    pub map: crate::map_live::MapView,
     /// The real car's page (the Orin's; on the ground or its stands): no BAKE there, it
     /// says "bake on a laptop".
     pub real_car: bool,
@@ -768,6 +779,9 @@ pub struct Places {
     auto_amcl: Option<Instant>,
     record: VecDeque<String>,
     strip: crate::record::Strip,
+    live: crate::map_live::Live,
+    /// When ① Map's summary was last made again.
+    live_at: Option<Instant>,
 }
 
 impl Places {
@@ -792,6 +806,8 @@ impl Places {
             enabled,
             hall,
             strip: crate::record::Strip::new(enabled, repo.clone()),
+            live: crate::map_live::Live::default(),
+            live_at: None,
             repo,
             scene,
             ndt_speed: PoseSpeed::default(),
@@ -904,12 +920,22 @@ impl Places {
             Input::Rec(place, step) => self.strip.rec(place, step, now, stamp),
             Input::Mark(text) => self.strip.mark(&text, now, stamp),
             Input::RecStop => self.strip.stop(stamp),
+            Input::MapStart(place) => self.live.start_pass(place, now),
+            Input::MapEnd => self.live.end_pass(),
+            Input::MapAgain => self.live.clear(),
         }
     }
 
     /// The record strip's pre-roll (`--preroll`): its two recorders start.
     pub fn start_preroll(&mut self, now: Instant, stamp: &str) {
         self.strip.start_preroll(now, stamp);
+    }
+
+    /// One cloud of cubes (`base_link`) and the car's pose in odom, for ① Map.
+    pub fn cloud(&mut self, points: &[[f64; 3]], pose: Option<(f64, f64, f64)>) {
+        if self.enabled {
+            self.live.add(points, pose);
+        }
     }
 
     /// The MARKs to publish on `/system/record/mark`.
@@ -1040,6 +1066,12 @@ impl Places {
                 ));
                 self.said = Some(format!("{} started", job.label()));
                 self.lines.clear();
+                // ① Map, live: a recorded pass of the hall or the campus is a pass here too.
+                match job {
+                    Job::Learn(_) => self.live.start_pass(crate::record::Place::Hall, now),
+                    Job::CampusRecord => self.live.start_pass(crate::record::Place::Campus, now),
+                    _ => {}
+                }
                 self.running = Some(Tool {
                     job,
                     run,
@@ -1100,6 +1132,14 @@ impl Places {
         self.start_amcl_in_sim(now, seen, news, stamp);
         self.watch_job(now, stamp);
         self.strip.step(now, stamp);
+        if self.live.recording()
+            && self
+                .live_at
+                .is_none_or(|t| now.duration_since(t) >= Duration::from_secs(2))
+        {
+            self.live_at = Some(now);
+            self.live.refresh();
+        }
         for line in self.strip.take_record() {
             self.note(line);
         }
@@ -1271,6 +1311,9 @@ impl Places {
 
     /// After a tool: a pass's folder kept, a bake's scene written.
     fn finished(&mut self, job: &Job, code: Option<i32>, stopped: bool, stamp: &str) {
+        if matches!(job, Job::Learn(_) | Job::CampusRecord) {
+            self.live.end_pass();
+        }
         let name = scene_name(&self.scene);
         match job {
             Job::Learn(_) => {
@@ -1367,6 +1410,7 @@ impl Places {
             job: job.or_else(|| self.last_job.clone()),
             said: self.said.clone(),
             strip: self.strip.view(now),
+            map: self.live.view(),
             real_car: matches!(seen.kind, Kind::Real | Kind::Stands),
         }
     }

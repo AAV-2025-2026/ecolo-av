@@ -22,6 +22,7 @@
 
 use std::{collections::BTreeSet, fmt};
 
+pub mod coverage;
 pub mod pill;
 pub use pill::{Kind, Pill, Seen};
 

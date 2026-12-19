@@ -253,9 +253,9 @@ pub fn rec_allowed(free: Option<u64>, recording: bool) -> Result<(), String> {
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
+/// Bytes in GB, to the MB (enough for the strip).
 fn gb(bytes: u64) -> f64 {
-    bytes as f64 / 1e9
+    f64::from(u32::try_from(bytes / 1_000_000).unwrap_or(u32::MAX)) / 1000.0
 }
 
 /// The bag's name: `<place>-<step>` (`record.sh` puts the date in front).

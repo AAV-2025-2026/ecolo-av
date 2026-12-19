@@ -254,6 +254,13 @@ details.why code{white-space:pre-wrap}
     <button id="rec-go" class="go">● REC</button><input id="rec-words" placeholder="what happened (MARK)" maxlength="80" style="width:16em"><button id="rec-mark">MARK</button><button id="rec-stop" class="stop">■ STOP</button></div>
     <p class="note" id="rec-say"></p>
     <p class="note">④ Record, on every step: REC keeps the last minute from before it too (the IMU, odometry and commands 60 s; the lidar and cameras 10 s), so press it after a good hard stop. MARK puts your words in the bag. Recording only listens: it sends nothing to the car.</p></div>
+  <div class="card" id="pl-map" hidden><h2>① Map, live <span class="st" id="map-st">-</span></h2>
+    <div class="row"><button id="map-start" class="go">START PASS</button><button id="map-end" class="stop">END PASS</button><button id="map-again">START AGAIN</button></div>
+    <canvas id="map-view" style="width:100%;height:420px"></canvas>
+    <p class="say" id="map-say"></p>
+    <p class="note">From above, filling in as you go: <b style="color:#999">light</b> seen in one pass, <b>dark</b> seen in every pass (static: the bake keeps it),
+    <b style="color:#e67e22">orange</b> moved between passes (looked through later: left out), <b style="color:#c0392b">red edge</b> a gap: not seen yet, go there.
+    The Lab: still passes, people moved between them. Elsewhere: once round, or down and back. The Hall's LEARN and the Campus's RECORD THE DRIVE are passes too.</p></div>
   <p class="note">Map a place: record it, bake it. The tests that run there are on the <b>Tests</b> tab, each open once its place is mapped.</p>
   <div id="pl-lab">
   <p id="lab-off" class="warn"></p>
@@ -1246,6 +1253,32 @@ document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { place
 $("rec-go").onclick = () => plAct("rec", "&place=" + stripPlace() + "&step=" + plStep);
 $("rec-mark").onclick = () => { plAct("mark", "&text=" + encodeURIComponent($("rec-words").value)); $("rec-words").value = ""; };
 $("rec-stop").onclick = () => plAct("rec_stop");
+$("map-start").onclick = () => plAct("map_start", "&place=" + stripPlace());
+$("map-end").onclick = () => plAct("map_end");
+$("map-again").onclick = () => plAct("map_again");
+// ① Map, live: the cells from above, the car in the middle.
+function mapNow(p, own) {
+  $("pl-map").hidden = plStep !== "map" || !p;
+  if (!p || plStep !== "map") return;
+  const m = p.map;
+  for (const id of ["map-start", "map-end", "map-again"]) $(id).disabled = !own;
+  $("map-st").textContent = m.recording ? `pass ${m.recording} recording (${m.clouds} clouds)` : `${m.passes_done} passes`;
+  $("map-say").textContent = (m.place ? `${m.place.replace("_", " ")} (${m.frame}) · ` : "")
+    + `static ${Math.round(m.static_share * 100)} % · moved between passes: ${m.moved_groups} (left out) · gaps: ${m.gap_count}` + (m.said ? " · " + m.said : "");
+  const [g, w, h] = fitCanvas($("map-view"));
+  const all = m.cells.map(c => [c[0], c[1]]).concat(m.gaps);
+  const car = m.car || [0, 0, 0];
+  let span = 8;
+  for (const c of all) span = Math.max(span, Math.abs(c[0] - car[0]) + 1, Math.abs(c[1] - car[1]) + 1);
+  const k = Math.min(w, h) / (2 * Math.min(span, 60));
+  const at = (x, y) => [w / 2 + (x - car[0]) * k, h / 2 - (y - car[1]) * k];
+  g.strokeStyle = "#c0392b"; g.lineWidth = 1;
+  for (const c of m.gaps) { const [x, y] = at(c[0], c[1] + m.seen_resolution); g.strokeRect(x, y, m.seen_resolution * k, m.seen_resolution * k); }
+  const COL = ["#2b2b2b", "#b8b8b8", "#e67e22"];
+  for (const c of m.cells) { const [x, y] = at(c[0], c[1] + m.resolution); g.fillStyle = COL[c[2]]; g.fillRect(x, y, Math.max(1, m.resolution * k), Math.max(1, m.resolution * k)); }
+  const [cx, cy] = at(car[0], car[1]);
+  g.save(); g.translate(cx, cy); g.rotate(-car[2]); g.fillStyle = "#E91C24"; g.fillRect(-0.4 * k, -0.5 * k, 2.1 * k, 1.0 * k); g.restore();
+}
 const gb = b => b == null ? "?" : (b / 1e9).toFixed(1) + " GB";
 function stripNow(p, own) {
   document.querySelectorAll("[data-plstep]").forEach(b => b.classList.toggle("on", b.dataset.plstep === plStep));
@@ -1386,14 +1419,14 @@ function placesTab(s) {
   $("pl-off").textContent = place === "lab" || p ? "" : off;
   $("tg-hall-on").hidden = !p; $("pl-lot").hidden = !p;
   if (!p) {
-    stripNow(null, false);
+    stripNow(null, false); mapNow(null, false);
     for (const n of ["hall", "campus"]) $("pl-" + n).hidden = true;
     $("tg-hall-why").textContent = off; $("tg-lot-why").textContent = off; $("pl-job").hidden = true; $("tl-job").hidden = true;
     return;
   }
   const own = !!(s.car && s.car.own);
   document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button, #tg-hall button").forEach(b => b.disabled = !own);
-  stripNow(p, own);
+  stripNow(p, own); mapNow(p, own);
   // Each page shows only its own tool's box (one tool runs at a time, from any page).
   jobBox(place === "lab" ? null : p, place, "pl-job", "pl-job-st", "pl-lines");
   $("pl-said").textContent = p.said || "";

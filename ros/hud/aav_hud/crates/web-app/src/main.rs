@@ -49,6 +49,7 @@ mod lab;
 #[cfg(feature = "ros")]
 mod lab_ros;
 mod ladder;
+mod map_live;
 mod maps;
 mod nodes;
 mod parts;
@@ -2190,10 +2191,16 @@ mod feed {
                     drive_sending: drive.view().sending.is_some() || places.holding(),
                 };
                 let mut lab_out = (None, None);
-                if lab.is_enabled() {
-                    for (frame, points) in clouds.try_iter() {
+                // Each cloud of cubes to the Lab's room and to ① Map, live (the car's pose
+                // in odom from web_lab's odometry).
+                let car = monitor.lock().unwrap_or_else(|p| p.into_inner()).car;
+                for (frame, points) in clouds.try_iter() {
+                    if lab.is_enabled() {
                         lab.cubes(&frame, &points);
                     }
+                    places.cloud(&points, car);
+                }
+                if lab.is_enabled() {
                     for (input, at) in lab_inputs.try_iter() {
                         lab.input(input, at, &lab_seen, &stamp);
                     }

@@ -263,6 +263,15 @@ before. Recording only listens. Tried 18 Dec on this Mac (domain 188, a 200 Hz I
 REC 25 s after the start, MARK, STOP; the bag held the IMU and the MARK, `before/small` the
 25 s before REC (1.8 MB), `recording.yaml` its tags.
 
+**① Map, live** (18 Dec; Places as the home, step 3; `web-app/src/map_live.rs`, `scene-core`
+`coverage`): the map filling in as you go. START PASS, END PASS, START AGAIN
+(`do=map_start&place=`, `map_end`, `map_again`); the Hall's LEARN and the Campus's RECORD THE
+DRIVE are passes too. Each cloud of cubes is counted (the bake's 0.2 m cells) and its rays
+mark what was seen (0.5 m cells). The page draws, from above: seen once (light), static
+(dark: in every pass), moved (orange: gone in a pass that looked through it, so left out of
+the bake), the gaps (red edges: not seen yet), the static share and how many things moved.
+The Lab in `base_link` (still passes), the other places in `odom`.
+
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
 the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards

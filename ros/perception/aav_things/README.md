@@ -28,7 +28,7 @@ What it does, the gates and the memory: below.
 | Crate | Is | ROS? |
 |---|---|---|
 | `crates/things-core` | grouping, the tracker, the radar's clusters, the background, the TF wait, the names, the looks | no: `cargo test` on any laptop |
-| `crates/scene-core` | scenes (a still room recorded in passes, baked, its cubes dropped: `background_scene`) and the keep-out pills by kind (the MPC's barriers, the web page's Monitor); no dependencies | no: `cargo test -p scene-core` |
+| `crates/scene-core` | scenes (a still room recorded in passes, baked, its cubes dropped: `background_scene`), the keep-out pills by kind (the MPC's barriers, the web page's Monitor) and `coverage` (the web page's ① Map, live: each pass's rays, static against moved, the gaps); no dependencies | no: `cargo test -p scene-core` |
 | `crates/things-node` | the node, binary `things` | yes (rclrs 0.8, `ros-env` 0.3) |
 
 Reused, not copied: `ego-core`'s Python `hypot`, `map-chunks`' grid, `ndt-core`'s PCD
